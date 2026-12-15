@@ -361,4 +361,84 @@ describe('VintedMediaLibraryComponent', () => {
       root.querySelector('app-vinted-media-preview [aria-hidden="true"]')?.textContent?.trim(),
     ).toBe('2');
   });
+
+  it('sendet den Ordner-Dialog ohne Seiten-Neuladen ab und legt den neuen Ordner an', async () => {
+    const load = vi.fn().mockResolvedValue({
+      folders: [],
+      items: sampleItems,
+      usage: {
+        usedBytes: 440_000,
+        limitBytes: VINTED_MEDIA_LIBRARY_LIMIT_BYTES,
+        totalCount: 2,
+        aiCount: 1,
+        uploadCount: 1,
+      },
+    });
+    const createFolder = vi.fn().mockResolvedValue({
+      id: 'folder-new',
+      workspaceId: 'ws-1',
+      kind: 'custom',
+      name: 'Flohmarkt Sonntag',
+      createdAt: '2026-12-16T00:00:00Z',
+      updatedAt: '2026-12-16T00:00:00Z',
+    });
+
+    TestBed.configureTestingModule({
+      imports: [VintedMediaLibraryComponent],
+      providers: [
+        { provide: WorkspaceService, useValue: { currentWorkspace: signal({ id: 'ws-1' }) } },
+        { provide: MarketplaceAccountStore, useValue: { canManage: signal(true) } },
+        {
+          provide: VintedMediaLibraryService,
+          useValue: {
+            load,
+            stageForNewListing: vi.fn(),
+            save: vi.fn(),
+            removeMany: vi.fn(),
+            createFolder,
+            renameFolder: vi.fn(),
+            deleteFolder: vi.fn(),
+            moveManyToFolder: vi.fn(),
+          },
+        },
+        { provide: ConfirmDialogService, useValue: { frage: vi.fn().mockResolvedValue(true) } },
+        { provide: ToastService, useValue: { success: vi.fn(), info: vi.fn(), error: vi.fn() } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(VintedMediaLibraryComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const newFolderBtn = [...root.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
+      button.textContent?.includes('Neuer Ordner'),
+    );
+    newFolderBtn?.click();
+    fixture.detectChanges();
+
+    const form = root.querySelector<HTMLFormElement>('form#vinted-media-folder-form');
+    const nameInput = form?.querySelector<HTMLInputElement>('input');
+    const submitBtn = root.querySelector<HTMLButtonElement>(
+      'button[type="submit"][form="vinted-media-folder-form"]',
+    );
+    expect(form).not.toBeNull();
+    expect(nameInput).not.toBeNull();
+    expect(submitBtn).not.toBeNull();
+
+    nameInput!.value = 'Flohmarkt Sonntag';
+    nameInput!.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+
+    const submitEvent = new Event('submit', { bubbles: true, cancelable: true });
+    form!.dispatchEvent(submitEvent);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(submitEvent.defaultPrevented).toBe(true);
+    expect(createFolder).toHaveBeenCalledWith('ws-1', 'Flohmarkt Sonntag', 'custom');
+    expect(root.querySelector('form#vinted-media-folder-form')).toBeNull();
+  });
 });

@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-16 - Juna - Ordner-Dialog der Vinted-Mediathek ohne Seiten-Neuladen absenden
+
+Beim Bestätigen des Ordner-Dialogs (`#vinted-media-folder-form`) in der Vinted-Mediathek fehlte `[formGroup]="folderForm"` am `<form>`, sodass Angular das native Submit-Ereignis nicht abfing und der Browser die Seite neu lud, statt den Ordner anzulegen oder umzubenennen. Die Formulargruppe ist jetzt gebunden und ein Regressionstest prüft `defaultPrevented` beim Absenden sowie den `createFolder`-Aufruf.
+
 ## 2026-12-15 - Juna - Ordner und kompakte Kacheln für die Vinted-Mediathek
 
 Die Vinted-Mediathek und der Auswahldialog nutzen ab 640 px feste 164-px- bzw. 156-px-Kacheln, sodass beim Verbreitern des Fensters mehr Bilder nebeneinander passen. Neue Ordner (`vinted_media_folders` und `vinted_media_library.folder_id`) gruppieren Bilder mit einer 2×2-Vorschau, Suche, Breadcrumb-Navigation und Drag-and-Drop für lokale Dateien wie auch interne Mediathekbilder; beim Entfernen eines Ordners bleiben die enthaltenen Bilder lose erhalten. Wenn im Inserat-Fotostudio mehrere Bilder mit KI ersetzt werden, legt Flipbase automatisch einen passenden `ai_listing`-Ordner für das Inserat an und ordnet die erzeugten KI-Bilder (inkl. anschließender Tragebilder) dort ein.
