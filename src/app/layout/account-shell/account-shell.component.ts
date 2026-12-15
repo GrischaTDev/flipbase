@@ -7,6 +7,6 @@ import { HeaderComponent } from '../header/header.component';
   imports: [HeaderComponent, RouterOutlet],
   templateUrl: './account-shell.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'flex h-dvh flex-col bg-fb-bg text-fb-text-primary' },
+  host: { class: 'fb-admin flex h-dvh flex-col bg-fb-bg text-fb-text-primary' },
 })
 export class AccountShellComponent {}

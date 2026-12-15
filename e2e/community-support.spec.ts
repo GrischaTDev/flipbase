@@ -152,6 +152,173 @@ test('springt aus der Glocke zur Privatnachricht und zur Erwähnung im allgemein
   ).toBeVisible();
 });
 
+test('hält die Teameinladung über 50 neueren Meldungen fest und öffnet nur freigegebene Aufgaben', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const permissions: string[] = [];
+  await mockCommunity(page, permissions);
+  let invited = true;
+  const answers: string[] = [];
+  const items = Array.from({ length: 50 }, (_, index) => ({
+    id: index + 10,
+    kind: 'mention',
+    target: 'chat',
+    entity: String(index + 1),
+    timestamp: message.createdAt,
+    read: true,
+  }));
+  await page.route('**/rest/v1/rpc/community_request', async (route) => {
+    const { p_action, p_payload } = route.request().postDataJSON();
+    if (p_action === 'inbox')
+      return route.fulfill({ json: { permissions, invited, items, unread: 0 } });
+    if (p_action === 'team_invitation')
+      return route.fulfill({
+        json: {
+          id: 8,
+          role: 'Support',
+          permissions: ['tickets'],
+          admin: false,
+          expiresAt: '2027-01-01T10:00:00Z',
+        },
+      });
+    if (p_action === 'team_accept' || p_action === 'team_decline') {
+      expect(p_payload).toEqual({ id: 8 });
+      answers.push(p_action);
+      invited = false;
+      if (p_action === 'team_accept') permissions.push('tickets');
+      return route.fulfill({ json: { ok: true } });
+    }
+    if (p_action === 'ticket_list') return route.fulfill({ json: { items: [], more: false } });
+    return route.fallback();
+  });
+  await page.goto('/community/home');
+  const header = page.locator('app-header');
+  const bell = header.getByRole('button', { name: 'Benachrichtigungen', exact: true });
+  const pin = header.getByRole('button', { name: 'Einladung ins Flipbase-Team' });
+  const shield = header.getByRole('link', { name: 'Administration öffnen' });
+  await bell.click();
+  await pin.click({ trial: true });
+  await expect(shield).toHaveCount(0);
+  const position = await pin.boundingBox();
+  await header
+    .getByRole('link', { name: /Du wurdest im Chat erwähnt/ })
+    .last()
+    .scrollIntoViewIfNeeded();
+  expect(await pin.boundingBox()).toEqual(position);
+  await pin.click();
+  const dialog = page.getByRole('dialog', { name: 'Einladung ins Flipbase-Team' });
+  await expect(dialog).toContainText('Support-Team');
+  await page.addScriptTag({ content: axe.source });
+  await expectAccessible(dialog);
+  await dialog.getByRole('button', { name: 'Dialog schließen' }).click();
+  await expect(bell).toBeFocused();
+  await expect(page).toHaveURL(/\/community\/home$/);
+  await bell.click();
+  await pin.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  expect(answers).toEqual([]);
+  await bell.click();
+  await pin.click();
+  await dialog.getByRole('button', { name: 'Annehmen' }).click();
+  await expect(page.getByRole('heading', { name: 'Administration' })).toBeVisible();
+  await expect(
+    page.getByRole('navigation', { name: 'Community und Support' }).getByRole('link'),
+  ).toHaveText(['Tickets']);
+  await page.getByRole('link', { name: 'Zurück zu Flipbase' }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await bell.click();
+  await expect(pin).toHaveCount(0);
+  await shield.click();
+  await expect(page.locator('app-community-tickets')).toBeVisible();
+  expect(answers).toEqual(['team_accept']);
+  await header.getByRole('link', { name: 'Community & Support' }).click();
+  await page.getByRole('link', { name: 'Zurück zu Flipbase' }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto('/beta-ended');
+  await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test('behält eine Einladung nach dem Leeren und einem Fehler bis zur bestätigten Ablehnung', async ({
+  page,
+}) => {
+  await mockCommunity(page, []);
+  let invited = true;
+  let cleared = false;
+  let attempts = 0;
+  await page.route('**/rest/v1/rpc/community_request', async (route) => {
+    const { p_action } = route.request().postDataJSON();
+    if (p_action === 'inbox')
+      return route.fulfill({
+        json: {
+          invited,
+          permissions: [],
+          unread: 0,
+          items: cleared
+            ? []
+            : [
+                {
+                  id: 10,
+                  kind: 'team_invite',
+                  target: 'team_invite',
+                  entity: '8',
+                  timestamp: message.createdAt,
+                  read: true,
+                },
+              ],
+        },
+      });
+    if (p_action === 'clear') {
+      cleared = true;
+      return route.fulfill({ json: {} });
+    }
+    if (p_action === 'team_invitation')
+      return route.fulfill({
+        json: {
+          id: 8,
+          role: 'Moderation',
+          permissions: ['moderate'],
+          admin: false,
+          expiresAt: '2027-01-01T10:00:00Z',
+        },
+      });
+    if (p_action === 'team_decline') {
+      if (++attempts === 1)
+        return route.fulfill({
+          status: 400,
+          json: { code: 'P0001', message: 'Bitte erneut versuchen.' },
+        });
+      invited = false;
+      return route.fulfill({ json: {} });
+    }
+    return route.fallback();
+  });
+  await page.goto('/support/home');
+  const menu = page.locator('#header-notification-menu');
+  const bell = page.getByRole('button', { name: 'Benachrichtigungen', exact: true });
+  await bell.click();
+  await expect(menu.getByText('Einladung ins Flipbase-Team')).toHaveCount(1);
+  await menu.getByRole('button', { name: 'Benachrichtigungsverlauf leeren' }).click();
+  await expect.poll(() => cleared).toBe(true);
+  await page.reload();
+  await bell.click();
+  await menu.getByRole('button', { name: 'Einladung ins Flipbase-Team' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Einladung ins Flipbase-Team' });
+  const decline = dialog.getByRole('button', { name: 'Ablehnen' });
+  await expect(dialog).toContainText('Moderation');
+  await decline.click();
+  await expect(dialog.getByRole('alert')).toHaveText('Bitte erneut versuchen.');
+  await decline.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/\/support\/home$/);
+  await bell.click();
+  await expect(menu).toContainText('Keine neuen Meldungen');
+  await expect(page.getByRole('link', { name: 'Administration öffnen' })).toHaveCount(0);
+  expect(attempts).toBe(2);
+});
+
 test('öffnet auf dem Smartphone die verlinkte Antwort im Team und den eigenen Community-Bereich', async ({
   page,
 }) => {

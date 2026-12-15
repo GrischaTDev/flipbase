@@ -35,11 +35,11 @@
     @if (!headerAdminRole() && communityNotifications.teamAccess()) {
       <app-button
         size="search"
-        link="/team"
+        link="/team/community/home"
         [icon]="ShieldCheckIcon"
         [iconOnly]="true"
-        ariaLabel="Flipbase-Team öffnen"
-        title="Flipbase-Team"
+        ariaLabel="Administration öffnen"
+        title="Administration"
         class="shrink-0"
       />
     }
@@ -87,7 +87,7 @@
       @if (isNotificationDropdownOpen()) {
         <div
           id="header-notification-menu"
-          class="fb-popover-enter absolute inset-x-3 top-full z-50 mt-2 rounded-xl border border-fb-border bg-fb-surface shadow-xl overflow-hidden sm:left-auto sm:right-0 sm:top-auto sm:w-[420px]"
+          class="fb-popover-enter absolute inset-x-3 top-full z-50 mt-2 flex max-h-[calc(100dvh-6rem)] flex-col rounded-xl border border-fb-border bg-fb-surface shadow-xl overflow-hidden sm:left-auto sm:right-0 sm:top-auto sm:w-105"
         >
           <!-- Durchgehende Kopfzeile -->
           <div
@@ -130,6 +130,23 @@
             </div>
           </div>
 
+          @if (communityNotifications.invited()) {
+            <button
+              type="button"
+              data-shared-ui-exception="menu-item"
+              aria-haspopup="dialog"
+              class="flex w-full shrink-0 items-center gap-3 border-b border-fb-line bg-fb-subtle px-4 py-3 text-left text-body font-semibold text-fb-text-primary hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-text-primary"
+              (click)="openInvitation()"
+            >
+              <span
+                class="grid size-9 shrink-0 place-items-center rounded-xl bg-fb-brand-strong text-fb-on-accent"
+              >
+                <svg [lucideIcon]="ShieldCheckIcon" class="size-5" aria-hidden="true"></svg>
+              </span>
+              Einladung ins Flipbase-Team
+              <svg [lucideIcon]="pinIcon" class="ml-auto size-4 shrink-0" aria-hidden="true"></svg>
+            </button>
+          }
           @if (!accountOnly()) {
             <div class="border-b border-fb-line px-4 py-2">
               <a
@@ -149,7 +166,7 @@
             }
           }
           <!-- Durchgehende Eintragsliste -->
-          <div class="max-h-[420px] overflow-y-auto divide-y divide-fb-line">
+          <div class="max-h-105 overflow-y-auto divide-y divide-fb-line">
             @for (notif of notifications(); track notif.id) {
               <!-- Jeder Eintrag ist als Ganzes anklickbar. Mit Ziel fuehrt er
                    dorthin, ohne Ziel oeffnet er seinen Text in einem Dialog -
@@ -191,7 +208,8 @@
                   >
                 </div>
               }
-            } @empty {
+            }
+            @if (!notifications().length && !communityNotifications.invited()) {
               <div class="py-8 px-4 text-center">
                 <div
                   class="size-10 rounded-full bg-fb-subtle border border-fb-border flex items-center justify-center text-fb-text-muted mx-auto mb-2.5 shadow-xs"
@@ -503,3 +521,7 @@
     </div>
   </div>
 </header>
+
+@if (invitationOpen()) {
+  <app-team-access [inPlace]="true" (closed)="invitationOpen.set(false)" />
+}

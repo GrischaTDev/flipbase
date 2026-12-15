@@ -1,43 +1,78 @@
-<app-card class="w-full max-w-md" variant="section" padding="lg">
-  <div class="grid gap-5">
-    <h1 class="text-xl font-semibold">Flipbase-Team</h1>
-    @if (failed()) {
-      <app-button (clicked)="reload()">Erneut versuchen</app-button>
-    } @else if (invitation(); as invite) {
-      <div>
-        <h2 class="font-semibold">Einladung · {{ invite.role }}</h2>
-        <p class="text-xs text-fb-text-muted">
-          Gültig bis {{ invite.expiresAt | date: 'dd.MM.yyyy · HH:mm' }}
-        </p>
-      </div>
-      <ul class="grid gap-2 text-sm">
+@if (!inPlace() && !invitation() && !failed()) {
+  <p role="status" class="m-auto text-body text-fb-text-secondary">Teamzugang wird geprüft …</p>
+} @else {
+  <app-modal-shell
+    size="sm"
+    title="Einladung ins Flipbase-Team"
+    [centered]="true"
+    [icon]="teamIcon"
+    iconTone="brand"
+    [hasFooter]="!!invitation() && !failed()"
+    (closed)="answering() === null && close()"
+  >
+    <div
+      class="grid justify-items-center gap-3 text-center text-body leading-5 text-fb-text-secondary pointer-coarse:gap-2"
+    >
+      @if (failed()) {
+        <p role="alert">Die Einladung konnte nicht geladen werden.</p>
+        <app-button (clicked)="reload()">Erneut versuchen</app-button>
+      } @else if (invitation(); as invite) {
+        @if (invite.role === 'Support') {
+          <p class="max-w-xs text-balance">
+            Wir möchten dich in unser
+            <strong class="whitespace-nowrap text-fb-text-primary">Support-Team</strong> einladen.
+            Gemeinsam helfen wir der Community bei Fragen rund um Flipbase.
+          </p>
+        } @else {
+          <p class="max-w-xs text-balance">
+            Wir möchten dich mit der Rolle
+            <strong class="text-fb-text-primary">{{ invite.role }}</strong>
+            in unser Team einladen.
+          </p>
+        }
         @if (invite.admin) {
-          <li class="font-semibold">Vollzugriff auf die Administration</li>
+          <p class="font-semibold text-fb-text-primary">Vollzugriff auf die Administration</p>
+        } @else {
+          <details>
+            <summary
+              class="cursor-pointer rounded-md font-medium text-fb-text-primary pointer-coarse:py-3"
+            >
+              Deine Aufgaben
+            </summary>
+            <ul class="mt-2 grid gap-1">
+              @for (key of invite.permissions; track key) {
+                <li>{{ labels[key] }}</li>
+              }
+            </ul>
+          </details>
         }
-        @for (key of invite.permissions; track key) {
-          <li>{{ labels[key] }}</li>
-        }
-      </ul>
-      <div class="flex flex-wrap justify-end gap-2">
-        <app-button [disabled]="busy()" (clicked)="answer(false)">Ablehnen</app-button>
-        <app-button variant="primary" [disabled]="busy()" (clicked)="answer(true)"
-          >Annehmen</app-button
-        >
-      </div>
-    } @else if (overview(); as state) {
-      @if (state.staff) {
-        <app-button variant="primary" link="/team/community/home"
-          >Community & Support öffnen</app-button
-        >
-        @if (state.permissions?.includes('admin')) {
-          <app-button link="/admin/team/members">Team verwalten</app-button>
-        }
+        <div class="grid h-10 items-center overflow-y-auto text-label">
+          @if (answerError(); as error) {
+            <p role="alert" class="text-fb-critical">{{ error }}</p>
+          } @else {
+            <p>Gültig bis {{ invite.expiresAt | date: 'dd.MM.yyyy · HH:mm' }} Uhr</p>
+          }
+        </div>
       } @else {
-        <p role="status" class="text-sm">Du hast keine offene Einladung und keinen Teamzugang.</p>
+        <div role="status">Einladung wird geladen …</div>
       }
-    } @else {
-      <div role="status">Wird geladen …</div>
-    }
-    <app-button variant="plain" link="/dashboard">Zurück zu Flipbase</app-button>
-  </div>
-</app-card>
+    </div>
+    <div modal-footer class="grid w-full max-w-60 grid-cols-2 gap-2">
+      <app-button
+        [fullWidth]="true"
+        [loading]="answering() === 'decline'"
+        [disabled]="answering() !== null"
+        (clicked)="answer(false)"
+        >Ablehnen</app-button
+      >
+      <app-button
+        variant="primary"
+        [fullWidth]="true"
+        [loading]="answering() === 'accept'"
+        [disabled]="answering() !== null"
+        (clicked)="answer(true)"
+        >Annehmen</app-button
+      >
+    </div>
+  </app-modal-shell>
+}

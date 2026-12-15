@@ -31,6 +31,8 @@ export const workspaceAccessGuard: CanActivateFn = async (_route, state) => {
     const allowed = rows.some(
       (row) => row.workspace_id === currentId && row.access_status === 'active',
     );
+    if (!allowed && rows.some((row) => row.access_status === 'active'))
+      throw new Error('Das aktive Konto konnte nicht geladen werden.');
     if (!allowed && /^\/community(?:\/|$)/.test(state.url))
       return router.parseUrl(state.url.replace(/^\/community/, '/support'));
     if (!allowed) return router.createUrlTree(['/beta-ended']);

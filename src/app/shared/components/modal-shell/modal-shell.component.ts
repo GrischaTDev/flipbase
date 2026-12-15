@@ -26,6 +26,7 @@ export type ModalTone = 'neutral' | 'brand' | 'info' | 'success' | 'caution' | '
 })
 export class ModalShellComponent {
   readonly title = input.required<string>();
+  readonly centered = input(false);
   readonly subtitle = input<string>('');
   readonly icon = input<LucideIconInput | null>(null);
   readonly iconTone = input<ModalTone>('info');
@@ -90,6 +91,8 @@ export class ModalShellComponent {
   );
 
   protected readonly iconToneClasses = computed(() => {
+    if (this.centered() && this.iconTone() === 'brand')
+      return 'bg-fb-brand-strong text-fb-on-accent border-transparent';
     const tones: Record<ModalTone, string> = {
       neutral:
         'bg-fb-status-neutral-surface text-fb-status-neutral border-fb-status-neutral-border',
