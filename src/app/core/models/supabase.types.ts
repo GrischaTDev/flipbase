@@ -1641,6 +1641,7 @@ export type Database = {
           hidden: boolean
           id: number
           kind: string
+          message_id: number | null
           read_at: string | null
           recipient_id: string
           target: string
@@ -1651,6 +1652,7 @@ export type Database = {
           hidden?: boolean
           id?: never
           kind: string
+          message_id?: number | null
           read_at?: string | null
           recipient_id: string
           target: string
@@ -1661,6 +1663,7 @@ export type Database = {
           hidden?: boolean
           id?: never
           kind?: string
+          message_id?: number | null
           read_at?: string | null
           recipient_id?: string
           target?: string
@@ -13443,6 +13446,16 @@ export type Database = {
         Args: {
           p_entity: string
           p_kind: string
+          p_recipient: string
+          p_target: string
+        }
+        Returns: undefined
+      }
+      community_notify_message: {
+        Args: {
+          p_entity: string
+          p_kind: string
+          p_message_id: number
           p_recipient: string
           p_target: string
         }

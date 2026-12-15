@@ -46,6 +46,7 @@ import { ticketTones, ticketLabel } from './ticket-status';
 export class CommunityTicketsComponent {
   readonly admin = input(false);
   readonly target = input('');
+  readonly messageId = input<number>();
   readonly create = input(0);
   protected readonly previous = LucideChevronLeft;
   protected readonly next = LucideChevronRight;
@@ -83,6 +84,7 @@ export class CommunityTicketsComponent {
     inject(DestroyRef).onDestroy(() => this.viewport?.removeEventListener('change', resize));
     effect(() => {
       const target = Number(this.target());
+      this.messageId();
       this.admin();
       this.selected.set(Number.isSafeInteger(target) && target > 0 ? target : null);
     });

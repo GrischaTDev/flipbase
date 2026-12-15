@@ -12,11 +12,11 @@ import {
 } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { LucideUserMinus } from '@lucide/angular';
+import { LucideCircle, LucideCircleCheck, LucideUserMinus } from '@lucide/angular';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { CustomCheckboxComponent } from '../../../shared/components/custom-checkbox/custom-checkbox.component';
-import { CustomSearchInputComponent } from '../../../shared/components/custom-search-input/custom-search-input.component';
 import { CustomSelectComponent } from '../../../shared/components/custom-select/custom-select.component';
+import { DataTableComponent } from '../../../shared/components/data-table/data-table.component';
 import { ModalShellComponent } from '../../../shared/components/modal-shell/modal-shell.component';
 import { TextFieldComponent } from '../../../shared/components/text-field/text-field.component';
 import { ToastService } from '../../../shared/components/toast/toast.service';
@@ -30,6 +30,8 @@ import {
   type TeamDirectory,
 } from './team-roles';
 
+type InviteCandidate = TeamAccount & { total: number };
+
 @Component({
   selector: 'app-team-dialog',
   templateUrl: './team-dialog.component.html',
@@ -39,8 +41,8 @@ import {
     ReactiveFormsModule,
     ButtonComponent,
     CustomCheckboxComponent,
-    CustomSearchInputComponent,
     CustomSelectComponent,
+    DataTableComponent,
     ModalShellComponent,
     TextFieldComponent,
   ],
@@ -76,9 +78,15 @@ export class TeamDialogComponent {
   protected readonly labels = permissionLabels;
   protected readonly checked = linkedSignal<Permission[]>(() => this.role()?.permissions ?? []);
   protected readonly query = signal('');
-  protected readonly results = signal<TeamAccount[]>([]);
+  protected readonly page = linkedSignal({ source: this.query, computation: () => 1 });
+  protected readonly pageSize = 4;
+  protected readonly results = signal<InviteCandidate[]>([]);
+  protected readonly selectedIcon = LucideCircleCheck;
+  protected readonly unselectedIcon = LucideCircle;
   protected readonly account = signal<string | null>(null);
   protected readonly searching = signal(false);
+  protected readonly searchError = signal<string | null>(null);
+  protected readonly retry = signal(0);
   protected readonly kind = computed(() => (this.removing() ? 'remove' : this.dialog().kind));
   protected readonly titles = {
     invite: 'Mitglied einladen',
@@ -99,7 +107,11 @@ export class TeamDialogComponent {
       case 'member':
         return !!this.roleId() && this.roleId() !== this.member()?.roleId;
       case 'invite':
-        return !!this.roleId() && this.results().some((person) => person.userId === this.account());
+        return (
+          this.roleOptions().some((role) => role.value === this.roleId()) &&
+          this.results().some((person) => person.userId === this.account()) &&
+          !this.team().members.some((member) => member.userId === this.account())
+        );
       case 'role': {
         const name = this.rawName().trim();
         const role = this.role();
@@ -133,22 +145,34 @@ export class TeamDialogComponent {
   constructor() {
     effect(() => this.name.setValue(this.role()?.name ?? ''));
     effect((cleanup) => {
+      if (this.kind() !== 'invite') return;
       const query = this.query().trim();
+      const offset = (this.page() - 1) * this.pageSize;
+      this.retry();
       this.account.set(null);
       this.results.set([]);
-      this.searching.set(query.length >= 3);
-      if (query.length < 3) return;
+      this.searchError.set(null);
+      this.searching.set(true);
       let active = true;
-      const timer = setTimeout(async () => {
-        try {
-          const results = await this.api.request<TeamAccount[]>('team_search', { query });
-          if (active) this.results.set(results);
-        } catch {
-          if (active) this.toast.error('Konten konnten nicht geladen werden.');
-        } finally {
-          if (active) this.searching.set(false);
-        }
-      }, 300);
+      const timer = setTimeout(
+        async () => {
+          try {
+            const results = await this.api.request<InviteCandidate[]>('team_search', {
+              query,
+              offset,
+              limit: this.pageSize,
+            });
+            if (!active) return;
+            if (!results.length && offset) this.page.set(1);
+            else this.results.set(results);
+          } catch {
+            if (active) this.searchError.set('Konten konnten nicht geladen werden.');
+          } finally {
+            if (active) this.searching.set(false);
+          }
+        },
+        query && !offset ? 300 : 0,
+      );
       cleanup(() => {
         active = false;
         clearTimeout(timer);

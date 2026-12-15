@@ -13,6 +13,7 @@ create table public.community_notifications (
   kind text not null,
   target text not null check (target in ('chat','direct','reports','tickets','team','feedback','feedback_admin')),
   entity text not null,
+  message_id bigint,
   created_at timestamptz not null default now(),
   read_at timestamptz,
   hidden boolean not null default false
@@ -113,22 +114,27 @@ end;
 $$;
 revoke all on function public.community_notice_allowed(uuid,text,text) from public,anon,authenticated;
 
-create function public.community_notify(p_recipient uuid,p_kind text,p_target text,p_entity text)
+create function public.community_notify_message(p_recipient uuid,p_kind text,p_target text,p_entity text,p_message_id bigint)
 returns void language plpgsql security invoker set search_path = '' as $$
 begin
   if p_recipient is null then
-    insert into public.community_notifications(recipient_id,kind,target,entity)
-    select user_id,p_kind,p_target,p_entity from (
+    insert into public.community_notifications(recipient_id,kind,target,entity,message_id)
+    select user_id,p_kind,p_target,p_entity,p_message_id from (
       select user_id from public.platform_operators
       union select user_id from public.platform_memberships where accepted_at is not null
     ) team where public.community_notice_allowed(user_id,p_target,p_entity);
     perform public.community_admin_signal();
   elsif public.community_notice_allowed(p_recipient,p_target,p_entity) then
-    insert into public.community_notifications(recipient_id,kind,target,entity)
-    values(p_recipient,p_kind,p_target,p_entity);
+    insert into public.community_notifications(recipient_id,kind,target,entity,message_id)
+    values(p_recipient,p_kind,p_target,p_entity,p_message_id);
     perform public.community_signal(p_recipient);
   end if;
 end;
+$$;
+revoke all on function public.community_notify_message(uuid,text,text,text,bigint) from public,anon,authenticated;
+create function public.community_notify(p_recipient uuid,p_kind text,p_target text,p_entity text)
+returns void language sql security invoker set search_path = '' as $$
+  select public.community_notify_message(p_recipient,p_kind,p_target,p_entity,null)
 $$;
 revoke all on function public.community_limit(text,integer,integer),public.community_person(uuid),
   public.community_paid(uuid),public.community_signal(uuid),public.community_admin_signal(),

@@ -54,6 +54,7 @@ function erstelleKomponente() {
     clearNotifications: vi.fn(),
   };
   Object.assign(component, {
+    accountOnly: signal(false),
     communityNotifications,
     ebayNotifications,
     webhookService,
@@ -79,6 +80,16 @@ function erstelleKomponente() {
 }
 
 describe('HeaderComponent – Inbox-Aktionen', () => {
+  it('leert im eigenständigen Supportbereich ausschließlich die Community-Glocke', async () => {
+    const { component, communityNotifications, webhookService, messageNotifications } =
+      erstelleKomponente();
+    Object.assign(component, { accountOnly: signal(true) });
+    await component.onClearNotifications();
+    expect(communityNotifications.clearNotifications).toHaveBeenCalledOnce();
+    expect(webhookService.clearNotifications).not.toHaveBeenCalled();
+    expect(messageNotifications.clearNotifications).not.toHaveBeenCalled();
+  });
+
   it('trennt persönlichen Support von Workspace-Meldungen', async () => {
     const { component, communityNotifications, webhookService } = erstelleKomponente();
     await component.oeffneBenachrichtigung({

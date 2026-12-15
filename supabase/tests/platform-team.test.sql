@@ -25,7 +25,22 @@ select throws_ok($$delete from auth.users where id=pg_temp.person(1)$$,'23503',n
 select throws_ok($$delete from platform_operators where user_id=pg_temp.person(1)$$,'23503',null,'Keine Herabstufung');
 select throws_ok($$update auth.users set banned_until=now()+interval '1 day' where id=pg_temp.person(1)$$,'P0001','Das Hauptkonto ist geschützt.','Keine Sperre');
 select is(pg_temp.team(1,'team_search','{"query":"team2@example.test"}')#>>'{0,userId}',pg_temp.person(2)::text,'Registriertes Konto gefunden');
+select throws_ok($$select pg_temp.team(5,'team_search')$$,'P0001','Keine Berechtigung zur Teamverwaltung.','Keine Nutzerliste ohne Administration');
+update public.profiles set full_name='Zora Winter' where id=pg_temp.person(2);
+select is(pg_temp.team(1,'team_search','{"query":"WI"}')#>>'{0,name}','Zora Winter','Kurzer Teil des Nachnamens reicht ohne Community-Profil');
+select is(pg_temp.team(1,'team_search','{"query":"M2@EX"}')#>>'{0,userId}',pg_temp.person(2)::text,'Teil der E-Mail ohne Beachtung der Großschreibung');
+select is(pg_temp.team(1,'team_search','{"query":"team1@example.test"}'),'[]'::jsonb,'Betreiber sind nicht einladbar');
+select pg_temp.team(1,'team_search','{"limit":2}') as candidates \gset
+select is(jsonb_array_length(:'candidates'::jsonb),2,'Die erste Seite erscheint auch ohne Suche');
+select is(pg_temp.team(1,'team_search','{"query":"@example.test","limit":2}')#>>'{0,total}','5','Gesamtzahl vor der Seitenauswahl');
+select is(pg_temp.team(1,'team_search','{"limit":1,"offset":1}')#>>'{0,userId}',:'candidates'::jsonb#>>'{1,userId}','Stabile Reihenfolge beim Blättern');
+update auth.users set banned_until=now()+interval '1 day' where id=pg_temp.person(5);
+update auth.users set email_confirmed_at=null where id=pg_temp.person(6);
+select is(pg_temp.team(1,'team_search','{"query":"team5@"}'),'[]'::jsonb,'Gesperrte Konten fehlen');
+select is(pg_temp.team(1,'team_search','{"query":"team6@"}'),'[]'::jsonb,'Unbestätigte Konten fehlen');
+update auth.users set banned_until=null,email_confirmed_at=now() where id in (pg_temp.person(5),pg_temp.person(6));
 select pg_temp.team(1,'team_invite',pg_temp.member(2,'admin'));
+select is(pg_temp.team(1,'team_search','{"query":"team2@"}'),'[]'::jsonb,'Offene Einladung kann nicht nochmals ausgewählt werden');
 select is(pg_temp.team(2,'inbox')#>>'{items,0,target}','team_invite','Einladung in der Glocke');
 select is(pg_temp.team(2,'overview')->>'staff','false','Einladung allein gibt keine Rechte');
 select throws_ok($$select pg_temp.team(3,'team_accept',jsonb_build_object('id',(select id from platform_memberships where user_id=pg_temp.person(2))))$$,'P0001','Diese Einladung ist nicht mehr gültig.','Kontobindung');
@@ -35,6 +50,8 @@ select throws_ok($$select pg_temp.team(2,'team_remove',pg_temp.member(1,'admin')
 select throws_ok($$select pg_temp.team(2,'team_invite',pg_temp.member(3,'admin'))$$,'P0001','Nur das Hauptkonto darf Adminrechte ändern.','Keine Weitergabe von Adminrechten');
 select pg_temp.team(2,'team_invite',pg_temp.member(3,'moderation'));
 select pg_temp.team(3,'team_accept',pg_temp.team(3,'team_invitation'));
+select is(pg_temp.team(2,'team_search','{"query":"team3@"}'),'[]'::jsonb,'Mitglieder fehlen auch für weitere Admins');
+select throws_ok($$select pg_temp.team(3,'team_search')$$,'P0001','Keine Berechtigung zur Teamverwaltung.','Auch die Moderation sieht keine Kontenliste');
 select is(pg_temp.team(3,'profile','{"name":"Marie","handle":"marie_679"}')->>'badge','moderation','Server liefert Abzeichen');
 select is(pg_temp.team(3,'overview')->>'paid','true','Moderation kann ohne Abo chatten');
 select throws_ok($$select pg_temp.team(3,'team_directory')$$,'P0001','Keine Berechtigung zur Teamverwaltung.','Kein Zugriff auf die Teamliste');

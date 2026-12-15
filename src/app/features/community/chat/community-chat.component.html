@@ -135,7 +135,7 @@
             </div>
           }
           <app-chat-message
-            [class.bg-fb-well]="!peer() && message.id === highlight()"
+            [class.bg-fb-well]="message.id === highlight()"
             [message]="message"
             [admin]="admin()"
             [mine]="message.author.id === owner()"

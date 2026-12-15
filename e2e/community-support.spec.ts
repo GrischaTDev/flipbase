@@ -75,6 +75,139 @@ async function mockCommunity(page: Page, permissions: readonly string[]) {
   });
 }
 
+test('springt aus der Glocke zur Privatnachricht und zur Erwähnung im allgemeinen Chat', async ({
+  page,
+}) => {
+  await mockCommunity(page, []);
+  let unreadDirect = 2;
+  const items = [
+    { id: 20, kind: 'direct', target: 'direct', entity: peer.id, messageId: 7 },
+    { id: 19, kind: 'mention', target: 'chat', entity: '1' },
+  ].map((item) => ({ ...item, read: false, timestamp: message.createdAt }));
+  await page.route('**/rest/v1/rpc/community_request', async (route) => {
+    const { p_action: action, p_payload: payload } = route.request().postDataJSON();
+    if (action === 'inbox')
+      return route.fulfill({
+        json: {
+          items,
+          unread: items.filter((item) => !item.read).length,
+          unreadDirect,
+          permissions: [],
+        },
+      });
+    if (action === 'read') {
+      for (const item of items)
+        if (item.id === payload.id || item.target === payload.target) item.read = true;
+      return route.fulfill({ json: { ok: true } });
+    }
+    if (action === 'chat_read' && payload.peerId === peer.id) {
+      return route.fulfill({
+        json: {
+          access: 'paid',
+          peer,
+          people: [peer],
+          chats: [],
+          restriction: null,
+          hasOlder: false,
+          hasNewer: false,
+          direct: { peer, status: 'active', blocked: false, unread: !!unreadDirect },
+          messages: [
+            { ...message, id: 6 },
+            { ...message, id: 7, body: 'Meine private Nachricht' },
+          ],
+        },
+      });
+    }
+    if (action === 'chat_contact' && payload.action === 'read' && payload.messageId === 7) {
+      unreadDirect = 0;
+      return route.fulfill({ json: { ok: true } });
+    }
+    return route.fallback();
+  });
+  await page.goto('/community');
+  const header = page.locator('app-header');
+  const bell = header.getByRole('button', { name: 'Benachrichtigungen', exact: true });
+  await expect(header.locator('[data-unread-direct]')).toHaveText('2');
+  await bell.click();
+  await header.getByRole('link', { name: /Neue Direktnachricht/ }).click();
+  await expect(page.locator('[data-message-id="7"].bg-fb-well')).toContainText(
+    'Meine private Nachricht',
+  );
+  await expect(header.locator('[data-unread-direct]')).toHaveCount(0);
+  await bell.click();
+  await header.getByRole('link', { name: /Du wurdest im Chat erwähnt/ }).click();
+  await expect(
+    page.getByRole('log', { name: 'Allgemeiner Chat' }).locator('[data-message-id="1"].bg-fb-well'),
+  ).toBeVisible();
+});
+
+test('öffnet auf dem Smartphone die verlinkte Antwort im Team und den eigenen Community-Bereich', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  await mockCommunity(page, ['tickets']);
+  const ticket = {
+    id: 5,
+    title: 'Rückfrage',
+    category: 'Konto',
+    author: peer.name,
+    status: 'open',
+    updatedAt: message.createdAt,
+    mine: true,
+    unread: true,
+    assigned: user.name,
+  };
+  await page.route('**/rest/v1/rpc/community_request', async (route) => {
+    const { p_action: action, p_payload: payload } = route.request().postDataJSON();
+    if (action === 'inbox')
+      return route.fulfill({
+        json: {
+          items: [
+            {
+              id: 42,
+              kind: 'ticket_reply',
+              target: 'team',
+              entity: '5',
+              messageId: 9,
+              read: false,
+              timestamp: message.createdAt,
+            },
+          ],
+          unread: 1,
+          unreadDirect: 0,
+          permissions: ['tickets'],
+        },
+      });
+    if (action === 'team_invitation' || action === 'read')
+      return route.fulfill({ body: 'null', contentType: 'application/json' });
+    if (action === 'ticket_list') return route.fulfill({ json: { items: [ticket], more: false } });
+    if (action === 'ticket_get' && payload.admin && payload.id === 5)
+      return route.fulfill({
+        json: {
+          ticket,
+          more: false,
+          messages: [{ ...message, id: 9, author: peer.name, staff: false, path: null }],
+        },
+      });
+    return route.fallback();
+  });
+  await page.goto('/team');
+  const header = page.locator('app-header');
+  await header.getByRole('button', { name: 'Benachrichtigungen', exact: true }).click();
+  await expect(header.getByRole('button', { name: 'Gelesen', exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(
+    header.getByRole('button', { name: 'Benachrichtigungsverlauf leeren' }),
+  ).toBeInViewport({ ratio: 1 });
+  await header.getByRole('link', { name: /Neue Antwort im Ticket/ }).click();
+  await expect(page).toHaveURL(/\/team\/community\/tickets\?target=5&message=9$/);
+  await expect(page.locator('[data-ticket-message-id="9"].bg-fb-well')).toBeVisible();
+  await header.getByRole('link', { name: 'Community & Support' }).click();
+  await expect(page.getByRole('log', { name: 'Allgemeiner Chat' })).toBeVisible();
+  expect(await page.locator('html').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
 test.describe('Community-Beitritt im Dunkelmodus', () => {
   test.use({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark' });
   test('vergibt bei gleichem Namen ein freies Kürzel und markiert den Kanal nur einmal', async ({
@@ -130,6 +263,113 @@ test.describe('Community-Beitritt im Dunkelmodus', () => {
     await expect(selected).toHaveCSS('border-left-width', '3px');
     await expect(selected.getByRole('button')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   });
+});
+
+async function openTeamInvitation(page: Page) {
+  await mockCommunity(page, ['admin', 'tickets']);
+  const people = Array.from({ length: 6 }, (_, i) => ({
+    userId: 'candidate-' + i,
+    name: 'Romy Winter ' + i,
+    email: 'romy' + i + '@example.test',
+  }));
+  const invitations: unknown[] = [];
+  await page.route('**/rest/v1/rpc/community_request', async (route) => {
+    const { p_action: action, p_payload: payload } = route.request().postDataJSON();
+    if (action === 'team_directory')
+      return route.fulfill({
+        json: {
+          ownerId: user.id,
+          members: [],
+          events: [],
+          roles: [{ id: 2, code: 'support', name: 'Support', permissions: ['tickets'] }],
+        },
+      });
+    if (action === 'team_search') {
+      const { query, offset, limit } = payload;
+      const matches = people.filter((row) => row.email.includes(query) || row.name.includes(query));
+      return route.fulfill({
+        json: matches
+          .slice(offset, offset + limit)
+          .map((row) => ({ ...row, total: matches.length })),
+      });
+    }
+    if (action === 'team_invite') {
+      invitations.push(payload);
+      return route.fulfill({ json: { ok: true } });
+    }
+    return route.fallback();
+  });
+  await page.goto('/admin/team/members');
+  await page.getByRole('button', { name: 'Einladen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Mitglied einladen' });
+  const submit = dialog.getByRole('button', { name: 'Einladen', exact: true });
+  const search = dialog.getByRole('searchbox', { name: 'Registriertes Konto suchen' });
+  return { dialog, submit, search, invitations };
+}
+
+test('listet einladbare Konten sofort und lädt nur das ausgewählte Mitglied mit Rolle ein', async ({
+  page,
+}) => {
+  const { dialog, submit, search, invitations } = await openTeamInvitation(page);
+  await expect(dialog.getByRole('columnheader')).toHaveText(['Name', 'E-Mail'], {
+    useInnerText: true,
+  });
+  await expect(dialog.getByRole('row')).toHaveCount(5);
+  await expect(submit).toBeDisabled();
+  await dialog.locator('[data-modal-surface]').evaluate(async (surface) => {
+    await Promise.all(surface.getAnimations().map((animation) => animation.finished));
+  });
+  const submitTop = await submit.evaluate((el) => el.getBoundingClientRect().top);
+  await dialog.getByRole('cell', { name: 'romy0@example.test', exact: true }).click();
+  await expect(dialog.getByRole('button', { pressed: true, name: /Romy Winter 0/ })).toBeVisible();
+  await expect(submit).toBeDisabled();
+  await dialog.getByRole('combobox', { name: 'Rolle' }).click();
+  await page.getByRole('option', { name: 'Support' }).click();
+  await expect(submit).toBeEnabled();
+  await dialog.getByRole('button', { name: 'Nächste Seite' }).click();
+  await expect(dialog.getByText('Romy Winter 5', { exact: true })).toBeVisible();
+  await expect(submit).toBeDisabled();
+  await search.fill('3@');
+  await dialog.getByRole('button', { name: /Romy Winter 3/ }).click();
+  await expect(submit).toBeEnabled();
+  await search.fill('unbekannt');
+  await expect(submit).toBeDisabled();
+  await expect(dialog.getByText('Kein verfügbares Konto gefunden')).toBeVisible();
+  expect(await submit.evaluate((el) => el.getBoundingClientRect().top)).toBe(submitTop);
+  await search.fill('Winter 2');
+  await dialog.getByRole('button', { name: /Romy Winter 2/ }).click();
+  await submit.click();
+  await expect(dialog).toHaveCount(0);
+  expect(invitations).toEqual([{ userId: 'candidate-2', roleId: 2 }]);
+});
+
+test('zeigt im schmalen Einladungsdialog Name und E-Mail ohne seitliches Scrollen', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const { dialog, submit, invitations } = await openTeamInvitation(page);
+  const row = dialog.getByRole('row').filter({ hasText: 'Romy Winter 0' });
+  await expect(
+    row.getByText('romy0@example.test', { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
+  await expect(dialog.getByRole('row').last()).toBeInViewport({ ratio: 1 });
+  await expect(submit).toBeInViewport();
+  expect(
+    await dialog
+      .getByRole('table')
+      .evaluate((table) => table.scrollWidth <= table.parentElement!.clientWidth),
+  ).toBe(true);
+  await page.evaluate(axe.source);
+  const violations = await dialog.evaluate(async (el) =>
+    (
+      await (window as typeof window & { axe: typeof axe }).axe.run(el, {
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+      })
+    ).violations.map((v) => [v.id, v.nodes[0].target, v.nodes[0].failureSummary]),
+  );
+  expect(violations).toEqual([]);
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  expect(invitations).toHaveLength(0);
 });
 
 test('schützt das Hauptkonto und speichert eigene Rollen erst mit Berechtigung', async ({
@@ -246,6 +486,11 @@ for (const width of [1440, 834, 390]) {
       if (theme === 'dark')
         await page.addInitScript(() => localStorage.setItem('flipbase_theme', 'dark'));
       await page.goto('/community');
+      const community = page.locator('app-header [data-community-link]');
+      await expect(community.getByRole('link', { name: 'Community & Support' })).toBeVisible();
+      await expect(community.getByText('Community & Support', { exact: true })).toBeVisible({
+        visible: width >= 1024,
+      });
       const tabs = page.getByRole('navigation', { name: 'Community und Support' });
       await expect(tabs.getByRole('link', { name: 'Live-Chat' })).toHaveAttribute(
         'aria-current',

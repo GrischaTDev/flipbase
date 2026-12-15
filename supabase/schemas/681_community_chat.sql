@@ -315,7 +315,7 @@ begin
       where id = thread.id;
     insert into public.community_direct_messages(chat_id,author_id,client_id,body)
       values(thread.id,p_user,request_id,content) returning id into sent_id;
-    perform public.community_notify(peer_id,case when requested then 'request' else 'direct' end,'direct',p_user::text);
+    perform public.community_notify_message(peer_id,case when requested then 'request' else 'direct' end,'direct',p_user::text,sent_id);
     perform public.community_signal(p_user);
   else
     select id into sent_id from public.community_chat_messages m

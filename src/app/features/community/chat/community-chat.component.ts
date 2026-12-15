@@ -85,6 +85,7 @@ type Jump = 'latest' | 'first' | 'target' | 'refresh';
 export class CommunityChatComponent {
   readonly admin = input(false);
   readonly direct = input(false);
+  readonly messageId = input<number>();
   readonly target = input('');
   readonly popular = input<readonly { id: number; title: string; votes: number; status: string }[]>(
     [],
@@ -155,6 +156,7 @@ export class CommunityChatComponent {
   constructor() {
     effect(() => {
       const direct = this.direct(),
+        messageId = this.messageId(),
         target = this.target(),
         owner = this.owner(),
         admin = this.admin();
@@ -167,7 +169,11 @@ export class CommunityChatComponent {
           this.draft.set(emptyDraft());
         }
         const selected = direct && !admin && target ? target : null;
-        const around = !direct && /^\d+$/.test(target) ? Number(target) : undefined;
+        const around = selected
+          ? messageId
+          : !direct && /^\d+$/.test(target)
+            ? Number(target)
+            : undefined;
         this.switchTo(selected, around);
       });
     });

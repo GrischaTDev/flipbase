@@ -111,6 +111,7 @@
 @if (current(); as id) {
   <app-ticket-conversation
     [ticketId]="id"
+    [messageId]="id.toString() === target() ? messageId() : undefined"
     [admin]="admin()"
     [compact]="compact()"
     (back)="select(null)"

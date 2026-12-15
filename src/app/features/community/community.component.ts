@@ -58,9 +58,6 @@ import { CommunityTicketsComponent } from './tickets/community-tickets.component
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'flex min-h-0 min-w-0 flex-1 flex-col gap-3 text-fb-text-primary',
-    '[class.h-dvh]': 'accountOnly',
-    '[class.p-4]': 'accountOnly',
-    '[class.bg-fb-bg]': 'accountOnly',
   },
 })
 export class CommunityComponent {
@@ -94,6 +91,10 @@ export class CommunityComponent {
       : (this.query().get('target') ?? ''),
   );
   protected readonly direct = computed(() => this.query().get('direct') === '1');
+  protected readonly messageId = computed(() => {
+    const id = Number(this.query().get('message'));
+    return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+  });
   protected readonly tabs = computed<readonly RouteTab[]>(() => {
     const chat = {
       id: 'chat',

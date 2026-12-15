@@ -22,7 +22,7 @@ import { permissionLabels, type Invitation } from './team-roles';
   templateUrl: './team-access.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ButtonComponent, CardComponent, DatePipe],
-  host: { class: 'grid min-h-dvh place-items-center bg-fb-bg p-4 text-fb-text-primary' },
+  host: { class: 'grid flex-1 place-items-center' },
 })
 export class TeamAccessComponent {
   private readonly api = inject(CommunityApiService);

@@ -159,6 +159,7 @@ declare
   v_rows jsonb;
   v_operation text:=p_payload->>'action';
   v_kind text;
+  v_message_id bigint;
 begin
   if v_admin and not ('tickets'=any(public.platform_permissions(v_user))) then raise exception 'Keine Supportberechtigung.'; end if;
   if p_action='ticket_upload' then
@@ -242,7 +243,7 @@ begin
     if v_ticket.status='solved' then raise exception 'Öffne das Ticket zuerst wieder.'; end if;
     perform public.community_limit('ticket_send',30,60);
     insert into public.support_messages(ticket_id,sender_id,staff,body,image_id,request_id)
-    values(v_ticket.id,v_user,v_admin,btrim(p_payload->>'body'),v_image,v_request);
+    values(v_ticket.id,v_user,v_admin,btrim(p_payload->>'body'),v_image,v_request) returning id into v_message_id;
     if p_action='ticket_send' then
       update public.support_tickets set status=case when v_admin and coalesce((p_payload->>'waiting')::boolean,true) then 'waiting' else 'open' end,
         waiting_since=case when v_admin then null else coalesce(waiting_since,now()) end,
@@ -253,10 +254,10 @@ begin
   else raise exception 'Unbekannte Ticketaktion.';
   end if;
   if v_admin then
-    perform public.community_notify(v_ticket.user_id,v_kind,'tickets',v_ticket.id::text);
+    perform public.community_notify_message(v_ticket.user_id,v_kind,'tickets',v_ticket.id::text,v_message_id);
     perform public.community_admin_signal();
   else
-    perform public.community_notify(v_ticket.assigned_id,v_kind,'team',v_ticket.id::text);
+    perform public.community_notify_message(v_ticket.assigned_id,v_kind,'team',v_ticket.id::text,v_message_id);
     if v_ticket.assigned_id is not null then perform public.community_admin_signal(); end if;
     perform public.community_signal(v_user);
   end if;

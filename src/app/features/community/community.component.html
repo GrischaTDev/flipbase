@@ -29,6 +29,7 @@
       [admin]="admin"
       [target]="target()"
       [direct]="direct()"
+      [messageId]="messageId()"
       [popular]="current.popular"
       (openReport)="go('reports', $event)"
       (openSupport)="go('tickets')"
@@ -56,7 +57,12 @@
           }
         }
         @case ('tickets') {
-          <app-community-tickets [admin]="admin" [target]="target()" [create]="create()" />
+          <app-community-tickets
+            [admin]="admin"
+            [target]="target()"
+            [messageId]="messageId()"
+            [create]="create()"
+          />
         }
         @case ('feedback') {
           <app-community-feedback [admin]="admin" [target]="target()" [create]="create()" />

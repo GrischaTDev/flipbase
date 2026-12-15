@@ -69,16 +69,21 @@ begin
   end if;
   if p_action='team_search' and public.is_platform_operator() then
     perform public.community_limit('team_search',40,60);
-    term:=lower(btrim(p_payload->>'query'));
-    if coalesce(char_length(term),0)<3 then return '[]'::jsonb; end if;
+    term:=lower(btrim(coalesce(p_payload->>'query','')));
     return coalesce((select jsonb_agg(row_to_json(candidate)) from (
-      select u.id as "userId",u.email,p.display_name as name
-        from auth.users u left join public.community_profiles p on p.user_id=u.id
+      select u.id as "userId",u.email,coalesce(nullif(btrim(p.full_name),''),c.display_name) as name,
+          count(*) over() as total
+        from auth.users u
+        left join public.profiles p on p.id=u.id
+        left join public.community_profiles c on c.user_id=u.id
         where u.email_confirmed_at is not null and u.deleted_at is null and coalesce(u.banned_until<=now(),true)
-          and (lower(u.email)=term or starts_with(lower(p.display_name),term))
+          and (term='' or strpos(lower(u.email),term)>0 or strpos(lower(p.full_name),term)>0
+            or strpos(lower(c.display_name),term)>0)
           and not exists(select from public.platform_operators where user_id=u.id)
           and not exists(select from public.platform_memberships where user_id=u.id and (accepted_at is not null or expires_at>now()))
-        order by u.email limit 12
+        order by lower(coalesce(nullif(btrim(p.full_name),''),c.display_name,u.email)),u.email,u.id
+        limit greatest(1,least(12, (p_payload->>'limit')::integer))
+        offset greatest(0,(p_payload->>'offset')::integer)
     ) candidate),'[]'::jsonb);
   end if;
 
