@@ -58,6 +58,7 @@ const favoriteNotification: AppNotification = {
 };
 
 describe('HeaderComponent', () => {
+  const unreadDirectCount = signal(0);
   let restoreBindings: (() => void) | undefined;
   beforeAll(async () => {
     const resources: Readonly<Record<string, string>> = {
@@ -124,6 +125,7 @@ describe('HeaderComponent', () => {
     messages: AppNotification[] = [],
     unreadMessages = messages.length,
   ) {
+    unreadDirectCount.set(0);
     await TestBed.configureTestingModule({
       imports: [HeaderComponent],
       providers: [
@@ -131,6 +133,7 @@ describe('HeaderComponent', () => {
           provide: CommunityApiService,
           useValue: {
             teamAccess: signal(false),
+            unreadDirectCount,
             notifications: signal([]),
             unreadCount: signal(0),
             reload: vi.fn(),
@@ -791,9 +794,11 @@ describe('HeaderComponent', () => {
     expect(languageButtons?.[1]?.textContent?.trim()).toBe('EN');
   });
 
-  it('zeigt Betreibern links in der Kopfzeile einen Knopf zur Administration', async () => {
+  it('zeigt für alle den Community-Link und zählt nur ungelesene Privatnachrichten', async () => {
     const plain = await renderHeader();
-    expect((plain.nativeElement as HTMLElement).querySelector('[data-admin-area-link]')).toBeNull();
+    const root = plain.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-community-link] a')?.getAttribute('href')).toBe('/community');
+    expect(root.querySelector('[data-unread-direct]')).toBeNull();
     TestBed.resetTestingModule();
 
     TestBed.overrideProvider(PlatformOperatorService, {
@@ -801,16 +806,13 @@ describe('HeaderComponent', () => {
     });
     const fixture = await renderHeader();
     const element = fixture.nativeElement as HTMLElement;
-    const adminButton = element.querySelector('[data-admin-area-link]');
-    const link = adminButton?.querySelector('a');
-
-    expect(link?.getAttribute('href')).toBe('/admin');
-    expect(link?.getAttribute('aria-label')).toBe('Administration öffnen');
-    // Der Knopf steht direkt nach dem mobilen Menüknopf ganz links.
-    const leftGroup = element.querySelector('header')?.firstElementChild;
-    expect(adminButton?.parentElement).toBe(leftGroup);
-    expect(leftGroup?.contains(element.querySelector('app-vinted-action-overview-menu'))).toBe(
-      false,
-    );
+    expect(element.querySelector('a[href="/admin"]')).toBeNull();
+    const link = element.querySelector('[data-community-link] a');
+    expect(link?.getAttribute('href')).toBe('/community');
+    unreadDirectCount.set(52);
+    fixture.detectChanges();
+    expect(element.querySelector('[data-unread-direct]')?.textContent?.trim()).toBe('52');
+    expect(link?.getAttribute('aria-label')).toContain('52 ungelesene Privatnachrichten');
+    expect(fixture.componentInstance.unreadCount()).toBe(0);
   });
 });

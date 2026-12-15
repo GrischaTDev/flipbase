@@ -6,44 +6,72 @@
   <form id="team-change" (submit)="$event.preventDefault(); save()">
     <fieldset [disabled]="busy()" class="grid min-w-0 gap-4 text-sm">
       @if (kind() === 'invite') {
-        <div class="grid min-w-0 gap-2">
-          <app-custom-search-input
-            placeholder="Anzeigename oder vollständige E-Mail"
-            ariaLabel="Registriertes Konto suchen"
-            [(value)]="query"
-            [disabled]="busy()"
-          />
-          <div class="h-36 overflow-y-auto" aria-live="polite">
-            @for (person of results(); track person.userId) {
-              <app-button
-                variant="list-row"
-                contentAlign="start"
-                density="compact"
-                [fullWidth]="true"
-                [wrapLabel]="true"
-                [ariaPressed]="account() === person.userId"
-                (clicked)="account.set(person.userId)"
-              >
-                <span class="grid min-w-0 text-left [overflow-wrap:anywhere]"
-                  ><strong>{{ person.name || person.email }}</strong>
-                  @if (person.name) {
-                    <span class="text-xs text-fb-text-secondary">{{ person.email }}</span>
-                  }
-                </span>
-              </app-button>
-            } @empty {
-              <p class="p-3 text-center text-xs text-fb-text-muted">
-                {{
-                  searching()
-                    ? 'Suche …'
-                    : query().trim().length >= 3
-                      ? 'Kein verfügbares Konto gefunden'
-                      : 'Mindestens 3 Zeichen'
-                }}
-              </p>
-            }
+        <app-data-table
+          class="linear-surface h-104 min-w-0 rounded-xl sm:h-82"
+          [embedded]="true"
+          ariaLabel="Einladbare Flipbase-Konten"
+          searchPlaceholder="Name oder E-Mail suchen"
+          searchAriaLabel="Registriertes Konto suchen"
+          [searchValue]="query()"
+          (searchValueChange)="query.set($event)"
+          [loading]="searching()"
+          loadingText="Konten werden geladen …"
+          [errorMessage]="searchError()"
+          [hasRows]="results().length > 0"
+          emptyTitle="Kein verfügbares Konto gefunden"
+          [totalItems]="results()[0]?.total ?? 0"
+          [pageSize]="pageSize"
+          [(page)]="page"
+        >
+          <app-button table-error-action class="mt-2" (clicked)="retry.set(retry() + 1)"
+            >Erneut versuchen</app-button
+          >
+          <div table-content class="h-76 overflow-y-auto sm:h-54">
+            <table class="linear-table table-fixed">
+              <caption class="sr-only">
+                Konto für die Einladung auswählen
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col" class="sm:w-2/5">
+                    Name<span class="sm:hidden"> und E-Mail</span>
+                  </th>
+                  <th scope="col" class="hidden sm:table-cell">E-Mail</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (person of results(); track person.userId) {
+                  @let selected = account() === person.userId;
+                  <tr
+                    class="cursor-pointer"
+                    [class.bg-fb-surface-alt]="selected"
+                    (click)="!busy() && account.set(person.userId)"
+                  >
+                    <td>
+                      <app-button
+                        variant="plain"
+                        size="slim"
+                        contentAlign="start"
+                        [fullWidth]="true"
+                        [icon]="selected ? selectedIcon : unselectedIcon"
+                        [ariaPressed]="selected"
+                        [ariaLabel]="(person.name || '') + ' ' + person.email + ' auswählen'"
+                        [title]="person.name || person.email"
+                        (clicked)="$event.stopPropagation(); account.set(person.userId)"
+                        >{{ person.name || '–' }}</app-button
+                      >
+                      <span
+                        class="block pl-5 text-xs text-fb-text-secondary wrap-anywhere sm:hidden"
+                        >{{ person.email }}</span
+                      >
+                    </td>
+                    <td class="hidden wrap-anywhere sm:table-cell">{{ person.email }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
           </div>
-        </div>
+        </app-data-table>
       }
       @if (member(); as person) {
         <div class="[overflow-wrap:anywhere]">

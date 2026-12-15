@@ -1,31 +1,38 @@
 <header
   class="fb-safe-header min-h-14 border-b border-fb-border-subtle bg-fb-header/95 backdrop-blur-md px-3 py-2 md:px-6 flex flex-wrap items-center justify-between gap-2 select-none shadow-xs"
 >
-  <!-- Left: Mobile Toggle -->
-  <div class="flex min-w-0 flex-1 items-center gap-2.5">
-    <app-button
-      class="shrink-0 md:hidden"
-      variant="ghost"
-      [icon]="MenuIcon"
-      [iconOnly]="true"
-      [ariaExpanded]="isSidebarOpen()"
-      ariaControls="app-sidebar"
-      ariaLabel="Toggle navigation"
-      (clicked)="toggleSidebar.emit()"
-    />
-
-    @if (headerAdminRole()) {
+  <div class="flex shrink-0 items-center gap-1 sm:gap-2.5">
+    @if (!accountOnly()) {
       <app-button
-        data-admin-area-link
-        size="search"
-        link="/admin"
-        [icon]="ShieldCheckIcon"
+        class="shrink-0 md:hidden"
+        variant="ghost"
+        [icon]="MenuIcon"
         [iconOnly]="true"
-        ariaLabel="Administration öffnen"
-        title="Administration"
-        class="shrink-0"
+        [ariaExpanded]="isSidebarOpen()"
+        ariaControls="app-sidebar"
+        ariaLabel="Toggle navigation"
+        (clicked)="toggleSidebar.emit()"
       />
-    } @else if (communityNotifications.teamAccess()) {
+    }
+    <span class="relative inline-flex" data-community-link>
+      <app-button
+        size="search"
+        [link]="accountOnly() ? '/support/home' : '/community'"
+        [icon]="communityIcon"
+        [ariaLabel]="communityLabel()"
+        title="Community & Support"
+        ><span class="hidden lg:inline">Community & Support</span></app-button
+      >
+      @if (communityNotifications.unreadDirectCount(); as count) {
+        <span
+          data-unread-direct
+          class="pointer-events-none absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-fb-primary px-1 text-micro font-bold text-fb-on-accent"
+          aria-hidden="true"
+          >{{ count }}</span
+        >
+      }
+    </span>
+    @if (!headerAdminRole() && communityNotifications.teamAccess()) {
       <app-button
         size="search"
         link="/team"
@@ -50,7 +57,9 @@
       </span>
     }
 
-    <app-vinted-action-overview-menu />
+    @if (!accountOnly()) {
+      <app-vinted-action-overview-menu />
+    }
 
     <!-- Notification Bell Dropdown -->
     <div class="sm:relative" #notificationContainer>
@@ -82,21 +91,21 @@
         >
           <!-- Durchgehende Kopfzeile -->
           <div
-            class="flex items-center justify-between px-4 py-3 border-b border-fb-line bg-fb-surface"
+            class="flex flex-col gap-1 px-4 py-3 border-b border-fb-line bg-fb-surface sm:flex-row sm:items-center sm:justify-between"
           >
             <div class="flex items-center gap-2">
               <svg [lucideIcon]="BellIcon" class="w-4 h-4 text-fb-text-primary"></svg>
               <strong class="text-sm font-semibold text-fb-text-primary">Benachrichtigungen</strong>
               @if (unreadCount() > 0) {
                 <span
-                  class="px-2 py-0.5 rounded-full text-caption font-bold bg-fb-brand-strong text-fb-on-accent shadow-xs"
+                  class="whitespace-nowrap px-2 py-0.5 rounded-full text-caption font-bold bg-fb-brand-strong text-fb-on-accent shadow-xs"
                 >
                   {{ unreadCount() }} neu
                 </span>
               }
             </div>
 
-            <div class="flex items-center gap-1.5">
+            <div class="flex items-center justify-end gap-1.5">
               <app-button
                 variant="ghost"
                 size="slim"
@@ -121,23 +130,24 @@
             </div>
           </div>
 
-          <div class="border-b border-fb-line px-4 py-2">
-            <a
-              routerLink="/settings/notifications"
-              (click)="isNotificationDropdownOpen.set(false)"
-              class="inline-flex min-h-8 items-center text-sm text-fb-text-secondary underline pointer-coarse:min-h-11"
-              >Benachrichtigungen einstellen</a
-            >
-          </div>
-          @if (favoriteNotifications.error(); as error) {
-            <div
-              class="px-4 py-2 border-b border-fb-line bg-fb-warning-surface text-xs text-fb-warning"
-              role="status"
-            >
-              {{ error }}
+          @if (!accountOnly()) {
+            <div class="border-b border-fb-line px-4 py-2">
+              <a
+                routerLink="/settings/notifications"
+                (click)="isNotificationDropdownOpen.set(false)"
+                class="inline-flex min-h-8 items-center text-sm text-fb-text-secondary underline pointer-coarse:min-h-11"
+                >Benachrichtigungen einstellen</a
+              >
             </div>
+            @if (favoriteNotifications.error(); as error) {
+              <div
+                class="px-4 py-2 border-b border-fb-line bg-fb-warning-surface text-xs text-fb-warning"
+                role="status"
+              >
+                {{ error }}
+              </div>
+            }
           }
-
           <!-- Durchgehende Eintragsliste -->
           <div class="max-h-[420px] overflow-y-auto divide-y divide-fb-line">
             @for (notif of notifications(); track notif.id) {
@@ -271,7 +281,7 @@
                       <app-badge tone="brand" size="sm">System</app-badge>
                     }
                     <strong
-                      class="text-body text-fb-text-primary transition-colors truncate"
+                      class="text-body text-fb-text-primary transition-colors max-sm:line-clamp-3 sm:truncate"
                       [class.font-semibold]="!notif.read"
                       [class.font-normal]="notif.read"
                     >

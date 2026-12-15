@@ -11,6 +11,7 @@ import { CommunityApiService } from '../community-api.service';
 import type { SupportTicket, TicketDetail } from '../community-contracts';
 import { EmojiPickerComponent } from '../emoji-picker.component';
 import { CommunityTicketsComponent } from './community-tickets.component';
+import { TicketConversationComponent } from './ticket-conversation.component';
 import { TicketMessageService } from './ticket-message.service';
 import { screenshotError } from './ticket-screenshot.component';
 
@@ -53,26 +54,32 @@ describe('Private Support-Tickets', () => {
   afterAll(() => restoreBindings?.());
   afterEach(() => TestBed.resetTestingModule());
 
-  async function render(admin = false, getTicket = (id: number) => Promise.resolve(detail(id))) {
+  async function render(
+    admin = false,
+    getTicket: (id: number, before?: number) => Promise<TicketDetail> = (id) =>
+      Promise.resolve(detail(id)),
+  ) {
     const solved = new Set<number>();
-    const request = vi.fn((action: string, payload: { id: number; action?: string }) => {
-      if (action === 'ticket_list')
-        return Promise.resolve({ items: [ticket(1), ticket(2)], more: false });
-      if (action === 'ticket_state') {
-        if (payload.action === 'solve') solved.add(payload.id);
-        if (payload.action === 'reopen') solved.delete(payload.id);
-      }
-      if (action === 'ticket_get') {
-        if (!solved.has(payload.id)) return getTicket(payload.id);
-        return Promise.resolve({
-          ...detail(payload.id),
-          ticket: { ...ticket(payload.id), status: 'solved' },
-        });
-      }
-      if (action === 'ticket_send') return Promise.resolve(22);
-      if (action === 'ticket_create') return Promise.resolve(3);
-      return Promise.resolve();
-    });
+    const request = vi.fn(
+      (action: string, payload: { id: number; action?: string; before?: number }) => {
+        if (action === 'ticket_list')
+          return Promise.resolve({ items: [ticket(1), ticket(2)], more: false });
+        if (action === 'ticket_state') {
+          if (payload.action === 'solve') solved.add(payload.id);
+          if (payload.action === 'reopen') solved.delete(payload.id);
+        }
+        if (action === 'ticket_get') {
+          if (!solved.has(payload.id)) return getTicket(payload.id, payload.before);
+          return Promise.resolve({
+            ...detail(payload.id),
+            ticket: { ...ticket(payload.id), status: 'solved' },
+          });
+        }
+        if (action === 'ticket_send') return Promise.resolve(22);
+        if (action === 'ticket_create') return Promise.resolve(3);
+        return Promise.resolve();
+      },
+    );
     const markRead = vi.fn(async () => undefined);
     await TestBed.configureTestingModule({
       imports: [CommunityTicketsComponent],
@@ -109,6 +116,31 @@ describe('Private Support-Tickets', () => {
     button('Als gelöst markieren')!.click();
     await settle();
     expect(request).toHaveBeenCalledWith('ticket_state', { id: 2, admin: false, action: 'solve' });
+  });
+
+  it('lädt eine verlinkte ältere Antwort nach und wechselt im selben Ticket das Ziel', async () => {
+    const { fixture, settle, element, request } = await render(true, async (id, before) => ({
+      ...detail(id),
+      messages: detail(before ? 1 : 51).messages,
+      more: !before,
+    }));
+    const conversation = fixture.debugElement.query(
+      By.directive(TicketConversationComponent),
+    ).componentInstance;
+    Object.defineProperty(conversation, 'log', {
+      value: signal({ nativeElement: element.querySelector('[role=log]') }),
+    });
+    fixture.componentRef.setInput('messageId', 1);
+    await settle();
+    expect(request).toHaveBeenCalledWith('ticket_get', { id: 2, admin: true, before: 51 });
+    const highlighted = () =>
+      element
+        .querySelector('.bg-fb-well[data-ticket-message-id]')
+        ?.getAttribute('data-ticket-message-id');
+    expect(highlighted()).toBe('1');
+    fixture.componentRef.setInput('messageId', 51);
+    await settle();
+    expect(highlighted()).toBe('51');
   });
 
   it('erstellt ein privates Ticket im Dialog und öffnet die neue Fallnummer', async () => {

@@ -13,7 +13,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet, NgOptimizedImage } from '@angular/common';
-import { Router, RouterLink } from '@angular/router';
+import { Router, RouterLink, type UrlTree } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   LucideDynamicIcon,
@@ -21,6 +21,7 @@ import {
   LucideLogOut as LogOut,
   LucideUser as UserIcon,
   LucideMenu as Menu,
+  LucideMessagesSquare,
   LucideSun as Sun,
   LucideMoon as Moon,
   LucideBell as Bell,
@@ -87,6 +88,7 @@ export function visibleHeaderRole(isPlatformOperator: boolean): 'admin' | null {
 })
 export class HeaderComponent {
   readonly isSidebarOpen = input<boolean>(false);
+  readonly accountOnly = input(false);
   readonly auth = inject(AuthService);
   readonly profileAvatar = inject(ProfileAvatarService);
   readonly webhookService = inject(WebhookService);
@@ -124,35 +126,42 @@ export class HeaderComponent {
   });
   readonly isUpdatingNotifications = signal(false);
   readonly notifications = computed(() =>
-    [
-      ...this.communityNotifications.notifications(),
-      ...this.webhookService.notifications(),
-      ...this.favoriteNotifications.notifications(),
-      ...this.feedbackNotifications.notifications(),
-      ...this.messageNotifications.notifications(),
-      ...this.ebayNotifications.notifications(),
-    ]
-      .sort((left, right) => Date.parse(right.timestamp) - Date.parse(left.timestamp))
-      .slice(0, 50),
+    this.accountOnly()
+      ? this.communityNotifications.notifications()
+      : [
+          ...this.communityNotifications.notifications(),
+          ...this.webhookService.notifications(),
+          ...this.favoriteNotifications.notifications(),
+          ...this.feedbackNotifications.notifications(),
+          ...this.messageNotifications.notifications(),
+          ...this.ebayNotifications.notifications(),
+        ]
+          .sort((left, right) => Date.parse(right.timestamp) - Date.parse(left.timestamp))
+          .slice(0, 50),
   );
-  readonly notificationLinks = computed(
-    () =>
-      new Map(
-        this.notifications().flatMap((notification) =>
-          notification.link
-            ? [[notification.id, this.router.parseUrl(notification.link)] as const]
-            : [],
-        ),
-      ),
-  );
+  readonly notificationLinks = computed(() => {
+    const links = new Map<string, UrlTree>();
+    for (const { id, link } of this.notifications()) {
+      if (!link) continue;
+      const destination = this.accountOnly()
+        ? link
+            .replace(/^\/community\//, '/support/')
+            .replace(/^\/admin\/community\//, '/team/community/')
+        : link;
+      links.set(id, this.router.parseUrl(destination));
+    }
+    return links;
+  });
   readonly unreadCount = computed(
     () =>
       this.communityNotifications.unreadCount() +
-      this.webhookService.unreadCount() +
-      this.favoriteNotifications.unreadCount() +
-      this.feedbackNotifications.unreadCount() +
-      this.messageNotifications.unreadCount() +
-      this.ebayNotifications.unreadCount(),
+      (this.accountOnly()
+        ? 0
+        : this.webhookService.unreadCount() +
+          this.favoriteNotifications.unreadCount() +
+          this.feedbackNotifications.unreadCount() +
+          this.messageNotifications.unreadCount() +
+          this.ebayNotifications.unreadCount()),
   );
 
   readonly notificationContainer = viewChild<ElementRef<HTMLElement>>('notificationContainer');
@@ -162,12 +171,21 @@ export class HeaderComponent {
   readonly isActionPanelOpen = computed(() => !!this.actionOverviewMenu()?.opened());
 
   readonly headerAdminRole = computed(() => visibleHeaderRole(this.operatorService.operator()));
+  readonly communityLabel = computed(() => {
+    const count = this.communityNotifications.unreadDirectCount();
+    if (!count) return 'Community & Support';
+    return (
+      'Community & Support, ' +
+      (count === 1 ? '1 ungelesene Privatnachricht' : count + ' ungelesene Privatnachrichten')
+    );
+  });
 
   // Icons
   readonly GlobeIcon = Globe;
   readonly LogOutIcon = LogOut;
   readonly UserIcon = UserIcon;
   readonly MenuIcon = Menu;
+  readonly communityIcon = LucideMessagesSquare;
   readonly SunIcon = Sun;
   readonly MoonIcon = Moon;
   readonly settingsIcon = Settings;
@@ -205,10 +223,12 @@ export class HeaderComponent {
     this.isNotificationDropdownOpen.update((v) => !v);
     if (this.isNotificationDropdownOpen()) {
       void this.communityNotifications.reload();
-      void this.favoriteNotifications.reload();
-      void this.feedbackNotifications.reload();
-      void this.messageNotifications.reload();
-      void this.ebayNotifications.reload();
+      if (!this.accountOnly()) {
+        void this.favoriteNotifications.reload();
+        void this.feedbackNotifications.reload();
+        void this.messageNotifications.reload();
+        void this.ebayNotifications.reload();
+      }
     }
     this.isUserDropdownOpen.set(false);
   }
@@ -320,6 +340,10 @@ export class HeaderComponent {
   }
 
   private async updateNotificationStreams(operation: 'markAllAsRead' | 'clearNotifications') {
+    if (this.accountOnly()) {
+      await this.communityNotifications[operation]();
+      return { error: null };
+    }
     // Alle Speicherungen abschließen; ein Teilerfolg ist keine gemeinsame Bestätigung.
     const [general, favorites, feedback, messages, ebay, community] = await Promise.allSettled([
       this.webhookService[operation](),

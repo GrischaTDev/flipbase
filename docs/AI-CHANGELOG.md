@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Bestehende Konten für Teameinladungen auswählen
+
+Die Mitgliederverwaltung zeigt beim Öffnen des Einladungsdialogs eine durchsuchbare Tabelle mit Namen und E-Mail-Adressen. Die Administration kann seitenweise durch bestätigte, einladbare Flipbase-Konten blättern. Eine neue Suche oder ein Seitenwechsel setzt die Auswahl zurück. Die bestehende Rollenprüfung und die Prüfung beim Versenden bleiben erhalten.
+
+## 2026-12-15 - Juna - Community im Kopfbereich und direkte Benachrichtigungen
+
+Community & Support ist im Kopfbereich der App und der eigenständigen Team- und Supportseiten erreichbar. Die Administration bleibt in der Seitenleiste. Der Zähler für private Nachrichten verwendet den persönlichen Lesestand unabhängig von der Glocke. Neue Hinweise führen zur konkreten Nachricht, Erwähnung oder Ticketantwort. Ältere Hinweise bleiben nutzbar. Tests decken unter anderem Nutzerwechsel, Teamrechte und die mobile Navigation ab.
+
 ## 2026-12-15 - Juna - Interne Flipbase-Betriebsmessung vorbereiten
 
 Der private Host-Sampler erfasst CPU, RAM, belegten und freien Platz, Größen von Mediathek, Datenbank und Protokollen sowie Zustand von Worker und Feed. Er unterscheidet kurze Spitzen, wiederholt hohe Last, knappen Speicher und fehlende Messwerte. Bezahlte Zugangszeiträume und KI-Kostenschätzungen werden nur als Summen aufgenommen. Kunden-Schnittstellen und der öffentliche Deployment-Status bleiben unverändert. Host-Installation, Stripe-Abgleich und privater 10-Uhr-Versand folgen erst nach Prüfung der Live-Datenquellen.

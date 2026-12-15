@@ -9,6 +9,11 @@ import { workspaceAccessGuard } from './core/guards/workspace-access.guard';
 import { accountantPagesGuard } from './core/guards/accountant-pages.guard';
 import { operatorGuard } from './core/guards/operator.guard';
 
+const loadAccountShell = () =>
+  import('./layout/account-shell/account-shell.component').then((m) => m.AccountShellComponent);
+const loadCommunity = () =>
+  import('./features/community/community.component').then((m) => m.CommunityComponent);
+
 export const routes: Routes = [
   {
     path: 'r/:code',
@@ -46,27 +51,30 @@ export const routes: Routes = [
   },
   {
     path: 'team',
-    canActivate: [authGuard],
-    pathMatch: 'full',
-    loadComponent: () =>
-      import('./features/platform-admin/team/team-access.component').then(
-        (m) => m.TeamAccessComponent,
-      ),
-  },
-  {
-    path: 'team/community/:area',
-    canActivate: [authGuard],
-    data: { admin: true, accountOnly: true },
-    loadComponent: () =>
-      import('./features/community/community.component').then((m) => m.CommunityComponent),
+    canActivateChild: [authGuard],
+    loadComponent: loadAccountShell,
+    children: [
+      {
+        path: '',
+        pathMatch: 'full',
+        loadComponent: () =>
+          import('./features/platform-admin/team/team-access.component').then(
+            (m) => m.TeamAccessComponent,
+          ),
+      },
+      {
+        path: 'community/:area',
+        data: { admin: true, accountOnly: true },
+        loadComponent: loadCommunity,
+      },
+    ],
   },
   { path: 'support', pathMatch: 'full', redirectTo: 'support/tickets' },
   {
-    path: 'support/:area',
-    canActivate: [authGuard],
-    data: { accountOnly: true },
-    loadComponent: () =>
-      import('./features/community/community.component').then((m) => m.CommunityComponent),
+    path: 'support',
+    canActivateChild: [authGuard],
+    loadComponent: loadAccountShell,
+    children: [{ path: ':area', data: { accountOnly: true }, loadComponent: loadCommunity }],
   },
   // Ausschließlich die Tarifwahl und Aborückkehr sind nach Ablauf ohne App-Rahmen erreichbar.
   ...['plans', 'settings/subscription'].map((path): Route => ({
@@ -222,8 +230,7 @@ export const routes: Routes = [
       { path: 'community', pathMatch: 'full', redirectTo: 'community/home' },
       {
         path: 'community/:area',
-        loadComponent: () =>
-          import('./features/community/community.component').then((m) => m.CommunityComponent),
+        loadComponent: loadCommunity,
       },
       {
         path: 'dashboard',

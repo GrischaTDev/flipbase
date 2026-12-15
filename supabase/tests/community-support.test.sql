@@ -49,6 +49,8 @@ select ok(not has_function_privilege('anon','public.community_request(text,jsonb
 select ok(not has_function_privilege('authenticated','public.community_ticket_request(text,jsonb)','execute')
   and not has_function_privilege('authenticated','public.community_feedback_request(text,jsonb)','execute')
   and not has_function_privilege('authenticated','public.community_notify(uuid,text,text,text)','execute')
+  and not has_function_privilege('authenticated','public.community_notify_message(uuid,text,text,text,bigint)','execute')
+  and not has_function_privilege('anon','public.community_notify_message(uuid,text,text,text,bigint)','execute')
   and not has_function_privilege('authenticated','public.community_jpeg_dimensions(bytea)','execute')
   and not has_function_privilege('authenticated','public.community_cleanup()','execute'),
   'Interne Operationen sind nicht direkt abrufbar');
@@ -109,6 +111,8 @@ select is(pg_temp.community(:'lina','ticket_get',:'team')#>>'{messages,0,body}',
 select pg_temp.community(:'lina','inbox')::text as inbox \gset
 select is(:'inbox'::jsonb->>'unread','1','Erstellung löst genau eine Benachrichtigung je Teammitglied aus');
 select is(:'inbox'::jsonb#>>'{items,0,entity}',:'ticket_id','Der Hinweis führt direkt zum Fall');
+select is(:'inbox'::jsonb#>>'{items,0,messageId}',pg_temp.community(:'lina','ticket_get',:'team')#>>'{messages,0,id}',
+  'Beim neuen Ticket führt der Hinweis zur ersten Nachricht');
 select ok(strpos(:'inbox','Private Zahlungsfrage')=0 and strpos(:'inbox','Vertraulicher')=0 and strpos(:'inbox',:'image_id')=0,
   'Glocke enthält weder Titel, Nachricht noch Anhang');
 select pg_temp.community(:'ben','read',jsonb_build_object('id',:'inbox'::jsonb#>>'{items,0,id}'));
@@ -124,8 +128,12 @@ select is(pg_temp.community(:'lina','ticket_list','{"admin":true,"filter":"mine"
 select pg_temp.community(:'lina','ticket_send',:'team'::jsonb||jsonb_build_object('body','Rückfrage','requestId',gen_random_uuid()));
 select is(pg_temp.community(:'anna','ticket_get',:'ticket')#>>'{ticket,status}','waiting','Support fragt nach');
 select is(pg_temp.community(:'anna','inbox')#>>'{items,0,target}','tickets','Antwort führt zum privaten Ticket');
+select is(pg_temp.community(:'anna','inbox')#>>'{items,0,messageId}',pg_temp.community(:'anna','ticket_get',:'ticket')#>>'{messages,-1,id}',
+  'Der private Hinweis verlinkt die konkrete Antwort des Supports');
 select pg_temp.community(:'anna','ticket_send',:'ticket'::jsonb||jsonb_build_object('body','Meine Antwort','requestId',gen_random_uuid()));
 select is(pg_temp.community(:'lina','ticket_get',:'team')#>>'{ticket,status}','open','Nutzerantwort setzt den Fall auf offen');
+select is(pg_temp.community(:'lina','inbox')#>>'{items,0,messageId}',pg_temp.community(:'lina','ticket_get',:'team')#>>'{messages,-1,id}',
+  'Die zuständige Person erhält den Link zur konkreten Rückmeldung');
 select is(pg_temp.community(:'lina','inbox')->>'unread','1','Antwort geht an die zuständige Person');
 select is(pg_temp.community(:'max','inbox')->>'unread','1','Unzuständige Person erhält kein zusätzliches Ereignis');
 select pg_temp.community(:'anna','ticket_state',:'ticket'::jsonb||'{"action":"solve"}');

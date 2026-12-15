@@ -23,6 +23,7 @@ interface Notice {
   kind: string;
   target: keyof typeof destinations;
   entity: string;
+  messageId?: number | null;
   read: boolean;
   timestamp: string;
 }
@@ -84,7 +85,8 @@ export function communityNotification(row: Notice, teamView = false): AppNotific
         : destinations[row.target]) +
       '?target=' +
       encodeURIComponent(row.entity) +
-      (row.target === 'direct' ? '&direct=1' : ''),
+      (row.target === 'direct' ? '&direct=1' : '') +
+      (row.messageId && (ticket || row.target === 'direct') ? '&message=' + row.messageId : ''),
   };
 }
 
@@ -95,12 +97,18 @@ export class CommunityApiService {
   private readonly operator = inject(PlatformOperatorService);
   private readonly router = inject(Router);
   readonly teamAccess = signal(false);
-  private readonly inbox = signal<{ items: AppNotification[]; unread: number }>({
+  private readonly inbox = signal<{
+    items: AppNotification[];
+    unread: number;
+    unreadDirect: number;
+  }>({
     items: [],
     unread: 0,
+    unreadDirect: 0,
   });
   readonly notifications = computed(() => this.inbox().items);
   readonly unreadCount = computed(() => this.inbox().unread);
+  readonly unreadDirectCount = computed(() => this.inbox().unreadDirect);
   readonly revision = signal(0);
   readonly chatRevision = signal(0);
   readonly profile = signal<CommunityPerson | null>(null);
@@ -112,7 +120,7 @@ export class CommunityApiService {
       this.sequence++;
       this.profile.set(null);
       this.teamAccess.set(false);
-      this.inbox.set({ items: [], unread: 0 });
+      this.inbox.set({ items: [], unread: 0, unreadDirect: 0 });
       if (!id) return;
       const stop = this.watch('community:account:' + id, () => void this.reload());
       untracked(() => void this.reload());
@@ -191,6 +199,7 @@ export class CommunityApiService {
       const box = await this.request<{
         items: Notice[];
         unread: number;
+        unreadDirect?: number;
         permissions?: string[];
         invited?: boolean;
       }>('inbox');
@@ -205,13 +214,14 @@ export class CommunityApiService {
       this.inbox.set({
         items: box.items.map((row) => communityNotification(row, isAdmin === false)),
         unread: box.unread,
+        unreadDirect: box.unreadDirect ?? 0,
       });
     } catch {
       // Eine unterbrochene Verbindung behält den letzten Stand bis zur erneuten Anmeldung am Kanal.
     }
   }
   async markRead(target: string, entity: string) {
-    await this.request('read', { target, entity });
+    await this.update('read', { target, entity });
   }
   private async update(action: string, payload?: object) {
     await this.request(action, payload);

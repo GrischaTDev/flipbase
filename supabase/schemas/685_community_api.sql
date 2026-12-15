@@ -77,7 +77,19 @@ begin
     )
     select jsonb_build_object('permissions',v_rights,'invited',exists(select from public.platform_memberships where user_id=v_user and accepted_at is null and expires_at>now()),
       'unread',(select count(*) from visible where read_at is null),
+      -- Der Lesestand der Gespräche bleibt auch beim Leeren der Glocke erhalten.
+      'unreadDirect',case when public.community_paid(v_user)
+          and public.community_chat_restriction(v_user)->>'kind' is distinct from 'ban'
+        then (select count(*) from public.community_direct_chats c
+          join public.community_direct_messages m on m.chat_id=c.id
+          where (c.first_id=v_user or c.second_id=v_user) and c.status in ('pending','active')
+            and not c.first_blocked and not c.second_blocked
+            and m.author_id=case when c.first_id=v_user then c.second_id else c.first_id end
+            and m.id>case when c.first_id=v_user then c.first_read else c.second_read end
+            and m.created_at>now()-interval '90 days')
+        else 0 end,
       'items',coalesce(jsonb_agg(jsonb_build_object('id',n.id,'kind',n.kind,'target',n.target,'entity',n.entity,
+          'messageId',n.message_id,
           'read',n.read_at is not null,'timestamp',n.created_at) order by n.id desc),'[]'))
     into v_rows from (select * from visible order by id desc limit 50) n;
     return v_rows;

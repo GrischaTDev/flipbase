@@ -76,6 +76,9 @@ select jsonb_build_object('peerId',:'anna')::text as to_anna \gset
 select is(pg_temp.chat(:'anna','chat_read',:'to_ben')#>>'{direct,status}','new','Neues Gespräch enthält keinen fremden Verlauf');
 select pg_temp.chat(:'anna','chat_send',:'to_ben'::jsonb||jsonb_build_object('clientId',gen_random_uuid(),'body','Private Frage')) ->> 'id' as private_id \gset
 select is(pg_temp.chat(:'ben','chat_read',:'to_anna')#>>'{direct,status}','incoming','Erste Nachricht ist eine Anfrage');
+select is(pg_temp.chat(:'ben','inbox')#>>'{items,0,messageId}',:'private_id','Die Anfrage führt zur privaten Nachricht');
+select is(pg_temp.chat(:'ben','inbox')->>'unreadDirect','1','Erwähnungen zählen nicht als Privatnachrichten');
+select is(pg_temp.chat(:'anna','inbox')->>'unreadDirect','0','Eigene Nachrichten zählen nicht');
 select throws_ok(format('select pg_temp.chat(%L,''chat_send'',%L::jsonb || jsonb_build_object(''clientId'',gen_random_uuid(),''body'',''Zweite Nachricht''))',
   :'anna',:'to_ben'),'P0001','Du kannst diesem Konto momentan keine Nachricht senden.','Keine weiteren Nachrichten vor Annahme');
 select is(pg_temp.chat(:'operator','chat_read',:'to_anna')->'messages','[]'::jsonb,'Betreiber sehen keine fremden Direktnachrichten');
@@ -86,9 +89,22 @@ select throws_ok(format('select pg_temp.chat(%L,''chat_report'',%L)',:'operator'
 select pg_temp.chat(:'ben','chat_contact',:'to_anna'::jsonb||'{"action":"accept"}');
 select pg_temp.chat(:'ben','chat_send',:'to_anna'::jsonb||jsonb_build_object('clientId',gen_random_uuid(),'body','Privater Kontext'));
 select is(pg_temp.chat(:'anna','chat_read',:'to_ben')#>>'{direct,unread}','true','Ungelesene Nachricht erkennbar');
+select pg_temp.chat(:'ben','chat_send',:'to_anna'::jsonb||jsonb_build_object('clientId',gen_random_uuid(),'body','Weitere Nachricht'))->>'id' as second_id \gset
+select is(pg_temp.chat(:'anna','inbox')#>>'{items,0,messageId}',:'second_id','Die Glocke unterscheidet zwei Nachrichten desselben Gesprächs');
+select pg_temp.chat(:'anna','read_all');
+select is(pg_temp.chat(:'anna','inbox')->>'unreadDirect','2','Zwei Nachrichten bleiben nach dem Quittieren der Glocke ungelesen');
+select pg_temp.chat(:'anna','clear');
+select is(pg_temp.chat(:'anna','inbox')->>'unreadDirect','2','Leeren der Glocke ändert keinen Chat-Lesestand');
 select pg_temp.chat(:'anna','chat_contact',:'to_ben'::jsonb||'{"action":"read"}');
+select is(pg_temp.chat(:'anna','inbox')->>'unreadDirect','0','Lesen des Gesprächs setzt den Zähler zurück');
 select is(pg_temp.chat(:'anna','chat_read',:'to_ben')#>>'{direct,unread}','false','Eigener Lesestand gespeichert');
+insert into public.community_direct_messages(chat_id,author_id,client_id,body)
+  select chat_id,:'ben',gen_random_uuid(),'Nachricht '||n
+  from public.community_direct_messages cross join generate_series(1,51) n where id=:second_id;
+select is(pg_temp.chat(:'anna','inbox')->>'unreadDirect','51','Der Zähler ist nicht auf die letzten 50 Glockeneinträge begrenzt');
+select is(pg_temp.chat(:'operator','inbox')->>'unreadDirect','0','Fremde Unterhaltungen erscheinen auch bei Admins nicht im Zähler');
 select pg_temp.chat(:'ben','chat_contact',:'to_anna'::jsonb||'{"action":"block"}');
+select is(pg_temp.chat(:'anna','inbox')->>'unreadDirect','0','Blockierte Gespräche tragen nicht zum Zähler bei');
 select is(pg_temp.chat(:'anna','chat_read',:'to_ben')#>>'{direct,status}','unavailable','Blockierung verhindert weiteren Privatkontakt');
 select throws_ok(format('select pg_temp.chat(%L,''chat_send'',%L::jsonb || jsonb_build_object(''clientId'',gen_random_uuid(),''body'',''Test''))',
   :'ben',:'to_anna'),'P0001','Du kannst diesem Konto momentan keine Nachricht senden.','Block wirkt in beide Richtungen');

@@ -69,7 +69,11 @@
     }
     @for (message of thread.messages; track message.id) {
       @let outgoing = message.staff === admin();
-      <article>
+      <article
+        [attr.data-ticket-message-id]="message.id"
+        [class.bg-fb-well]="message.id === messageId()"
+        class="rounded-lg"
+      >
         <app-message-bubble [outgoing]="outgoing">
           <ng-container messageAuthor>
             <span

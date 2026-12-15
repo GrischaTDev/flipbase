@@ -50,6 +50,7 @@ type TicketAction = 'solve' | 'reopen' | 'take';
 })
 export class TicketConversationComponent {
   readonly ticketId = input.required<number>();
+  readonly messageId = input<number>();
   readonly compact = input(false);
   readonly admin = input(false);
   readonly changed = output<void>();
@@ -62,6 +63,7 @@ export class TicketConversationComponent {
   private request = 0;
   private latestRead = '';
   private scrollAfterRender: 'end' | number | null = null;
+  private lastJump?: number;
   private readonly reload = signal(0);
 
   protected readonly detail = signal<TicketDetail | null>(null);
@@ -85,6 +87,7 @@ export class TicketConversationComponent {
       untracked(() => {
         this.detail.set(null);
         this.latestRead = '';
+        this.lastJump = undefined;
         this.closePreview();
       });
     });
@@ -96,9 +99,28 @@ export class TicketConversationComponent {
       untracked(() => void this.load(id, admin));
     });
     afterRenderEffect(() => {
-      this.detail();
+      const thread = this.detail();
+      const target = this.messageId();
       const el = this.log()?.nativeElement;
-      if (!el || this.scrollAfterRender === null) return;
+      if (!target) this.lastJump = undefined;
+      if (!el || !thread) return;
+      if (target && this.lastJump !== target) {
+        if (thread.more && thread.messages[0]?.id > target) {
+          untracked(() => this.more());
+          return;
+        }
+        this.lastJump = target;
+        const message = el.querySelector<HTMLElement>('[data-ticket-message-id="' + target + '"]');
+        if (message) {
+          el.scrollTop +=
+            message.getBoundingClientRect().top -
+            el.getBoundingClientRect().top -
+            el.clientHeight / 3;
+          this.scrollAfterRender = null;
+          return;
+        }
+      }
+      if (this.scrollAfterRender === null) return;
       el.scrollTop =
         this.scrollAfterRender === 'end'
           ? el.scrollHeight
@@ -132,7 +154,7 @@ export class TicketConversationComponent {
         this.detail.set({
           ...current,
           messages: [...data.messages, ...current.messages],
-          more: data.more,
+          more: data.more && data.messages[0]?.id < before,
         });
         return;
       }
