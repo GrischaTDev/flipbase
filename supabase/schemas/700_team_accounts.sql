@@ -438,6 +438,15 @@ begin
   end if;
 end $$;
 
+-- Archivierte Konten behalten ihre bisherigen Leserechte. Schreibrechte setzen weiterhin ein aktives Konto voraus.
+create function public.team_can_read_settings(p_workspace_id uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select public.can_access_workspace(p_workspace_id) and not exists(select from public.workspace_members
+    where workspace_id=p_workspace_id and user_id=(select auth.uid()) and role='member');
+$$;
+revoke all on function public.team_can_read_settings(uuid) from public,anon;
+grant execute on function public.team_can_read_settings(uuid) to authenticated;
+
 -- Bestehende Regeln bleiben notwendig. Die zusätzlichen Lesegrenzen gelten auch für Direktabfragen.
 do $$
 declare t text; area text;
@@ -453,12 +462,12 @@ begin
         'market_research','research_queries','email_confirmations','carrier_configs','store_settings'] end
     loop
       execute format('create policy "Bereichsfreigabe des Teams" on public.%I as restrictive for select to authenticated
-        using (public.team_role(workspace_id) in (''owner'',''admin'',''accountant'') or public.team_has_permission(workspace_id,%L))',t,area);
+        using (public.team_can_read_settings(workspace_id) or public.team_has_permission(workspace_id,%L))',t,area);
     end loop;
   end loop;
   foreach t in array array['sales','sale_lines','sale_cost_entries','sale_corrections','sale_line_lot_allocations','returns','sale_booking_requests'] loop
     execute format('create policy "Freigabe für Verkaufsbuchungen" on public.%I as restrictive for select to authenticated
-      using (public.team_role(workspace_id) in (''owner'',''admin'',''accountant'') or public.team_has_permission(workspace_id,''inventory'')
+      using (public.team_can_read_settings(workspace_id) or public.team_has_permission(workspace_id,''inventory'')
         or public.team_has_permission(workspace_id,''finance''))',t);
   end loop;
 end;
@@ -471,14 +480,6 @@ using (bucket_id not in ('company-assets','purchase-documents','expense-document
       case bucket_id when 'purchase-documents' then 'inventory' when 'expense-documents' then 'finance' else 'management' end)));
 
 -- Nicht freigegebene Einstellungen auch bei direkten Funktionsaufrufen sperren.
-create function public.team_can_read_settings(p_workspace_id uuid)
-returns boolean language sql stable security definer set search_path = '' as $$
-  select public.can_access_workspace(p_workspace_id) and not exists(select from public.workspace_members
-    where workspace_id=p_workspace_id and user_id=(select auth.uid()) and role='member');
-$$;
-revoke all on function public.team_can_read_settings(uuid) from public,anon;
-grant execute on function public.team_can_read_settings(uuid) to authenticated;
-
 do $$
 declare routine record;
 begin

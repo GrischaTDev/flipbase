@@ -304,4 +304,5 @@ end;
 $$;
 revoke all on function public.match_classified_team_sale() from public,anon,authenticated;
 create constraint trigger match_classified_team_sale after insert on public.sales deferrable initially deferred
-  for each row execute function public.match_classified_team_sale();
+  for each row when (new.platform='kleinanzeigen' and new.external_listing_id is not null and new.voided_at is null)
+  execute function public.match_classified_team_sale();

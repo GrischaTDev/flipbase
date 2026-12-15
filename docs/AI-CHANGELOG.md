@@ -2,6 +2,8 @@
 
 ## 2026-12-15 - Juna - Teamkonten, Rollen und Provisionen umsetzen
 
+Die vollständige Datenbankprüfung hat Konflikte mit dem Archiv und bisherigen Leserechten aufgedeckt. Die Korrektur erhält den Archivzugriff für Inhaber, Administratoren und Steuerberater. Sie schützt Unternehmensdateien direkt im Speicher und beschränkt die nachgelagerte Zuordnung für Kleinanzeigen auf Verkäufe mit Inseratskennung.
+
 Die Arbeit am [Teamplan](implementation/team-accounts-and-commissions.md) umfasst interne und externe Einladungen, Kontowahl, benannte Rollen, persönliche Meldungen und die Trennung von Verkauf und Kontoverwaltung. Provisionen verwenden den Satz der erfolgreichen Veröffentlichung und den tatsächlich erzielten Artikelpreis ohne Versand. Storno oder Rückgabe heben den Anspruch einmalig auf. Preisgutschriften ohne Rückgabe lassen ihn unverändert. Die Datenbankprüfungen laufen in einer eigenen lokalen Testinstanz.
 
 ## 2026-12-15 - Juna - Kontowechsel und Provisionen für Teams planen

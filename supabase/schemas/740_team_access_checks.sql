@@ -36,7 +36,7 @@ begin
       else array['price_tracked_items','sale_platform_settings'] end
     loop
       execute format('create policy "Bereichsfreigabe des Teams" on public.%I as restrictive for select to authenticated
-        using (public.team_role(workspace_id) in (''owner'',''admin'',''accountant'') or public.team_has_permission(workspace_id,%L))',t,area);
+        using (public.team_can_read_settings(workspace_id) or public.team_has_permission(workspace_id,%L))',t,area);
     end loop;
   end loop;
   for routine in select proname,pg_get_functiondef(oid) as body from pg_proc where pronamespace='public'::regnamespace
