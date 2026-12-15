@@ -100,7 +100,8 @@ begin
       'marketplace_read_listing_permission','marketplace_read_listing_jobs','marketplace_enqueue_listing_internal',
       'marketplace_edit_relisting_plan','marketplace_reschedule_listing','marketplace_cancel_listing_job',
       'marketplace_listing_job_valid','marketplace_read_listing_favorite_discount','marketplace_save_listing_favorite_discount',
-      'marketplace_read_message_permission','marketplace_read_messages','marketplace_enqueue_message','marketplace_retry_message',
+      'marketplace_read_message_permission','marketplace_read_messages','marketplace_read_local_messages',
+      'marketplace_enqueue_message','marketplace_retry_message',
       'marketplace_mark_conversation_read','marketplace_conversation_read_version','marketplace_enqueue_negotiation',
       'marketplace_enqueue_conversation_offer','marketplace_start_favorite_chat','vinted_photo_background_mask_usage')
   loop
@@ -206,6 +207,42 @@ begin
   end loop;
 end;
 $$;
+
+-- Die Teamprüfung sperrt die aktuelle Freigabe mit FOR SHARE. PostgREST
+-- benötigt dafür auch bei den drei lesenden RPCs eine schreibfähige Transaktion.
+alter function public.marketplace_account_actions_read(uuid,uuid) volatile;
+alter function public.marketplace_account_action_read(uuid,uuid,uuid) volatile;
+alter function public.marketplace_account_action_find(uuid,uuid,uuid) volatile;
+
+-- Kontoliste und Momentaufnahme lesen mit den Rechten des Aufrufers.
+-- Nur freigegebene Vinted-Verbindungen und ihre Verkaufsdaten sind sichtbar.
+create policy "Team liest freigegebene Vinted-Konten" on public.marketplace_connections
+  for select to authenticated
+  using (marketplace='vinted' and public.team_can_sell(workspace_id));
+
+create policy "Team liest Vinted-Einträge" on public.marketplace_account_entries
+  for select to authenticated
+  using (exists (
+    select 1 from public.marketplace_connections c
+    where c.workspace_id=marketplace_account_entries.workspace_id
+      and c.id=marketplace_account_entries.connection_id and c.marketplace='vinted'
+  ));
+
+create policy "Team erkennt neu eingestellte Vinted-Artikel" on public.marketplace_reposted_account_entries
+  for select to authenticated
+  using (exists (
+    select 1 from public.marketplace_connections c
+    where c.workspace_id=marketplace_reposted_account_entries.workspace_id
+      and c.id=marketplace_reposted_account_entries.connection_id and c.marketplace='vinted'
+  ));
+
+create policy "Team liest Vinted-Versandscheine" on public.marketplace_shipping_labels
+  for select to authenticated
+  using (exists (
+    select 1 from public.marketplace_connections c
+    where c.workspace_id=marketplace_shipping_labels.workspace_id
+      and c.id=marketplace_shipping_labels.connection_id and c.marketplace='vinted'
+  ));
 
 -- Die ursprünglichen Pfad- und Dateiprüfungen bleiben auch für Teammitglieder wirksam.
 do $$
