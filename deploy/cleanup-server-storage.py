@@ -168,7 +168,16 @@ def read_supabase_compose_images():
         raise ValueError("Supabase-Compose-Dateien fehlen; keine Supabase-Images bereinigt.")
     arguments = ["docker", "compose"]
     for filename in configuration.split(","):
+        # Container labels may outlive the intentional removal of this overlay.
+        # Keep existing files (including symlinks) and fail on any other missing file.
+        if filename == "/opt/supabase/docker-compose.authelia.yml":
+            try:
+                Path(filename).lstat()
+            except FileNotFoundError:
+                continue
         arguments.extend(["-f", filename])
+    if len(arguments) == 2:
+        raise ValueError("Keine aktive Supabase-Compose-Datei; keine Supabase-Images bereinigt.")
     arguments.extend(["config", "--images"])
     references = sorted(set(run_command(arguments).stdout.split()))
     protected = set()
