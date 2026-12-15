@@ -10,6 +10,7 @@ create table public.sniper_runtime_status (
     rejected_last_minute integer not null check (rejected_last_minute >= 0),
     request_budget integer not null check (request_budget > 0),
     last_cycle_error text,
+    vinted_rate_limited_until timestamptz,
     vinted_connected_since timestamptz,
     vinted_last_success_at timestamptz,
     search_filter_version integer not null default 0,
