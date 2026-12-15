@@ -119,6 +119,7 @@ class ImageRetentionTests(unittest.TestCase):
                 "docker", "compose", "--project-directory", "/opt/supabase",
                 "--env-file", "/opt/supabase/.env", "config", "--images",
             ], command.call_args.args[0])
+            self.assertEqual(Path("/opt/supabase"), command.call_args.kwargs["cwd"])
             self.assertNotIn("COMPOSE_FILE", command.call_args.kwargs["env"])
             self.assertNotIn("COMPOSE_PROFILES", command.call_args.kwargs["env"])
             self.assertEqual(1, inspect.call_count)
