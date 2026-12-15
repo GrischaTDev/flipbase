@@ -47,6 +47,7 @@ export const ADMIN_NAVIGATION_GROUPS: readonly {
         icon: 'activity',
         children: SYSTEM_HEALTH_NAVIGATION,
       },
+      { label: 'Schnittstellen', path: '/admin/interfaces', icon: 'plug' },
       { label: 'Server-Speicher', path: '/admin/server-storage', icon: 'hardDrive' },
     ],
   },

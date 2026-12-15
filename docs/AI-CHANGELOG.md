@@ -6,6 +6,16 @@ In `public.grant_customer_extra` verhinderte die veraltete Prüfung gegen `publi
 
 Zusätzlich liefert `public.partner_report` die verfügbare Cloud-Kapazität je Kunde mit, sodass die Kundenverwaltung im Dialog „Extra vergeben“ das Maximum anzeigt und ausgeschöpfte Kontingente vorab sperrt. Der Datenbanktest in `supabase/tests/customer-management.test.sql` prüft die Vergabe von 3 Cloud-Konten ohne IP-Vorrat sowie das Überschreiten der Arbeitsplatzkapazität; die lokale Datenbankausführung steht bis zur CI aus.
 
+## 2026-12-15 - Juna - Admin-Schnittstellenübersicht und Favoritennachrichten über Vinteds Verkäuferablauf
+
+Der bisherige Endpunkt zum Anlegen von Favoritengesprächen liefert bei Vinted eine Ablehnung (`favorite_create_rejected`). Cloud-Worker und Browser-Erweiterung legen Gespräche aus Favoriten nun über `POST /messaging/main/inquiries` an, prüfen das angelegte Gespräch mit `Read-After-Write-Token` und senden die Antwort über `POST /messaging/main/conversations/{uuid}/replies`.
+
+Die Bestätigung wartet verzögerte Lesekopien über das gelieferte `Read-After-Write-Token` und bis zu zwei kurze Lese-Retries ab, ohne `POST` zu wiederholen. Fachliche `403 FORBIDDEN`-JSON-Antworten auf den neuen Messaging-Endpunkten werden als Ablehnung statt als Kontosperre eingeordnet, Zeilenumbrüche normalisiert, `response.url`-Origins geprüft und fehlende Fehlertexte im Admin-Protokoll sowie in der Favoritenansicht ergänzt.
+
+Ergänzend führt der Admin-Bereich unter „Server & System → Schnittstellen“ (`/admin/interfaces`) alle 14 überwachten Vinted-Endpunkte mit farblich getrennten Methoden-Badges, festen Spaltenbreiten ohne Ladesprung, Frühwarnungen zu Alt-APIs und `core_id_deprecated`, Detail-Drawer sowie einer betreibergeschützten Live-Preflight- und Web-Skript-Prüfung (`provider-interface-probe`) zusammen.
+
+Geprüft wurden der Worker-Typecheck, die Worker-Favoritentests, die Erweiterungstests, die Edge-Function-Tests in Deno, die Shared-UI-Prüfung, der `preflight` sowie die betroffenen Angular- und Modelltests mit simulierten Antworten; der echte Live-Nachweis gegen ein angemeldetes Vinted-Konto und die CI-Läufe stehen noch aus.
+
 ## 2026-12-15 - Juna - KI-Verbindungen und einzelne Freigaben
 
 Die Einrichtung zeigt den aktuellen Workspace und die Schritte für die gewählte KI-App. Neue Verbindungen verwenden einzelne Rechte je Bereich und Vinted-Konto. Die persönliche Bestätigung bindet den Auftrag an seinen Inhalt und seine Kennung. Der bisherige Zugriff bleibt bei einer unterbrochenen Neuanmeldung erhalten.

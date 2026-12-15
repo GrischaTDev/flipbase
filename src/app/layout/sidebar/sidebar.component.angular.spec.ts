@@ -162,6 +162,7 @@ describe('SidebarComponent', () => {
     expect(links.map((link) => link.textContent?.trim())).toEqual([
       'Übersicht',
       'Systemzustand',
+      'Schnittstellen',
       'Server-Speicher',
       'Kundenverwaltung',
       'Partner & Rabatte',
@@ -181,7 +182,7 @@ describe('SidebarComponent', () => {
         ...Array.from(group.querySelectorAll('a'), (link) => link.getAttribute('href')),
       ]),
     ).toEqual([
-      ['Server & System', '/admin/system', '/admin/server-storage'],
+      ['Server & System', '/admin/system', '/admin/interfaces', '/admin/server-storage'],
       [
         'Kunden & Vertrieb',
         '/admin/users',

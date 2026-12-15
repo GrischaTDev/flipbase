@@ -476,3 +476,7 @@ verify_jwt = false
 
 [functions.cloud-billing]
 verify_jwt = false
+
+# Betreiber-JWT- und Operator-Prüfung erfolgen im Handler.
+[functions.provider-interface-probe]
+verify_jwt = false
