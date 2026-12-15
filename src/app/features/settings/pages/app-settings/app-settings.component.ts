@@ -49,17 +49,17 @@ export class AppSettingsComponent {
     });
   }
 
+  get canSave(): boolean {
+    return (
+      this.editingUserId !== null &&
+      this.editingUserId === this.auth.currentUser()?.id &&
+      !this.preferences.saving() &&
+      this.form.controls.enabled.value !== this.preferences.savedActionOverviewEnabled()
+    );
+  }
+
   save(): void {
-    if (this.editingUserId !== (this.auth.currentUser()?.id ?? null)) return;
-    if (
-      this.preferences.saving() ||
-      this.form.controls.enabled.value === this.preferences.actionOverviewEnabled()
-    )
-      return;
-    this.preferences.save({
-      ...(this.form.controls.enabled.dirty
-        ? { actionOverviewEnabled: this.form.controls.enabled.value }
-        : {}),
-    });
+    if (!this.canSave) return;
+    this.preferences.save({ actionOverviewEnabled: this.form.controls.enabled.value });
   }
 }

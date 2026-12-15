@@ -25,7 +25,7 @@
         variant="primary"
         [icon]="saveIcon"
         [loading]="preferences.saving()"
-        [disabled]="form.controls.enabled.value === preferences.actionOverviewEnabled()"
+        [disabled]="!canSave"
       >
         Änderungen speichern
       </app-button>

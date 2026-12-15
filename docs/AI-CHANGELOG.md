@@ -6,6 +6,8 @@ Im eigenen Konto des Super-Admins entfällt die Platzgrenze für interne und ext
 
 Der Einladungsdialog übernimmt den kompakten Entwurf mit den gemeinsamen Flipbase-Bedienelementen. Die interne Suche verlangt eine ausdrückliche Auswahl und verwirft veraltete Treffer. Die Einstellungen verwenden auf dem Desktop kompakte Aktionen und behalten auf Touchgeräten die größeren Trefferflächen. Speichern bleibt beim Zurücknehmen von Änderungen deaktiviert. Ein Browserfall mit unvollständiger Konfiguration hat gezeigt, dass ausgeschaltete Benachrichtigungskanäle dafür einen eindeutigen Ausgangswert benötigen.
 
+Bei der Aktionsübersicht zählt für den Speicherbutton der zuletzt bestätigte Wert. Nach einem Verbindungsfehler lässt sich derselbe Entwurf erneut speichern. Der Browsertest für den Shop prüft den Erhalt der bisherigen Bankdaten beim tatsächlichen Ändern einer Zahlungsmethode.
+
 ## 2026-12-15 - Juna - Vinted-Abgleich und Fortsetzung von Relists
 
 Der Kategoriebaum wird täglich geprüft. Eindeutige Altverweise für Schals übernehmen die passende Abteilung. Bei der Formularauswahl werden verdeckende Dialoge und die verzögert erscheinende Option „Keine Marke“ berücksichtigt. Nach bestätigter Löschung führt eine fehlgeschlagene Veröffentlichung zur manuellen Fortsetzung. Unklare Ergebnisse bleiben zur Prüfung gesperrt. Die Administration fasst gleichartige Meldungen je Auftrag zusammen.

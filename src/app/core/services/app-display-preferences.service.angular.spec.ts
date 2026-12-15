@@ -204,12 +204,14 @@ describe('AppDisplayPreferencesService', () => {
     service.save({ actionOverviewEnabled: true });
     await settle();
     expect(service.error()).toContain('offline');
+    expect(service.savedActionOverviewEnabled()).toBe(false);
     currentUser.set(user('A', false));
     await settle();
     expect(service.actionOverviewEnabled()).toBe(true);
     service.save({ actionOverviewEnabled: true });
     await settle();
     expect(service.error()).toBeNull();
+    expect(service.savedActionOverviewEnabled()).toBe(true);
     currentUser.set(user('A', true));
     await settle();
     currentUser.set(user('A', false));
