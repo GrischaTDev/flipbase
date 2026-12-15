@@ -1,8 +1,27 @@
+-- Ordner zur Gruppierung von Mediathek-Bildern (eigene Upload-Ordner sowie automatische KI-Inseratsordner).
+create table public.vinted_media_folders (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  kind text not null default 'custom' check (kind in ('custom', 'ai_listing')),
+  name text not null check (length(btrim(name)) between 1 and 80),
+  created_by uuid not null default auth.uid() references auth.users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (workspace_id, id)
+);
+
+comment on table public.vinted_media_folders is
+  'Ordner zur Gruppierung von Vinted-Mediathek-Bildern (eigene Ordner sowie automatische KI-Inseratsordner).';
+
+create index vinted_media_folders_workspace_idx
+  on public.vinted_media_folders(workspace_id, created_at desc);
+
 -- Vinted-Mediathek pro Arbeitsbereich (explizit hochgeladene Fotos & automatisch gesicherte KI-Bilder)
 -- mit hartem 500-MiB-Kontingent je Arbeitsbereich.
 create table public.vinted_media_library (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  folder_id uuid,
   source text not null check (source in ('upload', 'ai_background', 'ai_tryon')),
   label text not null default '' check (length(label) <= 120),
   storage_path text not null unique check (
@@ -13,7 +32,11 @@ create table public.vinted_media_library (
   width integer check (width is null or width between 1 and 10000),
   height integer check (height is null or height between 1 and 10000),
   created_by uuid not null default auth.uid() references auth.users(id),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint vinted_media_library_folder_fkey
+    foreign key (workspace_id, folder_id)
+    references public.vinted_media_folders(workspace_id, id)
+    on delete set null (folder_id)
 );
 
 comment on table public.vinted_media_library is
@@ -21,6 +44,9 @@ comment on table public.vinted_media_library is
 
 create index vinted_media_library_workspace_idx
   on public.vinted_media_library(workspace_id, created_at desc);
+
+create index vinted_media_library_folder_idx
+  on public.vinted_media_library(workspace_id, folder_id, created_at desc);
 
 create or replace function public.enforce_vinted_media_library_quota()
 returns trigger
@@ -74,6 +100,40 @@ $$;
 revoke all on function public.vinted_media_library_usage(uuid) from public, anon;
 grant execute on function public.vinted_media_library_usage(uuid) to authenticated;
 
+alter table public.vinted_media_folders enable row level security;
+
+create policy "Eigene Vinted-Mediathek-Ordner lesen"
+  on public.vinted_media_folders
+  for select
+  to authenticated
+  using (public.marketplace_can_manage(workspace_id));
+
+create policy "Eigene Vinted-Mediathek-Ordner anlegen"
+  on public.vinted_media_folders
+  for insert
+  to authenticated
+  with check (
+    public.marketplace_can_manage(workspace_id)
+    and created_by = (select auth.uid())
+  );
+
+create policy "Eigene Vinted-Mediathek-Ordner aktualisieren"
+  on public.vinted_media_folders
+  for update
+  to authenticated
+  using (public.marketplace_can_manage(workspace_id))
+  with check (public.marketplace_can_manage(workspace_id));
+
+create policy "Eigene Vinted-Mediathek-Ordner löschen"
+  on public.vinted_media_folders
+  for delete
+  to authenticated
+  using (public.marketplace_can_manage(workspace_id));
+
+revoke all on public.vinted_media_folders from public, anon, authenticated;
+grant select, insert, update, delete on public.vinted_media_folders to authenticated;
+grant all on public.vinted_media_folders to service_role;
+
 alter table public.vinted_media_library enable row level security;
 
 create policy "Eigene Vinted-Mediathek lesen"
@@ -92,6 +152,13 @@ create policy "Eigene Vinted-Mediathek anlegen"
     and created_by = (select auth.uid())
   );
 
+create policy "Eigene Vinted-Mediathek aktualisieren"
+  on public.vinted_media_library
+  for update
+  to authenticated
+  using (public.marketplace_can_manage(workspace_id))
+  with check (public.marketplace_can_manage(workspace_id));
+
 create policy "Eigene Vinted-Mediathek löschen"
   on public.vinted_media_library
   for delete
@@ -100,6 +167,7 @@ create policy "Eigene Vinted-Mediathek löschen"
 
 revoke all on public.vinted_media_library from public, anon, authenticated;
 grant select, insert, delete on public.vinted_media_library to authenticated;
+grant update (folder_id) on public.vinted_media_library to authenticated;
 grant all on public.vinted_media_library to service_role;
 
 insert into storage.buckets(id, name, public, file_size_limit, allowed_mime_types)

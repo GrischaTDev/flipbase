@@ -30,6 +30,7 @@ function createSupabaseMock() {
       {
         id: 'asset-1',
         workspace_id: 'ws-1',
+        folder_id: 'folder-1',
         source: 'ai_background',
         label: 'KI-Hintergrund · Pullover',
         storage_path: 'ws-1/asset-1.webp',
@@ -43,10 +44,25 @@ function createSupabaseMock() {
     error: null,
   });
 
+  const foldersOrder = vi.fn().mockResolvedValue({
+    data: [
+      {
+        id: 'folder-1',
+        workspace_id: 'ws-1',
+        kind: 'ai_listing',
+        name: 'Carhartt Jacket M',
+        created_at: '2026-12-07T11:55:00Z',
+        updated_at: '2026-12-07T11:55:00Z',
+      },
+    ],
+    error: null,
+  });
+
   const insertSingle = vi.fn().mockResolvedValue({
     data: {
       id: 'new-id',
       workspace_id: 'ws-1',
+      folder_id: null,
       source: 'ai_tryon',
       label: 'KI-Tragebild',
       storage_path: 'ws-1/new-id.webp',
@@ -59,6 +75,42 @@ function createSupabaseMock() {
     error: null,
   });
 
+  const folderInsertSingle = vi.fn().mockResolvedValue({
+    data: {
+      id: 'folder-new',
+      workspace_id: 'ws-1',
+      kind: 'custom',
+      name: 'Flohmarkt Samstag',
+      created_at: '2026-12-15T10:00:00Z',
+      updated_at: '2026-12-15T10:00:00Z',
+    },
+    error: null,
+  });
+
+  const folderUpdateSingle = vi.fn().mockResolvedValue({
+    data: {
+      id: 'folder-1',
+      workspace_id: 'ws-1',
+      kind: 'custom',
+      name: 'Winterjacken',
+      created_at: '2026-12-07T11:55:00Z',
+      updated_at: '2026-12-15T10:05:00Z',
+    },
+    error: null,
+  });
+
+  const folderDeleteEq = vi.fn().mockResolvedValue({ error: null });
+  const moveIn = vi.fn().mockResolvedValue({ error: null });
+  const mediaInsert = vi.fn(() => ({
+    select: () => ({
+      single: insertSingle,
+    }),
+  }));
+  const mediaUpdate = vi.fn(() => ({
+    eq: () => ({
+      in: moveIn,
+    }),
+  }));
   const deleteIn = vi.fn().mockResolvedValue({ error: null });
   const rpc = vi.fn().mockResolvedValue({
     data: {
@@ -72,25 +124,52 @@ function createSupabaseMock() {
   });
 
   const client = {
-    from: vi.fn(() => ({
-      select: () => ({
-        eq: () => ({
-          order: () => ({
-            limit: selectLimit,
+    from: vi.fn((table: string) => {
+      if (table === 'vinted_media_folders') {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: foldersOrder,
+            }),
+          }),
+          insert: () => ({
+            select: () => ({
+              single: folderInsertSingle,
+            }),
+          }),
+          update: () => ({
+            eq: () => ({
+              eq: () => ({
+                select: () => ({
+                  single: folderUpdateSingle,
+                }),
+              }),
+            }),
+          }),
+          delete: () => ({
+            eq: () => ({
+              eq: folderDeleteEq,
+            }),
+          }),
+        };
+      }
+      return {
+        select: () => ({
+          eq: () => ({
+            order: () => ({
+              limit: selectLimit,
+            }),
           }),
         }),
-      }),
-      insert: () => ({
-        select: () => ({
-          single: insertSingle,
+        insert: mediaInsert,
+        update: mediaUpdate,
+        delete: () => ({
+          eq: () => ({
+            in: deleteIn,
+          }),
         }),
-      }),
-      delete: () => ({
-        eq: () => ({
-          in: deleteIn,
-        }),
-      }),
-    })),
+      };
+    }),
     rpc,
     storage: {
       from: vi.fn(() => ({
@@ -103,7 +182,21 @@ function createSupabaseMock() {
     },
   };
 
-  return { client, upload, remove, insertSingle, deleteIn, rpc, download };
+  return {
+    client,
+    upload,
+    remove,
+    insertSingle,
+    mediaInsert,
+    mediaUpdate,
+    moveIn,
+    folderInsertSingle,
+    folderUpdateSingle,
+    folderDeleteEq,
+    deleteIn,
+    rpc,
+    download,
+  };
 }
 
 describe('VintedMediaLibraryService', () => {
@@ -120,14 +213,67 @@ describe('VintedMediaLibraryService', () => {
     const service = TestBed.inject(VintedMediaLibraryService);
 
     const snapshot = await service.load('ws-1');
+    expect(snapshot.folders).toHaveLength(1);
+    expect(snapshot.folders[0]).toMatchObject({
+      id: 'folder-1',
+      kind: 'ai_listing',
+      name: 'Carhartt Jacket M',
+    });
     expect(snapshot.items).toHaveLength(1);
     expect(snapshot.items[0]).toMatchObject({
       id: 'asset-1',
+      folderId: 'folder-1',
       source: 'ai_background',
       previewUrl: 'https://cdn.test/asset-1.webp',
     });
     expect(snapshot.usage.usedBytes).toBe(204800);
     expect(snapshot.usage.aiCount).toBe(1);
+  });
+
+  it('legt Ordner an, benennt sie um, verschiebt Bilder hinein und entfernt Ordner', async () => {
+    const mock = createSupabaseMock();
+    TestBed.configureTestingModule({
+      providers: [{ provide: SupabaseService, useValue: { client: mock.client } }],
+    });
+    const service = TestBed.inject(VintedMediaLibraryService);
+
+    const created = await service.createFolder('ws-1', '  Flohmarkt   Samstag  ', 'custom');
+    expect(created.name).toBe('Flohmarkt Samstag');
+
+    const renamed = await service.renameFolder('ws-1', 'folder-1', 'Winterjacken');
+    expect(renamed.name).toBe('Winterjacken');
+
+    await service.moveManyToFolder('ws-1', ['asset-1', 'asset-2'], 'folder-new');
+    expect(mock.mediaUpdate).toHaveBeenCalledWith({ folder_id: 'folder-new' });
+    expect(mock.moveIn).toHaveBeenCalledWith('id', ['asset-1', 'asset-2']);
+
+    await service.deleteFolder('ws-1', 'folder-new');
+    expect(mock.folderDeleteEq).toHaveBeenCalledWith('id', 'folder-new');
+
+    mock.folderInsertSingle.mockResolvedValueOnce({ data: null, error: { message: 'fail' } });
+    await expect(service.createFolderBestEffort('ws-1', 'Inserat')).resolves.toBeNull();
+  });
+
+  it('übergibt eine gewählte folderId beim Speichern eines Bildes', async () => {
+    const mock = createSupabaseMock();
+    TestBed.configureTestingModule({
+      providers: [{ provide: SupabaseService, useValue: { client: mock.client } }],
+    });
+    const service = TestBed.inject(VintedMediaLibraryService);
+    const photo = new Blob(['fake-image'], { type: 'image/webp' });
+
+    await service.save('ws-1', photo, {
+      source: 'ai_tryon',
+      label: 'KI-Tragebild',
+      folderId: 'folder-1',
+    });
+
+    expect(mock.mediaInsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        folder_id: 'folder-1',
+        source: 'ai_tryon',
+      }),
+    );
   });
 
   it('bereinigt das hochgeladene Objekt wieder, wenn das 500-MB-Speicherlimit erreicht ist', async () => {
@@ -199,6 +345,7 @@ describe('VintedMediaLibraryService', () => {
     const asset = {
       id: 'asset-1',
       workspaceId: 'ws-1',
+      folderId: null,
       source: 'ai_background' as const,
       label: 'Pullover',
       storagePath: 'ws-1/asset-1.webp',

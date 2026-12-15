@@ -19,6 +19,7 @@ import {
   VintedListingPhotoSourceService,
   type VintedListingPhotoScope,
 } from '../../services/vinted-listing-photo-source.service';
+import { formatAiListingFolderName } from '../../models/vinted-media-library';
 import { VintedMediaLibraryService } from '../../services/vinted-media-library.service';
 import {
   RelistPhotoBackgroundEditorComponent,
@@ -43,6 +44,8 @@ export class VintedExistingListingPhotoStudioComponent {
   private readonly mediaLibrary = inject(VintedMediaLibraryService);
   private readonly destroy = inject(DestroyRef);
   private readonly saved = new WeakSet<Blob>();
+  private aiListingFolderScope: VintedListingPhotoScope | null = null;
+  private aiListingFolderId: string | null = null;
   protected readonly photoOptions = emptyVintedListingPhotoOptions();
   protected readonly adjustment = emptyVintedListingPhotoAdjustment();
   protected readonly selectedIndex = signal(0);
@@ -108,12 +111,27 @@ export class VintedExistingListingPhotoStudioComponent {
     this.clearFeedback();
     this.saving.set(true);
     try {
+      if (this.aiListingFolderScope !== scope) {
+        this.aiListingFolderScope = scope;
+        this.aiListingFolderId = null;
+      }
+      if (!this.aiListingFolderId && results.length > 1) {
+        const folder = await this.mediaLibrary.createFolderBestEffort?.(
+          scope.workspaceId,
+          formatAiListingFolderName(title),
+          'ai_listing',
+        );
+        if (!isCurrent()) return;
+        this.aiListingFolderId = folder?.id ?? null;
+      }
+      const folderId = this.aiListingFolderId;
       for (const { file } of results) {
         if (!isCurrent()) return;
         if (this.saved.has(file)) continue;
         await this.mediaLibrary.save(scope.workspaceId, file, {
           source: 'ai_background',
           label: title ? `KI-Hintergrund · ${title}` : 'KI-Hintergrund',
+          ...(folderId ? { folderId } : {}),
         });
         this.saved.add(file);
       }

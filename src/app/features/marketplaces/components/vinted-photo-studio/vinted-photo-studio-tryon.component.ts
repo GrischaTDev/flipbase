@@ -49,6 +49,7 @@ import { VintedPhotoTryonService } from '../../services/vinted-photo-tryon.servi
 })
 export class VintedPhotoStudioTryonComponent {
   readonly workspaceId = input<string | null>(null);
+  readonly mediaFolderId = input<string | null>(null);
   readonly selectedPhoto = input<ListingImageDraft | null>(null);
   readonly selectedPhotoIndex = input(0);
   readonly photoCount = input(0);
@@ -254,9 +255,11 @@ export class VintedPhotoStudioTryonComponent {
         customPrompt: this.customPrompt(),
       });
       if (!this.libraryOnly()) {
+        const folderId = this.mediaFolderId();
         void this.mediaLibrary.saveBestEffort(workspaceId, result, {
           source: 'ai_tryon',
           label: template ? `KI-Tragebild · ${template.name}` : 'KI-Tragebild',
+          ...(folderId ? { folderId } : {}),
         });
       }
       if (this.destroyRef.destroyed) return;
@@ -297,9 +300,11 @@ export class VintedPhotoStudioTryonComponent {
     this.savingResult.set(true);
     this.generateError.set(null);
     try {
+      const folderId = this.mediaFolderId();
       await this.mediaLibrary.save(workspaceId, blob, {
         source: 'ai_tryon',
         label: 'KI-Tragebild',
+        ...(folderId ? { folderId } : {}),
       });
       if (!this.destroyRef.destroyed && this.generatedBlob() === blob) {
         this.resultSaved.set(true);

@@ -80,6 +80,7 @@ export class VintedPhotoStudioComponent {
   readonly cropEditorOpen = input(false);
   readonly cropError = input<string | null>(null);
   readonly previewOverrides = input<Readonly<Record<string, string>>>({});
+  readonly mediaFolderId = input<string | null>(null);
   readonly libraryOnly = input(false);
   readonly initialTab = input<VintedPhotoStudioTab>('background');
 

@@ -23,6 +23,7 @@
     [cropEditorOpen]="!!studio.croppingPhotoFile()"
     [cropError]="studio.cropPhotoError()"
     [previewOverrides]="photos.galleryPreviewOverrides()"
+    [mediaFolderId]="studio.currentAiListingFolderId()"
     [initialTab]="studio.photoStudioInitialTab()"
     (closed)="studio.closePhotoStudio()"
     (photoSelected)="studio.selectRelistPhoto($event)"
