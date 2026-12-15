@@ -2691,3 +2691,11 @@ esac
     }
   },
 );
+
+test('Flipbase-Betriebsmessung prüft Ausfälle, Trends und private Messhistorie', () => {
+  const script = fileURLToPath(new URL('./operations-report.test.py', import.meta.url));
+  const result = spawnSync(process.env.FLIPBASE_PYTHON ?? 'python3', ['-I', '-B', script], {
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr);
+});
