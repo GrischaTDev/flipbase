@@ -208,6 +208,10 @@ export class ButtonComponent {
             touch: 'px-4',
             inset: 'px-2',
           }[this.size()];
+    const wrapStyles =
+      this.density() === 'compact' && this.variant() !== 'list-row'
+        ? 'max-w-full min-w-0 py-0.5 wrap-anywhere max-sm:min-h-11'
+        : 'max-w-full min-w-0 py-2';
     const sizeClasses =
       this.variant() === 'upload'
         ? 'min-h-11 rounded-lg text-body gap-1.5'
@@ -227,7 +231,7 @@ export class ButtonComponent {
           ? 'py-3'
           : 'py-5'
         : this.wrapLabel()
-          ? 'max-w-full min-w-0 py-2'
+          ? wrapStyles
           : '',
       variantStyles[this.variant()],
       (this.variant() === 'primary' ||

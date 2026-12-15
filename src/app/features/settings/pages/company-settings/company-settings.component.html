@@ -222,6 +222,8 @@
             Prüfe diesen Vorschlag. Erst mit „Speichern“ wird er zum Unternehmenskonto.
           </p>
           <app-button
+            density="compact"
+            [wrapLabel]="true"
             variant="secondary"
             [disabled]="isSaving()"
             (clicked)="applyLegacyBankSuggestion()"

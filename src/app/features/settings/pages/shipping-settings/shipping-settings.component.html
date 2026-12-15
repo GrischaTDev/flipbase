@@ -53,7 +53,11 @@
             <p>Unternehmensanschrift wird geladen…</p>
           } @else if (company.loadError()) {
             <p role="alert">Unternehmensanschrift konnte nicht geladen werden.</p>
-            <app-button variant="secondary" (clicked)="retryCompanyLoad()"
+            <app-button
+              density="compact"
+              [wrapLabel]="true"
+              variant="secondary"
+              (clicked)="retryCompanyLoad()"
               >Unternehmensdaten erneut laden</app-button
             >
           } @else if (companyAddress(); as address) {
@@ -69,7 +73,11 @@
               Etikettendruck gesperrt.
             </p>
           }
-          <app-button variant="secondary" link="/settings/company"
+          <app-button
+            density="compact"
+            [wrapLabel]="true"
+            variant="secondary"
+            link="/settings/company"
             >Unternehmensanschrift pflegen</app-button
           >
         </div>
@@ -163,6 +171,8 @@
     </fieldset>
     <div class="flex justify-end">
       <app-button
+        density="compact"
+        [wrapLabel]="true"
         variant="primary"
         type="submit"
         [loading]="isSavingCarrierConfig()"

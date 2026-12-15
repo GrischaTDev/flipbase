@@ -49,7 +49,14 @@ describe('MarketplacesSettingsComponent', () => {
       MarketplacePlatformPickerComponent as unknown as { ɵcmp: AngularInputMetadata }
     ).ɵcmp;
     pickerMetadata.outputs = { ...pickerMetadata.outputs, platformSelected: 'platformSelected' };
-    registerSignalInputs(ButtonComponent, ['size', 'icon', 'link', 'variant', 'wrapLabel']);
+    registerSignalInputs(ButtonComponent, [
+      'size',
+      'icon',
+      'link',
+      'variant',
+      'wrapLabel',
+      'density',
+    ]);
   });
 
   beforeEach(async () => {

@@ -8,6 +8,8 @@ Der Einladungsdialog übernimmt den kompakten Entwurf mit den gemeinsamen Flipba
 
 Bei der Aktionsübersicht zählt für den Speicherbutton der zuletzt bestätigte Wert. Nach einem Verbindungsfehler lässt sich derselbe Entwurf erneut speichern. Der Browsertest für den Shop prüft den Erhalt der bisherigen Bankdaten beim tatsächlichen Ändern einer Zahlungsmethode.
 
+Bei vergrößerter Schrift und wenig Platz dürfen lange Aktionen weiterhin umbrechen. Der gemeinsame Button kombiniert dafür die kompakte Darstellung mit dem vorhandenen Textumbruch und mindestens 44 Pixeln Höhe auf schmalen Bildschirmen.
+
 ## 2026-12-15 - Juna - Vinted-Abgleich und Fortsetzung von Relists
 
 Der Kategoriebaum wird täglich geprüft. Eindeutige Altverweise für Schals übernehmen die passende Abteilung. Bei der Formularauswahl werden verdeckende Dialoge und die verzögert erscheinende Option „Keine Marke“ berücksichtigt. Nach bestätigter Löschung führt eine fehlgeschlagene Veröffentlichung zur manuellen Fortsetzung. Unklare Ergebnisse bleiben zur Prüfung gesperrt. Die Administration fasst gleichartige Meldungen je Auftrag zusammen.

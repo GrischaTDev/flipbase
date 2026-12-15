@@ -404,6 +404,7 @@ beforeAll(async () => {
   buttonMeta.inputs = {
     ...buttonMeta.inputs,
     variant: ['variant', 1, null],
+    density: ['density', 1, null],
     size: ['size', 1, null],
     loading: ['loading', 1, null],
     disabled: ['disabled', 1, null],
@@ -429,6 +430,7 @@ beforeAll(async () => {
   buttonMeta.declaredInputs = {
     ...buttonMeta.declaredInputs,
     variant: 'variant',
+    density: 'density',
     size: 'size',
     loading: 'loading',
     disabled: 'disabled',
