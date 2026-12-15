@@ -99,6 +99,8 @@ function browser(
     price?: string;
     sentMessage?: boolean;
     inboxPages?: number;
+    messaging?: (url: URL) => unknown;
+    rejectedPath?: string;
     existingOnPage?: number;
     wardrobePages?: number;
     notifications?: unknown[];
@@ -149,6 +151,11 @@ function browser(
                     ],
               pagination: { total_pages: total },
             };
+          } else if (
+            options.messaging &&
+            path.startsWith('https://api.vinted.de/messaging/main/')
+          ) {
+            payload = options.messaging(new URL(path));
           } else if (path.includes('/messaging/main/inbox')) {
             // Wie bei Vinted: Volle Seiten kündigen immer eine weitere Seite an.
             const number = Number(
@@ -190,7 +197,12 @@ function browser(
             payload = { code: 0, ...(options.offerId ? { offer: { id: options.offerId } } : {}) };
           } else throw new Error('Unexpected test path');
           return {
-            status: path.includes('/notifications/') ? (options.notificationStatus ?? 200) : 200,
+            status:
+              path === options.rejectedPath
+                ? 404
+                : path.includes('/notifications/')
+                  ? (options.notificationStatus ?? 200)
+                  : 200,
             headers: {
               get: (name: string) => (name === 'retry-after' ? '900' : 'application/json'),
             },
@@ -212,6 +224,81 @@ test('sends a favorite reply once and confirms the new own message', async () =>
   });
   assert.equal(requests.filter((request) => request.path.endsWith('/replies')).length, 1);
 });
+for (const [rejectedPath, step] of [
+  ['/api/v2/users/current', 'identity'],
+  ['/api/v2/wardrobe/123/items?page=1&per_page=20', 'wardrobe'],
+  ['https://api.vinted.de/messaging/main/inbox', 'inbox'],
+  ['/api/v2/conversations', 'create'],
+  ['/api/v2/conversations/777', 'conversation'],
+] as const) {
+  test(`Eine Ablehnung bei ${step} bleibt ohne erneuten Versand zuordenbar`, async () => {
+    const { page, requests } = browser({ rejectedPath });
+    const result = await sendVintedFavoriteMessage(page, '123', command, async () => undefined);
+    assert.deepEqual(result, { outcome: 'failed', errorCode: `favorite_${step}_rejected` });
+    assert.equal(requests.filter((request) => request.path === rejectedPath).length, 1);
+    assert.equal(
+      requests.some((request) => request.path.endsWith('/replies')),
+      false,
+    );
+  });
+}
+
+for (const scenario of [
+  'portal',
+  'existing',
+  'mixed',
+  'empty',
+  'unread',
+  'wrong-id',
+  'transaction',
+]) {
+  test(`Favoritenprüfung mit partnerlosem Postfacheintrag: ${scenario}`, async () => {
+    const id = '00000000-0000-4000-8000-000000000701';
+    const { page, requests } = browser({
+      messaging: (url) => {
+        if (url.pathname.endsWith('/' + id)) {
+          const types =
+            scenario === 'empty'
+              ? []
+              : ['portal_message', scenario === 'mixed' ? 'message' : 'action_message'];
+          return {
+            id: scenario === 'wrong-id' ? id.replace(/1$/, '2') : id,
+            core_id_deprecated: 701,
+            data: scenario === 'transaction' ? { transaction_id: 889 } : {},
+            opposite_users: [],
+            is_unread_by_current_user: false,
+            messages: types.map((entity_type) => ({ conversation_id: id, data: { entity_type } })),
+          };
+        }
+        if (url.searchParams.get('next_cursor') === 'more')
+          return {
+            conversations: [
+              {
+                id: id.replace(/1$/, '2'),
+                is_unread_by_current_user: false,
+                opposite_users: [{ data: { id: scenario === 'existing' ? 456 : 888 } }],
+              },
+            ],
+            pagination: { has_next: false },
+          };
+        return {
+          conversations: [
+            { id, is_unread_by_current_user: scenario === 'unread', opposite_users: [] },
+          ],
+          pagination: { has_next: true, next_cursor: 'more' },
+        };
+      },
+    });
+    const result = await sendVintedFavoriteMessage(page, '123', command, async () => undefined);
+    if (scenario === 'portal') assert.equal(result.outcome, 'sent');
+    else if (scenario === 'existing')
+      assert.deepEqual(result, { outcome: 'skipped', errorCode: 'existing_conversation' });
+    else assert.deepEqual(result, { outcome: 'failed', errorCode: 'source_partial' });
+    assert.equal(requests.filter((r) => r.method === 'POST').length, scenario === 'portal' ? 2 : 0);
+    if (scenario === 'unread') assert.ok(!requests.some((r) => r.path.endsWith('/' + id)));
+  });
+}
+
 test('does not interrupt an existing conversation', async () => {
   const { page, requests } = browser({ existing: true });
   assert.deepEqual(await sendVintedFavoriteMessage(page, '123', command, async () => undefined), {

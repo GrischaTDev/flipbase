@@ -530,6 +530,69 @@ test('a later unread check cannot legitimize a future event in the detail respon
   assert.equal(snapshot.observedAt, start);
 });
 
+for (const issue of ['inbox_changed', 'detail_read', 'partner_changed']) {
+  test(`Ein widersprüchlicher UUID-Chat bleibt beim Abgleich unangetastet: ${issue}`, async () => {
+    const id = '00000000-0000-4000-8000-000000000701';
+    let inboxReads = 0;
+    const page = importPage((path) => {
+      if (path.endsWith('/messaging/main/inbox')) {
+        inboxReads++;
+        return {
+          conversations: [
+            {
+              id,
+              is_unread_by_current_user: inboxReads === 1 || issue !== 'inbox_changed',
+              opposite_users: [{ data: { id: 91 } }],
+            },
+            {
+              id: id.replace(/1$/, '2'),
+              is_unread_by_current_user: false,
+              opposite_users: [{ data: { id: 93 } }],
+            },
+          ],
+          pagination: { has_next: false },
+        };
+      }
+      if (path.endsWith('/conversations/' + id))
+        return {
+          id,
+          core_id_deprecated: 700,
+          is_unread_by_current_user: issue !== 'detail_read',
+          opposite_users: [{ data: { id: issue === 'partner_changed' ? 92 : 91 } }],
+          messages: [
+            {
+              conversation_id: id,
+              data: { entity_type: 'message', entity: { id: 1234, user_id: 91 } },
+            },
+          ],
+        };
+      if (path.endsWith('/conversations/' + id.replace(/1$/, '2')))
+        return {
+          id: id.replace(/1$/, '2'),
+          core_id_deprecated: 702,
+          is_unread_by_current_user: false,
+          opposite_users: [{ data: { id: 93 } }],
+          messages: [],
+        };
+      return undefined;
+    });
+    const snapshot = await readVintedAccountImport(page, async () => undefined);
+    assert.equal(snapshot.areas.conversations.status, 'partial');
+    assert.equal(snapshot.areas.messages.failure, 'invalid_response');
+    assert.deepEqual(snapshot.sourceReadFailures, [{ area: 'messages', issue }]);
+    assert.ok(snapshot.entries.some((entry) => entry.kind === 'profile'));
+    assert.deepEqual(
+      snapshot.entries
+        .filter((entry) => entry.kind === 'conversation')
+        .map((entry) => entry.externalId),
+      ['702'],
+    );
+    assert.ok(!snapshot.entries.some((entry) => entry.kind === 'message'));
+    assert.equal(snapshot.inboxEvents?.complete, false);
+    assert.deepEqual(snapshot.inboxEvents?.events, []);
+  });
+}
+
 test('an unexpected unread change aborts background import and never claims preserved status', async () => {
   let inboxReads = 0;
   const page = importPage((path) => {

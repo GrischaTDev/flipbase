@@ -7,7 +7,11 @@ import type {
 } from '../../../supabase/functions/_shared/marketplace-message-contracts.d.ts';
 import { sendVintedMessage, readVintedCsrfToken } from './vinted-browser-messages.ts';
 import { VintedImportRequestError } from './vinted-account-import.ts';
-import { createInboxReader } from './vinted-inbox-events.ts';
+import {
+  createInboxReader,
+  isMessagingId,
+  readMessagingConversation,
+} from './vinted-inbox-events.ts';
 export interface VintedFavoriteEvent {
   readonly externalId: string;
   readonly actorId: string;
@@ -242,21 +246,34 @@ function requestsFor(page: Page, accountId: string, authorize: () => Promise<voi
       if (Array.isArray(conversations) && conversations.length === 0) return false;
       if (
         !Array.isArray(conversations) ||
-        conversations.length > 20 ||
-        conversations.some(
-          (candidate) => !identifier(record(record(candidate)['opposite_user'])['id']),
-        ) ||
         !Number.isSafeInteger(totalPages) ||
         Number(totalPages) < number
       )
         throw new FavoriteRequestError('invalid_response');
-      if (
-        conversations.some(
-          (candidate) =>
-            identifier(record(record(candidate)['opposite_user'])['id']) === recipientId,
+      for (const candidate of conversations) {
+        const row = record(candidate);
+        const partner = identifier(record(row['opposite_user'])['id']);
+        if (partner === recipientId) return true;
+        if (partner) continue;
+
+        // Nur bestätigte Vinted-Systemverläufe dürfen bei der Empfängerprüfung entfallen.
+        const id = row['id'];
+        if (!isMessagingId(id) || row['unread'] !== false)
+          throw new FavoriteRequestError('source_partial');
+        const detail = (await readMessagingConversation(request, id))?.conversation;
+        const messages = detail?.['messages'];
+        const types = Array.isArray(messages)
+          ? messages.map((message) => record(message)['entity_type'])
+          : [];
+        if (
+          detail?.['read_by_current_user'] !== true ||
+          detail['opposite_user'] ||
+          detail['transaction'] ||
+          !types.includes('portal_message') ||
+          types.some((type) => type !== 'portal_message' && type !== 'action_message')
         )
-      )
-        return true;
+          throw new FavoriteRequestError('source_partial');
+      }
       if (number >= Number(totalPages)) return false;
     }
     throw new FavoriteRequestError('source_partial');
@@ -271,17 +288,20 @@ export async function sendVintedFavoriteMessage(
 ): Promise<MarketplaceFavoriteMessageResult> {
   if (!validCommand(accountId, command)) return { outcome: 'failed', errorCode: 'invalid_command' };
   const requests = requestsFor(page, accountId, authorize);
-  let attempted = false;
+  let step = 'identity';
   try {
     const token = await requests.csrf();
     await requests.identify();
+    step = 'wardrobe';
     const item = await requests.item(command.itemId);
     if (!item || item['is_closed'] !== false || item['is_reserved'] === true)
       return { outcome: 'skipped', errorCode: 'inactive_item' };
+    step = 'inbox';
     if (await requests.hasConversation(command.recipientId))
       return { outcome: 'skipped', errorCode: 'existing_conversation' };
+    step = 'identity';
     await requests.identify();
-    attempted = true;
+    step = 'create';
     const created = await requests.request(
       '/api/v2/conversations',
       {
@@ -293,6 +313,7 @@ export async function sendVintedFavoriteMessage(
     );
     const conversationId = identifier(record(created['conversation'])['id']);
     if (!conversationId) throw new FavoriteRequestError('conversation_unconfirmed');
+    step = 'conversation';
     const conversation = record(
       (await requests.request(`/api/v2/conversations/${conversationId}`))['conversation'],
     );
@@ -324,12 +345,14 @@ export async function sendVintedFavoriteMessage(
     const transactionId = identifier(record(conversation['transaction'])['id']);
     return { ...result, conversationId, ...(transactionId ? { transactionId } : {}) };
   } catch (error) {
+    const attempted = step === 'create' || step === 'conversation';
+    const code = error instanceof FavoriteRequestError ? error.code : 'provider_unavailable';
     return {
       outcome:
         attempted && !(error instanceof FavoriteRequestError && error.rejected)
           ? 'outcome_unknown'
           : 'failed',
-      errorCode: error instanceof FavoriteRequestError ? error.code : 'provider_unavailable',
+      errorCode: code === 'provider_rejected' ? `favorite_${step}_rejected` : code,
     };
   }
 }

@@ -124,8 +124,18 @@ export class MarketplaceSyncProgressComponent {
   readonly showDiagnostics = signal(false);
   readonly copiedCommand = signal(false);
 
+  private readonly displayStage = computed(() => {
+    const progress = this.progress();
+    if (progress?.state !== 'failed' || progress.stage !== 'cleanup') return progress?.stage;
+    // Der Abschluss setzt auch bei früheren Lesefehlern die letzte Phase auf cleanup.
+    const code = progress.errorCode;
+    if (code === 'messages') return 'conversations';
+    if (code === 'transaction') return 'sales';
+    return steps.find((step) => step.id === code)?.id ?? progress.stage;
+  });
+
   readonly currentIndex = computed(() => {
-    const stage = this.progress()?.stage;
+    const stage = this.displayStage();
     return Math.max(
       0,
       steps.findIndex((step) => step.id === stage),
@@ -143,9 +153,11 @@ export class MarketplaceSyncProgressComponent {
     const currentProgress = this.progress();
     const hasError = this.error() !== null || currentProgress?.state === 'failed';
     const errorCode = currentProgress?.errorCode ?? null;
-    const stage = currentProgress?.stage ?? null;
+    const stage = this.displayStage() ?? null;
     const stageLabel = stage ? (STAGE_LABELS[stage] ?? stage) : null;
-    const explanation = errorCode ? ERROR_EXPLANATIONS[errorCode] : undefined;
+    const explanation = errorCode
+      ? ERROR_EXPLANATIONS[errorCode === 'messages' ? 'conversations' : errorCode]
+      : undefined;
 
     return {
       operationId: currentProgress?.id ?? null,
@@ -171,6 +183,8 @@ export class MarketplaceSyncProgressComponent {
     if (!step) return 'pending';
     const current = index === this.currentIndex();
     if (current && progress?.state === 'failed') return 'failed';
+    if (step.id === 'cleanup' && progress?.state === 'failed' && progress.stage === 'cleanup')
+      return 'complete';
     if (current && (progress?.state === 'running' || progress?.state === 'queued')) return 'active';
     const terminal = progress?.state === 'succeeded' || progress?.state === 'failed';
     if (progress?.state !== 'succeeded' && index >= this.currentIndex()) {

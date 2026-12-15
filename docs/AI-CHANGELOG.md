@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Vinted-Systemgespräche und widersprüchliche Lesestände
+
+Bei vier fehlgeschlagenen Abgleichen war die Sitzung bereits sauber geschlossen. Die Anzeige ordnet den Fehler dem betroffenen Abruf zu. Bei widersprüchlichen Angaben zu einem ungelesenen UUID-Gespräch bleibt der bisherige Verlauf erhalten. Der Abgleich übernimmt die bestätigten Daten als Teilstand und protokolliert die Art des Widerspruchs ohne Gesprächsinhalte.
+
+Die Cloud-Prüfung vor Favoritennachrichten erkennt bereits gelesene reine Vinted-Systemverläufe ohne Gesprächspartner anhand ihrer Details. Unklare Verläufe sperren den Versand weiterhin. Neue Ablehnungen durch Vinted nennen im Admin-Protokoll den betroffenen Schritt. Die Fehler wurden mit simulierten Anbieterantworten nachgestellt. Die Betriebsprüfung war rein lesend. Keine Nachrichten nachgesendet, keine Automatik reaktiviert.
+
 ## 2026-12-15 - Juna - Bestehende Vinted-Inhalte im Teamkonto anzeigen
 
 Mit Vinted-Freigabe sehen Mitarbeiter die vorhandenen Konten, Gespräche, Artikel, Verkäufe und Versandscheine ihres Teams. Die Dateiregeln berücksichtigen die Freigabe auch bei Mediathek und Inseratfotos. Verbindungsverwaltung und andere Marktplätze bleiben getrennt. Die drei Abfragen für Verkaufsaktionen können die Freigabe mit der erforderlichen Zeilensperre prüfen.
