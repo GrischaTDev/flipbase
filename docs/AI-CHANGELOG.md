@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Favoritennachrichten über Vinteds aktuellen Verkäuferablauf gehärtet
+
+Der bisherige Endpunkt zum Anlegen von Favoritengesprächen liefert bei Vinted eine Ablehnung (`favorite_create_rejected`). Cloud-Worker und Browser-Erweiterung legen Gespräche aus Favoriten nun über `POST /messaging/main/inquiries` an, prüfen das angelegte Gespräch mit `Read-After-Write-Token` und senden die Antwort über `POST /messaging/main/conversations/{uuid}/replies`.
+
+Die Bestätigung wartet verzögerte Lesekopien über das gelieferte `Read-After-Write-Token` und bis zu zwei kurze Lese-Retries ab, ohne `POST` zu wiederholen. Fachliche `403 FORBIDDEN`-JSON-Antworten auf den neuen Messaging-Endpunkten werden vom Worker und der Erweiterung als Ablehnung statt als Kontosperre eingeordnet, Zeilenumbrüche normalisiert, `response.url`-Origins geprüft und fehlende Fehlertexte im Admin-Protokoll sowie in der Favoritenansicht ergänzt.
+
+Geprüft wurden der Worker-Typecheck, die Worker-Favoritentests, die Erweiterungstests sowie die betroffenen Angular-/Modelltests mit simulierten Antworten; der echte Live-Nachweis gegen ein angemeldetes Vinted-Konto steht noch aus.
+
 ## 2026-12-15 - Juna - Cloud-Anmeldung nach SMS-Unterbrechungen wiederaufnehmen
 
 Die lesende Produktionsprüfung bestätigt eine abgebrochene Einrichtung an einer weiterhin gültigen eigenen IP. Die drei bereits verbundenen Konten liegen auf der ersten IP. Der vierte Browser erreichte die SMS-Abfrage und wurde 18 Sekunden später geschlossen; die Einrichtung wurde anschließend vor ihrer Ablaufzeit abgebrochen. Der erneute normale Login stellte die Zuordnung nicht wieder her.

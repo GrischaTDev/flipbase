@@ -77,35 +77,99 @@ test('read rejects overlapping pages that disagree about the person on the same 
     /widersprüchliche Favoritenereignisse/,
   );
 });
-function setup({ existing = false, history = false, fail = false } = {}) {
+const localMessaging = 'https://api.vinted.de/messaging/main';
+const localThreadUuid = '00000000-0000-4000-8000-000000000015';
+const localThreadUrl = `${localMessaging}/conversations/${localThreadUuid}`;
+const localInquiryUrl = `${localMessaging}/inquiries`;
+const localConfirmedMessage = {
+  entity_type: 'message',
+  entity: { id: 123, user_id: 9, body: 'Danke für Dein Interesse!' },
+};
+function setup({
+  existing = false,
+  history = false,
+  fail = false,
+  allowReply = true,
+  omitIsDeleted = false,
+  delayedConfirmReads = 0,
+  replyReadToken = undefined,
+} = {}) {
   const writes = [];
+  const reads = [];
   const messages = { send: async () => ({ outcome: 'sent', externalMessageId: '123' }) };
+  let replied = false;
+  let confirmReadCount = 0;
   const adapter = {
     csrf: 'synthetic',
-    read: async (path) =>
-      path.endsWith('/current')
-        ? { user: { id: 9 } }
-        : path.includes('wardrobe/')
-          ? { items: [{ id: 42, is_closed: false }], pagination: { total_pages: 1 } }
-          : path.includes('inbox?')
-            ? {
-                conversations: existing ? [{ opposite_user: { id: 73 } }] : [],
-                pagination: { total_pages: 1 },
-              }
-            : {
-                conversation: {
-                  id: 15,
-                  opposite_user: { id: 73 },
-                  messages: history ? [{ id: 1 }] : [],
-                },
-              },
+    read: async (path, options = undefined) => {
+      reads.push({ path, options });
+      if (path.endsWith('/current')) return { user: { id: 9 } };
+      if (path.includes('wardrobe/'))
+        return { items: [{ id: 42, is_closed: false }], pagination: { total_pages: 1 } };
+      if (path.includes('inbox?'))
+        return {
+          conversations: existing ? [{ opposite_user: { id: 73 } }] : [],
+          pagination: { total_pages: 1 },
+        };
+      if (path === localThreadUrl) {
+        if (replied) confirmReadCount++;
+        const delayed = replied && confirmReadCount <= delayedConfirmReads;
+        const rawMessages = history
+          ? [{ entity_type: 'message', entity: { id: 1, user_id: 73, body: 'Hi' } }]
+          : replied && !delayed
+            ? [localConfirmedMessage]
+            : [];
+        return {
+          id: localThreadUuid,
+          core_id_deprecated: 15,
+          is_unread_by_current_user: false,
+          conversation_type: 'inquiry',
+          allow_reply: allowReply,
+          opposite_users: [{ data: { id: 73 } }],
+          data: {
+            items: [{ inventory_item_id: 42, ...(omitIsDeleted ? {} : { is_deleted: false }) }],
+            transaction_id: 22,
+            current_user_side: 'seller',
+          },
+          messages: rawMessages.map((data) => ({
+            id: '12345678-0000-4000-8000-000000000123',
+            sender_id: 9,
+            conversation_id: localThreadUuid,
+            data,
+          })),
+        };
+      }
+      return {
+        conversation: {
+          id: 15,
+          opposite_user: { id: 73 },
+          messages: history ? [{ id: 1 }] : [],
+        },
+      };
+    },
     write: async (path, request) => {
       writes.push({ path, request });
       if (fail) throw new Error('lost response');
+      if (path === localInquiryUrl)
+        return {
+          conversation_id: localThreadUuid,
+          transaction_id: 22,
+          read_after_write_token: 'fixture',
+        };
+      if (path === `${localThreadUrl}/replies`) {
+        replied = true;
+        return {
+          id: '12345678-0000-4000-8000-000000000123',
+          sender_id: 9,
+          conversation_id: localThreadUuid,
+          ...(replyReadToken ? { read_after_write_token: replyReadToken } : {}),
+          data: { content: 'Danke für Dein Interesse!' },
+        };
+      }
       return { conversation: { id: 15, opposite_user: { id: 73 } } };
     },
   };
-  return { adapter, messages, writes };
+  return { adapter, messages, writes, reads };
 }
 const command = { actorId: '73', itemId: '42', text: 'Danke für Dein Interesse!' };
 function offerFixture() {
@@ -321,13 +385,61 @@ test('offer calculation preserves cents and refuses discounts over half the pric
   assert.equal(favorites.offerPriceCents(600, { type: 'amount', value: 5 }), null);
   assert.equal(favorites.offerPriceCents(1, { type: 'percentage', value: 10 }), null);
 });
-test('favorite sends through the existing confirmed message sender', async () => {
-  const fixture = setup();
-  assert.equal(
-    (await favorites.send(fixture.adapter, '9', command, fixture.messages)).outcome,
-    'sent',
+test('favorite sends through Vinted messaging inquiries and confirms the numeric receipt', async () => {
+  const fixture = setup({ omitIsDeleted: true });
+  assert.deepEqual(await favorites.send(fixture.adapter, '9', command, fixture.messages), {
+    outcome: 'sent',
+    externalMessageId: '123',
+  });
+  assert.deepEqual(
+    fixture.writes.map((write) => ({ path: write.path, body: JSON.parse(write.request.body) })),
+    [
+      { path: localInquiryUrl, body: { item_ids: ['42'], receiver_id: '73' } },
+      {
+        path: `${localThreadUrl}/replies`,
+        body: {
+          content: command.text,
+          is_personal_data_sharing_check_skipped: false,
+          photo_temp_uuids: [],
+        },
+      },
+    ],
   );
-  assert.equal(JSON.parse(fixture.writes[0].request.body).initiator, 'seller_enters_notification');
+  assert.deepEqual(fixture.reads.find((entry) => entry.path === localThreadUrl)?.options, {
+    readAfterWriteToken: 'fixture',
+  });
+});
+test('favorite retries reading delayed messaging replicas with Read-After-Write-Token without repeating POST', async () => {
+  const waits = [];
+  const fixture = setup({ delayedConfirmReads: 1, replyReadToken: 'reply-token' });
+  const outcome = await favorites.send(
+    fixture.adapter,
+    '9',
+    { ...command, offer: { type: 'amount', value: 5 } },
+    fixture.messages,
+    async (ms) => {
+      waits.push(ms);
+    },
+  );
+  assert.deepEqual(outcome, {
+    outcome: 'sent',
+    externalMessageId: '123',
+    conversationId: '15',
+    transactionId: '22',
+  });
+  assert.deepEqual(waits, [400]);
+  assert.equal(fixture.writes.length, 2);
+  const threadReads = fixture.reads.filter((entry) => entry.path === localThreadUrl);
+  assert.equal(threadReads.length, 3);
+  assert.deepEqual(threadReads[1].options, { readAfterWriteToken: 'reply-token' });
+});
+test('favorite refuses replies when allow_reply is false without posting a reply', async () => {
+  const fixture = setup({ allowReply: false });
+  assert.deepEqual(await favorites.send(fixture.adapter, '9', command, fixture.messages), {
+    outcome: 'failed',
+    errorCode: 'reply_not_allowed',
+  });
+  assert.equal(fixture.writes.length, 1);
 });
 test('existing conversation never receives a new automatic favorite message', async () => {
   for (const options of [{ existing: true }, { history: true }]) {
@@ -440,7 +552,7 @@ test('missing browser authorization fails before the first favorite write', asyn
   assert.equal(fixture.writes.length, 0);
 });
 
-async function checkInstalledFavoriteReply(inboxPages) {
+async function checkInstalledFavoriteReply(inboxPages, { forbiddenCreate = false } = {}) {
   const dom = new JSDOM(
     '<!doctype html><head><meta name="csrf-token" content="synthetic-csrf"></head><body><main>Garderobe</main></body>',
     { url: 'https://www.vinted.de/' },
@@ -460,17 +572,37 @@ async function checkInstalledFavoriteReply(inboxPages) {
   };
   const writes = [];
   const inboxReads = [];
+  const readTokens = [];
   let sent = false;
   const fetch = async (path, options) => {
     assert.equal(options.credentials, 'include');
     let payload;
+    let status = 200;
+    const responseHeaders = { 'Content-Type': 'application/json' };
     if (options.method === 'POST') {
       assert.equal(options.headers['X-Csrf-Token'], 'synthetic-csrf');
       writes.push({ path, body: JSON.parse(options.body) });
-      if (path.endsWith('/replies')) sent = true;
-      payload = path.endsWith('/offers')
-        ? { offer: { id: 99, price: '35.00', currency: 'EUR' } }
-        : { conversation: { id: 15 } };
+      if (forbiddenCreate && path === localInquiryUrl) {
+        status = 403;
+        payload = { code: 'FORBIDDEN', message: 'Access denied.' };
+      } else if (path === localInquiryUrl) {
+        payload = {
+          conversation_id: localThreadUuid,
+          transaction_id: 22,
+          read_after_write_token: 'fixture',
+        };
+      } else if (path === `${localThreadUrl}/replies`) {
+        sent = true;
+        responseHeaders['read-after-write-token'] = 'header-reply-token';
+        payload = {
+          id: '12345678-0000-4000-8000-000000000123',
+          sender_id: 9,
+          conversation_id: localThreadUuid,
+          data: { content: command.text },
+        };
+      } else if (path.endsWith('/offers')) {
+        payload = { offer: { id: 99, price: '35.00', currency: 'EUR' } };
+      } else throw new Error('Unexpected POST path: ' + path);
     } else if (path.endsWith('/current')) payload = { user: { id: 9 } };
     else if (path.includes('/notifications/')) {
       assert.ok(path.endsWith('mark_as_read=false'));
@@ -496,6 +628,31 @@ async function checkInstalledFavoriteReply(inboxPages) {
         ],
         pagination: { has_next: page < inboxPages, next_cursor: String(page + 1) },
       };
+    } else if (path === localThreadUrl) {
+      readTokens.push(options.headers['Read-After-Write-Token'] ?? null);
+      payload = {
+        id: localThreadUuid,
+        core_id_deprecated: 15,
+        is_unread_by_current_user: false,
+        conversation_type: 'inquiry',
+        allow_reply: true,
+        opposite_users: [{ data: { id: 73 } }],
+        data: {
+          items: [{ inventory_item_id: 42, is_deleted: false }],
+          transaction_id: 22,
+          current_user_side: 'seller',
+        },
+        messages: sent
+          ? [
+              {
+                id: '12345678-0000-4000-8000-000000000123',
+                sender_id: 9,
+                conversation_id: localThreadUuid,
+                data: localConfirmedMessage,
+              },
+            ]
+          : [],
+      };
     } else
       payload = {
         conversation: {
@@ -506,10 +663,10 @@ async function checkInstalledFavoriteReply(inboxPages) {
         },
       };
     return {
-      status: 200,
-      ok: true,
+      status,
+      ok: status >= 200 && status < 300,
       url: new URL(path, 'https://www.vinted.de').href,
-      headers: new Headers({ 'Content-Type': 'application/json' }),
+      headers: new Headers(responseHeaders),
       json: async () => payload,
     };
   };
@@ -557,15 +714,23 @@ async function checkInstalledFavoriteReply(inboxPages) {
       ),
     );
     assert.equal(reply.success, true);
+    if (forbiddenCreate) {
+      assert.deepEqual(JSON.parse(JSON.stringify(reply.result.outcome)), {
+        outcome: 'failed',
+        errorCode: 'favorite_create_rejected',
+      });
+      return;
+    }
     assert.equal(reply.result.outcome.outcome, 'sent');
     assert.equal(reply.result.outcome.externalMessageId, '123');
     assert.equal(inboxReads.length, inboxPages);
+    assert.deepEqual(readTokens, ['fixture', 'header-reply-token']);
     assert.deepEqual(
       writes.map((write) => write.path),
-      ['/api/v2/conversations', '/api/v2/conversations/15/replies'],
+      [localInquiryUrl, `${localThreadUrl}/replies`],
     );
-    assert.equal(writes[0].body.opposite_user_id, '73');
-    assert.equal(writes[1].body.reply.body, command.text);
+    assert.deepEqual(writes[0].body, { item_ids: ['42'], receiver_id: '73' });
+    assert.equal(writes[1].body.content, command.text);
     const offerCommand = {
       ...command,
       conversationId: '15',
@@ -616,3 +781,5 @@ for (const inboxPages of [1, 25]) {
   test(`installed content script confirms a favorite reply after checking ${inboxPages} inbox pages`, () =>
     checkInstalledFavoriteReply(inboxPages));
 }
+test('installed content script maps 403 FORBIDDEN on messaging inquiries to favorite_create_rejected without pausing', () =>
+  checkInstalledFavoriteReply(1, { forbiddenCreate: true }));

@@ -226,7 +226,16 @@
     attributeFilter: ['style', 'class', 'hidden', 'src', 'type'],
   });
 
-  async function readJson(path, inbox = false) {
+  function nonEmptyHeaderToken(value) {
+    return typeof value === 'string' &&
+      value.trim().length > 0 &&
+      value.length <= 512 &&
+      !/[\r\n]/.test(value)
+      ? value.trim()
+      : undefined;
+  }
+
+  async function readJson(path, inbox = false, options = undefined) {
     core.assertPageReady(
       interruptedPageState ?? (sessionBlocked ? 'session_blocked' : pageState()),
     );
@@ -247,11 +256,15 @@
     const remaining = deadline - Date.now();
     if (remaining <= 0)
       throw new Error('Der Vinted-Abgleich dauerte zu lange. Versuche es später erneut.');
+    const readToken = inbox ? nonEmptyHeaderToken(options?.readAfterWriteToken) : undefined;
     const response = await fetch(path, {
       method: 'GET',
       credentials: 'include',
       cache: 'no-store',
-      headers: { Accept: 'application/json' },
+      headers: {
+        Accept: 'application/json',
+        ...(readToken ? { 'Read-After-Write-Token': readToken } : {}),
+      },
       redirect: 'error',
       signal: AbortSignal.timeout(Math.min(8_000, remaining)),
     });
@@ -260,7 +273,21 @@
       requiresLoginRetry = true;
       throw providerError(response);
     }
-    if (response.status === 403) throw providerError(response);
+    if (response.status === 403) {
+      if (
+        inbox &&
+        path.startsWith('https://api.vinted.de/messaging/main/conversations/') &&
+        response.headers.get('content-type')?.includes('json')
+      ) {
+        const denied = await response.json().catch(() => null);
+        if (denied?.code === 'FORBIDDEN') {
+          const error = providerError(response);
+          error.code = 'provider_rejected';
+          throw error;
+        }
+      }
+      throw providerError(response);
+    }
     if (response.status === 429) throw providerError(response);
     if (
       !response.ok ||
@@ -335,7 +362,13 @@
         const details = new Map();
         const runtime = globalThis.FlipbaseVintedInboxEvents;
         const readMessaging = (url) => readJson(url, true);
-        const readSource = async (path) => {
+        const readSource = async (path, options = undefined) => {
+          if (
+            /^https:\/\/api\.vinted\.de\/messaging\/main\/conversations\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(
+              path,
+            )
+          )
+            return readJson(path, true, options);
           const detail = /^\/api\/v2\/conversations\/([1-9][0-9]{0,31})$/.exec(path);
           if (detail && request.type === 'VINTED_LOCAL_INBOX') {
             if (details.has(detail[1])) return details.get(detail[1]);
@@ -524,7 +557,12 @@
       /^\/api\/v2\/transactions\/[1-9][0-9]{0,31}\/offer_requests\/[1-9][0-9]{0,31}\/(?:accept|reject)$/.test(
         path,
       );
+    const messagingPost =
+      /^https:\/\/api\.vinted\.de\/messaging\/main\/(?:inquiries|conversations\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/replies)$/i.test(
+        path,
+      );
     const post =
+      messagingPost ||
       /^\/api\/v2\/(?:photos|conversations|conversations\/[1-9][0-9]{0,31}\/replies|transactions\/[1-9][0-9]{0,31}\/offers)$/.test(
         path,
       );
@@ -541,19 +579,47 @@
       credentials: 'include',
       redirect: 'error',
       headers: {
+        Accept: 'application/json',
         'X-Csrf-Token': request.csrf,
         ...(request.json ? { 'Content-Type': 'application/json' } : {}),
       },
       body: request.body,
       signal: AbortSignal.timeout(Math.min(8_000, remaining)),
     });
-    if (!response.ok) throw providerError(response);
+    if (!response.ok) {
+      if (
+        response.status === 403 &&
+        messagingPost &&
+        response.headers.get('content-type')?.includes('json')
+      ) {
+        const denied = await response.json().catch(() => null);
+        if (denied?.code === 'FORBIDDEN') {
+          const error = providerError(response);
+          error.code = 'provider_rejected';
+          throw error;
+        }
+      }
+      throw providerError(response);
+    }
+    const expectedOrigin = messagingPost ? 'https://api.vinted.de' : location.origin;
     if (
-      new URL(response.url).origin !== location.origin ||
+      new URL(response.url).origin !== expectedOrigin ||
       !response.headers.get('content-type')?.includes('json')
     )
       throw new Error('Vinted bestätigt den Versand nicht.');
     core.assertPageReady(interruptedPageState ?? pageState());
-    return response.json();
+    const payload = await response.json();
+    const readToken = messagingPost
+      ? nonEmptyHeaderToken(response.headers.get('read-after-write-token'))
+      : undefined;
+    if (
+      readToken &&
+      payload &&
+      typeof payload === 'object' &&
+      !Array.isArray(payload) &&
+      payload.read_after_write_token == null
+    )
+      return { ...payload, read_after_write_token: readToken };
+    return payload;
   }
 })();

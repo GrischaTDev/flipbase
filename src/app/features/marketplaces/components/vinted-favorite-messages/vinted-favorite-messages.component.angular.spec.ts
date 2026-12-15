@@ -382,4 +382,28 @@ describe('Favorite message account and activation lifecycle', () => {
       user.set({ id: 'user-a' });
     }
   });
+  it('translates favorite create and reply rejection codes into readable messages', async () => {
+    const fixture = await render();
+    const component = fixture.componentInstance;
+    const baseEvent = {
+      id: 'event-1',
+      title: 'Testartikel',
+      eventAt: '2026-12-15T20:00:00Z',
+      accountName: 'Konto A',
+      state: 'failed' as const,
+      text: 'Hallo!',
+      offerState: 'not_requested' as const,
+      offerErrorCode: null,
+      offerPriceCents: null,
+    };
+    expect(
+      component.messageFailureReason({ ...baseEvent, errorCode: 'favorite_create_rejected' }),
+    ).toBe('Vinted hat das Anlegen des Gesprächs abgelehnt.');
+    expect(
+      component.messageFailureReason({ ...baseEvent, errorCode: 'favorite_reply_rejected' }),
+    ).toBe('Vinted hat das Senden der Nachricht abgelehnt.');
+    expect(component.messageFailureReason({ ...baseEvent, errorCode: 'reply_not_allowed' })).toBe(
+      'In diesem Gespräch erlaubt Vinted keine Antwort.',
+    );
+  });
 });
