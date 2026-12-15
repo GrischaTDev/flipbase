@@ -179,6 +179,7 @@ log.info('started', {
 
 while (!controller.signal.aborted) {
   let cycleError: string | null = null;
+  let rateLimitedUntil: string | null = null;
   let polledInCycle = false;
   try {
     const now = new Date();
@@ -233,13 +234,13 @@ while (!controller.signal.aborted) {
     }
     if (report.failed > 0)
       cycleError = 'Der Sammeldurchlauf enthält Fehler. Bitte das Dienstprotokoll prüfen.';
-    if (report.originPause) {
+    if (report.originPause?.reason === 'rate_limited') {
+      rateLimitedUntil = report.originPause.until;
+    } else if (report.originPause) {
       const reason =
         report.originPause.reason === 'forbidden'
           ? 'Vinted hat den Zugriff abgewiesen'
-          : report.originPause.reason === 'rate_limited'
-            ? 'Vinted begrenzt die Anfragen'
-            : 'Der Vinted-Zugang ist pausiert';
+          : 'Der Vinted-Zugang ist pausiert';
       const nextAttempt = report.originPause.until
         ? `${new Date(report.originPause.until).toLocaleString('de-DE', { timeZone: 'Europe/Berlin' })} Uhr (deutscher Zeit)`
         : 'der nächsten verfügbaren Gelegenheit';
@@ -271,6 +272,7 @@ while (!controller.signal.aborted) {
       rejected_last_minute: snapshot.rejected,
       request_budget: config.requestsPerMinute,
       last_cycle_error: cycleError ?? retention.error,
+      vinted_rate_limited_until: rateLimitedUntil,
       vinted_connected_since: connection.connectedSince?.toISOString() ?? null,
       vinted_last_success_at: connection.lastSuccessAt?.toISOString() ?? null,
     });
