@@ -128,8 +128,11 @@ export class PushNavigationService {
       if (this.auth.currentUser()?.id !== userId || this.pending()?.eventId !== payload.eventId)
         throw new Error('Die Anmeldung oder das Benachrichtigungsziel hat sich geändert.');
       if (this.isLocked()) throw new Error('Speichere zuerst deine offene Erfassung.');
-      if (this.workspace.currentWorkspace()?.id !== payload.workspaceId)
-        throw new Error('Diese Benachrichtigung gehört zu einem anderen Konto.');
+      if (this.workspace.currentWorkspace()?.id !== payload.workspaceId) {
+        await this.workspace.selectAccount(payload.workspaceId, path);
+        this.dismiss();
+        return true;
+      }
       const navigated = await this.router.navigateByUrl(path);
       if (navigated && this.pending()?.eventId === payload.eventId) this.dismiss();
       return navigated;

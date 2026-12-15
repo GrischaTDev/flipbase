@@ -12,6 +12,7 @@ import { TRANSLATIONS_DE } from '../../core/i18n/translations';
 import { TRANSLATIONS_EN } from '../../core/i18n/translations-en';
 import { PlatformOperatorService } from '../../core/services/platform-operator.service';
 import { PwaService } from '../../core/services/pwa.service';
+import { WorkspaceService } from '../../core/services/workspace.service';
 import { SidebarComponent } from './sidebar.component';
 import { WorkspaceShopService } from '../../core/services/workspace-shop.service';
 
@@ -62,6 +63,10 @@ describe('Arbeitsnavigation und Ideen in der Sidebar', () => {
       imports: [SidebarComponent],
       providers: [
         provideRouter(routes),
+        {
+          provide: WorkspaceService,
+          useFactory: () => Object.assign(new WorkspaceService(), { currentRole: signal('owner') }),
+        },
         { provide: WorkspaceShopService, useValue: { active: shopActive } },
         provideTranslateService({ lang: 'de' }),
         {

@@ -19,6 +19,11 @@ export const vintedWorkspaceEntryRedirect: RedirectFunction = async ({ queryPara
     await workspace.ensureLoaded();
     const userId = auth.currentUser()?.id;
     const current = workspace.currentWorkspace();
+    if (workspace.currentRole?.() === 'member' && workspace.permissions().includes('vinted'))
+      return router.createUrlTree(['/marketplaces/vinted/listings'], {
+        queryParams,
+        fragment: fragment ?? undefined,
+      });
     if (
       userId &&
       current &&

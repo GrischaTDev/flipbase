@@ -98,6 +98,7 @@ export class VintedWorkspaceComponent {
   readonly inboxUnreadCount = inject(VintedInboxUnreadCountLoader);
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
+  readonly teamSeller = computed(() => this.workspace.currentRole?.() === 'member');
   private readonly api = inject(MarketplaceApiService);
   private readonly extension = inject(VintedLocalExtensionBridge);
   private readonly accountView = inject(VintedAccountViewService);

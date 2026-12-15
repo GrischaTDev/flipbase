@@ -20,6 +20,8 @@ export interface ListingCreditBalance {
   planUsed: number;
   personalUsed: number;
   personalCreditsAllowed?: boolean;
+  purchasedAvailable?: number;
+  purchasedUsed?: number;
 }
 
 export function personalMonthlyCredits(balance: ListingCreditBalance): number {
@@ -29,8 +31,15 @@ export function personalMonthlyCredits(balance: ListingCreditBalance): number {
 export function monthlyListingCreditSummary(balance: ListingCreditBalance) {
   const personalLimit = personalMonthlyCredits(balance);
   return {
-    used: balance.planUsed + (balance.personalCreditsAllowed === false ? 0 : balance.personalUsed),
-    limit: balance.credits + personalLimit,
+    used:
+      (balance.purchasedUsed ?? 0) +
+      balance.planUsed +
+      (balance.personalCreditsAllowed === false ? 0 : balance.personalUsed),
+    limit:
+      balance.credits +
+      personalLimit +
+      (balance.purchasedAvailable ?? 0) +
+      (balance.purchasedUsed ?? 0),
   };
 }
 
@@ -58,7 +67,7 @@ export async function reserveListingCredits(
   model: string,
   runId: string = id,
 ) {
-  const { data, error } = await admin.rpc('reserve_listing_ai_credits', {
+  const { data, error } = await admin.rpc('reserve_team_listing_credits', {
     p_id: id,
     p_run_id: runId,
     p_user_id: userId,

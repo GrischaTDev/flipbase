@@ -131,7 +131,11 @@ export class WebhookService {
     const requestedWorkspaceId = workspaceId.trim();
     const loadVersion = (this.loadVersion ?? 0) + 1;
     this.loadVersion = loadVersion;
-    if (!requestedWorkspaceId) {
+    if (
+      !requestedWorkspaceId ||
+      this.workspaceService?.currentRole?.() === 'member' ||
+      this.workspaceService?.currentRole?.() === 'accountant'
+    ) {
       this.resetWorkspaceData();
       return;
     }

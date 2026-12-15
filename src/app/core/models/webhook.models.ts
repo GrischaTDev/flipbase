@@ -30,6 +30,9 @@ export interface WebhookConfig {
 export type AppNotificationType = 'sale' | 'purchase' | 'alert' | 'system';
 
 export interface AppNotification {
+  accountId?: string;
+  accountName?: string;
+  teamEventId?: number;
   id: string;
   type: AppNotificationType;
   title: string;

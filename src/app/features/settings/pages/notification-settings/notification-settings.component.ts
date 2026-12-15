@@ -6,6 +6,7 @@ import {
   effect,
   inject,
   signal,
+  resource,
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import {
@@ -48,6 +49,37 @@ export class NotificationSettingsComponent {
   readonly webPushService = inject(WebPushService);
   readonly webhookService = inject(WebhookService);
   private readonly workspaceService = inject(WorkspaceService);
+  readonly teamAccount = computed(() => this.workspaceService.currentRole?.() === 'member');
+  readonly teamCategories = [
+    { key: 'listings', label: 'Inserate und Fehler' },
+    { key: 'sales', label: 'Verkäufe und Versand' },
+    { key: 'messages', label: 'Nachrichten' },
+    { key: 'favorites', label: 'Favoriten' },
+    { key: 'feedback', label: 'Bewertungen' },
+  ];
+  readonly muted = resource({
+    params: () => (this.teamAccount() ? this.workspaceService.currentWorkspace()?.id : undefined),
+    loader: ({ params }) => this.workspaceService.teamNotificationSettings(params),
+  });
+  readonly savingTeam = signal(false);
+  async toggleTeam(key: string, enabled: boolean): Promise<void> {
+    const id = this.workspaceService.currentWorkspace()?.id;
+    if (!id || !this.muted.hasValue() || this.savingTeam()) return;
+    const muted = this.muted.value();
+    this.savingTeam.set(true);
+    try {
+      this.muted.set(
+        await this.workspaceService.teamNotificationSettings(
+          id,
+          enabled ? muted.filter((k) => k !== key) : [...muted, key],
+        ),
+      );
+    } catch {
+      this.toast.error('Deine Auswahl konnte nicht gespeichert werden.');
+    } finally {
+      this.savingTeam.set(false);
+    }
+  }
   private readonly toast = inject(ToastService);
   private readonly syncStatus = inject(SyncStatusService);
   private readonly soundService = inject(NotificationSoundService);

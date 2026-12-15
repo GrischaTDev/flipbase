@@ -26,6 +26,7 @@ function setup(
   currentWorkspaceId = workspaceId,
 ) {
   const currentUser = signal<{ id: string } | null>({ id: userId });
+  const selectAccount = vi.fn(async () => undefined);
   const locked = signal(false);
   const currentWorkspace = signal({ id: currentWorkspaceId });
   const navigateByUrl = vi.fn(async () => true);
@@ -44,7 +45,7 @@ function setup(
       { provide: SupabaseService, useValue: { client: { from } } },
       {
         provide: WorkspaceService,
-        useValue: { currentWorkspace, ensureLoaded: vi.fn(async () => undefined) },
+        useValue: { selectAccount, currentWorkspace, ensureLoaded: vi.fn(async () => undefined) },
       },
       { provide: WorkspaceAccessService, useValue: { refresh } },
       { provide: UnsavedEntryLockService, useValue: { locked } },
@@ -53,6 +54,7 @@ function setup(
     ],
   });
   return {
+    selectAccount,
     service: TestBed.inject(PushNavigationService),
     currentUser,
     locked,
@@ -148,12 +150,22 @@ describe('Authorized push navigation', () => {
     expect(navigateByUrl).toHaveBeenCalledWith('/settings/notifications');
     expect(service.pending()).toBeNull();
   });
-  it('does not open a target that belongs to another account', async () => {
-    const { service, navigateByUrl } = setup(null, '44444444-4444-4444-8444-444444444444');
+  it('öffnet das Ziel erst im bestätigten anderen Konto', async () => {
+    const { service, navigateByUrl, selectAccount } = setup(
+      null,
+      '44444444-4444-4444-8444-444444444444',
+    );
+    service.enqueue(payload);
+    expect(await service.openPending()).toBe(true);
+    expect(navigateByUrl).not.toHaveBeenCalled();
+    expect(selectAccount).toHaveBeenCalledWith(workspaceId, '/settings/notifications');
+  });
+  it('wechselt nach Entzug nicht in das frühere Konto', async () => {
+    const { service, selectAccount, refresh } = setup(null, '44444444-4444-4444-8444-444444444444');
+    refresh.mockResolvedValue([]);
     service.enqueue(payload);
     expect(await service.openPending()).toBe(false);
-    expect(navigateByUrl).not.toHaveBeenCalled();
-    expect(service.message()).toBe('Diese Benachrichtigung gehört zu einem anderen Konto.');
+    expect(selectAccount).not.toHaveBeenCalled();
   });
   it('preserves the structured target through login and reload without trusting a URL', async () => {
     const { service, currentUser, navigate } = setup();

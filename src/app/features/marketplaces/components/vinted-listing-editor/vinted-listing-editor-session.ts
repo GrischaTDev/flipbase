@@ -110,6 +110,7 @@ export class VintedListingEditorSession {
         ])
       : null;
   });
+  readonly teamSeller = computed(() => this.workspace.currentRole?.() === 'member');
   readonly workspaceId = computed(() => this.workspace.currentWorkspace()?.id ?? null);
   readonly draft = signal<VintedListingDraft | null>(null);
   /** Über die Entwurfsliste geöffnet; „Inserat erstellen“ behält seinen Titel auch nach dem Speichern. */

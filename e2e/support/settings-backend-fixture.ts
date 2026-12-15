@@ -55,7 +55,43 @@ export async function settingsBackend(page: Page) {
     }),
   );
   await page.route('**/rest/v1/rpc/get_team_overview', (route) =>
-    route.fulfill({ json: { limit: 3, used: 1, invitations: [] } }),
+    route.fulfill({
+      json: {
+        limit: 3,
+        used: 2,
+        invitations: [],
+        roles: [],
+        members: [
+          {
+            id: '25000000-0000-4000-8000-000000000051',
+            workspace_id: workspaceId,
+            user_id: userId,
+            role: 'owner',
+            full_name: 'Marktplatz-Test',
+            email: 'marketplace@example.test',
+          },
+          {
+            id: '25000000-0000-4000-8000-000000000052',
+            workspace_id: workspaceId,
+            user_id: '25000000-0000-4000-8000-000000000002',
+            role: 'member',
+            full_name: 'Lea Beispiel',
+            email: 'lea@example.test',
+          },
+        ],
+        commissions: [
+          {
+            member_id: '25000000-0000-4000-8000-000000000052',
+            member_name: 'Lea Beispiel',
+            rate_bps: 1000,
+            listed: 2,
+            sold: 1,
+            paid_cents: 0,
+            balance_cents: 400,
+          },
+        ],
+      },
+    }),
   );
   await page.route('**/rest/v1/rpc/get_number_settings', (route) =>
     route.fulfill({

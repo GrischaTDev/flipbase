@@ -10,6 +10,8 @@ import { WorkspaceShopState } from '../models/workspace-shop.models';
 interface AccountAccess {
   userId: string;
   ids: string[];
+  selected: string | null;
+  role?: string;
 }
 
 interface CurrentAccount {
@@ -18,24 +20,28 @@ interface CurrentAccount {
   role: WorkspaceRole;
 }
 
-/** Alte Mehrfachzuordnungen nur beim Start auflösen. Der Browser erteilt keine Rechte. */
+function selectionKey(userId: string): string {
+  return 'flipbase_workspace:' + userId;
+}
+
+function selectedWorkspace(userId: string, ids: string[]): string | null {
+  if (ids.length < 2) return null;
+  try {
+    const id = sessionStorage.getItem(selectionKey(userId));
+    return id && ids.includes(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 function resolveAccount(
   rows: (Omit<Workspace, 'tax_mode'> & { tax_mode?: string })[],
-  ids: string[],
+  { ids, selected }: AccountAccess,
 ): Workspace | null {
   const available = rows.filter((row) => ids.includes(row.id));
   const active = available.filter((row) => !row.archived_at);
   // Ein ausschließlich archiviertes Konto bleibt bei gültigem Zugang lesbar.
-  let account = active[0] ?? available[0];
-  if (active.length > 1) {
-    // Nur für frühere Mehrfachmitgliedschaften. Neue Konten brauchen keinen Browsereintrag.
-    try {
-      const previous = localStorage.getItem('flipbase_active_workspace_id');
-      account = active.find((row) => row.id === previous) ?? account;
-    } catch {
-      // Bei gesperrtem Speicher gilt die serverseitige Reihenfolge.
-    }
-  }
+  const account = active.find((row) => row.id === selected) ?? active[0] ?? available[0];
   if (!account) return null;
   const { tax_mode, ...details } = account;
   return isCompanyTaxMode(tax_mode) ? { ...details, tax_mode } : details;
@@ -50,6 +56,9 @@ export class WorkspaceService {
   private readonly account = signal<CurrentAccount | null>(null);
   private readonly accountError = signal<Error | null>(null);
   readonly loadError = this.accountError.asReadonly();
+  readonly accounts = computed(() =>
+    this.access.access().filter((row) => row.access_status === 'active' && !row.archived),
+  );
 
   // Eine erneute Bestätigung derselben Rechte darf laufende Anfragen nicht verwerfen.
   private readonly scope = computed<AccountAccess | null>(
@@ -61,7 +70,13 @@ export class WorkspaceService {
         .filter((row) => row.access_status === 'active')
         .map((row) => row.workspace_id)
         .sort();
-      return ids.length ? { userId, ids } : null;
+      const selected =
+        selectedWorkspace(userId, ids) ??
+        this.accounts().find((row) => row.member_role === 'owner')?.workspace_id ??
+        this.accounts()[0]?.workspace_id ??
+        null;
+      const role = this.accounts().find((row) => row.workspace_id === selected)?.member_role;
+      return ids.length ? { userId, ids, selected, role } : null;
     },
     {
       equal: (a, b) =>
@@ -69,6 +84,8 @@ export class WorkspaceService {
         (!!a &&
           !!b &&
           a.userId === b.userId &&
+          a.selected === b.selected &&
+          a.role === b.role &&
           a.ids.length === b.ids.length &&
           a.ids.every((id, i) => id === b.ids[i])),
     },
@@ -78,6 +95,11 @@ export class WorkspaceService {
     return account?.scope === this.scope() ? account : null;
   });
   readonly currentWorkspace = computed(() => this.current()?.workspace ?? null);
+  readonly permissions = computed(
+    () =>
+      this.accounts().find((row) => row.workspace_id === this.currentWorkspace()?.id)
+        ?.permissions ?? [],
+  );
   readonly currentRole = computed(() => this.current()?.role ?? null);
   private pending: { scope: AccountAccess; request: Promise<void> } | null = null;
 
@@ -130,7 +152,7 @@ export class WorkspaceService {
         .order('id', { ascending: true });
       if (this.scope() !== scope) return;
       if (error) throw error;
-      const workspace = resolveAccount(data ?? [], scope.ids);
+      const workspace = resolveAccount(data ?? [], scope);
       // Bei der Registrierung kann die Zuordnung noch fehlen. Nächsten Aufruf erneut laden.
       if (!workspace) return;
       const role = await this.fetchMemberRole(scope.userId, workspace.id);
@@ -141,6 +163,60 @@ export class WorkspaceService {
       if (this.scope() === scope)
         this.accountError.set(this.syncStatus.melde('Laden des Kontos', error));
     }
+  }
+
+  async listInvitations() {
+    const { data, error } = await this.supabase.client.rpc('my_team_invitations');
+    if (error) throw error;
+    return data;
+  }
+
+  async respondInvitation(id: number, accept: boolean): Promise<void> {
+    const { error } = await this.supabase.client.rpc('respond_team_invitation', {
+      p_id: id,
+      p_accept: accept,
+    });
+    if (error) throw error;
+    if (accept) await this.access.refresh();
+  }
+
+  async listTeamNotifications() {
+    const { data, error } = await this.supabase.client.rpc('list_team_notifications');
+    if (error) throw error;
+    return data;
+  }
+
+  async markTeamNotifications(ids: number[], clear = false): Promise<void> {
+    if (!ids.length) return;
+    const table = this.supabase.client.from('team_notifications');
+    const { error } = await (clear ? table.delete() : table.update({ read: true })).in('id', ids);
+    if (error) throw error;
+  }
+
+  async teamNotificationSettings(id: string, muted?: string[]): Promise<string[]> {
+    const { data, error } = await this.supabase.client.rpc('team_notification_settings', {
+      p_workspace_id: id,
+      p_muted: muted,
+    });
+    if (error || this.currentWorkspace()?.id !== id) throw error ?? new Error('Konto gewechselt.');
+    return data;
+  }
+
+  async selectAccount(id: string, destination = '/'): Promise<void> {
+    if (!/^\/(?!\/)/u.test(destination) || /[\\\p{Cc}]/u.test(destination))
+      throw new Error('Ungültiges Ziel.');
+    const userId = this.auth.currentUser()?.id;
+    if (!userId) throw new Error('Bitte melde Dich erneut an.');
+    await this.access.refresh();
+    if (
+      userId !== this.auth.currentUser()?.id ||
+      !this.accounts().some((row) => row.workspace_id === id)
+    ) {
+      throw new Error('Du hast keinen aktuellen Zugang zu diesem Konto.');
+    }
+    sessionStorage.setItem(selectionKey(userId), id);
+    // Ein Neustart trennt auch laufende Abos, Dialoge und dienstinterne Zwischenspeicher.
+    window.location.assign(destination);
   }
 
   /** Die Rolle steuert die Oberfläche. Die Datenbank prüft Rechte zusätzlich selbst. */

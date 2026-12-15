@@ -13,6 +13,12 @@ insert into public.workspace_members(workspace_id,user_id,role) values
  ('47500000-0000-4000-8000-000000000011','47500000-0000-4000-8000-000000000001','member'),
  ('47500000-0000-4000-8000-000000000011','47500000-0000-4000-8000-000000000002','owner'),
  ('47500000-0000-4000-8000-000000000012','47500000-0000-4000-8000-000000000003','owner');
+with assigned as (
+  insert into public.team_roles(workspace_id,name,permissions)
+  values('47500000-0000-4000-8000-000000000011','Testrolle',array['inventory','ebay']) returning workspace_id,id
+)
+update public.workspace_members m set team_role_id=r.id from assigned r
+where m.workspace_id=r.workspace_id and m.role='member';
 insert into public.ebay_connections(id,workspace_id,user_id,environment,status,external_account_id,authorization_version,operation_id,operation_expires_at) values
  ('47500000-0000-4000-8000-000000000021','47500000-0000-4000-8000-000000000011','47500000-0000-4000-8000-000000000001','production','connected','seller-a',1,'47500000-0000-4000-8000-000000000031',clock_timestamp()+interval '90 seconds'),
  ('47500000-0000-4000-8000-000000000022','47500000-0000-4000-8000-000000000011','47500000-0000-4000-8000-000000000002','production','connected','seller-b',1,null,null);

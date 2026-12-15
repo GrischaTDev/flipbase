@@ -44,6 +44,7 @@ export interface TeamInviteDependencies {
     workspaceId: string;
     email: string;
     role: TeamRole;
+    teamRoleId?: number;
     tokenHash: string;
     expiresAt: string;
   }): Promise<CreatedTeamInvitation>;
@@ -160,6 +161,11 @@ export function createTeamInviteHandler(deps: TeamInviteDependencies) {
         typeof body.workspaceId !== 'string' ||
         !uuidPattern.test(body.workspaceId) ||
         !isRole(body.role) ||
+        (body.teamRoleId !== undefined &&
+          (body.role !== 'member' ||
+            typeof body.teamRoleId !== 'number' ||
+            !Number.isSafeInteger(body.teamRoleId) ||
+            body.teamRoleId < 1)) ||
         email.length > 254 ||
         !emailPattern.test(email)
       )
@@ -172,6 +178,7 @@ export function createTeamInviteHandler(deps: TeamInviteDependencies) {
           workspaceId: body.workspaceId,
           email,
           role: body.role,
+          ...(typeof body.teamRoleId === 'number' ? { teamRoleId: body.teamRoleId } : {}),
           tokenHash: await hashBetaRegistrationToken(token),
           expiresAt: new Date(deps.now() + INVITATION_DAYS * 86_400_000).toISOString(),
         });
@@ -318,7 +325,8 @@ function productionDependencies(): TeamInviteDependencies {
       return error ? null : (data.user?.id ?? null);
     },
     createInvitation: async (input) =>
-      (await rpc('create_team_invitation', {
+      (await rpc('create_team_email_invitation', {
+        p_team_role_id: input.teamRoleId ?? 0,
         p_actor: input.actorId,
         p_workspace_id: input.workspaceId,
         p_email: input.email,

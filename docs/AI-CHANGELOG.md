@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-15 - Juna - Teamkonten, Rollen und Provisionen umsetzen
+
+Die Arbeit am [Teamplan](implementation/team-accounts-and-commissions.md) umfasst interne und externe Einladungen, Kontowahl, benannte Rollen, persönliche Meldungen und die Trennung von Verkauf und Kontoverwaltung. Provisionen verwenden den Satz der erfolgreichen Veröffentlichung und den tatsächlich erzielten Artikelpreis ohne Versand. Storno oder Rückgabe heben den Anspruch einmalig auf. Preisgutschriften ohne Rückgabe lassen ihn unverändert. Die Datenbankprüfungen laufen in einer eigenen lokalen Testinstanz.
+
+## 2026-12-15 - Juna - Kontowechsel und Provisionen für Teams planen
+
+Der [Umsetzungsplan für Team & Rollen](implementation/team-accounts-and-commissions.md) beschreibt interne und externe Einladungen, den Wechsel zwischen eigenen und fremden Konten sowie die Grenzen der Verkaufsrechte. Er hält Konflikte bei Steuerberaterzugriff, Marktplatzfreigaben, KI-Verbrauch und Benachrichtigungen fest und zeigt, wie bestätigte Inserate und Relists zu nachvollziehbaren Provisionen führen. Die vorgeschlagenen Abrechnungsregeln sind noch offen. Anwendung und Datenbank bleiben unverändert.
+
 ## 2026-12-15 - Juna - Gespeicherte Inseratvorlagen löschen
 
 Im Vinted-Editor lässt sich eine gespeicherte Vorlage nach Bestätigung ihres Namens löschen. Die Änderung nutzt die bestehende Datenbankfunktion mit Versionsprüfung. Der aktuelle Entwurf und andere Vorlagen bleiben erhalten.

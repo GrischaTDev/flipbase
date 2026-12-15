@@ -13,6 +13,12 @@ insert into public.workspaces(id,name) values
 insert into public.workspace_members(workspace_id,user_id,role) values
 ('57300000-0000-4000-8000-000000000011','57300000-0000-4000-8000-000000000001','owner'),
 ('57300000-0000-4000-8000-000000000011','57300000-0000-4000-8000-000000000002','member');
+with assigned as (
+  insert into public.team_roles(workspace_id,name,permissions)
+  values('57300000-0000-4000-8000-000000000011','Testrolle',array['ebay']) returning workspace_id,id
+)
+update public.workspace_members m set team_role_id=r.id from assigned r
+where m.workspace_id=r.workspace_id and m.role='member';
 insert into public.marketplace_connections(id,workspace_id,display_name,status,external_account_id) values
 ('57300000-0000-4000-8000-000000000021','57300000-0000-4000-8000-000000000011','Konto A','connected','123'),
 ('57300000-0000-4000-8000-000000000022','57300000-0000-4000-8000-000000000011','Konto B','paused','456'),
@@ -154,7 +160,7 @@ select ok(not exists(
 select set_config('request.jwt.claim.sub','57300000-0000-4000-8000-000000000002',true);
 select set_config('request.jwt.claims','{"sub":"57300000-0000-4000-8000-000000000002","role":"authenticated"}',true);
 select throws_ok($$ select pg_temp.vinted_list('conversation') $$,
-  '42501','Kontozugriff verweigert','Einfache Workspace-Mitglieder erhalten keinen Zugriff auf die gemeinsame Liste');
+  '42501','Kontozugriff verweigert','Mitglieder ohne Vinted erhalten keinen Zugriff auf die gemeinsame Liste');
 select is((select count(*)::integer from public.marketplace_account_entries
   where workspace_id='57300000-0000-4000-8000-000000000011'),0,
   'Die Tabellen-RLS verbirgt Kontodaten weiterhin vor einfachen Workspace-Mitgliedern');

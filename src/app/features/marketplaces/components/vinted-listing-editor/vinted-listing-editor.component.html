@@ -509,7 +509,9 @@
                   [options]="fields.accountOptions()"
                   formControlName="connectionId"
                 />
-                @if (session.publicationAttempted() && fields.accountIssue()) {
+                @if (
+                  !session.teamSeller() && session.publicationAttempted() && fields.accountIssue()
+                ) {
                   <app-button variant="secondary" link="/marketplaces/vinted/accounts"
                     >Vinted-Konten verwalten</app-button
                   >

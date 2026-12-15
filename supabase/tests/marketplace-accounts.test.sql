@@ -26,6 +26,12 @@ insert into public.workspace_members (workspace_id,user_id,role) values
  ('25000000-0000-4000-8000-000000000011','25000000-0000-4000-8000-000000000003','member'),
  ('25000000-0000-4000-8000-000000000011','25000000-0000-4000-8000-000000000004','admin'),
  ('25000000-0000-4000-8000-000000000012','25000000-0000-4000-8000-000000000002','owner');
+with assigned as (
+  insert into public.team_roles(workspace_id,name,permissions)
+  values('25000000-0000-4000-8000-000000000011','Testrolle',array['ebay']) returning workspace_id,id
+)
+update public.workspace_members m set team_role_id=r.id from assigned r
+where m.workspace_id=r.workspace_id and m.role='member';
 insert into public.marketplace_connections (id,workspace_id,display_name) values
  ('25000000-0000-4000-8000-000000000021','25000000-0000-4000-8000-000000000011','Konto A'),
  ('25000000-0000-4000-8000-000000000022','25000000-0000-4000-8000-000000000011','Konto A2'),
@@ -75,7 +81,7 @@ select ok((select count(*)::int from public.marketplace_connections)>0,'Workspac
 select is(public.marketplace_create_connection('25000000-0000-4000-8000-000000000011','Lokal erlaubt')->>'executionMode','local','Nichtbetreiber kann ausschließlich eine lokale Verbindung anlegen');
 
 select set_config('request.jwt.claims','{"sub":"25000000-0000-4000-8000-000000000003","role":"authenticated"}',true);
-select is((select count(*)::int from public.marketplace_connections),0,'Mitglied ohne Verwaltungsrecht sieht keine Konten');
+select is((select count(*)::int from public.marketplace_connections),0,'Mitglied ohne Vinted sieht keine Konten');
 select is((select count(*)::int from public.marketplace_account_entries),0,'Mitglied sieht auch keine privaten Nachrichten');
 select throws_ok($$select public.marketplace_list_connections('25000000-0000-4000-8000-000000000011')$$,'42501',null,'RPC schützt genauso wie RLS');
 reset role;

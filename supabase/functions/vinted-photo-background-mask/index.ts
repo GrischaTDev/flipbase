@@ -361,7 +361,7 @@ export function createProductionDependencies(): MaskDependencies {
       return error ? null : (data.user?.id ?? null);
     },
     async authorize(token, workspaceId) {
-      const { data, error } = await user(token).rpc('marketplace_can_manage', {
+      const { data, error } = await user(token).rpc('team_can_sell', {
         p_workspace_id: workspaceId,
       });
       if (error) throw new Error('Authorization unavailable');

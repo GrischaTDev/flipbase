@@ -6,6 +6,12 @@ import { AuthService } from './auth.service';
 
 export interface WorkspaceAccess {
   workspace_id: string;
+  member_role?: string;
+  owner_name?: string;
+  workspace_name?: string;
+  archived?: boolean;
+  permissions?: string[];
+  role_name?: string | null;
   access_status: string;
   ends_at: string | null;
   server_time: string;
@@ -123,7 +129,20 @@ export class WorkspaceAccessService {
     this.error.set(null);
     this.verifiedUserId.set(userId);
     if (rows[0]) this.serverOffset.set(Date.parse(rows[0].server_time) - Date.now());
+    const previous = this.rows().find((row) => row.workspace_id === this.accountId);
     this.rows.set(rows);
+    const active = rows.find(
+      (row) => row.workspace_id === this.accountId && row.access_status === 'active',
+    );
+    if (
+      previous?.member_role &&
+      active &&
+      (active.member_role !== previous.member_role ||
+        active.permissions?.join() !== previous.permissions?.join())
+    ) {
+      // Auch bereits geöffnete Detailseiten und Dialoge verlieren die alten Rechte.
+      window.location.replace('/');
+    }
     if (this.timeout) clearTimeout(this.timeout);
     // Serverzeit als Bezug verwenden; regelmäßige Prüfung fängt verlorene Broadcasts ab.
     const delays = rows
