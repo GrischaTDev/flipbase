@@ -6,6 +6,7 @@ import { validateMarketplaceMessageLease } from './supabase-marketplace-message-
 import {
   loadMarketplaceListingPhoto,
   loadMarketplaceListingPhotoPng,
+  MarketplaceOriginalPhotoReadError,
   type MarketplaceListingPhoto,
 } from './marketplace-listing-photo.ts';
 
@@ -17,6 +18,9 @@ interface ListingStoreOptions {
 }
 function invalid(): Error {
   return new Error('Cloud-Inseratantwort ungültig');
+}
+function photoUnavailable(): Error {
+  return new Error('Das Foto konnte nicht geladen werden.');
 }
 function fields(input: unknown, keys: readonly string[]): Record<string, unknown> {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw invalid();
@@ -174,6 +178,30 @@ export class SupabaseMarketplaceListingStore {
       throw new Error('Der Vinted-Kategoriepfad konnte nicht geladen werden.');
     }
   }
+  /** Verify every immutable original/asset without opening a browser or retaining the bytes. */
+  async preflightPhotos(
+    claim: CloudListingClaim,
+    onFailure: (ordinal: number, error: unknown) => void,
+    refreshSession: () => Promise<void>,
+  ): Promise<void> {
+    this.binding(claim);
+    const parsedSnapshot = snapshot(
+      claim.snapshot,
+      claim.scope.workspaceId,
+      claim.scope.connectionId,
+    );
+    for (const [index, original] of parsedSnapshot.images.entries()) {
+      try {
+        // The broker's in-memory lease must be refreshed during a long photo batch, too.
+        await refreshSession();
+        // loadPhoto authenticates before and after each bounded storage read, including optional assets.
+        await this.loadPhoto(claim, original.id);
+      } catch (error) {
+        onFailure(index + 1, error);
+        throw error;
+      }
+    }
+  }
   async loadPhoto(claim: CloudListingClaim, imageId: string): Promise<MarketplaceListingPhoto> {
     try {
       this.binding(claim);
@@ -222,8 +250,10 @@ export class SupabaseMarketplaceListingStore {
         maskBytes,
         maskMimeType: 'image/png' as const,
       });
-    } catch {
-      throw new Error('Das Foto konnte nicht geladen werden.');
+    } catch (error) {
+      if (error instanceof MarketplaceOriginalPhotoReadError) throw error;
+      // Keine Speicherantwort oder Dateipfade über die Browsergrenze weitergeben.
+      throw photoUnavailable();
     }
   }
   /** `stage` nennt den Schritt, an dem ein Versuch vor dem Schreiben gescheitert ist. */
