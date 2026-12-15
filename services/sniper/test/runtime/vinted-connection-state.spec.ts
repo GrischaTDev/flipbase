@@ -66,7 +66,7 @@ describe('VintedConnectionState', () => {
 
     state.recordSuccess(firstSuccess);
     state.recordFailure();
-    expect(state.snapshot()).toEqual({ connectedSince: null, lastSuccessAt: null });
+    expect(state.snapshot()).toEqual({ connectedSince: null, lastSuccessAt: firstSuccess });
 
     state.recordSuccess(recovery);
     expect(state.snapshot()).toEqual({ connectedSince: recovery, lastSuccessAt: recovery });
@@ -83,6 +83,8 @@ describe('VintedConnectionState', () => {
 
     await collector.collect(query);
     expect(state.snapshot().connectedSince).not.toBeNull();
+    const firstSuccess = state.snapshot().lastSuccessAt;
+    expect(firstSuccess).not.toBeNull();
 
     await expect(collector.collect(query)).rejects.toThrow();
     expect(state.snapshot()).toEqual({ connectedSince: null, lastSuccessAt: null });
