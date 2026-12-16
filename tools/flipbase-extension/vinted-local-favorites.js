@@ -358,9 +358,68 @@
       ? price
       : null;
   }
+  async function readOfferConversation(adapter, command) {
+    try {
+      return (await adapter.read(`/api/v2/conversations/${command.conversationId}`))?.conversation;
+    } catch (error) {
+      if (
+        error?.httpStatus !== 404 &&
+        error?.httpStatus !== 410 &&
+        error?.code !== 'provider_rejected'
+      )
+        throw error;
+    }
+    let cursor = null;
+    let messagingId = null;
+    for (let page = 1; page <= 25; page++) {
+      const url = cursor
+        ? `${messagingUrl}/inbox?limit=20&cursor=${encodeURIComponent(cursor)}`
+        : `${messagingUrl}/inbox?limit=20`;
+      const inbox = await adapter.read(url);
+      const conversations = inbox?.conversations;
+      if (!Array.isArray(conversations) || conversations.length === 0) break;
+      for (const row of conversations) {
+        const partners = row?.opposite_users;
+        const partner = Array.isArray(partners) && partners.length === 1 ? partners[0]?.data : null;
+        if (identifier(partner?.id) === command.actorId && isMessagingId(row?.id)) {
+          messagingId = row.id;
+          break;
+        }
+      }
+      if (messagingId || !inbox?.pagination?.has_next || !inbox?.pagination?.next_cursor) break;
+      cursor = inbox.pagination.next_cursor;
+    }
+    if (!messagingId) return null;
+    const detail = await adapter.read(`${messagingUrl}/conversations/${messagingId}`);
+    if (detail?.id !== messagingId) return null;
+    const partners = detail?.opposite_users;
+    const partner = Array.isArray(partners) && partners.length === 1 ? partners[0]?.data : null;
+    const items = detail?.data?.items;
+    const itemRow = Array.isArray(items) && items.length === 1 ? items[0] : null;
+    const rawMessages = Array.isArray(detail?.messages) ? detail.messages : [];
+    return {
+      id: detail.core_id_deprecated,
+      opposite_user: { id: partner?.id },
+      transaction: {
+        id: detail?.data?.transaction_id,
+        item_id: itemRow?.inventory_item_id,
+      },
+      messages: rawMessages.map((msg) =>
+        msg?.message_type === 'reply_plain'
+          ? {
+              id: msg.data?.id,
+              entity: {
+                id: msg.data?.id,
+                user_id: msg.sender_id,
+                body: msg.data?.content,
+              },
+            }
+          : msg?.data,
+      ),
+    };
+  }
   async function checkFavoriteOfferConversation(adapter, accountId, command) {
-    const conversation = (await adapter.read(`/api/v2/conversations/${command.conversationId}`))
-      ?.conversation;
+    const conversation = await readOfferConversation(adapter, command);
     const itemIds = [
       conversation?.item_id,
       conversation?.item?.id,

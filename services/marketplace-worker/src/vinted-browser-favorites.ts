@@ -598,12 +598,82 @@ export async function sendVintedFavoriteOffer(
     const originalPriceCents = Math.round(Number(price['amount']) * 100);
     const offeredPriceCents = favoriteOfferPriceCents(originalPriceCents, command.offer);
     if (offeredPriceCents === null) return { outcome: 'skipped', errorCode: 'invalid_price' };
-    const checkConversation = async () =>
-      checkFavoriteOfferConversation(
-        (await requests.request(`/api/v2/conversations/${command.conversationId}`))['conversation'],
-        accountId,
-        command,
+    const readOfferConversation = async (): Promise<unknown> => {
+      try {
+        return (await requests.request(`/api/v2/conversations/${command.conversationId}`))[
+          'conversation'
+        ];
+      } catch (error) {
+        if (!(error instanceof FavoriteRequestError) || error.code !== 'provider_rejected')
+          throw error;
+      }
+      // Altpfad /api/v2/conversations/{id} lehnt neue messaging/main-Gespräche ab:
+      // über das Cursor-Postfach die UUID zum Empfänger suchen und dort das Gespräch lesen.
+      const readInbox = createInboxReader(requests.request);
+      let messagingId: string | null = null;
+      for (let number = 1; number <= scanPageLimit; number++) {
+        const response = await readInbox(number);
+        if (!response) throw new FavoriteRequestError('invalid_response');
+        const conversations = response['conversations'];
+        const totalPages = record(response['pagination'])['total_pages'];
+        if (Array.isArray(conversations) && conversations.length === 0) break;
+        if (
+          !Array.isArray(conversations) ||
+          !Number.isSafeInteger(totalPages) ||
+          Number(totalPages) < number
+        )
+          throw new FavoriteRequestError('invalid_response');
+        for (const candidate of conversations) {
+          const row = record(candidate);
+          if (identifier(record(row['opposite_user'])['id']) === command.recipientId) {
+            if (isMessagingId(row['id'])) messagingId = row['id'];
+            break;
+          }
+        }
+        if (messagingId || number >= Number(totalPages)) break;
+      }
+      if (!messagingId) return null;
+      const detail = await requests.request(
+        `${messagingUrl}/conversations/${messagingId}`,
+        undefined,
+        undefined,
+        undefined,
+        { allowForbiddenRejection: true },
       );
+      if (detail['id'] !== messagingId) return null;
+      const partners = detail['opposite_users'];
+      const partner =
+        Array.isArray(partners) && partners.length === 1 ? record(record(partners[0])['data']) : {};
+      const data = record(detail['data']);
+      const items = data['items'];
+      const itemRow = Array.isArray(items) && items.length === 1 ? record(items[0]) : {};
+      const rawMessages = Array.isArray(detail['messages']) ? detail['messages'] : [];
+      return {
+        id: detail['core_id_deprecated'],
+        opposite_user: { id: partner['id'] },
+        transaction: {
+          id: data['transaction_id'],
+          item_id: itemRow['inventory_item_id'],
+        },
+        messages: rawMessages.map((raw) => {
+          const msg = record(raw);
+          const msgData = record(msg['data']);
+          if (msg['message_type'] === 'reply_plain') {
+            return {
+              id: msgData['id'],
+              entity: {
+                id: msgData['id'],
+                user_id: msg['sender_id'],
+                body: msgData['content'],
+              },
+            };
+          }
+          return msgData;
+        }),
+      };
+    };
+    const checkConversation = async () =>
+      checkFavoriteOfferConversation(await readOfferConversation(), accountId, command);
     const preparationError = await checkConversation();
     if (preparationError) return { outcome: 'skipped', errorCode: preparationError };
     if (!(await confirmPrice(originalPriceCents, offeredPriceCents)))

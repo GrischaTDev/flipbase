@@ -822,3 +822,48 @@ test('local favorite send confirms directly from POST replies data.id without fo
   });
   assert.equal(fixture.reads.filter((entry) => entry.path === localThreadUrl).length, 1);
 });
+
+test('local favorite offer falls back to messaging/main when legacy v2 conversation GET returns 404', async () => {
+  const fixture = offerFixture();
+  const originalRead = fixture.adapter.read;
+  fixture.adapter.read = async (path) => {
+    if (path === '/api/v2/conversations/15') {
+      throw Object.assign(new Error('Not found'), { httpStatus: 404 });
+    }
+    if (path.startsWith('https://api.vinted.de/messaging/main/inbox')) {
+      return {
+        conversations: [
+          {
+            id: localThreadUuid,
+            opposite_users: [{ data: { id: 73 } }],
+          },
+        ],
+        pagination: { has_next: false },
+      };
+    }
+    if (path === localThreadUrl) {
+      return {
+        id: localThreadUuid,
+        core_id_deprecated: 15,
+        opposite_users: [{ data: { id: 73 } }],
+        data: {
+          items: [{ inventory_item_id: 42 }],
+          transaction_id: '22',
+        },
+        messages: [
+          {
+            id: '01a27dca-9044-79ad-ba33-fabf96b05a41',
+            sender_id: '9',
+            message_type: 'reply_plain',
+            data: { id: '123', content: fixture.command.text },
+          },
+        ],
+      };
+    }
+    return originalRead(path);
+  };
+  const prepared = await favorites.prepareOffer(fixture.adapter, '9', fixture.command);
+  assert.deepEqual(prepared, { originalPriceCents: 4000, offerPriceCents: 3500 });
+  const sent = await favorites.sendOffer(fixture.adapter, '9', { ...fixture.command, ...prepared });
+  assert.deepEqual(sent, { outcome: 'sent', externalOfferId: '99' });
+});

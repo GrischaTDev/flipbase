@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-16 - Juna - Favoriten-Angebot bei abgelöstem V2-Gesprächsabruf über messaging/main prüfen
+
+Nach erfolgreichem Versand der Favoritennachricht schlug die Angebotsphase (`sendVintedFavoriteOffer`) mit `provider_rejected` fehl, weil Vinteds Altpfad `GET /api/v2/conversations/{id}` neue über `messaging/main/inquiries` angelegte Gespräche ablehnt, während `POST /api/v2/transactions/{id}/offers` unverändert funktioniert.
+
+Cloud-Worker (`vinted-browser-favorites.ts`) und Browser-Erweiterung (`vinted-local-favorites.js`) fallen bei einer Ablehnung auf `/api/v2/conversations/{id}` nun automatisch auf `GET /messaging/main/inbox` und `GET /messaging/main/conversations/{uuid}` zurück (inkl. `reply_plain`-Nachrichtenformat) und behalten alle Sicherheitsprüfungen vor dem Angebotsversand unverändert bei.
+
+Geprüft wurden Worker-Typecheck, Worker-Favoritentests, Erweiterungstests sowie `npm run preflight` (Format, Lint, Typen, betroffene Tests und Build); Live-Nachweis mit echtem Vinted-Konto und CI-Läufe stehen noch aus.
+
 ## 2026-12-16 - Juna - Favoriten-Antwort direkt über data.id von Vinteds Reply-Antwort bestätigen
 
 Auf dem neuen Endpunkt `POST /messaging/main/conversations/{uuid}/replies` liefert Vinted kein `read_after_write_token` im JSON-Body (und gibt Response-Header per CORS nicht frei), enthält jedoch bereits die vollständige numerische `data.id` samt `conversation_id`, `sender_id`, `message_type: "reply_plain"` und `data.content`. Dadurch scheiterte bisher der nachgelagerte Leseabgleich an verzögerten Lesekopien mit `reply_unconfirmed`, obwohl die Nachricht zugestellt war, und stoppte den anschließenden Angebotsversand.
