@@ -20,7 +20,7 @@ export const PLATFORM_ERROR_AREAS: readonly PlatformErrorAreaDefinition[] = [
   { area: 'kleinanzeigen', slug: 'kleinanzeigen', label: 'Kleinanzeigen' },
   { area: 'push', slug: 'push', label: 'Push' },
   { area: 'feed_bot', slug: 'feed-bot', label: 'Feed-Bot' },
-  { area: 'app', slug: 'app', label: 'App' },
+  { area: 'app', slug: 'app', label: 'Flipbase' },
 ];
 
 export function platformErrorAreaBySlug(slug: string | null): PlatformErrorAreaDefinition | null {

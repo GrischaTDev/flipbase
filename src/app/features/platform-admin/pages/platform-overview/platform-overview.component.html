@@ -98,7 +98,11 @@
               >
                 <strong class="font-semibold">{{ event.diagnosis }}</strong>
                 <p class="mt-1 text-xs text-fb-text-secondary">
-                  {{ event.areaLabel }} · {{ sourceLabel(event.source) }}
+                  @if (sourceLabel(event.source) !== event.areaLabel) {
+                    {{ event.areaLabel }} · {{ sourceLabel(event.source) }}
+                  } @else {
+                    {{ event.areaLabel }}
+                  }
                   @if (event.accountLabel) {
                     · {{ event.accountLabel }}
                   }
