@@ -10,7 +10,7 @@ import {
 } from '../models/vinted-messaging-response';
 import { MarketplaceApiError } from './marketplace-api.service';
 
-function resultOf(response: { data: unknown; error: { code?: string } | null }) {
+function resultOf(response: { data: unknown; error: { code?: string } | null; status?: number }) {
   if (response.error)
     throw new MarketplaceApiError(
       response.error.code === '42501'
@@ -18,6 +18,7 @@ function resultOf(response: { data: unknown; error: { code?: string } | null }) 
         : response.error.code === 'PGRST202'
           ? 'unavailable'
           : 'request_failed',
+      { code: response.error.code, status: response.status },
     );
   return response.data;
 }

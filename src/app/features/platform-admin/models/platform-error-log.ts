@@ -62,6 +62,8 @@ const CODE_LABELS: Readonly<Record<string, string>> = {
   conversation_unconfirmed: 'Angelegtes Vinted-Gespräch konnte nicht eindeutig bestätigt werden',
   visible_error: 'Fehlermeldung in der App',
   exception: 'Unerwarteter Anwendungsfehler',
+  vinted_message_queue_read_failed: 'Versandwarteschlange konnte nicht geladen werden',
+  vinted_listing_statistics_read_failed: 'Änderungszahlen konnten nicht geladen werden',
   provider_unconfirmed_active_evidence:
     'Aktive Veröffentlichung auf Vinted noch nicht nachgewiesen',
   provider_unconfirmed_saved_form_match: 'Gespeichertes Vinted-Inserat weicht vom Auftrag ab',

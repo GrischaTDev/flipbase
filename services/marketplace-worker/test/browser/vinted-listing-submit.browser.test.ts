@@ -1654,3 +1654,67 @@ test('confirms the captured new listing directly when the saved editor is unavai
     await browser.close();
   }
 });
+
+test('clears a color auto-selected by Vinted after photo upload when draft leaves colors empty', async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const form = await createVintedListingFormFixture(
+      { route: context.route.bind(context), goto: page.goto.bind(page) },
+      { publishing: true },
+    );
+    const colorlessSnapshot = {
+      ...listingClaimFixture.snapshot,
+      content: {
+        ...listingClaimFixture.snapshot.content,
+        colorIds: [],
+        colorLabels: [],
+      },
+    };
+    let injectedAutoColor = false;
+    page.on('response', async (response) => {
+      if (
+        injectedAutoColor ||
+        response.request().method() !== 'POST' ||
+        !response.url().includes('photo')
+      )
+        return;
+      injectedAutoColor = true;
+      // Simuliert Vinteds automatische Farberkennung unmittelbar nach dem Fotoupload.
+      await page.evaluate(() => {
+        const input = document.querySelector<HTMLInputElement>(
+          '#color,[data-testid="color-select-dropdown-input"]',
+        );
+        if (!input) return;
+        input.click();
+        const black = document.querySelector<HTMLElement>('[role="checkbox"]#color-1');
+        if (black && black.getAttribute('aria-checked') !== 'true') black.click();
+        input.click();
+      });
+    });
+    await page.goto('about:blank');
+    const result = await submitVintedListing(
+      page,
+      '123',
+      'publish',
+      colorlessSnapshot,
+      async () => undefined,
+      async () => undefined,
+      async (id) => ({
+        id,
+        fileName: 'jacke.jpg',
+        mimeType: 'image/jpeg',
+        bytes: new Uint8Array(123),
+      }),
+      [5],
+      { saveTimeoutMs: 1000 },
+    );
+    assert.equal(result.outcome, 'confirmed', JSON.stringify(result));
+    assert.equal(injectedAutoColor, true);
+    assert.equal(form.saves(), 1);
+    await context.close();
+  } finally {
+    await browser.close();
+  }
+});
