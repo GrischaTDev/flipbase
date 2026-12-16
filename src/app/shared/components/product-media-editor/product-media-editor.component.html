@@ -53,9 +53,17 @@
           cdkDragPreviewContainer="parent"
           [cdkDragStartDelay]="dragStartDelay"
           class="group relative min-w-0 overflow-hidden rounded-xl border border-fb-border bg-fb-subtle shadow-sm transition-shadow hover:shadow-md"
+          [class]="
+            invalidImageKeys().has(image.key)
+              ? 'outline-2 outline-fb-critical -outline-offset-2'
+              : ''
+          "
           [class.col-span-2]="index === 0"
           [class.row-span-2]="index === 0"
         >
+          @if (invalidImageKeys().has(image.key)) {
+            <span class="sr-only">Dieses Bild muss ersetzt oder entfernt werden.</span>
+          }
           <ng-template cdkDragPlaceholder>
             <div
               class="size-full min-h-24 rounded-xl border-2 border-dashed border-fb-primary/70 bg-fb-primary/5"

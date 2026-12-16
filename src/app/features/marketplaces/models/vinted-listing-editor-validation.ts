@@ -7,6 +7,16 @@ import {
 import type { VintedListingContent } from './vinted-listing-content';
 import { vintedListingValidationMessage } from './vinted-listing-publication-review';
 
+// Vinted item_upload.media_select.size_limit: Größenlimit je Bilddatei, nicht je Inserat.
+export const VINTED_PUBLICATION_PHOTO_MAX_BYTES = 9_000_000;
+
+export const VINTED_PUBLICATION_PHOTO_SIZE_ERROR =
+  'Mindestens eine Datei ist zu groß. Für Vinted gelten höchstens 9 MB pro Foto. Ersetze oder entferne die zu großen Bilder.';
+
+export function vintedListingPhotoExceedsLimit(byteSize: number | undefined): boolean {
+  return byteSize !== undefined && byteSize > VINTED_PUBLICATION_PHOTO_MAX_BYTES;
+}
+
 /** Mindestangaben gelten für die Veröffentlichung, nicht für das Speichern eines Entwurfs. */
 export function validateVintedListingEditor(
   content: VintedListingContent,
@@ -15,6 +25,7 @@ export function validateVintedListingEditor(
   pendingPhotoCount = 0,
 ): Readonly<Record<string, string>> {
   const photoCount = photos.length + pendingPhotoCount;
+  const hasOversizedPhoto = photos.some(({ byteSize }) => vintedListingPhotoExceedsLimit(byteSize));
   if (schema) {
     const errors = Object.fromEntries(
       validateVintedListingSubmission(
@@ -46,6 +57,7 @@ export function validateVintedListingEditor(
     );
     if (photoCount > 20)
       errors['photos'] = vintedListingValidationMessage({ field: 'photos', code: 'limit' });
+    if (hasOversizedPhoto) errors['photos'] = VINTED_PUBLICATION_PHOTO_SIZE_ERROR;
     return errors;
   }
   const errors: Record<string, string> = {};
@@ -61,6 +73,7 @@ export function validateVintedListingEditor(
   if (!photoCount) errors['photos'] = 'Füge mindestens ein Artikelfoto hinzu.';
   else if (photoCount > 20)
     errors['photos'] = vintedListingValidationMessage({ field: 'photos', code: 'limit' });
+  if (hasOversizedPhoto) errors['photos'] = VINTED_PUBLICATION_PHOTO_SIZE_ERROR;
   return errors;
 }
 

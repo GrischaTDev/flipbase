@@ -15,6 +15,12 @@ Bei großen Vinted-Konten (>400 Artikel, ~2.000 Chats) lief der Erst-Abgleich bi
 
 Geprüft wurden Worker-Typecheck, `vinted-account-import.test.ts`, `marketplace-sync-progress`-Tests sowie `npm run preflight`; PostgreSQL-Migrations- und Linux-CI-Checks stehen im PR aus.
 
+## 2026-12-16 - Juna - Vinted-Fotos über 9 MB im Editor markieren
+
+Die Grenze gilt je Bilddatei, nicht für die Summe. Flipbase umrahmt betroffene Fotos bei bekannter Originalgröße rot, zeigt einen gemeinsamen Hinweis unter den Bildern und sperrt Veröffentlichung, Planung und Relisting. Entwürfe bleiben speicherbar. Bei übernommenen Relist-Fotos ohne Größenangabe prüft die bestehende Vorbereitung die geladenen Originale, bevor sie einen Auftrag anlegt. Die bestehenden Originale und die Komprimierung bleiben unverändert.
+
+Gezielte Modell- und Editortests decken die Dateigrenze, den Rahmen und die Sperre ab. Keine Veröffentlichung auf Vinted durchgeführt.
+
 ## 2026-12-16 - Juna - Fehlerprotokoll bereinigt: Hintergrund-Abbrüche, Kontoanmeldefehler und laufende Inserat-Nachprüfung
 
 1. **Hintergrund-Abbrüche (mobile PWA):** `MarketplaceFavoriteNotificationApiService` meldet abgebrochene Leseabrufe (`status === 0`) nicht mehr ans zentrale Admin-Protokoll, wenn der Tab/die PWA im Hintergrund liegt (`document.visibilityState === 'hidden'`).
