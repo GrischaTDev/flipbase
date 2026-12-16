@@ -851,3 +851,54 @@ test('normalizes line endings when verifying the favorite message before sending
     { outcome: 'sent', externalOfferId: '333' },
   );
 });
+test('falls back to messaging/main conversation read when legacy v2 conversation GET returns 404', async () => {
+  const { page, requests } = browser({
+    offerId: 444,
+    sentMessage: true,
+    rejectedPath: '/api/v2/conversations/777',
+    rejectedStatus: 404,
+    messaging: (url) => {
+      if (url.pathname.endsWith('/inbox')) {
+        return {
+          conversations: [
+            {
+              id: uuid,
+              is_unread_by_current_user: false,
+              opposite_users: [{ data: { id: 456 } }],
+            },
+          ],
+          pagination: { has_next: false },
+        };
+      }
+      return {
+        id: uuid,
+        core_id_deprecated: 777,
+        opposite_users: [{ data: { id: 456 } }],
+        data: {
+          items: [{ inventory_item_id: 789 }],
+          transaction_id: '888',
+        },
+        messages: [
+          {
+            id: '01a27dca-9044-79ad-ba33-fabf96b05a41',
+            sender_id: '123',
+            message_type: 'reply_plain',
+            data: { id: '11', content: offerCommand.text },
+          },
+        ],
+      };
+    },
+  });
+  assert.deepEqual(
+    await sendVintedFavoriteOffer(
+      page,
+      '123',
+      offerCommand,
+      async () => undefined,
+      async () => true,
+    ),
+    { outcome: 'sent', externalOfferId: '444' },
+  );
+  assert.ok(requests.some((request) => request.path === thread));
+  assert.equal(requests.filter((request) => request.path.endsWith('/offers')).length, 1);
+});
