@@ -2,11 +2,13 @@ import { DestroyRef, computed, effect, inject, signal, untracked } from '@angula
 import { AuthService } from '../../../core/services/auth.service';
 import type { AccountScope } from '../models/marketplace.models';
 import { MarketplaceApiService } from './marketplace-api.service';
+import { VintedInboxUnreadCountStore } from './vinted-inbox-unread-count.store';
 import { MarketplaceAccountSelection } from './marketplace-account-selection';
 
 export class MarketplaceAccountImportWatcher {
   private readonly api = inject(MarketplaceApiService);
   private readonly auth = inject(AuthService);
+  private readonly inbox = inject(VintedInboxUnreadCountStore);
   private disconnectImports: (() => void) | null = null;
   private readonly importChannelKey = computed(() => {
     const connection = this.selection.selectedConnection();
@@ -59,6 +61,11 @@ export class MarketplaceAccountImportWatcher {
             () => {
               void checkLatestImport();
             },
+            () => {
+              if (this.importChannelKey() !== key) return;
+              this.inbox.refresh();
+              void checkLatestImport(true);
+            },
           );
         } catch {
           /* Die Kontrollabfrage bleibt bei fehlendem Livekanal aktiv. */
@@ -90,6 +97,9 @@ export class MarketplaceAccountImportWatcher {
               );
             },
             () => void checkLatestImport(),
+            () => {
+              if (this.combinedImportConnectionIds() === key) this.inbox.refresh();
+            },
           );
           onCleanup(remove);
         } catch {

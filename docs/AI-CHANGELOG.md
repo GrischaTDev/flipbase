@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-16 - Juna - Bestätigte Favoritenantworten ohne Konto-Sync anzeigen
+
+Der konkrete Chat und seine bestätigte erste Nachricht werden aus dem Versandbeleg im Postfach ergänzt. Der echte Nachrichtenbezeichner verhindert Kopien beim nächsten Import. Bestehende Chatdaten, der Zeitpunkt des letzten Kontoabgleichs und der Versandauftrag bleiben unabhängig. Die private Kontomeldung aktualisiert nur Flipbases gespeicherte Ansicht. Die lokale Erweiterung übermittelt auch ohne Angebot die bestätigte Chat-ID; Wiederaufnahme sendet die Nachricht nicht erneut.
+
+Ein vorerst fehlender Chat wird bis zu 15 Minuten nicht aus einer vollständigen Liste entfernt. Die Historie mit Angebotsdetails stammt weiter aus Vinted und wird beim Öffnen des Chats nachgeladen. Es wird kein aus dem Angebotspreis erratenes Ereignis erzeugt.
+
 ## 2026-12-16 - Juna - Vinted-Fortschritt und Beschreibungscache in Folgeläufen korrigiert
 
 - Die isolierte Browsersitzung reicht Fortschrittszahlen bis zum zentralen Auftrag durch. Unplausible Gesamtzahlen werden als unbekannt behandelt.

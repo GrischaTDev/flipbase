@@ -1775,7 +1775,7 @@ test('Website bridge checks source and origin, preserves request correlation and
   assert.equal(replies.at(-1).origin, appOrigin);
   assert.ok(!JSON.stringify(replies).includes(secret));
   const announcement = replies.findLast(({ reply }) => reply.type === 'FLIPBASE_EXTENSION_STATUS');
-  assert.equal(announcement.reply.version, '1.14.12');
+  assert.equal(announcement.reply.version, '1.14.13');
   assert.equal(announcement.reply.localAccount.boundUsername, 'maike');
   assert.equal(announcement.reply.localAccount.boundConnectionId, connectionId);
 });
@@ -1998,7 +1998,7 @@ test('Manifest narrows application and provider access and keeps Kleinanzeigen a
     script.matches.includes('https://www.vinted.de/*'),
   );
   assert.equal(vintedContent.js.at(-1), 'vinted-local-account.js');
-  assert.equal(manifest.version, '1.14.12');
+  assert.equal(manifest.version, '1.14.13');
   assert.ok(
     manifest.content_scripts.some(
       (script) =>
@@ -3778,6 +3778,35 @@ async function favoriteHarness(enabled = true) {
   });
   return setup;
 }
+
+test('A confirmed favorite without an offer stores its exact conversation receipt once', async () => {
+  const setup = await favoriteHarness();
+  let providerSends = 0;
+  setup.adapter.sendFavorite = async () => {
+    providerSends++;
+    return {
+      tabId: 77,
+      outcome: { outcome: 'sent', externalMessageId: '62', conversationId: '84' },
+    };
+  };
+  const edge = setup.adapter.edge;
+  let offline = true;
+  setup.adapter.edge = async (...args) => {
+    if (args[2].action === 'favorite_message_sent' && offline) throw new Error('offline');
+    return edge(...args);
+  };
+  await assert.rejects(setup.runtime.run(request('FAVORITES_SEND', scope), appOrigin), /offline/);
+  offline = false;
+  assert.deepEqual(await setup.runtime.run(request('FAVORITES_SEND', scope), appOrigin), {
+    reported: true,
+  });
+  assert.equal(providerSends, 1);
+  const receipt = setup.edgeCalls.at(-1);
+  assert.equal(receipt.action, 'favorite_message_sent');
+  assert.equal(receipt.conversationId, '84');
+  assert.equal(receipt.externalMessageId, '62');
+  assert.ok(!setup.edgeCalls.some((call) => call.action === 'favorite_offer_start'));
+});
 
 test('Favorite offer resumes after message checkpoint without repeating the confirmed text', async () => {
   const setup = await favoriteHarness();

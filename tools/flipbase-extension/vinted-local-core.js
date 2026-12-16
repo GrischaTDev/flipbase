@@ -1613,8 +1613,7 @@
           )
             throw new Error('Der Versandstatus ist ungültig.');
           const { retryAfter, conversationId, transactionId, ...messageOutcome } = outcome;
-          const checkpoint =
-            favorite && command.offer && outcome.outcome === 'sent' && identifier(conversationId);
+          const checkpoint = favorite && outcome.outcome === 'sent' && identifier(conversationId);
           const reportedOutcome = checkpoint
             ? {
                 externalMessageId: messageOutcome.externalMessageId,
