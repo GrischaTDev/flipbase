@@ -8,6 +8,7 @@ create table public.marketplace_operations (
   kind text not null default 'sync' check (kind = 'sync'),
   state text not null default 'queued' check (state in ('queued', 'running', 'succeeded', 'failed')),
   stage text check (stage in ('browser', 'profile', 'publications', 'conversations', 'sales', 'persist', 'cleanup')),
+  stage_progress jsonb check (stage_progress is null or jsonb_typeof(stage_progress) = 'object'),
   error_code text check (error_code in ('browser', 'identity', 'profile', 'publications', 'conversations', 'sales', 'messages', 'transaction', 'parse', 'persist', 'cleanup', 'access', 'interrupted')),
   runner_id uuid,
   counts jsonb check (counts is null or jsonb_typeof(counts) = 'object'),

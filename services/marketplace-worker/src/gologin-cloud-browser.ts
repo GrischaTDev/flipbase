@@ -126,7 +126,10 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
   identify?(): Promise<VintedAccountIdentity | null>;
   importAccount?(
     authorize: () => Promise<void>,
-    onStage?: (stage: 'profile' | 'publications' | 'conversations' | 'sales') => Promise<void>,
+    onStage?: (
+      stage: 'profile' | 'publications' | 'conversations' | 'sales',
+      progress?: { current: number; total: number | null },
+    ) => Promise<void>,
     previousConversations?: VintedConversationVersion[],
     requestedConversation?: VintedConversationReadTarget,
     previousPublications?: VintedPublicationVersion[],

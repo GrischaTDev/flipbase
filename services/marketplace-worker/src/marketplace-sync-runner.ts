@@ -127,8 +127,20 @@ export class MarketplaceSyncRunner {
     let sessionClosed = false;
     let currentStage: MarketplaceSyncStage = 'browser';
     let stageStartedAt = Date.now();
-    const moveTo = async (nextStage: MarketplaceSyncStage): Promise<void> => {
-      await this.operations.stage(scope, id, runnerId, nextStage);
+    let lastProgressWriteAt = 0;
+    const moveTo = async (
+      nextStage: MarketplaceSyncStage,
+      progress?: { current: number; total: number | null },
+    ): Promise<void> => {
+      if (nextStage === currentStage && progress) {
+        const now = Date.now();
+        if (now - lastProgressWriteAt < 1500 && progress.current !== progress.total) return;
+        lastProgressWriteAt = now;
+        await this.operations.stage(scope, id, runnerId, nextStage, progress);
+        return;
+      }
+      lastProgressWriteAt = Date.now();
+      await this.operations.stage(scope, id, runnerId, nextStage, progress ?? null);
       this.events.record({
         operationId: id,
         stage: currentStage,
@@ -158,9 +170,9 @@ export class MarketplaceSyncRunner {
         try {
           return await browser.importAccount(
             () => this.broker.run(scope, currentSessionId, async () => undefined),
-            async (stage) => {
+            async (stage, progress) => {
               failedStage = stage;
-              await moveTo(stage);
+              await moveTo(stage, progress);
             },
             previousConversations,
             undefined,

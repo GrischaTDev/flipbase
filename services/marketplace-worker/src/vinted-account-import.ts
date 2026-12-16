@@ -1225,6 +1225,16 @@ async function readVintedWallet(
   }
 }
 
+export interface VintedStageProgress {
+  readonly current: number;
+  readonly total: number | null;
+}
+
+const maxPublicationAgeReadsPerSync = 30;
+const maxDescriptionReadsPerSync = 30;
+const maxPublicationPages = 100;
+const maxInitialConversationPages = 5;
+
 async function pages(
   page: Page,
   path: (number: number) => string | Promise<Record<string, unknown> | null>,
@@ -1233,9 +1243,15 @@ async function pages(
   stage: VintedImportStage,
   context?: SourceReadContext,
   untilConversationId?: string,
+  options?: {
+    maxPages?: number;
+    treatLimitAsPartial?: boolean;
+    onProgress?: (progress: VintedStageProgress) => Promise<void>;
+  },
 ): Promise<{ values: unknown[]; result: VintedImportAreaResult }> {
   const values: unknown[] = [];
-  for (let number = 1; number <= 20; number++) {
+  const limit = options?.maxPages ?? 20;
+  for (let number = 1; number <= limit; number++) {
     await atImportStage(stage, authorize);
     try {
       const request = path(number);
@@ -1243,7 +1259,9 @@ async function pages(
         typeof request === 'string' ? await vintedJson(page, request, context) : await request,
       );
       const items = response?.[key];
-      const totalPages = count(record(response?.['pagination'])?.['total_pages']);
+      const pagination = record(response?.['pagination']);
+      const totalPages = count(pagination?.['total_pages']);
+      const totalEntries = count(pagination?.['total_entries']);
       if (!Array.isArray(items) || items.length > 100 || totalPages === null)
         throw new VintedImportRequestError('invalid_response');
       if (totalPages < number) {
@@ -1256,6 +1274,7 @@ async function pages(
         throw new VintedImportRequestError('invalid_response');
       }
       values.push(...items);
+      await options?.onProgress?.({ current: values.length, total: totalEntries });
       // Unbekannte Zeilen bleiben ein Teilstand, selbst wenn die Pagination vollständig ist.
       if (
         items.some(
@@ -1283,7 +1302,12 @@ async function pages(
       return { values, result: sourceFailure(stage, error, number > 1) };
     }
   }
-  return { values, result: { status: 'partial', failure: 'invalid_response' } };
+  return {
+    values,
+    result: options?.treatLimitAsPartial
+      ? { status: 'partial' }
+      : { status: 'partial', failure: 'invalid_response' },
+  };
 }
 
 function isPermanentlyUnavailableConversation(error: VintedImportRequestError): boolean {
@@ -1320,7 +1344,10 @@ function isVintedPortalConversation(relation: Record<string, unknown> | null): b
 export async function readVintedAccountImport(
   page: Page,
   authorize: () => Promise<void>,
-  onStage?: (stage: 'profile' | 'publications' | 'conversations' | 'sales') => Promise<void>,
+  onStage?: (
+    stage: 'profile' | 'publications' | 'conversations' | 'sales',
+    progress?: VintedStageProgress,
+  ) => Promise<void>,
   previousConversations: VintedConversationVersion[] = [],
   requestedConversation?: VintedConversationReadTarget,
   options: {
@@ -1439,6 +1466,11 @@ export async function readVintedAccountImport(
           authorize,
           'publications',
           reads,
+          undefined,
+          {
+            maxPages: maxPublicationPages,
+            onProgress: (progress) => onStage?.('publications', progress) ?? Promise.resolve(),
+          },
         );
   if (items.values.some((item) => identifier(record(item)?.['user_id']) !== identity.id))
     items.result = { status: 'partial', failure: 'invalid_response' };
@@ -1486,13 +1518,12 @@ export async function readVintedAccountImport(
         : [{ id, checkedAt: Date.parse(checkedAt ?? '') || 0 }];
     })
     .sort((left, right) => left.checkedAt - right.checkedAt);
-  // Alle fehlenden Angaben ergänzen; gespeicherte Alterswerte nicht erneut lesen.
-  // Fehlende Angaben stündlich erneut prüfen, damit ein erster Fehlversuch das Neu-Badge
-  // nicht den gesamten ersten Tag verhindert. Erfolgreich gelesene Angaben bleiben im Cache.
+  // Fehlende Altersangaben je Lauf begrenzen, damit große Konten (>400 Artikel) nicht in Vinteds
+  // 429-Limit laufen; folgende Hintergrund-Abgleiche vervollständigen den Rest automatisch.
   const publicationAgeRetryInterval = 60 * 60 * 1000;
-  for (const candidate of candidatesForAge.filter(
-    (entry) => Date.parse(observedAt) - entry.checkedAt >= publicationAgeRetryInterval,
-  )) {
+  for (const candidate of candidatesForAge
+    .filter((entry) => Date.parse(observedAt) - entry.checkedAt >= publicationAgeRetryInterval)
+    .slice(0, maxPublicationAgeReadsPerSync)) {
     await atImportStage('publications', authorize);
     const cached = publicationAges.get(candidate.id)!;
     cached.publicationAgeCheckedAt = observedAt;
@@ -1558,7 +1589,9 @@ export async function readVintedAccountImport(
     if (cachedText === null || (updatedAt !== null ? cachedVersion !== updatedAt : stale))
       descriptionCandidates.push({ id, updatedAt });
   }
-  for (const candidate of descriptionCandidates) {
+  // Pro Durchlauf höchstens 30 fehlende Beschreibungen nachladen; der Rest folgt in den nächsten
+  // regulären Abgleichen, ohne das Konto in Vinteds Rate-Limit zu treiben.
+  for (const candidate of descriptionCandidates.slice(0, maxDescriptionReadsPerSync)) {
     if (reads.blocked) break;
     await atImportStage('publications', authorize);
     try {
@@ -1630,6 +1663,14 @@ export async function readVintedAccountImport(
       ? (previousById.get(requestedConversation.externalId)?.messagingId ??
           requestedConversation.externalId)
       : undefined,
+    {
+      // Beim Erst-Abgleich großer Postfächer (~2.000 Chats) zuerst die aktuellsten 5 Seiten
+      // übernehmen, damit Vinteds 429-Limit nicht ausgelöst wird.
+      ...(previousConversations.length === 0 && !requestedConversation
+        ? { maxPages: maxInitialConversationPages, treatLimitAsPartial: true }
+        : {}),
+      onProgress: (progress) => onStage?.('conversations', progress) ?? Promise.resolve(),
+    },
   );
   // Die Liste enthält nur UUIDs. Die alte Nummer kommt aus dem Detail desselben
   // Gesprächs. Unvollständig zugeordnete Listen dürfen nie den Bestand bereinigen.

@@ -1,5 +1,14 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-16 - Juna - Gestaffelter Vinted-Abgleich für große Konten und Live-Fortschrittszähler
+
+Bei großen Vinted-Konten (>400 Artikel, ~2.000 Chats) lief der Erst-Abgleich bisher in Vinteds `429 rate_limited`, weil `vinted-account-import.ts` die Kleiderschrankliste auf 20 Seiten (400 Artikel) begrenzte, danach aber unbegrenzt alle fehlenden Altersangaben (`GET /items/{id}`) und Beschreibungen (`GET /api/v2/item_upload/items/{id}`) in einem Durchlauf abfragte und das Postfach ohne Erst-Limit durchlief.
+
+- **Gestaffelter Abruf (`vinted-account-import.ts`):** Kleiderschrank-Seitenlimit auf 100 Seiten (bis 2.000 Artikel) erhöht, Detailabrufe für Alter und Beschreibungen auf je max. 30 pro Durchlauf begrenzt (Rest folgt in den nächsten regulären Abgleichen) und Erst-Postfachabruf auf 5 Seiten (~100 aktuellste Chats) begrenzt.
+- **Live-Fortschritt (`marketplace_operations.stage_progress` + Migration `20261216161000_marketplace_operation_stage_progress.sql` + `MarketplaceSyncProgressComponent`):** Der Worker meldet laufende Zähler (`current` / `total`, gedrosselt auf 1,5 s), und der Synchronisieren-Dialog zeigt live z. B. `120 von 412` bzw. `60 geladen` mit `tabular-nums`.
+
+Geprüft wurden Worker-Typecheck, `vinted-account-import.test.ts`, `marketplace-sync-progress`-Tests sowie `npm run preflight`; PostgreSQL-Migrations- und Linux-CI-Checks stehen im PR aus.
+
 ## 2026-12-16 - Juna - Fehlerprotokoll bereinigt: Hintergrund-Abbrüche, Kontoanmeldefehler und laufende Inserat-Nachprüfung
 
 1. **Hintergrund-Abbrüche (mobile PWA):** `MarketplaceFavoriteNotificationApiService` meldet abgebrochene Leseabrufe (`status === 0`) nicht mehr ans zentrale Admin-Protokoll, wenn der Tab/die PWA im Hintergrund liegt (`document.visibilityState === 'hidden'`).

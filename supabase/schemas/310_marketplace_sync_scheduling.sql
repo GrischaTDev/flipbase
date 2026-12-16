@@ -275,11 +275,11 @@ returns jsonb language sql volatile security invoker set search_path = '' as $$ 
 create or replace function public.marketplace_sync_heartbeat(p_operation_id uuid,p_runner_id uuid,p_worker_epoch bigint)
 returns jsonb language sql volatile security invoker set search_path = '' as $$ select public.marketplace_sync_validate(p_operation_id,p_runner_id,p_worker_epoch,true); $$;
 
-create or replace function public.marketplace_sync_progress(p_operation_id uuid,p_runner_id uuid,p_worker_epoch bigint,p_stage text)
+create or replace function public.marketplace_sync_progress(p_operation_id uuid,p_runner_id uuid,p_worker_epoch bigint,p_stage text,p_stage_progress jsonb default null)
 returns boolean language plpgsql volatile security invoker set search_path = '' as $$
 begin
   if public.marketplace_sync_validate(p_operation_id,p_runner_id,p_worker_epoch,false)->>'active'<>'true' then return false; end if;
-  update public.marketplace_operations set stage=p_stage where id=p_operation_id;
+  update public.marketplace_operations set stage=p_stage,stage_progress=p_stage_progress where id=p_operation_id;
   return found;
 end;
 $$;

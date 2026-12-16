@@ -55,6 +55,11 @@ export interface VintedListingEditFields {
   price: string;
 }
 
+export interface MarketplaceSyncStageProgress {
+  readonly current: number;
+  readonly total: number | null;
+}
+
 export interface MarketplaceSyncProgress {
   id: string;
   state: 'queued' | 'running' | 'succeeded' | 'failed';
@@ -67,6 +72,7 @@ export interface MarketplaceSyncProgress {
     | 'persist'
     | 'cleanup'
     | null;
+  stageProgress?: MarketplaceSyncStageProgress | null;
   errorCode: string | null;
   sourceResults?: MarketplaceSyncSourceResults;
 }

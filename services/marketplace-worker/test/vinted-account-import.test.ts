@@ -2553,18 +2553,18 @@ test('fehlende oder fremde Inseratzuordnung gilt nicht als vollständige leere L
   }
 });
 
-test('Seitengrenze liefert Teilstand und beendet den Abruf nach genau zwanzig Seiten', async () => {
+test('Seitengrenze liefert Teilstand und beendet den Abruf nach genau hundert Seiten', async () => {
   let pagesRead = 0;
   const snapshot = await readVintedAccountImport(
     importPage((path) => {
       if (!path.includes('/wardrobe/')) return undefined;
       pagesRead++;
-      return { items: [{ id: pagesRead, user_id: 123 }], pagination: { total_pages: 21 } };
+      return { items: [{ id: pagesRead, user_id: 123 }], pagination: { total_pages: 101 } };
     }),
     async () => undefined,
   );
-  assert.equal(pagesRead, 20);
-  assert.equal(snapshot.entries.filter((entry) => entry.kind === 'publication').length, 20);
+  assert.equal(pagesRead, 100);
+  assert.equal(snapshot.entries.filter((entry) => entry.kind === 'publication').length, 100);
   assert.deepEqual(snapshot.areas.publications, { status: 'partial', failure: 'invalid_response' });
 });
 
@@ -3412,7 +3412,7 @@ test('leere Inseratseite vor dem angegebenen Listenende beendet keinen Abruf', a
   assert.deepEqual(snapshot.areas.publications, { status: 'partial', failure: 'network' });
 });
 
-test('zwanzig volle Gesprächsseiten bleiben ohne belegtes Listenende ein Teilstand', async () => {
+test('Erst-Postfachabruf begrenzt große Postfächer auf fünf Seiten als sauberen Teilstand', async () => {
   const snapshot = await readVintedAccountImport(
     importPage((path) => {
       if (!path.startsWith('https://api.vinted.de/messaging/main/inbox')) return undefined;
@@ -3429,12 +3429,9 @@ test('zwanzig volle Gesprächsseiten bleiben ohne belegtes Listenende ein Teilst
     }),
     async () => undefined,
   );
-  assert.deepEqual(snapshot.areas.conversations, {
-    status: 'partial',
-    failure: 'invalid_response',
-  });
-  assert.equal(snapshot.entries.filter((entry) => entry.kind === 'conversation').length, 400);
-  assert.equal(snapshot.sourceRequestCount, 24); // inklusive Geldbeutel
+  assert.deepEqual(snapshot.areas.conversations, { status: 'partial' });
+  assert.equal(snapshot.entries.filter((entry) => entry.kind === 'conversation').length, 100);
+  assert.equal(snapshot.sourceRequestCount, 9); // inklusive Geldbeutel
 });
 
 test('wardrobe import enriches missing creation dates from the matching item page', async () => {
