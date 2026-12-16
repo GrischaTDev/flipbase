@@ -1775,7 +1775,7 @@ test('Website bridge checks source and origin, preserves request correlation and
   assert.equal(replies.at(-1).origin, appOrigin);
   assert.ok(!JSON.stringify(replies).includes(secret));
   const announcement = replies.findLast(({ reply }) => reply.type === 'FLIPBASE_EXTENSION_STATUS');
-  assert.equal(announcement.reply.version, '1.14.13');
+  assert.equal(announcement.reply.version, '1.14.14');
   assert.equal(announcement.reply.localAccount.boundUsername, 'maike');
   assert.equal(announcement.reply.localAccount.boundConnectionId, connectionId);
 });
@@ -1998,7 +1998,7 @@ test('Manifest narrows application and provider access and keeps Kleinanzeigen a
     script.matches.includes('https://www.vinted.de/*'),
   );
   assert.equal(vintedContent.js.at(-1), 'vinted-local-account.js');
-  assert.equal(manifest.version, '1.14.13');
+  assert.equal(manifest.version, '1.14.14');
   assert.ok(
     manifest.content_scripts.some(
       (script) =>
@@ -4022,13 +4022,28 @@ test('Favorite import stays scoped and sending persists the start before one pro
   });
 });
 
+test('A verified local binding dispatches enabled favorites without the old send flag', async () => {
+  const setup = await favoriteHarness();
+  const edge = setup.adapter.edge;
+  setup.adapter.edge = async (...args) => {
+    const result = await edge(...args);
+    return args[2].action === 'heartbeat' ? { ...result, messagesSend: false } : result;
+  };
+  assert.deepEqual(await setup.runtime.run(request('FAVORITES_SEND', scope), appOrigin), {
+    outcome: 'sent',
+  });
+  assert.equal(setup.edgeCalls.filter((call) => call.action === 'favorite_claim').length, 1);
+  assert.equal(setup.edgeCalls.filter((call) => call.action === 'favorite_start').length, 1);
+});
+
 test('Read-only local grants import native favorite notifications without a send claim', async () => {
   const setup = await favoriteHarness(false);
   const edge = setup.adapter.edge;
   setup.adapter.edge = async (...args) => {
     const result = await edge(...args);
     if (args[2].action === 'heartbeat') return { ...result, messagesSend: false };
-    if (args[2].action === 'favorites_state') return { ...result, notificationReadEnabled: true };
+    if (args[2].action === 'favorites_state')
+      return { ...result, enabled: false, notificationReadEnabled: true };
     return result;
   };
   setup.adapter.sendFavorite = async () => assert.fail('Read-only notifications must not send');
@@ -4202,15 +4217,17 @@ test('Denied server start produces zero provider writes and only reports unknown
   assert.equal(setup.edgeCalls.filter((call) => call.action === 'message_claim').length, 1);
 });
 
-test('Send permission is optional and disabled by default', async () => {
+test('A verified local binding claims manual messages without the old send flag', async () => {
   const setup = await outboxHarness();
-  setup.adapter.edge = async (_binding, _secret, body) => {
-    assert.equal(body.action, 'heartbeat');
-    return { ok: true, externalAccountId: '123', expiresAt };
+  const edge = setup.adapter.edge;
+  setup.adapter.edge = async (...args) => {
+    const result = await edge(...args);
+    if (args[2].action === 'heartbeat') return { ...result, messagesSend: false };
+    if (args[2].action === 'message_claim') return { ok: true, command: null };
+    return result;
   };
-  assert.deepEqual(await setup.runtime.run(request('MESSAGES_SEND', scope), appOrigin), {
-    skipped: true,
-  });
+  await setup.runtime.run(request('MESSAGES_SEND', scope), appOrigin);
+  assert.ok(setup.edgeCalls.some((call) => call.action === 'message_claim'));
 });
 
 test('Send rate limit remains persisted even when finish reporting fails', async () => {

@@ -34,10 +34,11 @@
         type: 'FLIPBASE_EXTENSION_STATUS',
         installed: backgroundReachable || kleinanzeigenAvailable,
         backgroundReachable,
-        version: '1.14.13',
+        version: '1.14.14',
         vintedLocal: backgroundReachable,
         vintedSourceDetails: vintedSourceDetailsAvailable,
         vintedSellerOffers: vintedSellerOffersAvailable,
+        vintedConnectionMessageSend: backgroundReachable,
         kleinanzeigenQuota: kleinanzeigenQuotaAvailable,
         kleinanzeigenFormSchema: kleinanzeigenFormSchemaAvailable,
         kleinanzeigenAssistedListings,
@@ -57,7 +58,7 @@
     if (backgroundReachable || kleinanzeigenAvailable)
       window.dispatchEvent(
         new CustomEvent('flipbase:extension-ready', {
-          detail: { version: '1.14.13', ready: true },
+          detail: { version: '1.14.14', ready: true },
         }),
       );
   }

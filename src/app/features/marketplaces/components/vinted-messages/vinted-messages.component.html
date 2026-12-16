@@ -2,6 +2,13 @@
   <p role="status" class="mb-3 text-body text-fb-text-secondary">{{ message }}</p>
 }
 @if (store.snapshot() || accountList.showAllAccounts()) {
+  @if (messaging.localSendUpdateRequired()) {
+    <p role="status" class="mb-3 text-body text-fb-text-secondary">
+      Aktualisiere die Flipbase-Erweiterung auf Version 1.14.14 oder neuer und lade diese Seite neu,
+      um Nachrichten über Deine lokale Vinted-Verbindung zu senden.
+    </p>
+  }
+
   @if (
     (!accountList.showAllAccounts() || store.selectedConversationId()) &&
     store.selectedConnection()?.executionMode === 'local' &&

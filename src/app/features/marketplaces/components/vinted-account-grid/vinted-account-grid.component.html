@@ -594,14 +594,6 @@
           }
         </app-notice-banner>
       }
-      @if (
-        accounts.canManage() &&
-        account.status === 'connected' &&
-        !account.accountBanned &&
-        account.externalAccountId
-      ) {
-        <app-vinted-message-send-settings [account]="account" />
-      }
       <section aria-label="Benachrichtigungen">
         <h3 class="mb-1 text-sm font-semibold text-fb-text-primary">
           Benachrichtigungen für alle Vinted-Konten

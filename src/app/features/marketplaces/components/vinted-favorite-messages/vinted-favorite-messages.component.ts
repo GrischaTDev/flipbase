@@ -206,6 +206,19 @@ export class VintedFavoriteMessagesComponent {
   private readonly caret = new MessageTextCaret<FormControl<string>>();
   readonly stateLabels = favoriteMessageStateLabels;
   readonly offerStateLabels = favoriteOfferStateLabels;
+  readonly connectedAccounts = computed(() =>
+    this.store
+      .connections()
+      .filter(
+        (account) =>
+          account.workspaceId === this.workspace.currentWorkspace()?.id &&
+          account.marketplace === 'vinted' &&
+          account.status === 'connected',
+      ),
+  );
+  readonly hasLocalConnectedAccount = computed(() =>
+    this.connectedAccounts().some((account) => account.executionMode === 'local'),
+  );
   readonly formId = 'vinted-favorite-settings';
   readonly offerTypeOptions = [
     { value: 'percentage', label: '%' },
@@ -218,6 +231,7 @@ export class VintedFavoriteMessagesComponent {
   readonly closedIcon = LucideChevronRight;
   readonly form = new FormGroup({
     enabled: new FormControl(false, { nonNullable: true }),
+    excludedConnectionIds: new FormControl<readonly string[]>([], { nonNullable: true }),
     offerEnabled: new FormControl(false, { nonNullable: true }),
     offerType: new FormControl<FavoriteOfferConfig['type']>('amount', { nonNullable: true }),
     offerValue: new FormControl<number | null>(5),
@@ -475,6 +489,13 @@ export class VintedFavoriteMessagesComponent {
       if (this.isCurrent(context, revision)) this.loading.set(false);
     }
   }
+  setAccountIncluded(connectionId: string, included: boolean): void {
+    if (!this.connectedAccounts().some((account) => account.connectionId === connectionId)) return;
+    const excluded = new Set(this.form.controls.excludedConnectionIds.value);
+    if (included) excluded.delete(connectionId);
+    else excluded.add(connectionId);
+    this.form.controls.excludedConnectionIds.setValue([...excluded].sort());
+  }
   async save(): Promise<void> {
     const settings = this.settings();
     const context = this.context();
@@ -493,6 +514,9 @@ export class VintedFavoriteMessagesComponent {
     }
     const config: FavoriteMessageConfig = {
       offer,
+      ...(values.excludedConnectionIds.length || settings.config?.excludedConnectionIds
+        ? { excludedConnectionIds: values.excludedConnectionIds }
+        : {}),
       templates: values.templates.map((text) =>
         storeMessagePlaceholders(text, favoriteMessagePlaceholders),
       ),
@@ -563,6 +587,9 @@ export class VintedFavoriteMessagesComponent {
     this.form.controls.rules.clear();
     config.rules.forEach((rule) => this.form.controls.rules.push(ruleForm(rule)));
     this.form.controls.enabled.setValue(enabled);
+    this.form.controls.excludedConnectionIds.setValue(
+      [...(storedConfig?.excludedConnectionIds ?? [])].sort(),
+    );
     const offer = storedConfig?.offer;
     this.form.controls.offerEnabled.setValue(!!offer);
     this.form.controls.offerType.setValue(offer?.type ?? 'amount');

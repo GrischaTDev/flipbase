@@ -5122,6 +5122,7 @@ export type Database = {
           created_at: string
           external_account_id: string
           id: number
+          legacy_negotiation_approval: boolean
           provider_profile_id: string
           revoked_at: string | null
           updated_at: string
@@ -5135,6 +5136,7 @@ export type Database = {
           created_at?: string
           external_account_id: string
           id?: never
+          legacy_negotiation_approval?: boolean
           provider_profile_id: string
           revoked_at?: string | null
           updated_at?: string
@@ -5148,6 +5150,7 @@ export type Database = {
           created_at?: string
           external_account_id?: string
           id?: never
+          legacy_negotiation_approval?: boolean
           provider_profile_id?: string
           revoked_at?: string | null
           updated_at?: string
@@ -15525,14 +15528,6 @@ export type Database = {
         }
         Returns: Json
       }
-      marketplace_approve_cloud_messages: {
-        Args: {
-          p_connection_id: string
-          p_expected_external_account_id: string
-          p_workspace_id: string
-        }
-        Returns: Json
-      }
       marketplace_approve_listings: {
         Args: {
           p_connection_id: string
@@ -15573,6 +15568,22 @@ export type Database = {
           p_job: Database["public"]["Tables"]["marketplace_listing_jobs"]["Row"]
         }
         Returns: string
+      }
+      marketplace_automated_negotiation_authorized: {
+        Args: {
+          p_account_id: string
+          p_authorization_version: number
+          p_connection_id: string
+          p_grant_generation: number
+          p_mode: string
+          p_user_id: string
+          p_workspace_id: string
+        }
+        Returns: boolean
+      }
+      marketplace_bind_verified_cloud_message_transport: {
+        Args: { p_connection_id: string; p_workspace_id: string }
+        Returns: undefined
       }
       marketplace_browser_capacity_report: {
         Args: {
@@ -16266,6 +16277,10 @@ export type Database = {
       marketplace_expire_local_listing_attempts: {
         Args: { p_connection_id?: string; p_workspace_id?: string }
         Returns: undefined
+      }
+      marketplace_favorite_account_selection_valid: {
+        Args: { p_config: Json }
+        Returns: boolean
       }
       marketplace_favorite_message_config_valid: {
         Args: { p_config: Json }
@@ -17194,6 +17209,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      marketplace_refresh_connected_favorite_automations: {
+        Args: never
+        Returns: undefined
+      }
       marketplace_relink_relisting_entry: {
         Args: {
           p_job: Database["public"]["Tables"]["marketplace_listing_jobs"]["Row"]
@@ -17291,14 +17310,6 @@ export type Database = {
           p_connection_id: string
           p_conversation_id: string
           p_message_id: string
-          p_workspace_id: string
-        }
-        Returns: Json
-      }
-      marketplace_revoke_cloud_messages: {
-        Args: {
-          p_authorization_version: number
-          p_connection_id: string
           p_workspace_id: string
         }
         Returns: Json

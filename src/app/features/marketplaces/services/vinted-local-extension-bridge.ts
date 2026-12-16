@@ -79,6 +79,7 @@ export class VintedLocalExtensionBridge {
   readonly installed = signal(false);
   readonly sourceDetailsAvailable = signal(false);
   readonly sellerOffersAvailable = signal(false);
+  readonly connectionMessageSendAvailable = signal(false);
   readonly checkingInstallation = signal(false);
   readonly installationCheckFailed = signal(false);
   readonly localAccount = signal<VintedLocalAccountStatus | null | undefined>(undefined);
@@ -89,6 +90,7 @@ export class VintedLocalExtensionBridge {
       this.localAccount.set(undefined);
       this.sourceDetailsAvailable.set(false);
       this.sellerOffersAvailable.set(false);
+      this.connectionMessageSendAvailable.set(false);
       clearTimeout(this.installationTimer);
       window.removeEventListener('message', this.receive);
       this.cancel();
@@ -110,6 +112,7 @@ export class VintedLocalExtensionBridge {
       this.installed.set(false);
       this.sourceDetailsAvailable.set(false);
       this.sellerOffersAvailable.set(false);
+      this.connectionMessageSendAvailable.set(false);
       this.localAccount.set(undefined);
       this.checkingInstallation.set(false);
       this.installationCheckFailed.set(true);
@@ -150,6 +153,7 @@ export class VintedLocalExtensionBridge {
         this.installed.set(false);
         this.sourceDetailsAvailable.set(false);
         this.sellerOffersAvailable.set(false);
+        this.connectionMessageSendAvailable.set(false);
         this.localAccount.set(undefined);
         return;
       }
@@ -165,6 +169,7 @@ export class VintedLocalExtensionBridge {
         this.installed.set(true);
         this.sourceDetailsAvailable.set(response['vintedSourceDetails'] === true);
         this.sellerOffersAvailable.set(response['vintedSellerOffers'] === true);
+        this.connectionMessageSendAvailable.set(response['vintedConnectionMessageSend'] === true);
         this.checkingInstallation.set(false);
         this.installationCheckFailed.set(false);
       }

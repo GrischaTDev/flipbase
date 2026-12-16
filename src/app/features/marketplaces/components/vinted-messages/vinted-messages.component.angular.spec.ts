@@ -143,6 +143,7 @@ let local: {
 let messaging: {
   canSend: ReturnType<typeof vi.fn<() => boolean>>;
   cloudSendAllowed: ReturnType<typeof signal<boolean>>;
+  localSendUpdateRequired: ReturnType<typeof signal<boolean>>;
   revokeCloudSend: ReturnType<typeof vi.fn>;
   messages: ReturnType<typeof signal<LocalQueuedMessage[]>>;
   busy: ReturnType<typeof signal<boolean>>;
@@ -234,6 +235,7 @@ beforeEach(() => {
       );
     }),
     cloudSendAllowed: signal(false),
+    localSendUpdateRequired: signal(false),
     revokeCloudSend: vi.fn(),
     messages: signal([]),
     busy: signal(false),

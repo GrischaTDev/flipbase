@@ -25,12 +25,14 @@ describe('Vinted-Versandzustand', () => {
   let confirm: ReturnType<typeof vi.fn>;
   let approve: ReturnType<typeof vi.fn>;
   let binding: ReturnType<typeof signal<{ messagesSend: boolean }>>;
+  let connectionSendSupported: ReturnType<typeof signal<boolean>>;
   let user: ReturnType<typeof signal<{ id: string } | null>>;
   let account: ReturnType<typeof signal<object | null>>;
   let canUseBrowserProfile: ReturnType<typeof vi.fn>;
   beforeEach(() => {
     TestBed.resetTestingModule();
     binding = signal({ messagesSend: false });
+    connectionSendSupported = signal(true);
     canUseBrowserProfile = vi.fn().mockReturnValue(true);
     user = signal<{ id: string } | null>({ id: 'user' });
     account = signal<object | null>({ ...scope, executionMode: 'local', status: 'connected' });
@@ -79,6 +81,7 @@ describe('Vinted-Versandzustand', () => {
             messagesAllowed: signal(true),
             hasValidBinding: () => true,
             canUseBrowserProfile,
+            connectionSendSupported,
             busy: signal(false),
             error: signal(null),
             approveSend: approve,
@@ -98,7 +101,7 @@ describe('Vinted-Versandzustand', () => {
     await store.load(scope, conversationId);
     expect(await store.send(scope, conversationId, 'Hallo', null)).toBe(true);
     expect(confirm).not.toHaveBeenCalled();
-    expect(approve).toHaveBeenCalledOnce();
+    expect(approve).not.toHaveBeenCalled();
     expect(store.messages()[0].state).toBe('queued');
   });
   it('liest den gespeicherten Bildversand gleich nach Abschluss in der Erweiterung', async () => {
@@ -170,9 +173,14 @@ describe('Vinted-Versandzustand', () => {
     });
     canUseBrowserProfile.mockReturnValue(false);
     await store.load(scope, conversationId);
+    api.readPermission.mockResolvedValue({
+      executionMode: 'cloud',
+      allowed: true,
+      authorizationVersion: 1,
+    });
     expect(await store.send(scope, conversationId, 'Cloudnachricht', null)).toBe(true);
     expect(confirm).not.toHaveBeenCalled();
-    expect(api.approveCloud).toHaveBeenCalledWith(scope, '123');
+    expect(api.approveCloud).not.toHaveBeenCalled();
     expect(approve).not.toHaveBeenCalled();
     expect(TestBed.inject(VintedLocalExtensionBridge).request).not.toHaveBeenCalled();
     expect(store.messages()[0].state).toBe('queued');
@@ -185,14 +193,15 @@ describe('Vinted-Versandzustand', () => {
       externalAccountId: '123',
     });
     let finish: ((permission: object) => void) | undefined;
-    api.approveCloud.mockReturnValue(
+    await store.load(scope, conversationId);
+    api.readPermission.mockReturnValueOnce(
       new Promise((resolve) => {
         finish = resolve;
       }),
     );
-    await store.load(scope, conversationId);
+    const readCount = api.readPermission.mock.calls.length;
     const sending = store.send(scope, conversationId, 'Hallo', null);
-    await vi.waitFor(() => expect(api.approveCloud).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(api.readPermission).toHaveBeenCalledTimes(readCount + 1));
     account.set({
       ...scope,
       executionMode: 'local',
@@ -202,24 +211,6 @@ describe('Vinted-Versandzustand', () => {
     finish?.({ executionMode: 'cloud', allowed: true, authorizationVersion: 1 });
     expect(await sending).toBe(false);
     expect(api.enqueue).not.toHaveBeenCalled();
-  });
-  it('widerruft die angezeigte Cloudfreigabe mit genau ihrer Version', async () => {
-    account.set({
-      ...scope,
-      executionMode: 'cloud',
-      status: 'connected',
-      externalAccountId: '123',
-    });
-    api.readPermission.mockResolvedValue({
-      executionMode: 'cloud',
-      allowed: true,
-      authorizationVersion: 7,
-    });
-    await store.load(scope, conversationId);
-    expect(store.cloudSendAllowed()).toBe(true);
-    await store.revokeCloudSend();
-    expect(api.revokeCloud).toHaveBeenCalledWith(expect.objectContaining(scope), 7);
-    expect(store.cloudSendAllowed()).toBe(false);
   });
   it('sendet bei einer ungültigen Cloudberechtigung nichts', async () => {
     account.set({
@@ -238,11 +229,29 @@ describe('Vinted-Versandzustand', () => {
     expect(api.approveCloud).not.toHaveBeenCalled();
     expect(api.enqueue).not.toHaveBeenCalled();
   });
-  it('legt nach fehlgeschlagener lokaler Freigabe keinen Auftrag an', async () => {
-    approve.mockResolvedValue(false);
+  it('reiht für eine alte Erweiterung ohne früheren Versandschalter keinen steckenden Auftrag ein', async () => {
+    connectionSendSupported.set(false);
     await store.load(scope, conversationId);
+    expect(store.canSend()).toBe(false);
     expect(await store.send(scope, conversationId, 'Hallo', null)).toBe(false);
     expect(api.enqueue).not.toHaveBeenCalled();
+    expect(approve).not.toHaveBeenCalled();
+  });
+
+  it('lässt bestehenden Versand mit einer älteren Erweiterung und vorhandener Unterstützung weiter zu', async () => {
+    connectionSendSupported.set(false);
+    binding.set({ messagesSend: true });
+    await store.load(scope, conversationId);
+    expect(await store.send(scope, conversationId, 'Hallo', null)).toBe(true);
+    expect(api.enqueue).toHaveBeenCalledOnce();
+    expect(approve).not.toHaveBeenCalled();
+  });
+
+  it('reiht einen lokalen Text ohne extra Versandfreigabe ein', async () => {
+    await store.load(scope, conversationId);
+    expect(await store.send(scope, conversationId, 'Hallo', null)).toBe(true);
+    expect(approve).not.toHaveBeenCalled();
+    expect(api.enqueue).toHaveBeenCalledOnce();
   });
   it('erteilt beim Öffnen eines Gesprächs keine Versandfreigabe', async () => {
     await store.load(scope, conversationId);
@@ -250,12 +259,12 @@ describe('Vinted-Versandzustand', () => {
     expect(api.approveCloud).not.toHaveBeenCalled();
     expect(api.enqueue).not.toHaveBeenCalled();
   });
-  it('erteilt eine fehlende Versandfreigabe auch für ein bewusst gesendetes Bild', async () => {
+  it('reiht ein bewusst gesendetes Bild ohne separate Versandfreigabe ein', async () => {
     const attachment = { name: 'photo.png', mimeType: 'image/png' as const, base64: 'aGVsbG8=' };
     await store.load(scope, conversationId);
     expect(await store.send(scope, conversationId, '', attachment)).toBe(true);
     expect(confirm).not.toHaveBeenCalled();
-    expect(approve).toHaveBeenCalledOnce();
+    expect(approve).not.toHaveBeenCalled();
     expect(api.enqueue).toHaveBeenCalledWith(
       scope,
       conversationId,
@@ -271,13 +280,14 @@ describe('Vinted-Versandzustand', () => {
       status: 'connected',
       externalAccountId: '123',
     });
-    api.approveCloud.mockResolvedValue({
+    api.readPermission.mockResolvedValue({
       executionMode: 'cloud',
       allowed: false,
       authorizationVersion: 1,
     });
     await store.load(scope, conversationId);
     expect(await store.send(scope, conversationId, 'Hallo', null)).toBe(false);
+    expect(api.approveCloud).not.toHaveBeenCalled();
     expect(api.enqueue).not.toHaveBeenCalled();
   });
   it('reiht mit einer fremden Profilbindung trotz gespeichertem Versandrecht nichts ein', async () => {
@@ -309,15 +319,12 @@ describe('Vinted-Versandzustand', () => {
     await reading;
     expect(store.messages()).toHaveLength(1);
   });
-  it('sendet nach Kontowechsel während der Freigabe nicht', async () => {
+  it('sendet nach Kontowechsel nicht über den veralteten Chat', async () => {
     await store.load(scope, conversationId);
-    approve.mockImplementation(async () => {
-      account.set({ ...scope, connectionId: 'other' });
-      return true;
-    });
+    account.set({ ...scope, connectionId: 'other' });
     expect(await store.send(scope, conversationId, 'Hallo', null)).toBe(false);
     expect(api.enqueue).not.toHaveBeenCalled();
-    expect(approve).toHaveBeenCalledOnce();
+    expect(approve).not.toHaveBeenCalled();
   });
   it('verwirft einen verspäteten Verlauf nach Abmeldung', async () => {
     let finish: ((messages: unknown[]) => void) | undefined;
@@ -421,7 +428,7 @@ describe('Vinted-Versandzustand', () => {
     await store.load(scope, conversationId);
     expect(await store.retry(scope, conversationId, failedMessage.id, false)).toBe(true);
     expect(confirm).not.toHaveBeenCalled();
-    expect(approve).toHaveBeenCalledOnce();
+    expect(approve).not.toHaveBeenCalled();
     expect(api.retry).toHaveBeenCalledOnce();
   });
   it('verhindert überlappende Wiederholungen und verwirft verspätete Antworten nach Kontowechsel', async () => {

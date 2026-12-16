@@ -62,7 +62,6 @@ import { MarketplaceConnectComponent } from './components/marketplace-connect/ma
 import { MarketplaceBrowserTestComponent } from './components/marketplace-browser-test/marketplace-browser-test.component';
 import { MarketplaceSyncProgressComponent } from './components/marketplace-sync-progress/marketplace-sync-progress.component';
 import { VintedSyncScheduleComponent } from './components/vinted-sync-schedule/vinted-sync-schedule.component';
-import { VintedMessageSendSettingsComponent } from './components/vinted-message-send-settings/vinted-message-send-settings.component';
 import { MarketplaceSyncScheduleApiService } from './services/marketplace-sync-schedule-api.service';
 import {
   MarketplaceBrowserTestApiService,
@@ -326,10 +325,6 @@ beforeAll(async () => {
     {
       type: VintedSyncScheduleComponent,
       path: 'src/app/features/marketplaces/components/vinted-sync-schedule/vinted-sync-schedule.component.ts',
-    },
-    {
-      type: VintedMessageSendSettingsComponent,
-      path: 'src/app/features/marketplaces/components/vinted-message-send-settings/vinted-message-send-settings.component.ts',
     },
   ]);
 });

@@ -4,7 +4,11 @@
     <app-badge
       [tone]="settings()?.active ? 'success' : settings()?.enabled ? 'caution' : 'neutral'"
       >{{
-        settings()?.active ? 'Aktiv' : settings()?.enabled ? 'Freigabe prüfen' : 'Ausgeschaltet'
+        settings()?.active
+          ? 'Aktiv'
+          : settings()?.enabled
+            ? 'Keine aktiven Konten'
+            : 'Ausgeschaltet'
       }}</app-badge
     >
     <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
@@ -305,6 +309,28 @@
                 label="Automatisch antworten"
               />
             </div>
+            @if (form.controls.enabled.value && connectedAccounts().length) {
+              <section class="space-y-1 py-2" aria-label="Verbundene Konten">
+                <h3 class="text-body font-medium">Verbundene Konten</h3>
+                @if (hasLocalConnectedAccount()) {
+                  <p class="text-xs text-fb-text-secondary">
+                    Bei einer lokalen Verbindung nutze die Flipbase-Erweiterung ab Version 1.14.14.
+                  </p>
+                }
+
+                @for (account of connectedAccounts(); track account.connectionId) {
+                  <app-custom-checkbox
+                    presentation="switch"
+                    [label]="account.displayName"
+                    [checked]="
+                      !form.controls.excludedConnectionIds.value.includes(account.connectionId)
+                    "
+                    [disabled]="busy() || loading() || !settings()"
+                    (checkedChange)="setAccountIncluded(account.connectionId, $event)"
+                  />
+                }
+              </section>
+            }
             <div class="flex items-center gap-3 py-2">
               <label class="flex-1 text-body font-medium" for="favorite-delay">Wartezeit</label>
               <app-number-input

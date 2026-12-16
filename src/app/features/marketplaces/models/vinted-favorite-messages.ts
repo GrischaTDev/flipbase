@@ -15,6 +15,7 @@ export interface FavoriteMessageConfig {
   readonly delayMinutes: number;
   readonly timezone: 'Europe/Berlin';
   readonly offer?: FavoriteOfferConfig | null;
+  readonly excludedConnectionIds?: readonly string[];
 }
 export interface FavoriteOfferConfig {
   readonly type: 'amount' | 'percentage';
@@ -171,6 +172,13 @@ export function validateFavoriteMessageConfig(config: FavoriteMessageConfig): bo
     hour !== null && Number.isInteger(hour) && hour >= 0 && hour <= 23;
   return (
     (config.offer === undefined || config.offer === null || validateFavoriteOffer(config.offer)) &&
+    (config.excludedConnectionIds === undefined ||
+      (Array.isArray(config.excludedConnectionIds) &&
+        config.excludedConnectionIds.length <= 100 &&
+        new Set(config.excludedConnectionIds).size === config.excludedConnectionIds.length &&
+        config.excludedConnectionIds.every(
+          (id) => typeof id === 'string' && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(id),
+        ))) &&
     config.timezone === 'Europe/Berlin' &&
     Number.isInteger(config.delayMinutes) &&
     config.delayMinutes >= 0 &&

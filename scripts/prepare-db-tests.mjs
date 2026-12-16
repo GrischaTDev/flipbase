@@ -8,6 +8,7 @@ const projectRoot = fileURLToPath(new URL('..', import.meta.url));
 const defaultFixtures = [
   ['test-support/fixtures/inventory_integrity_legacy.sql', 'inventory_integrity_legacy.sql.inc'],
   ['test-support/fixtures/purchase_costing_legacy.sql', 'purchase_costing_legacy.sql.inc'],
+  ['test-support/fixtures/vinted_cloud_transport.sql', 'vinted_cloud_transport.sql.inc'],
   [
     'migrations/20261204080111_share_existing_vinted_automation_rules.sql',
     'shared_vinted_automation.sql.inc',

@@ -45,7 +45,11 @@ describe('Lokale Vinted-Erweiterungsbrücke', () => {
       }),
     );
   }
-  function accountStatus(localAccount?: unknown, sellerOffers?: boolean): void {
+  function accountStatus(
+    localAccount?: unknown,
+    sellerOffers?: boolean,
+    bindingMessages?: boolean,
+  ): void {
     window.dispatchEvent(
       new MessageEvent('message', {
         origin: location.origin,
@@ -55,6 +59,9 @@ describe('Lokale Vinted-Erweiterungsbrücke', () => {
           installed: true,
           vintedLocal: true,
           ...(sellerOffers === undefined ? {} : { vintedSellerOffers: sellerOffers }),
+          ...(bindingMessages === undefined
+            ? {}
+            : { vintedConnectionMessageSend: bindingMessages }),
           ...(localAccount === undefined ? {} : { localAccount }),
         },
       }),
@@ -73,6 +80,20 @@ describe('Lokale Vinted-Erweiterungsbrücke', () => {
     vi.advanceTimersByTime(3_000);
     expect(bridge.sellerOffersAvailable()).toBe(false);
   });
+  it('erkennt verbindungsgebundenen Versand nur mit ausdrücklich gemeldeter Erweiterungsfähigkeit', () => {
+    const bridge = TestBed.inject(VintedLocalExtensionBridge);
+    accountStatus(null);
+    expect(bridge.connectionMessageSendAvailable()).toBe(false);
+    accountStatus(null, false, true);
+    expect(bridge.connectionMessageSendAvailable()).toBe(true);
+    accountStatus(null);
+    expect(bridge.connectionMessageSendAvailable()).toBe(false);
+    accountStatus(null, false, true);
+    bridge.checkInstallation();
+    vi.advanceTimersByTime(3_000);
+    expect(bridge.connectionMessageSendAvailable()).toBe(false);
+  });
+
   it('unterscheidet unbekannte und freie Browserprofile', () => {
     const bridge = TestBed.inject(VintedLocalExtensionBridge);
     expect(bridge.localAccount()).toBeUndefined();

@@ -1,5 +1,6 @@
 \set ON_ERROR_STOP on
 begin;
+\ir .generated/vinted_cloud_transport.sql.inc
 set local search_path=public,extensions;
 select no_plan();
 
@@ -81,7 +82,7 @@ reset role;
 set local role authenticated;
 select is(pg_temp.draft('38800000-0000-4000-8000-000000000042')->>'canSend','false','Ohne Cloud-Nachrichtenfreigabe ist kein Versand möglich');
 select throws_ok($$select pg_temp.start('38800000-0000-4000-8000-000000000071','Hallo',null,'38800000-0000-4000-8000-000000000042')$$,'42501',null,'Cloud-Start verlangt die Nachrichtenfreigabe');
-select public.marketplace_approve_cloud_messages('38800000-0000-4000-8000-000000000011','38800000-0000-4000-8000-000000000022','124');
+select pg_temp.prepare_cloud_test_transport('38800000-0000-4000-8000-000000000011','38800000-0000-4000-8000-000000000022','124');
 select is(pg_temp.start('38800000-0000-4000-8000-000000000071','Hallo aus der Cloud',null,'38800000-0000-4000-8000-000000000042')#>>'{request,state}','queued','Cloud-Entwurf wird vorgemerkt');
 reset role;
 set local role service_role;
@@ -98,7 +99,7 @@ reset role;
 delete from draft_context;
 insert into draft_context select to_jsonb(authorization_version) from public.marketplace_cloud_message_permissions where connection_id='38800000-0000-4000-8000-000000000022';
 set local role authenticated;
-select public.marketplace_revoke_cloud_messages('38800000-0000-4000-8000-000000000011','38800000-0000-4000-8000-000000000022',body::text::bigint) from draft_context;
+select pg_temp.expire_cloud_test_transport('38800000-0000-4000-8000-000000000011','38800000-0000-4000-8000-000000000022',body::text::bigint) from draft_context;
 reset role;
 select is((select state||':'||error_code from public.marketplace_favorite_message_events where actor_id='790'),'cancelled:authorization_expired','Widerruf der Nachrichtenfreigabe verwirft den nicht begonnenen Cloud-Auftrag');
 
