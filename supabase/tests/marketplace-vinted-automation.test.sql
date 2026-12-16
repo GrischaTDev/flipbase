@@ -1,5 +1,6 @@
 \set ON_ERROR_STOP on
 begin;
+\ir .generated/vinted_cloud_transport.sql.inc
 set local search_path = public, extensions;
 select no_plan();
 
@@ -66,14 +67,14 @@ select is(public.marketplace_read_listing_favorite_discount(pg_temp.workspace(),
 select is(public.marketplace_read_listing_favorite_discount(pg_temp.workspace(), pg_temp.local_account(), '456')->>'discountPercent', null, 'Gleiche Vinted-Artikelnummer in anderem Konto bleibt getrennt');
 select lives_ok($$ select public.marketplace_save_vinted_automation(pg_temp.workspace(), 'negotiation', false, pg_temp.negotiation_config(), 0) $$,
   'Kaufnachrichten lassen sich unabhängig vom Verhandeln gemeinsam aktivieren');
-select lives_ok($$ select public.marketplace_approve_cloud_messages(pg_temp.workspace(), pg_temp.cloud_account(), '124') $$, 'Cloud-Versandfreigabe ist getrennt');
+select lives_ok($$ select pg_temp.prepare_cloud_test_transport(pg_temp.workspace(), pg_temp.cloud_account(), '124') $$, 'Cloud-Versandfreigabe ist getrennt');
 select is(public.marketplace_read_favorite_messages(pg_temp.workspace(), pg_temp.cloud_account())->>'active', 'true', 'Freigabe übernimmt bestehende gemeinsame Regeln');
 select is(public.marketplace_read_negotiation(pg_temp.workspace(), pg_temp.cloud_account())->'config'->>'purchaseEnabled', 'true', 'Freigabe übernimmt auch Kaufnachrichten');
 select is(public.marketplace_read_negotiation(pg_temp.workspace(), pg_temp.cloud_account())->>'enabled', 'false', 'Verhandlung bleibt unabhängig aus');
-select lives_ok($$ select public.marketplace_revoke_cloud_messages(pg_temp.workspace(), pg_temp.cloud_account(), 1) $$, 'Cloud-Versand kann widerrufen werden');
+select lives_ok($$ select pg_temp.expire_cloud_test_transport(pg_temp.workspace(), pg_temp.cloud_account(), 1) $$, 'Cloud-Versand kann widerrufen werden');
 select is(public.marketplace_read_favorite_messages(pg_temp.workspace(), pg_temp.cloud_account())->>'active', 'false', 'Widerruf stoppt das betroffene Konto');
 select is(public.marketplace_read_favorite_messages(pg_temp.workspace(), pg_temp.local_account())->>'active', 'true', 'Widerruf stoppt kein anderes Konto');
-select lives_ok($$ select public.marketplace_approve_cloud_messages(pg_temp.workspace(), pg_temp.cloud_account(), '124') $$, 'Erneute Freigabe übernimmt Regeln ohne erneutes Aktivieren');
+select lives_ok($$ select pg_temp.prepare_cloud_test_transport(pg_temp.workspace(), pg_temp.cloud_account(), '124') $$, 'Erneute Freigabe übernimmt Regeln ohne erneutes Aktivieren');
 select is(public.marketplace_read_favorite_messages(pg_temp.workspace(), pg_temp.cloud_account())->>'active', 'true', 'Cloud-Konto nach erneuter Freigabe aktiv');
 select throws_ok($$ select public.marketplace_read_vinted_automation('59000000-0000-4000-8000-000000000012', 'favorite_messages') $$,
   '42501', null, 'Kein Lesezugriff auf fremden Arbeitsbereich');

@@ -1377,10 +1377,7 @@
           });
           if (state?.ok !== true || state.externalAccountId !== binding.externalAccountId)
             throw new Error('Die Favoritenfreigabe wurde nicht bestätigt.');
-          if (
-            state.notificationReadEnabled !== true &&
-            (state.enabled !== true || currentGrant.messagesSend !== true)
-          )
+          if (state.notificationReadEnabled !== true && state.enabled !== true)
             return { skipped: true };
           const favorites = await adapter.readFavorites(
             installation.tabId,
@@ -1393,9 +1390,7 @@
             workspaceId: binding.workspaceId,
             connectionId: binding.connectionId,
             events: favorites.events,
-            ...(state.enabled !== true || currentGrant.messagesSend !== true
-              ? { notificationOnly: true }
-              : {}),
+            ...(state.enabled !== true ? { notificationOnly: true } : {}),
           });
           if (imported?.ok !== true)
             throw new Error('Der Favoritenabgleich wurde nicht bestätigt.');
@@ -1403,7 +1398,6 @@
         }
         if (action === 'MESSAGES_SEND' || action === 'FAVORITES_SEND') {
           const favorite = action === 'FAVORITES_SEND';
-          if (currentGrant.messagesSend !== true) return { skipped: true };
           if (favorite) {
             const state = await adapter.edge(binding, installation.secret, {
               action: 'favorites_state',

@@ -59,7 +59,6 @@ import { VintedAccountPreviewsStore } from '../../services/vinted-account-previe
 import { VintedWorkspaceCacheService } from '../../services/vinted-workspace-cache.service';
 import { MarketplaceAccountsComponent } from '../marketplace-accounts/marketplace-accounts.component';
 import { MarketplaceSyncProgressComponent } from '../marketplace-sync-progress/marketplace-sync-progress.component';
-import { VintedMessageSendSettingsComponent } from '../vinted-message-send-settings/vinted-message-send-settings.component';
 import { VintedMessageSettingsComponent } from '../vinted-message-settings/vinted-message-settings.component';
 import { VintedFavoriteSettingsComponent } from '../vinted-favorite-settings/vinted-favorite-settings.component';
 import { VintedSetupComponent } from '../vinted-setup/vinted-setup.component';
@@ -91,7 +90,6 @@ import { LockedFeatureBadgeComponent } from '../../../../shared/components/locke
     MarketplaceSyncProgressComponent,
     VintedFavoriteSettingsComponent,
     VintedMessageSettingsComponent,
-    VintedMessageSendSettingsComponent,
   ],
   templateUrl: './vinted-account-grid.component.html',
   styleUrl: './vinted-account-grid.component.scss',

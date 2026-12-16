@@ -1,5 +1,6 @@
 \set ON_ERROR_STOP on
 begin;
+\ir .generated/vinted_cloud_transport.sql.inc
 set local search_path=public,extensions;
 select no_plan();
 select has_table('public','marketplace_cloud_message_permissions','Cloud permissions are separate from read schedules');
@@ -29,7 +30,7 @@ select set_config('request.jwt.claim.sub','38500000-0000-4000-8000-000000000001'
 set local role authenticated;
 select is(public.marketplace_read_favorite_messages('38500000-0000-4000-8000-000000000011','38500000-0000-4000-8000-000000000021')->>'enabled','false','Cloud favorites disabled initially');
 select throws_ok($$select public.marketplace_save_favorite_messages('38500000-0000-4000-8000-000000000011','38500000-0000-4000-8000-000000000021',true,pg_temp.config(),0)$$,'42501',null,'Activation needs cloud send permission');
-select public.marketplace_approve_cloud_messages('38500000-0000-4000-8000-000000000011','38500000-0000-4000-8000-000000000021','123');
+select pg_temp.prepare_cloud_test_transport('38500000-0000-4000-8000-000000000011','38500000-0000-4000-8000-000000000021','123');
 select lives_ok($$select public.marketplace_save_favorite_messages('38500000-0000-4000-8000-000000000011','38500000-0000-4000-8000-000000000021',true,pg_temp.config(),0)$$,'Cloud favorites activate explicitly');
 select is(public.marketplace_read_favorite_messages('38500000-0000-4000-8000-000000000011','38500000-0000-4000-8000-000000000021')->>'active','true','Cloud settings bind exact send authorization');
 reset role;
@@ -148,7 +149,7 @@ select is((select paused_reason from public.marketplace_sync_schedules where con
 select ok((select retry_after>=clock_timestamp()+interval '14 minutes' from public.marketplace_sync_schedules where connection_id='38500000-0000-4000-8000-000000000021'),'Favorite rate limit has a durable waiting period');
 rollback to savepoint favorite_failure_case;
 set local role authenticated;
-select public.marketplace_revoke_cloud_messages('38500000-0000-4000-8000-000000000011','38500000-0000-4000-8000-000000000021',1);
+select pg_temp.expire_cloud_test_transport('38500000-0000-4000-8000-000000000011','38500000-0000-4000-8000-000000000021',1);
 select is(public.marketplace_read_favorite_messages('38500000-0000-4000-8000-000000000011','38500000-0000-4000-8000-000000000021')->>'enabled','false','Revocation explicitly disables cloud rules');
 reset role;
 select * from finish();

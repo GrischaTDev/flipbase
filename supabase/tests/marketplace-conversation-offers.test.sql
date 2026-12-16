@@ -1,5 +1,6 @@
 \set ON_ERROR_STOP on
 begin;
+\ir .generated/vinted_cloud_transport.sql.inc
 set local search_path=public,extensions;
 select no_plan();
 
@@ -255,7 +256,7 @@ rollback to savepoint available_chat;
 set local role authenticated;
 select is(pg_temp.offer_state(true)->>'canSend','false','Die Cloud erhält durch den Button keine implizite Sendefreigabe');
 select throws_ok($$select pg_temp.enqueue('42610000-0000-4000-8000-000000000064',1500,2000,'457',true)$$,'42501',null,'Ein Cloud-Auftrag benötigt explizite Senderechte');
-select public.marketplace_approve_cloud_messages('42610000-0000-4000-8000-000000000011','42610000-0000-4000-8000-000000000022','124');
+select pg_temp.prepare_cloud_test_transport('42610000-0000-4000-8000-000000000011','42610000-0000-4000-8000-000000000022','124');
 select is(pg_temp.offer_state(true)->>'canSend','true','Die bestätigte Cloudfreigabe wird übernommen');
 insert into conversation_offer_context select pg_temp.enqueue('42610000-0000-4000-8000-000000000064',1000,2000,'457',true);
 reset role;

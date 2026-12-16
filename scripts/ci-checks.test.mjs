@@ -21,7 +21,7 @@ const projectLock = JSON.parse(
   await readFile(new URL('../package-lock.json', import.meta.url), 'utf8'),
 );
 
-test('Workflowverträge und Push-Prüfung erhalten auch ohne Schemaänderung das vorhandene Zeitbudget', async () => {
+test('Nur Quality-Läufe mit Workflowverträgen erhalten Zeit für den Linter-Fallback', async () => {
   const workflow = await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
   const quality = workflow.split('  quality:')[1].split('  unit:')[0];
   const expression = quality.match(/timeout-minutes: \$\{\{ (.+) \}\}/u)?.[1];
@@ -29,7 +29,7 @@ test('Workflowverträge und Push-Prüfung erhalten auch ohne Schemaänderung das
   for (const [workflowRequired, push, marketplaceRequired, supabase, expected] of [
     ['true', 'true', 'false', 'false', 15],
     ['true', 'true', 'true', 'true', 15],
-    ['true', 'false', 'false', 'false', 10],
+    ['true', 'false', 'false', 'false', 15],
     ['false', 'true', 'false', 'false', 10],
     ['false', 'false', 'false', 'false', 10],
   ]) {
@@ -500,6 +500,40 @@ test('fehlende Browserzeiten sind nach Erfolg ein Fehler und verdecken keinen vo
     code: 'ENOENT',
   });
   await writeBrowserTimingSummary(path, { BROWSER_TEST_OUTCOME: 'failure' });
+});
+
+test('Quality lädt das Produktions-Nginx vor dem unveränderten Auslieferungstest', async () => {
+  const workflow = await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const quality = workflow
+    .split('  quality:')[1]
+    .split('      - name: Set up Deno for marketplace functions')[0];
+  const prepare = quality.split('      - name: Prepare production Nginx for workflow contracts')[1];
+  assert.ok(prepare, 'Der Runner muss das Nginx-Image vor dem Docker-Test laden.');
+  const [pull, contracts] = prepare.split('      - name: Check affected workflow contracts');
+  assert.match(
+    pull,
+    /workflow_required == 'true' && \(needs\.changes\.outputs\.workflow_script_tests == 'null' \|\| contains\(needs\.changes\.outputs\.workflow_script_tests, 'scripts\/deploy-script\.test\.mjs'\)\)/u,
+    'Sowohl die vollständige Suite als auch der explizit gewählte Nginx-Test benötigen das Image.',
+  );
+  assert.ok(pull.includes('mirror="mirror.gcr.io/library/$image"'));
+  assert.ok(pull.includes('image="$(sed -nE '));
+  assert.ok(pull.includes('docker tag "$mirror" "$image"'));
+  assert.ok(pull.includes('docker pull "$image"'));
+  assert.match(contracts, /node scripts\/ci-checks[.]mjs workflow/u);
+});
+
+test('Quality prüft Workflows auch bei einem Ausfall des Actionlint-Downloads', async () => {
+  const workflow = await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const lint = workflow
+    .split('      - name: Lint workflow files')[1]
+    .split('      - name: Test migration transactions')[0];
+  assert.ok(lint.includes('--max-time 25'));
+  assert.ok(lint.includes('sha256sum --check --strict'));
+  assert.ok(lint.includes('GOSUMDB=sum.golang.org'));
+  assert.ok(
+    lint.includes('go install "github.com/rhysd/actionlint/cmd/actionlint@v$ACTIONLINT_VERSION"'),
+  );
+  assert.ok(lint.includes('node scripts/ci-checks.mjs workflow-lint'));
 });
 
 test('CI verwendet den Minimalparser, getrennte Imagecaches und Laufzeitberichte auch bei Erfolg', async () => {

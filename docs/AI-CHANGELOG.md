@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-16 - Juna - Vinted-Nachrichten an die Kontoverbindung binden
+
+Die getrennte Versandoption verschwindet aus den Kontoeinstellungen. Der manuelle Chat verwendet die verifizierte Cloud- oder lokale Kontoverbindung. Unter Favoritennachrichten schließen Nutzer bei Bedarf einzelne Konten aus; verbundene und neu hinzugefügte Konten sind standardmäßig dabei. Beim Ausschalten stoppt Flipbase wartende automatische Nachrichten und Angebote dieses Kontos, ohne manuelle oder schon gestartete Versuche erneut auszuführen.
+
+Die lokale Variante benötigt Erweiterung 1.14.14, wenn der Legacy-Schalter zuvor aus war. Kontozuordnung, Kontosperren, Rollenprüfung und die separate Verhandlungsautomatik bleiben wirksam. Kein Versand an echte Testempfänger.
+
+In einer separaten lokalen Supabase-Testdatenbank mit allen Projektmigrationen bestanden 649 pgTAP-Prüfungen in elf Vinted-Testdateien.
+
 ## 2026-12-16 - Juna - Vinted-Löschen von Browserdiagnostik entkoppeln
 
 Der Löschpfad nutzt vorhandene Browserereignisse für die optionale Messung. Er wartet nicht mehr auf den Aufbau oder das Schließen einer separaten Diagnoseverbindung. Der Löschweg, die Kontoprüfung, der Schreibbeginn und die anschließende Bestätigung bleiben unverändert. Mit künstlichen Vinted-Antworten deckt ein Chromium-Test auch einen blockierten Diagnosekanal ab.

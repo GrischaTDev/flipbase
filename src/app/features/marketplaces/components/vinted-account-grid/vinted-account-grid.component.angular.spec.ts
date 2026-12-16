@@ -35,7 +35,6 @@ import { createMarketplaceFixtures } from '../../testing/marketplace-fixtures';
 import { MarketplaceAccountsComponent } from '../marketplace-accounts/marketplace-accounts.component';
 import { MarketplaceSyncProgressComponent } from '../marketplace-sync-progress/marketplace-sync-progress.component';
 import { VintedFavoriteSettingsComponent } from '../vinted-favorite-settings/vinted-favorite-settings.component';
-import { VintedMessageSendSettingsComponent } from '../vinted-message-send-settings/vinted-message-send-settings.component';
 import { VintedMessageSettingsComponent } from '../vinted-message-settings/vinted-message-settings.component';
 import { VintedAccountGridComponent } from './vinted-account-grid.component';
 
@@ -67,13 +66,6 @@ Component({
   template: '',
   inputs: ['account'],
 })(MessageSettingsStub);
-
-class MessageSendSettingsStub {}
-Component({
-  selector: 'app-vinted-message-send-settings',
-  template: '',
-  inputs: ['account'],
-})(MessageSendSettingsStub);
 
 const account = { ...createMarketplaceFixtures().connections[0], executionMode: 'local' as const };
 const accountList = signal<readonly MarketplaceConnection[]>([account]);
@@ -201,16 +193,10 @@ beforeEach(() => {
         MarketplaceAccountsComponent,
         VintedFavoriteSettingsComponent,
         VintedMessageSettingsComponent,
-        VintedMessageSendSettingsComponent,
       ],
     },
     add: {
-      imports: [
-        AccountManagementStub,
-        FavoriteSettingsStub,
-        MessageSettingsStub,
-        MessageSendSettingsStub,
-      ],
+      imports: [AccountManagementStub, FavoriteSettingsStub, MessageSettingsStub],
     },
   });
   TestBed.overrideComponent(VintedAccountGridComponent, {

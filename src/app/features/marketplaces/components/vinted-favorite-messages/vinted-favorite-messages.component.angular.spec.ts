@@ -94,7 +94,11 @@ beforeEach(() => {
       { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
       {
         provide: MarketplaceAccountStore,
-        useValue: { selectedConnection: account, canManage: signal(true) },
+        useValue: {
+          selectedConnection: account,
+          connections: signal([connection]),
+          canManage: signal(true),
+        },
       },
       { provide: VintedFavoriteMessageApiService, useValue: api },
     ],
@@ -120,6 +124,18 @@ describe('Favorite message form rendering', () => {
       },
     });
   });
+  it('shows connected accounts as included by default only when automatic replies are enabled', async () => {
+    const fixture = await render();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('[aria-label="Verbundene Konten"]')).toBeNull();
+    fixture.componentInstance.form.controls.enabled.setValue(true);
+    fixture.detectChanges();
+    const panel = element.querySelector<HTMLElement>('[aria-label="Verbundene Konten"]');
+    expect(panel).not.toBeNull();
+    expect(panel?.textContent).toContain('Konto A');
+    expect(panel?.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('true');
+  });
+
   it('submits through the single save button beside the title and keeps normal form submission working', async () => {
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;

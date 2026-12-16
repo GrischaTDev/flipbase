@@ -1,5 +1,6 @@
 \set ON_ERROR_STOP on
 begin;
+\ir .generated/vinted_cloud_transport.sql.inc
 set local search_path=public,extensions;
 select no_plan();
 select has_table('public','marketplace_cloud_message_permissions','Cloud permissions are separate from read schedules');
@@ -37,8 +38,8 @@ select set_config('request.jwt.claim.sub','36500000-0000-4000-8000-000000000001'
 set local role authenticated;
 select is(pg_temp.permission()->>'allowed','false','Cloud read connection does not imply send permission');
 select throws_ok($$select pg_temp.enqueue()$$,'42501',null,'No cloud send without explicit approval');
-select throws_ok($$select public.marketplace_approve_cloud_messages('36500000-0000-4000-8000-000000000011','36500000-0000-4000-8000-000000000021','999')$$,'42501',null,'Approval requires exact external account');
-select is(public.marketplace_approve_cloud_messages('36500000-0000-4000-8000-000000000011','36500000-0000-4000-8000-000000000021','123')->>'allowed','true','Explicit same-account approval');
+select throws_ok($$select pg_temp.prepare_cloud_test_transport('36500000-0000-4000-8000-000000000011','36500000-0000-4000-8000-000000000021','999')$$,'42501',null,'Approval requires exact external account');
+select is(pg_temp.prepare_cloud_test_transport('36500000-0000-4000-8000-000000000011','36500000-0000-4000-8000-000000000021','123')->>'allowed','true','Explicit same-account approval');
 select is(pg_temp.permission()->>'authorizationVersion','1','First permission generation');
 select lives_ok($$select pg_temp.enqueue()$$,'Cloud message queues with approved identity');
 select lives_ok($$select pg_temp.enqueue()$$,'Same request remains idempotent');
@@ -83,7 +84,7 @@ select lives_ok($$select public.marketplace_read_messages('36500000-0000-4000-80
 reset role;
 select is((select state from public.marketplace_local_message_outbox where request_id='36500000-0000-4000-8000-000000000042'),'cancelled','Unsent old-profile message is cancelled');
 set local role authenticated;
-select is(public.marketplace_approve_cloud_messages('36500000-0000-4000-8000-000000000011','36500000-0000-4000-8000-000000000021','123')->>'authorizationVersion','3','Replaced profile requires a fresh generation');
+select is(pg_temp.prepare_cloud_test_transport('36500000-0000-4000-8000-000000000011','36500000-0000-4000-8000-000000000021','123')->>'authorizationVersion','3','Replaced profile requires a fresh generation');
 select lives_ok($$select pg_temp.enqueue('36500000-0000-4000-8000-000000000043','Retry test')$$,'Freshly approved message queues');
 reset role;
 set local role service_role;

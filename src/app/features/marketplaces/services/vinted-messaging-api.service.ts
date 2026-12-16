@@ -92,26 +92,4 @@ export class VintedMessagingApiService {
       ),
     );
   }
-  async approveCloud(scope: AccountScope, externalAccountId: string) {
-    return parseMarketplaceMessagePermission(
-      resultOf(
-        await this.client.rpc('marketplace_approve_cloud_messages', {
-          p_workspace_id: scope.workspaceId,
-          p_connection_id: scope.connectionId,
-          p_expected_external_account_id: externalAccountId,
-        }),
-      ),
-    );
-  }
-  async revokeCloud(scope: AccountScope, authorizationVersion: number) {
-    return parseMarketplaceMessagePermission(
-      resultOf(
-        await this.client.rpc('marketplace_revoke_cloud_messages', {
-          p_workspace_id: scope.workspaceId,
-          p_connection_id: scope.connectionId,
-          p_authorization_version: authorizationVersion,
-        }),
-      ),
-    );
-  }
 }

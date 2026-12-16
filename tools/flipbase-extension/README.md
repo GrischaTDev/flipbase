@@ -1,6 +1,6 @@
 # Flipbase Listing-Assistent
 
-## Aktuelle Version 1.14.13
+## Aktuelle Version 1.14.14
 
 Bestätigte Vinted-Favoritenantworten ohne Angebot übermitteln jetzt auch die
 Chat-ID an Flipbase. Ein unterbrochener Versandbeleg wird ohne erneute
