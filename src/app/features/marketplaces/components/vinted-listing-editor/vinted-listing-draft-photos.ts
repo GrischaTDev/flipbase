@@ -147,10 +147,11 @@ export class VintedListingDraftPhotos {
   }
 
   setListingSourcePhotos(
-    photos: readonly Pick<ListingImageDraft, 'previewUrl' | 'fileName'>[],
+    photos: readonly Pick<ListingImageDraft, 'previewUrl' | 'fileName' | 'originalByteSize'>[],
   ): void {
     this.images.set(
-      photos.map(({ previewUrl, fileName }) => ({
+      photos.map(({ previewUrl, fileName, originalByteSize }) => ({
+        ...(originalByteSize === undefined ? {} : { originalByteSize }),
         key: crypto.randomUUID(),
         storagePath: null,
         file: null,

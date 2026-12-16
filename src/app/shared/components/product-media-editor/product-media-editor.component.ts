@@ -64,6 +64,7 @@ export class ProductMediaEditorComponent {
   readonly deleteIcon = LucideTrash2;
   readonly dragStartDelay = { touch: 200, mouse: 0 } as const;
   readonly images = input<readonly ProductImageDraft[]>([]);
+  readonly invalidImageKeys = input<ReadonlySet<string>>(new Set());
   readonly disabled = input(false);
   /** `false`: Es lassen sich keine neuen Bilder auswählen oder ablegen. */
   readonly canAdd = input(true);

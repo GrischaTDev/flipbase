@@ -45,6 +45,7 @@ export class VintedListingPhotoPreviewComponent {
   readonly showPhotoNavigation = input(true);
   readonly image = input<ListingImageDraft | null>(null);
   readonly images = input<readonly ListingImageDraft[]>([]);
+  readonly invalidImageKeys = input<ReadonlySet<string>>(new Set());
   readonly selectedIndex = input(0);
   readonly selectedIndexChange = output<number>();
   readonly options = input.required<VintedListingPhotoOptions>();

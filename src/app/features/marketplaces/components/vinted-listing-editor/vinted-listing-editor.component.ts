@@ -435,6 +435,8 @@ export class VintedListingEditorComponent {
       if (!this.checks.canStartPublication()) return;
       await this.drafts.save();
     }
+    // Bei übernommenen Fotos kann die Dateigröße erst nach dem Auflösen des Originals vorliegen.
+    if (this.checks.photoSizeError()) return;
     if (!this.checks.canPreparePublication()) {
       if (!this.session.error())
         this.session.error.set(

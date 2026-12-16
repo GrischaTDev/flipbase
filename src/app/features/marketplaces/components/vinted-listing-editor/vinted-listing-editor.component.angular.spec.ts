@@ -479,6 +479,58 @@ afterEach(() => {
   mockRenderVintedListingPhoto.mockImplementation(async () => btoa('rendered-preview'));
 });
 
+it('markiert ein zu großes Foto sofort, sperrt Publizieren und lässt Entwürfe speicherbar', async () => {
+  const f = setup({ workspaceId: 'workspace-a', connectionId: 'account-a' }, undefined, false, {
+    render: true,
+  });
+  await settle();
+  await publicationInput(f);
+  const normal = f.component.photos.images()[0]!;
+  const tooLarge = {
+    ...normal,
+    key: 'too-large',
+    file: new File([new Uint8Array(9_000_001)], 'gross.jpg', { type: 'image/jpeg' }),
+  };
+  f.component.photos.images.set([normal, tooLarge]);
+  f.fixture!.detectChanges();
+  const host = f.fixture!.nativeElement as HTMLElement;
+  const warning = host.querySelector('#vinted-draft-photos-error');
+  expect(warning?.textContent).toContain('9 MB pro Foto');
+  expect(warning?.textContent).not.toContain('Foto 2');
+  const media = host.querySelector('app-vinted-listing-media')!;
+  expect(media.compareDocumentPosition(warning!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const tiles = media.querySelectorAll('ol[aria-label="Produktbilder"] > li');
+  expect(tiles[0]?.classList.contains('outline-fb-critical')).toBe(false);
+  expect(tiles[1]?.classList.contains('outline-fb-critical')).toBe(true);
+  expect(host.querySelector<HTMLButtonElement>('[data-review-opener] button')?.disabled).toBe(true);
+  expect(f.component.checks.canSave()).toBe(true);
+  await f.component.openPublication();
+  expect(f.create).not.toHaveBeenCalled();
+  f.component.photos.images.set([normal]);
+  f.fixture!.detectChanges();
+  expect(host.querySelector('#vinted-draft-photos-error')).toBeNull();
+  expect(media.querySelector('li.outline-fb-critical')).toBeNull();
+  expect(host.querySelector<HTMLButtonElement>('[data-review-opener] button')?.disabled).toBe(
+    false,
+  );
+});
+
+it('sperrt ein Relisting bereits bei bekannter Größe des übernommenen Originalfotos', async () => {
+  const f = setup({}, localRelisting(), false, { render: true });
+  await settle();
+  f.component.photos.images.update((images) =>
+    images.map((image) => ({ ...image, originalByteSize: 9_000_001 })),
+  );
+  expect(f.component.checks.visibleFieldErrors()['photos']).toContain('9 MB pro Foto');
+  f.fixture!.detectChanges();
+  const host = f.fixture!.nativeElement as HTMLElement;
+  expect(
+    host.querySelector('app-vinted-listing-photo-preview .outline-fb-critical'),
+  ).not.toBeNull();
+  await f.component.submitRelisting();
+  expect(f.startRelisting).not.toHaveBeenCalled();
+});
+
 it('berechnet die Rabattvorschau mit dem aktuellen Verkaufspreis und übernimmt den Einzelrabatt in die Veröffentlichung', async () => {
   const f = setup({ workspaceId: 'workspace-a', connectionId: 'account-a' }, undefined, false, {
     render: true,
