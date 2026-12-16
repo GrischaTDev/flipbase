@@ -74,14 +74,6 @@ begin
   if v_state = any(string_to_array(tg_argv[2], ',')) then v_severity := 'error';
   elsif v_state = any(string_to_array(tg_argv[3], ',')) then v_severity := 'warning';
   else return null; end if;
-  -- Solange die automatische Nachprüfung eines neu gespeicherten Vinted-Inserats über Fotobelege
-  -- noch läuft, ist ein fehlendes Sofort-JSON kein Fehlerhinweis für das Admin-Protokoll.
-  if tg_table_name = 'marketplace_listing_jobs'
-    and v_state = 'outcome_unknown'
-    and v_new->>'error_code' = 'provider_unconfirmed_save_response'
-    and v_new->'provider_result' ? 'uploadedPhotoFolders' then
-    return null;
-  end if;
   if v_new ? 'workspace_id' then v_workspace := (v_new->>'workspace_id')::uuid; end if;
   if v_connection is not null and v_workspace is not null then
     if tg_argv[0] = 'kleinanzeigen' then
@@ -279,6 +271,9 @@ create policy "Betreiber empfangen Hinweise zum Fehlerprotokoll" on realtime.mes
     and (select public.is_platform_operator()));
 
 -- Liste für die Detailseite. Betreiber sehen zusätzlich, wem der Eintrag gehört.
+-- Vorläufige Speicherhinweise mit Fotobeleg bleiben ausgeblendet, solange die automatische
+-- Nachprüfung noch läuft (5 Min.) oder das Inserat bereits bestätigt wurde; läuft das Fenster
+-- ohne Bestätigung ab, erscheint der Hinweis automatisch im Protokoll.
 create or replace function public.platform_error_events_list(p_area text, p_before_id bigint default null, p_limit integer default 100)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 begin
@@ -289,10 +284,20 @@ begin
       'area',e.area,'message',e.message,'accountLabel',e.account_label,'workspaceName',w.name,'userEmail',u.email,'referenceId',e.reference_id,
       'detail',case when j.state in ('confirmed','cancelled') then e.detail || jsonb_build_object('current_state',j.state) else e.detail end)
       order by e.occurred_at desc, e.id desc)
-    from (select * from public.platform_error_events
-      where (p_area='all' or area=p_area) and (p_before_id is null or (occurred_at,id) < (select cursor_event.occurred_at,cursor_event.id from public.platform_error_events cursor_event where cursor_event.id=p_before_id))
-        and occurred_at >= now() - interval '30 days'
-      order by occurred_at desc, id desc limit least(greatest(coalesce(p_limit,100),1),200)) e
+    from (select ev.* from public.platform_error_events ev
+      left join public.marketplace_listing_jobs job on ev.source='marketplace_listing_jobs' and job.workspace_id=ev.workspace_id
+        and job.id=case when ev.reference_id ~ '^[0-9]{1,18}$' then ev.reference_id::bigint end
+      where (p_area='all' or ev.area=p_area) and (p_before_id is null or (ev.occurred_at,ev.id) < (select cursor_event.occurred_at,cursor_event.id from public.platform_error_events cursor_event where cursor_event.id=p_before_id))
+        and ev.occurred_at >= now() - interval '30 days'
+        and not (
+          ev.source='marketplace_listing_jobs'
+          and ev.code='provider_unconfirmed_save_response'
+          and (
+            job.state='confirmed'
+            or (job.state='outcome_unknown' and job.provider_result ? 'uploadedPhotoFolders' and ev.occurred_at > now() - interval '5 minutes')
+          )
+        )
+      order by ev.occurred_at desc, ev.id desc limit least(greatest(coalesce(p_limit,100),1),200)) e
     left join public.marketplace_listing_jobs j on e.source='marketplace_listing_jobs' and j.workspace_id=e.workspace_id
       and j.id=case when e.reference_id ~ '^[0-9]{1,18}$' then e.reference_id::bigint end
     left join public.workspaces w on w.id = e.workspace_id
@@ -312,11 +317,22 @@ begin
   if not public.is_platform_operator() then raise exception 'Kein Betreiberzugriff' using errcode = '42501'; end if;
   select seen_at into v_start from public.platform_error_reads where operator_id=auth.uid() and event_id is null;
   return coalesce((select jsonb_object_agg(s.area, jsonb_build_object('lastDay', s.last_day, 'errorsLastDay', s.errors_last_day, 'lastAt', s.last_at))
-    from (select area,
-        count(*) filter (where occurred_at > v_now - interval '24 hours') as last_day,
-        count(*) filter (where severity = 'error' and occurred_at > v_now - interval '24 hours') as errors_last_day,
-        max(occurred_at) as last_at
-      from public.platform_error_events group by area) s), '{}'::jsonb)
+    from (select e.area,
+        count(*) filter (where e.occurred_at > v_now - interval '24 hours') as last_day,
+        count(*) filter (where e.severity = 'error' and e.occurred_at > v_now - interval '24 hours') as errors_last_day,
+        max(e.occurred_at) as last_at
+      from public.platform_error_events e
+      left join public.marketplace_listing_jobs j on e.source='marketplace_listing_jobs' and j.workspace_id=e.workspace_id
+        and j.id=case when e.reference_id ~ '^[0-9]{1,18}$' then e.reference_id::bigint end
+      where not (
+        e.source='marketplace_listing_jobs'
+        and e.code='provider_unconfirmed_save_response'
+        and (
+          j.state='confirmed'
+          or (j.state='outcome_unknown' and j.provider_result ? 'uploadedPhotoFolders' and e.occurred_at > v_now - interval '5 minutes')
+        )
+      )
+      group by e.area) s), '{}'::jsonb)
     || jsonb_build_object('openApplications',(select count(*) from public.beta_applications where status='open'),
       'applicationsToday',(select count(*) from public.beta_applications where status='open'
         and created_at>=date_trunc('day',v_now,'Europe/Berlin')),
@@ -324,11 +340,34 @@ begin
       'newTickets',(select count(*) from public.support_tickets where status='new'),
       'checkedAt',v_now,
       'hours',coalesce((select jsonb_agg(jsonb_build_object('bucket',b.bucket,'errors',b.errors,'warnings',b.warnings))
-        from (select floor(extract(epoch from (v_now-occurred_at))/3600)::integer as bucket,
-          count(*) filter (where severity='error') as errors, count(*) filter (where severity='warning') as warnings
-          from public.platform_error_events where occurred_at>v_now-interval '24 hours' group by 1) b),'[]'::jsonb),
+        from (select floor(extract(epoch from (v_now-e.occurred_at))/3600)::integer as bucket,
+          count(*) filter (where e.severity='error') as errors, count(*) filter (where e.severity='warning') as warnings
+          from public.platform_error_events e
+          left join public.marketplace_listing_jobs j on e.source='marketplace_listing_jobs' and j.workspace_id=e.workspace_id
+            and j.id=case when e.reference_id ~ '^[0-9]{1,18}$' then e.reference_id::bigint end
+          where e.occurred_at>v_now-interval '24 hours'
+            and not (
+              e.source='marketplace_listing_jobs'
+              and e.code='provider_unconfirmed_save_response'
+              and (
+                j.state='confirmed'
+                or (j.state='outcome_unknown' and j.provider_result ? 'uploadedPhotoFolders' and e.occurred_at > v_now - interval '5 minutes')
+              )
+            )
+          group by 1) b),'[]'::jsonb),
       'unseenIds',coalesce((select jsonb_agg(e.id order by e.occurred_at desc,e.id desc)
-        from public.platform_error_events e where e.occurred_at>=v_start and e.occurred_at>=v_now-interval '30 days'
+        from public.platform_error_events e
+        left join public.marketplace_listing_jobs j on e.source='marketplace_listing_jobs' and j.workspace_id=e.workspace_id
+          and j.id=case when e.reference_id ~ '^[0-9]{1,18}$' then e.reference_id::bigint end
+        where e.occurred_at>=v_start and e.occurred_at>=v_now-interval '30 days'
+          and not (
+            e.source='marketplace_listing_jobs'
+            and e.code='provider_unconfirmed_save_response'
+            and (
+              j.state='confirmed'
+              or (j.state='outcome_unknown' and j.provider_result ? 'uploadedPhotoFolders' and e.occurred_at > v_now - interval '5 minutes')
+            )
+          )
           and not exists (select 1 from public.platform_error_reads r where r.operator_id=auth.uid() and r.event_id=e.id)),'[]'::jsonb));
 end;
 $$;

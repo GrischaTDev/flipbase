@@ -4,7 +4,7 @@
 
 1. **Hintergrund-Abbrüche (mobile PWA):** `MarketplaceFavoriteNotificationApiService` meldet abgebrochene Leseabrufe (`status === 0`) nicht mehr ans zentrale Admin-Protokoll, wenn der Tab/die PWA im Hintergrund liegt (`document.visibilityState === 'hidden'`).
 2. **Kontoanmeldefehler klar zugeordnet:** `MarketplaceBrowserTestStore` meldet fehlgeschlagene Vinted-Kontoanmeldungen nun gezielt als `vinted_account_login_failed` („Vinted-Kontoanmeldung fehlgeschlagen“ in `platform-error-log.ts`).
-3. **Keine vorzeitigen Inserat-Hinweise:** `platform_error_log_state_change` (`560_platform_error_log.sql` + Migration `20261216152000_skip_pending_listing_save_warning.sql`) protokolliert `provider_unconfirmed_save_response` nicht mehr als Hinweis, solange die automatische Nachprüfung über Fotobelege (`uploadedPhotoFolders`) noch läuft.
+3. **Keine vorzeitigen Inserat-Hinweise ohne Verlust bei Zeitablauf:** `platform_error_events_list` und `platform_error_events_summary` (`560_platform_error_log.sql` + Migration `20261216152000_skip_pending_listing_save_warning.sql`) blenden `provider_unconfirmed_save_response` leseseitig aus, solange die automatische Nachprüfung (`uploadedPhotoFolders`, 5 Min.) läuft oder das Inserat bestätigt wurde; läuft das Fenster ohne Bestätigung ab, erscheint der Hinweis automatisch im Protokoll.
 
 Geprüft wurden `npm run preflight` (SQL-Migrationen, Format, Lint, Typen, betroffene Tests und Angular-Build); PostgreSQL-Migrations- und Datenbanktests stehen in der GitHub-CI aus.
 
