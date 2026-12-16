@@ -277,3 +277,113 @@ test('Statusabfragen im Abo-Bereich lassen zwei aufeinanderfolgende Checkouts zu
     ]);
   }
 });
+
+test('Schnittstellenprüfung nutzt eigenen Gateway-Pfad, größere Antworten und 30er Rate-Limit', async () => {
+  const largePayload = JSON.stringify({
+    results: Array.from({ length: 160 }, (_, index) => ({
+      id: `endpoint-${index}`,
+      note: 'x'.repeat(160),
+    })),
+  });
+  assert.ok(Buffer.byteLength(largePayload) > 16384);
+  const backend = createServer((request, response) => {
+    if (request.method === 'OPTIONS') {
+      response
+        .writeHead(204, {
+          'Access-Control-Allow-Origin': request.headers.origin ?? '',
+          'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        })
+        .end();
+      return;
+    }
+    if (!request.headers.authorization) {
+      response
+        .writeHead(401, {
+          'Access-Control-Allow-Origin': request.headers.origin ?? '',
+          'Content-Type': 'application/json',
+        })
+        .end('{"error":"unauthorized"}');
+      return;
+    }
+    response
+      .writeHead(200, {
+        'Access-Control-Allow-Origin': request.headers.origin ?? '',
+        'Content-Type': 'application/json',
+      })
+      .end(largePayload);
+  });
+  await new Promise<void>((resolve) => backend.listen(0, '127.0.0.1', resolve));
+  const address = backend.address();
+  assert.ok(address && typeof address !== 'string');
+  const gateway = createPushGateway({
+    commit: 'a'.repeat(40),
+    upstream: `http://127.0.0.1:${address.port}`,
+  });
+  await new Promise<void>((resolve) => gateway.listen(0, '127.0.0.1', resolve));
+  const gatewayAddress = gateway.address();
+  assert.ok(gatewayAddress && typeof gatewayAddress !== 'string');
+  const url = `http://127.0.0.1:${gatewayAddress.port}/functions/v1/provider-interface-probe`;
+  const origin = 'https://app.flipbase.de';
+
+  try {
+    const preflight = await fetch(url, {
+      method: 'OPTIONS',
+      headers: { origin, 'Access-Control-Request-Method': 'POST' },
+    });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get('access-control-allow-origin'), origin);
+    assert.equal((await fetch(url)).status, 405);
+    assert.equal((await fetch(`${url}/extra`, { method: 'POST' })).status, 404);
+    assert.equal(
+      (await fetch(url, { method: 'POST', headers: { origin }, body: '{}' })).status,
+      401,
+    );
+
+    const authorized = await fetch(url, {
+      method: 'POST',
+      headers: {
+        origin,
+        Authorization: 'Bearer operator-session',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ action: 'probe_all' }),
+    });
+    assert.equal(authorized.status, 200);
+    assert.equal(authorized.headers.get('access-control-allow-origin'), origin);
+    assert.equal((await authorized.json()).results.length, 160);
+
+    for (let index = 2; index < 30; index++) {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          origin,
+          Authorization: 'Bearer operator-session',
+          'Content-Type': 'application/json',
+        },
+        body: '{}',
+      });
+      assert.equal(response.status, 200, `Request ${index + 1} sollte unter 30/min liegen`);
+    }
+    assert.equal(
+      (
+        await fetch(url, {
+          method: 'POST',
+          headers: {
+            origin,
+            Authorization: 'Bearer operator-session',
+            'Content-Type': 'application/json',
+          },
+          body: '{}',
+        })
+      ).status,
+      429,
+    );
+  } finally {
+    gateway.closeAllConnections();
+    backend.closeAllConnections();
+    await Promise.all([
+      new Promise((resolve) => gateway.close(resolve)),
+      new Promise((resolve) => backend.close(resolve)),
+    ]);
+  }
+});

@@ -48,6 +48,10 @@ const sources = {
   'push-revoke/handler.ts': 'supabase/functions/push-revoke/handler.ts',
   'ebay-order-observer/index.ts': 'supabase/functions/ebay-order-observer/index.ts',
   'ebay-order-observer/handler.ts': 'supabase/functions/ebay-order-observer/handler.ts',
+  'provider-interface-probe/index.ts': 'supabase/functions/provider-interface-probe/index.ts',
+  'provider-interface-probe/handler.ts': 'supabase/functions/provider-interface-probe/handler.ts',
+  'provider-interface-probe/endpoints.ts':
+    'supabase/functions/provider-interface-probe/endpoints.ts',
 };
 for (const name of [
   'ebay-api',

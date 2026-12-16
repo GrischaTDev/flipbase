@@ -37,6 +37,11 @@ export function createPushGateway(options: {
     count: 0,
     until: 0,
   };
+  const probeRequests = {
+    windows: new Map<string, { count: number; until: number }>(),
+    count: 0,
+    until: 0,
+  };
   function admit(client: string, scope: typeof general, perIp: number, total: number): boolean {
     const { windows } = scope;
     const now = Date.now();
@@ -94,6 +99,7 @@ export function createPushGateway(options: {
       contractRequest ||
       path === '/functions/v1/cloud-billing' ||
       path === '/functions/v1/cloud-billing/portal';
+    const providerInterfaceProbe = path === '/functions/v1/provider-interface-probe';
     const name =
       billing || partnerManagement || aiConnection
         ? path.slice('/functions/v1/'.length)
@@ -101,12 +107,15 @@ export function createPushGateway(options: {
           ? 'push-settings'
           : path === '/functions/v1/push-revoke'
             ? 'push-revoke'
-            : null;
+            : providerInterfaceProbe
+              ? 'provider-interface-probe'
+              : null;
     if (!name) {
       response.writeHead(404).end();
       return;
     }
-    if (aiConnection) request.socket.setTimeout(25000);
+    if (aiConnection || providerInterfaceProbe)
+      request.socket.setTimeout(providerInterfaceProbe ? 35000 : 25000);
     if (
       request.method !== 'POST' &&
       request.method !== 'OPTIONS' &&
@@ -160,8 +169,17 @@ export function createPushGateway(options: {
         request.method !== 'OPTIONS' &&
         !admit(
           client,
-          contractRequest ? contractRequests : billingStatus ? billingStatusRequests : general,
-          contractRequest ? 5 : (options.perIp ?? (aiConnection ? 60 : billingStatus ? 30 : 10)),
+          contractRequest
+            ? contractRequests
+            : billingStatus
+              ? billingStatusRequests
+              : providerInterfaceProbe
+                ? probeRequests
+                : general,
+          contractRequest
+            ? 5
+            : (options.perIp ??
+                (aiConnection ? 60 : billingStatus || providerInterfaceProbe ? 30 : 10)),
           contractRequest ? 30 : (options.global ?? 120),
         )
       ) {
@@ -203,7 +221,7 @@ export function createPushGateway(options: {
         method: request.method,
         headers,
         body: request.method === 'POST' ? body : undefined,
-        signal: AbortSignal.timeout(aiConnection ? 20000 : 10000),
+        signal: AbortSignal.timeout(providerInterfaceProbe ? 30000 : aiConnection ? 20000 : 10000),
         redirect: name === 'cloud-billing/portal' ? 'manual' : 'error',
       });
       const resultHeaders: Record<string, string> = { 'Cache-Control': 'no-store' };
@@ -223,7 +241,8 @@ export function createPushGateway(options: {
       }
       // Der Betreiberbericht enthält die Kontingente und Zahlungen aller Kunden.
       const partnerReport = partnerManagement && billingStatus && result.ok;
-      const responseLimit = aiConnection || partnerReport ? 16 * 1024 * 1024 : 16384;
+      const responseLimit =
+        aiConnection || partnerReport ? 16 * 1024 * 1024 : providerInterfaceProbe ? 262144 : 16384;
       const responseReader = result.body?.getReader();
       const responseChunks: Uint8Array[] = [];
       let responseBytes = 0;

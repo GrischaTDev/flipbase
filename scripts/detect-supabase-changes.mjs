@@ -157,6 +157,7 @@ export function pathsSelectPush(paths) {
           path.startsWith('supabase/functions/cloud-billing/') ||
           path.startsWith('supabase/functions/ai-connection/') ||
           path.startsWith('supabase/functions/ebay-order-observer/') ||
+          path.startsWith('supabase/functions/provider-interface-probe/') ||
           path.startsWith('supabase/functions/_shared/') ||
           /^supabase\/schemas\/47[012]_web_push_/u.test(path) ||
           [

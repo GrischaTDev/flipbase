@@ -116,6 +116,12 @@ supabase/functions/ai-connection/*
 !supabase/functions/ai-connection/image-validation.ts
 !supabase/functions/ai-connection/request-id.ts
 
+!supabase/functions/provider-interface-probe/
+supabase/functions/provider-interface-probe/*
+!supabase/functions/provider-interface-probe/index.ts
+!supabase/functions/provider-interface-probe/handler.ts
+!supabase/functions/provider-interface-probe/endpoints.ts
+
 # Gemini / AI
 .gemini
 .superpowers

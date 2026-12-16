@@ -90,6 +90,13 @@ try {
     'Kunden- und Partnerverwaltung prüft die Anmeldung über den Gateway',
   );
   assert.equal(partners.headers.get('access-control-allow-origin'), 'https://app.flipbase.de');
+  const probe = await post('provider-interface-probe', '192.0.2.4');
+  assert.equal(
+    probe.status,
+    401,
+    'Schnittstellenprüfung startet und prüft die Anmeldung über den Gateway',
+  );
+  assert.equal(probe.headers.get('access-control-allow-origin'), 'https://app.flipbase.de');
   docker(
     'exec',
     gateway,

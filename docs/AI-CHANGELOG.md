@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-16 - Juna - Live-Schnittstellenprüfung ins Produktions-Deployment einbinden
+
+Die Edge Function `provider-interface-probe` für die Live- und Web-Skript-Prüfungen unter **Server & System → Schnittstellen** wird nun automatisch über das versionierte Funktionspaket (`push-functions`), den isolierten Router, `flipbase-push-gateway` (30 Anfragen/min, 256 KB Antwortlimit, 30 s Timeout) und die `Caddyfile`-Route ausgeliefert. Die Auswahl- und CI-Prüfungen umfassen jetzt ebenfalls Typprüfung, Smoke-Prüfung und Tests für `provider-interface-probe`.
+
+Geprüft wurden das Funktionspaket (`package-push-functions.mjs`), `services/push-worker` (Build und Gateway-Tests), die Deno-Typ- und Funktionstests, die Deployment-/CI-Verträge sowie `preflight` (`format:check`, `lint`, `tsc`, betroffene Tests und Build); die containerisierten Linux-Smoke-Tests stehen mit dem CI-Lauf an.
+
 ## 2026-12-16 - Juna - Ordner-Dialog der Vinted-Mediathek ohne Seiten-Neuladen absenden
 
 Beim Bestätigen des Ordner-Dialogs (`#vinted-media-folder-form`) in der Vinted-Mediathek fehlte `[formGroup]="folderForm"` am `<form>`, sodass Angular das native Submit-Ereignis nicht abfing und der Browser die Seite neu lud, statt den Ordner anzulegen oder umzubenennen. Die Formulargruppe ist jetzt gebunden und ein Regressionstest prüft `defaultPrevented` beim Absenden sowie den `createFolder`-Aufruf.
