@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-16 - Juna - Statement-Timeout (57014) bei Inserat-Änderungszahlen behoben
+
+Die neue App-Diagnose zeigte für „Änderungszahlen konnten nicht vollständig geladen werden“ eindeutig `rpc=57014` (PostgreSQL Statement-Timeout). Ursache war, dass `marketplace_read_listing_metric_changes` im Gegensatz zu `marketplace_read_listing_statistics_overview` noch als `security invoker` lief, wodurch PostgreSQL die RLS-Policy `team_can_sell(workspace_id)` für jede einzelne gelesene Messzeile erneut auswertete — besonders bei Teammitgliedern und großen Konten lief die Abfrage dadurch regelmäßig ins 8-Sekunden-Limit.
+
+`marketplace_read_listing_metric_changes` wurde in Schema (`340_marketplace_listing_statistics.sql`) und transaktionaler Migration (`20261216140500_marketplace_listing_metric_changes_definer.sql`) auf `security definer` umgestellt; die explizite Rechte- und Kontoprüfung (`team_can_sell` + `p_workspace_id`/`p_connection_id`) am Funktionsanfang bleibt unverändert.
+
+Geprüft wurden `npm run preflight` (Format, Lint, Typen, SQL-Paket- und Migrationsprüfung); die Datenbank-CI-Tests stehen im PR aus.
+
 ## 2026-12-16 - Juna - App-Lese-Diagnose, Vinted-Farbabgleich nach Fotoupload und GHCR-Push-Retry
 
 1. **App-Lese-Diagnose:** Bei fehlgeschlagenen Abrufen von Versandwarteschlange (`vinted-messaging.store.ts`) und Inserat-Änderungszahlen (`marketplace-listing-statistics.store.ts`) meldet `AppErrorReportService.reportReadDiagnostic` nun datenfrei den technischen Fehlercode (HTTP-Status, RPC-Code, Fehlerklasse, Quelle bzw. Zeitraum) ans zentrale Admin-Fehlerprotokoll, inklusive lesbarer Bezeichnungen in `platform-error-log.ts`. `VintedMessagingApiService` reicht dafür `status` und `code` an `MarketplaceApiError` weiter.
