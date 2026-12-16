@@ -502,6 +502,21 @@ test('fehlende Browserzeiten sind nach Erfolg ein Fehler und verdecken keinen vo
   await writeBrowserTimingSummary(path, { BROWSER_TEST_OUTCOME: 'failure' });
 });
 
+test('Quality lädt das Produktions-Nginx vor dem unveränderten Auslieferungstest', async () => {
+  const workflow = await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const quality = workflow
+    .split('  quality:')[1]
+    .split('      - name: Set up Deno for marketplace functions')[0];
+  const prepare = quality.split('      - name: Prepare production Nginx for workflow contracts')[1];
+  assert.ok(prepare, 'Der Runner muss das Nginx-Image vor dem Docker-Test laden.');
+  const [pull, contracts] = prepare.split('      - name: Check affected workflow contracts');
+  assert.ok(pull.includes('mirror="mirror.gcr.io/library/$image"'));
+  assert.ok(pull.includes('image="$(sed -nE '));
+  assert.ok(pull.includes('docker tag "$mirror" "$image"'));
+  assert.ok(pull.includes('docker pull "$image"'));
+  assert.match(contracts, /node scripts\/ci-checks[.]mjs workflow/u);
+});
+
 test('CI verwendet den Minimalparser, getrennte Imagecaches und Laufzeitberichte auch bei Erfolg', async () => {
   const workflow = await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
   const changes = workflow.split('  changes:')[1].split('  documentation:')[0];
