@@ -141,8 +141,11 @@ using (extension = 'broadcast' and topic = (select realtime.topic()) and exists(
   select 1 from public.marketplace_connections c where realtime.messages.topic = 'workspace:' || c.workspace_id::text || ':marketplace_account:' || c.id::text and public.marketplace_can_manage(c.workspace_id)
 ));
 
+-- Security definer ist hier nötig: mit security invoker prüft die Lesepolicy das Recht für jede
+-- einzelne Messzeile und läuft bei großen Konten ins Statement-Timeout (57014). Die Funktion prüft
+-- das Recht einmal selbst und liest danach ausschließlich Zeilen des geprüften Workspace und Kontos.
 create or replace function public.marketplace_read_listing_metric_changes(p_workspace_id uuid, p_connection_id uuid, p_period_minutes integer default 5)
-returns jsonb language plpgsql stable security invoker set search_path = '' as $$
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare v_items jsonb;
 begin
   if not public.marketplace_can_manage(p_workspace_id) or not exists(select 1 from public.marketplace_connections where workspace_id = p_workspace_id and id = p_connection_id and marketplace = 'vinted') then

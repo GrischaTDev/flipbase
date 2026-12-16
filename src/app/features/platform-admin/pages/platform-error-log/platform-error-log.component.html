@@ -230,7 +230,7 @@
             </div>
             <p class="font-medium text-fb-text-primary">{{ event.diagnosis }}</p>
             <p class="text-xs text-fb-text-secondary">
-              @if (current.area === 'all') {
+              @if (current.area === 'all' && sourceLabel(event.source) !== event.areaLabel) {
                 {{ event.areaLabel }} ·
               }
               {{ sourceLabel(event.source) }} · {{ event.accountLabel ?? event.userEmail ?? '—' }}

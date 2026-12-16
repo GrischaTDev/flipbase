@@ -46,7 +46,7 @@ const SOURCE_LABELS: Readonly<Record<string, string>> = {
   kleinanzeigen_publication_jobs: 'Veröffentlichung',
   web_push_deliveries: 'Zustellung',
   sniper_runtime_status: 'Suchzyklus',
-  app: 'App',
+  app: 'Flipbase',
 };
 
 const CODE_LABELS: Readonly<Record<string, string>> = {
@@ -60,7 +60,7 @@ const CODE_LABELS: Readonly<Record<string, string>> = {
   favorite_reply_rejected: 'Vinted hat das Senden der Favoritennachricht abgelehnt',
   reply_not_allowed: 'Vinted erlaubt in diesem Gespräch keine Antwort',
   conversation_unconfirmed: 'Angelegtes Vinted-Gespräch konnte nicht eindeutig bestätigt werden',
-  visible_error: 'Fehlermeldung in der App',
+  visible_error: 'Fehlermeldung in Flipbase',
   exception: 'Unerwarteter Anwendungsfehler',
   vinted_message_queue_read_failed: 'Versandwarteschlange konnte nicht geladen werden',
   vinted_listing_statistics_read_failed: 'Änderungszahlen konnten nicht geladen werden',
