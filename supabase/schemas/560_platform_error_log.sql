@@ -74,6 +74,14 @@ begin
   if v_state = any(string_to_array(tg_argv[2], ',')) then v_severity := 'error';
   elsif v_state = any(string_to_array(tg_argv[3], ',')) then v_severity := 'warning';
   else return null; end if;
+  -- Solange die automatische Nachprüfung eines neu gespeicherten Vinted-Inserats über Fotobelege
+  -- noch läuft, ist ein fehlendes Sofort-JSON kein Fehlerhinweis für das Admin-Protokoll.
+  if tg_table_name = 'marketplace_listing_jobs'
+    and v_state = 'outcome_unknown'
+    and v_new->>'error_code' = 'provider_unconfirmed_save_response'
+    and v_new->'provider_result' ? 'uploadedPhotoFolders' then
+    return null;
+  end if;
   if v_new ? 'workspace_id' then v_workspace := (v_new->>'workspace_id')::uuid; end if;
   if v_connection is not null and v_workspace is not null then
     if tg_argv[0] = 'kleinanzeigen' then

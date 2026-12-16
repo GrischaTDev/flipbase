@@ -64,6 +64,7 @@ const CODE_LABELS: Readonly<Record<string, string>> = {
   exception: 'Unerwarteter Anwendungsfehler',
   vinted_message_queue_read_failed: 'Versandwarteschlange konnte nicht geladen werden',
   vinted_listing_statistics_read_failed: 'Änderungszahlen konnten nicht geladen werden',
+  vinted_account_login_failed: 'Vinted-Kontoanmeldung fehlgeschlagen',
   provider_unconfirmed_active_evidence:
     'Aktive Veröffentlichung auf Vinted noch nicht nachgewiesen',
   provider_unconfirmed_saved_form_match: 'Gespeichertes Vinted-Inserat weicht vom Auftrag ab',

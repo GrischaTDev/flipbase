@@ -1,4 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { AppErrorReportService } from '../../../core/services/app-error-report.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import { MarketplaceAccountStore } from './marketplace-account.store';
@@ -21,6 +22,7 @@ export { frameReloadDelaysAfterInputMs } from './marketplace-browser-session';
 export class MarketplaceBrowserTestStore {
   private readonly accounts = inject(MarketplaceAccountStore);
   private readonly auth = inject(AuthService);
+  private readonly errorReports = inject(AppErrorReportService);
   private readonly workspace = inject(WorkspaceService);
   private readonly api = inject(MarketplaceBrowserTestApiService);
   private readonly browser: MarketplaceBrowserSession = new MarketplaceBrowserSession(
@@ -206,11 +208,15 @@ export class MarketplaceBrowserTestStore {
         await this.browser
           .loadFrame(key, revision, active.scope, active.id, this.browser.currentToken())
           .catch(() => undefined);
-        this.browser.errorState.set({
-          key,
-          message:
-            'Das Vinted-Anmeldeformular konnte nicht automatisch bedient werden. Möglicherweise verlangt Vinted eine zusätzliche Prüfung. In der Browser-Ansicht unten kannst Du die Prüfung direkt bedienen.',
-        });
+        const message =
+          'Das Vinted-Anmeldeformular konnte nicht automatisch bedient werden. Möglicherweise verlangt Vinted eine zusätzliche Prüfung. In der Browser-Ansicht unten kannst Du die Prüfung direkt bedienen.';
+        this.browser.errorState.set({ key, message });
+        this.errorReports.reportReadDiagnostic(
+          'vinted_account_login_failed',
+          message,
+          null,
+          'reason=form_unavailable',
+        );
         return;
       }
       this.loginDeadline = Date.now() + 60_000;
@@ -224,12 +230,16 @@ export class MarketplaceBrowserTestStore {
       if (this.browser.isCurrent(key, revision)) this.loginKey.set(null);
       if (this.browser.isCurrent(key, revision) && !this.browser.handleConfirmedEnd(error, key)) {
         this.loginNeedsClose.set(key);
-        this.browser.errorState.set({
-          key,
-          message: confirmedByWorker
-            ? 'Dein Vinted-Konto wurde bestätigt, aber die Browsersitzung konnte nicht sicher beendet werden. Beende den Versuch.'
-            : 'Die Anmeldung ist nicht bestätigt. Deine Eingaben werden nicht automatisch erneut gesendet. Beende den Versuch, bevor Du Dich erneut anmeldest.',
-        });
+        const message = confirmedByWorker
+          ? 'Dein Vinted-Konto wurde bestätigt, aber die Browsersitzung konnte nicht sicher beendet werden. Beende den Versuch.'
+          : 'Die Anmeldung ist nicht bestätigt. Deine Eingaben werden nicht automatisch erneut gesendet. Beende den Versuch, bevor Du Dich erneut anmeldest.';
+        this.browser.errorState.set({ key, message });
+        this.errorReports.reportReadDiagnostic(
+          'vinted_account_login_failed',
+          message,
+          error,
+          confirmedByWorker ? 'stage=session_close' : 'stage=login_submit',
+        );
       }
     } finally {
       this.browser.finishAction(key, revision);
