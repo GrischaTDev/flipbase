@@ -6,6 +6,10 @@ Die Edge Function `provider-interface-probe` für die Live- und Web-Skript-Prüf
 
 Geprüft wurden das Funktionspaket (`package-push-functions.mjs`), `services/push-worker` (Build und Gateway-Tests), die Deno-Typ- und Funktionstests, die Deployment-/CI-Verträge sowie `preflight` (`format:check`, `lint`, `tsc`, betroffene Tests und Build); die containerisierten Linux-Smoke-Tests stehen mit dem CI-Lauf an.
 
+## 2026-12-16 - Juna - Ordner-Dialog der Vinted-Mediathek ohne Seiten-Neuladen absenden
+
+Beim Bestätigen des Ordner-Dialogs (`#vinted-media-folder-form`) in der Vinted-Mediathek fehlte `[formGroup]="folderForm"` am `<form>`, sodass Angular das native Submit-Ereignis nicht abfing und der Browser die Seite neu lud, statt den Ordner anzulegen oder umzubenennen. Die Formulargruppe ist jetzt gebunden und ein Regressionstest prüft `defaultPrevented` beim Absenden sowie den `createFolder`-Aufruf.
+
 ## 2026-12-15 - Juna - Cloud-Konten-Geschenke ohne IP-Vorrat prüfen
 
 In `public.grant_customer_extra` verhinderte die veraltete Prüfung gegen `public.account_beta_free_inventory()` das Verschenken weiterer Cloud-Konten, obwohl neue Cloud-Konten bei Bedarf eigene Proxy-IPs über `marketplace_cloud_ip_purchase` beziehen. Die Vergabe prüft jetzt wie bezahlte Zusatzkonten ausschließlich das aktive Abo, offene Paketwechsel und die Arbeitsplatzkapazität (`public.account_beta_checkout_capacity`, maximal 99.999 Plätze).

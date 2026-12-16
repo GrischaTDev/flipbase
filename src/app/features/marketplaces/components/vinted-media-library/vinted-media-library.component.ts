@@ -8,7 +8,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import {
   LucideArrowLeft,
@@ -132,6 +132,9 @@ export class VintedMediaLibraryComponent {
   protected readonly folderNameControl = new FormControl('', {
     nonNullable: true,
     validators: [Validators.required, Validators.maxLength(VINTED_MEDIA_FOLDER_NAME_MAX_LENGTH)],
+  });
+  protected readonly folderForm = new FormGroup({
+    name: this.folderNameControl,
   });
   protected readonly moveModalOpen = signal(false);
 

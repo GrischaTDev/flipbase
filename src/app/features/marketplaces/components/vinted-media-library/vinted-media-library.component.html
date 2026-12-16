@@ -367,7 +367,12 @@
     [hasFooter]="true"
     (closed)="closeFolderModal()"
   >
-    <form id="vinted-media-folder-form" class="space-y-3" (ngSubmit)="submitFolderModal()">
+    <form
+      id="vinted-media-folder-form"
+      [formGroup]="folderForm"
+      class="space-y-3"
+      (ngSubmit)="submitFolderModal()"
+    >
       <app-text-field
         label="Ordnername"
         placeholder="z. B. Flohmarkt Samstag"
