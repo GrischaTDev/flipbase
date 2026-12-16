@@ -1,3 +1,4 @@
+import type { VintedWardrobeAccountStatus } from './models/vinted-wardrobe-header';
 import {
   ChangeDetectionStrategy,
   DestroyRef,
@@ -9,9 +10,19 @@ import {
   untracked,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { VintedAccountHeaderComponent } from './components/vinted-account-header/vinted-account-header.component';
+import { RouteTabsComponent } from '../../shared/components/route-tabs/route-tabs.component';
 import { NgTemplateOutlet } from '@angular/common';
-import { LucideLogIn, LucideStore, LucideMessagesSquare, LucideSettings } from '@lucide/angular';
+import {
+  LucideImage,
+  LucideLayoutGrid,
+  LucideStar,
+  LucideLogIn,
+  LucideStore,
+  LucideMessagesSquare,
+  LucideSettings,
+} from '@lucide/angular';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { presentVintedLocalReadiness } from './models/vinted-local-readiness';
 import { NoticeBannerComponent } from '../../shared/components/notice-banner/notice-banner.component';
@@ -20,6 +31,7 @@ import { MarketplacePlatformIdentityComponent } from '../../shared/components/ma
 import { AuthService } from '../../core/services/auth.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { MarketplaceAccountStore } from './services/marketplace-account.store';
+import { VintedInboxUnreadCountLoader } from './services/vinted-inbox-unread-count-loader.service';
 import { MarketplaceApiService } from './services/marketplace-api.service';
 import { VintedCategoryFieldStore } from './services/vinted-category-field.store';
 import { vintedAccountListVersion } from './services/vinted-list-first-pages';
@@ -53,6 +65,9 @@ const vintedAccountViewRoutes = new Set([
   selector: 'app-vinted-workspace',
   imports: [
     RouterOutlet,
+    RouterLink,
+    VintedAccountHeaderComponent,
+    RouteTabsComponent,
     NgTemplateOutlet,
     ButtonComponent,
     VintedSetupComponent,
@@ -70,6 +85,7 @@ const vintedAccountViewRoutes = new Set([
     VintedLocalExtensionStore,
     VintedMessagingStore,
     VintedLocalRuntimeStore,
+    VintedInboxUnreadCountLoader,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0' },
@@ -78,8 +94,11 @@ export class VintedWorkspaceComponent {
   readonly store = inject(MarketplaceAccountStore);
   readonly local = inject(VintedLocalExtensionStore);
   readonly runtime = inject(VintedLocalRuntimeStore);
+  // Hält die Postfach-Zahl der Seitenleiste aktuell, solange die Arbeitsfläche offen ist.
+  readonly inboxUnreadCount = inject(VintedInboxUnreadCountLoader);
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
+  readonly teamSeller = computed(() => this.workspace.currentRole?.() === 'member');
   private readonly api = inject(MarketplaceApiService);
   private readonly extension = inject(VintedLocalExtensionBridge);
   private readonly accountView = inject(VintedAccountViewService);
@@ -90,6 +109,34 @@ export class VintedWorkspaceComponent {
   private readonly queryParams = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
   });
+  readonly accountTab = computed(() => {
+    switch (this.currentPath()) {
+      case '/marketplaces/vinted/overview':
+        return 'overview';
+      case '/marketplaces/vinted/profile':
+        return 'reviews';
+      default:
+        return null;
+    }
+  });
+  readonly accountTabs = computed(() => [
+    {
+      id: 'overview',
+      label: 'Übersicht',
+      path: '/marketplaces/vinted/overview',
+      icon: LucideLayoutGrid,
+    },
+    {
+      id: 'reviews',
+      label: 'Bewertungen',
+      path: '/marketplaces/vinted/profile',
+      icon: LucideStar,
+      count: this.viewingAllAccounts()
+        ? undefined
+        : (this.store.snapshot()?.profile?.feedbackCount ??
+          this.store.snapshot()?.profile?.feedbacks?.length),
+    },
+  ]);
   readonly showingAccounts = computed(() =>
     ['/marketplaces/vinted', '/marketplaces/vinted/accounts'].includes(
       this.currentUrl().split(/[?#]/)[0],
@@ -117,6 +164,7 @@ export class VintedWorkspaceComponent {
     ].includes(this.currentPath()),
   );
   readonly showingSettings = computed(() => this.currentPath() === '/marketplaces/vinted/settings');
+  readonly showingMedia = computed(() => this.currentPath() === '/marketplaces/vinted/media');
   readonly showingDraftList = computed(
     () => this.currentPath() === '/marketplaces/vinted/listing-drafts',
   );
@@ -126,6 +174,7 @@ export class VintedWorkspaceComponent {
   );
   readonly pageTitle = computed(() => {
     if (this.showingSettings()) return 'Vinted-Einstellungen';
+    if (this.showingMedia()) return 'Vinted-Mediathek';
     if (this.showingShippingLabels()) return 'Versandscheine';
     if (this.showingMessages()) return 'Nachrichten';
     if (this.showingListings()) return 'Kleiderschrank';
@@ -150,6 +199,7 @@ export class VintedWorkspaceComponent {
     () =>
       this.showingAccounts() ||
       this.showingSettings() ||
+      this.showingMedia() ||
       this.showingAutomations() ||
       this.showingSetup() ||
       this.showingLocalConnection() ||
@@ -160,9 +210,11 @@ export class VintedWorkspaceComponent {
   readonly pageIcon = computed(() =>
     this.showingSettings()
       ? LucideSettings
-      : this.showingMessages()
-        ? LucideMessagesSquare
-        : LucideStore,
+      : this.showingMedia()
+        ? LucideImage
+        : this.showingMessages()
+          ? LucideMessagesSquare
+          : LucideStore,
   );
   readonly loginIcon = LucideLogIn;
   readonly syncModalOpen = signal(false);
@@ -183,6 +235,22 @@ export class VintedWorkspaceComponent {
       notice.text !== this.store.mutationError()
       ? notice
       : null;
+  });
+  /** Der Kleiderschrank bringt Titel und Kontowerkzeuge selbst mit, sobald er angezeigt wird. */
+  readonly wardrobeOwnsHeader = computed(
+    () =>
+      this.showingListings() && (this.viewingAllAccounts() || !!this.store.selectedConnection()),
+  );
+  readonly wardrobeAccountStatus = computed<VintedWardrobeAccountStatus | null>(() => {
+    const account = this.store.selectedConnection();
+    if (!account || this.viewingAllAccounts()) return null;
+    const local = account.executionMode === 'local';
+    const status = local ? this.runtimeStatus() : (this.currentCloudHeaderState()?.status ?? null);
+    return {
+      problem: status && status.tone !== 'success' ? status : null,
+      intervalMinutes: local ? null : (this.currentCloudHeaderState()?.intervalMinutes ?? null),
+      syncedAt: account.lastSyncedAt ?? null,
+    };
   });
   readonly runtimeStatus = computed(() => {
     const account = this.store.selectedConnection();
@@ -282,10 +350,17 @@ export class VintedWorkspaceComponent {
       if (!this.showingLocalConnection()) {
         const account = this.store.selectedConnection();
         this.local.connection.set(account?.executionMode === 'local' ? account : null);
-        if (account?.executionMode === 'local') this.extension.checkInstallation();
+        if (
+          account?.executionMode === 'local' ||
+          (this.showingAccounts() &&
+            this.store.canManage() &&
+            this.store.connections().some((connection) => connection.executionMode === 'local'))
+        ) {
+          this.extension.checkInstallation();
+        }
       }
     });
-    // Hält den kombinierten Kleiderschrank in „Alle Konten“ wie beim Einzelkonto vorab bereit.
+    // Hält Kleiderschrank und Postfach in „Alle Konten“ wie beim Einzelkonto vorab bereit.
     effect(() => {
       const userId = this.auth.currentUser()?.id;
       const workspaceId = this.workspace.currentWorkspace()?.id;
@@ -296,35 +371,66 @@ export class VintedWorkspaceComponent {
         !this.store.canManage() ||
         !connections.length ||
         !this.accountView.showAllAccounts() ||
-        this.showingListings() ||
         typeof this.api.readVintedList !== 'function'
       )
         return;
-      const input = { kind: 'publication' as const, workspaceId };
-      const version = vintedAccountListVersion(userId, connections, input);
-      if (this.store.vintedListFirstPages.isFresh(version)) return;
-      untracked(() => {
-        void this.store.vintedListFirstPages
-          .loadFirstPage(version, () => this.api.readVintedList(input))
-          .catch(() => undefined);
-      });
+      const hasBannedAccount = connections.some(
+        (account) => account.accountBanned === true && account.status !== 'disconnected',
+      );
+      const targets = [
+        ...(this.showingListings()
+          ? []
+          : [
+              {
+                kind: 'publication' as const,
+                workspaceId,
+                ...(hasBannedAccount ? { includeBanned: false } : {}),
+              },
+            ]),
+        ...(this.showingMessages() ? [] : [{ kind: 'conversation' as const, workspaceId }]),
+      ];
+      for (const input of targets) {
+        const version = vintedAccountListVersion(userId, connections, input);
+        if (this.store.vintedListFirstPages.isFresh(version)) continue;
+        untracked(() => {
+          void this.store.vintedListFirstPages
+            .loadFirstPage(version, () => this.api.readVintedList(input))
+            .catch(() => undefined);
+        });
+      }
     });
-    // Konto-Kacheln und Bewertungslinks adressieren ihr Konto ausdrücklich.
+    // Die Übersicht verwendet einen adressierbaren Kontobereich, auch beim Zurückgehen.
     effect(() => {
       const path = this.currentPath();
-      const id = this.queryParams().get('connectionId');
+      const params = this.queryParams();
+      const id = params.get('connectionId');
       const connections = this.store.connections();
-      const selectsLinkedAccount =
-        path === '/marketplaces/vinted/overview' ||
-        (path === '/marketplaces/vinted/profile' && !this.viewingAllAccounts());
+      const overview = path === '/marketplaces/vinted/overview';
+      if (overview) {
+        if (!this.store.canManage()) return;
+        const selection = params.get('accountView');
+        if (
+          selection &&
+          (selection === VINTED_ALL_ACCOUNTS_OPTION ||
+            connections.some((account) => account.connectionId === selection))
+        ) {
+          untracked(() => void this.applyOverviewAccount(selection));
+          return;
+        }
+        if (!id && !selection && this.viewingAllAccounts() && connections.length) {
+          untracked(() => void this.navigateOverviewAccount(VINTED_ALL_ACCOUNTS_OPTION, true));
+          return;
+        }
+      }
       if (
-        !selectsLinkedAccount ||
+        !(overview || (path === '/marketplaces/vinted/profile' && !this.viewingAllAccounts())) ||
         !id ||
         !connections.some((account) => account.connectionId === id)
       )
         return;
       untracked(() => {
-        if (this.store.selectedConnection()?.connectionId !== id)
+        if (overview) void this.applyOverviewAccount(id);
+        else if (this.store.selectedConnection()?.connectionId !== id)
           void this.store.selectConnection(id);
         const destination = this.router.parseUrl(this.currentUrl());
         delete destination.queryParams['connectionId'];
@@ -352,6 +458,15 @@ export class VintedWorkspaceComponent {
     const currentUrl = this.currentUrl();
     const path = this.currentPath();
     const params = this.queryParams();
+    if (path === '/marketplaces/vinted/overview') {
+      if (!(await this.navigateOverviewAccount(connectionId))) return;
+      if (
+        this.currentPath() === path &&
+        this.store.selectedConnection()?.workspaceId === selectedWorkspaceId
+      )
+        await this.applyOverviewAccount(connectionId);
+      return;
+    }
     if (
       (path === '/marketplaces/vinted/sales' && params.has('saleId')) ||
       (path === '/marketplaces/vinted/messages' && params.has('conversationId')) ||
@@ -372,6 +487,26 @@ export class VintedWorkspaceComponent {
     if (this.allowsAllAccounts()) this.accountView.selectAccountView(allAccounts);
     if (allAccounts) return;
     await this.store.selectConnection(connectionId);
+  }
+
+  private navigateOverviewAccount(connectionId: string, replaceUrl = false): Promise<boolean> {
+    const destination = this.router.parseUrl(this.currentUrl());
+    delete destination.queryParams['connectionId'];
+    destination.queryParams['accountView'] = connectionId;
+    if (this.router.serializeUrl(destination) === this.router.url) return Promise.resolve(true);
+    return this.router.navigateByUrl(destination, { replaceUrl });
+  }
+
+  private applyOverviewAccount(connectionId: string): Promise<void> | void {
+    const allAccounts = connectionId === VINTED_ALL_ACCOUNTS_OPTION;
+    if (this.accountView.showAllAccounts() !== allAccounts)
+      this.accountView.selectAccountView(allAccounts);
+    if (
+      !allAccounts &&
+      (this.store.selectedConnection()?.connectionId !== connectionId ||
+        !this.store.hasExplicitConnectionSelection())
+    )
+      return this.store.selectConnection(connectionId);
   }
 
   async sync(): Promise<void> {

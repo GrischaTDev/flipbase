@@ -1,6 +1,7 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import type { AccountScope } from '../models/marketplace.models';
 import type { LocalMessageAttachment, LocalQueuedMessage } from '../models/marketplace-read.models';
+import { AppErrorReportService } from '../../../core/services/app-error-report.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import { MarketplaceAccountStore } from './marketplace-account.store';
@@ -15,6 +16,7 @@ export class VintedMessagingStore {
   private readonly local = inject(VintedLocalExtensionStore);
   private readonly bridge = inject(VintedLocalExtensionBridge);
   private readonly auth = inject(AuthService);
+  private readonly errorReports = inject(AppErrorReportService);
   private readonly workspace = inject(WorkspaceService);
   private readonly storedMessages = signal<readonly LocalQueuedMessage[]>([]);
   private readonly dismissedImageIds = signal<readonly string[]>([]);
@@ -66,6 +68,15 @@ export class VintedMessagingStore {
   readonly busy = computed(() => this.current() && this.sending());
   readonly error = computed(() => (this.current() ? (this.failure() ?? this.readFailure()) : null));
   readonly canSend = computed(() => this.context() !== null && this.canDispatch());
+  readonly localSendUpdateRequired = computed(
+    () =>
+      this.accounts.selectedConnection()?.executionMode === 'local' &&
+      this.local.hasValidBinding() &&
+      this.local.canUseBrowserProfile() &&
+      this.local.binding()?.messagesSend !== true &&
+      !this.local.connectionSendSupported(),
+  );
+
   readonly cloudSendAllowed = computed(
     () =>
       this.current() &&
@@ -79,6 +90,7 @@ export class VintedMessagingStore {
       ? typeof account.externalAccountId === 'string' &&
           /^[1-9][0-9]{0,31}$/.test(account.externalAccountId)
       : account.executionMode === 'local' &&
+          !this.localSendUpdateRequired() &&
           !this.local.busy() &&
           this.local.messagesAllowed() &&
           this.local.hasValidBinding() &&
@@ -189,11 +201,18 @@ export class VintedMessagingStore {
     const readRevision = ++this.readRevision;
     const activeRead = { context, revision };
     this.activeRead = activeRead;
+    let failedSource: 'messages' | 'permission' = 'messages';
     try {
       const [messages, permission] = await Promise.all([
-        this.api.read(scope, conversationId),
+        this.api.read(scope, conversationId).catch((error) => {
+          failedSource = 'messages';
+          throw error;
+        }),
         this.accounts.selectedConnection()?.executionMode === 'cloud'
-          ? this.api.readPermission(scope)
+          ? this.api.readPermission(scope).catch((error) => {
+              failedSource = 'permission';
+              throw error;
+            })
           : Promise.resolve(null),
       ]);
       if (
@@ -207,13 +226,20 @@ export class VintedMessagingStore {
         this.lastReadAt = Date.now();
         this.readFailure.set(null);
       }
-    } catch {
+    } catch (error) {
       if (
         this.matches(scope, conversationId) &&
         revision === this.revision &&
         readRevision === this.readRevision
-      )
+      ) {
         this.readFailure.set('Die Versandwarteschlange konnte nicht geladen werden.');
+        this.errorReports.reportReadDiagnostic(
+          'vinted_message_queue_read_failed',
+          'Die Versandwarteschlange konnte nicht geladen werden.',
+          error,
+          `source=${failedSource}`,
+        );
+      }
     } finally {
       if (this.activeRead === activeRead) this.activeRead = null;
     }
@@ -243,7 +269,7 @@ export class VintedMessagingStore {
     this.sending.set(true);
     this.failure.set(null);
     try {
-      if (!(await this.ensureSendPermission(scope, valid))) return false;
+      if (!(await this.verifyConnectedTransport(scope, valid))) return false;
       if (!valid() || !this.canDispatch()) return false;
       // Nach verlorener HTTP-Bestätigung bleibt dieselbe Nutzereingabe dieselbe Anfrage.
       const fingerprint = JSON.stringify([context, text, attachment]);
@@ -296,7 +322,7 @@ export class VintedMessagingStore {
     this.sending.set(true);
     this.failure.set(null);
     try {
-      if (!(await this.ensureSendPermission(scope, valid))) return false;
+      if (!(await this.verifyConnectedTransport(scope, valid))) return false;
       if (!valid() || !this.canDispatch()) return false;
       const queued = await this.api.retry(scope, conversationId, messageId, confirmedUnknown);
       if (!valid()) return false;
@@ -344,55 +370,18 @@ export class VintedMessagingStore {
       .catch(() => undefined);
   }
 
-  private async ensureSendPermission(
+  private async verifyConnectedTransport(
     scope: AccountScope,
     isCurrent: () => boolean,
   ): Promise<boolean> {
     const account = this.accounts.selectedConnection();
     if (account?.executionMode === 'cloud') {
-      const identity = account.externalAccountId;
-      if (!identity) return false;
+      if (!account.externalAccountId) return false;
       const permission = await this.api.readPermission(scope);
       if (!isCurrent() || permission.executionMode !== 'cloud') return false;
       this.cloudPermission.set(permission);
-      if (permission.allowed) return true;
-      const approved = await this.api.approveCloud(scope, identity);
-      if (isCurrent() && approved.executionMode === 'cloud') this.cloudPermission.set(approved);
-      return isCurrent() && approved.executionMode === 'cloud' && approved.allowed;
-    }
-    if (!this.local.binding()?.messagesSend) {
-      if (!isCurrent()) return false;
-      if (!(await this.local.approveSend()) || !isCurrent()) return false;
+      return permission.allowed;
     }
     return isCurrent() && this.local.hasValidBinding() && this.local.canUseBrowserProfile();
-  }
-  async revokeCloudSend(): Promise<void> {
-    const account = this.accounts.selectedConnection();
-    const permission = this.cloudPermission();
-    const context = this.context();
-    if (
-      !context ||
-      !account ||
-      account.executionMode !== 'cloud' ||
-      !permission?.allowed ||
-      this.sending()
-    )
-      return;
-    const revision = this.revision;
-    const isCurrent = () =>
-      context === this.context() && revision === this.revision && !this.destroyed;
-    this.sending.set(true);
-    this.failure.set(null);
-    try {
-      const revoked = await this.api.revokeCloud(account, permission.authorizationVersion);
-      if (isCurrent()) this.cloudPermission.set(revoked);
-    } catch {
-      if (isCurrent())
-        this.failure.set(
-          'Die Versandfreigabe konnte nicht widerrufen werden. Aktualisiere den Versandstatus und versuche es erneut.',
-        );
-    } finally {
-      if (isCurrent()) this.sending.set(false);
-    }
   }
 }

@@ -21,6 +21,12 @@ export const VINTED_WORKSPACE_MAIN_LINKS: readonly VintedNavigationItem[] = [
     ariaLabel: 'Vinted-Einstellungen',
     icon: 'settings',
   },
+  {
+    path: '/marketplaces/vinted/media',
+    label: 'Mediathek',
+    ariaLabel: 'Vinted-Mediathek',
+    icon: 'image',
+  },
 ];
 
 export const VINTED_WORKSPACE_NAVIGATION_GROUPS: readonly VintedNavigationGroup[] = [
@@ -37,7 +43,6 @@ export const VINTED_WORKSPACE_NAVIGATION_GROUPS: readonly VintedNavigationGroup[
       { path: '/marketplaces/vinted/listing-drafts', label: 'Entwürfe', icon: 'bookOpen' },
       { path: '/marketplaces/vinted/statistics', label: 'Statistik', icon: 'barChart' },
       { path: '/marketplaces/vinted/activity', label: 'Verlauf', icon: 'bookOpen' },
-      { path: '/marketplaces/vinted/profile', label: 'Profil', icon: 'store' },
     ],
   },
   {
@@ -56,6 +61,14 @@ export const VINTED_WORKSPACE_NAVIGATION_GROUPS: readonly VintedNavigationGroup[
       },
     ],
   },
+  {
+    id: 'feed',
+    label: 'Feed',
+    items: [
+      { path: '/marketplaces/vinted/feed', label: 'Feed', icon: 'bot' },
+      { path: '/marketplaces/vinted/feed/favorites', label: 'Favoriten', icon: 'bookOpen' },
+    ],
+  },
 ];
 
 export const VINTED_WORKSPACE_NAVIGATION: readonly VintedNavigationItem[] = [
@@ -70,6 +83,7 @@ export function isVintedWorkspaceRoute(url: string): boolean {
 
 export function isVintedNavigationActive(path: string, url: string): boolean {
   const currentPath = url.split(/[?#]/)[0];
+  if (path === '/marketplaces/vinted/feed') return currentPath === path;
   if (
     path === '/marketplaces/vinted/listings' &&
     currentPath === '/marketplaces/vinted/listings/new'
@@ -77,6 +91,7 @@ export function isVintedNavigationActive(path: string, url: string): boolean {
     return false;
   return (
     currentPath === path ||
+    (path === '/marketplaces/vinted/overview' && currentPath === '/marketplaces/vinted/profile') ||
     currentPath.startsWith(`${path}/`) ||
     (path === '/marketplaces/vinted/accounts' && currentPath === '/marketplaces/vinted')
   );

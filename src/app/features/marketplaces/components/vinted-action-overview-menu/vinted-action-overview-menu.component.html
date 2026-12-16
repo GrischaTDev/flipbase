@@ -1,14 +1,10 @@
-@if (
-  store.enabled() ||
-  kleinanzeigen.entries().length ||
-  listingOperations.entries().length ||
-  accountActions.entries().length ||
-  accountActions.error()
-) {
+@if (visible()) {
   <span class="relative inline-flex">
     <app-button
       data-action-overview-trigger
       [attr.data-action-overview-spinner]="hasRunning() ? '' : null"
+      variant="ghost"
+      shape="circle"
       size="search"
       [icon]="hasRunning() ? runningIcon : queueIcon"
       [iconOnly]="true"
@@ -40,7 +36,7 @@
     } @else if (count()) {
       <span
         aria-hidden="true"
-        class="pointer-events-none absolute -right-1 -top-1 flex min-w-4 items-center justify-center rounded-full bg-fb-primary px-1 text-[10px] font-semibold text-fb-on-accent"
+        class="pointer-events-none absolute -right-1 -top-1 flex min-w-4 items-center justify-center rounded-full bg-fb-primary px-1 text-micro font-semibold text-fb-on-accent"
         >{{ count() }}</span
       >
     }
@@ -56,6 +52,16 @@
       [closeOnBackdrop]="true"
       (closed)="close()"
     >
+      <app-button
+        header-actions
+        [class.invisible]="tab() !== 'past'"
+        variant="ghost"
+        size="slim"
+        [icon]="clearIcon"
+        [disabled]="tab() !== 'past' || !clearablePast().length"
+        (clicked)="clearHistory()"
+        >Verlauf leeren</app-button
+      >
       <app-segmented-tabs
         label="Aktionen anzeigen"
         idPrefix="action-overview"
@@ -84,7 +90,7 @@
                 >
                   <span
                     data-queue-number
-                    class="mt-4 flex size-6 shrink-0 items-center justify-center rounded-full border border-fb-border bg-fb-surface text-[11px] font-semibold tabular-nums text-fb-text-secondary"
+                    class="mt-4 flex size-6 shrink-0 items-center justify-center rounded-full border border-fb-border bg-fb-surface text-caption font-semibold tabular-nums text-fb-text-secondary"
                     ><span class="sr-only">Position </span>{{ queued.position }}</span
                   >
                   <div class="min-w-0 flex-1">
@@ -97,7 +103,7 @@
               }
             </ol>
           } @else if (store.loading() && !store.loaded()) {
-            <p role="status" class="flex items-center gap-2 text-[13px] text-fb-text-secondary">
+            <p role="status" class="flex items-center gap-2 text-body text-fb-text-secondary">
               <app-loading-indicator /> Aktionen werden geladen …
             </p>
           } @else {
@@ -107,7 +113,7 @@
               class="flex flex-col items-center gap-3 py-10 text-center"
             >
               <app-action-status-indicator state="success" size="large" />
-              <p class="text-[13px] font-medium text-fb-text-primary">Alles erledigt</p>
+              <p class="text-body font-medium text-fb-text-primary">Alles erledigt</p>
             </div>
           }
         } @else {
@@ -123,8 +129,8 @@
               }
             </ul>
           } @else {
-            <p role="status" class="py-10 text-center text-[13px] text-fb-text-secondary">
-              Noch keine abgeschlossenen Aktionen
+            <p role="status" class="py-10 text-center text-body text-fb-text-secondary">
+              Keine abgeschlossenen Aktionen
             </p>
           }
         }
@@ -147,7 +153,7 @@
           [imageUrl]="entry.action.imageUrl"
         />
         <div class="min-w-0 flex-1">
-          <p class="text-[13px] font-medium leading-5 text-fb-text-primary">
+          <p class="text-body font-medium leading-5 text-fb-text-primary">
             {{ accountActionTitle(entry.action.kind) }}
           </p>
           @if (entry.action.title) {
@@ -161,7 +167,7 @@
           </p>
           <time
             data-action-time
-            class="block text-[11px] leading-5 tabular-nums text-fb-text-secondary"
+            class="block text-caption leading-5 tabular-nums text-fb-text-secondary"
             [attr.datetime]="entry.reconciliation?.updatedAt ?? entry.action.updatedAt"
             >{{
               entry.reconciliation?.updatedAt ?? entry.action.updatedAt | date: 'dd.MM.yyyy, HH:mm'
@@ -231,7 +237,7 @@
       <div class="flex min-w-0 items-start gap-3">
         <app-action-status-thumbnail [state]="action.state" [imageUrl]="action.imageUrl" />
         <div class="min-w-0 flex-1">
-          <p class="text-[13px] font-medium leading-5 text-fb-text-primary">
+          <p class="text-body font-medium leading-5 text-fb-text-primary">
             {{ listingOperations.label(action.kind) }}
           </p>
           <p class="truncate text-xs leading-5 text-fb-text-secondary">{{ action.title }}</p>
@@ -240,7 +246,7 @@
           </p>
           <time
             data-action-time
-            class="block text-[11px] leading-5 tabular-nums text-fb-text-secondary"
+            class="block text-caption leading-5 tabular-nums text-fb-text-secondary"
             [attr.datetime]="action.updatedAt"
             >{{ action.updatedAt | date: 'dd.MM.yyyy, HH:mm' }}</time
           >
@@ -268,6 +274,7 @@
     }
     @case ('listing') {
       <app-vinted-listing-action-overview
+        (resumed)="close(false)"
         [entry]="item.entry"
         [coverUrl]="coverUrl(item.entry.job.coverStoragePath)"
       />
@@ -286,7 +293,7 @@
               class="size-4 shrink-0 object-contain"
             />{{ action.accountName }}
           </p>
-          <p class="break-words text-[13px] font-medium leading-5 text-fb-text-primary">
+          <p class="break-words text-body font-medium leading-5 text-fb-text-primary">
             {{ action.title }}
           </p>
           <p role="status" class="text-xs leading-5 text-fb-text-secondary">
@@ -294,7 +301,7 @@
           </p>
           <time
             data-action-time
-            class="block text-[11px] leading-5 tabular-nums text-fb-text-secondary"
+            class="block text-caption leading-5 tabular-nums text-fb-text-secondary"
             [attr.datetime]="action.updatedAt"
             >{{ action.updatedAt | date: 'dd.MM.yyyy, HH:mm' }}</time
           >

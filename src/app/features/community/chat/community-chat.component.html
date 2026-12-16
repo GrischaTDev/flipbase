@@ -1,0 +1,353 @@
+@let data = page();
+<app-card
+  variant="section"
+  padding="none"
+  contentLayout="fill"
+  role="region"
+  class="relative min-h-0 min-w-0"
+  aria-label="Live-Chat"
+>
+  @if (pending()) {
+    <div class="absolute inset-x-0 top-0 z-10 h-0.5 bg-fb-brand-strong" role="status">
+      <span class="sr-only">Chat wird geladen</span>
+    </div>
+  }
+  @if (failure()) {
+    <div class="m-auto flex min-w-0 flex-col items-center gap-3 p-5 text-center">
+      <p role="alert" class="break-words text-sm text-fb-critical">{{ failure() }}</p>
+      <app-button (clicked)="load()">Erneut versuchen</app-button>
+      @if (peer()) {
+        <app-button [icon]="icons.back" (clicked)="switchTo(null)">Allgemein</app-button>
+      }
+    </div>
+  } @else if (data) {
+    @if (data.access !== 'paid') {
+      <div class="m-auto flex min-h-0 flex-col items-center gap-3 overflow-y-auto p-5 text-center">
+        @if (data.access === 'banned') {
+          <h2 class="text-lg font-semibold">Vom Chat ausgeschlossen</h2>
+          @if (data.restriction; as restriction) {
+            <p class="text-sm text-fb-text-secondary wrap-anywhere">
+              M-{{ restriction.caseId }} · {{ restriction.reason }}
+            </p>
+          }
+        } @else {
+          <h2 class="text-lg font-semibold">Live-Chat mit bezahltem Abo</h2>
+        }
+        <app-button variant="primary" [icon]="icons.support" (clicked)="openSupport.emit()"
+          >Zum privaten Support</app-button
+        >
+      </div>
+    } @else {
+      <header
+        class="flex shrink-0 flex-wrap items-center justify-between gap-1 border-b border-fb-border-subtle px-2 py-2 sm:px-5 sm:py-4"
+      >
+        <div class="flex min-w-0 flex-1 items-center gap-2">
+          @if (peer()) {
+            <app-button
+              variant="ghost"
+              [icon]="icons.back"
+              [iconOnly]="true"
+              ariaLabel="Zurück zu Allgemein"
+              (clicked)="switchTo(null)"
+            />
+            <h2 class="truncate text-sm font-semibold sm:text-base">{{ data.peer?.name }}</h2>
+            @if (data.peer?.badge; as badge) {
+              <app-community-role-badge [badge]="badge" />
+            }
+            <app-badge tone="info" size="sm">Privat</app-badge>
+          } @else {
+            <span class="hidden size-8 shrink-0 place-items-center rounded-lg bg-fb-well sm:grid">
+              <svg [lucideIcon]="icons.hash" class="size-5" aria-hidden="true"></svg>
+            </span>
+            <h2 class="text-sm font-semibold sm:text-base">Allgemein</h2>
+            <app-badge tone="success" size="sm" class="shrink-0">
+              <span aria-hidden="true" class="size-1.75 shrink-0 rounded-full bg-current"></span
+              >Live
+            </app-badge>
+          }
+        </div>
+        @if (!admin()) {
+          <app-button
+            class="xl:hidden"
+            ariaLabel="Chats öffnen"
+            [icon]="icons.chats"
+            [iconOnly]="!!peer()"
+            (clicked)="modal.set('contacts')"
+            ><span class="max-[360px]:hidden"
+              >Chats
+              @if (unread()) {
+                ({{ unread() }})
+              }
+            </span>
+          </app-button>
+        }
+        @if (!peer()) {
+          <app-button [icon]="icons.shield" ariaLabel="Chatregeln" (clicked)="modal.set('rules')"
+            ><span class="max-sm:hidden">Chatregeln</span></app-button
+          >
+        } @else if (data.direct; as contactState) {
+          @if (
+            contactState.status !== 'incoming' &&
+            !contactState.blocked &&
+            contactState.status !== 'unavailable'
+          ) {
+            <app-button
+              variant="ghost"
+              [icon]="icons.ban"
+              [iconOnly]="true"
+              ariaLabel="Blockieren"
+              title="Blockieren"
+              [disabled]="saving()"
+              (clicked)="contact('block')"
+            />
+          }
+        }
+      </header>
+      <div
+        #log
+        role="log"
+        tabindex="0"
+        [attr.aria-label]="peer() ? 'Privater Chat mit ' + data.peer?.name : 'Allgemeiner Chat'"
+        (scroll)="acknowledge()"
+        class="min-h-0 flex-1 overflow-y-auto overscroll-contain py-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-brand-strong"
+      >
+        @if (data.hasOlder) {
+          <div class="flex justify-center p-2">
+            <app-button [disabled]="pending()" (clicked)="load({ beforeId: data.messages[0].id })"
+              >Ältere Nachrichten</app-button
+            >
+          </div>
+        }
+        @for (message of data.messages; track message.id; let i = $index) {
+          @if (
+            i === 0 ||
+            (message.createdAt | date: 'dd.MM.yyyy') !==
+              (data.messages[i - 1].createdAt | date: 'dd.MM.yyyy')
+          ) {
+            <div
+              class="flex items-center gap-3 px-5 py-1 text-center text-caption font-medium text-fb-text-muted"
+            >
+              <span class="h-px flex-1 bg-fb-border-subtle"></span>
+              <time [attr.datetime]="message.createdAt">{{
+                message.createdAt | date: 'dd.MM.yyyy'
+              }}</time>
+              <span class="h-px flex-1 bg-fb-border-subtle"></span>
+            </div>
+          }
+          <app-chat-message
+            [class.bg-fb-well]="message.id === highlight()"
+            [message]="message"
+            [admin]="admin()"
+            [mine]="message.author.id === owner()"
+            [replyAllowed]="!peer() && writable()"
+            (menu)="menu.set($event)"
+            (action)="messageAction(message, $event)"
+          />
+        } @empty {
+          <p class="px-4 py-8 text-center text-sm text-fb-text-muted">
+            {{
+              data.direct?.status === 'new' ? 'Neue Nachrichtenanfrage' : 'Noch keine Nachrichten'
+            }}
+          </p>
+        }
+        @if (data.hasNewer) {
+          <div class="flex justify-center p-2">
+            <app-button
+              [disabled]="pending()"
+              (clicked)="load({ afterId: data.messages[data.messages.length - 1].id }, 'first')"
+              >Neuere Nachrichten</app-button
+            >
+          </div>
+        }
+      </div>
+      @if (below() || data.hasNewer) {
+        <div class="relative z-10 flex justify-center">
+          <app-button
+            class="absolute bottom-1 shadow-sm"
+            variant="primary"
+            [icon]="icons.down"
+            (clicked)="load()"
+            >Zu den neuesten Nachrichten</app-button
+          >
+        </div>
+      }
+      @if (data.restriction; as restriction) {
+        <div
+          class="flex flex-wrap items-center justify-between gap-2 border-t border-fb-border-subtle px-4 py-2"
+        >
+          <app-badge tone="caution">
+            @if (restriction.kind === 'mute') {
+              Stumm bis {{ restriction.endsAt | date: 'dd.MM.yyyy HH:mm' }}
+            } @else {
+              Verwarnung
+            }
+          </app-badge>
+          <app-button variant="plain" (clicked)="modal.set('restriction')">Details</app-button>
+        </div>
+      }
+      @if (canSend()) {
+        <app-chat-composer
+          [draft]="draft()"
+          [peer]="data.peer"
+          [people]="data.people"
+          [request]="data.direct?.status === 'new'"
+          [busy]="saving()"
+          (changed)="draft.set($event)"
+          (submitMessage)="send()"
+        />
+      } @else if (data.direct; as directState) {
+        <div
+          class="flex flex-wrap items-center justify-end gap-2 border-t border-fb-border-subtle p-3"
+        >
+          @if (directState.blocked) {
+            <app-badge>Blockiert</app-badge>
+            <app-button [disabled]="saving()" (clicked)="contact('unblock')">Freigeben</app-button>
+          } @else {
+            @switch (directState.status) {
+              @case ('incoming') {
+                <app-button [icon]="icons.ban" [disabled]="saving()" (clicked)="contact('block')"
+                  >Blockieren</app-button
+                >
+                <app-button [disabled]="saving()" (clicked)="contact('decline')"
+                  >Ablehnen</app-button
+                >
+                <app-button
+                  variant="primary"
+                  [icon]="icons.check"
+                  [disabled]="saving() || !writable()"
+                  (clicked)="contact('accept')"
+                  >Annehmen</app-button
+                >
+              }
+              @case ('outgoing') {
+                <app-badge tone="info">Anfrage gesendet</app-badge>
+              }
+              @case ('declined') {
+                <app-badge>Anfrage beendet</app-badge>
+              }
+              @case ('unavailable') {
+                <app-badge>Kontakt nicht verfügbar</app-badge>
+              }
+            }
+          }
+        </div>
+      }
+    }
+  }
+</app-card>
+<aside
+  aria-label="Unterhaltungen und Ideen"
+  class="hidden min-h-0 flex-col gap-4 overflow-y-auto xl:flex"
+>
+  @if (data && data.access === 'paid' && !admin()) {
+    <app-card variant="section" padding="sm" contentLayout="fill" class="max-h-[55%] shrink-0">
+      <app-chat-contacts
+        class="min-h-0 overflow-y-auto"
+        [chats]="data.chats"
+        [peer]="peer()"
+        [people]="data.people"
+        [writable]="writable()"
+        (openChat)="switchTo($event)"
+      />
+    </app-card>
+  }
+  <app-card variant="section" padding="sm" class="shrink-0">
+    <div class="flex items-center justify-between gap-2 px-2 pb-2">
+      <h3 class="flex items-center gap-2 text-sm font-semibold">
+        <svg [lucideIcon]="icons.idea" class="size-4" aria-hidden="true"></svg>Beliebte Ideen
+      </h3>
+      <app-button
+        variant="ghost"
+        [icon]="icons.arrow"
+        [iconOnly]="true"
+        ariaLabel="Alle Ideen öffnen"
+        (clicked)="openPost.emit(0)"
+      />
+    </div>
+    <div class="divide-y divide-fb-border-subtle">
+      @for (post of popular(); track post.id) {
+        <app-button
+          class="block py-1"
+          variant="list-row"
+          density="compact"
+          [wrapLabel]="true"
+          contentAlign="start"
+          [fullWidth]="true"
+          (clicked)="openPost.emit(post.id)"
+        >
+          <span class="flex min-w-0 items-start gap-3">
+            <app-feedback-score [votes]="post.votes" />
+            <span class="flex min-w-0 flex-col items-start gap-1 text-body wrap-anywhere"
+              >{{ post.title
+              }}<app-badge
+                [tone]="
+                  post.status === 'done' ? 'success' : post.status === 'open' ? 'neutral' : 'info'
+                "
+                size="sm"
+                >{{ postStatus[post.status] }}</app-badge
+              ></span
+            >
+          </span>
+        </app-button>
+      } @empty {
+        <p class="px-2 py-1 text-body text-fb-text-muted">Noch keine Ideen</p>
+      }
+    </div>
+  </app-card>
+</aside>
+@if (menu(); as context) {
+  <app-chat-actions
+    [menu]="context"
+    [mine]="context.message.author.id === owner()"
+    [writable]="writable() && !saving()"
+    [admin]="admin()"
+    [direct]="!!peer()"
+    (action)="messageAction(context.message, $event)"
+    (closed)="menu.set(null)"
+  />
+}
+@if (reporting(); as reported) {
+  <app-chat-report [message]="reported" [direct]="!!peer()" (closed)="reporting.set(null)" />
+}
+@switch (modal()) {
+  @case ('contacts') {
+    @if (data && data.access === 'paid' && !admin()) {
+      <app-modal-shell size="sm" title="Chats" [hasFooter]="false" (closed)="modal.set(null)">
+        <app-chat-contacts
+          [chats]="data.chats"
+          [peer]="peer()"
+          [people]="data.people"
+          [writable]="writable()"
+          (openChat)="switchTo($event)"
+        />
+      </app-modal-shell>
+    }
+  }
+  @case ('rules') {
+    <app-modal-shell size="md" title="Chatregeln" (closed)="modal.set(null)">
+      <p>
+        Bleib respektvoll. Persönliche Angriffe, Diskriminierung und Belästigung haben hier keinen
+        Platz.
+      </p>
+      <p>Teile keine privaten Daten, Zahlungsinformationen oder Zugangsdaten.</p>
+      <p>Verzichte auf Spam und unaufgeforderte Werbung.</p>
+      <app-button modal-footer [icon]="icons.support" (clicked)="openSupport.emit()"
+        >Privaten Support öffnen</app-button
+      >
+    </app-modal-shell>
+  }
+  @case ('restriction') {
+    @if (data?.restriction; as restriction) {
+      <app-modal-shell
+        size="md"
+        [title]="'Live-Chat · M-' + restriction.caseId"
+        (closed)="modal.set(null)"
+      >
+        <p class="whitespace-pre-wrap wrap-anywhere">{{ restriction.reason }}</p>
+        <app-button modal-footer [icon]="icons.support" (clicked)="openSupport.emit()"
+          >Privaten Support öffnen</app-button
+        >
+      </app-modal-shell>
+    }
+  }
+}

@@ -178,7 +178,7 @@ returns trigger language plpgsql security definer set search_path = '' as $$
 begin
     if tg_op = 'INSERT' and (select count(*) from public.sniper_watchlists
         where workspace_id = new.workspace_id and user_id = new.user_id) >= 100 then
-        raise exception 'Maximal 100 gespeicherte Feeds pro Arbeitsbereich.' using errcode = '54000';
+        raise exception 'Du kannst höchstens 100 Feeds speichern.' using errcode = '54000';
     end if;
     return new;
 end;
@@ -276,7 +276,7 @@ declare
     v_limit integer;
 begin
     if v_user is null or not public.sniper_can_access_workspace(p_workspace_id) then
-        raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode = '42501';
+        raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501';
     end if;
     if p_active is null then
         raise exception 'Feed-Status fehlt.' using errcode = '22023';
@@ -342,7 +342,7 @@ declare
     v_restart boolean;
 begin
     if v_user is null or not public.sniper_can_access_workspace(p_workspace_id) then
-        raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode = '42501';
+        raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501';
     end if;
     p_title := btrim(p_title);
     p_brand := nullif(btrim(p_brand), '');
@@ -439,7 +439,7 @@ returns void language plpgsql security definer set search_path = '' as $$
 declare v_user uuid := (select auth.uid());
 begin
     if v_user is null or not public.sniper_can_access_workspace(p_workspace_id) then
-        raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode = '42501';
+        raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501';
     end if;
     perform public.lock_sniper_feed_changes();
     delete from public.sniper_watchlists where id = p_id and workspace_id = p_workspace_id and user_id = v_user;
@@ -451,7 +451,7 @@ create or replace function public.sniper_feed_import_brand(p_workspace_id uuid, 
 returns text language plpgsql stable security definer set search_path = '' as $$
 begin
     if not public.sniper_can_access_workspace(p_workspace_id) then
-        raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode = '42501';
+        raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501';
     end if;
     return (
         select min(name) from (
@@ -493,7 +493,7 @@ declare
     v_reported_at timestamptz;
 begin
     if v_user is null or not public.sniper_can_access_workspace(p_workspace_id) then
-        raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode = '42501';
+        raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501';
     end if;
     if p_query_id is not null then
         raise exception 'Wähle Deinen persönlichen Feed.' using errcode = '22023';

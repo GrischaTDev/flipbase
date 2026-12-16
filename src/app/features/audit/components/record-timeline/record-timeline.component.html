@@ -4,14 +4,14 @@
   @if (archived()) {
     <div class="rounded-xl border border-fb-line bg-fb-surface p-4">
       <p class="text-sm text-fb-text-secondary">
-        Dieser Workspace ist archiviert. Die Chronik bleibt lesbar.
+        Dieses Konto ist archiviert. Die Chronik bleibt lesbar.
       </p>
     </div>
   } @else {
     <div class="overflow-hidden rounded-xl border border-fb-line bg-fb-surface shadow-sm">
       <div class="flex items-start gap-3 px-4 py-3">
         <span
-          class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-fb-surface-hover text-[13px] font-semibold text-fb-text-secondary"
+          class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-fb-surface-hover text-body font-semibold text-fb-text-secondary"
           aria-hidden="true"
         >
           {{ currentUserInitial() }}
@@ -148,6 +148,7 @@
                 <div class="min-w-0">
                   @if (isExpandable(entry)) {
                     <button
+                      data-shared-ui-exception="disclosure"
                       data-timeline-event-content
                       type="button"
                       (click)="toggleDetails(entry.id)"
@@ -228,13 +229,13 @@
                         </div>
                       }
                       @if (hiddenChangeCount(entry)) {
-                        <button
-                          type="button"
-                          (click)="showAllChanges(entry.id)"
-                          class="rounded-md font-medium text-fb-text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-accent"
+                        <app-button
+                          variant="plain"
+                          size="slim"
+                          (clicked)="showAllChanges(entry.id)"
                         >
                           Alle {{ changes(entry).length }} Änderungen zeigen
-                        </button>
+                        </app-button>
                       }
                     </dl>
                   }

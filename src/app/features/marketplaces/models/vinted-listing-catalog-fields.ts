@@ -123,6 +123,9 @@ export function vintedListingCatalogCategoryFields(
     }
     choices.push({
       field,
+      ...(row.required === true && (field === 'color' || field === 'material')
+        ? { required: true }
+        : {}),
       sizeGroupId: null,
       choices: allowed.map((option) => ({
         id: option.id,

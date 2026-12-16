@@ -1,8 +1,11 @@
 import type { ImageCrop } from '../../../core/models/image-crop';
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -10,6 +13,7 @@ import {
   output,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { ImageCropperComponent, ImageCroppedEvent, LoadedImage } from 'ngx-image-cropper';
 import imageCompression from 'browser-image-compression';
@@ -41,6 +45,7 @@ const REMOTE_IMAGE_TIMEOUT_MS = 30_000;
     ImageCropperComponent,
     ButtonComponent,
     ModalShellComponent,
+    NgTemplateOutlet,
     CropperFrameAccessibilityDirective,
   ],
   templateUrl: './image-cropper-modal.component.html',
@@ -51,6 +56,7 @@ export class ImageCropperModalComponent {
   readonly initialImageDataUrl = input<string | null>(null);
   readonly initialImageUrl = input<string | null>(null);
   readonly title = input('Bild zuschneiden');
+  readonly presentation = input<'modal' | 'inline'>('modal');
   // Einkauf und Inventar behalten ihren bisherigen quadratischen Zuschnitt.
   readonly maintainAspectRatio = input(true);
   readonly aspectRatio = input(1);
@@ -79,12 +85,14 @@ export class ImageCropperModalComponent {
   readonly errorMessage = signal<string | null>(null);
   readonly sourceVersion = signal(0);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly inlineHeading = viewChild<ElementRef<HTMLElement>>('inlineHeading');
   private readonly loadedObjectUrls = new Set<string>();
   private sourceAbortController: AbortController | null = null;
   private sourceTimeout: ReturnType<typeof setTimeout> | null = null;
   private cancelled = false;
 
   constructor() {
+    afterNextRender(() => this.inlineHeading()?.nativeElement.focus());
     // Signal-Eingänge sind erst nach dem Konstruktor gebunden.
     effect(() => {
       const file = this.initialImageFile();

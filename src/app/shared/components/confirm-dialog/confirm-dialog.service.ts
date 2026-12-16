@@ -14,6 +14,13 @@ export interface DialogAnfrage {
    * und legt den Fokus auf Abbrechen statt auf Bestaetigen.
    */
   gefahr?: boolean;
+  /**
+   * Fuer Rueckfragen vor dem Verwerfen ungespeicherter Eingaben: Die abbrechende
+   * Schaltflaeche ("Weiter bearbeiten") ist die gelbe Hauptaktion rechts und
+   * erhaelt den Fokus, die bestaetigende ("Entwurf verwerfen") steht links
+   * daneben. So verwirft ein versehentliches Enter oder ein schneller Klick nichts.
+   */
+  keepEditingPrimary?: boolean;
   /** Nur ein Hinweis mit einer Schaltflaeche zum Schliessen, keine Rueckfrage. */
   nurHinweis?: boolean;
 }

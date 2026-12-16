@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceShopService } from './workspace-shop.service';
 import { WorkspaceService } from './workspace.service';
 import { SupabaseService } from './supabase.service';
+import type { WorkspaceShopState } from '../models/workspace-shop.models';
 import type { Workspace } from '../models/flipbase.models';
 
 const row = (id = 'a', version = 0, enabled = false) =>
@@ -15,17 +16,31 @@ const response = (id: string, version: number, enabled: boolean) => ({
 
 describe('Shop-Einstellung', () => {
   const currentWorkspace = signal<Workspace | null>(null);
-  const workspaces = signal<Workspace[]>([]);
+  const applyShopState = vi.fn((state: WorkspaceShopState) => {
+    const current = currentWorkspace();
+    if (
+      !current ||
+      current.id !== state.workspace_id ||
+      state.shop_version <= (current.shop_version ?? 0)
+    )
+      return;
+    currentWorkspace.set({
+      ...current,
+      shop_enabled: state.shop_enabled,
+      shop_entitled: state.shop_entitled,
+      shop_version: state.shop_version,
+    });
+  });
   let rpc: ReturnType<typeof vi.fn>;
   let service: WorkspaceShopService;
   beforeEach(() => {
     currentWorkspace.set(row());
-    workspaces.set([row()]);
+    applyShopState.mockClear();
     rpc = vi.fn(async () => response('a', 0, false));
     TestBed.configureTestingModule({
       providers: [
         WorkspaceShopService,
-        { provide: WorkspaceService, useValue: { currentWorkspace, workspaces } },
+        { provide: WorkspaceService, useValue: { currentWorkspace, applyShopState } },
         { provide: SupabaseService, useValue: { client: { rpc } } },
       ],
     });
@@ -37,7 +52,7 @@ describe('Shop-Einstellung', () => {
     await service.refresh();
     expect(currentWorkspace()).toBe(original);
   });
-  it('speichert mit Version und aktualisiert Navigation sowie Workspace-Liste', async () => {
+  it('speichert mit Version und aktualisiert die Navigation des aktuellen Kontos', async () => {
     rpc.mockResolvedValueOnce(response('a', 1, true));
     expect(await service.setEnabled(true)).toBe(true);
     expect(rpc).toHaveBeenCalledWith('set_workspace_shop_enabled', {
@@ -46,7 +61,7 @@ describe('Shop-Einstellung', () => {
       p_expected_version: 0,
     });
     expect(service.active()).toBe(true);
-    expect(workspaces()[0].shop_version).toBe(1);
+    expect(currentWorkspace()?.shop_version).toBe(1);
   });
   it('übernimmt verspätete Antworten eines vorherigen Workspace nicht', async () => {
     let complete!: (value: ReturnType<typeof response>) => void;
@@ -61,7 +76,15 @@ describe('Shop-Einstellung', () => {
     complete(response('a', 2, true));
     await pending;
     expect(currentWorkspace()?.id).toBe('b');
+    expect(applyShopState).not.toHaveBeenCalled();
     expect(service.active()).toBe(false);
+  });
+  it('bestätigt keine Shop-Änderung für eine andere Konto-ID', async () => {
+    rpc.mockResolvedValueOnce(response('b', 1, true));
+    expect(await service.setEnabled(true)).toBe(false);
+    expect(service.active()).toBe(false);
+    expect(currentWorkspace()?.id).toBe('a');
+    expect(applyShopState).not.toHaveBeenCalledWith(expect.objectContaining({ workspace_id: 'b' }));
   });
   it('setzt eine neuere Version bei verspäteten Antworten nicht zurück', async () => {
     currentWorkspace.set(row('a', 3, true));

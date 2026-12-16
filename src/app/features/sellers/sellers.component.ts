@@ -85,7 +85,7 @@ export class SellersComponent {
   readonly viewModified = computed(() =>
     tableStateDiffersFromDefaults(this.tableState(), this.sellerTableConfig),
   );
-  readonly sellerDialog = viewChild(PurchaseSellerDialogComponent);
+  readonly sellerDialog = viewChild<PurchaseSellerDialogComponent>('sellerDialog');
 
   readonly typeFilter = signal<SellerTypeFilter>('all');
   readonly typeFilterOptions: readonly SelectOption<SellerTypeFilter>[] = [

@@ -17,61 +17,65 @@
     [icon]="receiptIcon"
   >
     <div header-actions class="flex flex-wrap items-center gap-2">
-      @if (activeTab() === 'tax_journal') {
-        <app-button
-          variant="primary"
-          [icon]="mailIcon"
-          [disabled]="reviewCount() > 0"
-          (clicked)="openTaxAdvisorModal()"
-        >
-          Berichtspaket vorbereiten
-        </app-button>
-      } @else {
-        @if (bankService.transactions().length > 0) {
-          <app-button [icon]="trashIcon" (clicked)="onResetBankStatement()"
-            >Kontoauszug zurücksetzen</app-button
+      @if (canEdit()) {
+        @if (activeTab() === 'tax_journal') {
+          <app-button
+            variant="primary"
+            [icon]="mailIcon"
+            [disabled]="reviewCount() > 0"
+            (clicked)="openTaxAdvisorModal()"
           >
-        }
-        @if (bankService.transactions().length > 0) {
-          <app-button variant="primary" [icon]="uploadIcon" (clicked)="bankFileInput.click()"
-            >Datei auswählen</app-button
-          >
+            Berichtspaket vorbereiten
+          </app-button>
+        } @else {
+          @if (bankService.transactions().length > 0) {
+            <app-button [icon]="trashIcon" (clicked)="onResetBankStatement()"
+              >Kontoauszug zurücksetzen</app-button
+            >
+          }
+          @if (bankService.transactions().length > 0) {
+            <app-button variant="primary" [icon]="uploadIcon" (clicked)="bankFileInput.click()"
+              >Datei auswählen</app-button
+            >
+          }
         }
       }
     </div>
   </app-page-header>
 
-  <div
-    class="inline-flex max-w-full flex-wrap gap-1 rounded-lg bg-fb-subtle p-1"
-    role="group"
-    aria-label="Finanzansicht"
-  >
-    <app-button
-      size="slim"
-      variant="segment"
-      [ariaPressed]="activeTab() === 'tax_journal'"
-      [icon]="spreadsheetIcon"
-      (clicked)="activeTab.set('tax_journal')"
+  @if (canEdit() || bankService.transactions().length > 0) {
+    <div
+      class="inline-flex max-w-full flex-wrap gap-1 rounded-lg bg-fb-subtle p-1"
+      role="group"
+      aria-label="Finanzansicht"
     >
-      § 25a Steuer & DATEV
-    </app-button>
-    <app-button
-      size="slim"
-      variant="segment"
-      [ariaPressed]="activeTab() === 'bank_reconciliation'"
-      [icon]="cardIcon"
-      (clicked)="activeTab.set('bank_reconciliation')"
-    >
-      Bankabgleich
-      @if (bankService.summary().matchedCount > 0) {
-        <span
-          class="ml-1 px-1.5 py-0.5 rounded text-xs font-semibold bg-fb-success text-black tabular-nums"
-        >
-          {{ bankService.summary().matchedCount }}
-        </span>
-      }
-    </app-button>
-  </div>
+      <app-button
+        size="slim"
+        variant="segment"
+        [ariaPressed]="activeTab() === 'tax_journal'"
+        [icon]="spreadsheetIcon"
+        (clicked)="activeTab.set('tax_journal')"
+      >
+        § 25a Steuer & DATEV
+      </app-button>
+      <app-button
+        size="slim"
+        variant="segment"
+        [ariaPressed]="activeTab() === 'bank_reconciliation'"
+        [icon]="cardIcon"
+        (clicked)="activeTab.set('bank_reconciliation')"
+      >
+        Bankabgleich
+        @if (bankService.summary().matchedCount > 0) {
+          <span
+            class="ml-1 px-1.5 py-0.5 rounded text-xs font-semibold bg-fb-success text-fb-on-accent tabular-nums"
+          >
+            {{ bankService.summary().matchedCount }}
+          </span>
+        }
+      </app-button>
+    </div>
+  }
 
   <!-- ========================================================================= -->
   <!-- TAB 1: BANK RECONCILIATION ENGINE (MT940 / CAMT / CSV)                     -->
@@ -87,7 +91,7 @@
       (drop)="onFileDrop($event)"
     >
       <!-- Leerer Zustand: Import anbieten, vorhandene Umsätze behalten Vorrang. -->
-      @if (bankService.transactions().length === 0) {
+      @if (bankService.transactions().length === 0 && canEdit()) {
         <div
           class="rounded-xl border border-dashed p-8 text-center transition relative"
           [class.border-fb-success]="isDraggingFile()"
@@ -209,7 +213,6 @@
         <app-data-table
           ariaLabel="Banktransaktionen"
           [searchValue]="bankSearchQuery()"
-          searchPlaceholder="Suchen …"
           searchAriaLabel="Banktransaktionen durchsuchen"
           [columns]="tablePrefs().columns"
           [sortOptions]="accountingTableConfig.sortOptions"
@@ -224,50 +227,18 @@
           (sortChanged)="onSortChanged($event)"
           (viewResetRequested)="resetView()"
         >
-          <div
+          <app-custom-select
             table-view
-            class="flex items-center gap-1 overflow-x-auto"
-            role="group"
-            aria-label="Bankstatus filtern"
-          >
+            variant="toolbar"
+            widthClass="w-auto"
+            ariaLabel="Bankstatus filtern"
+            [options]="bankStatusOptions()"
+            [value]="bankTxFilter()"
+            (valueChange)="bankTxFilter.set($event ?? 'all')"
+          />
+          @if (sum.matchedCount > 0 && canEdit()) {
             <app-button
-              size="slim"
-              variant="segment"
-              [ariaPressed]="bankTxFilter() === 'all'"
-              (clicked)="bankTxFilter.set('all')"
-            >
-              Alle ({{ sum.totalCount }})
-            </app-button>
-            <app-button
-              size="slim"
-              variant="segment"
-              [ariaPressed]="bankTxFilter() === 'matched'"
-              [icon]="checkIcon"
-              (clicked)="bankTxFilter.set('matched')"
-            >
-              Bereit zum Buchen ({{ sum.matchedCount }})
-            </app-button>
-            <app-button
-              size="slim"
-              variant="segment"
-              [ariaPressed]="bankTxFilter() === 'pending'"
-              (clicked)="bankTxFilter.set('pending')"
-            >
-              Offen / Ungeklärt ({{ sum.openCount }})
-            </app-button>
-            <app-button
-              size="slim"
-              variant="segment"
-              [ariaPressed]="bankTxFilter() === 'booked'"
-              (clicked)="bankTxFilter.set('booked')"
-            >
-              Bereits gebucht ({{ sum.bookedCount }})
-            </app-button>
-          </div>
-
-          @if (sum.matchedCount > 0) {
-            <app-button
-              table-filters
+              table-actions
               variant="primary"
               size="slim"
               [icon]="checkCheckIcon"
@@ -355,7 +326,7 @@
                               tx.counterpartyName
                             }}</strong>
                             @if (tx.counterpartyIban) {
-                              <span class="block tabular-nums text-[10px] text-fb-text-muted">{{
+                              <span class="block tabular-nums text-micro text-fb-text-muted">{{
                                 tx.counterpartyIban
                               }}</span>
                             }
@@ -390,7 +361,7 @@
                                     {{ m.confidence }}% · {{ m.targetReference }}
                                   </span>
                                 </div>
-                                <span class="block line-clamp-1 text-[10px] text-fb-text-muted">{{
+                                <span class="block line-clamp-1 text-micro text-fb-text-muted">{{
                                   m.reason
                                 }}</span>
                               </div>
@@ -417,7 +388,7 @@
                         @case ('actions') {
                           <td class="whitespace-nowrap text-right">
                             <div class="flex items-center justify-end gap-1.5">
-                              @if (tx.status === 'matched') {
+                              @if (tx.status === 'matched' && canEdit()) {
                                 <app-table-action-button
                                   label="Transaktion buchen"
                                   tone="positive"
@@ -425,7 +396,9 @@
                                   (clicked)="onBookTransaction(tx.id)"
                                 />
                               }
-                              @if (tx.status === 'pending' || tx.status === 'matched') {
+                              @if (
+                                (tx.status === 'pending' || tx.status === 'matched') && canEdit()
+                              ) {
                                 <app-table-action-button
                                   [label]="
                                     tx.status === 'matched'
@@ -436,7 +409,7 @@
                                   (clicked)="openManualAssign(tx)"
                                 />
                               }
-                              @if (tx.status !== 'booked') {
+                              @if (tx.status !== 'booked' && canEdit()) {
                                 <app-table-action-button
                                   tone="warning"
                                   [icon]="closeIcon"
@@ -515,8 +488,8 @@
         </div>
       </div>
 
-      <div class="text-[13px] text-fb-text-secondary">
-        <div class="space-y-2 text-[13px]" role="status">
+      <div class="text-body text-fb-text-secondary">
+        <div class="space-y-2 text-body" role="status">
           @if (reviewCount() > 0) {
             <p>
               <strong
@@ -534,68 +507,11 @@
         </div>
       </div>
 
-      <!-- Financial Metrics Summary Cards -->
-      @let sum = periodSummary();
-      <app-card variant="section" padding="none"
-        ><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-fb-border-subtle">
-          <div data-finance-metric class="min-w-0 bg-fb-surface p-5">
-            <span class="text-xs font-medium text-fb-text-muted">Brutto-Umsatz</span>
-            <div
-              data-finance-value
-              class="mt-1 tabular-nums text-lg font-semibold text-fb-text-primary"
-            >
-              {{ sum.gross_revenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-            </div>
-            <span class="mt-0.5 text-xs text-fb-text-muted">{{ salesCount() }} Verkäufe</span>
-          </div>
-
-          <div data-finance-metric class="min-w-0 bg-fb-surface p-5">
-            <span class="text-xs font-medium text-fb-text-muted">Wareneinsatz (Ankauf)</span>
-            <div
-              data-finance-value
-              class="mt-1 tabular-nums text-lg font-semibold text-fb-text-muted"
-            >
-              @if (reviewCount() > 0) {
-                Prüfen
-              } @else {
-                {{ sum.total_cost_of_goods_sold | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-              }
-            </div>
-            <span class="mt-0.5 text-xs text-fb-text-muted"
-              >Einkauf einschließlich zugeordneter Kosten</span
-            >
-          </div>
-
-          <div data-finance-metric class="min-w-0 bg-fb-surface p-5">
-            <span class="text-xs font-medium text-fb-text-muted">Rohertrag (Marge)</span>
-            <div data-finance-value class="mt-1 tabular-nums text-lg font-semibold text-fb-success">
-              @if (reviewCount() > 0) {
-                Prüfen
-              } @else {
-                {{ sum.total_gross_margin | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-              }
-            </div>
-            <span class="mt-0.5 text-xs text-fb-text-muted">Erlös abzüglich Wareneinsatz</span>
-          </div>
-
-          <div data-finance-metric class="min-w-0 bg-fb-surface p-5">
-            <span class="text-xs font-medium text-fb-text-muted">Berechnete Umsatzsteuer</span>
-            <div
-              data-finance-value
-              class="mt-1 tabular-nums text-lg font-semibold text-fb-text-primary"
-            >
-              @if (reviewCount() > 0) {
-                Prüfen
-              } @else {
-                {{ sum.total_vat_due | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-              }
-            </div>
-            <span class="mt-0.5 text-xs text-fb-text-muted"
-              >Vorsteuer noch nicht berücksichtigt</span
-            >
-          </div>
-        </div></app-card
-      >
+      <app-tax-period-summary
+        [summary]="periodSummary()"
+        [salesCount]="salesCount()"
+        [reviewCount]="reviewCount()"
+      />
 
       <!-- Tax Calculations Table -->
       <app-card variant="section" padding="none" rounded="xl">
@@ -616,7 +532,7 @@
             </caption>
             <thead>
               <tr
-                class="border-b border-fb-line bg-fb-surface text-fb-text-secondary font-semibold text-[13px]"
+                class="border-b border-fb-line bg-fb-surface text-fb-text-secondary font-semibold text-body"
               >
                 <th scope="col" class="py-2.5 px-4">Verkaufsdatum</th>
                 <th scope="col" class="py-2.5 px-4">Artikel / SKU</th>
@@ -639,13 +555,13 @@
                     <strong class="text-fb-text-primary block font-medium">{{
                       row.item_title
                     }}</strong>
-                    <span class="tabular-nums text-[10px] text-fb-text-muted">{{
+                    <span class="tabular-nums text-micro text-fb-text-muted">{{
                       row.sale_id
                     }}</span>
                   </td>
                   <td class="py-3 px-4">
                     <span
-                      class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-fb-surface-alt text-fb-text-muted border border-fb-border/60"
+                      class="px-2 py-0.5 rounded-full text-micro font-medium bg-fb-surface-alt text-fb-text-muted border border-fb-border/60"
                     >
                       {{
                         row.tax_mode === 'diff_25a'
@@ -746,7 +662,7 @@
         id="tax-advisor-form"
         [formGroup]="advisorForm"
         (ngSubmit)="onPrepareReportForAdvisor()"
-        class="space-y-4 text-[13px]"
+        class="space-y-4 text-body"
       >
         <app-text-field
           id="accoun-steuerkanzlei-name"

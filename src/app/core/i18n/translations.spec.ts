@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { TRANSLATIONS_DE, TRANSLATIONS_EN, SyncTranslateLoader } from './translations';
+import { TRANSLATIONS_DE, FlipbaseTranslateLoader } from './translations';
+import { TRANSLATIONS_EN } from './translations-en';
 import { firstValueFrom } from 'rxjs';
 
 describe('i18n Translations', () => {
-  it('should provide SyncTranslateLoader returning German and English translations', async () => {
-    const loader = new SyncTranslateLoader();
+  it('should provide FlipbaseTranslateLoader returning German and English translations', async () => {
+    const loader = new FlipbaseTranslateLoader();
     const de = await firstValueFrom(loader.getTranslation('de'));
     const en = await firstValueFrom(loader.getTranslation('en'));
 

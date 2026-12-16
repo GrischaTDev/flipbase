@@ -328,13 +328,20 @@ export function parseKleinanzeigenSyncResult(
   });
 }
 
-export type KleinanzeigenSyncFailure =
-  | 'schema_changed'
-  | 'needs_login'
-  | 'interrupted'
-  | 'account_changed'
-  | 'unsupported'
-  | 'access_revoked';
+export const kleinanzeigenSyncFailures = [
+  'schema_changed',
+  'page_timeout',
+  'extension_unreachable',
+  'needs_login',
+  'interrupted',
+  'account_changed',
+  'unsupported',
+  'access_revoked',
+] as const;
+export type KleinanzeigenSyncFailure = (typeof kleinanzeigenSyncFailures)[number];
+export function isKleinanzeigenSyncFailure(value: unknown): value is KleinanzeigenSyncFailure {
+  return kleinanzeigenSyncFailures.some((code) => code === value);
+}
 export interface KleinanzeigenAccount extends KleinanzeigenAccountScope {
   readonly externalAccountId: string;
   readonly displayName: string;
@@ -441,14 +448,7 @@ const kleinanzeigenCount = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 2147483647;
 const kleinanzeigenNullableCount = (value: unknown): value is number | null =>
   value === null || kleinanzeigenCount(value);
-const kleinanzeigenFailures: readonly string[] = [
-  'schema_changed',
-  'needs_login',
-  'interrupted',
-  'account_changed',
-  'unsupported',
-  'access_revoked',
-];
+
 function parseKleinanzeigenAccount(
   value: unknown,
   workspaceId: string,
@@ -540,10 +540,7 @@ function parseKleinanzeigenAccount(
       !kleinanzeigenConnectionId(run['runId']) ||
       typeof run['state'] !== 'string' ||
       !['queued', 'reading', 'confirmed', 'failed', 'cancelled'].includes(run['state']) ||
-      !(
-        run['errorCode'] === null ||
-        (typeof run['errorCode'] === 'string' && kleinanzeigenFailures.includes(run['errorCode']))
-      ) ||
+      !(run['errorCode'] === null || isKleinanzeigenSyncFailure(run['errorCode'])) ||
       !kleinanzeigenCount(run['pageCount']) ||
       run['pageCount'] > 500 ||
       !kleinanzeigenDate(run['requestedAt']) ||

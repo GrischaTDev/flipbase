@@ -1,0 +1,124 @@
+@let p = plan(); @let beta = p.id === 'beta';
+<article [attr.aria-label]="p.name">
+  <app-offer-header [title]="p.name" [icon]="p.icon" [tone]="headerTone()" />
+  <div class="inside">
+    <p class="status">{{ beta ? 'Beta-Programm' : 'Monatsabo' }}</p>
+    <div class="price" [attr.aria-live]="beta ? 'polite' : null">
+      {{ price() !== null ? money(price()!) : '–' }} <small>/ Monat</small>
+    </div>
+    <p class="audience">{{ p.audience }}</p>
+    <div class="quota">
+      <button
+        data-shared-ui-exception="info-trigger"
+        type="button"
+        class="cloud"
+        aria-haspopup="dialog"
+        (click)="show('cloud')"
+      >
+        Vinted-Cloud-Konten
+      </button>
+      @if (beta && !paid()) {
+        <app-cloud-seat-count
+          fieldId="cloud-seats"
+          label="Cloud-Konten insgesamt"
+          [minimum]="1"
+          [(value)]="seats"
+        />
+      } @else {
+        <strong>{{ p.seats }}</strong>
+      }
+    </div>
+    <p class="quota-note">
+      {{ p.seats === 1 ? '1 Konto' : p.seats + ' Konten' }} inklusive
+      @if (additionalSeatPrice(); as extraPrice) {
+        · je weiteres {{ money(extraPrice) }} pro Monat
+      }
+    </p>
+    <p class="market-label">Marktplätze</p>
+    <div class="markets">
+      @for (key of markets; track key) {
+        <button
+          data-shared-ui-exception="info-trigger"
+          type="button"
+          [class]="key"
+          [attr.aria-label]="p.name + ' · ' + features[key].name + ' · Details'"
+          aria-haspopup="dialog"
+          (click)="show(key)"
+        >
+          {{ features[key].name }}
+        </button>
+      }
+    </div>
+    <ul aria-label="Leistungen">
+      @for (key of rows; track key) {
+        @let f = features[key]; @let available = included(p, key);
+        <li>
+          <button
+            data-shared-ui-exception="info-trigger"
+            type="button"
+            class="feature"
+            [class.missing]="!available"
+            [attr.aria-label]="
+              f.name +
+              ' – ' +
+              (available
+                ? 'in ' + p.name + ' enthalten'
+                : 'im Tarif ' + p.name + ' nicht enthalten')
+            "
+            aria-haspopup="dialog"
+            (click)="show(key)"
+          >
+            <span class="label"
+              >{{ f.name }}
+              @if (f.caption) {
+                <small>{{ f.caption }}</small>
+              }
+            </span>
+            @if (!available) {
+              <span class="dash" aria-hidden="true">–</span>
+            } @else if (key === 'credits') {
+              <strong class="credit">{{ p.credits }}</strong>
+            } @else if (key === 'team') {
+              <strong class="credit">{{ p.teamMembers }}</strong>
+            } @else if (key === 'feed') {
+              <svg [lucideIcon]="check" class="ml-auto size-3.5 shrink-0" aria-hidden="true"></svg>
+            }
+          </button>
+        </li>
+      }
+    </ul>
+    <div class="action">
+      @if (paid() && currentPlanKey() === p.id) {
+        <app-button
+          variant="primary"
+          size="touch"
+          [fullWidth]="true"
+          [wrapLabel]="true"
+          link="/settings/subscription"
+        >
+          <span class="font-semibold">Abo verwalten</span>
+        </app-button>
+      } @else {
+        <app-button
+          [variant]="beta ? 'premium' : 'primary'"
+          size="touch"
+          [disabled]="!canSelect() || price() === null"
+          [fullWidth]="true"
+          [wrapLabel]="true"
+          [icon]="arrow"
+          iconPosition="end"
+          (clicked)="book.emit()"
+        >
+          <span class="font-semibold">
+            {{ paid() ? 'Zu ' + p.name + ' wechseln' : p.name + ' auswählen' }}
+          </span>
+        </app-button>
+      }
+    </div>
+    @if (beta && !paid()) {
+      <span class="validation" role="status">{{
+        price() === null ? 'Gib eine gültige Anzahl ab 1 ein.' : ''
+      }}</span>
+    }
+  </div>
+</article>

@@ -16,6 +16,7 @@ export class VintedAccountViewService {
       : null;
   });
   private readonly selection = signal<{ key: string; allAccounts: boolean } | null>(null);
+  private readonly viewModeSelection = signal<{ key: string; mode: 'grid' | 'list' } | null>(null);
 
   readonly showAllAccounts = computed(() => {
     const key = this.storageKey();
@@ -29,6 +30,12 @@ export class VintedAccountViewService {
     }
   });
 
+  readonly listingsViewMode = computed<'grid' | 'list'>(() => {
+    const key = this.storageKey();
+    const selection = this.viewModeSelection();
+    return key && selection?.key === key ? selection.mode : 'grid';
+  });
+
   selectAccountView(allAccounts: boolean): void {
     const key = this.storageKey();
     if (!key) return;
@@ -38,5 +45,11 @@ export class VintedAccountViewService {
     } catch {
       // Die Auswahl bleibt während der Sitzung nutzbar, wenn der Browser das Speichern sperrt.
     }
+  }
+
+  selectListingsViewMode(mode: 'grid' | 'list'): void {
+    const key = this.storageKey();
+    if (!key) return;
+    this.viewModeSelection.set({ key, mode });
   }
 }

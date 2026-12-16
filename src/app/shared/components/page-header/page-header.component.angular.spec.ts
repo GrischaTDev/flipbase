@@ -18,7 +18,6 @@ beforeAll(async () => {
 });
 
 describe('PageHeaderComponent', () => {
-  let component: PageHeaderComponent;
   let fixture: ComponentFixture<PageHeaderComponent>;
 
   beforeEach(async () => {
@@ -49,7 +48,6 @@ describe('PageHeaderComponent', () => {
     });
 
     fixture = TestBed.createComponent(PageHeaderComponent);
-    component = fixture.componentInstance;
     fixture.componentRef.setInput('title', 'Bestellungen');
     fixture.detectChanges();
   });
@@ -63,7 +61,6 @@ describe('PageHeaderComponent', () => {
   });
 
   it('should create and render title', () => {
-    expect(component).toBeTruthy();
     const h1 = fixture.nativeElement.querySelector('h1');
     expect(h1.textContent).toContain('Bestellungen');
   });

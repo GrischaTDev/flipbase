@@ -10,7 +10,17 @@ export const MARKETPLACE_SYNC_PAUSE_LABELS = {
   challenge:
     'Vinted verlangt eine zusätzliche Prüfung. Öffne die Vinted-Anmeldung für dieses Konto.',
   rate_limited: 'Der Anbieter verlangt eine Wartezeit. Der nächste Abruf wartet.',
-  network: 'Die Verbindung zum Anbieter ist unterbrochen. Der nächste Versuch wartet.',
+  network:
+    'Beim letzten Abruf ist die Verbindung zu Vinted abgebrochen. Flipbase versucht es erneut.',
+  timeout:
+    'Vinted hat beim letzten Abruf nicht rechtzeitig geantwortet. Flipbase versucht es erneut.',
+  browser_context:
+    'Der Browser konnte den Vinted-Abruf nicht abschließen. Flipbase versucht es erneut.',
+  read_failed: 'Der letzte Vinted-Abruf ist fehlgeschlagen. Flipbase versucht es erneut.',
+  inbox_read_failed:
+    'Das Vinted-Postfach konnte nicht vollständig gelesen werden. Flipbase versucht es erneut.',
+  invalid_response:
+    'Die Antwort von Vinted konnte nicht gelesen werden. Flipbase versucht es erneut.',
   server: 'Der Anbieter ist vorübergehend nicht verfügbar. Der nächste Versuch wartet.',
   retry_limit:
     'Mehrere Abrufversuche sind fehlgeschlagen. Prüfe die Verbindung und aktiviere den Abruf danach erneut.',

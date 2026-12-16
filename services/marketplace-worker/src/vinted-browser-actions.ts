@@ -20,6 +20,7 @@ import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
 import { submitVintedLogin } from './vinted-browser-login.ts';
 import { submitVintedRegistration } from './vinted-browser-registration.ts';
 import { submitVintedVerificationCode } from './vinted-browser-verification.ts';
+import { submitVintedRegistrationStep } from './vinted-browser-registration-steps.ts';
 import { readVintedListingEdit, updateVintedListing } from './vinted-browser-listing-edit.ts';
 import { submitVintedListing } from './vinted-browser-listing-submit.ts';
 import { readVintedListingNewCategory } from './vinted-browser-listing-category.ts';
@@ -31,7 +32,11 @@ import {
 } from './vinted-browser-listing-update.ts';
 import { updateVintedListingPrice } from './vinted-browser-listing-price.ts';
 import { VintedListingReadError } from './vinted-listing-read-error.ts';
-import { readVintedProfileAbout, updateVintedProfileAbout } from './vinted-browser-profile-edit.ts';
+import {
+  openVintedUsernameChange,
+  readVintedProfileAbout,
+  updateVintedProfileAbout,
+} from './vinted-browser-profile-edit.ts';
 import {
   readVintedProfileDetails,
   readVintedProfileCities,
@@ -197,7 +202,16 @@ export function vintedBrowserActions(
       },
     ),
     submitListing: afterSessionRenewal(
-      async (accountId, action, snapshot, beforeWrite, authorize, loadPhoto, categoryPath) => {
+      async (
+        accountId,
+        action,
+        snapshot,
+        beforeWrite,
+        authorize,
+        loadPhoto,
+        categoryPath,
+        onSaveUnconfirmed,
+      ) => {
         if (action !== 'publish') return { outcome: 'failed', errorCode: 'unsupported' };
         await authorize();
         const contexts = connection.contexts?.();
@@ -212,6 +226,7 @@ export function vintedBrowserActions(
           authorize,
           loadPhoto,
           categoryPath,
+          { onSaveUnconfirmed },
         );
       },
     ),
@@ -268,6 +283,9 @@ export function vintedBrowserActions(
         throw new Error(startPageFailure(error));
       }
     },
+    openUsernameChange: afterSessionRenewal((accountId: string) =>
+      openVintedUsernameChange(currentPage(), accountId),
+    ),
     openWalletPayout: async () => {
       try {
         await currentPage().goto(vintedWalletPayoutUrl, {
@@ -361,12 +379,42 @@ export function vintedBrowserActions(
             }
           }
         }
+        const profile = snapshot.entries.find(
+          (entry) => entry.kind === 'profile' && entry.externalId === snapshot.identity.id,
+        );
+        if (profile) {
+          await authorize();
+          try {
+            const details = await readVintedProfileDetails(currentPage(), snapshot.identity.id);
+            profile.body = {
+              ...profile.body,
+              profileDetails: details,
+              bio: details.about,
+              bioState: 'loaded',
+              imageUrl: details.imageUrl,
+              location: details.showCity ? details.city : null,
+            };
+          } catch {
+            // Der öffentliche Kontoabgleich kann ohne die bearbeitbaren Einstellungen abschließen.
+          }
+          await authorize();
+        }
       }
       return snapshot;
     },
-    login: (credentials, authorize) => submitVintedLogin(currentPage(), credentials, authorize),
+    login: (credentials, authorize, diagnosticContext, onDiagnostic) =>
+      submitVintedLogin(
+        currentPage(),
+        credentials,
+        authorize,
+        onDiagnostic,
+        diagnosticContext,
+        desktop,
+      ),
     register: (details, authorize) => submitVintedRegistration(currentPage(), details, authorize),
     verify: (code, authorize) => submitVintedVerificationCode(currentPage(), code, authorize),
+    registrationStep: (step, value, authorize) =>
+      submitVintedRegistrationStep(currentPage(), step, value, authorize),
     readListingEdit: afterSessionRenewal((itemId, accountId) =>
       readVintedListingEdit(currentPage(), itemId, accountId),
     ),

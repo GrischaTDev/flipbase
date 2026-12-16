@@ -1,58 +1,109 @@
-<div
-  [class]="
-    presentation() === 'list' ? 'divide-y divide-fb-line' : 'flex flex-wrap justify-center gap-3'
-  "
->
-  @for (platform of platforms(); track platform) {
-    <button
-      type="button"
-      class="relative flex min-w-0 items-center text-sm font-medium text-fb-text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-text-primary disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
-      [class]="
-        presentation() === 'list'
-          ? 'w-full justify-start gap-4 p-4 text-left hover:bg-fb-surface-hover'
-          : 'min-h-24 min-w-28 flex-1 basis-28 flex-col justify-center gap-3 rounded-xl border border-fb-border bg-fb-surface p-4 hover:bg-[color-mix(in_srgb,var(--platform-color)_10%,var(--fb-bg-surface))]'
-      "
-      [style.--platform-color]="appearance(platform).color"
-      [style.background-color]="
-        presentation() === 'tiles' && selectedPlatforms().includes(platform)
-          ? 'color-mix(in srgb, var(--platform-color) 20%, var(--fb-bg-surface))'
-          : null
-      "
-      [style.border-color]="
-        presentation() === 'tiles' && selectedPlatforms().includes(platform)
-          ? appearance(platform).color
-          : null
-      "
-      [disabled]="disabled() || disabledPlatforms().includes(platform)"
-      [attr.aria-pressed]="
-        selectionMode() === 'toggle' ? selectedPlatforms().includes(platform) : null
-      "
-      (click)="select(platform)"
-    >
-      <img [ngSrc]="appearance(platform).logo!" width="32" height="32" alt="" />
-      <span>{{ label(platform) }}</span>
-      @if (presentation() === 'list' && selectionMode() === 'navigate') {
-        <svg
-          [lucideIcon]="nextIcon"
-          class="ml-auto size-4 shrink-0 text-fb-text-secondary"
-          aria-hidden="true"
-        ></svg>
-      } @else if (presentation() === 'list') {
-        <span class="ml-auto flex shrink-0 items-center gap-2 text-xs text-fb-text-secondary">
-          <span>{{ selectedPlatforms().includes(platform) ? 'Sichtbar' : 'Ausgeblendet' }}</span>
+@if (presentation() === 'chips') {
+  <div
+    class="flex flex-wrap items-center gap-2"
+    role="group"
+    [attr.aria-label]="ariaLabel() || groupLabel() || null"
+  >
+    @if (groupLabel()) {
+      <span class="mr-1 text-xs font-medium text-fb-text-muted">{{ groupLabel() }}</span>
+    }
+    @for (platform of platforms(); track platform) {
+      <div
+        class="inline-flex items-stretch overflow-hidden rounded-xl border"
+        [class.border-fb-brand-border]="selectedPlatforms().includes(platform)"
+        [class.bg-fb-brand-surface]="selectedPlatforms().includes(platform)"
+        [class.border-fb-border]="!selectedPlatforms().includes(platform)"
+      >
+        <button
+          type="button"
+          [disabled]="disabled() || disabledPlatforms().includes(platform)"
+          [attr.aria-pressed]="selectedPlatforms().includes(platform)"
+          (click)="select(platform)"
+          class="inline-flex cursor-pointer items-center gap-2 px-3 py-2 text-xs font-semibold text-fb-text-secondary hover:bg-fb-surface-hover hover:text-fb-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+        >
           @if (selectedPlatforms().includes(platform)) {
-            <svg [lucideIcon]="checkIcon" class="size-4" aria-hidden="true"></svg>
-          } @else {
-            <span class="size-4"></span>
+            <svg
+              [lucideIcon]="checkIcon"
+              class="h-3.5 w-3.5 text-fb-text-primary"
+              aria-hidden="true"
+            ></svg>
           }
-        </span>
-      } @else if (selectedPlatforms().includes(platform)) {
-        <svg
-          [lucideIcon]="checkIcon"
-          class="absolute right-2 top-2 size-4"
-          aria-hidden="true"
-        ></svg>
-      }
-    </button>
-  }
-</div>
+          <span>{{ label(platform) }}</span>
+          @if (details()[platform]; as detail) {
+            <!-- Die Zusatzangabe bleibt auch auf der gelben Auswahlfläche gut lesbar. -->
+            <span class="text-micro font-normal text-fb-text-secondary">{{ detail }}</span>
+          }
+        </button>
+        @if (helpAvailable()) {
+          <button
+            type="button"
+            (click)="helpRequested.emit(platform)"
+            [attr.aria-label]="'Hilfe zu ' + label(platform)"
+            class="grid w-8 cursor-pointer place-items-center border-l border-fb-border text-fb-text-muted hover:bg-fb-brand-surface hover:text-fb-text-primary focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-fb-primary"
+          >
+            <svg [lucideIcon]="helpIcon" class="h-3.5 w-3.5" aria-hidden="true"></svg>
+          </button>
+        }
+      </div>
+    }
+  </div>
+} @else {
+  <div
+    [class]="
+      presentation() === 'list' ? 'divide-y divide-fb-line' : 'flex flex-wrap justify-center gap-3'
+    "
+  >
+    @for (platform of platforms(); track platform) {
+      <button
+        type="button"
+        class="relative flex min-w-0 items-center text-sm font-medium text-fb-text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-text-primary disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
+        [class]="
+          presentation() === 'list'
+            ? 'w-full justify-start gap-4 p-4 text-left hover:bg-fb-surface-hover'
+            : 'min-h-24 min-w-28 flex-1 basis-28 flex-col justify-center gap-3 rounded-xl border border-fb-border bg-fb-surface p-4 hover:bg-[color-mix(in_srgb,var(--platform-color)_10%,var(--fb-bg-surface))]'
+        "
+        [style.--platform-color]="appearance(platform).color"
+        [style.background-color]="
+          presentation() === 'tiles' && selectedPlatforms().includes(platform)
+            ? 'color-mix(in srgb, var(--platform-color) 20%, var(--fb-bg-surface))'
+            : null
+        "
+        [style.border-color]="
+          presentation() === 'tiles' && selectedPlatforms().includes(platform)
+            ? appearance(platform).color
+            : null
+        "
+        [disabled]="disabled() || disabledPlatforms().includes(platform)"
+        [attr.aria-pressed]="
+          selectionMode() === 'toggle' ? selectedPlatforms().includes(platform) : null
+        "
+        (click)="select(platform)"
+      >
+        <img [ngSrc]="appearance(platform).logo!" width="32" height="32" alt="" />
+        <span>{{ label(platform) }}</span>
+        @if (presentation() === 'list' && selectionMode() === 'navigate') {
+          <svg
+            [lucideIcon]="nextIcon"
+            class="ml-auto size-4 shrink-0 text-fb-text-secondary"
+            aria-hidden="true"
+          ></svg>
+        } @else if (presentation() === 'list') {
+          <span class="ml-auto flex shrink-0 items-center gap-2 text-xs text-fb-text-secondary">
+            <span>{{ selectedPlatforms().includes(platform) ? 'Sichtbar' : 'Ausgeblendet' }}</span>
+            @if (selectedPlatforms().includes(platform)) {
+              <svg [lucideIcon]="checkIcon" class="size-4" aria-hidden="true"></svg>
+            } @else {
+              <span class="size-4"></span>
+            }
+          </span>
+        } @else if (selectedPlatforms().includes(platform)) {
+          <svg
+            [lucideIcon]="checkIcon"
+            class="absolute right-2 top-2 size-4"
+            aria-hidden="true"
+          ></svg>
+        }
+      </button>
+    }
+  </div>
+}

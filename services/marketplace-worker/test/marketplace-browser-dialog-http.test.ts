@@ -48,11 +48,15 @@ async function openSession(body: Record<string, unknown>) {
   }
 }
 
-test('the account dialog accepts only the fixed payout target', async () => {
+test('the account dialog accepts only fixed account page targets', async () => {
   assert.deepEqual(await openSession({}), { status: 202, opened: [[dialogId]] });
   assert.deepEqual(await openSession({ target: 'wallet_payout' }), {
     status: 202,
     opened: [[dialogId, 'wallet_payout']],
+  });
+  assert.deepEqual(await openSession({ target: 'username_change' }), {
+    status: 202,
+    opened: [[dialogId, 'username_change']],
   });
   for (const target of ['https://www.vinted.de/wallet/payouts/new', 'wallet', null, 1])
     assert.deepEqual(await openSession({ target }), { status: 400, opened: [] });

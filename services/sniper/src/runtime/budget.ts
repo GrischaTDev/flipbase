@@ -9,9 +9,9 @@ export class RequestBudgetUnavailableError extends Error {
 }
 
 /**
- * Gleitendes Fenster ueber die letzte Minute. Ohne diese Grenze bremst ein
- * Arbeitsbereich mit vielen Filtern alle anderen aus und das Sperrrisiko
- * waechst ungeplant mit der Kundenzahl.
+ * Gleitendes Fenster über die letzte Minute. Ohne diese Grenze bremst ein
+ * Konto mit vielen Filtern alle anderen aus und das Sperrrisiko
+ * wächst ungeplant mit der Kundenzahl.
  *
  * Fenstersemantik: ein Eintrag, der genau WINDOW_MS alt ist, gilt bereits als
  * abgelaufen - das Fenster schliesst nach genau 60 Sekunden (inklusive Grenze).
@@ -43,9 +43,13 @@ export class RequestBudget {
    * Anfrage? Zaehlt selbst nichts mit - beliebig oft aufrufen veraendert den
    * Zustand nicht.
    */
-  hasCapacity(): boolean {
+  hasCapacity(delayMs = 0): boolean {
     this.prune();
-    return this.timestamps.length < this.maxPerMinute;
+    if (this.timestamps.length < this.maxPerMinute) return true;
+    if (delayMs <= 0) return false;
+    // Die Vorschau darf noch gültige Einträge für parallele Aufrufer nicht löschen.
+    const cutoff = this.now() + delayMs - WINDOW_MS;
+    return this.timestamps.filter((at) => at > cutoff).length < this.maxPerMinute;
   }
 
   /**

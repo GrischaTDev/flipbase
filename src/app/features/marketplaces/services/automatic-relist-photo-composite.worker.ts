@@ -4,6 +4,7 @@ import {
   AUTOMATIC_RELIST_MINIMUM_ALPHA_CLASS_RATIO,
   AUTOMATIC_RELIST_OPAQUE_ALPHA_THRESHOLD,
   AUTOMATIC_RELIST_TRANSPARENT_ALPHA_THRESHOLD,
+  RELIST_ALIGNMENT_MESSAGE,
 } from '../models/automatic-relist-photo-frame';
 import {
   analysisGeometry,
@@ -20,6 +21,7 @@ import type {
   AutomaticRelistPhotoRaster,
 } from './automatic-relist-photo-composite';
 import {
+  markRelistPhotoTransparentGaps,
   preserveRelistPhotoDetailInterior,
   restoreRelistPhotoEdgeDetails,
 } from './automatic-relist-photo-edge-details';
@@ -27,6 +29,7 @@ import {
   verifyRelistPhotoContours,
   verifyRelistPhotoSearchBand,
 } from './automatic-relist-photo-contour-agreement';
+import { composeVerifiedPriorFallback } from './automatic-relist-photo-fallback';
 import {
   automaticRelistAlignmentError,
   registerRelistPhoto,
@@ -283,6 +286,60 @@ function prepareBackground(
       throw automaticRelistAlignmentError();
     }
 
+    try {
+      return composePrimaryBackground(cv, {
+        originalRgb,
+        cutoutRgb,
+        sceneRgb,
+        providerAlpha,
+        confidence,
+        photo,
+        keepSceneDetail,
+        width,
+        height,
+      });
+    } catch (error) {
+      if (!(error instanceof Error) || error.message !== RELIST_ALIGNMENT_MESSAGE) {
+        throw error;
+      }
+      return composeVerifiedPriorFallback(cv, {
+        originalRgb,
+        cutoutRgb,
+        sceneRgb,
+        providerAlpha,
+        confidence,
+        keepSceneDetail,
+      });
+    }
+  });
+}
+
+function composePrimaryBackground(
+  cv: RelistOpenCv,
+  {
+    originalRgb,
+    cutoutRgb,
+    sceneRgb,
+    providerAlpha,
+    confidence,
+    photo,
+    keepSceneDetail,
+    width,
+    height,
+  }: {
+    readonly originalRgb: RelistCvMat;
+    readonly cutoutRgb: RelistCvMat;
+    readonly sceneRgb: RelistCvMat;
+    readonly providerAlpha: RelistCvMat;
+    readonly confidence: RelistCvMat;
+    readonly photo: PhotoRectangle;
+    readonly keepSceneDetail: boolean;
+    readonly width: number;
+    readonly height: number;
+  },
+): AutomaticRelistPhotoAnalysis {
+  return useCvObjects((keep) => {
+    const pixels = width * height;
     const { matrix: cutoutToOriginal } = registerRelistPhoto(
       cv,
       cutoutRgb,
@@ -355,6 +412,9 @@ function prepareBackground(
     trimPhotoBorder(originalRgb, sourceOutline, alignedOutline, alignedFrame, photo);
     cv.GaussianBlur(sourceOutline, alpha, new cv.Size(5, 5), 0.85);
     preserveRelistPhotoDetailInterior(originalRgb, alpha, confirmedDetails);
+    const gaps = keep(new cv.Mat());
+    markRelistPhotoTransparentGaps(cv, sourcePrior, alignedOutline, gaps);
+    cv.subtract(alpha, gaps, alpha);
     let outlineChanges = 0;
     let priorCount = 0;
     let protectedCount = 0;
@@ -396,6 +456,7 @@ function prepareBackground(
     const repaired = keep(new cv.Mat());
     const encoded = keep(new cv.Mat());
     cv.dilate(areaToRetouch, repairArea, keep(ellipse(cv, 2)));
+    cv.subtract(repairArea, gaps, repairArea);
     cv.inpaint(alignedScene, repairArea, repaired, 3, cv.INPAINT_TELEA);
     cv.cvtColor(repaired, encoded, cv.COLOR_RGB2RGBA);
     return {

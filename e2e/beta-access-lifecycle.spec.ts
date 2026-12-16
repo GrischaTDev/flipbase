@@ -71,7 +71,14 @@ test('beendet und verlängert eine Beta bei offenem Browser und erhält die Anme
     ).error,
   ).toBeNull();
   const registered = await createAnonClient().functions.invoke('beta-register', {
-    body: { action: 'complete', token, password, acceptedTerms: true, requestId: randomUUID() },
+    body: {
+      action: 'complete',
+      token,
+      password,
+      acceptedTerms: true,
+      legalVersion: '2026-12-12',
+      requestId: randomUUID(),
+    },
   });
   const registrationFailure = registered.error ? await registered.error.context.json() : null;
   expect(registrationFailure).toBeNull();
@@ -132,6 +139,7 @@ test('beendet und verlängert eine Beta bei offenem Browser und erhält die Anme
       operatorLogin.data.session,
     ] as const);
     await page.goto('/admin/users');
+    await page.getByRole('button', { name: 'Kostenlose Beta', exact: true }).click();
     const row = page.getByRole('row').filter({ hasText: created.data.user!.email! });
     await row.getByRole('button', { name: 'Laufzeit ändern', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Beta-Laufzeit ändern' })).toBeVisible();
@@ -140,10 +148,12 @@ test('beendet und verlängert eine Beta bei offenem Browser und erhält die Anme
     await expect(row.getByText('Beta beendet', { exact: true })).toBeVisible();
     await expect(applicantPage).toHaveURL(/\/beta-ended$/u, { timeout: 35_000 });
     await expect(
-      applicantPage.getByRole('heading', { name: 'Deine Beta ist beendet' }),
+      applicantPage.getByRole('heading', { name: 'Dein Zugang wurde beendet' }),
     ).toBeVisible();
     await applicantPage.getByRole('button', { name: 'EN', exact: true }).click();
-    await expect(applicantPage.getByRole('heading', { name: 'Your beta has ended' })).toBeVisible();
+    await expect(
+      applicantPage.getByRole('heading', { name: 'Your access has ended' }),
+    ).toBeVisible();
     await applicantPage.getByRole('button', { name: 'DE', exact: true }).click();
     await applicantPage.addScriptTag({ content: axe.source });
     const violations = await applicantPage.evaluate(
@@ -166,12 +176,15 @@ test('beendet und verlängert eine Beta bei offenem Browser und erhält die Anme
       .eq('workspace_id', membership.data!.workspace_id);
     expect(data.error).toBeNull();
     expect(data.data).toEqual([]);
+    await applicantPage.getByRole('button', { name: 'Zugang erneut prüfen', exact: true }).click();
+    await expect(
+      applicantPage.getByRole('heading', { name: 'Dein Zugang wurde beendet' }),
+    ).toBeVisible();
     await row.getByRole('button', { name: 'Laufzeit ändern', exact: true }).click();
     await page.getByRole('spinbutton', { name: 'Beta verlängern um Tage' }).fill('7');
     await page.getByRole('button', { name: 'Laufzeit verlängern', exact: true }).click();
     await expect(row.getByText('Beta aktiv', { exact: true })).toBeVisible();
-    await applicantPage.getByRole('button', { name: 'Zugang erneut prüfen', exact: true }).click();
-    await expect(applicantPage).toHaveURL(/\/dashboard$/u);
+    await expect(applicantPage).toHaveURL(/\/dashboard$/u, { timeout: 35_000 });
     expect((await operatorClient.rpc('list_platform_beta_lifecycle')).error).toBeNull();
     expect(
       (
@@ -187,7 +200,7 @@ test('beendet und verlängert eine Beta bei offenem Browser und erhält die Anme
     ).toBeNull();
     await expect(applicantPage).toHaveURL(/\/beta-ended$/u, { timeout: 35_000 });
     await expect(
-      applicantPage.getByRole('heading', { name: 'Deine Beta ist abgelaufen' }),
+      applicantPage.getByRole('heading', { name: 'Dein Zugang ist abgelaufen' }),
     ).toBeVisible();
   } finally {
     await applicantContext.close();
@@ -293,6 +306,7 @@ for (const expired of [false, true]) {
       login.data.session,
     ] as const);
     await page.goto('/admin/users');
+    await page.getByRole('button', { name: 'Kostenlose Beta', exact: true }).click();
     const row = page.getByRole('row').filter({ hasText: email });
     await expect(
       row.getByText(expired ? 'Registrierungsfrist abgelaufen' : 'Wartet auf Registrierung', {

@@ -1,3 +1,4 @@
+import { hasSettingsChanges } from '../../models/settings-form-changes';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -6,9 +7,11 @@ import {
   effect,
   inject,
   signal,
+  resource,
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import {
+  LucideSave,
   LucideBell,
   LucideDynamicIcon,
   LucideInfo,
@@ -45,9 +48,41 @@ import { WebPushCategory, WebPushDeviceStatus } from '../../../../core/models/we
   host: { class: 'block' },
 })
 export class NotificationSettingsComponent {
+  readonly saveIcon = LucideSave;
   readonly webPushService = inject(WebPushService);
   readonly webhookService = inject(WebhookService);
   private readonly workspaceService = inject(WorkspaceService);
+  readonly teamAccount = computed(() => this.workspaceService.currentRole?.() === 'member');
+  readonly teamCategories = [
+    { key: 'listings', label: 'Inserate und Fehler' },
+    { key: 'sales', label: 'Verkäufe und Versand' },
+    { key: 'messages', label: 'Nachrichten' },
+    { key: 'favorites', label: 'Favoriten' },
+    { key: 'feedback', label: 'Bewertungen' },
+  ];
+  readonly muted = resource({
+    params: () => (this.teamAccount() ? this.workspaceService.currentWorkspace()?.id : undefined),
+    loader: ({ params }) => this.workspaceService.teamNotificationSettings(params),
+  });
+  readonly savingTeam = signal(false);
+  async toggleTeam(key: string, enabled: boolean): Promise<void> {
+    const id = this.workspaceService.currentWorkspace()?.id;
+    if (!id || !this.muted.hasValue() || this.savingTeam()) return;
+    const muted = this.muted.value();
+    this.savingTeam.set(true);
+    try {
+      this.muted.set(
+        await this.workspaceService.teamNotificationSettings(
+          id,
+          enabled ? muted.filter((k) => k !== key) : [...muted, key],
+        ),
+      );
+    } catch {
+      this.toast.error('Deine Auswahl konnte nicht gespeichert werden.');
+    } finally {
+      this.savingTeam.set(false);
+    }
+  }
   private readonly toast = inject(ToastService);
   private readonly syncStatus = inject(SyncStatusService);
   private readonly soundService = inject(NotificationSoundService);
@@ -123,39 +158,27 @@ export class NotificationSettingsComponent {
         this.saveRequestId += 1;
         this.isSavingWebhookConfig.set(false);
       }
-      if (!workspaceId || this.webhookService.loadedWorkspaceId() !== workspaceId) {
-        this.isLoadingWorkspaceConfig.set(workspaceId !== null);
-        this.webhookForm.reset(
-          {
-            discordEnabled: false,
-            discordWebhookUrl: '',
-            telegramEnabled: false,
-            telegramBotToken: '',
-            telegramChatId: '',
-            customWebhookEnabled: false,
-            customWebhookUrl: '',
-            notifyOnSale: true,
-            notifyOnPurchase: true,
-            soundEnabled: true,
-            saleSoundEnabled: true,
-          },
-          { emitEvent: false },
-        );
-        return;
-      }
-      const value = this.webhookService.config();
-      this.webhookForm.patchValue(
+      const value =
+        workspaceId && this.webhookService.loadedWorkspaceId() === workspaceId
+          ? this.webhookService.config()
+          : null;
+      this.webhookForm.reset(
         {
-          ...value,
-          saleSoundEnabled: value.saleSoundEnabled ?? value.soundEnabled,
+          discordEnabled: value?.discordEnabled ?? false,
+          telegramEnabled: value?.telegramEnabled ?? false,
+          customWebhookEnabled: value?.customWebhookEnabled ?? false,
+          notifyOnSale: value?.notifyOnSale ?? true,
+          notifyOnPurchase: value?.notifyOnPurchase ?? true,
+          soundEnabled: value?.soundEnabled ?? true,
+          saleSoundEnabled: value?.saleSoundEnabled ?? value?.soundEnabled ?? true,
           discordWebhookUrl: '',
           telegramBotToken: '',
           telegramChatId: '',
           customWebhookUrl: '',
         },
-        { emitEvent: false },
+        { emitEvent: false, overwriteDefaultValue: true },
       );
-      this.isLoadingWorkspaceConfig.set(false);
+      this.isLoadingWorkspaceConfig.set(workspaceId !== null && !value);
     });
   }
   async onPreviewSound(kind: NotificationSoundKind): Promise<void> {
@@ -227,9 +250,17 @@ export class NotificationSettingsComponent {
     this.webPushService.updateSettings({ [key]: value });
     this.toast.success('Benachrichtigungseinstellung wurde gespeichert.');
   }
+  get canSaveWebhooks(): boolean {
+    return (
+      !this.isLoadingWorkspaceConfig() &&
+      !this.isSavingWebhookConfig() &&
+      this.webhookForm.valid &&
+      hasSettingsChanges(this.webhookForm.controls)
+    );
+  }
   async onSaveWebhookConfig(): Promise<void> {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
-    if (!workspaceId || this.isLoadingWorkspaceConfig()) return;
+    if (!workspaceId || !this.canSaveWebhooks) return;
     const requestId = ++this.saveRequestId;
     this.isSavingWebhookConfig.set(true);
     try {

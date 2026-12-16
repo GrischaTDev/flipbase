@@ -1,6 +1,126 @@
 <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">
   {{ metricDisplay.announcement() }}
 </p>
+<app-page-header title="Kleiderschrank" [icon]="pageIcon" class="mb-3 block">
+  <p header-meta data-wardrobe-summary class="text-body text-fb-text-muted tabular-nums">
+    @if (page(); as publications) {
+      {{ publications.total }} Artikel
+    }
+    @if (headerData()?.accountStatus; as status) {
+      @if (page()) {
+        <span aria-hidden="true"> · </span>
+      }
+      <span class="inline-flex items-center gap-1.5" [title]="status.syncedAt ?? ''">
+        <span
+          aria-hidden="true"
+          class="size-1.5 shrink-0 rounded-full"
+          [class.bg-fb-success-strong]="!status.problem"
+          [class.bg-[var(--fb-color-brand)]]="status.problem?.tone === 'caution'"
+          [class.bg-fb-critical]="status.problem?.tone === 'critical'"
+          [class.bg-fb-text-muted]="
+            status.problem &&
+            status.problem.tone !== 'caution' &&
+            status.problem.tone !== 'critical'
+          "
+        ></span>
+        @if (status.problem; as problem) {
+          <span
+            [class.text-fb-critical]="problem.tone === 'critical'"
+            [class.text-fb-text-secondary]="problem.tone !== 'critical'"
+            >{{ problem.label }}</span
+          >
+        } @else {
+          @if (status.intervalMinutes) {
+            <span class="max-sm:hidden">Automatik alle {{ status.intervalMinutes }} Min ·</span>
+          }
+          {{ syncAge() ? 'aktualisiert ' + syncAge() : 'noch nicht aktualisiert' }}
+        }
+      </span>
+    }
+  </p>
+  <div
+    header-inline-actions
+    class="inline-flex gap-0.5 rounded-[7px] bg-[var(--fb-control-bg)] p-0.5"
+    role="group"
+    aria-label="Kleiderschrankansicht"
+  >
+    <app-button
+      variant="segment"
+      size="inset"
+      [icon]="gridIcon"
+      [iconOnly]="true"
+      ariaLabel="Rasteransicht"
+      title="Rasteransicht"
+      [ariaPressed]="viewMode() === 'grid'"
+      (clicked)="setViewMode('grid')"
+    />
+    <app-button
+      variant="segment"
+      size="inset"
+      [icon]="listIcon"
+      [iconOnly]="true"
+      ariaLabel="Listenansicht"
+      title="Listenansicht"
+      [ariaPressed]="viewMode() === 'list'"
+      (clicked)="setViewMode('list')"
+    />
+  </div>
+  <!-- Auf Handys steht der Sperrfilter neben der Ansicht, damit Text und Anzahl Platz haben. -->
+  @if (accountList.showAllAccounts() && hasBannedAccount()) {
+    <div header-inline-actions class="md:hidden">
+      <ng-container [ngTemplateOutlet]="bannedAccountsFilter" />
+    </div>
+  }
+</app-page-header>
+<ng-template #bannedAccountsFilter>
+  <app-button
+    size="slim"
+    tone="critical"
+    [icon]="bannedIcon"
+    [ariaPressed]="showBannedAccounts()"
+    [title]="showBannedAccounts() ? 'Gesperrte Konten ausblenden' : 'Gesperrte Konten einblenden'"
+    ariaLabel="Gesperrte Konten anzeigen"
+    (clicked)="showBannedAccounts.set(!showBannedAccounts())"
+  >
+    Gesperrte
+    <span
+      class="min-w-[18px] rounded-full bg-fb-surface px-1.5 text-center text-caption leading-[18px] text-fb-text-secondary tabular-nums"
+      >{{ bannedAccountCount() }}</span
+    >
+  </app-button>
+</ng-template>
+<!-- Konto und Zeitraum teilen auf Handys die Breite; die Einzelkonto-Werkzeuge bleiben scrollbar. -->
+<div
+  data-wardrobe-filters
+  role="group"
+  aria-label="Kleiderschrank filtern"
+  class="mb-3 flex items-center gap-2 max-sm:-mx-4 max-sm:overflow-x-auto max-sm:px-4 max-sm:[scrollbar-width:none]"
+  [class]="
+    accountList.showAllAccounts() ? 'max-md:grid max-md:grid-flow-col max-md:auto-cols-fr' : ''
+  "
+>
+  @if (headerData()?.accountChips; as accountChips) {
+    <ng-container [ngTemplateOutlet]="accountChips" />
+  }
+  <app-custom-select
+    class="shrink-0"
+    variant="chip"
+    widthClass="w-auto"
+    ariaLabel="Zeitraum für Inseratänderungen"
+    sheetTitle="Änderungen seit"
+    touchPresentation="sheet"
+    valuePrefix="Änderungen:"
+    [leadingIcon]="changesIcon"
+    [options]="statistics.options"
+    [value]="statistics.period()"
+    (valueChange)="statistics.selectPeriod($event)"
+  />
+  @if (accountList.showAllAccounts() && hasBannedAccount()) {
+    <div class="shrink-0 max-md:hidden">
+      <ng-container [ngTemplateOutlet]="bannedAccountsFilter" />
+    </div>
+  }
+</div>
 @if (accountList.error(); as error) {
   <app-notice-banner announcement="alert" class="mb-4">
     {{ error }}
@@ -11,50 +131,6 @@
   <p role="status" class="text-sm text-fb-text-secondary">Artikel werden geladen …</p>
 }
 @if (page(); as publications) {
-  <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-    <h2 class="text-sm font-semibold text-fb-text-primary">
-      Kleiderschrank ({{ publications.total }})
-    </h2>
-    <div class="flex max-w-full flex-wrap items-center justify-end gap-3">
-      <div class="flex items-center gap-2">
-        <span class="text-xs text-fb-text-secondary">Änderungen</span>
-        <app-custom-select
-          ariaLabel="Zeitraum für Inseratänderungen"
-          variant="filter"
-          widthClass="w-40"
-          [options]="statistics.options"
-          [value]="statistics.period()"
-          (valueChange)="statistics.selectPeriod($event)"
-        />
-      </div>
-      <div
-        class="inline-flex shrink-0 gap-1 rounded-lg bg-fb-subtle p-1"
-        role="group"
-        aria-label="Kleiderschrankansicht"
-      >
-        <app-button
-          variant="segment"
-          size="slim"
-          [icon]="gridIcon"
-          [iconOnly]="true"
-          ariaLabel="Rasteransicht"
-          title="Rasteransicht"
-          [ariaPressed]="viewMode() === 'grid'"
-          (clicked)="viewMode.set('grid')"
-        />
-        <app-button
-          variant="segment"
-          size="slim"
-          [icon]="listIcon"
-          [iconOnly]="true"
-          ariaLabel="Listenansicht"
-          title="Listenansicht"
-          [ariaPressed]="viewMode() === 'list'"
-          (clicked)="viewMode.set('list')"
-        />
-      </div>
-    </div>
-  </div>
   @if (viewMode() === 'list') {
     <app-vinted-listings-table
       [rows]="tableRows()"
@@ -62,11 +138,12 @@
       [actionsTemplate]="listingActionsMenu"
     />
   } @else {
+    <!-- Die Spalten teilen sich den freien Platz; leere Spalten behalten ihre Breite. -->
     <div
       data-wardrobe-grid
-      class="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(min(100%,15.5rem),1fr))]"
+      class="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))]"
     >
-      @for (row of tableRows(); track entryKey(row.entry)) {
+      @for (row of tableRows(); track entryKey(row.entry); let index = $index) {
         @let entry = row.entry;
         <article
           [attr.data-listing-row]="row.plan ? null : ''"
@@ -75,7 +152,7 @@
           [attr.aria-label]="
             row.plan ? entry.title + (row.accountLabel ? ' · ' + row.accountLabel : '') : null
           "
-          class="sm:max-w-64 flex min-w-0 flex-col overflow-hidden rounded-xl border border-fb-border-subtle bg-fb-surface"
+          class="flex min-w-0 flex-col overflow-hidden rounded-xl border border-fb-border-subtle bg-fb-surface"
         >
           <a
             [routerLink]="
@@ -96,6 +173,7 @@
                 [src]="entry.imageUrl"
                 alt=""
                 size="listing"
+                [priority]="index < 8"
                 [flush]="true"
               />
               @if (entry.promoted) {
@@ -126,9 +204,11 @@
               @if (!row.accountBanned) {
                 <span class="sr-only"> öffnen</span>
               }
-              @if (
-                row.accountLabel || row.accountBanned || publicationBadge(entry.publicationState)
-              ) {
+              @let stateBadge =
+                row.accountBanned || (entry.publicationState === 'processing' && row.running)
+                  ? null
+                  : publicationBadge(entry.publicationState);
+              @if (row.accountLabel || row.accountBanned || stateBadge) {
                 <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
                   @if (row.accountLabel) {
                     <app-badge tone="neutral" class="max-w-full [overflow-wrap:anywhere]">
@@ -141,7 +221,7 @@
                       tone="critical"
                       >Konto gesperrt</app-badge
                     >
-                  } @else if (publicationBadge(entry.publicationState); as badge) {
+                  } @else if (stateBadge; as badge) {
                     <app-badge
                       [class.invisible]="!!row.plan && row.plan.job.state !== 'confirmed'"
                       [tone]="badge.tone"
@@ -309,7 +389,7 @@
         >Rabatt anpassen</app-button
       >
     }
-    @if (relistActionVisible(entry, plan)) {
+    @if (plan && relistActionVisible(entry, plan)) {
       <app-button
         [variant]="sheet ? 'list-row' : 'table-action'"
         tone="neutral"
@@ -317,25 +397,15 @@
         [density]="sheet ? 'compact' : 'default'"
         [contentAlign]="sheet ? 'start' : 'center'"
         [fullWidth]="!!sheet"
-        [icon]="plan ? editIcon : relistIcon"
+        [icon]="editIcon"
         [iconOnly]="!sheet"
-        [disabled]="
-          plan ? !plans.canEdit(plan.job) || operations.isRunning(entry) : actionsBlocked(entry)
-        "
-        [title]="sheet ? '' : plan ? 'Planung bearbeiten' : 'Relisten'"
-        [ariaLabel]="
-          sheet
-            ? ''
-            : plan
-              ? 'Planung für ' + entry.title + ' bearbeiten'
-              : entry.title + ' relisten'
-        "
-        ariaHaspopup="dialog"
-        (clicked)="closeMobileActions(); plan ? editPlan(entry, plan) : openRelisting(entry)"
-        >{{ plan ? 'Planung bearbeiten' : 'Relisten' }}</app-button
+        [disabled]="!plans.canEdit(plan.job) || operations.isRunning(entry)"
+        [title]="sheet ? '' : 'Planung bearbeiten'"
+        [ariaLabel]="sheet ? '' : 'Planung für ' + entry.title + ' bearbeiten'"
+        (clicked)="closeMobileActions(); editPlan(entry, plan)"
+        >Planung bearbeiten</app-button
       >
-    }
-    @if (templateActionVisible(entry)) {
+    } @else if (templateActionVisible(entry)) {
       <app-button
         [variant]="sheet ? 'list-row' : 'table-action'"
         tone="neutral"
@@ -343,13 +413,13 @@
         [density]="sheet ? 'compact' : 'default'"
         [contentAlign]="sheet ? 'start' : 'center'"
         [fullWidth]="!!sheet"
-        [icon]="templateIcon"
+        [icon]="relistIcon"
         [iconOnly]="!sheet"
         [disabled]="actionsBlocked(entry)"
-        [title]="sheet ? '' : 'Als Vorlage für neues Inserat verwenden'"
-        [ariaLabel]="sheet ? '' : entry.title + ' als Vorlage für neues Inserat verwenden'"
+        [title]="sheet ? '' : 'Neu einstellen'"
+        [ariaLabel]="sheet ? '' : entry.title + ' neu einstellen'"
         (clicked)="closeMobileActions(); openTemplate(entry)"
-        >Als Vorlage verwenden</app-button
+        >Neu einstellen</app-button
       >
     }
     @if (actionsVisible(entry)) {
@@ -438,60 +508,4 @@
 }
 @if (plans.error(); as error) {
   <p role="alert" class="mt-3 text-sm text-fb-critical">{{ error }}</p>
-}
-@if (editingPlan(); as job) {
-  <app-modal-shell
-    [title]="'Geplantes Relisting' + listingAccountSuffix(job.connectionId)"
-    size="2xl"
-    [hasFooter]="false"
-    (closed)="plannedEditor.cancel()"
-  >
-    <app-button
-      header-actions
-      data-review-opener
-      variant="primary"
-      [class.invisible]="
-        !plannedEditor.hasPlannedRelistingChanges() || !!plannedEditor.publication()
-      "
-      [disabled]="!plannedEditor.canStartPublication() || plannedEditor.preparingPhotos()"
-      [loading]="
-        plannedEditor.saving() || plannedEditor.preparingPhotos() || plannedEditor.preparingSource()
-      "
-      (clicked)="plannedEditor.submitRelisting()"
-      >Änderungen speichern</app-button
-    >
-    <app-vinted-listing-editor
-      #plannedEditor
-      [modalActions]="true"
-      [plannedJob]="job"
-      (publicationReturned)="focusEditorAction()"
-      (closed)="closeEditor()"
-    />
-  </app-modal-shell>
-}
-@if (editorSource(); as source) {
-  <app-modal-shell
-    [title]="'Artikel relisten' + listingAccountSuffix(source.entry.connectionId)"
-    size="2xl"
-    [hasFooter]="!editor.publication()"
-    (closed)="editor.cancel()"
-  >
-    <div modal-footer class="flex flex-wrap items-center justify-end gap-2">
-      <app-button
-        variant="primary"
-        data-review-opener
-        [disabled]="!editor.canStartPublication() || editor.preparingPhotos()"
-        [loading]="editor.saving() || editor.preparingPhotos() || editor.preparingSource()"
-        (clicked)="editor.submitRelisting()"
-        >Relisten</app-button
-      >
-    </div>
-    <app-vinted-listing-editor
-      #editor
-      [modalActions]="true"
-      [source]="source"
-      (publicationReturned)="focusEditorAction()"
-      (closed)="closeEditor()"
-    />
-  </app-modal-shell>
 }

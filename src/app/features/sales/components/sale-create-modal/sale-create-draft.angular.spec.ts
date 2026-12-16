@@ -4,6 +4,7 @@ import { FormArray, FormControl, FormGroup } from '@angular/forms';
 import { describe, expect, it, vi } from 'vitest';
 import type { SaleDraft } from '../../models/sale-draft.models';
 import { SaleDraftService } from '../../services/sale-draft.service';
+import { createAdditionalCostForm, createLineForm } from './sale-form-controls';
 import { SaleCreateModalComponent } from './sale-create-modal.component';
 
 type DraftSubject = SaleCreateModalComponent;
@@ -67,9 +68,7 @@ function createDraftSubject() {
 }
 
 function addLine(component: DraftSubject, target: string, price: number, purchaseId = '') {
-  const line = (
-    component as unknown as { createLineForm(): ReturnType<DraftSubject['lines']['at']> }
-  ).createLineForm();
+  const line = createLineForm();
   line.setValue({ target, quantity: 1, unitSalePrice: price });
   component.lines.push(line);
   if (purchaseId) component.setPurchaseReference(line, purchaseId);
@@ -82,13 +81,7 @@ describe('Verkaufsentwürfe in der Verkaufserfassung', () => {
     addLine(source, 'free:Pullover', 25, 'purchase-1');
     addLine(source, 'free:Jacke', 20);
     source.additionalCosts.push(
-      (
-        source as unknown as {
-          createAdditionalCostForm(
-            value: object,
-          ): ReturnType<DraftSubject['additionalCosts']['at']>;
-        }
-      ).createAdditionalCostForm({ category: 'packaging', description: '', amount: 1.5 }),
+      createAdditionalCostForm({ category: 'packaging', description: '', amount: 1.5 }),
     );
     source.form.patchValue({ platform: 'vinted', buyerNotes: 'Abholung Freitag' });
     const snapshot = source.draftSnapshot();

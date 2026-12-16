@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import axe from 'axe-core';
 
 // Diese Datei mockt die gesamte Supabase-API und braucht keine echte Sitzung.
-test.use({ storageState: { cookies: [], origins: [] } });
+test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
 
 const workspace = '92000000-0000-4000-8000-000000000003';
 const secondWorkspace = '92000000-0000-4000-8000-000000000004';
@@ -105,6 +105,7 @@ async function fixture(
   const calls: { name: string; body: Record<string, unknown> }[] = [];
   let failSave = false;
   let failFavorites = false;
+  let feedAccess: 'allowed' | 'plan_required' | 'workspace_denied' = 'allowed';
   let announceFeedUpdate: (() => void) | undefined;
   await page.routeWebSocket(/127\.0\.0\.1:54351/, (socket) => {
     socket.onMessage((message) => {
@@ -145,6 +146,7 @@ async function fixture(
         ends_at: null,
         server_time: new Date().toISOString(),
       }));
+    if (name === 'workspace_members') json = [{ workspace_id: workspace, role: 'owner' }];
     if (name === 'workspaces')
       json = [
         {
@@ -193,6 +195,10 @@ async function fixture(
               },
             ]
           : [];
+    if (name === 'sniper_feed_access_status') {
+      calls.push({ name, body: route.request().postDataJSON() as Record<string, unknown> });
+      json = feedAccess;
+    }
     if (name === 'sniper_watchlists') {
       const firstWorkspace = url.searchParams.get('workspace_id') === `eq.${workspace}`;
       json = firstWorkspace && Number(url.searchParams.get('offset') ?? 0) === 0 ? watchlists : [];
@@ -324,6 +330,7 @@ async function fixture(
       json = null;
     }
     if (name === 'delete_sniper_watchlist') {
+      calls.push({ name, body: route.request().postDataJSON() as Record<string, unknown> });
       watchlists.splice(0);
       json = null;
     }
@@ -332,6 +339,9 @@ async function fixture(
   return {
     calls,
     feedId,
+    setFeedAccess: (value: typeof feedAccess) => {
+      feedAccess = value;
+    },
     addFeed: (title: string) => {
       const id = `92000000-0000-4000-8000-${String(91 + watchlists.length).padStart(12, '0')}`;
       watchlists.push({ ...makeFeed(id, workspace), title });
@@ -358,7 +368,7 @@ async function checkAxe(page: Page) {
   const violations = await page.evaluate(
     async () =>
       (
-        await window.axe.run(document, {
+        await (window as unknown as { axe: typeof axe }).axe.run(document, {
           runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
         })
       ).violations,
@@ -383,15 +393,22 @@ for (const width of [390, 1440]) {
       await expect(heading).toBeVisible();
 
       const lists = page.getByRole('region', { name: 'Artikel im Vinted Feed' });
-      await expect(lists).toHaveCount(2);
       const grid = page.locator('[data-feed-grid]');
       const panels = grid.locator('> section');
-      const firstPanel = (await panels.first().boundingBox())!;
-      const secondPanel = (await panels.nth(1).boundingBox())!;
       if (mobile) {
-        expect(secondPanel.x).toBeCloseTo(firstPanel.x, 0);
-        expect(secondPanel.y).toBeGreaterThan(firstPanel.y);
+        // Auf dem Handy steht immer genau ein Feed; die Leiste wechselt ihn.
+        await expect(lists).toHaveCount(1);
+        const tabs = page.getByRole('tablist', { name: 'Persönliche Feeds' });
+        await tabs.getByRole('tab', { name: /Weitere Sneaker/ }).click();
+        await expect(panels).toHaveCount(1);
+        await expect(panels.first()).toHaveAccessibleName('Feed Weitere Sneaker');
+        await tabs.getByRole('tab', { name: /Nike live/ }).click();
+        await expect(panels.first()).toHaveAccessibleName('Feed Nike live');
+        await expect(page.getByRole('searchbox', { name: 'Im Feed suchen' })).toHaveCount(0);
       } else {
+        await expect(lists).toHaveCount(2);
+        const firstPanel = (await panels.first().boundingBox())!;
+        const secondPanel = (await panels.nth(1).boundingBox())!;
         expect(secondPanel.x).toBeGreaterThan(firstPanel.x);
         expect(secondPanel.y).toBeCloseTo(firstPanel.y, 0);
         await page.getByRole('button', { name: 'Benutzermenü öffnen' }).click();
@@ -456,6 +473,44 @@ for (const width of [390, 1440]) {
   });
 }
 
+test('zeigt bei Standard den Tarifhinweis und erhält den gespeicherten Feed für die Freischaltung @pr-smoke', async ({
+  page,
+}) => {
+  const mock = await fixture(page);
+  mock.setFeedAccess('plan_required');
+  await page.goto('/vinted-bot');
+
+  await expect(page.getByRole('heading', { name: 'Vinted Feed', exact: true })).toBeVisible();
+  await expect(
+    page.getByText(
+      'Vinted-Feeds sind im aktuellen Tarif dieses Kontos nicht verfügbar. Sie sind in Beta, Pro und Ultra enthalten.',
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Tarife ansehen', exact: true })).toHaveAttribute(
+    'href',
+    '/plans',
+  );
+  await expect(page.getByRole('button', { name: 'Neuer Feed', exact: true })).toBeDisabled();
+  await expect(page.getByRole('dialog', { name: 'Neuer Feed', exact: true })).toHaveCount(0);
+  await expect(
+    page.getByText('Deine Feeds konnten nicht geladen werden.', { exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Noch keine Feeds', exact: true })).toHaveCount(0);
+  expect(
+    mock.calls.filter(({ name }) => name === 'sniper_feed_access_status').at(-1)?.body,
+  ).toEqual({
+    p_workspace_id: workspace,
+  });
+  expect(mock.calls.filter(({ name }) => name === 'sniper_feed_search')).toHaveLength(0);
+
+  mock.setFeedAccess('allowed');
+  await page.reload();
+  await expect(page.getByRole('article', { name: 'Nike Sneaker 1', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Nike live', exact: true })).toBeVisible();
+  expect(mock.calls.filter(({ name }) => name === 'delete_sniper_watchlist')).toHaveLength(0);
+});
+
 test('ergänzt einen Live-Fund mit zwei statt 100 Karten im Abruf @pr-smoke', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   const mock = await fixture(page, new Map(), undefined, 100);
@@ -478,6 +533,7 @@ test('ergänzt einen Live-Fund mit zwei statt 100 Karten im Abruf @pr-smoke', as
     .toBeGreaterThanOrEqual(2);
 
   const arrival = 9831702863;
+  await page.evaluate(() => performance.clearMeasures('flipbase.feed.first_seen_to_visible'));
   mock.addRecent(arrival);
   const delta = page.waitForResponse(
     (response) =>
@@ -494,6 +550,15 @@ test('ergänzt einen Live-Fund mit zwei statt 100 Karten im Abruf @pr-smoke', as
     page.getByRole('article', { name: `Nike Sneaker ${arrival}`, exact: true }),
   ).toBeVisible();
   await expect(page.getByRole('article', { name: 'Nike Sneaker 2', exact: true })).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        performance
+          .getEntriesByName('flipbase.feed.first_seen_to_visible', 'measure')
+          .some((entry) => entry.duration >= 0),
+      ),
+    )
+    .toBe(true);
   const fullResponse = page.waitForResponse(
     (response) =>
       response.url().endsWith('/rpc/sniper_feed_search') &&
@@ -505,129 +570,138 @@ test('ergänzt einen Live-Fund mit zwei statt 100 Karten im Abruf @pr-smoke', as
   expect(full.items.slice(0, update.items.length)).toEqual(update.items);
 });
 
-for (const theme of ['light', 'dark'] as const) {
-  for (const width of [390, 1440]) {
-    test.describe('Persönlicher Vinted-Feed', () => {
-      test.use({ hasTouch: width < 1000, isMobile: width < 1000 });
-      test(
-        'speichert und schaltet den eigenen Feed samt Linkimport ' +
-          theme +
-          ' ' +
-          width +
-          ' @pr-smoke',
-        async ({ page }) => {
-          await page.setViewportSize({ width, height: 1000 });
-          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-          await page.addInitScript((color) => localStorage.setItem('flipbase_theme', color), theme);
-          const mock = await fixture(page, new Map(), undefined, 8, false);
-          await page.goto('/deal-monitor');
-          await expect(page).toHaveURL(/\/vinted-bot$/);
-          await expect(page.getByRole('heading', { name: 'Noch keine Feeds' })).toBeVisible();
-          expect(mock.calls.filter(({ name }) => name === 'sniper_feed_search')).toHaveLength(0);
+for (const [width, theme] of [
+  [390, 'dark'],
+  [1440, 'light'],
+] as const) {
+  test.describe('Persönlicher Vinted-Feed', () => {
+    test.use({ hasTouch: width < 1000, isMobile: width < 1000 });
+    test(
+      'speichert und schaltet den eigenen Feed samt Linkimport ' +
+        theme +
+        ' ' +
+        width +
+        ' @pr-smoke',
+      async ({ page }) => {
+        await page.setViewportSize({ width, height: 1000 });
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+        await page.addInitScript((color) => localStorage.setItem('flipbase_theme', color), theme);
+        const mock = await fixture(page, new Map(), undefined, 8, false);
+        await page.goto('/deal-monitor');
+        await expect(page).toHaveURL(/\/marketplaces\/vinted\/feed$/);
+        await expect(page.getByRole('heading', { name: 'Noch keine Feeds' })).toBeVisible();
+        expect(mock.calls.filter(({ name }) => name === 'sniper_feed_search')).toHaveLength(0);
 
-          await page.getByRole('button', { name: 'Neuer Feed', exact: true }).click();
-          const dialog = page.getByRole('dialog', { name: 'Neuer Feed', exact: true });
-          const save = dialog.getByRole('button', { name: 'Feed speichern', exact: true });
-          await expect(save).toBeDisabled();
-          await dialog.getByRole('textbox', { name: 'Name des Feeds' }).fill('Meine Nike-Suche');
-          await dialog
-            .getByRole('textbox', { name: /Vinted-Suchlink/ })
-            .fill('https://www.vinted.de/catalog?brand_ids[]=53&price_to=40');
-          await dialog.getByRole('button', { name: 'Link übernehmen' }).click();
-          await expect(dialog.getByText(/übernommen/i)).toBeVisible();
+        await page.getByRole('button', { name: 'Neuer Feed', exact: true }).click();
+        const dialog = page.getByRole('dialog', { name: 'Neuer Feed', exact: true });
+        const save = dialog.getByRole('button', { name: 'Feed speichern', exact: true });
+        await expect(save).toBeDisabled();
+        await dialog.getByRole('textbox', { name: 'Name des Feeds' }).fill('Meine Nike-Suche');
+        await dialog
+          .getByRole('textbox', { name: /Vinted-Suchlink/ })
+          .fill('https://www.vinted.de/catalog?brand_ids[]=53&price_to=40');
+        await dialog.getByRole('button', { name: 'Link übernehmen' }).click();
+        await expect(dialog.getByText(/übernommen/i)).toBeVisible();
 
-          mock.failSave(true);
-          await save.click();
-          await expect(dialog.getByRole('alert')).toBeVisible();
-          mock.failSave(false);
-          await save.click();
-          await expect(dialog).toHaveCount(0);
-          await expect(
-            page.getByRole('heading', { name: 'Feed pausiert', exact: true }),
-          ).toBeVisible();
-          expect(
-            mock.calls.filter(({ name }) => name === 'save_sniper_watchlist').at(-1)?.body,
-          ).toMatchObject({
-            p_brand_id: 53,
-            p_price_to: 40,
-          });
-          expect(mock.calls.filter(({ name }) => name === 'sniper_feed_search')).toHaveLength(0);
+        mock.failSave(true);
+        await save.click();
+        await expect(dialog.getByRole('alert')).toBeVisible();
+        mock.failSave(false);
+        await save.click();
+        await expect(dialog).toHaveCount(0);
+        await expect(
+          page.getByRole('heading', { name: 'Feed pausiert', exact: true }),
+        ).toBeVisible();
+        expect(
+          mock.calls.filter(({ name }) => name === 'save_sniper_watchlist').at(-1)?.body,
+        ).toMatchObject({
+          p_brand_id: 53,
+          p_price_to: 40,
+        });
+        expect(mock.calls.filter(({ name }) => name === 'sniper_feed_search')).toHaveLength(0);
 
-          await page.getByRole('button', { name: 'Feed starten', exact: true }).click();
-          const items = page.getByRole('region', { name: 'Artikel im Vinted Feed', exact: true });
-          const card = items.getByRole('article', { name: 'Nike Sneaker 1', exact: true });
-          await expect(card).toBeVisible();
-          await expect(card.getByRole('img')).toHaveCount(1);
-          await expect(items.getByRole('article')).toHaveCount(8);
-          expect(
-            mock.calls.filter(({ name }) => name === 'sniper_feed_search').at(-1)?.body,
-          ).toMatchObject({
-            p_workspace_id: workspace,
-            p_watchlist_id: mock.feedId,
-          });
-          const preview = card.getByRole('button', { name: /in Großansicht öffnen/ });
-          await preview.click();
-          await expect(
-            page.getByRole('dialog').getByRole('img', { name: 'Großansicht: Nike Sneaker 1' }),
-          ).toBeVisible();
-          await page.keyboard.press('Escape');
-          await expect(preview).toBeFocused();
+        await page.getByRole('button', { name: 'Feed starten', exact: true }).click();
+        const items = page.getByRole('region', { name: 'Artikel im Vinted Feed', exact: true });
+        const card = items.getByRole('article', { name: 'Nike Sneaker 1', exact: true });
+        await expect(card).toBeVisible();
+        await expect(card.getByRole('img')).toHaveCount(1);
+        await expect(items.getByRole('article')).toHaveCount(8);
+        expect(
+          mock.calls.filter(({ name }) => name === 'sniper_feed_search').at(-1)?.body,
+        ).toMatchObject({
+          p_workspace_id: workspace,
+          p_watchlist_id: mock.feedId,
+        });
+        const preview = card.getByRole('button', { name: /in Großansicht öffnen/ });
+        await preview.click();
+        await expect(
+          page.getByRole('dialog').getByRole('img', { name: 'Großansicht: Nike Sneaker 1' }),
+        ).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(preview).toBeFocused();
 
-          const feed = page.locator('app-deal-feed-search');
-          const search = feed.getByRole('searchbox', { name: 'Im Feed suchen' });
-          const minimum = feed.getByRole('spinbutton', { name: 'Min €' });
-          const maximum = feed.getByRole('spinbutton', { name: 'Max €' });
-          await search.fill('Nike 2');
-          await expect(items.getByRole('article')).toHaveCount(1);
-          await expect(items.getByRole('article', { name: 'Nike Sneaker 2' })).toBeVisible();
-          await search.clear();
-          await minimum.fill('20,50');
-          await maximum.fill('24');
-          await expect(items.getByRole('article')).toHaveCount(4);
-          await expect(maximum).toHaveAttribute('aria-valuemax', '40');
-          await feed.getByRole('button', { name: 'Zurücksetzen', exact: true }).click();
-          await expect(minimum).toBeEmpty();
-          await expect(maximum).toBeEmpty();
-          await expect(items.getByRole('article')).toHaveCount(8);
+        const feed = page.locator('app-deal-feed-search');
+        if (width < 768) {
+          // Auf dem Handy liegen die Live-Filter eingeklappt hinter „Filtern“.
+          await feed.getByRole('button', { name: 'Filtern', exact: true }).click();
+        }
+        const search = feed.getByRole('searchbox', { name: 'Im Feed suchen' });
+        const minimum = feed.getByRole('spinbutton', { name: 'Min €' });
+        const maximum = feed.getByRole('spinbutton', { name: 'Max €' });
+        await search.fill('Nike 2');
+        await expect(items.getByRole('article')).toHaveCount(1);
+        await expect(items.getByRole('article', { name: 'Nike Sneaker 2' })).toBeVisible();
+        await search.clear();
+        await minimum.fill('20,50');
+        await maximum.fill('24');
+        await expect(items.getByRole('article')).toHaveCount(4);
+        await expect(maximum).toHaveAttribute('aria-valuemax', '40');
+        await feed.getByRole('button', { name: 'Zurücksetzen', exact: true }).click();
+        await expect(minimum).toBeEmpty();
+        await expect(maximum).toBeEmpty();
+        await expect(items.getByRole('article')).toHaveCount(8);
 
-          expect(
-            await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-          ).toBe(true);
-          await checkAxe(page);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+          true,
+        );
+        await checkAxe(page);
 
-          await page.getByRole('button', { name: 'Feed stoppen', exact: true }).click();
-          await expect(
-            page.getByRole('heading', { name: 'Feed pausiert', exact: true }),
-          ).toBeVisible();
-          await expect(items).toHaveCount(0);
-          expect(
-            mock.calls
-              .filter(({ name }) => name === 'set_sniper_watchlist_active')
-              .map(({ body }) => body['p_active']),
-          ).toEqual([true, false]);
+        await page.getByRole('button', { name: 'Feed stoppen', exact: true }).click();
+        await expect(
+          page.getByRole('heading', { name: 'Feed pausiert', exact: true }),
+        ).toBeVisible();
+        await expect(items).toHaveCount(0);
+        expect(
+          mock.calls
+            .filter(({ name }) => name === 'set_sniper_watchlist_active')
+            .map(({ body }) => body['p_active']),
+        ).toEqual([true, false]);
 
-          await page.getByRole('button', { name: 'Feed bearbeiten', exact: true }).click();
-          const edit = page.getByRole('dialog', { name: 'Feed bearbeiten', exact: true });
-          await expect(edit.getByRole('button', { name: 'Feed speichern' })).toBeDisabled();
-          await edit.getByRole('textbox', { name: 'Name des Feeds' }).fill('Umbenannt');
-          await edit.getByRole('button', { name: 'Abbrechen', exact: true }).click();
-          await page.getByRole('button', { name: 'Verwerfen', exact: true }).click();
-          await expect(edit).toHaveCount(0);
-          await expect(page.getByRole('tab', { name: /Meine Nike-Suche/ })).toHaveAttribute(
-            'aria-selected',
-            'true',
-          );
+        await page.getByRole('button', { name: 'Feed bearbeiten', exact: true }).click();
+        const edit = page.getByRole('dialog', { name: 'Feed bearbeiten', exact: true });
+        await expect(edit.getByRole('button', { name: 'Feed speichern' })).toBeDisabled();
+        await edit.getByRole('textbox', { name: 'Name des Feeds' }).fill('Umbenannt');
+        await edit.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+        const discard = page.getByRole('dialog', { name: 'Änderungen verwerfen?' });
+        await expect(
+          discard.getByRole('button', { name: 'Weiter bearbeiten', exact: true }),
+        ).toBeFocused();
+        await discard.getByRole('button', { name: 'Verwerfen', exact: true }).click();
+        await expect(edit).toHaveCount(0);
+        await expect(page.getByRole('tab', { name: /Meine Nike-Suche/ })).toHaveAttribute(
+          'aria-selected',
+          'true',
+        );
 
-          await page.getByRole('button', { name: 'Feed löschen', exact: true }).click();
-          await page
-            .getByRole('dialog', { name: 'Feed löschen?' })
-            .getByRole('button', { name: 'Feed löschen', exact: true })
-            .click();
-          await expect(page.getByRole('heading', { name: 'Noch keine Feeds' })).toBeVisible();
-        },
-      );
-    });
-  }
+        await page.getByRole('button', { name: 'Feed löschen', exact: true }).click();
+        await page
+          .getByRole('dialog', { name: 'Feed löschen?' })
+          .getByRole('button', { name: 'Feed löschen', exact: true })
+          .click();
+        await expect(page.getByRole('heading', { name: 'Noch keine Feeds' })).toBeVisible();
+      },
+    );
+  });
 }
 
 test('Account-Favoriten bleiben auf Tablet und Desktop nach Feed-Bereinigung erhalten @core-smoke', async ({

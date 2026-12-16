@@ -137,6 +137,8 @@ async function startup(): Promise<void> {
   process.env.DISPLAY = ':99';
   process.env.HOME = '/home/node';
   process.env.TZ = 'Europe/Berlin';
+  process.env.LANG = 'de_DE.UTF-8';
+  process.env.LANGUAGE = 'de_DE:de';
   if (settings.proxy) {
     await markStartupStep('proxy');
     proxy = createProxyForwarder(settings.proxy);
@@ -193,17 +195,19 @@ async function startup(): Promise<void> {
     authorize: async () => {
       if (finishing) throw new Error('Sitzung beendet');
     },
-    execute: (argumentsList, input) =>
+    execute: (argumentsList, input, signal) =>
       new Promise((resolve, reject) => {
         const program = argumentsList[0];
         if (!program) return reject(new Error('Browserbedienung fehlt'));
         const child = execFile(
           program,
           argumentsList.slice(1),
-          { encoding: 'buffer', timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
+          { encoding: 'buffer', timeout: 15000, maxBuffer: 8 * 1024 * 1024, signal },
           (error, stdout) =>
             error ? reject(new Error('Browserbedienung fehlgeschlagen')) : resolve(stdout),
         );
+        // Ein Abbruch kann den Eingabekanal schließen, während Text noch geschrieben wird.
+        child.stdin?.on('error', () => reject(new Error('Browserbedienung fehlgeschlagen')));
         child.stdin?.end(input ?? '');
       }),
   });

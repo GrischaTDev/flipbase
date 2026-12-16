@@ -1,3 +1,4 @@
+import { legalVersion } from '../../../core/models/flipbase-legal-documents';
 import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
 
@@ -16,6 +17,7 @@ export class BetaRegistrationService {
       password,
       requestId,
       acceptedTerms: true,
+      legalVersion,
     });
     const session = data['session'] as { access_token: string; refresh_token: string } | undefined;
     if (!session?.access_token || !session.refresh_token)

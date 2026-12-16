@@ -107,7 +107,7 @@ const documentedNodeFixtures = new Map([
     ],
   ],
   [
-    'src/app/core/services/bank-reconciliation.service.spec.ts',
+    'src/app/features/accounting/services/bank-reconciliation.service.spec.ts',
     [
       {
         marker: 'localStorage',

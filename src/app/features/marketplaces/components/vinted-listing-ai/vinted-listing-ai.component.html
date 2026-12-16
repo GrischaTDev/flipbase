@@ -1,59 +1,102 @@
-<div class="flex flex-wrap items-center gap-2">
-  <app-button
-    size="slim"
-    [icon]="icon"
-    [disabled]="!canSuggest() || busy()"
-    (clicked)="open('suggest')"
-    >{{ label() }}</app-button
-  >
-  <app-button size="slim" variant="ghost" [disabled]="busy()" (clicked)="open('usage')"
-    >KI-Verbrauch</app-button
-  >
-</div>
+<app-ai-feature-band data-ai-feature-band>
+  <div class="grid grid-cols-2 gap-2">
+    <app-button
+      size="comfortable"
+      variant="ai-feature"
+      [fullWidth]="true"
+      [wrapLabel]="true"
+      [icon]="icon"
+      [title]="actionTitle()"
+      [disabled]="!canSuggest() || busy()"
+      (clicked)="open('suggest')"
+      >{{ label() }}</app-button
+    >
+    <app-button
+      size="comfortable"
+      variant="ai-feature"
+      [fullWidth]="true"
+      [wrapLabel]="true"
+      [icon]="usageIcon"
+      [disabled]="busy()"
+      (clicked)="open('usage')"
+      >KI-Verbrauch</app-button
+    >
+  </div>
+</app-ai-feature-band>
 @if (dialog(); as kind) {
   <app-modal-shell
     [title]="kind === 'usage' ? 'KI-Verbrauch' : label()"
     size="md"
-    [hasFooter]="false"
+    [hasFooter]="kind === 'suggest'"
     (closed)="close()"
   >
     @if (kind === 'suggest') {
-      <div header-actions>
-        <app-button
-          variant="primary"
-          [disabled]="!rows().length || busy() || !canSuggest()"
-          (clicked)="accept()"
-          >Übernehmen</app-button
-        >
+      <div modal-footer class="flex w-full min-w-0 items-center gap-2">
+        <p role="alert" class="h-10 min-w-0 flex-1 overflow-y-auto text-sm text-fb-critical">
+          {{ error() }}
+        </p>
+        <div class="w-32 shrink-0">
+          <app-button
+            variant="primary"
+            [fullWidth]="true"
+            [loading]="busy()"
+            [disabled]="!canSuggest() || (showNotes() ? articleNotes.invalid : !selectedCount())"
+            (clicked)="showNotes() ? suggest() : accept()"
+            >{{ showNotes() ? 'Optimieren' : 'Übernehmen' }}</app-button
+          >
+        </div>
       </div>
     }
     <div class="min-h-12" aria-live="polite">
-      @if (busy()) {
-        <p role="status">
+      <p role="status" [class.sr-only]="kind === 'suggest'">
+        @if (busy()) {
           {{ kind === 'usage' ? 'Verbrauch wird geladen …' : 'KI erstellt deinen Vorschlag …' }}
-        </p>
-      }
-      @if (error()) {
+        }
+      </p>
+      @if (showNotes()) {
+        <app-text-field
+          data-initial-focus
+          label="Artikelhinweis (optional)"
+          placeholder="z. B. Etikett XL, kleiner Fleck am Saum"
+          [multiline]="6"
+          [formControl]="articleNotes"
+          [maxLength]="articleNotesLimit"
+        />
+      } @else if (kind === 'usage' && error()) {
         <p role="alert" class="text-fb-critical">{{ error() }}</p>
       }
       @if (patch()) {
         @if (rows().length) {
-          <dl class="space-y-3">
-            @for (row of rows(); track row[0]) {
-              <div>
-                <dt class="text-xs text-fb-text-secondary">{{ row[0] }}</dt>
-                <dd class="whitespace-pre-line">{{ row[1] }}</dd>
+          <div class="space-y-3">
+            @for (row of rows(); track row.key) {
+              <div class="rounded-md border border-fb-border-subtle bg-fb-subtle/40 p-3">
+                <app-custom-checkbox
+                  [label]="row.label"
+                  [checked]="isSelected(row.key)"
+                  (checkedChange)="toggleField(row.key, $event)"
+                />
+                <p
+                  class="mt-1.5 pl-6 text-sm whitespace-pre-line text-fb-text-primary"
+                  [class.opacity-50]="!isSelected(row.key)"
+                >
+                  {{ row.value }}
+                </p>
               </div>
             }
-          </dl>
+          </div>
         } @else {
-          <p>Die KI hat keine passenden Ergänzungen gefunden.</p>
+          <p>Die KI hat keine abweichenden Vorschläge zu deinen Angaben gefunden.</p>
         }
       }
       @if (usage(); as balance) {
         <p>
-          <strong>{{ balance.used }} von {{ balance.limit }} Credits</strong> in diesem
-          Kalendermonat (UTC)
+          @if (balance.unlimited) {
+            <strong>{{ balance.used }} Credits</strong> in diesem Kalendermonat (UTC) · Ohne
+            Monatslimit
+          } @else {
+            <strong>{{ balance.used }} von {{ balance.limit }} Credits</strong> in diesem
+            Kalendermonat (UTC)
+          }
         </p>
         <p>
           Erfasste Kostenschätzung {{ balance.estimatedUsd | currency: 'USD' : 'symbol' : '1.2-6' }}
@@ -62,7 +105,7 @@
           }
         </p>
         <p class="mt-2 text-sm">
-          Text überarbeiten {{ balance.prices['rewrite'] }} Credit · Details ergänzen
+          Text optimieren {{ balance.prices['rewrite'] }} Credit · Mit Fotos vervollständigen
           {{ balance.prices['details'] }} Credits · KI-Bildschritt
           {{ balance.prices['generate-background'] }} Credits
         </p>

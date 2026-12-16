@@ -9,16 +9,16 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { LucideArrowLeft, LucideDynamicIcon, LucidePrinter } from '@lucide/angular';
+import { PrintActionsComponent } from '../../../../shared/components/print-actions/print-actions.component';
 import { Purchase } from '../../../../core/models/flipbase.models';
-import { PurchaseDocumentService } from '../../../../core/services/purchase-document.service';
+import { PurchaseDocumentService } from '../../services/purchase-document.service';
 import { PurchaseService } from '../../../../core/services/purchase.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { buildPurchasePrintModel } from '../../utils/purchase-print';
 
 @Component({
   selector: 'app-purchase-print',
-  imports: [CurrencyPipe, DatePipe, LucideDynamicIcon],
+  imports: [CurrencyPipe, DatePipe, PrintActionsComponent],
   templateUrl: './purchase-print.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
@@ -31,15 +31,12 @@ export class PurchasePrintComponent {
 
   readonly id = input.required<string>();
 
-  readonly printIcon = LucidePrinter;
-  readonly backIcon = LucideArrowLeft;
   readonly generatedAt = signal(new Date().toISOString());
   readonly isLoading = signal(false);
   readonly error = signal<string | null>(null);
   private readonly purchase = signal<Purchase | null>(null);
   private loadSequence = 0;
 
-  readonly workspace = computed(() => this.workspaceService.currentWorkspace());
   readonly documentsError = computed(() => this.documentService.loadError());
   readonly model = computed(() => {
     const purchase = this.purchase();

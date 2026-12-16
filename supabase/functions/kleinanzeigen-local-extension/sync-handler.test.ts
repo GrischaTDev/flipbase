@@ -138,9 +138,20 @@ test('failed reads may stop only their claimed run with an allowed failure code'
   };
   const handler = createKleinanzeigenExtensionHandler({
     session: async () => assert.fail('not heartbeat'),
-    sync: async () => ({ ...scope, state: 'failed', errorCode: 'schema_changed' }),
+    sync: async (_hash, body) => ({
+      ...scope,
+      state: 'failed',
+      errorCode: body.action === 'sync_fail' ? body.errorCode : null,
+    }),
   });
-  assert.equal((await handler(request(input))).status, 200);
+  for (const errorCode of [
+    'schema_changed',
+    'page_timeout',
+    'needs_login',
+    'extension_unreachable',
+  ]) {
+    assert.equal((await handler(request({ ...input, errorCode }))).status, 200);
+  }
   assert.equal((await handler(request({ ...input, errorCode: 'private details' }))).status, 400);
 });
 

@@ -2,7 +2,6 @@ import '@angular/compiler';
 import { ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { glob, readFile } from 'node:fs/promises';
 import axe from 'axe-core';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Source } from '../../../../core/models/flipbase.models';
@@ -12,6 +11,7 @@ import { ModalShellComponent } from '../../../../shared/components/modal-shell/m
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import { ModalDialogDirective } from '../../../../shared/directives/modal-dialog.directive';
 import { PurchaseSourceDialogComponent } from './purchase-source-dialog.component';
+import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 
 interface AngularBindingMetadata {
   inputs: Record<string, unknown>;
@@ -49,15 +49,7 @@ function bridgeBindings(
 }
 
 beforeAll(async () => {
-  await ɵresolveComponentResources(async (url) => {
-    const fileName = String(url).replace(/^\.\//, '');
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${fileName}`)) matches.push(match);
-    if (matches.length !== 1) {
-      throw new Error(`Test-Ressource ${fileName} ist nicht eindeutig: ${matches.join(', ')}`);
-    }
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
   bridgeBindings(ModalShellComponent, ['title'], ['closed']);
   bridgeBindings(
     ModalDialogDirective,

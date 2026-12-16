@@ -2,7 +2,6 @@ import { ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import axe from 'axe-core';
-import { glob, readFile } from 'node:fs/promises';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
@@ -10,6 +9,7 @@ import { CardComponent } from '../../../../shared/components/card/card.component
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
 import { ServerStorageService } from '../../services/server-storage.service';
 import { ServerStorageComponent } from './server-storage.component';
+import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 
 interface InputMetadata {
   inputs: Record<string, unknown>;
@@ -19,12 +19,7 @@ interface InputMetadata {
 const snapshots = new Map<unknown, InputMetadata>();
 
 beforeAll(async () => {
-  await ɵresolveComponentResources(async (url) => {
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${url.replace(/^\.\//u, '')}`)) matches.push(match);
-    if (matches.length !== 1) throw new Error(`Test-Ressource ${url} ist nicht eindeutig.`);
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
   for (const [component, names] of [
     [PageHeaderComponent, ['title', 'subtitle', 'icon']],
     [CardComponent, ['title', 'variant']],

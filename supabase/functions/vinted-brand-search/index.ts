@@ -50,7 +50,7 @@ Deno.serve(
       return data ? data.enabled === true : true;
     },
     async canManageWorkspace(_userId, token, workspaceId) {
-      const { data, error } = await userClient(token).rpc('marketplace_can_manage', {
+      const { data, error } = await userClient(token).rpc('team_can_sell', {
         p_workspace_id: workspaceId,
       });
       if (error) throw error;

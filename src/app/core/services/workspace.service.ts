@@ -1,583 +1,288 @@
-import { Injectable, effect, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { SupabaseService } from './supabase.service';
 import { AuthService } from './auth.service';
 import { SyncStatusService } from './sync-status.service';
-import { WorkspaceContextLockService } from './workspace-context-lock.service';
 import { WorkspaceAccessService } from './workspace-access.service';
-import {
-  ConsolidatedHoldingSummary,
-  InventoryItem,
-  Purchase,
-  Sale,
-  TaxMode,
-  Workspace,
-  WorkspaceSummary,
-} from '../models/flipbase.models';
+import { isCompanyTaxMode } from '../models/company-profile.models';
+import { Workspace, WorkspaceRole } from '../models/flipbase.models';
+import { WorkspaceShopState } from '../models/workspace-shop.models';
 
-import {
-  averageKnownAmounts,
-  reportedSaleProfit,
-  reportedSaleRoi,
-  roundKnownAmount,
-  sumKnownAmounts,
-} from '../utils/financial-summary';
+interface AccountAccess {
+  userId: string;
+  ids: string[];
+  selected: string | null;
+  role?: string;
+}
 
-const ACTIVE_WORKSPACE_KEY = 'flipbase_active_workspace_id';
+interface CurrentAccount {
+  scope: AccountAccess;
+  workspace: Workspace;
+  role: WorkspaceRole;
+}
 
-@Injectable({
-  providedIn: 'root',
-})
+function selectionKey(userId: string): string {
+  return 'flipbase_workspace:' + userId;
+}
+
+function selectedWorkspace(userId: string, ids: string[]): string | null {
+  if (ids.length < 2) return null;
+  try {
+    const id = sessionStorage.getItem(selectionKey(userId));
+    return id && ids.includes(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+function resolveAccount(
+  rows: (Omit<Workspace, 'tax_mode'> & { tax_mode?: string })[],
+  { ids, selected }: AccountAccess,
+): Workspace | null {
+  const available = rows.filter((row) => ids.includes(row.id));
+  const active = available.filter((row) => !row.archived_at);
+  // Ein ausschließlich archiviertes Konto bleibt bei gültigem Zugang lesbar.
+  const account = active.find((row) => row.id === selected) ?? active[0] ?? available[0];
+  if (!account) return null;
+  const { tax_mode, ...details } = account;
+  return isCompanyTaxMode(tax_mode) ? { ...details, tax_mode } : details;
+}
+
+@Injectable({ providedIn: 'root' })
 export class WorkspaceService {
-  private readonly supabase = inject(SupabaseService, { optional: true });
-  private readonly syncStatus = inject(SyncStatusService, { optional: true })!;
-  private readonly auth = inject(AuthService, { optional: true });
-  private readonly workspaceContext = inject(WorkspaceContextLockService, { optional: true });
-  private readonly router = inject(Router, { optional: true });
-  private readonly access = inject(WorkspaceAccessService, { optional: true });
+  private readonly supabase = inject(SupabaseService);
+  private readonly syncStatus = inject(SyncStatusService);
+  private readonly auth = inject(AuthService);
+  private readonly access = inject(WorkspaceAccessService);
+  private readonly account = signal<CurrentAccount | null>(null);
+  private readonly accountError = signal<Error | null>(null);
+  readonly loadError = this.accountError.asReadonly();
+  readonly accounts = computed(() =>
+    this.access.access().filter((row) => row.access_status === 'active' && !row.archived),
+  );
 
-  private readonly defaultWorkspaces: Workspace[] = [
-    {
-      id: 'ws-1',
-      name: 'Flipbase Electronics HQ',
-      currency: 'EUR',
-      tax_mode: 'diff_25a',
-      min_roi_percent: 35,
-      min_profit_amount: 20,
-      created_at: '2026-01-15T08:00:00Z',
+  // Eine erneute Bestätigung derselben Rechte darf laufende Anfragen nicht verwerfen.
+  private readonly scope = computed<AccountAccess | null>(
+    () => {
+      const userId = this.auth.currentUser()?.id;
+      if (!userId || this.access.verifiedUserId() !== userId) return null;
+      const ids = this.access
+        .access()
+        .filter((row) => row.access_status === 'active')
+        .map((row) => row.workspace_id)
+        .sort();
+      const selected =
+        selectedWorkspace(userId, ids) ??
+        this.accounts().find((row) => row.member_role === 'owner')?.workspace_id ??
+        this.accounts()[0]?.workspace_id ??
+        null;
+      const role = this.accounts().find((row) => row.workspace_id === selected)?.member_role;
+      return ids.length ? { userId, ids, selected, role } : null;
     },
     {
-      id: 'ws-2',
-      name: 'Vintage & Streetwear Studio',
-      currency: 'EUR',
-      tax_mode: 'diff_25a',
-      min_roi_percent: 45,
-      min_profit_amount: 15,
-      created_at: '2026-03-01T10:00:00Z',
+      equal: (a, b) =>
+        a === b ||
+        (!!a &&
+          !!b &&
+          a.userId === b.userId &&
+          a.selected === b.selected &&
+          a.role === b.role &&
+          a.ids.length === b.ids.length &&
+          a.ids.every((id, i) => id === b.ids[i])),
     },
-    {
-      id: 'ws-3',
-      name: 'Flohmarkt & Retouren Outlet',
-      currency: 'EUR',
-      tax_mode: 'diff_25a',
-      min_roi_percent: 50,
-      min_profit_amount: 10,
-      created_at: '2026-05-10T12:00:00Z',
-    },
-  ];
-
-  // Bewusst leer starten. Zuvor standen hier die Mock-Workspaces, wodurch alle
-  // abhaengigen Effects sofort mit der Kennung "ws-1" feuerten und die Datenbank
-  // mit einer ungueltigen UUID abfragten (22P02). Die echten Workspaces setzt
-  // der Effect unten, sobald die Anmeldung steht.
-  readonly workspaces = signal<Workspace[]>([]);
-  readonly currentWorkspace = signal<Workspace | null>(null);
-  readonly isLoading = signal<boolean>(false);
-  private readonly workspaceLoadError = signal<Error | null>(null);
-  readonly loadError = this.workspaceLoadError.asReadonly();
-  private workspaceLoadPromise: Promise<void> | null = null;
-  private workspacesLoaded = false;
-  private workspaceUserId: string | null = null;
-  private workspaceLoadGeneration = 0;
-
-  // Holding consolidation mode toggle (across all tenant workspaces)
-  readonly isHoldingConsolidatedMode = signal<boolean>(false);
+  );
+  private readonly current = computed(() => {
+    const account = this.account();
+    return account?.scope === this.scope() ? account : null;
+  });
+  readonly currentWorkspace = computed(() => this.current()?.workspace ?? null);
+  readonly permissions = computed(
+    () =>
+      this.accounts().find((row) => row.workspace_id === this.currentWorkspace()?.id)
+        ?.permissions ?? [],
+  );
+  readonly currentRole = computed(() => this.current()?.role ?? null);
+  readonly canManageMarketplaceAccounts = computed(
+    () => this.currentRole() === 'owner' || this.currentRole() === 'admin',
+  );
+  private pending: { scope: AccountAccess; request: Promise<void> } | null = null;
 
   constructor() {
-    // Hinweis: effect() benoetigt einen ChangeDetectionScheduler. Die
-    // Service-Tests erzeugen die Dienste noch mit einem blanken Injector, in
-    // dem dieser fehlt. Bis die Testumgebung auf TestBed mit jsdom
-    // umgestellt ist, bleibt dieser Schutz noetig - ohne ihn schlagen 39 Tests
-    // fehl. Danach ersatzlos entfernen.
+    // Reine Diensttests ohne Angular-Scheduler rufen ensureLoaded direkt auf.
     try {
       effect(() => {
-        const rows = this.access?.access();
-        const current = this.currentWorkspace();
-        if (!rows?.length || !current) return;
-        if (rows.some((row) => row.workspace_id === current.id && row.access_status === 'active')) {
-          this.access?.select(current.id);
-          return;
-        }
-        const next = this.workspaces().find((workspace) =>
-          rows.some((row) => row.workspace_id === workspace.id && row.access_status === 'active'),
-        );
-        this.currentWorkspace.set(next ?? null);
-        this.access?.select(next?.id ?? null);
-      });
-      effect(() => {
-        const isAuth = this.auth?.isAuthenticated();
-        // Auch ein direkter Sitzungswechsel bleibt angemeldet, gehört aber einem anderen Konto.
-        const userId = this.auth?.currentUser?.()?.id ?? null;
-        if (userId !== this.workspaceUserId) {
-          this.resetWorkspaceState();
-          this.workspaceUserId = userId;
-        }
-
-        if (!this.supabase) {
-          this.workspaces.set(this.defaultWorkspaces);
-          this.currentWorkspace.set(this.defaultWorkspaces[0]);
-          this.workspacesLoaded = true;
-          this.workspaceLoadError.set(null);
-        } else if (isAuth) {
-          void this.ensureLoaded();
-        } else {
-          this.resetWorkspaceState();
-        }
+        const scope = this.scope();
+        untracked(() => void this.loadAccount(scope));
       });
     } catch {
-      // nur Testumgebung ohne Scheduler
+      // Im isolierten Injector gibt es keinen EffectScheduler.
     }
   }
 
-  ensureLoaded(): Promise<void> {
-    if (!this.supabase) {
-      this.workspaces.set(this.defaultWorkspaces);
-      this.currentWorkspace.set(this.defaultWorkspaces[0]);
-      this.workspacesLoaded = true;
-      this.workspaceLoadError.set(null);
+  async ensureLoaded(): Promise<void> {
+    const userId = this.auth.currentUser()?.id;
+    if (userId && this.access.verifiedUserId() !== userId) {
+      await this.access.refresh();
+      if (this.auth.currentUser()?.id !== userId) return;
+    }
+    await this.loadAccount(this.scope());
+  }
+
+  private loadAccount(scope: AccountAccess | null): Promise<void> {
+    if (this.current()) return Promise.resolve();
+    this.account.set(null);
+    this.accountError.set(null);
+    if (!scope) {
+      this.pending = null;
       return Promise.resolve();
     }
-
-    const userId = this.auth?.currentUser?.()?.id ?? null;
-    if (userId !== this.workspaceUserId) {
-      this.resetWorkspaceState();
-      this.workspaceUserId = userId;
-    }
-    if (this.workspacesLoaded) return Promise.resolve();
-    if (this.workspaceLoadPromise) return this.workspaceLoadPromise;
-
-    const request = this.fetchWorkspaces(this.workspaceLoadGeneration, userId).finally(() => {
-      if (this.workspaceLoadPromise === request) this.workspaceLoadPromise = null;
+    if (this.pending?.scope === scope) return this.pending.request;
+    const request = this.fetchAccount(scope).finally(() => {
+      if (this.pending?.request === request) this.pending = null;
     });
-    this.workspaceLoadPromise = request;
+    this.pending = { scope, request };
     return request;
   }
 
-  async loadWorkspaces(): Promise<void> {
-    this.workspacesLoaded = false;
-    await this.ensureLoaded();
-  }
-
-  private async fetchWorkspaces(generation: number, userId: string | null): Promise<void> {
-    const supabase = this.supabase;
-    if (!supabase) return;
-
-    this.isLoading.set(true);
-    this.workspaceLoadError.set(null);
-    try {
-      const { data, error } = await supabase.client
-        .from('workspaces')
-        .select('*')
-        .order('created_at', { ascending: true });
-
-      if (!this.isCurrentWorkspaceLoad(generation, userId)) return;
-
-      if (error) {
-        this.workspaceLoadError.set(this.syncStatus.melde('Laden der Workspaces', error));
-        this.workspaces.set([]);
-        this.currentWorkspace.set(null);
-        this.workspacesLoaded = false;
-      } else if (data && data.length > 0) {
-        const loadedWorkspaces = data as Workspace[];
-        this.workspaces.set(loadedWorkspaces);
-
-        let storedId: string | null = null;
-        try {
-          if (typeof localStorage !== 'undefined') {
-            storedId = localStorage.getItem(ACTIVE_WORKSPACE_KEY);
-          }
-        } catch {}
-        const match = loadedWorkspaces.find((w) => w.id === storedId && !w.archived_at);
-
-        if (match) {
-          this.currentWorkspace.set(match);
-        } else {
-          // Neue Geräte und Neustarts sollen im laufenden Arbeitsbereich starten.
-          // Archivierte Workspaces bleiben in der Liste zum Lesen verfügbar.
-          const initialWorkspace =
-            loadedWorkspaces.find((workspace) => !workspace.archived_at) ?? loadedWorkspaces[0];
-          this.currentWorkspace.set(initialWorkspace);
-          try {
-            if (typeof localStorage !== 'undefined') {
-              localStorage.setItem(ACTIVE_WORKSPACE_KEY, initialWorkspace.id);
-            }
-          } catch {}
-        }
-        this.workspacesLoaded = true;
-      } else {
-        this.workspaces.set([]);
-        this.currentWorkspace.set(null);
-        // Die Auth-Registrierung und der Workspace-Trigger laufen getrennt.
-        // Solange noch kein Workspace sichtbar ist, muss ein erneuter Versuch
-        // deshalb wirklich wieder den Server fragen.
-        this.workspacesLoaded = false;
-      }
-    } catch (err) {
-      if (!this.isCurrentWorkspaceLoad(generation, userId)) return;
-      this.workspaceLoadError.set(this.syncStatus.melde('Laden der Workspaces', err));
-      this.workspaces.set([]);
-      this.currentWorkspace.set(null);
-      this.workspacesLoaded = false;
-    } finally {
-      if (this.isCurrentWorkspaceLoad(generation, userId)) this.isLoading.set(false);
-    }
-  }
-
-  private isCurrentWorkspaceLoad(generation: number, userId: string | null): boolean {
-    return (
-      generation === this.workspaceLoadGeneration &&
-      userId === (this.auth?.currentUser?.()?.id ?? null)
-    );
-  }
-
-  private resetWorkspaceState(): void {
-    this.workspaceLoadGeneration += 1;
-    this.workspaceUserId = null;
-    this.workspaces.set([]);
-    this.currentWorkspace.set(null);
-    this.workspaceLoadError.set(null);
-    this.workspacesLoaded = false;
-    this.workspaceLoadPromise = null;
-    this.isLoading.set(false);
-  }
-
-  setCurrentWorkspace(workspace: Workspace): void {
-    this.currentWorkspace.set(workspace);
-    this.access?.select(workspace.id);
-    try {
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(ACTIVE_WORKSPACE_KEY, workspace.id);
-      }
-    } catch {}
-  }
-
-  switchWorkspace(workspaceId: string): boolean {
-    if (this.workspaceContext?.locked()) return false;
-    if (
-      this.access &&
-      !this.access
-        .access()
-        .some((row) => row.workspace_id === workspaceId && row.access_status === 'active')
-    )
-      return false;
-    const target = this.workspaces().find((w) => w.id === workspaceId);
-    if (!target) return false;
-    this.setCurrentWorkspace(target);
-    return true;
-  }
-
-  async updateWorkspaceSettings(
-    workspaceId: string,
-    updates: {
-      min_roi_percent?: number;
-      min_profit_amount?: number;
-      name?: string;
-      currency?: string;
-      tax_mode?: TaxMode;
-    },
-  ): Promise<{ error: Error | null }> {
-    const currentList = this.workspaces();
-    const updatedList = currentList.map((w) => (w.id === workspaceId ? { ...w, ...updates } : w));
-    this.workspaces.set(updatedList);
-
-    if (this.currentWorkspace()?.id === workspaceId) {
-      const updatedCurrent = updatedList.find((w) => w.id === workspaceId);
-      if (updatedCurrent) this.currentWorkspace.set(updatedCurrent);
-    }
-
-    if (this.supabase && this.auth?.isAuthenticated()) {
-      try {
-        const { error } = await this.supabase.client
-          .from('workspaces')
-          .update({
-            name: updates.name,
-            min_roi_percent: updates.min_roi_percent,
-            min_profit_amount: updates.min_profit_amount,
-            currency: updates.currency,
-            tax_mode: updates.tax_mode,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', workspaceId);
-
-        if (error) {
-          return { error: this.syncStatus.melde('Aktualisieren des Workspace', error) };
-        }
-      } catch (err: unknown) {
-        return { error: this.syncStatus.melde('Aktualisieren des Workspace', err) };
-      }
-    }
-
-    return { error: null };
-  }
-
-  async completeInitialSetup(workspaceId: string, name: string): Promise<{ error: Error | null }> {
-    const normalizedName = name.trim();
-    if (normalizedName.length < 2 || normalizedName.length > 100) {
-      return { error: new Error('Der Workspace-Name muss 2 bis 100 Zeichen lang sein.') };
-    }
-
-    if (!this.supabase || !this.auth?.isAuthenticated()) {
-      return {
-        error: new Error('Die Workspace-Einrichtung ist nur für angemeldete Nutzer verfügbar.'),
-      };
-    }
-
-    const completedAt = new Date().toISOString();
+  private async fetchAccount(scope: AccountAccess): Promise<void> {
     try {
       const { data, error } = await this.supabase.client
         .from('workspaces')
-        .update({
-          name: normalizedName,
-          setup_completed_at: completedAt,
-          updated_at: completedAt,
-        })
-        .eq('id', workspaceId)
-        .select('*')
-        .single();
-
-      if (error || !data || data.id !== workspaceId || data.setup_completed_at === null) {
-        return {
-          error: this.syncStatus.melde(
-            'Abschließen der Workspace-Einrichtung',
-            error ?? new Error('Die Datenbank hat den Workspace nicht bestätigt.'),
-          ),
-        };
-      }
-
-      const confirmedWorkspace = data as Workspace;
-      this.workspaces.update((workspaces) =>
-        workspaces.map((workspace) =>
-          workspace.id === workspaceId ? confirmedWorkspace : workspace,
-        ),
-      );
-      if (this.currentWorkspace()?.id === workspaceId) {
-        this.currentWorkspace.set(confirmedWorkspace);
-      }
-      return { error: null };
-    } catch (cause: unknown) {
-      return {
-        error: this.syncStatus.melde('Abschließen der Workspace-Einrichtung', cause),
-      };
+        .select(
+          'id,name,currency,tax_mode,min_roi_percent,min_profit_amount,created_at,updated_at,archived_at,shop_enabled,shop_entitled,shop_version',
+        )
+        .in('id', scope.ids)
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true });
+      if (this.scope() !== scope) return;
+      if (error) throw error;
+      const workspace = resolveAccount(data ?? [], scope);
+      // Bei der Registrierung kann die Zuordnung noch fehlen. Nächsten Aufruf erneut laden.
+      if (!workspace) return;
+      const role = await this.fetchMemberRole(scope.userId, workspace.id);
+      if (this.scope() !== scope) return;
+      this.account.set({ scope, workspace, role });
+      this.access.trackAccount(workspace.id);
+    } catch (error) {
+      if (this.scope() === scope)
+        this.accountError.set(this.syncStatus.melde('Laden des Kontos', error));
     }
   }
 
-  async createWorkspace(name: string): Promise<{ data: Workspace | null; error: Error | null }> {
-    if (this.workspaceContext?.locked()) {
-      return {
-        data: null,
-        error: new Error(
-          'Während einer laufenden Erfassung kann kein neuer Workspace erstellt werden. Speichere oder verlasse die Erfassung zuerst.',
-        ),
-      };
+  async listInvitations() {
+    const { data, error } = await this.supabase.client.rpc('my_team_invitations');
+    if (error) throw error;
+    return data;
+  }
+
+  async respondInvitation(id: number, accept: boolean): Promise<void> {
+    const { error } = await this.supabase.client.rpc('respond_team_invitation', {
+      p_id: id,
+      p_accept: accept,
+    });
+    if (error) throw error;
+    if (accept) await this.access.refresh();
+  }
+
+  async listTeamNotifications() {
+    const { data, error } = await this.supabase.client.rpc('list_team_notifications');
+    if (error) throw error;
+    return data;
+  }
+
+  async markTeamNotifications(ids: number[], clear = false): Promise<void> {
+    if (!ids.length) return;
+    const table = this.supabase.client.from('team_notifications');
+    const { error } = await (clear ? table.delete() : table.update({ read: true })).in('id', ids);
+    if (error) throw error;
+  }
+
+  async teamNotificationSettings(id: string, muted?: string[]): Promise<string[]> {
+    const { data, error } = await this.supabase.client.rpc('team_notification_settings', {
+      p_workspace_id: id,
+      p_muted: muted,
+    });
+    if (error || this.currentWorkspace()?.id !== id) throw error ?? new Error('Konto gewechselt.');
+    return data;
+  }
+
+  async selectAccount(id: string, destination = '/'): Promise<void> {
+    if (!/^\/(?!\/)/u.test(destination) || /[\\\p{Cc}]/u.test(destination))
+      throw new Error('Ungültiges Ziel.');
+    const userId = this.auth.currentUser()?.id;
+    if (!userId) throw new Error('Bitte melde Dich erneut an.');
+    await this.access.refresh();
+    if (
+      userId !== this.auth.currentUser()?.id ||
+      !this.accounts().some((row) => row.workspace_id === id)
+    ) {
+      throw new Error('Du hast keinen aktuellen Zugang zu diesem Konto.');
     }
-
-    const newWs: Workspace = {
-      id: `ws-${Date.now()}`,
-      name: name.trim(),
-      currency: 'EUR',
-      tax_mode: 'diff_25a',
-      min_roi_percent: 30,
-      min_profit_amount: 15,
-      created_at: new Date().toISOString(),
-    };
-
-    if (this.supabase && this.auth?.isAuthenticated()) {
-      try {
-        const { data: newId, error } = await this.supabase.client.rpc('create_workspace', {
-          p_name: name.trim(),
-        });
-
-        if (error) {
-          return {
-            data: null,
-            error: this.syncStatus.melde('Erstellen des Workspace über RPC', error),
-          };
-        } else if (newId) {
-          const dbWs: Workspace = { ...newWs, id: newId };
-          this.workspaces.update((list) => [...list, dbWs]);
-          await this.activateCreatedWorkspace(dbWs);
-          return { data: dbWs, error: null };
-        }
-      } catch (err: unknown) {
-        return { data: null, error: this.syncStatus.melde('Erstellen des Workspace', err) };
-      }
-    }
-
-    this.workspaces.update((list) => [...list, newWs]);
-    await this.activateCreatedWorkspace(newWs);
-    return { data: newWs, error: null };
+    sessionStorage.setItem(selectionKey(userId), id);
+    // Ein Neustart trennt auch laufende Abos, Dialoge und dienstinterne Zwischenspeicher.
+    window.location.assign(destination);
   }
 
-  private async activateCreatedWorkspace(workspace: Workspace): Promise<void> {
-    this.setCurrentWorkspace(workspace);
-    await this.router?.navigate?.(['/dashboard']);
+  /** Die Rolle steuert die Oberfläche. Die Datenbank prüft Rechte zusätzlich selbst. */
+  private async fetchMemberRole(userId: string, id: string): Promise<WorkspaceRole> {
+    const { data, error } = await this.supabase.client
+      .from('workspace_members')
+      .select('workspace_id, role')
+      .eq('user_id', userId)
+      .eq('workspace_id', id);
+    if (error) throw error;
+    // Die Mitgliedschaft kann seit der Zugangsprüfung geendet haben.
+    const role = data?.find((row) => row.workspace_id === id)?.role;
+    if (role === 'owner' || role === 'admin' || role === 'member' || role === 'accountant')
+      return role;
+    throw new Error('Die Teamrolle konnte nicht bestätigt werden.');
   }
 
-  archiveWorkspace(workspaceId: string): Promise<{ error: Error | null }> {
-    return this.setArchiveState(workspaceId, 'archive_workspace');
+  applyShopState(state: WorkspaceShopState): void {
+    const current = this.current();
+    if (!current || current.workspace.id !== state.workspace_id) return;
+    const workspace = current.workspace;
+    if (state.shop_version < (workspace.shop_version ?? 0)) return;
+    if (
+      workspace.shop_enabled === state.shop_enabled &&
+      workspace.shop_entitled === state.shop_entitled &&
+      workspace.shop_version === state.shop_version
+    )
+      return;
+    this.account.set({
+      ...current,
+      workspace: {
+        ...workspace,
+        shop_enabled: state.shop_enabled,
+        shop_entitled: state.shop_entitled,
+        shop_version: state.shop_version,
+      },
+    });
   }
 
-  restoreWorkspace(workspaceId: string): Promise<{ error: Error | null }> {
-    return this.setArchiveState(workspaceId, 'restore_workspace');
-  }
-
-  private async setArchiveState(
+  async saveDealCriteria(
     workspaceId: string,
-    operation: 'archive_workspace' | 'restore_workspace',
+    updates: Pick<Workspace, 'min_roi_percent' | 'min_profit_amount'>,
   ): Promise<{ error: Error | null }> {
-    if (!this.supabase || !this.auth?.isAuthenticated()) {
-      return {
-        error: new Error(
-          'Archivieren und Wiederherstellen sind nur für angemeldete Nutzer verfügbar.',
-        ),
-      };
-    }
+    const scope = this.scope();
+    const changed = { error: new Error('Das Konto hat sich geändert.') };
+    if (!scope || this.currentWorkspace()?.id !== workspaceId) return changed;
+    const values = {
+      min_roi_percent: updates.min_roi_percent,
+      min_profit_amount: updates.min_profit_amount,
+    };
     try {
-      const { data, error } = await this.supabase.client.rpc(operation, {
-        p_workspace_id: workspaceId,
-      });
-      if (error) return { error: new Error(error.message) };
-      if (!data || data.id !== workspaceId) {
-        return { error: new Error('Die Änderung wurde von der Datenbank nicht bestätigt.') };
-      }
-      const updated = data as Workspace;
-      this.workspaces.update((workspaces) =>
-        workspaces.map((workspace) => (workspace.id === workspaceId ? updated : workspace)),
-      );
-      if (this.currentWorkspace()?.id === workspaceId) this.currentWorkspace.set(updated);
+      const { error } = await this.supabase.client
+        .from('workspaces')
+        .update({ ...values, updated_at: new Date().toISOString() })
+        .eq('id', workspaceId);
+      if (error) throw error;
+      const current = this.current();
+      if (this.scope() !== scope || current?.workspace.id !== workspaceId) return changed;
+      this.account.set({ ...current, workspace: { ...current.workspace, ...values } });
       return { error: null };
     } catch (error) {
-      return {
-        error:
-          error instanceof Error ? error : new Error('Der Workspace konnte nicht geändert werden.'),
-      };
+      if (this.scope() !== scope) return changed;
+      return { error: this.syncStatus.melde('Speichern der Kontoeinstellungen', error) };
     }
-  }
-
-  async deleteWorkspace(
-    workspaceId: string,
-  ): Promise<{ success: boolean; reportedBySyncStatus: boolean; retentionBlocked?: boolean }> {
-    if (this.workspaces().length <= 1) {
-      return { success: false, reportedBySyncStatus: false }; // Cannot delete only workspace
-    }
-
-    if (this.supabase && this.auth?.isAuthenticated()) {
-      try {
-        const { data, error } = await this.supabase.client
-          .from('workspaces')
-          .delete()
-          .eq('id', workspaceId)
-          .select('id')
-          .maybeSingle();
-        if (error || !data) {
-          const retentionBlocked =
-            error?.code === 'P0001' && error.message.includes('Geschäftsdaten');
-          if (retentionBlocked) {
-            return {
-              success: false,
-              reportedBySyncStatus: false,
-              retentionBlocked: true,
-            };
-          }
-          this.syncStatus.melde(
-            'Löschen des Workspace',
-            error ??
-              new Error('Die Löschung des Workspace wurde von der Datenbank nicht bestätigt.'),
-          );
-          return { success: false, reportedBySyncStatus: true };
-        }
-      } catch (err) {
-        this.syncStatus.melde('Löschen des Workspace', err);
-        return { success: false, reportedBySyncStatus: true };
-      }
-    }
-
-    const filtered = this.workspaces().filter((w) => w.id !== workspaceId);
-    this.workspaces.set(filtered);
-
-    if (this.currentWorkspace()?.id === workspaceId) {
-      this.setCurrentWorkspace(filtered[0]);
-    }
-
-    return { success: true, reportedBySyncStatus: false };
-  }
-
-  /**
-   * Aggregates consolidated holding stats across all registered workspaces.
-   */
-  getConsolidatedHoldingSummary(
-    sales: Sale[] = [],
-    purchases: Purchase[] = [],
-    items: InventoryItem[] = [],
-  ): ConsolidatedHoldingSummary {
-    const wsList = this.workspaces();
-
-    const summaries: WorkspaceSummary[] = wsList.map((ws) => {
-      const wsItems = items.filter((item) => item.workspace_id === ws.id);
-      const wsPurchases = purchases.filter((purchase) => purchase.workspace_id === ws.id);
-      const wsSales = sales.filter(
-        (sale) => sale.workspace_id === ws.id && !sale.returned_at && !sale.voided_at,
-      );
-      const activeItems = wsItems.filter(
-        (item) =>
-          item.status !== 'sold' &&
-          item.status !== 'returned' &&
-          item.status !== 'archived' &&
-          !item.archived_at,
-      );
-      const invVal = sumKnownAmounts(activeItems.map((item) => item.allocated_purchase_cost));
-
-      const invested = wsPurchases.reduce(
-        (sum, purchase) => sum + (this.purchaseCostPreview(purchase) ?? 0),
-        0,
-      );
-      const revenue = wsSales.reduce((sum, s) => sum + (s.sale_price || 0), 0);
-      const profit = sumKnownAmounts(wsSales.map(reportedSaleProfit));
-      const avgRoi = averageKnownAmounts(wsSales.map(reportedSaleRoi));
-
-      return {
-        workspace: ws,
-        inventoryCount: activeItems.length,
-        inventoryValue: roundKnownAmount(invVal),
-        purchasesCount: wsPurchases.length,
-        totalInvested: Number(invested.toFixed(2)),
-        salesCount: wsSales.length,
-        totalRevenue: Number(revenue.toFixed(2)),
-        totalProfit: roundKnownAmount(profit),
-        roi: avgRoi,
-        role: 'owner',
-      };
-    });
-
-    const totalInventoryCount = summaries.reduce((sum, s) => sum + s.inventoryCount, 0);
-    const totalInventoryValue = sumKnownAmounts(summaries.map((summary) => summary.inventoryValue));
-    const totalCapitalInvested = summaries.reduce((sum, s) => sum + s.totalInvested, 0);
-    const totalRevenue = summaries.reduce((sum, s) => sum + s.totalRevenue, 0);
-    const totalNetProfit = sumKnownAmounts(summaries.map((summary) => summary.totalProfit));
-    const averageRoi = averageKnownAmounts(summaries.map((summary) => summary.roi));
-
-    return {
-      workspacesCount: wsList.length,
-      totalInventoryCount,
-      totalInventoryValue: roundKnownAmount(totalInventoryValue),
-      totalCapitalInvested: Number(totalCapitalInvested.toFixed(2)),
-      totalRevenue: Number(totalRevenue.toFixed(2)),
-      totalNetProfit: roundKnownAmount(totalNetProfit),
-      averageRoi,
-      workspaceSummaries: summaries,
-    };
-  }
-
-  private purchaseCostPreview(purchase: Purchase): number | null {
-    if (purchase.purchase_price === null) return null;
-    if (purchase.total_purchase_cost !== undefined && purchase.total_purchase_cost !== null) {
-      return purchase.total_purchase_cost;
-    }
-    return (
-      purchase.purchase_price +
-      (purchase.shipping_cost || 0) +
-      (purchase.other_costs || 0) +
-      (purchase.costs ?? []).reduce((sum, cost) => sum + Number(cost.amount || 0), 0)
-    );
   }
 }

@@ -91,6 +91,8 @@ export class VintedNetworkError extends VintedCollectorError {
   }
 }
 
+export class VintedDocumentLoadError extends VintedNetworkError {}
+
 export class VintedParserError extends VintedCollectorError {
   constructor(message: string, context: VintedErrorContext = {}) {
     super(message, 'parser_error', { ...context, phase: 'parse' });

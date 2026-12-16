@@ -1,56 +1,112 @@
-<main class="flex min-h-screen items-center justify-center bg-fb-canvas p-6">
+<main
+  class="flex min-h-dvh flex-col items-center gap-6 bg-fb-well px-4 py-5 text-fb-text-primary sm:px-8"
+>
+  <header class="flex w-full items-center justify-between gap-3">
+    <div class="flex items-center gap-2 text-xl font-bold tracking-tight">
+      <img
+        ngSrc="images/logo-mark.png"
+        width="32"
+        height="32"
+        alt=""
+        class="fb-logo-mark size-8"
+        priority
+      />
+      Flipbase
+    </div>
+    <app-segmented-choice
+      label="Language / Sprache"
+      [options]="languageOptions"
+      [value]="currentLanguage()"
+      (valueChange)="$event && switchLanguage($event)"
+    />
+  </header>
+
   <section
     aria-labelledby="beta-ended-title"
-    class="w-full max-w-lg rounded-xl border border-fb-line bg-fb-surface p-8 text-center text-fb-text-primary"
+    class="my-auto w-full max-w-md rounded-2xl border border-fb-line bg-fb-surface px-5 pt-8 pb-4 text-center shadow-xs sm:px-8"
   >
-    <div class="mb-6 flex justify-center gap-2" role="group" aria-label="Language / Sprache">
-      <button
-        type="button"
-        class="rounded-lg border border-fb-line px-3 py-2 focus-visible:outline-2 focus-visible:outline-fb-primary"
-        [attr.aria-pressed]="currentLanguage() === 'de'"
-        (click)="switchLanguage('de')"
-      >
-        DE
-      </button>
-      <button
-        type="button"
-        class="rounded-lg border border-fb-line px-3 py-2 focus-visible:outline-2 focus-visible:outline-fb-primary"
-        [attr.aria-pressed]="currentLanguage() === 'en'"
-        (click)="switchLanguage('en')"
-      >
-        EN
-      </button>
-    </div>
     @if (access.error()) {
-      <h1 id="beta-ended-title" class="text-2xl font-semibold">
+      <h1 id="beta-ended-title" class="text-xl font-semibold">
         {{ 'BETA.CHECK_FAILED' | translate }}
       </h1>
-      <p class="mt-4 text-fb-text-secondary">{{ 'BETA.RETRY_HINT' | translate }}</p>
-    } @else if (access.access().length && access.access()[0].access_status === 'pending') {
-      <h1 id="beta-ended-title" class="text-2xl font-semibold">
+      <p class="mt-2 text-body text-fb-text-secondary">{{ 'BETA.RETRY_HINT' | translate }}</p>
+    } @else if (access.pending()) {
+      <h1 id="beta-ended-title" class="text-xl font-semibold">
         {{ 'BETA.PENDING_TITLE' | translate }}
       </h1>
-      <p class="mt-4 text-fb-text-secondary">
-        {{ 'BETA.PENDING_TEXT' | translate }}
-      </p>
+      <p class="mt-2 text-body text-fb-text-secondary">{{ 'BETA.PENDING_TEXT' | translate }}</p>
+    } @else if (!access.verifiedUserId() || access.hasActiveAccess()) {
+      <h1 id="beta-ended-title" class="text-xl font-semibold">{{ 'BETA.CHECKING' | translate }}</h1>
     } @else {
-      <h1 id="beta-ended-title" class="text-2xl font-semibold">
-        {{ (ended() ? 'BETA.ENDED_TITLE' : 'BETA.EXPIRED_TITLE') | translate }}
+      <h1 id="beta-ended-title" class="text-xl font-semibold text-balance">
+        {{
+          (!access.expired()
+            ? 'BETA.UNAVAILABLE_TITLE'
+            : ended()
+              ? 'BETA.ENDED_TITLE'
+              : 'BETA.EXPIRED_TITLE'
+          ) | translate
+        }}
       </h1>
-      <p class="mt-4 text-fb-text-secondary">
-        {{ 'BETA.THANKS' | translate }}
+      <p class="mt-2 text-body text-balance text-fb-text-secondary">
+        {{ (offer()?.canBook ? 'BETA.RENEW_HINT' : 'BETA.SUPPORT_HINT') | translate }}
       </p>
     }
-    @if (message(); as text) {
-      <p class="mt-4 text-sm text-fb-text-secondary" role="status">{{ text | translate }}</p>
-    }
-    <div class="mt-6 flex flex-wrap justify-center gap-3">
-      <app-button variant="primary" [loading]="loading()" (clicked)="retry()">{{
-        'BETA.RETRY' | translate
+    <div class="mx-auto mt-6 grid max-w-64 gap-2">
+      @if (offer()?.canBook) {
+        <app-button variant="primary" [fullWidth]="true" link="/plans">{{
+          'BETA.CHOOSE_PLAN' | translate
+        }}</app-button>
+      }
+      @if (offer()?.hasCustomer) {
+        <app-button [fullWidth]="true" link="/settings/subscription">{{
+          'BETA.MANAGE_SUBSCRIPTION' | translate
+        }}</app-button>
+      }
+      <app-button
+        [variant]="offer()?.canBook ? 'plain' : 'primary'"
+        [fullWidth]="true"
+        [loading]="loading()"
+        (clicked)="retry()"
+      >
+        {{ 'BETA.RETRY' | translate }}
+      </app-button>
+    </div>
+    <div class="h-10 overflow-y-auto text-body text-fb-text-secondary" role="status">
+      @if (renewal.error()) {
+        {{ 'BETA.CHECK_FAILED' | translate }}
+      } @else if (message(); as text) {
+        {{ text | translate }}
+      }
+    </div>
+    <div
+      class="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 border-t border-fb-line pt-3"
+    >
+      @if (community.invited()) {
+        <app-button variant="plain" link="/team">{{
+          'BETA.TEAM_INVITATION' | translate
+        }}</app-button>
+      } @else if (community.teamAccess()) {
+        <app-button variant="plain" link="/team/community/home">{{
+          'BETA.PLATFORM_TEAM' | translate
+        }}</app-button>
+      }
+      <app-button variant="plain" link="/support/tickets">{{
+        'BETA.COMMUNITY_SUPPORT' | translate
       }}</app-button>
-      <app-button variant="secondary" (clicked)="logout()">{{
-        'AUTH.LOGOUT' | translate
-      }}</app-button>
+      <app-button variant="plain" (clicked)="logout()">{{ 'AUTH.LOGOUT' | translate }}</app-button>
     </div>
   </section>
+
+  <footer class="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
+    <app-button variant="plain" link="/privacy-requests" [queryParams]="{ from: 'expired' }">{{
+      'BETA.PRIVACY_REQUESTS' | translate
+    }}</app-button>
+    <app-button variant="plain" link="/kuendigen">{{
+      'AUTH.CANCEL_CONTRACT' | translate
+    }}</app-button>
+    <app-button variant="plain" link="/widerrufen">{{
+      'AUTH.WITHDRAW_CONTRACT' | translate
+    }}</app-button>
+  </footer>
 </main>

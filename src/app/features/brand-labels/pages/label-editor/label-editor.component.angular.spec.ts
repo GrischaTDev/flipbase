@@ -1,3 +1,4 @@
+import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
@@ -76,6 +77,33 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe('Labelredaktion: Editorinteraktionen', () => {
+  it('fragt vor dem Archivieren gesondert nach lokalen Änderungen und erhält sie bei Abbruch', async () => {
+    const { component, service } = setup();
+    await settle();
+    const dialog = TestBed.inject(ConfirmDialogService);
+    component.form.controls.title.setValue('Lokale Änderung');
+    const archive = component.archive();
+    expect(dialog.anfrage()?.titel).toBe('Referenz archivieren?');
+    dialog.antworte(true);
+    await settle();
+    await settle();
+    expect(dialog.anfrage()?.keepEditingPrimary).toBe(true);
+    dialog.antworte(false);
+    await archive;
+    expect(service.execute).not.toHaveBeenCalled();
+    expect(component.form.controls.title.value).toBe('Lokale Änderung');
+  });
+  it('überträgt die Bestätigung zum Verwerfen nicht auf eine neue Referenz', async () => {
+    const { component, service, params } = setup();
+    await settle();
+    const dialog = TestBed.inject(ConfirmDialogService);
+    const discard = component.revise('discard');
+    expect(dialog.anfrage()?.bestaetigenText).toBe('Entwurf verwerfen');
+    params.next(convertToParamMap({ id: '2' }));
+    dialog.antworte(true);
+    await discard;
+    expect(service.revision).not.toHaveBeenCalled();
+  });
   it('legt beim Öffnen keine Bearbeitung an und schützt geänderte Felder', async () => {
     const { component, service } = setup();
     await settle();

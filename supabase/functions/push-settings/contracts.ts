@@ -1,5 +1,5 @@
 export type PushInput = {
-  action: 'settings' | 'register' | 'preferences' | 'revoke' | 'test';
+  action: 'settings' | 'register' | 'renew' | 'preferences' | 'revoke' | 'test';
   [field: string]: unknown;
 };
 export const uuidPattern =
@@ -10,6 +10,7 @@ export function validatePushInput(input: unknown): PushInput {
   const fields: Record<string, string[]> = {
     settings: ['installationId', 'workspaceId'],
     register: ['generationId', 'installationId', 'tokenHash', 'keyId', 'subscription'],
+    renew: ['deviceId', 'keyId', 'tokenHash', 'subscription'],
     preferences: ['deviceId', 'workspaceId', 'categories'],
     revoke: ['deviceId'],
     test: ['deviceId', 'workspaceId'],
@@ -33,7 +34,7 @@ export function validatePushInput(input: unknown): PushInput {
     )
       throw new Error('validation');
   }
-  if (action === 'register') {
+  if (action === 'register' || action === 'renew') {
     if (
       typeof payload.tokenHash !== 'string' ||
       !/^[a-f0-9]{64}$/.test(payload.tokenHash) ||
@@ -41,32 +42,7 @@ export function validatePushInput(input: unknown): PushInput {
       !/^[A-Za-z0-9_-]{1,64}$/.test(payload.keyId)
     )
       throw new Error('validation');
-    const subscription = payload.subscription as Record<string, unknown>;
-    if (
-      !subscription ||
-      Object.keys(subscription).sort().join(',') !== 'auth,endpoint,p256dh' ||
-      typeof subscription.endpoint !== 'string' ||
-      subscription.endpoint.length > 2048 ||
-      typeof subscription.p256dh !== 'string' ||
-      !/^[A-Za-z0-9_-]{87}$/.test(subscription.p256dh) ||
-      typeof subscription.auth !== 'string' ||
-      !/^[A-Za-z0-9_-]{22}$/.test(subscription.auth)
-    )
-      throw new Error('validation');
-    const endpoint = new URL(subscription.endpoint);
-    const provider =
-      ['fcm.googleapis.com', 'updates.push.services.mozilla.com', 'web.push.apple.com'].includes(
-        endpoint.hostname,
-      ) || /^[a-z0-9-]+\.notify\.windows\.com$/.test(endpoint.hostname);
-    if (
-      !provider ||
-      endpoint.protocol !== 'https:' ||
-      endpoint.port ||
-      endpoint.username ||
-      endpoint.password ||
-      endpoint.hash
-    )
-      throw new Error('validation');
+    validatePushSubscription(payload.subscription);
   }
   if (
     action === 'preferences' &&
@@ -103,4 +79,52 @@ export async function readLimitedJson(request: Request, limit = 4096): Promise<u
     reader.releaseLock();
   }
   return JSON.parse(await new Blob(chunks.map((chunk) => new Uint8Array(chunk))).text());
+}
+
+function validatePushSubscription(input: unknown): void {
+  const subscription = input as Record<string, unknown>;
+  if (
+    !subscription ||
+    Object.keys(subscription).sort().join(',') !== 'auth,endpoint,p256dh' ||
+    typeof subscription.endpoint !== 'string' ||
+    subscription.endpoint.length > 2048 ||
+    typeof subscription.p256dh !== 'string' ||
+    !/^[A-Za-z0-9_-]{87}$/.test(subscription.p256dh) ||
+    typeof subscription.auth !== 'string' ||
+    !/^[A-Za-z0-9_-]{22}$/.test(subscription.auth)
+  )
+    throw new Error('validation');
+  const endpoint = new URL(subscription.endpoint);
+  const provider =
+    ['fcm.googleapis.com', 'updates.push.services.mozilla.com', 'web.push.apple.com'].includes(
+      endpoint.hostname,
+    ) || /^[a-z0-9-]+\.notify\.windows\.com$/.test(endpoint.hostname);
+  if (
+    !provider ||
+    endpoint.protocol !== 'https:' ||
+    endpoint.port ||
+    endpoint.username ||
+    endpoint.password ||
+    endpoint.hash
+  )
+    throw new Error('validation');
+}
+
+export function validatePushRenewal(input: unknown) {
+  if (!input || typeof input !== 'object') throw new Error('validation');
+  const value = input as Record<string, unknown>;
+  if (
+    Object.keys(value).sort().join(',') !== 'oldAuth,oldEndpointHash,subscription' ||
+    typeof value.oldAuth !== 'string' ||
+    !/^[A-Za-z0-9_-]{22}$/.test(value.oldAuth) ||
+    typeof value.oldEndpointHash !== 'string' ||
+    !/^[a-f0-9]{64}$/.test(value.oldEndpointHash)
+  )
+    throw new Error('validation');
+  validatePushSubscription(value.subscription);
+  return {
+    oldAuth: value.oldAuth,
+    oldEndpointHash: value.oldEndpointHash,
+    subscription: value.subscription as Record<string, string>,
+  };
 }

@@ -7,8 +7,8 @@ import {
   signal,
 } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { ExpenseCategoryService } from '../../../../core/services/expense-category.service';
-import { WorkspaceContextLockService } from '../../../../core/services/workspace-context-lock.service';
+import { ExpenseCategoryService } from '../../services/expense-category.service';
+import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
@@ -22,7 +22,7 @@ import { TextFieldComponent } from '../../../../shared/components/text-field/tex
 export class ExpenseCategoryDialogComponent {
   readonly categoryService = inject(ExpenseCategoryService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly workspaceContext = inject(WorkspaceContextLockService);
+  private readonly workspaceContext = inject(UnsavedEntryLockService);
   private readonly releaseWorkspaceLock = this.workspaceContext.acquire();
   readonly closed = output<void>();
   readonly changed = output<void>();

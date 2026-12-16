@@ -167,19 +167,30 @@ describe('Seitenleiste Aktionen', () => {
       message: 'Preis geändert',
       updatedAt: '2026-11-16T00:05:00Z',
     };
+    const processing = listingEntry('processing', 'confirmed', '2026-11-16T00:04:00Z');
     const items = actionDrawerItems({
       ...empty,
       accountActions: [
         accountEntry('old', 'succeeded', '2026-11-15T23:00:00Z', '2026-11-15T23:01:00Z'),
+        accountEntry('unchecked', 'outcome_unknown', '2026-11-15T22:00:00Z'),
         accountEntry('waiting', 'queued', '2026-11-16T00:02:00Z'),
       ],
       operations: [operation],
-      listings: [listingEntry('done', 'confirmed', '2026-11-16T00:03:00Z')],
+      listings: [
+        listingEntry('done', 'confirmed', '2026-11-16T00:03:00Z'),
+        { ...processing, job: { ...processing.job, providerState: 'processing' } },
+      ],
     });
     expect(pastActions(items).map((item) => item.key)).toEqual([
       'operation:op',
+      'listing:processing',
       'listing:done',
       'account:old',
+      'account:unchecked',
+    ]);
+    expect(pastActions(items, Date.parse('2026-11-16T00:04:00Z')).map((item) => item.key)).toEqual([
+      'operation:op',
+      'account:unchecked',
     ]);
     expect(runningActionQueue(items).map(({ item }) => item.key)).toEqual(['account:waiting']);
   });

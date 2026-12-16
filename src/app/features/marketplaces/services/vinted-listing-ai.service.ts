@@ -11,6 +11,8 @@ import {
   type VintedListingPhotoScope,
 } from './vinted-listing-photo-source.service';
 
+export type ListingAiMode = 'complete' | 'optimize';
+
 type Suggestion = Record<
   'title' | 'description' | 'category' | 'brand' | 'size' | 'color' | 'material',
   string
@@ -27,6 +29,7 @@ export interface ListingAiPatch {
 export interface ListingAiUsage {
   used: number;
   limit: number;
+  unlimited?: boolean;
   unknown: number;
   estimatedUsd: number;
   prices: Record<string, number>;
@@ -41,7 +44,8 @@ export interface ListingAiUsage {
 }
 export interface ListingAiInput {
   workspaceId: string;
-  mode: 'rewrite' | 'details';
+  mode: ListingAiMode;
+  textOnly?: boolean;
   content: VintedListingContent;
   photos: readonly ListingImageDraft[];
   photoScope: VintedListingPhotoScope | null;
@@ -59,6 +63,16 @@ function uniqueLabel<T>(
     (value) => label(value).trim().toLocaleLowerCase('de') === normalized,
   );
   return matches.length === 1 ? matches[0] : undefined;
+}
+
+function hasMissingAttributes(content: VintedListingContent): boolean {
+  return (
+    !content.categoryId ||
+    !content.brandLabel.trim() ||
+    !content.sizeLabel.trim() ||
+    !content.colorLabels.length ||
+    !content.materialLabels.length
+  );
 }
 
 async function photoDataUrl(photo: Blob) {
@@ -90,10 +104,18 @@ export class VintedListingAiService {
     return this.request<ListingAiUsage>({ action: 'usage', workspaceId });
   }
 
-  async suggest(input: ListingAiInput, signal: AbortSignal): Promise<ListingAiPatch> {
+  async suggest(
+    input: ListingAiInput,
+    signal: AbortSignal,
+    articleNotes?: string,
+  ): Promise<ListingAiPatch> {
     const { content, workspaceId, mode } = input;
+    const includePhotos =
+      !input.textOnly &&
+      input.photos.length > 0 &&
+      (mode === 'complete' || hasMissingAttributes(content));
     const photos: string[] = [];
-    if (mode === 'details') {
+    if (includePhotos) {
       for (const image of input.photos.slice(0, 5)) {
         signal.throwIfAborted();
         const original = await this.sources.read(
@@ -118,20 +140,23 @@ export class VintedListingAiService {
     };
     signal.throwIfAborted();
     const { suggestion } = await this.request<{ suggestion: Suggestion }>(
-      { action: mode, requestId: crypto.randomUUID(), workspaceId, facts, photos },
+      {
+        action: mode,
+        requestId: crypto.randomUUID(),
+        workspaceId,
+        facts,
+        photos,
+        ...(mode === 'optimize' && articleNotes ? { articleNotes } : {}),
+      },
       signal,
     );
     signal.throwIfAborted();
     const patch: ListingAiPatch = {};
     for (const field of ['title', 'description'] as const) {
-      if (
-        (mode === 'rewrite' || !content[field].trim()) &&
-        suggestion[field] &&
-        suggestion[field] !== content[field]
-      )
+      if (suggestion[field] && suggestion[field] !== content[field])
         patch[field] = suggestion[field];
     }
-    if (mode === 'rewrite') return patch;
+    if (input.textOnly) return patch;
     if (!content.categoryId)
       patch.category =
         uniqueLabel(input.categories, (c) => c.path, suggestion.category) ??

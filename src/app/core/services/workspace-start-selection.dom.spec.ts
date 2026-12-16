@@ -1,10 +1,11 @@
 import '@angular/compiler';
 import { Injector, runInInjectionContext, signal } from '@angular/core';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Workspace } from '../models/flipbase.models';
 import { AuthService } from './auth.service';
 import { SupabaseService } from './supabase.service';
 import { SyncStatusService } from './sync-status.service';
+import { WorkspaceAccessService } from './workspace-access.service';
 import { WorkspaceService } from './workspace.service';
 
 const archived: Workspace = {
@@ -18,13 +19,37 @@ const firstActive: Workspace = { ...archived, id: 'first-active', archived_at: n
 const selectedActive: Workspace = { ...archived, id: 'selected-active', archived_at: null };
 const workspaces = [archived, firstActive, selectedActive];
 
-function setup() {
+function setup(ids = workspaces.map((row) => row.id)) {
   const order = vi.fn().mockResolvedValue({ data: workspaces, error: null });
   const injector = Injector.create({
     providers: [
       {
         provide: SupabaseService,
-        useValue: { client: { from: () => ({ select: () => ({ order }) }) } },
+        useValue: {
+          client: {
+            from: (table: string) => ({
+              select: () =>
+                table === 'workspaces'
+                  ? { in: () => ({ order: () => ({ order }) }) }
+                  : {
+                      eq: () => ({
+                        eq: async (_column: string, id: string) => ({
+                          data: [{ workspace_id: id, role: 'member' }],
+                          error: null,
+                        }),
+                      }),
+                    },
+            }),
+          },
+        },
+      },
+      {
+        provide: WorkspaceAccessService,
+        useValue: {
+          access: () => ids.map((workspace_id) => ({ workspace_id, access_status: 'active' })),
+          verifiedUserId: () => 'user-a',
+          trackAccount: vi.fn(),
+        },
       },
       {
         provide: AuthService,
@@ -36,25 +61,55 @@ function setup() {
   return runInInjectionContext(injector, () => new WorkspaceService());
 }
 
-describe('Gespeicherter Arbeitsbereich beim App-Start', () => {
-  it('wechselt von einer gespeicherten Archivansicht zum ersten aktiven Workspace', async () => {
+describe('Bestätigtes Konto beim App-Start', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    sessionStorage.removeItem('flipbase_workspace:user-a');
+    localStorage.removeItem('flipbase_active_workspace_id');
+  });
+
+  it('öffnet ein Einzelkonto ohne die frühere Browserauswahl zu lesen oder zu speichern', async () => {
+    const get = vi.spyOn(Storage.prototype, 'getItem');
+    const set = vi.spyOn(Storage.prototype, 'setItem');
+    const service = setup([firstActive.id]);
+    await service.ensureLoaded();
+    expect(service.currentWorkspace()).toEqual(firstActive);
+    expect(get).not.toHaveBeenCalled();
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it('verwendet bei einer gespeicherten Archivansicht das erste aktive Konto', async () => {
     localStorage.setItem('flipbase_active_workspace_id', archived.id);
     const service = setup();
 
     await service.ensureLoaded();
 
     expect(service.currentWorkspace()).toEqual(firstActive);
-    expect(localStorage.getItem('flipbase_active_workspace_id')).toBe(firstActive.id);
-    expect(service.workspaces()).toEqual(workspaces);
+    expect(localStorage.getItem('flipbase_active_workspace_id')).toBe(archived.id);
   });
 
-  it('behält einen gespeicherten aktiven Workspace und lässt Archivdaten in der Liste', async () => {
+  it('ignoriert die alte nutzerübergreifende Auswahl', async () => {
     localStorage.setItem('flipbase_active_workspace_id', selectedActive.id);
+    sessionStorage.setItem('flipbase_workspace:user-b', selectedActive.id);
+    const service = setup();
+    await service.ensureLoaded();
+    expect(service.currentWorkspace()).toEqual(firstActive);
+    sessionStorage.removeItem('flipbase_workspace:user-b');
+  });
+
+  it('behält ein bestätigtes aktives Konto nur im selben Tab und für dieselbe Person', async () => {
+    sessionStorage.setItem('flipbase_workspace:user-a', selectedActive.id);
     const service = setup();
 
     await service.ensureLoaded();
 
     expect(service.currentWorkspace()).toEqual(selectedActive);
-    expect(service.workspaces()).toEqual(workspaces);
+  });
+  it('ignoriert einen gespeicherten Eintrag ohne bestätigten Zugang', async () => {
+    localStorage.setItem('flipbase_active_workspace_id', selectedActive.id);
+    const service = setup([firstActive.id]);
+    await service.ensureLoaded();
+    expect(service.currentWorkspace()).toEqual(firstActive);
+    expect(localStorage.getItem('flipbase_active_workspace_id')).toBe(selectedActive.id);
   });
 });

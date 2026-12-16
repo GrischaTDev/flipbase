@@ -62,19 +62,25 @@ declare v_purchase public.marketplace_cloud_ip_purchases;
 begin
   -- Derselbe globale Lock wie bei Einrichtung und Reservierung.
   perform pg_advisory_xact_lock(91731,1);
-  if not public.marketplace_sync_authorization_valid(p_workspace_id,p_user_id) or not public.marketplace_local_extension_user_valid(p_user_id) then
+  -- Eine bereits abgesendete Zahlung auch bei inzwischen abgelaufenem Abo verbuchen.
+  if p_action not in ('ordered','failed') and (not public.marketplace_sync_authorization_valid(p_workspace_id,p_user_id)
+      or not public.marketplace_local_extension_user_valid(p_user_id)) then
     raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
   if p_request_id is null or (p_connection_id is null and (p_display_name is null or char_length(btrim(p_display_name)) not between 1 and 120 or p_display_name ~ '[[:cntrl:]]'))
     or (p_connection_id is not null and p_display_name is not null) then raise exception 'Ungültige Kontoeinrichtung' using errcode='22023'; end if;
-  if p_connection_id is not null and not exists(select 1 from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted' and status not in ('paused','blocked')) then
+  if p_action not in ('ordered','failed') and p_connection_id is not null and not exists(select 1 from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted' and status not in ('paused','blocked') and not account_banned) then
     raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
   if p_action='reconcile' then
     -- Verlassene Einrichtungen erst nach Schonfrist und verifiziertem Bestandsimport freigeben.
     -- Ohne bekannte Bestellkennung bleibt die Zahlung ungeklärt und dauerhaft gesperrt.
+    -- Auch nach einem abgebrochenen Kauf bleibt die importierte IP beim Besteller.
+    update public.marketplace_cloud_ips ip set slot_owner_id=p.requested_by
+      from public.marketplace_cloud_ip_purchases p
+      where p.state='ordered' and p.provider_order_id=ip.order_reference and ip.slot_owner_id is null;
     update public.marketplace_cloud_ip_purchases purchase set state='completed',updated_at=clock_timestamp()
       where purchase.state='ordered' and purchase.created_at<clock_timestamp()-interval '2 minutes'
       and exists(select 1 from public.marketplace_cloud_ips ip where ip.order_reference=purchase.provider_order_id
-        and ip.enabled and ip.country_code='DE' and ip.is_dedicated_isp and ip.verified_at is not null and ip.expires_at>clock_timestamp());
+        and ip.enabled and ip.retired_after_ban_at is null and ip.country_code='DE' and ip.is_dedicated_isp and ip.verified_at is not null and ip.expires_at>clock_timestamp());
     return jsonb_build_object('status','completed');
   end if;
   select * into v_purchase from public.marketplace_cloud_ip_purchases where workspace_id=p_workspace_id and requested_by=p_user_id and request_id=p_request_id for update;
@@ -99,10 +105,34 @@ begin
       when 'completed' then jsonb_build_object('status','available') when 'failed' then jsonb_build_object('status','purchase_failed')
       else jsonb_build_object('status','purchase_pending') end;
   end if;
-  if public.marketplace_cloud_ip_limit_reached(p_workspace_id) then return jsonb_build_object('status','limit_reached'); end if;
+  -- Zwischen Bestandsprüfung und Kauf kann ein paralleler Aufruf das Konto bereits einrichten.
+  if exists(select 1 from public.marketplace_cloud_setups c where c.workspace_id=p_workspace_id
+      and ((c.requested_by=p_user_id and c.request_id=p_request_id) or (c.connection_id=p_connection_id and c.state<>'cancelled'))) then
+    return jsonb_build_object('status','available');
+  end if;
+  if p_connection_id is null and (select count(*) from public.marketplace_connections c
+      where c.workspace_id=p_workspace_id and c.marketplace='vinted')>=10 then
+    return jsonb_build_object('status','limit_reached');
+  end if;
+  if public.marketplace_cloud_actor_limit_reached(p_workspace_id,p_user_id) then return jsonb_build_object('status','limit_reached'); end if;
   if exists(select 1 from public.marketplace_cloud_ip_purchases where state in ('submitting','ordered')) then return jsonb_build_object('status','purchase_pending'); end if;
-  if exists(select 1 from public.marketplace_cloud_ips ip where ip.enabled and ip.country_code='DE' and ip.is_dedicated_isp and ip.verified_at is not null and ip.expires_at>clock_timestamp()
-    and not exists(select 1 from public.marketplace_cloud_setups setup where setup.cloud_ip_id=ip.id and setup.state<>'cancelled')) then return jsonb_build_object('status','available'); end if;
+  if exists(select 1 from public.marketplace_cloud_ips ip where (ip.slot_owner_id is null or ip.slot_owner_id=p_user_id)
+    and ip.enabled and ip.retired_after_ban_at is null and ip.country_code='DE' and ip.is_dedicated_isp and ip.verified_at is not null and ip.expires_at>clock_timestamp()
+    and public.marketplace_cloud_ip_load(ip.id,p_user_id)<public.marketplace_cloud_ip_capacity(p_user_id)) then return jsonb_build_object('status','available'); end if;
+  -- Auch gesperrte und deaktivierte IPs kosten bis zum Mietende Geld.
+  -- Auf dem bestehenden Kauf-Lock prüfen, bevor eine neue Zahlung erlaubt wird.
+  if exists(
+    select 1 from public.cloud_beta_subscriptions b
+    where ((b.account_id=p_user_id and public.account_beta_has_access(b)
+            and public.account_beta_owns_workspace(p_user_id,p_workspace_id))
+      or (b.account_id is null and b.workspace_id=p_workspace_id and public.cloud_beta_is_paid(p_workspace_id)))
+      and (select count(*) from public.marketplace_cloud_ips ip
+           where ip.slot_owner_id=p_user_id and ip.expires_at>clock_timestamp()) >=
+          (select legacy.count + (greatest(0,b.seats+public.account_cloud_addon_seats(b)-legacy.count)
+              +public.marketplace_cloud_ip_capacity(p_user_id)-1)/public.marketplace_cloud_ip_capacity(p_user_id)
+             from (select count(*) from public.marketplace_cloud_setups s
+               where s.cloud_subscription_id=b.id and s.cloud_ip_slot is null and s.state<>'cancelled') legacy)
+  ) then return jsonb_build_object('status','limit_reached'); end if;
   if p_action='inspect' then return jsonb_build_object('status','missing'); end if;
   if p_attempt_id is null or p_price_cents is null or p_price_cents<0 then raise exception 'Ungültige Kaufabsicht' using errcode='22023'; end if;
   insert into public.marketplace_cloud_ip_purchases(workspace_id,requested_by,request_id,connection_id,display_name,attempt_id,price_cents)

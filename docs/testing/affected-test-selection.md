@@ -131,12 +131,16 @@ Fälle nicht mehrfach in verschiedenen Gruppen. Auflistungstests prüfen
 nichtleere Gruppen, eindeutige Zuordnung und den erwarteten Umfang. Eine
 Testauflistung bestätigt die Auswahl, nicht das Browserverhalten.
 
-Eine normale UI-Gruppe enthält höchstens zwei zugeordnete Dateien. Drei
-betroffene UI-Dateien laufen daher in zwei parallelen Teilgruppen, statt ihre
-verschiedenen Abläufe nacheinander in einem Job zu sammeln. Dies ist ein
-Aufteilungsbudget, keine Zusage einer bestimmten Minutenzahl. Innerhalb der
-Gruppe bleiben ein Worker, gleiche Erwartungen und derselbe ausgewählte
-Fallumfang bestehen; direkt geänderte Fälle behalten ihre eigene Gruppe.
+Direkte und indirekte Änderungen werden nach demselben Maß aufgeteilt.
+Je sechs UI-Dateien wird eine Gruppe mit drei Browserfenstern eingeplant.
+Für je 16 Backenddateien entsteht eine Gruppe mit einem Browserfenster
+und einer eigenen Datenbank. Playwright verteilt die einzelnen Fälle.
+Die Auflistungstests prüfen zusätzlich die Fallzahlen pro Teilgruppe.
+
+UI-Dateien setzen Sitzung und Serverantworten selbst. Mehrere Fälle teilen
+sich die Vorbereitung für Abhängigkeiten, Chromium und App-Start. Die Dauer
+hängt von den gewählten Fällen ab. Direkt geänderte Fälle behalten ihre
+eigene Gruppe.
 
 Die datenbankfreien Gruppen sind auf die ausdrücklich geprüfte Dateiliste in
 `browser-test-selection.mjs` begrenzt. Neue Dateien erhalten diese Einstufung

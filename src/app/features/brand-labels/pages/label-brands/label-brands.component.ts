@@ -14,6 +14,7 @@ import { AuthService } from '../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { PlatformOperatorService } from '../../../../core/services/platform-operator.service';
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
+import { injectLabelConfirmation } from '../../services/label-confirmation';
 import { DataTableComponent } from '../../../../shared/components/data-table/data-table.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
@@ -129,6 +130,10 @@ export class LabelBrandsComponent {
   readonly restoreIcon = LucideRotateCcw;
   readonly plusIcon = LucidePlus;
   readonly editIcon = LucidePencil;
+  private readonly confirmAction = injectLabelConfirmation(this.scope, () => [
+    this.view(),
+    this.form.value,
+  ]);
 
   constructor() {
     effect(() => {
@@ -230,13 +235,14 @@ export class LabelBrandsComponent {
     if (!target || (line && current?.archived)) return;
     const archived = !target.archived;
     if (
-      !globalThis.confirm(
-        archived
-          ? target.name +
-              ' archivieren? Zugehörige Referenzen können dadurch aus der Leseransicht verschwinden.'
-          : target.name +
-              ' wiederherstellen? Bestehende Veröffentlichungen können wieder sichtbar werden.',
-      )
+      !(await this.confirmAction({
+        titel: target.name + (archived ? ' archivieren?' : ' wiederherstellen?'),
+        text: archived
+          ? 'Zugehörige Referenzen können dadurch aus der Leseransicht verschwinden.'
+          : 'Bestehende Veröffentlichungen können wieder sichtbar werden.',
+        bestaetigenText: archived ? 'Archivieren' : 'Wiederherstellen',
+        gefahr: archived,
+      }))
     )
       return;
     await this.execute(
@@ -347,9 +353,17 @@ export class LabelBrandsComponent {
       };
     });
   }
-  close(): void {
+  async close(): Promise<void> {
     if (!this.editor() || this.saving() || this.unresolved()) return;
-    if (this.hasUnsavedChanges() && !globalThis.confirm('Nicht gespeicherte Eingaben verwerfen?'))
+    if (
+      this.hasUnsavedChanges() &&
+      !(await this.confirmAction({
+        titel: 'Nicht gespeicherte Eingaben verwerfen?',
+        text: '',
+        keepEditingPrimary: true,
+        gefahr: true,
+      }))
+    )
       return;
     this.form.reset(emptyForm());
     this.form.disable();
@@ -359,9 +373,13 @@ export class LabelBrandsComponent {
     if (this.saving()) return;
     if (
       (this.hasUnsavedChanges() || this.unresolved()) &&
-      !globalThis.confirm(
-        'Aktuellen Serverstand laden? Deine lokalen Eingaben werden verworfen. Ein unbestätigter Auftrag kann bereits gespeichert worden sein.',
-      )
+      !(await this.confirmAction({
+        titel: 'Aktuellen Serverstand laden?',
+        text: 'Deine lokalen Eingaben werden verworfen. Ein unbestätigter Auftrag kann bereits gespeichert worden sein.',
+        bestaetigenText: 'Serverstand laden',
+        keepEditingPrimary: true,
+        gefahr: true,
+      }))
     )
       return;
     this.form.reset(emptyForm());

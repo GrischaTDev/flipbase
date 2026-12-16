@@ -1,0 +1,37 @@
+/*
+  Farben der Tarife und Angebote (Abo-Seite, Angebotsbänder, Tarif-Symbol in der
+  Seitenleiste) und der Marktplatz-Chips in den Preiskarten. Fest in beiden
+  Designs; die Komponenten mischen sie selbst mit der jeweiligen Fläche.
+*/
+:root {
+  --fb-plan-yellow: #fcc601;
+  --fb-plan-yellow-ink: #202431;
+  --fb-plan-yellow-edge: #efc910;
+  --fb-plan-yellow-badge: #ffe77e;
+  --fb-plan-yellow-badge-ink: #262830;
+  --fb-plan-yellow-sparkle: #ffea81;
+  --fb-plan-yellow-dark-wash: #252731;
+  --fb-plan-blue: #77a9e8;
+  --fb-plan-blue-ink: #24416b;
+  --fb-plan-blue-badge: #d7e8ff;
+  --fb-plan-blue-badge-ink: #244773;
+  --fb-plan-green: #4cad95;
+  --fb-plan-green-ink: #174b41;
+  --fb-plan-green-badge: #c5eddd;
+  --fb-plan-green-badge-ink: #175945;
+  --fb-plan-purple: #a18ad8;
+  --fb-plan-purple-ink: #493b73;
+  --fb-plan-purple-badge: #e4d8ff;
+  --fb-plan-purple-badge-ink: #533b85;
+  --fb-plan-sniper: #39afbf;
+  --fb-plan-sniper-ink: #125360;
+  /* Dunkle Schrift auf hellen Flächen und dezente Schatten der Preiskarten. */
+  --fb-plan-shadow-ink: #101321;
+
+  --fb-market-vinted-surface: #e2f5ee;
+  --fb-market-vinted-ink: #165c50;
+  --fb-market-ebay-surface: #e8f1ff;
+  --fb-market-ebay-ink: #24578e;
+  --fb-market-kleinanzeigen-surface: #e5f4dd;
+  --fb-market-kleinanzeigen-ink: #325d27;
+}

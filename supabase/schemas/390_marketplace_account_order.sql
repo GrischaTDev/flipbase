@@ -12,7 +12,7 @@ begin
   perform pg_catalog.pg_advisory_xact_lock(91731, 1);
   if (select count(*) from public.marketplace_connections c
       where c.workspace_id = new.workspace_id and c.marketplace = 'vinted' and c.id <> new.id) >= 10 then
-    raise exception 'Du kannst höchstens zehn Vinted-Konten pro Workspace hinzufügen.' using errcode = '54000';
+    raise exception 'Du kannst höchstens zehn Vinted-Konten hinzufügen.' using errcode = '54000';
   end if;
   select coalesce(max(c.sort_order), 0) + 1 into new.sort_order
     from public.marketplace_connections c where c.workspace_id = new.workspace_id and c.marketplace = 'vinted' and c.id <> new.id;

@@ -64,6 +64,16 @@ Chromiumworker bei fehlender Kapazität genau eine deutsche Dedicated-ISP-IP fü
 einschließlich dort gelieferter PayPal-Zahlungsarten. Es gibt keinen Rückfall
 auf Guthaben. Das Gesamtpreisangebot einschließlich Steuern darf höchstens
 8 USD betragen; `IPROYAL_MAX_PRICE_USD` kann diese Grenze weiter senken.
+
+Für einen Zahlungswechsel beim Release kann der Betreiber im privaten
+`MARKETPLACE_BROWSER_PROFILE_ROOT` eine `iproyal-payment-change.json` hinterlegen.
+Sie enthält die numerischen Felder `previous` und `next`, gehört root und der
+Workergruppe und hat Modus 0440. Nur die beiden zugehörigen Konfigurationen
+werden akzeptiert. Der Worker verwendet beim Start `next` für Kauf und
+Reaktivierung. Die Abschaltung sendet keine Zahlungsangaben. Fehlt die Datei,
+gilt die Umgebungsvariable. Nach Umstellung der Basiskonfiguration auf `next`
+kann die Datei entfernt werden. Die Datei enthält vertrauliche Betriebsdaten.
+
 Gekaufte IPs verlängern sich automatisch. Mit `IPROYAL_RENEWAL_MANAGED=1` schaltet
 der Worker die Verlängerung freigegebener IPs beim Anbieter aus und bei erneuter
 Nutzung wieder ein. Dauerhafte
@@ -154,14 +164,14 @@ Für den vorhandenen GoLogin-Adapter kann weiterhin
 werden. Im Admin-Pilot erstellt der Worker beim ersten Browserstart für eine
 freigegebene Flipbase-Verbindung ein dauerhaftes Linux-Profil über die GoLogin-
 API und speichert nur dessen ID in der serverseitigen Zuordnung. Er prüft die
-Plattformbetreiberrolle und die Workspace-Berechtigung vor der Erstellung und
+Plattformbetreiberrolle und die Berechtigung für das Flipbase-Konto vor der Erstellung und
 erneut vor dem Speichern. Ein erneuter Start verwendet dasselbe Profil.
 Danach öffnet der Cloud-Browser die feste Vinted-Startseite. Der Nutzer führt
 die Anmeldung selbst aus; Flipbase speichert weder Passwort noch Cookies.
 Nach der Anmeldung kann der Worker über die feste Vinted-Domain ausschließlich
 die angemeldete Konto-ID und den Nutzernamen lesen. Die neue Bestätigungsaktion
 setzt eine Flipbase-Verbindung nur dann auf `connected`, wenn die aktive
-Browsersitzung weiterhin zu genau diesem Workspace, Konto und Bediener gehört.
+Browsersitzung weiterhin an dasselbe Flipbase-Konto, dasselbe Vinted-Konto und denselben Nutzer gebunden ist.
 Als Datenstand entsteht zunächst nur eine Profilkopie. Die verwendete private
 Vinted-Identitätsroute `/api/v2/users/current` ist mit künstlichen Antworten
 geprüft und muss an einem ausdrücklich freigegebenen eigenen Konto live
@@ -176,7 +186,7 @@ erhalten, damit kein bereits zugeordnetes Profil versehentlich gelöscht wird.
 
 `POST /marketplace-browser/sessions/:id/login` akzeptiert ausschließlich den
 Kontobezug und `credentials: { username, password }` (je höchstens 256 Zeichen).
-Es verwendet die vorhandene Benutzer-/Workspace-/Kontoprüfung. Vor jeder
+Es prüft die Zuordnung von Nutzer, Flipbase-Konto und Vinted-Konto. Vor jeder
 Formulareingabe und dem Absenden wird die Berechtigung erneut geprüft. Das
 beobachtete Vinted-Formular liegt auf `/member/login/email`; der Adapter gibt bei
 geändertem Formular, Weiterleitung oder Sicherheitsprüfung die Bedienung an den

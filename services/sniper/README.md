@@ -166,8 +166,11 @@ und nur den Markennamen; ein Feed mit Marken-ID speichert deshalb immer auch den
 Namen.
 
 Der Dienst liest die Sicht `sniper_active_feed_sources`: nur Quellen, die
-mindestens ein aktiver, zugangsberechtigter Feed braucht. Wer zuerst fällig ist,
-wird zuerst abgerufen; bei gesetzter `SNIPER_BROWSER_CONCURRENCY` (Standard 2,
+mindestens ein aktiver, zugangsberechtigter Feed braucht. Unter fälligen Quellen
+erhalten offene Lücken zehn Sekunden Vorsprung. Quellen mit mindestens 24
+Kandidaten oder mehreren Seiten erhalten für eine Minute fünf Sekunden Vorsprung.
+Ältere Fälligkeiten behalten damit Vorrang vor immer neuen Abrufen. Bei
+gesetzter `SNIPER_BROWSER_CONCURRENCY` (Standard 2,
 erlaubt 1 bis 4) verarbeitet der Dienst unabhängige Quellen parallel über eigene
 Chrome-Tabs bei gemeinsamem Startabstand und Anfragebudget. Eine neue Quelle
 reiht sich als fällig hinter bereits überfällige ein. Eine Quelle ohne Bedarf
@@ -183,7 +186,7 @@ und Takt stellt die Administration in **Systemzustand → Vinted-Quellen** ein
 Die Karte zeigt dazu Quellen, Feeds, Abdeckung und Abrufe je Minute.
 
 Nach einem Lauf mit neuen sichtbaren Treffern benachrichtigt der Dienst über
-`sniper_notify_feed_updates(query_id)` nur die Arbeitsbereiche, deren aktive
+`sniper_notify_feed_updates(query_id)` nur die Flipbase-Konten, deren aktive
 Feeds an dieser Quelle hängen. Unsichtbare Einleseläufe senden keinen Hinweis.
 Ein Feed gilt in der Ansicht nur als abgedeckt, wenn jede seiner Quellen läuft,
 nicht `limited` meldet und zuletzt innerhalb des doppelten Takts (mindestens
@@ -259,26 +262,42 @@ Vinted-Pause bleibt bei einem Neustart gespeichert.
 ### Gleichmäßige Abrufe und Zugriffspausen
 
 Alle vom Sammler gestarteten Vinted-Abrufe teilen sich einen Mindestabstand:
-standardmäßig 1,5 Sekunden zwischen zwei Starts (`SNIPER_REQUEST_MIN_INTERVAL_MS`,
-konfigurierbar von 250 bis 60.000 ms), höchstens 40 Starts in einem rollenden
+standardmäßig 2,5 Sekunden zwischen zwei Starts (`SNIPER_REQUEST_MIN_INTERVAL_MS`,
+konfigurierbar von 250 bis 60.000 ms), standardmäßig höchstens 24 Starts in einem rollenden
 Minutenfenster (`SNIPER_REQUESTS_PER_MINUTE`) und bis zu 4 fällige Abrufe je
 Takt (`SNIPER_MAX_REQUESTS_PER_CYCLE`), um unnötige Datenbank-Rundreisen zwischen
 einzelnen Seitenabrufen zu vermeiden. Das gilt auch für Kategorien und
-Wiederholungen nach Serverfehlern. Der Browser arbeitet seriell im bestehenden Profil. Nach dem
+Wiederholungen nach Serverfehlern. Das gemeldete Budget berücksichtigt auch den
+Mindestabstand. Der Browser nutzt im bestehenden Profil bis zu zwei parallele
+Abrufe als Standard. Nach dem
 regulären Sitzungsaufbau lädt er Katalogantworten ohne Browsercache per Fetch;
 eine reguläre Sitzungsauffrischung darf weiterhin navigieren. Das Budget zählt
 Sammlerabrufe, nicht jedes durch Navigation ausgelöste Netzwerkpaket.
 
-Vor jedem Quellauftrag werden fällige Filter neu gelesen. Nur exakt gleiche
-Quellparameter teilen eine Rohantwort; Titelbegriffe und Ausschlüsse werden
-anschließend je Filter geprüft. Kategorie, Marke, Preis und vorhandener Suchtext
-werden dabei nicht erweitert. Mehrere Marken und ODER-Begriffe bleiben eigene
-Teilabfragen. Der Takt der Quelle bestimmt die früheste Fälligkeit, garantiert
+Bei einem fehlgeschlagenen Dokumentabruf oder einer HTTP-200-Seite ohne
+Katalogdaten prüft der Sammler dieselbe Seite einmal erneut. Diese Nachprüfung
+teilt sich Takt, Budget und Zugriffspausen mit allen anderen Quellen.
+Prüfseiten, HTTP 403 und 429 werden nicht wiederholt. Bei der ersten Probe
+nach einer Pause und bei manueller Prüfung bleibt es bei einem Versuch.
+
+Vor jeder Runde werden fällige Filter neu gelesen. Identische Quellen teilen eine
+Rohantwort. Bis zu drei bereits eingelesene reine Markenquellen können eine
+gemeinsame erste Seite nutzen. Jede Marke muss eindeutig zugeordnet werden und
+ihren eigenen bestätigten Ausschnitt wiederfinden. Fehlende Marken werden einzeln
+nachgeladen, bei unklarer Zuordnung die ganze Gruppe. Danach läuft der Dienst
+eine Minute ohne Markenbündelung. Probeabrufe nutzen immer eine Einzelquelle.
+Titelbegriffe und Ausschlüsse werden anschließend je Filter geprüft.
+Der Takt der Quelle bestimmt die früheste Fälligkeit, garantiert
 aber keinen festen Abstand: weitere Quellen, Antwortzeiten und Anbieterpausen
 wirken weiterhin mit. Bestehende Umgebungswerte haben Vorrang vor neuen Vorgaben.
 
-Bei einer vollen Seite ohne Überschneidung mit dem eigenen vorherigen Abruf werden
-höchstens drei Seiten mit je 96 Artikeln geladen. Jeder Filter hält seinen eigenen
+Ohne Überschneidung mit dem eigenen vorherigen Abruf werden pro Runde
+höchstens drei Seiten mit je 96 Artikeln geladen. Vor der Planung zählt das
+Budget am nächsten möglichen Start, unmittelbar vor dem Start das tatsächliche.
+Bei einer Lücke bleibt der bestätigte Stand in der Datenbank erhalten.
+Der nächste Durchlauf liest die letzte Seite erneut, prüft die Überschneidung
+und kann bis Seite 30 weiterarbeiten. Ist die Grenze verrutscht oder wurde der
+Dienst neu gestartet, beginnt der Vergleich wieder oben. Jeder Filter hält seinen eigenen
 bestätigten Ausschnitt je Revision und Teilabfrage. Ein schnellerer Filter derselben
 Quelle kann den Stand eines langsameren oder fehlgeschlagenen Empfängers nicht
 vorziehen. Gemeinsame Seiten werden nur bis zum jeweils eigenen Ausschnitt übernommen;
@@ -289,8 +308,14 @@ Teilabfrage zunächst unbekannt; sie wird nicht erneut als stiller Erstbestand a
 Die Anzeige unterscheidet den
 Erstabruf, einen wieder erreichten vorherigen Ausschnitt, eine begrenzte und eine
 unbekannte Abdeckung. Keine dieser Angaben beweist, dass sämtliche passenden
-Vinted-Artikel erfasst sind. Nach einem Neustart beginnt dieser Vergleich neu.
+Vinted-Artikel erfasst sind.
 Ein begrenztes Fenster wird nicht als vollständiger Abruf ausgegeben.
+
+Nach bestätigter Speicherung neuer Treffer erhält die Quelle ihren privaten
+Feed-Hinweis, ohne auf andere Quellen zu warten. Im Browser protokolliert
+`flipbase.feed.first_seen_to_visible` in der Performance-Zeitleiste lokal
+die Zeit vom ersten Fund bis zur ersten sichtbaren Darstellung frischer Karten.
+Die Messung enthält keine Artikeldaten. Server- und Geräteuhr können abweichen.
 
 Die wiederhergestellte Produktionskonfiguration aus der Messung am 29.10.2026
 setzt die bisherigen Werte ausdrücklich: 30 Starts/min, 10.000 ms Mindestabstand
@@ -345,7 +370,7 @@ Abwesenheit anderer Schutzmechanismen.
 
 ## Persönliche Feeds und Artikelansicht
 
-Ein Feed wird unter dem eigenen Konto im gewählten Arbeitsbereich gespeichert.
+Jeder Feed gehört zum angemeldeten Nutzer und seinem Flipbase-Konto.
 Starten und Stoppen steuern die Sammlung für diesen Feed. Die Ansicht zeigt
 höchstens 100 Funde seit dem letzten Start und aus den letzten zehn Minuten.
 Favoriten bleiben in der eigenen Favoritenansicht sichtbar, wenn sie aus dem

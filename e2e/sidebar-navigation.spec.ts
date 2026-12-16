@@ -22,9 +22,9 @@ test('hält die Sidebar kompakt und hebt den aktiven Bereich neutral hervor @pr-
 
   await expect(sidebar).toBeVisible();
   await expect(activeLink).toHaveText(/Verkäufe/);
-  await expect(activeLink).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(activeLink).toHaveCSS('background-color', 'rgb(226, 228, 233)');
   await expect(activeLink).toHaveCSS('color', 'rgb(29, 29, 31)');
-  await expect(activeIcon).toHaveCSS('color', 'rgb(29, 29, 31)');
+  await expect(activeIcon).toHaveCSS('color', 'rgb(95, 95, 102)');
 
   const demoBadge = sidebar.locator('span', { hasText: 'Demo' });
   await expect(demoBadge).toHaveCount(1);
@@ -37,13 +37,40 @@ test('hält die Sidebar kompakt und hebt den aktiven Bereich neutral hervor @pr-
   expect(sidebarWidth).toBe(224);
 
   const overflowingLinks = await sidebar
-    .locator('nav a')
+    .locator('nav a:not(.tariff-link)')
     .evaluateAll((elements) =>
       elements
         .filter((element) => element.scrollWidth > element.clientWidth)
         .map((element) => element.textContent?.trim()),
     );
   expect(overflowingLinks).toEqual([]);
+
+  const tariffLink = sidebar.getByRole('link', { name: 'Tarife entdecken', exact: true });
+  await expect(tariffLink).toHaveCSS('overflow-x', 'hidden');
+  const tariffContentFits = await tariffLink.evaluate((element) => {
+    // Die abgeschnittenen Orbitflächen vergrößern scrollWidth; geprüft wird
+    // deshalb der vollständige sichtbare Inhalt innerhalb der Linkfläche.
+    const bounds = element.getBoundingClientRect();
+    const label = element.querySelector(':scope > span:not([aria-hidden])')!;
+    const labelBounds = label.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    const textRects = [...range.getClientRects()];
+    const icon = element.querySelector('.tariff-link-icon')!.getBoundingClientRect();
+    const navigation = element.closest('nav')!;
+    return {
+      label:
+        textRects.length > 0 &&
+        textRects.every(
+          (rect) =>
+            rect.left >= Math.max(bounds.left, labelBounds.left) &&
+            rect.right <= Math.min(bounds.right, labelBounds.right),
+        ),
+      icon: icon.left >= bounds.left && icon.right <= bounds.right,
+      navigation: navigation.scrollWidth <= navigation.clientWidth,
+    };
+  });
+  expect(tariffContentFits).toEqual({ label: true, icon: true, navigation: true });
 
   const firstLinkHeight = await sidebar
     .locator('nav a')
@@ -74,9 +101,9 @@ test('verwendet im dunklen Design eine neutrale aktive Auswahlfläche', async ({
 
   const activeLink = page.locator('app-sidebar a[aria-current="page"]');
   const activeIcon = activeLink.locator('svg').first();
-  await expect(activeLink).toHaveCSS('background-color', 'rgb(40, 40, 43)');
+  await expect(activeLink).toHaveCSS('background-color', 'rgb(58, 59, 67)');
   await expect(activeLink).toHaveCSS('color', 'rgb(242, 242, 247)');
-  await expect(activeIcon).toHaveCSS('color', 'rgb(242, 242, 247)');
+  await expect(activeIcon).toHaveCSS('color', 'rgb(170, 170, 178)');
 
   const demoBadge = page.locator('app-sidebar span', { hasText: 'Demo' });
   await expect(demoBadge).toHaveCount(1);

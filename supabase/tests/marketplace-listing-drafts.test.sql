@@ -70,9 +70,15 @@ select throws_ok($$select public.marketplace_delete_listing_draft('46000000-0000
 reset role;
 insert into public.workspace_members(workspace_id,user_id,role) values
  ('46000000-0000-4000-8000-000000000011','46000000-0000-4000-8000-000000000002','member');
+with assigned as (
+  insert into public.team_roles(workspace_id,name,permissions)
+  values('46000000-0000-4000-8000-000000000011','Testrolle',array['ebay']) returning workspace_id,id
+)
+update public.workspace_members m set team_role_id=r.id from assigned r
+where m.workspace_id=r.workspace_id and m.role='member';
 set local role authenticated;
 select throws_ok($$select public.marketplace_delete_listing_draft('46000000-0000-4000-8000-000000000011',(select body->>'id' from draft_test_context),2)$$,
- '42501', null, 'Eine einfache Mitgliedschaft verleiht kein Recht zum Löschen von Inseratentwürfen');
+ '42501', null, 'Eine Rolle ohne Vinted verleiht kein Recht zum Löschen von Inseratentwürfen');
 
 select set_config('request.jwt.claim.sub', '46000000-0000-4000-8000-000000000001', true);
 select is((public.marketplace_save_listing_template('46000000-0000-4000-8000-000000000011',null,null,'Jacken',

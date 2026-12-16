@@ -5,7 +5,7 @@ import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
 import { readVintedCsrfToken } from './vinted-browser-messages.ts';
 import {
   parseVintedWriteRequestShapes,
-  recordVintedWriteRequests,
+  observeVintedDeleteRequests,
   type VintedWriteRequestShape,
 } from './vinted-write-request-shape.ts';
 
@@ -102,7 +102,7 @@ export async function deleteVintedListing(
   if (page.url() !== 'about:blank') throw new Error('Die Artikelseite ist nicht neu reserviert.');
   let attempted = false;
   let step: VintedListingDeleteResult['step'] = 'authorize';
-  let recorder: Awaited<ReturnType<typeof recordVintedWriteRequests>> | null = null;
+  let recorder: ReturnType<typeof observeVintedDeleteRequests> | null = null;
   let via: VintedListingDeleteResult['via'];
   const measured = (result: VintedListingDeleteResult): VintedListingDeleteResult => {
     const requestShapes = recorder?.shapes() ?? [];
@@ -171,7 +171,11 @@ export async function deleteVintedListing(
     if ((await open.count()) !== 1 || !(await open.isVisible())) return { status: 'failed', step };
     await check();
     // Die Messung bleibt aktiv, damit eine spätere Änderung an Vinteds Aufruf sichtbar wird.
-    recorder = await recordVintedWriteRequests(page).catch(() => null);
+    try {
+      recorder = observeVintedDeleteRequests(page);
+    } catch {
+      // Die optionale Messung darf die Aktion nicht verhindern.
+    }
     const token = await readVintedCsrfToken(page).catch(() => null);
     let direct: 'deleted' | 'rejected' | 'unclear' | null = null;
     if (token) {
@@ -259,7 +263,7 @@ export async function deleteVintedListing(
   } catch {
     return attempted ? measured({ status: 'outcome_unknown', step }) : { status: 'failed', step };
   } finally {
-    await recorder?.close();
+    recorder?.close();
     await page.close();
   }
 }

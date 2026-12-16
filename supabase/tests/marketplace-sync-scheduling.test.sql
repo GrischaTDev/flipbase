@@ -304,6 +304,36 @@ select is((select value->>'retryAfter' from schedule_context where name='partial
 select is((select value->>'onInterval' from schedule_context where name='partialNetwork'),'true','Nächster Abruf bleibt im gewählten Intervall');
 select is(pg_temp.scheduled_partial('provider_unavailable')->>'reason',null,'Kurz nicht verfügbarer Anbieter im Teilabruf setzt kein Warnschild');
 
+-- Das Postfach kann auch ohne Verbindungsfehler abbrechen.
+create function pg_temp.read_failure(p_reason text,p_failures integer) returns jsonb language plpgsql as $$
+declare v_runtime public.marketplace_worker_runtime; v_run jsonb;
+begin
+  update public.marketplace_sync_schedules set enabled=true,interval_minutes=3,paused_reason=null,retry_after=null,
+    consecutive_failures=p_failures,next_due_at=clock_timestamp()-interval '1 minute';
+  select * into v_runtime from public.marketplace_worker_runtime where id=1;
+  v_run:=public.marketplace_sync_dispatch_claim(v_runtime.worker_id,v_runtime.worker_epoch,gen_random_uuid(),true);
+  if v_run is null or v_run->>'authorizationKind'<>'scheduled_read' then raise exception 'Zeitgesteuerter Testauftrag fehlt'; end if;
+  update public.marketplace_browser_sessions set state='closed',provider_stopped_at=clock_timestamp() where public_id=(v_run->>'sessionId')::uuid;
+  perform public.marketplace_sync_finish((v_run->>'operationId')::uuid,(v_run->>'runnerId')::uuid,v_runtime.worker_epoch,
+    jsonb_build_object('state','failed','errorCode','conversations','pausedReason',p_reason));
+  return (select jsonb_build_object('reason',paused_reason,'enabled',enabled,
+    'delay',round(extract(epoch from next_due_at-last_attempt_at)/60),
+    'writeAllowed',public.marketplace_cloud_write_available(workspace_id,connection_id))
+    from public.marketplace_sync_schedules);
+end;
+$$;
+select is(pg_temp.read_failure('inbox_read_failed',0),'{"reason":"inbox_read_failed","enabled":true,"delay":3,"writeAllowed":true}'::jsonb,
+  'Erster Postfachfehler ohne Netzwerkbeleg blockiert keine manuellen Aufträge');
+select ok(exists(select 1 from public.platform_error_events where source='marketplace_sync_schedules' and code='inbox_read_failed'),
+  'Die Administration zeigt die Postfachpause als solche');
+select is(pg_temp.read_failure('network',0),'{"reason":"network","enabled":true,"delay":3,"writeAllowed":false}'::jsonb,
+  'Echter Netzwerkfehler wartet ein Intervall');
+select is(pg_temp.read_failure('timeout',1)->>'delay','6','Zweite Störung wartet zwei Intervalle');
+select is(pg_temp.read_failure('browser_context',2)->>'reason','retry_limit','Dritte Störung beendet die Automatik');
+select is(pg_temp.read_failure('server',0)->>'delay','30','Serverausfälle behalten die Rückfallzeit');
+select is(pg_temp.read_failure('invalid_response',0)->>'reason','invalid_response','Ungültige Anbieterantwort bleibt erkennbar');
+select is(pg_temp.read_failure('read_failed',0)->>'reason','read_failed','Ungeklärter Lesefehler ist kein Netzwerknachweis');
+
 -- Eine einzelne nicht bestätigte Anmeldung hält die Automatik nicht an.
 create function pg_temp.login_rejection() returns jsonb language plpgsql as $$
 declare v_runtime public.marketplace_worker_runtime; v_run jsonb; v_before public.marketplace_sync_schedules;

@@ -33,6 +33,71 @@ function assertListingForm(page: Page): void {
     throw new Error('Vinted-Formular nicht verfügbar.');
 }
 
+/**
+ * Beschreibt das Element, das einen Klick abfängt, nur über Tag, Rolle, Test-ID
+ * und CSS-Klassen. Seitentext und Attributwerte mit Nutzerdaten verlassen den
+ * Browser nicht; so bleibt ein verdeckendes Vinted-Pop-up im Protokoll erkennbar.
+ */
+export function describeVintedClickBlocker(message: string): string {
+  const line = message.split('\n').find((candidate) => candidate.includes('intercepts pointer'));
+  const tag = line?.match(/<([a-z][a-z0-9-]{0,30})\b([^>]*)>/i);
+  if (!tag) return 'unknown';
+  const attributes = tag[2] ?? '';
+  const attribute = (name: string) =>
+    attributes.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] ?? '';
+  const token = /^[A-Za-z0-9_-]{1,60}$/;
+  const parts = [tag[1]!.toLowerCase()];
+  const role = attribute('role');
+  if (token.test(role)) parts.push(`role=${role}`);
+  if (attribute('aria-modal') === 'true') parts.push('aria-modal');
+  const testId = attribute('data-testid');
+  if (token.test(testId)) parts.push(`testid=${testId}`);
+  const classes = attribute('class')
+    .split(/\s+/)
+    .filter((name) => token.test(name))
+    .slice(0, 4);
+  if (classes.length) parts.push(`class=${classes.join('.')}`);
+  return parts.join(' ');
+}
+
+/**
+ * Neue Vinted-Konten bekommen nach der Registrierung Werbe-Pop-ups (gemeldet:
+ * „Behalte 100 % deiner Einnahmen …“), die im Cloud-Browser niemand wegklickt
+ * und die dann die Inseratmaske verdecken. Geschlossen wird nur ein sichtbarer
+ * Dialog außerhalb der Maske über seinen eigenen Schließen-Knopf, nie über eine
+ * Aktion im Dialog.
+ */
+async function dismissCoveringVintedDialog(page: Page): Promise<boolean> {
+  const dialogs = page
+    .locator('[role="dialog"], [aria-modal="true"], dialog[open], [data-testid$="-modal"]')
+    .filter({ visible: true })
+    .filter({ hasNot: page.locator(vintedListingFormSelector) });
+  if ((await dialogs.count()) === 0) return false;
+  await page.keyboard.press('Escape');
+  await dialogs
+    .first()
+    .waitFor({ state: 'hidden', timeout: 500 })
+    .catch(() => undefined);
+  for (let attempt = 0; attempt < 3 && (await dialogs.count()) > 0; attempt += 1) {
+    const dialog = dialogs.first();
+    const close = dialog
+      .getByRole('button', { name: /^(schließen|schliessen|close)$/i })
+      .or(dialog.locator('[data-testid$="close" i], [data-testid$="close-button" i]'))
+      .filter({ visible: true });
+    if ((await close.count()) === 0) break;
+    await close
+      .first()
+      .click({ timeout: 2000 })
+      .catch(() => undefined);
+    await dialog.waitFor({ state: 'hidden', timeout: 2000 }).catch(() => undefined);
+  }
+  const dismissed = (await dialogs.count()) === 0;
+  process.stderr.write(
+    JSON.stringify({ event: 'vinted_listing_dialog_dismissed', dismissed }) + '\n',
+  );
+  return dismissed;
+}
+
 /** Nur feste Zustände verlassen die Browsergrenze; native Meldungen bleiben im Browser. */
 async function listingChoiceOpenError(
   page: Page,
@@ -50,8 +115,16 @@ async function listingChoiceOpenError(
       else if (!(await input.isVisible())) reason = 'hidden';
       else if (!(await input.isEnabled({ timeout: 250 }))) reason = 'disabled';
       else if (error instanceof Error) {
-        if (error.message.includes('intercepts pointer events')) reason = 'covered';
-        else if (error.message.includes('element is not stable')) reason = 'unstable';
+        if (error.message.includes('intercepts pointer events')) {
+          reason = 'covered';
+          process.stderr.write(
+            JSON.stringify({
+              event: 'vinted_listing_choice_covered',
+              field,
+              blocker: describeVintedClickBlocker(error.message),
+            }) + '\n',
+          );
+        } else if (error.message.includes('element is not stable')) reason = 'unstable';
         else if (error.name === 'TimeoutError') reason = 'timeout';
       }
     }
@@ -105,6 +178,52 @@ async function readVisibleListingChoices(
   }
 }
 
+async function clickVintedListingChoiceTrigger(
+  page: Page,
+  field: Exclude<VintedListingChoiceField, 'package'>,
+  timeoutMs: number,
+): Promise<void> {
+  let input = page.locator(`#${field}`);
+  try {
+    input = (await vintedListingFormControl(page, field))!.locator;
+    // Verankerte Auswahllisten brauchen unter dem Kontrollfeld Platz im Viewport.
+    await input.evaluate(
+      (element) =>
+        element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }),
+      undefined,
+      { timeout: Math.max(1, timeoutMs) },
+    );
+    await input.click({ timeout: Math.max(1, timeoutMs) });
+  } catch (error) {
+    if (error instanceof VintedListingControlError) {
+      const step = vintedListingReadSteps.find(
+        (candidate) => candidate === `${field}_open_${error.reason}`,
+      );
+      throw step ? new VintedListingReadError(step) : vintedListingChoiceReadError(field, 'open');
+    }
+    throw await listingChoiceOpenError(page, input, field, error);
+  }
+}
+
+export async function openVintedListingChoiceTrigger(
+  page: Page,
+  field: Exclude<VintedListingChoiceField, 'package'>,
+  timeoutMs: number,
+  authorize?: () => Promise<void>,
+): Promise<void> {
+  try {
+    await clickVintedListingChoiceTrigger(page, field, timeoutMs);
+  } catch (error) {
+    // Nur ein tatsächlich geschlossener Vinted-Dialog erlaubt einen zweiten Klick.
+    if (!(error instanceof VintedListingReadError) || error.step !== `${field}_open_covered`)
+      throw error;
+    await authorize?.();
+    if (!(await dismissCoveringVintedDialog(page))) throw error;
+    await authorize?.();
+    await clickVintedListingChoiceTrigger(page, field, 5000);
+  }
+}
+
 /** Öffnet eine aktuelle Auswahl; der Aufrufer schließt sie auch bei Fehlern mit Escape. */
 export async function openVintedListingChoices(
   page: Page,
@@ -129,34 +248,8 @@ export async function openVintedListingChoices(
     if (!choices) throw new VintedListingReadError('package_parse');
     return choices;
   }
-  let input = page.locator(`#${field}`);
-  const openingStartedAt = performance.now();
   const openingTimeout = field === 'brand' ? 15_000 : 5000;
-  const openTrigger = async (timeoutMs: number): Promise<void> => {
-    try {
-      input = (await vintedListingFormControl(page, field))!.locator;
-      // Verankerte Auswahllisten brauchen unter dem Kontrollfeld Platz im Viewport.
-      await input.evaluate(
-        (element) =>
-          element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }),
-        undefined,
-        { timeout: Math.max(1, timeoutMs) },
-      );
-      // Die Markenauswahl wird nach einem Kategorienwechsel sichtbar, bevor ihre Daten geladen sind.
-      await input.click({
-        timeout: Math.max(1, timeoutMs),
-      });
-    } catch (error) {
-      if (error instanceof VintedListingControlError) {
-        const step = vintedListingReadSteps.find(
-          (candidate) => candidate === `${field}_open_${error.reason}`,
-        );
-        throw step ? new VintedListingReadError(step) : vintedListingChoiceReadError(field, 'open');
-      }
-      throw await listingChoiceOpenError(page, input, field, error);
-    }
-  };
-  await openTrigger(openingTimeout - (performance.now() - openingStartedAt));
+  await openVintedListingChoiceTrigger(page, field, openingTimeout, options.authorize);
   if (field === 'category') {
     for (const parentId of categoryPath) {
       // Kategoriegruppen öffnen; Endkategorien niemals zur bloßen Prüfung auswählen.
@@ -201,7 +294,11 @@ export async function openVintedListingChoices(
             ? '[role="checkbox"][id^="color-"],[role="checkbox"][data-testid^="filter-grid-option-"]:has([data-testid^="color-"])'
             : `[role="${field === 'material' ? 'checkbox' : 'radio'}"][id^="${field}-"]`;
   const optionsDeadline = performance.now() + openingTimeout;
-  const optionsLocator = page.locator(selector).filter({ visible: true }).first();
+  // Beliebte Marken erscheinen teils vor der eigenen Option „Keine Marke“.
+  const optionsLocator = page
+    .locator(field === 'brand' && brand?.brandId === null ? '[role="radio"]#empty-brand' : selector)
+    .filter({ visible: true })
+    .first();
   try {
     if (field === 'brand') {
       // Nach einem Kategorienwechsel kann der erste Klick auf das Markenfeld verpuffen,
@@ -223,7 +320,7 @@ export async function openVintedListingChoices(
           )
             throw error;
           await options.authorize?.();
-          await openTrigger(retryBudget);
+          await clickVintedListingChoiceTrigger(page, field, retryBudget);
         }
       }
     } else {
@@ -452,6 +549,7 @@ export async function readVintedListingCategoryFields(
     authorize?: () => Promise<void>;
     readCategoryId?: () => Promise<number | null>;
     onReadField?: (field: VintedListingChoiceField | 'metadata') => void;
+    confirmedAccessoryDepartment?: VintedListingChoiceSnapshot;
   } = {},
 ): Promise<VintedListingCategoryFields> {
   const category = options.readCategoryId ? { readCategoryId: options.readCategoryId } : {};
@@ -472,11 +570,40 @@ export async function readVintedListingCategoryFields(
     timeout: 5000,
   });
   options.onReadField?.('metadata');
-  const { presentFields, ...metadata } = await page.evaluate(collectVintedListingFormMetadata);
+  const { presentFields, requiredSelections, ...metadata } = await page.evaluate(
+    collectVintedListingFormMetadata,
+  );
+  const department = options.confirmedAccessoryDepartment;
+  if (department && !presentFields.includes('accessory_department'))
+    throw new VintedListingReadError('accessory_department');
   const fields: VintedListingChoiceSnapshot[] = [];
   for (const field of presentFields) {
     options.onReadField?.(field);
-    fields.push(await readPopup(page, field, [], options));
+    if (field !== 'accessory_department' || !department) {
+      const selection = await readPopup(page, field, [], options);
+      fields.push(
+        requiredSelections?.includes(field) ? { ...selection, required: true } : selection,
+      );
+      continue;
+    }
+    // Nach den Foto-Uploads zählt der aktuelle Formularwert der zuvor eindeutig
+    // geprüften Auswahl. Die übrigen Einträge des Menüs sind dafür ohne Bedeutung.
+    await options.authorize?.();
+    const selected = department.choices.filter((choice) => choice.selected);
+    try {
+      const current = await vintedListingControlValue(page, field);
+      if (
+        selected.length !== 1 ||
+        selected[0]!.id === null ||
+        selected[0]!.label !== current ||
+        department.choices.filter((choice) => choice.label === current).length !== 1
+      )
+        throw new VintedListingReadError(field);
+    } catch (error) {
+      if (!(error instanceof VintedListingControlError)) throw error;
+      throw new VintedListingReadError(field);
+    }
+    fields.push(department);
   }
   // Während des Abrufs können Kategorie oder Konto wechseln. Keine gemischte Auswahl zurückgeben.
   options.onReadField?.('category');

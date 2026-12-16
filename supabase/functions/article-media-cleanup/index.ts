@@ -101,12 +101,15 @@ export function createArticleMediaCleanupHandler(dependencies: CleanupDependenci
     const workspaceId = input?.['workspaceId'];
     const force = input?.['force'] ?? false;
     if (typeof workspaceId !== 'string' || !uuid.test(workspaceId) || typeof force !== 'boolean')
-      return response({ error: 'Ungültiger Workspace oder Wiederholungswert.' }, 400);
+      return response(
+        { error: 'Die Konto-ID oder die Angabe zum erneuten Versuch ist ungültig.' },
+        400,
+      );
     try {
       const userId = await dependencies.authenticate(token);
       if (!userId) return response({ error: 'Anmeldung ungültig.' }, 401);
       if (!(await dependencies.isMember(userId, workspaceId, token)))
-        return response({ error: 'Kein Zugriff auf diesen Workspace.' }, 403);
+        return response({ error: 'Du hast keinen Zugriff auf dieses Flipbase-Konto.' }, 403);
 
       let completed = 0;
       let failed = 0;

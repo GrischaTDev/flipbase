@@ -25,6 +25,7 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
   ],
   host: {
     class: 'block w-full',
+    '[attr.id]': 'null',
   },
 })
 export class CustomSearchInputComponent implements ControlValueAccessor {
@@ -52,8 +53,8 @@ export class CustomSearchInputComponent implements ControlValueAccessor {
 
   protected readonly inputClasses = computed(() => {
     const sizeClasses = {
-      sm: 'h-7 text-[13px]',
-      md: 'h-9 text-[13px]',
+      sm: 'h-7 text-body',
+      md: 'h-9 text-body',
       lg: 'h-11 text-sm',
     } as const;
 

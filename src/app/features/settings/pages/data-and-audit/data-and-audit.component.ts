@@ -16,12 +16,12 @@ import {
   BusinessEventFilter,
 } from '../../../../core/models/business-event.models';
 import { WorkspaceRole } from '../../../../core/models/flipbase.models';
-import { AuditExportService } from '../../../../core/services/audit-export.service';
+import { AuditExportService } from '../../services/audit-export.service';
 import {
   BusinessEventService,
   redactBusinessEventValue,
 } from '../../../../core/services/business-event.service';
-import { ExportService } from '../../../../core/services/export.service';
+import { ExportService } from '../../services/export.service';
 import { InventoryService } from '../../../../core/services/inventory.service';
 import { PurchaseService } from '../../../../core/services/purchase.service';
 import { SalesService } from '../../../../core/services/sales.service';
@@ -174,7 +174,7 @@ export class DataAndAuditComponent {
     { value: 'return', label: 'Retoure' },
     { value: 'expense', label: 'Ausgabe' },
     { value: 'export', label: 'Export' },
-    { value: 'workspace', label: 'Workspace' },
+    { value: 'workspace', label: 'Konto' },
   ];
   readonly pageSizeOptions: readonly SelectOption<number>[] = [
     { value: 25, label: '25 Einträge' },

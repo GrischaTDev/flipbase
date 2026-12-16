@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { parseVintedWalletBalanceRow, vintedWalletTotals } from '../models/vinted-wallet-balance';
 import { createMarketplaceFixtures } from '../testing/marketplace-fixtures';
@@ -15,26 +15,11 @@ const row = (connectionId: string, available: number, pending: number, currency 
   available_cents: available,
   pending_cents: pending,
   currency,
-  has_bank_account: true,
+  payout_allowed: true,
   observed_at: '2026-12-04T10:00:00.000Z',
 });
 let response: { data: unknown; error: unknown };
-const calls: { table: string; filters: [string, unknown][] }[] = [];
-const client = {
-  from: (table: string) => {
-    const call = { table, filters: [] as [string, unknown][] };
-    calls.push(call);
-    const builder = {
-      select: () => builder,
-      in: (column: string, values: unknown) => {
-        call.filters.push([column, values]);
-        return builder;
-      },
-      then: (resolve: (value: unknown) => unknown) => Promise.resolve(response).then(resolve),
-    };
-    return builder;
-  },
-};
+const client = { rpc: vi.fn(async () => response) };
 let store: VintedWalletBalanceStore;
 async function settle() {
   for (let pass = 0; pass < 3; pass++) {
@@ -44,7 +29,7 @@ async function settle() {
 }
 beforeEach(() => {
   TestBed.resetTestingModule();
-  calls.length = 0;
+  client.rpc.mockClear();
   connections.set(fixtures.connections);
   canManage.set(true);
   response = {
@@ -64,12 +49,10 @@ beforeEach(() => {
 describe('Vinted-Geldbeutel', () => {
   it('liest alle Konten mit einer Abfrage und summiert je Währung', async () => {
     await settle();
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.table).toBe('marketplace_wallet_balances');
-    expect(calls[0]?.filters).toEqual([
-      ['workspace_id', ['fixture-workspace']],
-      ['connection_id', ['fixture-account-a', 'fixture-account-b']],
-    ]);
+    expect(client.rpc).toHaveBeenCalledExactlyOnceWith('marketplace_read_wallet_balances', {
+      p_workspace_ids: ['fixture-workspace'],
+      p_connection_ids: ['fixture-account-a', 'fixture-account-b'],
+    });
     expect(store.balanceFor('fixture-account-a')?.availableCents).toBe(1250);
     expect(store.totals()).toEqual([
       { currency: 'EUR', availableCents: 1250, pendingCents: 16499 },
@@ -89,7 +72,7 @@ describe('Vinted-Geldbeutel', () => {
       fixtures.connections.map((account) => ({ ...account, lastSyncedAt: '2026-12-04T11:00:00Z' })),
     );
     await settle();
-    expect(calls).toHaveLength(2);
+    expect(client.rpc).toHaveBeenCalledTimes(2);
     expect(store.balanceFor('fixture-account-a')?.pendingCents).toBe(11500);
   });
 
@@ -107,7 +90,7 @@ describe('Vinted-Geldbeutel', () => {
     await settle();
     expect(store.canPayout('fixture-account-a')).toBe(false);
     response = {
-      data: [{ ...row('fixture-account-a', 1250, 0), has_bank_account: false }],
+      data: [{ ...row('fixture-account-a', 1250, 0), payout_allowed: false }],
       error: null,
     };
     connections.set(
@@ -120,7 +103,7 @@ describe('Vinted-Geldbeutel', () => {
   it('zeigt ohne Verwaltungsrecht nichts und fragt nichts ab', async () => {
     canManage.set(false);
     await settle();
-    expect(calls).toHaveLength(0);
+    expect(client.rpc).not.toHaveBeenCalled();
     expect(store.balances().size).toBe(0);
   });
 });

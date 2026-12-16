@@ -14,9 +14,9 @@ for (const width of [1440, 390]) {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const calls = await mockMarketplace(page, false, false, false, false, [], undefined, true);
     await page.goto('/marketplaces/vinted/accounts');
-    await expect(page.getByText('8 von 10 Plätzen frei')).toBeVisible();
+    await expect(page.getByText('2 von 10 belegt', { exact: true })).toBeVisible();
     await expect(
-      page.locator('app-vinted-account-grid app-badge').getByText('Lokal', { exact: true }),
+      page.locator('app-vinted-account-grid').getByText('Lokal', { exact: true }),
     ).toHaveCount(2);
     await expect(page.getByRole('link', { name: 'Konten verwalten', exact: true })).toHaveCount(0);
     await expect(page.locator('app-vinted-account-grid [cdkDragHandle]')).toHaveCount(0);
@@ -180,25 +180,25 @@ for (const width of [1440, 390]) {
       route.fulfill({ json: { status: 'no_capacity' } }),
     );
     await page.goto('/marketplaces/vinted/accounts');
-    const existingAccount = page.locator('app-vinted-account-grid app-card').first();
-    await existingAccount.getByRole('button', { name: 'Auf Cloud wechseln', exact: true }).click();
+    const existingAccount = page.locator('app-vinted-account-grid .account-row').first();
+    await existingAccount.getByRole('button', { name: 'Testkonto A einstellen' }).click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Auf Cloud wechseln', exact: true })
+      .click();
     await expect(
-      page.getByText('Aktuell sind keine freien Cloud-IPs vorhanden.', { exact: true }),
+      page.getByText('Aktuell ist keine weitere Cloud-Verbindung verfügbar.', { exact: true }),
     ).toBeVisible();
-    await expect(
-      existingAccount.locator('app-badge').getByText('Lokal', { exact: true }),
-    ).toBeVisible();
-    await expect(page.locator('app-vinted-account-grid app-card')).toHaveCount(2);
+    await expect(existingAccount.getByText('Lokal', { exact: true })).toBeVisible();
+    await expect(page.locator('app-vinted-account-grid .account-row')).toHaveCount(2);
     await expect(page.locator('app-marketplace-browser-test')).toHaveCount(0);
     await page.reload();
-    await expect(
-      existingAccount.locator('app-badge').getByText('Lokal', { exact: true }),
-    ).toBeVisible();
+    await expect(existingAccount.getByText('Lokal', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Konto hinzufügen', exact: true }).click();
     await page.getByRole('textbox', { name: 'Interner Name in Flipbase' }).fill('Cloudtest');
     await chooseCloudConnection(page);
     const dialog = page.getByRole('dialog');
-    await expect(dialog).toContainText('Aktuell sind keine freien Cloud-IPs vorhanden.');
+    await expect(dialog).toContainText('Aktuell ist keine weitere Cloud-Verbindung verfügbar.');
     await expect(page.locator('app-marketplace-browser-test')).toHaveCount(0);
     expect(calls.filter((call) => call.name === 'marketplace_create_connection')).toHaveLength(0);
     // Den fertigen Dialog prüfen, nachdem seine Einblendung abgeschlossen ist.
@@ -776,7 +776,9 @@ for (const challengeStage of ['login', 'identify', 'verify'] as const) {
     await expect(preview).toBeVisible();
     await expect(preview).toBeFocused();
     await expect(
-      page.getByText('Vinted braucht Deine Bestätigung.', { exact: false }),
+      preview.getByText('Wenn Deine Sitzung blockiert ist, beende die Anmeldung.', {
+        exact: false,
+      }),
     ).toBeVisible();
     await expect(page.locator('app-marketplace-browser-test .animate-spin')).toHaveCount(0);
     await expect(
@@ -888,6 +890,7 @@ test('überträgt manuelles Ziehen im Browserbild mit Maus und Touch genau einma
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   for (const touch of [false, true]) {
+    await page.emulateMedia({ colorScheme: touch ? 'dark' : 'light' });
     if (touch) await page.setViewportSize({ width: 390, height: 1000 });
     await preview.scrollIntoViewIfNeeded();
     const rectangle = await preview.boundingBox();
@@ -898,6 +901,24 @@ test('überträgt manuelles Ziehen im Browserbild mit Maus und Touch genau einma
     };
     const end = { x: rectangle.x + rectangle.width * 0.8, y: rectangle.y + rectangle.height * 0.3 };
     const count = inputs.length;
+    const outside = { x: start.x, y: rectangle.y - 6 };
+    if (touch) {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [outside] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await cdp.detach();
+    } else {
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      await page.mouse.move(outside.x, outside.y, { steps: 4 });
+      await page.mouse.up();
+    }
+    await expect(
+      page.getByText('Bewegung abgebrochen. Ziehe bitte innerhalb des Browserbilds.'),
+    ).toBeVisible();
+    expect(inputs).toHaveLength(count);
+    expect((await preview.boundingBox())?.y).toBe(rectangle.y);
     if (touch) {
       const cdp = await page.context().newCDPSession(page);
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
@@ -1073,7 +1094,9 @@ test('aktiviert und pausiert automatische Vinted-Abrufe je Konto zugänglich @ma
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/marketplaces/vinted/overview');
     await expect(page).toHaveURL(/\/marketplaces\/vinted\/overview$/);
-    await expect(page.getByRole('heading', { name: 'Vinted', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Profil Testkonto A', exact: true }),
+    ).toBeVisible();
     await expect(
       page.getByRole('region', { name: 'Automatische Vinted-Aktualisierung' }),
     ).toHaveCount(0);
@@ -1542,7 +1565,9 @@ for (const width of [1440, 390]) {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('/marketplaces/vinted/overview');
-    await expect(page.getByRole('heading', { name: 'Vinted', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Profil Testkonto A', exact: true }),
+    ).toBeVisible();
     await expect(page.locator('app-sidebar a[href="/dashboard"]')).toContainText(
       'Zurück zu Flipbase',
     );
@@ -1551,8 +1576,12 @@ for (const width of [1440, 390]) {
     await select.focus();
     await select.press('Enter');
     await page.getByRole('option', { name: /Testkonto B/ }).click();
-    await openVintedSection(page, 'Profil', width);
-    await expect(page.locator('app-vinted-profile')).toContainText('Profil Testkonto B');
+    await page
+      .getByRole('navigation', { name: 'Kontobereiche' })
+      .getByRole('link', { name: /Bewertungen/ })
+      .click();
+    await expect(page.locator('app-vinted-account-header')).toContainText('Profil Testkonto B');
+    await expect(page.locator('app-vinted-profile')).toBeVisible();
     await page.addScriptTag({ content: axe.source });
     expect(
       await page.evaluate(
@@ -1594,7 +1623,7 @@ for (const width of [1440, 390]) {
       .getByRole('dialog', { name: 'Vinted-Kontoeinstellungen', exact: true })
       .getByRole('link', { name: 'Kontenübersicht', exact: true })
       .click();
-    const accountsHeading = page.getByRole('heading', { name: 'Deine Vinted-Konten', exact: true });
+    const accountsHeading = page.getByRole('heading', { name: 'Vinted-Konten', exact: true });
     await expect(accountsHeading).toBeVisible();
     expect(
       await accountsHeading.evaluate((element) => element.scrollWidth <= element.clientWidth),
@@ -1610,7 +1639,7 @@ for (const width of [1440, 390]) {
       'Neues Testkonto',
     );
     await expect(page.getByRole('dialog')).toContainText(
-      'Aktuell sind keine freien Cloud-IPs vorhanden.',
+      'Aktuell ist keine weitere Cloud-Verbindung verfügbar.',
     );
     await page.getByRole('button', { name: 'Dialog schließen' }).click();
     await expect(accounts.getByText('Neues Testkonto')).toHaveCount(0);
@@ -1735,15 +1764,8 @@ for (const width of [1440, 390]) {
     ]);
     await progress.getByRole('button', { name: 'Dialog schließen', exact: true }).click();
     await expect(progress).not.toBeVisible();
-    // Nach dem verschachtelten Dialog die Einblendung vor der Kontrastprüfung beenden.
-    await page.getByRole('dialog').evaluate(async (element) => {
-      await Promise.allSettled(
-        element.getAnimations({ subtree: true }).map((animation) => animation.finished),
-      );
-    });
-    await expect(
-      page.getByText('Cloud aktiv. Dein Konto ist verbunden.', { exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Konto hinzufügen', exact: true })).toBeVisible();
     expect(calls.filter((call) => call.name === 'unexpected_frame')).toHaveLength(0);
     const logins = calls.filter((call) => call.name === 'browser_login');
     expect(logins).toHaveLength(1);
@@ -1843,6 +1865,55 @@ for (const width of [1440, 390]) {
   });
 }
 
+test('schließt nach manueller Cloud-Anmeldung mit erfolgreichem Abruf beide Dialoge @marketplace-preview', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 1000 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const calls = await mockMarketplace(page, true);
+  const cancelled: string[] = [];
+  await page.route('**/marketplace-browser/cloud-setups/*/cancel', (route) => {
+    cancelled.push('cancel');
+    return route.fallback();
+  });
+  const jpeg = Buffer.from(
+    await page.evaluate(
+      () => document.createElement('canvas').toDataURL('image/jpeg').split(',')[1],
+    ),
+    'base64',
+  );
+  await page.route('**/marketplace-browser/cloud-setups/*/frame', (route) =>
+    route.fulfill({ contentType: 'image/jpeg', body: jpeg }),
+  );
+  await page.route('**/marketplace-browser/cloud-setups/*/identify', (route) =>
+    route.fulfill({
+      json: {
+        workspaceId,
+        connectionId: '25000000-0000-4000-8000-000000000024',
+        externalAccountId: '12345',
+        username: 'synthetic-user',
+      },
+    }),
+  );
+  await page.goto('/marketplaces/vinted/accounts');
+  await page.getByRole('button', { name: 'Konto hinzufügen', exact: true }).click();
+  await page
+    .getByRole('textbox', { name: 'Interner Name in Flipbase' })
+    .fill('Manuelles Testkonto');
+  await chooseCloudConnection(page);
+  await page.getByRole('button', { name: 'Direkt im Browser', exact: true }).click();
+  await page.getByRole('button', { name: 'Browser-Sitzung starten', exact: true }).click();
+  await page.getByRole('button', { name: 'Anmeldung prüfen & verbinden' }).click();
+  const progress = page.getByRole('dialog', { name: 'Kontodaten aktualisieren' });
+  await expect(progress).toContainText('Die Kontodaten wurden aktualisiert.');
+  await progress.getByRole('button', { name: 'Dialog schließen' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Konto hinzufügen', exact: true })).toBeVisible();
+  expect(calls.filter((call) => call.name === 'browser_login')).toHaveLength(0);
+  expect(calls.filter((call) => call.name === 'browser_cloud_setup_complete')).toHaveLength(1);
+  expect(cancelled).toHaveLength(0);
+});
+
 test('new Cloud account returns from a human check to SMS and completes automatically @marketplace-preview @core-smoke', async ({
   page,
 }) => {
@@ -1893,6 +1964,92 @@ test('new Cloud account returns from a human check to SMS and completes automati
   await expect(page.getByRole('button', { name: 'Cloud aktivieren', exact: true })).toHaveCount(0);
 });
 
+test('nimmt eine abgebrochene Cloud-Einrichtung nach SMS-Appwechsel bei 390px ohne neue Verbindung wieder auf @marketplace-preview', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 1000 });
+  const calls = await mockMarketplace(
+    page,
+    true,
+    false,
+    true,
+    false,
+    undefined,
+    undefined,
+    false,
+    2,
+    {
+      origin: process.env['PWA_TEST_BACKEND_ORIGIN'] ?? 'http://127.0.0.1:54351',
+      userId: '25000000-0000-4000-8000-000000000001',
+      cancelledCloudSetupConnectionId: accountIds[0],
+    },
+  );
+  await page.goto('/marketplaces/vinted/accounts');
+  await page
+    .locator('app-vinted-account-grid [cdkDrag]')
+    .first()
+    .getByRole('button', { name: 'Cloud verbinden', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Vinted-Anmeldung – Testkonto A', exact: true });
+  await expect(dialog).toBeVisible();
+  await dialog
+    .getByRole('textbox', { name: 'Vinted-Mitgliedsname oder E-Mail' })
+    .fill('synthetic-user');
+  await dialog.getByLabel('Vinted-Passwort').fill('synthetic-password');
+  await dialog.getByRole('button', { name: 'Anmelden und Konto verbinden', exact: true }).click();
+  const code = dialog.getByLabel('Vinted-Bestätigungscode');
+  await expect(code).toBeVisible({ timeout: 15_000 });
+  await code.fill('123456');
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    window.dispatchEvent(new Event('marketplace-fixture-presence-disconnect'));
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const submit = dialog.getByRole('button', { name: 'Code bestätigen', exact: true });
+  await expect(submit).toBeDisabled();
+  expect(calls.filter((call) => call.name === 'browser_cloud_setup_presence')).toHaveLength(1);
+  expect(calls.filter((call) => call.name === 'browser_verify')).toHaveLength(0);
+  await page.evaluate(() => {
+    Reflect.deleteProperty(document, 'visibilityState');
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(submit).toBeEnabled();
+  await expect(code).toHaveValue('123456');
+  const presences = calls.filter((call) => call.name === 'browser_cloud_setup_presence');
+  expect(presences).toHaveLength(2);
+  expect(presences[1].body).toEqual(presences[0].body);
+  await submit.click();
+  const progress = page.getByRole('dialog', { name: 'Kontodaten aktualisieren', exact: true });
+  await expect(progress).toBeVisible({ timeout: 15_000 });
+  await expect(progress).toContainText('Die Kontodaten wurden aktualisiert.');
+  await progress.getByRole('button', { name: 'Dialog schließen', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('app-vinted-account-grid .account-row')).toHaveCount(2);
+  for (const name of [
+    'browser_cloud_setup_resume',
+    'browser_cloud_setup_open',
+    'browser_login',
+    'browser_verify',
+    'browser_cloud_setup_complete',
+    'browser_sync_start',
+  ])
+    expect(
+      calls.filter((call) => call.name === name),
+      name,
+    ).toHaveLength(1);
+  expect(calls.filter((call) => call.name === 'browser_cloud_setup_begin')).toHaveLength(0);
+  expect(calls.filter((call) => call.name === 'marketplace_create_connection')).toHaveLength(0);
+  expect(calls.filter((call) => call.name === 'browser_cloud_setup_cancel')).toHaveLength(0);
+  expect(calls.find((call) => call.name === 'browser_verify')?.body).toEqual({
+    workspaceId,
+    connectionId: accountIds[0],
+    code: '123456',
+  });
+  const persisted = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
+  expect(persisted).not.toContain('synthetic-password');
+  expect(persisted).not.toContain('123456');
+});
+
 for (const width of [1440, 390]) {
   test(`Anmeldebuttons zeigen Text und Icon in einer Zeile bei ${width}px @marketplace-preview`, async ({
     page,
@@ -1900,7 +2057,7 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     await mockMarketplace(page, true);
     await page.goto(`/marketplaces/vinted/connect/${accountIds[0]}`);
-    await expect(page.locator('app-vinted-account-grid app-card')).toHaveCount(2);
+    await expect(page.locator('app-vinted-account-grid .account-row')).toHaveCount(2);
     await expect(page.locator('app-vinted-account-grid')).toContainText('Testkonto A');
     await expect(page.locator('app-vinted-account-grid')).toContainText('Testkonto B');
     expect(
@@ -1980,7 +2137,7 @@ for (const width of [1440, 390]) {
     await expect(
       page.getByText('Dein Konto ist mit Vinted verknüpft', { exact: true }),
     ).toBeVisible();
-    await expect(page.locator('app-vinted-account-grid app-card')).toHaveCount(2);
+    await expect(page.locator('app-vinted-account-grid .account-row')).toHaveCount(2);
     await expect(page.getByRole('dialog').getByText('Konto:', { exact: true })).toHaveCount(0);
     expect(calls.filter((call) => call.name === 'browser_login')).toHaveLength(2);
   });

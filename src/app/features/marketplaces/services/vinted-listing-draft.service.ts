@@ -176,6 +176,23 @@ export class VintedListingDraftService {
       }),
     );
   }
+  async releaseUncertain(draft: VintedListingDraftOverview, job: VintedListingJob): Promise<void> {
+    if (draft.id !== job.draftId || draft.workspaceId !== job.workspaceId)
+      throw new VintedListingStorageError(
+        'request_failed',
+        'Der Auftrag gehört nicht zum Entwurf.',
+      );
+    const result = await this.client.rpc('marketplace_release_uncertain_listing_draft', {
+      p_workspace_id: draft.workspaceId,
+      p_id: listingIdentifier(draft.id),
+      p_expected_revision: draft.revision,
+      p_job_id: listingIdentifier(job.id),
+      p_expected_job_version: job.version,
+    });
+    if (result.error?.code === '55000')
+      throw new VintedListingStorageError('request_failed', result.error.message);
+    listingResponse(result);
+  }
   async remove(draft: VintedListingDraft): Promise<void> {
     const result = await this.client.rpc('marketplace_delete_listing_draft', {
       p_workspace_id: draft.workspaceId,

@@ -7,7 +7,7 @@ import {
   UncertainForegroundError,
 } from './background-edit.ts';
 import { createMaskHandler, type MaskDependencies } from './index.ts';
-import { encodeBase64, resolvePhotoMaskProvider } from './provider.ts';
+import { encodeBase64 } from './provider.ts';
 
 const WORKSPACE_ID = '11111111-1111-4111-8111-111111111111';
 const USER_ID = '22222222-2222-4222-8222-222222222222';
@@ -23,8 +23,6 @@ function createDeps(overrides: Partial<MaskDependencies> = {}): MaskDependencies
   return {
     authenticate: async (token) => (token === 'valid-jwt' ? USER_ID : null),
     authorize: async (_token, workspaceId) => workspaceId === WORKSPACE_ID,
-    provider: () =>
-      resolvePhotoMaskProvider({ get: (k) => (k === 'FAL_KEY' ? 'fal-test' : undefined) }),
     openAiKey: () => 'test-image-key',
     reserve: async () => ({
       id: MASK_ID,
@@ -34,7 +32,6 @@ function createDeps(overrides: Partial<MaskDependencies> = {}): MaskDependencies
     save: async () => undefined,
     uploadMask: async () => undefined,
     downloadStoredMask: async () => SAMPLE_PNG,
-    generateMask: async () => SAMPLE_PNG,
     editBackground: async () => SAMPLE_PNG,
     ...overrides,
   };
@@ -77,96 +74,98 @@ Deno.test('weist fremden Origin, fehlende Auth und unberechtigte Workspaces ab',
   assertEquals(forbiddenWs.status, 403);
 });
 
-Deno.test('meldet not_configured ohne Key und mask_busy/mask_limit korrekt', async () => {
-  const unconfigured = createMaskHandler(createDeps({ provider: () => null }));
-  assertEquals(
-    (
-      await unconfigured(
-        makeRequest({ workspaceId: WORKSPACE_ID, imageDataUrl: SAMPLE_JPEG_DATA_URI }),
-      )
-    ).status,
-    503,
-  );
-
-  const busy = createMaskHandler(
+Deno.test('lehnt neue Glättungsmasken aus älteren Clients ohne Reservierung ab', async () => {
+  let reservations = 0;
+  const handler = createMaskHandler(
     createDeps({
-      reserve: async () => ({ id: '', storagePath: '', cached: false, error: 'mask_busy' }),
+      reserve: async () => {
+        reservations++;
+        return { id: MASK_ID, storagePath: 'unused.png', cached: false };
+      },
     }),
   );
-  assertEquals(
-    (await busy(makeRequest({ workspaceId: WORKSPACE_ID, imageDataUrl: SAMPLE_JPEG_DATA_URI })))
-      .status,
-    409,
+  const response = await handler(
+    makeRequest({ workspaceId: WORKSPACE_ID, imageDataUrl: SAMPLE_JPEG_DATA_URI }),
   );
-
-  const limited = createMaskHandler(
-    createDeps({
-      reserve: async () => ({ id: '', storagePath: '', cached: false, error: 'mask_limit' }),
-    }),
-  );
-  assertEquals(
-    (await limited(makeRequest({ workspaceId: WORKSPACE_ID, imageDataUrl: SAMPLE_JPEG_DATA_URI })))
-      .status,
-    429,
-  );
+  assertEquals(response.status, 410);
+  assertEquals(await response.json(), { error: 'background_calm_retired' });
+  assertEquals(reservations, 0);
 });
 
 Deno.test(
-  'nutzt gespeicherte Cache-Maske ohne Provider-Aufruf und speichert neue Masken privat',
+  'meldet fehlenden Schlüssel und laufende Aufträge für neue Hintergrundbilder',
   async () => {
-    let generateCalls = 0;
-    let uploadedPath = '';
-    let savedValues: Record<string, unknown> | null = null;
+    const unconfigured = createMaskHandler(createDeps({ openAiKey: () => '' }));
+    assertEquals((await unconfigured(makeRequest(editBody))).status, 503);
 
-    const cachedHandler = createMaskHandler(
-      createDeps({
-        reserve: async () => ({
-          id: MASK_ID,
-          storagePath: `${WORKSPACE_ID}/${MASK_ID}.png`,
-          cached: true,
+    for (const [error, status] of [
+      ['mask_busy', 409],
+      ['mask_limit', 429],
+    ] as const) {
+      const handler = createMaskHandler(
+        createDeps({
+          reserve: async () => ({ id: '', storagePath: '', cached: false, error }),
         }),
-        generateMask: async () => {
-          generateCalls++;
-          return SAMPLE_PNG;
-        },
-      }),
-    );
-    const cachedRes = await cachedHandler(
-      makeRequest({ workspaceId: WORKSPACE_ID, imageDataUrl: SAMPLE_JPEG_DATA_URI }),
-    );
-    assertEquals(cachedRes.status, 200);
-    const cachedJson = await cachedRes.json();
-    assertEquals(cachedJson.cached, true);
-    assertEquals(cachedJson.maskId, MASK_ID);
-    assertEquals(generateCalls, 0);
-
-    const freshHandler = createMaskHandler(
-      createDeps({
-        uploadMask: async (path) => {
-          uploadedPath = path;
-        },
-        save: async (_id, values) => {
-          savedValues = values;
-        },
-        generateMask: async () => {
-          generateCalls++;
-          return SAMPLE_PNG;
-        },
-      }),
-    );
-    const freshRes = await freshHandler(
-      makeRequest({ workspaceId: WORKSPACE_ID, imageDataUrl: SAMPLE_JPEG_DATA_URI }),
-    );
-    assertEquals(freshRes.status, 200);
-    const freshJson = await freshRes.json();
-    assertEquals(freshJson.cached, false);
-    assertEquals(freshJson.maskMimeType, 'image/png');
-    assertEquals(freshJson.maskBase64, encodeBase64(SAMPLE_PNG));
-    assertEquals(uploadedPath, `${WORKSPACE_ID}/${MASK_ID}.png`);
-    assertEquals(savedValues?.['status'], 'completed');
-    assertEquals(generateCalls, 1);
+      );
+      const response = await handler(makeRequest(editBody));
+      assertEquals(response.status, status);
+      assertEquals(await response.json(), { error });
+    }
   },
 );
+
+Deno.test('nutzt das private OpenAI-Cachebild ohne neue Generierung', async () => {
+  let generateCalls = 0;
+  let uploadedPath = '';
+  let savedValues: Record<string, unknown> | null = null;
+  const cachedHandler = createMaskHandler(
+    createDeps({
+      reserve: async () => ({
+        id: MASK_ID,
+        storagePath: `${WORKSPACE_ID}/${MASK_ID}.png`,
+        cached: true,
+      }),
+      downloadStoredMask: async () => editSource,
+      editBackground: async () => {
+        generateCalls++;
+        return editSource;
+      },
+    }),
+  );
+  const cached = await cachedHandler(makeRequest(editBody));
+  assertEquals(cached.status, 200);
+  assertEquals(await cached.json(), {
+    imageBase64: encodeBase64(editSource),
+    imageMimeType: 'image/png',
+    cached: true,
+  });
+  assertEquals(generateCalls, 0);
+
+  const freshHandler = createMaskHandler(
+    createDeps({
+      uploadMask: async (path) => {
+        uploadedPath = path;
+      },
+      save: async (_id, values) => {
+        savedValues = values;
+      },
+      editBackground: async () => {
+        generateCalls++;
+        return editSource;
+      },
+    }),
+  );
+  const fresh = await freshHandler(makeRequest(editBody));
+  assertEquals(fresh.status, 200);
+  assertEquals(await fresh.json(), {
+    imageBase64: encodeBase64(editSource),
+    imageMimeType: 'image/png',
+    cached: false,
+  });
+  assertEquals(uploadedPath, `${WORKSPACE_ID}/${MASK_ID}.png`);
+  assertEquals(savedValues?.['status'], 'completed');
+  assertEquals(generateCalls, 1);
+});
 
 function editPng(width: number, height: number): Uint8Array {
   const png = new Uint8Array(33);
@@ -191,7 +190,6 @@ const editBody = {
 
 Deno.test('reserviert OpenAI nach Workspace-Prüfung und liefert das Ergebnis-PNG', async () => {
   const hashes: string[] = [];
-  let maskCalls = 0;
   let editCalls = 0;
   const handler = createMaskHandler(
     createDeps({
@@ -206,10 +204,6 @@ Deno.test('reserviert OpenAI nach Workspace-Prüfung und liefert das Ergebnis-PN
           storagePath: `${WORKSPACE_ID}/${MASK_ID}.png`,
           cached: hashes.length === 3,
         };
-      },
-      generateMask: async () => {
-        maskCalls++;
-        return SAMPLE_PNG;
       },
       editBackground: async (key, input) => {
         editCalls++;
@@ -252,7 +246,6 @@ Deno.test('reserviert OpenAI nach Workspace-Prüfung und liefert das Ergebnis-PN
   assertNotEquals(hashes[0], previousHash);
   assertNotEquals(hashes[0], hashes[1]);
   assertEquals(hashes[0], hashes[2]);
-  assertEquals(maskCalls, 0);
   assertEquals(editCalls, 2);
 });
 
@@ -304,9 +297,6 @@ Deno.test('trennt Freisteller, Szene und manuellen Auftrag im privaten OpenAI-Ca
   const calls: string[] = [];
   const handler = createMaskHandler(
     createDeps({
-      provider: () => {
-        throw new Error('Automatische Relists brauchen nur OpenAI.');
-      },
       reserve: async (_user, _workspace, hash, provider, model) => {
         assertEquals([provider, model], ['openai', OPENAI_BACKGROUND_MODEL]);
         hashes.push(hash);
@@ -438,7 +428,7 @@ Deno.test(
     let savedStatus = '';
     const failing = createMaskHandler(
       createDeps({
-        generateMask: async () => {
+        editBackground: async () => {
           throw new Error('upstream boom');
         },
         save: async (_id, values) => {
@@ -446,9 +436,7 @@ Deno.test(
         },
       }),
     );
-    const res = await failing(
-      makeRequest({ workspaceId: WORKSPACE_ID, imageDataUrl: SAMPLE_JPEG_DATA_URI }),
-    );
+    const res = await failing(makeRequest(editBody));
     assertEquals(res.status, 502);
     assertEquals(savedStatus, 'failed');
   },

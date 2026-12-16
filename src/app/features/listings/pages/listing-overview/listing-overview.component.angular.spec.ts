@@ -2,7 +2,6 @@ import '@angular/compiler';
 import { signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { glob, readFile } from 'node:fs/promises';
 import axe from 'axe-core';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
@@ -22,6 +21,7 @@ import type { ListingRow, ListingStatus } from '../../models/listing.models';
 import { ListingExtensionService } from '../../services/listing-extension.service';
 import { ListingService } from '../../services/listing.service';
 import { ListingOverviewComponent } from './listing-overview.component';
+import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 
 interface AngularInputMetadata {
   inputs: Record<string, unknown>;
@@ -47,13 +47,7 @@ function registerSignalInputs(component: unknown, inputNames: readonly string[])
 }
 
 beforeAll(async () => {
-  await ɵresolveComponentResources(async (url) => {
-    const fileName = url.replace(/^\.\//, '');
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${fileName}`)) matches.push(match);
-    if (matches.length !== 1) throw new Error(`Test-Ressource nicht eindeutig: ${url}`);
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
   registerSignalInputs(BadgeComponent, ['tone', 'size', 'mono']);
   registerSignalInputs(ButtonComponent, [
     'variant',

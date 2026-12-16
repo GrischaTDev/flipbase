@@ -14,6 +14,7 @@ import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { NumberInputComponent } from '../../../../shared/components/number-input/number-input.component';
 import { VintedFavoriteDiscountFieldComponent } from '../vinted-favorite-discount-field/vinted-favorite-discount-field.component';
 import { VintedFavoriteMessageApiService } from '../../services/vinted-favorite-message-api.service';
+import { VintedBackgroundTemplateService } from '../../services/vinted-background-template.service';
 import { VintedListingPhotoSourceService } from '../../services/vinted-listing-photo-source.service';
 import type { ListingFavoriteDiscount } from '../../models/vinted-favorite-messages';
 import { TestBed } from '@angular/core/testing';
@@ -223,6 +224,7 @@ function setup(items: MarketplaceEntry[] = [], queryParams: Record<string, strin
       { provide: MarketplaceAccountStore, useValue: store },
       { provide: VintedFavoriteMessageApiService, useValue: favoriteMessages },
       { provide: VintedListingPhotoSourceService, useValue: photoSource },
+      { provide: VintedBackgroundTemplateService, useValue: { listTemplates: async () => [] } },
     ],
   });
   const component = TestBed.runInInjectionContext(() => new VintedListingDetailComponent());
@@ -298,6 +300,83 @@ afterAll(() => restoreRendering?.());
 afterEach(() => TestBed.resetTestingModule());
 
 describe('Reaktive Inseratdetails', () => {
+  it('zeigt KI-Texte, Bilderstellung und Inserats-Check in der richtigen Reihenfolge', async () => {
+    const listing = listingCurrentContentFixture();
+    const { store } = setup([
+      { ...entry('a', listing.content.description), listingContent: listing.content },
+    ]);
+    const fixture = TestBed.createComponent(VintedListingDetailComponent);
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+
+    const sidebar = (fixture.nativeElement as HTMLElement).querySelector('[sidebar]')!;
+    const sequence = Array.from(sidebar.children).slice(0, 3);
+    expect(sequence[0]?.tagName.toLowerCase()).toBe('app-vinted-listing-ai');
+    expect(sequence[1]?.textContent).toContain('KI-Bild erstellen & bearbeiten');
+    expect(sequence[2]?.tagName.toLowerCase()).toBe('app-vinted-listing-health-card');
+    expect(store.readListingContent).not.toHaveBeenCalled();
+    expect(store.saveListingIntent).not.toHaveBeenCalled();
+  });
+
+  it('übernimmt KI-Texte lokal, ohne Preis, Kategorie oder Fotos zum Anbieter zu schreiben', async () => {
+    const listing = listingCurrentContentFixture();
+    const { component, store } = setup([
+      { ...entry('a', listing.content.description), listingContent: listing.content },
+    ]);
+    await settle();
+    component.fields.form.controls.description.setValue('');
+    const snapshot = component.fields.form.getRawValue();
+    const score = component.listingHealth().score;
+    expect(component.listingAiInput()?.textOnly).toBe(true);
+    component.applyListingAi({
+      title: 'KI-Testtitel',
+      description: 'Eine Beschreibung für das Inserat.',
+    });
+    expect(component.fields.form.getRawValue()).toEqual({
+      ...snapshot,
+      title: 'KI-Testtitel',
+      description: 'Eine Beschreibung für das Inserat.',
+    });
+    expect(component.listingHealth().score).toBeGreaterThan(score);
+    expect(store.saveListingIntent).not.toHaveBeenCalled();
+  });
+
+  it('öffnet die Bilderstellung aus dem vorhandenen Inserat und behält Fotos und Text unverändert', async () => {
+    const listing = listingCurrentContentFixture();
+    const { store } = setup([
+      { ...entry('a', listing.content.description), listingContent: listing.content },
+    ]);
+    const fixture = TestBed.createComponent(VintedListingDetailComponent);
+    fixture.detectChanges();
+    await settle();
+    const component = fixture.componentInstance;
+    const root = fixture.nativeElement as HTMLElement;
+    const originalPhotos = component.photos();
+    component.fields.form.controls.title.setValue('Mein noch nicht gespeicherter Titel');
+    fixture.detectChanges();
+
+    const studioButton = Array.from(root.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('KI-Bild erstellen & bearbeiten'),
+    );
+    expect(studioButton).toBeDefined();
+    studioButton?.click();
+    fixture.detectChanges();
+    await settle();
+    expect(root.querySelector('app-vinted-photo-studio')).not.toBeNull();
+    expect(root.querySelector('#vinted-photo-studio-tab-adjust')).toBeNull();
+
+    const back = Array.from(root.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Fertig & zurück'),
+    );
+    back?.click();
+    fixture.detectChanges();
+    expect(root.querySelector('app-vinted-photo-studio')).toBeNull();
+    expect(component.fields.form.controls.title.value).toBe('Mein noch nicht gespeicherter Titel');
+    expect(component.photos()).toEqual(originalPhotos);
+    expect(store.saveListingIntent).not.toHaveBeenCalled();
+  });
+
   it('zeigt den Einzelrabatt und speichert das Zurücksetzen ohne Vinted-Aktion', async () => {
     const item = { ...entry('a'), externalId: '721', price: 40, currency: 'EUR' };
     const { favoriteMessages, store } = setup([item]);
@@ -343,7 +422,7 @@ describe('Reaktive Inseratdetails', () => {
     await settle();
     component.edit();
     await settle();
-    component.form.controls.price.setValue('35,50');
+    component.fields.form.controls.price.setValue('35,50');
     expect(component.favoriteDiscountPriceCents()).toBe(3550);
     component.favoriteDiscountPercent.set(51);
     expect(component.canSave()).toBe(false);
@@ -354,7 +433,7 @@ describe('Reaktive Inseratdetails', () => {
     await component.save();
     expect(component.editing()).toBe(true);
     expect(component.favoriteDiscountError()).toContain('konnte nicht gespeichert werden');
-    expect(component.form.controls.price.value).toBe('35,50');
+    expect(component.fields.form.controls.price.value).toBe('35,50');
     expect(component.favoriteDiscountPercent()).toBe(20);
     expect(store.saveListingIntent).not.toHaveBeenCalled();
 
@@ -382,7 +461,7 @@ describe('Reaktive Inseratdetails', () => {
       component.edit();
       if (action === 'Abbrechen') component.cancelEdit();
       else {
-        component.form.patchValue({ title: 'Neuer Titel', price: '12' });
+        component.fields.form.patchValue({ title: 'Neuer Titel', price: '12' });
         await component.save();
       }
 
@@ -424,8 +503,8 @@ describe('Reaktive Inseratdetails', () => {
     expect(store.readListingContent).not.toHaveBeenCalled();
     expect(store.readListingEdit).not.toHaveBeenCalled();
     expect(component.canSave()).toBe(false);
-    expect(component.form.controls.description.value).toBe('Gespeichert');
-    expect(component.form.controls.title.value).toBe('a');
+    expect(component.fields.form.controls.description.value).toBe('Gespeichert');
+    expect(component.fields.form.controls.title.value).toBe('a');
   });
   it('öffnet den Editor trotz nachgeladener Inseratdaten und Kontoabgleich aus dem Kleiderschrank', async () => {
     const listing = listingCurrentContentFixture();
@@ -449,7 +528,7 @@ describe('Reaktive Inseratdetails', () => {
     await settle();
 
     expect(component.editing()).toBe(true);
-    expect(component.form.controls.title.value).toBe(refreshedItem.title);
+    expect(component.fields.form.controls.title.value).toBe(refreshedItem.title);
     expect(store.readListingEdit).not.toHaveBeenCalled();
     const navigate = TestBed.inject(Router).navigate;
     expect(navigate).toHaveBeenCalledExactlyOnceWith(
@@ -503,15 +582,18 @@ describe('Reaktive Inseratdetails', () => {
     ]);
     await settle();
     await component.edit();
-    expect(component.current()?.content.categoryId).toBe(2738);
-    expect(component.choiceFields().map((field) => field.label)).toEqual([
+    expect(component.fields.current()?.content.categoryId).toBe(2738);
+    expect(component.fields.choiceFields().map((field) => field.label)).toEqual([
       'Marke',
       'Größe',
       'Zustand',
       'Paketgröße',
     ]);
-    expect(component.multipleFields().map((field) => field.label)).toEqual(['Farben', 'Material']);
-    expect(await component.categorySource().getById('2738')).toMatchObject({
+    expect(component.fields.multipleFields().map((field) => field.label)).toEqual([
+      'Farben',
+      'Material',
+    ]);
+    expect(await component.fields.categorySource().getById('2738')).toMatchObject({
       id: '2738',
       name: 'Fußballschuhe',
       fullName: 'Fußballschuhe',
@@ -541,10 +623,10 @@ describe('Reaktive Inseratdetails', () => {
     const { component, store } = setup([{ ...entry('a'), price: 20.5, currency: 'EUR' }]);
     await settle();
     component.edit();
-    component.form.controls.title.setValue('Verworfen');
+    component.fields.form.controls.title.setValue('Verworfen');
     component.cancelEdit();
     component.edit();
-    expect(component.form.controls.title.value).toBe('a');
+    expect(component.fields.form.controls.title.value).toBe('a');
     expect(store.readListingContent).not.toHaveBeenCalled();
     expect(store.readListingEdit).not.toHaveBeenCalled();
   });
@@ -555,7 +637,7 @@ describe('Reaktive Inseratdetails', () => {
     ]);
     await settle();
     component.edit();
-    component.form.controls.title.setValue('Eigene Eingabe');
+    component.fields.form.controls.title.setValue('Eigene Eingabe');
     expect(component.canSave()).toBe(true);
     expect(store.readListingContent).not.toHaveBeenCalled();
     store.readListingContent.mockRejectedValueOnce(new Error('Nicht erreichbar'));
@@ -678,7 +760,7 @@ describe('Reaktive Inseratdetails', () => {
     ]);
     await settle();
     component.edit();
-    component.form.controls.title.setValue('Neu');
+    component.fields.form.controls.title.setValue('Neu');
     let finishRead: (value: typeof listing) => void = () => undefined;
     store.readListingContent.mockReturnValueOnce(new Promise((resolve) => (finishRead = resolve)));
     const saving = component.save();
@@ -773,7 +855,7 @@ describe('Reaktive Inseratdetails', () => {
     await component.edit();
     const base = listingCurrentContentFixture().content;
     expect(component.editing()).toBe(true);
-    expect(component.form.getRawValue()).toEqual({
+    expect(component.fields.form.getRawValue()).toEqual({
       categoryId: '2738',
       accessory_department: '',
       title: 'Meine Schuhe',
@@ -786,17 +868,17 @@ describe('Reaktive Inseratdetails', () => {
       color: 'Gelb · Blau',
       material: 'Acryl',
     });
-    expect(component.multipleFields().find((field) => field.field === 'color')?.options).toContain(
-      'Rot',
-    );
-    expect(component.choiceFields().map((field) => field.label)).toEqual([
+    expect(
+      component.fields.multipleFields().find((field) => field.field === 'color')?.options,
+    ).toContain('Rot');
+    expect(component.fields.choiceFields().map((field) => field.label)).toEqual([
       'Marke',
       'Größe',
       'Zustand',
       'Paketgröße',
     ]);
     // Die Auswahlbox liefert Bezeichnungen; gespeichert werden Vinteds Kennungen.
-    component.form.patchValue({ title: 'Neue Schuhe', price: '18', color: 'Blau · Rot' });
+    component.fields.form.patchValue({ title: 'Neue Schuhe', price: '18', color: 'Blau · Rot' });
     await component.save();
     // Die Bearbeitung schließt sofort; gespeichert wird als Aktion in der Übersicht.
     expect(component.editing()).toBe(false);
@@ -831,12 +913,12 @@ describe('Reaktive Inseratdetails', () => {
     await settle();
     await component.edit();
     const base = listingCurrentContentFixture().content;
-    expect(component.brandLabel()).toBe('Jako');
-    component.editBrand('Levi');
+    expect(component.fields.brandLabel()).toBe('Jako');
+    component.fields.editBrand('Levi');
     expect(component.canSave()).toBe(false);
-    component.selectBrand({ brandId: 4242, brandLabel: 'Levi’s' });
+    component.fields.selectBrand({ brandId: 4242, brandLabel: 'Levi’s' });
     expect(component.canSave()).toBe(true);
-    expect(component.brandLabel()).toBe('Levi’s');
+    expect(component.fields.brandLabel()).toBe('Levi’s');
     await component.save();
     await component.savingTask;
     expect(store.saveListingContent).toHaveBeenCalledWith(account.connectionId, 'a', base, {
@@ -854,7 +936,7 @@ describe('Reaktive Inseratdetails', () => {
     component.edit();
     expect(component.canSave()).toBe(false);
     expect(store.readListingEdit).not.toHaveBeenCalled();
-    component.form.patchValue({ title: 'Neu' });
+    component.fields.form.patchValue({ title: 'Neu' });
     await component.save();
     expect(store.saveListingEdit).toHaveBeenCalledWith(account.connectionId, 'a', {
       title: 'Neu',
@@ -877,7 +959,7 @@ describe('Reaktive Inseratdetails', () => {
     store.cachedListingDescription.mockImplementation(() => null);
     await settle();
     await component.edit();
-    component.form.patchValue({ color: 'Blau · Rot' });
+    component.fields.form.patchValue({ color: 'Blau · Rot' });
     await component.save();
     await component.savingTask;
     expect(TestBed.inject(VintedListingOperationStore).entries()).toEqual([]);
@@ -899,7 +981,7 @@ describe('Reaktive Inseratdetails', () => {
     await settle();
     await component.edit();
     store.saveListingContent.mockRejectedValueOnce(new Error('inzwischen bei Vinted geändert'));
-    component.form.patchValue({ title: 'Neue Schuhe' });
+    component.fields.form.patchValue({ title: 'Neue Schuhe' });
     await component.save();
     await component.savingTask;
     expect(component.editing()).toBe(false);
@@ -958,8 +1040,8 @@ it('ergaenzt den Preis auch im nur teilweise lesbaren nativen Entwurf ohne neue 
   f.store.readListingEdit.mockResolvedValueOnce({ title: 'Entwurf', description: '', price: '' });
   await f.component.edit();
   expect(f.component.canSave()).toBe(false);
-  f.component.form.controls.price.setValue('18,00');
-  expect(f.component.form.controls.price.value).toBe('18,00');
+  f.component.fields.form.controls.price.setValue('18,00');
+  expect(f.component.fields.form.controls.price.value).toBe('18,00');
   expect(f.store.saveListingContent).not.toHaveBeenCalled();
 });
 
@@ -973,10 +1055,10 @@ it('normalisiert einen vorhandenen formatierten Preis im nativen Grundfeld-Fallb
     price: '20,50 €',
   });
   await f.component.edit();
-  expect(f.component.form.controls.price.value).toBe('');
+  expect(f.component.fields.form.controls.price.value).toBe('');
   expect(f.store.readListingEdit).not.toHaveBeenCalled();
-  f.component.form.controls.title.setValue('Neuer Titel');
-  f.component.form.controls.price.setValue('20,50');
+  f.component.fields.form.controls.title.setValue('Neuer Titel');
+  f.component.fields.form.controls.price.setValue('20,50');
   await f.component.save();
   expect(f.store.saveListingEdit).toHaveBeenCalledWith(account.connectionId, 'a', {
     title: 'Neuer Titel',
@@ -1013,31 +1095,31 @@ it('loads the selected selling category and saves its explicit target group agai
   });
   await settle();
   component.edit();
-  await component.categorySource().search('Schals');
-  component.form.controls.categoryId.setValue('5555');
+  await component.fields.categorySource().search('Schals');
+  component.fields.form.controls.categoryId.setValue('5555');
   await settle();
   expect(categoryApi.read).toHaveBeenCalledWith(account.connectionId, 5555, {
     categoryLabel: 'Tücher & Schals',
   });
-  expect(component.form.controls.size.value).toBe('');
-  expect(component.fieldErrors()['accessory_department']).toContain('Zielgruppe');
+  expect(component.fields.form.controls.size.value).toBe('');
+  expect(component.fields.fieldErrors()['accessory_department']).toContain('Zielgruppe');
   expect(component.canSave()).toBe(false);
   await component.save();
   expect(store.saveListingIntent).not.toHaveBeenCalled();
-  expect(component.form.getRawValue()).toMatchObject({
+  expect(component.fields.form.getRawValue()).toMatchObject({
     brand: '254956',
     condition: '2',
     package: '2',
     material: 'Acryl',
   });
-  expect(component.form.controls.color.value.split(' · ').sort()).toEqual(['Blau', 'Gelb']);
-  component.form.controls.categoryId.setValue(String(listing.content.categoryId));
+  expect(component.fields.form.controls.color.value.split(' · ').sort()).toEqual(['Blau', 'Gelb']);
+  component.fields.form.controls.categoryId.setValue(String(listing.content.categoryId));
   await settle();
-  expect(component.form.controls.size.value).not.toBe('');
+  expect(component.fields.form.controls.size.value).not.toBe('');
   expect(component.canSave()).toBe(false);
-  component.form.controls.categoryId.setValue('5555');
+  component.fields.form.controls.categoryId.setValue('5555');
   await settle();
-  component.form.patchValue({
+  component.fields.form.patchValue({
     accessory_department: '576',
   });
   expect(component.canSave()).toBe(true);
@@ -1102,11 +1184,11 @@ it('übernimmt beim Wechsel von Windbreaker zu Trainingsanzügen passende Angabe
   store.readListingContent.mockResolvedValue({ ...listing, content });
   await settle();
   component.edit();
-  await component.categorySource().search('Trainingsanzüge');
-  component.changeExtras({ text_height: '65' });
-  component.form.controls.categoryId.setValue('582');
+  await component.fields.categorySource().search('Trainingsanzüge');
+  component.fields.changeExtras({ text_height: '65' });
+  component.fields.form.controls.categoryId.setValue('582');
   await settle();
-  expect(component.form.getRawValue()).toMatchObject({
+  expect(component.fields.form.getRawValue()).toMatchObject({
     brand: '53',
     size: '209',
     condition: '2',
@@ -1114,14 +1196,14 @@ it('übernimmt beim Wechsel von Windbreaker zu Trainingsanzügen passende Angabe
     color: 'Grau',
     material: 'Acryl',
   });
-  expect(component.extraAttributes()).toEqual({ text_height: '65' });
+  expect(component.fields.extraAttributes()).toEqual({ text_height: '65' });
   expect(component.canSave()).toBe(true);
-  component.form.controls.size.setValue('');
-  expect(component.fieldErrors()['size']).toContain('Größe');
+  component.fields.form.controls.size.setValue('');
+  expect(component.fields.fieldErrors()['size']).toContain('Größe');
   expect(component.canSave()).toBe(false);
   await component.save();
   expect(store.saveListingIntent).not.toHaveBeenCalled();
-  component.form.controls.size.setValue('209');
+  component.fields.form.controls.size.setValue('209');
   await component.save();
   await component.savingTask;
   expect(store.saveListingContent).toHaveBeenCalledWith(
@@ -1171,25 +1253,25 @@ it('bewahrt bei der Rückkehr kategoriespezifische Größen und Teilmengen von Z
   ]);
   await settle();
   component.edit();
-  const oldSize = component.form.controls.size.value;
-  await component.categorySource().search('Trainingsanzüge');
-  component.form.controls.categoryId.setValue('582');
+  const oldSize = component.fields.form.controls.size.value;
+  await component.fields.categorySource().search('Trainingsanzüge');
+  component.fields.form.controls.categoryId.setValue('582');
   await settle();
-  expect(component.extraAttributes()['garment_details']).toBe('1');
-  component.form.controls.size.setValue('209');
-  component.changeExtras({ garment_details: '3' });
-  component.editBrand('');
-  component.form.controls.categoryId.setValue(String(content.categoryId));
+  expect(component.fields.extraAttributes()['garment_details']).toBe('1');
+  component.fields.form.controls.size.setValue('209');
+  component.fields.changeExtras({ garment_details: '3' });
+  component.fields.editBrand('');
+  component.fields.form.controls.categoryId.setValue(String(content.categoryId));
   await settle();
-  expect(component.form.controls.size.value).toBe(oldSize);
-  expect(component.extraAttributes()['garment_details']).toBe('2');
-  expect(component.form.controls.brand.value).toBe('');
-  expect(component.brandPending()).toBe(true);
+  expect(component.fields.form.controls.size.value).toBe(oldSize);
+  expect(component.fields.extraAttributes()['garment_details']).toBe('2');
+  expect(component.fields.form.controls.brand.value).toBe('');
+  expect(component.fields.brandPending()).toBe(true);
   expect(component.canSave()).toBe(false);
-  component.form.controls.categoryId.setValue('582');
+  component.fields.form.controls.categoryId.setValue('582');
   await settle();
-  expect(component.form.controls.size.value).toBe('209');
-  expect(component.extraAttributes()['garment_details']).toBe('3');
+  expect(component.fields.form.controls.size.value).toBe('209');
+  expect(component.fields.extraAttributes()['garment_details']).toBe('3');
 });
 
 it('verwirft eine ältere Kategorieantwort und verlangt für getippten Markentext weiter einen Treffer', async () => {
@@ -1207,21 +1289,21 @@ it('verwirft eine ältere Kategorieantwort und verlangt für getippten Markentex
     .mockResolvedValueOnce({ ...listing.schema, categoryId: 582 });
   await settle();
   component.edit();
-  await component.categorySource().search('Trainingsanzüge');
-  component.editBrand('Burber');
-  component.form.controls.categoryId.setValue('5555');
-  component.form.controls.categoryId.setValue('582');
+  await component.fields.categorySource().search('Trainingsanzüge');
+  component.fields.editBrand('Burber');
+  component.fields.form.controls.categoryId.setValue('5555');
+  component.fields.form.controls.categoryId.setValue('582');
   await settle();
   release({ ...listing.schema, categoryId: 5555 });
   await settle();
-  expect(component.editingSnapshot()?.content.categoryId).toBe(582);
-  expect(component.categoryLoading()).toBe(false);
-  expect(component.form.controls.brand.value).toBe('');
-  expect(component.brandPending()).toBe(true);
+  expect(component.fields.editingSnapshot()?.content.categoryId).toBe(582);
+  expect(component.fields.categoryLoading()).toBe(false);
+  expect(component.fields.form.controls.brand.value).toBe('');
+  expect(component.fields.brandPending()).toBe(true);
   expect(component.canSave()).toBe(false);
   await component.save();
   expect(store.saveListingIntent).not.toHaveBeenCalled();
-  component.selectBrand({ brandId: 22, brandLabel: 'Burberry' });
+  component.fields.selectBrand({ brandId: 22, brandLabel: 'Burberry' });
   expect(component.canSave()).toBe(true);
 });
 
@@ -1243,21 +1325,21 @@ it('prüft Titel und Beschreibung mit den Grenzen der gewählten Kategorie und l
   });
   await settle();
   component.edit();
-  expect(component.form.controls.title.value).toBe(listing.content.title);
-  expect(component.form.controls.description.value).toBe(listing.content.description);
-  expect(component.fieldErrors()['title']).toContain('10');
-  expect(component.fieldErrors()['description']).toContain('15');
-  component.form.patchValue({ title: 'Testtitel', description: 'Gut erhalten.' });
+  expect(component.fields.form.controls.title.value).toBe(listing.content.title);
+  expect(component.fields.form.controls.description.value).toBe(listing.content.description);
+  expect(component.fields.fieldErrors()['title']).toContain('10');
+  expect(component.fields.fieldErrors()['description']).toContain('15');
+  component.fields.form.patchValue({ title: 'Testtitel', description: 'Gut erhalten.' });
   expect(component.canSave()).toBe(true);
-  await component.categorySource().search('Trainingsanzüge');
-  component.form.controls.categoryId.setValue('582');
+  await component.fields.categorySource().search('Trainingsanzüge');
+  component.fields.form.controls.categoryId.setValue('582');
   await settle();
-  expect(component.fieldErrors()['title']).toContain('6');
-  expect(component.fieldErrors()['description']).toContain('12');
+  expect(component.fields.fieldErrors()['title']).toContain('6');
+  expect(component.fields.fieldErrors()['description']).toContain('12');
   expect(component.canSave()).toBe(false);
   await component.save();
   expect(store.saveListingIntent).not.toHaveBeenCalled();
-  component.form.patchValue({ title: 'Jacke', description: 'Sehr gut.' });
+  component.fields.form.patchValue({ title: 'Jacke', description: 'Sehr gut.' });
   expect(component.canSave()).toBe(true);
 });
 
@@ -1280,10 +1362,10 @@ it('nennt die fehlende Kategorie nach dem Leeren am Feld und verwirft den ausste
   fixture.detectChanges();
   await settle();
   component.edit();
-  await component.categorySource().search('Trainingsanzüge');
-  component.form.controls.categoryId.setValue('5555');
+  await component.fields.categorySource().search('Trainingsanzüge');
+  component.fields.form.controls.categoryId.setValue('5555');
   await settle();
-  component.form.controls.categoryId.setValue('582');
+  component.fields.form.controls.categoryId.setValue('582');
   fixture.detectChanges();
   const clear = fixture.nativeElement.querySelector(
     'button[aria-label="Kategorie entfernen"]',
@@ -1292,11 +1374,11 @@ it('nennt die fehlende Kategorie nach dem Leeren am Feld und verwirft den ausste
   release({ ...listing.schema, categoryId: 582 });
   await settle();
   fixture.detectChanges();
-  expect(component.fieldErrors()['category']).toContain('Kategorie');
+  expect(component.fields.fieldErrors()['category']).toContain('Kategorie');
   expect(fixture.nativeElement.querySelector('app-category-picker')?.textContent).toContain(
-    component.fieldErrors()['category'],
+    component.fields.fieldErrors()['category'],
   );
-  expect(component.categoryLoading()).toBe(false);
+  expect(component.fields.categoryLoading()).toBe(false);
   expect(component.error()).toBeNull();
   expect(api.read).toHaveBeenCalledTimes(2);
   expect(component.canSave()).toBe(false);
@@ -1330,17 +1412,17 @@ it('stellt bei Rückkehr über zwei Zwischenkategorien automatisch entfallene Gr
   );
   await settle();
   component.edit();
-  const oldSize = component.form.controls.size.value;
-  await component.categorySource().search('Trainingsanzüge');
-  component.form.controls.categoryId.setValue('582');
+  const oldSize = component.fields.form.controls.size.value;
+  await component.fields.categorySource().search('Trainingsanzüge');
+  component.fields.form.controls.categoryId.setValue('582');
   await settle();
-  expect(component.form.controls.size.value).toBe('');
-  component.form.controls.categoryId.setValue('5555');
+  expect(component.fields.form.controls.size.value).toBe('');
+  component.fields.form.controls.categoryId.setValue('5555');
   await settle();
-  component.form.controls.categoryId.setValue(String(content.categoryId));
+  component.fields.form.controls.categoryId.setValue(String(content.categoryId));
   await settle();
-  expect(component.form.controls.size.value).toBe(oldSize);
-  expect(component.extraAttributes()['text_height']).toBe('65');
+  expect(component.fields.form.controls.size.value).toBe(oldSize);
+  expect(component.fields.extraAttributes()['text_height']).toBe('65');
 });
 
 it('erlaubt bei markenlosem Inserat das Leeren einer Markensuche und trimmt Preise mit Randleerzeichen', async () => {
@@ -1349,12 +1431,12 @@ it('erlaubt bei markenlosem Inserat das Leeren einer Markensuche und trimmt Prei
   const { component, store } = setup([entry('a', content.description, content)]);
   await settle();
   component.edit();
-  component.editBrand('Ni');
-  expect(component.brandPending()).toBe(true);
-  component.editBrand('');
-  expect(component.brandPending()).toBe(false);
-  component.form.controls.price.setValue(' 24,50 ');
-  expect(component.form.invalid).toBe(false);
+  component.fields.editBrand('Ni');
+  expect(component.fields.brandPending()).toBe(true);
+  component.fields.editBrand('');
+  expect(component.fields.brandPending()).toBe(false);
+  component.fields.form.controls.price.setValue(' 24,50 ');
+  expect(component.fields.form.invalid).toBe(false);
   expect(component.canSave()).toBe(true);
   await component.save();
   expect(store.saveListingIntent).toHaveBeenCalledWith(

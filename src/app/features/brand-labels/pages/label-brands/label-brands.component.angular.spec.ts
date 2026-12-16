@@ -1,3 +1,4 @@
+import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import { ModalDialogDirective } from '../../../../shared/directives/modal-dialog.directive';
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
 import { DataTableComponent } from '../../../../shared/components/data-table/data-table.component';
@@ -6,7 +7,6 @@ import { BadgeComponent } from '../../../../shared/components/badge/badge.compon
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { CustomSearchInputComponent } from '../../../../shared/components/custom-search-input/custom-search-input.component';
-import { glob, readFile } from 'node:fs/promises';
 import { signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -21,6 +21,7 @@ import {
   type LabelBrandEditResult,
 } from '../../models/brand-label-admin-brands';
 import { LabelBrandsComponent } from './label-brands.component';
+import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 
 interface Bindings {
   inputs: Record<string, unknown>;
@@ -59,12 +60,7 @@ afterAll(() => {
   snapshots.clear();
 });
 beforeAll(async () => {
-  await ɵresolveComponentResources(async (url) => {
-    const matches: string[] = [];
-    for await (const path of glob(`src/app/**/${url.replace(/^\.\//, '')}`)) matches.push(path);
-    if (matches.length !== 1) throw new Error(`Uneindeutige Testvorlage: ${url}`);
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
   bind(PageHeaderComponent, ['title', 'subtitle']);
   bind(
     DataTableComponent,
@@ -221,7 +217,7 @@ describe('Referenzmarken – Adminseite', () => {
     expect(service.execute).toHaveBeenCalledTimes(1);
     expect(component.unresolved()).toBe(true);
     expect(component.form.disabled).toBe(true);
-    component.close();
+    await component.close();
     expect(component.editor()).not.toBeNull();
     const command = service.execute.mock.calls[0][0];
     service.execute.mockResolvedValueOnce({
@@ -388,23 +384,41 @@ describe('Referenzmarken – Adminseite', () => {
     component.beginLine(brand);
     expect(component.editor()).toBeNull();
   });
+  it('schützt den geänderten Markenentwurf bis zur ausdrücklichen Bestätigung', async () => {
+    const { fixture, component } = setup();
+    fixture.detectChanges();
+    await settle();
+    const dialog = TestBed.inject(ConfirmDialogService);
+    component.beginBrand(brand);
+    component.form.controls.name.setValue('Mein Entwurf');
+    const cancelled = component.close();
+    expect(dialog.anfrage()?.keepEditingPrimary).toBe(true);
+    dialog.antworte(false);
+    await cancelled;
+    expect(component.form.controls.name.value).toBe('Mein Entwurf');
+    const confirmed = component.close();
+    dialog.antworte(true);
+    await confirmed;
+    expect(component.editor()).toBeNull();
+  });
   it('verwirft lokale Korrekturen beim Nachladen nur nach Bestätigung', async () => {
     const { fixture, component, service } = setup();
     fixture.detectChanges();
     await settle();
     component.beginBrand(brand);
     component.form.controls.name.setValue('Meine Korrektur');
-    const confirm = vi
-      .spyOn(globalThis, 'confirm')
-      .mockReturnValueOnce(false)
-      .mockReturnValueOnce(true);
-    await component.reload();
+    const dialog = TestBed.inject(ConfirmDialogService);
+    const cancelled = component.reload();
+    expect(dialog.anfrage()?.keepEditingPrimary).toBe(true);
+    dialog.antworte(false);
+    await cancelled;
     expect(component.form.controls.name.value).toBe('Meine Korrektur');
     expect(service.list).toHaveBeenCalledTimes(1);
-    await component.reload();
+    const confirmed = component.reload();
+    dialog.antworte(true);
+    await confirmed;
     expect(service.list).toHaveBeenCalledTimes(2);
     expect(component.editor()).toBeNull();
-    confirm.mockRestore();
   });
   it('sperrt nach einem Versionskonflikt weitere Speicherungen bis zum Nachladen', async () => {
     const { fixture, component, service } = setup();
@@ -454,10 +468,12 @@ describe('Referenzmarken: Archivinteraktionen', () => {
     const { fixture, component, service } = setup();
     fixture.detectChanges();
     await settle();
-    vi.spyOn(globalThis, 'confirm').mockReturnValue(true);
+    vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(true);
     const response = deferred<number>();
     service.archive.mockReturnValueOnce(response.promise);
     const saving = component.archiveBrand(brand);
+    await settle();
+    expect(service.archive).toHaveBeenCalledTimes(1);
     expect(component.view().brands[0].archived).toBe(false);
     response.resolve(2);
     await saving;
@@ -469,7 +485,7 @@ describe('Referenzmarken: Archivinteraktionen', () => {
     const { fixture, component, service } = setup();
     fixture.detectChanges();
     await settle();
-    vi.spyOn(globalThis, 'confirm').mockReturnValue(true);
+    vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(true);
     service.archive.mockRejectedValueOnce(new LabelBrandAdminError('network'));
     await component.archiveBrand(brand, brand.lines[0]);
     const command = service.archive.mock.calls[0][0];
@@ -485,7 +501,7 @@ describe('Referenzmarken: Archivinteraktionen', () => {
     const { fixture, component, service } = setup();
     fixture.detectChanges();
     await settle();
-    vi.spyOn(globalThis, 'confirm').mockReturnValue(true);
+    vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(true);
     service.archive.mockRejectedValueOnce(new LabelBrandAdminError('conflict'));
     await component.archiveBrand(brand);
     expect(component.view().brands[0].archived).toBe(false);
@@ -496,10 +512,12 @@ describe('Referenzmarken: Archivinteraktionen', () => {
     const { fixture, component, service, workspace } = setup();
     fixture.detectChanges();
     await settle();
-    vi.spyOn(globalThis, 'confirm').mockReturnValue(true);
+    vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(true);
     const response = deferred<number>();
     service.archive.mockReturnValueOnce(response.promise);
     const saving = component.archiveBrand(brand);
+    await settle();
+    expect(service.archive).toHaveBeenCalledTimes(1);
     workspace.set({ id: 'workspace-b' });
     expect(component.view().brands).toEqual([]);
     await settle();

@@ -4,6 +4,28 @@ import { Routes } from '@angular/router';
 // (core/config/platform-admin-navigation.ts) und ersetzen dort das Hauptmenü.
 export const platformAdminRoutes: Routes = [
   { path: '', redirectTo: 'overview', pathMatch: 'full' },
+  ...['privacy', 'privacy/:section'].map((path) => ({
+    path,
+    title: 'Datenschutz · Flipbase',
+    data: { admin: true },
+    loadComponent: () =>
+      import('../privacy-requests/privacy-requests.component').then(
+        (m) => m.PrivacyRequestsComponent,
+      ),
+  })),
+  { path: 'team', pathMatch: 'full', redirectTo: 'team/members' },
+  {
+    path: 'team/:section',
+    loadComponent: () =>
+      import('./team/platform-team.component').then((m) => m.PlatformTeamComponent),
+  },
+  { path: 'community', pathMatch: 'full', redirectTo: 'community/tickets' },
+  {
+    path: 'community/:area',
+    data: { admin: true },
+    loadComponent: () =>
+      import('../community/community.component').then((m) => m.CommunityComponent),
+  },
   {
     path: 'overview',
     loadComponent: () =>
@@ -26,6 +48,13 @@ export const platformAdminRoutes: Routes = [
       ),
   },
   {
+    path: 'interfaces',
+    loadComponent: () =>
+      import('./pages/provider-interfaces/provider-interfaces.component').then(
+        (m) => m.ProviderInterfacesComponent,
+      ),
+  },
+  {
     path: 'vinted-catalog',
     loadComponent: () =>
       import('./pages/vinted-listing-catalog/vinted-listing-catalog.component').then(
@@ -39,18 +68,42 @@ export const platformAdminRoutes: Routes = [
         (component) => component.ServerStorageComponent,
       ),
   },
+  { path: 'system-prompts', redirectTo: 'system-prompts/listing-rules', pathMatch: 'full' },
   {
-    path: 'applications',
+    path: 'system-prompts/:prompt',
     loadComponent: () =>
-      import('./pages/beta-applications/beta-applications.component').then(
-        (m) => m.BetaApplicationsComponent,
+      import('./pages/ai-system-prompt/ai-system-prompt.component').then(
+        (m) => m.AiSystemPromptComponent,
+      ),
+  },
+  {
+    path: 'partners',
+    loadComponent: () =>
+      import('./pages/partner-management/partner-management.component').then(
+        (m) => m.PartnerManagementComponent,
+      ),
+  },
+  { path: 'applications', redirectTo: 'users/applications', pathMatch: 'full' },
+  {
+    path: 'users/applications',
+    data: { applications: true },
+    loadComponent: () =>
+      import('./pages/customer-panel/customer-panel.component').then(
+        (m) => m.CustomerPanelComponent,
+      ),
+  },
+  {
+    path: 'users/profile/:account',
+    loadComponent: () =>
+      import('./pages/customer-panel/customer-panel.component').then(
+        (m) => m.CustomerPanelComponent,
       ),
   },
   {
     path: 'users',
     loadComponent: () =>
-      import('./pages/platform-users/platform-users.component').then(
-        (m) => m.PlatformUsersComponent,
+      import('./pages/customer-panel/customer-panel.component').then(
+        (m) => m.CustomerPanelComponent,
       ),
   },
   {

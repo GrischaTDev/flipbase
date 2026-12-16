@@ -5,6 +5,7 @@ import { createPushDeliveryStore } from './push-delivery-store.ts';
 import { createPushProvider } from './push-provider.ts';
 import { PushDispatcher } from './push-dispatcher.ts';
 import { EbayOrderObserver } from './ebay-order-observer.ts';
+import { runPrivacyCleanup } from './privacy-cleanup.ts';
 
 const config = readConfig();
 const store = createPushDeliveryStore(config);
@@ -99,4 +100,4 @@ async function observeOrders() {
     }
   }
 }
-await Promise.all([run(), observeOrders()]);
+await Promise.all([run(), observeOrders(), runPrivacyCleanup(config, shutdown.signal)]);

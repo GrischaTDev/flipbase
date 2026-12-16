@@ -1,10 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import type { Session } from '@supabase/supabase-js';
-import { createAnonClient, supabaseUrl } from './local-supabase';
+import { createAnonClient, createLocalAdminClient, supabaseUrl } from './local-supabase';
 
 /** Laufzeit-Sitzung des Testkontos. Der Ordner e2e/.auth/ steht in .gitignore. */
 export const AUTH_STATE_PATH = 'e2e/.auth/session.json';
-/** Nur vom globalen Setup an die Worker vererbte Zugangsdaten des frischen lokalen Kontos. */
-export const TEST_ACCOUNT_ENV = 'FLIPBASE_E2E_TEST_ACCOUNT';
 export const APP_ORIGIN = 'http://127.0.0.1:4200';
 /** Derselbe Schlüssel, unter dem supabase-js im Browser die Sitzung ablegt. */
 export const AUTH_STORAGE_KEY = `sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`;
@@ -19,43 +18,65 @@ function remainingSeconds(session: Session): number {
   return expiresAt - Math.floor(Date.now() / 1000);
 }
 
-/** Jeder Worker meldet sich unabhängig an; Browser dürfen ihre eigene Sitzung erneuern. */
-export function createTestAccountSessionProvider(): () => Promise<Session> {
-  const raw = process.env[TEST_ACCOUNT_ENV];
-  if (!raw) {
-    throw new Error('Die Zugangsdaten des lokalen Testkontos fehlen. Lief das globale Setup?');
+export interface LocalTestAccount {
+  readonly session: Session;
+  readonly workspaceId: string;
+}
+
+/**
+ * Die lokale Admin-API erzeugt ausschließlich den neuen Testnutzer und bereitet
+ * sein automatisch angelegtes Konto vor. Anmeldung und Fachaktionen laufen
+ * mit den Rechten dieses Nutzers. Sein Passwort bleibt in diesem Aufruf.
+ */
+export async function createLocalTestAccount(): Promise<LocalTestAccount> {
+  const email = `e2e-${randomUUID()}@flipbase.local`;
+  const password = randomUUID();
+  const admin = createLocalAdminClient();
+  const { data: created, error: createError } = await admin.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+  });
+  if (createError || !created.user) {
+    throw new Error(
+      `Testkonto konnte nicht angelegt werden: ${createError?.message ?? 'kein Nutzer'}`,
+    );
   }
-  let credentials: { email: string; password: string };
-  try {
-    credentials = JSON.parse(raw);
-  } catch {
-    throw new Error('Die Zugangsdaten des lokalen Testkontos sind ungültig.');
+  const { data: membership, error: membershipError } = await admin
+    .from('workspace_members')
+    .select('workspace_id,role')
+    .eq('user_id', created.user.id)
+    .single();
+  if (membershipError || membership?.role !== 'owner' || !membership.workspace_id) {
+    throw new Error(
+      `Eindeutige Inhaberschaft des Testkontos fehlt: ${membershipError?.message ?? 'ungültige Zuordnung'}`,
+    );
   }
-  if (
-    typeof credentials?.email !== 'string' ||
-    !credentials.email.endsWith('@flipbase.local') ||
-    typeof credentials.password !== 'string' ||
-    !credentials.password
-  ) {
-    throw new Error('Die Zugangsdaten des lokalen Testkontos sind ungültig.');
+  const { data: prepared, error: setupError } = await admin
+    .from('workspaces')
+    .update({ setup_completed_at: new Date().toISOString() })
+    .eq('id', membership.workspace_id)
+    .select('id')
+    .single();
+  if (setupError || prepared?.id !== membership.workspace_id) {
+    throw new Error(
+      `Testkonto konnte nicht vorbereitet werden: ${setupError?.message ?? 'keine Aktualisierung'}`,
+    );
   }
 
-  const client = createAnonClient();
-  let session: Session | undefined;
-  return async () => {
-    if (session && remainingSeconds(session) >= MIN_SESSION_SECONDS_REMAINING) return session;
-    const { data, error } = await client.auth.signInWithPassword(credentials);
-    if (error || !data.session) {
-      throw new Error(
-        `Testkonto konnte nicht angemeldet werden: ${error?.message ?? 'keine Sitzung'}`,
-      );
-    }
-    if (remainingSeconds(data.session) < MIN_SESSION_SECONDS_REMAINING) {
-      throw new Error('Die neue Testsitzung muss noch mindestens 120 Sekunden gültig sein.');
-    }
-    session = data.session;
-    return session;
-  };
+  const { data, error } = await createAnonClient().auth.signInWithPassword({ email, password });
+  if (error || !data.session) {
+    throw new Error(
+      `Testkonto konnte nicht angemeldet werden: ${error?.message ?? 'keine Sitzung'}`,
+    );
+  }
+  if (data.session.user.id !== created.user.id) {
+    throw new Error('Die Testsitzung gehört nicht zum neu angelegten Konto.');
+  }
+  if (remainingSeconds(data.session) < MIN_SESSION_SECONDS_REMAINING) {
+    throw new Error('Die neue Testsitzung muss noch mindestens 120 Sekunden gültig sein.');
+  }
+  return { session: data.session, workspaceId: prepared.id };
 }
 
 export function sessionStorageState(session: Session) {

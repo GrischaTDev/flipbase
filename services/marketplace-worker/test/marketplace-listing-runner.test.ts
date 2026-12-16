@@ -4,6 +4,7 @@ import {
   VintedListingReadError,
   vintedListingReadSteps,
 } from '../src/vinted-listing-read-error.ts';
+import { MarketplaceOriginalPhotoReadError } from '../src/marketplace-listing-photo.ts';
 import { MarketplaceBrowserSessionBroker } from '../src/marketplace-browser-session-broker.ts';
 import {
   MarketplaceListingRunner,
@@ -31,7 +32,7 @@ function fixture(
     authorized?: boolean;
     unsupported?: boolean;
     readPhoto?: boolean;
-    photoThrows?: boolean;
+    photoThrows?: boolean | Error;
     photoAfterBegin?: boolean;
     revokeAfterPhoto?: boolean;
     concurrentBegin?: boolean;
@@ -39,6 +40,9 @@ function fixture(
     requireCategory?: boolean;
     preflightError?: Error;
     result?: MarketplaceListingResult;
+    saveDiagnostic?: Parameters<
+      NonNullable<Parameters<NonNullable<BrowserInfo['submitListing']>>[7]>
+    >[0];
   } = {},
 ) {
   const calls: string[] = [],
@@ -59,6 +63,7 @@ function fixture(
             authorize,
             loadPhoto,
             categoryPath,
+            onSaveUnconfirmed,
           ) => {
             if (options.requireCategory) assert.deepEqual(categoryPath, [5, 6]);
             calls.push('preflight');
@@ -80,13 +85,15 @@ function fixture(
               throw options.providerThrows instanceof Error
                 ? options.providerThrows
                 : new Error('secret-provider-detail');
+            if (options.saveDiagnostic) onSaveUnconfirmed?.(options.saveDiagnostic);
             return options.result ?? confirmed;
           },
         } satisfies Pick<BrowserInfo, 'submitListing'>)),
   };
   const store = {
+    preflightPhotos: async () => undefined,
     loadCategoryPath: async (_claim: CloudListingClaim) => {
-      assert.equal(_claim, claim);
+      assert.equal(_claim.jobId, claim.jobId);
       calls.push('category');
       if (options.categoryThrows) throw new Error('private-category-path');
       return Object.freeze([5, 6]);
@@ -109,7 +116,10 @@ function fixture(
       assert.equal(_job, claim);
       assert.equal(imageId, claim.snapshot.images[0]!.id);
       calls.push('photo');
-      if (options.photoThrows) throw new Error('private-photo-path');
+      if (options.photoThrows)
+        throw options.photoThrows instanceof Error
+          ? options.photoThrows
+          : new Error('private-photo-path');
       revoked = options.revokeAfterPhoto === true;
       return {
         id: imageId,
@@ -203,15 +213,16 @@ test('the real session broker preserves a safe failure and confirms cleanup once
         );
         assert.deepEqual(
           output.map((line) => JSON.parse(line)),
-          mode === 'after_begin'
-            ? []
-            : [
-                {
-                  event: 'marketplace_listing_preflight_failed',
-                  jobId: claim.jobId,
-                  stage: mode === 'preflight' ? 'category' : 'provider',
-                },
-              ],
+          [
+            {
+              event:
+                mode === 'after_begin'
+                  ? 'marketplace_listing_write_failed'
+                  : 'marketplace_listing_preflight_failed',
+              jobId: claim.jobId,
+              stage: mode === 'preflight' ? 'category' : 'provider',
+            },
+          ],
         );
       }
       assert.ok(output.every((line) => !line.includes('Private')));
@@ -303,9 +314,20 @@ test('authorization failure prevents provider preparation and write', async () =
   assert.ok(!f.calls.includes('begin'));
 });
 test('provider exception after begin is unknown and hides provider details', async () => {
-  const f = fixture({ providerThrows: true });
-  await f.runner.run(claim);
-  assert.deepEqual(f.results, [{ outcome: 'outcome_unknown', errorCode: 'provider_unavailable' }]);
+  for (const stage of [
+    'photo_prepare',
+    'photo_upload',
+    'photo_preview',
+    'package',
+    'form_verify',
+  ] as const) {
+    const f = fixture({ providerThrows: new VintedListingReadError(stage) });
+    await f.runner.run(claim);
+    assert.deepEqual(f.results, [
+      { outcome: 'outcome_unknown', errorCode: 'provider_unavailable' },
+    ]);
+    assert.deepEqual(f.stages, [stage]);
+  }
 });
 
 test('preflight diagnostics contain only the fixed step and keep the failed write boundary', async () => {
@@ -373,7 +395,12 @@ test('preflight diagnostics contain only the fixed step and keep the failed writ
     assert.deepEqual(afterBegin.results, [
       { outcome: 'outcome_unknown', errorCode: 'provider_unavailable' },
     ]);
-    assert.deepEqual(output, []);
+    assert.deepEqual(
+      output.map((line) => JSON.parse(line)),
+      [{ event: 'marketplace_listing_write_failed', jobId: claim.jobId, stage: 'photos' }],
+    );
+    assert.deepEqual(afterBegin.stages, ['photos']);
+    output.length = 0;
     for (const stage of ['finish', 'cleanup'] as const) {
       const recovery = fixture(stage === 'finish' ? { finishLost: true } : { stopLost: true });
       await assert.rejects(recovery.runner.run(claim), /Wiederherstellung/);
@@ -426,4 +453,88 @@ test('persists the exact creation receipt after failed readback without retrying
   assert.deepEqual(f.results, [receipt]);
   assert.equal(f.calls.filter((call) => call === 'provider').length, 1);
   assert.equal(f.calls.filter((call) => call === 'begin').length, 1);
+});
+
+test('an unconfirmed save logs only the job and the fixed save diagnostic', async () => {
+  const output: string[] = [];
+  const stderr = mock.method(process.stderr, 'write', (chunk: string | Uint8Array) => {
+    output.push(String(chunk));
+    return true;
+  });
+  const saveDiagnostic = {
+    step: 'save_response',
+    relist: false,
+    clicked: true,
+    response: 'no_item_id' as const,
+    status: 200,
+    destination: 'other' as const,
+    invalidFields: 0,
+  };
+  const result: MarketplaceListingResult = {
+    outcome: 'outcome_unknown',
+    errorCode: 'provider_unconfirmed_save_response',
+  };
+  try {
+    const f = fixture({ saveDiagnostic, result });
+    await f.runner.run(claim);
+    assert.deepEqual(f.results, [result]);
+    assert.deepEqual(f.stages, ['save_response']);
+  } finally {
+    stderr.mock.restore();
+  }
+  assert.deepEqual(
+    output.map((line) => JSON.parse(line)),
+    [{ event: 'marketplace_listing_save_unconfirmed', jobId: claim.jobId, ...saveDiagnostic }],
+  );
+});
+
+test('a relist records the failed deletion step and preserves the uncertain result', async () => {
+  const result = {
+    outcome: 'outcome_unknown',
+    errorCode: 'relisting_delete_verify_outcome_unknown',
+  } as const;
+  const f = fixture({ result });
+  await f.runner.run({
+    ...claim,
+    snapshot: { ...claim.snapshot, relistExternalId: '23', relistStage: 'delete' },
+  });
+  assert.deepEqual(f.results, [result]);
+  assert.deepEqual(f.stages, ['relisting_delete_verify']);
+});
+
+test('original photo diagnostics contain only the ordinal and fixed reason without changing lock states', async () => {
+  const output: Record<string, unknown>[] = [];
+  const stderr = mock.method(process.stderr, 'write', (chunk: string | Uint8Array) => {
+    output.push(JSON.parse(String(chunk)));
+    return true;
+  });
+  try {
+    for (const photoAfterBegin of [false, true]) {
+      const error = new MarketplaceOriginalPhotoReadError('response_body_short');
+      error.message = 'fixture private photo path';
+      const f = fixture({ readPhoto: true, photoAfterBegin, photoThrows: error });
+      await f.runner.run(claim);
+      assert.equal(f.calls.includes('begin'), photoAfterBegin);
+      assert.deepEqual(f.results, [
+        {
+          outcome: photoAfterBegin ? 'outcome_unknown' : 'failed',
+          errorCode: 'provider_unavailable',
+        },
+      ]);
+    }
+    const photoEvents = output.filter(
+      (event) => event.event === 'marketplace_listing_original_photo_failed',
+    );
+    assert.deepEqual(
+      photoEvents,
+      Array.from({ length: 2 }, () => ({
+        event: 'marketplace_listing_original_photo_failed',
+        reason: 'response_body_short',
+        ordinal: 1,
+      })),
+    );
+    assert.ok(!JSON.stringify(output).includes('fixture private photo path'));
+  } finally {
+    stderr.mock.restore();
+  }
 });

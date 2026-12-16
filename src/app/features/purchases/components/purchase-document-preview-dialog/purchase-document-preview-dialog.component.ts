@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { PurchaseDocument } from '../../../../core/models/purchase-document.models';
-import { PurchaseDocumentService } from '../../../../core/services/purchase-document.service';
+import { PurchaseDocumentService } from '../../services/purchase-document.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 

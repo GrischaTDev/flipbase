@@ -74,6 +74,31 @@ select is((select body->>'itemTitle' from public.marketplace_account_entries whe
 select is((select count(*)::int from public.marketplace_account_entries where external_id='edited'),1,'Gesprächsabruf erhält gespeicherte Inserate');
 select is((select body->'feedbacks' from public.marketplace_account_entries where kind='profile'),'[{"id":"good"}]'::jsonb,'Nicht abgerufene Bewertungen bleiben erhalten');
 select is((select last_complete_at from public.marketplace_account_sync_sources where area='feedback'),'2026-09-30T12:11:00Z'::timestamptz,'Gesprächsabruf behauptet keine neue vollständige Bewertungsliste');
+-- Ein vollständiger Listenabruf kann eine frisch bestätigte Antwort kurzfristig noch nicht sehen.
+savepoint favorite_visibility_after_send;
+insert into public.marketplace_account_entries(id,workspace_id,connection_id,kind,external_id,body,sort_at,observed_at) values
+ ('30000000-0000-4000-8000-000000000054','30000000-0000-4000-8000-000000000011','30000000-0000-4000-8000-000000000021','conversation','602',
+  '{"partnerId":"603","favoriteReceiptPending":true}','2026-09-30T12:12:00Z','2026-09-30T12:12:00Z'),
+ ('30000000-0000-4000-8000-000000000055','30000000-0000-4000-8000-000000000011','30000000-0000-4000-8000-000000000021','conversation','604',
+  '{"partnerId":"603","favoriteReceiptPending":true}','2026-09-30T11:00:00Z','2026-09-30T11:00:00Z');
+insert into public.marketplace_account_entries(workspace_id,connection_id,kind,external_id,parent_id,body,sort_at,observed_at) values
+ ('30000000-0000-4000-8000-000000000011','30000000-0000-4000-8000-000000000021','message','605','30000000-0000-4000-8000-000000000054',
+  '{"text":"Bestätigte Nachricht","direction":"outbound"}','2026-09-30T12:12:00Z','2026-09-30T12:12:00Z');
+select lives_ok($$select pg_temp.apply(pg_temp.snapshot(22))$$,'Vollständiger Abgleich mit verzögerter Postfachliste bleibt gültig');
+select is((select count(*) from public.marketplace_account_entries where kind='conversation' and external_id='602'),
+  1::bigint,'Frisch bestätigter Favoritenchat bleibt bei später vollständiger, aber noch verzögerter Liste sichtbar');
+select is((select count(*) from public.marketplace_account_entries where kind='conversation' and external_id='604'),
+  0::bigint,'Abgelaufener Versandbeleg verhindert normale Bereinigung nicht');
+select is((select count(*) from public.marketplace_account_entries where kind='conversation' and external_id='456'),
+  0::bigint,'Nicht betroffene Gespräche werden weiterhin regulär bereinigt');
+select lives_ok($$select pg_temp.apply(pg_temp.snapshot(23,
+ '[{"kind":"conversation","externalId":"602","sortAt":"2026-09-30T12:12:00Z","body":{"partnerId":"603","title":"Vinted-Gespräch"}},{"kind":"message","externalId":"605","parentExternalId":"602","sortAt":"2026-09-30T12:12:00Z","body":{"text":"Bestätigte Nachricht","direction":"outbound"}}]'))$$,
+ 'Der nachgezogene Anbieterstand übernimmt dasselbe Gespräch und dieselbe Nachricht');
+select is((select count(*) from public.marketplace_account_entries where kind='message' and external_id='605'),
+  1::bigint,'Import legt keine Kopie der schon bestätigten Nachricht an');
+select ok((select not (body ? 'favoriteReceiptPending') from public.marketplace_account_entries where kind='conversation' and external_id='602'),
+  'Die Schutzmarkierung wird durch den Anbieterstand ersetzt');
+rollback to savepoint favorite_visibility_after_send;
 select set_config('request.jwt.claims','{"sub":"30000000-0000-4000-8000-000000000002","role":"authenticated"}',true);
 select throws_ok($$select pg_temp.apply(pg_temp.snapshot(4))$$,'42501',null,'Auch anderer Admin darf fremde Sitzung nicht verwenden');
 reset role;

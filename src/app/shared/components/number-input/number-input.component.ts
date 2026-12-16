@@ -35,6 +35,7 @@ let nextUniqueId = 0;
   selector: 'app-number-input',
   imports: [FormFieldComponent, ReactiveFormsModule],
   templateUrl: './number-input.component.html',
+  styleUrl: './number-input.component.scss',
   host: {
     class: 'block',
     '[attr.id]': 'null',
@@ -58,6 +59,7 @@ export class NumberInputComponent implements ControlValueAccessor, Validator {
   private readonly decimalSeparator =
     new Intl.NumberFormat(this.locale).formatToParts(1.1).find((part) => part.type === 'decimal')
       ?.value ?? '.';
+  readonly presentation = input<'default' | 'stepper'>('default');
   readonly label = input('');
   readonly helpText = input('');
   readonly error = input<string | null>(null);

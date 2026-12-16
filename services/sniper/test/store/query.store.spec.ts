@@ -212,6 +212,8 @@ describe('QueryStore.dueQueries', () => {
             JSON.stringify([
               {
                 id: 'q-ralph',
+                brand_names: ['Ralph'],
+                coverage_status: 'caught_up',
                 query_key: 'vinted|brand=88',
                 marketplace: 'vinted',
                 search_text: null,
@@ -245,6 +247,7 @@ describe('QueryStore.dueQueries', () => {
     expect(params[0]?.getAll('run_state')).toEqual(['neq.invalid']);
     expect(paths).toEqual(['/rest/v1/sniper_active_feed_sources']);
     expect(due.map((query) => query.id)).toEqual(['q-ralph']);
+    expect(due[0]).toMatchObject({ brandNames: ['Ralph'], coverageStatus: 'caught_up' });
   });
 
   it('serves the longest overdue filter first so category bots keep their pace', async () => {

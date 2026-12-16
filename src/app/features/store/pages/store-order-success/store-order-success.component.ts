@@ -17,7 +17,7 @@ import { StoreService } from '../../../../core/services/store.service';
 import { InvoiceService } from '../../../../core/services/invoice.service';
 import { StoreOrder } from '../../../../core/models/store.models';
 import { Invoice } from '../../../../core/models/invoice.models';
-import { InvoiceModalComponent } from '../../../../shared/components/invoice-modal/invoice-modal.component';
+import { InvoiceModalComponent } from '../../../sales/components/invoice-modal/invoice-modal.component';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { SyncStatusService } from '../../../../core/services/sync-status.service';
 

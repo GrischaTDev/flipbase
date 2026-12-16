@@ -882,3 +882,25 @@ test('Unkonfigurierte App bleibt sichtbar ausgeschaltet und Seitenparameter sind
   assert.equal((await enabled(request('orders', { connectionId, page: 100001 }))).status, 400);
   assert.equal((await enabled(request('listings', { connectionId, page: 0 }))).status, 400);
 });
+
+test('Teamzugriff verwendet den Verkäufer und erlaubt weder Verbindung noch Trennung', async () => {
+  const employee = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
+  const handler = createEbayAccountHandler(
+    store({
+      authenticate: async () => employee,
+      canConnect: async () => false,
+      sellerId: async () => userId,
+      status: async (id) => {
+        assert.equal(id, userId);
+        return connection;
+      },
+    }),
+    config,
+    config.allowedOrigins,
+  );
+  const status = await handler(request('status'));
+  assert.equal(status.status, 200);
+  assert.equal((await status.json()).connection.connectionId, connectionId);
+  assert.equal((await handler(request('connect'))).status, 403);
+  assert.equal((await handler(request('disconnect', { connectionId }))).status, 403);
+});

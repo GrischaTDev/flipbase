@@ -310,6 +310,48 @@ describe('Produktmedien', () => {
     expect(service.getMediaUrl('a.png')).toBe('');
   });
 
+  it('behält signierte Adressen bei Token-Erneuerung derselben Nutzerin und leert sie bei Nutzerwechsel', async () => {
+    const createSignedUrls = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: [{ path: 'a.png', signedUrl: 'https://stable/image', error: null }],
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: [{ path: 'a.png', signedUrl: 'https://other-user/image', error: null }],
+        error: null,
+      });
+    const session = signal<{ access_token: string; user: { id: string } } | null>({
+      access_token: 'token-1',
+      user: { id: 'user-a' },
+    });
+    const workspace = signal({ id: product.workspace_id });
+    const injector = Injector.create({
+      providers: [
+        MediaService,
+        {
+          provide: SupabaseService,
+          useValue: { client: { storage: { from: () => ({ createSignedUrls }) } } },
+        },
+        { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
+        { provide: AuthService, useValue: { session } },
+      ],
+    });
+    const service = injector.get(MediaService);
+
+    service.getMediaUrl('a.png');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(service.getMediaUrl('a.png')).toBe('https://stable/image');
+
+    session.set({ access_token: 'token-2', user: { id: 'user-a' } });
+    expect(service.getMediaUrl('a.png')).toBe('https://stable/image');
+    expect(createSignedUrls).toHaveBeenCalledTimes(1);
+
+    session.set({ access_token: 'token-3', user: { id: 'user-b' } });
+    expect(service.getMediaUrl('a.png')).toBe('');
+  });
+
   it('signalisiert nach einem Bildfehler einen begrenzten automatischen Wiederholungsversuch', async () => {
     vi.useFakeTimers();
     const createSignedUrls = vi.fn(async (paths: string[]) => ({

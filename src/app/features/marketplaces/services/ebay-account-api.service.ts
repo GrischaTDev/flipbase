@@ -41,7 +41,7 @@ const ERROR_MESSAGES: Record<string, string> = {
     'eBay hat geantwortet, aber Flipbase konnte die Antwort nicht auswerten. Versuche den Abruf erneut.',
   not_configured: 'Die eBay-Anbindung ist auf dem Server noch nicht eingerichtet.',
   unauthorized: 'Melde dich erneut bei Flipbase an.',
-  forbidden: 'Du hast keinen Zugriff auf diesen Workspace.',
+  forbidden: 'Du hast keinen Zugriff auf dieses Konto.',
   needs_login:
     'Deine eBay-Freigabe ist abgelaufen oder wurde widerrufen. Verbinde dein Konto erneut.',
   scope_missing:

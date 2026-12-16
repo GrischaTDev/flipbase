@@ -1,34 +1,8 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
-import type {
-  VintedProfileChanges,
-  VintedProfileDetails,
-} from '../models/vinted-profile-edit.models';
-import type { VintedListingPhotoArrangement } from '../models/vinted-listing-edit-form';
 import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
-import type {
-  AccountScope,
-  MarketplaceConnection,
-  MarketplaceMetrics,
-} from '../models/marketplace.models';
-import type { VintedListingDescription } from '../models/vinted-listing-description';
-import type {
-  VintedListingContent,
-  VintedListingCurrentContent,
-} from '../../../../../supabase/functions/_shared/marketplace-listing-contracts';
-import {
-  observeVintedListingMetrics,
-  type VintedListingMetricChange,
-  type VintedListingMetricChanges,
-} from '../models/vinted-listing-metric-change';
-import type {
-  MarketplaceEntry,
-  MarketplaceEntryKind,
-  MarketplacePage,
-  MarketplaceSnapshot,
-} from '../models/marketplace-read.models';
-import { VintedListingClockService } from './vinted-listing-clock.service';
-import { VintedListFirstPageCacheService } from './vinted-list-first-pages';
+import type { AccountScope, MarketplaceConnection } from '../models/marketplace.models';
+import type { MarketplaceEntryKind } from '../models/marketplace-read.models';
 import { MarketplaceResponseError } from '../models/marketplace-response';
 import { MarketplaceApiError, MarketplaceApiService } from './marketplace-api.service';
 import {
@@ -36,13 +10,14 @@ import {
   MarketplaceConnectionRemovalError,
   MarketplaceWorkerOutdatedError,
   MarketplaceImportError,
-  VintedListingPriceChangedError,
   type MarketplaceSyncProgress,
-  type VintedListingEditFields,
 } from './marketplace-browser-test-api.service';
-import type { VintedListingEditIntent } from '../../../../../supabase/functions/_shared/vinted-listing-edit-intent.mjs';
-
-// Eine Cloud-Synchronisierung belegt den Browser des Kontos meist unter einer Minute.
+import { MarketplaceAccountSelection } from './marketplace-account-selection';
+import { MarketplaceAccountProfile } from './marketplace-account-profile';
+import { MarketplaceAccountInbox } from './marketplace-account-inbox';
+import { MarketplaceAccountListings } from './marketplace-account-listings';
+import { MarketplaceAccountImportWatcher } from './marketplace-account-import-watcher';
+import { VintedWorkspaceCacheService } from './vinted-workspace-cache.service';
 
 const snapshotPages = {
   publication: 'publications',
@@ -65,45 +40,28 @@ function errorMessage(error: unknown): string {
 export class MarketplaceAccountStore {
   private readonly api = inject(MarketplaceApiService);
   private readonly browserApi = inject(MarketplaceBrowserTestApiService);
-  private readonly listingClock = inject(VintedListingClockService);
   private readonly workspace = inject(WorkspaceService);
   private readonly auth = inject(AuthService);
-  private readonly contextKey = computed(() => {
-    const userId = this.auth.currentUser()?.id;
-    const workspace = this.workspace.currentWorkspace();
-    return userId && workspace && !workspace.archived_at
-      ? JSON.stringify([userId, workspace.id])
-      : null;
-  });
-  private readonly loadedContext = signal<string | null>(null);
-  private readonly current = computed(
-    () => this.contextKey() !== null && this.loadedContext() === this.contextKey(),
+  private readonly workspaceCache = inject(VintedWorkspaceCacheService);
+  private readonly selection = new MarketplaceAccountSelection();
+  private readonly listings = new MarketplaceAccountListings(this.selection, (error) =>
+    this.handleError(error),
   );
-  private readonly accountList = signal<readonly MarketplaceConnection[]>([]);
-  private readonly activeId = signal<string | null>(null);
-  readonly hasExplicitConnectionSelection = signal(false);
-  private readonly selectionEpoch = signal(0);
-  private readonly accountSnapshot = signal<MarketplaceSnapshot | null>(null);
-  private readonly conversationId = signal<string | null>(null);
-  private readonly messagePage = signal<MarketplacePage<MarketplaceEntry> | null>(null);
-  private readonly conversationPages = new Map<string, MarketplacePage<MarketplaceEntry>>();
-  readonly vintedListFirstPages = inject(VintedListFirstPageCacheService).pages;
-  private readonly access = signal(false);
+  private readonly profile = new MarketplaceAccountProfile(this.selection);
+  private readonly inbox = new MarketplaceAccountInbox(
+    this.selection,
+    (error) => this.handleError(error),
+    (force) => this.checkLatestImport(force),
+  );
+  private readonly importWatcher: MarketplaceAccountImportWatcher;
   private readonly fetching = signal(false);
   private readonly fetchingSnapshot = signal(false);
-  private readonly fetchingMessages = signal(false);
-  private readonly fetchingPage = signal<MarketplaceEntryKind | null>(null);
   private readonly writing = signal(false);
-  private readonly loadError = signal<string | null>(null);
   private readonly writeError = signal<string | null>(null);
   private readonly syncStatus = signal<MarketplaceSyncProgress | null>(null);
   private syncConnectionId: string | null = null;
   private connectionsRevision = 0;
-  private selectionRevision = 0;
-  private conversationRevision = 0;
   private mutationRevision = 0;
-  private destroyed = false;
-  private disconnectImports: (() => void) | null = null;
   private readonly backgroundFetching = signal(false);
   private readonly pendingImport = signal<{
     scope: AccountScope;
@@ -113,248 +71,171 @@ export class MarketplaceAccountStore {
   private checkingImport = false;
   private forceImportCheck = false;
   private pageRevision = 0;
-  private readonly descriptions = new Map<string, VintedListingDescription>();
-  private readonly descriptionRequests = new Map<string, Promise<VintedListingDescription>>();
-  private readonly contentRequests = new Map<string, Promise<VintedListingCurrentContent>>();
-  private readonly publicationRefreshes = new Map<string, Promise<void>>();
-  private metricConnectionId: string | null = null;
-  private readonly metricBaselines = new Map<string, MarketplaceMetrics>();
-  private readonly displayedMetricObservations = new Map<string, string>();
-  private readonly metricChanges = signal<Readonly<Record<string, VintedListingMetricChange>>>({});
-  readonly listingMetricChanges = computed<VintedListingMetricChanges>(() =>
-    this.current() && this.activeId() === this.metricConnectionId ? this.metricChanges() : {},
-  );
 
-  readonly connections = computed(() => (this.current() ? this.accountList() : []));
-  readonly accountLimit = 10;
-  readonly remainingSlots = computed(() =>
-    Math.max(0, this.accountLimit - this.connections().length),
+  readonly connections = this.selection.connections;
+  readonly canManage = this.selection.canManage;
+  readonly selectedConnection = this.selection.selectedConnection;
+  readonly hasExplicitConnectionSelection = this.selection.hasExplicitConnectionSelection;
+  readonly selectionVersion = this.selection.selectionVersion;
+  readonly snapshot = this.selection.snapshot;
+  readonly loadingPage = this.selection.loadingPage;
+  readonly error = this.selection.error;
+  readonly accountLimit = this.selection.accountLimit;
+  readonly remainingSlots = this.selection.remainingSlots;
+  readonly localInboxUnavailable = this.selection.localInboxUnavailable;
+  readonly localSalesUnavailable = this.selection.localSalesUnavailable;
+
+  readonly conversationReadRevision = this.inbox.conversationReadRevision;
+  readonly messages = this.inbox.messages;
+  readonly selectedConversationId = this.inbox.selectedConversationId;
+  readonly selectedConversationEntry = this.inbox.selectedConversationEntry;
+  readonly loadingMessages = this.inbox.loadingMessages;
+  readonly refreshCloudConversation = this.inbox.refreshCloudConversation.bind(this.inbox);
+  readonly withConversationReadState = this.inbox.withConversationReadState.bind(this.inbox);
+  readonly markConversationRead = this.inbox.markConversationRead.bind(this.inbox);
+  readonly readStoredConversation = this.inbox.readStoredConversation.bind(this.inbox);
+  readonly openConversation = this.inbox.openConversation.bind(this.inbox);
+  readonly clearConversation = this.inbox.clearConversation.bind(this.inbox);
+
+  readonly listingMetricChanges = this.listings.listingMetricChanges;
+  readonly vintedListFirstPages = this.listings.vintedListFirstPages;
+  readonly readPublication = this.listings.readPublication.bind(this.listings);
+  readonly refreshStoredPublication = this.listings.refreshStoredPublication.bind(this.listings);
+  readonly replaceStoredPublication = this.listings.replaceStoredPublication.bind(this.listings);
+  readonly cachedListingDescription = this.listings.cachedListingDescription.bind(this.listings);
+  readonly readListingDescription = this.listings.readListingDescription.bind(this.listings);
+  readonly consumeListingMetricChanges = this.listings.consumeListingMetricChanges.bind(
+    this.listings,
   );
-  readonly canManage = computed(() => this.current() && this.access());
-  readonly selectedConnection = computed(
-    () => this.connections().find((item) => item.connectionId === this.activeId()) ?? null,
-  );
-  readonly localInboxUnavailable = computed(() => {
-    const connection = this.selectedConnection();
-    return (
-      connection?.executionMode === 'local' &&
-      connection.capabilities['conversations.read'] !== 'verified'
-    );
-  });
-  readonly localSalesUnavailable = computed(() => {
-    const connection = this.selectedConnection();
-    return (
-      connection?.executionMode === 'local' && connection.capabilities['sales.read'] !== 'verified'
-    );
-  });
-  readonly selectionVersion = this.selectionEpoch.asReadonly();
-  readonly snapshot = computed(() =>
-    this.current() && this.canManage() ? this.accountSnapshot() : null,
-  );
-  readonly messages = computed(() =>
-    this.current() && this.canManage() ? this.messagePage() : null,
-  );
-  readonly selectedConversationId = computed(() => (this.current() ? this.conversationId() : null));
-  private readonly addressedConversation = signal<MarketplaceEntry | null>(null);
-  private addressedConversationRevision = 0;
-  readonly selectedConversationEntry = computed(() => {
-    const id = this.selectedConversationId();
-    return id ? this.storedConversation(id) : null;
-  });
+  readonly markBannedListingReposted = this.listings.markBannedListingReposted.bind(this.listings);
+  readonly deleteListing = this.listings.deleteListing.bind(this.listings);
+  readonly readListingContent = this.listings.readListingContent.bind(this.listings);
+  readonly saveListingIntent = this.listings.saveListingIntent.bind(this.listings);
+  readonly saveListingContent = this.listings.saveListingContent.bind(this.listings);
+  readonly readListingEdit = this.listings.readListingEdit.bind(this.listings);
+  readonly saveListingPrice = this.listings.saveListingPrice.bind(this.listings);
+  readonly saveListingEdit = this.listings.saveListingEdit.bind(this.listings);
+
+  readonly readProfileAbout = this.profile.readProfileAbout.bind(this.profile);
+  readonly readProfileDetails = this.profile.readProfileDetails.bind(this.profile);
+  readonly searchProfileCities = this.profile.searchProfileCities.bind(this.profile);
+  readonly saveProfileDetails = this.profile.saveProfileDetails.bind(this.profile);
+  readonly saveProfileAbout = this.profile.saveProfileAbout.bind(this.profile);
+
   readonly loading = computed(
-    () => this.contextKey() !== null && (!this.current() || this.fetching()),
+    () => this.selection.contextKey() !== null && (!this.selection.current() || this.fetching()),
   );
-  readonly loadingSnapshot = computed(() => this.current() && this.fetchingSnapshot());
-  readonly loadingMessages = computed(() => this.current() && this.fetchingMessages());
-  readonly loadingPage = computed(() => (this.current() ? this.fetchingPage() : null));
-  readonly busy = computed(() => this.current() && this.writing());
-  readonly error = computed(() => (this.current() ? this.loadError() : null));
-  readonly mutationError = computed(() => (this.current() ? this.writeError() : null));
-  readonly syncProgress = computed(() => (this.current() ? this.syncStatus() : null));
-  private readonly importChannelKey = computed(() => {
-    const connection = this.selectedConnection();
-    return connection && this.canManage()
-      ? JSON.stringify([this.contextKey(), connection.workspaceId, connection.connectionId])
-      : null;
-  });
-  private readonly combinedImportObservers = signal(0);
-  private readonly combinedImportConnectionIds = computed(() =>
-    this.combinedImportObservers() && this.canManage()
-      ? JSON.stringify(
-          this.connections()
-            .filter((account) => account.connectionId !== this.selectedConnection()?.connectionId)
-            .map((account) => [
-              account.workspaceId,
-              account.connectionId,
-              account.externalAccountId,
-            ]),
-        )
-      : null,
-  );
+  readonly loadingSnapshot = computed(() => this.selection.current() && this.fetchingSnapshot());
+  readonly busy = computed(() => this.selection.current() && this.writing());
+  readonly mutationError = computed(() => (this.selection.current() ? this.writeError() : null));
+  readonly syncProgress = computed(() => (this.selection.current() ? this.syncStatus() : null));
 
   constructor() {
     effect(() => {
-      const key = this.contextKey();
+      const key = this.selection.contextKey();
       untracked(() => {
         this.connectionsRevision++;
-        this.selectionRevision++;
-        this.conversationRevision++;
+        this.selection.revision++;
         this.mutationRevision++;
         this.reset();
-        this.loadedContext.set(key);
-        if (key) void this.reloadConnections();
+        this.selection.loadedContext.set(key);
+        if (key) void this.reloadConnections(undefined, true);
       });
     });
-    effect(() => {
-      const key = this.importChannelKey();
-      untracked(() => {
-        const connection = this.selectedConnection();
-        this.disconnectImports?.();
-        this.disconnectImports = null;
-        if (!key || !connection) return;
-        const scope = this.scope(connection);
-        try {
-          this.disconnectImports = this.api.listenAccountImports(
-            scope,
-            (lastSyncedAt) => {
-              void this.refreshImportedSnapshot(scope, lastSyncedAt);
-            },
-            () => {
-              void this.checkLatestImport();
-            },
-          );
-        } catch {
-          /* Die Kontrollabfrage bleibt bei fehlendem Livekanal aktiv. */
-        }
-      });
-    });
-    effect((onCleanup) => {
-      const key = this.combinedImportConnectionIds();
-      if (!key) return;
-      const connections = untracked(() => this.connections());
-      const selectedId = untracked(() => this.selectedConnection()?.connectionId);
-      for (const connection of connections) {
-        if (connection.connectionId === selectedId) continue;
-        try {
-          const remove = this.api.listenAccountImports(
-            this.scope(connection),
-            (lastSyncedAt) => {
-              if (this.combinedImportConnectionIds() !== key) return;
-              this.accountList.update((accounts) =>
-                accounts.map((account) =>
-                  account.workspaceId === connection.workspaceId &&
-                  account.connectionId === connection.connectionId &&
-                  account.externalAccountId === connection.externalAccountId &&
-                  (!account.lastSyncedAt ||
-                    Date.parse(lastSyncedAt) > Date.parse(account.lastSyncedAt))
-                    ? { ...account, lastSyncedAt }
-                    : account,
-                ),
-              );
-            },
-            () => void this.checkLatestImport(),
-          );
-          onCleanup(remove);
-        } catch {
-          // Die vorhandene Kontrollabfrage hält den gespeicherten Stand auch ohne Livekanal aktuell.
-        }
-      }
-    });
-    effect(() => {
-      const token = this.auth.session()?.access_token;
-      if (token && this.canManage()) this.api.authenticateImports?.(token);
-    });
+    this.importWatcher = new MarketplaceAccountImportWatcher(
+      this.selection,
+      (scope, lastSyncedAt) => this.refreshImportedSnapshot(scope, lastSyncedAt),
+      (force) => this.checkLatestImport(force),
+    );
     effect(() => {
       const pending = this.pendingImport();
-      const blocked =
-        this.loading() ||
-        this.loadingSnapshot() ||
-        this.loadingMessages() ||
-        this.loadingPage() ||
-        this.busy() ||
-        this.backgroundFetching();
+      const blocked = this.accountOperationPending() || this.backgroundFetching();
       if (pending && !blocked)
         untracked(() => {
           void this.drainPendingImport();
         });
     });
-    const importTimer = setInterval(() => {
-      void this.checkLatestImport();
-    }, 30_000);
-    // Mobile Browser halten Takt und Livekanal im Hintergrund an. Beim Zurückkehren
-    // sofort den Serverstand holen, statt bis zum nächsten Takt alte Daten zu zeigen.
-    const checkOnReturn = () => {
-      if (document.visibilityState === 'visible') void this.checkLatestImport(true);
-    };
-    document.addEventListener('visibilitychange', checkOnReturn);
     inject(DestroyRef).onDestroy(() => {
-      this.destroyed = true;
-      clearInterval(importTimer);
-      document.removeEventListener('visibilitychange', checkOnReturn);
-      this.disconnectImports?.();
-      this.disconnectImports = null;
+      this.selection.destroyed = true;
       this.pendingImport.set(null);
       this.reset();
     });
   }
 
   observeCombinedImports(): () => void {
-    this.combinedImportObservers.update((value) => value + 1);
-    return () => this.combinedImportObservers.update((value) => value - 1);
+    return this.importWatcher.observeCombinedImports();
   }
 
-  private readSavedConnection(context: string): string | null {
-    try {
-      return localStorage.getItem(`flipbase:vinted:last-account:${context}`);
-    } catch {
-      return null;
-    }
-  }
-
-  private saveConnection(context: string, connectionId: string): void {
-    try {
-      // Ausschließlich die Konto-ID speichern; keine Profildaten oder Zugangsdaten.
-      localStorage.setItem(`flipbase:vinted:last-account:${context}`, connectionId);
-    } catch {
-      // Kontowechsel bleiben auch bei gesperrtem Browserspeicher möglich.
-    }
-  }
-
-  async reloadConnections(preferredId?: string): Promise<void> {
-    const key = this.contextKey();
+  async reloadConnections(preferredId?: string, useCache = false): Promise<void> {
+    const key = this.selection.contextKey();
     const workspaceId = this.workspace.currentWorkspace()?.id;
-    if (!key || !workspaceId || !this.current()) return;
-    const savedId = this.readSavedConnection(key);
-    const previousId = preferredId ?? this.activeId() ?? savedId;
+    if (!key || !workspaceId || !this.selection.current()) return;
+    const savedId = this.selection.readSavedConnection(key);
+    const previousId = preferredId ?? this.selection.activeId() ?? savedId;
     const wasExplicit = this.hasExplicitConnectionSelection();
     const revision = ++this.connectionsRevision;
-    this.selectionRevision++;
-    this.clearDescriptions();
-    this.conversationPages.clear();
-    this.selectionEpoch.update((value) => value + 1);
-    this.conversationRevision++;
-    this.accountList.set([]);
-    this.activeId.set(null);
-    this.accountSnapshot.set(null);
-    this.messagePage.set(null);
-    this.conversationId.set(null);
-    this.access.set(false);
-    this.fetching.set(true);
+    this.selection.revision++;
+    this.listings.clearDescriptions();
+    this.inbox.resetForReload();
+    this.selection.epoch.update((value) => value + 1);
+    const cachedConnections = useCache ? this.workspaceCache.getConnections(key) : null;
+    const hydratedFromCache = !!cachedConnections?.canManage;
+    let hydratedSelectionId: string | null = null;
+    let hydratedLastSyncedAt: string | null = null;
+    if (hydratedFromCache && cachedConnections) {
+      this.selection.accountList.set(cachedConnections.connections);
+      this.selection.access.set(true);
+      this.fetching.set(false);
+      const cachedSelected =
+        cachedConnections.connections.find((item) => item.connectionId === previousId) ??
+        cachedConnections.connections[0];
+      if (cachedSelected) {
+        hydratedSelectionId = cachedSelected.connectionId;
+        this.selection.activeId.set(cachedSelected.connectionId);
+        this.hasExplicitConnectionSelection.set(
+          (wasExplicit && cachedSelected.connectionId === previousId) ||
+            (savedId !== null && cachedSelected.connectionId === savedId) ||
+            (preferredId !== undefined && cachedSelected.connectionId === preferredId),
+        );
+        const cachedSnapshot = this.workspaceCache.getSnapshot(key, cachedSelected.connectionId);
+        if (cachedSnapshot) {
+          hydratedLastSyncedAt = cachedSnapshot.lastSyncedAt;
+          this.listings.selectConnection(cachedSelected.connectionId);
+          this.listings.acceptSnapshot(cachedSnapshot.snapshot);
+        } else {
+          this.selection.accountSnapshot.set(null);
+        }
+      } else {
+        this.selection.activeId.set(null);
+        this.selection.accountSnapshot.set(null);
+      }
+    } else {
+      this.selection.accountList.set([]);
+      this.selection.activeId.set(null);
+      this.selection.accountSnapshot.set(null);
+      this.selection.access.set(false);
+      this.fetching.set(true);
+    }
     this.fetchingSnapshot.set(false);
-    this.fetchingMessages.set(false);
-    this.fetchingPage.set(null);
-    this.loadError.set(null);
+    this.selection.fetchingPage.set(null);
+    this.selection.loadError.set(null);
     try {
       const result = await this.api.listConnections(workspaceId);
-      if (!this.isCurrent(key) || revision !== this.connectionsRevision) return;
-      this.accountList.set(result.connections);
-      this.access.set(result.canManage);
+      if (!this.selection.isCurrent(key) || revision !== this.connectionsRevision) return;
+      this.selection.accountList.set(result.connections);
+      this.selection.access.set(result.canManage);
       this.fetching.set(false);
       if (!result.canManage) {
-        this.clearListingMetrics();
-        this.loadError.set('Du hast keinen Verwaltungszugriff auf diese Marktplatzkonten.');
+        this.workspaceCache.clearContext(key);
+        this.selection.activeId.set(null);
+        this.selection.accountSnapshot.set(null);
+        this.listings.clearListingMetrics();
+        this.selection.loadError.set(
+          'Du hast keinen Verwaltungszugriff auf diese Marktplatzkonten.',
+        );
         return;
       }
+      this.workspaceCache.setConnections(key, result);
       const selected =
         result.connections.find((item) => item.connectionId === previousId) ??
         result.connections[0];
@@ -364,12 +245,23 @@ export class MarketplaceAccountStore {
             (savedId !== null && selected.connectionId === savedId) ||
             (preferredId !== undefined && selected.connectionId === preferredId),
         );
-        await this.selectConnection(selected.connectionId, false);
-      } else this.clearListingMetrics();
+        const alreadyFresh =
+          hydratedFromCache &&
+          hydratedSelectionId === selected.connectionId &&
+          this.selection.snapshot() !== null &&
+          hydratedLastSyncedAt === selected.lastSyncedAt;
+        if (!alreadyFresh) await this.selectConnection(selected.connectionId, false);
+      } else {
+        this.selection.activeId.set(null);
+        this.selection.accountSnapshot.set(null);
+        this.listings.clearListingMetrics();
+      }
     } catch (error) {
-      if (this.isCurrent(key) && revision === this.connectionsRevision) this.handleError(error);
+      if (this.selection.isCurrent(key) && revision === this.connectionsRevision)
+        this.handleError(error);
     } finally {
-      if (this.isCurrent(key) && revision === this.connectionsRevision) this.fetching.set(false);
+      if (this.selection.isCurrent(key) && revision === this.connectionsRevision)
+        this.fetching.set(false);
     }
   }
 
@@ -384,50 +276,65 @@ export class MarketplaceAccountStore {
 
   async selectConnection(connectionId: string | null, rememberSelection = true): Promise<void> {
     const connection = this.connections().find((item) => item.connectionId === connectionId);
-    const key = this.contextKey();
+    const key = this.selection.contextKey();
     if (!connection || !key || !this.canManage()) return;
-    this.clearDescriptions();
-    this.conversationPages.clear();
-    this.addressedConversation.set(null);
-    this.addressedConversationRevision++;
-    if (this.metricConnectionId !== connection.connectionId) {
-      this.clearListingMetrics();
-      this.metricConnectionId = connection.connectionId;
-    }
+    this.listings.clearDescriptions();
+    this.inbox.resetForSelection();
+    this.listings.selectConnection(connection.connectionId);
     if (this.syncConnectionId !== connectionId) {
       this.syncConnectionId = null;
       this.syncStatus.set(null);
     }
-    const revision = ++this.selectionRevision;
-    this.selectionEpoch.update((value) => value + 1);
-    this.conversationRevision++;
-    this.activeId.set(connection.connectionId);
+    const revision = ++this.selection.revision;
+    this.selection.epoch.update((value) => value + 1);
+    this.selection.activeId.set(connection.connectionId);
     if (rememberSelection) {
       this.hasExplicitConnectionSelection.set(true);
-      this.saveConnection(key, connection.connectionId);
+      this.selection.saveConnection(key, connection.connectionId);
     }
-    this.accountSnapshot.set(null);
-    this.messagePage.set(null);
-    this.conversationId.set(null);
-    this.fetchingSnapshot.set(true);
-    this.fetchingMessages.set(false);
-    this.fetchingPage.set(null);
-    this.loadError.set(null);
-    try {
-      const scope = this.scope(connection);
-      const result = await this.api.readSnapshot(scope);
-      if (this.isCurrent(key) && revision === this.selectionRevision) this.acceptSnapshot(result);
-    } catch (error) {
-      if (this.isCurrent(key) && revision === this.selectionRevision) this.handleError(error);
-    } finally {
-      if (this.isCurrent(key) && revision === this.selectionRevision)
-        this.fetchingSnapshot.set(false);
+    const cachedSnapshot = this.workspaceCache.getSnapshot(key, connection.connectionId);
+    const hasFreshCache =
+      !!cachedSnapshot &&
+      cachedSnapshot.lastSyncedAt !== null &&
+      cachedSnapshot.lastSyncedAt === connection.lastSyncedAt;
+    if (cachedSnapshot) {
+      this.listings.acceptSnapshot(cachedSnapshot.snapshot);
+      this.fetchingSnapshot.set(false);
+    } else {
+      this.selection.accountSnapshot.set(null);
+      this.fetchingSnapshot.set(true);
     }
+    this.selection.fetchingPage.set(null);
+    this.selection.loadError.set(null);
+    const scope = this.selection.scope(connection);
+    const refreshSnapshot = async () => {
+      try {
+        const result = await this.api.readSnapshot(scope);
+        if (this.selection.isCurrent(key) && revision === this.selection.revision)
+          this.listings.acceptSnapshot(result);
+      } catch (error) {
+        if (this.selection.isCurrent(key) && revision === this.selection.revision) {
+          if (
+            !hasFreshCache ||
+            (error instanceof MarketplaceApiError && error.code === 'forbidden')
+          )
+            this.handleError(error);
+        }
+      } finally {
+        if (this.selection.isCurrent(key) && revision === this.selection.revision)
+          this.fetchingSnapshot.set(false);
+      }
+    };
+    if (hasFreshCache) {
+      void refreshSnapshot();
+      return;
+    }
+    await refreshSnapshot();
   }
 
   async refreshImportedSnapshot(scope: AccountScope, lastSyncedAt: string | null): Promise<void> {
     const connection = this.selectedConnection();
-    const key = this.contextKey();
+    const key = this.selection.contextKey();
     if (
       !key ||
       !lastSyncedAt ||
@@ -448,32 +355,20 @@ export class MarketplaceAccountStore {
     ) {
       this.pendingImport.set({ scope, lastSyncedAt });
     }
-    if (
-      this.loading() ||
-      this.loadingSnapshot() ||
-      this.loadingMessages() ||
-      this.loadingPage() ||
-      this.busy() ||
-      this.backgroundFetching()
-    )
-      return;
+    if (this.accountOperationPending() || this.backgroundFetching()) return;
     await this.drainPendingImport();
   }
 
   async reloadImportedSnapshot(scope: AccountScope): Promise<boolean> {
     const connection = this.selectedConnection();
-    const selection = this.selectionRevision;
+    const selection = this.selection.revision;
     if (
       !this.canManage() ||
-      this.destroyed ||
+      this.selection.destroyed ||
       !connection ||
       connection.workspaceId !== scope.workspaceId ||
       connection.connectionId !== scope.connectionId ||
-      this.loading() ||
-      this.loadingSnapshot() ||
-      this.loadingMessages() ||
-      this.loadingPage() ||
-      this.busy() ||
+      this.accountOperationPending() ||
       this.backgroundFetching()
     )
       return false;
@@ -481,21 +376,31 @@ export class MarketplaceAccountStore {
     this.pendingImport.set({ scope, lastSyncedAt: connection.lastSyncedAt, force: true });
     await this.drainPendingImport();
     return (
-      selection === this.selectionRevision &&
-      !this.destroyed &&
-      !this.loadError() &&
+      selection === this.selection.revision &&
+      !this.selection.destroyed &&
+      !this.selection.loadError() &&
       !this.pendingImport() &&
       this.snapshot() !== previous
     );
   }
 
+  private accountOperationPending(): boolean {
+    return (
+      this.loading() ||
+      this.loadingSnapshot() ||
+      this.loadingMessages() ||
+      this.loadingPage() !== null ||
+      this.busy()
+    );
+  }
+
   private async drainPendingImport(): Promise<void> {
     const pending = this.pendingImport();
-    if (!pending || this.destroyed || this.backgroundFetching()) return;
+    if (!pending || this.selection.destroyed || this.backgroundFetching()) return;
     this.pendingImport.set(null);
     const { scope, lastSyncedAt } = pending;
     const connection = this.selectedConnection();
-    const key = this.contextKey();
+    const key = this.selection.contextKey();
     if (
       !key ||
       !connection ||
@@ -510,15 +415,15 @@ export class MarketplaceAccountStore {
       Date.parse(lastSyncedAt ?? '') <= Date.parse(connection.lastSyncedAt)
     )
       return;
-    const selection = this.selectionRevision;
+    const selection = this.selection.revision;
     const pageRevision = this.pageRevision;
-    const conversation = this.conversationId();
-    const conversationRevision = this.conversationRevision;
-    const isCurrent = () => this.isCurrent(key) && selection === this.selectionRevision;
+    const conversation = this.selectedConversationId();
+    const conversationRevision = this.inbox.revision;
+    const isCurrent = () => this.selection.isCurrent(key) && selection === this.selection.revision;
     this.backgroundFetching.set(true);
     try {
       const previous = this.snapshot();
-      let result = await this.api.readSnapshot(this.scope(connection));
+      let result = await this.api.readSnapshot(this.selection.scope(connection));
       // Bereits geladene Listenlänge behalten; die sichtbaren Karten bleiben stehen.
       for (const kind of ['publication', 'conversation', 'sale', 'activity'] as const) {
         const pageKey = snapshotPages[kind];
@@ -528,7 +433,7 @@ export class MarketplaceAccountStore {
           const cursor = result[pageKey].nextCursor!;
           if (seen.has(cursor) || seen.size >= 100) throw new MarketplaceResponseError();
           seen.add(cursor);
-          const next = await this.api.readPage(this.scope(connection), kind, cursor);
+          const next = await this.api.readPage(this.selection.scope(connection), kind, cursor);
           result = {
             ...result,
             [pageKey]: {
@@ -543,16 +448,20 @@ export class MarketplaceAccountStore {
         }
       }
       if (!isCurrent()) return;
-      if (pageRevision !== this.pageRevision || this.loadingPage()) {
-        // Nachladen während des Hintergrundabrufs zuerst abschließen und dann neu lesen.
+      if (
+        pageRevision !== this.pageRevision ||
+        this.loadingPage() ||
+        previous?.profile !== this.snapshot()?.profile
+      ) {
+        // Während des Abrufs nachgeladene Seiten oder bestätigte Profiländerungen frisch einlesen.
         const queued = this.pendingImport();
         if (!queued || Date.parse(queued.lastSyncedAt ?? '') < Date.parse(lastSyncedAt ?? ''))
           this.pendingImport.set(pending);
         return;
       }
-      this.acceptSnapshot(result);
-      this.loadError.set(null);
-      this.accountList.update((connections) =>
+      this.listings.acceptSnapshot(result);
+      this.selection.loadError.set(null);
+      this.selection.accountList.update((connections) =>
         connections.map((account) =>
           account.connectionId === scope.connectionId ? { ...account, lastSyncedAt } : account,
         ),
@@ -560,23 +469,23 @@ export class MarketplaceAccountStore {
       // Nur bereits gespeicherte Nachrichten lesen; keine Vinted-Lesebestätigung.
       if (
         conversation &&
-        conversation === this.conversationId() &&
-        conversationRevision === this.conversationRevision
+        conversation === this.selectedConversationId() &&
+        conversationRevision === this.inbox.revision
       ) {
-        const messages = await this.readConversationMessages(
-          this.scope(connection),
+        const messages = await this.inbox.readConversationMessages(
+          this.selection.scope(connection),
           conversation,
           () =>
             isCurrent() &&
-            conversation === this.conversationId() &&
-            conversationRevision === this.conversationRevision,
+            conversation === this.selectedConversationId() &&
+            conversationRevision === this.inbox.revision,
         );
         if (
           isCurrent() &&
-          conversation === this.conversationId() &&
-          conversationRevision === this.conversationRevision
+          conversation === this.selectedConversationId() &&
+          conversationRevision === this.inbox.revision
         )
-          this.acceptConversationMessages(conversation, messages);
+          this.inbox.acceptConversationMessages(conversation, messages);
       }
     } catch (error) {
       if (isCurrent()) this.handleError(error);
@@ -587,9 +496,9 @@ export class MarketplaceAccountStore {
 
   private async checkLatestImport(force = false): Promise<void> {
     const connection = this.selectedConnection();
-    const key = this.contextKey();
-    const selection = this.selectionRevision;
-    if (!key || !connection || !this.canManage() || this.destroyed) return;
+    const key = this.selection.contextKey();
+    const selection = this.selection.revision;
+    if (!key || !connection || !this.canManage() || this.selection.destroyed) return;
     if (this.checkingImport) {
       this.forceImportCheck ||= force;
       return;
@@ -597,7 +506,7 @@ export class MarketplaceAccountStore {
     this.checkingImport = true;
     try {
       const result = await this.api.listConnections(connection.workspaceId);
-      if (!this.isCurrent(key) || selection !== this.selectionRevision) return;
+      if (!this.selection.isCurrent(key) || selection !== this.selection.revision) return;
       if (!result.canManage) throw new MarketplaceApiError('forbidden');
       const latest = result.connections.find(
         (account) => account.connectionId === connection.connectionId,
@@ -606,7 +515,7 @@ export class MarketplaceAccountStore {
         await this.reloadConnections();
         return;
       }
-      this.accountList.update((accounts) =>
+      this.selection.accountList.update((accounts) =>
         result.connections.map((account) =>
           account.connectionId === latest.connectionId
             ? {
@@ -620,23 +529,16 @@ export class MarketplaceAccountStore {
       );
       if (force) {
         this.pendingImport.set({
-          scope: this.scope(latest),
+          scope: this.selection.scope(latest),
           lastSyncedAt: latest.lastSyncedAt,
           force: true,
         });
-        if (
-          !this.loading() &&
-          !this.loadingSnapshot() &&
-          !this.loadingMessages() &&
-          !this.loadingPage() &&
-          !this.busy()
-        )
-          await this.drainPendingImport();
+        if (!this.accountOperationPending()) await this.drainPendingImport();
       } else await this.refreshImportedSnapshot(latest, latest.lastSyncedAt);
     } catch (error) {
       if (
-        this.isCurrent(key) &&
-        selection === this.selectionRevision &&
+        this.selection.isCurrent(key) &&
+        selection === this.selection.revision &&
         error instanceof MarketplaceApiError &&
         error.code === 'forbidden'
       )
@@ -650,231 +552,44 @@ export class MarketplaceAccountStore {
     }
   }
 
-  async refreshCloudConversation(
-    id: string,
-    isCurrent: () => boolean,
-  ): Promise<
-    | { status: 'success'; observedAt: string }
-    | { status: 'failed'; error: string }
-    | { status: 'cancelled' }
-  > {
+  refreshInbox(): void {
     const connection = this.selectedConnection();
-    const key = this.contextKey();
-    const selection = this.selectionRevision;
-    const token = this.auth.session()?.access_token;
-    const valid = () =>
-      !!key &&
-      this.isCurrent(key) &&
-      selection === this.selectionRevision &&
-      this.canManage() &&
-      this.selectedConnection()?.executionMode === 'cloud' &&
-      this.selectedConnection()?.status === 'connected' &&
-      this.selectedConnection()?.externalAccountId === connection?.externalAccountId &&
-      this.selectedConversationId() === id &&
-      isCurrent();
-    if (
-      !connection ||
-      connection.executionMode !== 'cloud' ||
-      connection.status !== 'connected' ||
-      !token ||
-      !valid() ||
-      !this.storedConversation(id)
-    )
-      return { status: 'cancelled' };
-    try {
-      const observedAt = await this.browserApi.readConversation(this.scope(connection), id, token);
-      if (!valid()) return { status: 'cancelled' };
-      await this.checkLatestImport(true);
-      if (valid() && !this.snapshot()?.conversations.items.some((entry) => entry.id === id))
-        await this.readStoredConversation(id, true);
-      if (!valid()) return { status: 'cancelled' };
-      return { status: 'success', observedAt };
-    } catch (error) {
-      return valid()
-        ? {
-            status: 'failed',
-            error:
-              error instanceof Error
-                ? error.message
-                : 'Das Gespräch konnte nicht aktualisiert werden.',
-          }
-        : { status: 'cancelled' };
-    }
-  }
-
-  async markConversationRead(
-    id: string,
-    observedAt: string,
-    isCurrent: () => boolean,
-  ): Promise<void> {
-    const connection = this.selectedConnection();
-    const key = this.contextKey();
-    const selection = this.selectionRevision;
-    const entry = this.storedConversation(id);
-    const version = entry?.readVersion;
-    const valid = () =>
-      !!key &&
-      this.isCurrent(key) &&
-      selection === this.selectionRevision &&
-      this.selectedConversationId() === id &&
-      isCurrent();
-    if (
-      !connection ||
-      !version ||
-      !entry?.detailCheckedAt ||
-      Date.parse(entry.detailCheckedAt) < Date.parse(observedAt) ||
-      !this.messages() ||
-      this.error() ||
-      !valid()
-    )
-      return;
-    try {
-      const marked = await this.api.markConversationRead(
-        this.scope(connection),
-        id,
-        version,
-        observedAt,
-      );
-      if (!marked || !valid()) return;
-      this.addressedConversation.update((item) =>
-        item?.id === id && item.readVersion === version ? { ...item, unread: false } : item,
-      );
-      this.accountSnapshot.update((snapshot) =>
-        snapshot
-          ? {
-              ...snapshot,
-              conversations: {
-                ...snapshot.conversations,
-                items: snapshot.conversations.items.map((item) =>
-                  item.id === id && item.readVersion === version
-                    ? { ...item, unread: false }
-                    : item,
-                ),
-              },
-            }
-          : snapshot,
-      );
-    } catch (error) {
-      if (valid()) this.handleError(error);
-    }
-  }
-
-  private storedConversation(id: string): MarketplaceEntry | null {
-    const account = this.selectedConnection();
-    const addressed = this.addressedConversation();
-    return (
-      this.snapshot()?.conversations.items.find((item) => item.id === id) ??
-      (addressed?.id === id &&
-      addressed.workspaceId === account?.workspaceId &&
-      addressed.connectionId === account.connectionId
-        ? addressed
-        : null)
-    );
-  }
-
-  async readStoredConversation(id: string, refresh = false): Promise<MarketplaceEntry | null> {
-    const account = this.selectedConnection();
-    const key = this.contextKey();
-    const selection = this.selectionRevision;
-    if (!account || !key || !this.canManage()) return null;
-    const known = this.storedConversation(id);
-    if (known && !refresh) return known;
-    const revision = ++this.addressedConversationRevision;
-    try {
-      const page = await this.api.readVintedList({
-        ...this.scope(account),
-        kind: 'conversation',
-        entryId: id,
-      });
-      if (
-        !this.isCurrent(key) ||
-        selection !== this.selectionRevision ||
-        revision !== this.addressedConversationRevision
-      )
-        return null;
-      const entry = page.items.find((item) => item.id === id) ?? null;
-      this.addressedConversation.set(entry);
-      return entry;
-    } catch {
-      return null;
-    }
-  }
-
-  async openConversation(id: string): Promise<void> {
-    const connection = this.selectedConnection();
-    const key = this.contextKey();
-    const alreadySelected = this.conversationId() === id;
-    if (
-      !key ||
-      !connection ||
-      !this.canManage() ||
-      (!alreadySelected && !this.storedConversation(id))
-    )
-      return;
-    const revision = ++this.conversationRevision;
-    const selection = this.selectionRevision;
-    if (this.fetchingPage() === 'message') this.fetchingPage.set(null);
-    this.conversationId.set(id);
-    if (!alreadySelected) this.messagePage.set(this.conversationPages.get(id) ?? null);
-    this.fetchingMessages.set(true);
-    this.loadError.set(null);
-    try {
-      const result = await this.readConversationMessages(
-        this.scope(connection),
-        id,
-        () =>
-          this.isCurrent(key) &&
-          revision === this.conversationRevision &&
-          selection === this.selectionRevision,
-      );
-      if (
-        this.isCurrent(key) &&
-        revision === this.conversationRevision &&
-        selection === this.selectionRevision
-      )
-        this.acceptConversationMessages(id, result);
-    } catch (error) {
-      if (
-        this.isCurrent(key) &&
-        revision === this.conversationRevision &&
-        selection === this.selectionRevision
-      )
-        this.handleError(error);
-    } finally {
-      if (
-        this.isCurrent(key) &&
-        revision === this.conversationRevision &&
-        selection === this.selectionRevision
-      )
-        this.fetchingMessages.set(false);
-    }
+    if (!connection || !this.canManage()) return;
+    this.pendingImport.update((pending) => ({
+      scope: this.selection.scope(connection),
+      lastSyncedAt:
+        pending?.scope.connectionId === connection.connectionId
+          ? pending.lastSyncedAt
+          : connection.lastSyncedAt,
+      force: true,
+    }));
   }
 
   async loadMore(kind: MarketplaceEntryKind): Promise<void> {
     const connection = this.selectedConnection();
-    const key = this.contextKey();
+    const key = this.selection.contextKey();
     const data = this.snapshot();
     const page = kind === 'message' ? this.messages() : data?.[snapshotPages[kind]];
     if (!key || !connection || !page?.nextCursor || this.loadingPage()) return;
-    const selection = this.selectionRevision;
-    const conversation = this.conversationRevision;
+    const selection = this.selection.revision;
+    const conversation = this.inbox.revision;
     this.pageRevision++;
-    this.fetchingPage.set(kind);
-    this.loadError.set(null);
+    this.selection.fetchingPage.set(kind);
+    this.selection.loadError.set(null);
     try {
       const result =
         kind === 'message'
           ? await this.api.readPage(
-              this.scope(connection),
+              this.selection.scope(connection),
               kind,
               page.nextCursor,
               this.selectedConversationId(),
             )
-          : await this.api.readPage(this.scope(connection), kind, page.nextCursor);
+          : await this.api.readPage(this.selection.scope(connection), kind, page.nextCursor);
       if (
-        !this.isCurrent(key) ||
-        selection !== this.selectionRevision ||
-        (kind === 'message' && conversation !== this.conversationRevision)
+        !this.selection.isCurrent(key) ||
+        selection !== this.selection.revision ||
+        (kind === 'message' && conversation !== this.inbox.revision)
       )
         return;
       const items = [
@@ -883,16 +598,16 @@ export class MarketplaceAccountStore {
       const combined = { ...result, items };
       if (kind === 'message') {
         const conversationId = this.selectedConversationId();
-        if (conversationId) this.acceptConversationMessages(conversationId, combined);
+        if (conversationId) this.inbox.acceptConversationMessages(conversationId, combined);
       } else {
-        if (kind === 'publication') this.observeListingMetrics(result.items);
-        this.accountSnapshot.update((value) =>
+        if (kind === 'publication') this.listings.observeListingMetrics(result.items);
+        this.selection.accountSnapshot.update((value) =>
           value
             ? {
                 ...value,
                 [snapshotPages[kind]]:
                   kind === 'publication'
-                    ? this.withoutConfirmedDeletions(value.connectionId, combined, false)
+                    ? this.listings.withoutConfirmedDeletions(value.connectionId, combined, false)
                     : combined,
               }
             : value,
@@ -900,35 +615,28 @@ export class MarketplaceAccountStore {
       }
     } catch (error) {
       if (
-        this.isCurrent(key) &&
-        selection === this.selectionRevision &&
-        (kind !== 'message' || conversation === this.conversationRevision)
+        this.selection.isCurrent(key) &&
+        selection === this.selection.revision &&
+        (kind !== 'message' || conversation === this.inbox.revision)
       )
         this.handleError(error);
     } finally {
       if (
-        this.isCurrent(key) &&
-        selection === this.selectionRevision &&
-        (kind !== 'message' || conversation === this.conversationRevision)
+        this.selection.isCurrent(key) &&
+        selection === this.selection.revision &&
+        (kind !== 'message' || conversation === this.inbox.revision)
       )
-        this.fetchingPage.set(null);
+        this.selection.fetchingPage.set(null);
     }
   }
 
-  clearConversation(): void {
-    if (this.fetchingPage() === 'message') this.fetchingPage.set(null);
-    this.conversationRevision++;
-    this.conversationId.set(null);
-    this.messagePage.set(null);
-    this.fetchingMessages.set(false);
-  }
   clearMutationError(): void {
     this.writeError.set(null);
   }
 
   async createConnection(name: string): Promise<string | null> {
     if (!this.remainingSlots()) {
-      this.writeError.set('Du kannst höchstens zehn Vinted-Konten pro Workspace hinzufügen.');
+      this.writeError.set('Du kannst höchstens zehn Vinted-Konten pro Flipbase-Konto hinzufügen.');
       return null;
     }
     const workspaceId = this.workspace.currentWorkspace()?.id;
@@ -940,8 +648,9 @@ export class MarketplaceAccountStore {
     });
     return created && this.canManage() ? connectionId : null;
   }
+
   async reorderConnections(connectionIds: readonly string[]): Promise<boolean> {
-    const key = this.contextKey();
+    const key = this.selection.contextKey();
     const workspaceId = this.workspace.currentWorkspace()?.id;
     if (!key || !workspaceId || this.loading()) return false;
     const orderedIds = [...connectionIds];
@@ -959,47 +668,56 @@ export class MarketplaceAccountStore {
     let isConfirmed = false;
     const saved = await this.mutate(async () => {
       await this.api.reorderConnections(workspaceId, orderedIds);
-      if (!this.isCurrent(key) || !this.canManage() || initialRevision !== this.connectionsRevision)
+      if (
+        !this.selection.isCurrent(key) ||
+        !this.canManage() ||
+        initialRevision !== this.connectionsRevision
+      )
         return undefined;
       const revision = ++this.connectionsRevision;
       const result = await this.api.listConnections(workspaceId);
-      if (!this.isCurrent(key) || revision !== this.connectionsRevision) return undefined;
+      if (!this.selection.isCurrent(key) || revision !== this.connectionsRevision) return undefined;
       if (!result.canManage) throw new MarketplaceApiError('forbidden');
       // Die bestätigte Metadatenreihenfolge verändert weder Auswahl noch geöffnete Kontodaten.
-      this.accountList.set(result.connections);
+      this.selection.accountList.set(result.connections);
+      this.workspaceCache.setConnections(key, result);
       isConfirmed = true;
       return undefined;
     }, false);
     return saved && isConfirmed;
   }
+
   async renameConnection(id: string, name: string): Promise<boolean> {
     const connection = this.connections().find((item) => item.connectionId === id);
     if (!connection || !this.validName(name)) return false;
-    const scope = this.scope(connection);
+    const scope = this.selection.scope(connection);
     return this.mutate(async () => {
       await this.api.renameConnection(scope, name.trim());
       return undefined;
     });
   }
+
   async setPaused(id: string, paused: boolean): Promise<boolean> {
     const connection = this.connections().find((item) => item.connectionId === id);
     if (!connection || connection.status === 'blocked') return false;
-    const scope = this.scope(connection);
+    const scope = this.selection.scope(connection);
     return this.mutate(async () => {
       await this.api.setPaused(scope, paused);
       return undefined;
     });
   }
+
   async deleteConnection(id: string): Promise<boolean> {
     const connection = this.connections().find((item) => item.connectionId === id);
     const token = this.auth.session()?.access_token;
     if (!connection || !token) return false;
-    const scope = this.scope(connection);
+    const scope = this.selection.scope(connection);
     return this.mutate(async () => {
       await this.browserApi.deleteConnection(scope, token);
       return undefined;
     });
   }
+
   async syncSelectedConnection(): Promise<boolean> {
     const connection = this.selectedConnection();
     const token = this.auth.session()?.access_token;
@@ -1011,12 +729,12 @@ export class MarketplaceAccountStore {
       this.busy()
     )
       return false;
-    const scope = this.scope(connection);
+    const scope = this.selection.scope(connection);
     this.syncConnectionId = connection.connectionId;
     this.syncStatus.set(null);
     const completed = await this.mutate(async () => {
       await this.browserApi.syncConnection(scope, token, (progress) => {
-        if (this.syncConnectionId === connection.connectionId && this.contextKey())
+        if (this.syncConnectionId === connection.connectionId && this.selection.contextKey())
           this.syncStatus.set(progress);
       });
       return this.selectedConnection()?.connectionId ?? connection.connectionId;
@@ -1025,647 +743,63 @@ export class MarketplaceAccountStore {
       await this.checkLatestImport(true);
     return completed;
   }
-  async readPublication(connectionId: string, entryId: string): Promise<MarketplaceEntry | null> {
-    const connection = this.selectedConnection();
-    const key = this.contextKey();
-    const selection = this.selectionRevision;
-    if (!key || !this.canManage() || connection?.connectionId !== connectionId) return null;
-    const known = this.snapshot()?.publications.items.find((entry) => entry.id === entryId);
-    if (known) return known;
-    let entry: MarketplaceEntry | null;
-    try {
-      entry = await this.api.readPublication(this.scope(connection), entryId);
-    } catch (error) {
-      if (this.isCurrent(key) && selection === this.selectionRevision) this.handleError(error);
-      throw error;
-    }
-    if (!this.isCurrent(key) || selection !== this.selectionRevision) return null;
-    if (
-      entry &&
-      entry.connectionId === connectionId &&
-      entry.workspaceId === connection.workspaceId
-    ) {
-      this.rememberStoredDescription(entry);
-      this.observeListingMetrics([entry]);
-      return entry;
-    }
-    return null;
-  }
-
-  /** Liest nach der Bestätigung nur die gespeicherte Inseratzeile des gewählten Kontos. */
-  async refreshStoredPublication(scope: AccountScope, entryId: string): Promise<void> {
-    const key = this.contextKey();
-    const connection = this.selectedConnection();
-    const selection = this.selectionRevision;
-    if (
-      !key ||
-      !this.canManage() ||
-      connection?.connectionId !== scope.connectionId ||
-      connection.workspaceId !== scope.workspaceId
-    )
-      return;
-    const requestKey = JSON.stringify([key, selection, entryId]);
-    const running = this.publicationRefreshes.get(requestKey);
-    if (running) return running;
-    const request = this.api
-      .readPublication(this.scope(connection), entryId)
-      .then((entry) => {
-        if (
-          !entry ||
-          entry.id !== entryId ||
-          entry.workspaceId !== scope.workspaceId ||
-          entry.connectionId !== scope.connectionId ||
-          !this.isCurrent(key) ||
-          selection !== this.selectionRevision ||
-          !this.canManage()
-        )
-          return;
-        this.replaceStoredPublication(entry);
-      })
-      .catch(() => {
-        // Ein Lesefehler ändert die bereits bestätigte Aktion bei Vinted nicht.
-      });
-    this.publicationRefreshes.set(requestKey, request);
-    try {
-      await request;
-    } finally {
-      this.publicationRefreshes.delete(requestKey);
-    }
-  }
-
-  /** Übernimmt eine bereits gelesene Zeile auch im Snapshot des ausgewählten Kontos. */
-  replaceStoredPublication(entry: MarketplaceEntry): void {
-    const account = this.selectedConnection();
-    if (
-      !this.canManage() ||
-      account?.connectionId !== entry.connectionId ||
-      account.workspaceId !== entry.workspaceId
-    )
-      return;
-    this.rememberStoredDescription(entry);
-    this.observeListingMetrics([entry]);
-    this.accountSnapshot.update((snapshot) => {
-      if (!snapshot?.publications.items.some((item) => item.id === entry.id)) return snapshot;
-      return {
-        ...snapshot,
-        publications: {
-          ...snapshot.publications,
-          items: snapshot.publications.items.map((item) => (item.id === entry.id ? entry : item)),
-        },
-      };
-    });
-  }
 
   async refreshLocalConnection(
     scope: AccountScope,
     preserveConversation = false,
   ): Promise<MarketplaceConnection | null> {
-    const key = this.contextKey();
+    const key = this.selection.contextKey();
     if (!key || !this.canManage() || this.workspace.currentWorkspace()?.id !== scope.workspaceId)
       return null;
     const result = await this.api.listConnections(scope.workspaceId);
-    if (!this.isCurrent(key)) return null;
+    if (!this.selection.isCurrent(key)) return null;
     if (!result.canManage) {
       this.handleError(new MarketplaceApiError('forbidden'));
       return null;
     }
-    this.accountList.set(result.connections);
+    this.selection.accountList.set(result.connections);
+    this.workspaceCache.setConnections(key, result);
     const connection =
       result.connections.find((account) => account.connectionId === scope.connectionId) ?? null;
-    if (connection && this.activeId() === scope.connectionId) {
+    if (connection && this.selection.activeId() === scope.connectionId) {
       if (preserveConversation) {
         this.pendingImport.set({ scope, lastSyncedAt: connection.lastSyncedAt, force: true });
-        if (
-          !this.loading() &&
-          !this.loadingSnapshot() &&
-          !this.loadingMessages() &&
-          !this.loadingPage() &&
-          !this.busy() &&
-          !this.backgroundFetching()
-        )
+        if (!this.accountOperationPending() && !this.backgroundFetching())
           await this.drainPendingImport();
       } else await this.selectConnection(scope.connectionId);
     }
-    return this.isCurrent(key) ? connection : null;
+    return this.selection.isCurrent(key) ? connection : null;
   }
 
-  cachedListingDescription(
-    connectionId: string,
-    entry: MarketplaceEntry,
-  ): VintedListingDescription | null {
-    const connection = this.selectedConnection();
-    if (
-      !this.canManage() ||
-      connection?.connectionId !== connectionId ||
-      entry.connectionId !== connectionId ||
-      entry.workspaceId !== connection.workspaceId
-    )
-      return null;
-    return this.rememberStoredDescription(entry);
-  }
-
-  async readListingDescription(
-    connectionId: string,
-    entryId: string,
-  ): Promise<VintedListingDescription> {
-    const connection = this.selectedConnection();
-    const key = this.contextKey();
-    const selection = this.selectionRevision;
-    if (!key || !this.canManage() || connection?.connectionId !== connectionId)
-      throw new Error('Wähle zuerst das Vinted-Konto aus.');
-    const cached = this.descriptions.get(entryId);
-    if (cached) {
-      this.cacheDescription(entryId, cached);
-      return cached;
-    }
-    const known = this.snapshot()?.publications.items.find((entry) => entry.id === entryId);
-    if (known && (known.textState === 'loaded' || known.text !== null)) {
-      return this.rememberStoredDescription(known)!;
-    }
-    const running = this.descriptionRequests.get(entryId);
-    if (running) return running;
-    const token = this.auth.session()?.access_token;
-    if (connection.status !== 'connected' || !token)
-      throw new Error('Verbinde Dein Vinted-Konto, um die Beschreibung zu laden.');
-    if (connection.executionMode === 'local')
-      throw new Error(
-        'Übernimm die Inserate über die lokale Erweiterung, um die Beschreibung zu laden.',
-      );
-    const request = this.browserApi
-      .readListingData(this.scope(connection), entryId, token)
-      .then((read) => {
-        if (!this.isCurrent(key) || selection !== this.selectionRevision)
-          throw new Error('Die Kontoauswahl hat sich geändert.');
-        // Eine inzwischen bestätigte Bearbeitung hat Vorrang vor diesem früher begonnenen Lesen.
-        const current = this.descriptions.get(entryId);
-        if (current && current.cacheState !== 'stored') {
-          this.cacheDescription(entryId, current);
-          return current;
-        }
-        const result: VintedListingDescription = {
-          description: read.fields.description,
-          cacheState: read.cacheState,
-        };
-        this.cacheDescription(entryId, result);
-        return result;
-      });
-    this.descriptionRequests.set(entryId, request);
-    try {
-      return await request;
-    } finally {
-      if (this.descriptionRequests.get(entryId) === request)
-        this.descriptionRequests.delete(entryId);
-    }
-  }
-
-  consumeListingMetricChanges(entryIds: readonly string[]): VintedListingMetricChanges {
-    const changes = this.listingMetricChanges();
-    const result: Record<string, VintedListingMetricChange> = {};
-    for (const id of entryIds) {
-      const change = changes[id];
-      if (!change || this.displayedMetricObservations.get(id) === change.observedAt) continue;
-      this.displayedMetricObservations.set(id, change.observedAt);
-      result[id] = change;
-    }
-    return result;
-  }
-  /** Entfernt die Lesekopie erst nach bestätigter Löschung beim Anbieter. */
-  async deleteListing(connectionId: string, entryId: string): Promise<void> {
-    const key = this.contextKey();
-    const selection = this.selectionRevision;
-    const connection = this.selectedConnection();
-    const token = this.auth.session()?.access_token;
-    if (
-      !key ||
-      !this.isCurrent(key) ||
-      !this.canManage() ||
-      connection?.executionMode !== 'cloud' ||
-      connection.connectionId !== connectionId ||
-      connection.status !== 'connected' ||
-      !token
-    )
-      throw new Error('Wähle zuerst das verbundene Vinted-Konto aus.');
-    if (!this.accountSnapshot()?.publications.items.some((entry) => entry.id === entryId)) {
-      const entry = await this.api.readPublication(this.scope(connection), entryId);
-      if (
-        !entry ||
-        entry.connectionId !== connectionId ||
-        entry.workspaceId !== connection.workspaceId ||
-        !this.isCurrent(key) ||
-        selection !== this.selectionRevision
-      )
-        throw new Error('Das Inserat ist in diesem Vinted-Konto nicht verfügbar.');
-    }
-    await this.browserApi.deleteListing(this.scope(connection), entryId, token);
-    this.rememberDeletion(connectionId, entryId);
-    this.vintedListFirstPages.clear();
-    if (!this.isCurrent(key) || selection !== this.selectionRevision)
-      throw new Error('Die Kontoauswahl hat sich geändert. Prüfe die Löschung bei Vinted.');
-    this.accountSnapshot.update((value) =>
-      value && value.connectionId === connectionId
-        ? {
-            ...value,
-            publications: {
-              ...value.publications,
-              total: Math.max(0, value.publications.total - 1),
-              items: value.publications.items.filter((entry) => entry.id !== entryId),
-            },
-          }
-        : value,
-    );
-  }
-
-  /** Liest den vollständigen Vinted-Stand eines eigenen Inserats als Grundlage einer Bearbeitung. */
-  async readListingContent(
-    connectionId: string,
-    entryId: string,
-  ): Promise<VintedListingCurrentContent> {
-    const key = this.contextKey();
-    const selection = this.selectionRevision;
-    const connection = this.selectedConnection();
-    const token = this.auth.session()?.access_token;
-    // Der Beschreibungsabruf nutzt denselben exklusiven Browser. Die Maske ist bereits offen;
-    // nur der Hintergrundabruf wartet, damit sich die beiden Anfragen nicht gegenseitig ablehnen.
-    await this.descriptionRequests.get(entryId)?.catch(() => undefined);
-    if (
-      !key ||
-      !this.isCurrent(key) ||
-      selection !== this.selectionRevision ||
-      !this.canManage() ||
-      connection?.executionMode === 'local' ||
-      connection?.connectionId !== connectionId ||
-      connection.status !== 'connected' ||
-      !connection.externalAccountId ||
-      !token
-    )
-      throw new Error('Wähle zuerst das verbundene Vinted-Konto aus.');
-    const running = this.contentRequests.get(entryId);
-    if (running) return running;
-    const request = this.browserApi
-      .readListingContent(this.scope(connection), entryId, connection.externalAccountId, token)
-      .then((listing) => {
-        if (!this.isCurrent(key) || selection !== this.selectionRevision)
-          throw new Error('Die Kontoauswahl hat sich geändert.');
-        return listing;
-      });
-    this.contentRequests.set(entryId, request);
-    try {
-      return await request;
-    } finally {
-      if (this.contentRequests.get(entryId) === request) this.contentRequests.delete(entryId);
-    }
-  }
-
-  /** Speichert geänderte Angaben bei Vinted; die Lesekopie folgt erst nach der Bestätigung. */
-  async saveListingIntent(
-    connectionId: string,
-    entryId: string,
-    intent: VintedListingEditIntent,
-  ): Promise<void> {
-    const connection = this.selectedConnection();
-    const token = this.auth.session()?.access_token;
-    const key = this.contextKey(),
-      selection = this.selectionRevision;
-    if (
-      !key ||
-      !this.canManage() ||
-      connection?.connectionId !== connectionId ||
-      connection.executionMode !== 'cloud' ||
-      connection.status !== 'connected' ||
-      !token
-    )
-      throw new Error('Wähle zuerst das verbundene Vinted-Konto aus.');
-    await this.browserApi.saveListingIntent(this.scope(connection), entryId, intent, token);
-    if (this.isCurrent(key) && selection === this.selectionRevision)
-      await this.refreshStoredPublication(this.scope(connection), entryId);
-  }
-
-  /** Speichert geänderte Angaben bei Vinted; die Lesekopie folgt erst nach der Bestätigung. */
-  async saveListingContent(
-    connectionId: string,
-    entryId: string,
-    base: VintedListingContent,
-    content: VintedListingContent,
-    photos?: VintedListingPhotoArrangement,
-  ): Promise<void> {
-    const key = this.contextKey();
-    const selection = this.selectionRevision;
-    const connection = this.selectedConnection();
-    const token = this.auth.session()?.access_token;
-    if (
-      !this.canManage() ||
-      connection?.executionMode === 'local' ||
-      connection?.connectionId !== connectionId ||
-      connection.status !== 'connected' ||
-      !token
-    )
-      throw new Error('Wähle zuerst das verbundene Vinted-Konto aus.');
-    await this.browserApi.saveListingContent(
-      this.scope(connection),
-      entryId,
-      base,
-      content,
-      token,
-      photos,
-    );
-    if (!key || !this.isCurrent(key) || selection !== this.selectionRevision)
-      throw new Error('Die Kontoauswahl hat sich geändert. Prüfe die Änderung bei Vinted.');
-    this.cacheDescription(entryId, { description: content.description, cacheState: 'unconfirmed' });
-    this.accountSnapshot.update((value) =>
-      value && value.connectionId === connectionId
-        ? {
-            ...value,
-            publications: {
-              ...value.publications,
-              items: value.publications.items.map((entry) => {
-                if (entry.id !== entryId) return entry;
-                // Wie in der Datenbank: Ohne lesbare Größe bleibt bei gleicher Kategorie die bisherige.
-                const keepSize =
-                  content.sizeId === null &&
-                  !content.sizeLabel &&
-                  entry.listingContent?.categoryId === content.categoryId;
-                const saved = keepSize
-                  ? {
-                      ...content,
-                      sizeId: entry.listingContent?.sizeId ?? null,
-                      sizeLabel: entry.listingContent?.sizeLabel ?? '',
-                    }
-                  : content;
-                return {
-                  ...entry,
-                  listingContent: saved,
-                  title: content.title,
-                  text: content.description,
-                  textState: 'loaded' as const,
-                  price: (content.priceCents ?? 0) / 100,
-                  brand: content.brandLabel || null,
-                  size: saved.sizeLabel || (keepSize ? entry.size : null),
-                  status: content.conditionLabel || entry.status,
-                  ...(photos
-                    ? {
-                        providerImageUrls: [...photos.desired],
-                        imageUrl: photos.desired[0] ?? null,
-                        imageUrls: [...photos.desired],
-                      }
-                    : {}),
-                };
-              }),
-            },
-          }
-        : value,
-    );
-  }
-
-  async readListingEdit(connectionId: string, entryId: string): Promise<VintedListingEditFields> {
-    const key = this.contextKey();
-    const selection = this.selectionRevision;
-    const connection = this.selectedConnection();
-    const token = this.auth.session()?.access_token;
-    if (
-      !this.canManage() ||
-      connection?.executionMode === 'local' ||
-      connection?.connectionId !== connectionId ||
-      connection.status !== 'connected' ||
-      !token
-    )
-      throw new Error('Wähle zuerst das verbundene Vinted-Konto aus.');
-    const fields = await this.browserApi.readListingEdit(this.scope(connection), entryId, token);
-    if (!key || !this.isCurrent(key) || selection !== this.selectionRevision)
-      throw new Error('Die Kontoauswahl hat sich geändert.');
-    return fields;
-  }
-  /** Ändert ausschließlich den bestätigten Preis; Titel und Beschreibung liest der Anbieter neu. */
-  async saveListingPrice(
-    connectionId: string,
-    entryId: string,
-    expectedPriceCents: number,
-    priceCents: number,
-  ): Promise<void> {
-    const key = this.contextKey();
-    const selection = this.selectionRevision;
-    const connection = this.selectedConnection();
-    const token = this.auth.session()?.access_token;
-    await this.descriptionRequests.get(entryId)?.catch(() => undefined);
-    await this.contentRequests.get(entryId)?.catch(() => undefined);
-    if (
-      !key ||
-      !this.isCurrent(key) ||
-      selection !== this.selectionRevision ||
-      !this.canManage() ||
-      connection?.executionMode === 'local' ||
-      connection?.connectionId !== connectionId ||
-      connection.status !== 'connected' ||
-      !token
-    )
-      throw new Error('Wähle zuerst das verbundene Vinted-Konto aus.');
-    try {
-      await this.browserApi.saveListingPrice(
-        this.scope(connection),
-        entryId,
-        expectedPriceCents,
-        priceCents,
-        token,
-      );
-    } catch (error) {
-      if (
-        error instanceof VintedListingPriceChangedError &&
-        this.isCurrent(key) &&
-        selection === this.selectionRevision
-      )
-        this.updateListingPriceSnapshot(connectionId, entryId, error.priceCents);
-      throw error;
-    }
-    if (!key || !this.isCurrent(key) || selection !== this.selectionRevision)
-      throw new Error('Die Kontoauswahl hat sich geändert. Prüfe die Änderung bei Vinted.');
-    this.updateListingPriceSnapshot(connectionId, entryId, priceCents);
-  }
-  private updateListingPriceSnapshot(
-    connectionId: string,
-    entryId: string,
-    priceCents: number,
-  ): void {
-    this.accountSnapshot.update((snapshot) =>
-      snapshot?.connectionId === connectionId
-        ? {
-            ...snapshot,
-            publications: {
-              ...snapshot.publications,
-              items: snapshot.publications.items.map((entry) =>
-                entry.id === entryId ? { ...entry, price: priceCents / 100 } : entry,
-              ),
-            },
-          }
-        : snapshot,
-    );
-  }
-
-  async saveListingEdit(
-    connectionId: string,
-    entryId: string,
-    fields: VintedListingEditFields,
-  ): Promise<void> {
-    const key = this.contextKey();
-    const selection = this.selectionRevision;
-    const connection = this.selectedConnection();
-    const token = this.auth.session()?.access_token;
-    if (
-      !this.canManage() ||
-      connection?.executionMode === 'local' ||
-      connection?.connectionId !== connectionId ||
-      connection.status !== 'connected' ||
-      !token
-    )
-      throw new Error('Wähle zuerst das verbundene Vinted-Konto aus.');
-    await this.browserApi.saveListingEdit(this.scope(connection), entryId, fields, token);
-    if (!key || !this.isCurrent(key) || selection !== this.selectionRevision)
-      throw new Error('Die Kontoauswahl hat sich geändert. Prüfe die Änderung bei Vinted.');
-    this.cacheDescription(entryId, { description: fields.description, cacheState: 'unconfirmed' });
-    this.accountSnapshot.update((value) =>
-      value && value.connectionId === connectionId
-        ? {
-            ...value,
-            publications: {
-              ...value.publications,
-              items: value.publications.items.map((entry) =>
-                entry.id === entryId
-                  ? {
-                      ...entry,
-                      title: fields.title,
-                      text: fields.description,
-                      textState: 'loaded',
-                      price: Number(fields.price.replace(',', '.')),
-                    }
-                  : entry,
-              ),
-            },
-          }
-        : value,
-    );
-  }
-  async readProfileAbout(connectionId: string): Promise<string> {
-    const connection = this.selectedConnection();
-    const token = this.auth.session()?.access_token;
-    if (
-      !this.canManage() ||
-      connection?.executionMode === 'local' ||
-      connection?.connectionId !== connectionId ||
-      connection.status !== 'connected' ||
-      !token
-    )
-      throw new Error('Wähle zuerst das verbundene Vinted-Konto aus.');
-    return this.browserApi.readProfileAbout(this.scope(connection), token);
-  }
-
-  private profileAccess(connectionId: string) {
-    const connection = this.selectedConnection(),
-      token = this.auth.session()?.access_token;
-    if (
-      !this.canManage() ||
-      !connection ||
-      connection.executionMode === 'local' ||
-      connection.connectionId !== connectionId ||
-      connection.status !== 'connected' ||
-      !token
-    )
-      throw new Error('Wähle zuerst das verbundene Vinted-Konto aus.');
-    return { connection, token };
-  }
-
-  async readProfileDetails(connectionId: string) {
-    const { connection, token } = this.profileAccess(connectionId);
-    return this.browserApi.readProfileDetails(this.scope(connection), token);
-  }
-
-  async searchProfileCities(connectionId: string, query: string) {
-    const { connection, token } = this.profileAccess(connectionId);
-    return this.browserApi.searchProfileCities(this.scope(connection), query, token);
-  }
-
-  async saveProfileDetails(
-    connectionId: string,
-    changes: VintedProfileChanges,
-    expected: VintedProfileDetails,
-  ) {
-    const { connection, token } = this.profileAccess(connectionId);
-    const key = this.contextKey(),
-      selection = this.selectionRevision;
-    const result = await this.browserApi.saveProfileDetails(
-      this.scope(connection),
-      changes,
-      expected,
-      token,
-    );
-    if (!key || !this.isCurrent(key) || selection !== this.selectionRevision) return result;
-    this.accountSnapshot.update((snapshot) =>
-      snapshot?.connectionId === connectionId &&
-      snapshot.workspaceId === connection.workspaceId &&
-      snapshot.profile
-        ? {
-            ...snapshot,
-            profile: {
-              ...snapshot.profile,
-              bio: result.profile.about,
-              bioState: 'loaded',
-              location: result.profile.showCity ? result.profile.city : null,
-              imageUrl: result.profile.imageUrl,
-            },
-          }
-        : snapshot,
-    );
-    return result;
-  }
-  async saveProfileAbout(
-    connectionId: string,
-    about: string,
-    expectedAbout?: string,
-  ): Promise<void> {
-    const key = this.contextKey(),
-      selection = this.selectionRevision;
-    const connection = this.selectedConnection();
-    const token = this.auth.session()?.access_token;
-    if (
-      !this.canManage() ||
-      connection?.executionMode === 'local' ||
-      connection?.connectionId !== connectionId ||
-      connection.status !== 'connected' ||
-      !token
-    )
-      throw new Error('Wähle zuerst das verbundene Vinted-Konto aus.');
-    await this.browserApi.saveProfileAbout(this.scope(connection), about, token, expectedAbout);
-    if (!key || !this.isCurrent(key) || selection !== this.selectionRevision) return;
-    this.accountSnapshot.update((value) =>
-      value && value.connectionId === connectionId && value.profile
-        ? { ...value, profile: { ...value.profile, bio: about, bioState: 'loaded' } }
-        : value,
-    );
-  }
   private async mutate(
     operation: () => Promise<string | undefined>,
     reload = true,
   ): Promise<boolean> {
-    const key = this.contextKey();
+    const key = this.selection.contextKey();
     if (!key || !this.canManage() || this.busy()) return false;
     const revision = ++this.mutationRevision;
     this.writing.set(true);
     this.writeError.set(null);
     try {
       const selectedId = await operation();
-      if (!this.isCurrent(key) || revision !== this.mutationRevision) return false;
+      if (!this.selection.isCurrent(key) || revision !== this.mutationRevision) return false;
       if (reload) await this.reloadConnections(selectedId);
-      return this.isCurrent(key) && revision === this.mutationRevision;
+      return this.selection.isCurrent(key) && revision === this.mutationRevision;
     } catch (error) {
-      if (this.isCurrent(key) && revision === this.mutationRevision) {
+      if (this.selection.isCurrent(key) && revision === this.mutationRevision) {
         if (error instanceof MarketplaceApiError && error.code === 'forbidden')
           this.handleError(error);
         if (error instanceof MarketplaceConnectionRemovalError) await this.reloadConnections();
-        if (this.isCurrent(key) && revision === this.mutationRevision)
+        if (this.selection.isCurrent(key) && revision === this.mutationRevision)
           this.writeError.set(errorMessage(error));
       }
       return false;
     } finally {
-      if (this.isCurrent(key) && revision === this.mutationRevision) this.writing.set(false);
+      if (this.selection.isCurrent(key) && revision === this.mutationRevision)
+        this.writing.set(false);
     }
   }
+
   private validName(name: string): boolean {
     if (!name.trim() || [...name.trim()].length > 120 || /\p{Cc}/u.test(name)) {
       this.writeError.set('Gib einen Namen mit 1 bis 120 Zeichen ohne Steuerzeichen ein.');
@@ -1673,187 +807,38 @@ export class MarketplaceAccountStore {
     }
     return true;
   }
-  private scope(connection: MarketplaceConnection): AccountScope {
-    return Object.freeze({
-      workspaceId: connection.workspaceId,
-      connectionId: connection.connectionId,
-    });
-  }
-  private isCurrent(key: string): boolean {
-    return !this.destroyed && this.current() && this.contextKey() === key;
-  }
+
   private handleError(error: unknown): void {
     if (error instanceof MarketplaceApiError && error.code === 'forbidden') {
+      const key = this.selection.contextKey();
+      if (key) this.workspaceCache.clearContext(key);
       this.connectionsRevision++;
-      this.selectionRevision++;
-      this.selectionEpoch.update((value) => value + 1);
-      this.conversationRevision++;
+      this.selection.revision++;
+      this.selection.epoch.update((value) => value + 1);
       this.vintedListFirstPages.clear();
       this.reset();
     }
-    this.loadError.set(errorMessage(error));
+    this.selection.loadError.set(errorMessage(error));
   }
+
   private reset(): void {
+    this.inbox.reset();
     this.hasExplicitConnectionSelection.set(false);
-    this.clearDescriptions();
-    this.conversationPages.clear();
-    this.addressedConversation.set(null);
-    this.addressedConversationRevision++;
-    this.clearListingMetrics();
-    this.selectionEpoch.update((value) => value + 1);
-    this.accountList.set([]);
-    this.activeId.set(null);
-    this.accountSnapshot.set(null);
-    this.messagePage.set(null);
-    this.conversationId.set(null);
-    this.access.set(false);
+    this.listings.clearDescriptions();
+    this.listings.clearListingMetrics();
+    this.selection.epoch.update((value) => value + 1);
+    this.selection.accountList.set([]);
+    this.selection.activeId.set(null);
+    this.selection.accountSnapshot.set(null);
+    this.selection.access.set(false);
     this.fetching.set(false);
     this.fetchingSnapshot.set(false);
-    this.fetchingMessages.set(false);
-    this.fetchingPage.set(null);
+    this.selection.fetchingPage.set(null);
     this.writing.set(false);
-    this.loadError.set(null);
+    this.selection.loadError.set(null);
     this.writeError.set(null);
     this.syncStatus.set(null);
     this.syncConnectionId = null;
     this.pendingImport.set(null);
-  }
-
-  private clearDescriptions(): void {
-    this.descriptions.clear();
-    this.descriptionRequests.clear();
-    this.contentRequests.clear();
-  }
-  private acceptConversationMessages(id: string, page: MarketplacePage<MarketplaceEntry>): void {
-    this.conversationPages.delete(id);
-    this.conversationPages.set(id, page);
-    if (this.conversationPages.size > 50) {
-      const oldest = this.conversationPages.keys().next().value;
-      if (oldest) this.conversationPages.delete(oldest);
-    }
-    this.messagePage.set(page);
-  }
-  private async readConversationMessages(
-    scope: AccountScope,
-    id: string,
-    isCurrent: () => boolean,
-  ): Promise<MarketplacePage<MarketplaceEntry>> {
-    const target = this.conversationPages.get(id)?.items.length ?? 0;
-    let page = await this.api.readPage(scope, 'message', null, id);
-    const seen = new Set<string>();
-    // Bereits geöffnete ältere Nachrichten bleiben auch beim Abgleich sichtbar.
-    while (isCurrent() && page.items.length < target && page.nextCursor) {
-      const cursor = page.nextCursor;
-      if (seen.has(cursor) || seen.size >= 100) throw new MarketplaceResponseError();
-      seen.add(cursor);
-      const next = await this.api.readPage(scope, 'message', cursor, id);
-      page = {
-        ...next,
-        items: [
-          ...new Map([...page.items, ...next.items].map((entry) => [entry.id, entry])).values(),
-        ],
-      };
-    }
-    return page;
-  }
-  private cacheDescription(id: string, description: VintedListingDescription): void {
-    this.descriptions.delete(id);
-    this.descriptions.set(id, description);
-    if (this.descriptions.size > 50)
-      this.descriptions.delete(this.descriptions.keys().next().value!);
-  }
-  private rememberStoredDescription(entry: MarketplaceEntry): VintedListingDescription | null {
-    const cached = this.descriptions.get(entry.id);
-    const storedDescription =
-      entry.textState === 'loaded' || entry.text !== null
-        ? (entry.text ?? '')
-        : entry.listingContent?.description;
-    if (storedDescription === undefined) return cached ?? null;
-    // Kennzahlenzeit belegt keine Textfassung: Listenimporte können alten Text übernehmen.
-    const value: VintedListingDescription =
-      cached && cached.cacheState !== 'stored'
-        ? cached
-        : { description: storedDescription, cacheState: 'stored' };
-    this.cacheDescription(entry.id, value);
-    return value;
-  }
-  private clearListingMetrics(): void {
-    this.metricConnectionId = null;
-    this.metricBaselines.clear();
-    this.displayedMetricObservations.clear();
-    this.metricChanges.set({});
-  }
-  /**
-   * Lokal bestätigte Löschungen. Ein Abruf, der vor dem Ende der Löschung gestartet ist, liefert
-   * das Inserat noch und darf es nicht zurückbringen. Der Eintrag endet, sobald der Server das
-   * Inserat ebenfalls nicht mehr liefert, spätestens nach zehn Minuten.
-   */
-  private readonly confirmedDeletions = new Map<string, number>();
-  private rememberDeletion(connectionId: string, entryId: string): void {
-    this.confirmedDeletions.set(connectionId + ':' + entryId, Date.now() + 600_000);
-  }
-  private withoutConfirmedDeletions<
-    T extends { items: readonly MarketplaceEntry[]; total?: number },
-  >(connectionId: string, page: T, complete: boolean): T {
-    if (!this.confirmedDeletions.size) return page;
-    const now = Date.now();
-    const present = new Set<string>();
-    const items = page.items.filter((entry) => {
-      const key = connectionId + ':' + entry.id;
-      const expiresAt = this.confirmedDeletions.get(key);
-      if (expiresAt === undefined) return true;
-      if (expiresAt <= now) {
-        this.confirmedDeletions.delete(key);
-        return true;
-      }
-      present.add(key);
-      return false;
-    });
-    // Ein vollständiger Abruf ohne das Inserat bestätigt die Löschung auch serverseitig.
-    if (complete)
-      for (const key of [...this.confirmedDeletions.keys()])
-        if (key.startsWith(connectionId + ':') && !present.has(key))
-          this.confirmedDeletions.delete(key);
-    if (items.length === page.items.length) return page;
-    return {
-      ...page,
-      items,
-      ...(typeof page.total === 'number'
-        ? { total: Math.max(0, page.total - (page.items.length - items.length)) }
-        : {}),
-    };
-  }
-  private acceptSnapshot(snapshot: MarketplaceSnapshot): void {
-    snapshot = {
-      ...snapshot,
-      publications: this.withoutConfirmedDeletions(
-        snapshot.connectionId,
-        snapshot.publications,
-        !snapshot.publications.nextCursor,
-      ),
-    };
-    this.listingClock.refresh();
-    this.observeListingMetrics(snapshot.publications.items);
-    for (const entry of snapshot.publications.items) this.rememberStoredDescription(entry);
-    this.accountSnapshot.set(snapshot);
-  }
-  private observeListingMetrics(entries: readonly MarketplaceEntry[]): void {
-    const changes = { ...this.metricChanges() };
-    for (const entry of entries) {
-      if (
-        entry.connectionId !== this.metricConnectionId ||
-        entry.workspaceId !== this.workspace.currentWorkspace()?.id
-      )
-        continue;
-      const observation = observeVintedListingMetrics(
-        this.metricBaselines.get(entry.id) ?? null,
-        entry.metrics,
-      );
-      if (!observation) continue;
-      this.metricBaselines.set(entry.id, observation.metrics);
-      if (observation.change) changes[entry.id] = observation.change;
-      else delete changes[entry.id];
-    }
-    this.metricChanges.set(changes);
   }
 }

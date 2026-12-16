@@ -1,12 +1,43 @@
 import { describe, expect, it } from 'vitest';
 import {
   parsePlatformErrorEvents,
+  groupListingErrors,
   platformErrorAreaBySlug,
   platformErrorCodeLabel,
   platformErrorSourceLabel,
 } from './platform-error-log';
 
 describe('Fehlerprotokoll', () => {
+  it('bündelt nur Wiederholungen desselben Auftrags und Schritts und erhält Direktlinks', () => {
+    const rows = parsePlatformErrorEvents(
+      ['7', '7', '8'].map((referenceId, id) => ({
+        referenceId,
+        id,
+        source: 'marketplace_listing_jobs',
+        code: 'provider_unavailable',
+        occurredAt: '2026-12-15T10:00:00Z',
+        detail: { stage: 'category_open_covered' },
+      })),
+    );
+    const result = groupListingErrors(rows, 1);
+    expect(result.map((event) => event.id)).toEqual([1, 2]);
+    expect(result[0].diagnosis).toContain('2×');
+    expect(rows[1].diagnosis).not.toContain('2×');
+  });
+  it('unterscheidet verdeckte Felder, Markenauswahl und Auftragsstatus', () => {
+    const [category, brand] = parsePlatformErrorEvents(
+      ['category_open_covered', 'brand_match'].map((stage, id) => ({
+        id,
+        occurredAt: '2026-12-15T10:00:00Z',
+        code: 'provider_unavailable',
+        detail: { stage, state: 'failed', fields: { condition: true } },
+      })),
+    );
+    expect(category.diagnosis).toContain('verdeckt');
+    expect(category.detail).toContainEqual({ label: 'Auftragsstatus', value: 'Fehlgeschlagen' });
+    expect(category.fields).toContainEqual({ label: 'Zustand', value: 'Belegt' });
+    expect(brand.diagnosis).toContain('Markenauswahl');
+  });
   it('übersetzt Zeilen mit lesbaren Details und verwirft unbrauchbare Einträge', () => {
     const events = parsePlatformErrorEvents([
       {
@@ -29,14 +60,44 @@ describe('Fehlerprotokoll', () => {
     expect(events[0].accountLabel).toBe('Wiehen Store');
     expect(events[0].detail).toEqual([
       { label: 'Auslöser', value: 'Automatik' },
-      { label: 'Schritt', value: 'cleanup' },
+      { label: 'Schritt', value: 'Sitzung abschließen' },
     ]);
   });
 
   it('nennt bekannte Codes und Quellen auf Deutsch und lässt Unbekanntes stehen', () => {
     expect(platformErrorCodeLabel('retry_limit')).toBe('Automatik nach Fehlversuchen angehalten');
+    expect(platformErrorCodeLabel('inbox_read_failed')).toContain('Postfach');
+    expect(platformErrorCodeLabel('favorite_reply_rejected')).toContain('Favoritennachricht');
+    expect(platformErrorCodeLabel('reply_not_allowed')).toContain('Antwort');
+    expect(platformErrorCodeLabel('conversation_unconfirmed')).toContain('Gespräch');
+    expect(platformErrorCodeLabel('page_timeout')).toContain('nicht rechtzeitig');
+    expect(platformErrorCodeLabel('extension_unreachable')).toContain('Tab');
     expect(platformErrorCodeLabel('neuer_code')).toBe('neuer_code');
     expect(platformErrorSourceLabel('marketplace_sync_schedules')).toBe('Automatik');
+  });
+
+  it('trennt eine Feldabweichung, ungültige Auswahl und spätere Bestätigung', () => {
+    const [difference, invalid, confirmed] = parsePlatformErrorEvents(
+      ['verify_color', 'invalid_color', 'save_response'].map((stage, id) => ({
+        id,
+        occurredAt: '2026-12-13T21:00:00Z',
+        code: id === 0 ? 'provider_unavailable' : 'provider_unconfirmed_save_response',
+        area: 'vinted_actions',
+        detail: {
+          stage,
+          fields: { color: false, photos: 2, title: 'privat' },
+          current_state: id === 2 ? 'confirmed' : null,
+        },
+      })),
+    );
+    expect(difference.diagnosis).toContain('Abweichung');
+    expect(difference.fields).toEqual([
+      { label: 'Farben', value: 'Leer' },
+      { label: 'Fotos', value: '2' },
+    ]);
+    expect(invalid.diagnosis).toContain('ungültig');
+    expect(confirmed.diagnosis).toContain('nicht sofort bestätigt');
+    expect(confirmed.resolution).toBe('Inzwischen bestätigt');
   });
 
   it('ordnet Adressteile den Bereichen zu', () => {

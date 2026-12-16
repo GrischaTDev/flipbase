@@ -9,13 +9,18 @@ import { createMarketplaceFixtures } from '../testing/marketplace-fixtures';
 import { MarketplaceAccountStore } from './marketplace-account.store';
 import {
   BrowserTestSessionEndedError,
+  BrowserPresenceUnavailableError,
+  CloudSetupPresenceRequiredError,
   GoLoginApiLimitError,
   MarketplaceBrowserTestApiService,
   VintedLoginPendingError,
   VintedInteractionRequiredError,
   VintedVerificationRequiredError,
 } from './marketplace-browser-test-api.service';
-import { MarketplaceBrowserTestStore } from './marketplace-browser-test.store';
+import {
+  MarketplaceBrowserTestStore,
+  frameReloadDelaysAfterInputMs,
+} from './marketplace-browser-test.store';
 
 const [accountA, accountB] = createMarketplaceFixtures().connections;
 const id = '25600000-0000-4000-8000-000000000031';
@@ -36,6 +41,7 @@ let api: {
   login: ReturnType<typeof vi.fn>;
   register: ReturnType<typeof vi.fn>;
   verify: ReturnType<typeof vi.fn>;
+  registrationStep: ReturnType<typeof vi.fn>;
   close: ReturnType<typeof vi.fn>;
   completeCloud: ReturnType<typeof vi.fn>;
 };
@@ -113,6 +119,7 @@ beforeEach(async () => {
     login: vi.fn().mockResolvedValue('submitted'),
     register: vi.fn().mockResolvedValue('submitted'),
     verify: vi.fn().mockResolvedValue('submitted'),
+    registrationStep: vi.fn().mockResolvedValue('submitted'),
     close: vi.fn().mockResolvedValue(undefined),
     completeCloud: vi.fn().mockResolvedValue({ state: 'completed' }),
   };
@@ -176,7 +183,7 @@ describe('Kontogebundener Browser-Testbereich', () => {
     );
   });
   it('öffnet den Geldbeutel direkt auf der Auszahlseite und liest ihn nach Fertig neu ein', async () => {
-    await store.startWalletPayout();
+    await store.startAccountPage('wallet_payout');
     expect(api.open).toHaveBeenCalledWith(
       { workspaceId: accountA.workspaceId, connectionId: accountA.connectionId },
       'token-a',
@@ -184,23 +191,23 @@ describe('Kontogebundener Browser-Testbereich', () => {
       expect.any(Function),
       'wallet_payout',
     );
-    expect(store.walletPayout()).toBe(true);
+    expect(store.accountPage()).toBe('wallet_payout');
     expect(store.manualLogin()).toBe(false);
     const accounts = TestBed.inject(MarketplaceAccountStore) as unknown as {
       syncSelectedConnection: ReturnType<typeof vi.fn>;
     };
-    expect(await store.finishWalletPayout()).toBe(true);
+    expect(await store.finishAccountPage()).toBe(true);
     expect(api.close).toHaveBeenCalledTimes(1);
     expect(store.session()).toBeNull();
     expect(accounts.syncSelectedConnection).toHaveBeenCalledTimes(1);
-    expect(await store.finishWalletPayout()).toBe(false);
+    expect(await store.finishAccountPage()).toBe(false);
   });
 
   it('meldet eine normale Anmeldung nie als Auszahlung', async () => {
     await store.startManualLogin();
     expect(api.open.mock.calls[0]).toHaveLength(4);
-    expect(store.walletPayout()).toBe(false);
-    expect(await store.finishWalletPayout()).toBe(false);
+    expect(store.accountPage()).toBeNull();
+    expect(await store.finishAccountPage()).toBe(false);
     expect(api.close).not.toHaveBeenCalled();
   });
 
@@ -441,7 +448,7 @@ describe('Kontogebundener Browser-Testbereich', () => {
     ],
     [
       'cloud_network_unavailable',
-      'Die Cloud-Verbindung dieses Kontos ist nicht verfügbar. Prüfe die Cloud-IP und ihre Laufzeit.',
+      'Die Cloud-Verbindung dieses Kontos ist nicht verfügbar. Bitte wende dich an den Support.',
     ],
   ])('erklärt %s und lässt einen späteren Anmeldeversuch zu', async (code, message) => {
     const request = vi
@@ -646,6 +653,25 @@ describe('Kontogebundener Browser-Testbereich', () => {
     expect(store.registration()).toBe(false);
     expect(store.canLogin()).toBe(false);
   });
+  it('lässt nach einem nicht ausgefüllten Formular einen neuen Versuch im selben Fenster zu', async () => {
+    const registration = {
+      username: 'neuesKonto1',
+      email: 'neu@example.com',
+      password: 'geheim12',
+      termsAccepted: true,
+    } as const;
+    api.register.mockResolvedValueOnce('form_unavailable');
+    await store.register(registration);
+    expect(store.error()).toContain('Es wurde nichts an Vinted gesendet');
+    expect(store.canLogin()).toBe(true);
+    expect(api.close).not.toHaveBeenCalled();
+    api.register.mockResolvedValueOnce('submitted');
+    await store.register(registration);
+    expect(api.register).toHaveBeenCalledTimes(2);
+    expect(api.open).toHaveBeenCalledOnce();
+    expect(store.registration()).toBe(true);
+    expect(store.error()).toBeNull();
+  });
   it('öffnet auch eine erst bei der Kontoprüfung erkannte Mensch-Prüfung automatisch', async () => {
     api.identify.mockRejectedValueOnce(new VintedInteractionRequiredError());
     await store.login({ username: 'synthetic', password: 'synthetic' });
@@ -748,6 +774,52 @@ describe('Kontogebundener Browser-Testbereich', () => {
     );
     expect(api.frame).toHaveBeenCalledOnce();
   });
+  it('lädt das Browserbild nach einer Eingabe kurz danach erneut, bis eine neue Aktion beginnt', async () => {
+    await store.start();
+    vi.useFakeTimers();
+    try {
+      api.frame.mockClear();
+      await store.input({ kind: 'type', value: 'synthetic' });
+      expect(api.frame).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(frameReloadDelaysAfterInputMs[1]);
+      expect(api.frame).toHaveBeenCalledTimes(3);
+      api.frame.mockClear();
+      await store.input({ kind: 'press', key: 'Tab' });
+      await store.refresh();
+      expect(api.frame).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(frameReloadDelaysAfterInputMs[1]);
+      expect(api.frame).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('trägt Registrierungscodes und Handynummer nur gültig ein und meldet das Ergebnis', async () => {
+    await store.start();
+    expect(await store.submitRegistrationStep('code', '12ab')).toBe(false);
+    expect(await store.submitRegistrationStep('phone_number', '0170')).toBe(false);
+    expect(api.registrationStep).not.toHaveBeenCalled();
+    api.frame.mockClear();
+    expect(await store.submitRegistrationStep('code', '123456')).toBe(true);
+    expect(api.registrationStep).toHaveBeenCalledWith(
+      { workspaceId: accountA.workspaceId, connectionId: accountA.connectionId },
+      id,
+      'code',
+      '123456',
+      'token-a',
+    );
+    expect(api.frame).toHaveBeenCalledOnce();
+    expect(store.registrationStepStatus()).toBe('Der Code wurde an Vinted gesendet.');
+    api.registrationStep.mockResolvedValueOnce('filled');
+    expect(await store.submitRegistrationStep('phone_number', '1701234567')).toBe(true);
+    expect(store.registrationStepStatus()).toContain('Bestätige sie im Browserbild');
+    api.registrationStep.mockResolvedValueOnce('form_unavailable');
+    expect(await store.submitRegistrationStep('code', '1234')).toBe(false);
+    expect(store.error()).toContain('kein Codefeld');
+    api.registrationStep.mockRejectedValueOnce(new Error('private provider detail'));
+    expect(await store.submitRegistrationStep('code', '1234')).toBe(false);
+    expect(store.error()).toContain('nicht sicher bestätigt');
+    expect(store.error()).not.toContain('private provider detail');
+  });
   it('zeigt eine Vinted-Codeanforderung an und sendet den Code nur für die aktive Verbindung', async () => {
     api.identify.mockRejectedValueOnce(new VintedVerificationRequiredError());
     await store.login({ username: 'synthetic', password: 'synthetic' });
@@ -764,6 +836,297 @@ describe('Kontogebundener Browser-Testbereich', () => {
     );
     expect(store.awaitingVerification()).toBe(false);
   });
+  it.each(['normal', 'setup'])(
+    'sperrt nach verlorener %s-Präsenz den SMS-Code trotz späterer Aktionsrevision',
+    async (kind) => {
+      let disconnect!: () => void;
+      const stream = new Promise<void>((_resolve, reject) => {
+        disconnect = () => reject(new Error('stream disconnected'));
+      });
+      if (kind === 'setup') {
+        store.configureCloudSetup(id, true);
+        api.listenCloudSetup.mockImplementationOnce((_scope, _dialog, _token, changed) => {
+          changed({ state: 'reserved', startState: 'idle', version: 1 });
+          return stream;
+        });
+      } else {
+        api.listenBrowserSessionPresence.mockImplementationOnce(
+          (_scope, _dialog, _token, ready) => {
+            ready();
+            return stream;
+          },
+        );
+      }
+      api.login.mockResolvedValueOnce('verification_required');
+      await store.login({ username: 'synthetic', password: 'synthetic' });
+      expect(store.awaitingVerification()).toBe(true);
+      disconnect();
+      await vi.waitFor(() => expect(store.error()).toContain('unterbrochen'));
+      expect(store.presenceLost()).toBe(true);
+      expect(store.canAct()).toBe(false);
+      await store.verifyCode('123456');
+      expect(api.verify).not.toHaveBeenCalled();
+      expect(api.login).toHaveBeenCalledOnce();
+    },
+  );
+  it('verbindet nach kurzem SMS-Appwechsel denselben Cloud-Dialog ohne erneuten Browserstart oder Passwortversand', async () => {
+    let disconnect!: () => void;
+    let confirmPresence!: (setup: CloudSetupView) => void;
+    api.listenCloudSetup
+      .mockImplementationOnce((_scope, _dialog, _token, changed) => {
+        changed({ state: 'reserved', startState: 'idle', version: 1 });
+        return new Promise<void>((_resolve, reject) => {
+          disconnect = () => reject(new Error('mobile connection lost'));
+        });
+      })
+      .mockImplementationOnce((_scope, _dialog, _token, changed, signal: AbortSignal) => {
+        confirmPresence = changed;
+        return new Promise<void>((resolve) =>
+          signal.addEventListener('abort', () => resolve(), { once: true }),
+        );
+      });
+    store.configureCloudSetup(id, true);
+    api.login.mockResolvedValueOnce('verification_required');
+    await store.login({ username: 'synthetic', password: 'synthetic' });
+    session.set({ access_token: 'token-a-renewed' });
+    disconnect();
+    await vi.waitFor(() => expect(api.listenCloudSetup).toHaveBeenCalledTimes(2));
+    expect(store.presenceLost()).toBe(true);
+    await store.verifyCode('123456');
+    expect(api.verify).not.toHaveBeenCalled();
+    const first = api.listenCloudSetup.mock.calls[0];
+    const resumed = api.listenCloudSetup.mock.calls[1];
+    expect(resumed.slice(0, 2)).toEqual(first.slice(0, 2));
+    expect(resumed[2]).toBe('token-a-renewed');
+    confirmPresence(await api.openCloud.mock.results[0].value);
+    await vi.waitFor(() => expect(store.presenceLost()).toBe(false));
+    expect(store.session()?.id).toBe(id);
+    expect(store.awaitingVerification()).toBe(true);
+    expect(store.error()).toBeNull();
+    await store.verifyCode('123456');
+    expect(api.verify).toHaveBeenCalledExactlyOnceWith(
+      { workspaceId: accountA.workspaceId, connectionId: accountA.connectionId, cloudSetupId: id },
+      id,
+      '123456',
+      'token-a-renewed',
+    );
+    expect(api.openCloud).toHaveBeenCalledOnce();
+    expect(api.open).not.toHaveBeenCalled();
+    expect(api.login).toHaveBeenCalledOnce();
+  });
+  it.each(['foreign_session', 'ended', 'permission'])(
+    'übernimmt beim SMS-Reconnect keine unzulässige Sitzung: %s',
+    async (failure) => {
+      let disconnect!: () => void;
+      api.listenCloudSetup.mockImplementationOnce((_scope, _dialog, _token, changed) => {
+        changed({ state: 'reserved', startState: 'idle', version: 1 });
+        return new Promise<void>((_resolve, reject) => {
+          disconnect = () => reject(new Error('lost'));
+        });
+      });
+      store.configureCloudSetup(id, true);
+      api.login.mockResolvedValueOnce('verification_required');
+      await store.login({ username: 'synthetic', password: 'synthetic' });
+      const running = await api.openCloud.mock.results[0].value;
+      api.listenCloudSetup.mockImplementationOnce(
+        (_scope, _dialog, _token, changed, signal: AbortSignal) => {
+          if (failure === 'permission')
+            return Promise.reject(new BrowserPresenceUnavailableError());
+          changed({
+            ...running,
+            sessionId: failure === 'foreign_session' ? 'other-session' : null,
+            state: failure === 'ended' ? 'cancelled' : 'login',
+          });
+          return new Promise<void>((resolve) =>
+            signal.addEventListener('abort', () => resolve(), { once: true }),
+          );
+        },
+      );
+      disconnect();
+      await vi.waitFor(() => expect(store.error()).toContain('unterbrochen'));
+      expect(store.presenceLost()).toBe(true);
+      await store.verifyCode('123456');
+      expect(api.verify).not.toHaveBeenCalled();
+      expect(api.listenCloudSetup).toHaveBeenCalledTimes(2);
+      expect(api.openCloud).toHaveBeenCalledOnce();
+      expect(api.login).toHaveBeenCalledOnce();
+    },
+  );
+  it('wartet für den SMS-Reconnect auf die sichtbare App und bewahrt die laufende Sitzung', async () => {
+    let disconnect!: () => void;
+    api.listenCloudSetup.mockImplementationOnce((_scope, _dialog, _token, changed) => {
+      changed({ state: 'reserved', startState: 'idle', version: 1 });
+      return new Promise<void>((_resolve, reject) => {
+        disconnect = () => reject(new Error('lost'));
+      });
+    });
+    store.configureCloudSetup(id, true);
+    api.login.mockResolvedValueOnce('verification_required');
+    await store.login({ username: 'synthetic', password: 'synthetic' });
+    const running = await api.openCloud.mock.results[0].value;
+    api.listenCloudSetup.mockImplementationOnce(
+      (_scope, _dialog, _token, changed, signal: AbortSignal) => {
+        changed(running);
+        return new Promise<void>((resolve) =>
+          signal.addEventListener('abort', () => resolve(), { once: true }),
+        );
+      },
+    );
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    try {
+      disconnect();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(api.listenCloudSetup).toHaveBeenCalledOnce();
+      expect(store.presenceLost()).toBe(true);
+      visibility.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.waitFor(() => expect(store.presenceLost()).toBe(false));
+      expect(store.session()?.id).toBe(id);
+      expect(api.listenCloudSetup).toHaveBeenCalledTimes(2);
+      expect(api.openCloud).toHaveBeenCalledOnce();
+      expect(api.login).toHaveBeenCalledOnce();
+    } finally {
+      visibility.mockRestore();
+    }
+  });
+  it('verwirft eine verspätete SMS-Reconnect-Bestätigung nach ausdrücklichem Beenden', async () => {
+    let disconnect!: () => void;
+    let confirmPresence!: (setup: CloudSetupView) => void;
+    api.listenCloudSetup
+      .mockImplementationOnce((_scope, _dialog, _token, changed) => {
+        changed({ state: 'reserved', startState: 'idle', version: 1 });
+        return new Promise<void>((_resolve, reject) => {
+          disconnect = () => reject(new Error('lost'));
+        });
+      })
+      .mockImplementationOnce((_scope, _dialog, _token, changed, signal: AbortSignal) => {
+        confirmPresence = changed;
+        return new Promise<void>((resolve) =>
+          signal.addEventListener('abort', () => resolve(), { once: true }),
+        );
+      });
+    store.configureCloudSetup(id, true);
+    api.login.mockResolvedValueOnce('verification_required');
+    await store.login({ username: 'synthetic', password: 'synthetic' });
+    disconnect();
+    await vi.waitFor(() => expect(api.listenCloudSetup).toHaveBeenCalledTimes(2));
+    await store.close();
+    confirmPresence(await api.openCloud.mock.results[0].value);
+    expect(store.session()).toBeNull();
+    expect(store.cloudCancelled()).toBe(true);
+    expect(api.listenCloudSetup.mock.calls[1][4].aborted).toBe(true);
+    expect(api.close).toHaveBeenCalledOnce();
+    expect(api.verify).not.toHaveBeenCalled();
+    expect(api.openCloud).toHaveBeenCalledOnce();
+  });
+  it.each([
+    { elapsed: 0, remaining: 90_000 },
+    { elapsed: 119_000, remaining: 1_000 },
+  ])(
+    'begrenzt den SMS-Reconnect nach $elapsed ms auf weitere $remaining ms',
+    async ({ elapsed, remaining }) => {
+      vi.useFakeTimers();
+      try {
+        let disconnect!: () => void;
+        let confirmPresence!: (setup: CloudSetupView) => void;
+        api.listenCloudSetup
+          .mockImplementation((_scope, _dialog, _token, changed, signal: AbortSignal) => {
+            confirmPresence = changed;
+            return new Promise<void>((resolve) =>
+              signal.addEventListener('abort', () => resolve(), { once: true }),
+            );
+          })
+          .mockImplementationOnce((_scope, _dialog, _token, changed) => {
+            changed({ state: 'reserved', startState: 'idle', version: 1 });
+            return new Promise<void>((_resolve, reject) => {
+              disconnect = () => reject(new Error('lost'));
+            });
+          });
+        store.configureCloudSetup(id, true);
+        api.login.mockResolvedValueOnce('verification_required');
+        await store.login({ username: 'synthetic', password: 'synthetic' });
+        await vi.advanceTimersByTimeAsync(elapsed);
+        disconnect();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(api.listenCloudSetup).toHaveBeenCalledTimes(2);
+        await vi.advanceTimersByTimeAsync(remaining - 1);
+        expect(store.error()).toBeNull();
+        await vi.advanceTimersByTimeAsync(2);
+        confirmPresence(await api.openCloud.mock.results[0].value);
+        expect(store.presenceLost()).toBe(true);
+        expect(store.error()).toContain('unterbrochen');
+        await store.verifyCode('123456');
+        expect(api.verify).not.toHaveBeenCalled();
+        expect(api.openCloud).toHaveBeenCalledOnce();
+        expect(api.login).toHaveBeenCalledOnce();
+      } finally {
+        await store.close();
+        vi.useRealTimers();
+      }
+    },
+  );
+  it('wiederholt bei serverseitig fehlender SMS-Präsenz den bereits eingegebenen Code nicht', async () => {
+    store.configureCloudSetup(id, true);
+    api.login.mockResolvedValueOnce('verification_required');
+    await store.login({ username: 'synthetic', password: 'synthetic' });
+    const running = await api.openCloud.mock.results[0].value;
+    api.listenCloudSetup.mockImplementationOnce(
+      (_scope, _dialog, _token, changed, signal: AbortSignal) => {
+        changed(running);
+        return new Promise<void>((resolve) =>
+          signal.addEventListener('abort', () => resolve(), { once: true }),
+        );
+      },
+    );
+    api.verify.mockRejectedValueOnce(new CloudSetupPresenceRequiredError());
+    await store.verifyCode('123456');
+    await vi.waitFor(() => expect(store.presenceLost()).toBe(false));
+    expect(store.awaitingVerification()).toBe(true);
+    expect(api.verify).toHaveBeenCalledOnce();
+    expect(api.listenCloudSetup).toHaveBeenCalledTimes(2);
+    expect(api.openCloud).toHaveBeenCalledOnce();
+    expect(api.login).toHaveBeenCalledOnce();
+    await store.verifyCode('123456');
+    expect(api.verify).toHaveBeenCalledTimes(2);
+  });
+  it.each(['submitted', 'submission_unconfirmed'])(
+    'prüft nach Codeergebnis %s und Presenceverlust nur die Identität statt den Code erneut zu senden',
+    async (result) => {
+      let disconnect!: () => void;
+      api.listenCloudSetup.mockImplementationOnce((_scope, _dialog, _token, changed) => {
+        changed({ state: 'reserved', startState: 'idle', version: 1 });
+        return new Promise<void>((_resolve, reject) => {
+          disconnect = () => reject(new Error('lost after code'));
+        });
+      });
+      store.configureCloudSetup(id, true);
+      api.login.mockResolvedValueOnce('verification_required');
+      await store.login({ username: 'synthetic', password: 'synthetic' });
+      api.verify.mockResolvedValueOnce(result);
+      await store.verifyCode('123456');
+      const running = await api.openCloud.mock.results[0].value;
+      api.listenCloudSetup.mockImplementationOnce(
+        (_scope, _dialog, _token, changed, signal: AbortSignal) => {
+          changed(running);
+          return new Promise<void>((resolve) =>
+            signal.addEventListener('abort', () => resolve(), { once: true }),
+          );
+        },
+      );
+      disconnect();
+      await vi.waitFor(() => expect(api.listenCloudSetup).toHaveBeenCalledTimes(2));
+      expect(store.awaitingVerification()).toBe(false);
+      expect(store.awaitingLogin()).toBe(true);
+      expect(store.presenceLost()).toBe(false);
+      await store.checkLogin();
+      expect(api.identify).toHaveBeenCalledOnce();
+      expect(api.completeCloud).toHaveBeenCalledOnce();
+      expect(api.verify).toHaveBeenCalledOnce();
+      expect(api.login).toHaveBeenCalledOnce();
+      expect(api.openCloud).toHaveBeenCalledOnce();
+    },
+  );
   it('behauptet bei fehlendem Codeformular nicht, der SMS-Code sei abgelaufen', async () => {
     api.identify.mockRejectedValueOnce(new VintedVerificationRequiredError());
     api.verify.mockResolvedValueOnce('form_unavailable');
@@ -773,6 +1136,33 @@ describe('Kontogebundener Browser-Testbereich', () => {
     expect(store.error()).toContain('Codeformular');
     expect(store.error()).not.toContain('gültig');
     expect(store.awaitingVerification()).toBe(true);
+  });
+  it('stellt SMS-Präsenz nach identify409 vor dem SSE-Abbruch wieder her und prüft nur die Identität', async () => {
+    store.configureCloudSetup(id, true);
+    api.login.mockResolvedValueOnce('verification_required');
+    await store.login({ username: 'synthetic', password: 'synthetic' });
+    await store.verifyCode('123456');
+    const running = await api.openCloud.mock.results[0].value;
+    api.listenCloudSetup.mockImplementationOnce(
+      (_scope, _dialog, _token, changed, signal: AbortSignal) => {
+        changed(running);
+        return new Promise<void>((resolve) =>
+          signal.addEventListener('abort', () => resolve(), { once: true }),
+        );
+      },
+    );
+    api.identify.mockRejectedValueOnce(new CloudSetupPresenceRequiredError());
+    await store.checkLogin();
+    await vi.waitFor(() => expect(api.listenCloudSetup).toHaveBeenCalledTimes(2));
+    expect(store.awaitingLogin()).toBe(true);
+    expect(store.awaitingVerification()).toBe(false);
+    expect(store.error()).toBeNull();
+    await store.checkLogin();
+    expect(api.identify).toHaveBeenCalledTimes(2);
+    expect(api.completeCloud).toHaveBeenCalledOnce();
+    expect(api.verify).toHaveBeenCalledOnce();
+    expect(api.login).toHaveBeenCalledOnce();
+    expect(api.openCloud).toHaveBeenCalledOnce();
   });
   it('schickt nach einem Kontowechsel keinen Code an die alte Sitzung', async () => {
     api.identify.mockRejectedValueOnce(new VintedVerificationRequiredError());
@@ -881,6 +1271,27 @@ describe('Kontogebundener Browser-Testbereich', () => {
     expect(store.canAct()).toBe(true);
     expect(store.canStart()).toBe(false);
     expect(store.error()).toContain('nicht bestätigt');
+  });
+
+  it('zeigt den Verbindungsabbruch des Cloud-Dialogs auch nach einer Eingabe und einem späteren Sitzungsende', async () => {
+    let disconnect!: () => void;
+    api.listenCloudSetup.mockImplementationOnce((_scope, _dialogId, _token, changed) => {
+      changed({ state: 'reserved', startState: 'idle', version: 1 });
+      return new Promise<void>((_, reject) => {
+        disconnect = () => reject(new Error('stream disconnected'));
+      });
+    });
+    store.configureCloudSetup(id, true);
+    await store.startManualLogin();
+    await store.input({ kind: 'click', x: 0.5, y: 0.5 });
+    disconnect();
+    await Promise.resolve();
+    expect(store.error()).toContain('Verbindung zur Cloud-Einrichtung wurde unterbrochen');
+    api.frame.mockRejectedValueOnce(new BrowserTestSessionEndedError());
+    await store.refresh();
+    expect(store.session()).toBeNull();
+    expect(store.error()).toContain('Verbindung zur Cloud-Einrichtung wurde unterbrochen');
+    expect(api.openCloud).toHaveBeenCalledOnce();
   });
 
   it('gibt einen bestätigten Ablauf für einen neuen Start frei', async () => {
@@ -1135,4 +1546,69 @@ it('stoppt bei abgelehnten Zugangsdaten die Prüfung und erlaubt einen ausdrück
   expect(api.login).toHaveBeenCalledTimes(2);
   expect(store.awaitingLogin()).toBe(true);
   expect(store.error()).toBeNull();
+});
+
+it('pausiert Hintergrundabfragen bei unveränderter Sperr- oder Prüfseite bis zur nächsten Nutzereingabe', async () => {
+  api.login.mockResolvedValueOnce('interaction_required');
+  await store.login({ username: 'synthetic', password: 'synthetic' });
+  expect(store.interactionRequired()).toBe(true);
+  api.identify.mockRejectedValueOnce(new VintedInteractionRequiredError());
+  await store.checkLogin();
+  expect(api.identify).toHaveBeenCalledTimes(1);
+
+  // Ohne Nutzereingabe lösen weitere 3-Sekunden-Takte keine weiteren identify-Abfragen aus.
+  await store.checkLogin();
+  await store.checkLogin();
+  expect(api.identify).toHaveBeenCalledTimes(1);
+  expect(api.login).toHaveBeenCalledOnce();
+
+  // Nach einer Nutzereingabe in der Vorschau prüft der nächste Takt wieder auf SMS oder Abschluss.
+  await store.input({ kind: 'click', x: 0.5, y: 0.5 });
+  api.identify.mockRejectedValueOnce(new VintedVerificationRequiredError());
+  await store.checkLogin();
+  expect(api.identify).toHaveBeenCalledTimes(2);
+  expect(store.interactionRequired()).toBe(false);
+  expect(store.awaitingVerification()).toBe(true);
+});
+
+it('trennt Dialogabbruch vor Eingabe, Benutzerabbruch und reguläres Sitzungsende ohne unbestätigte Cloud-Aktivierung', async () => {
+  let disconnect!: () => void;
+  api.listenCloudSetup.mockImplementationOnce((_scope, _dialogId, _token, changed) => {
+    changed({ state: 'reserved', startState: 'idle', version: 1 });
+    return new Promise<void>((_, reject) => {
+      disconnect = () => reject(new Error('stream disconnected'));
+    });
+  });
+  store.configureCloudSetup(id, true);
+  await store.startManualLogin();
+  expect(api.login).not.toHaveBeenCalled();
+
+  // Unterbrechung der Dialogverbindung noch vor der ersten manuellen Eingabe.
+  disconnect();
+  await Promise.resolve();
+  expect(store.error()).toContain('Verbindung zur Cloud-Einrichtung wurde unterbrochen');
+  expect(store.cloudVerified()).toBe(false);
+  expect(store.cloudCompleted()).toBe(false);
+  expect(store.cloudCancelled()).toBe(false);
+  expect(api.completeCloud).not.toHaveBeenCalled();
+
+  // Benutzerabbruch markiert die Cloud-Einrichtung ausdrücklich als abgebrochen.
+  await store.close();
+  expect(store.cloudCancelled()).toBe(true);
+  expect(store.cloudVerified()).toBe(false);
+  expect(store.cloudCompleted()).toBe(false);
+
+  // Neues Setup: reguläres Sitzungsende ohne Dialog-Streamabbruch bleibt sauber unterscheidbar.
+  const secondSetupId = '00000000-0000-4000-8000-000000000099';
+  store.configureCloudSetup(secondSetupId, true);
+  await store.startManualLogin();
+  api.frame.mockRejectedValueOnce(new BrowserTestSessionEndedError());
+  await store.refresh();
+  expect(store.session()).toBeNull();
+  expect(store.cloudCancelled()).toBe(false);
+  expect(store.cloudVerified()).toBe(false);
+  expect(store.cloudCompleted()).toBe(false);
+  expect(store.error()).not.toContain('Verbindung zur Cloud-Einrichtung wurde unterbrochen');
+  expect(api.login).not.toHaveBeenCalled();
+  expect(api.completeCloud).not.toHaveBeenCalled();
 });

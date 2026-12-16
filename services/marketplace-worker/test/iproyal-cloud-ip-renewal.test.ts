@@ -3,13 +3,28 @@ import { test } from 'node:test';
 import { IpRoyalCloudIpRenewal } from '../src/iproyal-cloud-ip-renewal.ts';
 
 interface Row {
+  retired_after_ban_at?: string | null;
   order_reference: string;
-  marketplace_cloud_setups: { state: string }[];
+  expires_at?: string;
+  marketplace_cloud_setups: {
+    state: string;
+    cloud_subscription_id?: number;
+    cloud_beta_subscriptions?: {
+      paid_until: string;
+      cancels_at: string | null;
+      subscription_status: string;
+    };
+  }[];
 }
 function fixture(
   rows: Row[],
   orders: Record<string, unknown>,
-  options: { pendingOrders?: string[]; toggleStatus?: number; paymentMethodId?: number } = {},
+  options: {
+    pendingOrders?: string[];
+    toggleStatus?: number;
+    paymentMethodId?: number;
+    unchanged?: boolean;
+  } = {},
 ) {
   const toggles: Record<string, unknown>[] = [];
   const calls: string[] = [];
@@ -25,7 +40,10 @@ function fixture(
       if (url.origin === 'https://example.test') {
         assert.equal(headers.get('authorization'), 'Bearer server');
         assert.equal(init?.method ?? 'GET', 'GET');
-        if (url.pathname.endsWith('/marketplace_cloud_ips')) return Response.json(rows);
+        if (url.pathname.endsWith('/marketplace_cloud_ips')) {
+          assert.match(url.searchParams.get('select') ?? '', /retired_after_ban_at/);
+          return Response.json(rows.map((row) => ({ retired_after_ban_at: null, ...row })));
+        }
         if (url.pathname.endsWith('/marketplace_cloud_ip_purchases'))
           return Response.json(
             (options.pendingOrders ?? []).map((provider_order_id) => ({ provider_order_id })),
@@ -36,11 +54,14 @@ function fixture(
       assert.equal(headers.get('x-access-token'), 'private-token');
       if (init?.method === 'POST') {
         assert.equal(url.pathname, '/v1/reseller/orders/toggle-auto-extend');
-        toggles.push(JSON.parse(String(init.body)));
+        const request = JSON.parse(String(init.body));
+        toggles.push(request);
+        if (!options.unchanged && !options.toggleStatus)
+          orders[request.order_id] = order(request.order_id, request.is_enabled);
         return Response.json({}, { status: options.toggleStatus ?? 200 });
       }
-      const order = orders[url.pathname.split('/').at(-1) ?? ''];
-      return order ? Response.json(order) : Response.json({}, { status: 404 });
+      const current = orders[url.pathname.split('/').at(-1) ?? ''];
+      return current ? Response.json(current) : Response.json({}, { status: 404 });
     }) as typeof fetch,
   });
   return { renewal, toggles, calls };
@@ -77,9 +98,50 @@ test('a released IP stops renewing and a reused IP renews again', async () => {
   );
   assert.deepEqual(await renewal.reconcile(), { enabled: 1, disabled: 1, failed: 0 });
   assert.deepEqual(toggles, [
-    { order_id: 101, is_enabled: false, payment_type: 'card', card_id: 42 },
+    { order_id: 101, is_enabled: false },
     { order_id: 102, is_enabled: true, payment_type: 'card', card_id: 42 },
   ]);
+});
+
+test('Ausmusterung hat Vorrang vor Bestellung und laufenden Verbindungen', async () => {
+  const { renewal, toggles } = fixture(
+    [
+      {
+        order_reference: '106',
+        retired_after_ban_at: '2026-12-07',
+        marketplace_cloud_setups: used,
+      },
+      {
+        order_reference: '107',
+        retired_after_ban_at: '2026-12-07',
+        marketplace_cloud_setups: released,
+      },
+      { order_reference: '108', marketplace_cloud_setups: [...released, ...used] },
+    ],
+    { '106': order(106, true), '107': order(107, false), '108': order(108, true) },
+    { pendingOrders: ['107'] },
+  );
+  assert.deepEqual(await renewal.reconcile(), { enabled: 0, disabled: 1, failed: 0 });
+  assert.deepEqual(await renewal.reconcile(), { enabled: 0, disabled: 0, failed: 0 });
+  assert.deepEqual(toggles, [{ order_id: 106, is_enabled: false }]);
+});
+
+test('eine erfolgreiche Antwort mit unverändertem Anbieterstand bleibt ein Fehler', async () => {
+  const { renewal } = fixture(
+    [{ order_reference: '109', marketplace_cloud_setups: released }],
+    { '109': order(109, true) },
+    { unchanged: true },
+  );
+  assert.deepEqual(await renewal.reconcile(), { enabled: 0, disabled: 0, failed: 1 });
+});
+
+test('pending cleanup stops renewal even without a subscription record', async () => {
+  const { renewal, toggles } = fixture(
+    [{ order_reference: '105', marketplace_cloud_setups: [{ state: 'cleanup_pending' }] }],
+    { '105': order(105, true) },
+  );
+  assert.deepEqual(await renewal.reconcile(), { enabled: 0, disabled: 1, failed: 0 });
+  assert.equal(toggles[0]?.['is_enabled'], false);
 });
 
 test('a bought IP that still waits for its account keeps renewing', async () => {
@@ -140,4 +202,33 @@ test('an unreadable inventory changes nothing and exposes no provider details', 
     assert.ok(failure instanceof Error && !failure.message.includes('private'));
     return true;
   });
+});
+
+test('bezahlte Cloud-Plätze verlängern nur zur Deckung der gebuchten Zeit', async () => {
+  const expiry = new Date(Date.now() + 86400000).toISOString();
+  const paid = new Date(Date.now() + 2 * 86400000).toISOString();
+  const row = (id: string, end: string, cancel: string | null): Row => ({
+    order_reference: id,
+    expires_at: expiry,
+    marketplace_cloud_setups: [
+      {
+        state: 'completed',
+        cloud_subscription_id: 1,
+        cloud_beta_subscriptions: {
+          paid_until: end,
+          cancels_at: cancel,
+          subscription_status: 'active',
+        },
+      },
+    ],
+  });
+  const { renewal, toggles } = fixture(
+    [row('501', paid, null), row('502', paid, expiry), row('503', expiry, null)],
+    { '501': order(501, false), '502': order(502, true), '503': order(503, true) },
+  );
+  assert.deepEqual(await renewal.reconcile(), { enabled: 1, disabled: 2, failed: 0 });
+  assert.deepEqual(
+    toggles.map((toggle) => toggle['order_id']),
+    [501, 502, 503],
+  );
 });

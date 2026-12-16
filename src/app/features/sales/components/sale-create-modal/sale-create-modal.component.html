@@ -11,7 +11,7 @@
   }
   @if (legacyReconciliation()) {
     <app-card title="Historischen Verkauf nachtragen" padding="md" rounded="xl">
-      <p class="text-[13px] text-fb-text-secondary">
+      <p class="text-body text-fb-text-secondary">
         Diese Korrektur wird automatisch protokolliert.
       </p>
     </app-card>
@@ -32,7 +32,7 @@
           <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <div class="flex min-w-0 items-center gap-2">
               <app-marketplace-platform-identity platform="vinted" [iconOnly]="true" />
-              <span class="min-w-0 break-words text-[13px] font-medium">{{ source.title }}</span>
+              <span class="min-w-0 break-words text-body font-medium">{{ source.title }}</span>
             </div>
             @if (source.listingLink; as listingLink) {
               <app-button variant="plain" size="slim" [icon]="externalLinkIcon" [link]="listingLink"
@@ -45,13 +45,13 @@
       <app-card title="Verkaufspositionen" padding="md" rounded="xl">
         @if (selectionError(); as error) {
           <div class="mb-4 space-y-2">
-            <p role="alert" class="text-[13px] text-fb-critical">
+            <p role="alert" class="text-body text-fb-critical">
               Artikel und Bestand konnten nicht vollständig geladen werden. {{ error }}
             </p>
             <app-button size="slim" (clicked)="reloadSaleSources()">Erneut laden</app-button>
           </div>
         } @else if (selectionLoading()) {
-          <p role="status" class="mb-4 text-[13px] text-fb-text-muted">
+          <p role="status" class="mb-4 text-body text-fb-text-muted">
             Artikel und Bestand werden geladen…
           </p>
         }
@@ -64,7 +64,7 @@
 
         @if (vintedSource(); as source) {
           @if (source.amount !== null && (source.isBundle || source.currency !== 'EUR')) {
-            <p class="mb-4 text-[13px] text-fb-text-secondary">
+            <p class="mb-4 text-body text-fb-text-secondary">
               {{ source.isBundle ? 'Vinted-Paketpreis' : 'Vinted-Kaufpreis' }}
               @if (source.currency) {
                 {{ source.amount | currency: source.currency : 'symbol' : '1.2-2' : 'de' }}
@@ -78,7 +78,7 @@
           <div formArrayName="lines">
             <table
               data-shared-ui-exception="embedded-table"
-              class="block w-full table-fixed text-[13px] md:table"
+              class="block w-full table-fixed text-body md:table"
             >
               <caption class="sr-only">
                 Verkaufspositionen
@@ -295,7 +295,7 @@
             </table>
           </div>
         } @else {
-          <p class="py-4 text-center text-[13px] text-fb-text-muted">
+          <p class="py-4 text-center text-body text-fb-text-muted">
             Noch keine Verkaufsposition hinzugefügt.
           </p>
         }
@@ -341,22 +341,18 @@
           [overflowVisible]="true"
         >
           @if (isVintedShipping()) {
-            <p class="text-[13px] text-fb-text-secondary">
+            <p class="text-body text-fb-text-secondary">
               Der Versand wird über Vinted abgewickelt. Hier musst Du nichts eintragen.
             </p>
           } @else {
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label for="sale-shipping-mode" class="mb-1.5 block text-[13px] font-semibold"
-                  >Versandabwicklung</label
-                >
-                <app-custom-select
-                  triggerId="sale-shipping-mode"
-                  ariaLabel="Versandabwicklung"
-                  [options]="versandAuswahl()"
-                  formControlName="shippingMode"
-                />
-              </div>
+              <app-custom-select
+                label="Versandabwicklung"
+                triggerId="sale-shipping-mode"
+                ariaLabel="Versandabwicklung"
+                [options]="versandAuswahl()"
+                formControlName="shippingMode"
+              />
               @if (showPlatformFee() && !externalDraft()) {
                 <app-number-input
                   id="platform-fee"
@@ -383,10 +379,8 @@
               }
               @if (showShippingAmounts()) {
                 <div>
-                  <label for="shipping-revenue" class="mb-1.5 block text-[13px] font-semibold"
-                    >Versand vom Käufer erhalten</label
-                  >
                   <app-number-input
+                    label="Versand vom Käufer erhalten"
                     id="shipping-revenue"
                     [min]="0"
                     [step]="0.01"
@@ -422,10 +416,8 @@
                 </div>
                 @if (!externalDraft()) {
                   <div>
-                    <label for="shipping-cost" class="mb-1.5 block text-[13px] font-semibold"
-                      >Tatsächliche Versandkosten</label
-                    >
                     <app-number-input
+                      label="Tatsächliche Versandkosten"
                       id="shipping-cost"
                       [min]="0"
                       [step]="0.01"
@@ -510,19 +502,14 @@
               class="space-y-3 border-b border-fb-line pb-4 last:border-0 last:pb-0"
             >
               <div class="flex items-start gap-3">
-                <div class="min-w-0 flex-1">
-                  <label
-                    [for]="'cost-category-' + index"
-                    class="mb-1.5 block text-[13px] font-semibold"
-                    >Kategorie</label
-                  >
-                  <app-custom-select
-                    [triggerId]="'cost-category-' + index"
-                    [ariaLabel]="'Kategorie für zusätzliche Kosten ' + (index + 1)"
-                    [options]="kostenKategorieOptionen"
-                    formControlName="category"
-                  />
-                </div>
+                <app-custom-select
+                  class="min-w-0 flex-1"
+                  label="Kategorie"
+                  [triggerId]="'cost-category-' + index"
+                  [ariaLabel]="'Kategorie für zusätzliche Kosten ' + (index + 1)"
+                  [options]="kostenKategorieOptionen"
+                  formControlName="category"
+                />
                 <app-button
                   class="mt-6"
                   variant="destructive"
@@ -578,12 +565,8 @@
                   }
                 </div>
                 <div>
-                  <label
-                    [for]="'cost-amount-' + index"
-                    class="mb-1.5 block text-[13px] font-semibold"
-                    >Betrag</label
-                  >
                   <app-number-input
+                    label="Betrag"
                     [id]="'cost-amount-' + index"
                     [min]="0"
                     [step]="0.01"
@@ -611,7 +594,7 @@
             </div>
           } @empty {
             @if (!externalDraft()) {
-              <p class="text-[13px] text-fb-text-muted">Noch keine zusätzlichen Kosten erfasst.</p>
+              <p class="text-body text-fb-text-muted">Noch keine zusätzlichen Kosten erfasst.</p>
             }
           }
         </div>
@@ -627,67 +610,11 @@
         role="region"
         aria-label="Kennzahlen zum Verkauf"
       >
-        @let metrics = liveMetrics();
-        <dl class="space-y-3 text-[13px]">
-          <div class="flex items-baseline justify-between gap-4">
-            <dt class="text-fb-text-secondary" [title]="salesHelp.revenue">
-              {{ salesLabels.revenue }}
-            </dt>
-            <dd class="shrink-0 font-semibold tabular-nums">
-              {{ grossRevenue() | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-            </dd>
-          </div>
-          @if (purchaseSummary() !== 'hidden') {
-            <div class="flex items-baseline justify-between gap-4" data-sale-purchase-summary>
-              <dt class="text-fb-text-secondary" [title]="salesHelp.purchaseCosts">Einkauf</dt>
-              <dd class="min-w-0 text-right tabular-nums">
-                @if (purchaseSummary() === 'unlinked') {
-                  Noch nicht verknüpft
-                } @else if (metrics.costOfGoods === null) {
-                  Kosten prüfen
-                } @else {
-                  {{ metrics.costOfGoods | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-                }
-              </dd>
-            </div>
-          }
-          <div class="flex items-baseline justify-between gap-4">
-            <dt class="text-fb-text-secondary" [title]="salesHelp.sellingCosts">
-              {{ salesLabels.sellingCosts }}
-            </dt>
-            <dd class="shrink-0 tabular-nums">
-              @if (metrics.sellingCosts === null) {
-                Kosten prüfen
-              } @else {
-                {{ metrics.sellingCosts | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-              }
-            </dd>
-          </div>
-          <div class="flex items-baseline justify-between gap-4 border-t border-fb-line pt-3">
-            <dt class="font-semibold" [title]="salesHelp.profit">{{ salesLabels.profit }}</dt>
-            <dd
-              class="shrink-0 font-semibold tabular-nums"
-              [class.text-fb-finance-positive]="metrics.profit !== null && metrics.profit > 0"
-              [class.text-fb-finance-negative]="metrics.profit !== null && metrics.profit < 0"
-            >
-              @if (metrics.profit === null) {
-                Kosten prüfen
-              } @else {
-                {{ metrics.profit | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-              }
-            </dd>
-          </div>
-          <div class="flex items-baseline justify-between gap-4">
-            <dt class="text-fb-text-secondary">{{ salesLabels.margin }}</dt>
-            <dd class="shrink-0 tabular-nums">
-              @if (metrics.margin === null) {
-                –
-              } @else {
-                {{ metrics.margin | number: '1.0-2' : 'de' }} %
-              }
-            </dd>
-          </div>
-        </dl>
+        <app-sale-entry-summary
+          [grossRevenue]="grossRevenue()"
+          [purchaseSummary]="purchaseSummary()"
+          [liveMetrics]="liveMetrics()"
+        />
       </app-card>
 
       @if (showVintedStockLinks() || freePurchaseLines().length) {
@@ -768,10 +695,8 @@
       <app-card title="Verkaufsdetails" padding="md" rounded="xl" [overflowVisible]="true">
         <div class="space-y-4">
           <div>
-            <label for="sale-platform" class="mb-1.5 block text-[13px] font-semibold"
-              >Plattform</label
-            >
             <app-custom-select
+              label="Plattform"
               triggerId="sale-platform"
               ariaLabel="Verkaufsplattform"
               placeholder="Plattform auswählen"
@@ -793,17 +718,13 @@
               </div>
             }
           </div>
-          <div>
-            <label for="sale-date" class="mb-1.5 block text-[13px] font-semibold"
-              >Verkaufsdatum <span aria-hidden="true" class="text-fb-primary">*</span></label
-            >
-            <app-date-picker
-              id="sale-date"
-              ariaLabel="Verkaufsdatum"
-              formControlName="saleDate"
-              [required]="true"
-            />
-          </div>
+          <app-date-picker
+            label="Verkaufsdatum"
+            id="sale-date"
+            ariaLabel="Verkaufsdatum"
+            formControlName="saleDate"
+            [required]="true"
+          />
           <app-text-field formControlName="externalOrderId" label="Referenznummer" />
           @if (!externalDraft()) {
             <app-text-field

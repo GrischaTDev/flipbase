@@ -10,6 +10,7 @@ import {
   MessageNotificationApiError,
 } from './marketplace-message-notification-api.service';
 import { MarketplaceMessageNotificationStore } from './marketplace-message-notification.store';
+import { VintedInboxUnreadCountStore } from './vinted-inbox-unread-count.store';
 
 const item = {
   id: '7',
@@ -22,6 +23,7 @@ const item = {
   eventKind: 'message',
 };
 let workspace: {
+  canManageMarketplaceAccounts: ReturnType<typeof signal<boolean>>;
   currentWorkspace: ReturnType<typeof signal<{ id: string; archived_at: string | null }>>;
 };
 let operator: { operator: ReturnType<typeof signal<boolean>> };
@@ -41,7 +43,10 @@ async function settle() {
   TestBed.tick();
 }
 beforeEach(() => {
-  workspace = { currentWorkspace: signal({ id: 'workspace-a', archived_at: null }) };
+  workspace = {
+    currentWorkspace: signal({ id: 'workspace-a', archived_at: null }),
+    canManageMarketplaceAccounts: signal(true),
+  };
   operator = { operator: signal(true) };
   cleanup = vi.fn();
   playSound = vi.fn();
@@ -78,6 +83,18 @@ beforeEach(() => {
 });
 afterEach(() => TestBed.resetTestingModule());
 describe('Kontogebundene Nachrichtenmeldungen außerhalb der Vinted-Ansicht', () => {
+  it('lädt und abonniert Kontomeldungen nur mit Verwaltungsrechten', async () => {
+    workspace.canManageMarketplaceAccounts.set(false);
+    TestBed.inject(MarketplaceMessageNotificationStore);
+    await settle();
+    expect(api.read).not.toHaveBeenCalled();
+    expect(api.listen).not.toHaveBeenCalled();
+    workspace.canManageMarketplaceAccounts.set(true);
+    await settle();
+    expect(api.read).toHaveBeenCalledWith('workspace-a');
+    expect(api.listen).toHaveBeenCalledTimes(1);
+  });
+
   it('lädt gespeicherte Meldungen und den vollständigen Ungelesenzähler ohne geöffnete Vinted-Seite', async () => {
     const store = TestBed.inject(MarketplaceMessageNotificationStore);
     await settle();
@@ -114,7 +131,7 @@ describe('Kontogebundene Nachrichtenmeldungen außerhalb der Vinted-Ansicht', ()
     await store.reload();
     expect(playSound).toHaveBeenCalledOnce();
   });
-  it('lädt Meldungen für den aktiven Workspace auch ohne Betreiberrolle', async () => {
+  it('lädt Meldungen für das aktive Konto auch ohne Betreiberrolle', async () => {
     operator.operator.set(false);
     const store = TestBed.inject(MarketplaceMessageNotificationStore);
     await settle();
@@ -184,6 +201,22 @@ describe('Kontogebundene Nachrichtenmeldungen außerhalb der Vinted-Ansicht', ()
     });
     await store.reload();
     expect(playSound).not.toHaveBeenCalled();
+  });
+  it('bestätigt alle Gespräche auch ohne Glockeneinträge und lässt Leeren davon getrennt', async () => {
+    api.read.mockResolvedValue({ workspaceId: 'workspace-a', items: [], unreadCount: 0 });
+    const store = TestBed.inject(MarketplaceMessageNotificationStore);
+    const inbox = TestBed.inject(VintedInboxUnreadCountStore);
+    await settle();
+    await store.markAllAsRead();
+    expect(api.mark).toHaveBeenCalledWith('workspace-a', null, false);
+    expect(inbox.revision()).toBe(1);
+    api.read.mockResolvedValue({ workspaceId: 'workspace-a', items: [item], unreadCount: 1 });
+    await store.reload();
+    await store.clearNotifications();
+    expect(api.mark).toHaveBeenLastCalledWith('workspace-a', null, true);
+    expect(inbox.revision()).toBe(1);
+    changed();
+    expect(inbox.revision()).toBe(2);
   });
   it('markiert mit Workspacebindung und lädt das bestätigte Ergebnis', async () => {
     const store = TestBed.inject(MarketplaceMessageNotificationStore);

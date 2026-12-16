@@ -1,0 +1,3449 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Community &amp; Support · Flipbase · Klickentwurf</title>
+    <style>
+      @font-face {
+        font-family: Inter;
+        src: url('../../public/fonts/inter-variable-4.1.woff2') format('woff2');
+        font-weight: 100 900;
+        font-display: swap;
+      }
+      :root {
+        color-scheme: light;
+        --control: #e8e8ed;
+        --controlHover: #dedee4;
+        --menu: #f1f1f4;
+        --bg: #f4f5f7;
+        --sheet: #fff;
+        --soft: #f7f8fa;
+        --sel: #eef0f4;
+        --ink: #111827;
+        --text: #344052;
+        --muted: #586477;
+        --line: #e2e6ec;
+        --edge: #cdd3dc;
+        --brand: #fcc601;
+        --blue: #2456ae;
+        --green: #08674d;
+        --teal: #02617b;
+        --red: #af2145;
+        --purple: #6643ac;
+        --shadow: 0 1px 3px #16234207;
+        --side: 224px;
+      }
+      :root[data-theme='dark'] {
+        color-scheme: dark;
+        --control: #39393d;
+        --controlHover: #48484d;
+        --menu: #303033;
+        --bg: #1f1f1f;
+        --sheet: #2b2b2b;
+        --soft: #252525;
+        --sel: #383838;
+        --ink: #fafafa;
+        --text: #e3e5e9;
+        --muted: #b3bdcc;
+        --line: #414348;
+        --edge: #5c616b;
+        --blue: #98bfff;
+        --green: #7fe4c0;
+        --teal: #86ddef;
+        --red: #ff9daf;
+        --purple: #c7aeff;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body,
+      h1,
+      h2,
+      h3,
+      p,
+      blockquote {
+        margin: 0;
+      }
+      body {
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          13px/1.5 Inter,
+          system-ui,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      ::selection {
+        background: var(--brand);
+        color: #141414;
+      }
+      h1 {
+        font-size: 23px;
+        line-height: 1.28;
+        letter-spacing: -0.7px;
+        font-weight: 700;
+      }
+      h2 {
+        font-size: 16px;
+        letter-spacing: -0.32px;
+        line-height: 1.4;
+      }
+      h3 {
+        font-size: 14px;
+        letter-spacing: -0.12px;
+      }
+      strong,
+      b {
+        font-weight: 620;
+      }
+      p,
+      blockquote,
+      h2,
+      h3,
+      .wrap {
+        overflow-wrap: anywhere;
+        white-space: pre-line;
+      }
+      p {
+        color: var(--text);
+        line-height: 1.58;
+      }
+      small,
+      .meta,
+      time {
+        font-size: 12px;
+        color: var(--muted);
+        font-weight: 450;
+      }
+      svg {
+        width: 16px;
+        height: 16px;
+        flex-shrink: 0;
+        vertical-align: middle;
+      }
+      button,
+      input,
+      textarea,
+      .choice {
+        font: inherit;
+        color: inherit;
+        min-width: 0;
+      }
+      button,
+      .choice {
+        cursor: pointer;
+      }
+      button {
+        border: none;
+        background: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        padding: 0;
+        text-align: left;
+        border-radius: 6px;
+        min-height: 28px;
+        font-weight: 530;
+        transition: background 0.12s;
+      }
+      button:hover {
+        background: var(--sel);
+      }
+      button:focus-visible,
+      summary:focus-visible {
+        outline: 2px solid var(--blue);
+        outline-offset: -2px;
+      }
+      button:active:not(:disabled) {
+        box-shadow: inset 0 0 0 90px #0001;
+      }
+      button:disabled {
+        opacity: 0.52;
+        cursor: default;
+      }
+      .primary,
+      .secondary,
+      .danger {
+        padding: 5px 12px;
+        font-weight: 600;
+        white-space: nowrap;
+        line-height: 20px;
+        box-shadow: var(--shadow);
+      }
+      .primary,
+      .primary:hover {
+        color: #15171c;
+        background: var(--brand);
+      }
+      .primary:hover:not(:disabled) {
+        background: #ffda4a;
+      }
+      .secondary {
+        background: var(--sheet);
+        border: 1px solid var(--edge);
+        padding-block: 4px;
+      }
+      .danger,
+      .danger:hover {
+        background: #b52543;
+        color: white;
+      }
+      .danger:hover:not(:disabled) {
+        background: #981132;
+      }
+      .icon {
+        width: 30px;
+        flex-shrink: 0;
+        color: var(--muted);
+      }
+      .link {
+        color: var(--blue);
+        font-weight: 560;
+      }
+      input,
+      .choice,
+      textarea {
+        border-radius: 7px;
+        border: 1px solid var(--edge);
+        padding: 6px 12px;
+        line-height: 18px;
+        background: var(--sheet);
+        max-width: 100%;
+      }
+      input::placeholder,
+      textarea::placeholder {
+        color: var(--muted);
+      }
+      input:focus,
+      .choice:focus,
+      textarea:focus,
+      .compose:focus-within,
+      .search:focus-within {
+        outline: 2px solid var(--brand);
+        outline-offset: 0;
+        border-color: transparent;
+      }
+      .choice {
+        font-weight: 510;
+        padding: 6px 8px 6px 12px;
+        justify-content: space-between;
+        gap: 8px;
+        line-height: 16px;
+        border: 0;
+        border-radius: 6px;
+        background: var(--control);
+        max-width: 100%;
+      }
+      .choice:hover {
+        background: var(--controlHover);
+      }
+      .choice > span {
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .choice svg,
+      .picker svg {
+        width: 12px;
+        height: 12px;
+        stroke-width: 2;
+      }
+      .choice:focus,
+      .choice[aria-expanded='true'] {
+        outline: 2px solid var(--brand);
+        outline-offset: 0;
+      }
+      .picker {
+        position: fixed;
+        z-index: 30;
+        padding: 5px 4px;
+        max-width: calc(100vw - 16px);
+        width: max-content;
+        border-radius: 12px;
+        background: var(--menu);
+        border: 1px solid var(--line);
+        box-shadow: 0 8px 32px rgb(0 0 0 / 18%);
+        overflow: auto;
+        overscroll-behavior: contain;
+      }
+      .picker [role='option'] {
+        min-height: 24px;
+        padding: 4px 10px 4px 5px;
+        line-height: 16px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        border-radius: 5px;
+        font-weight: 475;
+      }
+      .picker [aria-selected='false'] svg {
+        visibility: hidden;
+      }
+      .picker .highlight,
+      .emojiMenu button:hover {
+        background: var(--controlHover);
+      }
+      .emojiMenu {
+        display: grid;
+        grid-template-columns: repeat(6, 36px);
+        padding: 7px;
+      }
+      .emojiMenu button {
+        font:
+          20px/1 'Segoe UI Emoji',
+          'Apple Color Emoji',
+          sans-serif;
+        min-height: 36px;
+      }
+      .ticketTop {
+        flex-wrap: wrap;
+      }
+      .resolve {
+        margin-left: auto;
+        min-width: 170px;
+      }
+      #modal {
+        overflow: hidden;
+      }
+      #form {
+        max-height: calc(90dvh - 2px);
+        display: flex;
+        flex-direction: column;
+      }
+      .formHead,
+      .formFoot {
+        flex: none;
+      }
+      .formFoot {
+        border-top: 1px solid var(--line);
+        padding: 14px 20px;
+        justify-content: flex-end;
+        gap: 8px;
+      }
+      .dialogBody:empty {
+        display: none;
+      }
+      .dialogBody:empty + .formFoot {
+        border-top: 0;
+      }
+      textarea {
+        resize: vertical;
+        min-height: 90px;
+      }
+      .field {
+        display: grid;
+        gap: 6px;
+        min-width: 0;
+        font-weight: 510;
+      }
+      .field > :is(input, textarea, .choice) {
+        width: 100%;
+      }
+      .field > :is(input, textarea) {
+        font-weight: 400;
+      }
+      .row,
+      .split,
+      .start,
+      .toolbar,
+      .formHead,
+      .tabs,
+      .navItem,
+      .post,
+      .msg,
+      .compose,
+      .search,
+      .caseHead,
+      .item,
+      .brand,
+      .top,
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      .split,
+      .caseHead,
+      .formHead,
+      .top {
+        justify-content: space-between;
+      }
+      .start,
+      .msg,
+      .post,
+      .item {
+        align-items: flex-start;
+      }
+      .flow {
+        display: grid;
+        gap: 16px;
+        min-width: 0;
+      }
+      .grow {
+        flex: 1;
+        min-width: 0;
+      }
+      .stack {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        min-width: 0;
+      }
+      .overflow {
+        overflow: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+        scrollbar-color: var(--edge) transparent;
+      }
+      .hide,
+      [hidden] {
+        display: none;
+      }
+      #shell {
+        height: 100dvh;
+        display: grid;
+        grid-template-columns: var(--side) minmax(0, 1fr);
+      }
+      aside {
+        background: var(--sheet);
+        border-right: 1px solid var(--line);
+        padding: 0 12px 10px;
+      }
+      .brand {
+        height: 64px;
+        gap: 10px;
+        font-size: 18px;
+        font-weight: 720;
+        letter-spacing: -0.5px;
+        flex: none;
+      }
+      .brand img {
+        border-radius: 10px;
+      }
+      .group {
+        margin: 15px 8px 4px;
+        color: var(--muted);
+        font-size: 11px;
+        letter-spacing: 0.045em;
+        font-weight: 620;
+        text-transform: uppercase;
+      }
+      .navItem {
+        padding: 5px 8px;
+        min-height: 30px;
+        line-height: 20px;
+        font-weight: 490;
+        color: var(--text);
+        width: 100%;
+        justify-content: start;
+      }
+      .navItem svg {
+        color: var(--muted);
+      }
+      .navItem.active {
+        background: var(--sel);
+        font-weight: 650;
+        color: var(--ink);
+      }
+      .navItem.active svg {
+        color: inherit;
+      }
+      .navEnd {
+        border-top: 1px solid var(--line);
+        padding-top: 7px;
+        margin-top: 8px;
+      }
+      .tariff {
+        background: var(--brand);
+        color: #15171c;
+        min-height: 44px;
+        font-weight: 640;
+        border-radius: 10px;
+        padding: 8px 13px;
+        margin: 6px 0;
+      }
+      .tariff svg {
+        color: inherit;
+      }
+      .top {
+        background: var(--sheet);
+        padding: 10px 24px;
+        min-height: 56px;
+        border-bottom: 1px solid var(--line);
+      }
+      .headerControls {
+        margin-left: auto;
+      }
+      .demo .choice {
+        min-width: 100px;
+      }
+      .demo {
+        padding: 3px 4px 3px 10px;
+        border-radius: 9px;
+        background: var(--sel);
+        font-size: 12px;
+        color: var(--muted);
+        font-weight: 560;
+      }
+      .demo .choice {
+        background: var(--sheet);
+        border: 0;
+        box-shadow: 0 1px 3px #0001;
+        font-size: 13px;
+        color: var(--ink);
+        padding-block: 4px;
+      }
+      .bell {
+        position: relative;
+      }
+      .bell:after {
+        content: '';
+        position: absolute;
+        top: 3px;
+        right: 5px;
+        border-radius: 50%;
+        border: 1px solid var(--sheet);
+        background: var(--red);
+        width: 7px;
+        height: 7px;
+      }
+      main {
+        width: 100%;
+        max-width: 1500px;
+        margin: 0 auto;
+        padding: 24px;
+        gap: 18px;
+      }
+      .pageHead {
+        gap: 14px;
+      }
+      .pageHead > .split {
+        min-height: 30px;
+      }
+      .tabs {
+        gap: 22px;
+        border-bottom: 1px solid var(--edge);
+      }
+      .tabs button {
+        position: relative;
+        min-height: 38px;
+        border-radius: 0;
+        color: var(--muted);
+        padding: 0 2px 9px;
+        white-space: nowrap;
+        font-weight: 540;
+      }
+      .secondary[aria-pressed='true'] {
+        background: var(--sel);
+        font-weight: 650;
+        box-shadow: inset 0 -3px var(--brand);
+      }
+      .tabs button:hover {
+        background: none;
+        color: var(--ink);
+      }
+      .tabs [aria-current='page'] {
+        font-weight: 650;
+        color: var(--ink);
+      }
+      .tabs [aria-current='page']:after {
+        content: '';
+        height: 3px;
+        background: var(--brand);
+        position: absolute;
+        inset: auto 0 -1px;
+        border-radius: 3px;
+      }
+      .count {
+        border-radius: 7px;
+        font-size: 11px;
+        line-height: 18px;
+        background: var(--sel);
+        color: var(--ink);
+        font-weight: 650;
+        min-width: 19px;
+        text-align: center;
+        padding: 0 5px;
+      }
+      .sheet {
+        border: 1px solid var(--line);
+        background: var(--sheet);
+        border-radius: 14px;
+        box-shadow: var(--shadow);
+        overflow: hidden;
+        min-width: 0;
+      }
+      .caseHead {
+        padding: 16px 20px;
+        min-height: 64px;
+        border-bottom: 1px solid var(--line);
+        flex: none;
+      }
+      .tag,
+      .avatar {
+        --tone: var(--muted);
+        color: var(--tone);
+        background: color-mix(in srgb, var(--tone) 10%, var(--sheet));
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        font-weight: 590;
+        font-size: 11px;
+        line-height: 16px;
+        border-radius: 6px;
+        flex: none;
+        padding: 2px 7px;
+        white-space: nowrap;
+      }
+      .tag svg {
+        width: 13px;
+        height: 13px;
+      }
+      .avatar {
+        border-radius: 50%;
+        width: 35px;
+        height: 35px;
+        letter-spacing: -0.2px;
+        font-size: 12px;
+        font-weight: 690;
+        background: color-mix(in srgb, var(--tone) 14%, var(--sheet));
+      }
+      .small {
+        height: 28px;
+        width: 28px;
+        font-size: 11px;
+      }
+      .green {
+        --tone: var(--green);
+      }
+      .red {
+        --tone: var(--red);
+      }
+      .blue {
+        --tone: var(--blue);
+      }
+      .teal {
+        --tone: var(--teal);
+      }
+      .purple {
+        --tone: var(--purple);
+      }
+      .live {
+        width: 7px;
+        height: 7px;
+        background: #159b70;
+        border-radius: 50%;
+      }
+      .chatLayout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) clamp(270px, 25vw, 348px);
+        gap: 18px;
+        min-height: 0;
+      }
+      .rail {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      .rail .sheet {
+        padding: 18px;
+        flex: none;
+      }
+      .rail .item {
+        padding: 13px 0;
+        gap: 11px;
+        width: 100%;
+        justify-content: start;
+        line-height: 1.42;
+      }
+      .rail .item:last-child {
+        padding-bottom: 3px;
+      }
+      .rail .item + .item {
+        border-top: 1px solid var(--line);
+        border-radius: 0;
+      }
+      .rail .tag {
+        margin-top: 5px;
+      }
+      .score {
+        color: var(--blue);
+        display: grid;
+        justify-items: center;
+        gap: 2px;
+        background: color-mix(in srgb, var(--blue) 8%, var(--sheet));
+        font-size: 12px;
+        min-width: 40px;
+        padding: 6px;
+        border-radius: 8px;
+        font-weight: 660;
+      }
+      .brand button {
+        font-size: 14px;
+      }
+      .chatIcon {
+        border-radius: 9px;
+        background: var(--sel);
+        display: grid;
+        place-items: center;
+        height: 32px;
+        width: 32px;
+      }
+      .chatIcon svg {
+        width: 19px;
+        height: 19px;
+      }
+      .log {
+        padding: 8px 0;
+        scroll-padding-top: 14px;
+      }
+      .chatLayout .log {
+        mask-image: linear-gradient(to bottom, transparent, #000 17px);
+      }
+      .date {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        padding: 6px 20px;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 520;
+      }
+      .date:before,
+      .date:after {
+        content: '';
+        height: 1px;
+        flex: 1;
+        background: var(--line);
+      }
+      .msg {
+        padding: 10px 20px;
+        gap: 12px;
+      }
+      .msg:hover {
+        background: var(--soft);
+      }
+      .msg p {
+        margin-top: 2px;
+        font-size: 14px;
+      }
+      .msg time {
+        font-size: 11px;
+      }
+      .msg .row {
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .msg .icon {
+        min-height: 26px;
+      }
+      .msg .actions {
+        gap: 2px;
+      }
+      .msg blockquote,
+      blockquote.quote {
+        border-left: 3px solid var(--edge);
+        padding-left: 10px;
+        margin: 5px 0;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .composeArea {
+        flex: none;
+        padding: 14px 18px 17px;
+      }
+      .compose {
+        padding: 8px;
+        gap: 6px;
+        border-radius: 11px;
+        border: 1px solid var(--edge);
+        background: var(--sheet);
+        align-items: flex-end;
+      }
+      .compose textarea,
+      .search input {
+        padding: 6px;
+        border: none;
+        outline: 0;
+        background: none;
+        min-height: 0;
+        line-height: 20px;
+        resize: none;
+        flex: 1;
+      }
+      .compose textarea {
+        max-height: 110px;
+      }
+      .compose .primary {
+        width: 36px;
+        height: 32px;
+        padding: 0;
+      }
+      .composeArea .quote {
+        margin: 0 0 8px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .toolbar {
+        padding: 14px 18px;
+        border-bottom: 1px solid var(--line);
+        flex-wrap: wrap;
+      }
+      .search {
+        border: 1px solid var(--edge);
+        background: var(--sheet);
+        padding: 0 9px;
+        gap: 2px;
+        border-radius: 7px;
+        color: var(--muted);
+        flex: 1;
+      }
+      .search input {
+        color: var(--ink);
+        width: 100%;
+        padding-block: 5px;
+      }
+      .post {
+        position: relative;
+        padding: 18px 20px;
+        gap: 16px;
+      }
+      .post:has(.postTitle:hover) {
+        background: var(--soft);
+      }
+      .post .vote {
+        position: relative;
+        z-index: 1;
+      }
+      .postTitle::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        cursor: pointer;
+      }
+      .postTitle:focus-visible::after {
+        outline: 2px solid var(--blue);
+        outline-offset: -2px;
+      }
+      .post + .post,
+      .ticket + .ticket,
+      .notice + .notice {
+        border-top: 1px solid var(--line);
+      }
+      .vote {
+        min-width: 52px;
+        flex-direction: column;
+        gap: 3px;
+        padding: 7px;
+        font-weight: 660;
+        border: 1px solid var(--edge);
+        border-radius: 9px;
+      }
+      .vote[aria-pressed='true'] {
+        color: var(--blue);
+        background: color-mix(in srgb, var(--blue) 9%, var(--sheet));
+        border-color: var(--blue);
+      }
+      .postTitle {
+        font-size: 15px;
+        font-weight: 630;
+        display: block;
+        width: 100%;
+        line-height: 1.4;
+        min-height: auto;
+        margin: 6px 0 4px;
+        overflow-wrap: anywhere;
+      }
+      .postTitle:hover {
+        background: none;
+      }
+      .post .excerpt {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      .post .meta {
+        margin-top: 6px;
+      }
+      .threads {
+        display: grid;
+        grid-template-columns: clamp(290px, 32%, 410px) minmax(0, 1fr);
+        height: 100%;
+        min-height: 0;
+      }
+      .threads > div:first-child {
+        border-right: 1px solid var(--line);
+      }
+      .ticket,
+      .notice {
+        display: grid;
+        gap: 6px;
+        justify-content: stretch;
+        width: 100%;
+        padding: 16px 18px;
+        border-radius: 0;
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .ticket.active {
+        background: var(--soft);
+        box-shadow: inset 3px 0 0 var(--brand);
+      }
+      .ticket .title {
+        font-size: 14px;
+        font-weight: 610;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+      }
+      .unread {
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        background: var(--blue);
+        border-radius: 50%;
+        margin: 0 6px 1px 0;
+      }
+      .threads .toolbar {
+        padding: 14px;
+      }
+      .threads .toolbar .choice {
+        max-width: 53%;
+      }
+      .caseInfo {
+        padding: 18px 20px;
+        border-bottom: 1px solid var(--line);
+        gap: 9px;
+        flex: none;
+      }
+      .caseInfo .row,
+      .post .row,
+      .formHead,
+      .actions {
+        flex-wrap: wrap;
+      }
+      .caseInfo h2 {
+        font-size: 18px;
+      }
+      .attach {
+        padding: 7px 10px;
+        color: var(--blue);
+        background: var(--soft);
+        margin-top: 6px;
+        max-width: 100%;
+        overflow-wrap: anywhere;
+      }
+      .reported {
+        background: color-mix(in srgb, var(--red) 5%, var(--sheet));
+        border-left: 3px solid var(--red);
+      }
+      .pad {
+        padding: 20px;
+      }
+      .empty {
+        padding: 36px 22px;
+        text-align: center;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+      }
+      dialog {
+        background: var(--sheet);
+        color: var(--ink);
+        padding: 0;
+        width: min(560px, calc(100vw - 24px));
+        max-width: none;
+        max-height: 90dvh;
+        border: 1px solid var(--line);
+        box-shadow: 0 16px 75px #07132630;
+        border-radius: 16px;
+      }
+      dialog::backdrop {
+        background: #08102059;
+        backdrop-filter: blur(3px);
+      }
+      .formHead {
+        border-bottom: 1px solid var(--line);
+        padding: 14px 20px;
+        position: sticky;
+        top: 0;
+        background: var(--sheet);
+        z-index: 2;
+      }
+      .dialogBody {
+        padding: 20px;
+        gap: 16px;
+        overflow: auto;
+        min-height: 0;
+        overscroll-behavior: contain;
+      }
+      .dialogBody .row {
+        flex-wrap: wrap;
+      }
+      .dialogBody img {
+        max-width: 100%;
+        max-height: 54vh;
+        object-fit: contain;
+      }
+      .dialogBody .notice {
+        padding: 12px 0;
+      }
+      .postName {
+        position: relative;
+      }
+      .postName:not(:focus-within) #related {
+        display: none;
+      }
+      #related {
+        position: absolute;
+        top: calc(100% + 6px);
+        left: 0;
+        right: 0;
+        z-index: 2;
+        border-radius: 12px;
+        box-shadow: 0 6px 22px #09142724;
+        background: var(--menu);
+        border: 1px solid var(--line);
+        padding: 8px;
+        max-height: 142px;
+        overflow: auto;
+      }
+      #related strong {
+        padding-inline: 6px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      #related .notice {
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        padding: 6px;
+        gap: 8px;
+        font-size: 13px;
+        border: 0;
+        border-radius: 6px;
+        overflow-wrap: anywhere;
+      }
+      #related .notice:hover {
+        background: var(--controlHover);
+      }
+      @media (max-width: 540px) {
+        .caseInfo:has(.ticketTop) {
+          display: grid;
+          grid-template-columns: 1fr auto;
+          align-items: center;
+        }
+        .ticketTop {
+          display: contents;
+        }
+        .ticketTop .row,
+        .caseInfo:has(.ticketTop) h2 {
+          grid-column: 1/-1;
+        }
+        .ticketTop .resolve {
+          grid-column: 2;
+          grid-row: 3;
+        }
+        .caseInfo:has(.ticketTop) > .split:last-child {
+          grid-column: 1;
+          grid-row: 3;
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 3px;
+        }
+        .caseInfo:has(.ticketTop) > .split:last-child > .tag:not(.blue) {
+          display: none;
+        }
+      }
+      .alert {
+        color: var(--red);
+      }
+      #toast {
+        position: fixed;
+        pointer-events: none;
+        top: 64px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 10;
+        background: var(--ink);
+        color: var(--sheet);
+        padding: 11px 18px;
+        border-radius: 10px;
+        font-weight: 540;
+        width: max-content;
+        max-width: 90vw;
+        box-shadow: 0 5px 30px #05132922;
+      }
+      #toast:empty {
+        display: none;
+      }
+      .mobile,
+      .back {
+        display: none;
+      }
+      @media (min-width: 1440px) {
+        main {
+          padding: 28px 32px;
+        }
+        .msg {
+          padding: 12px 24px;
+        }
+      }
+      @media (max-width: 1139px) {
+        .chatLayout {
+          grid-template-columns: 1fr;
+        }
+        .rail {
+          display: none;
+        }
+        main {
+          padding: 18px;
+          gap: 14px;
+        }
+        .msg {
+          padding-inline: 16px;
+        }
+      }
+      @media (max-width: 980px) {
+        #shell {
+          grid-template-columns: 1fr;
+        }
+        #shell > aside {
+          display: none;
+        }
+        .mobile {
+          display: inline-flex;
+        }
+        .top {
+          padding: 8px 16px;
+        }
+        #drawer {
+          margin: 0;
+          width: 254px;
+          border-radius: 0;
+          height: 100dvh;
+          max-height: 100dvh;
+        }
+        #drawer aside {
+          height: 100%;
+          border: 0;
+        }
+      }
+      @media (max-width: 740px) {
+        h1 {
+          font-size: 20px;
+        }
+        main {
+          padding: 14px 10px 10px;
+          gap: 12px;
+        }
+        .pageHead {
+          gap: 7px;
+        }
+        .pageHead > .split {
+          min-height: 44px;
+        }
+        .pageHead > .split {
+          padding: 0 3px;
+        }
+        .top {
+          padding: 6px 10px;
+          gap: 4px;
+        }
+        .demo {
+          padding: 0 0 0 8px;
+          gap: 5px;
+        }
+        .demo .choice {
+          max-width: 135px;
+        }
+        .demo > svg,
+        .workspace,
+        .desktop,
+        .tabs svg {
+          display: none;
+        }
+        .tabs {
+          gap: 0;
+          justify-content: space-between;
+        }
+        .tabs.staff button {
+          font-size: clamp(10px, 2.95vw, 13px);
+        }
+        .tabs button {
+          padding: 4px 3px 6px;
+          gap: 4px;
+          font-size: clamp(11px, 3.35vw, 13px);
+        }
+        .sheet {
+          border-radius: 11px;
+        }
+        .caseHead,
+        .caseInfo {
+          padding: 12px;
+        }
+        .caseHead {
+          min-height: 52px;
+        }
+        .msg {
+          padding: 10px 12px;
+          gap: 9px;
+        }
+        .msg p {
+          font-size: 13px;
+        }
+        .msg .avatar {
+          width: 30px;
+          height: 30px;
+          font-size: 11px;
+        }
+        .msg .actions {
+          flex-direction: column;
+        }
+        .msg .actions:empty {
+          display: none;
+        }
+        .composeArea {
+          padding: 8px;
+        }
+        .compose {
+          padding: 4px;
+        }
+        .toolbar {
+          padding: 10px;
+        }
+        .toolbar .search {
+          min-width: 110px;
+        }
+        .toolbar .choice {
+          max-width: 100%;
+        }
+        .post {
+          padding: 14px 11px;
+          gap: 10px;
+        }
+        .vote {
+          min-width: 45px;
+        }
+        .post .row {
+          gap: 4px;
+        }
+        .postTitle {
+          font-size: 14px;
+        }
+        .post .meta {
+          font-size: 11px;
+        }
+        .threads {
+          grid-template-columns: 1fr;
+        }
+        .threads > div:first-child {
+          border: 0;
+        }
+        .threads:not(.inCase) > div:last-child,
+        .threads.inCase > div:first-child {
+          display: none;
+        }
+        .back {
+          display: inline-flex;
+        }
+        .primary,
+        .secondary,
+        .danger {
+          padding-inline: 9px;
+        }
+        .formHead,
+        .dialogBody,
+        .formFoot,
+        .pad {
+          padding: 14px;
+        }
+        .formHead h2 {
+          flex: 1;
+        }
+        .formHead {
+          gap: 6px;
+        }
+        .dialogBody {
+          gap: 14px;
+        }
+      }
+      @media (max-width: 490px) {
+        .pageHead .primary .more,
+        .top > .avatar,
+        .post .by,
+        .tabs .count {
+          display: none;
+        }
+        .pageHead h1 {
+          max-width: 65%;
+        }
+        .pageHead .primary {
+          font-size: 12px;
+        }
+        .sort {
+          flex: 1;
+          width: 100%;
+          min-width: 100%;
+        }
+        .top > .row {
+          gap: 2px;
+        }
+        .threads .toolbar .choice {
+          font-size: 14px;
+        }
+        .caseInfo h2 {
+          font-size: 16px;
+        }
+        .dialogBody .row {
+          gap: 6px;
+        }
+        .caseHead .secondary {
+          font-size: 12px;
+        }
+        .top .demo {
+          font-size: 11px;
+        }
+        .msg .actions {
+          gap: 0;
+        }
+        .demo .choice {
+          max-width: 114px;
+        }
+        .tabs button {
+          min-width: 0;
+        }
+      }
+      @media (max-width: 420px) {
+        .formFoot {
+          padding: 10px;
+          gap: 6px;
+        }
+        .formFoot button {
+          font-size: 12px;
+        }
+        .compose {
+          gap: 2px;
+        }
+        .compose textarea {
+          padding-inline: 3px;
+        }
+        .caseInfo {
+          gap: 7px;
+        }
+        .ticketTop .resolve {
+          min-width: 154px;
+          font-size: 12px;
+        }
+        .compose .icon {
+          width: 40px;
+        }
+      }
+      @media (max-width: 379px) {
+        .pageHead h1 {
+          font-size: 17px;
+        }
+        .demo .label {
+          display: none;
+        }
+        .demo {
+          padding: 0;
+        }
+        .tag {
+          padding-inline: 5px;
+        }
+        .msg > .avatar {
+          display: none;
+        }
+        .caseHead h2 {
+          font-size: 14px;
+        }
+        .caseHead {
+          gap: 3px;
+        }
+        .caseHead .row {
+          gap: 5px;
+        }
+        .pageHead .primary svg {
+          display: none;
+        }
+        .top {
+          padding-inline: 6px;
+        }
+        .formHead h2 {
+          font-size: 14px;
+        }
+        .formHead .actions {
+          gap: 2px;
+        }
+        .formHead {
+          padding: 10px;
+        }
+      }
+      @media (pointer: coarse) {
+        button,
+        .tabs button,
+        .navItem,
+        .icon,
+        .msg .icon,
+        .compose .primary,
+        input,
+        .choice,
+        .search,
+        .compose textarea {
+          min-height: 44px;
+        }
+        .icon,
+        .compose .primary {
+          width: 44px;
+        }
+        input,
+        textarea,
+        .choice {
+          font-size: 16px;
+        }
+        .demo .choice {
+          min-height: 44px;
+          font-size: 14px;
+        }
+        .primary,
+        .secondary,
+        .danger,
+        .choice:not(#role) {
+          border-block: 5px solid transparent;
+          background-clip: padding-box;
+          border-radius: 10px;
+          box-shadow: none;
+        }
+        .secondary {
+          background-color: var(--sel);
+          border-inline-color: transparent;
+        }
+        .choice:not(#role) {
+          border-inline-color: transparent;
+          line-height: 20px;
+        }
+        .picker [role='option'] {
+          min-height: 44px;
+          font-size: 16px;
+          line-height: 20px;
+        }
+        .emojiMenu {
+          grid-template-columns: repeat(6, 44px);
+        }
+        .emojiMenu button {
+          min-height: 44px;
+          font-size: 22px;
+        }
+        .compose textarea,
+        .search input {
+          padding-block: 12px;
+        }
+        .msg .actions {
+          gap: 0;
+        }
+        .msg .actions .reply {
+          display: none;
+        }
+        .postTitle {
+          min-height: 44px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none;
+        }
+      }
+
+      .narrow {
+        display: none;
+      }
+      .contact {
+        padding: 7px 10px;
+        justify-content: start;
+        gap: 10px;
+        width: 100%;
+        font-weight: 560;
+      }
+      .contact.selected,
+      .contact[aria-selected='true'] {
+        background: var(--sel);
+        font-weight: 650;
+        box-shadow: inset 3px 0 var(--brand);
+      }
+      .dmHead {
+        margin: 12px 0 4px 6px;
+      }
+      .dmHead:not(.split) {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .switcher {
+        gap: 2px;
+      }
+      .switcher .unread {
+        margin: 0;
+      }
+      .composeArea {
+        position: relative;
+      }
+      #mentions {
+        position: absolute;
+        bottom: calc(100% - 6px);
+        left: 18px;
+        background: var(--sheet);
+        border: 1px solid var(--line);
+        border-radius: 11px;
+        width: min(270px, 90%);
+        box-shadow: 0 6px 24px #0810201a;
+        max-height: min(242px, 38vh);
+        overflow: auto;
+        padding: 5px;
+      }
+      .mention {
+        font-weight: 600;
+        color: var(--blue);
+      }
+      .avatarButton {
+        border-radius: 50%;
+        min-height: 0;
+      }
+      .userName {
+        font-weight: 655;
+        min-height: 0;
+      }
+      .userName:hover {
+        background: none;
+        text-decoration: underline;
+      }
+      .userMenu {
+        width: min(252px, calc(100% - 24px));
+        border-radius: 13px;
+      }
+      .userMenu .formHead {
+        padding: 7px 10px 7px 14px;
+      }
+      .userMenu .dialogBody {
+        padding: 5px;
+      }
+      .userActions button {
+        justify-content: start;
+        padding: 7px 9px;
+      }
+      .userMenu::backdrop {
+        background: #07132611;
+        backdrop-filter: none;
+      }
+      @media (max-width: 1139px) {
+        .narrow {
+          display: inline-flex;
+        }
+      }
+      @media (max-width: 600px) {
+        .ruleText {
+          display: none;
+        }
+        .chatIcon {
+          display: none;
+        }
+        .caseHead .secondary {
+          min-width: 36px;
+        }
+        .caseHead .row {
+          gap: 5px;
+        }
+        .caseHead {
+          padding: 9px;
+        }
+        .caseHead .avatar {
+          display: none;
+        }
+      }
+      @media (pointer: coarse) {
+        .userName {
+          min-height: 28px;
+        }
+        .avatarButton {
+          min-width: 36px;
+          min-height: 40px;
+        }
+      }
+      @media (max-width: 379px) {
+        .avatarButton {
+          display: none;
+        }
+        .caseHead .live {
+          display: none;
+        }
+        .caseHead .secondary {
+          min-width: 36px;
+          padding: 4px 7px;
+        }
+        .caseHead .icon {
+          width: 37px;
+        }
+        .caseHead .tag {
+          font-size: 10px;
+        }
+        .compose .icon {
+          width: 36px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="shell"></div>
+    <dialog id="drawer" aria-label="Menü"></dialog>
+    <dialog id="modal" aria-labelledby="modalTitle"></dialog>
+    <div id="toast" role="status"></div>
+    <script>
+      /*
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+Feather icons · The MIT License (MIT)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+*/
+      const icons = {
+        search: '<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>',
+        headset:
+          '<path d="M3 11h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5Zm0 0a9 9 0 1 1 18 0m0 0v5a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3Z"/><path d="M21 16v2a4 4 0 0 1-4 4h-5"/>',
+        plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+        x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+        house:
+          '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+        'shopping-bag':
+          '<path d="M16 10a4 4 0 0 1-8 0"/><path d="M3.103 6.034h17.794"/><path d="M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z"/>',
+        'trending-up': '<path d="M16 7h6v6"/><path d="m22 7-8.5 8.5-5-5L2 17"/>',
+        package:
+          '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><polyline points="3.29 7 12 12 20.71 7"/><path d="m7.5 4.27 9 5.15"/>',
+        store:
+          '<path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5"/><path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244"/><path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05"/>',
+        receipt:
+          '<path d="M12 17V7"/><path d="M16 8h-6a2 2 0 0 0 0 4h4a2 2 0 0 1 0 4H8"/><path d="M4 3a1 1 0 0 1 1-1 1.3 1.3 0 0 1 .7.2l.933.6a1.3 1.3 0 0 0 1.4 0l.934-.6a1.3 1.3 0 0 1 1.4 0l.933.6a1.3 1.3 0 0 0 1.4 0l.933-.6a1.3 1.3 0 0 1 1.4 0l.934.6a1.3 1.3 0 0 0 1.4 0l.933-.6A1.3 1.3 0 0 1 19 2a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1 1.3 1.3 0 0 1-.7-.2l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.934.6a1.3 1.3 0 0 1-1.4 0l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-1.4 0l-.934-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-.7.2 1 1 0 0 1-1-1z"/>',
+        landmark:
+          '<path d="M10 18v-7"/><path d="M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="M3 22h18"/><path d="M6 18v-7"/>',
+        'chart-column':
+          '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+        tags: '<path d="M13.172 2a2 2 0 0 1 1.414.586l6.71 6.71a2.4 2.4 0 0 1 0 3.408l-4.592 4.592a2.4 2.4 0 0 1-3.408 0l-6.71-6.71A2 2 0 0 1 6 9.172V3a1 1 0 0 1 1-1z"/><path d="M2 7v6.172a2 2 0 0 0 .586 1.414l6.71 6.71a2.4 2.4 0 0 0 3.191.193"/><circle cx="10.5" cy="6.5" r=".5" fill="currentColor"/>',
+        image:
+          '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+        calculator:
+          '<rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/>',
+        lightbulb:
+          '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+        'chevron-right': '<path d="m9 18 6-6-6-6"/>',
+        'arrow-up-right': '<path d="M7 7h10v10"/><path d="M7 17 17 7"/>',
+        database:
+          '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/>',
+        settings:
+          '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
+        'arrow-left': '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+        users:
+          '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/>',
+        'user-plus':
+          '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/>',
+        tag: '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>',
+        sparkles:
+          '<path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/>',
+        'book-open':
+          '<path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/>',
+        activity:
+          '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
+        'hard-drive':
+          '<path d="M10 16h.01"/><path d="M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><path d="M21.946 12.013H2.054"/><path d="M6 16h.01"/>',
+        'credit-card':
+          '<rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/>',
+        'messages-square':
+          '<path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/><path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"/>',
+        inbox:
+          '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+        flag: '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/>',
+        'lock-keyhole':
+          '<circle cx="12" cy="16" r="1"/><rect x="3" y="10" width="18" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/>',
+        menu: '<path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/>',
+        'shield-check':
+          '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+        layers:
+          '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/>',
+        'panels-top-left':
+          '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/>',
+        moon: '<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>',
+        sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+        bell: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
+        reply: '<path d="M20 18v-2a4 4 0 0 0-4-4H4"/><path d="m9 17-5-5 5-5"/>',
+        paperclip:
+          '<path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/>',
+        send: '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/>',
+        'arrow-right': '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+        'thumbs-up':
+          '<path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/><path d="M7 10v12"/>',
+        'check-check': '<path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/>',
+        hash: '<line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/>',
+        'circle-check': '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+        'shield-alert':
+          '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
+        bug: '<path d="M12 20v-9"/><path d="M14 7a4 4 0 0 1 4 4v3a6 6 0 0 1-12 0v-3a4 4 0 0 1 4-4z"/><path d="M14.12 3.88 16 2"/><path d="M21 21a4 4 0 0 0-3.81-4"/><path d="M21 5a4 4 0 0 1-3.55 3.97"/><path d="M22 13h-4"/><path d="M3 21a4 4 0 0 1 3.81-4"/><path d="M3 5a4 4 0 0 0 3.55 3.97"/><path d="M6 13H2"/><path d="m8 2 1.88 1.88"/><path d="M9 7.13V6a3 3 0 1 1 6 0v1.13"/>',
+        'message-circle':
+          '<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/>',
+        ellipsis:
+          '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+        'user-round': '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+        'rotate-ccw':
+          '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+        'at-sign':
+          '<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>',
+        'face-slightly-smiling':
+          '<path d="M15 10V9"/><path d="M16.472 15a6 6 0 01-8.943 0"/><path d="M9 10V9"/><circle cx="12" cy="12" r="10"/>',
+        'chevrons-up-down': '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
+        check: '<path d="M20 6 9 17l-5-5"/>',
+        ban: '<circle cx="12" cy="12" r="10"/><path d="M4.929 4.929 19.07 19.071"/>',
+        'volume-x':
+          '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/>',
+        'triangle-alert':
+          '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+        'trash-2':
+          '<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+      };
+
+      const $ = (s) => document.querySelector(s);
+      const modal = $('#modal'),
+        drawer = $('#drawer');
+      const esc = (s) =>
+        String(s ?? '').replace(
+          /[&<>"']/g,
+          (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+        );
+      const icon = (name) =>
+        `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
+      const btn = (a, t, i = '', css = 'secondary', attr = '') =>
+        `<button type="button" class="${css}" data-do="${a}" ${attr}>${i ? icon(i) : ''}${t}</button>`;
+      const ib = (a, t, i, css = '') =>
+        btn(a, '', i, 'icon ' + css, `aria-label="${esc(t)}" title="${esc(t)}"`);
+      const tag = (s, c = '', i = '') =>
+        `<span class="tag ${c}">${i ? icon(i) : ''}${esc(s)}</span>`;
+      function choice(id, label, items, value, css = '') {
+        const current = value ?? items[0];
+        return `<button type="button" class="choice ${css}" id="${id}" value="${esc(current)}" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-label="${esc(label)}" data-options="${esc(JSON.stringify(items))}"><span>${esc(current)}</span>${icon('chevrons-up-down')}</button>`;
+      }
+      const search = (hint) =>
+        `<label class="search">${icon('search')}<input id="query" type="search" aria-label="${hint}" placeholder="${hint}"></label>`;
+      const people = {
+        'Mara L.': 'purple',
+        'Tom K.': 'blue',
+        'Lea S.': 'teal',
+        'Jonas R.': 'green',
+        'Elli F.': 'red',
+        'Ben T.': 'teal',
+        'Nora W.': 'purple',
+        'Lina · Flipbase': 'green',
+        'Anna B.': 'red',
+      };
+      const avatar = (name, css = '') =>
+        `<span aria-hidden="true" class="avatar ${people[name] || 'blue'} ${css}">${
+          name === agent
+            ? icon('headset')
+            : name
+                .split(' ')
+                .map((s) => s[0])
+                .join('')
+        }</span>`;
+      const agent = 'Lina · Flipbase',
+        mara = 'Mara L.',
+        tom = 'Tom K.';
+      const chat = [
+        [
+          'Ben T.',
+          '15:21',
+          'Wie organisiert ihr eure Lagerplätze? Ich verliere bei den Hoodies langsam den Überblick.',
+        ],
+        [
+          'Mara L.',
+          '15:25',
+          'Ich nehme ein Kürzel pro Regal und eine Nummer pro Box. Die steht bei mir auch in der SKU.',
+        ],
+        [
+          'Elli F.',
+          '15:33',
+          'Gibt es hier schon eine Möglichkeit, mehrere Etiketten zusammen zu drucken?',
+        ],
+        [tom, '15:34', 'Ich drucke die Etiketten aktuell einzeln.'],
+        ['Jonas R.', '15:35', 'Dazu gibt’s schon eine Idee im Forum. Hab gerade dafür gestimmt.'],
+        [
+          'Lea S.',
+          '15:47',
+          'Wie fotografiert ihr schwarze Jeans, damit die Waschung auf den Bildern noch zu sehen ist?',
+        ],
+        [
+          'Ben T.',
+          '15:49',
+          'Seitlich ans Fenster legen und den Blitz aus. Ich mache immer noch ein Detailfoto von der Naht.',
+        ],
+        [
+          'Mara L.',
+          '15:52',
+          '@LeaS Ein hellgrauer Hintergrund hilft auch. Auf Weiß werden die dunklen Stellen bei mir oft zu dunkel.',
+          5,
+        ],
+        ['Lea S.', '15:54', 'Danke euch! Ich probiere beides gleich aus.'],
+        ['Tom K.', '15:56', 'Jedes Mal dieselben Fragen hier.'],
+        ['Elli F.', '15:57', 'Gerade am Anfang ist das mit den Fotos echt schwierig.'],
+        ['Tom K.', '15:59', 'Mit solchen Fragen machst du dich hier echt lächerlich.'],
+        ['Jonas R.', '16:01', 'Tom, bleib bitte fair. Wir haben alle mal angefangen.'],
+        ['Lea S.', '16:03', 'Mit dem grauen Hintergrund klappt’s richtig gut. Danke, Mara!', 7],
+      ];
+      const posts = [
+        [
+          'Idee',
+          'Etiketten für mehrere Artikel auf einmal drucken',
+          'Ich möchte im Bestand mehrere Artikel auswählen und alle Lageretiketten in einem Schritt drucken.',
+          48,
+          'In Arbeit',
+          'Lea S.',
+          'Wir testen gerade die Druckvorschau für mehrere Bögen.',
+        ],
+        [
+          'Bug',
+          'Doppelte Einträge nach dem Vinted-Import',
+          'Wenn die Verbindung während des Imports abbricht, sehe ich manche Artikel anschließend zweimal.',
+          36,
+          'In Prüfung',
+          'Ben T.',
+          'Wir konnten das bei einem Verbindungsabbruch nachstellen.',
+        ],
+        [
+          'Idee',
+          'Gespeicherte Filter für den Bestand',
+          'Meine häufigsten Kombinationen aus Marke, Größe und Lagerplatz möchte ich direkt wieder aufrufen.',
+          31,
+          'Geplant',
+          'Jonas R.',
+        ],
+        [
+          'Idee',
+          'Versandkosten je Plattform vorbelegen',
+          'Ein eigener Standardwert pro Marktplatz würde mir bei der Erfassung viel Zeit sparen.',
+          24,
+          'Offen',
+          'Nora W.',
+        ],
+        [
+          'Bug',
+          'Bilder drehen sich beim Hochladen auf dem iPhone',
+          'Fotos im Hochformat landen in der Galerie manchmal quer.',
+          19,
+          'Behoben',
+          'Elli F.',
+          'Die Ausrichtung wird jetzt auch bei Hochformatbildern berücksichtigt.',
+        ],
+        [
+          'Bug',
+          'Monatsfilter springt zurück',
+          'Nach einem Wechsel in die Ausgaben fehlt die zuvor ausgewählte Monatsansicht.',
+          12,
+          'Behoben',
+          mara,
+          'Der ausgewählte Monat bleibt beim Wechsel erhalten.',
+        ],
+        [
+          'Idee',
+          'Lagerplatz im CSV-Export ergänzen',
+          'Könnte der Export auch die Box und das Regal enthalten?',
+          8,
+          'Offen',
+          'Anna B.',
+        ],
+      ].map(([type, title, body, total, status, author, answer], id) => ({
+        type,
+        title,
+        body,
+        total,
+        status,
+        author,
+        answer,
+        id,
+        votes: new Set(),
+      }));
+      const tickets = [
+        {
+          id: 1048,
+          title: 'Zahlung wurde abgelehnt',
+          author: 'Elli F.',
+          category: 'Zahlung & Abo',
+          messages: [
+            ['Elli F.', '16:02', 'Meine Zahlung wurde abgelehnt. Wo kann ich die Karte wechseln?'],
+          ],
+          status: 'Neu',
+        },
+        {
+          id: 1047,
+          title: 'Abo nach Zahlung noch inaktiv',
+          author: mara,
+          category: 'Zahlung & Abo',
+          messages: [
+            [
+              mara,
+              '15:22',
+              'Ich habe mein Abo heute verlängert. Der Betrag ist abgebucht, aber in der App steht noch „Inaktiv“. Könnt ihr nachsehen?',
+              { name: 'abo-status.png', example: true },
+            ],
+            [
+              agent,
+              '15:36',
+              'Hallo Mara! Ich sehe mir den Vorgang an. Wann wurde die Zahlung ungefähr bestätigt?',
+            ],
+          ],
+          assigned: true,
+          status: 'Rückfrage',
+          unread: true,
+        },
+        {
+          id: 1046,
+          title: 'Neues Handy verbinden',
+          author: 'Jonas R.',
+          category: 'Gerät & Anmeldung',
+          messages: [
+            ['Jonas R.', '14:31', 'Meine Benachrichtigungen kommen nur auf dem alten Handy an.'],
+            [
+              agent,
+              '15:01',
+              'Kannst du die Benachrichtigungen in den Einstellungen auf dem neuen Gerät aktivieren?',
+            ],
+            ['Jonas R.', '15:56', 'Die Option ist dort schon aktiv.'],
+          ],
+          status: 'Offen',
+          assigned: true,
+        },
+        {
+          id: 1033,
+          title: 'Rechnung für November',
+          author: mara,
+          category: 'Zahlung & Abo',
+          messages: [
+            [mara, '03.12.', 'Wo kann ich meine Rechnung noch einmal herunterladen?'],
+            [agent, '03.12.', 'Ich habe dir die Rechnung erneut zugeschickt.'],
+            [mara, '03.12.', 'Danke, jetzt habe ich sie.'],
+          ],
+          assigned: true,
+          status: 'Gelöst',
+        },
+        {
+          id: 1016,
+          title: 'Anmeldung auf dem Tablet',
+          author: mara,
+          category: 'Gerät & Anmeldung',
+          messages: [
+            [mara, '26.11.', 'Der Anmeldelink ist abgelaufen.'],
+            [agent, '26.11.', 'Ich habe den Link neu angefordert. Funktioniert der neue Link?'],
+            [mara, '26.11.', 'Ja, alles wieder in Ordnung.'],
+          ],
+          assigned: true,
+          status: 'Gelöst',
+        },
+      ];
+      const reports = [
+        {
+          id: 72,
+          index: 11,
+          reporter: 'Lea S.',
+          reason: 'Beleidigung',
+          body: 'Tom macht sich seit ein paar Minuten über andere lustig. Jetzt hat er uns direkt beleidigt.',
+          at: '16:00',
+          state: 'Neu',
+        },
+      ];
+      const notices = [
+        { to: 'Admin', title: 'Neue Chatmeldung · M-72', target: 'case:72', at: '16:00' },
+        { to: 'Admin', title: 'Neues Ticket · FB-1048', target: 'ticket:1048', at: '16:02' },
+        { to: mara, title: 'Antwort vom Support · FB-1047', target: 'ticket:1047', at: '15:36' },
+      ];
+      const roles = ['Mitglied', 'Admin', 'Ohne Abo', 'Tom K.'];
+      let role = roles[0],
+        view = 'chat',
+        current = 1047,
+        reportId = 72,
+        detail = false,
+        reply = null,
+        historyOpen = false,
+        attachment = null,
+        seconds = 4,
+        toastTimer;
+      const sanctions = new Map(),
+        hidden = new Set(),
+        drafts = new Map();
+      const admin = () => role === 'Admin';
+      const who = () => (admin() ? agent : role === tom ? tom : mara);
+      const audience = () => (admin() ? 'Admin' : who());
+      const now = () => `16:${String(Math.min(seconds++, 59)).padStart(2, '0')}`;
+      const ticket = () => tickets.find((t) => t.id === current && (admin() || t.author === who()));
+      const report = () => reports.find((r) => r.id === reportId);
+      const votes = (p) => p.total + p.votes.size;
+      const byVotes = (a, b) => votes(b) - votes(a);
+      const tone = (s) =>
+        ({
+          Gelöst: 'green',
+          Behoben: 'green',
+          Umgesetzt: 'green',
+          Neu: 'blue',
+          Geplant: 'purple',
+          'In Arbeit': 'teal',
+          Rückfrage: 'purple',
+          'In Prüfung': 'blue',
+          Entschieden: 'green',
+          Verworfen: '',
+        })[s] || '';
+      const status = (s) => tag(s, tone(s));
+      const allowedTickets = () => tickets.filter((t) => admin() || t.author === who());
+      function toast(t) {
+        clearTimeout(toastTimer);
+        $('#toast').textContent = t;
+        toastTimer = setTimeout(() => ($('#toast').textContent = ''), 3800);
+      }
+      function notify(to, title, target, at) {
+        notices.unshift({ to, title, target, at });
+      }
+      const markRead = (target) =>
+        notices
+          .filter((n) => n.to === audience() && n.target === target)
+          .forEach((n) => (n.read = true));
+      function sidebar() {
+        const nav = (i, t, extra = '') =>
+          `<div class="navItem">${i.startsWith('@') ? `<img width="16" height="16" alt="" src="../../public/images/platforms/${i.slice(1)}.svg">` : icon(i)}<span class="grow">${t}</span>${extra}</div>`;
+        const group = (t) => `<div class="group">${t}</div>`;
+        const active = btn('home', 'Community & Support', 'messages-square', 'navItem active');
+        const brand = `<img width="36" height="36" alt="" src="../../public/images/logo-mark.png">Flipbase`;
+        return `<aside class="stack" aria-label="Seitennavigation"><div class="brand">${admin() ? btn('exit', 'Zurück zu Flipbase', 'arrow-left', '') : brand}<div class="grow"></div>${ib('close', 'Schließen', 'x', 'mobile')}</div>
+<div class="grow overflow stack"><div>
+${
+  admin()
+    ? `${group('Administration')}${nav('house', 'Übersicht')}${group('Kunden & Vertrieb')}${nav('users', 'Kundenverwaltung')}${nav('user-plus', 'Partner & Rabatte')}${active}${group('Anwendung')}${nav('tag', 'Vinted-Katalog')}${nav('sparkles', 'Systemprompts')}${nav('book-open', 'Referenzbibliothek')}${group('Server & System')}${nav('activity', 'Systemzustand')}${nav('hard-drive', 'Server-Speicher')}`
+    : role === 'Ohne Abo'
+      ? `${group('Mein Konto')}${nav('credit-card', 'Abo & Zahlung')}${active}`
+      : `${nav('house', 'Übersicht')}${group('Warenwirtschaft')}${nav('shopping-bag', 'Einkäufe')}${nav('trending-up', 'Verkäufe')}${nav('package', 'Bestand')}${group('Marktplätze')}${nav('store', 'Übersicht')}${nav('@vinted', 'Vinted')}${nav('@ebay', 'eBay')}${nav('@kleinanzeigen', 'Kleinanzeigen')}${group('Finanzen')}${nav('receipt', 'Ausgaben')}${nav('landmark', 'Steuern & DATEV')}${nav('chart-column', 'Auswertungen')}${group('Tools')}${nav('tags', 'Marken & Größen')}${nav('image', 'Bildoptimierer')}${nav('calculator', 'Deal-Rechner')}`
+}</div>
+${!admin() && role !== 'Ohne Abo' ? `<div style="margin-top:auto;padding-top:12px">${nav('lightbulb', 'Ideen', icon('chevron-right'))}<div class="navItem tariff"><span class="grow">Tarife entdecken</span>${icon('arrow-up-right')}</div></div>` : ''}</div>
+${!admin() && role !== 'Ohne Abo' ? `<div class="navEnd">${active}${nav('database', 'Stammdaten')}${nav('settings', 'Einstellungen')}</div>` : ''}</aside>`;
+      }
+      function shell() {
+        const tabs = admin()
+          ? [
+              [
+                'tickets',
+                'Tickets',
+                'inbox',
+                tickets.filter((t) => ['Neu', 'Offen'].includes(t.status)).length,
+              ],
+              ['reports', 'Meldungen', 'flag', reports.filter((r) => r.state === 'Neu').length],
+              ['posts', 'Bugs & Ideen', 'lightbulb'],
+              ['chat', 'Live-Chat', 'messages-square'],
+            ]
+          : [
+              ['chat', 'Live-Chat', 'messages-square'],
+              ['posts', 'Bugs & Ideen', 'lightbulb'],
+              [
+                'tickets',
+                'Privater Support',
+                'lock-keyhole',
+                allowedTickets().filter((t) => t.unread).length,
+              ],
+            ];
+        const cta =
+          view === 'posts' && !admin()
+            ? btn(
+                'newPost',
+                '<span>Beitrag<span class="more"> erstellen</span></span>',
+                'plus',
+                'primary',
+              )
+            : view === 'tickets' && !admin()
+              ? btn(
+                  'newTicket',
+                  '<span><span class="more">Neues </span>Ticket</span>',
+                  'plus',
+                  'primary',
+                )
+              : '';
+        const hasNew = notices.some((n) => n.to === audience() && !n.read);
+        const dark = document.documentElement.dataset.theme === 'dark';
+        return `${sidebar()}<div class="stack"><header class="top">
+<div class="row">${ib('menu', 'Menü', 'menu', 'mobile')}<span class="row workspace">${icon(admin() ? 'shield-check' : 'layers')}${admin() ? 'Administration' : role === 'Ohne Abo' ? 'Mein Konto' : 'Studio Nord'}</span></div>
+<div class="row headerControls"><div class="row demo">${icon('panels-top-left')}<span class="label">Entwurf</span>${choice('role', 'Ansicht im Entwurf', roles, role)}</div>
+${ib('theme', dark ? 'Helles Design' : 'Dunkles Design', dark ? 'sun' : 'moon')}${ib('bell', 'Benachrichtigungen', 'bell', hasNew ? 'bell' : '')}</div>${avatar(who(), 'small')}</header>
+<main class="stack grow"><div class="stack pageHead"><div class="split"><h1>Community &amp; Support</h1>${cta}</div><nav class="tabs ${admin() ? 'staff' : ''}" aria-label="Bereiche">${tabs.map(([a, t, i, n]) => btn(a, `${t}${n ? `<span class="count">${n}</span>` : ''}`, i, '', a === view ? 'aria-current="page"' : '')).join('')}</nav></div>
+${view === 'chat' ? chatPage() : view === 'posts' ? forum() : threads()}</main></div>`;
+      }
+
+      function message([name, time, body, extra], i = null, highlight = false) {
+        const room = i !== null;
+        if (room && hidden.has(i)) return '';
+        const quote =
+          room && extra != null && !hidden.has(extra)
+            ? `<blockquote><strong>${esc(chat[extra][0])}</strong> · ${esc(chat[extra][2])}</blockquote>`
+            : '';
+        return `<article ${room ? 'data-index="' + i + '"' : ''} class="msg ${highlight ? 'reported' : ''}">${room && name !== who() ? btn('user:' + i, avatar(name), '', 'avatarButton', `aria-label="Aktionen für ${name}"`) : avatar(name)}<div class="grow">
+<div class="row">${room && name !== who() ? btn('user:' + i, name, '', 'userName') : `<strong>${name}</strong>`}${name === agent ? tag('Support', 'green') : name === who() ? tag('Du') : ''}<time>${time}</time>${highlight ? tag('Gemeldet', 'red', 'flag') : ''}</div>${quote}<p>${room ? messageText(body) : esc(body)}</p>
+${!room && extra?.name ? btn('file:' + ticket().messages.findIndex((m) => m[3] === extra), esc(extra.name), 'image', 'attach') : ''}</div>
+${room ? `<div class="actions">${!sanctions.get(who())?.blocked ? ib('reply:' + i, 'Antworten auf Nachricht von ' + name, 'reply', 'reply') : ''}${name !== who() ? (admin() ? ib('review:' + i, 'Nachricht von ' + name + ' prüfen', 'shield-check') : ib('report:' + i, 'Nachricht von ' + name + ' melden', 'flag')) : ''}</div>` : ''}</article>`;
+      }
+      const draftKey = () => `${who()}-${view === 'chat' ? partner || 'chat' : current}`;
+      function composer() {
+        const room = view === 'chat';
+        const placeholder =
+          room && partner
+            ? dm()?.messages.length
+              ? 'Nachricht an ' + partner + ' …'
+              : 'Anfrage an ' + partner + ' …'
+            : room
+              ? 'Nachricht an alle …'
+              : admin()
+                ? 'Privat antworten …'
+                : 'Nachricht an den Support …';
+        const text = drafts.get(draftKey()) || '';
+        return `<div class="composeArea">
+${room && reply !== null ? `<div class="split"><blockquote class="quote">${esc(chat[reply][0])} · ${esc(chat[reply][2])}</blockquote>${ib('cancelReply', 'Antwort abbrechen', 'x')}</div>` : ''}
+${!room ? attachmentInput('reply') : ''}
+${room && !partner ? '<div role="listbox" aria-label="Person erwähnen" id="mentions" hidden></div>' : ''}
+<div class="compose">${ib('emoji', 'Emoji einfügen', 'face-slightly-smiling')}${room && !partner ? ib('at', 'Person erwähnen', 'at-sign') : ''}${!room ? ib('attach', 'Screenshot anhängen', 'paperclip') : ''}<textarea id="message" ${room && !partner ? 'aria-autocomplete="list" aria-controls="mentions"' : ''} rows="1" maxlength="2000" aria-label="${placeholder}" placeholder="${placeholder}">${esc(text)}</textarea>
+${btn('send', '', 'send', 'primary', `aria-label="Senden" ${!text.trim() ? 'disabled' : ''}`)}</div></div>`;
+      }
+      function chatPage() {
+        const action = sanctions.get(who());
+        const locked = role === 'Ohne Abo' || action?.ban;
+        const rail = (type, title, i, filter) =>
+          `<section class="sheet"><div class="split"><h3 class="row">${icon(i)}${title}</h3>${ib('see:' + type, 'Alle ' + (type === 'Idee' ? 'Ideen' : 'Bugs') + ' öffnen', 'arrow-right')}</div>${[
+            ...posts,
+          ]
+            .filter(filter)
+            .sort(byVotes)
+            .slice(0, type === 'Idee' ? 3 : 2)
+            .map((p) =>
+              btn(
+                'post:' + p.id,
+                `<span class="score">${icon(type === 'Idee' ? 'thumbs-up' : 'check-check')}${type === 'Idee' ? votes(p) : ''}</span><span class="grow wrap">${esc(p.title)}<br>${status(p.status)}</span>`,
+                '',
+                'item',
+              ),
+            )
+            .join('')}</section>`;
+        return `<div class="chatLayout grow"><section class="sheet stack">${
+          partner && !locked
+            ? directChat(action)
+            : `<div class="caseHead"><div class="row"><span class="chatIcon">${icon('hash')}</span><h2>Allgemein</h2>${locked ? '' : '<span class="tag green"><span class="live"></span>Live</span>'}</div><div class="row">${locked || admin() ? '' : btn('switch', 'Chats', 'messages-square', 'secondary narrow')}${btn('rules', '<span class="ruleText">Chatregeln</span>', 'shield-check', 'secondary', 'aria-label="Chatregeln"')}</div></div>
+${
+  locked
+    ? `<div class="stack grow empty">${icon('lock-keyhole')}<h2>${action?.ban ? 'Vom Chat ausgeschlossen' : 'Live-Chat mit bezahltem Abo'}</h2><p>${action?.ban ? esc(action.reason) : 'Du hast aktuell kein bezahltes Abo.'}</p>${btn('tickets', 'Zum privaten Support', 'headset', 'primary')}</div>`
+    : `<div role="log" aria-label="Allgemeiner Chat" tabindex="0" class="grow overflow log"><div class="date">Heute, 13. Dezember</div>${chat.map((m, i) => message(m, i)).join('')}</div>
+${action?.blocked ? `<div class="split pad">${tag('Stumm bis ' + action.end, 'red')}${btn('restriction', 'Details', '', 'link')}</div>` : `${action ? `<div class="row" style="padding-inline:20px">${btn('restriction', 'Verwarnung ansehen', 'shield-alert', 'link')}</div>` : ''}${composer()}`}`
+}
+`
+        }</section><div class="rail overflow">${!admin() && !locked ? `<section class="sheet">${switches()}</section>` : ''}${rail('Idee', 'Beliebte Ideen', 'lightbulb', (p) => p.type === 'Idee')}${locked || admin() ? rail('Bug', 'Zuletzt behoben', 'circle-check', (p) => p.status === 'Behoben') : ''}</div></div>`;
+      }
+      let typeFilter = 'Alle Beiträge',
+        sortBy = 'Meiste Stimmen',
+        filter = 'Alle Tickets',
+        query = '';
+      function forum() {
+        return `<section class="sheet stack grow"><div class="toolbar">${choice('typeFilter', 'Art des Beitrags', ['Alle Beiträge', 'Ideen', 'Bugs'], typeFilter)}${search('Beiträge suchen')}${choice('sort', 'Sortierung', ['Meiste Stimmen', 'Neueste zuerst'], sortBy, 'sort')}</div><div class="overflow grow" id="list">${postList()}</div></section>`;
+      }
+      function vote(p) {
+        const voted = p.votes.has(who());
+        return admin()
+          ? `<span class="score">${icon('thumbs-up')}${votes(p)}</span>`
+          : btn(
+              'vote:' + p.id,
+              String(votes(p)),
+              'thumbs-up',
+              'vote',
+              `aria-pressed="${voted}" aria-label="${voted ? 'Stimme zurücknehmen' : 'Dafür stimmen'} · ${esc(p.title)} · ${votes(p)}"`,
+            );
+      }
+      function postList() {
+        return (
+          [...posts]
+            .filter(
+              (p) =>
+                (typeFilter === 'Alle Beiträge' || typeFilter.startsWith(p.type)) &&
+                matches(p.title + p.body),
+            )
+            .sort(sortBy === 'Meiste Stimmen' ? byVotes : (a, b) => b.id - a.id)
+            .map(
+              (p) => `<article class="post">${vote(p)}<div class="grow">
+<div class="row">${tag(p.type, p.type === 'Bug' ? 'red' : 'purple', p.type === 'Bug' ? 'bug' : 'lightbulb')}${status(p.status)}</div>
+${btn('post:' + p.id, esc(p.title), '', 'postTitle')}<p class="excerpt">${esc(p.body)}</p><div class="row meta">${p.author}${p.answer ? ` · ${icon('message-circle')} Antwort vom Team` : ''}</div></div></article>`,
+            )
+            .join('') || empty('Keine passenden Beiträge')
+        );
+      }
+      const empty = (s) => `<div class="stack empty"><h3>${s}</h3></div>`;
+      const matches = (s) => s.toLowerCase().includes(query.trim().toLowerCase());
+      const displayStatus = (t) =>
+        !admin() && t.status === 'Rückfrage' ? 'Du bist dran' : t.status;
+      function ticketList() {
+        if (view === 'reports')
+          return (
+            reports
+              .filter(
+                (r) =>
+                  matches(`M-${r.id} ${subject(r)} ${r.reason}`) &&
+                  (filter === 'Alle Meldungen' || r.state === filter),
+              )
+              .map((r) =>
+                btn(
+                  'case:' + r.id,
+                  `<span class="split meta"><span>M-${r.id} · ${r.at}</span>${status(r.state)}</span><span class="row">${avatar(subject(r), 'small')}<span class="title">${subject(r)}</span></span><span class="meta">${r.reason} · ${r.proof ? 'Direktnachricht' : 'Allgemein'}</span>`,
+                  '',
+                  `ticket ${r === report() ? 'active' : ''}`,
+                ),
+              )
+              .join('') || empty('Keine passenden Meldungen')
+          );
+        return (
+          allowedTickets()
+            .filter(
+              (t) =>
+                matches(`FB-${t.id} ${t.title} ${t.author} ${t.category}`) &&
+                (filter === 'Alle Tickets' ||
+                  (filter === 'Meine Fälle'
+                    ? t.assigned
+                    : filter === 'Zu bearbeiten'
+                      ? ['Offen', 'Neu'].includes(t.status)
+                      : filter === 'Aktiv'
+                        ? t.status !== 'Gelöst'
+                        : filter === t.status)),
+            )
+            .map((t) =>
+              btn(
+                'ticket:' + t.id,
+                `<span class="split meta"><span>${t.unread && !admin() ? '<span class="unread"></span>' : ''}FB-${t.id} · ${t.messages.at(-1)[1]}</span>${tag(displayStatus(t), tone(t.status))}</span><span class="title">${esc(t.title)}</span><span class="meta">${admin() ? `${t.author} · ${t.assigned ? 'Lina' : 'Nicht zugewiesen'}` : t.category}</span>`,
+                '',
+                `ticket ${t === ticket() ? 'active' : ''}`,
+              ),
+            )
+            .join('') || empty('Keine passenden Tickets')
+        );
+      }
+      function threads() {
+        const reportsView = view === 'reports';
+        const choices = reportsView
+          ? ['Alle Meldungen', 'Neu', 'Entschieden', 'Verworfen']
+          : admin()
+            ? ['Alle Tickets', 'Zu bearbeiten', 'Meine Fälle', 'Rückfrage', 'Gelöst']
+            : ['Alle Tickets', 'Aktiv', 'Gelöst'];
+        return `<section class="sheet threads grow ${detail ? 'inCase' : ''}"><div class="stack"><div class="toolbar">${choice('filter', 'Auswahl', choices, filter)}${search(reportsView ? 'Suchen' : 'Tickets suchen')}</div><div class="overflow grow" id="list">${ticketList()}</div></div>
+<div class="stack">${reportsView ? moderation() : conversation()}</div></section>`;
+      }
+      const back = () => ib('back', 'Zur Liste', 'arrow-left', 'back');
+      function conversation() {
+        const t = ticket();
+        if (!t) return empty('Wähle ein Ticket aus');
+        return `<div class="caseInfo stack"><div class="split ticketTop"><div class="row">${back()}<strong>FB-${t.id}</strong>${tag('Privat', 'teal', 'lock-keyhole')}${tag(displayStatus(t), tone(t.status))}</div>${t.status === 'Gelöst' ? btn('reopen', 'Wieder öffnen', 'rotate-ccw', 'secondary resolve') : btn('solve', 'Als gelöst markieren', 'check', 'secondary resolve')}</div>
+<h2>${esc(t.title)}</h2><div class="split"><span class="meta">${admin() ? `${t.author} · ` : ''}${t.category}</span>${admin() ? (t.assigned ? tag('Lina', 'blue', 'user-round') : t.status === 'Gelöst' ? '' : btn('take', 'Übernehmen', 'user-plus', 'secondary')) : tag('Du & Support', '', 'users')}</div></div>
+<div class="grow overflow log" tabindex="0" role="log" aria-label="Privater Verlauf">${t.messages.map((m) => message(m)).join('')}</div>
+${t.status === 'Gelöst' ? '' : composer()}`;
+      }
+      function moderation() {
+        const r = report(),
+          n = subject(r),
+          act = sanctions.get(n);
+        return `<div class="caseInfo stack"><div class="split"><div class="row">${back()}<strong>M-${r.id}</strong>${status(r.state)}</div><span class="meta">13.12. · ${r.at} Uhr</span></div>
+<h2>${r.reason} · ${n}</h2><p>${esc(r.body)}</p><div class="row"><span class="meta">${r.reporter === agent ? 'Eigene Prüfung' : 'Gemeldet von ' + r.reporter}</span>${act ? tag(act.short, 'red') : ''}</div></div>
+<div class="overflow grow" tabindex="0" role="region" aria-label="Prüfung der Meldung">
+${
+  r.proof
+    ? `<h3 class="pad">Gemeldete Direktnachricht</h3>${message(r.proof, null, true)}`
+    : `<div class="row pad">${btn('context', 'Kontext', '', 'secondary', `aria-pressed="${!historyOpen}"`)}${btn('history', 'Verlauf von ' + n, 'rotate-ccw', 'secondary', `aria-pressed="${historyOpen}"`)}</div>
+${chat.map((m, i) => ((historyOpen ? m[0] === n : Math.abs(i - r.index) <= 2) ? message(m.slice(0, 3), null, i === r.index) : '')).join('')}`
+}
+${r.decision ? `<div class="flow pad"><h3>${r.decision}</h3><p>${esc(r.note)}</p></div>` : ''}</div>
+<div class="actions pad" style="border-top:1px solid var(--line);justify-content:flex-end">${act ? btn('undo', 'Aufheben', 'rotate-ccw') : ''}${r.state === 'Neu' ? btn('reject', 'Verwerfen') + btn('measure', 'Maßnahme', 'shield-check', 'primary') : ''}</div>`;
+      }
+      function render(focus = '', preserve = false) {
+        closePicker();
+        const listPos = preserve ? $('#list')?.scrollTop : 0;
+        const logPos = preserve ? $('.log')?.scrollTop : undefined;
+        $('#shell').innerHTML = shell();
+        if ($('#query')) $('#query').value = query;
+        if ($('#list')) $('#list').scrollTop = listPos || 0;
+        if ($('.log')) $('.log').scrollTop = logPos ?? $('.log').scrollHeight;
+        drawAttachment();
+        if (focus) $(focus)?.focus({ preventScroll: true });
+      }
+      function navigate(target, id) {
+        if (modal.open) modal.close();
+        if (drawer.open) drawer.close();
+        attachment = null;
+        partner = null;
+        reply = null;
+        query = '';
+        typeFilter = 'Alle Beiträge';
+        sortBy = 'Meiste Stimmen';
+        historyOpen = false;
+        if (target === 'home')
+          target = admin() ? 'tickets' : role === 'Ohne Abo' ? 'tickets' : 'chat';
+        if (target === 'see') {
+          typeFilter = id === 'Bug' ? 'Bugs' : 'Ideen';
+          target = 'posts';
+        }
+        detail = target === 'ticket' || target === 'case';
+        if (target === 'tickets' || target === 'ticket') {
+          view = 'tickets';
+          filter = 'Alle Tickets';
+          current = id ? Number(id) : allowedTickets()[0]?.id;
+          if (ticket() && (!matchMedia('(max-width:740px)').matches || detail)) {
+            markRead('ticket:' + current);
+            if (!admin()) ticket().unread = false;
+          }
+        } else if (admin() && (target === 'reports' || target === 'case')) {
+          view = 'reports';
+          filter = 'Alle Meldungen';
+          reportId = id ? Number(id) : reports[0].id;
+          if (!matchMedia('(max-width:740px)').matches || detail) markRead('case:' + reportId);
+        } else view = target;
+        render(detail ? '.back' : '.tabs [aria-current]');
+      }
+
+      let save, validate, returnFocus, replyFile;
+      function dialog(title, content, submit, handler, valid, style = 'primary', actions = '') {
+        closePicker();
+        if (!modal.open) returnFocus = document.activeElement?.dataset.do;
+        save = handler;
+        validate = valid;
+        modal.classList.remove('userMenu');
+        modal.removeAttribute('style');
+        const controls = submit
+          ? `${btn('close', 'Abbrechen')}<button id="submit" class="${style}" disabled>${submit}</button>`
+          : actions;
+        modal.innerHTML = `<form id="form"><div class="formHead"><h2 id="modalTitle">${title}</h2>${ib('close', 'Schließen', 'x')}</div><div class="flow dialogBody">${content}</div>${controls ? `<div class="actions formFoot">${controls}</div>` : ''}</form>`;
+        if (!modal.open) modal.showModal();
+        check();
+        (
+          modal.querySelector('[autofocus]') || modal.querySelector('button:not(:disabled)')
+        )?.focus();
+      }
+      function check() {
+        const button = $('#submit');
+        if (button)
+          button.disabled =
+            !$('#form').checkValidity() ||
+            [...modal.querySelectorAll('[required]')].some((el) => !el.value.trim()) ||
+            !!(validate && !validate()) ||
+            !!$('#newError')?.textContent;
+      }
+      const val = (id) => $('#' + id).value.trim();
+      const field = (s, id, kind = 'text', value = '') =>
+        `<label class="field">${s} *${kind === 'text' ? `<input id="${id}" maxlength="100" required autofocus value="${esc(value)}">` : `<textarea id="${id}" maxlength="2000" required>${esc(value)}</textarea>`}</label>`;
+      const select = (s, id, values, value) =>
+        `<div class="field"><label for="${id}">${s}</label>${choice(id, s, values, value)}</div>`;
+      function attachmentInput(prefix = 'new') {
+        return `<div id="${prefix}Attachment" class="split" ${attachment ? '' : 'hidden'}></div><input hidden type="file" id="${prefix}File" accept="image/png,image/jpeg,image/webp"><div class="alert" role="alert" id="${prefix}Error"></div>`;
+      }
+      function drawAttachment() {
+        const wrap = $(modal.open ? '#newAttachment' : '#replyAttachment');
+        if (!wrap) return;
+        wrap.hidden = !attachment;
+        wrap.innerHTML = attachment
+          ? `<span class="wrap">${icon('image')} ${esc(attachment.name)}</span>${ib('removeFile', 'Anhang entfernen', 'x')}`
+          : '';
+      }
+      function newTicket() {
+        replyFile = attachment;
+        attachment = null;
+        dialog(
+          'Privates Ticket',
+          `<div>${tag('Du & Support', 'teal', 'lock-keyhole')}</div>${field('Titel', 'title')}${select('Thema', 'category', ['Zahlung & Abo', 'Gerät & Anmeldung', 'Technisches Problem', 'Sonstiges'])}${field('Beschreibung', 'body', 'area')}<div>${btn('attach', 'Screenshot anhängen', 'paperclip')}${attachmentInput()}</div>`,
+          'Ticket erstellen',
+          () => {
+            const id = tickets[0].id + 1,
+              at = now();
+            tickets.unshift({
+              id,
+              author: who(),
+              title: val('title'),
+              category: val('category'),
+              status: 'Neu',
+              messages: [[who(), at, val('body'), attachment]],
+            });
+            replyFile = null;
+            notify('Admin', `Neues Ticket · FB-${id}`, 'ticket:' + id, at);
+            navigate('ticket', id);
+            toast(`FB-${id} wurde erstellt`);
+          },
+        );
+      }
+      function showPost(id) {
+        const p = posts[id],
+          states = [
+            'Offen',
+            'In Prüfung',
+            'Geplant',
+            'In Arbeit',
+            p.type === 'Bug' ? 'Behoben' : 'Umgesetzt',
+            'Abgelehnt',
+          ];
+        const edit = admin()
+          ? `${select('Status', 'status', states, p.status)}<label class="field">Öffentliche Antwort<textarea maxlength="1800" id="answer">${esc(p.answer)}</textarea></label>`
+          : p.answer
+            ? `<div class="flow"><strong class="row">${icon('headset')} Flipbase-Team</strong><p>${esc(p.answer)}</p></div>`
+            : '';
+        dialog(
+          'Beitrag',
+          `<div class="row">${tag(p.type, p.type === 'Bug' ? 'red' : 'purple')}${status(p.status)}<span class="meta">von ${p.author}</span></div><div class="start">${vote(p)}<div class="grow"><h2>${esc(p.title)}</h2><p>${esc(p.body)}</p></div></div>${edit}`,
+          admin() ? 'Speichern' : '',
+          () => {
+            p.status = val('status');
+            p.answer = val('answer');
+            for (const user of new Set([p.author, ...p.votes]))
+              notify(user, 'Neues zum Beitrag · ' + p.status, 'post:' + p.id, now());
+            modal.close();
+            render('', true);
+            toast('Beitrag aktualisiert');
+          },
+          () => val('status') !== p.status || val('answer') !== (p.answer || ''),
+        );
+      }
+      function newPost() {
+        dialog(
+          'Beitrag erstellen',
+          `${select('Art', 'type', ['Idee', 'Bug'], typeFilter === 'Bugs' ? 'Bug' : 'Idee')}<div class="postName">${field('Titel', 'title')}<div id="related" hidden></div></div>${field('Beschreibung', 'body', 'area')}`,
+          'Veröffentlichen',
+          () => {
+            const id = posts.length;
+            posts.push({
+              id,
+              title: val('title'),
+              body: val('body'),
+              type: val('type'),
+              total: 0,
+              status: 'Offen',
+              author: who(),
+              votes: new Set(),
+            });
+            notify('Admin', 'Neuer Beitrag · ' + val('type'), 'post:' + id, now());
+            navigate('posts');
+            sortBy = 'Neueste zuerst';
+            render();
+            toast('Beitrag veröffentlicht');
+          },
+        );
+      }
+      function suggest() {
+        const words = val('title')
+          .toLowerCase()
+          .split(/\s+/)
+          .filter((w) => w.length >= 4);
+        const relevant = posts
+          .filter((p) => words.some((w) => p.title.toLowerCase().includes(w)))
+          .slice(0, 3);
+        $('#related').onmousedown = (e) => e.preventDefault();
+        $('#related').hidden = !relevant.length;
+        $('#related').innerHTML =
+          `<strong>Ähnliche Beiträge</strong>${relevant.map((p) => btn('post:' + p.id, `${esc(p.title)} · ${votes(p)}`, 'thumbs-up', 'link notice')).join('')}`;
+      }
+      const subject = (r) => (r.proof || chat[r.index])[0];
+      function flag(index, privateChat = false) {
+        const proof = privateChat ? [...dm().messages[index]] : null;
+        const [name, at, text] = proof || chat[index];
+        dialog(
+          privateChat ? 'Direktnachricht melden' : 'Nachricht melden',
+          `<div><div class="row">${avatar(name)}<strong>${name}</strong><time>${at} Uhr</time></div><blockquote class="quote">${esc(text)}</blockquote></div>
+${select('Grund', 'reason', ['Beleidigung', 'Belästigung', 'Spam', 'Private Daten', 'Sonstiges'])}${field('Was ist passiert?', 'body', 'area')}<div>${tag(privateChat ? 'Nur diese Nachricht & dein Text' : 'Nur für die Moderation', 'teal', 'lock-keyhole')}</div>`,
+          'Melden',
+          () => {
+            const id = reports[0].id + 1,
+              at = now();
+            reports.unshift({
+              id,
+              index: proof ? null : index,
+              proof,
+              reporter: who(),
+              reason: val('reason'),
+              body: val('body'),
+              at,
+              state: 'Neu',
+            });
+            notify('Admin', `Neue Chatmeldung · M-${id}`, 'case:' + id, at);
+            modal.close();
+            toast(`Meldung M-${id} eingegangen`);
+          },
+        );
+      }
+      function decide(mode) {
+        const r = report(),
+          n = subject(r);
+        const measure = mode === 'measure',
+          undo = mode === 'undo';
+        const title = measure ? 'Maßnahme' : undo ? 'Maßnahme aufheben' : 'Meldung verwerfen';
+        const choices = [
+          'Verwarnen',
+          '1 Stunde stummschalten',
+          '24 Stunden stummschalten',
+          '7 Tage stummschalten',
+          'Dauerhaft vom Chat ausschließen',
+        ];
+        dialog(
+          title,
+          `<div class="row">${avatar(n)}<strong>${n}</strong>${tag('Nur Live-Chat', 'teal', 'hash')}</div>${measure ? select('Maßnahme', 'action', choices) : ''}
+${field(mode === 'reject' ? 'Interne Begründung' : 'Begründung für ' + n, 'reason', 'area')}
+${measure && !r.proof ? '<label class="row"><input type="checkbox" id="hideMessage"> Nachricht ausblenden</label>' : ''}`,
+          measure ? 'Bestätigen' : undo ? 'Aufheben' : 'Verwerfen',
+          () => {
+            const at = now();
+            r.note = val('reason');
+            if (measure) {
+              const i = choices.indexOf(val('action')),
+                end = ['', 'Heute, 17' + at.slice(2), '14.12., ' + at, '20.12., ' + at, ''][i];
+              const short = [
+                'Verwarnung',
+                '1 Std. stumm',
+                '24 Std. stumm',
+                '7 Tage stumm',
+                'Ausgeschlossen',
+              ][i];
+              sanctions.set(n, { short, reason: r.note, blocked: i > 0, ban: i === 4, end });
+              r.state = 'Entschieden';
+              r.decision = val('action') + ' · ' + at + ' Uhr';
+              if ($('#hideMessage')?.checked) hidden.add(r.index);
+              notify(n, 'Entscheidung im Live-Chat', 'restriction', at);
+            } else if (undo) {
+              sanctions.delete(n);
+              r.decision += ' · Aufgehoben um ' + at;
+              notify(n, 'Maßnahme aufgehoben', 'chat', at);
+            } else {
+              r.state = 'Verworfen';
+              r.decision = 'Verworfen · ' + at + ' Uhr';
+            }
+            if (!undo && r.reporter !== agent)
+              notify(r.reporter, `Meldung M-${r.id} geprüft`, 'chat', at);
+            modal.close();
+            render('', true);
+            toast(undo ? 'Maßnahme aufgehoben' : 'Entscheidung gespeichert');
+          },
+          null,
+          measure ? 'danger' : 'primary',
+        );
+      }
+      function send() {
+        const body = val('message');
+        if (!body || $('#replyError')?.textContent) return;
+        const at = now();
+        drafts.delete(draftKey());
+        if (view === 'chat') {
+          if (partner) sendPrivate(body, at);
+          else {
+            chat.push([who(), at, body, reply]);
+            reply = null;
+            const tags = body.match(/@[A-Za-z]+/g) || [];
+            for (const name of mentionPeople())
+              if (tags.includes(handle(name)))
+                notify(name, 'Du wurdest erwähnt', 'jump:' + (chat.length - 1), at);
+          }
+        } else {
+          const t = ticket();
+          t.messages.push([who(), at, body, attachment]);
+          attachment = null;
+          t.status = admin() ? 'Rückfrage' : 'Offen';
+          if (admin()) {
+            t.assigned = true;
+            t.unread = true;
+          }
+          notify(admin() ? t.author : 'Admin', `Neue Antwort · FB-${t.id}`, 'ticket:' + t.id, at);
+          tickets.splice(tickets.indexOf(t), 1);
+          tickets.unshift(t);
+        }
+        render('#message');
+      }
+      function notifications() {
+        const mine = notices
+          .filter((n) => n.to === audience())
+          .sort((a, b) => b.at.localeCompare(a.at));
+        dialog(
+          'Benachrichtigungen',
+          `<div>${mine.map((n) => btn('notice:' + notices.indexOf(n), `<span class="split"><span>${n.read ? '' : '<span class="unread"></span>'}${esc(n.title)}</span><time>${n.at}</time></span>`, '', 'notice')).join('') || empty('Keine Benachrichtigungen')}</div>`,
+        );
+      }
+
+      let picker = null;
+      function closePicker(focus = false) {
+        if (!picker) return;
+        const { box, anchor } = picker;
+        picker = null;
+        box.remove();
+        anchor.setAttribute('aria-expanded', 'false');
+        anchor.removeAttribute('aria-controls');
+        anchor.removeAttribute('aria-activedescendant');
+        if (focus) anchor.focus({ preventScroll: true });
+      }
+      function positionPicker() {
+        if (!picker) return;
+        const { box, anchor, emoji } = picker;
+        const rect = anchor.getBoundingClientRect();
+        const spaceTop = rect.top - 16,
+          spaceBelow = innerHeight - rect.bottom - 16;
+        const above =
+          emoji || (spaceBelow < Math.min(box.scrollHeight, 240) && spaceTop > spaceBelow);
+        box.style.maxHeight = Math.max(80, Math.min(240, above ? spaceTop : spaceBelow)) + 'px';
+        box.style.minWidth = rect.width + 'px';
+        box.style.left = Math.max(8, Math.min(rect.left, innerWidth - 8 - box.offsetWidth)) + 'px';
+        box.style.top = (above ? rect.top - 6 - box.offsetHeight : rect.bottom + 6) + 'px';
+      }
+      function showPicker(anchor, content, emoji = false) {
+        closePicker();
+        const box = document.createElement('div');
+        box.className = emoji ? 'picker emojiMenu' : 'picker';
+        box.id = 'picker';
+        box.setAttribute('role', emoji ? 'group' : 'listbox');
+        box.setAttribute('aria-label', emoji ? 'Emojis' : anchor.getAttribute('aria-label'));
+        box.innerHTML = content;
+        picker = { anchor, box, emoji, index: 0 };
+        anchor.setAttribute('aria-expanded', 'true');
+        anchor.setAttribute('aria-controls', box.id);
+        (modal.open ? modal : document.body).append(box);
+        positionPicker();
+        return box;
+      }
+      function highlight(index) {
+        const { anchor, box } = picker;
+        picker.index = (index + box.children.length) % box.children.length;
+        const item = box.children[picker.index];
+        anchor.setAttribute('aria-activedescendant', item.id);
+        for (const other of box.children) other.classList.toggle('highlight', other === item);
+        item.scrollIntoView({ block: 'nearest' });
+      }
+      function openChoice(anchor) {
+        if (picker?.anchor === anchor) return closePicker(true);
+        anchor.focus({ preventScroll: true });
+        const values = JSON.parse(anchor.dataset.options);
+        const box = showPicker(
+          anchor,
+          values
+            .map(
+              (value, i) =>
+                `<div id="choice-${i}" role="option" aria-selected="${value === anchor.value}">${icon('check')}${esc(value)}</div>`,
+            )
+            .join(''),
+        );
+        highlight(values.indexOf(anchor.value));
+        // Der Fokus bleibt auf dem Auslöser, auch beim Anklicken im modalen Dialog.
+        box.onmousedown = (e) => e.preventDefault();
+        box.onpointermove = (e) => {
+          const item = e.target.closest('[role=option]');
+          if (item && e.pointerType === 'mouse') highlight(values.indexOf(item.textContent));
+        };
+        box.onclick = (e) => {
+          const item = e.target.closest('[role=option]');
+          if (item) pickValue(item.textContent);
+        };
+      }
+      function pickValue(value) {
+        const { anchor } = picker;
+        closePicker(true);
+        if (anchor.value === value) return;
+        anchor.value = value;
+        anchor.querySelector('span').textContent = value;
+        anchor.dispatchEvent(new Event('input', { bubbles: true }));
+        anchor.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      const emojiOptions = [
+        ['😊', 'Lächeln'],
+        ['😄', 'Freude'],
+        ['😂', 'Lachen'],
+        ['😉', 'Zwinkern'],
+        ['😍', 'Verliebt'],
+        ['🥳', 'Feiern'],
+        ['👍', 'Daumen hoch'],
+        ['🙌', 'Jubel'],
+        ['👏', 'Applaus'],
+        ['🙏', 'Danke'],
+        ['👋', 'Winken'],
+        ['💪', 'Stark'],
+        ['😅', 'Erleichtert'],
+        ['🤔', 'Nachdenken'],
+        ['😮', 'Überrascht'],
+        ['😢', 'Traurig'],
+        ['😬', 'Unsicher'],
+        ['😎', 'Cool'],
+        ['❤️', 'Herz'],
+        ['🔥', 'Feuer'],
+        ['✨', 'Funkeln'],
+        ['🚀', 'Rakete'],
+        ['✅', 'Erledigt'],
+        ['💡', 'Idee'],
+      ];
+      function emojiMenu() {
+        const anchor = $('[data-do="emoji"]'),
+          input = $('#message');
+        if (picker?.anchor === anchor) return closePicker(true);
+        const box = showPicker(
+          anchor,
+          emojiOptions
+            .map(
+              ([symbol, name]) =>
+                `<button type="button" aria-label="${name}" title="${name}">${symbol}</button>`,
+            )
+            .join(''),
+          true,
+        );
+        box.onclick = (e) => {
+          const item = e.target.closest('button');
+          if (!item) return;
+          const symbol = item.textContent;
+          if (
+            input.value.length - input.selectionEnd + input.selectionStart + symbol.length >
+            input.maxLength
+          ) {
+            closePicker(true);
+            toast('Deine Nachricht ist zu lang.');
+            return;
+          }
+          closePicker();
+          input.setRangeText(symbol, input.selectionStart, input.selectionEnd, 'end');
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.focus();
+        };
+        box.firstElementChild.focus({ preventScroll: true });
+      }
+      document.addEventListener('click', (e) => {
+        const anchor = e.target.closest('button.choice');
+        if (anchor) openChoice(anchor);
+      });
+      function closeOutside(e) {
+        if (picker && !picker.anchor.contains(e.target) && !picker.box.contains(e.target))
+          closePicker();
+      }
+      document.addEventListener('pointerdown', closeOutside);
+      document.addEventListener('focusin', (e) => {
+        if (e.target !== modal) closeOutside(e);
+      });
+      window.addEventListener('resize', positionPicker);
+      document.addEventListener(
+        'scroll',
+        (e) => {
+          if (picker && picker.box !== e.target) positionPicker();
+        },
+        true,
+      );
+      document.addEventListener(
+        'keydown',
+        (e) => {
+          if (!picker) {
+            if (!e.target.matches('button.choice') || !['ArrowUp', 'ArrowDown'].includes(e.key))
+              return;
+            e.preventDefault();
+            openChoice(e.target);
+            return;
+          }
+          const { box, anchor, index, emoji } = picker;
+          if (e.key === 'Escape') {
+            e.stopImmediatePropagation();
+            e.preventDefault();
+            closePicker(true);
+            return;
+          }
+          if (e.key === 'Tab') {
+            closePicker(emoji);
+            return;
+          }
+          if (emoji) {
+            const offset = { ArrowLeft: -1, ArrowRight: 1, ArrowDown: 6, ArrowUp: -6 }[e.key];
+            if (!offset) return;
+            e.preventDefault();
+            const i = Array.from(box.children).indexOf(document.activeElement);
+            box.children[(i + offset + box.children.length) % box.children.length].focus();
+            return;
+          }
+          if (e.target !== anchor) return;
+          if (['Enter', ' '].includes(e.key)) {
+            e.preventDefault();
+            pickValue(box.children[index].textContent);
+            return;
+          }
+          const next = {
+            ArrowDown: index + 1,
+            ArrowUp: index - 1,
+            Home: 0,
+            End: box.children.length - 1,
+          }[e.key];
+          if (next != null) {
+            e.preventDefault();
+            highlight(next);
+          }
+        },
+        true,
+      );
+
+      const members = Object.keys(people);
+      const memberId = (name) => members.indexOf(name);
+      const handle = (name) => '@' + name.replace(/[^A-Za-z]/g, '');
+      const conversations = [
+        {
+          participants: [mara, 'Lea S.'],
+          unread: mara,
+          messages: [
+            ['Lea S.', '14:04', 'Hey Mara, hast du den grauen Hintergrund selbst gemacht?'],
+            [
+              mara,
+              '14:06',
+              'Ja, das ist einfach ein großer Bogen Fotokarton. Ich klemme den oben an ein Regal und lasse ihn unten auslaufen.',
+            ],
+            [
+              'Lea S.',
+              '14:09',
+              'Wie breit ist der ungefähr? Ich fotografiere vor allem Jeans und Jacken.',
+            ],
+            [mara, '14:11', '1,35 m. Damit passt auch eine Jacke mit ausgebreiteten Ärmeln drauf.'],
+            ['Lea S.', '16:04', 'Danke für den Tipp! Die ersten Fotos sind schon fertig.'],
+          ],
+        },
+        {
+          participants: [mara, 'Ben T.'],
+          messages: [
+            ['Ben T.', '14:31', 'Wie hast du deine Boxen beschriftet?'],
+            [mara, '14:50', 'Mit den Lagerkürzeln und einem kleinen Code.'],
+          ],
+        },
+        {
+          participants: [mara, 'Nora W.'],
+          messages: [['Nora W.', '11:08', 'Viel Erfolg heute auf dem Markt!']],
+        },
+        {
+          participants: [mara, 'Elli F.'],
+          pending: mara,
+          messages: [['Elli F.', '15:46', 'Hi, darf ich dich etwas zum Etikettendruck fragen?']],
+        },
+      ];
+      let partner = null,
+        mentionIndex = 0,
+        mentionMatches = [],
+        mentionStart = 0;
+      const mine = () => conversations.filter((c) => c.participants.includes(who()));
+      const other = (c) => c.participants.find((n) => n !== who());
+      const dm = () => mine().find((c) => other(c) === partner);
+      const restricted = (n) => role === 'Ohne Abo' || sanctions.get(n)?.blocked;
+      const mentionPeople = () =>
+        [...new Set(chat.map((m) => m[0]))].filter((n) => n !== who() && n !== agent);
+      const messageText = (s) =>
+        esc(s).replace(/@[A-Za-z]+/g, (m) =>
+          members.some((n) => handle(n) === m) ? `<strong class="mention">${m}</strong>` : m,
+        );
+      function contact(c) {
+        const name = other(c);
+        return btn(
+          'dm:' + memberId(name),
+          `${avatar(name, 'small')}<span class="grow">${name}</span>${c.blocked ? icon('ban') : c.pending ? tag(c.pending === who() ? 'Anfrage' : 'Gesendet', 'purple') : `<time>${c.messages.at(-1)?.[1] || ''}</time>`}${c.unread === who() ? '<span class="unread" aria-label="Ungelesen"></span>' : ''}`,
+          '',
+          'contact' + (name === partner ? ' selected' : ''),
+        );
+      }
+      function switches() {
+        const threads = mine().filter((c) => c.messages.length || other(c) === partner);
+        return `<div class="stack switcher">
+${btn('general', 'Allgemein', 'hash', 'contact' + (!partner ? ' selected' : ''))}
+<div class="split dmHead"><h3>Direktnachrichten</h3>${!restricted(who()) ? ib('findDM', 'Privaten Chat starten', 'plus') : ''}</div>
+${
+  threads
+    .filter((c) => c.pending !== who())
+    .map(contact)
+    .join('') || '<small>Noch keine Gespräche</small>'
+}
+${
+  threads.some((c) => c.pending === who())
+    ? `<h3 class="dmHead">Anfragen</h3>${threads
+        .filter((c) => c.pending === who())
+        .map(contact)
+        .join('')}`
+    : ''
+}</div>`;
+      }
+      function openChat(name) {
+        modal.close();
+        if (!name) {
+          partner = null;
+          reply = null;
+          render();
+          return;
+        }
+        if (
+          admin() ||
+          role === 'Ohne Abo' ||
+          sanctions.get(who())?.ban ||
+          name === agent ||
+          name === who()
+        )
+          return;
+        partner = name;
+        reply = null;
+        if (!dm()) conversations.unshift({ participants: [who(), name], messages: [] });
+        dm().unread = null;
+        markRead('dm:' + memberId(name));
+        render();
+      }
+      function userMenu(i, anchor) {
+        const name = chat[i][0];
+        const muted = restricted(who());
+        const actions = `<div class="stack userActions">${!muted ? btn('mention:' + memberId(name), 'Erwähnen', 'at-sign', '') : ''}${!admin() && name !== agent ? btn('dm:' + memberId(name), mine().some((c) => other(c) === name) ? 'Privaten Chat öffnen' : 'Privaten Chat starten', 'messages-square', '', muted ? 'disabled' : '') : ''}${admin() ? btn('review:' + i, 'Nachricht prüfen', 'shield-check', '') : btn('report:' + i, 'Nachricht melden', 'flag', '')}</div>`;
+        dialog(name, actions);
+        modal.classList.add('userMenu');
+        if (!matchMedia('(pointer:coarse)').matches && innerWidth > 550) {
+          const box = anchor.getBoundingClientRect();
+          modal.style.left =
+            Math.max(8, Math.min(box.left, innerWidth - modal.offsetWidth - 8)) + 'px';
+          modal.style.top =
+            Math.max(8, Math.min(box.bottom + 4, innerHeight - modal.offsetHeight - 8)) + 'px';
+          modal.style.margin = '0';
+        }
+      }
+      function directChat(action) {
+        const c = dm();
+        const ownBlock = c.blocked === who();
+        const block = btn(
+          ownBlock ? 'unblock' : 'block',
+          ownBlock ? 'Freigeben' : 'Blockieren',
+          'ban',
+          'secondary',
+        );
+        const controls = c.blocked
+          ? `<div class="split pad">${tag('Blockiert', 'red')}${ownBlock ? block : ''}</div>`
+          : c.pending === who()
+            ? `<div class="actions pad">${block}${btn('decline', 'Ablehnen')}${btn('accept', 'Annehmen', 'check', 'primary')}</div>`
+            : c.pending
+              ? `<div class="pad">${tag('Anfrage gesendet', 'purple')}</div>`
+              : action?.blocked
+                ? `<div class="pad">${tag('Stumm bis ' + action.end, 'red')}</div>`
+                : composer();
+        return `<div class="caseHead"><div class="row">${ib('general', 'Zurück zu Allgemein', 'arrow-left')}${avatar(partner, 'small')}<h2>${partner}</h2>${tag('Privat', 'teal', 'lock-keyhole')}</div>
+<div class="row">${ib('switch', 'Chats', 'messages-square', 'narrow')}${ib('dmActions', 'Chatoptionen', 'ellipsis')}</div></div>
+<div class="grow overflow log" tabindex="0" role="log" aria-label="Privater Chat mit ${partner}">
+${c.messages.length ? '<div class="date">Heute, 13. Dezember</div>' : empty('Neue Nachrichtenanfrage')}
+${c.messages.map(([name, time, text], i) => `<article class="msg">${avatar(name)}<div class="grow"><div class="row"><strong>${name}</strong>${name === who() ? tag('Du') : ''}<time>${time}</time></div><p>${esc(text)}</p></div>${name !== who() ? ib('dmFlag:' + i, 'Private Nachricht melden', 'flag') : ''}</article>`).join('')}</div>${controls}`;
+      }
+      function sendPrivate(body, at) {
+        const c = dm();
+        if (!c || restricted(who()) || c.pending || c.blocked) return;
+        if (!c.messages.length) c.pending = partner;
+        c.messages.push([who(), at, body]);
+        c.unread = partner;
+        notify(
+          partner,
+          c.pending ? 'Neue Nachrichtenanfrage' : 'Neue Direktnachricht',
+          'dm:' + memberId(who()),
+          at,
+        );
+        conversations.splice(conversations.indexOf(c), 1);
+        conversations.unshift(c);
+      }
+      function mentionPicker() {
+        const box = $('#mentions'),
+          input = $('#message');
+        if (!box) return;
+        const match = input.value.slice(0, input.selectionStart).match(/(?:^|\s)@([a-z]*)$/i);
+        mentionMatches = match
+          ? mentionPeople()
+              .filter((n) =>
+                handle(n)
+                  .toLowerCase()
+                  .startsWith('@' + match[1].toLowerCase()),
+              )
+              .slice(0, 5)
+          : [];
+        mentionIndex = 0;
+        box.hidden = !mentionMatches.length;
+        if (box.hidden) {
+          input.removeAttribute('aria-activedescendant');
+          return;
+        }
+        mentionStart = input.selectionStart - match[1].length - 1;
+        box.innerHTML = mentionMatches
+          .map((n, i) =>
+            btn(
+              'pick:' + memberId(n),
+              `${avatar(n, 'small')}${n} <small>${handle(n)}</small>`,
+              '',
+              'contact',
+              `id="person-${i}" role="option" tabindex="-1"`,
+            ),
+          )
+          .join('');
+        selectMention(0);
+      }
+      function selectMention(index) {
+        mentionIndex = (index + mentionMatches.length) % mentionMatches.length;
+        const active = $('#person-' + mentionIndex);
+        $('#message').setAttribute('aria-activedescendant', active.id);
+        document
+          .querySelectorAll('#mentions button')
+          .forEach((el) => el.setAttribute('aria-selected', String(el === active)));
+        active.scrollIntoView({ block: 'nearest' });
+      }
+      function insertName(name, replace) {
+        modal.close();
+        const input = $('#message');
+        const pos = replace ? mentionStart : input.selectionStart;
+        const prefix = pos && !/\s/.test(input.value[pos - 1]) ? ' ' : '';
+        input.setRangeText(prefix + handle(name) + ' ', pos, input.selectionEnd, 'end');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.focus();
+      }
+      document.addEventListener('contextmenu', (e) => {
+        const button = e.target.closest('[data-do^="user:"]');
+        if (button) {
+          e.preventDefault();
+          userMenu(Number(button.dataset.do.split(':')[1]), button);
+        }
+      });
+      document.addEventListener('pointerdown', (e) => {
+        if ($('#mentions') && !e.target.closest('#mentions,#message')) $('#mentions').hidden = true;
+      });
+      document.addEventListener(
+        'keydown',
+        (e) => {
+          const box = $('#mentions');
+          if (!box || box.hidden || e.target.id !== 'message' || e.isComposing) return;
+          if (['Enter', 'Escape', 'ArrowDown', 'ArrowUp', 'Tab'].includes(e.key)) {
+            e.stopImmediatePropagation();
+            e.preventDefault();
+            if (e.key === 'Escape') {
+              box.hidden = true;
+              e.target.removeAttribute('aria-activedescendant');
+            } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp')
+              selectMention(mentionIndex + (e.key === 'ArrowUp' ? -1 : 1));
+            else insertName(mentionMatches[mentionIndex], true);
+          }
+        },
+        true,
+      );
+      function privateActions(a, i) {
+        switch (a) {
+          case 'at': {
+            const input = $('#message');
+            input.focus();
+            input.setRangeText(
+              (input.selectionStart ? ' ' : '') + '@',
+              input.selectionStart,
+              input.selectionEnd,
+              'end',
+            );
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            break;
+          }
+          case 'user':
+            userMenu(i, $(`[data-do="user:${i}"]`));
+            break;
+          case 'mention':
+            insertName(members[i], false);
+            break;
+          case 'pick':
+            insertName(members[i], true);
+            break;
+          case 'general':
+            openChat(null);
+            break;
+          case 'switch':
+            dialog('Chats', switches());
+            break;
+          case 'findDM':
+            dialog(
+              'Privaten Chat starten',
+              `<div class="stack">${mentionPeople()
+                .map((n) =>
+                  btn(
+                    'dm:' + memberId(n),
+                    `${avatar(n, 'small')}${n} <small>${handle(n)}</small>`,
+                    '',
+                    'contact',
+                  ),
+                )
+                .join('')}</div>`,
+            );
+            break;
+          case 'dm':
+            if (view !== 'chat') navigate('chat');
+            openChat(members[i]);
+            break;
+          case 'dmFlag':
+            flag(i, true);
+            break;
+          case 'dmActions':
+            footerDialog(
+              partner,
+              '',
+              dm().blocked === who()
+                ? btn('unblock', 'Freigeben', 'check')
+                : btn('block', 'Blockieren', 'ban'),
+            );
+            break;
+          case 'block':
+          case 'unblock':
+            dm().blocked = a === 'block' ? who() : null;
+            dm().pending = null;
+            modal.close();
+            render();
+            break;
+          case 'decline':
+            conversations.splice(conversations.indexOf(dm()), 1);
+            openChat(null);
+            break;
+          case 'accept':
+            dm().pending = null;
+            render();
+            break;
+          case 'jump':
+            navigate('chat');
+            $(`[data-index="${i}"]`)?.scrollIntoView({ block: 'center' });
+            break;
+        }
+      }
+
+      function footerDialog(title, content, actions) {
+        dialog(title, content, null, null, null, 'primary', actions);
+      }
+      function act(action) {
+        const [a, id] = action.split(':'),
+          i = Number(id);
+        if (['home', 'chat', 'tickets', 'posts', 'reports', 'case', 'ticket', 'see'].includes(a))
+          return navigate(a, id);
+        switch (a) {
+          case 'theme':
+            document.documentElement.dataset.theme =
+              document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+            render('[data-do="theme"]', true);
+            break;
+          case 'menu':
+            drawer.innerHTML = sidebar();
+            drawer.showModal();
+            break;
+          case 'close':
+            modal.close();
+            drawer.close();
+            break;
+          case 'exit':
+            role = 'Mitglied';
+            navigate('home');
+            break;
+          case 'rules':
+            footerDialog(
+              'Chatregeln',
+              `<p>Bleib respektvoll. Persönliche Angriffe, Diskriminierung und Belästigung haben hier keinen Platz.</p><p>Teile keine privaten Daten, Zahlungsinformationen oder Zugangsdaten.</p><p>Verzichte auf Spam und unaufgeforderte Werbung.</p>`,
+              btn('tickets', 'Privaten Support öffnen', 'lock-keyhole'),
+            );
+            break;
+          case 'bell':
+            notifications();
+            break;
+          case 'notice': {
+            const n = notices[i];
+            n.read = true;
+            modal.close();
+            render('', true);
+            return act(n.target);
+          }
+          case 'reply':
+            reply = i;
+            render('#message', true);
+            break;
+          case 'cancelReply':
+            reply = null;
+            render('#message', true);
+            break;
+          case 'report':
+            flag(i);
+            break;
+          case 'review': {
+            const existing = reports.find((r) => r.index === i && r.state === 'Neu');
+            if (existing) return navigate('case', existing.id);
+            const id = reports[0].id + 1;
+            reports.unshift({
+              id,
+              index: i,
+              reporter: agent,
+              reason: 'Chatprüfung',
+              body: '',
+              at: now(),
+              state: 'Neu',
+            });
+            navigate('case', id);
+            break;
+          }
+          case 'restriction': {
+            const s = sanctions.get(who());
+            if (!s) return navigate('chat');
+            footerDialog(
+              'Live-Chat',
+              `<h3>${s.short}${s.end ? ' · bis ' + s.end : ''}</h3><p>${esc(s.reason)}</p>`,
+              btn('tickets', 'Privaten Support öffnen', 'headset'),
+            );
+            break;
+          }
+          case 'emoji':
+            emojiMenu();
+            break;
+          case 'send':
+            send();
+            break;
+          case 'vote': {
+            const p = posts[i];
+            if (p.votes.has(who())) p.votes.delete(who());
+            else p.votes.add(who());
+            if (modal.open) {
+              showPost(i);
+              modal.querySelector('.vote').focus();
+            } else render(`[data-do="${action}"]`, true);
+            if (modal.open) render('', true);
+            if (!modal.open) $(`[data-do="${action}"]`)?.focus({ preventScroll: true });
+            break;
+          }
+          case 'post':
+            showPost(i);
+            break;
+          case 'newPost':
+            newPost();
+            break;
+          case 'newTicket':
+            newTicket();
+            break;
+          case 'attach':
+            $(modal.open ? '#newFile' : '#replyFile').click();
+            break;
+          case 'removeFile':
+            attachment = null;
+            $(modal.open ? '#newFile' : '#replyFile').value = '';
+            drawAttachment();
+            break;
+          case 'file': {
+            const file = ticket().messages[i][3];
+            dialog(
+              'Screenshot',
+              file.example
+                ? `<div class="flow pad" style="background:var(--soft)"><h2>Mein Abo</h2><div class="split">Status ${tag('Inaktiv', 'red')}</div><div class="split">Verlängerung <strong>13.12.2026</strong></div></div>`
+                : `<img src="${file.url}" alt="${esc(file.name)}">`,
+            );
+            break;
+          }
+          case 'back':
+            detail = false;
+            render('.ticket.active', true);
+            break;
+
+          case 'take':
+            ticket().assigned = true;
+            ticket().status = 'Offen';
+            render('', true);
+            toast('Ticket übernommen');
+            break;
+          case 'solve':
+          case 'reopen': {
+            modal.close();
+            const t = ticket();
+            t.status = a === 'solve' ? 'Gelöst' : 'Offen';
+            t.unread = admin();
+            notify(
+              admin() ? t.author : 'Admin',
+              `FB-${t.id} · ${t.status}`,
+              'ticket:' + t.id,
+              now(),
+            );
+            render('#message', true);
+            toast(a === 'solve' ? 'Ticket gelöst' : 'Ticket wieder geöffnet');
+            break;
+          }
+          case 'history':
+          case 'context':
+            historyOpen = a === 'history';
+            render(`[data-do="${a}"]`, true);
+            break;
+          case 'measure':
+          case 'reject':
+          case 'undo':
+            decide(a);
+            break;
+          default:
+            privateActions(a, i);
+        }
+      }
+      function refreshList() {
+        query = $('#query').value;
+        $('#list').innerHTML = view === 'posts' ? postList() : ticketList();
+        $('#list').scrollTop = 0;
+      }
+      document.addEventListener('click', (e) => {
+        const button = e.target.closest('button[data-do]');
+        if (button && !button.disabled) act(button.dataset.do);
+      });
+      document.addEventListener('input', (e) => {
+        if (e.target.id === 'message') {
+          drafts.set(draftKey(), e.target.value);
+          mentionPicker();
+          $('[data-do="send"]').disabled = !val('message') || !!$('#replyError')?.textContent;
+          e.target.style.height = 'auto';
+          e.target.style.height = e.target.scrollHeight + 'px';
+        } else if (e.target.id === 'query') refreshList();
+        if (e.target.id === 'title' && $('#related')) suggest();
+        if (modal.open) check();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && e.target.closest('.postName') && !$('#related').hidden) {
+          e.preventDefault();
+          $('#related').hidden = true;
+          $('#title').focus();
+          return;
+        }
+        if (
+          e.target.id === 'message' &&
+          e.key === 'Enter' &&
+          !e.shiftKey &&
+          !e.isComposing &&
+          !matchMedia('(pointer:coarse)').matches
+        ) {
+          e.preventDefault();
+          send();
+        }
+      });
+      document.addEventListener('change', (e) => {
+        const el = e.target;
+        if (el.id === 'role') {
+          role = el.value;
+          toast('');
+          navigate('home');
+          $('#role').focus();
+        }
+        if (el.id === 'typeFilter') {
+          typeFilter = el.value;
+          refreshList();
+        }
+        if (el.id === 'sort') {
+          sortBy = el.value;
+          refreshList();
+        }
+        if (el.id === 'filter') {
+          filter = el.value;
+          refreshList();
+        }
+        if (el.id === 'newFile' || el.id === 'replyFile') {
+          const file = el.files[0];
+          if (!file) return;
+          const ok =
+            ['image/jpeg', 'image/webp', 'image/png'].includes(file.type) &&
+            file.size <= 5 * 1024 * 1024;
+          attachment = ok ? { name: file.name, url: URL.createObjectURL(file) } : null;
+          $(modal.open ? '#newError' : '#replyError').textContent = ok
+            ? ''
+            : 'Bitte wähle ein PNG-, JPEG- oder WebP-Bild bis 5 MB.';
+          drawAttachment();
+          if (modal.open) check();
+          else $('[data-do="send"]').disabled = !ok || !val('message');
+        }
+      });
+      modal.addEventListener('submit', (e) => {
+        e.preventDefault();
+        check();
+        if (save && !$('#submit').disabled) save();
+      });
+      modal.addEventListener('close', () => {
+        if (modal.open) return;
+        closePicker();
+        if ($('#newFile')) {
+          attachment = replyFile;
+          replyFile = null;
+        }
+        modal.innerHTML = '';
+        if (document.activeElement === document.body && returnFocus)
+          $(`[data-do="${returnFocus}"]`)?.focus({ preventScroll: true });
+      });
+      drawer.addEventListener('close', () => (drawer.innerHTML = ''));
+      function start() {
+        switch (location.hash) {
+          case '#direct':
+            openChat('Lea S.');
+            break;
+          case '#request':
+            openChat('Elli F.');
+            break;
+          case '#mention':
+            render();
+            privateActions('at');
+            break;
+          case '#ideas':
+            navigate('posts');
+            break;
+          case '#post':
+            navigate('posts');
+            newPost();
+            break;
+          case '#emoji':
+            render();
+            emojiMenu();
+            break;
+          case '#tickets':
+            navigate('ticket', 1047);
+            break;
+          case '#without':
+            role = 'Ohne Abo';
+            navigate('home');
+            break;
+          case '#team':
+            role = 'Admin';
+            navigate('ticket', 1048);
+            break;
+          case '#moderation':
+            role = 'Admin';
+            navigate('case', 72);
+            break;
+          case '#new':
+            navigate('tickets');
+            newTicket();
+            break;
+          case '#report':
+            render();
+            flag(11);
+            break;
+          default:
+            render();
+        }
+      }
+      start();
+      document.fonts.ready.then(() => {
+        if ($('.log')) $('.log').scrollTop = $('.log').scrollHeight;
+      });
+    </script>
+  </body>
+</html>

@@ -1,7 +1,7 @@
 import '@angular/compiler';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { describe, expect, it } from 'vitest';
-import { ReturnService } from './return.service';
+import { ReturnService } from '../../features/sales/services/return.service';
 import { ReturnRecord } from '../models/return.models';
 import { Sale } from '../models/flipbase.models';
 

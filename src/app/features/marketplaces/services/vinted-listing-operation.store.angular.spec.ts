@@ -11,15 +11,17 @@ import { VintedListingOperationStore } from './vinted-listing-operation.store';
 const entry = (id: string, title: string) =>
   ({ id, title, workspaceId: 'workspace-a', connectionId: 'account-a' }) as MarketplaceEntry;
 
+const currentWorkspace = signal<{ id: string; archived_at: null } | null>(null);
 let store: VintedListingOperationStore;
 beforeEach(() => {
   TestBed.resetTestingModule();
+  currentWorkspace.set({ id: 'workspace-a', archived_at: null });
   TestBed.configureTestingModule({
     providers: [
       { provide: AuthService, useValue: { currentUser: signal({ id: 'user-a' }) } },
       {
         provide: WorkspaceService,
-        useValue: { currentWorkspace: signal({ id: 'workspace-a', archived_at: null }) },
+        useValue: { currentWorkspace },
       },
     ],
   });
@@ -86,7 +88,7 @@ it('meldet auch sofort abgeschlossene Serveraktionen genau einmal und zeigt nach
   expect(claimVintedAccountActionNotification(id)).toBe(false);
   toast.mockClear();
   await store.updateListing(item, async () => {
-    TestBed.inject(WorkspaceService).currentWorkspace.set(null);
+    currentWorkspace.set(null);
   });
   expect(toast).not.toHaveBeenCalled();
 });

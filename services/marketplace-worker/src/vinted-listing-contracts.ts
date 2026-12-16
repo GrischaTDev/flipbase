@@ -41,6 +41,7 @@ interface ListingRuntime {
     values: VintedListingFormValues | null,
     aiPhoto: boolean,
   ): boolean;
+  formMismatch(...args: Parameters<ListingRuntime['formMatches']>): string | null;
   photoAssetKey(url: string): string | null;
   photosMatch(
     uploaded: readonly { sourceImageId: string; previewUrl: string }[],
@@ -68,6 +69,7 @@ interface ListingRuntime {
   collectChoices(field: VintedListingChoiceField): unknown;
   collectFormMetadata(): Omit<VintedListingCategoryFields, 'categoryId' | 'fields'> & {
     presentFields: readonly VintedListingChoiceField[];
+    requiredSelections?: readonly VintedListingChoiceField[];
   };
   isResult(
     input: unknown,
@@ -109,6 +111,7 @@ export const parseVintedListingEditContent = runtime.parseEditContent;
 export const collectVintedListingPhotoState = runtime.collectPhotoState;
 export const collectVintedListingFormValues = runtime.collectFormValues;
 export const vintedListingFormMatches = runtime.formMatches;
+export const vintedListingFormMismatch = runtime.formMismatch;
 export const vintedListingPhotoAssetKey = runtime.photoAssetKey;
 export const vintedListingPhotosMatch = runtime.photosMatch;
 export const parseVintedListingSnapshot = runtime.parseSnapshot;

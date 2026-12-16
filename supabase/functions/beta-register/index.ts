@@ -2,6 +2,8 @@ import { createClient } from 'npm:@supabase/supabase-js@2.112.3';
 import { hashBetaRegistrationToken } from '../_shared/beta-registration-link.ts';
 import { readLimitedJsonBody, RequestBodyTooLargeError } from '../_shared/limited-request-body.ts';
 
+const legalVersion = '2026-12-12';
+
 interface PendingRegistration {
   auth_user_id: string;
   email: string;
@@ -79,6 +81,7 @@ export function createBetaRegistrationHandler(deps: BetaRegistrationDependencies
         body.password.length < 8 ||
         new TextEncoder().encode(body.password).length > 72 ||
         body.acceptedTerms !== true ||
+        body.legalVersion !== legalVersion ||
         typeof body.requestId !== 'string' ||
         !uuidPattern.test(body.requestId))
     ) {
@@ -177,6 +180,10 @@ function productionDependencies(): BetaRegistrationDependencies {
         password,
         email_confirm: true,
         user_metadata: { beta_registration_completed: true },
+        app_metadata: {
+          beta_terms_version: legalVersion,
+          beta_terms_accepted_at: new Date().toISOString(),
+        },
       });
       if (error) throw new Error(error.message);
     },

@@ -22,3 +22,13 @@
     transform: none;
   }
 }
+
+@media print {
+  :host([data-printable]) :is(.fb-dialog-overlay, [data-modal-surface], [data-modal-content]) {
+    display: contents;
+  }
+
+  :host([data-printable]) [data-modal-surface] > :is(header, footer) {
+    display: none;
+  }
+}

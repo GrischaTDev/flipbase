@@ -39,7 +39,6 @@ import { discoveryDate } from '../../utils/discovery-date';
     DatePipe,
   ],
   templateUrl: './deal-detail-modal.component.html',
-  styleUrl: './deal-detail-modal.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DealDetailModalComponent {

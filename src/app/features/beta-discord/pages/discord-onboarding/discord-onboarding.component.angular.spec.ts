@@ -87,7 +87,7 @@ describe('DiscordOnboardingComponent', () => {
     return TestBed.createComponent(DiscordOnboardingComponent);
   }
 
-  it('zeigt im dritten Schritt die Verbindung und eine spätere Fortsetzung an', async () => {
+  it('zeigt im zweiten Schritt die Verbindung und eine spätere Fortsetzung an', async () => {
     const fixture = createComponent({
       eligible: true,
       linked: false,
@@ -99,7 +99,7 @@ describe('DiscordOnboardingComponent', () => {
     fixture.detectChanges();
 
     const element = fixture.nativeElement as HTMLElement;
-    expect(element.querySelector('[aria-current="step"]')?.textContent).toContain('3');
+    expect(element.querySelector('[aria-current="step"]')?.textContent).toContain('2');
     expect(element.textContent).toContain('Teile deine Erfahrungen');
     expect(element.textContent).toContain('Mit Discord verbinden');
     expect(element.textContent).toContain('Jetzt nicht, zu Flipbase');

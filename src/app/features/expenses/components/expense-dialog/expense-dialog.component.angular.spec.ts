@@ -1,24 +1,18 @@
 import '@angular/compiler';
 import { signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { glob, readFile } from 'node:fs/promises';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Expense } from '../../../../core/models/expense.models';
-import { ExpenseCategoryService } from '../../../../core/services/expense-category.service';
-import { ExpenseDocumentService } from '../../../../core/services/expense-document.service';
+import { ExpenseCategoryService } from '../../services/expense-category.service';
+import { ExpenseDocumentService } from '../../services/expense-document.service';
 import { ExpenseService } from '../../../../core/services/expense.service';
-import { WorkspaceContextLockService } from '../../../../core/services/workspace-context-lock.service';
+import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { ExpenseDialogComponent } from './expense-dialog.component';
+import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 
 beforeAll(async () => {
-  await ɵresolveComponentResources(async (url) => {
-    const fileName = url.replace(/^\.\//, '');
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${fileName}`)) matches.push(match);
-    if (matches.length !== 1) throw new Error(`Test-Ressource nicht eindeutig: ${url}`);
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
 });
 
 afterEach(() => TestBed.resetTestingModule());
@@ -59,7 +53,7 @@ function render(expense: Expense | null = null) {
       { provide: ExpenseService, useValue: { create, update } },
       { provide: ExpenseDocumentService, useValue: { upload } },
       { provide: ToastService, useValue: { warning } },
-      { provide: WorkspaceContextLockService, useValue: { acquire: acquireWorkspaceLock } },
+      { provide: UnsavedEntryLockService, useValue: { acquire: acquireWorkspaceLock } },
       {
         provide: ExpenseCategoryService,
         useValue: {

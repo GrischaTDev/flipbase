@@ -1,23 +1,22 @@
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CategoryPickerComponent } from '../../../../shared/components/category-picker/category-picker.component';
 import { VintedListingCategoryService } from '../../services/vinted-listing-category.service';
-import { VintedCategoryFieldStore } from '../../services/vinted-category-field.store';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { VintedListingBrandDialogComponent } from '../vinted-listing-brand-dialog/vinted-listing-brand-dialog.component';
-import {
-  validVintedListingBrand,
-  type VintedListingBrandSelection,
-} from '../../models/vinted-listing-brand-selection';
 import { emptyVintedListingContent } from '../../models/vinted-listing-content';
-import {
-  transferVintedListingChoices,
-  transferVintedListingExtraValues,
-} from '../../models/vinted-listing-category-change';
+import { evaluateVintedListingHealth } from '../../models/vinted-listing-health';
+import type { ListingAiInput, ListingAiPatch } from '../../services/vinted-listing-ai.service';
+import { VintedListingAiComponent } from '../vinted-listing-ai/vinted-listing-ai.component';
+import { VintedListingHealthCardComponent } from '../vinted-listing-health-card/vinted-listing-health-card.component';
+import { VintedPhotoStudioLauncherComponent } from '../vinted-photo-studio/vinted-photo-studio-launcher.component';
+import { VintedExistingListingPhotoStudioComponent } from '../vinted-photo-studio/vinted-existing-listing-photo-studio.component';
 import { CurrencyPipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -25,7 +24,7 @@ import {
   untracked,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { VintedListingOperationStore } from '../../services/vinted-listing-operation.store';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
@@ -36,10 +35,7 @@ import { EntryPageLayoutComponent } from '../../../../shared/components/entry-pa
 import type { ProductImageDraft } from '../../../../core/models/product-media.models';
 import { ProductMediaEditorComponent } from '../../../../shared/components/product-media-editor/product-media-editor.component';
 import { TwoColumnLayoutComponent } from '../../../../shared/components/two-column-layout/two-column-layout.component';
-import {
-  CustomSelectComponent,
-  type SelectOption,
-} from '../../../../shared/components/custom-select/custom-select.component';
+import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { ProductGalleryComponent } from '../../../../shared/components/product-gallery/product-gallery.component';
@@ -48,16 +44,9 @@ import { TextFieldComponent } from '../../../../shared/components/text-field/tex
 import type { MarketplaceEntry } from '../../models/marketplace-read.models';
 import type { VintedListingDescription } from '../../models/vinted-listing-description';
 import {
-  vintedListingEditOptions,
-  vintedListingBrandValue,
-  vintedListingEditSelection,
-  withVintedListingBrand,
   vintedListingPriceCents,
-  vintedListingPriceText,
   type VintedListingEditField,
-  type VintedListingEditSnapshot,
 } from '../../models/vinted-listing-edit-form';
-import { storedVintedListingEdit } from '../../models/vinted-stored-listing-edit';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedListingPhotoSourceService } from '../../services/vinted-listing-photo-source.service';
 import type { ImageCrop } from '../../../../core/models/image-crop';
@@ -71,12 +60,9 @@ import {
 } from '../../models/vinted-favorite-messages';
 import { VintedFavoriteMessageApiService } from '../../services/vinted-favorite-message-api.service';
 import { VintedFavoriteDiscountFieldComponent } from '../vinted-favorite-discount-field/vinted-favorite-discount-field.component';
-
 import { VintedListingExtraFieldsComponent } from '../vinted-listing-extra-fields/vinted-listing-extra-fields.component';
-import {
-  vintedListingExtraFieldErrors,
-  withVintedListingExtraValues,
-} from '../../models/vinted-listing-catalog-fields';
+import { VintedListingEditForm } from './vinted-listing-edit-form';
+
 @Component({
   selector: 'app-vinted-listing-detail',
   imports: [
@@ -99,6 +85,10 @@ import {
     VintedListingBrandDialogComponent,
     VintedListingExtraFieldsComponent,
     VintedFavoriteDiscountFieldComponent,
+    VintedListingAiComponent,
+    VintedListingHealthCardComponent,
+    VintedPhotoStudioLauncherComponent,
+    VintedExistingListingPhotoStudioComponent,
   ],
   providers: [VintedListingCategoryService],
   templateUrl: './vinted-listing-detail.component.html',
@@ -110,57 +100,19 @@ export class VintedListingDetailComponent {
   readonly store = inject(MarketplaceAccountStore);
   private readonly accountView = inject(VintedAccountViewService);
   private readonly route = inject(ActivatedRoute);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
   private readonly router = inject(Router);
   private readonly operations = inject(VintedListingOperationStore);
   private readonly destroy = inject(DestroyRef);
-  private readonly builder = inject(FormBuilder);
+
   private readonly toast = inject(ToastService);
-  private readonly categoryApi = inject(VintedListingCategoryService);
-  private readonly categoryFields = inject(VintedCategoryFieldStore);
-  protected readonly colorSwatches = this.categoryFields.colorSwatches;
+
   private readonly favoriteMessages = inject(VintedFavoriteMessageApiService);
   private readonly workspace = inject(WorkspaceService);
   private readonly photoSource = inject(VintedListingPhotoSourceService);
   readonly workspaceId = computed(() => this.workspace.currentWorkspace()?.id ?? null);
-  readonly categoryLoading = signal(false);
-  private readonly categoryEdit = signal<VintedListingEditSnapshot | null>(null);
-  readonly editingSnapshot = computed(() => this.categoryEdit() ?? this.current());
-  private readonly sellingCategories = new Map<
-    number,
-    { id: number; title: string; path: string }
-  >();
-  readonly categorySource = computed(() => {
-    const connectionId = this.connectionId();
-    this.sellingCategories.clear();
-    const source = this.categoryApi.source(connectionId, (category) => {
-      if (this.connectionId() === connectionId) this.sellingCategories.set(category.id, category);
-    });
-    return {
-      ...source,
-      getById: async (id: string) => {
-        const content = this.editingSnapshot()?.content;
-        // Den bereits gespeicherten Kategorienamen sofort anzeigen; der Verkaufsbaum
-        // wird erst für eine ausdrücklich geöffnete Suche benötigt.
-        if (
-          content?.categoryId != null &&
-          id === String(content.categoryId) &&
-          content.categoryLabel
-        ) {
-          const parts = content.categoryLabel.split(' > ');
-          return {
-            id,
-            parentId: null,
-            name: parts.at(-1)!,
-            fullName: content.categoryLabel,
-            level: parts.length,
-            isLeaf: true,
-            isDeprecated: false,
-          };
-        }
-        return source.getById(id);
-      },
-    };
-  });
+
   private readonly params = toSignal(this.route.paramMap, {
     initialValue: this.route.snapshot.paramMap,
   });
@@ -184,7 +136,8 @@ export class VintedListingDetailComponent {
     return (
       connection?.status === 'connected' &&
       !connection.accountBanned &&
-      connection.executionMode !== 'local'
+      connection.executionMode !== 'local' &&
+      this.entry()?.publicationState !== 'processing'
     );
   });
   /** Nach Abbrechen oder Speichern wird die Seite verlassen; die Maske öffnet nicht erneut. */
@@ -221,13 +174,13 @@ export class VintedListingDetailComponent {
   readonly photos = computed(() => {
     const entry = this.entry();
     // Änderungen verwenden die gespeicherten Anbieteradressen, nicht private Originaladressen.
-    const current = this.editing() ? this.current() : null;
+    const current = this.editing() ? this.fields.current() : null;
     if (current) return this.arrangedPhotos() ?? current.photoUrls;
     return entry?.imageUrls?.length ? entry.imageUrls : entry?.imageUrl ? [entry.imageUrl] : [];
   });
   /** Die gespeicherte Fotoreihenfolge wird beim Speichern vom Anbieter erneut geprüft. */
   readonly canArrangePhotos = computed(
-    () => this.editing() && this.current() !== null && !this.busy(),
+    () => this.editing() && this.fields.current() !== null && !this.busy(),
   );
   /** Zugeschnittene Fotos je Vinted-Adresse; bei Vinted ersetzt beim Speichern eine Kopie das Foto. */
   private readonly croppedPhotos = signal<Readonly<Record<string, ProductImageDraft>>>({});
@@ -253,8 +206,7 @@ export class VintedListingDetailComponent {
    */
   readonly readPhotoForCrop = async (image: ProductImageDraft): Promise<File> => {
     const workspaceId = this.workspaceId();
-    if (!workspaceId)
-      throw new Error('Das Foto kann diesem Arbeitsbereich nicht zugeordnet werden.');
+    if (!workspaceId) throw new Error('Das Foto kann diesem Konto nicht zugeordnet werden.');
     const blob = await this.photoSource.read(image.key, {
       workspaceId,
       connectionId: this.connectionId(),
@@ -269,8 +221,35 @@ export class VintedListingDetailComponent {
   readonly loading = signal(true);
   readonly editing = signal(false);
   readonly busy = signal(false);
+  readonly photoStudioOpen = signal(false);
+  readonly photoStudioScope = computed(
+    () => {
+      const workspaceId = this.workspaceId();
+      const entry = this.entry();
+      return workspaceId && entry?.workspaceId === workspaceId
+        ? { workspaceId, connectionId: entry.connectionId, entryId: entry.id }
+        : null;
+    },
+    {
+      equal: (a, b) =>
+        a?.workspaceId === b?.workspaceId &&
+        a?.connectionId === b?.connectionId &&
+        a?.entryId === b?.entryId,
+    },
+  );
 
   readonly error = signal<string | null>(null);
+  readonly fields = new VintedListingEditForm({
+    connectionId: this.connectionId,
+    entryId: this.entryId,
+    editing: this.editing,
+    busy: this.busy,
+    error: this.error,
+    currentRequest: () => {
+      const version = this.requestVersion;
+      return () => this.isCurrent(version);
+    },
+  });
   readonly notice = signal<string | null>(null);
   readonly favoriteDiscount = signal<ListingFavoriteDiscount | null>(null);
   readonly favoriteDiscountPercent = signal<number | null>(null);
@@ -283,177 +262,127 @@ export class VintedListingDetailComponent {
   readonly metricDisplay = createVintedListingMetricDisplay(this.store, () =>
     this.entry() ? [this.entry()!] : [],
   );
-  readonly form = this.builder.nonNullable.group({
-    title: ['', [Validators.required, Validators.maxLength(120)]],
-    description: ['', [Validators.maxLength(2000)]],
-    price: ['', [Validators.required, Validators.pattern(/^\s*\d{1,6}(?:[,.]\d{1,2})?\s*$/)]],
-    categoryId: [''],
-    accessory_department: [''],
-    brand: [''],
-    size: [''],
-    condition: [''],
-    package: [''],
-    // Mehrfachauswahl als Bezeichnungen, getrennt wie in der gemeinsamen Auswahlbox.
-    color: [''],
-    material: [''],
+
+  private readonly listingToolContent = computed(() => {
+    this.fields.formChanges();
+    const values = this.fields.form.getRawValue();
+    const stored = this.fields.editingSnapshot()?.content ?? this.entry()?.listingContent;
+    const label = (field: VintedListingEditField, value: string) =>
+      value
+        ? (this.fields.options(field).find((option) => option.value === value)?.label ?? '')
+        : '';
+    const multiple = (value: string) => value.split(' · ').filter(Boolean);
+    return {
+      ...emptyVintedListingContent(),
+      ...stored,
+      title: values.title,
+      description: values.description,
+      priceCents: vintedListingPriceCents(values.price),
+      categoryId: Number(values.categoryId) || null,
+      brandId: Number(values.brand) || null,
+      brandLabel: this.fields.editingSnapshot()
+        ? this.fields.brandLabel()
+        : stored?.brandLabel || this.entry()?.brand || '',
+      sizeId: Number(values.size) || null,
+      sizeLabel: this.fields.editingSnapshot()
+        ? label('size', values.size)
+        : stored?.sizeLabel || this.entry()?.size || '',
+      conditionId: Number(values.condition) || null,
+      conditionLabel: this.fields.editingSnapshot()
+        ? label('condition', values.condition)
+        : stored?.conditionLabel || '',
+      packageSizeId: Number(values.package) || null,
+      colorIds: [],
+      colorLabels: multiple(values.color),
+      materialIds: [],
+      materialLabels: multiple(values.material),
+    };
   });
-  private readonly formChanges = toSignal(this.form.valueChanges);
-  readonly favoriteDiscountPriceCents = computed(() => {
-    if (!this.editing()) return null;
-    this.formChanges();
-    return vintedListingPriceCents(this.form.controls.price.value);
+  readonly listingAiScope = computed(() => {
+    const { title, description } = this.listingToolContent();
+    return JSON.stringify([this.photoStudioScope(), this.loadedSelection(), title, description]);
   });
-  /** Gespeicherte Angaben und lokale Auswahlwerte der laufenden Bearbeitung. */
-  readonly current = signal<VintedListingEditSnapshot | null>(null);
-  private initialFields: ReturnType<typeof this.form.getRawValue> | null = null;
-  private readonly categoryDrafts = new Map<
-    number,
-    {
-      snapshot: VintedListingEditSnapshot;
-      fields: Record<VintedListingEditField, string>;
-      extras: Readonly<Record<string, string>>;
-      pendingBrandText: string | null;
-    }
-  >();
-  private categoryRequest = 0;
-  private readonly confirmedBrands = new Map<string, string>();
-  private readonly manuallyClearedFields = new Set<VintedListingEditField>();
-  private readonly manuallyClearedExtras = new Set<string>();
-  readonly categoryChanged = computed(() => this.categoryEdit() !== null);
-  readonly categoryFieldsUnavailable = computed(() => {
-    this.formChanges();
-    return (
-      this.categoryLoading() ||
-      this.form.controls.categoryId.value !==
-        String(this.editingSnapshot()?.content.categoryId ?? '')
-    );
+  readonly listingAiInput = computed<ListingAiInput | null>(() => {
+    const scope = this.photoStudioScope();
+    if (!scope || !this.editing()) return null;
+    const content = this.listingToolContent();
+    return {
+      workspaceId: scope.workspaceId,
+      mode: content.title.trim() && content.description.trim() ? 'optimize' : 'complete',
+      textOnly: true,
+      content,
+      photos: [],
+      photoScope: null,
+      categories: [],
+      connectionId: scope.connectionId,
+    };
   });
-  readonly choiceFields = computed(() =>
-    (
-      [
-        ['accessory_department', 'Zielgruppe'],
-        ['brand', 'Marke'],
-        ['size', 'Größe'],
-        ['condition', 'Zustand'],
-        ['package', 'Paketgröße'],
-      ] as const
-    ).flatMap(([field, label]) => {
-      const options = this.options(field);
-      const present = this.categoryEdit()?.schema.fields.some((group) => group.field === field);
-      return options.length || present ? [{ field, label, options }] : [];
+  readonly listingHealth = computed(() =>
+    evaluateVintedListingHealth({
+      content: this.listingToolContent(),
+      photoCount: this.photos().length,
+      fieldErrors: this.fields.fieldErrors(),
+      accountIssue: null,
+      schema: this.fields.editingSnapshot()?.schema ?? null,
+      brandAvailable: this.fields.brandAvailable(),
+      relisting: !this.fields.editingSnapshot(),
     }),
   );
-  /** Merkmale des Artikels; die Paketgröße steht bei Preis und Versand. */
-  readonly articleChoiceFields = computed(() =>
-    this.choiceFields().filter((choice) => choice.field !== 'package' && choice.field !== 'brand'),
-  );
-  /** Die Marke wird gesucht; Vinteds Formular kennt nur die bisherige und vorgeschlagene Marken. */
-  readonly brandScope = computed(() => JSON.stringify([this.connectionId(), this.entryId()]));
-  /** Ob die Kategorie bei Vinted eine Marke hat; Bücher oder Videospiele haben keine. */
-  readonly brandAvailable = computed(
-    () => this.editingSnapshot()?.schema.fields.some((field) => field.field === 'brand') ?? true,
-  );
-  /** Zusatzfelder der Kategorie aus dem Vinted-Katalog, etwa Rocklänge oder Maße. */
-  readonly extraFields = computed(() =>
-    this.categoryFields.extraFields(this.editingSnapshot()?.content.categoryId),
-  );
-  private readonly extraValues = signal<{
-    readonly categoryId: number;
-    readonly values: Readonly<Record<string, string>>;
-  } | null>(null);
-  /** Zusatzangaben des Inserats mit den Änderungen dieser Bearbeitung. */
-  readonly extraAttributes = computed(() => {
-    const snapshot = this.editingSnapshot();
-    const changed = this.extraValues();
-    return withVintedListingExtraValues(
-      snapshot?.content.attributes ?? {},
-      changed && changed.categoryId === snapshot?.content.categoryId ? changed.values : {},
-    );
-  });
-  readonly extraErrors = computed(() =>
-    vintedListingExtraFieldErrors(this.extraFields(), this.extraAttributes()),
-  );
-  readonly titleLimit = computed(() =>
-    Math.min(120, this.editingSnapshot()?.schema.titleMaxLength ?? 120),
-  );
-  readonly descriptionLimit = computed(() =>
-    Math.min(2000, this.editingSnapshot()?.schema.descriptionMaxLength ?? 2000),
-  );
-  readonly fieldErrors = computed(() => {
-    this.formChanges();
-    const errors: Record<string, string> = {};
-    if (!this.editing()) return errors;
-    const values = this.form.getRawValue();
-    if (!values.title.trim()) errors['title'] = 'Gib einen Titel ein.';
-    else if (values.title.length > this.titleLimit())
-      errors['title'] = `Kürze den Titel auf höchstens ${this.titleLimit()} Zeichen.`;
-    if (!values.description.trim() && this.current())
-      errors['description'] = 'Gib eine Beschreibung ein.';
-    else if (values.description.length > this.descriptionLimit())
-      errors['description'] =
-        `Kürze die Beschreibung auf höchstens ${this.descriptionLimit()} Zeichen.`;
-    if (vintedListingPriceCents(values.price) === null)
-      errors['price'] = 'Gib einen gültigen Verkaufspreis ein.';
-    if (this.current() && !values.categoryId) errors['category'] = 'Wähle eine Kategorie.';
-    else {
-      for (const { field, label } of this.choiceFields())
-        if (!values[field] && (this.categoryChanged() || Boolean(this.initialFields?.[field])))
-          errors[field] = 'Bitte ergänze das Feld „' + label + '“.';
-      if (this.categoryChanged()) {
-        const missing = (['condition', 'package'] as const).filter(
-          (field) => !this.choiceFields().some((choice) => choice.field === field),
-        );
-        if (missing.length)
-          errors['category'] =
-            'Für diese Kategorie fehlt die Auswahl für ' +
-            missing
-              .map((field) => (field === 'condition' ? 'Zustand' : 'Paketgröße'))
-              .join(' und ') +
-            '.';
-      }
+
+  applyListingAi({ title, description }: ListingAiPatch): void {
+    if (!this.listingAiInput() || this.busy()) return;
+    if (title) {
+      this.fields.form.controls.title.markAsDirty();
+      this.fields.form.controls.title.setValue(title);
     }
-    return errors;
-  });
-  changeExtras(values: Readonly<Record<string, string>>): void {
-    const categoryId = this.editingSnapshot()?.content.categoryId;
-    if (!this.editing() || this.busy() || !categoryId) return;
-    const before = this.extraAttributes();
-    for (const field of this.extraFields()) {
-      const next = values[field.key] ?? '';
-      if (next) this.manuallyClearedExtras.delete(field.key);
-      else if (before[field.key]) this.manuallyClearedExtras.add(field.key);
+    if (description) {
+      this.fields.form.controls.description.markAsDirty();
+      this.fields.form.controls.description.setValue(description);
     }
-    this.extraValues.set({ categoryId, values });
   }
-  private readonly brandValue = signal('');
-  readonly brandLabel = computed(
-    () =>
-      this.options('brand').find((option) => option.value && option.value === this.brandValue())
-        ?.label ?? '',
-  );
-  readonly savedBrand = computed<VintedListingBrandSelection | null>(() => {
-    const value = this.brandValue();
-    const label = this.brandLabel();
-    return label && this.confirmedBrands.get(value) === label
-      ? { brandId: value === 'none' ? null : Number(value), brandLabel: label }
-      : null;
+
+  focusListingCheckField(field: string): void {
+    const target = Array.from(
+      this.host?.nativeElement.querySelectorAll<HTMLElement>('[data-listing-check-field]') ?? [],
+    ).find((element) => element.dataset['listingCheckField'] === field);
+    const control = target?.querySelector<HTMLElement>(
+      'button:not(:disabled), input:not([hidden]):not([type="hidden"]):not(:disabled), textarea:not(:disabled)',
+    );
+    control?.focus();
+  }
+
+  openPhotoStudio(): void {
+    if (this.editing() && this.photoStudioScope() && this.photos().length && !this.busy())
+      this.photoStudioOpen.set(true);
+  }
+
+  closePhotoStudio(): void {
+    this.photoStudioOpen.set(false);
+    afterNextRender(
+      () =>
+        this.host?.nativeElement
+          .querySelector<HTMLElement>('[data-photo-studio-opener] button')
+          ?.focus(),
+      { injector: this.injector },
+    );
+  }
+
+  readonly favoriteDiscountPriceCents = computed(() => {
+    if (!this.editing()) return null;
+    this.fields.formChanges();
+    return vintedListingPriceCents(this.fields.form.controls.price.value);
   });
-  /** Ein getippter Name ohne Treffer aus der Suche ist noch keine Vinted-Marke. */
-  readonly pendingBrandText = signal<string | null>(null);
-  readonly brandPending = computed(() => this.pendingBrandText() !== null);
-  readonly packageChoice = computed(
-    () => this.choiceFields().find((choice) => choice.field === 'package') ?? null,
-  );
+
   private readonly hasListingChanges = computed(() => {
     if (!this.editing()) return false;
-    this.formChanges();
-    const rawFields = this.form.getRawValue();
+    this.fields.formChanges();
+    const rawFields = this.fields.form.getRawValue();
     const fields = { ...rawFields, price: rawFields.price.trim() };
-    const initial = this.initialFields;
-    const extraValues = this.extraValues();
-    const storedAttributes = this.editingSnapshot()?.content.attributes;
+    const initial = this.fields.initialFields;
+    const extraValues = this.fields.extraValues();
+    const storedAttributes = this.fields.editingSnapshot()?.content.attributes;
     return (
-      this.brandPending() ||
+      this.fields.brandPending() ||
       this.arrangedPhotos() !== null ||
       Object.keys(this.croppedPhotos()).length > 0 ||
       Object.entries(extraValues?.values ?? {}).some(
@@ -474,41 +403,31 @@ export class VintedListingDetailComponent {
     () => this.favoriteDiscountChanged() && !this.hasListingChanges(),
   );
   readonly canSave = computed(() => {
-    this.formChanges();
-    if (!this.editing() || !this.entry() || this.busy()) return false;
+    this.fields.formChanges();
+    if (!this.editing() || !this.entry() || this.busy() || this.photoStudioOpen()) return false;
     const discount = this.favoriteDiscountPercent();
     if (discount !== null && !validateFavoriteOffer({ type: 'percentage', value: discount }))
       return false;
     return (
       this.isDiscountOnlyEdit() ||
       ((this.hasListingChanges() || this.favoriteDiscountChanged()) &&
-        !this.form.invalid &&
-        Object.keys(this.fieldErrors()).length === 0 &&
-        !this.categoryLoading() &&
-        !this.brandPending() &&
-        Object.keys(this.extraErrors()).length === 0 &&
-        this.form.controls.categoryId.value ===
-          String(this.editingSnapshot()?.content.categoryId ?? ''))
+        !this.fields.form.invalid &&
+        Object.keys(this.fields.fieldErrors()).length === 0 &&
+        !this.fields.categoryLoading() &&
+        !this.fields.brandPending() &&
+        Object.keys(this.fields.extraErrors()).length === 0 &&
+        this.fields.form.controls.categoryId.value ===
+          String(this.fields.editingSnapshot()?.content.categoryId ?? ''))
     );
   });
   readonly editStatus = computed(() =>
-    this.categoryLoading()
+    this.fields.categoryLoading()
       ? 'Kategorie wird geladen …'
       : this.busy()
         ? 'Rabatt wird gespeichert …'
         : '',
   );
-  readonly multipleFields = computed(() =>
-    (
-      [
-        ['color', 'Farben', 2],
-        ['material', 'Material', 3],
-      ] as const
-    ).flatMap(([field, label, max]) => {
-      const options = this.multipleOptions(field).map((option) => option.label);
-      return options.length ? [{ field, label, max, options }] : [];
-    }),
-  );
+
   private requestVersion = 0;
   private requestKey = '';
   private routeKey = '';
@@ -516,9 +435,6 @@ export class VintedListingDetailComponent {
   private destroyed = false;
 
   constructor() {
-    this.form.controls.categoryId.valueChanges.pipe(takeUntilDestroyed()).subscribe((id) => {
-      void this.changeCategory(id);
-    });
     this.destroy.onDestroy(() => {
       this.destroyed = true;
       this.requestVersion++;
@@ -566,7 +482,7 @@ export class VintedListingDetailComponent {
       // Echte Auswahlwerte der Kategorie früh laden, damit Bearbeiten sofort vollständig öffnet.
       const categoryId = this.entry()?.listingContent?.categoryId;
       const connectionId = this.connectionId();
-      untracked(() => void this.categoryFields.load(connectionId, categoryId));
+      untracked(() => void this.fields.categoryFields.load(connectionId, categoryId));
     });
     effect(() => {
       const entry = this.entry();
@@ -594,7 +510,7 @@ export class VintedListingDetailComponent {
     const version = this.requestVersion;
     if (this.preparingEditVersion === version) return;
     this.preparingEditVersion = version;
-    await this.categoryFields
+    await this.fields.categoryFields
       .load(this.connectionId(), entry.listingContent?.categoryId)
       .catch(() => null);
     if (this.preparingEditVersion === version) this.preparingEditVersion = null;
@@ -622,27 +538,18 @@ export class VintedListingDetailComponent {
     this.busy.set(false);
     this.error.set(null);
     this.notice.set(null);
-    this.form.reset();
-    this.current.set(null);
-    this.initialFields = null;
+    this.fields.form.reset();
+    this.fields.current.set(null);
+    this.fields.initialFields = null;
     this.arrangedPhotos.set(null);
     this.croppedPhotos.set({});
+    this.photoStudioOpen.set(false);
     this.resetFavoriteDiscount();
   }
-  private options(field: VintedListingEditField): SelectOption[] {
-    const current = this.editingSnapshot();
-    if (!current) return [];
-    const options = vintedListingEditOptions(current.schema, field);
-    // Ein bei Vinted leeres Merkmal darf leer bleiben; ein gesetztes wird nicht stillschweigend entfernt.
-    return !this.categoryChanged() &&
-      options.length &&
-      !vintedListingEditSelection(current)[field]?.length
-      ? [{ value: '', label: 'Nicht angegeben' }, ...options]
-      : [...options];
-  }
+
   /** Übernimmt Reihenfolge und Auswahl aus dem Bildeditor; nur bekannte Vinted-Fotos zählen. */
   onPhotoDraftsChanged(drafts: readonly ProductImageDraft[]): void {
-    const current = this.current();
+    const current = this.fields.current();
     if (!current || !this.canArrangePhotos()) return;
     const next = drafts.map((draft) => draft.key).filter((url) => current.photoUrls.includes(url));
     if (next.length < 1 || new Set(next).size !== next.length) return;
@@ -659,17 +566,7 @@ export class VintedListingDetailComponent {
       ),
     );
   }
-  private multipleOptions(field: 'color' | 'material'): readonly SelectOption[] {
-    const current = this.editingSnapshot();
-    return current ? vintedListingEditOptions(current.schema, field) : [];
-  }
-  /** Gewählte Kennungen als Bezeichnungen für die Auswahlbox. */
-  private labelsOf(field: 'color' | 'material', values: readonly string[]): string {
-    const options = this.multipleOptions(field);
-    return values
-      .flatMap((value) => options.find((option) => option.value === value)?.label ?? [])
-      .join(' · ');
-  }
+
   private isCurrent(version: number): boolean {
     return (
       !this.destroyed &&
@@ -704,11 +601,12 @@ export class VintedListingDetailComponent {
     const returnLink = this.returnLink();
     this.requestVersion++;
     this.editing.set(false);
-    this.current.set(null);
-    this.initialFields = null;
+    this.fields.current.set(null);
+    this.fields.initialFields = null;
     this.error.set(null);
     this.arrangedPhotos.set(null);
     this.croppedPhotos.set({});
+    this.photoStudioOpen.set(false);
     this.resetFavoriteDiscount();
     void this.router.navigate([returnLink]);
   }
@@ -752,236 +650,23 @@ export class VintedListingDetailComponent {
     this.requestVersion++;
     this.error.set(null);
     this.notice.set(null);
+    this.photoStudioOpen.set(false);
     this.resetFavoriteDiscount();
-    const current = storedVintedListingEdit(
-      entry,
-      this.description()?.description ?? null,
-      this.categoryFields.fields(this.connectionId(), entry.listingContent?.categoryId),
-    );
-    this.current.set(current);
-    this.categoryEdit.set(null);
-    this.categoryDrafts.clear();
-    this.confirmedBrands.clear();
-    this.manuallyClearedFields.clear();
-    this.manuallyClearedExtras.clear();
-    if (current && validVintedListingBrand(current.content))
-      this.confirmedBrands.set(
-        vintedListingBrandValue(current.content),
-        current.content.brandLabel,
-      );
-    this.categoryLoading.set(false);
+    this.fields.startEdit(entry, this.description()?.description ?? null);
     this.arrangedPhotos.set(null);
     this.croppedPhotos.set({});
-    const selection = current ? vintedListingEditSelection(current) : null;
-    this.form.reset(
-      {
-        // Dieselbe Grundlage wie der Vergleich beim Speichern; sonst gilt ein unveränderter Text als
-        // geändert und eine abweichende Quelle (Kontoabgleich statt Inhalt) meldet einen Konflikt.
-        title: current?.content.title ?? entry.title,
-        description:
-          current?.content.description ??
-          this.description()?.description ??
-          entry.listingContent?.description ??
-          '',
-        price:
-          current?.content.priceCents !== null && current?.content.priceCents !== undefined
-            ? vintedListingPriceText(current.content.priceCents)
-            : entry.price === null
-              ? ''
-              : vintedListingPriceText(Math.round(entry.price * 100)),
-        categoryId: String(current?.content.categoryId ?? ''),
-        accessory_department: selection?.accessory_department ?? '',
-        brand: selection?.brand ?? '',
-        size: selection?.size ?? '',
-        condition: selection?.condition ?? '',
-        package: selection?.package ?? '',
-        color: selection ? this.labelsOf('color', selection.color) : '',
-        material: selection ? this.labelsOf('material', selection.material) : '',
-      },
-      { emitEvent: false },
-    );
-    this.initialFields = this.form.getRawValue();
-    this.extraValues.set(null);
-    this.brandValue.set(this.form.controls.brand.value);
-    this.pendingBrandText.set(null);
     this.editing.set(true);
     void this.loadFavoriteDiscount();
   }
-  private async changeCategory(id: string | null): Promise<void> {
-    if (!this.editing() || this.busy()) return;
-    const current = this.current();
-    if (!current) return;
-    const original = id === String(current.content.categoryId);
-    const version = this.requestVersion;
-    const request = ++this.categoryRequest;
-    this.error.set(null);
-    if (!id) {
-      this.categoryLoading.set(false);
-      return;
-    }
-    const stillSelected = () =>
-      this.isCurrent(version) &&
-      this.categoryRequest === request &&
-      this.form.controls.categoryId.value === id;
-    this.categoryLoading.set(true);
-    try {
-      const target = original ? current : await this.readCategoryForEdit(Number(id), current);
-      if (stillSelected()) this.applyCategory(target, original);
-    } catch (error) {
-      if (stillSelected())
-        this.error.set(
-          error instanceof Error ? error.message : 'Die Kategorie konnte nicht geladen werden.',
-        );
-    } finally {
-      if (stillSelected()) this.categoryLoading.set(false);
-    }
-  }
 
-  private async readCategoryForEdit(
-    id: number,
-    current: VintedListingEditSnapshot,
-  ): Promise<VintedListingEditSnapshot> {
-    const category = this.sellingCategories.get(id);
-    if (!category) throw new Error('Suche die gewünschte Kategorie und wähle sie aus.');
-    const schema = await this.categoryApi.read(this.connectionId(), id, {
-      categoryLabel: category.title,
-    });
-    return {
-      photoUrls: current.photoUrls,
-      schema: {
-        ...schema,
-        // Markierungen aus dem Katalog sind Vorschläge, keine Auswahl dieses Inserats.
-        fields: schema.fields.map((group) => ({
-          ...group,
-          choices: group.choices.map((choice) => ({ ...choice, selected: false })),
-        })),
-      },
-      content: {
-        ...emptyVintedListingContent(),
-        aiPhoto: current.content.aiPhoto,
-        currency: current.content.currency,
-        title: current.content.title,
-        description: current.content.description,
-        priceCents: current.content.priceCents,
-        categoryId: id,
-        categoryLabel: category.path,
-      },
-    };
-  }
-
-  private applyCategory(target: VintedListingEditSnapshot, original: boolean): void {
-    const source = this.editingSnapshot();
-    const categoryId = target.schema.categoryId;
-    if (!source || source.schema.categoryId === categoryId) return;
-    const values = this.form.getRawValue();
-    const pendingBrandText = this.pendingBrandText();
-    if (pendingBrandText !== null) values.brand = '';
-    const attributes = this.extraAttributes();
-    this.categoryDrafts.set(source.schema.categoryId, {
-      snapshot: source,
-      fields: values,
-      extras: attributes,
-      pendingBrandText,
-    });
-    const originalCategoryId = this.current()!.schema.categoryId;
-    const retained = transferVintedListingChoices(
-      source,
-      target,
-      values,
-      this.confirmedBrands,
-      originalCategoryId,
-    );
-    const previous = this.categoryDrafts.get(categoryId);
-    // Bei der Rückkehr auch Werte wiederherstellen, die in der Zwischenkategorie wegfielen.
-    if (previous) {
-      const restored = transferVintedListingChoices(
-        previous.snapshot,
-        retained.snapshot,
-        previous.fields,
-        this.confirmedBrands,
-        originalCategoryId,
-      );
-      retained.snapshot = restored.snapshot;
-      const inSource = transferVintedListingChoices(
-        restored.snapshot,
-        source,
-        restored.fields,
-        this.confirmedBrands,
-        originalCategoryId,
-      );
-      for (const field of Object.keys(retained.fields) as VintedListingEditField[]) {
-        if (field === 'color' || field === 'material') {
-          retained.fields[field] = [
-            ...new Set([
-              ...retained.fields[field].split(' · ').filter(Boolean),
-              ...inSource.unavailable[field],
-            ]),
-          ]
-            .slice(0, field === 'color' ? 2 : 3)
-            .join(' · ');
-        } else if (!retained.fields[field] && !this.manuallyClearedFields.has(field)) {
-          retained.fields[field] = restored.fields[field];
-        }
-      }
-    }
-    const targetExtraFields = this.categoryFields.extraFields(categoryId);
-    const extras = transferVintedListingExtraValues(
-      attributes,
-      targetExtraFields,
-      previous && {
-        values: previous.extras,
-        sourceFields: this.extraFields(),
-        clearedKeys: this.manuallyClearedExtras,
-      },
-    );
-    if (original)
-      for (const field of targetExtraFields) {
-        if (target.content.attributes[field.key] && !extras[field.key]) extras[field.key] = '';
-      }
-    this.extraValues.set({ categoryId, values: extras });
-    const brandText = target.schema.fields.some((group) => group.field === 'brand')
-      ? (pendingBrandText ?? (!this.brandAvailable() ? (previous?.pendingBrandText ?? null) : null))
-      : null;
-    if (brandText !== null) retained.fields.brand = '';
-    if (original) this.current.set(retained.snapshot);
-    this.categoryEdit.set(original ? null : retained.snapshot);
-    this.form.patchValue(retained.fields);
-    this.brandValue.set(retained.fields.brand);
-    this.pendingBrandText.set(brandText);
-  }
-  editBrand(label: string): void {
-    if (!this.editing()) return;
-    const emptyAllowed = !this.categoryChanged() && !this.initialFields?.brand;
-    this.pendingBrandText.set(
-      label === this.brandLabel() && (label !== '' || emptyAllowed) ? null : label,
-    );
-    if (!label) {
-      if (!emptyAllowed) this.manuallyClearedFields.add('brand');
-      this.form.controls.brand.setValue('');
-      this.brandValue.set('');
-    }
-  }
-  selectBrand(selection: VintedListingBrandSelection): void {
-    if (!this.editing() || this.busy()) return;
-    if (!this.categoryChanged())
-      this.current.update((snapshot) => snapshot && withVintedListingBrand(snapshot, selection));
-    this.categoryEdit.update((snapshot) => snapshot && withVintedListingBrand(snapshot, selection));
-    const value = vintedListingBrandValue(selection);
-    this.confirmedBrands.set(value, selection.brandLabel);
-    this.manuallyClearedFields.delete('brand');
-    this.form.controls.brand.setValue(value);
-    this.form.controls.brand.markAsDirty();
-    this.brandValue.set(value);
-    this.pendingBrandText.set(null);
-  }
   /** Laufende Speicherung im Hintergrund; die Ansicht ist dann bereits geschlossen. */
   savingTask: Promise<void> | null = null;
 
   /** Speichert den Rabatt in Flipbase und übergibt Inseratänderungen an die Aktionsübersicht. */
   async save(): Promise<void> {
     const discountOnly = this.isDiscountOnlyEdit();
-    if ((this.form.invalid && !discountOnly) || this.busy() || !this.canSave()) {
-      this.form.markAllAsTouched();
+    if ((this.fields.form.invalid && !discountOnly) || this.busy() || !this.canSave()) {
+      this.fields.form.markAllAsTouched();
       return;
     }
     const entry = this.entry();
@@ -1013,9 +698,10 @@ export class VintedListingDetailComponent {
     const returnLink = this.returnLink();
     this.editDismissed.set(true);
     this.editing.set(false);
-    this.current.set(null);
+    this.fields.current.set(null);
     this.arrangedPhotos.set(null);
     this.croppedPhotos.set({});
+    this.photoStudioOpen.set(false);
     this.resetFavoriteDiscount();
     if (task) this.savingTask = this.operations.updateListing(entry, task).catch(() => undefined);
     await this.router.navigate([returnLink]);
@@ -1034,12 +720,12 @@ export class VintedListingDetailComponent {
     const store = this.store;
     const connectionId = this.connectionId();
     const entryId = this.entryId();
-    const current = this.current();
-    const rawFields = this.form.getRawValue();
+    const current = this.fields.current();
+    const rawFields = this.fields.form.getRawValue();
     const fields = { ...rawFields, price: rawFields.price.trim() };
-    const initial = this.initialFields;
-    const categoryEdit = this.categoryEdit();
-    const extras = this.extraValues();
+    const initial = this.fields.initialFields;
+    const categoryEdit = this.fields.categoryEdit();
+    const extras = this.fields.extraValues();
     const arranged = this.arrangedPhotos();
     const desired = arranged ?? current?.photoUrls ?? [];
     const crops = Object.fromEntries(
@@ -1071,7 +757,6 @@ export class VintedListingDetailComponent {
     return () => store.saveListingIntent(connectionId, entryId, intent);
   }
 }
-
 /** Ein Ausschnitt, der das Foto tatsächlich verändert. */
 function isRealCrop(crop: ImageCrop | null | undefined): crop is ImageCrop {
   return (

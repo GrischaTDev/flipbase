@@ -19,6 +19,7 @@ const ciToolingPaths = new Set([
   'scripts/playwright-pr-smoke.test.mjs',
   'scripts/run-affected-tests.mjs',
   ...[
+    'install-ci-browsers',
     'affected-tests',
     'ci-checks',
     'detect-supabase-changes',

@@ -69,6 +69,7 @@ interface VintedListingItemWithExtras {
   item: VintedListingItem;
   ownerId: string | null;
   extraAttributes: Readonly<Record<string, string>>;
+  delayedPublication: boolean;
 }
 
 const sameNumbers = (left: readonly number[], right: readonly number[]): boolean =>
@@ -238,9 +239,17 @@ export function parseVintedListingItemRecord(
   }
   if (ids.size.length > 1 || ids.condition.length > 1 || ids.accessory_department.length > 1)
     return null;
+  const itemAlert =
+    'item_alert' in item && item.item_alert && typeof item.item_alert === 'object'
+      ? (item.item_alert as Record<string, unknown>)
+      : null;
+  const delayedPublication =
+    itemAlert?.['item_alert_type'] === 'delayed_publication' ||
+    ('item_alert_type' in item && item.item_alert_type === 'delayed_publication');
   return {
     ownerId,
     extraAttributes,
+    delayedPublication,
     item: {
       title,
       // Ein Textfeld der Maske kennt nur einfache Zeilenumbrüche; so bleiben beide Stände vergleichbar.

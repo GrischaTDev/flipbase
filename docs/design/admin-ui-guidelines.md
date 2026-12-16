@@ -22,6 +22,8 @@ Im Produkteditor bleiben Eigenschaften auf Desktop in der rechten Spalte. Grundd
 ## Gemeinsame Bausteine sind verbindlich
 
 - Aktionen: `app-button`; Navigation als Link über dessen `link`/`href`, wenn sie wie ein Button dargestellt wird.
+- Einfachauswahl in einer Knopfreihe (Sprache, Filter, Erstattungsart): `app-segmented-choice`; Ansichten mit eigener Inhaltsfläche: `app-segmented-tabs`.
+- Eigene `<button>` außerhalb von `shared/` und Shop nur als freigegebene Spezialfläche mit `data-shared-ui-exception` (Arten in `scripts/check-admin-shared-ui.mjs`, z. B. `media-control`, `card-action`, `menu-item`).
 - Text und längere Beschreibung: `app-text-field`; Zahl/Betrag: `app-number-input`; Suche: `app-custom-search-input`.
 - Einfache Auswahl: `app-custom-select`; Kategoriebaum: `app-category-picker`; Marke: `app-brand-picker`; Vorschläge/Mehrfachwerte: `app-attribute-picker`.
 - Beschriftung, Pflichtangabe, Hinweis und Fehler: `app-form-field`. Die Feldkomponenten verwenden ihn intern. Bei extern zusammengesetzten Feldern denselben Rahmen nutzen, ohne ein zweites Label zu erzeugen.
@@ -61,6 +63,65 @@ Die folgenden Zahlen sind **F**, bewusst festgelegte Webmaße und keine universe
 
 Mehrzeilige Felder und Mehrfachwerte dürfen mit dem Inhalt wachsen. Größere ausdrücklich unterstützte Rollen für Anmeldung, Suche oder besondere Aktionen bleiben möglich. Tablets bekommen ihre Touchgrößen über den Eingabemodus, nicht durch versehentlich globale Desktopvergrößerung.
 
+### Standardaktionen auf Handy und Tablet (08.12.2026)
+
+Bei primärer Touchbedienung haben normale primäre und sekundäre Buttons sowie normale Select-Auslöser in Flipbase eine mindestens 44 CSS-Pixel hohe Trefferfläche. Bei 44 Pixeln Höhe sind davon 34 Pixel farbig gefüllt. Der transparente Rand gehört zum bedienbaren Element. Dadurch bleiben benachbarte Aktionen getrennt. Eingabefelder behalten 16 Pixel Schrift, mehrzeilige Texte bekommen Platz entsprechend ihrer Zeilenzahl. Die Größenwahl richtet sich auf Handy und Tablet nach der Eingabeart. Diese sichtbaren Maße sind Flipbase-Webwerte.
+
+Apple empfiehlt für Buttons eine Trefferfläche von 44 × 44 pt. Android empfiehlt 48 × 48 dp und beschreibt ausdrücklich kleinere sichtbare Elemente innerhalb dieser Fläche. WCAG 2.2 AA nennt 24 × 24 CSS-Pixel mit definierten Ausnahmen, unter anderem für ausreichende Abstände. [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/buttons) · [Android Accessibility](https://support.google.com/accessibility/android/answer/7101858) · [WCAG 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum)
+
+## Schriftskala (13.12.2026)
+
+Schriftgrößen der Verwaltung kommen aus der Skala in `src/styles.css` (`@theme`),
+nicht aus freien Werten wie `text-[13px]`. Die Klassen setzen nur die Größe; die
+Zeilenhöhe kommt wie bisher aus der Umgebung oder einem `leading-*`-Wert.
+
+| Klasse                    | Größe | Verwendung                          |
+| ------------------------- | ----- | ----------------------------------- |
+| `text-badge`              | 9px   | Kennzeichen auf Bildern             |
+| `text-micro`              | 10px  | sehr kleine Status- und Zusatzwerte |
+| `text-caption`            | 11px  | Hilfs- und Metatexte                |
+| `text-label`              | 12px  | kleine Beschriftungen               |
+| `text-body`               | 13px  | Standardtext, Felder, Tabellen      |
+| `text-title`              | 15px  | Abschnittsüberschriften             |
+| `text-dialog-title`       | 17px  | Dialogtitel                         |
+| `text-page-title-compact` | 26px  | Seitentitel in kompakter Kopfzeile  |
+| `text-page-title`         | 28px  | Seitentitel und große Kennzahlen    |
+
+## Farbnamen (13.12.2026)
+
+Komponenten verwenden keine Tailwind-Standardfarben wie `text-emerald-600` oder
+`bg-slate-900`. Die Farben kommen aus `src/styles/flipbase-tailwind-tokens.css`:
+
+| Präfix     | Wofür                                                                      |
+| ---------- | -------------------------------------------------------------------------- |
+| `fb-*`     | Verwaltung: Flächen, Text, Status (`fb-success`, `fb-critical`, `fb-info`) |
+| `fb-scrim` | Abdunklung über Fotos und hinter Seitenleisten, mit Deckkraft (`/60`)      |
+| `shop-*`   | öffentlicher Shop, dauerhaft hell                                          |
+| `paper-*`  | Druck-, Beleg- und Etikettenansichten, unabhängig vom Design               |
+| `media-*`  | Flächen über Kamerabild und Fotos                                          |
+
+Offen sind noch wenige Farben mit eigener Bedeutung (Himmelblau, Türkis,
+Violett, Grau); sie bekommen in Phase 7 eigene Statusrollen.
+
+## Premium-Effekt (13.12.2026)
+
+Ringe, Punktraster und Funkeln gibt es nur über `app-premium-effect`
+(`src/app/shared/components/premium-effect/`). Er liegt als dekorative Ebene im
+positionierten Element; Inhalte darüber bekommen `relative`.
+
+| Eingang     | Werte                                                                    |
+| ----------- | ------------------------------------------------------------------------ |
+| `tone`      | `yellow`, `blue`, `green`, `purple`, `sniper` (Radar), `ai`, `on-accent` |
+| `size`      | `regular` für Kopfzeilen und Bänder, `compact` für Knöpfe und Links      |
+| `intensity` | `normal` oder `subtle` (etwa 60 % der Funken)                            |
+| `sparkles`  | Funken an oder aus                                                       |
+| `rings`     | Ringe und Raster an oder aus                                             |
+| `loop`      | ohne Wiederholung läuft das Funkeln einmal durch                         |
+
+Bewegung läuft nur ohne „Bewegung reduzieren“ und folgt der gemeinsamen Pause
+(`PremiumEffectMotionService`). Kaufknöpfe nutzen `app-button` mit
+`variant="premium"`.
+
 ## Formulare und Aktionen
 
 **Dateneditor:** dauerhafte Labels oberhalb der Felder, kurze zusammengehörige Angaben bei genügend Platz nebeneinander, lange Texte über die verfügbare Breite. Die bestehende Anordnung bleibt erhalten; innerhalb dieser Struktur gilt eine verständliche Feldfolge. DOM-, Lese- und Tastaturreihenfolge bleiben auch bei eingeklappter Spaltenansicht sinnvoll. Kein CSS-`order` als Ersatz für eine falsche DOM-Reihenfolge.
@@ -81,7 +142,7 @@ Eine Listbox enthält Auswahloptionen. Ergänzende Aktionen wie „Verkäufer er
 
 ## Farben und Zustände
 
-Das Logo-Gelb **#fcc601** bleibt der primäre Markenakzent. Keine ungefragte Ersetzung durch Orange/Goldbraun. Warnungen verwenden Markengelb mit neutralem gut lesbarem Text; kein Braun/Orange als alter Warnakzent. Normale Kennzahlen wie offene Ausgaben und Haltedauer sind neutral. Auswahlflächen sind neutral grau hervorgehoben; Menüs haben feine Kontur und ruhigen Schatten. Aktive Auswahlfelder erhalten einen gelben Fokusring, auf hellen Flächen mit einer feinen neutralen Außenkante für den Kontrast. Andere Bedienelemente verwenden ihren bisherigen Fokus. Normale Inhaltsbuttons sind keine Kapseln. Fehler besitzen zusätzlich eine sichtbare Meldung. Eigene Buttons unterscheiden Normal, Hover, Gedrückt, Fokus, deaktiviert und Laden. Gedrückt darf keinen Layoutsprung verursachen.
+Das Logo-Gelb **#fcc601** bleibt der primäre Markenakzent. Keine ungefragte Ersetzung durch Orange/Goldbraun. Warnungen verwenden Markengelb mit neutralem gut lesbarem Text; kein Braun/Orange als alter Warnakzent. Normale Kennzahlen wie offene Ausgaben und Haltedauer sind neutral. Auswahlflächen sind neutral grau hervorgehoben; Menüs haben feine Kontur und ruhigen Schatten. Aktive Eingabe- und Auswahlfelder erhalten nur einen gelben Fokusring, ohne zusätzliche dunkle Kante (Nutzerentscheidung vom 10.12.2026). Markierter Text verwendet ebenfalls das Markengelb. Andere Bedienelemente verwenden ihren bisherigen Fokus. Normale Inhaltsbuttons sind keine Kapseln. Fehler besitzen zusätzlich eine sichtbare Meldung. Eigene Buttons unterscheiden Normal, Hover, Gedrückt, Fokus, deaktiviert und Laden. Gedrückt darf keinen Layoutsprung verursachen.
 
 ## Bewusst erhaltene Sonderrollen
 
@@ -100,6 +161,19 @@ Vor Abschluss die geänderten Shared Components **und ihre tatsächlichen Verbra
 ## Messnachweis der gemeinsamen Grundlagen
 
 [Gerenderte Werte nach der Umsetzung](apple-form-implementation-measurements.json) dokumentieren die Feld-, Label- und gedrückten Buttonzustände für1440px Maus/834px Touch, jeweils Hell/Dunkel. Der vorherige Zustand bleibt im Formularaudit erhalten. Gemessen unter Windows/Chromium; keine native Gerätemessung.
+
+## Einheitliche Tabellen in Flipbase
+
+Die gemeinsame `app-data-table` ordnet die Bedienleiste wie bei den Einkäufen an. Für die Bedienung mit Tastatur, Maus und Touch gilt dieselbe Reihenfolge.
+
+1. Links steht in `table-view` die Hauptauswahl, etwa Status oder Ansicht. Dafür dient `app-custom-select` mit `variant="toolbar"`.
+2. Die gemeinsame Suche füllt den verfügbaren Platz. Ihr zugänglicher Name benennt die durchsuchte Liste.
+3. Weitere Filter wie Verkäufer, Tarif oder Kategorie folgen in `table-filters`. Aktionen wie Aktualisieren oder Exportieren gehören in `table-actions`.
+4. Bei konfigurierbaren Tabellen steht das gemeinsame Spaltenmenü mit Sortierung und Zurücksetzen ganz rechts.
+
+Auf schmalen Flächen bricht die rechte Gruppe gemeinsam um und behält die Reihenfolge bei. Fehlende Funktionen hinterlassen keine leeren Felder. Reine Detail-, Beleg- und Untertabellen ohne eigene Bedienelemente benötigen keine zusätzliche Leiste. Für Sortierung und Seitenwechsel gelten die gemeinsamen Tabellenbausteine.
+
+In der Kundenverwaltung belegt die Detailspalte erst nach Auswahl eines Datensatzes Platz. Auf kleinen Bildschirmen öffnen sich Kundendetails im Dialog.
 
 ## Tabellen und Kennzahlen: Nutzerentscheidung vom 23.10.2026
 

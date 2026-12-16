@@ -3,7 +3,7 @@
     <p
       id="vinted-reach-chart-detail"
       data-reach-chart-detail
-      class="min-w-0 text-[13px] text-fb-text-secondary"
+      class="min-w-0 text-body text-fb-text-secondary"
     >
       {{ detail() }}
     </p>
@@ -34,7 +34,7 @@
       <div
         class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-fb-surface px-4 text-center"
       >
-        <p role="alert" class="text-[13px] text-fb-text-secondary">
+        <p role="alert" class="text-body text-fb-text-secondary">
           Das Diagramm konnte nicht geladen werden. Die Werte stehen weiterhin in der Tabelle.
         </p>
         <app-button (clicked)="retryChart()">Erneut laden</app-button>
@@ -45,7 +45,7 @@
   <div
     id="vinted-reach-chart-table"
     data-reach-chart-table
-    class="text-[13px] tabular-nums"
+    class="text-body tabular-nums"
     [hidden]="!tableVisible() && chartStatus() !== 'error'"
     [class.overflow-x-auto]="tableVisible() || chartStatus() === 'error'"
   >

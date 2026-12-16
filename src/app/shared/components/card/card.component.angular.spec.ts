@@ -18,7 +18,6 @@ beforeAll(async () => {
 });
 
 describe('CardComponent', () => {
-  let component: CardComponent;
   let fixture: ComponentFixture<CardComponent>;
 
   beforeEach(async () => {
@@ -57,7 +56,6 @@ describe('CardComponent', () => {
     });
 
     fixture = TestBed.createComponent(CardComponent);
-    component = fixture.componentInstance;
     fixture.detectChanges();
   });
 
@@ -69,9 +67,6 @@ describe('CardComponent', () => {
     metadata.declaredInputs = inputMetadataSnapshot.declaredInputs;
   });
 
-  it('should create successfully', () => {
-    expect(component).toBeTruthy();
-  });
   it('macht die gesamte Karte als benannten Link mit Kontozuordnung erreichbar', () => {
     fixture.componentRef.setInput('link', '/marketplaces/vinted/overview');
     fixture.componentRef.setInput('queryParams', { connectionId: 'account-b' });

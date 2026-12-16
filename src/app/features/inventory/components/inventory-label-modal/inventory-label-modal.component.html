@@ -1,0 +1,219 @@
+<app-modal-shell
+  title="Etiketten drucken"
+  [subtitle]="items().length + ' Artikel'"
+  [icon]="tagIcon"
+  size="xl"
+  [printable]="true"
+  [closeOnBackdrop]="true"
+  closeLabel="Etiketten schließen"
+  (closed)="closed.emit()"
+>
+  <div class="flex flex-wrap items-center justify-between gap-4 print:hidden">
+    <app-segmented-choice
+      label="Etikettenformat"
+      [options]="formats"
+      [value]="selectedFormat()"
+      (valueChange)="$event && selectedFormat.set($event)"
+    />
+    <div class="flex flex-wrap items-center gap-3">
+      <app-custom-checkbox [(checked)]="showBarcode" label="Barcode / SKU" size="sm" />
+      @if (selectedFormat() !== 'compact') {
+        <app-custom-checkbox [(checked)]="showQrCode" label="QR-Code" size="sm" />
+      }
+      <app-custom-checkbox [(checked)]="showPrice" label="Zielpreis (€)" size="sm" />
+      @if (selectedFormat() === 'compact') {
+        <app-custom-checkbox [(checked)]="showDate" label="Datum" size="sm" />
+      }
+    </div>
+  </div>
+
+  <div
+    class="printable-labels-container bg-fb-canvas p-4 print:bg-paper-sheet print:text-paper-black"
+  >
+    <!-- Compact Layout (50x30mm) -->
+    @if (selectedFormat() === 'compact') {
+      <div class="label-grid grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+        @for (item of items(); track item.id) {
+          @let sku = labelSku(item);
+          <div
+            class="print-page-break compact-label wrap-anywhere bg-paper-sheet text-paper-black p-3 rounded-lg border-2 border-paper-black space-y-1.5 print:space-y-0 font-sans shadow-sm w-full max-w-[240px] mx-auto"
+          >
+            <div class="flex justify-between items-start">
+              <div class="space-y-0.5 max-w-[150px]">
+                <strong
+                  class="text-caption font-black line-clamp-1 block leading-tight text-paper-black"
+                  >{{ item.title }}</strong
+                >
+                <span class="text-micro text-paper-gray-700 font-bold block print:line-clamp-1"
+                  >{{ item.brand }} {{ item.model }}</span
+                >
+              </div>
+              @if (showPrice() && item.expected_value) {
+                <span
+                  class="text-micro font-mono font-black border border-paper-black px-1 rounded bg-paper-neutral-100 shrink-0"
+                >
+                  {{ item.expected_value | currency: 'EUR' : 'symbol' : '1.0-0' : 'de' }}
+                </span>
+              }
+            </div>
+
+            <div
+              class="flex items-center justify-between pt-1 border-t border-paper-black text-micro font-mono"
+            >
+              <span>{{ item.condition | itemConditionLabel: 'label' }}</span>
+              @if (showDate() && item.created_at) {
+                <span>{{ item.created_at | date: 'dd.MM.yy' }}</span>
+              }
+            </div>
+
+            @if (showBarcode()) {
+              <div class="text-center pt-0.5">
+                <div
+                  class="font-mono text-micro font-black tracking-widest print:tracking-normal print:line-clamp-2"
+                >
+                  {{ sku }}
+                </div>
+                <app-barcode [value]="sku" [height]="20" class="h-5 my-0.5" />
+              </div>
+            }
+          </div>
+        }
+      </div>
+    }
+
+    <!-- Standard Layout (70x36mm DIN-A4 Sticker Bogen) -->
+    @if (selectedFormat() === 'standard') {
+      <div class="label-grid grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+        @for (item of items(); track item.id) {
+          @let sku = labelSku(item);
+          <div
+            class="print-page-break standard-label wrap-anywhere bg-paper-sheet text-paper-black p-3.5 rounded-xl border-2 border-paper-black space-y-2 print:space-y-0 font-sans shadow-md"
+          >
+            <div class="flex justify-between items-start gap-2">
+              <div class="space-y-0.5">
+                <strong class="text-xs font-black line-clamp-2 leading-tight text-paper-black">{{
+                  item.title
+                }}</strong>
+                <div class="text-micro text-paper-gray-800 font-bold print:line-clamp-1">
+                  @if (item.brand) {
+                    <span>{{ item.brand }}</span>
+                  }
+                  @if (item.model) {
+                    <span> • {{ item.model }}</span>
+                  }
+                </div>
+              </div>
+
+              @if (showQrCode()) {
+                <app-barcode format="qr" [value]="sku" [height]="40" class="size-10 shrink-0" />
+              }
+            </div>
+
+            <div
+              class="flex items-center justify-between text-micro font-mono border-t border-b border-paper-black py-1 print:py-0.5"
+            >
+              <span
+                >Zustand: <strong>{{ item.condition | itemConditionLabel: 'label' }}</strong></span
+              >
+              @if (showPrice() && item.expected_value) {
+                <strong class="text-caption font-black"
+                  >VK:
+                  {{ item.expected_value | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}</strong
+                >
+              }
+            </div>
+
+            @if (showBarcode()) {
+              <div class="text-center">
+                <app-barcode [value]="sku" [height]="24" class="h-6" />
+                <span
+                  class="text-micro font-mono font-black tracking-wider block mt-0.5 print:tracking-normal print:line-clamp-2"
+                >
+                  {{ sku }}
+                </span>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    }
+
+    <!-- Large / Storage Bin Layout (DIN-A6) -->
+    @if (selectedFormat() === 'large') {
+      <div class="label-grid space-y-6 print:space-y-0">
+        @for (item of items(); track item.id) {
+          @let sku = labelSku(item);
+          <div
+            class="print-page-break large-label wrap-anywhere bg-paper-sheet text-paper-black p-6 rounded-2xl border-4 border-paper-black space-y-4 print:space-y-0 font-sans max-w-lg mx-auto shadow-xl"
+          >
+            <div class="flex justify-between items-start border-b-2 border-paper-black pb-3">
+              <div>
+                <span
+                  class="text-micro font-mono font-black uppercase tracking-widest text-paper-gray-700 block"
+                  >Flipbase Lagerfach-Etikett</span
+                >
+                <h3
+                  class="text-lg font-black text-paper-black leading-tight mt-0.5 print:line-clamp-3"
+                >
+                  {{ item.title }}
+                </h3>
+              </div>
+
+              @if (showPrice() && item.expected_value) {
+                <div class="text-right">
+                  <span class="text-micro font-mono block text-paper-gray-700">Zielpreis</span>
+                  <strong class="text-xl font-mono font-black">{{
+                    item.expected_value | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
+                  }}</strong>
+                </div>
+              }
+            </div>
+
+            <div class="grid grid-cols-2 gap-4 text-xs font-mono">
+              <div class="p-2 border border-paper-black rounded-lg">
+                <span class="text-micro text-paper-gray-700 block uppercase"
+                  >Hersteller & Modell</span
+                >
+                <strong class="text-sm block print:line-clamp-3"
+                  >{{ item.brand || '-' }} {{ item.model || '' }}</strong
+                >
+              </div>
+              <div class="p-2 border border-paper-black rounded-lg">
+                <span class="text-micro text-paper-gray-700 block uppercase">Zustand</span>
+                <strong class="text-sm block">{{
+                  item.condition | itemConditionLabel: 'label'
+                }}</strong>
+              </div>
+            </div>
+
+            <div
+              class="flex flex-wrap items-center justify-between gap-4 pt-2 border-t-2 border-paper-black"
+            >
+              @if (showBarcode()) {
+                <div class="min-w-[min(100%,10rem)] flex-1 text-center">
+                  <app-barcode [value]="sku" [height]="40" class="my-1 h-10" />
+                  <span
+                    class="text-xs font-mono font-black tracking-widest print:tracking-normal print:line-clamp-2"
+                    >{{ sku }}</span
+                  >
+                </div>
+              }
+
+              @if (showQrCode()) {
+                <app-barcode format="qr" [value]="sku" [height]="64" class="size-16 shrink-0" />
+              }
+            </div>
+          </div>
+        }
+      </div>
+    }
+  </div>
+  <app-button
+    modal-footer
+    variant="primary"
+    [icon]="printerIcon"
+    [disabled]="items().length === 0"
+    (clicked)="printLabels()"
+    >Drucken</app-button
+  >
+</app-modal-shell>

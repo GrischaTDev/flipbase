@@ -47,8 +47,21 @@ select is((select string_agg(severity||':'||code,',' order by id) from public.pl
 insert into public.sniper_runtime_status(id,reported_at,requests_last_minute,rejected_last_minute,request_budget,last_cycle_error)
  values(1,clock_timestamp(),0,0,10,'Vinted antwortet nicht') on conflict(id) do nothing;
 update public.sniper_runtime_status set last_cycle_error='Vinted antwortet nicht';
-update public.sniper_runtime_status set last_cycle_error='HTTP 429';
-select ok((select count(*) from public.platform_error_events where area='feed_bot' and message='HTTP 429')=1,'Neuer Zyklusfehler steht mit Text im Protokoll');
+update public.sniper_runtime_status set last_cycle_error=null;
+update public.sniper_runtime_status set vinted_rate_limited_until='2099-01-01T00:00:00Z';
+update public.sniper_runtime_status set vinted_rate_limited_until='2099-01-01T00:00:00Z';
+update public.sniper_runtime_status set vinted_rate_limited_until=null;
+update public.sniper_runtime_status set vinted_rate_limited_until='2099-01-01T00:01:00Z';
+select is((select count(*)::int from public.platform_error_events where area='feed_bot'
+  and code='vinted_rate_limited' and severity='warning'),1,'Bestätigte Pausen werden als eine Warnung gruppiert');
+select is((select (detail->>'count')::int from public.platform_error_events
+  where area='feed_bot' and code='vinted_rate_limited'),2,'Nur unterschiedliche Pausen zählen, nicht jeder Statuslauf');
+select is((select count(*)::int from public.platform_error_events
+  where area='feed_bot' and code='cycle_error'),1,'Die Begrenzung erzeugt keinen weiteren Zyklusfehler');
+update public.sniper_runtime_status set last_cycle_error='Datenbankfehler';
+select is((select count(*)::int from public.platform_error_events where area='feed_bot'
+  and code='cycle_error' and message='Datenbankfehler'),1,'Echte Fehler erscheinen auch während der Pause');
+update public.sniper_runtime_status set vinted_rate_limited_until=null,last_cycle_error=null;
 
 -- App-Meldungen: nur angemeldet, gedrosselt.
 set local role authenticated;
@@ -62,6 +75,8 @@ select set_config('request.jwt.claims','{"sub":"56000000-0000-4000-8000-00000000
 select is((select e->>'userEmail' from jsonb_array_elements(public.platform_error_events_list('app')) e limit 1),'log-member@example.test','Betreiber sehen, wem die Meldung gehört');
 select is((select e->>'workspaceName' from jsonb_array_elements(public.platform_error_events_list('vinted_sync')) e where e->>'source'='marketplace_operations'),'Protokolltest','Liste nennt den Workspace');
 select ok((public.platform_error_events_summary()->'vinted_sync'->>'errorsLastDay')::int>=2,'Übersicht zählt Fehler je Bereich');
+select ok(public.platform_error_events_summary() ?& array['openTickets','openApplications'],'Übersicht enthält die offenen Aufgaben');
+select ok(public.platform_error_events_list('all',null,1)->0 ? 'area','Gesamtprotokoll nennt den Bereich');
 select throws_ok($$select public.platform_error_events_list('unknown')$$,'22023',null,'Unbekannter Bereich wird abgelehnt');
 reset role;
 
@@ -70,6 +85,33 @@ insert into public.platform_error_events(area,source,code,occurred_at) values('a
 update public.marketplace_operations set state='running' where id='56000000-0000-4000-8000-000000000031';
 update public.marketplace_operations set state='failed' where id='56000000-0000-4000-8000-000000000031';
 select is((select count(*) from public.platform_error_events where code='old')::int,0,'Einträge älter als 30 Tage werden entfernt');
+
+-- Getrennte Lesemarken, spätere Eingänge und rückdatierte Ereignisse.
+select ok(not has_function_privilege('anon','public.platform_error_mark_seen(bigint[])','execute'),'Keine anonymen Lesemarken');
+select ok(not has_table_privilege('authenticated','public.platform_error_reads','insert'),'Keine direkten Lesemarken');
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"56000000-0000-4000-8000-000000000002","role":"authenticated"}',true);
+select throws_ok($$select public.platform_error_mark_seen('{}')$$,'42501',null,'Keine Lesemarken ohne Betreiberrecht');
+reset role;
+insert into public.platform_operators(user_id) values('56000000-0000-4000-8000-000000000002');
+set local role authenticated;
+select public.platform_error_mark_seen('{}');
+select set_config('request.jwt.claims','{"sub":"56000000-0000-4000-8000-000000000001","role":"authenticated"}',true);
+select public.platform_error_mark_seen('{}');
+select is(public.platform_error_events_summary()->'unseenIds','[]'::jsonb,'Keine historischen Alarme');
+reset role;
+insert into public.platform_error_events(area,source,code,occurred_at) values
+ ('app','app','first_live',clock_timestamp()),('app','app','second_live',clock_timestamp()+interval '1 millisecond'),
+ ('app','app','older_live',clock_timestamp()-interval '3 days');
+select is(public.platform_error_events_list('app',(select id from public.platform_error_events where code='first_live'),100)->-1->>'code','older_live','Cursor berücksichtigt die Zeit vor der ID');
+select ok(exists(select 1 from realtime.messages where topic='platform:errors:all' and event='errors_changed' and private and not payload ? 'code'),'Privater Hinweis ohne Diagnosedaten');
+set local role authenticated;
+select public.platform_error_mark_seen(array(select id from public.platform_error_events where code='first_live'));
+select is(jsonb_array_length(public.platform_error_events_summary()->'unseenIds'),1,'Späterer Eingang bleibt neu');
+select set_config('request.jwt.claims','{"sub":"56000000-0000-4000-8000-000000000002","role":"authenticated"}',true);
+select is(jsonb_array_length(public.platform_error_events_summary()->'unseenIds'),2,'Zweiter Betreiber hat beide Meldungen ungelesen');
+select is((select count(*) from public.platform_error_reads where event_id is not null),0::bigint,'RLS verbirgt fremde Lesemarken');
+reset role;
 
 select * from finish();
 rollback;

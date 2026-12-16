@@ -39,8 +39,13 @@ import { VintedListingImageService } from '../../services/vinted-listing-image.s
 })
 export class VintedListingPhotoPreviewComponent {
   readonly compact = input(false);
+  readonly studioLayout = input(false);
+  readonly temporaryPreview = input<string | null>(null);
+  readonly temporaryPreviewLabel = input<string | null>(null);
+  readonly showPhotoNavigation = input(true);
   readonly image = input<ListingImageDraft | null>(null);
   readonly images = input<readonly ListingImageDraft[]>([]);
+  readonly invalidImageKeys = input<ReadonlySet<string>>(new Set());
   readonly selectedIndex = input(0);
   readonly selectedIndexChange = output<number>();
   readonly options = input.required<VintedListingPhotoOptions>();
@@ -51,6 +56,7 @@ export class VintedListingPhotoPreviewComponent {
   private readonly maskService = inject(VintedPhotoBackgroundMaskService);
   private readonly listingImages = inject(VintedListingImageService);
   readonly preview = signal<string | null>(null);
+  protected readonly visiblePreview = computed(() => this.temporaryPreview() ?? this.preview());
   readonly error = signal<string | null>(null);
   readonly loading = signal(false);
   readonly loadingIndicator = signal(false);
@@ -77,6 +83,7 @@ export class VintedListingPhotoPreviewComponent {
   });
 
   readonly hasActiveModification = computed(() => {
+    if (this.temporaryPreview()) return true;
     const current = this.activeImage();
     if (!current) return false;
     return !isNeutralVintedListingPhotoOptions(this.options(), current.key);
@@ -107,6 +114,12 @@ export class VintedListingPhotoPreviewComponent {
     effect(() => {
       if (!this.hasActiveModification() && this.viewMode() === 'compare') {
         untracked(() => this.viewMode.set('edited'));
+      }
+    });
+    effect(() => {
+      if (this.temporaryPreview()) {
+        this.viewMode.set('edited');
+        this.zoom100.set(false);
       }
     });
     effect(() => {
@@ -285,7 +298,7 @@ export class VintedListingPhotoPreviewComponent {
     generation: number,
   ): Promise<void> {
     try {
-      if (!workspaceId) throw new Error('Arbeitsbereich fehlt.');
+      if (!workspaceId) throw new Error('Konto fehlt.');
       const blob = await this.listingImages.readBackgroundReplacement(workspaceId, replacementId);
       if (generation !== this.generation) return;
       const url = URL.createObjectURL(blob);

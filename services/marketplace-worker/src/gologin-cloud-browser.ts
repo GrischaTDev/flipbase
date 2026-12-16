@@ -7,12 +7,22 @@ import {
   type VintedConversationReadTarget,
 } from './vinted-account-import.ts';
 import { type VintedAccountIdentity } from './vinted-browser-reader.ts';
-import { type VintedLoginCredentials, type VintedLoginResult } from './vinted-browser-login.ts';
+import type {
+  VintedLoginCredentials,
+  VintedLoginDiagnosticContext,
+  VintedLoginDiagnosticSink,
+  VintedLoginResult,
+} from './vinted-browser-login.ts';
+import type { VintedLoginDesktop } from './vinted-desktop-input.ts';
 import type {
   VintedRegistrationDetails,
   VintedRegistrationResult,
 } from './vinted-browser-registration.ts';
 import { type VintedVerificationResult } from './vinted-browser-verification.ts';
+import type {
+  VintedRegistrationStep,
+  VintedRegistrationStepResult,
+} from './vinted-browser-registration-steps.ts';
 import {
   type VintedListingEditFields,
   type VintedEditResult,
@@ -52,6 +62,9 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
     authorize: () => Promise<void>,
     loadPhoto: (imageId: string) => Promise<MarketplaceListingPhoto>,
     categoryPath: readonly number[],
+    onSaveUnconfirmed?: (
+      diagnostic: import('./vinted-browser-listing-save.ts').VintedListingSaveDiagnostic,
+    ) => void,
   ): Promise<
     import('../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts').MarketplaceListingResult
   >;
@@ -103,6 +116,8 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
   initialize?(): Promise<void>;
   /** Öffnet in der sichtbaren Kontositzung Vinteds eigene Auszahlseite; sendet nichts ab. */
   openWalletPayout?(): Promise<void>;
+  /** Öffnet Vinteds Namensdialog für das identifizierte Konto. Das Mitglied bedient ihn selbst. */
+  openUsernameChange?(accountId: string): Promise<void>;
   capture?(): Promise<Uint8Array>;
   click?(xRatio: number, yRatio: number): Promise<void>;
   drag?(points: BrowserDragPoint[]): Promise<void>;
@@ -111,7 +126,10 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
   identify?(): Promise<VintedAccountIdentity | null>;
   importAccount?(
     authorize: () => Promise<void>,
-    onStage?: (stage: 'profile' | 'publications' | 'conversations' | 'sales') => Promise<void>,
+    onStage?: (
+      stage: 'profile' | 'publications' | 'conversations' | 'sales',
+      progress?: { current: number; total: number | null },
+    ) => Promise<void>,
     previousConversations?: VintedConversationVersion[],
     requestedConversation?: VintedConversationReadTarget,
     previousPublications?: VintedPublicationVersion[],
@@ -120,6 +138,8 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
   login?(
     credentials: VintedLoginCredentials,
     authorize: () => Promise<void>,
+    diagnosticContext?: VintedLoginDiagnosticContext,
+    onDiagnostic?: VintedLoginDiagnosticSink,
   ): Promise<VintedLoginResult>;
   /** Neues, eigenes Vinted-Konto im Cloud-Profil registrieren; Angaben werden nie gespeichert. */
   register?(
@@ -127,6 +147,12 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
     authorize: () => Promise<void>,
   ): Promise<VintedRegistrationResult>;
   verify?(code: string, authorize: () => Promise<void>): Promise<VintedVerificationResult>;
+  /** Code oder Telefonnummer, die Vinted nach einer Registrierung verlangt. */
+  registrationStep?(
+    step: VintedRegistrationStep,
+    value: string,
+    authorize: () => Promise<void>,
+  ): Promise<VintedRegistrationStepResult>;
   readListingEdit?(itemId: string, accountId: string): Promise<VintedListingEditFields>;
   readListingPresence?(
     accountId: string,
@@ -230,7 +256,8 @@ export interface CloudBrowserHandle {
 
 export type BrowserDesktop = Required<
   Pick<BrowserInfo, 'capture' | 'click' | 'drag' | 'type' | 'press'>
->;
+> &
+  Partial<VintedLoginDesktop>;
 
 interface GoLoginCloudBrowserOptions {
   token: string;

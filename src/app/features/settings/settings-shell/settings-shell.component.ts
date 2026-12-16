@@ -2,13 +2,16 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   computed,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   LucideBell,
+  LucideCreditCard,
   LucideLink,
   LucideMonitor,
   LucideHash,
@@ -17,6 +20,7 @@ import {
   LucideDynamicIcon,
   LucideIconInput,
   LucidePackage,
+  LucideScale,
   LucideStore,
   LucideUser,
   LucideUsers,
@@ -25,10 +29,13 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter } from 'rxjs';
 import { VERSION } from '../../../core/version';
 import { PlatformOperatorService } from '../../../core/services/platform-operator.service';
+import { PageLayoutService } from '../../../core/services/page-layout.service';
 import {
   CustomSelectComponent,
   SelectOption,
 } from '../../../shared/components/custom-select/custom-select.component';
+import { WorkspaceService } from '../../../core/services/workspace.service';
+import { ACCOUNTANT_SETTINGS_SECTIONS } from '../../../core/config/accountant-pages';
 
 export interface SettingsNavigationItem {
   readonly path: string;
@@ -45,6 +52,18 @@ export const SETTINGS_NAVIGATION: readonly SettingsNavigationItem[] = [
     icon: LucideUser,
   },
   {
+    path: 'subscription',
+    label: 'Abonnement',
+    description: 'Tarife und Rechnungen',
+    icon: LucideCreditCard,
+  },
+  {
+    path: 'legal',
+    label: 'Rechtliches',
+    description: 'Dokumente und Verträge',
+    icon: LucideScale,
+  },
+  {
     path: 'ai-connections',
     label: 'KI-Verbindung',
     description: 'Persönliche KI-Zugänge',
@@ -54,12 +73,6 @@ export const SETTINGS_NAVIGATION: readonly SettingsNavigationItem[] = [
     path: 'company',
     label: 'Unternehmen',
     description: 'Geschäfts- und Rechnungsdaten',
-    icon: LucideBuilding2,
-  },
-  {
-    path: 'workspace',
-    label: 'Workspace',
-    description: 'Mandanten und Vorgaben',
     icon: LucideBuilding2,
   },
   {
@@ -112,14 +125,25 @@ export const SETTINGS_NAVIGATION: readonly SettingsNavigationItem[] = [
   imports: [RouterLink, RouterLinkActive, RouterOutlet, LucideDynamicIcon, CustomSelectComponent],
   templateUrl: './settings-shell.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block' },
+  host: { class: 'flex min-h-0 flex-1 flex-col' },
 })
 export class SettingsShellComponent {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly operator = inject(PlatformOperatorService);
+  private readonly layout = inject(PageLayoutService);
+  private readonly content = viewChild<ElementRef<HTMLElement>>('settingsContent');
 
-  readonly navigation = computed(() => SETTINGS_NAVIGATION);
+  private readonly workspace = inject(WorkspaceService);
+  readonly navigation = computed(() =>
+    this.workspace.currentRole() === 'member'
+      ? SETTINGS_NAVIGATION.filter((item) => item.path === 'notifications')
+      : this.workspace.currentRole() === 'admin'
+        ? SETTINGS_NAVIGATION.filter((item) => item.path !== 'subscription')
+        : this.workspace.currentRole() === 'accountant'
+          ? SETTINGS_NAVIGATION.filter((item) => ACCOUNTANT_SETTINGS_SECTIONS.includes(item.path))
+          : SETTINGS_NAVIGATION,
+  );
   readonly version = VERSION;
   readonly mobileOptions = computed<readonly SelectOption<string>[]>(() =>
     this.navigation().map((item) => ({
@@ -130,19 +154,32 @@ export class SettingsShellComponent {
     })),
   );
   readonly currentPath = signal(this.pathFromUrl(this.router.url));
+  readonly printView = signal(this.isPrintView(this.router.url));
   readonly currentItem = computed(
     () =>
       this.navigation().find((item) => item.path === this.currentPath()) ?? this.navigation()[0],
   );
 
   constructor() {
+    this.layout.setViewportLocked(!this.printView());
+    this.destroyRef.onDestroy(() => this.layout.setViewportLocked(false));
     void this.operator.isOperator();
     this.router.events
       .pipe(
         filter((event): event is NavigationEnd => event instanceof NavigationEnd),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe((event) => this.currentPath.set(this.pathFromUrl(event.urlAfterRedirects)));
+      .subscribe((event) => {
+        const path = this.pathFromUrl(event.urlAfterRedirects);
+        const printView = this.isPrintView(event.urlAfterRedirects);
+        if (path !== this.currentPath() || printView !== this.printView()) {
+          const content = this.content()?.nativeElement;
+          if (content) content.scrollTop = 0;
+        }
+        this.currentPath.set(path);
+        this.printView.set(printView);
+        this.layout.setViewportLocked(!printView);
+      });
   }
 
   async onMobileSectionChange(path: string | null): Promise<void> {
@@ -151,7 +188,10 @@ export class SettingsShellComponent {
   }
 
   private pathFromUrl(url: string): string {
-    const child = url.split(/[?#]/u)[0].split('/').filter(Boolean)[1] ?? 'account';
-    return child === 'data' ? 'data' : child;
+    return url.split(/[?#]/u)[0].split('/').filter(Boolean)[1] ?? 'account';
+  }
+
+  private isPrintView(url: string): boolean {
+    return url.split(/[?#]/u)[0].replace(/\/$/u, '') === '/settings/data/print';
   }
 }

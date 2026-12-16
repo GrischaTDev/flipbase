@@ -95,8 +95,7 @@ export class StockService {
     requestId?: string,
   ): Promise<MutationResult<ReceivePurchaseResult>> {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
-    if (!workspaceId)
-      return this.failure('Wareneingang buchen', new Error('Kein aktiver Workspace'));
+    if (!workspaceId) return this.failure('Wareneingang buchen', new Error('Kein aktives Konto'));
     const key = JSON.stringify([workspaceId, purchaseId, requestId ?? null, lines]);
     const pending = this.pendingReceipts.get(key) ?? {
       requestId: requestId ?? createLocalClientId('receipt'),

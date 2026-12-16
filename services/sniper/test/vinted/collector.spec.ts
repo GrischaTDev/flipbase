@@ -4,7 +4,11 @@ import {
   freshVintedCatalogUrl,
   VintedCollector,
 } from '../../src/vinted/collector.js';
-import { ForbiddenError, RateLimitedError } from '../../src/vinted/errors.js';
+import {
+  ForbiddenError,
+  RateLimitedError,
+  VintedDocumentLoadError,
+} from '../../src/vinted/errors.js';
 import type { SniperQuery } from '../../src/domain/query.js';
 import { catalogPage } from './support/catalog-page.js';
 
@@ -46,6 +50,16 @@ function build(fetchFn: ReturnType<typeof vi.fn>) {
 }
 
 describe('VintedCollector', () => {
+  it('sends each requested brand exactly once in a shared catalog URL', async () => {
+    const fetchFn = vi.fn().mockResolvedValueOnce(catalog());
+    await build(fetchFn).collectSource(
+      { ...query, brandId: 53, searchText: null },
+      { bundleBrandIds: [53, 88, 102] },
+    );
+    const params = new URL(String(fetchFn.mock.calls[0]?.[0])).searchParams;
+    expect(params.getAll('brand_ids[]')).toEqual(['53', '88', '102']);
+    expect(params.has('brand_ids')).toBe(false);
+  });
   it('collects a leaf category with a single catalog request without fetching item pages', async () => {
     const fetchFn = vi.fn().mockResolvedValueOnce(catalog());
     const fleece = { ...query, searchText: null, catalogId: 1858, brandId: 362, priceTo: null };
@@ -66,7 +80,9 @@ describe('VintedCollector', () => {
     expect(await build(fetchFn).collectSource(filter, { page: 2 })).toHaveLength(1);
     expect(new URL(String(fetchFn.mock.calls[0]?.[0])).searchParams.get('page')).toBe('2');
     expect(await build(fetchFn).collect(filter)).toEqual([]);
-    await expect(build(fetchFn).collectSource(filter, { page: 4 })).rejects.toThrow('Katalogseite');
+    await expect(build(fetchFn).collectSource(filter, { page: 31 })).rejects.toThrow(
+      'Katalogseite',
+    );
     expect(fetchFn).toHaveBeenCalledTimes(2);
   });
   it('reports a provider challenge and its retry delay without retrying or exposing the body', async () => {
@@ -334,21 +350,60 @@ describe('VintedCollector', () => {
   });
 
   it('rejects a response that violates the schema', async () => {
-    const fetchFn = vi.fn().mockResolvedValueOnce(Response.json({ items: [{ nope: true }] }));
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(catalogPage().replace('productItem', 'invalidItem')));
 
-    await expect(build(fetchFn).collect(query)).rejects.toThrow();
+    await expect(build(fetchFn).collect(query)).rejects.toMatchObject({ kind: 'parser_error' });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('recovers once from a failed document load and propagates persistent failure', async () => {
+    const error = new VintedDocumentLoadError('Browserabruf fehlgeschlagen (Failed).');
+    const fetchFn = vi
+      .fn()
+      .mockRejectedValueOnce(error)
+      .mockResolvedValueOnce(catalog())
+      .mockRejectedValue(error);
+    const collector = build(fetchFn);
+    expect(await collector.collect(query)).toHaveLength(1);
+    await expect(collector.collect(query)).rejects.toBe(error);
+    expect(fetchFn).toHaveBeenCalledTimes(4);
   });
 
   it('retains the accepted HTTP status when the document contains no catalog', async () => {
     const fetchFn = vi
       .fn()
-      .mockResolvedValue(new Response('<html>empty catalog</html>', { status: 200 }));
+      .mockImplementation(async () => new Response('<html>empty catalog</html>'));
     await expect(build(fetchFn).collect(query)).rejects.toMatchObject({
       kind: 'parser_error',
       status: 200,
       phase: 'parse',
       queryId: query.id,
     });
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
+  it('rechecks a missing catalog once on the same page and respects a subsequent pause', async () => {
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('<html>loading</html>'))
+      .mockResolvedValueOnce(catalog())
+      .mockResolvedValueOnce(new Response('<html>loading</html>'))
+      .mockResolvedValueOnce(new Response('', { status: 429 }));
+    const collector = build(fetchFn);
+    expect(await collector.collectSource(query, { page: 2 })).toHaveLength(1);
+    expect(fetchFn.mock.calls[1]![0].searchParams.get('page')).toBe('2');
+    await expect(collector.collect(query)).rejects.toBeInstanceOf(RateLimitedError);
+    expect(fetchFn).toHaveBeenCalledTimes(4);
+  });
+
+  it('never retries an incomplete catalog during a probe', async () => {
+    const fetchFn = vi.fn().mockResolvedValueOnce(new Response('<html>loading</html>'));
+    await expect(build(fetchFn).collect(query, { allowRetries: false })).rejects.toMatchObject({
+      kind: 'parser_error',
+    });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
   it('reicht die Preisuntergrenze an Vinted weiter', async () => {

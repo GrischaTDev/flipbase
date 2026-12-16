@@ -8,6 +8,7 @@ export async function mockMarketplaceOverview(
     multipleWorkspaces?: boolean;
     deniedVinted?: boolean;
     pausedSecondAccount?: boolean;
+    bannedSecondAccount?: boolean;
     publicationStates?: boolean;
     observedAt?: string;
   } = {},
@@ -65,6 +66,12 @@ export async function mockMarketplaceOverview(
     legacyReserved: string | null;
   }[] = [];
   await page.route('**/rest/v1/rpc/marketplace_list_connections', (route) => {
+    if (
+      options.multipleWorkspaces &&
+      route.request().postDataJSON().p_workspace_id === secondWorkspaceId
+    ) {
+      return route.fulfill({ json: { canManage: true, connections: [] } });
+    }
     if (options.vintedFailure)
       return route.fulfill({ status: 503, json: { message: 'nicht erreichbar' } });
     return route.fulfill({
@@ -78,6 +85,7 @@ export async function mockMarketplaceOverview(
           displayName: 'Testkonto ' + String.fromCharCode(65 + index),
           externalAccountId: String(100 + index),
           status: index === 1 && options.pausedSecondAccount ? 'paused' : 'connected',
+          accountBanned: index === 1 && options.bannedSecondAccount === true,
           capabilities: {},
           allowedActions: [],
           lastSyncedAt: '2026-10-15T10:00:00Z',
@@ -104,6 +112,14 @@ export async function mockMarketplaceOverview(
       sort_at: new Date(Date.UTC(2026, 9, 15, 10, 0, 60 - index)).toISOString(),
       body: {
         title: (accountIndex === 0 ? 'A' : 'B') + ' Jacke ' + String(index + 1).padStart(2, '0'),
+        brand: 'Sportmarke',
+        size: 'M',
+        status: 'Sehr gut',
+        metrics: {
+          views: index === 0 ? 126 : 0,
+          favorites: index === 0 ? 0 : 3,
+          observedAt: '2026-10-15T10:00:00Z',
+        },
         price: index === 0 ? 0 : 12.34,
         currency: 'EUR',
         isClosed: false,
@@ -171,6 +187,22 @@ export async function mockMarketplaceOverview(
           },
         },
       });
+    if (body['action'] === 'listing_traffic' && Array.isArray(body['listingIds'])) {
+      return route.fulfill({
+        json: {
+          ...scope,
+          startDate: '2026-09-16',
+          endDate: '2026-10-15',
+          lastUpdatedDate: null,
+          items: body['listingIds'].map((listingId) => ({
+            listingId,
+            views: 17,
+            transactions: 0,
+            conversionRate: null,
+          })),
+        },
+      });
+    }
     if (body['action'] === 'listings')
       return route.fulfill({
         json: {
@@ -183,6 +215,7 @@ export async function mockMarketplaceOverview(
             price: 20,
             currency: 'EUR',
             quantity: 1,
+            watchCount: 0,
             listingType: 'FixedPriceItem',
             imageUrl: null,
             url: 'https://www.ebay.de/itm/' + (2000 + index),

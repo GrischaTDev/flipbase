@@ -107,6 +107,10 @@ export class ChromiumBrokerClient {
       throw new CloudBrowserStoppedUncleanlyError();
     throw new CloudBrowserStopUncertainError();
   }
+  async purge(profileId: string): Promise<void> {
+    const result = await this.command(profileId, 'purge');
+    if (result['purged'] !== true) throw new Error('Profilbereinigung nicht bestätigt');
+  }
   async archive(profileId: string): Promise<void> {
     await this.command(profileId, 'archive');
   }

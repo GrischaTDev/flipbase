@@ -1,0 +1,62 @@
+<div class="flex flex-wrap items-end justify-between gap-3">
+  <div class="grid min-w-0 gap-1">
+    <h2 class="text-sm font-semibold">
+      {{ ticketId() ? 'Ticket FB-' + ticketId() : 'Ungeprüfte Tickets' }}
+    </h2>
+    @if (request.id(); as id) {
+      <div class="flex flex-wrap gap-2">
+        <app-button link="/admin/privacy" [queryParams]="{ target: id }" variant="ghost"
+          >Zurück zu DS-{{ id }}</app-button
+        >
+        <app-button link="/admin/privacy/evidence">Alle Konten</app-button>
+      </div>
+    }
+  </div>
+  <div class="flex max-w-full flex-wrap items-end gap-2">
+    <div class="w-42 max-w-full">
+      <app-text-field
+        label="Ticketnummer"
+        placeholder="FB-1047"
+        [(value)]="input"
+        [maxLength]="20"
+        (keydown.enter)="search()"
+        [error]="invalid() ? 'Gültige Nummer eingeben' : null"
+      />
+    </div>
+    <app-button [disabled]="invalid() || !input().trim()" (clicked)="search()">Suchen</app-button>
+    @if (ticketId()) {
+      <app-button (clicked)="clear()">Zurücksetzen</app-button>
+    }
+  </div>
+</div>
+<app-privacy-list
+  ariaLabel="Tickets zur Prüfung"
+  [state]="list"
+  [empty]="ticketId() ? 'Kein passendes Ticket' : 'Keine ungeprüften Tickets'"
+>
+  @for (ticket of list.items(); track ticket.id) {
+    <div class="px-2">
+      <app-button
+        variant="list-row"
+        [fullWidth]="true"
+        [wrapLabel]="true"
+        contentAlign="start"
+        ariaHaspopup="dialog"
+        (clicked)="target.set(ticket.id)"
+      >
+        <span class="flex flex-wrap items-center justify-between gap-2 py-2">
+          <span class="grid min-w-0 gap-1">
+            <strong class="break-words">FB-{{ ticket.id }} · {{ ticket.title }}</strong>
+            <span class="break-all text-fb-text-secondary">{{ ticket.email }}</span>
+          </span>
+          <span class="text-xs text-fb-text-muted">{{
+            ticket.updatedAt | date: 'dd.MM.yyyy HH:mm'
+          }}</span>
+        </span>
+      </app-button>
+    </div>
+  }
+</app-privacy-list>
+@if (target(); as id) {
+  <app-ticket-evidence [ticketId]="id" (closed)="target.set(null)" (reviewed)="reviewed()" />
+}

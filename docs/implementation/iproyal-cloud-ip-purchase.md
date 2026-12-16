@@ -1,14 +1,13 @@
 # IPRoyal-Cloud-IP automatisch nachbuchen
 
-Stand: 09.10.2026. Nachbuchung veröffentlicht; Umstellung auf hinterlegte
-Zahlungsart und Preisgrenze lokal vorbereitet. Während der Umstellung ist die
-produktive Nachbuchung ausgeschaltet.
+Stand 12.12.2026. Die Wiederverwendung ist lokal vorbereitet. Die produktive
+Konfiguration und echte Bestellungen werden durch die Tests nicht verändert.
 
 ## Verhalten
 
 Beim Einrichten oder Cloudwechsel prüft Flipbase die vorhandene Berechtigung und
-gleicht zunächst bereits gekaufte IPs ab. Eine freie, geprüfte deutsche
-Dedicated-ISP-IP wird zuerst reserviert. Fehlt sie und ist die Nachbuchung
+gleicht zunächst bereits gekaufte IPs ab. Eine laufende, frei gewordene IP des
+eigenen Kontos hat Vorrang vor ungebundenem, geprüftem deutschem ISP-Bestand. Fehlt sie und ist die Nachbuchung
 aktiviert, liest der Worker das aktuelle Produkt, den deutschen Anbieterbestand
 und das Preisangebot. Er kauft genau eine IP im Tarif `30 Days`. Vor dem Kauf
 muss das Gesamtpreisangebot einschließlich Steuern höchstens 8 USD betragen.
@@ -25,6 +24,35 @@ Bestell-API. Das echte Konto liefert hier bereits eine PayPal-Zahlungsart
 Es werden keine vollständigen Kartendaten verarbeitet und es gibt keinen
 Rückfall auf eine Guthabenzahlung oder eine andere Zahlungsart.
 
+## Kontowechsel und Restlaufzeit
+
+Die Buchung eines Flipbase-Tarifs kauft keine IP. Erst eine Cloud-Einrichtung
+kann einen Kauf auslösen. Die Plätze des zahlenden Flipbase-Kontos teilen sich
+ihren Bestand über dessen Arbeitsbereiche. Eine IP bedient höchstens ein
+Cloud-Konto gleichzeitig. Eine gezielt für die laufende Anfrage gekaufte IP
+hat Vorrang, danach die eigene freie IP mit der längsten Restlaufzeit.
+
+Beim Entfernen, Abbruch oder Wechsel auf lokal stoppt der Worker alle Sitzungen.
+Der Browserhost prüft den Prozessstopp und löscht das gesamte Chromium-Profil
+einschließlich Cookies, Cache und lokaler Speicher. Der Worker löscht anschließend
+sein lokales Profilverzeichnis und die Zuordnung. Erst dann darf die Datenbank
+die IP für dasselbe Flipbase-Konto freigeben. Bei Fehlern bleibt die Einrichtung
+in `cleanup_pending`. Der Worker wiederholt die Bereinigung. Eine neue Einrichtung
+erhält ein neues Profil. Die IP selbst enthält keine Browserdaten. Ein Wechsel
+löscht keine bei Dritten gespeicherten Informationen.
+
+Eine gesperrte IP wird nie neu zugeteilt. Noch laufende Mieten einschließlich
+gesperrter und deaktivierter IPs zählen gegen das Kaufbudget des Abos. Erst bei
+neuem Bedarf nach Ablauf kann der Worker wieder eine IP kaufen. Aus einer
+Kontosperre folgt kein automatischer zusätzlicher Kauf.
+
+Bei der Umstellung übernimmt Flipbase bestehende Zuordnungen aus den
+Einrichtungen, ersatzweise aus bestätigten Bestellungen. Fehlen beide Belege,
+ist der bisherige Nutzer nicht rekonstruierbar. Manuell importierten Altbestand
+ohne Beleg vor Freigabe prüfen. Frühere Archive bleiben unangetastet.
+Broker und Worker zusammen aktualisieren. Ein alter Broker kann die Löschung
+nicht bestätigen und blockiert die Freigabe.
+
 ## Automatische Verlängerung
 
 Entscheidung des Nutzers vom 11.10.2026: Eine genutzte IP verlängert sich
@@ -40,7 +68,8 @@ Mit `IPROYAL_RENEWAL_MANAGED=1` gleicht der Worker alle zehn Minuten ab:
   Sie läuft zum Ende der bezahlten 30 Tage aus; eine sofortige Kündigung bietet
   die Schnittstelle nicht.
 - Wird dieselbe IP vorher wieder einem Konto zugeordnet, schaltet der Worker die
-  Verlängerung wieder ein. Eine frisch bezahlte IP, die noch auf ihre
+  Verlängerung nur bei Bedarf für die bezahlte Abozeit wieder ein. Eine
+  frisch bezahlte IP, die noch auf ihre
   Einrichtung wartet, gilt als genutzt.
 - Maßgeblich ist der beim Anbieter gelesene Stand. Bestellungen, die nicht im
   Flipbase-Bestand stehen, keine deutsche ISP-Einzelbestellung sind oder deren
@@ -48,8 +77,9 @@ Mit `IPROYAL_RENEWAL_MANAGED=1` gleicht der Worker alle zehn Minuten ab:
 
 Der Abgleich verwendet `POST /orders/toggle-auto-extend` mit der hinterlegten
 Zahlungsart. Er ist nur mit nachgebildeten Antworten geprüft; der erste echte
-Aufruf steht aus. Die Kündigung eines Flipbase-Abos ist noch nicht angebunden:
-Sobald dabei die Kontozuordnungen enden, greift derselbe Abgleich.
+Aufruf steht aus. Der Abgleich berücksichtigt bei Abos die bezahlte Laufzeit
+und ein hinterlegtes Kündigungsdatum. Die Abschaltung kann sich bis zum nächsten
+erfolgreichen Abgleich verzögern.
 
 Ob die hinterlegte PayPal-Freigabe für eine neue Bestellung ohne zusätzliche
 Interaktion ausreicht, bestätigt erst der echte Kauftest. Ein Anbieterstatus
@@ -69,7 +99,7 @@ Die Oberfläche prüft eine ausstehende Bestellung bis zu achtmal mit derselben
 Anfragekennung und zwei Sekunden Abstand. Dauert es länger, erscheint eine
 Wartemeldung. Ein erneuter Klick setzt dieselbe Anfrage fort. Eine bestätigte,
 registrierte IP einer verlassenen Einrichtung wird nach zwei Minuten bei der
-nächsten berechtigten Bestandsprüfung wieder freigegeben. Unbekannte
+nächsten berechtigten Bestandsprüfung für denselben Kunden freigegeben. Unbekannte
 Zahlungsantworten werden niemals durch Zeitablauf freigegeben.
 
 ## Aktivierung nach Veröffentlichung
@@ -111,17 +141,9 @@ Entsperrknopf. Ein eindeutig abgewiesener Versuch wird ebenfalls nicht automatis
 erneut bezahlt; eine neue ausdrückliche Einrichtung kann einen neuen Versuch
 auslösen.
 
-## Spätere Abopakete
+## Laufzeit
 
-`marketplace_cloud_ip_allowances` bietet eine optionale IP-Grenze pro Arbeitsplatz.
-Ohne Eintrag bleibt die vorhandene Pilotfreigabe maßgeblich; eine Grenze von fünf
-oder zehn wird noch nicht erfunden. Mit Eintrag zählen alle noch nicht aufgehobenen
-Cloud-Reservierungen und Zuordnungen gegen die Grenze, bevor eine weitere IP
-reserviert oder gekauft wird.
-
-Die spätere Abo-Anbindung muss diese Grenze und die Cloud-Berechtigung aus dem
-Paket ableiten und den monatlichen Anspruch, Verlängerung, Kündigung sowie
-verbleibende bezahlte Laufzeit regeln. Aktuell beginnt jede gekaufte IP ihren
+Jede gekaufte IP beginnt ihren
 eigenen 30-Tage-Zeitraum beim Anbieter. Ein gemeinsamer Abrechnungsstichtag mit
 Flipbase ist noch nicht umgesetzt.
 

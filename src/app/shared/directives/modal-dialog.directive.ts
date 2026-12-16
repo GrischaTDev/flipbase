@@ -236,12 +236,16 @@ export class ModalDialogDirective implements OnDestroy {
 
   private fokussiereErstesElement(): void {
     const elemente = this.fokussierbareElemente();
-    // Reine Schließen-Knöpfe überspringen, damit der Fokus auf dem ersten
-    // inhaltlichen Element landet – meist das erste Eingabefeld.
+    // Ein ausdrücklich markiertes Element hat Vorrang, etwa „Weiter bearbeiten“,
+    // das rechts neben „Entwurf verwerfen“ steht. Sonst reine Schließen-Knöpfe
+    // überspringen, damit der Fokus auf dem ersten inhaltlichen Element landet –
+    // meist das erste Eingabefeld.
     const ziel =
+      elemente.find((el) => el.closest('[data-initial-focus]')) ??
       elemente.find(
         (el) => !/schliess|close|abbrechen/i.test(el.getAttribute('aria-label') ?? ''),
-      ) ?? elemente[0];
+      ) ??
+      elemente[0];
     (ziel ?? this.host.nativeElement).focus?.();
   }
 }

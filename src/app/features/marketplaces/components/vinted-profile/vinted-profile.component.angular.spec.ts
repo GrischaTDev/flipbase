@@ -166,11 +166,9 @@ describe('VintedProfileComponent', () => {
     document.body.appendChild(fixture.nativeElement as HTMLElement);
   });
 
-  it('zeigt Identität, Beschreibung und gespeicherte Bewertungen genau einmal im Profil', () => {
+  it('zeigt den Bewertungsverlauf genau einmal im Bewertungsbereich', () => {
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
-    expect(element.textContent).toContain('Mein Vinted Shop');
-    expect(element.textContent).toContain('Vintage aus Berlin');
     expect(element.querySelectorAll('app-vinted-feedback-list')).toHaveLength(1);
     expect(element.querySelector('#reviews')?.textContent).toContain('Schneller Versand');
   });
@@ -215,40 +213,20 @@ describe('VintedProfileComponent', () => {
     expect(element.querySelector('app-vinted-profile-editor')).toBeNull();
   });
 
-  it('behält die Profilbearbeitung ausschließlich für das verbundene Konto', () => {
-    fixture.detectChanges();
-    const element = fixture.nativeElement as HTMLElement;
-    expect(element.querySelector('app-vinted-profile-editor')).not.toBeNull();
-    selectedConnection.set({ ...connection, status: 'needs_login' });
-    fixture.detectChanges();
-    expect(element.querySelector('app-vinted-profile-editor')).toBeNull();
-  });
-
   it('zieht den Fokus bei einer Hintergrundaktualisierung nicht erneut auf Bewertungen', async () => {
     fragment.next('reviews');
     fixture.detectChanges();
     await fixture.whenStable();
     const element = fixture.nativeElement as HTMLElement;
-    const editButton = element.querySelector<HTMLButtonElement>('app-vinted-profile-editor button');
-    editButton?.focus();
+    const filterButton = element.querySelector<HTMLButtonElement>(
+      '[aria-label="Bewertungen filtern"] button',
+    );
+    expect(filterButton).not.toBeNull();
+    filterButton?.focus();
     accountSnapshot.set(snapshot({ bio: 'Aktualisierte Beschreibung' }));
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(document.activeElement).toBe(editButton);
-  });
-
-  it('unterscheidet fehlende Beschreibung, bestätigten leeren Text und fehlende Profildaten', () => {
-    accountSnapshot.set(snapshot({ bio: null, bioState: 'not_loaded' }));
-    fixture.detectChanges();
-    const element = fixture.nativeElement as HTMLElement;
-    expect(element.textContent).toContain('Noch keine Profilbeschreibung gespeichert');
-    accountSnapshot.set(snapshot({ bio: '', bioState: 'loaded' }));
-    fixture.detectChanges();
-    expect(element.textContent).toContain('Keine Profilbeschreibung vorhanden');
-    accountSnapshot.set(snapshot(null));
-    fixture.detectChanges();
-    expect(element.textContent).toContain('Noch keine Profildaten gespeichert');
-    expect(element.querySelector('app-vinted-profile-editor')).toBeNull();
+    expect(document.activeElement).toBe(filterButton);
   });
 
   it('stellt Profil und Bewertungsabschnitt mit zugänglichen Namen bereit', async () => {

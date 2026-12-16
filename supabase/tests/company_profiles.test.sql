@@ -120,10 +120,10 @@ select is(
 set local role authenticated;
 select set_config('request.jwt.claim.sub','c2800000-0000-4000-8000-000000000002',true);
 
-select is(
-  public.get_workspace_company_settings('c2800000-0000-4000-8000-000000000011')->>'can_edit',
-  'false',
-  'Normales Mitglied sieht Unternehmensdaten schreibgeschützt'
+select throws_ok(
+  $$select public.get_workspace_company_settings('c2800000-0000-4000-8000-000000000011')$$,
+  '42501',null,
+  'Mitarbeiter sehen keine Unternehmensdaten'
 );
 select throws_ok(
   $$select public.update_workspace_company_settings(
@@ -147,7 +147,7 @@ select throws_ok(
 select throws_ok(
   $$select public.get_workspace_company_settings('c2800000-0000-4000-8000-000000000012')$$,
   '42501',
-  'Kein Zugriff auf diesen Workspace.',
+  'Kein Zugriff auf dieses Konto.',
   'Fremde Unternehmensdaten bleiben unsichtbar'
 );
 
@@ -361,8 +361,8 @@ select is(
   (select count(*)::integer from storage.objects
    where bucket_id='company-assets'
      and name='c2800000-0000-4000-8000-000000000011/logos/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.webp'),
-  1,
-  'Mitglied darf Logoobjekte des eigenen Workspace lesen'
+  0,
+  'Mitarbeiter haben keinen direkten Zugriff auf Unternehmenslogos'
 );
 select throws_ok(
   $sql$insert into storage.objects(bucket_id,name)
@@ -405,6 +405,8 @@ select set_config('request.jwt.claim.sub','c2800000-0000-4000-8000-000000000002'
 delete from storage.objects
 where bucket_id='company-assets'
   and name='c2800000-0000-4000-8000-000000000011/logos/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.webp';
+-- Nur der Inhaber kann den Fortbestand der Datei nach dem Löschversuch prüfen.
+select set_config('request.jwt.claim.sub','c2800000-0000-4000-8000-000000000001',true);
 select is(
   (select count(*)::integer from storage.objects
    where bucket_id='company-assets'
@@ -415,27 +417,19 @@ select is(
 
 reset role;
 
-set local role authenticated;
-select set_config('request.jwt.claim.sub','c2800000-0000-4000-8000-000000000001',true);
-create temporary table created_workspace(id uuid);
-grant all on created_workspace to authenticated;
-insert into created_workspace(id)
-select public.create_workspace('Neues Unternehmen');
-reset role;
-select is(
-  (select count(*)::integer
-   from public.workspace_company_profiles
-   where workspace_id=(select id from created_workspace)),
-  1,
-  'create_workspace erzeugt ein leeres Unternehmensprofil'
-);
-select is(
-  (select company_name
-   from public.workspace_company_profiles
-   where workspace_id=(select id from created_workspace)),
-  null::text,
-  'Neuer Workspace übernimmt den internen Namen nicht als Unternehmensnamen'
-);
+-- Die Registrierung erzeugt das einzige Konto direkt mitsamt den Stammdaten.
+insert into auth.users(id,aud,role,email)
+  values ('c2800000-0000-4000-8000-000000000099','authenticated','authenticated','account-profile@example.test');
+select is((select count(*) from public.workspace_members
+  where user_id='c2800000-0000-4000-8000-000000000099' and role='owner'),1::bigint,
+  'Registrierung erzeugt genau eine Inhaberzuordnung');
+select workspace_id as account from public.workspace_members
+  where user_id='c2800000-0000-4000-8000-000000000099' and role='owner' \gset
+select is((select name from public.workspaces where id=:'account'),'Mein Konto','Neues Konto erhält einen neutralen Namen');
+select is((select count(*) from public.workspace_company_profiles where workspace_id=:'account'),1::bigint,
+  'Das Konto hat genau ein leeres Unternehmensprofil');
+select is((select company_name from public.workspace_company_profiles where workspace_id=:'account'),null::text,
+  'Der interne Kontoname wird kein Unternehmensname');
 
 select * from finish();
 rollback;

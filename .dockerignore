@@ -71,6 +71,28 @@ supabase/functions/_shared/*
 !supabase/functions/_shared/ebay-order-source.ts
 
 # Das private Releasepaket enthaelt nur die expliziten Functionquellen, keine Tests.
+!supabase/functions/_shared/limited-request-body.ts
+!supabase/functions/_shared/beta-email-delivery.ts
+!supabase/functions/_shared/listing-ai-credits.ts
+!supabase/functions/cloud-billing/
+supabase/functions/cloud-billing/*
+!supabase/functions/cloud-billing/index.ts
+!supabase/functions/cloud-billing/checkout-promotion.ts
+!supabase/functions/cloud-billing/partner-management.ts
+!supabase/functions/cloud-billing/partner-receipts.ts
+!supabase/functions/cloud-billing/account-subscription.ts
+!supabase/functions/cloud-billing/account-subscription-plans.ts
+!supabase/functions/cloud-billing/account-subscription-change.ts
+!supabase/functions/cloud-billing/account-cloud-addons.ts
+!supabase/functions/cloud-billing/account-payment-cancellation.ts
+!supabase/functions/cloud-billing/credit-purchase.ts
+!supabase/functions/cloud-billing/public-contract-requests.ts
+!supabase/functions/cloud-billing/contract-confirmation.ts
+!supabase/functions/cloud-billing/contract-mail-delivery.ts
+!supabase/functions/cloud-billing/contract-documents.ts
+!supabase/functions/cloud-billing/stripe-client.ts
+!supabase/functions/cloud-billing/subscription-checkout-notice.ts
+
 !supabase/functions/push-settings/
 supabase/functions/push-settings/*
 !supabase/functions/push-settings/index.ts
@@ -93,6 +115,12 @@ supabase/functions/ai-connection/*
 !supabase/functions/ai-connection/tools.ts
 !supabase/functions/ai-connection/image-validation.ts
 !supabase/functions/ai-connection/request-id.ts
+
+!supabase/functions/provider-interface-probe/
+supabase/functions/provider-interface-probe/*
+!supabase/functions/provider-interface-probe/index.ts
+!supabase/functions/provider-interface-probe/handler.ts
+!supabase/functions/provider-interface-probe/endpoints.ts
 
 # Gemini / AI
 .gemini

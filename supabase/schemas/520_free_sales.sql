@@ -51,7 +51,7 @@ declare
   v_result jsonb;
 begin
   if (select auth.uid()) is null or not (select public.can_access_workspace(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
   if v_key is null then
     raise exception using errcode = '22023', message = 'Die Buchungskennung fehlt.';

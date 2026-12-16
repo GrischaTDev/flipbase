@@ -10,7 +10,7 @@ import {
 } from '../models/vinted-messaging-response';
 import { MarketplaceApiError } from './marketplace-api.service';
 
-function resultOf(response: { data: unknown; error: { code?: string } | null }) {
+function resultOf(response: { data: unknown; error: { code?: string } | null; status?: number }) {
   if (response.error)
     throw new MarketplaceApiError(
       response.error.code === '42501'
@@ -18,6 +18,7 @@ function resultOf(response: { data: unknown; error: { code?: string } | null }) 
         : response.error.code === 'PGRST202'
           ? 'unavailable'
           : 'request_failed',
+      { code: response.error.code, status: response.status },
     );
   return response.data;
 }
@@ -87,28 +88,6 @@ export class VintedMessagingApiService {
         await this.client.rpc('marketplace_read_message_permission', {
           p_workspace_id: scope.workspaceId,
           p_connection_id: scope.connectionId,
-        }),
-      ),
-    );
-  }
-  async approveCloud(scope: AccountScope, externalAccountId: string) {
-    return parseMarketplaceMessagePermission(
-      resultOf(
-        await this.client.rpc('marketplace_approve_cloud_messages', {
-          p_workspace_id: scope.workspaceId,
-          p_connection_id: scope.connectionId,
-          p_expected_external_account_id: externalAccountId,
-        }),
-      ),
-    );
-  }
-  async revokeCloud(scope: AccountScope, authorizationVersion: number) {
-    return parseMarketplaceMessagePermission(
-      resultOf(
-        await this.client.rpc('marketplace_revoke_cloud_messages', {
-          p_workspace_id: scope.workspaceId,
-          p_connection_id: scope.connectionId,
-          p_authorization_version: authorizationVersion,
         }),
       ),
     );

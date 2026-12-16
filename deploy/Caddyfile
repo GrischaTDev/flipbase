@@ -4,16 +4,10 @@
 # Die API-Pfade sind oeffentlich: Sie sind durch Schluessel und RLS geschuetzt
 # und werden von der Anwendung im Browser aufgerufen.
 #
-# Alles uebrige ist Supabase Studio - die Datenbank-Verwaltung. Davor sitzt
-# Authelia mit Anmeldeseite und zweitem Faktor.
+# Eine Verwaltungsoberflaeche (Supabase Studio) gibt es nicht. Alle anderen
+# Pfade enden mit 404.
 # ---------------------------------------------------------------------------
 {$PROXY_DOMAIN} {
-	# Der administrative Supabase-MCP bleibt intern.
-	@supabase_mcp path /mcp /mcp/* /api/mcp /api/mcp/*
-	handle @supabase_mcp {
-		respond 404
-	}
-
 	@supabase_api path /auth/v1/* /rest/v1/* /graphql/v1 /realtime/v1/* /storage/v1/* /functions/v1/* /sso/*
 	@ai_metadata path /.well-known/oauth-protected-resource/functions/v1/ai-connection
 	handle @ai_metadata {
@@ -69,6 +63,15 @@
 	handle @oauth_other {
 		respond 404
 	}
+	@cloud_billing path /functions/v1/cloud-billing /functions/v1/cloud-billing/portal /functions/v1/cloud-billing/cancel /functions/v1/cloud-billing/withdraw /functions/v1/cloud-billing/partners
+	handle @cloud_billing {
+		request_body {
+			max_size 256KB
+		}
+		reverse_proxy flipbase-push-gateway:4177 {
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
 	@push_requests path /functions/v1/push-settings /functions/v1/push-settings/* /functions/v1/push-revoke /functions/v1/push-revoke/*
 	handle @push_requests {
 		request_body {
@@ -79,7 +82,16 @@
 			header_up X-Forwarded-For {remote_host}
 		}
 	}
-	@beta_requests path /functions/v1/beta-application /functions/v1/beta-register
+	@provider_interface_probe path /functions/v1/provider-interface-probe
+	handle @provider_interface_probe {
+		request_body {
+			max_size 4KB
+		}
+		reverse_proxy flipbase-push-gateway:4177 {
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
+	@beta_requests path /functions/v1/beta-application /functions/v1/beta-register /functions/v1/team-invite
 	handle @beta_requests {
 		request_body {
 			max_size 4KB
@@ -92,30 +104,12 @@
 	}
 
 	handle {
-		forward_auth authelia:9091 {
-			uri /api/authz/forward-auth
-			copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
-		}
-
-		reverse_proxy studio:3000
+		respond 404
 	}
 
 	# Kurze Anfangslaufzeit; Subdomains und Preload werden nicht pauschal gebunden.
-	# Erst beim Senden setzen, damit auch Authelia-Ablehnungen den Header behalten.
+	# Erst beim Senden setzen, damit auch 404-Antworten den Header behalten.
 	header >Strict-Transport-Security "max-age=300"
-	header -server
-}
-
-# ---------------------------------------------------------------------------
-# auth.flipbase.de - die Anmeldeseite selbst.
-# Muss ohne vorgelagerte Pruefung erreichbar sein, sonst koennte sich
-# niemand anmelden.
-# ---------------------------------------------------------------------------
-auth.flipbase.de {
-	reverse_proxy authelia:9091
-
-	header >Strict-Transport-Security "max-age=300"
-	header X-Robots-Tag "noindex, nofollow"
 	header -server
 }
 

@@ -17,15 +17,15 @@ import {
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { LucideCheck, LucideDynamicIcon, LucidePlus, LucideX } from '@lucide/angular';
-import { Brand } from '../../../core/models/product-category.models';
-import { BrandService } from '../../../core/services/brand.service';
+import type { BrandPickerSource } from '../../../core/models/brand-picker-source';
+import type { Brand } from '../../../core/models/product-category.models';
 
 const VIEWPORT_MARGIN = 8;
 const PANEL_GAP = 6;
 
 let nextBrandPickerId = 0;
 
-/** Auswahl einer Marke des Workspace; unbekannte Marken lassen sich direkt anlegen. */
+/** Auswahl einer Marke des Kontos; unbekannte Marken lassen sich direkt anlegen. */
 @Component({
   selector: 'app-brand-picker',
   imports: [LucideDynamicIcon, FormFieldComponent],
@@ -46,7 +46,7 @@ let nextBrandPickerId = 0;
   },
 })
 export class BrandPickerComponent implements ControlValueAccessor {
-  protected readonly brandService = inject(BrandService);
+  readonly source = input.required<BrandPickerSource>();
   private readonly elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
@@ -73,10 +73,10 @@ export class BrandPickerComponent implements ControlValueAccessor {
 
   readonly fieldId = computed(() => this.id() || `brand-picker-${this.instanceId}`);
   readonly listboxId = computed(() => `${this.fieldId()}-listbox`);
-  readonly matches = computed(() => this.brandService.search(this.query()));
+  readonly matches = computed(() => this.source().search(this.query()));
   readonly trimmedQuery = computed(() => this.query().trim());
   readonly canCreate = computed(
-    () => !!this.trimmedQuery() && !this.brandService.findByName(this.trimmedQuery()),
+    () => !!this.trimmedQuery() && !this.source().findByName(this.trimmedQuery()),
   );
   readonly optionCount = computed(() => this.matches().length + (this.canCreate() ? 1 : 0));
   readonly createIndex = computed(() => (this.canCreate() ? this.matches().length : -1));
@@ -97,7 +97,17 @@ export class BrandPickerComponent implements ControlValueAccessor {
   private valueToken = 0;
 
   constructor() {
+    let previousSource: BrandPickerSource | undefined;
     effect(() => {
+      const source = this.source();
+      if (previousSource && previousSource !== source) {
+        untracked(() => {
+          this.close();
+          this.creating.set(false);
+          this.writeValue(this.value());
+        });
+      }
+      previousSource = source;
       const suggestion = this.suggestion()?.trim();
       if (suggestion) untracked(() => void this.applySuggestion(suggestion));
     });
@@ -122,13 +132,15 @@ export class BrandPickerComponent implements ControlValueAccessor {
       this.query.set('');
       return;
     }
-    const known = this.brandService.findById(id);
+    const source = this.source();
+    const known = source.findById(id);
     if (known) {
       this.query.set(known.name);
       return;
     }
-    void this.brandService.ensureLoaded().then(() => {
-      if (token === this.valueToken) this.query.set(this.brandService.findById(id)?.name ?? '');
+    void source.ensureLoaded().then(() => {
+      if (!this.destroyRef.destroyed && token === this.valueToken && this.source() === source)
+        this.query.set(source.findById(id)?.name ?? '');
     });
   }
 
@@ -146,7 +158,7 @@ export class BrandPickerComponent implements ControlValueAccessor {
   }
 
   onFocus(): void {
-    void this.brandService.ensureLoaded();
+    void this.source().ensureLoaded();
   }
 
   onInput(event: Event): void {
@@ -162,7 +174,7 @@ export class BrandPickerComponent implements ControlValueAccessor {
 
   openList(): void {
     if (this.isDisabled()) return;
-    void this.brandService.ensureLoaded();
+    void this.source().ensureLoaded();
     if (!this.isOpen()) {
       this.isOpen.set(true);
       afterNextRender(() => this.positionPanel(), { injector: this.injector });
@@ -191,8 +203,12 @@ export class BrandPickerComponent implements ControlValueAccessor {
     if (!name || this.creating()) return;
     this.creating.set(true);
     this.createError.set(null);
-    const result = await this.brandService.create(name);
+    const source = this.source();
+    const token = this.valueToken;
+    const result = await source.create(name);
+    if (this.destroyRef.destroyed || source !== this.source()) return;
     this.creating.set(false);
+    if (token !== this.valueToken || name !== this.trimmedQuery()) return;
     if (result.error || !result.data) {
       this.createError.set(result.error?.message ?? 'Die Marke konnte nicht angelegt werden.');
       this.close();
@@ -222,7 +238,7 @@ export class BrandPickerComponent implements ControlValueAccessor {
   }
 
   retryLoad(): void {
-    void this.brandService.reload();
+    void this.source().reload();
   }
 
   onKeydown(event: KeyboardEvent): void {
@@ -267,9 +283,17 @@ export class BrandPickerComponent implements ControlValueAccessor {
 
   private async applySuggestion(suggestion: string): Promise<void> {
     if (this.value() || this.query().trim()) return;
-    await this.brandService.ensureLoaded();
-    if (this.value() || this.query().trim()) return;
-    const match = this.brandService.findByName(suggestion);
+    const source = this.source();
+    await source.ensureLoaded();
+    if (
+      this.destroyRef.destroyed ||
+      source !== this.source() ||
+      suggestion !== this.suggestion()?.trim() ||
+      this.value() ||
+      this.query().trim()
+    )
+      return;
+    const match = source.findByName(suggestion);
     if (match) this.choose(match);
     else this.query.set(suggestion);
   }

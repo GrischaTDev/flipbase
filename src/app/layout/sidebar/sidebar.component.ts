@@ -10,7 +10,7 @@ import {
   signal,
 } from '@angular/core';
 import { NgOptimizedImage, NgTemplateOutlet } from '@angular/common';
-import { NavigationEnd, Router, RouterLink } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -31,6 +31,7 @@ import {
   LucideBarChart3 as BarChart3,
   LucideReceipt as Receipt,
   LucideSettings as Settings,
+  LucideArrowUpRight,
   LucideX as X,
   LucideTruck as Truck,
   LucideSmartphone as Smartphone,
@@ -39,16 +40,20 @@ import {
   LucideUsers as Users,
   LucideBot as Bot,
   LucideLightbulb as Lightbulb,
+  LucideWallet,
+  LucideWrench,
   LucideChevronRight as ChevronRight,
   LucideArrowLeft as ArrowLeft,
   LucideUserPlus as UserPlus,
   LucideHardDrive as HardDrive,
+  LucidePlug as Plug,
   LucideActivity as Activity,
 } from '@lucide/angular';
 import type { LucideIconInput } from '@lucide/angular';
 import type { SubNavigationItem } from '../../core/config/platform-admin-navigation';
 import {
-  PLATFORM_ADMIN_SIDEBAR_NAVIGATION,
+  ADMIN_NAVIGATION_GROUPS,
+  ADMIN_OVERVIEW,
   isPlatformAdminRoute,
 } from '../../core/config/platform-admin-navigation';
 import {
@@ -58,18 +63,21 @@ import {
   SETTINGS_NAVIGATION,
   MASTER_DATA_NAVIGATION,
   WORKSPACE_NAVIGATION_GROUPS,
-  isIdeasRoute,
+  isNavigationGroupActive,
   isNavigationChildActive,
   isNavigationItemActive,
 } from '../../core/config/workspace-navigation';
 import type {
+  WorkspaceNavigationGroup,
   WorkspaceNavigationIcon,
   WorkspaceNavigationItem,
 } from '../../core/config/workspace-navigation';
 import { MarketplaceSettingsService } from '../../core/services/marketplace-settings.service';
 import { PlatformOperatorService } from '../../core/services/platform-operator.service';
 import { PwaService } from '../../core/services/pwa.service';
+import { PremiumEffectComponent } from '../../shared/components/premium-effect/premium-effect.component';
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
+import { VintedInboxUnreadCountStore } from '../../features/marketplaces/services/vinted-inbox-unread-count.store';
 import { MarketplacePlatformIdentityComponent } from '../../shared/components/marketplace-platform-identity/marketplace-platform-identity.component';
 import { marketplacePlatformAppearance } from '../../shared/models/marketplace-platform';
 import {
@@ -88,7 +96,11 @@ import {
   isKleinanzeigenNavigationActive,
   isKleinanzeigenWorkspaceRoute,
 } from '../../core/config/kleinanzeigen-workspace-navigation';
+import { WorkspaceService } from '../../core/services/workspace.service';
+import { isMemberPage, memberHome } from '../../core/config/member-pages';
+import { isAccountantPage } from '../../core/config/accountant-pages';
 
+import { ButtonComponent } from '../../shared/components/button/button.component';
 const NAVIGATION_ICONS: Record<WorkspaceNavigationIcon, LucideIconInput> = {
   dashboard: House,
   database: Database,
@@ -112,13 +124,17 @@ const NAVIGATION_ICONS: Record<WorkspaceNavigationIcon, LucideIconInput> = {
   shieldCheck: ShieldCheck,
   userPlus: UserPlus,
   hardDrive: HardDrive,
+  plug: Plug,
   activity: Activity,
 };
 
 @Component({
   selector: 'app-sidebar',
   imports: [
+    ButtonComponent,
     RouterLink,
+    RouterLinkActive,
+    PremiumEffectComponent,
     TranslatePipe,
     LucideDynamicIcon,
     NgOptimizedImage,
@@ -127,6 +143,7 @@ const NAVIGATION_ICONS: Record<WorkspaceNavigationIcon, LucideIconInput> = {
     MarketplacePlatformIdentityComponent,
   ],
   templateUrl: './sidebar.component.html',
+  styleUrl: './sidebar.component.scss',
   host: { class: 'contents' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -141,12 +158,15 @@ export class SidebarComponent {
   );
   private readonly operatorService = inject(PlatformOperatorService);
   private readonly marketplaceSettingsService = inject(MarketplaceSettingsService);
+  private readonly workspace = inject(WorkspaceService);
 
   readonly isOpen = input<boolean>(false);
   readonly closed = output<void>();
   readonly closeIcon = X;
   readonly smartphoneIcon = Smartphone;
   readonly ideasIcon = Lightbulb;
+  readonly financesIcon = LucideWallet;
+  readonly toolsIcon = LucideWrench;
   readonly chevronIcon = ChevronRight;
   readonly backIcon = ArrowLeft;
   readonly vintedContext = computed(() => isVintedWorkspaceRoute(this.currentUrl()));
@@ -162,67 +182,115 @@ export class SidebarComponent {
   readonly replacedNavigationContext = computed(
     () => this.marketplaceContext() || this.adminContext(),
   );
-  readonly adminNavigation = PLATFORM_ADMIN_SIDEBAR_NAVIGATION;
-  readonly kleinanzeigenNavigation = KLEINANZEIGEN_WORKSPACE_NAVIGATION;
-  readonly ebayNavigation = EBAY_WORKSPACE_NAVIGATION;
-  readonly vintedMainLinks = VINTED_WORKSPACE_MAIN_LINKS;
+  readonly adminOverview = ADMIN_OVERVIEW;
+  readonly adminNavigationGroups = ADMIN_NAVIGATION_GROUPS;
+  readonly kleinanzeigenNavigation = computed(() =>
+    KLEINANZEIGEN_WORKSPACE_NAVIGATION.filter(
+      (item) => !this.isMember() || isMemberPage(item.path, this.workspace.permissions()),
+    ),
+  );
+  readonly ebayNavigation = computed(() =>
+    EBAY_WORKSPACE_NAVIGATION.filter(
+      (item) => !this.isMember() || isMemberPage(item.path, this.workspace.permissions()),
+    ),
+  );
+  readonly vintedMainLinks = computed(() =>
+    this.isMember()
+      ? VINTED_WORKSPACE_MAIN_LINKS.filter((link) => link.path.endsWith('/media'))
+      : VINTED_WORKSPACE_MAIN_LINKS,
+  );
   readonly vintedNavigationGroups = VINTED_WORKSPACE_NAVIGATION_GROUPS;
+  readonly vintedInboxPath = '/marketplaces/vinted/messages';
+  private readonly vintedInboxUnread = inject(VintedInboxUnreadCountStore);
+  readonly vintedInboxUnreadLabel = computed(() => {
+    const count = this.vintedInboxUnread.count();
+    return count > 99 ? '99+' : count > 0 ? String(count) : null;
+  });
   readonly pwaService = inject(PwaService);
 
   // Der Punkt bleibt verborgen, solange die bestehende Operator-Prüfung kein Ja liefert.
   readonly isOperator = this.operatorService.operator;
   readonly dashboardItem = DASHBOARD_NAVIGATION;
   readonly shop = inject(WorkspaceShopService);
+  readonly isMember = computed(() => this.workspace.currentRole() === 'member');
+  readonly home = computed(() => {
+    if (!this.isMember()) return '/dashboard';
+    return this.marketplaceContext()
+      ? '/settings/notifications'
+      : memberHome(this.workspace.permissions());
+  });
+  readonly canSubscribe = computed(() => this.workspace.currentRole() === 'owner');
+  readonly isAccountant = computed(() => this.workspace.currentRole() === 'accountant');
   readonly navigationGroups = computed(() => {
     const settings = this.marketplaceSettingsService.settings();
-
-    return WORKSPACE_NAVIGATION_GROUPS.map((group) => {
-      if (group.id === 'merchandise' && !this.shop.active())
-        return { ...group, items: group.items.filter((item) => item.path !== '/catalog') };
-      if (group.id !== 'marketplaces' && group.id !== 'tools') {
-        return group;
-      }
-
-      const activeItems = group.items.filter((item) => {
-        if (item.path === '/marketplaces/vinted') {
-          return settings.vinted;
-        }
-        if (item.path === '/vinted-bot') {
-          return settings.vinted;
-        }
-        if (item.path === '/marketplaces/ebay') {
-          return settings.ebay;
-        }
-        if (item.path === '/marketplaces/kleinanzeigen') {
-          return settings.kleinanzeigen;
-        }
-        return true;
-      });
-
-      return {
+    if (this.isMember())
+      return WORKSPACE_NAVIGATION_GROUPS.map((group) => ({
         ...group,
-        items: activeItems,
-      };
-    }).filter((group) => group.items.length > 0);
+        items: group.items.filter((item) => isMemberPage(item.path, this.workspace.permissions())),
+      })).filter((group) => group.items.length > 0);
+    if (this.isAccountant())
+      return WORKSPACE_NAVIGATION_GROUPS.map((group) => ({
+        ...group,
+        items: group.items.filter((item) => isAccountantPage(item.path)),
+      })).filter((group) => group.items.length > 0);
+
+    return WORKSPACE_NAVIGATION_GROUPS.filter(
+      (group) => group.id !== 'tools' && group.id !== 'finances',
+    )
+      .map((group) => {
+        if (group.id === 'merchandise' && !this.shop.active())
+          return { ...group, items: group.items.filter((item) => item.path !== '/catalog') };
+        if (group.id !== 'marketplaces') {
+          return group;
+        }
+
+        const activeItems = group.items.filter((item) => {
+          if (item.path === '/marketplaces/vinted') {
+            return settings.vinted;
+          }
+          if (item.path === '/marketplaces/ebay') {
+            return settings.ebay;
+          }
+          if (item.path === '/marketplaces/kleinanzeigen') {
+            return settings.kleinanzeigen;
+          }
+          return true;
+        });
+
+        return {
+          ...group,
+          items: activeItems,
+        };
+      })
+      .filter((group) => group.items.length > 0);
   });
+  readonly financesGroup = WORKSPACE_NAVIGATION_GROUPS.find((group) => group.id === 'finances');
+  readonly toolsGroup = WORKSPACE_NAVIGATION_GROUPS.find((group) => group.id === 'tools');
   readonly ideasGroup = IDEAS_NAVIGATION;
   readonly masterDataItem = MASTER_DATA_NAVIGATION;
+  readonly plansIcon = LucideArrowUpRight;
   readonly settingsItem = SETTINGS_NAVIGATION;
   readonly operatorItem = OPERATOR_NAVIGATION;
-  readonly ideasExpanded = signal(isIdeasRoute(this.router.url));
-  readonly ideasActive = computed(() => isIdeasRoute(this.currentUrl()));
+  readonly expandedGroups = signal<Record<string, boolean>>({});
 
   constructor() {
     void this.operatorService.isOperator();
     effect(() => {
-      // Nur URL-Wechsel öffnen automatisch. Ein manuelles Zuklappen auf einer
-      // Ideen-Seite darf sich nicht durch die nächste Darstellung zurücksetzen.
-      if (isIdeasRoute(this.currentUrl())) this.ideasExpanded.set(true);
+      // Nur ein Seitenwechsel öffnet den aktiven Bereich wieder.
+      const url = this.currentUrl();
+      const active = [this.financesGroup, this.toolsGroup, this.ideasGroup].find(
+        (group) => group && isNavigationGroupActive(group, url),
+      );
+      if (active) this.expandedGroups.update((groups) => ({ ...groups, [active.id]: true }));
     });
   }
 
-  toggleIdeas(): void {
-    this.ideasExpanded.update((expanded) => !expanded);
+  toggleGroup(id: string): void {
+    this.expandedGroups.update((groups) => ({ ...groups, [id]: !groups[id] }));
+  }
+
+  isGroupActive(group: WorkspaceNavigationGroup): boolean {
+    return isNavigationGroupActive(group, this.currentUrl());
   }
 
   isItemActive(item: WorkspaceNavigationItem): boolean {

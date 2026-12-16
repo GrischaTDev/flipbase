@@ -8,7 +8,8 @@ const service = createClient(
   {
     auth: { persistSession: false, autoRefreshToken: false },
     global: {
-      fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(10_000) }),
+      fetch: (input: RequestInfo | URL, init?: RequestInit) =>
+        fetch(input, { ...init, signal: AbortSignal.timeout(10_000) }),
     },
   },
 );
@@ -154,10 +155,15 @@ Deno.serve(
         input.action === 'favorites_state'
           ? await service.rpc('marketplace_local_favorites_state', scope)
           : input.action === 'favorites_import'
-            ? await service.rpc('marketplace_import_local_favorites', {
-                ...scope,
-                p_events: input.events,
-              })
+            ? await service.rpc(
+                input.notificationOnly
+                  ? 'marketplace_import_local_native_favorites'
+                  : 'marketplace_import_local_favorites',
+                {
+                  ...scope,
+                  p_events: input.events,
+                },
+              )
             : input.action === 'favorite_claim'
               ? await service.rpc('marketplace_local_favorite_claim', {
                   ...scope,

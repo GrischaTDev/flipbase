@@ -1,0 +1,265 @@
+// Gemeinsamer Premium-Effekt. Farben je Ton stehen in flipbase-premium-effect.css.
+:host {
+  border-radius: inherit;
+  --art-width: min(48%, 155px);
+  --grid-step: 8px;
+  --rise-from: 84px;
+  --rise-to: -13px;
+  --fall-from: -17px;
+  --fall-to: 88px;
+}
+:host([data-size='compact']) {
+  --art-width: min(44%, 120px);
+  --grid-step: 6px;
+  --rise-from: 50px;
+  --rise-to: -10px;
+  --fall-from: -10px;
+  --fall-to: 50px;
+}
+
+i,
+.star::before {
+  position: absolute;
+}
+
+// Die Spur hat eine eigene Höhe. Alle übrigen Formen sind quadratisch.
+i:not(.grain) {
+  aspect-ratio: 1;
+}
+
+// Nur die Maske selbst braucht den Browserpräfix, nicht jeder einzelne Verlauf.
+span,
+.grain {
+  mask: var(--fade, none);
+}
+.premium-sparkles {
+  --fade: linear-gradient(90deg, rgb(0 0 0 / 20%), rgb(0 0 0 / 67%) 42%, black 70%);
+  contain: strict;
+  opacity: var(--sparkle-opacity);
+}
+// Das kompakte Format begrenzt auch die Funken auf den rechten Rand.
+.premium-art,
+.premium-sparkles.compact {
+  left: auto;
+  width: var(--art-width);
+}
+.premium-sparkles.compact {
+  --fade: linear-gradient(90deg, transparent, black 32% 96%, transparent);
+}
+
+.orbit {
+  border: 1px solid var(--stroke);
+  border-radius: 42%;
+  opacity: var(--ring-opacity);
+  transform: rotate(-30deg);
+  right: -45px;
+  top: -30px;
+  width: 144px;
+}
+.o2 {
+  width: 168px;
+  right: -58px;
+  top: -40px;
+}
+.o3 {
+  width: 193px;
+  right: -70px;
+  top: -52px;
+}
+// In Zeilenhöhe blendet die ganze Ringfläche nach links aus, nicht nur das Raster.
+.premium-art.compact {
+  --fade: linear-gradient(90deg, transparent, black);
+}
+.compact .orbit {
+  border-radius: 38%;
+  transform: rotate(32deg);
+  right: -17px;
+  top: -32px;
+  width: 88px;
+}
+.compact .o2 {
+  right: -33px;
+  top: -44px;
+  width: 118px;
+}
+.grain {
+  inset: 0;
+  background: radial-gradient(var(--stroke) 0.65px, transparent 1px) 0 0 / var(--grid-step)
+    var(--grid-step);
+  opacity: var(--grain-opacity);
+  --fade: linear-gradient(90deg, transparent, black 85%);
+}
+
+.compact .grain {
+  --fade: none;
+}
+
+.premium-sparkle {
+  top: var(--rest);
+  width: 3px;
+  border-radius: 50%;
+  background: var(--dust);
+  box-shadow: 0 0 0 0.5px var(--glint-rim);
+  opacity: 0.95;
+}
+.seed,
+.diamond {
+  width: 4px;
+  background: var(--light);
+  box-shadow:
+    0 0 0 0.75px var(--glint-rim),
+    0 0 5px var(--beam);
+}
+.diamond {
+  border-radius: 1px;
+  rotate: 36deg;
+}
+.trail {
+  width: 2px;
+  height: 11px;
+  border-radius: 80%;
+  background: linear-gradient(180deg, transparent, var(--spark) 50%, var(--light) 94%);
+  rotate: -9deg;
+  box-shadow: 0 1px 5px var(--glint-rim);
+}
+.star {
+  width: 10px;
+  background: transparent;
+  box-shadow: none;
+  filter: drop-shadow(0 0 1px var(--glint-rim)) drop-shadow(0 0 3px var(--beam));
+}
+.star::before {
+  content: '';
+  inset: 0;
+  background: var(--light);
+  clip-path: polygon(50% 0, 61% 36%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+
+.radar-rings,
+.radar-sweep {
+  top: calc(50% - 112px);
+  left: calc(68% - 112px);
+  width: 224px;
+  border-radius: 50%;
+}
+.radar-rings {
+  background: repeating-radial-gradient(
+    circle,
+    transparent 0 24px,
+    color-mix(in srgb, var(--stroke) 32%, transparent) 25px 26px,
+    transparent 27px 48px
+  );
+  opacity: 0.6;
+}
+.radar-sweep {
+  background: conic-gradient(
+    transparent 280deg,
+    color-mix(in srgb, var(--acc) 6%, transparent) 290deg,
+    color-mix(in srgb, var(--acc) 42%, transparent) 359deg,
+    transparent
+  );
+  transform: rotate(38deg);
+}
+.radar-ping {
+  width: 5px;
+  border: 1px solid var(--glint-rim);
+  border-radius: 50%;
+  background: var(--light);
+  box-shadow: 0 0 6px var(--beam);
+}
+.near {
+  top: 28%;
+  left: 58%;
+}
+.far {
+  top: 70%;
+  left: 82%;
+}
+
+@keyframes sweep {
+  to {
+    transform: rotate(398deg);
+  }
+}
+@keyframes ping {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.75);
+  }
+  25%,
+  45% {
+    opacity: 0.95;
+    transform: scale(1.15);
+  }
+}
+@keyframes fall {
+  0% {
+    transform: translate3d(0, var(--fall-from), 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  82% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(var(--drift), var(--fall-to), 0);
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  0% {
+    transform: translate3d(0, var(--rise-from), 0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  77% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(var(--drift), var(--rise-to), 0);
+    opacity: 0;
+  }
+}
+@keyframes glint {
+  0% {
+    transform: translate3d(0, var(--rise-from), 0) scale(0.5);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.78;
+  }
+  58% {
+    transform: translate3d(var(--drift), calc(var(--rise-from) * 0.33), 0) scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--drift), var(--rise-to), 0) scale(0.65);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .premium-sparkle {
+    top: 0;
+    animation: rise var(--cycle) linear var(--phase) infinite;
+  }
+  .falling > i {
+    animation-name: fall;
+  }
+  .glints .star {
+    animation-name: glint;
+  }
+  .radar-sweep {
+    animation: sweep 12s linear infinite;
+  }
+  .radar-ping {
+    animation: ping 6s ease-in-out infinite;
+  }
+  .far {
+    animation-delay: -3s;
+  }
+}

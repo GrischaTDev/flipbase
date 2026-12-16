@@ -78,7 +78,11 @@ where e.kind<>'publication' or (
     select 1 from public.marketplace_connections draft_account
     where draft_account.workspace_id=e.workspace_id and draft_account.id=e.connection_id
       and draft_account.marketplace='vinted'
-  )) and coalesce((
+  )) and not exists (
+    select 1 from public.marketplace_reposted_account_entries reposted
+    where reposted.workspace_id=e.workspace_id and reposted.connection_id=e.connection_id
+      and reposted.entry_id=e.id
+  ) and coalesce((
   select sale.body->>'saleState'='relisted'
     and sale.body->>'saleStateAt' is not null and sale.sort_at>'1970-01-01T00:00:00Z'::timestamptz
     and e.observed_at>=sale.sort_at
@@ -94,7 +98,7 @@ where e.kind<>'publication' or (
     and sale.sort_at<='1970-01-01T00:00:00Z'::timestamptz) desc,
     sale.sort_at desc,sale.id desc limit 1
 ),true));
-comment on view public.marketplace_visible_account_entries is 'RLS-geschützte Kontolesekopie ohne verkaufte oder noch nicht wieder eingestellte stornierte Artikel im Kleiderschrank; Verkaufshistorie bleibt erhalten.';
+comment on view public.marketplace_visible_account_entries is 'RLS-geschützte Kontolesekopie ohne verkaufte, noch nicht wieder eingestellte stornierte oder aus gesperrten Konten neu eingestellte Artikel im Kleiderschrank; Verkaufshistorie bleibt erhalten.';
 revoke all on public.marketplace_visible_account_entries from public,anon,authenticated;
 grant select on public.marketplace_visible_account_entries to authenticated,service_role;
 

@@ -45,7 +45,6 @@ function pageFixture(missingForm = false) {
     addLocatorHandler: async () => undefined,
     removeLocatorHandler: async () => undefined,
     locator: control,
-    getByRole: () => control('submit'),
   } as unknown as Page;
   return { page, actions };
 }

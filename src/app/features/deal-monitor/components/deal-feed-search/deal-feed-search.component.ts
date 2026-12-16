@@ -10,7 +10,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { LucideDynamicIcon, LucideRotateCcw, LucideSlidersHorizontal } from '@lucide/angular';
+import { LucideRotateCcw, LucideSlidersHorizontal } from '@lucide/angular';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { CustomSearchInputComponent } from '../../../../shared/components/custom-search-input/custom-search-input.component';
@@ -56,7 +56,6 @@ function normalizePrice(value: unknown): number | null {
     DealCardComponent,
     DealDetailModalComponent,
     FormFieldComponent,
-    LucideDynamicIcon,
     NumberInputComponent,
   ],
   templateUrl: './deal-feed-search.component.html',

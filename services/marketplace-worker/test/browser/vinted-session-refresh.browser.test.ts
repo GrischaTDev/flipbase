@@ -36,7 +36,7 @@ test('a conversation removed between inbox and detail GET does not fail other me
             : {
                 items: [],
                 conversations:
-                  path === '/api/v2/inbox'
+                  path === '/messaging/main/inbox'
                     ? (++inboxReads === 1 ? [700, 701] : [701]).map((id) => ({ id, unread: false }))
                     : [],
                 user_feedbacks: [],
@@ -92,7 +92,7 @@ test('distinguishes HTTP, content type, JSON and conversation shape failures wit
             ? { user: { id: 123, login: 'fixture' } }
             : {
                 items: [],
-                conversations: path === '/api/v2/inbox' ? [{ id: 700, unread: false }] : [],
+                conversations: path === '/messaging/main/inbox' ? [{ id: 700, unread: false }] : [],
                 user_feedbacks: [],
                 pagination: { total_pages: 1 },
               };

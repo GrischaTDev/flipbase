@@ -54,7 +54,6 @@
       data-purchase-list
       ariaLabel="Einkäufe"
       [searchValue]="searchQuery()"
-      searchPlaceholder="Suchen und filtern …"
       searchAriaLabel="Einkäufe durchsuchen"
       [columns]="tablePrefs().columns"
       [sortOptions]="purchasesTableConfig.sortOptions"
@@ -94,7 +93,6 @@
       <app-custom-select
         table-filters
         variant="toolbar"
-        widthClass="w-full max-w-48"
         ariaLabel="Nach Verkäufer filtern"
         [options]="sellerSelectOptions()"
         [value]="sellerId()"
@@ -102,7 +100,7 @@
       />
 
       <app-button
-        table-filters
+        table-actions
         data-purchase-view="profitability"
         size="slim"
         [variant]="activeView() === 'profitability' ? 'primary' : 'secondary'"
@@ -321,7 +319,7 @@
                           row.profitability?.revenue !== undefined
                         ) {
                           {{
-                            row.profitability?.revenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
+                            row.profitability.revenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
                           }}
                         } @else {
                           <span class="text-fb-text-muted">{{

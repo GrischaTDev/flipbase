@@ -5,14 +5,15 @@ test('keeps a purchase identifiable by seller, source and description after reop
   page,
   workspace,
 }) => {
-  const { error } = await workspace.client.from('sources').insert({
-    workspace_id: workspace.id,
-    name: 'Vinted',
-    type: 'online_marketplace',
-    is_active: true,
-    is_default: false,
-  });
-  expect(error).toBeNull();
+  // Die Registrierung legt die Bezugsquelle bereits für das neue Testkonto an.
+  const source = await workspace.client
+    .from('sources')
+    .select('id')
+    .eq('workspace_id', workspace.id)
+    .eq('name', 'Vinted')
+    .eq('is_active', true)
+    .single();
+  expect(source.error).toBeNull();
   const { error: sellerError } = await workspace.client.from('suppliers').insert({
     workspace_id: workspace.id,
     name: 'Vintage Lea',

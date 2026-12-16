@@ -1,18 +1,18 @@
 import { Pipe, PipeTransform } from '@angular/core';
-import type { ItemCondition } from '../../core/models/flipbase.models';
-
-const ITEM_CONDITION_LABELS: Record<ItemCondition, string> = {
-  new: 'Neu',
-  like_new: 'Wie neu',
-  very_good: 'Sehr gut',
-  used: 'Gebraucht',
-  heavily_used: 'Stark gebraucht',
-  defective: 'Defekt / Ersatzteil',
-};
+import { PRODUCT_CONDITIONS } from '../../core/config/product-conditions';
 
 @Pipe({ name: 'itemConditionLabel' })
 export class ItemConditionLabelPipe implements PipeTransform {
-  transform(value: ItemCondition | null | undefined): string {
-    return value === null || value === undefined ? '' : ITEM_CONDITION_LABELS[value];
+  transform(value: string | null | undefined, format: 'default' | 'label' = 'default'): string {
+    if (format === 'label') {
+      if (!value) return 'Gebraucht';
+      if (value === 'new') return 'Neu (OVP)';
+      if (value === 'defective') return 'Defekt';
+    }
+    if (!value) return '';
+    // Ältere Belege können schon eine ausgeschriebene Zustandsangabe enthalten.
+    if (value === 'good') return 'Gut';
+    if (value === 'acceptable') return 'Akzeptabel';
+    return PRODUCT_CONDITIONS.find((condition) => condition.value === value)?.label ?? value;
   }
 }

@@ -9,6 +9,7 @@ export interface PlatformSystemHealth {
     readonly rejectedLastMinute: number;
     readonly requestBudget: number;
     readonly lastCycleError: string | null;
+    readonly vintedRateLimitedUntil?: string | null;
     readonly vintedLastSuccessAt: string | null;
   } | null;
   readonly pushWorker: {
@@ -66,6 +67,9 @@ export function feedBotStatus(health: PlatformSystemHealth, now: number): Health
   if (!bot) return NEVER;
   if (ageMs(bot.reportedAt, now) > SERVICE_STALE_AFTER_MS) return STALE;
   if (bot.lastCycleError) return { label: 'Läuft mit Hinweis', tone: 'caution' };
+  if (bot.vintedRateLimitedUntil && Date.parse(bot.vintedRateLimitedUntil) > now) {
+    return { label: 'Vinted-Anfragen pausiert', tone: 'caution' };
+  }
   return OK;
 }
 
@@ -150,6 +154,7 @@ export function parsePlatformSystemHealth(value: unknown): PlatformSystemHealth 
             rejectedLastMinute: count(bot['rejectedLastMinute']),
             requestBudget: count(bot['requestBudget']),
             lastCycleError: text(bot['lastCycleError']),
+            vintedRateLimitedUntil: text(bot['vintedRateLimitedUntil']),
             vintedLastSuccessAt: text(bot['vintedLastSuccessAt']),
           }
         : null,

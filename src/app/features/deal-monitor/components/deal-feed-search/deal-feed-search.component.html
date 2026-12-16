@@ -13,9 +13,11 @@
           @if (!state.loaded()) {
             Artikel werden geladen …
           } @else if (stale()) {
-            <span class="text-amber-700 dark:text-amber-300">Aktualisierung verzögert sich …</span>
+            <span class="text-fb-warning dark:text-fb-warning"
+              >Aktualisierung verzögert sich …</span
+            >
           } @else if (!state.covered()) {
-            <span class="text-amber-700 dark:text-amber-300"
+            <span class="text-fb-warning dark:text-fb-warning"
               >Feed startet – erste Artikel erscheinen in wenigen Sekunden …</span
             >
           } @else {
@@ -39,28 +41,26 @@
 
     <div class="flex items-center gap-2">
       @if (compact()) {
-        <button
-          type="button"
-          class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-fb-border bg-fb-surface px-2.5 py-1 text-xs font-medium text-fb-text-secondary transition-colors hover:bg-fb-surface-hover hover:text-fb-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary"
-          [attr.aria-expanded]="compactFiltersOpen()"
-          (click)="compactFiltersOpen.set(!compactFiltersOpen())"
+        <app-button
+          variant="secondary"
+          size="slim"
+          [icon]="icons.filter"
+          [ariaExpanded]="compactFiltersOpen()"
+          (clicked)="compactFiltersOpen.set(!compactFiltersOpen())"
         >
-          <svg [lucideIcon]="icons.filter" class="h-3.5 w-3.5" aria-hidden="true"></svg>
-          <span>Filtern</span>
+          Filtern
           @if (hasLiveFilters()) {
-            <span class="h-1.5 w-1.5 rounded-full bg-fb-primary" aria-hidden="true"></span>
+            <span
+              class="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-fb-primary align-middle"
+              aria-hidden="true"
+            ></span>
           }
-        </button>
+        </app-button>
       }
       @if (hasLiveFilters()) {
-        <button
-          type="button"
-          class="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-fb-text-secondary transition-colors hover:bg-fb-surface-hover hover:text-fb-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary"
-          (click)="resetLiveFilters()"
-        >
-          <svg [lucideIcon]="icons.reset" class="h-3.5 w-3.5" aria-hidden="true"></svg>
-          <span>Zurücksetzen</span>
-        </button>
+        <app-button variant="ghost" size="slim" [icon]="icons.reset" (clicked)="resetLiveFilters()">
+          Zurücksetzen
+        </app-button>
       }
     </div>
   </div>
@@ -121,6 +121,7 @@
             @for (size of sizeChoices(); track size.value) {
               @let selected = liveSizes().includes(size.value);
               <button
+                data-shared-ui-exception="filter-chip"
                 type="button"
                 [attr.aria-pressed]="selected"
                 (click)="toggleLiveSize(size.value)"
@@ -139,7 +140,7 @@
       }
 
       @if (priceBoundHint(); as hint) {
-        <p role="status" class="w-full text-xs text-amber-700 dark:text-amber-300">{{ hint }}</p>
+        <p role="status" class="w-full text-xs text-fb-warning dark:text-fb-warning">{{ hint }}</p>
       }
     </section>
   }

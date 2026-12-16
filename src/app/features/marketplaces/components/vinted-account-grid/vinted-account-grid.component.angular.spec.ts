@@ -1,4 +1,4 @@
-import { MarketplaceAccountHeaderComponent } from '../../../../shared/components/marketplace-account-header/marketplace-account-header.component';
+import { MarketplaceAccountHeaderComponent } from '../marketplace-account-header/marketplace-account-header.component';
 import '@angular/compiler';
 import { Component, computed, forwardRef, signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -21,7 +21,9 @@ import { ProductThumbnailComponent } from '../../../../shared/components/product
 import { ModalDialogDirective } from '../../../../shared/directives/modal-dialog.directive';
 import type { MarketplaceConnection } from '../../models/marketplace.models';
 import type { VintedLocalReadiness } from '../../models/vinted-local-readiness';
+import { MarketplaceApiService } from '../../services/marketplace-api.service';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
+import type { MarketplaceSyncProgress } from '../../services/marketplace-browser-test-api.service';
 import { MarketplaceCloudSetupStore } from '../../services/marketplace-cloud-setup.store';
 import { VintedAccountPreviewsStore } from '../../services/vinted-account-previews.store';
 import { VintedAccountSyncStatusStore } from '../../services/vinted-account-sync-status.store';
@@ -31,8 +33,8 @@ import { VintedLocalExtensionStore } from '../../services/vinted-local-extension
 import { VintedLocalRuntimeStore } from '../../services/vinted-local-runtime.store';
 import { createMarketplaceFixtures } from '../../testing/marketplace-fixtures';
 import { MarketplaceAccountsComponent } from '../marketplace-accounts/marketplace-accounts.component';
+import { MarketplaceSyncProgressComponent } from '../marketplace-sync-progress/marketplace-sync-progress.component';
 import { VintedFavoriteSettingsComponent } from '../vinted-favorite-settings/vinted-favorite-settings.component';
-import { VintedMessageSendSettingsComponent } from '../vinted-message-send-settings/vinted-message-send-settings.component';
 import { VintedMessageSettingsComponent } from '../vinted-message-settings/vinted-message-settings.component';
 import { VintedAccountGridComponent } from './vinted-account-grid.component';
 
@@ -65,13 +67,6 @@ Component({
   inputs: ['account'],
 })(MessageSettingsStub);
 
-class MessageSendSettingsStub {}
-Component({
-  selector: 'app-vinted-message-send-settings',
-  template: '',
-  inputs: ['account'],
-})(MessageSendSettingsStub);
-
 const account = { ...createMarketplaceFixtures().connections[0], executionMode: 'local' as const };
 const accountList = signal<readonly MarketplaceConnection[]>([account]);
 const canManage = signal(true);
@@ -88,14 +83,15 @@ const accounts = {
   loading: signal(false),
   busy: signal(false),
   error: signal(null),
-  mutationError: signal(null),
+  mutationError: signal<string | null>(null),
+  syncProgress: signal<MarketplaceSyncProgress | null>(null),
   selectedConnection: selected,
   selectConnection: vi.fn(async (connectionId: string) => {
     selected.set(
       accountList().find((connection) => connection.connectionId === connectionId) ?? null,
     );
   }),
-  syncSelectedConnection: vi.fn(),
+  syncSelectedConnection: vi.fn().mockResolvedValue(true),
   reorderConnections: vi.fn().mockResolvedValue(true),
   setPaused: vi.fn(),
 };
@@ -108,6 +104,7 @@ const local = {
   sync: vi.fn(),
   revoke: vi.fn(),
 };
+const readCapacity = vi.fn();
 const cloud = { canSetup: signal(true), busy: signal(false) };
 const accountSchedule = signal<Pick<MarketplaceSyncSchedule, 'enabled' | 'pausedReason'> | null>(
   null,
@@ -126,11 +123,15 @@ beforeAll(async () => {
   restore = await prepareMarketplaceRendering([
     {
       type: MarketplaceAccountHeaderComponent,
-      path: 'src/app/shared/components/marketplace-account-header/marketplace-account-header.component.ts',
+      path: 'src/app/features/marketplaces/components/marketplace-account-header/marketplace-account-header.component.ts',
     },
     {
       type: VintedAccountGridComponent,
       path: 'src/app/features/marketplaces/components/vinted-account-grid/vinted-account-grid.component.ts',
+    },
+    {
+      type: MarketplaceSyncProgressComponent,
+      path: 'src/app/features/marketplaces/components/marketplace-sync-progress/marketplace-sync-progress.component.ts',
     },
     ...[
       [BadgeComponent, 'badge'],
@@ -150,11 +151,15 @@ afterAll(() => restore?.());
 afterEach(() => TestBed.resetTestingModule());
 beforeEach(() => {
   vi.clearAllMocks();
+  readCapacity.mockResolvedValue({ used: 3, free: 1 });
   accountList.set([account]);
   canManage.set(true);
   workspace.set({ id: account.workspaceId });
   selected.set(null);
   accounts.busy.set(false);
+  accounts.mutationError.set(null);
+  accounts.syncProgress.set(null);
+  accounts.syncSelectedConnection.mockResolvedValue(true);
   runtime.checking.set(false);
   cloud.canSetup.set(true);
   operator.set(true);
@@ -169,6 +174,7 @@ beforeEach(() => {
     providers: [
       provideRouter([]),
       { provide: MarketplaceAccountStore, useValue: accounts },
+      { provide: MarketplaceApiService, useValue: { readCloudAccountCapacity: readCapacity } },
       { provide: PlatformOperatorService, useValue: { operator } },
       { provide: AuthService, useValue: { currentUser: signal({ id: 'user-a' }) } },
       { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
@@ -187,21 +193,17 @@ beforeEach(() => {
         MarketplaceAccountsComponent,
         VintedFavoriteSettingsComponent,
         VintedMessageSettingsComponent,
-        VintedMessageSendSettingsComponent,
       ],
     },
     add: {
-      imports: [
-        AccountManagementStub,
-        FavoriteSettingsStub,
-        MessageSettingsStub,
-        MessageSendSettingsStub,
-      ],
+      imports: [AccountManagementStub, FavoriteSettingsStub, MessageSettingsStub],
     },
   });
   TestBed.overrideComponent(VintedAccountGridComponent, {
     set: {
       templateUrl: undefined,
+      styleUrl: undefined,
+      styles: [],
       template: readFileSync(
         resolve(
           'src/app/features/marketplaces/components/vinted-account-grid/vinted-account-grid.component.html',
@@ -239,19 +241,58 @@ async function render() {
   });
   return { fixture, element: fixture.nativeElement as HTMLElement };
 }
-function primaryAction(element: HTMLElement): HTMLElement | null {
-  return element.querySelector(
-    'app-card app-button[variant="primary"] button, app-card app-button[variant="primary"] a',
-  );
+function syncButton(element: HTMLElement): HTMLButtonElement | null {
+  return element.querySelector('.row-actions button[aria-label="Synchronisieren"]');
+}
+function repairAction(element: HTMLElement): HTMLElement | null {
+  return element.querySelector('.account-status .row-control :is(button,a)');
 }
 describe('Kompakte Vinted-Konten', () => {
-  it('zeigt Beta-Nutzern den Cloud-Hinweis und behält die lokale Kontoanlage', async () => {
+  it('verlinkt für Beta-Nutzer das Cloud-Abo und behält die lokale Kontoanlage', async () => {
     operator.set(false);
     cloud.canSetup.set(false);
+    readCapacity.mockResolvedValue({ used: 0, free: 0 });
     const { element } = await render();
-    expect(element.textContent).toContain('Cloud-Konten sind in der Beta noch nicht verfügbar.');
-    expect(element.textContent).toContain('Konto hinzufügen');
-    expect(element.querySelector('app-button')?.textContent).toContain('Konto hinzufügen');
+    const offer = element.querySelector('a[href="/plans"]');
+    expect(offer?.textContent).toContain('Tarife ansehen');
+    const add = [...element.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
+      button.textContent?.includes('Konto hinzufügen'),
+    );
+    expect(add?.disabled).toBe(false);
+  });
+  it('zeigt bei fehlerhafter Cloud-Abfrage weiterhin die freien Kontoplätze', async () => {
+    readCapacity.mockRejectedValueOnce(new Error('offline'));
+    const { element } = await render();
+    const [accounts, cloud] = element.querySelectorAll('.capacity-cell');
+    expect(accounts.textContent).toContain('9 frei');
+    expect(cloud.textContent).toContain('Belegung unbekannt');
+    expect(cloud.textContent).not.toContain('0 frei');
+  });
+  it('hält die Cloud-Belegung beim Neuladen der Kontoliste ohne Flackern sichtbar', async () => {
+    const { fixture, element } = await render();
+    const cloudCell = () => element.querySelectorAll('.capacity-cell')[1];
+    expect(cloudCell().textContent).toContain('1 frei');
+    expect(readCapacity).toHaveBeenCalledTimes(1);
+
+    accountList.set([{ ...account }]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(readCapacity).toHaveBeenCalledTimes(1);
+    expect(cloudCell().textContent).toContain('1 frei');
+
+    let finish: (value: { used: number; free: number }) => void = () => undefined;
+    readCapacity.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    accountList.set([{ ...account, status: 'disconnected' }]);
+    fixture.detectChanges();
+    expect(readCapacity).toHaveBeenCalledTimes(2);
+    expect(cloudCell().textContent).toContain('1 frei');
+    expect(cloudCell().textContent).toContain('3 von 4 belegt');
+
+    finish({ used: 2, free: 2 });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(cloudCell().textContent).toContain('2 frei');
   });
   it('bietet die Registrierung eines neuen Kontos nur mit Cloud-Einrichtung an', async () => {
     const { fixture, element } = await render();
@@ -264,23 +305,33 @@ describe('Kompakte Vinted-Konten', () => {
       .componentInstance as AccountManagementStub;
     expect(management.openRegistration).toHaveBeenCalledOnce();
     expect(management.openDialog).not.toHaveBeenCalled();
+    expect(element.querySelector('app-locked-feature-badge')?.textContent).toContain('Nur Admin');
 
     fixture.destroy();
+    operator.set(false);
+    const locked = await render();
+    const lockedRegistration = [...locked.element.querySelectorAll('app-button button')].find(
+      (button) => button.textContent?.includes('Neues Konto registrieren'),
+    ) as HTMLButtonElement | undefined;
+    expect(lockedRegistration?.disabled).toBe(true);
+    expect(locked.element.querySelector('app-locked-feature-badge')?.textContent).toContain(
+      'Noch gesperrt',
+    );
+
+    locked.fixture.destroy();
     cloud.canSetup.set(false);
+    readCapacity.mockResolvedValue({ used: 0, free: 0 });
     const withoutCloud = await render();
     expect(withoutCloud.element.textContent).not.toContain('Neues Konto registrieren');
   });
   it('zeigt einen Status und eine Synchronisierungsaktion innerhalb der Karte ohne Kennzahlen oder Platzhalter', async () => {
     const { element } = await render();
-    expect(element.querySelector('app-card dl')).toBeNull();
-    expect(element.textContent).not.toContain('Bewertung noch unbekannt');
-    expect(
-      element.querySelector('app-card')?.parentElement?.querySelector(':scope > div app-button'),
-    ).toBeNull();
-    expect(primaryAction(element)?.textContent).toContain('Synchronisieren');
-    expect(element.querySelectorAll('app-card app-button[variant="primary"]')).toHaveLength(1);
-    expect(element.querySelector('app-card app-badge')?.textContent).toContain('Lokal');
-    primaryAction(element)?.click();
+    expect(element.querySelector('.account-row dl')).toBeNull();
+    expect(element.querySelector('.account-mode')?.textContent?.trim()).toBe('Lokal');
+    expect(element.querySelectorAll('.row-actions button')).toHaveLength(2);
+    expect(syncButton(element)?.textContent?.trim()).toBe('');
+    expect(element.querySelectorAll('.capacity-value')[1]?.textContent?.trim()).toBe('1 frei');
+    syncButton(element)?.click();
     await Promise.resolve();
     await Promise.resolve();
     expect(local.sync).toHaveBeenCalledOnce();
@@ -298,12 +349,12 @@ describe('Kompakte Vinted-Konten', () => {
   ] as const)('erhält die Reparaturaktion für %s innerhalb der Karte', async (state, label) => {
     readiness.update((current) => (current ? { ...current, state } : null));
     const { element } = await render();
-    expect(primaryAction(element)?.textContent).toContain(label);
-    expect(element.querySelectorAll('app-card app-button[variant="primary"]')).toHaveLength(1);
+    expect(repairAction(element)?.textContent).toContain(label);
+    expect(syncButton(element)?.disabled).toBe(true);
     if (state === 'expired')
-      expect(primaryAction(element)?.getAttribute('href')).toContain('/local-connect/');
+      expect(repairAction(element)?.getAttribute('href')).toContain('/local-connect/');
     if (state === 'login_required')
-      expect(primaryAction(element)?.getAttribute('href')).toBe('https://www.vinted.de/');
+      expect(repairAction(element)?.getAttribute('href')).toBe('https://www.vinted.de/');
   });
   it('zeigt bei einem Cloudkonto den Abrufzustand statt eines grünen Verbunden-Schilds', async () => {
     accountList.set([{ ...account, executionMode: 'cloud', status: 'connected' }]);
@@ -327,8 +378,8 @@ describe('Kompakte Vinted-Konten', () => {
   it('synchronisiert ein Cloudkonto über den bestehenden Kontostore', async () => {
     accountList.set([{ ...account, executionMode: 'cloud' }]);
     const { element } = await render();
-    expect(primaryAction(element)?.textContent).toContain('Synchronisieren');
-    primaryAction(element)?.click();
+    expect(syncButton(element)?.disabled).toBe(false);
+    syncButton(element)?.click();
     await Promise.resolve();
     await Promise.resolve();
     expect(accounts.selectConnection).toHaveBeenCalledWith(account.connectionId);
@@ -363,7 +414,7 @@ describe('Kompakte Vinted-Konten', () => {
     fixture.detectChanges();
     expect(navigate).not.toHaveBeenCalled();
     const confirmation = element.querySelector('[role="dialog"]');
-    expect(confirmation?.textContent).toContain('nicht mehr verlängert');
+    expect(confirmation?.textContent).toContain('Dein Cloud-Platz wird frei');
     const result = await axe.run(element, { rules: { 'color-contrast': { enabled: false } } });
     expect(result.violations).toEqual([]);
     dialogButton('Weiter zur lokalen Verbindung')?.click();
@@ -408,17 +459,21 @@ describe('Kompakte Vinted-Konten', () => {
   it('sortiert Karten per Tastatur ohne Griff oder Pfeilbuttons und zeigt den Cloudwechsel direkt', async () => {
     accountList.set([account, { ...account, connectionId: 'account-b', displayName: 'Konto B' }]);
     const { element, fixture } = await render();
-    expect(element.querySelectorAll('app-card')).toHaveLength(2);
+    expect(element.querySelectorAll('.account-row')).toHaveLength(2);
     expect(element.querySelector('[cdkDragHandle]')).toBeNull();
     expect(element.querySelector('button[aria-label$="verschieben"]')).toBeNull();
     element
-      .querySelector('app-card a')
+      .querySelector('.account-link')
       ?.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true }),
       );
     await Promise.resolve();
     expect(accounts.reorderConnections).toHaveBeenCalledWith(['account-b', account.connectionId]);
-    const upgrade = [...element.querySelectorAll<HTMLButtonElement>('app-card button')].find(
+    element
+      .querySelector<HTMLButtonElement>('.row-actions button[aria-label$="einstellen"]')
+      ?.click();
+    fixture.detectChanges();
+    const upgrade = [...element.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
       (button) => button.textContent?.includes('Auf Cloud wechseln'),
     );
     expect(upgrade).toBeDefined();
@@ -449,15 +504,19 @@ describe('Kompakte Vinted-Konten', () => {
     const result = await axe.run(element, { rules: { 'color-contrast': { enabled: false } } });
     expect(result.violations).toEqual([]);
   });
-  it('zeigt einen nicht verfügbaren Cloudwechsel ohne die lokale Synchronisierung zu sperren', async () => {
+  it('verlinkt bei fehlendem Cloud-Zugang das Abo und erlaubt die lokale Synchronisierung', async () => {
     cloud.canSetup.set(false);
+    readCapacity.mockResolvedValue({ used: 0, free: 0 });
     const { element } = await render();
-    const upgrade = [...element.querySelectorAll<HTMLButtonElement>('app-card button')].find(
-      (button) => button.textContent?.includes('Auf Cloud wechseln'),
-    );
-    expect(upgrade?.disabled).toBe(true);
-    expect((primaryAction(element) as HTMLButtonElement).disabled).toBe(false);
-    primaryAction(element)?.click();
+    const offer = element.querySelector('a[href="/plans"]');
+    expect(offer?.textContent).toContain('Tarife ansehen');
+    expect(
+      [...element.querySelectorAll('.account-row button')].some((button) =>
+        button.textContent?.includes('Auf Cloud wechseln'),
+      ),
+    ).toBe(false);
+    expect((syncButton(element) as HTMLButtonElement).disabled).toBe(false);
+    syncButton(element)?.click();
     await Promise.resolve();
     await Promise.resolve();
     expect(local.sync).toHaveBeenCalledOnce();
@@ -469,19 +528,17 @@ describe('Kompakte Vinted-Konten', () => {
       const pointerDown = vi.fn();
       element.addEventListener(eventType, pointerDown);
       element
-        .querySelector('app-card app-button[variant="primary"] svg')
+        .querySelector('.row-actions app-button svg')
         ?.dispatchEvent(new Event(eventType, { bubbles: true }));
       expect(pointerDown).not.toHaveBeenCalled();
-      element
-        .querySelector('app-card div.relative.z-10')
-        ?.dispatchEvent(new Event(eventType, { bubbles: true }));
+      element.querySelector('.row-actions')?.dispatchEvent(new Event(eventType, { bubbles: true }));
       expect(pointerDown).toHaveBeenCalledOnce();
     },
   );
   it('kennzeichnet ein ungebundenes Konto trotz fremder Bereitschaft nicht als verbunden', async () => {
     accountList.set([{ ...account, externalAccountId: null }]);
     const { element } = await render();
-    expect(primaryAction(element)?.textContent).toContain('Lokal verbinden');
+    expect(repairAction(element)?.textContent).toContain('Lokal verbinden');
     expect(element.textContent).toContain('Lokal noch nicht verbunden');
     expect(local.sync).not.toHaveBeenCalled();
   });
@@ -490,7 +547,7 @@ describe('Kompakte Vinted-Konten', () => {
     async (status) => {
       accountList.set([{ ...account, executionMode: 'cloud', status }]);
       const { element } = await render();
-      expect(primaryAction(element)?.textContent).toContain(
+      expect(repairAction(element)?.textContent).toContain(
         status === 'paused' || status === 'blocked' ? 'Einstellungen öffnen' : 'Cloud verbinden',
       );
       expect(accounts.syncSelectedConnection).not.toHaveBeenCalled();
@@ -503,7 +560,7 @@ describe('Kompakte Vinted-Konten', () => {
       selected.set(accountList()[0]);
       workspace.set({ id: 'anderer-arbeitsbereich' });
     });
-    primaryAction(element)?.click();
+    syncButton(element)?.click();
     await Promise.resolve();
     await Promise.resolve();
     expect(accounts.syncSelectedConnection).not.toHaveBeenCalled();
@@ -512,11 +569,11 @@ describe('Kompakte Vinted-Konten', () => {
     const { element, fixture } = await render();
     canManage.set(false);
     fixture.detectChanges();
-    expect((primaryAction(element) as HTMLButtonElement | null)?.disabled).toBe(true);
-    primaryAction(element)?.click();
+    expect((syncButton(element) as HTMLButtonElement | null)?.disabled).toBe(true);
+    syncButton(element)?.click();
     expect(local.sync).not.toHaveBeenCalled();
   });
-  it('weist bei einem gesperrten Cloudkonto auf laufende IP-Kosten sowie die nicht wiederverwendbare IP hin und sperrt den Cloudwechsel bei lokal gesperrten Konten', async () => {
+  it('zeigt den belegten Cloud-Platz und sperrt den Cloudwechsel bei lokal gesperrten Konten', async () => {
     const bannedCloud = {
       ...account,
       executionMode: 'cloud' as const,
@@ -525,15 +582,20 @@ describe('Kompakte Vinted-Konten', () => {
     };
     accountList.set([bannedCloud]);
     const { element, fixture } = await render();
-    expect(element.textContent).toContain('Cloud-IP läuft weiter');
+    expect(element.textContent).toContain('Cloud-Platz belegt');
+    repairAction(element)?.click();
+    fixture.detectChanges();
+    expect(element.querySelector('[role="dialog"]')?.textContent).toContain('einen Cloud-Platz');
+    fixture.componentInstance.showCloudHintFor.set(null);
+    fixture.detectChanges();
 
     element.querySelector<HTMLButtonElement>('button[aria-label$="einstellen"]')?.click();
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
     const settingsDialog = element.querySelector('[role="dialog"]');
-    expect(settingsDialog?.textContent).toContain('verursacht weiter Kosten');
-    expect(settingsDialog?.textContent).toContain('nicht neu vergeben');
+    expect(settingsDialog?.textContent).toContain('belegt weiterhin einen Cloud-Platz');
+    expect(settingsDialog?.textContent).not.toContain('Cloud-IP');
 
     [...element.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
       .find((button) => button.textContent?.includes('Auf lokale Verbindung umstellen'))
@@ -542,15 +604,101 @@ describe('Kompakte Vinted-Konten', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const switchDialog = element.querySelector('[role="dialog"]');
-    expect(switchDialog?.textContent).toContain('nicht an andere Konten vergeben');
+    expect(switchDialog?.textContent).toContain('Sperrstatus kannst Du weiter lokal abrufen');
     expect(switchDialog?.textContent).not.toContain('dieselbe IP weiterverwendet');
 
     fixture.destroy();
     accountList.set([{ ...account, executionMode: 'local', accountBanned: true }]);
     const localView = await render();
+    localView.element
+      .querySelector<HTMLButtonElement>('.row-actions button[aria-label$="einstellen"]')
+      ?.click();
+    localView.fixture.detectChanges();
     const upgrade = [
-      ...localView.element.querySelectorAll<HTMLButtonElement>('app-card button'),
+      ...localView.element.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
     ].find((button) => button.textContent?.includes('Auf Cloud wechseln'));
     expect(upgrade?.disabled).toBe(true);
+  });
+  it('öffnet bei Cloud-Synchronisierung in der Kontenübersicht das Fortschrittsmodal und schließt es nach fehlerfreiem Abschluss automatisch', async () => {
+    try {
+      accountList.set([{ ...account, executionMode: 'cloud', status: 'connected' }]);
+      accounts.syncSelectedConnection.mockImplementationOnce(async () => {
+        accounts.syncProgress.set({
+          id: 'op-sync-1',
+          state: 'succeeded',
+          stage: 'cleanup',
+          errorCode: null,
+          sourceResults: {
+            profile: { status: 'complete' },
+            publications: { status: 'complete' },
+            conversations: { status: 'complete' },
+            messages: { status: 'complete' },
+            sales: { status: 'complete' },
+            feedback: { status: 'complete' },
+          },
+        });
+        return true;
+      });
+      const { element, fixture } = await render();
+      vi.useFakeTimers();
+      syncButton(element)?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      fixture.detectChanges();
+
+      expect(element.querySelector('app-marketplace-sync-progress')?.textContent).toContain(
+        'Profil abrufen',
+      );
+      vi.advanceTimersByTime(1_500);
+      fixture.detectChanges();
+      expect(element.querySelector('app-marketplace-sync-progress')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('hält das Fortschrittsmodal bei Fehler oder Teilwarnung offen bis zum manuellen Schließen', async () => {
+    try {
+      accountList.set([{ ...account, executionMode: 'cloud', status: 'connected' }]);
+      accounts.syncSelectedConnection.mockImplementationOnce(async () => {
+        accounts.mutationError.set('Nachrichten konnten nicht geladen werden.');
+        accounts.syncProgress.set({
+          id: 'op-sync-2',
+          state: 'failed',
+          stage: 'conversations',
+          errorCode: 'messages',
+          sourceResults: {
+            profile: { status: 'complete' },
+            publications: { status: 'partial' },
+            conversations: { status: 'complete' },
+            messages: { status: 'failed', failure: 'invalid_response' },
+            sales: { status: 'partial' },
+            feedback: { status: 'partial' },
+          },
+        });
+        return false;
+      });
+      const { element, fixture } = await render();
+      vi.useFakeTimers();
+      syncButton(element)?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      fixture.detectChanges();
+
+      vi.advanceTimersByTime(2_000);
+      fixture.detectChanges();
+      const dialog = element.querySelector('app-marketplace-sync-progress');
+      expect(dialog).not.toBeNull();
+      expect(dialog?.textContent).toContain('Nachrichten konnten nicht geladen werden.');
+
+      const closeButton = dialog?.querySelector<HTMLButtonElement>(
+        'button[aria-label="Dialog schließen"]',
+      );
+      expect(closeButton).not.toBeNull();
+      closeButton?.click();
+      fixture.detectChanges();
+      expect(element.querySelector('app-marketplace-sync-progress')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

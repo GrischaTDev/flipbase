@@ -57,6 +57,24 @@ beforeEach(() => {
   api = TestBed.inject(MarketplaceApiService);
 });
 describe('Marktplatz-API', () => {
+  it.each([
+    { databaseCode: '57014', status: 500, code: 'request_failed' },
+    { databaseCode: 'PGRST003', status: 504, code: 'request_failed' },
+    { databaseCode: '', status: 0, code: 'request_failed' },
+    { databaseCode: '42501', status: 403, code: 'forbidden' },
+    { databaseCode: 'PGRST202', status: 404, code: 'unavailable' },
+  ])(
+    'behält beim Listenfehler $databaseCode den Servercode und HTTP-Status für die Wiederholung',
+    async ({ databaseCode, status, code }) => {
+      rpc.mockResolvedValueOnce({ data: null, error: { code: databaseCode }, status });
+
+      await expect(
+        api.readVintedList({ workspaceId: scope.workspaceId, kind: 'conversation' }),
+      ).rejects.toMatchObject({ code, response: { code: databaseCode, status } });
+      expect(rpc).toHaveBeenCalledOnce();
+    },
+  );
+
   it('liest ein bestätigtes Inserat mit der Vinted-ID aus seiner eigenen Tabellenzeile', async () => {
     const photo = 'https://images1.vinted.net/t/photo/f800/12345678.jpeg';
     const id = 'publication';
@@ -370,11 +388,11 @@ describe('Marktplatz-API', () => {
     expect(from).toHaveBeenCalledTimes(3);
   });
   it('abonniert nur den privaten Kontokanal und ignoriert fremde Live-Meldungen', () => {
-    let receive!: (message: { payload: unknown }) => void;
+    const events = new Map<string, (message: { payload: unknown }) => void>();
     let subscribe!: (status: string) => void;
     const channel = {
-      on: vi.fn().mockImplementation((_event, _filter, callback) => {
-        receive = callback;
+      on: vi.fn().mockImplementation((_event, filter, callback) => {
+        events.set(filter.event, callback);
         return channel;
       }),
       subscribe: vi.fn().mockImplementation((callback) => {
@@ -393,7 +411,9 @@ describe('Marktplatz-API', () => {
     const api = TestBed.inject(MarketplaceApiService);
     const imported = vi.fn();
     const reconnected = vi.fn();
-    const close = api.listenAccountImports(scope, imported, reconnected);
+    const favoriteConversationReady = vi.fn();
+    const close = api.listenAccountImports(scope, imported, reconnected, favoriteConversationReady);
+    const receive = events.get('account_imported')!;
     expect(client.channel).toHaveBeenCalledWith(
       `workspace:${scope.workspaceId}:marketplace_account:${scope.connectionId}`,
       { config: { private: true } },
@@ -407,6 +427,15 @@ describe('Marktplatz-API', () => {
     subscribe('SUBSCRIBED');
     expect(imported).toHaveBeenCalledExactlyOnceWith(payload.lastSyncedAt);
     expect(reconnected).toHaveBeenCalledOnce();
+    const favorite = events.get('favorite_conversation_ready')!;
+    const conversationId = 'c0ffee00-0000-4000-8000-000000000022';
+    favorite({ payload: { ...scope, connectionId: 'other', conversationId } });
+    favorite({ payload: { ...scope, workspaceId: 'other', conversationId } });
+    favorite({ payload: { ...scope, conversationId: 'wrong' } });
+    expect(favoriteConversationReady).not.toHaveBeenCalled();
+    favorite({ payload: { ...scope, conversationId } });
+    expect(favoriteConversationReady).toHaveBeenCalledExactlyOnceWith(conversationId);
+    expect(imported).toHaveBeenCalledOnce();
     close();
     expect(client.removeChannel).toHaveBeenCalledWith(channel);
   });

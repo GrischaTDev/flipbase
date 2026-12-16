@@ -27,6 +27,7 @@ import { vintedAccountLabels } from '../../models/vinted-account-labels';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { MarketplaceApiService } from '../../services/marketplace-api.service';
 import { VintedAccountViewService } from '../../services/vinted-account-view.service';
+import { VintedWorkspaceCacheService } from '../../services/vinted-workspace-cache.service';
 
 @Component({
   selector: 'app-vinted-provider-drafts',
@@ -50,6 +51,7 @@ export class VintedProviderDraftsComponent {
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly accountView = inject(VintedAccountViewService);
+  private readonly workspaceCache = inject(VintedWorkspaceCacheService);
   readonly query = input('');
   readonly viewMode = input<'grid' | 'list'>('grid');
   readonly showAllAccounts = this.accountView.showAllAccounts;
@@ -106,9 +108,10 @@ export class VintedProviderDraftsComponent {
       workspace = this.workspace.currentWorkspace(),
       connectionId = this.connectionId(),
       cursor = more ? this.cursor() : null;
+    const cached = !more && context ? this.workspaceCache.getProviderDrafts(context) : null;
     if (!more) {
-      this.rows.set([]);
-      this.cursor.set(null);
+      this.rows.set(cached?.rows ?? []);
+      this.cursor.set(cached?.cursor ?? null);
       this.loaded.set(context);
     }
     this.error.set(null);
@@ -116,7 +119,7 @@ export class VintedProviderDraftsComponent {
       this.loading.set(false);
       return;
     }
-    this.loading.set(true);
+    this.loading.set(!cached);
     try {
       const paging = cursor ? { cursor } : {};
       const page = connectionId
@@ -145,8 +148,12 @@ export class VintedProviderDraftsComponent {
         ).values(),
       ]);
       this.cursor.set(page.nextCursor);
+      this.workspaceCache.setProviderDrafts(context, {
+        rows: this.rows(),
+        cursor: this.cursor(),
+      });
     } catch (error) {
-      if (this.current(generation, context))
+      if (this.current(generation, context) && !cached)
         this.error.set(
           error instanceof Error ? error.message : 'Vinted-Entwürfe konnten nicht geladen werden.',
         );

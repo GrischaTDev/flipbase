@@ -20,6 +20,7 @@ import {
   LucideChevronLeft as ChevronLeft,
   LucideChevronRight as ChevronRight,
 } from '@lucide/angular';
+import { FormFieldComponent } from '../form-field/form-field.component';
 
 export interface DayItem {
   date: string;
@@ -35,12 +36,9 @@ export interface DayItem {
   gewaehlt: boolean;
 }
 
-/**
- * Modern DatePicker component following Shopify Polaris design principles.
- */
 @Component({
   selector: 'app-date-picker',
-  imports: [LucideDynamicIcon],
+  imports: [FormFieldComponent, LucideDynamicIcon],
   templateUrl: './date-picker.component.html',
   styleUrl: './date-picker.component.scss',
   host: {
@@ -76,6 +74,7 @@ export class DatePickerComponent implements ControlValueAccessor {
 
   // Canonical English Inputs
   readonly id = input<string>('');
+  readonly label = input('');
   readonly placeholder = input<string>('');
   readonly disabled = input<boolean>(false);
   readonly ariaLabel = input<string>('');

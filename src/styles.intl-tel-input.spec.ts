@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 describe('Telefon-Länderauswahl', () => {
   it('verwendet die Oberflächenfarben auch im dunklen Verwaltungsdesign', () => {
-    const css = readFileSync('src/styles.css', 'utf8');
+    const css = readFileSync('src/styles/flipbase-admin-controls.css', 'utf8');
 
     expect(css).toContain('--iti-country-selector-bg: var(--fb-bg-surface)');
     expect(css).toContain('--iti-border-color: var(--fb-border)');

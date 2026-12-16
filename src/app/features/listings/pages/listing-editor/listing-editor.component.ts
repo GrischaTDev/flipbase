@@ -107,7 +107,7 @@ export class ListingEditorComponent {
     try {
       if (!current() || !target.workspaceId)
         throw new Error(
-          'Die Kontoauswahl gehört nicht mehr zu Deinem aktuellen Arbeitsbereich. Wähle das Konto erneut in der Marktplatzübersicht.',
+          'Die Kontoauswahl gehört nicht mehr zu Deinem Konto. Wähle das Konto erneut in der Marktplatzübersicht.',
         );
       const result = await this.injector
         .get(KleinanzeigenAccountService)
@@ -151,7 +151,7 @@ export class ListingEditorComponent {
         );
       else
         this.accountSelectionError.set(
-          'Der Benutzer oder Arbeitsbereich wurde gewechselt. Wähle das Konto erneut in der Marktplatzübersicht.',
+          'Die Anmeldung wurde gewechselt. Wähle das Konto erneut in der Marktplatzübersicht.',
         );
       return false;
     }

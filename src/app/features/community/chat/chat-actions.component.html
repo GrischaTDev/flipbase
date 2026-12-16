@@ -1,0 +1,61 @@
+<div
+  class="mb-1 border-b border-fb-border-subtle px-3 py-2 text-body font-semibold text-fb-text-primary wrap-anywhere"
+>
+  {{ menu().message.author.name }}
+  @if (menu().message.author.badge; as badge) {
+    <app-community-role-badge [badge]="badge" />
+  }
+</div>
+@if (!direct() && writable()) {
+  @if (!mine()) {
+    <app-button
+      variant="list-row"
+      density="menu"
+      [fullWidth]="true"
+      contentAlign="start"
+      [icon]="icons.mention"
+      (clicked)="action.emit('mention')"
+      >Erwähnen</app-button
+    >
+    @if (!admin()) {
+      <app-button
+        variant="list-row"
+        density="menu"
+        [fullWidth]="true"
+        contentAlign="start"
+        [icon]="icons.chat"
+        (clicked)="action.emit('direct')"
+        >Privaten Chat starten</app-button
+      >
+    }
+  }
+  <app-button
+    variant="list-row"
+    density="menu"
+    [fullWidth]="true"
+    contentAlign="start"
+    [icon]="icons.reply"
+    (clicked)="action.emit('reply')"
+    >Antworten</app-button
+  >
+}
+<app-button
+  variant="list-row"
+  density="menu"
+  [fullWidth]="true"
+  contentAlign="start"
+  [icon]="icons.copy"
+  (clicked)="action.emit('copy')"
+  >Text kopieren</app-button
+>
+@if (!mine()) {
+  <app-button
+    variant="list-row"
+    density="menu"
+    [fullWidth]="true"
+    contentAlign="start"
+    [icon]="admin() ? icons.review : icons.flag"
+    (clicked)="action.emit(admin() ? 'review' : 'report')"
+    >{{ admin() ? 'Nachricht prüfen' : 'Nachricht melden' }}</app-button
+  >
+}

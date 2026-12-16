@@ -1,4 +1,33 @@
 -- Dieselben Favoritenregeln mit einer eigenen, widerrufbaren Cloud-Ausführung.
+
+-- Automatische Aufträge folgen der aktuellen Automatik, manuelle der Nachrichtenfreigabe der anfragenden Person.
+create or replace function public.marketplace_cloud_favorite_event_authorized(p_event public.marketplace_favorite_message_events)
+returns boolean language plpgsql volatile security invoker set search_path='' as $$
+begin
+  if p_event.execution_mode is distinct from 'cloud' then return false; end if;
+  if p_event.origin='manual' then
+    return p_event.cloud_authorization_version is not null
+      and public.marketplace_cloud_message_permission_valid(p_event.workspace_id,p_event.connection_id,p_event.requested_by,p_event.cloud_authorization_version)
+      and p_event.external_account_id=(select external_account_id from public.marketplace_connections where workspace_id=p_event.workspace_id and id=p_event.connection_id);
+  end if;
+  return exists(select 1 from public.marketplace_favorite_message_settings settings where settings.workspace_id=p_event.workspace_id and settings.connection_id=p_event.connection_id
+      and settings.execution_mode='cloud' and settings.enabled and settings.version=p_event.setting_version and settings.external_account_id=p_event.external_account_id
+      and settings.cloud_authorization_version=p_event.cloud_authorization_version)
+    and public.marketplace_cloud_favorite_settings_valid(p_event.workspace_id,p_event.connection_id);
+end;
+$$;
+revoke all on function public.marketplace_cloud_favorite_event_authorized(public.marketplace_favorite_message_events) from public,anon,authenticated;
+grant execute on function public.marketplace_cloud_favorite_event_authorized(public.marketplace_favorite_message_events) to service_role;
+
+-- Die Cloud-Sitzung läuft im Namen der Person, deren Freigabe den Auftrag trägt.
+create or replace function public.marketplace_cloud_favorite_event_user(p_event public.marketplace_favorite_message_events)
+returns uuid language sql stable security invoker set search_path='' as $$
+  select case when p_event.origin='manual' then p_event.requested_by
+    else (select approved_by from public.marketplace_favorite_message_settings where workspace_id=p_event.workspace_id and connection_id=p_event.connection_id) end;
+$$;
+revoke all on function public.marketplace_cloud_favorite_event_user(public.marketplace_favorite_message_events) from public,anon,authenticated;
+grant execute on function public.marketplace_cloud_favorite_event_user(public.marketplace_favorite_message_events) to service_role;
+
 create or replace function public.marketplace_cloud_favorite_claim(p_worker_id uuid,p_worker_epoch bigint,p_runner_id uuid,p_target_id uuid default null)
 returns jsonb language plpgsql volatile security invoker set search_path='' as $$
 declare v_event public.marketplace_favorite_message_events; v_settings public.marketplace_favorite_message_settings; v_permission public.marketplace_cloud_message_permissions; v_session public.marketplace_browser_sessions; v_publication public.marketplace_account_entries; v_phase text; v_message_text text; v_offer_config jsonb; v_error_code text; v_message_offer_base_price_cents bigint; v_next jsonb;
@@ -15,7 +44,10 @@ begin
   update public.marketplace_favorite_message_events set state=case when state='claimed' then 'queued' else state end,offer_state=case when offer_state='claimed' then 'pending' else offer_state end,claim_token=null,lease_expires_at=null,cloud_browser_session_id=null,cloud_worker_id=null,cloud_worker_epoch=null,cloud_runner_id=null,cloud_phase=null
     where execution_mode='cloud' and (state='claimed' or offer_state='claimed') and exists(select 1 from public.marketplace_browser_sessions where public_id=cloud_browser_session_id and state='closed');
   update public.marketplace_favorite_message_events event set state=case when state in ('queued','claimed') then 'cancelled' else state end,offer_state=case when offer_state in ('pending','claimed') then 'skipped' else offer_state end,error_code=case when state in ('queued','claimed') then 'authorization_expired' else error_code end,offer_error_code=case when offer_state in ('pending','claimed') then 'configuration_changed' else offer_error_code end
-    where event.execution_mode='cloud' and not public.marketplace_cloud_favorite_settings_valid(event.workspace_id,event.connection_id);
+    where event.execution_mode='cloud' and event.origin='automation' and not public.marketplace_cloud_favorite_settings_valid(event.workspace_id,event.connection_id);
+  update public.marketplace_favorite_message_events event set state=case when state in ('queued','claimed') then 'cancelled' else state end,offer_state=case when offer_state in ('pending','claimed') then 'skipped' else offer_state end,error_code=case when state in ('queued','claimed') then 'authorization_expired' else error_code end,offer_error_code=case when offer_state in ('pending','claimed') then 'configuration_changed' else offer_error_code end
+    where event.execution_mode='cloud' and event.origin='manual' and (event.state in ('queued','claimed') or event.offer_state in ('pending','claimed'))
+      and not public.marketplace_cloud_favorite_event_authorized(event);
   if p_target_id is null then
     v_next:=public.marketplace_browser_next_work();
     if v_next is null or v_next->>'kind' not in ('favorite_message','favorite_offer') then return null; end if;
@@ -23,21 +55,30 @@ begin
   end if;
   if not public.marketplace_browser_job_eligible('favorite_message',p_target_id::text) and not public.marketplace_browser_job_eligible('favorite_offer',p_target_id::text) then return null; end if;
   select event.* into v_event from public.marketplace_favorite_message_events event
-    join public.marketplace_favorite_message_settings settings using(workspace_id,connection_id)
-    join public.marketplace_sync_schedules schedule using(workspace_id,connection_id)
+    left join public.marketplace_favorite_message_settings settings using(workspace_id,connection_id)
+    left join public.marketplace_sync_schedules schedule using(workspace_id,connection_id)
     where event.id=p_target_id and public.marketplace_browser_slot_status(event.workspace_id,event.connection_id) is null
-      and event.execution_mode='cloud' and settings.execution_mode='cloud' and settings.enabled
-      and event.setting_version=settings.version and event.external_account_id=settings.external_account_id and event.cloud_authorization_version=settings.cloud_authorization_version
-      and schedule.enabled and schedule.paused_reason is null and (schedule.retry_after is null or schedule.retry_after<=clock_timestamp())
+      and event.execution_mode='cloud'
       and public.marketplace_cloud_write_available(event.workspace_id,event.connection_id)
-      and public.marketplace_cloud_favorite_settings_valid(event.workspace_id,event.connection_id)
-      and ((event.state='sent' and event.offer_state='pending') or (event.state='queued' and event.event_at+make_interval(mins=>(settings.config->>'delayMinutes')::integer)<=clock_timestamp()))
+      and public.marketplace_cloud_favorite_event_authorized(event)
+      and (event.origin='manual' or (schedule.enabled and schedule.paused_reason is null and (schedule.retry_after is null or schedule.retry_after<=clock_timestamp())))
+      and ((event.state='sent' and event.offer_state='pending') or (event.state='queued'
+        and (event.origin='manual' or event.event_at+make_interval(mins=>(settings.config->>'delayMinutes')::integer)<=clock_timestamp())))
     order by case when event.offer_state='pending' then 0 else 1 end,event.event_at,event.id limit 1 for update of event skip locked;
   if not found then return null; end if;
   select * into v_settings from public.marketplace_favorite_message_settings where workspace_id=v_event.workspace_id and connection_id=v_event.connection_id for update;
   select * into v_permission from public.marketplace_cloud_message_permissions where workspace_id=v_event.workspace_id and connection_id=v_event.connection_id for update;
   v_phase:=case when v_event.state='sent' then 'offer' else 'message' end;
-  if v_phase='message' then
+  if v_phase='message' and v_event.origin='manual' then
+    -- Text und Angebot hat die Person im Chat-Entwurf festgelegt; nur Artikel und Gesprächslage werden erneut geprüft.
+    select * into v_publication from public.marketplace_account_entries where workspace_id=v_event.workspace_id and connection_id=v_event.connection_id and kind='publication' and external_id=v_event.item_id;
+    if not found or v_publication.body->'isClosed' is distinct from 'false'::jsonb or v_publication.body->'isReserved'='true'::jsonb
+      or exists(select 1 from public.marketplace_account_entries where workspace_id=v_event.workspace_id and connection_id=v_event.connection_id and kind='conversation' and body->>'partnerId'=v_event.actor_id) then
+      update public.marketplace_favorite_message_events set state='skipped',error_code='existing_conversation_or_inactive_item',updated_at=clock_timestamp() where id=v_event.id;
+      return null;
+    end if;
+    v_message_text:=v_event.message_text; v_offer_config:=v_event.offer_config; v_message_offer_base_price_cents:=v_event.message_offer_base_price_cents;
+  elsif v_phase='message' then
     select * into v_publication from public.marketplace_account_entries where workspace_id=v_event.workspace_id and connection_id=v_event.connection_id and kind='publication' and external_id=v_event.item_id;
     if not found or v_publication.body->'isClosed' is distinct from 'false'::jsonb or v_publication.body->'isReserved'='true'::jsonb
       or exists(select 1 from public.marketplace_account_entries where workspace_id=v_event.workspace_id and connection_id=v_event.connection_id and kind='conversation' and body->>'partnerId'=v_event.actor_id) then
@@ -53,14 +94,14 @@ begin
     end if;
   end if;
   insert into public.marketplace_browser_sessions(workspace_id,connection_id,started_by,provider_profile_id,expires_at,worker_id,worker_epoch,heartbeat_at,absolute_expires_at)
-    values(v_event.workspace_id,v_event.connection_id,v_settings.approved_by,v_permission.provider_profile_id,clock_timestamp()+interval '90 seconds',p_worker_id,p_worker_epoch,clock_timestamp(),clock_timestamp()+interval '10 minutes') returning * into v_session;
+    values(v_event.workspace_id,v_event.connection_id,public.marketplace_cloud_favorite_event_user(v_event),v_permission.provider_profile_id,clock_timestamp()+interval '90 seconds',p_worker_id,p_worker_epoch,clock_timestamp(),clock_timestamp()+interval '10 minutes') returning * into v_session;
   update public.marketplace_favorite_message_events set state=case when v_phase='message' then 'claimed' else state end,offer_state=case when v_phase='offer' then 'claimed' else offer_state end,
     message_text=case when v_phase='message' then v_message_text else message_text end,offer_config=case when v_phase='message' then v_offer_config else offer_config end,
     message_offer_base_price_cents=case when v_phase='message' then v_message_offer_base_price_cents else message_offer_base_price_cents end,
     claim_token=gen_random_uuid(),lease_expires_at=v_session.expires_at,cloud_browser_session_id=v_session.public_id,cloud_worker_id=p_worker_id,cloud_worker_epoch=p_worker_epoch,cloud_runner_id=p_runner_id,cloud_phase=v_phase,updated_at=clock_timestamp()
     where id=v_event.id returning * into v_event;
-  return jsonb_build_object('eventId',v_event.id,'claimToken',v_event.claim_token,'workspaceId',v_event.workspace_id,'connectionId',v_event.connection_id,'userId',v_settings.approved_by,
-    'workerId',p_worker_id,'workerEpoch',p_worker_epoch,'runnerId',p_runner_id,'authorizationVersion',v_settings.cloud_authorization_version,'settingsVersion',v_settings.version,'externalAccountId',v_event.external_account_id,
+  return jsonb_build_object('eventId',v_event.id,'claimToken',v_event.claim_token,'workspaceId',v_event.workspace_id,'connectionId',v_event.connection_id,'userId',public.marketplace_cloud_favorite_event_user(v_event),
+    'workerId',p_worker_id,'workerEpoch',p_worker_epoch,'runnerId',p_runner_id,'authorizationVersion',v_event.cloud_authorization_version,'settingsVersion',greatest(v_event.setting_version,1),'externalAccountId',v_event.external_account_id,
     'sessionId',v_session.public_id,'expiresAt',v_session.expires_at,'absoluteExpiresAt',v_session.absolute_expires_at,'phase',v_phase,
     'command',jsonb_build_object('recipientId',v_event.actor_id,'itemId',v_event.item_id,'text',v_event.message_text,'offer',v_event.offer_config,'conversationId',v_event.external_conversation_id,'transactionId',v_event.external_transaction_id,'externalMessageId',v_event.external_message_id));
 end;
@@ -78,13 +119,11 @@ begin
   select * into v_event from public.marketplace_favorite_message_events where workspace_id=p_workspace_id and connection_id=p_connection_id and id=p_event_id and execution_mode='cloud'
     and claim_token=p_claim_token and cloud_worker_id=p_worker_id and cloud_worker_epoch=p_worker_epoch and cloud_phase=p_phase and lease_expires_at>clock_timestamp()
     and ((p_phase='message' and state in ('claimed','sending')) or (p_phase='offer' and state='sent' and offer_state in ('claimed','sending'))) for update;
-  if not found or not public.marketplace_cloud_favorite_settings_valid(p_workspace_id,p_connection_id)
+  if not found or not public.marketplace_cloud_favorite_event_authorized(v_event)
     or not public.marketplace_cloud_write_available(p_workspace_id,p_connection_id) then return v_inactive; end if;
-  select * into v_settings from public.marketplace_favorite_message_settings where workspace_id=p_workspace_id and connection_id=p_connection_id;
-  if v_event.setting_version<>v_settings.version or v_event.external_account_id is distinct from v_settings.external_account_id or v_event.cloud_authorization_version is distinct from v_settings.cloud_authorization_version
-    or not exists(select 1 from public.marketplace_sync_schedules where workspace_id=p_workspace_id and connection_id=p_connection_id and enabled and paused_reason is null and (retry_after is null or retry_after<=clock_timestamp())) then return v_inactive; end if;
+  if v_event.origin='automation' and not exists(select 1 from public.marketplace_sync_schedules where workspace_id=p_workspace_id and connection_id=p_connection_id and enabled and paused_reason is null and (retry_after is null or retry_after<=clock_timestamp())) then return v_inactive; end if;
   select * into v_session from public.marketplace_browser_sessions where public_id=v_event.cloud_browser_session_id and workspace_id=p_workspace_id and connection_id=p_connection_id
-    and started_by=v_settings.approved_by and worker_id=p_worker_id and worker_epoch=p_worker_epoch and state='active' and expires_at>clock_timestamp() and absolute_expires_at>clock_timestamp()
+    and started_by=public.marketplace_cloud_favorite_event_user(v_event) and worker_id=p_worker_id and worker_epoch=p_worker_epoch and state='active' and expires_at>clock_timestamp() and absolute_expires_at>clock_timestamp()
     and provider_profile_id=(select provider_profile_id from public.marketplace_cloud_message_permissions where workspace_id=p_workspace_id and connection_id=p_connection_id) for update;
   if not found then return v_inactive; end if;
   update public.marketplace_browser_sessions set heartbeat_at=clock_timestamp(),expires_at=least(clock_timestamp()+interval '90 seconds',absolute_expires_at) where id=v_session.id returning * into v_session;
@@ -140,7 +179,7 @@ begin
   elsif v_state<>'sending' and not(v_state='claimed' and p_outcome in ('failed','skipped','outcome_unknown')) then raise exception 'Versuch nicht gestartet' using errcode='42501'; end if;
   if p_phase='message' then
     if p_outcome='sent' and v_event.offer_config is not null then
-      if not public.marketplace_cloud_favorite_settings_valid(p_workspace_id,p_connection_id) or not exists(select 1 from public.marketplace_favorite_message_settings where workspace_id=p_workspace_id and connection_id=p_connection_id and version=v_event.setting_version) then v_offer_state:='skipped'; v_offer_error:='configuration_changed';
+      if not public.marketplace_cloud_favorite_event_authorized(v_event) then v_offer_state:='skipped'; v_offer_error:='configuration_changed';
       elsif p_transaction_id is null then v_offer_state:='skipped'; v_offer_error:='missing_transaction';
       else v_offer_state:='pending'; end if;
     end if;
@@ -167,8 +206,11 @@ begin
   if not public.marketplace_cloud_favorite_settings_valid(old.workspace_id,old.connection_id) then
     update public.marketplace_favorite_message_settings set enabled=false,version=version+1 where workspace_id=old.workspace_id and connection_id=old.connection_id and execution_mode='cloud' and enabled;
     update public.marketplace_favorite_message_events set state=case when state in ('queued','claimed') then 'cancelled' else state end,offer_state=case when offer_state in ('pending','claimed') then 'skipped' else offer_state end,error_code=case when state in ('queued','claimed') then 'authorization_expired' else error_code end,offer_error_code=case when offer_state in ('pending','claimed') then 'configuration_changed' else offer_error_code end
-      where workspace_id=old.workspace_id and connection_id=old.connection_id and execution_mode='cloud';
+      where workspace_id=old.workspace_id and connection_id=old.connection_id and execution_mode='cloud' and origin='automation';
   end if;
+  update public.marketplace_favorite_message_events event set state=case when state in ('queued','claimed') then 'cancelled' else state end,offer_state=case when offer_state in ('pending','claimed') then 'skipped' else offer_state end,error_code=case when state in ('queued','claimed') then 'authorization_expired' else error_code end,offer_error_code=case when offer_state in ('pending','claimed') then 'configuration_changed' else offer_error_code end
+    where event.workspace_id=old.workspace_id and event.connection_id=old.connection_id and event.execution_mode='cloud' and event.origin='manual'
+      and (event.state in ('queued','claimed') or event.offer_state in ('pending','claimed')) and not public.marketplace_cloud_favorite_event_authorized(event);
   return null;
 end;
 $$;

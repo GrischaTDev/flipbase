@@ -1,25 +1,12 @@
-<section
-  class="space-y-1"
-  [class.flex]="widescreen()"
-  [class.h-full]="widescreen()"
-  [class.min-h-0]="widescreen()"
-  [class.flex-1]="widescreen()"
-  [class.flex-col]="widescreen()"
-  aria-labelledby="revenue-chart-heading"
->
+<section class="space-y-1" aria-labelledby="revenue-chart-heading">
   <div class="flex shrink-0 flex-wrap items-center justify-between gap-3">
     <div>
       <h2 id="revenue-chart-heading" class="text-lg font-semibold text-fb-text-primary">
         Umsatz, Ausgaben und Gewinn
       </h2>
-      <p class="sr-only">
-        Gewinn aus Verkäufen; Ausgaben gesamt inklusive Einkäufe und Betriebsausgaben.
-      </p>
+      <p class="sr-only">Gewinn; Ausgaben gesamt inklusive Einkäufe und Betriebsausgaben.</p>
     </div>
-    <ul
-      class="flex flex-wrap gap-1 text-[13px] text-fb-text-secondary"
-      aria-label="Diagrammlegende"
-    >
+    <ul class="flex flex-wrap gap-1 text-body text-fb-text-secondary" aria-label="Diagrammlegende">
       @for (series of legendSeries(); track series.key) {
         <li>
           <app-button
@@ -42,13 +29,10 @@
     </ul>
   </div>
 
-  <div
-    class="relative w-full"
-    [class]="widescreen() ? 'min-h-[240px] min-h-0 flex-1' : 'min-h-[280px]'"
-  >
+  <div class="relative min-h-[280px] w-full">
     <div
       #chart
-      [class]="widescreen() ? 'absolute inset-0 h-full w-full' : 'h-[280px] w-full'"
+      class="h-[280px] w-full"
       role="img"
       aria-label="Umsatz, Ausgaben gesamt und Gewinn im gewählten Zeitraum"
       aria-describedby="revenue-chart-summary"
@@ -61,14 +45,14 @@
       <div
         class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-fb-surface px-4 text-center"
       >
-        <p role="alert" class="text-[13px] text-fb-text-secondary">
+        <p role="alert" class="text-body text-fb-text-secondary">
           Das Diagramm konnte nicht geladen werden. Die Daten stehen weiterhin in der Tabelle zur
           Verfügung.
         </p>
         <app-button (clicked)="retryChart()">Erneut laden</app-button>
       </div>
     } @else if (points().length === 0) {
-      <p class="absolute inset-0 flex items-center justify-center text-[13px] text-fb-text-muted">
+      <p class="absolute inset-0 flex items-center justify-center text-body text-fb-text-muted">
         Keine Datenpunkte im gewählten Zeitraum
       </p>
     }
@@ -99,13 +83,12 @@
         [style.height.px]="tooltip.guideHeight"
       ></span>
       <div
+        #tooltipBox
+        popover="manual"
         role="status"
         aria-live="polite"
         aria-atomic="true"
-        class="pointer-events-none absolute z-50 max-h-[calc(100vh-16px)] overflow-y-auto rounded-xl border border-fb-line bg-fb-surface px-3.5 py-3 text-[13px] leading-5 text-fb-text-primary shadow-[0_4px_20px_rgb(15_23_42/0.12)]"
-        [style.left.px]="tooltip.left"
-        [style.top.px]="tooltip.top"
-        [style.width.px]="tooltip.width"
+        class="pointer-events-none fixed inset-auto z-50 m-0 w-76 max-w-[calc(100vw-16px)] rounded-xl border border-fb-line bg-fb-surface px-3.5 py-3 text-body leading-5 text-fb-text-primary shadow-[0_4px_20px_rgb(15_23_42/0.12)]"
       >
         <p class="font-semibold">{{ tooltip.title }}</p>
         <ul class="mt-2 space-y-1">
@@ -122,6 +105,14 @@
             </li>
           }
         </ul>
+        <dl class="mt-2 border-t border-fb-line pt-2 text-xs leading-5 text-fb-text-secondary">
+          @for (cost of tooltip.costs; track cost.label) {
+            <div class="flex justify-between gap-2">
+              <dt>{{ cost.label }}</dt>
+              <dd class="tabular-nums">{{ cost.value }}</dd>
+            </div>
+          }
+        </dl>
       </div>
     }
   </div>
@@ -136,9 +127,9 @@
     [class.sr-only]="chartStatus() !== 'error'"
     [class.overflow-x-auto]="chartStatus() === 'error'"
     [attr.tabindex]="chartStatus() === 'error' ? 0 : null"
-    class="text-[13px] tabular-nums"
+    class="text-body tabular-nums"
   >
-    <table>
+    <table data-shared-ui-exception="static-table">
       <caption>
         Tabellarische Zusammenfassung des Diagramms
       </caption>
@@ -164,7 +155,7 @@
             </td>
             <td>
               @if (point.resultAfterDirectCosts === null) {
-                unbekannt
+                Offen
               } @else {
                 {{ point.resultAfterDirectCosts | number: '1.2-2' }} €
               }

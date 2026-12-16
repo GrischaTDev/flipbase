@@ -122,3 +122,33 @@ test('sent cannot be reported without external evidence', async () => {
   await assert.rejects(store.finish(claim, { outcome: 'sent' }), /Cloud-Versandantwort ungültig/);
   assert.equal(calls.length, 1);
 });
+
+test('seller offer claim keeps its item and price without requiring a buyer offer', async () => {
+  const command = {
+    kind: 'seller_offer',
+    externalConversationId: '777',
+    itemId: '42',
+    buyerId: '73',
+    originalPriceCents: 10000,
+    priceCents: 9000,
+    currency: 'EUR',
+  };
+  const { store } = fixture({ command });
+  const claim = await store.claim(workerId, 4, runnerId);
+  assert.deepEqual(claim?.command, command);
+  const invalid = fixture({
+    command,
+    sourceOffer: {
+      offerId: '44',
+      transactionId: '66',
+      itemId: '42',
+      buyerId: '73',
+      sellerId: '123',
+      originalPriceCents: 10000,
+      offeredPriceCents: 8000,
+      currency: 'EUR',
+      status: 'pending',
+    },
+  });
+  await assert.rejects(invalid.store.claim(workerId, 4, runnerId), /Cloud-Versandantwort ungültig/);
+});

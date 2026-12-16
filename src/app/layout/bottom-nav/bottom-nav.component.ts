@@ -15,7 +15,9 @@ import {
   LucideTrendingUp as TrendingUp,
   LucideMenu as Menu,
   LucideBarChart3 as BarChart,
+  LucideReceipt as Receipt,
 } from '@lucide/angular';
+import { WorkspaceService } from '../../core/services/workspace.service';
 
 @Component({
   selector: 'app-bottom-nav',
@@ -50,6 +52,27 @@ export class BottomNavComponent {
     { path: '/marketplaces/vinted/accounts', label: 'Konten', icon: Boxes },
     { path: '/marketplaces/vinted/messages', label: 'Postfach', icon: ShoppingBag },
     { path: '/marketplaces/vinted/listings', label: 'Inserate', icon: TrendingUp },
+  ];
+  private readonly workspace = inject(WorkspaceService);
+  readonly memberLinks = computed(() => {
+    const permissions = this.workspace.permissions();
+    return [
+      ...(permissions.includes('vinted') ? this.vintedLinks.slice(2) : []),
+      ...(permissions.includes('ebay') ? [this.ebayLinks[1]] : []),
+      ...(permissions.includes('kleinanzeigen')
+        ? [{ path: '/marketplaces/kleinanzeigen/listings', label: 'Anzeigen', icon: Boxes }]
+        : []),
+      ...(permissions.includes('inventory')
+        ? [{ path: '/sales', label: 'Verkäufe', icon: TrendingUp }]
+        : []),
+      ...(permissions.includes('finance') ? this.accountantLinks : []),
+    ].slice(0, 4);
+  });
+  readonly isMember = computed(() => this.workspace.currentRole() === 'member');
+  readonly isAccountant = computed(() => this.workspace.currentRole() === 'accountant');
+  readonly accountantLinks = [
+    { path: '/accounting', label: 'Steuern & DATEV', icon: Receipt },
+    { path: '/analytics', label: 'Auswertungen', icon: BarChart },
   ];
   readonly isMenuOpen = input<boolean>(false);
   readonly toggleMenu = output<void>();

@@ -11,7 +11,7 @@
   <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ announcement() }}</p>
   @if (!store.canManage()) {
     <app-notice-banner
-      >Du hast keinen Zugriff auf die Inseratentwürfe dieses Arbeitsbereichs.</app-notice-banner
+      >Du hast keinen Zugriff auf die Inseratentwürfe dieses Kontos.</app-notice-banner
     >
   } @else {
     @if (actionError(); as message) {
@@ -87,7 +87,7 @@
               : 'min-w-0 space-y-2'
           "
         >
-          @for (draft of drafts(); track draft.id) {
+          @for (draft of drafts(); track draft.id; let index = $index) {
             @let title = draft.content.title || 'Unbenannter Entwurf';
             @let details = (draft.content.brandLabel + ' ' + draft.content.sizeLabel).trim();
             @let status = publicationStatus(draft);
@@ -123,6 +123,7 @@
                           [src]="thumbnails().get(draft.id) ?? null"
                           alt=""
                           size="listing"
+                          [priority]="index < 8"
                           [flush]="true"
                         />
                         @if (status?.busy) {
@@ -189,6 +190,7 @@
                         alt=""
                         size="md"
                         fit="cover"
+                        [priority]="index < 8"
                       />
                       <div class="min-w-0 flex-1">
                         <div
@@ -279,10 +281,24 @@
                       <app-button
                         variant="secondary"
                         size="slim"
-                        [disabled]="assigningId() !== null || deletingId() !== null"
+                        [disabled]="
+                          assigningId() !== null || deletingId() !== null || releasingId() !== null
+                        "
                         [loading]="assigningId() === draft.id"
                         (clicked)="assignPublication(draft)"
                         >Inserat zuordnen</app-button
+                      >
+                    }
+                    @if (canRelease(draft)) {
+                      <app-button
+                        variant="secondary"
+                        size="slim"
+                        [disabled]="
+                          assigningId() !== null || deletingId() !== null || releasingId() !== null
+                        "
+                        [loading]="releasingId() === draft.id"
+                        (clicked)="releasePublication(draft)"
+                        >Entwurf freigeben</app-button
                       >
                     }
                     <app-button
@@ -294,7 +310,12 @@
                       [ariaLabel]="title + ' löschen'"
                       title="Entwurf löschen"
                       [loading]="deletingId() === draft.id"
-                      [disabled]="deletingId() !== null || assigningId() !== null || !!status?.busy"
+                      [disabled]="
+                        deletingId() !== null ||
+                        assigningId() !== null ||
+                        releasingId() !== null ||
+                        !!status?.busy
+                      "
                       (clicked)="deleteDraft(draft, $event)"
                     />
                   </div>

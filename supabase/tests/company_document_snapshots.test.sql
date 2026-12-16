@@ -45,7 +45,7 @@ select is((select seller ->> 'name' from public.invoices where sale_id = 'c29000
 select is((select seller ->> 'street' from public.invoices where sale_id = 'c2900000-0000-4000-8000-000000000031'), 'Altweg 1', 'Geschäftsanschrift wird verbunden');
 select ok((select seller ? 'logoPath' and not (seller ? 'signedUrl') from public.invoices where sale_id = 'c2900000-0000-4000-8000-000000000031'), 'Snapshot speichert nur den Logo-Dateipfad');
 select throws_ok($$select public.create_or_get_invoice('c2900000-0000-4000-8000-000000000012', 'c2900000-0000-4000-8000-000000000031', null, '{}', '[]')$$,
-  '42501', 'Kein Zugriff auf diesen Workspace.', 'Fremder Workspace wird vor Datenzugriff abgelehnt');
+  '42501', 'Kein Zugriff auf dieses Konto.', 'Fremder Workspace wird vor Datenzugriff abgelehnt');
 reset role;
 update public.workspace_company_profiles set legal_name = null where workspace_id = 'c2900000-0000-4000-8000-000000000011';
 set local role authenticated;

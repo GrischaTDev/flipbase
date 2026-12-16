@@ -43,16 +43,20 @@ import {
 interface RpcResult {
   data: unknown;
   error: { code?: string } | null;
+  status?: number;
 }
 export interface VintedConversationItemTarget {
   readonly kind: 'publication' | 'sale';
   readonly id: string;
 }
 export class MarketplaceApiError extends Error {
-  constructor(readonly code: 'forbidden' | 'unavailable' | 'request_failed' | 'account_limit') {
+  constructor(
+    readonly code: 'forbidden' | 'unavailable' | 'request_failed' | 'account_limit',
+    readonly response?: { readonly code?: string; readonly status?: number },
+  ) {
     super(
       code === 'account_limit'
-        ? 'Du kannst höchstens zehn Vinted-Konten pro Workspace hinzufügen.'
+        ? 'Du kannst höchstens zehn Vinted-Konten pro Flipbase-Konto hinzufügen.'
         : code === 'forbidden'
           ? 'Du hast keinen Verwaltungszugriff auf diese Marktplatzkonten.'
           : code === 'unavailable'
@@ -72,6 +76,7 @@ function dataOf(result: RpcResult): unknown {
           : code === 'PGRST202' || code === '42883'
             ? 'unavailable'
             : 'request_failed',
+      { code, status: result.status },
     );
   }
   return result.data;
@@ -92,6 +97,7 @@ export class MarketplaceApiService {
     scope: AccountScope,
     onImport: (lastSyncedAt: string) => void,
     onReconnect: () => void,
+    onFavoriteConversationReady?: (conversationId: string) => void,
   ): () => void {
     const channel = this.client
       .channel(`workspace:${scope.workspaceId}:marketplace_account:${scope.connectionId}`, {
@@ -108,6 +114,21 @@ export class MarketplaceApiService {
         )
           onImport(data['lastSyncedAt']);
       })
+      .on(
+        'broadcast',
+        { event: 'favorite_conversation_ready' },
+        ({ payload }: { payload: unknown }) => {
+          if (!payload || typeof payload !== 'object') return;
+          const data = payload as Record<string, unknown>;
+          if (
+            data['workspaceId'] === scope.workspaceId &&
+            data['connectionId'] === scope.connectionId &&
+            typeof data['conversationId'] === 'string' &&
+            /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu.test(data['conversationId'])
+          )
+            onFavoriteConversationReady?.(data['conversationId']);
+        },
+      )
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') onReconnect();
       });
@@ -161,6 +182,24 @@ export class MarketplaceApiService {
       true
     );
   }
+  async readCloudAccountCapacity(workspaceId: string): Promise<{ used: number; free: number }> {
+    const { data, error } = await this.client
+      .rpc('vinted_cloud_account_capacity', {
+        p_workspace_id: workspaceId,
+      })
+      .single();
+    if (
+      error ||
+      !data ||
+      !Number.isSafeInteger(data.used_slots) ||
+      !Number.isSafeInteger(data.free_slots) ||
+      data.used_slots < 0 ||
+      data.free_slots < 0
+    )
+      throw new Error('Die Cloud-Plätze konnten nicht geladen werden.');
+    return { used: data.used_slots, free: data.free_slots };
+  }
+
   async listConnections(workspaceId: string): Promise<MarketplaceConnectionList> {
     return parseMarketplaceConnections(
       dataOf(
@@ -196,6 +235,16 @@ export class MarketplaceApiService {
       }),
     );
   }
+  /** Blendet ein aus einem gesperrten Konto neu eingestelltes Inserat aus; die Lesekopie bleibt. */
+  async markBannedEntryReposted(scope: AccountScope, entryId: string): Promise<void> {
+    confirmWrite(
+      await this.client.rpc('marketplace_mark_banned_entry_reposted', {
+        p_workspace_id: scope.workspaceId,
+        p_connection_id: scope.connectionId,
+        p_entry_id: entryId,
+      }),
+    );
+  }
   async setPaused(scope: AccountScope, paused: boolean): Promise<void> {
     confirmWrite(
       await this.client.rpc('marketplace_set_paused', {
@@ -209,7 +258,7 @@ export class MarketplaceApiService {
     scope: AccountScope,
     conversationId: string,
     readVersion: string,
-    observedAt: string,
+    observedAt?: string,
   ): Promise<boolean> {
     const result = dataOf(
       await this.client.rpc('marketplace_mark_conversation_read', {
@@ -217,7 +266,7 @@ export class MarketplaceApiService {
         p_connection_id: scope.connectionId,
         p_conversation_id: conversationId,
         p_read_version: readVersion,
-        p_observed_at: observedAt,
+        ...(observedAt === undefined ? {} : { p_observed_at: observedAt }),
       }),
     );
     if (
@@ -471,6 +520,7 @@ export class MarketplaceApiService {
           p_oldest_first: request.oldestFirst,
           p_connection_id: request.connectionId,
           p_entry_id: request.entryId,
+          p_include_banned: request.includeBanned,
         }),
       ),
       request.workspaceId,

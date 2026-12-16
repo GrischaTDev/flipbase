@@ -169,7 +169,7 @@ export class SupabaseMarketplaceNegotiationStore {
       (result['confirmedOffer'] &&
         result['confirmedOffer'].command.externalConversationId !==
           parsedCommand.externalConversationId) ||
-      (parsedCommand.kind === 'offer' && (result['sourceOffer'] || result['confirmedOffer']))
+      (parsedCommand.kind !== 'message' && (result['sourceOffer'] || result['confirmedOffer']))
     )
       throw invalid();
     return Object.freeze({

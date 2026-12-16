@@ -26,14 +26,12 @@ import {
 } from '../../shared/components/custom-select/custom-select.component';
 import { NumberInputComponent } from '../../shared/components/number-input/number-input.component';
 import { TextFieldComponent } from '../../shared/components/text-field/text-field.component';
-import {
-  RouteTabsComponent,
-  type RouteTab,
-} from '../../shared/components/route-tabs/route-tabs.component';
 
+import { ButtonComponent } from '../../shared/components/button/button.component';
 @Component({
   selector: 'app-deal-calculator',
   imports: [
+    ButtonComponent,
     ReactiveFormsModule,
     CurrencyPipe,
     TranslatePipe,
@@ -42,7 +40,6 @@ import {
     CustomSelectComponent,
     NumberInputComponent,
     TextFieldComponent,
-    RouteTabsComponent,
   ],
   templateUrl: './deal-calculator.component.html',
   host: { class: 'block' },
@@ -77,11 +74,6 @@ export class DealCalculatorComponent {
   readonly arrowIcon = ArrowRight;
   readonly infoIcon = Info;
   readonly cameraIcon = Camera;
-
-  readonly calculationTabs: readonly RouteTab[] = [
-    { id: 'deal', label: 'Deal-Rechner', path: '/deal-calculator' },
-    { id: 'ebay', label: 'eBay-Gebühren', path: '/deal-calculator/ebay' },
-  ];
 
   readonly isScanningBarcode = signal<boolean>(false);
 
@@ -140,10 +132,11 @@ export class DealCalculatorComponent {
   }
 
   getScoreColorClass(score: number): string {
-    if (score >= 86) return 'text-emerald-500 bg-emerald-500/10 border-emerald-500/30';
-    if (score >= 71) return 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20';
-    if (score >= 51) return 'text-amber-500 bg-amber-500/10 border-amber-500/20';
-    if (score >= 31) return 'text-amber-400 bg-amber-500/10 border-amber-500/20';
-    return 'text-rose-500 bg-rose-500/10 border-rose-500/20';
+    if (score >= 86)
+      return 'text-fb-success-strong bg-fb-success-strong/10 border-fb-success-strong/30';
+    if (score >= 71) return 'text-fb-success bg-fb-success-strong/10 border-fb-success-strong/20';
+    if (score >= 51) return 'text-fb-brand-strong bg-fb-brand-strong/10 border-fb-brand-strong/20';
+    if (score >= 31) return 'text-fb-warning bg-fb-brand-strong/10 border-fb-brand-strong/20';
+    return 'text-fb-critical-strong bg-fb-critical-strong/10 border-fb-critical-strong/20';
   }
 }

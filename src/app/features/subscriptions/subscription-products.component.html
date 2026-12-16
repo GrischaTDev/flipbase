@@ -1,0 +1,14 @@
+<header class="mb-4">
+  <p class="mb-1.5 text-xs text-fb-text-secondary">
+    Mein Konto <span aria-hidden="true">›</span> Tarife
+  </p>
+  <h1 class="text-2xl font-bold tracking-tight">Tarife</h1>
+</header>
+<app-route-tabs
+  class="mb-5"
+  appearance="underline"
+  label="Tarifangebote"
+  [tabs]="tabs"
+  [activeId]="activeTab()"
+/>
+<router-outlet />

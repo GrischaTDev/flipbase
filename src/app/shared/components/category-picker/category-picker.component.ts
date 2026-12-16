@@ -26,14 +26,16 @@ import {
 } from '@lucide/angular';
 import type { CategoryPickerSource } from '../../../core/models/category-picker-source';
 import { ProductCategory, categoryPathParts } from '../../../core/models/product-category.models';
-import { ProductCategoryService } from '../../../core/services/product-category.service';
 
 type PickerStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 const SEARCH_DEBOUNCE_MS = 200;
 const MIN_SEARCH_LENGTH = 2;
 const PANEL_MIN_WIDTH = 320;
+const PANEL_MAX_HEIGHT = 384;
+const PANEL_MIN_ANCHORED_HEIGHT = 160;
 const VIEWPORT_MARGIN = 8;
+const TRIGGER_GAP = 6;
 
 let nextCategoryPickerId = 0;
 
@@ -62,10 +64,7 @@ let nextCategoryPickerId = 0;
   },
 })
 export class CategoryPickerComponent implements ControlValueAccessor {
-  readonly source = input<CategoryPickerSource | null>(null);
-  private get categories(): CategoryPickerSource {
-    return this.source() ?? this.injector.get(ProductCategoryService);
-  }
+  readonly source = input.required<CategoryPickerSource>();
   private readonly elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
@@ -75,7 +74,13 @@ export class CategoryPickerComponent implements ControlValueAccessor {
   private readonly list = viewChild<ElementRef<HTMLElement>>('list');
   private readonly instanceId = ++nextCategoryPickerId;
   protected readonly supportsPopover = typeof HTMLElement.prototype.showPopover === 'function';
-  protected readonly panelPosition = signal({ left: 0, top: 0, width: PANEL_MIN_WIDTH });
+  protected readonly panelPosition = signal({
+    left: 0,
+    top: null as number | null,
+    bottom: null as number | null,
+    width: PANEL_MIN_WIDTH,
+    maxHeight: PANEL_MAX_HEIGHT,
+  });
 
   readonly label = input('Kategorie');
   readonly labelHidden = input(false);
@@ -144,8 +149,12 @@ export class CategoryPickerComponent implements ControlValueAccessor {
       if (this.isOpen())
         afterNextRender(() => this.positionPanel(false), { injector: this.injector });
     });
+    let previousSource: CategoryPickerSource | undefined;
     effect(() => {
-      if (!this.source()) return;
+      const source = this.source();
+      const changed = previousSource && previousSource !== source;
+      previousSource = source;
+      if (!changed) return;
       untracked(() => {
         this.close(false);
         this.requestToken++;
@@ -178,14 +187,16 @@ export class CategoryPickerComponent implements ControlValueAccessor {
     }
     if (this.selected()?.id === id) return;
     this.selected.set(null);
-    this.categories.getById(id).then(
-      (category) => {
-        if (token === this.valueToken) this.selected.set(category);
-      },
-      () => {
-        if (token === this.valueToken) this.selected.set(null);
-      },
-    );
+    this.source()
+      .getById(id)
+      .then(
+        (category) => {
+          if (token === this.valueToken) this.selected.set(category);
+        },
+        () => {
+          if (token === this.valueToken) this.selected.set(null);
+        },
+      );
   }
 
   registerOnChange(fn: (value: string | null) => void): void {
@@ -367,7 +378,7 @@ export class CategoryPickerComponent implements ControlValueAccessor {
     this.hasMore.set(false);
     this.status.set('loading');
     try {
-      const entries = await this.categories.loadChildren(trail.at(-1)?.id ?? null);
+      const entries = await this.source().loadChildren(trail.at(-1)?.id ?? null);
       if (token !== this.requestToken) return;
       this.entries.set(entries);
       this.activeIndex.set(entries.length ? 0 : -1);
@@ -384,7 +395,7 @@ export class CategoryPickerComponent implements ControlValueAccessor {
     const token = ++this.requestToken;
     this.status.set('loading');
     try {
-      const result = await this.categories.search(term);
+      const result = await this.source().search(term);
       if (token !== this.requestToken) return;
       this.entries.set(result.categories);
       this.hasMore.set(result.hasMore);
@@ -411,21 +422,21 @@ export class CategoryPickerComponent implements ControlValueAccessor {
         Math.max(rect.width, PANEL_MIN_WIDTH),
         window.innerWidth - VIEWPORT_MARGIN * 2,
       );
-      const height = panel.offsetHeight;
-      const top = Math.max(
-        VIEWPORT_MARGIN,
-        Math.min(rect.top, window.innerHeight - height - VIEWPORT_MARGIN),
-      );
+      const spaceBelow = window.innerHeight - rect.bottom - TRIGGER_GAP - VIEWPORT_MARGIN;
+      const spaceAbove = rect.top - TRIGGER_GAP - VIEWPORT_MARGIN;
+      const openAbove = spaceBelow < PANEL_MIN_ANCHORED_HEIGHT && spaceAbove > spaceBelow;
       this.panelPosition.set({
         left: Math.max(
           VIEWPORT_MARGIN,
           Math.min(rect.left, window.innerWidth - width - VIEWPORT_MARGIN),
         ),
-        top,
+        top: openAbove ? null : rect.bottom + TRIGGER_GAP,
+        bottom: openAbove ? window.innerHeight - rect.top + TRIGGER_GAP : null,
         width,
+        maxHeight: Math.max(0, Math.min(PANEL_MAX_HEIGHT, openAbove ? spaceAbove : spaceBelow)),
       });
     }
-    if (focusSearch) this.searchInput()?.nativeElement.focus();
+    if (focusSearch) this.searchInput()?.nativeElement.focus({ preventScroll: true });
   }
 
   private clearSearchTimer(): void {

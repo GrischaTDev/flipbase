@@ -7,7 +7,6 @@ import { NotificationSettingsComponent } from './notification-settings/notificat
 import { ShippingSettingsComponent } from './shipping-settings/shipping-settings.component';
 import { StoreSettingsComponent } from './store-settings/store-settings.component';
 import { TeamSettingsComponent } from './team-settings/team-settings.component';
-import { WorkspaceSettingsComponent } from './workspace-settings/workspace-settings.component';
 
 /**
  * Inventar der bisherigen Settings-Aktionen. Diese Spezifikation schützt nur
@@ -16,7 +15,6 @@ import { WorkspaceSettingsComponent } from './workspace-settings/workspace-setti
 describe('Einstellungsseiten – Aktionsinventar', () => {
   const pages = [
     AccountSettingsComponent,
-    WorkspaceSettingsComponent,
     TeamSettingsComponent,
     NotificationSettingsComponent,
     StoreSettingsComponent,
@@ -24,12 +22,11 @@ describe('Einstellungsseiten – Aktionsinventar', () => {
   ];
 
   it('stellt jede bisherige Einstellungsseite als eigenständige Komponente bereit', () => {
-    expect(pages).toHaveLength(6);
+    expect(pages).toHaveLength(5);
   });
 
   it('hält die vorherigen Handlungsbereiche auf genau einer Seite bereit', () => {
     expect(AccountSettingsComponent.prototype).toHaveProperty('onSaveProfile');
-    expect(WorkspaceSettingsComponent.prototype).toHaveProperty('onDeleteWorkspace');
     expect(TeamSettingsComponent.prototype).toHaveProperty('onSendInvite');
     expect(NotificationSettingsComponent.prototype).toHaveProperty('testWebhook');
     expect(StoreSettingsComponent.prototype).toHaveProperty('onSavePaymentConfig');

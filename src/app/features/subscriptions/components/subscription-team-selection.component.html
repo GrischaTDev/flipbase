@@ -1,0 +1,42 @@
+<section class="space-y-1" aria-label="Team nach dem Wechsel">
+  @if (plan().teamMembers === 1) {
+    <h4 class="font-semibold">1 Teamplatz für dich</h4>
+    <ul class="list-disc space-y-1 pl-5 text-body">
+      @for (candidate of candidates(); track candidate.id) {
+        <li class="wrap-anywhere">{{ candidate.label }}</li>
+      }
+    </ul>
+    <app-custom-checkbox
+      presentation="row"
+      [label]="candidates().length === 1 ? 'Beim Wechsel entfernen' : 'Alle beim Wechsel entfernen'"
+      [checked]="selected().length === candidates().length"
+      [disabled]="disabled()"
+      (checkedChange)="selectAll($event)"
+    />
+  } @else {
+    <div class="flex flex-wrap items-center justify-between gap-x-3">
+      <h4 class="font-semibold">{{ plan().teamMembers }} Teamplätze</h4>
+      <span class="text-label tabular-nums text-fb-text-secondary" role="status" aria-atomic="true">
+        {{ selected().length }} von {{ requiredCount() }} ausgewählt
+      </span>
+    </div>
+    @for (candidate of candidates(); track candidate.id) {
+      @let checked = selected().includes(candidate.id);
+      <div class="flex min-h-11 items-center justify-between gap-3">
+        <span class="min-w-0 wrap-anywhere text-body">{{ candidate.label }}</span>
+        @if (!checked && selected().length === requiredCount()) {
+          <app-badge tone="success">Bleibt</app-badge>
+        } @else {
+          <app-custom-checkbox
+            class="shrink-0"
+            [label]="candidate.invitation ? 'Zurückziehen' : 'Entfernen'"
+            [ariaLabel]="candidate.action"
+            [checked]="checked"
+            [disabled]="disabled()"
+            (checkedChange)="select(candidate.id, $event)"
+          />
+        }
+      </div>
+    }
+  }
+</section>

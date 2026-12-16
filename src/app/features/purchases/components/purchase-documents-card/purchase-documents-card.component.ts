@@ -10,7 +10,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { LucideDynamicIcon, LucideEye, LucideTrash2 } from '@lucide/angular';
+import { LucideEye, LucideTrash2 } from '@lucide/angular';
 import { Purchase } from '../../../../core/models/flipbase.models';
 import {
   PURCHASE_DOCUMENT_TYPE_LABELS,
@@ -19,7 +19,7 @@ import {
   PurchaseDocumentType,
   validatePurchaseDocumentFile,
 } from '../../../../core/models/purchase-document.models';
-import { PurchaseDocumentService } from '../../../../core/services/purchase-document.service';
+import { PurchaseDocumentService } from '../../services/purchase-document.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import {
@@ -45,7 +45,6 @@ interface PurchaseDocumentRow {
     CustomSelectComponent,
     ReactiveFormsModule,
     DatePipe,
-    LucideDynamicIcon,
     PurchaseDocumentPreviewDialogComponent,
   ],
   templateUrl: './purchase-documents-card.component.html',

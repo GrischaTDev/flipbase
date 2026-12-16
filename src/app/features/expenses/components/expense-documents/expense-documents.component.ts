@@ -13,8 +13,8 @@ import {
   ExpenseDocument,
   ExpenseDocumentType,
 } from '../../../../core/models/expense-document.models';
-import { ExpenseDocumentService } from '../../../../core/services/expense-document.service';
-import { WorkspaceContextLockService } from '../../../../core/services/workspace-context-lock.service';
+import { ExpenseDocumentService } from '../../services/expense-document.service';
+import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import {
   CustomSelectComponent,
@@ -32,7 +32,7 @@ export class ExpenseDocumentsComponent implements OnInit {
   protected readonly removeIcon = LucideTrash2;
   readonly documentService = inject(ExpenseDocumentService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly workspaceContext = inject(WorkspaceContextLockService);
+  private readonly workspaceContext = inject(UnsavedEntryLockService);
   private readonly releaseWorkspaceLock = this.workspaceContext.acquire();
   readonly expenseId = input.required<string>();
 

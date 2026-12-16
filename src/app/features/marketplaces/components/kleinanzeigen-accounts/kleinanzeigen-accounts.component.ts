@@ -1,4 +1,4 @@
-import { MarketplaceAccountHeaderComponent } from '../../../../shared/components/marketplace-account-header/marketplace-account-header.component';
+import { MarketplaceAccountHeaderComponent } from '../marketplace-account-header/marketplace-account-header.component';
 import {
   kleinanzeigenAccountStatus,
   kleinanzeigenSyncIssue,
@@ -153,7 +153,7 @@ export class KleinanzeigenAccountsComponent {
       const binding = await this.extension.status(workspaceId);
       if (!this.current(context)) return;
       if (binding && binding.workspaceId !== workspaceId)
-        throw new Error('Die lokale Kontobindung gehört zu einem anderen Arbeitsbereich.');
+        throw new Error('Die lokale Kontobindung gehört zu einem anderen Konto.');
       this.localBinding.set(binding);
       this.profileIssue.set(null);
     } catch (error) {

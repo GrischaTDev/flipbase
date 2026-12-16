@@ -1,0 +1,631 @@
+<section class="space-y-4">
+  <app-page-header title="Kundenverwaltung" [icon]="icon"
+    ><div header-actions class="flex flex-wrap gap-2">
+      <app-button [icon]="tag" link="/admin/partners" [queryParams]="{ partner: 0 }"
+        >Empfehlungen</app-button
+      >
+      <app-button [icon]="log" (clicked)="dialog.set('log')">Vergabeprotokoll</app-button>
+    </div></app-page-header
+  >
+  <div
+    class="grid grid-cols-2 gap-1 sm:grid-cols-[repeat(5,max-content)]"
+    role="group"
+    aria-label="Kundengruppen"
+  >
+    @for (g of groups; track g) {
+      <app-button
+        [class.col-span-2]="$index === cloudGroup"
+        class="sm:col-span-1"
+        [fullWidth]="true"
+        [variant]="group() === $index ? 'secondary' : 'ghost'"
+        [ariaPressed]="group() === $index"
+        (clicked)="choose($index)"
+        >{{ g }}</app-button
+      >
+    }
+  </div>
+  @if (group() === 2) {
+    <app-beta-applications />
+  } @else {
+    <div
+      class="grid items-start gap-5"
+      [class]="
+        selected() && !compact()
+          ? 'grid-cols-[minmax(0,1fr)_clamp(22rem,31%,27rem)]'
+          : 'grid-cols-1'
+      "
+    >
+      <app-data-table
+        class="min-w-0"
+        [columns]="layout.state().columns"
+        [sortOptions]="layout.config().sortOptions"
+        [currentSort]="layout.state().sort"
+        [viewModified]="viewModified()"
+        (columnVisibilityToggled)="layout.toggle($event)"
+        (columnsReordered)="layout.move($event)"
+        (sortChanged)="onSort($event)"
+        (viewResetRequested)="resetView()"
+        ariaLabel="Kundenliste"
+        searchPlaceholder="Name, E-Mail, Code oder Partner"
+        searchAriaLabel="Kunden durchsuchen"
+        [searchValue]="query()"
+        (searchValueChange)="query.set($event); reset()"
+        [loading]="
+          directoryLoading() || cloudList.isLoading() || (service.busy() && !service.report())
+        "
+        [errorMessage]="
+          directoryError() ||
+          service.error() ||
+          (cloudList.error() ? 'Cloud-Konten konnten nicht geladen werden.' : null)
+        "
+        [hasRows]="!!visible().length"
+        emptyTitle="Keine passenden Kunden"
+        [totalItems]="filtered().length"
+        [pageSize]="pageSize"
+        [(page)]="page"
+        (pageChange)="focus.set(''); tab.set(0)"
+      >
+        <app-button
+          table-error-action
+          class="mt-3"
+          [disabled]="directoryLoading() || service.busy()"
+          (clicked)="load()"
+          >Erneut laden</app-button
+        >
+        <app-button table-empty-action (clicked)="choose(group())">Filter zurücksetzen</app-button>
+        <app-custom-select
+          table-view
+          variant="toolbar"
+          widthClass="w-auto"
+          ariaLabel="Status"
+          [options]="statuses()"
+          [(value)]="filter"
+          (valueChange)="reset()"
+        />
+        <ng-container table-filters>
+          @if (group() === 0) {
+            <app-custom-select
+              variant="toolbar"
+              ariaLabel="Tarif"
+              [options]="tiers"
+              [(value)]="tier"
+              (valueChange)="reset()"
+            />
+          }
+        </ng-container>
+        <div table-content class="overflow-x-auto">
+          <table class="linear-table w-full">
+            <caption class="sr-only">
+              {{
+                groups[group()]
+              }}
+            </caption>
+            <thead>
+              <tr>
+                @for (column of layout.visible(); track column.id) {
+                  <th scope="col" [attr.aria-sort]="layout.ariaSort(column.id)">
+                    @if (layout.sortable(column.id)) {
+                      <app-table-sort-header
+                        [label]="column.label"
+                        [sortField]="column.id"
+                        [currentSort]="layout.state().sort"
+                        (sortChanged)="onSort($event)"
+                      />
+                    } @else {
+                      {{ column.label }}
+                    }
+                  </th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (p of visible(); track p.id) {
+                <tr
+                  class="cursor-pointer hover:bg-fb-surface-hover"
+                  [class.bg-fb-surface-alt]="selected()?.id === p.id"
+                  (click)="show(p.id)"
+                >
+                  @for (column of layout.visible(); track column.id) {
+                    @switch (column.id) {
+                      @case ('name') {
+                        <td>
+                          <div class="flex items-center gap-2">
+                            <span
+                              class="hidden size-8 shrink-0 items-center justify-center rounded-full bg-fb-surface-alt text-xs font-semibold text-fb-text-primary sm:flex"
+                              aria-hidden="true"
+                              >{{ p.initials }}</span
+                            >
+                            <div class="min-w-0">
+                              <app-button
+                                size="slim"
+                                variant="plain"
+                                [ariaPressed]="selected()?.id === p.id"
+                                (clicked)="$event.stopPropagation(); show(p.id)"
+                                >{{ p.user.fullName }}</app-button><small
+                                class="block max-w-32 truncate text-fb-text-secondary sm:max-w-52"
+                                >{{ p.user.email }}</small
+                              >
+                            </div>
+                          </div>
+                        </td>
+                      }
+                      @case ('activeAccounts') {
+                        <td class="whitespace-nowrap tabular-nums">
+                          {{ cloudTotals()?.get(p.id)
+                          }}{{ p.cloudSeats !== null ? ' von ' + p.cloudSeats : '' }}
+                        </td>
+                      }
+                      @case ('plan') {
+                        <td>{{ p.plan?.name }}</td>
+                      }
+                      @case ('betaEnd') {
+                        <td>{{ p.user.betaEndsAt | date: 'dd.MM.yy' }}</td>
+                      }
+                      @case ('status') {
+                        <td>
+                          <app-badge
+                            shape="pill"
+                            [tone]="
+                              p.status === 'Aktiv' || p.status === 'Beta aktiv'
+                                ? 'success'
+                                : p.status === 'Zahlung offen'
+                                  ? 'critical'
+                                  : p.status === 'Wechsel geplant'
+                                    ? 'info'
+                                    : 'neutral'
+                            "
+                            >{{ p.status }}</app-badge
+                          >
+                        </td>
+                      }
+                      @case ('actions') {
+                        <td (click)="$event.stopPropagation()">
+                          @if (p.user.registeredAt) {
+                            <span class="block text-xs">Registriert · Noch {{ p.days }} Tage</span
+                            ><app-button size="slim" (clicked)="focus.set(p.id); dialog.set('beta')"
+                              >Laufzeit ändern</app-button
+                            >
+                          } @else {
+                            <app-button
+                              [disabled]="service.busy()"
+                              size="slim"
+                              (clicked)="betaAction(p, 'resend')"
+                              >Einladung erneut senden</app-button
+                            >
+                            <app-button
+                              size="slim"
+                              [disabled]="service.busy()"
+                              (clicked)="betaAction(p, 'withdraw')"
+                              >Freigabe zurückziehen und löschen</app-button
+                            >
+                          }
+                        </td>
+                      }
+                    }
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div></app-data-table
+      >
+      @if (selected()) {
+        @if (compact()) {
+          <app-modal-shell size="md" title="Kundendetails" (closed)="focus.set('')">
+            <ng-container *ngTemplateOutlet="profile" />
+          </app-modal-shell>
+        } @else {
+          <aside aria-label="Kundendetails" class="min-w-0 linear-surface rounded-xl p-5">
+            <ng-container *ngTemplateOutlet="profile" />
+          </aside>
+        }
+      }
+    </div>
+  }
+</section>
+
+<ng-template #profile>
+  @if (selected(); as p) {
+    <div class="space-y-4 text-sm">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <h2 class="break-words text-base font-semibold">{{ p.user.fullName }}</h2>
+          <p class="break-all text-xs text-fb-text-secondary">{{ p.user.email }}</p>
+        </div>
+        @if (!compact()) {
+          <app-button
+            size="slim"
+            variant="ghost"
+            [icon]="closeIcon"
+            [iconOnly]="true"
+            ariaLabel="Kundendetails schließen"
+            (clicked)="focus.set('')"
+          />
+        }
+      </div>
+      <div class="empty:hidden">
+        @if (p.user.registeredAt || !p.user.applicationId || p.member?.since) {
+          <app-button [icon]="gift" variant="primary" (clicked)="open(p, 'grant')"
+            >Extra vergeben</app-button
+          >
+        }
+      </div>
+      <div
+        class="flex flex-wrap gap-1 border-b border-fb-line pb-2"
+        role="group"
+        aria-label="Kundendetails"
+      >
+        @for (label of ['Übersicht', 'Zahlungen', 'Verlauf']; track label) {
+          <app-button
+            size="slim"
+            [ariaPressed]="tab() === $index"
+            [variant]="tab() === $index ? 'secondary' : 'ghost'"
+            (clicked)="tab.set($index)"
+            >{{ label }}</app-button
+          >
+        }
+      </div>
+      @if (tab() === 0) {
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <strong>
+            @if (p.member?.since || groups[p.group] !== p.status) {
+              {{ p.member?.since ? p.plan?.name : groups[p.group] }} ·
+            }
+            {{ p.status }}</strong
+          >
+          @if (p.group === 0 && p.member) {
+            <span>{{ money(p.plan?.price ?? 0) }} / Monat</span>
+          }
+        </div>
+        @if (p.member?.since) {
+          <dl class="space-y-2 text-body">
+            <div class="flex justify-between">
+              <dt>Erstes Abo</dt>
+              <dd>{{ (p.member.since | date: 'dd.MM.yyyy') || '–' }}</dd>
+            </div>
+            <div class="flex justify-between">
+              <dt>{{ p.member.ends ? 'Abo-Ende' : 'Bezahlt bis' }}</dt>
+              <dd>{{ (p.member.ends || p.member.until | date: 'dd.MM.yyyy') || '–' }}</dd>
+            </div>
+            @if (p.member.scheduled) {
+              <div class="flex justify-between">
+                <dt>Geplanter Tarif</dt>
+                <dd class="capitalize">{{ p.member.scheduled }}</dd>
+              </div>
+            }
+            <div class="flex flex-wrap items-center justify-between gap-1">
+              <dt>Rabattcode beim Erstkauf</dt>
+              <dd class="flex items-center gap-1">
+                <strong>{{
+                  p.code?.code || (p.first && !p.first.stripe_code_id ? 'Keiner' : 'Nicht erfasst')
+                }}</strong>
+                @if (p.partner; as partner) {
+                  <app-button
+                    size="slim"
+                    variant="plain"
+                    link="/admin/partners"
+                    [queryParams]="{ partner: partner.id }"
+                    >{{ '@' + partner.handle }}</app-button
+                  >
+                }
+              </dd>
+            </div>
+          </dl>
+        }
+        @let cloudData = cloudDetails.hasValue() ? cloudDetails.value() : undefined;
+        <div class="space-y-3 border-t border-fb-line pt-4">
+          <div class="flex justify-between">
+            <strong>Cloud-Konten</strong>
+            @if (p.group === 0 && p.member) {
+              <span>{{ p.member.used }} von {{ p.cloudSeats }} belegt</span>
+            } @else if (cloudData) {
+              <span>{{ cloudData.accounts }} aktiv</span>
+            }
+          </div>
+          @if (p.group === 0 && p.member) {
+            <div
+              aria-hidden="true"
+              class="flex h-1.5 overflow-hidden rounded-full bg-fb-surface-alt"
+            >
+              <span class="bg-fb-info-strong" [style.flex-grow]="p.plan?.seats ?? 0"></span>
+              <span class="bg-(--fb-accent-purple)" [style.flex-grow]="p.bought"></span>
+              <span class="bg-fb-success-strong" [style.flex-grow]="p.free"></span>
+            </div>
+            <div class="grid grid-cols-3 gap-1 text-xs">
+              <div>
+                Im Tarif<strong class="block">{{ p.plan?.seats }}</strong>
+              </div>
+              <div>
+                Dazugebucht<strong class="block">{{ p.bought }}</strong>
+              </div>
+              <div>
+                Geschenkt<strong class="block">{{ p.free }}</strong>
+              </div>
+            </div>
+          }
+          <section aria-label="Proxy-IPs" class="space-y-2">
+            <div class="flex min-h-11 items-center justify-between gap-2">
+              <h3 class="font-semibold">Proxy-IPs</h3>
+              @if (cloudDetails.error()) {
+                <span role="alert" class="text-xs">Ladefehler</span>
+                <app-button variant="plain" size="slim" (clicked)="cloudDetails.reload()"
+                  >Erneut laden</app-button
+                >
+              } @else if (cloudDetails.isLoading()) {
+                <span role="status" class="text-xs text-fb-text-secondary">Wird geladen …</span>
+              } @else if (cloudData) {
+                <span>{{ cloudData.activeIps }} von {{ cloudData.totalIps }} aktiv</span>
+              }
+            </div>
+            @if (cloudData?.totalIps) {
+              <ul class="divide-y divide-fb-line">
+                @for (address of cloudData?.addresses; track $index) {
+                  <li class="space-y-1 py-2 first:pt-0 last:pb-0">
+                    <div class="flex flex-wrap items-center justify-between gap-1">
+                      <span class="font-mono text-sm select-all">{{
+                        address.ip || 'IP nicht verfügbar'
+                      }}</span>
+                      <app-badge
+                        shape="pill"
+                        [tone]="
+                          address.status === 'active'
+                            ? 'success'
+                            : address.status === 'reserved'
+                              ? 'info'
+                              : 'neutral'
+                        "
+                        >{{ addressLabels[address.status] }}</app-badge
+                      >
+                    </div>
+                    @for (account of address.accounts; track $index) {
+                      <div
+                        class="flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-fb-text-secondary"
+                      >
+                        <span class="min-w-0 break-all">{{ account.name }}</span>
+                        @if (account.status !== 'connected') {
+                          <span>{{ accountLabels[account.status] }}</span>
+                        }
+                      </div>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+          </section>
+        </div>
+        @if (p.group === 0 && p.member) {
+          <div class="space-y-3">
+            <div class="flex justify-between border-t border-fb-line pt-4">
+              <strong>KI-Credits</strong
+              ><span>{{ p.credits | number: '1.0-0' : 'de' }} verfügbar</span>
+            </div>
+            <div
+              aria-hidden="true"
+              class="flex h-1.5 overflow-hidden rounded-full bg-fb-surface-alt"
+            >
+              <span
+                class="bg-fb-info-strong"
+                [style.flex-grow]="p.credits - p.member.balance"
+              ></span
+              ><span class="bg-(--fb-accent-purple)" [style.flex-grow]="p.member.balance"></span>
+            </div>
+            <div class="grid grid-cols-2 gap-1 text-xs">
+              <div>
+                Vom Tarif übrig<strong class="block"
+                  >{{ p.credits - p.member.balance | number }} von
+                  {{ p.member.credit.credits | number }}</strong
+                >
+              </div>
+              <div>
+                Gekauft und geschenkt<strong class="block">{{ p.member.balance | number }}</strong>
+              </div>
+            </div>
+          </div>
+        }
+        @if (p.group === 1) {
+          @if (p.user.registeredAt) {
+            <app-button (clicked)="dialog.set('beta')">Beta-Laufzeit</app-button>
+          } @else {
+            <div class="flex flex-wrap gap-1">
+              <app-button [disabled]="service.busy()" (clicked)="betaAction(p, 'resend')"
+                >Einladung erneut senden</app-button
+              ><app-button [disabled]="service.busy()" (clicked)="betaAction(p, 'withdraw')"
+                >Freigabe zurückziehen</app-button
+              >
+            </div>
+          }
+        }
+        <h3 class="border-t border-fb-line pt-4 font-semibold">Letzte Vergaben</h3>
+      }
+      @if (tab() === 1) {
+        @if (p.group === 0 && p.member) {
+          <div class="flex justify-between">
+            <strong>Regulär pro Monat</strong><strong>{{ money(p.monthly) }}</strong>
+          </div>
+          @for (b of p.member.bookings; track $index) {
+            <p>
+              {{ b.quantity }} {{ b.quantity === 1 ? 'Cloud-Konto' : 'Cloud-Konten' }} ·
+              {{ b.gift ? 'Gratis' : money(b.quantity * 999) }} ·
+              {{
+                b.cancelsAt
+                  ? 'Ende ' + (b.cancelsAt | date: 'dd.MM.yyyy')
+                  : b.gift
+                    ? 'bis zum Abo-Ende'
+                    : 'Verlängerung ' + (b.paidUntil | date: 'dd.MM.yyyy')
+              }}
+            </p>
+          }
+        }
+        <h3 class="font-semibold">Erfasste Tarifzahlungen · {{ money(p.total) }}</h3>
+        @for (i of p.invoices; track $index) {
+          <div class="flex flex-wrap justify-between gap-2">
+            <span
+              >{{ i.paid_at | date: 'dd.MM.yyyy' }} · {{ i.first_order ? 'Erstkauf' : 'Tarif'
+              }}{{ i.code ? ' · ' + i.code : '' }}{{ i.refunded ? ' · Erstattung' : '' }}</span
+            ><span
+              >{{ money(i.paid_cents)
+              }}{{ i.discount_cents ? ' · Rabatt ' + money(i.discount_cents) : '' }}</span
+            >
+          </div>
+        } @empty {
+          <p>Keine Zahlungen erfasst</p>
+        }
+      } @else {
+        @if (tab() === 2) {
+          <div class="flex flex-wrap gap-2">
+            <app-button (clicked)="open(p, 'note')">Interne Notiz</app-button
+            ><app-button [link]="'/admin/users/' + p.id">Nutzung</app-button>
+          </div>
+          @for (i of p.invoices; track $index) {
+            <p>
+              {{ i.paid_at | date: 'dd.MM.yyyy' }} ·
+              {{ i.first_order ? 'Erstes Abo' : 'Tarifzahlung' }} · {{ money(i.paid_cents) }}
+            </p>
+          }
+        }
+        @for (g of p.extras.slice(0, tab() === 0 ? 2 : undefined); track g.id) {
+          <div class="border-t border-fb-line pt-3">
+            <strong>{{
+              g.kind === 'note'
+                ? 'Notiz'
+                : '+' +
+                  g.quantity +
+                  (g.kind === 'credits'
+                    ? ' KI-Credits'
+                    : g.quantity === 1
+                      ? ' Cloud-Konto'
+                      : ' Cloud-Konten')
+            }}</strong>
+            <p class="text-xs text-fb-text-secondary">
+              {{ g.created_at | date: 'dd.MM.yyyy' }} · {{ customerName(g.created_by)
+              }}{{ g.expires_at ? ' · bis ' + (g.expires_at | date: 'dd.MM.yyyy') : '' }}
+            </p>
+            <p class="break-words">{{ g.note }}</p>
+          </div>
+        } @empty {
+          <p class="text-xs text-fb-text-secondary">Keine Vergaben oder Notizen</p>
+        }
+      }
+    </div>
+  }
+</ng-template>
+@if (dialog() === 'log') {
+  <app-modal-shell size="md" title="Vergabeprotokoll" (closed)="dialog.set(null)">
+    @for (g of service.report()?.gifts; track g.id) {
+      @if (g.kind !== 'note') {
+        <div class="flex flex-wrap justify-between gap-2 border-b border-fb-line py-3 text-sm">
+          <div>
+            <strong
+              >{{ customerName(g.account_id) }} · +{{ g.quantity }}
+              {{ g.kind === 'credits' ? 'KI-Credits' : 'Cloud-Konten' }}</strong
+            >
+            <p>{{ g.created_at | date: 'dd.MM.yyyy, HH:mm' }} · {{ customerName(g.created_by) }}</p>
+            <p class="break-words">{{ g.note }}</p>
+          </div>
+          <app-button size="slim" (clicked)="jump(g.account_id)">Profil</app-button>
+        </div>
+      }
+    } @empty {
+      <p>Noch keine Vergaben</p>
+    }
+  </app-modal-shell>
+}
+@if (selected(); as p) {
+  @if (dialog() === 'grant' || dialog() === 'note') {
+    <app-modal-shell
+      [title]="kind() === 'note' ? 'Interne Notiz' : 'Extra vergeben'"
+      [subtitle]="p.user.fullName + ' · ' + p.user.email"
+      size="sm"
+      [closeOnBackdrop]="!service.busy()"
+      (closed)="!service.busy() && dialog.set(null)"
+    >
+      <app-button
+        variant="primary"
+        header-actions
+        [disabled]="!canGrant()"
+        [loading]="service.busy()"
+        (clicked)="grant(p)"
+        >{{ kind() === 'note' ? 'Speichern' : 'Weiter' }}</app-button
+      >
+      <div class="space-y-4">
+        @if (kind() !== 'note') {
+          @if (p.canGiveCloud) {
+            <div class="flex gap-2">
+              <app-button
+                [ariaPressed]="kind() === 'cloud'"
+                [variant]="kind() === 'cloud' ? 'secondary' : 'ghost'"
+                (clicked)="changeKind('cloud')"
+                >Cloud-Konten</app-button
+              >
+              <app-button
+                [ariaPressed]="kind() === 'credits'"
+                [variant]="kind() === 'credits' ? 'secondary' : 'ghost'"
+                (clicked)="changeKind('credits')"
+                >KI-Credits</app-button
+              >
+            </div>
+          }
+          <app-number-input
+            [label]="kind() === 'cloud' ? 'Gratis-Cloud-Konten' : 'KI-Credits · einmalig'"
+            [min]="1"
+            [max]="kind() === 'cloud' ? p.maxCloudGift || 1 : 2147483647"
+            [(value)]="quantity"
+          />
+          @if (kind() === 'cloud') {
+            <app-form-field label="Laufzeit" controlId="gift-end"
+              ><app-date-picker
+                id="gift-end"
+                ariaLabel="Gratis bis"
+                placeholder="Bis zum Abo-Ende"
+                [(value)]="end"
+            /></app-form-field>
+          }
+          @if (p.group === 0 && p.member) {
+            <p class="text-sm">
+              Danach insgesamt
+              {{
+                (kind() === 'cloud' ? (p.plan?.seats ?? 0) + p.bought + p.free : p.credits) +
+                  (quantity() ?? 0)
+              }}
+              @if (kind() === 'cloud' && p.cloudCapacity !== null) {
+                von maximal {{ p.cloudCapacity }} Cloud-Konten
+              } @else {
+                {{ kind() === 'cloud' ? 'Cloud-Konten' : 'KI-Credits' }}
+              }
+            </p>
+            @if (kind() === 'cloud' && p.cloudCapacity !== null && p.maxCloudGift === 0) {
+              <p class="text-xs text-fb-critical">
+                Das Kontingent von {{ p.cloudCapacity }} Cloud-Konten ist bereits voll ausgeschöpft.
+              </p>
+            } @else if (
+              kind() === 'cloud' &&
+              p.cloudCapacity !== null &&
+              p.maxCloudGift > 0 &&
+              (quantity() ?? 0) > p.maxCloudGift
+            ) {
+              <p class="text-xs text-fb-critical">
+                Maximal {{ p.maxCloudGift }} weitere
+                {{ p.maxCloudGift === 1 ? 'Cloud-Konto' : 'Cloud-Konten' }} möglich.
+              </p>
+            }
+          }
+        }
+        <app-text-field
+          [label]="kind() === 'note' ? 'Notiz' : 'Interner Grund (optional)'"
+          [multiline]="3"
+          [maxLength]="500"
+          [(value)]="note"
+        /></div
+    ></app-modal-shell>
+  }
+  @if (dialog() === 'beta') {
+    <app-beta-duration-dialog
+      [name]="p.user.fullName"
+      [endsAt]="p.user.betaEndsAt"
+      [processing]="service.busy()"
+      [errorMessage]="null"
+      (closed)="dialog.set(null)"
+      (changed)="betaAction(p, $event.action, $event.days)"
+    />
+  }
+}

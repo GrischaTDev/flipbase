@@ -155,10 +155,10 @@ declare
   v_number text;
 begin
   if (select auth.uid()) is null or not (select public.is_workspace_admin(p_workspace_id)) then
-    raise exception using errcode='42501',message='Nur Workspace-Administratoren dürfen Nummernkreise ändern.';
+    raise exception using errcode='42501',message='Nur Administratoren dürfen Nummernkreise ändern.';
   end if;
   perform 1 from public.workspaces where id=p_workspace_id and archived_at is null for update;
-  if not found then raise exception using errcode='42501',message='Der Workspace ist archiviert.'; end if;
+  if not found then raise exception using errcode='42501',message='Das Konto ist archiviert.'; end if;
   if not exists(select 1 from pg_catalog.pg_timezone_names where name=v_timezone) then
     raise exception using errcode='22023',message='Die Zeitzone ist ungültig.';
   end if;
@@ -199,7 +199,7 @@ create function public.get_number_settings(p_workspace_id uuid)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 begin
   if (select auth.uid()) is null or not (select public.is_workspace_member(p_workspace_id)) then
-    raise exception using errcode='42501',message='Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode='42501',message='Kein Zugriff auf dieses Konto.';
   end if;
   return jsonb_build_object('can_edit',(select public.is_workspace_admin(p_workspace_id)),
     'timezone',(select numbering_timezone from public.workspaces where id=p_workspace_id),

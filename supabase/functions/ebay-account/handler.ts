@@ -63,6 +63,8 @@ export interface EbayAccountStore {
   cacheRefresh?(bearer: string, scope: AccountScope, kind: EbayCacheKind): Promise<void>;
   importAvailable?(): Promise<boolean>;
   authenticate(bearer: string): Promise<string | null>;
+  capturePublication?(actor: string, connectionId: string, listingId: string): Promise<void>;
+  sellerId?(bearer: string, workspaceId: string): Promise<string | null>;
   canConnect(bearer: string, workspaceId: string): Promise<boolean>;
   status(
     userId: string,
@@ -229,11 +231,17 @@ export function createEbayAccountHandler(
       }
       const workspaceId = body.workspaceId;
       if (!isUuid(workspaceId)) return respond({ error: 'invalid_request' }, 400);
-      if (!(await store.canConnect(bearer, workspaceId)))
+      const manages = await store.canConnect(bearer, workspaceId);
+      const seller = manages ? userId : await store.sellerId?.(bearer, workspaceId);
+      if (!seller || (!manages && (body.action === 'connect' || body.action === 'disconnect')))
         return respond({ error: 'forbidden' }, 403);
+      const stillAllowed = async () =>
+        manages
+          ? store.canConnect(bearer, workspaceId)
+          : (await store.sellerId?.(bearer, workspaceId)) === seller;
       if (body.action === 'status') {
         const connection = await store.status(
-          userId,
+          seller,
           workspaceId,
           config?.environment ?? 'production',
         );
@@ -242,7 +250,7 @@ export function createEbayAccountHandler(
           listingManagementAvailable: config !== null,
           listingCreationAvailable: config !== null,
           messagingAvailable: config !== null,
-          importAvailable: config !== null && (await store.importAvailable?.()) === true,
+          importAvailable: manages && config !== null && (await store.importAvailable?.()) === true,
           connection: connection ? mapPublicConnection(connection) : null,
         };
         return respond(result);
@@ -307,7 +315,7 @@ export function createEbayAccountHandler(
               current.id !== connection.id ||
               current.status !== 'connected' ||
               current.authorization_version !== connection.authorization_version ||
-              !(await store.canConnect(bearer, workspaceId))
+              !(await stillAllowed())
             )
               throw new EbayConnectionError('connection_changed');
             if (body.action === 'draft_image' && image)
@@ -332,14 +340,29 @@ export function createEbayAccountHandler(
               latest.id !== connection.id ||
               latest.status !== 'connected' ||
               latest.authorization_version !== connection.authorization_version ||
-              !(await store.canConnect(bearer, workspaceId))
+              !(await stillAllowed())
             )
               throw new EbayConnectionError('connection_changed');
-            const created = await createEbayListing(config, accessToken, draft, true, fetcher);
+            let created = await createEbayListing(config, accessToken, draft, true, fetcher);
+            if (!manages && created.listingId && config.environment === 'production') {
+              try {
+                await store.capturePublication!(userId, connection.id, created.listingId);
+              } catch {
+                // Der Anbieter hat veröffentlicht. Ein erneuter Versuch würde doppelt inserieren.
+                created = {
+                  ...created,
+                  warnings: [
+                    ...created.warnings,
+                    'Inserat veröffentlicht. Die Zuordnung der Provision muss geprüft werden.',
+                  ],
+                };
+              }
+            }
             await store.cacheRefresh?.(bearer, scope, 'listings').catch(() => {});
             return { ...created, reviewHash };
           },
           fetcher,
+          seller,
         );
         return respond({ ...result, ...scope });
       }
@@ -387,7 +410,7 @@ export function createEbayAccountHandler(
               current.id !== connection.id ||
               current.status !== 'connected' ||
               current.authorization_version !== connection.authorization_version ||
-              !(await store.canConnect(bearer, workspaceId))
+              !(await stillAllowed())
             )
               throw new EbayConnectionError('connection_changed');
             if (body.action === 'message_send') {
@@ -403,7 +426,7 @@ export function createEbayAccountHandler(
                 latest.id !== connection.id ||
                 latest.status !== 'connected' ||
                 latest.authorization_version !== connection.authorization_version ||
-                !(await store.canConnect(bearer, workspaceId))
+                !(await stillAllowed())
               )
                 throw new EbayConnectionError('connection_changed');
               return sendEbayReply(config, accessToken, conversationId!, body.text, fetcher);
@@ -411,6 +434,7 @@ export function createEbayAccountHandler(
             return markEbayConversationRead(config, accessToken, conversationId!, type, fetcher);
           },
           fetcher,
+          seller,
         );
         return respond({ ...result, ...scope });
       }
@@ -483,7 +507,7 @@ export function createEbayAccountHandler(
                 current.id !== connection.id ||
                 current.authorization_version !== connection.authorization_version ||
                 current.status !== 'connected' ||
-                !(await store.canConnect(bearer, workspaceId))
+                !(await stillAllowed())
               )
                 throw new EbayConnectionError('connection_changed');
             }
@@ -494,6 +518,7 @@ export function createEbayAccountHandler(
             return listing;
           },
           fetcher,
+          seller,
         );
         if (body.action === 'listing_update') {
           // Eine bestätigte Anbieteränderung bleibt erfolgreich, selbst wenn die spätere Aktualisierung warten muss.

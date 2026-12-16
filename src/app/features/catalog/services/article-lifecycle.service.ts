@@ -120,7 +120,7 @@ export class ArticleLifecycleService {
   private checkContext(workspaceId: string): string {
     const userId = this.auth.currentUser()?.id;
     if (!userId || this.workspace.currentWorkspace()?.id !== workspaceId)
-      throw new Error('Der Workspace oder die Anmeldung hat sich geändert.');
+      throw new Error('Das Konto oder die Anmeldung hat sich geändert.');
     return userId;
   }
 
@@ -129,7 +129,7 @@ export class ArticleLifecycleService {
       this.workspace.currentWorkspace()?.id !== workspaceId ||
       this.auth.currentUser()?.id !== userId
     )
-      throw new Error('Der Workspace oder die Anmeldung hat sich geändert. Bitte neu laden.');
+      throw new Error('Das Konto oder die Anmeldung hat sich geändert. Bitte neu laden.');
   }
 
   private begin(key: string): void {

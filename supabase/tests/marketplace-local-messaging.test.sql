@@ -56,9 +56,7 @@ select ok(not has_table_privilege('anon','public.marketplace_local_message_outbo
 select ok(not has_function_privilege('authenticated','public.marketplace_local_message_claim(uuid,uuid,text)','execute'),'App cannot claim');
 select set_config('request.jwt.claim.sub','36100000-0000-4000-8000-000000000001',true);
 set local role authenticated;
-select throws_ok($$select pg_temp.enqueue()$$,'42501',null,'Read grant does not authorize send');
-select lives_ok($$select public.marketplace_approve_local_messaging('36100000-0000-4000-8000-000000000011','36100000-0000-4000-8000-000000000021',repeat('a',64),'123')$$,'Explicit same-installation grant');
-select lives_ok($$select pg_temp.enqueue()$$,'Enqueues explicit text');
+select lives_ok($$select pg_temp.enqueue()$$,'A valid local binding enqueues an explicit text without separate send permission');
 select lives_ok($$select pg_temp.enqueue()$$,'Repeating identical request id is idempotent');
 select throws_ok($$select pg_temp.enqueue('36100000-0000-4000-8000-000000000041','Changed')$$,'23505',null,'Request id cannot change its payload');
 select lives_ok($$select pg_temp.enqueue('36100000-0000-4000-8000-000000000042',E'Hallo\nZweite Zeile')$$,'Multiline text accepted');

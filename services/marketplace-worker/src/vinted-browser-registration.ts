@@ -76,7 +76,8 @@ export async function submitVintedRegistration(
     // Vinted blendet die echten Kästchen durchsichtig über eigene Symbole.
     const newsletter = page.locator('input[name="subscribeToNewsletter"][type="checkbox"]');
     const terms = page.locator('input[name="agreeRules"][type="checkbox"]');
-    const submit = page.getByRole('button', { name: 'Weiter', exact: true });
+    // Der Cloud-Browser zeigt Vinted je nach Profil auf Deutsch oder Englisch.
+    const submit = page.locator('form:has(input[name="login"]) button[type="submit"]');
     for (const control of [username, email, password, terms, submit]) {
       await control.waitFor({ state: 'attached', timeout: 10_000 });
     }

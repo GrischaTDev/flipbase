@@ -179,7 +179,7 @@ select ok(not exists(select 1 from stock_lots where purchase_id=(select id from 
 -- Eingabe-/Schutz- und Mandantenregressionen.
 set local role authenticated;
 select throws_ok($$update inventory_items set tax_purchase_cost=999 where purchase_id=(select id from tax_test_results where name='unknown')$$,'42501',null,'Direkte Steuerwertänderung wird gesperrt');
-select throws_ok($$select public.finalize_purchase_costing('d1300000-0000-4000-8000-000000000012',(select id from tax_test_results where name='unknown'))$$,'42501','Kein Zugriff auf diesen Workspace.','Steuer-EK kann nicht für fremden Workspace freigegeben werden');
+select throws_ok($$select public.finalize_purchase_costing('d1300000-0000-4000-8000-000000000012',(select id from tax_test_results where name='unknown'))$$,'42501','Kein Zugriff auf dieses Konto.','Steuer-EK kann nicht für fremden Workspace freigegeben werden');
 select throws_ok($$select pg_temp.tax_purchase('invalid',10,1,'[{"type":"shipping","amount":10,"tax_treatment":"guess"}]')$$,'23514',null,'Ungültige Kostenklassifizierung wird abgelehnt');
 reset role;
 select ok(not has_function_privilege('authenticated','public.tax_cost_allocations(numeric[])','execute'),'Interner Snapshot-Helfer ist keine öffentliche RPC');

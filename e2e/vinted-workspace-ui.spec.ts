@@ -397,7 +397,8 @@ for (const width of [1440, 390, 320]) {
       // Der globale Header lädt Favoritenmeldungen auch in der Kontoverwaltung.
       await page.goto('/marketplaces/vinted/accounts');
       const bell = page.getByRole('button', { name: 'Benachrichtigungen', exact: true });
-      await expect(bell).toContainText('2');
+      const unread = page.locator('[data-notification-bell] > span');
+      await expect(unread).toHaveText('2');
       await bell.click();
       const inbox = page.locator('#header-notification-menu');
       await expect(inbox).toContainText('2 Artikel wurden favorisiert · Testkonto B');
@@ -425,6 +426,7 @@ for (const width of [1440, 390, 320]) {
       await expect(nav.locator('a[href^="/marketplaces/vinted/"]')).toHaveText([
         'Konten',
         'Einstellungen',
+        'Mediathek',
         'Übersicht',
         'Postfach',
         'Kleiderschrank',
@@ -434,9 +436,10 @@ for (const width of [1440, 390, 320]) {
         'Entwürfe',
         'Statistik',
         'Verlauf',
-        'Profil',
         'Verhandlung',
         'Favoritennachrichten',
+        'Feed',
+        'Favoriten',
       ]);
       await expect(nav.getByRole('link', { name: 'Alle Marktplätze', exact: true })).toHaveCount(0);
       await expect(nav.locator('[data-sidebar-lower]')).toHaveCount(1);
@@ -749,16 +752,13 @@ for (const width of [1440, 390, 320]) {
           }),
         );
         await secondPage.goto('/marketplaces/vinted/accounts');
-        const secondBell = secondPage.getByRole('button', {
-          name: 'Benachrichtigungen',
-          exact: true,
-        });
-        await expect(secondBell).toContainText('1');
+        const secondUnread = secondPage.locator('[data-notification-bell] > span');
+        await expect(secondUnread).toHaveText('1');
         await bell.click();
         await inbox.getByRole('button', { name: 'Gelesen', exact: true }).click();
-        await expect(bell.locator('span')).toHaveCount(0);
+        await expect(unread).toHaveCount(0);
         await secondPage.clock.runFor(30_000);
-        await expect(secondBell.locator('span')).toHaveCount(0);
+        await expect(secondUnread).toHaveCount(0);
         // „Alle gelesen“ schließt das Fenster; zum Leeren wird es neu geöffnet.
         await expect(inbox).toBeHidden();
         await bell.click();
@@ -1074,7 +1074,7 @@ test.describe('Gemeinsame Vinted-Kontoansicht auf Mobilgeräten', () => {
 
     await openVintedSection(page, 'Übersicht', 390);
     const overview = page.locator('app-vinted-overview');
-    const totals = overview.locator('[data-overview-total]');
+    const totals = overview.locator('[data-overview-total] .metric-value');
     await expect(totals).toHaveText(['2', '2', '2']);
     await expect(overview.getByText('@shop-1')).toBeVisible();
     await expect(overview.getByText('@shop-2')).toBeVisible();

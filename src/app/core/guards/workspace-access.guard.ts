@@ -16,21 +16,26 @@ export const workspaceAccessGuard: CanActivateFn = async (_route, state) => {
   try {
     // Angular startet Guards derselben Route parallel. Die Sitzung muss auch hier bereit sein.
     await auth.sessionReady;
-    if (!auth.canAccessApp())
+    const userId = auth.currentUser()?.id;
+    if (!userId || !auth.canAccessApp())
       return router.createUrlTree(['/auth/login'], {
         queryParams: state.url && state.url !== '/' ? { redirectTo: state.url } : {},
       });
     const rows = await access.refresh();
+    if (userId !== auth.currentUser()?.id) return false;
     await workspace.ensureLoaded();
+    if (userId !== auth.currentUser()?.id) return false;
     const loadError = workspace.loadError();
     if (loadError) throw loadError;
-    const current = workspace.currentWorkspace();
-    const allowed = rows.filter((row) => row.access_status === 'active');
-    const selected = allowed.find((row) => row.workspace_id === current?.id) ?? allowed[0];
-    const target = workspace.workspaces().find((item) => item.id === selected?.workspace_id);
-    if (!target) return router.createUrlTree(['/beta-ended']);
-    workspace.setCurrentWorkspace(target);
-    access.select(target.id);
+    const currentId = workspace.currentWorkspace()?.id;
+    const allowed = rows.some(
+      (row) => row.workspace_id === currentId && row.access_status === 'active',
+    );
+    if (!allowed && rows.some((row) => row.access_status === 'active'))
+      throw new Error('Das aktive Konto konnte nicht geladen werden.');
+    if (!allowed && /^\/community(?:\/|$)/.test(state.url))
+      return router.parseUrl(state.url.replace(/^\/community/, '/support'));
+    if (!allowed) return router.createUrlTree(['/beta-ended']);
     return true;
   } catch {
     startup?.failStartup('navigation');

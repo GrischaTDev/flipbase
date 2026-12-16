@@ -1,3 +1,6 @@
+import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 export interface MarketplaceBrowserServerConfig {
   supabaseUrl: string;
   publishableKey: string;
@@ -23,6 +26,51 @@ export interface MarketplaceBrowserServerConfig {
   ipRoyalMaxPriceCents?: number;
   chromiumSeccompProfile?: string;
   chromiumWritesEnabled?: boolean;
+}
+
+// Ein Wechsel darf erst mit der korrigierten Verlängerungslogik wirksam werden.
+// Alte Worker und ein möglicher Rollback verwenden weiterhin ihre eigene Konfiguration.
+export function resolveIpRoyalPaymentMethod(root: string, configured: number): number {
+  const invalid = () => new Error('Zahlungswechsel für die IP-Verwaltung ist ungültig');
+  let fd: number;
+  try {
+    fd = openSync(
+      join(root, 'iproyal-payment-change.json'),
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return configured;
+    throw invalid();
+  }
+  try {
+    const file = fstatSync(fd);
+    if (
+      !file.isFile() ||
+      file.uid !== 0 ||
+      file.nlink !== 1 ||
+      (file.mode & 0o777) !== 0o440 ||
+      file.gid !== process.getgid?.() ||
+      file.size > 256
+    )
+      throw invalid();
+    const change: unknown = JSON.parse(readFileSync(fd, 'utf8'));
+    if (
+      !change ||
+      typeof change !== 'object' ||
+      !('previous' in change) ||
+      !('next' in change) ||
+      (change.previous !== configured && change.next !== configured) ||
+      typeof change.next !== 'number' ||
+      !Number.isSafeInteger(change.next) ||
+      change.next < 1
+    )
+      throw invalid();
+    return change.next;
+  } catch {
+    throw invalid();
+  } finally {
+    closeSync(fd);
+  }
 }
 
 function privateLinuxPath(path: string | undefined): path is string {
@@ -179,7 +227,12 @@ export function marketplaceBrowserServerConfig(
           ipRoyalApiToken,
           ipRoyalAutoPurchaseEnabled: ipRoyalAutoPurchaseFlag === '1',
           ipRoyalRenewalManaged: ipRoyalRenewalFlag === '1',
-          ipRoyalPaymentMethodId,
+          ipRoyalPaymentMethodId:
+            serverProfileRoot &&
+            ipRoyalPaymentMethodId &&
+            (ipRoyalAutoPurchaseFlag === '1' || ipRoyalRenewalFlag === '1')
+              ? resolveIpRoyalPaymentMethod(serverProfileRoot, ipRoyalPaymentMethodId)
+              : ipRoyalPaymentMethodId,
           ipRoyalMaxPriceCents,
           chromiumSeccompProfile,
           chromiumWritesEnabled: chromiumWritesFlag === '1',

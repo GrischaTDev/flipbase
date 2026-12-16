@@ -50,10 +50,8 @@
             "
           />
           <div>
-            <label for="ebay-listing-price" class="mb-1 block text-sm text-fb-text-primary"
-              >Preis</label
-            >
             <app-number-input
+              label="Preis"
               id="ebay-listing-price"
               formControlName="price"
               [unit]="listing.currency ?? ''"

@@ -1,4 +1,5 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { AppErrorReportService } from '../../../core/services/app-error-report.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import type { SelectOption } from '../../../shared/components/custom-select/custom-select.component';
@@ -36,6 +37,7 @@ export class MarketplaceListingStatisticsStore {
   private readonly accountView = inject(VintedAccountViewService);
   private readonly api = inject(MarketplaceApiService);
   private readonly auth = inject(AuthService);
+  private readonly errorReports = inject(AppErrorReportService);
   private readonly workspace = inject(WorkspaceService);
   private readonly entries = signal<(() => readonly MarketplaceEntry[]) | null>(null);
   private readonly results = signal(new Map<string, AccountStatistics>());
@@ -205,8 +207,14 @@ export class MarketplaceListingStatisticsStore {
         0,
       );
       state = { request, observation: { items, latestAt } };
-    } catch {
+    } catch (error) {
       state = { request, failed: true };
+      this.errorReports.reportReadDiagnostic(
+        'vinted_listing_statistics_read_failed',
+        'Änderungszahlen konnten nicht vollständig geladen werden.',
+        error,
+        `period=${request.period}`,
+      );
     }
     // Ein Kontowechsel, ein neuer Abruf oder ein anderer Zeitraum kann die alte Antwort überholen.
     if (

@@ -15,10 +15,31 @@ import {
   readVintedListingChoices,
   readVintedListingCategoryFields,
   openVintedListingChoices,
+  describeVintedClickBlocker,
 } from '../../src/vinted-browser-listing-form.ts';
 import { VintedListingReadError } from '../../src/vinted-listing-read-error.ts';
 import { createVintedListingFormFixture } from '../fixtures/vinted-listing-form.ts';
 import { selectVintedListingField } from '../../src/vinted-browser-listing-fields.ts';
+
+test('wartet bei „Keine Marke“ auf die eigene Option nach den Vorschlägen', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await createVintedListingFormFixture(page, { modernControls: true, measuredSweater: true });
+    await page.locator('#empty-brand').evaluate((element) => {
+      element.setAttribute('hidden', '');
+      document
+        .querySelector('[data-testid="brand-select-dropdown-input"]')
+        ?.addEventListener('click', () => setTimeout(() => element.removeAttribute('hidden'), 250));
+    });
+    const choices = await openVintedListingChoices(page, 'brand', [], {
+      brand: { brandId: null, brandLabel: 'Keine Marke' },
+    });
+    assert.ok(choices.choices.some((choice) => choice.id === null));
+  } finally {
+    await browser.close();
+  }
+});
 
 test('reads and selects the observed size chips button without treating companion inputs as fields', async () => {
   const browser = await chromium.launch();
@@ -480,6 +501,96 @@ test('classifies failed field opening without leaking page contents or retrying 
   } finally {
     await browser.close();
   }
+});
+
+const coveringPromo = (closeButton: string) => `
+  <div role="dialog" aria-modal="true" data-testid="promo-modal"
+    style="position:fixed;inset:0;z-index:99;background:white">
+    <p>Behalte 100 % deiner Einnahmen private@example.invalid</p>
+    <button type="button" onclick="window.__promoAction = true">Jetzt verkaufen</button>
+    ${closeButton}
+  </div>`;
+
+for (const role of [true, false])
+  test(
+    'closes a covering Vinted promo dialog ' +
+      (role ? 'with role' : 'without role') +
+      ' by its close button and opens the field once more',
+    async () => {
+      const browser = await chromium.launch({ headless: true });
+      try {
+        const page = await browser.newPage();
+        await createVintedListingFormFixture(page, { modernControls: true });
+        await page.evaluate(
+          (markup) => {
+            document.body.insertAdjacentHTML('beforeend', markup);
+            document
+              .querySelector('[data-testid="promo-close"]')
+              ?.addEventListener('click', () =>
+                document.querySelector('[data-testid="promo-modal"]')?.remove(),
+              );
+          },
+          coveringPromo(
+            '<button type="button" aria-label="Schließen" data-testid="promo-close">×</button>',
+          ).replace('role="dialog" aria-modal="true"', role ? '$&' : ''),
+        );
+        let authorized = 0;
+        const choices = await openVintedListingChoices(page, 'size', [], {
+          authorize: async () => {
+            authorized += 1;
+          },
+        });
+        assert.equal(choices.choices.find((choice) => choice.id === 209)?.label, 'L');
+        assert.equal(await page.locator('[data-testid="promo-modal"]').count(), 0);
+        assert.equal(
+          await page.evaluate(
+            () => (window as unknown as { __promoAction?: boolean }).__promoAction,
+          ),
+          undefined,
+        );
+        assert.equal(authorized, 2);
+      } finally {
+        await browser.close();
+      }
+    },
+  );
+
+test('keeps a covering dialog without its own close button as a fixed covered error', async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    await createVintedListingFormFixture(page, { modernControls: true });
+    await page.evaluate((markup) => {
+      document.body.insertAdjacentHTML('beforeend', markup);
+    }, coveringPromo(''));
+    await assert.rejects(openVintedListingChoices(page, 'size'), (error: unknown) => {
+      assert.ok(error instanceof VintedListingReadError);
+      assert.equal(error.step, 'size_open_covered');
+      assert.equal(JSON.stringify(error).includes('private'), false);
+      return true;
+    });
+    assert.equal(await page.locator('[role="dialog"]').count(), 1);
+    assert.equal(
+      await page.evaluate(() => (window as unknown as { __promoAction?: boolean }).__promoAction),
+      undefined,
+    );
+  } finally {
+    await browser.close();
+  }
+});
+
+test('describes a click blocker without page text or attribute values beyond safe tokens', () => {
+  assert.equal(
+    describeVintedClickBlocker(
+      'locator.click: Timeout 15000ms exceeded.\n  - <div role="dialog" aria-modal="true" data-testid="promo-modal" class="web_ui__Dialog__overlay is-open" title="private@example.invalid">Behalte 100 %</div> intercepts pointer events\n',
+    ),
+    'div role=dialog aria-modal testid=promo-modal class=web_ui__Dialog__overlay.is-open',
+  );
+  assert.equal(
+    describeVintedClickBlocker('<span class="a@b c">private</span> intercepts pointer events'),
+    'span class=c',
+  );
+  assert.equal(describeVintedClickBlocker('Timeout exceeded'), 'unknown');
 });
 
 test('distinguishes missing package choices, empty labels and invalid options', async () => {

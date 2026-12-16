@@ -20,7 +20,7 @@ export class VintedListingAgeComponent {
   readonly publishedOn = input<string | null | undefined>(null);
   readonly publicationAge = input<VintedPublicationAge | null | undefined>(null);
   readonly createdAt = input<string | null | undefined>(null);
-  readonly publicationState = input<VintedPublicationState | 'processing' | undefined>(undefined);
+  readonly publicationState = input<VintedPublicationState | undefined>(undefined);
   readonly compact = input(false);
   private readonly clock = inject(VintedListingClockService);
   private readonly canShowPublication = computed(() => {

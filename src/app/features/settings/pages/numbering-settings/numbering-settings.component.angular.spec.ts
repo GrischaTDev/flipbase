@@ -1,7 +1,7 @@
+import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import axe from 'axe-core';
 import { TestBed } from '@angular/core/testing';
 import { signal, ɵresolveComponentResources } from '@angular/core';
-import { glob, readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { NumberingService } from '../../services/numbering.service';
@@ -11,6 +11,7 @@ import { CustomSelectComponent } from '../../../../shared/components/custom-sele
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import { NumberInputComponent } from '../../../../shared/components/number-input/number-input.component';
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
+import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 
 interface AngularInputMetadata {
   inputs: Record<string, unknown>;
@@ -25,13 +26,7 @@ let checkboxMetadataSnapshot: AngularInputMetadata | null = null;
 
 describe('NumberingSettingsComponent', () => {
   beforeAll(async () => {
-    await ɵresolveComponentResources(async (url) => {
-      const fileName = url.replace(/^\.\//u, '');
-      const matches: string[] = [];
-      for await (const match of glob(`src/app/**/${fileName}`)) matches.push(match);
-      if (matches.length !== 1) throw new Error(`Test-Ressource nicht eindeutig: ${url}`);
-      return readFile(matches[0], 'utf8');
-    });
+    await ɵresolveComponentResources(readTestComponentResource);
     const metadata = (CustomSelectComponent as unknown as { ɵcmp: AngularInputMetadata }).ɵcmp;
     customSelectMetadata = { inputs: metadata.inputs, declaredInputs: metadata.declaredInputs };
     metadata.inputs = {
@@ -199,6 +194,27 @@ describe('NumberingSettingsComponent', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it('wechselt den Nummernkreis mit Änderungen nur nach ausdrücklicher Zustimmung', async () => {
+    const fixture = TestBed.createComponent(NumberingSettingsComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const component = fixture.componentInstance;
+    const dialog = TestBed.inject(ConfirmDialogService);
+    component.form.markAsDirty();
+    component.form.controls.prefix.setValue('BEST');
+    const cancel = component.selectEntity('sale');
+    expect(dialog.anfrage()?.keepEditingPrimary).toBe(true);
+    dialog.antworte(false);
+    await cancel;
+    expect(component.entity()).toBe('purchase');
+    expect(component.form.controls.prefix.value).toBe('BEST');
+    const change = component.selectEntity('sale');
+    dialog.antworte(true);
+    await change;
+    expect(component.entity()).toBe('sale');
+    expect(component.dirty()).toBe(false);
+    expect(save).not.toHaveBeenCalled();
+  });
   it('speichert gültige Änderungen und setzt den Verlassensschutz zurück', async () => {
     const fixture = TestBed.createComponent(NumberingSettingsComponent);
     fixture.detectChanges();

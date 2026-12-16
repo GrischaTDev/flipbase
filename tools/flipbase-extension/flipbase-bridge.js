@@ -22,6 +22,7 @@
   let readiness;
   let backgroundReachable = false;
   let vintedSourceDetailsAvailable = false;
+  let vintedSellerOffersAvailable = false;
   function announceExtension() {
     if (document.documentElement) {
       document.documentElement.dataset.flipbaseExtensionInstalled = String(
@@ -33,9 +34,11 @@
         type: 'FLIPBASE_EXTENSION_STATUS',
         installed: backgroundReachable || kleinanzeigenAvailable,
         backgroundReachable,
-        version: '1.14.9',
+        version: '1.14.14',
         vintedLocal: backgroundReachable,
         vintedSourceDetails: vintedSourceDetailsAvailable,
+        vintedSellerOffers: vintedSellerOffersAvailable,
+        vintedConnectionMessageSend: backgroundReachable,
         kleinanzeigenQuota: kleinanzeigenQuotaAvailable,
         kleinanzeigenFormSchema: kleinanzeigenFormSchemaAvailable,
         kleinanzeigenAssistedListings,
@@ -55,7 +58,7 @@
     if (backgroundReachable || kleinanzeigenAvailable)
       window.dispatchEvent(
         new CustomEvent('flipbase:extension-ready', {
-          detail: { version: '1.14.9', ready: true },
+          detail: { version: '1.14.14', ready: true },
         }),
       );
   }
@@ -99,6 +102,8 @@
         backgroundReachable = !chrome.runtime.lastError && response?.success === true;
         vintedSourceDetailsAvailable =
           backgroundReachable && response?.capabilities?.sourceDetails === true;
+        vintedSellerOffersAvailable =
+          backgroundReachable && response?.capabilities?.sellerOffers === true;
         localAccount = backgroundReachable ? (response.result?.localAccount ?? null) : undefined;
         readiness = backgroundReachable ? response.result?.readiness : undefined;
         announceExtension();
@@ -107,6 +112,7 @@
       // Ein nach dem Erweiterungsreload ungültiger Kontext bestätigt keine Erreichbarkeit.
       backgroundReachable = false;
       vintedSourceDetailsAvailable = false;
+      vintedSellerOffersAvailable = false;
       localAccount = undefined;
       readiness = undefined;
       announceExtension();

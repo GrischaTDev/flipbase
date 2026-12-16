@@ -9,8 +9,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { NumberInputComponent } from '../../../../shared/components/number-input/number-input.component';
@@ -47,6 +46,7 @@ export class VintedOfferActionsComponent {
   private readonly overview = inject(VintedActionOverviewStore, { optional: true });
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
+  readonly counterPriceError = signal<string | null>(null);
   readonly dialogOpen = signal(false);
   private readonly restoredReceipt = computed(() => {
     const entry = this.entry();
@@ -88,25 +88,7 @@ export class VintedOfferActionsComponent {
   readonly statusReadError = computed(() => this.overview?.error() ?? null);
   readonly showManualRefresh = computed(() => !this.overview?.enabled());
   readonly counterPrice = new FormControl<number | null>(null);
-  private readonly enteredPrice = toSignal(this.counterPrice.valueChanges, { initialValue: null });
-  readonly minimumCounterPrice = computed(() =>
-    Math.ceil((this.entry().negotiationOffer?.originalPriceCents ?? 0) / 2),
-  );
-  readonly counterPreview = computed(() => {
-    const offer = this.entry().negotiationOffer;
-    if (!offer) return null;
-    const cents = validateCounterPrice(
-      this.enteredPrice(),
-      offer.originalPriceCents,
-      offer.offeredPriceCents,
-    );
-    return cents === null
-      ? null
-      : {
-          priceCents: cents,
-          discountCents: offer.originalPriceCents - cents,
-        };
-  });
+  readonly counterForm = new FormGroup({ price: this.counterPrice });
   formatPrice(cents: number) {
     return new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(
       cents / 100,
@@ -140,8 +122,9 @@ export class VintedOfferActionsComponent {
       untracked(() => {
         this.busy.set(false);
         this.error.set(null);
+        this.counterPriceError.set(null);
         this.dialogOpen.set(false);
-        this.counterPrice.reset();
+        this.counterForm.reset();
       });
     });
     const timer = setInterval(() => {
@@ -173,12 +156,30 @@ export class VintedOfferActionsComponent {
   }
   openCounter() {
     if (!this.permitted() || this.busy() || this.receipt()) return;
-    this.error.set(null);
-    this.counterPrice.setValue(null);
+    this.clearCounterPriceError();
+    this.counterForm.reset();
     this.dialogOpen.set(true);
+  }
+  clearCounterPriceError() {
+    this.counterPriceError.set(null);
+    this.error.set(null);
   }
   closeCounter() {
     if (!this.busy()) this.dialogOpen.set(false);
+  }
+  private counterPriceValidationMessage() {
+    const price = this.counterPrice.value;
+    const offer = this.entry().negotiationOffer;
+    if (price === null || !Number.isFinite(price) || !offer)
+      return 'Gib einen gültigen Betrag ein.';
+    const cents = Math.round(price * 100);
+    if (cents <= offer.offeredPriceCents)
+      return `Gib mehr als ${this.formatPrice(offer.offeredPriceCents)} ein.`;
+    if (cents > offer.originalPriceCents)
+      return `Höchstens ${this.formatPrice(offer.originalPriceCents)} möglich.`;
+    const minimum = Math.ceil(offer.originalPriceCents / 2);
+    if (cents < minimum) return `Gib mindestens ${this.formatPrice(minimum)} ein.`;
+    return 'Verwende höchstens zwei Nachkommastellen.';
   }
   async queue(action: NegotiationAction) {
     const entry = this.entry();
@@ -202,9 +203,7 @@ export class VintedOfferActionsComponent {
           )
         : null;
     if (action === 'counter' && price === null) {
-      this.error.set(
-        'Gib einen centgenauen Gegenpreis über dem Käuferangebot ein. Er darf höchstens den Artikelpreis und mindestens dessen Hälfte betragen.',
-      );
+      this.counterPriceError.set(this.counterPriceValidationMessage());
       return;
     }
     const context = this.context();
@@ -219,6 +218,7 @@ export class VintedOfferActionsComponent {
     let definitive = false;
     this.busy.set(true);
     this.error.set(null);
+    this.counterPriceError.set(null);
     try {
       const receipt = await this.api.enqueue(
         account,

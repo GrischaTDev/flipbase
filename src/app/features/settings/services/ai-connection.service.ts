@@ -2,7 +2,22 @@ import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { environment } from '../../../../environments/environment';
 
+import type { AiPermissions } from '../components/ai-access-editor/ai-access-editor';
+export interface AiApproval {
+  readonly id: string;
+  readonly action: string;
+  readonly input: Record<string, unknown>;
+  readonly created_at: string;
+  readonly title: string | null;
+  readonly account: string | null;
+  readonly price: string | null;
+  readonly relist: boolean;
+}
 export interface AiConnection {
+  readonly permissions?: AiPermissions | null;
+  readonly last_used_at?: string | null;
+  readonly was_connected?: boolean;
+  readonly approvals?: readonly AiApproval[];
   readonly id: string;
   readonly client_id: string;
   readonly client_name: string;
@@ -45,8 +60,10 @@ export class AiConnectionService {
     workspaceId: string,
     mode: 'read' | 'edit',
     accounts: readonly string[],
+    permissions: AiPermissions,
   ): Promise<void> {
-    const { error } = await this.supabase.client.rpc('ai_connection_grant', {
+    const { error } = await this.supabase.client.rpc('ai_connection_configure', {
+      p_permissions: { ...permissions },
       p_authorization_id: authorizationId,
       p_workspace_id: workspaceId,
       p_access_mode: mode,
@@ -76,8 +93,11 @@ export class AiConnectionService {
     workspaceId: string,
     mode: 'read' | 'edit',
     accounts: readonly string[],
+    permissions: AiPermissions,
   ): Promise<void> {
-    const { error } = await this.supabase.client.rpc('ai_connection_update', {
+    const { error } = await this.supabase.client.rpc('ai_connection_configure', {
+      p_permissions: { ...permissions },
+      p_expected_permissions: connection.permissions ? { ...connection.permissions } : undefined,
       p_id: connection.id,
       p_workspace_id: workspaceId,
       p_access_mode: mode,
@@ -88,6 +108,15 @@ export class AiConnectionService {
     if (error) throw error;
   }
 
+  async decide(connectionId: string, workspaceId: string, requestId: string, approve: boolean) {
+    const { error } = await this.supabase.client.rpc('ai_connection_decide', {
+      p_id: connectionId,
+      p_workspace_id: workspaceId,
+      p_request_id: requestId,
+      p_approve: approve,
+    });
+    if (error) throw error;
+  }
   authorizationDetails(authorizationId: string) {
     return this.supabase.client.auth.oauth.getAuthorizationDetails(authorizationId);
   }

@@ -1,21 +1,35 @@
 \set ON_ERROR_STOP on
 begin;
 select no_plan();
-select has_column('public', 'workspaces', 'archived_at', 'Workspace besitzt einen Archivstatus');
-select has_function('public', 'archive_workspace', array['uuid'], 'Archivierung ist eine Serveroperation');
-select has_function('public', 'restore_workspace', array['uuid'], 'Wiederherstellung ist eine Serveroperation');
-select ok(not has_function_privilege('authenticated','public.set_workspace_archive_state(uuid,boolean)','execute'),'Interner Statushelfer ist kein Client-Endpunkt');
-select ok(not has_function_privilege('service_role','public.set_workspace_archive_state(uuid,boolean)','execute'),'Interner Statushelfer ist auch für service_role gesperrt');
+select has_column('public', 'workspaces', 'archived_at', 'Historischer Archivstatus bleibt erhalten');
+select ok(not exists (
+  select 1 from pg_proc where pronamespace='public'::regnamespace and proname=removed.name
+), removed.name || ' ist in keiner Variante mehr vorhanden')
+from (values ('create_workspace'), ('archive_workspace'), ('restore_workspace'), ('set_workspace_archive_state')) removed(name);
+select ok(not has_table_privilege(client.name::name,'public.workspaces','insert,delete,truncate'),
+  client.name || ' kann Konten weder anlegen noch löschen')
+from (values ('authenticated'), ('anon')) client(name);
+select ok(not exists (
+  select 1 from pg_policies where schemaname='public' and tablename='workspaces' and cmd in ('INSERT','DELETE','ALL')
+), 'Keine Einfüge- oder Löschpolicy für Konten');
 select ok(not has_function_privilege('authenticated','public.protect_archived_workspace_data()','execute'),'Operativer Trigger bleibt intern');
-select ok(not has_function_privilege('service_role','public.archive_workspace(uuid)','execute'),'Service-Rolle hat keinen Lifecycle-Endpunkt');
 
+-- Eigene Identitäten pro Rolle. Kein Schutztrigger wird für Rollenwechsel abgeschaltet.
 insert into auth.users (id, aud, role, email, encrypted_password, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
-values ('86000000-0000-4000-8000-000000000001', 'authenticated', 'authenticated', 'retention@example.test', 'unused', '{}', '{}', now(), now());
+values
+ ('86000000-0000-4000-8000-000000000001', 'authenticated', 'authenticated', 'retention@example.test', 'unused', '{}', '{}', now(), now()),
+ ('86000000-0000-4000-8000-000000000091', 'authenticated', 'authenticated', 'retention-admin@example.test', 'unused', '{}', '{}', now(), now()),
+ ('86000000-0000-4000-8000-000000000092', 'authenticated', 'authenticated', 'retention-accountant@example.test', 'unused', '{}', '{}', now(), now()),
+ ('86000000-0000-4000-8000-000000000093', 'authenticated', 'authenticated', 'retention-member@example.test', 'unused', '{}', '{}', now(), now()),
+ ('86000000-0000-4000-8000-000000000099', 'authenticated', 'authenticated', 'retention-foreign@example.test', 'unused', '{}', '{}', now(), now());
 insert into public.workspaces (shop_enabled, id, name) values
  (true, '86000000-0000-4000-8000-000000000002', 'Archiv'),
  (true, '86000000-0000-4000-8000-000000000003', 'Aktiv');
 insert into public.workspace_members(workspace_id,user_id,role) values
  ('86000000-0000-4000-8000-000000000002','86000000-0000-4000-8000-000000000001','owner'),
+ ('86000000-0000-4000-8000-000000000002','86000000-0000-4000-8000-000000000091','admin'),
+ ('86000000-0000-4000-8000-000000000002','86000000-0000-4000-8000-000000000092','accountant'),
+ ('86000000-0000-4000-8000-000000000002','86000000-0000-4000-8000-000000000093','member'),
  ('86000000-0000-4000-8000-000000000003','86000000-0000-4000-8000-000000000001','owner');
 insert into public.inventory_items(id,workspace_id,title,status) values
  ('86000000-0000-4000-8000-000000000004','86000000-0000-4000-8000-000000000002','Artikel','ready'),
@@ -106,39 +120,56 @@ insert into public.store_order_items(store_order_id,inventory_item_id,item_title
 insert into public.research_comparables(research_id,platform,title,price) values ('86000000-0000-4000-8000-000000000014','ebay','Artikel',20);
 set local role authenticated;
 select set_config('request.jwt.claim.sub','86000000-0000-4000-8000-000000000001',true);
-select throws_ok($$update public.workspaces set archived_at=now() where id='86000000-0000-4000-8000-000000000002'$$,'42501','Archivstatus darf nur über die Workspace-Aktionen geändert werden.','Direkte Archivierung ist gesperrt');
-select lives_ok($$select public.archive_workspace('86000000-0000-4000-8000-000000000002')$$,'Inhaber archiviert');
-select lives_ok($$select public.archive_workspace('86000000-0000-4000-8000-000000000002')$$,'Wiederholung ist idempotent');
-select throws_ok($$update public.workspaces set archived_at=null where id='86000000-0000-4000-8000-000000000002'$$,'42501','Archivstatus darf nur über die Workspace-Aktionen geändert werden.','Direkte Wiederherstellung gesperrt');
-select throws_ok($$select public.create_purchase('86000000-0000-4000-8000-000000000002','{"type":"single","title":"RPC-Einkauf","purchase_price":10}')$$,'55000','Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.','SECURITY DEFINER Einkauf-RPC gesperrt');
-select throws_ok($$select public.record_sale('86000000-0000-4000-8000-000000000002','{"platform":"ebay","sale_date":"2026-09-04"}','[{"inventory_item_id":"86000000-0000-4000-8000-000000000004","title_snapshot":"Artikel","quantity":1,"unit_sale_price":20}]')$$,'55000','Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.','SECURITY DEFINER Verkauf-RPC gesperrt');
-select throws_ok($$select public.receive_purchase_lines('86000000-0000-4000-8000-000000000002','86000000-0000-4000-8000-000000000007','[{"purchase_line_id":"86000000-0000-4000-8000-000000000011","received_quantity":1,"received_at":"2026-09-04T12:00:00Z"}]')$$,'55000','Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.','SECURITY DEFINER Wareneingang-RPC gesperrt');
+select throws_ok($$insert into public.workspaces(name) values ('Zusätzlich')$$,'42501',null,'Inhaber darf kein weiteres Konto anlegen');
+select throws_ok($$update public.workspaces set archived_at=now() where id='86000000-0000-4000-8000-000000000002'$$,'42501','Der Archivstatus kann nicht geändert werden.','Direkte Archivierung ist gesperrt');
+reset role;
+-- Früher archiviertes Konto mit dem damals geschriebenen Journaleintrag.
+update public.workspaces set archived_at=now() where id='86000000-0000-4000-8000-000000000002';
+insert into public.business_events(workspace_id,entity_type,entity_id,event_type,actor_id,changes)
+select id,'workspace',id,'workspace_archived','86000000-0000-4000-8000-000000000001',
+  jsonb_build_object('archived_at',jsonb_build_object('before',null,'after',archived_at))
+from public.workspaces where id='86000000-0000-4000-8000-000000000002';
+set local role authenticated;
+select is((select count(*)::int from public.list_business_events('86000000-0000-4000-8000-000000000002',
+  '{"event_type":"workspace_archived"}',null,null,100)),1,'Inhaber kann die historische Archivierung im Journal lesen');
+select throws_ok($$update public.workspaces set archived_at=null where id='86000000-0000-4000-8000-000000000002'$$,'42501','Der Archivstatus kann nicht geändert werden.','Direkte Wiederherstellung gesperrt');
+select throws_ok($$select public.create_purchase('86000000-0000-4000-8000-000000000002','{"type":"single","title":"RPC-Einkauf","purchase_price":10}')$$,'55000','Dieses Konto ist archiviert. Änderungen sind gesperrt.','SECURITY DEFINER Einkauf-RPC gesperrt');
+select throws_ok($$select public.record_sale('86000000-0000-4000-8000-000000000002','{"platform":"ebay","sale_date":"2026-09-04"}','[{"inventory_item_id":"86000000-0000-4000-8000-000000000004","title_snapshot":"Artikel","quantity":1,"unit_sale_price":20}]')$$,'55000','Dieses Konto ist archiviert. Änderungen sind gesperrt.','SECURITY DEFINER Verkauf-RPC gesperrt');
+select throws_ok($$select public.receive_purchase_lines('86000000-0000-4000-8000-000000000002','86000000-0000-4000-8000-000000000007','[{"purchase_line_id":"86000000-0000-4000-8000-000000000011","received_quantity":1,"received_at":"2026-09-04T12:00:00Z"}]')$$,'55000','Dieses Konto ist archiviert. Änderungen sind gesperrt.','SECURITY DEFINER Wareneingang-RPC gesperrt');
 select ok((select archived_at is not null from public.workspaces where id='86000000-0000-4000-8000-000000000002'),'Archiv bleibt sichtbar');
 select is((select count(*)::int from public.inventory_items where workspace_id='86000000-0000-4000-8000-000000000002'),1,'Artikel bleibt lesbar');
 select is((select count(*)::int from public.expenses where workspace_id='86000000-0000-4000-8000-000000000002'),1,'Ausgaben bleiben lesbar');
 select lives_ok($$select public.export_audit_snapshot('86000000-0000-4000-8000-000000000002','{}')$$,'Archivierter Workspace bleibt exportierbar');
-select throws_ok($$update public.inventory_items set title='Neu' where id='86000000-0000-4000-8000-000000000004'$$,'55000','Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.','Update gesperrt');
-select throws_ok($$delete from public.inventory_items where id='86000000-0000-4000-8000-000000000004'$$,'55000','Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.','Delete gesperrt');
-select throws_ok($$update public.inventory_items set workspace_id='86000000-0000-4000-8000-000000000003' where id='86000000-0000-4000-8000-000000000004'$$,'55000','Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.','Verschieben aus Archiv gesperrt');
-select throws_ok($$update public.item_costs set amount=13 where id='86000000-0000-4000-8000-000000000006'$$,'55000','Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.','Elternbezogene Kosten gesperrt');
-select throws_ok($$update public.item_costs set inventory_item_id='86000000-0000-4000-8000-000000000005' where id='86000000-0000-4000-8000-000000000006'$$,'55000','Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.','Kind aus Archiv verschieben gesperrt');
-select throws_ok($$update public.expenses set gross_amount=13 where id='86000000-0000-4000-8000-000000000017'$$,'55000','Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.','Ausgabenänderung gesperrt');
-select throws_ok($$delete from public.purchase_documents where id='86000000-0000-4000-8000-000000000018'$$,'55000','Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.','Einkaufsbelegmetadaten gesperrt');
-select throws_ok($$delete from public.expense_documents where id='86000000-0000-4000-8000-000000000019'$$,'55000','Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.','Ausgabenbelegmetadaten gesperrt');
-select throws_ok($$insert into storage.objects(bucket_id,name) values ('purchase-documents','purchase-documents/86000000-0000-4000-8000-000000000002/86000000-0000-4000-8000-000000000007/86000000-0000-4000-8000-000000000021.pdf')$$,'55000','Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.','Einkaufsbeleg-Upload gesperrt');
-select throws_ok($$insert into storage.objects(bucket_id,name) values ('expense-documents','expense-documents/86000000-0000-4000-8000-000000000002/86000000-0000-4000-8000-000000000017/86000000-0000-4000-8000-000000000021.pdf')$$,'55000','Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.','Ausgabenbeleg-Upload gesperrt');
+select throws_ok($$update public.inventory_items set title='Neu' where id='86000000-0000-4000-8000-000000000004'$$,'55000','Dieses Konto ist archiviert. Änderungen sind gesperrt.','Update gesperrt');
+select throws_ok($$delete from public.inventory_items where id='86000000-0000-4000-8000-000000000004'$$,'55000','Dieses Konto ist archiviert. Änderungen sind gesperrt.','Delete gesperrt');
+select throws_ok($$update public.inventory_items set workspace_id='86000000-0000-4000-8000-000000000003' where id='86000000-0000-4000-8000-000000000004'$$,'55000','Dieses Konto ist archiviert. Änderungen sind gesperrt.','Verschieben aus Archiv gesperrt');
+select throws_ok($$update public.item_costs set amount=13 where id='86000000-0000-4000-8000-000000000006'$$,'55000','Dieses Konto ist archiviert. Änderungen sind gesperrt.','Elternbezogene Kosten gesperrt');
+select throws_ok($$update public.item_costs set inventory_item_id='86000000-0000-4000-8000-000000000005' where id='86000000-0000-4000-8000-000000000006'$$,'55000','Dieses Konto ist archiviert. Änderungen sind gesperrt.','Kind aus Archiv verschieben gesperrt');
+select throws_ok($$update public.expenses set gross_amount=13 where id='86000000-0000-4000-8000-000000000017'$$,'55000','Dieses Konto ist archiviert. Änderungen sind gesperrt.','Ausgabenänderung gesperrt');
+select throws_ok($$delete from public.purchase_documents where id='86000000-0000-4000-8000-000000000018'$$,'55000','Dieses Konto ist archiviert. Änderungen sind gesperrt.','Einkaufsbelegmetadaten gesperrt');
+select throws_ok($$delete from public.expense_documents where id='86000000-0000-4000-8000-000000000019'$$,'55000','Dieses Konto ist archiviert. Änderungen sind gesperrt.','Ausgabenbelegmetadaten gesperrt');
+select throws_ok($$insert into storage.objects(bucket_id,name) values ('purchase-documents','purchase-documents/86000000-0000-4000-8000-000000000002/86000000-0000-4000-8000-000000000007/86000000-0000-4000-8000-000000000021.pdf')$$,'55000','Dieses Konto ist archiviert. Änderungen sind gesperrt.','Einkaufsbeleg-Upload gesperrt');
+select throws_ok($$insert into storage.objects(bucket_id,name) values ('expense-documents','expense-documents/86000000-0000-4000-8000-000000000002/86000000-0000-4000-8000-000000000017/86000000-0000-4000-8000-000000000021.pdf')$$,'55000','Dieses Konto ist archiviert. Änderungen sind gesperrt.','Ausgabenbeleg-Upload gesperrt');
 select set_config('storage.allow_delete_query','true',true);
-select throws_ok($$delete from storage.objects where bucket_id='purchase-documents' and name='purchase-documents/86000000-0000-4000-8000-000000000002/86000000-0000-4000-8000-000000000007/86000000-0000-4000-8000-000000000018.pdf'$$,'55000','Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.','Einkaufsbeleg-Löschen gesperrt');
-select throws_ok($$delete from storage.objects where bucket_id='expense-documents' and name='expense-documents/86000000-0000-4000-8000-000000000002/86000000-0000-4000-8000-000000000017/86000000-0000-4000-8000-000000000019.pdf'$$,'55000','Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.','Ausgabenbeleg-Löschen gesperrt');
-select throws_ok($$delete from public.workspaces where id='86000000-0000-4000-8000-000000000002'$$,'P0001','Workspace enthält Geschäftsdaten und kann nicht gelöscht werden. Erfasste Belege und Buchungen müssen erhalten bleiben.','Archiv bleibt aufbewahrt');
-select lives_ok($$update public.inventory_items set title='Neu' where id='86000000-0000-4000-8000-000000000005'$$,'Anderer Workspace bleibt aktiv');
+select throws_ok($$delete from storage.objects where bucket_id='purchase-documents' and name='purchase-documents/86000000-0000-4000-8000-000000000002/86000000-0000-4000-8000-000000000007/86000000-0000-4000-8000-000000000018.pdf'$$,'55000','Dieses Konto ist archiviert. Änderungen sind gesperrt.','Einkaufsbeleg-Löschen gesperrt');
+select throws_ok($$delete from storage.objects where bucket_id='expense-documents' and name='expense-documents/86000000-0000-4000-8000-000000000002/86000000-0000-4000-8000-000000000017/86000000-0000-4000-8000-000000000019.pdf'$$,'55000','Dieses Konto ist archiviert. Änderungen sind gesperrt.','Ausgabenbeleg-Löschen gesperrt');
+select throws_ok($$delete from public.workspaces where id='86000000-0000-4000-8000-000000000002'$$,'42501',null,'Inhaber kann das Archiv nicht löschen');
+select lives_ok($$update public.inventory_items set title='Neu' where id='86000000-0000-4000-8000-000000000005'$$,'Anderes Konto bleibt aktiv');
+select is((select title from public.inventory_items where id='86000000-0000-4000-8000-000000000005'),'Neu','Aktiver Artikel wurde tatsächlich geändert');
 reset role;
+select throws_ok($$delete from public.workspaces where id='86000000-0000-4000-8000-000000000002'$$,'P0001','Das Konto enthält Geschäftsdaten und kann nicht gelöscht werden. Erfasste Belege und Buchungen müssen erhalten bleiben.','Auch ein privilegierter Aufruf darf das Archiv nicht löschen');
+select is((select count(*)::int from public.purchase_documents where workspace_id='86000000-0000-4000-8000-000000000002'),1,'Einkaufsbeleg bleibt erhalten');
+select is((select count(*)::int from public.expense_documents where workspace_id='86000000-0000-4000-8000-000000000002'),1,'Ausgabenbeleg bleibt erhalten');
+select is((select count(*)::int from storage.objects where bucket_id in ('purchase-documents','expense-documents')
+  and split_part(name,'/',2)='86000000-0000-4000-8000-000000000002'),2,'Beide gespeicherten Dateien bleiben erhalten');
+select throws_ok($$delete from public.business_events where workspace_id='86000000-0000-4000-8000-000000000002'
+  and event_type='workspace_archived'$$,'P0001','Fachliche Ereignisse sind unveränderbar.','Der historische Archivierungseintrag lässt sich nicht löschen');
 select is((select count(*)::int from public.business_events where workspace_id='86000000-0000-4000-8000-000000000002' and event_type='workspace_archived'),1,'Genau ein Archivierungseintrag');
 select is((select actor_id from public.business_events where workspace_id='86000000-0000-4000-8000-000000000002' and event_type='workspace_archived'),'86000000-0000-4000-8000-000000000001'::uuid,'Journal nennt Akteur');
 
 -- Fehlende Pflichtfelder sind absichtlich egal: der Archivschutz muss vor
 -- Elternbezogene Schreibwege einschließlich Medien und Belegpositionen.
-select throws_ok(format('insert into public.%I(%I) values (%L)',table_name,parent_column,parent_id),'55000','Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.',table_name || ' blockiert Einfügen über Eltern')
+select throws_ok(format('insert into public.%I(%I) values (%L)',table_name,parent_column,parent_id),'55000','Dieses Konto ist archiviert. Änderungen sind gesperrt.',table_name || ' blockiert Einfügen über Eltern')
 from (values
  ('item_costs','inventory_item_id','86000000-0000-4000-8000-000000000004'),
  ('item_media','inventory_item_id','86000000-0000-4000-8000-000000000004'),
@@ -146,7 +177,7 @@ from (values
  ('store_order_items','store_order_id','86000000-0000-4000-8000-000000000013'),
  ('research_comparables','research_id','86000000-0000-4000-8000-000000000014')
 ) children(table_name,parent_column,parent_id);
-select throws_ok(format('update public.%I set %I=%I where %I=%L',table_name,parent_column,parent_column,parent_column,parent_id),'55000','Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.',table_name || ' blockiert Änderung über Eltern')
+select throws_ok(format('update public.%I set %I=%I where %I=%L',table_name,parent_column,parent_column,parent_column,parent_id),'55000','Dieses Konto ist archiviert. Änderungen sind gesperrt.',table_name || ' blockiert Änderung über Eltern')
 from (values
  ('item_costs','inventory_item_id','86000000-0000-4000-8000-000000000004'),
  ('item_media','inventory_item_id','86000000-0000-4000-8000-000000000004'),
@@ -154,7 +185,7 @@ from (values
  ('store_order_items','store_order_id','86000000-0000-4000-8000-000000000013'),
  ('research_comparables','research_id','86000000-0000-4000-8000-000000000014')
 ) children(table_name,parent_column,parent_id);
-select throws_ok(format('delete from public.%I where %I=%L',table_name,parent_column,parent_id),'55000','Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.',table_name || ' blockiert Löschen über Eltern')
+select throws_ok(format('delete from public.%I where %I=%L',table_name,parent_column,parent_id),'55000','Dieses Konto ist archiviert. Änderungen sind gesperrt.',table_name || ' blockiert Löschen über Eltern')
 from (values
  ('item_costs','inventory_item_id','86000000-0000-4000-8000-000000000004'),
  ('item_media','inventory_item_id','86000000-0000-4000-8000-000000000004'),
@@ -164,54 +195,73 @@ from (values
 ) children(table_name,parent_column,parent_id);
 -- Fehlende Pflichtfelder sind absichtlich egal: der Archivschutz muss vor
 -- Fachtriggern und Constraints greifen, auch bei privilegierten RPC-Schreibrechten.
-select throws_ok(format('insert into public.%I(workspace_id) values (%L)',table_name,'86000000-0000-4000-8000-000000000002'),'55000','Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.',table_name || ' blockiert neue Zeilen')
+select throws_ok(format('insert into public.%I(workspace_id) values (%L)',table_name,'86000000-0000-4000-8000-000000000002'),'55000','Dieses Konto ist archiviert. Änderungen sind gesperrt.',table_name || ' blockiert neue Zeilen')
 from unnest(array['purchases','purchase_lines','purchase_costs','inventory_items','inventory_reconciliation_events','sales','sale_lines','sale_cost_entries','sale_line_lot_allocations','stock_lots','stock_movements','returns','invoices','shipping_orders','store_orders','bank_transactions','offline_purchase_entries','cash_wallet_sessions','catalog_products','email_confirmations','market_research','activity_logs','purchase_documents','expense_categories','expense_recurring_rules','expenses','expense_documents']) table_name;
 set local role service_role;
-select throws_ok($$update public.inventory_items set title='Service' where id='86000000-0000-4000-8000-000000000004'$$,'55000','Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.','Service-Rolle hat keinen operativen Bypass');
+select throws_ok($$update public.inventory_items set title='Service' where id='86000000-0000-4000-8000-000000000004'$$,'55000','Dieses Konto ist archiviert. Änderungen sind gesperrt.','Service-Rolle hat keinen operativen Bypass');
+select throws_ok($$update public.workspaces set archived_at=null where id='86000000-0000-4000-8000-000000000002'$$,'42501','Der Archivstatus kann nicht geändert werden.','Service-Rolle darf das Archiv nicht öffnen');
 reset role;
-update public.workspace_members set role='admin' where workspace_id='86000000-0000-4000-8000-000000000002';
+
+-- Admins erreichen den Status-Trigger. Für andere Rollen lässt RLS keine
+-- änderbare Zeile zu. Eine fehlerfreie Anweisung allein belegt das nicht.
 set local role authenticated;
-select throws_ok($$select public.restore_workspace('86000000-0000-4000-8000-000000000002')$$,'42501','Nur der Inhaber darf den Workspace archivieren oder wiederherstellen.','Admin darf nicht wiederherstellen');
-select throws_ok($$select public.archive_workspace('86000000-0000-4000-8000-000000000002')$$,'42501','Nur der Inhaber darf den Workspace archivieren oder wiederherstellen.','Admin darf nicht archivieren');
-select throws_ok($$update public.workspaces set archived_at=null where id='86000000-0000-4000-8000-000000000002'$$,'42501','Archivstatus darf nur über die Workspace-Aktionen geändert werden.','Admin darf Status nicht direkt umgehen');
+select set_config('request.jwt.claim.sub','86000000-0000-4000-8000-000000000091',true);
+select throws_ok($$update public.workspaces set archived_at=null where id='86000000-0000-4000-8000-000000000002'$$,'42501','Der Archivstatus kann nicht geändert werden.','Admin darf Status nicht direkt umgehen');
+select throws_ok($$delete from public.workspaces where id='86000000-0000-4000-8000-000000000002'$$,'42501',null,'Admin darf das Archiv nicht löschen');
 select lives_ok($$select public.export_audit_snapshot('86000000-0000-4000-8000-000000000002','{}')$$,'Admin kann Archiv exportieren');
-reset role;
-update public.workspace_members set role='accountant' where workspace_id='86000000-0000-4000-8000-000000000002';
-set local role authenticated;
-select throws_ok($$select public.archive_workspace('86000000-0000-4000-8000-000000000002')$$,'42501','Nur der Inhaber darf den Workspace archivieren oder wiederherstellen.','Buchhalter darf nicht archivieren');
-select throws_ok($$select public.restore_workspace('86000000-0000-4000-8000-000000000002')$$,'42501','Nur der Inhaber darf den Workspace archivieren oder wiederherstellen.','Buchhalter darf nicht wiederherstellen');
-select lives_ok($$select public.export_audit_snapshot('86000000-0000-4000-8000-000000000002','{}')$$,'Buchhalter kann Archiv exportieren');
-reset role;
-update public.workspace_members set role='member' where workspace_id='86000000-0000-4000-8000-000000000002';
-set local role authenticated;
-select throws_ok($$select public.restore_workspace('86000000-0000-4000-8000-000000000002')$$,'42501','Nur der Inhaber darf den Workspace archivieren oder wiederherstellen.','Mitglied darf nicht wiederherstellen');
-select throws_ok($$select public.archive_workspace('86000000-0000-4000-8000-000000000002')$$,'42501','Nur der Inhaber darf den Workspace archivieren oder wiederherstellen.','Mitglied darf nicht archivieren');
-select is((select count(*)::int from public.inventory_items where workspace_id='86000000-0000-4000-8000-000000000002'),1,'Mitglied behält Artikel-Leserecht');
+
+select set_config('request.jwt.claim.sub','86000000-0000-4000-8000-000000000092',true);
+with changed as (
+  update public.workspaces set archived_at=null where id='86000000-0000-4000-8000-000000000002' returning id
+)
+select is((select count(*)::int from changed),0,'Buchhaltung kann das Archiv nicht öffnen');
+select throws_ok($$delete from public.workspaces where id='86000000-0000-4000-8000-000000000002'$$,'42501',null,'Buchhaltung darf das Archiv nicht löschen');
+select lives_ok($$select public.export_audit_snapshot('86000000-0000-4000-8000-000000000002','{}')$$,'Buchhaltung kann Archiv exportieren');
+
+select set_config('request.jwt.claim.sub','86000000-0000-4000-8000-000000000093',true);
+with changed as (
+  update public.workspaces set archived_at=null where id='86000000-0000-4000-8000-000000000002' returning id
+)
+select is((select count(*)::int from changed),0,'Mitglied kann das Archiv nicht öffnen');
+select throws_ok($$delete from public.workspaces where id='86000000-0000-4000-8000-000000000002'$$,'42501',null,'Mitglied darf das Archiv nicht löschen');
+select is((select count(*)::int from public.inventory_items where workspace_id='86000000-0000-4000-8000-000000000002'),0,'Ohne Warenwirtschaftsfreigabe bleiben Artikel auch im Archiv gesperrt');
+select throws_ok($$select public.list_business_events('86000000-0000-4000-8000-000000000002','{}',null,null,100)$$,'42501',null,'Mitglied darf nicht das gesamte Kontojournal lesen');
+
 select set_config('request.jwt.claim.sub','86000000-0000-4000-8000-000000000099',true);
-select throws_ok($$select public.archive_workspace('86000000-0000-4000-8000-000000000002')$$,'42501','Nur der Inhaber darf den Workspace archivieren oder wiederherstellen.','Fremder Nutzer abgewiesen');
-select throws_ok($$select public.restore_workspace('86000000-0000-4000-8000-000000000002')$$,'42501','Nur der Inhaber darf den Workspace archivieren oder wiederherstellen.','Fremder Nutzer darf nicht wiederherstellen');
+select is((select count(*)::int from public.workspaces where id='86000000-0000-4000-8000-000000000002'),0,'Fremder Nutzer sieht das Archiv nicht');
+select is((select count(*)::int from public.inventory_items where workspace_id='86000000-0000-4000-8000-000000000002'),0,'Fremder Nutzer sieht keine archivierten Artikel');
+with changed as (
+  update public.workspaces set archived_at=null where id='86000000-0000-4000-8000-000000000002' returning id
+)
+select is((select count(*)::int from changed),0,'Fremder Nutzer kann das Archiv nicht öffnen');
+select throws_ok($$select public.export_audit_snapshot('86000000-0000-4000-8000-000000000002','{}')$$,'42501',null,'Fremder Nutzer kann das Archiv nicht exportieren');
 reset role;
-select ok(not has_function_privilege('anon','public.archive_workspace(uuid)','execute'),'Anon darf nicht archivieren');
-select ok(not has_function_privilege('anon','public.restore_workspace(uuid)','execute'),'Anon darf nicht wiederherstellen');
-update public.workspace_members set role='owner' where workspace_id='86000000-0000-4000-8000-000000000002';
-set local role authenticated;
 select set_config('request.jwt.claim.sub','86000000-0000-4000-8000-000000000001',true);
-select lives_ok($$select public.restore_workspace('86000000-0000-4000-8000-000000000002')$$,'Inhaber stellt wieder her');
-select lives_ok($$select public.restore_workspace('86000000-0000-4000-8000-000000000002')$$,'Wiederherstellung idempotent');
-select lives_ok($$update public.inventory_items set title='Wieder aktiv' where id='86000000-0000-4000-8000-000000000004'$$,'Wiederherstellung erlaubt Änderungen');
-reset role;
-select is((select count(*)::int from public.business_events where workspace_id='86000000-0000-4000-8000-000000000002' and event_type='workspace_restored'),1,'Genau ein Wiederherstellungseintrag');
+select ok((select archived_at is not null from public.workspaces where id='86000000-0000-4000-8000-000000000002'),'Das historische Konto bleibt archiviert');
+select is((select title from public.inventory_items where id='86000000-0000-4000-8000-000000000004'),'Artikel','Der archivierte Artikel bleibt unverändert');
+select is((select count(*)::int from public.business_events where workspace_id='86000000-0000-4000-8000-000000000002' and event_type='workspace_restored'),0,'Kein neuer Wiederherstellungseintrag');
+
+-- Leere Konten und bereits vor der Umstellung wiederhergestellte Konten.
 insert into public.workspaces(shop_enabled, id,name) values (true, '86000000-0000-4000-8000-000000000020','Leer mit Journal'),(true, '86000000-0000-4000-8000-000000000021','Wirklich leer');
 insert into public.workspace_members(workspace_id,user_id,role) values
  ('86000000-0000-4000-8000-000000000020','86000000-0000-4000-8000-000000000001','owner'),
  ('86000000-0000-4000-8000-000000000021','86000000-0000-4000-8000-000000000001','owner');
+insert into public.business_events(workspace_id,entity_type,entity_id,event_type,actor_id,created_at)
+select id,'workspace',id,event_type,'86000000-0000-4000-8000-000000000001',occurred_at
+from public.workspaces cross join (values
+  ('workspace_archived',now()-interval '2 days'),
+  ('workspace_restored',now()-interval '1 day')
+) history(event_type,occurred_at)
+where id='86000000-0000-4000-8000-000000000020';
 set local role authenticated;
-select lives_ok($$delete from public.workspaces where id='86000000-0000-4000-8000-000000000021'$$,'Leerer Workspace kann gelöscht werden');
-select is((select count(*)::int from public.workspaces where id='86000000-0000-4000-8000-000000000021'),0,'Leerer Workspace tatsächlich gelöscht');
-select public.archive_workspace('86000000-0000-4000-8000-000000000020');
-select public.restore_workspace('86000000-0000-4000-8000-000000000020');
-select throws_ok($$delete from public.workspaces where id='86000000-0000-4000-8000-000000000020'$$,'P0001','Workspace enthält Geschäftsdaten und kann nicht gelöscht werden. Erfasste Belege und Buchungen müssen erhalten bleiben.','Journal allein verhindert Löschen auch nach Wiederherstellung');
+select throws_ok($$delete from public.workspaces where id='86000000-0000-4000-8000-000000000021'$$,'42501',null,'Inhaber darf auch ein leeres Konto nicht direkt löschen');
+select is((select count(*)::int from public.workspaces where id='86000000-0000-4000-8000-000000000021'),1,'Leeres Konto bleibt erhalten');
+select is((select count(*)::int from public.list_business_events('86000000-0000-4000-8000-000000000020',
+  '{"event_type":"workspace_restored"}',null,null,100)),1,'Frühere Wiederherstellung bleibt lesbar');
 reset role;
+select lives_ok($$delete from public.workspaces where id='86000000-0000-4000-8000-000000000021'$$,'Privilegierte Bereinigung eines leeren Kontos bleibt möglich');
+select is((select count(*)::int from public.workspaces where id='86000000-0000-4000-8000-000000000021'),0,'Leeres Konto tatsächlich gelöscht');
+select throws_ok($$delete from public.workspaces where id='86000000-0000-4000-8000-000000000020'$$,'P0001','Das Konto enthält Geschäftsdaten und kann nicht gelöscht werden. Erfasste Belege und Buchungen müssen erhalten bleiben.','Journal allein verhindert Löschen auch nach früherer Wiederherstellung');
 insert into public.workspaces(shop_enabled, id,name) values
  (true, '86000000-0000-4000-8000-000000000030','Nur eigene Kategorien'),
  (true, '86000000-0000-4000-8000-000000000040','Nur Ausgaben');
@@ -223,9 +273,9 @@ insert into public.expense_categories(id,workspace_id,name,sort_order,is_default
  ('86000000-0000-4000-8000-000000000041','86000000-0000-4000-8000-000000000040','Laufend',900,false,'86000000-0000-4000-8000-000000000001');
 insert into public.expenses(id,workspace_id,category_id,title,gross_amount,expense_date,status,created_by) values
  ('86000000-0000-4000-8000-000000000042','86000000-0000-4000-8000-000000000040','86000000-0000-4000-8000-000000000041','Hosting',12,'2026-09-01','open','86000000-0000-4000-8000-000000000001');
-set local role authenticated;
-select set_config('request.jwt.claim.sub','86000000-0000-4000-8000-000000000001',true);
+-- Auch die privilegierte Bereinigung muss die Aufbewahrungspflicht prüfen.
 select lives_ok($$delete from public.workspaces where id='86000000-0000-4000-8000-000000000030'$$,'Leere eigene Kategorien verhindern die Löschung nicht');
-select throws_ok($$delete from public.workspaces where id='86000000-0000-4000-8000-000000000040'$$,'P0001','Workspace enthält Geschäftsdaten und kann nicht gelöscht werden. Erfasste Belege und Buchungen müssen erhalten bleiben.','Reine Ausgaben führen zur Archivierungsentscheidung');
+select is((select count(*)::int from public.workspaces where id='86000000-0000-4000-8000-000000000030'),0,'Konto mit ausschließlich leeren Kategorien wurde tatsächlich entfernt');
+select throws_ok($$delete from public.workspaces where id='86000000-0000-4000-8000-000000000040'$$,'P0001','Das Konto enthält Geschäftsdaten und kann nicht gelöscht werden. Erfasste Belege und Buchungen müssen erhalten bleiben.','Reine Ausgaben führen zur Archivierungsentscheidung');
 select * from finish();
 rollback;

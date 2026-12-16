@@ -4,12 +4,11 @@ import localeDe from '@angular/common/locales/de';
 import { EventEmitter, signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import axe from 'axe-core';
-import { glob, readFile } from 'node:fs/promises';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EXPENSES_TABLE_CONFIG } from '../../core/config/table-defaults.config';
 import { Expense, ExpenseCategory, ExpenseRecurringRule } from '../../core/models/expense.models';
-import { ExpenseCategoryService } from '../../core/services/expense-category.service';
-import { ExpenseDocumentService } from '../../core/services/expense-document.service';
+import { ExpenseCategoryService } from './services/expense-category.service';
+import { ExpenseDocumentService } from './services/expense-document.service';
 import { ExpenseRecurringService } from '../../core/services/expense-recurring.service';
 import { ExpenseService } from '../../core/services/expense.service';
 import { TablePreferencesService } from '../../core/services/table-preferences.service';
@@ -24,6 +23,7 @@ import { DataTableComponent } from '../../shared/components/data-table/data-tabl
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { TableSortHeaderComponent } from '../../shared/components/table-sort-header/table-sort-header.component';
 import { ExpensesComponent } from './expenses.component';
+import { readTestComponentResource } from '../../../test-support/test-component-resources';
 
 interface AngularInputMetadata {
   inputs: Record<string, unknown>;
@@ -54,13 +54,7 @@ function registerInputs(component: unknown, names: readonly string[]) {
 
 beforeAll(async () => {
   registerLocaleData(localeDe);
-  await ɵresolveComponentResources(async (url) => {
-    const fileName = url.replace(/^\.\//, '');
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${fileName}`)) matches.push(match);
-    if (matches.length !== 1) throw new Error(`Test-Ressource nicht eindeutig: ${url}`);
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
 
   registerInputs(PageHeaderComponent, ['title', 'subtitle', 'icon']);
   registerInputs(ButtonComponent, [

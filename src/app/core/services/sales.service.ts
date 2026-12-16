@@ -205,6 +205,7 @@ export class SalesService {
             stock_movements:stock_movements!stock_movements_sale_line_id_fkey(*)
           ),
           correction:sale_corrections!sale_corrections_original_sale_id_fkey(*),
+          refunds:returns!returns_sale_id_fkey(id, return_date, refund_amount, is_full_refund),
           cost_entries:sale_cost_entries!sale_cost_entries_sale_id_fkey(*)
         `,
         )
@@ -324,7 +325,7 @@ export class SalesService {
   async recordSale(input: RecordSaleInput): Promise<MutationResult<RecordSaleResult>> {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
     if (!workspaceId)
-      return this.mutationFailure('Verkauf buchen', new Error('Kein aktiver Workspace'));
+      return this.mutationFailure('Verkauf buchen', new Error('Kein aktives Konto'));
 
     try {
       const sale = {
@@ -453,7 +454,7 @@ export class SalesService {
   async recordReturn(input: RecordReturnInput): Promise<MutationResult<RecordReturnResult>> {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
     if (!workspaceId)
-      return this.mutationFailure('Retoure buchen', new Error('Kein aktiver Workspace'));
+      return this.mutationFailure('Retoure buchen', new Error('Kein aktives Konto'));
 
     try {
       const parameters = {
@@ -489,8 +490,19 @@ export class SalesService {
         );
       }
       const response = data as Record<string, unknown>;
+      const returnRecord = this.returnRecordValue(response['return']);
+      const previous = this.sales().find(
+        (entry) => entry.id === input.saleId && entry.workspace_id === workspaceId,
+      );
+      const refunds = [...(previous?.refunds ?? [])];
+      if (returnRecord && !refunds.some((refund) => refund.id === returnRecord.id)) {
+        const { id, return_date, refund_amount, is_full_refund } = returnRecord;
+        refunds.push({ id, return_date, refund_amount, is_full_refund });
+      }
       const sale = this.enrichSaleMetrics({
         ...(response['sale'] as Sale),
+        refunds,
+        cost_entries: previous?.cost_entries,
         lines: this.arrayValue<SaleLine>(response['sale_lines']),
         has_persisted_lines: true,
         lot_allocations: this.arrayValue<SaleLineLotAllocation>(response['lot_allocations']),
@@ -502,7 +514,7 @@ export class SalesService {
       return {
         data: {
           sale,
-          returnRecord: this.returnRecordValue(response['return']),
+          returnRecord,
           restockedQuantity: Number(response['restocked_quantity'] ?? 0),
           saleReturnedAt: sale.returned_at ?? null,
         },
@@ -584,7 +596,7 @@ export class SalesService {
   /** Aktualisiert erst nach erfolgreicher RPC-Antwort die betroffenen Ansichten. */
   async refreshAfterExternalSale(workspaceId: string): Promise<void> {
     if (this.workspaceService.currentWorkspace()?.id !== workspaceId) {
-      throw new Error('Der aktive Workspace hat sich geändert.');
+      throw new Error('Das aktive Konto hat sich geändert.');
     }
     await Promise.all([
       this.loadSales(workspaceId),
@@ -595,11 +607,11 @@ export class SalesService {
       const error = service.loadError();
       if (error) throw error;
       if (service.loadedWorkspaceId() !== workspaceId) {
-        throw new Error('Die Ansicht gehört nicht mehr zum aktiven Workspace.');
+        throw new Error('Die Ansicht gehört nicht mehr zum aktiven Konto.');
       }
     }
     if (this.workspaceService.currentWorkspace()?.id !== workspaceId) {
-      throw new Error('Der aktive Workspace hat sich geändert.');
+      throw new Error('Das aktive Konto hat sich geändert.');
     }
   }
 

@@ -19,10 +19,16 @@ export type MarketplaceSyncError =
   | 'access'
   | 'interrupted';
 
+export interface MarketplaceSyncStageProgress {
+  readonly current: number;
+  readonly total: number | null;
+}
+
 export interface MarketplaceSyncOperation {
   id: string;
   state: MarketplaceSyncState;
   stage: MarketplaceSyncStage | null;
+  stageProgress?: MarketplaceSyncStageProgress | null;
   errorCode: MarketplaceSyncError | null;
   observedAt: string | null;
   counts: Record<string, number> | null;
@@ -85,7 +91,10 @@ export class SupabaseMarketplaceOperationStore {
   async read(scope: BrowserSessionScope, id: string): Promise<MarketplaceSyncOperation | null> {
     if (!uuidPattern.test(id)) return null;
     const url = this.operationUrl(scope, id);
-    url.searchParams.set('select', 'id,state,stage,error_code,observed_at,counts,source_results');
+    url.searchParams.set(
+      'select',
+      'id,state,stage,stage_progress,error_code,observed_at,counts,source_results',
+    );
     const result = await this.json(
       await this.request(url, {
         headers: { apikey: this.publishableKey, Authorization: `Bearer ${scope.userAccessToken}` },
@@ -104,6 +113,18 @@ export class SupabaseMarketplaceOperationStore {
       id,
       state: value['state'] as MarketplaceSyncState,
       stage: typeof value['stage'] === 'string' ? (value['stage'] as MarketplaceSyncStage) : null,
+      ...(record(value['stage_progress']) &&
+      typeof record(value['stage_progress'])?.['current'] === 'number'
+        ? {
+            stageProgress: {
+              current: record(value['stage_progress'])!['current'] as number,
+              total:
+                typeof record(value['stage_progress'])?.['total'] === 'number'
+                  ? (record(value['stage_progress'])!['total'] as number)
+                  : null,
+            },
+          }
+        : {}),
       errorCode:
         typeof value['error_code'] === 'string'
           ? (value['error_code'] as MarketplaceSyncError)
@@ -137,17 +158,24 @@ export class SupabaseMarketplaceOperationStore {
     id: string,
     runnerId: string,
     stage: MarketplaceSyncStage,
+    progress?: MarketplaceSyncStageProgress | null,
   ): Promise<void> {
     if (scope.syncRead) {
       if (
         (await this.readRpc(scope, id, runnerId, 'marketplace_sync_progress', {
           p_stage: stage,
+          ...(progress !== undefined ? { p_stage_progress: progress } : {}),
         })) !== true
       )
         throw new Error('Auftrag nicht mehr aktiv');
       return;
     }
-    if (!(await this.patch(this.runningUrl(scope, id, runnerId), { stage })))
+    if (
+      !(await this.patch(this.runningUrl(scope, id, runnerId), {
+        stage,
+        ...(progress !== undefined ? { stage_progress: progress } : {}),
+      }))
+    )
       throw new Error('Auftrag nicht mehr aktiv');
   }
 
@@ -219,15 +247,7 @@ export class SupabaseMarketplaceOperationStore {
       const pausedReason =
         errorCode === 'cleanup'
           ? 'cleanup'
-          : requestFailure
-            ? pauseReason(requestFailure)
-            : errorCode === 'access'
-              ? 'access_revoked'
-              : errorCode === 'identity'
-                ? 'needs_login'
-                : errorCode === 'interrupted'
-                  ? 'interrupted'
-                  : 'network';
+          : (pauseReason(requestFailure) ?? failedStageReason(errorCode));
       if (
         (await this.readRpc(scope, id, runnerId, 'marketplace_sync_finish', {
           p_outcome: {
@@ -356,6 +376,24 @@ export class SupabaseMarketplaceOperationStore {
   }
 }
 
+function failedStageReason(stage: MarketplaceSyncError): string {
+  switch (stage) {
+    case 'access':
+      return 'access_revoked';
+    case 'identity':
+      return 'needs_login';
+    case 'interrupted':
+      return 'interrupted';
+    case 'browser':
+      return 'browser_context';
+    case 'conversations':
+    case 'messages':
+      return 'inbox_read_failed';
+    default:
+      return 'read_failed';
+  }
+}
+
 function pauseReason(failure?: VintedRequestFailure): string | null {
   switch (failure) {
     case 'unauthorized':
@@ -365,12 +403,12 @@ function pauseReason(failure?: VintedRequestFailure): string | null {
     case 'rate_limited':
       return 'rate_limited';
     case 'provider_unavailable':
-    case 'invalid_response':
       return 'server';
+    case 'invalid_response':
     case 'timeout':
     case 'network':
     case 'browser_context':
-      return 'network';
+      return failure;
     default:
       return null;
   }

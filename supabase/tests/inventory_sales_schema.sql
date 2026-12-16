@@ -153,14 +153,13 @@ begin
   end if;
 
   if (
-    select count(*)
+    select array_agg(permissive || ':' || cmd order by permissive,cmd)
     from pg_policies
     where schemaname = 'public'
       and tablename = 'sale_cost_entries'
       and roles = array['authenticated'::name]
-      and cmd in ('SELECT', 'INSERT', 'UPDATE', 'DELETE')
-  ) <> 4 then
-    raise exception 'sale_cost_entries must define one authenticated policy per operation';
+  ) is distinct from array['PERMISSIVE:DELETE','PERMISSIVE:INSERT','PERMISSIVE:SELECT','PERMISSIVE:UPDATE','RESTRICTIVE:SELECT'] then
+    raise exception 'sale_cost_entries must define one policy per operation and restrict team reads';
   end if;
 
   if exists (

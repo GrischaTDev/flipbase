@@ -36,7 +36,6 @@ create function pg_temp.retry(p_confirmed boolean default false) returns jsonb l
 $$;
 select set_config('request.jwt.claim.sub','36100000-0000-4000-8000-000000000001',true);
 set local role authenticated;
-select lives_ok($$select public.marketplace_approve_local_messaging('36100000-0000-4000-8000-000000000011','36100000-0000-4000-8000-000000000021',repeat('a',64),'123')$$,'Approve initial send');
 select lives_ok($$select pg_temp.enqueue('36100000-0000-4000-8000-000000000041','Hallo',jsonb_build_object('name','photo.jpg','mimeType','image/jpeg','base64','/9j/2Q=='))$$,'Enqueue text and image');
 reset role;
 select set_config('test.retry_source_id',(select id::text from public.marketplace_local_message_outbox where request_id='36100000-0000-4000-8000-000000000041'),true);

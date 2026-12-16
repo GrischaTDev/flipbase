@@ -51,7 +51,11 @@ export type LocalExtensionRequest = AccountScope &
     | LocalListingPhotoRequest
     | { readonly action: 'favorites_state' }
     | { readonly action: 'favorite_claim'; readonly offerSupported?: boolean }
-    | { readonly action: 'favorites_import'; readonly events: readonly LocalFavoriteEvent[] }
+    | {
+        readonly action: 'favorites_import';
+        readonly events: readonly LocalFavoriteEvent[];
+        readonly notificationOnly?: true;
+      }
     | { readonly action: 'favorite_start'; readonly id: string; readonly claimToken: string }
     | {
         readonly action: 'favorite_finish';
@@ -338,7 +342,7 @@ function validBody(body: Record<string, unknown>, kind: LocalExtensionEntry['kin
     if (field === 'publicationState') {
       if (
         typeof input !== 'string' ||
-        !['active', 'reserved', 'draft', 'hidden', 'ended', 'unknown'].includes(input)
+        !['active', 'reserved', 'draft', 'hidden', 'processing', 'ended', 'unknown'].includes(input)
       )
         return false;
       continue;
@@ -566,7 +570,8 @@ export function parseLocalExtensionRequest(input: unknown): LocalExtensionReques
   }
   if (
     input['action'] === 'favorites_import' &&
-    keys(input, ['action', 'workspaceId', 'connectionId', 'events'])
+    keys(input, ['action', 'workspaceId', 'connectionId', 'events', 'notificationOnly']) &&
+    (input['notificationOnly'] === undefined || input['notificationOnly'] === true)
   ) {
     const events = input['events'];
     return Array.isArray(events) &&

@@ -23,6 +23,7 @@ import { VintedListingJobService } from './vinted-listing-job.service';
 import { VintedListingOperationStore } from './vinted-listing-operation.store';
 import { VintedListingOriginalPhotoService } from './vinted-listing-original-photo.service';
 import { VintedListingPhotoSourceService } from './vinted-listing-photo-source.service';
+import { VintedCategoryService } from '../../../core/services/vinted-category.service';
 import {
   VintedRelistingSubmissionService,
   type VintedRelistingSubmission,
@@ -187,6 +188,14 @@ function setup() {
   TestBed.configureTestingModule({
     providers: [
       {
+        provide: VintedCategoryService,
+        useValue: {
+          readSnapshot: vi.fn().mockResolvedValue({
+            categories: [{ id: 5555, path: 'Modeaccessoires > Tücher & Schals' }],
+          }),
+        },
+      },
+      {
         provide: AuthService,
         useValue: { currentUser: user, session: signal({ access_token: 'fixture-token' }) },
       },
@@ -246,6 +255,17 @@ function setup() {
 afterEach(() => TestBed.resetTestingModule());
 
 describe('Appweiter Relist-Auftrag', () => {
+  it('stoppt ein erst bei der Vorbereitung messbares Original vor dem Relist-Auftrag', async () => {
+    const f = setup();
+    f.photos.read.mockResolvedValue(new Blob([new Uint8Array(9_000_001)], { type: 'image/jpeg' }));
+
+    await expect(f.service.start(f.input)).rejects.toThrow('9 MB pro Foto');
+
+    expect(f.create).not.toHaveBeenCalled();
+    expect(f.upload).not.toHaveBeenCalled();
+    expect(f.jobs.enqueue).not.toHaveBeenCalled();
+  });
+
   it('ergänzt neue Anbietermerkmale auch bei einem bereits gespeicherten alten Artikelstand', async () => {
     const f = setup();
     const source = listingCurrentContentFixture();

@@ -41,7 +41,15 @@ async function collect(directory) {
 }
 
 const workerPath = join(output, 'sw.js');
-const template = await readFile(workerPath, 'utf8');
+const environmentFile =
+  process.argv[4] ?? new URL('../src/environments/environment.ts', import.meta.url);
+const environmentSource = await readFile(environmentFile, 'utf8');
+const apiOrigin = /supabaseUrl:\s*['"]([^'"]+)['"]/.exec(environmentSource)?.[1];
+const pushSettingsUrl = new URL('/functions/v1/push-settings', apiOrigin);
+const template = (await readFile(workerPath, 'utf8')).replaceAll(
+  '__PWA_PUSH_SETTINGS_URL_JSON__',
+  JSON.stringify(pushSettingsUrl.href),
+);
 if (
   !template.includes('__PWA_BUILD_ID__') ||
   !template.includes('__PWA_INVENTORY_SHA256__') ||

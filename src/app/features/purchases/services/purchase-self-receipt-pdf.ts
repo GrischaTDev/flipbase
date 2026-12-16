@@ -62,7 +62,8 @@ export async function createSelfReceiptPdf(
   content: SelfReceiptContent,
   logo: Blob | null = null,
 ): Promise<Uint8Array> {
-  const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
+  // Der ESM-Build von pdf-lib enthält die Komprimierung bereits und bleibt bis zum Export ausgelagert.
+  const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib/dist/pdf-lib.esm.min.js');
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);

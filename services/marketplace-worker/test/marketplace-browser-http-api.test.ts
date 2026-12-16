@@ -29,6 +29,10 @@ import {
   MarketplaceBrowserSessionEndedError,
   type BrowserSessionScope,
 } from '../src/marketplace-browser-session-broker.ts';
+import type {
+  VintedLoginDiagnosticEvent,
+  VintedLoginDiagnosticSink,
+} from '../src/vinted-browser-login.ts';
 
 const workspaceA = '25600000-0000-4000-8000-000000000011';
 const workspaceB = '25600000-0000-4000-8000-000000000012';
@@ -204,6 +208,11 @@ async function setup(
       inputs.push('verification-submitted');
       return 'submitted';
     },
+    registrationStep: async (step, _value, authorize) => {
+      await authorize();
+      inputs.push(`registration-step:${step}`);
+      return step === 'code' ? 'submitted' : 'filled';
+    },
     importAccount: importAccount
       ? async (authorize) => {
           await authorize();
@@ -250,6 +259,8 @@ async function setup(
   };
   const api = new MarketplaceBrowserHttpApi({
     broker,
+    customerCloudAccounts: async (accountId) =>
+      accountId ? { addresses: [{ ip: '192.0.2.1' }] } : { customers: [] },
     profiles:
       prepare || remove ? { prepare: prepare ?? (async () => undefined), remove } : undefined,
     accounts: confirm ? { confirm: async (scope, id) => confirm(scope, id) } : undefined,
@@ -263,10 +274,12 @@ async function setup(
     scheduledSync,
     readOnly,
     users: {
+      isOperator: async (token) => token !== 'token-member',
       userId: async (token) => {
         if (token === 'token-a' || token === 'token-a-renewed')
           return '25600000-0000-4000-8000-000000000001';
         if (token === 'token-b') return '25600000-0000-4000-8000-000000000002';
+        if (token === 'token-member') return '25600000-0000-4000-8000-000000000003';
         throw new Error('invalid');
       },
     },
@@ -295,6 +308,27 @@ async function setup(
     opens: () => opens,
   };
 }
+
+test('nur Betreiber dürfen Cloud-Zuordnungen und Adressen lesen', async () => {
+  const api = await setup();
+  const path = '/marketplace-browser/admin/cloud-accounts';
+  try {
+    assert.equal((await api.request(path, {}, 'invalid')).status, 401);
+    for (const body of [{}, { accountId: accountA }]) {
+      const forbidden = await api.request(path, body, 'token-member');
+      assert.equal(forbidden.status, 403);
+      assert.doesNotMatch(await forbidden.text(), /192\.0\.2/);
+    }
+    assert.equal((await api.request(path, { accountId: 'invalid' })).status, 400);
+    assert.equal((await api.request(path, { accountId: accountA, all: true })).status, 400);
+    assert.deepEqual(await (await api.request(path, {})).json(), { customers: [] });
+    const response = await api.request(path, { accountId: accountA });
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { addresses: [{ ip: '192.0.2.1' }] });
+  } finally {
+    await api.close();
+  }
+});
 
 test('gleicht nur die gebundene Sitzung ab und stoppt den Browser nach dem Speichern', async () => {
   const imports: VintedAccountImport = {
@@ -1527,6 +1561,28 @@ test('binds one login submission to its user, workspace and account without retu
   }
 });
 
+test('requires operator access for both registration routes in an owned session', async () => {
+  const api = await setup();
+  try {
+    const scope = { workspaceId: workspaceA, connectionId: accountA };
+    assert.equal(
+      (await api.request('/marketplace-browser/sessions', scope, 'token-member')).status,
+      201,
+    );
+    for (const route of ['register', 'registration-step']) {
+      const response = await api.request(
+        `/marketplace-browser/sessions/${sessionId}/${route}`,
+        scope,
+        'token-member',
+      );
+      assert.equal(response.status, 403);
+    }
+    assert.deepEqual(api.inputs, []);
+  } finally {
+    await api.close();
+  }
+});
+
 test('submits one registration only with accepted terms and valid details', async () => {
   const api = await setup();
   try {
@@ -1733,6 +1789,35 @@ test('bindet die Codebestätigung an Nutzer, Workspace und Konto', async () => {
     assert.equal((await api.request(path, { ...scope, code: 'abc' })).status, 400);
     assert.equal((await api.request(`${path.replace('/verify', '/close')}`, scope)).status, 204);
     assert.equal((await api.request(path, { ...scope, code: '123456' })).status, 409);
+  } finally {
+    await api.close();
+  }
+});
+
+test('nimmt Registrierungscodes und Telefonnummern nur gültig und kontogebunden an', async () => {
+  const api = await setup();
+  try {
+    const scope = { workspaceId: workspaceA, connectionId: accountA };
+    await api.request('/marketplace-browser/sessions', scope);
+    const path = `/marketplace-browser/sessions/${sessionId}/registration-step`;
+    assert.equal(
+      (await api.request(path, { ...scope, step: 'code', value: '1234' }, 'token-b')).status,
+      409,
+    );
+    for (const invalid of [
+      { step: 'code', value: 'abc' },
+      { step: 'code', value: '123' },
+      { step: 'phone_number', value: '+49 170' },
+      { step: 'password', value: '1234' },
+    ])
+      assert.equal((await api.request(path, { ...scope, ...invalid })).status, 400);
+    assert.deepEqual(api.inputs, []);
+    const code = await api.request(path, { ...scope, step: 'code', value: '1234' });
+    assert.equal(code.status, 200);
+    assert.deepEqual(await code.json(), { status: 'submitted' });
+    const phone = await api.request(path, { ...scope, step: 'phone_number', value: '1701234567' });
+    assert.deepEqual(await phone.json(), { status: 'filled' });
+    assert.deepEqual(api.inputs, ['registration-step:code', 'registration-step:phone_number']);
   } finally {
     await api.close();
   }
@@ -2200,5 +2285,389 @@ test('shipping label requests reject invalid and foreign sales before starting t
     assert.equal(api.closes(), 0);
   } finally {
     await api.close();
+  }
+});
+
+test('compares manual and automatic login entry points and records datensparsame phase diagnostics', async () => {
+  const diagnostics: VintedLoginDiagnosticEvent[] = [];
+  const allDiagnostics: VintedLoginDiagnosticEvent[] = [];
+  let identifyCalls = 0;
+  let loginCalls = 0;
+  let confirmations = 0;
+  let loginSubmissionStarted = true;
+  let failDiagnosticSink = false;
+  let browserDiagnostic: VintedLoginDiagnosticSink | undefined;
+  let nextIdentify: () => Promise<{ id: string; username: string } | null> = async () => {
+    throw new VintedLoginPendingError();
+  };
+  let nextLogin: () => Promise<
+    'submitted' | 'interaction_required' | 'verification_required'
+  > = async () => 'submitted';
+  let runFailure: Error | null = null;
+  let activeOwner: BrowserSessionScope | undefined;
+
+  const api = new MarketplaceBrowserHttpApi({
+    users: {
+      userId: async (token) =>
+        token === 'token-a'
+          ? '25600000-0000-4000-8000-000000000001'
+          : Promise.reject(new Error('nope')),
+    },
+    accounts: {
+      confirm: async () => {
+        confirmations++;
+      },
+    },
+    onLoginDiagnostic: (event) => {
+      diagnostics.push(event);
+      allDiagnostics.push(event);
+      if (failDiagnosticSink) throw new Error('synthetic diagnostic failure');
+    },
+    broker: {
+      open: async (scope) => {
+        activeOwner = scope;
+        return sessionId;
+      },
+      run: async (scope, id, operation) => {
+        if (!activeOwner || id !== sessionId || scope.connectionId !== activeOwner.connectionId)
+          throw new Error('wrong session');
+        if (runFailure) throw runFailure;
+        return operation({
+          version: () => 'synthetic',
+          capture: async () => Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]),
+          click: async () => undefined,
+          type: async () => undefined,
+          identify: async () => {
+            identifyCalls++;
+            return nextIdentify();
+          },
+          login: async (_credentials, authorize, diagnosticContext, onDiagnostic) => {
+            await authorize();
+            loginCalls++;
+            assert.ok(diagnosticContext);
+            assert.ok(onDiagnostic);
+            browserDiagnostic = onDiagnostic;
+            const progress: VintedLoginDiagnosticEvent = {
+              event: 'marketplace_login_diagnostic',
+              attemptId: diagnosticContext.attemptId,
+              elapsedMs: diagnosticContext.elapsedMs,
+              phase: 'submit_started',
+              submissionAttempts: loginSubmissionStarted ? 1 : 0,
+              submissionStarted: loginSubmissionStarted,
+              responseConfirmed: false,
+              challengeDetected: false,
+              outcome: 'unknown',
+              abortKind: 'none',
+            };
+            if (loginSubmissionStarted) onDiagnostic(progress);
+            const status = await nextLogin();
+            onDiagnostic({
+              ...progress,
+              phase: loginSubmissionStarted ? 'post_submit' : 'goto_login',
+              responseConfirmed: status !== 'submitted',
+              challengeDetected: status === 'interaction_required',
+              outcome: status,
+              abortKind: status === 'interaction_required' ? 'interaction_required' : 'none',
+            });
+            return status;
+          },
+        });
+      },
+      close: async () => {
+        activeOwner = undefined;
+      },
+    },
+  });
+  const server = api.createServer();
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+  const post = (path: string, body: unknown) =>
+    fetch(`http://127.0.0.1:${port}${path}`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer token-a', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  const scope = { workspaceId: workspaceA, connectionId: accountA };
+  const secretCredentials = { username: 'secret-member-login', password: 'secret-member-pass' };
+
+  try {
+    // 1. Manueller Einstieg: Vorschau + Eingabe + manuelle Kontoprüfung ohne automatischen Login.
+    assert.equal((await post('/marketplace-browser/sessions', scope)).status, 201);
+    assert.equal(
+      (await post(`/marketplace-browser/sessions/${sessionId}/frame`, scope)).status,
+      200,
+    );
+    assert.equal(
+      (
+        await post(`/marketplace-browser/sessions/${sessionId}/input`, {
+          ...scope,
+          input: { kind: 'click', x: 0.5, y: 0.5 },
+        })
+      ).status,
+      200,
+    );
+    assert.equal(loginCalls, 0);
+    assert.equal(identifyCalls, 0);
+    assert.equal(diagnostics.length, 0);
+    assert.equal(
+      (await post(`/marketplace-browser/sessions/${sessionId}/close`, scope)).status,
+      204,
+    );
+    assert.equal(diagnostics.length, 0);
+
+    // 2. Automatisch · Sperrmeldung vor dem Formular (Vorprüfung): 0 Formularübermittlungen.
+    assert.equal((await post('/marketplace-browser/sessions', scope)).status, 201);
+    nextIdentify = async () => {
+      throw new VintedInteractionRequiredError();
+    };
+    const precheckBlocked = await post(`/marketplace-browser/sessions/${sessionId}/login`, {
+      ...scope,
+      credentials: secretCredentials,
+    });
+    assert.equal(precheckBlocked.status, 200);
+    assert.deepEqual(await precheckBlocked.json(), { status: 'interaction_required' });
+    assert.equal(loginCalls, 0);
+    assert.equal(identifyCalls, 1);
+    assert.equal(diagnostics.at(-1)?.phase, 'precheck');
+    assert.equal(diagnostics.at(-1)?.submissionAttempts, 0);
+    assert.equal(diagnostics.at(-1)?.submissionStarted, false);
+    assert.equal(diagnostics.at(-1)?.outcome, 'interaction_required');
+    assert.equal(
+      (await post(`/marketplace-browser/sessions/${sessionId}/close`, scope)).status,
+      204,
+    );
+    assert.equal(diagnostics.at(-1)?.phase, 'session_close');
+    assert.equal(diagnostics.at(-1)?.abortKind, 'user_close');
+    assert.equal(diagnostics.at(-1)?.outcome, 'unknown');
+
+    // Derselbe Prüfstatus kann vor oder nach dem Klick auftreten; die Diagnose folgt dem Browser.
+    for (const status of ['interaction_required', 'verification_required'] as const) {
+      for (const submitted of [false, true]) {
+        diagnostics.length = 0;
+        assert.equal((await post('/marketplace-browser/sessions', scope)).status, 201);
+        nextIdentify = async () => {
+          throw new VintedLoginPendingError();
+        };
+        nextLogin = async () => status;
+        loginSubmissionStarted = submitted;
+        // Auch eine defekte Diagnosesenke darf weder Ergebnis noch Übermittlungsstand ändern.
+        failDiagnosticSink = status === 'verification_required' && submitted;
+        const callsBefore: number = loginCalls;
+        const response = await post(`/marketplace-browser/sessions/${sessionId}/login`, {
+          ...scope,
+          credentials: secretCredentials,
+        });
+        assert.equal(response.status, 200);
+        assert.deepEqual(await response.json(), { status });
+        assert.equal(loginCalls, callsBefore + 1);
+        assert.deepEqual(
+          diagnostics.map((event) => event.phase),
+          submitted
+            ? ['submit_started', 'post_submit', 'form_login']
+            : ['goto_login', 'form_login'],
+        );
+        const formDiagnostic = diagnostics[0]!;
+        const formAttemptId = formDiagnostic.attemptId;
+        const countBeforeForeignEvent = diagnostics.length;
+        browserDiagnostic?.({
+          ...formDiagnostic,
+          attemptId: workspaceB,
+          submissionAttempts: 1,
+          submissionStarted: true,
+        });
+        assert.equal(diagnostics.length, countBeforeForeignEvent);
+        if (status === 'interaction_required' && submitted) {
+          // Eine verspätete Meldung setzt den bereits belegten Beginn nicht zurück.
+          browserDiagnostic?.({
+            ...formDiagnostic,
+            elapsedMs: 0,
+            submissionAttempts: 0,
+            submissionStarted: false,
+          });
+          assert.equal(diagnostics.at(-1)?.submissionStarted, true);
+          assert.equal(diagnostics.at(-1)?.submissionAttempts, 1);
+        }
+        nextIdentify = async () => {
+          throw status === 'interaction_required'
+            ? new VintedInteractionRequiredError()
+            : new VintedVerificationRequiredError();
+        };
+        assert.equal(
+          (await post(`/marketplace-browser/sessions/${sessionId}/identify`, scope)).status,
+          422,
+        );
+        assert.equal(diagnostics.at(-1)?.phase, 'post_submit_identify');
+        assert.equal(diagnostics.at(-1)?.outcome, status);
+        assert.equal(
+          (await post(`/marketplace-browser/sessions/${sessionId}/close`, scope)).status,
+          204,
+        );
+        assert.equal(diagnostics.at(-1)?.phase, 'session_close');
+        const countAfterClose = diagnostics.length;
+        browserDiagnostic?.(formDiagnostic);
+        assert.equal(diagnostics.length, countAfterClose);
+        for (const event of diagnostics) {
+          assert.equal(event.attemptId, formAttemptId);
+          assert.equal(event.submissionAttempts, submitted ? 1 : 0);
+          assert.equal(event.submissionStarted, submitted);
+        }
+        assert.equal(confirmations, 0);
+      }
+    }
+    failDiagnosticSink = false;
+
+    // Ein Fehler nach begonnenem Klick erhält den tatsächlichen Stand auch ohne Endstatus.
+    diagnostics.length = 0;
+    assert.equal((await post('/marketplace-browser/sessions', scope)).status, 201);
+    nextIdentify = async () => {
+      throw new VintedLoginPendingError();
+    };
+    nextLogin = async () => {
+      throw new MarketplaceBrowserSessionEndedError('interrupted');
+    };
+    loginSubmissionStarted = true;
+    assert.equal(
+      (
+        await post(`/marketplace-browser/sessions/${sessionId}/login`, {
+          ...scope,
+          credentials: secretCredentials,
+        })
+      ).status,
+      410,
+    );
+    assert.deepEqual(
+      diagnostics.map((event) => event.phase),
+      ['submit_started', 'form_login'],
+    );
+    assert.equal(diagnostics[0]?.attemptId, diagnostics[1]?.attemptId);
+    assert.equal(diagnostics.at(-1)?.submissionAttempts, 1);
+    assert.equal(diagnostics.at(-1)?.submissionStarted, true);
+    assert.equal(diagnostics.at(-1)?.outcome, 'unknown');
+    assert.equal(diagnostics.at(-1)?.abortKind, 'session_ended');
+    assert.equal(
+      (await post(`/marketplace-browser/sessions/${sessionId}/close`, scope)).status,
+      204,
+    );
+    assert.equal(diagnostics.length, 2);
+
+    // 3. Automatisch · Sperrmeldung nach dem Absenden: genau 1 Übermittlung, kein doppeltes Log-Spam.
+    diagnostics.length = 0;
+    identifyCalls = 0;
+    loginCalls = 0;
+    assert.equal((await post('/marketplace-browser/sessions', scope)).status, 201);
+    nextIdentify = async () => {
+      throw new VintedLoginPendingError();
+    };
+    nextLogin = async () => 'submitted';
+    loginSubmissionStarted = true;
+    const submitted = await post(`/marketplace-browser/sessions/${sessionId}/login`, {
+      ...scope,
+      credentials: secretCredentials,
+    });
+    assert.equal(submitted.status, 200);
+    assert.deepEqual(await submitted.json(), { status: 'submitted' });
+    assert.equal(loginCalls, 1);
+    assert.equal(diagnostics.length, 3);
+    const attemptId = diagnostics[0]!.attemptId;
+    assert.deepEqual(
+      diagnostics.map((event) => event.phase),
+      ['submit_started', 'post_submit', 'form_login'],
+    );
+    assert.equal(diagnostics[0]?.submissionAttempts, 1);
+    assert.equal(diagnostics[0]?.submissionStarted, true);
+    assert.equal(diagnostics[0]?.responseConfirmed, false);
+    nextIdentify = async () => {
+      throw new VintedInteractionRequiredError();
+    };
+    assert.equal(
+      (await post(`/marketplace-browser/sessions/${sessionId}/identify`, scope)).status,
+      422,
+    );
+    assert.equal(
+      (await post(`/marketplace-browser/sessions/${sessionId}/identify`, scope)).status,
+      422,
+    );
+    assert.equal(loginCalls, 1);
+    assert.equal(identifyCalls, 3);
+    // Wiederholte identische interaction_required-Abfrage wird dedupliziert.
+    assert.equal(diagnostics.length, 4);
+    assert.equal(diagnostics.at(-1)?.attemptId, attemptId);
+    assert.equal(diagnostics.at(-1)?.phase, 'post_submit_identify');
+    assert.equal(diagnostics.at(-1)?.outcome, 'interaction_required');
+    assert.equal(diagnostics.at(-1)?.responseConfirmed, true);
+
+    // 4. Lösbare Prüfung geht in 2FA und danach in Bestätigung über; Vorgang endet sauber.
+    nextIdentify = async () => {
+      throw new VintedVerificationRequiredError();
+    };
+    assert.equal(
+      (await post(`/marketplace-browser/sessions/${sessionId}/identify`, scope)).status,
+      422,
+    );
+    assert.equal(diagnostics.at(-1)?.outcome, 'verification_required');
+    nextIdentify = async () => ({ id: '555', username: 'confirmed-member' });
+    assert.equal(
+      (await post(`/marketplace-browser/sessions/${sessionId}/identify`, scope)).status,
+      200,
+    );
+    assert.equal(confirmations, 1);
+    assert.equal(diagnostics.at(-1)?.outcome, 'authenticated');
+    assert.equal(diagnostics.at(-1)?.attemptId, attemptId);
+    assert.equal(
+      (await post(`/marketplace-browser/sessions/${sessionId}/close`, scope)).status,
+      204,
+    );
+    // Nach bestätigtem Konto erzeugt close keinen Abbruch-Eintrag.
+    assert.equal(diagnostics.at(-1)?.outcome, 'authenticated');
+
+    // 5. Verbindungsabbruch / Sitzungsende unterscheidet sich klar vom Benutzerabbruch.
+    diagnostics.length = 0;
+    assert.equal((await post('/marketplace-browser/sessions', scope)).status, 201);
+    nextIdentify = async () => {
+      throw new VintedLoginPendingError();
+    };
+    assert.equal(
+      (
+        await post(`/marketplace-browser/sessions/${sessionId}/login`, {
+          ...scope,
+          credentials: secretCredentials,
+        })
+      ).status,
+      200,
+    );
+    runFailure = new MarketplaceBrowserSessionEndedError('interrupted');
+    assert.equal(
+      (await post(`/marketplace-browser/sessions/${sessionId}/identify`, scope)).status,
+      410,
+    );
+    assert.equal(diagnostics.at(-1)?.phase, 'post_submit_identify');
+    assert.equal(diagnostics.at(-1)?.outcome, 'unknown');
+    assert.equal(diagnostics.at(-1)?.abortKind, 'session_ended');
+    assert.equal(confirmations, 1);
+
+    const lastByAttempt = new Map<string, VintedLoginDiagnosticEvent>();
+    for (const event of allDiagnostics) {
+      const previous = lastByAttempt.get(event.attemptId);
+      if (previous) {
+        assert.ok(event.elapsedMs >= previous.elapsedMs);
+        assert.ok(event.submissionAttempts >= previous.submissionAttempts);
+        if (previous.submissionStarted) assert.equal(event.submissionStarted, true);
+      }
+      lastByAttempt.set(event.attemptId, event);
+    }
+    const serialized = JSON.stringify(allDiagnostics);
+    for (const forbidden of [
+      'secret-member-login',
+      'secret-member-pass',
+      'confirmed-member',
+      workspaceA,
+      accountA,
+      sessionId,
+      'vinted.de',
+      'http',
+    ])
+      assert.equal(serialized.includes(forbidden), false, forbidden);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });

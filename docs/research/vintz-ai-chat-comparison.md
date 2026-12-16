@@ -272,12 +272,12 @@ geladene Erstanbietermodule. Keine fremden Quelltexte im Projekt gespeichert.
 
 Flipbase-Quellen, Zeilen beim oben genannten Stand:
 
-- [Lokale Erkennung/Simulation/Textbausteine](../../src/app/core/services/ai-assistant.service.ts),
+- [Lokale Erkennung/Simulation/Textbausteine](../../src/app/features/inventory/services/ai-assistant.service.ts),
   ab 45/162/240/270;
   [Lager-Autofill](../../src/app/features/inventory/components/item-create-modal/item-create-modal.component.ts), ab 238;
   [Kameraeingabe](../../src/app/shared/components/ai-photo-scanner-modal/ai-photo-scanner-modal.component.ts), ab 100.
 - [Kleinanzeigen-Vorlagen](../../src/app/features/listings/services/listing-template.service.ts), ab 15.
-- [Echte KI-Recherche](../../src/app/core/services/barcode-ai-lookup.service.ts), ab 49/118;
+- [Echte KI-Recherche](../../src/app/features/catalog/services/barcode-ai-lookup.service.ts), ab 49/118;
   [Serverprüfung und Anbieteraufruf](../../supabase/functions/barcode-ai-search/index.ts), ab 360/438/455/479/514/530.
 - [Geprüfte Formularübernahme](../../src/app/features/catalog/pages/product-detail/product-detail.component.ts), ab 562/594;
   [Kostenanzeige](../../src/app/features/catalog/pages/product-detail/product-detail.component.html), ab 165.

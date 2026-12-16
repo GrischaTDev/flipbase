@@ -56,5 +56,10 @@ for (const name of ['a', 'b']) {
     `--output-path=${output}`,
     ...(name === 'b' ? ['--index=.superpowers/pwa-test-builds/index.html'] : []),
   ]);
-  await run(['scripts/write-pwa-assets.mjs', resolve(output, 'browser')]);
+  await run([
+    'scripts/write-pwa-assets.mjs',
+    resolve(output, 'browser'),
+    '.angular/cache/flipbase-build-version.json',
+    'src/environments/environment.pwa-testing.ts',
+  ]);
 }

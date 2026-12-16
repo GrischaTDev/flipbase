@@ -3,7 +3,13 @@ import { Component, computed, signal, ɵresolveComponentResources } from '@angul
 import { globSync, readFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
+import {
+  ActivatedRoute,
+  convertToParamMap,
+  provideRouter,
+  ROUTER_OUTLET_DATA,
+  Router,
+} from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { prepareMarketplaceRendering } from '../../../../../../e2e/support/marketplace-rendering';
@@ -63,7 +69,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function setup(connectionId: string) {
+function setup(connectionId: string, outletData?: unknown) {
   const query = new BehaviorSubject(convertToParamMap({ connectionId }));
   const connections = signal<(typeof accountA)[]>([]);
   const selectedConnection = signal(accountA);
@@ -142,6 +148,9 @@ function setup(connectionId: string) {
           navigate,
         },
       },
+      ...(outletData === undefined
+        ? []
+        : [{ provide: ROUTER_OUTLET_DATA, useValue: signal(outletData) }]),
     ],
   });
   const component = TestBed.runInInjectionContext(() => new VintedListingsComponent());
@@ -161,6 +170,16 @@ function favoriteSettings(enabled: boolean): FavoriteMessageSettings {
     events: [],
   };
 }
+
+it('übernimmt Kontochips und Aktualisierungsalter aus der Vinted-Seite', () => {
+  const syncedAt = new Date(Date.now() - 3 * 60_000).toISOString();
+  const { component } = setup('', {
+    accountChips: null,
+    accountStatus: { problem: null, intervalMinutes: 15, syncedAt },
+  });
+  expect(component.headerData()?.accountStatus?.intervalMinutes).toBe(15);
+  expect(component.syncAge()).toBe('vor 3 Min');
+});
 
 it('zeigt den Rabatt in Alle Konten und öffnet den Dialog für das Konto des Inserats', async () => {
   const { component, store, favoriteMessages } = setup('');
@@ -221,7 +240,41 @@ it('öffnet die Vorlage eines anderen Kontos aus Alle Konten, ohne zuerst die Ko
     info: expect.objectContaining({ entry, userId: 'price-user' }),
   });
   expect(store.selectedConnection()).toBe(accountA);
-  expect(component.editorSource()).toBeNull();
+});
+
+it('öffnet „Neu einstellen“ immer in der vollen Inseratmaske mit dem Artikel als Vorlage', () => {
+  const { component, navigate, store } = setup('');
+  const entry = parseMarketplacePage(
+    {
+      items: [
+        {
+          ...accountB,
+          id: 'listing-b',
+          externalId: '123',
+          title: 'Aus Konto B',
+          publicationState: 'active',
+        },
+      ],
+      total: 1,
+      nextCursor: null,
+    },
+    accountB,
+  ).items[0]!;
+  store.connections.set([accountA, accountB]);
+  TestBed.inject(VintedAccountViewService).selectAccountView(true);
+  TestBed.tick();
+
+  component.openTemplate(entry);
+
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(['/marketplaces/vinted/listings/new'], {
+    queryParams: {
+      workspaceId: entry.workspaceId,
+      connectionId: accountB.connectionId,
+      templateListingId: entry.id,
+    },
+    info: expect.objectContaining({ entry, userId: 'price-user' }),
+  });
+  expect(store.selectedConnection()).toBe(accountA);
 });
 
 it('wählt das Konto aus einem Favoritenlink nach dem Laden einmalig und respektiert danach Deinen Kontowechsel', async () => {
@@ -1082,11 +1135,10 @@ it('sperrt die angenommene Übergabe schon vor dem nächsten Component-Takt gege
   component.openTemplate(entry);
   component.changePrice(entry, new MouseEvent('click'));
   expect(navigate).not.toHaveBeenCalled();
-  expect(component.editorSource()).toBeNull();
   expect(component.priceEditor.open()).toBe(false);
 });
 it('erhält Artikelstand und Position von Vorbereitung über Planung bis zur Ausführung kontogebunden', async () => {
-  const { component, store } = setup('');
+  const { component, navigate, store } = setup('');
   const page = parseMarketplacePage(
     {
       items: ['vorher', 'quelle', 'nachher'].map((id, index) => ({
@@ -1121,7 +1173,7 @@ it('erhält Artikelstand und Position von Vorbereitung über Planung bis zur Aus
   expect(component.tableRows()[1]?.running).toBe(true);
   component.openTemplate(source);
   component.changePrice(source, new MouseEvent('click'));
-  expect(component.editorSource()).toBeNull();
+  expect(navigate).not.toHaveBeenCalled();
   expect(component.priceEditor.open()).toBe(false);
   finish();
   await preparing;
@@ -1179,7 +1231,7 @@ it('erhält Artikelstand und Position von Vorbereitung über Planung bis zur Aus
   expect(component.tableRows()).toEqual([]);
 });
 it('öffnet einen inzwischen gestarteten Plan auch bei einem verspäteten Bearbeitungsklick nicht', () => {
-  const { component } = setup('');
+  const { component, navigate } = setup('');
   const record = acceptedPlan();
   const entry = parseMarketplacePage(
     {
@@ -1197,11 +1249,16 @@ it('öffnet einen inzwischen gestarteten Plan auch bei einem verspäteten Bearbe
   };
   component.plans.plans.set([plan]);
   component.editPlan(entry, plan);
-  expect(component.editingPlan()).toEqual(plan.job);
-  component.editingPlan.set(null);
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(
+    ['/marketplaces/vinted/listings/relist-plan', plan.job.id],
+    {
+      info: expect.objectContaining({ job: plan.job, userId: 'price-user' }),
+    },
+  );
+  navigate.mockClear();
   component.plans.plans.set([{ ...plan, job: { ...plan.job, state: 'writing' } }]);
   component.editPlan(entry, plan);
-  expect(component.editingPlan()).toBeNull();
+  expect(navigate).not.toHaveBeenCalled();
 });
 it('hält den Preis-Aktionsplatz bei fehlendem Listenpreis sichtbar und verwendet vorhandene Details zum Relisten', () => {
   const { component } = setup('');
@@ -1541,6 +1598,35 @@ it('zeigt in Alle Konten den gemerkten Kleiderschrank auch nach neuem Sync sofor
   }
 });
 
+it('filtert in Alle Konten nur dann nach gesperrten Konten, wenn eines gesperrt ist', async () => {
+  const { component, store, readVintedList } = setup('');
+  const view = TestBed.inject(VintedAccountViewService);
+  readVintedList.mockResolvedValue({ items: [], total: 0, nextCursor: null, filterCounts: {} });
+  store.connections.set([accountA, accountB]);
+  try {
+    view.selectAccountView(true);
+    await settlePlans();
+    expect(component.hasBannedAccount()).toBe(false);
+    expect(readVintedList.mock.lastCall?.[0]).not.toHaveProperty('includeBanned');
+
+    store.connections.set([accountA, { ...accountB, accountBanned: true }]);
+    await settlePlans();
+    expect(component.hasBannedAccount()).toBe(true);
+    expect(readVintedList.mock.lastCall?.[0]).toMatchObject({ includeBanned: false });
+
+    // Eingeblendet lädt die Gesamtansicht wieder alle Konten.
+    component.showBannedAccounts.set(true);
+    await settlePlans();
+    expect(readVintedList.mock.lastCall?.[0]).not.toHaveProperty('includeBanned');
+
+    // Ein getrenntes Konto gilt nicht mehr als gesperrt.
+    store.connections.set([accountA, { ...accountB, accountBanned: true, status: 'disconnected' }]);
+    expect(component.hasBannedAccount()).toBe(false);
+  } finally {
+    view.selectAccountView(false);
+  }
+});
+
 it('kennzeichnet Inserate eines gesperrten Kontos, blendet sie ab und erlaubt nur noch die Verwendung als Vorlage', async () => {
   const { component, store } = setup('');
   const banned = { ...accountA, accountBanned: true };
@@ -1785,12 +1871,22 @@ it('rendert gesperrte Inserate in Kachel- und Listenansicht abgeblendet, nicht a
       button.getAttribute('aria-label'),
     );
     expect(actionLabels).toEqual([
-      'Gesperrter Pullover als Vorlage für neues Inserat verwenden',
+      'Gesperrter Pullover neu einstellen',
       'Aktionen für Gesperrter Pullover',
     ]);
 
+    // Gesperrte Konten sind in „Alle Konten“ zunächst ausgeblendet und lassen sich einblenden.
+    expect(readVintedList).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'publication', includeBanned: false }),
+    );
+    const bannedToggle = element.querySelector<HTMLButtonElement>(
+      'button[aria-label="Gesperrte Konten anzeigen"]',
+    );
+    expect(bannedToggle?.getAttribute('aria-pressed')).toBe('false');
+    expect(bannedToggle?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Gesperrte 1');
+
     // Listenansicht prüft ebenfalls Abblendung, Deaktivierung des Links und Hinweis.
-    fixture.componentInstance.viewMode.set('list');
+    fixture.componentInstance.setViewMode('list');
     fixture.detectChanges();
     const row = element.querySelector('tr[data-listing-row]')!;
     const rowLink = row.querySelector('a')!;
@@ -1802,6 +1898,227 @@ it('rendert gesperrte Inserate in Kachel- und Listenansicht abgeblendet, nicht a
     expect(row.textContent).toContain('Gehört zu einem gesperrten Konto');
   } finally {
     view.selectAccountView(false);
+    restore();
+  }
+});
+
+it('blendet von Vinted geprüfte Artikel im Kleiderschrank mit Spinner aus und zeigt sie nach Freigabe normal', async () => {
+  const resourceFiles = new Map(
+    [...globSync('src/app/**/*.{html,scss}')].map((path) => [basename(path), resolve(path)]),
+  );
+  await ɵresolveComponentResources((url) => {
+    const path = resourceFiles.get(basename(url));
+    if (!path) throw new Error(`Unbekannte Komponentenvorlage: ${url}`);
+    return Promise.resolve(readFileSync(path, 'utf8'));
+  });
+  const restore = await prepareMarketplaceRendering([
+    {
+      type: VintedListingsComponent,
+      path: 'src/app/features/marketplaces/components/vinted-listings/vinted-listings.component.ts',
+    },
+    {
+      type: VintedListingsTableComponent,
+      path: 'src/app/features/marketplaces/components/vinted-listings/vinted-listings-table.component.ts',
+    },
+    {
+      type: VintedListingMetricsComponent,
+      path: 'src/app/features/marketplaces/components/vinted-listings/vinted-listing-metrics.component.ts',
+    },
+    {
+      type: VintedListingAgeComponent,
+      path: 'src/app/features/marketplaces/components/vinted-listing-age/vinted-listing-age.component.ts',
+    },
+    {
+      type: VintedPhotoStatusComponent,
+      path: 'src/app/features/marketplaces/components/vinted-photo-status/vinted-photo-status.component.ts',
+    },
+    ...[
+      [BadgeComponent, 'badge'],
+      [ButtonComponent, 'button'],
+      [CardComponent, 'card'],
+      [CustomSelectComponent, 'custom-select'],
+      [DataTableComponent, 'data-table'],
+      [LoadingIndicatorComponent, 'loading-indicator'],
+      [NoticeBannerComponent, 'notice-banner'],
+      [ProductThumbnailComponent, 'product-thumbnail'],
+      [TableActionMenuComponent, 'table-action-menu'],
+    ].map(([type, folder]) => ({
+      type,
+      path: `src/app/shared/components/${folder}/${folder}.component.ts`,
+    })),
+  ]);
+  const buildPage = (publicationState: 'processing' | 'active') =>
+    parseMarketplacePage(
+      {
+        items: [
+          {
+            ...accountA,
+            id: 'review-card-1',
+            externalId: '11218345806',
+            title: 'Kurzarmbluse Damen Creme Blumenmuster',
+            publicationState,
+          },
+        ],
+        total: 1,
+        nextCursor: null,
+      },
+      accountA,
+    );
+  const snapshot = signal({
+    publications: buildPage('processing'),
+    syncStatus: null,
+  });
+  const query = new BehaviorSubject(convertToParamMap({}));
+  const planStore = {
+    plans: signal([]),
+    error: signal(null),
+    combinedPublicationRevision: signal(0),
+    refresh: vi.fn(),
+    discardFailed: vi.fn().mockResolvedValue(undefined),
+    canEdit: VintedRelistingPlanStore.prototype.canEdit,
+  };
+  TestBed.configureTestingModule({
+    imports: [VintedListingsComponent],
+    providers: [
+      provideRouter([]),
+      { provide: VintedRelistingPlanStore, useValue: planStore },
+      { provide: AuthService, useValue: { currentUser: signal({ id: 'review-user' }) } },
+      MarketplaceListingStatisticsStore,
+      {
+        provide: MarketplaceApiService,
+        useValue: {
+          readVintedList: vi.fn().mockResolvedValue({
+            items: [],
+            total: 0,
+            nextCursor: null,
+            filterCounts: {},
+          }),
+          readListingStatistics: vi.fn().mockResolvedValue({ items: [] }),
+        },
+      },
+      {
+        provide: VintedFavoriteMessageApiService,
+        useValue: { read: vi.fn().mockResolvedValue(favoriteSettings(false)) },
+      },
+      { provide: ToastService, useValue: { error: vi.fn(), dismiss: vi.fn() } },
+      { provide: ConfirmDialogService, useValue: { frage: vi.fn().mockResolvedValue(false) } },
+      {
+        provide: WorkspaceService,
+        useValue: { currentWorkspace: signal({ id: accountA.workspaceId, archived_at: null }) },
+      },
+      {
+        provide: ActivatedRoute,
+        useValue: {
+          queryParamMap: query.asObservable(),
+          snapshot: { queryParamMap: query.value },
+        },
+      },
+      {
+        provide: VintedListingOperationStore,
+        useValue: {
+          isRunning: () => false,
+          runningLabel: () => undefined,
+          pendingPrice: () => null,
+          acceptedRelistings: signal([]),
+          confirmedListingEdits: signal([]),
+        },
+      },
+      {
+        provide: MarketplaceAccountStore,
+        useValue: {
+          canManage: signal(true),
+          connections: signal([accountA]),
+          selectedConnection: signal(accountA),
+          selectionVersion: signal(1),
+          snapshot,
+          loading: signal(false),
+          loadingSnapshot: signal(false),
+          error: signal(null),
+          listingMetricChanges: signal({}),
+          consumeListingMetricChanges: () => ({}),
+          vintedListFirstPages: new VintedListFirstPages(),
+          observeCombinedImports: () => () => undefined,
+          selectConnection: vi.fn().mockResolvedValue(undefined),
+          refresh: vi.fn().mockResolvedValue(undefined),
+          refreshStoredPublication: vi.fn().mockResolvedValue(undefined),
+          replaceStoredPublication: vi.fn(),
+          saveListingPrice: vi.fn().mockResolvedValue(undefined),
+          deleteListing: vi.fn().mockResolvedValue(undefined),
+        },
+      },
+    ],
+  })
+    .overrideComponent(VintedListingsComponent, {
+      remove: {
+        providers: [VintedRelistingPlanStore],
+      },
+    })
+    .overrideComponent(VintedListingsComponent, {
+      set: {
+        templateUrl: undefined,
+        template: readFileSync(
+          resolve(
+            'src/app/features/marketplaces/components/vinted-listings/vinted-listings.component.html',
+          ),
+          'utf8',
+        ),
+      },
+    });
+  const view = TestBed.inject(VintedAccountViewService);
+  view.selectAccountView(false);
+  try {
+    const fixture = TestBed.createComponent(VintedListingsComponent);
+    fixture.detectChanges();
+    await settlePlans();
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    const card = element.querySelector('article[data-listing-row]')!;
+    expect(card.getAttribute('aria-busy')).toBe('true');
+    expect(card.querySelector('a')?.getAttribute('aria-disabled')).toBe('true');
+    expect(card.querySelector('app-product-thumbnail')?.classList.contains('opacity-60')).toBe(
+      true,
+    );
+    expect(card.querySelector('div.p-3')?.classList.contains('opacity-60')).toBe(true);
+    const status = card.querySelector('app-vinted-photo-status')!;
+    expect(status).not.toBeNull();
+    expect(status.querySelector('app-loading-indicator')).not.toBeNull();
+    expect(status.textContent?.trim()).toBe('Vorgang wird geprüft');
+    expect(card.textContent).not.toContain('Versteckt');
+    expect(card.querySelectorAll('div.p-3 > div > app-badge').length).toBe(0);
+
+    // Bearbeitungsaktionen sind während der Prüfung gesperrt, Preis-/Rabatt-Aktionen ausgeblendet.
+    const reviewEntry = snapshot().publications.items[0]!;
+    expect(fixture.componentInstance.priceActionVisible(reviewEntry)).toBe(false);
+    expect(fixture.componentInstance.relistActionVisible(reviewEntry)).toBe(false);
+    expect(fixture.componentInstance.actionsBlocked(reviewEntry)).toBe(true);
+
+    // Listenansicht zeigt ebenfalls ausgegraute Zeile mit Spinner und Prüftext.
+    fixture.componentInstance.setViewMode('list');
+    fixture.detectChanges();
+    const row = element.querySelector('tr[data-listing-row]')!;
+    expect(row.classList.contains('opacity-60')).toBe(true);
+    expect(row.getAttribute('aria-busy')).toBe('true');
+    expect(row.querySelector('app-loading-indicator')).not.toBeNull();
+    expect(row.textContent).toContain('Vorgang wird geprüft');
+    expect(row.textContent).not.toContain('Versteckt');
+
+    // Nach Freigabe bei Vinted verschwinden Spinner und Ausgrauung sofort.
+    fixture.componentInstance.setViewMode('grid');
+    snapshot.set({ publications: buildPage('active'), syncStatus: null });
+    fixture.detectChanges();
+    const activeCard = element.querySelector('article[data-listing-row]')!;
+    expect(activeCard.getAttribute('aria-busy')).toBeNull();
+    expect(activeCard.querySelector('app-vinted-photo-status')).toBeNull();
+    expect(
+      activeCard.querySelector('app-product-thumbnail')?.classList.contains('opacity-60'),
+    ).toBe(false);
+    expect(activeCard.querySelector('a')?.getAttribute('aria-disabled')).toBeNull();
+    const activeEntry = snapshot().publications.items[0]!;
+    expect(fixture.componentInstance.priceActionVisible(activeEntry)).toBe(true);
+    expect(fixture.componentInstance.relistActionVisible(activeEntry)).toBe(true);
+    expect(fixture.componentInstance.actionsBlocked(activeEntry)).toBe(false);
+  } finally {
     restore();
   }
 });

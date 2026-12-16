@@ -56,11 +56,12 @@ async function listingFixture(context: BrowserContext, direct: DirectAnswer) {
   return calls;
 }
 
-async function run(direct: DirectAnswer) {
+async function run(direct: DirectAnswer, setup?: (context: BrowserContext) => void) {
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext();
     const calls = await listingFixture(context, direct);
+    setup?.(context);
     const page = await context.newPage();
     let acknowledgements = 0;
     const authorize = Object.assign(async () => undefined, {
@@ -118,4 +119,21 @@ test('ohne CSRF-Token bleibt es beim bisherigen Weg über die Knöpfe', async ()
   assert.equal(result.via, 'form');
   assert.equal(calls.direct, 0);
   assert.equal(calls.formDeletes, 1);
+});
+
+test('ein blockierter Diagnosekanal hält die bestätigte Löschung nicht auf', async () => {
+  let openedRecorder = 0;
+  const { result, calls, acknowledgements } = await run(200, (context) => {
+    const originalCDP = context.newCDPSession.bind(context);
+    context.newCDPSession = async (target) => {
+      openedRecorder++;
+      await new Promise<void>((resolve) => setTimeout(resolve, 2_500));
+      return originalCDP(target);
+    };
+  });
+  assert.equal(result.status, 'confirmed');
+  assert.equal(calls.direct, 1);
+  assert.equal(acknowledgements, 1);
+  assert.equal(openedRecorder, 0);
+  assert.equal(result.requestShapes?.[0]?.status, 200);
 });

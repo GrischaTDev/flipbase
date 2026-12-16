@@ -1,0 +1,30 @@
+<app-vinted-photo-studio
+  [images]="images()"
+  [listingTitle]="listingTitle()"
+  [workspaceId]="scope().workspaceId"
+  [photoScope]="scope()"
+  [photoOptions]="photoOptions"
+  [activePhotoAdjustment]="adjustment"
+  [selectedPhoto]="selectedPhoto()"
+  [selectedPhotoIndex]="selectedIndex()"
+  [busy]="saving()"
+  [libraryOnly]="true"
+  (photoSelected)="selectPhoto($event)"
+  (closed)="closed.emit()"
+>
+  <app-relist-photo-background-editor
+    studio-background-editor
+    [prepare]="prepareBackground"
+    [workspaceId]="scope().workspaceId"
+    [photoKey]="selectedPhoto()?.key ?? ''"
+    [seriesPhotoKeys]="photoKeys()"
+    [available]="!!selectedPhoto()"
+    [accepting]="saving()"
+    [acceptError]="saveError()"
+    [savedStatus]="status()"
+    acceptLabel="In Mediathek speichern"
+    (accepted)="saveBackgrounds([$event])"
+    (seriesAccepted)="saveBackgrounds($event)"
+    (previewDiscarded)="clearFeedback()"
+  />
+</app-vinted-photo-studio>

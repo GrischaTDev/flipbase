@@ -3,14 +3,14 @@ import { Location } from '@angular/common';
 import { signal, ɵresolveComponentResources } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { readFileSync } from 'node:fs';
-import { glob, readFile } from 'node:fs/promises';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Purchase, PurchaseLine } from '../../../../core/models/flipbase.models';
 import { PurchaseDocument } from '../../../../core/models/purchase-document.models';
-import { PurchaseDocumentService } from '../../../../core/services/purchase-document.service';
+import { PurchaseDocumentService } from '../../services/purchase-document.service';
 import { PurchaseService } from '../../../../core/services/purchase.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { PurchasePrintComponent } from './purchase-print.component';
+import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 
 const purchase = {
   id: 'purchase-1',
@@ -34,15 +34,7 @@ const loadForPurchase = vi.fn(async () => undefined);
 const back = vi.fn();
 
 beforeAll(async () => {
-  await ɵresolveComponentResources(async (url) => {
-    const fileName = url.replace(/^\.\//, '');
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${fileName}`)) matches.push(match);
-    if (matches.length !== 1) {
-      throw new Error(`Test-Ressource ${url} ist nicht eindeutig: ${matches.join(', ')}`);
-    }
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
 });
 
 function createPage(id = 'purchase-1') {
@@ -140,7 +132,7 @@ describe('PurchasePrintComponent', () => {
 });
 
 describe('Einkauf-drucken-Vorlagen', () => {
-  const globalStyles = readFileSync('src/styles.css', 'utf8');
+  const globalStyles = readFileSync('src/styles/flipbase-print.css', 'utf8');
   const detailTemplate = readFileSync(
     'src/app/features/purchases/pages/purchase-detail/purchase-detail.component.html',
     'utf8',
@@ -165,15 +157,10 @@ describe('Einkauf-drucken-Vorlagen', () => {
       .map((match) => readCssBlock(globalStyles.slice(match.index), '@media print'))
       .join('\n');
     const pageRules = readCssBlock(globalStyles, '@page purchase-receipt');
-    const frameRule = readCssRuleBlock(
-      printRules,
-      'body:has(app-purchase-print) [data-shell-sidebar],',
-    );
-    const contentRule = readCssRuleBlock(
-      printRules,
-      'body:has(app-purchase-print) [data-shell-content]',
-    );
-    const mainRule = readCssRuleBlock(printRules, 'body:has(app-purchase-print) [data-shell-main]');
+    const documents = 'app-modal-shell[data-printable], app-purchase-print';
+    const pageRule = readCssRuleBlock(printRules, `:is(html, body):has(${documents})`);
+    const contentRule = readCssRuleBlock(printRules, `body :has(${documents})`);
+    const frameRule = readCssRuleBlock(printRules, `:is(body, body *):has(${documents})`);
     const receiptRule = readCssRuleBlock(
       printRules,
       'body:has(app-purchase-print) app-purchase-print {',
@@ -183,23 +170,15 @@ describe('Einkauf-drucken-Vorlagen', () => {
       'body:has(app-purchase-print) app-purchase-print article > header,',
     );
 
-    for (const selector of [
-      '[data-shell-sidebar]',
-      '[data-shell-header]',
-      '[data-shell-bottom-nav]',
-      'app-confirm-dialog',
-      '.fb-skip-link',
-    ]) {
-      expect(frameRule).toContain(`body:has(app-purchase-print) ${selector}`);
-    }
-    expect(frameRule).toContain('display: none !important;');
-    expect(contentRule).toContain('margin: 0 !important;');
-    expect(contentRule).toContain('padding: 0 !important;');
-    expect(contentRule).toContain('background: #fff !important;');
-    expect(mainRule).toContain('width: 100% !important;');
-    expect(mainRule).toContain('max-width: none !important;');
-    expect(mainRule).toContain('padding: 0 !important;');
-    expect(mainRule).toContain('animation: none !important;');
+    expect(pageRule).toContain('background: white;');
+    expect(contentRule).toContain('display: contents;');
+    // Nur Geschwister außerhalb des Druckpfades ausblenden, nie das Dokument selbst.
+    const normalizedFrame = frameRule
+      .replace(/\s+/g, ' ')
+      .replace(/\( /g, '(')
+      .replace(/ \)/g, ')');
+    expect(normalizedFrame).toContain(`> :not(${documents}, :has(${documents}))`);
+    expect(frameRule).toContain('display: none;');
     expect(receiptRule).toContain('page: purchase-receipt;');
     expect(unbreakableRule).toContain('break-inside: avoid;');
     expect(pageRules).toContain('size: A4;');

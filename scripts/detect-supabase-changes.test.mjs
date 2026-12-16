@@ -11,6 +11,7 @@ test('Pushauswahl umfasst Sender, SQL, Functionpaket und den gesamten Releaseweg
   for (const path of [
     'services/push-worker/src/push-provider.ts',
     'supabase/functions/push-revoke/handler.ts',
+    'supabase/functions/beta-register/index.ts',
     'supabase/schemas/470_web_push_devices.sql',
     'supabase/schemas/471_web_push_delivery.sql',
     'supabase/schemas/472_web_push_events.sql',
@@ -32,6 +33,9 @@ test('jede einzelne Observer- und paketierte Shared-Datei waehlt den Push-Releas
   for (const path of [
     'supabase/functions/ebay-order-observer/index.ts',
     'supabase/functions/ebay-order-observer/handler.ts',
+    'supabase/functions/provider-interface-probe/index.ts',
+    'supabase/functions/provider-interface-probe/handler.ts',
+    'supabase/functions/provider-interface-probe/endpoints.ts',
     ...[
       'ebay-api',
       'ebay-config',

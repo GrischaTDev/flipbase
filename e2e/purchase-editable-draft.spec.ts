@@ -21,7 +21,6 @@ test('keeps a saved draft editable through discard, save and reopening @pr-smoke
   await expect(page.getByRole('button', { name: 'Artikel bearbeiten', exact: true })).toHaveCount(
     0,
   );
-  await expect(page.locator('app-table-column-picker')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Verwerfen', exact: true })).toHaveCount(0);
   const comment = page.getByLabel('Kommentar schreiben');
   await comment.fill('Noch nicht geposteter Kommentar');

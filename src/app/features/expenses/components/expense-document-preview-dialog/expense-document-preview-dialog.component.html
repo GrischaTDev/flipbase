@@ -6,11 +6,11 @@
 >
   <div class="min-h-48">
     @if (isLoading()) {
-      <p role="status" class="py-10 text-center text-[13px] text-fb-text-muted">
+      <p role="status" class="py-10 text-center text-body text-fb-text-muted">
         Beleg wird geladen …
       </p>
     } @else if (errorMessage()) {
-      <p role="alert" class="py-10 text-center text-[13px] text-fb-text-primary">
+      <p role="alert" class="py-10 text-center text-body text-fb-text-primary">
         {{ errorMessage() }}
       </p>
     } @else if (objectUrl(); as url) {
@@ -30,7 +30,7 @@
           ></iframe>
         }
         @default {
-          <p class="py-10 text-center text-[13px] text-fb-text-muted">
+          <p class="py-10 text-center text-body text-fb-text-muted">
             Diese Datei lässt sich nicht im Browser anzeigen. Lade sie herunter, um sie zu öffnen.
           </p>
         }

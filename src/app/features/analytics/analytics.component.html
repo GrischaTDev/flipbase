@@ -128,7 +128,7 @@
             ><div class="space-y-4 min-w-0">
               <div class="flex items-center gap-2 border-b border-fb-border pb-3">
                 <svg [lucideIcon]="trophyIcon" class="w-4 h-4 text-fb-text-primary"></svg>
-                <h2 class="text-[15px] leading-5 font-semibold text-fb-text-primary">
+                <h2 class="text-title leading-5 font-semibold text-fb-text-primary">
                   Top-Gewinnbringer im Zeitraum
                 </h2>
               </div>
@@ -183,7 +183,7 @@
             ><div class="space-y-4 min-w-0">
               <div class="flex items-center gap-2 border-b border-fb-border pb-3">
                 <svg [lucideIcon]="storeIcon" class="w-4 h-4 text-fb-text-secondary"></svg>
-                <h2 class="text-[15px] leading-5 font-semibold text-fb-text-primary">
+                <h2 class="text-title leading-5 font-semibold text-fb-text-primary">
                   Plattform-Umsatzverteilung
                 </h2>
               </div>
@@ -229,7 +229,7 @@
           ><div class="space-y-4 min-w-0">
             <div class="flex items-center justify-between border-b border-fb-border pb-3">
               <div>
-                <h2 class="text-[15px] leading-5 font-semibold text-fb-text-primary">
+                <h2 class="text-title leading-5 font-semibold text-fb-text-primary">
                   Plattform-Rentabilitäts-Matrix & Gebührenvergleich
                 </h2>
                 <p class="text-xs text-fb-text-muted mt-0.5">
@@ -242,7 +242,7 @@
             <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Auswertungsdaten">
               <table
                 data-shared-ui-exception="static-table"
-                class="linear-table w-full text-left font-sans min-w-[640px] text-[13px]"
+                class="linear-table w-full text-left font-sans min-w-[640px] text-body"
               >
                 <thead
                   class="bg-fb-subtle text-fb-text-muted text-xs font-semibold border-b border-fb-border"
@@ -406,7 +406,7 @@
         <app-card variant="section" padding="lg" class="animate-fade-in min-w-0"
           ><div class="space-y-4 min-w-0">
             <div class="border-b border-fb-border pb-3">
-              <h2 class="text-[15px] leading-5 font-semibold text-fb-text-primary">
+              <h2 class="text-title leading-5 font-semibold text-fb-text-primary">
                 Monatliche Einkaufs-Kohorten & Break-Even Refinanzierung
               </h2>
               <p class="text-xs text-fb-text-muted mt-0.5">
@@ -492,7 +492,7 @@
         <app-card variant="section" padding="lg" class="animate-fade-in min-w-0"
           ><div class="space-y-4 min-w-0">
             <div class="border-b border-fb-border pb-3">
-              <h2 class="text-[15px] leading-5 font-semibold text-fb-text-primary">
+              <h2 class="text-title leading-5 font-semibold text-fb-text-primary">
                 Verkäufe nach Wochentag
               </h2>
               <p class="text-xs text-fb-text-muted mt-0.5">
@@ -527,7 +527,7 @@
         <app-card variant="section" padding="lg" class="animate-fade-in min-w-0"
           ><div class="space-y-4 min-w-0">
             <div class="border-b border-fb-border pb-3">
-              <h2 class="text-[15px] leading-5 font-semibold text-fb-text-primary">
+              <h2 class="text-title leading-5 font-semibold text-fb-text-primary">
                 Kategorie-Rentabilität & Sell-Through Ränge
               </h2>
               <p class="text-xs text-fb-text-muted mt-0.5">
@@ -538,7 +538,7 @@
             <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Auswertungsdaten">
               <table
                 data-shared-ui-exception="static-table"
-                class="linear-table w-full text-left min-w-[640px] text-[13px]"
+                class="linear-table w-full text-left min-w-[640px] text-body"
               >
                 <thead
                   class="bg-fb-subtle text-fb-text-muted text-xs font-semibold border-b border-fb-border"
@@ -585,228 +585,6 @@
             </div>
           </div></app-card
         >
-      }
-
-      <!-- Section: Holding & Multi-Workspace Consolidation -->
-      @if (activeSection() === 'holding') {
-        @let holding = holdingSummary();
-        <div class="space-y-6 animate-fade-in">
-          <!-- Holding Top Aggregation Cards -->
-          <div
-            class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-4 tabular-nums"
-          >
-            <app-card variant="section" padding="lg" class="min-w-0"
-              ><div class="space-y-1 min-w-0">
-                <div class="flex items-center justify-between text-fb-text-muted text-xs font-sans">
-                  <span class="font-semibold text-xs text-fb-text-primary"
-                    >Konsolidierter Umsatz</span
-                  >
-                  <svg [lucideIcon]="trendingIcon" class="w-4 h-4 text-fb-text-secondary"></svg>
-                </div>
-                <div class="text-2xl font-semibold text-fb-text-primary">
-                  {{ holding.totalRevenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-                </div>
-                <span class="text-xs text-fb-text-muted block font-sans">
-                  Über {{ holding.workspacesCount }} Reselling-Gewerbe
-                </span>
-              </div></app-card
-            >
-
-            <app-card variant="section" padding="lg" class="min-w-0"
-              ><div class="space-y-1 min-w-0">
-                <div class="flex items-center justify-between text-fb-text-muted text-xs font-sans">
-                  <span class="font-semibold text-xs text-fb-success"
-                    >Realisierter Holding-Gewinn</span
-                  >
-                  <svg [lucideIcon]="coinsIcon" class="w-4 h-4 text-fb-success"></svg>
-                </div>
-                <div class="text-2xl font-semibold text-fb-success">
-                  {{
-                    holding.totalNetProfit === null
-                      ? 'Offen'
-                      : (holding.totalNetProfit | currency: 'EUR' : 'symbol' : '1.2-2' : 'de')
-                  }}
-                </div>
-                <span class="text-xs text-fb-text-muted block font-sans">
-                  Gesamter Nettogewinn nach Abzug aller Kosten
-                </span>
-              </div></app-card
-            >
-
-            <app-card variant="section" padding="lg" class="min-w-0"
-              ><div class="space-y-1 min-w-0">
-                <div class="flex items-center justify-between text-fb-text-muted text-xs font-sans">
-                  <span class="font-semibold text-xs text-fb-text-primary"
-                    >Lagerbestandswert (EK)</span
-                  >
-                  <svg [lucideIcon]="boxesIcon" class="w-4 h-4 text-fb-text-secondary"></svg>
-                </div>
-                <div class="text-2xl font-semibold text-fb-text-primary">
-                  {{
-                    holding.totalInventoryValue === null
-                      ? 'Offen'
-                      : (holding.totalInventoryValue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de')
-                  }}
-                </div>
-                <span class="text-xs text-fb-text-muted block font-sans">
-                  {{ holding.totalInventoryCount }} aktive Artikel gebunden
-                </span>
-              </div></app-card
-            >
-
-            <app-card variant="section" padding="lg" class="min-w-0"
-              ><div class="space-y-1 min-w-0">
-                <div class="flex items-center justify-between text-fb-text-muted text-xs font-sans">
-                  <span class="font-semibold text-xs text-fb-text-secondary"
-                    >Holding Durchschnitts-ROI</span
-                  >
-                  <svg [lucideIcon]="percentIcon" class="w-4 h-4 text-fb-text-primary"></svg>
-                </div>
-                <div class="text-2xl font-semibold text-fb-text-primary">
-                  {{ holding.averageRoi === null ? 'Offen' : holding.averageRoi + '%' }}
-                </div>
-                <span class="text-xs text-fb-text-muted block font-sans">
-                  Durchschnitt der Workspace-Renditen
-                </span>
-              </div></app-card
-            >
-          </div>
-
-          <!-- Tenant Performance Comparison Table -->
-          <app-card variant="section" padding="lg" class="min-w-0"
-            ><div class="space-y-4 min-w-0">
-              <div class="flex items-center justify-between pb-2 border-b border-fb-border">
-                <div class="flex items-center gap-2">
-                  <svg [lucideIcon]="buildingIcon" class="w-4 h-4 text-fb-text-secondary"></svg>
-                  <h2 class="text-[15px] leading-5 font-semibold text-fb-text-primary">
-                    Mandanten- & Gewerbevergleich (Performance Matrix)
-                  </h2>
-                </div>
-                <app-badge tone="neutral">
-                  {{ holding.workspacesCount }} Mandanten aktiv
-                </app-badge>
-              </div>
-
-              <p class="text-xs text-fb-text-muted">
-                Detaillierte Gegenüberstellung aller eigenständigen Reselling-Accounts und
-                Workspaces.
-              </p>
-
-              <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Auswertungsdaten">
-                <table
-                  data-shared-ui-exception="static-table"
-                  class="linear-table w-full text-left min-w-[640px] text-[13px]"
-                >
-                  <thead
-                    class="bg-fb-subtle text-fb-text-muted text-xs font-semibold border-b border-fb-border"
-                  >
-                    <tr>
-                      <th scope="col" class="p-3">Mandant / Workspace</th>
-                      <th scope="col" class="p-3">Steuerprofil</th>
-                      <th scope="col" class="p-3 text-right">Lagerbestand (EK)</th>
-                      <th scope="col" class="p-3 text-right">Einkäufe</th>
-                      <th scope="col" class="p-3 text-right">Umsatz</th>
-                      <th scope="col" class="p-3 text-right">Nettogewinn</th>
-                      <th scope="col" class="p-3 text-right">Ø ROI</th>
-                      <th scope="col" class="p-3 text-center">Aktionen</th>
-                    </tr>
-                  </thead>
-                  <tbody class="divide-y divide-fb-border tabular-nums">
-                    @for (wsSummary of holding.workspaceSummaries; track wsSummary.workspace.id) {
-                      <tr
-                        class="hover:bg-fb-surface-hover transition"
-                        [class.bg-fb-subtle]="
-                          workspaceService.currentWorkspace()?.id === wsSummary.workspace.id
-                        "
-                      >
-                        <td class="p-3 font-sans">
-                          <div class="flex items-center gap-2">
-                            <strong class="text-fb-text-primary text-xs block">{{
-                              wsSummary.workspace.name
-                            }}</strong>
-                            @if (
-                              workspaceService.currentWorkspace()?.id === wsSummary.workspace.id
-                            ) {
-                              <app-badge tone="success"> AKTIV </app-badge>
-                            }
-                          </div>
-                          <span class="text-xs text-fb-text-muted tabular-nums"
-                            >ID: {{ wsSummary.workspace.id }}</span
-                          >
-                        </td>
-
-                        <td class="p-3 font-sans text-fb-text-secondary text-xs">
-                          <app-badge tone="neutral"> § 25a UStG (Diff) </app-badge>
-                        </td>
-
-                        <td class="p-3 text-right text-fb-text-primary font-semibold">
-                          {{
-                            wsSummary.inventoryValue === null
-                              ? 'Offen'
-                              : (wsSummary.inventoryValue
-                                | currency: 'EUR' : 'symbol' : '1.2-2' : 'de')
-                          }}
-                          <span class="text-xs text-fb-text-muted block font-normal"
-                            >({{ wsSummary.inventoryCount }} Stk.)</span
-                          >
-                        </td>
-
-                        <td class="p-3 text-right text-fb-text-secondary">
-                          {{
-                            wsSummary.totalInvested | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
-                          }}
-                        </td>
-
-                        <td class="p-3 text-right font-semibold text-fb-text-primary">
-                          {{ wsSummary.totalRevenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-                          <span class="text-xs text-fb-text-muted block font-normal"
-                            >{{ wsSummary.salesCount }} Verkäufe</span
-                          >
-                        </td>
-
-                        <td
-                          class="p-3 text-right font-semibold"
-                          [class.text-fb-success]="
-                            wsSummary.totalProfit !== null && wsSummary.totalProfit > 0
-                          "
-                          [class.text-fb-finance-negative]="
-                            wsSummary.totalProfit !== null && wsSummary.totalProfit < 0
-                          "
-                          [class.text-fb-text-primary]="
-                            wsSummary.totalProfit === null || wsSummary.totalProfit === 0
-                          "
-                        >
-                          {{
-                            wsSummary.totalProfit === null
-                              ? 'Offen'
-                              : (wsSummary.totalProfit
-                                | currency: 'EUR' : 'symbol' : '1.2-2' : 'de')
-                          }}
-                        </td>
-
-                        <td class="p-3 text-right font-semibold text-fb-text-primary">
-                          {{ wsSummary.roi === null ? 'Offen' : wsSummary.roi + '%' }}
-                        </td>
-
-                        <td class="p-3 text-center font-sans">
-                          @if (workspaceService.currentWorkspace()?.id !== wsSummary.workspace.id) {
-                            <app-table-action-button
-                              (clicked)="switchToWorkspace(wsSummary.workspace.id)"
-                              [icon]="nextIcon"
-                              [label]="'Zu ' + wsSummary.workspace.name + ' wechseln'"
-                            />
-                          } @else {
-                            <span class="text-xs text-fb-success font-semibold">Ausgewählt</span>
-                          }
-                        </td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-            </div></app-card
-          >
-        </div>
       }
     </section>
   </div>

@@ -94,7 +94,11 @@ beforeEach(() => {
       { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
       {
         provide: MarketplaceAccountStore,
-        useValue: { selectedConnection: account, canManage: signal(true) },
+        useValue: {
+          selectedConnection: account,
+          connections: signal([connection]),
+          canManage: signal(true),
+        },
       },
       { provide: VintedFavoriteMessageApiService, useValue: api },
     ],
@@ -120,6 +124,18 @@ describe('Favorite message form rendering', () => {
       },
     });
   });
+  it('shows connected accounts as included by default only when automatic replies are enabled', async () => {
+    const fixture = await render();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('[aria-label="Verbundene Konten"]')).toBeNull();
+    fixture.componentInstance.form.controls.enabled.setValue(true);
+    fixture.detectChanges();
+    const panel = element.querySelector<HTMLElement>('[aria-label="Verbundene Konten"]');
+    expect(panel).not.toBeNull();
+    expect(panel?.textContent).toContain('Konto A');
+    expect(panel?.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('true');
+  });
+
   it('submits through the single save button beside the title and keeps normal form submission working', async () => {
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
@@ -156,14 +172,12 @@ describe('Favorite message form rendering', () => {
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
     const offerCheckbox = [
-      ...element.querySelectorAll<HTMLButtonElement>('button[role="checkbox"]'),
+      ...element.querySelectorAll<HTMLButtonElement>('button[role="switch"]'),
     ].find((button) => button.getAttribute('aria-label') === 'Angebot mitschicken');
     expect(offerCheckbox).toBeDefined();
     offerCheckbox?.click();
     fixture.detectChanges();
-    expect(element.textContent?.replace(/\s+/g, ' ')).toContain(
-      'Artikelpreis 40,00 € → Angebot 35,00 €',
-    );
+    expect(element.textContent?.replace(/\s+/g, ' ')).toMatch(/Bei 40,00\s€\s*Angebot 35,00\s€/);
     fixture.componentInstance.form.controls.offerType.setValue('percentage');
     fixture.detectChanges();
     const offerInput = element.querySelector<HTMLInputElement>('#favorite-offer-value');
@@ -172,7 +186,7 @@ describe('Favorite message form rendering', () => {
     offerInput.value = '10';
     offerInput.dispatchEvent(new Event('input', { bubbles: true }));
     fixture.detectChanges();
-    expect(element.textContent?.replace(/\s+/g, ' ')).toContain('Angebot 36,00 €');
+    expect(element.textContent?.replace(/\s+/g, ' ')).toMatch(/Angebot 36,00\s€/);
     offerInput.value = '60';
     offerInput.dispatchEvent(new Event('input', { bubbles: true }));
     fixture.detectChanges();
@@ -201,11 +215,15 @@ describe('Favorite message form rendering', () => {
     });
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
-    expect(element.textContent).toContain('Nachricht: Gesendet');
+    fixture.componentInstance.selectTab('history');
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Gesendet');
+    element.querySelector<HTMLTableRowElement>('tbody tr')?.click();
+    fixture.detectChanges();
     expect(element.textContent).toContain('Angebotsversand unklar');
     expect(element.textContent).toContain('Der genaue Angebotsgrund ist nicht verfügbar.');
     expect(element.textContent).not.toContain('request_failed');
-    expect(element.textContent?.replace(/\s+/g, ' ')).toContain('Angebotspreis: 36,00 €');
+    expect(element.textContent?.replace(/\s+/g, ' ')).toMatch(/Angebotspreis 36,00\s€/);
     const results = await axe.run(element, { rules: { 'color-contrast': { enabled: false } } });
     expect(
       results.violations.filter(
@@ -233,7 +251,11 @@ describe('Favorite message form rendering', () => {
     });
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
-    expect(element.textContent).toContain('Nachricht: Gesendet');
+    fixture.componentInstance.selectTab('history');
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Gesendet');
+    element.querySelector<HTMLTableRowElement>('tbody tr')?.click();
+    fixture.detectChanges();
     expect(element.textContent).toContain('Angebot ausgelassen');
     expect(element.textContent).toContain(
       'Für dieses Gespräch fehlt die Zuordnung zu einem Vinted-Angebot.',
@@ -375,5 +397,29 @@ describe('Favorite message account and activation lifecycle', () => {
       account.set(connection);
       user.set({ id: 'user-a' });
     }
+  });
+  it('translates favorite create and reply rejection codes into readable messages', async () => {
+    const fixture = await render();
+    const component = fixture.componentInstance;
+    const baseEvent = {
+      id: 'event-1',
+      title: 'Testartikel',
+      eventAt: '2026-12-15T20:00:00Z',
+      accountName: 'Konto A',
+      state: 'failed' as const,
+      text: 'Hallo!',
+      offerState: 'not_requested' as const,
+      offerErrorCode: null,
+      offerPriceCents: null,
+    };
+    expect(
+      component.messageFailureReason({ ...baseEvent, errorCode: 'favorite_create_rejected' }),
+    ).toBe('Vinted hat das Anlegen des Gesprächs abgelehnt.');
+    expect(
+      component.messageFailureReason({ ...baseEvent, errorCode: 'favorite_reply_rejected' }),
+    ).toBe('Vinted hat das Senden der Nachricht abgelehnt.');
+    expect(component.messageFailureReason({ ...baseEvent, errorCode: 'reply_not_allowed' })).toBe(
+      'In diesem Gespräch erlaubt Vinted keine Antwort.',
+    );
   });
 });

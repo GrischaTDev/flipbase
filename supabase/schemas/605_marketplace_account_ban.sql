@@ -106,6 +106,14 @@ set search_path = ''
 as $$
 begin
   perform pg_advisory_xact_lock(91731, 1);
+  update public.marketplace_cloud_ips ip
+    set retired_after_ban_at = coalesce(ip.retired_after_ban_at, clock_timestamp())
+    from public.marketplace_cloud_setups setup
+    where setup.cloud_ip_id = ip.id
+      and setup.workspace_id = new.workspace_id
+      and setup.connection_id = new.id
+      and setup.state <> 'cancelled'
+      and ip.retired_after_ban_at is null;
   update public.marketplace_account_actions
     set state = case
         when state = 'queued' then 'cancelled'
@@ -282,8 +290,9 @@ begin
         and s.authorization_version=o.schedule_authorization_version and s.activated_by=o.requested_by))
   ) then raise exception 'Auftragsfreigabe widerrufen' using errcode='42501'; end if;
   -- Lesesperren verhindern Rechteentzug zwischen Prüfung und abschließendem Schreiben.
-  perform 1 from public.platform_operators where user_id = p_user_id for share;
-  if not found then raise exception 'Kontozugriff verweigert' using errcode = '42501'; end if;
+  if not public.marketplace_sync_authorization_valid(p_workspace_id,p_user_id) then
+    raise exception 'Kontozugriff verweigert' using errcode = '42501';
+  end if;
   perform 1 from public.workspace_members where workspace_id = p_workspace_id and user_id = p_user_id and role in ('owner', 'admin') for share;
   if not found then raise exception 'Kontozugriff verweigert' using errcode = '42501'; end if;
   perform 1 from public.workspaces where id = p_workspace_id and archived_at is null for share;
@@ -391,6 +400,9 @@ begin
   -- Nur nachweislich vollständige Listen dürfen fehlende alte Einträge entfernen.
   delete from public.marketplace_account_entries a where a.workspace_id = p_workspace_id and a.connection_id = p_connection_id
     and a.observed_at < v_observed_at and a.kind in ('publication','conversation')
+    -- Der Anbieter kann einen frisch bestätigten Favoritenchat im Listen-Endpunkt verzögert zeigen.
+    and (a.kind<>'conversation' or a.body->'favoriteReceiptPending' is distinct from 'true'::jsonb
+      or v_observed_at >= a.observed_at + interval '15 minutes')
     and (a.kind<>'publication' or public.marketplace_relisting_import_allowed(p_workspace_id,p_connection_id,a.external_id,true))
     and not exists (select 1 from public.marketplace_account_entries child where child.parent_id = a.id and child.observed_at >= v_observed_at)
     and p_snapshot->'areas'->(case a.kind when 'publication' then 'publications' else 'conversations' end)->>'status' = 'complete'
@@ -419,7 +431,10 @@ begin
   end if;
   if v_session.expires_at <= clock_timestamp() then raise exception 'Sitzung während des Imports abgelaufen' using errcode = '42501'; end if;
   perform public.marketplace_finalize_favorite_import(p_workspace_id,p_connection_id,v_observed_at,p_snapshot->'areas'->'publications'->>'status' <> 'failed');
-  if p_snapshot ? 'favoriteEvents' and public.marketplace_cloud_favorite_settings_valid(p_workspace_id,p_connection_id) then
+  if v_session.account_action_id is null and (p_snapshot ? 'nativeFavoriteEvents' or p_snapshot ? 'favoriteEvents') then
+    perform public.marketplace_record_native_favorite_notifications(p_workspace_id,p_connection_id,v_connection.external_account_id,coalesce(p_snapshot->'nativeFavoriteEvents',p_snapshot->'favoriteEvents'));
+  end if;
+  if v_session.account_action_id is null and p_snapshot ? 'favoriteEvents' and public.marketplace_cloud_favorite_settings_valid(p_workspace_id,p_connection_id) then
     perform public.marketplace_record_favorite_events(p_workspace_id,p_connection_id,v_connection.external_account_id,'cloud',p_snapshot->'favoriteEvents');
   end if;
   if p_snapshot ? 'inboxEvents' then
@@ -472,7 +487,7 @@ begin
     if v_entry->>'kind'='publication' then
       if (v_entry->'body' ? 'publicationState' and (
           jsonb_typeof(v_entry->'body'->'publicationState') is distinct from 'string'
-          or v_entry->'body'->>'publicationState' not in ('active','reserved','draft','hidden','ended','unknown')))
+          or v_entry->'body'->>'publicationState' not in ('active','reserved','draft','hidden','processing','ended','unknown')))
         or (coalesce(v_entry->'body'->'createdAt','null'::jsonb)<>'null'::jsonb and (
           jsonb_typeof(v_entry->'body'->'createdAt') is distinct from 'string'
           or not public.marketplace_publication_time_valid(v_entry->'body'->>'createdAt',v_observed)))
@@ -653,7 +668,7 @@ begin
   select * into v_settings from public.marketplace_favorite_message_settings where workspace_id=p_workspace_id and connection_id=p_connection_id;
   select coalesce(jsonb_agg(jsonb_build_object('id',e.id,'title',e.title,'eventAt',e.event_at,'state',case when e.state='sending' and e.lease_expires_at<=now() then 'outcome_unknown' else e.state end,'text',e.message_text,'errorCode',e.error_code,
     'offerState',case when e.offer_state='sending' and e.lease_expires_at<=now() then 'outcome_unknown' else e.offer_state end,'offerPriceCents',e.offer_price_cents,'offerErrorCode',e.offer_error_code) order by e.event_at desc,e.id desc),'[]'::jsonb) into v_events
-    from (select * from public.marketplace_favorite_message_events where workspace_id=p_workspace_id and connection_id=p_connection_id order by event_at desc,id desc limit 30) e;
+    from (select * from public.marketplace_favorite_message_events where workspace_id=p_workspace_id and connection_id=p_connection_id and origin='automation' order by event_at desc,id desc limit 30) e;
   return jsonb_build_object('workspaceId',p_workspace_id,'connectionId',p_connection_id,'enabled',coalesce(v_settings.enabled,false),
     'active',public.marketplace_cloud_favorite_settings_valid(p_workspace_id,p_connection_id) or (coalesce(v_settings.enabled,false) and v_settings.execution_mode='local' and exists(select 1 from public.marketplace_local_extension_grants g join public.marketplace_connections c on c.workspace_id=g.workspace_id and c.id=g.connection_id
       where g.workspace_id=p_workspace_id and g.connection_id=p_connection_id and g.revoked_at is null and g.expires_at>now() and g.messages_read and g.messages_send and g.grant_generation=v_settings.grant_generation and g.external_account_id=v_settings.external_account_id and c.external_account_id=g.external_account_id and c.execution_mode='local' and c.status='connected' and not c.account_banned)),
@@ -737,6 +752,7 @@ create or replace function public.marketplace_account_action_authorized(p_action
 returns boolean language plpgsql volatile security invoker set search_path='' as $$
 declare v_connection public.marketplace_connections;
 begin
+  if not public.ai_connection_price_valid(p_action) then return false; end if;
   if p_action.ai_connection_id is not null and (p_action.kind<>'price_save' or not public.ai_connection_execution_valid(
     p_action.ai_connection_id,p_action.requested_by,p_action.workspace_id,p_action.connection_id)) then return false; end if;
   if not public.marketplace_account_action_user_authorized(p_action.workspace_id,p_action.requested_by) then return false; end if;
@@ -937,10 +953,10 @@ begin
       if found then
         update public.marketplace_favorite_message_events set state = 'cancelled',
           error_code = 'settings_changed', updated_at = clock_timestamp()
-          where workspace_id = p_workspace_id and connection_id = p_connection_id and state in ('queued', 'claimed');
+          where workspace_id = p_workspace_id and connection_id = p_connection_id and origin = 'automation' and state in ('queued', 'claimed');
         update public.marketplace_favorite_message_events set offer_state = 'skipped',
           offer_error_code = 'configuration_changed', lease_expires_at = null, updated_at = clock_timestamp()
-          where workspace_id = p_workspace_id and connection_id = p_connection_id and offer_state in ('pending', 'claimed');
+          where workspace_id = p_workspace_id and connection_id = p_connection_id and origin = 'automation' and offer_state in ('pending', 'claimed');
       end if;
     else
       if v_approver is null then
@@ -992,7 +1008,7 @@ create or replace function public.ai_connection_context()
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare g public.ai_connections; v_role text;
 begin
-  select * into g from public.ai_connections where id=auth.uid() and client_id::text=auth.jwt()->>'client_id' and revoked_at is null;
+  select * into g from public.ai_connections where id=auth.uid() and client_id::text=auth.jwt()->>'client_id' and revoked_at is null and not pending;
   if auth.role()<>'anon' or g.id is null or not exists(select 1 from auth.sessions where id=(auth.jwt()->>'session_id')::uuid and user_id=g.user_id and oauth_client_id=g.client_id and created_at>=g.created_at and (not_after is null or not_after>now()))
     or not exists(select 1 from auth.users where id=g.user_id and deleted_at is null and not coalesce(is_anonymous,false) and (banned_until is null or banned_until<now()))
     or not public.workspace_access_is_valid(g.workspace_id)
@@ -1003,10 +1019,45 @@ begin
   if v_role is null then raise insufficient_privilege; end if;
   return jsonb_build_object('id',g.id,'user_id',g.user_id,'session_id',auth.jwt()->>'session_id','workspace_id',g.workspace_id,
     'workspace_name',(select name from public.workspaces where id=g.workspace_id),'role',v_role,
-    'access_mode',case when v_role in ('owner','admin','member','accountant') then g.access_mode else 'read' end,
+    'permissions',case when v_role in ('owner','admin') then g.permissions else g.permissions-'accounts' end,
+    'access_mode',case when v_role in ('owner','admin','member') then g.access_mode else 'read' end,
     'connection_ids',case when v_role in ('owner','admin') then coalesce((select jsonb_agg(connection_id) from public.ai_connection_accounts where ai_connection_id=g.id),'[]'::jsonb) else '[]'::jsonb end,
     'accounts',case when v_role in ('owner','admin') then coalesce((select jsonb_agg(jsonb_build_object('id',c.id,'display_name',c.display_name,'status',c.status,'execution_mode',c.execution_mode,'account_banned',c.account_banned))
       from public.ai_connection_accounts a join public.marketplace_connections c on c.id=a.connection_id where a.ai_connection_id=g.id and c.workspace_id=g.workspace_id and c.marketplace='vinted'),'[]'::jsonb) else '[]'::jsonb end);
 end $$;
 revoke all on function public.ai_connection_context() from public,authenticated,service_role;
 grant execute on function public.ai_connection_context() to anon;
+
+-- „Neu einstellen“ aus einem gesperrten Konto: Quellinserat ausblenden, Lesekopie behalten.
+create or replace function public.marketplace_mark_banned_entry_reposted(
+  p_workspace_id uuid,
+  p_connection_id uuid,
+  p_entry_id uuid
+)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.marketplace_can_manage(p_workspace_id) then
+    raise exception 'Kontozugriff verweigert' using errcode = '42501';
+  end if;
+  if not exists (
+    select 1 from public.marketplace_account_entries e
+    join public.marketplace_connections c on c.workspace_id = e.workspace_id and c.id = e.connection_id
+      and c.marketplace = 'vinted' and c.account_banned
+    where e.workspace_id = p_workspace_id and e.connection_id = p_connection_id
+      and e.id = p_entry_id and e.kind = 'publication'
+  ) then
+    raise exception 'Nur Inserate gesperrter Konten können als neu eingestellt markiert werden' using errcode = '42501';
+  end if;
+  insert into public.marketplace_reposted_account_entries (workspace_id, connection_id, entry_id)
+  values (p_workspace_id, p_connection_id, p_entry_id)
+  on conflict (workspace_id, connection_id, entry_id) do nothing;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+revoke all on function public.marketplace_mark_banned_entry_reposted(uuid,uuid,uuid) from public, anon;
+grant execute on function public.marketplace_mark_banned_entry_reposted(uuid,uuid,uuid) to authenticated;

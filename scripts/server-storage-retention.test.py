@@ -102,25 +102,54 @@ class ImageRetentionTests(unittest.TestCase):
             retention.apply_images([candidate], True)
             command.assert_not_called()
 
-    def test_compose_queries_only_image_names_and_rejects_missing_configuration(self):
-        with patch.object(retention, "run_command") as command, patch.object(
+    def test_compose_uses_current_env_file_and_never_uses_retired_container_labels(self):
+        with patch.object(retention.Path, "read_text", autospec=True, return_value=(
+            "COMPOSE_FILE=docker-compose.yml:docker-compose.without-studio.yml\n"
+        )) as env_file, patch.dict(retention.os.environ, {
+            "COMPOSE_FILE": "docker-compose.authelia.yml",
+            "COMPOSE_PROFILES": "studio",
+        }), patch.object(retention, "run_command") as command, patch.object(
             retention.subprocess, "run"
         ) as inspect:
-            command.side_effect = [
-                subprocess.CompletedProcess([], 0, json.dumps({
-                    "com.docker.compose.project.config_files": "/opt/supabase/docker-compose.yml,/opt/supabase/docker-compose.pg17.yml",
-                })),
-                subprocess.CompletedProcess([], 0, "supabase/postgres:v1\nsupabase/postgres:v1\n"),
-            ]
+            command.return_value.stdout = "supabase/postgres:v1\nsupabase/postgres:v1\n"
             inspect.return_value = subprocess.CompletedProcess([], 0, "sha256:protected\n")
             self.assertEqual({"sha256:protected"}, retention.read_supabase_compose_images())
+            self.assertEqual(Path("/opt/supabase/.env"), env_file.call_args.args[0])
             self.assertEqual([
-                "docker", "compose", "-f", "/opt/supabase/docker-compose.yml",
-                "-f", "/opt/supabase/docker-compose.pg17.yml", "config", "--images",
+                "docker", "compose", "--project-directory", "/opt/supabase",
+                "--env-file", "/opt/supabase/.env", "config", "--images",
             ], command.call_args.args[0])
+            self.assertEqual(Path("/opt/supabase"), command.call_args.kwargs["cwd"])
+            self.assertNotIn("COMPOSE_FILE", command.call_args.kwargs["env"])
+            self.assertNotIn("COMPOSE_PROFILES", command.call_args.kwargs["env"])
             self.assertEqual(1, inspect.call_count)
-        with patch.object(retention, "run_command") as command:
-            command.return_value.stdout = "{}"
+
+    def test_missing_active_compose_file_still_blocks_cleanup(self):
+        with patch.object(retention.Path, "read_text", return_value=(
+            "COMPOSE_FILE=docker-compose.yml:docker-compose.active.yml\n"
+        )), patch.object(retention, "run_command", side_effect=subprocess.CalledProcessError(
+            1, ["docker", "compose", "config", "--images"]
+        )):
+            with self.assertRaises(subprocess.CalledProcessError):
+                retention.read_supabase_compose_images()
+
+    def test_missing_canonical_declaration_blocks_cleanup_before_docker(self):
+        for config in ("", "COMPOSE_FILE=''\n", "COMPOSE_FILE=one.yml\nCOMPOSE_FILE=two.yml\n"):
+            with self.subTest(config=config), patch.object(
+                retention.Path, "read_text", return_value=config
+            ), patch.object(retention, "run_command") as command:
+                with self.assertRaises(ValueError):
+                    retention.read_supabase_compose_images()
+                command.assert_not_called()
+
+    def test_missing_env_or_empty_compose_output_blocks_cleanup(self):
+        with patch.object(retention.Path, "read_text", side_effect=FileNotFoundError):
+            with self.assertRaises(FileNotFoundError):
+                retention.read_supabase_compose_images()
+        with patch.object(retention.Path, "read_text", return_value="COMPOSE_FILE=base.yml\n"), patch.object(
+            retention, "run_command"
+        ) as command:
+            command.return_value.stdout = ""
             with self.assertRaises(ValueError):
                 retention.read_supabase_compose_images()
 

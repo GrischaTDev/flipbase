@@ -3,11 +3,11 @@ import { ɵresolveComponentResources } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import axe from 'axe-core';
-import { glob, readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CustomSearchInputComponent } from '../custom-search-input/custom-search-input.component';
 import { TableColumnMenuComponent } from '../table-column-menu/table-column-menu.component';
 import { DataTableComponent } from './data-table.component';
+import { readTestComponentResource } from '../../../../test-support/test-component-resources';
 
 interface AngularInputMetadata {
   inputs: Record<string, unknown>;
@@ -33,15 +33,7 @@ function registerSignalInputs(component: unknown, inputNames: readonly string[])
 }
 
 beforeAll(async () => {
-  await ɵresolveComponentResources(async (url) => {
-    const fileName = url.replace(/^\.\//, '');
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${fileName}`)) matches.push(match);
-    if (matches.length !== 1) {
-      throw new Error(`Test-Ressource ${url} ist nicht eindeutig: ${matches.join(', ')}`);
-    }
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
 
   registerSignalInputs(DataTableComponent, [
     'ariaLabel',
@@ -128,7 +120,11 @@ describe('DataTableComponent', () => {
     fixture.componentRef.setInput('currentSort', { field: 'title', direction: 'asc' });
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.querySelector('[data-data-table-settings]')).toBeTruthy();
+    const toolbar = fixture.nativeElement.querySelector('[data-data-table-toolbar]') as HTMLElement;
+    expect(toolbar.lastElementChild?.hasAttribute('data-data-table-filters')).toBe(true);
+    expect(
+      toolbar.lastElementChild?.lastElementChild?.hasAttribute('data-data-table-settings'),
+    ).toBe(true);
   });
 
   it('emits changed search values from the shared toolbar search', () => {

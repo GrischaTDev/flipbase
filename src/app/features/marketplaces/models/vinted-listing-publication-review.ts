@@ -1,3 +1,4 @@
+import { listingFieldLabels as fieldLabels } from '../../../core/config/listing-field-labels';
 import type { VintedBrand } from '../../../core/models/vinted-brand.model';
 import { validVintedListingBrand } from './vinted-listing-brand-selection';
 import {
@@ -14,24 +15,7 @@ export interface VintedListingPublicationReview {
   readonly issues: readonly VintedListingValidationIssue[];
   readonly messages: readonly string[];
 }
-const fieldLabels: Readonly<Record<string, string>> = {
-  title: 'Titel',
-  description: 'Beschreibung',
-  price: 'Verkaufspreis',
-  currency: 'Währung',
-  category: 'Kategorie',
-  brand: 'Marke',
-  size: 'Größe',
-  condition: 'Zustand',
-  color: 'Farben',
-  material: 'Materialien',
-  package: 'Paketgröße',
-  photos: 'Fotos',
-  ai_photo: 'Kennzeichnung für KI-Fotos',
-  attributes: 'Weitere Artikelangaben',
-  accessory_department: 'Zielgruppe',
-  form: 'Vinted-Formular',
-};
+
 export function vintedListingValidationMessage(
   issue: VintedListingValidationIssue,
   schema?: VintedListingCategoryFields,

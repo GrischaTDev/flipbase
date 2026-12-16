@@ -144,6 +144,7 @@ begin
                 'rejectedLastMinute', status.rejected_last_minute,
                 'requestBudget', status.request_budget,
                 'lastCycleError', status.last_cycle_error,
+                'vintedRateLimitedUntil', status.vinted_rate_limited_until,
                 'vintedLastSuccessAt', status.vinted_last_success_at
             )
             from public.sniper_runtime_status as status

@@ -1,0 +1,52 @@
+<div class="grid min-w-0 grid-cols-1 gap-1">
+  @if (admin()) {
+    <app-custom-checkbox
+      label="Auf Antwort warten"
+      [checked]="draft().waiting"
+      [disabled]="busy()"
+      (checkedChange)="edit({ waiting: $event })"
+    />
+  }
+  @if (draft().file) {
+    <app-ticket-screenshot
+      [compact]="true"
+      [file]="draft().file"
+      (fileChange)="edit({ file: $event })"
+      [disabled]="busy()"
+    />
+  }
+  <app-text-field
+    [multiline]="1"
+    appearance="composer"
+    [autoGrow]="true"
+    [ariaLabel]="admin() ? 'Privat antworten' : 'Nachricht an den Support'"
+    [placeholder]="admin() ? 'Privat antworten …' : 'Nachricht an den Support …'"
+    [value]="draft().body"
+    (valueChange)="edit({ body: $event })"
+    [maxLength]="2000"
+    [disabled]="busy()"
+    (keydown)="keydown($event)"
+  >
+    <ng-container composer-start>
+      @if (!draft().file) {
+        <app-ticket-screenshot
+          [compact]="true"
+          (fileChange)="edit({ file: $event })"
+          [disabled]="busy()"
+        />
+      }
+      <app-emoji-picker [disabled]="busy()" (picked)="emoji($event)" />
+    </ng-container>
+    <app-button
+      composer-end
+      variant="primary"
+      [icon]="sendIcon"
+      [iconOnly]="true"
+      ariaLabel="Nachricht senden"
+      title="Senden"
+      [disabled]="disabled()"
+      [loading]="busy()"
+      (clicked)="send()"
+    />
+  </app-text-field>
+</div>

@@ -15,7 +15,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
-import { WorkspaceContextLockService } from '../../../../core/services/workspace-context-lock.service';
+import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import {
   EbaySaleActivityStore,
   ebaySourceIssueLabel,
@@ -135,7 +135,7 @@ export class EbaySaleReviewComponent {
   readonly submitExternal: ExternalSaleEntrySubmit = (input) => this.store.submit(input);
 
   constructor() {
-    const release = inject(WorkspaceContextLockService).acquire();
+    const release = inject(UnsavedEntryLockService).acquire();
     inject(DestroyRef).onDestroy(() => {
       release();
       this.store.clear();
@@ -162,9 +162,7 @@ export class EbaySaleReviewComponent {
         )
       ) {
         this.store.clear();
-        this.routeError.set(
-          'Öffne die Bestellung aus Deinem eBay-Konto in einem aktiven Workspace.',
-        );
+        this.routeError.set('Öffne die Bestellung aus Deinem eBay-Konto in Deinem Flipbase-Konto.');
         return;
       }
       this.routeError.set(null);

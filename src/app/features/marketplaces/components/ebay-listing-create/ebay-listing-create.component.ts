@@ -447,10 +447,11 @@ export class EbayListingCreateComponent {
           (!this.form.dirty && !this.images().length && !this.categoryId())
         ? true
         : this.dialog.frage({
-            titel: 'Inserat verlassen?',
+            titel: 'Entwurf verwerfen?',
             text: 'Deine noch nicht veröffentlichten Eingaben werden verworfen.',
-            bestaetigenText: 'Verlassen',
+            bestaetigenText: 'Entwurf verwerfen',
             abbrechenText: 'Weiter bearbeiten',
+            keepEditingPrimary: true,
           });
   }
   beforeUnload(event: BeforeUnloadEvent): void {

@@ -160,8 +160,11 @@ select throws_ok($$select pg_temp.page()$$,'42501',null,'Anderer Betreiber erhä
 select set_config('request.jwt.claims','{}',true);
 select throws_ok($$select pg_temp.page()$$,'42501',null,'Ohne Benutzeridentität wird kein Chat ausgeliefert');
 select set_config('request.jwt.claims','{"sub":"38800000-0000-4000-8000-000000000001","role":"authenticated"}',true);
-select public.archive_workspace('38800000-0000-4000-8000-000000000011');
-select throws_ok($$select pg_temp.page()$$,'42501',null,'Archivierter Workspace bleibt gesperrt');
+select lives_ok($$select pg_temp.page()$$,'Der Inhaber kann den aktiven Chat lesen');
+reset role;
+update public.workspaces set archived_at=now() where id='38800000-0000-4000-8000-000000000011';
+set local role authenticated;
+select throws_ok($$select pg_temp.page()$$,'42501',null,'Archiviertes Konto bleibt gesperrt');
 reset role;
 select * from finish();
 rollback;

@@ -10,7 +10,7 @@ create table public.marketplace_sync_schedules (
   next_due_at timestamptz,
   last_attempt_at timestamptz,
   last_success_at timestamptz,
-  paused_reason text check (paused_reason in ('needs_login','forbidden','challenge','rate_limited','network','server','retry_limit','access_revoked','cleanup','interrupted')),
+  paused_reason text check (paused_reason in ('needs_login','forbidden','challenge','rate_limited','network','timeout','browser_context','read_failed','inbox_read_failed','invalid_response','server','retry_limit','access_revoked','cleanup','interrupted')),
   retry_after timestamptz,
   consecutive_failures integer not null default 0 check (consecutive_failures >= 0),
   created_at timestamptz not null default now(),
@@ -275,11 +275,11 @@ returns jsonb language sql volatile security invoker set search_path = '' as $$ 
 create or replace function public.marketplace_sync_heartbeat(p_operation_id uuid,p_runner_id uuid,p_worker_epoch bigint)
 returns jsonb language sql volatile security invoker set search_path = '' as $$ select public.marketplace_sync_validate(p_operation_id,p_runner_id,p_worker_epoch,true); $$;
 
-create or replace function public.marketplace_sync_progress(p_operation_id uuid,p_runner_id uuid,p_worker_epoch bigint,p_stage text)
+create or replace function public.marketplace_sync_progress(p_operation_id uuid,p_runner_id uuid,p_worker_epoch bigint,p_stage text,p_stage_progress jsonb default null)
 returns boolean language plpgsql volatile security invoker set search_path = '' as $$
 begin
   if public.marketplace_sync_validate(p_operation_id,p_runner_id,p_worker_epoch,false)->>'active'<>'true' then return false; end if;
-  update public.marketplace_operations set stage=p_stage where id=p_operation_id;
+  update public.marketplace_operations set stage=p_stage,stage_progress=p_stage_progress where id=p_operation_id;
   return found;
 end;
 $$;
@@ -323,7 +323,7 @@ begin
   if jsonb_typeof(p_outcome) is distinct from 'object' or p_outcome->>'state' is null or p_outcome->>'state' not in ('succeeded','failed') then raise exception 'Ungültiger Auftragsabschluss' using errcode='22023'; end if;
   if p_outcome->>'state'='succeeded' and (v_operation.observed_at is null or v_operation.counts is null or v_operation.source_results is null) then raise exception 'Bestätigter Import fehlt' using errcode='22023'; end if;
   v_reason := p_outcome->>'pausedReason';
-  if v_reason is not null and v_reason not in ('needs_login','forbidden','challenge','rate_limited','network','server','retry_limit','access_revoked','cleanup','interrupted') then raise exception 'Ungültiger Pausengrund' using errcode='22023'; end if;
+  if v_reason is not null and v_reason not in ('needs_login','forbidden','challenge','rate_limited','network','timeout','browser_context','read_failed','inbox_read_failed','invalid_response','server','retry_limit','access_revoked','cleanup','interrupted') then raise exception 'Ungültiger Pausengrund' using errcode='22023'; end if;
   if p_outcome->>'retryAfter' is not null then
     begin v_retry := (p_outcome->>'retryAfter')::timestamptz;
     exception when invalid_datetime_format or datetime_field_overflow then raise exception 'Ungültige Wartezeit' using errcode='22023'; end;
@@ -336,17 +336,32 @@ begin
   if v_reason is null and exists(select 1 from jsonb_each(coalesce(v_operation.source_results,'{}')) a where a.value->>'failure'='rate_limited') then v_reason:='rate_limited'; end if;
   -- Ein einzelner vorübergehender Teilfehler in einem sonst übernommenen Abgleich ist keine
   -- Kontostörung: kein Warnschild und kein Aufschub, der nächste reguläre Abruf liest erneut.
-  if v_reason is null and p_outcome->>'state'<>'succeeded' and exists(select 1 from jsonb_each(coalesce(v_operation.source_results,'{}')) a where a.value->>'failure' in ('network','timeout','browser_context')) then v_reason:='network'; end if;
-  if v_reason is null and p_outcome->>'state'<>'succeeded' and exists(select 1 from jsonb_each(coalesce(v_operation.source_results,'{}')) a where a.value->>'failure' in ('provider_unavailable','invalid_response')) then v_reason:='server'; end if;
+  if v_reason is null and p_outcome->>'state'<>'succeeded' then
+    select case when failure='provider_unavailable' then 'server' else failure end into v_reason
+      from (select value->>'failure' as failure from jsonb_each(coalesce(v_operation.source_results,'{}'))) sources
+      where failure in ('network','timeout','browser_context','provider_unavailable','invalid_response')
+      order by array_position(array['network','timeout','browser_context','provider_unavailable','invalid_response'],failure)
+      limit 1;
+  end if;
   if exists(select 1 from public.marketplace_browser_sessions where public_id=v_operation.browser_session_id and state in ('active','stopping')) then v_reason:='cleanup'; end if;
   update public.marketplace_operations set state=p_outcome->>'state',stage='cleanup',error_code=case when v_reason='cleanup' then 'cleanup' else p_outcome->>'errorCode' end,finished_at=clock_timestamp() where id=p_operation_id;
   -- Kein alter Abschluss darf eine inzwischen neu erteilte Freigabe umschreiben.
   if v_operation.authorization_kind='scheduled_read' and v_schedule.id is not null and v_schedule.authorization_version=v_operation.schedule_authorization_version then
     v_failures:=case when v_reason is null then 0 else v_schedule.consecutive_failures+1 end;
-    -- Eine beim Abschluss noch nicht beendete Browsersitzung ist meist nach Sekunden zu.
-    -- Der Dispatcher startet bis dahin keinen neuen Browser; deshalb begrenzt wiederholen.
-    if v_reason in ('network','server','interrupted','cleanup') then
-      if v_failures>=3 then v_reason:='retry_limit'; else v_retry:=clock_timestamp()+make_interval(mins=>15*(2^v_failures)::integer); end if;
+    if v_reason in ('network','timeout','browser_context','read_failed','inbox_read_failed','invalid_response','server','interrupted','cleanup') then
+      if v_failures>=3 then
+        v_reason:='retry_limit';
+      elsif v_reason in ('server','interrupted','cleanup') then
+        -- Ein Dienstausfall oder eine offene Sitzung behält die bisherige Rückfallzeit.
+        v_retry:=clock_timestamp()+make_interval(mins=>15*(2^v_failures)::integer);
+      elsif v_failures=1 and v_reason in ('read_failed','inbox_read_failed') then
+        -- Ohne Verbindungsfehler keine zusätzliche Sperre für manuelle Aufträge.
+        -- Die Automatik wartet auf einen erfolgreichen regulären Abruf.
+        v_retry:=null;
+      else
+        -- Ein Intervall, dann zwei. Bei langen Intervallen die Schreibpause nicht verlängern.
+        v_retry:=clock_timestamp()+make_interval(mins=>least(30,v_schedule.interval_minutes)*v_failures);
+      end if;
     elsif v_reason='needs_login' and v_failures<3 then
       -- Vinted bestätigt eine gültige Anmeldung gelegentlich nicht sofort. Erst die dritte
       -- Ablehnung in Folge beendet die Freigabe; bis dahin läuft der nächste reguläre Abruf.
@@ -372,7 +387,7 @@ begin
       next_due_at=case when enabled and next_due_at is not null
         then least(next_due_at,public.marketplace_next_sync_due_at(workspace_id,connection_id,interval_minutes)) else next_due_at end,
       updated_at=clock_timestamp()
-      where id=v_schedule.id and paused_reason in ('needs_login','forbidden','challenge','network','server','interrupted')
+      where id=v_schedule.id and paused_reason in ('needs_login','forbidden','challenge','network','timeout','browser_context','read_failed','inbox_read_failed','invalid_response','server','interrupted')
         and updated_at<=v_operation.started_at;
   end if;
   return true;

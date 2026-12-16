@@ -1,3 +1,4 @@
+import type { VintedProfileDetails } from './vinted-profile-edit.models';
 import type { AccountScope, MarketplaceConnection, MarketplaceMetrics } from './marketplace.models';
 import type {
   MarketplaceNegotiationOffer,
@@ -108,6 +109,7 @@ export interface MarketplaceFeedback {
   readonly itemTitle?: string | null;
 }
 export interface MarketplaceProfile extends AccountScope {
+  readonly profileDetails?: VintedProfileDetails;
   readonly username: string | null;
   readonly displayName: string | null;
   readonly location: string | null;

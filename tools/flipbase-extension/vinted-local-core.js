@@ -249,8 +249,10 @@
 
   function publicationState(item) {
     if (item.is_draft === true) return 'draft';
-    if (item.is_hidden === true) return 'hidden';
     if (item.is_closed === true) return 'ended';
+    if (item.item_alert_type === 'delayed_publication' || item.is_processing === true)
+      return 'processing';
+    if (item.is_hidden === true) return 'hidden';
     if (
       ['is_draft', 'is_hidden', 'is_closed', 'is_reserved', 'is_visible', 'is_processing'].some(
         (field) => item[field] != null && typeof item[field] !== 'boolean',
@@ -636,6 +638,7 @@
     const eventParser = root.FlipbaseVintedInboxEvents;
     const eventBatches = [];
     const candidates = [...response.conversations].sort((left, right) => {
+      if (!!left.detailPrepared !== !!right.detailPrepared) return left.detailPrepared ? -1 : 1;
       const previousLeft = versions.get(identifier(left.id));
       const previousRight = versions.get(identifier(right.id));
       const leftUnchanged =
@@ -692,6 +695,7 @@
         detailReads >= 3 ||
         messageCount >= 200 ||
         (Number.isFinite(checkedAt) &&
+          !conversation.detailPrepared &&
           !canReadUnread &&
           !isUnavailableItemText(previous?.text) &&
           checkedAt <= Date.parse(observedAt) &&
@@ -827,13 +831,15 @@
       identity: { id: identity.id },
       observedAt,
       page,
-      nextPage:
-        state.mode === 'latest' && state.nextPage > 1
+      nextPage: response.partial
+        ? page
+        : state.mode === 'latest' && state.nextPage > 1
           ? state.nextPage
           : page < Math.min(totalPages, 20)
             ? page + 1
             : 1,
-      conversationsComplete: (totalPages === 0 || page === totalPages) && totalPages <= 20,
+      conversationsComplete:
+        !response.partial && (totalPages === 0 || page === totalPages) && totalPages <= 20,
       entries,
       ...(eventParser
         ? {
@@ -842,6 +848,7 @@
               observedAt,
               events: eventBatches.flatMap((events) => events.events),
               complete:
+                !response.partial &&
                 (totalPages === 0 || page === totalPages) &&
                 (eventBatches.length > 0 || (page === 1 && response.conversations.length === 0)) &&
                 eventBatches.every((events) => events.complete),
@@ -1295,7 +1302,9 @@
           if (claim === null) return { empty: true };
           if (!root.FlipbaseVintedNegotiation?.validClaim(claim, binding, adapter.now()))
             throw new Error('Ungültiger Verhandlungsauftrag.');
-          const current = await adapter.readIdentity(installation.tabId);
+          const current = await adapter.readIdentity(installation.tabId, {
+            sellerOffers: claim.command.kind === 'seller_offer',
+          });
           if (current.identity.id !== binding.externalAccountId) throw identityChangedError();
           installation.tabId = current.tabId;
           const receipt = {
@@ -1360,8 +1369,7 @@
           return { outcome: outcome.outcome };
         }
         if (action === 'FAVORITES_SYNC') {
-          if (currentGrant.messagesRead !== true || currentGrant.messagesSend !== true)
-            return { skipped: true };
+          if (currentGrant.messagesRead !== true) return { skipped: true };
           const state = await adapter.edge(binding, installation.secret, {
             action: 'favorites_state',
             workspaceId: binding.workspaceId,
@@ -1369,7 +1377,8 @@
           });
           if (state?.ok !== true || state.externalAccountId !== binding.externalAccountId)
             throw new Error('Die Favoritenfreigabe wurde nicht bestätigt.');
-          if (state.enabled !== true) return { skipped: true };
+          if (state.notificationReadEnabled !== true && state.enabled !== true)
+            return { skipped: true };
           const favorites = await adapter.readFavorites(
             installation.tabId,
             binding.externalAccountId,
@@ -1381,6 +1390,7 @@
             workspaceId: binding.workspaceId,
             connectionId: binding.connectionId,
             events: favorites.events,
+            ...(state.enabled !== true ? { notificationOnly: true } : {}),
           });
           if (imported?.ok !== true)
             throw new Error('Der Favoritenabgleich wurde nicht bestätigt.');
@@ -1388,7 +1398,6 @@
         }
         if (action === 'MESSAGES_SEND' || action === 'FAVORITES_SEND') {
           const favorite = action === 'FAVORITES_SEND';
-          if (currentGrant.messagesSend !== true) return { skipped: true };
           if (favorite) {
             const state = await adapter.edge(binding, installation.secret, {
               action: 'favorites_state',
@@ -1598,8 +1607,7 @@
           )
             throw new Error('Der Versandstatus ist ungültig.');
           const { retryAfter, conversationId, transactionId, ...messageOutcome } = outcome;
-          const checkpoint =
-            favorite && command.offer && outcome.outcome === 'sent' && identifier(conversationId);
+          const checkpoint = favorite && outcome.outcome === 'sent' && identifier(conversationId);
           const reportedOutcome = checkpoint
             ? {
                 externalMessageId: messageOutcome.externalMessageId,

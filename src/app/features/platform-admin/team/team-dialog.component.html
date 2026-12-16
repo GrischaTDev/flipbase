@@ -1,0 +1,147 @@
+<app-modal-shell
+  size="md"
+  [title]="role() ? 'Rolle bearbeiten' : titles[kind()]"
+  (closed)="!busy() && closed.emit()"
+>
+  <form id="team-change" (submit)="$event.preventDefault(); save()">
+    <fieldset [disabled]="busy()" class="grid min-w-0 gap-4 text-sm">
+      @if (kind() === 'invite') {
+        <app-data-table
+          class="linear-surface h-104 min-w-0 rounded-xl sm:h-82"
+          [embedded]="true"
+          ariaLabel="Einladbare Flipbase-Konten"
+          searchPlaceholder="Name oder E-Mail suchen"
+          searchAriaLabel="Registriertes Konto suchen"
+          [searchValue]="query()"
+          (searchValueChange)="query.set($event)"
+          [loading]="searching()"
+          loadingText="Konten werden geladen …"
+          [errorMessage]="searchError()"
+          [hasRows]="results().length > 0"
+          emptyTitle="Kein verfügbares Konto gefunden"
+          [totalItems]="results()[0]?.total ?? 0"
+          [pageSize]="pageSize"
+          [(page)]="page"
+        >
+          <app-button table-error-action class="mt-2" (clicked)="retry.set(retry() + 1)"
+            >Erneut versuchen</app-button
+          >
+          <div table-content class="h-76 overflow-y-auto sm:h-54">
+            <table class="linear-table table-fixed">
+              <caption class="sr-only">
+                Konto für die Einladung auswählen
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col" class="sm:w-2/5">
+                    Name<span class="sm:hidden"> und E-Mail</span>
+                  </th>
+                  <th scope="col" class="hidden sm:table-cell">E-Mail</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (person of results(); track person.userId) {
+                  @let selected = account() === person.userId;
+                  <tr
+                    class="cursor-pointer"
+                    [class.bg-fb-surface-alt]="selected"
+                    (click)="!busy() && account.set(person.userId)"
+                  >
+                    <td>
+                      <app-button
+                        variant="plain"
+                        size="slim"
+                        contentAlign="start"
+                        [fullWidth]="true"
+                        [icon]="selected ? selectedIcon : unselectedIcon"
+                        [ariaPressed]="selected"
+                        [ariaLabel]="(person.name || '') + ' ' + person.email + ' auswählen'"
+                        [title]="person.name || person.email"
+                        (clicked)="$event.stopPropagation(); account.set(person.userId)"
+                        >{{ person.name || '–' }}</app-button
+                      >
+                      <span
+                        class="block pl-5 text-xs text-fb-text-secondary wrap-anywhere sm:hidden"
+                        >{{ person.email }}</span
+                      >
+                    </td>
+                    <td class="hidden wrap-anywhere sm:table-cell">{{ person.email }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </app-data-table>
+      }
+      @if (member(); as person) {
+        <div class="[overflow-wrap:anywhere]">
+          <strong>{{ person.name || person.email }}</strong>
+          @if (person.name) {
+            <div>{{ person.email }}</div>
+          }
+          @if (person.expiresAt) {
+            <div>Gültig bis {{ person.expiresAt | date: 'dd.MM.yyyy · HH:mm' }}</div>
+          }
+        </div>
+      }
+      @if (kind() === 'invite' || kind() === 'member') {
+        <app-custom-select
+          label="Rolle"
+          ariaLabel="Rolle"
+          [options]="roleOptions()"
+          [(value)]="roleId"
+          [disabled]="busy()"
+        />
+      }
+      @if (kind() === 'role') {
+        <app-text-field
+          label="Rollenname"
+          [formControl]="name"
+          [maxLength]="40"
+          [required]="true"
+        />
+        <fieldset class="grid gap-3">
+          <legend class="mb-3 font-semibold">Berechtigungen</legend>
+          @for (key of permissions; track key) {
+            <app-custom-checkbox
+              [label]="labels[key]"
+              [checked]="checked().includes(key)"
+              [disabled]="busy()"
+              (checkedChange)="toggle(key, $event)"
+            />
+          }
+        </fieldset>
+      }
+    </fieldset>
+  </form>
+  <div modal-footer class="flex w-full flex-wrap justify-end gap-2">
+    @if (kind() === 'member') {
+      <app-button
+        [icon]="removeIcon"
+        variant="list-row"
+        density="menu"
+        tone="critical"
+        [disabled]="busy()"
+        (clicked)="removing.set(true)"
+        >Entfernen</app-button
+      >
+    }
+    <app-button [disabled]="busy()" (clicked)="removing() ? removing.set(false) : closed.emit()"
+      >Abbrechen</app-button
+    >
+    <div class="w-36">
+      <app-button
+        type="submit"
+        formId="team-change"
+        [fullWidth]="true"
+        [icon]="kind() === 'remove' || kind() === 'cancel' ? removeIcon : null"
+        [variant]="kind() === 'remove' || kind() === 'cancel' ? 'list-row' : 'primary'"
+        density="menu"
+        [tone]="kind() === 'remove' || kind() === 'cancel' ? 'critical' : 'neutral'"
+        [disabled]="busy() || !valid()"
+        [loading]="busy()"
+        >{{ role() ? 'Speichern' : actions[kind()] }}</app-button
+      >
+    </div>
+  </div>
+</app-modal-shell>

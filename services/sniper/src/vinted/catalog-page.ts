@@ -199,12 +199,15 @@ function toLegacyItem(product: z.infer<typeof CatalogProductSchema>, baseUrl: st
   });
 }
 
+export class MissingCatalogItemsError extends Error {}
+
 /** Begrenzter Katalogzustand einer Vinted-Katalogseite. */
 function parseVintedCatalogState(page: string) {
   assertPageSize(page);
   const flightPayload = decodeFlightPayload(page);
   const markerStart = flightPayload.indexOf(ITEMS_MARKER);
-  if (markerStart < 0) throw new Error('Vinted catalog page has no catalog item data');
+  if (markerStart < 0)
+    throw new MissingCatalogItemsError('Vinted catalog page has no catalog item data');
 
   const stateStart = markerStart + '"items":'.length;
   return CatalogItemsStateSchema.parse(

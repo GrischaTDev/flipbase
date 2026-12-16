@@ -12,7 +12,8 @@ import { AiConnectionConsentComponent } from './ai-connection-consent.component'
 
 describe('AI consent boundaries', () => {
   afterEach(() => TestBed.resetTestingModule());
-  function setup() {
+  function setup(role = 'owner') {
+    const currentWorkspace = signal<{ id: string } | null>(null);
     const service = {
       authorizationDetails: vi
         .fn()
@@ -34,17 +35,18 @@ describe('AI consent boundaries', () => {
         },
         {
           provide: WorkspaceService,
-          useValue: { currentWorkspace: signal(null), workspaces: signal([]) },
+          useValue: { currentWorkspace, currentRole: signal(role) },
         },
       ],
     });
     const component = TestBed.runInInjectionContext(() => new AiConnectionConsentComponent());
-    return { component, service };
+    return { component, service, currentWorkspace };
   }
   it('defaults to application-wide read access and works without a Vinted account', async () => {
-    const { component, service } = setup();
+    const { component, service, currentWorkspace } = setup();
     await vi.waitFor(() => expect(component.busy()).toBe(false));
-    component.form.controls.workspace.setValue('workspace-one');
+    currentWorkspace.set({ id: 'workspace-one' });
+    TestBed.tick();
     await vi.waitFor(() => expect(component.loadingAccounts()).toBe(false));
     expect(component.form.controls.mode.value).toBe('read');
     await component.decide(true);
@@ -53,10 +55,27 @@ describe('AI consent boundaries', () => {
       'workspace-one',
       'read',
       [],
+      { workspace: { inventory: 'allow', sales: 'allow', purchases: 'allow' }, accounts: {} },
     );
   });
-  it('workspace switches drop selected accounts and ignore older account responses', async () => {
-    const { component, service } = setup();
+  it('beschränkt die Freigabe für Steuerberater auf Lesen ohne Marktplatzkonten', async () => {
+    const { component, service, currentWorkspace } = setup('accountant');
+    currentWorkspace.set({ id: 'team-account' });
+    TestBed.tick();
+    await vi.waitFor(() => expect(component.busy()).toBe(false));
+    expect(component.canEdit()).toBe(false);
+    expect(service.accounts).not.toHaveBeenCalled();
+    await component.decide(true);
+    expect(service.approve).toHaveBeenCalledExactlyOnceWith(
+      'own-request',
+      'team-account',
+      'read',
+      [],
+      { workspace: { inventory: 'allow', sales: 'allow', purchases: 'allow' }, accounts: {} },
+    );
+  });
+  it('session switches drop selected accounts and ignore older account responses', async () => {
+    const { component, service, currentWorkspace } = setup();
     await vi.waitFor(() => expect(component.busy()).toBe(false));
     let finishOld!: (accounts: readonly AiConnectionAccount[]) => void;
     service.accounts.mockImplementationOnce(
@@ -65,9 +84,11 @@ describe('AI consent boundaries', () => {
           finishOld = resolve;
         }),
     );
-    component.form.controls.workspace.setValue('old-workspace');
+    currentWorkspace.set({ id: 'old-workspace' });
+    TestBed.tick();
     component.selectAccount('old-account', true);
-    component.form.controls.workspace.setValue('new-workspace');
+    currentWorkspace.set({ id: 'new-workspace' });
+    TestBed.tick();
     await vi.waitFor(() => expect(component.loadingAccounts()).toBe(false));
     finishOld([{ id: 'old-account', display_name: 'Altes Konto' }]);
     await Promise.resolve();
@@ -80,6 +101,7 @@ describe('AI consent boundaries', () => {
       'new-workspace',
       'edit',
       [],
+      { workspace: { inventory: 'allow', sales: 'allow', purchases: 'allow' }, accounts: {} },
     );
   });
   it('denying consent never creates or replaces an existing grant', async () => {

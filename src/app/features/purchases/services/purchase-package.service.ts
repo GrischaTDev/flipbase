@@ -35,7 +35,7 @@ export class PurchasePackageService {
     if (!workspaceId || !lineId || !requestId || !items.length) {
       return {
         data: null,
-        error: new Error('Bitte Workspace, Paket und mindestens einen Inhalt angeben.'),
+        error: new Error('Bitte Konto, Paket und mindestens einen Inhalt angeben.'),
         reportedBySyncStatus: false,
       };
     }

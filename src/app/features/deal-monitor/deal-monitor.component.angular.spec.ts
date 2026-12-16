@@ -1,7 +1,9 @@
 import '@angular/compiler';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { provideRouter } from '@angular/router';
+import { prepareMarketplaceRendering } from '../../../../e2e/support/marketplace-rendering';
 import { AuthService } from '../../core/services/auth.service';
 import { PageLayoutService } from '../../core/services/page-layout.service';
 import { SupabaseService } from '../../core/services/supabase.service';
@@ -11,7 +13,11 @@ import { VintedBrandSearchService } from '../../core/services/vinted-brand-searc
 import { VintedCategoryService } from '../../core/services/vinted-category.service';
 import { DealMonitorComponent } from './deal-monitor.component';
 import { PersonalFeed } from './models/deal-monitor.model';
-import { DealMonitorService } from './services/deal-monitor.service';
+import {
+  DealMonitorService,
+  FEED_PLAN_REQUIRED_MESSAGE,
+  FeedPlanRequiredError,
+} from './services/deal-monitor.service';
 
 const pausedFeed: PersonalFeed = {
   id: 'feed-1',
@@ -62,9 +68,27 @@ describe('Persönliche Vinted-Feeds', () => {
     });
     TestBed.overrideComponent(DealMonitorComponent, { set: { template: '', imports: [] } });
     page = TestBed.inject(DealMonitorComponent);
+    // Desktop-Breite: drei Feeds passen nebeneinander.
+    page.slotCount.set(3);
   });
 
   afterEach(() => TestBed.resetTestingModule());
+
+  it('behält gespeicherte Feeds bei einer Tarifsperre und lädt sie nach Freischaltung wieder', async () => {
+    api.personalFeeds.mockRejectedValueOnce(new FeedPlanRequiredError());
+    TestBed.tick();
+    await Promise.resolve();
+    expect(page.planRequired()).toBe(true);
+    expect(page.error()).toBeNull();
+    page.openEditor();
+    expect(page.editorOpen()).toBe(false);
+    expect(api.delete).not.toHaveBeenCalled();
+
+    api.personalFeeds.mockResolvedValueOnce([pausedFeed]);
+    await page.loadFeeds();
+    expect(page.planRequired()).toBe(false);
+    expect(page.selectedFeed()).toEqual(pausedFeed);
+  });
 
   it('startet leer und wählt einen neu gespeicherten gestoppten Feed aus', async () => {
     api.personalFeeds.mockResolvedValueOnce([]);
@@ -151,7 +175,7 @@ describe('Persönliche Vinted-Feeds', () => {
     expect(page.selectedFeed()).toBeUndefined();
   });
 
-  it('zeigt mehrere Feeds ohne Widescreen und behält die Auswahl beim Pausieren', async () => {
+  it('zeigt mehrere Feeds nebeneinander und behält die Ansicht beim Pausieren', async () => {
     const second: PersonalFeed = {
       ...pausedFeed,
       id: 'feed-2',
@@ -169,6 +193,7 @@ describe('Persönliche Vinted-Feeds', () => {
     TestBed.tick();
     await Promise.resolve();
     expect(page.selectedFeed()?.id).toBe('feed-2');
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['feed-2', 'feed-1']);
     expect(page.showColumns()).toBe(true);
 
     // Beim Pausieren eines Feeds bleibt die Nebeneinander-Ansicht erhalten.
@@ -178,6 +203,89 @@ describe('Persönliche Vinted-Feeds', () => {
 
     page.selectFeed(firstActive);
     expect(localStorage.getItem('flipbase:vinted-feed:selected:workspace-1')).toBe('feed-1');
+  });
+
+  it('zeigt höchstens drei Feeds und tauscht weitere gezielt ein', async () => {
+    const rows = ['a', 'b', 'c', 'd'].map((id): PersonalFeed => ({
+      ...pausedFeed,
+      id,
+      title: `Feed ${id}`,
+    }));
+    api.personalFeeds.mockResolvedValueOnce(rows);
+    TestBed.tick();
+    await Promise.resolve();
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['a', 'b', 'c']);
+    expect(page.hiddenFeeds().map(({ id }) => id)).toEqual(['d']);
+
+    // Bei voller Ansicht fragt die Leiste nach dem Tauschpartner, statt still zu ersetzen.
+    page.selectFeed(rows[3]);
+    expect(page.replacementCandidate()?.id).toBe('d');
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['a', 'b', 'c']);
+    page.replaceFeed(rows[1], rows[3]);
+    expect(page.replacementCandidate()).toBeNull();
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['a', 'd', 'c']);
+    expect(JSON.parse(localStorage.getItem('flipbase:vinted-feed:visible:workspace-1')!)).toEqual([
+      'a',
+      'd',
+      'c',
+    ]);
+
+    // Ein ausgeblendeter Feed gibt seine Spalte frei; der nächste Klick füllt sie.
+    page.hideFeed(rows[0]);
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['d', 'c']);
+    page.selectFeed(rows[1]);
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['d', 'c', 'b']);
+
+    // Die letzte Spalte bleibt immer stehen.
+    page.hideFeed(rows[3]);
+    page.hideFeed(rows[2]);
+    page.hideFeed(rows[1]);
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['b']);
+  });
+
+  it('stellt die gespeicherte Ansicht wieder her und zeigt auf schmalen Bildschirmen einen Feed', async () => {
+    const rows = ['a', 'b', 'c', 'd'].map((id): PersonalFeed => ({
+      ...pausedFeed,
+      id,
+      title: `Feed ${id}`,
+    }));
+    localStorage.setItem(
+      'flipbase:vinted-feed:visible:workspace-1',
+      JSON.stringify(['d', 'x', 'b']),
+    );
+    api.personalFeeds.mockResolvedValueOnce(rows);
+    TestBed.tick();
+    await Promise.resolve();
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['d', 'b']);
+
+    page.slotCount.set(1);
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['d']);
+    expect(page.compactFeeds()).toBe(true);
+    expect(page.canSwapFeeds()).toBe(false);
+    page.selectFeed(rows[2]);
+    expect(page.replacementCandidate()).toBeNull();
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['c']);
+
+    // Zurück auf dem Desktop bleibt die vorherige Auswahl hinter dem neuen Feed erhalten.
+    page.slotCount.set(3);
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['c', 'd', 'b']);
+  });
+
+  it('zeigt einen neu gespeicherten Feed statt des letzten in voller Ansicht', async () => {
+    const rows = ['a', 'b', 'c'].map((id): PersonalFeed => ({
+      ...pausedFeed,
+      id,
+      title: `Feed ${id}`,
+    }));
+    api.personalFeeds.mockResolvedValueOnce(rows);
+    TestBed.tick();
+    await Promise.resolve();
+    const created: PersonalFeed = { ...pausedFeed, id: 'new', title: 'Neu' };
+    api.save.mockResolvedValue('new');
+    api.personalFeeds.mockResolvedValueOnce([...rows, created]);
+    const { workspace_id, is_active, started_at, ...draft } = created;
+    await page.save({ ...draft, id: null });
+    expect(page.shownFeeds().map(({ id }) => id)).toEqual(['a', 'b', 'new']);
   });
 
   it('markiert Feeds mit geänderter oder entfernter Vinted-Kategorie als prüfbedürftig', async () => {
@@ -198,6 +306,57 @@ describe('Persönliche Vinted-Feeds', () => {
     expect(page.hasOutdatedCategory(valid)).toBe(false);
     expect(page.feedBadges(valid)).toContain('Herren > Kleidung');
     expect(setViewportLocked).toHaveBeenCalledWith(true);
+  });
+});
+
+describe('Tarifhinweis am Feed-Einstieg', () => {
+  let restore: () => void;
+  beforeAll(async () => {
+    restore = await prepareMarketplaceRendering([
+      {
+        type: DealMonitorComponent,
+        path: 'src/app/features/deal-monitor/deal-monitor.component.ts',
+      },
+    ]);
+  });
+  afterAll(() => restore?.());
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('zeigt bei Standard den Tarifgrund mit Planlink und verhindert einen leeren Feed-Editor', async () => {
+    TestBed.configureTestingModule({
+      imports: [DealMonitorComponent],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: { currentUser: signal({ id: 'user-1' }) } },
+        {
+          provide: WorkspaceService,
+          useValue: { currentWorkspace: signal({ id: 'workspace-1' }) },
+        },
+        { provide: PageLayoutService, useValue: { setViewportLocked: vi.fn() } },
+        {
+          provide: DealMonitorService,
+          useValue: {
+            personalFeeds: vi.fn().mockRejectedValue(new FeedPlanRequiredError()),
+            categories: vi.fn().mockResolvedValue([]),
+          },
+        },
+        { provide: ConfirmDialogService, useValue: {} },
+      ],
+    });
+    const fixture = TestBed.createComponent(DealMonitorComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.textContent).toContain(FEED_PLAN_REQUIRED_MESSAGE);
+    expect(host.querySelector('a[href="/plans"]')?.textContent).toContain('Tarife ansehen');
+    expect(host.textContent).not.toContain('Konto wird geladen …');
+    expect(host.textContent).not.toContain('Noch keine Feeds');
+    const newFeed = Array.from(host.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Neuer Feed'),
+    );
+    expect(newFeed?.disabled).toBe(true);
+    expect(host.querySelector('app-personal-feed-editor')).toBeNull();
   });
 });
 

@@ -124,7 +124,7 @@ export class EbaySaleReviewStore {
       review.connectionId !== this.scope.connectionId ||
       review.source.orderId !== this.orderId
     )
-      throw new Error('Die Bestellung gehört zu einem anderen Konto oder Workspace.');
+      throw new Error('Die Bestellung gehört zu einem anderen Konto.');
     this.review.set(review);
     this.booking.set(review.booking);
   }

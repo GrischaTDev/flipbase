@@ -89,7 +89,7 @@ for (const theme of ['light', 'dark'] as const)
         await expect(item).toHaveAttribute('aria-busy', 'true');
         await expect(item.getByText('Alter unbekannt', { exact: true })).toBeHidden();
         await expect(item).not.toHaveClass(/bg-fb-brand-surface|ring-fb-brand/);
-        await expect(item).toHaveClass(/bg-black\/5/);
+        await expect(item).toHaveClass(/bg-fb-scrim\/5/);
         await expect(item).toHaveCSS('filter', 'grayscale(1)');
         const thumbnail = item.locator('app-product-thumbnail img');
         await expect(thumbnail).toHaveCSS('object-fit', 'cover');

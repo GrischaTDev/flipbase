@@ -1,6 +1,8 @@
 name: Reference library
 
 on:
+  # Ein Quell- und Abhängigkeitspaket wird nur auf Anforderung benötigt.
+  workflow_dispatch:
   pull_request:
     branches: [master]
     paths:
@@ -36,6 +38,8 @@ jobs:
         run: node scripts/run-brand-label-database-tests.mjs
 
   label-modules:
+    # Die PR-Prüfung führt die Modultests, Typen, Lint und Format bereits aus.
+    if: github.event_name == 'workflow_dispatch'
     name: Label module integration
     runs-on: ubuntu-24.04
     timeout-minutes: 15

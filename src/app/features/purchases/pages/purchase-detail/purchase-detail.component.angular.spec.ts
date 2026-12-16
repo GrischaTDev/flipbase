@@ -1,3 +1,4 @@
+import { PurchaseDelivery } from './purchase-delivery';
 import '@angular/compiler';
 import { signal } from '@angular/core';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
@@ -45,7 +46,6 @@ describe('PurchaseDetailComponent', () => {
       'utf8',
     );
 
-    expect(template).not.toContain('<app-table-column-picker');
     expect(template).not.toContain('[visibleColumns]');
   });
 
@@ -355,46 +355,6 @@ describe('PurchaseDetailComponent', () => {
         packageContentDialog: () => undefined,
         isReloadingAfterSave: signal(false),
         saveReloadFailed: signal(false),
-        itemForm: new FormGroup({
-          title: new FormControl('Neuer Artikel', {
-            nonNullable: true,
-            validators: [Validators.required, Validators.minLength(2)],
-          }),
-          condition: new FormControl<'used'>('used', { nonNullable: true }),
-          expected_value: new FormControl<number | null>(20),
-        }),
-        selectedImageFile: signal<File | null>(null),
-        selectedImageDataUrl: signal<string | null>(null),
-        isAddingItem: signal(true),
-        isSavingPurchaseLines: signal(false),
-        isReceivingLines: signal(true),
-        receivingQuantities,
-        selectedReceiptLines: () =>
-          purchaseService.purchaseLines().flatMap((line) => {
-            const receivedQuantity = receivingQuantities()[line.id] ?? 0;
-            const remainingQuantity = line.ordered_quantity - line.received_quantity;
-            return receivedQuantity >= 1 && receivedQuantity <= remainingQuantity
-              ? [{ purchaseLineId: line.id, receivedQuantity }]
-              : [];
-          }),
-        quantityPurchaseLines: () =>
-          purchaseService.purchaseLines().filter((line) => line.line_kind === 'quantity'),
-        individualPurchaseLines: () =>
-          purchaseService
-            .purchaseLines()
-            .filter((line) => line.line_kind === 'individual' && !line.is_package),
-        hasOutstandingReceiptLines: () =>
-          purchaseService
-            .purchaseLines()
-            .some((line) => line.received_quantity < line.ordered_quantity),
-        purchaseLineDrafts: signal([]),
-        isAllocatorOpen: signal(true),
-        isApplyingAllocation: signal(false),
-        allocatorMode: signal<'even' | 'value_weighted'>('even'),
-        editableExpectedValues: signal<Record<string, number>>({ 'item-1': 20 }),
-        isEditingTracking: signal(true),
-        trackingNumberDraft: signal('00340434161094000001'),
-        trackingCarrierDraft: signal<'dhl' | null>('dhl'),
         historyRevision: signal(0),
         isLifecycleSubmitting: signal(false),
         isEditing: signal(false),
@@ -413,13 +373,63 @@ describe('PurchaseDetailComponent', () => {
             reportedBySyncStatus: false,
           })),
         },
-        isMarkingDelivered: signal(false),
-        mediaService: { uploadItemMedia: vi.fn() },
-        logger: { warn: vi.fn() },
         toast,
         syncStatus: new SyncStatusService(),
         stockService: { loadPositions: vi.fn(async () => undefined) },
       });
+
+      const delivery = Object.assign(
+        Object.create(PurchaseDelivery.prototype) as PurchaseDelivery,
+        {
+          purchaseService,
+          toast,
+          syncStatus: new SyncStatusService(),
+          stockService: komponente.stockService,
+          historyRevision: komponente.historyRevision,
+          isLifecycleSubmitting: komponente.isLifecycleSubmitting,
+          hasOpenPricesForStock: () => false,
+          editsPending: () => komponente.hasUnsavedChanges() || komponente.isSaving(),
+          itemForm: new FormGroup({
+            title: new FormControl('Neuer Artikel', {
+              nonNullable: true,
+              validators: [Validators.required, Validators.minLength(2)],
+            }),
+            condition: new FormControl<'used'>('used', { nonNullable: true }),
+            expected_value: new FormControl<number | null>(20),
+          }),
+          selectedImageFile: signal<File | null>(null),
+          selectedImageDataUrl: signal<string | null>(null),
+          isAddingItem: signal(true),
+          isSavingPurchaseLines: signal(false),
+          isReceivingLines: signal(true),
+          receivingQuantities,
+          selectedReceiptLines: () =>
+            purchaseService.purchaseLines().flatMap((line) => {
+              const receivedQuantity = receivingQuantities()[line.id] ?? 0;
+              const remainingQuantity = line.ordered_quantity - line.received_quantity;
+              return receivedQuantity >= 1 && receivedQuantity <= remainingQuantity
+                ? [{ purchaseLineId: line.id, receivedQuantity }]
+                : [];
+            }),
+          quantityPurchaseLines: () =>
+            purchaseService.purchaseLines().filter((line) => line.line_kind === 'quantity'),
+          individualPurchaseLines: () =>
+            purchaseService
+              .purchaseLines()
+              .filter((line) => line.line_kind === 'individual' && !line.is_package),
+          hasOutstandingReceiptLines: () =>
+            purchaseService
+              .purchaseLines()
+              .some((line) => line.received_quantity < line.ordered_quantity),
+          isEditingTracking: signal(true),
+          trackingNumberDraft: signal('00340434161094000001'),
+          trackingCarrierDraft: signal<'dhl' | null>('dhl'),
+          isMarkingDelivered: signal(false),
+          mediaService: { uploadItemMedia: vi.fn() },
+          logger: { warn: vi.fn() },
+        },
+      );
+      Object.assign(komponente, { delivery });
 
       return {
         komponente,
@@ -444,10 +454,10 @@ describe('PurchaseDetailComponent', () => {
           error: new Error('Speichern fehlgeschlagen'),
         });
 
-        await komponente.onAddItem();
+        await komponente.delivery.onAddItem();
 
-        expect(komponente.isAddingItem()).toBe(true);
-        expect(komponente.itemForm.controls.title.value).toBe('Neuer Artikel');
+        expect(komponente.delivery.isAddingItem()).toBe(true);
+        expect(komponente.delivery.itemForm.controls.title.value).toBe('Neuer Artikel');
         expect(toast.toasts()[0]).toMatchObject({
           type: 'error',
           title: 'Artikel konnte nicht gespeichert werden.',
@@ -459,10 +469,10 @@ describe('PurchaseDetailComponent', () => {
       it('schließt das Formular erst nach erfolgreichem Anlegen und bestätigt die Aktion', async () => {
         const { komponente, toast } = erstelleKomponente({ data: null, error: null });
 
-        await komponente.onAddItem();
+        await komponente.delivery.onAddItem();
 
-        expect(komponente.isAddingItem()).toBe(false);
-        expect(komponente.itemForm.controls.title.value).toBe('');
+        expect(komponente.delivery.isAddingItem()).toBe(false);
+        expect(komponente.delivery.itemForm.controls.title.value).toBe('');
         expect(toast.toasts()[0]).toMatchObject({
           type: 'success',
           title: 'Artikel wurde angelegt.',
@@ -471,8 +481,8 @@ describe('PurchaseDetailComponent', () => {
 
       it('schließt die Tracking-Bearbeitung erst nach Erfolg', async () => {
         const erfolg = erstelleKomponente();
-        await erfolg.komponente.saveTracking();
-        expect(erfolg.komponente.isEditingTracking()).toBe(false);
+        await erfolg.komponente.delivery.saveTracking();
+        expect(erfolg.komponente.delivery.isEditingTracking()).toBe(false);
         expect(erfolg.komponente.historyRevision()).toBe(1);
         expect(erfolg.toast.toasts()[0].title).toBe('Sendungsverfolgung wurde gespeichert.');
 
@@ -481,8 +491,8 @@ describe('PurchaseDetailComponent', () => {
           data: null,
           error: new Error('Einkauf nicht gefunden'),
         });
-        await fehler.komponente.saveTracking();
-        expect(fehler.komponente.isEditingTracking()).toBe(true);
+        await fehler.komponente.delivery.saveTracking();
+        expect(fehler.komponente.delivery.isEditingTracking()).toBe(true);
         expect(fehler.komponente.historyRevision()).toBe(0);
         expect(fehler.toast.toasts()[0]).toMatchObject({
           type: 'error',
@@ -497,9 +507,9 @@ describe('PurchaseDetailComponent', () => {
           new Error('Dienst nicht erreichbar'),
         );
 
-        await komponente.saveTracking();
+        await komponente.delivery.saveTracking();
 
-        expect(komponente.isEditingTracking()).toBe(true);
+        expect(komponente.delivery.isEditingTracking()).toBe(true);
         expect(toast.toasts()[0]).toMatchObject({
           type: 'error',
           title: 'Sendungsverfolgung konnte nicht gespeichert werden.',
@@ -510,10 +520,10 @@ describe('PurchaseDetailComponent', () => {
 
       it('entfernt eine freiwillige Sendungsverfolgung bei leerer Nummer', async () => {
         const { komponente, toast, purchaseService } = erstelleKomponente();
-        komponente.trackingNumberDraft.set('');
-        komponente.trackingCarrierDraft.set(null);
+        komponente.delivery.trackingNumberDraft.set('');
+        komponente.delivery.trackingCarrierDraft.set(null);
 
-        await komponente.saveTracking();
+        await komponente.delivery.saveTracking();
 
         expect(purchaseService.updatePurchaseTracking).toHaveBeenCalledWith(
           einkauf.id,
@@ -521,14 +531,14 @@ describe('PurchaseDetailComponent', () => {
           null,
           'pending',
         );
-        expect(komponente.isEditingTracking()).toBe(false);
+        expect(komponente.delivery.isEditingTracking()).toBe(false);
         expect(toast.toasts()[0].title).toBe('Sendungsverfolgung wurde entfernt.');
       });
 
       it('bestätigt das Zustellen nur nach vollständig erfolgreichem Service-Aufruf', async () => {
         const erfolg = erstelleKomponente();
-        await erfolg.komponente.markDeliveredAndSync();
-        expect(erfolg.komponente.isMarkingDelivered()).toBe(false);
+        await erfolg.komponente.delivery.markDeliveredAndSync();
+        expect(erfolg.komponente.delivery.isMarkingDelivered()).toBe(false);
         expect(erfolg.toast.toasts()[0].title).toBe('Einkauf wurde als zugestellt markiert.');
 
         const fehler = erstelleKomponente();
@@ -536,7 +546,7 @@ describe('PurchaseDetailComponent', () => {
           updatedCount: 0,
           error: new Error('Einkauf nicht gefunden'),
         });
-        await fehler.komponente.markDeliveredAndSync();
+        await fehler.komponente.delivery.markDeliveredAndSync();
         expect(fehler.toast.toasts()[0]).toMatchObject({
           type: 'error',
           title: 'Einkauf konnte nicht als zugestellt markiert werden.',
@@ -548,7 +558,7 @@ describe('PurchaseDetailComponent', () => {
         const { komponente, purchaseService, receivePurchaseLines, addItemToPurchase } =
           erstelleKomponente();
 
-        await komponente.receivePurchaseLine(mengenposition);
+        await komponente.delivery.receivePurchaseLine(mengenposition);
 
         expect(receivePurchaseLines).toHaveBeenCalledWith(einkauf.id, [
           { purchaseLineId: 'line-1', receivedQuantity: 5 },
@@ -567,15 +577,15 @@ describe('PurchaseDetailComponent', () => {
           ordered_quantity: 3,
         };
         purchaseService.purchaseLines.set([mengenposition, zweitePosition]);
-        komponente.receivingQuantities.set({ 'line-1': 5, 'line-2': 2 });
+        komponente.delivery.receivingQuantities.set({ 'line-1': 5, 'line-2': 2 });
 
-        await komponente.receiveSelectedPurchaseLines();
+        await komponente.delivery.receiveSelectedPurchaseLines();
 
         expect(receivePurchaseLines).toHaveBeenCalledWith(einkauf.id, [
           { purchaseLineId: 'line-1', receivedQuantity: 5 },
           { purchaseLineId: 'line-2', receivedQuantity: 2 },
         ]);
-        expect(komponente.isReceivingLines()).toBe(false);
+        expect(komponente.delivery.isReceivingLines()).toBe(false);
       });
 
       it('öffnet keinen leeren Wareneingang, wenn alle Positionen vollständig erfasst sind', () => {
@@ -583,18 +593,18 @@ describe('PurchaseDetailComponent', () => {
         purchaseService.purchaseLines.set([
           { ...mengenposition, received_quantity: mengenposition.ordered_quantity },
         ]);
-        komponente.isReceivingLines.set(false);
+        komponente.delivery.isReceivingLines.set(false);
 
-        komponente.startReceivingLines();
+        komponente.delivery.startReceivingLines();
 
-        expect(komponente.isReceivingLines()).toBe(false);
+        expect(komponente.delivery.isReceivingLines()).toBe(false);
       });
 
       it('bucht einen Einzelartikel atomar ohne nachgelagerte Inventar- oder Positionsmutation', async () => {
         const { komponente, addItemToPurchase, purchaseService, receiveIndividualPurchaseLine } =
           erstelleKomponente();
 
-        await komponente.captureIndividualItem(einzelposition);
+        await komponente.delivery.captureIndividualItem(einzelposition);
 
         expect(receiveIndividualPurchaseLine).toHaveBeenCalledWith(einkauf.id, einzelposition.id, {
           title: 'Mystery-Fundstück',

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import vm from 'node:vm';
 import { createHash } from 'node:crypto';
+import ts from 'typescript';
 
 const deployScript = fileURLToPath(new URL('../deploy/deploy.sh', import.meta.url));
 const dockerfile = fileURLToPath(new URL('../docker/Dockerfile', import.meta.url));
@@ -2089,23 +2090,22 @@ test('der Botbrowser wird privat geroutet und mit dem geprüften Release vorbere
   assert.match(deploy, /SUPABASE_ANON_KEY/u);
 });
 
-test('öffentliche Proxy-Regeln sperren beide MCP-Einstiegspunkte vor der API-Freigabe', async () => {
+test('öffentliche Proxy-Regeln geben nur die API frei und beantworten alles andere mit 404', async () => {
   const configuration = await readFile(new URL('../deploy/Caddyfile', import.meta.url), 'utf8');
   const publicMatcher = configuration.match(/^\s*@supabase_api path (.+)$/mu)?.[1].split(/\s+/u);
   assert.ok(publicMatcher, 'Die erlaubten öffentlichen API-Pfade müssen ausdrücklich sein.');
   assert.ok(
     publicMatcher.every(
-      (path) => !['/mcp', '/mcp/*', '/api/mcp', '/api/mcp/*', '/*'].includes(path),
+      (path) => !['/mcp', '/mcp/*', '/api/mcp', '/api/mcp/*', '/pg/*', '/*'].includes(path),
     ),
     'Verwaltungszugriff darf nicht von einer öffentlichen API-Freigabe erfasst werden.',
   );
-  const blockedMatcher = configuration.match(/^\s*@supabase_mcp path (.+)$/mu)?.[1].split(/\s+/u);
-  for (const path of ['/mcp', '/mcp/*', '/api/mcp', '/api/mcp/*'])
-    assert.ok(blockedMatcher?.includes(path), `MCP-Einstiegspunkt ${path} muss gesperrt sein.`);
-  assert.match(configuration, /handle @supabase_mcp\s*\{\s*respond 404\s*\}/u);
-  assert.ok(
-    configuration.indexOf('handle @supabase_mcp') < configuration.indexOf('handle @supabase_api'),
+  const apiSite = configuration.slice(
+    configuration.indexOf('{$PROXY_DOMAIN} {'),
+    configuration.indexOf('\n}\n', configuration.indexOf('{$PROXY_DOMAIN} {')),
   );
+  assert.match(apiSite, /\thandle \{\s*respond 404\s*\}/u);
+  assert.doesNotMatch(configuration, /studio:3000|authelia|forward_auth|auth\.flipbase\.de/u);
 });
 
 test('jede öffentliche TLS-Domain erhält HSTS ohne pauschale Subdomainbindung', async () => {
@@ -2113,7 +2113,7 @@ test('jede öffentliche TLS-Domain erhält HSTS ohne pauschale Subdomainbindung'
   const sites = configuration
     .split(/^(?=\S.*\{$)/mu)
     .filter((section) => /^\S.*\{$/mu.test(section));
-  assert.equal(sites.length, 5);
+  assert.equal(sites.length, 4);
   for (const site of sites) {
     assert.match(site, />Strict-Transport-Security "max-age=300"/u);
     assert.doesNotMatch(site, /Strict-Transport-Security "[^"]*(?:includeSubDomains|preload)/u);
@@ -2135,9 +2135,19 @@ test('Docker-Kontext enthält alle Quellen des tatsächlich erzeugten Pushpakets
       .trim()
       .split('\n')
       .map((entry) => entry.slice(66));
+    const packagedFiles = new Set(files);
     assert.ok(files.length > 1, 'Die Prüfung muss das tatsächliche Functionpaket erfassen.');
     for (const file of files) {
       if (file === 'deployment.json') continue;
+      const contents = await readFile(join(artifact, file), 'utf8');
+      for (const dependency of ts.preProcessFile(contents, true, true).importedFiles) {
+        if (!dependency.fileName.startsWith('.')) continue;
+        const target = posix.join(posix.dirname(file), dependency.fileName);
+        assert.ok(
+          packagedFiles.has(target),
+          `${file} importiert ${target}, das im Pushpaket fehlt.`,
+        );
+      }
       if (file.startsWith('push-main/')) {
         const source = `deploy/${file}`;
         for (const exclusion of [
@@ -2681,3 +2691,11 @@ esac
     }
   },
 );
+
+test('Flipbase-Betriebsmessung prüft Ausfälle, Trends und private Messhistorie', () => {
+  const script = fileURLToPath(new URL('./operations-report.test.py', import.meta.url));
+  const result = spawnSync(process.env.FLIPBASE_PYTHON ?? 'python3', ['-I', '-B', script], {
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr);
+});

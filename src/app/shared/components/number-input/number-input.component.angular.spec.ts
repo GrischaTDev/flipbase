@@ -123,10 +123,6 @@ describe('NumberInputComponent', () => {
     metadata.outputs = inputMetadataSnapshot.outputs;
   });
 
-  it('should create successfully', () => {
-    expect(component).toBeTruthy();
-  });
-
   it('uses a German comma for both separators and preserves unfinished decimals and trailing zeroes', () => {
     const input = (fixture.nativeElement as HTMLElement).querySelector('input');
     if (!input) throw new Error('Number field missing');

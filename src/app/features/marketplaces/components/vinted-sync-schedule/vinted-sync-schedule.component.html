@@ -32,6 +32,7 @@
   <app-modal-shell
     title="Vinted-Kontoeinstellungen"
     size="sm"
+    [presentation]="settingsPresentation()"
     [hasFooter]="false"
     (closed)="settingsOpen.set(false)"
   >
@@ -45,11 +46,11 @@
         </app-notice-banner>
       }
       <div>
-        <h3 class="mb-2 text-[13px] font-semibold text-fb-text-primary">
+        <h3 class="mb-2 text-body font-semibold text-fb-text-primary">
           Automatische Aktualisierung
         </h3>
         @if (store.loading()) {
-          <p role="status" class="text-[13px] text-fb-text-secondary">
+          <p role="status" class="text-body text-fb-text-secondary">
             Einstellungen werden geladen …
           </p>
         }
@@ -76,7 +77,7 @@
         }
       </div>
       <section class="border-t border-fb-line pt-4" aria-label="Benachrichtigungen">
-        <h3 class="mb-1 text-[13px] font-semibold text-fb-text-primary">
+        <h3 class="mb-1 text-body font-semibold text-fb-text-primary">
           Benachrichtigungen für alle Vinted-Konten
         </h3>
         <app-vinted-favorite-settings [account]="account()" />

@@ -1,6 +1,31 @@
 # Flipbase Listing-Assistent
 
-## Aktuell: Version 1.14.9
+## Aktuelle Version 1.14.14
+
+Bestätigte Vinted-Favoritenantworten ohne Angebot übermitteln jetzt auch die
+Chat-ID an Flipbase. Ein unterbrochener Versandbeleg wird ohne erneute
+Vinted-Nachricht wieder aufgenommen.
+
+## Version 1.14.12
+
+Der Kleinanzeigen-Abgleich unterscheidet eine zu spät geladene Anzeigenliste,
+eine fehlende Anmeldung, einen nicht erreichbaren Arbeitstab und ungültige
+Daten. Aktualisiere die Erweiterung und lade Flipbase neu.
+
+## Version 1.14.11
+
+Im bestehenden Vinted-Chat kann Flipbase ein Verkäuferangebot ohne zusätzliche
+Nachricht senden. Die Erweiterung bestätigt ihre Unterstützung an Flipbase und
+prüft vor dem Versand auch den Vinted-Arbeitstab. Fehlende oder veraltete
+Arbeitstabs werden automatisch ersetzt. Aktualisiere die Erweiterung und lade
+die Flipbase-Seite neu.
+
+## Version 1.14.10
+
+Einzelne Favoritenmeldungen verwenden das Artikelbild und führen zum zugeordneten
+Gespräch im passenden Vinted-Konto.
+
+## Version 1.14.9
 
 Vinted-Bildnachrichten werden anhand der Antwort auf den Versand bestätigt,
 auch wenn der Gesprächsverlauf noch nicht aktualisiert ist.
@@ -80,7 +105,7 @@ Die Erweiterung prüft das gebundene Kleinanzeigen-Konto alle 15 Minuten, solang
 Chrome läuft. Bei gültiger Anmeldung verlängert sie die bestehende Freigabe auf
 30 Tage und ruft fällige Inseratbestände automatisch ab. Die erste Prüfung folgt
 etwa eine Minute nach dem Aktualisieren oder Starten der Erweiterung. Ein
-Kontowechsel, fehlende Rechte, ein archivierter Arbeitsbereich oder eine
+Kontowechsel, fehlende Rechte, ein archiviertes Flipbase-Konto oder eine
 widerrufene beziehungsweise abgelaufene Freigabe stoppen den Ablauf. Eine bereits
 erloschene Freigabe musst Du einmal erneut verbinden. Veröffentlichungsrechte
 werden dabei niemals automatisch ergänzt.

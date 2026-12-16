@@ -1,0 +1,219 @@
+<main class="mx-auto max-w-3xl px-4 pb-12 text-fb-text-primary sm:px-5">
+  <header
+    class="mb-8 flex min-h-16 items-center justify-between border-b border-fb-border sm:mb-12"
+  >
+    @if (inApp()) {
+      <app-button variant="plain" size="slim" link="/settings/legal" [wrapLabel]="true"
+        >Zurück zu „Rechtliches“</app-button
+      >
+    } @else {
+      <a
+        href="https://flipbase.de/"
+        class="inline-flex min-h-11 items-center gap-2 text-lg font-bold tracking-tight"
+      >
+        <img ngSrc="/images/logo-mark.png" alt="" class="size-7" width="28" height="28" />
+        Flipbase
+      </a>
+    }
+    <app-button
+      size="slim"
+      variant="plain"
+      [wrapLabel]="true"
+      [link]="withdrawal ? '/kuendigen' : '/widerrufen'"
+      >{{ withdrawal ? 'Verträge hier kündigen' : 'Vertrag widerrufen' }}</app-button
+    >
+  </header>
+  <div class="mb-6 space-y-3">
+    <p
+      class="flex items-center gap-2 text-xs font-medium tracking-[0.15em] text-fb-text-secondary uppercase"
+    >
+      <span class="h-1 w-6 rounded-full bg-fb-brand-strong" aria-hidden="true"></span
+      >Verbraucherrechte
+    </p>
+    <h1 class="text-3xl font-semibold tracking-tight sm:text-5xl">
+      {{ withdrawal ? 'Vertrag widerrufen' : 'Vertrag kündigen' }}
+    </h1>
+    <p class="text-sm leading-6 text-fb-text-secondary sm:text-base">
+      {{
+        withdrawal
+          ? 'Hier kannst du deinen Vertrag oder einen Teil davon ohne Anmeldung widerrufen.'
+          : 'Hier kannst du dein Flipbase-Abo ohne Anmeldung kündigen.'
+      }}
+      Du kannst deinen Nachweis sofort speichern. Wir bestätigen den Eingang auch per E-Mail.
+    </p>
+  </div>
+  @if (!withdrawal) {
+    <p class="mb-5 text-sm text-fb-text-secondary">
+      Mit deinem Abo enden automatisch alle zusätzlich gebuchten Cloud-Konten und Extras.
+    </p>
+  }
+  <form [formGroup]="form" (ngSubmit)="submit()" class="space-y-5">
+    @if (!withdrawal) {
+      <app-card variant="section" padding="md">
+        <fieldset>
+          <legend class="mb-3 text-base font-semibold">Art der Kündigung</legend>
+          <div class="grid gap-3 md:grid-cols-2">
+            @for (kind of kinds; track kind.value) {
+              <label
+                class="flex cursor-pointer items-start gap-3 rounded-xl border border-fb-border p-3 text-sm has-checked:border-fb-brand-strong has-checked:bg-fb-subtle has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-fb-text-primary"
+              >
+                <input
+                  type="radio"
+                  formControlName="kind"
+                  [value]="kind.value"
+                  class="mt-0.5 size-4 shrink-0 accent-fb-brand-strong"
+                />
+                <span
+                  ><strong class="font-medium">{{ kind.label }}</strong
+                  ><span class="mt-1 block text-body text-fb-text-secondary">{{
+                    kind.detail
+                  }}</span></span
+                >
+              </label>
+            }
+          </div>
+          @if (values().kind === 'extraordinary') {
+            <app-text-field
+              class="mt-4 block"
+              label="Kündigungsgrund"
+              formControlName="reason"
+              [multiline]="2"
+              [maxLength]="500"
+            />
+          }
+        </fieldset>
+      </app-card>
+    }
+    <app-card variant="section" padding="md">
+      <h2 class="mb-3 text-base font-semibold">Deine Angaben</h2>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <app-text-field
+          label="Vor- und Nachname"
+          formControlName="fullName"
+          autocomplete="name"
+          [required]="withdrawal"
+          [requiredIndicator]="withdrawal"
+          [maxLength]="200"
+          [error]="
+            form.controls.fullName.touched && form.controls.fullName.invalid
+              ? 'Gib deinen Namen ein.'
+              : null
+          "
+        />
+        <app-text-field
+          [label]="withdrawal ? 'E-Mail-Adresse' : 'E-Mail-Adresse deines Flipbase-Kontos'"
+          type="email"
+          formControlName="email"
+          autocomplete="email"
+          [required]="true"
+          [requiredIndicator]="true"
+          [maxLength]="254"
+          [error]="
+            form.controls.email.touched && form.controls.email.invalid
+              ? 'Gib eine gültige E-Mail-Adresse ein.'
+              : null
+          "
+        />
+      </div>
+    </app-card>
+    <app-card variant="section" padding="md" [overflowVisible]="true">
+      <h2 class="mb-3 text-base font-semibold">Dein Vertrag</h2>
+      <div class="space-y-4">
+        <app-text-field
+          [label]="withdrawal ? 'Vertrag oder Vertragsteil' : 'Vertrag'"
+          formControlName="contractDetails"
+          [placeholder]="
+            withdrawal
+              ? 'Zum Beispiel Tarif, Credit-Kauf oder Bestellnummer'
+              : 'Zum Beispiel Tarif oder Vertragsnummer'
+          "
+          [maxLength]="300"
+        />
+        @if (!withdrawal) {
+          <app-form-field label="Gewünschtes Vertragsende" controlId="cancellation-end">
+            <app-date-picker
+              id="cancellation-end"
+              ariaLabel="Gewünschtes Vertragsende"
+              formControlName="requestedEnd"
+              placeholder="Frühestmöglich"
+            />
+          </app-form-field>
+        }
+      </div>
+    </app-card>
+    <app-card variant="section" padding="md">
+      <h2 class="mb-3 text-base font-semibold">Deine Erklärung</h2>
+      <p class="text-sm leading-6 wrap-anywhere">
+        @if (withdrawal) {
+          Hiermit widerrufe ich
+          {{
+            values().contractDetails?.trim()
+              ? 'den angegebenen Vertrag oder Vertragsteil'
+              : 'den Flipbase-Vertrag zu meiner E-Mail-Adresse'
+          }}.
+        } @else {
+          Hiermit kündige ich
+          {{
+            values().contractDetails?.trim()
+              ? 'den angegebenen Vertrag'
+              : 'das Flipbase-Abo zu meiner E-Mail-Adresse'
+          }}
+          {{ values().kind === 'extraordinary' ? 'außerordentlich' : 'ordentlich' }}
+          {{
+            values().requestedEnd
+              ? 'zum ' + (values().requestedEnd | date: 'dd.MM.yyyy')
+              : 'zum frühestmöglichen Zeitpunkt'
+          }}.
+        }
+      </p>
+      <div
+        class="mt-4 flex flex-col gap-2 border-t border-fb-border pt-4 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <app-button
+          type="submit"
+          variant="primary"
+          [disabled]="form.invalid || pending() || !!receipt()"
+          >{{ withdrawal ? 'Widerruf bestätigen' : 'jetzt kündigen' }}</app-button
+        >
+        <div
+          #status
+          tabindex="-1"
+          role="status"
+          aria-atomic="true"
+          class="flex h-20 flex-wrap items-center gap-x-3 overflow-y-auto text-sm text-fb-text-secondary sm:h-14"
+        >
+          @if (receipt()) {
+            <span>{{ actionName }} eingegangen.</span>
+            <app-button size="slim" (clicked)="downloadReceipt()">Bestätigung speichern</app-button>
+          } @else if (failed()) {
+            <span class="max-w-80">Das Senden ist fehlgeschlagen. Bitte versuche es erneut.</span>
+          } @else if (pending()) {
+            <span>{{ actionName }} wird gesendet …</span>
+          }
+        </div>
+      </div>
+    </app-card>
+  </form>
+  <nav
+    aria-label="Rechtstexte"
+    class="mt-6 flex flex-wrap gap-x-5 text-body text-fb-text-secondary"
+  >
+    @for (document of documents; track document.url) {
+      <a
+        class="inline-flex min-h-11 items-center hover:underline aria-expanded:underline"
+        routerLink="."
+        [queryParams]="{ document: selected()?.slug === document.slug ? null : document.slug }"
+        [attr.aria-expanded]="selected()?.slug === document.slug"
+        aria-controls="contract-document"
+        >{{ document.label }}</a
+      >
+    }
+  </nav>
+  <div id="contract-document">
+    @if (selected(); as document) {
+      <app-card variant="section" padding="md">
+        <app-legal-document [document]="document" />
+      </app-card>
+    }
+  </div>
+</main>

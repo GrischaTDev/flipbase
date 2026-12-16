@@ -650,3 +650,80 @@ test('stores the wallet beside the account import and never inside its contract'
     });
   }
 });
+
+test('erhält bei einem Teilabruf ausschließlich die Einstellungen des gebundenen Mitglieds', async () => {
+  const details = { city: 'Hannover', showCity: false };
+  const writer = new SupabaseVintedImportWriter({
+    url: 'https://db.example.test',
+    publishableKey: 'public-token',
+    serviceRoleKey: 'server-token',
+    fetch: async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('marketplace_browser_session_check'))
+        return Response.json({
+          active: true,
+          id: sessionId,
+          workspaceId: scope.workspaceId,
+          connectionId: scope.connectionId,
+        });
+      if (url.pathname.endsWith('marketplace_account_entries')) {
+        assert.equal(url.searchParams.get('external_id'), 'eq.123');
+        assert.equal(url.searchParams.get('workspace_id'), 'eq.' + scope.workspaceId);
+        assert.equal(url.searchParams.get('connection_id'), 'eq.' + scope.connectionId);
+        return Response.json([{ details }]);
+      }
+      assert.equal(url.pathname, '/rest/v1/rpc/marketplace_apply_vinted_import');
+      assert.deepEqual(JSON.parse(String(init?.body)).p_snapshot.entries[0].body, {
+        bio: 'Neu',
+        profileDetails: details,
+      });
+      return Response.json(counts);
+    },
+  });
+  assert.deepEqual(
+    await writer.write(scope, sessionId, {
+      ...snapshot,
+      entries: [
+        { kind: 'profile', externalId: '123', sortAt: snapshot.observedAt, body: { bio: 'Neu' } },
+      ],
+    }),
+    counts,
+  );
+});
+
+test('publication version reads retain the second page and keep attempted times for missing text', async () => {
+  const calls: string[] = [];
+  const attemptedAt = '2026-12-16T10:00:00Z';
+  const writer = new SupabaseVintedImportWriter({
+    url: 'https://db.example.test',
+    publishableKey: 'public',
+    serviceRoleKey: 'server',
+    fetch: async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('marketplace_browser_session_check'))
+        return Response.json({
+          active: true,
+          id: sessionId,
+          workspaceId: scope.workspaceId,
+          connectionId: scope.connectionId,
+        });
+      const offset = Number(JSON.parse(String(init?.body)).p_offset ?? 0);
+      calls.push(String(offset));
+      return Response.json(
+        offset === 0
+          ? Array.from({ length: 1000 }, (_, i) => ({ external_id: String(i + 1), body: {} }))
+          : [
+              {
+                external_id: '1001',
+                body: { descriptionAttemptedAt: attemptedAt, textState: 'unloaded' },
+              },
+            ],
+      );
+    },
+  });
+  const result = await writer.publicationVersions(scope, sessionId);
+  assert.deepEqual(calls, ['0', '1000']);
+  assert.equal(result.length, 1001);
+  assert.equal(result.at(-1)?.descriptionAttemptedAt, attemptedAt);
+  assert.equal(result.at(-1)?.descriptionReadAt, undefined);
+});

@@ -108,7 +108,7 @@ create table public.marketplace_negotiation_jobs (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null,
   connection_id uuid not null,
-  thread_id uuid not null,
+  thread_id uuid,
   conversation_id uuid not null,
   source_key text not null,
   step_index integer not null,
@@ -122,7 +122,7 @@ create table public.marketplace_negotiation_jobs (
   external_account_id text not null,
   grant_generation bigint,
   cloud_authorization_version bigint,
-  action text not null check(action in ('accept','decline','counter','message')),
+  action text not null check(action in ('accept','decline','counter','message','send_offer')),
   command jsonb not null check(jsonb_typeof(command)='object'),
   source_offer jsonb check(source_offer is null or jsonb_typeof(source_offer)='object'),
   predecessor_id uuid references public.marketplace_negotiation_jobs(id),
@@ -145,6 +145,7 @@ create table public.marketplace_negotiation_jobs (
   unique(workspace_id,connection_id,request_id),
   foreign key(workspace_id,connection_id,thread_id) references public.marketplace_negotiation_threads(workspace_id,connection_id,id) on delete cascade,
   foreign key(workspace_id,connection_id,conversation_id) references public.marketplace_account_entries(workspace_id,connection_id,id) on delete cascade,
+  constraint marketplace_negotiation_jobs_thread_required check(thread_id is not null or action='send_offer'),
   check((execution_mode='local' and grant_generation is not null and cloud_authorization_version is null) or (execution_mode='cloud' and grant_generation is null and cloud_authorization_version>0)),
   check((cloud_browser_session_id is null and cloud_worker_id is null and cloud_worker_epoch is null and cloud_runner_id is null) or (execution_mode='cloud' and cloud_browser_session_id is not null and cloud_worker_id is not null and cloud_worker_epoch>0 and cloud_runner_id is not null and claim_token is not null))
 );
@@ -212,6 +213,132 @@ begin
 exception when invalid_text_representation or numeric_value_out_of_range then return false;
 end;
 $$;
+
+-- Ein eigenes Angebot braucht kein Käuferangebot. Artikel und Gegenüber bleiben dennoch fest an das Gespräch gebunden.
+-- Die Sicht entsteht später im deklarativen Schema; PL/pgSQL löst sie erst beim Aufruf auf.
+create or replace function public.marketplace_conversation_offer_context(p_workspace_id uuid,p_connection_id uuid,p_conversation_id uuid)
+returns jsonb language plpgsql stable security invoker set search_path='' as $$
+declare v_conversation public.marketplace_account_entries; v_publication public.marketplace_account_entries; v_account text; v_price numeric;
+begin
+  select external_account_id into v_account from public.marketplace_connections
+    where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted';
+  if v_account is null or v_account !~ '^[1-9][0-9]{0,31}$' then return null; end if;
+  select * into v_conversation from public.marketplace_account_entries
+    where workspace_id=p_workspace_id and connection_id=p_connection_id and id=p_conversation_id and kind='conversation';
+  if not found or coalesce(v_conversation.external_id,'') !~ '^[1-9][0-9]{0,31}$'
+    or coalesce(v_conversation.body->>'itemId','') !~ '^[1-9][0-9]{0,31}$'
+    or coalesce(v_conversation.body->>'partnerId','') !~ '^[1-9][0-9]{0,31}$'
+    or v_conversation.body->>'partnerId'=v_account
+    or v_conversation.body->'isBundle'='true'::jsonb
+    or (v_conversation.body ? 'itemCount' and v_conversation.body->'itemCount' not in ('null'::jsonb,'1'::jsonb))
+    or coalesce(v_conversation.body->>'transactionStatus','') in ('sold','completed','transaction_completed','Verkauft','Versendet','Transaktion erfolgreich beendet.') then return null; end if;
+  if v_conversation.body ? 'itemIds' and v_conversation.body->'itemIds'<>'null'::jsonb then
+    if jsonb_typeof(v_conversation.body->'itemIds') is distinct from 'array'
+      or v_conversation.body->'itemIds'<>jsonb_build_array(v_conversation.body->>'itemId') then return null; end if;
+  end if;
+  select * into v_publication from public.marketplace_visible_account_entries
+    where workspace_id=p_workspace_id and connection_id=p_connection_id and kind='publication' and external_id=v_conversation.body->>'itemId';
+  if not found or v_publication.body->>'publicationState' is distinct from 'active'
+    or v_publication.body->'isClosed' is distinct from 'false'::jsonb
+    or v_publication.body->'isReserved'='true'::jsonb
+    or v_publication.body->>'currency' is distinct from 'EUR'
+    or jsonb_typeof(v_publication.body->'price') is distinct from 'number' then return null; end if;
+  v_price:=(v_publication.body->>'price')::numeric;
+  if v_price not between 0.02 and 1000000 or v_price<>round(v_price,2) then return null; end if;
+  return jsonb_build_object('externalConversationId',v_conversation.external_id,'itemId',v_publication.external_id,
+    'buyerId',v_conversation.body->>'partnerId','originalPriceCents',(v_price*100)::bigint,'currency','EUR');
+exception when invalid_text_representation or numeric_value_out_of_range then return null;
+end;
+$$;
+
+create or replace function public.marketplace_conversation_offer_pending(p_workspace_id uuid,p_connection_id uuid,p_conversation_id uuid,p_item_id text,p_buyer_id text,p_ignore_job_id uuid default null)
+returns boolean language sql stable security invoker set search_path='' as $$
+  select exists(select 1 from public.marketplace_negotiation_jobs job
+    where job.workspace_id=p_workspace_id and job.connection_id=p_connection_id and job.conversation_id=p_conversation_id
+      and job.id is distinct from p_ignore_job_id and job.state in ('queued','claimed','sending','outcome_unknown')
+      and (not job.automated or job.state in ('sending','outcome_unknown')))
+    or exists(select 1 from public.marketplace_favorite_message_events event
+      where event.workspace_id=p_workspace_id and event.connection_id=p_connection_id and event.item_id=p_item_id and event.actor_id=p_buyer_id
+        and ((event.state in ('queued','claimed','sending','outcome_unknown') and (event.origin='manual' or event.state in ('sending','outcome_unknown')))
+          or (event.state='sent' and event.offer_state in ('pending','claimed','sending','outcome_unknown')
+            and (event.origin='manual' or event.offer_state in ('sending','outcome_unknown')))));
+$$;
+
+create or replace function public.marketplace_read_conversation_offer(p_workspace_id uuid,p_connection_id uuid,p_conversation_id uuid)
+returns jsonb language plpgsql volatile security definer set search_path='' as $$
+declare v_connection public.marketplace_connections; v_grant public.marketplace_local_extension_grants; v_permission public.marketplace_cloud_message_permissions;
+  v_context jsonb; v_can_send boolean; v_pending boolean:=false;
+begin
+  if not public.marketplace_can_manage(p_workspace_id)
+    or not exists(select 1 from auth.users where id=(select auth.uid()) and not is_anonymous) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
+  select * into v_connection from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted';
+  if not found or not exists(select 1 from public.marketplace_account_entries where workspace_id=p_workspace_id and connection_id=p_connection_id and id=p_conversation_id and kind='conversation') then
+    raise exception 'Gespräch nicht verfügbar' using errcode='P0002'; end if;
+  select * into v_grant from public.marketplace_local_extension_grants where workspace_id=p_workspace_id and connection_id=p_connection_id;
+  select * into v_permission from public.marketplace_cloud_message_permissions where workspace_id=p_workspace_id and connection_id=p_connection_id;
+  v_can_send:=not v_connection.account_banned and public.marketplace_negotiation_authorized(p_workspace_id,p_connection_id,(select auth.uid()),v_connection.execution_mode,v_connection.external_account_id,v_grant.grant_generation,v_permission.authorization_version);
+  v_context:=public.marketplace_conversation_offer_context(p_workspace_id,p_connection_id,p_conversation_id);
+  if v_context is not null then
+    v_pending:=public.marketplace_conversation_offer_pending(p_workspace_id,p_connection_id,p_conversation_id,v_context->>'itemId',v_context->>'buyerId');
+  end if;
+  return jsonb_build_object('ok',true,'workspaceId',p_workspace_id,'connectionId',p_connection_id,'conversationId',p_conversation_id,
+    'available',v_context is not null,'canSend',coalesce(v_can_send,false),'pending',v_pending,
+    'itemId',v_context->'itemId','originalPriceCents',v_context->'originalPriceCents','currency',v_context->'currency');
+end;
+$$;
+
+create or replace function public.marketplace_enqueue_conversation_offer(p_workspace_id uuid,p_connection_id uuid,p_conversation_id uuid,p_request_id uuid,p_item_id text,p_original_price_cents bigint,p_price_cents bigint)
+returns jsonb language plpgsql volatile security definer set search_path='' as $$
+declare v_connection public.marketplace_connections; v_grant public.marketplace_local_extension_grants; v_permission public.marketplace_cloud_message_permissions;
+  v_job public.marketplace_negotiation_jobs; v_context jsonb; v_user uuid:=(select auth.uid());
+begin
+  perform pg_advisory_xact_lock(91731,1);
+  if not public.marketplace_can_manage(p_workspace_id) or not public.marketplace_local_extension_user_valid(v_user) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
+  if p_request_id is null or p_item_id is null or p_item_id !~ '^[1-9][0-9]{0,31}$'
+    or p_original_price_cents is null or p_original_price_cents not between 2 and 100000000
+    or p_price_cents is null or p_price_cents<ceil(p_original_price_cents::numeric/2) or p_price_cents>=p_original_price_cents then
+    raise exception 'Ungültiger Angebotspreis' using errcode='22023'; end if;
+  select * into v_connection from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted' for update;
+  if not found or v_connection.account_banned then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
+  select * into v_grant from public.marketplace_local_extension_grants where workspace_id=p_workspace_id and connection_id=p_connection_id;
+  select * into v_permission from public.marketplace_cloud_message_permissions where workspace_id=p_workspace_id and connection_id=p_connection_id;
+  if not public.marketplace_negotiation_authorized(p_workspace_id,p_connection_id,v_user,v_connection.execution_mode,v_connection.external_account_id,v_grant.grant_generation,v_permission.authorization_version) then
+    raise exception 'Nachrichtenfreigabe ungültig' using errcode='42501'; end if;
+  -- Dieselbe Anfrage darf auch nach einer Preis- oder Statusänderung ihren bereits angelegten Beleg lesen.
+  select * into v_job from public.marketplace_negotiation_jobs where workspace_id=p_workspace_id and connection_id=p_connection_id and request_id=p_request_id;
+  if found then
+    if v_job.requested_by is distinct from v_user or v_job.conversation_id is distinct from p_conversation_id
+      or v_job.action is distinct from 'send_offer' or v_job.command->>'itemId' is distinct from p_item_id
+      or (v_job.command->>'originalPriceCents')::bigint is distinct from p_original_price_cents
+      or (v_job.command->>'priceCents')::bigint is distinct from p_price_cents then raise exception 'Auftragskennung bereits verwendet' using errcode='23505'; end if;
+    return jsonb_build_object('ok',true,'id',v_job.id,'state',v_job.state);
+  end if;
+  v_context:=public.marketplace_conversation_offer_context(p_workspace_id,p_connection_id,p_conversation_id);
+  if v_context is null then raise exception 'Artikel nicht verfügbar' using errcode='P0002'; end if;
+  if v_context->>'itemId' is distinct from p_item_id or (v_context->>'originalPriceCents')::bigint is distinct from p_original_price_cents then
+    raise exception 'Artikel oder Preis inzwischen geändert' using errcode='40001'; end if;
+  if public.marketplace_conversation_offer_pending(p_workspace_id,p_connection_id,p_conversation_id,p_item_id,v_context->>'buyerId') then
+    raise exception 'Angebotsausgang zuerst prüfen' using errcode='40001'; end if;
+  -- Die manuelle Aktion übernimmt nur Automatik, die noch keinen Schreibversuch begonnen hat.
+  update public.marketplace_negotiation_jobs set state='cancelled',error_code='manual_takeover',updated_at=clock_timestamp()
+    where workspace_id=p_workspace_id and connection_id=p_connection_id and conversation_id=p_conversation_id and automated and state in ('queued','claimed');
+  update public.marketplace_favorite_message_events set state='cancelled',error_code='manual_takeover',updated_at=clock_timestamp()
+    where workspace_id=p_workspace_id and connection_id=p_connection_id and actor_id=v_context->>'buyerId' and item_id=p_item_id and origin='automation' and state in ('queued','claimed');
+  update public.marketplace_favorite_message_events set offer_state='skipped',offer_error_code='manual_takeover',updated_at=clock_timestamp()
+    where workspace_id=p_workspace_id and connection_id=p_connection_id and actor_id=v_context->>'buyerId' and item_id=p_item_id and origin='automation' and state='sent' and offer_state in ('pending','claimed');
+  insert into public.marketplace_negotiation_jobs(workspace_id,connection_id,conversation_id,source_key,step_index,request_id,automated,event_name,requested_by,
+    execution_mode,external_account_id,grant_generation,cloud_authorization_version,action,command,due_at)
+    values(p_workspace_id,p_connection_id,p_conversation_id,'manual:'||p_request_id,0,p_request_id,false,'manual',v_user,
+      v_connection.execution_mode,v_connection.external_account_id,case when v_connection.execution_mode='local' then v_grant.grant_generation end,
+      case when v_connection.execution_mode='cloud' then v_permission.authorization_version end,'send_offer',v_context||jsonb_build_object('kind','seller_offer','priceCents',p_price_cents),clock_timestamp()) returning * into v_job;
+  return jsonb_build_object('ok',true,'id',v_job.id,'state',v_job.state);
+end;
+$$;
+
+revoke all on function public.marketplace_conversation_offer_context(uuid,uuid,uuid),public.marketplace_conversation_offer_pending(uuid,uuid,uuid,text,text,uuid) from public,anon,authenticated;
+grant execute on function public.marketplace_conversation_offer_context(uuid,uuid,uuid),public.marketplace_conversation_offer_pending(uuid,uuid,uuid,text,text,uuid) to service_role;
+revoke all on function public.marketplace_read_conversation_offer(uuid,uuid,uuid),public.marketplace_enqueue_conversation_offer(uuid,uuid,uuid,uuid,text,bigint,bigint) from public,anon,authenticated,service_role;
+grant execute on function public.marketplace_read_conversation_offer(uuid,uuid,uuid),public.marketplace_enqueue_conversation_offer(uuid,uuid,uuid,uuid,text,bigint,bigint) to authenticated;
 
 create or replace function public.marketplace_negotiation_minimum_price(p_original bigint,p_config jsonb)
 returns bigint language plpgsql immutable security invoker set search_path='' as $$
@@ -323,6 +450,9 @@ begin
     if v_job.requested_by is distinct from (select auth.uid()) or v_job.conversation_id is distinct from p_conversation_id or v_job.message_id is distinct from p_message_id or v_job.action is distinct from p_action or (v_job.command->>'priceCents')::bigint is distinct from p_price_cents then raise exception 'Auftragskennung bereits verwendet' using errcode='23505'; end if;
     return jsonb_build_object('ok',true,'id',v_job.id,'state',v_job.state);
   end if;
+  if exists(select 1 from public.marketplace_negotiation_jobs where workspace_id=p_workspace_id and connection_id=p_connection_id
+    and conversation_id=p_conversation_id and action='send_offer' and state in ('queued','claimed','sending','outcome_unknown')) then
+    raise exception 'Angebotsausgang zuerst prüfen' using errcode='40001'; end if;
   select * into v_message from public.marketplace_account_entries where workspace_id=p_workspace_id and connection_id=p_connection_id and id=p_message_id and parent_id=p_conversation_id and kind='message' and body->>'direction'='inbound';
   if not found or not public.marketplace_negotiation_offer_valid(p_workspace_id,p_connection_id,p_conversation_id,v_message.body->'negotiationOffer') then raise exception 'Angebot nicht verfügbar' using errcode='22023'; end if;
   if exists(select 1 from public.marketplace_account_entries where workspace_id=p_workspace_id and connection_id=p_connection_id and kind='message' and parent_id=p_conversation_id and body->'negotiationOffer' is not null and sort_at>v_message.sort_at) then raise exception 'Angebot inzwischen geändert' using errcode='40001'; end if;
@@ -438,9 +568,25 @@ create trigger marketplace_cancel_unknown_negotiation_followups after update of 
 
 create or replace function public.marketplace_negotiation_job_valid(p_job public.marketplace_negotiation_jobs)
 returns boolean language plpgsql volatile security invoker set search_path='' as $$
-declare v_settings public.marketplace_negotiation_settings; v_message public.marketplace_account_entries;
+declare v_settings public.marketplace_negotiation_settings; v_message public.marketplace_account_entries; v_context jsonb; v_price numeric; v_original bigint;
 begin
   if not public.marketplace_negotiation_authorized(p_job.workspace_id,p_job.connection_id,p_job.requested_by,p_job.execution_mode,p_job.external_account_id,p_job.grant_generation,p_job.cloud_authorization_version) then return false; end if;
+  if p_job.action='send_offer' then
+    if p_job.automated or p_job.thread_id is not null or p_job.message_id is not null or p_job.source_offer is not null
+      or p_job.predecessor_id is not null or p_job.request_id is null or p_job.setting_version is not null or p_job.event_name<>'manual'
+      or jsonb_typeof(p_job.command->'priceCents') is distinct from 'number'
+      or not exists(select 1 from public.marketplace_connections where workspace_id=p_job.workspace_id and id=p_job.connection_id and not account_banned) then return false; end if;
+    v_context:=public.marketplace_conversation_offer_context(p_job.workspace_id,p_job.connection_id,p_job.conversation_id);
+    if v_context is null then return false; end if;
+    v_price:=(p_job.command->>'priceCents')::numeric;
+    v_original:=(v_context->>'originalPriceCents')::bigint;
+    if trunc(v_price)<>v_price or v_price<ceil(v_original::numeric/2) or v_price>=v_original
+      or p_job.command<>(v_context||jsonb_build_object('kind','seller_offer','priceCents',v_price)) then return false; end if;
+    return not public.marketplace_conversation_offer_pending(p_job.workspace_id,p_job.connection_id,p_job.conversation_id,v_context->>'itemId',v_context->>'buyerId',p_job.id);
+  end if;
+  -- Nach einem manuellen Erstangebot darf eine inzwischen importierte Nachricht keine parallele Automatik auslösen.
+  if p_job.automated and exists(select 1 from public.marketplace_negotiation_jobs job where job.workspace_id=p_job.workspace_id and job.connection_id=p_job.connection_id
+    and job.conversation_id=p_job.conversation_id and job.action='send_offer' and job.state in ('queued','claimed','sending','outcome_unknown')) then return false; end if;
   if exists(select 1 from public.marketplace_negotiation_threads where id=p_job.thread_id and purchased) and p_job.event_name<>'purchased' then return false; end if;
   if exists(select 1 from public.marketplace_negotiation_threads where id=p_job.thread_id and accepted)
     and (p_job.action<>'message' or (p_job.automated and p_job.source_key like 'offer:%' and p_job.event_name in ('counter','final'))) then return false; end if;

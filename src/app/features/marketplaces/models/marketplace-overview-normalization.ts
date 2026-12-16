@@ -42,6 +42,11 @@ export function normalizeVintedPublication(
       externalId: entry.externalId,
     },
     title: entry.title,
+    brand: entry.brand,
+    size: entry.size,
+    condition: entry.status,
+    views: entry.metrics?.views,
+    favorites: entry.metrics?.favorites,
     priceCents: cents(entry.price),
     currency: entry.currency,
     imageUrl: entry.imageUrl,
@@ -84,6 +89,14 @@ export function normalizeEbayListing(
   return {
     reference: { platform: 'ebay', ...scope, externalId: listing.id },
     title: listing.title,
+    listingType:
+      listing.listingType === 'Chinese'
+        ? 'Auktion'
+        : listing.listingType === 'FixedPriceItem'
+          ? 'Festpreis'
+          : null,
+    quantity: listing.quantity,
+    watchers: listing.watchCount,
     priceCents: cents(listing.price),
     currency: listing.currency,
     imageUrl: listing.imageUrl ?? null,

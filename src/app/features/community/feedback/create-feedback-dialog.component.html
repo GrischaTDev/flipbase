@@ -1,0 +1,62 @@
+<app-modal-shell size="md" title="Beitrag erstellen" (closed)="!busy() && closed.emit()">
+  <form id="create-feedback-post" [formGroup]="form" (ngSubmit)="submit()">
+    <fieldset class="grid min-w-0 gap-4" [disabled]="busy()">
+      <app-custom-select formControlName="kind" label="Art" ariaLabel="Art" [options]="kinds" />
+      <div
+        class="group relative min-w-0"
+        tabindex="-1"
+        (keydown.escape)="dismissSuggestions($event)"
+      >
+        <app-text-field formControlName="title" label="Titel" [required]="true" [maxLength]="100" />
+        @if (showSuggestions() && suggestions().length) {
+          <section
+            aria-label="Ähnliche Beiträge"
+            class="absolute inset-x-0 top-full z-10 mt-1 hidden max-h-36 overflow-y-auto rounded-xl border border-fb-border-subtle bg-fb-surface p-1 shadow-lg group-focus-within:block"
+            (mousedown)="$event.preventDefault()"
+          >
+            <h3 class="px-2 pt-1 text-xs font-medium text-fb-text-secondary">Ähnliche Beiträge</h3>
+            @for (post of suggestions(); track post.id) {
+              <app-button
+                variant="list-row"
+                density="menu"
+                contentAlign="start"
+                [fullWidth]="true"
+                [wrapLabel]="true"
+                [disabled]="busy()"
+                (clicked)="similar.emit(post.id)"
+              >
+                <span class="flex items-center justify-between gap-2">
+                  <span class="min-w-0 truncate">{{ post.title }}</span><span
+                    class="shrink-0 text-xs"
+                    >{{ post.votes }} {{ post.votes === 1 ? 'Stimme' : 'Stimmen' }}</span
+                  >
+                </span>
+              </app-button>
+            }
+          </section>
+        }
+      </div>
+      <app-text-field
+        formControlName="body"
+        label="Beschreibung"
+        [multiline]="5"
+        [maxLength]="2000"
+        [required]="true"
+      />
+    </fieldset>
+  </form>
+  <div modal-footer class="flex flex-wrap justify-end gap-2">
+    <app-button [disabled]="busy()" (clicked)="closed.emit()">Abbrechen</app-button>
+    <div class="w-35">
+      <app-button
+        type="submit"
+        formId="create-feedback-post"
+        variant="primary"
+        [fullWidth]="true"
+        [disabled]="form.invalid || busy()"
+        [loading]="busy()"
+        >Veröffentlichen</app-button
+      >
+    </div>
+  </div>
+</app-modal-shell>

@@ -22,7 +22,7 @@ const connection: AiConnection = {
 
 describe('editing personal AI access', () => {
   afterEach(() => TestBed.resetTestingModule());
-  async function setup() {
+  async function setup(role = 'owner') {
     const currentWorkspace = signal({ id: 'own-workspace' });
     const service = {
       endpoint: '',
@@ -36,7 +36,7 @@ describe('editing personal AI access', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: AiConnectionService, useValue: service },
-        { provide: WorkspaceService, useValue: { currentWorkspace } },
+        { provide: WorkspaceService, useValue: { currentWorkspace, currentRole: signal(role) } },
       ],
     });
     const component = TestBed.runInInjectionContext(() => new AiConnectionsComponent());
@@ -50,14 +50,29 @@ describe('editing personal AI access', () => {
     await component.edit(connection);
     expect(component.form.controls.mode.value).toBe('read');
     expect(component.selectedAccounts()).toEqual(['existing-account']);
+    expect(component.canSave).toBe(false);
+    await component.save();
     component.form.controls.mode.setValue('edit');
+    expect(component.canSave).toBe(true);
+    component.form.controls.mode.setValue('read');
+    expect(component.canSave).toBe(false);
+    component.selectAccount('existing-account', false);
+    expect(component.canSave).toBe(true);
+    component.selectAccount('existing-account', true);
+    expect(component.canSave).toBe(false);
     component.closeEditor();
     expect(service.update).not.toHaveBeenCalled();
     await component.edit(connection);
     component.form.controls.mode.setValue('edit');
     component.selectAccount('existing-account', false);
     await component.save();
-    expect(service.update).toHaveBeenCalledExactlyOnceWith(connection, 'own-workspace', 'edit', []);
+    expect(service.update).toHaveBeenCalledExactlyOnceWith(
+      connection,
+      'own-workspace',
+      'edit',
+      [],
+      { workspace: { inventory: 'allow', sales: 'allow', purchases: 'allow' }, accounts: {} },
+    );
     expect(component.editing()).toBeNull();
     expect(service.revoke).not.toHaveBeenCalled();
   });
@@ -102,6 +117,29 @@ describe('editing personal AI access', () => {
     expect(component.editing()).toBeNull();
     expect(component.accounts()).toEqual([]);
     expect(service.update).not.toHaveBeenCalled();
+  });
+
+  it('lässt Steuerberater eine Verbindung trennen, aber keine Schreibrechte vergeben', async () => {
+    const { component, service } = await setup('accountant');
+    await component.edit(connection);
+    expect(component.editing()).toBeNull();
+    expect(service.accounts).not.toHaveBeenCalled();
+    await component.revoke(connection);
+    expect(service.revoke).toHaveBeenCalledExactlyOnceWith(connection);
+  });
+
+  it('trennt Finanzdaten und Einzelbestätigungen je Konto und erkennt zurückgenommene Änderungen', async () => {
+    const { component } = await setup();
+    await component.edit(connection);
+    component.form.controls.mode.setValue('edit');
+    expect(component.access.policy().workspace['bank']).toBeUndefined();
+    component.access.set('existing-account', 'publish', 'confirm');
+    expect(component.access.policy().accounts['existing-account']['publish']).toBe('confirm');
+    component.selectAccount('existing-account', false);
+    expect(component.access.policy().accounts).toEqual({});
+    component.selectAccount('existing-account', true);
+    component.form.controls.mode.setValue('read');
+    expect(component.canSave).toBe(false);
   });
 
   it('cannot reopen a revoked connection', async () => {

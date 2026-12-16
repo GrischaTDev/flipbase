@@ -39,15 +39,15 @@ using ((select public.can_access_workspace(workspace_id)) and exists (select 1 f
 create policy "Verkaufsplattformen anlegen" on public.sale_platform_settings for insert to authenticated
 with check ((select public.can_access_workspace(workspace_id)) and exists (select 1 from public.workspaces w where w.id = sale_platform_settings.workspace_id and w.archived_at is null) and exists (
   select 1 from public.workspace_members m where m.workspace_id = sale_platform_settings.workspace_id
-  and m.user_id = (select auth.uid()) and m.role in ('owner','admin','member')
+  and m.user_id = (select auth.uid()) and m.role in ('owner','admin')
 ));
 create policy "Verkaufsplattformen ändern" on public.sale_platform_settings for update to authenticated
 using ((select public.can_access_workspace(workspace_id)) and exists (select 1 from public.workspaces w where w.id = sale_platform_settings.workspace_id and w.archived_at is null) and exists (
   select 1 from public.workspace_members m where m.workspace_id = sale_platform_settings.workspace_id
-  and m.user_id = (select auth.uid()) and m.role in ('owner','admin','member')
+  and m.user_id = (select auth.uid()) and m.role in ('owner','admin')
 )) with check ((select public.can_access_workspace(workspace_id)) and exists (select 1 from public.workspaces w where w.id = sale_platform_settings.workspace_id and w.archived_at is null) and exists (
   select 1 from public.workspace_members m where m.workspace_id = sale_platform_settings.workspace_id
-  and m.user_id = (select auth.uid()) and m.role in ('owner','admin','member')
+  and m.user_id = (select auth.uid()) and m.role in ('owner','admin')
 ));
 create policy "Verkaufsplattformen behalten" on public.sale_platform_settings for delete to authenticated using (false);
 create policy "Keine anonymen Plattformleser" on public.sale_platform_settings for select to anon using (false);
@@ -64,7 +64,7 @@ begin
   if (select auth.uid()) is null or not public.can_access_workspace(p_workspace_id)
     or not exists (select 1 from public.workspaces w where w.id=p_workspace_id and w.archived_at is null)
     or not exists (select 1 from public.workspace_members m where m.workspace_id=p_workspace_id
-      and m.user_id=(select auth.uid()) and m.role in ('owner','admin','member'))
+      and m.user_id=(select auth.uid()) and m.role in ('owner','admin'))
     then raise exception 'Keine Berechtigung zum Ändern der Verkaufsplattformen.' using errcode='42501'; end if;
   if p_expected_version is null or p_expected_version < 0 or not public.sale_platform_list_valid(p_platforms)
     then raise exception 'Ungültige Verkaufsplattformliste.' using errcode='22023'; end if;

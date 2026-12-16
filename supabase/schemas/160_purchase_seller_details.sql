@@ -134,7 +134,7 @@ declare
   v_event_id uuid;
 begin
   if v_actor_id is null or not public.is_workspace_member(p_workspace_id) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if p_purchase_id is null
@@ -189,7 +189,7 @@ begin
     where source.workspace_id = p_workspace_id
       and source.id = (v_after_details ->> 'source_id')::uuid
   ) then
-    raise exception using errcode = '22023', message = 'Die Quelle gehört nicht zu diesem Workspace.';
+    raise exception using errcode = '22023', message = 'Die Quelle gehört nicht zu diesem Konto.';
   end if;
 
   if (v_after_details ->> 'supplier_id') is not null and not exists (
@@ -198,7 +198,7 @@ begin
     where supplier.workspace_id = p_workspace_id
       and supplier.id = (v_after_details ->> 'supplier_id')::uuid
   ) then
-    raise exception using errcode = '22023', message = 'Der Verkäufer gehört nicht zu diesem Workspace.';
+    raise exception using errcode = '22023', message = 'Der Verkäufer gehört nicht zu diesem Konto.';
   end if;
 
   if v_after_details = v_before_details then

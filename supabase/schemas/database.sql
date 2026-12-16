@@ -1421,31 +1421,6 @@ alter function public.list_entity_business_events(uuid, text, uuid, timestamptz,
 comment on function public.list_entity_business_events(uuid, text, uuid, timestamptz, uuid, integer) is
   'Liefert nach einer typbezogenen Zugriffspruefung den Ereignisverlauf eines Datensatzes.';
 
-create or replace function public.create_workspace(p_name text)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  new_ws_id uuid;
-  caller_id uuid := (select auth.uid());
-begin
-  if caller_id is null then
-    raise exception 'Nicht angemeldet';
-  end if;
-
-  insert into public.workspaces (name, setup_completed_at)
-  values (coalesce(nullif(trim(p_name), ''), 'Mein Workspace'), now())
-  returning id into new_ws_id;
-
-  insert into public.workspace_members (workspace_id, user_id, role)
-  values (new_ws_id, caller_id, 'owner');
-
-  return new_ws_id;
-end;
-$$;
-
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -1459,7 +1434,7 @@ begin
   values (new.id, new.email, coalesce(new.raw_user_meta_data->>'full_name', 'Reseller'));
 
   insert into public.workspaces (name, min_roi_percent, min_profit_amount)
-  values ('Mein Workspace', 30.0, 15.0)
+  values ('Mein Konto', 30.0, 15.0)
   returning id into new_ws_id;
 
   insert into public.workspace_members (workspace_id, user_id, role)
@@ -1504,7 +1479,7 @@ begin
     or exists (select 1 from public.cash_wallet_sessions where workspace_id = old.id) then
     raise exception using
       errcode = 'P0001',
-      message = 'Workspace enthält Geschäftsdaten und kann nicht gelöscht werden. Erfasste Belege und Buchungen müssen erhalten bleiben.';
+      message = 'Das Konto enthält Geschäftsdaten und kann nicht gelöscht werden. Erfasste Belege und Buchungen müssen erhalten bleiben.';
   end if;
 
   return old;
@@ -1539,18 +1514,10 @@ on public.workspaces for update to authenticated
 using (public.is_workspace_admin(id))
 with check (public.is_workspace_admin(id));
 
-create policy "Workspace loeschen"
-on public.workspaces for delete to authenticated
-using (public.is_workspace_admin(id));
-
 -- workspace_members
 create policy "Mitgliedschaften lesen"
 on public.workspace_members for select to authenticated
 using (public.is_workspace_member(workspace_id));
-
-create policy "Mitglied hinzufuegen"
-on public.workspace_members for insert to authenticated
-with check (public.is_workspace_admin(workspace_id));
 
 create policy "Mitgliedsrolle aendern"
 on public.workspace_members for update to authenticated
@@ -2267,8 +2234,6 @@ comment on function public.is_workspace_member(uuid) is
   'Prueft, ob der aufrufende Nutzer Mitglied des Workspace ist. Basis aller RLS-Policies.';
 comment on function public.is_workspace_admin(uuid) is
   'Prueft, ob der aufrufende Nutzer den Workspace verwalten darf (Rolle owner oder admin).';
-comment on function public.create_workspace(text) is
-  'Legt einen Workspace an und traegt den Aufrufer als Eigentuemer ein. Einziger erlaubter Weg, einen Workspace zu erzeugen.';
 
 comment on column public.shipping_orders.bundled_orders_snapshot is
   'Atomarer Snapshot der ursprünglichen Sendungen eines Sammelpakets für dessen Wiederherstellung.';
@@ -2309,7 +2274,7 @@ declare
 begin
   if (select auth.uid()) is null
     or not (select public.is_workspace_member(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if coalesce(cardinality(p_order_ids), 0) < 2
@@ -2409,7 +2374,7 @@ declare
 begin
   if (select auth.uid()) is null
     or not (select public.is_workspace_member(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   select bundled_orders_snapshot, bundled_order_ids
@@ -3124,7 +3089,7 @@ begin
   if p_workspace_id is null or p_purchase_id is null then
     raise exception using
       errcode = '22023',
-      message = 'Workspace und Einkauf sind für die Kostenberechnung erforderlich.';
+      message = 'Konto und Einkauf sind für die Kostenberechnung erforderlich.';
   end if;
 
   select purchase.*
@@ -3566,7 +3531,7 @@ begin
     ) then
     raise exception using
       errcode = '42501',
-      message = 'Kein Zugriff auf diesen Workspace.';
+      message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   perform pg_catalog.pg_advisory_xact_lock(
@@ -4419,7 +4384,7 @@ begin
     or p_workspace_id is null
     or p_purchase_id is null
     or not (select public.is_workspace_member(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if not exists (
@@ -4629,7 +4594,7 @@ begin
     ) then
     raise exception using
       errcode = '42501',
-      message = 'Kein Zugriff auf diesen Workspace.';
+      message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   perform pg_catalog.pg_advisory_xact_lock(
@@ -5024,7 +4989,7 @@ begin
     ) then
     raise exception using
       errcode = '42501',
-      message = 'Kein Zugriff auf diesen Workspace.';
+      message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if nullif(pg_catalog.btrim(p_reason), '') is null then
@@ -6456,7 +6421,7 @@ declare
 begin
   if (select auth.uid()) is null
     or not (select public.is_workspace_member(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if p_workspace_id is null
@@ -6552,7 +6517,7 @@ begin
     ) then
     raise exception using
       errcode = '22023',
-      message = 'Die Einkaufsquelle gehört nicht zu diesem Workspace.';
+      message = 'Die Einkaufsquelle gehört nicht zu diesem Konto.';
   end if;
   v_source_id := nullif(pg_catalog.btrim(p_purchase ->> 'source_id'), '')::uuid;
   if v_source_id is not null and not exists (
@@ -6563,7 +6528,7 @@ begin
   ) then
     raise exception using
       errcode = '22023',
-      message = 'Die Einkaufsquelle gehört nicht zu diesem Workspace.';
+      message = 'Die Einkaufsquelle gehört nicht zu diesem Konto.';
   end if;
 
   if coalesce(pg_catalog.jsonb_typeof(p_purchase -> 'supplier_id'), 'null') not in ('null', 'string')
@@ -6573,7 +6538,7 @@ begin
     ) then
     raise exception using
       errcode = '22023',
-      message = 'Der Lieferant gehört nicht zu diesem Workspace.';
+      message = 'Der Lieferant gehört nicht zu diesem Konto.';
   end if;
   v_supplier_id := nullif(pg_catalog.btrim(p_purchase ->> 'supplier_id'), '')::uuid;
   if v_supplier_id is not null and not exists (
@@ -6584,7 +6549,7 @@ begin
   ) then
     raise exception using
       errcode = '22023',
-      message = 'Der Lieferant gehört nicht zu diesem Workspace.';
+      message = 'Der Lieferant gehört nicht zu diesem Konto.';
   end if;
 
   -- Validate the purchase-type contract before the purchase header is written.
@@ -6910,7 +6875,7 @@ declare
 begin
   if (select auth.uid()) is null
     or not (select public.is_workspace_member(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if p_workspace_id is null
@@ -7001,7 +6966,7 @@ begin
     ) then
     raise exception using
       errcode = '22023',
-      message = 'Die Einkaufsquelle gehört nicht zu diesem Workspace.';
+      message = 'Die Einkaufsquelle gehört nicht zu diesem Konto.';
   end if;
   v_source_id := nullif(pg_catalog.btrim(p_purchase ->> 'source_id'), '')::uuid;
   if v_source_id is not null and not exists (
@@ -7012,7 +6977,7 @@ begin
   ) then
     raise exception using
       errcode = '22023',
-      message = 'Die Einkaufsquelle gehört nicht zu diesem Workspace.';
+      message = 'Die Einkaufsquelle gehört nicht zu diesem Konto.';
   end if;
 
   if coalesce(pg_catalog.jsonb_typeof(p_purchase -> 'supplier_id'), 'null') not in ('null', 'string')
@@ -7022,7 +6987,7 @@ begin
     ) then
     raise exception using
       errcode = '22023',
-      message = 'Der Lieferant gehört nicht zu diesem Workspace.';
+      message = 'Der Lieferant gehört nicht zu diesem Konto.';
   end if;
   v_supplier_id := nullif(pg_catalog.btrim(p_purchase ->> 'supplier_id'), '')::uuid;
   if v_supplier_id is not null and not exists (
@@ -7033,7 +6998,7 @@ begin
   ) then
     raise exception using
       errcode = '22023',
-      message = 'Der Lieferant gehört nicht zu diesem Workspace.';
+      message = 'Der Lieferant gehört nicht zu diesem Konto.';
   end if;
 
   for v_line in
@@ -7514,7 +7479,7 @@ declare
 begin
   if (select auth.uid()) is null
     or not (select public.is_workspace_member(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
   if p_purchase_id is null
     or jsonb_typeof(p_lines) <> 'array'
@@ -7749,7 +7714,7 @@ declare
 begin
   if (select auth.uid()) is null
     or not (select public.is_workspace_member(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if p_workspace_id is null
@@ -7973,7 +7938,7 @@ declare
 begin
   if (select auth.uid()) is null
     or not (select public.is_workspace_member(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if p_workspace_id is null
@@ -8309,7 +8274,7 @@ declare
 begin
   if v_actor_id is null
     or not (select public.is_workspace_member(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if p_action <> 'restore_stock'
@@ -8401,7 +8366,7 @@ declare
 begin
   if v_actor_id is null
     or not (select public.is_workspace_member(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if nullif(trim(p_reason), '') is null then
@@ -8647,7 +8612,7 @@ declare
 begin
   if (select auth.uid()) is null
     or not (select public.is_workspace_member(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if p_workspace_id is null
@@ -8729,7 +8694,7 @@ begin
   where id = p_workspace_id;
 
   if not found then
-    raise exception using errcode = 'P0002', message = 'Der Workspace wurde nicht gefunden.';
+    raise exception using errcode = 'P0002', message = 'Das Konto wurde nicht gefunden.';
   end if;
 
   -- Validate every line before taking locks or writing the sale header.
@@ -9455,7 +9420,7 @@ declare
 begin
   if (select auth.uid()) is null
     or not (select public.is_workspace_member(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if p_workspace_id is null
@@ -9950,7 +9915,7 @@ begin
 
   if v_workspace_mismatch then
     raise foreign_key_violation using
-      message = 'Workspace der Store-Bestellposition ist inkonsistent.',
+      message = 'Die Bestellposition gehört nicht zu diesem Konto.',
       constraint = 'store_order_items_workspace_integrity';
   end if;
 
@@ -10008,7 +9973,7 @@ declare
 begin
   if (select auth.uid()) is null
     or not (select public.is_workspace_member(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if p_order_id is null
@@ -10243,7 +10208,7 @@ declare
 begin
   if (select auth.uid()) is null
     or not (select public.is_workspace_member(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if jsonb_typeof(p_transactions) <> 'array' then
@@ -10373,7 +10338,7 @@ declare
 begin
   if (select auth.uid()) is null
     or not (select public.is_workspace_member(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   select * into v_transaction
@@ -10430,7 +10395,7 @@ declare
 begin
   if (select auth.uid()) is null
     or not (select public.is_workspace_member(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
 
   if (p_sale_id is null) = (p_store_order_id is null) then
@@ -11120,6 +11085,10 @@ grant usage on schema public to authenticated, service_role;
 grant select, insert, update, delete
   on all tables in schema public
   to authenticated;
+
+-- Konten entstehen bei der Registrierung. Nur der geregelte Kontorückzug
+-- darf leere Konten entfernen. Der Belegschutz bleibt auch dafür aktiv.
+revoke insert, delete, truncate on public.workspaces from anon, authenticated;
 
 -- 50_sniper.sql wird nach dieser Datei geladen und setzt die eigenen
 -- eingeschränkten Grants. Seine Tabellen existieren an dieser Stelle noch nicht.

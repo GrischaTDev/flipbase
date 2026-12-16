@@ -6,7 +6,7 @@
   <div class="flex min-w-0 items-start gap-3">
     <app-action-status-thumbnail [state]="item.indicator" [imageUrl]="item.imageUrl" />
     <div class="min-w-0 flex-1">
-      <p class="text-[13px] font-medium leading-5 text-fb-text-primary">
+      <p class="text-body font-medium leading-5 text-fb-text-primary">
         {{ item.job.relistExternalId ? 'Relisten · ' : '' }}{{ item.label }}
       </p>
       @if (item.job.itemTitle) {
@@ -20,12 +20,21 @@
       </p>
       <time
         data-action-time
-        class="block text-[11px] leading-5 tabular-nums text-fb-text-secondary"
+        class="block text-caption leading-5 tabular-nums text-fb-text-secondary"
         [attr.datetime]="item.job.updatedAt"
         >{{ item.job.updatedAt | date: 'dd.MM.yyyy, HH:mm' }}</time
       >
-      @if (item.planned || item.cancellable || item.reconcilable) {
+      @if (item.planned || item.cancellable || item.reconcilable || item.resumable) {
         <div class="mt-1.5 flex flex-wrap items-center gap-2">
+          @if (item.resumable) {
+            <app-button
+              variant="secondary"
+              size="slim"
+              [disabled]="!!busy()"
+              (clicked)="resume(item.job)"
+              >Relist fortsetzen</app-button
+            >
+          }
           @if (item.planned) {
             <app-button
               variant="secondary"

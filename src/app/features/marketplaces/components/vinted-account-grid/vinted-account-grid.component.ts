@@ -1,4 +1,4 @@
-import { MarketplaceAccountHeaderComponent } from '../../../../shared/components/marketplace-account-header/marketplace-account-header.component';
+import { MarketplaceAccountHeaderComponent } from '../marketplace-account-header/marketplace-account-header.component';
 import {
   CdkDrag,
   CdkDragPlaceholder,
@@ -9,23 +9,31 @@ import {
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   effect,
   inject,
   input,
+  linkedSignal,
   signal,
+  resource,
   untracked,
   viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   LucideRefreshCw,
-  LucideSettings,
+  LucideClock3,
+  LucideUsersRound,
+  LucideCloud,
+  LucideLaptop,
+  LucideGripVertical,
+  LucideInfo,
+  LucideEllipsis,
   LucidePlus,
   LucideTrash2,
-  LucideUserPlus,
 } from '@lucide/angular';
 import { AuthService } from '../../../../core/services/auth.service';
 import { PlatformOperatorService } from '../../../../core/services/platform-operator.service';
@@ -38,7 +46,9 @@ import { NoticeBannerComponent } from '../../../../shared/components/notice-bann
 import { ProductThumbnailComponent } from '../../../../shared/components/product-thumbnail/product-thumbnail.component';
 import type { MarketplaceConnection } from '../../models/marketplace.models';
 import { presentVintedCloudStatus } from '../../models/marketplace-presentation';
+import { marketplaceSyncWarningSources } from '../../models/marketplace-sync-results';
 import { VintedAccountSyncStatusStore } from '../../services/vinted-account-sync-status.store';
+import { MarketplaceApiService } from '../../services/marketplace-api.service';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedLocalExtensionStore } from '../../services/vinted-local-extension.store';
 import { VintedLocalExtensionBridge } from '../../services/vinted-local-extension-bridge';
@@ -46,17 +56,26 @@ import { VintedLocalRuntimeStore } from '../../services/vinted-local-runtime.sto
 import { presentVintedLocalReadiness } from '../../models/vinted-local-readiness';
 import { MarketplaceCloudSetupStore } from '../../services/marketplace-cloud-setup.store';
 import { VintedAccountPreviewsStore } from '../../services/vinted-account-previews.store';
+import { VintedWorkspaceCacheService } from '../../services/vinted-workspace-cache.service';
 import { MarketplaceAccountsComponent } from '../marketplace-accounts/marketplace-accounts.component';
-import { VintedMessageSendSettingsComponent } from '../vinted-message-send-settings/vinted-message-send-settings.component';
+import { MarketplaceSyncProgressComponent } from '../marketplace-sync-progress/marketplace-sync-progress.component';
 import { VintedMessageSettingsComponent } from '../vinted-message-settings/vinted-message-settings.component';
 import { VintedFavoriteSettingsComponent } from '../vinted-favorite-settings/vinted-favorite-settings.component';
 import { VintedSetupComponent } from '../vinted-setup/vinted-setup.component';
+import { LockedFeatureBadgeComponent } from '../../../../shared/components/locked-feature-badge/locked-feature-badge.component';
 
 @Component({
   selector: 'app-vinted-account-grid',
   imports: [
+    LockedFeatureBadgeComponent,
     MarketplaceAccountHeaderComponent,
     NgTemplateOutlet,
+    RouterLink,
+    LucideClock3,
+    LucideUsersRound,
+    LucideCloud,
+    LucideLaptop,
+    LucideGripVertical,
     CdkDrag,
     CdkDragPlaceholder,
     CdkDropList,
@@ -68,11 +87,12 @@ import { VintedSetupComponent } from '../vinted-setup/vinted-setup.component';
     ProductThumbnailComponent,
     VintedSetupComponent,
     MarketplaceAccountsComponent,
+    MarketplaceSyncProgressComponent,
     VintedFavoriteSettingsComponent,
     VintedMessageSettingsComponent,
-    VintedMessageSendSettingsComponent,
   ],
   templateUrl: './vinted-account-grid.component.html',
+  styleUrl: './vinted-account-grid.component.scss',
   providers: [VintedAccountPreviewsStore, MarketplaceCloudSetupStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0 @container' },
@@ -104,6 +124,7 @@ export class VintedAccountGridComponent {
   readonly previews = inject(VintedAccountPreviewsStore);
   readonly management = viewChild(MarketplaceAccountsComponent);
   private readonly auth = inject(AuthService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly workspace = inject(WorkspaceService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -150,6 +171,15 @@ export class VintedAccountGridComponent {
         ) ?? null
     );
   });
+  private readonly syncModalContext = signal<string | null>(null);
+  readonly syncModalOpen = computed(() => this.syncModalContext() === this.context());
+  readonly syncReconnectLink = computed(() => {
+    const account = this.accounts.selectedConnection();
+    return account
+      ? `/marketplaces/vinted/${account.executionMode === 'local' ? 'local-connect' : 'connect'}/${account.connectionId}`
+      : null;
+  });
+  private syncCloseTimer: ReturnType<typeof setTimeout> | null = null;
   readonly orderNotice = signal<string | null>(null);
   readonly connectionIds = computed(() =>
     this.accounts.connections().map((account) => account.connectionId),
@@ -158,12 +188,119 @@ export class VintedAccountGridComponent {
   private dragContext: string | null = null;
   readonly refreshIcon = LucideRefreshCw;
   readonly dragStartDelay = { mouse: 0, touch: 250 } as const;
-  readonly settingsIcon = LucideSettings;
+  readonly settingsIcon = LucideEllipsis;
+  readonly infoIcon = LucideInfo;
+  private readonly api = inject(MarketplaceApiService);
+  private readonly workspaceCache = inject(VintedWorkspaceCacheService);
+  // Die Kontoliste wird bei jedem Abruf neu gesetzt. Nur Änderungen, die die
+  // Cloud-Belegung betreffen können, sollen die Belegung neu laden.
+  private readonly cloudCapacityRequest = computed(
+    () => {
+      const workspaceId = this.workspace.currentWorkspace()?.id;
+      return workspaceId &&
+        this.auth.currentUser() &&
+        this.accounts.canManage() &&
+        !this.managementOnly()
+        ? {
+            workspaceId,
+            accountKey: this.accounts
+              .connections()
+              .map(
+                (account) =>
+                  `${account.connectionId}:${account.executionMode}:${account.status}:${account.accountBanned}`,
+              )
+              .join('|'),
+          }
+        : undefined;
+    },
+    {
+      equal: (previous, next) =>
+        previous?.workspaceId === next?.workspaceId && previous?.accountKey === next?.accountKey,
+    },
+  );
+  readonly cloudCapacity = resource({
+    params: () => this.cloudCapacityRequest(),
+    loader: ({ params }) => this.api.readCloudAccountCapacity(params.workspaceId),
+  });
+  // Beim Seitenwechsel und Neuladen bleibt die letzte bekannte Belegung desselben
+  // Arbeitsplatzes stehen, statt kurz auf „–“ und „Wird geladen …“ zu springen.
+  readonly visibleCloudCapacity = linkedSignal<
+    {
+      workspaceId: string | null;
+      capacity: { used: number; free: number } | null;
+      cached: { used: number; free: number } | null;
+      loading: boolean;
+    },
+    { used: number; free: number } | null
+  >({
+    source: () => {
+      const workspaceId = this.cloudCapacityRequest()?.workspaceId ?? null;
+      const userId = this.auth.currentUser()?.id ?? null;
+      return {
+        workspaceId,
+        capacity: this.cloudCapacity.hasValue() ? this.cloudCapacity.value() : null,
+        cached:
+          userId && workspaceId ? this.workspaceCache.getCloudCapacity(userId, workspaceId) : null,
+        loading: this.cloudCapacity.isLoading(),
+      };
+    },
+    computation: (current, previous) => {
+      if (current.capacity) return current.capacity;
+      if (
+        current.loading &&
+        previous?.source.workspaceId === current.workspaceId &&
+        previous.value
+      ) {
+        return previous.value;
+      }
+      if (current.loading && current.cached) {
+        return current.cached;
+      }
+      return null;
+    },
+  });
+  readonly slotSegments = Array.from({ length: this.accounts.accountLimit }, (_, index) => index);
+  readonly cloudSegments = computed(() => {
+    const capacity = this.visibleCloudCapacity();
+    return capacity ? this.slotSegments.slice(0, capacity.used + capacity.free) : [];
+  });
+  readonly showCloudHintFor = signal<string | null>(null);
+  readonly cloudHintAccount = computed(() =>
+    this.accounts
+      .connections()
+      .find(
+        (account) =>
+          account.connectionId === this.showCloudHintFor() &&
+          account.accountBanned &&
+          account.workspaceId === this.workspace.currentWorkspace()?.id &&
+          account.executionMode === 'cloud' &&
+          account.status !== 'disconnected',
+      ),
+  );
+  initials(name: string): string {
+    return (
+      name
+        .trim()
+        .split(/\s+/u)
+        .slice(0, 2)
+        .map((part) => Array.from(part)[0])
+        .join('') || '?'
+    ).toLocaleUpperCase('de');
+  }
+
   readonly addIcon = LucidePlus;
-  readonly registerIcon = LucideUserPlus;
   readonly deleteIcon = LucideTrash2;
 
   constructor() {
+    this.destroyRef.onDestroy(() => this.clearSyncCloseTimer());
+    effect(() => {
+      const workspaceId = this.cloudCapacityRequest()?.workspaceId;
+      const userId = this.auth.currentUser()?.id;
+      const capacity = this.cloudCapacity.hasValue() ? this.cloudCapacity.value() : null;
+      if (userId && workspaceId && capacity) {
+        this.workspaceCache.setCloudCapacity(userId, workspaceId, capacity);
+      }
+    });
     effect(() => {
       const key = JSON.stringify([this.context(), this.managedConnectionId(), this.addAccount()]);
       const management = this.management();
@@ -276,22 +413,16 @@ export class VintedAccountGridComponent {
         };
   }
 
-  formatSyncTime(lastSyncedAt: string | null, statusTone: string): string | null {
-    if (!lastSyncedAt) {
-      return statusTone === 'success' ? 'Noch nicht synchronisiert' : 'Verbindung getrennt';
-    }
+  formatSyncTime(lastSyncedAt: string | null): string {
+    if (!lastSyncedAt) return 'Noch nie';
     const timestamp = Date.parse(lastSyncedAt);
-    if (!Number.isFinite(timestamp)) return null;
-    const diffMinutes = Math.floor((Date.now() - timestamp) / 60000);
-    if (diffMinutes < 1) return 'Gerade eben synchronisiert';
-    if (diffMinutes === 1) return 'Vor 1 Min. synchronisiert';
-    if (diffMinutes < 60) return `Vor ${diffMinutes} Min. synchronisiert`;
-    const diffHours = Math.floor(diffMinutes / 60);
-    if (diffHours === 1) return 'Vor 1 Std. synchronisiert';
-    if (diffHours < 24) return `Vor ${diffHours} Std. synchronisiert`;
-    const diffDays = Math.floor(diffHours / 24);
-    if (diffDays === 1) return 'Vor 1 Tag synchronisiert';
-    return `Vor ${diffDays} Tagen synchronisiert`;
+    if (!Number.isFinite(timestamp)) return 'Unbekannt';
+    const minutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60000));
+    if (minutes < 1) return 'Gerade eben';
+    if (minutes < 60) return `vor ${minutes} Min.`;
+    if (minutes < 1440) return `vor ${Math.floor(minutes / 60)} Std.`;
+    const days = Math.floor(minutes / 1440);
+    return days === 1 ? 'vor 1 Tag' : `vor ${days} Tagen`;
   }
 
   openCloudLogin(account: MarketplaceConnection): void {
@@ -339,7 +470,36 @@ export class VintedAccountGridComponent {
       selected.status !== 'connected'
     )
       return;
-    await this.accounts.syncSelectedConnection();
+    this.clearSyncCloseTimer();
+    this.syncModalContext.set(context);
+    const succeeded = await this.accounts.syncSelectedConnection();
+    const progress = this.accounts.syncProgress();
+    if (
+      succeeded &&
+      progress?.state === 'succeeded' &&
+      progress.errorCode !== 'cleanup' &&
+      !marketplaceSyncWarningSources(progress.sourceResults).length
+    ) {
+      this.syncCloseTimer = setTimeout(() => {
+        const current = this.accounts.syncProgress();
+        if (
+          current?.id === progress.id &&
+          current.state === 'succeeded' &&
+          current.errorCode !== 'cleanup' &&
+          !marketplaceSyncWarningSources(current.sourceResults).length
+        )
+          this.closeSyncModal();
+      }, 1_500);
+    }
+  }
+  closeSyncModal(): void {
+    this.clearSyncCloseTimer();
+    this.syncModalContext.set(null);
+  }
+  private clearSyncCloseTimer(): void {
+    if (this.syncCloseTimer === null) return;
+    clearTimeout(this.syncCloseTimer);
+    this.syncCloseTimer = null;
   }
   async checkLocalConnection(): Promise<void> {
     this.extension.checkInstallation();
@@ -441,9 +601,9 @@ export class VintedAccountGridComponent {
       event.target.closest('app-button')
     )
       return;
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
     event.preventDefault();
-    void this.move(account, event.key === 'ArrowLeft' ? -1 : 1);
+    void this.move(account, event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1);
   }
   private async changeOrder(
     order: readonly string[],

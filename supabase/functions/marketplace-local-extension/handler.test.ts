@@ -173,6 +173,7 @@ test('favorite actions reach only favorite persistence with the scoped secret ha
       connectionId,
       events: [{ externalId: id, actorId: '789', itemId: '456', eventAt: '2026-10-05T10:00:00Z' }],
     },
+    { action: 'favorites_import', workspaceId, connectionId, events: [], notificationOnly: true },
     { action: 'favorite_start', workspaceId, connectionId, id, claimToken },
     {
       action: 'favorite_finish',
@@ -1050,6 +1051,17 @@ test(
         [
           { action: 'favorites_import', workspaceId, connectionId, events: [] },
           'marketplace_import_local_favorites',
+          { ...scopeParameters, p_events: [] },
+        ],
+        [
+          {
+            action: 'favorites_import',
+            workspaceId,
+            connectionId,
+            events: [],
+            notificationOnly: true,
+          },
+          'marketplace_import_local_native_favorites',
           { ...scopeParameters, p_events: [] },
         ],
         [

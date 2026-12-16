@@ -29,6 +29,8 @@ export interface VintedSyncHeaderState extends AccountScope {
   readonly status: { label: string; tone: BadgeTone } | null;
   readonly notice: { text: string; alert: boolean; retry: boolean } | null;
   readonly loading: boolean;
+  /** Abrufabstand der eingeschalteten Automatik; `null`, solange sie aus oder unbekannt ist. */
+  readonly intervalMinutes: number | null;
   readonly reload: () => void;
 }
 
@@ -55,6 +57,7 @@ export class VintedSyncScheduleComponent {
   readonly account = input.required<MarketplaceConnection>();
   readonly canManage = input(false);
   readonly compact = input(false);
+  readonly settingsPresentation = input<'center' | 'adaptive'>('center');
   readonly synchronized = output<MarketplaceSyncSchedule>();
   readonly headerStateChanged = output<VintedSyncHeaderState>();
   readonly store = inject(MarketplaceSyncScheduleStore);
@@ -110,6 +113,9 @@ export class VintedSyncScheduleComponent {
         status: this.headerStatus(),
         notice: this.headerNotice(),
         loading: this.store.loading(),
+        intervalMinutes: this.store.schedule()?.enabled
+          ? (this.store.schedule()?.intervalMinutes ?? null)
+          : null,
         reload: () => void this.store.reload(),
       };
       untracked(() => this.headerStateChanged.emit(headerState));

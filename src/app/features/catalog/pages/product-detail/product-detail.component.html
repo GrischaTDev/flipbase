@@ -8,26 +8,30 @@
     @if (product() || creating()) {
       <div header-actions class="flex flex-wrap items-center gap-2">
         @if (hasUnsavedChanges()) {
-          <span class="text-[13px] text-fb-text-muted">Nicht gespeicherte Änderungen</span>
+          <span class="text-body text-fb-text-muted">Nicht gespeicherte Änderungen</span>
         }
         @if (creating()) {
           <app-button
             variant="secondary"
             [icon]="barcodeIcon"
-            (clicked)="barcodeScannerOpen.set(true)"
+            (clicked)="lookup.barcodeScannerOpen.set(true)"
             >EAN scannen</app-button
           >
-          @if (platformOperator.operator()) {
-            <app-button variant="secondary" (clicked)="toggleAiSearch()"
+          <span class="inline-flex items-center gap-2">
+            <app-button
+              variant="secondary"
+              [disabled]="!platformOperator.operator()"
+              (clicked)="lookup.toggleAiSearch()"
               >KI-Produktsuche mit Foto</app-button
             >
-          }
+            <app-locked-feature-badge [admin]="platformOperator.operator()" />
+          </span>
         }
         @if (hasUnsavedChanges()) {
           <app-button [disabled]="isSaving()" (clicked)="discard()">Verwerfen</app-button>
         }
         @if (savedMessage(); as message) {
-          <span role="status" class="text-[13px] text-fb-text-secondary">{{ message }}</span>
+          <span role="status" class="text-body text-fb-text-secondary">{{ message }}</span>
         }
         <app-button
           variant="primary"
@@ -42,13 +46,13 @@
   @if (workspaceChanged()) {
     <app-card variant="section" rounded="xl"
       ><p role="alert" class="text-sm text-fb-text-primary">
-        Der Workspace wurde gewechselt. Deine Eingaben bleiben erhalten. Wechsle zum ursprünglichen
-        Workspace zurück oder verwirf die Änderungen.
+        Das Konto wurde gewechselt. Deine Eingaben bleiben erhalten. Melde Dich wieder mit dem
+        ursprünglichen Konto an oder verwirf die Änderungen.
       </p></app-card
     >
   } @else if (loadError(); as error) {
     <app-card variant="section" rounded="xl"
-      ><p role="alert" class="mb-3 text-sm text-rose-700 dark:text-rose-400">{{ error }}</p>
+      ><p role="alert" class="mb-3 text-sm text-fb-critical">{{ error }}</p>
       <app-button (clicked)="reload()">Erneut laden</app-button></app-card
     >
   } @else if (loading() && !product()) {
@@ -56,25 +60,25 @@
   } @else if (!product() && !creating()) {
     <app-card variant="section" title="Artikel nicht gefunden" rounded="xl"
       ><p class="text-sm text-fb-text-muted">
-        Dieser Artikel ist im aktuellen Workspace nicht vorhanden oder nicht zugänglich.
+        Dieser Artikel ist in Deinem Konto nicht vorhanden oder nicht zugänglich.
       </p></app-card
     >
   }
   @if ((product() || creating()) && !workspaceChanged()) {
     @if (saveError(); as error) {
-      <p role="alert" class="text-sm text-rose-700 dark:text-rose-400">{{ error }}</p>
+      <p role="alert" class="text-sm text-fb-critical">{{ error }}</p>
     }
-    @if (barcodeMessage(); as message) {
-      <p role="status" class="text-[13px]">{{ message }}</p>
+    @if (lookup.barcodeMessage(); as message) {
+      <p role="status" class="text-body">{{ message }}</p>
     }
-    @if (creating() && platformOperator.operator() && aiSearchOpen()) {
+    @if (creating() && platformOperator.operator() && lookup.aiSearchOpen()) {
       <app-modal-shell
         title="KI-Produktsuche mit Foto"
         subtitle="Zeige Karton, Etikett und Artikel aus mehreren Blickwinkeln."
         size="xl"
-        (closed)="toggleAiSearch()"
+        (closed)="lookup.toggleAiSearch()"
       >
-        <div class="space-y-3 text-[13px]">
+        <div class="space-y-3 text-body">
           <div class="rounded-lg border border-dashed border-fb-border bg-fb-subtle p-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <p class="text-fb-text-muted">
@@ -83,13 +87,21 @@
               <div class="flex flex-wrap gap-2">
                 <app-button
                   variant="secondary"
-                  [disabled]="aiLoading() || photoProcessing() || labelPhotos().length >= 5"
+                  [disabled]="
+                    lookup.aiLoading() ||
+                    lookup.photoProcessing() ||
+                    lookup.labelPhotos().length >= 5
+                  "
                   (clicked)="labelPhotoInput.click()"
                   >Fotos auswählen</app-button
                 >
                 <app-button
                   variant="secondary"
-                  [disabled]="aiLoading() || photoProcessing() || labelPhotos().length >= 5"
+                  [disabled]="
+                    lookup.aiLoading() ||
+                    lookup.photoProcessing() ||
+                    lookup.labelPhotos().length >= 5
+                  "
                   (clicked)="cameraPhotoInput.click()"
                   >Foto aufnehmen</app-button
                 >
@@ -104,7 +116,7 @@
               tabindex="-1"
               aria-hidden="true"
               data-shared-ui-exception="native-file-picker"
-              (change)="selectLabelPhoto($event)"
+              (change)="lookup.selectLabelPhoto($event)"
             />
             <input
               #cameraPhotoInput
@@ -115,11 +127,11 @@
               tabindex="-1"
               aria-hidden="true"
               data-shared-ui-exception="native-file-picker"
-              (change)="selectLabelPhoto($event)"
+              (change)="lookup.selectLabelPhoto($event)"
             />
-            @if (labelPhotos().length) {
+            @if (lookup.labelPhotos().length) {
               <div class="mt-3 flex flex-wrap gap-2" role="group" aria-label="Ausgewählte Fotos">
-                @for (photo of labelPhotos(); track photo.file; let index = $index) {
+                @for (photo of lookup.labelPhotos(); track photo.file; let index = $index) {
                   <div class="relative flex w-20 shrink-0 flex-col gap-1 sm:w-24">
                     @if (photo.previewUrl) {
                       <div
@@ -132,8 +144,8 @@
                         />
                       </div>
                     }
-                    <span class="text-center text-[11px] text-fb-text-muted">
-                      {{ formatPhotoSize(photo.file.size) }}
+                    <span class="text-center text-caption text-fb-text-muted">
+                      {{ lookup.formatPhotoSize(photo.file.size) }}
                     </span>
                     <app-button
                       class="absolute -right-1 -top-1"
@@ -141,29 +153,31 @@
                       size="slim"
                       [icon]="removePhotoIcon"
                       [iconOnly]="true"
-                      [disabled]="aiLoading() || photoProcessing()"
+                      [disabled]="lookup.aiLoading() || lookup.photoProcessing()"
                       [ariaLabel]="'Foto ' + photo.file.name + ' entfernen'"
-                      (clicked)="removeLabelPhoto(index)"
+                      (clicked)="lookup.removeLabelPhoto(index)"
                     />
                   </div>
                 }
               </div>
             }
           </div>
-          <p class="sr-only" role="status">{{ labelPhotos().length }} von 5 Fotos ausgewählt</p>
-          @if (photoProcessing()) {
+          <p class="sr-only" role="status">
+            {{ lookup.labelPhotos().length }} von 5 Fotos ausgewählt
+          </p>
+          @if (lookup.photoProcessing()) {
             <p class="text-fb-text-muted" role="status">Fotos werden verkleinert …</p>
           }
-          @if (aiError(); as error) {
+          @if (lookup.aiError(); as error) {
             <p class="text-fb-critical" role="alert">{{ error }}</p>
           }
-          @if (aiMessage(); as message) {
+          @if (lookup.aiMessage(); as message) {
             <p class="text-fb-text-muted" role="status">{{ message }}</p>
           }
-          @if (aiResult(); as result) {
+          @if (lookup.aiResult(); as result) {
             <div class="space-y-2 border-t border-fb-border pt-3">
               <p class="text-right text-fb-text-muted">
-                Suchpreis: ca. {{ formatCents(result.usage.estimatedCostUsd) }} US-Cent
+                Suchpreis: ca. {{ lookup.formatCents(result.usage.estimatedCostUsd) }} US-Cent
               </p>
               @for (candidate of result.candidates; track $index) {
                 <div class="rounded-lg border border-fb-border bg-fb-subtle p-3">
@@ -177,9 +191,9 @@
                       target="_blank"
                       [icon]="sourceIcon"
                       iconPosition="end"
-                      [ariaLabel]="'Quelle ' + sourceName(candidate.sourceUrl) + ' öffnen'"
-                      [title]="sourceName(candidate.sourceUrl)"
-                      >{{ sourceName(candidate.sourceUrl) }}</app-button
+                      [ariaLabel]="'Quelle ' + lookup.sourceName(candidate.sourceUrl) + ' öffnen'"
+                      [title]="lookup.sourceName(candidate.sourceUrl)"
+                      >{{ lookup.sourceName(candidate.sourceUrl) }}</app-button
                     >
                   </div>
                   <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
@@ -197,7 +211,7 @@
                     <app-button
                       variant="secondary"
                       size="slim"
-                      (clicked)="useAiSuggestion(candidate)"
+                      (clicked)="lookup.useAiSuggestion(candidate)"
                       >Übernehmen</app-button
                     >
                   </div>
@@ -224,7 +238,7 @@
                       <app-button
                         variant="secondary"
                         size="slim"
-                        (clicked)="useAiLabelSuggestion(label)"
+                        (clicked)="lookup.useAiLabelSuggestion(label)"
                         >Übernehmen</app-button
                       >
                     </div>
@@ -254,7 +268,7 @@
                       <app-button
                         variant="secondary"
                         size="slim"
-                        (clicked)="useAiVisualSuggestion(visual)"
+                        (clicked)="lookup.useAiVisualSuggestion(visual)"
                         >Übernehmen</app-button
                       >
                     </div>
@@ -265,23 +279,23 @@
           }
         </div>
         <div modal-footer class="flex flex-wrap justify-end gap-2">
-          <app-button variant="secondary" (clicked)="toggleAiSearch()">Schließen</app-button>
+          <app-button variant="secondary" (clicked)="lookup.toggleAiSearch()">Schließen</app-button>
           <app-button
-            [loading]="aiLoading()"
+            [loading]="lookup.aiLoading()"
             [disabled]="
-              aiLoading() ||
-              photoProcessing() ||
-              (!form.controls.ean.value && !labelPhotos().length)
+              lookup.aiLoading() ||
+              lookup.photoProcessing() ||
+              (!form.controls.ean.value && !lookup.labelPhotos().length)
             "
-            (clicked)="searchWithAi()"
+            (clicked)="lookup.searchWithAi()"
             >Mit KI im Web suchen</app-button
           >
         </div>
       </app-modal-shell>
     }
-    @if (barcodeSuggestion(); as suggestion) {
+    @if (lookup.barcodeSuggestion(); as suggestion) {
       <app-card variant="section" rounded="xl">
-        <div class="space-y-2 text-[13px]">
+        <div class="space-y-2 text-body">
           <p class="font-semibold">{{ suggestion.title }}</p>
           <p class="text-fb-text-muted">
             {{ suggestion.brand || 'Marke unbekannt' }} · {{ suggestion.ean }}
@@ -293,13 +307,15 @@
             class="text-fb-text-secondary underline"
             >Produktdaten: {{ suggestion.sourceName }}</a
           >
-          <div><app-button (clicked)="useBarcodeSuggestion()">Daten übernehmen</app-button></div>
+          <div>
+            <app-button (clicked)="lookup.useBarcodeSuggestion()">Daten übernehmen</app-button>
+          </div>
         </div>
       </app-card>
     }
-    @if (existingBarcodeProduct(); as existing) {
+    @if (lookup.existingBarcodeProduct(); as existing) {
       <app-card variant="section" rounded="xl">
-        <p class="text-[13px] font-semibold">{{ existing.title }} · {{ existing.ean }}</p>
+        <p class="text-body font-semibold">{{ existing.title }} · {{ existing.ean }}</p>
         <app-button variant="secondary" [link]="'/catalog/' + existing.id"
           >Vorhandenen Artikel öffnen</app-button
         >
@@ -348,10 +364,11 @@
             />
             <app-text-field label="Beschreibung" [multiline]="5" formControlName="description" />
             <app-category-picker
+              [source]="categorySource"
               label="Kategorie"
               id="product-category"
               formControlName="categoryId"
-              [suggestion]="categorySuggestion()"
+              [suggestion]="lookup.categorySuggestion()"
             />
           </div>
         </app-card>
@@ -371,13 +388,13 @@
               product()?.variant_group_id !== product()?.id &&
               !images().length
             ) {
-              <p class="text-[13px] text-fb-text-secondary">
+              <p class="text-body text-fb-text-secondary">
                 Diese Variante hat noch keine eigenen Bilder. Bis du welche hinzufügst, werden die
                 Bilder des Hauptartikels angezeigt.
               </p>
             }
             @if (mediaError(); as error) {
-              <p role="alert" class="text-sm text-rose-700 dark:text-rose-400">{{ error }}</p>
+              <p role="alert" class="text-sm text-fb-critical">{{ error }}</p>
               <app-button (clicked)="loadImages()">Bilder erneut laden</app-button>
             }
             <app-product-media-editor
@@ -391,7 +408,9 @@
         @if (product(); as currentProduct) {
           <app-card variant="section" title="Varianten" rounded="xl">
             @if (variantsError(); as error) {
-              <p role="alert" class="mb-3 text-sm text-rose-700 dark:text-rose-400">{{ error }}</p>
+              <p role="alert" class="mb-3 text-sm text-fb-critical">
+                {{ error }}
+              </p>
               <app-button (clicked)="loadVariants()">Varianten erneut laden</app-button>
             } @else {
               <app-product-variants
@@ -408,7 +427,7 @@
         }
         <app-card variant="section" title="Suchmaschineneintrag" rounded="xl">
           <div class="space-y-4">
-            <p class="text-[13px] text-fb-text-muted">
+            <p class="text-body text-fb-text-muted">
               Vorschau für die spätere öffentliche Shopseite. Die derzeitige Shopvorschau wird nicht
               von Google indexiert.
             </p>
@@ -417,7 +436,7 @@
               <p class="break-words text-lg font-medium text-[var(--fb-color-info-text)]">
                 {{ seoPreviewTitle() }}
               </p>
-              <p class="whitespace-pre-line break-words text-[13px] text-fb-text-secondary">
+              <p class="whitespace-pre-line break-words text-body text-fb-text-secondary">
                 {{
                   seoPreviewDescription() ||
                     'Ergänze eine Beschreibung, damit Besucher mehr über den Artikel erfahren.'
@@ -470,11 +489,12 @@
         <app-card variant="section" title="Eigenschaften" rounded="xl">
           <div class="grid min-w-0 grid-cols-2 gap-4">
             <app-brand-picker
+              [source]="brandSource"
               class="col-span-2"
               label="Marke"
               id="product-brand"
               formControlName="brandId"
-              [suggestion]="brandSuggestion()"
+              [suggestion]="lookup.brandSuggestion()"
             />
             <app-text-field label="Modell" formControlName="model" />
             <app-text-field label="Größe" formControlName="size" />
@@ -532,9 +552,8 @@
             <app-custom-checkbox label="Im Shop anzeigen" formControlName="isPublicStore" />
             @if (form.controls.isPublicStore.value) {
               <div>
-                <label for="product-price" class="mb-1.5 block text-[13px] font-medium"
-                  >Shoppreis</label
-                ><app-number-input
+                <app-number-input
+                  label="Shoppreis"
                   id="product-price"
                   ariaLabel="Shoppreis"
                   formControlName="listingPrice"
@@ -545,12 +564,12 @@
                 />
               </div>
               @if (form.hasError('publicListingPrice')) {
-                <p role="alert" class="text-sm text-rose-700 dark:text-rose-400">
+                <p role="alert" class="text-sm text-fb-critical">
                   Bitte einen positiven Shoppreis eingeben.
                 </p>
               }
             }
-            <p class="text-[13px] text-fb-text-muted">
+            <p class="text-body text-fb-text-muted">
               Im Shop sichtbar, sobald ein Shoppreis und verfügbarer Bestand vorhanden sind. Der
               Shop ist derzeit nur mit Anmeldung erreichbar.
             </p>
@@ -577,13 +596,13 @@
         <p role="status" class="text-sm text-fb-text-muted">Bestand wird geladen …</p>
       } @else if (stockError(); as error) {
         <app-card variant="section" rounded="xl"
-          ><p role="alert" class="mb-3 text-sm text-rose-700 dark:text-rose-400">{{ error }}</p>
+          ><p role="alert" class="mb-3 text-sm text-fb-critical">{{ error }}</p>
           <app-button (clicked)="reload()">Bestand erneut laden</app-button></app-card
         >
       } @else {
         @if (stockSummary(); as summary) {
           <app-card variant="section" title="Bestand" rounded="xl"
-            ><dl class="grid grid-cols-3 gap-4 text-[13px]">
+            ><dl class="grid grid-cols-3 gap-4 text-body">
               <div>
                 <dt class="text-fb-text-muted">Auf Lager</dt>
                 <dd class="mt-1 break-words text-lg font-semibold tabular-nums sm:text-2xl">
@@ -667,9 +686,9 @@
     </section>
   }
 </div>
-@if (barcodeScannerOpen()) {
+@if (lookup.barcodeScannerOpen()) {
   <app-barcode-scanner
-    (closed)="barcodeScannerOpen.set(false)"
-    (detected)="searchBarcode($event)"
+    (closed)="lookup.barcodeScannerOpen.set(false)"
+    (detected)="lookup.searchBarcode($event)"
   />
 }

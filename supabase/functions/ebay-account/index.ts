@@ -154,6 +154,18 @@ const store: EbayOrderImportStore = {
     const { data, error } = await userClient(bearer).auth.getUser(bearer.slice(7));
     return error ? null : (data.user?.id ?? null);
   },
+  capturePublication: (actor, connectionId, listingId) =>
+    rpc<void>('capture_ebay_team_publication', {
+      p_actor: actor,
+      p_connection_id: connectionId,
+      p_listing_id: listingId,
+    }),
+  async sellerId(bearer, workspaceId) {
+    const { data, error } = await userClient(bearer).rpc('team_ebay_seller', {
+      p_workspace_id: workspaceId,
+    });
+    return error ? null : data;
+  },
   async canConnect(bearer, workspaceId) {
     const { data, error } = await userClient(bearer).rpc('ebay_can_connect', {
       p_workspace_id: workspaceId,

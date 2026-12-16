@@ -1,0 +1,133 @@
+@let proposal = candidate;
+<app-modal-shell
+  size="lg"
+  [title]="'Ticketprüfung FB-' + ticketId()"
+  (closed)="!saving() && closed.emit()"
+>
+  @if (data(); as ticket) {
+    <div class="grid min-w-0 gap-4 text-body">
+      <h2 class="text-base font-semibold break-words">{{ ticket.title }}</h2>
+      <div class="divide-y divide-fb-border-subtle">
+        @for (message of ticket.messages; track message.id) {
+          @if (!selected() || selected()?.id === message.id) {
+            <section class="grid min-w-0 gap-2 py-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <strong>{{ message.staff ? 'Support' : 'Kundschaft' }}</strong>
+                <span class="text-xs text-fb-text-secondary">{{
+                  message.createdAt | date: 'dd.MM.yyyy HH:mm'
+                }}</span>
+                @if (message.archived) {
+                  <app-badge tone="success">Archiviert</app-badge>
+                }
+              </div>
+              <p class="break-words whitespace-pre-wrap">{{ message.body }}</p>
+              @if (message.archiveKind; as archivedKind) {
+                <div class="grid gap-1 text-body text-fb-text-secondary">
+                  <strong>{{ recordKinds[archivedKind] }}</strong>
+                  <span
+                    >Bezugsjahr {{ message.archiveYear }} · Bis 31.12.{{
+                      existingDeadline(message)
+                    }}
+                    · {{ message.archivedImage ? 'Mit Anhang' : 'Ohne Anhang' }}</span
+                  >
+                </div>
+              }
+              @if (image(); as opened) {
+                @if (opened.id === message.id) {
+                  <img
+                    [src]="opened.src"
+                    (load)="viewedImage.set(message.id)"
+                    (error)="imageFailed()"
+                    alt="Anhang der Ticketnachricht"
+                    class="mx-auto max-h-80 max-w-full object-contain"
+                  />
+                }
+              }
+              <div class="flex flex-wrap justify-end gap-2">
+                @if (message.imageId && image()?.id !== message.id) {
+                  <app-button [disabled]="!!saving()" (clicked)="preview(message)"
+                    >Anhang anzeigen</app-button
+                  >
+                }
+                @if (!selected()) {
+                  <app-button [disabled]="!!saving()" (clicked)="reset(message)">{{
+                    message.archived ? 'Nachweis ergänzen' : 'Nachweis auswählen'
+                  }}</app-button>
+                }
+              </div>
+            </section>
+          }
+        }
+      </div>
+      @if (selected(); as source) {
+        <div class="grid min-w-0 gap-4 border-t border-fb-border-subtle pt-4">
+          <app-custom-select
+            label="Art des Nachweises"
+            ariaLabel="Art des Nachweises"
+            [options]="kinds()"
+            [value]="kind()"
+            (valueChange)="kind.set($event)"
+            [required]="true"
+            [disabled]="!!saving() || source.archiveKind === 'receipt'"
+          />
+          @if (kind() === 'receipt') {
+            <app-text-field
+              label="Bezugsjahr des Belegs"
+              [(value)]="year"
+              [maxLength]="4"
+              [required]="true"
+              [disabled]="!!saving()"
+              [error]="
+                year() && !proposal?.deadline
+                  ? 'Jahr von ' + proposal?.minimum + ' bis ' + proposal?.currentYear + ' eingeben'
+                  : null
+              "
+            />
+          }
+          @if (proposal?.deadline; as deadline) {
+            <span>Reguläre Aufbewahrung bis 31.12.{{ deadline }}</span>
+          } @else if (kind() === 'business') {
+            <span role="alert" class="text-fb-critical"
+              >Die Frist für diesen Geschäftsbrief ist bereits abgelaufen.</span
+            >
+          }
+          @if (source.imageId && !source.archivedImage) {
+            <app-custom-checkbox
+              label="Geprüften Anhang als erforderlichen Nachweis mit aufbewahren"
+              [(checked)]="includeImage"
+              [disabled]="viewedImage() !== source.id || !!saving()"
+            />
+          }
+        </div>
+      } @else {
+        <app-custom-checkbox
+          label="Ich habe alle erforderlichen Nachweise gesichert oder es besteht keine Aufbewahrungspflicht."
+          [(checked)]="checked"
+          [disabled]="!!saving()"
+        />
+      }
+    </div>
+  } @else if (error(); as message) {
+    <div class="grid justify-items-center gap-2">
+      <p role="alert">{{ message }}</p>
+      <app-button (clicked)="reload()">Erneut versuchen</app-button>
+    </div>
+  } @else {
+    <app-loading-indicator />
+  }
+  <div modal-footer class="flex flex-wrap justify-end gap-2">
+    <app-button [disabled]="!!saving()" (clicked)="selected() ? reset() : closed.emit()">{{
+      selected() ? 'Zurück' : 'Schließen'
+    }}</app-button>
+    <div class="w-50 max-w-full">
+      <app-button
+        [fullWidth]="true"
+        variant="primary"
+        [loading]="saving() === 'archive' || saving() === 'classify'"
+        [disabled]="!!saving() || !data() || (selected() ? !proposal?.change : !checked())"
+        (clicked)="save()"
+        >{{ selected() ? 'Im Archiv sichern' : 'Prüfung abschließen' }}</app-button
+      >
+    </div>
+  </div>
+</app-modal-shell>

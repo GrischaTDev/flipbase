@@ -1,5 +1,6 @@
 \set ON_ERROR_STOP on
 begin;
+\ir .generated/vinted_cloud_transport.sql.inc
 set local search_path=public,extensions;
 select no_plan();
 select ok(not has_function_privilege('anon','public.marketplace_cloud_write_available(uuid,uuid)','execute'),'Anonymous cannot inspect cloud write guards');
@@ -41,7 +42,7 @@ create function pg_temp.finish_run(p_outcome text,p_external text default null,p
 $$;
 select set_config('request.jwt.claim.sub','36600000-0000-4000-8000-000000000001',true);
 set local role authenticated;
-select public.marketplace_approve_cloud_messages('36600000-0000-4000-8000-000000000011','36600000-0000-4000-8000-000000000021','123');
+select pg_temp.prepare_cloud_test_transport('36600000-0000-4000-8000-000000000011','36600000-0000-4000-8000-000000000021','123');
 select pg_temp.enqueue();
 select pg_temp.enqueue('36600000-0000-4000-8000-000000000042','Second queued message');
 reset role;
@@ -113,7 +114,7 @@ select pg_temp.begin_run();
 reset role;
 update public.marketplace_browser_profiles set provider_profile_id='replacement-profile' where connection_id='36600000-0000-4000-8000-000000000021';
 set local role authenticated;
-select public.marketplace_approve_cloud_messages('36600000-0000-4000-8000-000000000011','36600000-0000-4000-8000-000000000021','123');
+select pg_temp.prepare_cloud_test_transport('36600000-0000-4000-8000-000000000011','36600000-0000-4000-8000-000000000021','123');
 reset role;
 set local role service_role;
 select pg_temp.finish_run('failed',null,'login_required');

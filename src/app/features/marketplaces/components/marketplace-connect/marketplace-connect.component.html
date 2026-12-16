@@ -17,14 +17,33 @@
   (closed)="close()"
 >
   @if (cloud.error(); as error) {
-    <app-notice-banner class="mb-4" announcement="alert">{{ error }}</app-notice-banner>
+    <app-notice-banner class="mb-4" announcement="alert">
+      {{ error }}
+      @if (cloud.blockedBySubscriptionChange()) {
+        <app-button class="mt-3" link="/settings/subscription">
+          Wechsel in den Aboeinstellungen aufheben
+        </app-button>
+      } @else if (requestedConnection()?.executionMode === 'cloud' && !browserConnectionId()) {
+        <app-button
+          class="mt-3"
+          [disabled]="cloud.busy() || !selected() || !accounts.canManage()"
+          (clicked)="prepareLogin()"
+        >
+          Erneut versuchen
+        </app-button>
+      }
+    </app-notice-banner>
   }
   @if (activeCloudSetup(); as setup) {
     <app-marketplace-browser-test
       [compact]="true"
       [cloudSetupId]="setup.setupId"
+      [completeCloudAutomatically]="cloud.resuming()"
       (previewActive)="previewActive.set($event)"
+      (cloudSetupSynced)="finishCloudDialog($event)"
     />
+  } @else if (cloud.busy() && requestedConnection()?.executionMode === 'cloud') {
+    <p role="status" class="text-sm text-fb-text-secondary">Cloud-Verbindung wird geprüft …</p>
   } @else if (accounts.loading()) {
     <p role="status" class="text-sm text-fb-text-secondary">Kontoverbindung wird geladen …</p>
   } @else if (!requestedConnection()) {
@@ -32,7 +51,7 @@
       @if (accounts.error(); as error) {
         {{ error }}
       } @else {
-        Diese Kontoverbindung ist in diesem Workspace nicht verfügbar.
+        Diese Kontoverbindung ist in diesem Konto nicht verfügbar.
       }
       <app-button class="mt-3" link="/marketplaces/vinted/accounts">Kontenübersicht</app-button>
     </app-notice-banner>
@@ -45,6 +64,17 @@
         >Lokale Verbindung öffnen</app-button
       >
       @if (cloud.canSetup()) {
+        <p class="mt-3">
+          Flipbase speichert dein Browserprofil für die Cloud-Verbindung. Vinted kann externe Tools
+          einschränken und dein Konto sperren.
+          <a
+            class="underline underline-offset-2"
+            href="https://flipbase.de/agb/"
+            target="_blank"
+            rel="noopener noreferrer"
+            >AGB</a
+          >
+        </p>
         <app-button
           class="mt-3"
           variant="primary"
@@ -57,6 +87,8 @@
           (clicked)="upgrade()"
           >Auf Cloud wechseln</app-button
         >
+      } @else {
+        <app-button class="mt-3" link="/plans">Tarife ansehen</app-button>
       }
     </app-notice-banner>
   } @else if (
@@ -88,9 +120,9 @@
       <app-marketplace-browser-test
         [compact]="true"
         [reconnectOnOpen]="reconnectRequested()"
-        [walletPayout]="payoutRequested()"
+        [accountPage]="payoutRequested() ? 'wallet_payout' : null"
         (previewActive)="previewActive.set($event)"
-        (walletPayoutFinished)="close()"
+        (accountPageFinished)="close()"
       />
     </div>
   }

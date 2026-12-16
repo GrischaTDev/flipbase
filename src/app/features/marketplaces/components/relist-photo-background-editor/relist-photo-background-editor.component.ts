@@ -1,500 +1,356 @@
-import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
-  ElementRef,
-  Injector,
-  afterNextRender,
   computed,
+  DestroyRef,
   effect,
   inject,
   input,
+  linkedSignal,
   output,
   signal,
   untracked,
-  viewChild,
+  type OnInit,
 } from '@angular/core';
-import {
-  LucideCheck,
-  LucideEraser,
-  LucideHand,
-  LucidePaintbrush,
-  LucideSparkles,
-  LucideTrash2,
-  LucideZoomIn,
-  LucideZoomOut,
-} from '@lucide/angular';
+import { LucideCheck, LucideSparkles } from '@lucide/angular';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
-import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import {
+  noRelistBackgroundPattern,
+  relistBackgroundPatterns,
   relistBackgroundStyles,
   type RelistBackgroundPhoto,
   type RelistBackgroundReplacement,
   type RelistBackgroundStyle,
+  type RelistBackgroundTemplateSettings,
 } from '../../models/relist-photo-background-style';
 import { VintedPhotoBackgroundEditService } from '../../services/vinted-photo-background-edit.service';
 import { RelistPhotoBackgroundSeries } from './relist-photo-background-series';
+import { VintedBackgroundTemplatesComponent } from './vinted-background-templates.component';
 
-interface MaskPoint {
-  x: number;
-  y: number;
-}
-type BrushSize = 'fine' | 'medium' | 'wide';
-type BrushMode = 'paint' | 'erase';
-type PhotoView = 'mask' | 'original' | 'result';
-type GenerationPhase = 'extracting' | 'generating';
+type BackgroundScope = 'single' | 'selection' | 'all';
 type BackgroundSelection = RelistBackgroundStyle | 'title';
-const titleStyle = {
-  value: 'title' as const,
-  label: 'Vom Titelbild',
-  description: 'Untergrund, Farbe und Struktur vom Titelbild übernehmen',
-};
+const titleStyle = { value: 'title' as const, label: 'Vom Titelbild', description: '' };
 
-const MAX_MASK_EDGE = 1600;
-const MARK_COLOR = '#fcc601';
-const BRUSH_RADIUS: Record<BrushSize, number> = { fine: 0.003, medium: 0.025, wide: 0.06 };
-const KEY_DIRECTIONS: Record<string, readonly [number, number]> = {
-  ArrowLeft: [-1, 0],
-  ArrowRight: [1, 0],
-  ArrowUp: [0, -1],
-  ArrowDown: [0, 1],
-};
+// Je 25 Credits für die Artikelerkennung und die Hintergrunderstellung.
+const automaticBackgroundCreditsPerPhoto = 20;
+
+export interface RelistBackgroundSource {
+  readonly source: Blob;
+  readonly workspaceId: string;
+  readonly seriesPhotos: readonly RelistBackgroundPhoto[];
+  readonly loadTitleReplacement?: () => Promise<Blob>;
+}
 
 @Component({
   selector: 'app-relist-photo-background-editor',
   imports: [
     ButtonComponent,
     CustomSelectComponent,
-    ModalShellComponent,
-    NgTemplateOutlet,
     TextFieldComponent,
+    VintedBackgroundTemplatesComponent,
   ],
   templateUrl: './relist-photo-background-editor.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'block min-w-0' },
 })
-export class RelistPhotoBackgroundEditorComponent {
-  readonly source = input.required<Blob>();
-  readonly photoLabel = input.required<string>();
+export class RelistPhotoBackgroundEditorComponent implements OnInit {
+  readonly prepare =
+    input.required<
+      (targetKeys: readonly string[] | null) => Promise<RelistBackgroundSource | null>
+    >();
+  readonly workspaceId = input<string | null>(null);
   readonly photoKey = input('');
-  readonly seriesPhotos = input<readonly RelistBackgroundPhoto[]>([]);
-  readonly loadTitleReplacement = input<(() => Promise<Blob>) | undefined>();
-  readonly workspaceId = input.required<string>();
+  readonly seriesPhotoKeys = input<readonly string[]>([]);
+  readonly excludedPhotoCount = input(0);
+  readonly hasTitleReplacement = input(false);
+  readonly available = input(false);
+  readonly locked = input(false);
   readonly accepting = input(false);
   readonly acceptError = input<string | null>(null);
-  readonly accepted = output<Blob>();
+  readonly savedStatus = input('');
+  readonly acceptLabel = input('Hintergrund übernehmen');
+  readonly accepted = output<RelistBackgroundReplacement>();
   readonly seriesAccepted = output<readonly RelistBackgroundReplacement[]>();
   readonly previewDiscarded = output<void>();
-  readonly dismissed = output<void>();
+
+  private readonly editor = inject(VintedPhotoBackgroundEditService);
+  private readonly series = new RelistPhotoBackgroundSeries();
+  private readonly prepared = signal<RelistBackgroundSource | null>(null);
+  private readonly singleResult = signal<
+    (RelistBackgroundReplacement & { description: string }) | null
+  >(null);
+  private generation: AbortController | null = null;
+  private styleChosen = false;
 
   protected readonly icons = {
-    generated: LucideSparkles,
-    accepted: LucideCheck,
-    pan: LucideHand,
-    paint: LucidePaintbrush,
-    erase: LucideEraser,
-    clear: LucideTrash2,
-    zoomIn: LucideZoomIn,
-    zoomOut: LucideZoomOut,
+    generate: LucideSparkles,
+    accept: LucideCheck,
   };
-  protected readonly sizes = [
-    { value: 'fine' as const, label: 'Fein' },
-    { value: 'medium' as const, label: 'Mittel' },
-    { value: 'wide' as const, label: 'Breit' },
-  ];
+  private readonly hasSeriesPhotos = computed(() => this.seriesPhotoKeys().length > 0);
+  protected readonly scope = linkedSignal<BackgroundScope>(() =>
+    this.hasSeriesPhotos() ? 'all' : 'single',
+  );
+  private readonly selectedKeys = signal<ReadonlySet<string> | null>(null);
+  readonly photoSelection = computed(() =>
+    this.scope() === 'selection' ? this.selectedKeys() : null,
+  );
+  protected readonly batchScope = computed(() => this.scope() !== 'single');
+  private readonly targetKeys = computed(
+    () => {
+      if (!this.batchScope()) return [];
+      const eligibleKeys = this.seriesPhotoKeys();
+      const selection = this.photoSelection();
+      return selection ? eligibleKeys.filter((key) => selection.has(key)) : eligibleKeys;
+    },
+    { equal: (a, b) => a.length === b.length && a.every((key, index) => key === b[index]) },
+  );
+  private readonly photoCount = computed(() => this.targetKeys().length);
+  private readonly titlePhotoKey = computed(() => this.seriesPhotoKeys()[0]);
+  private readonly hasSeriesTitleReplacement = computed(
+    () => this.seriesPhotoKeys().length > 1 && this.hasTitleReplacement(),
+  );
+  protected readonly style = signal<BackgroundSelection>('natural');
+  protected readonly pattern = signal(noRelistBackgroundPattern.value);
+  protected readonly description = signal('');
   protected readonly styles = computed(() =>
-    this.allPhotos() && this.loadTitleReplacement()
+    this.batchScope() && this.hasTitleReplacement()
       ? [titleStyle, ...relistBackgroundStyles]
       : relistBackgroundStyles,
   );
-  private readonly singleStyle = signal<RelistBackgroundStyle>('natural');
-  private readonly useSavedTitle = signal(false);
-  private seriesOpened = false;
-  private styleChosen = false;
-  protected readonly style = computed<BackgroundSelection>(() =>
-    this.allPhotos() && this.useSavedTitle() ? 'title' : this.singleStyle(),
-  );
-  private readonly customDescription = signal('');
-  protected readonly background = computed(
-    () =>
-      this.styles().find((style) => style.value === this.style())?.description ||
-      this.customDescription(),
-  );
-  protected readonly allPhotos = signal(false);
-  protected readonly series = new RelistPhotoBackgroundSeries();
-  protected readonly seriesOptions = computed(() => {
-    const completed = new Set(this.series.results().map((result) => result.key));
-    return this.seriesPhotos()
-      .filter((photo) => completed.has(photo.key))
-      .map((photo) => ({ value: photo.key, label: photo.label }));
+  protected readonly patterns = computed(() => {
+    const style = this.style();
+    return style === 'title'
+      ? [noRelistBackgroundPattern]
+      : [noRelistBackgroundPattern, ...relistBackgroundPatterns[style]];
   });
-  protected readonly displayedLabel = computed(
-    () =>
-      (this.allPhotos() &&
-        this.seriesOptions().find((photo) => photo.value === this.series.selectedKey())?.label) ||
-      this.photoLabel(),
-  );
-  private readonly displayedSource = computed(
-    () => (this.allPhotos() && this.series.selected()?.source) || this.source(),
-  );
-  protected readonly originalUrl = signal('');
-  private readonly singleResult = signal<Blob | null>(null);
-  protected readonly result = computed(() =>
-    this.allPhotos() ? this.series.selected()?.file : this.singleResult(),
-  );
-  protected readonly resultUrl = signal('');
-  protected readonly view = signal<PhotoView>('original');
-  protected readonly brushMode = signal<BrushMode>('paint');
-  protected readonly brushSize = signal<BrushSize>('medium');
-  protected readonly cursor = signal({ x: 0.5, y: 0.5 });
-  protected readonly pointerGuide = signal(false);
-  protected readonly zoomed = signal(false);
-  protected readonly panning = signal(false);
-  protected readonly photoWidth = signal(1);
-  protected readonly photoRatio = signal(1);
-  private readonly maskSize = signal({ width: 1, height: 1 });
-  private readonly brushRadius = computed(() => {
-    const { width, height } = this.maskSize();
-    return Math.max(1, BRUSH_RADIUS[this.brushSize()] * Math.min(width, height));
+  private readonly background = computed(() => {
+    const style = this.style();
+    const preset = this.styles().find((option) => option.value === style);
+    const selectedPattern = this.pattern();
+    const surface =
+      selectedPattern === noRelistBackgroundPattern.value &&
+      preset &&
+      'unpatternedDescription' in preset
+        ? preset.unpatternedDescription
+        : preset?.description;
+    const pattern = this.patterns().find((option) => option.value === selectedPattern)?.description;
+    return [surface, pattern && `Muster auf dem Hintergrund: ${pattern}`, this.description().trim()]
+      .filter(Boolean)
+      .join('. ');
   });
-  protected readonly brushDiameter = computed(() => {
-    const diameter = 200 * this.brushRadius();
-    const { width, height } = this.maskSize();
-    return {
-      width: diameter / width,
-      height: diameter / height,
-    };
+  protected readonly templateSettings = computed<RelistBackgroundTemplateSettings | null>(() => {
+    const style = this.style();
+    return style === 'title' || !this.background()
+      ? null
+      : { style, pattern: this.pattern(), description: this.description() };
   });
-  protected readonly sourceReady = signal(false);
-  private readonly generationPhase = signal<GenerationPhase | null>(null);
-  protected readonly generating = computed(() => this.generationPhase() !== null);
+  private readonly selectedResult = computed(() => {
+    const key = this.photoKey();
+    if (this.batchScope()) return this.series.results().find((result) => result.key === key);
+    const single = this.singleResult();
+    return single?.key === key ? single : undefined;
+  });
+  readonly previewUrl = signal<string | null>(null);
+  protected readonly phase = signal<'loading' | 'extracting' | 'generating' | null>(null);
+  readonly busy = computed(() => this.phase() !== null || this.accepting());
   protected readonly error = signal('');
-  protected readonly marked = signal(false);
-  protected readonly unmarked = signal(true);
-  protected readonly busy = computed(() => this.generating() || this.accepting());
-  protected readonly canGenerate = computed(
-    () =>
-      (this.allPhotos() || (this.sourceReady() && this.unmarked())) && !!this.background().trim(),
+  protected readonly failures = computed(() =>
+    this.batchScope() ? [...this.series.failures()].map(([key, value]) => ({ key, ...value })) : [],
   );
-  protected readonly readyToAccept = computed(() =>
-    this.allPhotos()
-      ? this.seriesPhotos().length > 0 &&
-        this.series.results().length === this.seriesPhotos().length
-      : !!this.singleResult(),
-  );
-  private readonly seriesReplacements = computed(() => {
-    const results = new Map(this.series.results().map((photo) => [photo.key, photo]));
-    const photos = this.useSavedTitle() ? this.seriesPhotos().slice(1) : this.seriesPhotos();
-    return photos.flatMap(({ key }) => results.get(key) ?? []);
-  });
-  protected readonly partialAcceptLabel = computed(() => {
-    if (!this.allPhotos() || !this.series.failure()) return '';
-    const count = this.seriesReplacements().length;
-    if (count === 1) return '1 fertiges Foto übernehmen';
-    return count ? `${count} fertige Fotos übernehmen` : '';
-  });
-  protected readonly primaryLabel = computed(() => {
-    if (this.readyToAccept()) return 'Übernehmen';
-    if (this.allPhotos() && this.series.failure()) return 'Wiederholen';
-    return 'Erstellen';
-  });
   protected readonly displayError = computed(
-    () =>
-      this.acceptError() ||
-      this.error() ||
-      (this.allPhotos() && !this.accepting() && this.series.failure()) ||
-      '',
+    () => this.acceptError() || this.error() || (this.batchScope() ? this.series.failure() : ''),
   );
   protected readonly status = computed(() => {
-    if (this.allPhotos()) {
-      if (this.accepting()) return 'Fotos werden übernommen …';
-      if (this.generating()) return this.series.progress();
-      const count = this.series.results().length;
-      return count ? `${count} von ${this.seriesPhotos().length} Vorschauen erstellt` : '';
+    if (this.accepting()) return 'Hintergrund wird übernommen …';
+    if (this.phase() === 'loading') return 'Original wird geladen …';
+    if (this.batchScope() && this.busy()) return this.series.progress();
+    if (this.phase() === 'extracting') return 'Artikel wird erkannt …';
+    if (this.phase() === 'generating') return 'Hintergrund wird erstellt …';
+    if (this.savedStatus()) return this.savedStatus();
+    if (this.batchScope() && this.series.results().length) {
+      return `${this.series.results().length} von ${this.photoCount()} Hintergründen erstellt`;
     }
-    if (this.accepting()) return 'Bild wird übernommen …';
-    if (this.generationPhase() === 'extracting') return 'Artikel wird erkannt …';
-    if (this.generating()) return 'Hintergrund wird erstellt …';
-    if (this.result()) return 'Vorschau erstellt';
-    return '';
+    return this.selectedResult() ? 'Hintergrund erstellt' : '';
   });
-
-  private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('maskCanvas');
-  private readonly viewport = viewChild.required<ElementRef<HTMLDivElement>>('imageViewport');
-  private readonly editor = inject(VintedPhotoBackgroundEditService);
-  private readonly destroyRef = inject(DestroyRef);
-  private readonly injector = inject(Injector);
-  private drawPointer: { id: number; last: MaskPoint } | null = null;
-  private panPointer: { id: number; last: MaskPoint } | null = null;
-  private generation: AbortController | null = null;
+  private readonly seriesReplacements = computed(() => {
+    const results = this.series.results();
+    const reusedTitle = this.style() === 'title' ? this.titlePhotoKey() : undefined;
+    return results.filter((result) => result.key !== reusedTitle);
+  });
+  protected readonly readyToAccept = computed(() =>
+    this.batchScope()
+      ? this.photoCount() > 0 && this.series.results().length === this.photoCount()
+      : !!this.selectedResult(),
+  );
+  protected readonly partialCount = computed(() =>
+    this.failures().length && !this.readyToAccept() ? this.seriesReplacements().length : 0,
+  );
+  private readonly pendingPhotoCount = computed(() => {
+    if (!this.batchScope()) return this.photoKey() && !this.selectedResult() ? 1 : 0;
+    const completed = this.series.results().length;
+    const reusesTitle =
+      completed === 0 &&
+      (this.style() === 'title'
+        ? this.targetKeys()[0] === this.titlePhotoKey()
+        : this.reusableTitlePreview(this.targetKeys()[0]));
+    return Math.max(0, this.photoCount() - completed - (reusesTitle ? 1 : 0));
+  });
+  readonly creditEstimate = computed(() => {
+    const count = this.pendingPhotoCount();
+    return count
+      ? `Bis zu ${count * automaticBackgroundCreditsPerPhoto} Credits · ${count} ${count === 1 ? 'Foto' : 'Fotos'}`
+      : this.scope() === 'selection' && !this.readyToAccept()
+        ? '0 Credits · 0 Fotos'
+        : '';
+  });
+  protected readonly canGenerate = computed(
+    () =>
+      this.available() &&
+      !this.locked() &&
+      !this.busy() &&
+      !this.readyToAccept() &&
+      this.pendingPhotoCount() > 0 &&
+      (this.style() === 'title' || !!this.background()),
+  );
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => this.generation?.abort());
+    effect((onCleanup) => {
+      const file = this.selectedResult()?.file;
+      const url = file ? URL.createObjectURL(file) : null;
+      this.previewUrl.set(url);
+      if (url) onCleanup(() => URL.revokeObjectURL(url));
+    });
     effect(() => {
-      this.source();
-      this.seriesPhotos();
-      untracked(() => {
-        this.stopGeneration();
-        this.removeResult();
-        this.view.set('original');
-        this.allPhotos.set(false);
-        this.seriesOpened = false;
-        this.styleChosen = false;
-        this.singleStyle.set('natural');
-        this.customDescription.set('');
-        this.useSavedTitle.set(false);
-        this.error.set('');
-      });
+      this.targetKeys();
+      untracked(() => this.clearSeries());
     });
-    effect((onCleanup) => {
-      const url = URL.createObjectURL(this.displayedSource());
-      untracked(() => {
-        this.sourceReady.set(false);
-        this.marked.set(false);
-        this.unmarked.set(true);
-        this.zoomed.set(false);
-        this.panning.set(false);
-      });
-      this.originalUrl.set(url);
-      onCleanup(() => URL.revokeObjectURL(url));
+    effect(() => {
+      if (this.style() === 'title' && !this.hasTitleReplacement()) this.selectStyle('natural');
     });
-    effect((onCleanup) => {
-      const file = this.result();
-      const url = file ? URL.createObjectURL(file) : '';
-      this.resultUrl.set(url);
-      onCleanup(() => {
-        if (url) URL.revokeObjectURL(url);
-      });
+    effect(() => {
+      if (this.savedStatus()) this.clearPreviews();
     });
-    this.destroyRef.onDestroy(() => this.generation?.abort());
   }
 
-  protected loadOriginal(event: Event): void {
-    const image = event.currentTarget as HTMLImageElement;
-    const scale = Math.min(1, MAX_MASK_EDGE / Math.max(image.naturalWidth, image.naturalHeight));
-    const canvas = this.canvas().nativeElement;
-    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-    this.maskSize.set({ width: canvas.width, height: canvas.height });
-    this.photoWidth.set(image.naturalWidth);
-    this.photoRatio.set(image.naturalWidth / image.naturalHeight);
-    this.sourceReady.set(true);
+  ngOnInit(): void {
+    if (this.hasSeriesTitleReplacement()) this.style.set('title');
   }
 
-  protected imageFailed(): void {
-    this.sourceReady.set(false);
-    this.error.set('Das Originalfoto konnte nicht geöffnet werden.');
+  protected selectScope(scope: BackgroundScope): void {
+    if (scope === this.scope() || this.busy()) return;
+    if (scope === 'selection' && !this.selectedKeys()) {
+      const key = this.photoKey();
+      this.selectedKeys.set(new Set(this.seriesPhotoKeys().includes(key) ? [key] : []));
+    }
+    this.scope.set(scope);
+    this.clearSeries();
+    this.resetFeedback();
+    if (
+      scope !== 'single' &&
+      this.hasSeriesTitleReplacement() &&
+      !this.styleChosen &&
+      !this.singleResult()
+    ) {
+      this.style.set('title');
+    } else if (scope === 'single' && this.style() === 'title') {
+      this.style.set('natural');
+    }
   }
 
-  protected updateBackground(value: string): void {
-    if (this.background() === value) return;
-    this.styleChosen = true;
-    this.customDescription.set(value);
-    this.useSavedTitle.set(false);
-    this.singleStyle.set('custom');
-    this.discardResult();
+  togglePhoto(key: string): void {
+    const selection = this.photoSelection();
+    if (!selection || this.busy() || this.locked() || !this.seriesPhotoKeys().includes(key)) return;
+    const selected = new Set(selection);
+    if (!selected.delete(key)) selected.add(key);
+    this.selectedKeys.set(selected);
+    this.resetFeedback();
   }
 
   protected selectStyle(value: BackgroundSelection | null): void {
-    if (!value) return;
+    if (!value || value === this.style()) return;
     this.styleChosen = true;
-    if (this.style() === value) return;
-    this.useSavedTitle.set(value === 'title');
-    if (value !== 'title') this.singleStyle.set(value);
-    this.discardResult();
+    this.style.set(value);
+    this.pattern.set(noRelistBackgroundPattern.value);
+    this.discard();
   }
 
-  protected selectScope(all: boolean): void {
-    if (this.busy() || this.allPhotos() === all) return;
-    if (all) {
-      const title = this.seriesPhotos()[0];
-      const file = this.singleResult();
-      if (title?.key === this.photoKey() && file && this.series.results()[0]?.file !== file) {
-        this.useSavedTitle.set(false);
-        this.series.clear();
-        this.series.setTitle({ key: title.key, source: this.source(), file });
-      } else if (!this.seriesOpened && !this.styleChosen) {
-        this.useSavedTitle.set(!!this.loadTitleReplacement());
-      }
-      this.seriesOpened = true;
-    }
-    this.allPhotos.set(all);
-    this.view.set(this.result() ? 'result' : 'original');
-    this.error.set('');
-    this.previewDiscarded.emit();
-  }
-
-  protected selectSeriesPhoto(key: string | null): void {
-    if (!key) return;
-    this.series.selectedKey.set(key);
-    this.view.set('result');
-    this.error.set('');
-  }
-
-  protected selectBrush(mode: BrushMode): void {
-    this.brushMode.set(mode);
-    this.panning.set(false);
-    this.view.set('mask');
-  }
-
-  protected toggleZoom(): void {
-    this.zoomed.update((zoomed) => !zoomed);
-    this.panning.set(false);
-    this.pointerGuide.set(false);
-    if (!this.zoomed()) return;
-    afterNextRender(
-      () => {
-        const viewport = this.viewport().nativeElement;
-        viewport.scrollTo(
-          (viewport.scrollWidth - viewport.clientWidth) / 2,
-          (viewport.scrollHeight - viewport.clientHeight) / 2,
-        );
-      },
-      { injector: this.injector },
-    );
-  }
-
-  protected togglePan(): void {
-    this.panning.update((panning) => !panning);
-    this.pointerGuide.set(false);
-  }
-
-  protected startPan(event: PointerEvent): void {
-    if (!this.panning() || event.pointerType === 'touch' || event.button !== 0) return;
-    this.viewport().nativeElement.setPointerCapture(event.pointerId);
-    this.panPointer = { id: event.pointerId, last: { x: event.clientX, y: event.clientY } };
-  }
-
-  protected movePan(event: PointerEvent): void {
-    const pointer = this.panPointer;
-    if (!this.panning() || pointer?.id !== event.pointerId) return;
-    this.viewport().nativeElement.scrollBy(
-      pointer.last.x - event.clientX,
-      pointer.last.y - event.clientY,
-    );
-    pointer.last = { x: event.clientX, y: event.clientY };
-  }
-
-  protected endPan(event: PointerEvent): void {
-    if (this.panPointer?.id === event.pointerId) this.panPointer = null;
-  }
-
-  protected clearMask(): void {
-    const { width, height } = this.canvas().nativeElement;
-    this.maskContext()?.clearRect(0, 0, width, height);
-    this.marked.set(false);
-    this.unmarked.set(true);
-    this.removeResult();
-    this.view.set('mask');
-    this.error.set('');
-  }
-
-  protected startStroke(event: PointerEvent): void {
+  protected selectPattern(value: string | null): void {
     if (
-      this.busy() ||
-      !this.sourceReady() ||
-      this.panning() ||
-      this.drawPointer ||
-      event.button !== 0
+      !value ||
+      value === this.pattern() ||
+      !this.patterns().some((option) => option.value === value)
     )
       return;
-    const canvas = this.canvas().nativeElement;
-    event.preventDefault();
-    canvas.setPointerCapture(event.pointerId);
-    const point = this.pointerPosition(event);
-    this.drawPointer = { id: event.pointerId, last: point };
-    this.paint(point, point);
+    this.styleChosen = true;
+    this.pattern.set(value);
+    this.discard();
   }
 
-  protected moveStroke(event: PointerEvent): void {
-    const pointer = this.drawPointer;
-    if (this.panning() || (pointer && pointer.id !== event.pointerId)) return;
-    const point = this.pointerPosition(event);
-    if (event.pointerType !== 'touch') {
-      this.cursor.set(point);
-      this.pointerGuide.set(true);
-    }
-    if (!pointer) return;
-    this.paint(pointer.last, point);
-    pointer.last = point;
+  protected applyTemplate(template: RelistBackgroundTemplateSettings): void {
+    this.styleChosen = true;
+    if (
+      template.style === this.style() &&
+      template.pattern === this.pattern() &&
+      template.description === this.description()
+    )
+      return;
+    this.style.set(template.style);
+    this.pattern.set(template.pattern);
+    this.description.set(template.description);
+    this.discard();
   }
 
-  protected endStroke(event: PointerEvent): void {
-    if (this.drawPointer?.id !== event.pointerId) return;
-    this.drawPointer = null;
-    this.updateCoverage();
-  }
-
-  protected onMaskKey(event: KeyboardEvent): void {
-    if (this.busy() || !this.sourceReady() || this.panning() || this.drawPointer) return;
-    const point = this.cursor();
-    const direction = KEY_DIRECTIONS[event.key];
-    if (direction) {
-      event.preventDefault();
-      const { width, height } = this.brushDiameter();
-      const next = {
-        x: Math.min(1, Math.max(0, point.x + (direction[0] * width) / 200)),
-        y: Math.min(1, Math.max(0, point.y + (direction[1] * height) / 200)),
-      };
-      this.cursor.set(next);
-      this.revealCursor(next);
-      if (event.shiftKey) {
-        this.paint(point, next);
-        this.updateCoverage();
-      }
-    } else if (event.key === ' ' || event.key === 'Enter') {
-      event.preventDefault();
-      this.paint(point, point);
-      this.updateCoverage();
-    }
+  protected setDescription(value: string): void {
+    if (value === this.description()) return;
+    this.styleChosen = true;
+    this.description.set(value);
+    this.discard();
   }
 
   protected async generate(onlyKey?: string): Promise<void> {
-    if (!this.canGenerate() || this.busy() || this.drawPointer || this.readyToAccept()) return;
+    if (!this.canGenerate()) return;
     const controller = new AbortController();
-    const manual = !this.allPhotos() && this.marked();
-    const workspaceId = this.workspaceId();
-    const source = this.source();
-    const background = this.background().trim();
+    const targetKeys = this.batchScope() ? this.targetKeys() : null;
+    const key = this.photoKey();
+    const background = this.background();
     this.generation = controller;
-    this.generationPhase.set(manual ? 'generating' : 'extracting');
-    this.error.set('');
-    if (this.acceptError()) this.previewDiscarded.emit();
+    this.resetFeedback();
+    this.phase.set('loading');
     try {
-      if (this.allPhotos()) {
-        if (!this.series.selected()) this.view.set('result');
+      const source = (targetKeys && this.prepared()) || (await this.prepare()(targetKeys));
+      if (!source || controller.signal.aborted) return;
+      this.prepared.set(source);
+      this.phase.set('extracting');
+      if (targetKeys) {
+        const titlePreview = this.reusableTitlePreview(source.seriesPhotos[0]?.key);
+        if (titlePreview && !this.series.results().length) this.series.setTitle(titlePreview);
         await this.series.generate(
-          this.seriesPhotos(),
-          workspaceId,
+          source.seriesPhotos,
+          source.workspaceId,
           background,
           this.editor,
           controller.signal,
-          this.useSavedTitle() ? this.loadTitleReplacement() : undefined,
+          this.style() === 'title' && source.loadTitleReplacement
+            ? { key: this.titlePhotoKey(), load: source.loadTitleReplacement }
+            : undefined,
           onlyKey,
         );
         return;
       }
-      const file = manual
-        ? await this.editor.generate(
-            workspaceId,
-            source,
-            this.canvas().nativeElement,
-            background,
-            controller.signal,
-          )
-        : await this.editor.generateAutomatically(
-            workspaceId,
-            source,
-            background,
-            controller.signal,
-            () => {
-              if (!controller.signal.aborted) this.generationPhase.set('generating');
-            },
-          );
+      const file = await this.editor.generateAutomatically(
+        source.workspaceId,
+        source.source,
+        background,
+        controller.signal,
+        () => {
+          if (!controller.signal.aborted) this.phase.set('generating');
+        },
+      );
       if (!controller.signal.aborted) {
-        this.singleResult.set(file);
-        this.view.set('result');
+        this.singleResult.set({ key, source: source.source, file, description: background });
       }
     } catch (error) {
       if (!controller.signal.aborted) {
@@ -503,119 +359,49 @@ export class RelistPhotoBackgroundEditorComponent {
         );
       }
     } finally {
-      if (this.generation === controller) {
-        this.generation = null;
-        this.generationPhase.set(null);
-      }
+      this.generation = null;
+      this.phase.set(null);
     }
   }
 
   protected accept(): void {
-    if (!this.readyToAccept() || this.busy()) return;
-    if (this.allPhotos()) {
-      this.seriesAccepted.emit(this.seriesReplacements());
+    if (this.busy() || this.locked()) return;
+    if (this.batchScope()) {
+      const replacements = this.seriesReplacements();
+      if (replacements.length) this.seriesAccepted.emit(replacements);
     } else {
-      const file = this.singleResult();
-      if (file) this.accepted.emit(file);
+      const result = this.selectedResult();
+      if (result) this.accepted.emit({ key: result.key, source: result.source, file: result.file });
     }
   }
 
-  protected acceptFinishedPhotos(): void {
-    if (this.partialAcceptLabel() && !this.busy())
-      this.seriesAccepted.emit(this.seriesReplacements());
+  protected discard(): void {
+    this.clearPreviews();
+    this.resetFeedback();
   }
 
-  protected close(): void {
-    if (this.accepting()) return;
-    this.stopGeneration();
-    this.dismissed.emit();
+  private reusableTitlePreview(titleKey: string | undefined) {
+    const preview = this.singleResult();
+    return this.style() !== 'title' &&
+      preview &&
+      preview.key === titleKey &&
+      preview.description === this.background()
+      ? preview
+      : null;
   }
 
-  protected discardResult(): void {
-    if (this.removeResult())
-      this.view.set(!this.allPhotos() && this.marked() ? 'mask' : 'original');
-    this.error.set('');
-  }
-
-  private removeResult(): boolean {
-    const hasPreview = !!this.singleResult() || !!this.series.results().length;
+  private clearSeries(): void {
     this.series.clear();
+    this.prepared.set(null);
+  }
+
+  private clearPreviews(): void {
     this.singleResult.set(null);
-    if (!hasPreview) return false;
-    this.previewDiscarded.emit();
-    return true;
+    this.clearSeries();
   }
 
-  private stopGeneration(): void {
-    this.generation?.abort();
-    this.generation = null;
-    this.generationPhase.set(null);
-  }
-
-  private pointerPosition(event: PointerEvent): MaskPoint {
-    const { left, top, width, height } = this.canvas().nativeElement.getBoundingClientRect();
-    return {
-      x: Math.min(1, Math.max(0, (event.clientX - left) / width)),
-      y: Math.min(1, Math.max(0, (event.clientY - top) / height)),
-    };
-  }
-
-  private revealCursor(point: MaskPoint): void {
-    if (!this.zoomed()) return;
-    const viewport = this.viewport().nativeElement;
-    const bounds = viewport.getBoundingClientRect();
-    const frame = this.canvas().nativeElement.getBoundingClientRect();
-    const margin = 12;
-    const x = frame.left + point.x * frame.width;
-    const y = frame.top + point.y * frame.height;
-    viewport.scrollBy(
-      x - Math.max(bounds.left + margin, Math.min(x, bounds.right - margin)),
-      y - Math.max(bounds.top + margin, Math.min(y, bounds.bottom - margin)),
-    );
-  }
-
-  private paint(from: MaskPoint, to: MaskPoint): void {
-    const context = this.maskContext();
-    if (!context) return;
-    const { width, height } = context.canvas;
-    const radius = this.brushRadius();
-    context.globalCompositeOperation =
-      this.brushMode() === 'erase' ? 'destination-out' : 'source-over';
-    context.fillStyle = MARK_COLOR;
-    context.strokeStyle = MARK_COLOR;
-    context.lineCap = 'round';
-    context.lineWidth = radius * 2;
-    context.beginPath();
-    if (from.x === to.x && from.y === to.y) {
-      context.arc(to.x * width, to.y * height, radius, 0, Math.PI * 2);
-      context.fill();
-    } else {
-      context.moveTo(from.x * width, from.y * height);
-      context.lineTo(to.x * width, to.y * height);
-      context.stroke();
-    }
-    context.globalCompositeOperation = 'source-over';
-    this.removeResult();
+  private resetFeedback(): void {
     this.error.set('');
-  }
-
-  private maskContext(): CanvasRenderingContext2D | null {
-    return this.canvas().nativeElement.getContext('2d', { willReadFrequently: true });
-  }
-
-  private updateCoverage(): void {
-    const context = this.maskContext();
-    if (!context) return;
-    const data = context.getImageData(0, 0, context.canvas.width, context.canvas.height).data;
-    let marked = false;
-    let unmarked = false;
-    for (let offset = 3; offset < data.length && !(marked && unmarked); offset += 4) {
-      const alpha = data[offset];
-      marked ||= alpha >= 250;
-      unmarked ||= alpha <= 5;
-    }
-    this.marked.set(marked);
-    this.unmarked.set(unmarked);
-    if (marked && !unmarked) this.error.set('Lass den Bereich für den neuen Hintergrund frei.');
+    this.previewDiscarded.emit();
   }
 }

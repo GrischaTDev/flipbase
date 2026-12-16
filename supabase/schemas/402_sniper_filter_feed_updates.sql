@@ -2,7 +2,7 @@ create or replace function public.sniper_supported_brands(p_workspace_id uuid)
 returns table (brand text) language plpgsql stable security definer set search_path = '' as $$
 begin
     if not public.can_access_workspace(p_workspace_id) then
-        raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode = '42501';
+        raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501';
     end if;
 
     -- Maßgeblich sind die im Bot eingestellten Marken, nicht zufällig mitgefundene.
@@ -49,7 +49,7 @@ declare
     v_term text := lower(btrim(coalesce(p_term, '')));
 begin
     if not public.can_access_workspace(p_workspace_id) then
-        raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode = '42501';
+        raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501';
     end if;
     if length(v_term) > 100 then
         raise exception 'Der Markenname ist zu lang.' using errcode = '22023';
@@ -121,7 +121,7 @@ create or replace function public.sniper_feed_categories(p_workspace_id uuid)
 returns table (catalog_id integer) language plpgsql stable security definer set search_path = '' as $$
 begin
     if not public.can_access_workspace(p_workspace_id) then
-        raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode = '42501';
+        raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501';
     end if;
 
     -- Vinteds Katalogliste nennt keine Artikelkategorie. Vollständig belegt ist eine Kategorie
@@ -154,7 +154,7 @@ create or replace function public.sniper_feed_bots(p_workspace_id uuid)
 returns table (id uuid, title text) language plpgsql stable security definer set search_path = '' as $$
 begin
     if not public.can_access_workspace(p_workspace_id) then
-        raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode = '42501';
+        raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501';
     end if;
 
     return query

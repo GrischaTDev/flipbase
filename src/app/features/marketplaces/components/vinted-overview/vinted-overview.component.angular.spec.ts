@@ -1,3 +1,4 @@
+import { VintedAccountHeaderComponent } from '../vinted-account-header/vinted-account-header.component';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -68,21 +69,19 @@ describe('VintedOverviewComponent', () => {
     available_cents: available,
     pending_cents: pending,
     currency: 'EUR',
-    has_bank_account: true,
+    payout_allowed: true,
     observed_at: '2026-12-04T10:00:00.000Z',
   });
   let walletRows: unknown[] = [];
-  const walletQuery = {
-    select: () => walletQuery,
-    in: () => walletQuery,
-    then: (resolve: (value: unknown) => unknown) =>
-      Promise.resolve({ data: walletRows, error: null }).then(resolve),
-  };
-  const supabase = { client: { from: () => walletQuery } };
+  const supabase = { client: { rpc: async () => ({ data: walletRows, error: null }) } };
   const selectedConnection = signal({ ...scope, displayName: 'Konto A' });
 
   beforeAll(async () => {
     resetBindings = await prepareMarketplaceRendering([
+      {
+        type: VintedAccountHeaderComponent,
+        path: 'src/app/features/marketplaces/components/vinted-account-header/vinted-account-header.component.ts',
+      },
       { type: BadgeComponent, path: 'src/app/shared/components/badge/badge.component.ts' },
       { type: ButtonComponent, path: 'src/app/shared/components/button/button.component.ts' },
       { type: CardComponent, path: 'src/app/shared/components/card/card.component.ts' },
@@ -147,6 +146,7 @@ describe('VintedOverviewComponent', () => {
             canManage: signal(true),
             connections,
             selectedConnection,
+            selectionVersion: signal(0),
             vintedListFirstPages: new VintedListFirstPages(),
             observeCombinedImports: () => () => undefined,
           },
@@ -178,8 +178,36 @@ describe('VintedOverviewComponent', () => {
       }),
     );
     walletRows = [wallet(scope.connectionId, 1250, 11500)];
-    await settle();
-    const element = fixture.nativeElement as HTMLElement;
+    const header = TestBed.createComponent(VintedAccountHeaderComponent);
+    header.componentRef.setInput('canManageAccount', true);
+    header.componentRef.setInput('account', { ...accountList()[0], externalAccountId: '1234' });
+    header.componentRef.setInput('profile', accountSnapshot()?.profile);
+    header.detectChanges();
+    await vi.waitFor(() => {
+      header.detectChanges();
+      expect(header.nativeElement.querySelector('[data-wallet-available]')?.textContent).toMatch(
+        /12[.,]50/,
+      );
+    });
+    header.detectChanges();
+    const element = header.nativeElement as HTMLElement;
+    expect(element.querySelector('a[href="https://www.vinted.de/member/1234"]')).not.toBeNull();
+    expect(element.querySelector('button[aria-label="Profilbild ändern"]')).not.toBeNull();
+    expect(element.querySelector('[data-wallet-payout]')).not.toBeNull();
+    header.componentRef.setInput('canManageAccount', false);
+    header.detectChanges();
+    expect(element.querySelector('[data-wallet-available]')?.textContent).toMatch(/12[.,]50/);
+    expect(element.querySelector('[data-wallet-pending]')?.textContent).toMatch(/115[.,]00/);
+    expect(element.querySelector('[data-wallet-payout]')).toBeNull();
+    expect(element.querySelector('app-vinted-profile-editor')).toBeNull();
+    expect(element.querySelector('button[aria-label="Profilbild ändern"]')).toBeNull();
+    header.componentRef.setInput('canManageAccount', true);
+    header.componentRef.setInput('account', { ...accountList()[0], accountBanned: true });
+    header.detectChanges();
+    expect(element.querySelector('app-vinted-profile-editor')).toBeNull();
+    header.componentRef.setInput('account', { ...accountList()[0], executionMode: 'local' });
+    header.detectChanges();
+    expect(element.querySelector('button[aria-label="Profilbild ändern"]')).toBeNull();
     expect(element.querySelector('[data-wallet-available]')?.textContent).toMatch(/12[.,]50/);
     expect(element.querySelector('[data-wallet-pending]')?.textContent).toMatch(/115[.,]00/);
     expect(element.querySelector('[data-wallet-total-available]')).toBeNull();
@@ -197,19 +225,12 @@ describe('VintedOverviewComponent', () => {
     expect(element.querySelectorAll('[data-vinted-wallet]')).toHaveLength(2);
     expect(element.querySelector('[data-wallet-total-available]')?.textContent).toMatch(/12[.,]50/);
     expect(element.querySelector('[data-wallet-total-pending]')?.textContent).toMatch(/164[.,]99/);
-    // Auszahlen nur dort, wo Guthaben verfügbar ist; der Knopf öffnet die Cloud-Sitzung.
-    const payouts = element.querySelectorAll<HTMLAnchorElement>('[data-wallet-payout] a');
-    expect(payouts).toHaveLength(1);
-    expect(payouts[0]?.getAttribute('href')).toBe(
-      '/marketplaces/vinted/connect/connection-1?payout=1',
-    );
-    connections.set(
-      accountList().map((account) =>
-        account.connectionId === 'connection-1' ? { ...account, executionMode: 'local' } : account,
-      ),
-    );
-    await settle();
     expect(element.querySelector('[data-wallet-payout]')).toBeNull();
+    const cardLinks = element.querySelectorAll<HTMLAnchorElement>('[aria-label^="Kontoübersicht"]');
+    expect([...cardLinks].map((link) => link.getAttribute('href'))).toEqual([
+      '/marketplaces/vinted/overview?accountView=connection-1',
+      '/marketplaces/vinted/overview?accountView=connection-2',
+    ]);
     const results = await axe.run(element, { runOnly: ['wcag2a', 'wcag2aa'] });
     expect(results.violations).toEqual([]);
   });
@@ -235,7 +256,7 @@ describe('VintedOverviewComponent', () => {
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
     const values = () =>
-      [...element.querySelectorAll('[data-overview-total]')].map((node) =>
+      [...element.querySelectorAll('[data-overview-total] .metric-value')].map((node) =>
         node.textContent?.trim(),
       );
     expect(values()).toEqual(['–', '–', '–']);
@@ -262,7 +283,7 @@ describe('VintedOverviewComponent', () => {
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
     expect(
-      [...element.querySelectorAll('[data-overview-total]')].map((node) =>
+      [...element.querySelectorAll('[data-overview-total] .metric-value')].map((node) =>
         node.textContent?.trim(),
       ),
     ).toEqual(['0', '–', '–']);
@@ -275,7 +296,7 @@ describe('VintedOverviewComponent', () => {
     );
     fixture.detectChanges();
     expect(
-      [...element.querySelectorAll('[data-overview-total]')].map((node) =>
+      [...element.querySelectorAll('[data-overview-total] .metric-value')].map((node) =>
         node.textContent?.trim(),
       ),
     ).toEqual(['0', '1', '1']);
@@ -316,7 +337,7 @@ describe('VintedOverviewComponent', () => {
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
     expect(
-      [...element.querySelectorAll('[data-overview-total]')].map((node) =>
+      [...element.querySelectorAll('[data-overview-total] .metric-value')].map((node) =>
         node.textContent?.trim(),
       ),
     ).toEqual(['87', '23', '11']);
@@ -335,7 +356,7 @@ describe('VintedOverviewComponent', () => {
     expect(sale?.querySelector('[data-price]')?.textContent?.trim()).toBe('—');
     expect(sale?.textContent).toContain('Zeitpunkt unbekannt');
     expect(
-      [...element.querySelectorAll('[data-overview-total]')].map((node) =>
+      [...element.querySelectorAll('[data-overview-total] .metric-value')].map((node) =>
         node.textContent?.trim(),
       ),
     ).toEqual(['0', '0', '1']);
@@ -391,7 +412,7 @@ describe('VintedOverviewComponent', () => {
     expect(element.querySelector('[data-conversation-preview]')).toBeNull();
   });
 
-  it('zeigt einen echten Nullpreis und verlinkt das Profil', () => {
+  it('zeigt einen echten Nullpreis und öffnet den Inserateditor im gewählten Konto', () => {
     accountSnapshot.set(
       snapshot({
         profile: {
@@ -411,7 +432,19 @@ describe('VintedOverviewComponent', () => {
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
     expect(element.querySelector('[data-price]')?.textContent).toMatch(/0[.,]00/);
-    expect(element.querySelector('a[href="/marketplaces/vinted/profile"]')).not.toBeNull();
+    expect(
+      element.querySelector(
+        'a[href^="/marketplaces/vinted/listings/new?connectionId=connection-1"]',
+      ),
+    ).not.toBeNull();
+  });
+
+  it('zeigt am Seitenende keinen eigenen Beschreibungsbereich', () => {
+    accountSnapshot.set(
+      snapshot({ profile: { ...scope, bio: 'Mein Vintage-Shop', bioState: 'loaded' } }),
+    );
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('details')).toBeNull();
   });
 
   it('hält Vorschauen und Bereichslinks zugänglich', async () => {

@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { unsavedEntryGuard } from '../../shared/guards/unsaved-entry.guard';
+import { unsavedEntryGuard } from '../../core/guards/unsaved-entry.guard';
 
 export const SETTINGS_ROUTES: Routes = [
   {
@@ -8,6 +8,20 @@ export const SETTINGS_ROUTES: Routes = [
       import('./settings-shell/settings-shell.component').then((m) => m.SettingsShellComponent),
     children: [
       { path: '', redirectTo: 'account', pathMatch: 'full' },
+      {
+        path: 'subscription',
+        loadComponent: () =>
+          import('../subscriptions/subscription-settings.component').then(
+            (m) => m.SubscriptionSettingsComponent,
+          ),
+      },
+      {
+        path: 'legal',
+        loadComponent: () =>
+          import('./pages/legal-settings/legal-settings.component').then(
+            (m) => m.LegalSettingsComponent,
+          ),
+      },
       {
         path: 'ai-connections',
         loadComponent: () =>
@@ -25,17 +39,10 @@ export const SETTINGS_ROUTES: Routes = [
       {
         path: 'company',
         canDeactivate: [unsavedEntryGuard],
-        data: { workspaceContextLocked: false },
+        data: { unsavedEntryLocked: false },
         loadComponent: () =>
           import('./pages/company-settings/company-settings.component').then(
             (m) => m.CompanySettingsComponent,
-          ),
-      },
-      {
-        path: 'workspace',
-        loadComponent: () =>
-          import('./pages/workspace-settings/workspace-settings.component').then(
-            (m) => m.WorkspaceSettingsComponent,
           ),
       },
       {

@@ -18,6 +18,7 @@
   <!-- Main Content Area -->
   <div
     data-shell-content
+    class="motion-reduce:transition-none"
     [class]="
       viewportLocked()
         ? 'fb-mobile-content flex min-h-0 min-w-0 flex-1 flex-col overflow-clip bg-fb-bg md:ml-56'
@@ -29,9 +30,8 @@
       data-shell-header
       class="sticky top-0 z-30"
       [isSidebarOpen]="isSidebarOpen()"
-      [workspaceActionsBlocked]="workspaceActionsBlocked()"
+      [widescreenAvailable]="widescreenAvailable()"
       (toggleSidebar)="toggleSidebar()"
-      (openCreateWorkspace)="openCreateWorkspace()"
     ></app-header>
 
     <!-- Page Content Container -->
@@ -77,12 +77,4 @@
   <!-- Rueckfragen und Hinweise der ganzen Anwendung. Steht genau einmal hier;
        jede Stelle, die etwas fragen will, ruft den ConfirmDialogService. -->
   <app-confirm-dialog></app-confirm-dialog>
-
-  <!-- Workspace Modal -->
-  @if (isCreateWorkspaceModalOpen()) {
-    <app-workspace-modal
-      (closed)="closeCreateWorkspace()"
-      (created)="onWorkspaceCreated()"
-    ></app-workspace-modal>
-  }
 </div>

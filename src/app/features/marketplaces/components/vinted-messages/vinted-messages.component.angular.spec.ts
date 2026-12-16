@@ -8,13 +8,14 @@ import { prepareMarketplaceRendering } from '../../../../../../e2e/support/marke
 import { AuthService } from '../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
-import { ActionStatusIndicatorComponent } from '../../../../shared/components/action-status-indicator/action-status-indicator.component';
+import { ActionStatusIndicatorComponent } from '../action-status-indicator/action-status-indicator.component';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { ProductThumbnailComponent } from '../../../../shared/components/product-thumbnail/product-thumbnail.component';
-import { MarketplaceApiService } from '../../services/marketplace-api.service';
+import { MarketplaceApiError, MarketplaceApiService } from '../../services/marketplace-api.service';
 import { MarketplaceBrowserTestApiService } from '../../services/marketplace-browser-test-api.service';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
+import { VintedInboxUnreadCountStore } from '../../services/vinted-inbox-unread-count.store';
 import { createMarketplaceFixtures } from '../../testing/marketplace-fixtures';
 import { parseMarketplacePage, parseMarketplaceSnapshot } from '../../models/marketplace-response';
 import type { AccountScope } from '../../models/marketplace.models';
@@ -33,6 +34,8 @@ import { VintedOfferActionsComponent } from '../vinted-offer-actions/vinted-offe
 import { VintedShippingLabelStore } from '../../services/vinted-shipping-label.store';
 import { VintedShippingLabelActionsComponent } from '../vinted-shipping-label-actions/vinted-shipping-label-actions.component';
 import { VintedNegotiationApiService } from '../../services/vinted-negotiation-api.service';
+import { VintedConversationOfferApiService } from '../../services/vinted-conversation-offer-api.service';
+import type { ConversationOfferScope } from '../../models/vinted-conversation-offer';
 import { VintedNegotiationActionStore } from '../../services/vinted-negotiation-action.store';
 import { VintedChatPendingBubbleComponent } from '../vinted-chat-pending-bubble/vinted-chat-pending-bubble.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
@@ -40,6 +43,7 @@ import { NumberInputComponent } from '../../../../shared/components/number-input
 import { VintedLocalExtensionStore } from '../../services/vinted-local-extension.store';
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import { VintedMessagingStore } from '../../services/vinted-messaging.store';
+import { VintedAccountViewService } from '../../services/vinted-account-view.service';
 import { CustomSearchInputComponent } from '../../../../shared/components/custom-search-input/custom-search-input.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
@@ -119,6 +123,7 @@ let api: {
   listConnections: ReturnType<typeof vi.fn>;
   readSnapshot: ReturnType<typeof vi.fn>;
   readPage: ReturnType<typeof vi.fn>;
+  readVintedList: ReturnType<typeof vi.fn<MarketplaceApiService['readVintedList']>>;
   markConversationRead: ReturnType<typeof vi.fn>;
 };
 let store: MarketplaceAccountStore;
@@ -128,6 +133,7 @@ let local: {
   error: ReturnType<typeof signal<string | null>>;
   busy: ReturnType<typeof signal<boolean>>;
   messagesAllowed: ReturnType<typeof signal<boolean>>;
+  sellerOffersAvailable: ReturnType<typeof signal<boolean>>;
   inboxImported: ReturnType<typeof signal<null>>;
   hasValidBinding: ReturnType<typeof vi.fn<() => boolean>>;
   approveInbox: ReturnType<typeof vi.fn>;
@@ -137,6 +143,7 @@ let local: {
 let messaging: {
   canSend: ReturnType<typeof vi.fn<() => boolean>>;
   cloudSendAllowed: ReturnType<typeof signal<boolean>>;
+  localSendUpdateRequired: ReturnType<typeof signal<boolean>>;
   revokeCloudSend: ReturnType<typeof vi.fn>;
   messages: ReturnType<typeof signal<LocalQueuedMessage[]>>;
   busy: ReturnType<typeof signal<boolean>>;
@@ -149,6 +156,10 @@ let dialog: { frage: ReturnType<typeof vi.fn>; zeigeHinweis: ReturnType<typeof v
 beforeAll(async () => {
   registerLocaleData(localeDe, 'de');
   restore = await prepareMarketplaceRendering([
+    {
+      type: ActionStatusIndicatorComponent,
+      path: 'src/app/features/marketplaces/components/action-status-indicator/action-status-indicator.component.ts',
+    },
     {
       type: VintedActionOverviewComponent,
       path: 'src/app/features/marketplaces/components/vinted-action-overview/vinted-action-overview.component.ts',
@@ -171,7 +182,6 @@ beforeAll(async () => {
     },
     ...[
       [ButtonComponent, 'button'],
-      [ActionStatusIndicatorComponent, 'action-status-indicator'],
       [BadgeComponent, 'badge'],
       [CardComponent, 'card'],
       [ProductThumbnailComponent, 'product-thumbnail'],
@@ -200,12 +210,14 @@ beforeEach(() => {
     listConnections: vi.fn().mockResolvedValue({ canManage: true, connections: accounts }),
     readSnapshot: vi.fn().mockImplementation(async (scope: AccountScope) => snapshot(scope)),
     readPage: vi.fn().mockImplementation(async (scope: AccountScope) => messages(scope)),
+    readVintedList: vi.fn().mockResolvedValue({ ...emptyPage, filterCounts: {} }),
     markConversationRead: vi.fn().mockResolvedValue(true),
   };
   local = {
     error: signal<string | null>(null),
     busy: signal(false),
     messagesAllowed: signal(false),
+    sellerOffersAvailable: signal(false),
     inboxImported: signal(null),
     hasValidBinding: vi.fn().mockReturnValue(true),
     approveInbox: vi.fn().mockResolvedValue(undefined),
@@ -223,6 +235,7 @@ beforeEach(() => {
       );
     }),
     cloudSendAllowed: signal(false),
+    localSendUpdateRequired: signal(false),
     revokeCloudSend: vi.fn(),
     messages: signal([]),
     busy: signal(false),
@@ -255,6 +268,21 @@ beforeEach(() => {
       { provide: VintedLocalExtensionStore, useValue: local },
       { provide: VintedMessagingStore, useValue: messaging },
       { provide: VintedNegotiationApiService, useValue: { enqueue: vi.fn(), read: vi.fn() } },
+      {
+        provide: VintedConversationOfferApiService,
+        useValue: {
+          read: vi.fn().mockImplementation(async (scope: ConversationOfferScope) => ({
+            ...scope,
+            available: false,
+            canSend: false,
+            pending: false,
+            itemId: null,
+            originalPriceCents: null,
+            currency: null,
+          })),
+          enqueue: vi.fn(),
+        },
+      },
       { provide: ConfirmDialogService, useValue: dialog },
       {
         provide: ActivatedRoute,
@@ -309,6 +337,42 @@ function button(fixture: ComponentFixture<VintedMessagesComponent>, text: string
   return result;
 }
 describe('Freigabe aktueller Käuferangebote', () => {
+  it('zeigt Angebot senden im Artikelstreifen eines bestehenden Chats mit reiner Favoritennachricht', async () => {
+    api.readPage.mockImplementation(async (scope: AccountScope) =>
+      messages(scope, [
+        {
+          id: 'favorite-message',
+          direction: 'outbound',
+          messageType: 'text',
+          text: 'Danke für Deinen Favoriten!',
+          isAutomated: true,
+        },
+      ]),
+    );
+    vi.spyOn(TestBed.inject(VintedConversationOfferApiService), 'read').mockImplementation(
+      async (scope) => ({
+        ...scope,
+        available: true,
+        canSend: true,
+        pending: false,
+        itemId: '123',
+        originalPriceCents: 5000,
+        currency: 'EUR',
+      }),
+    );
+    messaging.cloudSendAllowed.set(true);
+    const fixture = await render();
+    const entry = store.snapshot()?.conversations.items[0];
+    if (!entry) throw new Error('Testgespräch fehlt');
+    await fixture.componentInstance.openConversation(entry);
+    await settle(fixture);
+    const offerButton = fixture.nativeElement.querySelector('[data-conversation-offer-open]');
+    expect(offerButton?.textContent).toContain('Angebot senden');
+    expect(offerButton?.closest('[data-conversation-item-row]')).not.toBeNull();
+    expect(offerButton?.closest('a')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-offer-actions]')).toBeNull();
+  });
+
   function offerComponent() {
     const scope = { workspaceId: accounts[0].workspaceId, connectionId: accounts[0].connectionId };
     const account = {
@@ -351,48 +415,50 @@ describe('Freigabe aktueller Käuferangebote', () => {
       transactionStatus: 'negotiating',
     });
     const transcript = signal<readonly MarketplaceEntry[]>([entry]);
-    Object.defineProperty(component, 'conversation', { value: conversation });
-    Object.defineProperty(component, 'transcript', { value: transcript });
-    Object.defineProperty(component, 'context', { value: () => 'context' });
-    Object.defineProperty(component, 'isRefreshingConversation', { value: () => false });
-    Object.defineProperty(component, 'conversationReadError', { value: () => null });
+    Object.defineProperty(component.chat, 'conversation', { value: conversation });
+    Object.defineProperty(component.chat, 'transcript', { value: transcript });
+    Object.defineProperty(component.chat, 'context', { value: () => 'context' });
+    Object.defineProperty(component.chat, 'isRefreshingConversation', { value: () => false });
+    Object.defineProperty(component.chat, 'conversationReadError', { value: () => null });
     return { component, entry, transcript, conversation };
   }
   it('erlaubt ein zeitlich altes, aber weiterhin aktuelles belegtes Angebot', () => {
     const { component, entry } = offerComponent();
-    expect(component.canActOnOffer(entry)).toBe(true);
+    expect(component.presentation.canActOnOffer(entry)).toBe(true);
     messaging.cloudSendAllowed.set(false);
-    expect(component.canActOnOffer(entry)).toBe(false);
+    expect(component.presentation.canActOnOffer(entry)).toBe(false);
   });
   it('zeigt eine beauftragte Annahme als eigene Kachel, bis Vinted den neuen Angebotsstand liefert', () => {
     const { component, entry } = offerComponent();
     const actions = TestBed.inject(VintedNegotiationActionStore);
-    expect(component.offerActionTile(entry)).toBeNull();
+    expect(component.presentation.offerActionTile(entry)).toBeNull();
     actions.record(actions.key(entry), { id: 'job-1', state: 'queued' }, 'accept');
-    expect(component.offerActionTile(entry)).toMatchObject({
+    expect(component.presentation.offerActionTile(entry)).toMatchObject({
       title: 'Angebot annehmen',
       detail: '20,00 €',
       statusLabel: 'Preis wird angenommen',
       pending: true,
     });
     actions.record(actions.key(entry), { id: 'job-1', state: 'failed' });
-    expect(component.offerActionTile(entry)).toMatchObject({
+    expect(component.presentation.offerActionTile(entry)).toMatchObject({
       statusLabel: 'Fehlgeschlagen',
       statusTone: 'critical',
       pending: false,
     });
     actions.record(actions.key(entry), { id: 'job-1', state: 'sent' });
-    expect(component.offerActionTile(entry)).toMatchObject({
+    expect(component.presentation.offerActionTile(entry)).toMatchObject({
       statusLabel: 'Angebot angenommen',
       pending: false,
     });
-    expect(component.offerActionTile({ ...entry, offerStatus: 'accepted' })).toBeNull();
+    expect(
+      component.presentation.offerActionTile({ ...entry, offerStatus: 'accepted' }),
+    ).toBeNull();
   });
   it('sperrt überholte, unvollständige und fremde Angebote', () => {
     const { component, entry, transcript } = offerComponent();
-    expect(component.canActOnOffer({ ...entry, negotiationOffer: null })).toBe(false);
-    expect(component.canActOnOffer({ ...entry, connectionId: 'foreign' })).toBe(false);
-    expect(component.canActOnOffer({ ...entry, offerStatus: 'accepted' })).toBe(false);
+    expect(component.presentation.canActOnOffer({ ...entry, negotiationOffer: null })).toBe(false);
+    expect(component.presentation.canActOnOffer({ ...entry, connectionId: 'foreign' })).toBe(false);
+    expect(component.presentation.canActOnOffer({ ...entry, offerStatus: 'accepted' })).toBe(false);
     transcript.set([
       entry,
       {
@@ -404,14 +470,14 @@ describe('Freigabe aktueller Käuferangebote', () => {
         negotiationOffer: null,
       },
     ]);
-    expect(component.canActOnOffer(entry)).toBe(false);
+    expect(component.presentation.canActOnOffer(entry)).toBe(false);
   });
   it('sperrt falsche Artikel und abgeschlossene Gespräche', () => {
     const { component, entry, conversation } = offerComponent();
     conversation.update((current) => ({ ...current, itemId: 'foreign' }));
-    expect(component.canActOnOffer(entry)).toBe(false);
+    expect(component.presentation.canActOnOffer(entry)).toBe(false);
     conversation.update((current) => ({ ...current, itemId: '789', transactionStatus: 'sold' }));
-    expect(component.canActOnOffer(entry)).toBe(false);
+    expect(component.presentation.canActOnOffer(entry)).toBe(false);
   });
   it('sperrt Angebote auch mit einem ausgeblendeten bestätigten Kaufbeleg', () => {
     const { component, entry, transcript } = offerComponent();
@@ -425,8 +491,10 @@ describe('Freigabe aktueller Käuferangebote', () => {
         negotiationEvent: { id: '71', transactionId: '71', type: 'purchased', confirmed: true },
       },
     ]);
-    expect(component.canActOnOffer(entry)).toBe(false);
-    expect(component.datedTranscript().some((row) => row.entry.id === 'purchase')).toBe(false);
+    expect(component.presentation.canActOnOffer(entry)).toBe(false);
+    expect(
+      component.presentation.datedTranscript().some((row) => row.entry.id === 'purchase'),
+    ).toBe(false);
   });
 });
 describe('Vollständiges Laden eines Gesprächs', () => {
@@ -675,7 +743,7 @@ describe('Vollständiges Laden eines Gesprächs', () => {
       'Danke für Deinen Kauf',
     );
     expect(
-      fixture.componentInstance.transcript().find((entry) => entry.id === 'purchase')
+      fixture.componentInstance.chat.transcript().find((entry) => entry.id === 'purchase')
         ?.negotiationEvent?.confirmed,
     ).toBe(true);
   });
@@ -1007,7 +1075,7 @@ describe('Vollständiges Laden eines Gesprächs', () => {
     await settle(fixture);
     const strip = fixture.nativeElement.querySelector('[data-conversation-item]');
     expect(strip?.textContent).toContain('Seidenschal');
-    expect(fixture.componentInstance.conversation()).toMatchObject({
+    expect(fixture.componentInstance.chat.conversation()).toMatchObject({
       itemPrice: 58,
       itemCurrency: 'EUR',
       lastActiveAt: '2026-10-05T10:00:00Z',
@@ -1177,6 +1245,71 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
     expect(imageOnly.textContent).not.toContain('Message');
     expect(fixture.nativeElement.textContent).toContain('Hier das Bild');
   });
+  it('findet ungelesene Gespräche jenseits der ersten Seite im ausgewählten Konto', async () => {
+    api.readSnapshot.mockImplementation(async (scope: AccountScope) => ({
+      ...snapshot(scope),
+      conversations: {
+        items: [{ ...snapshot(scope).conversations.items[0], unread: false }],
+        total: 51,
+        nextCursor: 'page-2',
+      },
+    }));
+    const unread = { ...snapshot(accounts[0]).conversations.items[0], id: 'later' };
+    api.readVintedList.mockResolvedValue({
+      items: [unread],
+      total: 1,
+      nextCursor: null,
+      filterCounts: { unread: 1 },
+    });
+    const fixture = await render();
+    TestBed.inject(VintedInboxUnreadCountStore).publish(1);
+    const component = fixture.componentInstance;
+    expect(component.filterOptions().find((option) => option.value === 'unread')?.label).toBe(
+      'Ungelesen (1)',
+    );
+    component.conversationFilter.set('unread');
+    await settle(fixture);
+    expect(api.readVintedList).toHaveBeenCalledWith(
+      expect.objectContaining({
+        connectionId: accounts[0].connectionId,
+        kind: 'conversation',
+        filter: 'unread',
+      }),
+    );
+    expect(component.visibleConversations()).toEqual([unread]);
+    component.conversationFilter.set('all');
+    await settle(fixture);
+    expect(component.conversationPage()?.nextCursor).toBe('page-2');
+  });
+
+  it('zeigt die gespeicherte Version sofort als gelesen und nimmt eine abgelehnte Markierung zurück', async () => {
+    const entry = { ...snapshot(accounts[0]).conversations.items[0], readVersion: 'a'.repeat(32) };
+    api.readSnapshot.mockResolvedValue({
+      ...snapshot(accounts[0]),
+      conversations: { ...emptyPage, total: 1, items: [entry] },
+    });
+    let finish!: (marked: boolean) => void;
+    api.markConversationRead.mockReturnValue(new Promise<boolean>((resolve) => (finish = resolve)));
+    const fixture = await render();
+    const component = fixture.componentInstance;
+    const opening = component.openConversation(entry);
+    expect(component.chat.conversation()?.unread).toBe(false);
+    expect(api.markConversationRead).not.toHaveBeenCalled();
+    await settle(fixture);
+    expect(api.markConversationRead).toHaveBeenCalledWith(
+      { workspaceId: entry.workspaceId, connectionId: entry.connectionId },
+      entry.id,
+      entry.readVersion,
+      undefined,
+    );
+    expect(component.visibleConversations()[0].unread).toBe(false);
+    expect(component.chat.conversation()?.unread).toBe(false);
+    finish(false);
+    await opening;
+    expect(component.visibleConversations()[0].unread).toBe(true);
+    expect(component.chat.conversation()?.unread).toBe(true);
+  });
+
   it('sucht in echten Gesprächsdaten und filtert ungelesene Gespräche', async () => {
     const fixture = await render();
     fixture.componentInstance.search.set('Schal');
@@ -1201,19 +1334,19 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
       'conversation-1',
       expect.any(Function),
     );
-    fixture.componentInstance.composer.controls.text.setValue('Hallo!');
+    fixture.componentInstance.outbox.composer.controls.text.setValue('Hallo!');
     messaging.send.mockResolvedValue(false);
-    await fixture.componentInstance.sendMessage();
-    expect(fixture.componentInstance.composer.controls.text.value).toBe('Hallo!');
+    await fixture.componentInstance.outbox.sendMessage();
+    expect(fixture.componentInstance.outbox.composer.controls.text.value).toBe('Hallo!');
     messaging.send.mockResolvedValue(true);
-    await fixture.componentInstance.sendMessage();
+    await fixture.componentInstance.outbox.sendMessage();
     expect(messaging.send).toHaveBeenLastCalledWith(
       { workspaceId: accounts[0].workspaceId, connectionId: accounts[0].connectionId },
       'conversation-1',
       'Hallo!',
       null,
     );
-    expect(fixture.componentInstance.composer.controls.text.value).toBe('');
+    expect(fixture.componentInstance.outbox.composer.controls.text.value).toBe('');
   });
   it('kennzeichnet einen unklaren Versand und verlangt vor der Wiederholung eine Bestätigung', async () => {
     api.listConnections.mockResolvedValue({
@@ -1396,7 +1529,7 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
       queued('third', 'Danke'),
     ]);
     await settle(fixture);
-    expect(fixture.componentInstance.queuedMessages().map((message) => message.id)).toEqual([
+    expect(fixture.componentInstance.outbox.queuedMessages().map((message) => message.id)).toEqual([
       'second',
       'third',
     ]);
@@ -1440,7 +1573,7 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
       attachment: null,
     };
     messaging.messages.set([queued]);
-    await fixture.componentInstance.retryMessage(queued);
+    await fixture.componentInstance.outbox.retryMessage(queued);
     expect(local.openInboxConversation).toHaveBeenCalledTimes(2);
     expect(dialog.zeigeHinweis).toHaveBeenCalledOnce();
     expect(dialog.frage).not.toHaveBeenCalled();
@@ -1462,10 +1595,10 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
     const input = document.createElement('input');
     input.type = 'file';
     Object.defineProperty(input, 'files', { value: [file] });
-    await fixture.componentInstance.selectAttachment({ target: input } as unknown as Event);
+    await fixture.componentInstance.outbox.selectAttachment({ target: input } as unknown as Event);
     await settle(fixture);
-    expect([...(fixture.componentInstance.attachment()?.name ?? '')]).toHaveLength(120);
-    expect(fixture.componentInstance.attachment()?.name).toMatch(/\.png$/u);
+    expect([...(fixture.componentInstance.outbox.attachment()?.name ?? '')]).toHaveLength(120);
+    expect(fixture.componentInstance.outbox.attachment()?.name).toMatch(/\.png$/u);
     expect(
       fixture.nativeElement.querySelector('img[alt="Bildvorschau vor dem Senden"]'),
     ).not.toBeNull();
@@ -1473,12 +1606,12 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
   });
   it('weist überlange Texte ab und verwirft Entwürfe bei Kontowechsel', async () => {
     const fixture = await render();
-    fixture.componentInstance.composer.controls.text.setValue('x'.repeat(5001));
-    await fixture.componentInstance.sendMessage();
+    fixture.componentInstance.outbox.composer.controls.text.setValue('x'.repeat(5001));
+    await fixture.componentInstance.outbox.sendMessage();
     expect(messaging.send).not.toHaveBeenCalled();
     await store.selectConnection(accounts[1].connectionId);
     await settle(fixture);
-    expect(fixture.componentInstance.composer.controls.text.value).toBe('');
+    expect(fixture.componentInstance.outbox.composer.controls.text.value).toBe('');
   });
   it('verkleinert nur PNG/JPEG und übernimmt kein Bild nach einem Kontowechsel', async () => {
     const fixture = await render();
@@ -1488,8 +1621,8 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
       configurable: true,
       value: [new File(['file'], 'image.gif', { type: 'image/gif' })],
     });
-    await fixture.componentInstance.selectAttachment({ target: input } as unknown as Event);
-    expect(fixture.componentInstance.composerError()).toContain('PNG');
+    await fixture.componentInstance.outbox.selectAttachment({ target: input } as unknown as Event);
+    expect(fixture.componentInstance.outbox.composerError()).toContain('PNG');
     expect(imageCompression).not.toHaveBeenCalled();
     let complete: ((file: File) => void) | undefined;
     vi.mocked(imageCompression).mockReturnValue(
@@ -1503,14 +1636,14 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
     Object.defineProperty(input, 'files', {
       value: [new File(['file'], 'image.png', { type: 'image/png' })],
     });
-    const preparation = fixture.componentInstance.selectAttachment({
+    const preparation = fixture.componentInstance.outbox.selectAttachment({
       target: input,
     } as unknown as Event);
     await store.selectConnection(accounts[1].connectionId);
     await settle(fixture);
     complete?.(new File(['small'], 'image.png', { type: 'image/png' }));
     await preparation;
-    expect(fixture.componentInstance.attachment()).toBeNull();
+    expect(fixture.componentInstance.outbox.attachment()).toBeNull();
     expect(imageCompression).toHaveBeenCalledWith(
       expect.any(File),
       expect.objectContaining({ maxSizeMB: 0.25, maxWidthOrHeight: 1600 }),
@@ -1713,8 +1846,8 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
     button(fixture, 'Anfrage zum Schal').click();
     await settle(fixture);
     expect(fixture.nativeElement.querySelector('[data-message-composer]')).not.toBeNull();
-    fixture.componentInstance.composer.controls.text.setValue('Cloudtest');
-    await fixture.componentInstance.sendMessage();
+    fixture.componentInstance.outbox.composer.controls.text.setValue('Cloudtest');
+    await fixture.componentInstance.outbox.sendMessage();
     expect(messaging.send).toHaveBeenLastCalledWith(
       { workspaceId: accounts[0].workspaceId, connectionId: accounts[0].connectionId },
       'conversation-1',
@@ -1773,6 +1906,97 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
     await settle(fixture);
     expect(fixture.nativeElement.textContent).toContain('nicht verfügbar');
     expect(store.selectedConnection()?.connectionId).toBe(accounts[1].connectionId);
+  });
+  it('erholt die Liste unter Alle Konten nach einem Gesprächsdirektlink ohne erneuten Klick', async () => {
+    const accountView = TestBed.inject(VintedAccountViewService);
+    const storageKey = `flipbase:vinted:all-accounts:${JSON.stringify(['user-a', accounts[0].workspaceId])}`;
+    const previousSelection = localStorage.getItem(storageKey);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      accountView.selectAccountView(true);
+      const target = {
+        ...snapshot(accounts[1]).conversations.items[0],
+        readVersion: 'a'.repeat(32),
+        detailCheckedAt: detailResult.observedAt,
+      };
+      const other = {
+        ...snapshot(accounts[0]).conversations.items[0],
+        title: 'Weiteres Gespräch von Konto A',
+      };
+      api.readSnapshot.mockImplementation(async (scope: AccountScope) => ({
+        ...snapshot(scope),
+        conversations: emptyPage,
+      }));
+      api.readPage.mockImplementation(async (scope: AccountScope) =>
+        messages(scope, [
+          {
+            id: 'offer-from-notification',
+            messageType: 'offer_request_message',
+            direction: 'inbound',
+            title: 'Preisvorschlag',
+            text: '23,39 €',
+            priceLabel: '23,39 €',
+            offerStatus: 'pending',
+          },
+        ]),
+      );
+      let listAttempts = 0;
+      api.readVintedList.mockImplementation(async (request) => {
+        if (request.connectionId === accounts[1].connectionId && request.entryId === target.id)
+          return { items: [target], total: 1, nextCursor: null, filterCounts: {} };
+        if (++listAttempts <= 2)
+          throw new MarketplaceApiError('request_failed', { code: 'PGRST003', status: 504 });
+        return { items: [target, other], total: 2, nextCursor: null, filterCounts: {} };
+      });
+      let finishRead!: (observedAt: string) => void;
+      vi.mocked(store.refreshCloudConversation).mockRestore();
+      browserApi.readConversation.mockImplementation(
+        () => new Promise<string>((resolve) => (finishRead = resolve)),
+      );
+      params.next(
+        convertToParamMap({
+          connectionId: accounts[1].connectionId,
+          conversationId: target.id,
+        }),
+      );
+      const fixture = await render();
+      await settle(fixture);
+      await settle(fixture);
+      expect(store.selectedConnection()?.connectionId).toBe(accounts[1].connectionId);
+      expect(store.selectedConversationId()).toBe(target.id);
+      expect(accountView.showAllAccounts()).toBe(true);
+      expect(fixture.nativeElement.querySelector('[role="log"]')?.textContent).toContain('23,39 €');
+      expect(fixture.componentInstance.visibleConversations()).toHaveLength(1);
+
+      finishRead(detailResult.observedAt);
+      await settle(fixture);
+      await settle(fixture);
+      expect(
+        fixture.nativeElement.querySelector('[data-conversation-sync]')?.textContent,
+      ).toContain('Synchronisiert');
+      expect(listAttempts).toBe(2);
+
+      // Nach dem vorübergehenden Lesefehler findet die Ansicht selbst zurück zur vollständigen Liste.
+      await vi.advanceTimersByTimeAsync(2_000);
+      await settle(fixture);
+      expect(fixture.componentInstance.accountList.error()).toBeNull();
+      expect(fixture.componentInstance.visibleConversations()).toHaveLength(2);
+      expect(fixture.nativeElement.textContent).toContain('Weiteres Gespräch von Konto A');
+      expect(fixture.nativeElement.textContent).not.toContain(
+        'Die Vinted-Daten konnten nicht geladen werden.',
+      );
+      expect(store.selectedConnection()?.connectionId).toBe(accounts[1].connectionId);
+      expect(store.selectedConversationId()).toBe(target.id);
+      expect(accountView.showAllAccounts()).toBe(true);
+      expect(
+        fixture.nativeElement.querySelector('[data-conversation-sync]')?.textContent,
+      ).toContain('Synchronisiert');
+    } finally {
+      TestBed.resetTestingModule();
+      if (previousSelection === null) localStorage.removeItem(storageKey);
+      else localStorage.setItem(storageKey, previousSelection);
+      vi.useRealTimers();
+    }
   });
   it('scrollt bei einem Direktlink die gewählte Zeile in der Gesprächsliste sichtbar', async () => {
     const scrolled: string[] = [];

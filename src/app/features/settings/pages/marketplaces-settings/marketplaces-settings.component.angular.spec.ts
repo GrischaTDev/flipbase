@@ -3,13 +3,13 @@ import '@angular/compiler';
 import { Component, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { glob, readFile } from 'node:fs/promises';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MarketplaceSettingsService } from '../../../../core/services/marketplace-settings.service';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { MarketplacePlatformPickerComponent } from '../../../../shared/components/marketplace-platform-picker/marketplace-platform-picker.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { MarketplacesSettingsComponent } from './marketplaces-settings.component';
+import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 
 class MockPageComponent {}
 Component({ selector: 'app-mock-page', template: '' })(MockPageComponent);
@@ -34,13 +34,7 @@ function registerSignalInputs(component: unknown, inputNames: readonly string[])
 
 describe('MarketplacesSettingsComponent', () => {
   beforeAll(async () => {
-    await ɵresolveComponentResources(async (url) => {
-      const fileName = url.replace(/^\.\//, '');
-      const matches: string[] = [];
-      for await (const match of glob(`src/app/**/${fileName}`)) matches.push(match);
-      if (matches.length !== 1) throw new Error(`Test-Ressource nicht eindeutig: ${url}`);
-      return readFile(matches[0], 'utf8');
-    });
+    await ɵresolveComponentResources(readTestComponentResource);
 
     registerSignalInputs(MarketplacesSettingsComponent, ['showAccountManagement']);
     registerSignalInputs(CardComponent, ['padding']);
@@ -55,7 +49,14 @@ describe('MarketplacesSettingsComponent', () => {
       MarketplacePlatformPickerComponent as unknown as { ɵcmp: AngularInputMetadata }
     ).ɵcmp;
     pickerMetadata.outputs = { ...pickerMetadata.outputs, platformSelected: 'platformSelected' };
-    registerSignalInputs(ButtonComponent, ['size', 'icon', 'link', 'variant', 'wrapLabel']);
+    registerSignalInputs(ButtonComponent, [
+      'size',
+      'icon',
+      'link',
+      'variant',
+      'wrapLabel',
+      'density',
+    ]);
   });
 
   beforeEach(async () => {

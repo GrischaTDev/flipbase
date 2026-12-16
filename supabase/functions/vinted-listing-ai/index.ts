@@ -1,7 +1,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.112.3';
+import { listAiSystemPrompts, loadAiSystemPrompts } from '../_shared/ai-system-prompts.ts';
 import { readLimitedJsonBody } from '../_shared/limited-request-body.ts';
 import {
-  betaMonthlyCredits,
+  monthlyListingCreditSummary,
   listingAiPrices,
   listingTextModel,
   ListingCreditError,
@@ -59,17 +60,76 @@ Deno.serve(async (request) => {
     } catch {
       return reply({ error: 'invalid_input' }, 400);
     }
+    if (body?.action === 'system_prompts') {
+      // Standardtexte und Betreiberfassungen für den Admin-Reiter „Systemprompts“.
+      const operator = await user.rpc('is_platform_operator');
+      if (operator.error) throw operator.error;
+      if (operator.data !== true) return reply({ error: 'forbidden' }, 403);
+      const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+        auth: { persistSession: false },
+      });
+      return reply({ prompts: await listAiSystemPrompts(admin) });
+    }
+    if (body?.action === 'credit_summary' && body.workspaceId === undefined) {
+      const operator = await user.rpc('is_platform_operator');
+      if (operator.error) throw operator.error;
+      if (operator.data === true) {
+        const { data: usage, error } = await user.rpc('listing_ai_month_usage');
+        if (error || !usage) throw new Error('KI-Verbrauch fehlt');
+        return reply({ used: usage.used, limit: null });
+      }
+
+      const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+        auth: { persistSession: false },
+      });
+      // Das Guthaben gehört zum Abo des angemeldeten Nutzers. Die Konto-ID stammt nur aus seiner Inhaberrolle.
+      const owner = await admin
+        .from('workspace_members')
+        .select('workspace_id')
+        .eq('user_id', actor.id)
+        .eq('role', 'owner')
+        .limit(1)
+        .maybeSingle();
+      if (owner.error) throw owner.error;
+      const { data: balance, error } = await admin.rpc('account_beta_credit_balance', {
+        p_actor: actor.id,
+        p_workspace: owner.data?.workspace_id ?? null,
+      });
+      if (error || !balance) throw new Error('KI-Guthaben fehlt');
+      return reply(monthlyListingCreditSummary(balance));
+    }
     if (!body || typeof body.workspaceId !== 'string' || !uuid.test(body.workspaceId))
       return reply({ error: 'invalid_input' }, 400);
-    const permission = await user.rpc('marketplace_can_manage', {
+    const permission = await user.rpc('team_can_sell', {
       p_workspace_id: body.workspaceId,
     });
     if (permission.error) return reply({ error: 'authorization_unavailable' }, 503);
     if (permission.data !== true) return reply({ error: 'forbidden' }, 403);
-    if (body.action === 'usage') {
-      const { data, error } = await user.rpc('listing_ai_month_usage');
-      if (error) throw error;
-      return reply({ ...data, limit: betaMonthlyCredits(), prices: listingAiPrices });
+    const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+      auth: { persistSession: false },
+    });
+    if (body.action === 'usage' || body.action === 'credit_summary') {
+      const { data: balance, error } = await admin.rpc('team_credit_balance', {
+        p_actor: actor.id,
+        p_workspace_id: body.workspaceId,
+      });
+      if (error || !balance) throw new Error('KI-Guthaben fehlt');
+      const summary = monthlyListingCreditSummary(balance);
+      const usage = balance.isOwner ? await user.rpc('listing_ai_month_usage') : null;
+      if (usage?.error) throw usage.error;
+      if (body.action === 'credit_summary')
+        return reply(
+          balance.unlimited ? { used: usage?.data?.used ?? summary.used, limit: null } : summary,
+        );
+      return reply({
+        estimatedUsd: 0,
+        unknown: 0,
+        recent: [],
+        ...usage?.data,
+        ...summary,
+        unlimited: balance.unlimited,
+        prices: listingAiPrices,
+      });
     }
     const id = body.requestId;
     if (typeof id !== 'string' || !uuid.test(id)) return reply({ error: 'invalid_input' }, 400);
@@ -81,21 +141,19 @@ Deno.serve(async (request) => {
     }
     const key = Deno.env.get('OPENAI_API_KEY')?.trim();
     if (!key) return reply({ error: 'not_configured' }, 503);
-    const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
-      auth: { persistSession: false },
-    });
     await reserveListingCredits(
       admin,
       id,
       actor.id,
       body.workspaceId,
-      input.mode,
+      input.creditOperation,
       listingTextModel,
     );
+    const prompts = await loadAiSystemPrompts(admin);
     const response = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify(listingSuggestionRequest(input)),
+      body: JSON.stringify(listingSuggestionRequest(input, prompts)),
       signal: AbortSignal.timeout(60000),
       redirect: 'error',
     });

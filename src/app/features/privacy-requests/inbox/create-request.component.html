@@ -1,0 +1,35 @@
+<app-modal-shell size="md" title="Neue Datenschutzanfrage" (closed)="!busy() && closed.emit()">
+  <form [formGroup]="form" id="privacy-create" (ngSubmit)="submit()">
+    <fieldset class="grid min-w-0 gap-4" [disabled]="busy()">
+      <app-custom-select
+        formControlName="kind"
+        label="Anliegen"
+        ariaLabel="Anliegen"
+        [required]="true"
+        [options]="kinds"
+      />
+      <app-text-field
+        formControlName="body"
+        [required]="true"
+        label="Deine Anfrage"
+        [maxLength]="2000"
+        [multiline]="6"
+        helpText="10 bis 2.000 Zeichen"
+      />
+    </fieldset>
+  </form>
+  <div modal-footer class="flex flex-wrap justify-end gap-2">
+    <app-button [disabled]="busy()" (clicked)="closed.emit()">Abbrechen</app-button>
+    <div class="w-36">
+      <app-button
+        [fullWidth]="true"
+        type="submit"
+        formId="privacy-create"
+        variant="primary"
+        [loading]="busy()"
+        [disabled]="disabled"
+        >Anfrage senden</app-button
+      >
+    </div>
+  </div>
+</app-modal-shell>

@@ -1,0 +1,21 @@
+<app-button
+  class="sm:w-auto"
+  variant="secondary"
+  size="touch"
+  [fullWidth]="true"
+  [icon]="backIcon"
+  (clicked)="backRequested.emit()"
+  >Zurück</app-button
+>
+<app-button
+  class="sm:w-auto"
+  variant="primary"
+  size="touch"
+  [fullWidth]="true"
+  [wrapLabel]="true"
+  [icon]="printIcon"
+  [disabled]="printDisabled()"
+  (clicked)="printRequested.emit()"
+  >Drucken / als PDF speichern</app-button
+>
+<ng-content />

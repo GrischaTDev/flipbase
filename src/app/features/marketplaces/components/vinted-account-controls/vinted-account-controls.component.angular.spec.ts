@@ -23,7 +23,6 @@ import { createMarketplaceFixtures } from '../../testing/marketplace-fixtures';
 import { VintedFavoriteSettingsComponent } from '../vinted-favorite-settings/vinted-favorite-settings.component';
 import { VintedMessageSettingsComponent } from '../vinted-message-settings/vinted-message-settings.component';
 import { VintedSyncScheduleComponent } from '../vinted-sync-schedule/vinted-sync-schedule.component';
-import { VintedMessageSendSettingsComponent } from '../vinted-message-send-settings/vinted-message-send-settings.component';
 import { VintedAccountControlsComponent } from './vinted-account-controls.component';
 
 const account = { ...createMarketplaceFixtures().connections[0], executionMode: 'local' as const };
@@ -40,10 +39,6 @@ const scheduleApi = {
 
 beforeAll(async () => {
   restore = await prepareMarketplaceRendering([
-    {
-      type: VintedMessageSendSettingsComponent,
-      path: 'src/app/features/marketplaces/components/vinted-message-send-settings/vinted-message-send-settings.component.ts',
-    },
     {
       type: VintedAccountControlsComponent,
       path: 'src/app/features/marketplaces/components/vinted-account-controls/vinted-account-controls.component.ts',
@@ -169,6 +164,26 @@ describe('Benachrichtigungseinstellungen bei lokalen Vinted-Konten', () => {
     expect(row.querySelector('[role="combobox"]')).not.toBeNull();
     expect(row.querySelectorAll('button[aria-label="Vinted-Kontoeinstellungen"]')).toHaveLength(1);
   });
+  it('zeigt als Chips nur Kontoauswahl, Aktualisieren und Einstellungen ohne Status-Badge', async () => {
+    const fixture = await render();
+    fixture.componentRef.setInput('appearance', 'chips');
+    fixture.componentRef.setInput('runtimeStatus', {
+      label: 'Erweiterung verbunden',
+      tone: 'success',
+    });
+    await settle(fixture);
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.classList).toContain('contents');
+    expect(host.querySelector('[data-account-controls]')).toBeNull();
+    expect(host.querySelector('app-badge')).toBeNull();
+    expect(host.querySelector('[data-account-chip] .fb-select-chip')).not.toBeNull();
+    expect(host.querySelector('button[aria-label="Kontodaten aktualisieren"]')).not.toBeNull();
+    settingsButton(fixture)?.click();
+    await settle(fixture);
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+      'Vinted-Kontoeinstellungen',
+    );
+  });
   it('zeigt Cloudpause links in der Kontrollzeile und gibt Abrufgründe separat weiter', async () => {
     scheduleApi.read.mockResolvedValue({
       ...account,
@@ -276,7 +291,7 @@ describe('Benachrichtigungseinstellungen bei lokalen Vinted-Konten', () => {
     expect(element.textContent).toContain('Zuletzt aktualisiert:');
     expect(element.textContent).toContain('14.10.2026');
     expect(element.textContent).toContain('Uhr');
-    const greenDot = element.querySelector('.bg-emerald-500');
+    const greenDot = element.querySelector('.bg-fb-success-strong');
     expect(greenDot).not.toBeNull();
   });
   it.each([

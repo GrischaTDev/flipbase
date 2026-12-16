@@ -91,7 +91,7 @@ export class ProductVariantCreateFormComponent {
     }
     const product = this.product();
     if (this.workspace.currentWorkspace()?.id !== product.workspace_id) {
-      this.error.set('Der Workspace wurde gewechselt. Bitte den Artikel erneut öffnen.');
+      this.error.set('Das Konto wurde gewechselt. Bitte den Artikel erneut öffnen.');
       return;
     }
     this.saving.set(true);
@@ -118,7 +118,7 @@ export class ProductVariantCreateFormComponent {
       for (const image of this.images()) {
         if (!image.file) continue;
         if (this.workspace.currentWorkspace()?.id !== product.workspace_id)
-          throw new Error('Der Workspace wurde gewechselt. Die Variante ist bereits gespeichert.');
+          throw new Error('Das Konto wurde gewechselt. Die Variante ist bereits gespeichert.');
         const result = await this.media.uploadProductMedia(variant.id, image.file, undefined, {
           fileName: image.fileName ?? image.file.name,
           altText: image.altText ?? '',

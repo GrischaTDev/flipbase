@@ -29,7 +29,7 @@ export interface NegotiationReceipt {
   readonly state: NegotiationState;
 }
 export interface NegotiationHistory extends NegotiationReceipt {
-  readonly action: NegotiationAction | 'message';
+  readonly action: NegotiationAction | 'send_offer' | 'message';
   readonly errorCode: string | null;
   readonly createdAt: string;
   readonly accountName: string;
@@ -89,6 +89,7 @@ export function parseNegotiationSettings(
       (action !== 'accept' &&
         action !== 'decline' &&
         action !== 'counter' &&
+        action !== 'send_offer' &&
         action !== 'message') ||
       typeof event['createdAt'] !== 'string' ||
       typeof name !== 'string' ||

@@ -81,6 +81,26 @@
   }
   function isVintedNegotiationCommand(input) {
     const candidate = negotiationRecord(input);
+    if (candidate['kind'] === 'seller_offer')
+      return (
+        exact(input, [
+          'kind',
+          'externalConversationId',
+          'itemId',
+          'buyerId',
+          'originalPriceCents',
+          'priceCents',
+          'currency',
+        ]) &&
+        ['externalConversationId', 'itemId', 'buyerId'].every(
+          (key) => typeof candidate[key] === 'string' && !!negotiationId(candidate[key]),
+        ) &&
+        candidate['currency'] === 'EUR' &&
+        cents(candidate['originalPriceCents']) &&
+        cents(candidate['priceCents']) &&
+        candidate['priceCents'] >= Math.ceil(candidate['originalPriceCents'] / 2) &&
+        candidate['priceCents'] < candidate['originalPriceCents']
+      );
     if (candidate['kind'] === 'message')
       return (
         exact(input, ['kind', 'externalConversationId', 'text']) &&
@@ -384,12 +404,13 @@
       (sourceOffer !== null && !isVintedNegotiationOffer(sourceOffer)) ||
       (confirmedOffer !== null && !isConfirmedNegotiationOffer(confirmedOffer)) ||
       (sourceOffer && confirmedOffer) ||
-      (command.kind === 'offer' && (sourceOffer || confirmedOffer)) ||
+      (command.kind !== 'message' && (sourceOffer || confirmedOffer)) ||
       (confirmedOffer &&
         command.externalConversationId !== confirmedOffer.command.externalConversationId)
     )
       return { outcome: 'failed', errorCode: 'invalid_command' };
     let attempted = false;
+    let sellerTransactionId = null;
     async function identity() {
       await adapter.authorize();
       if (
@@ -410,17 +431,34 @@
         !Array.isArray(conversation['messages'])
       )
         throw new NegotiationError('conversation_unconfirmed');
-      const offerCommand = command.kind === 'offer' ? command : confirmedOffer?.command;
+      const offerCommand = command.kind !== 'message' ? command : confirmedOffer?.command;
       const expected = offerCommand ?? sourceOffer;
       const proof = conversationProof(conversation, accountId);
       if (!proof) throw new NegotiationError('transaction_changed');
       if (!expected) return conversation;
       if (
-        proof.transactionId !== expected.transactionId ||
+        (command.kind !== 'seller_offer' && proof.transactionId !== expected.transactionId) ||
         proof.buyerId !== expected.buyerId ||
         proof.itemId !== expected.itemId
       )
         throw new NegotiationError('transaction_changed');
+      // Freie Verkäuferangebote haben noch kein Käuferangebot als Beleg. Die echte
+      // Transaktion wird beim ersten Lesen gebunden und vor dem Schreiben erneut geprüft.
+      if (command.kind === 'seller_offer') {
+        const transaction = record(conversation['transaction']);
+        if (
+          (transaction['debit_processed_at'] !== undefined &&
+            transaction['debit_processed_at'] !== null &&
+            transaction['debit_processed_at'] !== '') ||
+          ['Transaktion erfolgreich beendet.', 'Versendet', 'Verkauft'].includes(
+            transaction['status_title'],
+          )
+        )
+          throw new NegotiationError('inactive_item');
+        if (sellerTransactionId !== null && sellerTransactionId !== proof.transactionId)
+          throw new NegotiationError('transaction_changed');
+        sellerTransactionId = proof.transactionId;
+      }
       let publication;
       for (let pageNumber = 1; pageNumber <= 25; pageNumber++) {
         const wardrobe = record(
@@ -449,6 +487,16 @@
         !hasConsistentEur(publication, publication['price'])
       )
         throw new NegotiationError('price_changed');
+      if (command.kind === 'seller_offer') {
+        if (
+          publication['is_hidden'] === true ||
+          publication['is_draft'] === true ||
+          publication['is_deleted'] === true ||
+          publication['is_sold'] === true
+        )
+          throw new NegotiationError('inactive_item');
+        return conversation;
+      }
       const messages = conversation['messages'];
       if (confirmedOffer) {
         const own = messages.map(record).filter((message) => {
@@ -517,18 +565,21 @@
       await identity();
       await adapter.authorize();
       attempted = true;
+      const createsOffer = command.kind === 'seller_offer' || command.action === 'counter';
+      const transactionId =
+        command.kind === 'seller_offer' ? sellerTransactionId : command.transactionId;
       const response = record(
         await adapter.write(
-          `/api/v2/transactions/${command.transactionId}/${command.action === 'counter' ? 'offers' : `offer_requests/${command.offerId}/${command.action === 'accept' ? 'accept' : 'reject'}`}`,
-          command.action === 'counter' ? 'POST' : 'PUT',
-          command.action === 'counter' && command.priceCents !== null
+          `/api/v2/transactions/${transactionId}/${createsOffer ? 'offers' : `offer_requests/${command.offerId}/${command.action === 'accept' ? 'accept' : 'reject'}`}`,
+          createsOffer ? 'POST' : 'PUT',
+          createsOffer && command.priceCents !== null
             ? { offer: { price: (command.priceCents / 100).toFixed(2), currency: 'EUR' } }
             : undefined,
         ),
       );
       if (response['code'] === 99 || response['message_code'] === 'validation_error')
         return { outcome: 'failed', errorCode: 'provider_rejected' };
-      if (command.action === 'counter') {
+      if (createsOffer) {
         const externalId = identifier(record(response['offer'])['id']);
         return externalId && !response['code'] && !response['errors'] && !response['message_code']
           ? { outcome: 'sent', externalId }
@@ -581,6 +632,7 @@
   const record = negotiationRecord,
     identifier = negotiationId;
   const api = {
+    supportsSellerOffers: true,
     record: negotiationRecord,
     id: negotiationId,
     cents: negotiationCents,

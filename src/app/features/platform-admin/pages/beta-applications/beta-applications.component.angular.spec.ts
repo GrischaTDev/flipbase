@@ -2,12 +2,11 @@ import '@angular/compiler';
 import { ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { glob, readFile } from 'node:fs/promises';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BetaApplicationsComponent } from './beta-applications.component';
 import { BetaApplicationService } from '../../services/beta-application.service';
 import { TableSortHeaderComponent } from '../../../../shared/components/table-sort-header/table-sort-header.component';
-import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
+import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { DataTableComponent } from '../../../../shared/components/data-table/data-table.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { TableActionButtonComponent } from '../../../../shared/components/table-action-button/table-action-button.component';
@@ -16,6 +15,7 @@ import { ModalShellComponent } from '../../../../shared/components/modal-shell/m
 import { NumberInputComponent } from '../../../../shared/components/number-input/number-input.component';
 import { BetaApprovalDialogComponent } from '../../components/beta-approval-dialog/beta-approval-dialog.component';
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
+import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 
 interface AngularInputMetadata {
   inputs: Record<string, unknown>;
@@ -44,16 +44,14 @@ function registerSignalInputs(component: unknown, inputNames: readonly string[])
 // jede Komponente mit externem templateUrl - so laeuft auch jeder andere
 // Komponententest in diesem Projekt (siehe cost-state.component.angular.spec.ts).
 beforeAll(async () => {
-  await ɵresolveComponentResources(async (url) => {
-    const fileName = url.replace(/^\.\//, '');
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${fileName}`)) matches.push(match);
-    if (matches.length !== 1) {
-      throw new Error(`Test-Ressource ${url} ist nicht eindeutig: ${matches.join(', ')}`);
-    }
-    return readFile(matches[0], 'utf8');
-  });
-  registerSignalInputs(PageHeaderComponent, ['icon']);
+  await ɵresolveComponentResources(readTestComponentResource);
+  registerSignalInputs(CustomSelectComponent, [
+    'ariaLabel',
+    'value',
+    'options',
+    'variant',
+    'widthClass',
+  ]);
   registerSignalInputs(DataTableComponent, [
     'ariaLabel',
     'searchValue',
@@ -69,6 +67,9 @@ beforeAll(async () => {
     'errorMessage',
     'hasRows',
     'loadingText',
+    'totalItems',
+    'pageSize',
+    'page',
     'emptyTitle',
     'emptyText',
   ]);
@@ -176,7 +177,7 @@ describe('BetaApplicationsComponent', () => {
         BetaApplicationsComponent,
         DataTableComponent,
         TableSortHeaderComponent,
-        PageHeaderComponent,
+        CustomSelectComponent,
       ],
       providers: [
         {

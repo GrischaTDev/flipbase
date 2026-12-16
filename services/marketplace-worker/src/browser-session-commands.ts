@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { BrowserInfo } from './gologin-cloud-browser.ts';
+import type { MarketplaceSyncStageProgress } from './supabase-marketplace-operation-store.ts';
 import type { ListingPhotoAsset } from './vinted-listing-photo-transfer.ts';
+import type { VintedListingSaveDiagnostic } from './vinted-browser-listing-save.ts';
+import type { VintedLoginDiagnosticEvent } from './vinted-browser-login.ts';
+import {
+  parseVintedLoginDiagnostic,
+  vintedLoginDiagnosticLimit,
+} from './vinted-login-diagnostics.ts';
 import {
   browserActionError,
   browserCommandLimit,
@@ -13,10 +20,13 @@ interface PendingAction {
   id: string;
   sequence: number;
   event?: BrowserActionEvent;
+  saveDiagnostic?: VintedListingSaveDiagnostic;
+  loginDiagnostics?: VintedLoginDiagnosticEvent[];
   acknowledge?: (payload?: unknown) => void;
   reject?: (error: Error) => void;
   changed?: () => void;
   cancelled: boolean;
+  finished: Promise<void>;
 }
 
 /** Eine Sitzung bearbeitet feste Aktionen nacheinander; Freigaben kommen vom Controller. */
@@ -36,13 +46,21 @@ export class BrowserSessionCommands {
         this.pending
       )
         throw new Error('Browseraktion läuft bereits');
-      const pending: PendingAction = { id: randomUUID(), sequence: 0, cancelled: false };
+      let finish!: () => void;
+      const pending: PendingAction = {
+        id: randomUUID(),
+        sequence: 0,
+        cancelled: false,
+        finished: new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+      };
       this.pending = pending;
       void executeBrowserAction(
         this.browser,
         request.operation,
         () => this.pause(pending, 'authorize'),
-        (stage) => this.pause(pending, 'stage', stage),
+        (stage, progress) => this.pause(pending, 'stage', stage, undefined, progress),
         async (original, offered) => {
           await this.pause(pending, 'offer_price', undefined, { original, offered });
           return true;
@@ -51,15 +69,32 @@ export class BrowserSessionCommands {
           beforeWrite: () => this.pause(pending, 'listing_begin'),
           readPhotoChunk: (imageId, offset, asset) =>
             this.pausePhoto(pending, imageId, offset, asset),
+          onSaveUnconfirmed: (diagnostic) => {
+            pending.saveDiagnostic = diagnostic;
+          },
         },
         () => this.pause(pending, 'before_write'),
+        (event) => {
+          const diagnostic = parseVintedLoginDiagnostic(event);
+          if (!diagnostic || pending.cancelled || this.pending !== pending) return;
+          const diagnostics = (pending.loginDiagnostics ??= []);
+          if (diagnostics.length === vintedLoginDiagnosticLimit) diagnostics.shift();
+          diagnostics.push(diagnostic);
+          pending.changed?.();
+        },
       )
         .then((value) => {
           if (Buffer.byteLength(JSON.stringify(value) ?? '') > browserCommandLimit)
             throw new Error('Browserantwort zu groß');
-          this.publish(pending, { kind: 'result', value });
+          // Ältere Controller ignorieren die zusätzliche, datenfreie Diagnose neben dem Ergebnis.
+          this.publish(pending, {
+            kind: 'result',
+            value,
+            ...(pending.saveDiagnostic ? { saveDiagnostic: pending.saveDiagnostic } : {}),
+          });
         })
-        .catch((error) => this.publish(pending, browserActionError(error)));
+        .catch((error) => this.publish(pending, browserActionError(error)))
+        .finally(finish);
       return { id: pending.id };
     }
     const pending = this.pending;
@@ -76,7 +111,20 @@ export class BrowserSessionCommands {
       // Laufende Aktionen ohne Freigabepause erst nach ihrem tatsächlichen Ende freigeben.
       if (pending.event?.kind === 'result' || pending.event?.kind === 'error')
         this.pending = undefined;
-      return {};
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      try {
+        // Auch die Fehlerbehandlung einer abgewiesenen Freigabe kann noch auf Chromium warten.
+        // Die Quittierung muss vor dem Kanal-Timeout kommen und das tatsächliche Ende belegen.
+        await Promise.race([
+          pending.finished,
+          new Promise<never>((_resolve, reject) => {
+            timeout = setTimeout(() => reject(new Error('Browserabbruch nicht bestätigt')), 5_000);
+          }),
+        ]);
+      } finally {
+        clearTimeout(timeout);
+      }
+      return { cancelled: true };
     }
     if (request.action !== 'poll' || !Number.isSafeInteger(request.sequence))
       throw new Error('Ungültige Browserfreigabe');
@@ -94,7 +142,7 @@ export class BrowserSessionCommands {
       acknowledge(request.payload);
     } else if (request.sequence !== pending.sequence - (pending.acknowledge ? 1 : 0))
       throw new Error('Ungültige Browserfreigabe');
-    if (!pending.event)
+    if (!pending.event && !pending.loginDiagnostics?.length)
       await new Promise<void>((resolve) => {
         const timeout = setTimeout(() => {
           pending.changed = undefined;
@@ -106,7 +154,10 @@ export class BrowserSessionCommands {
           resolve();
         };
       });
-    return pending.event ?? { kind: 'wait' };
+    const event = pending.event ?? { kind: 'wait' };
+    return pending.loginDiagnostics?.length
+      ? { ...event, loginDiagnostics: pending.loginDiagnostics.splice(0) }
+      : event;
   }
 
   private publish(pending: PendingAction, event: BrowserActionEvent): void {
@@ -120,6 +171,7 @@ export class BrowserSessionCommands {
     kind: 'authorize' | 'before_write' | 'stage' | 'offer_price' | 'listing_begin',
     stage?: 'profile' | 'publications' | 'conversations' | 'sales',
     price?: { original: number; offered: number },
+    progress?: MarketplaceSyncStageProgress,
   ): Promise<void> {
     if (pending.cancelled || this.pending !== pending)
       return Promise.reject(new Error('Browseraktion abgebrochen'));
@@ -142,7 +194,7 @@ export class BrowserSessionCommands {
         kind === 'offer_price' && price
           ? { kind, sequence: pending.sequence, ...price }
           : kind === 'stage' && stage
-            ? { kind, sequence: pending.sequence, stage }
+            ? { kind, sequence: pending.sequence, stage, ...(progress ? { progress } : {}) }
             : {
                 kind:
                   kind === 'listing_begin'

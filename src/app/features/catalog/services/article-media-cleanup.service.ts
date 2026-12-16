@@ -25,14 +25,14 @@ export class ArticleMediaCleanupService {
 
   async retry(workspaceId: string, force = false): Promise<ArticleCleanupStatus> {
     if (this.workspace.currentWorkspace()?.id !== workspaceId)
-      throw new Error('Der Workspace hat sich geändert.');
+      throw new Error('Das Konto hat sich geändert.');
     this.error.set(null);
     const { data, error } = await this.supabase.client.functions.invoke<ArticleCleanupStatus>(
       'article-media-cleanup',
       { body: { workspaceId, force } },
     );
     if (this.workspace.currentWorkspace()?.id !== workspaceId)
-      throw new Error('Der Workspace hat sich geändert.');
+      throw new Error('Das Konto hat sich geändert.');
     if (error) {
       this.error.set(error.message);
       throw new Error(error.message);

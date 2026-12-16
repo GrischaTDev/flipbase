@@ -22,7 +22,7 @@ export class KleinanzeigenAccountActionsService {
   }
   private assertCurrent(generation: number): void {
     if (generation !== this.generation)
-      throw new Error('Der Arbeitsbereich wurde gewechselt oder die Ansicht geschlossen.');
+      throw new Error('Das Konto wurde gewechselt oder die Ansicht geschlossen.');
   }
   async connect(workspaceId: string, canPublish = false): Promise<KleinanzeigenBinding> {
     const generation = this.generation;

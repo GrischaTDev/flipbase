@@ -38,7 +38,7 @@
           >
         }
         @if (local.binding(); as binding) {
-          <p class="mt-2 text-[13px] text-fb-text-secondary">
+          <p class="mt-2 text-body text-fb-text-secondary">
             Freigabe gültig bis {{ binding.expiresAt | date: 'dd.MM.yyyy, HH:mm' }}.
           </p>
         }
@@ -96,7 +96,7 @@
           >Vinted öffnen</app-button
         >
         <h2 class="mt-4 text-sm font-semibold">3. Vorbereitete Verbindung bestätigen</h2>
-        <p class="mt-2 text-[13px] text-fb-text-secondary">
+        <p class="mt-2 text-body text-fb-text-secondary">
           Diese Flipbase-Verknüpfung ist bereits vorbereitet. Wähle „Angemeldetes Vinted-Konto
           prüfen“ und prüfe den erkannten Vinted-Namen. Bestätige es anschließend mit „Dieses Konto
           freigeben“. Pro Browserprofil bleibt ein Vinted-Konto angemeldet. Die Freigabe gilt 24
@@ -115,7 +115,7 @@
         @if (local.prepared(); as prepared) {
           <app-card class="mt-4" title="Erkanntes Vinted-Konto bestätigen">
             <p class="text-sm text-fb-text-primary">@{{ prepared.identity.username }}</p>
-            <p class="mt-2 text-[13px] text-fb-text-secondary">
+            <p class="mt-2 text-body text-fb-text-secondary">
               Ist das Dein gewünschtes Konto? Mit Deiner Bestätigung erlaubst Du die lesende
               Datenübernahme für diese Kontoverbindung.
             </p>
@@ -139,7 +139,7 @@
         </app-button>
       }
       @if (local.imported(); as imported) {
-        <p class="mt-4 text-[13px] text-fb-text-secondary" role="status">
+        <p class="mt-4 text-body text-fb-text-secondary" role="status">
           Übernommen: {{ imported.counts.profile }} Profil,
           {{ imported.counts.publication }} Inserate.
           {{
@@ -149,7 +149,7 @@
           }}
         </p>
       }
-      <p class="mt-4 text-[13px] text-fb-text-secondary">
+      <p class="mt-4 text-body text-fb-text-secondary">
         Profil und Inserate werden lokal synchronisiert. Im Postfach kannst Du zusätzlich den
         Nachrichtenzugriff freigeben und Gespräche synchronisieren. Verkäufe werden noch nicht über
         die lokale Erweiterung abgeglichen.

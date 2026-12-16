@@ -124,7 +124,8 @@ async function checkAccessibility(page: Page, selector: string) {
   );
   await page.addScriptTag({ content: axe.source });
   const violations = await page.evaluate(async (selector) => {
-    const runtime = window as Window & { axe: typeof axe };
+    const runtime: Window & { axe?: typeof axe } = window;
+    if (!runtime.axe) throw new Error('Die Barrierefreiheitsprüfung ist nicht geladen.');
     const result = await runtime.axe.run(document.querySelector(selector) ?? document.body, {
       runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
     });
@@ -186,11 +187,11 @@ test('pflegt und veröffentlicht echte Label- und Größenreferenzen mit freigeg
       const login = await createAnonClient().auth.signInWithPassword({ email, password });
       expect(login.error).toBeNull();
       if (!login.data.session) throw new Error('Local session missing');
-      return { session: login.data.session, workspaceId: String(membership.data.workspace_id) };
+      return login.data.session;
     };
     const operator = await createAccount('operator');
     const reader = await createAccount('reader');
-    const operatorClient = createUserClient(operator.session.access_token);
+    const operatorClient = createUserClient(operator.access_token);
     const closed = await operatorClient.rpc('set_label_library_enabled', {
       p_enabled: false,
       p_request_id: randomUUID(),
@@ -198,13 +199,9 @@ test('pflegt und veröffentlicht echte Label- und Größenreferenzen mit freigeg
     expect(closed.error).toBeNull();
     await forwardPage(page);
     await page.addInitScript(
-      ({ key, session, workspaceId }) => {
-        localStorage.setItem(key, JSON.stringify(session));
-        localStorage.setItem('flipbase_active_workspace_id', workspaceId);
-      },
-      { key: AUTH_STORAGE_KEY, ...operator },
+      ({ key, session }) => localStorage.setItem(key, JSON.stringify(session)),
+      { key: AUTH_STORAGE_KEY, session: operator },
     );
-    page.on('dialog', (dialog) => void dialog.accept());
     await test.step('Marke und Linie über die echte Redaktion anlegen', async () => {
       await page.goto('/tools/brand-labels/admin/brands');
       await page.getByRole('button', { name: 'Marke hinzufügen', exact: true }).click();
@@ -317,7 +314,18 @@ test('pflegt und veröffentlicht echte Label- und Größenreferenzen mit freigeg
       await expect(page.getByText('Auftrag bestätigt.', { exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'Zur Prüfung geben', exact: true }).click();
       await expect(page.getByText(/Entwurfversion \d+ · In Prüfung/)).toBeVisible();
-      await page.getByRole('button', { name: 'Veröffentlichen', exact: true }).click();
+      const publish = page.getByRole('button', { name: 'Veröffentlichen', exact: true });
+      await publish.press('Enter');
+      const confirmation = page.getByRole('dialog', {
+        name: 'Geprüften Entwurf jetzt veröffentlichen?',
+        exact: true,
+      });
+      await expect(confirmation).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(confirmation).not.toBeVisible();
+      await expect(publish).toBeFocused();
+      await publish.click();
+      await confirmation.getByRole('button', { name: 'Veröffentlichen', exact: true }).click();
       await expect(page.getByText(/Veröffentlichung vorhanden/)).toBeVisible();
       await expect(
         page.getByRole('button', { name: 'Bearbeitung beginnen', exact: true }),
@@ -375,11 +383,8 @@ test('pflegt und veröffentlicht echte Label- und Größenreferenzen mit freigeg
     readerPage.on('pageerror', (error) => pageErrors.push(error.message));
     await forwardPage(readerPage);
     await readerPage.addInitScript(
-      ({ key, session, workspaceId }) => {
-        localStorage.setItem(key, JSON.stringify(session));
-        localStorage.setItem('flipbase_active_workspace_id', workspaceId);
-      },
-      { key: AUTH_STORAGE_KEY, ...reader },
+      ({ key, session }) => localStorage.setItem(key, JSON.stringify(session)),
+      { key: AUTH_STORAGE_KEY, session: reader },
     );
     await test.step('Leserbereich bleibt bis zur ausdrücklichen Öffnung geschlossen', async () => {
       await readerPage.goto('/tools/brand-labels');
@@ -391,6 +396,13 @@ test('pflegt und veröffentlicht echte Label- und Größenreferenzen mit freigeg
       ).toBeVisible();
       await page.goto('/tools/brand-labels/admin');
       await page.getByRole('button', { name: 'Für Leser öffnen', exact: true }).click();
+      await page
+        .getByRole('dialog', {
+          name: 'Veröffentlichte Labels jetzt für Leser mit gültigem Kontozugang öffnen?',
+          exact: true,
+        })
+        .getByRole('button', { name: 'Für Leser öffnen', exact: true })
+        .click();
       await expect(page.getByText('Bibliothek für Leser geöffnet.', { exact: true })).toBeVisible();
       await readerPage.getByRole('button', { name: 'Erneut prüfen', exact: true }).click();
       await expect(readerPage.getByRole('heading', { name: title, exact: true })).toBeVisible();
@@ -492,6 +504,14 @@ test('pflegt und veröffentlicht echte Label- und Größenreferenzen mit freigeg
         })
         .first();
       await card.getByRole('button', { name: 'Bildfreigabe widerrufen', exact: true }).click();
+      const confirmation = page.getByRole('dialog', {
+        name: 'Bildfreigabe widerrufen?',
+        exact: true,
+      });
+      await expect(confirmation.getByRole('button', { name: 'Abbrechen' })).toBeFocused();
+      await confirmation
+        .getByRole('button', { name: 'Bildfreigabe widerrufen', exact: true })
+        .click();
       await expect(card).toContainText('Widerrufen');
       await readerPage.goto('/tools/brand-labels?brand=' + slug);
       await expect(

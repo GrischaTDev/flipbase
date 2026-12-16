@@ -1,5 +1,5 @@
 import { DashboardRange } from '../../../core/models/flipbase.models';
-import { DashboardPlatform } from '../../../core/services/dashboard-report.service';
+import { DashboardPlatform } from '../services/dashboard-report.service';
 
 export interface DashboardPreferences {
   readonly range: DashboardRange;

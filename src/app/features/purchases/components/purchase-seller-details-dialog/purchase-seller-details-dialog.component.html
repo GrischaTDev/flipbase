@@ -15,7 +15,7 @@
       <p
         role="alert"
         data-seller-details-error
-        class="rounded-lg border border-fb-line bg-fb-subtle p-3 text-[13px] text-fb-text-primary"
+        class="rounded-lg border border-fb-line bg-fb-subtle p-3 text-body text-fb-text-primary"
       >
         {{ errorMessage() }}
         @if (hasConflict()) {
@@ -25,26 +25,22 @@
     }
 
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <div class="min-w-0">
-        <span class="mb-1.5 block text-[13px] font-semibold">Quelle</span>
-        <app-custom-select
-          formControlName="source_id"
-          [options]="sourceOptions()"
-          ariaLabel="Quelle auswählen"
-        />
-      </div>
-      <div class="min-w-0">
-        <span class="mb-1.5 block text-[13px] font-semibold">
-          Verkäufer <span aria-hidden="true" class="text-fb-primary">*</span>
-        </span>
-        <app-custom-select
-          formControlName="supplier_id"
-          [options]="supplierOptions()"
-          [required]="true"
-          ariaLabel="Verkäufer auswählen"
-          (valueChange)="onSupplierSelected($event)"
-        />
-      </div>
+      <app-custom-select
+        class="min-w-0"
+        label="Quelle"
+        formControlName="source_id"
+        [options]="sourceOptions()"
+        ariaLabel="Quelle auswählen"
+      />
+      <app-custom-select
+        class="min-w-0"
+        label="Verkäufer"
+        formControlName="supplier_id"
+        [options]="supplierOptions()"
+        [required]="true"
+        ariaLabel="Verkäufer auswählen"
+        (valueChange)="onSupplierSelected($event)"
+      />
       <app-text-field formControlName="supplier_reference" label="Referenznummer" />
       <div class="min-w-0 sm:col-span-2">
         <app-text-field formControlName="reason" label="Grund" [multiline]="2" />

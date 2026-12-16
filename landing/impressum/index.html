@@ -3,166 +3,106 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Impressum · Flipbase</title>
     <meta name="robots" content="noindex, follow" />
+    <title>Impressum · Flipbase</title>
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="stylesheet" href="/fonts/fonts.css" />
-    <style>
-      :root {
-        --sans: 'Inter', system-ui, -apple-system, sans-serif;
-        --mono: var(--sans);
-        --bg: #090a0d;
-        --surface: #111317;
-        --surface-alt: #16181f;
-        --ink: #f0f2f5;
-        --ink-muted: #8a919e;
-        --ink-dim: #5a616e;
-        --line: #222630;
-        --brand: #fcc601;
-        --brand-text: #fcc601;
-      }
-      @media (prefers-color-scheme: light) {
-        :root {
-          --bg: #f8fafc;
-          --surface: #ffffff;
-          --surface-alt: #f1f5f9;
-          --ink: #0f172a;
-          --ink-muted: #475569;
-          --ink-dim: #94a3b8;
-          --line: #e2e8f0;
-          --brand-text: #303030;
-        }
-      }
-      *,
-      *::before,
-      *::after {
-        box-sizing: border-box;
-      }
-      body {
-        margin: 0;
-        font-family: var(--sans);
-        background: var(--bg);
-        color: var(--ink);
-        line-height: 1.65;
-        font-size: 0.95rem;
-      }
-      header {
-        border-bottom: 1px solid var(--line);
-        padding: 1.25rem 1.5rem;
-        background: var(--surface);
-      }
-      .header-inner {
-        max-width: 860px;
-        margin: 0 auto;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-      }
-      .brand {
-        display: flex;
-        align-items: center;
-        gap: 0.65rem;
-        text-decoration: none;
-        color: var(--ink);
-        font-weight: 800;
-        font-size: 1.15rem;
-      }
-      .back-link {
-        font-size: 0.88rem;
-        color: var(--brand-text);
-        text-decoration: underline;
-        text-decoration-color: var(--brand);
-        font-weight: 600;
-      }
-      .back-link:hover {
-        text-decoration: underline;
-      }
-      main {
-        max-width: 860px;
-        margin: 2.5rem auto 4rem;
-        padding: 0 1.5rem;
-      }
-      h1 {
-        font-size: clamp(1.8rem, 1.4rem + 1.5vw, 2.5rem);
-        font-weight: 800;
-        margin: 0 0 1.5rem;
-        color: var(--ink);
-      }
-      h2 {
-        font-size: 1.25rem;
-        font-weight: 700;
-        margin: 2rem 0 0.75rem;
-        color: var(--ink);
-      }
-      p {
-        margin: 0 0 1rem;
-        color: var(--ink-muted);
-      }
-      .card {
-        background: var(--surface);
-        border: 1px solid var(--line);
-        border-radius: 16px;
-        padding: 1.75rem;
-        margin-bottom: 1.5rem;
-      }
-      footer {
-        border-top: 1px solid var(--line);
-        padding: 2rem 1.5rem;
-        text-align: center;
-        font-size: 0.82rem;
-        color: var(--ink-muted);
-      }
-    </style>
+    <meta name="theme-color" content="#16181d" />
+    <link rel="stylesheet" href="/site.css" />
+    <link rel="stylesheet" href="/legal.css" />
+    <script defer src="/landing.js"></script>
   </head>
   <body>
     <header>
       <div class="header-inner">
-        <a href="/" class="brand">
-          <img src="/images/logo-mark.png" alt="Flipbase Logo" width="28" height="28" />
-          <span>Flipbase</span>
+        <a href="/" class="marke">
+          <img
+            src="/images/logo-mark.png"
+            alt=""
+            class="marke-logo"
+            width="32"
+            height="32"
+          />Flipbase
         </a>
-        <a href="/" class="back-link">← Zurück zur Startseite</a>
+        <a href="/" class="home-link">Zur Startseite</a>
+        <input type="checkbox" class="sr-only" id="theme-toggle" aria-label="Design umschalten" />
+        <label for="theme-toggle" class="schalter-btn">
+          <svg
+            class="icon-moon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+          <svg
+            class="icon-sun"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2"></path>
+            <path d="M12 20v2"></path>
+            <path d="m4.93 4.93 1.41 1.41"></path>
+            <path d="m17.66 17.66 1.41 1.41"></path>
+            <path d="M2 12h2"></path>
+            <path d="M20 12h2"></path>
+            <path d="m6.34 17.66-1.41 1.41"></path>
+            <path d="m19.07 4.93-1.41 1.41"></path>
+          </svg>
+        </label>
       </div>
     </header>
-
     <main>
       <h1>Impressum</h1>
-
+      <p>Stand 12. Dezember 2026</p>
       <div class="card">
-        <h2>Angaben gemäß § 5 DDG</h2>
-        <p>
+        <h2>Anbieter gemäß § 5 DDG</h2>
+        <address>
           Flipbase · Grischa Tänzer<br />
           Auf dem Hafk 5<br />
           32289 Rödinghausen<br />
-          Deutschland
-        </p>
-
-        <h2>Kontakt</h2>
-        <p>
-          E-Mail:
-          <a href="mailto:kontakt@flipbase.de" style="color: var(--brand-text)"
-            >kontakt@flipbase.de</a
-          >
-        </p>
-
+          Deutschland<br />
+          Telefon <a href="tel:+491777894029">0177 7894029</a><br />
+          E-Mail <a href="mailto:kontakt@flipbase.de">kontakt@flipbase.de</a>
+        </address>
         <h2>Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV</h2>
+        <p>Grischa Tänzer, Auf dem Hafk 5, 32289 Rödinghausen, Deutschland</p>
+        <h2>Verbraucherstreitbeilegung</h2>
         <p>
-          Grischa Tänzer<br />
-          Auf dem Hafk 5<br />
-          32289 Rödinghausen<br />
-          Deutschland
-        </p>
-
-        <h2>Verbraucherstreitbeilegung / Universalschlichtungsstelle</h2>
-        <p>
-          Wir sind nicht bereit oder verpflichtet, an Streitbeilegungsverfahren vor einer
+          Wir sind weder verpflichtet noch bereit, an einem Streitbeilegungsverfahren vor einer
           Verbraucherschlichtungsstelle teilzunehmen.
         </p>
       </div>
     </main>
-
     <footer>
-      <div>© 2026 Flipbase. Alle Rechte vorbehalten.</div>
+      <div class="footer-content">
+        <div class="footer-brand">
+          <img src="/images/logo-mark.png" alt="" class="marke-logo" width="24" height="24" />
+          <span>© 2026 Flipbase</span>
+        </div>
+        <nav class="footer-links" aria-label="Rechtliches und Verträge">
+          <div class="footer-documents">
+            <a href="/impressum/">Impressum</a>
+            <a href="/datenschutz/">Datenschutz</a>
+            <a href="/agb/">AGB</a>
+            <a href="/widerrufsbelehrung/">Widerrufsbelehrung</a>
+          </div>
+          <div class="footer-contracts">
+            <a href="https://app.flipbase.de/kuendigen">Verträge hier kündigen</a>
+            <a href="https://app.flipbase.de/widerrufen">Vertrag widerrufen</a>
+          </div>
+        </nav>
+      </div>
     </footer>
   </body>
 </html>
