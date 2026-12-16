@@ -24,11 +24,13 @@ comment on function public.marketplace_confirmed_publication_time(uuid,uuid,text
 revoke all on function public.marketplace_confirmed_publication_time(uuid,uuid,text) from public,anon,authenticated;
 grant execute on function public.marketplace_confirmed_publication_time(uuid,uuid,text) to service_role;
 
-create or replace function public.marketplace_publication_versions(p_workspace_id uuid,p_connection_id uuid,p_session_id uuid)
+create or replace function public.marketplace_publication_versions(p_workspace_id uuid,p_connection_id uuid,p_session_id uuid,p_offset integer)
 returns table(external_id text,body jsonb,flipbase_published_at timestamptz)
 language plpgsql volatile security invoker set search_path='' as $$
 declare v_session public.marketplace_browser_sessions; v_account_id text;
 begin
+  if p_offset is null or p_offset not in (0,1000)
+  then raise exception 'Ungültige Cache-Seite' using errcode='22023'; end if;
   select c.external_account_id into v_account_id from public.marketplace_connections c
     where c.workspace_id=p_workspace_id and c.id=p_connection_id and c.marketplace='vinted'
       and c.execution_mode='cloud' and c.status='connected' and c.external_account_id is not null;
@@ -73,11 +75,20 @@ begin
   left join public.marketplace_account_entries e on e.workspace_id=p_workspace_id and e.connection_id=p_connection_id
     and e.kind='publication' and e.external_id=ids.external_id
   cross join lateral (select public.marketplace_confirmed_publication_time(p_workspace_id,p_connection_id,ids.external_id) as confirmed_at) publication
-  order by coalesce(e.sort_at,publication.confirmed_at) desc,ids.external_id
-  limit 1000;
+  order by coalesce(e.sort_at,publication.confirmed_at) desc nulls last,ids.external_id
+  limit 1000 offset p_offset;
 end;
 $$;
-comment on function public.marketplace_publication_versions(uuid,uuid,uuid) is 'Kontogebundene Veröffentlichungsversionen für eine aktive autorisierte Cloud-Sitzung; ergänzt bestätigte eigene Inserate ohne Cache und gibt keine Auftragsinhalte aus.';
+comment on function public.marketplace_publication_versions(uuid,uuid,uuid,integer) is 'Kontogebundene Veröffentlichungsversionen für eine aktive autorisierte Cloud-Sitzung; ergänzt bestätigte eigene Inserate ohne Cache und gibt keine Auftragsinhalte aus.';
+revoke all on function public.marketplace_publication_versions(uuid,uuid,uuid,integer) from public,anon,authenticated;
+grant execute on function public.marketplace_publication_versions(uuid,uuid,uuid,integer) to service_role;
+
+create or replace function public.marketplace_publication_versions(p_workspace_id uuid,p_connection_id uuid,p_session_id uuid)
+returns table(external_id text,body jsonb,flipbase_published_at timestamptz)
+language sql volatile security invoker set search_path='' as $$
+  select * from public.marketplace_publication_versions(p_workspace_id,p_connection_id,p_session_id,0);
+$$;
+comment on function public.marketplace_publication_versions(uuid,uuid,uuid) is 'Erste Seite der kontogebundenen Veröffentlichungsversionen für eine aktive autorisierte Cloud-Sitzung.';
 revoke all on function public.marketplace_publication_versions(uuid,uuid,uuid) from public,anon,authenticated;
 grant execute on function public.marketplace_publication_versions(uuid,uuid,uuid) to service_role;
 

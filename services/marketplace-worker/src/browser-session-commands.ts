@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { BrowserInfo } from './gologin-cloud-browser.ts';
+import type { MarketplaceSyncStageProgress } from './supabase-marketplace-operation-store.ts';
 import type { ListingPhotoAsset } from './vinted-listing-photo-transfer.ts';
 import type { VintedListingSaveDiagnostic } from './vinted-browser-listing-save.ts';
 import type { VintedLoginDiagnosticEvent } from './vinted-browser-login.ts';
@@ -59,7 +60,7 @@ export class BrowserSessionCommands {
         this.browser,
         request.operation,
         () => this.pause(pending, 'authorize'),
-        (stage) => this.pause(pending, 'stage', stage),
+        (stage, progress) => this.pause(pending, 'stage', stage, undefined, progress),
         async (original, offered) => {
           await this.pause(pending, 'offer_price', undefined, { original, offered });
           return true;
@@ -170,6 +171,7 @@ export class BrowserSessionCommands {
     kind: 'authorize' | 'before_write' | 'stage' | 'offer_price' | 'listing_begin',
     stage?: 'profile' | 'publications' | 'conversations' | 'sales',
     price?: { original: number; offered: number },
+    progress?: MarketplaceSyncStageProgress,
   ): Promise<void> {
     if (pending.cancelled || this.pending !== pending)
       return Promise.reject(new Error('Browseraktion abgebrochen'));
@@ -192,7 +194,7 @@ export class BrowserSessionCommands {
         kind === 'offer_price' && price
           ? { kind, sequence: pending.sequence, ...price }
           : kind === 'stage' && stage
-            ? { kind, sequence: pending.sequence, stage }
+            ? { kind, sequence: pending.sequence, stage, ...(progress ? { progress } : {}) }
             : {
                 kind:
                   kind === 'listing_begin'

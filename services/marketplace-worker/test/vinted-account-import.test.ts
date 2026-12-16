@@ -1495,6 +1495,72 @@ test('scheduled wardrobe import fills descriptions without navigating and reuses
   );
 });
 
+test('scheduled description retries make room for an unattempted listing without exceeding the budget', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-16T10:00:00Z') });
+  const items = Array.from({ length: 31 }, (_, i) => ({
+    id: 41 + i,
+    user_id: 123,
+    title: 'Artikel',
+    updated_at: '2026-12-15T10:00:00Z',
+  }));
+  const detailIds: number[] = [];
+  let wardrobeReads = 0;
+  const page = importPage((path) => {
+    if (path.startsWith('/api/v2/wardrobe/')) {
+      wardrobeReads++;
+      return { items, pagination: { total_pages: 1, total_entries: items.length } };
+    }
+    if (path.startsWith('/api/v2/item_upload/items/')) {
+      const id = Number(path.split('/').at(-1));
+      detailIds.push(id);
+      return { item: { id, user_id: 123, ...(id === 71 ? { description: 'Erreichbar' } : {}) } };
+    }
+    return undefined;
+  });
+  const input = items.map(({ id }) => ({
+    externalId: String(id),
+    occurredAt: '2026-12-14T10:00:00Z',
+    publicationAge: null,
+    checkedAt: null,
+    descriptionReadAt: null as string | null,
+    descriptionSourceUpdatedAt: null as string | null,
+    descriptionAttemptedAt: null as string | null,
+  }));
+  const read = (versions: typeof input) =>
+    readVintedAccountImport(page, async () => undefined, undefined, [], undefined, {
+      previousPublications: versions,
+    });
+  const toVersions = (snapshot: Awaited<ReturnType<typeof read>>) =>
+    snapshot.entries
+      .filter(({ kind }) => kind === 'publication')
+      .map((entry) => ({
+        externalId: entry.externalId,
+        occurredAt: '2026-12-14T10:00:00Z',
+        publicationAge: null,
+        checkedAt: null,
+        ...(typeof entry.body.text === 'string' ? { description: entry.body.text } : {}),
+        descriptionReadAt: (entry.body.descriptionReadAt as string | null) ?? null,
+        descriptionSourceUpdatedAt:
+          (entry.body.descriptionSourceUpdatedAt as string | null) ?? null,
+        descriptionAttemptedAt: (entry.body.descriptionAttemptedAt as string | null) ?? null,
+      }));
+  const first = await read(input);
+  assert.deepEqual(
+    detailIds,
+    items.slice(0, 30).map(({ id }) => id),
+  );
+  detailIds.length = 0;
+  t.mock.timers.tick(5 * 60 * 1000);
+  const next = await read(toVersions(first));
+  assert.deepEqual(detailIds, [71]);
+  assert.equal(next.entries.find(({ externalId }) => externalId === '71')?.body.text, 'Erreichbar');
+  detailIds.length = 0;
+  t.mock.timers.tick(5 * 60 * 1000);
+  await read(toVersions(next));
+  assert.deepEqual(detailIds, []);
+  assert.equal(wardrobeReads, 3);
+});
+
 test('background description refresh follows provider changes, keeps known text on failure, and rejects another item or owner', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-03T10:00:00Z') });
   for (const response of [
@@ -2553,18 +2619,18 @@ test('fehlende oder fremde Inseratzuordnung gilt nicht als vollständige leere L
   }
 });
 
-test('Seitengrenze liefert Teilstand und beendet den Abruf nach genau zwanzig Seiten', async () => {
+test('Seitengrenze liefert Teilstand und beendet den Abruf nach genau hundert Seiten', async () => {
   let pagesRead = 0;
   const snapshot = await readVintedAccountImport(
     importPage((path) => {
       if (!path.includes('/wardrobe/')) return undefined;
       pagesRead++;
-      return { items: [{ id: pagesRead, user_id: 123 }], pagination: { total_pages: 21 } };
+      return { items: [{ id: pagesRead, user_id: 123 }], pagination: { total_pages: 101 } };
     }),
     async () => undefined,
   );
-  assert.equal(pagesRead, 20);
-  assert.equal(snapshot.entries.filter((entry) => entry.kind === 'publication').length, 20);
+  assert.equal(pagesRead, 100);
+  assert.equal(snapshot.entries.filter((entry) => entry.kind === 'publication').length, 100);
   assert.deepEqual(snapshot.areas.publications, { status: 'partial', failure: 'invalid_response' });
 });
 
@@ -3412,7 +3478,7 @@ test('leere Inseratseite vor dem angegebenen Listenende beendet keinen Abruf', a
   assert.deepEqual(snapshot.areas.publications, { status: 'partial', failure: 'network' });
 });
 
-test('zwanzig volle Gesprächsseiten bleiben ohne belegtes Listenende ein Teilstand', async () => {
+test('Erst-Postfachabruf begrenzt große Postfächer auf fünf Seiten als sauberen Teilstand', async () => {
   const snapshot = await readVintedAccountImport(
     importPage((path) => {
       if (!path.startsWith('https://api.vinted.de/messaging/main/inbox')) return undefined;
@@ -3429,12 +3495,9 @@ test('zwanzig volle Gesprächsseiten bleiben ohne belegtes Listenende ein Teilst
     }),
     async () => undefined,
   );
-  assert.deepEqual(snapshot.areas.conversations, {
-    status: 'partial',
-    failure: 'invalid_response',
-  });
-  assert.equal(snapshot.entries.filter((entry) => entry.kind === 'conversation').length, 400);
-  assert.equal(snapshot.sourceRequestCount, 24); // inklusive Geldbeutel
+  assert.deepEqual(snapshot.areas.conversations, { status: 'partial' });
+  assert.equal(snapshot.entries.filter((entry) => entry.kind === 'conversation').length, 100);
+  assert.equal(snapshot.sourceRequestCount, 9); // inklusive Geldbeutel
 });
 
 test('wardrobe import enriches missing creation dates from the matching item page', async () => {

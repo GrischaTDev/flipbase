@@ -1,3 +1,7 @@
+import {
+  vintedPublicationCacheLimit,
+  vintedPublicationCachePageSize,
+} from './vinted-publication-import-limits.ts';
 import { isMessagingId } from './vinted-inbox-events.ts';
 import { parseVintedSellingTree } from '../../../supabase/functions/_shared/vinted-selling-tree.mjs';
 import {
@@ -163,19 +167,31 @@ export class SupabaseVintedImportWriter {
     sessionId: string,
   ): Promise<VintedPublicationVersion[]> {
     await this.assertActive(scope, sessionId);
-    const value: unknown = await this.json(
-      await this.request(new URL('/rest/v1/rpc/marketplace_publication_versions', this.baseUrl), {
-        method: 'POST',
-        headers: { ...this.serverHeaders(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          p_workspace_id: scope.workspaceId,
-          p_connection_id: scope.connectionId,
-          p_session_id: sessionId,
+    const value: unknown[] = [];
+    const url = new URL('/rest/v1/rpc/marketplace_publication_versions', this.baseUrl);
+    for (
+      let offset = 0;
+      offset < vintedPublicationCacheLimit;
+      offset += vintedPublicationCachePageSize
+    ) {
+      const page: unknown = await this.json(
+        await this.request(url, {
+          method: 'POST',
+          headers: { ...this.serverHeaders(), 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            p_workspace_id: scope.workspaceId,
+            p_connection_id: scope.connectionId,
+            p_session_id: sessionId,
+            ...(offset ? { p_offset: offset } : {}),
+          }),
+          signal: AbortSignal.timeout(10000),
         }),
-        signal: AbortSignal.timeout(10000),
-      }),
-    );
-    if (!Array.isArray(value)) throw new Error('Inseratcache nicht verfügbar');
+      );
+      if (!Array.isArray(page) || page.length > vintedPublicationCachePageSize)
+        throw new Error('Inseratcache nicht verfügbar');
+      value.push(...page);
+      if (page.length < vintedPublicationCachePageSize) break;
+    }
     return value.flatMap((raw): VintedPublicationVersion[] => {
       const row = record(raw);
       const body = record(row?.['body']);
@@ -211,6 +227,9 @@ export class SupabaseVintedImportWriter {
             : {}),
           ...(body['listingDetailsAttemptedAt'] !== undefined
             ? { listingDetailsAttemptedAt: timestamp(body['listingDetailsAttemptedAt']) }
+            : {}),
+          ...(body['descriptionAttemptedAt'] !== undefined
+            ? { descriptionAttemptedAt: timestamp(body['descriptionAttemptedAt']) }
             : {}),
           ...(body['textState'] === 'loaded' &&
           typeof body['text'] === 'string' &&

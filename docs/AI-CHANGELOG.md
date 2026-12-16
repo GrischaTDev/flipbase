@@ -1,5 +1,20 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-16 - Juna - Vinted-Fortschritt und Beschreibungscache in Folgeläufen korrigiert
+
+- Die isolierte Browsersitzung reicht Fortschrittszahlen bis zum zentralen Auftrag durch. Unplausible Gesamtzahlen werden als unbekannt behandelt.
+- Fehlende Beschreibungen werden nach dem letzten Abrufversuch priorisiert. Fehlversuche werden eine Stunde zurückgestellt; bestätigte Texte bleiben erhalten. Die Obergrenze von 30 Beschreibungsabrufen pro Lauf bleibt bestehen.
+- Bei bis zu 2.000 gelisteten Artikeln kann der Worker bis zu zwei kontogebundene Cache-Seiten lesen. Die dreiargumentige Funktion für ältere Worker bleibt verfügbar. Die Übersichtsseiten selbst werden weiterhin ab Seite 1 abgerufen; dies ist keine inkrementelle Synchronisierung.
+
+## 2026-12-16 - Juna - Gestaffelter Vinted-Abgleich für große Konten und Live-Fortschrittszähler
+
+Bei großen Vinted-Konten (>400 Artikel, ~2.000 Chats) lief der Erst-Abgleich bisher in Vinteds `429 rate_limited`, weil `vinted-account-import.ts` die Kleiderschrankliste auf 20 Seiten (400 Artikel) begrenzte, danach aber unbegrenzt alle fehlenden Altersangaben (`GET /items/{id}`) und Beschreibungen (`GET /api/v2/item_upload/items/{id}`) in einem Durchlauf abfragte und das Postfach ohne Erst-Limit durchlief.
+
+- **Gestaffelter Abruf (`vinted-account-import.ts`):** Kleiderschrank-Seitenlimit auf 100 Seiten (bis 2.000 Artikel) erhöht, Detailabrufe für Alter und Beschreibungen auf je max. 30 pro Durchlauf begrenzt (Rest folgt in den nächsten regulären Abgleichen) und Erst-Postfachabruf auf 5 Seiten (~100 aktuellste Chats) begrenzt.
+- **Live-Fortschritt (`marketplace_operations.stage_progress` + Migration `20261216161000_marketplace_operation_stage_progress.sql` + `MarketplaceSyncProgressComponent`):** Der Worker meldet laufende Zähler (`current` / `total`, gedrosselt auf 1,5 s), und der Synchronisieren-Dialog zeigt live z. B. `120 von 412` bzw. `60 geladen` mit `tabular-nums`.
+
+Geprüft wurden Worker-Typecheck, `vinted-account-import.test.ts`, `marketplace-sync-progress`-Tests sowie `npm run preflight`; PostgreSQL-Migrations- und Linux-CI-Checks stehen im PR aus.
+
 ## 2026-12-16 - Juna - Vinted-Fotos über 9 MB im Editor markieren
 
 Die Grenze gilt je Bilddatei, nicht für die Summe. Flipbase umrahmt betroffene Fotos bei bekannter Originalgröße rot, zeigt einen gemeinsamen Hinweis unter den Bildern und sperrt Veröffentlichung, Planung und Relisting. Entwürfe bleiben speicherbar. Bei übernommenen Relist-Fotos ohne Größenangabe prüft die bestehende Vorbereitung die geladenen Originale, bevor sie einen Auftrag anlegt. Die bestehenden Originale und die Komprimierung bleiben unverändert.

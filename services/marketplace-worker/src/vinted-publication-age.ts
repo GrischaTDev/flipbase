@@ -8,6 +8,7 @@ export interface VintedPublicationVersion {
   externalId: string;
   description?: string;
   descriptionReadAt?: string | null;
+  descriptionAttemptedAt?: string | null;
   descriptionSourceUpdatedAt?: string | null;
   listingContent?: import('../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts').VintedListingContent;
   listingDetailsReadAt?: string | null;

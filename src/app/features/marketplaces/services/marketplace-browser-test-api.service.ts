@@ -624,6 +624,28 @@ export class MarketplaceBrowserTestApiService {
           !['queued', 'running', 'succeeded', 'failed'].includes(String(value.state))
         )
           throw new Error('Auftragsstatus ungültig');
+        const rawStageProgress =
+          'stageProgress' in value &&
+          value.stageProgress &&
+          typeof value.stageProgress === 'object' &&
+          !Array.isArray(value.stageProgress)
+            ? (value.stageProgress as Record<string, unknown>)
+            : null;
+        const stageProgress =
+          rawStageProgress &&
+          typeof rawStageProgress['current'] === 'number' &&
+          Number.isSafeInteger(rawStageProgress['current']) &&
+          rawStageProgress['current'] >= 0
+            ? {
+                current: rawStageProgress['current'],
+                total:
+                  typeof rawStageProgress['total'] === 'number' &&
+                  Number.isSafeInteger(rawStageProgress['total']) &&
+                  rawStageProgress['total'] >= 0
+                    ? rawStageProgress['total']
+                    : null,
+              }
+            : null;
         const progress: MarketplaceSyncProgress = {
           id: started.id,
           state: value.state as MarketplaceSyncProgress['state'],
@@ -631,6 +653,7 @@ export class MarketplaceBrowserTestApiService {
             'stage' in value && typeof value.stage === 'string'
               ? (value.stage as MarketplaceSyncProgress['stage'])
               : null,
+          ...(stageProgress ? { stageProgress } : {}),
           errorCode:
             'errorCode' in value && typeof value.errorCode === 'string' ? value.errorCode : null,
           ...('sourceResults' in value

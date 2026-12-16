@@ -142,12 +142,20 @@ export class MarketplaceSyncProgressComponent {
     );
   });
 
-  readonly stepResults = computed(() =>
-    steps.map((step, index) => {
+  readonly stepResults = computed(() => {
+    const stageProgress = this.progress()?.stageProgress;
+    return steps.map((step, index) => {
       const status = this.stepStatus(index);
-      return { ...step, status, statusLabel: STEP_STATUS_LABELS[status] };
-    }),
-  );
+      let statusLabel = STEP_STATUS_LABELS[status];
+      if (status === 'active' && stageProgress && stageProgress.current > 0) {
+        statusLabel =
+          stageProgress.total !== null && stageProgress.total >= stageProgress.current
+            ? `${stageProgress.current} von ${stageProgress.total}`
+            : `${stageProgress.current} geladen`;
+      }
+      return { ...step, status, statusLabel };
+    });
+  });
 
   readonly diagnosticInfo = computed<SyncDiagnosticInfo>(() => {
     const currentProgress = this.progress();

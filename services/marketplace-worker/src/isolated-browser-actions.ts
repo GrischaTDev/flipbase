@@ -22,6 +22,8 @@ import {
   isVintedNegotiationEvent,
 } from './vinted-negotiation-contracts.ts';
 import type { BrowserInfo, BrowserDragPoint } from './gologin-cloud-browser.ts';
+import type { MarketplaceSyncStageProgress } from './supabase-marketplace-operation-store.ts';
+
 import {
   writeVintedLoginDiagnostic,
   type VintedLoginDiagnosticContext,
@@ -94,6 +96,13 @@ import {
   type VintedPublicationVersion,
 } from './vinted-publication-age.ts';
 
+import { vintedPublicationCacheLimit } from './vinted-publication-import-limits.ts';
+
+type BrowserImportStage = 'profile' | 'publications' | 'conversations' | 'sales';
+type BrowserImportStageCallback = (
+  stage: BrowserImportStage,
+  progress?: MarketplaceSyncStageProgress,
+) => Promise<void>;
 export const browserCommandLimit = 8 * 1024 * 1024;
 export type BrowserActionName = Exclude<keyof BrowserInfo, 'version'>;
 export interface BrowserAction {
@@ -116,7 +125,8 @@ export type BrowserActionEvent =
   | {
       kind: 'stage';
       sequence: number;
-      stage: 'profile' | 'publications' | 'conversations' | 'sales';
+      stage: BrowserImportStage;
+      progress?: MarketplaceSyncStageProgress;
     }
   | { kind: 'result'; value: unknown; saveDiagnostic?: VintedListingSaveDiagnostic }
   | {
@@ -240,7 +250,7 @@ export async function executeBrowserAction(
   browser: BrowserInfo,
   input: unknown,
   authorize: () => Promise<void>,
-  onStage: (stage: 'profile' | 'publications' | 'conversations' | 'sales') => Promise<void>,
+  onStage: BrowserImportStageCallback,
   confirmPrice: (original: number, offered: number) => Promise<boolean> = async () => false,
   listing?: {
     beforeWrite: () => Promise<void>;
@@ -779,7 +789,7 @@ export async function executeBrowserAction(
       if (target && Object.keys(target).some((key) => !['accountId', 'externalId'].includes(key)))
         throw new Error('Ungültiger Gesprächsauftrag');
       const publications = argumentsList[2] ?? [];
-      if (!Array.isArray(publications) || publications.length > 1000)
+      if (!Array.isArray(publications) || publications.length > vintedPublicationCacheLimit)
         throw new Error('Ungültiger Inseratcache');
       const publicationVersions = publications.map((raw): VintedPublicationVersion => {
         const version = commandRecord(raw);
@@ -795,6 +805,7 @@ export async function executeBrowserAction(
                 'checkedAt',
                 'description',
                 'descriptionReadAt',
+                'descriptionAttemptedAt',
                 'descriptionSourceUpdatedAt',
                 'listingContent',
                 'listingDetailsReadAt',
@@ -834,6 +845,9 @@ export async function executeBrowserAction(
           publicationAge,
           checkedAt: timestamp(version.checkedAt),
           ...(description !== undefined ? { description } : {}),
+          ...(version.descriptionAttemptedAt !== undefined
+            ? { descriptionAttemptedAt: timestamp(version.descriptionAttemptedAt) }
+            : {}),
           ...(version.descriptionReadAt !== undefined
             ? { descriptionReadAt: timestamp(version.descriptionReadAt) }
             : {}),
@@ -1003,7 +1017,7 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
     name: BrowserActionName,
     argumentsList: unknown[],
     authorize: () => Promise<void> = async () => undefined,
-    onStage?: (stage: 'profile' | 'publications' | 'conversations' | 'sales') => Promise<void>,
+    onStage?: BrowserImportStageCallback,
     confirmPrice?: (original: number, offered: number) => Promise<boolean>,
     listing?: {
       beforeWrite: () => Promise<void>;
@@ -1100,11 +1114,29 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
               throw new Error('Preisangebot nicht bestätigt');
           }
           if (event.kind === 'stage') {
-            const stage = ['profile', 'publications', 'conversations', 'sales'].find(
-              (stage) => stage === event.stage,
-            );
+            const stages = ['profile', 'publications', 'conversations', 'sales'] as const;
+            const stage = stages.find((stage) => stage === event.stage);
             if (!stage) throw new Error('Ungültiger Abrufschritt');
-            await onStage?.(stage as 'profile' | 'publications' | 'conversations' | 'sales');
+            const value = event.progress;
+            const progress =
+              value &&
+              typeof value === 'object' &&
+              'current' in value &&
+              typeof value.current === 'number' &&
+              Number.isSafeInteger(value.current) &&
+              value.current >= 0
+                ? {
+                    current: value.current,
+                    total:
+                      'total' in value &&
+                      typeof value.total === 'number' &&
+                      Number.isSafeInteger(value.total) &&
+                      value.total >= value.current
+                        ? value.total
+                        : null,
+                  }
+                : undefined;
+            await onStage?.(stage, progress);
           }
           sequence += 1;
           continue;

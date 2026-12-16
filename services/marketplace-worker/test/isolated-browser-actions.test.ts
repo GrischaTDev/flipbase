@@ -971,7 +971,7 @@ test('isolated results reject success without message/offer evidence and retain 
 
 test('isolated import preserves central authorizations, article cache and inbox events without a nested RPC', async () => {
   let authorizations = 0;
-  const stages: string[] = [];
+  const stages: unknown[] = [];
   const snapshot: VintedAccountImport = {
     identity: { id: '12', username: 'fixture' },
     observedAt: '2026-10-08T00:00:00Z',
@@ -1018,6 +1018,8 @@ test('isolated import preserves central authorizations, article cache and inbox 
       }
       await authorize();
       await onStage?.('profile');
+      await onStage?.('publications', { current: 20, total: 100 });
+      await onStage?.('conversations', { current: 25, total: null });
       await authorize();
       return snapshot;
     },
@@ -1028,8 +1030,8 @@ test('isolated import preserves central authorizations, article cache and inbox 
       async () => {
         authorizations++;
       },
-      async (stage) => {
-        stages.push(stage);
+      async (stage, progress) => {
+        stages.push([stage, progress]);
       },
       [
         {
@@ -1054,7 +1056,11 @@ test('isolated import preserves central authorizations, article cache and inbox 
     snapshot,
   );
   assert.ok(authorizations >= 5);
-  assert.deepEqual(stages, ['profile']);
+  assert.deepEqual(stages, [
+    ['profile', undefined],
+    ['publications', { current: 20, total: 100 }],
+    ['conversations', { current: 25, total: null }],
+  ]);
   // Dieselbe Sitzung verarbeitet einen weiteren Auftrag ohne Browserstart.
   assert.deepEqual(await browser.importAccount?.(async () => undefined), snapshot);
 });
@@ -1237,6 +1243,14 @@ test('isolated import passes validated publication ages through the real command
       checkedAt: '2026-10-15T10:00:00Z',
     },
   ];
+  const largerCache = [
+    ...publications,
+    ...Array.from({ length: 1000 }, (_, i) => ({
+      ...publications[0]!,
+      externalId: String(1000 + i),
+      descriptionAttemptedAt: '2026-10-15T10:01:00Z',
+    })),
+  ];
   let received: unknown;
   const snapshot = {
     identity: { id: '123', username: 'test' },
@@ -1257,8 +1271,8 @@ test('isolated import passes validated publication ages through the real command
     },
   });
   const browser = isolatedBrowserActions({ request: (input) => runtime.request(input) });
-  await browser.importAccount?.(async () => undefined, undefined, [], undefined, publications);
-  assert.deepEqual(received, publications);
+  await browser.importAccount?.(async () => undefined, undefined, [], undefined, largerCache);
+  assert.deepEqual(received, largerCache);
   await assert.rejects(
     executeBrowserAction(
       { version: () => '' },
