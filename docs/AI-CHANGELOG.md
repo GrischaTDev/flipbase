@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-16 - Juna - Favoriten-Antwort direkt über data.id von Vinteds Reply-Antwort bestätigen
+
+Auf dem neuen Endpunkt `POST /messaging/main/conversations/{uuid}/replies` liefert Vinted kein `read_after_write_token` im JSON-Body (und gibt Response-Header per CORS nicht frei), enthält jedoch bereits die vollständige numerische `data.id` samt `conversation_id`, `sender_id`, `message_type: "reply_plain"` und `data.content`. Dadurch scheiterte bisher der nachgelagerte Leseabgleich an verzögerten Lesekopien mit `reply_unconfirmed`, obwohl die Nachricht zugestellt war, und stoppte den anschließenden Angebotsversand.
+
+Cloud-Worker (`vinted-browser-favorites.ts`) und Browser-Erweiterung (`vinted-local-favorites.js`) bestätigen den Versand jetzt direkt über diese verbindliche Schreibantwort (`data.id` + `conversation_id`), behalten den Lese-Fallback (`500/1200/2500 ms` inkl. `reply_plain`) bei fehlender `data.id` bei und normalisieren Zeilenumbrüche auch im Angebots-Abgleich. Zusätzlich steht der abgelöste Alt-Pfad in der Admin-Schnittstellenliste am Ende der Vinted-Liste.
+
+Geprüft wurden Worker-Typecheck, Worker-Favoritentests, Erweiterungstests sowie `npm run preflight` (Format, Lint, Typen, betroffene Tests und Angular-Bau); Live-Nachweis mit echtem Vinted-Konto und CI-Läufe stehen noch aus.
+
 ## 2026-12-16 - Juna - Live-Schnittstellenprüfung ins Produktions-Deployment einbinden
 
 Die Edge Function `provider-interface-probe` für die Live- und Web-Skript-Prüfungen unter **Server & System → Schnittstellen** wird nun automatisch über das versionierte Funktionspaket (`push-functions`), den isolierten Router, `flipbase-push-gateway` (30 Anfragen/min, 256 KB Antwortlimit, 30 s Timeout) und die `Caddyfile`-Route ausgeliefert. Die Auswahl- und CI-Prüfungen umfassen jetzt ebenfalls Typprüfung, Smoke-Prüfung und Tests für `provider-interface-probe`.

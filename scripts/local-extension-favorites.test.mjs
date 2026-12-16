@@ -427,7 +427,7 @@ test('favorite retries reading delayed messaging replicas with Read-After-Write-
     conversationId: '15',
     transactionId: '22',
   });
-  assert.deepEqual(waits, [400]);
+  assert.deepEqual(waits, [500]);
   assert.equal(fixture.writes.length, 2);
   const threadReads = fixture.reads.filter((entry) => entry.path === localThreadUrl);
   assert.equal(threadReads.length, 3);
@@ -783,3 +783,42 @@ for (const inboxPages of [1, 25]) {
 }
 test('installed content script maps 403 FORBIDDEN on messaging inquiries to favorite_create_rejected without pausing', () =>
   checkInstalledFavoriteReply(1, { forbiddenCreate: true }));
+
+test('local favorite send confirms directly from POST replies data.id without follow-up conversation read', async () => {
+  const fixture = setup({ delayedConfirmReads: 10 });
+  const originalWrite = fixture.adapter.write;
+  fixture.adapter.write = async (path, request) => {
+    if (path === `${localThreadUrl}/replies`) {
+      fixture.writes.push({ path, request });
+      return {
+        conversation_id: localThreadUuid,
+        created_at: '2026-12-16T07:39:17.154528487Z',
+        data: { content: 'Guten Morgen\nbesteht noch Interesse?', id: '78258618251' },
+        id: '01a27dca-9044-79ad-ba33-fabf96b05a41',
+        message_type: 'reply_plain',
+        sender_id: '9',
+      };
+    }
+    return originalWrite(path, request);
+  };
+  const result = await favorites.send(
+    fixture.adapter,
+    '9',
+    {
+      ...command,
+      text: 'Guten Morgen\r\nbesteht noch Interesse?',
+      offer: { type: 'amount', value: 5 },
+    },
+    fixture.messages,
+    async () => {
+      throw new Error('wait should not run when POST replies returns numeric data.id');
+    },
+  );
+  assert.deepEqual(result, {
+    outcome: 'sent',
+    externalMessageId: '78258618251',
+    conversationId: '15',
+    transactionId: '22',
+  });
+  assert.equal(fixture.reads.filter((entry) => entry.path === localThreadUrl).length, 1);
+});

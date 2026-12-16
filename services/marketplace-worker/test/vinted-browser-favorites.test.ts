@@ -112,6 +112,9 @@ function browser(
     replyReadTokenHeader?: string;
     delayedConfirmReads?: number;
     crlfReplyText?: string;
+    directReplyDataId?: string;
+    replyConversationId?: string;
+    replyMessageType?: string;
     forbiddenCode?: string;
     forbiddenNonJson?: boolean;
     wrongOriginPath?: string;
@@ -261,11 +264,22 @@ function browser(
               responseHeaders['read-after-write-token'] = options.replyReadTokenHeader;
             payload = {
               id: '12345678-0000-4000-8000-000000000011',
+              ...(options.replyConversationId !== undefined
+                ? { conversation_id: options.replyConversationId }
+                : {}),
+              ...(options.replyMessageType !== undefined
+                ? { message_type: options.replyMessageType }
+                : {}),
               sender_id: options.wrongReceipt ? '999' : '123',
               ...(options.replyReadTokenBody
                 ? { read_after_write_token: options.replyReadTokenBody }
                 : {}),
-              data: { content: options.crlfReplyText ?? command.text },
+              data: {
+                content: options.crlfReplyText ?? command.text,
+                ...(options.directReplyDataId !== undefined
+                  ? { id: options.directReplyDataId }
+                  : {}),
+              },
             };
           } else if (
             options.messaging &&
@@ -495,10 +509,10 @@ test('Fehlende oder widersprüchliche Versandbestätigung löst keinen zweiten V
     assert.equal(requests.filter((r) => r.path === thread + '/replies').length, 1);
     assert.equal(
       requests.filter((r) => r.path === thread && r.method === 'GET').length,
-      options.missingReceipt || options.wrongMessageId ? 4 : 1,
+      options.missingReceipt || options.wrongMessageId ? 5 : 1,
     );
   }
-  assert.deepEqual(waits, [400, 1000, 400, 1000]);
+  assert.deepEqual(waits, [500, 1200, 2500, 500, 1200, 2500]);
 });
 test('Bestätigt verzögerte Lesekopien über Read-After-Write-Token ohne zweiten POST', async () => {
   for (const tokenOption of [
@@ -525,7 +539,7 @@ test('Bestätigt verzögerte Lesekopien über Read-After-Write-Token ohne zweite
       conversationId: '777',
       transactionId: '888',
     });
-    assert.deepEqual(waits, [400]);
+    assert.deepEqual(waits, [500]);
     assert.equal(requests.filter((r) => r.path === thread + '/replies').length, 1);
     assert.equal(requests.filter((r) => r.path === thread && r.method === 'GET').length, 3);
   }
@@ -769,4 +783,71 @@ test('stops revoked favorite actions before external reads or writes', async () 
   });
   assert.deepEqual(result, { outcome: 'failed', errorCode: 'authorization_expired' });
   assert.equal(requests.length, 0);
+});
+test('confirms favorite reply directly from POST replies data.id without read-replica retry', async () => {
+  const { page, requests } = browser({
+    directReplyDataId: '78258618251',
+    replyConversationId: uuid,
+    replyMessageType: 'reply_plain',
+    missingReceipt: true,
+  });
+  const result = await sendVintedFavoriteMessage(
+    page,
+    '123',
+    command,
+    async () => undefined,
+    async () => {
+      throw new Error('wait should not be needed when POST replies returns numeric data.id');
+    },
+  );
+  assert.deepEqual(result, {
+    outcome: 'sent',
+    externalMessageId: '78258618251',
+    conversationId: '777',
+    transactionId: '888',
+  });
+  assert.equal(requests.filter((request) => request.path === thread).length, 1);
+});
+test('rejects unexpected message_type or mismatched conversation_id on POST replies', async () => {
+  for (const options of [
+    {
+      directReplyDataId: '78258618251',
+      replyConversationId: uuid,
+      replyMessageType: 'system_notice',
+    },
+    {
+      directReplyDataId: '78258618251',
+      replyConversationId: '00000000-0000-4000-8000-000000000999',
+      replyMessageType: 'reply_plain',
+    },
+  ]) {
+    const { page } = browser(options);
+    assert.deepEqual(await sendVintedFavoriteMessage(page, '123', command, async () => undefined), {
+      outcome: 'outcome_unknown',
+      errorCode: 'reply_unconfirmed',
+    });
+  }
+});
+test('normalizes line endings when verifying the favorite message before sending an offer', async () => {
+  const multilineCommand = { ...offerCommand, text: 'Guten Morgen\r\nbesteht noch Interesse?' };
+  const { page } = browser({
+    offerId: 333,
+    sentMessage: true,
+    conversationMessages: [
+      {
+        entity_type: 'message',
+        entity: { id: 11, user_id: 123, body: 'Guten Morgen\nbesteht noch Interesse?' },
+      },
+    ],
+  });
+  assert.deepEqual(
+    await sendVintedFavoriteOffer(
+      page,
+      '123',
+      multilineCommand,
+      async () => undefined,
+      async () => true,
+    ),
+    { outcome: 'sent', externalOfferId: '333' },
+  );
 });

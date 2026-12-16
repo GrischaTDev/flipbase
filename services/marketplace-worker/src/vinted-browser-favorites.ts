@@ -422,18 +422,32 @@ export async function sendVintedFavoriteMessage(
     );
     step = 'confirm';
     const replyId = reply.payload['id'];
+    const replyData = record(reply.payload['data']);
+    const replyType = reply.payload['message_type'];
     const expectedText = normalizeLineEndings(command.text);
     if (
       !isMessagingId(replyId) ||
       identifier(reply.payload['sender_id']) !== accountId ||
       (reply.payload['conversation_id'] != null && reply.payload['conversation_id'] !== id) ||
-      normalizeLineEndings(record(reply.payload['data'])['content']) !== expectedText
+      (replyType != null && replyType !== 'reply_plain') ||
+      normalizeLineEndings(replyData['content']) !== expectedText
     )
       throw new FavoriteRequestError('reply_unconfirmed');
+    // Liefert POST .../replies bereits die numerische data.id samt Gesprächs-UUID,
+    // ist der Versand direkt durch die Schreibantwort bestätigt (CORS legt Read-After-Write-Header nicht offen).
+    const directExternalMessageId = identifier(replyData['id']);
+    if (directExternalMessageId && reply.payload['conversation_id'] === id) {
+      return {
+        outcome: 'sent',
+        externalMessageId: directExternalMessageId,
+        conversationId: before.conversationId,
+        ...(before.transactionId ? { transactionId: before.transactionId } : {}),
+      };
+    }
     const replyReadToken =
       nonEmptyToken(reply.payload['read_after_write_token']) ?? reply.readAfterWriteToken;
     // Verzögerte Lesekopien im Messaging-Dienst ohne erneuten POST abwarten.
-    const retryDelays = [400, 1000];
+    const retryDelays = [500, 1200, 2500];
     let after: { conversationId: string; transactionId: string | null; messages: unknown[] } = {
       conversationId: before.conversationId,
       transactionId: before.transactionId,
@@ -451,17 +465,25 @@ export async function sendVintedFavoriteMessage(
     const message = record(matches[0]);
     const data = record(message['data']);
     const entity = record(data['entity']);
-    const externalMessageId = identifier(entity['id']);
+    const isPlainReply = message['message_type'] === 'reply_plain';
+    const externalMessageId = isPlainReply ? identifier(data['id']) : identifier(entity['id']);
+    const confirmedPlain =
+      isPlainReply &&
+      normalizeLineEndings(data['content']) === expectedText &&
+      data['is_message_content_hidden'] !== true;
+    const confirmedEntity =
+      !isPlainReply &&
+      data['entity_type'] === 'message' &&
+      identifier(entity['user_id']) === accountId &&
+      normalizeLineEndings(entity['body']) === expectedText &&
+      entity['is_hidden'] !== true &&
+      !(Array.isArray(entity['photos']) && entity['photos'].length);
     if (
       before.conversationId !== after.conversationId ||
       matches.length !== 1 ||
       !externalMessageId ||
       identifier(message['sender_id']) !== accountId ||
-      data['entity_type'] !== 'message' ||
-      identifier(entity['user_id']) !== accountId ||
-      normalizeLineEndings(entity['body']) !== expectedText ||
-      entity['is_hidden'] === true ||
-      (Array.isArray(entity['photos']) && entity['photos'].length)
+      (!confirmedPlain && !confirmedEntity)
     )
       throw new FavoriteRequestError('reply_unconfirmed');
     return {
@@ -538,7 +560,7 @@ function checkFavoriteOfferConversation(
       return (
         (identifier(message['id']) ?? identifier(entity['id'])) === command.externalMessageId &&
         identifier(entity['user_id']) === accountId &&
-        entity['body'] === command.text
+        normalizeLineEndings(entity['body']) === normalizeLineEndings(command.text)
       );
     })
   )
