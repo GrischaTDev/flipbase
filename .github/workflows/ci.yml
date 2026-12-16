@@ -233,7 +233,7 @@ jobs:
         run: node scripts/ci-checks.mjs quality-light
 
       - name: Prepare production Nginx for workflow contracts
-        if: ${{ needs.changes.outputs.workflow_required == 'true' && contains(needs.changes.outputs.workflow_script_tests, 'scripts/deploy-script.test.mjs') }}
+        if: ${{ needs.changes.outputs.workflow_required == 'true' && (needs.changes.outputs.workflow_script_tests == 'null' || contains(needs.changes.outputs.workflow_script_tests, 'scripts/deploy-script.test.mjs')) }}
         shell: bash
         run: |
           image="$(sed -nE 's/^FROM (nginx:[^[:space:]]+) AS production$/\1/p' docker/Dockerfile)"

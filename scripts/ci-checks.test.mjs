@@ -510,6 +510,11 @@ test('Quality lädt das Produktions-Nginx vor dem unveränderten Auslieferungste
   const prepare = quality.split('      - name: Prepare production Nginx for workflow contracts')[1];
   assert.ok(prepare, 'Der Runner muss das Nginx-Image vor dem Docker-Test laden.');
   const [pull, contracts] = prepare.split('      - name: Check affected workflow contracts');
+  assert.match(
+    pull,
+    /workflow_required == 'true' && \(needs\.changes\.outputs\.workflow_script_tests == 'null' \|\| contains\(needs\.changes\.outputs\.workflow_script_tests, 'scripts\/deploy-script\.test\.mjs'\)\)/u,
+    'Sowohl die vollständige Suite als auch der explizit gewählte Nginx-Test benötigen das Image.',
+  );
   assert.ok(pull.includes('mirror="mirror.gcr.io/library/$image"'));
   assert.ok(pull.includes('image="$(sed -nE '));
   assert.ok(pull.includes('docker tag "$mirror" "$image"'));
