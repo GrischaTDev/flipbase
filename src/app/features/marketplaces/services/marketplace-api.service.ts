@@ -97,6 +97,7 @@ export class MarketplaceApiService {
     scope: AccountScope,
     onImport: (lastSyncedAt: string) => void,
     onReconnect: () => void,
+    onFavoriteConversationReady?: (conversationId: string) => void,
   ): () => void {
     const channel = this.client
       .channel(`workspace:${scope.workspaceId}:marketplace_account:${scope.connectionId}`, {
@@ -113,6 +114,21 @@ export class MarketplaceApiService {
         )
           onImport(data['lastSyncedAt']);
       })
+      .on(
+        'broadcast',
+        { event: 'favorite_conversation_ready' },
+        ({ payload }: { payload: unknown }) => {
+          if (!payload || typeof payload !== 'object') return;
+          const data = payload as Record<string, unknown>;
+          if (
+            data['workspaceId'] === scope.workspaceId &&
+            data['connectionId'] === scope.connectionId &&
+            typeof data['conversationId'] === 'string' &&
+            /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu.test(data['conversationId'])
+          )
+            onFavoriteConversationReady?.(data['conversationId']);
+        },
+      )
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') onReconnect();
       });

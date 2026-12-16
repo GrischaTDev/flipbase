@@ -77,6 +77,12 @@ select is(pg_temp.claim(),null::jsonb,'Unknown message creates no offer');
 select lives_ok($$select pg_temp.finish_run('sent','888','777','666')$$,'Original claim can resolve late proof');
 select lives_ok($$select pg_temp.finish_run('sent','888','777','666')$$,'Same proof is idempotent');
 select throws_ok($$select pg_temp.finish_run('sent','889','777','666')$$,'23505',null,'Conflicting proof is rejected');
+select is((select body->>'title' from public.marketplace_account_entries
+  where connection_id='38500000-0000-4000-8000-000000000021' and kind='conversation' and external_id='777'),
+  'Buyer','A receipt never replaces a previously imported chat');
+select is((select count(*) from public.marketplace_account_entries
+  where connection_id='38500000-0000-4000-8000-000000000021' and kind='message' and external_id='888'),
+  0::bigint,'An existing conversation without matching partner and item is not supplemented');
 update public.marketplace_browser_sessions set state='closed',provider_stopped_at=clock_timestamp() where state='active';
 update favorite_context set body=pg_temp.claim();
 select is((select body->>'phase' from favorite_context),'offer','Confirmed message gets a separate offer claim');
@@ -99,6 +105,16 @@ update favorite_context set body=pg_temp.claim();
 select is((select body->'command'->>'text' from favorite_context),'Danke für Dein Interesse an Boots! Du bekommst 12,5 % Rabatt.','Cloud text derives percentage from price at claim time');
 select pg_temp.begin_run();
 select pg_temp.finish_run('sent','889','778','667');
+select is((select body->>'partnerId' from public.marketplace_account_entries
+  where connection_id='38500000-0000-4000-8000-000000000021' and kind='conversation' and external_id='778'),
+  '792','Confirmed favorite chat becomes visible before an inbox sync');
+select is((select message.body->>'text' from public.marketplace_account_entries message
+  join public.marketplace_account_entries chat on message.parent_id=chat.id
+  where chat.connection_id='38500000-0000-4000-8000-000000000021' and chat.external_id='778'
+    and message.kind='message' and message.external_id='889'),
+  'Danke für Dein Interesse an Boots! Du bekommst 12,5 % Rabatt.','The already confirmed reply is cached under its real provider ID');
+select is((select last_synced_at from public.marketplace_connections where id='38500000-0000-4000-8000-000000000021'),
+  null::timestamptz,'The receipt does not pretend the account was synchronized');
 update public.marketplace_browser_sessions set state='closed',provider_stopped_at=clock_timestamp() where state='active';
 update favorite_context set body=pg_temp.claim();
 select is(pg_temp.begin_run(5000,4500),'{"ok":false}'::jsonb,'Cloud offer with a changed live price is refused before sending');

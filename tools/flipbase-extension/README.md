@@ -1,6 +1,12 @@
 # Flipbase Listing-Assistent
 
-## Aktuelle Version 1.14.12
+## Aktuelle Version 1.14.13
+
+Bestätigte Vinted-Favoritenantworten ohne Angebot übermitteln jetzt auch die
+Chat-ID an Flipbase. Ein unterbrochener Versandbeleg wird ohne erneute
+Vinted-Nachricht wieder aufgenommen.
+
+## Version 1.14.12
 
 Der Kleinanzeigen-Abgleich unterscheidet eine zu spät geladene Anzeigenliste,
 eine fehlende Anmeldung, einen nicht erreichbaren Arbeitstab und ungültige
