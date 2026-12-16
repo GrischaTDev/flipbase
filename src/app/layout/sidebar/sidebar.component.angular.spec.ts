@@ -283,7 +283,7 @@ describe('SidebarComponent', () => {
       'Kleinanzeigen',
       'Push',
       'Feed-Bot',
-      'App',
+      'Flipbase',
     ]);
     expect(children.map((link) => link.getAttribute('href'))[5]).toBe('/admin/system/push');
     expect(element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
