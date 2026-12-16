@@ -244,18 +244,32 @@
       });
       step = 'confirm';
       const replyId = reply?.id;
+      const replyData = reply?.data;
+      const replyType = reply?.message_type;
       const expectedText = normalizeLineEndings(command.text);
       if (
         !isMessagingId(replyId) ||
         identifier(reply?.sender_id) !== accountId ||
         (reply?.conversation_id != null && reply.conversation_id !== id) ||
-        normalizeLineEndings(reply?.data?.content) !== expectedText
+        (replyType != null && replyType !== 'reply_plain') ||
+        normalizeLineEndings(replyData?.content) !== expectedText
       )
         throw Object.assign(new Error('Vinted bestätigt die Antwort nicht.'), {
           code: 'reply_unconfirmed',
         });
+      const directExternalMessageId = identifier(replyData?.id);
+      if (directExternalMessageId && reply?.conversation_id === id) {
+        return command.offer
+          ? {
+              outcome: 'sent',
+              externalMessageId: directExternalMessageId,
+              conversationId: before.conversationId,
+              ...(before.transactionId ? { transactionId: before.transactionId } : {}),
+            }
+          : { outcome: 'sent', externalMessageId: directExternalMessageId };
+      }
       const replyReadToken = nonEmptyToken(reply?.read_after_write_token);
-      const retryDelays = [400, 1000];
+      const retryDelays = [500, 1200, 2500];
       let after = {
         conversationId: before.conversationId,
         transactionId: before.transactionId,
@@ -272,17 +286,25 @@
       const message = matches[0];
       const data = message?.data;
       const entity = data?.entity;
-      const externalMessageId = identifier(entity?.id);
+      const isPlainReply = message?.message_type === 'reply_plain';
+      const externalMessageId = isPlainReply ? identifier(data?.id) : identifier(entity?.id);
+      const confirmedPlain =
+        isPlainReply &&
+        normalizeLineEndings(data?.content) === expectedText &&
+        data?.is_message_content_hidden !== true;
+      const confirmedEntity =
+        !isPlainReply &&
+        data?.entity_type === 'message' &&
+        identifier(entity?.user_id) === accountId &&
+        normalizeLineEndings(entity?.body) === expectedText &&
+        entity?.is_hidden !== true &&
+        !(Array.isArray(entity?.photos) && entity.photos.length);
       if (
         before.conversationId !== after.conversationId ||
         matches.length !== 1 ||
         !externalMessageId ||
         identifier(message?.sender_id) !== accountId ||
-        data?.entity_type !== 'message' ||
-        identifier(entity?.user_id) !== accountId ||
-        normalizeLineEndings(entity?.body) !== expectedText ||
-        entity?.is_hidden === true ||
-        (Array.isArray(entity?.photos) && entity.photos.length)
+        (!confirmedPlain && !confirmedEntity)
       )
         throw Object.assign(new Error('Vinted bestätigt die Antwort nicht.'), {
           code: 'reply_unconfirmed',
@@ -364,7 +386,7 @@
           (identifier(message?.id) ?? identifier(message?.entity?.id)) ===
             command.externalMessageId &&
           identifier(message?.entity?.user_id) === accountId &&
-          message?.entity?.body === command.text,
+          normalizeLineEndings(message?.entity?.body) === normalizeLineEndings(command.text),
       )
     )
       return 'conversation_unconfirmed';
