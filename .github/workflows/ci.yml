@@ -191,8 +191,8 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.documentation_only != 'true' && needs.changes.outputs.tests_reused != 'true' }}
     runs-on: ubuntu-24.04
-    # Workflowverträge plus Push-Prüfung benötigen auch ohne Schemaänderung Zeit für den Bau.
-    timeout-minutes: ${{ needs.changes.outputs.workflow_required == 'true' && needs.changes.outputs.push == 'true' && 15 || 10 }}
+    # Workflowverträge benötigen bei einem Downloadfehler Zeit für den Linter-Fallback.
+    timeout-minutes: ${{ needs.changes.outputs.workflow_required == 'true' && 15 || 10 }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -274,12 +274,19 @@ jobs:
           ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
         run: |
           archiv="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
-          curl --fail --silent --show-error --location \
+          tool_bin="$(mktemp -d)"
+          if curl --fail --silent --show-error --location --connect-timeout 8 --max-time 25 \
             --output "$archiv" \
-            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${archiv}"
-          echo "$ACTIONLINT_SHA256  $archiv" | sha256sum --check --strict
-          tar -xzf "$archiv" actionlint
-          ACTIONLINT_BIN="$PWD/actionlint" node scripts/ci-checks.mjs workflow-lint
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${archiv}"; then
+            echo "$ACTIONLINT_SHA256  $archiv" | sha256sum --check --strict
+            tar -xzf "$archiv" -C "$tool_bin" actionlint
+          else
+            # Bei einem Transportfehler dieselbe Version aus verifizierten Go-Modulen bauen.
+            GOENV=off GOWORK=off GOPRIVATE='' GONOSUMDB='' GONOPROXY='' GOSUMDB=sum.golang.org \
+              GOPROXY=https://proxy.golang.org GOTOOLCHAIN=auto GOBIN="$tool_bin" \
+              timeout 180s go install "github.com/rhysd/actionlint/cmd/actionlint@v$ACTIONLINT_VERSION"
+          fi
+          ACTIONLINT_BIN="$tool_bin/actionlint" node scripts/ci-checks.mjs workflow-lint
 
       - name: Test migration transactions in isolated PostgreSQL
         if: ${{ needs.changes.outputs.supabase == 'true' }}
