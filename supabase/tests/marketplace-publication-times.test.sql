@@ -277,5 +277,23 @@ select is(public.marketplace_read_page('46700000-0000-4000-8000-000000000011','4
 select is(public.marketplace_read_page('46700000-0000-4000-8000-000000000011','46700000-0000-4000-8000-000000000024','publication',(select value->>'nextCursor' from publication_page_one)),(select value from publication_page_two),'Erneuter Import verändert auch die Folgeseite nicht');
 reset role;
 
+-- Die Worker-Seiten überlappen sich nicht und bleiben der autorisierten Sitzung zugeordnet.
+insert into public.marketplace_browser_sessions(public_id,workspace_id,connection_id,started_by,provider_profile_id,expires_at) values
+ ('46700000-0000-4000-8000-000000000034','46700000-0000-4000-8000-000000000011','46700000-0000-4000-8000-000000000024','46700000-0000-4000-8000-000000000001','publication-cache-pages',now()+interval '1 hour');
+insert into public.marketplace_account_entries(workspace_id,connection_id,kind,external_id,body,sort_at)
+select '46700000-0000-4000-8000-000000000011','46700000-0000-4000-8000-000000000024',
+  'publication', (900000+n)::text,'{"title":"Cache-Seite","publicationState":"active"}'::jsonb,'2026-02-01Z'::timestamptz
+from generate_series(1,1001) n;
+create temporary table worker_cache_one as select external_id from public.marketplace_publication_versions(
+ '46700000-0000-4000-8000-000000000011','46700000-0000-4000-8000-000000000024','46700000-0000-4000-8000-000000000034');
+create temporary table worker_cache_two as select external_id from public.marketplace_publication_versions(
+ '46700000-0000-4000-8000-000000000011','46700000-0000-4000-8000-000000000024','46700000-0000-4000-8000-000000000034',1000);
+select is((select count(*) from worker_cache_one),1000::bigint,'Alte Worker lesen weiterhin höchstens 1000 Versionen');
+select is((select count(*) from worker_cache_two),63::bigint,'Zweite Cache-Seite enthält alle übrigen Versionen');
+select is((select count(*) from (select external_id from worker_cache_one intersect select external_id from worker_cache_two) dup),0::bigint,'Keine Version aus der ersten Cache-Seite wird doppelt gelesen');
+select ok(not has_function_privilege('authenticated','public.marketplace_publication_versions(uuid,uuid,uuid,integer)','execute'),'Keine Freigabe der zweiten Cache-Seite für Browserrollen');
+select throws_ok($$select * from public.marketplace_publication_versions('46700000-0000-4000-8000-000000000011','46700000-0000-4000-8000-000000000022','46700000-0000-4000-8000-000000000034',1000)$$,'42501','Sitzungszugriff verweigert','Zweite Cache-Seite prüft die Kontobindung der Sitzung');
+select throws_ok($$select * from public.marketplace_publication_versions('46700000-0000-4000-8000-000000000011','46700000-0000-4000-8000-000000000024','46700000-0000-4000-8000-000000000034',2000)$$,'22023','Ungültige Cache-Seite','Der Worker-Cache bleibt auf zwei Seiten begrenzt');
+
 select * from finish();
 rollback;

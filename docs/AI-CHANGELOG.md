@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-16 - Juna - Vinted-Fortschritt und Beschreibungscache in Folgeläufen korrigiert
+
+- Die isolierte Browsersitzung reicht Fortschrittszahlen bis zum zentralen Auftrag durch. Unplausible Gesamtzahlen werden als unbekannt behandelt.
+- Fehlende Beschreibungen werden nach dem letzten Abrufversuch priorisiert. Fehlversuche werden eine Stunde zurückgestellt; bestätigte Texte bleiben erhalten. Die Obergrenze von 30 Beschreibungsabrufen pro Lauf bleibt bestehen.
+- Bei bis zu 2.000 gelisteten Artikeln kann der Worker bis zu zwei kontogebundene Cache-Seiten lesen. Die dreiargumentige Funktion für ältere Worker bleibt verfügbar. Die Übersichtsseiten selbst werden weiterhin ab Seite 1 abgerufen; dies ist keine inkrementelle Synchronisierung.
+
 ## 2026-12-16 - Juna - Gestaffelter Vinted-Abgleich für große Konten und Live-Fortschrittszähler
 
 Bei großen Vinted-Konten (>400 Artikel, ~2.000 Chats) lief der Erst-Abgleich bisher in Vinteds `429 rate_limited`, weil `vinted-account-import.ts` die Kleiderschrankliste auf 20 Seiten (400 Artikel) begrenzte, danach aber unbegrenzt alle fehlenden Altersangaben (`GET /items/{id}`) und Beschreibungen (`GET /api/v2/item_upload/items/{id}`) in einem Durchlauf abfragte und das Postfach ohne Erst-Limit durchlief.

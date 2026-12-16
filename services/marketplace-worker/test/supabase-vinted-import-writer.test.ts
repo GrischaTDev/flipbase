@@ -690,3 +690,40 @@ test('erhält bei einem Teilabruf ausschließlich die Einstellungen des gebunden
     counts,
   );
 });
+
+test('publication version reads retain the second page and keep attempted times for missing text', async () => {
+  const calls: string[] = [];
+  const attemptedAt = '2026-12-16T10:00:00Z';
+  const writer = new SupabaseVintedImportWriter({
+    url: 'https://db.example.test',
+    publishableKey: 'public',
+    serviceRoleKey: 'server',
+    fetch: async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('marketplace_browser_session_check'))
+        return Response.json({
+          active: true,
+          id: sessionId,
+          workspaceId: scope.workspaceId,
+          connectionId: scope.connectionId,
+        });
+      const offset = Number(JSON.parse(String(init?.body)).p_offset ?? 0);
+      calls.push(String(offset));
+      return Response.json(
+        offset === 0
+          ? Array.from({ length: 1000 }, (_, i) => ({ external_id: String(i + 1), body: {} }))
+          : [
+              {
+                external_id: '1001',
+                body: { descriptionAttemptedAt: attemptedAt, textState: 'unloaded' },
+              },
+            ],
+      );
+    },
+  });
+  const result = await writer.publicationVersions(scope, sessionId);
+  assert.deepEqual(calls, ['0', '1000']);
+  assert.equal(result.length, 1001);
+  assert.equal(result.at(-1)?.descriptionAttemptedAt, attemptedAt);
+  assert.equal(result.at(-1)?.descriptionReadAt, undefined);
+});

@@ -1,4 +1,8 @@
 import {
+  vintedWardrobeMaxPages,
+  vintedWardrobePageSize,
+} from './vinted-publication-import-limits.ts';
+import {
   readVintedNegotiationOffer,
   readVintedNegotiationPurchase,
   negotiationProviderTime,
@@ -1232,7 +1236,7 @@ export interface VintedStageProgress {
 
 const maxPublicationAgeReadsPerSync = 30;
 const maxDescriptionReadsPerSync = 30;
-const maxPublicationPages = 100;
+const descriptionRetryInterval = 60 * 60 * 1000;
 const maxInitialConversationPages = 5;
 
 async function pages(
@@ -1461,14 +1465,15 @@ export async function readVintedAccountImport(
       ? { values: [], result: { status: 'partial' as const } }
       : await pages(
           page,
-          (number) => `/api/v2/wardrobe/${identity.id}/items?page=${number}&per_page=20`,
+          (number) =>
+            `/api/v2/wardrobe/${identity.id}/items?page=${number}&per_page=${vintedWardrobePageSize}`,
           'items',
           authorize,
           'publications',
           reads,
           undefined,
           {
-            maxPages: maxPublicationPages,
+            maxPages: vintedWardrobeMaxPages,
             onProgress: (progress) => onStage?.('publications', progress) ?? Promise.resolve(),
           },
         );
@@ -1548,7 +1553,8 @@ export async function readVintedAccountImport(
       descriptionSourceUpdatedAt: string | null;
     }
   >();
-  const descriptionCandidates: { id: string; updatedAt: string | null }[] = [];
+  const descriptionAttempts = new Map<string, string>();
+  const descriptionCandidates: { id: string; updatedAt: string | null; attemptedAt: number }[] = [];
   for (const raw of items.values) {
     const item = record(raw);
     const id = identifier(item?.['id']);
@@ -1573,6 +1579,8 @@ export async function readVintedAccountImport(
       continue;
     }
     const previous = previousPublications.get(id);
+    const lastAttempt = itemTimestamp(previous?.descriptionAttemptedAt, observedAt);
+    if (lastAttempt) descriptionAttempts.set(id, lastAttempt);
     const cachedText = publicationDescription(previous?.description);
     const readAt = itemTimestamp(previous?.descriptionReadAt, observedAt);
     const cachedVersion = itemTimestamp(previous?.descriptionSourceUpdatedAt, observedAt);
@@ -1586,14 +1594,21 @@ export async function readVintedAccountImport(
     // Unveränderte Texte nicht mit jedem Intervall erneut laden. Ohne belastbare
     // Änderungsversion einmal täglich abgleichen, damit externe Änderungen sichtbar bleiben.
     const stale = !readAt || Date.parse(observedAt) - Date.parse(readAt) >= 24 * 60 * 60 * 1000;
-    if (cachedText === null || (updatedAt !== null ? cachedVersion !== updatedAt : stale))
-      descriptionCandidates.push({ id, updatedAt });
+    const attemptedAt = lastAttempt ? Date.parse(lastAttempt) : 0;
+    if (
+      (!lastAttempt || Date.parse(observedAt) - attemptedAt >= descriptionRetryInterval) &&
+      (cachedText === null || (updatedAt !== null ? cachedVersion !== updatedAt : stale))
+    )
+      descriptionCandidates.push({ id, updatedAt, attemptedAt });
   }
   // Pro Durchlauf höchstens 30 fehlende Beschreibungen nachladen; der Rest folgt in den nächsten
   // regulären Abgleichen, ohne das Konto in Vinteds Rate-Limit zu treiben.
-  for (const candidate of descriptionCandidates.slice(0, maxDescriptionReadsPerSync)) {
+  for (const candidate of descriptionCandidates
+    .sort((left, right) => left.attemptedAt - right.attemptedAt)
+    .slice(0, maxDescriptionReadsPerSync)) {
     if (reads.blocked) break;
     await atImportStage('publications', authorize);
+    descriptionAttempts.set(candidate.id, observedAt);
     try {
       // Derselbe GET wie in Vinteds eigener Bearbeitungsmaske, ohne Seitennavigation.
       const detail = record(
@@ -2071,6 +2086,10 @@ export async function readVintedAccountImport(
         if (entry.body['listingSourceUpdatedAt'] === null && description.descriptionSourceUpdatedAt)
           entry.body['listingSourceUpdatedAt'] = description.descriptionSourceUpdatedAt;
       }
+      const descriptionAttemptedAt =
+        entry.kind === 'publication' ? descriptionAttempts.get(entry.externalId) : undefined;
+      if (descriptionAttemptedAt !== undefined)
+        entry.body['descriptionAttemptedAt'] = descriptionAttemptedAt;
       const age = entry.kind === 'publication' ? publicationAges.get(entry.externalId) : undefined;
       if (age) {
         Object.assign(entry.body, age);
