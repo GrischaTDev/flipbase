@@ -57,6 +57,13 @@ export function customerProfile(user: PlatformUser, report: PartnerReport, now: 
     member?.bookings.filter((b) => !!b.gift === gift).reduce((n, b) => n + b.quantity, 0) ?? 0;
   const bought = (member?.extras ?? 0) + seats(false);
   const free = seats(true);
+  const cloudSeats = subscribed && member ? member.seats + seats(false) + free : null;
+  const cloudCapacity =
+    subscribed && member && typeof member.capacity === 'number' ? member.capacity : null;
+  const maxCloudGift =
+    cloudSeats !== null && cloudCapacity !== null
+      ? Math.max(0, Math.min(cloudCapacity, 99999) - cloudSeats)
+      : 99999;
   const credits = member
     ? Math.max(0, member.credit.credits - member.credit.planUsed) + member.balance
     : 0;
@@ -91,7 +98,9 @@ export function customerProfile(user: PlatformUser, report: PartnerReport, now: 
     extras,
     bought,
     free,
-    cloudSeats: subscribed && member ? member.seats + seats(false) + free : null,
+    cloudSeats,
+    cloudCapacity,
+    maxCloudGift,
     credits,
     search,
     canGiveCloud: subscribed && !!member?.paid && member.status === 'active',

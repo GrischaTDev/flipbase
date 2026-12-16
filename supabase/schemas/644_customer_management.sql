@@ -187,8 +187,7 @@ begin
    select * into strict booking from public.cloud_beta_subscriptions where account_id=p_account for update;
    seats:=booking.seats+public.account_cloud_addon_seats(booking);
    if not coalesce(public.account_beta_has_access(booking),false) or booking.subscription_status<>'active'
-     or booking.subscription_id is null or p_quantity>public.account_beta_checkout_capacity(p_account)-seats
-     or p_quantity>public.account_beta_free_inventory()-greatest(0,seats-public.account_beta_used(booking.id))
+     or booking.subscription_id is null or p_quantity>least(public.account_beta_checkout_capacity(p_account),99999)-seats
      or exists(select 1 from public.account_subscription_changes where booking_id=booking.id and status in ('processing','pending_payment'))
      then raise exception 'Kein freier Platz oder kein aktives Abo' using errcode='55000'; end if;
    insert into public.account_subscription_changes(id,account_id,booking_id,expected_revision,details,status,expires_at,addon_status,addon_paid_until,addon_cancels_at)
@@ -211,6 +210,7 @@ begin
    'plan',b.plan_key,'since',b.first_paid_at,'paid',public.account_beta_has_access(b),
    'status',b.subscription_status,'until',b.paid_until,'ends',b.cancels_at,'scheduled',b.scheduled_plan_key,
    'seats',b.seats,'extras',coalesce(b.addon_seats,0),'used',public.account_beta_used(b.id),
+   'capacity',public.account_beta_checkout_capacity(b.account_id),
    'bookings',(public.account_beta_status(b.account_id)->'cloudAccountBookings'),
    'credit',public.account_beta_credit_balance(b.account_id,null),
    'balance',public.listing_ai_purchased_credit_balance(b.account_id)
