@@ -62,7 +62,18 @@ export class MarketplaceFavoriteNotificationApiService {
       await new Promise((resolve) => setTimeout(resolve, 500));
       result = await read();
     }
-    if (result.error && result.error.code !== '42501' && result.error.code !== 'PGRST301') {
+    // Beim Wechsel in den Hintergrund (z. B. mobile PWA) bricht das Betriebssystem laufende
+    // Abrufe mit Status 0 ab; das ist kein Fehler für das zentrale Protokoll.
+    const hiddenAbort =
+      result.status === 0 &&
+      typeof document !== 'undefined' &&
+      document.visibilityState === 'hidden';
+    if (
+      result.error &&
+      !hiddenAbort &&
+      result.error.code !== '42501' &&
+      result.error.code !== 'PGRST301'
+    ) {
       const timeout =
         result.error.code === '57014' || result.status === 504 || result.error.code === 'PGRST003';
       // Nur feste Fehlerklassen. Die zentrale Protokollfunktion drosselt Wiederholungen.

@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-16 - Juna - Fehlerprotokoll bereinigt: Hintergrund-Abbrüche, Kontoanmeldefehler und laufende Inserat-Nachprüfung
+
+1. **Hintergrund-Abbrüche (mobile PWA):** `MarketplaceFavoriteNotificationApiService` meldet abgebrochene Leseabrufe (`status === 0`) nicht mehr ans zentrale Admin-Protokoll, wenn der Tab/die PWA im Hintergrund liegt (`document.visibilityState === 'hidden'`).
+2. **Kontoanmeldefehler klar zugeordnet:** `MarketplaceBrowserTestStore` meldet fehlgeschlagene Vinted-Kontoanmeldungen nun gezielt als `vinted_account_login_failed` („Vinted-Kontoanmeldung fehlgeschlagen“ in `platform-error-log.ts`).
+3. **Keine vorzeitigen Inserat-Hinweise ohne Verlust bei Zeitablauf:** `platform_error_events_list` und `platform_error_events_summary` (`560_platform_error_log.sql` + Migration `20261216152000_skip_pending_listing_save_warning.sql`) blenden `provider_unconfirmed_save_response` leseseitig aus, solange die automatische Nachprüfung (`uploadedPhotoFolders`, 5 Min.) läuft oder das Inserat bestätigt wurde; läuft das Fenster ohne Bestätigung ab, erscheint der Hinweis automatisch im Protokoll.
+
+Geprüft wurden `npm run preflight` (SQL-Migrationen, Format, Lint, Typen, betroffene Tests und Angular-Build); PostgreSQL-Migrations- und Datenbanktests stehen in der GitHub-CI aus.
+
 ## 2026-12-16 - Juna - Statement-Timeout (57014) bei Inserat-Änderungszahlen behoben
 
 Die neue App-Diagnose zeigte für „Änderungszahlen konnten nicht vollständig geladen werden“ eindeutig `rpc=57014` (PostgreSQL Statement-Timeout). Ursache war, dass `marketplace_read_listing_metric_changes` im Gegensatz zu `marketplace_read_listing_statistics_overview` noch als `security invoker` lief, wodurch PostgreSQL die RLS-Policy `team_can_sell(workspace_id)` für jede einzelne gelesene Messzeile erneut auswertete — besonders bei Teammitgliedern und großen Konten lief die Abfrage dadurch regelmäßig ins 8-Sekunden-Limit.
