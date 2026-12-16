@@ -13,8 +13,10 @@ insert into auth.users(id,aud,role,email) values
 insert into public.platform_operators(user_id) values(:'admin');
 insert into public.workspaces(id,name) values(:'workspace','Empfehlungen');
 insert into public.workspace_members(workspace_id,user_id,role) values(:'workspace',:'payer','owner');
-insert into public.marketplace_cloud_ips(network_id,exit_ip_fingerprint,order_reference,country_code,expires_at,enabled,verified_at,is_dedicated_isp)
- select 'gift-'||i,md5(i::text)||md5(i::text),'gift-'||i,'DE',now()+interval '60 days',true,now(),true from generate_series(1,4) i;
+update public.workspaces set archived_at=now() where id<>:'workspace'
+ and id in (select workspace_id from public.workspace_members where user_id=:'payer' and role='owner');
+update public.marketplace_cloud_ips set enabled=false where enabled;
+select is(public.account_beta_free_inventory(),0,'Geschenkte Plätze benötigen keine vorrätige IP');
 
 select ok(not has_table_privilege('authenticated','public.billing_promotions','insert'),'Kein direktes Anlegen von Codes');
 select ok(not has_table_privilege('anon','public.partner_commissions','select'),'Keine öffentlichen Abrechnungen');
@@ -28,12 +30,13 @@ select is(public.listing_ai_purchased_credit_balance(:'payer'),771::bigint,'Guts
 
 insert into public.cloud_beta_subscriptions(account_id,subscription_id,subscription_status,plan_key,seats,addon_seats,paid_from,paid_until,first_paid_at)
  values(:'payer','sub_test','active','standard',1,0,now()-interval '2 days',now()+interval '28 days',now()-interval '32 days') returning id as booking \gset
-select public.grant_customer_extra(:'admin',:'payer',gen_random_uuid(),'cloud',1,null,'Kulanz');
-select is((public.account_beta_status(:'payer')->>'seats')::integer,2,'Geschenk erweitert das Kontingent');
+select public.grant_customer_extra(:'admin',:'payer',gen_random_uuid(),'cloud',3,null,'Kulanz');
+select is((public.account_beta_status(:'payer')->>'seats')::integer,4,'Geschenk erweitert das Kontingent ohne IP-Vorrat');
 select is(public.account_beta_status(:'payer')->'cloudAccountBookings'->0->>'gift','true','Keine Zahlung für Geschenk');
 select is((select seats from public.cloud_beta_subscriptions where id=:booking),1,'Tarif unverändert');
+select throws_ok(format('select public.grant_customer_extra(%L,%L,gen_random_uuid(),''cloud'',7,null,''Zu viel'')',:'admin',:'payer'),'55000',null,'Arbeitsplatzkapazität begrenzt weitere Geschenke');
 update public.cloud_beta_subscriptions set cancels_at=now()+interval '4 days' where id=:booking;
-select is((public.account_beta_status(:'payer')->>'seats')::integer,2,'Kündigung entfernt kein laufendes Geschenk');
+select is((public.account_beta_status(:'payer')->>'seats')::integer,4,'Kündigung entfernt kein laufendes Geschenk');
 update public.cloud_beta_subscriptions set cancels_at=null where id=:booking;
 
 insert into public.referral_partners(name,handle,reward_cents,recurring,created_by) values('Sarah','sarah',500,true,:'admin') returning id as partner \gset
@@ -55,5 +58,6 @@ insert into public.membership_refunds(payment_intent) values('pi_1'),('pi_2');
 select is((select state from public.partner_commissions where invoice_id='invoice_1'),'correction','Abgerechnete Erstattung als Korrektur');
 select is((select state from public.partner_commissions where invoice_id='invoice_2'),'refunded','Keine Auszahlung für Erstattungen');
 select ok(public.partner_report(:'admin')->'customers' ? :'payer','Profil im Betreiberbericht');
+select is(public.partner_report(:'admin')->'customers'->:'payer'->>'capacity','10','Betreiberbericht nennt die Cloud-Kapazität');
 select * from finish();
 rollback;

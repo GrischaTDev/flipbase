@@ -5,7 +5,10 @@ import {
   EMPTY_VINTED_MEDIA_USAGE,
   VINTED_MEDIA_LIBRARY_LIMIT_BYTES,
   VINTED_MEDIA_LIBRARY_MAX_FILE_BYTES,
+  normalizeMediaFolderName,
   type VintedMediaAsset,
+  type VintedMediaFolder,
+  type VintedMediaFolderKind,
   type VintedMediaSource,
   type VintedMediaUsage,
 } from '../models/vinted-media-library';
@@ -26,6 +29,7 @@ interface CompressedMediaPhoto {
 }
 
 export interface VintedMediaLibrarySnapshot {
+  readonly folders: readonly VintedMediaFolder[];
   readonly items: readonly VintedMediaAsset[];
   readonly usage: VintedMediaUsage;
 }
@@ -144,6 +148,24 @@ function parseUsage(raw: unknown): VintedMediaUsage {
   };
 }
 
+function mapFolderRow(row: {
+  readonly id: string;
+  readonly workspace_id: string;
+  readonly kind: string;
+  readonly name: string;
+  readonly created_at: string;
+  readonly updated_at: string;
+}): VintedMediaFolder {
+  return {
+    id: row.id,
+    workspaceId: row.workspace_id,
+    kind: row.kind === 'ai_listing' ? 'ai_listing' : 'custom',
+    name: row.name,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
 function isQuotaError(error: { code?: string; message?: string } | null | undefined): boolean {
   if (!error) return false;
   return (
@@ -169,19 +191,24 @@ export class VintedMediaLibraryService {
   }
 
   async load(workspaceId: string): Promise<VintedMediaLibrarySnapshot> {
-    const [rowsResult, usageResult] = await Promise.all([
+    const [rowsResult, foldersResult, usageResult] = await Promise.all([
       this.client
         .from('vinted_media_library')
         .select(
-          'id,workspace_id,source,label,storage_path,mime_type,byte_size,width,height,created_at',
+          'id,workspace_id,folder_id,source,label,storage_path,mime_type,byte_size,width,height,created_at',
         )
         .eq('workspace_id', workspaceId)
         .order('created_at', { ascending: false })
-        .limit(200),
+        .limit(500),
+      this.client
+        .from('vinted_media_folders')
+        .select('id,workspace_id,kind,name,created_at,updated_at')
+        .eq('workspace_id', workspaceId)
+        .order('created_at', { ascending: false }),
       this.client.rpc('vinted_media_library_usage', { p_workspace_id: workspaceId }),
     ]);
 
-    if (rowsResult.error) {
+    if (rowsResult.error || foldersResult.error) {
       throw new Error('Die Vinted-Mediathek konnte nicht geladen werden.');
     }
 
@@ -189,9 +216,12 @@ export class VintedMediaLibraryService {
     const paths = rows.map((row) => row.storage_path);
     const signedUrls = await this.signedUrlCache.signPaths(BUCKET, paths, { ignoreErrors: true });
 
+    const folders: VintedMediaFolder[] = (foldersResult.data ?? []).map(mapFolderRow);
+
     const items: VintedMediaAsset[] = rows.map((row) => ({
       id: row.id,
       workspaceId: row.workspace_id,
+      folderId: row.folder_id ?? null,
       source: row.source as VintedMediaSource,
       label: row.label,
       storagePath: row.storage_path,
@@ -213,13 +243,106 @@ export class VintedMediaLibraryService {
         }
       : parseUsage(usageResult.data);
 
-    return { items, usage };
+    return { folders, items, usage };
+  }
+
+  async createFolder(
+    workspaceId: string,
+    name: string,
+    kind: VintedMediaFolderKind = 'custom',
+  ): Promise<VintedMediaFolder> {
+    const normalized = normalizeMediaFolderName(name);
+    if (!normalized) {
+      throw new Error('Bitte gib einen Ordnernamen ein.');
+    }
+    const { data, error } = await this.client
+      .from('vinted_media_folders')
+      .insert({
+        workspace_id: workspaceId,
+        kind,
+        name: normalized,
+      })
+      .select('id,workspace_id,kind,name,created_at,updated_at')
+      .single();
+    if (error || !data) {
+      throw new Error('Der Ordner konnte nicht angelegt werden.');
+    }
+    return mapFolderRow(data);
+  }
+
+  /** Legt automatische KI-Inseratsordner an, ohne die laufende Bildspeicherung zu blockieren. */
+  async createFolderBestEffort(
+    workspaceId: string,
+    name: string,
+    kind: VintedMediaFolderKind = 'ai_listing',
+  ): Promise<VintedMediaFolder | null> {
+    try {
+      return await this.createFolder(workspaceId, name, kind);
+    } catch {
+      return null;
+    }
+  }
+
+  async renameFolder(
+    workspaceId: string,
+    folderId: string,
+    name: string,
+  ): Promise<VintedMediaFolder> {
+    const normalized = normalizeMediaFolderName(name);
+    if (!normalized) {
+      throw new Error('Bitte gib einen Ordnernamen ein.');
+    }
+    const { data, error } = await this.client
+      .from('vinted_media_folders')
+      .update({
+        name: normalized,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('workspace_id', workspaceId)
+      .eq('id', folderId)
+      .select('id,workspace_id,kind,name,created_at,updated_at')
+      .single();
+    if (error || !data) {
+      throw new Error('Der Ordner konnte nicht umbenannt werden.');
+    }
+    return mapFolderRow(data);
+  }
+
+  async deleteFolder(workspaceId: string, folderId: string): Promise<void> {
+    const { error } = await this.client
+      .from('vinted_media_folders')
+      .delete()
+      .eq('workspace_id', workspaceId)
+      .eq('id', folderId);
+    if (error) {
+      throw new Error('Der Ordner konnte nicht entfernt werden.');
+    }
+  }
+
+  async moveManyToFolder(
+    workspaceId: string,
+    assetIds: readonly string[],
+    folderId: string | null,
+  ): Promise<void> {
+    if (!assetIds.length) return;
+    const { error } = await this.client
+      .from('vinted_media_library')
+      .update({ folder_id: folderId })
+      .eq('workspace_id', workspaceId)
+      .in('id', [...assetIds]);
+    if (error) {
+      throw new Error('Die ausgewählten Bilder konnten nicht verschoben werden.');
+    }
   }
 
   async save(
     workspaceId: string,
     photo: Blob,
-    options: { readonly source: VintedMediaSource; readonly label?: string },
+    options: {
+      readonly source: VintedMediaSource;
+      readonly label?: string;
+      readonly folderId?: string | null;
+    },
   ): Promise<VintedMediaAsset> {
     if (!photo.size) throw new Error('Das Bild ist leer.');
     const prepared = await compressForVintedMediaLibrary(photo);
@@ -251,6 +374,7 @@ export class VintedMediaLibraryService {
       .insert({
         id,
         workspace_id: workspaceId,
+        folder_id: options.folderId ?? null,
         source: options.source,
         label,
         storage_path: storagePath,
@@ -260,7 +384,7 @@ export class VintedMediaLibraryService {
         height: prepared.height,
       })
       .select(
-        'id,workspace_id,source,label,storage_path,mime_type,byte_size,width,height,created_at',
+        'id,workspace_id,folder_id,source,label,storage_path,mime_type,byte_size,width,height,created_at',
       )
       .single();
 
@@ -285,6 +409,7 @@ export class VintedMediaLibraryService {
     return {
       id: inserted.data.id,
       workspaceId: inserted.data.workspace_id,
+      folderId: inserted.data.folder_id ?? null,
       source: inserted.data.source as VintedMediaSource,
       label: inserted.data.label,
       storagePath: inserted.data.storage_path,
@@ -301,7 +426,11 @@ export class VintedMediaLibraryService {
   async saveBestEffort(
     workspaceId: string,
     photo: Blob,
-    options: { readonly source: VintedMediaSource; readonly label?: string },
+    options: {
+      readonly source: VintedMediaSource;
+      readonly label?: string;
+      readonly folderId?: string | null;
+    },
   ): Promise<VintedMediaSaveOutcome> {
     try {
       const asset = await this.save(workspaceId, photo, options);

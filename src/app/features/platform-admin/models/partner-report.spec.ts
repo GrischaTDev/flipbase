@@ -77,15 +77,23 @@ describe('Partnerabrechnung', () => {
       seats: 1,
       extras: 0,
       used: 0,
-      bookings: [{ quantity: 1, gift: true, cancelsAt: null, paidUntil: null }],
+      capacity: 10,
+      bookings: [{ quantity: 3, gift: true, cancelsAt: null, paidUntil: null }],
       credit: { credits: 250, planUsed: 20 },
       balance: 440,
     };
     expect(customerProfile(user, r, 0)).toMatchObject({
       group: 0,
       monthly: 999,
-      free: 1,
+      free: 3,
+      cloudCapacity: 10,
+      maxCloudGift: 6,
       credits: 670,
+    });
+    r.customers['one'].capacity = 4;
+    expect(customerProfile(user, r, 0)).toMatchObject({
+      cloudCapacity: 4,
+      maxCloudGift: 0,
     });
     r.customers['one'].paid = false;
     r.customers['one'].status = 'canceled';

@@ -3215,3 +3215,78 @@ it('zeigt übernommene KI-Hintergründe sofort in der Galerie-Vorschau und über
   expect(f.component.photos.images()).toHaveLength(2);
   expect(f.component.photos.images()[1]?.fileName).toBe('ki-bild.webp');
 });
+
+it('gruppiert mehrere mit KI ersetzte Inseratsbilder automatisch in einem KI-Ordner', async () => {
+  const createFolderBestEffort = vi.fn().mockResolvedValue({
+    id: 'ai-folder-1',
+    workspaceId: 'ws-1',
+    kind: 'ai_listing',
+    name: 'Carhartt Detroit Jacket M',
+    createdAt: '2026-12-15T23:00:00Z',
+    updatedAt: '2026-12-15T23:00:00Z',
+  });
+  const saveBestEffort = vi.fn().mockResolvedValue({ saved: true });
+  TestBed.overrideProvider(VintedMediaLibraryService, {
+    useValue: { createFolderBestEffort, saveBestEffort },
+  });
+
+  const f = setup({}, undefined, false, { render: true });
+  await settle();
+  f.component.fields.form.controls.title.setValue('Carhartt Detroit Jacket M');
+  const photo1 = new File([new Uint8Array([1, 2, 3])], 'front.jpg', { type: 'image/jpeg' });
+  const photo2 = new File([new Uint8Array([4, 5, 6])], 'back.jpg', { type: 'image/jpeg' });
+  f.component.photos.images.set([
+    {
+      key: 'photo-1',
+      storagePath: null,
+      file: photo1,
+      originalFile: photo1,
+      fileName: 'front.jpg',
+      previewUrl: 'blob:front',
+    },
+    {
+      key: 'photo-2',
+      storagePath: null,
+      file: photo2,
+      originalFile: photo2,
+      fileName: 'back.jpg',
+      previewUrl: 'blob:back',
+    },
+  ]);
+  vi.mocked(f.imageApi.uploadBackgroundReplacement)
+    .mockResolvedValueOnce('bg-1')
+    .mockResolvedValueOnce('bg-2');
+  await settle();
+
+  const series = await f.component.studio.openBackgroundEditor();
+  expect(series?.seriesPhotos).toHaveLength(2);
+  await f.component.studio.acceptBackgroundSeries(
+    await Promise.all(
+      series!.seriesPhotos.map(async (photo) => ({
+        key: photo.key,
+        source: await photo.loadOriginal(),
+        file: new Blob([photo.key], { type: 'image/png' }),
+      })),
+    ),
+  );
+  await settle();
+
+  expect(createFolderBestEffort).toHaveBeenCalledWith(
+    'workspace-a',
+    'Carhartt Detroit Jacket M',
+    'ai_listing',
+  );
+  expect(saveBestEffort).toHaveBeenCalledTimes(2);
+  expect(saveBestEffort).toHaveBeenNthCalledWith(
+    1,
+    'workspace-a',
+    expect.any(Blob),
+    expect.objectContaining({ source: 'ai_background', folderId: 'ai-folder-1' }),
+  );
+  expect(saveBestEffort).toHaveBeenNthCalledWith(
+    2,
+    'workspace-a',
+    expect.any(Blob),
+    expect.objectContaining({ source: 'ai_background', folderId: 'ai-folder-1' }),
+  );
+});

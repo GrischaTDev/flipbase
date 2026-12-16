@@ -6,6 +6,18 @@ Die Edge Function `provider-interface-probe` für die Live- und Web-Skript-Prüf
 
 Geprüft wurden das Funktionspaket (`package-push-functions.mjs`), `services/push-worker` (Build und Gateway-Tests), die Deno-Typ- und Funktionstests, die Deployment-/CI-Verträge sowie `preflight` (`format:check`, `lint`, `tsc`, betroffene Tests und Build); die containerisierten Linux-Smoke-Tests stehen mit dem CI-Lauf an.
 
+## 2026-12-15 - Juna - Cloud-Konten-Geschenke ohne IP-Vorrat prüfen
+
+In `public.grant_customer_extra` verhinderte die veraltete Prüfung gegen `public.account_beta_free_inventory()` das Verschenken weiterer Cloud-Konten, obwohl neue Cloud-Konten bei Bedarf eigene Proxy-IPs über `marketplace_cloud_ip_purchase` beziehen. Die Vergabe prüft jetzt wie bezahlte Zusatzkonten ausschließlich das aktive Abo, offene Paketwechsel und die Arbeitsplatzkapazität (`public.account_beta_checkout_capacity`, maximal 99.999 Plätze).
+
+Zusätzlich liefert `public.partner_report` die verfügbare Cloud-Kapazität je Kunde mit, sodass die Kundenverwaltung im Dialog „Extra vergeben“ das Maximum anzeigt und ausgeschöpfte Kontingente vorab sperrt. Der Datenbanktest in `supabase/tests/customer-management.test.sql` prüft die Vergabe von 3 Cloud-Konten ohne IP-Vorrat sowie das Überschreiten der Arbeitsplatzkapazität; die lokale Datenbankausführung steht bis zur CI aus.
+
+## 2026-12-15 - Juna - Ordner und kompakte Kacheln für die Vinted-Mediathek
+
+Die Vinted-Mediathek und der Auswahldialog nutzen ab 640 px feste 164-px- bzw. 156-px-Kacheln, sodass beim Verbreitern des Fensters mehr Bilder nebeneinander passen. Neue Ordner (`vinted_media_folders` und `vinted_media_library.folder_id`) gruppieren Bilder mit einer 2×2-Vorschau, Suche, Breadcrumb-Navigation und Drag-and-Drop für lokale Dateien wie auch interne Mediathekbilder; beim Entfernen eines Ordners bleiben die enthaltenen Bilder lose erhalten. Wenn im Inserat-Fotostudio mehrere Bilder mit KI ersetzt werden, legt Flipbase automatisch einen passenden `ai_listing`-Ordner für das Inserat an und ordnet die erzeugten KI-Bilder (inkl. anschließender Tragebilder) dort ein.
+
+Geprüft wurden Service- und Komponententests für Mediathek, Auswahldialog und KI-Ordnerzuordnung sowie Format, Lint, Shared-UI-Prüfung, Migrationsprüfung, betroffene Tests und der Angular-Bau. Datenbank-pgTAP-Tests und End-to-End-Browserläufe stehen bis zur CI aus.
+
 ## 2026-12-15 - Juna - Admin-Schnittstellenübersicht und Favoritennachrichten über Vinteds Verkäuferablauf
 
 Der bisherige Endpunkt zum Anlegen von Favoritengesprächen liefert bei Vinted eine Ablehnung (`favorite_create_rejected`). Cloud-Worker und Browser-Erweiterung legen Gespräche aus Favoriten nun über `POST /messaging/main/inquiries` an, prüfen das angelegte Gespräch mit `Read-After-Write-Token` und senden die Antwort über `POST /messaging/main/conversations/{uuid}/replies`.
