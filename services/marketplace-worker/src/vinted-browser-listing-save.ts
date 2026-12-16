@@ -91,7 +91,7 @@ export function vintedListingSaveDestination(url: URL, accountId: string): strin
     : null;
 }
 
-/** Beobachtet die native Speicherantwort und bei Relists die frische Quittung des Formulars. */
+/** Beobachtet die native Speicherantwort und die frische Quittung des Formulars. */
 export async function observeVintedListingCreation(
   page: Page,
   timeout: number,

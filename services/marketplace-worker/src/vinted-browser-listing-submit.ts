@@ -362,8 +362,8 @@ export async function submitVintedListing(
           () => true,
           () => false,
         );
-      // Nur Relists nutzen zusätzlich die im Formular beobachtete Kandidaten-ID.
-      const canVerifyFormCandidate = snapshot.relistStage === 'publish' && photoReceipt !== null;
+      // Neuanlagen und Relists nutzen zusätzlich die frische Formularquittung mit Fotobeleg.
+      const canVerifyFormCandidate = photoReceipt !== null;
       const saveObserver = await observeVintedListingCreation(
         page,
         timeout,
@@ -390,13 +390,15 @@ export async function submitVintedListing(
           confirmationStep = 'saved_url';
           if (destination !== 'profile' && destination !== externalId) return await unconfirmed();
         } else {
-          const candidate = saveObserver.formItemId;
-          if (
-            !canVerifyFormCandidate ||
-            destination !== 'profile' ||
-            !candidate ||
-            candidate === snapshot.relistExternalId
-          )
+          const formCandidate = saveObserver.formItemId;
+          const destinationItemId = destination && destination !== 'profile' ? destination : null;
+          const candidate =
+            destination === 'profile'
+              ? formCandidate
+              : destinationItemId && (!formCandidate || formCandidate === destinationItemId)
+                ? destinationItemId
+                : null;
+          if (!canVerifyFormCandidate || !candidate || candidate === snapshot.relistExternalId)
             return await unconfirmed();
           externalId = candidate;
         }

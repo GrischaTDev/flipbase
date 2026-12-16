@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-16 - Juna - Neue Vinted-Inserate direkt über frische Formularquittung bestätigen
+
+Bisher nutzte der Cloud-Worker die frische `localStorage`-Quittung (`uploaded_item_id` + `upload_session_id`) nach dem Speichern nur bei Relists (`relistStage === 'publish'`), nicht bei regulären neuen Inseraten. Wenn Vinteds Speicherantwort nicht über `Fetch.requestPaused` als JSON-`item.id` ankam, meldete Flipbase daher zunächst `provider_unconfirmed_save_response` („Vinted hat das Speichern nicht sofort bestätigt“) samt Zwischenmeldung, bevor der Hintergrundabgleich das Inserat Sekunden später als bestätigt markierte.
+
+`submitVintedListing` (`vinted-browser-listing-submit.ts`) nutzt die frische Formularquittung sowie eine direkte Artikel-Weiterleitung (`/items/{id}`) jetzt auch bei Neuanlagen, sofern vollständige Foto-Ordner (`photoReceipt`) vorliegen, und prüft Inhalt, Fotos und Aktivstatus unmittelbar im selben Lauf. Dadurch entfällt der unnötige Umweg über zwei Benachrichtigungen im Normalfall, während der Fotobeleg-Fallback bei echten Abbrüchen erhalten bleibt.
+
+Geprüft wurden Worker-Typecheck, der betroffene Chromium-Browsertest (`vinted-listing-submit.browser.test.ts`) sowie `npm run preflight`; die Linux-CI-Prüfungen stehen im PR aus.
+
 ## 2026-12-16 - Juna - Favoriten-Angebot bei abgelöstem V2-Gesprächsabruf über messaging/main prüfen
 
 Nach erfolgreichem Versand der Favoritennachricht schlug die Angebotsphase (`sendVintedFavoriteOffer`) mit `provider_rejected` fehl, weil Vinteds Altpfad `GET /api/v2/conversations/{id}` neue über `messaging/main/inquiries` angelegte Gespräche ablehnt, während `POST /api/v2/transactions/{id}/offers` unverändert funktioniert.
