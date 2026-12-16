@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-16 - Juna - Normale Vinted-Chatnachrichten bei abgelöstem V2-Pfad über messaging/main senden
+
+Normale Vinted-Chatantworten (`Vinted-Aktion · Nachricht`) im Cloud-Worker (`vinted-browser-messages.ts`) und in der Browser-Erweiterung (`vinted-local-messages.js`) riefen bisher ausschließlich die abgelösten V2-Endpunkte `/api/v2/conversations/{id}` und `/api/v2/conversations/{id}/replies` auf, wodurch 404/410-Antworten direkt als `provider_unavailable` („Die Verbindung zum Anbieter oder die Verarbeitung ist fehlgeschlagen“) abbrachen.
+
+Bei HTTP 404/410 auf den Altpfaden lösen Worker und Erweiterung die Gesprächs-UUID nun automatisch über `GET https://api.vinted.de/messaging/main/inbox` + `GET .../conversations/{uuid}` (`core_id_deprecated`, mit prozesslokalem Cache und Zielprüfung) auf, senden über `POST .../conversations/{uuid}/replies` (Text und Bildanhänge ohne Doppelupload) und bestätigen Antworten direkt über `data.id` bzw. den bestehenden Lese-Fallback. Zusätzlich reicht `vinted-local-content.js` den `httpStatus` fehlgeschlagener GET-Abrufe und `messaging/main/inbox`-Pfade korrekt an die Erweiterungsmodule durch.
+
+Geprüft wurden Worker-Typecheck, `vinted-browser-messages.test.ts`, `local-extension-runtime.test.mjs`, `local-extension-favorites.test.mjs` sowie `npm run preflight`; der Linux-CI-Nachweis und Live-Prüfung mit echtem Vinted-Konto stehen im PR aus.
+
 ## 2026-12-16 - Juna - Neue Vinted-Inserate direkt über frische Formularquittung bestätigen
 
 Bisher nutzte der Cloud-Worker die frische `localStorage`-Quittung (`uploaded_item_id` + `upload_session_id`) nach dem Speichern nur bei Relists (`relistStage === 'publish'`), nicht bei regulären neuen Inseraten. Wenn Vinteds Speicherantwort nicht über `Fetch.requestPaused` als JSON-`item.id` ankam, meldete Flipbase daher zunächst `provider_unconfirmed_save_response` („Vinted hat das Speichern nicht sofort bestätigt“) samt Zwischenmeldung, bevor der Hintergrundabgleich das Inserat Sekunden später als bestätigt markierte.

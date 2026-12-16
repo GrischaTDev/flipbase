@@ -4795,3 +4795,78 @@ test('Opening a truncated history provides dated preview evidence without confir
     ),
   );
 });
+
+test('Local message sending falls back to messaging/main when legacy v2 conversation endpoints return 404', async () => {
+  const messagingId = '01a27931-53aa-7c31-89e1-a33a69f1a79e';
+  const calls = [];
+  const adapter = {
+    csrf: 'local-csrf',
+    async read(path) {
+      calls.push({ method: 'GET', path });
+      if (path === '/api/v2/users/current') return { user: { id: 123 } };
+      if (path === '/api/v2/conversations/909') {
+        const error = new Error('Not found');
+        error.httpStatus = 404;
+        throw error;
+      }
+      if (path === 'https://api.vinted.de/messaging/main/inbox') {
+        return {
+          conversations: [
+            {
+              id: messagingId,
+              is_unread_by_current_user: false,
+              created_at: '2026-12-16T07:00:00Z',
+              opposite_users: [{ data: { id: 456, login_name: 'SinaMarie23' } }],
+            },
+          ],
+          pagination: { has_next: false, next_cursor: null },
+        };
+      }
+      if (path === `https://api.vinted.de/messaging/main/conversations/${messagingId}`) {
+        return {
+          id: messagingId,
+          core_id_deprecated: '909',
+          allow_reply: true,
+          is_unread_by_current_user: false,
+          messages: [
+            {
+              id: '01a27931-53aa-7c31-89e1-a33a69f1a79f',
+              conversation_id: messagingId,
+              sender_id: '456',
+              message_type: 'reply_plain',
+              data: { id: '701', content: 'Noch da?' },
+            },
+          ],
+        };
+      }
+      throw new Error(`Unexpected GET ${path}`);
+    },
+    async write(path, request) {
+      calls.push({ method: 'POST', path, body: JSON.parse(request.body) });
+      assert.equal(
+        path,
+        `https://api.vinted.de/messaging/main/conversations/${messagingId}/replies`,
+      );
+      return {
+        id: '01a27dca-9044-79ad-ba33-fabf96b05a99',
+        conversation_id: messagingId,
+        sender_id: '123',
+        message_type: 'reply_plain',
+        data: { id: '78258618299', content: 'Ja, noch verfügbar!' },
+      };
+    },
+  };
+  const outcome = await messages.send(
+    adapter,
+    '123',
+    { externalConversationId: '909', text: 'Ja, noch verfügbar!', attachment: null },
+    async () => undefined,
+  );
+  assert.deepEqual(outcome, { outcome: 'sent', externalMessageId: '78258618299' });
+  const writeCall = calls.find((entry) => entry.method === 'POST');
+  assert.deepEqual(writeCall?.body, {
+    content: 'Ja, noch verfügbar!',
+    is_personal_data_sharing_check_skipped: false,
+    photo_temp_uuids: [],
+  });
+});

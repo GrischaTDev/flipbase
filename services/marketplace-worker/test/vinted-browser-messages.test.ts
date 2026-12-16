@@ -246,3 +246,243 @@ test('successful HTTP with an HTML response cannot claim sent', async () => {
   assert.deepEqual(result, { outcome: 'outcome_unknown', errorCode: 'challenge_required' });
   assert.equal(fixture.replies().length, 1);
 });
+
+function messagingBrowser(
+  options: {
+    legacyGetStatus?: number;
+    legacyPostStatus?: number;
+    conversationId?: string;
+    messagingId?: string;
+    allowReply?: boolean;
+    replyStatus?: number;
+    replyPayload?: unknown;
+    afterMessages?: unknown[];
+  } = {},
+) {
+  const conversationId = options.conversationId ?? '778';
+  const messagingId = options.messagingId ?? '01a27931-53aa-7c31-89e1-a33a69f1a71e';
+  const replyId = '01a27dca-9044-79ad-ba33-fabf96b05a41';
+  const requests: { path: string; method: string; body: unknown }[] = [];
+  let replied = false;
+  const page = {
+    url: () => 'https://www.vinted.de/',
+    evaluate: async (operation: (...parameters: unknown[]) => unknown, argument: unknown) =>
+      runInNewContext(`(${operation.toString()})(argument)`, {
+        argument,
+        AbortSignal,
+        FormData,
+        Blob,
+        Uint8Array,
+        URL,
+        atob,
+        location: { origin: 'https://www.vinted.de' },
+        document: {
+          querySelector: () => ({ content: 'test-csrf' }),
+          scripts: [],
+        },
+        fetch: async (path: string, init: RequestInit = {}) => {
+          const method = init.method ?? 'GET';
+          requests.push({ path, method, body: init.body });
+          if (path === '/api/v2/users/current') return Response.json({ user: { id: 123 } });
+          if (path === `/api/v2/conversations/${conversationId}`) {
+            if (options.legacyGetStatus) {
+              return Response.json(
+                { code: 104, message: 'Not found' },
+                { status: options.legacyGetStatus },
+              );
+            }
+            return Response.json({
+              conversation: { id: Number(conversationId), messages: [oldMessage] },
+            });
+          }
+          if (path === `/api/v2/conversations/${conversationId}/replies`) {
+            return Response.json(
+              { code: 104, message: 'Not found' },
+              { status: options.legacyPostStatus ?? 404 },
+            );
+          }
+          if (path === '/api/v2/photos')
+            return Response.json({ photo_temp_uuid: '10000000-0000-4000-8000-000000000001' });
+          if (path === 'https://api.vinted.de/messaging/main/inbox') {
+            return Response.json({
+              conversations: [
+                {
+                  id: messagingId,
+                  is_unread_by_current_user: false,
+                  created_at: '2026-12-16T07:00:00Z',
+                  opposite_users: [{ data: { id: 456, login_name: 'SinaMarie23' } }],
+                },
+              ],
+              pagination: { has_next: false, next_cursor: null },
+            });
+          }
+          if (path === `https://api.vinted.de/messaging/main/conversations/${messagingId}`) {
+            const baseMessage = {
+              id: '01a27931-53aa-7c31-89e1-a33a69f1a71f',
+              conversation_id: messagingId,
+              sender_id: '123',
+              message_type: 'reply_plain',
+              data: { id: '10', content: 'Hallo' },
+            };
+            return Response.json({
+              id: messagingId,
+              core_id_deprecated: conversationId,
+              allow_reply: options.allowReply ?? true,
+              is_unread_by_current_user: false,
+              messages: replied ? (options.afterMessages ?? [baseMessage]) : [baseMessage],
+            });
+          }
+          if (
+            path === `https://api.vinted.de/messaging/main/conversations/${messagingId}/replies`
+          ) {
+            assert.equal(method, 'POST');
+            replied = true;
+            return Response.json(
+              options.replyPayload ?? {
+                id: replyId,
+                conversation_id: messagingId,
+                sender_id: '123',
+                message_type: 'reply_plain',
+                data: { id: '78258618251', content: 'Hallo' },
+              },
+              { status: options.replyStatus ?? 200 },
+            );
+          }
+          throw new Error(`Unexpected path: ${path}`);
+        },
+      }),
+  } as unknown as Page;
+  return {
+    page,
+    requests,
+    messagingReplies: () =>
+      requests.filter(
+        (request) =>
+          request.path.startsWith('https://api.vinted.de/messaging/main/conversations/') &&
+          request.path.endsWith('/replies'),
+      ),
+  };
+}
+
+test('falls back to messaging/main when legacy conversation GET returns 404 and confirms directly via data.id', async () => {
+  const fixture = messagingBrowser({
+    legacyGetStatus: 404,
+    conversationId: '778',
+    messagingId: '01a27931-53aa-7c31-89e1-a33a69f1a71e',
+  });
+  const result = await sendVintedMessage(
+    fixture.page,
+    '123',
+    { externalConversationId: '778', text: 'Hallo', attachment: null },
+    async () => undefined,
+    async () => undefined,
+  );
+  assert.deepEqual(result, { outcome: 'sent', externalMessageId: '78258618251' });
+  assert.equal(fixture.messagingReplies().length, 1);
+  assert.deepEqual(JSON.parse(String(fixture.messagingReplies()[0]?.body)), {
+    content: 'Hallo',
+    is_personal_data_sharing_check_skipped: false,
+    photo_temp_uuids: [],
+  });
+});
+
+test('falls back to messaging/main when legacy reply POST returns 404 without re-uploading attachment', async () => {
+  const attachment = { name: 'test.png', mimeType: 'image/png' as const, base64: 'iVBORw0KGgo=' };
+  const messagingId = '01a27931-53aa-7c31-89e1-a33a69f1a72a';
+  const fixture = messagingBrowser({
+    legacyPostStatus: 404,
+    conversationId: '779',
+    messagingId,
+    replyPayload: {
+      id: '01a27dca-9044-79ad-ba33-fabf96b05a42',
+      conversation_id: messagingId,
+      sender_id: '123',
+      message_type: 'reply_plain',
+      data: {
+        id: '78258618252',
+        content: 'Hallo',
+        photos: [{ id: 99, url: 'https://images.vinted.net/photo.jpg', is_hidden: false }],
+      },
+    },
+  });
+  const result = await sendVintedMessage(
+    fixture.page,
+    '123',
+    { externalConversationId: '779', text: 'Hallo', attachment },
+    async () => undefined,
+    async () => undefined,
+  );
+  assert.deepEqual(result, { outcome: 'sent', externalMessageId: '78258618252' });
+  assert.equal(fixture.requests.filter((r) => r.path === '/api/v2/photos').length, 1);
+  assert.equal(fixture.messagingReplies().length, 1);
+  assert.deepEqual(JSON.parse(String(fixture.messagingReplies()[0]?.body)), {
+    content: 'Hallo',
+    is_personal_data_sharing_check_skipped: false,
+    photo_temp_uuids: ['10000000-0000-4000-8000-000000000001'],
+  });
+});
+
+test('rejects messaging/main fallback when allow_reply is false or POST returns JSON 403 FORBIDDEN', async () => {
+  const disallowed = messagingBrowser({
+    legacyGetStatus: 404,
+    conversationId: '780',
+    messagingId: '01a27931-53aa-7c31-89e1-a33a69f1a72b',
+    allowReply: false,
+  });
+  assert.deepEqual(
+    await sendVintedMessage(
+      disallowed.page,
+      '123',
+      { externalConversationId: '780', text: 'Hallo', attachment: null },
+      async () => undefined,
+      async () => undefined,
+    ),
+    { outcome: 'failed', errorCode: 'provider_rejected' },
+  );
+  assert.equal(disallowed.messagingReplies().length, 0);
+
+  const forbidden = messagingBrowser({
+    legacyGetStatus: 404,
+    conversationId: '781',
+    messagingId: '01a27931-53aa-7c31-89e1-a33a69f1a72c',
+    replyStatus: 403,
+    replyPayload: { code: 'FORBIDDEN' },
+  });
+  assert.deepEqual(
+    await sendVintedMessage(
+      forbidden.page,
+      '123',
+      { externalConversationId: '781', text: 'Hallo', attachment: null },
+      async () => undefined,
+      async () => undefined,
+    ),
+    { outcome: 'failed', errorCode: 'provider_rejected' },
+  );
+  assert.equal(forbidden.messagingReplies().length, 1);
+});
+
+test('messaging/main reply with mismatched sender_id is not confirmed as sent', async () => {
+  const messagingId = '01a27931-53aa-7c31-89e1-a33a69f1a72d';
+  const fixture = messagingBrowser({
+    legacyGetStatus: 404,
+    conversationId: '782',
+    messagingId,
+    replyPayload: {
+      id: '01a27dca-9044-79ad-ba33-fabf96b05a43',
+      conversation_id: messagingId,
+      sender_id: '456',
+      message_type: 'reply_plain',
+      data: { id: '78258618253', content: 'Hallo' },
+    },
+  });
+  assert.deepEqual(
+    await sendVintedMessage(
+      fixture.page,
+      '123',
+      { externalConversationId: '782', text: 'Hallo', attachment: null },
+      async () => undefined,
+      async () => undefined,
+    ),
+    { outcome: 'outcome_unknown', errorCode: 'reply_unconfirmed' },
+  );
+});

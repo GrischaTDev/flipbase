@@ -294,9 +294,11 @@
       new URL(response.url).origin !== (inbox ? 'https://api.vinted.de' : location.origin) ||
       !response.headers.get('content-type')?.includes('json')
     ) {
-      throw new Error(
+      const error = new Error(
         'Vinted lieferte keine gültige Datenantwort. Prüfe die Sitzung direkt im Vinted-Tab.',
       );
+      if (!response.ok) error.httpStatus = response.status;
+      throw error;
     }
     const result = await response.json();
     core.assertPageReady(
@@ -364,7 +366,7 @@
         const readMessaging = (url) => readJson(url, true);
         const readSource = async (path, options = undefined) => {
           if (
-            /^https:\/\/api\.vinted\.de\/messaging\/main\/conversations\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(
+            /^https:\/\/api\.vinted\.de\/messaging\/main\/(?:inbox(?:\?[^#]*)?|conversations\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(
               path,
             )
           )
