@@ -1,4 +1,4 @@
-import type { Page } from 'playwright';
+import type { Page, Request, Response } from 'playwright';
 
 /**
  * Aufbau einer Schreibanfrage, die Vinteds eigene Seite beim Speichern oder Löschen sendet.
@@ -153,6 +153,62 @@ export function parseVintedWriteRequestShapes(input: unknown): VintedWriteReques
       throw new Error('Ungültige Messung');
     return value as unknown as VintedWriteRequestShape;
   });
+}
+
+/**
+ * Löschdiagnostik hört vorhandene Seitenereignisse mit, ohne einen CDP-Kanal zu öffnen.
+ * Das Starten oder Stoppen einer Messung darf eine Löschung nicht aufhalten.
+ */
+export function observeVintedDeleteRequests(page: Page) {
+  const shapes: VintedWriteRequestShape[] = [];
+  const pending = new Map<Request, VintedWriteRequestShape>();
+  const onRequest = (request: Request): void => {
+    try {
+      if (
+        pending.size + shapes.length >= maxShapes ||
+        !writeMethods.has(request.method().toUpperCase()) ||
+        !vintedRequestPathTemplate(request.url()) ||
+        request.frame() !== page.mainFrame()
+      )
+        return;
+      const shape = describeVintedWriteRequest({
+        method: request.method(),
+        url: request.url(),
+        contentType: request.headers()['content-type'] ?? null,
+        body: request.postData()?.slice(0, 262_144) ?? null,
+        status: null,
+      });
+      if (shape) pending.set(request, shape);
+    } catch {
+      // Service-Worker-Anfragen ohne Frame und unlesbare Messungen sind nicht relevant.
+    }
+  };
+  const settle = (request: Request, status: number | null): void => {
+    const shape = pending.get(request);
+    if (!shape) return;
+    pending.delete(request);
+    shapes.push({
+      ...shape,
+      status:
+        status !== null && Number.isInteger(status) && status >= 100 && status <= 599
+          ? status
+          : null,
+    });
+  };
+  const onResponse = (response: Response) => settle(response.request(), response.status());
+  const onFailed = (request: Request) => settle(request, null);
+  page.on('request', onRequest);
+  page.on('response', onResponse);
+  page.on('requestfailed', onFailed);
+  return {
+    shapes: () => [...shapes, ...pending.values()],
+    close: () => {
+      page.off('request', onRequest);
+      page.off('response', onResponse);
+      page.off('requestfailed', onFailed);
+      pending.clear();
+    },
+  };
 }
 
 /**

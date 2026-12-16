@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-16 - Juna - Vinted-Löschen von Browserdiagnostik entkoppeln
+
+Der Löschpfad nutzt vorhandene Browserereignisse für die optionale Messung. Er wartet nicht mehr auf den Aufbau oder das Schließen einer separaten Diagnoseverbindung. Der Löschweg, die Kontoprüfung, der Schreibbeginn und die anschließende Bestätigung bleiben unverändert. Mit künstlichen Vinted-Antworten deckt ein Chromium-Test auch einen blockierten Diagnosekanal ab.
+
 ## 2026-12-16 - Juna - Bestätigte Favoritenantworten ohne Konto-Sync anzeigen
 
 Der konkrete Chat und seine bestätigte erste Nachricht werden aus dem Versandbeleg im Postfach ergänzt. Der echte Nachrichtenbezeichner verhindert Kopien beim nächsten Import. Bestehende Chatdaten, der Zeitpunkt des letzten Kontoabgleichs und der Versandauftrag bleiben unabhängig. Die private Kontomeldung aktualisiert nur Flipbases gespeicherte Ansicht. Die lokale Erweiterung übermittelt auch ohne Angebot die bestätigte Chat-ID; Wiederaufnahme sendet die Nachricht nicht erneut.
