@@ -1,7 +1,11 @@
 import { ElementRef, computed, inject, signal } from '@angular/core';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import type { VintedListingContent } from '../../models/vinted-listing-content';
-import { validateVintedListingEditor } from '../../models/vinted-listing-editor-validation';
+import {
+  validateVintedListingEditor,
+  VINTED_PUBLICATION_PHOTO_SIZE_ERROR,
+  vintedListingPhotoExceedsLimit,
+} from '../../models/vinted-listing-editor-validation';
 import { evaluateVintedListingHealth } from '../../models/vinted-listing-health';
 import { vintedListingExtraFieldErrors } from '../../models/vinted-listing-catalog-fields';
 import type { VintedListingPublicationCorrection } from '../vinted-listing-publication-preview/vinted-listing-publication-preview.component';
@@ -64,12 +68,27 @@ export class VintedListingPublicationChecks {
       !this.discount.hasVisibleInvalidFavoriteDiscount() &&
       this.session.dirty(),
   );
+  readonly oversizedPhotoKeys = computed<ReadonlySet<string>>(() => {
+    const stored = this.session.draft()?.images ?? [];
+    return new Set(
+      this.photos.images().flatMap((image) => {
+        const size =
+          (image.originalFile ?? (image.crop ? null : image.file))?.size ??
+          stored.find((entry) => entry.id === image.key)?.byteSize ??
+          image.originalByteSize;
+        return vintedListingPhotoExceedsLimit(size) ? [image.key] : [];
+      }),
+    );
+  });
+  readonly photoSizeError = computed(() =>
+    this.oversizedPhotoKeys().size ? VINTED_PUBLICATION_PHOTO_SIZE_ERROR : null,
+  );
   readonly fieldErrors = computed(() => {
     const stored = this.session.draft()?.images ?? [];
     const images = this.photos.images();
     const photos = images.flatMap((image) => {
       const saved = stored.find((entry) => entry.id === image.key);
-      const file = image.originalFile ?? image.file;
+      const file = image.originalFile ?? (image.crop ? null : image.file);
       // Bei Vorlagen und Relists werden die Quelldateien erst beim Speichern gelesen.
       if (!file && !saved && image.previewUrl && this.photos.photoScope()) return [];
       return [
@@ -88,6 +107,8 @@ export class VintedListingPublicationChecks {
       ),
       ...vintedListingExtraFieldErrors(this.fields.extraFields(), this.fields.content().attributes),
     };
+    const sizeError = this.photoSizeError();
+    if (sizeError) errors['photos'] = sizeError;
     const categoryId = this.fields.currentCategoryId();
     if (this.session.relisting() || categoryId === null) return errors;
     const category = this.fields.categories().find((value) => value.id === categoryId);
@@ -180,6 +201,7 @@ export class VintedListingPublicationChecks {
         field ? [[field, message]] : [],
       ),
     ),
+    ...(this.photoSizeError() ? { photos: this.photoSizeError()! } : {}),
   }));
   readonly publicationHint = computed(
     () =>
@@ -209,6 +231,7 @@ export class VintedListingPublicationChecks {
   readonly canStartPublication = computed(
     () =>
       this.fields.canSelectBrand() &&
+      !this.photoSizeError() &&
       !this.fields.selectedAccount()?.accountBanned &&
       !this.fields.categoryLoading() &&
       !this.fields.catalogLoading() &&

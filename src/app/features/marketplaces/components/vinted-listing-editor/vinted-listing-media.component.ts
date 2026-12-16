@@ -13,6 +13,7 @@ import { vintedDraftImageError } from '../../services/vinted-listing-image.servi
 })
 export class VintedListingMediaComponent {
   readonly images = input<readonly ListingImageDraft[]>([]);
+  readonly invalidImageKeys = input<ReadonlySet<string>>(new Set());
   readonly previewOverrides = input<Readonly<Record<string, string>>>({});
   readonly disabled = input(false);
   readonly readCropFile = input<((image: ListingImageDraft) => Promise<File>) | null>(null);
@@ -61,6 +62,9 @@ export class VintedListingMediaComponent {
         return {
           key: image.key,
           originalFile: image.originalFile,
+          ...(!file && previous?.originalByteSize !== undefined
+            ? { originalByteSize: previous.originalByteSize }
+            : {}),
           originalPreviewUrl: image.originalPreviewUrl,
           crop: image.crop,
           file,

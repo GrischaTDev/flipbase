@@ -99,6 +99,7 @@ export class VintedListingImageService {
       key: image.id,
       crop: draft.photoOptions?.crops[image.id] ?? null,
       storagePath: image.storagePath,
+      originalByteSize: image.byteSize,
       file: null,
       fileName: image.fileName,
       previewUrl: urls.get(image.storagePath)!,

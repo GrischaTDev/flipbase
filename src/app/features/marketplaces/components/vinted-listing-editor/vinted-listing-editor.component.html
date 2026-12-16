@@ -254,6 +254,7 @@
                   [photoScope]="photos.photoScope()"
                   [workspaceId]="session.workspaceId()"
                   [images]="photos.images()"
+                  [invalidImageKeys]="checks.oversizedPhotoKeys()"
                   [image]="photos.selectedPhoto()"
                   [selectedIndex]="photos.selectedPhotoIndex()"
                   (selectedIndexChange)="studio.selectRelistPhoto($event)"
@@ -281,6 +282,7 @@
                 role="group"
                 aria-labelledby="vinted-draft-photos-label"
                 data-publication-field="photos"
+                [attr.aria-invalid]="checks.visibleFieldErrors()['photos'] ? 'true' : null"
                 [attr.aria-describedby]="
                   checks.visibleFieldErrors()['photos']
                     ? 'vinted-draft-photos-required vinted-draft-photos-error'
@@ -288,6 +290,7 @@
                 "
                 [attr.data-listing-issue]="checks.visibleFieldErrors()['photos'] ? '' : null"
                 [images]="photos.images()"
+                [invalidImageKeys]="checks.oversizedPhotoKeys()"
                 [previewOverrides]="photos.galleryPreviewOverrides()"
                 [disabled]="session.saving() || session.preparingTemplatePhotos()"
                 [attr.aria-busy]="session.preparingTemplatePhotos() ? 'true' : null"
@@ -321,16 +324,16 @@
                 </div>
               }
             }
-            <app-custom-checkbox
-              class="mt-4 block"
-              label="Meine Fotos wurden mit KI erstellt oder verändert"
-              formControlName="aiPhoto"
-            />
             @if (checks.visibleFieldErrors()['photos']; as message) {
               <p id="vinted-draft-photos-error" role="alert" class="mt-2 text-sm text-fb-critical">
                 {{ message }}
               </p>
             }
+            <app-custom-checkbox
+              class="mt-4 block"
+              label="Meine Fotos wurden mit KI erstellt oder verändert"
+              formControlName="aiPhoto"
+            />
           </app-card>
           <app-card>
             <div class="space-y-4">

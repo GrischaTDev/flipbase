@@ -89,6 +89,9 @@
     }
 
     <div
+      [class.outline-2]="invalidImageKeys().has(photo.key)"
+      [class.outline-fb-critical]="invalidImageKeys().has(photo.key)"
+      [class.-outline-offset-2]="invalidImageKeys().has(photo.key)"
       [class]="
         compact()
           ? 'flex items-center justify-center overflow-hidden rounded-lg border border-fb-border-subtle bg-fb-subtle p-3'
@@ -198,7 +201,15 @@
             <button
               data-shared-ui-exception="media-thumbnail"
               type="button"
-              [attr.aria-label]="'Foto ' + (idx + 1) + ' auswählen'"
+              [attr.aria-label]="
+                'Foto ' +
+                (idx + 1) +
+                ' auswählen' +
+                (invalidImageKeys().has(item.key) ? ', Datei zu groß' : '')
+              "
+              [class.outline-2]="invalidImageKeys().has(item.key)"
+              [class.outline-fb-critical]="invalidImageKeys().has(item.key)"
+              [class.-outline-offset-2]="invalidImageKeys().has(item.key)"
               [attr.aria-pressed]="idx === safeIndex()"
               (click)="selectPhoto(idx)"
               [class]="
