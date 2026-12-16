@@ -1,6 +1,7 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import type { AccountScope } from '../models/marketplace.models';
 import type { LocalMessageAttachment, LocalQueuedMessage } from '../models/marketplace-read.models';
+import { AppErrorReportService } from '../../../core/services/app-error-report.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import { MarketplaceAccountStore } from './marketplace-account.store';
@@ -15,6 +16,7 @@ export class VintedMessagingStore {
   private readonly local = inject(VintedLocalExtensionStore);
   private readonly bridge = inject(VintedLocalExtensionBridge);
   private readonly auth = inject(AuthService);
+  private readonly errorReports = inject(AppErrorReportService);
   private readonly workspace = inject(WorkspaceService);
   private readonly storedMessages = signal<readonly LocalQueuedMessage[]>([]);
   private readonly dismissedImageIds = signal<readonly string[]>([]);
@@ -189,11 +191,18 @@ export class VintedMessagingStore {
     const readRevision = ++this.readRevision;
     const activeRead = { context, revision };
     this.activeRead = activeRead;
+    let failedSource: 'messages' | 'permission' = 'messages';
     try {
       const [messages, permission] = await Promise.all([
-        this.api.read(scope, conversationId),
+        this.api.read(scope, conversationId).catch((error) => {
+          failedSource = 'messages';
+          throw error;
+        }),
         this.accounts.selectedConnection()?.executionMode === 'cloud'
-          ? this.api.readPermission(scope)
+          ? this.api.readPermission(scope).catch((error) => {
+              failedSource = 'permission';
+              throw error;
+            })
           : Promise.resolve(null),
       ]);
       if (
@@ -207,13 +216,20 @@ export class VintedMessagingStore {
         this.lastReadAt = Date.now();
         this.readFailure.set(null);
       }
-    } catch {
+    } catch (error) {
       if (
         this.matches(scope, conversationId) &&
         revision === this.revision &&
         readRevision === this.readRevision
-      )
+      ) {
         this.readFailure.set('Die Versandwarteschlange konnte nicht geladen werden.');
+        this.errorReports.reportReadDiagnostic(
+          'vinted_message_queue_read_failed',
+          'Die Versandwarteschlange konnte nicht geladen werden.',
+          error,
+          `source=${failedSource}`,
+        );
+      }
     } finally {
       if (this.activeRead === activeRead) this.activeRead = null;
     }

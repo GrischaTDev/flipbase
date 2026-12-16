@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-16 - Juna - App-Lese-Diagnose, Vinted-Farbabgleich nach Fotoupload und GHCR-Push-Retry
+
+1. **App-Lese-Diagnose:** Bei fehlgeschlagenen Abrufen von Versandwarteschlange (`vinted-messaging.store.ts`) und Inserat-Änderungszahlen (`marketplace-listing-statistics.store.ts`) meldet `AppErrorReportService.reportReadDiagnostic` nun datenfrei den technischen Fehlercode (HTTP-Status, RPC-Code, Fehlerklasse, Quelle bzw. Zeitraum) ans zentrale Admin-Fehlerprotokoll, inklusive lesbarer Bezeichnungen in `platform-error-log.ts`. `VintedMessagingApiService` reicht dafür `status` und `code` an `MarketplaceApiError` weiter.
+2. **Vinted-Farben nach Fotoupload:** Wenn Vinted nach dem Fotoupload per Bilderkennung automatisch eine Farbe (oder ein Material) im Formular vorauswählt, obwohl der Entwurf das Feld bewusst leer oder anders belegt hat, brach `vintedListingFormMismatch` bisher mit `verify_color` („Abweichung im Vinted-Formular bei Farben“) ab. `submitVintedListing` (`vinted-browser-listing-submit.ts`) stellt betroffene Mehrfachfelder nach dem Fotoupload vor der Endprüfung nun gezielt wieder auf den Entwurfsstand her.
+3. **GHCR-Push-Retry:** In `.github/workflows/marketplace-image-publish.yml` werden alle drei `docker push`-Befehle nun bis zu dreimal mit 10 s Pause wiederholt, damit vorübergehende `unknown blob`-Fehler der GitHub Container Registry beim großen Chromium-Session-Image das Deployment nicht mehr abbrechen.
+
+Geprüft wurden Worker-Typecheck, der neue Chromium-Test in `vinted-listing-submit.browser.test.ts`, `app-error-report.service.angular.spec.ts`, `marketplace-image-permissions.test.mjs` sowie `npm run preflight`; die Linux-CI-Pflichtprüfungen stehen im PR aus.
+
 ## 2026-12-16 - Juna - Normale Vinted-Chatnachrichten bei abgelöstem V2-Pfad über messaging/main senden
 
 Normale Vinted-Chatantworten (`Vinted-Aktion · Nachricht`) im Cloud-Worker (`vinted-browser-messages.ts`) und in der Browser-Erweiterung (`vinted-local-messages.js`) riefen bisher ausschließlich die abgelösten V2-Endpunkte `/api/v2/conversations/{id}` und `/api/v2/conversations/{id}/replies` auf, wodurch 404/410-Antworten direkt als `provider_unavailable` („Die Verbindung zum Anbieter oder die Verarbeitung ist fehlgeschlagen“) abbrachen.

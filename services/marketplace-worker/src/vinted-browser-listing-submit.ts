@@ -227,6 +227,39 @@ export async function submitVintedListing(
       );
       await check();
     }
+    const autoFilled = schema.fields.filter((field) => {
+      if (field.field !== 'color' && field.field !== 'material') return false;
+      const expectedIds =
+        field.field === 'color' ? snapshot.content.colorIds : snapshot.content.materialIds;
+      const selectedIds = field.choices
+        .filter((choice) => choice.selected)
+        .map((choice) => choice.id);
+      return (
+        selectedIds.length !== expectedIds.length ||
+        selectedIds.some((id) => id === null || !expectedIds.includes(id))
+      );
+    });
+    if (autoFilled.length) {
+      // Vinted befüllt Farben/Materialien nach dem Fotoupload teils automatisch per Bilderkennung;
+      // wir stellen den gewünschten Entwurfsstand gezielt wieder her, bevor geprüft und gespeichert wird.
+      for (const field of autoFilled) {
+        step = field.field;
+        await selectVintedListingField(
+          page,
+          field,
+          field.field === 'color' ? snapshot.content.colorIds : snapshot.content.materialIds,
+          check,
+        );
+      }
+      schema = await readVintedListingCategoryFields(
+        page,
+        accountId,
+        snapshot.content.categoryId!,
+        categoryPath,
+        formOptions,
+      );
+      await check();
+    }
     step = 'verify_attributes';
     if (!(await vintedListingFormExtrasMatch(page, snapshot.content.attributes, check)))
       throw new VintedListingReadError(step);
