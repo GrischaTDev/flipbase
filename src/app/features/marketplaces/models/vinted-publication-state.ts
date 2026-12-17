@@ -25,7 +25,7 @@ const badges: Record<
   reserved: { label: 'Reserviert', tone: 'caution' },
   draft: { label: 'Entwurf', tone: 'neutral' },
   hidden: { label: 'Versteckt', tone: 'neutral' },
-  processing: { label: 'Vorgang wird geprüft', tone: 'neutral' },
+  processing: { label: 'Vinted prüft noch', tone: 'neutral' },
   ended: { label: 'Beendet', tone: 'neutral' },
   unknown: { label: 'Status unbekannt', tone: 'neutral' },
 };

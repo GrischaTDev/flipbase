@@ -1426,3 +1426,49 @@ test('der Löschweg passiert die Browsergrenze nur als fester Wert und landet nu
     validateBrowserResult('deleteListing', { status: 'failed', step: 'source', via: 'form' }),
   );
 });
+
+for (const state of ['active', 'processing', 'unknown'] as const)
+  test(`listing state read stays a read and reports only the bound listing: ${state}`, async () => {
+    const { claim, store, calls } = fixture('listing_state_read', { entryId });
+    claim.target = { ...claim.target, body: { title: 'Strickjacke' } };
+    const reads: unknown[][] = [];
+    const runner = new MarketplaceAccountActionRunner({
+      url: 'https://db.example',
+      serviceRoleKey: 'server',
+      publishableKey: 'public',
+      store,
+      broker: {
+        open: async () => sessionId,
+        run: async (_scope, _id, operation) =>
+          operation({
+            version: () => '',
+            readListingPublicationState: async (account, external, title) => {
+              reads.push([account, external, title]);
+              return state;
+            },
+          }),
+        close: async () => undefined,
+        discardUnstartedAction: async () => undefined,
+      },
+    });
+    await runner.run(claim);
+    assert.deepEqual(reads, [['123', '456', 'Strickjacke']]);
+    const result = calls.at(-1)?.body.p_result as Record<string, unknown>;
+    assert.equal(calls.at(-1)?.body.p_state, 'succeeded');
+    assert.deepEqual(Object.keys(result).sort(), ['externalId', 'publicationState', 'verifiedAt']);
+    assert.equal(result.externalId, '456');
+    assert.equal(result.publicationState, state);
+    assert.ok(Number.isFinite(Date.parse(String(result.verifiedAt))));
+    assert.equal(
+      calls.some((call) => call.name === 'marketplace_account_action_begin_write'),
+      false,
+    );
+  });
+
+test('listing state read payload accepts only the entry binding', () => {
+  assert.deepEqual(validateAccountActionPayload('listing_state_read', { entryId }), { entryId });
+  assert.throws(() => validateAccountActionPayload('listing_state_read', {}));
+  assert.throws(() =>
+    validateAccountActionPayload('listing_state_read', { entryId, externalId: '456' }),
+  );
+});

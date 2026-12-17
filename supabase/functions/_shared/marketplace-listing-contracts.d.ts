@@ -152,6 +152,8 @@ export type MarketplaceListingResult =
       readonly externalAccountId: string;
       readonly providerState: 'active' | 'draft' | 'processing';
       readonly verifiedAt: string;
+      /** Bestätigtes erstes Vinted-Foto einer Veröffentlichung (nur `images*.vinted.net`). */
+      readonly imageUrl?: string;
     }
   | {
       readonly outcome: 'outcome_unknown';

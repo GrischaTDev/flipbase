@@ -174,6 +174,40 @@ $$;
 revoke all on function public.marketplace_relink_relisting_entry(public.marketplace_listing_jobs) from public,anon,authenticated;
 grant execute on function public.marketplace_relink_relisting_entry(public.marketplace_listing_jobs) to service_role;
 
+-- Legt für ein bestätigtes neues Cloud-Inserat sofort die Kleiderschrankkarte an, nur für dieses Konto und
+-- diese Anbieterkennung. Ein bereits vorhandener Eintrag ist mindestens so aktuell und bleibt unverändert.
+-- Relistings behalten ihren eigenen Neuverknüpfungsweg. Die offene Ansicht erfährt nur diesen einen Eintrag;
+-- Abgleichzeit und Vollständigkeit des Kontos bleiben unberührt.
+create or replace function public.marketplace_create_confirmed_listing_entry(p_job public.marketplace_listing_jobs)
+returns uuid language plpgsql volatile security invoker set search_path='' as $$
+declare v_entry_id uuid; v_image text:=p_job.provider_result->>'imageUrl';
+begin
+  if p_job.state<>'confirmed' or p_job.action<>'publish' or p_job.execution_mode<>'cloud' or p_job.snapshot ? 'relistExternalId'
+    or p_job.connection_id is null or p_job.external_id is null or p_job.verified_at is null
+    or coalesce(p_job.provider_state,'') not in ('active','processing') or coalesce(btrim(p_job.snapshot#>>'{content,title}'),'')=''
+    or not exists(select 1 from public.marketplace_connections account where account.workspace_id=p_job.workspace_id and account.id=p_job.connection_id
+      and account.marketplace='vinted' and account.execution_mode='cloud' and account.external_account_id=p_job.external_account_id) then return null; end if;
+  insert into public.marketplace_account_entries(workspace_id,connection_id,kind,external_id,body,sort_at,observed_at)
+    values(p_job.workspace_id,p_job.connection_id,'publication',p_job.external_id,jsonb_build_object(
+      'title',p_job.snapshot->'content'->>'title','text',p_job.snapshot->'content'->>'description','textState','loaded',
+      'price',(p_job.snapshot->'content'->>'priceCents')::numeric/100,'currency',p_job.snapshot->'content'->>'currency',
+      'brand',p_job.snapshot->'content'->>'brandLabel','size',p_job.snapshot->'content'->>'sizeLabel',
+      'publicationState',p_job.provider_state,'status',p_job.provider_state,
+      'createdAt',null,'occurredAt',null,'publicationAge',null,
+      'imageUrl',v_image,'imageUrls',case when v_image is null then '[]'::jsonb else jsonb_build_array(v_image) end,
+      'metrics',jsonb_build_object('views',null,'favorites',null,'observedAt',null)),
+      p_job.verified_at,p_job.verified_at)
+    on conflict(workspace_id,connection_id,kind,external_id) do nothing returning id into v_entry_id;
+  if v_entry_id is not null then
+    perform realtime.send(jsonb_build_object('workspaceId',p_job.workspace_id,'connectionId',p_job.connection_id,'externalId',p_job.external_id),
+      'listing_entry_confirmed','workspace:' || p_job.workspace_id::text || ':marketplace_account:' || p_job.connection_id::text,true);
+  end if;
+  return v_entry_id;
+end;
+$$;
+revoke all on function public.marketplace_create_confirmed_listing_entry(public.marketplace_listing_jobs) from public,anon,authenticated;
+grant execute on function public.marketplace_create_confirmed_listing_entry(public.marketplace_listing_jobs) to service_role;
+
 -- Eine ungeklärte Preisänderung gilt als bestätigt, sobald der eigene Kontoabruf nach dem Speicherklick
 -- genau den Zielpreis auf demselben Konto beobachtet. Ein alter Preis beweist dagegen nichts, weil
 -- Vinteds Inseratliste verzögert sein kann; diesen Fall klärt nur die Nachprüfung im Bearbeitungsformular.
@@ -266,7 +300,11 @@ begin
   if p_result is null or jsonb_typeof(p_result)<>'object' then raise exception 'Ungültiges Inseratergebnis.' using errcode='22023'; end if;
   v_outcome:=p_result->>'outcome';
   if v_outcome='confirmed' then
-    if (select count(*) from jsonb_object_keys(p_result))<>6 or p_result->>'action' is distinct from p_job.action or p_result->>'externalAccountId' is distinct from p_job.external_account_id or jsonb_typeof(p_result->'externalAccountId') is distinct from 'string'
+    -- Optional liefert der Cloud-Worker das bestätigte erste Vinted-Foto für die sofort sichtbare Karte.
+    if (select count(*) from jsonb_object_keys(p_result))<>(case when p_result ? 'imageUrl' then 7 else 6 end)
+      or (p_result ? 'imageUrl' and (p_job.action<>'publish' or jsonb_typeof(p_result->'imageUrl') is distinct from 'string'
+        or char_length(p_result->>'imageUrl')>2048 or p_result->>'imageUrl' !~ '^https://images[1-9][0-9]*\.vinted\.net/[A-Za-z0-9/_.~%-]+(\?s=[0-9a-fA-F]{40,128})?$'))
+      or p_result->>'action' is distinct from p_job.action or p_result->>'externalAccountId' is distinct from p_job.external_account_id or jsonb_typeof(p_result->'externalAccountId') is distinct from 'string'
       or jsonb_typeof(p_result->'externalId') is distinct from 'string' or coalesce(p_result->>'externalId','') !~ '^[1-9][0-9]{0,31}$'
       or (p_job.action='vinted_draft' and p_result->>'providerState' is distinct from 'draft')
       or (p_job.action='publish' and coalesce(p_result->>'providerState','') not in ('active','processing'))
@@ -321,6 +359,14 @@ begin
     select * into v_job from public.marketplace_listing_jobs where id=v_job.id;
   end if;
   if v_outcome='confirmed' and v_job.action='publish' then perform public.marketplace_remember_listing_photo_source(v_job,v_external_id); end if;
+  -- Ein bestätigtes neues Cloud-Inserat erscheint sofort; der Folgeabgleich entfällt, sobald die Karte existiert.
+  if v_outcome='confirmed' then perform public.marketplace_create_confirmed_listing_entry(v_job); end if;
+  -- Meldet Vinted die Veröffentlichung noch als in Prüfung, folgt eine gezielte Statusprüfung nur dieses Eintrags.
+  if v_outcome='confirmed' and v_job.action='publish' and v_job.execution_mode='cloud' and v_provider_state='processing' then
+    perform public.marketplace_schedule_listing_state_read(entry.id,v_job.requested_by)
+      from public.marketplace_account_entries entry
+      where entry.workspace_id=v_job.workspace_id and entry.connection_id=v_job.connection_id and entry.kind='publication' and entry.external_id=v_external_id;
+  end if;
   if v_external_id is not null or v_result ? 'uploadedPhotoFolders' then perform public.marketplace_request_relisting_import(v_job); end if;
   return public.marketplace_listing_job_document(v_job);
 end;

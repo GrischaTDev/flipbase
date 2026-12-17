@@ -412,7 +412,14 @@ describe('Marktplatz-API', () => {
     const imported = vi.fn();
     const reconnected = vi.fn();
     const favoriteConversationReady = vi.fn();
-    const close = api.listenAccountImports(scope, imported, reconnected, favoriteConversationReady);
+    const listingConfirmed = vi.fn();
+    const close = api.listenAccountImports(
+      scope,
+      imported,
+      reconnected,
+      favoriteConversationReady,
+      listingConfirmed,
+    );
     const receive = events.get('account_imported')!;
     expect(client.channel).toHaveBeenCalledWith(
       `workspace:${scope.workspaceId}:marketplace_account:${scope.connectionId}`,
@@ -435,6 +442,13 @@ describe('Marktplatz-API', () => {
     expect(favoriteConversationReady).not.toHaveBeenCalled();
     favorite({ payload: { ...scope, conversationId } });
     expect(favoriteConversationReady).toHaveBeenCalledExactlyOnceWith(conversationId);
+    const confirmed = events.get('listing_entry_confirmed')!;
+    confirmed({ payload: { ...scope, connectionId: 'other', externalId: '123' } });
+    confirmed({ payload: { ...scope, workspaceId: 'other', externalId: '123' } });
+    confirmed({ payload: { ...scope, externalId: '0123' } });
+    expect(listingConfirmed).not.toHaveBeenCalled();
+    confirmed({ payload: { ...scope, externalId: '123' } });
+    expect(listingConfirmed).toHaveBeenCalledOnce();
     expect(imported).toHaveBeenCalledOnce();
     close();
     expect(client.removeChannel).toHaveBeenCalledWith(channel);

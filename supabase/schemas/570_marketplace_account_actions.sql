@@ -66,7 +66,7 @@ create table public.marketplace_account_actions (
   requested_by uuid not null references auth.users(id),
   request_id uuid not null,
   request_hash text not null check(request_hash ~ '^[a-f0-9]{64}$'),
-  kind text not null check(kind in ('profile_details_read','profile_details_save','profile_cities_read','profile_edit_read','profile_edit_save','listing_category_read','listing_content_read','listing_content_save','listing_edit_read','listing_edit_save','listing_edit_intent','listing_delete','price_save','conversations_read','shipping_label_request','outcome_reconcile','cloud_setup_open','cloud_session_open')),
+  kind text not null check(kind in ('profile_details_read','profile_details_save','profile_cities_read','profile_edit_read','profile_edit_save','listing_category_read','listing_content_read','listing_content_save','listing_edit_read','listing_edit_save','listing_edit_intent','listing_delete','price_save','conversations_read','shipping_label_request','outcome_reconcile','cloud_setup_open','cloud_session_open','listing_state_read')),
   payload jsonb check(payload is null or (jsonb_typeof(payload)='object' and octet_length(payload::text)<=1048576)),
   external_account_id text,
   provider_profile_id text,
@@ -538,6 +538,62 @@ end;
 $$;
 revoke all on function public.marketplace_account_action_auto_reconcile(public.marketplace_account_actions) from public,anon,authenticated;
 
+-- Plant für ein frisch veröffentlichtes Inserat, das Vinted noch prüft, eine gezielte lesende Statusprüfung
+-- genau dieses Eintrags. Kein Vollabgleich und kein wartender Browserplatz: der Auftrag wartet über
+-- not_before in der Warteschlange (1, 3, 10 Minuten). Nach drei Versuchen übernimmt der reguläre Abgleich.
+create or replace function public.marketplace_schedule_listing_state_read(p_entry_id uuid,p_requested_by uuid)
+returns void language plpgsql volatile security invoker set search_path='' as $$
+declare v_entry public.marketplace_account_entries; v_connection public.marketplace_connections; v_profile text; v_attempts integer;
+  v_payload jsonb;
+begin
+  select * into v_entry from public.marketplace_account_entries where id=p_entry_id and kind='publication';
+  if not found or v_entry.body->>'publicationState' is distinct from 'processing' or v_entry.external_id !~ '^[1-9][0-9]{0,31}$' then return; end if;
+  select * into v_connection from public.marketplace_connections where workspace_id=v_entry.workspace_id and id=v_entry.connection_id
+    and marketplace='vinted' and execution_mode='cloud' and status='connected' and not account_banned;
+  if not found or v_connection.external_account_id is null then return; end if;
+  select provider_profile_id into v_profile from public.marketplace_browser_profiles where workspace_id=v_entry.workspace_id and connection_id=v_entry.connection_id;
+  if v_profile is null then return; end if;
+  if exists(select 1 from public.marketplace_account_actions where entry_id=v_entry.id and kind='listing_state_read' and state in ('queued','running')) then return; end if;
+  select count(*) into v_attempts from public.marketplace_account_actions where entry_id=v_entry.id and kind='listing_state_read'
+    and created_at>clock_timestamp()-interval '1 hour';
+  if v_attempts>=3 then return; end if;
+  v_payload:=jsonb_build_object('entryId',v_entry.id);
+  insert into public.marketplace_account_actions(workspace_id,connection_id,requested_by,request_id,request_hash,kind,payload,external_account_id,provider_profile_id,
+      entry_id,entry_kind,external_id,title,is_write,not_before)
+    values(v_entry.workspace_id,v_entry.connection_id,p_requested_by,gen_random_uuid(),
+      encode(pg_catalog.sha256(convert_to(jsonb_build_array('listing_state_read',v_payload)::text,'utf8')),'hex'),
+      'listing_state_read',v_payload,v_connection.external_account_id,v_profile,v_entry.id,'publication',v_entry.external_id,left(v_entry.body->>'title',500),false,
+      clock_timestamp()+case v_attempts when 0 then interval '1 minute' when 1 then interval '3 minutes' else interval '10 minutes' end);
+end;
+$$;
+revoke all on function public.marketplace_schedule_listing_state_read(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.marketplace_schedule_listing_state_read(uuid,uuid) to service_role;
+
+-- Übernimmt nur einen belegten Aktivstatus in die Karte, solange sie noch denselben Prüfstand zeigt und kein
+-- neuerer Abgleich sie überschrieben hat. Sonst folgt höchstens der nächste geplante Versuch.
+create or replace function public.marketplace_apply_listing_state_read(p_action public.marketplace_account_actions,p_verified_at timestamptz)
+returns void language plpgsql volatile security invoker set search_path='' as $$
+declare v_entry public.marketplace_account_entries;
+begin
+  if p_action.kind<>'listing_state_read' or p_action.entry_id is null then return; end if;
+  if p_action.state='succeeded' and p_action.result->>'publicationState'='active' and p_verified_at is not null then
+    update public.marketplace_account_entries set body=body||jsonb_build_object('publicationState','active','status','active'),
+        observed_at=greatest(observed_at,p_verified_at)
+      where id=p_action.entry_id and workspace_id=p_action.workspace_id and connection_id=p_action.connection_id and kind='publication'
+        and external_id=p_action.external_id and body->>'publicationState'='processing' and observed_at<=p_verified_at
+      returning * into v_entry;
+    if found then
+      perform realtime.send(jsonb_build_object('workspaceId',v_entry.workspace_id,'connectionId',v_entry.connection_id,'externalId',v_entry.external_id),
+        'listing_entry_confirmed','workspace:' || v_entry.workspace_id::text || ':marketplace_account:' || v_entry.connection_id::text,true);
+    end if;
+    return;
+  end if;
+  if p_action.state in ('succeeded','failed') then perform public.marketplace_schedule_listing_state_read(p_action.entry_id,p_action.requested_by); end if;
+end;
+$$;
+revoke all on function public.marketplace_apply_listing_state_read(public.marketplace_account_actions,timestamptz) from public,anon,authenticated;
+grant execute on function public.marketplace_apply_listing_state_read(public.marketplace_account_actions,timestamptz) to service_role;
+
 create or replace function public.marketplace_account_action_finish(p_action_id uuid,p_claim_token uuid,p_worker_id uuid,p_worker_epoch bigint,p_runner_id uuid,p_state text,p_result jsonb default null,p_error_code text default null)
 returns boolean language plpgsql volatile security invoker set search_path='' as $$
 declare v_action public.marketplace_account_actions; v_parent public.marketplace_account_actions; v_verified timestamptz; v_reason text;
@@ -575,8 +631,17 @@ begin
       update public.marketplace_account_actions set state=p_result->>'resolution',error_code=null,result=p_result->'providerResult',finished_at=clock_timestamp() where id=v_parent.id;
     end if;
   end if;
+  if p_state='succeeded' and v_action.kind='listing_state_read' then
+    begin v_verified:=(p_result->>'verifiedAt')::timestamptz; exception when others then raise exception 'Ungültiger Statusnachweis' using errcode='22023'; end;
+    if jsonb_typeof(p_result) is distinct from 'object' or (select count(*) from jsonb_object_keys(p_result))<>3
+      or p_result->>'externalId' is distinct from v_action.external_id or coalesce(p_result->>'publicationState','') not in ('active','processing','unknown')
+      or v_verified is null or not isfinite(v_verified) or v_verified<date_trunc('milliseconds',v_action.started_at) or v_verified>clock_timestamp()+interval '1 minute' then
+      raise exception 'Ungültiger Statusnachweis' using errcode='22023';
+    end if;
+  end if;
   update public.marketplace_account_actions set state=p_state,result=p_result,error_code=p_error_code,finished_at=clock_timestamp(),lease_expires_at=null where id=v_action.id
     returning * into v_action;
+  if v_action.kind='listing_state_read' then perform public.marketplace_apply_listing_state_read(v_action,v_verified); end if;
   if p_state='outcome_unknown' then perform public.marketplace_account_action_auto_reconcile(v_action); end if;
   if v_action.kind='outcome_reconcile' then
     select * into v_parent from public.marketplace_account_actions where public_id=v_action.reconciliation_action_id and workspace_id=v_action.workspace_id and connection_id=v_action.connection_id;

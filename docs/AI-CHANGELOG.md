@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-17 - Juna - Neues Vinted-Inserat sofort im Kleiderschrank bestätigen
+
+Am 17.12. erschien ein frisch über die Cloud veröffentlichtes Inserat erst nach rund drei Minuten im Kleiderschrank. Vinted meldete nach dem Absenden „processing“ (Prüfung vor der Veröffentlichung). Flipbase legte selbst keine Karte an und wartete auf den nächsten vollständigen Kontoabgleich, der erst danach `active` las.
+
+Der Abschluss eines bestätigten neuen Cloud-Inserats legt die Karte jetzt sofort aus dem gespeicherten Auftrag an: Titel, Beschreibung, Preis, Marke, Größe, Vinteds Status und, falls vorhanden, das erste von Vinted bestätigte Foto. Eine vorhandene Karte wird nicht überschrieben, ein Auftrag ohne Titel erzeugt keine. Ein Realtime-Ereignis lädt Einzelkonto und „Alle Konten“ sofort nach. Ein vollständiger Abgleich entfällt dadurch. Die Bestandsbereinigung lässt die frische Karte 15 Minuten stehen, falls Vinteds Inseratliste sie verzögert zeigt. Meldet Vinted „processing“, plant die Datenbank eine neue lesende Kontoaktion `listing_state_read` nur für dieses Inserat (nach 1, 3 und 10 Minuten, höchstens drei Versuche). Sie wartet in der Warteschlange statt in einem Browserplatz. Der Worker liest dafür den Artikel und bestätigt „aktiv“ nur über den eigenen Aktiv-Filter des Kleiderschranks. Erst dann wechselt die Karte auf aktiv. Die Anzeige heißt jetzt „Vinted prüft noch“ statt „Vorgang wird geprüft“. Die gemeinsame Ergebnisprüfung erlaubt das optionale Foto, deshalb steigt die Erweiterung auf 1.14.17.
+
+Geprüft: neue pgTAP-Datei (36 Fälle) und die komplette SQL-Suite auf einer isolierten lokalen Datenbank mit der Migration (191 Dateien, 7407 Prüfungen); Worker-Typprüfung und betroffene Worker-Tests; Vitest für Store, API-Kanal und Inseratliste; App-Typprüfung. Ein echtes Inserat mit Vinteds Prüfstatus wurde nach der Änderung noch nicht live veröffentlicht.
+
 ## 2026-12-17 - Juna - Neustart der Edge Functions im Deploy repariert
 
 Der erste Release mit Edge-Function-Abgleich spiegelte die Dateien, scheiterte aber beim Neustart des Funktionsdienstes mit „no such service: functions“. Ursache: Die App-Auslieferung exportiert vorher ein eigenes `COMPOSE_FILE`, das im Supabase-Ordner weiter galt. Der folgende Lauf fand keine geänderten Dateien mehr und startete deshalb nicht neu. `deploy.sh` entfernt nun `COMPOSE_FILE` und `COMPOSE_PROJECT_NAME` für den Funktionsdienst. Zusätzlich hält es nach erfolgreichem Neustart die Paketprüfsumme fest und holt einen fehlenden Neustart auch bei bereits gespiegelten Dateien nach.

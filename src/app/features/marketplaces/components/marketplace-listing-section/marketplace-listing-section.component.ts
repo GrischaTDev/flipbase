@@ -144,7 +144,7 @@ export class MarketplaceListingSectionComponent {
       : [{ value: 'reserved', label: 'Reserviert' }]),
     ...(this.section().account.platform === 'vinted'
       ? [
-          { value: 'processing', label: 'Vorgang wird geprüft' },
+          { value: 'processing', label: 'Vinted prüft noch' },
           { value: 'hidden', label: 'Versteckt' },
           { value: 'unknown', label: 'Status unbekannt' },
         ]
@@ -267,7 +267,7 @@ export class MarketplaceListingSectionComponent {
       hidden: 'Versteckt',
       ended: 'Beendet',
       processing:
-        this.section().account.platform === 'vinted' ? 'Vorgang wird geprüft' : 'Wird verarbeitet',
+        this.section().account.platform === 'vinted' ? 'Vinted prüft noch' : 'Wird verarbeitet',
       unknown: 'Status unbekannt',
     }[state];
   }

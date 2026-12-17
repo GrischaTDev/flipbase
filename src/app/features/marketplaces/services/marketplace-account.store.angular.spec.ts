@@ -581,6 +581,19 @@ describe('Gespeicherte Vinted-Kontoauswahl', () => {
     expect(store.selectedConnection()?.connectionId).toBe(accountA.connectionId);
     expect(api.readSnapshot).toHaveBeenCalledOnce();
   });
+  it('lädt nach einer bestätigten neuen Veröffentlichung sofort den Kleiderschrank nach', async () => {
+    await settle();
+    const reads = api.readSnapshot.mock.calls.length;
+    const confirmations = store.listingConfirmations();
+    api.listenAccountImports.mock.calls[0][4]();
+    await settle();
+    expect(store.listingConfirmations()).toBe(confirmations + 1);
+    expect(api.readSnapshot).toHaveBeenCalledTimes(reads + 1);
+    expect(api.readSnapshot).toHaveBeenLastCalledWith(
+      expect.objectContaining({ connectionId: accountA.connectionId }),
+    );
+    expect(store.selectedConnection()?.connectionId).toBe(accountA.connectionId);
+  });
   it('holt beim Zurückkehren in die App sofort den aktuellen Kontostand', async () => {
     await settle();
     api.listConnections.mockResolvedValue({
