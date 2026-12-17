@@ -8,6 +8,8 @@ Das Release-Abbild enthält jetzt alle Functionquellen ohne Tests samt Prüfsumm
 
 Geprüft: Paket- und Docker-Kontexttest unter Windows. Der Deploy-Ablauf lief in WSL mit echtem `rsync` und nachgebildetem Docker in 13 Fällen durch; der gleichwertige Linux-Knotentest läuft in CI. Lesend auf dem Server bestätigt: Compose-Hash des Funktionsdienstes stimmt mit der `.env`-Auswahl überein, das Pushgateway erreicht den Dienst. Für die Wirkung muss `/opt/flipbase/deploy.sh` einmalig mit Betreiberzugang installiert werden.
 
+Nachgetragen: Die Schemadatei `751_team_photo_tryon_templates.sql` aus dem Mittags-PR fehlte in `schema_paths` von `supabase/config.toml`; der Workflowvertrag zur Schemaregistrierung schlug deshalb fehl.
+
 ## 2026-12-17 - Juna - Bugs und Ideen neu gestaltet, Support-Arbeitsplatz
 
 Nutzerliste und Beitragsdialog zeigen Autor mit Avatar, Datum mit Uhrzeit, eine größere Stimmenkachel, Statusfilter, „Von mir“, eine Markierung für neue Teamantworten und den Statusverlauf. Status und Teamformular sind aus dem Nutzerdialog entfernt. In der Administration ersetzt ein dreispaltiger Arbeitsplatz die alte Liste: Ansichten mit Zählern (neu für mich, mir zugewiesen, ohne Zuständigkeit, je Status, gemeldet, ausgeblendet), Lesestand je Teammitglied, Status mit einem Klick, Zuständigkeit, öffentliche Antwort, interne Notiz und Verlauf. Eine Ablehnung verlangt eine öffentliche Begründung.
