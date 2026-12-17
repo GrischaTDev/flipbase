@@ -86,9 +86,10 @@ for (const step of ['login', 'sms'] as const) {
         });
       });
       if (step === 'login') {
+        // Die Anmeldung prüft nach dem einzigen Absenden kurz nach und meldet die Sperre sofort.
         assert.equal(
           await submitVintedLogin(page, { username: 'synthetic', password: 'synthetic' }),
-          'submitted',
+          'interaction_required',
         );
       } else {
         await page.goto('https://www.vinted.de/member/login/2fa');
@@ -247,7 +248,7 @@ test('distinguishes blocked sessions before vs after login submission with exact
         undefined,
         (event) => diagnostics.push(event),
       ),
-      'submitted',
+      'interaction_required',
     );
     assert.deepEqual(
       diagnostics.map((event) => event.phase),
@@ -256,13 +257,20 @@ test('distinguishes blocked sessions before vs after login submission with exact
     assert.equal(diagnostics[0]?.attemptId, diagnostics[1]?.attemptId);
     assert.deepEqual(
       diagnostics.map((event) => event.outcome),
-      ['unknown', 'submitted'],
+      ['unknown', 'interaction_required'],
     );
     for (const diagnostic of diagnostics) {
       assert.equal(diagnostic.submissionAttempts, 1);
       assert.equal(diagnostic.submissionStarted, true);
-      assert.equal(diagnostic.responseConfirmed, false);
     }
+    // Erst die nach dem Absenden sichtbare Sperre bestätigt eine Antwort der Seite.
+    assert.deepEqual(
+      diagnostics.map((event) => [event.responseConfirmed, event.challengeDetected]),
+      [
+        [false, false],
+        [true, true],
+      ],
+    );
     await page.getByRole('heading', { name: 'Deine Sitzung wurde blockiert' }).waitFor();
     assert.equal(await page.evaluate(() => Reflect.get(window, 'submissions') as number), 1);
     await assert.rejects(readVintedAccountIdentity(page), {

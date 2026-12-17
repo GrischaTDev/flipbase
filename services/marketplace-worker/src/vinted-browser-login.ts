@@ -24,6 +24,8 @@ const vintedOrigin = 'https://www.vinted.de';
 const loginPath = '/member/login/email';
 const verificationPath = '/member/login/2fa';
 const refreshPath = '/session-refresh';
+const postSubmitChallengeWindowMs = 1_000;
+const postSubmitChallengePollMs = 100;
 
 function isVintedPage(page: Page, pathname: string): boolean {
   try {
@@ -257,9 +259,16 @@ async function submitVintedLoginOnce(
   const enterCredential = async (control: Locator, value: string) => {
     const editableControl = control.and(page.locator('input:enabled:not([readonly])'));
     if (desktopInput) {
-      await desktopInput.click(editableControl);
-      await desktopInput.clear(editableControl);
-      await desktopInput.type(editableControl, value);
+      // xdotool verliert bei Umlauten und Sonderzeichen gelegentlich ein Zeichen. Vor dem
+      // Feldwechsel und lange vor dem Absenden genau einmal leeren und neu eingeben.
+      for (let attempt = 0; ; attempt++) {
+        await desktopInput.click(editableControl);
+        await desktopInput.clear(editableControl);
+        await desktopInput.type(editableControl, value);
+        if ((await control.inputValue({ timeout: 5_000, signal })) === value) break;
+        if (attempt === 1)
+          throw new Error('Anmeldefeld enthält nach der Eingabe einen anderen Wert');
+      }
       await desktopInput.blur(editableControl);
       return;
     }
@@ -385,7 +394,21 @@ async function submitVintedLoginOnce(
     });
     await clickControl(submit);
     currentStep = 'post_submit';
-    if (await hasVisibleVintedChallenge(page)) {
+    // Der native Klick erreicht die Seite asynchron. Eine sofort angezeigte Sperre deshalb
+    // kurz nachprüfen, solange das Formular noch offen ist. Es wird nichts erneut gesendet.
+    const challengeDeadline = performance.now() + postSubmitChallengeWindowMs;
+    let challengeVisible = await hasVisibleVintedChallenge(page);
+    while (
+      !challengeVisible &&
+      performance.now() < challengeDeadline &&
+      isVintedPage(page, loginPath)
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, postSubmitChallengePollMs));
+      // Eine Navigation während der Nachprüfung bleibt ein normaler Versand.
+      challengeVisible = await hasVisibleVintedChallenge(page).catch(() => false);
+      if (!isVintedPage(page, loginPath)) break;
+    }
+    if (challengeVisible) {
       emitDiagnostic('interaction_required', {
         responseConfirmed: true,
         challengeDetected: true,

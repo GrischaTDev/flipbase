@@ -6,6 +6,14 @@ Unter „Verbundene Konten“ stand der Hinweis auf Erweiterung 1.14.14 bei jede
 
 Ein Mitarbeiter meldete fehlende Rechte im KI-Fotostudio und bei der Markenauswahl. Auf dem Produktionsserver bestätigten lesende Prüfungen mit seiner Rolle `team_can_sell` und die Kontoliste. Die Tragebild-Vorlagen samt Speicherordner verlangten aber weiterhin Kontoverwaltung. Sie folgen jetzt der Vinted-Teamfreigabe (Schema 751 und Migration). Der Datenbanktest deckt Mitarbeiter mit und ohne Vinted-Freigabe ab; ohne Migration scheitern die Mitarbeiterfälle. Für die Markenauswahl fand sich keine mitarbeiterspezifische Ursache: Markensuche und Katalog sind freigegeben, die Suche antwortete erfolgreich. Offen bleibt eine Nachstellung mit dem genauen Bildschirmzustand.
 
+## 2026-12-17 - Juna - PRs vom 16.12. gegengeprüft, Anmeldetest stabilisiert, Favoriten-Postfach blättert korrekt
+
+Die PRs #937 bis #950 wurden auf Fehler, Rechte und Datenbankfunktionen durchgesehen. Gefunden wurde ein Fehler aus #940: Die Erweiterung blätterte das messaging/main-Postfach für Favoritenangebote mit einem falschen Parameter (`cursor` statt `next_cursor`) und fand Gespräche nur auf der ersten Seite. Sie nutzt jetzt den gemeinsamen Postfachleser. Version 1.14.15.
+
+Seit #950 scheiterten zwei Marketplace-Releases am Image-Smoke `block_after_submit` mit zwei Ursachen, die auch echte Anmeldungen treffen: xdotool verlor gelegentlich ein Umlautzeichen im Passwort, und eine direkt nach dem Klick angezeigte Sperre wurde nur einmal sofort geprüft. Die Desktop-Anmeldung prüft den Feldwert jetzt vor dem Feldwechsel und gibt ihn bei Abweichung genau einmal neu ein, lange vor dem Absenden. Nach dem einzigen Absenden sucht sie bis zu einer Sekunde nach einer Sperre, solange das Formular offen ist. Neue Fälle: Unit-Test für die verzögerte Sperre, Erweiterungstest für Postfachseite 2 und Smoke-Fall mit einem gezielt verschluckten Zeichen.
+
+Aufgeräumt wurden sieben erledigte Worktrees sowie zehn lokale und vierzehn entfernte Zweige, deren Stand nachweislich in `master` enthalten ist.
+
 ## 2026-12-16 - Juna - Vinted-Nachrichten an die Kontoverbindung binden
 
 Die getrennte Versandoption verschwindet aus den Kontoeinstellungen. Der manuelle Chat verwendet die verifizierte Cloud- oder lokale Kontoverbindung. Unter Favoritennachrichten schließen Nutzer bei Bedarf einzelne Konten aus; verbundene und neu hinzugefügte Konten sind standardmäßig dabei. Beim Ausschalten stoppt Flipbase wartende automatische Nachrichten und Angebote dieses Kontos, ohne manuelle oder schon gestartete Versuche erneut auszuführen.
@@ -110,6 +118,12 @@ Geprüft wurden das Funktionspaket (`package-push-functions.mjs`), `services/pus
 ## 2026-12-16 - Juna - Ordner-Dialog der Vinted-Mediathek ohne Seiten-Neuladen absenden
 
 Beim Bestätigen des Ordner-Dialogs (`#vinted-media-folder-form`) in der Vinted-Mediathek fehlte `[formGroup]="folderForm"` am `<form>`, sodass Angular das native Submit-Ereignis nicht abfing und der Browser die Seite neu lud, statt den Ordner anzulegen oder umzubenennen. Die Formulargruppe ist jetzt gebunden und ein Regressionstest prüft `defaultPrevented` beim Absenden sowie den `createFolder`-Aufruf.
+
+## 2026-12-15 - Juna - Fotos beim Wiederöffnen eines Vinted-Entwurfs geprüft
+
+Im lokalen Chromium-Test blieb das gespeicherte Original nach dem Wechsel zur Entwurfsübersicht und dem Wiederöffnen verfügbar. Der Veröffentlichungsauftrag nutzte den gespeicherten Fotopfad. Nach bestätigtem Verwerfen fehlte das ungespeicherte Foto und der Editor verhinderte die Veröffentlichung. Eine simulierte fehlende Bildreferenz führte bereits beim Öffnen zu einer Meldung.
+
+Drei Browserfälle mit Testdaten und 30 Tests zum Abruf der Originaldateien und zum Veröffentlichungsauftrag bestanden. Der gemeldete Kundenfall bleibt ohne Auftragsdaten offen.
 
 ## 2026-12-15 - Juna - Cloud-Konten-Geschenke ohne IP-Vorrat prüfen
 
