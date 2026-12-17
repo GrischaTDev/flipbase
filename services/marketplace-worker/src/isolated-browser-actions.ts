@@ -2,6 +2,7 @@ import { isMessagingId } from './vinted-inbox-events.ts';
 import { randomUUID } from 'node:crypto';
 import { parseVintedTransferSource } from '../../../supabase/functions/_shared/kleinanzeigen-listing-validation.mts';
 import { isVintedWalletBalance } from './vinted-wallet-balance.ts';
+import { parseVintedAccountRestrictionProbe } from './vinted-account-restriction-probe.ts';
 import { parseVintedSellingTree } from '../../../supabase/functions/_shared/vinted-selling-tree.mjs';
 import { parseVintedListingDeleteResult } from './vinted-browser-listing-delete.ts';
 import {
@@ -896,7 +897,13 @@ export async function executeBrowserAction(
 
 export function browserActionError(error: unknown): BrowserActionEvent {
   if (error instanceof VintedImportRequestError)
-    return { kind: 'error', code: 'request', reason: error.reason, retryAfter: error.retryAfter };
+    return {
+      kind: 'error',
+      code: 'request',
+      reason: error.reason,
+      retryAfter: error.retryAfter,
+      ...(error.restrictionProbe ? { restrictionProbe: error.restrictionProbe } : {}),
+    };
   for (const [constructor, code] of [
     [VintedInteractionRequiredError, 'interaction_required'],
     [VintedLoginPendingError, 'login_pending'],
@@ -914,6 +921,9 @@ export function browserActionError(error: unknown): BrowserActionEvent {
             reason: error.cause.reason,
             retryAfter: error.cause.retryAfter,
             browserReadFailure: error.cause.browserReadFailure,
+            ...(error.cause.restrictionProbe
+              ? { restrictionProbe: error.cause.restrictionProbe }
+              : {}),
           }
         : {}),
     };
@@ -964,11 +974,15 @@ function throwBrowserError(event: Record<string, unknown>): never {
       'unknown',
     ] as const;
     const failure = failures.find((failure) => failure === event.browserReadFailure);
+    const restrictionProbe = parseVintedAccountRestrictionProbe(event.restrictionProbe);
     if (event.code === 'request') {
       if (!reason) throw new Error('Ungültiger Browserfehler');
       throw new VintedImportRequestError(
         reason,
         event.retryAfter === undefined ? undefined : text(event.retryAfter, 64),
+        undefined,
+        undefined,
+        restrictionProbe,
       );
     }
     if (!stage || (event.reason !== undefined && !reason))
@@ -980,6 +994,8 @@ function throwBrowserError(event: Record<string, unknown>): never {
             reason,
             event.retryAfter === undefined ? undefined : text(event.retryAfter, 64),
             failure,
+            undefined,
+            restrictionProbe,
           )
         : undefined,
     );
@@ -1652,6 +1668,7 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
           'categoryFields',
           'wallet',
           'accountBan',
+          'accountRestrictionProbe',
         ].includes(key),
     ) ||
     !Array.isArray(snapshot.entries) ||
@@ -1663,6 +1680,12 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
     throw new Error('Ungültiger Kontoabruf');
   if (snapshot.accountBan !== undefined && !isVintedAccountBanState(snapshot.accountBan))
     throw new Error('Ungültiger Kontoabruf');
+  if (snapshot.accountRestrictionProbe !== undefined) {
+    // Reiner Messwert: Ein unbrauchbarer Wert fällt weg, statt den Abgleich zu verwerfen.
+    const probe = parseVintedAccountRestrictionProbe(snapshot.accountRestrictionProbe);
+    if (probe) snapshot.accountRestrictionProbe = probe;
+    else delete snapshot.accountRestrictionProbe;
+  }
   if (snapshot.inboxEvents !== undefined) {
     const batch = commandRecord(snapshot.inboxEvents);
     if (
