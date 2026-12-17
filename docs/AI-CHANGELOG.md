@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-17 - Juna - PR-Checkliste aus wiederkehrenden CI-Fehlern
+
+Ausgewertet wurden alle roten CI-Läufe vom 25.11. bis 17.12.2026 (rund 80 Läufe, 169 fehlgeschlagene Schritte). Die häufigsten Ursachen waren bestehende Browserfälle, die geänderte Texte, Fokus- oder Layoutzustände noch erwarteten. Dazu kamen vergessene Einträge in `.dockerignore` und im Pushpaket, eine nicht registrierte Schemadatei, Rechteänderungen ohne angepasste pgTAP-Tests, ungültige Migrationen und eine strenge Typprüfung im Worker-Bau. Die neue `docs/development/pr-checklist.md` ordnet jeder Art von Änderung die nötigen Nachträge, eine gezielte lokale Prüfung und die Serverschritte zu, die kein Merge erledigt. `AGENTS.md` verweist im Vorabcheck darauf. Reine Dokumentationsänderung; geprüft wurden Format und Lint.
+
 ## 2026-12-17 - Juna - Messpunkt für nicht erkannte Vinted-Kontosperren
 
 Zwei Cloud-Konten waren bei Vinted gesperrt, wurden aber nicht als gesperrt markiert: ZAVO Vintage dauerhaft, sina_marie23 für fünf Tage. Lesende Prüfungen auf dem Produktionsserver zeigten zwei verschiedene Ursachen. Bei ZAVO lehnt Vinted schon die Profilabfrage `/api/v2/users/current` mit HTTP 403 ab. Der Worker wertete das als reines `forbidden`, ohne die Antwort zu lesen, und der Abrufplan pausierte. Bei sina_marie23 läuft die Profilabfrage normal durch, meldet aber offenbar kein `is_account_banned: true`. Bisher war noch nie ein `account_ban_until` gefüllt.
