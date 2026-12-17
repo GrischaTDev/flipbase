@@ -1775,7 +1775,7 @@ test('Website bridge checks source and origin, preserves request correlation and
   assert.equal(replies.at(-1).origin, appOrigin);
   assert.ok(!JSON.stringify(replies).includes(secret));
   const announcement = replies.findLast(({ reply }) => reply.type === 'FLIPBASE_EXTENSION_STATUS');
-  assert.equal(announcement.reply.version, '1.14.15');
+  assert.equal(announcement.reply.version, '1.14.16');
   assert.equal(announcement.reply.localAccount.boundUsername, 'maike');
   assert.equal(announcement.reply.localAccount.boundConnectionId, connectionId);
 });
@@ -1998,7 +1998,7 @@ test('Manifest narrows application and provider access and keeps Kleinanzeigen a
     script.matches.includes('https://www.vinted.de/*'),
   );
   assert.equal(vintedContent.js.at(-1), 'vinted-local-account.js');
-  assert.equal(manifest.version, '1.14.15');
+  assert.equal(manifest.version, '1.14.16');
   assert.ok(
     manifest.content_scripts.some(
       (script) =>
@@ -4914,5 +4914,31 @@ test('Local message sending falls back to messaging/main when legacy v2 conversa
     content: 'Ja, noch verfügbar!',
     is_personal_data_sharing_check_skipped: false,
     photo_temp_uuids: [],
+  });
+});
+
+test('local and cloud import read a temporary Vinted restriction with its end date', async () => {
+  const { parseVintedAccountBan } =
+    await import('../services/marketplace-worker/src/vinted-account-import.ts');
+  const identity = { id: '123', username: 'testkonto' };
+  const observedAt = '2026-12-17T16:00:00Z';
+  const profile = (actionRestriction) => ({
+    user: {
+      id: 123,
+      login: 'testkonto',
+      is_account_banned: false,
+      account_ban_date: null,
+      action_restriction: actionRestriction,
+    },
+  });
+  const temporary = profile({ action: 6, expiration_date: '2026-12-22' });
+  const local = core.parseSnapshot(identity, temporary, [], observedAt, false);
+  const cloud = parseVintedAccountBan(temporary);
+  assert.deepEqual(local.accountBan, { banned: true, banDate: '2026-12-22T00:00:00.000Z' });
+  assert.equal(cloud?.banned, true);
+  assert.equal(cloud?.banDate, local.accountBan.banDate);
+  assert.deepEqual(core.parseSnapshot(identity, profile(null), [], observedAt, false).accountBan, {
+    banned: false,
+    banDate: null,
   });
 });

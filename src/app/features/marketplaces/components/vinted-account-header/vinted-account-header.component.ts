@@ -89,7 +89,12 @@ export class VintedAccountHeaderComponent {
   readonly connectionStatus = computed(
     () =>
       this.status() ??
-      presentVintedCloudStatus(this.account().status, null, this.account().accountBanned),
+      presentVintedCloudStatus(
+        this.account().status,
+        null,
+        this.account().accountBanned,
+        this.account().accountBanUntil,
+      ),
   );
   private readonly wallets = inject(VintedWalletBalanceStore);
   readonly wallet = computed(() => this.wallets.balanceFor(this.account().connectionId));

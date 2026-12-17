@@ -1,3 +1,4 @@
+import { vintedAccountBanBadge } from '../../models/marketplace-presentation';
 import { CategoryPickerComponent } from '../../../../shared/components/category-picker/category-picker.component';
 import { VintedListingCategoryService } from '../../services/vinted-listing-category.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
@@ -130,6 +131,9 @@ export class VintedListingDetailComponent {
     const connection = this.store.selectedConnection();
     return connection?.accountBanned === true && connection.status !== 'disconnected';
   });
+  readonly accountBanLabel = computed(() =>
+    vintedAccountBanBadge(this.store.selectedConnection()?.accountBanUntil),
+  );
   /** Nur verbundene, nicht gesperrte Cloud-Konten lassen sich hier bearbeiten; sonst bleibt die Leseansicht. */
   private readonly canEditHere = computed(() => {
     const connection = this.store.selectedConnection();

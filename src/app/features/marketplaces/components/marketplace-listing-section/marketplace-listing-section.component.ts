@@ -5,6 +5,10 @@ import type { KleinanzeigenListingJob } from '../../models/kleinanzeigen-listing
 import { KleinanzeigenActionStore } from '../../services/kleinanzeigen-action.store';
 import { LoadingIndicatorComponent } from '../../../../shared/components/loading-indicator/loading-indicator.component';
 import { ListingTransferActionComponent } from '../listing-transfer-action/listing-transfer-action.component';
+import {
+  vintedAccountBanDaysLeft,
+  vintedAccountBanLabel,
+} from '../../models/marketplace-presentation';
 import { KleinanzeigenRelistingActionComponent } from '../kleinanzeigen-relisting-action/kleinanzeigen-relisting-action.component';
 import {
   ChangeDetectionStrategy,
@@ -173,7 +177,10 @@ export class MarketplaceListingSectionComponent {
             : 'neutral')),
   );
   readonly accountStatus = computed(() => {
-    if (this.section().account.accountBanned) return 'Gesperrt';
+    if (this.section().account.accountBanned)
+      return vintedAccountBanDaysLeft(this.section().account.accountBanUntil)
+        ? vintedAccountBanLabel(this.section().account.accountBanUntil)
+        : 'Gesperrt';
     const connectionStatus = this.section().account.connectionStatus;
     if (connectionStatus) return connectionStatus.label;
     const status = this.section().account.status;

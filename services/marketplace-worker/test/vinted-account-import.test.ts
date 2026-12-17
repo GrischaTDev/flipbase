@@ -4040,13 +4040,33 @@ test('reused conversation previews with unknown activity keep a valid provider p
 test('parseVintedAccountBan und isVintedAccountBanState erkennen Sperren und Entwarnungen sicher', () => {
   assert.deepEqual(
     parseVintedAccountBan({ user: { id: 123, is_account_banned: true, account_ban_date: null } }),
-    { banned: true, banDate: null },
+    {
+      banned: true,
+      banDate: null,
+      signal: {
+        source: 'profile',
+        is_account_banned: true,
+        account_ban_date: null,
+        account_status: null,
+        soft_restricted_by_terms: null,
+      },
+    },
   );
   assert.deepEqual(
     parseVintedAccountBan({
       user: { id: 123, is_account_banned: true, account_ban_date: '2026-12-20T12:00:00Z' },
     }),
-    { banned: true, banDate: '2026-12-20T12:00:00.000Z' },
+    {
+      banned: true,
+      banDate: '2026-12-20T12:00:00.000Z',
+      signal: {
+        source: 'profile',
+        is_account_banned: true,
+        account_ban_date: '2026-12-20T12:00:00Z',
+        account_status: null,
+        soft_restricted_by_terms: null,
+      },
+    },
   );
   assert.deepEqual(
     parseVintedAccountBan({
@@ -4065,6 +4085,63 @@ test('parseVintedAccountBan und isVintedAccountBanState erkennen Sperren und Ent
     false,
   );
   assert.equal(isVintedAccountBanState({ banned: true, banDate: null, extra: 1 }), false);
+});
+
+test('parseVintedAccountBan liest befristete Einschränkungen mit Ablaufdatum', () => {
+  const profile = (actionRestriction: unknown) => ({
+    user: {
+      id: 123,
+      is_account_banned: false,
+      account_ban_date: null,
+      account_status: 0,
+      soft_restricted_by_terms: false,
+      action_restriction: actionRestriction,
+    },
+  });
+  // Gemessen am 17.12.2026 bei einer 5-Tage-Sperre.
+  const temporary = parseVintedAccountBan(profile({ action: 6, expiration_date: '2026-12-22' }));
+  assert.deepEqual(temporary, {
+    banned: true,
+    banDate: '2026-12-22T00:00:00.000Z',
+    signal: {
+      source: 'profile',
+      is_account_banned: false,
+      account_ban_date: null,
+      account_status: 0,
+      soft_restricted_by_terms: false,
+      'action_restriction.action': 6,
+      'action_restriction.expiration_date': '2026-12-22',
+    },
+  });
+  assert.equal(isVintedAccountBanState(temporary), true);
+  // Ohne lesbares Ende keine Sperre (würde sonst wie eine dauerhafte die Automatik anhalten),
+  // aber ein Eintrag für die Codeliste.
+  const withoutEnd = parseVintedAccountBan(profile({ action: 9 }));
+  assert.equal(withoutEnd?.banned, false);
+  assert.equal(withoutEnd?.banDate, null);
+  assert.equal(withoutEnd?.signal?.['action_restriction.action'], 9);
+  // Unauffällige Konten liefern kein Rohsignal.
+  assert.deepEqual(parseVintedAccountBan(profile(null)), { banned: false, banDate: null });
+  assert.equal(
+    isVintedAccountBanState({ banned: true, banDate: null, signal: { source: 'other' } }),
+    false,
+  );
+  assert.equal(
+    isVintedAccountBanState({
+      banned: true,
+      banDate: null,
+      signal: { source: 'profile', nested: { value: 1 } },
+    }),
+    false,
+  );
+  assert.equal(
+    isVintedAccountBanState({
+      banned: true,
+      banDate: null,
+      signal: { source: 'profile', note: 'x'.repeat(201) },
+    }),
+    false,
+  );
 });
 
 test('gesperrtes Vinted-Konto überspringt Kleiderschrank und Bewertungen, liest aber Postfach und Geldbeutel weiter', async () => {
@@ -4103,7 +4180,17 @@ test('gesperrtes Vinted-Konto überspringt Kleiderschrank und Bewertungen, liest
     }),
     async () => undefined,
   );
-  assert.deepEqual(snapshot.accountBan, { banned: true, banDate: null });
+  assert.deepEqual(snapshot.accountBan, {
+    banned: true,
+    banDate: null,
+    signal: {
+      source: 'profile',
+      is_account_banned: true,
+      account_ban_date: null,
+      account_status: null,
+      soft_restricted_by_terms: null,
+    },
+  });
   assert.ok(!paths.some((path) => path.includes('/wardrobe/')));
   assert.ok(!paths.some((path) => path.includes('/feedbacks')));
   assert.ok(paths.some((path) => path.startsWith('https://api.vinted.de/messaging/main/inbox')));
@@ -4180,7 +4267,17 @@ test('gesperrtes Konto mit ungelesener Vinted-Sperrnachricht (portal_message ohn
     }),
     async () => undefined,
   );
-  assert.deepEqual(snapshot.accountBan, { banned: true, banDate: null });
+  assert.deepEqual(snapshot.accountBan, {
+    banned: true,
+    banDate: null,
+    signal: {
+      source: 'profile',
+      is_account_banned: true,
+      account_ban_date: null,
+      account_status: null,
+      soft_restricted_by_terms: null,
+    },
+  });
   assert.equal(snapshot.areas.messages.failure, undefined);
   assert.ok(
     snapshot.entries.some(
@@ -4240,7 +4337,17 @@ test('gesperrtes Konto verwirft die Kontosperre auch dann nicht, wenn die Unread
     }),
     async () => undefined,
   );
-  assert.deepEqual(snapshot.accountBan, { banned: true, banDate: null });
+  assert.deepEqual(snapshot.accountBan, {
+    banned: true,
+    banDate: null,
+    signal: {
+      source: 'profile',
+      is_account_banned: true,
+      account_ban_date: null,
+      account_status: null,
+      soft_restricted_by_terms: null,
+    },
+  });
   assert.equal(snapshot.areas.messages.failure, 'invalid_response');
   assert.deepEqual(detailPaths, ['/api/v2/conversations/501']);
 });

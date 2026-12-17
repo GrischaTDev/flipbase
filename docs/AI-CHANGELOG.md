@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-17 - Juna - Befristete und dauerhafte Vinted-Sperren erkennen, Codeliste
+
+Die Messung vom selben Tag zeigte zwei Sperrarten: Bei einer befristeten Sperre liefert das Profil `action_restriction` mit `expiration_date` (`is_account_banned` bleibt false). Bei einer dauerhaften Sperre lehnt Vinted die Profilabfrage mit HTTP 403 und `code: 106` ab. Beides erkennt jetzt der Worker, die lokale Erweiterung liest die befristete Sperre ebenfalls (Version 1.14.16).
+
+Eine befristete Sperre bekommt ihr Ende als `account_ban_until`. Abrufe laufen weiter, Inserate, Chats und Automatisierungen bleiben wie bisher deaktiviert, bis ein Abruf die Aufhebung zeigt. Konten und Inserate zeigen „Gesperrt · noch X Tage“ beziehungsweise „Konto gesperrt · noch X Tage“. Bei Code 106 meldet der Worker die Sperre trotz gescheitertem Abruf über die neue Funktion `marketplace_sync_report_account_ban`. Der Zeitplan überspringt dauerhaft gesperrte Konten, ein manueller Abruf bleibt möglich und hebt die Sperre nach einer Entsperrung wieder auf. Eine Sperre mustert keine Cloud-IP mehr aus, weder beim Erkennen noch beim Lösen des Kontos; ein IP-Wechsel ist bewusst zurückgestellt. Alle Sperrsignale landen in der neuen, nur für Betreiber lesbaren Codeliste `marketplace_vinted_account_signals`; bekannte Bedeutungen stehen in `docs/features/vinted-account-restriction-codes.md`.
+
+Geprüft: Worker-Typprüfung und alle Worker-Tests (1197 bestanden), komplette SQL-Suite auf einer frischen, isolierten Datenbank mit der neuen Migration (190 Dateien, 7370 Prüfungen), Vitest für die Sperrtexte und sechs betroffene Komponenten (225 Fälle) sowie die Erweiterungstests (134). Eine echte befristete oder dauerhafte Sperre wurde nach der Änderung noch nicht live abgerufen.
+
 ## 2026-12-17 - Juna - Messpunkt für nicht erkannte Vinted-Kontosperren
 
 Zwei Cloud-Konten waren bei Vinted gesperrt, wurden aber nicht als gesperrt markiert: ZAVO Vintage dauerhaft, sina_marie23 für fünf Tage. Lesende Prüfungen auf dem Produktionsserver zeigten zwei verschiedene Ursachen. Bei ZAVO lehnt Vinted schon die Profilabfrage `/api/v2/users/current` mit HTTP 403 ab. Der Worker wertete das als reines `forbidden`, ohne die Antwort zu lesen, und der Abrufplan pausierte. Bei sina_marie23 läuft die Profilabfrage normal durch, meldet aber offenbar kein `is_account_banned: true`. Bisher war noch nie ein `account_ban_until` gefüllt.

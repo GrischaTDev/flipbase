@@ -17,6 +17,55 @@ export const MARKETPLACE_CONNECTION_TONES: Readonly<Record<ConnectionStatus, Bad
   disconnected: 'neutral',
 };
 
+const dayMs = 24 * 60 * 60 * 1000;
+
+/**
+ * Ganze Resttage einer befristeten Vinted-Sperre, aufgerundet. `null` steht für eine dauerhafte
+ * Sperre (ohne Ende), 0 für ein abgelaufenes Ende, das ein Abruf noch nicht bestätigt hat.
+ */
+export function vintedAccountBanDaysLeft(
+  banUntil: string | null | undefined,
+  now = Date.now(),
+): number | null {
+  const end = banUntil ? Date.parse(banUntil) : Number.NaN;
+  if (!Number.isFinite(end)) return null;
+  return Math.max(0, Math.ceil((end - now) / dayMs));
+}
+
+/** Kurzer Sperrstatus eines Kontos: befristet mit Resttagen, sonst dauerhaft. */
+export function vintedAccountBanLabel(
+  banUntil: string | null | undefined,
+  now = Date.now(),
+): string {
+  const days = vintedAccountBanDaysLeft(banUntil, now);
+  if (days === null) return 'Bei Vinted gesperrt';
+  if (days === 0) return 'Vorübergehend gesperrt';
+  return `Gesperrt · noch ${days} ${days === 1 ? 'Tag' : 'Tage'}`;
+}
+
+/** Schild an Inseraten und Chats eines gesperrten Kontos. */
+export function vintedAccountBanBadge(
+  banUntil: string | null | undefined,
+  now = Date.now(),
+): string {
+  const days = vintedAccountBanDaysLeft(banUntil, now);
+  return days ? `Konto gesperrt · noch ${days} ${days === 1 ? 'Tag' : 'Tage'}` : 'Konto gesperrt';
+}
+
+/** Hinweis zu einer Kontosperre: befristet laufen Abrufe weiter, dauerhaft ruht die Automatik. */
+export function vintedAccountBanNotice(
+  banUntil: string | null | undefined,
+  now = Date.now(),
+): string {
+  const days = vintedAccountBanDaysLeft(banUntil, now);
+  if (days === null)
+    return 'Dieses Vinted-Konto ist bei Vinted dauerhaft gesperrt. Automatische Abrufe, Favoritennachrichten und andere Automatisierungen sind angehalten. Einen Abruf kannst du auf eigene Gefahr selbst starten; hebt Vinted die Sperre auf, wird das Konto dabei wieder freigegeben.';
+  if (days === 0)
+    return 'Die befristete Sperre dieses Vinted-Kontos ist abgelaufen. Inserate, Chats und Automatisierungen bleiben deaktiviert, bis der nächste Abruf die Aufhebung bestätigt.';
+  const end = new Date(Date.parse(banUntil ?? '')).toLocaleDateString('de-DE', { timeZone: 'UTC' });
+  return `Dieses Vinted-Konto ist bei Vinted noch ${days} ${days === 1 ? 'Tag' : 'Tage'} gesperrt (bis ${end}). Abrufe laufen weiter; Inserate, Chats und Automatisierungen bleiben bis zur Aufhebung deaktiviert.`;
+}
+
 /**
  * Schild eines Cloud-Kontos. „Verbunden“ beschreibt nur die einmal bestätigte Anmeldung; ein
  * gestörter Abruf steht am Zeitplan. Gezeigt wird der schlechtere der beiden Zustände, damit
@@ -26,9 +75,10 @@ export function presentVintedCloudStatus(
   status: ConnectionStatus,
   schedule: Pick<MarketplaceSyncSchedule, 'enabled' | 'pausedReason'> | null,
   accountBanned = false,
+  accountBanUntil: string | null = null,
 ): { label: string; tone: BadgeTone } {
   if (accountBanned && status !== 'disconnected') {
-    return { label: 'Bei Vinted gesperrt', tone: 'critical' };
+    return { label: vintedAccountBanLabel(accountBanUntil), tone: 'critical' };
   }
   const reason = status === 'connected' ? schedule?.pausedReason : null;
   if (!reason)

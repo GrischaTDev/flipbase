@@ -21,6 +21,7 @@ import type {
 } from './supabase-marketplace-operation-store.ts';
 import { MarketplaceOperationEvents } from './marketplace-operation-events.ts';
 import {
+  readVintedForbiddenAccountBan,
   VintedRestrictionProbeLog,
   type VintedAccountRestrictionProbe,
 } from './vinted-account-restriction-probe.ts';
@@ -129,6 +130,8 @@ export class MarketplaceSyncRunner {
     let retryAfter: string | undefined;
     let browserReadFailures: VintedAccountImport['browserReadFailures'];
     let favoriteReadFailure: VintedImportRequestError | undefined;
+    let forbiddenProfile: VintedAccountRestrictionProbe | undefined;
+    let accountBanned = false;
     let sessionClosed = false;
     let currentStage: MarketplaceSyncStage = 'browser';
     let stageStartedAt = Date.now();
@@ -195,8 +198,10 @@ export class MarketplaceSyncRunner {
           // Die Nachprüfung ungelesener Gespräche kann den Abruffehler direkt liefern.
           const request = error instanceof VintedImportReadError ? error.cause : error;
           if (request instanceof VintedImportRequestError) {
-            if (request.restrictionProbe)
+            if (request.restrictionProbe) {
               this.logRestrictionProbe(id, undefined, request.restrictionProbe);
+              forbiddenProfile = request.restrictionProbe;
+            }
             requestFailure = request.reason;
             retryAfter = request.retryAfter;
             browserReadFailures = request.browserReadFailure
@@ -207,6 +212,9 @@ export class MarketplaceSyncRunner {
           return null;
         }
       });
+      // Die Sitzung ist noch offen: Eine abgelehnte Profilabfrage wird jetzt gemeldet.
+      if (!snapshot && forbiddenProfile)
+        accountBanned = await this.reportForbiddenProfile(scope, id, runnerId, forbiddenProfile);
       if (!snapshot) throw new Error('Vinted-Datenabruf fehlgeschlagen');
       if (snapshot.accountRestrictionProbe)
         this.logRestrictionProbe(id, snapshot.identity.id, snapshot.accountRestrictionProbe);
@@ -324,7 +332,15 @@ export class MarketplaceSyncRunner {
         browserReadFailures,
       });
       try {
-        await this.operations.fail(scope, id, runnerId, failedStage, requestFailure, retryAfter);
+        await this.operations.fail(
+          scope,
+          id,
+          runnerId,
+          failedStage,
+          requestFailure,
+          retryAfter,
+          accountBanned,
+        );
       } catch {
         // Beim nächsten Start wird der ungeklärte Auftrag als unterbrochen markiert.
         if (scope.syncRead) {
@@ -363,6 +379,32 @@ export class MarketplaceSyncRunner {
     } catch (error) {
       if (error instanceof MarketplaceBrowserSessionEndedError) throw error;
       process.stderr.write('Vinted-Katalog konnte nicht aktualisiert werden!\n');
+    }
+  }
+
+  /**
+   * Meldet eine von Vinted abgelehnte Profilabfrage. Ein bekannter Sperrcode setzt die dauerhafte
+   * Kontosperre, jeder andere JSON-Code landet nur in der Codeliste. Ein Meldefehler ändert den
+   * Abruf nicht; dann gilt die Ablehnung wie bisher als Abrufstörung.
+   */
+  private async reportForbiddenProfile(
+    scope: BrowserSessionScope,
+    id: string,
+    runnerId: string,
+    probe: VintedAccountRestrictionProbe,
+  ): Promise<boolean> {
+    const reading = readVintedForbiddenAccountBan(probe);
+    if (!reading) return false;
+    try {
+      const reported = await this.operations.reportAccountBan(
+        scope,
+        id,
+        runnerId,
+        reading.banned ? { banned: true, signal: reading.signal } : { signal: reading.signal },
+      );
+      return reported && reading.banned;
+    } catch {
+      return false;
     }
   }
 

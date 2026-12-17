@@ -45,7 +45,10 @@ import { ModalShellComponent } from '../../../../shared/components/modal-shell/m
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import { ProductThumbnailComponent } from '../../../../shared/components/product-thumbnail/product-thumbnail.component';
 import type { MarketplaceConnection } from '../../models/marketplace.models';
-import { presentVintedCloudStatus } from '../../models/marketplace-presentation';
+import {
+  presentVintedCloudStatus,
+  vintedAccountBanNotice,
+} from '../../models/marketplace-presentation';
 import { marketplaceSyncWarningSources } from '../../models/marketplace-sync-results';
 import { VintedAccountSyncStatusStore } from '../../services/vinted-account-sync-status.store';
 import { MarketplaceApiService } from '../../services/marketplace-api.service';
@@ -101,6 +104,7 @@ export class VintedAccountGridComponent {
   readonly operator = inject(PlatformOperatorService).operator;
   readonly managementOnly = input(false);
   readonly managedConnectionId = input<string | null>(null);
+  readonly banNotice = vintedAccountBanNotice;
   readonly addAccount = input(false);
   private appliedManagementContext: string | null = null;
   readonly accounts = inject(MarketplaceAccountStore);
@@ -408,6 +412,7 @@ export class VintedAccountGridComponent {
             account.status,
             this.syncStatus.schedule(account.connectionId),
             account.accountBanned === true,
+            account.accountBanUntil,
           ),
           action: 'settings' as const,
         };

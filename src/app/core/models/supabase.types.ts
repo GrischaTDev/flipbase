@@ -7473,6 +7473,53 @@ export type Database = {
           },
         ]
       }
+      marketplace_vinted_account_signals: {
+        Row: {
+          connection_id: string
+          external_account_id: string | null
+          first_seen_at: string
+          id: number
+          last_seen_at: string
+          seen_count: number
+          signal: Json
+          signature: string
+          source: string
+          workspace_id: string
+        }
+        Insert: {
+          connection_id: string
+          external_account_id?: string | null
+          first_seen_at?: string
+          id?: never
+          last_seen_at?: string
+          seen_count?: number
+          signal: Json
+          signature: string
+          source: string
+          workspace_id: string
+        }
+        Update: {
+          connection_id?: string
+          external_account_id?: string | null
+          first_seen_at?: string
+          id?: never
+          last_seen_at?: string
+          seen_count?: number
+          signal?: Json
+          signature?: string
+          source?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "marketplace_vinted_account_signals_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       marketplace_vinted_automation_settings: {
         Row: {
           automation: string
@@ -17661,6 +17708,15 @@ export type Database = {
         Args: { p_worker_epoch: number; p_worker_id: string }
         Returns: Json
       }
+      marketplace_sync_report_account_ban: {
+        Args: {
+          p_ban: Json
+          p_operation_id: string
+          p_runner_id: string
+          p_worker_epoch: number
+        }
+        Returns: boolean
+      }
       marketplace_sync_validate: {
         Args: {
           p_operation_id: string
@@ -17697,6 +17753,10 @@ export type Database = {
           p_offer_price_cents: number
           p_original_price_cents: number
         }
+        Returns: undefined
+      }
+      marketplace_vinted_account_signal_record: {
+        Args: { p_connection_id: string; p_observed_at: string; p_signal: Json }
         Returns: undefined
       }
       marketplace_worker_claim: { Args: { p_worker_id: string }; Returns: Json }

@@ -94,7 +94,7 @@
                         class="shrink-0"
                         [class.invisible]="!!row.plan && row.plan.job.state !== 'confirmed'"
                         tone="critical"
-                        >Konto gesperrt</app-badge
+                        >{{ row.accountBanLabel ?? 'Konto gesperrt' }}</app-badge
                       >
                     } @else if (stateBadge; as badge) {
                       <app-badge

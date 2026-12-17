@@ -17,6 +17,8 @@ export interface VintedWardrobeTableRow {
   readonly entry: MarketplaceEntry;
   readonly accountLabel?: string;
   readonly accountBanned?: boolean;
+  /** Schildtext einer Kontosperre, bei befristeter Sperre mit Resttagen. */
+  readonly accountBanLabel?: string;
   readonly change: VintedListingMetricChange | null;
   readonly comparisonLabel: string | null;
   readonly highlighted: boolean;

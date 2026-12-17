@@ -1,5 +1,6 @@
 import type { BrowserSessionScope } from './marketplace-browser-session-broker.ts';
 import type { VintedImportAreas, VintedRequestFailure } from './vinted-account-import.ts';
+import type { VintedAccountBanSignal } from './vinted-account-restriction-probe.ts';
 
 export type MarketplaceSyncStage =
   'browser' | 'profile' | 'publications' | 'conversations' | 'sales' | 'persist' | 'cleanup';
@@ -242,12 +243,17 @@ export class SupabaseMarketplaceOperationStore {
     errorCode: MarketplaceSyncError,
     requestFailure?: VintedRequestFailure,
     retryAfter?: string,
+    accountBanned = false,
   ): Promise<void> {
     if (scope.syncRead) {
+      // Eine erkannte Kontosperre ist keine Abrufstörung: Der Zeitplan bleibt bestehen und
+      // überspringt das Konto, bis ein Abruf die Sperre wieder löst.
       const pausedReason =
         errorCode === 'cleanup'
           ? 'cleanup'
-          : (pauseReason(requestFailure) ?? failedStageReason(errorCode));
+          : accountBanned
+            ? null
+            : (pauseReason(requestFailure) ?? failedStageReason(errorCode));
       if (
         (await this.readRpc(scope, id, runnerId, 'marketplace_sync_finish', {
           p_outcome: {
@@ -269,6 +275,24 @@ export class SupabaseMarketplaceOperationStore {
       }))
     )
       throw new Error('Auftrag nicht mehr aktiv');
+  }
+
+  /**
+   * Meldet eine von Vinted abgelehnte Profilabfrage: mit `banned` als erkannte Kontosperre,
+   * sonst nur als Eintrag in der Codeliste. Nur solange die Abrufsitzung offen ist.
+   */
+  async reportAccountBan(
+    scope: BrowserSessionScope,
+    id: string,
+    runnerId: string,
+    ban: { readonly banned?: true; readonly signal: VintedAccountBanSignal },
+  ): Promise<boolean> {
+    if (!scope.syncRead) return false;
+    return (
+      (await this.readRpc(scope, id, runnerId, 'marketplace_sync_report_account_ban', {
+        p_ban: ban,
+      })) === true
+    );
   }
 
   async recoverUnfinished(): Promise<void> {

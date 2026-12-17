@@ -1,3 +1,4 @@
+import { vintedAccountBanBadge } from '../../models/marketplace-presentation';
 import {
   VintedRelistingPlanStore,
   type VintedRelistingPlan,
@@ -401,6 +402,12 @@ export class VintedListingsComponent {
         ? this.accountList.labels().get(entry.connectionId)
         : undefined,
       accountBanned,
+      accountBanLabel: accountBanned
+        ? vintedAccountBanBadge(
+            this.store.connections().find((account) => account.connectionId === entry.connectionId)
+              ?.accountBanUntil,
+          )
+        : undefined,
       change: this.statistics.change(entry),
       comparisonLabel: this.statistics.comparisonLabel(entry),
       highlighted: this.metricDisplay.highlighted().has(entry.id),

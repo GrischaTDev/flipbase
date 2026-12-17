@@ -15,7 +15,9 @@ import {
 import {
   parseVintedAccountRestrictionProbe,
   readVintedAccountRestrictionFields,
+  readVintedForbiddenAccountBan,
   readVintedForbiddenProfileResponse,
+  vintedAccountBanSignal,
   VintedRestrictionProbeLog,
 } from '../src/vinted-account-restriction-probe.ts';
 
@@ -216,4 +218,50 @@ test('a successful profile read adds the restriction probe to the account import
   } as unknown as Page;
   const snapshot = await readVintedAccountImport(page, async () => undefined);
   assert.deepEqual(snapshot.accountRestrictionProbe?.fields, { is_account_banned: false });
+});
+
+test('deutet abgelehnte Profilabfragen nur mit bekanntem Code als dauerhafte Sperre', () => {
+  const json = (code: number) =>
+    readVintedForbiddenProfileResponse(
+      'application/json; charset=utf-8',
+      JSON.stringify({ code, message: 'Zugang verweigert', message_code: 'access_denied' }),
+    );
+  // Gemessen am 17.12.2026 bei einer dauerhaften Sperre.
+  assert.deepEqual(readVintedForbiddenAccountBan(json(106)), {
+    banned: true,
+    signal: {
+      source: 'forbidden',
+      status: 403,
+      content_type: 'application/json; charset=utf-8',
+      code: 106,
+      message: 'Zugang verweigert',
+      message_code: 'access_denied',
+    },
+  });
+  assert.equal(readVintedForbiddenAccountBan(json(107))?.banned, false);
+  // Eine HTML-Seite stammt vom Bot-Schutz und ist kein Sperrsignal.
+  assert.equal(
+    readVintedForbiddenAccountBan(
+      readVintedForbiddenProfileResponse('text/html', '<html><title>Blocked</title></html>'),
+    ),
+    null,
+  );
+  assert.equal(readVintedForbiddenAccountBan({ source: 'profile', fields: { code: 106 } }), null);
+});
+
+test('kürzt Rohsignale auf flache, kurze Werte für die Codeliste', () => {
+  const signal = vintedAccountBanSignal('forbidden', {
+    source: 'überschrieben',
+    'errors[0].field': 'nicht erlaubt',
+    Code: 'Großbuchstaben',
+    nested: { value: 1 },
+    message: 'x'.repeat(300),
+    ...Object.fromEntries(Array.from({ length: 30 }, (_, index) => ['field_' + index, index])),
+  });
+  assert.equal(signal['source'], 'forbidden');
+  assert.equal(Object.hasOwn(signal, 'errors[0].field'), false);
+  assert.equal(Object.hasOwn(signal, 'Code'), false);
+  assert.equal(Object.hasOwn(signal, 'nested'), false);
+  assert.equal(String(signal['message']).length, 200);
+  assert.equal(Object.keys(signal).length, 21);
 });
