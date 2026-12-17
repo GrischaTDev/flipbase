@@ -18,6 +18,7 @@ import { AuthService } from '../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedFavoriteMessageApiService } from '../../services/vinted-favorite-message-api.service';
+import { VintedLocalExtensionBridge } from '../../services/vinted-local-extension-bridge';
 import type { MarketplaceConnection } from '../../models/marketplace.models';
 import type { FavoriteMessageSettings } from '../../models/vinted-favorite-messages';
 import { VintedFavoriteMessagesComponent } from './vinted-favorite-messages.component';
@@ -134,6 +135,31 @@ describe('Favorite message form rendering', () => {
     expect(panel).not.toBeNull();
     expect(panel?.textContent).toContain('Konto A');
     expect(panel?.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('asks for an extension update only when the installed version cannot send through the connection', async () => {
+    const extension = {
+      installed: signal(true),
+      connectionMessageSendAvailable: signal(false),
+      checkInstallation: vi.fn(),
+    };
+    TestBed.configureTestingModule({
+      providers: [{ provide: VintedLocalExtensionBridge, useValue: extension }],
+    });
+    const fixture = await render();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(extension.checkInstallation).toHaveBeenCalledOnce();
+    fixture.componentInstance.form.controls.enabled.setValue(true);
+    fixture.detectChanges();
+    const panel = () => element.querySelector<HTMLElement>('[aria-label="Verbundene Konten"]');
+    expect(panel()?.textContent).toContain('Aktualisiere die Flipbase-Erweiterung');
+    extension.connectionMessageSendAvailable.set(true);
+    fixture.detectChanges();
+    expect(panel()?.textContent).not.toContain('Flipbase-Erweiterung');
+    extension.installed.set(false);
+    extension.connectionMessageSendAvailable.set(false);
+    fixture.detectChanges();
+    expect(panel()?.textContent).not.toContain('Flipbase-Erweiterung');
   });
 
   it('submits through the single save button beside the title and keeps normal form submission working', async () => {
