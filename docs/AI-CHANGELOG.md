@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-17 - Juna - Neustart der Edge Functions im Deploy repariert
+
+Der erste Release mit Edge-Function-Abgleich spiegelte die Dateien, scheiterte aber beim Neustart des Funktionsdienstes mit „no such service: functions“. Ursache: Die App-Auslieferung exportiert vorher ein eigenes `COMPOSE_FILE`, das im Supabase-Ordner weiter galt. Der folgende Lauf fand keine geänderten Dateien mehr und startete deshalb nicht neu. `deploy.sh` entfernt nun `COMPOSE_FILE` und `COMPOSE_PROJECT_NAME` für den Funktionsdienst. Zusätzlich hält es nach erfolgreichem Neustart die Paketprüfsumme fest und holt einen fehlenden Neustart auch bei bereits gespiegelten Dateien nach.
+
+Der Linux-Deploytest erhält ein nachgebildetes Docker, das wie der Server bei geerbtem `COMPOSE_FILE` abbricht, sowie den Fall eines abgebrochenen Neustarts. In WSL bestanden 15 Fälle mit echtem `rsync`; die alte Fassung scheitert dort wie auf dem Server.
+
 ## 2026-12-17 - Juna - PR-Checkliste aus wiederkehrenden CI-Fehlern
 
 Ausgewertet wurden alle roten CI-Läufe vom 25.11. bis 17.12.2026 (rund 80 Läufe, 169 fehlgeschlagene Schritte). Die häufigsten Ursachen waren bestehende Browserfälle, die geänderte Texte, Fokus- oder Layoutzustände noch erwarteten. Dazu kamen vergessene Einträge in `.dockerignore` und im Pushpaket, eine nicht registrierte Schemadatei, Rechteänderungen ohne angepasste pgTAP-Tests, ungültige Migrationen und eine strenge Typprüfung im Worker-Bau. Die neue `docs/development/pr-checklist.md` ordnet jeder Art von Änderung die nötigen Nachträge, eine gezielte lokale Prüfung und die Serverschritte zu, die kein Merge erledigt. `AGENTS.md` verweist im Vorabcheck darauf. Reine Dokumentationsänderung; geprüft wurden Format und Lint.

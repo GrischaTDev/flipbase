@@ -31,6 +31,10 @@ SUPABASE_DIRECTORY="${FLIPBASE_SUPABASE_DIRECTORY:-/opt/supabase}"
 EDGE_FUNCTIONS_DIRECTORY="${FLIPBASE_EDGE_FUNCTIONS_DIRECTORY:-$SUPABASE_DIRECTORY/volumes/functions}"
 EDGE_FUNCTIONS_SERVICE="${FLIPBASE_EDGE_FUNCTIONS_SERVICE:-functions}"
 EDGE_FUNCTIONS_PROBE_CONTAINER="${FLIPBASE_EDGE_FUNCTIONS_PROBE_CONTAINER:-flipbase-push-gateway}"
+# Haelt fest, welches Functionpaket der laufende Dienst nach einem erfolgreichen
+# Neustart bedient. Ohne passenden Eintrag wird auch bei bereits gespiegelten
+# Dateien neu gestartet, etwa nach einem zuvor abgebrochenen Lauf.
+EDGE_FUNCTIONS_ACTIVE_FILE="${FLIPBASE_EDGE_FUNCTIONS_ACTIVE_FILE:-$VERZEICHNIS/edge-functions.active.sha256}"
 
 BEFEHL="${SSH_ORIGINAL_COMMAND:-latest}"
 
@@ -317,8 +321,9 @@ activate_push_runtime() {
 # hinter den Migrationen zurueck: Die Markensuche pruefte noch das alte Recht
 # und wies Mitarbeiter ab. Jeder Ordner aus dem Paket wird einzeln gespiegelt.
 # main, hello und Ordner, die das Release nicht kennt, bleiben unberuehrt.
-# Danach muss jede ausgelieferte Datei die SHA-256 des Releases tragen; nur bei
-# einer tatsaechlichen Aenderung wird der Funktionsdienst neu erzeugt.
+# Danach muss jede ausgelieferte Datei die SHA-256 des Releases tragen. Neu
+# erzeugt wird der Funktionsdienst, wenn sich Dateien geaendert haben oder er
+# dieses Paket noch nicht nachweislich bedient.
 activate_edge_functions() {
   local artifact_container="$1"
   local package="$temporary/edge-functions"
@@ -355,15 +360,22 @@ activate_edge_functions() {
   (cd "$EDGE_FUNCTIONS_DIRECTORY" && sha256sum --check --strict --quiet "$manifest") || {
     echo 'Ausgelieferte Edge Functions weichen vom Release ab.' >&2; return 1;
   }
-  if [[ -z "$changes" ]]; then
+  local release_state active_state=""
+  release_state="$(sha256sum "$manifest" | cut -c1-64)"
+  if [[ -f "$EDGE_FUNCTIONS_ACTIVE_FILE" ]]; then active_state="$(cat "$EDGE_FUNCTIONS_ACTIVE_FILE")"; fi
+  if [[ -z "$changes" && "$active_state" = "$release_state" ]]; then
     echo 'Edge Functions sind bereits aktuell.'
     return 0
   fi
-  # Compose liest COMPOSE_FILE aus der Supabase-.env und erzeugt den Dienst mit
-  # derselben Konfiguration neu; Auth und andere Dienste bleiben unberuehrt.
-  (cd "$SUPABASE_DIRECTORY" && docker compose config --quiet)
-  (cd "$SUPABASE_DIRECTORY" && docker compose up -d --no-deps --force-recreate "$EDGE_FUNCTIONS_SERVICE")
+  # Die App-Auslieferung exportiert vorher ihr eigenes COMPOSE_FILE. Ohne diese
+  # Werte liest Compose die Auswahl aus der Supabase-.env und erzeugt den Dienst
+  # mit derselben Konfiguration neu; Auth und andere Dienste bleiben unberuehrt.
+  # Am 17.12.2026 scheiterte der erste Lauf genau daran ("no such service").
+  (cd "$SUPABASE_DIRECTORY" && env -u COMPOSE_FILE -u COMPOSE_PROJECT_NAME docker compose config --quiet)
+  (cd "$SUPABASE_DIRECTORY" && env -u COMPOSE_FILE -u COMPOSE_PROJECT_NAME \
+    docker compose up -d --no-deps --force-recreate "$EDGE_FUNCTIONS_SERVICE")
   if ! docker inspect "$EDGE_FUNCTIONS_PROBE_CONTAINER" >/dev/null 2>&1; then
+    printf '%s\n' "$release_state" > "$EDGE_FUNCTIONS_ACTIVE_FILE"
     echo 'Edge Functions aktualisiert; ohne Pushgateway keine Erreichbarkeitspruefung.'
     return 0
   fi
@@ -371,6 +383,7 @@ activate_edge_functions() {
   local probe="fetch('http://$EDGE_FUNCTIONS_SERVICE:9000/vinted-brand-search',{method:'OPTIONS'}).then(r=>{if(r.status>=500)process.exit(1)}).catch(()=>process.exit(1))"
   for _ in $(seq 1 30); do
     if docker exec "$EDGE_FUNCTIONS_PROBE_CONTAINER" node -e "$probe" >/dev/null 2>&1; then
+      printf '%s\n' "$release_state" > "$EDGE_FUNCTIONS_ACTIVE_FILE"
       echo 'Edge Functions aktualisiert und erreichbar.'
       return 0
     fi
