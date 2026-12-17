@@ -52,7 +52,7 @@ begin
 end;
 $$;
 create trigger community_feedback_retirement
-before insert or update of status,hidden,merged_into,answer on public.feedback_posts
+before insert or update of status,hidden,merged_into,answer,kind on public.feedback_posts
 for each row execute function public.community_feedback_retirement();
 
 -- Eine Einschränkung entfernt den Beitrag sofort aus öffentlichen Ansichten.
@@ -219,6 +219,9 @@ returns boolean language sql stable security invoker set search_path = '' as $$
       and public.privacy_is_held('account',r.user_id::text))
     or exists(select from public.feedback_votes v where v.post_id=p_post.id
       and public.privacy_is_held('account',v.user_id::text))
+    or (p_post.assigned_to is not null and public.privacy_is_held('account',p_post.assigned_to::text))
+    or exists(select from public.feedback_events e where e.post_id=p_post.id and e.actor_id is not null
+      and public.privacy_is_held('account',e.actor_id::text))
 $$;
 
 -- Bei neuen Ablehnungen bleiben nur der ausgehende Kontaktversuch und
@@ -274,6 +277,14 @@ begin
       where r.post_id=p.id and r.user_id=p_user_id and not public.community_post_held(p);
     update public.feedback_posts p set answer=null,answered_by=null
       where p.answered_by=p_user_id and not public.community_post_held(p);
+    -- Teamarbeit am Beitrag bleibt ohne Personenbezug erhalten, eigene Notizen nicht.
+    delete from public.feedback_events e using public.feedback_posts p
+      where e.post_id=p.id and e.actor_id=p_user_id and e.kind='note' and not public.community_post_held(p);
+    update public.feedback_events e set actor_id=null from public.feedback_posts p
+      where e.post_id=p.id and e.actor_id=p_user_id and not public.community_post_held(p);
+    update public.feedback_posts p set assigned_to=null
+      where p.assigned_to=p_user_id and not public.community_post_held(p);
+    delete from public.feedback_views where user_id=p_user_id;
   end if;
 end;
 $$;

@@ -5,62 +5,37 @@
   (closed)="!busy() && closed.emit()"
 >
   @if (post(); as entry) {
-    <div class="grid min-w-0 gap-4 text-body text-fb-text-secondary">
-      <div class="flex flex-wrap items-center gap-2">
-        <app-badge [tone]="entry.kind === 'bug' ? 'critical' : 'neutral'">{{
-          kinds[entry.kind]
-        }}</app-badge>
-        <app-badge [tone]="tones[entry.status]">{{ label(entry.status, entry.kind) }}</app-badge>
-        <span class="break-words">{{ entry.author }}</span>
-        <time class="text-xs text-fb-text-muted" [attr.datetime]="entry.createdAt">{{
-          entry.createdAt | date: 'dd.MM.yyyy'
-        }}</time>
-      </div>
-      <div class="flex min-w-0 items-start gap-3">
-        @if (!reporting()) {
-          <app-feedback-vote [post]="entry" [admin]="admin()" (voted)="vote($event)" />
-        }
-        <div class="min-w-0 flex-1 space-y-1">
-          <h3 class="text-base break-words font-semibold text-fb-text-primary">
-            {{ entry.title }}
-          </h3>
-          <p class="break-words whitespace-pre-wrap">{{ entry.body }}</p>
+    <div class="grid min-w-0 gap-5 text-body text-fb-text-secondary">
+      <div class="grid min-w-0 gap-3">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <app-badge [tone]="entry.kind === 'bug' ? 'critical' : 'brand'"
+            ><svg
+              [lucideIcon]="entry.kind === 'bug' ? bugIcon : ideaIcon"
+              class="size-3"
+              aria-hidden="true"
+            ></svg
+            >{{ kinds[entry.kind] }}</app-badge
+          >
+          <app-badge
+            ><span class="size-1.5 rounded-full" [class]="dots[entry.status]"></span
+            >{{ label(entry.status, entry.kind) }}</app-badge
+          >
         </div>
+        <h3 class="text-dialog-title break-words font-semibold text-fb-text-primary">
+          {{ entry.title }}
+        </h3>
+        <div class="flex min-w-0 items-center gap-2.5">
+          <app-feedback-avatar [name]="entry.author" size="lg" />
+          <div class="grid min-w-0">
+            <span class="truncate font-semibold text-fb-text-primary">{{ entry.author }}</span>
+            <time class="text-label" [attr.datetime]="entry.createdAt">{{
+              entry.createdAt | feedbackTime
+            }}</time>
+          </div>
+        </div>
+        <p class="break-words whitespace-pre-wrap">{{ entry.body }}</p>
       </div>
-      @if (admin()) {
-        @if (entry.reports?.length) {
-          <section class="grid gap-1">
-            <h3 class="font-semibold text-fb-text-primary">Meldungen</h3>
-            @for (report of entry.reports; track $index) {
-              <p class="break-words whitespace-pre-wrap">{{ report }}</p>
-            }
-          </section>
-        }
-        <form id="community-feedback-update" [formGroup]="form" (ngSubmit)="submit()">
-          <fieldset class="grid min-w-0 gap-4" [disabled]="busy()">
-            <app-custom-select
-              formControlName="status"
-              label="Status"
-              ariaLabel="Status"
-              [options]="statuses()"
-            />
-            <app-text-field
-              formControlName="answer"
-              [required]="form.controls.status.value === 'declined'"
-              label="Öffentliche Antwort"
-              [multiline]="4"
-              [maxLength]="2000"
-            />
-            <app-custom-checkbox formControlName="hidden" label="Beitrag ausblenden" />
-            @if (entry.reported) {
-              <app-custom-checkbox
-                formControlName="reviewed"
-                label="Meldungen als geprüft schließen"
-              />
-            }
-          </fieldset>
-        </form>
-      } @else if (reporting()) {
+      @if (reporting()) {
         <fieldset class="min-w-0" [disabled]="busy()">
           <app-text-field
             [formControl]="reportBody"
@@ -70,11 +45,79 @@
             [multiline]="4"
           />
         </fieldset>
-      } @else if (entry.answer) {
-        <section class="space-y-1 border-t border-fb-border-subtle pt-4">
-          <h3 class="font-semibold text-fb-text-primary">Antwort vom Team</h3>
-          <p class="break-words whitespace-pre-wrap">{{ entry.answer }}</p>
+      } @else {
+        <div class="flex flex-wrap items-center gap-3 rounded-xl bg-fb-well p-3">
+          <app-feedback-vote layout="inline" [post]="entry" (voted)="vote($event)" />
+          <span
+            >{{ entry.votes === 1 ? '1 Stimme' : entry.votes + ' Stimmen'
+            }}{{ entry.voted ? ', deine eingeschlossen' : '' }}</span
+          >
+        </div>
+        <section class="grid gap-3" aria-labelledby="feedback-history-title">
+          <h4 id="feedback-history-title" class="text-title font-semibold text-fb-text-primary">
+            Verlauf
+          </h4>
+          <ol class="grid">
+            @for (step of timeline(); track $index; let last = $last) {
+              <li class="flex gap-3">
+                <div class="flex w-4 flex-col items-center" aria-hidden="true">
+                  @if (step.state === 'next') {
+                    <span class="mt-0.5 size-3 rounded-full border-2 border-fb-border"></span>
+                  } @else {
+                    <span
+                      class="mt-0.5 size-3 rounded-full"
+                      [class]="step.dot"
+                      [class.ring-4]="step.state === 'current'"
+                      [class.ring-fb-brand-surface]="step.state === 'current'"
+                    ></span>
+                  }
+                  @if (!last) {
+                    <span class="min-h-4 w-0.5 flex-1 bg-fb-border-subtle"></span>
+                  }
+                </div>
+                <div class="pb-3">
+                  <p
+                    [class]="
+                      step.state === 'next'
+                        ? 'font-medium text-fb-text-muted'
+                        : 'font-semibold text-fb-text-primary'
+                    "
+                  >
+                    {{ step.label }}
+                  </p>
+                  @if (step.at) {
+                    <time class="text-label" [attr.datetime]="step.at">{{
+                      step.at | feedbackTime
+                    }}</time>
+                  }
+                </div>
+              </li>
+            }
+          </ol>
         </section>
+        @if (entry.answer) {
+          <section
+            class="grid gap-2.5 border-t border-fb-border-subtle pt-4"
+            aria-labelledby="feedback-answer-title"
+          >
+            <h4 id="feedback-answer-title" class="text-title font-semibold text-fb-text-primary">
+              Antwort vom Team
+            </h4>
+            <div class="flex min-w-0 gap-3">
+              <app-feedback-avatar name="Flipbase-Team" size="lg" [team]="true" />
+              <div class="grid min-w-0 flex-1 gap-1.5">
+                <span class="flex flex-wrap items-center gap-2">
+                  <span class="font-semibold text-fb-text-primary">Flipbase-Team</span>
+                  <app-badge tone="brand" size="compact">Team</app-badge>
+                </span>
+                <p
+                  class="rounded-xl rounded-tl-sm bg-fb-well px-3.5 py-2.5 break-words whitespace-pre-wrap text-fb-text-primary"
+                  [textContent]="entry.answer"
+                ></p>
+              </div>
+            </div>
+          </section>
+        }
       }
     </div>
   } @else if (failed()) {
@@ -86,27 +129,7 @@
     <app-loading-indicator />
   }
   <div modal-footer class="flex flex-wrap justify-end gap-2">
-    @if (admin()) {
-      <app-button
-        variant="ghost"
-        [icon]="mergeIcon"
-        [disabled]="mergeDisabled"
-        (clicked)="merging.set(true)"
-        >Zusammenführen</app-button
-      >
-      <app-button [disabled]="busy()" (clicked)="closed.emit()">Abbrechen</app-button>
-      <div class="w-30">
-        <app-button
-          variant="primary"
-          type="submit"
-          formId="community-feedback-update"
-          [fullWidth]="true"
-          [disabled]="unchanged"
-          [loading]="busy()"
-          >Speichern</app-button
-        >
-      </div>
-    } @else if (reporting()) {
+    @if (reporting()) {
       <app-button [disabled]="busy()" (clicked)="reporting.set(false)">Abbrechen</app-button>
       <div class="w-28">
         <app-button
@@ -114,11 +137,20 @@
           [fullWidth]="true"
           [disabled]="busy() || reportBody.invalid"
           [loading]="busy()"
-          (clicked)="submit()"
+          (clicked)="report()"
           >Melden</app-button
         >
       </div>
     } @else {
+      @if (staff()) {
+        <app-button
+          variant="ghost"
+          [icon]="deskIcon"
+          link="/admin/community/feedback"
+          [queryParams]="{ target: postId() }"
+          >Im Support bearbeiten</app-button
+        >
+      }
       <app-button
         variant="ghost"
         [icon]="flag"
@@ -130,8 +162,3 @@
     }
   </div>
 </app-modal-shell>
-@if (merging()) {
-  @if (post(); as entry) {
-    <app-merge-feedback-dialog [post]="entry" (closed)="merging.set(false)" (merged)="merged()" />
-  }
-}

@@ -10,11 +10,13 @@ create table public.feedback_posts (
   answer text check(char_length(answer)<=2000),
   hidden boolean not null default false,
   merged_into bigint references public.feedback_posts(id),
+  assigned_to uuid references auth.users(id) on delete set null,
   check (merged_into is null or merged_into<>id)
 );
-comment on table public.feedback_posts is 'Fehler und Ideen, mit optionaler Teamantwort und Verweis bei Dubletten.';
+comment on table public.feedback_posts is 'Fehler und Ideen, mit optionaler Teamantwort, Zuständigkeit im Team und Verweis bei Dubletten.';
 create index feedback_authors on public.feedback_posts(user_id);
 create index feedback_merges on public.feedback_posts(merged_into);
+create index feedback_assignees on public.feedback_posts(assigned_to) where assigned_to is not null;
 
 create table public.feedback_votes (
   id bigint generated always as identity primary key,
@@ -34,18 +36,53 @@ create table public.feedback_reports (
 );
 comment on table public.feedback_reports is 'Offene Meldungen zu sichtbaren Beiträgen.';
 create index feedback_reporters on public.feedback_reports(user_id);
+
+-- Bearbeitungsverlauf. Öffentlich sind nur Statuswechsel mit Zeitpunkt,
+-- ohne Person. Interne Notizen und Zuweisungen sieht nur das Team.
+create table public.feedback_events (
+  id bigint generated always as identity primary key,
+  post_id bigint not null references public.feedback_posts(id) on delete cascade,
+  actor_id uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  kind text not null check (kind in ('status','answer','note','assign','kind','hide','merge')),
+  value text check (char_length(value) <= 40),
+  body text check (char_length(body) between 1 and 2000),
+  check ((kind = 'note') = (body is not null))
+);
+comment on table public.feedback_events is 'Verlauf je Beitrag: Statuswechsel, Antworten, Zuweisungen und interne Teamnotizen.';
+create index feedback_events_posts on public.feedback_events(post_id);
+create index feedback_events_actors on public.feedback_events(actor_id) where actor_id is not null;
+
+-- Je Teammitglied ein eigener Lesestand, damit jeder sieht, was er noch nicht geöffnet hat.
+create table public.feedback_views (
+  id bigint generated always as identity primary key,
+  post_id bigint not null references public.feedback_posts(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  seen_at timestamptz not null default now(),
+  unique(post_id,user_id)
+);
+comment on table public.feedback_views is 'Zeitpunkt, zu dem ein Teammitglied einen Beitrag zuletzt geöffnet hat.';
+create index feedback_viewers on public.feedback_views(user_id);
+
 alter table public.feedback_posts enable row level security;
 alter table public.feedback_votes enable row level security;
 alter table public.feedback_reports enable row level security;
-revoke all on public.feedback_posts,public.feedback_votes,public.feedback_reports from public,anon,authenticated;
+alter table public.feedback_events enable row level security;
+alter table public.feedback_views enable row level security;
+revoke all on public.feedback_posts,public.feedback_votes,public.feedback_reports,
+  public.feedback_events,public.feedback_views from public,anon,authenticated;
 revoke all on sequence
   public.feedback_posts_id_seq,
   public.feedback_votes_id_seq,
-  public.feedback_reports_id_seq
+  public.feedback_reports_id_seq,
+  public.feedback_events_id_seq,
+  public.feedback_views_id_seq
 from public, anon, authenticated;
 create policy "Sichtbare Beiträge" on public.feedback_posts for select to authenticated using (not hidden and merged_into is null);
 create policy "Eigene Stimmen" on public.feedback_votes for select to authenticated using (user_id=(select auth.uid()));
 create policy "Eigene Beitragsmeldungen" on public.feedback_reports for select to authenticated using (user_id=(select auth.uid()));
+create policy "Verlauf nur über die Community-Schnittstelle" on public.feedback_events for select to authenticated using (false);
+create policy "Eigener Lesestand" on public.feedback_views for select to authenticated using (user_id=(select auth.uid()));
 
 create function public.community_post(p_post public.feedback_posts,p_admin boolean)
 returns jsonb language sql stable security invoker set search_path = '' as $$
@@ -55,7 +92,31 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
    'votes',(select count(*) from public.feedback_votes where post_id=p_post.id),
    'voted',exists(select 1 from public.feedback_votes where post_id=p_post.id and user_id=auth.uid()),
    'reported',exists(select 1 from public.feedback_reports where post_id=p_post.id and (p_admin or user_id=auth.uid())),
-   'reports',case when p_admin then (select coalesce(jsonb_agg(r.body),'[]') from public.feedback_reports r where r.post_id=p_post.id) else '[]'::jsonb end);
+   'reports',case when p_admin then (select coalesce(jsonb_agg(r.body),'[]') from public.feedback_reports r where r.post_id=p_post.id) else '[]'::jsonb end,
+   'history',(select coalesce(jsonb_agg(jsonb_build_object('status',e.value,'at',e.created_at) order by e.id),'[]')
+     from public.feedback_events e where e.post_id=p_post.id and e.kind='status'))
+ || case when p_admin then jsonb_build_object(
+   'seen',exists(select 1 from public.feedback_views v where v.post_id=p_post.id and v.user_id=auth.uid()),
+   'assignee',case when p_post.assigned_to is not null then jsonb_build_object(
+     'name',coalesce(public.community_person(p_post.assigned_to)->>'name','Team'),
+     'me',p_post.assigned_to=auth.uid()) end)
+ else '{}'::jsonb end;
+$$;
+
+-- Nur für das Team: Verlauf und Lesestände, neueste zuerst.
+create function public.community_post_activity(p_post_id bigint)
+returns jsonb language sql stable security invoker set search_path = '' as $$
+  select coalesce(jsonb_agg(a.item order by a.at desc,a.ord desc),'[]') from (
+    select e.created_at as at,e.id as ord,jsonb_build_object('kind',e.kind,'value',e.value,'body',e.body,
+      'at',e.created_at,'actor',coalesce(public.community_person(e.actor_id)->>'name','Team'),
+      'mine',coalesce(e.actor_id=auth.uid(),false)) as item
+    from public.feedback_events e where e.post_id=p_post_id
+    union all
+    select v.seen_at,0,jsonb_build_object('kind','view','value',null,'body',null,'at',v.seen_at,
+      'actor',coalesce(public.community_person(v.user_id)->>'name','Team'),'mine',v.user_id=auth.uid())
+    from public.feedback_views v where v.post_id=p_post_id
+    order by 1 desc limit 60
+  ) a;
 $$;
 
 create function public.community_feedback_request(p_action text,p_payload jsonb)
@@ -67,23 +128,63 @@ declare
   v_id bigint:=(p_payload->>'id')::bigint;
   v_into bigint:=(p_payload->>'into')::bigint;
   v_kind text:=coalesce(p_payload->>'kind','all');
+  v_view text:=coalesce(p_payload->>'view','all');
+  v_filter text:=coalesce(p_payload->>'status','all');
   v_query text:=lower(btrim(coalesce(p_payload->>'query','')));
+  v_status text;
+  v_answer text;
+  v_hidden boolean;
+  v_new_kind text;
+  v_note text;
   v_rows jsonb;
   v_result jsonb;
   v_recipient uuid;
 begin
   if v_admin and not ('feedback'=any(public.platform_permissions((select auth.uid())))) then raise exception 'Keine Berechtigung.'; end if;
   if p_action='feedback_list' then
-    select coalesce(jsonb_agg(public.community_post(q.p,v_admin)),'[]') into v_rows from (
-      select p from public.feedback_posts p where p.merged_into is null
-      and (case when v_admin and v_kind='hidden' then p.hidden
-         when v_admin and v_kind='reported' then exists(select 1 from public.feedback_reports r where r.post_id=p.id)
-         else not p.hidden and v_kind in ('all',p.kind) end)
+    select coalesce(jsonb_agg(public.community_post(q.post,v_admin)||case when v_admin then '{}'::jsonb
+        else jsonb_build_object('updated',exists(select from public.community_notifications n
+          where n.recipient_id=v_user and n.target='feedback' and n.entity=(q.post).id::text
+            and n.read_at is null and not n.hidden)) end order by q.ord),'[]') into v_rows from (
+      select p as post,row_number() over (order by case when p_payload->>'sort'='votes'
+          then (select count(*) from public.feedback_votes v where v.post_id=p.id) end desc,p.id desc) as ord
+      from public.feedback_posts p where p.merged_into is null
+      and (case when v_admin and 'hidden' in (v_kind,v_view) then p.hidden
+         when v_admin and 'reported' in (v_kind,v_view) then exists(select 1 from public.feedback_reports r where r.post_id=p.id)
+         else not p.hidden and (v_kind in ('all',p.kind) or (v_kind='mine' and p.user_id=v_user)) end)
+      and (v_filter='all' or p.status=v_filter)
+      and (not v_admin or case v_view
+         when 'active' then p.status not in ('done','declined')
+         when 'unseen' then p.status not in ('done','declined')
+           and not exists(select 1 from public.feedback_views v where v.post_id=p.id and v.user_id=v_user)
+         when 'mine' then p.assigned_to=v_user and p.status not in ('done','declined')
+         when 'unassigned' then p.assigned_to is null and p.status not in ('done','declined')
+         else true end)
       and strpos(lower(concat_ws(' ',p.title,p.body,'#'||p.id)),v_query)>0
-      order by case when p_payload->>'sort'='votes' then (select count(*) from public.feedback_votes v where v.post_id=p.id) end desc,p.id desc
-      limit 41 offset greatest(0,(p_payload->>'offset')::integer)
+      order by ord limit 41 offset greatest(0,(p_payload->>'offset')::integer)
     ) q;
     return jsonb_build_object('items',v_rows-40,'more',jsonb_array_length(v_rows)>40);
+  elsif p_action='feedback_counts' then
+    if not v_admin then raise exception 'Keine Berechtigung.'; end if;
+    select jsonb_build_object(
+      'active',count(*) filter (where s.visible and s.active),
+      'unseen',count(*) filter (where s.visible and s.active and not s.seen),
+      'mine',count(*) filter (where s.visible and s.active and s.mine),
+      'unassigned',count(*) filter (where s.visible and s.active and not s.assigned),
+      'open',count(*) filter (where s.visible and s.status='open'),
+      'review',count(*) filter (where s.visible and s.status='review'),
+      'planned',count(*) filter (where s.visible and s.status='planned'),
+      'working',count(*) filter (where s.visible and s.status='working'),
+      'done',count(*) filter (where s.visible and s.status='done'),
+      'declined',count(*) filter (where s.visible and s.status='declined'),
+      'reported',count(*) filter (where s.reported),
+      'hidden',count(*) filter (where not s.visible)) into v_result
+    from (select not p.hidden as visible,p.status not in ('done','declined') as active,p.status,
+        p.assigned_to is not null as assigned,p.assigned_to is not distinct from v_user as mine,
+        exists(select 1 from public.feedback_views v where v.post_id=p.id and v.user_id=v_user) as seen,
+        exists(select 1 from public.feedback_reports r where r.post_id=p.id) as reported
+      from public.feedback_posts p where p.merged_into is null) s;
+    return v_result;
   elsif p_action='feedback_create' then
     if public.community_person(v_user) is null then raise exception 'Bitte wähle zuerst deinen Community-Namen.'; end if;
     perform public.community_limit('feedback_new',10,3600);
@@ -102,7 +203,25 @@ begin
       select * into v_post from public.feedback_posts p where p.id=v_post.merged_into and (v_admin or not p.hidden);
       if not found then raise exception 'Beitrag nicht verfügbar.'; end if;
     end if;
-    if p_action='feedback_get' then return public.community_post(v_post,v_admin); end if;
+    if p_action='feedback_get' then
+      if not v_admin then return public.community_post(v_post,false); end if;
+      -- Das Öffnen im Arbeitsplatz zählt als gesehen. Eine Live-Aktualisierung nicht.
+      if coalesce((p_payload->>'view')::boolean,false) then
+        insert into public.feedback_views(post_id,user_id) values(v_post.id,v_user)
+          on conflict(post_id,user_id) do update set seen_at=now();
+      end if;
+      return public.community_post(v_post,true)||jsonb_build_object('activity',public.community_post_activity(v_post.id));
+    end if;
+    if v_admin and p_action='feedback_seen' then
+      if (p_payload->>'seen')::boolean then
+        insert into public.feedback_views(post_id,user_id) values(v_id,v_user)
+          on conflict(post_id,user_id) do update set seen_at=now();
+      else
+        delete from public.feedback_views where post_id=v_id and user_id=v_user;
+      end if;
+      -- Der Lesestand betrifft nur das eigene Konto und braucht keine Live-Meldung.
+      return null;
+    end if;
     if p_action='feedback_vote' and not v_post.hidden then
       perform public.community_limit('feedback_vote',60,60);
       if (p_payload->>'voted')::boolean then
@@ -117,18 +236,45 @@ begin
         on conflict(post_id,user_id) do update set body=excluded.body;
       perform public.community_notify(null,'post_report','feedback_admin',v_id::text);
       return null;
-    elsif v_admin and p_action='feedback_update' then
-      update public.feedback_posts set status=p_payload->>'status',answer=nullif(btrim(p_payload->>'answer'),''),
-        hidden=(p_payload->>'hidden')::boolean where id=v_id;
-      delete from public.feedback_reports where post_id=v_id;
-      if not (p_payload->>'hidden')::boolean and (v_post.status is distinct from p_payload->>'status'
-         or v_post.answer is distinct from nullif(btrim(p_payload->>'answer'),'')) then
+    elsif v_admin and p_action in ('feedback_update','feedback_set') then
+      -- feedback_set ändert nur die übergebenen Angaben, feedback_update alle.
+      v_status:=coalesce(p_payload->>'status',v_post.status);
+      v_answer:=case when p_payload ? 'answer' then nullif(btrim(p_payload->>'answer'),'') else v_post.answer end;
+      v_hidden:=coalesce((p_payload->>'hidden')::boolean,v_post.hidden);
+      v_new_kind:=coalesce(p_payload->>'kind',v_post.kind);
+      if p_action='feedback_set' and v_status='declined' and v_answer is null then
+        raise exception 'Für eine Ablehnung braucht es eine öffentliche Antwort.';
+      end if;
+      update public.feedback_posts set status=v_status,answer=v_answer,hidden=v_hidden,kind=v_new_kind where id=v_id;
+      if p_action='feedback_update' or coalesce((p_payload->>'closeReports')::boolean,false) then
+        delete from public.feedback_reports where post_id=v_id;
+      end if;
+      insert into public.feedback_events(post_id,actor_id,kind,value)
+        select v_id,v_user,c.kind,c.value from (values
+          ('status',v_status,v_status is distinct from v_post.status),
+          ('answer',case when v_answer is null then 'removed' else 'published' end,v_answer is distinct from v_post.answer),
+          ('kind',v_new_kind,v_new_kind is distinct from v_post.kind),
+          ('hide',case when v_hidden then 'hidden' else 'shown' end,v_hidden is distinct from v_post.hidden)
+        ) c(kind,value,changed) where c.changed;
+      if not v_hidden and (v_post.status is distinct from v_status or v_post.answer is distinct from v_answer) then
         for v_recipient in select user_id from public.feedback_votes where post_id=v_id union select v_post.user_id loop
           if v_recipient is not null then
             perform public.community_notify(v_recipient,'post_change','feedback',v_id::text);
           end if;
         end loop;
       end if;
+    elsif v_admin and p_action='feedback_assign' then
+      if (p_payload->>'assigned')::boolean and v_post.assigned_to is distinct from v_user then
+        update public.feedback_posts set assigned_to=v_user where id=v_id;
+        insert into public.feedback_events(post_id,actor_id,kind,value) values(v_id,v_user,'assign','take');
+      elsif not (p_payload->>'assigned')::boolean and v_post.assigned_to is not null then
+        update public.feedback_posts set assigned_to=null where id=v_id;
+        insert into public.feedback_events(post_id,actor_id,kind,value) values(v_id,v_user,'assign','release');
+      end if;
+    elsif v_admin and p_action='feedback_note' then
+      v_note:=btrim(coalesce(p_payload->>'body',''));
+      if char_length(v_note) not between 1 and 2000 then raise exception 'Schreibe eine Notiz mit bis zu 2.000 Zeichen.'; end if;
+      insert into public.feedback_events(post_id,actor_id,kind,body) values(v_id,v_user,'note',v_note);
     elsif v_admin and p_action='feedback_merge' then
       perform 1 from public.feedback_posts where id=v_into and id<>v_id and not hidden and kind=v_post.kind and merged_into is null for update;
       if not found or v_post.hidden then raise exception 'Wähle einen anderen sichtbaren Beitrag derselben Art.'; end if;
@@ -137,6 +283,7 @@ begin
       delete from public.feedback_votes where post_id=v_id;
       delete from public.feedback_reports where post_id=v_id;
       update public.feedback_posts set merged_into=v_into where id=v_id or merged_into=v_id;
+      insert into public.feedback_events(post_id,actor_id,kind,value) values(v_into,v_user,'merge',v_id::text);
       if v_post.user_id is not null then perform public.community_notify(v_post.user_id,'post_change','feedback',v_into::text); end if;
     else raise exception 'Unzulässige Beitragsaktion.';
     end if;
@@ -146,4 +293,5 @@ begin
 end;
 $$;
 revoke all on function public.community_post(public.feedback_posts,boolean),
+  public.community_post_activity(bigint),
   public.community_feedback_request(text,jsonb) from public,anon,authenticated;

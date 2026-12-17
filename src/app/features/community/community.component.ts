@@ -38,6 +38,7 @@ import { CommunityModerationComponent } from './chat/community-moderation.compon
 import { CommunityApiService, type CommunityOverview } from './community-api.service';
 import { validateCommunityName } from './community-profile';
 import { CommunityFeedbackComponent } from './feedback/community-feedback.component';
+import { FeedbackSupportDeskComponent } from './feedback/feedback-support-desk.component';
 import { CommunityTicketsComponent } from './tickets/community-tickets.component';
 
 @Component({
@@ -46,6 +47,7 @@ import { CommunityTicketsComponent } from './tickets/community-tickets.component
     CommunityChatComponent,
     CommunityModerationComponent,
     CommunityFeedbackComponent,
+    FeedbackSupportDeskComponent,
     CommunityTicketsComponent,
     ButtonComponent,
     CardComponent,

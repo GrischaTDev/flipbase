@@ -45,7 +45,36 @@ export interface FeedbackPost {
   hidden: boolean;
   reported: boolean;
   reports?: string[];
+  /** Statuswechsel mit Zeitpunkt, älteste zuerst. */
+  history?: FeedbackStatusChange[];
+  /** Ungelesene Änderung an einem eigenen oder unterstützten Beitrag. */
+  updated?: boolean;
+  /** Nur im Arbeitsplatz: vom eigenen Teamkonto schon geöffnet. */
+  seen?: boolean;
+  assignee?: FeedbackAssignee | null;
+  activity?: FeedbackActivity[];
 }
+export interface FeedbackStatusChange {
+  status: FeedbackStatus;
+  at: string;
+}
+export interface FeedbackAssignee {
+  name: string;
+  me: boolean;
+}
+export type FeedbackActivityKind =
+  'status' | 'answer' | 'note' | 'assign' | 'kind' | 'hide' | 'merge' | 'view';
+export interface FeedbackActivity {
+  kind: FeedbackActivityKind;
+  value: string | null;
+  body: string | null;
+  at: string;
+  actor: string;
+  mine: boolean;
+}
+export type FeedbackDeskView =
+  'active' | 'unseen' | 'mine' | 'unassigned' | FeedbackStatus | 'reported' | 'hidden';
+export type FeedbackDeskCounts = Record<FeedbackDeskView, number>;
 export interface CommunityPage<T> {
   items: T[];
   more: boolean;
