@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-17 - Juna - Neustart der Edge Functions im Deploy repariert
+
+Der erste Release mit Edge-Function-Abgleich spiegelte die Dateien, scheiterte aber beim Neustart des Funktionsdienstes mit „no such service: functions“. Ursache: Die App-Auslieferung exportiert vorher ein eigenes `COMPOSE_FILE`, das im Supabase-Ordner weiter galt. Der folgende Lauf fand keine geänderten Dateien mehr und startete deshalb nicht neu. `deploy.sh` entfernt nun `COMPOSE_FILE` und `COMPOSE_PROJECT_NAME` für den Funktionsdienst. Zusätzlich hält es nach erfolgreichem Neustart die Paketprüfsumme fest und holt einen fehlenden Neustart auch bei bereits gespiegelten Dateien nach.
+
+Der Linux-Deploytest erhält ein nachgebildetes Docker, das wie der Server bei geerbtem `COMPOSE_FILE` abbricht, sowie den Fall eines abgebrochenen Neustarts. In WSL bestanden 15 Fälle mit echtem `rsync`; die alte Fassung scheitert dort wie auf dem Server.
+
 ## 2026-12-17 - Juna - Gescheiterter Browserstart reißt den Worker nicht mehr mit
 
 Am 17.12.2026 um 17:51 endete beim Abgleich eines Cloud-Kontos ein Chromium-Container, bevor Chrome bereit war (`chromium_container_start_failed`, `browser_readiness`, Schritt `chrome`). Der Broker hatte den Container bereits sauber beendet und die Reservierung freigegeben. Trotzdem verlangte der Kontoabgleich eine Wiederherstellung. Der Dispatcher meldete `run_failed`, der ganze Marketplace-Worker beendete sich, und Docker startete ihn bis 17:53 zehnmal neu. So lange liefen für alle Konten keine Cloud-Abrufe. Der Fix vom 05.12. erkannte freigegebene Startfehler nur bei Nachrichten, Verhandlungen und Favoriten, nicht beim Kontoabgleich und beim Inserieren.

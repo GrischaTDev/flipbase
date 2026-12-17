@@ -2865,6 +2865,11 @@ case "$1" in
    else echo "probe $2" >> "$DOCKER_LOG"; fi ;;
  compose)
    echo "compose \${*:2} in $PWD" >> "$DOCKER_LOG"
+   if [[ "$PWD" == "$FLIPBASE_SUPABASE_DIRECTORY" ]]; then
+     # Wie auf dem Server: Ein geerbtes App-COMPOSE_FILE kennt den Funktionsdienst nicht.
+     [[ -z "\${COMPOSE_FILE:-}" ]] || { echo 'no such service: functions' >&2; exit 1; }
+     [[ "$*" != *force-recreate* || -z "\${FAIL_RECREATE:-}" ]] || exit 1
+   fi
    if [[ "$*" == *"config --images web"* ]]; then echo "$EXPECTED_IMAGE"; fi ;;
  inspect) echo healthy ;;
  rm|logout|image) ;;
@@ -2886,10 +2891,24 @@ esac
         DOCKER_LOG: log,
       };
       const recreate = `compose up -d --no-deps --force-recreate functions in ${supabase}`;
+      const activeState = join(root, 'edge-functions.active.sha256');
+
+      // Ein abgebrochener Neustart darf beim nächsten Lauf nicht als „aktuell“ gelten.
+      const interrupted = await runDeploy({ ...environment, FAIL_RECREATE: '1' });
+      assert.notEqual(interrupted.code, 0);
+      assert.ok(!existsSync(activeState));
+      assert.doesNotMatch(await readFile(log, 'utf8'), /up -d --pull never web/u);
+      await writeFile(log, '');
 
       const first = await runDeploy(environment);
       assert.equal(first.code, 0, first.stderr);
       assert.match(first.stdout, /Edge Functions aktualisiert und erreichbar/u);
+      assert.equal(
+        (await readFile(activeState, 'utf8')).trim(),
+        createHash('sha256')
+          .update(await readFile(join(artifact, 'manifest.sha256')))
+          .digest('hex'),
+      );
       assert.equal(
         await readFile(join(functions, 'vinted-brand-search/index.ts'), 'utf8'),
         await readFile(

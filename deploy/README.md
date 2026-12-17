@@ -406,11 +406,15 @@ zusammengehören:
    Datei gegen die Prüfsumme. Eine Abweichung stoppt den Lauf vor dem Webstart.
    Die Ordner `main` und `hello` der Supabase-Installation sowie Ordner, die das
    Repository nicht kennt, bleiben unberührt; ein Paket mit `main` oder `hello`
-   wird abgewiesen. Nur wenn sich tatsächlich eine Datei geändert hat, erzeugt
-   der Lauf den Funktionsdienst mit der `COMPOSE_FILE`-Auswahl aus
-   `/opt/supabase/.env` neu (`docker compose up -d --no-deps --force-recreate
-functions`) und wartet über das Pushgateway, bis er wieder antwortet. Der
-   Auth-Dienst bleibt dabei unberührt.
+   wird abgewiesen. Hat sich eine Datei geändert oder bedient der laufende Dienst dieses Paket
+   noch nicht nachweislich, erzeugt der Lauf den Funktionsdienst mit der
+   `COMPOSE_FILE`-Auswahl aus `/opt/supabase/.env` neu (`docker compose up -d
+--no-deps --force-recreate functions`); ein von der App-Auslieferung gesetztes
+   `COMPOSE_FILE` wird dafür entfernt. Danach wartet er über das Pushgateway, bis
+   der Dienst wieder antwortet, und hält die Prüfsumme des Pakets in
+   `/opt/flipbase/edge-functions.active.sha256` fest. Ein abgebrochener Neustart
+   wird dadurch beim nächsten Lauf nachgeholt. Der Auth-Dienst bleibt dabei
+   unberührt.
 
    Bis zum 17.12.2026 wurden die Ordner von Hand übertragen; dabei blieben sie
    drei Tage hinter den Migrationen zurück, und die Markensuche wies
