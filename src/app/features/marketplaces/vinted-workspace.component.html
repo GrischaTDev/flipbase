@@ -273,7 +273,7 @@
       <app-notice-banner announcement="alert">
         {{ banNotice(account.accountBanUntil) }}
         @if (account.executionMode === 'cloud') {
-          Das Konto belegt weiterhin einen Cloud-Platz.
+          {{ cloudPlaceNotice(account.accountBanUntil) }}
         }
       </app-notice-banner>
     }

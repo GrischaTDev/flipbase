@@ -48,6 +48,7 @@ import type { MarketplaceConnection } from '../../models/marketplace.models';
 import {
   presentVintedCloudStatus,
   vintedAccountBanNotice,
+  vintedBannedCloudPlaceNotice,
 } from '../../models/marketplace-presentation';
 import { marketplaceSyncWarningSources } from '../../models/marketplace-sync-results';
 import { VintedAccountSyncStatusStore } from '../../services/vinted-account-sync-status.store';
@@ -105,6 +106,7 @@ export class VintedAccountGridComponent {
   readonly managementOnly = input(false);
   readonly managedConnectionId = input<string | null>(null);
   readonly banNotice = vintedAccountBanNotice;
+  readonly cloudPlaceNotice = vintedBannedCloudPlaceNotice;
   readonly addAccount = input(false);
   private appliedManagementContext: string | null = null;
   readonly accounts = inject(MarketplaceAccountStore);
@@ -439,7 +441,12 @@ export class VintedAccountGridComponent {
     void this.management()?.upgrade(account);
   }
   openLocalSwitch(account: MarketplaceConnection): void {
-    if (!this.accounts.canManage() || this.accounts.busy() || account.executionMode !== 'cloud')
+    if (
+      !this.accounts.canManage() ||
+      this.accounts.busy() ||
+      account.executionMode !== 'cloud' ||
+      account.accountBanned === true
+    )
       return;
     this.closeSettings();
     this.localSwitchSelection.set({ context: this.context(), account });

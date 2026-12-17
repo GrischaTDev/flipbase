@@ -66,6 +66,13 @@ export function vintedAccountBanNotice(
   return `Dieses Vinted-Konto ist bei Vinted noch ${days} ${days === 1 ? 'Tag' : 'Tage'} gesperrt (bis ${end}). Abrufe laufen weiter; Inserate, Chats und Automatisierungen bleiben bis zur Aufhebung deaktiviert.`;
 }
 
+/** Zusatz für gesperrte Cloud-Konten: Der Cloud-Platz bleibt belegt, bis die Sperre endet oder das Konto entfernt wird. */
+export function vintedBannedCloudPlaceNotice(banUntil: string | null | undefined): string {
+  return vintedAccountBanDaysLeft(banUntil) === null
+    ? 'Das Konto behält seinen Cloud-Platz. Er wird erst frei, wenn du das Konto entfernst.'
+    : 'Das Konto behält seinen Cloud-Platz, bis die Sperre aufgehoben ist.';
+}
+
 /**
  * Schild eines Cloud-Kontos. „Verbunden“ beschreibt nur die einmal bestätigte Anmeldung; ein
  * gestörter Abruf steht am Zeitplan. Gezeigt wird der schlechtere der beiden Zustände, damit

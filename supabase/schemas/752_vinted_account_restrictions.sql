@@ -13,6 +13,8 @@
 -- * marketplace_cancel_writes_on_account_ban mustert die Cloud-IP nicht mehr sofort aus
 --   (ebenso das Lösen eines gesperrten Kontos in 370_marketplace_cloud_setup.sql).
 --   Gesperrte Konten stoppen nur ihre Aufträge; ein IP-Wechsel ist bewusst zurückgestellt.
+-- * Gesperrte Cloud-Konten können nicht auf Lokal wechseln (350_marketplace_local_extension.sql):
+--   Sie behalten ihren Cloud-Platz, bis die Sperre endet oder das Konto entfernt wird.
 
 create table public.marketplace_vinted_account_signals (
   id bigint generated always as identity primary key,

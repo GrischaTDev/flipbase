@@ -39,6 +39,8 @@ Unauffällige Konten liefern `action_restriction: null` und `account_status: 0`.
 
 - Eine Sperre mustert keine Cloud-IP aus und löst keinen IP-Wechsel aus. Das ist bewusst
   zurückgestellt.
+- Gesperrte Cloud-Konten können nicht auf Lokal wechseln und behalten ihren Cloud-Platz:
+  befristet bis zur Aufhebung, dauerhaft bis das Konto entfernt wird.
 - Eine dauerhafte Sperre wird aufgehoben, sobald ein (manueller) Abruf ein unauffälliges Profil
   liest. Eine befristete Sperre endet erst, wenn ein Abruf sie nicht mehr meldet, nicht
   automatisch mit dem Ablaufdatum.

@@ -13,6 +13,8 @@
 -- * marketplace_cancel_writes_on_account_ban mustert die Cloud-IP nicht mehr sofort aus, und
 --   marketplace_cloud_setup_update mustert sie beim Lösen eines gesperrten Kontos nicht mehr aus.
 --   Gesperrte Konten stoppen nur ihre Aufträge; ein IP-Wechsel ist bewusst zurückgestellt.
+-- * Gesperrte Cloud-Konten können nicht auf Lokal wechseln (350_marketplace_local_extension.sql):
+--   Sie behalten ihren Cloud-Platz, bis die Sperre endet oder das Konto entfernt wird.
 
 create table public.marketplace_vinted_account_signals (
   id bigint generated always as identity primary key,
@@ -437,3 +439,36 @@ end;
 $$;
 revoke all on function public.marketplace_cloud_setup_update(uuid,uuid,uuid,uuid,bigint,text,text,text,text) from public,anon,authenticated;
 grant execute on function public.marketplace_cloud_setup_update(uuid,uuid,uuid,uuid,bigint,text,text,text,text) to service_role;
+
+-- Gesperrte Cloud-Konten können nicht auf Lokal wechseln und behalten ihren Cloud-Platz
+-- (aus 350_marketplace_local_extension.sql). Frei wird er erst beim Entfernen des Kontos.
+create or replace function public.marketplace_approve_local_extension(p_workspace_id uuid,p_connection_id uuid,p_token_hash text,p_expected_external_account_id text)
+returns jsonb language plpgsql volatile security definer set search_path='' as $$
+declare v_connection public.marketplace_connections; v_grant public.marketplace_local_extension_grants;
+begin
+  perform pg_advisory_xact_lock(91731,1);
+  if not public.marketplace_can_manage(p_workspace_id) or not exists(select 1 from auth.users where id=(select auth.uid()) and not is_anonymous) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
+  if p_token_hash is null or p_token_hash !~ '^[0-9a-f]{64}$' or p_expected_external_account_id is null or p_expected_external_account_id !~ '^[1-9][0-9]{0,31}$' then raise exception 'Ungültige lokale Freigabe' using errcode='22023'; end if;
+  select * into v_connection from public.marketplace_connections where workspace_id=p_workspace_id and id=p_connection_id and marketplace='vinted' for update;
+  if not found or v_connection.status in ('paused','blocked') then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
+  -- Gesperrte Cloud-Konten behalten ihren Cloud-Platz: befristet bis zur Aufhebung, dauerhaft bis zum Entfernen des Kontos.
+  if v_connection.account_banned and v_connection.execution_mode='cloud' then raise exception 'Gesperrte Cloud-Konten behalten ihren Cloud-Platz' using errcode='42501'; end if;
+  if v_connection.external_account_id is not null and v_connection.external_account_id<>p_expected_external_account_id then raise exception 'Kontoidentität stimmt nicht überein' using errcode='42501'; end if;
+  if exists(select 1 from public.marketplace_browser_sessions where workspace_id=p_workspace_id and connection_id=p_connection_id and state in ('active','stopping'))
+    or exists(select 1 from public.marketplace_operations where workspace_id=p_workspace_id and connection_id=p_connection_id and state in ('queued','running','outcome_unknown'))
+    or exists(select 1 from public.marketplace_sync_schedules where workspace_id=p_workspace_id and connection_id=p_connection_id and enabled) then raise exception 'Cloudbetrieb muss zuerst beendet werden' using errcode='55P03'; end if;
+  select * into v_grant from public.marketplace_local_extension_grants where workspace_id=p_workspace_id and connection_id=p_connection_id for update;
+  if found and v_grant.revoked_at is null and v_grant.expires_at>clock_timestamp() then
+    if v_connection.execution_mode='local' and v_grant.token_hash=p_token_hash and v_grant.approved_by=(select auth.uid()) and v_grant.external_account_id=p_expected_external_account_id then
+      return jsonb_build_object('workspaceId',p_workspace_id,'connectionId',p_connection_id,'externalAccountId',v_grant.external_account_id,'expiresAt',v_grant.expires_at);
+    end if;
+    raise exception 'Lokale Installation bereits verbunden' using errcode='55P03';
+  end if;
+  if not public.marketplace_workspace_authorization_valid(p_workspace_id,(select auth.uid())) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
+  insert into public.marketplace_local_extension_grants(workspace_id,connection_id,approved_by,token_hash,external_account_id,expires_at)
+    values(p_workspace_id,p_connection_id,(select auth.uid()),p_token_hash,p_expected_external_account_id,clock_timestamp()+interval '24 hours')
+    on conflict(workspace_id,connection_id) do update set approved_by=excluded.approved_by,token_hash=excluded.token_hash,external_account_id=excluded.external_account_id,expires_at=excluded.expires_at,last_seen_at=null,revoked_at=null,messages_read=false,messages_send=false,grant_generation=public.marketplace_local_extension_grants.grant_generation+1,inbox_next_page=1 returning * into v_grant;
+  update public.marketplace_connections set external_account_id=p_expected_external_account_id,execution_mode='local',status='needs_login',resume_status=null,capabilities='{}'::jsonb,updated_at=clock_timestamp() where id=p_connection_id;
+  return jsonb_build_object('workspaceId',p_workspace_id,'connectionId',p_connection_id,'externalAccountId',v_grant.external_account_id,'expiresAt',v_grant.expires_at);
+end;
+$$;

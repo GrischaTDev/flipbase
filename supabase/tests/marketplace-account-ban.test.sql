@@ -76,6 +76,14 @@ select lives_ok(
   'Gesprächsabruf bleibt bei Kontosperre erlaubt'
 );
 
+-- Gesperrte Cloud-Konten behalten ihren Cloud-Platz: kein Wechsel auf Lokal.
+select throws_ok(
+  $$select public.marketplace_approve_local_extension('60500000-0000-4000-8000-000000000011','60500000-0000-4000-8000-000000000021',repeat('a',64),'93053425')$$,
+  '42501',
+  'Gesperrte Cloud-Konten behalten ihren Cloud-Platz',
+  'Gesperrtes Cloud-Konto kann nicht auf Lokal wechseln'
+);
+
 -- Befristete Sperre aus action_restriction: Sperrende gesetzt, Rohsignal in der Codeliste.
 reset role;
 set local role service_role;
