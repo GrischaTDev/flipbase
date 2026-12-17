@@ -369,25 +369,22 @@
       )
         throw error;
     }
-    let cursor = null;
+    // Der gemeinsame Postfachleser kennt Vinteds Cursorparameter (next_cursor) für Folgeseiten.
+    const eventsApi = root.FlipbaseVintedInboxEvents;
+    if (!eventsApi?.createInboxReader) return null;
+    const readInbox = eventsApi.createInboxReader((url) => adapter.read(url));
     let messagingId = null;
     for (let page = 1; page <= 25; page++) {
-      const url = cursor
-        ? `${messagingUrl}/inbox?limit=20&cursor=${encodeURIComponent(cursor)}`
-        : `${messagingUrl}/inbox?limit=20`;
-      const inbox = await adapter.read(url);
+      const inbox = await readInbox(page);
       const conversations = inbox?.conversations;
       if (!Array.isArray(conversations) || conversations.length === 0) break;
       for (const row of conversations) {
-        const partners = row?.opposite_users;
-        const partner = Array.isArray(partners) && partners.length === 1 ? partners[0]?.data : null;
-        if (identifier(partner?.id) === command.actorId && isMessagingId(row?.id)) {
+        if (identifier(row?.opposite_user?.id) === command.actorId && isMessagingId(row?.id)) {
           messagingId = row.id;
           break;
         }
       }
-      if (messagingId || !inbox?.pagination?.has_next || !inbox?.pagination?.next_cursor) break;
-      cursor = inbox.pagination.next_cursor;
+      if (messagingId || page >= Number(inbox?.pagination?.total_pages)) break;
     }
     if (!messagingId) return null;
     const detail = await adapter.read(`${messagingUrl}/conversations/${messagingId}`);

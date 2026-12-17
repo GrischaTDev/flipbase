@@ -184,6 +184,19 @@ test('detects a visible human check before entering or submitting credentials', 
   assert.deepEqual(actions, []);
 });
 
+test('detects a block that appears shortly after the single submit without resubmitting', async () => {
+  const { page, actions } = pageFixture();
+  let checksAfterSubmit = 0;
+  page.evaluate = (async () =>
+    actions.includes('submit') && ++checksAfterSubmit >= 3) as unknown as Page['evaluate'];
+  assert.equal(
+    await submitVintedLogin(page, { username: 'synthetic', password: 'synthetic' }),
+    'interaction_required',
+  );
+  assert.equal(checksAfterSubmit, 3);
+  assert.equal(actions.filter((action) => action === 'submit').length, 1);
+});
+
 test('never enters credentials after a redirect to another origin', async () => {
   const { page, actions } = pageFixture('https://untrusted.example');
   assert.equal(
