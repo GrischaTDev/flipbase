@@ -1,90 +1,114 @@
-<div class="flex flex-wrap items-center gap-2 border-b border-fb-border-subtle p-3 sm:px-5">
-  <app-custom-select
-    variant="toolbar"
-    ariaLabel="Art des Beitrags"
-    [options]="kinds()"
-    [value]="kind()"
-    (valueChange)="kind.set($event || 'all')"
-  />
-  <app-custom-search-input
-    size="sm"
-    class="min-w-26 flex-1"
-    variant="toolbar"
-    placeholder="Beiträge suchen"
-    ariaLabel="Beiträge suchen"
-    [maxLength]="100"
-    [(value)]="query"
-  />
-  <app-custom-select
-    class="max-sm:w-full"
-    variant="toolbar"
-    ariaLabel="Sortierung"
-    [options]="sorts"
-    [value]="sort()"
-    (valueChange)="sort.set($event || 'votes')"
+<div class="grid gap-2.5 border-b border-fb-border-subtle p-3 sm:px-5">
+  <div class="flex flex-wrap items-center gap-2">
+    <app-segmented-choice
+      label="Art des Beitrags"
+      [options]="tabs"
+      [value]="kind()"
+      (valueChange)="kind.set($event ?? 'all')"
+    />
+    <app-custom-search-input
+      size="sm"
+      class="min-w-40 flex-1"
+      variant="toolbar"
+      placeholder="Beiträge suchen"
+      ariaLabel="Beiträge suchen"
+      [maxLength]="100"
+      [(value)]="query"
+    />
+    <app-custom-select
+      class="max-sm:w-full"
+      variant="toolbar"
+      ariaLabel="Sortierung"
+      [options]="sorts"
+      [value]="sort()"
+      (valueChange)="sort.set($event || 'votes')"
+    />
+  </div>
+  <app-segmented-choice
+    label="Status"
+    [options]="statusOptions"
+    [value]="status()"
+    (valueChange)="status.set($event ?? 'all')"
   />
 </div>
 <div
-  class="min-h-0 flex-1 divide-y divide-fb-border-subtle overflow-y-auto overscroll-contain"
+  class="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-fb-bg p-3 sm:p-5"
   [attr.aria-busy]="list.pending()"
 >
-  @for (post of list.items(); track post.id) {
-    <article class="relative">
-      <app-button
-        variant="list-row"
-        [fullWidth]="true"
-        [wrapLabel]="true"
-        contentAlign="start"
-        ariaHaspopup="dialog"
-        (clicked)="selected.set(post.id)"
+  <div class="grid gap-2.5">
+    @for (post of list.items(); track post.id) {
+      <article
+        class="relative rounded-xl border border-fb-border-subtle bg-fb-surface shadow-sm transition-colors hover:border-fb-border"
       >
-        <span class="grid min-w-0 gap-1 py-1 pl-19 sm:py-2 sm:pl-23">
-          <span class="flex flex-wrap items-center gap-2">
-            <app-badge [tone]="post.kind === 'bug' ? 'critical' : 'neutral'">{{
-              titles[post.kind]
-            }}</app-badge>
-            <app-badge [tone]="tones[post.status]">{{ label(post.status, post.kind) }}</app-badge>
-            @if (admin() && post.reported) {
-              <app-badge tone="critical">Gemeldet</app-badge>
-            }
-            @if (admin() && post.hidden) {
-              <app-badge>Ausgeblendet</app-badge>
-            }
+        <app-button
+          variant="list-row"
+          [fullWidth]="true"
+          [wrapLabel]="true"
+          contentAlign="start"
+          ariaHaspopup="dialog"
+          (clicked)="selected.set(post.id)"
+        >
+          <span class="grid min-w-0 gap-1.5 py-1 pl-17">
+            <span class="flex flex-wrap items-center gap-1.5">
+              <app-badge [tone]="post.kind === 'bug' ? 'critical' : 'brand'"
+                ><svg
+                  [lucideIcon]="post.kind === 'bug' ? bugIcon : ideaIcon"
+                  class="size-3"
+                  aria-hidden="true"
+                ></svg
+                >{{ titles[post.kind] }}</app-badge
+              >
+              <app-badge
+                ><span class="size-1.5 rounded-full" [class]="dots[post.status]"></span
+                >{{ label(post.status, post.kind) }}</app-badge
+              >
+              @if (post.updated) {
+                <app-badge tone="info">Aktualisiert</app-badge>
+              }
+            </span>
+            <span class="text-sm break-words font-semibold sm:text-title">{{ post.title }}</span>
+            <span class="line-clamp-2 text-body break-words text-fb-text-secondary">{{
+              post.body
+            }}</span>
+            <span
+              class="flex flex-wrap items-center gap-x-3.5 gap-y-1 pt-0.5 text-label text-fb-text-secondary"
+            >
+              <span class="inline-flex min-w-0 items-center gap-2 font-medium text-fb-text-primary">
+                <app-feedback-avatar [name]="post.author" />
+                <span class="truncate">{{ post.author }}</span>
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <svg [lucideIcon]="clockIcon" class="size-3.5" aria-hidden="true"></svg>
+                <time [attr.datetime]="post.createdAt">{{ post.createdAt | feedbackTime }}</time>
+              </span>
+              @if (post.answer) {
+                <span class="inline-flex items-center gap-1.5 font-medium text-fb-text-primary">
+                  <app-feedback-avatar name="Flipbase-Team" size="sm" [team]="true" />
+                  Antwort vom Team
+                </span>
+              }
+            </span>
           </span>
-          <span class="text-sm break-words font-semibold sm:text-title">{{ post.title }}</span>
-          <span class="line-clamp-2 text-body break-words text-fb-text-secondary">{{
-            post.body
-          }}</span>
-          <span class="text-xs break-words text-fb-text-muted"
-            >{{ post.author }}
-            @if (post.answer) {
-              · Antwort vom Team
-            }
-          </span>
-        </span>
-      </app-button>
-      <app-feedback-vote
-        class="absolute top-4 left-2 sm:top-5 sm:left-5"
-        [class.pointer-events-none]="admin()"
-        [admin]="admin()"
-        [post]="post"
-        (voted)="updated($event)"
-      />
-    </article>
-  } @empty {
-    <div class="grid justify-items-center gap-2 p-6 text-center text-fb-text-secondary">
-      @if (list.pending()) {
-        <app-loading-indicator />
-      } @else if (list.failed()) {
-        <p role="alert">Beiträge konnten nicht geladen werden.</p>
-        <app-button (clicked)="list.refresh()">Erneut versuchen</app-button>
-      } @else {
-        <p>
-          {{ kind() === 'all' && !query() ? 'Noch keine Beiträge' : 'Keine passenden Beiträge' }}
-        </p>
-      }
-    </div>
-  }
+        </app-button>
+        <app-feedback-vote
+          class="absolute top-3 left-3 sm:top-4"
+          [post]="post"
+          (voted)="updated($event)"
+        />
+      </article>
+    } @empty {
+      <div class="grid justify-items-center gap-2 p-6 text-center text-fb-text-secondary">
+        @if (list.pending()) {
+          <app-loading-indicator />
+        } @else if (list.failed()) {
+          <p role="alert">Beiträge konnten nicht geladen werden.</p>
+          <app-button (clicked)="list.refresh()">Erneut versuchen</app-button>
+        } @else {
+          <p>{{ filtered() ? 'Keine passenden Beiträge' : 'Noch keine Beiträge' }}</p>
+        }
+      </div>
+    }
+  </div>
 </div>
 @if (list.offset() || list.page().more) {
   <div class="flex items-center justify-end gap-3 border-t border-fb-border-subtle p-2">
@@ -116,7 +140,7 @@
 @if (selected(); as id) {
   <app-feedback-post-dialog
     [postId]="id"
-    [admin]="admin()"
+    [staff]="staff()"
     (closed)="selected.set(null)"
     (voted)="updated($event)"
     (changed)="list.refresh()"

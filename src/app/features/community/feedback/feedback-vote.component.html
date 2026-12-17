@@ -1,12 +1,21 @@
 @let entry = post();
-@if (admin()) {
-  <app-feedback-score [votes]="entry.votes" />
+@if (layout() === 'inline') {
+  <app-button
+    variant="vote"
+    density="compact"
+    size="lg"
+    [icon]="icon()"
+    [ariaPressed]="entry.voted"
+    [ariaLabel]="action() + ' · ' + entry.votes + ' Stimmen'"
+    [loading]="busy()"
+    [disabled]="busy()"
+    (clicked)="vote()"
+    >{{ label() }}</app-button
+  >
 } @else {
   <app-button
-    variant="toggle"
-    [fullWidth]="true"
-    [icon]="icon"
-    size="slim"
+    variant="vote"
+    [icon]="icon()"
     [ariaPressed]="entry.voted"
     [ariaLabel]="action() + ' · ' + entry.title + ' · ' + entry.votes + ' Stimmen'"
     [title]="action()"

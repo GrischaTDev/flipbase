@@ -88,7 +88,8 @@ begin
        or exists(select from public.community_chat_actions a where a.case_id=c.id and a.operator_id=p_user_id))
       and public.community_case_held(c))
     or exists(select from public.feedback_posts p where
-      (p.user_id=p_user_id or p.answered_by=p_user_id
+      (p.user_id=p_user_id or p.answered_by=p_user_id or p.assigned_to=p_user_id
+       or exists(select from public.feedback_events e where e.post_id=p.id and e.actor_id=p_user_id)
        or exists(select from public.feedback_votes v where v.post_id=p.id and v.user_id=p_user_id)
        or exists(select from public.feedback_reports r where r.post_id=p.id and r.user_id=p_user_id))
       and (public.community_post_held(p) or exists(select from public.feedback_posts child
