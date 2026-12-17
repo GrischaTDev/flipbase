@@ -42,7 +42,14 @@ begin
         (job.state in ('queued','paused','claimed','writing','outcome_unknown','failed') or (job.state='cancelled' and draft.relist_deleted_at is not null))
         and public.marketplace_relisting_job_is_latest(job))))
         or (p_pruning and job.state in ('confirmed','outcome_unknown') and job.external_id=p_external_id and job.relist_imported_at is null and public.marketplace_relisting_job_is_latest(job)))
-  );
+  ) and not (p_pruning and exists(
+    -- Vinteds Inseratliste kann ein frisch bestätigtes neues Inserat verzögert zeigen. Die sofort angelegte
+    -- Karte bleibt deshalb 15 Minuten nach der Bestätigung erhalten, statt kurz zu verschwinden.
+    select 1 from public.marketplace_listing_jobs job
+    where job.workspace_id=p_workspace_id and job.connection_id=p_connection_id and job.external_id=p_external_id
+      and job.state='confirmed' and job.action='publish' and job.execution_mode='cloud' and not (job.snapshot ? 'relistExternalId')
+      and job.finished_at>clock_timestamp()-interval '15 minutes'
+  ));
 end;
 $$;
 revoke all on function public.marketplace_relisting_import_allowed(uuid,uuid,text,boolean) from public,anon,authenticated;

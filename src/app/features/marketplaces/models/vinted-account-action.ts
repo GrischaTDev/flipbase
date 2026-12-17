@@ -20,6 +20,7 @@ export const vintedAccountActionKinds = [
   'outcome_reconcile',
   'cloud_setup_open',
   'cloud_session_open',
+  'listing_state_read',
 ] as const;
 export type VintedAccountActionKind = (typeof vintedAccountActionKinds)[number];
 const backgroundActionKinds: ReadonlySet<VintedAccountActionKind> = new Set([
@@ -31,6 +32,7 @@ const backgroundActionKinds: ReadonlySet<VintedAccountActionKind> = new Set([
   'profile_cities_read',
   'profile_edit_read',
   'outcome_reconcile',
+  'listing_state_read',
 ]);
 
 /** Diese Schritte gehören zur Hauptaktion und bleiben in der technischen Warteschlange. */
@@ -174,6 +176,7 @@ export function vintedAccountActionTitle(kind: VintedAccountActionKind): string 
     outcome_reconcile: 'Ergebnis nachprüfen',
     cloud_setup_open: 'Vinted-Anmeldung vorbereiten',
     cloud_session_open: 'Vinted-Anmeldung vorbereiten',
+    listing_state_read: 'Veröffentlichung nachprüfen',
   };
   return labels[kind];
 }

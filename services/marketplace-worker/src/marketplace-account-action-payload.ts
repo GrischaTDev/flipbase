@@ -66,6 +66,7 @@ export function validateAccountActionPayload(
     listing_delete: ['entryId'],
     listing_edit_read: ['entryId'],
     listing_content_read: ['entryId', 'saleItemId'],
+    listing_state_read: ['entryId'],
     listing_edit_save: ['entryId', 'fields'],
     listing_content_save: ['entryId', 'base', 'content', 'photos'],
     listing_edit_intent: ['entryId', 'intent'],

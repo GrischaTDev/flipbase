@@ -98,6 +98,7 @@ export class MarketplaceApiService {
     onImport: (lastSyncedAt: string) => void,
     onReconnect: () => void,
     onFavoriteConversationReady?: (conversationId: string) => void,
+    onListingConfirmed?: () => void,
   ): () => void {
     const channel = this.client
       .channel(`workspace:${scope.workspaceId}:marketplace_account:${scope.connectionId}`, {
@@ -127,6 +128,23 @@ export class MarketplaceApiService {
             /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu.test(data['conversationId'])
           )
             onFavoriteConversationReady?.(data['conversationId']);
+        },
+      )
+      // Ein bestätigtes neues Inserat ist schon als Karte gespeichert. Das Ereignis meldet nur diesen
+      // einen Eintrag; es ändert weder Abgleichzeit noch Vollständigkeit des Kontos.
+      .on(
+        'broadcast',
+        { event: 'listing_entry_confirmed' },
+        ({ payload }: { payload: unknown }) => {
+          if (!payload || typeof payload !== 'object') return;
+          const data = payload as Record<string, unknown>;
+          if (
+            data['workspaceId'] === scope.workspaceId &&
+            data['connectionId'] === scope.connectionId &&
+            typeof data['externalId'] === 'string' &&
+            /^[1-9][0-9]{0,31}$/u.test(data['externalId'])
+          )
+            onListingConfirmed?.();
         },
       )
       .subscribe((status) => {

@@ -288,6 +288,33 @@ const schema: VintedListingCategoryFields = {
 };
 const photo = { mimeType: 'image/jpeg', byteSize: 123 };
 
+test('accepts only a Vinted image address as optional first photo of a confirmed publication', () => {
+  const result = {
+    outcome: 'confirmed',
+    action: 'publish',
+    externalId: '123',
+    externalAccountId: '789',
+    providerState: 'processing',
+    verifiedAt: '2026-10-09T12:00:00.000Z',
+  };
+  const imageUrl =
+    'https://images1.vinted.net/t/01_abc/f800/1.jpeg?s=0123456789abcdef0123456789abcdef01234567';
+  assert.equal(isVintedListingResult({ ...result, imageUrl }, 'publish', '789'), true);
+  for (const invalid of [
+    'https://example.test/1.jpeg',
+    'http://images1.vinted.net/t/1.jpeg',
+    'https://images1.vinted.net/t/1.jpeg?token=secret',
+    'https://images1.vinted.net.example.test/1.jpeg',
+    `https://images1.vinted.net/${'a'.repeat(2048)}`,
+    42,
+  ])
+    assert.equal(isVintedListingResult({ ...result, imageUrl: invalid }, 'publish', '789'), false);
+  assert.equal(
+    isVintedListingResult({ ...result, action: 'update', imageUrl }, 'update', '789'),
+    false,
+  );
+});
+
 test('validates category-dependent IDs and the explicit sale price before submission', () => {
   assert.deepEqual(validateVintedListingSubmission(content, [photo], schema), []);
   assert.ok(

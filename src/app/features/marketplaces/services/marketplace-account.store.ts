@@ -68,6 +68,7 @@ export class MarketplaceAccountStore {
     lastSyncedAt: string | null;
     force?: boolean;
   } | null>(null);
+  private readonly confirmedListingRevision = signal(0);
   private checkingImport = false;
   private forceImportCheck = false;
   private pageRevision = 0;
@@ -78,6 +79,8 @@ export class MarketplaceAccountStore {
   readonly hasExplicitConnectionSelection = this.selection.hasExplicitConnectionSelection;
   readonly selectionVersion = this.selection.selectionVersion;
   readonly snapshot = this.selection.snapshot;
+  /** Zählt sofort gespeicherte neue Inserate, damit kontoübergreifende Listen gezielt nachladen. */
+  readonly listingConfirmations = this.confirmedListingRevision.asReadonly();
   readonly loadingPage = this.selection.loadingPage;
   readonly error = this.selection.error;
   readonly accountLimit = this.selection.accountLimit;
@@ -146,6 +149,7 @@ export class MarketplaceAccountStore {
       this.selection,
       (scope, lastSyncedAt) => this.refreshImportedSnapshot(scope, lastSyncedAt),
       (force) => this.checkLatestImport(force),
+      (scope) => this.refreshConfirmedListing(scope),
     );
     effect(() => {
       const pending = this.pendingImport();
@@ -357,6 +361,32 @@ export class MarketplaceAccountStore {
     }
     if (this.accountOperationPending() || this.backgroundFetching()) return;
     await this.drainPendingImport();
+  }
+
+  /**
+   * Lädt nach einem sofort gespeicherten neuen Inserat die Kontoliste neu. Die Abgleichzeit bleibt
+   * unverändert; ein gerade laufender Ladevorgang holt das Nachladen anschließend nach.
+   */
+  refreshConfirmedListing(scope: AccountScope): void {
+    this.confirmedListingRevision.update((value) => value + 1);
+    const connection = this.selectedConnection();
+    if (
+      this.selection.destroyed ||
+      !this.canManage() ||
+      !connection ||
+      connection.workspaceId !== scope.workspaceId ||
+      connection.connectionId !== scope.connectionId ||
+      connection.status !== 'connected'
+    )
+      return;
+    const pending = this.pendingImport();
+    this.pendingImport.set(
+      pending && pending.scope.connectionId === scope.connectionId
+        ? { ...pending, force: true }
+        : { scope, lastSyncedAt: connection.lastSyncedAt, force: true },
+    );
+    if (!this.accountOperationPending() && !this.backgroundFetching())
+      void this.drainPendingImport();
   }
 
   async reloadImportedSnapshot(scope: AccountScope): Promise<boolean> {

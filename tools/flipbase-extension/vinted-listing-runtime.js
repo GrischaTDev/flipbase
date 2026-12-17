@@ -366,6 +366,16 @@
     return result;
   }
 
+  function isConfirmedListingImageUrl(value) {
+    return (
+      typeof value === 'string' &&
+      value.length <= 2048 &&
+      /^https:\/\/images[1-9][0-9]*\.vinted\.net\/[A-Za-z0-9/_.~%-]+(\?s=[0-9a-fA-F]{40,128})?$/.test(
+        value,
+      )
+    );
+  }
+
   function isResult(input, action, accountId) {
     if (
       !['publish', 'vinted_draft', 'update'].includes(action) ||
@@ -413,7 +423,10 @@
     }
     if (
       input.outcome !== 'confirmed' ||
-      Object.keys(input).length !== 6 ||
+      // Optional: das bestätigte erste Vinted-Foto einer Veröffentlichung für die sofort sichtbare Karte.
+      Object.keys(input).length !== ('imageUrl' in input ? 7 : 6) ||
+      ('imageUrl' in input &&
+        (action !== 'publish' || !isConfirmedListingImageUrl(input.imageUrl))) ||
       input.action !== action ||
       typeof input.externalId !== 'string' ||
       !/^[1-9][0-9]{0,31}$/.test(input.externalId) ||

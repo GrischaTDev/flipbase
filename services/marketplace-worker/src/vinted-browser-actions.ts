@@ -25,6 +25,7 @@ import { readVintedListingEdit, updateVintedListing } from './vinted-browser-lis
 import { submitVintedListing } from './vinted-browser-listing-submit.ts';
 import { readVintedListingNewCategory } from './vinted-browser-listing-category.ts';
 import { deleteVintedListing, readVintedListingPresence } from './vinted-browser-listing-delete.ts';
+import { readVintedListingPublicationState } from './vinted-browser-listing-state.ts';
 import { readVintedListingCurrentContent } from './vinted-browser-listing-content.ts';
 import {
   updateVintedListingContent,
@@ -166,6 +167,9 @@ export function vintedBrowserActions(
     ),
     readListingPresence: afterSessionRenewal((accountId, externalId, authorize) =>
       readVintedListingPresence(currentPage(), accountId, externalId, authorize),
+    ),
+    readListingPublicationState: afterSessionRenewal((accountId, externalId, title, authorize) =>
+      readVintedListingPublicationState(currentPage(), accountId, externalId, title, authorize),
     ),
     deleteListing: afterSessionRenewal(async (accountId, externalId, authorize) => {
       await authorize();

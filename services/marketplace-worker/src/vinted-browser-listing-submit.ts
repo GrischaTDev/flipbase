@@ -46,6 +46,7 @@ import {
   vintedListingPhotosMatch,
   vintedListingPhotoAssetKey,
   validateVintedListingSubmission,
+  isVintedListingResult,
 } from './vinted-listing-contracts.ts';
 
 /** Verwendet ausschließlich eine neue, reservierte about:blank-Seite und schließt sie danach. */
@@ -468,14 +469,18 @@ export async function submitVintedListing(
         verificationPage = await page.context().newPage();
       }
       if (delayedPublication) {
-        return {
-          outcome: 'confirmed',
-          action: 'publish',
-          externalId,
-          externalAccountId: accountId,
-          providerState: 'processing',
-          verifiedAt: new Date().toISOString(),
-        };
+        return withConfirmedListingImage(
+          {
+            outcome: 'confirmed',
+            action: 'publish',
+            externalId,
+            externalAccountId: accountId,
+            providerState: 'processing',
+            verifiedAt: new Date().toISOString(),
+          },
+          uploaded,
+          accountId,
+        );
       }
       try {
         if (
@@ -494,14 +499,18 @@ export async function submitVintedListing(
       } finally {
         if (verificationPage !== page) await verificationPage.close();
       }
-      return {
-        outcome: 'confirmed',
-        action: 'publish',
-        externalId,
-        externalAccountId: accountId,
-        providerState: 'active',
-        verifiedAt: new Date().toISOString(),
-      };
+      return withConfirmedListingImage(
+        {
+          outcome: 'confirmed',
+          action: 'publish',
+          externalId,
+          externalAccountId: accountId,
+          providerState: 'active',
+          verifiedAt: new Date().toISOString(),
+        },
+        uploaded,
+        accountId,
+      );
     } catch (error) {
       if (error instanceof VintedListingReadError && vintedListingReadSteps.includes(error.step))
         confirmationStep += '_' + error.step;
@@ -519,4 +528,19 @@ export async function submitVintedListing(
   } finally {
     await page.close();
   }
+}
+
+/**
+ * Hängt das bestätigte erste Vinted-Foto an, damit Flipbase die Karte sofort zeigen kann.
+ * Nur eine Vorschau aus Vinteds eigenem Bildserver; jede andere Adresse entfällt ohne Folgen.
+ */
+function withConfirmedListingImage(
+  result: Extract<MarketplaceListingResult, { outcome: 'confirmed' }>,
+  uploaded: readonly { readonly previewUrl: string }[],
+  accountId: string,
+): MarketplaceListingResult {
+  const imageUrl = uploaded[0]?.previewUrl;
+  if (!imageUrl) return result;
+  const withImage = { ...result, imageUrl };
+  return isVintedListingResult(withImage, 'publish', accountId) ? withImage : result;
 }

@@ -417,7 +417,7 @@ export class VintedListingsComponent {
         (operationRunning
           ? this.operations.runningLabel(entry)
           : reviewing
-            ? 'Vorgang wird geprüft'
+            ? 'Vinted prüft noch'
             : undefined),
       pendingPrice: this.operations.pendingPrice(entry),
     };
@@ -479,6 +479,11 @@ export class VintedListingsComponent {
     });
     effect(() => {
       if (this.accountList.showAllAccounts() && this.plans.combinedPublicationRevision())
+        untracked(() => void this.accountList.refresh());
+    });
+    effect(() => {
+      // Ein sofort gespeichertes neues Inserat erscheint auch in der kontoübergreifenden Liste.
+      if (this.accountList.showAllAccounts() && this.store.listingConfirmations())
         untracked(() => void this.accountList.refresh());
     });
     effect(() => {

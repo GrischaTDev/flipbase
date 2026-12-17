@@ -76,7 +76,10 @@ const sameNumbers = (left: readonly number[], right: readonly number[]): boolean
   left.length === right.length && left.every((value, index) => value === right[index]);
 
 /** Rohdaten des eigenen Inserats aus Vinteds Bearbeitungsschnittstelle, ohne sie zu deuten. */
-async function fetchVintedListingItemRecord(page: Page, externalId: string): Promise<unknown> {
+export async function fetchVintedListingItemRecord(
+  page: Page,
+  externalId: string,
+): Promise<unknown> {
   if (!/^[1-9][0-9]{0,31}$/.test(externalId)) return null;
   let origin: string;
   try {

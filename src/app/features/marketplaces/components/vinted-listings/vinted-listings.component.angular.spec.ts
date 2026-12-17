@@ -94,6 +94,7 @@ function setup(connectionId: string, outletData?: unknown) {
     selectionVersion: signal(1),
     snapshot: signal(null),
     listingMetricChanges: signal({}),
+    listingConfirmations: signal(0),
     consumeListingMetricChanges: () => ({}),
     vintedListFirstPages: new VintedListFirstPages(),
     observeCombinedImports: () => () => undefined,
@@ -456,6 +457,18 @@ async function settlePlans() {
   for (let index = 0; index < 12; index++) await Promise.resolve();
   TestBed.tick();
 }
+
+it('lädt Alle Konten nach einer bestätigten neuen Veröffentlichung einmal neu', async () => {
+  const { store, readVintedList } = setup('');
+  store.connections.set([accountA, accountB]);
+  readVintedList.mockResolvedValue({ items: [], total: 0, nextCursor: null, filterCounts: {} });
+  TestBed.inject(VintedAccountViewService).selectAccountView(true);
+  await settlePlans();
+  const reads = readVintedList.mock.calls.length;
+  store.listingConfirmations.update((value) => value + 1);
+  await settlePlans();
+  expect(readVintedList).toHaveBeenCalledTimes(reads + 1);
+});
 
 it.each(['bereits bestätigt', 'nach offener Nachprüfung'])(
   'aktualisiert die kombinierte Liste bei einem Auftrag %s nur einmal',
@@ -1786,6 +1799,7 @@ it('rendert gesperrte Inserate in Kachel- und Listenansicht abgeblendet, nicht a
             publications: { items: [entry], total: 1, nextCursor: null },
           }),
           listingMetricChanges: signal({}),
+          listingConfirmations: signal(0),
           consumeListingMetricChanges: () => ({}),
           vintedListFirstPages: new VintedListFirstPages(),
           observeCombinedImports: () => () => undefined,
@@ -2035,6 +2049,7 @@ it('blendet von Vinted geprüfte Artikel im Kleiderschrank mit Spinner aus und z
           loadingSnapshot: signal(false),
           error: signal(null),
           listingMetricChanges: signal({}),
+          listingConfirmations: signal(0),
           consumeListingMetricChanges: () => ({}),
           vintedListFirstPages: new VintedListFirstPages(),
           observeCombinedImports: () => () => undefined,
@@ -2083,7 +2098,7 @@ it('blendet von Vinted geprüfte Artikel im Kleiderschrank mit Spinner aus und z
     const status = card.querySelector('app-vinted-photo-status')!;
     expect(status).not.toBeNull();
     expect(status.querySelector('app-loading-indicator')).not.toBeNull();
-    expect(status.textContent?.trim()).toBe('Vorgang wird geprüft');
+    expect(status.textContent?.trim()).toBe('Vinted prüft noch');
     expect(card.textContent).not.toContain('Versteckt');
     expect(card.querySelectorAll('div.p-3 > div > app-badge').length).toBe(0);
 
@@ -2100,7 +2115,7 @@ it('blendet von Vinted geprüfte Artikel im Kleiderschrank mit Spinner aus und z
     expect(row.classList.contains('opacity-60')).toBe(true);
     expect(row.getAttribute('aria-busy')).toBe('true');
     expect(row.querySelector('app-loading-indicator')).not.toBeNull();
-    expect(row.textContent).toContain('Vorgang wird geprüft');
+    expect(row.textContent).toContain('Vinted prüft noch');
     expect(row.textContent).not.toContain('Versteckt');
 
     // Nach Freigabe bei Vinted verschwinden Spinner und Ausgrauung sofort.

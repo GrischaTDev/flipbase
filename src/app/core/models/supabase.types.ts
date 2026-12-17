@@ -15605,6 +15605,13 @@ export type Database = {
         Args: { p_ban: Json; p_connection_id: string; p_observed_at: string }
         Returns: undefined
       }
+      marketplace_apply_listing_state_read: {
+        Args: {
+          p_action: Database["public"]["Tables"]["marketplace_account_actions"]["Row"]
+          p_verified_at: string
+        }
+        Returns: undefined
+      }
       marketplace_apply_notification_preferences: {
         Args: {
           p_connection_id: string
@@ -16230,6 +16237,12 @@ export type Database = {
           p_connection_id: string
           p_conversation_id: string
           p_workspace_id: string
+        }
+        Returns: string
+      }
+      marketplace_create_confirmed_listing_entry: {
+        Args: {
+          p_job: Database["public"]["Tables"]["marketplace_listing_jobs"]["Row"]
         }
         Returns: string
       }
@@ -17555,6 +17568,10 @@ export type Database = {
           p_pending_cents: number
           p_workspace_id: string
         }
+        Returns: undefined
+      }
+      marketplace_schedule_listing_state_read: {
+        Args: { p_entry_id: string; p_requested_by: string }
         Returns: undefined
       }
       marketplace_set_browser_pool_size: {

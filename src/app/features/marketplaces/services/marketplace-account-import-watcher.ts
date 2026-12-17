@@ -43,6 +43,7 @@ export class MarketplaceAccountImportWatcher {
     private readonly selection: MarketplaceAccountSelection,
     refreshImportedSnapshot: (scope: AccountScope, lastSyncedAt: string | null) => Promise<void>,
     checkLatestImport: (force?: boolean) => Promise<void>,
+    refreshConfirmedListing: (scope: AccountScope) => void = () => undefined,
   ) {
     effect(() => {
       const key = this.importChannelKey();
@@ -65,6 +66,9 @@ export class MarketplaceAccountImportWatcher {
               if (this.importChannelKey() !== key) return;
               this.inbox.refresh();
               void checkLatestImport(true);
+            },
+            () => {
+              if (this.importChannelKey() === key) refreshConfirmedListing(scope);
             },
           );
         } catch {
@@ -99,6 +103,10 @@ export class MarketplaceAccountImportWatcher {
             () => void checkLatestImport(),
             () => {
               if (this.combinedImportConnectionIds() === key) this.inbox.refresh();
+            },
+            () => {
+              if (this.combinedImportConnectionIds() === key)
+                refreshConfirmedListing(this.selection.scope(connection));
             },
           );
           onCleanup(remove);

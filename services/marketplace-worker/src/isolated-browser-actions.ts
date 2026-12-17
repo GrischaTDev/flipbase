@@ -290,6 +290,7 @@ export async function executeBrowserAction(
     registrationStep: [2],
     readListingEdit: [2],
     readListingPresence: [2],
+    readListingPublicationState: [3],
     readListingCategory: [3, 4],
     readListingContent: [2],
     readSoldListingSource: [2, 3],
@@ -324,6 +325,13 @@ export async function executeBrowserAction(
       return required(browser.readListingPresence)(
         identifier(argumentsList[0]),
         identifier(argumentsList[1]),
+        authorize,
+      );
+    case 'readListingPublicationState':
+      return required(browser.readListingPublicationState)(
+        identifier(argumentsList[0]),
+        identifier(argumentsList[1]),
+        text(argumentsList[2], 20000),
         authorize,
       );
     case 'readListingCategory': {
@@ -1389,6 +1397,9 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
     readListingPresence: async (account, external, authorize) =>
       (await run('readListingPresence', [account, external], authorize)) as
         'present' | 'absent' | 'unknown',
+    readListingPublicationState: async (account, external, title, authorize) =>
+      (await run('readListingPublicationState', [account, external, title], authorize)) as
+        'active' | 'processing' | 'unknown',
     deleteListing: async (accountId, externalId, authorize) =>
       parseVintedListingDeleteResult(
         await run('deleteListing', [accountId, externalId], authorize),
@@ -1435,6 +1446,11 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
 export function validateBrowserResult(name: BrowserActionName, input: unknown): unknown {
   if (name === 'readListingPresence') {
     if (!['present', 'absent', 'unknown'].includes(String(input)))
+      throw new Error('Ungültige Inseratprüfung');
+    return input;
+  }
+  if (name === 'readListingPublicationState') {
+    if (!['active', 'processing', 'unknown'].includes(String(input)))
       throw new Error('Ungültige Inseratprüfung');
     return input;
   }

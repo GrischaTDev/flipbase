@@ -463,6 +463,16 @@ export class MarketplaceAccountActionRunner {
     switch (claim.actionKind) {
       case 'listing_edit_read':
         return { fields: await required(browser.readListingEdit)(external, account) };
+      case 'listing_state_read': {
+        // Automatische Nachprüfung eines frisch veröffentlichten Inserats, das Vinted noch prüft.
+        // Die Datenbank übernimmt nur einen belegten Aktivstatus und plant sonst den nächsten Versuch.
+        const title = typeof target.body?.title === 'string' ? target.body.title : '';
+        const publicationState = title
+          ? await required(browser.readListingPublicationState)(account, external, title, authorize)
+          : 'unknown';
+        await authorize();
+        return { externalId: external, publicationState, verifiedAt: new Date().toISOString() };
+      }
       case 'listing_content_read': {
         if (typeof p.saleItemId === 'string') {
           const source = parseVintedTransferSource(

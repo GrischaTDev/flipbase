@@ -159,6 +159,13 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
     externalId: string,
     authorize: () => Promise<void>,
   ): Promise<'present' | 'absent' | 'unknown'>;
+  /** Gezielte Statusprüfung eines frisch veröffentlichten eigenen Inserats; speichert nichts. */
+  readListingPublicationState?(
+    accountId: string,
+    externalId: string,
+    title: string,
+    authorize: () => Promise<void>,
+  ): Promise<import('./vinted-browser-listing-state.ts').VintedListingPublicationCheck>;
   readListingCategory?(
     accountId: string,
     categoryId: number,
