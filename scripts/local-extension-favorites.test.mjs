@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { JSDOM } from 'jsdom';
 const require = createRequire(import.meta.url);
+// Die Erweiterung lädt den gemeinsamen Postfachleser vor den Favoriten.
+require('../tools/flipbase-extension/vinted-local-inbox-events.js');
 const favorites = require('../tools/flipbase-extension/vinted-local-favorites.js');
 const core = require('../tools/flipbase-extension/vinted-local-core.js');
 const messages = require('../tools/flipbase-extension/vinted-local-messages.js');
@@ -835,6 +837,7 @@ test('local favorite offer falls back to messaging/main when legacy v2 conversat
         conversations: [
           {
             id: localThreadUuid,
+            is_unread_by_current_user: false,
             opposite_users: [{ data: { id: 73 } }],
           },
         ],
@@ -866,4 +869,49 @@ test('local favorite offer falls back to messaging/main when legacy v2 conversat
   assert.deepEqual(prepared, { originalPriceCents: 4000, offerPriceCents: 3500 });
   const sent = await favorites.sendOffer(fixture.adapter, '9', { ...fixture.command, ...prepared });
   assert.deepEqual(sent, { outcome: 'sent', externalOfferId: '99' });
+});
+
+test('local favorite offer fallback follows the messaging/main inbox cursor to later pages', async () => {
+  const fixture = offerFixture();
+  const originalRead = fixture.adapter.read;
+  const inboxReads = [];
+  fixture.adapter.read = async (path) => {
+    if (path === '/api/v2/conversations/15') {
+      throw Object.assign(new Error('Not found'), { httpStatus: 404 });
+    }
+    if (path.startsWith('https://api.vinted.de/messaging/main/inbox')) {
+      inboxReads.push(new URL(path).searchParams.get('next_cursor'));
+      const firstPage = inboxReads.length === 1;
+      return {
+        conversations: [
+          {
+            id: firstPage ? '00000000-0000-4000-8000-000000000001' : localThreadUuid,
+            is_unread_by_current_user: false,
+            opposite_users: [{ data: { id: firstPage ? 86 : 73 } }],
+          },
+        ],
+        pagination: firstPage ? { has_next: true, next_cursor: 'page-2' } : { has_next: false },
+      };
+    }
+    if (path === localThreadUrl) {
+      return {
+        id: localThreadUuid,
+        core_id_deprecated: 15,
+        opposite_users: [{ data: { id: 73 } }],
+        data: { items: [{ inventory_item_id: 42 }], transaction_id: '22' },
+        messages: [
+          {
+            id: '01a27dca-9044-79ad-ba33-fabf96b05a41',
+            sender_id: '9',
+            message_type: 'reply_plain',
+            data: { id: '123', content: fixture.command.text },
+          },
+        ],
+      };
+    }
+    return originalRead(path);
+  };
+  const prepared = await favorites.prepareOffer(fixture.adapter, '9', fixture.command);
+  assert.deepEqual(prepared, { originalPriceCents: 4000, offerPriceCents: 3500 });
+  assert.deepEqual(inboxReads, [null, 'page-2']);
 });
