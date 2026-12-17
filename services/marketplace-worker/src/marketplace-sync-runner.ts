@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { BrowserInfo } from './gologin-cloud-browser.ts';
 import { CloudBrowserStoppedUncleanlyError } from './gologin-cloud-browser.ts';
 import {
+  isReleasedBrowserStartFailure,
   MarketplaceBrowserSessionEndedError,
   type BrowserSessionScope,
 } from './marketplace-browser-session-broker.ts';
@@ -306,6 +307,9 @@ export class MarketplaceSyncRunner {
       }
       if (error instanceof MarketplaceBrowserSessionEndedError)
         failedStage = error.reason === 'expired' ? 'access' : 'interrupted';
+      // Der Broker hat den Browser nachweislich beendet und die Reservierung freigegeben.
+      // Nur dieser Abgleich scheitert; der Worker braucht dafür keine Wiederherstellung.
+      if (!sessionId && isReleasedBrowserStartFailure(error)) sessionClosed = true;
       if (sessionId) {
         try {
           await this.broker.close(scope, sessionId);

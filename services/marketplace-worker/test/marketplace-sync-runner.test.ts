@@ -2,7 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MarketplaceSyncRunner } from '../src/marketplace-sync-runner.ts';
 import type { BrowserInfo } from '../src/gologin-cloud-browser.ts';
-import { MarketplaceBrowserSessionEndedError } from '../src/marketplace-browser-session-broker.ts';
+import {
+  CloudBrowserStoppedUncleanlyError,
+  CloudBrowserStopUncertainError,
+} from '../src/gologin-cloud-browser.ts';
+import {
+  MarketplaceBrowserSessionBroker,
+  MarketplaceBrowserSessionEndedError,
+} from '../src/marketplace-browser-session-broker.ts';
 import { SupabaseMarketplaceOperationStore } from '../src/supabase-marketplace-operation-store.ts';
 import {
   VintedImportReadError,
@@ -378,6 +385,89 @@ for (const failure of ['denied', 'lost', 'open_failed'] as const) {
     );
     await assert.rejects(runner.runDispatched(dispatched));
     assert.equal(opens, failure === 'open_failed' ? 1 : 0);
+  });
+}
+
+// Vorfall 17.12.2026: Ein Chromium-Container endete vor der Bereitschaft. Der Broker hatte
+// die Reservierung bereits freigegeben, trotzdem verlangte der Abgleich eine Wiederherstellung
+// und beendete den ganzen Worker. Nur ungeklärte Fälle dürfen weiter eskalieren.
+for (const startFailure of [
+  'released',
+  'stopped_uncleanly',
+  'stop_uncertain',
+  'release_lost',
+  'fail_lost',
+] as const) {
+  test(`gescheiterter Browserstart im Abgleich: ${startFailure}`, async () => {
+    const dispatched = {
+      ...scope,
+      userAccessToken: '',
+      syncRead: {
+        operationId,
+        runnerId: operationId,
+        workerEpoch: 2,
+        sessionId,
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        absoluteExpiresAt: new Date(Date.now() + 600_000).toISOString(),
+      },
+    };
+    const failures: string[] = [];
+    let released = false;
+    let writes = 0;
+    const broker = new MarketplaceBrowserSessionBroker({
+      leases: {
+        acquire: async (leaseScope) => ({
+          id: sessionId,
+          scope: leaseScope,
+          expiresAt: Date.now() + 60_000,
+          active: true,
+        }),
+        assertActive: async () => !released,
+        release: async () => {
+          if (startFailure === 'release_lost') throw new Error('network');
+          released = true;
+        },
+      },
+      profiles: { resolve: async () => 'sync-profile' },
+      recovery: { recover: async () => undefined },
+      browsers: {
+        open: async () => {
+          if (startFailure === 'stopped_uncleanly') throw new CloudBrowserStoppedUncleanlyError();
+          if (startFailure === 'stop_uncertain') throw new CloudBrowserStopUncertainError();
+          throw new Error('Chromium-Containerstart fehlgeschlagen');
+        },
+        stop: async () => undefined,
+      },
+    });
+    const operations = {
+      claim: async () => true,
+      stage: async () => undefined,
+      succeed: async () => assert.fail('Ohne Browser darf kein Abgleich gelingen'),
+      fail: async (_scope: unknown, _id: string, _runnerId: string, code: string) => {
+        if (startFailure === 'fail_lost') throw new Error('network');
+        failures.push(code);
+      },
+    } as unknown as SupabaseMarketplaceOperationStore;
+    const runner = new MarketplaceSyncRunner(
+      broker,
+      {
+        write: async () => {
+          writes++;
+          return { profile: 0, publication: 0, conversation: 0, message: 0, sale: 0 };
+        },
+      },
+      operations,
+      { record: () => undefined },
+    );
+    if (startFailure === 'released' || startFailure === 'stopped_uncleanly') {
+      await runner.runDispatched(dispatched);
+      assert.deepEqual(failures, [startFailure === 'released' ? 'browser' : 'cleanup']);
+      assert.equal(released, true);
+    } else {
+      await assert.rejects(runner.runDispatched(dispatched), /Wiederherstellung/);
+      if (startFailure !== 'fail_lost') assert.equal(released, false);
+    }
+    assert.equal(writes, 0);
   });
 }
 

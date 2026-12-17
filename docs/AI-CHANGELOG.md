@@ -6,6 +6,14 @@ Der erste Release mit Edge-Function-Abgleich spiegelte die Dateien, scheiterte a
 
 Der Linux-Deploytest erhält ein nachgebildetes Docker, das wie der Server bei geerbtem `COMPOSE_FILE` abbricht, sowie den Fall eines abgebrochenen Neustarts. In WSL bestanden 15 Fälle mit echtem `rsync`; die alte Fassung scheitert dort wie auf dem Server.
 
+## 2026-12-17 - Juna - Gescheiterter Browserstart reißt den Worker nicht mehr mit
+
+Am 17.12.2026 um 17:51 endete beim Abgleich eines Cloud-Kontos ein Chromium-Container, bevor Chrome bereit war (`chromium_container_start_failed`, `browser_readiness`, Schritt `chrome`). Der Broker hatte den Container bereits sauber beendet und die Reservierung freigegeben. Trotzdem verlangte der Kontoabgleich eine Wiederherstellung. Der Dispatcher meldete `run_failed`, der ganze Marketplace-Worker beendete sich, und Docker startete ihn bis 17:53 zehnmal neu. So lange liefen für alle Konten keine Cloud-Abrufe. Der Fix vom 05.12. erkannte freigegebene Startfehler nur bei Nachrichten, Verhandlungen und Favoriten, nicht beim Kontoabgleich und beim Inserieren.
+
+Beide Runner werten diesen Fehler jetzt ebenfalls aus. Ein freigegebener Startfehler beendet nur den betroffenen Abgleich (Fehler `browser`) beziehungsweise den Inseratversuch (`failed`, `provider_unavailable`, Schritt `browser`). Der Worker läuft weiter, ohne automatische Wiederholung. Ein ungeklärter Containerstopp, eine verlorene Freigabe und ein nicht gespeicherter Auftragsstatus verlangen weiter die Wiederherstellung. Warum Chromium selbst endete, bleibt offen.
+
+Geprüft: neue Fälle mit dem echten Session-Broker für Abgleich und Inserieren, einschließlich der Gegenfälle. Ohne den Fix schlagen genau die freigegebenen Fälle fehl. Außerdem Worker-Typprüfung und alle Worker-Tests.
+
 ## 2026-12-17 - Juna - PR-Checkliste aus wiederkehrenden CI-Fehlern
 
 Ausgewertet wurden alle roten CI-Läufe vom 25.11. bis 17.12.2026 (rund 80 Läufe, 169 fehlgeschlagene Schritte). Die häufigsten Ursachen waren bestehende Browserfälle, die geänderte Texte, Fokus- oder Layoutzustände noch erwarteten. Dazu kamen vergessene Einträge in `.dockerignore` und im Pushpaket, eine nicht registrierte Schemadatei, Rechteänderungen ohne angepasste pgTAP-Tests, ungültige Migrationen und eine strenge Typprüfung im Worker-Bau. Die neue `docs/development/pr-checklist.md` ordnet jeder Art von Änderung die nötigen Nachträge, eine gezielte lokale Prüfung und die Serverschritte zu, die kein Merge erledigt. `AGENTS.md` verweist im Vorabcheck darauf. Reine Dokumentationsänderung; geprüft wurden Format und Lint.
