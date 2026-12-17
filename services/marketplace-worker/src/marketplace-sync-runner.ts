@@ -20,6 +20,10 @@ import type {
   SupabaseMarketplaceOperationStore,
 } from './supabase-marketplace-operation-store.ts';
 import { MarketplaceOperationEvents } from './marketplace-operation-events.ts';
+import {
+  VintedRestrictionProbeLog,
+  type VintedAccountRestrictionProbe,
+} from './vinted-account-restriction-probe.ts';
 import type { VintedListingCatalogWork } from './supabase-vinted-listing-catalog.ts';
 import type { VintedListingCatalogRead } from './vinted-listing-catalog.ts';
 
@@ -67,6 +71,7 @@ export class MarketplaceSyncRunner {
   private readonly operations: SupabaseMarketplaceOperationStore;
   private readonly events: MarketplaceOperationEvents;
   private readonly dispatch?: () => void;
+  private readonly restrictionProbes = new VintedRestrictionProbeLog();
 
   constructor(
     broker: SyncBroker,
@@ -190,6 +195,8 @@ export class MarketplaceSyncRunner {
           // Die Nachprüfung ungelesener Gespräche kann den Abruffehler direkt liefern.
           const request = error instanceof VintedImportReadError ? error.cause : error;
           if (request instanceof VintedImportRequestError) {
+            if (request.restrictionProbe)
+              this.logRestrictionProbe(id, undefined, request.restrictionProbe);
             requestFailure = request.reason;
             retryAfter = request.retryAfter;
             browserReadFailures = request.browserReadFailure
@@ -201,6 +208,8 @@ export class MarketplaceSyncRunner {
         }
       });
       if (!snapshot) throw new Error('Vinted-Datenabruf fehlgeschlagen');
+      if (snapshot.accountRestrictionProbe)
+        this.logRestrictionProbe(id, snapshot.identity.id, snapshot.accountRestrictionProbe);
       const favoriteAutomationActive =
         !snapshot.accountBan?.banned &&
         (await this.imports.favoriteSettingsActive?.(scope, currentSessionId));
@@ -354,6 +363,20 @@ export class MarketplaceSyncRunner {
     } catch (error) {
       if (error instanceof MarketplaceBrowserSessionEndedError) throw error;
       process.stderr.write('Vinted-Katalog konnte nicht aktualisiert werden!\n');
+    }
+  }
+
+  /** Messpunkt für Vinted-Kontosperren; nur Protokoll, ohne Wirkung auf den Abgleich. */
+  private logRestrictionProbe(
+    operationId: string,
+    accountId: string | undefined,
+    probe: VintedAccountRestrictionProbe,
+  ): void {
+    try {
+      const line = this.restrictionProbes.line(operationId, accountId, probe);
+      if (line) process.stderr.write(line);
+    } catch {
+      // Eine defekte Logausgabe verändert keinen Abruf.
     }
   }
 

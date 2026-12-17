@@ -349,7 +349,14 @@ export class SupabaseVintedImportWriter {
     snapshot: VintedAccountImport,
   ): Promise<Record<'profile' | 'publication' | 'conversation' | 'message' | 'sale', number>> {
     await this.assertActive(scope, sessionId);
-    const { sellingCategories, categoryFields, wallet, ...accountSnapshot } = snapshot;
+    // Der Sperr-Messwert ist nur fürs Worker-Protokoll bestimmt und geht nicht in die Datenbank.
+    const {
+      sellingCategories,
+      categoryFields,
+      wallet,
+      accountRestrictionProbe: _restrictionProbe,
+      ...accountSnapshot
+    } = snapshot;
     accountSnapshot.entries = await this.preserveProfileDetails(scope, snapshot);
     const categories =
       sellingCategories === undefined ? undefined : parseVintedSellingTree(sellingCategories);

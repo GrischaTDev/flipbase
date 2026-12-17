@@ -24,6 +24,11 @@ import {
 } from './vinted-session-renewal.ts';
 import { parseVintedAccountIdentity, type VintedAccountIdentity } from './vinted-browser-reader.ts';
 import {
+  readVintedAccountRestrictionFields,
+  readVintedForbiddenProfileResponse,
+  type VintedAccountRestrictionProbe,
+} from './vinted-account-restriction-probe.ts';
+import {
   createInboxReader,
   parseVintedInboxEvents,
   isMessagingId,
@@ -85,6 +90,8 @@ export interface VintedAccountImport {
   areas: VintedImportAreas;
   /** Direkt von Vinteds `/api/v2/users/current` gelesener Sperrstatus (`is_account_banned`). */
   accountBan?: VintedAccountBanState;
+  /** Sperrbezogene Profilfelder als Messwert; wird nur protokolliert, nie gespeichert. */
+  accountRestrictionProbe?: VintedAccountRestrictionProbe;
   rejectedSaleIds?: string[];
   sourceRequestCount?: number;
   /** Nur Feldnamen des ersten Inserats aus Vinteds Liste, keine Werte; dient der Einordnung. */
@@ -253,18 +260,22 @@ export class VintedImportRequestError extends Error {
   readonly retryAfter?: string;
   readonly browserReadFailure?: VintedBrowserReadFailure;
   readonly sourceReadFailure?: VintedSourceReadFailure;
+  /** Messwert aus einer von Vinted abgelehnten Profilabfrage; nur fürs Protokoll. */
+  readonly restrictionProbe?: VintedAccountRestrictionProbe;
 
   constructor(
     reason: VintedRequestFailure,
     retryAfter?: string,
     browserFailure?: VintedBrowserReadFailure,
     sourceFailure?: VintedSourceReadFailure,
+    restrictionProbe?: VintedAccountRestrictionProbe,
   ) {
     super('Vinted-Datenantwort nicht verfügbar');
     this.reason = reason;
     this.retryAfter = retryAfter;
     this.browserReadFailure = browserFailure;
     this.sourceReadFailure = sourceFailure;
+    this.restrictionProbe = restrictionProbe;
   }
 }
 
@@ -1072,7 +1083,20 @@ async function vintedJson(
         );
       }
       if (response.status === 401) return failure('unauthorized');
-      if (response.status === 403) return failure('forbidden');
+      if (response.status === 403) {
+        // Messpunkt: Bei der Profilabfrage festhalten, womit Vinted die Ablehnung begründet.
+        if (requestPath !== '/api/v2/users/current') return failure('forbidden');
+        let body: string;
+        try {
+          body = (await response.text()).slice(0, 65_536);
+        } catch {
+          body = '';
+        }
+        return {
+          ...failure('forbidden'),
+          forbiddenProfileResponse: { contentType: response.headers.get('content-type'), body },
+        };
+      }
       if (response.status === 429) {
         const raw = response.headers.get('Retry-After');
         const now = Date.now();
@@ -1191,11 +1215,20 @@ async function vintedJson(
         ? new Date(requested).toISOString()
         : undefined;
     const sourceReadFailure = record(result)?.['sourceReadFailure'];
+    const forbiddenResponse = record(record(result)?.['forbiddenProfileResponse']);
     const error = new VintedImportRequestError(
       reason,
       retryAfter,
       undefined,
       isVintedSourceReadFailure(sourceReadFailure) ? sourceReadFailure : undefined,
+      reason === 'forbidden' && forbiddenResponse
+        ? readVintedForbiddenProfileResponse(
+            typeof forbiddenResponse['contentType'] === 'string'
+              ? forbiddenResponse['contentType']
+              : null,
+            typeof forbiddenResponse['body'] === 'string' ? forbiddenResponse['body'] : '',
+          )
+        : undefined,
     );
     if (
       context &&
@@ -1455,6 +1488,7 @@ export async function readVintedAccountImport(
     return account;
   });
   const accountBan = parseVintedAccountBan(profile);
+  const accountRestrictionProbe = readVintedAccountRestrictionFields(profile);
   const isAccountBanned = accountBan?.banned === true;
   let observedAt = new Date().toISOString();
   if (!requestedConversation && !isAccountBanned) await onStage?.('publications');
@@ -2099,6 +2133,7 @@ export async function readVintedAccountImport(
     return {
       ...snapshot,
       ...(accountBan ? { accountBan } : {}),
+      ...(accountRestrictionProbe ? { accountRestrictionProbe } : {}),
       inboxEvents: {
         version: 1,
         observedAt,
