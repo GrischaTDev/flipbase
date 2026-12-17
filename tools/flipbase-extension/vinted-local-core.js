@@ -274,7 +274,17 @@
   function parseAccountBan(profile) {
     const user = record(profile) && record(profile.user) ? profile.user : null;
     if (typeof user?.is_account_banned !== 'boolean') return null;
-    if (!user.is_account_banned) return { banned: false, banDate: null };
+    if (!user.is_account_banned) {
+      // Befristete Sperre (z. B. 5 Tage): Vinted meldet sie nur als Einschränkung mit Ablaufdatum.
+      const restriction = record(user.action_restriction) ? user.action_restriction : null;
+      const end =
+        typeof restriction?.expiration_date === 'string'
+          ? Date.parse(restriction.expiration_date.trim())
+          : Number.NaN;
+      return Number.isFinite(end) && end > 0
+        ? { banned: true, banDate: new Date(end).toISOString() }
+        : { banned: false, banDate: null };
+    }
     const raw = user.account_ban_date;
     let banDate = null;
     if (typeof raw === 'string' && raw.trim()) {

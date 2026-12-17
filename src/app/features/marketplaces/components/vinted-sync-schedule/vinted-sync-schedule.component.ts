@@ -18,6 +18,7 @@ import { NoticeBannerComponent } from '../../../../shared/components/notice-bann
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import type { AccountScope, MarketplaceConnection } from '../../models/marketplace.models';
+import { vintedAccountBanLabel } from '../../models/marketplace-presentation';
 import {
   MARKETPLACE_SYNC_LOGIN_RETRY_LABEL,
   MARKETPLACE_SYNC_PAUSE_LABELS,
@@ -80,7 +81,7 @@ export class VintedSyncScheduleComponent {
     const status = account.status;
     const schedule = this.store.schedule();
     if (account.accountBanned && status !== 'disconnected')
-      return { label: 'Bei Vinted gesperrt', tone: 'critical' };
+      return { label: vintedAccountBanLabel(account.accountBanUntil), tone: 'critical' };
     if (status === 'blocked') return { label: 'Kontoprüfung erforderlich', tone: 'critical' };
     if (status === 'paused' || (schedule && !schedule.enabled))
       return { label: 'Automatik pausiert', tone: 'caution' };

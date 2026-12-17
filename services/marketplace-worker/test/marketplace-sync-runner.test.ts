@@ -250,6 +250,7 @@ for (const isDispatched of [false, true])
         reason === 'unauthorized' ? 'identity' : 'access',
         reason,
         '900',
+        false,
       ]);
       assert.equal(closed, true);
     });
@@ -712,7 +713,7 @@ for (const requestFailure of [
       failedCode,
       direct ? 'conversations' : requestFailure === 'unauthorized' ? 'identity' : 'profile',
     );
-    assert.deepEqual(failureDetails, [requestFailure, retryAfter]);
+    assert.deepEqual(failureDetails, [requestFailure, retryAfter, false]);
     assert.equal(writes, 0);
     assert.equal(closes, 1);
     assert.equal(events.at(-1)?.requestFailure, requestFailure);
@@ -930,3 +931,106 @@ test('überspringt Favoriten- und Katalogabruf bei gesperrtem Vinted-Konto', asy
   assert.equal(catalogChecks, 0);
   assert.equal(writes, 1);
 });
+
+for (const reading of [
+  { code: 106, banned: true, report: 'ok' },
+  { code: 999, banned: false, report: 'ok' },
+  { code: 106, banned: true, report: 'error' },
+] as const) {
+  test(`meldet eine abgelehnte Profilabfrage als Kontosperre oder Codelisteneintrag: ${reading.code}/${reading.report}`, async () => {
+    const dispatched = {
+      ...scope,
+      userAccessToken: '',
+      syncRead: {
+        operationId,
+        runnerId: operationId,
+        workerEpoch: 2,
+        sessionId,
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        absoluteExpiresAt: new Date(Date.now() + 600_000).toISOString(),
+      },
+    };
+    let outcome: Record<string, unknown> | undefined;
+    let reported: Record<string, unknown> | undefined;
+    let closedBeforeReport = false;
+    let closes = 0;
+    const operations = new SupabaseMarketplaceOperationStore({
+      url: 'https://db.example.test',
+      publishableKey: 'public-key',
+      serviceRoleKey: 'server-key',
+      fetch: async (input, init) => {
+        const path = new URL(String(input)).pathname;
+        if (path.endsWith('marketplace_sync_check'))
+          return Response.json({ active: true, sessionId });
+        if (path.endsWith('marketplace_sync_stage')) return Response.json(true);
+        if (path.endsWith('marketplace_sync_report_account_ban')) {
+          closedBeforeReport = closes > 0;
+          reported = JSON.parse(String(init?.body))['p_ban'];
+          return reading.report === 'ok'
+            ? Response.json(true)
+            : Response.json({ message: 'private' }, { status: 500 });
+        }
+        if (path.endsWith('marketplace_sync_finish')) {
+          outcome = JSON.parse(String(init?.body))['p_outcome'];
+          return Response.json(true);
+        }
+        assert.fail(`Unexpected operation request: ${path}`);
+      },
+    });
+    const runner = new MarketplaceSyncRunner(
+      {
+        open: async () => sessionId,
+        run: async (_scope, _id, operation) =>
+          operation({
+            version: () => 'fixture',
+            importAccount: async () => {
+              throw new VintedImportReadError(
+                'profile',
+                new VintedImportRequestError('forbidden', undefined, undefined, undefined, {
+                  source: 'forbidden',
+                  fields: {
+                    status: 403,
+                    content_type: 'application/json',
+                    code: reading.code,
+                    message_code: 'access_denied',
+                    'errors[0].field': 'ignored',
+                  },
+                }),
+              );
+            },
+          }),
+        close: async () => {
+          closes++;
+        },
+      },
+      {
+        write: async () => assert.fail('Ein abgelehnter Abruf darf nichts übernehmen'),
+      },
+      operations,
+      { record: () => undefined },
+    );
+    const log = process.stderr.write;
+    process.stderr.write = (() => true) as typeof process.stderr.write;
+    try {
+      await runner.runDispatched(dispatched);
+    } finally {
+      process.stderr.write = log;
+    }
+    assert.equal(closedBeforeReport, false);
+    assert.deepEqual(reported, {
+      ...(reading.banned ? { banned: true } : {}),
+      signal: {
+        source: 'forbidden',
+        status: 403,
+        content_type: 'application/json',
+        code: reading.code,
+        message_code: 'access_denied',
+      },
+    });
+    assert.equal(outcome?.['state'], 'failed');
+    assert.equal(
+      outcome?.['pausedReason'],
+      reading.banned && reading.report === 'ok' ? null : 'forbidden',
+    );
+  });
+}

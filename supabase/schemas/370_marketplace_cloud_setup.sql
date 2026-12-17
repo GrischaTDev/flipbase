@@ -593,7 +593,9 @@ begin
           or exists(select 1 from public.marketplace_browser_profiles where workspace_id=p_workspace_id and connection_id=v_connection.id and provider_profile_id=v_setup.provider_profile_id) then
           raise exception 'Profilbereinigung nicht bestätigt' using errcode='55P03'; end if;
         update public.marketplace_cloud_setups set state='cancelled',updated_at=clock_timestamp() where id=v_setup.id returning * into v_setup;
-        if v_connection.account_banned or v_ip.retired_after_ban_at is not null then
+        -- Eine Kontosperre mustert die IP nicht mehr aus (IP-Wechsel bewusst zurückgestellt);
+        -- nur eine bereits früher ausgemusterte IP bleibt beim Lösen gesperrt.
+        if v_ip.retired_after_ban_at is not null then
           update public.marketplace_cloud_ips
             set enabled = false,
                 retired_after_ban_at = coalesce(retired_after_ban_at, clock_timestamp())

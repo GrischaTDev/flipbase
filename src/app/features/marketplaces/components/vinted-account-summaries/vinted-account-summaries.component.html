@@ -93,7 +93,8 @@
       @let accountLabel = labels().get(account.connectionId) ?? account.displayName;
       @let profile = tile.preview?.profile;
       @let banned = account.accountBanned && account.status !== 'disconnected';
-      @let status = presentStatus(account.status, null, account.accountBanned);
+      @let status =
+        presentStatus(account.status, null, account.accountBanned, account.accountBanUntil);
       <li class="min-w-0">
         <app-card
           class="h-full"

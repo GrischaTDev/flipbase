@@ -16,6 +16,7 @@ export interface MarketplaceOverviewAccount {
   readonly displayName: string;
   readonly status: string;
   readonly accountBanned?: boolean;
+  readonly accountBanUntil?: string | null;
   readonly executionMode?: 'cloud' | 'local' | null;
   readonly connectionStatus?: {
     readonly label: string;

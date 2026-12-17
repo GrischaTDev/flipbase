@@ -1,6 +1,10 @@
 # Flipbase Listing-Assistent
 
-## Aktuelle Version 1.14.15
+## Aktuelle Version 1.14.16
+
+Eine befristete Vinted-Sperre wird mit ihrem Ablaufdatum erkannt.
+
+## Version 1.14.15
 
 Favoritenangebote finden ihr Vinted-Gespräch auch auf späteren Postfachseiten.
 

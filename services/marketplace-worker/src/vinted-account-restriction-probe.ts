@@ -175,3 +175,71 @@ export class VintedRestrictionProbeLog {
     );
   }
 }
+
+/**
+ * Kennungen, mit denen Vinted die Profilabfrage eines dauerhaft gesperrten Kontos ablehnt.
+ * Belegt: `106` („access_denied“, 17.12.2026). Weitere Codes erst nach Beobachtung in der
+ * internen Codeliste (`marketplace_vinted_account_signals`) ergänzen.
+ */
+export const vintedPermanentBanCodes: ReadonlySet<number> = new Set([106]);
+
+/** Flaches Rohsignal für die interne Codeliste; `source` nennt die Herkunft. */
+export type VintedAccountBanSignal = Readonly<Record<string, VintedRestrictionValue>>;
+
+const signalKey = /^[a-z_][a-z0-9_.]{0,79}$/;
+const maxSignalFields = 20;
+
+function signalValue(value: unknown): VintedRestrictionValue | undefined {
+  const plain = scalar(value);
+  return typeof plain === 'string' && plain.length > maxText
+    ? plain.slice(0, maxText - 1) + '…'
+    : plain;
+}
+
+/** Baut das Rohsignal aus einfachen Feldern; verschachtelte Werte und fremde Namen fallen weg. */
+export function vintedAccountBanSignal(
+  source: VintedAccountRestrictionProbe['source'],
+  fields: Readonly<Record<string, unknown>>,
+): VintedAccountBanSignal {
+  const signal: Record<string, VintedRestrictionValue> = { source };
+  for (const [key, value] of Object.entries(fields)) {
+    if (Object.keys(signal).length > maxSignalFields) break;
+    if (key === 'source' || !signalKey.test(key)) continue;
+    const plain = signalValue(value);
+    if (plain !== undefined) signal[key] = plain;
+  }
+  return signal;
+}
+
+/** Prüft ein Rohsignal erneut, bevor es die Prozessgrenze oder die Datenbank erreicht. */
+export function isVintedAccountBanSignal(value: unknown): value is VintedAccountBanSignal {
+  const signal = plainRecord(value);
+  if (!signal || (signal['source'] !== 'profile' && signal['source'] !== 'forbidden')) return false;
+  const entries = Object.entries(signal);
+  return (
+    entries.length <= maxSignalFields + 1 &&
+    entries.every(
+      ([key, entry]) =>
+        signalKey.test(key) &&
+        (entry === null ||
+          typeof entry === 'boolean' ||
+          (typeof entry === 'number' && Number.isFinite(entry)) ||
+          (typeof entry === 'string' && entry.length <= maxText)),
+    )
+  );
+}
+
+/**
+ * Deutet eine von Vinted abgelehnte Profilabfrage. Nur eine JSON-Antwort mit Code gilt als
+ * Signal (eine HTML-Seite stammt vom Bot-Schutz); als Sperre zählen nur bekannte Codes.
+ */
+export function readVintedForbiddenAccountBan(
+  probe: VintedAccountRestrictionProbe,
+): { readonly banned: boolean; readonly signal: VintedAccountBanSignal } | null {
+  if (probe.source !== 'forbidden' || !Object.hasOwn(probe.fields, 'code')) return null;
+  const code = probe.fields['code'];
+  return {
+    banned: typeof code === 'number' && vintedPermanentBanCodes.has(code),
+    signal: vintedAccountBanSignal('forbidden', probe.fields),
+  };
+}

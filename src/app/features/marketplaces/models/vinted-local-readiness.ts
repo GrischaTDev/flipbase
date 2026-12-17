@@ -1,5 +1,6 @@
 import type { BadgeTone } from '../../../shared/components/badge/badge.component';
 import type { MarketplaceConnection } from './marketplace.models';
+import { vintedAccountBanLabel } from './marketplace-presentation';
 
 export const VINTED_LOCAL_READINESS_STATES = [
   'ready',
@@ -53,7 +54,12 @@ export function parseVintedLocalReadiness(candidate: unknown): VintedLocalReadin
 export function presentVintedLocalReadiness(
   account: Pick<
     MarketplaceConnection,
-    'workspaceId' | 'connectionId' | 'externalAccountId' | 'status' | 'accountBanned'
+    | 'workspaceId'
+    | 'connectionId'
+    | 'externalAccountId'
+    | 'status'
+    | 'accountBanned'
+    | 'accountBanUntil'
   >,
   readiness: VintedLocalReadiness | null,
   checking: boolean,
@@ -64,7 +70,11 @@ export function presentVintedLocalReadiness(
   action: 'check' | 'renew' | 'login' | 'settings' | 'profile';
 } {
   if (account.accountBanned && account.status !== 'disconnected')
-    return { label: 'Bei Vinted gesperrt', tone: 'critical', action: 'settings' };
+    return {
+      label: vintedAccountBanLabel(account.accountBanUntil),
+      tone: 'critical',
+      action: 'settings',
+    };
   if (account.status === 'paused')
     return { label: 'Automatik pausiert', tone: 'caution', action: 'settings' };
   if (account.status === 'blocked')

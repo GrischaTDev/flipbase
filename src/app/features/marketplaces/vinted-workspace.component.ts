@@ -1,3 +1,7 @@
+import {
+  vintedAccountBanNotice,
+  vintedBannedCloudPlaceNotice,
+} from './models/marketplace-presentation';
 import type { VintedWardrobeAccountStatus } from './models/vinted-wardrobe-header';
 import {
   ChangeDetectionStrategy,
@@ -91,6 +95,8 @@ const vintedAccountViewRoutes = new Set([
   host: { class: 'block min-w-0' },
 })
 export class VintedWorkspaceComponent {
+  readonly banNotice = vintedAccountBanNotice;
+  readonly cloudPlaceNotice = vintedBannedCloudPlaceNotice;
   readonly store = inject(MarketplaceAccountStore);
   readonly local = inject(VintedLocalExtensionStore);
   readonly runtime = inject(VintedLocalRuntimeStore);

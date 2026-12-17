@@ -573,7 +573,7 @@ describe('Kompakte Vinted-Konten', () => {
     syncButton(element)?.click();
     expect(local.sync).not.toHaveBeenCalled();
   });
-  it('zeigt den belegten Cloud-Platz und sperrt den Cloudwechsel bei lokal gesperrten Konten', async () => {
+  it('zeigt den belegten Cloud-Platz und sperrt Cloud- und Lokalwechsel gesperrter Konten', async () => {
     const bannedCloud = {
       ...account,
       executionMode: 'cloud' as const,
@@ -594,18 +594,17 @@ describe('Kompakte Vinted-Konten', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const settingsDialog = element.querySelector('[role="dialog"]');
-    expect(settingsDialog?.textContent).toContain('belegt weiterhin einen Cloud-Platz');
+    expect(settingsDialog?.textContent).toContain('Er wird erst frei, wenn du das Konto entfernst');
     expect(settingsDialog?.textContent).not.toContain('Cloud-IP');
 
-    [...element.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
-      .find((button) => button.textContent?.includes('Auf lokale Verbindung umstellen'))
-      ?.click();
+    // Gesperrte Cloud-Konten behalten ihren Cloud-Platz und können nicht auf Lokal wechseln.
+    const localSwitch = [
+      ...element.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    ].find((button) => button.textContent?.includes('Auf lokale Verbindung umstellen'));
+    expect(localSwitch?.disabled).toBe(true);
+    fixture.componentInstance.openLocalSwitch(bannedCloud);
     fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    const switchDialog = element.querySelector('[role="dialog"]');
-    expect(switchDialog?.textContent).toContain('Sperrstatus kannst Du weiter lokal abrufen');
-    expect(switchDialog?.textContent).not.toContain('dieselbe IP weiterverwendet');
+    expect(fixture.componentInstance.localSwitchAccount()).toBeNull();
 
     fixture.destroy();
     accountList.set([{ ...account, executionMode: 'local', accountBanned: true }]);

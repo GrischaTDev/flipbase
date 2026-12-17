@@ -38,7 +38,7 @@ select lives_ok(
 select is((select account_banned from public.marketplace_connections where id='60500000-0000-4000-8000-000000000021'), true, 'account_banned ist aktiv');
 select ok((select account_banned_at is not null from public.marketplace_connections where id='60500000-0000-4000-8000-000000000021'), 'account_banned_at ist gesetzt');
 select is((select status from public.marketplace_connections where id='60500000-0000-4000-8000-000000000021'), 'connected', 'Verbindung bleibt für Chat und Geldbeutel aktiv');
-select ok((select retired_after_ban_at is not null and enabled from public.marketplace_cloud_ips where network_id='iproyal-ban-guard'), 'Zugeordnete Cloud-IP wird markiert, bleibt für das laufende Setup aber nutzbar');
+select ok((select retired_after_ban_at is null and enabled from public.marketplace_cloud_ips where network_id='iproyal-ban-guard'), 'Kontosperre mustert die Cloud-IP nicht aus');
 select ok(public.marketplace_cloud_network_valid('60500000-0000-4000-8000-000000000011','60500000-0000-4000-8000-000000000021'), 'Laufendes Cloud-Setup bleibt für Chat-, Geldbeutel- und Statusabruf gültig');
 
 -- Geldbeutel bleibt speicherbar trotz Sperre.
@@ -76,6 +76,46 @@ select lives_ok(
   'Gesprächsabruf bleibt bei Kontosperre erlaubt'
 );
 
+-- Gesperrte Cloud-Konten behalten ihren Cloud-Platz: kein Wechsel auf Lokal.
+select throws_ok(
+  $$select public.marketplace_approve_local_extension('60500000-0000-4000-8000-000000000011','60500000-0000-4000-8000-000000000021',repeat('a',64),'93053425')$$,
+  '42501',
+  'Gesperrte Cloud-Konten behalten ihren Cloud-Platz',
+  'Gesperrtes Cloud-Konto kann nicht auf Lokal wechseln'
+);
+
+-- Befristete Sperre aus action_restriction: Sperrende gesetzt, Rohsignal in der Codeliste.
+reset role;
+set local role service_role;
+select lives_ok(
+  $$select public.marketplace_account_ban_apply('60500000-0000-4000-8000-000000000021','{"banned":true,"banDate":"2026-12-22T00:00:00.000Z","signal":{"source":"profile","is_account_banned":false,"account_status":0,"action_restriction.action":6,"action_restriction.expiration_date":"2026-12-22"}}'::jsonb,now())$$,
+  'Worker übernimmt eine befristete Sperre mit Rohsignal'
+);
+select lives_ok(
+  $$select public.marketplace_account_ban_apply('60500000-0000-4000-8000-000000000021','{"banned":true,"banDate":"2026-12-22T00:00:00.000Z","signal":{"source":"profile","is_account_banned":false,"account_status":0,"action_restriction.action":6,"action_restriction.expiration_date":"2026-12-22"}}'::jsonb,now())$$,
+  'Wiederholte Beobachtung bleibt gültig'
+);
+select is((select account_ban_until from public.marketplace_connections where id='60500000-0000-4000-8000-000000000021'), '2026-12-22T00:00:00Z'::timestamptz, 'Befristete Sperre speichert ihr Ende');
+select is((select seen_count from public.marketplace_vinted_account_signals where connection_id='60500000-0000-4000-8000-000000000021' and source='profile'), 2, 'Codeliste zählt dieselbe Beobachtung hoch statt sie doppelt zu speichern');
+select is((select signal->>'action_restriction.action' from public.marketplace_vinted_account_signals where connection_id='60500000-0000-4000-8000-000000000021' and source='profile'), '6', 'Codeliste speichert die Einschränkungsart');
+select ok((select retired_after_ban_at is null and enabled from public.marketplace_cloud_ips where network_id='iproyal-ban-guard'), 'Befristete Sperre mustert die Cloud-IP nicht aus');
+select throws_ok(
+  $$select public.marketplace_account_ban_apply('60500000-0000-4000-8000-000000000021','{"banned":true,"banDate":null,"signal":{"source":"profile","nested":{"x":1}}}'::jsonb,now())$$,
+  '22023',
+  null,
+  'Verschachtelte Rohsignale werden abgelehnt'
+);
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"60500000-0000-4000-8000-000000000001","role":"authenticated"}',true);
+select is((select count(*)::int from public.marketplace_vinted_account_signals), 1, 'Betreiber lesen die Codeliste');
+select throws_ok(
+  $$insert into public.marketplace_vinted_account_signals(workspace_id,connection_id,source,signal,signature) values ('60500000-0000-4000-8000-000000000011','60500000-0000-4000-8000-000000000021','profile','{}'::jsonb,repeat('a',32))$$,
+  '42501',
+  null,
+  'Nutzer schreiben nicht in die Codeliste'
+);
+
 -- Entsperrung hebt Sperrmarkierung automatisch wieder auf.
 reset role;
 set local role service_role;
@@ -85,6 +125,7 @@ select lives_ok(
 );
 select is((select account_banned from public.marketplace_connections where id='60500000-0000-4000-8000-000000000021'), false, 'account_banned ist wieder false');
 select is((select account_banned_at from public.marketplace_connections where id='60500000-0000-4000-8000-000000000021'), null::timestamptz, 'account_banned_at ist geleert');
+select is((select account_ban_until from public.marketplace_connections where id='60500000-0000-4000-8000-000000000021'), null::timestamptz, 'account_ban_until ist geleert');
 
 reset role;
 set local role authenticated;
@@ -94,7 +135,7 @@ select ok(
   'Nach Entsperrung ist Veröffentlichung wieder in allowedActions'
 );
 
--- Nach erneuter Sperre und Wechsel auf Lokal wird die IP deaktiviert und nicht neu vergeben.
+-- Nach erneuter Sperre und Wechsel auf Lokal bleibt die freigegebene IP nutzbar (IP-Wechsel zurückgestellt).
 reset role;
 set local role service_role;
 select public.marketplace_account_ban_apply('60500000-0000-4000-8000-000000000021','{"banned":true,"banDate":null}'::jsonb,now());
@@ -123,8 +164,8 @@ select is(
 );
 reset role;
 select ok(
-  (select not enabled and retired_after_ban_at is not null from public.marketplace_cloud_ips where network_id='iproyal-ban-guard'),
-  'Freigegebene Cloud-IP eines gesperrten Kontos wird deaktiviert'
+  (select enabled and retired_after_ban_at is null from public.marketplace_cloud_ips where network_id='iproyal-ban-guard'),
+  'Freigegebene Cloud-IP eines gesperrten Kontos wird nicht ausgemustert'
 );
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"60500000-0000-4000-8000-000000000001","role":"authenticated"}',true);
@@ -133,28 +174,6 @@ select throws_ok(
   '42501',
   null,
   'Gesperrtes lokales Konto darf keinen neuen Cloudwechsel starten'
-);
-select is(
-  public.marketplace_cloud_setup_begin('60500000-0000-4000-8000-000000000011','60500000-0000-4000-8000-000000000022','60500000-0000-4000-8000-000000000094',null)->>'status',
-  'no_capacity',
-  'Zweitkonto erhält niemals die freigegebene IP eines gesperrten Kontos'
-);
-reset role;
--- Selbst bei erneut gesetztem enabled=true verhindert retired_after_ban_at die Wiederverwendung.
-update public.marketplace_cloud_ips set enabled=true where network_id='iproyal-ban-guard';
-set local role service_role;
-select is(
-  public.marketplace_cloud_ip_purchase('inspect','60500000-0000-4000-8000-000000000011','60500000-0000-4000-8000-000000000095','60500000-0000-4000-8000-000000000022',null,'60500000-0000-4000-8000-000000000001',null,null,null)->>'status',
-  'missing',
-  'Nachkaufprüfung zählt eine gesperrte Alt-IP nicht als freie Kapazität'
-);
-reset role;
-set local role authenticated;
-select set_config('request.jwt.claims','{"sub":"60500000-0000-4000-8000-000000000001","role":"authenticated"}',true);
-select is(
-  public.marketplace_cloud_setup_begin('60500000-0000-4000-8000-000000000011','60500000-0000-4000-8000-000000000022','60500000-0000-4000-8000-000000000096',null)->>'status',
-  'no_capacity',
-  'retired_after_ban_at schließt die Alt-IP dauerhaft von Neuvergaben aus'
 );
 
 select * from finish();

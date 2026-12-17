@@ -382,10 +382,7 @@
 }
 @if (cloudHintAccount(); as account) {
   <app-modal-shell title="Cloud-Platz belegt" size="sm" (closed)="showCloudHintFor.set(null)">
-    <p>
-      {{ account.displayName }} belegt weiterhin einen Cloud-Platz. Du kannst das Konto in den
-      Einstellungen auf Lokal umstellen oder entfernen.
-    </p>
+    <p>{{ account.displayName }} {{ cloudPlaceNotice(account.accountBanUntil) }}</p>
     <div modal-footer class="flex justify-end">
       <app-button (clicked)="showCloudHintFor.set(null); openSettings(account)"
         >Einstellungen öffnen</app-button
@@ -448,15 +445,9 @@
       {{ account.displayName }} wird danach wieder über die Erweiterung in Deinem Browserprofil
       ausgeführt. Sobald die lokale Verbindung bestätigt ist, wird die Cloud-Verbindung getrennt.
     </p>
-    @if (account.accountBanned) {
-      <p class="mt-3 text-sm text-fb-text-secondary">
-        Chatverlauf, Geldbeutel und Sperrstatus kannst Du weiter lokal abrufen.
-      </p>
-    } @else {
-      <p class="mt-3 text-sm text-fb-text-secondary">
-        Dein Cloud-Platz wird frei. Dein Abo läuft weiter.
-      </p>
-    }
+    <p class="mt-3 text-sm text-fb-text-secondary">
+      Dein Cloud-Platz wird frei. Dein Abo läuft weiter.
+    </p>
     <div modal-footer class="flex justify-end gap-2">
       <app-button (clicked)="closeLocalSwitch()">Abbrechen</app-button>
       <app-button
@@ -574,8 +565,14 @@
               [disabled]="
                 !accounts.canManage() ||
                 accounts.busy() ||
+                account.accountBanned === true ||
                 account.status === 'paused' ||
                 account.status === 'blocked'
+              "
+              [title]="
+                account.accountBanned
+                  ? 'Gesperrte Konten behalten ihren Cloud-Platz'
+                  : 'Auf lokale Verbindung umstellen'
               "
               (clicked)="openLocalSwitch(account)"
               >Auf lokale Verbindung umstellen</app-button
@@ -585,12 +582,9 @@
       </section>
       @if (account.accountBanned && account.status !== 'disconnected') {
         <app-notice-banner announcement="alert">
-          Dieses Vinted-Konto ist bei Vinted gesperrt. Schreibaktionen und Automatisierungen sind
-          deaktiviert; Chatverlauf und Geldbeutel werden weiter abgerufen. Nach einer Entsperrung
-          wird das Konto beim nächsten Abruf automatisch wieder freigegeben.
+          {{ banNotice(account.accountBanUntil) }}
           @if (account.executionMode === 'cloud') {
-            Das Konto belegt weiterhin einen Cloud-Platz. Du kannst es auf Lokal umstellen oder
-            entfernen.
+            {{ cloudPlaceNotice(account.accountBanUntil) }}
           }
         </app-notice-banner>
       }
