@@ -1,5 +1,19 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-17 - Juna - PR-Checkliste aus wiederkehrenden CI-Fehlern
+
+Ausgewertet wurden alle roten CI-Läufe vom 25.11. bis 17.12.2026 (rund 80 Läufe, 169 fehlgeschlagene Schritte). Die häufigsten Ursachen waren bestehende Browserfälle, die geänderte Texte, Fokus- oder Layoutzustände noch erwarteten. Dazu kamen vergessene Einträge in `.dockerignore` und im Pushpaket, eine nicht registrierte Schemadatei, Rechteänderungen ohne angepasste pgTAP-Tests, ungültige Migrationen und eine strenge Typprüfung im Worker-Bau. Die neue `docs/development/pr-checklist.md` ordnet jeder Art von Änderung die nötigen Nachträge, eine gezielte lokale Prüfung und die Serverschritte zu, die kein Merge erledigt. `AGENTS.md` verweist im Vorabcheck darauf. Reine Dokumentationsänderung; geprüft wurden Format und Lint.
+
+## 2026-12-17 - Juna - Edge Functions mit dem Digest-Release ausrollen
+
+Ein Mitarbeiter bekam bei der Vinted-Markensuche „Vinted-Marken konnten nicht geladen werden“. Das Gateway zeigte für `vinted-brand-search` HTTP 403. Auf dem Server lag die Fassung vom 14.12., die noch Kontoverwaltung statt Vinted-Teamrecht prüfte. Ein Prüfsummenvergleich zeigte weitere veraltete Funktionen (`ai-connection`, `ebay-account`, `team-invite`, `webhook-dispatch`, zwei `_shared`-Dateien). Ursache: Migrationen liefen automatisch, die Edge Functions wurden von Hand übertragen.
+
+Das Release-Abbild enthält jetzt alle Functionquellen ohne Tests samt Prüfsummenliste. `deploy.sh` spiegelt sie nach den Migrationen ordnerweise und lässt `main`, `hello` und unbekannte Serverordner unberührt. Danach prüft es jede Datei per SHA-256 und erzeugt den Funktionsdienst nur bei einer Änderung neu. Abweichungen, ungeprüfte Dateien oder ein Paket mit `main` stoppen den Lauf vor dem Webstart. Ältere Rückfallabbilder ohne Paket lassen die Serverfunktionen unverändert.
+
+Geprüft: Paket- und Docker-Kontexttest unter Windows. Der Deploy-Ablauf lief in WSL mit echtem `rsync` und nachgebildetem Docker in 13 Fällen durch; der gleichwertige Linux-Knotentest läuft in CI. Lesend auf dem Server bestätigt: Compose-Hash des Funktionsdienstes stimmt mit der `.env`-Auswahl überein, das Pushgateway erreicht den Dienst. Für die Wirkung muss `/opt/flipbase/deploy.sh` einmalig mit Betreiberzugang installiert werden.
+
+Nachgetragen: Die Schemadatei `751_team_photo_tryon_templates.sql` aus dem Mittags-PR fehlte in `schema_paths` von `supabase/config.toml`; der Workflowvertrag zur Schemaregistrierung schlug deshalb fehl.
+
 ## 2026-12-17 - Juna - Befristete und dauerhafte Vinted-Sperren erkennen, Codeliste
 
 Die Messung vom selben Tag zeigte zwei Sperrarten: Bei einer befristeten Sperre liefert das Profil `action_restriction` mit `expiration_date` (`is_account_banned` bleibt false). Bei einer dauerhaften Sperre lehnt Vinted die Profilabfrage mit HTTP 403 und `code: 106` ab. Beides erkennt jetzt der Worker, die lokale Erweiterung liest die befristete Sperre ebenfalls (Version 1.14.16).
