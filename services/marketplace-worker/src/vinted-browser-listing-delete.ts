@@ -2,6 +2,12 @@ import { beforeVintedWrite } from './vinted-write-authorization.ts';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { Page } from 'playwright';
 import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
+import { readVintedCsrfToken } from './vinted-browser-messages.ts';
+import {
+  parseVintedWriteRequestShapes,
+  observeVintedDeleteRequests,
+  type VintedWriteRequestShape,
+} from './vinted-write-request-shape.ts';
 
 export async function readVintedListingPresence(
   page: Page,
@@ -48,13 +54,17 @@ export async function readVintedListingPresence(
 export interface VintedListingDeleteResult {
   status: 'confirmed' | 'failed' | 'outcome_unknown';
   step: 'authorize' | 'source' | 'open' | 'confirm' | 'verify';
+  /** Aufbau der Löschanfragen, die Vinteds Seite gesendet hat; ohne Werte. */
+  requestShapes?: VintedWriteRequestShape[];
+  /** Ob direkt über die Schnittstelle oder über die Knöpfe der Seite gelöscht wurde. */
+  via?: 'direct' | 'form';
 }
 export function parseVintedListingDeleteResult(input: unknown): VintedListingDeleteResult {
   if (
     !input ||
     typeof input !== 'object' ||
     Array.isArray(input) ||
-    Object.keys(input).length !== 2 ||
+    Object.keys(input).some((key) => !['status', 'step', 'requestShapes', 'via'].includes(key)) ||
     !('status' in input) ||
     !('step' in input) ||
     typeof input.status !== 'string' ||
@@ -64,7 +74,21 @@ export function parseVintedListingDeleteResult(input: unknown): VintedListingDel
     (input.status === 'confirmed' && input.step !== 'verify')
   )
     throw new Error('Ungültige Löschbestätigung');
-  return input as VintedListingDeleteResult;
+  const result: VintedListingDeleteResult = {
+    status: input.status as VintedListingDeleteResult['status'],
+    step: input.step as VintedListingDeleteResult['step'],
+  };
+  if ('requestShapes' in input) {
+    if (input.status === 'failed' && input.step !== 'verify')
+      throw new Error('Ungültige Löschbestätigung');
+    result.requestShapes = parseVintedWriteRequestShapes(input.requestShapes);
+  }
+  if ('via' in input) {
+    if ((input.via !== 'direct' && input.via !== 'form') || input.status === 'failed')
+      throw new Error('Ungültige Löschbestätigung');
+    result.via = input.via;
+  }
+  return result;
 }
 
 /** Löscht genau einmal über die native Oberfläche; nur ein danach gelesener 404 bestätigt die Entfernung. */
@@ -78,6 +102,16 @@ export async function deleteVintedListing(
   if (page.url() !== 'about:blank') throw new Error('Die Artikelseite ist nicht neu reserviert.');
   let attempted = false;
   let step: VintedListingDeleteResult['step'] = 'authorize';
+  let recorder: ReturnType<typeof observeVintedDeleteRequests> | null = null;
+  let via: VintedListingDeleteResult['via'];
+  const measured = (result: VintedListingDeleteResult): VintedListingDeleteResult => {
+    const requestShapes = recorder?.shapes() ?? [];
+    return {
+      ...result,
+      ...(requestShapes.length ? { requestShapes } : {}),
+      ...(via && result.status !== 'failed' ? { via } : {}),
+    };
+  };
   try {
     if (![itemId, accountId].every((id) => /^[1-9][0-9]{0,31}$/.test(id)))
       return { status: 'failed', step };
@@ -136,21 +170,70 @@ export async function deleteVintedListing(
     const open = root.getByTestId('item-delete-button');
     if ((await open.count()) !== 1 || !(await open.isVisible())) return { status: 'failed', step };
     await check();
-    // Schon der erste Löschknopf kann bei verändertem Anbieteraufbau eine Wirkung haben.
-    await beforeVintedWrite(authorize);
-    attempted = true;
-    await open.click({ timeout: 5_000 });
-    step = 'confirm';
-    const confirm = page
-      .getByTestId('item-delete-modal')
-      .getByTestId('item-delete-confirmation-button');
-    await confirm.waitFor({ state: 'visible', timeout: 5_000 });
-    if ((await confirm.count()) !== 1 || !(await confirm.isEnabled()))
-      return { status: 'outcome_unknown', step };
-    await check();
-    await beforeVintedWrite(authorize);
-    attempted = true;
-    await confirm.click({ timeout: 5_000 });
+    // Die Messung bleibt aktiv, damit eine spätere Änderung an Vinteds Aufruf sichtbar wird.
+    try {
+      recorder = observeVintedDeleteRequests(page);
+    } catch {
+      // Die optionale Messung darf die Aktion nicht verhindern.
+    }
+    const token = await readVintedCsrfToken(page).catch(() => null);
+    let direct: 'deleted' | 'rejected' | 'unclear' | null = null;
+    if (token) {
+      // Derselbe Aufruf wie Vinteds eigener Löschdialog (am 23.11.2026 gemessen:
+      // POST /api/v2/items/<id>/delete ohne Inhalt, Antwort 200).
+      await beforeVintedWrite(authorize);
+      attempted = true;
+      via = 'direct';
+      const status = await page
+        .evaluate(
+          async ({ id, csrf }) => {
+            try {
+              const response = await fetch('/api/v2/items/' + id + '/delete', {
+                method: 'POST',
+                credentials: 'include',
+                cache: 'no-store',
+                headers: { Accept: 'application/json', 'X-CSRF-Token': csrf },
+                signal: AbortSignal.timeout(15_000),
+              });
+              const url = new URL(response.url);
+              return url.origin === 'https://www.vinted.de' &&
+                url.pathname === '/api/v2/items/' + id + '/delete'
+                ? response.status
+                : 0;
+            } catch {
+              return 0;
+            }
+          },
+          { id: itemId, csrf: token },
+        )
+        .catch(() => 0);
+      direct =
+        status >= 200 && status < 300
+          ? 'deleted'
+          : status >= 400 && status < 500
+            ? 'rejected'
+            : 'unclear';
+    }
+    // Nur eine eindeutige Ablehnung erlaubt den Weg über die Knöpfe: Dann wurde nichts gelöscht.
+    // Bei unklarem Ausgang entscheidet allein das Nachlesen, ohne zweiten Löschversuch.
+    if (direct === null || direct === 'rejected') {
+      via = 'form';
+      await check();
+      // Schon der erste Löschknopf kann bei verändertem Anbieteraufbau eine Wirkung haben.
+      await beforeVintedWrite(authorize);
+      attempted = true;
+      await open.click({ timeout: 5_000 });
+      step = 'confirm';
+      const confirm = page
+        .getByTestId('item-delete-modal')
+        .getByTestId('item-delete-confirmation-button');
+      await confirm.waitFor({ state: 'visible', timeout: 5_000 });
+      if ((await confirm.count()) !== 1 || !(await confirm.isEnabled()))
+        return measured({ status: 'outcome_unknown', step });
+      await check();
+      await beforeVintedWrite(authorize);
+      await confirm.click({ timeout: 5_000 });
+    }
     step = 'verify';
     const deadline = Date.now() + timeoutMs;
     do {
@@ -170,16 +253,17 @@ export async function deleteVintedListing(
             url.pathname === '/api/v2/item_upload/items/' + id
           );
         }, itemId);
-        if (removed) return { status: 'confirmed', step };
+        if (removed) return measured({ status: 'confirmed', step });
       } catch {
         // Vinted wechselt nach der Löschung ins eigene Profil. Währenddessen ist noch kein Beleg lesbar.
       }
       await wait(300);
     } while (Date.now() < deadline);
-    return { status: 'outcome_unknown', step };
+    return measured({ status: 'outcome_unknown', step });
   } catch {
-    return { status: attempted ? 'outcome_unknown' : 'failed', step };
+    return attempted ? measured({ status: 'outcome_unknown', step }) : { status: 'failed', step };
   } finally {
+    recorder?.close();
     await page.close();
   }
 }

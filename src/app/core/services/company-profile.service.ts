@@ -90,7 +90,7 @@ export class CompanyProfileService {
   ): Promise<MutationResult<WorkspaceCompanyProfile>> {
     const workspaceId = this.currentEditableWorkspace();
     if (!workspaceId) {
-      return this.localFailure('Kein aktiver Workspace mit geladenen Unternehmensdaten.');
+      return this.localFailure('Kein aktives Konto mit geladenen Unternehmensdaten.');
     }
     if (!this.canEdit()) {
       return this.localFailure('Nur Inhaber und Administratoren dürfen Unternehmensdaten ändern.');
@@ -110,7 +110,7 @@ export class CompanyProfileService {
         );
       }
       if (!this.isCurrentLoad(workspaceId, requestVersion)) {
-        return this.localFailure('Der Workspace wurde während des Speicherns gewechselt.');
+        return this.localFailure('Das Konto wurde während des Speicherns gewechselt.');
       }
 
       const state = this.parseState(data);
@@ -124,15 +124,15 @@ export class CompanyProfileService {
 
   /** Liest frisch, ohne den Bearbeitungszustand der Einstellungen zurückzusetzen. */
   async getDocumentParty(workspaceId: string): Promise<InvoiceParty> {
-    if (!this.isCurrentWorkspace(workspaceId)) throw new Error('Der Workspace wurde gewechselt.');
+    if (!this.isCurrentWorkspace(workspaceId)) throw new Error('Das Konto wurde gewechselt.');
     const { data, error } = await this.supabase.client.rpc('get_workspace_company_settings', {
       p_workspace_id: workspaceId,
     });
     if (error || !data) throw error ?? new Error('Unternehmensdaten konnten nicht geladen werden.');
-    if (!this.isCurrentWorkspace(workspaceId)) throw new Error('Der Workspace wurde gewechselt.');
+    if (!this.isCurrentWorkspace(workspaceId)) throw new Error('Das Konto wurde gewechselt.');
     const state = this.parseState(data);
     if (state.profile.workspaceId !== workspaceId)
-      throw new Error('Die Unternehmensdaten gehören zu einem anderen Workspace.');
+      throw new Error('Die Unternehmensdaten gehören zu einem anderen Konto.');
     return createCompanyDocumentParty(state.profile, state.taxMode);
   }
 
@@ -149,7 +149,7 @@ export class CompanyProfileService {
   async replaceLogo(file: File): Promise<MutationResult<WorkspaceCompanyProfile>> {
     const workspaceId = this.currentEditableWorkspace();
     if (!workspaceId) {
-      return this.localFailure('Kein aktiver Workspace mit geladenen Unternehmensdaten.');
+      return this.localFailure('Kein aktives Konto mit geladenen Unternehmensdaten.');
     }
     if (!this.canEdit()) {
       return this.localFailure(
@@ -186,7 +186,7 @@ export class CompanyProfileService {
       }
 
       if (!this.isCurrentWorkspace(workspaceId) || this.loadedWorkspaceId() !== workspaceId) {
-        return this.localFailure('Der Workspace wurde während des Logo-Uploads gewechselt.');
+        return this.localFailure('Das Konto wurde während des Logo-Uploads gewechselt.');
       }
 
       const state = this.parseState(data);
@@ -202,7 +202,7 @@ export class CompanyProfileService {
   async removeLogo(): Promise<MutationResult<WorkspaceCompanyProfile>> {
     const workspaceId = this.currentEditableWorkspace();
     if (!workspaceId) {
-      return this.localFailure('Kein aktiver Workspace mit geladenen Unternehmensdaten.');
+      return this.localFailure('Kein aktives Konto mit geladenen Unternehmensdaten.');
     }
     if (!this.canEdit()) {
       return this.localFailure(
@@ -222,7 +222,7 @@ export class CompanyProfileService {
         );
       }
       if (!this.isCurrentWorkspace(workspaceId) || this.loadedWorkspaceId() !== workspaceId) {
-        return this.localFailure('Der Workspace wurde während der Logoänderung gewechselt.');
+        return this.localFailure('Das Konto wurde während der Logoänderung gewechselt.');
       }
 
       const state = this.parseState(data);
@@ -272,7 +272,7 @@ export class CompanyProfileService {
   }
 
   private mapProfile(row: Record<string, unknown>): WorkspaceCompanyProfile {
-    const workspaceId = this.requiredString(row['workspace_id'], 'Workspace');
+    const workspaceId = this.requiredString(row['workspace_id'], 'Konto');
     const createdAt = this.requiredString(row['created_at'], 'Anlagezeitpunkt');
     const updatedAt = this.requiredString(row['updated_at'], 'Änderungszeitpunkt');
     const legalForm = row['legal_form'];

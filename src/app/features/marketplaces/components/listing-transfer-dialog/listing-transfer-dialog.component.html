@@ -1,4 +1,9 @@
-<app-modal-shell title="Inserieren" [subtitle]="stepTitle()" size="xl" (closed)="close()">
+<app-modal-shell
+  title="Auch woanders anbieten"
+  [subtitle]="stepTitle()"
+  size="xl"
+  (closed)="close()"
+>
   @if (step() === 'platform') {
     <app-marketplace-platform-picker
       [platforms]="availablePlatforms()"
@@ -9,10 +14,8 @@
     />
   } @else if (step() === 'account') {
     <div class="mx-auto w-full max-w-md space-y-2">
-      <label for="transfer-target" class="block text-sm font-medium text-fb-text-primary"
-        >Konto</label
-      >
       <app-custom-select
+        label="Konto"
         triggerId="transfer-target"
         ariaLabel="Konto"
         [formControl]="target"
@@ -86,10 +89,8 @@
       </section>
       <div class="grid min-w-0 gap-4 sm:grid-cols-2">
         <div>
-          <label for="transfer-price" class="mb-1 block text-sm font-medium text-fb-text-primary"
-            >Preis</label
-          >
           <app-number-input
+            label="Preis"
             id="transfer-price"
             formControlName="price"
             ariaLabel="Preis in Euro"
@@ -121,11 +122,8 @@
           }
         </div>
         <div>
-          <label
-            for="transfer-price-type"
-            class="mb-1 block text-sm font-medium text-fb-text-primary"
-            >Preistyp</label
-          ><app-custom-select
+          <app-custom-select
+            label="Preistyp"
             triggerId="transfer-price-type"
             ariaLabel="Preistyp"
             formControlName="priceType"
@@ -134,10 +132,8 @@
         </div>
       </div>
       <div class="space-y-3">
-        <label for="transfer-shipping-type" class="block text-sm font-medium text-fb-text-primary"
-          >Versand</label
-        >
         <app-custom-select
+          label="Versand"
           triggerId="transfer-shipping-type"
           ariaLabel="Versand"
           formControlName="shippingType"

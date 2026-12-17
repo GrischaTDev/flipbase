@@ -19,6 +19,8 @@ export async function mockMarketplace(
   importedFeedbacks?: readonly Record<string, unknown>[],
   importedOverview?: {
     publicationsTotal: number;
+    profile?: { username: string; bio: string };
+    publicationExternalId?: string;
     publicationAge?: { value: number; unit: 'day'; observedAt: string };
     views?: number | null;
     favorites?: number | null;
@@ -36,6 +38,7 @@ export async function mockMarketplace(
     userId: string;
     preserveExistingSession?: boolean;
     displayName?: string;
+    cancelledCloudSetupConnectionId?: string;
   } = {
     origin: process.env['PWA_TEST_BACKEND_ORIGIN'] ?? 'http://127.0.0.1:54351',
     userId: '25000000-0000-4000-8000-000000000001',
@@ -94,8 +97,27 @@ export async function mockMarketplace(
       const initial = await response.text();
       const stream = new ReadableStream<Uint8Array>({
         start(controller) {
+          let ended = false;
+          const disconnect = () => {
+            if (ended) return;
+            ended = true;
+            controller.error(new Error('Synthetischer mobiler Verbindungsabbruch'));
+          };
           controller.enqueue(new TextEncoder().encode(initial));
-          options?.signal?.addEventListener('abort', () => controller.close(), { once: true });
+          window.addEventListener('marketplace-fixture-presence-disconnect', disconnect, {
+            once: true,
+          });
+          options?.signal?.addEventListener(
+            'abort',
+            () => {
+              window.removeEventListener('marketplace-fixture-presence-disconnect', disconnect);
+              if (!ended) {
+                ended = true;
+                controller.close();
+              }
+            },
+            { once: true },
+          );
         },
       });
       return new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } });
@@ -248,11 +270,65 @@ export async function mockMarketplace(
       version: number;
     }
   >();
+  if (backend.cancelledCloudSetupConnectionId)
+    cloudSetups.set('25000000-0000-4000-8000-000000000041', {
+      connectionId: backend.cancelledCloudSetupConnectionId,
+      state: 'cancelled',
+      sessionId: null,
+      submitted: false,
+      codeSubmitted: false,
+      identityChecks: 0,
+      dialogId: null,
+      version: 3,
+    });
   await page.route('**/marketplace-browser/cloud-setups/**', async (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
     const path = new URL(route.request().url()).pathname;
     if (body['workspaceId'] !== workspaceId) return route.fulfill({ status: 403 });
     if (path.endsWith('/availability')) return route.fulfill({ json: { canSetup: true } });
+    if (path.endsWith('/resume')) {
+      calls.push({ name: 'browser_cloud_setup_resume', body });
+      const account = accounts.find((value) => value.connectionId === body['connectionId']);
+      if (!account || typeof body['requestId'] !== 'string' || Object.keys(body).length !== 3)
+        return route.fulfill({ status: 403 });
+      let existing = [...cloudSetups.entries()]
+        .filter(([, value]) => value.connectionId === account.connectionId)
+        .at(-1);
+      if (!existing || existing[1].state === 'completed')
+        return route.fulfill({ json: { status: 'normal' } });
+      if (existing[1].state === 'cancelled') {
+        const setupId = `25000000-0000-4000-8000-${String(41 + cloudSetups.size).padStart(12, '0')}`;
+        const setup = {
+          ...existing[1],
+          state: 'reserved',
+          sessionId: null,
+          submitted: false,
+          codeSubmitted: false,
+          identityChecks: 0,
+          dialogId: null,
+          version: 1,
+        };
+        cloudSetups.set(setupId, setup);
+        existing = [setupId, setup];
+      }
+      const [setupId, setup] = existing;
+      return route.fulfill({
+        json: {
+          status: 'ready',
+          setup: {
+            workspaceId,
+            connectionId: account.connectionId,
+            setupId,
+            state: setup.state,
+            sessionId: setup.sessionId,
+            startActionId: null,
+            startState: setup.sessionId ? 'running' : 'idle',
+            waitReason: null,
+            version: setup.version,
+          },
+        },
+      });
+    }
     if (path.endsWith('/begin')) {
       calls.push({ name: 'browser_cloud_setup_begin', body });
       if (!browserLogin) return route.fulfill({ json: { status: 'no_capacity' } });
@@ -326,6 +402,7 @@ export async function mockMarketplace(
       });
     }
     if (path.endsWith('/open')) {
+      calls.push({ name: 'browser_cloud_setup_open', body });
       if (body['dialogId'] !== setup.dialogId) return route.fulfill({ status: 409 });
       if (setup.state === 'cancelled' || setup.state === 'cleanup_pending')
         return route.fulfill({ status: 403 });
@@ -336,6 +413,11 @@ export async function mockMarketplace(
     }
     if (path.endsWith('/login')) {
       calls.push({ name: 'browser_login', body });
+      setup.submitted = true;
+      return route.fulfill({ json: { status: 'submitted' } });
+    }
+    if (path.endsWith('/register')) {
+      calls.push({ name: 'browser_register', body });
       setup.submitted = true;
       return route.fulfill({ json: { status: 'submitted' } });
     }
@@ -372,6 +454,7 @@ export async function mockMarketplace(
       return route.fulfill({ json: view() });
     }
     if (path.endsWith('/cancel')) {
+      calls.push({ name: 'browser_cloud_setup_cancel', body });
       if (setup.state !== 'completed') {
         setup.state = 'cancelled';
         setup.sessionId = null;
@@ -472,12 +555,49 @@ export async function mockMarketplace(
     }
   >();
   await page.route(`${backend.origin}/**`, async (route) => {
-    const name = new URL(route.request().url()).pathname.split('/').at(-1) ?? '';
-    const body =
-      route.request().method() === 'POST'
-        ? (route.request().postDataJSON() as Record<string, unknown>)
-        : {};
+    const url = new URL(route.request().url());
+    const name = url.pathname.split('/').at(-1) ?? '';
+    let body: Record<string, unknown> = {};
+    if (route.request().method() === 'POST') {
+      try {
+        body = (route.request().postDataJSON() as Record<string, unknown>) ?? {};
+      } catch {
+        body = {};
+      }
+    }
+    if (url.pathname.includes('/storage/v1/object/sign/vinted-media-library/')) {
+      return route.fulfill({
+        json: { signedURL: `/object/sign/vinted-media-library/${name}?token=test` },
+      });
+    }
+    if (url.pathname.includes('/storage/v1/object/vinted-media-library/')) {
+      return route.fulfill({
+        json: { Id: name, Key: `vinted-media-library/${name}` },
+      });
+    }
     let json: unknown = [];
+    if (name === 'vinted_media_library' && route.request().method() === 'POST') {
+      json = { ...body, created_at: new Date().toISOString() };
+    }
+    if (name === 'vinted_media_folders' && route.request().method() === 'POST') {
+      const now = new Date().toISOString();
+      json = {
+        id: 'folder-test-1',
+        kind: 'custom',
+        ...body,
+        created_at: now,
+        updated_at: now,
+      };
+    }
+    if (name === 'vinted_media_library_usage') {
+      json = {
+        usedBytes: 0,
+        limitBytes: 524_288_000,
+        totalCount: 0,
+        aiCount: 0,
+        uploadCount: 0,
+      };
+    }
     if (name === 'ebay-account' && body['action'] === 'status')
       json = { configured: false, connection: null };
     if (name === 'ebay_reservations_read') json = [];
@@ -491,6 +611,19 @@ export async function mockMarketplace(
       });
     if (name === 'marketplace_read_message_permission')
       json = { executionMode: 'cloud', allowed: false, authorizationVersion: 0 };
+    if (name === 'marketplace_read_conversation_offer')
+      json = {
+        ok: true,
+        workspaceId,
+        connectionId: body['p_connection_id'],
+        conversationId: body['p_conversation_id'],
+        available: false,
+        canSend: false,
+        pending: false,
+        itemId: null,
+        originalPriceCents: null,
+        currency: null,
+      };
     if (name === 'marketplace_read_local_extension') json = { binding: null };
     if (name === 'marketplace_account_actions_read') json = { actions: [] };
     if (name === 'user') json = user;
@@ -513,6 +646,7 @@ export async function mockMarketplace(
           server_time: new Date().toISOString(),
         },
       ];
+    if (name === 'workspace_members') json = [{ workspace_id: workspaceId, role: 'owner' }];
     if (name === 'workspaces')
       json = [
         {
@@ -549,6 +683,14 @@ export async function mockMarketplace(
       json = marketplaceVisibility.get(key);
     }
     if (name === 'marketplace_can_manage') json = true;
+    // Postfach-Zahl der Seitenleiste; Tests mit eigenen Gesprächen überschreiben diese Antwort.
+    if (
+      name === 'marketplace_read_vinted_list' &&
+      body['p_kind'] === 'conversation' &&
+      body['p_filter'] === 'unread'
+    )
+      json = { items: [], total: 0, nextCursor: null, filterCounts: { unread: 0 } };
+    if (name === 'marketplace_read_listing_jobs') json = { items: [] };
     if (name === 'marketplace_read_listing_metric_changes')
       json = {
         workspaceId,
@@ -636,6 +778,11 @@ export async function mockMarketplace(
       ].includes(name)
     )
       json = { ok: true };
+    if (name === 'vinted_cloud_account_capacity')
+      json = {
+        used_slots: accounts.filter((account) => account.executionMode === 'cloud').length,
+        free_slots: browserLogin ? 1 : 0,
+      };
     if (name === 'marketplace_list_connections') json = { canManage: true, connections: accounts };
     if (name === 'marketplace_reorder_connections') {
       const identifiers = body['p_connection_ids'];
@@ -686,6 +833,7 @@ export async function mockMarketplace(
           username: 'testprofil',
           location: 'Deutschland',
           bio: 'Künstliche Daten für den Oberflächentest.',
+          ...(scope.connectionId === accountIds[0] ? importedOverview?.profile : undefined),
           ...(importedFeedbacks ? { feedbacks: importedFeedbacks } : {}),
         },
         publications: {
@@ -693,6 +841,7 @@ export async function mockMarketplace(
             {
               ...scope,
               id: 'publication-1',
+              externalId: importedOverview?.publicationExternalId,
               title: 'Vintage-Schal · Testartikel',
               publicationState: 'active',
               publicationAge: importedOverview?.publicationAge,

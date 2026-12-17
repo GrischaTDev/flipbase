@@ -1,0 +1,18 @@
+@let entry = post();
+@if (admin()) {
+  <app-feedback-score [votes]="entry.votes" />
+} @else {
+  <app-button
+    variant="toggle"
+    [fullWidth]="true"
+    [icon]="icon"
+    size="slim"
+    [ariaPressed]="entry.voted"
+    [ariaLabel]="action() + ' · ' + entry.title + ' · ' + entry.votes + ' Stimmen'"
+    [title]="action()"
+    [loading]="busy()"
+    [disabled]="busy()"
+    (clicked)="vote()"
+    >{{ entry.votes }}</app-button
+  >
+}

@@ -44,7 +44,7 @@ test('an aborted session reload retains its fixed diagnosis in an actual Chromiu
   }
 });
 
-for (const interruptedPath of ['/api/v2/users/current', '/api/v2/inbox']) {
+for (const interruptedPath of ['/api/v2/users/current', '/messaging/main/inbox']) {
   test(`a document reload during ${interruptedPath} preserves the read in the same browser`, async () => {
     const browser = await chromium.launch({ headless: true });
     try {
@@ -85,7 +85,7 @@ for (const interruptedPath of ['/api/v2/users/current', '/api/v2/inbox']) {
         }),
       );
       assert.equal(interruptedReads, 2);
-      assert.equal(snapshot.sourceRequestCount, 5);
+      assert.equal(snapshot.sourceRequestCount, 6); // inklusive Geldbeutel
     } finally {
       await browser.close();
     }

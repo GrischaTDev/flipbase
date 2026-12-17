@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { ExpenseDocument } from '../../../../core/models/expense-document.models';
-import { ExpenseDocumentService } from '../../../../core/services/expense-document.service';
+import { ExpenseDocumentService } from '../../services/expense-document.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 

@@ -228,6 +228,23 @@ describe('ProductMediaEditorComponent', () => {
     expect(component.drafts()[0].file).toBeNull();
   });
 
+  it('lädt eine entfernte Vorlage erst beim Zuschneiden und behält das Original', async () => {
+    const original = saved('first');
+    const read = vi.fn().mockResolvedValue(file);
+    Object.assign(component, { readCropFile: signal(read), preserveOriginal: signal(true) });
+    images.set([original]);
+    TestBed.tick();
+    expect(read).not.toHaveBeenCalled();
+
+    await component.startCrop(original.key);
+
+    expect(read).toHaveBeenCalledExactlyOnceWith(original);
+    expect(component.cropFile()).toBe(file);
+    expect(component.cropImage()).toBe(original);
+    component.closeCrop();
+    expect(component.cropFile()).toBeNull();
+  });
+
   it('blockiert bei disabled jede Änderung einschließlich verspäteter Crop-Ergebnisse', () => {
     images.set([saved('first'), saved('second')]);
     component.startCrop('first');
@@ -323,5 +340,24 @@ describe('ProductMediaEditorComponent', () => {
     expect(component.drafts()[0].originalPreviewUrl).toBe(original.previewUrl);
     expect(component.drafts()[0].crop).toEqual(result.crop);
     expect(component.drafts()[0].file).toBe(result.file);
+  });
+
+  it('verzichtet bei deaktivierten Bilddetails auf den Dialog und bedient Zuschnitt, Löschen und Reihenfolge direkt', () => {
+    Object.assign(component, { canOpenDetails: signal(false) });
+    images.set([saved('first'), saved('second')]);
+    TestBed.tick();
+
+    component.openDetails('first');
+    expect(component.detailsKey()).toBeNull();
+
+    component.move('second', -1);
+    expect(component.drafts().map((image) => image.key)).toEqual(['second', 'first']);
+
+    component.startCrop('second');
+    expect(component.cropKey()).toBe('second');
+    component.closeCrop();
+
+    component.remove('first');
+    expect(component.drafts().map((image) => image.key)).toEqual(['second']);
   });
 });

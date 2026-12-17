@@ -17,7 +17,6 @@ beforeAll(async () => {
 });
 
 describe('TwoColumnLayoutComponent', () => {
-  let component: TwoColumnLayoutComponent;
   let fixture: ComponentFixture<TwoColumnLayoutComponent>;
 
   beforeEach(async () => {
@@ -41,7 +40,6 @@ describe('TwoColumnLayoutComponent', () => {
     });
 
     fixture = TestBed.createComponent(TwoColumnLayoutComponent);
-    component = fixture.componentInstance;
     fixture.detectChanges();
   });
 
@@ -51,10 +49,6 @@ describe('TwoColumnLayoutComponent', () => {
     const metadata = (TwoColumnLayoutComponent as unknown as { ɵcmp: AngularInputMetadata }).ɵcmp;
     metadata.inputs = inputMetadataSnapshot.inputs;
     metadata.declaredInputs = inputMetadataSnapshot.declaredInputs;
-  });
-
-  it('should create successfully', () => {
-    expect(component).toBeTruthy();
   });
 
   it('should apply 2/3 (col-span-8) and 1/3 (col-span-4) default ratio', () => {

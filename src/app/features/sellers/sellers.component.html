@@ -26,7 +26,6 @@
     ariaLabel="Verkäuferliste"
     [searchValue]="search()"
     (searchValueChange)="search.set($event)"
-    searchPlaceholder="Verkäufer durchsuchen …"
     searchAriaLabel="Verkäufer durchsuchen"
     [columns]="tableState().columns"
     [sortOptions]="sellerTableConfig.sortOptions"
@@ -61,7 +60,7 @@
       (valueChange)="typeFilter.set($event ?? 'all')"
     />
     <app-button
-      table-filters
+      table-actions
       variant="ghost"
       size="slim"
       [ariaPressed]="suppliersService.zeigeArchivierte()"
@@ -171,9 +170,13 @@
 </div>
 
 @if (dialogOpen()) {
-  <app-purchase-seller-dialog
-    [seller]="selectedSeller()"
-    (closed)="closeDialog()"
-    (saved)="handleSaved()"
-  />
+  <!-- Der Dialog bringt die große Telefonnummern-Bibliothek mit und lädt erst beim Öffnen. -->
+  @defer (on immediate) {
+    <app-purchase-seller-dialog
+      #sellerDialog
+      [seller]="selectedSeller()"
+      (closed)="closeDialog()"
+      (saved)="handleSaved()"
+    />
+  }
 }

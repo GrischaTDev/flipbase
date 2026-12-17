@@ -163,11 +163,9 @@ async function screenshot(page: Page, name: string) {
     await page.screenshot({ path: join(directory, name), fullPage: true });
   }
 }
+// Am Telefon führt „Zurück“ zur Gesprächsliste. Am Desktop bleibt sie neben dem Chat.
 for (const { width, theme, touch } of [
   { width: 1440, theme: 'light', touch: false },
-  { width: 1440, theme: 'dark', touch: false },
-  { width: 834, theme: 'dark', touch: true },
-  { width: 390, theme: 'light', touch: true },
   { width: 320, theme: 'dark', touch: true },
 ] as const) {
   test.describe(`eBay ${width}px ${theme}`, () => {

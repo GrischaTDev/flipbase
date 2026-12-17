@@ -9,13 +9,10 @@ import { TextFieldComponent } from '../../../../shared/components/text-field/tex
 import { NumberInputComponent } from '../../../../shared/components/number-input/number-input.component';
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
-import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import { AuthService } from '../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedNegotiationApiService } from '../../services/vinted-negotiation-api.service';
-import { VintedMessagingApiService } from '../../services/vinted-messaging-api.service';
-import { VintedLocalExtensionStore } from '../../services/vinted-local-extension.store';
 import { createDefaultNegotiationConfig } from '../../models/vinted-negotiation';
 import { VintedNegotiationComponent } from './vinted-negotiation.component';
 const account = signal({
@@ -26,7 +23,8 @@ const account = signal({
 });
 const workspace = signal({ id: 'workspace', archived_at: null });
 const settings = {
-  ...account(),
+  workspaceId: 'workspace',
+  legacy: false,
   enabled: false,
   active: false,
   version: 2,
@@ -49,7 +47,6 @@ beforeAll(async () => {
       { type: NumberInputComponent, name: 'number-input' },
       { type: CustomCheckboxComponent, name: 'custom-checkbox' },
       { type: CustomSelectComponent, name: 'custom-select' },
-      { type: NoticeBannerComponent, name: 'notice-banner' },
     ].map(({ type, name }) => ({
       type,
       path: `src/app/shared/components/${name}/${name}.component.ts`,
@@ -88,28 +85,6 @@ beforeEach(() => {
       { provide: AuthService, useValue: { currentUser: signal({ id: 'user' }) } },
       { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
       { provide: VintedNegotiationApiService, useValue: api },
-      {
-        provide: VintedMessagingApiService,
-        useValue: {
-          readPermission: vi
-            .fn()
-            .mockResolvedValue({ executionMode: 'cloud', allowed: false, authorizationVersion: 0 }),
-          approveCloud: vi
-            .fn()
-            .mockResolvedValue({ executionMode: 'cloud', allowed: true, authorizationVersion: 1 }),
-        },
-      },
-      {
-        provide: VintedLocalExtensionStore,
-        useValue: {
-          binding: signal({ messagesSend: false }),
-          loadConnection: vi.fn(),
-          messagesAllowed: vi.fn(() => false),
-          approveInbox: vi.fn(),
-          approveSend: vi.fn().mockResolvedValue(true),
-          error: signal(null),
-        },
-      },
     ],
   });
 });
@@ -120,76 +95,19 @@ describe('Verhandlungseinstellungen', () => {
       set: { template: '', templateUrl: undefined, imports: [] },
     });
   });
-  it('erteilt die Cloudversandfreigabe beim Speichern einer aktivierten Verhandlung', async () => {
-    const component = TestBed.createComponent(VintedNegotiationComponent).componentInstance;
-    await settle();
-    const messaging = TestBed.inject(VintedMessagingApiService);
-    expect(messaging.approveCloud).not.toHaveBeenCalled();
-    component.form.controls.enabled.setValue(true);
-    await component.save();
-    expect(messaging.approveCloud).toHaveBeenCalledWith(expect.objectContaining(account()), '123');
-    expect(api.save).toHaveBeenCalledWith(settings, true, expect.anything());
-    expect(component.saved()).toBe(true);
-  });
-  it('erteilt die lokale Versandfreigabe auch für unabhängig aktivierte Kaufnachrichten', async () => {
-    account.set({ ...account(), executionMode: 'local' });
+  it('speichert Verhandlung und unabhängige Kaufnachrichten je Arbeitsbereich', async () => {
     const component = TestBed.createComponent(VintedNegotiationComponent).componentInstance;
     await settle();
     component.form.controls.purchaseEnabled.setValue(true);
     await component.save();
-    const local = TestBed.inject(VintedLocalExtensionStore);
-    expect(local.loadConnection).toHaveBeenCalledOnce();
-    expect(local.approveInbox).toHaveBeenCalledOnce();
-    expect(local.approveSend).toHaveBeenCalledOnce();
-    expect(api.save).toHaveBeenCalledWith(
+    expect(api.read).toHaveBeenCalledExactlyOnceWith('workspace');
+    expect(api.save).toHaveBeenCalledExactlyOnceWith(
       settings,
       false,
       expect.objectContaining({ purchaseEnabled: true }),
     );
   });
-  it('schaltet keine Verhandlung nach abgelehnter Versandfreigabe ein', async () => {
-    const component = TestBed.createComponent(VintedNegotiationComponent).componentInstance;
-    await settle();
-    vi.mocked(TestBed.inject(VintedMessagingApiService).approveCloud).mockResolvedValue({
-      executionMode: 'cloud',
-      allowed: false,
-      authorizationVersion: 1,
-    });
-    component.form.controls.enabled.setValue(true);
-    await component.save();
-    expect(api.save).not.toHaveBeenCalled();
-    expect(component.error()).toContain('Nachrichtenfreigabe');
-  });
-  it('schaltet keine Kaufnachrichten nach fehlgeschlagener lokaler Freigabe ein', async () => {
-    account.set({ ...account(), executionMode: 'local' });
-    const component = TestBed.createComponent(VintedNegotiationComponent).componentInstance;
-    await settle();
-    vi.mocked(TestBed.inject(VintedLocalExtensionStore).approveSend).mockResolvedValue(false);
-    component.form.controls.purchaseEnabled.setValue(true);
-    await component.save();
-    expect(api.save).not.toHaveBeenCalled();
-    expect(component.error()).toContain('Nachrichtenfreigabe');
-  });
-  it('verwirft eine Versandfreigabe nach geändertem Vinted-Konto vor dem Speichern', async () => {
-    const component = TestBed.createComponent(VintedNegotiationComponent).componentInstance;
-    await settle();
-    const messaging = TestBed.inject(VintedMessagingApiService);
-    let finish: (permission: Awaited<ReturnType<typeof messaging.approveCloud>>) => void = () =>
-      undefined;
-    vi.mocked(messaging.approveCloud).mockReturnValue(
-      new Promise((resolve) => {
-        finish = resolve;
-      }),
-    );
-    component.form.controls.enabled.setValue(true);
-    const saving = component.save();
-    await settle();
-    expect(messaging.approveCloud).toHaveBeenCalledOnce();
-    account.set({ ...account(), externalAccountId: '456' });
-    finish({ executionMode: 'cloud', allowed: true, authorizationVersion: 1 });
-    await saving;
-    expect(api.save).not.toHaveBeenCalled();
-  });
+
   it('bewahrt beim manuellen Verlaufabruf dirty Felder, Struktur, Konflikt und Einstellungsrevision', async () => {
     const component = TestBed.createComponent(VintedNegotiationComponent).componentInstance;
     await settle();
@@ -318,7 +236,7 @@ describe('Verhandlungseinstellungen', () => {
       },
     });
   });
-  it('verwirft eine verspätete Antwort nach Konto- oder Workspacewechsel', async () => {
+  it('hält die Regeln bei Kontowechsel und verwirft veraltete Antworten beim Arbeitsbereichwechsel', async () => {
     let resolve: (response: typeof settings) => void = () => undefined;
     api.read.mockImplementationOnce(
       () =>
@@ -329,17 +247,19 @@ describe('Verhandlungseinstellungen', () => {
     const component = TestBed.createComponent(VintedNegotiationComponent).componentInstance;
     await settle();
     account.update((current) => ({ ...current, connectionId: 'other' }));
-    api.read.mockResolvedValue({ ...settings, connectionId: 'other' });
+    await settle();
+    expect(api.read).toHaveBeenCalledExactlyOnceWith('workspace');
+    const next = { ...settings, workspaceId: 'foreign', version: 5 };
+    api.read.mockResolvedValueOnce(next);
+    workspace.set({ id: 'foreign', archived_at: null });
     await settle();
     resolve(settings);
     await settle();
-    expect(component.settings()?.connectionId).toBe('other');
-    workspace.set({ id: 'foreign', archived_at: null });
-    await settle();
-    expect(component.settings()).toBeNull();
+    expect(component.settings()).toBe(next);
     await component.save();
     expect(api.save).not.toHaveBeenCalled();
   });
+
   it('sperrt doppelte Speicherung, meldet Konflikte und behält Formwerte', async () => {
     const component = TestBed.createComponent(VintedNegotiationComponent).componentInstance;
     await settle();
@@ -373,6 +293,7 @@ describe('Gerenderter Verhandlungsverlauf', () => {
         {
           id: 'job',
           action: 'counter',
+          accountName: 'Konto A',
           state,
           errorCode: 'timeout',
           createdAt: '2026-10-09T10:00:00Z',
@@ -382,13 +303,21 @@ describe('Gerenderter Verhandlungsverlauf', () => {
     const fixture = TestBed.createComponent(VintedNegotiationComponent);
     fixture.detectChanges();
     await settle();
+    fixture.componentInstance.selectTab('history');
     fixture.detectChanges();
     const element: HTMLElement = fixture.nativeElement;
+    const tab = element.querySelector<HTMLElement>('#negotiation-tab-history');
+    expect(tab?.textContent).toContain('1');
+    element.querySelector<HTMLTableRowElement>('tbody tr')?.click();
+    fixture.detectChanges();
+    expect(element.querySelector('#negotiation-event-job')?.getAttribute('id')).toBe(
+      'negotiation-event-job',
+    );
     return element.textContent?.replace(/\s+/g, ' ');
   }
   it('bewahrt bei unbekanntem Ausgang mit Fehlercode die Unsicherheit statt Nichtausführung zu behaupten', async () => {
     const text = await renderResult('outcome_unknown');
-    expect(text).toContain('Ausgang unklar');
+    expect(text).toContain('Unklar');
     expect(text).toContain('Die Ausführung konnte nicht bestätigt werden.');
     expect(text).toContain('wiederhole die Aktion nicht ungeprüft');
     expect(text).not.toContain('Diese Aktion konnte nicht ausgeführt werden.');
@@ -396,7 +325,7 @@ describe('Gerenderter Verhandlungsverlauf', () => {
   });
   it('zeigt beim endgültigen Scheitern mit Fehlercode den sicheren Fehlerhinweis', async () => {
     const text = await renderResult('failed');
-    expect(text).toContain('Fehlgeschlagen');
+    expect(text).toContain('Fehler');
     expect(text).toContain('Diese Aktion konnte nicht ausgeführt werden.');
     expect(text).not.toContain('Die Ausführung konnte nicht bestätigt werden.');
     expect(api.save).not.toHaveBeenCalled();

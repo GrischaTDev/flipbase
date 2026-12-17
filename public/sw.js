@@ -77,17 +77,73 @@ async function announce(type, details = {}) {
   const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   for (const client of clients) client.postMessage({ type, buildId: BUILD_ID, ...details });
 }
+// Mehrere Dateien gleichzeitig laden, ohne mobile Verbindungen zu überlasten.
+const INSTALL_CONCURRENCY = 6;
+async function forEachLimited(items, limit, task) {
+  let next = 0;
+  let failure;
+  const run = async () => {
+    while (!failure && next < items.length) {
+      const item = items[next++];
+      try {
+        await task(item);
+      } catch (error) {
+        failure ??= error;
+      }
+    }
+  };
+  // Erst nach dem Ende aller laufenden Aufgaben scheitern, damit kein später
+  // Schreibvorgang den bereits verworfenen unfertigen Bau neu anlegt.
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
+  if (failure) throw failure;
+}
+/** Unveränderte Dateien früherer eigener Bauten, nach Pfad und Prüfsumme. */
+async function previousBuildFiles() {
+  const files = new Map();
+  for (const name of await caches.keys()) {
+    if (name === CACHE_NAME || !/^flipbase-app-[a-f0-9]{64}$/.test(name)) continue;
+    try {
+      const cache = await caches.open(name);
+      const listing = await cache.match('/pwa-assets.json');
+      if (!listing) continue;
+      const previous = validateInventory(await listing.json(), name.slice(CACHE_PREFIX.length));
+      for (const asset of previous.assets) {
+        const key = `${asset.url}|${asset.sha256}`;
+        if (!files.has(key)) files.set(key, []);
+        files.get(key).push(cache);
+      }
+    } catch {
+      /* Eine beschädigte alte Dateiliste liefert keine übernehmbaren Bytes. */
+    }
+  }
+  return files;
+}
+async function reusedFile(asset, previousFiles) {
+  for (const cache of previousFiles.get(`${asset.url}|${asset.sha256}`) ?? []) {
+    try {
+      const response = await cache.match(asset.url);
+      // Auch übernommene Bytes werden gegen die neue Dateiliste geprüft.
+      if (response && (await digest(response)) === asset.sha256) return response;
+    } catch {
+      /* Dann wird die Datei regulär aus dem Netz geladen. */
+    }
+  }
+  return null;
+}
 async function installBuild() {
   try {
     const current = await fetchInventory();
     const cache = await caches.open(CACHE_NAME);
+    const previousFiles = await previousBuildFiles();
     // Ein Fehler entfernt ausschließlich diesen unfertigen neuen Bau.
-    for (const asset of current.inventory.assets) {
+    await forEachLimited(current.inventory.assets, INSTALL_CONCURRENCY, async (asset) => {
+      const reused = await reusedFile(asset, previousFiles);
+      if (reused) return cache.put(asset.url, reused);
       const response = await fetch(asset.url, { cache: 'no-store' });
       if (!response.ok || (await digest(response)) !== asset.sha256)
         throw new Error(`App-Datei fehlt oder passt nicht: ${asset.url}`);
       await cache.put(asset.url, response);
-    }
+    });
     await cache.put('/pwa-assets.json', current.response);
     inventoryPromise = Promise.resolve(current.inventory);
     assetsReady = true;
@@ -190,9 +246,11 @@ async function reportAssets(client) {
     const manifest = await inventoryForBuild(build);
     const cache = await caches.open(`${CACHE_PREFIX}${build}`);
     ready = true;
+    // Nur das Vorhandensein prüfen: Dateien werden beim Speichern und bei jeder
+    // Auslieferung gegen ihre Prüfsumme geprüft und bei Abweichung repariert.
+    // Eine erneute Prüfsumme aller Dateien bei jedem Start kostet mobil spürbar Zeit.
     for (const asset of manifest.assets) {
-      const response = await cache.match(asset.url);
-      if (!response || (await digest(response)) !== asset.sha256) {
+      if (!(await cache.match(asset.url))) {
         ready = false;
         break;
       }
@@ -467,16 +525,16 @@ self.addEventListener('message', (event) => {
     );
 });
 
+const pushIdentifier = (value) =>
+  typeof value === 'string' &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 function validatedPush(candidate) {
-  const uuid = (value) =>
-    typeof value === 'string' &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
   if (
     !candidate ||
     typeof candidate !== 'object' ||
     candidate.version !== 1 ||
-    !uuid(candidate.eventId) ||
-    !uuid(candidate.workspaceId) ||
+    !pushIdentifier(candidate.eventId) ||
+    !pushIdentifier(candidate.workspaceId) ||
     typeof candidate.title !== 'string' ||
     candidate.title.length > 80 ||
     typeof candidate.body !== 'string' ||
@@ -495,20 +553,20 @@ function validatedPush(candidate) {
     (target.kind === 'store_orders' && candidate.category === 'order' && count === 1) ||
     (target.kind === 'vinted_message' &&
       candidate.category === 'message' &&
-      uuid(target.connectionId) &&
-      uuid(target.conversationId) &&
+      pushIdentifier(target.connectionId) &&
+      pushIdentifier(target.conversationId) &&
       count === 3) ||
     (target.kind === 'ebay_orders' &&
       candidate.category === 'order' &&
-      uuid(target.connectionId) &&
+      pushIdentifier(target.connectionId) &&
       count === 2) ||
     (target.kind === 'vinted_favorites' &&
       candidate.category === 'favorite' &&
-      uuid(target.connectionId) &&
+      pushIdentifier(target.connectionId) &&
       count === 2) ||
     (target.kind === 'connection' &&
       candidate.category === 'connection' &&
-      uuid(target.connectionId) &&
+      pushIdentifier(target.connectionId) &&
       count === 2);
   return valid ? candidate : null;
 }
@@ -537,6 +595,119 @@ const vintedMessageNotificationTitles = new Set([
   'Artikel nicht verfügbar',
   'Status bei Vinted aktualisiert',
 ]);
+// Bei einem Adresswechsel kann der Browser den Worker auch ohne geöffnetes Fenster wecken.
+const PUSH_SETTINGS_URL = __PWA_PUSH_SETTINGS_URL_JSON__;
+const PUSH_RENEWAL_SYNC = 'flipbase-push-renewal';
+
+async function pushRenewalStore(mode, operation) {
+  const db = await new Promise((resolve, reject) => {
+    const open = indexedDB.open('flipbase-push-renewal', 1);
+    open.onupgradeneeded = () =>
+      open.result.createObjectStore('pending', { keyPath: 'oldEndpointHash' });
+    open.onsuccess = () => resolve(open.result);
+    open.onerror = () => reject(open.error);
+  });
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction('pending', mode);
+      const request = operation(tx.objectStore('pending'));
+      tx.oncomplete = () => resolve(request.result);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+async function pushEndpointHash(endpoint) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(endpoint));
+  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function renewBrowserPush(previous, replacement) {
+  if (self.Notification.permission !== 'granted') return;
+  const manager = self.registration.pushManager;
+  // Während des Wechsels kann getSubscription() noch das alte Abo liefern.
+  // Bei einer späteren Hintergrundsynchronisierung zählt das dann aktuelle Abo.
+  const subscription =
+    replacement ??
+    (await manager.getSubscription()) ??
+    (await manager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: previous.applicationServerKey,
+    }));
+  const { endpoint, keys } = subscription.toJSON();
+  // Eine Bestätigung der alten Adresse würde den noch offenen Wechsel verwerfen.
+  if (
+    !replacement &&
+    previous.endpointChanged &&
+    (await pushEndpointHash(endpoint)) === previous.oldEndpointHash
+  )
+    throw new Error('Das neue Push-Abo ist noch nicht verfügbar.');
+  const response = await fetch(PUSH_SETTINGS_URL, {
+    method: 'POST',
+    credentials: 'omit',
+    redirect: 'error',
+    signal: AbortSignal.timeout(10000),
+    headers: { 'Content-Type': 'application/json', Authorization: 'PushSubscription' },
+    body: JSON.stringify({
+      oldEndpointHash: previous.oldEndpointHash,
+      oldAuth: previous.oldAuth,
+      subscription: { endpoint, auth: keys.auth, p256dh: keys.p256dh },
+    }),
+  });
+  if (!response.ok) throw new Error('Das Push-Abo konnte nicht erneuert werden.');
+  const result = await response.json();
+  if (result.deviceId !== null && !pushIdentifier(result.deviceId))
+    throw new Error('Ungültige Gerätebestätigung.');
+}
+
+async function flushPushRenewals(replacement) {
+  const pending = await pushRenewalStore('readonly', (store) => store.getAll());
+  for (const previous of pending) {
+    await renewBrowserPush(previous, replacement);
+    await pushRenewalStore('readwrite', (store) => store.delete(previous.oldEndpointHash));
+  }
+}
+
+self.addEventListener('pushsubscriptionchange', (event) => {
+  const old = event.oldSubscription;
+  if (!old || self.Notification.permission !== 'granted') return;
+  event.waitUntil(
+    self.navigator.locks.request('flipbase-push-device', async () => {
+      const previous = {
+        oldEndpointHash: await pushEndpointHash(old.endpoint),
+        endpointChanged: !!event.newSubscription && event.newSubscription.endpoint !== old.endpoint,
+        oldAuth: old.toJSON().keys.auth,
+        applicationServerKey: old.options.applicationServerKey,
+      };
+      await pushRenewalStore('readwrite', (store) => store.put(previous));
+      try {
+        await flushPushRenewals(event.newSubscription);
+      } catch {
+        try {
+          if (self.registration.sync) {
+            await self.registration.sync.register(PUSH_RENEWAL_SYNC);
+            return;
+          }
+        } catch {
+          // Auch bei vorhandener API kann der Browser die Registrierung verweigern.
+        }
+        // Kurze Netzunterbrechung noch innerhalb desselben Ereignisses überbrücken.
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        await flushPushRenewals(event.newSubscription);
+      }
+    }),
+  );
+});
+
+self.addEventListener('sync', (event) => {
+  if (event.tag === PUSH_RENEWAL_SYNC)
+    event.waitUntil(
+      self.navigator.locks.request('flipbase-push-device', () => flushPushRenewals()),
+    );
+});
+
 self.addEventListener('push', (event) =>
   event.waitUntil(
     (async () => {

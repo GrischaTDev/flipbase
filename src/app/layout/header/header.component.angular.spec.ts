@@ -1,7 +1,13 @@
+import { CommunityApiService } from '../../features/community/community-api.service';
 import { EbaySaleActivityStore } from '../../features/sales/services/ebay-sale-activity.store';
 import '@angular/compiler';
+import { AccountCreditUsageService } from '../../features/subscriptions/account-credit-usage.service';
 import { signal, ɵresolveComponentResources } from '@angular/core';
-import { ActionStatusIndicatorComponent } from '../../shared/components/action-status-indicator/action-status-indicator.component';
+import { ActionStatusIndicatorComponent } from '../../features/marketplaces/components/action-status-indicator/action-status-indicator.component';
+import { ActionStatusThumbnailComponent } from '../../features/marketplaces/components/action-status-thumbnail/action-status-thumbnail.component';
+import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
+import { SegmentedTabsComponent } from '../../shared/components/segmented-tabs/segmented-tabs.component';
+import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
 import { prepareMarketplaceRendering } from '../../../../e2e/support/marketplace-rendering';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -10,10 +16,11 @@ import { firstValueFrom } from 'rxjs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { TRANSLATIONS_DE, TRANSLATIONS_EN } from '../../core/i18n/translations';
+import { TRANSLATIONS_DE } from '../../core/i18n/translations';
+import { TRANSLATIONS_EN } from '../../core/i18n/translations-en';
 import { PageLayoutService } from '../../core/services/page-layout.service';
 import { AuthService } from '../../core/services/auth.service';
-import { AppDisplayPreferencesService } from '../../core/services/app-display-preferences.service';
+import { ProfileAvatarService } from '../../core/services/profile-avatar.service';
 import { PlatformOperatorService } from '../../core/services/platform-operator.service';
 import { PwaService } from '../../core/services/pwa.service';
 import { SyncStatusService } from '../../core/services/sync-status.service';
@@ -51,6 +58,7 @@ const favoriteNotification: AppNotification = {
 };
 
 describe('HeaderComponent', () => {
+  const unreadDirectCount = signal(0);
   let restoreBindings: (() => void) | undefined;
   beforeAll(async () => {
     const resources: Readonly<Record<string, string>> = {
@@ -77,7 +85,13 @@ describe('HeaderComponent', () => {
       './loading-indicator.component.html':
         'src/app/shared/components/loading-indicator/loading-indicator.component.html',
       './action-status-indicator.component.html':
-        'src/app/shared/components/action-status-indicator/action-status-indicator.component.html',
+        'src/app/features/marketplaces/components/action-status-indicator/action-status-indicator.component.html',
+      './action-status-thumbnail.component.html':
+        'src/app/features/marketplaces/components/action-status-thumbnail/action-status-thumbnail.component.html',
+      './product-thumbnail.component.html':
+        'src/app/shared/components/product-thumbnail/product-thumbnail.component.html',
+      './segmented-tabs.component.html':
+        'src/app/shared/components/segmented-tabs/segmented-tabs.component.html',
       './notice-banner.component.html':
         'src/app/shared/components/notice-banner/notice-banner.component.html',
       './modal-shell.component.html':
@@ -86,6 +100,8 @@ describe('HeaderComponent', () => {
         'src/app/shared/components/modal-shell/modal-shell.component.scss',
       './button.component.html': 'src/app/shared/components/button/button.component.html',
       './header.component.html': 'src/app/layout/header/header.component.html',
+      './team-access.component.html':
+        'src/app/features/platform-admin/team/team-access.component.html',
       './badge.component.html': 'src/app/shared/components/badge/badge.component.html',
       './badge.component.scss': 'src/app/shared/components/badge/badge.component.scss',
     };
@@ -110,23 +126,36 @@ describe('HeaderComponent', () => {
     unreadFeedback = feedback.length,
     messages: AppNotification[] = [],
     unreadMessages = messages.length,
+    withTeam = false,
   ) {
+    unreadDirectCount.set(0);
     await TestBed.configureTestingModule({
       imports: [HeaderComponent],
       providers: [
         {
-          provide: AppDisplayPreferencesService,
-          useValue: { workspaceSwitcherEnabled: signal(true) },
+          provide: CommunityApiService,
+          useValue: {
+            teamAccess: signal(false),
+            invited: signal(false),
+            unreadDirectCount,
+            notifications: signal([]),
+            unreadCount: signal(0),
+            reload: vi.fn(),
+            markAllAsRead: vi.fn(),
+            clearNotifications: vi.fn(),
+          },
         },
         {
           provide: VintedActionOverviewHeaderStore,
           useValue: {
             enabled: signal(false),
+            menuState: signal('hidden'),
             context: signal(null),
             count: signal(0),
             hasRunning: signal(false),
             groups: signal([]),
             listings: signal([]),
+            actionHistoryCutoff: signal(0),
             loading: signal(false),
             error: signal(null),
             refresh: vi.fn(),
@@ -163,6 +192,10 @@ describe('HeaderComponent', () => {
         provideRouter([]),
         provideTranslateService({ lang: 'de' }),
         {
+          provide: ProfileAvatarService,
+          useValue: { avatarUrl: signal<string | null>(null) },
+        },
+        {
           provide: AuthService,
           useValue: {
             currentUser: signal({ id: 'owner' }),
@@ -175,8 +208,33 @@ describe('HeaderComponent', () => {
           provide: WorkspaceService,
           useValue: {
             currentWorkspace: signal({ id: 'workspace-1', name: 'Flipbase' }),
-            workspaces: signal([]),
-            switchWorkspace: vi.fn(),
+            accounts: signal(
+              withTeam
+                ? [
+                    { workspace_id: 'workspace-1', member_role: 'owner' },
+                    { workspace_id: 'workspace-2', member_role: 'member', owner_name: 'Anna' },
+                  ]
+                : [],
+            ),
+            selectAccount: vi.fn(),
+            listTeamNotifications: vi.fn(async () =>
+              withTeam
+                ? [
+                    {
+                      id: 73,
+                      workspace_id: 'workspace-2',
+                      category: 'listings',
+                      title: 'Inserat fehlgeschlagen',
+                      marketplace: 'vinted',
+                      created_at: '2026-12-11T09:00:00Z',
+                      read: false,
+                    },
+                  ]
+                : [],
+            ),
+            markTeamNotifications: vi.fn(),
+            currentRole: signal('owner'),
+            listInvitations: vi.fn(async () => []),
           },
         },
         {
@@ -226,6 +284,7 @@ describe('HeaderComponent', () => {
         { provide: ConfirmDialogService, useValue: { zeigeHinweis: vi.fn() } },
         { provide: ThemeService, useValue: { isDark: signal(false), toggleTheme: vi.fn() } },
         { provide: PwaService, useValue: { isOnline: signal(true) } },
+        { provide: AccountCreditUsageService, useValue: { load: vi.fn() } },
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
         { provide: SyncStatusService, useValue: { istZentralGemeldet: vi.fn(() => false) } },
         {
@@ -245,11 +304,89 @@ describe('HeaderComponent', () => {
     return fixture;
   }
 
+  it('zeigt ein gespeichertes Profilbild und reagiert ohne Neuladen auf Änderungen', async () => {
+    const fixture = await renderHeader();
+    const avatars = TestBed.inject(ProfileAvatarService);
+    const element = fixture.nativeElement as HTMLElement;
+    avatars.avatarUrl.set('blob:saved-profile');
+    fixture.detectChanges();
+    expect(
+      element.querySelector<HTMLImageElement>('[aria-controls="header-user-menu"] img')?.src,
+    ).toBe('blob:saved-profile');
+
+    avatars.avatarUrl.set(null);
+    fixture.detectChanges();
+    expect(element.querySelector('[aria-controls="header-user-menu"] img')).toBeNull();
+    expect(element.querySelector('[aria-controls="header-user-menu"]')?.textContent).toContain('D');
+  });
+
+  it('trennt persönliche Teamhinweise und wechselt für das Inserat ins zugehörige Konto', async () => {
+    const fixture = await renderHeader([], 0, [generalNotification], [], 0, [], 0, true);
+    const header = fixture.componentInstance;
+    await fixture.whenStable();
+    header.notificationAccount.set('workspace-2');
+    fixture.detectChanges();
+    expect(header.notifications()).toHaveLength(1);
+    expect(header.notifications()[0].accountName).toContain('Anna');
+    await header.oeffneBenachrichtigung(header.notifications()[0]);
+    const workspace = TestBed.inject(WorkspaceService);
+    expect(workspace.markTeamNotifications).toHaveBeenCalledWith([73]);
+    expect(workspace.selectAccount).toHaveBeenCalledWith(
+      'workspace-2',
+      '/marketplaces/vinted/listings',
+    );
+  });
+
+  it('färbt nur den Verbrauch an den beiden Kontingentgrenzen ein', async () => {
+    const fixture = await renderHeader();
+    const load = vi.mocked(TestBed.inject(AccountCreditUsageService).load);
+    const element = fixture.nativeElement as HTMLElement;
+    const toggle = element.querySelector<HTMLButtonElement>('[aria-controls="header-user-menu"]')!;
+    const cases = [
+      { used: 499, limit: 1000, total: 'von 1.000', tone: null },
+      { used: 500, limit: 1000, total: 'von 1.000', tone: 'text-fb-warning' },
+      { used: 899, limit: 1000, total: 'von 1.000', tone: 'text-fb-warning' },
+      { used: 900, limit: 1000, total: 'von 1.000', tone: 'text-fb-critical' },
+      { used: 1025, limit: null, total: '/ ∞', tone: null },
+    ];
+    expect(load).not.toHaveBeenCalled();
+    for (const { used, limit, total, tone } of cases) {
+      load.mockResolvedValueOnce({ used, limit });
+      toggle.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const value = element.querySelector<HTMLElement>('[data-credit-used]')!;
+      expect(value.textContent?.trim()).toBe(used.toLocaleString('de'));
+      expect(value.parentElement?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+        used.toLocaleString('de') + ' ' + total,
+      );
+      expect(value.classList.contains('text-fb-warning')).toBe(tone === 'text-fb-warning');
+      expect(value.classList.contains('text-fb-critical')).toBe(tone === 'text-fb-critical');
+      expect(element.querySelector('[data-header-action="language"]')).not.toBeNull();
+      toggle.click();
+      fixture.detectChanges();
+    }
+    expect(load).toHaveBeenCalledTimes(cases.length);
+  });
+
   it('zeigt Fehler auch bei ausgeschalteter Aktionsübersicht am roten Badge und nur im Menü', async () => {
     restoreBindings = await prepareMarketplaceRendering([
       {
         type: ActionStatusIndicatorComponent,
-        path: 'src/app/shared/components/action-status-indicator/action-status-indicator.component.ts',
+        path: 'src/app/features/marketplaces/components/action-status-indicator/action-status-indicator.component.ts',
+      },
+      {
+        type: ActionStatusThumbnailComponent,
+        path: 'src/app/features/marketplaces/components/action-status-thumbnail/action-status-thumbnail.component.ts',
+      },
+      {
+        type: SegmentedTabsComponent,
+        path: 'src/app/shared/components/segmented-tabs/segmented-tabs.component.ts',
+      },
+      {
+        type: ModalShellComponent,
+        path: 'src/app/shared/components/modal-shell/modal-shell.component.ts',
       },
     ]);
     const fixture = await renderHeader();
@@ -284,54 +421,108 @@ describe('HeaderComponent', () => {
     fixture.detectChanges();
     expect(element.querySelector('[data-action-overview-error]')).toBeNull();
   });
-  it('blendet nur die Workspace-Auswahl aus und schließt ein zuvor geöffnetes Menü', async () => {
+
+  it('bietet bei einer blockierten Preisänderung direkt die Nachprüfung der vorherigen Aktion an', async () => {
+    restoreBindings = await prepareMarketplaceRendering([
+      {
+        type: ActionStatusIndicatorComponent,
+        path: 'src/app/features/marketplaces/components/action-status-indicator/action-status-indicator.component.ts',
+      },
+      {
+        type: ActionStatusThumbnailComponent,
+        path: 'src/app/features/marketplaces/components/action-status-thumbnail/action-status-thumbnail.component.ts',
+      },
+      {
+        type: SegmentedTabsComponent,
+        path: 'src/app/shared/components/segmented-tabs/segmented-tabs.component.ts',
+      },
+      {
+        type: ModalShellComponent,
+        path: 'src/app/shared/components/modal-shell/modal-shell.component.ts',
+      },
+    ]);
     const fixture = await renderHeader();
     const element = fixture.nativeElement as HTMLElement;
-    const enabled = TestBed.inject(AppDisplayPreferencesService)
-      .workspaceSwitcherEnabled as ReturnType<typeof signal<boolean>>;
-    // Ohne Sperre gibt es keinen Tooltip; früher stand dort der Text "null".
-    expect(
-      element.querySelector('[aria-controls="header-workspace-menu"]')?.hasAttribute('title'),
-    ).toBe(false);
-    element.querySelector<HTMLButtonElement>('[aria-controls="header-workspace-menu"]')?.click();
+    const accountActions = TestBed.inject(VintedAccountActionStore) as unknown as {
+      entries: ReturnType<typeof signal<unknown[]>>;
+      count: ReturnType<typeof signal<number>>;
+      hasFailure: ReturnType<typeof signal<boolean>>;
+      reconcile: ReturnType<typeof vi.fn>;
+    };
+    const blockerAction = {
+      id: '11111111-1111-4111-8111-111111111111',
+      workspaceId: 'workspace-1',
+      connectionId: '22222222-2222-4222-8222-222222222222',
+      requestId: '33333333-3333-4333-8333-333333333333',
+      entryId: '44444444-4444-4444-8444-444444444444',
+      title: 'Cloudmonster 45',
+      imageUrl: null,
+      kind: 'price_save',
+      state: 'outcome_unknown',
+      version: 2,
+      waitReason: null,
+      errorCode: 'provider_unconfirmed',
+      result: null,
+      blockedByActionId: null,
+      historyPurged: false,
+      resultExpired: false,
+      createdAt: '2026-11-20T10:00:00.000Z',
+      updatedAt: '2026-11-20T10:01:00.000Z',
+      startedAt: '2026-11-20T10:00:05.000Z',
+      finishedAt: '2026-11-20T10:01:00.000Z',
+    };
+    const waitingAction = {
+      ...blockerAction,
+      id: '55555555-5555-4555-8555-555555555555',
+      requestId: '66666666-6666-4666-8666-666666666666',
+      state: 'queued',
+      version: 1,
+      waitReason: 'dependency_unresolved',
+      errorCode: null,
+      blockedByActionId: blockerAction.id,
+      createdAt: '2026-11-20T10:40:00.000Z',
+      updatedAt: '2026-11-20T10:40:00.000Z',
+      startedAt: null,
+      finishedAt: null,
+    };
+    accountActions.entries.set([
+      { action: waitingAction, accountName: 'Hauptkonto' },
+      { action: blockerAction, accountName: 'Hauptkonto' },
+    ]);
+    accountActions.count.set(1);
+    accountActions.hasFailure.set(true);
     fixture.detectChanges();
-    expect(element.querySelector('#header-workspace-menu')).not.toBeNull();
-    enabled.set(false);
+
+    element.querySelector<HTMLButtonElement>('[data-action-overview-trigger] button')!.click();
     fixture.detectChanges();
-    expect(element.querySelector('[aria-controls="header-workspace-menu"]')).toBeNull();
-    expect(element.querySelector('#header-workspace-menu')).toBeNull();
-    expect(element.querySelector('[aria-controls="header-notification-menu"]')).not.toBeNull();
-    enabled.set(true);
-    fixture.detectChanges();
-    expect(element.querySelector('[aria-controls="header-workspace-menu"]')).not.toBeNull();
-    expect(element.querySelector('#header-workspace-menu')).toBeNull();
+
+    const waitingCard = element.querySelector(`[data-account-action-id="${waitingAction.id}"]`);
+    expect(waitingCard?.textContent).toContain('Vorherige Änderung muss geprüft werden');
+    const reconcileButton = [...(waitingCard?.querySelectorAll('button') ?? [])].find((button) =>
+      button.textContent?.includes('Vorherige Änderung nachprüfen'),
+    );
+    expect(reconcileButton).toBeDefined();
+    reconcileButton!.click();
+    expect(accountActions.reconcile).toHaveBeenCalledWith(blockerAction);
   });
-  it('bietet drei Layoutbreiten mit sofortiger Auswahl und eindeutigem Zustand an', async () => {
+  it('bietet zwei Layoutbreiten mit sofortiger Auswahl und eindeutigem Zustand an', async () => {
     const fixture = await renderHeader();
+    const widescreenAvailable = signal(true);
+    Object.assign(fixture.componentInstance, { widescreenAvailable });
     const element = fixture.nativeElement as HTMLElement;
     element.querySelector<HTMLButtonElement>('button[aria-controls="header-user-menu"]')!.click();
     fixture.detectChanges();
-    const buttons = [...element.querySelectorAll<HTMLButtonElement>('[data-page-width]')];
-    expect(buttons.map((button) => button.textContent?.trim())).toEqual([
-      'Schmal',
-      'Mittel',
-      'Volle Breite',
-    ]);
-    expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual([
-      'false',
-      'true',
-      'false',
-    ]);
-    buttons[0].click();
+    const buttons = [
+      ...element.querySelectorAll<HTMLButtonElement>('[data-header-action="layout"] button'),
+    ];
+    expect(buttons.map((button) => button.textContent?.trim())).toEqual(['Normal', 'Volle Breite']);
+    expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    buttons[1].click();
     fixture.detectChanges();
-    expect(TestBed.inject(PageLayoutService).width()).toBe('narrow');
-    expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual([
-      'true',
-      'false',
-      'false',
-    ]);
+    expect(TestBed.inject(PageLayoutService).width()).toBe('full');
+    expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
     const widescreen = element.querySelector<HTMLButtonElement>(
-      '[data-header-action="widescreen"]',
+      '[data-header-action="widescreen"] button',
     )!;
     expect([widescreen.textContent?.trim(), widescreen.getAttribute('aria-pressed')]).toEqual([
       'Widescreen-Modus',
@@ -344,9 +535,15 @@ describe('HeaderComponent', () => {
     expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual([
       'false',
       'false',
-      'false',
     ]);
-    buttons[0].click();
+    widescreenAvailable.set(false);
+    fixture.detectChanges();
+    expect(element.querySelector('[data-header-action="widescreen"]')).toBeNull();
+    expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+    expect(TestBed.inject(PageLayoutService).widescreen()).toBe(true);
+    widescreenAvailable.set(true);
+    fixture.detectChanges();
+    buttons[1].click();
     fixture.detectChanges();
     expect(TestBed.inject(PageLayoutService).widescreen()).toBe(false);
     expect(element.querySelector('#header-user-menu')).not.toBeNull();
@@ -361,11 +558,9 @@ describe('HeaderComponent', () => {
     };
     const fixture = await renderHeader([], 0, [], [], 0, [incoming], 67);
     const element = fixture.nativeElement as HTMLElement;
-    const bell = element.querySelector<HTMLButtonElement>(
-      'button[aria-controls="header-notification-menu"]',
-    );
-    expect(bell?.textContent).toContain('67');
-    bell?.click();
+    const bellArea = element.querySelector('[data-notification-bell]');
+    expect(bellArea?.textContent).toContain('67');
+    bellArea?.querySelector('button')?.click();
     fixture.detectChanges();
     expect(
       element
@@ -410,10 +605,9 @@ describe('HeaderComponent', () => {
   it('zeigt beide Meldungsströme chronologisch und zählt alle ungelesenen Favoriten', async () => {
     const fixture = await renderHeader([favoriteNotification], 70);
     const element = fixture.nativeElement as HTMLElement;
-    const bell = element.querySelector<HTMLButtonElement>(
-      'button[aria-controls="header-notification-menu"]',
-    )!;
-    expect(bell.textContent).toContain('71');
+    const bellArea = element.querySelector('[data-notification-bell]')!;
+    expect(bellArea.textContent).toContain('71');
+    const bell = bellArea.querySelector('button')!;
     bell.click();
     fixture.detectChanges();
     const items = [
@@ -450,11 +644,54 @@ describe('HeaderComponent', () => {
     ];
     expect(items).toHaveLength(50);
     expect(items[0].textContent).toContain('Favoriten 52');
-    expect(
-      element.querySelector('button[aria-controls="header-notification-menu"]')?.textContent,
-    ).toContain('54');
+    expect(element.querySelector('[data-notification-bell]')?.textContent).toContain('54');
   });
 
+  it('zeigt das Artikelbild statt des Vinted-Logos in einer Favoritenmeldung', async () => {
+    restoreBindings = await prepareMarketplaceRendering([
+      {
+        type: ProductThumbnailComponent,
+        path: 'src/app/shared/components/product-thumbnail/product-thumbnail.component.ts',
+      },
+    ]);
+    const url = 'https://images.vinted.net/schal.jpg';
+    const fixture = await renderHeader([{ ...favoriteNotification, thumbnailUrl: url }], 1);
+    const element = fixture.nativeElement as HTMLElement;
+    element
+      .querySelector<HTMLButtonElement>('button[aria-controls="header-notification-menu"]')!
+      .click();
+    fixture.detectChanges();
+    const row = element.querySelector(
+      '#header-notification-menu a[href="/marketplaces/vinted/listings"]',
+    );
+    expect(row?.querySelector('img')?.getAttribute('src')).toBe(url);
+    expect(row?.querySelector('img[alt="Vinted"]')).toBeNull();
+  });
+  it('öffnet eine genaue Favoritenmeldung ohne Chat im Flipbase-Entwurf statt auf vinted.de', async () => {
+    const link =
+      '/marketplaces/vinted/messages?connectionId=account-a&favoriteId=a43bc2e8-f2d5-4f2d-97d7-e0c82166d3a7';
+    const fixture = await renderHeader(
+      [
+        {
+          ...favoriteNotification,
+          id: 'marketplace:native:a43bc2e8-f2d5-4f2d-97d7-e0c82166d3a7',
+          link,
+        },
+      ],
+      1,
+    );
+    const element = fixture.nativeElement as HTMLElement;
+    element
+      .querySelector<HTMLButtonElement>('button[aria-controls="header-notification-menu"]')!
+      .click();
+    fixture.detectChanges();
+    const row = element.querySelector<HTMLAnchorElement>(
+      '#header-notification-menu a[href^="/marketplaces/vinted/messages"]',
+    );
+    expect(row?.getAttribute('href')).toBe(link);
+    expect(row?.getAttribute('target')).toBeNull();
+    expect(element.querySelector('#header-notification-menu a[href*="vinted.de"]')).toBeNull();
+  });
   it('entfernt gesperrte Favoriten aus der Glocke und lässt allgemeine Meldungen sichtbar', async () => {
     const fixture = await renderHeader([favoriteNotification], 1);
     const element = fixture.nativeElement as HTMLElement;
@@ -481,20 +718,13 @@ describe('HeaderComponent', () => {
     expect(
       element.querySelector('#header-notification-menu [role="status"]')?.textContent,
     ).toContain('Favoritenmeldungen konnten nicht geladen werden.');
-    expect(
-      element
-        .querySelector('button[aria-controls="header-notification-menu"]')
-        ?.textContent?.trim(),
-    ).toBe('1');
+    expect(element.querySelector('[data-notification-bell]')?.textContent?.trim()).toBe('1');
   });
 
   it('erlaubt eine wachsende Kopfhoehe und gleich grosse Bedienelemente', async () => {
     const fixture = await renderHeader();
     const element = fixture.nativeElement as HTMLElement;
     const header = element.querySelector('header');
-    const workspaceButton = element.querySelector<HTMLButtonElement>(
-      'button[aria-controls="header-workspace-menu"]',
-    );
     const notificationButton = element.querySelector<HTMLButtonElement>(
       'button[aria-controls="header-notification-menu"]',
     );
@@ -505,7 +735,6 @@ describe('HeaderComponent', () => {
     expect(header?.classList).toContain('min-h-14');
     expect(header?.classList).not.toContain('h-14');
     expect(header?.classList).toContain('flex-wrap');
-    expect(workspaceButton?.classList).toContain('h-9');
     expect(notificationButton?.classList).toContain('h-9');
     expect(notificationButton?.classList).toContain('w-9');
     expect(userButton?.classList).toContain('h-9');
@@ -585,7 +814,7 @@ describe('HeaderComponent', () => {
     expect(userBtn?.textContent).toContain('D');
     expect(userBtn?.textContent).toContain('▾');
 
-    const avatar = userBtn?.querySelector('.bg-\\[\\#fcc601\\]');
+    const avatar = userBtn?.querySelector('.bg-fb-brand-strong');
     expect(avatar).not.toBeNull();
   });
 
@@ -601,16 +830,15 @@ describe('HeaderComponent', () => {
     expect(userMenu?.textContent).not.toContain('Design');
     expect(userMenu?.textContent).not.toContain('Erscheinungsbild');
 
-    const themeButton = element.querySelector<HTMLButtonElement>('[data-header-action="theme"]');
-    const bellContainer = element.querySelector(
-      '[aria-controls="header-notification-menu"]',
-    )?.parentElement;
+    const themeAction = element.querySelector('[data-header-action="theme"]');
+    const themeButton = themeAction?.querySelector('button');
+    const bellContainer = element.querySelector('[data-notification-bell]')?.parentElement;
     const profileContainer = element.querySelector(
       '[aria-controls="header-user-menu"]',
     )?.parentElement;
     expect(themeButton?.getAttribute('aria-label')).toBe('Dunkles Design aktivieren');
-    expect(bellContainer?.nextElementSibling).toBe(themeButton);
-    expect(themeButton?.nextElementSibling).toBe(profileContainer);
+    expect(bellContainer?.nextElementSibling).toBe(themeAction);
+    expect(themeAction?.nextElementSibling).toBe(profileContainer);
     expect(userMenu?.querySelector('[data-header-action="theme"]')).toBeNull();
     themeButton?.click();
     expect(TestBed.inject(ThemeService).toggleTheme).toHaveBeenCalledOnce();
@@ -623,9 +851,11 @@ describe('HeaderComponent', () => {
     expect(languageButtons?.[1]?.textContent?.trim()).toBe('EN');
   });
 
-  it('zeigt Betreibern neben der Aktionsübersicht einen Knopf zur Administration', async () => {
+  it('zeigt für alle den Community-Link und zählt nur ungelesene Privatnachrichten', async () => {
     const plain = await renderHeader();
-    expect((plain.nativeElement as HTMLElement).querySelector('[data-admin-area-link]')).toBeNull();
+    const root = plain.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-community-link] a')?.getAttribute('href')).toBe('/community');
+    expect(root.querySelector('[data-unread-direct]')).toBeNull();
     TestBed.resetTestingModule();
 
     TestBed.overrideProvider(PlatformOperatorService, {
@@ -633,13 +863,13 @@ describe('HeaderComponent', () => {
     });
     const fixture = await renderHeader();
     const element = fixture.nativeElement as HTMLElement;
-    const adminButton = element.querySelector('[data-admin-area-link]');
-    const link = adminButton?.querySelector('a');
-
-    expect(link?.getAttribute('href')).toBe('/admin');
-    expect(link?.getAttribute('aria-label')).toBe('Administration öffnen');
-    expect(element.querySelector('app-vinted-action-overview-menu')?.nextElementSibling).toBe(
-      adminButton,
-    );
+    expect(element.querySelector('a[href="/admin"]')).toBeNull();
+    const link = element.querySelector('[data-community-link] a');
+    expect(link?.getAttribute('href')).toBe('/community');
+    unreadDirectCount.set(52);
+    fixture.detectChanges();
+    expect(element.querySelector('[data-unread-direct]')?.textContent?.trim()).toBe('52');
+    expect(link?.getAttribute('aria-label')).toContain('52 ungelesene Privatnachrichten');
+    expect(fixture.componentInstance.unreadCount()).toBe(0);
   });
 });

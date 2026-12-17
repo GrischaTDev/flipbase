@@ -1,23 +1,19 @@
 <section class="space-y-4">
-  <app-page-header
-    title="Bewerbungen"
-    [icon]="adminIcon"
-    subtitle="Bewerbungen um einen Beta-Zugang verwalten und Entscheidungen dokumentieren."
-  />
+  <h2 class="sr-only">Bewerbungen</h2>
 
   @if (applications().length > 0 && error(); as meldung) {
-    <p
-      class="rounded-lg border border-fb-critical-border bg-fb-critical-surface p-3 text-sm text-fb-critical"
+    <div
+      class="fixed inset-x-4 bottom-20 z-50 mx-auto flex max-w-lg items-center justify-between gap-2 rounded-lg border border-fb-critical-border bg-fb-critical-surface p-3 text-sm text-fb-critical shadow-lg"
       role="alert"
     >
-      {{ meldung }}
-    </p>
+      <span>{{ meldung }}</span>
+      <app-button size="slim" variant="plain" (clicked)="error.set(null)">Schließen</app-button>
+    </div>
   }
 
   <app-data-table
     ariaLabel="Beta-Bewerbungen"
     [searchValue]="searchQuery()"
-    searchPlaceholder="Suchen und filtern …"
     searchAriaLabel="Bewerbungen durchsuchen"
     [columns]="tablePrefs().columns"
     [sortOptions]="betaTableConfig.sortOptions"
@@ -26,6 +22,9 @@
     [loading]="loading()"
     [errorMessage]="applications().length === 0 ? error() : null"
     [hasRows]="filteredApplications().length > 0"
+    [totalItems]="filteredApplications().length"
+    [pageSize]="pageSize"
+    [(page)]="page"
     loadingText="Bewerbungen werden geladen …"
     [emptyTitle]="
       applications().length === 0
@@ -39,23 +38,18 @@
     (sortChanged)="onSortChanged($event)"
     (viewResetRequested)="resetView()"
   >
-    <div
+    <app-custom-select
       table-view
-      class="flex items-center gap-1 overflow-x-auto"
-      role="group"
-      aria-label="Bewerbungsstatus filtern"
+      variant="toolbar"
+      widthClass="w-auto"
+      ariaLabel="Bewerbungsstatus filtern"
+      [options]="betaStatusFilters"
+      [value]="statusFilter()"
+      (valueChange)="statusFilter.set($event ?? 'all')"
+    />
+    <app-button table-error-action class="mt-3" [disabled]="loading()" (clicked)="load()"
+      >Erneut laden</app-button
     >
-      @for (filter of betaStatusFilters; track filter.value) {
-        <app-button
-          size="slim"
-          [variant]="statusFilter() === filter.value ? 'secondary' : 'ghost'"
-          [ariaPressed]="statusFilter() === filter.value"
-          (clicked)="statusFilter.set(filter.value)"
-        >
-          {{ filter.label }}
-        </app-button>
-      }
-    </div>
 
     <div table-content class="overflow-x-auto">
       <table data-beta-applications-table class="linear-table min-w-[900px]">
@@ -113,7 +107,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (application of filteredApplications(); track application.id) {
+          @for (application of visibleApplications(); track application.id) {
             @let bewerberName = applicantName(application);
             <tr class="transition hover:bg-fb-surface-hover">
               @for (column of orderedVisibleColumns(); track column.id) {

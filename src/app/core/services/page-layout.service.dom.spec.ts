@@ -10,9 +10,6 @@ describe('PageLayoutService', () => {
 
   it('speichert die Auswahl und stellt sie beim nächsten Start wieder her', () => {
     const layout = new PageLayoutService();
-    layout.setWidth('narrow');
-    expect(layout.width()).toBe('narrow');
-    expect(new PageLayoutService().width()).toBe('narrow');
     layout.setWidth('full');
     expect(new PageLayoutService().width()).toBe('full');
     layout.setWidth('medium');
@@ -25,13 +22,13 @@ describe('PageLayoutService', () => {
     expect(layout.widescreen()).toBe(false);
     layout.setWidescreen(true);
     expect(new PageLayoutService().widescreen()).toBe(true);
-    layout.setWidth('narrow');
+    layout.setWidth('full');
     expect(layout.widescreen()).toBe(false);
     expect(new PageLayoutService().widescreen()).toBe(false);
   });
 
-  it('verwirft unbekannte gespeicherte Werte', () => {
-    localStorage.setItem('flipbase_page_width', 'invalid');
+  it.each(['invalid', 'narrow'])('fällt für %s auf Normal zurück', (stored) => {
+    localStorage.setItem('flipbase_page_width', stored);
     expect(new PageLayoutService().width()).toBe('medium');
   });
 
@@ -44,15 +41,14 @@ describe('PageLayoutService', () => {
     });
     const layout = new PageLayoutService();
     expect(layout.width()).toBe('medium');
-    layout.setWidth('narrow');
-    expect(layout.width()).toBe('narrow');
+    layout.setWidth('full');
+    expect(layout.width()).toBe('full');
   });
 });
 
 describe('pageContentMaxWidth', () => {
   it.each([
-    ['narrow', '64rem'],
-    ['medium', '80rem'],
+    ['medium', '88rem'],
     ['full', null],
   ] as const)('wendet %s unabhängig von der Seite an', (width, expected) => {
     expect(pageContentMaxWidth(width)).toBe(expected);

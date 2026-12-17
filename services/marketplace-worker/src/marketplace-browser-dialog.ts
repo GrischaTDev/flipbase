@@ -1,7 +1,8 @@
 import type { ServerResponse } from 'node:http';
-import type {
-  BrowserSessionScope,
-  MarketplaceBrowserSessionBroker,
+import {
+  MarketplaceBrowserSessionEndedError,
+  type BrowserSessionScope,
+  type MarketplaceBrowserSessionBroker,
 } from './marketplace-browser-session-broker.ts';
 import {
   actionUuid,
@@ -10,8 +11,14 @@ import {
   type SupabaseMarketplaceAccountActionStore,
 } from './supabase-marketplace-account-action-store.ts';
 
+/** Feste Ziele, die eine sichtbare Kontositzung nach dem Öffnen anzeigen darf. Keine freien Adressen. */
+export type BrowserDialogTarget = 'wallet_payout' | 'username_change';
+export function isBrowserDialogTarget(value: unknown): value is BrowserDialogTarget {
+  return value === 'wallet_payout' || value === 'username_change';
+}
 interface DialogPresence {
   scope: BrowserSessionScope;
+  target?: BrowserDialogTarget;
   dialogId: string;
   response: ServerResponse;
   connected: boolean;
@@ -23,7 +30,7 @@ interface DialogOptions {
   profiles: { prepare(scope: BrowserSessionScope): Promise<void> };
   broker: Pick<
     MarketplaceBrowserSessionBroker,
-    'open' | 'close' | 'discardUnstartedAction' | 'handoffAccountSession'
+    'open' | 'close' | 'discardUnstartedAction' | 'handoffAccountSession' | 'run'
   >;
   wake(): void;
 }
@@ -79,7 +86,7 @@ export class MarketplaceBrowserDialog {
       response,
       connected: true,
       ...(previous?.dialogId === dialogId && previous.scope.userId === scope.userId
-        ? { sessionId: previous.sessionId }
+        ? { sessionId: previous.sessionId, target: previous.target }
         : {}),
     };
     this.presences.set(key, presence);
@@ -135,11 +142,20 @@ export class MarketplaceBrowserDialog {
     }, 10_000);
     presence.heartbeat.unref();
   }
-  requestOpen(scope: BrowserSessionScope, dialogId: string): Promise<unknown> {
+  requestOpen(
+    scope: BrowserSessionScope,
+    dialogId: string,
+    target?: BrowserDialogTarget,
+  ): Promise<unknown> {
     return this.exclusive(this.key(scope), async () => {
       const presence = this.presences.get(this.key(scope));
       if (!presence || !this.present(presence, scope, actionUuid(dialogId)))
         throw new Error('Der Anmeldedialog ist nicht verbunden.');
+      if (target !== undefined && !isBrowserDialogTarget(target))
+        throw new Error('Unbekanntes Ziel der Kontositzung');
+      // Das Ziel gilt nur für diesen verbundenen Dialog und gelangt nie in den gespeicherten Auftrag.
+      if (target) presence.target = target;
+      else delete presence.target;
       await this.options.profiles.prepare(scope);
       if (!this.present(presence, scope, dialogId))
         throw new Error('Der Anmeldedialog wurde geschlossen.');
@@ -170,6 +186,24 @@ export class MarketplaceBrowserDialog {
           await actions.finish(claim.scope, 'failed', null, 'dialog_closed');
           return;
         }
+        if (presence.target === 'username_change') {
+          const accountId = claim.target.accountId;
+          if (!accountId) throw new Error('Vinted-Konto fehlt');
+          await broker.run(claim.scope, opened, async (browser) => {
+            if (!browser.openUsernameChange) throw new Error('Vinted-Namensdialog nicht verfügbar');
+            await browser.openUsernameChange(accountId);
+          });
+        }
+        if (presence.target === 'wallet_payout')
+          // Scheitert nur der Seitenwechsel, bleibt die geöffnete Sitzung auf der Vinted-Startseite nutzbar.
+          await broker.run(claim.scope, opened, (browser) =>
+            (browser.openWalletPayout?.() ?? Promise.resolve()).catch(() => undefined),
+          );
+        if (!this.present(presence, claim.scope, dialogId)) {
+          await broker.close(claim.scope, opened);
+          await actions.finish(claim.scope, 'failed', null, 'dialog_closed');
+          return;
+        }
         await broker.handoffAccountSession(
           claim.scope,
           opened,
@@ -178,25 +212,22 @@ export class MarketplaceBrowserDialog {
         );
         handedOff = true;
         presence.sessionId = opened;
-        if (!this.present(presence, claim.scope, dialogId)) {
-          await broker.close(presence.scope, opened);
-          await actions.finish(claim.scope, 'failed', null, 'dialog_closed');
-          return;
-        }
         finishAttempted = true;
         await actions.finish(claim.scope, 'succeeded', { id: opened });
         if (!this.present(presence, claim.scope, dialogId))
           await broker.close(presence.scope, opened);
-      } catch {
-        if (opened) await broker.close(handedOff ? presence.scope : claim.scope, opened);
-        else if (!opened) await broker.discardUnstartedAction(claim.scope);
+      } catch (error) {
+        if (!opened) await broker.discardUnstartedAction(claim.scope);
+        else if (!(error instanceof MarketplaceBrowserSessionEndedError && error.isSessionClosed))
+          await broker.close(handedOff ? presence.scope : claim.scope, opened);
         if (finishAttempted) {
           const current = actionRecord(
             actionRecord(await actions.read(presence.scope, claim.actionId)).action,
           );
-          if (current.id !== claim.actionId) throw new Error('Anmeldeabschluss nicht bestätigt');
+          if (current.id !== claim.actionId)
+            throw new Error('Anmeldeabschluss nicht bestätigt', { cause: error });
           if (current.state === 'succeeded' && actionRecord(current.result).id !== opened)
-            throw new Error('Anmeldeabschluss nicht bestätigt');
+            throw new Error('Anmeldeabschluss nicht bestätigt', { cause: error });
           if (current.state !== 'running') return;
         }
         await actions.finish(claim.scope, 'failed', null, 'browser_unavailable');

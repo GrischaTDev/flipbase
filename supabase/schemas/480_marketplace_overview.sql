@@ -50,7 +50,7 @@ declare v_row public.marketplace_user_settings;
 begin
   if (select auth.uid()) is null or not public.is_workspace_member(p_workspace_id)
     or not exists (select 1 from public.workspaces w where w.id = p_workspace_id and w.archived_at is null)
-    then raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode = '42501';
+    then raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501';
   end if;
   if p_only_if_absent is null then raise exception 'Ungültige Auswahl.' using errcode = '22023'; end if;
   if p_only_if_absent then

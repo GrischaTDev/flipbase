@@ -9,6 +9,12 @@ import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import type { AccountScope, MarketplaceConnection } from '../models/marketplace.models';
 import {
+  parseVintedAccountListPage,
+  vintedAccountEntryKey,
+  type VintedAccountListPage,
+  type VintedAccountListRequest,
+} from '../models/vinted-account-list';
+import {
   parseVintedListingStatistics,
   type VintedListingStatistics,
   type VintedStatisticsPeriod,
@@ -37,12 +43,20 @@ import {
 interface RpcResult {
   data: unknown;
   error: { code?: string } | null;
+  status?: number;
+}
+export interface VintedConversationItemTarget {
+  readonly kind: 'publication' | 'sale';
+  readonly id: string;
 }
 export class MarketplaceApiError extends Error {
-  constructor(readonly code: 'forbidden' | 'unavailable' | 'request_failed' | 'account_limit') {
+  constructor(
+    readonly code: 'forbidden' | 'unavailable' | 'request_failed' | 'account_limit',
+    readonly response?: { readonly code?: string; readonly status?: number },
+  ) {
     super(
       code === 'account_limit'
-        ? 'Du kannst höchstens zehn Vinted-Konten pro Workspace hinzufügen.'
+        ? 'Du kannst höchstens zehn Vinted-Konten pro Flipbase-Konto hinzufügen.'
         : code === 'forbidden'
           ? 'Du hast keinen Verwaltungszugriff auf diese Marktplatzkonten.'
           : code === 'unavailable'
@@ -62,6 +76,7 @@ function dataOf(result: RpcResult): unknown {
           : code === 'PGRST202' || code === '42883'
             ? 'unavailable'
             : 'request_failed',
+      { code, status: result.status },
     );
   }
   return result.data;
@@ -82,6 +97,7 @@ export class MarketplaceApiService {
     scope: AccountScope,
     onImport: (lastSyncedAt: string) => void,
     onReconnect: () => void,
+    onFavoriteConversationReady?: (conversationId: string) => void,
   ): () => void {
     const channel = this.client
       .channel(`workspace:${scope.workspaceId}:marketplace_account:${scope.connectionId}`, {
@@ -98,6 +114,21 @@ export class MarketplaceApiService {
         )
           onImport(data['lastSyncedAt']);
       })
+      .on(
+        'broadcast',
+        { event: 'favorite_conversation_ready' },
+        ({ payload }: { payload: unknown }) => {
+          if (!payload || typeof payload !== 'object') return;
+          const data = payload as Record<string, unknown>;
+          if (
+            data['workspaceId'] === scope.workspaceId &&
+            data['connectionId'] === scope.connectionId &&
+            typeof data['conversationId'] === 'string' &&
+            /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu.test(data['conversationId'])
+          )
+            onFavoriteConversationReady?.(data['conversationId']);
+        },
+      )
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') onReconnect();
       });
@@ -151,6 +182,24 @@ export class MarketplaceApiService {
       true
     );
   }
+  async readCloudAccountCapacity(workspaceId: string): Promise<{ used: number; free: number }> {
+    const { data, error } = await this.client
+      .rpc('vinted_cloud_account_capacity', {
+        p_workspace_id: workspaceId,
+      })
+      .single();
+    if (
+      error ||
+      !data ||
+      !Number.isSafeInteger(data.used_slots) ||
+      !Number.isSafeInteger(data.free_slots) ||
+      data.used_slots < 0 ||
+      data.free_slots < 0
+    )
+      throw new Error('Die Cloud-Plätze konnten nicht geladen werden.');
+    return { used: data.used_slots, free: data.free_slots };
+  }
+
   async listConnections(workspaceId: string): Promise<MarketplaceConnectionList> {
     return parseMarketplaceConnections(
       dataOf(
@@ -186,6 +235,16 @@ export class MarketplaceApiService {
       }),
     );
   }
+  /** Blendet ein aus einem gesperrten Konto neu eingestelltes Inserat aus; die Lesekopie bleibt. */
+  async markBannedEntryReposted(scope: AccountScope, entryId: string): Promise<void> {
+    confirmWrite(
+      await this.client.rpc('marketplace_mark_banned_entry_reposted', {
+        p_workspace_id: scope.workspaceId,
+        p_connection_id: scope.connectionId,
+        p_entry_id: entryId,
+      }),
+    );
+  }
   async setPaused(scope: AccountScope, paused: boolean): Promise<void> {
     confirmWrite(
       await this.client.rpc('marketplace_set_paused', {
@@ -199,7 +258,7 @@ export class MarketplaceApiService {
     scope: AccountScope,
     conversationId: string,
     readVersion: string,
-    observedAt: string,
+    observedAt?: string,
   ): Promise<boolean> {
     const result = dataOf(
       await this.client.rpc('marketplace_mark_conversation_read', {
@@ -207,7 +266,7 @@ export class MarketplaceApiService {
         p_connection_id: scope.connectionId,
         p_conversation_id: conversationId,
         p_read_version: readVersion,
-        p_observed_at: observedAt,
+        ...(observedAt === undefined ? {} : { p_observed_at: observedAt }),
       }),
     );
     if (
@@ -309,19 +368,20 @@ export class MarketplaceApiService {
       ),
       scope,
     );
+    const [sales, publicationItems] = await Promise.all([
+      this.readVisibleSalesPage(scope, snapshot.sales),
+      this.originals.entries(scope, snapshot.publications.items),
+    ]);
     return {
       ...snapshot,
-      sales: await this.readVisibleSalesPage(scope, snapshot.sales),
-      publications: {
-        ...snapshot.publications,
-        items: await this.originals.entries(scope, snapshot.publications.items),
-      },
+      sales,
+      publications: { ...snapshot.publications, items: publicationItems },
     };
   }
   async readPublication(scope: AccountScope, entryId: string): Promise<MarketplaceEntry | null> {
     const { data, error } = await this.client
       .from('marketplace_account_entries')
-      .select('id,body')
+      .select('id,external_id,body')
       .eq('workspace_id', scope.workspaceId)
       .eq('connection_id', scope.connectionId)
       .eq('kind', 'publication')
@@ -332,10 +392,95 @@ export class MarketplaceApiService {
     if (!data.body || typeof data.body !== 'object' || Array.isArray(data.body))
       throw new MarketplaceResponseError();
     const entry = parseMarketplacePage(
-      { items: [{ ...data.body, id: data.id, ...scope }], total: 1, nextCursor: null },
+      {
+        items: [{ ...data.body, id: data.id, externalId: data.external_id, ...scope }],
+        total: 1,
+        nextCursor: null,
+      },
       scope,
     ).items[0];
     return (await this.originals.entries(scope, [entry]))[0] ?? null;
+  }
+
+  async readConversationItemTarget(
+    scope: AccountScope,
+    conversationId: string,
+    itemId: string | null,
+  ): Promise<VintedConversationItemTarget | null> {
+    const conversation = await this.visibleAccountEntries(scope, 'conversation')
+      .eq('id', conversationId)
+      .maybeSingle();
+    if (conversation.error) dataOf(conversation);
+    const externalConversationId = conversation.data?.external_id;
+    if (!externalConversationId) return null;
+
+    const sale = await this.visibleAccountEntries(scope, 'sale')
+      .eq('body->>externalConversationId', externalConversationId)
+      .in('body->>saleState', ['sold', 'shipped', 'completed', 'cancelled', 'relisted'])
+      .order('sort_at', { ascending: false })
+      .order('id', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (sale.error) dataOf(sale);
+    const saleBody = sale.data?.body;
+    if (
+      sale.data?.id &&
+      saleBody &&
+      typeof saleBody === 'object' &&
+      !Array.isArray(saleBody) &&
+      saleBody['saleState'] !== 'relisted'
+    )
+      return { kind: 'sale', id: sale.data.id };
+
+    if (!itemId) return null;
+    const publication = await this.visibleAccountEntries(scope, 'publication')
+      .eq('external_id', itemId)
+      .in('body->>publicationState', ['active', 'reserved'])
+      .maybeSingle();
+    if (publication.error) dataOf(publication);
+    return publication.data?.id ? { kind: 'publication', id: publication.data.id } : null;
+  }
+
+  async readVisibleSale(scope: AccountScope, saleId: string): Promise<MarketplaceEntry | null> {
+    const sale = await this.visibleAccountEntries(scope, 'sale')
+      .eq('id', saleId)
+      .or('body->>saleState.is.null,body->>saleState.neq.relisted')
+      .maybeSingle();
+    if (sale.error) dataOf(sale);
+    const row = sale.data;
+    if (!row?.id) return null;
+    const body = row.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body))
+      throw new MarketplaceResponseError();
+
+    // Wie beim paginierten Abruf für den Chat-Link die interne Flipbase-ID ermitteln.
+    let conversationId: string | null = null;
+    if (typeof body['externalConversationId'] === 'string' && body['externalConversationId']) {
+      const conversation = await this.visibleAccountEntries(scope, 'conversation')
+        .eq('external_id', body['externalConversationId'])
+        .maybeSingle();
+      if (conversation.error) dataOf(conversation);
+      conversationId = conversation.data?.id ?? null;
+    }
+    return (
+      parseMarketplacePage(
+        {
+          items: [{ ...body, ...scope, id: row.id, externalId: row.external_id, conversationId }],
+          total: 1,
+          nextCursor: null,
+        },
+        scope,
+      ).items[0] ?? null
+    );
+  }
+
+  private visibleAccountEntries(scope: AccountScope, kind: MarketplaceEntryKind) {
+    return this.client
+      .from('marketplace_visible_account_entries')
+      .select('id,external_id,body')
+      .eq('workspace_id', scope.workspaceId)
+      .eq('connection_id', scope.connectionId)
+      .eq('kind', kind);
   }
   async readPage(
     scope: AccountScope,
@@ -360,6 +505,48 @@ export class MarketplaceApiService {
     return kind === 'publication'
       ? { ...page, items: await this.originals.entries(scope, page.items) }
       : page;
+  }
+
+  /** Kontenübergreifende Vinted-Lesekopie mit einem gemeinsamen Seitencursor. */
+  async readVintedList(request: VintedAccountListRequest): Promise<VintedAccountListPage> {
+    const page = parseVintedAccountListPage(
+      dataOf(
+        await this.client.rpc('marketplace_read_vinted_list', {
+          p_workspace_id: request.workspaceId,
+          p_kind: request.kind,
+          p_cursor: request.cursor,
+          p_query: request.query,
+          p_filter: request.filter,
+          p_oldest_first: request.oldestFirst,
+          p_connection_id: request.connectionId,
+          p_entry_id: request.entryId,
+          p_include_banned: request.includeBanned,
+        }),
+      ),
+      request.workspaceId,
+      request.connectionId,
+    );
+    if (request.kind !== 'publication' && request.kind !== 'provider_draft') return page;
+    const groups = new Map<string, MarketplaceEntry[]>();
+    for (const entry of page.items) {
+      const entries = groups.get(entry.connectionId);
+      if (entries) entries.push(entry);
+      else groups.set(entry.connectionId, [entry]);
+    }
+    const originals = await Promise.all(
+      [...groups].map(([connectionId, entries]) =>
+        this.originals
+          .entries({ workspaceId: request.workspaceId, connectionId }, entries)
+          .catch(() => entries),
+      ),
+    );
+    const enriched = new Map(
+      originals.flat().map((entry) => [vintedAccountEntryKey(entry), entry]),
+    );
+    return {
+      ...page,
+      items: page.items.map((entry) => enriched.get(vintedAccountEntryKey(entry)) ?? entry),
+    };
   }
 
   /** Eigene Inserate mit vollständiger Kennung und Filtern über die ganze Lesekopie. */

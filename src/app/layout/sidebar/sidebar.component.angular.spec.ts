@@ -10,7 +10,10 @@ import { MarketplaceSettingsService } from '../../core/services/marketplace-sett
 import { PlatformOperatorService } from '../../core/services/platform-operator.service';
 import { prepareMarketplaceRendering } from '../../../../e2e/support/marketplace-rendering';
 import { PwaService } from '../../core/services/pwa.service';
+import { VintedInboxUnreadCountStore } from '../../features/marketplaces/services/vinted-inbox-unread-count.store';
 import { SidebarComponent } from './sidebar.component';
+import { WorkspaceService } from '../../core/services/workspace.service';
+import type { WorkspaceRole } from '../../core/models/flipbase.models';
 
 class TestPageComponent {}
 Component({ selector: 'app-test-page', template: '' })(TestPageComponent);
@@ -21,6 +24,7 @@ const routes: Routes = [
   { path: 'dashboard', component: TestPageComponent },
   { path: 'catalog', component: TestPageComponent },
   { path: 'marketplaces/vinted', component: TestPageComponent },
+  { path: 'marketplaces/vinted/feed/favorites', component: TestPageComponent },
   { path: 'marketplaces/vinted/:section', component: TestPageComponent },
   { path: 'marketplaces/ebay', component: TestPageComponent },
   { path: 'marketplaces/ebay/:section', component: TestPageComponent },
@@ -40,16 +44,13 @@ const routes: Routes = [
       { path: 'overview', component: TestPageComponent },
       { path: 'system', component: TestPageComponent },
       { path: 'system/:area', component: TestPageComponent },
-      { path: 'applications', component: TestPageComponent },
+      { path: 'system-prompts/:prompt', component: TestPageComponent },
+      { path: 'partners', component: TestPageComponent },
+      { path: 'community/:area', component: TestPageComponent },
+      { path: 'privacy', component: TestPageComponent },
+      { path: 'privacy/:section', component: TestPageComponent },
       { path: 'users', component: TestPageComponent },
-      {
-        path: 'vinted-bot',
-        children: [
-          { path: 'queries', component: TestPageComponent },
-          { path: 'operation', component: TestPageComponent },
-          { path: 'categories', component: TestPageComponent },
-        ],
-      },
+      { path: 'users/:userId', component: TestPageComponent },
     ],
   },
 ];
@@ -63,9 +64,14 @@ describe('SidebarComponent', () => {
   });
 
   afterAll(() => restoreBindings?.());
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vintedInboxUnread.set(0);
+  });
 
-  async function renderAt(url: string, operator = true) {
+  const vintedInboxUnread = signal(0);
+
+  async function renderAt(url: string, operator = true, role: WorkspaceRole | null = null) {
     await TestBed.configureTestingModule({
       imports: [SidebarComponent],
       providers: [
@@ -101,6 +107,10 @@ describe('SidebarComponent', () => {
           useValue: { operator: signal(operator), isOperator: vi.fn(async () => operator) },
         },
         {
+          provide: VintedInboxUnreadCountStore,
+          useValue: { count: vintedInboxUnread },
+        },
+        {
           provide: PwaService,
           useValue: {
             showInstallationOffer: signal(false),
@@ -108,6 +118,14 @@ describe('SidebarComponent', () => {
             installationHelp: signal('Nutze das Browser-Menü.'),
             promptInstall: vi.fn(),
           },
+        },
+        {
+          provide: WorkspaceService,
+          useFactory: () =>
+            Object.assign(new WorkspaceService(), {
+              currentRole: signal(role),
+              permissions: signal(['vinted']),
+            }),
         },
       ],
     }).compileComponents();
@@ -127,8 +145,16 @@ describe('SidebarComponent', () => {
     };
   }
 
+  it('zeigt dem Steuerberater nur Steuer, Auswertung und Einstellungen', async () => {
+    const { element } = await renderAt('/dashboard', false, 'accountant');
+    const links = Array.from(element.querySelectorAll<HTMLAnchorElement>('a[href]')).map((link) =>
+      link.getAttribute('href'),
+    );
+    expect(links).toEqual(['/dashboard', '/accounting', '/analytics', '/settings']);
+  });
+
   it('ersetzt im Admin-Bereich die Hauptnavigation durch das Admin-Menü', async () => {
-    const { element, fixture } = await renderAt('/admin/applications');
+    const { element, fixture } = await renderAt('/admin/partners');
     const links = Array.from(
       element.querySelectorAll<HTMLAnchorElement>('[data-admin-navigation] a'),
     );
@@ -136,23 +162,38 @@ describe('SidebarComponent', () => {
     expect(links.map((link) => link.textContent?.trim())).toEqual([
       'Übersicht',
       'Systemzustand',
-      'Bewerbungen',
-      'Nutzer',
-      'Vinted Bot',
-      'Vinted-Katalog',
+      'Schnittstellen',
       'Server-Speicher',
+      'Kundenverwaltung',
+      'Partner & Rabatte',
+      'Community & Support',
+      'Datenschutz',
+      'Mitglieder',
+      'Rollen',
+      'Protokoll',
+      'Vinted-Katalog',
+      'Systemprompts',
       'Referenzbibliothek',
     ]);
-    expect(links.map((link) => link.getAttribute('href'))).toEqual([
-      '/admin/overview',
-      '/admin/system',
-      '/admin/applications',
-      '/admin/users',
-      '/admin/vinted-bot',
-      '/admin/vinted-catalog',
-      '/admin/server-storage',
-      '/tools/brand-labels/admin',
+    const groups = element.querySelectorAll('[data-admin-navigation] [role="group"]');
+    expect(
+      Array.from(groups, (group) => [
+        group.querySelector('h2')?.textContent?.trim(),
+        ...Array.from(group.querySelectorAll('a'), (link) => link.getAttribute('href')),
+      ]),
+    ).toEqual([
+      ['Server & System', '/admin/system', '/admin/interfaces', '/admin/server-storage'],
+      [
+        'Kunden & Vertrieb',
+        '/admin/users',
+        '/admin/partners',
+        '/admin/community',
+        '/admin/privacy',
+      ],
+      ['Team & Rechte', '/admin/team/members', '/admin/team/roles', '/admin/team/log'],
+      ['Anwendung', '/admin/vinted-catalog', '/admin/system-prompts', '/tools/brand-labels/admin'],
     ]);
+    expect(links[0].getAttribute('href')).toBe('/admin/overview');
     expect(element.querySelector('a[href="/dashboard"]')?.textContent).toContain(
       'Zurück zu Flipbase',
     );
@@ -172,27 +213,59 @@ describe('SidebarComponent', () => {
   // fest auf einem Punkt stuende.
   it('zeichnet nur den aktiven Admin-Punkt als aktuelle Seite aus', async () => {
     const current = (element: HTMLElement) =>
-      Array.from(element.querySelectorAll('[data-admin-navigation] a')).map((link) =>
-        link.getAttribute('aria-current'),
+      Array.from(
+        element.querySelectorAll('[data-admin-navigation] a[aria-current="page"]'),
+        (link) => link.getAttribute('href'),
       );
-    const applications = await renderAt('/admin/applications');
-    expect(current(applications.element)).toEqual([
-      null,
-      null,
-      'page',
-      null,
-      null,
-      null,
-      null,
-      null,
-    ]);
-    expect(applications.element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    const partners = await renderAt('/admin/partners');
+    expect(current(partners.element)).toEqual(['/admin/partners']);
+    expect(partners.element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
 
     TestBed.resetTestingModule();
-    // Tiefer liegende Bot-Seiten gehoeren zum Punkt "Vinted Bot".
-    const operation = await renderAt('/admin/vinted-bot/operation');
-    expect(current(operation.element)).toEqual([null, null, null, null, 'page', null, null, null]);
-    expect(operation.element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    const userDetails = await renderAt('/admin/users/example');
+    expect(current(userDetails.element)).toEqual(['/admin/users']);
+    expect(userDetails.element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    TestBed.resetTestingModule();
+    const support = await renderAt('/admin/community/reports');
+    const active = support.element.querySelectorAll(
+      '[data-admin-navigation] a[aria-current="page"]',
+    );
+    expect(Array.from(active, (link) => link.getAttribute('href'))).toEqual(['/admin/community']);
+    TestBed.resetTestingModule();
+    const privacy = await renderAt('/admin/privacy/monitor');
+    const highlighted = privacy.element.querySelectorAll(
+      '[data-admin-navigation] a[aria-current="page"]',
+    );
+    expect(Array.from(highlighted, (link) => link.getAttribute('href'))).toEqual([
+      '/admin/privacy',
+    ]);
+  });
+
+  it('klappt unter Systemprompts je Prompt einen Unterpunkt auf', async () => {
+    const { element } = await renderAt('/admin/system-prompts/listing-optimize');
+    const children = Array.from(
+      element.querySelectorAll<HTMLAnchorElement>(
+        '[data-admin-navigation] [data-sub-navigation] a',
+      ),
+    );
+    expect(children.map((link) => link.textContent?.trim())).toEqual([
+      'Inserat-Grundregeln',
+      'Inserat vervollständigen',
+      'Inserat optimieren',
+      'Artikel freistellen',
+      'Hintergrund erzeugen',
+      'Hintergrund nach Titelbild',
+      'Hintergrund ersetzen',
+      'Anprobe',
+    ]);
+    expect(children[2].getAttribute('href')).toBe('/admin/system-prompts/listing-optimize');
+    expect(children[2].getAttribute('aria-current')).toBe('page');
+    expect(element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    expect(
+      element
+        .querySelector('[data-admin-navigation] a[href="/admin/system"]')
+        ?.getAttribute('aria-current'),
+    ).toBeNull();
   });
 
   it('klappt unter Systemzustand die Fehlerprotokolle je Bereich auf', async () => {
@@ -204,16 +277,17 @@ describe('SidebarComponent', () => {
     );
     expect(children.map((link) => link.textContent?.trim())).toEqual([
       'Übersicht',
+      'Alle Meldungen',
       'Vinted-Abrufe',
       'Vinted-Aktionen',
       'Kleinanzeigen',
       'Push',
       'Feed-Bot',
-      'App',
+      'Flipbase',
     ]);
-    expect(children.map((link) => link.getAttribute('href'))[4]).toBe('/admin/system/push');
+    expect(children.map((link) => link.getAttribute('href'))[5]).toBe('/admin/system/push');
     expect(element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
-    expect(children[4].getAttribute('aria-current')).toBe('page');
+    expect(children[5].getAttribute('aria-current')).toBe('page');
     expect(
       element
         .querySelector('[data-admin-navigation] a[href="/admin/system"]')
@@ -227,11 +301,12 @@ describe('SidebarComponent', () => {
     expect(other.element.querySelector('[data-admin-navigation] [data-sub-navigation]')).toBeNull();
   });
 
-  it('fuehrt den Deal-Rechner und eBay-Gebührenrechner unter Tools', async () => {
+  it('behält den Deal-Rechner unter Tools und entfernt die verlegten Hauptlinks', async () => {
     const { element } = await renderAt('/dashboard');
 
     expect(element.querySelector('a[href="/deal-calculator"]')).not.toBeNull();
-    expect(element.querySelector('a[href="/deal-calculator/ebay"]')).not.toBeNull();
+    expect(element.querySelector('a[href="/deal-calculator/ebay"]')).toBeNull();
+    expect(element.querySelector('a[href="/vinted-bot"]')).toBeNull();
     expect(element.querySelector('a[href="/deal-monitor"]')).toBeNull();
   });
 
@@ -295,28 +370,30 @@ describe('SidebarComponent', () => {
     expect(element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
   });
 
-  it('klappt die Unterpunkte fuer Vinted-Bot auf und hebt die aktive Seite hervor', async () => {
-    const { element, subLinks } = await renderAt('/vinted-bot/filters', false);
-
-    expect(
-      element.querySelector('[data-navigation-group="tools"] > ul > li > a[href="/vinted-bot"]'),
-    ).not.toBeNull();
-    expect(
-      element.querySelector('[data-navigation-group="marketplaces"] a[href="/vinted-bot"]'),
-    ).toBeNull();
-
-    expect(subLinks.map((link) => link.textContent?.trim())).toEqual([
-      'Vinted Feed',
-      'Suchfilter',
-      'Favoriten',
+  it('führt Feed und Favoriten im Vinted-Menü und schließt es auf Mobil nach dem Wechsel', async () => {
+    const { element, fixture } = await renderAt('/marketplaces/vinted/feed/favorites', false);
+    fixture.componentRef.setInput('isOpen', true);
+    fixture.detectChanges();
+    const closed = vi.fn();
+    fixture.componentInstance.closed.subscribe(closed);
+    const links = Array.from(
+      element.querySelectorAll<HTMLAnchorElement>('[data-vinted-navigation-group="feed"] a'),
+    );
+    expect(element.querySelector('[data-navigation-group="tools"]')).toBeNull();
+    expect(links.map((link) => link.textContent?.trim())).toEqual(['Feed', 'Favoriten']);
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/marketplaces/vinted/feed',
+      '/marketplaces/vinted/feed/favorites',
     ]);
-    expect(subLinks.map((link) => link.getAttribute('href'))).toEqual([
-      '/vinted-bot',
-      '/vinted-bot/filters',
-      '/vinted-bot/favorites',
-    ]);
-    expect(subLinks.map((link) => link.getAttribute('aria-current'))).toEqual([null, 'page', null]);
+    expect(links.map((link) => link.getAttribute('aria-current'))).toEqual([null, 'page']);
     expect(element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    links[0].click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(closed).toHaveBeenCalledOnce();
+    expect(TestBed.inject(Router).url).toBe('/marketplaces/vinted/feed');
+    expect(links[0].getAttribute('aria-current')).toBe('page');
+    expect(links[1].getAttribute('aria-current')).toBeNull();
   });
 
   it('blendet deaktivierte Marktplätze dynamisch aus der Navigation aus', async () => {
@@ -330,9 +407,7 @@ describe('SidebarComponent', () => {
     expect(element.querySelector('a[href="/marketplaces/ebay"]')).toBeNull();
     expect(element.querySelector('a[href="/marketplaces/kleinanzeigen"]')).toBeNull();
     expect(element.querySelector('a[href="/marketplaces/vinted"]')).not.toBeNull();
-    expect(
-      element.querySelector('[data-navigation-group="tools"] a[href="/vinted-bot"]'),
-    ).not.toBeNull();
+    expect(element.querySelector('a[href="/vinted-bot"]')).toBeNull();
 
     await settings.setMarketplaceEnabled('vinted', false);
     fixture.detectChanges();
@@ -341,9 +416,7 @@ describe('SidebarComponent', () => {
 
     await settings.setMarketplaceEnabled('vinted', true);
     fixture.detectChanges();
-    expect(
-      element.querySelector('[data-navigation-group="tools"] a[href="/vinted-bot"]'),
-    ).not.toBeNull();
+    expect(element.querySelector('a[href="/vinted-bot"]')).toBeNull();
   });
 
   it('besitzt eine Pufferzone im Sidebar-Footer gegen den Browser-Link-Tooltip', async () => {
@@ -353,7 +426,7 @@ describe('SidebarComponent', () => {
   });
 
   it('zeigt Nicht-Betreibern weder Administration noch Admin-Menü', async () => {
-    const { element, adminLink, subLinks } = await renderAt('/admin/applications', false);
+    const { element, adminLink, subLinks } = await renderAt('/admin/partners', false);
 
     expect(adminLink).toBeNull();
     expect(subLinks).toEqual([]);
@@ -405,7 +478,12 @@ describe('SidebarComponent', () => {
         ?.getAttribute('aria-current'),
     ).toBe('page');
     expect(element.querySelector('a[href="/purchases"]')).toBeNull();
-    expect(element.querySelector('a[href="/settings"]')).toBeNull();
+    expect(
+      element.querySelector('[data-sidebar-lower] a[href="/settings"]')?.getAttribute('aria-label'),
+    ).toBe('Allgemeine Einstellungen');
+    expect(
+      element.querySelector('a[href="/marketplaces/vinted/settings"]')?.getAttribute('aria-label'),
+    ).toBe('Vinted-Einstellungen');
     expect(element.querySelector('a[href="/marketplaces/vinted/manage"]')).toBeNull();
     const result = await axe.run(element, { rules: { 'color-contrast': { enabled: false } } });
     expect(result.violations).toEqual([]);
@@ -416,8 +494,29 @@ describe('SidebarComponent', () => {
     expect(element.querySelector('a[href="/marketplaces/vinted/manage"]')).toBeNull();
   });
 
+  it('zeigt am Vinted-Postfach die Zahl ungelesener Gespräche', async () => {
+    vintedInboxUnread.set(3);
+    const { element, fixture } = await renderAt('/marketplaces/vinted/overview');
+    const inboxLink = () =>
+      element.querySelector<HTMLAnchorElement>('a[href="/marketplaces/vinted/messages"]');
+    expect(inboxLink()?.querySelector('[data-vinted-inbox-unread]')?.textContent?.trim()).toBe(
+      '3 ungelesen',
+    );
+    expect(element.querySelectorAll('[data-vinted-inbox-unread]')).toHaveLength(1);
+
+    vintedInboxUnread.set(140);
+    fixture.detectChanges();
+    expect(inboxLink()?.querySelector('[data-vinted-inbox-unread]')?.textContent?.trim()).toBe(
+      '99+ ungelesen',
+    );
+
+    vintedInboxUnread.set(0);
+    fixture.detectChanges();
+    expect(inboxLink()?.querySelector('[data-vinted-inbox-unread]')).toBeNull();
+  });
+
   it('hat keine automatisch erkennbaren schwerwiegenden Barrieren', async () => {
-    const { element } = await renderAt('/admin/vinted-bot/queries');
+    const { element } = await renderAt('/admin/partners');
     const result = await axe.run(element, { rules: { 'color-contrast': { enabled: false } } });
 
     expect(
@@ -426,6 +525,43 @@ describe('SidebarComponent', () => {
       ),
     ).toEqual([]);
   });
+  it('zeigt im Mitarbeiterkonto den Verkauf ohne Konten, Tarife und Stammdaten', async () => {
+    const { element } = await renderAt('/marketplaces/vinted/listings', true, 'member');
+    expect(element.querySelector('a[aria-label="Zurück zu Flipbase"]')?.getAttribute('href')).toBe(
+      '/settings/notifications',
+    );
+    for (const path of [
+      '/marketplaces/vinted/listings',
+      '/marketplaces/vinted/shipping-labels',
+      '/marketplaces/vinted/media',
+    ]) {
+      expect(element.querySelector('a[href="' + path + '"]')).not.toBeNull();
+    }
+    for (const path of [
+      '/marketplaces/vinted/accounts',
+      '/marketplaces/vinted/settings',
+      '/admin',
+      '/plans',
+      '/master-data',
+    ]) {
+      expect(element.querySelector('a[href="' + path + '"]')).toBeNull();
+    }
+  });
+  it.each(['vinted', 'ebay', 'kleinanzeigen'])(
+    'behält in %s den unteren Bereich für Inhaber ohne Betreiberrolle',
+    async (platform) => {
+      const { element } = await renderAt(`/marketplaces/${platform}`, false, 'owner');
+      const lower = element.querySelector('[data-sidebar-lower]');
+      expect(element.querySelectorAll('[data-sidebar-lower]')).toHaveLength(1);
+      expect(lower?.querySelector('button[aria-controls="sidebar-ideas"]')).not.toBeNull();
+      expect(
+        [...(lower?.querySelectorAll('a[href="/plans"], [data-sidebar-divider] a') ?? [])].map(
+          (link) => link.getAttribute('href'),
+        ),
+      ).toEqual(['/plans', '/master-data', '/settings']);
+      expect(lower?.querySelector('a[href="/admin"]')).toBeNull();
+    },
+  );
   it('zeigt im eBay-Editor das eBay-Menü und stellt beim Verlassen Flipbase wieder her', async () => {
     const { element, fixture } = await renderAt(
       '/marketplaces/ebay/listings/123/edit?connection=a',
@@ -439,6 +575,7 @@ describe('SidebarComponent', () => {
       'Bestellungen',
       'Postfach',
       'Statistiken',
+      'Gebührenrechner',
       'Kontoverbindung',
     ]);
     expect(
@@ -474,8 +611,11 @@ describe('SidebarComponent', () => {
     expect(groups.map((group) => group.querySelector('[id]')?.textContent?.trim())).toEqual([
       'Konto',
       'Automatisierungen',
+      'Feed',
     ]);
-    expect(groups[0]?.querySelectorAll('a')).toHaveLength(10);
+    expect(groups[0]?.querySelectorAll('a')).toHaveLength(9);
+    expect(groups[0]?.querySelector('a[href="/marketplaces/vinted/overview"]')).not.toBeNull();
+    expect(groups[0]?.querySelector('a[href="/marketplaces/vinted/profile"]')).toBeNull();
     expect(groups[1]?.querySelectorAll('a')).toHaveLength(2);
     expect(
       groups[1]
@@ -488,15 +628,18 @@ describe('SidebarComponent', () => {
       expect(label?.querySelector('a, button')).toBeNull();
       expect(label?.getAttribute('tabindex')).toBeNull();
     }
-    const links = [...element.querySelectorAll<HTMLAnchorElement>('nav a')];
+    const links = [
+      ...element.querySelectorAll<HTMLAnchorElement>('nav a[href^="/marketplaces/vinted/"]'),
+    ];
     expect(element.querySelector('a[href="/marketplaces/overview"]')).toBeNull();
     expect(element.querySelector('a[aria-label="Zurück zu Flipbase"]')).not.toBeNull();
     expect(links[0].textContent?.trim()).toBe('Konten');
-    expect(links.at(-1)?.textContent?.trim()).toBe('Favoritennachrichten');
+    expect(links[1].textContent?.trim()).toBe('Einstellungen');
+    expect(links.at(-1)?.textContent?.trim()).toBe('Favoriten');
     expect(links.filter((link) => link.getAttribute('aria-current') === 'page')).toHaveLength(1);
     links[1].click();
     expect(closed).toHaveBeenCalledOnce();
     await fixture.whenStable();
-    expect(TestBed.inject(Router).url).toBe('/marketplaces/vinted/overview');
+    expect(TestBed.inject(Router).url).toBe('/marketplaces/vinted/settings');
   });
 });

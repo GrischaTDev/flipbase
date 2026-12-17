@@ -107,13 +107,74 @@ for (const failure of [
     const accessRevoked = failure === 'revoked_session' || failure === 'pre_persist_access';
     assert.equal(outcome?.['state'], 'failed');
     assert.equal(outcome?.['errorCode'], accessRevoked ? 'access' : 'parse');
-    assert.equal(outcome?.['pausedReason'], accessRevoked ? 'access_revoked' : 'network');
+    assert.equal(outcome?.['pausedReason'], accessRevoked ? 'access_revoked' : 'read_failed');
     assert.equal(writes, 0);
     assert.equal(closes, 1);
     assert.equal(events.at(-1)?.errorCode, accessRevoked ? 'access' : 'parse');
     assert.equal(JSON.stringify(outcome).includes('private'), false);
   });
 }
+
+test('reads exact favorite notifications without enabling message automation', async () => {
+  const favoriteEvents = [
+    {
+      externalId: 'a43bc2e8-f2d5-4f2d-97d7-e0c82166d3a7',
+      actorId: '73',
+      itemId: '42',
+      eventAt: '2026-10-08T11:59:00Z',
+    },
+  ];
+  let saved: VintedAccountImport | undefined;
+  const runner = new MarketplaceSyncRunner(
+    {
+      open: async () => sessionId,
+      run: async (_scope, _id, operation) =>
+        operation({
+          version: () => 'fixture',
+          importAccount: async () => ({
+            identity: { id: '123', username: 'test' },
+            observedAt: '2026-10-08T12:00:00Z',
+            entries: [],
+            areas,
+          }),
+          readFavoriteEvents: async (accountId) => {
+            assert.equal(accountId, '123');
+            return favoriteEvents;
+          },
+        }),
+      close: async () => undefined,
+    },
+    {
+      favoriteSettingsActive: async () => false,
+      favoriteNotificationReadEnabled: async () => true,
+      write: async (_scope, _id, snapshot) => {
+        saved = snapshot;
+        return { profile: 1, publication: 0, conversation: 0, message: 0, sale: 0 };
+      },
+    },
+    {
+      claim: async () => true,
+      stage: async () => undefined,
+      succeed: async () => undefined,
+      fail: async () => assert.fail('Read-only favorites must not fail the sync'),
+    } as unknown as SupabaseMarketplaceOperationStore,
+    { record: () => undefined },
+  );
+  await runner.runDispatched({
+    ...scope,
+    userAccessToken: '',
+    syncRead: {
+      operationId,
+      runnerId: operationId,
+      workerEpoch: 2,
+      sessionId,
+      expiresAt: new Date(Date.now() + 60000).toISOString(),
+      absoluteExpiresAt: new Date(Date.now() + 600000).toISOString(),
+    },
+  });
+  assert.deepEqual(saved?.nativeFavoriteEvents, favoriteEvents);
+  assert.equal(saved?.favoriteEvents, undefined);
+});
 
 for (const isDispatched of [false, true])
   for (const reason of ['unauthorized', 'forbidden', 'rate_limited'] as const) {
@@ -401,6 +462,9 @@ test('doppelter Start nutzt einen Auftrag und öffnet nur einen Browser', async 
             areas,
             sourceRequestCount: 7,
             browserReadFailures: ['navigation'] as VintedBrowserReadFailure[],
+            sourceReadFailures: [
+              { area: 'messages' as const, issue: 'http_status' as const, status: 404 },
+            ],
           };
         },
       }),
@@ -431,6 +495,9 @@ test('doppelter Start nutzt einen Auftrag und öffnet nur einen Browser', async 
     7,
   );
   assert.deepEqual(events.at(-1)?.browserReadFailures, ['navigation']);
+  assert.deepEqual(events.at(-1)?.sourceReadFailures, [
+    { area: 'messages', issue: 'http_status', status: 404 },
+  ]);
 });
 
 test('abgelaufener Zugriff beendet den Auftrag ohne Datenübernahme', async () => {
@@ -474,8 +541,17 @@ test('abgelaufener Zugriff beendet den Auftrag ohne Datenübernahme', async () =
   assert.equal(writes, 0);
 });
 
-for (const requestFailure of ['unauthorized', 'browser_context'] as const) {
-  test(`a failed profile read preserves its diagnosis without importing data: ${requestFailure}`, async () => {
+for (const requestFailure of [
+  'unauthorized',
+  'browser_context',
+  'rate_limited',
+  'timeout',
+] as const) {
+  test(`Erhält die Fehlerursache bei Profil- und Postfachabrufen: ${requestFailure}`, async () => {
+    const direct = requestFailure === 'rate_limited' || requestFailure === 'timeout';
+    const retryAfter =
+      requestFailure === 'rate_limited' ? new Date(Date.now() + 900_000).toISOString() : undefined;
+    let failureDetails: unknown[] = [];
     let failedCode: string | null = null;
     let writes = 0;
     let closes = 0;
@@ -489,8 +565,15 @@ for (const requestFailure of ['unauthorized', 'browser_context'] as const) {
       claim: async () => true,
       stage: async () => undefined,
       succeed: async () => assert.fail('Eine ungültige Anmeldung darf nicht bestätigt werden'),
-      fail: async (_scope: typeof scope, _id: string, _runnerId: string, code: string) => {
+      fail: async (
+        _scope: typeof scope,
+        _id: string,
+        _runnerId: string,
+        code: string,
+        ...args: unknown[]
+      ) => {
         failedCode = code;
+        failureDetails = args;
         done();
       },
     } as unknown as SupabaseMarketplaceOperationStore;
@@ -505,6 +588,10 @@ for (const requestFailure of ['unauthorized', 'browser_context'] as const) {
           operation({
             version: () => 'test',
             importAccount: async (_authorize, onStage) => {
+              if (direct) {
+                await onStage?.('conversations');
+                throw new VintedImportRequestError(requestFailure, retryAfter);
+              }
               await onStage?.('profile');
               throw new VintedImportReadError(
                 'profile',
@@ -531,7 +618,11 @@ for (const requestFailure of ['unauthorized', 'browser_context'] as const) {
     );
     await runner.start(scope);
     await completed;
-    assert.equal(failedCode, requestFailure === 'unauthorized' ? 'identity' : 'profile');
+    assert.equal(
+      failedCode,
+      direct ? 'conversations' : requestFailure === 'unauthorized' ? 'identity' : 'profile',
+    );
+    assert.deepEqual(failureDetails, [requestFailure, retryAfter]);
     assert.equal(writes, 0);
     assert.equal(closes, 1);
     assert.equal(events.at(-1)?.requestFailure, requestFailure);
@@ -623,12 +714,13 @@ for (const outcome of ['saved', 'read_failed', 'nothing_due'] as const) {
   });
 }
 
-test('übergibt ein innerhalb von 24 Stunden bestätigtes Verkaufsbaum-Konto an importAccount', async () => {
+test('nutzt den aktuellen Verkaufsbaum beim geplanten Abruf und holt ihn beim Kontoabgleich neu', async () => {
   const dispatched = {
     ...scope,
     userAccessToken: '',
     syncRead: {
       operationId,
+      authorizationKind: 'scheduled_read' as const,
       runnerId: operationId,
       workerEpoch: 2,
       sessionId,
@@ -680,4 +772,71 @@ test('übergibt ein innerhalb von 24 Stunden bestätigtes Verkaufsbaum-Konto an 
   );
   await runner.runDispatched(dispatched);
   assert.deepEqual(receivedOptions, { cachedSellingTreeAccountId: '123' });
+  await runner.runDispatched({
+    ...dispatched,
+    syncRead: { ...dispatched.syncRead, authorizationKind: 'manual_read' },
+  });
+  assert.equal(receivedOptions, undefined);
+});
+
+test('überspringt Favoriten- und Katalogabruf bei gesperrtem Vinted-Konto', async () => {
+  let favoriteChecks = 0;
+  let catalogChecks = 0;
+  let writes = 0;
+  const dispatched = {
+    ...scope,
+    userAccessToken: '',
+    syncRead: {
+      operationId,
+      authorizationKind: 'scheduled_read' as const,
+      runnerId: operationId,
+      workerEpoch: 2,
+      sessionId,
+      expiresAt: new Date(Date.now() + 60000).toISOString(),
+      absoluteExpiresAt: new Date(Date.now() + 600000).toISOString(),
+    },
+  };
+  const runner = new MarketplaceSyncRunner(
+    {
+      open: async () => sessionId,
+      run: async (_scope, _id, operation) =>
+        operation({
+          version: () => 'fixture',
+          importAccount: async () => ({
+            identity: { id: '123', username: 'wiehenvintage' },
+            observedAt: '2026-12-06T13:00:00Z',
+            entries: [],
+            areas,
+            accountBan: { banned: true, banDate: null },
+          }),
+          readFavoriteEvents: async () => assert.fail('Favoriten dürfen bei Sperre nicht laufen'),
+        }),
+      close: async () => undefined,
+    },
+    {
+      favoriteSettingsActive: async () => {
+        favoriteChecks += 1;
+        return true;
+      },
+      listingCatalogWork: async () => {
+        catalogChecks += 1;
+        return null;
+      },
+      write: async () => {
+        writes += 1;
+        return { profile: 1, publication: 0, conversation: 0, message: 0, sale: 0 };
+      },
+    },
+    {
+      claim: async () => true,
+      stage: async () => undefined,
+      succeed: async () => undefined,
+      fail: async () => assert.fail('Der Abgleich muss gelingen'),
+    } as unknown as SupabaseMarketplaceOperationStore,
+    { record: () => undefined },
+  );
+  await runner.runDispatched(dispatched);
+  assert.equal(favoriteChecks, 0);
+  assert.equal(catalogChecks, 0);
+  assert.equal(writes, 1);
 });

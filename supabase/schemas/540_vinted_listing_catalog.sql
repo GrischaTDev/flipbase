@@ -111,6 +111,23 @@ create policy "Signed-in users read Vinted category fields" on public.vinted_lis
 create policy "Signed-in users read Vinted category size groups" on public.vinted_listing_category_size_groups
   for select to authenticated using (true);
 
+-- Alte Kategorien ohne eindeutiges Ziel bleiben für die Katalogprüfung erhalten.
+create table public.vinted_listing_category_redirects (
+  old_id integer primary key check (old_id > 0),
+  category_path text[] not null,
+  was_leaf boolean not null,
+  restricted_to_status_id integer,
+  target_id integer check (target_id is null or (target_id > 0 and target_id <> old_id)),
+  was_unique boolean not null,
+  removed_at timestamptz not null
+);
+alter table public.vinted_listing_category_redirects enable row level security;
+revoke all on public.vinted_listing_category_redirects from public, anon, authenticated;
+grant select on public.vinted_listing_category_redirects to authenticated;
+grant select, insert, update, delete on public.vinted_listing_category_redirects to service_role;
+create policy "Plattform-Admins lesen alte Vinted-Kategorien" on public.vinted_listing_category_redirects
+  for select to authenticated using ((select public.is_platform_operator()));
+
 -- Ersetzt den Verkaufsbaum vollständig. Kategorien, die Vinted nicht mehr anbietet, entfallen
 -- samt ihren Feldern. Ein älterer Lesestand überschreibt keinen neueren.
 create or replace function public.marketplace_save_vinted_listing_categories(
@@ -149,10 +166,58 @@ begin
     or exists (select 1 from pg_temp.vinted_listing_category_input c where not c.is_leaf
       and not exists (select 1 from pg_temp.vinted_listing_category_input k where k.parent_id = c.id))
   then raise exception 'Invalid Vinted listing categories'; end if;
+  -- Gleichzeitige Katalogschreibvorgänge dürfen nicht denselben alten Stand migrieren.
+  perform pg_catalog.pg_advisory_xact_lock(540, 1);
   if exists (select 1 from public.vinted_listing_categories where tree_observed_at > p_observed_at)
   then return 0; end if;
-  delete from public.vinted_listing_categories c
-  where not exists (select 1 from pg_temp.vinted_listing_category_input i where i.id = c.id);
+
+  -- Titelpfade aus der Elternkette ableiten, nicht aus Anzeigename oder numerischer Eltern-ID.
+  drop table if exists pg_temp.vinted_listing_category_paths;
+  create temporary table vinted_listing_category_paths on commit drop as
+  with recursive paths as (
+    select id::integer, array[title] as category_path, is_leaf, restricted_to_status_id::integer
+    from pg_temp.vinted_listing_category_input where parent_id is null
+    union all
+    select child.id::integer, parent.category_path || child.title, child.is_leaf, child.restricted_to_status_id::integer
+    from paths parent join pg_temp.vinted_listing_category_input child on child.parent_id = parent.id
+  )
+  select * from paths;
+  if (select count(*) from pg_temp.vinted_listing_category_paths) <>
+     (select count(*) from pg_temp.vinted_listing_category_input)
+  then raise exception 'Invalid Vinted listing categories'; end if;
+
+  with recursive old_paths as (
+    select id, array[title] as category_path, is_leaf, restricted_to_status_id
+    from public.vinted_listing_categories where parent_id is null
+    union all
+    select child.id, parent.category_path || child.title, child.is_leaf, child.restricted_to_status_id
+    from old_paths parent join public.vinted_listing_categories child on child.parent_id = parent.id
+  ), counted_paths as (
+    select *, count(*) over (partition by category_path) = 1 as unique_path from old_paths
+  )
+  insert into public.vinted_listing_category_redirects(old_id, category_path, was_leaf,
+    restricted_to_status_id, was_unique, removed_at)
+  select old.id, old.category_path, old.is_leaf, old.restricted_to_status_id, old.unique_path, p_observed_at
+  from counted_paths old
+  where not exists (select 1 from pg_temp.vinted_listing_category_paths seen where seen.id = old.id)
+  on conflict (old_id) do update set category_path = excluded.category_path, was_leaf = excluded.was_leaf,
+    restricted_to_status_id = excluded.restricted_to_status_id, was_unique = excluded.was_unique,
+    removed_at = excluded.removed_at;
+
+  -- Erneut gültige IDs gelten als Original. Bei Split, Wegfall oder Dublette nicht raten.
+  delete from public.vinted_listing_category_redirects r
+  using pg_temp.vinted_listing_category_paths current_node where r.old_id = current_node.id;
+  with resolved as (
+    select r.old_id, case when r.was_unique and count(n.id) = 1
+      and bool_and(n.is_leaf = r.was_leaf and n.restricted_to_status_id is not distinct from r.restricted_to_status_id)
+      then min(n.id) end as target_id
+    from public.vinted_listing_category_redirects r
+    left join pg_temp.vinted_listing_category_paths n using (category_path)
+    group by r.old_id
+  )
+  update public.vinted_listing_category_redirects r set target_id = resolved.target_id
+  from resolved where r.old_id = resolved.old_id and r.target_id is distinct from resolved.target_id;
+
   insert into public.vinted_listing_categories(id, parent_id, title, full_title, path, position, is_leaf,
     restricted_to_status_id, tree_observed_at)
   select id::integer, parent_id::integer, title, full_title, path, position, is_leaf,
@@ -163,6 +228,13 @@ begin
     is_leaf = excluded.is_leaf, restricted_to_status_id = excluded.restricted_to_status_id,
     tree_observed_at = excluded.tree_observed_at;
   get diagnostics v_count = row_count;
+  -- Erhaltene Knoten zuerst umhängen, sonst löscht die alte Eltern-ID sie per FK-Kaskade.
+  delete from public.vinted_listing_categories c
+  where not exists (select 1 from pg_temp.vinted_listing_category_paths i where i.id = c.id);
+
+  if exists (select 1 from public.vinted_listing_category_redirects) then
+    perform public.marketplace_apply_vinted_listing_category_redirects();
+  end if;
   return v_count;
 end;
 $$;
@@ -223,6 +295,15 @@ begin
       then raise exception 'Invalid Vinted category fields'; end if;
     end loop;
   end loop;
+
+  -- Eine Antwort ohne Zustand ist unvollständig: Bei Modeaccessoires liefert Vinted Zielgruppe,
+  -- Zustand und Material erst nach gewählter Zielgruppe. Vollständige Felder bleiben dann erhalten.
+  if not ('condition' = any(v_codes)) and exists (select 1 from public.vinted_listing_category_fields f
+    where f.category_id = p_category_id and f.field_code = 'condition')
+  then
+    update public.vinted_listing_categories set fields_observed_at = p_observed_at where id = p_category_id;
+    return false;
+  end if;
 
   delete from public.vinted_listing_category_fields f where f.category_id = p_category_id;
   delete from public.vinted_listing_category_size_groups g where g.category_id = p_category_id;
@@ -347,7 +428,14 @@ begin
       'leavesDue', count(*) filter (where c.is_leaf and (c.fields_observed_at is null or c.fields_observed_at < v_due)),
       'treeObservedAt', max(c.tree_observed_at),
       'oldestFieldsObservedAt', min(c.fields_observed_at) filter (where c.is_leaf),
-      'refreshRequestedAt', v_requested
+      'refreshRequestedAt', v_requested,
+      'categoryIdsToReview', (select count(*) from public.vinted_listing_category_redirects where target_id is null),
+      'categoryReview', coalesce((
+        select jsonb_agg(jsonb_build_object('oldId', r.old_id, 'path', array_to_string(r.category_path, ' > '))
+          order by r.removed_at desc, r.old_id)
+        from (select old_id, category_path, removed_at from public.vinted_listing_category_redirects
+          where target_id is null order by removed_at desc, old_id limit 50) r
+      ), '[]'::jsonb)
     )
     from public.vinted_listing_categories c
   );
@@ -355,3 +443,88 @@ end;
 $$;
 revoke all on function public.vinted_listing_catalog_status() from public, anon;
 grant execute on function public.vinted_listing_catalog_status() to authenticated;
+
+-- Gemeinsame Prüfung vor der Auftragsannahme, auch für geplante Relists und lokale Browser.
+create or replace function public.marketplace_check_vinted_listing_catalog()
+returns trigger language plpgsql security invoker set search_path = '' as $$
+declare
+  v_content jsonb := new.snapshot->'content';
+  v_category public.vinted_listing_categories;
+  v_field record;
+  v_value text;
+  v_size_id bigint;
+begin
+  if new.action <> 'publish' then return new; end if;
+  select * into v_category from public.vinted_listing_categories
+    where id = (v_content->>'categoryId')::bigint;
+  if not found then
+    -- Ohne synchronisierten Verkaufsbaum bleibt die Prüfung im Anbieterformular zuständig.
+    if not exists(select 1 from public.vinted_listing_categories) then return new; end if;
+    raise exception 'Wähle im Entwurf eine aktuelle Vinted-Kategorie.' using errcode = 'PV001';
+  end if;
+  if not v_category.is_leaf then
+    raise exception 'Wähle im Entwurf eine Vinted-Unterkategorie.' using errcode = 'PV001';
+  end if;
+  if v_category.fields_observed_at is null then return new; end if;
+
+  v_size_id := (v_content->>'sizeId')::bigint;
+  if exists(select 1 from public.vinted_listing_category_fields
+    where category_id = v_category.id and field_code = 'size' and required)
+    and v_size_id is null then
+    raise exception 'Wähle eine Vinted-Größe für diese Kategorie.' using errcode = 'PV001';
+  end if;
+  if v_size_id is not null
+    and exists(select 1 from public.vinted_listing_category_size_groups where category_id = v_category.id)
+    and not exists(select 1 from public.vinted_listing_category_size_groups g
+      join public.vinted_listing_sizes s using (size_group_id)
+      where g.category_id = v_category.id and s.id = v_size_id) then
+    raise exception 'Die gewählte Größe passt nicht zur Vinted-Kategorie.' using errcode = 'PV001';
+  end if;
+
+  for v_field in
+    select f.required, f.option_ids, field.content_key, field.label
+    from public.vinted_listing_category_fields f
+    join (values ('condition', 'conditionId', 'Zustand'),
+                 ('package', 'packageSizeId', 'Paketgröße'),
+                 ('accessory_department', 'accessory_department', 'Zielgruppe'))
+      field(code, content_key, label) on field.code = f.field_code
+    where f.category_id = v_category.id
+    order by f.position
+  loop
+    v_value := case when v_field.content_key = 'accessory_department'
+      then v_content->'attributes'->>v_field.content_key else v_content->>v_field.content_key end;
+    if (v_field.required and nullif(v_value, '') is null)
+      or (nullif(v_value, '') is not null and v_field.option_ids is not null
+        and not exists(select 1 from unnest(v_field.option_ids) id where id::text = v_value)) then
+      raise exception 'Wähle im Entwurf einen gültigen Wert für „%“.', v_field.label using errcode = 'PV001';
+    end if;
+  end loop;
+
+  -- Ohne ausdrückliche Pflicht sind leere Mehrfachauswahlen zulässig.
+  for v_field in
+    select field.code, field.label from public.vinted_listing_category_fields f
+    join (values ('color','Farbe'),('material','Material')) field(code,label) on f.field_code=field.code
+    where f.category_id=v_category.id and f.required is true
+  loop
+    if nullif(btrim(v_content->(v_field.code||'Labels')->>0),'') is null
+      and nullif(v_content->(v_field.code||'Ids')->>0,'') is null then
+      raise exception 'Ergänze im Entwurf „%“ für diese Vinted-Kategorie.', v_field.label using errcode = 'PV001';
+    end if;
+  end loop;
+
+  -- Marken werden bei Vinted gesucht; der lokale Katalog enthält keine vollständige Markenliste.
+  if nullif(btrim(v_content->>'brandLabel'), '') is null and (
+    v_content->>'brandId' is not null or exists(select 1 from public.vinted_listing_category_fields
+      where category_id = v_category.id and field_code = 'brand' and required)
+  ) then
+    raise exception 'Wähle die Marke im Entwurf erneut aus.' using errcode = 'PV001';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.marketplace_check_vinted_listing_catalog() from public, anon, authenticated;
+
+create trigger marketplace_check_vinted_listing_catalog
+before insert on public.marketplace_listing_jobs
+for each row execute function public.marketplace_check_vinted_listing_catalog();

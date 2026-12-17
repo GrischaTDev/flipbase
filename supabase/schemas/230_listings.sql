@@ -217,11 +217,11 @@ declare
   v_available_qty integer;
 begin
   if not (select public.is_workspace_member(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Du bist kein Mitglied dieses Workspace.';
+    raise exception using errcode = '42501', message = 'Du bist kein Mitglied dieses Kontos.';
   end if;
   select * into v_workspace from public.workspaces where id = p_workspace_id for share;
   if v_workspace.id is null or v_workspace.archived_at is not null then
-    raise exception using errcode = '42501', message = 'Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.';
+    raise exception using errcode = '42501', message = 'Dieses Konto ist archiviert. Änderungen sind gesperrt.';
   end if;
   if (p_inventory_item_id is null and p_catalog_product_id is null)
      or (p_inventory_item_id is not null and p_catalog_product_id is not null) then
@@ -232,7 +232,7 @@ begin
   if p_inventory_item_id is not null then
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_inventory_item_id::text || ':kleinanzeigen', 0));
     select * into v_item from public.inventory_items where id = p_inventory_item_id and workspace_id = p_workspace_id for update;
-    if v_item.id is null then raise exception using errcode = '22023', message = 'Der Artikel gehört nicht zu diesem Workspace.'; end if;
+    if v_item.id is null then raise exception using errcode = '22023', message = 'Der Artikel gehört nicht zu diesem Konto.'; end if;
     if v_item.archived_at is not null or v_item.status in ('reserved', 'sold', 'defective', 'archived') then
       raise exception using errcode = '22023', message = 'Dieser Artikel kann nicht inseriert werden.';
     end if;
@@ -261,7 +261,7 @@ begin
   else
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_catalog_product_id::text || ':kleinanzeigen', 0));
     select * into v_product from public.catalog_products where id = p_catalog_product_id and workspace_id = p_workspace_id for update;
-    if v_product.id is null then raise exception using errcode = '22023', message = 'Das Produkt gehört nicht zu diesem Workspace.'; end if;
+    if v_product.id is null then raise exception using errcode = '22023', message = 'Das Produkt gehört nicht zu diesem Konto.'; end if;
     if v_product.archived_at is not null then
       raise exception using errcode = '22023', message = 'Dieses Produkt ist archiviert.';
     end if;
@@ -313,9 +313,9 @@ declare
   v_source_package_line_id uuid;
   v_available_qty integer;
 begin
-  if not (select public.is_workspace_member(p_workspace_id)) then raise exception using errcode = '42501', message = 'Du bist kein Mitglied dieses Workspace.'; end if;
+  if not (select public.is_workspace_member(p_workspace_id)) then raise exception using errcode = '42501', message = 'Du bist kein Mitglied dieses Kontos.'; end if;
   select archived_at into v_archived_at from public.workspaces where id = p_workspace_id for share;
-  if v_archived_at is not null then raise exception using errcode = '42501', message = 'Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.'; end if;
+  if v_archived_at is not null then raise exception using errcode = '42501', message = 'Dieses Konto ist archiviert. Änderungen sind gesperrt.'; end if;
   select inventory_item_id, catalog_product_id into v_inventory_item_id, v_catalog_product_id
     from public.listings where id = p_listing_id and workspace_id = p_workspace_id;
   if v_inventory_item_id is null and v_catalog_product_id is null then
@@ -362,9 +362,9 @@ declare
   v_inventory_item_id uuid;
   v_catalog_product_id uuid;
 begin
-  if not (select public.is_workspace_member(p_workspace_id)) then raise exception using errcode = '42501', message = 'Du bist kein Mitglied dieses Workspace.'; end if;
+  if not (select public.is_workspace_member(p_workspace_id)) then raise exception using errcode = '42501', message = 'Du bist kein Mitglied dieses Kontos.'; end if;
   select archived_at into v_archived_at from public.workspaces where id = p_workspace_id for share;
-  if v_archived_at is not null then raise exception using errcode = '42501', message = 'Dieser Workspace ist archiviert. Vor Änderungen bitte wiederherstellen.'; end if;
+  if v_archived_at is not null then raise exception using errcode = '42501', message = 'Dieses Konto ist archiviert. Änderungen sind gesperrt.'; end if;
   select inventory_item_id, catalog_product_id into v_inventory_item_id, v_catalog_product_id
     from public.listings where id = p_listing_id and workspace_id = p_workspace_id;
   if v_inventory_item_id is null and v_catalog_product_id is null then

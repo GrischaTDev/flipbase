@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createServer } from 'node:http';
-import { once } from 'node:events';
+import { createServer, type ServerResponse } from 'node:http';
+import { EventEmitter, once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { MarketplaceCloudSetup } from '../src/marketplace-cloud-setup.ts';
 import type { CloudSetupView } from '../src/marketplace-cloud-setup-contracts.d.ts';
@@ -43,6 +43,9 @@ test('a slow post-purchase registration stays pending and reserves one IP for th
       return 'available';
     },
     store: {
+      resume: async () => {
+        throw new Error('unused');
+      },
       availability: async () => {
         events.push('authorize');
         return true;
@@ -101,6 +104,84 @@ test('a slow post-purchase registration stays pending and reserves one IP for th
   ]);
 });
 
+test('a confirmed purchase whose IP is not in the inventory yet keeps waiting instead of failing', async () => {
+  const request = {
+    workspaceId: '37100000-0000-4000-8000-000000000011',
+    displayName: 'Cloud',
+    requestId: '37100000-0000-4000-8000-000000000033',
+  };
+  const events: string[] = [];
+  let delivered = false;
+  const item = fixture();
+  const service = new MarketplaceCloudSetup({
+    refreshInventory: async () => {
+      events.push('refresh');
+    },
+    purchaseCompleted: async () => {
+      events.push('purchase-complete');
+    },
+    purchaseIp: async () => {
+      events.push('purchase');
+      return 'available';
+    },
+    store: {
+      resume: async () => {
+        throw new Error('unused');
+      },
+      availability: async () => true,
+      begin: async () => {
+        events.push('reserve');
+        return delivered ? { status: 'ready', setup: item.view() } : { status: 'no_capacity' };
+      },
+      read: async () => item.view(),
+      presence: async () => item.view(),
+      readAuthorized: async () => {
+        throw new Error('unused');
+      },
+      cancel: async () => item.view(),
+      step: async () => {
+        throw new Error('unused');
+      },
+      rows: async () => [],
+    },
+    profiles: {
+      prepareCloudSetup: async () => {
+        throw new Error('unused');
+      },
+      cleanupCloudSetup: async () => {
+        throw new Error('unused');
+      },
+    },
+    broker: {
+      open: async () => {
+        throw new Error('no browser during purchase');
+      },
+      run: async () => {
+        throw new Error('unused');
+      },
+      close: async () => {
+        throw new Error('unused');
+      },
+    },
+  });
+  assert.deepEqual(await service.begin(request, scope.userId, scope.userAccessToken), {
+    status: 'purchase_pending',
+  });
+  assert.equal(events.includes('purchase-complete'), false);
+  delivered = true;
+  assert.equal((await service.begin(request, scope.userId, scope.userAccessToken)).status, 'ready');
+  assert.deepEqual(events, [
+    'refresh',
+    'reserve',
+    'purchase',
+    'refresh',
+    'reserve',
+    'refresh',
+    'reserve',
+    'purchase-complete',
+  ]);
+});
+
 const scope = {
   workspaceId: '37100000-0000-4000-8000-000000000011',
   connectionId: '37100000-0000-4000-8000-000000000021',
@@ -130,12 +211,18 @@ function fixture(
   const events: string[] = [];
   let savedStartState: 'queued' | 'succeeded' | 'failed' | 'outcome_unknown' = 'queued';
   const recoveryRows: unknown[] = [];
+  let leaseExpiresAt = Date.parse('2099-01-01T00:00:00Z');
+  let setupExpiresAt = '2099-01-01T00:00:00Z';
+  let authorizationWait: Promise<void> | undefined;
+  let disconnectWait: Promise<void> | undefined;
+  let connectWait: Promise<void> | undefined;
+  let databasePresent = false;
   const privateView = (): PrivateCloudSetup => ({
     setup: view,
     networkId: 'iproyal-test-a',
     profileId: 'chromium_37100000-0000-4000-8000-000000000051',
     previousProfileId: null,
-    expiresAt: '2099-01-01T00:00:00Z',
+    expiresAt: setupExpiresAt,
     ipExpiresAt: '2099-01-01T00:00:00Z',
   });
   const service = new MarketplaceCloudSetup({
@@ -179,6 +266,9 @@ function fixture(
         }
       : undefined,
     store: {
+      resume: async () => {
+        throw new Error('unused');
+      },
       availability: async () => {
         if (inventory) events.push('authorize');
         return inventory?.authorized !== false;
@@ -189,10 +279,16 @@ function fixture(
       },
       read: async () => view,
       presence: async (_scope, _setupId, _dialogId, connected) => {
+        if (connected) await connectWait;
+        if (!connected) await disconnectWait;
+        databasePresent = connected;
         events.push(connected ? 'presence-on' : 'presence-off');
         return view;
       },
-      readAuthorized: async () => privateView(),
+      readAuthorized: async () => {
+        await authorizationWait;
+        return privateView();
+      },
       rows: async () => recoveryRows,
       cancel: async () => {
         if (view.state !== 'completed') view = { ...view, state: 'cleanup_pending' };
@@ -218,11 +314,12 @@ function fixture(
         events.push('prepare');
       },
       cleanupCloudSetup: async () => {
-        events.push('archive');
+        events.push('purge');
         if (uncertainStop) throw new Error('stop uncertain');
       },
     },
     broker: {
+      expiresAt: () => leaseExpiresAt,
       open: async () => {
         events.push('open');
         return sessionId;
@@ -261,6 +358,20 @@ function fixture(
       view = { ...view, ...update };
     },
     view: () => view,
+    setExpiresAt: (lease: number, setup: number) => {
+      leaseExpiresAt = lease;
+      setupExpiresAt = new Date(setup).toISOString();
+    },
+    waitForAuthorization: (wait: Promise<void>) => {
+      authorizationWait = wait;
+    },
+    waitForDisconnect: (wait: Promise<void>) => {
+      disconnectWait = wait;
+    },
+    waitForConnect: (wait: Promise<void>) => {
+      connectWait = wait;
+    },
+    databasePresent: () => databasePresent,
   };
 }
 
@@ -278,6 +389,280 @@ test('both new accounts and local upgrades refresh authorized inventory before a
 });
 
 const dialogId = '37100000-0000-4000-8000-000000000071';
+
+class PresenceResponse extends EventEmitter {
+  destroyed = false;
+  writableEnded = false;
+  messages: string[] = [];
+  writeHead() {
+    return this;
+  }
+  write(message: string) {
+    this.messages.push(message);
+    return true;
+  }
+  end() {
+    if (this.writableEnded) return;
+    this.writableEnded = true;
+    this.emit('close');
+  }
+  disconnect() {
+    this.destroyed = true;
+    this.emit('close');
+  }
+}
+async function connectPresence(
+  item: ReturnType<typeof fixture>,
+  requestScope = scope,
+  requestDialogId = dialogId,
+) {
+  const response = new PresenceResponse();
+  await item.service.connectPresence(
+    requestScope,
+    setupId,
+    requestDialogId,
+    response as unknown as ServerResponse,
+  );
+  return response;
+}
+const flushPresence = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+test('SMS presence reconnect keeps the same session while disconnected operations stay blocked', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  const item = fixture();
+  const first = await connectPresence(item);
+  await item.service.verificationRequired(scope, setupId, sessionId);
+  first.disconnect();
+  await flushPresence();
+  assert.ok(item.events.includes('presence-off'));
+  assert.ok(!item.events.includes('stop-browser'));
+  await assert.rejects(item.service.authorize(scope, setupId));
+  context.mock.timers.tick(45_000);
+  const resumed = await connectPresence(item);
+  assert.equal((await item.service.authorize(scope, setupId)).cloudSetup?.setupId, setupId);
+  assert.equal(item.view().sessionId, sessionId);
+  assert.match(resumed.messages[0]!, new RegExp(sessionId));
+  context.mock.timers.tick(45_000);
+  await flushPresence();
+  assert.ok(!item.events.includes('stop-browser'));
+  assert.ok(!item.events.includes('open'));
+  assert.ok(!item.events.includes('enqueue'));
+  item.service.shutdownPresence();
+  await flushPresence();
+});
+
+test('SMS presence grace closes the browser after at most ninety disconnected seconds', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  const item = fixture();
+  const response = await connectPresence(item);
+  await item.service.verificationRequired(scope, setupId, sessionId);
+  response.disconnect();
+  await flushPresence();
+  context.mock.timers.tick(89_999);
+  await flushPresence();
+  assert.ok(!item.events.includes('stop-browser'));
+  context.mock.timers.tick(1);
+  await flushPresence();
+  assert.equal(item.events.filter((event) => event === 'stop-browser').length, 1);
+  assert.equal(item.view().sessionId, null);
+});
+
+test('repeated SMS observations and reconnects never extend the original two-minute deadline', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  const item = fixture();
+  const first = await connectPresence(item);
+  await item.service.verificationRequired(scope, setupId, sessionId);
+  context.mock.timers.tick(50_000);
+  first.disconnect();
+  await flushPresence();
+  context.mock.timers.tick(20_000);
+  const resumed = await connectPresence(item);
+  await item.service.verificationRequired(scope, setupId, sessionId);
+  context.mock.timers.tick(10_000);
+  resumed.disconnect();
+  await flushPresence();
+  context.mock.timers.tick(39_999);
+  await flushPresence();
+  assert.ok(!item.events.includes('stop-browser'));
+  context.mock.timers.tick(1);
+  await flushPresence();
+  assert.equal(item.view().sessionId, null);
+});
+
+for (const limit of ['lease', 'setup'] as const)
+  test(`SMS presence grace never extends the existing ${limit} expiry`, async (context) => {
+    const now = Date.now();
+    context.mock.timers.enable({ apis: ['Date', 'setTimeout'], now });
+    const item = fixture();
+    item.setExpiresAt(
+      now + (limit === 'lease' ? 30_000 : 600_000),
+      now + (limit === 'setup' ? 30_000 : 600_000),
+    );
+    const response = await connectPresence(item);
+    await item.service.verificationRequired(scope, setupId, sessionId);
+    response.disconnect();
+    await flushPresence();
+    context.mock.timers.tick(30_000);
+    await flushPresence();
+    assert.equal(item.view().sessionId, null);
+  });
+
+test('SMS grace rejects another scope or dialog without replacing its pending session', async () => {
+  const item = fixture();
+  const response = await connectPresence(item);
+  await item.service.verificationRequired(scope, setupId, sessionId);
+  response.disconnect();
+  await flushPresence();
+  for (const foreignScope of [
+    { ...scope, userId: setupId },
+    { ...scope, workspaceId: setupId },
+    { ...scope, connectionId: setupId },
+  ])
+    await assert.rejects(connectPresence(item, foreignScope));
+  await assert.rejects(connectPresence(item, scope, setupId));
+  const resumed = await connectPresence(item);
+  assert.equal(item.view().sessionId, sessionId);
+  assert.match(resumed.messages[0]!, new RegExp(sessionId));
+  item.service.shutdownPresence();
+  await flushPresence();
+});
+
+test('SMS grace still cancels immediately and clears its delayed close', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  const item = fixture();
+  const response = await connectPresence(item);
+  await item.service.verificationRequired(scope, setupId, sessionId);
+  response.disconnect();
+  await flushPresence();
+  assert.equal((await item.service.cancel(scope, setupId)).state, 'cancelled');
+  assert.equal(item.events.filter((event) => event === 'stop-browser').length, 1);
+  context.mock.timers.tick(120_000);
+  await flushPresence();
+  assert.equal(item.events.filter((event) => event === 'stop-browser').length, 1);
+});
+
+test('confirmed identity removes SMS grace before the next disconnect', async () => {
+  const item = fixture();
+  const response = await connectPresence(item);
+  await item.service.verificationRequired(scope, setupId, sessionId);
+  await item.service.verify(scope, setupId, { id: '123', username: 'seller' });
+  response.disconnect();
+  await flushPresence();
+  assert.equal(item.view().sessionId, null);
+});
+
+test('setup authorization rechecks live presence after its database await without closing SMS grace', async () => {
+  const item = fixture();
+  const response = await connectPresence(item);
+  await item.service.verificationRequired(scope, setupId, sessionId);
+  let release: () => void = () => undefined;
+  item.waitForAuthorization(
+    new Promise<void>((resolve) => {
+      release = resolve;
+    }),
+  );
+  const authorization = item.service.authorize(scope, setupId);
+  response.disconnect();
+  release();
+  await assert.rejects(authorization);
+  await flushPresence();
+  assert.equal(item.view().sessionId, sessionId);
+  item.service.shutdownPresence();
+  await flushPresence();
+});
+
+test('a late disconnect cannot revoke a reconnected dialog or let its old timer close the browser', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  const item = fixture();
+  const first = await connectPresence(item);
+  await item.service.verificationRequired(scope, setupId, sessionId);
+  let release: () => void = () => undefined;
+  item.waitForDisconnect(
+    new Promise<void>((resolve) => {
+      release = resolve;
+    }),
+  );
+  first.disconnect();
+  const reconnect = connectPresence(item);
+  await flushPresence();
+  assert.deepEqual(item.events, ['presence-on']);
+  release();
+  await reconnect;
+  assert.deepEqual(item.events, ['presence-on', 'presence-off', 'presence-on']);
+  assert.equal(item.databasePresent(), true);
+  context.mock.timers.tick(90_000);
+  await flushPresence();
+  assert.equal(item.view().sessionId, sessionId);
+  assert.ok(!item.events.includes('stop-browser'));
+  item.service.shutdownPresence();
+  await flushPresence();
+});
+
+test('a slow SMS authorization does not move the observed verification deadline', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  const item = fixture();
+  const response = await connectPresence(item);
+  let release: () => void = () => undefined;
+  item.waitForAuthorization(
+    new Promise<void>((resolve) => {
+      release = resolve;
+    }),
+  );
+  const observation = item.service.verificationRequired(scope, setupId, sessionId);
+  context.mock.timers.tick(70_000);
+  release();
+  await observation;
+  response.disconnect();
+  await flushPresence();
+  context.mock.timers.tick(50_000);
+  await flushPresence();
+  assert.equal(item.view().sessionId, null);
+});
+
+test('a reconnect that ends during authorization cannot renew the disconnected grace period', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  const item = fixture();
+  const first = await connectPresence(item);
+  await item.service.verificationRequired(scope, setupId, sessionId);
+  first.disconnect();
+  await flushPresence();
+  context.mock.timers.tick(80_000);
+  let release: () => void = () => undefined;
+  item.waitForConnect(
+    new Promise<void>((resolve) => {
+      release = resolve;
+    }),
+  );
+  const lost = new PresenceResponse();
+  const reconnect = item.service.connectPresence(
+    scope,
+    setupId,
+    dialogId,
+    lost as unknown as ServerResponse,
+  );
+  lost.disconnect();
+  context.mock.timers.tick(5_000);
+  release();
+  await reconnect;
+  await flushPresence();
+  context.mock.timers.tick(5_000);
+  await flushPresence();
+  assert.equal(item.view().sessionId, null);
+});
+
+test('completing an SMS setup clears its delayed stop before the dialog disconnects', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  const item = fixture();
+  const response = await connectPresence(item);
+  await item.service.verificationRequired(scope, setupId, sessionId);
+  assert.equal((await item.service.complete(scope, setupId)).state, 'completed');
+  response.disconnect();
+  await flushPresence();
+  context.mock.timers.tick(120_000);
+  await flushPresence();
+  assert.equal(item.events.filter((event) => event === 'stop-browser').length, 1);
+});
+
 function setupClaim(): AccountActionClaim {
   return {
     kind: 'account_action',
@@ -445,8 +830,14 @@ test('unauthorized requests cannot read provider inventory and provider failures
   assert.deepEqual(unavailable.events, ['authorize', 'sync-inventory']);
 });
 
-test('completion verifies identity, finalizes, stops browser and only then commits', async () => {
+test('completion verifies identity, finalizes, stops browser and only then commits', async (context) => {
   const fixtureState = fixture();
+  const presence = await connectPresence(fixtureState);
+  context.after(async () => {
+    presence.disconnect();
+    await flushPresence();
+  });
+  fixtureState.events.length = 0;
   const completed = await fixtureState.service.complete(scope, setupId);
   assert.equal(completed.state, 'completed');
   assert.deepEqual(fixtureState.events, [
@@ -459,17 +850,27 @@ test('completion verifies identity, finalizes, stops browser and only then commi
   await fixtureState.service.complete(scope, setupId);
   assert.equal(fixtureState.events.filter((event) => event === 'complete').length, 1);
   await fixtureState.service.cancel(scope, setupId);
-  assert.equal(fixtureState.events.includes('archive'), false);
+  assert.equal(fixtureState.events.includes('purge'), false);
 });
-test('uncertain stop retains finalization and never releases IP', async () => {
+test('uncertain stop retains finalization and never releases IP', async (context) => {
   const fixtureState = fixture(true);
+  const presence = await connectPresence(fixtureState);
+  context.after(async () => {
+    presence.disconnect();
+    await flushPresence();
+  });
   await assert.rejects(fixtureState.service.complete(scope, setupId));
   assert.equal(fixtureState.view().state, 'finalizing');
   assert.equal(fixtureState.events.includes('complete'), false);
   assert.equal(fixtureState.events.includes('cleanup'), false);
 });
-test('lost completion reply reconciles committed state without cancelling', async () => {
+test('lost completion reply reconciles committed state without cancelling', async (context) => {
   const fixtureState = fixture(false, true);
+  const presence = await connectPresence(fixtureState);
+  context.after(async () => {
+    presence.disconnect();
+    await flushPresence();
+  });
   assert.equal((await fixtureState.service.complete(scope, setupId)).state, 'completed');
   assert.equal((await fixtureState.service.cancel(scope, setupId)).state, 'completed');
   assert.equal(fixtureState.events.includes('cleanup'), false);
@@ -486,7 +887,7 @@ test('no capacity never starts a browser and cancellation stops before freeing I
   );
   assert.deepEqual(fixtureState.events, []);
   assert.equal((await fixtureState.service.cancel(scope, setupId)).state, 'cancelled');
-  assert.deepEqual(fixtureState.events, ['stop-browser', 'recover', 'archive', 'cleanup']);
+  assert.deepEqual(fixtureState.events, ['stop-browser', 'recover', 'purge', 'cleanup']);
 });
 
 test('expired interrupted setup cannot free an IP after uncertain physical stop', async () => {
@@ -521,5 +922,5 @@ test('recovery keeps a completed cloud IP and releases only a confirmed local ac
   assert.deepEqual(fixtureState.events, []);
   row.marketplace_connections.execution_mode = 'local';
   await fixtureState.service.recover();
-  assert.deepEqual(fixtureState.events, ['recover', 'release', 'recover', 'archive', 'cleanup']);
+  assert.deepEqual(fixtureState.events, ['recover', 'release', 'recover', 'purge', 'cleanup']);
 });

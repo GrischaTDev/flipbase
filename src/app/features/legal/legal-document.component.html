@@ -1,0 +1,84 @@
+@if (documentText.hasValue()) {
+  <article
+    class="max-w-prose space-y-3 text-sm leading-6 text-fb-text-secondary [overflow-wrap:anywhere]"
+  >
+    @for (block of documentText.value(); track $index) {
+      @switch (block.tag) {
+        @case ('h1') {
+          <h3 tabindex="-1" class="text-base font-semibold text-fb-text-primary">
+            {{ block.content[0].text }}
+          </h3>
+        }
+        @case ('h2') {
+          <h4
+            [attr.id]="block.id"
+            tabindex="-1"
+            class="scroll-mt-3 pt-2 font-semibold text-fb-text-primary"
+          >
+            {{ block.content[0].text }}
+          </h4>
+        }
+        @case ('a') {
+          @let action = block.content[0];
+          @if (action.kind === 'route') {
+            <app-button variant="primary" [link]="action.path">{{ action.text }}</app-button>
+          } @else if (action.kind === 'link') {
+            <app-button variant="secondary" [icon]="cookieIcon" [href]="action.href">{{
+              action.text
+            }}</app-button>
+          }
+        }
+        @default {
+          <p
+            class="[&_a]:font-medium [&_a]:text-fb-text-primary [&_a]:underline [&_a]:underline-offset-2 [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-fb-primary"
+          >
+            @for (part of block.content; track $index) {
+              @switch (part.kind) {
+                @case ('br') {
+                  <br />
+                }
+                @case ('strong') {
+                  <strong>{{ part.text }}</strong>
+                }
+                @case ('code') {
+                  <code>{{ part.text }}</code>
+                }
+                @case ('route') {
+                  <a
+                    [routerLink]="part.path"
+                    [queryParams]="part.document ? { document: part.document } : null"
+                    [fragment]="part.fragment"
+                    >{{ part.text }}</a
+                  >
+                }
+                @case ('download') {
+                  <a [href]="part.href" download>{{ part.text }}</a>
+                }
+                @case ('link') {
+                  <a [href]="part.href">{{ part.text }}</a>
+                }
+                @default {
+                  <ng-container>{{ part.text }}</ng-container>
+                }
+              }
+            }
+          </p>
+        }
+      }
+    }
+  </article>
+} @else {
+  <div
+    class="flex min-h-11 flex-wrap items-center gap-2 text-sm text-fb-text-secondary"
+    role="status"
+  >
+    @if (documentText.error()) {
+      Dokument konnte nicht geladen werden.
+      <app-button variant="plain" size="slim" (clicked)="documentText.reload()"
+        >Erneut versuchen</app-button
+      >
+    } @else {
+      Dokument wird geladen …
+    }
+  </div>
+}

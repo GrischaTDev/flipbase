@@ -15,8 +15,8 @@ interface CatalogPageItem {
   };
 }
 
-export function catalogPage(): string {
-  const item: CatalogPageItem = {
+export function catalogPage(extraItems: Pick<CatalogPageItem, 'id' | 'title'>[] = []): string {
+  const firstItem: CatalogPageItem = {
     id: 1001,
     title: 'Nike Air Max',
     url: '/items/1001-nike-air-max',
@@ -35,7 +35,15 @@ export function catalogPage(): string {
 
   const state = {
     items: {
-      items: [{ id: item.id, productItem: item, catalogTracking: {} }],
+      items: [
+        firstItem,
+        ...extraItems.map((item) => ({
+          ...firstItem,
+          ...item,
+          url: `/items/${item.id}-test-item`,
+          itemBox: { ...firstItem.itemBox, itemId: String(item.id) },
+        })),
+      ].map((item) => ({ id: item.id, productItem: item, catalogTracking: {} })),
       pagination: { currentPage: 1, totalPages: 1, perPage: 96 },
     },
   };

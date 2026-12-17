@@ -4,6 +4,7 @@ import type { Page } from 'playwright';
 import {
   isVintedListingContentUnchanged,
   mapVintedListingPhotoIds,
+  parseVintedListingItemRecord,
   readVintedListingItem,
 } from '../src/vinted-browser-listing-item.ts';
 import { listingCurrentContentFixture } from './fixtures/vinted-listing-current-content.ts';
@@ -80,8 +81,9 @@ test('returns nothing for a foreign listing, another shape, currency or page', a
 
 test('maps grid photos to their ids only with matching count, order and address', () => {
   const second = 'https://images1.vinted.net/tc/fixtureB/f800/2.webp';
+  const galleryPhoto = 'https://images2.vinted.net/t/fixtureA/150x150/1.webp?s=' + 'a'.repeat(40);
   const photos = [
-    { id: 7, urls: [photo + '?s=1'] },
+    { id: 7, urls: [photo + '?s=' + 'b'.repeat(40)] },
     { id: 8, urls: ['https://images1.vinted.net/other.webp', second] },
   ];
   assert.deepEqual(
@@ -94,6 +96,65 @@ test('maps grid photos to their ids only with matching count, order and address'
   assert.equal(mapVintedListingPhotoIds([second, photo], photos), null);
   assert.equal(mapVintedListingPhotoIds([photo], photos), null);
   assert.equal(mapVintedListingPhotoIds([photo, photo], photos), null);
+  assert.deepEqual(
+    [...(mapVintedListingPhotoIds([galleryPhoto, second], photos) ?? [])],
+    [
+      [galleryPhoto, 7],
+      [second, 8],
+    ],
+  );
+  assert.equal(mapVintedListingPhotoIds([photo, galleryPhoto], photos), null);
+  assert.equal(
+    mapVintedListingPhotoIds([galleryPhoto.replace('fixtureA', 'fixtureX'), second], photos),
+    null,
+  );
+});
+
+test('maps public JPEG to signed WebP only for the same unambiguous photo folder', () => {
+  const firstFolder = 'fixture-first-photo'.padEnd(33, 'a');
+  const secondFolder = 'fixture-second-photo'.padEnd(33, 'b');
+  const gallery = (folder: string, name: string) =>
+    `https://images1.vinted.net/t/${folder}/f800/${name}.jpeg?s=${'b'.repeat(40)}`;
+  const grid = (folder: string, name: number) =>
+    `https://images1.vinted.net/tc/${folder}/f800/${name}.webp?s=${'a'.repeat(40)}`;
+  const gridPhotos = [grid(firstFolder, 1788288106), grid(secondFolder, 1788288107)];
+  const photos = [
+    { id: 7, urls: [gallery(firstFolder, '00000000')] },
+    { id: 8, urls: [gallery(secondFolder, '00000001')] },
+  ];
+  assert.equal(mapVintedListingPhotoIds(gridPhotos, photos), null);
+  assert.deepEqual(
+    [...(mapVintedListingPhotoIds(gridPhotos, photos, gridPhotos) ?? [])],
+    [
+      [gridPhotos[0], 7],
+      [gridPhotos[1], 8],
+    ],
+  );
+  assert.equal(mapVintedListingPhotoIds([...gridPhotos].reverse(), photos, gridPhotos), null);
+  assert.equal(
+    mapVintedListingPhotoIds(
+      [gridPhotos[0]!],
+      [{ id: 7, urls: [grid(firstFolder, 1788288199)] }],
+      gridPhotos,
+    ),
+    null,
+  );
+  assert.equal(
+    mapVintedListingPhotoIds(
+      [gridPhotos[0]!, grid(firstFolder, 1788288107)],
+      [photos[0]!, { id: 8, urls: [gallery(firstFolder, '00000001')] }],
+      gridPhotos,
+    ),
+    null,
+  );
+  assert.equal(
+    mapVintedListingPhotoIds(
+      [gridPhotos[0]!],
+      [photos[0]!],
+      [...gridPhotos, grid(firstFolder, 1788288110)],
+    ),
+    null,
+  );
 });
 
 test('retains the native accessory department and rejects ambiguous target groups', async () => {
@@ -167,5 +228,21 @@ test('verifies whether stored listing content still matches the item query on th
       '123',
     ),
     false,
+  );
+});
+
+test('recognizes delayed_publication review alerts on item upload records', () => {
+  assert.equal(parseVintedListingItemRecord(item, '98765')?.delayedPublication, false);
+  assert.equal(
+    parseVintedListingItemRecord(
+      { ...item, item_alert: { item_alert_type: 'delayed_publication' } },
+      '98765',
+    )?.delayedPublication,
+    true,
+  );
+  assert.equal(
+    parseVintedListingItemRecord({ ...item, item_alert_type: 'delayed_publication' }, '98765')
+      ?.delayedPublication,
+    true,
   );
 });

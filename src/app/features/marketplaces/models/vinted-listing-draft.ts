@@ -7,6 +7,7 @@ import {
   type VintedListingContent,
   type VintedListingTemplateFields,
 } from './vinted-listing-content';
+import { validateFavoriteOffer } from './vinted-favorite-messages';
 
 export interface VintedListingImage {
   readonly id: string;
@@ -18,6 +19,7 @@ export interface VintedListingImage {
 export interface VintedListingDraft {
   readonly photoOptions?: VintedListingPhotoOptions;
   readonly relistExternalId?: string | null;
+  readonly favoriteDiscountPercent?: number | null;
   readonly id: string;
   readonly workspaceId: string;
   readonly connectionId: string | null;
@@ -81,6 +83,13 @@ export function parseVintedListingDraft(
   )
     return invalid();
   if (data['workspaceId'] !== workspaceId || (expectedId && expectedId !== id)) return invalid();
+  const { favoriteDiscountPercent, ...content } = record(data['content']);
+  if (
+    favoriteDiscountPercent != null &&
+    (typeof favoriteDiscountPercent !== 'number' ||
+      !validateFavoriteOffer({ type: 'percentage', value: favoriteDiscountPercent }))
+  )
+    return invalid();
   if (!Array.isArray(data['images']) || data['images'].length > 100) return invalid();
   const imageIds = new Set<string>();
   const images = data['images'].map((value): VintedListingImage => {
@@ -116,7 +125,8 @@ export function parseVintedListingDraft(
     relistExternalId: relistExternalId as string | null | undefined,
     connectionId: nullableText(data['connectionId']),
     revision: revision(data['revision']),
-    content: parseVintedListingContent(data['content']),
+    content: parseVintedListingContent(content),
+    ...(favoriteDiscountPercent !== undefined ? { favoriteDiscountPercent } : {}),
     images,
     photoOptions: parseVintedListingPhotoOptions(
       data['photoOptions'],
@@ -156,17 +166,43 @@ export class VintedListingStorageError extends Error {
         (code === 'conflict'
           ? 'Der Entwurf wurde auf einem anderen Gerät geändert. Deine Eingabe bleibt erhalten.'
           : code === 'forbidden'
-            ? 'Du hast keinen Zugriff auf diesen Arbeitsbereich.'
+            ? 'Du hast keinen Zugriff auf dieses Konto.'
             : code === 'unavailable'
               ? 'Die Inseratentwürfe sind auf diesem Server noch nicht verfügbar.'
               : 'Die Änderungen konnten nicht gespeichert werden. Deine Eingabe bleibt erhalten.'),
     );
   }
 }
+const catalogCorrectionFields: Readonly<Record<string, string>> = {
+  'Wähle im Entwurf eine aktuelle Vinted-Kategorie.': 'category',
+  'Wähle im Entwurf eine Vinted-Unterkategorie.': 'category',
+  'Wähle eine Vinted-Größe für diese Kategorie.': 'size',
+  'Die gewählte Größe passt nicht zur Vinted-Kategorie.': 'size',
+  'Wähle im Entwurf einen gültigen Wert für „Zustand“.': 'condition',
+  'Wähle im Entwurf einen gültigen Wert für „Paketgröße“.': 'package',
+  'Wähle im Entwurf einen gültigen Wert für „Zielgruppe“.': 'accessory_department',
+  'Wähle die Marke im Entwurf erneut aus.': 'brand',
+};
+
+/** Die Datenbank hat den Auftrag vor der Annahme zurückgewiesen. */
+export class VintedListingCatalogError extends VintedListingStorageError {
+  readonly field: string | null;
+
+  constructor(message: string | undefined) {
+    const field = message ? catalogCorrectionFields[message] : undefined;
+    super(
+      'request_failed',
+      field ? message : 'Prüfe die Angaben im Entwurf anhand der aktuellen Vinted-Auswahl.',
+    );
+    this.field = field ?? null;
+  }
+}
+
 export function listingResponse(result: {
   data: unknown;
   error: { code?: string; message?: string } | null;
 }): unknown {
+  if (result.error?.code === 'PV001') throw new VintedListingCatalogError(result.error.message);
   if (result.error)
     throw new VintedListingStorageError(
       result.error.code === '40001'

@@ -17,6 +17,7 @@ import { LucideExternalLink, LucideInfo, LucideRefreshCw } from '@lucide/angular
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { ThemeService } from '../../../../core/services/theme.service';
+import { readChartPalette } from '../../../../shared/components/revenue-chart/chart-palette';
 import {
   RevenueChartRenderer,
   loadRevenueChart,
@@ -112,6 +113,10 @@ export class EbayTrafficOverviewComponent {
   private readonly rendered = signal(false);
   private readonly api = inject(EbayAccountApiService);
   private readonly theme = inject(ThemeService);
+  private readonly palette = computed(() => readChartPalette(this.theme.currentTheme()));
+  protected readonly impressionChartColors = computed(
+    () => [this.palette().brand, this.palette().advertising] as const,
+  );
   private renderer?: RevenueChartRenderer;
   private revision = 0;
 
@@ -176,7 +181,7 @@ export class EbayTrafficOverviewComponent {
     void this.renderer?.update(this.chartOptions());
   }
   private chartOptions(): ApexOptions {
-    const isDark = this.theme.currentTheme() === 'dark';
+    const palette = this.palette();
     const metric = this.selectedMetric();
     const advertising = this.advertising();
     const advertisingDays = new Map(advertising?.days.map((day) => [day.date, day]));
@@ -187,7 +192,7 @@ export class EbayTrafficOverviewComponent {
         height: 280,
         width: '100%',
         background: 'transparent',
-        foreColor: isDark ? '#a8a8a8' : '#596273',
+        foreColor: palette.ticks,
         toolbar: { show: false },
         animations: { enabled: false },
         zoom: { enabled: false },
@@ -210,7 +215,7 @@ export class EbayTrafficOverviewComponent {
             ]
           : []),
       ],
-      colors: ['#fcc601', '#2563eb'],
+      colors: [...this.impressionChartColors()],
       dataLabels: { enabled: false },
       legend: { show: false },
       tooltip: {
@@ -231,8 +236,8 @@ export class EbayTrafficOverviewComponent {
             new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 }).format(amount),
         },
       },
-      grid: { borderColor: isDark ? '#373737' : '#e2e6ec' },
-      theme: { mode: isDark ? 'dark' : 'light' },
+      grid: { borderColor: palette.grid },
+      theme: { mode: palette.mode },
     };
   }
 }

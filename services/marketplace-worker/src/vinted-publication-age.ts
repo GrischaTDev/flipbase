@@ -8,6 +8,7 @@ export interface VintedPublicationVersion {
   externalId: string;
   description?: string;
   descriptionReadAt?: string | null;
+  descriptionAttemptedAt?: string | null;
   descriptionSourceUpdatedAt?: string | null;
   listingContent?: import('../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts').VintedListingContent;
   listingDetailsReadAt?: string | null;
@@ -21,11 +22,11 @@ export interface VintedPublicationVersion {
 }
 
 export type VintedPublicationState =
-  'active' | 'reserved' | 'draft' | 'hidden' | 'ended' | 'unknown';
+  'active' | 'reserved' | 'draft' | 'hidden' | 'processing' | 'ended' | 'unknown';
 
 export function parseVintedPublicationState(value: unknown): VintedPublicationState {
   return typeof value === 'string' &&
-    ['active', 'reserved', 'draft', 'hidden', 'ended', 'unknown'].includes(value)
+    ['active', 'reserved', 'draft', 'hidden', 'processing', 'ended', 'unknown'].includes(value)
     ? (value as VintedPublicationState)
     : 'unknown';
 }
@@ -58,13 +59,13 @@ export function vintedPublicationAgeLabel(
 ): VintedPublicationAge | null {
   if (typeof label !== 'string' || label.length > 80) return null;
   const match =
-    /^(?:vor\s+)?(\d+|ein(?:e[rnm]?)?|an?|one)\s+(minuten?|minutes?|stunden?|hours?|h|tagen?|tage?|days?|wochen?|weeks?|monaten?|monate?|months?|jahren?|jahre?|years?)(?:\s+ago)?$/i.exec(
+    /^(?:vor\s+)?(\d+|ein(?:e[rnm]?)?|an?|one)\s+(min\.|minuten?|minutes?|stunden?|hours?|h|tagen?|tage?|days?|wochen?|weeks?|monaten?|monate?|months?|jahren?|jahre?|years?)(?:\s+ago)?$/i.exec(
       label.trim(),
     );
   if (!match) return null;
   const value = /^\d+$/.test(match[1]!) ? Number(match[1]) : 1;
   const sourceUnit = match[2]!.toLowerCase();
-  const unit = /^(minut)/.test(sourceUnit)
+  const unit = /^(min)/.test(sourceUnit)
     ? 'minute'
     : /^(stund|hour|h$)/.test(sourceUnit)
       ? 'hour'

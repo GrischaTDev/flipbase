@@ -24,10 +24,18 @@
   }
 
   @if (!store.availabilityChecked()) {
-    <p role="status" class="text-sm text-fb-text-secondary">Anmeldung wird vorbereitet …</p>
+    <p role="status" class="text-sm text-fb-text-secondary">
+      {{ accountPage() ? 'Kontositzung wird vorbereitet …' : 'Anmeldung wird vorbereitet …' }}
+    </p>
   } @else if (!store.available()) {
     <app-notice-banner>
-      @if (store.outdated()) {
+      @if (accountPage()) {
+        {{
+          store.outdated()
+            ? 'Der Browserdienst benötigt ein Update. Die Kontositzung kann erst danach geöffnet werden.'
+            : 'Der Browserdienst ist nicht erreichbar. Versuche es später erneut.'
+        }}
+      } @else if (store.outdated()) {
         Der Browserdienst muss aktualisiert werden. Die Vinted-Anmeldung ist bis dahin gesperrt.
       } @else {
         Die Vinted-Anmeldung ist derzeit nicht verfügbar: Der Browserdienst ist auf dem Server nicht
@@ -48,10 +56,10 @@
       @if (store.error(); as error) {
         <app-notice-banner class="mt-4" announcement="alert">{{ error }}</app-notice-banner>
       }
-      @if (store.interactionRequired()) {
+      @if (store.interactionRequired() && !accountPage()) {
         <app-notice-banner class="mt-4" announcement="status">
-          Vinted braucht Deine Bestätigung. Löse die Mensch-Prüfung in der Browseransicht und klicke
-          anschließend auf "Anmeldung prüfen &amp; verbinden". Deine Sitzung bleibt geöffnet.
+          Prüfe die Meldung von Vinted in der Browseransicht. Wenn Deine Sitzung blockiert ist,
+          beende die Anmeldung.
         </app-notice-banner>
       }
     }
@@ -64,14 +72,14 @@
       <app-notice-banner announcement="status">
         Cloud aktiv. Dein Konto ist verbunden.
       </app-notice-banner>
-      <app-button class="mt-3" link="/marketplaces/vinted/profile">
-        Verbundenes Profil ansehen
+      <app-button class="mt-3" link="/marketplaces/vinted/overview">
+        Kontoübersicht öffnen
       </app-button>
     } @else if (store.cloudVerified()) {
       <app-notice-banner announcement="status">
         @if (store.busy()) {
           Die Cloud-Einrichtung wird abgeschlossen.
-        } @else if (newCloudAccount()) {
+        } @else if (completeCloudAutomatically()) {
           Deine Anmeldung ist geprüft. Schließe jetzt die Cloud-Einrichtung ab.
         } @else {
           Deine Anmeldung ist geprüft. Aktiviere jetzt Cloud, um die lokale Ausführung für dieses
@@ -86,6 +94,35 @@
           Einrichtung abbrechen
         </app-button>
       </div>
+    } @else if (accountPage(); as page) {
+      @if (
+        store.readOnly() ||
+        (page === 'username_change' &&
+          (selectedConnection?.accountBanned || !selectedConnection?.externalAccountId))
+      ) {
+        <app-notice-banner announcement="alert"
+          >Diese Aktion ist für das Konto derzeit nicht verfügbar.</app-notice-banner
+        >
+      } @else if (selectedConnection?.status !== 'connected') {
+        <app-notice-banner announcement="alert">
+          Dieses Konto ist nicht verbunden. Melde Dich zuerst wieder bei Vinted an.
+        </app-notice-banner>
+      } @else if (store.session()) {
+        <ng-container *ngTemplateOutlet="sessionView" />
+      } @else if (store.busy() && !store.error()) {
+        <p role="status" class="text-sm text-fb-text-secondary">
+          {{ store.progress() ?? pageLabels()?.loading }}
+        </p>
+      } @else {
+        <app-button
+          variant="primary"
+          [attr.data-wallet-payout-open]="page === 'wallet_payout' ? '' : null"
+          [disabled]="!store.canStart()"
+          (clicked)="store.startAccountPage(page)"
+        >
+          {{ pageLabels()?.open }}
+        </app-button>
+      }
     } @else if (store.readOnly()) {
       <app-notice-banner class="mt-4">
         Dieser Test zeigt nur eine öffentliche Seite. Es werden keine Eingaben gesendet.
@@ -136,8 +173,8 @@
           </div>
         }
         <div class="mt-4 flex flex-wrap justify-end gap-2">
-          <app-button link="/marketplaces/vinted/profile" [icon]="browserIcon"
-            >Verbundenes Profil ansehen</app-button
+          <app-button link="/marketplaces/vinted/overview" [icon]="browserIcon"
+            >Kontoübersicht öffnen</app-button
           >
           <app-button
             variant="secondary"
@@ -162,131 +199,108 @@
           !store.awaitingVerification() &&
           !store.interactionRequired()
         ) {
-          @if (compact()) {
+          @if (compact() || registration()) {
             <div class="space-y-4">
               <!-- Segmented Method Tabs (Umschalter zwischen den 2 Wegen) -->
-              <div
-                class="grid grid-cols-2 rounded-xl border border-fb-line bg-fb-subtle/70 p-1 text-xs font-medium"
-              >
-                <button
-                  type="button"
-                  (click)="activeTab.set('credentials')"
-                  class="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg py-2 px-3 text-center transition"
-                  [class.bg-fb-surface]="activeTab() === 'credentials'"
-                  [class.text-fb-text-primary]="activeTab() === 'credentials'"
-                  [class.shadow-sm]="activeTab() === 'credentials'"
-                  [class.text-fb-text-secondary]="activeTab() !== 'credentials'"
-                >
-                  <svg
-                    class="size-3.5 text-fb-primary"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    aria-hidden="true"
-                  >
-                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                  </svg>
-                  <span>Zugangsdaten eingeben</span>
-                </button>
-                <button
-                  type="button"
-                  (click)="activeTab.set('browser')"
-                  class="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg py-2 px-3 text-center transition"
-                  [class.bg-fb-surface]="activeTab() === 'browser'"
-                  [class.text-fb-text-primary]="activeTab() === 'browser'"
-                  [class.shadow-sm]="activeTab() === 'browser'"
-                  [class.text-fb-text-secondary]="activeTab() !== 'browser'"
-                >
-                  <svg
-                    class="size-3.5"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    aria-hidden="true"
-                  >
-                    <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
-                    <line x1="8" y1="21" x2="16" y2="21"></line>
-                    <line x1="12" y1="17" x2="12" y2="21"></line>
-                  </svg>
-                  <span>Direkt im Browser</span>
-                </button>
-              </div>
+              <app-segmented-choice
+                label="Anmeldeweg"
+                [fullWidth]="true"
+                [options]="[
+                  {
+                    value: 'credentials',
+                    label: registration() ? 'Daten eingeben' : 'Zugangsdaten eingeben',
+                    icon: credentialsIcon,
+                  },
+                  { value: 'browser', label: 'Direkt im Browser', icon: monitorIcon },
+                ]"
+                [value]="activeTab()"
+                (valueChange)="$event && activeTab.set($event)"
+              />
 
               @if (activeTab() === 'credentials') {
-                <form
-                  class="space-y-4"
-                  autocomplete="off"
-                  [formGroup]="loginForm"
-                  (ngSubmit)="login()"
-                >
-                  <div class="grid gap-3 sm:grid-cols-2">
-                    <app-text-field
-                      class="min-w-0"
-                      label="Vinted-Mitgliedsname oder E-Mail"
-                      autocomplete="off"
-                      [formControl]="loginForm.controls.username"
-                      [required]="true"
-                      [maxLength]="256"
-                    />
-                    <app-text-field
-                      class="min-w-0"
-                      label="Vinted-Passwort"
-                      type="password"
-                      autocomplete="new-password"
-                      [revealable]="true"
-                      [formControl]="loginForm.controls.password"
-                      [required]="true"
-                      [maxLength]="256"
-                    />
-                  </div>
-
-                  <div
-                    class="flex items-start gap-2.5 rounded-xl border border-fb-line bg-fb-subtle/50 p-3 text-xs text-fb-text-secondary"
+                @if (registration()) {
+                  <app-marketplace-registration-form
+                    [form]="registrationForm"
+                    [registrationSubmitted]="registrationSubmitted()"
+                    [submitDisabled]="submitting() || !canSubmitLogin()"
+                    (registrationRequested)="register()"
+                  />
+                } @else {
+                  <form
+                    class="space-y-4"
+                    autocomplete="off"
+                    [formGroup]="loginForm"
+                    (ngSubmit)="login()"
                   >
-                    <svg
-                      class="mt-0.5 size-4 shrink-0 text-emerald-500"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      aria-hidden="true"
-                    >
-                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                    </svg>
-                    <div class="leading-relaxed">
-                      <strong class="font-medium text-fb-text-primary">Sichere Verbindung:</strong>
-                      Die Anmeldung läuft direkt im geschützten Cloud-Profil dieses Kontos. Flipbase
-                      speichert Dein Passwort nicht.
+                    <div class="grid gap-3 sm:grid-cols-2">
+                      <app-text-field
+                        class="min-w-0"
+                        label="Vinted-Mitgliedsname oder E-Mail"
+                        autocomplete="off"
+                        [formControl]="loginForm.controls.username"
+                        [required]="true"
+                        [maxLength]="256"
+                      />
+                      <app-text-field
+                        class="min-w-0"
+                        label="Vinted-Passwort"
+                        type="password"
+                        autocomplete="new-password"
+                        [revealable]="true"
+                        [formControl]="loginForm.controls.password"
+                        [required]="true"
+                        [maxLength]="256"
+                      />
                     </div>
-                  </div>
 
-                  <div class="pt-1">
-                    <app-button
-                      [fullWidth]="true"
-                      size="comfortable"
-                      type="submit"
-                      variant="primary"
-                      [icon]="loginIcon"
-                      iconPosition="end"
-                      [disabled]="submitting() || !canSubmitLogin() || loginForm.invalid"
+                    <div
+                      class="flex items-start gap-2.5 rounded-xl border border-fb-line bg-fb-subtle/50 p-3 text-xs text-fb-text-secondary"
                     >
-                      Anmelden und Konto verbinden
-                    </app-button>
-                  </div>
+                      <svg
+                        class="mt-0.5 size-4 shrink-0 text-fb-success-strong"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        aria-hidden="true"
+                      >
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                      </svg>
+                      <div class="leading-relaxed">
+                        <strong class="font-medium text-fb-text-primary"
+                          >Sichere Verbindung:</strong
+                        >
+                        Die Anmeldung läuft direkt im geschützten Cloud-Profil dieses Kontos.
+                        Flipbase speichert Dein Passwort nicht.
+                      </div>
+                    </div>
 
-                  <div class="pt-1 text-center">
-                    <button
-                      type="button"
-                      (click)="openManualBrowser()"
-                      class="cursor-pointer text-xs text-fb-text-secondary underline underline-offset-4 transition hover:text-fb-text-primary"
-                    >
-                      Nutzt Du Google-/Apple-Login? Direkt im Browser anmelden →
-                    </button>
-                  </div>
-                </form>
+                    <div class="pt-1">
+                      <app-button
+                        [fullWidth]="true"
+                        size="comfortable"
+                        type="submit"
+                        variant="primary"
+                        [icon]="loginIcon"
+                        iconPosition="end"
+                        [disabled]="submitting() || !canSubmitLogin() || loginForm.invalid"
+                      >
+                        Anmelden und Konto verbinden
+                      </app-button>
+                    </div>
+
+                    <div class="pt-1 text-center">
+                      <app-button
+                        variant="plain"
+                        size="slim"
+                        [wrapLabel]="true"
+                        (clicked)="openManualBrowser()"
+                      >
+                        Nutzt Du Google-/Apple-Login? Direkt im Browser anmelden →
+                      </app-button>
+                    </div>
+                  </form>
+                }
               } @else {
                 <div
                   class="space-y-4 rounded-xl border border-fb-line bg-fb-subtle/40 p-5 text-center"
@@ -312,8 +326,13 @@
                       Interaktive Browseransicht
                     </h3>
                     <p class="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-fb-text-secondary">
-                      Flipbase startet ein sicheres Browserfenster. Du gibst Deine Daten direkt auf
-                      Vinted ein – ideal bei Google-/Apple-Login, Captchas oder 2FA.
+                      @if (registration()) {
+                        Flipbase startet ein sicheres Browserfenster. Du registrierst Dich dort
+                        selbst auf Vinted.
+                      } @else {
+                        Flipbase startet ein sicheres Browserfenster. Du gibst Deine Daten direkt
+                        auf Vinted ein – ideal bei Google-/Apple-Login, Captchas oder 2FA.
+                      }
                     </p>
                   </div>
                   <div class="pt-2">
@@ -427,7 +446,7 @@
             (ngSubmit)="verifyCode()"
           >
             <div
-              class="mx-auto flex size-10 items-center justify-center rounded-full border border-amber-500/20 bg-amber-500/10 text-amber-500"
+              class="mx-auto flex size-10 items-center justify-center rounded-full border border-fb-brand-strong/20 bg-fb-brand-strong/10 text-fb-brand-strong"
             >
               <svg
                 class="size-5"
@@ -457,7 +476,7 @@
               type="submit"
               variant="primary"
               [loading]="store.busy()"
-              [disabled]="code.invalid || store.busy()"
+              [disabled]="code.invalid || store.busy() || store.presenceLost()"
             >
               Code bestätigen
             </app-button>
@@ -468,160 +487,234 @@
             <p role="status" class="mt-4 text-sm text-fb-text-secondary">{{ progress }}</p>
           }
         }
-        @if (store.session(); as session) {
-          @if (session.frameUrl) {
-            <div #browserPreview tabindex="-1" aria-label="Vinted-Browseransicht" class="mt-4">
-              <app-card title="Browser-Vorschau" padding="sm">
-                <div class="space-y-3">
-                  @if (store.error(); as error) {
-                    <app-notice-banner announcement="alert">{{ error }}</app-notice-banner>
-                  }
-                  @if (store.interactionRequired()) {
-                    <app-notice-banner announcement="status">
-                      Vinted braucht Deine Bestätigung. Löse die Mensch-Prüfung hier im Browser und
-                      klicke anschließend auf "Anmeldung prüfen &amp; verbinden".
-                    </app-notice-banner>
-                  }
-                  @if (store.progress(); as progress) {
-                    <p role="status" class="text-sm text-fb-text-secondary">{{ progress }}</p>
-                  }
-                  @if (store.manualLogin()) {
-                    <p class="text-xs text-fb-text-secondary">
-                      Wähle im Browser "Einloggen". Gib dort Deine Zugangsdaten und einen
-                      angeforderten SMS-Code ein. Sobald Du angemeldet bist, klicke auf "Anmeldung
-                      prüfen &amp; verbinden".
-                    </p>
-                  }
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p class="text-xs text-fb-text-secondary">
-                        @if (store.dragSupported()) {
-                          Klicke ins Bild oder halte und ziehe mit Maus oder Finger. Nach dem
-                          Loslassen wird Deine Bewegung übertragen und das Bild aktualisiert.
-                        } @else {
-                          Klicke ins Bild, um Vinted zu bedienen. Die Ziehfunktion ist momentan
-                          nicht verfügbar.
-                        }
-                      </p>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-2">
-                      <app-button
-                        size="slim"
-                        [disabled]="!store.canAct()"
-                        (clicked)="store.refresh()"
-                      >
-                        Bild aktualisieren
-                      </app-button>
-                      <app-button
-                        size="slim"
-                        variant="primary"
-                        [disabled]="!store.canAct()"
-                        (clicked)="store.confirmAccount()"
-                      >
-                        Anmeldung prüfen & verbinden
-                      </app-button>
-                    </div>
-                  </div>
-                  <div
-                    class="max-w-full overflow-auto rounded-lg border border-fb-border/60 bg-black/5"
-                  >
-                    <button
-                      type="button"
-                      class="relative block w-full cursor-pointer touch-none select-none focus-visible:outline-2 focus-visible:outline-fb-primary disabled:opacity-50"
-                      aria-label="Browserbild anklicken oder mit Maus oder Finger ziehen"
-                      [disabled]="!store.canAct()"
-                      (click)="clickFrame($event)"
-                      (pointerdown)="startPointer($event)"
-                      (pointermove)="movePointer($event)"
-                      (pointerup)="endPointer($event)"
-                      (pointercancel)="cancelPointer($event)"
-                      (lostpointercapture)="cancelPointer($event)"
-                    >
-                      <img
-                        [src]="session.frameUrl"
-                        alt="Aktuelles Browserbild der Vinted-Anmeldung"
-                        class="block w-full"
-                        [draggable]="false"
-                      />
-                      @if (pointerPosition(); as position) {
-                        <span
-                          class="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-black bg-fb-primary"
-                          [style.left.%]="position.x * 100"
-                          [style.top.%]="position.y * 100"
-                          aria-hidden="true"
-                        ></span>
-                      }
-                    </button>
-                  </div>
-                  @if (pointerMessage(); as message) {
-                    <p role="status" class="text-sm text-fb-text-secondary">{{ message }}</p>
-                  }
-                  <p class="text-xs text-fb-text-secondary">
-                    Für Texte klicke zuerst das gewünschte Feld im Browserbild an. Füge dann E-Mail,
-                    Passwort oder Code unten ein und klicke auf "Senden". Wenn sich die Seite nach
-                    einer Eingabe weiter verändert, klicke auf "Bild aktualisieren".
-                  </p>
-                  <div class="flex flex-wrap items-center gap-2 pt-1">
-                    <app-text-field
-                      class="min-w-44 flex-1"
-                      label="Text in aktives Feld senden"
-                      type="password"
-                      autocomplete="off"
-                      [revealable]="true"
-                      [formControl]="manualTextInput"
-                      [maxLength]="256"
-                    />
-                    <app-button
-                      class="self-end"
-                      [disabled]="!store.canAct() || !manualTextInput.value"
-                      (clicked)="sendManualText()"
-                    >
-                      Senden
-                    </app-button>
-                    <div class="flex gap-1 self-end">
-                      <app-button
-                        size="slim"
-                        [disabled]="!store.canAct()"
-                        (clicked)="sendKey('Enter')"
-                        >Enter</app-button
-                      >
-                      <app-button
-                        size="slim"
-                        [disabled]="!store.canAct()"
-                        (clicked)="sendKey('Tab')"
-                        >Tab</app-button
-                      >
-                      <app-button
-                        size="slim"
-                        [disabled]="!store.canAct()"
-                        (clicked)="sendKey('Escape')"
-                        >Esc</app-button
-                      >
-                    </div>
-                  </div>
-                  <div class="flex justify-end pt-1">
-                    <app-button variant="destructive" size="slim" (clicked)="store.close()">
-                      Anmeldung beenden
-                    </app-button>
-                  </div>
-                </div>
-              </app-card>
-            </div>
-          } @else {
-            <div class="mt-4 flex flex-wrap gap-2">
-              <app-button [disabled]="!store.canAct()" (clicked)="store.refresh()">
-                Bild laden
-              </app-button>
-              <app-button variant="destructive" (clicked)="store.close()">
-                Anmeldung beenden
-              </app-button>
-            </div>
-          }
-        }
+        <ng-container *ngTemplateOutlet="sessionView" />
       }
     }
   } @else {
     <p class="text-sm text-fb-text-secondary">Wähle oben ein Konto aus.</p>
+  }
+</ng-template>
+
+<!-- Live-Ansicht der Kontositzung; Anmeldung und Kontoeinstellungen teilen dieselbe Bedienung. -->
+<ng-template #sessionView>
+  @if (store.session(); as session) {
+    @if (session.frameUrl) {
+      <div #browserPreview tabindex="-1" aria-label="Vinted-Browseransicht" class="mt-4">
+        <app-card title="Browser-Vorschau" padding="sm">
+          <div class="space-y-3">
+            @if (store.error(); as error) {
+              <app-notice-banner announcement="alert">{{ error }}</app-notice-banner>
+            }
+            @if (store.registration()) {
+              <app-notice-banner announcement="status">
+                Schließe die Registrierung hier im Browser ab. Sobald Vinted Dich angemeldet zeigt,
+                verbindet Flipbase das Konto.
+              </app-notice-banner>
+            } @else if (store.interactionRequired() && !store.accountPage()) {
+              <app-notice-banner announcement="status">
+                Prüfe die Meldung von Vinted. Wenn Deine Sitzung blockiert ist, beende die
+                Anmeldung. Falls Vinted eine Prüfung anzeigt, schließe sie ab und klicke auf
+                „Anmeldung prüfen &amp; verbinden“.
+              </app-notice-banner>
+            }
+            @if (store.progress(); as progress) {
+              <p role="status" class="text-sm text-fb-text-secondary">{{ progress }}</p>
+            }
+            @if (store.manualLogin() && registration()) {
+              <p class="text-xs text-fb-text-secondary">
+                Wähle im Browser "Registrieren" und lege Dein Konto dort an. Sobald Du angemeldet
+                bist, klicke auf "Anmeldung prüfen &amp; verbinden".
+              </p>
+            } @else if (store.manualLogin()) {
+              <p class="text-xs text-fb-text-secondary">
+                Wähle im Browser "Einloggen". Gib dort Deine Zugangsdaten und einen angeforderten
+                SMS-Code ein. Sobald Du angemeldet bist, klicke auf "Anmeldung prüfen &amp;
+                verbinden".
+              </p>
+            }
+            @if (registration() && !store.readOnly()) {
+              <div class="grid gap-3 sm:grid-cols-2">
+                <form
+                  class="flex items-end gap-2"
+                  aria-label="Code von Vinted"
+                  novalidate
+                  [formGroup]="registrationCodeForm"
+                  (ngSubmit)="sendRegistrationCode()"
+                >
+                  <app-text-field
+                    class="min-w-0 flex-1"
+                    label="Code von Vinted"
+                    type="tel"
+                    autocomplete="one-time-code"
+                    [formControl]="registrationCodeForm.controls.code"
+                    [maxLength]="8"
+                  />
+                  <app-button
+                    type="submit"
+                    variant="primary"
+                    [disabled]="!store.canAct() || registrationCodeForm.invalid"
+                  >
+                    Code senden
+                  </app-button>
+                </form>
+                <form
+                  class="flex items-end gap-2"
+                  aria-label="Handynummer für Vinted"
+                  novalidate
+                  [formGroup]="registrationPhoneForm"
+                  (ngSubmit)="sendRegistrationPhoneNumber()"
+                >
+                  <app-text-field
+                    class="min-w-0 flex-1"
+                    label="Handynummer"
+                    type="tel"
+                    autocomplete="tel-national"
+                    [formControl]="registrationPhoneForm.controls.phoneNumber"
+                    [maxLength]="20"
+                  />
+                  <app-button
+                    type="submit"
+                    variant="primary"
+                    [disabled]="!store.canAct() || registrationPhoneForm.invalid"
+                  >
+                    Nummer senden
+                  </app-button>
+                </form>
+              </div>
+              @if (store.registrationStepStatus(); as status) {
+                <p role="status" class="text-sm text-fb-text-secondary">{{ status }}</p>
+              }
+            }
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="grid text-xs text-fb-text-secondary">
+                <p class="col-start-1 row-start-1" [class.invisible]="!!pointerMessage()">
+                  @if (store.dragSupported()) {
+                    Klicke ins Bild oder halte und ziehe mit Maus oder Finger. Nach dem Loslassen
+                    wird Deine Bewegung übertragen und das Bild aktualisiert.
+                  } @else {
+                    Klicke ins Bild, um Vinted zu bedienen. Die Ziehfunktion ist momentan nicht
+                    verfügbar.
+                  }
+                </p>
+                <p class="col-start-1 row-start-1" role="status">{{ pointerMessage() }}</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <app-button size="slim" [disabled]="!store.canAct()" (clicked)="store.refresh()">
+                  Bild aktualisieren
+                </app-button>
+                @if (store.accountPage()) {
+                  <app-button
+                    size="slim"
+                    variant="primary"
+                    [attr.data-account-page-finish]="store.accountPage()"
+                    [disabled]="store.busy()"
+                    (clicked)="finishAccountPage()"
+                  >
+                    Fertig
+                  </app-button>
+                } @else {
+                  <app-button
+                    size="slim"
+                    variant="primary"
+                    [disabled]="!store.canAct()"
+                    (clicked)="store.confirmAccount()"
+                  >
+                    Anmeldung prüfen & verbinden
+                  </app-button>
+                }
+              </div>
+            </div>
+            <div
+              class="max-w-full overflow-auto rounded-lg border border-fb-border/60 bg-fb-scrim/5"
+            >
+              <button
+                data-shared-ui-exception="media-control"
+                type="button"
+                class="relative block w-full cursor-pointer touch-none select-none focus-visible:outline-2 focus-visible:outline-fb-primary disabled:opacity-50"
+                aria-label="Browserbild anklicken oder mit Maus oder Finger ziehen"
+                [disabled]="!store.canAct()"
+                (click)="clickFrame($event)"
+                (pointerdown)="startPointer($event)"
+                (pointermove)="movePointer($event)"
+                (pointerup)="endPointer($event)"
+                (pointercancel)="cancelPointer($event)"
+                (lostpointercapture)="cancelPointer($event)"
+              >
+                <img
+                  [src]="session.frameUrl"
+                  [alt]="pageLabels()?.frame ?? 'Aktuelles Browserbild der Vinted-Anmeldung'"
+                  class="block w-full"
+                  [draggable]="false"
+                />
+                @if (pointerPosition(); as position) {
+                  <span
+                    class="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-fb-on-accent bg-fb-primary"
+                    [style.left.%]="position.x * 100"
+                    [style.top.%]="position.y * 100"
+                    aria-hidden="true"
+                  ></span>
+                }
+              </button>
+            </div>
+            <p class="text-xs text-fb-text-secondary">
+              Für Texte klicke zuerst das gewünschte Feld im Browserbild an. Füge dann
+              {{ pageLabels()?.input ?? 'E-Mail, Passwort oder Code' }} unten ein und klicke auf
+              "Senden". Wenn sich die Seite nach einer Eingabe weiter verändert, klicke auf "Bild
+              aktualisieren".
+            </p>
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <app-text-field
+                class="min-w-44 flex-1"
+                label="Text in aktives Feld senden"
+                [type]="store.accountPage() ? 'text' : 'password'"
+                autocomplete="off"
+                [revealable]="!store.accountPage()"
+                [formControl]="manualTextInput"
+                [maxLength]="256"
+              />
+              <app-button
+                class="self-end"
+                [disabled]="!store.canAct() || !manualTextInput.value"
+                (clicked)="sendManualText()"
+              >
+                Senden
+              </app-button>
+              <div class="flex gap-1 self-end">
+                <app-button size="slim" [disabled]="!store.canAct()" (clicked)="sendKey('Enter')"
+                  >Enter</app-button
+                >
+                <app-button size="slim" [disabled]="!store.canAct()" (clicked)="sendKey('Tab')"
+                  >Tab</app-button
+                >
+                <app-button size="slim" [disabled]="!store.canAct()" (clicked)="sendKey('Escape')"
+                  >Esc</app-button
+                >
+              </div>
+            </div>
+            @if (!store.accountPage()) {
+              <div class="flex justify-end pt-1">
+                <app-button variant="destructive" size="slim" (clicked)="store.close()">
+                  Anmeldung beenden
+                </app-button>
+              </div>
+            }
+          </div>
+        </app-card>
+      </div>
+    } @else {
+      <div class="mt-4 flex flex-wrap gap-2">
+        <app-button [disabled]="!store.canAct()" (clicked)="store.refresh()">
+          Bild laden
+        </app-button>
+        <app-button
+          variant="destructive"
+          [disabled]="store.busy()"
+          (clicked)="store.accountPage() ? finishAccountPage() : store.close()"
+        >
+          {{ pageLabels()?.close ?? 'Anmeldung beenden' }}
+        </app-button>
+      </div>
+    }
   }
 </ng-template>
 
@@ -630,6 +723,6 @@
     [progress]="accounts.syncProgress()"
     [error]="accounts.mutationError()"
     [reconnectLink]="'/marketplaces/vinted/connect/' + store.connection()?.connectionId"
-    (closed)="store.closeSynchronization()"
+    (closed)="closeSynchronization()"
   />
 }

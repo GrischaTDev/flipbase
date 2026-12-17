@@ -8,7 +8,7 @@
   <app-data-table
     ariaLabel="Plattformnutzer"
     [searchValue]="searchQuery()"
-    searchPlaceholder="Name, E-Mail oder Workspace suchen …"
+    searchPlaceholder="Name, E-Mail oder Zugangsstatus suchen …"
     searchAriaLabel="Nutzer durchsuchen"
     [loading]="loading()"
     [errorMessage]="error()"
@@ -18,26 +18,17 @@
     emptyText="Passe Suche oder Filter an."
     (searchValueChange)="searchQuery.set($event)"
   >
-    <div
+    <app-custom-select
       table-view
-      class="flex items-center gap-1 overflow-x-auto"
-      role="group"
-      aria-label="Nutzer filtern"
-      data-platform-user-filters
-    >
-      @for (filter of userFilters; track filter.value) {
-        <app-button
-          size="slim"
-          [variant]="userFilter() === filter.value ? 'secondary' : 'ghost'"
-          [ariaPressed]="userFilter() === filter.value"
-          (clicked)="userFilter.set(filter.value)"
-        >
-          {{ filter.label }}
-        </app-button>
-      }
-    </div>
+      variant="toolbar"
+      widthClass="w-auto"
+      ariaLabel="Nutzer filtern"
+      [options]="userFilters"
+      [value]="userFilter()"
+      (valueChange)="userFilter.set($event ?? 'all')"
+    />
     <div table-content class="overflow-x-auto">
-      <table data-platform-users-table class="linear-table min-w-[1200px]">
+      <table data-platform-users-table class="linear-table min-w-5xl">
         <caption class="sr-only">
           Registrierte Plattformnutzer, Beta-Zugänge und dokumentierte Nutzung
         </caption>
@@ -45,7 +36,6 @@
           <tr>
             <th scope="col" class="min-w-48">Nutzer</th>
             <th scope="col" class="min-w-56">E-Mail</th>
-            <th scope="col" class="min-w-44">Workspace</th>
             <th scope="col">Registrierung</th>
             <th scope="col">Zugang</th>
             <th scope="col">Beta-Start</th>
@@ -67,7 +57,6 @@
                 </span>
               </td>
               <td class="text-fb-text-secondary">{{ user.email }}</td>
-              <td class="text-fb-text-secondary">{{ user.workspaceName || '—' }}</td>
               <td>
                 <app-badge [tone]="registrationStatus(user).tone">
                   {{ registrationStatus(user).label }}

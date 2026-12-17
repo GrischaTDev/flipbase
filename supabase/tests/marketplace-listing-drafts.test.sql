@@ -1,5 +1,7 @@
 \set on_error_stop on
 begin;
+-- Diese Ablauf-Fixtures verwenden synthetische Artikeldaten. Die Katalogprüfung hat einen eigenen Test.
+delete from public.vinted_listing_categories;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 select no_plan();
@@ -68,9 +70,15 @@ select throws_ok($$select public.marketplace_delete_listing_draft('46000000-0000
 reset role;
 insert into public.workspace_members(workspace_id,user_id,role) values
  ('46000000-0000-4000-8000-000000000011','46000000-0000-4000-8000-000000000002','member');
+with assigned as (
+  insert into public.team_roles(workspace_id,name,permissions)
+  values('46000000-0000-4000-8000-000000000011','Testrolle',array['ebay']) returning workspace_id,id
+)
+update public.workspace_members m set team_role_id=r.id from assigned r
+where m.workspace_id=r.workspace_id and m.role='member';
 set local role authenticated;
 select throws_ok($$select public.marketplace_delete_listing_draft('46000000-0000-4000-8000-000000000011',(select body->>'id' from draft_test_context),2)$$,
- '42501', null, 'Eine einfache Mitgliedschaft verleiht kein Recht zum Löschen von Inseratentwürfen');
+ '42501', null, 'Eine Rolle ohne Vinted verleiht kein Recht zum Löschen von Inseratentwürfen');
 
 select set_config('request.jwt.claim.sub', '46000000-0000-4000-8000-000000000001', true);
 select is((public.marketplace_save_listing_template('46000000-0000-4000-8000-000000000011',null,null,'Jacken',
@@ -184,6 +192,32 @@ with jobs as (
 insert into public.marketplace_listing_images(workspace_id,draft_id,storage_path,file_name,mime_type,byte_size,state,created_by)
 select '46000000-0000-4000-8000-000000000011',draft_id,'46000000-0000-4000-8000-000000000011/'||draft_id||'/original.jpg','original.jpg','image/jpeg',100,'ready','46000000-0000-4000-8000-000000000001'
 from draft_delete_job_context where state='confirmed';
+set local role authenticated;
+select ok(not exists(select 1 from jsonb_array_elements(public.marketplace_list_listing_drafts('46000000-0000-4000-8000-000000000011',p_limit=>100)->'items') item
+ where item->'content'->>'title'='confirmed'),'Ein bei Vinted bestätigter Entwurf erscheint nicht mehr in der Entwurfsliste');
+select is((select count(*) from jsonb_array_elements(public.marketplace_list_listing_drafts('46000000-0000-4000-8000-000000000011',p_limit=>100)->'items') item
+ where item->'content'->>'title' in ('queued','paused','claimed','writing','outcome_unknown','failed','cancelled')),7::bigint,
+ 'Entwürfe mit offenem, fehlgeschlagenem oder abgebrochenem Auftrag bleiben sichtbar');
+select is(public.marketplace_read_listing_draft((select draft_id::text from draft_delete_job_context where state='confirmed'))->'content'->>'title','confirmed',
+ 'Der ausgeblendete Entwurf bleibt direkt lesbar');
+select is((select string_agg((item->'content'->>'title')||'='||(item->'publication'->>'state'),',' order by item->'content'->>'title')
+ from jsonb_array_elements(public.marketplace_list_listing_drafts('46000000-0000-4000-8000-000000000011',p_limit=>100)->'items') item
+ where item->'content'->>'title' in ('claimed','failed','queued')),'claimed=claimed,failed=failed,queued=queued',
+ 'Die Übersicht liefert je Entwurf den Stand seines Veröffentlichungsauftrags');
+select ok(exists(select 1 from jsonb_array_elements(public.marketplace_list_listing_drafts('46000000-0000-4000-8000-000000000011',p_limit=>100)->'items') item
+ where item->'publication'='null'::jsonb and item->'content'->>'title' not in ('queued','paused','claimed','writing','outcome_unknown','failed','cancelled')),
+ 'Ein Entwurf ohne Auftrag hat keinen Veröffentlichungsstand');
+reset role;
+insert into public.marketplace_listing_jobs(workspace_id,draft_id,requested_by,request_id,request_hash,draft_revision,authorization_version,
+ external_account_id,execution_mode,action,snapshot,state)
+select '46000000-0000-4000-8000-000000000011',draft_id,'46000000-0000-4000-8000-000000000001',gen_random_uuid(),repeat('b',64),1,1,'46001','cloud','publish','{}','claimed'
+from draft_delete_job_context where state='failed';
+set local role authenticated;
+select is((select item->'publication'->>'state' from jsonb_array_elements(public.marketplace_list_listing_drafts('46000000-0000-4000-8000-000000000011',p_limit=>100)->'items') item
+ where item->'content'->>'title'='failed'),'claimed','Ein erneuter Versuch ersetzt den alten Fehlerstand in der Übersicht');
+reset role;
+update public.marketplace_listing_jobs set state='cancelled'
+where draft_id=(select draft_id from draft_delete_job_context where state='failed') and state='claimed';
 set local role authenticated;
 select throws_ok(format('select public.marketplace_delete_listing_draft(%L,%L,1)','46000000-0000-4000-8000-000000000011',draft_id::text),
  '55000',null,'Löschen schützt den Auftrag im Zustand '||state)

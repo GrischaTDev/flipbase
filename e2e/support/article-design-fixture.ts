@@ -68,7 +68,7 @@ export async function mockArticleArea(page: Page) {
     workspace_id: workspaceId,
     purchase_id: 'purchase-demo',
     purchase_line_id: 'line-' + i,
-    catalog_product_id: product.id,
+    catalog_product_id: product['id'],
     received_quantity: 4,
     remaining_quantity: i + 1,
     unit_cost: 12,
@@ -91,7 +91,7 @@ export async function mockArticleArea(page: Page) {
     if (req.method() === 'PATCH') {
       const body = req.postDataJSON();
       writes.push({ path: 'catalog_products', method: 'PATCH', body });
-      const p = products.find((p) => p.id === id);
+      const p = products.find((p) => p['id'] === id);
       if (p) Object.assign(p, body);
       return r.fulfill({ json: p ?? null });
     }
@@ -102,7 +102,7 @@ export async function mockArticleArea(page: Page) {
         json: { message: 'Keine echte Schreiboperation in der Sichtprüfung' },
       });
     }
-    return r.fulfill({ json: id ? (products.find((p) => p.id === id) ?? null) : products });
+    return r.fulfill({ json: id ? (products.find((p) => p['id'] === id) ?? null) : products });
   });
   await page.route('**/rest/v1/inventory_items?**', (r) => {
     const id = new URL(r.request().url()).searchParams.get('id');

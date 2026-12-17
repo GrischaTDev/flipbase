@@ -1,0 +1,50 @@
+:host {
+  display: block;
+  color: var(--fb-text-primary);
+}
+[data-tier='beta'] {
+  --accent: var(--fb-plan-yellow);
+  --wash: color-mix(in srgb, var(--fb-plan-yellow) 13%, var(--fb-bg-surface));
+  --badge: var(--fb-plan-yellow-badge);
+  --accent-ink: var(--fb-plan-yellow-badge-ink);
+}
+[data-tier='standard'] {
+  --accent: var(--fb-plan-blue);
+  --wash: color-mix(in srgb, var(--fb-plan-blue) 14%, var(--fb-bg-surface));
+  --badge: var(--fb-plan-blue-badge);
+  --accent-ink: var(--fb-plan-blue-badge-ink);
+}
+[data-tier='pro'] {
+  --accent: var(--fb-plan-green);
+  --wash: color-mix(in srgb, var(--fb-plan-green) 14%, var(--fb-bg-surface));
+  --badge: var(--fb-plan-green-badge);
+  --accent-ink: var(--fb-plan-green-badge-ink);
+}
+[data-tier='ultra'] {
+  --accent: var(--fb-plan-purple);
+  --wash: color-mix(in srgb, var(--fb-plan-purple) 14%, var(--fb-bg-surface));
+  --badge: var(--fb-plan-purple-badge);
+  --accent-ink: var(--fb-plan-purple-badge-ink);
+}
+:host-context(.dark) [data-tier='beta'] {
+  --wash: var(--fb-plan-yellow-dark-wash);
+  --card-wash: var(--fb-bg-surface);
+}
+p[data-tier] {
+  border-inline-start-color: var(--accent);
+}
+.plans {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(9px, 1vw, 14px);
+}
+@media (max-width: 1100px) {
+  .plans {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 530px) {
+  .plans {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

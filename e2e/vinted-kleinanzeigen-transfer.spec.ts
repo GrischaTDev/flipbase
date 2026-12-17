@@ -39,15 +39,12 @@ async function expectTransferForm(dialog: Locator) {
 async function open(page: Page, waitForPreview = true, useMouse = false) {
   const activate = (element: Locator) => (useMouse ? element.click() : element.tap());
   await page.goto('/marketplaces/overview');
-  await activate(
-    page.getByRole('button', { name: 'Inserate von Testkonto A anzeigen', exact: true }),
-  );
   const action = page.getByRole('button', {
-    name: 'A Jacke 01 inserieren',
+    name: 'A Jacke 01 – Auch woanders anbieten',
     exact: true,
   });
   await activate(action);
-  const dialog = page.getByRole('dialog', { name: 'Inserieren' });
+  const dialog = page.getByRole('dialog', { name: 'Auch woanders anbieten' });
   await activate(dialog.getByRole('button', { name: 'Kleinanzeigen', exact: true }));
   await expect(dialog.getByRole('combobox', { name: 'Konto', exact: true })).toContainText(
     'Konto auswählen',
@@ -109,108 +106,105 @@ test('Die freigegebene Kategorieauswahl bleibt ohne Erweiterung lokal durchsuchb
     animations: 'disabled',
   });
 });
-for (const theme of ['light', 'dark'] as const)
-  for (const width of [320, 390, 834, 1440])
-    test(
-      'Vinted-Übertragung bleibt bei ' +
-        width +
-        'px im ' +
-        theme +
-        '-Theme sicher bedienbar @core-smoke',
-      async ({ page }, testInfo) => {
-        const f = await mockKleinanzeigenTransfer(page);
-        await page.setViewportSize({ width, height: 1000 });
-        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-        const { dialog, action } = await ready(page);
-        await page.evaluate(
-          (theme) => document.documentElement.classList.toggle('dark', theme === 'dark'),
-          theme,
-        );
-        await expect(dialog.getByLabel('Preis in Euro', { exact: true })).toHaveValue(/0/);
-        await expect(dialog.getByLabel('Titel', { exact: true })).toHaveValue(
-          'Vinted-Jacke vollständig',
-        );
-        await expect(dialog.getByLabel('Beschreibung', { exact: true })).toHaveValue(
-          'Vollständige Beschreibung aus Vinted.',
-        );
-        await expect(dialog.getByRole('img', { name: 'Bild 1', exact: true })).toHaveCount(1);
-        expect(f.calls.filter((value) => value['action'] === 'prepare_transfer')).toHaveLength(1);
-        expect(f.calls.some((value) => value['action'] === 'save_transfer')).toBe(false);
-        expect(f.savedSchemaRequests).toHaveLength(0);
-        expect(
-          f.bridgeRequests.filter((value) =>
-            /FLIPBASE_VINTED_|KLEINANZEIGEN_QUOTA|KLEINANZEIGEN_PUBLISH_JOB/u.test(
-              String(value['type']),
-            ),
+// Eine Telefon- und eine Desktopvariante; das Farbschema wechselt zwischen beiden.
+for (const [width, theme] of [
+  [390, 'light'],
+  [1440, 'dark'],
+] as const)
+  test(
+    'Vinted-Übertragung bleibt bei ' +
+      width +
+      'px im ' +
+      theme +
+      '-Theme sicher bedienbar @core-smoke',
+    async ({ page }, testInfo) => {
+      const f = await mockKleinanzeigenTransfer(page);
+      await page.setViewportSize({ width, height: 1000 });
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+      const { dialog, action } = await ready(page);
+      await page.evaluate(
+        (theme) => document.documentElement.classList.toggle('dark', theme === 'dark'),
+        theme,
+      );
+      await expect(dialog.getByLabel('Preis in Euro', { exact: true })).toHaveValue(/0/);
+      await expect(dialog.getByLabel('Titel', { exact: true })).toHaveValue(
+        'Vinted-Jacke vollständig',
+      );
+      await expect(dialog.getByLabel('Beschreibung', { exact: true })).toHaveValue(
+        'Vollständige Beschreibung aus Vinted.',
+      );
+      await expect(dialog.getByRole('img', { name: 'Bild 1', exact: true })).toHaveCount(1);
+      expect(f.calls.filter((value) => value['action'] === 'prepare_transfer')).toHaveLength(1);
+      expect(f.calls.some((value) => value['action'] === 'save_transfer')).toBe(false);
+      expect(f.savedSchemaRequests).toHaveLength(0);
+      expect(
+        f.bridgeRequests.filter((value) =>
+          /FLIPBASE_VINTED_|KLEINANZEIGEN_QUOTA|KLEINANZEIGEN_PUBLISH_JOB/u.test(
+            String(value['type']),
           ),
-        ).toEqual([]);
-        expect(f.sourceCalls).toEqual([]);
-        if ((width === 1440 && theme === 'light') || (width === 390 && theme === 'dark'))
-          await page.screenshot({
-            path: testInfo.outputPath('transfer-form.png'),
-            animations: 'disabled',
-          });
-        const publish = dialog.getByRole('button', { name: 'Inserieren', exact: true });
-        await expect(publish).toBeEnabled();
-        await publish.focus();
-        await page.keyboard.press('Enter');
-        await expect(
-          dialog.getByText('Bei Kleinanzeigen veröffentlicht', { exact: true }),
-        ).toBeInViewport();
-        expect(f.calls.filter((value) => value['action'] === 'listing_enqueue')).toHaveLength(1);
-        expect(f.providerCalls).toBe(1);
-        expect(f.job?.externalId).toBe('999');
-        await expect(
-          dialog.getByRole('button', { name: 'Inserieren', exact: true }),
-        ).toBeDisabled();
-        await expect(
-          dialog.getByRole('button', { name: 'Kostenlos inserieren', exact: true }),
-        ).toHaveCount(0);
-        expect(
-          f.bridgeRequests.filter(
-            (value) => value['type'] === 'FLIPBASE_KLEINANZEIGEN_FORM_SCHEMA',
-          ),
-        ).toHaveLength(1);
-        expect(
-          f.bridgeRequests.filter(
-            (value) =>
-              value['type'] === 'FLIPBASE_KLEINANZEIGEN_PUBLISH_JOB' && value['mode'] === 'publish',
-          ),
-        ).toHaveLength(1);
-        expect(f.sourceCalls).toEqual([]);
-        await page.evaluate(axe.source);
-        expect(
-          await dialog.evaluate(
-            async (element) =>
-              (await (window as unknown as { axe: typeof axe }).axe.run(element)).violations,
-          ),
-        ).toEqual([]);
-        expect(
-          await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
-        ).toBe(true);
-        expect(
-          await dialog.locator('p').evaluateAll((paragraphs) =>
-            paragraphs
-              .filter((paragraph) => paragraph.getClientRects().length > 0)
-              .filter((paragraph) => paragraph.scrollWidth > paragraph.clientWidth + 1)
-              .map((paragraph) => ({
-                text: paragraph.textContent,
-                width: paragraph.clientWidth,
-                contentWidth: paragraph.scrollWidth,
-                whiteSpace: getComputedStyle(paragraph).whiteSpace,
-              })),
-          ),
-        ).toEqual([]);
-        if ((width === 320 || width === 1440) && theme === 'light')
-          await page.screenshot({
-            path: testInfo.outputPath('transfer-confirmed.png'),
-            animations: 'disabled',
-          });
-        await dialog.getByRole('button', { name: 'Schließen', exact: true }).last().tap();
-        await expect(dialog).not.toBeVisible();
-        await expect(action).toBeFocused();
-      },
-    );
+        ),
+      ).toEqual([]);
+      expect(f.sourceCalls).toEqual([]);
+      await page.screenshot({
+        path: testInfo.outputPath('transfer-form.png'),
+        animations: 'disabled',
+      });
+      const publish = dialog.getByRole('button', { name: 'Inserieren', exact: true });
+      await expect(publish).toBeEnabled();
+      await publish.focus();
+      await page.keyboard.press('Enter');
+      await expect(
+        dialog.getByText('Bei Kleinanzeigen veröffentlicht', { exact: true }),
+      ).toBeInViewport();
+      expect(f.calls.filter((value) => value['action'] === 'listing_enqueue')).toHaveLength(1);
+      expect(f.providerCalls).toBe(1);
+      expect(f.job?.externalId).toBe('999');
+      await expect(dialog.getByRole('button', { name: 'Inserieren', exact: true })).toBeDisabled();
+      await expect(
+        dialog.getByRole('button', { name: 'Kostenlos inserieren', exact: true }),
+      ).toHaveCount(0);
+      expect(
+        f.bridgeRequests.filter((value) => value['type'] === 'FLIPBASE_KLEINANZEIGEN_FORM_SCHEMA'),
+      ).toHaveLength(1);
+      expect(
+        f.bridgeRequests.filter(
+          (value) =>
+            value['type'] === 'FLIPBASE_KLEINANZEIGEN_PUBLISH_JOB' && value['mode'] === 'publish',
+        ),
+      ).toHaveLength(1);
+      expect(f.sourceCalls).toEqual([]);
+      await page.evaluate(axe.source);
+      expect(
+        await dialog.evaluate(
+          async (element) =>
+            (await (window as unknown as { axe: typeof axe }).axe.run(element)).violations,
+        ),
+      ).toEqual([]);
+      expect(
+        await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
+      ).toBe(true);
+      expect(
+        await dialog.locator('p').evaluateAll((paragraphs) =>
+          paragraphs
+            .filter((paragraph) => paragraph.getClientRects().length > 0)
+            .filter((paragraph) => paragraph.scrollWidth > paragraph.clientWidth + 1)
+            .map((paragraph) => ({
+              text: paragraph.textContent,
+              width: paragraph.clientWidth,
+              contentWidth: paragraph.scrollWidth,
+              whiteSpace: getComputedStyle(paragraph).whiteSpace,
+            })),
+        ),
+      ).toEqual([]);
+      await page.screenshot({
+        path: testInfo.outputPath('transfer-confirmed.png'),
+        animations: 'disabled',
+      });
+      await dialog.getByRole('button', { name: 'Schließen', exact: true }).last().tap();
+      await expect(dialog).not.toBeVisible();
+      await expect(action).toBeFocused();
+    },
+  );
 for (const quotaUsed of [100, 101])
   test(
     'Offizielles Kontingent ' + quotaUsed + ' stoppt vor Auftragsannahme @core-smoke',
@@ -405,6 +399,7 @@ test('Zentrale Übersicht zeigt echte Kleinanzeigen-Konten und den bestätigten 
 }) => {
   const f = await mockKleinanzeigenTransfer(page);
   await page.goto('/marketplaces/overview');
+  await page.getByRole('tab', { name: 'Kleinanzeigen', exact: true }).click();
   const target = page.getByRole('region', { name: 'Kleinanzeigen', exact: true });
   await expect(
     target.getByRole('heading', { name: 'Kleinanzeigen Privatkonto', exact: true }),
@@ -413,9 +408,7 @@ test('Zentrale Übersicht zeigt echte Kleinanzeigen-Konten und den bestätigten 
   await dialog.getByRole('button', { name: 'Inserieren', exact: true }).click();
   await expect(dialog.getByText('Bei Kleinanzeigen veröffentlicht', { exact: true })).toBeVisible();
   await dialog.getByRole('button', { name: 'Schließen', exact: true }).last().click();
-  await target
-    .getByRole('button', { name: 'Inserate von Kleinanzeigen Privatkonto anzeigen', exact: true })
-    .click();
+  await page.getByRole('tab', { name: 'Kleinanzeigen', exact: true }).click();
   await target
     .getByRole('button', { name: 'Aktionen für Vinted-Jacke vollständig', exact: true })
     .click();

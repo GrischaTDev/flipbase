@@ -11,6 +11,7 @@ import { SupabaseMarketplaceNegotiationStore } from './supabase-marketplace-nego
 import { GoLoginCloudBrowser } from './gologin-cloud-browser.ts';
 import { GoLoginProfileProvisioner } from './gologin-profile-provisioner.ts';
 import { join } from 'node:path';
+import { installWorkerLogArchive } from './worker-log-archive.ts';
 import { ChromiumAccountProfileRegistry } from './chromium-account-profile-registry.ts';
 import { ChromiumBoundProfileStore } from './chromium-bound-profile-store.ts';
 import { ChromiumBrokerClient } from './chromium-broker-client.ts';
@@ -48,6 +49,7 @@ import { MarketplaceCloudSetup } from './marketplace-cloud-setup.ts';
 import { IpRoyalCloudIpSync } from './iproyal-cloud-ip-sync.ts';
 import { IpRoyalCloudIpPurchase } from './iproyal-cloud-ip-purchase.ts';
 import { IpRoyalCloudIpRenewal } from './iproyal-cloud-ip-renewal.ts';
+import { customerCloudAccounts } from './customer-cloud-accounts.ts';
 import {
   IpRoyalCloudIpMaintenance,
   startMarketplaceDispatchAfterCloudIpRefresh,
@@ -62,6 +64,9 @@ import { SupabaseMarketplaceListingStore } from './supabase-marketplace-listing-
 
 async function main(): Promise<void> {
   const config = marketplaceBrowserServerConfig(process.env);
+  // Das Containerprotokoll endet mit jedem Update; die Tageskopie im Datenordner bleibt.
+  if (config.serverProfileRoot)
+    installWorkerLogArchive({ directory: join(config.serverProfileRoot, 'worker-logs') });
   const isolatedLauncher =
     config.provider !== 'local'
       ? await ChromiumBrokerClient.create(
@@ -122,6 +127,7 @@ async function main(): Promise<void> {
       hostId: config.chromiumHostId,
       networkId: config.chromiumNetworkId,
       archiveProfile: (profileId) => launcher.archive(profileId),
+      purgeProfile: (profileId) => launcher.purge(profileId),
     });
     registry = chromiumRegistry;
     networks = await ChromiumNetworkProfiles.load(config.chromiumNetworkFile);
@@ -457,8 +463,23 @@ async function main(): Promise<void> {
           ? browserDialogs.run(claim)
           : Promise.reject(new Error('Anmeldedialog nicht verfügbar')),
     });
+  const cloudNetworks = networks;
   const server = new MarketplaceBrowserHttpApi({
+    customerCloudAccounts: cloudNetworks
+      ? (accountId) =>
+          customerCloudAccounts(
+            {
+              url: config.supabaseUrl,
+              serviceRoleKey: config.serviceRoleKey,
+              networks: cloudNetworks,
+            },
+            accountId,
+          )
+      : undefined,
     accountActions,
+    wakeListingEdits: async () => {
+      if (dispatcher?.ready) await dispatcher.poll();
+    },
     browserDialogs,
     broker,
     listingCategories: isCloud
@@ -541,6 +562,10 @@ async function main(): Promise<void> {
   const renewal =
     config.ipRoyalRenewalManaged && config.ipRoyalApiToken && config.ipRoyalPaymentMethodId
       ? new IpRoyalCloudIpRenewal({
+          reportFailure: (failure) =>
+            process.stderr.write(
+              `${JSON.stringify({ event: 'cloud_ip_renewal_failed', ...failure })}\n`,
+            ),
           token: config.ipRoyalApiToken,
           paymentMethodId: config.ipRoyalPaymentMethodId,
           url: config.supabaseUrl,
@@ -558,6 +583,18 @@ async function main(): Promise<void> {
     reconciling = true;
     void broker
       .reconcile()
+      .then(async () => {
+        const bindings = registry;
+        const inventoryNetworks = networks;
+        if (!bindings || !inventoryNetworks || !cloudSetupStore) return;
+        await cloudSetupStore.reconcileCloudMove(async (move) => {
+          if (!move.rollback && inventoryNetworks.resolve(move.toNetwork).kind !== 'proxy')
+            throw new Error('Zielnetz fehlt');
+          await browser.stop(move.profileId);
+          return bindings.moveCloudProfile(move);
+        });
+      })
+      .catch(() => process.stderr.write('Cloud-Zuordnung bleibt zur Prüfung vorgemerkt.\n'))
       .then(() => cloudSetups?.recover())
       .catch(() => process.stderr.write('Browserbereinigung bleibt ausstehend!\n'))
       .then(() => cloudIpMaintenance.reconcile())

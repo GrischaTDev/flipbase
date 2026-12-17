@@ -54,7 +54,7 @@ select throws_ok($$select public.delete_purchase_draft(
 select throws_ok($$select public.delete_purchase_draft(
   'd2400000-0000-4000-8000-000000000012',
   'd2400000-0000-4000-8000-000000000024')$$,
-  '42501', 'Kein Zugriff auf diesen Workspace.',
+  '42501', 'Kein Zugriff auf dieses Konto.',
   'Fremde Workspaces sind gesperrt');
 
 select lives_ok($$select public.delete_purchase_draft(

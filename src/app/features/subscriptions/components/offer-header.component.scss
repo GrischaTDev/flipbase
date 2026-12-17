@@ -1,0 +1,143 @@
+// Leises Band im Stil der KI-Werkzeuge: nur angehauchte Angebotsfarbe, Titel in
+// normaler Schriftfarbe. Je Farbton: Akzent und Kachel-Schrift. Ringe, Raster und
+// Funkeln kommen aus app-premium-effect.
+:host {
+  --acc: var(--fb-plan-blue);
+  --ink: var(--fb-plan-blue-ink);
+  --dark-band-start: 13%;
+  --dark-band-end: 32%;
+  --dark-tile-middle: 26%;
+  --dark-tile-rear: 16%;
+}
+// Gelb mischt sich auf Dunkelgrau zu Oliv: dort kaum Gelb in der Fläche.
+:host([data-tone='yellow']) {
+  --acc: var(--fb-plan-yellow);
+  --ink: var(--fb-plan-yellow-ink);
+  --dark-band-start: 5%;
+  --dark-band-end: 16%;
+  --dark-tile-middle: 22%;
+  --dark-tile-rear: 12%;
+}
+:host([data-tone='green']) {
+  --acc: var(--fb-plan-green);
+  --ink: var(--fb-plan-green-ink);
+}
+:host([data-tone='purple']) {
+  --acc: var(--fb-plan-purple);
+  --ink: var(--fb-plan-purple-ink);
+}
+:host([data-tone='sniper']) {
+  --acc: var(--fb-plan-sniper);
+  --ink: var(--fb-plan-sniper-ink);
+  --dark-band-start: 18%;
+  --dark-band-end: 40%;
+}
+:host {
+  --band-start: color-mix(in srgb, var(--acc) 7%, var(--fb-bg-surface));
+  --band-end: color-mix(in srgb, var(--acc) 22%, var(--fb-bg-surface));
+  --tile-front: color-mix(in srgb, var(--acc) 40%, var(--fb-bg-surface));
+  --tile-middle: color-mix(in srgb, var(--acc) 22%, var(--fb-bg-surface));
+  --tile-rear: color-mix(in srgb, var(--acc) 14%, var(--fb-bg-surface));
+  --tile-edge: color-mix(in srgb, var(--acc) 50%, var(--fb-bg-surface));
+  --tile-ink: var(--ink);
+}
+:host-context(.dark) {
+  --band-start: color-mix(in srgb, var(--acc) var(--dark-band-start), var(--fb-bg-surface));
+  --band-end: color-mix(in srgb, var(--acc) var(--dark-band-end), var(--fb-bg-surface));
+  --tile-front: color-mix(in srgb, var(--acc) 45%, var(--fb-bg-surface));
+  --tile-middle: color-mix(in srgb, var(--acc) var(--dark-tile-middle), var(--fb-bg-surface));
+  --tile-rear: color-mix(in srgb, var(--acc) var(--dark-tile-rear), var(--fb-bg-surface));
+  --tile-ink: var(--fb-text-primary);
+}
+// Die gelbe Variante behält die Kachel im klaren Logo-Gelb.
+:host([data-tone='yellow']) {
+  --tile-front: var(--fb-plan-yellow);
+  --tile-edge: var(--fb-plan-yellow-edge);
+  --tile-ink: var(--fb-plan-yellow-ink);
+}
+:host {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    112deg,
+    var(--band-start) 0%,
+    var(--band-start) 38%,
+    var(--band-end) 100%
+  );
+  border-bottom: 1px solid color-mix(in srgb, var(--acc) 18%, var(--fb-border-subtle));
+  height: 67px;
+  display: flex;
+  align-items: center;
+  padding: 0 19px;
+  flex-shrink: 0;
+  color: var(--fb-text-primary);
+}
+:host h2 {
+  position: relative;
+  z-index: 1;
+  font-size: clamp(23px, 2.1vw, 30px);
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -1.3px;
+}
+// Längere Angebotsnamen bekommen Platz vor der Kachel und dürfen umbrechen.
+:host(.compact) {
+  height: auto;
+  min-height: 67px;
+  padding: 10px 88px 10px 19px;
+}
+:host h3 {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  font-size: 20px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  overflow-wrap: anywhere;
+}
+.module-art {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 48%;
+  max-width: 155px;
+  pointer-events: none;
+}
+.tileback,
+.tilefront {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  right: 24px;
+  top: 12px;
+  width: 43px;
+  height: 43px;
+  background: var(--tile-front);
+  border: 1px solid var(--tile-edge);
+  border-radius: 10px;
+  box-shadow: 1px 3px 4px color-mix(in srgb, var(--fb-plan-shadow-ink) 4%, transparent);
+}
+.tileback.rear {
+  transform: translate(8px, 2px) rotate(14deg);
+  background: var(--tile-rear);
+}
+.tileback.middle {
+  transform: translate(3px, 3px) rotate(-1deg);
+  background: var(--tile-middle);
+}
+.tilefront {
+  transform: rotate(-12deg);
+}
+.tilefront svg {
+  width: 24px;
+  height: 24px;
+  color: var(--tile-ink);
+  stroke-width: 1.75;
+}
+:host([data-tone='green']) .tilefront {
+  transform: rotate(-8deg) translateX(-3px);
+}
+:host([data-tone='purple']) .tilefront {
+  transform: rotate(-14deg) translateX(-5px);
+}

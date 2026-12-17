@@ -1,3 +1,4 @@
+import { actionPreviewImageUrl } from './action-preview-image';
 import type { AccountScope } from './marketplace.models';
 
 export const vintedAccountActionKinds = [
@@ -43,6 +44,8 @@ export interface VintedAccountAction extends AccountScope {
   readonly requestId: string;
   readonly entryId: string | null;
   readonly title: string | null;
+  /** Bild des betroffenen Inserats oder Gesprächs, falls gespeichert. */
+  readonly imageUrl?: string | null;
   readonly kind: VintedAccountActionKind;
   readonly state: VintedAccountActionState;
   readonly version: number;
@@ -51,6 +54,8 @@ export interface VintedAccountAction extends AccountScope {
   readonly errorCode: string | null;
   readonly result: unknown;
   readonly blockedByActionId: string | null;
+  /** Für ein ungeklärtes Ergebnis läuft oder wartet eine Nachprüfung. */
+  readonly reconciling?: boolean;
   readonly historyPurged: boolean;
   readonly resultExpired: boolean;
   readonly createdAt: string;
@@ -131,6 +136,7 @@ export function parseVintedAccountAction(value: unknown, scope: AccountScope): V
     requestId,
     entryId,
     title,
+    imageUrl: actionPreviewImageUrl(row['imageUrl']),
     kind: kind as VintedAccountActionKind,
     state: state as VintedAccountActionState,
     version,
@@ -138,6 +144,7 @@ export function parseVintedAccountAction(value: unknown, scope: AccountScope): V
     errorCode,
     result: row['result'],
     blockedByActionId,
+    reconciling: row['reconciling'] === true,
     historyPurged: row['historyPurged'],
     resultExpired: row['resultExpired'],
     createdAt,
@@ -170,7 +177,39 @@ export function vintedAccountActionTitle(kind: VintedAccountActionKind): string 
   };
   return labels[kind];
 }
-export function vintedAccountActionStatus(action: VintedAccountAction): string {
+export function isVintedAccountActionReconciling(
+  action: VintedAccountAction,
+  reconciliation?: VintedAccountAction,
+): boolean {
+  return (
+    action.state === 'outcome_unknown' &&
+    (action.reconciling === true ||
+      reconciliation?.state === 'queued' ||
+      reconciliation?.state === 'running')
+  );
+}
+
+export function isVintedAccountActionPending(
+  action: VintedAccountAction,
+  reconciliation?: VintedAccountAction,
+): boolean {
+  return (
+    action.state === 'queued' ||
+    action.state === 'running' ||
+    isVintedAccountActionReconciling(action, reconciliation)
+  );
+}
+
+export function vintedAccountActionStatus(
+  action: VintedAccountAction,
+  reconciliation?: VintedAccountAction,
+): string {
+  if (isVintedAccountActionReconciling(action, reconciliation)) return 'Ergebnis wird geprüft';
+  if (action.state === 'outcome_unknown') {
+    if (reconciliation?.state === 'failed')
+      return 'Nachprüfung fehlgeschlagen: ' + vintedAccountActionStatus(reconciliation);
+    if (reconciliation?.state === 'cancelled') return 'Nachprüfung abgebrochen';
+  }
   if (action.state === 'queued') {
     if (action.waitReason === 'account_busy') return 'Wartet · Konto ist beschäftigt';
     if (action.waitReason === 'pool_busy') return 'Wartet · Alle Browserplätze sind belegt';

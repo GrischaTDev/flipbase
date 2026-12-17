@@ -34,10 +34,12 @@ export function createVintedListingPriceEditor(options: {
       entry.price !== null &&
       entry.currency === 'EUR' &&
       entry.publicationState !== 'draft' &&
+      entry.publicationState !== 'processing' &&
       options.store.canManage() &&
       connection?.connectionId === entry.connectionId &&
       connection.workspaceId === entry.workspaceId &&
       connection.status === 'connected' &&
+      !connection.accountBanned &&
       connection.executionMode !== 'local'
     );
   };
@@ -100,8 +102,16 @@ export function createVintedListingPriceEditor(options: {
       open.set(false);
       options.closed();
       try {
-        await operations.changePrice(entry!, () =>
-          options.store.saveListingPrice(entry!.connectionId, entry!.id, expectedPriceCents, cents),
+        await operations.changePrice(
+          entry!,
+          () =>
+            options.store.saveListingPrice(
+              entry!.connectionId,
+              entry!.id,
+              expectedPriceCents,
+              cents,
+            ),
+          cents,
         );
         if (!current()) return;
         options.priceRead(cents / 100);

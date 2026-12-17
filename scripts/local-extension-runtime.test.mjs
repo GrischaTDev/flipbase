@@ -88,7 +88,18 @@ test('local and cloud wardrobe states require explicit provider evidence and pre
         is_closed: false,
         is_processing: true,
       },
-      'unknown',
+      'processing',
+    ],
+    [
+      {
+        is_draft: false,
+        is_hidden: true,
+        is_reserved: false,
+        is_closed: false,
+        is_processing: false,
+        item_alert_type: 'delayed_publication',
+      },
+      'processing',
     ],
     [
       {
@@ -1764,7 +1775,7 @@ test('Website bridge checks source and origin, preserves request correlation and
   assert.equal(replies.at(-1).origin, appOrigin);
   assert.ok(!JSON.stringify(replies).includes(secret));
   const announcement = replies.findLast(({ reply }) => reply.type === 'FLIPBASE_EXTENSION_STATUS');
-  assert.equal(announcement.reply.version, '1.14.5');
+  assert.equal(announcement.reply.version, '1.14.14');
   assert.equal(announcement.reply.localAccount.boundUsername, 'maike');
   assert.equal(announcement.reply.localAccount.boundConnectionId, connectionId);
 });
@@ -1819,6 +1830,7 @@ test('Website bridge announces reachability only after background confirmation a
   assert.equal(announcements.at(-1).installed, true);
   assert.equal(announcements.at(-1).vintedLocal, true);
   assert.equal(announcements.at(-1).backgroundReachable, true);
+  assert.equal(announcements.at(-1).vintedSellerOffers, false);
   assert.equal(readyEvents.at(-1).ready, true);
   tick();
   runtime.lastError = { message: 'Receiving end does not exist' };
@@ -1834,8 +1846,16 @@ test('Website bridge announces reachability only after background confirmation a
   callbacks.shift()({ success: false });
   assert.equal(announcements.at(-1).installed, false);
   tick();
-  callbacks.shift()({ success: true, result: { localAccount: null } });
+  callbacks.shift()({
+    success: true,
+    capabilities: { sellerOffers: true },
+    result: { localAccount: null },
+  });
   assert.equal(announcements.at(-1).installed, true);
+  assert.equal(announcements.at(-1).vintedSellerOffers, true);
+  tick();
+  callbacks.shift()({ success: true, result: { localAccount: null } });
+  assert.equal(announcements.at(-1).vintedSellerOffers, false);
   assert.ok(calls.every((message) => message.type === 'VINTED_LOCAL_ACCOUNT_STATUS'));
 });
 
@@ -1943,6 +1963,12 @@ test('Content script renders a reserved tab and only GETs identity with no cooki
     listener({ type: 'VINTED_LOCAL_READY' }, { id: 'extension' }, resolve),
   );
   assert.equal(readiness.ready, true);
+  assert.equal(readiness.capabilities.sellerOffers, false);
+  dom.window.FlipbaseVintedNegotiation = { supportsSellerOffers: true };
+  const updatedReadiness = await new Promise((resolve) =>
+    listener({ type: 'VINTED_LOCAL_READY' }, { id: 'extension' }, resolve),
+  );
+  assert.equal(updatedReadiness.capabilities.sellerOffers, true);
   assert.equal(calls.length, 0);
   assert.equal(dom.window.document.querySelector('#flipbase-vinted-work-tab'), null);
   const response = await new Promise((resolve) =>
@@ -1972,7 +1998,7 @@ test('Manifest narrows application and provider access and keeps Kleinanzeigen a
     script.matches.includes('https://www.vinted.de/*'),
   );
   assert.equal(vintedContent.js.at(-1), 'vinted-local-account.js');
-  assert.equal(manifest.version, '1.14.5');
+  assert.equal(manifest.version, '1.14.14');
   assert.ok(
     manifest.content_scripts.some(
       (script) =>
@@ -2025,7 +2051,11 @@ function createReservedTabFixture(
     },
   };
   const context = vm.createContext({
-    globalThis: { FlipbaseVintedLocal: core, FlipbaseVintedMessages: messages },
+    globalThis: {
+      FlipbaseVintedLocal: core,
+      FlipbaseVintedMessages: messages,
+      FlipbaseVintedInboxEvents: require('../tools/flipbase-extension/vinted-local-inbox-events.js'),
+    },
     window: dom.window,
     location: dom.window.location,
     document: dom.window.document,
@@ -2042,7 +2072,7 @@ function createReservedTabFixture(
       return {
         status,
         ok: status === 200,
-        url: 'https://www.vinted.de/api/v2/users/current',
+        url: new URL(path, 'https://www.vinted.de').href,
         headers: new Headers({ 'Content-Type': 'application/json' }),
         json: async () => responseFor(path, options),
       };
@@ -2093,16 +2123,27 @@ function createReservedTabFixture(
 
 test('Content inbox reader uses the exact GET whitelist and keeps the reserved tab protected', async () => {
   const calls = [];
-  const fixture = createReservedTabFixture(undefined, (path) => {
+  const base = 'https://api.vinted.de/messaging/main/';
+  const id = '00000000-0000-4000-8000-000000000051';
+  const fixture = createReservedTabFixture(undefined, (path, options) => {
+    assert.equal(options.method, 'GET');
+    assert.equal(options.redirect, 'error');
     calls.push(path);
     if (path === '/api/v2/users/current') return profile;
-    if (path === '/api/v2/inbox?page=1&per_page=20')
+    if (path === base + 'inbox')
       return {
-        conversations: [inboxConversation],
-        pagination: { total_pages: 1 },
+        conversations: [
+          { id, is_unread_by_current_user: false, created_at: inboxConversation.updated_at },
+        ],
+        pagination: { has_next: false },
       };
-    if (path === '/api/v2/conversations/51')
-      return { conversation: { id: 51, messages: [inboxMessage] } };
+    if (path === base + 'conversations/' + id)
+      return {
+        id,
+        core_id_deprecated: 51,
+        is_unread_by_current_user: false,
+        messages: [{ conversation_id: id, data: inboxMessage }],
+      };
     throw new Error('Unexpected provider path');
   });
   try {
@@ -2112,11 +2153,53 @@ test('Content inbox reader uses the exact GET whitelist and keeps the reserved t
       response.result.batch.entries.filter((entry) => entry.kind === 'message').length,
       1,
     );
-    assert.ok(calls.includes('/api/v2/inbox?page=1&per_page=20'));
+    assert.ok(calls.includes(base + 'inbox'));
+    assert.equal(calls.filter((path) => path === base + 'conversations/' + id).length, 1);
     assert.equal(
       fixture.dom.window.document.querySelector('#flipbase-vinted-work-tab').dataset.protected,
       'true',
     );
+  } finally {
+    fixture.dom.window.close();
+  }
+});
+
+test('Content inbox limits detail lookups and resumes unmapped conversations on the next read', async () => {
+  const base = 'https://api.vinted.de/messaging/main/';
+  const rows = [1, 2, 3, 4].map((number) => ({
+    id: '00000000-0000-4000-8000-00000000000' + number,
+    is_unread_by_current_user: false,
+    created_at: inboxConversation.updated_at,
+  }));
+  const reads = [];
+  const fixture = createReservedTabFixture(undefined, (path) => {
+    if (path === '/api/v2/users/current') return profile;
+    if (path === base + 'inbox') return { conversations: rows, pagination: { has_next: false } };
+    const row = rows.find((item) => path === base + 'conversations/' + item.id);
+    assert.ok(row);
+    reads.push(row.id);
+    return {
+      id: row.id,
+      core_id_deprecated: Number(row.id.at(-1)),
+      is_unread_by_current_user: false,
+      messages: [],
+    };
+  });
+  try {
+    const first = await fixture.readInbox();
+    assert.equal(first.success, true);
+    assert.equal(first.result.batch.conversationsComplete, false);
+    assert.equal(first.result.batch.nextPage, 1);
+    assert.deepEqual(
+      reads,
+      rows.slice(0, 3).map((row) => row.id),
+    );
+    const second = await fixture.readInbox();
+    assert.equal(second.success, true);
+    assert.equal(second.result.batch.conversationsComplete, true);
+    assert.equal(second.result.batch.entries.length, 4);
+    assert.equal(reads[3], rows[3].id);
+    assert.ok(reads.length <= 6);
   } finally {
     fixture.dom.window.close();
   }
@@ -2471,6 +2554,7 @@ function createChromeBackgroundFixture({
   enableLifecycle = false,
   accelerateTimers = false,
   consent = true,
+  negotiationRuntime = require('../tools/flipbase-extension/vinted-local-negotiation.js'),
 } = {}) {
   let stored = existingTab ? { [core.storageKey]: { tabId: existingTab.id } } : {};
   let nextTabId = 10;
@@ -2590,7 +2674,8 @@ function createChromeBackgroundFixture({
             const response = await receive(tabId, message);
             if (response !== undefined) return response;
           }
-          if (message.type === 'VINTED_LOCAL_READY') return { success: true, ready: true };
+          if (message.type === 'VINTED_LOCAL_READY')
+            return { success: true, ready: true, capabilities: { sellerOffers: true } };
           assert.ok(message.timeoutMs > 0 && message.timeoutMs <= 35000);
           return {
             success: true,
@@ -2612,7 +2697,7 @@ function createChromeBackgroundFixture({
     };
     const context = vm.createContext({
       chrome,
-      globalThis: { FlipbaseVintedLocal: core },
+      globalThis: { FlipbaseVintedLocal: core, FlipbaseVintedNegotiation: negotiationRuntime },
       crypto: webcrypto,
       TextEncoder,
       URL,
@@ -3037,6 +3122,106 @@ test('Bound application and ordinary Vinted frames receive the same safe checked
   assert.equal(foreign.result.localAccount, null);
   assert.equal(foreign.result.readiness.workspaceId, null);
 });
+
+test('Seller-offer capability requires the new extension runtime but no existing work tab', async () => {
+  for (const [negotiationRuntime, available] of [
+    [{}, false],
+    [require('../tools/flipbase-extension/vinted-local-negotiation.js'), true],
+  ]) {
+    const fixture = createChromeBackgroundFixture({ negotiationRuntime });
+    const status = await fixture.startBackground().call({ type: 'VINTED_LOCAL_ACCOUNT_STATUS' });
+    assert.equal(status.capabilities.sellerOffers, available);
+    assert.equal(fixture.createdTabs.length, 0);
+    assert.deepEqual(fixture.edgeCalls, []);
+    assert.deepEqual(fixture.messages, []);
+  }
+});
+
+for (const previousTab of ['outdated', 'closed', 'missing']) {
+  test(`Seller offer prepares an ${previousTab} work tab before Begin and sends only in the capable work tab`, async () => {
+    const fixture = createChromeBackgroundFixture({
+      existingTab: { id: 90, url: 'https://www.vinted.de/', status: 'complete', incognito: false },
+      accelerateTimers: true,
+      receive: async (tabId, message) => {
+        if (tabId === 90 && message.type === 'VINTED_LOCAL_READY')
+          return { success: true, ready: true };
+        if (message.type === 'VINTED_LOCAL_NEGOTIATION_SEND') {
+          assert.equal(tabId, 10);
+          return { success: true, result: { outcome: { outcome: 'sent', externalId: '98' } } };
+        }
+      },
+      edgeResponse: (body, expiresAt) => {
+        if (body.action === 'heartbeat')
+          return {
+            ok: true,
+            externalAccountId: '123',
+            expiresAt,
+            messagesRead: true,
+            messagesSend: true,
+          };
+        if (body.action === 'negotiation_claim')
+          return {
+            jobId: anotherId,
+            claimToken: anotherId,
+            ...scope,
+            externalAccountId: '123',
+            expiresAt,
+            command: {
+              kind: 'seller_offer',
+              externalConversationId: '77',
+              itemId: '42',
+              buyerId: '73',
+              originalPriceCents: 5000,
+              priceCents: 3500,
+              currency: 'EUR',
+            },
+            sourceOffer: null,
+            confirmedOffer: null,
+          };
+        if (body.action === 'negotiation_start')
+          assert.equal(fixture.stored[core.storageKey].tabId, 10);
+        return { ok: true };
+      },
+    });
+    fixture.tabs.set(91, { id: 91, url: 'https://www.vinted.de/', status: 'complete' });
+    const background = fixture.startBackground();
+    const prepared = await background.call({
+      type: 'FLIPBASE_VINTED_LOCAL_PREPARE',
+      requestId: 'old-receiver-prepare',
+    });
+    assert.equal(prepared.success, true);
+    await background.call({
+      type: 'FLIPBASE_VINTED_LOCAL_BIND',
+      requestId: 'old-receiver-bind',
+      payload: {
+        ...payload,
+        tokenHash: prepared.result.tokenHash,
+        expiresAt: fixture.validExpires,
+      },
+    });
+    if (previousTab !== 'outdated') fixture.tabs.delete(90);
+    if (previousTab === 'missing') delete fixture.stored[core.storageKey].tabId;
+    const status = await background.call({ type: 'VINTED_LOCAL_ACCOUNT_STATUS' });
+    assert.equal(status.capabilities.sellerOffers, true);
+    const sent = await background.call({
+      type: 'FLIPBASE_VINTED_LOCAL_NEGOTIATIONS_SEND',
+      requestId: 'old-receiver-send',
+      payload: scope,
+    });
+    assert.equal(sent.success, true, sent.error);
+    assert.equal(sent.result.outcome, 'sent');
+    assert.equal(fixture.stored[core.storageKey].tabId, 10);
+    assert.equal(fixture.tabs.has(90), false);
+    assert.equal(fixture.tabs.has(91), true);
+    assert.deepEqual(
+      fixture.messages
+        .filter(({ message }) => message.type === 'VINTED_LOCAL_NEGOTIATION_SEND')
+        .map(({ tabId }) => tabId),
+      [10],
+    );
+    assert.ok(!fixture.messages.some(({ tabId }) => tabId === 91));
+  });
+}
 
 test('Scheduler rechecks a login pause once but never checks a persisted human challenge', async () => {
   let stored = { binding: { expiresAt }, schedule: { pauseReason: 'login_required' } };
@@ -3594,6 +3779,35 @@ async function favoriteHarness(enabled = true) {
   return setup;
 }
 
+test('A confirmed favorite without an offer stores its exact conversation receipt once', async () => {
+  const setup = await favoriteHarness();
+  let providerSends = 0;
+  setup.adapter.sendFavorite = async () => {
+    providerSends++;
+    return {
+      tabId: 77,
+      outcome: { outcome: 'sent', externalMessageId: '62', conversationId: '84' },
+    };
+  };
+  const edge = setup.adapter.edge;
+  let offline = true;
+  setup.adapter.edge = async (...args) => {
+    if (args[2].action === 'favorite_message_sent' && offline) throw new Error('offline');
+    return edge(...args);
+  };
+  await assert.rejects(setup.runtime.run(request('FAVORITES_SEND', scope), appOrigin), /offline/);
+  offline = false;
+  assert.deepEqual(await setup.runtime.run(request('FAVORITES_SEND', scope), appOrigin), {
+    reported: true,
+  });
+  assert.equal(providerSends, 1);
+  const receipt = setup.edgeCalls.at(-1);
+  assert.equal(receipt.action, 'favorite_message_sent');
+  assert.equal(receipt.conversationId, '84');
+  assert.equal(receipt.externalMessageId, '62');
+  assert.ok(!setup.edgeCalls.some((call) => call.action === 'favorite_offer_start'));
+});
+
 test('Favorite offer resumes after message checkpoint without repeating the confirmed text', async () => {
   const setup = await favoriteHarness();
   const edge = setup.adapter.edge;
@@ -3808,6 +4022,45 @@ test('Favorite import stays scoped and sending persists the start before one pro
   });
 });
 
+test('A verified local binding dispatches enabled favorites without the old send flag', async () => {
+  const setup = await favoriteHarness();
+  const edge = setup.adapter.edge;
+  setup.adapter.edge = async (...args) => {
+    const result = await edge(...args);
+    return args[2].action === 'heartbeat' ? { ...result, messagesSend: false } : result;
+  };
+  assert.deepEqual(await setup.runtime.run(request('FAVORITES_SEND', scope), appOrigin), {
+    outcome: 'sent',
+  });
+  assert.equal(setup.edgeCalls.filter((call) => call.action === 'favorite_claim').length, 1);
+  assert.equal(setup.edgeCalls.filter((call) => call.action === 'favorite_start').length, 1);
+});
+
+test('Read-only local grants import native favorite notifications without a send claim', async () => {
+  const setup = await favoriteHarness(false);
+  const edge = setup.adapter.edge;
+  setup.adapter.edge = async (...args) => {
+    const result = await edge(...args);
+    if (args[2].action === 'heartbeat') return { ...result, messagesSend: false };
+    if (args[2].action === 'favorites_state')
+      return { ...result, enabled: false, notificationReadEnabled: true };
+    return result;
+  };
+  setup.adapter.sendFavorite = async () => assert.fail('Read-only notifications must not send');
+  assert.deepEqual(await setup.runtime.run(request('FAVORITES_SYNC', scope), appOrigin), {
+    imported: true,
+  });
+  assert.deepEqual(await setup.runtime.run(request('FAVORITES_SEND', scope), appOrigin), {
+    skipped: true,
+  });
+  assert.equal(setup.edgeCalls.filter((call) => call.action === 'favorites_import').length, 1);
+  assert.equal(
+    setup.edgeCalls.find((call) => call.action === 'favorites_import').notificationOnly,
+    true,
+  );
+  assert.ok(!setup.edgeCalls.some((call) => call.action === 'favorite_claim'));
+});
+
 test('A favorite receipt after restart is reported as favorite without another claim or send', async () => {
   const setup = await favoriteHarness();
   let sends = 0;
@@ -3964,15 +4217,17 @@ test('Denied server start produces zero provider writes and only reports unknown
   assert.equal(setup.edgeCalls.filter((call) => call.action === 'message_claim').length, 1);
 });
 
-test('Send permission is optional and disabled by default', async () => {
+test('A verified local binding claims manual messages without the old send flag', async () => {
   const setup = await outboxHarness();
-  setup.adapter.edge = async (_binding, _secret, body) => {
-    assert.equal(body.action, 'heartbeat');
-    return { ok: true, externalAccountId: '123', expiresAt };
+  const edge = setup.adapter.edge;
+  setup.adapter.edge = async (...args) => {
+    const result = await edge(...args);
+    if (args[2].action === 'heartbeat') return { ...result, messagesSend: false };
+    if (args[2].action === 'message_claim') return { ok: true, command: null };
+    return result;
   };
-  assert.deepEqual(await setup.runtime.run(request('MESSAGES_SEND', scope), appOrigin), {
-    skipped: true,
-  });
+  await setup.runtime.run(request('MESSAGES_SEND', scope), appOrigin);
+  assert.ok(setup.edgeCalls.some((call) => call.action === 'message_claim'));
 });
 
 test('Send rate limit remains persisted even when finish reporting fails', async () => {
@@ -4034,6 +4289,54 @@ test('Image send validates binary signature and uploads and posts at most once',
   );
   assert.deepEqual(writes, ['/api/v2/photos', '/api/v2/conversations/51/replies']);
   assert.equal(result.outcome, 'outcome_unknown');
+});
+
+test('Two image replies are confirmed by their own reply IDs while the conversation still lags', async () => {
+  const attachment = {
+    name: 'test.png',
+    mimeType: 'image/png',
+    base64: 'iVBORw0KGgo=',
+  };
+  let replied = 0;
+  let detailReads = 0;
+  const adapter = {
+    csrf: 'synthetic-token',
+    read: async (path) => {
+      if (path.endsWith('/current')) return profile;
+      detailReads++;
+      return { conversation: { id: 51, messages: [] } };
+    },
+    write: async (path) => {
+      if (path === '/api/v2/photos') return { photo_temp_uuid: anotherId };
+      assert.equal(path, '/api/v2/conversations/51/replies');
+      replied++;
+      return {
+        code: 0,
+        data: {
+          entity_type: 'message',
+          entity: {
+            id: 60 + replied,
+            user_id: 123,
+            body: '',
+            photos: [
+              { id: 90 + replied, url: 'https://images.vinted.net/test.jpg', temp_uuid: null },
+            ],
+          },
+        },
+      };
+    },
+  };
+  const command = { externalConversationId: '51', text: null, attachment };
+  assert.deepEqual(await messages.send(adapter, '123', command), {
+    outcome: 'sent',
+    externalMessageId: '61',
+  });
+  assert.deepEqual(await messages.send(adapter, '123', command), {
+    outcome: 'sent',
+    externalMessageId: '62',
+  });
+  assert.equal(replied, 2);
+  assert.equal(detailReads, 2);
 });
 
 test('Background recreates missing Chrome alarm on startup and uses automatic scoped requests', async () => {
@@ -4537,4 +4840,79 @@ test('Opening a truncated history provides dated preview evidence without confir
         entry.body.occurredAt === previousActivityTime,
     ),
   );
+});
+
+test('Local message sending falls back to messaging/main when legacy v2 conversation endpoints return 404', async () => {
+  const messagingId = '01a27931-53aa-7c31-89e1-a33a69f1a79e';
+  const calls = [];
+  const adapter = {
+    csrf: 'local-csrf',
+    async read(path) {
+      calls.push({ method: 'GET', path });
+      if (path === '/api/v2/users/current') return { user: { id: 123 } };
+      if (path === '/api/v2/conversations/909') {
+        const error = new Error('Not found');
+        error.httpStatus = 404;
+        throw error;
+      }
+      if (path === 'https://api.vinted.de/messaging/main/inbox') {
+        return {
+          conversations: [
+            {
+              id: messagingId,
+              is_unread_by_current_user: false,
+              created_at: '2026-12-16T07:00:00Z',
+              opposite_users: [{ data: { id: 456, login_name: 'SinaMarie23' } }],
+            },
+          ],
+          pagination: { has_next: false, next_cursor: null },
+        };
+      }
+      if (path === `https://api.vinted.de/messaging/main/conversations/${messagingId}`) {
+        return {
+          id: messagingId,
+          core_id_deprecated: '909',
+          allow_reply: true,
+          is_unread_by_current_user: false,
+          messages: [
+            {
+              id: '01a27931-53aa-7c31-89e1-a33a69f1a79f',
+              conversation_id: messagingId,
+              sender_id: '456',
+              message_type: 'reply_plain',
+              data: { id: '701', content: 'Noch da?' },
+            },
+          ],
+        };
+      }
+      throw new Error(`Unexpected GET ${path}`);
+    },
+    async write(path, request) {
+      calls.push({ method: 'POST', path, body: JSON.parse(request.body) });
+      assert.equal(
+        path,
+        `https://api.vinted.de/messaging/main/conversations/${messagingId}/replies`,
+      );
+      return {
+        id: '01a27dca-9044-79ad-ba33-fabf96b05a99',
+        conversation_id: messagingId,
+        sender_id: '123',
+        message_type: 'reply_plain',
+        data: { id: '78258618299', content: 'Ja, noch verfügbar!' },
+      };
+    },
+  };
+  const outcome = await messages.send(
+    adapter,
+    '123',
+    { externalConversationId: '909', text: 'Ja, noch verfügbar!', attachment: null },
+    async () => undefined,
+  );
+  assert.deepEqual(outcome, { outcome: 'sent', externalMessageId: '78258618299' });
+  const writeCall = calls.find((entry) => entry.method === 'POST');
+  assert.deepEqual(writeCall?.body, {
+    content: 'Ja, noch verfügbar!',
+    is_personal_data_sharing_check_skipped: false,
+    photo_temp_uuids: [],
+  });
 });

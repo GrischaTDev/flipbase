@@ -1,9 +1,9 @@
-import { SupabaseService } from '../../../core/services/supabase.service';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
+import { VintedCategoryService } from '../../../core/services/vinted-category.service';
 import { MarketplaceAccountStore } from './marketplace-account.store';
 import { MarketplaceBrowserTestApiService } from './marketplace-browser-test-api.service';
 import { VintedListingCategoryService } from './vinted-listing-category.service';
@@ -12,6 +12,7 @@ import { VintedCategoryFieldStore } from './vinted-category-field.store';
 const connection = {
   workspaceId: 'workspace-a',
   connectionId: 'account-a',
+  marketplace: 'vinted',
   executionMode: 'cloud',
   status: 'connected',
   externalAccountId: '123',
@@ -42,7 +43,6 @@ function setup() {
   };
   TestBed.configureTestingModule({
     providers: [
-      { provide: SupabaseService, useValue: { client: {} } },
       VintedListingCategoryService,
       {
         provide: AuthService,
@@ -104,6 +104,7 @@ describe('Vinted category service', () => {
     const f = setup();
     for (const patch of [
       { workspaceId: 'workspace-b' },
+      { marketplace: 'ebay' },
       { executionMode: 'local' },
       { status: 'paused' },
     ]) {
@@ -137,57 +138,25 @@ describe('Vinted category service', () => {
   );
 });
 
-const modern = [
-  { id: 5496, parentId: null, title: 'Modeaccessoires', path: 'Modeaccessoires', isLeaf: false },
-  { id: 5555, parentId: 5496, title: 'Schals', path: 'Modeaccessoires > Schals', isLeaf: true },
+const centralCategories = [
+  { id: 5496, parentId: null, title: 'Modeaccessoires', path: 'Modeaccessoires' },
+  { id: 5555, parentId: 5496, title: 'Schals', path: 'Modeaccessoires > Schals' },
 ];
-const legacy = [
-  { id: 1, parentId: null, title: 'Damen', path: 'Damen', isLeaf: false },
-  { id: 89, parentId: 1, title: 'Schals', path: 'Damen > Schals', isLeaf: true },
-];
-function setupSellingTree() {
+
+function setupCategoryCatalog() {
   let identity = '123';
-  const read = vi.fn(async (filters: Record<string, string>) => ({
-    data: {
-      external_account_id: filters['external_account_id'],
-      categories: filters['connection_id'] === 'modern' ? modern : legacy,
-      observed_at: '2026-11-04T12:00:00Z',
-    },
-    error: null,
-  }));
-  const from = vi.fn(() => {
-    const filters: Record<string, string> = {};
-    const query = {
-      select: () => query,
-      eq: (key: string, value: string) => {
-        filters[key] = value;
-        return query;
-      },
-      maybeSingle: () => read(filters),
-    };
-    return query;
+  const readSnapshot = vi.fn().mockResolvedValue({
+    categories: centralCategories,
+    status: { refreshedAt: '2026-11-04T12:00:00Z', categoryCount: centralCategories.length },
   });
   const provider = vi.fn();
+  const sync = vi.fn();
   TestBed.configureTestingModule({
     providers: [
       VintedListingCategoryService,
-      {
-        provide: VintedCategoryFieldStore,
-        useValue: {
-          fields: () => null,
-          extraFields: () => [],
-          load: async () => null,
-          remember: () => undefined,
-        },
-      },
-      { provide: SupabaseService, useValue: { client: { from } } },
-      {
-        provide: AuthService,
-        useValue: {
-          currentUser: () => ({ id: 'user' }),
-          session: () => ({ access_token: 'fixture' }),
-        },
-      },
+      { provide: VintedCategoryService, useValue: { readSnapshot } },
+      { provide: VintedCategoryFieldStore, useValue: {} },
+      { provide: AuthService, useValue: { currentUser: () => ({ id: 'user' }) } },
       {
         provide: WorkspaceService,
         useValue: { currentWorkspace: () => ({ id: 'workspace', archived_at: null }) },
@@ -197,65 +166,67 @@ function setupSellingTree() {
         useValue: {
           canManage: () => true,
           connections: () =>
-            ['modern', 'legacy'].map((connectionId) => ({
+            ['account-a', 'account-b'].map((connectionId) => ({
               connectionId,
               workspaceId: 'workspace',
-              externalAccountId: connectionId === 'modern' ? identity : '456',
+              marketplace: 'vinted',
+              externalAccountId: connectionId === 'account-a' ? identity : '456',
               status: 'connected',
               executionMode: 'cloud',
             })),
         },
       },
-      { provide: MarketplaceBrowserTestApiService, useValue: { readListingCategory: provider } },
+      {
+        provide: MarketplaceBrowserTestApiService,
+        useValue: { readListingCategory: provider, syncConnection: sync },
+      },
     ],
   });
   return {
     service: TestBed.inject(VintedListingCategoryService),
-    read,
-    from,
+    readSnapshot,
     provider,
+    sync,
     rebind: () => {
       identity = '789';
     },
   };
 }
-it('navigates and searches each account tree from the database without a browser request', async () => {
-  const f = setupSellingTree();
-  const source = f.service.source('modern', () => undefined);
-  expect((await source.loadChildren(null)).map((node) => node.id)).toEqual(['5496']);
-  expect((await source.loadChildren('5496')).map((node) => node.id)).toEqual(['5555']);
-  expect((await source.search('Schals')).categories.map((node) => node.id)).toEqual(['5555']);
-  expect(await source.getById('89')).toBeNull();
-  expect(f.read).toHaveBeenCalledTimes(1);
-  const other = f.service.source('legacy', () => undefined);
-  expect((await other.search('Schals')).categories.map((node) => node.id)).toEqual(['89']);
-  expect(await other.getById('5555')).toBeNull();
+
+it('verwendet beim Bearbeiten und Erstellen für beide Konten denselben zentralen Baum', async () => {
+  const f = setupCategoryCatalog();
+  for (const connectionId of ['account-a', 'account-b']) {
+    const source = f.service.source(connectionId, () => undefined);
+    expect((await source.loadChildren(null)).map((node) => node.id)).toEqual(['5496']);
+    expect((await source.loadChildren('5496')).map((node) => node.id)).toEqual(['5555']);
+    expect((await source.search('Schals')).categories.map((node) => node.id)).toEqual(['5555']);
+    expect(await source.getById('89')).toBeNull();
+
+    const snapshot = await f.service.readPublicationSnapshot(connectionId);
+    expect(snapshot.categories).toEqual(centralCategories);
+    expect(snapshot.publishableCategoryIds).toEqual(new Set([5555]));
+  }
+  expect(f.readSnapshot).toHaveBeenCalledTimes(4);
   expect(f.provider).not.toHaveBeenCalled();
-  expect(f.read).toHaveBeenCalledWith({
-    workspace_id: 'workspace',
-    connection_id: 'modern',
-    external_account_id: '123',
-  });
+  expect(f.sync).not.toHaveBeenCalled();
 });
-it('rejects a cached source after its Vinted identity changes', async () => {
-  const f = setupSellingTree();
-  const source = f.service.source('modern', () => undefined);
+
+it('verwirft eine geöffnete Auswahl bei einem zwischenzeitlichen Kontowechsel', async () => {
+  const f = setupCategoryCatalog();
+  const source = f.service.source('account-a', () => undefined);
   await source.loadChildren(null);
   f.rebind();
   await expect(source.search('Schals')).rejects.toThrow('Kontoverbindung');
-  expect(f.read).toHaveBeenCalledTimes(1);
+  expect(f.readSnapshot).toHaveBeenCalledOnce();
 });
-it('rejects a partial tree instead of showing an incomplete category picker', async () => {
-  const f = setupSellingTree();
-  f.read.mockResolvedValueOnce({
-    data: {
-      external_account_id: '123',
-      categories: modern.slice(1),
-      observed_at: '2026-11-04T12:00:00Z',
-    },
-    error: null,
-  });
-  await expect(f.service.readSnapshot('modern')).rejects.toThrow('unvollständig');
+
+it('erlaubt nach einem zentralen Ladefehler eine erneute Kategorieabfrage', async () => {
+  const f = setupCategoryCatalog();
+  f.readSnapshot.mockRejectedValueOnce(new Error('Katalog nicht erreichbar'));
+  const source = f.service.source('account-a', () => undefined);
+  await expect(source.loadChildren(null)).rejects.toThrow('Katalog nicht erreichbar');
+  expect((await source.search('Schals')).categories.map((node) => node.id)).toEqual(['5555']);
+  expect(f.readSnapshot).toHaveBeenCalledTimes(2);
 });
 
 it('verwendet gespeicherte echte Auswahlwerte ohne Abruf bei Vinted', async () => {

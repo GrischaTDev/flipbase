@@ -181,6 +181,8 @@
   });
   function stopped(code) {
     const accountMessages = {
+      page_timeout: 'Die Anzeigenliste war nicht rechtzeitig lesbar. Starte den Abgleich erneut.',
+      schema_changed: 'Die Anzeigenliste hat ein unerwartetes Format. Der Abgleich wurde gestoppt.',
       needs_login:
         'Deine Kleinanzeigen-Sitzung ist abgelaufen. Melde Dich bei Kleinanzeigen erneut an.',
       account_unreadable:
@@ -303,16 +305,26 @@
     }
     const read = async () => {
       const deadline = Date.now() + 15000;
+      let reason = 'page_timeout';
       while (Date.now() < deadline) {
         let answer;
+        reason = 'extension_unreachable';
         try {
           const current = await chrome.tabs.get(listingTabId);
           if (current.status === 'complete' && !current.pendingUrl) {
             // Nach einer Löschung kann die alte vollständige Seite noch sichtbar
             // sein, während Chrome bereits die nächste Navigation vorgemerkt hat.
             // Die Bestätigung enthält außerdem regulär eine actMsg-Abfrage.
-            if (current.incognito || !isListingAddress(current.url))
+            if (current.incognito) throw stopped('account_unreadable');
+            if (!isListingAddress(current.url)) {
+              const url = new URL(current.url);
+              if (
+                url.origin === 'https://www.kleinanzeigen.de' &&
+                url.pathname === '/m-einloggen.html'
+              )
+                throw stopped('needs_login');
               throw stopped('account_unreadable');
+            }
             answer = await chrome.tabs.sendMessage(listingTabId, {
               type: 'KLEINANZEIGEN_READ_PAGE',
               minimumDocumentTime: listingDocumentTime,
@@ -320,20 +332,27 @@
               expectedCursor: listingCursor,
               includeDetails: runId !== undefined && listingCursor === cursor,
             });
-          }
+          } else reason = 'page_timeout';
         } catch (error) {
           if (error?.code) throw error;
         }
         if (answer?.success === true) {
-          if (answer.result?.identity?.externalAccountId !== installation.binding.externalAccountId)
+          if (!answer.result?.identity?.externalAccountId || !answer.result.pageCursor)
+            throw stopped('schema_changed');
+          if (answer.result.identity.externalAccountId !== installation.binding.externalAccountId)
             throw stopped('account_changed');
           if (answer.result.pageCursor === listingCursor) return answer.result;
         }
+        // Während der Navigation kann die Kontokennung kurz fehlen. Der letzte
+        // Lesebefund entscheidet erst nach Ablauf der Wartezeit.
         if (['account_changed', 'unsupported'].includes(answer?.errorCode))
           throw stopped(answer.errorCode);
+        if (answer?.errorCode === 'needs_login') reason = 'needs_login';
+        else if (answer?.errorCode === 'not_ready' || answer?.success) reason = 'page_timeout';
+        else if (answer) reason = 'schema_changed';
         await delay(200);
       }
-      throw stopped('schema_changed');
+      throw stopped(reason);
     };
     let page = await read();
     while (listingCursor !== cursor) {
@@ -355,15 +374,23 @@
         session.generation !== binding.generation
       )
         throw stopped('access_revoked');
-      const next = await chrome.tabs.sendMessage(listingTabId, {
-        type: 'KLEINANZEIGEN_ADVANCE_PAGE',
-        minimumDocumentTime: listingDocumentTime,
-        expectedExternalAccountId: binding.externalAccountId,
-        expectedCursor: listingCursor,
-        nextCursor: page.nextCursor,
-      });
-      if (next?.success !== true)
-        throw stopped(next?.errorCode === 'account_changed' ? 'account_changed' : 'schema_changed');
+      const next = await chrome.tabs
+        .sendMessage(listingTabId, {
+          type: 'KLEINANZEIGEN_ADVANCE_PAGE',
+          minimumDocumentTime: listingDocumentTime,
+          expectedExternalAccountId: binding.externalAccountId,
+          expectedCursor: listingCursor,
+          nextCursor: page.nextCursor,
+        })
+        .catch(() => {
+          throw stopped('extension_unreachable');
+        });
+      if (!next) throw stopped('extension_unreachable');
+      if (next.success !== true) {
+        if (['account_changed', 'needs_login', 'unsupported'].includes(next?.errorCode))
+          throw stopped(next.errorCode);
+        throw stopped(next?.errorCode === 'not_ready' ? 'page_timeout' : 'schema_changed');
+      }
       listingCursor = page.nextCursor;
       page = await read();
     }
@@ -565,7 +592,12 @@
           });
           await readyPage('/p-anzeige-aufgeben-schritt2.html');
           try {
-            await step('enter_categories', '');
+            const result = await step(
+              'enter_categories',
+              owner?.categoryLabel ? request.categoryPath : '',
+              owner?.categoryLabel,
+            );
+            if (result?.applied) return result;
           } catch (error) {
             if (error?.code) throw error;
           }
@@ -1091,7 +1123,7 @@
         page.items.map((item) => item.externalId),
       ),
     target: async (installation, request, categoryPath, record) => {
-      const owner = { reuseTabId: record?.tabId };
+      const owner = { reuseTabId: record?.tabId, categoryLabel: record.snapshot.categoryLabel };
       await loadFormSchema({ ...request, categoryPath }, installation.appOrigin, owner);
       return owner;
     },
@@ -1131,7 +1163,11 @@
             address.origin === 'https://www.kleinanzeigen.de' &&
             ((address.pathname === '/p-anzeige-bearbeiten.html' &&
               address.searchParams.get('adId') === record.externalId) ||
-              address.pathname === '/p-anzeige-aufgeben-schritt3.html')
+              address.pathname === '/p-anzeige-aufgeben-schritt3.html' ||
+              (address.pathname === '/p-anzeige-aufgeben-bestaetigung.html' &&
+                record.result?.outcome === 'confirmed' &&
+                address.searchParams.getAll('adId').length === 1 &&
+                address.searchParams.get('adId') === record.result.externalId))
           )
             await chrome.tabs.remove(tabId);
         } catch {

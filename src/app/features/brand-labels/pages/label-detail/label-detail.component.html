@@ -47,7 +47,7 @@
                     [canEnlarge]="true"
                   />
                 </div>
-                <figcaption class="space-y-1 text-[13px] text-fb-text-secondary">
+                <figcaption class="space-y-1 text-body text-fb-text-secondary">
                   <p class="font-medium text-fb-text-primary">{{ image.caption || image.alt }}</p>
                   @if (image.referenceItem) {
                     <p>{{ image.referenceItem }}</p>
@@ -74,7 +74,7 @@
                 <li>
                   {{ hint.text }}
                   @for (sourceId of hint.sourceIds; track sourceId) {
-                    <a class="ml-2 text-[13px] underline" [href]="sourceAnchor(sourceId)"
+                    <a class="ml-2 text-body underline" [href]="sourceAnchor(sourceId)"
                       >Quelle {{ sourceId }}</a
                     >
                   }
@@ -96,7 +96,7 @@
               <p>
                 {{ intervalLabel(interval) }}
                 @for (sourceId of interval.sourceIds; track sourceId) {
-                  <a class="ml-2 text-[13px] underline" [href]="sourceAnchor(sourceId)"
+                  <a class="ml-2 text-body underline" [href]="sourceAnchor(sourceId)"
                     >Quelle {{ sourceId }}</a
                   >
                 }
@@ -122,7 +122,7 @@
           </app-card>
         }
         <app-card title="Quellen">
-          <ol class="list-decimal space-y-4 pl-5 text-[13px] text-fb-text-primary">
+          <ol class="list-decimal space-y-4 pl-5 text-body text-fb-text-primary">
             @for (source of detail.content.sources; track source.id) {
               <li [id]="'label-source-' + source.id">
                 @if (source.url) {

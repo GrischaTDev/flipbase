@@ -1,3 +1,4 @@
+import type { VintedProfileDetails } from './vinted-profile-edit.models';
 import type { AccountScope, MarketplaceConnection, MarketplaceMetrics } from './marketplace.models';
 import type {
   MarketplaceNegotiationOffer,
@@ -34,6 +35,7 @@ export interface MarketplaceEntry extends AccountScope {
   readonly imageUrls?: readonly string[];
   /** Gespeicherte Anbieterfotos vor dem Ersetzen der Vorschau durch private Originale. */
   readonly providerImageUrls?: readonly string[];
+  readonly listingPhotosEdited?: boolean;
   /** Bereits in Flipbase gespeicherte Artikeldetails, zusammen mit den Originalfotos gelesen. */
   readonly listingContent?: VintedListingContent;
   readonly metrics: MarketplaceMetrics;
@@ -107,6 +109,7 @@ export interface MarketplaceFeedback {
   readonly itemTitle?: string | null;
 }
 export interface MarketplaceProfile extends AccountScope {
+  readonly profileDetails?: VintedProfileDetails;
   readonly username: string | null;
   readonly displayName: string | null;
   readonly location: string | null;

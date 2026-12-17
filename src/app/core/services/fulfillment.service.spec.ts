@@ -303,7 +303,7 @@ describe('Fulfillment & Smart Bundling Engine (Chapter 27)', () => {
     });
     const result = await operation;
 
-    expect(result.error?.message).toContain('Workspace');
+    expect(result.error?.message).toContain('Konto');
     expect(service.orders()).toEqual([workspaceBOrder]);
   });
 

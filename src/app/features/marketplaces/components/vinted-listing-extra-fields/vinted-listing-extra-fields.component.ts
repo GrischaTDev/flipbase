@@ -73,15 +73,46 @@ export class VintedListingExtraFieldsComponent {
   }
 
   options(field: ChoiceField): readonly SelectOption<string>[] {
+    const labels = this.choiceLabels(field);
     const options = field.options.map((option) => ({
       value: String(option.id),
-      label: option.label,
+      label: labels.get(String(option.id))!,
     }));
+    const stored = this.attributes()[field.key] ?? '';
+    if (stored && !field.options.some((option) => String(option.id) === stored)) {
+      options.unshift({
+        value: stored,
+        label: labels.get(stored) ?? `Nicht mehr verfügbar (${stored})`,
+      });
+    }
     return field.required ? options : [{ value: '', label: 'Nicht angegeben' }, ...options];
   }
 
   labels(field: ChoiceField): readonly string[] {
-    return field.options.map((option) => option.label);
+    const choices = this.choiceLabels(field);
+    return field.options.map((option) => choices.get(String(option.id))!);
+  }
+
+  /** Auch gleich benannte Treffer und ältere, inzwischen entfallene Kennungen bleiben unterscheidbar. */
+  private choiceLabels(field: ChoiceField): Map<string, string> {
+    const labels = new Map<string, string>();
+    const names = new Set<string>();
+    const duplicates = new Set<string>();
+    for (const { label } of field.options) {
+      if (names.has(label)) duplicates.add(label);
+      names.add(label);
+    }
+    for (const option of field.options) {
+      // Innerhalb eines Namens bleibt der Mittelpunkt sichtbar, ohne zwei Chips zu erzeugen.
+      const label = option.label.replaceAll(separator, '\u202f·\u202f');
+      labels.set(
+        String(option.id),
+        duplicates.has(option.label) ? `${label} (${option.id})` : label,
+      );
+    }
+    for (const id of (this.attributes()[field.key] ?? '').split(',').filter(Boolean))
+      if (!labels.has(id)) labels.set(id, `Nicht mehr verfügbar (${id})`);
+    return labels;
   }
 
   private sync(
@@ -95,19 +126,29 @@ export class VintedListingExtraFieldsComponent {
       const value = this.display(field, attributes[field.key] ?? '');
       const control = this.form.controls[field.key];
       if (!control)
-        this.form.addControl(field.key, new FormControl(value, { nonNullable: true }), {
-          emitEvent: false,
-        });
-      else if (control.value !== value) control.setValue(value, { emitEvent: false });
+        this.form.addControl(
+          field.key,
+          new FormControl({ value, disabled: this.disabled() }, { nonNullable: true }),
+          {
+            emitEvent: false,
+          },
+        );
+      else if (
+        control.value !== value &&
+        !(field.kind === 'text' && control.value.trim() === value)
+      )
+        control.setValue(value, { emitEvent: false });
     }
   }
 
   /** Gespeicherter Wert → Anzeige: Mehrfachauswahl als Bezeichnungen, sonst unverändert. */
   private display(field: VintedListingExtraField, stored: string): string {
     if (field.kind !== 'choice' || !field.multiple) return stored;
+    const labels = this.choiceLabels(field);
     return stored
       .split(',')
-      .flatMap((id) => field.options.find((option) => String(option.id) === id)?.label ?? [])
+      .filter(Boolean)
+      .map((id) => labels.get(id))
       .join(separator);
   }
 
@@ -117,11 +158,13 @@ export class VintedListingExtraFieldsComponent {
       const raw = this.control(field.key).value ?? '';
       if (field.kind === 'text') values[field.key] = raw.trim();
       else if (!field.multiple) values[field.key] = raw;
-      else
+      else {
+        const ids = new Map([...this.choiceLabels(field)].map(([id, label]) => [label, id]));
         values[field.key] = raw
           .split(separator)
-          .flatMap((label) => field.options.find((option) => option.label === label)?.id ?? [])
+          .flatMap((label) => ids.get(label) ?? [])
           .join(',');
+      }
     }
     return values;
   }

@@ -1,115 +1,91 @@
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import {
-  ChangeDetectionStrategy,
-  Component,
-  OnInit,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
-import {
-  LucideActivity as Activity,
-  LucideHouse as House,
-  LucideKeyRound as KeyRound,
-  LucideMoon as Moon,
-  LucideRefreshCw as RefreshCw,
-  LucideUserPlus as UserPlus,
-  LucideUsers as Users,
+  LucideHouse,
+  LucideUserPlus,
+  LucideMessagesSquare,
+  LucideCircleAlert,
+  LucideInfo,
+  LucideDynamicIcon,
+  LucideChevronRight,
+  LucideCheckCheck,
 } from '@lucide/angular';
+import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
-import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
 import { SummaryMetricComponent } from '../../../../shared/components/summary-metric/summary-metric.component';
-import type { BetaApplication } from '../../models/beta-application.model';
-import type { PlatformUser } from '../../models/platform-user.model';
-import {
-  INACTIVE_AFTER_DAYS,
-  RECENTLY_ACTIVE_DAYS,
-  platformOverviewMetrics,
-  recentPlatformActivity,
-} from '../../models/platform-overview-metrics';
-import { BetaApplicationService } from '../../services/beta-application.service';
-import { PlatformUserService } from '../../services/platform-user.service';
-
-const RECENT_ACTIVITY_LIMIT = 8;
+import { platformErrorSeverity, platformErrorSourceLabel } from '../../models/platform-error-log';
+import { PlatformDashboardService } from '../../services/platform-dashboard.service';
+import { PlatformHealthMonitor } from '../../services/platform-health-monitor.service';
+import { PlatformDashboardHeaderComponent } from '../../components/platform-dashboard/platform-dashboard-header.component';
+import { PlatformErrorAreasComponent } from '../../components/platform-dashboard/platform-error-areas.component';
 
 @Component({
   selector: 'app-platform-overview',
+  providers: [PlatformDashboardService, PlatformHealthMonitor],
   imports: [
     DatePipe,
     RouterLink,
+    LucideDynamicIcon,
+    BadgeComponent,
     ButtonComponent,
     CardComponent,
-    PageHeaderComponent,
     SummaryMetricComponent,
+    PlatformDashboardHeaderComponent,
+    PlatformErrorAreasComponent,
   ],
   templateUrl: './platform-overview.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class PlatformOverviewComponent implements OnInit {
-  private readonly userService = inject(PlatformUserService);
-  private readonly applicationService = inject(BetaApplicationService);
-
-  readonly overviewIcon = House;
-  readonly refreshIcon = RefreshCw;
-
-  readonly users = signal<readonly PlatformUser[]>([]);
-  readonly applications = signal<readonly BetaApplication[]>([]);
-  readonly loadedAt = signal(Date.now());
-  readonly loading = signal(false);
-  readonly error = signal<string | null>(null);
-
+export class PlatformOverviewComponent {
+  readonly dashboard = inject(PlatformDashboardService);
+  readonly monitor = inject(PlatformHealthMonitor);
+  readonly overviewIcon = LucideHouse;
+  readonly arrow = LucideChevronRight;
+  readonly read = LucideCheckCheck;
+  readonly severity = platformErrorSeverity;
+  readonly sourceLabel = platformErrorSourceLabel;
   readonly metrics = computed(() => {
-    const values = platformOverviewMetrics(this.users(), this.applications(), this.loadedAt());
+    const counts = this.dashboard.summary();
     return [
-      { key: 'users', label: 'Nutzer', value: values.registeredUsers, icon: Users },
       {
-        key: 'active',
-        label: `Aktiv in ${RECENTLY_ACTIVE_DAYS} Tagen`,
-        value: values.recentlyActiveUsers,
-        icon: Activity,
+        key: 'errors',
+        label: 'Fehler · 24 Std.',
+        value: counts?.errors,
+        icon: LucideCircleAlert,
+        path: '/admin/system/errors',
+        filter: 'error',
+        bars: counts?.history.errors,
       },
       {
-        key: 'inactive',
-        label: `Über ${INACTIVE_AFTER_DAYS} Tage inaktiv`,
-        value: values.inactiveUsers,
-        icon: Moon,
+        key: 'warnings',
+        label: 'Hinweise · 24 Std.',
+        value: counts?.warnings,
+        icon: LucideInfo,
+        path: '/admin/system/errors',
+        filter: 'warning',
+        bars: counts?.history.warnings,
       },
-      { key: 'access', label: 'Aktive Zugänge', value: values.activeAccesses, icon: KeyRound },
       {
         key: 'applications',
+        extra:
+          counts?.applicationsToday == null
+            ? null
+            : counts.applicationsToday + ' heute eingegangen',
         label: 'Offene Bewerbungen',
-        value: values.openApplications,
-        icon: UserPlus,
+        value: counts?.applications,
+        icon: LucideUserPlus,
+        path: '/admin/users/applications',
       },
-    ] as const;
+      {
+        key: 'tickets',
+        extra: counts?.newTickets == null ? null : counts.newTickets + ' neu',
+        label: 'Offene Support-Tickets',
+        value: counts?.tickets,
+        icon: LucideMessagesSquare,
+        path: '/admin/community/tickets',
+      },
+    ];
   });
-
-  readonly recentActivity = computed(() =>
-    recentPlatformActivity(this.users(), RECENT_ACTIVITY_LIMIT),
-  );
-
-  ngOnInit(): void {
-    void this.load();
-  }
-
-  async load(): Promise<void> {
-    if (this.loading()) return;
-    this.loading.set(true);
-    this.error.set(null);
-    try {
-      const [users, applications] = await Promise.all([
-        this.userService.list(),
-        this.applicationService.list(),
-      ]);
-      this.users.set(users);
-      this.applications.set(applications);
-      this.loadedAt.set(Date.now());
-    } catch {
-      this.error.set('Die Übersicht konnte nicht geladen werden.');
-    } finally {
-      this.loading.set(false);
-    }
-  }
 }

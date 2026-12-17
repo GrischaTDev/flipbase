@@ -1,6 +1,6 @@
 import type { AppNotification } from '../../../core/models/webhook.models';
 import { MarketplaceResponseError } from './marketplace-response';
-import type { AccountScope } from './marketplace.models';
+import type { VintedNotificationScope } from './marketplace-favorite-notifications';
 
 export const vintedNotificationCategories = [
   { key: 'messages', label: 'Neue Nachrichten' },
@@ -43,7 +43,7 @@ export const vintedNotificationTitles = {
 } as const;
 export type VintedNotificationKind = keyof typeof vintedNotificationTitles;
 
-export interface MessageNotificationSettings extends AccountScope {
+export interface MessageNotificationSettings extends VintedNotificationScope {
   readonly enabled: boolean;
   readonly version: number;
   readonly categories?: VintedNotificationCategorySettings;
@@ -108,7 +108,7 @@ export function messageNotificationCategorySettings(
 
 export function parseMessageNotificationSettings(
   value: unknown,
-  scope: AccountScope,
+  scope: VintedNotificationScope,
 ): MessageNotificationSettings {
   const settings = record(value);
   if (

@@ -31,7 +31,6 @@ import { KleinanzeigenAccountService } from '../../services/kleinanzeigen-accoun
 import { KleinanzeigenExtensionBridge } from '../../services/kleinanzeigen-extension-bridge';
 import { KleinanzeigenFormSchemaService } from '../../services/kleinanzeigen-form-schema.service';
 import type { KleinanzeigenListingJobScope } from '../../services/kleinanzeigen-listing-job.service';
-import { KleinanzeigenListingFieldsComponent } from '../kleinanzeigen-listing-fields/kleinanzeigen-listing-fields.component';
 import { KleinanzeigenPublicationPanelComponent } from '../kleinanzeigen-publication-panel/kleinanzeigen-publication-panel.component';
 import { retainKleinanzeigenCategoryFields } from '../../models/kleinanzeigen-category-fields';
 import { validateKleinanzeigenPublication } from '../../models/kleinanzeigen-provider-schema';
@@ -47,7 +46,6 @@ export interface KleinanzeigenCategorySelection {
     CategoryPickerComponent,
     ReactiveFormsModule,
     NoticeBannerComponent,
-    KleinanzeigenListingFieldsComponent,
     KleinanzeigenPublicationPanelComponent,
   ],
   providers: [

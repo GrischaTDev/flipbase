@@ -53,7 +53,13 @@ test('Shop und Versand verwenden Unternehmensdaten und bewahren individuelle Abs
     page.getByRole('link', { name: 'Bankdaten unter Unternehmen pflegen' }),
   ).toHaveAttribute('href', '/settings/company');
   await expect(page.getByLabel('IBAN', { exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Zahlungsmethoden speichern' }).click();
+  const savePayments = page.getByRole('button', { name: 'Zahlungsmethoden speichern' });
+  await expect(savePayments).toBeDisabled();
+  const stripe = page.getByRole('checkbox', { name: 'Stripe aktivieren' });
+  await expect(stripe).toBeChecked();
+  await stripe.click();
+  await expect(stripe).not.toBeChecked();
+  await savePayments.click();
   await expect(
     page.getByText('Zahlungsmethoden wurden gespeichert.', { exact: true }),
   ).toBeVisible();
@@ -63,7 +69,8 @@ test('Shop und Versand verwenden Unternehmensdaten und bewahren individuelle Abs
     .eq('workspace_id', workspace.id)
     .single();
   expect(preserved.error).toBeNull();
-  expect(preserved.data?.payments).toMatchObject(legacy);
+  await expect(savePayments).toBeDisabled();
+  expect(preserved.data?.payments).toMatchObject({ ...legacy, stripeEnabled: false });
   expect(preserved.data?.imprint).toMatchObject({ owner: 'Altes Shopimpressum' });
 
   await page.addScriptTag({ content: axe.source });
@@ -173,11 +180,8 @@ test('Shop und Versand verwenden Unternehmensdaten und bewahren individuelle Abs
     exact: true,
   });
   await settingsSection.click();
-  await page.getByRole('option', { name: 'Workspace', exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\/workspace$/);
-  await expect(page.getByRole('heading', { name: 'Workspace', exact: true })).toBeVisible();
-  await expect(page.getByRole('combobox', { name: 'Steuer-Modus' })).toHaveCount(0);
-  await settingsSection.click();
+  await expect(page.getByRole('option', { name: 'Unternehmen', exact: true })).toBeVisible();
+  await expect(page.getByRole('option', { name: 'Workspace', exact: true })).toHaveCount(0);
   await page.getByRole('option', { name: 'Unternehmen', exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/company$/);
   await expect(page.getByRole('heading', { name: 'Unternehmen', exact: true })).toBeVisible();

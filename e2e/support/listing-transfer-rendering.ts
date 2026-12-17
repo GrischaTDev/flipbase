@@ -1,4 +1,4 @@
-import { MarketplaceAccountHeaderComponent } from '../../src/app/shared/components/marketplace-account-header/marketplace-account-header.component';
+import { MarketplaceAccountHeaderComponent } from '../../src/app/features/marketplaces/components/marketplace-account-header/marketplace-account-header.component';
 import { KleinanzeigenAccountsComponent } from '../../src/app/features/marketplaces/components/kleinanzeigen-accounts/kleinanzeigen-accounts.component';
 import { CardComponent } from '../../src/app/shared/components/card/card.component';
 import { BadgeComponent } from '../../src/app/shared/components/badge/badge.component';
@@ -21,7 +21,7 @@ import { ModalDialogDirective } from '../../src/app/shared/directives/modal-dial
 export const listingTransferRendering = [
   {
     type: MarketplaceAccountHeaderComponent,
-    path: 'src/app/shared/components/marketplace-account-header/marketplace-account-header.component.ts',
+    path: 'src/app/features/marketplaces/components/marketplace-account-header/marketplace-account-header.component.ts',
   },
   {
     type: KleinanzeigenAccountsComponent,

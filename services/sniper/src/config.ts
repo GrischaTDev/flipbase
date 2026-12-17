@@ -17,8 +17,11 @@ const EnvSchema = z.object({
   VINTED_BASE_URL: z.string().min(1).default('https://www.vinted.de'),
   SNIPER_REQUESTS_PER_MINUTE: z.coerce.number().int().min(1).default(24),
   SNIPER_TICK_INTERVAL_MS: z.coerce.number().int().min(1000).default(1000),
-  SNIPER_REQUEST_MIN_INTERVAL_MS: z.coerce.number().int().min(1000).max(60_000).default(2500),
+  SNIPER_REQUEST_MIN_INTERVAL_MS: z.coerce.number().int().min(250).max(60_000).default(2500),
   SNIPER_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).default(20_000),
+  SNIPER_BROWSER_MAX_REQUESTS_PER_TAB: z.coerce.number().int().min(5).max(1000).default(40),
+  SNIPER_BROWSER_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(2),
+  SNIPER_MAX_REQUESTS_PER_CYCLE: z.coerce.number().int().min(1).max(20).default(4),
   SNIPER_USER_AGENT: z
     .string()
     .min(1)
@@ -27,6 +30,9 @@ const EnvSchema = z.object({
     ),
   SNIPER_HEALTH_PORT: z.coerce.number().int().min(1).max(65535).default(8080),
   SNIPER_CATEGORY_MAX_AGE_MS: z.coerce.number().int().min(60_000).default(86_400_000),
+  // Notschalter ohne Neubau, falls Vinted die wechselnde Preisgrenze ablehnt.
+  SNIPER_FRESH_CATALOG_REQUESTS: z.enum(['true', 'false']).default('true'),
+  SNIPER_SHARE_PRICE_RANGES: z.enum(['true', 'false']).default('true'),
 });
 
 export interface SnipeConfig {
@@ -42,9 +48,14 @@ export interface SnipeConfig {
   tickIntervalMs: number;
   requestMinIntervalMs: number;
   requestTimeoutMs: number;
+  browserMaxRequestsPerTab: number;
+  browserConcurrency: number;
+  maxRequestsPerCycle: number;
   userAgent: string;
   healthPort: number;
   categoryMaxAgeMs: number;
+  freshCatalogRequests: boolean;
+  sharePriceRanges: boolean;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv): SnipeConfig {
@@ -59,12 +70,20 @@ export function loadConfig(env: NodeJS.ProcessEnv): SnipeConfig {
     supabaseUrl: parsed.SUPABASE_URL,
     supabaseServiceRoleKey: parsed.SUPABASE_SERVICE_ROLE_KEY,
     vintedBaseUrl: parsed.VINTED_BASE_URL,
-    requestsPerMinute: parsed.SNIPER_REQUESTS_PER_MINUTE,
+    requestsPerMinute: Math.min(
+      parsed.SNIPER_REQUESTS_PER_MINUTE,
+      Math.ceil(60_000 / parsed.SNIPER_REQUEST_MIN_INTERVAL_MS),
+    ),
     tickIntervalMs: parsed.SNIPER_TICK_INTERVAL_MS,
     requestMinIntervalMs: parsed.SNIPER_REQUEST_MIN_INTERVAL_MS,
     requestTimeoutMs: parsed.SNIPER_REQUEST_TIMEOUT_MS,
+    browserMaxRequestsPerTab: parsed.SNIPER_BROWSER_MAX_REQUESTS_PER_TAB,
+    browserConcurrency: parsed.SNIPER_BROWSER_CONCURRENCY,
+    maxRequestsPerCycle: parsed.SNIPER_MAX_REQUESTS_PER_CYCLE,
     userAgent: parsed.SNIPER_USER_AGENT,
     healthPort: parsed.SNIPER_HEALTH_PORT,
     categoryMaxAgeMs: parsed.SNIPER_CATEGORY_MAX_AGE_MS,
+    freshCatalogRequests: parsed.SNIPER_FRESH_CATALOG_REQUESTS === 'true',
+    sharePriceRanges: parsed.SNIPER_SHARE_PRICE_RANGES === 'true',
   };
 }

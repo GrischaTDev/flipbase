@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium } from 'playwright';
+import { chromium, type Browser } from 'playwright';
 import { updateVintedListingContent } from '../../src/vinted-browser-listing-update.ts';
 import {
   createVintedListingEditFormFixture,
   editFormPhotoUrls,
 } from '../fixtures/vinted-listing-edit-form.ts';
-import { parseVintedListingPhotoArrangement } from '../../src/vinted-browser-listing-photo-order.ts';
+import {
+  matchesCroppedVintedListingPhotos,
+  parseVintedListingPhotoArrangement,
+} from '../../src/vinted-browser-listing-photo-order.ts';
 import { listingCurrentContentFixture } from '../fixtures/vinted-listing-current-content.ts';
 
 const base = listingCurrentContentFixture().content;
@@ -29,10 +32,15 @@ const desired = {
 };
 const allow = () => Promise.resolve();
 
+async function newListingPage(browser: Browser) {
+  const context = await browser.newContext();
+  return context.newPage();
+}
+
 test('writes only into an own fresh tab, saves once and confirms by reading the listing again', async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage(),
+    const page = await newListingPage(browser),
       f = await createVintedListingEditFormFixture(page);
     assert.equal(
       await updateVintedListingContent(page, '123', '98765', base, desired, allow),
@@ -58,10 +66,54 @@ test('writes only into an own fresh tab, saves once and confirms by reading the 
   }
 });
 
+test('confirms through the Vinted save response without reloading the form while the save is running', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await newListingPage(browser),
+      f = await createVintedListingEditFormFixture(page, {
+        saveApi: 'saved',
+        saveResponseDelayMs: 2500,
+        staleItemReads: true,
+        noSaveNavigation: true,
+      });
+    assert.equal(
+      await updateVintedListingContent(page, '123', '98765', base, desired, allow, 20_000),
+      'confirmed',
+    );
+    assert.equal(f.saves(), 1);
+    assert.equal(f.writes(), 1);
+    assert.equal(f.readsDuringSave(), 0);
+    assert.equal(f.state().price, '18,00 €');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('stops waiting at once when Vinted rejects the save and does not confirm it', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await newListingPage(browser),
+      f = await createVintedListingEditFormFixture(page, {
+        saveApi: 'rejected',
+        noSaveNavigation: true,
+      });
+    const started = Date.now();
+    assert.equal(
+      await updateVintedListingContent(page, '123', '98765', base, desired, allow, 30_000),
+      'unconfirmed',
+    );
+    assert.ok(Date.now() - started < 20_000);
+    assert.equal(f.saves(), 1);
+    assert.equal(f.state().price, '20,50 €');
+  } finally {
+    await browser.close();
+  }
+});
+
 test('changes the brand to a searched brand that the form does not suggest', async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage(),
+    const page = await newListingPage(browser),
       f = await createVintedListingEditFormFixture(page, { brandSearch: true });
     assert.equal(
       await updateVintedListingContent(
@@ -85,7 +137,7 @@ test('changes the brand to a searched brand that the form does not suggest', asy
 test('switches the size group to select a size that the form does not show first', async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage(),
+    const page = await newListingPage(browser),
       f = await createVintedListingEditFormFixture(page, { sizeGroups: true });
     assert.equal(
       await updateVintedListingContent(
@@ -108,7 +160,7 @@ test('switches the size group to select a size that the form does not show first
 test('saves a price that is the only change although the form reformats it on leaving the field', async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage(),
+    const page = await newListingPage(browser),
       f = await createVintedListingEditFormFixture(page);
     assert.equal(
       await updateVintedListingContent(
@@ -136,7 +188,7 @@ test('reads through the form when the item query is incomplete or its photos can
   const browser = await chromium.launch();
   try {
     // Ohne vollständige Abfrage bleibt es beim Lesen der Maske – mit demselben Ergebnis.
-    const page = await browser.newPage(),
+    const page = await newListingPage(browser),
       f = await createVintedListingEditFormFixture(page, { itemApi: 'reference' });
     assert.equal(
       await updateVintedListingContent(
@@ -152,7 +204,7 @@ test('reads through the form when the item query is incomplete or its photos can
     assert.equal(f.state().price, '10,00 €');
     assert.ok(f.listOpens() > 0);
     // Lassen sich die Fotos der Abfrage dem Raster nicht zuordnen, entscheidet die Maske über sie.
-    const other = await browser.newPage(),
+    const other = await newListingPage(browser),
       photos = await createVintedListingEditFormFixture(other, {
         state: { photos: [first, second] },
         itemApi: 'foreign-photo-urls',
@@ -171,11 +223,37 @@ test('reads through the form when the item query is incomplete or its photos can
   }
 });
 
+test('same photo count alone cannot confirm a reorder when the item API photos are unknown', async () => {
+  const [first, second] = editFormPhotoUrls;
+  const browser = await chromium.launch();
+  try {
+    const page = await newListingPage(browser);
+    const fixture = await createVintedListingEditFormFixture(page, {
+      state: { photos: [first, second] },
+      itemApi: 'foreign-photo-urls',
+      ignoreSave: true,
+      saveApi: 'acknowledged',
+      noSaveNavigation: true,
+    });
+    assert.equal(
+      await updateVintedListingContent(page, '123', '98765', base, base, allow, 2_000, {
+        base: [first, second],
+        desired: [second, first],
+      }),
+      'unconfirmed',
+    );
+    assert.equal(fixture.saves(), 1);
+    assert.deepEqual(fixture.state().photos, [first, second]);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('leaves a change at Vinted to the full comparison instead of deciding it from the item query', async () => {
   const browser = await chromium.launch();
   try {
     // Die Maske zeigt einen anderen Preis als der Ausgangsstand: Konflikt, nichts geschrieben.
-    const page = await browser.newPage(),
+    const page = await newListingPage(browser),
       f = await createVintedListingEditFormFixture(page, { state: { price: '25,00 €' } });
     assert.equal(
       await updateVintedListingContent(
@@ -197,7 +275,7 @@ test('leaves a change at Vinted to the full comparison instead of deciding it fr
 test('reports a conflict without writing when the listing changed at Vinted since it was read', async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage(),
+    const page = await newListingPage(browser),
       f = await createVintedListingEditFormFixture(page, { state: { price: '25,00 €' } });
     assert.equal(
       await updateVintedListingContent(page, '123', '98765', base, desired, allow),
@@ -213,14 +291,14 @@ test('reports a conflict without writing when the listing changed at Vinted sinc
 test('does not save an unchanged listing and never reports an ignored save as confirmed', async () => {
   const browser = await chromium.launch();
   try {
-    const unchanged = await browser.newPage(),
+    const unchanged = await newListingPage(browser),
       first = await createVintedListingEditFormFixture(unchanged);
     assert.equal(
       await updateVintedListingContent(unchanged, '123', '98765', base, base, allow),
       'confirmed',
     );
     assert.equal(first.writes(), 0);
-    const ignored = await browser.newPage(),
+    const ignored = await newListingPage(browser),
       second = await createVintedListingEditFormFixture(ignored, { ignoreSave: true });
     assert.equal(
       await updateVintedListingContent(ignored, '123', '98765', base, desired, allow, 1500),
@@ -244,7 +322,7 @@ test('rejects locked choices, category changes, foreign accounts and revoked rig
       [{}, { ...desired, colorIds: [1, 2, 3], colorLabels: ['Blau', 'Gelb', 'Rot'] }, allow],
       [{ foreign: true }, desired, allow],
     ] as const) {
-      const page = await browser.newPage(),
+      const page = await newListingPage(browser),
         f = await createVintedListingEditFormFixture(page, options);
       await assert.rejects(
         updateVintedListingContent(page, '123', '98765', base, wanted, authorize),
@@ -252,7 +330,7 @@ test('rejects locked choices, category changes, foreign accounts and revoked rig
       assert.equal(page.isClosed(), true);
       assert.equal(f.writes(), 0);
     }
-    const revoked = await browser.newPage(),
+    const revoked = await newListingPage(browser),
       f = await createVintedListingEditFormFixture(revoked);
     let checks = 0;
     await assert.rejects(
@@ -262,7 +340,7 @@ test('rejects locked choices, category changes, foreign accounts and revoked rig
       /^Error: Speichern abgebrochen bei berechtigung$/,
     );
     assert.equal(f.writes(), 0);
-    const used = await browser.newPage(),
+    const used = await newListingPage(browser),
       userWork = await createVintedListingEditFormFixture(used);
     await used.goto('https://www.vinted.de/items/98765/edit');
     await assert.rejects(updateVintedListingContent(used, '123', '98765', base, desired, allow));
@@ -277,7 +355,7 @@ test('removes and reorders photos before saving and confirms the new order after
   const [first, second, third] = editFormPhotoUrls;
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage(),
+    const page = await newListingPage(browser),
       f = await createVintedListingEditFormFixture(page, {
         state: { photos: [first, second, third] },
       });
@@ -299,11 +377,94 @@ test('removes and reorders photos before saving and confirms the new order after
   }
 });
 
+test('confirms a photo deletion in a fresh tab when the save has no item body and the item query stays stale', async () => {
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const fixture = await createVintedListingEditFormFixture(context, {
+      state: { photos: [...editFormPhotoUrls] },
+      saveApi: 'acknowledged',
+      staleItemReads: true,
+      noSaveNavigation: true,
+    });
+    let originalFormLoads = 0;
+    await page.route('https://www.vinted.de/items/98765/edit', async (route) => {
+      if (++originalFormLoads === 1) return route.fallback();
+      return route.fulfill({ contentType: 'text/html', body: '<h1>Alte Bearbeitungsseite</h1>' });
+    });
+
+    assert.equal(
+      await updateVintedListingContent(page, '123', '98765', base, base, allow, 20_000, {
+        base: editFormPhotoUrls,
+        desired: editFormPhotoUrls.slice(1),
+      }),
+      'confirmed',
+    );
+    assert.equal(originalFormLoads, 1);
+    assert.equal(fixture.formLoads(), 2);
+    assert.ok(fixture.itemReads() < 12, 'Eine abgeschlossene Antwort darf das Nachlesen verkürzen');
+    assert.equal(fixture.saves(), 1);
+    assert.equal(fixture.writes(), 1);
+    assert.deepEqual(fixture.state().photos, editFormPhotoUrls.slice(1));
+    assert.equal(context.pages().length, 0);
+  } finally {
+    await browser.close();
+  }
+});
+
+for (const itemApi of ['full', 'reference'] as const) {
+  test(`removes only the selected photo when the edit grid supplies signed CDN variants with ${itemApi} initial item data`, async () => {
+    const folders = Array.from({ length: 13 }, (_, index) =>
+      `fixture-photo-${index}`.padEnd(33, 'a'),
+    );
+    const gridPhotos = folders.map(
+      (folder) =>
+        `https://images1.vinted.net/tc/${folder}/f800/1795851000.webp?s=${'a'.repeat(40)}`,
+    );
+    const storedPhotos = folders.map((folder, index) => {
+      const filename = index.toString(16).padStart(8, '0') + '.jpeg';
+      return `https://images1.vinted.net/t/${folder}/f800/${filename}?s=${'b'.repeat(40)}`;
+    });
+    const browser = await chromium.launch();
+    try {
+      const page = await newListingPage(browser);
+      const fixture = await createVintedListingEditFormFixture(page, {
+        itemApi,
+        itemPhotoUrls: new Map(gridPhotos.map((url, index) => [url, storedPhotos[index]!])),
+        saveApi: 'saved',
+        staleItemReads: true,
+        noSaveNavigation: true,
+        state: { photos: gridPhotos },
+      });
+      const original = fixture.state();
+      assert.equal(
+        await updateVintedListingContent(page, '123', '98765', base, base, allow, 20_000, {
+          base: storedPhotos,
+          desired: storedPhotos.slice(1),
+        }),
+        'confirmed',
+      );
+      assert.equal(fixture.saves(), 1);
+      assert.equal(fixture.writes(), 1);
+      assert.equal(fixture.listOpens() === 0, itemApi === 'full');
+      // Die lesende API kann den Zielstand nicht bestätigen. Der Beleg kommt aus der PUT-Antwort.
+      assert.equal(fixture.formLoads(), 1);
+      assert.deepEqual(fixture.state(), {
+        ...original,
+        photos: gridPhotos.slice(1),
+      });
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
 test('moves a photo to the front together with a content change', async () => {
   const [first, second, third] = editFormPhotoUrls;
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage(),
+    const page = await newListingPage(browser),
       f = await createVintedListingEditFormFixture(page, {
         state: { photos: [first, second, third] },
       });
@@ -332,7 +493,7 @@ test('repeats a photo move that did not take and names the step when it never do
   const [first, second, third] = editFormPhotoUrls;
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage(),
+    const page = await newListingPage(browser),
       f = await createVintedListingEditFormFixture(page, {
         state: { photos: [first, second, third] },
         ignoredPhotoDrops: 1,
@@ -346,7 +507,7 @@ test('repeats a photo move that did not take and names the step when it never do
     );
     assert.deepEqual(f.state().photos, [third, first, second]);
     assert.equal(f.saves(), 1);
-    const stuck = await browser.newPage(),
+    const stuck = await newListingPage(browser),
       unchanged = await createVintedListingEditFormFixture(stuck, {
         state: { photos: [first, second, third] },
         ignoredPhotoDrops: 99,
@@ -371,20 +532,193 @@ test('does not touch photos that changed at Vinted since they were read', async 
   const [first, second, third] = editFormPhotoUrls;
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage(),
-      f = await createVintedListingEditFormFixture(page, { state: { photos: [first, third] } });
-    assert.equal(
-      await updateVintedListingContent(page, '123', '98765', base, base, allow, 20_000, {
-        base: [first, second, third],
-        desired: [third, first],
-      }),
-      'conflict',
-    );
-    assert.equal(f.writes(), 0);
-    assert.deepEqual(f.state().photos, [first, third]);
+    for (const photos of [
+      [first, third],
+      [second, first, third],
+      [first, second.replace('/fixtureB/', '/differentAsset/'), third],
+      [first, second.replace('1788288107.webp', '1788288199.webp'), third],
+    ]) {
+      const page = await newListingPage(browser);
+      const fixture = await createVintedListingEditFormFixture(page, { state: { photos } });
+      assert.equal(
+        await updateVintedListingContent(page, '123', '98765', base, base, allow, 20_000, {
+          base: [first, second, third],
+          desired: [third, first],
+        }),
+        'conflict',
+      );
+      assert.equal(fixture.writes(), 0);
+      assert.deepEqual(fixture.state().photos, photos);
+    }
   } finally {
     await browser.close();
   }
+});
+
+test('refuses to remove a photo when the CDN variants share a repeated folder', async () => {
+  const folder = 'fixture-ambiguous-photo-folder'.padEnd(33, 'a');
+  const signature = 'b'.repeat(40);
+  const storedPhotos = ['00000000', '00000001'].map(
+    (name) => `https://images1.vinted.net/t/${folder}/f800/${name}.jpeg`,
+  );
+  const gridPhotos = [1788288106, 1788288107].map(
+    (name) => `https://images1.vinted.net/tc/${folder}/f800/${name}.webp?s=${signature}`,
+  );
+  const browser = await chromium.launch();
+  try {
+    const page = await newListingPage(browser);
+    const fixture = await createVintedListingEditFormFixture(page, {
+      state: { photos: gridPhotos },
+    });
+    assert.equal(
+      await updateVintedListingContent(page, '123', '98765', base, base, allow, 20_000, {
+        base: storedPhotos,
+        desired: storedPhotos.slice(1),
+      }),
+      'conflict',
+    );
+    assert.equal(fixture.writes(), 0);
+    assert.deepEqual(fixture.state().photos, gridPhotos);
+  } finally {
+    await browser.close();
+  }
+});
+
+/** Ein echtes PNG mit 40 × 30 Pixeln als gespeicherte Vinted-Fassung. */
+async function storedPhoto(browser: Browser) {
+  const page = await browser.newPage();
+  try {
+    const dataUrl = await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 40;
+      canvas.height = 30;
+      const context = canvas.getContext('2d')!;
+      context.fillStyle = '#c00';
+      context.fillRect(0, 0, 40, 30);
+      return canvas.toDataURL('image/png');
+    });
+    return new Uint8Array(Buffer.from(dataUrl.split(',')[1]!, 'base64'));
+  } finally {
+    await page.close();
+  }
+}
+
+for (const itemApi of ['full', 'reference'] as const) {
+  test(`replaces a cropped photo by an uploaded copy at the same place with ${itemApi} item data`, async () => {
+    const [first, second, third] = editFormPhotoUrls;
+    const browser = await chromium.launch();
+    try {
+      const bytes = await storedPhoto(browser);
+      const downloads: string[] = [];
+      const page = await newListingPage(browser),
+        f = await createVintedListingEditFormFixture(page, {
+          state: { photos: [first, second, third] },
+          ...(itemApi === 'reference' ? { itemApi } : {}),
+        });
+      const status = await updateVintedListingContent(
+        page,
+        '123',
+        '98765',
+        base,
+        base,
+        allow,
+        20_000,
+        {
+          base: [first, second, third],
+          desired: [third, second],
+          crops: { [second]: { x: 0.25, y: 0, width: 0.5, height: 1, rotation: 90 } },
+        },
+        undefined,
+        (url) => {
+          downloads.push(url);
+          return Promise.resolve({ bytes, mimeType: 'image/png' });
+        },
+      );
+      assert.equal(status, 'confirmed');
+      assert.deepEqual(downloads, [second]);
+      assert.equal(f.saves(), 1);
+      // Die Kopie ersetzt das zweite Foto; das erste Foto bleibt unverändert erhalten.
+      assert.equal(f.state().photos.length, 2);
+      assert.equal(f.state().photos[0], third);
+      assert.match(f.state().photos[1]!, /\/tc\/upload1\//);
+      assert.equal(f.state().title, 'Meine Schuhe');
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
+test('does not save when a cropped photo cannot be downloaded', async () => {
+  const [first, second] = editFormPhotoUrls;
+  const browser = await chromium.launch();
+  try {
+    const page = await newListingPage(browser),
+      f = await createVintedListingEditFormFixture(page, { state: { photos: [first, second] } });
+    await assert.rejects(
+      updateVintedListingContent(
+        page,
+        '123',
+        '98765',
+        base,
+        base,
+        allow,
+        20_000,
+        {
+          base: [first, second],
+          desired: [first, second],
+          crops: { [first]: { x: 0, y: 0, width: 0.5, height: 0.5, rotation: 0 } },
+        },
+        undefined,
+        () => Promise.reject(new Error('offline')),
+      ),
+    );
+    assert.equal(f.saves(), 0);
+    assert.equal(f.writes(), 0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('accepts crops only for desired photos and as a real cut-out', () => {
+  const [first, second] = editFormPhotoUrls;
+  const crop = { x: 0.1, y: 0.2, width: 0.5, height: 0.6, rotation: 180 };
+  assert.deepEqual(
+    parseVintedListingPhotoArrangement({
+      base: [first, second],
+      desired: [second, first],
+      crops: { [first]: crop },
+    }),
+    { base: [first, second], desired: [second, first], crops: { [first]: crop } },
+  );
+  for (const crops of [
+    {},
+    { [second]: crop },
+    { [first]: { ...crop, rotation: 45 } },
+    { [first]: { ...crop, width: 0 } },
+    { [first]: { ...crop, x: 0.6 } },
+    { [first]: { ...crop, extra: 1 } },
+    { [first]: { x: 0, y: 0, width: 1, height: 1, rotation: 0 } },
+    { [first]: null },
+  ])
+    assert.throws(
+      () => parseVintedListingPhotoArrangement({ base: [first, second], desired: [first], crops }),
+      JSON.stringify(crops),
+    );
+});
+
+test('confirms a cropped arrangement only with a new photo at the cropped place', () => {
+  const [first, second, third] = editFormPhotoUrls;
+  const photos = parseVintedListingPhotoArrangement({
+    base: [first, second, third],
+    desired: [third, first],
+    crops: { [first]: { x: 0, y: 0, width: 0.5, height: 1, rotation: 0 } },
+  });
+  const upload = 'https://images1.vinted.net/tc/upload1/f800/1788289001.webp';
+  assert.equal(matchesCroppedVintedListingPhotos([third, upload], photos), true);
+  assert.equal(matchesCroppedVintedListingPhotos([third, first], photos), false);
+  assert.equal(matchesCroppedVintedListingPhotos([third, second], photos), false);
+  assert.equal(matchesCroppedVintedListingPhotos([upload, upload], photos), false);
+  assert.equal(matchesCroppedVintedListingPhotos([third], photos), false);
 });
 
 test('accepts only an arrangement of the known photos', () => {
@@ -415,7 +749,7 @@ test('speichert den neuen Preis im normalen Formular trotz erneuter Darstellung 
   const browser = await chromium.launch();
   try {
     for (const itemApi of ['full', 'reference'] as const) {
-      const page = await browser.newPage();
+      const page = await newListingPage(browser);
       const form = await createVintedListingEditFormFixture(page, {
         formatPriceOnFocus: true,
         itemApi,
@@ -442,24 +776,54 @@ test('speichert den neuen Preis im normalen Formular trotz erneuter Darstellung 
 test('changes an explicitly chosen category and confirms the persisted category ID', async () => {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage();
+    const page = await newListingPage(browser);
     const fixture = await createVintedListingEditFormFixture(page, {
       modernControls: true,
       categoryChange: true,
+      state: { shoulderWidth: '45' },
     });
+    const measured = { ...base, attributes: { text_shoulder_width: '45' } };
     assert.equal(
       await updateVintedListingContent(
         page,
         '123',
         '98765',
-        base,
-        { ...base, categoryId: 2739, categoryLabel: 'Wanderschuhe' },
+        measured,
+        { ...measured, categoryId: 2739, categoryLabel: 'Wanderschuhe' },
         allow,
       ),
       'confirmed',
     );
     assert.equal(fixture.saves(), 1);
     assert.equal(fixture.state().categoryId, 2739);
+    assert.equal(fixture.state().shoulderWidth, '45');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('bestätigt ein geleertes Maß erst nach dem Nachlesen am gespeicherten Inserat', async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const ignoreSave of [false, true]) {
+      const page = await newListingPage(browser);
+      const fixture = await createVintedListingEditFormFixture(page, {
+        state: { shoulderWidth: '45' },
+        ignoreSave,
+      });
+      const result = await updateVintedListingContent(
+        page,
+        '123',
+        '98765',
+        { ...base, attributes: { text_shoulder_width: '45' } },
+        base,
+        allow,
+        600,
+      );
+      assert.equal(result, ignoreSave ? 'unconfirmed' : 'confirmed');
+      assert.equal(fixture.state().shoulderWidth, ignoreSave ? '45' : '');
+      assert.equal(fixture.saves(), 1);
+    }
   } finally {
     await browser.close();
   }

@@ -1,5 +1,9 @@
 import type { BrowserInfo } from './gologin-cloud-browser.ts';
-import type { BrowserSessionScope } from './marketplace-browser-session-broker.ts';
+import {
+  isReleasedBrowserStartFailure,
+  type BrowserSessionScope,
+} from './marketplace-browser-session-broker.ts';
+import { BrowserStartRetryBudget, logBrowserStartRetry } from './browser-start-retry-budget.ts';
 import type {
   MarketplaceMessageCommand,
   MarketplaceMessageResult,
@@ -38,9 +42,15 @@ interface MessageStore {
 export class MarketplaceMessageRunner {
   private readonly broker: MessageBroker;
   private readonly store: MessageStore;
-  constructor(broker: MessageBroker, store: MessageStore) {
+  private readonly startRetries: BrowserStartRetryBudget;
+  constructor(
+    broker: MessageBroker,
+    store: MessageStore,
+    startRetries = new BrowserStartRetryBudget(),
+  ) {
     this.broker = broker;
     this.store = store;
+    this.startRetries = startRetries;
   }
 
   async run(claim: CloudMessageClaim): Promise<void> {
@@ -94,17 +104,25 @@ export class MarketplaceMessageRunner {
             }
           });
         }
-      } catch {
+      } catch (error) {
+        // Gescheiterter Start ohne Anbieterschritt: Die Reservierung ist freigegeben,
+        // die Datenbank reiht den beanspruchten Auftrag beim nächsten Claim selbst wieder ein.
+        const startFailureReleased = !sessionId && isReleasedBrowserStartFailure(error);
+        if (startFailureReleased && this.startRetries.claimRetry(`message:${claim.messageId}`)) {
+          logBrowserStartRetry('message');
+          return;
+        }
         result = {
           outcome: beginAttempted ? 'outcome_unknown' : 'failed',
           errorCode:
             beginAttempted && !beginConfirmed ? 'begin_unconfirmed' : 'provider_unavailable',
         };
         // Ohne bestätigte Broker-Sitzung ist die bereits reservierte Lease möglicherweise offen.
-        if (!sessionId) requiresRecovery = true;
+        if (!sessionId && !startFailureReleased) requiresRecovery = true;
       }
       try {
         await this.store.finish(claim, result);
+        this.startRetries.forget(`message:${claim.messageId}`);
       } catch {
         requiresRecovery = true;
       }

@@ -1,18 +1,15 @@
-<section aria-label="Versandscheine">
-  @if (openError()) {
-    <p role="alert" class="mb-3 text-sm text-fb-text-secondary">{{ openError() }}</p>
-  }
+<div>
   <app-data-table
     ariaLabel="Versandscheine"
-    searchPlaceholder="Artikel, Verkauf oder Versanddienst suchen"
+    searchPlaceholder="Artikel, Konto oder Versanddienst suchen"
     searchAriaLabel="Versandscheine durchsuchen"
     [searchValue]="search()"
     (searchValueChange)="search.set($event)"
-    [loading]="labels.loading()"
+    [loading]="store.loading() || labels.loading()"
     [errorMessage]="labels.loadError()"
-    [hasRows]="cloud() && rows().length > 0"
+    [hasRows]="rows().length > 0"
     loadingText="Versandscheine werden geladen …"
-    [emptyTitle]="cloud() ? 'Noch keine Versandscheine' : 'Versandscheine gibt es für Cloud-Konten'"
+    emptyTitle="Noch keine Versandscheine"
   >
     <app-button table-error-action variant="secondary" class="mt-3" (clicked)="refresh()"
       >Erneut versuchen</app-button
@@ -24,9 +21,9 @@
       role="region"
       aria-label="Versandscheine horizontal scrollen"
     >
-      <table class="w-full min-w-[720px] text-left text-[13px]">
+      <table class="w-full min-w-[720px] text-left text-body">
         <caption class="sr-only">
-          Gespeicherte Versandscheine mit Artikel, Versanddienst, Art und Abrufzeit
+          Gespeicherte Versandscheine mit Artikel, Vinted-Konto, Versanddienst, Art und Abrufzeit
         </caption>
         <thead>
           <tr class="border-b border-fb-line text-fb-text-muted">
@@ -39,31 +36,56 @@
         </thead>
         <tbody>
           @for (label of rows(); track label.id) {
-            <tr class="border-b border-fb-line text-fb-text-primary">
+            @let targeted = label.id === targetLabelId();
+            @let highlighted = label.id === highlightedLabelId();
+            @let qrCode = typeLabel(label) === 'QR-Code';
+            <tr
+              class="border-b border-fb-line text-fb-text-primary transition-colors duration-300 focus:outline-none motion-reduce:transition-none"
+              [attr.aria-current]="highlighted ? 'true' : null"
+              [attr.data-shipping-label-target]="targeted ? '' : null"
+              [attr.tabindex]="targeted ? -1 : null"
+              [class.bg-fb-brand-surface]="highlighted"
+            >
               <th scope="row" class="max-w-72 px-3 py-3 font-medium">
-                <span class="block truncate" [attr.title]="label.title">{{ label.title }}</span>
+                <div class="flex min-w-0 items-center gap-2">
+                  <app-product-thumbnail
+                    [src]="label.imageUrl ?? null"
+                    alt=""
+                    size="sm"
+                    fit="cover"
+                  />
+                  <div class="min-w-0">
+                    <span class="block truncate" [attr.title]="label.title">{{ label.title }}</span>
+                    <span class="block truncate text-xs font-normal text-fb-text-secondary">
+                      {{ accountNames().get(label.connectionId) ?? 'Vinted-Konto' }}
+                    </span>
+                  </div>
+                </div>
               </th>
-              <td class="px-3 py-3">{{ label.carrierName ?? '—' }}</td>
+              <td class="px-3 py-3">{{ label.carrierName ?? 'Unbekannt' }}</td>
               <td class="px-3 py-3">{{ typeLabel(label) }}</td>
               <td class="px-3 py-3 tabular-nums">
                 {{ label.fetchedAt | date: 'dd.MM.yyyy, HH:mm' }}
               </td>
               <td class="px-3 py-3">
                 <div class="flex items-center justify-end gap-2">
-                  <app-button
-                    variant="primary"
-                    size="slim"
-                    [icon]="openIcon"
-                    (clicked)="open(label, false)"
-                    >Öffnen</app-button
-                  >
+                  <div class="w-40 shrink-0">
+                    <app-button
+                      variant="primary"
+                      size="slim"
+                      [fullWidth]="true"
+                      [icon]="openIcon"
+                      (clicked)="open(label, false)"
+                      >{{ qrCode ? 'QR-Code öffnen' : 'Druck-PDF öffnen' }}</app-button
+                    >
+                  </div>
                   <app-button
                     variant="secondary"
                     size="slim"
                     [icon]="downloadIcon"
                     [iconOnly]="true"
-                    ariaLabel="Versandschein herunterladen"
-                    title="Versandschein herunterladen"
+                    [ariaLabel]="qrCode ? 'QR-Code herunterladen' : 'Versandschein herunterladen'"
+                    [title]="qrCode ? 'QR-Code herunterladen' : 'Versandschein herunterladen'"
                     (clicked)="open(label, true)"
                   />
                 </div>
@@ -74,4 +96,4 @@
       </table>
     </div>
   </app-data-table>
-</section>
+</div>

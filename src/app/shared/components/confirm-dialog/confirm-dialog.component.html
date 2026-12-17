@@ -25,27 +25,39 @@
             ></svg>
           </div>
           <div class="min-w-0 space-y-2">
-            <h2 class="text-[13px] leading-4 font-semibold text-fb-text-primary">
+            <h2 class="text-body leading-4 font-semibold text-fb-text-primary">
               {{ anfrage.titel }}
             </h2>
-            <p class="text-[13px] leading-[18px] text-fb-text-secondary whitespace-pre-line">
+            <p class="text-body leading-[18px] text-fb-text-secondary whitespace-pre-line">
               {{ anfrage.text }}
             </p>
           </div>
         </div>
       </div>
       <div class="flex shrink-0 flex-wrap justify-end gap-2 px-5 pt-1 pb-5">
-        @if (!anfrage.nurHinweis) {
-          <app-button variant="secondary" (clicked)="dialog.antworte(false)">
-            {{ anfrage.abbrechenText || 'Abbrechen' }}
+        @if (anfrage.keepEditingPrimary) {
+          <app-button
+            [variant]="anfrage.gefahr ? 'destructive' : 'secondary'"
+            (clicked)="dialog.antworte(true)"
+          >
+            {{ anfrage.bestaetigenText || 'Verwerfen' }}
+          </app-button>
+          <app-button variant="primary" data-initial-focus (clicked)="dialog.antworte(false)">
+            {{ anfrage.abbrechenText || 'Weiter bearbeiten' }}
+          </app-button>
+        } @else {
+          @if (!anfrage.nurHinweis) {
+            <app-button variant="secondary" (clicked)="dialog.antworte(false)">
+              {{ anfrage.abbrechenText || 'Abbrechen' }}
+            </app-button>
+          }
+          <app-button
+            [variant]="anfrage.gefahr ? 'destructive' : 'primary'"
+            (clicked)="dialog.antworte(true)"
+          >
+            {{ anfrage.bestaetigenText || 'Bestätigen' }}
           </app-button>
         }
-        <app-button
-          [variant]="anfrage.gefahr ? 'destructive' : 'primary'"
-          (clicked)="dialog.antworte(true)"
-        >
-          {{ anfrage.bestaetigenText || 'Bestätigen' }}
-        </app-button>
       </div>
     </div>
   </div>

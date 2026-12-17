@@ -9,7 +9,7 @@ import type {
   MessageNotificationSettings,
   VintedNotificationCategory,
 } from '../models/marketplace-message-notifications';
-import type { AccountScope } from '../models/marketplace.models';
+import type { VintedNotificationScope } from '../models/marketplace-favorite-notifications';
 import { MarketplaceResponseError } from '../models/marketplace-response';
 export class MessageNotificationApiError extends Error {
   constructor(readonly code: 'forbidden' | 'unavailable' | 'conflict' | 'request_failed') {
@@ -40,19 +40,24 @@ function response(result: { data: unknown; error: { code?: string } | null }): u
 @Injectable({ providedIn: 'root' })
 export class MarketplaceMessageNotificationApiService {
   private readonly client = inject(SupabaseService).client;
-  async readSettings(scope: AccountScope): Promise<MessageNotificationSettings> {
+  async readSettings(scope: VintedNotificationScope): Promise<MessageNotificationSettings> {
     return parseMessageNotificationSettings(
       response(
-        await this.client.rpc('marketplace_read_message_notification_settings', {
-          p_workspace_id: scope.workspaceId,
-          p_connection_id: scope.connectionId,
-        }),
+        scope.connectionId
+          ? await this.client.rpc('marketplace_read_message_notification_settings', {
+              p_workspace_id: scope.workspaceId,
+              p_connection_id: scope.connectionId,
+            })
+          : await this.client.rpc('marketplace_read_vinted_notification_preferences', {
+              p_workspace_id: scope.workspaceId,
+              p_section: 'messages',
+            }),
       ),
       scope,
     );
   }
   async setSettings(
-    settings: MessageNotificationSettings,
+    settings: MessageNotificationSettings & { readonly connectionId: string },
     enabled: boolean,
   ): Promise<MessageNotificationSettings> {
     return parseMessageNotificationSettings(
@@ -74,13 +79,20 @@ export class MarketplaceMessageNotificationApiService {
   ): Promise<MessageNotificationSettings> {
     return parseMessageNotificationSettings(
       response(
-        await this.client.rpc('marketplace_set_notification_category_settings', {
-          p_workspace_id: settings.workspaceId,
-          p_connection_id: settings.connectionId,
-          p_category: category,
-          p_enabled: enabled,
-          p_expected_version: settings.version,
-        }),
+        settings.connectionId
+          ? await this.client.rpc('marketplace_set_notification_category_settings', {
+              p_workspace_id: settings.workspaceId,
+              p_connection_id: settings.connectionId,
+              p_category: category,
+              p_enabled: enabled,
+              p_expected_version: settings.version,
+            })
+          : await this.client.rpc('marketplace_set_vinted_notification_preference', {
+              p_workspace_id: settings.workspaceId,
+              p_category: category,
+              p_enabled: enabled,
+              p_expected_version: settings.version,
+            }),
       ),
       settings,
     );

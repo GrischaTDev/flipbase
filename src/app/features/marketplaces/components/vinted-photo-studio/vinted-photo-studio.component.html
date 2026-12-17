@@ -1,0 +1,256 @@
+<app-entry-page-layout
+  title="KI-Fotostudio"
+  [subtitle]="listingTitle()"
+  backLabel="Zurück zum Inserat"
+  (cancelled)="closeStudio()"
+>
+  <div entry-header-actions class="flex flex-wrap items-center gap-2">
+    <span class="min-w-36 text-xs text-fb-text-secondary" role="status">{{ studioSummary() }}</span>
+    <app-button variant="primary" [disabled]="backgroundBusy()" (clicked)="closed.emit()"
+      >Fertig &amp; zurück</app-button
+    >
+  </div>
+
+  <div
+    class="grid min-w-0 items-start gap-4 min-[56rem]:grid-cols-[minmax(0,1.35fr)_minmax(21rem,1fr)]"
+  >
+    <app-card variant="section" class="relative min-w-0">
+      @if (cropEditorOpen()) {
+        <div class="grid min-w-0 gap-3 min-[56rem]:grid-cols-[5.75rem_minmax(0,1fr)]">
+          <ng-container [ngTemplateOutlet]="photoOrder" />
+          <ng-content select="[studio-crop-editor]" />
+        </div>
+      } @else {
+        <app-vinted-listing-photo-preview
+          [studioLayout]="true"
+          [showPhotoNavigation]="false"
+          [photoScope]="photoScope()"
+          [workspaceId]="workspaceId()"
+          [images]="images()"
+          [image]="selectedPhoto()"
+          [selectedIndex]="selectedPhotoIndex()"
+          [options]="photoOptions()"
+          [temporaryPreview]="temporaryPreview()"
+          [temporaryPreviewLabel]="
+            activeTab() === 'tryon' ? 'Vorschau des erzeugten KI-Tragebilds' : null
+          "
+        >
+          <div photo-preview-order class="min-w-0 min-[56rem]:col-start-1 min-[56rem]:row-start-2">
+            <ng-container [ngTemplateOutlet]="photoOrder" />
+          </div>
+        </app-vinted-listing-photo-preview>
+      }
+      @if (cropError(); as error) {
+        <p
+          role="alert"
+          class="absolute inset-x-4 top-18 z-10 rounded-lg border border-fb-critical-border bg-fb-critical-surface p-3 text-sm text-fb-critical"
+        >
+          {{ error }}
+        </p>
+      }
+    </app-card>
+
+    <app-card variant="section" class="min-w-0">
+      <app-segmented-tabs
+        card-header
+        label="Bereiche im KI-Fotostudio"
+        idPrefix="vinted-photo-studio"
+        [tabs]="tabs()"
+        [value]="activeTab()"
+        [disabled]="workspaceLocked()"
+        (valueChange)="selectTab($event)"
+      />
+
+      @if (activeTab() === 'background') {
+        <div
+          role="tabpanel"
+          id="vinted-photo-studio-panel-background"
+          aria-labelledby="vinted-photo-studio-tab-background"
+          class="space-y-4"
+        >
+          <ng-content select="[studio-background-editor]" />
+          @if (activePhotoBackgroundReplacement()) {
+            <app-button
+              size="slim"
+              variant="secondary"
+              [disabled]="busy() || backgroundBusy()"
+              (clicked)="backgroundReplacementRemoved.emit()"
+              >KI-Hintergrund entfernen</app-button
+            >
+          }
+        </div>
+      } @else if (activeTab() === 'adjust') {
+        <div
+          role="tabpanel"
+          id="vinted-photo-studio-panel-adjust"
+          aria-labelledby="vinted-photo-studio-tab-adjust"
+          class="space-y-4"
+        >
+          <h2 class="text-sm font-semibold">Optik &amp; Zuschnitt</h2>
+          <div class="space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5">
+                @if (images().length > 1) {
+                  <app-button
+                    size="slim"
+                    [variant]="photoEditTarget() === 'all' ? 'primary' : 'secondary'"
+                    [disabled]="busy()"
+                    (clicked)="editTargetChange.emit('all')"
+                    >Alle Fotos</app-button
+                  >
+                  <app-button
+                    size="slim"
+                    [variant]="photoEditTarget() === 'current' ? 'primary' : 'secondary'"
+                    [disabled]="busy()"
+                    (clicked)="editTargetChange.emit('current')"
+                    >Nur Foto {{ selectedPhotoIndex() + 1 }}</app-button
+                  >
+                }
+              </div>
+              <app-button
+                size="slim"
+                variant="ghost"
+                [disabled]="busy() || !canResetPhotoEdits()"
+                (clicked)="resetEdits.emit()"
+                >Zurücksetzen</app-button
+              >
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <app-button
+                size="slim"
+                variant="secondary"
+                [disabled]="busy() || !canAdjustSelectedPhoto()"
+                (clicked)="rotate90.emit()"
+                >90° drehen</app-button
+              >
+              <app-button
+                size="slim"
+                [variant]="activePhotoAdjustment().flipX ? 'primary' : 'secondary'"
+                [disabled]="busy() || !canAdjustPhotoTarget()"
+                (clicked)="flipX.emit()"
+                >Horizontal spiegeln</app-button
+              >
+              <app-button
+                data-vinted-crop-opener
+                size="slim"
+                variant="secondary"
+                [disabled]="busy() || loadingCropPhoto() || !canAdjustSelectedPhoto()"
+                [loading]="loadingCropPhoto()"
+                (clicked)="cropRequested.emit()"
+                >Zuschneiden</app-button
+              >
+            </div>
+
+            <div class="grid gap-3 sm:grid-cols-3">
+              <app-custom-select
+                label="Auflösung"
+                ariaLabel="Auflösung"
+                [options]="photoSizeOptions"
+                [value]="photoSize() ?? 'none'"
+                (valueChange)="photoSizeChange.emit($event)"
+                [disabled]="busy() || !hasPhotosWithoutBackgroundReplacement()"
+              />
+              <app-custom-select
+                label="Filter"
+                ariaLabel="Filter"
+                [options]="photoFilterOptions"
+                [value]="photoFilter()"
+                (valueChange)="photoFilterChange.emit($event ?? 'none')"
+                [disabled]="busy() || !hasPhotosWithoutBackgroundReplacement()"
+              />
+              <app-custom-select
+                label="Weißer Rahmen"
+                ariaLabel="Weißer Rahmen"
+                [options]="photoBorderOptions"
+                [value]="photoBorder()"
+                (valueChange)="photoBorderChange.emit($event ?? 'none')"
+                [disabled]="busy() || !hasPhotosWithoutBackgroundReplacement()"
+              />
+            </div>
+
+            <div class="space-y-1.5">
+              @for (slider of photoAdjustmentSliders; track slider.key) {
+                <div
+                  class="flex min-h-7 items-center gap-3"
+                  (wheel)="sliderWheel.emit({ key: slider.key, event: $event })"
+                >
+                  <label
+                    [attr.for]="'vinted-studio-slider-' + slider.key"
+                    class="w-32 shrink-0 text-body font-medium text-fb-text-secondary"
+                  >
+                    {{ slider.label }}
+                  </label>
+                  <input
+                    [id]="'vinted-studio-slider-' + slider.key"
+                    type="range"
+                    [min]="slider.min"
+                    [max]="slider.max"
+                    [step]="slider.step"
+                    [value]="activePhotoAdjustment()[slider.key]"
+                    [attr.aria-valuetext]="formatSliderValue(slider.key, slider.unit)"
+                    [disabled]="busy() || !canAdjustPhotoTarget()"
+                    (input)="
+                      sliderChange.emit({ key: slider.key, value: $any($event.target).value })
+                    "
+                    (dblclick)="sliderReset.emit(slider.key)"
+                    class="h-5 min-w-0 flex-1 cursor-pointer accent-fb-primary disabled:cursor-not-allowed disabled:opacity-40"
+                  />
+                  <span
+                    class="w-12 shrink-0 text-right text-xs tabular-nums text-fb-text-secondary"
+                  >
+                    {{ formatSliderValue(slider.key, slider.unit) }}
+                  </span>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      } @else {
+        <div
+          role="tabpanel"
+          id="vinted-photo-studio-panel-tryon"
+          aria-labelledby="vinted-photo-studio-tab-tryon"
+          class="space-y-4"
+        >
+          <app-vinted-photo-studio-tryon
+            [workspaceId]="workspaceId()"
+            [mediaFolderId]="mediaFolderId()"
+            [selectedPhoto]="selectedPhoto()"
+            [selectedPhotoIndex]="selectedPhotoIndex()"
+            [photoCount]="images().length"
+            [libraryOnly]="libraryOnly()"
+            [photoScope]="photoScope()"
+            [readOriginalPhoto]="readOriginalPhoto()"
+            [busy]="busy()"
+            (photoAdded)="photoAdded.emit($event)"
+          />
+        </div>
+      }
+    </app-card>
+  </div>
+
+  <ng-template #photoOrder>
+    <app-vinted-photo-order
+      [photos]="images()"
+      [selectedIndex]="selectedPhotoIndex()"
+      [previewOverrides]="previewOverrides()"
+      [locked]="workspaceLocked()"
+      [canReorder]="!libraryOnly()"
+      [backgroundSelection]="
+        activeTab() === 'background' ? (backgroundEditor()?.photoSelection() ?? null) : null
+      "
+      (backgroundPhotoToggled)="backgroundEditor()?.togglePhoto($event)"
+      (selected)="photoSelected.emit($event)"
+      (moved)="photoMoved.emit($event)"
+    />
+    @if (activeTab() === 'background' && backgroundEditor()?.photoSelection()) {
+      <p
+        class="min-h-4 px-1 text-right text-xs text-fb-text-secondary min-[56rem]:hidden"
+        aria-hidden="true"
+      >
+        {{ backgroundEditor()?.creditEstimate() }}
+      </p>
+    }
+  </ng-template>
+</app-entry-page-layout>

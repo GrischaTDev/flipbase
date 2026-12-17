@@ -191,5 +191,37 @@ update public.marketplace_connections set execution_mode='local' where id='42600
 set local role service_role;
 select is(pg_temp.apply(jsonb_build_array(pg_temp.event('status_message:12','feedback_received'))),1,'Local accounts retain chat reviews because they have no profile feedback source');
 reset role;
+-- Gemeinsame Wahl vor dem ersten Konto, beide Konten und der ältere Konto-Schreibweg.
+insert into public.workspaces(id,name) values ('42600000-0000-4000-8000-000000000012','Gemeinsame Filter');
+insert into public.workspace_members(workspace_id,user_id,role) values
+ ('42600000-0000-4000-8000-000000000012','42600000-0000-4000-8000-000000000001','owner');
+create function pg_temp.shared(p_category text,p_enabled boolean,p_version bigint) returns jsonb language sql as $$
+ select public.marketplace_set_vinted_notification_preference('42600000-0000-4000-8000-000000000012',p_category,p_enabled,p_version);
+$$;
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"42600000-0000-4000-8000-000000000001","role":"authenticated"}',true);
+select is(pg_temp.shared('favorites',false,0)->>'version','1','Favorite choice can be saved before linking an account');
+select is(pg_temp.shared('orders',false,0)#>>'{categories,orders}','false','Order choice can be saved before linking an account');
+select throws_ok($$select pg_temp.shared('messages',false,0)$$,'40001',null,'Stale workspace changes are rejected');
+reset role;
+insert into public.marketplace_connections(id,workspace_id,display_name,status) values
+ ('42600000-0000-4000-8000-000000000022','42600000-0000-4000-8000-000000000012','A','connected'),
+ ('42600000-0000-4000-8000-000000000023','42600000-0000-4000-8000-000000000012','B','connected');
+select is((select count(*)::int from public.marketplace_favorite_notification_settings where workspace_id='42600000-0000-4000-8000-000000000012' and not enabled),2,'Both new accounts inherit disabled favorite notifications');
+select is((select count(*)::int from public.marketplace_message_notification_settings where workspace_id='42600000-0000-4000-8000-000000000012' and categories->'orders'='false' and categories->'feedback'='true'),2,'Both new accounts inherit each category separately');
+set local role authenticated;
+select is(public.marketplace_set_favorite_notification_settings('42600000-0000-4000-8000-000000000012','42600000-0000-4000-8000-000000000022',true,1)->>'version','2','Account dialog writes advance the account revision');
+select is(public.marketplace_read_vinted_notification_preferences('42600000-0000-4000-8000-000000000012','favorites')->>'enabled','true','The central switch reflects an account dialog change');
+select is(pg_temp.shared('orders',true,1)->>'version','2','Workspace reactivation advances the shared revision');
+select is(pg_temp.shared('orders',true,2)->>'version','2','Unchanged preferences preserve the revision');
+reset role;
+select is((select count(*)::int from public.marketplace_favorite_notification_settings where workspace_id='42600000-0000-4000-8000-000000000012' and enabled and baseline_pending and version=2),2,'Favorite reactivation establishes a fresh baseline on both accounts');
+select ok(not exists(select 1 from public.marketplace_connections c where c.workspace_id='42600000-0000-4000-8000-000000000012' and
+  (public.marketplace_notification_enabled(c.workspace_id,c.id,'orders',now()-interval '1 hour') or not public.marketplace_notification_enabled(c.workspace_id,c.id,'feedback',now()-interval '1 hour'))),'Only the reactivated category excludes older events on each account');
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"42600000-0000-4000-8000-000000000002","role":"authenticated"}',true);
+select throws_ok($$select pg_temp.shared('favorites',false,2)$$,'42501',null,'Another workspace cannot overwrite shared preferences');
+select throws_ok($$select public.marketplace_read_vinted_notification_preferences('42600000-0000-4000-8000-000000000012','messages')$$,'42501',null,'Another workspace cannot read the shared filters');
+reset role;
 select * from finish();
 rollback;

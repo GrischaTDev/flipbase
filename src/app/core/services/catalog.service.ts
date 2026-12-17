@@ -187,7 +187,7 @@ export class CatalogService {
   ): Promise<MutationResult<CatalogProduct>> {
     try {
       if (this.workspace.currentWorkspace()?.id !== workspaceId)
-        throw new Error('Der Workspace wurde gewechselt.');
+        throw new Error('Das Konto wurde gewechselt.');
       const { data, error } = await this.supabase.client
         .from('catalog_products')
         .select('*')
@@ -211,7 +211,7 @@ export class CatalogService {
       return { data: [product], error: null, reportedBySyncStatus: false };
     try {
       if (this.workspace.currentWorkspace()?.id !== workspaceId)
-        throw new Error('Der Workspace wurde gewechselt.');
+        throw new Error('Das Konto wurde gewechselt.');
       const { data, error } = await this.supabase.client
         .from('catalog_products')
         .select('*')
@@ -233,7 +233,7 @@ export class CatalogService {
   async createVariant(input: CreateProductVariantInput): Promise<MutationResult<CatalogProduct>> {
     try {
       if (this.workspace.currentWorkspace()?.id !== input.workspaceId)
-        throw new Error('Der Workspace wurde gewechselt.');
+        throw new Error('Das Konto wurde gewechselt.');
       if (!input.size.trim() && !input.color.trim())
         throw new Error('Bitte Größe oder Farbe für die Variante angeben.');
       const { data, error } = await this.supabase.client.rpc('create_catalog_product_variant', {
@@ -267,7 +267,7 @@ export class CatalogService {
 
   async createProduct(input: CreateCatalogProductInput): Promise<MutationResult<CatalogProduct>> {
     if (this.workspace && this.workspace.currentWorkspace()?.id !== input.workspaceId)
-      return this.failure('Anlegen des Artikels', new Error('Der Workspace wurde gewechselt.'));
+      return this.failure('Anlegen des Artikels', new Error('Das Konto wurde gewechselt.'));
 
     try {
       const insertPayload: TablesInsert<'catalog_products'> = {
@@ -319,7 +319,7 @@ export class CatalogService {
   ): Promise<MutationResult<CatalogProduct>> {
     try {
       if (this.workspace.currentWorkspace()?.id !== input.workspaceId)
-        throw new Error('Der Workspace wurde gewechselt. Bitte den Artikel erneut öffnen.');
+        throw new Error('Das Konto wurde gewechselt. Bitte den Artikel erneut öffnen.');
       const patch: Partial<Omit<CatalogProduct, 'primary_media_path'>> = {};
       if (input.title !== undefined) {
         if (!input.title.trim()) throw new Error('Bitte einen Namen eingeben.');
@@ -402,7 +402,7 @@ export class CatalogService {
   ): Promise<MutationResult<CatalogProductEntry[]>> {
     try {
       if (this.workspace.currentWorkspace()?.id !== workspaceId)
-        throw new Error('Der Workspace wurde gewechselt.');
+        throw new Error('Das Konto wurde gewechselt.');
       const { data, error } = await this.supabase.client
         .from('purchase_lines')
         .select(

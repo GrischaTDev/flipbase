@@ -2,6 +2,7 @@ import type {
   CloudSetupState,
   CloudSetupView,
   CloudSetupResult,
+  CloudSetupResumeResult,
 } from '../../../../../supabase/functions/_shared/marketplace-cloud-setup-contracts';
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -85,8 +86,34 @@ export function parseCloudSetupResult(
   throw new Error('Ungültige Cloud-Einrichtungsantwort');
 }
 
+export function parseCloudSetupResumeResult(
+  response: unknown,
+  expected: { workspaceId: string; connectionId: string },
+): CloudSetupResumeResult {
+  if (!response || typeof response !== 'object' || Array.isArray(response))
+    throw new Error('Ungültige Cloud-Wiederaufnahme');
+  const fields = response as Record<string, unknown>;
+  if (typeof fields['status'] !== 'string') throw new Error('Ungültige Cloud-Wiederaufnahme');
+  if (
+    ['normal', 'pending', 'unavailable'].includes(fields['status']) &&
+    Object.keys(fields).length === 1
+  )
+    return fields as unknown as CloudSetupResumeResult;
+  if (
+    fields['status'] === 'ready' &&
+    Object.keys(fields).length === 2 &&
+    Object.hasOwn(fields, 'setup')
+  ) {
+    const setup = parseCloudSetupView(fields['setup'], expected);
+    if (['reserved', 'login', 'verified'].includes(setup.state)) return { status: 'ready', setup };
+  }
+  throw new Error('Ungültige Cloud-Wiederaufnahme');
+}
+
 export type {
   CloudSetupRequest,
   CloudSetupView,
   CloudSetupResult,
+  CloudSetupResumeRequest,
+  CloudSetupResumeResult,
 } from '../../../../../supabase/functions/_shared/marketplace-cloud-setup-contracts';

@@ -1,9 +1,40 @@
 import type { MarketplaceEntry } from './marketplace-read.models';
 import { emptyVintedListingContent, type VintedListingContent } from './vinted-listing-content';
+import type { VintedListingJob } from './vinted-listing-job';
 
 export interface VintedListingEditorSource {
   readonly entry: MarketplaceEntry;
-  readonly mode: 'relist' | 'template';
+  readonly mode: 'relist';
+}
+
+/** Übergibt die sichtbare Lesekopie nur während der Navigation, ohne sie im Verlauf abzulegen. */
+export class VintedListingTemplateNavigation {
+  constructor(
+    readonly entry: MarketplaceEntry,
+    readonly userId: string,
+  ) {}
+}
+
+/** Übergibt das ausgewählte Inserat beim Wechsel auf die Vollseiten-Relist-Ansicht. */
+export class VintedListingRelistNavigation {
+  constructor(
+    readonly entry: MarketplaceEntry,
+    readonly userId: string,
+  ) {}
+}
+
+/** Übergibt den geplanten Relist-Auftrag beim Wechsel auf die Vollseiten-Planungsansicht. */
+export class VintedListingRelistPlanNavigation {
+  constructor(
+    readonly job: VintedListingJob,
+    readonly userId: string,
+  ) {}
+}
+
+/** Prüft die unveränderten Bildbytes unabhängig von signierten oder erneuerten Bild-URLs. */
+export async function vintedListingPhotoDigest(photo: Blob): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', await photo.arrayBuffer());
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 /** Verkaufskennungen sind keine Artikelkennungen; Pakete behalten ihre einzelnen Artikel. */

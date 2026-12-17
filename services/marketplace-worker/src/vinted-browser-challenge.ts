@@ -41,7 +41,7 @@ export function detectVisibleVintedChallenge(): boolean {
     }
   }
   const humanCheck =
-    /(?:bist du|sind sie) ein mensch|(?:bestätige|bestätigen sie|überprüfe|überprüfen sie).{0,80}(?:mensch|kein roboter)|ich bin kein roboter|are you (?:a )?human|verify (?:that )?you(?:'re| are) (?:a )?human|i(?:'m| am) not a robot|slide.{0,60}(?:verify|puzzle)|(?:schiebe|ziehe).{0,80}(?:regler|schieberegler|puzzle)/i;
+    /(?:bist du|sind sie) ein mensch|(?:bestätige|bestätigen sie|überprüfe|überprüfen sie).{0,80}(?:mensch|kein roboter)|ich bin kein roboter|are you (?:a )?human|verify (?:that )?you(?:'re| are) (?:a )?human|i(?:'m| am) not a robot|slide.{0,60}(?:verify|puzzle)|(?:schiebe|ziehe).{0,80}(?:regler|schieberegler|puzzle)|(?:deine|ihre) sitzung wurde blockiert|your session (?:has been|was) blocked/i;
   const messages = document.querySelectorAll(
     'h1, h2, h3, p, label, button, [role="alert"], [role="dialog"], [role="slider"], [aria-label]',
   );

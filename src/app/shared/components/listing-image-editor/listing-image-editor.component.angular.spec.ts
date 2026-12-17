@@ -2,11 +2,11 @@ import '@angular/compiler';
 import { ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { CdkDragDrop } from '@angular/cdk/drag-drop';
-import { glob, readFile } from 'node:fs/promises';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { ButtonComponent } from '../button/button.component';
 import type { ListingImageDraft } from './listing-image-draft';
 import { ListingImageEditorComponent } from './listing-image-editor.component';
+import { readTestComponentResource } from '../../../../test-support/test-component-resources';
 
 interface AngularInputMetadata {
   inputs: Record<string, unknown>;
@@ -31,13 +31,7 @@ function registerSignalInputs(component: unknown, inputNames: readonly string[])
 }
 
 beforeAll(async () => {
-  await ɵresolveComponentResources(async (url) => {
-    const fileName = url.replace(/^\.\//, '');
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${fileName}`)) matches.push(match);
-    if (matches.length !== 1) throw new Error(`Test-Ressource nicht eindeutig: ${url}`);
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
   registerSignalInputs(ListingImageEditorComponent, ['images', 'disabled']);
   registerSignalInputs(ButtonComponent, [
     'variant',

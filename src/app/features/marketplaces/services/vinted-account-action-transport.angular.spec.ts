@@ -142,6 +142,112 @@ it('wiederholt eine unklare Wirkung nicht und behält ihren Anfragebeleg', async
   expect((await runVintedAccountAction(path, request, token)).status).toBe(502);
   expect(localStorage.length).toBe(1);
 });
+it('wartet auf die automatische Nachprüfung und liefert deren Bestätigung', async () => {
+  let requestId = '';
+  const fetchMock = vi.fn(async (_path: unknown, options: RequestInit = {}) => {
+    const body = JSON.parse(String(options.body)) as { requestId?: string };
+    if (_path === path && body.requestId) {
+      requestId = body.requestId;
+      return Response.json(
+        { action: { ...action(requestId, 'outcome_unknown'), reconciling: true } },
+        { status: 202 },
+      );
+    }
+    return Response.json({
+      action: {
+        ...action(requestId, 'succeeded', 3),
+        result: { status: 'confirmed' },
+        reconciling: false,
+      },
+    });
+  });
+  mockActionFetch(fetchMock);
+  const result = runVintedAccountAction(path, request, token);
+  await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  await vi.advanceTimersByTimeAsync(1500);
+  const response = await result;
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ status: 'confirmed' });
+  expect(localStorage.length).toBe(0);
+});
+it('bricht das Warten auf eine hängende Nachprüfung begrenzt ab', async () => {
+  let requestId = '';
+  const fetchMock = vi.fn(async (_path: unknown, options: RequestInit = {}) => {
+    const body = JSON.parse(String(options.body)) as { requestId?: string };
+    if (_path === path && body.requestId) requestId = body.requestId;
+    return Response.json(
+      { action: { ...action(requestId, 'outcome_unknown'), reconciling: true } },
+      { status: _path === path ? 202 : 200 },
+    );
+  });
+  mockActionFetch(fetchMock);
+  const result = runVintedAccountAction(path, request, token);
+  await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  await vi.advanceTimersByTimeAsync(155_000);
+  expect((await result).status).toBe(502);
+  expect(localStorage.length).toBe(1);
+});
+it('wartet nach einem einzelnen fehlgeschlagenen Statusabruf weiter', async () => {
+  let requestId = '';
+  let polls = 0;
+  const fetchMock = vi.fn(async (_path: unknown, options: RequestInit = {}) => {
+    const body = JSON.parse(String(options.body)) as { requestId?: string };
+    if (_path === path && body.requestId) {
+      requestId = body.requestId;
+      return Response.json({ action: action(requestId, 'running') }, { status: 202 });
+    }
+    polls++;
+    if (polls === 1) return new Response(null, { status: 503 });
+    return Response.json({
+      action: { ...action(requestId, 'succeeded', 3), result: { status: 'confirmed' } },
+    });
+  });
+  mockActionFetch(fetchMock);
+  const result = runVintedAccountAction(path, request, token);
+  await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  await vi.advanceTimersByTimeAsync(1500);
+  await vi.advanceTimersByTimeAsync(3000);
+  const response = await result;
+  expect(polls).toBe(2);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ status: 'confirmed' });
+});
+it.each(['user-a', 'user-b', null])(
+  'liest einen wartenden Auftrag nach Tokenablauf nur als ursprünglicher Nutzer weiter (%s)',
+  async (nextUser) => {
+    const refreshed =
+      nextUser && `header.${btoa(JSON.stringify({ sub: nextUser, exp: 999 }))}.signature`;
+    const sessionToken = vi.fn().mockResolvedValue(refreshed);
+    let requestId = '';
+    const submitted = vi.fn();
+    const pollTokens: string[] = [];
+    mockActionFetch(async (url, init) => {
+      if (url === path) {
+        submitted();
+        requestId = JSON.parse(String(init?.body)).requestId;
+        return Response.json({ action: action(requestId) }, { status: 202 });
+      }
+      const bearer = new Headers(init?.headers).get('Authorization')!;
+      pollTokens.push(bearer);
+      if (bearer === 'Bearer ' + token) return new Response(null, { status: 401 });
+      return Response.json({ action: action(requestId, 'succeeded', 2) });
+    });
+    const result = runVintedAccountAction(path, request, token, undefined, sessionToken);
+    const assertion =
+      nextUser === 'user-a'
+        ? expect(result.then((response) => response.status)).resolves.toBe(200)
+        : expect(result).rejects.toThrow('Anmeldung');
+    await vi.waitFor(() => expect(submitted).toHaveBeenCalledOnce());
+    await vi.advanceTimersByTimeAsync(1500);
+    await assertion;
+    expect(sessionToken).toHaveBeenCalledOnce();
+    expect(submitted).toHaveBeenCalledOnce();
+    expect(pollTokens).toEqual(
+      nextUser === 'user-a' ? ['Bearer ' + token, 'Bearer ' + refreshed] : ['Bearer ' + token],
+    );
+    expect(localStorage.length).toBe(nextUser === 'user-a' ? 0 : 1);
+  },
+);
 it('bindet eine erneute Cloud-Anmeldung an die vorher angelegte Dialogkennung', async () => {
   const dialogId = '77777777-7777-4777-8777-777777777777';
   const request = vi.fn().mockResolvedValue(

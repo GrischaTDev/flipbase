@@ -67,13 +67,36 @@ try {
   assert.equal(health?.healthy, true);
   assert.equal(health.commit, commit);
   assert.equal(health.functionsCommit, commit);
-  const post = (name) =>
+  const post = (name, client = '192.0.2.1') =>
     fetch(`${base}/functions/v1/${name}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: 'https://app.flipbase.de' },
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://app.flipbase.de',
+        'X-Forwarded-For': client,
+      },
       body: '{}',
     });
   assert.equal((await post('push-settings')).status, 401, 'Settingsfunktion prueft Auth selbst');
+  assert.equal(
+    (await post('cloud-billing', '192.0.2.2')).status,
+    401,
+    'Abrechnung startet und prueft Auth',
+  );
+  const partners = await post('cloud-billing/partners', '192.0.2.3');
+  assert.equal(
+    partners.status,
+    401,
+    'Kunden- und Partnerverwaltung prüft die Anmeldung über den Gateway',
+  );
+  assert.equal(partners.headers.get('access-control-allow-origin'), 'https://app.flipbase.de');
+  const probe = await post('provider-interface-probe', '192.0.2.4');
+  assert.equal(
+    probe.status,
+    401,
+    'Schnittstellenprüfung startet und prüft die Anmeldung über den Gateway',
+  );
+  assert.equal(probe.headers.get('access-control-allow-origin'), 'https://app.flipbase.de');
   docker(
     'exec',
     gateway,

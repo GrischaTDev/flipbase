@@ -15,7 +15,6 @@ import {
 import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import type { KleinanzeigenListingPayload } from '../../listings/models/listing.models';
 import {
-  kleinanzeigenRelistingPaths,
   parseKleinanzeigenRelistingResult,
   type KleinanzeigenRelistingResult,
   type KleinanzeigenRelistingAttempt,
@@ -167,7 +166,7 @@ export class KleinanzeigenExtensionBridge {
     const result = await this.request('STATUS', {});
     if (result === null) return null;
     const binding = parseKleinanzeigenBinding(result, workspaceId);
-    if (!binding) throw new Error('Die lokale Kontobindung gehört nicht zu diesem Arbeitsbereich.');
+    if (!binding) throw new Error('Die lokale Kontobindung gehört nicht zu diesem Konto.');
     return binding;
   }
   async loadFormSchema(
@@ -312,6 +311,7 @@ export class KleinanzeigenExtensionBridge {
       throw new Error(
         'Aktualisiere die Flipbase-Erweiterung auf Version 1.14.3 und lade die Seite neu.',
       );
+    const { kleinanzeigenRelistingPaths } = await import('../models/kleinanzeigen-relisting-paths');
     const result = parseKleinanzeigenRelistingResult(
       await this.request(
         'RELIST_LISTING',

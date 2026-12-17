@@ -9,7 +9,7 @@ import {
 } from '../src/chromium-host-broker.ts';
 import { ChromiumDesktopControls } from '../src/chromium-desktop-controls.ts';
 import { CloudBrowserStoppedUncleanlyError } from '../src/gologin-cloud-browser.ts';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ChromiumContainerLauncher } from '../src/chromium-container-launcher.ts';
@@ -37,6 +37,9 @@ function fixture() {
     inspect: async (profile) => {
       calls.push(['inspect', profile]);
       return [];
+    },
+    purge: async (profile) => {
+      calls.push(['purge', profile]);
     },
     archive: async (profile) => {
       calls.push(['archive', profile]);
@@ -105,6 +108,33 @@ test('host serializes one profile while a waiting command cannot block another p
     await new Promise<void>((resolve, reject) =>
       server.close((error) => (error ? reject(error) : resolve())),
     );
+  }
+});
+
+test('cloud cleanup deletes the stopped profile including cookies and cache without archiving other data', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'flipbase-host-purge-'));
+  const directory = join(root, 'profiles', profileId);
+  let running = true;
+  const launcher = {
+    inspectProfileProcesses: async () => (running ? [101] : []),
+  } as unknown as ChromiumContainerLauncher;
+  const operations = chromiumHostOperations(launcher, join(root, 'profiles'));
+  const purge = () => dispatchChromiumHostCommand({ profileId, action: 'purge' }, operations);
+  try {
+    await mkdir(join(directory, 'Default', 'Cache'), { recursive: true });
+    await writeFile(join(directory, 'Default', 'Cookies'), 'session');
+    await writeFile(join(directory, 'Default', 'Cache', 'entry'), 'cache');
+    await writeFile(join(root, 'profiles', 'other'), 'keep');
+    await assert.rejects(purge());
+    assert.equal(await readFile(join(directory, 'Default', 'Cookies'), 'utf8'), 'session');
+    running = false;
+    await purge();
+    await purge();
+    await assert.rejects(readFile(directory), { code: 'ENOENT' });
+    await assert.rejects(readFile(join(root, 'archive', profileId)), { code: 'ENOENT' });
+    assert.equal(await readFile(join(root, 'profiles', 'other'), 'utf8'), 'keep');
+  } finally {
+    await rm(root, { recursive: true, force: true });
   }
 });
 

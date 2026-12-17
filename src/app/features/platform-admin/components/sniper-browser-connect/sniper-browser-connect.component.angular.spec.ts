@@ -1,19 +1,14 @@
 import { ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { glob, readFile } from 'node:fs/promises';
 import { provideRouter } from '@angular/router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SniperBrowserService } from '../../services/sniper-browser.service';
 import { SniperBrowserConnectComponent } from './sniper-browser-connect.component';
+import { readTestComponentResource } from '../../../../../test-support/test-component-resources';
 
 const sessionId = '12345678-1234-1234-1234-123456789012';
 beforeAll(async () => {
-  await ɵresolveComponentResources(async (url) => {
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${url.replace(/^\.\//u, '')}`)) matches.push(match);
-    if (matches.length !== 1) throw new Error(`Test-Ressource ${url} ist nicht eindeutig.`);
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
 });
 describe('SniperBrowserConnectComponent', () => {
   const api = {

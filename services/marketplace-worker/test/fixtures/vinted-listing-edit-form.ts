@@ -2,6 +2,7 @@ import type { Page } from 'playwright';
 
 interface EditFormState {
   categoryId?: number;
+  shoulderWidth?: string;
   title: string;
   description: string;
   price: string;
@@ -55,12 +56,14 @@ const euSizes = [
 
 /** Synthetische Bearbeitungsmaske mit eigenem Speicherstand; keine Anfrage verlässt den Test. */
 export async function createVintedListingEditFormFixture(
-  page: Pick<Page, 'route'>,
+  page: Pick<Page, 'route'> & Partial<Pick<Page, 'context'>>,
   options: {
     categoryChange?: boolean;
     foreign?: boolean;
     missingAiPhoto?: boolean;
     missingBump?: boolean;
+    bumpChecked?: boolean;
+    unknownCheckbox?: boolean;
     ignoreSave?: boolean;
     /** Bestehender Preis wird beim Fokussieren in Vinteds Eingabeformat gebracht. */
     formatPriceOnFocus?: boolean;
@@ -74,11 +77,23 @@ export async function createVintedListingEditFormFixture(
      * Kennung und Kategorie, oder Fotos unter Adressen, die nicht zum Raster passen.
      */
     itemApi?: 'full' | 'reference' | 'foreign-photo-urls';
+    /** Die Inseratabfrage kann dieselben Fotos in einer anderen CDN-Variante liefern. */
+    itemPhotoUrls?: ReadonlyMap<string, string>;
+    /** Vinted liefert den gespeicherten Titel normalisiert zurück, zum Beispiel ohne doppelte Leerzeichen. */
+    itemApiTitle?: string;
     modernControls?: boolean;
     /** Die Markenliste bietet eine Suche; gesuchte Marken erscheinen erst nach der Eingabe. */
     brandSearch?: boolean;
     /** Größen in zwei Gruppen mit Umschaltknöpfen wie am 06.11.2026 beobachtet. */
     sizeGroups?: boolean;
+    /**
+     * Die Maske speichert wie Vinted über PUT an die Inseratschnittstelle. `saved` antwortet mit
+     * dem gespeicherten Inserat, `photos-only` mit dessen Fotos, `acknowledged` ohne Artikeldaten
+     * und `rejected` mit einem Fehlerstatus.
+     */
+    saveApi?: 'saved' | 'photos-only' | 'acknowledged' | 'rejected';
+    /** Vinteds lesende Abfrage zeigt weiter den Stand vor dem Speichern (verzögerter Lesestand). */
+    staleItemReads?: boolean;
   } = {},
 ) {
   let saves = 0,
@@ -117,6 +132,18 @@ export async function createVintedListingEditFormFixture(
     photos: [editFormPhotoUrls[0]],
     ...options.state,
   };
+  const initialState = state;
+  const photoIds = new Map(
+    [...new Set([...editFormPhotoUrls, ...initialState.photos])].map((url, index) => [
+      url,
+      5000 + index,
+    ]),
+  );
+  /** Wie bei Vinted erhält ein neu hochgeladenes Foto beim Speichern eine neue Kennung. */
+  const photoId = (url: string) => {
+    if (!photoIds.has(url)) photoIds.set(url, 5000 + photoIds.size);
+    return photoIds.get(url);
+  };
   const option = (
     field: keyof typeof choices,
     role: 'radio' | 'checkbox',
@@ -136,61 +163,80 @@ export async function createVintedListingEditFormFixture(
       .filter(([id]) => selected.includes(id))
       .map(([, text]) => text)
       .join(', ');
-  await page.route('**/*', async (route) => {
+  /** Aufbau wie am 12.10.2026 an Vinteds Schnittstelle gemessen (nur Feldnamen und Typen). */
+  const itemBody = (source: EditFormState) => {
+    const price = /^([0-9]+)(?:[,.]([0-9]{1,2}))?/.exec(source.price.split('€').join('').trim());
+    const brand = [...choices.brand, ...searchableBrands].find(([id]) => id === source.brand);
+    return {
+      code: 0,
+      item: {
+        id: 98765,
+        catalog_id: source.categoryId ?? 2738,
+        title: options.itemApiTitle ?? source.title,
+        description: source.description,
+        price: {
+          amount: price ? price[1] + '.' + (price[2] ?? '0') : '0',
+          currency_code: 'EUR',
+        },
+        brand_id: source.brand,
+        brand_dto: brand ? { id: brand[0], title: brand[1] } : null,
+        color1_id: source.colors[0] ?? null,
+        color2_id: source.colors[1] ?? null,
+        package_size_id: source.packageSize,
+        item_attributes: [
+          { code: 'size', ids: source.size === null ? [] : [source.size] },
+          { code: 'condition', ids: source.condition === null ? [] : [source.condition] },
+          { code: 'material', ids: source.materials },
+        ],
+        photos: source.photos.map((photoUrl, index) => {
+          const address =
+            options.itemApi === 'foreign-photo-urls'
+              ? 'https://images1.vinted.net/other/' + index + '.webp'
+              : (options.itemPhotoUrls?.get(photoUrl) ?? photoUrl);
+          return {
+            id: photoId(photoUrl),
+            url: address.includes('?') ? address : address + '?s=fixture',
+            full_size_url: address,
+            thumbnails: [{ type: 'thumb310', url: address }],
+            is_main: index === 0,
+          };
+        }),
+      },
+    };
+  };
+  await (page.context?.() ?? page).route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === '/api/v2/users/current')
       return route.fulfill({
         json: { user: { id: options.foreign ? '456' : '123', login: 'fixture' } },
       });
     // Wie bei Vinted: Die Bearbeitungsmaske erhält das Inserat mit seiner Kategorie hierüber.
+    if (url.pathname === '/api/v2/item_upload/items/98765' && route.request().method() === 'PUT') {
+      saves++;
+      writes++;
+      pendingSave = true;
+      if (options.saveResponseDelayMs)
+        await new Promise((resolve) => setTimeout(resolve, options.saveResponseDelayMs));
+      pendingSave = false;
+      if (options.saveApi === 'rejected')
+        return route.fulfill({ status: 422, json: { code: 99, message: 'invalid' } });
+      if (!options.ignoreSave) state = JSON.parse(route.request().postData()!) as EditFormState;
+      if (options.saveApi === 'acknowledged') return route.fulfill({ status: 204 });
+      const saved = itemBody(state);
+      return route.fulfill({
+        json:
+          options.saveApi === 'photos-only'
+            ? { code: 0, item: { id: saved.item.id, photos: saved.item.photos } }
+            : saved,
+      });
+    }
     if (url.pathname === '/api/v2/item_upload/items/98765') {
       itemReads++;
       if (options.itemApi === 'reference')
         return route.fulfill({
           json: { item: { id: 98765, catalog_id: state.categoryId ?? 2738 }, code: 0 },
         });
-      // Aufbau wie am 12.10.2026 an Vinteds Schnittstelle gemessen (nur Feldnamen und Typen).
-      const price = /^([0-9]+)(?:[,.]([0-9]{1,2}))?/.exec(state.price.split('€').join('').trim());
-      const brand = [...choices.brand, ...searchableBrands].find(([id]) => id === state.brand);
-      return route.fulfill({
-        json: {
-          code: 0,
-          item: {
-            id: 98765,
-            catalog_id: state.categoryId ?? 2738,
-            title: state.title,
-            description: state.description,
-            price: {
-              amount: price ? price[1] + '.' + (price[2] ?? '0') : '0',
-              currency_code: 'EUR',
-            },
-            brand_id: state.brand,
-            brand_dto: brand ? { id: brand[0], title: brand[1] } : null,
-            color1_id: state.colors[0] ?? null,
-            color2_id: state.colors[1] ?? null,
-            package_size_id: state.packageSize,
-            item_attributes: [
-              { code: 'size', ids: state.size === null ? [] : [state.size] },
-              { code: 'condition', ids: state.condition === null ? [] : [state.condition] },
-              { code: 'material', ids: state.materials },
-            ],
-            photos: state.photos.map((photoUrl, index) => {
-              const address =
-                options.itemApi === 'foreign-photo-urls'
-                  ? 'https://images1.vinted.net/other/' + index + '.webp'
-                  : photoUrl;
-              return {
-                id:
-                  5000 + editFormPhotoUrls.indexOf(photoUrl as (typeof editFormPhotoUrls)[number]),
-                url: address + '?s=fixture',
-                full_size_url: address,
-                thumbnails: [{ type: 'thumb310', url: address }],
-                is_main: index === 0,
-              };
-            }),
-          },
-        },
-      });
+      return route.fulfill({ json: itemBody(options.staleItemReads ? initialState : state) });
     }
     if (url.pathname === '/fixture/list-open') {
       listOpens++;
@@ -254,7 +300,8 @@ export async function createVintedListingEditFormFixture(
       body: `<main id="content">
       <input name="photos" type="file" accept="image/jpeg,image/png">
       ${contentControls}
-      ${options.missingAiPhoto ? '' : '<input id="ai_photo" type="checkbox">'}${options.missingBump ? '' : '<input id="bump" type="checkbox">'}
+      ${state.shoulderWidth === undefined ? '' : `<input type="number" id="shoulder_width" value="${state.shoulderWidth}">`}
+      ${options.missingAiPhoto ? '' : '<input id="ai_photo" type="checkbox">'}${options.missingBump ? '' : `<input id="bump" type="checkbox"${options.bumpChecked ? ' checked' : ''}>`}${options.unknownCheckbox ? '<input id="boost" type="checkbox">' : ''}
       ${selectionControls}
       <div id="category-options" hidden>${options.categoryChange ? `<input id="catalog-search-input"><div role="radio" id="catalog-search-2739-result" aria-label="Wanderschuhe" aria-checked="${state.categoryId === 2739}">Wanderschuhe</div>` : ''}<div role="radio" id="catalog-suggestion-2738" aria-checked="false"><span class="web_ui__Cell__title">Fußballschuhe</span></div><div role="button" id="catalog-1193">Kinder</div></div>
       <div id="brand-options" hidden>${options.brandSearch ? '<input id="brand-search-input" data-testid="brand-search--input">' : ''}${option('brand', 'radio', [state.brand])}</div>
@@ -306,6 +353,15 @@ export async function createVintedListingEditFormFixture(
         const [photo]=photos.splice(from,1);photos.splice(to,0,photo);renderPhotos();
       };
       renderPhotos();
+      // Hochgeladene Dateien erscheinen nach kurzer Verarbeitung mit neuer Adresse am Ende.
+      window.fixtureUploads=[];
+      document.querySelector('[name=photos]').onchange=event=>{
+        for(const file of event.target.files){
+          const number=window.fixtureUploads.push({name:file.name,type:file.type,size:file.size});
+          setTimeout(()=>{photos.push('https://images1.vinted.net/tc/upload'+number+'/f800/'+(1788289000+number)+'.webp');renderPhotos();},200);
+        }
+        event.target.value='';
+      };
       // Am 25.10.2026 an der echten Bearbeitungsmaske beobachtet: Beim Fokussieren erscheint der
       // bisherige Preis mit Dezimalpunkt, beim Verlassen wieder mit Komma und Eurozeichen.
       // Die nächste Frame-Darstellung bildet das beobachtete Zurücksetzen bei direktem fill nach.
@@ -338,7 +394,13 @@ export async function createVintedListingEditFormFixture(
       names.forEach(name=>{
         control(name).onclick=()=>{fetch('/fixture/list-open');hide();document.querySelector('#'+name+'-options').hidden=false;};
         if(name==='category'){
-          if(modernControls) options(name).filter(node=>node.getAttribute('role')==='radio').forEach(node=>node.onclick=()=>{options(name).forEach(other=>other.setAttribute('aria-checked','false'));node.setAttribute('aria-checked','true');reflect(name);hide();});
+          if(modernControls) options(name).filter(node=>node.getAttribute('role')==='radio').forEach(node=>node.onclick=()=>{
+            options(name).forEach(other=>other.setAttribute('aria-checked','false'));
+            node.setAttribute('aria-checked','true');
+            const width=document.getElementById('shoulder_width');
+            if(width) width.value='';
+            reflect(name);hide();
+          });
           return;
         }
         options(name).forEach(node=>node.onclick=()=>{
@@ -369,8 +431,9 @@ export async function createVintedListingEditFormFixture(
       [2,3].forEach(id=>document.querySelector('#package-size-'+id).onclick=()=>[2,3].forEach(other=>document.querySelector('#package_type_selector_'+other).checked=other===id));
       document.querySelector('#save').onclick=async()=>{
         const one=name=>selected(name).map(identifier)[0]??null;
-        await fetch('/fixture/save',{method:'POST',body:JSON.stringify({
+        await fetch(${options.saveApi ? "'/api/v2/item_upload/items/98765'" : "'/fixture/save'"},{method:${options.saveApi ? "'PUT',headers:{'Content-Type':'application/json'}" : "'POST'"},body:JSON.stringify({
           ${options.categoryChange ? "categoryId:one('category')," : ''}
+          ${state.shoulderWidth === undefined ? '' : "shoulderWidth:document.getElementById('shoulder_width').value,"}
           title:document.querySelector('[name=title]').value,description:document.querySelector('[name=description]').value,price:document.querySelector('[name=price]').value,
           brand:one('brand'),size:one('size'),condition:one('condition'),colors:selected('color').map(identifier),materials:selected('material').map(identifier),
           packageSize:[2,3].find(id=>document.querySelector('#package_type_selector_'+id).checked)??null,photos})});
@@ -384,6 +447,7 @@ export async function createVintedListingEditFormFixture(
     readsDuringSave: () => readsDuringSave,
     writes: () => writes,
     state: () => state,
+    formLoads: () => formGeneration,
     /** Wie oft eine Auswahlliste der Maske geöffnet wurde. */
     listOpens: () => listOpens,
     /** Wie oft Vinteds Abfrage des Inserats aufgerufen wurde. */

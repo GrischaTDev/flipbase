@@ -45,7 +45,7 @@ begin
   select archived_at into v_workspace_archived_at from public.workspaces
     where id = p_workspace_id for share;
   if v_workspace_archived_at is not null then
-    raise exception using errcode = '55000', message = 'Dieser Workspace ist archiviert.';
+    raise exception using errcode = '55000', message = 'Dieses Konto ist archiviert.';
   end if;
   select * into v_product from public.catalog_products
     where workspace_id = p_workspace_id and id = p_product_id for update;
@@ -151,7 +151,7 @@ begin
   end if;
   perform 1 from public.workspaces where id = p_workspace_id and archived_at is null for share;
   if not found then
-    raise exception using errcode = '55000', message = 'Dieser Workspace ist archiviert.';
+    raise exception using errcode = '55000', message = 'Dieses Konto ist archiviert.';
   end if;
 
   if p_article_kind = 'catalog' then

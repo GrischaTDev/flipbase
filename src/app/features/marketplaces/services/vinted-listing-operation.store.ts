@@ -1,5 +1,7 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import {
+  isVintedAccountActionPending,
+  isVintedAccountActionReconciling,
   parseVintedAccountAction,
   type VintedAccountAction,
 } from '../models/vinted-account-action';
@@ -20,9 +22,13 @@ export interface VintedListingOperation {
   readonly connectionId: string;
   readonly entryId: string;
   readonly title: string;
+  readonly imageUrl: string | null;
+  readonly startedAt: string;
   readonly state: 'running' | 'success' | 'error';
   readonly message: string;
   readonly serverActionId?: string;
+  /** Zielpreis einer laufenden Preisänderung; die Oberfläche zeigt ihn sofort an. */
+  readonly targetPriceCents?: number;
   readonly updatedAt: string;
 }
 
@@ -37,6 +43,25 @@ export class VintedListingOperationStore {
     userId: string;
     actions: readonly VintedAccountAction[];
   } | null>(null);
+
+  readonly confirmedListingEdits = computed(() => {
+    const stored = this.accountActions();
+    const workspace = this.workspace.currentWorkspace();
+    if (
+      !stored ||
+      stored.userId !== this.auth.currentUser()?.id ||
+      !workspace ||
+      workspace.archived_at
+    )
+      return [];
+    return stored.actions.filter(
+      (action) =>
+        action.kind === 'listing_edit_intent' &&
+        action.state === 'succeeded' &&
+        action.workspaceId === workspace.id &&
+        action.entryId !== null,
+    );
+  });
 
   updateAccountActions(userId: string, actions: readonly VintedAccountAction[]): void {
     this.accountActions.set({ userId, actions });
@@ -56,7 +81,7 @@ export class VintedListingOperationStore {
         action.workspaceId === entry.workspaceId &&
         action.connectionId === entry.connectionId &&
         action.entryId === entry.id &&
-        ['queued', 'running'].includes(action.state) &&
+        isVintedAccountActionPending(action) &&
         [
           'price_save',
           'listing_delete',
@@ -251,8 +276,31 @@ export class VintedListingOperationStore {
     );
   }
 
-  async changePrice(entry: MarketplaceEntry, save: () => Promise<void>): Promise<void> {
-    return this.run(entry, 'price', save);
+  async changePrice(
+    entry: MarketplaceEntry,
+    save: () => Promise<void>,
+    targetPriceCents?: number,
+  ): Promise<void> {
+    return this.run(entry, 'price', save, false, targetPriceCents);
+  }
+
+  /**
+   * Neuer Preis einer noch laufenden Preisänderung in Euro, sonst `null`. Schlägt die Änderung
+   * fehl, verschwindet der Wert und der bisherige Preis steht wieder da.
+   */
+  pendingPrice(
+    entry: Pick<MarketplaceEntry, 'workspaceId' | 'connectionId' | 'id'>,
+  ): number | null {
+    const action = this.scopedActions().find(
+      (action) =>
+        action.kind === 'price' &&
+        action.state === 'running' &&
+        action.targetPriceCents !== undefined &&
+        action.workspaceId === entry.workspaceId &&
+        action.connectionId === entry.connectionId &&
+        action.entryId === entry.id,
+    );
+    return action?.targetPriceCents !== undefined ? action.targetPriceCents / 100 : null;
   }
 
   async deleteListing(entry: MarketplaceEntry, remove: () => Promise<void>): Promise<void> {
@@ -281,8 +329,13 @@ export class VintedListingOperationStore {
   runningLabel(entry: MarketplaceEntry): string {
     const server = this.pendingAccountAction(entry);
     if (server) {
+      if (isVintedAccountActionReconciling(server)) return 'Ergebnis wird geprüft';
       if (server.kind === 'price_save')
-        return server.state === 'queued' ? 'Preisänderung wartet' : 'Preis wird geändert';
+        return server.state === 'queued'
+          ? 'Preisänderung wartet'
+          : this.pendingPrice(entry) !== null
+            ? 'Preis wird übertragen'
+            : 'Preis wird geändert';
       if (server.kind === 'listing_delete')
         return server.state === 'queued' ? 'Löschen wartet' : 'Inserat wird gelöscht';
       return server.state === 'queued' ? 'Aktualisierung wartet' : 'Inserat wird aktualisiert';
@@ -299,7 +352,9 @@ export class VintedListingOperationStore {
         ? 'Inserat wird gelöscht'
         : action?.kind === 'edit'
           ? 'Inserat wird aktualisiert'
-          : 'Preis wird geändert';
+          : action?.targetPriceCents !== undefined
+            ? 'Preis wird übertragen'
+            : 'Preis wird geändert';
   }
 
   private async run(
@@ -307,6 +362,7 @@ export class VintedListingOperationStore {
     kind: VintedListingOperation['kind'],
     action: () => Promise<void>,
     removeWhenPrepared = false,
+    targetPriceCents?: number,
   ): Promise<void> {
     const userId = this.auth.currentUser()?.id;
     if (
@@ -325,8 +381,11 @@ export class VintedListingOperationStore {
         connectionId: entry.connectionId,
         entryId: entry.id,
         title: entry.title,
+        imageUrl: entry.imageUrl,
+        startedAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         state: 'running',
+        ...(targetPriceCents !== undefined ? { targetPriceCents } : {}),
         message:
           kind === 'relist'
             ? 'Relisting wird vorbereitet …'

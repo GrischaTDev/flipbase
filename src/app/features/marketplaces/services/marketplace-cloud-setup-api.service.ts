@@ -1,25 +1,33 @@
 import { Injectable } from '@angular/core';
 import {
   parseCloudSetupResult,
+  parseCloudSetupResumeResult,
   parseCloudSetupView,
   type CloudSetupRequest,
   type CloudSetupView,
   type CloudSetupResult,
+  type CloudSetupResumeRequest,
+  type CloudSetupResumeResult,
 } from '../models/marketplace-cloud-setup';
 
-export const CLOUD_CAPACITY_MESSAGE = 'Aktuell sind keine freien Cloud-IPs vorhanden.';
+export const CLOUD_CAPACITY_MESSAGE = 'Aktuell ist keine weitere Cloud-Verbindung verfügbar.';
 export const CLOUD_CHECK_MESSAGE =
-  'Die Cloud-IP-Verfügbarkeit konnte nicht geprüft werden. Bitte versuche es erneut.';
+  'Die Cloud-Verfügbarkeit konnte nicht geprüft werden. Bitte versuche es erneut.';
+export const CLOUD_RESUME_PENDING_MESSAGE =
+  'Die Cloud-Verbindung ist noch beschäftigt. Versuche die Anmeldung in Kürze erneut.';
+export const CLOUD_RESUME_UNAVAILABLE_MESSAGE =
+  'Die vorhandene Cloud-Verbindung kann gerade nicht wiederhergestellt werden. Bitte wende Dich an den Support.';
 export const CLOUD_SWITCH_BLOCKED_MESSAGE =
   'Für dieses Konto läuft noch eine Aktion. Warte kurz oder beende sie und versuche den Wechsel erneut.';
+export const CLOUD_SUBSCRIPTION_CHANGE_MESSAGE =
+  'Der geplante Paketwechsel erlaubt keine weiteren Cloud-Konten. Hebe den Wechsel in den Aboeinstellungen auf, um die freien Plätze Deines aktuellen Pakets zu nutzen.';
 export const CLOUD_PURCHASE_PENDING_MESSAGE =
-  'Deine Cloud-IP wird noch bereitgestellt oder die Bestellung muss geprüft werden. Bitte versuche es in Kürze erneut.';
+  'Dein Cloud-Konto wird noch eingerichtet. Bitte versuche es in Kürze erneut.';
 export const CLOUD_PURCHASE_FAILED_MESSAGE =
-  'Die Cloud-IP konnte nicht nachgebucht werden. Bitte wende Dich an den Support.';
-export const CLOUD_IP_LIMIT_MESSAGE =
-  'Die Anzahl der Cloud-IPs für Deinen Arbeitsplatz ist ausgeschöpft.';
+  'Die Cloud-Verbindung konnte nicht eingerichtet werden. Bitte wende Dich an den Support.';
+export const CLOUD_IP_LIMIT_MESSAGE = 'Alle verfügbaren Cloud-Plätze sind belegt.';
 export const CLOUD_PRICE_LIMIT_MESSAGE =
-  'Der aktuelle Anbieterpreis liegt über der freigegebenen Preisgrenze. Es wurde keine neue Cloud-IP bestellt.';
+  'Die Einrichtung ist derzeit nicht möglich. Bitte wende dich an den Support.';
 
 @Injectable({ providedIn: 'root' })
 export class MarketplaceCloudSetupApiService {
@@ -39,18 +47,18 @@ export class MarketplaceCloudSetupApiService {
   }
 
   async begin(request: CloudSetupRequest, token: string): Promise<CloudSetupResult> {
-    let blocked = false;
+    let message = CLOUD_CHECK_MESSAGE;
     try {
       for (let attempt = 0; attempt < 100; attempt++) {
         const response = await this.post('begin', request, token);
         if (response.status === 409) {
           // Eine laufende Aktion des Kontos ist kein IP-Prüffehler.
           const failure: unknown = await response.json().catch(() => null);
-          blocked =
-            !!failure &&
-            typeof failure === 'object' &&
-            'code' in failure &&
-            failure.code === 'cloud_switch_blocked';
+          if (failure && typeof failure === 'object' && 'code' in failure) {
+            if (failure.code === 'cloud_switch_blocked') message = CLOUD_SWITCH_BLOCKED_MESSAGE;
+            else if (failure.code === 'subscription_change_blocks_setup')
+              message = CLOUD_SUBSCRIPTION_CHANGE_MESSAGE;
+          }
         }
         if (!response.ok) throw new Error(CLOUD_CHECK_MESSAGE);
         const result = parseCloudSetupResult(await response.json(), request);
@@ -59,7 +67,29 @@ export class MarketplaceCloudSetupApiService {
       }
       throw new Error(CLOUD_CHECK_MESSAGE);
     } catch {
-      throw new Error(blocked ? CLOUD_SWITCH_BLOCKED_MESSAGE : CLOUD_CHECK_MESSAGE);
+      throw new Error(message);
+    }
+  }
+
+  /** Bestehende Kontoverbindung prüfen; dieser Endpunkt bestellt keine neue IP. */
+  async resume(request: CloudSetupResumeRequest, token: string): Promise<CloudSetupResumeResult> {
+    let message = CLOUD_CHECK_MESSAGE;
+    try {
+      const response = await this.post('resume', request, token);
+      // Ältere Worker prüfen die bestehende Cloud-Bindung beim normalen Browserstart.
+      if (response.status === 404) return { status: 'normal' };
+      if (response.status === 409) {
+        const failure: unknown = await response.json().catch(() => null);
+        if (failure && typeof failure === 'object' && 'code' in failure) {
+          if (failure.code === 'cloud_switch_blocked') message = CLOUD_SWITCH_BLOCKED_MESSAGE;
+          else if (failure.code === 'subscription_change_blocks_setup')
+            message = CLOUD_SUBSCRIPTION_CHANGE_MESSAGE;
+        }
+      }
+      if (!response.ok) throw new Error(message);
+      return parseCloudSetupResumeResult(await response.json(), request);
+    } catch {
+      throw new Error(message);
     }
   }
 

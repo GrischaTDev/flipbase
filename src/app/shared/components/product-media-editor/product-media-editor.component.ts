@@ -14,9 +14,21 @@ import {
   signal,
 } from '@angular/core';
 import { ProductImageDraft } from '../../../core/models/product-media.models';
-import { CdkDrag, CdkDragDrop, CdkDragPlaceholder, CdkDropList } from '@angular/cdk/drag-drop';
+import {
+  CdkDrag,
+  CdkDragDrop,
+  CdkDragPlaceholder,
+  CdkDragPreview,
+  CdkDropList,
+} from '@angular/cdk/drag-drop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { LucideDynamicIcon, LucideGrip, LucidePlus } from '@lucide/angular';
+import {
+  LucideCrop,
+  LucideDynamicIcon,
+  LucideGrip,
+  LucidePlus,
+  LucideTrash2,
+} from '@lucide/angular';
 import { ButtonComponent } from '../button/button.component';
 import { CustomSelectComponent, SelectOption } from '../custom-select/custom-select.component';
 import { ModalShellComponent } from '../modal-shell/modal-shell.component';
@@ -34,6 +46,7 @@ import { IMAGE_FILE_ACCEPT, imageFileError } from '../image-cropper-modal/image-
     CustomSelectComponent,
     CdkDrag,
     CdkDragPlaceholder,
+    CdkDragPreview,
     CdkDropList,
     LucideDynamicIcon,
     ModalShellComponent,
@@ -47,14 +60,19 @@ import { IMAGE_FILE_ACCEPT, imageFileError } from '../image-cropper-modal/image-
 export class ProductMediaEditorComponent {
   readonly addIcon = LucidePlus;
   readonly dragIcon = LucideGrip;
+  readonly cropIcon = LucideCrop;
+  readonly deleteIcon = LucideTrash2;
   readonly dragStartDelay = { touch: 200, mouse: 0 } as const;
   readonly images = input<readonly ProductImageDraft[]>([]);
+  readonly invalidImageKeys = input<ReadonlySet<string>>(new Set());
   readonly disabled = input(false);
   /** `false`: Es lassen sich keine neuen Bilder auswählen oder ablegen. */
   readonly canAdd = input(true);
   /** `false`: Das Zuschneiden entfällt, etwa bei Bildern, die ein Marktplatz verwaltet. */
   readonly canCrop = input(true);
   readonly preserveOriginal = input(false);
+  /** `false`: Bilddetails-Dialog entfällt; Zuschneiden, Löschen und Verschieben erfolgen direkt am Bild. */
+  readonly canOpenDetails = input(true);
   /** `false`: Bildname und Alternativtext entfallen; Position und Löschen bleiben. */
   readonly canDescribe = input(true);
   readonly canEditAltText = input(true);
@@ -66,6 +84,7 @@ export class ProductMediaEditorComponent {
   readonly acceptedFormats = input(IMAGE_FILE_ACCEPT);
   readonly cropAspectRatio = input(1);
   readonly cropTitle = input('Bild quadratisch zuschneiden');
+  readonly readCropFile = input<((image: ProductImageDraft) => Promise<File>) | null>(null);
   readonly editingChange = output<boolean>();
   readonly canRemove = computed(() => this.drafts().length > this.minimumImages());
   readonly imagesChange = output<readonly ProductImageDraft[]>();
@@ -84,6 +103,9 @@ export class ProductMediaEditorComponent {
   readonly announcement = signal('');
   readonly dragActive = signal(false);
   readonly cropKey = signal<string | null>(null);
+  readonly cropFile = signal<File | null>(null);
+  private readonly readingCropFile = signal(false);
+  private cropRequest = 0;
   readonly detailsKey = signal<string | null>(null);
   readonly detailsImage = computed(
     () => this.drafts().find((image) => image.key === this.detailsKey()) ?? null,
@@ -114,11 +136,19 @@ export class ProductMediaEditorComponent {
   private dragDepth = 0;
 
   constructor() {
-    effect(() => this.editingChange.emit(this.detailsKey() !== null || this.cropKey() !== null));
+    effect(() =>
+      this.editingChange.emit(
+        this.detailsKey() !== null || this.cropKey() !== null || this.readingCropFile(),
+      ),
+    );
     effect(() => {
-      if (this.disabled()) {
-        this.cropKey.set(null);
+      if (this.disabled() || !this.canOpenDetails()) {
         this.detailsKey.set(null);
+      }
+      if (this.disabled()) {
+        this.closeCrop();
+        this.cropRequest++;
+        this.readingCropFile.set(false);
         this.dragDepth = 0;
         this.dragActive.set(false);
       }
@@ -217,7 +247,7 @@ export class ProductMediaEditorComponent {
   }
 
   openDetails(key: string): void {
-    if (this.disabled()) return;
+    if (this.disabled() || !this.canOpenDetails()) return;
     const index = this.drafts().findIndex((image) => image.key === key);
     if (index < 0) return;
     const image = this.drafts()[index];
@@ -270,7 +300,7 @@ export class ProductMediaEditorComponent {
     const key = this.detailsKey();
     if (!key) return;
     this.detailsKey.set(null);
-    this.startCrop(key);
+    void this.startCrop(key);
   }
 
   remove(key: string, event?: MouseEvent): void {
@@ -286,7 +316,7 @@ export class ProductMediaEditorComponent {
       ? nextRow?.querySelector<HTMLButtonElement>('button')
       : null;
     this.change(remaining);
-    if (this.cropKey() === key) this.cropKey.set(null);
+    if (this.cropKey() === key) this.closeCrop();
     this.announcement.set('Bild entfernt.');
     afterNextRender(
       () =>
@@ -303,9 +333,47 @@ export class ProductMediaEditorComponent {
     );
   }
 
-  startCrop(key: string): void {
-    if (!this.disabled() && this.canCrop() && this.drafts().some((image) => image.key === key))
+  async startCrop(key: string): Promise<void> {
+    const image = this.drafts().find((item) => item.key === key);
+    if (!image || this.disabled() || !this.canCrop() || this.readingCropFile()) return;
+    this.cropFile.set(null);
+    const read = this.readCropFile();
+    const original = image.originalPreviewUrl ? image.originalFile : image.file;
+    if (!read || original) {
       this.cropKey.set(key);
+      return;
+    }
+    const request = ++this.cropRequest;
+    const current = () =>
+      request === this.cropRequest &&
+      !this.destroyRef.destroyed &&
+      !this.disabled() &&
+      this.drafts().some((item) => item.key === key && item.previewUrl === image.previewUrl);
+    this.readingCropFile.set(true);
+    this.announcement.set('Originalfoto wird geladen …');
+    try {
+      const file = await read(image);
+      if (current()) {
+        this.cropFile.set(file);
+        this.cropKey.set(key);
+        this.announcement.set('');
+      }
+    } catch (error) {
+      if (current()) {
+        this.errors.set([
+          error instanceof Error ? error.message : 'Das Originalfoto konnte nicht geladen werden.',
+        ]);
+        this.announcement.set('');
+      }
+    } finally {
+      if (request === this.cropRequest && !this.destroyRef.destroyed)
+        this.readingCropFile.set(false);
+    }
+  }
+
+  closeCrop(): void {
+    this.cropKey.set(null);
+    this.cropFile.set(null);
   }
 
   applyCrop(result: CroppedImageResult): void {
@@ -338,7 +406,7 @@ export class ProductMediaEditorComponent {
         };
       }),
     );
-    this.cropKey.set(null);
+    this.closeCrop();
     this.announcement.set(
       'Bildausschnitt übernommen. Änderungen werden mit dem Artikel gespeichert.',
     );

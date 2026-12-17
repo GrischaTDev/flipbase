@@ -8,11 +8,10 @@ import { TranslatePipe } from '@ngx-translate/core';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BetaRegistrationProgressComponent {
-  readonly step = input.required<1 | 2 | 3>();
+  readonly step = input.required<1 | 2>();
 
   readonly steps = [
     { number: 1, label: 'BETA_ONBOARDING.PASSWORD' },
-    { number: 2, label: 'BETA_ONBOARDING.WORKSPACE' },
-    { number: 3, label: 'BETA_ONBOARDING.DISCORD' },
+    { number: 2, label: 'BETA_ONBOARDING.DISCORD' },
   ] as const;
 }

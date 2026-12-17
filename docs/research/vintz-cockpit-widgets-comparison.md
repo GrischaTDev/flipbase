@@ -190,7 +190,7 @@ deshalb keine pauschale Fehlerfreiheit des gesamten Vergleichs.
 Quellen:
 [Dashboard/KPIs/Aufgaben](../../src/app/features/dashboard/dashboard.component.ts#L168),
 [Vorlage](../../src/app/features/dashboard/dashboard.component.html),
-[Berechnung und Zeitfenster](../../src/app/core/services/dashboard-report.service.ts#L174),
+[Berechnung und Zeitfenster](../../src/app/features/dashboard/services/dashboard-report.service.ts#L174),
 [Präferenzen](../../src/app/features/dashboard/services/dashboard-preferences.service.ts#L96),
 [Bestand/Verteilung](../../src/app/features/dashboard/models/dashboard-overview.ts),
 [Diagrammbedienung](../../src/app/shared/components/revenue-chart/revenue-chart.component.ts#L123).

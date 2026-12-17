@@ -66,6 +66,7 @@ export class VintedListingFieldsDialogComponent {
   readonly inline = input(false);
   readonly section = input<'all' | 'details' | 'shipping'>('all');
   readonly fieldSchema = input<VintedListingCategoryFields | null>(null);
+  readonly colorSwatches = input<Readonly<Record<string, string>>>({});
   readonly fieldErrors = input<Readonly<Record<string, string>>>({});
   readonly scopeKey = input.required<string>();
   readonly connectionId = input.required<string>();
@@ -98,13 +99,30 @@ export class VintedListingFieldsDialogComponent {
     ),
   );
   readonly multipleFields = computed(() =>
-    multiples.filter(
-      (field) =>
-        this.section() !== 'shipping' &&
-        this.schema()?.fields.some((value) => value.field === field.name),
-    ),
+    multiples
+      .filter(
+        (field) =>
+          this.section() !== 'shipping' &&
+          this.schema()?.fields.some((value) => value.field === field.name),
+      )
+      .map((field) => ({
+        ...field,
+        required:
+          this.schema()?.fields.some(
+            (value) => value.field === field.name && value.required === true,
+          ) ?? false,
+      })),
   );
-  readonly canApply = computed(() => !!this.schema() && !this.loading() && !this.disabled());
+  readonly canApply = computed(
+    () =>
+      !!this.schema() &&
+      !this.loading() &&
+      !this.disabled() &&
+      (this.inline() ||
+        this.multipleFields().every(
+          (field) => !field.required || this.selectedIds(field.name).length > 0,
+        )),
+  );
   private readonly api = inject(VintedListingCategoryService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly binding = computed(() =>
@@ -172,6 +190,14 @@ export class VintedListingFieldsDialogComponent {
       const categoryId = this.categoryId();
       if (inherited || schema) {
         this.schema.set(schema?.categoryId === categoryId ? schema : null);
+        // Eigene Angaben kommen beim Öffnen eines Entwurfs oft erst nach dem Start eines
+        // Anbieterabrufs; ein noch laufender Abruf darf die Felder dann nicht weiter sperren.
+        if (schema)
+          untracked(() => {
+            if (!this.loading()) return;
+            this.generation++;
+            this.loading.set(false);
+          });
       }
     });
     this.destroyRef.onDestroy(() => this.generation++);
@@ -369,12 +395,12 @@ export class VintedListingFieldsDialogComponent {
       label: string,
     ): number | null => {
       const matching = choices(field).filter(
-        (choice) =>
-          !choice.disabled &&
-          choice.label === label &&
-          (this.fieldSchema() !== null || id === null || choice.id === id),
+        (choice) => !choice.disabled && choice.label === label,
       );
-      return matching.length === 1 ? matching[0].id : null;
+      if (id !== null && matching.some((choice) => choice.id === id)) return id;
+      return matching.length === 1 && (this.fieldSchema() !== null || id === null)
+        ? matching[0].id
+        : null;
     };
     const many = (
       field: MultipleField,

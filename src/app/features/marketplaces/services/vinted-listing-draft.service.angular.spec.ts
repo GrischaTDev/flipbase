@@ -45,6 +45,54 @@ describe('Vinted-Entwurfservice', () => {
       p_cursor: nextCursor,
     });
   });
+  it('übernimmt den jüngsten Veröffentlichungsauftrag nur für den eigenen Entwurf', async () => {
+    const job = {
+      id: '30',
+      workspaceId: 'workspace-a',
+      connectionId: '25000000-0000-4000-8000-000000000021',
+      draftId: body.id,
+      draftRevision: 1,
+      externalAccountId: '123',
+      executionMode: 'cloud',
+      action: 'publish',
+      state: 'failed',
+      version: 2,
+      scheduledAt: null,
+      timeZone: null,
+      latePolicy: 'pause_after_30_minutes',
+      errorCode: 'provider_unavailable',
+      externalId: null,
+      providerState: null,
+      verifiedAt: null,
+      replacesJobId: null,
+      createdAt: body.createdAt,
+      updatedAt: body.updatedAt,
+    };
+    const rpc = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: {
+          items: [
+            { ...body, publication: job },
+            { ...body, id: '7', publication: null },
+          ],
+          nextCursor: null,
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: { items: [{ ...body, id: '7', publication: job }], nextCursor: null },
+        error: null,
+      });
+    TestBed.configureTestingModule({
+      providers: [{ provide: SupabaseService, useValue: { client: { rpc } } }],
+    });
+    const api = TestBed.inject(VintedListingDraftService);
+    const page = await api.list('workspace-a');
+    expect(page.items[0].publication).toMatchObject({ id: '30', state: 'failed' });
+    expect(page.items[1].publication).toBeNull();
+    await expect(api.list('workspace-a')).rejects.toThrow();
+  });
   it.each([
     { id: body.id, updatedAt: body.updatedAt },
     { id: body.id, createdAt: 'not-a-date' },
@@ -81,6 +129,23 @@ describe('Vinted-Entwurfservice', () => {
       p_id: '9007199254740999',
       p_expected_revision: 1,
     });
+  });
+  it('behält den Einzelrabatt bei normalen Änderungen und sendet ein ausdrückliches Zurücksetzen', async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      data: { ...body, content: { favoriteDiscountPercent: 12.5 } },
+      error: null,
+    });
+    TestBed.configureTestingModule({
+      providers: [{ provide: SupabaseService, useValue: { client: { rpc } } }],
+    });
+    const api = TestBed.inject(VintedListingDraftService);
+    const content = emptyVintedListingContent();
+    const draft = await api.create('workspace-a', content, null, 'request-a', undefined, 12.5);
+    expect(rpc.mock.lastCall?.[1].p_content.favoriteDiscountPercent).toBe(12.5);
+    await api.save(draft, content, null);
+    expect(rpc.mock.lastCall?.[1].p_content.favoriteDiscountPercent).toBe(12.5);
+    await api.save(draft, content, null, null);
+    expect(rpc.mock.lastCall?.[1].p_content.favoriteDiscountPercent).toBeNull();
   });
   it('rejects an old workspace response', async () => {
     TestBed.configureTestingModule({

@@ -27,6 +27,17 @@ begin
     new.body := new.body || (select jsonb_object_agg(key, value) from jsonb_each(old.body)
       where key in ('listingContent','listingDetailsReadAt','listingDetailsSourceUpdatedAt','listingDetailsAttemptedAt'));
   end if;
+  -- Nach einer Fotoänderung zeigt die Veröffentlichung die Anbieterfotos. Ein Teilimport ohne
+  -- eigene Bilder übernimmt den letzten bestätigten Stand derselben Veröffentlichung.
+  if new.kind = 'publication' and old.kind = 'publication'
+    and row(new.workspace_id, new.connection_id, new.external_id)
+      is not distinct from row(old.workspace_id, old.connection_id, old.external_id)
+    and old.body->'listingPhotosEdited' = 'true'::jsonb then
+    new.body := jsonb_set(new.body, '{listingPhotosEdited}', 'true'::jsonb, true);
+    if not (new.body ? 'imageUrls') or new.body->'imageUrls' = '[]'::jsonb then
+      new.body := new.body || jsonb_build_object('imageUrl', old.body->'imageUrl', 'imageUrls', old.body->'imageUrls');
+    end if;
+  end if;
   -- Listenimporte liefern keine vollständige Quelle. Nur bei unveränderter
   -- Konto-/Inseratbindung übernehmen; ein bewusst gesetztes neues Feld gilt weiter.
   if new.kind = 'publication' and old.kind = 'publication'

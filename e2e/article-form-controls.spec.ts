@@ -20,7 +20,9 @@ test('Artikel-Auswahlfelder bleiben beim Scrollen und erneuten Öffnen bedienbar
   const categoryPanel = category.getByRole('dialog');
   await expect(categoryPanel).toBeVisible();
   const panelBox = await categoryPanel.boundingBox();
-  expect(triggerBox && panelBox && Math.abs(triggerBox.y - panelBox.y) < 16).toBe(true);
+  if (!triggerBox || !panelBox) throw new Error('Das Kategoriefeld oder die Auswahl fehlt.');
+  expect(panelBox.x).toBeCloseTo(triggerBox.x, 0);
+  expect(panelBox.y - triggerBox.y - triggerBox.height).toBeCloseTo(6, 0);
   await expect(categoryPanel.getByRole('combobox', { name: 'Kategorie suchen' })).toBeFocused();
   const categoryList = categoryPanel.locator('.category-picker-list');
   await page.screenshot({ path: join(tmpdir(), 'flipbase-article-category-before.png') });

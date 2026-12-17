@@ -6,6 +6,9 @@ import type { AccountScope } from '../models/marketplace.models';
 import { ToastService } from '../../../shared/components/toast/toast.service';
 import { describeVintedAction, type VintedAction } from '../models/vinted-action-overview';
 import {
+  canDiscardFailedRelisting,
+  canResumeRelisting,
+  canReconcileListingPublication,
   isVintedListingConfirmationPending,
   vintedListingJobLabel,
   type VintedListingJob,
@@ -38,17 +41,33 @@ export class VintedActionOverviewHeaderStore {
   private readonly toast = inject(ToastService);
   private readonly listingOperations = inject(VintedListingOperationStore);
   readonly enabled = this.preferences.actionOverviewEnabled;
-  readonly context = computed(() => {
+  private readonly workspaceContext = computed(() => {
     const userId = this.auth.currentUser()?.id;
     const workspace = this.workspace.currentWorkspace();
-    return this.enabled() && userId && workspace && !workspace.archived_at
+    return userId && workspace && !workspace.archived_at
       ? JSON.stringify([userId, workspace.id])
       : null;
+  });
+  /** Auch direkte Aktionen öffnen das Menü, wenn die dauerhafte Übersicht aus ist. */
+  readonly menuState = signal<'hidden' | 'idle' | 'active'>('hidden');
+  readonly context = computed(() => {
+    const workspace = this.workspaceContext();
+    if (!workspace || this.enabled()) return workspace;
+    return this.menuState() === 'hidden' ? null : `listings:${workspace}`;
+  });
+  private readonly historyClock = signal(Date.now());
+  private readonly clearedHistory = signal<ReadonlyMap<string, number>>(new Map());
+  readonly actionHistoryCutoff = computed(() => {
+    const expiresBefore = this.historyClock() - actionHistoryWindowMs;
+    const context = this.workspaceContext();
+    if (!context) return expiresBefore;
+    const cleared = this.clearedHistory().get(context) ?? this.readHistoryClearTime(context);
+    return Math.max(expiresBefore, cleared);
   });
   private readonly snapshot = signal<{
     context: string;
     groups: readonly VintedRunningActionGroup[];
-    listings: readonly VintedListingActionEntry[];
+    listings: readonly (VintedListingActionEntry & { readonly awaitingRelistingView: boolean })[];
     error: string | null;
   } | null>(null);
   private readonly reading = signal<string | null>(null);
@@ -63,12 +82,7 @@ export class VintedActionOverviewHeaderStore {
   private readonly dismissed = signal<ReadonlySet<string>>(readDismissedActions());
   private readonly listingSubscriptions = computed(() => {
     const context = this.context();
-    return context
-      ? JSON.stringify([
-          context,
-          [...new Set(this.listings().map(({ job }) => job.draftId))].sort(),
-        ])
-      : null;
+    return context ? JSON.stringify([context, this.listingDraftIds()]) : null;
   });
   readonly groups = computed(() => {
     const dismissed = this.dismissed();
@@ -83,11 +97,14 @@ export class VintedActionOverviewHeaderStore {
       return actions.length ? [{ ...group, actions }] : [];
     });
   });
-  readonly listings = computed(() => {
+  readonly listings = computed<readonly VintedListingActionEntry[]>(() => {
     const dismissed = this.dismissed();
     return this.context() && this.snapshot()?.context === this.context()
       ? (this.snapshot()?.listings ?? []).filter(
-          ({ job }) => !dismissed.has(vintedListingDismissKey(job)),
+          ({ job }) =>
+            job.state === 'confirmed' ||
+            canResumeRelisting(job) ||
+            !dismissed.has(vintedListingDismissKey(job)),
         )
       : [];
   });
@@ -151,16 +168,22 @@ export class VintedActionOverviewHeaderStore {
       };
       const workspaceId = this.workspace.currentWorkspace()?.id;
       if (!workspaceId) return;
-      const draftIds = untracked(() => [...new Set(this.listings().map(({ job }) => job.draftId))]);
+      const draftIds = untracked(() => this.listingDraftIds());
       const cleanups = draftIds.map((draftId) =>
         this.listingApi.listen(workspaceId, draftId, refresh, refresh),
       );
       onCleanup(() => cleanups.forEach((cleanup) => cleanup()));
     });
     const refreshVisible = () => {
-      if (document.visibilityState !== 'hidden') void this.refresh();
+      if (document.visibilityState !== 'hidden') {
+        this.historyClock.set(Date.now());
+        void this.refresh();
+      }
     };
-    const timer = setInterval(refreshVisible, 5_000);
+    const timer = setInterval(() => {
+      // Ein reiner Verlauf löst bei ausgeschalteter Übersicht keinen Dauerabruf aus.
+      if (this.enabled() || this.menuState() === 'active' || this.error()) refreshVisible();
+    }, 5_000);
     window.addEventListener('focus', refreshVisible);
     document.addEventListener('visibilitychange', refreshVisible);
     inject(DestroyRef).onDestroy(() => {
@@ -169,6 +192,16 @@ export class VintedActionOverviewHeaderStore {
       window.removeEventListener('focus', refreshVisible);
       document.removeEventListener('visibilitychange', refreshVisible);
     });
+  }
+
+  private listingDraftIds(): string[] {
+    return [
+      ...new Set(
+        this.listings()
+          .filter(({ job }) => job.state !== 'confirmed')
+          .map(({ job }) => job.draftId),
+      ),
+    ].sort();
   }
 
   async refresh(): Promise<void> {
@@ -190,13 +223,14 @@ export class VintedActionOverviewHeaderStore {
       const accounts = connections.canManage
         ? connections.connections.filter((account) => account.marketplace === 'vinted')
         : [];
+      const overviewAccounts = this.enabled() ? accounts : [];
       const [results, listingResult] = await Promise.all([
         Promise.allSettled(
-          accounts.map((account) =>
+          overviewAccounts.map((account) =>
             this.api.read({ workspaceId, connectionId: account.connectionId }),
           ),
         ),
-        connections.canManage
+        accounts.length
           ? this.listingApi.list(workspaceId).then(
               (jobs) => ({ jobs, failed: false }),
               () => ({ jobs: [] as readonly VintedListingJob[], failed: true }),
@@ -209,7 +243,7 @@ export class VintedActionOverviewHeaderStore {
       const previousSyncStates =
         this.syncStates?.context === context ? this.syncStates.states : null;
       const syncStates = new Map(previousSyncStates ?? []);
-      const groups = accounts.flatMap((account, index): VintedRunningActionGroup[] => {
+      const groups = overviewAccounts.flatMap((account, index): VintedRunningActionGroup[] => {
         const result = results[index];
         if (result.status === 'rejected') {
           if (result.reason instanceof MarketplaceApiError && result.reason.code === 'forbidden')
@@ -265,6 +299,14 @@ export class VintedActionOverviewHeaderStore {
       );
       const previousListings =
         this.snapshot()?.context === context ? this.snapshot()!.listings : [];
+      const previousListingsById = new Map(previousListings.map((entry) => [entry.job.id, entry]));
+      const hasUnreportedCompletion = (job: VintedListingJob) => {
+        const previous = previousListingsById.get(job.id);
+        return (
+          previous !== undefined &&
+          (previous.job.state !== 'confirmed' || previous.awaitingRelistingView)
+        );
+      };
       const confirmedViews = new Map<string, boolean>();
       if (!listingResult.failed) {
         const completed = listingResult.jobs.filter(
@@ -273,7 +315,7 @@ export class VintedActionOverviewHeaderStore {
             job.relistExternalId &&
             job.connectionId !== null &&
             availableAccounts.has(job.connectionId) &&
-            previousListings.some((entry) => entry.job.id === job.id),
+            hasUnreportedCompletion(job),
         );
         const ready = await Promise.all(
           completed.map(
@@ -284,6 +326,12 @@ export class VintedActionOverviewHeaderStore {
         if (!isCurrent()) return;
         ready.forEach(([id, loaded]) => confirmedViews.set(id, loaded));
       }
+      const awaitingRelistingView = (job: VintedListingJob) =>
+        listingResult.failed
+          ? previousListingsById.get(job.id)?.awaitingRelistingView === true
+          : confirmedViews.get(job.id) === false;
+      let completedCount = 0;
+      let otherCount = 0;
       const listings = latestListingAttempts(
         listingResult.failed ? previousListings.map((entry) => entry.job) : listingResult.jobs,
       )
@@ -291,29 +339,43 @@ export class VintedActionOverviewHeaderStore {
         .filter((job) => {
           if (job.state === 'cancelled') return false;
           if (job.state === 'failed' || job.state === 'outcome_unknown')
-            return recentFailure(job.updatedAt);
+            return (
+              isVintedListingConfirmationPending(job) ||
+              canDiscardFailedRelisting(job) ||
+              canResumeRelisting(job) ||
+              canReconcileListingPublication(job) ||
+              recentFailure(job.updatedAt)
+            );
           if (job.state !== 'confirmed') return true;
-          // Alte Erfolge beim Laden bleiben still; nur beobachtete Abschlüsse melden.
-          if (!previousListings.some((entry) => entry.job.id === job.id)) return false;
-          if (confirmedViews.get(job.id) === false) {
+          if (awaitingRelistingView(job)) {
             hasError = true;
             return true;
           }
-          const description = [availableAccounts.get(job.connectionId ?? ''), job.itemTitle]
-            .filter(Boolean)
-            .join(' · ');
-          if (job.providerState === 'processing')
-            this.toast.info(vintedListingJobLabel(job), description);
-          else this.toast.success(vintedListingJobLabel(job), description);
-          return false;
+          // Bereits bestätigte Aufträge bleiben im Verlauf, ohne beim Abrufen erneut zu melden.
+          if (!listingResult.failed && hasUnreportedCompletion(job)) {
+            const description = [availableAccounts.get(job.connectionId ?? ''), job.itemTitle]
+              .filter(Boolean)
+              .join(' · ');
+            if (job.providerState === 'processing')
+              this.toast.info(vintedListingJobLabel(job), description);
+            else this.toast.success(vintedListingJobLabel(job), description);
+          }
+          return true;
         })
         .sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))
-        .slice(0, 20)
+        // Bestätigte Aufträge dürfen laufende und ungeklärte Aufträge nicht verdrängen.
+        .filter((job) =>
+          job.state === 'confirmed' && !awaitingRelistingView(job)
+            ? ++completedCount <= listingGroupLimit
+            : ++otherCount <= listingGroupLimit,
+        )
         .flatMap((job) => {
           const accountName = job.connectionId
             ? availableAccounts.get(job.connectionId)
             : undefined;
-          return accountName ? [{ job, accountName }] : [];
+          return accountName
+            ? [{ job, accountName, awaitingRelistingView: awaitingRelistingView(job) }]
+            : [];
         });
       this.snapshot.set({ context, groups, listings, error: hasError ? this.readError : null });
     } catch (error) {
@@ -323,9 +385,10 @@ export class VintedActionOverviewHeaderStore {
           groups:
             error instanceof MarketplaceApiError && error.code === 'forbidden' ? [] : this.groups(),
           listings:
-            error instanceof MarketplaceApiError && error.code === 'forbidden'
-              ? []
-              : this.listings(),
+            this.snapshot()?.context === context &&
+            !(error instanceof MarketplaceApiError && error.code === 'forbidden')
+              ? (this.snapshot()?.listings ?? [])
+              : [],
           error: this.readError,
         });
     } finally {
@@ -339,6 +402,27 @@ export class VintedActionOverviewHeaderStore {
 
   isDismissed(key: string): boolean {
     return this.dismissed().has(key);
+  }
+
+  clearActionHistory(latestVisible: number): void {
+    const context = this.workspaceContext();
+    if (!context) return;
+    const clearedAt = Math.max(Date.now(), latestVisible);
+    this.clearedHistory.update((current) => new Map(current).set(context, clearedAt));
+    try {
+      localStorage.setItem(actionHistoryClearPrefix + context, String(clearedAt));
+    } catch {
+      // Ohne Browserspeicher gilt das Leeren nur bis zum Neuladen.
+    }
+  }
+
+  private readHistoryClearTime(context: string): number {
+    try {
+      const saved = Number(localStorage.getItem(actionHistoryClearPrefix + context));
+      return Number.isFinite(saved) ? saved : 0;
+    } catch {
+      return 0;
+    }
   }
 
   /** Blendet eine abgeschlossene Fehlermeldung aus; laufende Aufträge bleiben unberührt. */
@@ -359,10 +443,12 @@ export class VintedActionOverviewHeaderStore {
 }
 
 const dismissedStorageKey = 'flipbase_dismissed_vinted_actions';
-const failureWindowMs = 7 * 24 * 60 * 60 * 1000;
+const actionHistoryClearPrefix = 'flipbase:action-history-cleared:';
+const actionHistoryWindowMs = 7 * 24 * 60 * 60 * 1000;
+const listingGroupLimit = 20;
 
 function recentFailure(updatedAt: string): boolean {
-  return Date.now() - Date.parse(updatedAt) < failureWindowMs;
+  return Date.now() - Date.parse(updatedAt) < actionHistoryWindowMs;
 }
 
 function latestListingAttempts(jobs: readonly VintedListingJob[]): VintedListingJob[] {

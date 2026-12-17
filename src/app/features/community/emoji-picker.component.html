@@ -1,0 +1,74 @@
+<app-button
+  [icon]="smile"
+  [iconOnly]="true"
+  ariaLabel="Emoji einfügen"
+  title="Emoji einfügen"
+  ariaHaspopup="dialog"
+  [ariaExpanded]="visible()"
+  variant="ghost"
+  [disabled]="disabled()"
+  (clicked)="toggle()"
+/>
+@if (visible()) {
+  <section
+    #panel
+    popover="manual"
+    role="dialog"
+    aria-label="Emojis"
+    class="fb-popover-enter fixed inset-auto z-50 m-0 h-84 w-96 overflow-hidden rounded-xl border border-fb-line bg-fb-surface p-2 text-sm leading-normal text-fb-text-primary shadow-xl"
+  >
+    <div class="flex h-full flex-col gap-2">
+      <app-segmented-choice
+        class="min-h-10 shrink-0 pointer-coarse:min-h-14"
+        label="Emoji-Kategorien"
+        [iconOnly]="true"
+        [options]="groups()"
+        [value]="query().trim() ? null : category()"
+        (valueChange)="filter('', $event ?? '0')"
+      />
+      <app-custom-search-input
+        size="sm"
+        placeholder="Emojis suchen"
+        ariaLabel="Emojis suchen"
+        [clearOnEscape]="false"
+        [value]="query()"
+        (valueChange)="filter($event)"
+      />
+      <div
+        #grid
+        class="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        (scroll)="loadMore(grid)"
+      >
+        @if (error()) {
+          <p role="alert">Die Emojis konnten nicht geladen werden.</p>
+        } @else if (!groups().length) {
+          <span role="status">Emojis werden geladen …</span>
+        } @else if (!shown().length) {
+          <span role="status">{{
+            showingRecent() ? 'Noch keine Emojis verwendet' : 'Keine passenden Emojis'
+          }}</span>
+        } @else {
+          @if (variants()) {
+            <app-button variant="ghost" [icon]="previous" (clicked)="showResults(null)"
+              >Zurück</app-button
+            >
+          }
+          <div class="grid grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))] gap-0.5 p-1">
+            @for (item of shown(); track item.emoji) {
+              <app-button
+                variant="plain"
+                class="rounded-lg hover:bg-fb-surface-hover"
+                [fullWidth]="true"
+                size="search"
+                [title]="item.label"
+                [ariaLabel]="item.label"
+                (clicked)="select(item)"
+                ><span class="text-xl" aria-hidden="true">{{ item.emoji }}</span></app-button
+              >
+            }
+          </div>
+        }
+      </div>
+    </div>
+  </section>
+}

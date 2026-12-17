@@ -1,19 +1,48 @@
+import { SummaryMetricComponent } from '../../../../shared/components/summary-metric/summary-metric.component';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import {
-  LucideDynamicIcon,
-  LucideMessageCircle,
-  LucideShoppingBag,
-  LucideUser,
-} from '@lucide/angular';
+import { LucideMessageCircle, LucideShirt, LucideShoppingBag, LucidePlus } from '@lucide/angular';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { ProductThumbnailComponent } from '../../../../shared/components/product-thumbnail/product-thumbnail.component';
 import type { MarketplaceEntry } from '../../models/marketplace-read.models';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
-import { VintedRatingComponent } from '../vinted-rating/vinted-rating.component';
+import { VintedAccountSummariesComponent } from '../vinted-account-summaries/vinted-account-summaries.component';
+import { VintedWalletBalanceStore } from '../../services/vinted-wallet-balance.store';
+import { createVintedAccountList } from '../../services/vinted-addressed-list';
+import { vintedAccountEntryKey } from '../../models/vinted-account-list';
+import { vintedPublicationBadge } from '../../models/vinted-publication-state';
+
+const overviewSections = [
+  {
+    kind: 'publication',
+    title: 'Inserate',
+    previewTitle: 'Neueste Inserate',
+    link: '/marketplaces/vinted/listings',
+    action: 'Kleiderschrank öffnen',
+    icon: LucideShirt,
+    emptyMessage: 'Noch keine Vinted-Inserate gespeichert.',
+  },
+  {
+    kind: 'conversation',
+    title: 'Gespräche',
+    previewTitle: 'Letzte Gespräche',
+    link: '/marketplaces/vinted/messages',
+    action: 'Nachrichten öffnen',
+    icon: LucideMessageCircle,
+    emptyMessage: 'Noch keine Vinted-Gespräche gespeichert.',
+  },
+  {
+    kind: 'sale',
+    title: 'Verkäufe',
+    previewTitle: 'Letzte Verkäufe',
+    link: '/marketplaces/vinted/sales',
+    action: 'Verkäufe öffnen',
+    icon: LucideShoppingBag,
+    emptyMessage: 'Noch keine Vinted-Verkäufe gespeichert.',
+  },
+] as const;
 
 function latestEntries(entries: readonly MarketplaceEntry[]): readonly MarketplaceEntry[] {
   return [...entries]
@@ -32,29 +61,62 @@ function latestEntries(entries: readonly MarketplaceEntry[]): readonly Marketpla
   imports: [
     CurrencyPipe,
     DatePipe,
-    RouterLink,
-    LucideDynamicIcon,
+    SummaryMetricComponent,
     BadgeComponent,
     ButtonComponent,
     CardComponent,
     ProductThumbnailComponent,
-    VintedRatingComponent,
+    VintedAccountSummariesComponent,
   ],
+  providers: [VintedWalletBalanceStore],
   templateUrl: './vinted-overview.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block min-w-0' },
+  host: { class: '@container block min-w-0' },
 })
 export class VintedOverviewComponent {
   readonly store = inject(MarketplaceAccountStore);
-  readonly userIcon = LucideUser;
-  readonly messageCircleIcon = LucideMessageCircle;
-  readonly shoppingBagIcon = LucideShoppingBag;
-  readonly conversations = computed(() =>
-    latestEntries(this.store.snapshot()?.conversations.items ?? []),
-  );
-  readonly sales = computed(() =>
-    latestEntries(
-      (this.store.snapshot()?.sales.items ?? []).filter((entry) => entry.saleState !== 'relisted'),
-    ),
-  );
+  private readonly accountLists = {
+    publication: createVintedAccountList(() => ({ kind: 'publication' })),
+    conversation: createVintedAccountList(() => ({ kind: 'conversation' })),
+    sale: createVintedAccountList(() => ({ kind: 'sale' })),
+  };
+  readonly showAllAccounts = this.accountLists.publication.showAllAccounts;
+  readonly accountLabels = this.accountLists.publication.labels;
+  readonly entryKey = vintedAccountEntryKey;
+  readonly publicationBadge = vintedPublicationBadge;
+  readonly plusIcon = LucidePlus;
+  readonly sections = computed(() => {
+    const allAccounts = this.showAllAccounts();
+    const snapshot = this.store.snapshot();
+    return overviewSections.map((section) => {
+      const list = this.accountLists[section.kind];
+      const page = allAccounts
+        ? list.page()
+        : {
+            publication: snapshot?.publications,
+            conversation: snapshot?.conversations,
+            sale: snapshot?.sales,
+          }[section.kind];
+      const unavailable =
+        !allAccounts &&
+        ((section.kind === 'conversation' && this.store.localInboxUnavailable()) ||
+          (section.kind === 'sale' && this.store.localSalesUnavailable()));
+      const items = (page?.items ?? []).filter((entry) => entry.saleState !== 'relisted');
+      const error = allAccounts ? list.error() : null;
+      return {
+        ...section,
+        total: error || (unavailable && !page?.total) ? null : (page?.total ?? null),
+        items:
+          allAccounts || section.kind === 'publication' ? items.slice(0, 3) : latestEntries(items),
+        loading: allAccounts && list.loading(),
+        error,
+        unavailable,
+        refresh: list.refresh,
+      };
+    });
+  });
+
+  listingLink(entry: MarketplaceEntry): string {
+    return `/marketplaces/vinted/listings/${encodeURIComponent(entry.connectionId)}/${encodeURIComponent(entry.id)}`;
+  }
 }

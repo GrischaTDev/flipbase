@@ -27,20 +27,19 @@ function fixture() {
       );
     if (url.pathname.endsWith('/marketplace_account_entries'))
       return Promise.resolve(Response.json([{ external_id: account }]));
-    if (url.pathname.endsWith('/vinted_selling_category_snapshots'))
+    if (url.pathname.endsWith('/vinted_listing_categories')) {
+      const categories = [
+        { id: 5, parent_id: null, is_leaf: false },
+        { id: 1223, parent_id: 5, is_leaf: true },
+      ];
       return Promise.resolve(
-        Response.json([
-          {
-            workspace_id: scope.workspaceId,
-            connection_id: scope.connectionId,
-            external_account_id: account,
-            categories: [
-              { id: 5, parentId: null, title: 'Herren', path: 'Herren', isLeaf: false },
-              { id: 1223, parentId: 5, title: 'Jacken', path: 'Herren > Jacken', isLeaf: true },
-            ],
-          },
-        ]),
+        Response.json(
+          categories
+            .filter(({ id }) => url.searchParams.get('id') === 'eq.' + id)
+            .map((row) => ({ ...row, tree_observed_at: '2026-11-04T12:00:00+00:00' })),
+        ),
       );
+    }
     return Promise.reject(new Error('Unexpected request'));
   };
   return {
@@ -96,7 +95,7 @@ test('changed account identity invalidates both the category target and later au
   const f = fixture();
   await assert.rejects(
     f.access.read(scope, 1223, () => {
-      if (f.seen.some((entry) => entry.url.pathname.endsWith('/vinted_selling_category_snapshots')))
+      if (f.seen.some((entry) => entry.url.pathname.endsWith('/vinted_listing_categories')))
         f.changeAccount();
       return Promise.resolve();
     }),

@@ -1,0 +1,44 @@
+<app-modal-shell
+  size="md"
+  [title]="direct() ? 'Direktnachricht melden' : 'Nachricht melden'"
+  (closed)="!busy() && closed.emit()"
+>
+  <div class="max-h-44 overflow-y-auto">
+    <app-chat-message [message]="message()" [readOnly]="true" />
+  </div>
+  <app-custom-select
+    label="Grund"
+    ariaLabel="Grund"
+    [options]="reasons"
+    [(value)]="reason"
+    [disabled]="busy()"
+  />
+  <app-text-field
+    label="Was ist passiert?"
+    [multiline]="4"
+    [maxLength]="2000"
+    [required]="true"
+    [disabled]="busy()"
+    [(value)]="body"
+  />
+  @if (direct()) {
+    <p class="text-sm text-fb-text-secondary">
+      Die Moderation sieht eure Profile, diese Nachricht mit Sendezeit sowie deinen Meldegrund und
+      deine Beschreibung. Der übrige private Verlauf bleibt privat.
+    </p>
+  } @else {
+    <app-badge tone="info">Nur für die Moderation</app-badge>
+  }
+  <p role="alert" class="h-10 overflow-y-auto break-words text-body text-fb-critical">
+    {{ error() }}
+  </p>
+  <app-button modal-footer [disabled]="busy()" (clicked)="closed.emit()">Abbrechen</app-button>
+  <app-button
+    modal-footer
+    variant="primary"
+    [loading]="busy()"
+    [disabled]="!body().trim() || !reason()"
+    (clicked)="submit()"
+    >Melden</app-button
+  >
+</app-modal-shell>

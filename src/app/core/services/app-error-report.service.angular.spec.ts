@@ -86,6 +86,29 @@ describe('Fehlermeldungen der App protokollieren', () => {
     );
   });
 
+  it('protokolliert technische Lese-Diagnosen ohne private Nachrichteninhalte', async () => {
+    const apiError = Object.assign(new Error('Vertraulicher Text'), {
+      name: 'MarketplaceApiError',
+      code: 'request_failed',
+      response: { code: '57014', status: 504 },
+    });
+    service.reportReadDiagnostic(
+      'vinted_listing_statistics_read_failed',
+      'Änderungszahlen konnten nicht vollständig geladen werden.',
+      apiError,
+      'period=1440',
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rpc).toHaveBeenCalledWith(
+      'platform_report_app_error',
+      expect.objectContaining({
+        p_code: 'vinted_listing_statistics_read_failed',
+        p_message:
+          'Änderungszahlen konnten nicht vollständig geladen werden. (period=1440; MarketplaceApiError, code=request_failed, http=504, rpc=57014)',
+      }),
+    );
+  });
+
   it('bestimmt nur eine grobe Geräteklasse', () => {
     const view = (coarse: boolean, width: number, standalone = false) => ({
       innerWidth: width,

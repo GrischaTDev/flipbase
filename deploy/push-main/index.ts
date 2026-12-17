@@ -14,10 +14,19 @@ Deno.serve(async (request: Request) => {
   const path = new URL(request.url).pathname;
   if (path === '/healthz')
     return Response.json({ healthy: true, commit: Deno.env.get('FLIPBASE_COMMIT') ?? '' });
-  const functionName =
-    path === '/ai-connection/oauth/token' ||
-    path === '/ai-connection' ||
-    path === '/ai-connection/.well-known/oauth-protected-resource'
+  const billing = [
+    '/cloud-billing',
+    '/cloud-billing/reconcile',
+    '/cloud-billing/portal',
+    '/cloud-billing/cancel',
+    '/cloud-billing/withdraw',
+    '/cloud-billing/partners',
+  ].includes(path);
+  const functionName = billing
+    ? 'cloud-billing'
+    : path === '/ai-connection/oauth/token' ||
+        path === '/ai-connection' ||
+        path === '/ai-connection/.well-known/oauth-protected-resource'
       ? 'ai-connection'
       : path === '/push-settings'
         ? 'push-settings'
@@ -25,12 +34,17 @@ Deno.serve(async (request: Request) => {
           ? 'push-revoke'
           : path === '/ebay-order-observer'
             ? 'ebay-order-observer'
-            : null;
+            : path === '/provider-interface-probe'
+              ? 'provider-interface-probe'
+              : null;
   if (!functionName) return new Response(null, { status: 404 });
   if (
     request.method !== 'POST' &&
     request.method !== 'OPTIONS' &&
-    !(functionName === 'ai-connection' && request.method === 'GET')
+    !(
+      request.method === 'GET' &&
+      (functionName === 'ai-connection' || path === '/cloud-billing/portal')
+    )
   )
     return new Response(null, { status: 405 });
   try {
@@ -42,9 +56,17 @@ Deno.serve(async (request: Request) => {
           ? 150000
           : functionName === 'ebay-order-observer'
             ? 85000
-            : 15000,
+            : functionName === 'provider-interface-probe'
+              ? 40000
+              : path === '/cloud-billing/reconcile'
+                ? 40000
+                : 15000,
       noModuleCache: false,
-      envVars: Object.entries(Deno.env.toObject()),
+      envVars: Object.entries(Deno.env.toObject()).filter(
+        ([name]) =>
+          billing ||
+          !['STRIPE_', 'CLOUD_BILLING_', 'BETA_SMTP_'].some((prefix) => name.startsWith(prefix)),
+      ),
     });
     return await worker.fetch(request);
   } catch {

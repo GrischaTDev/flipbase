@@ -1,3 +1,4 @@
+import { injectLabelConfirmation } from '../../services/label-confirmation';
 import { LabelRpcError } from '../../models/brand-label-rpc';
 import {
   ChangeDetectionStrategy,
@@ -153,6 +154,12 @@ export class SizeLibraryComponent {
     ),
   );
   private generation = 0;
+  private readonly confirmAction = injectLabelConfirmation(this.scope, () => [
+    this.generation,
+    this.form.value,
+    this.selected(),
+    this.pending(),
+  ]);
   constructor() {
     effect(() => {
       const scope = this.scope();
@@ -231,11 +238,17 @@ export class SizeLibraryComponent {
     );
     this.form.enable();
   }
-  close(): void {
+  async close(): Promise<void> {
     if (
       this.saving() ||
       this.pending() ||
-      (this.form.dirty && !globalThis.confirm('Nicht gespeicherte Eingaben verwerfen?'))
+      (this.form.dirty &&
+        !(await this.confirmAction({
+          titel: 'Nicht gespeicherte Eingaben verwerfen?',
+          text: '',
+          keepEditingPrimary: true,
+          gefahr: true,
+        })))
     )
       return;
     this.editing.set(false);
@@ -292,9 +305,14 @@ export class SizeLibraryComponent {
       !this.scope() ||
       this.saving() ||
       this.pending() ||
-      !globalThis.confirm(
-        reference.archived ? 'Größentabelle wiederherstellen?' : 'Größentabelle archivieren?',
-      )
+      !(await this.confirmAction({
+        titel: reference.archived
+          ? 'Größentabelle wiederherstellen?'
+          : 'Größentabelle archivieren?',
+        text: '',
+        bestaetigenText: reference.archived ? 'Wiederherstellen' : 'Archivieren',
+        gefahr: !reference.archived,
+      }))
     )
       return;
     this.pending.set(
@@ -349,7 +367,13 @@ export class SizeLibraryComponent {
     if (
       this.saving() ||
       ((this.pending() || this.form.dirty) &&
-        !globalThis.confirm('Antwortstatus neu laden und lokale Eingaben verwerfen?'))
+        !(await this.confirmAction({
+          titel: 'Antwortstatus neu laden und lokale Eingaben verwerfen?',
+          text: '',
+          bestaetigenText: 'Antwortstatus neu laden',
+          keepEditingPrimary: true,
+          gefahr: true,
+        })))
     )
       return;
     this.clear();

@@ -11,20 +11,35 @@ import {
   input,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { LucideArrowRight, LucideExternalLink, LucideRefreshCw } from '@lucide/angular';
-import { ActionStatusIndicatorComponent } from '../../../../shared/components/action-status-indicator/action-status-indicator.component';
+import {
+  LucideArrowRight,
+  LucideExternalLink,
+  LucideLock,
+  LucideMonitor,
+  LucideRefreshCw,
+} from '@lucide/angular';
+import { ActionStatusIndicatorComponent } from '../action-status-indicator/action-status-indicator.component';
 import { MarketplaceSyncProgressComponent } from '../marketplace-sync-progress/marketplace-sync-progress.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
+import {
+  createMarketplaceRegistrationForm,
+  MarketplaceRegistrationFormComponent,
+} from './marketplace-registration-form.component';
 import { MarketplaceBrowserTestStore } from '../../services/marketplace-browser-test.store';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
-import type { BrowserDragPoint } from '../../services/marketplace-browser-test-api.service';
+import type {
+  BrowserDragPoint,
+  BrowserSessionTarget,
+} from '../../services/marketplace-browser-test-api.service';
 
+import { SegmentedChoiceComponent } from '../../../../shared/components/segmented-choice/segmented-choice.component';
 interface BrowserPointerGesture {
   sessionId: string;
   pointerId: number;
@@ -41,6 +56,7 @@ interface BrowserPointerGesture {
 @Component({
   selector: 'app-marketplace-browser-test',
   imports: [
+    SegmentedChoiceComponent,
     NgTemplateOutlet,
     ActionStatusIndicatorComponent,
     MarketplaceSyncProgressComponent,
@@ -48,6 +64,7 @@ interface BrowserPointerGesture {
     CardComponent,
     NoticeBannerComponent,
     TextFieldComponent,
+    MarketplaceRegistrationFormComponent,
     ReactiveFormsModule,
   ],
   providers: [MarketplaceBrowserTestStore],
@@ -57,6 +74,7 @@ interface BrowserPointerGesture {
 })
 export class MarketplaceBrowserTestComponent {
   private credentialsConnectionId: string | undefined;
+  private pageStartedFor: string | undefined;
   private pointerGesture: BrowserPointerGesture | null = null;
   private focusedInteractionSessionId: string | null = null;
   private readonly browserPreview = viewChild<ElementRef<HTMLElement>>('browserPreview');
@@ -68,12 +86,41 @@ export class MarketplaceBrowserTestComponent {
   readonly reconnectOnOpen = input(false);
   readonly pendingAccountName = input<string | null>(null);
   readonly cloudSetupId = input<string | null>(null);
-  readonly newCloudAccount = input(false);
+  readonly completeCloudAutomatically = input(false);
+  readonly accountPage = input<BrowserSessionTarget | null>(null);
+  readonly pageLabels = computed(() => {
+    switch (this.accountPage()) {
+      case 'wallet_payout':
+        return {
+          open: 'Auszahlseite öffnen',
+          loading: 'Auszahlseite wird geöffnet …',
+          frame: 'Aktuelles Browserbild der Vinted-Auszahlung',
+          input: 'den Betrag',
+          close: 'Auszahlung schließen',
+        };
+      case 'username_change':
+        return {
+          open: 'Namensänderung öffnen',
+          loading: 'Vinteds Namensdialog wird geöffnet …',
+          frame: 'Aktuelles Browserbild der Vinted-Namensänderung',
+          input: 'den neuen Benutzernamen',
+          close: 'Namensdialog schließen',
+        };
+      default:
+        return null;
+    }
+  });
+  /** Zeigt statt der Anmeldung die Registrierung eines neuen Vinted-Kontos. */
+  readonly registration = input(false);
   readonly connectionCreated = output<string>();
+  readonly cloudSetupSynced = output<string>();
+  readonly accountPageFinished = output<void>();
   readonly activeTab = signal<'credentials' | 'browser'>('credentials');
   readonly loginIcon = LucideArrowRight;
   readonly browserIcon = LucideExternalLink;
   readonly reconnectIcon = LucideRefreshCw;
+  readonly credentialsIcon = LucideLock;
+  readonly monitorIcon = LucideMonitor;
   readonly previewActive = output<boolean>();
   readonly isPreviewActive = computed(
     () =>
@@ -81,6 +128,7 @@ export class MarketplaceBrowserTestComponent {
       Boolean(
         this.store.session()?.frameUrl ||
         this.store.manualLogin() ||
+        this.store.accountPage() ||
         this.store.interactionRequired(),
       ),
   );
@@ -104,7 +152,21 @@ export class MarketplaceBrowserTestComponent {
     validators: [Validators.required, Validators.pattern(/^[0-9]{4,8}$/)],
   });
   readonly codeForm = new FormGroup({ code: this.code });
+  readonly registrationSubmitted = signal(false);
+  readonly registrationForm = createMarketplaceRegistrationForm();
   readonly manualTextInput = new FormControl('', { nonNullable: true });
+  readonly registrationCodeForm = new FormGroup({
+    code: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.pattern(/^\s*[0-9]{4,8}\s*$/)],
+    }),
+  });
+  readonly registrationPhoneForm = new FormGroup({
+    phoneNumber: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.pattern(/^[0-9+()\s/-]{5,20}$/)],
+    }),
+  });
   readonly loginForm = new FormGroup({
     username: new FormControl('', {
       nonNullable: true,
@@ -120,12 +182,15 @@ export class MarketplaceBrowserTestComponent {
     effect(() => {
       this.previewActive.emit(this.isPreviewActive());
     });
-    effect(() => this.store.configureCloudSetup(this.cloudSetupId(), this.newCloudAccount()));
+    effect(() =>
+      this.store.configureCloudSetup(this.cloudSetupId(), this.completeCloudAutomatically()),
+    );
     void this.store.checkAvailability();
     const interval = setInterval(() => {
       // Eine sichtbare Browseransicht bleibt für manuelle Eingaben frei.
       if (
         document.visibilityState === 'visible' &&
+        !this.accountPage() &&
         !this.store.manualLogin() &&
         !this.pointerGesture &&
         (!this.store.session()?.frameUrl || this.store.interactionRequired())
@@ -140,8 +205,11 @@ export class MarketplaceBrowserTestComponent {
       clearInterval(interval);
       this.resetPointer();
       this.loginForm.reset();
+      this.registrationForm.reset();
       this.code.reset();
       this.manualTextInput.reset();
+      this.registrationCodeForm.reset();
+      this.registrationPhoneForm.reset();
     });
     effect(() => {
       const connectionId = this.store.connection()?.connectionId;
@@ -149,11 +217,36 @@ export class MarketplaceBrowserTestComponent {
       this.credentialsConnectionId = connectionId;
       this.activeTab.set('credentials');
       this.loginForm.reset();
+      this.registrationForm.reset();
+      this.registrationSubmitted.set(false);
       this.code.reset();
       this.manualTextInput.reset();
+      this.registrationCodeForm.reset();
+      this.registrationPhoneForm.reset();
       this.reconnectRequested.set(
         this.reconnectOnOpen() && this.store.connection()?.status === 'connected',
       );
+    });
+    effect(() => {
+      const connection = this.store.connection();
+      const page = this.accountPage();
+      const key =
+        connection && page
+          ? [connection.workspaceId, connection.connectionId, page].join(':')
+          : null;
+      if (
+        !key ||
+        !page ||
+        !connection ||
+        this.pageStartedFor === key ||
+        connection.status !== 'connected' ||
+        !this.store.availabilityChecked() ||
+        this.store.readOnly() ||
+        !this.store.canStart()
+      )
+        return;
+      this.pageStartedFor = key;
+      untracked(() => void this.store.startAccountPage(page));
     });
     effect(() => {
       const sessionId = this.store.session()?.id;
@@ -198,11 +291,52 @@ export class MarketplaceBrowserTestComponent {
     }
   }
 
+  async register(): Promise<void> {
+    this.registrationSubmitted.set(true);
+    if (this.registrationForm.invalid || !this.canSubmitLogin()) return;
+    const { username, email, password } = this.registrationForm.getRawValue();
+    const details = {
+      username: username.trim(),
+      email: email.trim(),
+      password,
+      termsAccepted: true as const,
+    };
+    this.submitting.set(true);
+    try {
+      const pendingName = this.pendingAccountName();
+      if (pendingName) {
+        const connectionId = await this.accounts.createConnection(pendingName);
+        if (!connectionId) return;
+        if (this.accounts.selectedConnection()?.connectionId !== connectionId) return;
+        this.connectionCreated.emit(connectionId);
+      }
+      this.registrationForm.reset();
+      this.registrationSubmitted.set(false);
+      await this.store.register(details);
+    } finally {
+      this.submitting.set(false);
+      details.password = '';
+    }
+  }
+
   async verifyCode(): Promise<void> {
     if (this.code.invalid || !this.store.awaitingVerification()) return;
     const code = this.code.value;
     this.code.reset();
     await this.store.verifyCode(code);
+  }
+
+  closeSynchronization(): void {
+    const setupId = this.cloudSetupId();
+    const finished =
+      this.completeCloudAutomatically() &&
+      this.store.synchronizationOpen() &&
+      this.store.cloudCompleted() &&
+      !this.store.error() &&
+      !this.accounts.mutationError() &&
+      this.accounts.syncProgress()?.state === 'succeeded';
+    this.store.closeSynchronization();
+    if (finished && setupId) this.cloudSetupSynced.emit(setupId);
   }
 
   private finishReauthentication(): void {
@@ -240,7 +374,8 @@ export class MarketplaceBrowserTestComponent {
     )
       return;
     const rectangle = target.getBoundingClientRect();
-    if (rectangle.width <= 0 || rectangle.height <= 0) return;
+    const start = this.pointerCoordinates(event, rectangle);
+    if (!start) return;
     event.preventDefault();
     target.focus({ preventScroll: true });
     target.setPointerCapture(event.pointerId);
@@ -254,10 +389,10 @@ export class MarketplaceBrowserTestComponent {
       startY: event.clientY,
       hasMoved: false,
       sampleIntervalMs: 32,
-      points: [{ ...this.pointerCoordinates(event, rectangle), elapsedMs: 0 }],
+      points: [{ ...start, elapsedMs: 0 }],
     };
     this.pointerMessage.set(null);
-    this.pointerPosition.set(this.pointerCoordinates(event, rectangle));
+    this.pointerPosition.set(start);
   }
 
   movePointer(event: PointerEvent): void {
@@ -296,6 +431,23 @@ export class MarketplaceBrowserTestComponent {
       this.resetPointer();
       return null;
     }
+    // Pointer Capture liefert auch Bewegungen außerhalb des Bildes. Sie dürfen
+    // selbst zwischen zwei Messpunkten nie als Eingabe am Bildschirmrand ankommen.
+    const current = gesture.target.getBoundingClientRect();
+    const original = gesture.rectangle;
+    const coordinates = this.pointerCoordinates(event, current);
+    if (
+      !coordinates ||
+      current.left !== original.left ||
+      current.top !== original.top ||
+      current.width !== original.width ||
+      current.height !== original.height ||
+      event.getCoalescedEvents?.().some((point) => !this.pointerCoordinates(point, current))
+    ) {
+      this.resetPointer();
+      this.pointerMessage.set('Bewegung abgebrochen. Ziehe bitte innerhalb des Browserbilds.');
+      return null;
+    }
     const elapsedMs = Math.floor(event.timeStamp - gesture.startedAt);
     if (elapsedMs > 15_000 || elapsedMs < 0) {
       this.resetPointer();
@@ -306,7 +458,6 @@ export class MarketplaceBrowserTestComponent {
     }
     gesture.hasMoved ||=
       Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) >= 3;
-    const coordinates = this.pointerCoordinates(event, gesture.rectangle);
     this.pointerPosition.set(coordinates);
     const previous = gesture.points.at(-1);
     if (isFinal && previous && elapsedMs === previous.elapsedMs && gesture.points.length > 1)
@@ -326,13 +477,13 @@ export class MarketplaceBrowserTestComponent {
     return gesture;
   }
 
-  private pointerCoordinates(event: PointerEvent, rectangle: DOMRect): { x: number; y: number } {
+  private pointerCoordinates(event: PointerEvent, rectangle: DOMRect) {
+    const x = (event.clientX - rectangle.left) / rectangle.width;
+    const y = (event.clientY - rectangle.top) / rectangle.height;
+    if (!(x >= 0 && x < 1 && y >= 0 && y < 1)) return null;
     const normalize = (coordinate: number) =>
-      Math.max(0, Math.min(0.999999, Math.round(coordinate * 1_000_000) / 1_000_000));
-    return {
-      x: normalize((event.clientX - rectangle.left) / rectangle.width),
-      y: normalize((event.clientY - rectangle.top) / rectangle.height),
-    };
+      Math.min(0.999999, Math.round(coordinate * 1_000_000) / 1_000_000);
+    return { x: normalize(x), y: normalize(y) };
   }
 
   private resetPointer(): void {
@@ -354,6 +505,24 @@ export class MarketplaceBrowserTestComponent {
     void this.store.input({ kind: 'press', key });
   }
 
+  async finishAccountPage(): Promise<void> {
+    if (await this.store.finishAccountPage()) this.accountPageFinished.emit();
+  }
+
+  async sendRegistrationCode(): Promise<void> {
+    if (this.registrationCodeForm.invalid) return;
+    const code = this.registrationCodeForm.controls.code.value.trim();
+    if (await this.store.submitRegistrationStep('code', code)) this.registrationCodeForm.reset();
+  }
+
+  async sendRegistrationPhoneNumber(): Promise<void> {
+    if (this.registrationPhoneForm.invalid) return;
+    const phoneNumber = nationalPhoneNumber(this.registrationPhoneForm.controls.phoneNumber.value);
+    if (!phoneNumber) return;
+    if (await this.store.submitRegistrationStep('phone_number', phoneNumber))
+      this.registrationPhoneForm.reset();
+  }
+
   async openManualBrowser(): Promise<void> {
     this.activeTab.set('browser');
     this.loginForm.reset();
@@ -361,4 +530,17 @@ export class MarketplaceBrowserTestComponent {
     this.manualTextInput.reset();
     await this.store.startManualLogin();
   }
+}
+
+/**
+ * Vinted wählt die deutsche Vorwahl selbst und erwartet im Feld nur die Ziffern danach.
+ * Eine eingegebene +49/0049 oder die führende 0 der Inlandsnummer fällt deshalb weg.
+ */
+export function nationalPhoneNumber(value: string): string | null {
+  const digits = value
+    .trim()
+    .replace(/^(\+|00)49/, '')
+    .replace(/\D/g, '')
+    .replace(/^0/, '');
+  return /^[0-9]{5,15}$/.test(digits) ? digits : null;
 }

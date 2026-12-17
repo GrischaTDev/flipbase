@@ -1,6 +1,15 @@
+import { isMessagingId } from './vinted-inbox-events.ts';
+import { randomUUID } from 'node:crypto';
 import { parseVintedTransferSource } from '../../../supabase/functions/_shared/kleinanzeigen-listing-validation.mts';
+import { isVintedWalletBalance } from './vinted-wallet-balance.ts';
 import { parseVintedSellingTree } from '../../../supabase/functions/_shared/vinted-selling-tree.mjs';
 import { parseVintedListingDeleteResult } from './vinted-browser-listing-delete.ts';
+import {
+  parseVintedListingSaveDiagnostic,
+  type VintedListingSaveDiagnostic,
+} from './vinted-browser-listing-save.ts';
+import type { VintedListingPriceUnconfirmedReason } from './vinted-browser-listing-price.ts';
+import { parseVintedWriteRequestShapes } from './vinted-write-request-shape.ts';
 import {
   isMarketplaceInboxNotificationKind,
   marketplaceInboxEventMaxBytes,
@@ -13,6 +22,18 @@ import {
   isVintedNegotiationEvent,
 } from './vinted-negotiation-contracts.ts';
 import type { BrowserInfo, BrowserDragPoint } from './gologin-cloud-browser.ts';
+import type { MarketplaceSyncStageProgress } from './supabase-marketplace-operation-store.ts';
+
+import {
+  writeVintedLoginDiagnostic,
+  type VintedLoginDiagnosticContext,
+  type VintedLoginDiagnosticSink,
+} from './vinted-browser-login.ts';
+import {
+  parseVintedLoginDiagnostic,
+  parseVintedLoginDiagnosticContext,
+  vintedLoginDiagnosticLimit,
+} from './vinted-login-diagnostics.ts';
 import { beforeVintedWrite } from './vinted-write-authorization.ts';
 import { parseVintedListingCatalogRead } from './vinted-listing-catalog.ts';
 import {
@@ -31,6 +52,7 @@ import {
 import {
   createVintedListingPhotoSender,
   receiveVintedListingPhoto,
+  type ListingPhotoAsset,
 } from './vinted-listing-photo-transfer.ts';
 import { isValidVintedMessageCommand } from './vinted-browser-messages.ts';
 import {
@@ -48,6 +70,8 @@ import type {
 import {
   VintedImportReadError,
   VintedImportRequestError,
+  isVintedAccountBanState,
+  isVintedSourceReadFailure,
   type VintedAccountImport,
 } from './vinted-account-import.ts';
 import {
@@ -57,7 +81,14 @@ import {
   VintedVerificationRequiredError,
 } from './vinted-browser-reader.ts';
 import { parseVintedListingPhotoArrangement } from './vinted-browser-listing-photo-order.ts';
-import { parseVintedShippingLabelResult } from './vinted-shipping-label-contracts.ts';
+import {
+  isVintedRegistrationStep,
+  isVintedRegistrationStepValue,
+} from './vinted-browser-registration-steps.ts';
+import {
+  parseVintedShippingCarrier,
+  parseVintedShippingLabelResult,
+} from './vinted-shipping-label-contracts.ts';
 
 import {
   parseVintedPublicationAge,
@@ -65,6 +96,13 @@ import {
   type VintedPublicationVersion,
 } from './vinted-publication-age.ts';
 
+import { vintedPublicationCacheLimit } from './vinted-publication-import-limits.ts';
+
+type BrowserImportStage = 'profile' | 'publications' | 'conversations' | 'sales';
+type BrowserImportStageCallback = (
+  stage: BrowserImportStage,
+  progress?: MarketplaceSyncStageProgress,
+) => Promise<void>;
 export const browserCommandLimit = 8 * 1024 * 1024;
 export type BrowserActionName = Exclude<keyof BrowserInfo, 'version'>;
 export interface BrowserAction {
@@ -77,13 +115,20 @@ export type BrowserActionEvent =
   | { kind: 'before_write'; sequence: number }
   | { kind: 'offer_price'; sequence: number; original: number; offered: number }
   | { kind: 'listing_begin'; sequence: number }
-  | { kind: 'listing_photo'; sequence: number; imageId: string; offset: number }
+  | {
+      kind: 'listing_photo';
+      sequence: number;
+      imageId: string;
+      offset: number;
+      asset?: ListingPhotoAsset;
+    }
   | {
       kind: 'stage';
       sequence: number;
-      stage: 'profile' | 'publications' | 'conversations' | 'sales';
+      stage: BrowserImportStage;
+      progress?: MarketplaceSyncStageProgress;
     }
-  | { kind: 'result'; value: unknown }
+  | { kind: 'result'; value: unknown; saveDiagnostic?: VintedListingSaveDiagnostic }
   | {
       kind: 'error';
       code: string;
@@ -205,13 +250,19 @@ export async function executeBrowserAction(
   browser: BrowserInfo,
   input: unknown,
   authorize: () => Promise<void>,
-  onStage: (stage: 'profile' | 'publications' | 'conversations' | 'sales') => Promise<void>,
+  onStage: BrowserImportStageCallback,
   confirmPrice: (original: number, offered: number) => Promise<boolean> = async () => false,
   listing?: {
     beforeWrite: () => Promise<void>;
-    readPhotoChunk: (imageId: string, offset: number) => Promise<unknown>;
+    readPhotoChunk: (
+      imageId: string,
+      offset: number,
+      asset?: ListingPhotoAsset,
+    ) => Promise<unknown>;
+    onSaveUnconfirmed?: (diagnostic: VintedListingSaveDiagnostic) => void;
   },
   beforeWrite?: () => Promise<void>,
+  onLoginDiagnostic?: VintedLoginDiagnosticSink,
 ): Promise<unknown> {
   if (beforeWrite) Object.assign(authorize, { beforeWrite });
   const action = commandRecord(input);
@@ -223,6 +274,8 @@ export async function executeBrowserAction(
   const argumentsList = action.arguments;
   const counts: Record<string, number[]> = {
     initialize: [0],
+    openWalletPayout: [0],
+    openUsernameChange: [1],
     capture: [0],
     click: [2],
     drag: [1],
@@ -230,15 +283,18 @@ export async function executeBrowserAction(
     press: [1],
     identify: [0],
     importAccount: [2, 3, 4],
-    login: [1],
+    login: [1, 2],
+    register: [1],
     verify: [1],
+    registrationStep: [2],
     readListingEdit: [2],
     readListingPresence: [2],
     readListingCategory: [3, 4],
     readListingContent: [2],
-    readSoldListingSource: [2],
+    readSoldListingSource: [2, 3],
     deleteListing: [2],
     updateListingContent: [4, 5],
+    updateListingPhotos: [4],
     updateListing: [3],
     updateListingPrice: [4],
     readProfileAbout: [1],
@@ -300,7 +356,12 @@ export async function executeBrowserAction(
       const accountId = identifier(argumentsList[0]),
         externalId = identifier(argumentsList[1]);
       const source = parseVintedTransferSource(
-        await required(browser.readSoldListingSource)(accountId, externalId, authorize),
+        await required(browser.readSoldListingSource)(
+          accountId,
+          externalId,
+          authorize,
+          argumentsList.length === 3 ? identifier(argumentsList[2]) : undefined,
+        ),
         accountId,
         externalId,
       );
@@ -336,6 +397,14 @@ export async function executeBrowserAction(
           ? parseVintedListingPhotoArrangement(argumentsList[4])
           : undefined,
       );
+    case 'updateListingPhotos':
+      return required(browser.updateListingPhotos)(
+        identifier(argumentsList[0]),
+        identifier(argumentsList[1]),
+        parseVintedListingEditContent(argumentsList[2]),
+        parseVintedListingPhotoArrangement(argumentsList[3]),
+        authorize,
+      );
     case 'submitListing': {
       if (!listing) throw new Error('Inseratübergabe fehlt');
       const snapshotInput = commandRecord(argumentsList[2]);
@@ -369,9 +438,10 @@ export async function executeBrowserAction(
         (id) => {
           const original = snapshot.images.find((image) => image.id === id);
           if (!original) return Promise.reject(new Error('Originalfoto nicht aufgenommen'));
-          return receiveVintedListingPhoto(original, listing.readPhotoChunk);
+          return receiveVintedListingPhoto(original, listing.readPhotoChunk, snapshot.photoOptions);
         },
         parents as number[],
+        listing.onSaveUnconfirmed,
       );
     }
     case 'sendNegotiation': {
@@ -383,7 +453,7 @@ export async function executeBrowserAction(
         (sourceOffer !== null && !isVintedNegotiationOffer(sourceOffer)) ||
         (confirmedOffer !== null && !isConfirmedNegotiationOffer(confirmedOffer)) ||
         (sourceOffer && confirmedOffer) ||
-        (command.kind === 'offer' && (sourceOffer || confirmedOffer)) ||
+        (command.kind !== 'message' && (sourceOffer || confirmedOffer)) ||
         (confirmedOffer &&
           command.externalConversationId !== confirmedOffer.command.externalConversationId)
       )
@@ -461,6 +531,12 @@ export async function executeBrowserAction(
     case 'initialize':
       await required(browser.initialize)();
       return null;
+    case 'openUsernameChange':
+      await required(browser.openUsernameChange)(identifier(argumentsList[0]));
+      return null;
+    case 'openWalletPayout':
+      await required(browser.openWalletPayout)();
+      return null;
     case 'capture':
       return Buffer.from(await required(browser.capture)()).toString('base64');
     case 'click': {
@@ -516,13 +592,48 @@ export async function executeBrowserAction(
       const credentials = commandRecord(argumentsList[0]);
       if (Object.keys(credentials).some((key) => !['username', 'password'].includes(key)))
         throw new Error('Ungültige Anmeldung');
+      const diagnosticContext = parseVintedLoginDiagnosticContext(argumentsList[1]);
       return required(browser.login)(
         { username: text(credentials.username, 1024), password: text(credentials.password, 1024) },
+        authorize,
+        diagnosticContext,
+        diagnosticContext && onLoginDiagnostic
+          ? (event) => {
+              const diagnostic = parseVintedLoginDiagnostic(event);
+              if (diagnostic?.attemptId === diagnosticContext.attemptId)
+                writeVintedLoginDiagnostic(diagnostic, onLoginDiagnostic);
+            }
+          : undefined,
+      );
+    }
+    case 'register': {
+      const details = commandRecord(argumentsList[0]);
+      if (
+        Object.keys(details).some(
+          (key) => !['username', 'email', 'password', 'termsAccepted'].includes(key),
+        ) ||
+        details.termsAccepted !== true
+      )
+        throw new Error('Ungültige Registrierung');
+      return required(browser.register)(
+        {
+          username: text(details.username, 1024),
+          email: text(details.email, 1024),
+          password: text(details.password, 1024),
+          termsAccepted: true,
+        },
         authorize,
       );
     }
     case 'verify':
       return required(browser.verify)(text(argumentsList[0], 8), authorize);
+    case 'registrationStep': {
+      const step = argumentsList[0];
+      const value = text(argumentsList[1], 16);
+      if (!isVintedRegistrationStep(step) || !isVintedRegistrationStepValue(step, value))
+        throw new Error('Ungültiger Registrierungsschritt');
+      return required(browser.registrationStep)(step, value, authorize);
+    }
     case 'readListingEdit':
       return required(browser.readListingEdit)(
         identifier(argumentsList[0]),
@@ -590,6 +701,7 @@ export async function executeBrowserAction(
                 'externalId',
                 'sourceUpdatedAt',
                 'detailCheckedAt',
+                'messagingId',
                 'detailAttemptedAt',
                 'text',
                 'occurredAt',
@@ -602,6 +714,7 @@ export async function executeBrowserAction(
                 'saleTrackingVersion',
                 'saleTransactionId',
                 'saleSellerId',
+                'shippingCarrier',
               ].includes(key),
           )
         )
@@ -609,10 +722,16 @@ export async function executeBrowserAction(
         if (
           version.saleTrackingVersion !== undefined &&
           version.saleTrackingVersion !== 1 &&
-          version.saleTrackingVersion !== 2
+          version.saleTrackingVersion !== 2 &&
+          version.saleTrackingVersion !== 3
         )
           throw new Error('Ungültiger Verkaufsprüfstand');
+        const shippingCarrier = parseVintedShippingCarrier(version.shippingCarrier);
+        if (version.shippingCarrier !== undefined && !shippingCarrier)
+          throw new Error('Ungültiger gespeicherter Versanddienst');
         const detailAttemptedAt = version.detailAttemptedAt;
+        if (version.messagingId !== undefined && !isMessagingId(version.messagingId))
+          throw new Error('Ungültige Gesprächszuordnung');
         if (
           detailAttemptedAt !== undefined &&
           detailAttemptedAt !== null &&
@@ -622,9 +741,13 @@ export async function executeBrowserAction(
         )
           throw new Error('Ungültiger Gesprächscache');
         return {
+          ...(shippingCarrier ? { shippingCarrier } : {}),
           ...(detailAttemptedAt === undefined ? {} : { detailAttemptedAt }),
-          ...(version.saleTrackingVersion === 1 || version.saleTrackingVersion === 2
-            ? { saleTrackingVersion: version.saleTrackingVersion as 1 | 2 }
+          ...(isMessagingId(version.messagingId) ? { messagingId: version.messagingId } : {}),
+          ...(version.saleTrackingVersion === 1 ||
+          version.saleTrackingVersion === 2 ||
+          version.saleTrackingVersion === 3
+            ? { saleTrackingVersion: version.saleTrackingVersion as 1 | 2 | 3 }
             : {}),
           ...(version.saleTransactionId !== undefined
             ? { saleTransactionId: identifier(version.saleTransactionId) }
@@ -666,7 +789,7 @@ export async function executeBrowserAction(
       if (target && Object.keys(target).some((key) => !['accountId', 'externalId'].includes(key)))
         throw new Error('Ungültiger Gesprächsauftrag');
       const publications = argumentsList[2] ?? [];
-      if (!Array.isArray(publications) || publications.length > 1000)
+      if (!Array.isArray(publications) || publications.length > vintedPublicationCacheLimit)
         throw new Error('Ungültiger Inseratcache');
       const publicationVersions = publications.map((raw): VintedPublicationVersion => {
         const version = commandRecord(raw);
@@ -682,6 +805,7 @@ export async function executeBrowserAction(
                 'checkedAt',
                 'description',
                 'descriptionReadAt',
+                'descriptionAttemptedAt',
                 'descriptionSourceUpdatedAt',
                 'listingContent',
                 'listingDetailsReadAt',
@@ -721,6 +845,9 @@ export async function executeBrowserAction(
           publicationAge,
           checkedAt: timestamp(version.checkedAt),
           ...(description !== undefined ? { description } : {}),
+          ...(version.descriptionAttemptedAt !== undefined
+            ? { descriptionAttemptedAt: timestamp(version.descriptionAttemptedAt) }
+            : {}),
           ...(version.descriptionReadAt !== undefined
             ? { descriptionReadAt: timestamp(version.descriptionReadAt) }
             : {}),
@@ -875,15 +1002,31 @@ export interface BrowserCommandTransport {
 }
 
 export function isolatedBrowserActions(transport: BrowserCommandTransport): BrowserInfo {
+  async function cancel(id: string, requireConfirmation: boolean): Promise<void> {
+    try {
+      const result = commandRecord(await transport.request({ action: 'cancel', id }));
+      if (requireConfirmation && (Object.keys(result).length !== 1 || result.cancelled !== true))
+        throw new Error('Browserabbruch nicht bestätigt');
+    } catch {
+      // Ein offener Befehl darf nach Transportverlust oder mit einem alten Controllervertrag
+      // nicht als beendet gelten. Ein schon erhaltenes Endergebnis bleibt dagegen erhalten.
+      if (requireConfirmation) throw new Error('Browserabbruch nicht bestätigt');
+    }
+  }
   async function run(
     name: BrowserActionName,
     argumentsList: unknown[],
     authorize: () => Promise<void> = async () => undefined,
-    onStage?: (stage: 'profile' | 'publications' | 'conversations' | 'sales') => Promise<void>,
+    onStage?: BrowserImportStageCallback,
     confirmPrice?: (original: number, offered: number) => Promise<boolean>,
     listing?: {
       beforeWrite: () => Promise<void>;
-      photoChunk: (imageId: string, offset: number) => Promise<unknown>;
+      photoChunk: (imageId: string, offset: number, asset?: ListingPhotoAsset) => Promise<unknown>;
+      onSaveUnconfirmed?: (diagnostic: VintedListingSaveDiagnostic) => void;
+    },
+    login?: {
+      context: VintedLoginDiagnosticContext;
+      onDiagnostic?: VintedLoginDiagnosticSink;
     },
   ): Promise<unknown> {
     await authorize();
@@ -894,6 +1037,7 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
     if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error('Ungültiger Browserauftrag');
     let sequence = 0;
     let payload: unknown;
+    let terminalReceived = false;
     const deadline = Date.now() + 12 * 60_000;
     try {
       while (Date.now() < deadline) {
@@ -905,6 +1049,20 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
             ...(payload === undefined ? {} : { payload }),
           }),
         );
+        terminalReceived = event.kind === 'result' || event.kind === 'error';
+        // Auch vor einer entzogenen Freigabe den bereits begonnenen Versuch übernehmen.
+        if (
+          name === 'login' &&
+          login &&
+          Array.isArray(event.loginDiagnostics) &&
+          event.loginDiagnostics.length <= vintedLoginDiagnosticLimit
+        ) {
+          for (const input of event.loginDiagnostics) {
+            const diagnostic = parseVintedLoginDiagnostic(input);
+            if (diagnostic?.attemptId === login.context.attemptId)
+              writeVintedLoginDiagnostic(diagnostic, login.onDiagnostic);
+          }
+        }
         payload = undefined;
         if (event.kind === 'wait') {
           await authorize();
@@ -928,16 +1086,18 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
             await listing.beforeWrite();
           }
           if (event.kind === 'listing_photo') {
+            const asset = event.asset;
             if (
               name !== 'submitListing' ||
               !listing ||
-              Object.keys(event).length !== 4 ||
+              Object.keys(event).length !== (asset === undefined ? 4 : 5) ||
+              (asset !== undefined && asset !== 'mask' && asset !== 'replacement') ||
               typeof event.imageId !== 'string' ||
               !Number.isSafeInteger(event.offset) ||
               Number(event.offset) < 0
             )
               throw new Error('Originalfotoanfrage ungültig');
-            payload = await listing.photoChunk(event.imageId, Number(event.offset));
+            payload = await listing.photoChunk(event.imageId, Number(event.offset), asset);
           }
           if (event.kind === 'offer_price') {
             if (
@@ -954,14 +1114,47 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
               throw new Error('Preisangebot nicht bestätigt');
           }
           if (event.kind === 'stage') {
-            const stage = ['profile', 'publications', 'conversations', 'sales'].find(
-              (stage) => stage === event.stage,
-            );
+            const stages = ['profile', 'publications', 'conversations', 'sales'] as const;
+            const stage = stages.find((stage) => stage === event.stage);
             if (!stage) throw new Error('Ungültiger Abrufschritt');
-            await onStage?.(stage as 'profile' | 'publications' | 'conversations' | 'sales');
+            const value = event.progress;
+            const progress =
+              value &&
+              typeof value === 'object' &&
+              'current' in value &&
+              typeof value.current === 'number' &&
+              Number.isSafeInteger(value.current) &&
+              value.current >= 0
+                ? {
+                    current: value.current,
+                    total:
+                      'total' in value &&
+                      typeof value.total === 'number' &&
+                      Number.isSafeInteger(value.total) &&
+                      value.total >= value.current
+                        ? value.total
+                        : null,
+                  }
+                : undefined;
+            await onStage?.(stage, progress);
           }
           sequence += 1;
           continue;
+        }
+        if (
+          event.kind === 'result' &&
+          name === 'submitListing' &&
+          event.saveDiagnostic !== undefined
+        ) {
+          // Nur die festen Diagnosefelder übernehmen; ein ungültiger Wert ändert das Ergebnis nicht.
+          const diagnostic = parseVintedListingSaveDiagnostic(event.saveDiagnostic);
+          if (diagnostic) {
+            try {
+              listing?.onSaveUnconfirmed?.(diagnostic);
+            } catch {
+              // Das Protokoll darf das Inseratergebnis nicht verändern.
+            }
+          }
         }
         // Ein bereits belegtes Ergebnis erteilt keine neue Browserfreigabe.
         if (
@@ -983,7 +1176,7 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
       }
       throw new Error('Browseraktion abgelaufen');
     } finally {
-      await transport.request({ action: 'cancel', id }).catch(() => undefined);
+      await cancel(id, !terminalReceived);
     }
   }
   return {
@@ -996,10 +1189,16 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
       authorize,
       loadPhoto,
       categoryPath,
+      onSaveUnconfirmed,
     ) => {
       let beginReserved = false,
         beginConfirmed = false;
-      const sender = createVintedListingPhotoSender(snapshot.images, loadPhoto, authorize);
+      const sender = createVintedListingPhotoSender(
+        snapshot.images,
+        loadPhoto,
+        authorize,
+        snapshot.photoOptions,
+      );
       try {
         const result = await run(
           'submitListing',
@@ -1015,6 +1214,7 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
               beginConfirmed = true;
             },
             photoChunk: sender.chunk,
+            ...(onSaveUnconfirmed ? { onSaveUnconfirmed } : {}),
           },
         );
         if (
@@ -1068,6 +1268,12 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
     initialize: async () => {
       await run('initialize', []);
     },
+    openUsernameChange: async (accountId) => {
+      await run('openUsernameChange', [accountId]);
+    },
+    openWalletPayout: async () => {
+      await run('openWalletPayout', []);
+    },
     capture: async () => Buffer.from((await run('capture', [])) as string, 'base64'),
     click: async (x, y) => {
       await run('click', [x, y]);
@@ -1104,13 +1310,31 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
         authorize,
         onStage,
       )) as VintedAccountImport,
-    login: async (credentials, authorize) =>
-      (await run('login', [credentials], authorize)) as Awaited<
-        ReturnType<NonNullable<BrowserInfo['login']>>
+    login: async (credentials, authorize, diagnosticContext, onDiagnostic) => {
+      const context =
+        parseVintedLoginDiagnosticContext(diagnosticContext) ??
+        (onDiagnostic ? { attemptId: randomUUID(), elapsedMs: 0 } : undefined);
+      return (await run(
+        'login',
+        context ? [credentials, context] : [credentials],
+        authorize,
+        undefined,
+        undefined,
+        undefined,
+        context ? { context, onDiagnostic } : undefined,
+      )) as Awaited<ReturnType<NonNullable<BrowserInfo['login']>>>;
+    },
+    register: async (details, authorize) =>
+      (await run('register', [details], authorize)) as Awaited<
+        ReturnType<NonNullable<BrowserInfo['register']>>
       >,
     verify: async (code, authorize) =>
       (await run('verify', [code], authorize)) as Awaited<
         ReturnType<NonNullable<BrowserInfo['verify']>>
+      >,
+    registrationStep: async (step, value, authorize) =>
+      (await run('registrationStep', [step, value], authorize)) as Awaited<
+        ReturnType<NonNullable<BrowserInfo['registrationStep']>>
       >,
     readListingEdit: async (itemId, accountId) =>
       (await run('readListingEdit', [itemId, accountId])) as Awaited<
@@ -1125,9 +1349,13 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
         ),
         categoryId,
       ),
-    readSoldListingSource: async (accountId, externalId, authorize) => {
+    readSoldListingSource: async (accountId, externalId, authorize, transactionId) => {
       const source = parseVintedTransferSource(
-        await run('readSoldListingSource', [accountId, externalId], authorize),
+        await run(
+          'readSoldListingSource',
+          [accountId, externalId, ...(transactionId ? [transactionId] : [])],
+          authorize,
+        ),
         accountId,
         externalId,
       );
@@ -1157,6 +1385,12 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
           : [accountId, externalId, base, desired],
         authorize,
       )) as Awaited<ReturnType<NonNullable<BrowserInfo['updateListingContent']>>>,
+    updateListingPhotos: async (accountId, externalId, base, photos, authorize) =>
+      (await run(
+        'updateListingPhotos',
+        [accountId, externalId, base, photos],
+        authorize,
+      )) as Awaited<ReturnType<NonNullable<BrowserInfo['updateListingPhotos']>>>,
     updateListingPrice: async (itemId, accountId, expected, price, authorize) =>
       (await run('updateListingPrice', [itemId, accountId, expected, price], authorize)) as Awaited<
         ReturnType<NonNullable<BrowserInfo['updateListingPrice']>>
@@ -1254,7 +1488,17 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
     }
     return result;
   }
-  if (['initialize', 'click', 'drag', 'type', 'press'].includes(name)) {
+  if (
+    [
+      'initialize',
+      'openWalletPayout',
+      'openUsernameChange',
+      'click',
+      'drag',
+      'type',
+      'press',
+    ].includes(name)
+  ) {
     if (input !== null) throw new Error('Ungültige Browserantwort');
     return null;
   }
@@ -1270,13 +1514,22 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
   if (name === 'updateListingPrice') {
     const result = commandRecord(input);
     if (
-      Object.keys(result).some((key) => !['status', 'fields', 'priceCents'].includes(key)) ||
+      Object.keys(result).some(
+        (key) => !['status', 'fields', 'priceCents', 'reason', 'requestShapes'].includes(key),
+      ) ||
       !['confirmed', 'unconfirmed', 'conflict'].includes(String(result.status))
     )
       throw new Error('Ungültiges Speicherergebnis');
+    if (result.status !== 'unconfirmed' && Object.hasOwn(result, 'reason'))
+      throw new Error('Ungültiger Bestätigungsgrund');
+    const shapes = Object.hasOwn(result, 'requestShapes')
+      ? { requestShapes: parseVintedWriteRequestShapes(result.requestShapes) }
+      : {};
+    if (result.status === 'conflict' && Object.hasOwn(result, 'requestShapes'))
+      throw new Error('Ungültige Messung');
     if (result.status === 'confirmed') {
       if (Object.hasOwn(result, 'priceCents')) throw new Error('Ungültiger Verkaufspreis');
-      return { status: 'confirmed', fields: fields(result.fields) };
+      return { status: 'confirmed', fields: fields(result.fields), ...shapes };
     }
     if (Object.hasOwn(result, 'fields')) throw new Error('Unbestätigte Inseratfelder');
     if (result.status === 'conflict') {
@@ -1291,7 +1544,18 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
       return { status: 'conflict', priceCents: price };
     }
     if (Object.hasOwn(result, 'priceCents')) throw new Error('Unbestätigter Verkaufspreis');
-    return { status: result.status };
+    if (result.reason === undefined) return { status: result.status, ...shapes };
+    if (
+      !['save_click', 'save_rejected', 'item_unreadable', 'price_pending'].includes(
+        String(result.reason),
+      )
+    )
+      throw new Error('Ungültiger Bestätigungsgrund');
+    return {
+      status: result.status,
+      reason: result.reason as VintedListingPriceUnconfirmedReason,
+      ...shapes,
+    };
   }
   if (name === 'readListingEdit') return fields(input);
   if (name === 'readListingCategory') {
@@ -1318,7 +1582,7 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
       identifier(value['externalId']),
     );
   }
-  if (name === 'login' || name === 'verify') {
+  if (name === 'login' || name === 'verify' || name === 'register' || name === 'registrationStep') {
     const result = text(input, 32);
     if (
       ![
@@ -1327,10 +1591,22 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
         'form_unavailable',
         'submission_unconfirmed',
         ...(name === 'login' ? ['verification_required'] : []),
+        ...(name === 'registrationStep' ? ['filled'] : []),
       ].includes(result)
     )
       throw new Error('Ungültiges Anmeldeergebnis');
     return result;
+  }
+  if (name === 'updateListingPhotos') {
+    const result = commandRecord(input);
+    if (result.status === 'confirmed' && Object.keys(result).length === 2)
+      return { status: result.status, content: parseVintedListingEditContent(result.content) };
+    if (
+      Object.keys(result).length === 1 &&
+      (result.status === 'unconfirmed' || result.status === 'conflict')
+    )
+      return { status: result.status };
+    throw new Error('Ungültiges Ergebnis der Fotoänderung');
   }
   if (
     name === 'updateListing' ||
@@ -1369,10 +1645,13 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
           'rejectedSaleIds',
           'sourceRequestCount',
           'browserReadFailures',
+          'sourceReadFailures',
           'inboxEvents',
           'publicationFieldNames',
           'sellingCategories',
           'categoryFields',
+          'wallet',
+          'accountBan',
         ].includes(key),
     ) ||
     !Array.isArray(snapshot.entries) ||
@@ -1380,6 +1659,10 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
   )
     throw new Error('Ungültiger Kontoabruf');
   identity(snapshot.identity);
+  if (snapshot.wallet !== undefined && !isVintedWalletBalance(snapshot.wallet))
+    throw new Error('Ungültiger Kontoabruf');
+  if (snapshot.accountBan !== undefined && !isVintedAccountBanState(snapshot.accountBan))
+    throw new Error('Ungültiger Kontoabruf');
   if (snapshot.inboxEvents !== undefined) {
     const batch = commandRecord(snapshot.inboxEvents);
     if (
@@ -1442,6 +1725,11 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
     if (!Number.isFinite(Date.parse(text(entry.sortAt, 64))))
       throw new Error('Ungültiger Eintragszeitpunkt');
     const body = commandRecord(entry.body);
+    if (
+      body.messagingId !== undefined &&
+      (entry.kind !== 'conversation' || !isMessagingId(body.messagingId))
+    )
+      throw new Error('Ungültige Gesprächszuordnung');
     if (
       body.negotiationOffer !== undefined &&
       (entry.kind !== 'message' ||
@@ -1526,5 +1814,12 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
       ))
   )
     throw new Error('Ungültige Browserdiagnose');
+  if (
+    snapshot.sourceReadFailures !== undefined &&
+    (!Array.isArray(snapshot.sourceReadFailures) ||
+      snapshot.sourceReadFailures.length > 8 ||
+      snapshot.sourceReadFailures.some((failure) => !isVintedSourceReadFailure(failure)))
+  )
+    throw new Error('Ungültige Anbieterdiagnose');
   return snapshot;
 }

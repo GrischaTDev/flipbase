@@ -1,3 +1,4 @@
+import { SaleEntrySummaryComponent } from './sale-entry-summary.component';
 import { SalePlatformsService } from '../../../../core/services/sale-platforms.service';
 import { SALE_PLATFORM_OPTIONS } from '../../../../core/config/sale-platform-options';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
@@ -7,6 +8,7 @@ import { registerLocaleData } from '@angular/common';
 import localeDe from '@angular/common/locales/de';
 import { LOCALE_ID, signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { FormArray, FormControl, FormGroup, Validators } from '@angular/forms';
 import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -27,6 +29,7 @@ import { PurchaseService } from '../../../../core/services/purchase.service';
 import { SyncStatusService } from '../../../../core/services/sync-status.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
+import { MarketplacePlatformIdentityComponent } from '../../../../shared/components/marketplace-platform-identity/marketplace-platform-identity.component';
 import { TableActionButtonComponent } from '../../../../shared/components/table-action-button/table-action-button.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { DatePickerComponent } from '../../../../shared/components/date-picker/date-picker.component';
@@ -40,7 +43,7 @@ import type {
   ExternalSaleEntrySaveResult,
 } from '../../models/external-sale-entry.models';
 
-function saleSourceProviders() {
+function saleSourceProviders(shopEnabled?: boolean) {
   return [
     {
       provide: SalePlatformsService,
@@ -52,7 +55,10 @@ function saleSourceProviders() {
           SALE_PLATFORM_OPTIONS.find((entry) => entry.value === value)?.label ?? value,
       },
     },
-    { provide: WorkspaceService, useValue: { currentWorkspace: signal({ id: 'workspace-1' }) } },
+    {
+      provide: WorkspaceService,
+      useValue: { currentWorkspace: signal({ id: 'workspace-1', shop_enabled: shopEnabled }) },
+    },
     {
       provide: PurchaseService,
       useValue: {
@@ -875,12 +881,16 @@ describe('SaleCreateModalComponent', () => {
 
     function installTestLocalInputBridges(): void {
       bridgeInputMetadata(
+        (SaleEntrySummaryComponent as unknown as { ɵcmp: AngularInputMetadata }).ɵcmp,
+        ['liveMetrics', 'grossRevenue', 'purchaseSummary'],
+      );
+      bridgeInputMetadata(
         (ProductThumbnailComponent as unknown as { ɵcmp: AngularInputMetadata }).ɵcmp,
         ['src'],
       );
       bridgeInputMetadata(
         (SaleCreateModalComponent as unknown as { ɵcmp: AngularInputMetadata }).ɵcmp,
-        ['saleTarget', 'legacyReconciliation', 'sale'],
+        ['saleTarget', 'legacyReconciliation', 'sale', 'draft'],
       );
       bridgeInputMetadata((CardComponent as unknown as { ɵcmp: AngularInputMetadata }).ɵcmp, [
         'title',
@@ -891,9 +901,14 @@ describe('SaleCreateModalComponent', () => {
         'overflowVisible',
       ]);
       bridgeInputMetadata(
+        (MarketplacePlatformIdentityComponent as unknown as { ɵcmp: AngularInputMetadata }).ɵcmp,
+        ['platform', 'iconOnly'],
+      );
+      bridgeInputMetadata(
         (CustomSelectComponent as unknown as { ɵcmp: AngularInputMetadata }).ɵcmp,
         [
           'options',
+          'label',
           'placeholder',
           'size',
           'ariaLabel',
@@ -904,6 +919,10 @@ describe('SaleCreateModalComponent', () => {
         ],
       );
       bridgeInputMetadata((DatePickerComponent as unknown as { ɵcmp: AngularInputMetadata }).ɵcmp, [
+        'id',
+        'label',
+        'ariaLabel',
+        'required',
         'feldId',
       ]);
       bridgeInputMetadata(
@@ -941,6 +960,7 @@ describe('SaleCreateModalComponent', () => {
         (NumberInputComponent as unknown as { ɵcmp: AngularInputMetadata }).ɵcmp,
         [
           'value',
+          'label',
           'placeholder',
           'step',
           'min',
@@ -1020,7 +1040,7 @@ describe('SaleCreateModalComponent', () => {
       }
     });
 
-    async function erstelleGerendertenDialog(platform = 'ebay') {
+    async function erstelleGerendertenDialog(platform = 'ebay', shopEnabled?: boolean) {
       const items = signal<InventoryItem[]>([]);
       const positions = signal<StockPosition[]>([]);
       const salesService = {
@@ -1031,8 +1051,9 @@ describe('SaleCreateModalComponent', () => {
       TestBed.configureTestingModule({
         imports: [SaleCreateModalComponent],
         providers: [
+          provideRouter([]),
           { provide: LOCALE_ID, useValue: 'de' },
-          ...saleSourceProviders(),
+          ...saleSourceProviders(shopEnabled),
           { provide: SalesService, useValue: salesService },
           {
             provide: InventoryService,
@@ -1113,6 +1134,12 @@ describe('SaleCreateModalComponent', () => {
       const host = fixture.nativeElement as HTMLElement;
       expect(component.form.controls.platform.value).toBe('');
       expect(host.querySelector('#sale-platform')?.textContent).toContain('Plattform auswählen');
+      for (const id of ['sale-platform', 'sale-date']) {
+        const labels = host.querySelectorAll<HTMLLabelElement>(`label[for="${id}"]`);
+        expect(labels).toHaveLength(1);
+        expect(labels[0].control).toBe(host.querySelector('#' + id));
+        expect(labels[0].querySelectorAll('[data-required-indicator]')).toHaveLength(1);
+      }
       expect(host.querySelector('#platform-fee')).toBeNull();
       expect(host.querySelector('#shipping-cost')).toBeNull();
 
@@ -1534,6 +1561,125 @@ describe('SaleCreateModalComponent', () => {
         );
         expect(host.textContent).toContain('Der Betrag darf nicht negativ sein.');
       });
+
+      it.each([true, false])(
+        'zeigt beim Vinted-Entwurf mit Shop $0 die passende Bestandszuordnung',
+        async (shopEnabled) => {
+          const { fixture, items, salesService } = await erstelleGerendertenDialog(
+            'vinted',
+            shopEnabled,
+          );
+          const component = fixture.componentInstance;
+          items.set([
+            {
+              id: 'available-item',
+              workspace_id: 'workspace-1',
+              title: 'Vinted-Pullover',
+              condition: 'used',
+              status: 'ready',
+              sale_state: 'no_active_sale',
+              allocated_purchase_cost: 10,
+            },
+          ]);
+          fixture.componentRef.setInput('draft', {
+            id: 'vinted-draft-1',
+            workspaceId: 'workspace-1',
+            title: 'Vinted-Pullover',
+            saleAmount: 25,
+            updatedAt: '2026-11-24',
+            vintedSource: {
+              saleState: 'sold',
+              title: 'Vinted-Originaltitel',
+              listingLink: '/marketplaces/vinted/listings/account-1/listing-1',
+              amount: 25,
+              currency: 'EUR',
+              isBundle: false,
+            },
+            snapshot: {
+              ...component.draftSnapshot(),
+              platform: 'vinted',
+              saleDate: '2026-11-24',
+              externalOrderId: '53621',
+              lines: [
+                {
+                  target: 'free:Vinted-Pullover',
+                  quantity: 1,
+                  unitSalePrice: 25,
+                  purchaseId: null,
+                },
+              ],
+            },
+          });
+          fixture.detectChanges();
+
+          const host = fixture.nativeElement as HTMLElement;
+          const summary = host.querySelector('[data-sale-summary]');
+          const assignment = host.querySelector('[data-sale-purchase-assignment]');
+          const purchaseSummary = () => summary?.querySelector('[data-sale-purchase-summary]');
+          const link = assignment?.querySelector<HTMLButtonElement>(
+            'button[aria-label="Artikel verknüpfen – Vinted-Pullover"]',
+          );
+          expect(assignment).toBeTruthy();
+          expect(summary?.nextElementSibling).toBe(assignment);
+          if (!shopEnabled) {
+            expect(link).toBeNull();
+            expect(assignment?.querySelector('[role="combobox"]')?.getAttribute('aria-label')).toBe(
+              'Einkauf zuordnen',
+            );
+            expect(purchaseSummary()).toBeNull();
+
+            component.setPurchaseReference(component.lines.at(0), 'purchase-1');
+            fixture.detectChanges();
+            expect(purchaseSummary()?.querySelector('dt')?.textContent).toBe('Einkauf');
+            expect(purchaseSummary()?.textContent).toContain('Kosten prüfen');
+
+            component.setPurchaseReference(component.lines.at(0), null);
+            fixture.detectChanges();
+            expect(purchaseSummary()).toBeNull();
+            await component.onSubmit();
+            expect(salesService.recordSale).toHaveBeenCalledWith(
+              expect.objectContaining({
+                lines: [expect.objectContaining({ positionKind: 'free' })],
+              }),
+            );
+            return;
+          }
+
+          expect(purchaseSummary()?.querySelector('dt')?.textContent).toBe('Einkauf');
+          expect(purchaseSummary()?.textContent).toContain('Noch nicht verknüpft');
+          expect(assignment?.querySelector('#sale-stock-assignment-required')?.textContent).toMatch(
+            /Bestandsartikel\s*\*/u,
+          );
+          expect(link?.disabled).toBe(false);
+          expect(assignment?.querySelector('#target-error-0')).toBeNull();
+          await component.onSubmit();
+          fixture.detectChanges();
+          await fixture.whenStable();
+          expect(salesService.recordSale).not.toHaveBeenCalled();
+          expect(document.activeElement).toBe(link);
+          expect(assignment?.querySelector('#target-error-0')?.textContent).toContain(
+            'Bestandsartikel für die Buchung fehlt.',
+          );
+          expect(host.querySelector('[data-sale-line-errors] #target-error-0')).toBeNull();
+
+          link?.click();
+          expect(component.articlePickerLineIndex()).toBe(0);
+          expect(component.articlePickerOpen()).toBe(true);
+          component.onArticlesSelected(component.articlePickerEntries());
+          fixture.detectChanges();
+
+          expect(component.lines.at(0).controls.target.value).toBe('inventory:available-item');
+          expect(component.lines.at(0).controls.unitSalePrice.value).toBe(25);
+          expect(component.liveMetrics().costOfGoods).toBe(10);
+          expect(purchaseSummary()?.textContent).toMatch(/10,00\s*€/u);
+          expect(assignment?.querySelector('#target-error-0')).toBeNull();
+          const source = host.querySelector('[data-vinted-sale-source]');
+          expect(source?.textContent).toContain('Vinted-Originaltitel');
+          expect(source?.querySelector('a')?.getAttribute('href')).toBe(
+            '/marketplaces/vinted/listings/account-1/listing-1',
+          );
+        },
+      );
 
       it('zeigt den fehlenden Verkaufspreis erst nach dem Absenden beim Artikel statt unter dem Preisfeld', async () => {
         const { fixture, items } = await erstelleGerendertenDialog();

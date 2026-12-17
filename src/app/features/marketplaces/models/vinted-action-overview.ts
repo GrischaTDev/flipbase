@@ -1,7 +1,8 @@
+import { actionPreviewImageUrl } from './action-preview-image';
 import type { AccountScope } from './marketplace.models';
 import { MarketplaceResponseError } from './marketplace-response';
 
-export type VintedActionKind = 'accept' | 'decline' | 'counter' | 'message' | 'sync';
+export type VintedActionKind = 'accept' | 'decline' | 'counter' | 'send_offer' | 'message' | 'sync';
 export type VintedActionState =
   'queued' | 'running' | 'succeeded' | 'failed' | 'outcome_unknown' | 'cancelled' | 'skipped';
 export interface VintedAction {
@@ -19,6 +20,7 @@ export interface VintedAction {
   readonly priceCents: number | null;
   readonly currency: string | null;
   readonly textPreview: string | null;
+  readonly imageUrl?: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly errorCode: string | null;
@@ -77,6 +79,7 @@ export function parseVintedActionOverview(
       (kind !== 'accept' &&
         kind !== 'decline' &&
         kind !== 'counter' &&
+        kind !== 'send_offer' &&
         kind !== 'message' &&
         kind !== 'sync') ||
       (source === 'message' && kind !== 'message') ||
@@ -113,6 +116,7 @@ export function parseVintedActionOverview(
       partnerName: nullableString(action['partnerName']),
       itemTitle: nullableString(action['itemTitle']),
       textPreview: nullableString(action['textPreview']),
+      imageUrl: actionPreviewImageUrl(action['imageUrl']),
       createdAt: timestamp(action['createdAt']),
       updatedAt: timestamp(action['updatedAt']),
       errorCode: nullableString(action['errorCode']),
@@ -171,6 +175,13 @@ export function describeVintedAction(action: VintedAction): string {
       'Gegenangebot gesendet',
       'Gegenangebot fehlgeschlagen',
       'Gegenangebot nicht bestätigt',
+    ],
+    send_offer: [
+      'Angebot senden',
+      'Angebot wird gesendet',
+      'Angebot gesendet',
+      'Angebot nicht gesendet',
+      'Angebot nicht bestätigt',
     ],
     message: [
       'Nachricht senden',

@@ -1,0 +1,432 @@
+<section class="grid grid-cols-1 gap-4">
+  <app-page-header title="Schnittstellen" [icon]="icons.plug" appearance="content">
+    <span header-badge class="inline-flex min-w-16">
+      <app-badge tone="success">
+        <span class="mr-1 inline-block size-1.5 rounded-full bg-current"></span>Live
+      </app-badge>
+    </span>
+
+    @if (lastCheckedAt(); as checkedAt) {
+      <span header-actions class="hidden text-xs tabular-nums text-fb-text-secondary sm:inline">
+        Stand {{ checkedAt | date: 'HH:mm:ss' }}
+      </span>
+    }
+
+    <app-button
+      header-actions
+      variant="secondary"
+      [icon]="icons.search"
+      [loading]="scanningBundles()"
+      [disabled]="platform() !== 'vinted'"
+      (clicked)="scanBundles()"
+    >
+      Web-Skripte prüfen
+    </app-button>
+
+    <app-button
+      header-actions
+      variant="primary"
+      [icon]="icons.refresh"
+      [loading]="probingAll()"
+      [disabled]="platformEntries().length === 0"
+      (clicked)="probeAll()"
+    >
+      Alle prüfen
+    </app-button>
+  </app-page-header>
+
+  @if (error(); as message) {
+    <p
+      role="alert"
+      class="rounded-xl border border-fb-critical-border bg-fb-critical-surface px-4 py-2.5 text-body text-fb-critical"
+    >
+      {{ message }}
+    </p>
+  }
+
+  @let stats = summary();
+  <div class="grid gap-3 sm:grid-cols-3">
+    <button
+      type="button"
+      data-shared-ui-exception="card-action"
+      class="linear-kpi cursor-pointer space-y-2 p-4 text-left transition-colors hover:bg-fb-surface-hover"
+      [attr.aria-pressed]="statusFilter() === 'ok'"
+      (click)="toggleKpiFilter('ok')"
+    >
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-medium text-fb-text-muted">Erreichbar &amp; stabil</span>
+        <app-badge tone="success">Stabil</app-badge>
+      </div>
+      <div class="flex items-baseline justify-between gap-2">
+        <p class="text-2xl font-semibold tabular-nums text-fb-text-primary">
+          {{ stats.ok }}
+          <span class="text-sm font-normal text-fb-text-muted">/ {{ stats.total }}</span>
+        </p>
+        @if (stats.averageLatencyMs !== null) {
+          <span class="text-xs tabular-nums text-fb-text-muted">
+            Ø {{ stats.averageLatencyMs }} ms
+          </span>
+        }
+      </div>
+      <div class="h-1 overflow-hidden rounded-full bg-fb-line">
+        <div
+          class="h-full rounded-full bg-fb-success-strong"
+          [style.width.%]="stats.okPercent"
+        ></div>
+      </div>
+    </button>
+
+    <button
+      type="button"
+      data-shared-ui-exception="card-action"
+      class="linear-kpi cursor-pointer space-y-2 p-4 text-left transition-colors hover:bg-fb-surface-hover"
+      [attr.aria-pressed]="statusFilter() === 'warn'"
+      (click)="toggleKpiFilter('warn')"
+    >
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-medium text-fb-text-muted">Frühwarnung</span>
+        <app-badge tone="caution">Beobachtung</app-badge>
+      </div>
+      <p class="text-2xl font-semibold tabular-nums text-fb-text-primary">{{ stats.warn }}</p>
+      <p class="truncate text-xs text-fb-text-muted">Alt-API &amp; core_id_deprecated</p>
+    </button>
+
+    <button
+      type="button"
+      data-shared-ui-exception="card-action"
+      class="linear-kpi cursor-pointer space-y-2 p-4 text-left transition-colors hover:bg-fb-surface-hover"
+      [attr.aria-pressed]="statusFilter() === 'error'"
+      (click)="toggleKpiFilter('error')"
+    >
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-medium text-fb-text-muted">Abgeschaltet / Gestört</span>
+        <app-badge tone="critical">Handlung nötig</app-badge>
+      </div>
+      <p class="text-2xl font-semibold tabular-nums text-fb-text-primary">{{ stats.error }}</p>
+      <p class="truncate text-xs text-fb-text-muted">
+        {{ stats.primaryErrorPath ?? 'Keine Störung gemeldet' }}
+      </p>
+    </button>
+  </div>
+
+  <div
+    class="linear-surface flex flex-wrap items-center justify-between gap-3 border-l-4 border-l-fb-brand-strong px-4 py-3"
+  >
+    <div class="flex min-w-0 flex-1 items-center gap-2.5 text-body">
+      <app-badge tone="caution">Hinweis</app-badge>
+      <p class="min-w-0 text-fb-text-secondary">
+        @if (bundleScan(); as scan) {
+          <span>{{ scan.note }}</span>
+          @if (scan.unknownPaths.length > 0) {
+            <span class="ml-1 font-mono text-xs text-fb-text-primary">
+              ({{ scan.unknownPaths.slice(0, 3).join(', ') }})
+            </span>
+          }
+        } @else {
+          <span>
+            Vinted verlagert Gespräche zu
+            <code class="font-mono text-xs">api.vinted.de/messaging/main</code> · 3 Pfade stehen
+            unter Beobachtung.
+          </span>
+        }
+      </p>
+    </div>
+    <app-button size="slim" variant="ghost" (clicked)="showWarnings()"
+      >Betroffene filtern</app-button
+    >
+  </div>
+
+  <app-data-table
+    ariaLabel="Überwachte Anbieter-Schnittstellen"
+    [searchValue]="searchQuery()"
+    searchPlaceholder="Endpunkt, Datei oder Bereich suchen …"
+    searchAriaLabel="Schnittstellen durchsuchen"
+    [hasRows]="pagedEntries().length > 0"
+    [totalItems]="filteredEntries().length"
+    [pageSize]="pageSize"
+    [(page)]="page"
+    [emptyTitle]="emptyTitle()"
+    [emptyText]="emptyText()"
+    (searchValueChange)="searchQuery.set($event); page.set(1)"
+  >
+    <app-segmented-choice
+      table-view
+      label="Statusfilter"
+      [options]="statusOptions()"
+      [value]="statusFilter()"
+      (valueChange)="selectStatus($event)"
+    />
+
+    <app-segmented-choice
+      table-filters
+      label="Plattform"
+      [options]="platformOptions"
+      [value]="platform()"
+      (valueChange)="selectPlatform($event)"
+    />
+
+    <app-custom-select
+      table-filters
+      variant="toolbar"
+      ariaLabel="Bereich filtern"
+      [options]="areaOptions"
+      [value]="areaFilter()"
+      (valueChange)="areaFilter.set($event ?? 'all'); page.set(1)"
+    />
+
+    <div table-content class="overflow-x-auto">
+      <table class="w-full md:table-fixed">
+        <colgroup>
+          <col />
+          <col class="hidden md:table-column md:w-40" />
+          <col class="hidden sm:table-column sm:w-36" />
+          <col class="w-36" />
+          <col class="w-16" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th>Schnittstelle</th>
+            <th class="hidden md:table-cell">Bereich</th>
+            <th class="hidden sm:table-cell">Latenz</th>
+            <th>Status</th>
+            <th class="text-right">Aktion</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (entry of pagedEntries(); track entry.id) {
+            @let badge = statusBadge(entry);
+            @let busy = isProbing(entry.id);
+            <tr
+              class="cursor-pointer"
+              [attr.aria-selected]="selectedId() === entry.id ? 'true' : null"
+              (click)="openDrawer(entry.id)"
+            >
+              <td class="min-w-0">
+                <div class="flex min-w-0 items-center gap-2.5">
+                  <span class="inline-flex w-14 shrink-0 justify-start">
+                    <app-badge [tone]="methodTone(entry)" [mono]="true">{{
+                      entry.method
+                    }}</app-badge>
+                  </span>
+                  <div class="min-w-0 flex-1">
+                    <button
+                      type="button"
+                      data-shared-ui-exception="inline-link"
+                      class="block max-w-full truncate text-left font-medium text-fb-text-primary hover:underline"
+                      (click)="openDrawer(entry.id)"
+                    >
+                      {{ entry.name }}
+                    </button>
+                    <p class="truncate font-mono text-xs text-fb-text-muted" [title]="entry.path">
+                      {{ entry.path }}
+                    </p>
+                  </div>
+                </div>
+              </td>
+
+              <td class="hidden truncate text-fb-text-secondary md:table-cell">
+                {{ entry.area }}
+              </td>
+
+              <td class="hidden sm:table-cell">
+                <div class="flex items-center gap-2">
+                  <span class="inline-flex h-4 items-end gap-0.5" aria-hidden="true">
+                    @for (height of latencyBars(entry); track $index) {
+                      <span
+                        class="w-1 rounded-sm"
+                        [class]="
+                          entry.latencyMs === null
+                            ? 'bg-fb-line'
+                            : entry.status === 'error'
+                              ? 'bg-fb-critical'
+                              : entry.status === 'warn'
+                                ? 'bg-fb-warning'
+                                : 'bg-fb-success-strong'
+                        "
+                        [style.height.%]="height"
+                      ></span>
+                    }
+                  </span>
+                  <span class="text-xs tabular-nums text-fb-text-secondary">
+                    {{ entry.latencyMs !== null ? entry.latencyMs + ' ms' : '–' }}
+                  </span>
+                </div>
+              </td>
+
+              <td>
+                <div class="inline-flex w-28 items-center">
+                  @if (busy) {
+                    <app-badge tone="neutral" shape="pill" aria-label="Wird geprüft">
+                      <svg
+                        [lucideIcon]="icons.loader"
+                        class="size-3.5 animate-spin"
+                        aria-hidden="true"
+                      ></svg>
+                    </app-badge>
+                  } @else {
+                    <app-badge [tone]="badge.tone" shape="pill">{{ badge.label }}</app-badge>
+                  }
+                </div>
+              </td>
+
+              <td class="text-right">
+                <app-button
+                  size="slim"
+                  variant="secondary"
+                  [icon]="icons.refresh"
+                  [iconOnly]="true"
+                  [loading]="busy"
+                  [ariaLabel]="entry.name + ' prüfen'"
+                  (clicked)="probeOne(entry.id, $event)"
+                />
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </app-data-table>
+</section>
+
+@if (selectedEntry(); as detail) {
+  @let detailBadge = statusBadge(detail);
+  @let detailBusy = isProbing(detail.id);
+  <button
+    type="button"
+    data-shared-ui-exception="backdrop"
+    aria-label="Details schließen"
+    class="fixed inset-0 z-40 bg-black/45 backdrop-blur-xs"
+    (click)="closeDrawer()"
+  ></button>
+  <aside
+    aria-label="Schnittstellendetails"
+    class="fixed inset-y-0 right-0 z-50 w-full max-w-lg space-y-5 overflow-y-auto border-l border-fb-line bg-fb-surface p-5 shadow-xl"
+  >
+    <div class="flex items-start justify-between gap-3 border-b border-fb-line pb-3">
+      <div class="min-w-0 space-y-1.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <app-badge [tone]="methodTone(detail)" [mono]="true">{{ detail.method }}</app-badge>
+          <app-badge [tone]="detailBadge.tone" shape="pill">{{ detailBadge.label }}</app-badge>
+          <span class="text-xs text-fb-text-muted">{{ detail.area }}</span>
+        </div>
+        <h2 class="text-title font-semibold text-fb-text-primary">{{ detail.name }}</h2>
+        <p class="break-all font-mono text-xs text-fb-text-muted">{{ detail.path }}</p>
+      </div>
+      <app-button
+        size="slim"
+        variant="ghost"
+        [icon]="icons.close"
+        [iconOnly]="true"
+        ariaLabel="Details schließen"
+        (clicked)="closeDrawer()"
+      />
+    </div>
+
+    <div class="grid grid-cols-2 gap-3 text-xs">
+      <div class="rounded-lg border border-fb-line bg-fb-subtle p-3">
+        <div class="text-fb-text-muted">Letzter Befund</div>
+        <div class="mt-1 font-medium text-fb-text-primary">{{ detail.lastHttpSummary }}</div>
+      </div>
+      <div class="rounded-lg border border-fb-line bg-fb-subtle p-3">
+        <div class="text-fb-text-muted">Antwortzeit · Stand</div>
+        <div class="mt-1 font-medium tabular-nums text-fb-text-primary">
+          {{ detail.latencyMs !== null ? detail.latencyMs + ' ms' : '–' }}
+          @if (detail.lastCheckedAt; as checked) {
+            <span> · {{ checked | date: 'HH:mm:ss' }}</span>
+          }
+        </div>
+      </div>
+    </div>
+
+    <div class="space-y-1.5 rounded-lg border border-fb-line bg-fb-subtle p-3 text-xs">
+      <div class="font-semibold text-fb-text-primary">Bewertung &amp; Änderungsrisiko</div>
+      <p class="leading-relaxed text-fb-text-secondary">{{ detail.riskNote }}</p>
+    </div>
+
+    <div class="space-y-2 text-xs">
+      <div class="font-semibold text-fb-text-primary">Erwartete Felder &amp; Header</div>
+      <div class="flex flex-wrap gap-1.5">
+        @for (field of detail.expectedFields; track field) {
+          <app-badge
+            [tone]="field.includes('core_id_deprecated') ? 'caution' : 'neutral'"
+            [mono]="true"
+          >
+            {{ field }}
+          </app-badge>
+        }
+      </div>
+      <div class="flex flex-wrap gap-1.5 pt-0.5">
+        @for (header of detail.headers; track header) {
+          <app-badge tone="neutral" [mono]="true">{{ header }}</app-badge>
+        }
+      </div>
+    </div>
+
+    <div class="space-y-1.5 text-xs">
+      <div class="font-semibold text-fb-text-primary">
+        Verwendung in Flipbase ({{ detail.channels.join(' · ') }})
+      </div>
+      <div class="flex flex-wrap gap-1.5">
+        @for (ref of detail.codeRefs; track ref) {
+          <app-badge tone="neutral" [mono]="true">{{ ref }}</app-badge>
+        }
+      </div>
+    </div>
+
+    <div class="space-y-2.5 border-t border-fb-line pt-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <app-button
+          variant="primary"
+          [icon]="icons.refresh"
+          [loading]="detailBusy"
+          (clicked)="probeOne(detail.id)"
+        >
+          Preflight prüfen
+        </app-button>
+        @if (detail.writeGuarded) {
+          <app-badge tone="neutral">
+            <svg [lucideIcon]="icons.lock" class="size-3" aria-hidden="true"></svg>
+            Schreib-Test nur im Testkonto
+          </app-badge>
+        }
+      </div>
+      @if (detail.writeGuarded) {
+        <p class="text-xs text-fb-text-muted">
+          Die Preflight-Prüfung sendet keine Nachricht und löst keine echte Nutzeraktion aus.
+        </p>
+      }
+    </div>
+
+    @if (detail.liveSteps.length > 0) {
+      <div class="space-y-1.5 rounded-lg border border-fb-line bg-fb-subtle p-3 text-xs">
+        <div class="font-semibold text-fb-text-primary">Live-Prüfprotokoll</div>
+        <div class="space-y-1 font-mono text-fb-text-secondary">
+          @for (step of detail.liveSteps; track $index) {
+            <div class="break-words">{{ step }}</div>
+          }
+        </div>
+      </div>
+    }
+
+    @if (detail.history.length > 0) {
+      <div class="space-y-1.5 text-xs">
+        <div class="font-semibold text-fb-text-primary">Prüfverlauf dieser Sitzung</div>
+        <div class="divide-y divide-fb-line overflow-hidden rounded-lg border border-fb-line">
+          @for (item of detail.history; track $index) {
+            <div class="flex items-center justify-between gap-2 bg-fb-subtle px-3 py-2">
+              <div class="min-w-0">
+                <span class="font-mono font-medium text-fb-text-primary">
+                  {{ item.httpStatus ?? '–' }}
+                </span>
+                <span class="ml-1.5 text-fb-text-muted">{{ item.note }}</span>
+              </div>
+              <span class="shrink-0 tabular-nums text-fb-text-muted">
+                {{ item.latencyMs }} ms · {{ item.checkedAt | date: 'HH:mm:ss' }}
+              </span>
+            </div>
+          }
+        </div>
+      </div>
+    }
+  </aside>
+}

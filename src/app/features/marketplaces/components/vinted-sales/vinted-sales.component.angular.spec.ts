@@ -3,14 +3,17 @@ import { registerLocaleData } from '@angular/common';
 import localeDe from '@angular/common/locales/de';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { prepareMarketplaceRendering } from '../../../../../../e2e/support/marketplace-rendering';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { ProductThumbnailComponent } from '../../../../shared/components/product-thumbnail/product-thumbnail.component';
+import type { MarketplaceEntry } from '../../models/marketplace-read.models';
 import { parseMarketplaceSnapshot } from '../../models/marketplace-response';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
+import { MarketplaceApiService } from '../../services/marketplace-api.service';
 import { VintedShippingLabelStore } from '../../services/vinted-shipping-label.store';
 import type { VintedShippingLabel } from '../../models/vinted-shipping-label';
 import { VintedShippingLabelActionsComponent } from '../vinted-shipping-label-actions/vinted-shipping-label-actions.component';
@@ -19,17 +22,21 @@ import { TableActionMenuComponent } from '../../../../shared/components/table-ac
 
 const scope = { workspaceId: 'workspace-1', connectionId: 'connection-1' };
 const empty = { items: [], total: 0, nextCursor: null };
-const makeSnapshot = (items: Record<string, unknown>[] = [], nextCursor: string | null = null) =>
+const makeSnapshot = (
+  items: Record<string, unknown>[] = [],
+  nextCursor: string | null = null,
+  snapshotScope = scope,
+) =>
   parseMarketplaceSnapshot(
     {
-      ...scope,
+      ...snapshotScope,
       profile: null,
       publications: empty,
       conversations: empty,
       activity: empty,
       sales: {
         items: items.map((item, index) => ({
-          ...scope,
+          ...snapshotScope,
           id: `sale-${index}`,
           title: '6 Artikel',
           ...item,
@@ -38,15 +45,13 @@ const makeSnapshot = (items: Record<string, unknown>[] = [], nextCursor: string 
         nextCursor,
       },
     },
-    scope,
+    snapshotScope,
   );
 const current = signal(makeSnapshot());
 const unavailable = signal(false);
 const loadMore = vi.fn();
 const labelList = signal<readonly VintedShippingLabel[]>([]);
 const requestLabel = vi.fn();
-const openLabel = vi.fn();
-const downloadLabel = vi.fn();
 const loadLabels = vi.fn();
 const selected = signal<{
   workspaceId: string;
@@ -54,6 +59,10 @@ const selected = signal<{
   executionMode: string;
   status?: string;
 } | null>(null);
+const connections = signal<readonly NonNullable<ReturnType<typeof selected>>[]>([]);
+const selectConnection = vi.fn();
+const selectionVersion = signal(0);
+const readVisibleSale = vi.fn();
 
 it('bietet einzelne Artikel eines Verkaufs als unabhängiges neues Inserat an', async () => {
   selected.set({ ...scope, executionMode: 'cloud', status: 'connected' });
@@ -107,11 +116,14 @@ beforeEach(async () => {
   loadMore.mockReset();
   labelList.set([]);
   selected.set(null);
-  for (const mock of [requestLabel, openLabel, downloadLabel, loadLabels]) mock.mockReset();
+  connections.set([]);
+  selectionVersion.set(0);
+  for (const mock of [requestLabel, loadLabels, selectConnection, readVisibleSale])
+    mock.mockReset();
   await TestBed.configureTestingModule({
     imports: [VintedSalesComponent],
     providers: [
-      provideRouter([]),
+      provideRouter([{ path: 'marketplaces/vinted/sales', component: VintedSalesComponent }]),
       { provide: LOCALE_ID, useValue: 'de' },
       {
         provide: MarketplaceAccountStore,
@@ -121,24 +133,110 @@ beforeEach(async () => {
           loadingPage: signal(null),
           loadMore,
           selectedConnection: selected,
+          connections,
+          selectConnection,
+          selectionVersion,
+          loading: signal(false),
           canManage: () => true,
         },
       },
+      { provide: MarketplaceApiService, useValue: { readVisibleSale } },
       {
         provide: VintedShippingLabelStore,
         useValue: {
-          byTransaction: () => new Map(labelList().map((label) => [label.transactionId, label])),
+          findForSale: (sale: MarketplaceEntry) =>
+            labelList().find((label) => label.shipmentId === sale.shipmentId) ?? null,
           requesting: signal(new Set<string>()),
-          notices: signal(new Map<string, string>()),
           load: loadLabels,
-          ensureLoaded: loadLabels,
           request: requestLabel,
-          open: openLabel,
-          download: downloadLabel,
         },
       },
     ],
   }).compileComponents();
+});
+
+it('lädt und fokussiert einen verlinkten Verkauf außerhalb der ersten Seite gezielt', async () => {
+  const account = { ...scope, executionMode: 'cloud' };
+  selected.set(account);
+  connections.set([account]);
+  current.set(makeSnapshot([{ title: 'Jüngerer Verkauf', saleState: 'sold' }], 'next'));
+  readVisibleSale.mockResolvedValue(
+    makeSnapshot([{ id: 'older-sale', title: 'Älterer Verkauf', saleState: 'completed' }]).sales
+      .items[0],
+  );
+  const scroll = vi.fn();
+  const prototype = HTMLElement.prototype;
+  const original = Object.getOwnPropertyDescriptor(prototype, 'scrollIntoView');
+  Object.defineProperty(prototype, 'scrollIntoView', { configurable: true, value: scroll });
+  try {
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl(
+      '/marketplaces/vinted/sales?workspaceId=workspace-1&connectionId=connection-1&saleId=older-sale',
+      VintedSalesComponent,
+    );
+    await vi.waitFor(() => {
+      harness.detectChanges();
+      const target = harness.routeNativeElement?.querySelector('[data-vinted-sale-target]');
+      expect(target?.textContent).toContain('Älterer Verkauf');
+      expect(target).toBe(document.activeElement);
+    });
+    expect(harness.routeNativeElement?.textContent).toContain('Jüngerer Verkauf');
+    expect(readVisibleSale).toHaveBeenCalledExactlyOnceWith(scope, 'older-sale');
+    expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: 'nearest', inline: 'nearest' });
+    expect(loadMore).not.toHaveBeenCalled();
+    expect(selectConnection).not.toHaveBeenCalled();
+  } finally {
+    if (original) Object.defineProperty(prototype, 'scrollIntoView', original);
+    else Reflect.deleteProperty(prototype, 'scrollIntoView');
+  }
+});
+
+it('wendet Verkaufslinks mit einem fremden Workspace oder Konto nicht auf die aktuelle Liste an', async () => {
+  const account = { ...scope, executionMode: 'local' };
+  selected.set(account);
+  connections.set([account]);
+  current.set(makeSnapshot([{ title: 'Eigener Verkauf', saleState: 'sold' }]));
+  const harness = await RouterTestingHarness.create();
+  for (const query of [
+    'workspaceId=other-workspace&connectionId=connection-1',
+    'workspaceId=workspace-1&connectionId=other-connection',
+  ]) {
+    await harness.navigateByUrl(
+      `/marketplaces/vinted/sales?${query}&saleId=sale-0`,
+      VintedSalesComponent,
+    );
+    expect(harness.routeNativeElement?.textContent).toContain('Eigener Verkauf');
+    expect(harness.routeNativeElement?.querySelector('[data-vinted-sale-target]')).toBeNull();
+  }
+  expect(selectConnection).not.toHaveBeenCalled();
+  expect(readVisibleSale).not.toHaveBeenCalled();
+});
+
+it('öffnet einen schon geladenen Verkauf im verlinkten Vinted-Konto', async () => {
+  const account = { ...scope, executionMode: 'cloud' };
+  const otherScope = { ...scope, connectionId: 'connection-2' };
+  const otherAccount = { ...otherScope, executionMode: 'cloud' };
+  selected.set(account);
+  connections.set([account, otherAccount]);
+  current.set(makeSnapshot([{ title: 'Verkauf von Konto A', saleState: 'sold' }]));
+  selectConnection.mockImplementation(async () => {
+    selectionVersion.update((version) => version + 1);
+    selected.set(otherAccount);
+    current.set(
+      makeSnapshot([{ title: 'Verkauf von Konto B', saleState: 'sold' }], null, otherScope),
+    );
+  });
+  const harness = await RouterTestingHarness.create();
+  await harness.navigateByUrl(
+    '/marketplaces/vinted/sales?connectionId=connection-2&saleId=sale-0',
+    VintedSalesComponent,
+  );
+  expect(selectConnection).toHaveBeenCalledExactlyOnceWith('connection-2');
+  expect(
+    harness.routeNativeElement?.querySelector('[data-vinted-sale-target]')?.textContent,
+  ).toContain('Verkauf von Konto B');
+  expect(harness.routeNativeElement?.textContent).not.toContain('Verkauf von Konto A');
+  expect(readVisibleSale).not.toHaveBeenCalled();
 });
 
 it('zeigt einen stornierten Paketverkauf kompakt mit echtem Gesamtpreis und gebundenem Chat', () => {
@@ -291,19 +389,23 @@ it('bietet bei einem frischen Verkauf das Anfordern des Versandscheins mit Frist
   expect(loadLabels).toHaveBeenCalledWith(scope);
   const actions = element.querySelector('[data-shipping-label-actions]');
   expect(actions?.textContent).toContain('Verschicken bis 16 Nov. 10:00');
-  const button = [...(actions?.querySelectorAll('button') ?? [])].find((candidate) =>
-    candidate.textContent?.includes('Versandschein anfordern'),
+  const button = actions?.querySelector<HTMLButtonElement>(
+    'button[aria-label="Versandschein anfordern"]',
   );
+  expect(button?.title).toContain('Verschicken bis 16 Nov. 10:00');
+  expect(button?.closest('[data-sale-footer]')).not.toBeNull();
   button?.click();
   expect(requestLabel).toHaveBeenCalledWith(expect.objectContaining({ id: 'sale-0' }));
 });
 
-it('öffnet und lädt einen gespeicherten Versandschein statt erneut anzufordern', async () => {
+it('verlinkt den gespeicherten Versandschein als erste, gelbe Aktion in der Kartenleiste', () => {
+  selected.set({ ...scope, executionMode: 'cloud', status: 'connected' });
   const label: VintedShippingLabel = {
     id: '7',
     workspaceId: scope.workspaceId,
     connectionId: scope.connectionId,
     transactionId: '24052549356',
+    shipmentId: '51458635363',
     conversationId: '500969788562',
     title: 'Carhartt WIP Teddy-Fleecejacke',
     carrierName: 'DPD Shop2Shop',
@@ -316,7 +418,13 @@ it('öffnet und lädt einen gespeicherten Versandschein statt erneut anzufordern
   labelList.set([label]);
   current.set(
     makeSnapshot([
-      { externalId: '24052549356', saleState: 'sold', shippingLabelAction: 'available' },
+      {
+        title: 'Schal',
+        shipmentId: label.shipmentId,
+        saleState: 'shipped',
+        itemIds: ['123'],
+        conversationId: 'chat',
+      },
     ]),
   );
   const fixture = TestBed.createComponent(VintedSalesComponent);
@@ -324,17 +432,19 @@ it('öffnet und lädt einen gespeicherten Versandschein statt erneut anzufordern
   const element = fixture.nativeElement as HTMLElement;
   expect(element.textContent).not.toContain('Versandschein anfordern');
   expect(element.textContent).not.toContain('Versandschein abholen');
-  const open = [...element.querySelectorAll('button')].find((button) =>
-    button.textContent?.includes('Versandschein öffnen'),
-  );
-  open?.click();
-  await fixture.whenStable();
-  expect(openLabel).toHaveBeenCalledWith(label);
-  (
-    element.querySelector('button[aria-label="Versandschein herunterladen"]') as HTMLButtonElement
-  )?.click();
-  await fixture.whenStable();
-  expect(downloadLabel).toHaveBeenCalledWith(label);
+  const open = element.querySelector('[data-shipping-label-actions] a');
+  expect(
+    [...element.querySelectorAll('[data-sale-footer] a')].map((link) =>
+      link.getAttribute('aria-label'),
+    ),
+  ).toEqual(['Zum Versandschein', 'Schal neu einstellen', 'Chat zu Schal öffnen']);
+  expect(open?.classList.contains('linear-btn-primary')).toBe(true);
+  expect(open?.textContent?.trim()).toBe('');
+  const destination = new URL(open!.getAttribute('href')!, 'https://flipbase.test');
+  expect(destination.pathname).toBe('/marketplaces/vinted/shipping-labels');
+  expect(destination.searchParams.get('labelId')).toBe(label.id);
+  expect(destination.searchParams.has('connectionId')).toBe(false);
+  expect(requestLabel).not.toHaveBeenCalled();
 });
 
 it('zeigt für stornierte Verkäufe keine Versandschein-Aktionen', () => {

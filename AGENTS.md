@@ -392,6 +392,11 @@ Statische Dateien: `public/images/` (bevorzugt `.svg`/`.webp`), `public/i18n/`,
 
 ## Styling
 
+- Für Nutzer noch gesperrte Funktionen nicht still ausblenden. Die Aktion bleibt
+  sichtbar, ist für Nutzer deaktiviert und trägt `app-locked-feature-badge`
+  („Noch gesperrt“, für Admins „Nur Admin“). So bleibt jede Sperre auch für Admins
+  sichtbar. Reine Admin-Bereiche wie die Plattformverwaltung sind davon ausgenommen.
+
 - Keine ungefragten Info-, Warn- oder Erklärtexte in der Oberfläche ergänzen.
   Funktionen sollen durch klare Beschriftungen und ihre Bedienung verständlich sein.
   Hilfetexte nur auf ausdrücklichen Nutzerauftrag; redundante Erklärungen zu
@@ -400,9 +405,10 @@ Statische Dateien: `public/images/` (bevorzugt `.svg`/`.webp`), `public/i18n/`,
 
 - Vor UI-Änderungen `docs/design/admin-ui-guidelines.md` lesen. Dort stehen
   die aktuellen Apple-Quellen, der Maßvertrag und verbindliche Nutzerentscheidungen.
-- In großen Formularmodalen stehen die Formularaktionen oben beim Titel im
-  vorhandenen Kopfbereich. Keine zweite Aktionsleiste am Formularende. Kurze
-  Bestätigungsdialoge behalten ihren üblichen Dialogfuß.
+- Auf Seiten stehen die Aktionen oben rechts im Kopfbereich. In Modalen stehen
+  die Dialogaktionen immer unten rechts im gemeinsamen Dialogfuß, die Hauptaktion
+  zuletzt. Das gilt auch für große und mehrstufige Formulare. Im Dialogkopf
+  bleibt oben rechts nur das Schließen-Symbol.
 - Das helle Logo-Gelb `#fcc601` bleibt der primäre Markenakzent. Nicht ungefragt
   durch Orange, Goldbraun oder ein anderes Gelb ersetzen.
 - Radien, Schatten, Dichte und Bewegung anhand der dokumentierten Referenz

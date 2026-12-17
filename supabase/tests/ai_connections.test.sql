@@ -1,7 +1,12 @@
 \set ON_ERROR_STOP on
 begin;
+-- Diese Ablauf-Fixtures verwenden synthetische Artikeldaten. Die Katalogprüfung hat einen eigenen Test.
+delete from public.vinted_listing_categories;
+-- Diese Abläufe wechseln die Rolle des Inhabers, um Rechte der KI-Verbindung zu prüfen.
+-- Inhaberschutz und Teamgrenze prüft team_invitations.test.sql.
+alter table public.workspace_members disable trigger protect_workspace_member_changes;
 set local search_path=public,extensions;
-select plan(5);
+select plan(6);
 do $$
 declare
   actor uuid:=gen_random_uuid(); other_actor uuid:=gen_random_uuid(); ws uuid:=gen_random_uuid(); other_ws uuid:=gen_random_uuid();
@@ -82,15 +87,48 @@ begin
   begin
     perform public.ai_connection_call('record_sale','{}',gen_random_uuid()); raise exception 'Buchhaltung verändert Warenbestand';
   exception when insufficient_privilege then null; end;
+  -- Steuerberater lesen nur: auch Ausgaben und Bankbuchungen bleiben gesperrt.
+  begin
+    perform public.ai_connection_call('create_expense',jsonb_build_object('expense',jsonb_build_object('category_id',category_id,'title','Testausgabe','gross_amount',19,'vat_rate',19,'expense_date','2026-11-14')),gen_random_uuid());
+    raise exception 'Steuerberater legt Ausgabe an';
+  exception when insufficient_privilege then null; end;
+  update public.workspace_members set role='owner' where workspace_id=ws and user_id=actor;
   request:=gen_random_uuid();
   a:=public.ai_connection_call('create_expense',jsonb_build_object('expense',jsonb_build_object('category_id',category_id,'title','Testausgabe','gross_amount',19,'vat_rate',19,'expense_date','2026-11-14')),request);
   b:=public.ai_connection_call('create_expense',jsonb_build_object('expense',jsonb_build_object('category_id',category_id,'title','Testausgabe','gross_amount',19,'vat_rate',19,'expense_date','2026-11-14')),request);
   if a<>b or (select count(*) from public.expenses where workspace_id=ws)<>1 then raise exception 'Ausgabe doppelt'; end if;
-  update public.workspace_members set role='fulfillment' where workspace_id=ws and user_id=actor;
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',actor,'role','authenticated')::text,true);
+  perform public.ai_connection_configure(ws,'edit','{}','{"workspace":{"create_expense":"confirm","inventory":"allow"},"accounts":{}}',
+    null,grant_id,'edit','{}',null);
+  perform set_config('request.jwt.claims',claims::text,true);
+  perform public.ai_connection_call('read_records','{"entity":"inventory_items"}');
   begin
-    perform public.ai_connection_call('create_expense','{}',gen_random_uuid()); raise exception 'Versandrolle verändert Ausgaben';
+    perform public.ai_connection_call('read_records','{"entity":"bank_transactions"}');
+    raise exception 'Bankdaten ohne Freigabe sichtbar';
   exception when insufficient_privilege then null; end;
-  update public.workspace_members set role='readonly' where workspace_id=ws and user_id=actor;
+  begin
+    perform public.ai_connection_call('record_sale','{}',gen_random_uuid());
+    raise exception 'Verkauf ohne Freigabe';
+  exception when insufficient_privilege then null; end;
+  request:=gen_random_uuid();
+  snapshot:=jsonb_build_object('expense',jsonb_build_object('category_id',category_id,'title','Freigabetest','gross_amount',20,'vat_rate',19,'expense_date','2026-11-14'));
+  a:=public.ai_connection_call('create_expense',snapshot,request);
+  if a->>'status' is distinct from 'pending_approval' or (select count(*) from public.expenses where workspace_id=ws)<>1 then raise exception 'Vorzeitig gebucht'; end if;
+  begin
+    perform public.ai_connection_decide(grant_id,ws,request,true);
+    raise exception 'KI genehmigt eigene Anfrage';
+  exception when insufficient_privilege then null; end;
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',actor,'role','authenticated')::text,true);
+  if public.ai_connection_settings(ws)#>>'{0,approvals,0,id}' is distinct from request::text then raise exception 'Anfrage fehlt'; end if;
+  perform public.ai_connection_decide(grant_id,ws,request,true);
+  perform set_config('request.jwt.claims',claims::text,true);
+  begin
+    perform public.ai_connection_call('create_expense',jsonb_set(snapshot,'{expense,gross_amount}','30'),request);
+    raise exception 'Geänderter Betrag akzeptiert';
+  exception when invalid_parameter_value then null; end;
+  perform public.ai_connection_call('create_expense',snapshot,request);
+  if (select count(*) from public.expenses where workspace_id=ws)<>2 then raise exception 'Bestätigte Ausgabe fehlt'; end if;
+  update public.workspace_members set role='accountant' where workspace_id=ws and user_id=actor;
   begin
     perform public.ai_connection_call('record_sale','{}',gen_random_uuid());
     raise exception 'Rollenentzug umgangen';
@@ -186,9 +224,17 @@ begin
     or (select count(*) from public.marketplace_account_actions where request_id=request)<>1 then raise exception 'Doppelter Preisauftrag'; end if;
   select * into queued from public.marketplace_account_actions where public_id=action_id;
   if queued.ai_connection_id is distinct from grant_id or not public.marketplace_account_action_authorized(queued) then raise exception 'KI-Auftrag nicht gebunden/freigegeben'; end if;
-  update public.workspace_members set role='member' where workspace_id=ws and user_id=actor;
-  if public.marketplace_account_action_authorized(queued) then raise exception 'Entzogene Rolle ignoriert'; end if;
-  update public.workspace_members set role='owner' where workspace_id=ws and user_id=actor;
+  -- Den Entzug separat prüfen. Auch ein erneuter Rollenwechsel reaktiviert keine KI-Freigabe.
+  begin
+    update public.workspace_members set role='member' where workspace_id=ws and user_id=actor;
+    if public.marketplace_account_action_authorized(queued) then raise exception 'Entzogene Rolle ignoriert'; end if;
+    update public.workspace_members set role='owner' where workspace_id=ws and user_id=actor;
+    if not exists(select from public.ai_connections where id=grant_id and revoked_at is not null) then
+      raise exception 'Alte Freigabe wurde reaktiviert';
+    end if;
+    raise sqlstate 'P0099';
+  exception when sqlstate 'P0099' then null;
+  end;
   delete from public.ai_connection_accounts where ai_connection_id=grant_id and connection_id=account;
   if public.marketplace_account_action_authorized(queued) then raise exception 'Entzogenes Konto ignoriert'; end if;
   insert into public.ai_connection_accounts(ai_connection_id,connection_id) values(grant_id,account);
@@ -211,6 +257,19 @@ begin
     perform public.ai_connection_call('enqueue_vinted_listing',jsonb_build_object('draft_id',draft_id,'expected_revision',1,'action','publish'),listing_request);
     raise exception 'Manueller Inseratauftrag einer KI-Freigabe zugeordnet';
   exception when unique_violation then null; end;
+  -- Ohne Betreiberrolle entscheidet allein das bezahlte Cloud-Abo.
+  delete from public.platform_operators where user_id=actor;
+  input:=jsonb_build_object('connection_id',account,'entry_id',entry,'expected_price_cents',2500,'price_cents',1900);
+  begin
+    perform public.ai_connection_call('set_vinted_price',input,gen_random_uuid());
+    raise exception 'Preisauftrag ohne Cloud-Abo angenommen';
+  exception when insufficient_privilege then null; end;
+  insert into public.cloud_beta_subscriptions(workspace_id,paid_until,subscription_status)
+    values(ws,now()+interval '1 month','active');
+  result:=public.ai_connection_call('set_vinted_price',input,gen_random_uuid());
+  if result#>>'{action,state}' is distinct from 'queued' then
+    raise exception 'Abo-Nutzer ohne Betreiberrolle abgelehnt: %',result;
+  end if;
   update public.ai_connections set revoked_at=clock_timestamp() where id=grant_id;
   if public.marketplace_account_action_authorized(queued) then raise exception 'Widerruf vor Ausführung ignoriert'; end if;
   select * into queued from public.marketplace_account_actions where request_id=collision;
@@ -307,6 +366,24 @@ begin
   begin
     perform public.ai_connection_update(grant_id,ws,'read','{}','edit','{}'); raise exception 'Veraltete Kontenauswahl überschrieben';
   exception when serialization_failure then null; end;
+  perform public.ai_connection_configure(ws,'edit',array[account],
+    jsonb_build_object('workspace','{}'::jsonb,'accounts',jsonb_build_object(account::text,jsonb_build_object('listings','allow'))),
+    null,grant_id,'edit',array[account],null);
+  begin
+    perform public.ai_connection_configure(ws,'edit',array[account],'{"workspace":{},"accounts":{}}',null,grant_id,'edit',array[account],null);
+    raise exception 'Parallele Freigabe überschrieben';
+  exception when serialization_failure then null; end;
+  perform set_config('request.jwt.claims',mcp_claims::text,true);
+  perform public.ai_connection_call('read_vinted_entries',jsonb_build_object('connection_id',account,'kind','publication'));
+  begin
+    perform public.ai_connection_call('read_vinted_entries',jsonb_build_object('connection_id',account,'kind','message'));
+    raise exception 'Privatnachrichten ohne Freigabe';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.ai_connection_call('read_vinted_entries',jsonb_build_object('connection_id',foreign_account,'kind','publication'));
+    raise exception 'Fremder Katalog sichtbar';
+  exception when insufficient_privilege then null; end;
+  perform set_config('request.jwt.claims',app_claims::text,true);
   perform public.ai_connection_update(grant_id,ws,'edit','{}','edit',array[account]);
   perform set_config('request.jwt.claims',mcp_claims::text,true);
   begin
@@ -331,9 +408,9 @@ begin
     perform public.ai_connection_call('save_sale_draft','{}',gen_random_uuid()); raise exception 'Altes Token schreibt nach Einschränkung';
   exception when insufficient_privilege then null; end;
   perform set_config('request.jwt.claims',app_claims::text,true);
-  update public.workspace_members set role='readonly' where workspace_id=ws and user_id=actor;
+  update public.workspace_members set role='accountant' where workspace_id=ws and user_id=actor;
   begin
-    perform public.ai_connection_update(grant_id,ws,'edit','{}','read','{}'); raise exception 'Leserolle erweitert Freigabe';
+    perform public.ai_connection_update(grant_id,ws,'edit','{}','read','{}'); raise exception 'Steuerberater erweitert Freigabe';
   exception when insufficient_privilege then null; end;
   update public.workspace_members set role='owner' where workspace_id=ws and user_id=actor;
   perform public.ai_connection_revoke(grant_id);
@@ -346,5 +423,71 @@ begin
   end if;
 end $$;
 select pass('Freigabeänderung schützt Eigentümer, Workspace, Rolle und Konflikte und gilt sofort für dieselbe MCP-Sitzung');
+do $$
+declare
+  actor uuid:=gen_random_uuid(); client uuid:=gen_random_uuid(); ws uuid:=gen_random_uuid(); grant_id uuid:=gen_random_uuid(); session uuid:=gen_random_uuid();
+  account uuid:=gen_random_uuid(); unselected_account uuid:=gen_random_uuid();
+  op_old uuid:=gen_random_uuid(); op_new uuid:=gen_random_uuid();
+  claims jsonb; status_data jsonb;
+begin
+  insert into auth.users(id,email) values(actor,actor::text||'@example.test');
+  insert into public.workspaces(id,name) values(ws,'Sync-Diagnose');
+  insert into public.workspace_members(workspace_id,user_id,role) values(ws,actor,'owner');
+  insert into public.platform_operators(user_id) values(actor);
+  insert into auth.oauth_clients(id,registration_type,redirect_uris,grant_types,client_type,token_endpoint_auth_method)
+    values(client,'manual','http://127.0.0.1:57777/callback','authorization_code,refresh_token','public','none');
+  insert into public.ai_connections(id,user_id,client_id,workspace_id,access_mode,session_id,authorization_id)
+    values(grant_id,actor,client,ws,'read',session,gen_random_uuid()::text);
+  insert into auth.sessions(id,user_id,oauth_client_id,created_at) values(session,actor,client,clock_timestamp()+interval '1 second');
+  insert into public.marketplace_connections(id,workspace_id,marketplace,display_name,execution_mode,status,account_banned,account_banned_at,last_synced_at)
+    values(account,ws,'vinted','Gesperrtes Cloud-Konto','cloud','connected',true,'2026-12-07T03:31:17Z','2026-12-07T03:30:03Z'),
+          (unselected_account,ws,'vinted','Nicht freigegeben','cloud','connected',false,null,null);
+  insert into public.ai_connection_accounts(ai_connection_id,connection_id) values(grant_id,account);
+  insert into public.marketplace_sync_schedules(workspace_id,connection_id,enabled,activated_by,interval_minutes,paused_reason,consecutive_failures,last_attempt_at,last_success_at)
+    values(ws,account,true,actor,15,'retry_limit',3,'2026-12-07T04:15:00Z','2026-12-07T03:30:03Z');
+  insert into public.marketplace_account_sync_sources(workspace_id,connection_id,area,status,failure,observed_at,last_success_at,last_complete_at)
+    values(ws,account,'profile','complete',null,'2026-12-07T03:30:03Z','2026-12-07T03:30:03Z','2026-12-07T03:30:03Z'),
+          (ws,account,'messages','failed','invalid_response','2026-12-07T03:45:00Z','2026-12-07T03:30:03Z','2026-12-07T03:30:03Z');
+  insert into public.marketplace_operations(id,workspace_id,connection_id,requested_by,state,stage,error_code,authorization_kind,authorization_version,runner_id,worker_epoch,browser_session_id,source_results,created_at,finished_at)
+    values(op_old,ws,account,actor,'succeeded','cleanup',null,'scheduled_read',1,gen_random_uuid(),7,gen_random_uuid(),'{"profile":{"status":"complete"}}','2026-12-07T03:30:00Z','2026-12-07T03:30:03Z'),
+          (op_new,ws,account,actor,'failed','conversations','messages','scheduled_read',1,gen_random_uuid(),8,gen_random_uuid(),'{"messages":{"status":"failed","failure":"invalid_response"}}','2026-12-07T03:45:00Z','2026-12-07T03:45:10Z');
+  claims:=jsonb_build_object('sub',grant_id,'role','anon','client_id',client,'session_id',session);
+  perform set_config('request.jwt.claims',claims::text,true);
+  begin
+    perform public.ai_connection_call('read_vinted_sync_status',jsonb_build_object('connection_id',unselected_account));
+    raise exception 'Nicht freigegebenes Konto im Sync-Status gelesen';
+  exception when insufficient_privilege then null; end;
+  status_data:=public.ai_connection_call('read_vinted_sync_status',jsonb_build_object('connection_id',account,'limit',1));
+  if status_data->'account'->>'account_banned'<>'true'
+    or status_data->'schedule'->>'paused_reason'<>'retry_limit'
+    or (status_data->'schedule'->>'consecutive_failures')::integer<>3
+    or jsonb_array_length(status_data->'sources')<>2
+    or jsonb_array_length(status_data->'operations')<>1
+    or status_data->'operations'->0->>'id'<>op_new::text
+    or status_data->'operations'->0->>'error_code'<>'messages'
+    or status_data->'operations'->0 ? 'runner_id'
+    or status_data->'operations'->0 ? 'worker_epoch'
+    or status_data->'operations'->0 ? 'requested_by'
+    or status_data->'operations'->0 ? 'browser_session_id' then
+    raise exception 'Sync-Status unvollständig oder gibt interne Felder preis: %',status_data;
+  end if;
+  delete from public.platform_operators where user_id=actor;
+  status_data:=public.ai_connection_call('read_vinted_sync_status',jsonb_build_object('connection_id',account));
+  if status_data->'operations'<>'[]'::jsonb or status_data->'schedule'->>'paused_reason'<>'retry_limit' then
+    raise exception 'Nicht-Betreiber erhält interne Cloud-Abrufläufe oder verliert Zeitplan';
+  end if;
+  insert into public.cloud_beta_subscriptions(workspace_id,paid_until,subscription_status)
+    values(ws,now()+interval '1 month','active');
+  status_data:=public.ai_connection_call('read_vinted_sync_status',jsonb_build_object('connection_id',account,'limit',1));
+  if jsonb_array_length(status_data->'operations')<>1 then
+    raise exception 'Abo-Nutzer ohne Betreiberrolle sieht keine Abrufläufe: %',status_data;
+  end if;
+  update public.workspace_members set role='member' where workspace_id=ws and user_id=actor;
+  begin
+    perform public.ai_connection_call('read_vinted_sync_status',jsonb_build_object('connection_id',account));
+    raise exception 'Mitglied darf Vinted-Sync-Status lesen';
+  exception when insufficient_privilege then null; end;
+end $$;
+select pass('read_vinted_sync_status liefert Kontosperre, Zeitplan, Quellenstände und begrenzte Abrufläufe nur innerhalb der Freigabe- und Betreibergrenzen');
 select * from finish();
 rollback;

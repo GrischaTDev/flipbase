@@ -59,6 +59,33 @@ test('übernimmt einen bestätigten Paketverkauf bereits vor dem Versand mit sä
   assert.equal(sale.body['externalConversationId'], '51');
 });
 
+test('setzt einen nachweislich verschickten Verkauf auf Versendet', () => {
+  const sold = system('sale', 'success', 'Verkauft');
+  const shipped = {
+    ...system(
+      'shipment',
+      'shipped_tracked',
+      'Sendung wurde an Käufer verschickt.',
+      '2026-10-22T11:00:00Z',
+    ),
+    entity_type: 'action_message',
+  };
+  const tracked = snapshot([sold, shipped]).entries.find((entry) => entry.kind === 'sale');
+  assert.equal(tracked?.body.saleState, 'shipped');
+  assert.equal(tracked?.body.saleStateAt, '2026-10-22T11:00:00.000Z');
+  assert.equal(tracked?.body.occurredAt, '2026-10-22T10:00:00.000Z');
+  assert.equal(tracked?.body.status, 'Versendet');
+  const detail = snapshot([sold], {
+    shipment: { status_title: 'Sendung verschickt und auf dem Weg!' },
+    status_updated_at: '2026-10-22T09:00:00Z',
+  }).entries.find((entry) => entry.kind === 'sale');
+  assert.equal(detail?.body.saleState, 'shipped');
+  const chatText = snapshot([sold, { ...shipped, entity_type: 'text_message' }]).entries.find(
+    (entry) => entry.kind === 'sale',
+  );
+  assert.equal(chatText?.body.saleState, 'sold');
+});
+
 test('behält den stornierten Paketverkauf und erkennt anschließend den Vinted-Wiedereinstellbeleg', () => {
   const messages = [
     system('sale', 'success', 'Verkauft'),
@@ -133,6 +160,33 @@ test('ein akzeptiertes Angebot ohne Kaufbeleg erzeugt keinen Verkauf', () => {
     ),
     false,
   );
+});
+
+test('eine bestätigte Zahlung beendet einen noch zu verschickenden Verkauf nicht', () => {
+  const sold = system('sale', 'success', 'Verkauft (vor dem 24 Okt. 12:00 verschicken)');
+  const payment = {
+    status_title: 'Zahlung abgeschlossen!',
+    status_updated_at: '2026-10-22T10:00:00Z',
+  };
+  const shipping = { available_actions: ['order_shipping_label'] };
+  const sale = snapshot([sold], payment, shipping).entries.find((entry) => entry.kind === 'sale');
+  assert.equal(sale?.body['saleState'], 'sold');
+  assert.equal(sale?.body['shippingLabelAction'], 'order');
+
+  const completed = snapshot(
+    [
+      sold,
+      system(
+        'completion',
+        'completed',
+        'Die Bestellung wurde abgeschlossen!',
+        '2026-10-23T09:00:00Z',
+      ),
+    ],
+    payment,
+  ).entries.find((entry) => entry.kind === 'sale');
+  assert.equal(completed?.body['saleState'], 'completed');
+  assert.equal(completed?.body['shippingLabelAction'], null);
 });
 
 test('ein später aktualisierter alter Versandstatus überschreibt keine belegte Stornierung', () => {
@@ -244,12 +298,12 @@ test('ergänzt ältere unveränderte Chats einmalig um den Verkaufsablauf und ve
   assert.equal(result.entries.find((entry) => entry.kind === 'sale')?.body['saleState'], 'sold');
   assert.equal(
     result.entries.find((entry) => entry.kind === 'conversation')?.body['saleTrackingVersion'],
-    2,
+    3,
   );
   assert.ok(calls.includes('/api/v2/transactions/71'));
   calls.length = 0;
   await readVintedAccountImport(page, async () => undefined, undefined, [
-    { ...previous, saleTrackingVersion: 2 },
+    { ...previous, saleTrackingVersion: 3 },
   ]);
   assert.equal(
     calls.some((path) => path.includes('/conversations/') || path.includes('/transactions/')),
@@ -266,6 +320,24 @@ test('liest den gebundenen Kaufbetrag aus der Gesprächstransaktion auch ohne sp
     },
   ).entries.find((entry) => entry.kind === 'sale');
   assert.equal(sale?.body['price'], 18);
+  assert.equal(sale?.body['currencyConfirmed'], true);
+});
+
+test('unterscheidet die EUR-Vorbelegung von einer bestätigten Währung', () => {
+  const sale = snapshot([system('sale', 'success', 'Verkauft')], {
+    offer: { price: { amount: '18.00' } },
+  }).entries.find((entry) => entry.kind === 'sale');
+  assert.equal(sale?.body['price'], 18);
+  assert.equal(sale?.body['currency'], 'EUR');
+  assert.equal(sale?.body['currencyConfirmed'], false);
+});
+
+test('kennzeichnet den Anzeigetitel ohne Artikelbeleg', () => {
+  const sale = snapshot([system('sale', 'success', 'Verkauft')], {}, {}, [], '').entries.find(
+    (entry) => entry.kind === 'sale',
+  );
+  assert.equal(sale?.body['title'], 'Verkauf');
+  assert.equal(sale?.body['titleConfirmed'], false);
 });
 
 test('verwendet einen Gesprächspreis ohne Kaufbeleg niemals als Verkauf', () => {

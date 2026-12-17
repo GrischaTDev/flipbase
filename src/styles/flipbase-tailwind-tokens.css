@@ -1,0 +1,224 @@
+/* Verbindung der Flipbase-Variablen mit den Tailwind-Klassen (Farben, Schriftskala). */
+/*
+  `inline` ist hier entscheidend und kein Beiwerk.
+
+  Ohne dieses Wort legt Tailwind fuer jeden Eintrag eine eigene Variable an
+  (--color-fb-text-secondary: var(--fb-text-secondary)) und meldet sie dem
+  Browser als typisierte Eigenschaft an. Diese Kette aktualisiert der Browser
+  beim Umschalten des Designs nicht zuverlaessig: Teile der Oberflaeche - etwa
+  der aktive Eintrag in der Seitenleiste - blieben in den Farben des vorherigen
+  Designs stehen, bis die Seite neu geladen wurde.
+
+  Mit `inline` setzt Tailwind den Ausdruck direkt in die Regel
+  (color: var(--fb-text-secondary)). Die Variablen aus :root und html.dark
+  wirken damit sofort - beim Umschalten wie beim Aendern eines Wertes.
+*/
+@theme inline {
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  /* Inter ist die einzige Anwendungsschrift - auch für Zahlen und technische Werte. */
+  --font-mono: var(--font-sans);
+
+  /* Schriftskala der Verwaltung: feste Größen ohne eigene Zeilenhöhe,
+     die Zeilenhöhe setzt weiter die Umgebung oder ein leading-Wert. */
+  --text-badge: 9px;
+  --text-micro: 10px;
+  --text-caption: 11px;
+  --text-label: 12px;
+  --text-body: 13px;
+  --text-title: 15px;
+  --text-dialog-title: 17px;
+  --text-page-title-compact: 26px;
+  --text-page-title: 28px;
+
+  /* Eigene Design-Tokens */
+  --color-fb-bg: var(--fb-bg-app);
+  --color-fb-sidebar: var(--fb-bg-sidebar);
+  --color-fb-header: var(--fb-bg-header);
+  --color-fb-surface: var(--fb-bg-surface);
+  --color-fb-surface-hover: var(--fb-bg-surface-hover);
+  --color-fb-surface-alt: var(--fb-bg-surface-alt);
+  --color-fb-subtle: var(--fb-bg-subtle);
+  --color-fb-well: var(--fb-bg-well);
+
+  --color-fb-border: var(--fb-border);
+  --color-fb-border-subtle: var(--fb-border-subtle);
+  --color-fb-border-hover: var(--fb-border-hover);
+  --color-fb-line: var(--fb-line);
+
+  --color-fb-text-primary: var(--fb-text-primary);
+  --color-fb-text-secondary: var(--fb-text-secondary);
+  --color-fb-text-muted: var(--fb-text-muted);
+  --color-fb-text-dimmed: var(--fb-text-dimmed);
+  --color-fb-on-accent: var(--fb-text-on-accent);
+
+  --color-fb-primary: var(--fb-primary);
+  --color-fb-primary-hover: var(--fb-primary-hover);
+  --color-fb-primary-subtle: var(--fb-primary-subtle);
+  --color-fb-nav-accent: var(--fb-nav-accent);
+  --color-fb-nav-surface: var(--fb-nav-accent-surface);
+  --color-fb-nav-border: var(--fb-nav-accent-border);
+  --color-fb-nav-badge: var(--fb-nav-badge-text);
+
+  /* Zentrale Flipbase-Farbrollen fuer Shared Components und Statusdarstellungen. */
+  --color-fb-brand: var(--fb-color-brand-text);
+  --color-fb-brand-strong: var(--fb-color-brand);
+  --color-fb-brand-surface: var(--fb-color-brand-surface);
+  --color-fb-brand-border: var(--fb-color-brand-border);
+
+  --color-fb-admin: var(--fb-color-admin-text);
+  --color-fb-admin-surface: var(--fb-color-admin-surface);
+
+  --color-fb-finance-positive: var(--fb-color-finance-positive-text);
+  --color-fb-finance-negative: var(--fb-color-finance-negative-text);
+
+  --color-fb-badge-brand: var(--fb-badge-brand);
+  --color-fb-badge-on-brand: var(--fb-badge-on-brand);
+  --color-fb-badge-success: var(--fb-badge-success);
+  --color-fb-badge-on-success: var(--fb-badge-on-success);
+  --color-fb-badge-warning: var(--fb-badge-warning);
+  --color-fb-badge-on-warning: var(--fb-badge-on-warning);
+  --color-fb-badge-critical: var(--fb-badge-critical);
+  --color-fb-badge-on-critical: var(--fb-badge-on-critical);
+  --color-fb-badge-neutral: var(--fb-badge-neutral);
+  --color-fb-badge-on-neutral: var(--fb-badge-on-neutral);
+  --color-fb-badge-info: var(--fb-badge-info);
+  --color-fb-badge-on-info: var(--fb-badge-on-info);
+
+  --color-fb-success: var(--fb-color-success-text);
+  --color-fb-success-strong: var(--fb-color-success);
+  --color-fb-success-surface: var(--fb-color-success-surface);
+  --color-fb-success-border: var(--fb-color-success-border);
+
+  --color-fb-warning: var(--fb-color-warning-text);
+  --color-fb-warning-strong: var(--fb-color-warning);
+  --color-fb-warning-surface: var(--fb-color-warning-surface);
+  --color-fb-warning-border: var(--fb-color-warning-border);
+
+  --color-fb-critical: var(--fb-color-critical-text);
+  --color-fb-critical-strong: var(--fb-color-critical);
+  --color-fb-critical-surface: var(--fb-color-critical-surface);
+  --color-fb-critical-border: var(--fb-color-critical-border);
+
+  --color-fb-info: var(--fb-color-info-text);
+  --color-fb-info-strong: var(--fb-color-info);
+  --color-fb-info-surface: var(--fb-color-info-surface);
+  --color-fb-info-border: var(--fb-color-info-border);
+  --color-fb-vinted: var(--fb-color-vinted-text);
+  --color-fb-vinted-strong: var(--fb-color-vinted);
+  --color-fb-vinted-surface: var(--fb-color-vinted-surface);
+  --color-fb-vinted-badge-surface: var(--fb-color-vinted-badge-surface);
+
+  --color-fb-status-neutral: var(--fb-color-neutral-text);
+  --color-fb-status-neutral-surface: var(--fb-color-neutral-surface);
+  --color-fb-status-neutral-border: var(--fb-color-neutral-border);
+
+  /* Akzentfarben für das gewählte Design. */
+  --color-emerald-100: var(--fb-c-emerald-100);
+  --color-emerald-300: var(--fb-c-emerald-300);
+  --color-emerald-400: var(--fb-c-emerald-400);
+  --color-indigo-200: var(--fb-c-indigo-200);
+  --color-amber-200: var(--fb-c-amber-200);
+  --color-amber-400: var(--fb-c-amber-400);
+  --color-cyan-300: var(--fb-c-cyan-300);
+  --color-emerald-500: var(--fb-c-emerald-500);
+  --color-emerald-600: var(--fb-c-emerald-600);
+  --color-emerald-700: var(--fb-c-emerald-700);
+  --color-emerald-800: var(--fb-c-emerald-800);
+  --color-rose-600: var(--fb-c-rose-600);
+  --color-amber-500: var(--fb-c-amber-500);
+  --color-amber-700: var(--fb-c-amber-700);
+  --color-blue-600: var(--fb-c-blue-600);
+
+  /* Diagramm- und Neutralfarben als Klassen: bg-fb-chart-1, text-fb-neutral … */
+  --color-fb-chart-1: var(--fb-chart-1);
+  --color-fb-chart-2: var(--fb-chart-2);
+  --color-fb-chart-3: var(--fb-chart-3);
+  --color-fb-chart-4: var(--fb-chart-4);
+  --color-fb-neutral: var(--fb-neutral-marker);
+  /* Abdunklung über Fotos, Bildern und Seitenleiste. */
+  --color-fb-scrim: #000;
+
+  /* Öffentlicher Shop: eigene, dauerhaft helle Farbnamen mit den bisherigen Werten. */
+  --color-shop-accent-50: oklch(96.2% 0.018 272.314);
+  --color-shop-accent-200: var(--fb-c-indigo-200);
+  --color-shop-accent-700: oklch(45.7% 0.24 277.023);
+  --color-shop-body: oklch(37.2% 0.044 257.287);
+  --color-shop-canvas: oklch(98.4% 0.003 247.858);
+  --color-shop-danger-600: var(--fb-c-rose-600);
+  --color-shop-faint: oklch(70.4% 0.04 256.788);
+  --color-shop-fill: oklch(96.8% 0.007 247.896);
+  --color-shop-info-50: oklch(97% 0.014 254.604);
+  --color-shop-info-200: oklch(88.2% 0.059 254.128);
+  --color-shop-info-600: var(--fb-c-blue-600);
+  --color-shop-info-700: oklch(48.8% 0.243 264.376);
+  --color-shop-ink: oklch(20.8% 0.042 265.755);
+  --color-shop-ink-deep: oklch(12.9% 0.042 264.695);
+  --color-shop-ink-soft: oklch(27.9% 0.041 260.031);
+  --color-shop-line: oklch(92.9% 0.013 255.508);
+  --color-shop-line-strong: oklch(86.9% 0.022 252.894);
+  --color-shop-muted: oklch(44.6% 0.043 257.281);
+  --color-shop-notice-50: oklch(98% 0.016 73.684);
+  --color-shop-notice-200: oklch(90.1% 0.076 70.697);
+  --color-shop-notice-700: oklch(55.3% 0.195 38.402);
+  --color-shop-paper: #fff;
+  --color-shop-subtle: oklch(55.4% 0.046 257.417);
+  --color-shop-success-50: oklch(97.9% 0.021 166.113);
+  --color-shop-success-100: var(--fb-c-emerald-100);
+  --color-shop-success-200: oklch(90.5% 0.093 164.15);
+  --color-shop-success-300: var(--fb-c-emerald-300);
+  --color-shop-success-400: var(--fb-c-emerald-400);
+  --color-shop-success-500: var(--fb-c-emerald-500);
+  --color-shop-success-600: var(--fb-c-emerald-600);
+  --color-shop-success-700: var(--fb-c-emerald-700);
+  --color-shop-success-800: var(--fb-c-emerald-800);
+  --color-shop-warning-50: oklch(98.7% 0.022 95.277);
+  --color-shop-warning-200: var(--fb-c-amber-200);
+  --color-shop-warning-400: var(--fb-c-amber-400);
+  --color-shop-warning-500: var(--fb-c-amber-500);
+  --color-shop-warning-700: var(--fb-c-amber-700);
+  --color-shop-warning-800: oklch(47.3% 0.137 46.201);
+  --color-shop-warning-900: oklch(41.4% 0.112 45.904);
+
+  /* Papier- und Druckansichten: feste Farben unabhängig vom Design. */
+  --color-paper-black: #000;
+  --color-paper-body: oklch(37.2% 0.044 257.287);
+  --color-paper-canvas: oklch(98.4% 0.003 247.858);
+  --color-paper-faint: oklch(70.4% 0.04 256.788);
+  --color-paper-fill: oklch(96.8% 0.007 247.896);
+  --color-paper-gray-700: oklch(37.3% 0.034 259.733);
+  --color-paper-gray-800: oklch(27.8% 0.033 256.848);
+  --color-paper-ink: oklch(20.8% 0.042 265.755);
+  --color-paper-ink-deep: oklch(12.9% 0.042 264.695);
+  --color-paper-ink-soft: oklch(27.9% 0.041 260.031);
+  --color-paper-line: oklch(92.9% 0.013 255.508);
+  --color-paper-line-strong: oklch(86.9% 0.022 252.894);
+  --color-paper-muted: oklch(44.6% 0.043 257.281);
+  --color-paper-neutral-100: oklch(97% 0 none);
+  --color-paper-neutral-900: oklch(20.5% 0 none);
+  --color-paper-sheet: #fff;
+  --color-paper-subtle: oklch(55.4% 0.046 257.417);
+  --color-paper-success-700: var(--fb-c-emerald-700);
+  --color-paper-warning-50: oklch(98.7% 0.022 95.277);
+  --color-paper-warning-700: var(--fb-c-amber-700);
+  --color-paper-warning-900: oklch(41.4% 0.112 45.904);
+  --color-paper-warning-950: oklch(27.9% 0.077 45.635);
+
+  /* Flächen über Fotos und Kamerabild: feste Farben unabhängig vom Design. */
+  --color-media-light: #fff;
+  --color-media-scrim: #000;
+  --color-media-ink: oklch(21% 0.006 285.885);
+  --color-media-line: oklch(87.1% 0.006 286.286);
+  --color-media-hover: oklch(96.7% 0.001 286.375);
+  --color-media-success-100: var(--fb-c-emerald-100);
+  --color-media-success-400: var(--fb-c-emerald-400);
+
+  /* Kennfarben der Vinted-Konten (Initialen-Kreise): fest, in beiden Designs gleich. */
+  --color-account-blue: oklch(93.2% 0.032 255.585);
+  --color-account-blue-ink: oklch(37.9% 0.146 265.522);
+  --color-account-teal: oklch(95.3% 0.051 180.801);
+  --color-account-teal-ink: oklch(38.6% 0.063 188.416);
+  --color-account-indigo: oklch(93% 0.034 272.788);
+  --color-account-indigo-ink: oklch(35.9% 0.144 278.697);
+  --color-account-violet: oklch(94.3% 0.029 294.588);
+  --color-account-violet-ink: oklch(38% 0.189 293.745);
+}

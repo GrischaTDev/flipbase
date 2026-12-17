@@ -1,0 +1,273 @@
+<app-modal-shell
+  [title]="changing() ? 'Paketwechsel prüfen' : 'Buchung prüfen'"
+  [subtitle]="changing() ? identity() : ''"
+  [size]="changing() ? 'md' : 'sm'"
+  presentation="adaptive"
+  [closeOnBackdrop]="!billing.pending()"
+  (closed)="close()"
+>
+  <div class="space-y-3 text-sm">
+    <div class="flex items-center justify-between gap-3 border-b border-fb-border pb-3">
+      <div>
+        <h3 class="font-semibold">{{ plan().name }}</h3>
+        <p class="text-xs text-fb-text-secondary">
+          {{ plan().seats }} {{ plan().seats === 1 ? 'Cloud-Konto' : 'Cloud-Konten' }} ·
+          {{ formatCredits(plan().credits) }} KI-Credits pro Monat
+        </p>
+      </div>
+      <div class="shrink-0 text-right">
+        <strong>{{ money(plan().price) }}</strong><small class="block">pro Monat</small>
+      </div>
+    </div>
+    @if (changing()) {
+      @if (requiredRemovals() > 0) {
+        <app-subscription-team-selection
+          [plan]="plan()"
+          [members]="teamMembers()"
+          [disabled]="billing.pending()"
+          [removalIds]="teamRemovalIds()"
+          (removalIdsChange)="selectTeamRemovals($event)"
+        />
+      }
+      @if (quote(); as change) {
+        <dl class="space-y-2">
+          @if (change.kind === 'upgrade') {
+            <div class="flex justify-between gap-3">
+              <dt>Restlaufzeit bis</dt>
+              <dd>{{ change.periodEnd | date: 'dd.MM.yyyy, HH:mm' }}</dd>
+            </div>
+            <div class="flex justify-between gap-3">
+              <dt>Gutschrift aus dem bisherigen Paket</dt>
+              <dd class="shrink-0 tabular-nums">−{{ money(change.creditAmountCents) }}</dd>
+            </div>
+            <div class="flex justify-between gap-3">
+              <dt>Kosten für die Restlaufzeit</dt>
+              <dd class="shrink-0 tabular-nums">{{ money(change.chargeAmountCents) }}</dd>
+            </div>
+            @if (change.adjustmentAmountCents; as adjustment) {
+              <div class="flex justify-between gap-3">
+                <dt>{{ change.adjustmentLabel || 'Weitere Verrechnung laut Rechnung' }}</dt>
+                <dd class="shrink-0 tabular-nums">
+                  {{ adjustment > 0 ? '+' : '' }}{{ money(adjustment) }}
+                </dd>
+              </div>
+            }
+            <div class="flex justify-between gap-3 border-t border-fb-border pt-3 font-semibold">
+              <dt>Jetzt zu bezahlen</dt>
+              <dd class="shrink-0 text-lg tabular-nums">{{ money(change.amountDueCents) }}</dd>
+            </div>
+          } @else {
+            <div class="flex justify-between gap-3">
+              <dt>Wechsel zum nächsten Abrechnungszeitraum</dt>
+              <dd>{{ change.effectiveAt | date: 'dd.MM.yyyy, HH:mm' }}</dd>
+            </div>
+            <div class="flex justify-between gap-3">
+              <dt>Jetzt zu bezahlen</dt>
+              <dd class="shrink-0 tabular-nums">{{ money(change.amountDueCents) }}</dd>
+            </div>
+          }
+          <div class="flex justify-between gap-3">
+            <dt>Nächster Abrechnungstermin</dt>
+            <dd>{{ change.periodEnd | date: 'dd.MM.yyyy' }}</dd>
+          </div>
+          <div class="flex justify-between gap-3">
+            <dt>Neuer Paketpreis pro Monat</dt>
+            <dd class="shrink-0 tabular-nums">{{ money(change.nextAmountCents) }}</dd>
+          </div>
+          @if (change.addonSeats > 0 && change.nextTotalCents !== undefined) {
+            <div class="flex justify-between gap-3 font-semibold">
+              <dt>Monatlich zusammen mit dem Tarif abgerechnet</dt>
+              <dd class="shrink-0 tabular-nums">{{ money(change.nextTotalCents) }}</dd>
+            </div>
+          }
+        </dl>
+        @if (change.addonSeats > 0) {
+          <p class="text-xs text-fb-text-secondary">
+            Separat abgerechnete Cloud-Konten laufen zu ihren eigenen Zahlungsterminen weiter.
+          </p>
+        }
+        @if (change.lines.length > 2) {
+          <details class="border-t border-fb-border pt-3">
+            <summary>Abrechnungspositionen</summary>
+            <dl class="mt-2 space-y-2">
+              @for (line of change.lines; track $index) {
+                <div class="flex justify-between gap-3">
+                  <dt>{{ line.description }}</dt>
+                  <dd class="shrink-0 tabular-nums">{{ money(line.amountCents) }}</dd>
+                </div>
+              }
+            </dl>
+          </details>
+        }
+        <section class="border-t border-fb-border pt-3" aria-label="Cloud-Konten nach dem Wechsel">
+          <h4 class="mb-2 font-semibold">
+            Cloud-Konten
+            {{ change.kind === 'downgrade' ? 'ab dem Wechseltermin' : 'nach dem Upgrade' }}
+          </h4>
+          <dl class="space-y-2">
+            <div class="flex justify-between gap-3">
+              <dt>Im Paket enthalten</dt>
+              <dd>
+                {{ change.includedUsed }} von {{ change.includedSeats }} belegt ·
+                {{ change.includedFree }} frei
+              </dd>
+            </div>
+            <div class="flex justify-between gap-3">
+              <dt>Dazugebucht</dt>
+              <dd>{{ change.addonUsed }} von {{ change.addonSeats }} belegt</dd>
+            </div>
+          </dl>
+        </section>
+        <section class="border-t border-fb-border pt-3" aria-label="KI-Credits nach dem Wechsel">
+          <h4 class="mb-2 font-semibold">KI-Credits</h4>
+          <dl class="space-y-2">
+            @if (change.kind === 'upgrade') {
+              <div class="flex justify-between gap-3">
+                <dt>Verbleibende Abo-Credits</dt>
+                <dd>{{ formatCredits(change.creditsAvailableBefore) }}</dd>
+              </div>
+              <div class="flex justify-between gap-3">
+                <dt>Zusätzliche Credits für die Restlaufzeit</dt>
+                <dd>+{{ formatCredits(change.creditGrant) }}</dd>
+              </div>
+              <div class="flex justify-between gap-3 font-semibold">
+                <dt>Nach erfolgreichem Upgrade verfügbar</dt>
+                <dd>{{ formatCredits(change.creditsAvailableAfter) }}</dd>
+              </div>
+            } @else {
+              <div class="flex justify-between gap-3">
+                <dt>Ab dem nächsten Abrechnungszeitraum</dt>
+                <dd>{{ formatCredits(plan().credits) }}</dd>
+              </div>
+            }
+          </dl>
+          <p class="mt-2 text-xs text-fb-text-secondary">
+            Abo-Credits verfallen am Ende ihres Abrechnungszeitraums. Separat gekaufte Credits
+            bleiben erhalten.
+          </p>
+        </section>
+      }
+      @if (quote()) {
+        <app-subscription-terms />
+        <app-booking-consent [agreement]="agreement" [disabled]="billing.pending()" />
+      }
+    } @else {
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <label for="booking-extra" class="font-medium">Weitere Cloud-Konten</label>
+          @if (extraPrice(); as extraPrice) {
+            <p class="text-xs text-fb-text-secondary">je {{ money(extraPrice) }} pro Monat</p>
+          }
+        </div>
+        <app-cloud-seat-count
+          fieldId="booking-extra"
+          label="Weitere Cloud-Konten"
+          [minimum]="0"
+          [(value)]="extras"
+        />
+      </div>
+      <app-text-field
+        label="Rabattcode"
+        placeholder="Optional"
+        [maxLength]="40"
+        [disabled]="billing.pending()"
+        [value]="discount()"
+        (valueChange)="discount.set($event); billing.message.set('')"
+      />
+      <div class="border-y border-fb-border py-3">
+        <div aria-live="polite" aria-atomic="true" class="flex items-center justify-between gap-2">
+          <div>
+            <strong>{{
+              discount().trim() ? 'Monatspreis vor Rabatt' : 'Heute und monatlich'
+            }}</strong>
+            @if (total() !== null) {
+              <span class="block text-xs text-fb-text-secondary">
+                {{ extras()! + plan().seats }}
+                {{ extras()! + plan().seats === 1 ? 'Cloud-Konto' : 'Cloud-Konten' }} insgesamt
+              </span>
+            }
+          </div>
+          <strong class="shrink-0 text-xl tabular-nums">{{
+            total() !== null ? money(total()!) : '–'
+          }}</strong>
+        </div>
+        <p class="mt-1 text-xs text-fb-text-secondary">
+          Unbefristet, zum Ende jedes Abrechnungsmonats kündbar.
+        </p>
+      </div>
+      <section aria-label="Sofort starten" class="space-y-1">
+        <div class="flex flex-wrap items-center justify-between gap-x-2">
+          <h3 class="font-semibold">Sofort starten</h3>
+          <app-button variant="plain" size="slim" [href]="notice.withdrawalUrl" target="_blank"
+            >Widerrufsbelehrung</app-button
+          >
+        </div>
+        <app-custom-checkbox
+          size="lg"
+          boxAlignment="cap"
+          class="pt-1"
+          [label]="notice.start"
+          [(checked)]="startRequested"
+          [disabled]="billing.pending()"
+        />
+      </section>
+    }
+  </div>
+  <div modal-footer class="flex w-full flex-wrap items-center justify-end gap-x-2 gap-y-1.5">
+    <div
+      role="status"
+      class="h-8 w-full overflow-y-auto wrap-anywhere text-xs leading-4"
+      [class]="
+        availability() && !billing.state.isLoading() ? 'text-fb-critical' : 'text-fb-text-secondary'
+      "
+    >
+      @if (availability()) {
+        {{ availability() }}
+      } @else if (!changing()) {
+        <span class="inline-flex items-center gap-1.5">
+          <svg [lucideIcon]="userIcon" aria-hidden="true" class="size-3.5 shrink-0"></svg>
+          {{ identity() }}
+        </span>
+      }
+    </div>
+    @if (!changing()) {
+      <p class="w-full text-xs leading-5 text-fb-text-secondary">
+        {{ notice.terms }}
+        <a
+          class="font-semibold text-fb-text-primary underline underline-offset-2"
+          [href]="notice.termsUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+          >{{ notice.termsLabel }}</a>.
+      </p>
+    }
+    @if (billing.state.error()) {
+      <app-button size="slim" (clicked)="billing.state.reload()">Erneut laden</app-button>
+    }
+    @if (quote(); as change) {
+      <p class="w-full border-t border-fb-border pt-2 text-body leading-5">
+        <strong>{{ plan().name }} · heute {{ money(change.amountDueCents) }}</strong>
+        und ab {{ change.periodEnd | date: 'dd.MM.yyyy' }} monatlich
+        {{ money(change.nextTotalCents ?? change.nextAmountCents) }} über das hinterlegte
+        Zahlungsmittel deines Abos. Unbefristet, zum Ende des Abrechnungsmonats kündbar.
+      </p>
+    }
+    @if (changing()) {
+      <app-button
+        [disabled]="billing.pending() || quoteRequest.isLoading() || !selectionComplete()"
+        (clicked)="refreshPreview()"
+        >Vorschau aktualisieren</app-button
+      >
+      <app-button [disabled]="billing.pending()" (clicked)="close()">Abbrechen</app-button>
+    }
+    <app-button
+      variant="premium"
+      [size]="changing() ? 'md' : 'touch'"
+      [fullWidth]="!changing()"
+      [loading]="billing.pending()"
+      [disabled]="!canCheckout()"
+      (clicked)="checkout()"
+      >{{ actionLabel() }}</app-button
+    >
+  </div>
+</app-modal-shell>

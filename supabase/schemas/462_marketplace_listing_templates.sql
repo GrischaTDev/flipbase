@@ -53,7 +53,7 @@ $$;
 create or replace function public.marketplace_list_listing_templates(p_workspace_id uuid)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 begin
-  if not public.marketplace_can_manage(p_workspace_id) then raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode='42501'; end if;
+  if not public.marketplace_can_manage(p_workspace_id) then raise exception 'Kein Zugriff auf dieses Konto.' using errcode='42501'; end if;
   return coalesce((select jsonb_agg(public.marketplace_listing_template_document(t) order by lower(t.name),t.id)
     from public.marketplace_listing_templates t where t.workspace_id=p_workspace_id),'[]'::jsonb);
 end;

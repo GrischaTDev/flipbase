@@ -18,6 +18,12 @@ insert into public.workspaces(id,name) values ('34100000-0000-4000-8000-00000000
 insert into public.workspace_members(workspace_id,user_id,role) values
  ('34100000-0000-4000-8000-000000000011','34100000-0000-4000-8000-000000000001','owner'),
  ('34100000-0000-4000-8000-000000000011','34100000-0000-4000-8000-000000000002','member');
+with assigned as (
+  insert into public.team_roles(workspace_id,name,permissions)
+  values('34100000-0000-4000-8000-000000000011','Testrolle',array['ebay']) returning workspace_id,id
+)
+update public.workspace_members m set team_role_id=r.id from assigned r
+where m.workspace_id=r.workspace_id and m.role='member';
 insert into public.marketplace_connections(id,workspace_id,display_name,status) values
  ('34100000-0000-4000-8000-000000000021','34100000-0000-4000-8000-000000000011','Konto A','connected'),
  ('34100000-0000-4000-8000-000000000022','34100000-0000-4000-8000-000000000011','Konto B','connected');
@@ -117,7 +123,7 @@ select set_config('request.jwt.claims','{"sub":"34100000-0000-4000-8000-00000000
 select is(pg_temp.overview('7d')->'totals'->>'views','70','Zuwachs kurz vor Zeitraumbeginn zählt nicht zum aktuellen Zeitraum');
 select is(pg_temp.overview('7d')->'previousTotals'->>'views','10','Vorzeitraum endet zur entsprechenden lokalen Kalenderuhrzeit');
 select set_config('request.jwt.claims','{"sub":"34100000-0000-4000-8000-000000000002","role":"authenticated"}',true);
-select throws_ok($$select pg_temp.overview('7d')$$,'42501',null,'Mitglieder ohne Verwaltungsrecht haben keinen Zugriff');
+select throws_ok($$select pg_temp.overview('7d')$$,'42501',null,'Mitglieder ohne Vinted haben keinen Zugriff');
 select is((select count(*)::int from public.marketplace_listing_statistic_items),0,'RLS verbirgt die Statistik-Datensätze vor Mitgliedern');
 
 -- Review Focus 1: dasselbe Inserat taucht wieder auf.

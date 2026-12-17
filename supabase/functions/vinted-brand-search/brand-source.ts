@@ -66,7 +66,6 @@ export async function searchVintedBrands(
       continue;
     brands.push({ id, name: title.trim() });
     seen.add(id);
-    if (brands.length >= 20) break;
   }
   return brands;
 }

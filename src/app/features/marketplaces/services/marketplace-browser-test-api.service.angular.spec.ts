@@ -1,8 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SupabaseService } from '../../../core/services/supabase.service';
 import {
   BrowserTestSessionBusyError,
   BrowserTestSessionEndedError,
   CloudNetworkUnavailableError,
+  CloudSetupPresenceRequiredError,
   GoLoginApiLimitError,
   MarketplaceBrowserTestApiService,
   MarketplaceCloudAccountBusyError,
@@ -104,7 +107,11 @@ const scope = {
   connectionId: '25600000-0000-4000-8000-000000000021',
 };
 const id = '25600000-0000-4000-8000-000000000031';
-const api = new MarketplaceBrowserTestApiService();
+let api: MarketplaceBrowserTestApiService;
+beforeEach(() => {
+  TestBed.configureTestingModule({ providers: [{ provide: SupabaseService, useValue: {} }] });
+  api = TestBed.inject(MarketplaceBrowserTestApiService);
+});
 it('verbindet die Setup-Präsenz vor dem Start und liest geteilte SSE-Nachrichten kontogebunden', async () => {
   const setup = {
     ...scope,
@@ -213,6 +220,11 @@ it('sendet nur bisherigen und neuen Centpreis und wertet Konflikte sowie unbest�
   );
   request.mockResolvedValueOnce(Response.json({ status: 'unconfirmed' }));
   await expect(api.saveListingPrice(scope, id, 2050, 1000, 'token')).rejects.toThrow('bestätigt');
+  // Die automatische Nachprüfung fand weiter den Ausgangspreis: ein neuer Versuch ist sicher.
+  request.mockResolvedValueOnce(Response.json({ status: 'failed' }, { status: 409 }));
+  await expect(api.saveListingPrice(scope, id, 2050, 1000, 'token')).rejects.toBeInstanceOf(
+    VintedListingNotSavedError,
+  );
 });
 it('ordnet die bestätigte Relist-Sperre allen Inserat-Schreibaktionen mit derselben festen Meldung zu', async () => {
   const request = vi
@@ -399,6 +411,75 @@ it('überträgt eine geänderte Fotoreihenfolge nur, wenn sie angegeben ist', as
   await api.saveListingContent(scope, id, base, base, 'token');
   expect(JSON.parse(request.mock.calls[1][1].body)).not.toHaveProperty('photos');
 });
+it('unterscheidet eine abgelehnte Inseratbearbeitung von einer fehlenden Vinted-Bestätigung', async () => {
+  const fields = {
+    title: 'Schuhe',
+    description: 'Beschreibung',
+    price: '10,00',
+    brand: '',
+    size: '',
+    condition: '',
+    package: '',
+    color: '',
+    material: '',
+  };
+  const intent = {
+    base: null,
+    fields,
+    initialFields: null,
+    categoryEdit: null,
+    extras: null,
+    photos: null,
+  };
+  mockWorkerFetch(vi.fn().mockResolvedValue(Response.json({}, { status: 400 })));
+  await expect(api.saveListingIntent(scope, id, intent, 'token')).rejects.toThrow(
+    'Es wurde kein Auftrag gestartet',
+  );
+  mockWorkerFetch(vi.fn().mockResolvedValue(Response.json({}, { status: 502 })));
+  await expect(api.saveListingIntent(scope, id, intent, 'token')).rejects.toThrow(
+    'Vinted hat die Änderung nicht eindeutig bestätigt',
+  );
+});
+it('sendet beim Bearbeiten einer Anzeige keine KI-Foto-Kennzeichnung', async () => {
+  const listing = listingCurrentContentFixture();
+  const base = {
+    ...listing,
+    aiPhoto: true,
+    content: { ...listing.content, aiPhoto: true },
+    schema: { ...listing.schema, aiPhoto: true },
+  };
+  const fields = {
+    title: listing.content.title,
+    description: listing.content.description,
+    price: '20,50',
+    brand: '',
+    size: '',
+    condition: '',
+    package: '',
+    color: '',
+    material: '',
+  };
+  const photos = { base: listing.photoUrls, desired: listing.photoUrls.slice(1) };
+  const request = vi.fn().mockImplementation(async () => Response.json({ status: 'confirmed' }));
+  mockWorkerFetch(request);
+  const intent = {
+    aiPhoto: true,
+    base,
+    fields,
+    initialFields: fields,
+    categoryEdit: base,
+    extras: null,
+    photos,
+  };
+  await api.saveListingIntent(scope, id, intent, 'token');
+  const body = request.mock.calls[0][1].body;
+  expect(body).not.toContain('"aiPhoto"');
+  expect(JSON.parse(body).intent).toMatchObject({
+    base: { photoUrls: listing.photoUrls, content: listing.content },
+    categoryEdit: { photoUrls: listing.photoUrls, content: listing.content },
+    photos,
+  });
+});
 it('bestätigt einen Gesprächsabruf nur mit passender ID und gültigem Prüfzeitpunkt', async () => {
   const fetchMock = vi
     .fn()
@@ -522,6 +603,7 @@ it('akzeptiert die Mensch-Prüfung nach einer Codebestätigung', async () => {
 });
 
 afterEach(() => {
+  TestBed.resetTestingModule();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -835,6 +917,21 @@ it('meldet einen angeforderten Vinted-Code und sendet ihn an die gebundene Sitzu
   expect(request.mock.calls[1][0]).toBe(`/marketplace-browser/sessions/${id}/verify`);
   expect(JSON.parse(request.mock.calls[1][1].body)).toEqual({ ...scope, code: '123456' });
 });
+it.each(['verify', 'identify'] as const)(
+  'meldet fehlende Cloud-Präsenz für %s getrennt vom Sitzungsende',
+  async (action) => {
+    const request = vi
+      .fn()
+      .mockResolvedValue(Response.json({ code: 'cloud_setup_presence_required' }, { status: 409 }));
+    mockWorkerFetch(request);
+    const result =
+      action === 'verify'
+        ? api.verify({ ...scope, cloudSetupId: id }, id, '123456', 'token')
+        : api.identify({ ...scope, cloudSetupId: id }, id, 'token', true);
+    await expect(result).rejects.toBeInstanceOf(CloudSetupPresenceRequiredError);
+    expect(request).toHaveBeenCalledOnce();
+  },
+);
 
 it('meldet eine unbestätigte Kontolöschung gesondert', async () => {
   mockWorkerFetch(vi.fn().mockResolvedValue(new Response(null, { status: 409 })));

@@ -11,8 +11,9 @@ import {
 import { DatePipe } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormArray, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { LucideTrash2 } from '@lucide/angular';
+import { LucideX } from '@lucide/angular';
 import { AuthService } from '../../../../core/services/auth.service';
+import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
@@ -21,28 +22,62 @@ import { TextFieldComponent } from '../../../../shared/components/text-field/tex
 import { NumberInputComponent } from '../../../../shared/components/number-input/number-input.component';
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
-import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
+import { DataTableComponent } from '../../../../shared/components/data-table/data-table.component';
+import {
+  SegmentedTabsComponent,
+  type SegmentedTab,
+} from '../../../../shared/components/segmented-tabs/segmented-tabs.component';
+import { tablePageRows } from '../../../../shared/components/table-pager/table-page';
+import type { BadgeTone } from '../../../../shared/components/badge/badge.component';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedNegotiationApiService } from '../../services/vinted-negotiation-api.service';
-import { VintedMessagingApiService } from '../../services/vinted-messaging-api.service';
-import { VintedLocalExtensionStore } from '../../services/vinted-local-extension.store';
 import {
   calculateNegotiationPrices,
   createDefaultNegotiationConfig,
   isNegotiationConfig,
   negotiationStateLabels,
+  type NegotiationHistory,
   type NegotiationMessageEvent,
   type NegotiationMessageStep,
   type NegotiationSettings,
   type VintedNegotiationConfig,
 } from '../../models/vinted-negotiation';
+import {
+  MessageTextCaret,
+  negotiationMessagePlaceholders,
+  placeholderLabel,
+  showMessagePlaceholders,
+  storeMessagePlaceholders,
+  type MessagePlaceholder,
+} from '../../models/message-placeholders';
+
+export type NegotiationHistoryFilter = 'all' | 'sent' | 'failed';
+const historyStates: Readonly<
+  Record<
+    NegotiationHistory['state'],
+    { label: string; tone: BadgeTone; filter: NegotiationHistoryFilter | null }
+  >
+> = {
+  queued: { label: 'Wartet', tone: 'info', filter: null },
+  claimed: { label: 'Wartet', tone: 'info', filter: null },
+  sending: { label: 'Wartet', tone: 'info', filter: null },
+  sent: { label: 'Ausgeführt', tone: 'success', filter: 'sent' },
+  failed: { label: 'Fehler', tone: 'critical', filter: 'failed' },
+  outcome_unknown: { label: 'Unklar', tone: 'caution', filter: 'failed' },
+  skipped: { label: 'Ausgelassen', tone: 'neutral', filter: null },
+  cancelled: { label: 'Abgebrochen', tone: 'neutral', filter: null },
+};
 
 const numberControl = (amount: number | null) => new FormControl<number | null>(amount);
 const textControl = (text = '') => new FormControl(text, { nonNullable: true });
 function stepForm(step?: NegotiationMessageStep) {
   return new FormGroup({
     delaySeconds: numberControl(step?.delaySeconds ?? 0),
-    templates: new FormArray((step?.templates ?? ['']).map(textControl)),
+    templates: new FormArray(
+      (step?.templates ?? ['']).map((text) =>
+        textControl(showMessagePlaceholders(text, negotiationMessagePlaceholders)),
+      ),
+    ),
   });
 }
 function bandForm(band?: VintedNegotiationConfig['priceBands'][number]) {
@@ -67,37 +102,53 @@ function bandForm(band?: VintedNegotiationConfig['priceBands'][number]) {
     NumberInputComponent,
     CustomCheckboxComponent,
     CustomSelectComponent,
-    NoticeBannerComponent,
+    DataTableComponent,
+    SegmentedTabsComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class VintedNegotiationComponent {
   readonly store = inject(MarketplaceAccountStore);
   private readonly api = inject(VintedNegotiationApiService);
-  private readonly messagingApi = inject(VintedMessagingApiService);
-  private readonly local = inject(VintedLocalExtensionStore);
   private readonly auth = inject(AuthService);
+  private readonly toast = inject(ToastService);
+  private readonly errorToast = signal<number | null>(null);
   private readonly workspace = inject(WorkspaceService);
   readonly settings = signal<NegotiationSettings | null>(null);
   readonly loading = signal(false);
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   readonly saved = signal(false);
-  readonly deleteIcon = LucideTrash2;
+  readonly removeIcon = LucideX;
+  readonly placeholders = negotiationMessagePlaceholders;
+  readonly placeholderLabel = placeholderLabel;
+  private readonly caret = new MessageTextCaret<FormControl<string>>();
+  readonly activeTab = signal<'prices' | 'messages' | 'history'>('prices');
+  readonly selectedEvent = signal<NegotiationMessageEvent>('counter');
+  readonly historyOptions = [
+    { value: 'all', label: 'Alle' },
+    { value: 'sent', label: 'Ausgeführt' },
+    { value: 'failed', label: 'Fehler' },
+  ] as const;
+  readonly historyFilter = signal<NegotiationHistoryFilter>('all');
+  readonly historyPage = signal(1);
+  readonly historyPageSize = 10;
+  readonly expandedEventId = signal<string | null>(null);
   readonly states = negotiationStateLabels;
   readonly actions = {
     accept: 'Annahme',
     decline: 'Ablehnung',
     counter: 'Gegenangebot',
+    send_offer: 'Angebot',
     message: 'Nachricht',
   };
-  readonly discountOptions = [
-    { value: 'amount', label: 'Euro' },
-    { value: 'percentage', label: 'Prozent' },
+  readonly discountUnitOptions = [
+    { value: 'percentage', label: '%' },
+    { value: 'amount', label: '€' },
   ];
   readonly orderOptions = [
-    { value: 'offer_first', label: 'Angebot vor Nachricht' },
-    { value: 'message_first', label: 'Nachricht vor Angebot' },
+    { value: 'offer_first', label: 'Angebot zuerst' },
+    { value: 'message_first', label: 'Nachricht zuerst' },
   ];
   readonly delayOptions = [
     { value: '0', label: 'Sofort' },
@@ -105,7 +156,7 @@ export class VintedNegotiationComponent {
     { value: '60', label: '1 Minute' },
     { value: '120', label: '2 Minuten' },
     { value: '300', label: '5 Minuten' },
-    { value: 'custom', label: 'Individuelle Wartezeit' },
+    { value: 'custom', label: 'Eigene Wartezeit' },
   ];
   private readonly customDelay = signal(false);
   readonly delayUnitOptions = [
@@ -137,35 +188,13 @@ export class VintedNegotiationComponent {
   readonly messageSections: readonly {
     event: NegotiationMessageEvent;
     title: string;
-    description: string;
   }[] = [
-    {
-      event: 'accepted',
-      title: 'Eigene Annahme',
-      description:
-        'Nach bestätigter Annahme eines Käuferangebots. Eine Annahme ist noch kein Kauf.',
-    },
-    {
-      event: 'counter',
-      title: 'Gegenangebot',
-      description: 'Bei einem weiteren Verhandlungsschritt.',
-    },
-    { event: 'final', title: 'Letztes Gegenangebot', description: 'Beim letzten erlaubten Preis.' },
-    {
-      event: 'after_final',
-      title: 'Weiteres Angebot nach letzter Stufe',
-      description: 'Wenn nach der letzten Stufe erneut ein Käuferangebot eingeht.',
-    },
-    {
-      event: 'after_acceptance',
-      title: 'Weiteres Angebot nach eigener Annahme',
-      description: 'Wenn nach Deiner Annahme erneut ein Käuferangebot eingeht.',
-    },
-    {
-      event: 'purchased',
-      title: 'Bestätigter Kauf',
-      description: 'Nach bestätigter Zahlung. Gilt unabhängig von der automatischen Verhandlung.',
-    },
+    { event: 'counter', title: 'Gegenangebot' },
+    { event: 'final', title: 'Letzter Preis' },
+    { event: 'accepted', title: 'Angebot angenommen' },
+    { event: 'after_final', title: 'Neues Angebot nach letztem Preis' },
+    { event: 'after_acceptance', title: 'Neues Angebot nach Annahme' },
+    { event: 'purchased', title: 'Artikel gekauft' },
   ];
   readonly messageForms = {
     accepted: new FormArray<ReturnType<typeof stepForm>>([]),
@@ -193,6 +222,15 @@ export class VintedNegotiationComponent {
   private readonly values = toSignal(this.form.valueChanges, {
     initialValue: this.form.getRawValue(),
   });
+  private readonly savedForm = signal('');
+  readonly hasChanges = computed(() => {
+    this.values();
+    return JSON.stringify(this.form.getRawValue()) !== this.savedForm();
+  });
+  readonly canSave = computed(
+    () => !!this.settings() && (this.hasChanges() || !!this.settings()?.legacy),
+  );
+
   readonly selectedDelay = computed(() => {
     const delay = String(this.values().delaySeconds);
     return !this.customDelay() && this.delayOptions.some((option) => option.value === delay)
@@ -210,6 +248,42 @@ export class VintedNegotiationComponent {
       this.form.markAsDirty();
     }
   }
+  readonly selectedSection = computed(
+    () =>
+      this.messageSections.find((section) => section.event === this.selectedEvent()) ??
+      this.messageSections[0],
+  );
+  readonly failedEventCount = computed(
+    () =>
+      (this.settings()?.events ?? []).filter(
+        (event) => historyStates[event.state].filter === 'failed',
+      ).length,
+  );
+  readonly tabs = computed<readonly SegmentedTab[]>(() => [
+    { value: 'prices', label: 'Preise' },
+    { value: 'messages', label: 'Nachrichten' },
+    {
+      value: 'history',
+      label: 'Verlauf',
+      ...(this.failedEventCount() ? { count: this.failedEventCount() } : {}),
+    },
+  ]);
+  readonly filteredEvents = computed(() => {
+    const filter = this.historyFilter();
+    return (this.settings()?.events ?? []).filter(
+      (event) => filter === 'all' || historyStates[event.state].filter === filter,
+    );
+  });
+  readonly visibleEvents = computed(() =>
+    tablePageRows(this.filteredEvents(), this.historyPage(), this.historyPageSize),
+  );
+  /** Breite je Stufe im Balken: Zuwachs gegenüber der vorherigen Stufe in Prozent. */
+  readonly stageWidths = computed(() => {
+    const stages = this.values().stages ?? [];
+    return stages.map((stage, index) =>
+      Math.max(0, Math.min(100, stage ?? 0) - Math.min(100, (index ? stages[index - 1] : 0) ?? 0)),
+    );
+  });
   private readonly price = toSignal(this.previewPrice.valueChanges, { initialValue: 50 });
   readonly preview = computed(() => {
     this.values();
@@ -222,22 +296,10 @@ export class VintedNegotiationComponent {
     }
   });
   private readonly context = computed(() => {
-    const account = this.store.selectedConnection();
     const user = this.auth.currentUser();
     const workspace = this.workspace.currentWorkspace();
-    return account &&
-      user &&
-      this.store.canManage() &&
-      workspace?.id === account.workspaceId &&
-      !workspace.archived_at
-      ? JSON.stringify([
-          user.id,
-          workspace.id,
-          account.connectionId,
-          account.externalAccountId,
-          account.executionMode,
-          account.status,
-        ])
+    return user && workspace && !workspace.archived_at && this.store.canManage()
+      ? JSON.stringify([user.id, workspace.id])
       : null;
   });
   private revision = 0;
@@ -249,7 +311,7 @@ export class VintedNegotiationComponent {
         this.revision++;
         this.settings.set(null);
         this.busy.set(false);
-        this.error.set(null);
+        this.showError(null);
         this.saved.set(false);
         this.apply(createDefaultNegotiationConfig(), false);
         void this.reload();
@@ -259,10 +321,50 @@ export class VintedNegotiationComponent {
       if (document.visibilityState !== 'hidden' && !this.busy()) void this.reload(true);
     }, 60_000);
     inject(DestroyRef).onDestroy(() => {
+      this.showError(null);
       this.destroyed = true;
       this.revision++;
       clearInterval(timer);
     });
+  }
+  selectTab(value: string): void {
+    if (value === 'prices' || value === 'messages' || value === 'history')
+      this.activeTab.set(value);
+  }
+  setHistoryFilter(filter: NegotiationHistoryFilter): void {
+    this.historyFilter.set(filter);
+    this.historyPage.set(1);
+    this.expandedEventId.set(null);
+  }
+  toggleEvent(id: string): void {
+    this.expandedEventId.update((current) => (current === id ? null : id));
+  }
+  historyState(event: NegotiationHistory) {
+    return historyStates[event.state];
+  }
+  historyReason(event: NegotiationHistory): string | null {
+    if (event.state === 'outcome_unknown')
+      return 'Die Ausführung konnte nicht bestätigt werden. Prüfe zuerst das Gespräch auf Vinted und wiederhole die Aktion nicht ungeprüft.';
+    if (event.state === 'failed' && event.errorCode)
+      return 'Diese Aktion konnte nicht ausgeführt werden. Prüfe das Gespräch auf Vinted und die Kontofreigabe.';
+    return null;
+  }
+  stepCount(event: NegotiationMessageEvent): number {
+    this.values();
+    return this.messageForms[event].length;
+  }
+  rememberCaret(control: FormControl<string>, event: FocusEvent): void {
+    this.caret.remember(control, event);
+  }
+  insertPlaceholder(placeholder: MessagePlaceholder): void {
+    const first = this.messageForms[this.selectedEvent()].at(0)?.controls.templates.at(0);
+    if (!first) return;
+    this.caret.insert(placeholder, first);
+    this.form.markAsDirty();
+  }
+  discard(): void {
+    const settings = this.settings();
+    this.apply(settings?.config ?? createDefaultNegotiationConfig(), settings?.enabled ?? false);
   }
   addBand() {
     if (this.form.controls.priceBands.length < 20) {
@@ -300,11 +402,13 @@ export class VintedNegotiationComponent {
   }
   removeStep(event: NegotiationMessageEvent, index: number) {
     this.messageForms[event].removeAt(index);
+    this.caret.reset();
     this.form.markAsDirty();
   }
   removeAlternative(step: ReturnType<typeof stepForm>, index: number) {
     if (step.controls.templates.length > 1) {
       step.controls.templates.removeAt(index);
+      this.caret.reset();
       this.form.markAsDirty();
     }
   }
@@ -339,32 +443,35 @@ export class VintedNegotiationComponent {
     };
   }
   private steps(event: NegotiationMessageEvent): readonly NegotiationMessageStep[] {
-    return this.messageForms[event]
-      .getRawValue()
-      .map((step) => ({ templates: step.templates, delaySeconds: step.delaySeconds ?? -1 }));
+    return this.messageForms[event].getRawValue().map((step) => ({
+      templates: step.templates.map((text) =>
+        storeMessagePlaceholders(text, negotiationMessagePlaceholders),
+      ),
+      delaySeconds: step.delaySeconds ?? -1,
+    }));
   }
   async reload(background = false) {
-    const scope = this.store.selectedConnection();
+    const workspaceId = this.workspace.currentWorkspace()?.id;
     const context = this.context();
-    if (!scope || !context || this.busy()) {
+    if (!workspaceId || !context || this.busy()) {
       if (!context) this.loading.set(false);
       return;
     }
     const revision = ++this.revision;
     if (!background) this.loading.set(true);
     try {
-      const settings = await this.api.read(scope);
+      const settings = await this.api.read(workspaceId);
       if (!this.current(context, revision)) return;
       const previous = this.settings();
       this.settings.set(
-        this.form.dirty && previous
+        this.hasChanges() && previous
           ? { ...previous, active: settings.active, events: settings.events }
           : settings,
       );
-      if (!this.form.dirty) this.apply(settings.config, settings.enabled);
+      if (!this.hasChanges()) this.apply(settings.config, settings.enabled);
     } catch (error) {
       if (this.current(context, revision))
-        this.error.set(
+        this.showError(
           error instanceof Error
             ? error.message
             : 'Die Einstellungen konnten nicht geladen werden.',
@@ -375,51 +482,21 @@ export class VintedNegotiationComponent {
   }
   async save() {
     const settings = this.settings();
-    const account = this.store.selectedConnection();
     const context = this.context();
-    if (!settings || !account || !context || this.busy() || this.loading()) return;
+    if (!settings || !context || !this.canSave() || this.busy() || this.loading()) return;
     const config = this.config();
     const enabled = this.form.controls.enabled.value;
     if (!isNegotiationConfig(config)) {
-      this.error.set(
+      this.showError(
         'Prüfe Nachlass, aufsteigende Preisbereiche und Stufen (letzte Stufe 100), Texte und Wartezeiten.',
       );
       return;
     }
     const revision = ++this.revision;
     this.busy.set(true);
-    this.error.set(null);
+    this.showError(null);
     this.saved.set(false);
     try {
-      if (enabled || config.purchaseEnabled) {
-        if (account.executionMode === 'cloud') {
-          const permission = await this.messagingApi.readPermission(account);
-          if (!this.current(context, revision)) return;
-          if (permission.executionMode !== 'cloud')
-            throw new Error('Die Cloud-Nachrichtenfreigabe konnte nicht bestätigt werden.');
-          if (!permission.allowed) {
-            if (!account.externalAccountId)
-              throw new Error('Bestätige zuerst die Kontoverbindung.');
-            const approved = await this.messagingApi.approveCloud(
-              account,
-              account.externalAccountId,
-            );
-            if (!this.current(context, revision)) return;
-            if (!approved.allowed || approved.executionMode !== 'cloud')
-              throw new Error('Die Cloud-Nachrichtenfreigabe konnte nicht bestätigt werden.');
-          }
-        } else if (account.executionMode === 'local') {
-          await this.local.loadConnection(account);
-          if (!this.current(context, revision)) return;
-          if (!this.local.messagesAllowed()) await this.local.approveInbox();
-          if (!this.current(context, revision)) return;
-          if (!this.local.binding()?.messagesSend && !(await this.local.approveSend()))
-            throw new Error(
-              this.local.error() ?? 'Die Nachrichtenfreigabe konnte nicht bestätigt werden.',
-            );
-        }
-      }
-      if (!this.current(context, revision)) return;
       const saved = await this.api.save(settings, enabled, config);
       if (!this.current(context, revision)) return;
       this.settings.set(saved);
@@ -427,7 +504,7 @@ export class VintedNegotiationComponent {
       this.saved.set(true);
     } catch (error) {
       if (this.current(context, revision))
-        this.error.set(
+        this.showError(
           error instanceof Error
             ? error.message
             : 'Die Einstellungen konnten nicht gespeichert werden.',
@@ -436,11 +513,18 @@ export class VintedNegotiationComponent {
       if (this.current(context, revision)) this.busy.set(false);
     }
   }
+  private showError(message: string | null): void {
+    const previous = this.errorToast();
+    if (previous !== null) this.toast.dismiss(previous);
+    this.error.set(message);
+    this.errorToast.set(message ? this.toast.error(message) : null);
+  }
   private current(context: string, revision: number) {
     return !this.destroyed && context === this.context() && revision === this.revision;
   }
   private apply(config: VintedNegotiationConfig, enabled: boolean) {
     this.customDelay.set(false);
+    this.caret.reset();
     this.form.patchValue({
       enabled,
       discountType: config.discountType,
@@ -471,6 +555,7 @@ export class VintedNegotiationComponent {
         ]),
       ),
     );
+    this.savedForm.set(JSON.stringify(this.form.getRawValue()));
     this.form.markAsPristine();
   }
   formatPrice(cents: number) {

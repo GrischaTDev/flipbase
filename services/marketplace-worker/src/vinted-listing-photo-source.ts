@@ -14,6 +14,82 @@ interface PhotoSourceOptions {
   fetch?: typeof fetch;
 }
 
+/**
+ * Lädt ein Vinted-Foto ohne Anmeldedaten und prüft Größe, Typ und Dateisignatur. Die Zuordnung
+ * zum Inserat prüft der Aufrufer.
+ */
+export async function downloadVintedPhoto(
+  photoUrl: string,
+  request: typeof fetch = fetch,
+): Promise<{ bytes: Buffer; mimeType: 'image/jpeg' | 'image/png' | 'image/webp' }> {
+  if (!isVintedTransferPhotoUrl(photoUrl)) throw new Error('Die Bildquelle ist nicht freigegeben.');
+  const response = await request(photoUrl, {
+    method: 'GET',
+    headers: { Accept: 'image/jpeg, image/png, image/webp', 'Accept-Encoding': 'identity' },
+    credentials: 'omit',
+    redirect: 'error',
+    signal: AbortSignal.timeout(20_000),
+  });
+  const mimeType = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
+  const length = response.headers.get('content-length');
+  if (
+    response.status !== 200 ||
+    response.redirected ||
+    !response.body ||
+    !['image/jpeg', 'image/png', 'image/webp'].includes(mimeType ?? '') ||
+    (length !== null &&
+      (!/^\d+$/.test(length) || Number(length) < 1 || Number(length) > photoLimit))
+  ) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error('Das Originalfoto konnte nicht geladen werden.');
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0,
+    complete = false;
+  try {
+    while (true) {
+      const part = await reader.read();
+      if (part.done) {
+        complete = true;
+        break;
+      }
+      size += part.value.byteLength;
+      if (size > photoLimit) throw new Error('Das Originalfoto überschreitet 50 MB.');
+      chunks.push(part.value);
+    }
+  } finally {
+    if (!complete) await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+  const bytes = Buffer.concat(chunks, size);
+  const jpeg =
+    size >= 5 &&
+    bytes[0] === 255 &&
+    bytes[1] === 216 &&
+    bytes[2] === 255 &&
+    bytes.at(-2) === 255 &&
+    bytes.at(-1) === 217;
+  const png =
+    size > 8 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  const webp =
+    size > 16 &&
+    bytes.toString('ascii', 0, 4) === 'RIFF' &&
+    bytes.toString('ascii', 8, 12) === 'WEBP' &&
+    bytes.readUInt32LE(4) === size - 8 &&
+    ['VP8 ', 'VP8L', 'VP8X'].includes(bytes.toString('ascii', 12, 16));
+  if (
+    (length !== null && Number(length) !== size) ||
+    !(
+      (mimeType === 'image/jpeg' && jpeg) ||
+      (mimeType === 'image/png' && png) ||
+      (mimeType === 'image/webp' && webp)
+    )
+  )
+    throw new Error('Der Bildinhalt ist ungültig.');
+  return { bytes, mimeType: mimeType as 'image/jpeg' | 'image/png' | 'image/webp' };
+}
+
 /** Liest nur zugeordnete Fotos des eigenen, RLS-geprüften Inserats oder Einzelverkaufs. */
 export class VintedListingPhotoSource {
   private readonly request: typeof fetch;
@@ -140,76 +216,13 @@ export class VintedListingPhotoSource {
       return authorized;
     };
     const authorized = await authorizePhoto();
-    const response = await this.request(photoUrl, {
-      method: 'GET',
-      headers: { Accept: 'image/jpeg, image/png, image/webp', 'Accept-Encoding': 'identity' },
-      credentials: 'omit',
-      redirect: 'error',
-      signal: AbortSignal.timeout(20_000),
-    });
-    const mimeType = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
-    const length = response.headers.get('content-length');
-    if (
-      response.status !== 200 ||
-      response.redirected ||
-      !response.body ||
-      !['image/jpeg', 'image/png', 'image/webp'].includes(mimeType ?? '') ||
-      (length !== null &&
-        (!/^\d+$/.test(length) || Number(length) < 1 || Number(length) > photoLimit))
-    ) {
-      await response.body?.cancel().catch(() => undefined);
-      throw new Error('Das Originalfoto konnte nicht geladen werden.');
-    }
-    const reader = response.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let size = 0,
-      complete = false;
-    try {
-      while (true) {
-        const part = await reader.read();
-        if (part.done) {
-          complete = true;
-          break;
-        }
-        size += part.value.byteLength;
-        if (size > photoLimit) throw new Error('Das Originalfoto überschreitet 50 MB.');
-        chunks.push(part.value);
-      }
-    } finally {
-      if (!complete) await reader.cancel().catch(() => undefined);
-      reader.releaseLock();
-    }
-    const bytes = Buffer.concat(chunks, size);
-    const jpeg =
-      size >= 5 &&
-      bytes[0] === 255 &&
-      bytes[1] === 216 &&
-      bytes[2] === 255 &&
-      bytes.at(-2) === 255 &&
-      bytes.at(-1) === 217;
-    const png =
-      size > 8 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-    const webp =
-      size > 16 &&
-      bytes.toString('ascii', 0, 4) === 'RIFF' &&
-      bytes.toString('ascii', 8, 12) === 'WEBP' &&
-      bytes.readUInt32LE(4) === size - 8 &&
-      ['VP8 ', 'VP8L', 'VP8X'].includes(bytes.toString('ascii', 12, 16));
-    if (
-      (length !== null && Number(length) !== size) ||
-      !(
-        (mimeType === 'image/jpeg' && jpeg) ||
-        (mimeType === 'image/png' && png) ||
-        (mimeType === 'image/webp' && webp)
-      )
-    )
-      throw new Error('Der Bildinhalt ist ungültig.');
+    const { bytes, mimeType } = await downloadVintedPhoto(photoUrl, this.request);
     const current =
       saleItemId === undefined
         ? await this.access.entry(scope, kind, entryId)
         : await authorizePhoto();
     if (current.accountId !== authorized.accountId || current.externalId !== authorized.externalId)
       throw new Error('Die Bildzuordnung hat sich geändert.');
-    return { bytes, mimeType: mimeType! };
+    return { bytes, mimeType };
   }
 }

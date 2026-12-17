@@ -1,0 +1,67 @@
+<section class="space-y-4">
+  @if (page(); as current) {
+    <app-page-header [title]="current.label" [icon]="botIcon">
+      @if (entry()) {
+        <app-badge header-badge [tone]="customized() ? 'brand' : 'neutral'" size="sm">
+          {{ customized() ? 'Angepasst' : 'Standard' }}
+        </app-badge>
+      }
+      <div header-actions class="flex flex-wrap gap-2">
+        @if (customized()) {
+          <app-button
+            data-restore-default
+            [icon]="resetIcon"
+            [disabled]="saving()"
+            (clicked)="restoreDefault()"
+          >
+            Standard wiederherstellen
+          </app-button>
+        }
+        <app-button
+          data-save-prompt
+          variant="primary"
+          [icon]="saveIcon"
+          [loading]="saving()"
+          [disabled]="!dirty() || !!draftError()"
+          (clicked)="save()"
+        >
+          Speichern
+        </app-button>
+      </div>
+    </app-page-header>
+
+    @if (error(); as message) {
+      <app-card variant="section">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <p role="alert" class="text-sm text-fb-text-primary">{{ message }}</p>
+          <app-button (clicked)="load()">Erneut laden</app-button>
+        </div>
+      </app-card>
+    } @else if (loading() && !entry()) {
+      <app-card variant="section">
+        <p role="status" class="text-sm text-fb-text-secondary">Systemprompt wird geladen …</p>
+      </app-card>
+    } @else if (entry(); as prompt) {
+      <app-card variant="section">
+        <app-text-field
+          [label]="current.label"
+          [labelHidden]="true"
+          [multiline]="24"
+          [autoGrow]="true"
+          [maxLength]="maxLength"
+          [error]="draftError()"
+          [disabled]="saving()"
+          [(value)]="draft"
+        />
+        @if (prompt.updatedAt) {
+          <p class="mt-2 text-xs text-fb-text-muted">
+            Zuletzt geändert am
+            <time [attr.datetime]="prompt.updatedAt">{{
+              prompt.updatedAt | date: 'dd.MM.yyyy, HH:mm'
+            }}</time>
+          </p>
+        }
+      </app-card>
+    }
+  }
+</section>

@@ -2,3 +2,33 @@
 :host {
   display: contents;
 }
+
+.fb-drawer-flush-right {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fb-drawer-flush-right {
+    animation: drawer-enter-from-right 250ms cubic-bezier(0.19, 0.91, 0.38, 1) backwards;
+  }
+}
+
+@keyframes drawer-enter-from-right {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@media print {
+  :host([data-printable]) :is(.fb-dialog-overlay, [data-modal-surface], [data-modal-content]) {
+    display: contents;
+  }
+
+  :host([data-printable]) [data-modal-surface] > :is(header, footer) {
+    display: none;
+  }
+}

@@ -20,8 +20,8 @@ select policies_are(
 select policies_are(
   'public',
   'brands',
-  array['Marken aendern', 'Marken anlegen', 'Marken lesen', 'Marken loeschen'],
-  'Marken behalten ihre bestehenden Policies'
+  array['Marken aendern', 'Marken anlegen', 'Marken lesen', 'Marken loeschen', 'Bereichsfreigabe des Teams'],
+  'Marken behalten ihre bestehenden Policies und prüfen zusätzlich die Bereichsfreigabe'
 );
 select ok(not has_function_privilege('authenticated', 'public.migrate_legacy_category_brand_texts()', 'execute'), 'Übernahme ist für Angemeldete nicht aufrufbar');
 select ok(not has_table_privilege('authenticated', 'public.product_categories', 'insert'), 'Angemeldete dürfen keine Kategorien einfügen');
@@ -169,12 +169,11 @@ values ('c5100000-0000-4000-8000-000000000071', 'c5100000-0000-4000-8000-0000000
 alter table public.inventory_items enable trigger "10_sync_category_brand_text";
 alter table public.catalog_products enable trigger "10_sync_category_brand_text";
 
-set local role authenticated;
-select set_config('request.jwt.claims', '{"sub":"c5100000-0000-4000-8000-000000000001","role":"authenticated"}', true);
-select public.archive_workspace('c5100000-0000-4000-8000-000000000013');
-reset role;
+-- Nur die Testvorbereitung bildet das historische Archiv nach.
+update public.workspaces set archived_at=now() where id='c5100000-0000-4000-8000-000000000013';
 
-select lives_ok($$select public.migrate_legacy_category_brand_texts()$$, 'Übernahme läuft auch mit archiviertem Workspace');
+select lives_ok($$select public.migrate_legacy_category_brand_texts()$$, 'Übernahme läuft auch mit archiviertem Konto');
+select ok((select archived_at is not null from public.workspaces where id='c5100000-0000-4000-8000-000000000013'), 'Die Übernahme erhält den Archivstatus');
 select is((select string_agg(name, ',') from public.brands where workspace_id = 'c5100000-0000-4000-8000-000000000013'), 'Nintendo', 'Häufigste Schreibweise wird Markenname');
 select is((select count(*)::int from public.inventory_items where workspace_id = 'c5100000-0000-4000-8000-000000000013' and brand_id is not null), 3, 'Alle Artikel mit Markentext verweisen auf die Marke');
 select is((select count(*)::int from public.inventory_items where workspace_id = 'c5100000-0000-4000-8000-000000000013' and category is not null), 0, 'Alte Kategorietexte sind geleert');

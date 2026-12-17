@@ -12,16 +12,12 @@ import { ButtonComponent } from '../../../../shared/components/button/button.com
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
-import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import { NumberInputComponent } from '../../../../shared/components/number-input/number-input.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import { AuthService } from '../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
-import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
-import { VintedLocalExtensionStore } from '../../services/vinted-local-extension.store';
 import { VintedFavoriteMessageApiService } from '../../services/vinted-favorite-message-api.service';
-import { VintedMessagingApiService } from '../../services/vinted-messaging-api.service';
 import type { MarketplaceConnection } from '../../models/marketplace.models';
 import type { FavoriteMessageSettings } from '../../models/vinted-favorite-messages';
 import { VintedFavoriteMessagesComponent } from './vinted-favorite-messages.component';
@@ -41,7 +37,9 @@ const account = signal<MarketplaceConnection | null>(connection);
 const user = signal<{ id: string } | null>({ id: 'user-a' });
 const workspace = signal({ id: scope.workspaceId });
 const settings: FavoriteMessageSettings = {
-  ...scope,
+  workspaceId: scope.workspaceId,
+  legacy: false,
+  legacyEnabledConnectionIds: [],
   enabled: false,
   active: false,
   version: 0,
@@ -50,8 +48,6 @@ const settings: FavoriteMessageSettings = {
   events: [],
 };
 let api: { read: ReturnType<typeof vi.fn>; save: ReturnType<typeof vi.fn> };
-let dialog: { frage: ReturnType<typeof vi.fn> };
-let localBinding: ReturnType<typeof signal<{ messagesSend: boolean }>>;
 let restore: (() => void) | undefined;
 let favoriteTemplate: string;
 beforeAll(async () => {
@@ -61,7 +57,6 @@ beforeAll(async () => {
     { type: CardComponent, path: 'card/card.component' },
     { type: CustomCheckboxComponent, path: 'custom-checkbox/custom-checkbox.component' },
     { type: CustomSelectComponent, path: 'custom-select/custom-select.component' },
-    { type: NoticeBannerComponent, path: 'notice-banner/notice-banner.component' },
     { type: NumberInputComponent, path: 'number-input/number-input.component' },
     { type: TextFieldComponent, path: 'text-field/text-field.component' },
   ];
@@ -89,10 +84,9 @@ beforeEach(() => {
       active: enabled,
       config,
       version: 1,
+      legacy: false,
     })),
   };
-  dialog = { frage: vi.fn().mockResolvedValue(false) };
-  localBinding = signal({ messagesSend: true });
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
@@ -100,36 +94,13 @@ beforeEach(() => {
       { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
       {
         provide: MarketplaceAccountStore,
-        useValue: { selectedConnection: account, canManage: signal(true) },
+        useValue: {
+          selectedConnection: account,
+          connections: signal([connection]),
+          canManage: signal(true),
+        },
       },
       { provide: VintedFavoriteMessageApiService, useValue: api },
-      {
-        provide: VintedMessagingApiService,
-        useValue: {
-          readPermission: vi.fn(async () => ({
-            executionMode: 'cloud',
-            allowed: false,
-            authorizationVersion: 0,
-          })),
-          approveCloud: vi.fn(async () => ({
-            executionMode: 'cloud',
-            allowed: true,
-            authorizationVersion: 1,
-          })),
-        },
-      },
-      { provide: ConfirmDialogService, useValue: dialog },
-      {
-        provide: VintedLocalExtensionStore,
-        useValue: {
-          binding: localBinding,
-          loadConnection: vi.fn(),
-          messagesAllowed: vi.fn(() => true),
-          approveInbox: vi.fn(),
-          approveSend: vi.fn().mockResolvedValue(true),
-          error: signal(null),
-        },
-      },
     ],
   }).overrideComponent(VintedFavoriteMessagesComponent, { set: { template: '', imports: [] } });
 });
@@ -147,13 +118,24 @@ describe('Favorite message form rendering', () => {
           CardComponent,
           CustomCheckboxComponent,
           CustomSelectComponent,
-          NoticeBannerComponent,
           NumberInputComponent,
           TextFieldComponent,
         ],
       },
     });
   });
+  it('shows connected accounts as included by default only when automatic replies are enabled', async () => {
+    const fixture = await render();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('[aria-label="Verbundene Konten"]')).toBeNull();
+    fixture.componentInstance.form.controls.enabled.setValue(true);
+    fixture.detectChanges();
+    const panel = element.querySelector<HTMLElement>('[aria-label="Verbundene Konten"]');
+    expect(panel).not.toBeNull();
+    expect(panel?.textContent).toContain('Konto A');
+    expect(panel?.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('true');
+  });
+
   it('submits through the single save button beside the title and keeps normal form submission working', async () => {
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
@@ -163,13 +145,21 @@ describe('Favorite message form rendering', () => {
     const saveButton = saveButtons[0];
     expect(saveButton.closest('form')).toBeNull();
     expect(saveButton.getAttribute('form')).toBe(form?.id);
+    expect(saveButton.disabled).toBe(true);
+    form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle(fixture);
+    expect(api.save).not.toHaveBeenCalled();
+    fixture.componentInstance.form.controls.enabled.setValue(true);
+    fixture.detectChanges();
     expect(saveButton.disabled).toBe(false);
     saveButton.click();
     await settle(fixture);
     expect(api.save).toHaveBeenCalledOnce();
-    form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    await settle(fixture);
-    expect(api.save).toHaveBeenCalledTimes(2);
+    expect(saveButton.disabled).toBe(true);
+    fixture.componentInstance.form.controls.enabled.setValue(false);
+    fixture.componentInstance.form.controls.enabled.setValue(true);
+    fixture.detectChanges();
+    expect(saveButton.disabled).toBe(true);
     fixture.componentInstance.loading.set(true);
     fixture.detectChanges();
     expect(saveButton.disabled).toBe(true);
@@ -182,14 +172,12 @@ describe('Favorite message form rendering', () => {
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
     const offerCheckbox = [
-      ...element.querySelectorAll<HTMLButtonElement>('button[role="checkbox"]'),
+      ...element.querySelectorAll<HTMLButtonElement>('button[role="switch"]'),
     ].find((button) => button.getAttribute('aria-label') === 'Angebot mitschicken');
     expect(offerCheckbox).toBeDefined();
     offerCheckbox?.click();
     fixture.detectChanges();
-    expect(element.textContent?.replace(/\s+/g, ' ')).toContain(
-      'Artikelpreis 40,00 € → Angebot 35,00 €',
-    );
+    expect(element.textContent?.replace(/\s+/g, ' ')).toMatch(/Bei 40,00\s€\s*Angebot 35,00\s€/);
     fixture.componentInstance.form.controls.offerType.setValue('percentage');
     fixture.detectChanges();
     const offerInput = element.querySelector<HTMLInputElement>('#favorite-offer-value');
@@ -198,7 +186,7 @@ describe('Favorite message form rendering', () => {
     offerInput.value = '10';
     offerInput.dispatchEvent(new Event('input', { bubbles: true }));
     fixture.detectChanges();
-    expect(element.textContent?.replace(/\s+/g, ' ')).toContain('Angebot 36,00 €');
+    expect(element.textContent?.replace(/\s+/g, ' ')).toMatch(/Angebot 36,00\s€/);
     offerInput.value = '60';
     offerInput.dispatchEvent(new Event('input', { bubbles: true }));
     fixture.detectChanges();
@@ -206,7 +194,6 @@ describe('Favorite message form rendering', () => {
     expect(offerInput.getAttribute('aria-invalid')).toBe('true');
     expect(element.textContent).toContain('1 bis 50 Prozent');
     expect(api.save).not.toHaveBeenCalled();
-    expect(dialog.frage).not.toHaveBeenCalled();
   });
   it('separates a confirmed message from an uncertain offer and exposes no severe accessibility barriers', async () => {
     api.read.mockResolvedValue({
@@ -215,6 +202,7 @@ describe('Favorite message form rendering', () => {
         {
           id: 'event-1',
           title: 'Testschal',
+          accountName: 'Konto A',
           eventAt: '2026-10-06T12:00:00Z',
           state: 'sent',
           text: 'Hallo',
@@ -227,11 +215,15 @@ describe('Favorite message form rendering', () => {
     });
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
-    expect(element.textContent).toContain('Nachricht: Gesendet');
+    fixture.componentInstance.selectTab('history');
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Gesendet');
+    element.querySelector<HTMLTableRowElement>('tbody tr')?.click();
+    fixture.detectChanges();
     expect(element.textContent).toContain('Angebotsversand unklar');
     expect(element.textContent).toContain('Der genaue Angebotsgrund ist nicht verfügbar.');
     expect(element.textContent).not.toContain('request_failed');
-    expect(element.textContent?.replace(/\s+/g, ' ')).toContain('Angebotspreis: 36,00 €');
+    expect(element.textContent?.replace(/\s+/g, ' ')).toMatch(/Angebotspreis 36,00\s€/);
     const results = await axe.run(element, { rules: { 'color-contrast': { enabled: false } } });
     expect(
       results.violations.filter(
@@ -246,6 +238,7 @@ describe('Favorite message form rendering', () => {
         {
           id: 'event-skipped',
           title: 'Testschal',
+          accountName: 'Konto A',
           eventAt: '2026-10-06T12:00:00Z',
           state: 'sent',
           text: 'Hallo',
@@ -258,7 +251,11 @@ describe('Favorite message form rendering', () => {
     });
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
-    expect(element.textContent).toContain('Nachricht: Gesendet');
+    fixture.componentInstance.selectTab('history');
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Gesendet');
+    element.querySelector<HTMLTableRowElement>('tbody tr')?.click();
+    fixture.detectChanges();
     expect(element.textContent).toContain('Angebot ausgelassen');
     expect(element.textContent).toContain(
       'Für dieses Gespräch fehlt die Zuordnung zu einem Vinted-Angebot.',
@@ -284,81 +281,19 @@ async function settle(
   fixture.detectChanges();
 }
 describe('Favorite message account and activation lifecycle', () => {
-  it('activates cloud rules on explicit save without an extra dialog or loading the extension', async () => {
-    account.set({ ...connection, executionMode: 'cloud' });
+  it('can adopt legacy rules for all accounts without modifying the loaded values', async () => {
+    api.read.mockResolvedValue({ ...settings, legacy: true, enabled: true });
     const fixture = await render();
-    fixture.componentInstance.form.controls.enabled.setValue(true);
+    expect(fixture.componentInstance.hasChanges()).toBe(false);
+    expect(fixture.componentInstance.canSave()).toBe(true);
     await fixture.componentInstance.save();
-    expect(TestBed.inject(VintedLocalExtensionStore).loadConnection).not.toHaveBeenCalled();
-    expect(TestBed.inject(VintedMessagingApiService).approveCloud).toHaveBeenCalledWith(
-      expect.objectContaining(scope),
-      '123',
+    expect(api.save).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ workspaceId: scope.workspaceId, version: 0 }),
+      true,
+      expect.any(Object),
     );
-    expect(api.save).toHaveBeenCalledWith(settings, true, expect.anything());
-    expect(dialog.frage).not.toHaveBeenCalled();
   });
-  it('does not approve messaging while opening or editing inactive rules', async () => {
-    account.set({ ...connection, executionMode: 'cloud' });
-    const fixture = await render();
-    fixture.componentInstance.form.controls.enabled.setValue(true);
-    expect(TestBed.inject(VintedMessagingApiService).approveCloud).not.toHaveBeenCalled();
-    expect(TestBed.inject(VintedLocalExtensionStore).approveSend).not.toHaveBeenCalled();
-    expect(api.save).not.toHaveBeenCalled();
-  });
-  it('approves missing local inbox and send permissions when saving enabled rules', async () => {
-    const local = TestBed.inject(VintedLocalExtensionStore);
-    vi.mocked(local.messagesAllowed).mockReturnValue(false);
-    localBinding.set({ messagesSend: false });
-    const fixture = await render();
-    fixture.componentInstance.form.controls.enabled.setValue(true);
-    await fixture.componentInstance.save();
-    expect(local.approveInbox).toHaveBeenCalledOnce();
-    expect(local.approveSend).toHaveBeenCalledOnce();
-    expect(api.save).toHaveBeenCalledWith(settings, true, expect.anything());
-    expect(dialog.frage).not.toHaveBeenCalled();
-  });
-  it('does not enable rules after rejected cloud permission', async () => {
-    account.set({ ...connection, executionMode: 'cloud' });
-    vi.mocked(TestBed.inject(VintedMessagingApiService).approveCloud).mockResolvedValue({
-      executionMode: 'cloud',
-      allowed: false,
-      authorizationVersion: 1,
-    });
-    const fixture = await render();
-    fixture.componentInstance.form.controls.enabled.setValue(true);
-    await fixture.componentInstance.save();
-    expect(api.save).not.toHaveBeenCalled();
-    expect(fixture.componentInstance.error()).toContain('Nachrichtenfreigabe');
-  });
-  it('does not enable rules after rejected local permission', async () => {
-    localBinding.set({ messagesSend: false });
-    vi.mocked(TestBed.inject(VintedLocalExtensionStore).approveSend).mockResolvedValue(false);
-    const fixture = await render();
-    fixture.componentInstance.form.controls.enabled.setValue(true);
-    await fixture.componentInstance.save();
-    expect(api.save).not.toHaveBeenCalled();
-    expect(fixture.componentInstance.error()).toContain('Nachrichtenfreigabe');
-  });
-  it('drops pending cloud approval after provider identity changes within the same connection', async () => {
-    account.set({ ...connection, executionMode: 'cloud' });
-    const messaging = TestBed.inject(VintedMessagingApiService);
-    let finish: (permission: Awaited<ReturnType<typeof messaging.approveCloud>>) => void = () =>
-      undefined;
-    vi.mocked(messaging.approveCloud).mockReturnValue(
-      new Promise((resolve) => {
-        finish = resolve;
-      }),
-    );
-    const fixture = await render();
-    fixture.componentInstance.form.controls.enabled.setValue(true);
-    const saving = fixture.componentInstance.save();
-    await settle(fixture);
-    expect(messaging.approveCloud).toHaveBeenCalledOnce();
-    account.set({ ...connection, executionMode: 'cloud', externalAccountId: '456' });
-    finish({ executionMode: 'cloud', allowed: true, authorizationVersion: 1 });
-    await saving;
-    expect(api.save).not.toHaveBeenCalled();
-  });
+
   it('keeps old configurations without offers off and saves an optional fixed discount explicitly', async () => {
     const fixture = await render();
     const component = fixture.componentInstance;
@@ -374,7 +309,6 @@ describe('Favorite message account and activation lifecycle', () => {
       false,
       expect.objectContaining({ offer: { type: 'amount', value: 5 } }),
     );
-    expect(dialog.frage).not.toHaveBeenCalled();
   });
   it('calculates percentages and rejects invalid discounts without silently changing them', async () => {
     const fixture = await render();
@@ -395,52 +329,22 @@ describe('Favorite message account and activation lifecycle', () => {
     expect(component.offerPreviewPriceCents()).toBeNull();
     expect(component.form.controls.offerValue.value).toBe(25);
   });
-  it('loads saved offer settings, retains dirty offer edits and resets offers when switching to an old account config', async () => {
-    const config = {
-      templates: ['Text'],
-      rules: [],
-      delayMinutes: 0,
-      timezone: 'Europe/Berlin' as const,
-      offer: { type: 'percentage' as const, value: 12.5 },
-    };
-    api.read.mockResolvedValue({ ...settings, config });
+  it('keeps workspace rules and changes while the selected Vinted account changes', async () => {
     const fixture = await render();
-    const component = fixture.componentInstance;
-    expect(component.form.controls.offerEnabled.value).toBe(true);
-    expect(component.form.controls.offerType.value).toBe('percentage');
-    expect(component.form.controls.offerValue.value).toBe(12.5);
-    component.form.controls.offerValue.setValue(15);
-    component.form.markAsDirty();
-    await component.reload(true);
-    expect(component.form.controls.offerValue.value).toBe(15);
-    api.read.mockResolvedValue({
-      ...settings,
-      connectionId: 'account-b',
-      config: { ...config, offer: undefined },
-    });
+    fixture.componentInstance.form.controls.offerEnabled.setValue(true);
+    fixture.componentInstance.form.controls.offerValue.setValue(12);
     account.set({ ...connection, connectionId: 'account-b' });
     await settle(fixture);
-    expect(component.form.controls.offerEnabled.value).toBe(false);
-    expect(component.form.controls.offerValue.value).toBe(5);
-    component.form.controls.offerEnabled.setValue(true);
-    component.form.controls.offerValue.setValue(10);
-    component.form.controls.offerEnabled.setValue(false);
-    await component.save();
-    expect(api.save).toHaveBeenLastCalledWith(
-      expect.objectContaining({ connectionId: 'account-b' }),
+    expect(fixture.componentInstance.form.controls.offerValue.value).toBe(12);
+    expect(api.read).toHaveBeenCalledExactlyOnceWith(scope.workspaceId);
+    await fixture.componentInstance.save();
+    expect(api.save).toHaveBeenCalledExactlyOnceWith(
+      settings,
       false,
-      expect.objectContaining({ offer: null }),
+      expect.objectContaining({ offer: { type: 'amount', value: 12 } }),
     );
   });
-  it('never activates while editing and activates directly on the first enabled save', async () => {
-    const fixture = await render();
-    fixture.componentInstance.form.controls.enabled.setValue(true);
-    expect(api.save).not.toHaveBeenCalled();
-    await fixture.componentInstance.save();
-    expect(dialog.frage).not.toHaveBeenCalled();
-    expect(api.save).toHaveBeenCalledOnce();
-    expect(fixture.componentInstance.settings()?.enabled).toBe(true);
-  });
+
   it('keeps dirty edits and the original version when the background journal changes', async () => {
     const fixture = await render();
     fixture.componentInstance.form.controls.templates.at(0).setValue('Mein eigener Text');
@@ -461,16 +365,6 @@ describe('Favorite message account and activation lifecycle', () => {
     expect(fixture.componentInstance.settings()?.version).toBe(0);
     expect(fixture.componentInstance.settings()?.active).toBe(true);
   });
-  it('uses the renewed grant on explicit save without another activation dialog', async () => {
-    const activeSettings = { ...settings, enabled: true, active: true, version: 3 };
-    api.read.mockResolvedValue(activeSettings);
-    const fixture = await render();
-    fixture.componentInstance.form.controls.templates.at(0).setValue('Geänderter Text');
-    api.read.mockResolvedValue({ ...activeSettings, active: false });
-    await fixture.componentInstance.save();
-    expect(dialog.frage).not.toHaveBeenCalled();
-    expect(api.save).toHaveBeenCalledOnce();
-  });
   it('does not reset edits after a refreshed account record with the same scope', async () => {
     const fixture = await render();
     fixture.componentInstance.form.controls.templates.at(0).setValue('Mein Text');
@@ -479,8 +373,8 @@ describe('Favorite message account and activation lifecycle', () => {
     expect(fixture.componentInstance.form.controls.templates.at(0).value).toBe('Mein Text');
     expect(api.read).toHaveBeenCalledOnce();
   });
-  it('drops a pending save after account switch or logout', async () => {
-    for (const change of ['account', 'logout']) {
+  it('drops a pending save after switching workspaces or logging out', async () => {
+    for (const change of ['workspace', 'logout']) {
       const fixture = await render();
       let finish: (saved: FavoriteMessageSettings) => void = () => undefined;
       api.save.mockReturnValueOnce(
@@ -488,18 +382,44 @@ describe('Favorite message account and activation lifecycle', () => {
           finish = resolve;
         }),
       );
+      fixture.componentInstance.form.controls.enabled.setValue(true);
       const saving = fixture.componentInstance.save();
-      if (change === 'account') {
-        api.read.mockResolvedValueOnce({ ...settings, connectionId: 'account-b' });
-        account.set({ ...connection, connectionId: 'account-b' });
+      if (change === 'workspace') {
+        api.read.mockResolvedValueOnce({ ...settings, workspaceId: 'workspace-b' });
+        workspace.set({ id: 'workspace-b' });
       } else user.set(null);
       await settle(fixture);
       finish({ ...settings, enabled: true, active: true, version: 1 });
       await saving;
       expect(fixture.componentInstance.settings()?.enabled).not.toBe(true);
       fixture.destroy();
+      workspace.set({ id: scope.workspaceId });
       account.set(connection);
       user.set({ id: 'user-a' });
     }
+  });
+  it('translates favorite create and reply rejection codes into readable messages', async () => {
+    const fixture = await render();
+    const component = fixture.componentInstance;
+    const baseEvent = {
+      id: 'event-1',
+      title: 'Testartikel',
+      eventAt: '2026-12-15T20:00:00Z',
+      accountName: 'Konto A',
+      state: 'failed' as const,
+      text: 'Hallo!',
+      offerState: 'not_requested' as const,
+      offerErrorCode: null,
+      offerPriceCents: null,
+    };
+    expect(
+      component.messageFailureReason({ ...baseEvent, errorCode: 'favorite_create_rejected' }),
+    ).toBe('Vinted hat das Anlegen des Gesprächs abgelehnt.');
+    expect(
+      component.messageFailureReason({ ...baseEvent, errorCode: 'favorite_reply_rejected' }),
+    ).toBe('Vinted hat das Senden der Nachricht abgelehnt.');
+    expect(component.messageFailureReason({ ...baseEvent, errorCode: 'reply_not_allowed' })).toBe(
+      'In diesem Gespräch erlaubt Vinted keine Antwort.',
+    );
   });
 });

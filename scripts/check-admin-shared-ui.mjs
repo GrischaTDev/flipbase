@@ -1,4 +1,9 @@
-import { parseTemplate } from '@angular/compiler';
+import {
+  parseTemplate,
+  TmplAstRecursiveVisitor,
+  TmplAstSwitchBlock,
+  tmplAstVisitAll,
+} from '@angular/compiler';
 import { readFile, readdir } from 'node:fs/promises';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +17,7 @@ const directTableColumnMenuPattern = /<app-table-column-menu\b/giu;
 const legacyTableToolbarPattern = /<app-table-toolbar\b/giu;
 const nativeTableSearchPattern = /<input\b[^>]*\btype\s*=\s*["']search["'][^>]*>/giu;
 const purchaseWorkspacePath =
-  /\/purchases\/(?:components|pages)\/(?:purchase-entry-form|purchase-line-editor|purchase-cost-editor|purchase-cost-summary|purchase-cost-overview-dialog|purchase-create|purchase-detail|purchase-edit)\//u;
+  /\/purchases\/(?:components|pages)\/(?:purchase-entry-form|purchase-line-editor|purchase-cost-editor|purchase-cost-summary|purchase-cost-overview-dialog|purchase-create|purchase-detail)\//u;
 const nativeWorkspaceControlPattern = /<(?:button|input|textarea)\b[^>]*>/giu;
 const strictSharedFormPath = /^src\/app\/features\/(?:expenses|settings)\//u;
 const nativeFormControlPattern = /<(?:input|textarea)\b[^>]*>/giu;
@@ -33,12 +38,25 @@ const legacyNativeFormControlPaths = new Set();
 
 const legacyCustomModalPaths = new Set();
 
+/**
+ * Freigegebene Arten eigener Knöpfe. Alles andere läuft über `app-button`
+ * oder `app-segmented-choice`; jede Ausnahme nennt ihre Art am Element.
+ */
+const approvedButtonExceptions = new Set([
+  'backdrop', // Klickfläche hinter einer Schublade, schließt sie
+  'card-action', // ganze Karte oder Kachel ist die Aktion
+  'disclosure', // Kopfzeile, die einen Bereich auf- und zuklappt
+  'filter-chip', // Mehrfachauswahl- oder Statuschip
+  'info-trigger', // öffnet erklärende Details in der Preiskarte
+  'inline-link', // Aktion im Fließtext
+  'media-control', // Steuerung auf Bild- oder Browserflächen
+  'media-thumbnail', // anklickbares Vorschaubild
+  'menu-item', // Eintrag in Kopfzeilenmenüs
+  'navigation', // Navigationseintrag in Leiste, Kopfzeile oder unterer Leiste
+]);
+
 const approvedTableExceptions = new Map([
-  // Feste KI-Treffer ohne Suche/Spaltenwahl; Tageswerte als Textalternative zum Diagramm.
-  [
-    'src/app/features/catalog/components/product-dialog/product-dialog.component.html',
-    new Set(['static-table']),
-  ],
+  // Tageswerte als Textalternative zum Diagramm.
   [
     'src/app/features/marketplaces/components/ebay-traffic-overview/ebay-traffic-overview.component.html',
     new Set(['static-table']),
@@ -66,12 +84,18 @@ const approvedTableExceptions = new Map([
   ['src/app/features/dashboard/dashboard.component.html', new Set(['static-table'])],
   ['src/app/features/catalog/catalog.component.html', new Set(['static-table'])],
   [
-    'src/app/features/inventory/components/stock-position-list/stock-position-list.component.html',
-    new Set(['data-table-content', 'static-table']),
-  ],
-  [
     // Textalternative des Diagramms: feste Wertetabelle ohne Suche, Sortierung oder Spaltenwahl.
     'src/app/features/marketplaces/components/vinted-statistics/vinted-reach-chart.component.html',
+    new Set(['static-table']),
+  ],
+  // Textalternative des Umsatzdiagramms.
+  [
+    'src/app/shared/components/revenue-chart/revenue-chart.component.html',
+    new Set(['static-table']),
+  ],
+  // Positionstabelle des Rechnungsbelegs (DIN-A4-Papieransicht).
+  [
+    'src/app/features/sales/components/invoice-modal/invoice-modal.component.html',
     new Set(['static-table']),
   ],
 ]);
@@ -87,24 +111,56 @@ function attributeValue(node, name) {
   return attribute?.value ?? null;
 }
 
+// Angular kennt die Verzweigungen der Vorlage, auch gemeinsam genutzte @case-Blöcke.
+// Für die Tabellenprüfung zählt nur die tatsächliche Verschachtelung der Elemente.
+class TemplateElementVisitor extends TmplAstRecursiveVisitor {
+  elements = [];
+  ancestors = [];
+
+  visitElement(node) {
+    this.elements.push({ node, ancestors: [...this.ancestors] });
+    this.ancestors.push(node);
+    super.visitElement(node);
+    this.ancestors.pop();
+  }
+}
+
 function templateElements(source, path) {
   const parsed = parseTemplate(source, path, { preserveWhitespaces: false });
   if (parsed.errors?.length) {
     throw new Error(parsed.errors.map((error) => error.toString()).join('\n'));
   }
-  const elements = [];
-  const walk = (nodes, ancestors) => {
-    for (const node of nodes ?? []) {
-      const nextAncestors = typeof node.name === 'string' ? [...ancestors, node] : ancestors;
-      if (typeof node.name === 'string') elements.push({ node, ancestors });
-      for (const key of ['children', 'branches', 'cases']) walk(node[key], nextAncestors);
-      for (const key of ['empty', 'placeholder', 'loading', 'error']) {
-        if (node[key]) walk([node[key]], nextAncestors);
+  const visitor = new TemplateElementVisitor();
+  tmplAstVisitAll(visitor, parsed.nodes);
+  return visitor.elements;
+}
+
+// Ein @switch im Textslot kann je nach Fall ein anderes Icon oder eine andere Aktion zeigen.
+function buttonContent(children) {
+  let text = '';
+  let projectedIcon = false;
+  let destructiveLabel = false;
+  for (const child of children) {
+    if (child instanceof TmplAstSwitchBlock) {
+      for (const group of child.groups) {
+        const branch = buttonContent(group.children);
+        projectedIcon ||= branch.projectedIcon;
+        destructiveLabel ||= branch.destructiveLabel;
       }
+    } else if (
+      String(child.name).endsWith(':svg') &&
+      child.inputs?.some((input) => input.name === 'lucideIcon')
+    ) {
+      projectedIcon = true;
+    } else if (typeof child.value === 'string') {
+      text += child.value;
     }
+  }
+  const label = text.trim();
+  return {
+    projectedIcon,
+    destructiveLabel: label ? /^(?:Entfernen|Löschen)$/u.test(label) : destructiveLabel,
   };
-  walk(parsed.nodes, []);
-  return elements;
 }
 
 export function findAdminSharedUiViolations(path, source) {
@@ -141,23 +197,27 @@ export function findAdminSharedUiViolations(path, source) {
   }
 
   for (const { node } of elements) {
+    // Die Einkaufsmaske verbietet eigene Knöpfe bereits ganz (native-workspace-control).
+    if (node.name !== 'button' || purchaseWorkspacePath.test(normalizedPath)) continue;
+    const exception = attributeValue(node, 'data-shared-ui-exception');
+    if (exception === null) {
+      violations.push({ rule: 'unmarked-native-button', line: node.sourceSpan.start.line + 1 });
+    } else if (!approvedButtonExceptions.has(exception)) {
+      violations.push({
+        rule: 'unapproved-button-exception',
+        line: node.sourceSpan.start.line + 1,
+      });
+    }
+  }
+
+  for (const { node } of elements) {
     if (node.name !== 'app-button') continue;
-    if (
-      (node.children ?? []).some(
-        (child) =>
-          String(child.name).endsWith(':svg') &&
-          child.inputs?.some((binding) => binding.name === 'lucideIcon'),
-      )
-    ) {
+    const { projectedIcon, destructiveLabel } = buttonContent(node.children);
+    if (projectedIcon) {
       violations.push({ rule: 'projected-button-icon', line: node.sourceSpan.start.line + 1 });
     }
-    const text = (node.children ?? [])
-      .filter((child) => typeof child.value === 'string')
-      .map((child) => child.value)
-      .join('')
-      .trim();
     const hasIcon = (node.inputs ?? []).some((input) => input.name === 'icon');
-    if (/^(?:Entfernen|Löschen)$/u.test(text) && !hasIcon) {
+    if (destructiveLabel && !hasIcon) {
       violations.push({
         rule: 'text-only-destructive-action',
         line: node.sourceSpan.start.line + 1,
@@ -307,6 +367,11 @@ export async function checkAdminSharedUi(root = process.cwd()) {
   const files = (await collectHtmlFiles(featuresRoot)).filter(
     (path) => !relative(featuresRoot, path).replaceAll('\\', '/').startsWith('store/'),
   );
+  const layoutFiles = await collectHtmlFiles(resolve(root, 'src/app/layout')).catch((error) => {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  });
+  files.push(...layoutFiles.filter((file) => file.endsWith('.html')));
   const sharedRoot = resolve(root, 'src/app/shared/components');
   const sharedFiles = await collectHtmlFiles(sharedRoot).catch((error) => {
     if (error.code === 'ENOENT') return [];
@@ -331,13 +396,17 @@ export async function checkAdminSharedUi(root = process.cwd()) {
       ? findAdminSharedUiViolations(relativePath, source)
       : findAdminSharedStyleViolations(relativePath, source);
     const shared = relativePath.startsWith('src/app/shared/');
-    const compositeForm = /\/(?:workspace-modal|barcode-scanner)\//u.test(relativePath);
+    const compositeForm = /\/barcode-scanner\//u.test(relativePath);
     for (const violation of findings) {
       if (
         shared &&
-        !['native-styled-action', 'shared-control-override', 'projected-button-icon'].includes(
-          violation.rule,
-        ) &&
+        ![
+          'native-styled-action',
+          'shared-control-override',
+          'projected-button-icon',
+          'managed-table-without-data-table',
+          'unapproved-table-exception',
+        ].includes(violation.rule) &&
         !(compositeForm && violation.rule === 'native-form-control')
       )
         continue;

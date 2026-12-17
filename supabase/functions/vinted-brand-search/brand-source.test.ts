@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { searchVintedBrands } from './brand-source.ts';
+import { searchVintedBrands, type VintedFetch } from './brand-source.ts';
 
 Deno.test(
   'searches Vinted with anonymous cookies and returns only brand names and IDs',
@@ -42,3 +42,19 @@ Deno.test('rejects an invalid Vinted brand response', async () => {
     String(input).endsWith('/') ? new Response('') : Response.json({ unexpected: true });
   await assert.rejects(searchVintedBrands('Nike', fetchFn), /brand/i);
 });
+
+Deno.test(
+  'loads the entire returned list without a keyword when the field is cleared',
+  async () => {
+    const brands = Array.from({ length: 28 }, (_, index) => ({
+      id: index + 1,
+      title: 'Marke ' + index,
+    }));
+    const fetchFn: VintedFetch = async (input) => {
+      if (String(input) === 'https://www.vinted.de/') return new Response('');
+      assert.equal(String(input), 'https://www.vinted.de/api/v2/brands');
+      return Response.json({ brands });
+    };
+    assert.equal((await searchVintedBrands('', fetchFn)).length, brands.length);
+  },
+);

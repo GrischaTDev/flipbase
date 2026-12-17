@@ -1,6 +1,8 @@
 import type {
   CloudSetupRequest,
   CloudSetupResult,
+  CloudSetupResumeRequest,
+  CloudSetupResumeResult,
   CloudSetupView,
 } from './marketplace-cloud-setup-contracts.d.ts';
 import type { BrowserInfo } from './gologin-cloud-browser.ts';
@@ -26,6 +28,15 @@ interface SetupPresence {
   connected: boolean;
   sessionId?: string;
   heartbeat?: ReturnType<typeof setInterval>;
+  verificationDeadline?: number;
+  disconnectedDeadline?: number;
+  disconnectTimer?: ReturnType<typeof setTimeout>;
+}
+
+export class CloudSetupPresenceRequiredError extends Error {
+  constructor() {
+    super('Die Verbindung zur Cloud-Anmeldung wird wiederhergestellt.');
+  }
 }
 
 interface SetupOptions {
@@ -48,13 +59,22 @@ interface SetupOptions {
   reconcilePurchases?: (request: CloudSetupRequest, userId: string) => Promise<void>;
   store: Pick<
     SupabaseMarketplaceCloudSetupStore,
-    'availability' | 'begin' | 'read' | 'cancel' | 'readAuthorized' | 'step' | 'rows' | 'presence'
+    | 'availability'
+    | 'begin'
+    | 'resume'
+    | 'read'
+    | 'cancel'
+    | 'readAuthorized'
+    | 'step'
+    | 'rows'
+    | 'presence'
   >;
   profiles: {
     prepareCloudSetup(scope: BrowserSessionScope, setupId: string): Promise<void>;
     cleanupCloudSetup(scope: BrowserSessionScope, setup: PrivateCloudSetup): Promise<void>;
   };
   broker: {
+    expiresAt?(scope: BrowserSessionScope, id: string): number;
     open(scope: BrowserSessionScope): Promise<string>;
     run<T>(
       scope: BrowserSessionScope,
@@ -86,6 +106,10 @@ export class MarketplaceCloudSetup {
   }
   availability(workspaceId: string, accessToken: string): Promise<boolean> {
     return this.options.store.availability(workspaceId, accessToken);
+  }
+  resume(request: CloudSetupResumeRequest, accessToken: string): Promise<CloudSetupResumeResult> {
+    // Wiederaufnahme läuft ohne Kaufvorbereitung über die bestehende Kontoverbindung.
+    return this.options.store.resume(request, accessToken);
   }
   async begin(
     request: CloudSetupRequest,
@@ -144,6 +168,8 @@ export class MarketplaceCloudSetup {
       if (purchase !== 'available') return { status: purchase };
       await this.options.refreshInventory?.();
       result = await this.options.store.begin(request, accessToken);
+      // Eine bezahlte IP fehlt kurz nach der Bestätigung oft noch; die App wartet dann weiter.
+      if (result.status === 'no_capacity') return { status: 'purchase_pending' };
     }
     if (result.status === 'ready') await this.options.purchaseCompleted?.(request, userId);
     return result;
@@ -152,10 +178,43 @@ export class MarketplaceCloudSetup {
     return this.options.store.read(scope, setupId);
   }
   async authorize(scope: BrowserSessionScope, setupId: string): Promise<BrowserSessionScope> {
+    this.assertPresent(scope, setupId);
     const setup = await this.options.store.readAuthorized(scope, setupId);
+    this.assertPresent(scope, setupId, setup.setup.sessionId ?? undefined);
     if (!['login', 'verified'].includes(setup.setup.state))
       throw new Error('Einrichtungssitzung nicht verfügbar');
     return { ...scope, cloudSetup: { setupId } };
+  }
+  assertPresent(scope: BrowserSessionScope, setupId: string, sessionId?: string): void {
+    const presence = this.presences.get(setupId);
+    if (
+      !presence ||
+      !this.present(presence, scope, presence.dialogId) ||
+      (sessionId !== undefined && presence.sessionId !== sessionId)
+    )
+      throw new CloudSetupPresenceRequiredError();
+  }
+  async verificationRequired(
+    scope: BrowserSessionScope,
+    setupId: string,
+    sessionId: string,
+  ): Promise<void> {
+    this.assertPresent(scope, setupId, sessionId);
+    const presence = this.presences.get(setupId)!;
+    if (presence.verificationDeadline !== undefined) return;
+    const observedAt = Date.now();
+    const setup = await this.options.store.readAuthorized(scope, setupId);
+    this.assertPresent(scope, setupId, sessionId);
+    if (this.presences.get(setupId) !== presence || setup.setup.sessionId !== sessionId)
+      throw new CloudSetupPresenceRequiredError();
+    const deadline = Math.min(
+      observedAt + 120_000,
+      Date.parse(setup.expiresAt),
+      this.options.broker.expiresAt?.({ ...scope, cloudSetup: { setupId } }, sessionId) ?? 0,
+    );
+    if (!Number.isFinite(deadline) || deadline <= Date.now())
+      throw new CloudSetupPresenceRequiredError();
+    presence.verificationDeadline = Math.min(presence.verificationDeadline ?? deadline, deadline);
   }
   requestOpen(
     scope: BrowserSessionScope,
@@ -196,10 +255,23 @@ export class MarketplaceCloudSetup {
   }
   shutdownPresence(): void {
     for (const presence of this.presences.values()) {
-      presence.connected = false;
-      clearInterval(presence.heartbeat);
-      presence.response.end();
+      void this.closePresence(presence).catch(() => {
+        // Der anschließende Broker-Shutdown bestätigt auch fehlgeschlagene Stopps.
+      });
     }
+  }
+  private async closePresence(presence: SetupPresence): Promise<void> {
+    if (this.presences.get(presence.setupId) !== presence) return;
+    this.presences.delete(presence.setupId);
+    presence.connected = false;
+    clearInterval(presence.heartbeat);
+    clearTimeout(presence.disconnectTimer);
+    presence.response.end();
+    if (presence.sessionId)
+      await this.options.broker.close(
+        { ...presence.scope, cloudSetup: { setupId: presence.setupId } },
+        presence.sessionId,
+      );
   }
   async connectPresence(
     scope: BrowserSessionScope,
@@ -208,76 +280,120 @@ export class MarketplaceCloudSetup {
     response: ServerResponse,
   ): Promise<void> {
     actionUuid(dialogId);
-    const setup = await this.options.store.presence(scope, setupId, dialogId, true);
-    const previous = this.presences.get(setupId);
-    const presence: SetupPresence = {
-      scope,
-      setupId,
-      dialogId,
-      response,
-      connected: true,
-      ...(setup.startState === 'running' && setup.sessionId ? { sessionId: setup.sessionId } : {}),
-    };
-    this.presences.set(setupId, presence);
-    if (previous) {
-      previous.connected = false;
-      clearInterval(previous.heartbeat);
-      previous.response.end();
-    }
-    let refreshing = false;
-    const disconnect = async () => {
-      presence.connected = false;
-      clearInterval(presence.heartbeat);
-      if (this.presences.get(setupId) !== presence) return;
-      this.presences.delete(setupId);
-      try {
+    return this.exclusive(setupId, async () => {
+      const previous = this.presences.get(setupId);
+      const resuming = previous !== undefined && !previous.connected;
+      if (
+        resuming &&
+        (previous.dialogId !== dialogId ||
+          previous.scope.userId !== scope.userId ||
+          previous.scope.workspaceId !== scope.workspaceId ||
+          previous.scope.connectionId !== scope.connectionId ||
+          !previous.sessionId ||
+          !(Number(previous.disconnectedDeadline) > Date.now()))
+      )
+        throw new CloudSetupPresenceRequiredError();
+      const setup = await this.options.store.presence(scope, setupId, dialogId, true);
+      if (
+        resuming &&
+        (this.presences.get(setupId) !== previous ||
+          !(Number(previous.disconnectedDeadline) > Date.now()) ||
+          setup.sessionId !== previous.sessionId ||
+          setup.startState !== 'running' ||
+          !['login', 'verified'].includes(setup.state))
+      ) {
+        await this.closePresence(previous);
         await this.options.store.presence(scope, setupId, dialogId, false);
-      } finally {
-        await this.exclusive(setupId, async () => {
-          if (presence.sessionId)
-            await this.options.broker.close(
-              { ...scope, cloudSetup: { setupId } },
-              presence.sessionId,
-            );
-        });
+        throw new CloudSetupPresenceRequiredError();
       }
-    };
-    response.once('close', () => {
-      void disconnect().catch(() => {
-        // Lokaler Widerruf gilt sofort; fehlgeschlagene Stopps bleiben für Recovery reserviert.
-      });
-    });
-    if (response.destroyed || response.writableEnded) {
-      await disconnect();
-      return;
-    }
-    response.writeHead(200, {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-store',
-      'X-Accel-Buffering': 'no',
-    });
-    if (!response.write('event: setup_changed\ndata: ' + JSON.stringify(setup) + '\n\n')) {
-      response.end();
-      return;
-    }
-    presence.heartbeat = setInterval(() => {
-      if (refreshing || !this.present(presence, scope, dialogId)) return;
-      refreshing = true;
-      void this.options.store
-        .presence(scope, setupId, dialogId, true)
-        .then((view) => {
-          if (
-            this.present(presence, scope, dialogId) &&
-            !response.write('event: setup_changed\ndata: ' + JSON.stringify(view) + '\n\n')
-          )
-            response.end();
-        })
-        .catch(() => response.end())
-        .finally(() => {
-          refreshing = false;
+      if (resuming && (response.destroyed || response.writableEnded)) {
+        await this.options.store.presence(scope, setupId, dialogId, false);
+        return;
+      }
+      const presence: SetupPresence = {
+        scope,
+        setupId,
+        dialogId,
+        response,
+        connected: true,
+        ...(setup.startState === 'running' && setup.sessionId
+          ? { sessionId: setup.sessionId }
+          : {}),
+        ...(previous?.sessionId === setup.sessionId
+          ? { verificationDeadline: previous?.verificationDeadline }
+          : {}),
+      };
+      this.presences.set(setupId, presence);
+      if (previous) {
+        previous.connected = false;
+        clearInterval(previous.heartbeat);
+        clearTimeout(previous.disconnectTimer);
+        previous.response.end();
+      }
+      let refreshing = false;
+      const disconnect = async () => {
+        presence.connected = false;
+        clearInterval(presence.heartbeat);
+        if (this.presences.get(setupId) !== presence) return;
+        presence.disconnectedDeadline = Math.min(
+          Date.now() + 90_000,
+          presence.verificationDeadline ?? 0,
+        );
+        const remaining = presence.disconnectedDeadline - Date.now();
+        if (presence.sessionId && remaining > 0) {
+          presence.disconnectTimer = setTimeout(() => {
+            void this.closePresence(presence).catch(() => {
+              // Ein unbestätigter Stopp bleibt für die bestehende Recovery reserviert.
+            });
+          }, remaining);
+          presence.disconnectTimer.unref();
+        }
+        await this.exclusive(setupId, async () => {
+          if (this.presences.get(setupId) !== presence) return;
+          try {
+            await this.options.store.presence(scope, setupId, dialogId, false);
+          } finally {
+            if (!presence.disconnectTimer) await this.closePresence(presence);
+          }
         });
-    }, 10_000);
-    presence.heartbeat.unref();
+      };
+      response.once('close', () => {
+        void disconnect().catch(() => {
+          // Lokaler Widerruf gilt sofort; fehlgeschlagene Stopps bleiben für Recovery reserviert.
+        });
+      });
+      if (response.destroyed || response.writableEnded) {
+        void disconnect().catch(() => undefined);
+        return;
+      }
+      response.writeHead(200, {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-store',
+        'X-Accel-Buffering': 'no',
+      });
+      if (!response.write('event: setup_changed\ndata: ' + JSON.stringify(setup) + '\n\n')) {
+        response.end();
+        return;
+      }
+      presence.heartbeat = setInterval(() => {
+        if (refreshing || !this.present(presence, scope, dialogId)) return;
+        refreshing = true;
+        void this.options.store
+          .presence(scope, setupId, dialogId, true)
+          .then((view) => {
+            if (
+              this.present(presence, scope, dialogId) &&
+              !response.write('event: setup_changed\ndata: ' + JSON.stringify(view) + '\n\n')
+            )
+              response.end();
+          })
+          .catch(() => response.end())
+          .finally(() => {
+            refreshing = false;
+          });
+      }, 10_000);
+      presence.heartbeat.unref();
+    });
   }
   runQueuedSetup(claim: AccountActionClaim): Promise<void> {
     return this.exclusive(actionUuid(claim.payload.setupId), async () => {
@@ -362,7 +478,10 @@ export class MarketplaceCloudSetup {
     setupId: string,
     identity: VintedAccountIdentity,
   ): Promise<void> {
+    this.assertPresent(scope, setupId);
     await this.options.store.readAuthorized(scope, setupId);
+    this.assertPresent(scope, setupId);
+    this.presences.get(setupId)!.verificationDeadline = undefined;
     await this.options.store.step(scope, setupId, 'verify', {
       externalAccountId: identity.id,
       username: identity.username,
@@ -375,20 +494,32 @@ export class MarketplaceCloudSetup {
       if (setup.state !== 'finalizing') {
         if (!setup.sessionId) throw new Error('Bestätigte Anmeldesitzung fehlt');
         const setupScope = await this.authorize(scope, setupId);
+        this.presences.get(setupId)!.verificationDeadline = undefined;
         const identity = await this.options.broker.run(
           setupScope,
           setup.sessionId,
           async (browser) => {
+            this.assertPresent(scope, setupId, setup.sessionId ?? undefined);
             if (!browser.identify) throw new Error('Identitätsprüfung fehlt');
-            return browser.identify();
+            const identity = await browser.identify();
+            this.assertPresent(scope, setupId, setup.sessionId ?? undefined);
+            return identity;
           },
         );
         if (!identity) throw new Error('Vinted-Anmeldung fehlt');
         await this.verify(scope, setupId, identity);
         setup = (await this.options.store.step(scope, setupId, 'finalize')).setup;
       }
-      if (setup.sessionId)
+      if (setup.sessionId) {
+        const presence = this.presences.get(setupId);
+        if (presence?.sessionId === setup.sessionId) {
+          presence.verificationDeadline = undefined;
+          clearTimeout(presence.disconnectTimer);
+          presence.disconnectTimer = undefined;
+        }
         await this.options.broker.close({ ...scope, cloudSetup: { setupId } }, setup.sessionId);
+        if (presence && this.presences.get(setupId) === presence) presence.sessionId = undefined;
+      }
       try {
         return (await this.options.store.step(scope, setupId, 'complete')).setup;
       } catch {
@@ -403,6 +534,14 @@ export class MarketplaceCloudSetup {
     return this.exclusive(setupId, async () => {
       const setup = await this.options.store.cancel(scope, setupId);
       if (setup.state === 'completed' || setup.state === 'cancelled') return setup;
+      const presence = this.presences.get(setupId);
+      if (presence) {
+        this.presences.delete(setupId);
+        presence.connected = false;
+        clearInterval(presence.heartbeat);
+        clearTimeout(presence.disconnectTimer);
+        presence.response.end();
+      }
       if (setup.sessionId)
         await this.options.broker.close({ ...scope, cloudSetup: { setupId } }, setup.sessionId);
       return this.cleanup(scope, setupId);

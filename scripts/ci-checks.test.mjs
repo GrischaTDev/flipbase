@@ -5,10 +5,6 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
-import {
-  assertComparisonSafetyResult,
-  runComparisonSafetyTest,
-} from '../supabase/test-support/vinted-comparison-safeupdate.mjs';
 import { executeCheckCommand, getCheckCommands, runCiCheck } from './ci-checks.mjs';
 import {
   assertParserTemporaryDirectory,
@@ -25,7 +21,7 @@ const projectLock = JSON.parse(
   await readFile(new URL('../package-lock.json', import.meta.url), 'utf8'),
 );
 
-test('Workflowverträge und Push-Prüfung erhalten auch ohne Schemaänderung das vorhandene Zeitbudget', async () => {
+test('Nur Quality-Läufe mit Workflowverträgen erhalten Zeit für den Linter-Fallback', async () => {
   const workflow = await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
   const quality = workflow.split('  quality:')[1].split('  unit:')[0];
   const expression = quality.match(/timeout-minutes: \$\{\{ (.+) \}\}/u)?.[1];
@@ -33,7 +29,7 @@ test('Workflowverträge und Push-Prüfung erhalten auch ohne Schemaänderung das
   for (const [workflowRequired, push, marketplaceRequired, supabase, expected] of [
     ['true', 'true', 'false', 'false', 15],
     ['true', 'true', 'true', 'true', 15],
-    ['true', 'false', 'false', 'false', 10],
+    ['true', 'false', 'false', 'false', 15],
     ['false', 'true', 'false', 'false', 10],
     ['false', 'false', 'false', 'false', 10],
   ]) {
@@ -45,38 +41,6 @@ test('Workflowverträge und Push-Prüfung erhalten auch ohne Schemaänderung das
     };
     assert.equal(runInNewContext(expression, { needs: { changes: { outputs } } }), expected);
   }
-});
-
-test('Vergleichsbestand verlangt den echten SQL-Schutz samt vollständigem pgTAP-Ergebnis', () => {
-  const valid =
-    'ok 1 - Der Produktionsschutz gegen unbedingte Updates bleibt eingeschaltet\nok 2 - Claim erfolgreich\n1..2\n';
-  assertComparisonSafetyResult(valid);
-  for (const invalid of [
-    '',
-    valid.replace('ok 2', 'not ok 2'),
-    valid.replace('1..2', '1..3'),
-    valid.replace('Produktionsschutz', 'fehlende Schutzprüfung'),
-    valid + '1..2\n',
-  ])
-    assert.throws(() => assertComparisonSafetyResult(invalid));
-  let command;
-  runComparisonSafetyTest('supabase_db_flipbase-safety', (executable, args, options) => {
-    command = { executable, args, options };
-    return valid;
-  });
-  assert.equal(command.executable, 'docker');
-  assert.ok(command.args.includes('supabase_admin'));
-  assert.ok(command.args.includes('COMPARISON_SAFEUPDATE=1'));
-  assert.match(command.options.input, /load 'safeupdate'/u);
-  for (const container of [undefined, '', 'supabase-db', 'production; command'])
-    assert.throws(() => runComparisonSafetyTest(container));
-  assert.ok(
-    getCheckCommands('database').some(
-      ({ args, env }) =>
-        args.includes('supabase/test-support/vinted-comparison-safeupdate.mjs') &&
-        env?.COMPARISON_TEST_DB_CONTAINER === 'supabase_db_flipbase-supabase',
-    ),
-  );
 });
 
 test('manueller Produktionswiederanlauf behält Vollprüfung und gemeinsame Deploymentsperre', async () => {
@@ -117,22 +81,6 @@ test('manueller Produktionswiederanlauf behält Vollprüfung und gemeinsame Depl
   assert.ok(deploy.indexOf('Refuse an outdated deployment') < deploy.indexOf('Set up SSH'));
   const marketplace = workflow.split('  marketplace-release:')[1].split('  release:')[0];
   assert.ok(!marketplace.includes("github.event_name == 'workflow_dispatch'"));
-});
-
-test('registriert alle Artikelanalyse-Verträge im Edge-Prüflauf', async () => {
-  const tests = (
-    await readdir(new URL('../supabase/functions/vinted-ai-search/', import.meta.url))
-  ).filter((name) => name.endsWith('.test.ts'));
-  const commands = getCheckCommands('marketplace');
-  const registered = commands.flatMap(({ command, args }) =>
-    command === 'deno' && args[0] === 'test' ? args : [],
-  );
-  assert.ok(tests.length > 0);
-  for (const name of tests)
-    assert.ok(
-      registered.includes(`supabase/functions/vinted-ai-search/${name}`),
-      `${name} fehlt im CI-Prüflauf`,
-    );
 });
 
 test('Pushrelease liefert Functions, Ratelimit und Digest vor der kompatiblen App', async () => {
@@ -244,7 +192,7 @@ test('Quality entfernt geerbte PG-Verbindungen und aktiviert keine Release-Daten
       return child;
     },
   });
-  assert.equal(environments.length, 6);
+  assert.equal(environments.length, 8);
   for (const env of environments) {
     assert.equal(
       Object.keys(env).some((key) => /^PG/iu.test(key)),
@@ -265,6 +213,8 @@ test('leichte Qualität bleibt ohne Workflowinfrastruktur; vollständige Qualit�
       ['run', 'lint'],
       ['run', 'typecheck'],
       ['run', 'test:audit'],
+      ['run', 'cleanup:check'],
+      ['scripts/check-admin-shared-ui.mjs'],
     ],
   );
   assert.deepEqual(
@@ -272,6 +222,16 @@ test('leichte Qualität bleibt ohne Workflowinfrastruktur; vollständige Qualit�
     [['run', 'test:workflow']],
   );
   assert.ok(getCheckCommands('quality').some(({ args }) => args.includes('test:workflow')));
+  assert.ok(getCheckCommands('quality').some(({ args }) => args.includes('cleanup:check')));
+  for (const group of ['quality-light', 'quality']) {
+    const scans = getCheckCommands(group).filter(({ args }) =>
+      args.includes('scripts/check-admin-shared-ui.mjs'),
+    );
+    assert.deepEqual(
+      scans.map(({ command }) => command),
+      ['node'],
+    );
+  }
 });
 
 test('getrennte Qualitäts- und Workflowgruppe entfernen geerbte Datenbankverbindungen', async () => {
@@ -540,6 +500,40 @@ test('fehlende Browserzeiten sind nach Erfolg ein Fehler und verdecken keinen vo
     code: 'ENOENT',
   });
   await writeBrowserTimingSummary(path, { BROWSER_TEST_OUTCOME: 'failure' });
+});
+
+test('Quality lädt das Produktions-Nginx vor dem unveränderten Auslieferungstest', async () => {
+  const workflow = await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const quality = workflow
+    .split('  quality:')[1]
+    .split('      - name: Set up Deno for marketplace functions')[0];
+  const prepare = quality.split('      - name: Prepare production Nginx for workflow contracts')[1];
+  assert.ok(prepare, 'Der Runner muss das Nginx-Image vor dem Docker-Test laden.');
+  const [pull, contracts] = prepare.split('      - name: Check affected workflow contracts');
+  assert.match(
+    pull,
+    /workflow_required == 'true' && \(needs\.changes\.outputs\.workflow_script_tests == 'null' \|\| contains\(needs\.changes\.outputs\.workflow_script_tests, 'scripts\/deploy-script\.test\.mjs'\)\)/u,
+    'Sowohl die vollständige Suite als auch der explizit gewählte Nginx-Test benötigen das Image.',
+  );
+  assert.ok(pull.includes('mirror="mirror.gcr.io/library/$image"'));
+  assert.ok(pull.includes('image="$(sed -nE '));
+  assert.ok(pull.includes('docker tag "$mirror" "$image"'));
+  assert.ok(pull.includes('docker pull "$image"'));
+  assert.match(contracts, /node scripts\/ci-checks[.]mjs workflow/u);
+});
+
+test('Quality prüft Workflows auch bei einem Ausfall des Actionlint-Downloads', async () => {
+  const workflow = await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const lint = workflow
+    .split('      - name: Lint workflow files')[1]
+    .split('      - name: Test migration transactions')[0];
+  assert.ok(lint.includes('--max-time 25'));
+  assert.ok(lint.includes('sha256sum --check --strict'));
+  assert.ok(lint.includes('GOSUMDB=sum.golang.org'));
+  assert.ok(
+    lint.includes('go install "github.com/rhysd/actionlint/cmd/actionlint@v$ACTIONLINT_VERSION"'),
+  );
+  assert.ok(lint.includes('node scripts/ci-checks.mjs workflow-lint'));
 });
 
 test('CI verwendet den Minimalparser, getrennte Imagecaches und Laufzeitberichte auch bei Erfolg', async () => {

@@ -12,3 +12,11 @@
 .animate-scale-in {
   animation: scaleIn 0.12s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+.cap-aligned-label {
+  text-box: trim-start cap alphabetic;
+
+  @supports not (text-box: trim-start cap alphabetic) {
+    margin-block-start: calc((1cap - 1lh) / 2);
+  }
+}

@@ -53,6 +53,23 @@ describe('Gespeicherte Favoritenmeldungen', () => {
       link: '/marketplaces/vinted/listings/account-a/listing-a',
     });
   });
+  it('zeigt bei einer Einzelmeldung das Artikelbild statt des Vinted-Logos', () => {
+    const listing = { ...item.listings[0], imageUrl: 'https://images.vinted.net/schal.jpg' };
+    expect(favoriteNotificationToInbox({ ...item, listings: [listing] }).thumbnailUrl).toBe(
+      listing.imageUrl,
+    );
+  });
+  it('behält eine Meldung lesbar, wenn das Artikelbild fehlt oder ungültig ist', () => {
+    const feed = parseFavoriteNotificationFeed(
+      {
+        workspaceId: 'workspace-a',
+        items: [{ ...item, listings: [{ ...item.listings[0], imageUrl: 'javascript:alert(1)' }] }],
+        unreadCount: 1,
+      },
+      'workspace-a',
+    );
+    expect(favoriteNotificationToInbox(feed.items[0]).thumbnailUrl).toBeUndefined();
+  });
   it('fasst mehrere Inserate in einer Kontoansicht zusammen', () => {
     const inbox = favoriteNotificationToInbox({
       ...item,
@@ -61,6 +78,76 @@ describe('Gespeicherte Favoritenmeldungen', () => {
     expect(inbox.title).toBe('2 Artikel wurden favorisiert · Mein Konto');
     expect(inbox.message).toContain('2 Inserate');
     expect(inbox.link).toBe('/marketplaces/vinted/listings?connectionId=account-a');
+  });
+  it('öffnet bei einem belegten Einzelfavoriten das passende importierte Gespräch', () => {
+    const inbox = favoriteNotificationToInbox(
+      parseFavoriteNotificationFeed(
+        {
+          workspaceId: 'workspace-a',
+          unreadCount: 1,
+          items: [
+            {
+              ...item,
+              id: 'native:a43bc2e8-f2d5-4f2d-97d7-e0c82166d3a7',
+              nativeFavorite: {
+                itemId: '42',
+                actorId: '73',
+                conversationId: 'c43bc2e8-f2d5-4f2d-97d7-e0c82166d3a8',
+              },
+            },
+          ],
+        },
+        'workspace-a',
+      ).items[0],
+    );
+    expect(inbox.link).toBe(
+      '/marketplaces/vinted/messages?connectionId=account-a&conversationId=c43bc2e8-f2d5-4f2d-97d7-e0c82166d3a8',
+    );
+  });
+  it('öffnet einen belegten Favoriten ohne importierten Chat als Entwurf in Flipbase', () => {
+    const inbox = favoriteNotificationToInbox(
+      parseFavoriteNotificationFeed(
+        {
+          workspaceId: 'workspace-a',
+          unreadCount: 1,
+          items: [
+            {
+              ...item,
+              id: 'native:a43bc2e8-f2d5-4f2d-97d7-e0c82166d3a7',
+              nativeFavorite: { itemId: '42', actorId: '73' },
+            },
+          ],
+        },
+        'workspace-a',
+      ).items[0],
+    );
+    expect(inbox.link).toBe(
+      '/marketplaces/vinted/messages?connectionId=account-a&favoriteId=a43bc2e8-f2d5-4f2d-97d7-e0c82166d3a7',
+    );
+    expect(JSON.stringify(inbox)).not.toContain('vinted.de');
+  });
+  it('springt bei ungültigen Favoritendetails nicht zu fremden Links', () => {
+    const inbox = favoriteNotificationToInbox(
+      parseFavoriteNotificationFeed(
+        {
+          workspaceId: 'workspace-a',
+          unreadCount: 1,
+          items: [
+            {
+              ...item,
+              id: 'native:a43bc2e8-f2d5-4f2d-97d7-e0c82166d3a7',
+              nativeFavorite: {
+                itemId: '42',
+                actorId: '73&other=1',
+                conversationId: '//other.example',
+              },
+            },
+          ],
+        },
+        'workspace-a',
+      ).items[0],
+    );
+    expect(inbox.link).toBe('/marketplaces/vinted/listings/account-a/listing-a');
   });
   it('prüft Kontozuordnung und Einstellungsfassung', () => {
     const scope = { workspaceId: 'workspace-a', connectionId: 'account-a' };

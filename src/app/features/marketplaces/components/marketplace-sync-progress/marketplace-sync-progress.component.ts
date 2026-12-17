@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
+import { LoadingIndicatorComponent } from '../../../../shared/components/loading-indicator/loading-indicator.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import {
@@ -54,8 +55,7 @@ const STEP_STATUS_LABELS: Record<StepStatus, string> = {
 const ERROR_EXPLANATIONS: Record<string, { summary: string; detail: string }> = {
   identity: {
     summary: 'Sitzung nicht mehr aktiv (HTTP 401)',
-    detail:
-      'Vinted hat das gespeicherte Anmelde-Cookie abgewiesen. Dies tritt typischerweise auf, wenn der Proxy die IP gewechselt hat oder DataDome eine erneute Authentifizierung verlangt.',
+    detail: 'Vinted hat die gespeicherte Anmeldung abgewiesen. Melde dich erneut bei Vinted an.',
   },
   browser: {
     summary: 'Browser-Start fehlgeschlagen',
@@ -103,7 +103,7 @@ export interface SyncDiagnosticInfo {
 
 @Component({
   selector: 'app-marketplace-sync-progress',
-  imports: [ModalShellComponent, ButtonComponent, NoticeBannerComponent],
+  imports: [ModalShellComponent, ButtonComponent, LoadingIndicatorComponent, NoticeBannerComponent],
   templateUrl: './marketplace-sync-progress.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'contents' },
@@ -124,28 +124,48 @@ export class MarketplaceSyncProgressComponent {
   readonly showDiagnostics = signal(false);
   readonly copiedCommand = signal(false);
 
+  private readonly displayStage = computed(() => {
+    const progress = this.progress();
+    if (progress?.state !== 'failed' || progress.stage !== 'cleanup') return progress?.stage;
+    // Der Abschluss setzt auch bei früheren Lesefehlern die letzte Phase auf cleanup.
+    const code = progress.errorCode;
+    if (code === 'messages') return 'conversations';
+    if (code === 'transaction') return 'sales';
+    return steps.find((step) => step.id === code)?.id ?? progress.stage;
+  });
+
   readonly currentIndex = computed(() => {
-    const stage = this.progress()?.stage;
+    const stage = this.displayStage();
     return Math.max(
       0,
       steps.findIndex((step) => step.id === stage),
     );
   });
 
-  readonly stepResults = computed(() =>
-    steps.map((step, index) => {
+  readonly stepResults = computed(() => {
+    const stageProgress = this.progress()?.stageProgress;
+    return steps.map((step, index) => {
       const status = this.stepStatus(index);
-      return { ...step, status, statusLabel: STEP_STATUS_LABELS[status] };
-    }),
-  );
+      let statusLabel = STEP_STATUS_LABELS[status];
+      if (status === 'active' && stageProgress && stageProgress.current > 0) {
+        statusLabel =
+          stageProgress.total !== null && stageProgress.total >= stageProgress.current
+            ? `${stageProgress.current} von ${stageProgress.total}`
+            : `${stageProgress.current} geladen`;
+      }
+      return { ...step, status, statusLabel };
+    });
+  });
 
   readonly diagnosticInfo = computed<SyncDiagnosticInfo>(() => {
     const currentProgress = this.progress();
     const hasError = this.error() !== null || currentProgress?.state === 'failed';
     const errorCode = currentProgress?.errorCode ?? null;
-    const stage = currentProgress?.stage ?? null;
+    const stage = this.displayStage() ?? null;
     const stageLabel = stage ? (STAGE_LABELS[stage] ?? stage) : null;
-    const explanation = errorCode ? ERROR_EXPLANATIONS[errorCode] : undefined;
+    const explanation = errorCode
+      ? ERROR_EXPLANATIONS[errorCode === 'messages' ? 'conversations' : errorCode]
+      : undefined;
 
     return {
       operationId: currentProgress?.id ?? null,
@@ -171,6 +191,8 @@ export class MarketplaceSyncProgressComponent {
     if (!step) return 'pending';
     const current = index === this.currentIndex();
     if (current && progress?.state === 'failed') return 'failed';
+    if (step.id === 'cleanup' && progress?.state === 'failed' && progress.stage === 'cleanup')
+      return 'complete';
     if (current && (progress?.state === 'running' || progress?.state === 'queued')) return 'active';
     const terminal = progress?.state === 'succeeded' || progress?.state === 'failed';
     if (progress?.state !== 'succeeded' && index >= this.currentIndex()) {

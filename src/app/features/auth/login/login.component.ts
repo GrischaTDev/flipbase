@@ -18,16 +18,23 @@ import { NgOptimizedImage } from '@angular/common';
 import { environment } from '../../../../environments/environment';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { TextFieldComponent } from '../../../shared/components/text-field/text-field.component';
+import { PasswordResetRequestComponent } from '../components/password-reset-request/password-reset-request.component';
 
+import {
+  SegmentedChoiceComponent,
+  type SegmentedChoiceOption,
+} from '../../../shared/components/segmented-choice/segmented-choice.component';
 @Component({
   selector: 'app-login',
   imports: [
+    SegmentedChoiceComponent,
     ReactiveFormsModule,
     TranslatePipe,
     LucideDynamicIcon,
     NgOptimizedImage,
     ButtonComponent,
     TextFieldComponent,
+    PasswordResetRequestComponent,
   ],
   templateUrl: './login.component.html',
   host: { class: 'block fb-admin' },
@@ -49,6 +56,10 @@ export class LoginComponent {
   readonly moonIcon = Moon;
 
   readonly landingUrl = environment.landingUrl;
+  readonly languageOptions: readonly SegmentedChoiceOption<string>[] = [
+    { value: 'de', label: 'DE' },
+    { value: 'en', label: 'EN' },
+  ];
   readonly currentLanguage = signal<string>(this.translate.currentLang() || 'de');
 
   switchLanguage(lang: string): void {
@@ -58,6 +69,13 @@ export class LoginComponent {
 
   readonly isLoading = signal<boolean>(false);
   readonly errorMessage = signal<string | null>(null);
+  /** Zeigt statt der Anmeldung das Formular für den Link zum Zurücksetzen. */
+  readonly isResettingPassword = signal(false);
+
+  startPasswordReset(): void {
+    this.errorMessage.set(null);
+    this.isResettingPassword.set(true);
+  }
 
   readonly form = new FormGroup({
     email: new FormControl('', {

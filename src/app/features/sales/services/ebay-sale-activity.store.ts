@@ -64,8 +64,11 @@ export class EbaySaleActivityStore {
   private readonly context = computed(() => {
     const userId = this.auth.currentUser()?.id;
     const workspace = this.workspace.currentWorkspace();
-    return userId && workspace && !workspace.archived_at
-      ? JSON.stringify([userId, workspace.id])
+    const role = this.workspace.currentRole();
+    const canReadReservations =
+      role && (role !== 'member' || this.workspace.permissions().includes('inventory'));
+    return userId && workspace && !workspace.archived_at && canReadReservations
+      ? JSON.stringify([userId, workspace.id, role])
       : null;
   });
   private readonly loadedContext = signal<string | null>(null);
@@ -154,7 +157,10 @@ export class EbaySaleActivityStore {
     const operation = async () => {
       try {
         const [statusResult, reservationResult] = await Promise.allSettled([
-          this.accounts.loadStatus(workspaceId),
+          // Verkaufsentwürfe erfordern die eigene eBay-Verbindung, Reservierungen nur Bestandszugriff.
+          this.workspace.canManageMarketplaceAccounts()
+            ? this.accounts.loadStatus(workspaceId)
+            : null,
           this.api.loadReservations(workspaceId),
         ]);
         if (!current()) return;
@@ -176,7 +182,7 @@ export class EbaySaleActivityStore {
           return;
         }
         const status = statusResult.value;
-        const connection = status.importAvailable && status.configured ? status.connection : null;
+        const connection = status?.importAvailable && status.configured ? status.connection : null;
         const changed = connectionKey(connection) !== connectionKey(this.connection());
         if (changed) {
           this.mutationRevision++;

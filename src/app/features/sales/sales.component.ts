@@ -25,7 +25,6 @@ import {
   NgComponentOutlet,
   NgTemplateOutlet,
 } from '@angular/common';
-import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
 import { PageLayoutService } from '../../core/services/page-layout.service';
 import {
@@ -35,7 +34,6 @@ import {
   LucidePlus as Plus,
   LucideClock as Clock,
   LucideArrowUpRight as ArrowUpRight,
-  LucideSparkles as Sparkles,
   LucideFileText as FileText,
   LucideRotateCcw as RotateCcw,
   LucideReceipt as Receipt,
@@ -46,13 +44,15 @@ import {
   LucideShoppingCart,
 } from '@lucide/angular';
 import { SalesService } from '../../core/services/sales.service';
+import { MediaService } from '../../core/services/media.service';
+import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
 import { InvoiceService } from '../../core/services/invoice.service';
-import { ReturnService } from '../../core/services/return.service';
-import { InvoiceModalComponent } from '../../shared/components/invoice-modal/invoice-modal.component';
-import { Sale } from '../../core/models/flipbase.models';
+import { ReturnService } from './services/return.service';
+import { InvoiceModalComponent } from './components/invoice-modal/invoice-modal.component';
+import { CatalogProductSaleMedia, Sale, SaleLine } from '../../core/models/flipbase.models';
 import { Invoice } from '../../core/models/invoice.models';
 import { CompanyDocumentError } from '../../core/models/company-document.models';
-import { RestockAction, ReturnReason, ReturnRecord } from '../../core/models/return.models';
+import { ReturnRecord } from '../../core/models/return.models';
 import { ToastService } from '../../shared/components/toast/toast.service';
 import { SyncStatusService } from '../../core/services/sync-status.service';
 import { SaleTargetRouteState } from '../../core/models/sale-target.models';
@@ -63,8 +63,6 @@ import {
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { SaleMetrics } from '../../core/models/sale-metrics.models';
 import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
-import { NumberInputComponent } from '../../shared/components/number-input/number-input.component';
-import { TextFieldComponent } from '../../shared/components/text-field/text-field.component';
 import { RecordHistoryContainer } from '../audit/components/record-history/record-history.container';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { ButtonComponent } from '../../shared/components/button/button.component';
@@ -80,6 +78,13 @@ import {
   tableStateDiffersFromDefaults,
   TableSortState,
 } from '../../core/models/table-preferences.models';
+import { SaleReturnModalComponent } from './components/sale-return-modal/sale-return-modal.component';
+import { SaleDetailSummaryComponent } from './components/sale-detail-summary/sale-detail-summary.component';
+import {
+  createSaleReturnForm,
+  isFreeSale,
+  remainingRefundAmount,
+} from './components/sale-return-modal/sale-return-form';
 
 const SALE_TARGET_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
 
@@ -91,12 +96,14 @@ function validatedSaleTargetId(value: string | null): string | null {
 @Component({
   selector: 'app-sales',
   imports: [
+    SaleReturnModalComponent,
+    SaleDetailSummaryComponent,
     SaleDraftListComponent,
+    ProductThumbnailComponent,
     EbaySaleDraftsComponent,
     CardComponent,
     SummaryMetricComponent,
     RouterLink,
-    ReactiveFormsModule,
     CurrencyPipe,
     DecimalPipe,
     DatePipe,
@@ -104,8 +111,6 @@ function validatedSaleTargetId(value: string | null): string | null {
     InvoiceModalComponent,
     CustomSelectComponent,
     ModalShellComponent,
-    NumberInputComponent,
-    TextFieldComponent,
     RecordHistoryContainer,
     PageHeaderComponent,
     ButtonComponent,
@@ -122,6 +127,7 @@ function validatedSaleTargetId(value: string | null): string | null {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SalesComponent {
+  private readonly media = inject(MediaService);
   readonly salePlatformAppearance = marketplacePlatformAppearance;
   readonly salesLabels = SALES_LABELS;
   readonly salesHelp = SALES_HELP;
@@ -135,22 +141,6 @@ export class SalesComponent {
     this.inlineCorrectionSale.set(null);
     this.sidePanelMode.set('detail');
   };
-  /**
-   * Vorgaben fuer das eigene Auswahlfeld.
-   *
-   * Ein natives Auswahlfeld klappt eine Liste auf, die das Betriebssystem
-   * zeichnet - hell, mit fremder Schrift. Deshalb uebernimmt
-   * `app-custom-select`, und die Eintraege stehen hier.
-   */
-  readonly retourengrundOptionen: SelectOption<string>[] = [
-    { value: 'buyer_remorse', label: 'Widerruf / Nichtgefallen (14 Tage Gesetz)' },
-    { value: 'defective', label: 'Transportschaden / Defekt' },
-    { value: 'not_as_described', label: 'Zustand weicht von Beschreibung ab' },
-    { value: 'wrong_item', label: 'Falscher Artikel geliefert' },
-    { value: 'lost_in_transit', label: 'Sendungsverlust bei Versanddienstleister' },
-    { value: 'other', label: 'Sonstiges / Kulanz' },
-  ];
-
   private readonly toast = inject(ToastService);
   private readonly syncStatus = inject(SyncStatusService);
   private readonly router = inject(Router);
@@ -169,7 +159,6 @@ export class SalesComponent {
   readonly plusIcon = Plus;
   readonly clockIcon = Clock;
   readonly arrowIcon = ArrowUpRight;
-  readonly sparklesIcon = Sparkles;
   readonly fileIcon = FileText;
   readonly returnIcon = RotateCcw;
   readonly receiptIcon = Receipt;
@@ -285,22 +274,7 @@ export class SalesComponent {
   readonly selectedSaleForHistory = signal<Sale | null>(null);
   readonly isProcessingReturn = signal<boolean>(false);
 
-  readonly returnForm = new FormGroup({
-    reason: new FormControl<ReturnReason>('buyer_remorse', {
-      nonNullable: true,
-      validators: [Validators.required],
-    }),
-    refundAmount: new FormControl<number>(0, {
-      nonNullable: true,
-      validators: [Validators.required, Validators.min(0.01)],
-    }),
-    isFullRefund: new FormControl<boolean>(true, { nonNullable: true }),
-    restockAction: new FormControl<RestockAction>('restock_ready', {
-      nonNullable: true,
-      validators: [Validators.required],
-    }),
-    notes: new FormControl<string>(''),
-  });
+  readonly returnForm = createSaleReturnForm();
 
   readonly filteredSales = computed(() => {
     const list = this.salesService.sales();
@@ -547,6 +521,52 @@ export class SalesComponent {
     return this.salesService.metricsForSale(sale);
   }
 
+  saleImagePath(sale: Sale, line: SaleLine | undefined): string | null {
+    const item =
+      line?.inventory_item ??
+      (!line || line.inventory_item_id === sale.inventory_item_id
+        ? sale.inventory_item
+        : undefined);
+    const images = (item?.media ?? []).filter(
+      (media) => !media.mime_type || media.mime_type.startsWith('image/'),
+    );
+    return (
+      images.find((media) => media.is_primary)?.storage_path ??
+      images.sort((left, right) => (left.sort_order ?? 0) - (right.sort_order ?? 0))[0]
+        ?.storage_path ??
+      this.catalogSaleImagePath(line?.catalog_product) ??
+      this.catalogSaleImagePath(item?.purchase_line?.catalog_product) ??
+      null
+    );
+  }
+
+  private catalogSaleImagePath(product: CatalogProductSaleMedia | null | undefined): string | null {
+    const media = [...(product?.catalog_product_media ?? [])].sort(
+      (left, right) =>
+        Number(right.is_primary) - Number(left.is_primary) ||
+        left.sort_order - right.sort_order ||
+        (left.created_at ?? '').localeCompare(right.created_at ?? '') ||
+        left.id.localeCompare(right.id),
+    );
+    return media[0]?.storage_path ?? null;
+  }
+
+  firstSaleImagePath(sale: Sale): string | null {
+    for (const line of sale.lines ?? []) {
+      const path = this.saleImagePath(sale, line);
+      if (path) return path;
+    }
+    return this.saleImagePath(sale, undefined);
+  }
+
+  saleThumbnail(path: string): string | null {
+    return this.media.getProductThumbnailUrl(path) || null;
+  }
+
+  onSaleThumbnailFailed(path: string): void {
+    this.media.reportProductThumbnailFailure(path);
+  }
+
   saleTitle(sale: Sale): string {
     return (
       sale.lines?.map((line) => line.title_snapshot).join(', ') ||
@@ -573,9 +593,6 @@ export class SalesComponent {
     void this.router.navigate(['/sales/new'], { state: { correctionSale: sale } });
   }
   private refundBookingKey = crypto.randomUUID();
-  isFreeSale(sale: Sale | null): boolean {
-    return !!sale?.lines?.length && sale.lines.every((line) => line.position_kind === 'free');
-  }
   openCorrectionDocument(sale: Sale): void {
     const document = sale.correction?.document;
     if (document && typeof document === 'object') this.activeInvoice.set(document as Invoice);
@@ -585,9 +602,9 @@ export class SalesComponent {
     this.selectedSaleForReturn.set(sale);
     this.returnForm.patchValue({
       reason: 'buyer_remorse',
-      refundAmount: this.remainingRefundAmount(sale),
+      refundAmount: remainingRefundAmount(sale),
       isFullRefund: true,
-      restockAction: this.isFreeSale(sale) ? 'keep_with_buyer' : 'restock_ready',
+      restockAction: isFreeSale(sale) ? 'keep_with_buyer' : 'restock_ready',
       notes: '',
     });
     this.isReturnModalOpen.set(true);
@@ -598,24 +615,12 @@ export class SalesComponent {
     this.selectedSaleForReturn.set(null);
   }
 
-  remainingRefundAmount(sale: Sale | null): number {
-    return Math.max(0, Number(((sale?.sale_price ?? 0) - (sale?.refund_amount ?? 0)).toFixed(2)));
-  }
-
   openRecordHistory(sale: Sale): void {
     this.selectedSaleForHistory.set(sale);
   }
 
   closeRecordHistory(): void {
     this.selectedSaleForHistory.set(null);
-  }
-
-  onRefundModeChange(isFull: boolean): void {
-    this.returnForm.patchValue({ isFullRefund: isFull });
-    const sale = this.selectedSaleForReturn();
-    if (isFull && sale) {
-      this.returnForm.patchValue({ refundAmount: this.remainingRefundAmount(sale) });
-    }
   }
 
   async onSubmitReturn(): Promise<void> {

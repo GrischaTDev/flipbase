@@ -1,17 +1,29 @@
 import { Injectable, inject } from '@angular/core';
+import {
+  hasUniqueVintedListingPhotoFolder,
+  matchingVintedListingPhotoAliasFolder,
+} from '../../../../../services/marketplace-worker/src/vinted-listing-photo-variants';
 import { parseVintedListingContent } from '../models/vinted-listing-content';
 import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
-import { VintedBrandSearchService } from '../../platform-admin/services/vinted-brand-search.service';
+import { VintedBrandSearchService } from '../../../core/services/vinted-brand-search.service';
+import { VintedCategoryService } from '../../../core/services/vinted-category.service';
 import type { MarketplaceEntry } from '../models/marketplace-read.models';
 import type { MarketplaceConnection } from '../models/marketplace.models';
+import {
+  vintedListingPhotoDigest,
+  vintedListingSourceContent,
+} from '../models/vinted-listing-source';
+import { VintedCategoryFieldStore } from './vinted-category-field.store';
 import {
   flipbaseVintedListingFields,
   flipbaseVintedListingReviewContent,
   prepareFlipbaseVintedListingContent,
+  resolveScarfCategory,
 } from '../models/flipbase-vinted-listing-form';
 import {
   parseVintedListingPhotoOptions,
+  remapVintedListingPhotoOptions,
   type VintedListingPhotoOptions,
 } from '../models/vinted-listing-photo-options';
 import {
@@ -35,10 +47,15 @@ export interface VintedRelistingSubmission {
   readonly title: string;
   readonly description: string;
   readonly descriptionKnown: boolean;
+  readonly aiPhoto: boolean;
   readonly photoOptions: VintedListingPhotoOptions;
+  readonly photoKeys?: readonly string[];
+  readonly backgroundSourceDigests?: Readonly<Record<string, string>>;
+  readonly additionalPhotos?: readonly File[];
   readonly schedule: VintedListingJobIntent['schedule'];
   readonly delaySeconds: number;
   readonly requestId: string;
+  readonly favoriteDiscountPercent?: number | null;
 }
 
 /** Ein bestätigter Relist-Auftrag gehört zur Anwendung, nicht zur Lebensdauer seines Formulars. */
@@ -56,13 +73,18 @@ export class VintedRelistingSubmissionService {
   private readonly browser = inject(MarketplaceBrowserTestApiService);
   private readonly operations = inject(VintedListingOperationStore);
   private readonly overview = inject(VintedActionOverviewHeaderStore);
+  private readonly categoryFields = inject(VintedCategoryFieldStore, { optional: true });
+  private readonly categories = inject(VintedCategoryService);
 
   start(input: VintedRelistingSubmission): Promise<void> {
     const submission = structuredClone(input);
     const userId = this.auth.currentUser()?.id;
     const target = submission.account;
     this.assertCurrent(userId, submission.entry, target);
-    const options = parseVintedListingPhotoOptions(submission.photoOptions, []);
+    const options = parseVintedListingPhotoOptions(
+      submission.photoOptions,
+      submission.photoKeys ?? [],
+    );
     return this.operations.prepareRelisting(submission.entry, async () => {
       const current = () => this.assertCurrent(userId, submission.entry, target);
       const authorize = async () => {
@@ -77,6 +99,7 @@ export class VintedRelistingSubmissionService {
           !account ||
           vintedListingAccountIssue(account, submission.entry.workspaceId) ||
           account.status !== 'connected' ||
+          account.accountBanned ||
           account.externalAccountId !== target.externalAccountId
         )
           throw new Error('Die Kontofreigabe hat sich geändert.');
@@ -101,8 +124,8 @@ export class VintedRelistingSubmissionService {
       workspace.id !== entry.workspaceId ||
       !target ||
       target.status !== 'connected' ||
+      target.accountBanned ||
       vintedListingAccountIssue(target, entry.workspaceId) ||
-      target.connectionId !== entry.connectionId ||
       !/^[1-9][0-9]{0,31}$/.test(entry.externalId ?? '')
     )
       throw new Error('Die Artikelauswahl oder Kontofreigabe hat sich geändert.');
@@ -117,30 +140,75 @@ export class VintedRelistingSubmissionService {
     userId: string,
   ): Promise<void> {
     const { entry } = submission;
+    const sameAccount = account.connectionId === entry.connectionId;
     current();
     if (entry.currency !== 'EUR')
       throw new Error('Die Währung dieses Inserats wird nicht unterstützt.');
-    // Vor einem Relisting die vollständigen aktuellen Anbietermerkmale lesen.
-    // Ältere lokale Stände kennen neu eingeführte Pflichtfelder noch nicht.
-    const token = this.auth.session()?.access_token;
-    if (!token) throw new Error('Melde Dich erneut bei Flipbase an.');
-    const source = await this.browser.readListingContent(
-      { workspaceId: entry.workspaceId, connectionId: entry.connectionId },
-      entry.id,
-      account.externalAccountId!,
-      token,
-    );
-    current();
-    if (
-      source.externalId !== entry.externalId ||
-      source.externalAccountId !== account.externalAccountId
-    )
-      throw new Error('Die Artikelzuordnung hat sich geändert.');
-    const sourceContent = parseVintedListingContent({ ...source.content, aiPhoto: source.aiPhoto });
-    const photoUrls = source.photoUrls;
-    // Die gemeinsam mit dem Inserat gelesenen echten Auswahlwerte ersetzen die eigene Liste.
-    const realFields =
-      source.schema?.categoryId === sourceContent.categoryId ? source.schema : null;
+    let sourceContent: ReturnType<typeof parseVintedListingContent>;
+    let photoUrls: readonly string[];
+    let realFields: ReturnType<VintedCategoryFieldStore['fields']> = null;
+    if (sameAccount) {
+      // Vor einem Relisting auf demselben Konto die vollständigen aktuellen Anbietermerkmale lesen.
+      // Ältere lokale Stände kennen neu eingeführte Pflichtfelder noch nicht.
+      const token = this.auth.session()?.access_token;
+      if (!token) throw new Error('Melde Dich erneut bei Flipbase an.');
+      const source = await this.browser.readListingContent(
+        { workspaceId: entry.workspaceId, connectionId: entry.connectionId },
+        entry.id,
+        account.externalAccountId!,
+        token,
+      );
+      current();
+      if (
+        source.externalId !== entry.externalId ||
+        source.externalAccountId !== account.externalAccountId
+      )
+        throw new Error('Die Artikelzuordnung hat sich geändert.');
+      sourceContent = parseVintedListingContent({
+        ...source.content,
+        aiPhoto: submission.aiPhoto,
+      });
+      photoUrls = source.photoUrls;
+      // Die gemeinsam mit dem Inserat gelesenen echten Auswahlwerte ersetzen die eigene Liste.
+      realFields = source.schema?.categoryId === sourceContent.categoryId ? source.schema : null;
+    } else {
+      // Beim Veröffentlichen auf einem anderen Zielkonto (z. B. nach Kontosperre) werden die
+      // gespeicherten Artikeldaten übernommen, ohne das ursprüngliche Konto abzufragen oder zu löschen.
+      sourceContent = parseVintedListingContent({
+        ...vintedListingSourceContent(
+          entry,
+          submission.descriptionKnown ? submission.description : null,
+        ),
+        aiPhoto: submission.aiPhoto,
+      });
+      photoUrls = entry.imageUrls?.length
+        ? entry.imageUrls
+        : entry.imageUrl
+          ? [entry.imageUrl]
+          : [];
+      if (sourceContent.categoryId !== null && this.categoryFields) {
+        await this.categoryFields
+          .load(account.connectionId, sourceContent.categoryId)
+          .catch(() => null);
+        current();
+        realFields = this.categoryFields.fields(account.connectionId, sourceContent.categoryId);
+      }
+    }
+    if (sourceContent.categoryId === 89 || sourceContent.categoryId === 87) {
+      const { categories } = await this.categories.readSnapshot();
+      current();
+      const resolved = resolveScarfCategory(sourceContent, categories);
+      if (!categories.some((category) => category.id === resolved.categoryId))
+        throw new Error(
+          'Die bisherige Kategorie ist nicht mehr verfügbar. Prüfe die Zielgruppe im Entwurf.',
+        );
+      if (resolved !== sourceContent) {
+        sourceContent = resolved;
+        await this.categoryFields?.load(account.connectionId, resolved.categoryId);
+        current();
+        realFields = this.categoryFields?.fields(account.connectionId, resolved.categoryId) ?? null;
+      }
+    }
     const content = prepareFlipbaseVintedListingContent(
       {
         ...sourceContent,
@@ -172,6 +240,55 @@ export class VintedRelistingSubmissionService {
       current();
       files.push(new File([blob], source.fileName, { type: blob.type }));
     }
+    const replacementKeys = Object.keys(options.backgroundReplacements ?? {});
+    if (replacementKeys.length) {
+      // Ein geänderter Bilderbestand darf eine angenommene Ausgabe nicht einem anderen Original zuordnen.
+      const sourceKeys = submission.photoKeys ?? [];
+      const changed = 'Die Originalfotos haben sich geändert. Öffne das Relisting erneut.';
+      if (sourceKeys.length !== files.length) throw new Error(changed);
+      const galleryUrls = entry.imageUrls?.length
+        ? entry.imageUrls
+        : entry.imageUrl
+          ? [entry.imageUrl]
+          : [];
+      for (const key of replacementKeys) {
+        const index = sourceKeys.indexOf(key);
+        const file = files[index];
+        const expected = submission.backgroundSourceDigests?.[key];
+        if (!file || !expected) throw new Error(changed);
+        const matches = (await vintedListingPhotoDigest(file)) === expected;
+        current();
+        if (matches) continue;
+
+        // Vinted liefert für Galerie und Bearbeitungsmaske verschiedene Kodierungen desselben Fotos.
+        const galleryUrl = galleryUrls[index];
+        const editUrl = photoUrls[index];
+        if (savedOriginals || galleryUrls.length !== files.length || !galleryUrl || !editUrl)
+          throw new Error(changed);
+        const folder = matchingVintedListingPhotoAliasFolder(galleryUrl, editUrl);
+        if (
+          !folder ||
+          !hasUniqueVintedListingPhotoFolder(folder, galleryUrls) ||
+          !hasUniqueVintedListingPhotoFolder(folder, photoUrls)
+        )
+          throw new Error(changed);
+        const galleryPhoto = await this.photos.read(galleryUrl, {
+          workspaceId: entry.workspaceId,
+          connectionId: entry.connectionId,
+          entryId: entry.id,
+        });
+        current();
+        if ((await vintedListingPhotoDigest(galleryPhoto)) !== expected) throw new Error(changed);
+        current();
+        files[index] = new File([galleryPhoto], file.name, { type: galleryPhoto.type });
+      }
+    }
+    if (submission.additionalPhotos?.length) {
+      for (const extra of submission.additionalPhotos) {
+        if (files.length >= 20) break;
+        files.push(extra);
+      }
+    }
     const schema =
       content.categoryId === null
         ? null
@@ -191,18 +308,40 @@ export class VintedRelistingSubmissionService {
     );
     if (Object.keys(errors).length) throw new Error(Object.values(errors)[0]);
     current();
-    let draft = await this.drafts.createRelisting(
-      entry.workspaceId,
-      content,
-      entry.connectionId,
-      submission.requestId,
-      entry.externalId!,
-    );
+    let draft = sameAccount
+      ? await this.drafts.createRelisting(
+          entry.workspaceId,
+          content,
+          account.connectionId,
+          submission.requestId,
+          entry.externalId!,
+          submission.favoriteDiscountPercent,
+        )
+      : await this.drafts.create(
+          entry.workspaceId,
+          content,
+          account.connectionId,
+          submission.requestId,
+          undefined,
+          submission.favoriteDiscountPercent,
+        );
     current();
-    if (draft.connectionId !== entry.connectionId || draft.relistExternalId !== entry.externalId)
+    if (
+      draft.connectionId !== account.connectionId ||
+      (sameAccount && draft.relistExternalId !== entry.externalId)
+    )
       throw new Error('Der Relist-Entwurf gehört nicht zum gewählten Inserat.');
-    if (JSON.stringify(draft.content) !== JSON.stringify(content)) {
-      draft = await this.drafts.save(draft, content, entry.connectionId);
+    if (
+      JSON.stringify(draft.content) !== JSON.stringify(content) ||
+      (submission.favoriteDiscountPercent !== undefined &&
+        draft.favoriteDiscountPercent !== submission.favoriteDiscountPercent)
+    ) {
+      draft = await this.drafts.save(
+        draft,
+        content,
+        account.connectionId,
+        submission.favoriteDiscountPercent,
+      );
       current();
     }
     // Nach einer verlorenen Antwort kann bereits ein privater Teilstand existieren.
@@ -221,17 +360,23 @@ export class VintedRelistingSubmissionService {
       draft = await this.images.setOrder(draft, imageIds);
       current();
     }
+    const resolvedOptions = remapVintedListingPhotoOptions(
+      options,
+      submission.photoKeys ?? [],
+      imageIds,
+    );
     if (
-      JSON.stringify(draft.photoOptions ?? { resize: null, crops: {} }) !== JSON.stringify(options)
+      JSON.stringify(draft.photoOptions ?? { resize: null, crops: {} }) !==
+      JSON.stringify(resolvedOptions)
     ) {
-      draft = await this.images.savePhotoOptions(draft, options);
+      draft = await this.images.savePhotoOptions(draft, resolvedOptions);
       current();
     }
     const [brands, permission, runtime, jobs] = await Promise.all([
       content.brandId === null
         ? Promise.resolve([])
         : this.brands.search(content.brandLabel.slice(0, 100), entry.workspaceId),
-      this.jobs.readPermission(entry.workspaceId, entry.connectionId),
+      this.jobs.readPermission(entry.workspaceId, account.connectionId),
       this.browser.available(),
       this.jobs.list(entry.workspaceId, draft.id),
     ]);
@@ -240,7 +385,7 @@ export class VintedRelistingSubmissionService {
       { ...draft, content: flipbaseVintedListingReviewContent(draft.content, realFields) },
       schema!,
       brands,
-      content.aiPhoto ?? false,
+      submission.aiPhoto,
     );
     if (!review.ready)
       throw new Error(review.messages[0] ?? 'Die Artikeldaten sind unvollständig.');
@@ -264,7 +409,7 @@ export class VintedRelistingSubmissionService {
     if (!permission.allowed) {
       const approved = await this.jobs.approve(
         entry.workspaceId,
-        entry.connectionId,
+        account.connectionId,
         account.externalAccountId!,
       );
       current();
@@ -275,12 +420,20 @@ export class VintedRelistingSubmissionService {
       throw new Error(
         'Der Termin liegt inzwischen in der Vergangenheit. Wähle einen neuen Termin.',
       );
+    const schedule =
+      !sameAccount && !submission.schedule && submission.delaySeconds > 0
+        ? {
+            scheduledAt: new Date(Date.now() + submission.delaySeconds * 1000).toISOString(),
+            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin',
+            latePolicy: 'pause_after_30_minutes' as const,
+          }
+        : submission.schedule;
     const intent: VintedListingJobIntent = {
       requestId: submission.requestId,
       action: 'publish',
-      aiPhoto: content.aiPhoto ?? false,
-      schedule: submission.schedule,
-      relistDelaySeconds: submission.delaySeconds,
+      aiPhoto: submission.aiPhoto,
+      schedule,
+      relistDelaySeconds: sameAccount ? submission.delaySeconds : 0,
     };
     await authorize();
     current();
@@ -293,6 +446,6 @@ export class VintedRelistingSubmissionService {
       throw new Error(
         'Die Auftragsantwort passt nicht zu Deinem Zielkonto. Prüfe den Auftragsverlauf.',
       );
-    this.operations.acceptRelisting(entry, accepted, draft, userId);
+    if (sameAccount) this.operations.acceptRelisting(entry, accepted, draft, userId);
   }
 }

@@ -1,4 +1,6 @@
+import { BadgeComponent, type BadgeTone } from '../badge/badge.component';
 import { FormFieldComponent } from '../form-field/form-field.component';
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -30,6 +32,7 @@ export interface SelectOption<T = string> {
   label: string;
   searchText?: string;
   badgeClass?: string;
+  badge?: { readonly text: string; readonly tone: BadgeTone };
   colorClass?: string;
   icon?: LucideIconInput;
   description?: string;
@@ -39,7 +42,7 @@ let nextCustomSelectId = 0;
 
 @Component({
   selector: 'app-custom-select',
-  imports: [LucideDynamicIcon, FormFieldComponent],
+  imports: [LucideDynamicIcon, FormFieldComponent, BadgeComponent, NgTemplateOutlet],
   templateUrl: './custom-select.component.html',
   styleUrl: './custom-select.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -58,7 +61,6 @@ let nextCustomSelectId = 0;
       Laenge des laengsten Eintrags zusammen.
     */
     class: 'block',
-    '(document:click)': 'onDocumentClick($event)',
     '[class.relative]': 'true',
     '[class.z-50]': 'isOpen()',
   },
@@ -74,16 +76,35 @@ export class CustomSelectComponent<T = string> implements ControlValueAccessor {
   protected readonly panelPosition = signal({ left: 0, top: 0, width: 160, maxHeight: 240 });
 
   readonly options = input.required<readonly SelectOption<T>[]>();
+  protected readonly triggerDescription = computed(() => {
+    const id = this.resolvedTriggerId();
+    const field = this.error() ? id + '-error' : this.helpText() ? id + '-help' : '';
+    const badge = this.selectedOption()?.badge ? id + '-badge' : '';
+    return [field, badge].filter(Boolean).join(' ') || null;
+  });
   readonly searchable = input(false);
+  readonly queryChange = output<string>();
+  readonly emptyLabel = input('Keine passenden Einträge');
+  /** Eine Suche im bestehenden Inserat ändert die Auswahl erst beim Bestätigen eines Treffers. */
+  readonly keepSelectionWhileSearching = input(false);
   readonly value = model<T | null>(null);
   readonly placeholder = input<string>('Bitte wählen...');
-  readonly variant = input<'default' | 'pill' | 'filter' | 'toolbar'>('default');
+  /** `chip`: Filterchip in einer Werkzeugleiste; bleibt auch bei Touch bei 13px Schrift. */
+  readonly variant = input<'default' | 'pill' | 'filter' | 'toolbar' | 'chip'>('default');
+  /** Kleines Symbol oder Profilbild vor dem Wert, z. B. für Filterchips. */
+  readonly leadingIcon = input<LucideIconInput | null>(null);
+  readonly leadingImage = input<string | null>(null);
+  /** Erscheint ab `sm` vor dem Wert, z. B. „Änderungen:“; auf dem Handy nur der Wert. */
+  readonly valuePrefix = input('');
+  /** `sheet`: Bei Touchbedienung öffnet die Auswahl als Blatt von unten. */
+  readonly touchPresentation = input<'popover' | 'sheet'>('popover');
+  readonly sheetTitle = input('');
   readonly size = input<'sm' | 'md'>('sm');
   protected readonly popupChevron = LucideChevronsUpDown;
   protected readonly actionIcon = LucidePlus;
   protected readonly triggerClasses = computed(() => {
     const base =
-      'fb-select-trigger group flex w-full cursor-pointer items-center gap-2 overflow-hidden border text-[13px] leading-4 font-medium text-[var(--fb-control-text)] [font-family:var(--fb-control-font)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--fb-control-focus)] disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:min-h-11';
+      'fb-select-trigger group flex w-full cursor-pointer items-center gap-2 overflow-hidden border text-body leading-4 font-medium text-[var(--fb-control-text)] [font-family:var(--fb-control-font)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--fb-control-focus)] disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:min-h-11';
     if (this.variant() === 'pill') {
       return (
         base +
@@ -92,15 +113,21 @@ export class CustomSelectComponent<T = string> implements ControlValueAccessor {
           'border-transparent bg-[var(--fb-control-bg)] hover:bg-[var(--fb-control-hover)]')
       );
     }
+    if (this.variant() === 'chip') {
+      return (
+        base +
+        ' fb-touch-surface fb-select-chip min-h-7 rounded-md border-transparent bg-[var(--fb-control-bg)] pl-2.5 hover:bg-[var(--fb-control-hover)]'
+      );
+    }
     if (this.variant() === 'filter' || this.variant() === 'toolbar') {
       return (
         base +
-        ' min-h-7 rounded-md border-transparent bg-[var(--fb-control-bg)] pl-3 hover:bg-[var(--fb-control-hover)]'
+        ' fb-touch-surface min-h-7 rounded-md border-transparent bg-[var(--fb-control-bg)] pl-3 hover:bg-[var(--fb-control-hover)]'
       );
     }
     return (
       base +
-      ' rounded-md border-transparent bg-[var(--fb-control-bg)] pl-3 hover:bg-[var(--fb-control-hover)] ' +
+      ' fb-touch-surface rounded-md border-transparent bg-[var(--fb-control-bg)] pl-3 hover:bg-[var(--fb-control-hover)] ' +
       'min-h-7'
     );
   });
@@ -115,9 +142,11 @@ export class CustomSelectComponent<T = string> implements ControlValueAccessor {
   readonly triggerId = input<string>('');
   readonly actionLabel = input<string | null>(null);
   readonly required = input(false);
+  readonly requiredIndicator = input(false);
   readonly action = output<void>();
 
   readonly isOpen = signal<boolean>(false);
+  readonly sheetOpen = signal(false);
   readonly isDisabled = signal<boolean>(false);
   readonly isDropUp = signal<boolean>(false);
   readonly activeIndex = signal(-1);
@@ -188,6 +217,13 @@ export class CustomSelectComponent<T = string> implements ControlValueAccessor {
   });
 
   constructor() {
+    effect((onCleanup) => {
+      if (!this.isOpen()) return;
+      const owner = this.elementRef.nativeElement.ownerDocument;
+      const outside = (event: MouseEvent) => this.onDocumentClick(event);
+      owner.addEventListener('click', outside, true);
+      onCleanup(() => owner.removeEventListener('click', outside, true));
+    });
     // Scrollen der Liste ist erlaubt; bei bewegtem Anker schließen, statt ein losgelöstes Menü zu zeigen.
     const onScroll = (event: Event) => {
       if (!this.isOpen()) return;
@@ -242,6 +278,11 @@ export class CustomSelectComponent<T = string> implements ControlValueAccessor {
   openDropdown(initial: 'selected' | 'first' | 'last'): void {
     if (this.effectiveDisabled()) return;
     this.openTriggerRect = this.trigger().nativeElement.getBoundingClientRect();
+    this.sheetOpen.set(
+      this.touchPresentation() === 'sheet' &&
+        !this.searchable() &&
+        (window.matchMedia?.('(pointer: coarse)').matches ?? false),
+    );
     if (this.searchable() && !this.isOpen()) this.query.set('');
 
     if (this.openDirection() === 'auto') {
@@ -300,6 +341,7 @@ export class CustomSelectComponent<T = string> implements ControlValueAccessor {
 
   closeDropdown(restoreFocus = true): void {
     this.isOpen.set(false);
+    if (this.query()) this.queryChange.emit('');
     this.query.set('');
     this.clearActiveOption();
     if (!restoreFocus) return;
@@ -412,11 +454,12 @@ export class CustomSelectComponent<T = string> implements ControlValueAccessor {
   onSearchInput(event: Event): void {
     const term = (event.target as HTMLInputElement).value;
     if (!this.isOpen()) this.openDropdown('first');
-    if (this.value() !== null) {
+    if (!this.keepSelectionWhileSearching() && this.value() !== null) {
       this.value.set(null);
       this.onChange(null);
     }
     this.query.set(term);
+    this.queryChange.emit(term);
     this.setActiveIndex(0);
   }
 
@@ -440,10 +483,17 @@ export class CustomSelectComponent<T = string> implements ControlValueAccessor {
     }
   }
 
+  onSheetBackdropClick(event: MouseEvent): void {
+    if (event.target === event.currentTarget) this.closeDropdown();
+  }
+
   onDocumentClick(event: MouseEvent): void {
     if (!this.isOpen()) return;
     const target = event.target as HTMLElement;
-    if (!this.elementRef.nativeElement.contains(target)) {
+    if (
+      !this.trigger().nativeElement.contains(target) &&
+      !this.panel()?.nativeElement.contains(target)
+    ) {
       this.closeDropdown(false);
     }
   }

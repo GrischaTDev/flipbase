@@ -15,7 +15,7 @@ import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
-import type { AccountScope } from '../../models/marketplace.models';
+import type { VintedNotificationScope } from '../../models/marketplace-favorite-notifications';
 import type { FavoriteNotificationSettings } from '../../models/marketplace-favorite-notifications';
 import { MarketplaceFavoriteNotificationApiService } from '../../services/marketplace-favorite-notification-api.service';
 
@@ -26,7 +26,7 @@ import { MarketplaceFavoriteNotificationApiService } from '../../services/market
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class VintedFavoriteSettingsComponent {
-  readonly account = input.required<AccountScope>();
+  readonly account = input.required<VintedNotificationScope>();
   readonly settings = signal<FavoriteNotificationSettings | null>(null);
   readonly loading = signal(true);
   readonly busy = signal(false);

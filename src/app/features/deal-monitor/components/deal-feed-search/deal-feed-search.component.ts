@@ -7,293 +7,308 @@ import {
   effect,
   inject,
   input,
-  output,
   signal,
   untracked,
 } from '@angular/core';
-import { LucidePlus, LucideRefreshCcw, LucideX } from '@lucide/angular';
-import { WorkspaceService } from '../../../../core/services/workspace.service';
+import { LucideRotateCcw, LucideSlidersHorizontal } from '@lucide/angular';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
-import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
-import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
+import { CustomSearchInputComponent } from '../../../../shared/components/custom-search-input/custom-search-input.component';
+import { FormFieldComponent } from '../../../../shared/components/form-field/form-field.component';
 import { NumberInputComponent } from '../../../../shared/components/number-input/number-input.component';
-import { DealCardComponent } from '../deal-card/deal-card.component';
-import { DealDetailModalComponent } from '../deal-detail-modal/deal-detail-modal.component';
-import { DealMonitorService } from '../../services/deal-monitor.service';
+import {
+  FeedItem,
+  FeedRequest,
+  LiveFeedFilter,
+  PersonalFeed,
+  availableLiveSizes,
+  effectiveFeedPriceBounds,
+  filterLiveFeedItems,
+  recentFeedItems,
+} from '../../models/deal-monitor.model';
+import { DealFavoritesService } from '../../services/deal-favorites.service';
 import { DealFeedState } from '../../services/deal-feed-state';
 import { DealFeedUpdatesService } from '../../services/deal-feed-updates.service';
-import { DealFavoritesService } from '../../services/deal-favorites.service';
-import { CustomSearchInputComponent } from '../../../../shared/components/custom-search-input/custom-search-input.component';
-import { FeedItem, Watchlist } from '../../models/deal-monitor.model';
-import { PlatformOperatorService } from '../../../../core/services/platform-operator.service';
-import { VintedAiSearchModalComponent } from '../vinted-ai-search-modal/vinted-ai-search-modal.component';
+import { DealMonitorService } from '../../services/deal-monitor.service';
+import { FeedClockService } from '../../services/feed-clock.service';
+import { discoveryAge } from '../../utils/discovery-date';
+import { DealCardComponent } from '../deal-card/deal-card.component';
+import { DealDetailModalComponent } from '../deal-detail-modal/deal-detail-modal.component';
 
-const SLOW_MODE_STORAGE_KEY = 'flipbase:vinted-feed:slow-mode';
+const RECONCILE_INTERVAL_MS = 15_000;
+const LIVE_QUERY_DEBOUNCE_MS = 250;
+const LIVE_FILTER_STORAGE_PREFIX = 'flipbase:vinted-feed:live-filters:';
+
+export function liveFilterStorageKey(workspaceId: string, feedId: string): string {
+  return `${LIVE_FILTER_STORAGE_PREFIX}${workspaceId}:${feedId}`;
+}
+
+function normalizePrice(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+}
 
 @Component({
   selector: 'app-deal-feed-search',
   imports: [
     ButtonComponent,
     CardComponent,
-    CustomSelectComponent,
-    CustomCheckboxComponent,
-    NumberInputComponent,
     CustomSearchInputComponent,
     DealCardComponent,
     DealDetailModalComponent,
-    VintedAiSearchModalComponent,
+    FormFieldComponent,
+    NumberInputComponent,
   ],
   templateUrl: './deal-feed-search.component.html',
-  // Jede Suche richtet Filter und Raster nach ihrer eigenen Spaltenbreite aus.
-  host: { class: '@container block min-w-0' },
+  host: { class: '@container flex min-h-0 min-w-0 flex-col' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-/** Eine Feed-Suche mit eigenen Filtern, eigenem Abruf und eigenem Raster. */
 export class DealFeedSearchComponent {
-  /** Die erste Suche behält die bisherigen Feld-IDs; weitere hängen ihre Nummer an. */
-  readonly searchNumber = input(1);
-  /** Im Widescreen-Modus füllt das Raster die ganze Spaltenbreite mit Karten. */
-  readonly widescreen = input(false);
-  readonly canAddSearch = input(false);
-  readonly removable = input(false);
-  readonly addSearch = output<void>();
-  readonly remove = output<void>();
-  readonly idSuffix = computed(() => (this.searchNumber() === 1 ? '' : `-${this.searchNumber()}`));
-  readonly gridColumns = computed(() =>
-    this.widescreen()
-      ? 'grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]'
-      : 'grid-cols-1 @min-[30rem]:grid-cols-2 @min-[46rem]:grid-cols-3 @min-[62rem]:grid-cols-4 @min-[78rem]:grid-cols-5',
-  );
+  readonly workspaceId = input.required<string>();
+  readonly feed = input.required<PersonalFeed>();
+  readonly compact = input(false);
+  private readonly feedId = computed(() => this.feed().id);
+  private readonly startedAt = computed(() => this.feed().started_at);
+  private readonly active = computed(() => this.feed().is_active);
   private readonly api = inject(DealMonitorService);
   private readonly updates = inject(DealFeedUpdatesService);
-  readonly favorites = inject(DealFavoritesService);
-  readonly searchEntry = signal('');
-  readonly titleQuery = signal('');
-  private searchTimer?: ReturnType<typeof setTimeout>;
-  readonly workspace = inject(WorkspaceService).currentWorkspace;
-  private readonly destroyRef = inject(DestroyRef);
   private readonly document = inject(DOCUMENT);
+  private readonly clock = inject(FeedClockService);
+  readonly favorites = inject(DealFavoritesService);
   readonly state = new DealFeedState((request) => this.api.feed(request));
-  readonly watchlists = signal<Watchlist[]>([]);
-  readonly brands = signal<string[]>([]);
-  readonly selected = signal<string | null>(null);
-  readonly selectedBrand = signal<string | null>(null);
-  readonly selectedSize = signal<string | null>(null);
-  readonly minPrice = signal<number | null>(null);
-  readonly maxPrice = signal<number | null>(null);
   readonly selectedDeal = signal<FeedItem | null>(null);
-  readonly selectedAnalysis = signal<FeedItem | null>(null);
-  readonly operator = inject(PlatformOperatorService);
-  readonly sizeOptions = [
-    { value: null as string | null, label: 'Alle Größen' },
-    { value: 'xs', label: 'XS' },
-    { value: 's', label: 'S' },
-    { value: 'm', label: 'M' },
-    { value: 'l', label: 'L' },
-    { value: 'xl', label: 'XL' },
-    { value: 'xxl', label: 'XXL' },
-    { value: '3xl', label: '3XL+' },
-  ];
-  readonly error = signal<string | null>(null);
-  readonly brandError = signal<string | null>(null);
-  readonly now = signal(Date.now());
-  readonly resetIcon = LucideRefreshCcw;
-  readonly addIcon = LucidePlus;
-  readonly removeIcon = LucideX;
-  readonly options = computed(() => [
-    { value: null as string | null, label: 'Alle Suchfilter' },
-    ...this.watchlists().map((row) => ({ value: row.id, label: row.title })),
-  ]);
-  readonly brandOptions = computed(() => [
-    { value: null as string | null, label: 'Alle Marken' },
-    ...this.brands().map((brand) => ({ value: brand, label: brand })),
-  ]);
-  readonly selectedWatchlist = computed(() =>
-    this.watchlists().find((row) => row.id === this.selected()),
-  );
-  readonly feedItems = this.state.items;
-  readonly slowMode = this.state.slowMode;
-  // Im langsamen Modus rückt jeder Fund sichtbar von links herein.
-  readonly cardMotion = computed(() =>
-    this.slowMode()
-      ? 'motion-safe:duration-500 motion-safe:ease-out motion-safe:starting:-translate-x-12'
-      : 'motion-safe:duration-200 motion-safe:starting:-translate-x-3',
-  );
-  readonly filtersActive = computed(
+  readonly icons = {
+    filter: LucideSlidersHorizontal,
+    reset: LucideRotateCcw,
+  };
+
+  readonly liveQuery = signal('');
+  readonly liveSizes = signal<string[]>([]);
+  readonly liveMinPrice = signal<number | null>(null);
+  readonly liveMaxPrice = signal<number | null>(null);
+  readonly compactFiltersOpen = signal(false);
+  private querySyncTimer: ReturnType<typeof setTimeout> | null = null;
+
+  readonly priceBounds = computed(() => effectiveFeedPriceBounds(this.feed()));
+  readonly sizeChoices = computed(() => availableLiveSizes(this.feed()));
+  readonly showSizeFilter = computed(() => this.sizeChoices().length > 1);
+  readonly hasLiveFilters = computed(
     () =>
-      this.selected() !== null ||
-      this.selectedBrand() !== null ||
-      this.selectedSize() !== null ||
-      this.minPrice() !== null ||
-      this.maxPrice() !== null ||
-      this.searchEntry().trim().length > 0,
+      this.liveQuery().trim().length > 0 ||
+      this.liveSizes().length > 0 ||
+      this.liveMinPrice() !== null ||
+      this.liveMaxPrice() !== null,
   );
-  readonly priceError = computed(() => {
-    const min = this.minPrice();
-    const max = this.maxPrice();
-    if (
-      (min !== null && (!Number.isFinite(min) || min < 0)) ||
-      (max !== null && (!Number.isFinite(max) || max < 0))
-    )
-      return 'Bitte gültige, nicht negative Preise eingeben.';
-    if (min !== null && max !== null && min > max)
-      return 'Der Mindestpreis darf nicht über dem Höchstpreis liegen.';
+  readonly showFilterPanel = computed(() => !this.compact() || this.compactFiltersOpen());
+
+  readonly priceBoundHint = computed(() => {
+    const bounds = this.priceBounds();
+    const min = this.liveMinPrice();
+    const max = this.liveMaxPrice();
+    if (min !== null && this.feed().price_from !== null && min < bounds.min) {
+      return `Mindestpreis des Feeds ist ${bounds.min} €.`;
+    }
+    if (max !== null && bounds.max !== null && max > bounds.max) {
+      return `Höchstpreis des Feeds ist ${bounds.max} €.`;
+    }
+    if (min !== null && max !== null && min > max) {
+      return 'Mindestpreis darf nicht über dem Höchstpreis liegen.';
+    }
     return null;
   });
-  readonly stale = computed(
-    () => !this.state.reportedAt() || this.now() - Date.parse(this.state.reportedAt()!) > 120_000,
+
+  readonly gridColumns = computed(() => {
+    if (this.compact()) {
+      return 'grid-cols-2 @min-[27rem]:grid-cols-3 @min-[42rem]:grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))]';
+    }
+    return 'grid-cols-1 @min-[30rem]:grid-cols-2 @min-[46rem]:grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]';
+  });
+
+  readonly recentItems = computed(() =>
+    recentFeedItems(this.state.items(), this.clock.now().getTime()),
   );
-  private listGeneration = 0;
-  private brandGeneration = 0;
-  private timer?: ReturnType<typeof setTimeout>;
+  readonly feedItems = computed(() =>
+    filterLiveFeedItems(this.recentItems(), this.feed(), {
+      query: this.liveQuery(),
+      sizes: this.liveSizes(),
+      minPrice: this.liveMinPrice(),
+      maxPrice: this.liveMaxPrice(),
+    }),
+  );
+
+  readonly stale = computed(() => {
+    const reportedAt = this.state.reportedAt();
+    return reportedAt !== null && this.clock.now().getTime() - Date.parse(reportedAt) > 120_000;
+  });
+
+  readonly checkedAgeLabel = computed(() => {
+    const timestamp = this.state.lastCheckedAt();
+    return timestamp ? discoveryAge(timestamp, this.clock.now()) : null;
+  });
 
   constructor() {
-    void this.operator.isOperator();
-    effect(() => {
-      this.workspace();
-      this.operator.operator();
-      untracked(() => this.selectedAnalysis.set(null));
-    });
-    this.state.setSlowMode(this.readSlowModePreference());
-    effect(() => {
-      const workspace = this.workspace()?.id ?? null;
+    const destroyRef = inject(DestroyRef);
+    effect((onCleanup) => {
+      const workspace = this.workspaceId();
+      const watchlist = this.feedId();
+      const active = this.active();
+      const startedAt = this.startedAt();
       untracked(() => {
-        this.selected.set(null);
-        this.selectedBrand.set(null);
-        this.selectedSize.set(null);
-        this.minPrice.set(null);
-        this.maxPrice.set(null);
-        clearTimeout(this.searchTimer);
-        this.searchEntry.set('');
-        this.titleQuery.set('');
-        this.watchlists.set([]);
-        this.brands.set([]);
-        this.error.set(null);
-        this.brandError.set(null);
-        this.listGeneration++;
-        this.brandGeneration++;
-        if (workspace) {
-          void this.loadWatchlists(workspace);
-          void this.loadBrands(workspace);
-        }
+        this.clearQuerySyncTimer();
+        this.selectedDeal.set(null);
+        this.restoreLiveFilters(workspace, watchlist);
+        this.state.setContext(
+          active && startedAt ? this.buildServerRequest(workspace, watchlist) : null,
+        );
+      });
+      if (!active || !startedAt) return;
+      const refresh = (delta: boolean) => {
+        if (!this.document.hidden) this.state.notifyUpdate(delta);
+      };
+      const cleanup = this.updates.watch(workspace, refresh);
+      const onVisibilityChange = () => refresh(false);
+      const timer = setInterval(onVisibilityChange, RECONCILE_INTERVAL_MS);
+      this.document.addEventListener('visibilitychange', onVisibilityChange);
+      onCleanup(() => {
+        cleanup();
+        clearInterval(timer);
+        this.document.removeEventListener('visibilitychange', onVisibilityChange);
       });
     });
-    effect(() => {
-      const workspace = this.workspace()?.id;
-      const watchlist = this.selected();
-      const brand = this.selectedBrand();
-      const size = this.selectedSize();
-      const minPrice = this.minPrice();
-      const maxPrice = this.maxPrice();
-      const priceError = this.priceError();
-      const titleQuery = this.titleQuery();
-      if (priceError) return;
-      untracked(() =>
-        this.state.setContext(
-          workspace ? { workspace, watchlist, brand, size, minPrice, maxPrice, titleQuery } : null,
-        ),
-      );
-    });
-    effect((onCleanup) => {
-      const workspace = this.workspace()?.id;
-      if (!workspace) return;
-      const cleanup = untracked(() =>
-        this.updates.watch(workspace, () => {
-          if (
-            !this.destroyRef.destroyed &&
-            !this.document.hidden &&
-            !this.state.error() &&
-            this.workspace()?.id === workspace
-          )
-            this.state.notifyUpdate();
-        }),
-      );
-      onCleanup(cleanup);
-    });
-    const tick = async () => {
-      this.now.set(Date.now());
-      if (!this.document.hidden) await this.state.refresh();
-      if (!this.destroyRef.destroyed)
-        this.timer = setTimeout(() => void tick(), this.state.error() ? 10_000 : 2_000);
-    };
-    this.timer = setTimeout(() => void tick(), 2_000);
-    this.destroyRef.onDestroy(() => {
-      clearTimeout(this.timer);
-      clearTimeout(this.searchTimer);
-      this.listGeneration++;
-      this.brandGeneration++;
+    destroyRef.onDestroy(() => {
+      this.clearQuerySyncTimer();
       this.state.destroy();
     });
   }
 
-  async loadWatchlists(workspace = this.workspace()?.id): Promise<void> {
-    if (!workspace) return;
-    const generation = ++this.listGeneration;
-    try {
-      const rows = await this.api.watchlists(workspace);
-      if (generation !== this.listGeneration || this.destroyRef.destroyed) return;
-      this.watchlists.set(rows);
-      this.error.set(null);
-    } catch (error) {
-      if (generation === this.listGeneration) {
-        this.error.set(error instanceof Error ? error.message : 'Laden fehlgeschlagen.');
-      }
+  setLiveQuery(query: string): void {
+    this.liveQuery.set(query);
+    this.persistLiveFilters();
+    this.scheduleServerFilterSync();
+  }
+
+  setLiveMinPrice(value: number | null): void {
+    this.liveMinPrice.set(normalizePrice(value));
+    this.persistLiveFilters();
+    this.syncServerFilter();
+  }
+
+  setLiveMaxPrice(value: number | null): void {
+    this.liveMaxPrice.set(normalizePrice(value));
+    this.persistLiveFilters();
+    this.syncServerFilter();
+  }
+
+  toggleLiveSize(size: string): void {
+    this.liveSizes.update((current) =>
+      current.includes(size) ? current.filter((entry) => entry !== size) : [...current, size],
+    );
+    this.persistLiveFilters();
+    this.syncServerFilter();
+  }
+
+  resetLiveFilters(): void {
+    this.clearQuerySyncTimer();
+    this.liveQuery.set('');
+    this.liveSizes.set([]);
+    this.liveMinPrice.set(null);
+    this.liveMaxPrice.set(null);
+    this.persistLiveFilters();
+    this.syncServerFilter();
+  }
+
+  private buildServerRequest(workspace: string, watchlist: string): FeedRequest {
+    const query = this.liveQuery().trim();
+    const sizes = this.liveSizes();
+    const minPrice = this.liveMinPrice();
+    const maxPrice = this.liveMaxPrice();
+    const validPriceRange = minPrice === null || maxPrice === null || minPrice <= maxPrice;
+    const request: FeedRequest = { workspace, watchlist };
+    if (query) request.titleQuery = query;
+    if (sizes.length > 0) request.sizes = [...sizes];
+    if (validPriceRange && minPrice !== null) request.minPrice = minPrice;
+    if (validPriceRange && maxPrice !== null) request.maxPrice = maxPrice;
+    return request;
+  }
+
+  private syncServerFilter(): void {
+    this.clearQuerySyncTimer();
+    if (!this.active() || !this.startedAt()) return;
+    this.state.updateRequest(this.buildServerRequest(this.workspaceId(), this.feedId()));
+  }
+
+  private scheduleServerFilterSync(): void {
+    this.clearQuerySyncTimer();
+    if (!this.active() || !this.startedAt()) return;
+    this.querySyncTimer = setTimeout(() => {
+      this.querySyncTimer = null;
+      this.syncServerFilter();
+    }, LIVE_QUERY_DEBOUNCE_MS);
+  }
+
+  private clearQuerySyncTimer(): void {
+    if (this.querySyncTimer !== null) {
+      clearTimeout(this.querySyncTimer);
+      this.querySyncTimer = null;
     }
   }
 
-  async loadBrands(workspace = this.workspace()?.id): Promise<void> {
-    if (!workspace) return;
-    const generation = ++this.brandGeneration;
-    try {
-      const brands = await this.api.supportedBrands(workspace);
-      if (generation !== this.brandGeneration || this.destroyRef.destroyed) return;
-      this.brands.set(brands);
-      this.brandError.set(null);
-    } catch (error) {
-      if (generation === this.brandGeneration && !this.destroyRef.destroyed) {
-        this.brandError.set(
-          error instanceof Error ? error.message : 'Marken konnten nicht geladen werden.',
-        );
-      }
-    }
+  private restoreLiveFilters(workspaceId: string, feedId: string): void {
+    const allowedSizes = new Set(this.sizeChoices().map((option) => option.value));
+    const stored = this.readStoredLiveFilters(workspaceId, feedId);
+    this.liveQuery.set(stored?.query ?? '');
+    this.liveSizes.set((stored?.sizes ?? []).filter((size) => allowedSizes.has(size)));
+    this.liveMinPrice.set(stored?.minPrice ?? null);
+    this.liveMaxPrice.set(stored?.maxPrice ?? null);
   }
 
-  searchChanged(value: string): void {
-    this.searchEntry.set(value);
-    clearTimeout(this.searchTimer);
-    if (!value.trim()) {
-      this.titleQuery.set('');
-      return;
-    }
-    this.searchTimer = setTimeout(() => this.titleQuery.set(value.trim()), 250);
-  }
-
-  slowModeChanged(enabled: boolean): void {
-    this.state.setSlowMode(enabled);
+  private readStoredLiveFilters(workspaceId: string, feedId: string): LiveFeedFilter | null {
     try {
-      this.document.defaultView?.localStorage.setItem(SLOW_MODE_STORAGE_KEY, String(enabled));
+      const raw = this.document.defaultView?.localStorage.getItem(
+        liveFilterStorageKey(workspaceId, feedId),
+      );
+      if (!raw) return null;
+      const parsed: unknown = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+      const record = parsed as Record<string, unknown>;
+      const sizes = Array.isArray(record['sizes'])
+        ? Array.from(
+            new Set(record['sizes'].filter((entry): entry is string => typeof entry === 'string')),
+          )
+        : [];
+      return {
+        query: typeof record['query'] === 'string' ? record['query'] : '',
+        sizes,
+        minPrice: normalizePrice(record['minPrice']),
+        maxPrice: normalizePrice(record['maxPrice']),
+      };
     } catch {
-      // Ohne Browserspeicher gilt die Wahl nur für diesen Besuch.
+      return null;
     }
   }
 
-  private readSlowModePreference(): boolean {
+  private persistLiveFilters(): void {
+    const key = liveFilterStorageKey(this.workspaceId(), this.feedId());
     try {
-      return this.document.defaultView?.localStorage.getItem(SLOW_MODE_STORAGE_KEY) === 'true';
+      const storage = this.document.defaultView?.localStorage;
+      if (!storage) return;
+      const filter: LiveFeedFilter = {
+        query: this.liveQuery(),
+        sizes: this.liveSizes(),
+        minPrice: this.liveMinPrice(),
+        maxPrice: this.liveMaxPrice(),
+      };
+      if (
+        !filter.query.trim() &&
+        filter.sizes.length === 0 &&
+        filter.minPrice === null &&
+        filter.maxPrice === null
+      ) {
+        storage.removeItem(key);
+        return;
+      }
+      storage.setItem(key, JSON.stringify(filter));
     } catch {
-      return false;
+      // Ohne Browserspeicher gelten Live-Filter nur für die aktuelle Ansicht.
     }
-  }
-
-  resetFilters(): void {
-    clearTimeout(this.searchTimer);
-    this.searchEntry.set('');
-    this.titleQuery.set('');
-    this.selected.set(null);
-    this.selectedBrand.set(null);
-    this.selectedSize.set(null);
-    this.minPrice.set(null);
-    this.maxPrice.set(null);
   }
 }

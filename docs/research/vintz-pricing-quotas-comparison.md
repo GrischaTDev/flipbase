@@ -309,7 +309,7 @@ Flipbase:
 [IP-Beschaffung](../../services/marketplace-worker/src/iproyal-cloud-ip-purchase.ts),
 [IP-Verlängerung](../../services/marketplace-worker/src/iproyal-cloud-ip-renewal.ts),
 [KI-Kostenpfad](../../supabase/functions/barcode-ai-search/index.ts),
-[KI-Sitzungszähler](../../src/app/core/services/barcode-ai-lookup.service.ts),
+[KI-Sitzungszähler](../../src/app/features/catalog/services/barcode-ai-lookup.service.ts),
 [Waren-Webshop-Zahlsimulation](../../src/app/core/services/store.service.ts).
 
 Offen: Vintz-Abrechnungsgenauigkeit bei Fehler/Abbruch, echter Refund,

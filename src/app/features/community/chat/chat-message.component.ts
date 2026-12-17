@@ -1,0 +1,71 @@
+import { DatePipe } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  input,
+  output,
+} from '@angular/core';
+import { LucideFlag, LucideReply, LucideShieldCheck } from '@lucide/angular';
+import { BadgeComponent } from '../../../shared/components/badge/badge.component';
+import { CommunityRoleBadgeComponent } from './community-role-badge.component';
+import { ButtonComponent } from '../../../shared/components/button/button.component';
+import { MessageBubbleComponent } from '../components/message-bubble/message-bubble.component';
+import {
+  type ChatMenu,
+  type ChatMessage,
+  avatarColor,
+  initials,
+  messageParts,
+  type MessageAction,
+} from './community-chat.models';
+
+@Component({
+  selector: 'app-chat-message',
+  imports: [
+    CommunityRoleBadgeComponent,
+    BadgeComponent,
+    ButtonComponent,
+    DatePipe,
+    MessageBubbleComponent,
+  ],
+  templateUrl: './chat-message.component.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'block', '[attr.data-message-id]': 'message().id' },
+})
+export class ChatMessageComponent {
+  readonly message = input.required<ChatMessage>();
+  readonly mine = input(false);
+  readonly readOnly = input(false);
+  readonly flagged = input(false);
+  readonly admin = input(false);
+  readonly replyAllowed = input(false);
+  readonly menu = output<ChatMenu>();
+  readonly action = output<MessageAction>();
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  protected readonly parts = computed(() => messageParts(this.message()));
+  protected readonly initials = initials;
+  protected readonly flag = LucideFlag;
+  protected readonly reply = LucideReply;
+  protected readonly shield = LucideShieldCheck;
+  protected readonly color = computed(() => avatarColor(this.message().author));
+
+  protected showActions(event: MouseEvent): void {
+    if (this.readOnly()) return;
+    event.preventDefault();
+    const anchor =
+      (event.target instanceof Element && event.target.closest('button')) ||
+      this.host.nativeElement.querySelector('button');
+    if (!anchor) return;
+    const rect = anchor.getBoundingClientRect();
+    const pointer = event.type === 'contextmenu' && (event.clientX !== 0 || event.clientY !== 0);
+    this.menu.emit({
+      message: this.message(),
+      anchor,
+      x: pointer ? event.clientX : rect.left,
+      y: pointer ? event.clientY : rect.bottom + 4,
+    });
+  }
+}

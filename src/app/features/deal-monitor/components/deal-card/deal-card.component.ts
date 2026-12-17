@@ -1,6 +1,9 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
+  ElementRef,
+  afterNextRender,
   computed,
   inject,
   input,
@@ -8,33 +11,23 @@ import {
   signal,
 } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
-import {
-  LucideClock,
-  LucideDynamicIcon,
-  LucideExternalLink,
-  LucideHeart,
-  LucideShare2,
-  LucideSparkles,
-} from '@lucide/angular';
+import { LucideExternalLink, LucideHeart } from '@lucide/angular';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
-import { FeedItem, safeVintedImage, safeVintedLink } from '../../models/deal-monitor.model';
+import {
+  FRESH_ARTICLE_MS,
+  FeedItem,
+  safeVintedImage,
+  safeVintedLink,
+} from '../../models/deal-monitor.model';
 import { DealFavoritesService } from '../../services/deal-favorites.service';
 import { FeedClockService } from '../../services/feed-clock.service';
-import { discoveryDate } from '../../utils/discovery-date';
-import { shareVintedListing } from '../../utils/share-vinted-listing';
+import { discoveryAge } from '../../utils/discovery-date';
 
 @Component({
   selector: 'app-deal-card',
-  imports: [
-    CardComponent,
-    BadgeComponent,
-    ButtonComponent,
-    LucideDynamicIcon,
-    CurrencyPipe,
-    DatePipe,
-  ],
+  imports: [CardComponent, BadgeComponent, ButtonComponent, CurrencyPipe, DatePipe],
   templateUrl: './deal-card.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block h-full min-w-0' },
@@ -42,12 +35,9 @@ import { shareVintedListing } from '../../utils/share-vinted-listing';
 export class DealCardComponent {
   readonly item = input.required<FeedItem>();
   readonly inspect = output<FeedItem>();
-  readonly allowAiSearch = input(false);
-  readonly aiSearch = output<FeedItem>();
 
   readonly favoritesService = inject(DealFavoritesService);
   private readonly failedImages = signal<ReadonlySet<string>>(new Set());
-  readonly shareMessage = signal<string | null>(null);
 
   readonly isFavorite = computed(() => this.favoritesService.isFavorite(this.item()));
 
@@ -57,17 +47,42 @@ export class DealCardComponent {
     ),
   );
   readonly icons = {
-    discovered: LucideClock,
     external: LucideExternalLink,
     heart: LucideHeart,
-    share: LucideShare2,
-    aiSearch: LucideSparkles,
   };
   private readonly clock = inject(FeedClockService);
   readonly discoveredLabel = computed(() =>
-    discoveryDate(this.item().first_seen_at, this.clock.now()),
+    discoveryAge(this.item().first_seen_at, this.clock.now()),
   );
+  readonly isFresh = computed(() => {
+    const discoveredAt = Date.parse(this.item().first_seen_at);
+    return (
+      !Number.isNaN(discoveredAt) && this.clock.now().getTime() - discoveredAt < FRESH_ARTICLE_MS
+    );
+  });
   readonly link = computed(() => safeVintedLink(this.item().url));
+
+  constructor() {
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    const destroy = inject(DestroyRef);
+    afterNextRender(() => {
+      if (typeof IntersectionObserver === 'undefined' || !host.closest('app-deal-feed-search'))
+        return;
+      const start = Date.parse(this.item().first_seen_at) - performance.timeOrigin;
+      if (!Number.isFinite(start) || start < 0 || performance.now() - start > FRESH_ARTICLE_MS)
+        return;
+      // Nur beim Einblenden sichtbare Karten messen, keine spätere Scrollzeit oder Artikeldaten.
+      const observer = new IntersectionObserver(([entry]) => {
+        observer.disconnect();
+        if (!entry?.isIntersecting || host.ownerDocument.hidden || entry.time < start) return;
+        const name = 'flipbase.feed.first_seen_to_visible';
+        if (performance.getEntriesByName(name).length >= 100) performance.clearMeasures(name);
+        performance.measure(name, { start, end: entry.time });
+      });
+      observer.observe(host);
+      destroy.onDestroy(() => observer.disconnect());
+    });
+  }
 
   imageFailed(url: string): void {
     this.failedImages.update((failed) => new Set([...failed, url]));
@@ -81,16 +96,5 @@ export class DealCardComponent {
   openDetail(event?: Event): void {
     event?.stopPropagation();
     this.inspect.emit(this.item());
-  }
-
-  async share(): Promise<void> {
-    const result = await shareVintedListing(this.item());
-    this.shareMessage.set(
-      result === 'copied'
-        ? 'Link kopiert.'
-        : result === 'unavailable'
-          ? 'Teilen ist hier nicht verfügbar.'
-          : null,
-    );
   }
 }

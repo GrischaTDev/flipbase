@@ -1,9 +1,12 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Blob as NodeBlob, File as NodeFile } from 'node:buffer';
+import { webcrypto } from 'node:crypto';
+import { vintedListingPhotoDigest } from '../models/vinted-listing-source';
 import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
-import { VintedBrandSearchService } from '../../platform-admin/services/vinted-brand-search.service';
+import { VintedBrandSearchService } from '../../../core/services/vinted-brand-search.service';
 import { listingCurrentContentFixture } from '../../../../../services/marketplace-worker/test/fixtures/vinted-listing-current-content';
 import { parseMarketplacePage } from '../models/marketplace-response';
 import type { VintedListingDraft } from '../models/vinted-listing-draft';
@@ -20,6 +23,7 @@ import { VintedListingJobService } from './vinted-listing-job.service';
 import { VintedListingOperationStore } from './vinted-listing-operation.store';
 import { VintedListingOriginalPhotoService } from './vinted-listing-original-photo.service';
 import { VintedListingPhotoSourceService } from './vinted-listing-photo-source.service';
+import { VintedCategoryService } from '../../../core/services/vinted-category.service';
 import {
   VintedRelistingSubmissionService,
   type VintedRelistingSubmission,
@@ -63,7 +67,7 @@ function setup() {
       },
       account,
     ).items[0],
-    listingContent: { ...fixture.content, aiPhoto: false },
+    listingContent: { ...fixture.content, aiPhoto: true },
   };
   const input: VintedRelistingSubmission = {
     entry,
@@ -71,6 +75,7 @@ function setup() {
     title: 'Geänderter Titel',
     description: 'Geänderter Text',
     descriptionKnown: true,
+    aiPhoto: false,
     photoOptions: { resize: 1200, crops: {}, filter: 'soft', border: 'small' },
     schedule: null,
     delaySeconds: 300,
@@ -88,10 +93,25 @@ function setup() {
     createdAt: '2026-11-03T00:00:00Z',
     updatedAt: '2026-11-03T00:00:00Z',
   };
-  const read = vi.fn().mockResolvedValue({ ...fixture, aiPhoto: false });
+  const read = vi.fn().mockResolvedValue(fixture);
   const create = vi.fn().mockImplementation(async (_workspace, content) => ({ ...draft, content }));
+  const createNew = vi
+    .fn()
+    .mockImplementation(async (_workspace, content, connectionId: string) => ({
+      ...draft,
+      connectionId,
+      relistExternalId: null,
+      content,
+    }));
   const photo = new Blob(['original'], { type: 'image/jpeg' });
   const photos = { read: vi.fn().mockResolvedValue(photo) };
+  const originals = {
+    read: vi
+      .fn()
+      .mockResolvedValue([
+        { previewUrl: 'https://storage.example.test/original.jpg', fileName: 'original.jpg' },
+      ]),
+  };
   const upload = vi
     .fn()
     .mockImplementation(async (current: VintedListingDraft, file: File, replaceId?: string) => ({
@@ -168,6 +188,14 @@ function setup() {
   TestBed.configureTestingModule({
     providers: [
       {
+        provide: VintedCategoryService,
+        useValue: {
+          readSnapshot: vi.fn().mockResolvedValue({
+            categories: [{ id: 5555, path: 'Modeaccessoires > Tücher & Schals' }],
+          }),
+        },
+      },
+      {
         provide: AuthService,
         useValue: { currentUser: user, session: signal({ access_token: 'fixture-token' }) },
       },
@@ -180,21 +208,15 @@ function setup() {
             .mockImplementation(async () => ({ connections: connections(), canManage: true })),
         },
       },
-      { provide: VintedListingDraftService, useValue: { createRelisting: create, save } },
+      {
+        provide: VintedListingDraftService,
+        useValue: { createRelisting: create, create: createNew, save },
+      },
       {
         provide: VintedListingImageService,
         useValue: { upload, savePhotoOptions: saveOptions, setOrder },
       },
-      {
-        provide: VintedListingOriginalPhotoService,
-        useValue: {
-          read: vi
-            .fn()
-            .mockResolvedValue([
-              { previewUrl: 'https://storage.example.test/original.jpg', fileName: 'original.jpg' },
-            ]),
-        },
-      },
+      { provide: VintedListingOriginalPhotoService, useValue: originals },
       { provide: VintedListingPhotoSourceService, useValue: photos },
       { provide: VintedListingJobService, useValue: jobs },
       {
@@ -215,10 +237,13 @@ function setup() {
     connections,
     read,
     create,
+    createNew,
     draft,
+    account,
     save,
     setOrder,
     photos,
+    originals,
     photo,
     upload,
     saveOptions,
@@ -230,6 +255,17 @@ function setup() {
 afterEach(() => TestBed.resetTestingModule());
 
 describe('Appweiter Relist-Auftrag', () => {
+  it('stoppt ein erst bei der Vorbereitung messbares Original vor dem Relist-Auftrag', async () => {
+    const f = setup();
+    f.photos.read.mockResolvedValue(new Blob([new Uint8Array(9_000_001)], { type: 'image/jpeg' }));
+
+    await expect(f.service.start(f.input)).rejects.toThrow('9 MB pro Foto');
+
+    expect(f.create).not.toHaveBeenCalled();
+    expect(f.upload).not.toHaveBeenCalled();
+    expect(f.jobs.enqueue).not.toHaveBeenCalled();
+  });
+
   it('ergänzt neue Anbietermerkmale auch bei einem bereits gespeicherten alten Artikelstand', async () => {
     const f = setup();
     const source = listingCurrentContentFixture();
@@ -249,6 +285,7 @@ describe('Appweiter Relist-Auftrag', () => {
       'workspace-a',
       expect.objectContaining({
         categoryId: 5555,
+        aiPhoto: false,
         attributes: {
           accessory_department: '575',
           accessory_department_label: 'Herren',
@@ -258,8 +295,21 @@ describe('Appweiter Relist-Auftrag', () => {
       'account-a',
       f.input.requestId,
       '98765',
+      undefined,
     );
-    expect(f.jobs.enqueue).toHaveBeenCalledOnce();
+    expect(f.jobs.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ content: expect.objectContaining({ aiPhoto: false }) }),
+      expect.objectContaining({ aiPhoto: false }),
+    );
+  });
+  it('kennzeichnet ein Relist nur nach ausdrücklicher Auswahl für dieses Inserat', async () => {
+    const f = setup();
+    f.read.mockResolvedValue({ ...listingCurrentContentFixture(), aiPhoto: false });
+    await f.service.start({ ...f.input, aiPhoto: true });
+    expect(f.jobs.enqueue).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ content: expect.objectContaining({ aiPhoto: true }) }),
+      expect.objectContaining({ aiPhoto: true }),
+    );
   });
   it('setzt einen bereits vorhandenen privaten Teilstand ohne doppelte oder veraltete Fotos fort', async () => {
     const f = setup();
@@ -316,6 +366,7 @@ describe('Appweiter Relist-Auftrag', () => {
       'account-a',
       f.input.requestId,
       '98765',
+      undefined,
     );
     expect(f.upload).toHaveBeenCalledOnce();
     expect(f.upload.mock.calls[0][1].size).toBe(f.photo.size);
@@ -343,6 +394,96 @@ describe('Appweiter Relist-Auftrag', () => {
     });
     expect(f.create).not.toHaveBeenCalled();
     expect(f.jobs.enqueue).not.toHaveBeenCalled();
+  });
+  it('speichert die Hintergrundausgabe am verifizierten Original und stoppt bei ausgetauschtem Foto', async () => {
+    vi.stubGlobal('crypto', webcrypto);
+    vi.stubGlobal('Blob', NodeBlob);
+    vi.stubGlobal('File', NodeFile);
+    try {
+      const f = setup();
+      const replacement = '11111111-1111-4111-8111-111111111111';
+      const submission = {
+        ...f.input,
+        photoKeys: ['original-key'],
+        photoOptions: {
+          ...f.input.photoOptions,
+          backgroundReplacements: { 'original-key': replacement },
+        },
+        backgroundSourceDigests: { 'original-key': await vintedListingPhotoDigest(f.photo) },
+      };
+      f.photos.read.mockResolvedValueOnce(new Blob(['anderes Foto'], { type: 'image/jpeg' }));
+      await expect(f.service.start(submission)).rejects.toThrow(
+        'Originalfotos haben sich geändert',
+      );
+      expect(f.create).not.toHaveBeenCalled();
+      expect(f.jobs.enqueue).not.toHaveBeenCalled();
+      await f.service.start(submission);
+      expect(await f.upload.mock.calls[0][1].text()).toBe('original');
+      expect(f.saveOptions).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ backgroundReplacements: { '2': replacement } }),
+      );
+      expect(f.jobs.enqueue).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ content: expect.objectContaining({ aiPhoto: false }) }),
+        expect.objectContaining({ aiPhoto: false }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it('übernimmt einen KI-Hintergrund trotz verschiedener Vinted-Ausgaben desselben Fotos', async () => {
+    vi.stubGlobal('crypto', webcrypto);
+    vi.stubGlobal('Blob', NodeBlob);
+    vi.stubGlobal('File', NodeFile);
+    try {
+      const f = setup();
+      const folder = 'a'.repeat(33);
+      const galleryUrl = `https://images1.vinted.net/t/${folder}/f800/0123abcd.jpeg`;
+      const editUrl = `https://images1.vinted.net/tc/${folder}/f800/1234567890.webp?s=${'a'.repeat(40)}`;
+      const differentPhotoUrl = editUrl.replace(folder, 'b'.repeat(33));
+      const replacement = '11111111-1111-4111-8111-111111111111';
+      const submission = {
+        ...f.input,
+        entry: { ...f.input.entry, imageUrl: galleryUrl, imageUrls: [galleryUrl] },
+        photoKeys: ['original-key'],
+        photoOptions: {
+          ...f.input.photoOptions,
+          backgroundReplacements: { 'original-key': replacement },
+        },
+        backgroundSourceDigests: { 'original-key': await vintedListingPhotoDigest(f.photo) },
+      };
+      const listing = listingCurrentContentFixture();
+      f.originals.read.mockResolvedValue(null);
+      f.photos.read.mockImplementation(async (url: string) =>
+        url === galleryUrl ? f.photo : new Blob(['Formularausgabe'], { type: 'image/webp' }),
+      );
+
+      f.read.mockResolvedValueOnce({ ...listing, photoUrls: [differentPhotoUrl] });
+      await expect(f.service.start(submission)).rejects.toThrow(
+        'Originalfotos haben sich geändert',
+      );
+      expect(f.photos.read).not.toHaveBeenCalledWith(galleryUrl, expect.anything());
+      expect(f.create).not.toHaveBeenCalled();
+
+      f.read.mockResolvedValueOnce({ ...listing, photoUrls: [editUrl] });
+      f.photos.read.mockResolvedValueOnce(new Blob(['Formularausgabe'], { type: 'image/webp' }));
+      f.photos.read.mockResolvedValueOnce(new Blob(['Geänderte Galerie'], { type: 'image/jpeg' }));
+      await expect(f.service.start(submission)).rejects.toThrow(
+        'Originalfotos haben sich geändert',
+      );
+      expect(f.create).not.toHaveBeenCalled();
+
+      f.read.mockResolvedValueOnce({ ...listing, photoUrls: [editUrl] });
+      await f.service.start(submission);
+      expect(await f.upload.mock.calls[0][1].text()).toBe('original');
+      expect(f.saveOptions).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ backgroundReplacements: { '2': replacement } }),
+      );
+      expect(f.jobs.enqueue).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
   it('behält einen bereits angenommenen Relist auch bei einem anschließenden Übersichtsfehler gesperrt', async () => {
     const f = setup();
@@ -451,4 +592,131 @@ describe('Appweiter Relist-Auftrag', () => {
       expect(f.operations.entries()[0].state).toBe('error');
     },
   );
+  it('ordnet fotoindividuelle Zuschnitte und Regler aus dem Relist-Modal den neu hochgeladenen Originalfoto-IDs zu', async () => {
+    const f = setup();
+    await f.service.start({
+      ...f.input,
+      photoKeys: ['temp-photo-1'],
+      photoOptions: {
+        resize: 1600,
+        filter: 'natural',
+        crops: {
+          'temp-photo-1': { x: 0.1, y: 0.1, width: 0.8, height: 0.8, rotation: 90 },
+        },
+        adjustments: {
+          exposure: 10,
+          contrast: 5,
+          warmth: 0,
+          saturation: 0,
+          sharpness: 15,
+          denoise: 0,
+          straighten: 0,
+          flipX: false,
+        },
+        photoAdjustments: {
+          'temp-photo-1': {
+            exposure: 20,
+            contrast: 10,
+            warmth: 8,
+            saturation: 4,
+            sharpness: 30,
+            denoise: 10,
+            straighten: -1.5,
+            flipX: true,
+          },
+        },
+        backgroundCalm: {
+          'temp-photo-1': {
+            maskId: '88888888-8888-4888-8888-888888888888',
+            strength: 75,
+          },
+        },
+      },
+    });
+    expect(f.saveOptions).toHaveBeenCalledWith(expect.anything(), {
+      resize: 1600,
+      filter: 'natural',
+      crops: {
+        '2': { x: 0.1, y: 0.1, width: 0.8, height: 0.8, rotation: 90 },
+      },
+      adjustments: {
+        exposure: 10,
+        contrast: 5,
+        warmth: 0,
+        saturation: 0,
+        sharpness: 15,
+        denoise: 0,
+        straighten: 0,
+        flipX: false,
+      },
+      photoAdjustments: {
+        '2': {
+          exposure: 20,
+          contrast: 10,
+          warmth: 8,
+          saturation: 4,
+          sharpness: 30,
+          denoise: 10,
+          straighten: -1.5,
+          flipX: true,
+        },
+      },
+      backgroundCalm: {
+        '2': {
+          maskId: '88888888-8888-4888-8888-888888888888',
+          strength: 75,
+        },
+      },
+    });
+  });
+
+  it('veröffentlicht ein Inserat eines gesperrten Kontos als neues Inserat auf einem gewählten aktiven Zielkonto', async () => {
+    const f = setup();
+    const bannedSource: MarketplaceConnection = {
+      ...f.account,
+      accountBanned: true,
+      accountBannedAt: '2026-12-06T12:00:00Z',
+    };
+    const activeTarget: MarketplaceConnection = {
+      ...f.account,
+      connectionId: 'account-b',
+      externalAccountId: '456',
+      displayName: 'Zweitkonto',
+      accountBanned: false,
+    };
+    f.connections.set([bannedSource, activeTarget]);
+    f.jobs.enqueue.mockImplementationOnce(async (current: VintedListingDraft) => ({
+      ...f.acceptedJob(current),
+      connectionId: activeTarget.connectionId,
+      externalAccountId: activeTarget.externalAccountId!,
+      relistExternalId: null,
+      relistDelaySeconds: 0,
+    }));
+
+    await f.service.start({
+      ...f.input,
+      account: activeTarget,
+      delaySeconds: 300,
+    });
+
+    expect(f.read).not.toHaveBeenCalled();
+    expect(f.create).not.toHaveBeenCalled();
+    expect(f.createNew).toHaveBeenCalledWith(
+      'workspace-a',
+      expect.objectContaining({ title: f.input.title }),
+      'account-b',
+      f.input.requestId,
+      undefined,
+      undefined,
+    );
+    expect(f.jobs.readPermission).toHaveBeenCalledWith('workspace-a', 'account-b');
+    expect(f.jobs.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ connectionId: 'account-b', relistExternalId: null }),
+      expect.objectContaining({
+        relistDelaySeconds: 0,
+        schedule: expect.objectContaining({ latePolicy: 'pause_after_30_minutes' }),
+      }),
+    );
+    expect(f.operations.acceptedRelistings()).toEqual([]);
+  });
 });

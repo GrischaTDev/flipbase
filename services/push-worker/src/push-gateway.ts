@@ -1,5 +1,20 @@
 import { createServer } from 'node:http';
 
+function isBillingStatusRequest(body: Buffer, partnerManagement: boolean): boolean {
+  if (body.length > 2048) return false;
+  try {
+    const payload = JSON.parse(body.toString('utf8')) as {
+      action?: unknown;
+      operation?: unknown;
+    } | null;
+    if (partnerManagement) return payload?.operation === 'report';
+    const action = payload?.action;
+    return action === 'account_status' || action === 'credit_status' || action === 'status';
+  } catch {
+    return false;
+  }
+}
+
 export function createPushGateway(options: {
   commit: string;
   upstream?: string;
@@ -7,12 +22,32 @@ export function createPushGateway(options: {
   global?: number;
 }) {
   const upstream = options.upstream ?? 'http://push-functions:9000';
-  const windows = new Map<string, { count: number; until: number }>();
-  let globalWindow = { count: 0, until: 0 };
-  function admit(client: string, perIp = options.perIp ?? 10): boolean {
+  const general = {
+    windows: new Map<string, { count: number; until: number }>(),
+    count: 0,
+    until: 0,
+  };
+  const billingStatusRequests = {
+    windows: new Map<string, { count: number; until: number }>(),
+    count: 0,
+    until: 0,
+  };
+  const contractRequests = {
+    windows: new Map<string, { count: number; until: number }>(),
+    count: 0,
+    until: 0,
+  };
+  const probeRequests = {
+    windows: new Map<string, { count: number; until: number }>(),
+    count: 0,
+    until: 0,
+  };
+  function admit(client: string, scope: typeof general, perIp: number, total: number): boolean {
+    const { windows } = scope;
     const now = Date.now();
-    if (globalWindow.until <= now) {
-      globalWindow = { count: 0, until: now + 60000 };
+    if (scope.until <= now) {
+      scope.count = 0;
+      scope.until = now + 60000;
       for (const [key, window] of windows) if (window.until <= now) windows.delete(key);
     }
     const window = windows.get(client) ?? { count: 0, until: now + 60000 };
@@ -21,13 +56,13 @@ export function createPushGateway(options: {
       window.until = now + 60000;
     }
     if (
-      globalWindow.count >= (options.global ?? 120) ||
+      scope.count >= total ||
       window.count >= perIp ||
       (!windows.has(client) && windows.size >= 5000)
     )
       return false;
     window.count++;
-    globalWindow.count++;
+    scope.count++;
     windows.set(client, window);
     return true;
   }
@@ -56,27 +91,48 @@ export function createPushGateway(options: {
       path === '/functions/v1/ai-connection/oauth/token' ||
       path === '/functions/v1/ai-connection' ||
       path === '/functions/v1/ai-connection/.well-known/oauth-protected-resource';
-    const name = aiConnection
-      ? path.slice('/functions/v1/'.length)
-      : path === '/functions/v1/push-settings'
-        ? 'push-settings'
-        : path === '/functions/v1/push-revoke'
-          ? 'push-revoke'
-          : null;
+    const contractRequest =
+      path === '/functions/v1/cloud-billing/cancel' ||
+      path === '/functions/v1/cloud-billing/withdraw';
+    const partnerManagement = path === '/functions/v1/cloud-billing/partners';
+    const billing =
+      contractRequest ||
+      path === '/functions/v1/cloud-billing' ||
+      path === '/functions/v1/cloud-billing/portal';
+    const providerInterfaceProbe = path === '/functions/v1/provider-interface-probe';
+    const name =
+      billing || partnerManagement || aiConnection
+        ? path.slice('/functions/v1/'.length)
+        : path === '/functions/v1/push-settings'
+          ? 'push-settings'
+          : path === '/functions/v1/push-revoke'
+            ? 'push-revoke'
+            : providerInterfaceProbe
+              ? 'provider-interface-probe'
+              : null;
     if (!name) {
       response.writeHead(404).end();
       return;
     }
-    if (aiConnection) request.socket.setTimeout(25000);
+    if (aiConnection || providerInterfaceProbe)
+      request.socket.setTimeout(providerInterfaceProbe ? 35000 : 25000);
     if (
       request.method !== 'POST' &&
       request.method !== 'OPTIONS' &&
-      !(aiConnection && request.method === 'GET')
+      !(request.method === 'GET' && (aiConnection || name === 'cloud-billing/portal'))
     ) {
       response.writeHead(405).end();
       return;
     }
-    const limit = aiConnection ? 300000 : name === 'push-revoke' ? 512 : 4096;
+    const limit = partnerManagement
+      ? 65536
+      : billing && !contractRequest
+        ? 262144
+        : aiConnection
+          ? 300000
+          : name === 'push-revoke'
+            ? 512
+            : 4096;
     if (Number(request.headers['content-length'] ?? 0) > limit) {
       response.writeHead(413).end();
       request.resume();
@@ -95,6 +151,14 @@ export function createPushGateway(options: {
         }
         chunks.push(buffer);
       }
+      const body = Buffer.concat(chunks, bytes);
+      // Die Abo-Seite lädt mehrere Statusabfragen vor und nach dem Checkout.
+      const billingStatus =
+        (name === 'cloud-billing' || partnerManagement) &&
+        request.method === 'POST' &&
+        /^Bearer \S+$/i.test(request.headers.authorization ?? '') &&
+        (partnerManagement || request.headers['stripe-signature'] === undefined) &&
+        isBillingStatusRequest(body, partnerManagement);
       // Caddy setzt diesen Header neu. Der Socket ist nur im privaten Supabasenetz erreichbar.
       const forwarded = request.headers['x-forwarded-for'];
       const client =
@@ -103,7 +167,21 @@ export function createPushGateway(options: {
           : (request.socket.remoteAddress ?? 'unknown');
       if (
         request.method !== 'OPTIONS' &&
-        !admit(client, aiConnection ? (options.perIp ?? 60) : undefined)
+        !admit(
+          client,
+          contractRequest
+            ? contractRequests
+            : billingStatus
+              ? billingStatusRequests
+              : providerInterfaceProbe
+                ? probeRequests
+                : general,
+          contractRequest
+            ? 5
+            : (options.perIp ??
+                (aiConnection ? 60 : billingStatus || providerInterfaceProbe ? 30 : 10)),
+          contractRequest ? 30 : (options.global ?? 120),
+        )
       ) {
         const origin = request.headers.origin;
         const allowed = (process.env.WEB_PUSH_ALLOWED_ORIGINS ?? 'https://app.flipbase.de').split(
@@ -128,6 +206,7 @@ export function createPushGateway(options: {
             : 'application/json',
       };
       for (const header of [
+        ...(billing && !contractRequest ? ['stripe-signature'] : []),
         'authorization',
         'accept',
         'mcp-protocol-version',
@@ -141,9 +220,9 @@ export function createPushGateway(options: {
       const result = await fetch(`${upstream}/${name}`, {
         method: request.method,
         headers,
-        body: request.method === 'POST' ? Buffer.concat(chunks) : undefined,
-        signal: AbortSignal.timeout(aiConnection ? 20000 : 10000),
-        redirect: 'error',
+        body: request.method === 'POST' ? body : undefined,
+        signal: AbortSignal.timeout(providerInterfaceProbe ? 30000 : aiConnection ? 20000 : 10000),
+        redirect: name === 'cloud-billing/portal' ? 'manual' : 'error',
       });
       const resultHeaders: Record<string, string> = { 'Cache-Control': 'no-store' };
       for (const header of [
@@ -153,13 +232,17 @@ export function createPushGateway(options: {
         'access-control-allow-headers',
         'vary',
         'retry-after',
+        ...(name === 'cloud-billing/portal' ? ['location'] : []),
         'www-authenticate',
         'access-control-expose-headers',
       ]) {
         const value = result.headers.get(header);
         if (value) resultHeaders[header] = value;
       }
-      const responseLimit = aiConnection ? 16 * 1024 * 1024 : 16384;
+      // Der Betreiberbericht enthält die Kontingente und Zahlungen aller Kunden.
+      const partnerReport = partnerManagement && billingStatus && result.ok;
+      const responseLimit =
+        aiConnection || partnerReport ? 16 * 1024 * 1024 : providerInterfaceProbe ? 262144 : 16384;
       const responseReader = result.body?.getReader();
       const responseChunks: Uint8Array[] = [];
       let responseBytes = 0;

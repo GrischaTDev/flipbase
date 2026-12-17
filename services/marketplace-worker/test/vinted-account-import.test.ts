@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { test, mock } from 'node:test';
 import type { Page } from 'playwright';
 import {
+  isVintedAccountBanState,
+  parseVintedAccountBan,
   parseVintedAccountImport,
   readVintedAccountImport,
   vintedFieldNames,
@@ -180,6 +182,113 @@ test('hidden and unknown states do not inherit a confirmed publication timestamp
   }
 });
 
+test('delayed_publication is imported as processing before hidden and reads age once published', async () => {
+  const paths: string[] = [];
+  const underReview = await readVintedAccountImport(
+    importPage((path) => {
+      paths.push(path);
+      if (path.startsWith('/api/v2/wardrobe/')) {
+        return {
+          items: [
+            {
+              id: 51,
+              user_id: 123,
+              is_draft: false,
+              is_closed: false,
+              is_reserved: false,
+              is_hidden: true,
+              is_processing: false,
+              item_alert_type: 'delayed_publication',
+              title: 'Kurzarmbluse',
+            },
+            {
+              id: 52,
+              user_id: 123,
+              is_draft: false,
+              is_closed: true,
+              is_hidden: true,
+              item_alert_type: 'delayed_publication',
+              title: 'Beendetes Inserat',
+            },
+          ],
+          pagination: { total_pages: 1 },
+        };
+      }
+      return undefined;
+    }),
+    async () => undefined,
+  );
+  const reviewEntry = underReview.entries.find(
+    (entry) => entry.kind === 'publication' && entry.externalId === '51',
+  )!;
+  assert.equal(reviewEntry.body['publicationState'], 'processing');
+  assert.equal(reviewEntry.body['occurredAt'], null);
+  assert.equal(reviewEntry.body['publicationAge'], null);
+  assert.equal(
+    underReview.entries.some((entry) => entry.kind === 'publication' && entry.externalId === '52'),
+    false,
+  );
+  assert.deepEqual(
+    paths.filter((path) => path.startsWith('/items/')),
+    [],
+  );
+
+  const publishedPaths: string[] = [];
+  const published = await readVintedAccountImport(
+    importPage((path) => {
+      publishedPaths.push(path);
+      if (path.startsWith('/api/v2/wardrobe/')) {
+        return {
+          items: [
+            {
+              id: 51,
+              user_id: 123,
+              is_draft: false,
+              is_closed: false,
+              is_reserved: false,
+              is_hidden: false,
+              is_processing: false,
+              item_alert_type: null,
+              title: 'Kurzarmbluse',
+            },
+          ],
+          pagination: { total_pages: 1 },
+        };
+      }
+      if (path === '/items/51') return { publicationAgeLabel: 'vor 5 Minuten' };
+      return undefined;
+    }),
+    async () => undefined,
+    undefined,
+    [],
+    undefined,
+    {
+      previousPublications: [
+        {
+          externalId: '51',
+          publicationState: 'processing',
+          occurredAt: null,
+          publicationAge: null,
+          checkedAt: null,
+        },
+      ],
+    },
+  );
+  const activeEntry = published.entries.find(
+    (entry) => entry.kind === 'publication' && entry.externalId === '51',
+  )!;
+  assert.equal(activeEntry.body['publicationState'], 'active');
+  assert.deepEqual(activeEntry.body['publicationAge'], {
+    value: 5,
+    unit: 'minute',
+    observedAt: published.observedAt,
+  });
+  assert.deepEqual(
+    publishedPaths.filter((path) => path.startsWith('/items/')),
+    ['/items/51'],
+  );
+});
+
 test('cached relative ages keep their original sort anchor across repeated wardrobe imports', async () => {
   const cached = { value: 2, unit: 'day' as const, observedAt: '2026-10-01T10:00:00Z' };
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -212,13 +321,97 @@ test('cached relative ages keep their original sort anchor across repeated wardr
   }
 });
 
+test('verbindet die UUID im Postfach über die bestätigte Gesprächsnummer mit Nachrichten und Verkäufen', async () => {
+  const id = '00000000-0000-4000-8000-000000000701';
+  const sale = saleConversation(700);
+  const base = 'https://api.vinted.de/messaging/main/';
+  const paths: string[] = [];
+  const row = {
+    id,
+    is_unread_by_current_user: false,
+    opposite_users: [{ data: { id: '91', login_name: 'Konto' } }],
+    last_message: {
+      conversation_id: id,
+      created_at: sale.messages[0]!.created_at_ts,
+      data: { content: 'Aktivität' },
+    },
+    data: { inventory_items: [{ id: '81', title: 'Artikel' }] },
+  };
+  const page = importPage((path) => {
+    paths.push(path);
+    if (path === base + 'inbox')
+      return {
+        conversations: [row],
+        pagination: { has_next: true, next_cursor: 'a&b' },
+        pagination_temp: { next_cursor: 'z+x' },
+      };
+    if (path === base + 'inbox?next_cursor=a%26b&next_cursor_temp=z%2Bx')
+      return { conversations: [], pagination: { has_next: false } };
+    if (path === base + 'conversations/' + id)
+      return {
+        id,
+        core_id_deprecated: 700,
+        is_unread_by_current_user: false,
+        opposite_users: row.opposite_users,
+        data: { transaction_id: '71', current_user_side: 'seller' },
+        messages: sale.messages.map((data) => ({ conversation_id: id, data })),
+      };
+    if (path === '/api/v2/transactions/71') return { transaction: saleTransaction };
+    return undefined;
+  });
+  const result = await readVintedAccountImport(page, async () => undefined);
+  assert.ok(paths.includes(base + 'inbox?next_cursor=a%26b&next_cursor_temp=z%2Bx'));
+  assert.equal(paths.filter((path) => path === base + 'conversations/' + id).length, 1);
+  assert.equal(result.areas.conversations.status, 'complete');
+  assert.equal(result.entries.find((entry) => entry.kind === 'conversation')?.externalId, '700');
+  assert.equal(
+    result.entries.find((entry) => entry.kind === 'conversation')?.body['messagingId'],
+    id,
+  );
+  assert.ok(
+    result.entries.some((entry) => entry.kind === 'message' && entry.parentExternalId === '700'),
+  );
+  assert.ok(result.entries.some((entry) => entry.kind === 'sale'));
+  assert.deepEqual(
+    result.inboxEvents?.events.map((event) => event.notificationKind),
+    ['sale_sold'],
+  );
+});
+
+test('verwirft fremde Chatdetails und bestätigt bei fehlender Zuordnung kein leeres Postfach', async () => {
+  const id = '00000000-0000-4000-8000-000000000701';
+  const page = importPage((path) =>
+    path.endsWith('/inbox')
+      ? {
+          conversations: [{ id, is_unread_by_current_user: false }],
+          pagination: { has_next: false },
+        }
+      : path.endsWith(id)
+        ? {
+            id: '00000000-0000-4000-8000-000000000702',
+            core_id_deprecated: 700,
+            is_unread_by_current_user: false,
+            messages: [],
+          }
+        : undefined,
+  );
+  const result = await readVintedAccountImport(page, async () => undefined);
+  assert.equal(result.areas.conversations.status, 'partial');
+  assert.equal(result.areas.conversations.failure, 'invalid_response');
+  assert.equal(result.inboxEvents?.complete, false);
+  assert.equal(
+    result.entries.some((entry) => entry.kind === 'conversation'),
+    false,
+  );
+});
+
 test('unverifiable nonempty inbox never establishes an empty baseline', async () => {
   for (const isEmpty of [false, true]) {
     const paths: string[] = [];
     const snapshot = await readVintedAccountImport(
       importPage((path) => {
         paths.push(path);
-        if (path.startsWith('/api/v2/inbox'))
+        if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
           return {
             conversations: isEmpty ? [] : [{ id: 700, unread: true, opposite_user: { id: 0 } }],
             pagination: { total_pages: 1 },
@@ -240,7 +433,7 @@ test('background snapshot reads identify incoming events while checking unread s
   const requests: string[] = [];
   const page = importPage((path) => {
     requests.push(path);
-    if (path.startsWith('/api/v2/inbox'))
+    if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
       return {
         conversations: [
           { id: 700, unread: true, opposite_user: { id: 91 }, updated_at: '2026-10-08T08:01:00Z' },
@@ -271,14 +464,139 @@ test('background snapshot reads identify incoming events while checking unread s
     snapshot.entries.find((entry) => entry.kind === 'conversation')?.body['unread'],
     true,
   );
-  assert.equal(requests.filter((path) => path.startsWith('/api/v2/inbox')).length, 2);
+  assert.equal(
+    requests.filter((path) => path.startsWith('https://api.vinted.de/messaging/main/inbox')).length,
+    2,
+  );
   assert.ok(requests.every((path) => !path.includes('mark_as_read')));
 });
+
+test('a sale arriving during wardrobe import is notified before the read conversation is cached', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-17T19:17:52Z') });
+  const sale = saleConversation(700);
+  const soldAt = sale.messages[0]!.created_at_ts;
+  let detailReads = 0;
+  const page = importPage((path) => {
+    if (path.startsWith('/api/v2/wardrobe/')) t.mock.timers.tick(10_000);
+    if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
+      return {
+        conversations: [{ id: sale.id, unread: false, updated_at: soldAt }],
+        pagination: { total_pages: 1 },
+      };
+    if (path === '/api/v2/conversations/700') {
+      detailReads++;
+      return { conversation: sale };
+    }
+    if (path === '/api/v2/transactions/71') return { transaction: saleTransaction };
+    return undefined;
+  });
+  const snapshot = await readVintedAccountImport(page, async () => undefined);
+  assert.deepEqual(
+    snapshot.inboxEvents?.events.map((event) => event.notificationKind),
+    ['sale_sold'],
+  );
+  assert.equal(snapshot.inboxEvents?.observedAt, snapshot.observedAt);
+  assert.ok(snapshot.observedAt >= soldAt && snapshot.observedAt <= new Date().toISOString());
+  const cached = cachedConversationVersions(snapshot);
+  assert.equal(cached[0]?.detailCheckedAt, snapshot.observedAt);
+  t.mock.timers.tick(300_000);
+  const next = await readVintedAccountImport(page, async () => undefined, undefined, cached);
+  assert.equal(detailReads, 1);
+  assert.deepEqual(next.inboxEvents?.events, []);
+});
+
+test('a later unread check cannot legitimize a future event in the detail response', async (t) => {
+  const start = '2026-11-17T19:17:52.000Z';
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(start) });
+  const sale = saleConversation(700);
+  let inboxReads = 0;
+  const page = importPage((path) => {
+    if (path.startsWith('https://api.vinted.de/messaging/main/inbox')) {
+      t.mock.timers.tick(++inboxReads === 1 ? 3_000 : 10_000);
+      return {
+        conversations: [{ id: sale.id, unread: true, opposite_user: sale.opposite_user }],
+        pagination: { total_pages: 1 },
+      };
+    }
+    if (path === '/api/v2/conversations/700')
+      return { conversation: { ...sale, read_by_current_user: false } };
+    if (path === '/api/v2/transactions/71') return { transaction: saleTransaction };
+    return undefined;
+  });
+  const snapshot = await readVintedAccountImport(page, async () => undefined);
+  assert.equal(inboxReads, 2);
+  assert.deepEqual(snapshot.inboxEvents?.events, []);
+  assert.equal(snapshot.inboxEvents?.observedAt, start);
+  assert.equal(snapshot.observedAt, start);
+});
+
+for (const issue of ['inbox_changed', 'detail_read', 'partner_changed']) {
+  test(`Ein widersprüchlicher UUID-Chat bleibt beim Abgleich unangetastet: ${issue}`, async () => {
+    const id = '00000000-0000-4000-8000-000000000701';
+    let inboxReads = 0;
+    const page = importPage((path) => {
+      if (path.endsWith('/messaging/main/inbox')) {
+        inboxReads++;
+        return {
+          conversations: [
+            {
+              id,
+              is_unread_by_current_user: inboxReads === 1 || issue !== 'inbox_changed',
+              opposite_users: [{ data: { id: 91 } }],
+            },
+            {
+              id: id.replace(/1$/, '2'),
+              is_unread_by_current_user: false,
+              opposite_users: [{ data: { id: 93 } }],
+            },
+          ],
+          pagination: { has_next: false },
+        };
+      }
+      if (path.endsWith('/conversations/' + id))
+        return {
+          id,
+          core_id_deprecated: 700,
+          is_unread_by_current_user: issue !== 'detail_read',
+          opposite_users: [{ data: { id: issue === 'partner_changed' ? 92 : 91 } }],
+          messages: [
+            {
+              conversation_id: id,
+              data: { entity_type: 'message', entity: { id: 1234, user_id: 91 } },
+            },
+          ],
+        };
+      if (path.endsWith('/conversations/' + id.replace(/1$/, '2')))
+        return {
+          id: id.replace(/1$/, '2'),
+          core_id_deprecated: 702,
+          is_unread_by_current_user: false,
+          opposite_users: [{ data: { id: 93 } }],
+          messages: [],
+        };
+      return undefined;
+    });
+    const snapshot = await readVintedAccountImport(page, async () => undefined);
+    assert.equal(snapshot.areas.conversations.status, 'partial');
+    assert.equal(snapshot.areas.messages.failure, 'invalid_response');
+    assert.deepEqual(snapshot.sourceReadFailures, [{ area: 'messages', issue }]);
+    assert.ok(snapshot.entries.some((entry) => entry.kind === 'profile'));
+    assert.deepEqual(
+      snapshot.entries
+        .filter((entry) => entry.kind === 'conversation')
+        .map((entry) => entry.externalId),
+      ['702'],
+    );
+    assert.ok(!snapshot.entries.some((entry) => entry.kind === 'message'));
+    assert.equal(snapshot.inboxEvents?.complete, false);
+    assert.deepEqual(snapshot.inboxEvents?.events, []);
+  });
+}
 
 test('an unexpected unread change aborts background import and never claims preserved status', async () => {
   let inboxReads = 0;
   const page = importPage((path) => {
-    if (path.startsWith('/api/v2/inbox'))
+    if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
       return {
         conversations: [{ id: 700, unread: ++inboxReads === 1, opposite_user: { id: 91 } }],
         pagination: { total_pages: 1 },
@@ -307,7 +625,7 @@ test('unchanged unread timestamp still checks real message ids; oldest checked c
   const snapshot = await readVintedAccountImport(
     importPage((path) => {
       paths.push(path);
-      if (path.startsWith('/api/v2/inbox'))
+      if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
         return {
           conversations: ids.map((id) => ({
             id,
@@ -366,6 +684,259 @@ function cachedConversationVersions(snapshot: VintedAccountImport): VintedConver
     })) as unknown as VintedConversationVersion[];
 }
 
+test('a smaller complete inbox is a normal sync after a conversation was deleted', async () => {
+  let ids = [700, 701];
+  const page = importPage((path) => {
+    if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
+      return {
+        conversations: ids.map((id) => ({ id, unread: false })),
+        pagination: { total_pages: 1 },
+      };
+    if (path.startsWith('/api/v2/conversations/'))
+      return { conversation: { id: Number(path.split('/').at(-1)), messages: [] } };
+    return undefined;
+  });
+  const before = await readVintedAccountImport(page, async () => undefined);
+  ids = [701];
+  const after = await readVintedAccountImport(
+    page,
+    async () => undefined,
+    undefined,
+    cachedConversationVersions(before),
+  );
+  assert.deepEqual(
+    after.entries.filter((entry) => entry.kind === 'conversation').map((entry) => entry.externalId),
+    ['701'],
+  );
+  assert.deepEqual(after.areas.conversations, { status: 'complete' });
+  assert.equal(after.areas.messages.failure, undefined);
+  assert.equal(after.areas.sales.failure, undefined);
+});
+
+for (const status of [404, 410]) {
+  for (const confirmation of [
+    'removed',
+    'present',
+    'unavailable',
+    'incomplete',
+    'forbidden',
+    'rate_limited',
+  ] as const) {
+    test(`conversation deletion race with HTTP ${status} and ${confirmation} confirmation does not lose unrelated data`, async () => {
+      let inboxReads = 0;
+      const snapshot = await readVintedAccountImport(
+        importPage((path) => {
+          if (path.startsWith('https://api.vinted.de/messaging/main/inbox')) {
+            inboxReads++;
+            if (inboxReads > 1 && confirmation === 'unavailable')
+              return { flipbaseRequestFailure: 'network' };
+            if (inboxReads > 1 && (confirmation === 'forbidden' || confirmation === 'rate_limited'))
+              return { flipbaseRequestFailure: confirmation };
+            if (inboxReads > 1 && confirmation === 'incomplete')
+              return { conversations: [{ id: 701 }, {}], pagination: { total_pages: 1 } };
+            return {
+              conversations: (inboxReads > 1 && confirmation === 'removed'
+                ? [701]
+                : [700, 701]
+              ).map((id) => ({ id, unread: false })),
+              pagination: { total_pages: 1 },
+            };
+          }
+          if (path === '/api/v2/conversations/700')
+            return {
+              flipbaseRequestFailure: 'invalid_response',
+              sourceReadFailure: { area: 'messages', issue: 'http_status', status },
+            };
+          if (path === '/api/v2/conversations/701')
+            return {
+              conversation: {
+                id: 701,
+                messages: [
+                  {
+                    id: 800,
+                    entity_type: 'message',
+                    created_at_ts: '2026-11-16T08:00:00Z',
+                    entity: { user_id: 456, body: 'Fixture' },
+                  },
+                ],
+              },
+            };
+          return undefined;
+        }),
+        async () => undefined,
+      );
+      assert.equal(inboxReads, 2);
+      assert.equal(
+        snapshot.entries.some(
+          (entry) => entry.kind === 'conversation' && entry.externalId === '700',
+        ),
+        confirmation !== 'removed',
+      );
+      assert.equal(
+        snapshot.entries.find(
+          (entry) => entry.kind === 'conversation' && entry.externalId === '701',
+        )?.body['detailCheckedAt'],
+        snapshot.observedAt,
+      );
+      assert.equal(
+        snapshot.entries.some(
+          (entry) => entry.kind === 'message' && entry.parentExternalId === '701',
+        ),
+        true,
+      );
+      // Ein vollständig bestätigt weiter gelistetes, aber nicht mehr lesbares Gespräch
+      // betrifft nur sich selbst und färbt Nachrichten und Verkäufe nicht rot.
+      const expectedFailure =
+        confirmation === 'removed' || confirmation === 'present' ? undefined : 'invalid_response';
+      assert.equal(snapshot.areas.messages.failure, expectedFailure);
+      assert.equal(snapshot.areas.sales.failure, expectedFailure);
+      assert.deepEqual(
+        snapshot.sourceReadFailures,
+        confirmation === 'removed'
+          ? undefined
+          : [{ area: 'messages', issue: 'http_status', status }],
+      );
+      if (confirmation === 'forbidden' || confirmation === 'rate_limited')
+        assert.equal(snapshot.areas.feedback.failure, confirmation);
+    });
+  }
+}
+
+for (const sourceReadFailure of [
+  { area: 'messages', issue: 'http_status', status: 500 },
+  { area: 'messages', issue: 'content_type', status: 200 },
+] as const) {
+  test(`a listed conversation with ${sourceReadFailure.issue} ${sourceReadFailure.status} still reports messages and sales as failed`, async () => {
+    const snapshot = await readVintedAccountImport(
+      importPage((path) => {
+        if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
+          return {
+            conversations: [700, 701].map((id) => ({ id, unread: false })),
+            pagination: { total_pages: 1 },
+          };
+        if (path === '/api/v2/conversations/700')
+          return { flipbaseRequestFailure: 'invalid_response', sourceReadFailure };
+        if (path === '/api/v2/conversations/701')
+          return { conversation: { id: 701, messages: [] } };
+        return undefined;
+      }),
+      async () => undefined,
+    );
+    assert.equal(snapshot.areas.messages.failure, 'invalid_response');
+    assert.equal(snapshot.areas.sales.failure, 'invalid_response');
+    assert.deepEqual(snapshot.sourceReadFailures, [sourceReadFailure]);
+  });
+}
+
+test('further list changes during removal confirmation never claim a mixed snapshot is complete', async () => {
+  let inboxReads = 0;
+  const snapshot = await readVintedAccountImport(
+    importPage((path) => {
+      if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
+        return {
+          conversations: (++inboxReads === 1 ? [700, 701] : [701, 702]).map((id) => ({
+            id,
+            unread: false,
+          })),
+          pagination: { total_pages: 1 },
+        };
+      if (path === '/api/v2/conversations/700')
+        return {
+          flipbaseRequestFailure: 'invalid_response',
+          sourceReadFailure: { area: 'messages', issue: 'http_status', status: 404 },
+        };
+      if (path === '/api/v2/conversations/701') return { conversation: { id: 701, messages: [] } };
+      return undefined;
+    }),
+    async () => undefined,
+  );
+  assert.deepEqual(snapshot.areas.conversations, { status: 'partial' });
+  assert.equal(snapshot.areas.messages.failure, undefined);
+  assert.equal(snapshot.areas.sales.failure, undefined);
+  assert.equal(snapshot.inboxEvents?.complete, false);
+});
+
+test('an invalid successful response for a subsequently removed conversation is a normal deletion', async () => {
+  let inboxReads = 0;
+  const snapshot = await readVintedAccountImport(
+    importPage((path) => {
+      if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
+        return {
+          conversations: ++inboxReads === 1 ? [{ id: 700, unread: false }] : [],
+          pagination: { total_pages: inboxReads === 1 ? 1 : 0 },
+        };
+      if (path === '/api/v2/conversations/700') return { conversation: { id: 700 } };
+      return undefined;
+    }),
+    async () => undefined,
+  );
+  assert.equal(inboxReads, 2);
+  assert.deepEqual(snapshot.areas.conversations, { status: 'complete' });
+  assert.equal(
+    snapshot.entries.some((entry) => entry.kind === 'conversation'),
+    false,
+  );
+  assert.equal(snapshot.areas.messages.failure, undefined);
+  assert.equal(snapshot.areas.sales.failure, undefined);
+  assert.equal(snapshot.sourceReadFailures, undefined);
+});
+
+test('a fully emptied inbox with zero pages remains a complete successful list', async () => {
+  const snapshot = await readVintedAccountImport(
+    importPage((path) =>
+      path.startsWith('https://api.vinted.de/messaging/main/inbox')
+        ? { conversations: [], pagination: { total_pages: 0 } }
+        : undefined,
+    ),
+    async () => undefined,
+  );
+  assert.deepEqual(snapshot.areas.conversations, { status: 'complete' });
+  assert.equal(snapshot.areas.messages.failure, undefined);
+  assert.equal(snapshot.areas.sales.failure, undefined);
+});
+
+test('a shrinking inbox between pages keeps an error-free partial list instead of deleting unconfirmed chats', async () => {
+  const snapshot = await readVintedAccountImport(
+    importPage((path) => {
+      if (path.startsWith('https://api.vinted.de/messaging/main/inbox')) {
+        const first = !path.includes('?');
+        return {
+          conversations: first
+            ? Array.from({ length: 20 }, (_, index) => ({ id: 700 + index, unread: true }))
+            : [],
+          pagination: { total_pages: first ? 2 : 1 },
+        };
+      }
+      return undefined;
+    }),
+    async () => undefined,
+  );
+  assert.deepEqual(snapshot.areas.conversations, { status: 'partial' });
+  assert.equal(snapshot.entries.filter((entry) => entry.kind === 'conversation').length, 20);
+  assert.equal(snapshot.areas.messages.failure, undefined);
+  assert.equal(snapshot.areas.sales.failure, undefined);
+});
+
+test('a mismatched sale response records a safe transaction diagnosis without confirming the sale', async () => {
+  const snapshot = await readVintedAccountImport(
+    importPage((path) => {
+      if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
+        return { conversations: [{ id: 700, unread: false }], pagination: { total_pages: 1 } };
+      if (path === '/api/v2/conversations/700')
+        return { conversation: { id: 700, messages: [], transaction: { id: 71, seller_id: 123 } } };
+      if (path === '/api/v2/transactions/71') return { transaction: { id: 72, seller_id: 123 } };
+      return undefined;
+    }),
+    async () => undefined,
+  );
+  assert.deepEqual(snapshot.sourceReadFailures, [{ area: 'sales', issue: 'transaction_shape' }]);
+  assert.equal(snapshot.areas.sales.failure, 'invalid_response');
+  assert.equal(
+    snapshot.entries.some((entry) => entry.kind === 'sale'),
+    false,
+  );
+});
+
 test('background detail attempts rotate a ten-chat backlog and five regular slots without a failed chat starving the rest', async (t) => {
   let now = Date.now();
   t.mock.method(Date, 'now', () => now);
@@ -373,7 +944,7 @@ test('background detail attempts rotate a ten-chat backlog and five regular slot
   const sourceUpdatedAt = '2026-10-08T08:01:00.000Z';
   let detailIds: number[] = [];
   const page = importPage((path) => {
-    if (path.startsWith('/api/v2/inbox'))
+    if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
       return {
         conversations: ids.map((id) => ({
           id,
@@ -420,13 +991,54 @@ test('background detail attempts rotate a ten-chat backlog and five regular slot
   );
 });
 
+test('a new sale preview gets a detail slot ahead of the backlog without extending the budget', async () => {
+  const sourceUpdatedAt = '2026-11-17T19:18:00.000Z';
+  const soldDescription = 'Verkauft (vor dem 24 Nov. 20:18 verschicken)';
+  const chats = Array.from({ length: 12 }, (_, index) => ({
+    id: 700 + index,
+    unread: false,
+    updated_at: sourceUpdatedAt,
+    description: index >= 10 ? soldDescription : 'Nachricht',
+  }));
+  const paths: string[] = [];
+  const page = importPage((path) => {
+    if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
+      return { conversations: chats, pagination: { total_pages: 1 } };
+    if (path.startsWith('/api/v2/conversations/')) {
+      const id = Number(path.split('/').at(-1));
+      paths.push(String(id));
+      return id === 711
+        ? { conversation: saleConversation(id) }
+        : { conversation: { id, messages: [] } };
+    }
+    if (path === '/api/v2/transactions/71') return { transaction: saleTransaction };
+    return undefined;
+  });
+  const snapshot = await readVintedAccountImport(page, async () => undefined, undefined, [
+    {
+      externalId: '710',
+      sourceUpdatedAt,
+      detailAttemptedAt: new Date().toISOString(),
+      detailCheckedAt: null,
+      text: soldDescription,
+      occurredAt: null,
+    },
+  ]);
+  assert.deepEqual(paths, ['711', ...chats.slice(0, 9).map(({ id }) => String(id))]);
+  assert.equal(
+    snapshot.entries.find((entry) => entry.kind === 'sale')?.body.shippingLabelAction,
+    'order',
+  );
+  assert.ok(snapshot.inboxEvents?.events.some((event) => event.notificationKind === 'sale_sold'));
+});
+
 test('background detail start budget leaves later chats unattempted and preserves the next run', async (t) => {
   let now = Date.now();
   t.mock.method(Date, 'now', () => now);
   const reads: number[] = [];
   const snapshot = await readVintedAccountImport(
     importPage((path) => {
-      if (path.startsWith('/api/v2/inbox'))
+      if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
         return {
           conversations: [700, 701, 702].map((id) => ({ id, unread: false })),
           pagination: { total_pages: 1 },
@@ -454,7 +1066,7 @@ test('failed chats without a provider version still rotate attempts instead of s
   t.mock.method(Date, 'now', () => now);
   let reads: number[] = [];
   const page = importPage((path) => {
-    if (path.startsWith('/api/v2/inbox'))
+    if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
       return {
         conversations: Array.from({ length: 11 }, (_, index) => ({
           id: 700 + index,
@@ -522,7 +1134,7 @@ for (const pendingCount of [0, 5, 6, 11]) {
     });
     const snapshot = await readVintedAccountImport(
       importPage((path) => {
-        if (path.startsWith('/api/v2/inbox'))
+        if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
           return { conversations: rows, pagination: { total_pages: 1 } };
         if (path.startsWith('/api/v2/conversations/')) {
           const id = Number(path.split('/').at(-1));
@@ -559,7 +1171,7 @@ test('duplicate and unread-unsafe chats do not create catch-up capacity', async 
   const reads: number[] = [];
   await readVintedAccountImport(
     importPage((path) => {
-      if (path.startsWith('/api/v2/inbox'))
+      if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
         return {
           conversations: [
             ...freshIds.map((id) => ({
@@ -604,7 +1216,7 @@ test('an unread detail that consumes the budget still verifies unread status bef
   const snapshot = await readVintedAccountImport(
     importPage((path) => {
       paths.push(path);
-      if (path.startsWith('/api/v2/inbox'))
+      if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
         return {
           conversations: [700, 701].map((id) => ({ id, unread: true, opposite_user: { id: 91 } })),
           pagination: { total_pages: 1 },
@@ -629,7 +1241,10 @@ test('an unread detail that consumes the budget still verifies unread status bef
     paths.filter((path) => path.startsWith('/api/v2/conversations/')),
     ['/api/v2/conversations/700'],
   );
-  assert.equal(paths.filter((path) => path.startsWith('/api/v2/inbox')).length, 2);
+  assert.equal(
+    paths.filter((path) => path.startsWith('https://api.vinted.de/messaging/main/inbox')).length,
+    2,
+  );
   assert.equal(
     snapshot.entries.find((entry) => entry.externalId === '700')?.body['detailCheckedAt'],
     snapshot.observedAt,
@@ -675,7 +1290,7 @@ for (const failure of ['forbidden', 'rate_limited'] as const) {
     const snapshot = await readVintedAccountImport(
       importPage((path) => {
         paths.push(path);
-        if (path.startsWith('/api/v2/inbox'))
+        if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
           return {
             conversations: [700, 701].map((id) => ({ id, unread: false })),
             pagination: { total_pages: 1 },
@@ -711,7 +1326,7 @@ test('an explicit conversation read keeps its authorization checks without a bac
   const snapshot = await readVintedAccountImport(
     importPage((path) => {
       paths.push(path);
-      if (path.startsWith('/api/v2/inbox'))
+      if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
         return {
           conversations: [{ id: 700, unread: false }],
           pagination: { total_pages: 1 },
@@ -748,7 +1363,7 @@ test('a failed unread countercheck after the detail budget expires still rejects
     readVintedAccountImport(
       importPage((path) => {
         paths.push(path);
-        if (path.startsWith('/api/v2/inbox'))
+        if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
           return {
             conversations: [{ id: 700, unread: ++inboxReads === 1, opposite_user: { id: 91 } }],
             pagination: { total_pages: 1 },
@@ -878,6 +1493,72 @@ test('scheduled wardrobe import fills descriptions without navigating and reuses
       .listingSourceUpdatedAt,
     '2026-11-02T08:00:00.123Z',
   );
+});
+
+test('scheduled description retries make room for an unattempted listing without exceeding the budget', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-16T10:00:00Z') });
+  const items = Array.from({ length: 31 }, (_, i) => ({
+    id: 41 + i,
+    user_id: 123,
+    title: 'Artikel',
+    updated_at: '2026-12-15T10:00:00Z',
+  }));
+  const detailIds: number[] = [];
+  let wardrobeReads = 0;
+  const page = importPage((path) => {
+    if (path.startsWith('/api/v2/wardrobe/')) {
+      wardrobeReads++;
+      return { items, pagination: { total_pages: 1, total_entries: items.length } };
+    }
+    if (path.startsWith('/api/v2/item_upload/items/')) {
+      const id = Number(path.split('/').at(-1));
+      detailIds.push(id);
+      return { item: { id, user_id: 123, ...(id === 71 ? { description: 'Erreichbar' } : {}) } };
+    }
+    return undefined;
+  });
+  const input = items.map(({ id }) => ({
+    externalId: String(id),
+    occurredAt: '2026-12-14T10:00:00Z',
+    publicationAge: null,
+    checkedAt: null,
+    descriptionReadAt: null as string | null,
+    descriptionSourceUpdatedAt: null as string | null,
+    descriptionAttemptedAt: null as string | null,
+  }));
+  const read = (versions: typeof input) =>
+    readVintedAccountImport(page, async () => undefined, undefined, [], undefined, {
+      previousPublications: versions,
+    });
+  const toVersions = (snapshot: Awaited<ReturnType<typeof read>>) =>
+    snapshot.entries
+      .filter(({ kind }) => kind === 'publication')
+      .map((entry) => ({
+        externalId: entry.externalId,
+        occurredAt: '2026-12-14T10:00:00Z',
+        publicationAge: null,
+        checkedAt: null,
+        ...(typeof entry.body.text === 'string' ? { description: entry.body.text } : {}),
+        descriptionReadAt: (entry.body.descriptionReadAt as string | null) ?? null,
+        descriptionSourceUpdatedAt:
+          (entry.body.descriptionSourceUpdatedAt as string | null) ?? null,
+        descriptionAttemptedAt: (entry.body.descriptionAttemptedAt as string | null) ?? null,
+      }));
+  const first = await read(input);
+  assert.deepEqual(
+    detailIds,
+    items.slice(0, 30).map(({ id }) => id),
+  );
+  detailIds.length = 0;
+  t.mock.timers.tick(5 * 60 * 1000);
+  const next = await read(toVersions(first));
+  assert.deepEqual(detailIds, [71]);
+  assert.equal(next.entries.find(({ externalId }) => externalId === '71')?.body.text, 'Erreichbar');
+  detailIds.length = 0;
+  t.mock.timers.tick(5 * 60 * 1000);
+  await read(toVersions(next));
+  assert.deepEqual(detailIds, []);
+  assert.equal(wardrobeReads, 3);
 });
 
 test('background description refresh follows provider changes, keeps known text on failure, and rejects another item or owner', async (t) => {
@@ -1041,7 +1722,7 @@ test('explicitly opening a conversation reads unread details without opening oth
   const paths: string[] = [];
   const page = importPage((path) => {
     paths.push(path);
-    if (path.startsWith('/api/v2/inbox'))
+    if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
       return {
         conversations: [
           { id: 456, unread: true, updated_at: '2026-10-07T10:00:00Z' },
@@ -1090,6 +1771,132 @@ test('explicitly opening a conversation reads unread details without opening oth
   );
 });
 
+const saleTransaction = {
+  id: 71,
+  seller_id: 123,
+  debit_processed_at: '2026-11-17T19:18:00.000Z',
+  status_title: 'Zahlung abgeschlossen!',
+  status_updated_at: '2026-11-17T19:18:00.000Z',
+  offer: { price: { amount: '40.00', currency_code: 'EUR' } },
+  order: { id: 72, item_ids: [81] },
+};
+
+function saleConversation(id: number) {
+  return {
+    id,
+    item_id: 81,
+    opposite_user: { id: 91 },
+    transaction: {
+      id: 71,
+      current_user_side: 'seller',
+      shipment_id: 73,
+      available_actions: ['order_shipping_label'],
+    },
+    messages: [
+      {
+        id: 101,
+        entity_type: 'action_message',
+        event_group: 'sale',
+        event_type: 'success_preparing_shipment',
+        created_at_ts: '2026-11-17T19:18:00.000Z',
+        entity: { title: 'Verkauft (vor dem 24 Nov. 20:18 verschicken)' },
+      },
+    ],
+  };
+}
+
+test('a saved open shipping preview is rechecked even when the inbox omits its description', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-17T19:22:00Z') });
+  const sourceUpdatedAt = '2026-11-17T19:18:00.000Z';
+  const paths: string[] = [];
+  const page = importPage((path) => {
+    paths.push(path);
+    if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
+      return {
+        conversations: [
+          {
+            id: 456,
+            unread: false,
+            updated_at: sourceUpdatedAt,
+          },
+        ],
+        pagination: { total_pages: 1 },
+      };
+    if (path === '/api/v2/conversations/456') return { conversation: saleConversation(456) };
+    if (path === '/api/v2/transactions/71') return { transaction: saleTransaction };
+    return undefined;
+  });
+  const refreshed = await readVintedAccountImport(page, async () => undefined, undefined, [
+    {
+      externalId: '456',
+      sourceUpdatedAt,
+      detailCheckedAt: '2026-11-17T19:20:00.000Z',
+      saleTrackingVersion: 2,
+      saleTransactionId: '71',
+      saleSellerId: '123',
+      text: 'Verkauft (vor dem 24 Nov. 20:18 verschicken)',
+      occurredAt: sourceUpdatedAt,
+    },
+  ]);
+  assert.equal(
+    refreshed.entries.find(({ kind }) => kind === 'sale')?.body.shippingLabelAction,
+    'order',
+  );
+  paths.length = 0;
+  await readVintedAccountImport(
+    page,
+    async () => undefined,
+    undefined,
+    cachedConversationVersions(refreshed),
+  );
+  assert.ok(!paths.includes('/api/v2/conversations/456'));
+});
+
+test('an explicit conversation read confirms its own shipping action and sale details in one import', async () => {
+  const paths: string[] = [];
+  const snapshot = await readVintedAccountImport(
+    importPage((path) => {
+      paths.push(path);
+      if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
+        return {
+          conversations: [
+            { id: 456, unread: true },
+            { id: 789, unread: false },
+          ],
+          pagination: { total_pages: 3 },
+        };
+      if (path === '/api/v2/conversations/456') return { conversation: saleConversation(456) };
+      if (path === '/api/v2/transactions/71') return { transaction: saleTransaction };
+      if (path === '/api/v2/shipments/73/label_options')
+        return { label_options: { carrier: { name: 'DHL' } } };
+      return undefined;
+    }),
+    async () => undefined,
+    undefined,
+    [],
+    { externalId: '456', accountId: '123' },
+  );
+  assert.deepEqual(paths, [
+    '/api/v2/users/current',
+    'https://api.vinted.de/messaging/main/inbox',
+    '/api/v2/conversations/456',
+    '/api/v2/transactions/71',
+    '/api/v2/shipments/73/label_options',
+  ]);
+  assert.equal(snapshot.areas.conversations.status, 'partial');
+  const sale = snapshot.entries.find((entry) => entry.kind === 'sale');
+  assert.equal(sale?.body.saleState, 'sold');
+  assert.equal(sale?.body.shippingLabelAction, 'order');
+  assert.equal(sale?.body.shippingDeadline, '24 Nov. 20:18');
+  assert.equal(sale?.body.shippingCarrierName, 'DHL');
+  assert.equal(sale?.body.price, 40);
+  assert.deepEqual(sale?.body.itemIds, ['81']);
+  assert.equal(
+    snapshot.entries.find((entry) => entry.externalId === '456')?.body.saleTrackingVersion,
+    3,
+  );
+});
+
 test('an explicit conversation read rejects another logged-in account before inbox access', async () => {
   const paths: string[] = [];
   const page = importPage((path) => {
@@ -1109,7 +1916,7 @@ test('an explicit conversation read rejects another logged-in account before inb
 test('imports conversation article metadata from the inbox and enriches it from the selected detail', async () => {
   const result = await readVintedAccountImport(
     importPage((path) => {
-      if (path.startsWith('/api/v2/inbox'))
+      if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
         return {
           conversations: [{ id: 456, unread: true, item_id: 81, item_title: 'Inbox article' }],
           pagination: { total_pages: 1 },
@@ -1266,7 +2073,7 @@ test('imports the current offer state from the offer message and updates it on a
   const read = (status: unknown, statusTitle?: string) =>
     readVintedAccountImport(
       importPage((path) => {
-        if (path.startsWith('/api/v2/inbox'))
+        if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
           return { conversations: [{ id: 456, unread: false }], pagination: { total_pages: 1 } };
         if (path === '/api/v2/conversations/456')
           return {
@@ -1352,7 +2159,7 @@ test('opening one conversation skips wardrobe, feedback and sales requests witho
   const result = await readVintedAccountImport(
     importPage((path) => {
       paths.push(path);
-      if (path.startsWith('/api/v2/inbox'))
+      if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
         return { conversations: [{ id: 456, unread: false }], pagination: { total_pages: 1 } };
       if (path === '/api/v2/conversations/456')
         return { conversation: { id: 456, messages: [], transaction: { id: 71, seller_id: 123 } } };
@@ -1365,7 +2172,7 @@ test('opening one conversation skips wardrobe, feedback and sales requests witho
   );
   assert.deepEqual(paths, [
     '/api/v2/users/current',
-    '/api/v2/inbox?page=1&per_page=20',
+    'https://api.vinted.de/messaging/main/inbox',
     '/api/v2/conversations/456',
   ]);
   assert.equal(result.sourceRequestCount, 3);
@@ -1410,7 +2217,7 @@ test('retains cached article metadata when the unchanged inbox omits it and deta
 
 test('a rejected explicit detail read is not accepted as a successful account sync', async () => {
   const page = importPage((path) => {
-    if (path.startsWith('/api/v2/inbox'))
+    if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
       return {
         conversations: [{ id: 456, unread: true }],
         pagination: { total_pages: 1 },
@@ -1449,7 +2256,7 @@ test('retries a read once after navigation destroys its execution context', asyn
     authorizations++;
   });
   assert.equal(snapshot.identity.id, '123');
-  assert.equal(snapshot.sourceRequestCount, 5);
+  assert.equal(snapshot.sourceRequestCount, 6); // inklusive Geldbeutel
   assert.equal(loadWaits, 1);
   assert.ok(authorizations >= 6);
 });
@@ -1557,7 +2364,7 @@ test('erneuert eine vorhandene Sitzung nach initialer 401 ohne erneute Zugangsda
   });
   assert.equal(snapshot.identity.id, '123');
   assert.equal(profileReads, 2);
-  assert.equal(snapshot.sourceRequestCount, 5);
+  assert.equal(snapshot.sourceRequestCount, 6); // inklusive Geldbeutel
 });
 
 test('failed session reloads preserve only a fixed browser diagnosis without another read', async () => {
@@ -1812,18 +2619,18 @@ test('fehlende oder fremde Inseratzuordnung gilt nicht als vollständige leere L
   }
 });
 
-test('Seitengrenze liefert Teilstand und beendet den Abruf nach genau zwanzig Seiten', async () => {
+test('Seitengrenze liefert Teilstand und beendet den Abruf nach genau hundert Seiten', async () => {
   let pagesRead = 0;
   const snapshot = await readVintedAccountImport(
     importPage((path) => {
       if (!path.includes('/wardrobe/')) return undefined;
       pagesRead++;
-      return { items: [{ id: pagesRead, user_id: 123 }], pagination: { total_pages: 21 } };
+      return { items: [{ id: pagesRead, user_id: 123 }], pagination: { total_pages: 101 } };
     }),
     async () => undefined,
   );
-  assert.equal(pagesRead, 20);
-  assert.equal(snapshot.entries.filter((entry) => entry.kind === 'publication').length, 20);
+  assert.equal(pagesRead, 100);
+  assert.equal(snapshot.entries.filter((entry) => entry.kind === 'publication').length, 100);
   assert.deepEqual(snapshot.areas.publications, { status: 'partial', failure: 'invalid_response' });
 });
 
@@ -1927,7 +2734,7 @@ test('nutzt eine bereits geöffnete Vinted-Seite und liest das Profil nur einmal
   const result = await readVintedAccountImport(page, async () => undefined);
   assert.equal(result.identity.id, '123');
   assert.equal(navigations, 0);
-  assert.equal(requests, 4);
+  assert.equal(requests, 5); // inklusive Geldbeutel
 });
 
 test('unveränderte gelesene Gespräche bleiben aus dem Cache erhalten', async (t) => {
@@ -1962,7 +2769,7 @@ test('unveränderte gelesene Gespräche bleiben aus dem Cache erhalten', async (
       occurredAt: '2026-09-28T09:20:00Z',
     },
   ]);
-  assert.equal(requested.length, 4);
+  assert.equal(requested.length, 5); // inklusive Geldbeutel
   assert.equal(
     result.entries.find((entry) => entry.kind === 'conversation')?.body['text'],
     'Vollständige letzte Nachricht',
@@ -2611,8 +3418,10 @@ for (const conversationCount of [0, 20, 80]) {
     const inboxPages: number[] = [];
     const snapshot = await readVintedAccountImport(
       importPage((path) => {
-        if (!path.startsWith('/api/v2/inbox?')) return undefined;
-        const pageNumber = Number(new URL(path, 'https://www.vinted.de').searchParams.get('page'));
+        if (!path.startsWith('https://api.vinted.de/messaging/main/inbox')) return undefined;
+        const pageNumber = Number(
+          new URL(path, 'https://www.vinted.de').searchParams.get('page') ?? 1,
+        );
         inboxPages.push(pageNumber);
         return {
           conversations: Array.from(
@@ -2647,7 +3456,7 @@ for (const conversationCount of [0, 20, 80]) {
 test('leere Gesprächsseite mit ungültiger Seitenangabe bleibt ein Fehler', async () => {
   const snapshot = await readVintedAccountImport(
     importPage((path) =>
-      path.startsWith('/api/v2/inbox?')
+      path.startsWith('https://api.vinted.de/messaging/main/inbox')
         ? { conversations: [], pagination: { total_pages: 'unbekannt' } }
         : undefined,
     ),
@@ -2669,11 +3478,13 @@ test('leere Inseratseite vor dem angegebenen Listenende beendet keinen Abruf', a
   assert.deepEqual(snapshot.areas.publications, { status: 'partial', failure: 'network' });
 });
 
-test('zwanzig volle Gesprächsseiten bleiben ohne belegtes Listenende ein Teilstand', async () => {
+test('Erst-Postfachabruf begrenzt große Postfächer auf fünf Seiten als sauberen Teilstand', async () => {
   const snapshot = await readVintedAccountImport(
     importPage((path) => {
-      if (!path.startsWith('/api/v2/inbox?')) return undefined;
-      const pageNumber = Number(new URL(path, 'https://www.vinted.de').searchParams.get('page'));
+      if (!path.startsWith('https://api.vinted.de/messaging/main/inbox')) return undefined;
+      const pageNumber = Number(
+        new URL(path, 'https://www.vinted.de').searchParams.get('page') ?? 1,
+      );
       return {
         conversations: Array.from({ length: 20 }, (_, index) => ({
           id: (pageNumber - 1) * 20 + index + 1,
@@ -2684,12 +3495,9 @@ test('zwanzig volle Gesprächsseiten bleiben ohne belegtes Listenende ein Teilst
     }),
     async () => undefined,
   );
-  assert.deepEqual(snapshot.areas.conversations, {
-    status: 'partial',
-    failure: 'invalid_response',
-  });
-  assert.equal(snapshot.entries.filter((entry) => entry.kind === 'conversation').length, 400);
-  assert.equal(snapshot.sourceRequestCount, 23);
+  assert.deepEqual(snapshot.areas.conversations, { status: 'partial' });
+  assert.equal(snapshot.entries.filter((entry) => entry.kind === 'conversation').length, 100);
+  assert.equal(snapshot.sourceRequestCount, 9); // inklusive Geldbeutel
 });
 
 test('wardrobe import enriches missing creation dates from the matching item page', async () => {
@@ -3038,6 +3846,8 @@ test('cloud publication enrichment reads the measured HTML attribute and rejects
     ['2 Tagen', 'day', 2],
     ['vor einer Stunde', 'hour', 1],
     ['1 h', 'hour', 1],
+    ['11 Min.', 'minute', 11],
+    ['vor 1 Min.', 'minute', 1],
     ['3 weeks ago', 'week', 3],
     ['1 Monat', 'month', 1],
   ]) {
@@ -3057,7 +3867,7 @@ test('cloud publication enrichment reads the measured HTML attribute and rejects
   const originalFetch = globalThis.fetch;
   try {
     globalThis.DOMParser = dom.window.DOMParser;
-    for (const scenario of ['valid', 'hour', 'foreign', 'rate_limited']) {
+    for (const scenario of ['valid', 'minute', 'hour', 'foreign', 'rate_limited']) {
       const paths: string[] = [];
       globalThis.fetch = async (input, init = {}) => {
         const path = String(input);
@@ -3069,7 +3879,7 @@ test('cloud publication enrichment reads the measured HTML attribute and rejects
             scenario === 'rate_limited'
               ? new Response('', { status: 429, headers: { 'Retry-After': '60' } })
               : new Response(
-                  `<link rel="canonical" href="https://www.vinted.de/items/${scenario === 'foreign' ? '42' : '41'}-artikel"><script type="application/json">{"user":{"id":123,"created_at":"2020-01-01T00:00:00Z"}}</script><div data-testid="item-attributes-upload_date"><div>Hochgeladen</div><div itemprop="upload_date"><span>${scenario === 'hour' ? '1 h' : '2 Tagen'}</span></div></div>`,
+                  `<link rel="canonical" href="https://www.vinted.de/items/${scenario === 'foreign' ? '42' : '41'}-artikel"><script type="application/json">{"user":{"id":123,"created_at":"2020-01-01T00:00:00Z"}}</script><div data-testid="item-attributes-upload_date"><div>Hochgeladen</div><div itemprop="upload_date"><span>${scenario === 'hour' ? '1 h' : scenario === 'minute' ? '11 Min.' : '2 Tagen'}</span></div></div>`,
                   { headers: { 'Content-Type': 'text/html' } },
                 );
         } else if (path === '/api/v2/item_upload/items/41') {
@@ -3116,18 +3926,24 @@ test('cloud publication enrichment reads the measured HTML attribute and rejects
       assert.equal(publication.body.createdAt, null);
       assert.equal(
         parseVintedPublicationAge(publication.body.publicationAge)?.unit ?? null,
-        scenario === 'valid' ? 'day' : scenario === 'hour' ? 'hour' : null,
+        scenario === 'valid'
+          ? 'day'
+          : scenario === 'hour'
+            ? 'hour'
+            : scenario === 'minute'
+              ? 'minute'
+              : null,
       );
       assert.equal(
         parseVintedPublicationAge(publication.body.publicationAge)?.value ?? null,
-        scenario === 'valid' ? 2 : scenario === 'hour' ? 1 : null,
+        scenario === 'valid' ? 2 : scenario === 'hour' ? 1 : scenario === 'minute' ? 11 : null,
       );
       assert.equal(
         publication.sortAt,
-        scenario === 'valid' || scenario === 'hour'
+        scenario === 'valid' || scenario === 'hour' || scenario === 'minute'
           ? new Date(
               Date.parse(snapshot.observedAt) -
-                (scenario === 'valid' ? 2 * 24 : 1) * 60 * 60 * 1000,
+                (scenario === 'valid' ? 2 * 24 * 60 : scenario === 'hour' ? 60 : 11) * 60 * 1000,
             ).toISOString()
           : '1970-01-01T00:00:00.000Z',
       );
@@ -3144,7 +3960,7 @@ test('repairs a recent cached unavailable preview from dated chat history withou
   const updatedAt = '2026-10-04T09:45:00.000Z';
   const snapshot = await readVintedAccountImport(
     importPage((path) => {
-      if (path.startsWith('/api/v2/inbox'))
+      if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
         return {
           conversations: [
             {
@@ -3219,4 +4035,253 @@ test('reused conversation previews with unknown activity keep a valid provider p
   assert.equal(conversation?.sortAt, sourceUpdatedAt);
   assert.equal(conversation?.body['occurredAt'], null);
   assert.equal(conversation?.body['text'], 'Bekannte Vorschau');
+});
+
+test('parseVintedAccountBan und isVintedAccountBanState erkennen Sperren und Entwarnungen sicher', () => {
+  assert.deepEqual(
+    parseVintedAccountBan({ user: { id: 123, is_account_banned: true, account_ban_date: null } }),
+    { banned: true, banDate: null },
+  );
+  assert.deepEqual(
+    parseVintedAccountBan({
+      user: { id: 123, is_account_banned: true, account_ban_date: '2026-12-20T12:00:00Z' },
+    }),
+    { banned: true, banDate: '2026-12-20T12:00:00.000Z' },
+  );
+  assert.deepEqual(
+    parseVintedAccountBan({
+      user: { id: 123, is_account_banned: false, account_ban_date: '2026-12-20T12:00:00Z' },
+    }),
+    { banned: false, banDate: null },
+  );
+  assert.equal(parseVintedAccountBan({ user: { id: 123 } }), null);
+  assert.equal(isVintedAccountBanState({ banned: true, banDate: null }), true);
+  assert.equal(
+    isVintedAccountBanState({ banned: true, banDate: '2026-12-20T12:00:00.000Z' }),
+    true,
+  );
+  assert.equal(
+    isVintedAccountBanState({ banned: false, banDate: '2026-12-20T12:00:00.000Z' }),
+    false,
+  );
+  assert.equal(isVintedAccountBanState({ banned: true, banDate: null, extra: 1 }), false);
+});
+
+test('gesperrtes Vinted-Konto überspringt Kleiderschrank und Bewertungen, liest aber Postfach und Geldbeutel weiter', async () => {
+  const paths: string[] = [];
+  const snapshot = await readVintedAccountImport(
+    importPage((path) => {
+      paths.push(path);
+      if (path === '/api/v2/users/current') {
+        return {
+          user: {
+            id: 123,
+            login: 'wiehenvintage',
+            is_account_banned: true,
+            account_ban_date: null,
+            item_count: 0,
+          },
+        };
+      }
+      if (path.startsWith('https://api.vinted.de/messaging/main/inbox')) {
+        return {
+          conversations: [{ id: 51, updated_at: '2026-12-06T12:00:00Z', unread: true }],
+          pagination: { total_pages: 1 },
+        };
+      }
+      if (path === '/api/v2/wallet/invoices/current') {
+        return {
+          balance: { amount: '12.50', currency_code: 'EUR' },
+          pending_balance: { amount: '40.00', currency_code: 'EUR' },
+          has_bank_account: true,
+        };
+      }
+      if (path.includes('/wardrobe/') || path.includes('/feedbacks')) {
+        return { flipbaseRequestFailure: 'forbidden' };
+      }
+      return undefined;
+    }),
+    async () => undefined,
+  );
+  assert.deepEqual(snapshot.accountBan, { banned: true, banDate: null });
+  assert.ok(!paths.some((path) => path.includes('/wardrobe/')));
+  assert.ok(!paths.some((path) => path.includes('/feedbacks')));
+  assert.ok(paths.some((path) => path.startsWith('https://api.vinted.de/messaging/main/inbox')));
+  assert.ok(paths.includes('/api/v2/wallet/invoices/current'));
+  assert.deepEqual(snapshot.areas.publications, { status: 'partial' });
+  assert.deepEqual(snapshot.areas.feedback, { status: 'partial' });
+  assert.deepEqual(snapshot.areas.conversations, { status: 'complete' });
+  assert.equal(snapshot.wallet?.availableCents, 1250);
+  assert.equal(snapshot.wallet?.pendingCents, 4000);
+});
+
+test('entsperrtes Vinted-Konto meldet banned: false für die automatische Freigabe', async () => {
+  const snapshot = await readVintedAccountImport(
+    importPage((path) => {
+      if (path === '/api/v2/users/current') {
+        return {
+          user: { id: 123, login: 'wiehenvintage', is_account_banned: false },
+        };
+      }
+      return undefined;
+    }),
+    async () => undefined,
+  );
+  assert.deepEqual(snapshot.accountBan, { banned: false, banDate: null });
+});
+
+test('gesperrtes Konto mit ungelesener Vinted-Sperrnachricht (portal_message ohne read_by_current_user: false) speichert Sperre und Nachricht bereits beim ersten Abruf', async () => {
+  const snapshot = await readVintedAccountImport(
+    importPage((path) => {
+      if (path === '/api/v2/users/current') {
+        return {
+          user: {
+            id: 123,
+            login: 'maikevintage',
+            is_account_banned: true,
+            account_ban_date: null,
+          },
+        };
+      }
+      if (path.startsWith('https://api.vinted.de/messaging/main/inbox')) {
+        return {
+          conversations: [
+            {
+              id: 501966373417,
+              updated_at: '2026-12-07T03:31:17Z',
+              unread: true,
+              opposite_user: { id: 11872585, login: 'Vinted' },
+              description: 'Wir haben deinen Account dauerhaft von Vinted gesperrt.',
+            },
+          ],
+          pagination: { total_pages: 1 },
+        };
+      }
+      if (path === '/api/v2/conversations/501966373417') {
+        return {
+          conversation: {
+            id: 501966373417,
+            opposite_user: { id: 11872585, login: 'Vinted' },
+            read_by_current_user: true,
+            messages: [
+              {
+                entity_type: 'portal_message',
+                created_at_ts: '2026-12-07T03:31:17Z',
+                entity: {
+                  id: 77361716389,
+                  body: 'Wir haben deinen Account dauerhaft von Vinted gesperrt.',
+                },
+              },
+            ],
+          },
+        };
+      }
+      return undefined;
+    }),
+    async () => undefined,
+  );
+  assert.deepEqual(snapshot.accountBan, { banned: true, banDate: null });
+  assert.equal(snapshot.areas.messages.failure, undefined);
+  assert.ok(
+    snapshot.entries.some(
+      (entry) => entry.kind === 'message' && entry.parentExternalId === '501966373417',
+    ),
+  );
+});
+
+test('gesperrtes Konto verwirft die Kontosperre auch dann nicht, wenn die Unread-Gegenprüfung umschlägt, und fasst weitere ungelesene Chats nicht an', async () => {
+  const detailPaths: string[] = [];
+  let inboxReads = 0;
+  const snapshot = await readVintedAccountImport(
+    importPage((path) => {
+      if (path === '/api/v2/users/current') {
+        return {
+          user: {
+            id: 123,
+            login: 'maikevintage',
+            is_account_banned: true,
+            account_ban_date: null,
+          },
+        };
+      }
+      if (path.startsWith('https://api.vinted.de/messaging/main/inbox')) {
+        inboxReads++;
+        return {
+          conversations: [
+            {
+              id: 501,
+              updated_at: '2026-12-07T03:31:17Z',
+              unread: inboxReads === 1,
+              opposite_user: { id: 11872585, login: 'Vinted' },
+            },
+            {
+              id: 502,
+              updated_at: '2026-12-07T03:30:00Z',
+              unread: true,
+              opposite_user: { id: 99, login: 'buyer' },
+            },
+          ],
+          pagination: { total_pages: 1 },
+        };
+      }
+      if (path.startsWith('/api/v2/conversations/')) {
+        detailPaths.push(path);
+        const id = Number(path.split('/').at(-1));
+        return {
+          conversation: {
+            id,
+            opposite_user: { id: id === 501 ? 11872585 : 99 },
+            read_by_current_user: false,
+            messages: [],
+          },
+        };
+      }
+      return undefined;
+    }),
+    async () => undefined,
+  );
+  assert.deepEqual(snapshot.accountBan, { banned: true, banDate: null });
+  assert.equal(snapshot.areas.messages.failure, 'invalid_response');
+  assert.deepEqual(detailPaths, ['/api/v2/conversations/501']);
+});
+
+test('ungelesene Vinted-Systemnachricht (portal_message) ohne read_by_current_user: false bricht normalen Hintergrundabruf nicht ab, solange der Posteingang ungelesen bleibt', async () => {
+  const snapshot = await readVintedAccountImport(
+    importPage((path) => {
+      if (path.startsWith('https://api.vinted.de/messaging/main/inbox')) {
+        return {
+          conversations: [
+            {
+              id: 710,
+              updated_at: '2026-12-07T03:31:17Z',
+              unread: true,
+              opposite_user: { id: 11872585, login: 'Vinted' },
+            },
+          ],
+          pagination: { total_pages: 1 },
+        };
+      }
+      if (path === '/api/v2/conversations/710') {
+        return {
+          conversation: {
+            id: 710,
+            opposite_user: { id: 11872585, login: 'Vinted' },
+            messages: [
+              {
+                entity_type: 'portal_message',
+                created_at_ts: '2026-12-07T03:31:17Z',
+                entity: { id: 999, body: 'Systemhinweis von Vinted' },
+              },
+            ],
+          },
+        };
+      }
+      return undefined;
+    }),
+    async () => undefined,
+  );
+  assert.equal(snapshot.areas.messages.failure, undefined);
+  assert.ok(
+    snapshot.entries.some((entry) => entry.kind === 'message' && entry.parentExternalId === '710'),
+  );
 });

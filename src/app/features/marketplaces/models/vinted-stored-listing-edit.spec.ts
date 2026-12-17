@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { listingCurrentContentFixture } from '../../../../../services/marketplace-worker/test/fixtures/vinted-listing-current-content';
+import { parseVintedListingCategoryFields } from '../../../../../services/marketplace-worker/src/vinted-listing-contracts';
 import { createMarketplaceFixtures } from '../testing/marketplace-fixtures';
 import { parseMarketplacePage } from './marketplace-response';
 import {
@@ -7,6 +8,7 @@ import {
   storedVintedListingEdit,
 } from './vinted-stored-listing-edit';
 import { vintedListingEditSelection, withVintedListingBrand } from './vinted-listing-edit-form';
+import type { VintedListingCategoryFields } from './vinted-listing-category-fields';
 import { resolveVintedListingEditIntent } from '../../../../../supabase/functions/_shared/vinted-listing-edit-intent.mjs';
 
 function fixture() {
@@ -44,7 +46,7 @@ function fixture() {
     description: current.content.description,
     price: '20,50',
   };
-  return { current, stored, fields };
+  return { current, entry, stored, fields };
 }
 
 describe('Stored Vinted listing editing', () => {
@@ -89,6 +91,54 @@ describe('Stored Vinted listing editing', () => {
       'https://originals.example.test/a',
       'https://originals.example.test/b',
     ]);
+  });
+  it('keeps a legacy size when the category has no size field and produces a valid save schema', () => {
+    const { current, entry } = fixture();
+    const content = { ...current.content, sizeId: null, sizeLabel: 'M / 38 / 10' };
+    const stored = storedVintedListingEdit({ ...entry, listingContent: content }, null, {
+      ...current.schema,
+      fields: current.schema.fields.filter(({ field }) => field !== 'size'),
+    })!;
+    const schema = parseVintedListingCategoryFields(stored.schema, content.categoryId);
+    expect(schema.fields.find(({ field }) => field === 'size')?.choices).toEqual([
+      expect.objectContaining({ selected: true, label: content.sizeLabel }),
+    ]);
+  });
+  it('erhält bei teilweise geänderten Katalogkennungen jede gespeicherte Farbe und jedes Material', () => {
+    const { current, entry } = fixture();
+    const content = {
+      ...current.content,
+      colorIds: [1, 999],
+      colorLabels: ['Blau (alt)', 'Gelb'],
+      materialIds: [149, 998],
+      materialLabels: ['Acryl', 'Seide (alt)'],
+    };
+    const stored = storedVintedListingEdit(
+      { ...entry, listingContent: content },
+      null,
+      current.schema,
+    )!;
+    const selected = (field: 'color' | 'material') =>
+      stored.schema.fields
+        .find((group) => group.field === field)
+        ?.choices.filter((choice) => choice.selected)
+        .map((choice) => choice.label);
+    expect(selected('color')).toEqual(['Blau', 'Gelb']);
+    expect(selected('material')).toEqual(['Acryl', 'Seide (alt)']);
+  });
+
+  it('unterscheidet eine unbekannte Marke von ausdrücklich gewählter „Keine Marke“', () => {
+    const { current, entry } = fixture();
+    for (const [label, expected] of [
+      ['', ''],
+      ['Keine Marke', 'none'],
+    ]) {
+      const saved = storedVintedListingEdit(
+        { ...entry, listingContent: { ...current.content, brandId: null, brandLabel: label } },
+        null,
+      )!;
+      expect(vintedListingEditSelection(saved).brand).toBe(expected);
+    }
   });
   it('maps local choices to real Vinted identifiers only when saving', () => {
     const { current, stored, fields } = fixture();
@@ -392,5 +442,77 @@ describe('Alte kombinierte Größe mit Katalog', () => {
     expect(() =>
       applyStoredVintedListingEdit(stored, withoutSize, { ...fields, size: '208' }),
     ).toThrow('Die Größe konnte bei Vinted gerade nicht gelesen werden');
+  });
+});
+
+describe('Gespeicherte Zusatzangaben beim Auflösen der Bearbeitung', () => {
+  it('erhält unveränderte und zwischenzeitlich geänderte Merkmale und prüft Änderungen desselben Felds', () => {
+    const { current, stored, fields } = fixture();
+    const before = { text_height: '65', text_shoulder_width: '45', skirt_length: '392' };
+    const after = { ...before, text_height: '70', text_isbn: '9781234567897' };
+    const base = { ...stored, content: { ...stored.content, attributes: before } };
+    const live = { ...current, content: { ...current.content, attributes: after } };
+    const intent = {
+      base,
+      fields: { ...fields, price: '21' },
+      initialFields: fields,
+      photos: null,
+      extras: null,
+      categoryEdit: null,
+    };
+    expect(resolveVintedListingEditIntent(intent, live).content.attributes).toEqual(after);
+    const edit = (values: Record<string, string>) =>
+      resolveVintedListingEditIntent(
+        {
+          ...intent,
+          extras: { categoryId: current.content.categoryId, values },
+        },
+        live,
+      ).content.attributes;
+    expect(edit({ text_height: '65', text_shoulder_width: '' })).toEqual({
+      text_height: '70',
+      skirt_length: '392',
+      text_isbn: '9781234567897',
+    });
+    expect(() => edit({ text_height: '67' })).toThrow('inzwischen');
+  });
+
+  it('löst accessory_department im Katalog auch über die gespeicherte ID bei abweichendem Label auf', () => {
+    const { entry: baseEntry, current } = fixture();
+    const entry = {
+      ...baseEntry,
+      title: 'Schal',
+      listingContent: {
+        ...current.content,
+        categoryId: 222,
+        categoryLabel: 'Modeaccessoires > Schals',
+        conditionLabel: 'Sehr gut',
+        attributes: { accessory_department: '42', accessory_department_label: 'Jungs' },
+      },
+    };
+    const stored: VintedListingCategoryFields = {
+      categoryId: 222,
+      fields: [
+        {
+          field: 'accessory_department',
+          sizeGroupId: null,
+          choices: [
+            { id: 41, label: 'Damen', selected: false, disabled: false, sizeGroupId: null },
+            { id: 42, label: 'Jungen', selected: false, disabled: false, sizeGroupId: null },
+          ],
+        },
+      ],
+      unknownFields: [],
+      acceptedPhotoMimeTypes: ['image/jpeg'],
+      titleMaxLength: 100,
+      descriptionMaxLength: 2000,
+      aiPhoto: false,
+      bump: false,
+    };
+    const snapshot = storedVintedListingEdit(entry, 'Warmer Schal', stored);
+    const selected = snapshot?.schema.fields
+      .find((field) => field.field === 'accessory_department')
+      ?.choices.filter((choice) => choice.selected);
+    expect(selected?.map((choice) => choice.id)).toEqual([42]);
   });
 });

@@ -1,6 +1,6 @@
 <section class="space-y-3" aria-label="Belege">
   @if (errorMessage() || documentService.loadError()) {
-    <p role="alert" class="rounded-lg border border-fb-line bg-fb-subtle p-3 text-[13px]">
+    <p role="alert" class="rounded-lg border border-fb-line bg-fb-subtle p-3 text-body">
       {{ errorMessage() || documentService.loadError() }}
     </p>
   }
@@ -10,7 +10,7 @@
     (dragover)="onDragOver($event)"
     (drop)="onDrop($event)"
   >
-    <p class="text-[13px] font-medium text-fb-text-primary">
+    <p class="text-body font-medium text-fb-text-primary">
       {{ isUploading() ? 'Beleg wird hochgeladen …' : 'Beleg hier hineinziehen oder auswählen' }}
     </p>
     <p class="mt-1 text-xs text-fb-text-muted">PDF, JPG, PNG oder XML · maximal 20 MiB</p>
@@ -39,15 +39,15 @@
   </div>
 
   @if (documentService.isLoading()) {
-    <p role="status" class="text-[13px] text-fb-text-muted">Belege werden geladen …</p>
+    <p role="status" class="text-body text-fb-text-muted">Belege werden geladen …</p>
   } @else if (documentService.documents().length === 0) {
-    <p class="text-[13px] text-fb-text-muted">Noch kein Beleg hinterlegt.</p>
+    <p class="text-body text-fb-text-muted">Noch kein Beleg hinterlegt.</p>
   } @else {
     <div class="divide-y divide-fb-line rounded-xl border border-fb-line">
       @for (document of documentService.documents(); track document.id) {
         <div class="flex items-center gap-3 px-3 py-2.5">
           <div class="min-w-0 flex-1">
-            <p class="truncate text-[13px] font-medium text-fb-text-primary">
+            <p class="truncate text-body font-medium text-fb-text-primary">
               {{ document.original_file_name }}
             </p>
             <p class="text-xs text-fb-text-muted">

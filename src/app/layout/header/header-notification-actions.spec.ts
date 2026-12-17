@@ -48,7 +48,19 @@ function erstelleKomponente() {
     markAllAsRead: vi.fn(async () => undefined),
     clearNotifications: vi.fn(async () => undefined),
   };
+  const communityNotifications = {
+    markAsRead: vi.fn(),
+    markAllAsRead: vi.fn(),
+    clearNotifications: vi.fn(),
+  };
   Object.assign(component, {
+    accountOnly: signal(false),
+    teamMessages: signal([]),
+    notificationAccount: signal('all'),
+    personalOnly: () => component.accountOnly(),
+    ownAccount: signal('own'),
+    workspace: { currentWorkspace: () => ({ id: 'own' }) },
+    communityNotifications,
     ebayNotifications,
     webhookService,
     favoriteNotifications,
@@ -61,6 +73,7 @@ function erstelleKomponente() {
     isUpdatingNotifications: signal(false),
   });
   return {
+    communityNotifications,
     component,
     ebayNotifications,
     toast,
@@ -72,6 +85,30 @@ function erstelleKomponente() {
 }
 
 describe('HeaderComponent – Inbox-Aktionen', () => {
+  it('leert im eigenständigen Supportbereich ausschließlich die Community-Glocke', async () => {
+    const { component, communityNotifications, webhookService, messageNotifications } =
+      erstelleKomponente();
+    Object.assign(component, { accountOnly: signal(true) });
+    await component.onClearNotifications();
+    expect(communityNotifications.clearNotifications).toHaveBeenCalledOnce();
+    expect(webhookService.clearNotifications).not.toHaveBeenCalled();
+    expect(messageNotifications.clearNotifications).not.toHaveBeenCalled();
+  });
+
+  it('trennt persönlichen Support von Workspace-Meldungen', async () => {
+    const { component, communityNotifications, webhookService } = erstelleKomponente();
+    await component.oeffneBenachrichtigung({
+      ...notification,
+      id: 'community:22',
+      link: '/community/tickets?target=6',
+    });
+    expect(communityNotifications.markAsRead).toHaveBeenCalledWith('community:22');
+    expect(webhookService.markAsRead).not.toHaveBeenCalled();
+    await component.onMarkAllNotificationsRead();
+    await component.onClearNotifications();
+    expect(communityNotifications.markAllAsRead).toHaveBeenCalledOnce();
+    expect(communityNotifications.clearNotifications).toHaveBeenCalledOnce();
+  });
   it('markiert eBay nur im persönlichen eBay-Strom und bezieht ihn in Sammelaktionen ein', async () => {
     const { component, ebayNotifications, webhookService } = erstelleKomponente();
     await component.oeffneBenachrichtigung({ ...notification, id: 'ebay-sale:7' });
@@ -175,6 +212,8 @@ describe('HeaderComponent – Inbox-Aktionen', () => {
         description: 'Favoriten nicht erreichbar',
       });
       expect(component.isUpdatingNotifications()).toBe(false);
+      // Bei einem Fehler bleibt das Fenster offen, damit ein neuer Versuch möglich ist.
+      expect(component.isNotificationDropdownOpen()).toBe(true);
     },
   );
 
@@ -221,6 +260,7 @@ describe('HeaderComponent – Inbox-Aktionen', () => {
       type: 'success',
       title: 'Alle Benachrichtigungen wurden als gelesen markiert.',
     });
+    expect(component.isNotificationDropdownOpen()).toBe(false);
     toast.toasts().forEach((meldung) => toast.dismiss(meldung.id));
     await component.onClearNotifications();
     expect(favoriteNotifications.clearNotifications).toHaveBeenCalledOnce();

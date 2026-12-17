@@ -11,8 +11,10 @@ import {
 import { KleinanzeigenPublicationPanelComponent } from '../kleinanzeigen-publication-panel/kleinanzeigen-publication-panel.component';
 import { KleinanzeigenListingHandoffService } from '../../services/kleinanzeigen-listing-handoff.service';
 import { validateKleinanzeigenHandoff } from '../../models/kleinanzeigen-listing-handoff';
-import { KleinanzeigenListingJobService } from '../../services/kleinanzeigen-listing-job.service';
-import type { KleinanzeigenListingJobScope } from '../../services/kleinanzeigen-listing-job.service';
+import {
+  KleinanzeigenListingJobService,
+  type KleinanzeigenListingJobScope,
+} from '../../services/kleinanzeigen-listing-job.service';
 import type { KleinanzeigenDraftInput } from '../../models/kleinanzeigen-transfer-mapping';
 import {
   ChangeDetectionStrategy,
@@ -27,18 +29,14 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import {
-  FormControl,
-  FormGroup,
-  FormRecord,
-  ReactiveFormsModule,
-  Validators,
-} from '@angular/forms';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { AuthService } from '../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { MarketplacePlatformPickerComponent } from '../../../../shared/components/marketplace-platform-picker/marketplace-platform-picker.component';
-import type { MarketplaceId } from '../../../../core/services/marketplace-settings.service';
-import { MarketplaceSettingsService } from '../../../../core/services/marketplace-settings.service';
+import {
+  MarketplaceSettingsService,
+  type MarketplaceId,
+} from '../../../../core/services/marketplace-settings.service';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
@@ -66,6 +64,8 @@ import {
   kleinanzeigenContentKey,
   validateKleinanzeigenPublication,
 } from '../../models/kleinanzeigen-provider-schema';
+import { KleinanzeigenTransferForm } from './kleinanzeigen-transfer-form';
+
 @Component({
   selector: 'app-listing-transfer-dialog',
   imports: [
@@ -174,30 +174,10 @@ export class ListingTransferDialogComponent {
   );
   readonly schemaLoadFailed = signal(false);
   readonly target = new FormControl('', { nonNullable: true });
-  readonly shippingGroup = new FormControl('', { nonNullable: true });
-  readonly attributes = new FormRecord<FormControl<string>>({});
-  readonly form = new FormGroup({
-    title: new FormControl('', {
-      nonNullable: true,
-      validators: [Validators.required, Validators.maxLength(65), Validators.pattern(/\S/u)],
-    }),
-    description: new FormControl('', {
-      nonNullable: true,
-      validators: [Validators.required, Validators.maxLength(4000), Validators.pattern(/\S/u)],
-    }),
-    price: new FormControl<number | null>(null, [
-      Validators.required,
-      Validators.min(0),
-      Validators.max(99999999),
-      Validators.pattern(/^\d+(?:\.\d{1,2})?$/u),
-    ]),
-    priceType: new FormControl<'FIXED' | 'NEGOTIABLE'>('NEGOTIABLE', { nonNullable: true }),
-    shippingType: new FormControl<'pickup' | 'both'>('both', { nonNullable: true }),
-    postalCode: new FormControl('', {
-      nonNullable: true,
-      validators: [Validators.pattern(/^\d{5}$/u)],
-    }),
-  });
+  private readonly transferForm = new KleinanzeigenTransferForm();
+  readonly shippingGroup = this.transferForm.shippingGroup;
+  readonly attributes = this.transferForm.attributes;
+  readonly form = this.transferForm.form;
   readonly targetOptions = computed(() =>
     this.accounts().map((account) => ({
       value: account.connectionId,
@@ -374,6 +354,7 @@ export class ListingTransferDialogComponent {
         text: 'Deine ungespeicherten Änderungen werden verworfen. Gespeicherte Entwürfe bleiben erhalten.',
         bestaetigenText: 'Änderungen verwerfen',
         abbrechenText: 'Weiter bearbeiten',
+        keepEditingPrimary: true,
       }))
     )
       return;
@@ -590,31 +571,11 @@ export class ListingTransferDialogComponent {
     this.formTick.update((value) => value + 1);
   }
   content(): KleinanzeigenDraftInput {
-    const value = this.form.getRawValue();
-    const price = value.price;
-    const cents = price === null ? null : Math.round(price * 100);
-    const fields: Record<string, string> = { ...this.attributes.getRawValue() };
-    if (
-      value.shippingType === 'both' &&
-      this.shippingGroup.value &&
-      this.selectedShippingMethods().length
-    ) {
-      fields['ad-shipping-package-size'] = this.shippingGroup.value;
-      fields['ad-shipping-options'] = JSON.stringify(this.selectedShippingMethods());
-    }
-    return {
-      title: value.title,
-      description: value.description,
-      priceCents: cents,
-      currency: 'EUR',
-      priceType: value.priceType,
-      shippingType: value.shippingType,
-      shippingPriceCents: null,
-      postalCode: value.postalCode.trim() || null,
-      categoryId: this.schema()?.categoryPath ?? (this.categoryPath() || null),
-      categoryFields: fields,
-      schemaRevision: this.schemaRevision(),
-    };
+    return this.transferForm.content(
+      this.schema()?.categoryPath ?? (this.categoryPath() || null),
+      this.schemaRevision(),
+      this.selectedShippingMethods(),
+    );
   }
   async save(): Promise<void> {
     const preview = this.preview();
@@ -793,6 +754,7 @@ export class ListingTransferDialogComponent {
         text: 'Deine ungespeicherten Änderungen werden verworfen. Bereits gespeicherte Entwürfe bleiben erhalten.',
         bestaetigenText: 'Änderungen verwerfen',
         abbrechenText: 'Weiter bearbeiten',
+        keepEditingPrimary: true,
       }))
     )
       return;

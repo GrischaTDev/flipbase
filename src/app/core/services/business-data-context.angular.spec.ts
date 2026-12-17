@@ -3,13 +3,16 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from './auth.service';
-import { BankReconciliationService, MAX_BANK_FILE_BYTES } from './bank-reconciliation.service';
+import {
+  BankReconciliationService,
+  MAX_BANK_FILE_BYTES,
+} from '../../features/accounting/services/bank-reconciliation.service';
 import { PurchaseService } from './purchase.service';
 import { SalesService } from './sales.service';
 import { StoreService } from './store.service';
 import { SupabaseService } from './supabase.service';
-import { TaxAdvisorService } from './tax-advisor.service';
-import { TaxEngineService } from './tax-engine.service';
+import { TaxAdvisorService } from '../../features/accounting/services/tax-advisor.service';
+import { TaxEngineService } from '../../features/accounting/services/tax-engine.service';
 import { WorkspaceService } from './workspace.service';
 import { WebhookService } from './webhook.service';
 import { WebPushService } from './web-push.service';

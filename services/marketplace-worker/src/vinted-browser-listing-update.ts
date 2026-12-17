@@ -5,7 +5,7 @@ import {
   readVintedListingChoices,
 } from './vinted-browser-listing-form.ts';
 import { setTimeout as wait } from 'node:timers/promises';
-import type { Page } from 'playwright';
+import type { Locator, Page } from 'playwright';
 import type {
   VintedListingChoiceField,
   VintedListingContent,
@@ -17,24 +17,48 @@ import {
   parseVintedListingPriceCents,
   readLoadedVintedListingPhotos,
   readOpenVintedListingContent,
+  readVintedListingCurrentContent,
   readVintedListingItemReference,
 } from './vinted-browser-listing-content.ts';
 import {
   mapVintedListingPhotoIds,
+  parseVintedListingItemRecord,
+  parseVintedListingItemPhotos,
   readVintedListingItem,
+  readVintedListingItemWithExtras,
+  readVintedListingItemPhotos,
   type VintedListingItem,
+  type VintedListingItemPhoto,
 } from './vinted-browser-listing-item.ts';
 import { selectVintedListingField } from './vinted-browser-listing-fields.ts';
 import {
   fillVintedListingExtras,
   vintedListingExtraAttributes,
+  vintedListingExtrasMatch,
+  vintedListingFormExtrasMatch,
 } from './vinted-browser-listing-extras.ts';
-import { confirmVintedEdit } from './vinted-edit-confirmation.ts';
+import {
+  confirmVintedEdit,
+  confirmVintedSave,
+  vintedSaveConfirmationMs,
+} from './vinted-edit-confirmation.ts';
+import { observeVintedListingSave } from './vinted-listing-save-response.ts';
 import {
   arrangeVintedListingPhotos,
+  croppedVintedListingPhotoIndexes,
+  isNewVintedListingPhoto,
+  matchesCroppedVintedListingPhotos,
+  replaceVintedListingPhotos,
+  resolveVintedListingPhotoOrder,
+  sameVintedListingPhotoAssets,
   sameVintedListingPhotos,
   type VintedListingPhotoArrangement,
+  type VintedListingPhotoReplacement,
 } from './vinted-browser-listing-photo-order.ts';
+import {
+  renderVintedListingPhotoCrops,
+  type VintedListingPhotoDownload,
+} from './vinted-browser-listing-photo-crop.ts';
 import {
   vintedListingFormSelector,
   collectVintedListingFormMetadata,
@@ -58,7 +82,9 @@ export const vintedListingUpdateSteps = {
   open: 'öffnen',
   read: 'lesen',
   check: 'prüfen',
+  photoCrop: 'fotos zuschneiden',
   photoRemove: 'fotos entfernen',
+  photoUpload: 'fotos hochladen',
   photoMove: 'fotos verschieben',
   text: 'texte eintragen',
   fields: 'merkmale wählen',
@@ -153,10 +179,39 @@ function sameContent(left: VintedListingContent, right: VintedListingContent): b
   );
 }
 
+export type VintedListingPhotoUpdateResult =
+  { status: 'confirmed'; content: VintedListingContent } | { status: 'unconfirmed' | 'conflict' };
+
+/** Liest und bearbeitet das Foto in derselben reservierten Maske. */
+export async function updateVintedListingPhotos(
+  page: Page,
+  accountId: string,
+  externalId: string,
+  base: VintedListingContent,
+  photos: VintedListingPhotoArrangement,
+  authorizeChange: () => Promise<void>,
+): Promise<VintedListingPhotoUpdateResult> {
+  let current = base;
+  const status = await updateVintedListingContent(
+    page,
+    accountId,
+    externalId,
+    base,
+    base,
+    authorizeChange,
+    undefined,
+    photos,
+    (content) => {
+      current = content;
+    },
+  );
+  return status === 'confirmed' ? { status, content: current } : { status };
+}
+
 /**
  * Ändert ein bestehendes Inserat ausschließlich auf einer neu reservierten Seite. Kategorie
- * und unbekannte Zusatzfelder bleiben unberührt. Fotos können entfernt und umsortiert, aber
- * nicht hinzugefügt werden. Gespeichert wird genau einmal; als bestätigt gilt nur, was Vinted
+ * und unbekannte Zusatzfelder bleiben unberührt. Fotos können entfernt, umsortiert und durch
+ * zugeschnittene Kopien ersetzt, aber nicht frei hinzugefügt werden. Gespeichert wird genau einmal; als bestätigt gilt nur, was Vinted
  * danach als gespeicherten Stand zeigt.
  *
  * Ändern sich nur Titel, Beschreibung, Preis oder Fotos, kommt die Aktion ohne das Aufklappen der
@@ -168,12 +223,16 @@ export async function updateVintedListingContent(
   accountId: string,
   externalId: string,
   /** Stand, auf dem die Änderung beruht. Weicht Vinted davon ab, wird nichts geschrieben. */
-  base: VintedListingContent,
-  desired: VintedListingContent,
+  expected: VintedListingContent,
+  targetContent: VintedListingContent,
   authorizeChange: () => Promise<void>,
-  confirmationTimeoutMs = 20_000,
+  confirmationTimeoutMs = vintedSaveConfirmationMs,
   /** Fehlt die Angabe, bleiben die Fotos unverändert. */
   photos?: VintedListingPhotoArrangement,
+  /** Nur bei einem Fotoauftrag wird der frische Inhalt für den Cache übernommen. */
+  onPhotoContentRead?: (content: VintedListingContent) => void,
+  /** Lädt gespeicherte Vinted-Fotos für einen Zuschnitt. */
+  downloadPhoto?: VintedListingPhotoDownload,
 ): Promise<VintedEditResult> {
   if (
     typeof accountId !== 'string' ||
@@ -184,6 +243,9 @@ export async function updateVintedListingContent(
     throw invalid();
   // Eine Seite mit Benutzerarbeit wird weder verwendet noch geschlossen.
   if (page.url() !== 'about:blank') throw new Error('Die Inseratseite ist nicht neu reserviert.');
+  let base = expected;
+  let desired = targetContent;
+  const photoOnly = onPhotoContentRead !== undefined;
   let authorizationFailed = false;
   const authorize = async () => {
     try {
@@ -209,16 +271,19 @@ export async function updateVintedListingContent(
     await identify();
     await authorize();
   };
-  const samePhotos = (
-    left: VintedListingCurrentContent,
-    expected: readonly string[],
-    aiPhoto: VintedListingCurrentContent['aiPhoto'],
-  ) => sameVintedListingPhotos(left.photoUrls, expected) && left.aiPhoto === aiPhoto;
   let step: VintedListingUpdateStep = 'open';
   let detail: Parameters<typeof vintedListingUpdateFailure>[1];
   const fatal = ['form', 'bump', 'attributes', 'currency', 'category'];
-  const trackPhotoStep = (next: 'remove' | 'move') => {
-    step = next === 'remove' ? 'photoRemove' : 'photoMove';
+  const trackPhotoStep = (next: 'remove' | 'upload' | 'move') => {
+    step = next === 'remove' ? 'photoRemove' : next === 'upload' ? 'photoUpload' : 'photoMove';
+  };
+  const croppedIndexes = croppedVintedListingPhotoIndexes(photos);
+  /** Zugeschnittene Kopien entstehen vor jeder Änderung an der Maske. */
+  const renderCrops = async (): Promise<readonly VintedListingPhotoReplacement[]> => {
+    if (!photos || croppedIndexes.length === 0) return [];
+    step = 'photoCrop';
+    await check();
+    return renderVintedListingPhotoCrops(page, photos, downloadPhoto);
   };
   const fillTexts = async (changed: ReadonlySet<string>) => {
     for (const [name, selector, value] of [
@@ -254,19 +319,41 @@ export async function updateVintedListingContent(
     return save;
   };
   const confirmByForm = (desiredPhotos: readonly string[], aiPhoto: boolean) =>
-    // Der Beleg bleibt auch nach einem späteren Widerruf lesbar; er löst keine weitere Aktion aus.
+    // Wie bei der späteren Nachprüfung wird der gespeicherte Stand in einer neuen Seite gelesen.
     confirmVintedEdit(
-      async () => {
-        await open();
-        return readOpenVintedListingContent(page, accountId, externalId, identify);
-      },
-      (saved) => sameContent(saved.content, desired) && samePhotos(saved, desiredPhotos, aiPhoto),
-      confirmationTimeoutMs,
+      async () =>
+        readVintedListingCurrentContent(
+          await page.context().newPage(),
+          accountId,
+          externalId,
+          authorize,
+        ),
+      (saved) =>
+        sameContent(saved.content, desired) &&
+        (!verifyExtras ||
+          vintedListingExtrasMatch(
+            desired.attributes,
+            saved.content.attributes,
+            base.attributes,
+          )) &&
+        (sameVintedListingPhotos(saved.photoUrls, desiredPhotos) ||
+          // Mit Zuschnitten belegt nur ein neues Foto an der Stelle das Speichern.
+          (croppedIndexes.length > 0
+            ? !!photos && matchesCroppedVintedListingPhotos(saved.photoUrls, photos)
+            : sameVintedListingPhotoAssets(saved.photoUrls, desiredPhotos, photos?.base) ||
+              (!!photos &&
+                sameVintedListingPhotoAssets(saved.photoUrls, photos.desired, photos.base)))) &&
+        saved.aiPhoto === aiPhoto,
+      // Die Maske ist nur der letzte Rückfall nach Antwort und Nachlesen.
+      Math.min(confirmationTimeoutMs, 30_000),
     );
   /** Eingabefelder und Fotoraster, ohne eine Auswahlliste zu öffnen. */
   const readFormState = async () => {
     try {
-      const values = await page.evaluate(collectVintedListingFormValues);
+      const values = await page.evaluate(collectVintedListingFormValues, {
+        allowMissingAiPhoto: true,
+        allowMissingBump: true,
+      });
       const grid = await readLoadedVintedListingPhotos(page);
       if (!values || grid.items.some((entry) => entry.url === null)) return null;
       return {
@@ -310,10 +397,18 @@ export async function updateVintedListingContent(
    * und der vollständige Weg über die Maske übernimmt.
    */
   // Zusatzmerkmale wie Rocklänge oder Maße; nur geänderte werden in der Maske gesetzt.
-  const extrasChanged =
-    JSON.stringify(vintedListingExtraAttributes(desired.attributes)) !==
-    JSON.stringify(vintedListingExtraAttributes(base.attributes));
-  const saveWithoutChoiceLists = async (): Promise<VintedEditResult | null> => {
+  const extrasChanged = !vintedListingExtrasMatch(
+    desired.attributes,
+    base.attributes,
+    base.attributes,
+  );
+  const verifyExtras = extrasChanged || desired.categoryId !== base.categoryId;
+  const photosChanged =
+    !!photos &&
+    (!sameVintedListingPhotos(photos.base, photos.desired) || croppedIndexes.length > 0);
+  const saveWithoutChoiceLists = async (
+    fresh?: VintedListingCurrentContent,
+  ): Promise<VintedEditResult | null> => {
     if (
       desired.categoryId !== base.categoryId ||
       desired.categoryLabel !== base.categoryLabel ||
@@ -322,22 +417,31 @@ export async function updateVintedListingContent(
     )
       return null;
     const form = await readFormState();
-    const item = await readVintedListingItem(page, externalId);
+    const item = fresh ? null : await readVintedListingItem(page, externalId);
+    const categoryId = fresh?.schema.categoryId ?? item?.categoryId;
     if (
       !form ||
-      !item ||
+      categoryId === undefined ||
       form.values.bump ||
       form.values.title !== base.title ||
       form.values.description !== base.description ||
       form.priceCents !== base.priceCents ||
-      !sameContent(itemContent(item), base) ||
-      (photos && !sameVintedListingPhotos(form.photoUrls, photos.base))
+      (fresh && !sameVintedListingPhotos(form.photoUrls, fresh.photoUrls)) ||
+      (item && !sameContent(itemContent(item), base))
     )
       return null;
-    const desiredPhotos = photos?.desired ?? form.photoUrls;
-    const photosChanged = !sameVintedListingPhotos(form.photoUrls, desiredPhotos);
-    const photoIds = mapVintedListingPhotoIds(form.photoUrls, item.photos);
-    if (photosChanged && !photoIds) return null;
+    let desiredPhotos = photos
+      ? resolveVintedListingPhotoOrder(photos, form.photoUrls)
+      : form.photoUrls;
+    if (!desiredPhotos) return null;
+    const photoIds = item
+      ? mapVintedListingPhotoIds(
+          form.photoUrls,
+          item.photos,
+          photosChanged ? form.photoUrls : undefined,
+        )
+      : null;
+    if (photosChanged && !fresh && !photoIds) return null;
     const changed = new Set<string>();
     if (desired.title !== base.title) changed.add('title');
     if (desired.description !== base.description) changed.add('description');
@@ -352,16 +456,26 @@ export async function updateVintedListingContent(
       validateVintedListingSubmission(
         desired,
         desiredPhotos.map(() => ({ mimeType: rules.acceptedPhotoMimeTypes[0] ?? '', byteSize: 1 })),
-        { ...rules, categoryId: item.categoryId, fields: [] },
+        { ...rules, categoryId, fields: [] },
       ).some((issue) => fatal.includes(issue.field) || changed.has(issue.field))
     )
       return null;
     if (changed.size === 0 && !photosChanged) return 'confirmed';
+    const replacements = await renderCrops();
     // Ab hier wird die Maske verändert; ein Abbruch endet ohne Speichern.
     step = 'check';
     await check();
-    if (photosChanged)
+    if (photosChanged && !sameVintedListingPhotos(form.photoUrls, desiredPhotos))
       await arrangeVintedListingPhotos(page, form.photoUrls, desiredPhotos, check, trackPhotoStep);
+    if (replacements.length)
+      desiredPhotos = await replaceVintedListingPhotos(
+        page,
+        desiredPhotos,
+        replacements,
+        check,
+        trackPhotoStep,
+      );
+    const preparedPhotos = desiredPhotos;
     step = 'text';
     await fillTexts(changed);
     await check();
@@ -375,7 +489,7 @@ export async function updateVintedListingContent(
         prepared.priceCents === desired.priceCents &&
         prepared.values.ai_photo === form.values.ai_photo &&
         !prepared.values.bump;
-      if (contentMatches && sameVintedListingPhotos(prepared.photoUrls, desiredPhotos)) break;
+      if (contentMatches && sameVintedListingPhotos(prepared.photoUrls, preparedPhotos)) break;
       if (Date.now() >= deadline) {
         detail = contentMatches ? 'fotos' : 'inhalt';
         throw invalid();
@@ -386,53 +500,159 @@ export async function updateVintedListingContent(
     const save = await enabledSaveButton();
     detail = undefined;
     await check();
-    step = 'save';
-    await beforeVintedWrite(authorizeChange);
+    return await clickAndConfirm(
+      save,
+      preparedPhotos,
+      form.values.ai_photo,
+      photoIds ? preparedPhotos.map((url) => photoIds.get(url)) : null,
+      photoIds ? new Set(photoIds.values()) : null,
+      form.photoUrls,
+    );
+  };
+  /**
+   * Genau ein Speicherklick. Bestätigt wird über Vinteds Antwort auf diesen Aufruf und eine
+   * Abfrage ohne Neuladen; erst danach liest die Maske neu, weil ihr Neuladen einen noch
+   * laufenden Speicheraufruf abbrechen könnte.
+   */
+  const clickAndConfirm = async (
+    save: Locator,
+    desiredPhotos: readonly string[],
+    aiPhoto: boolean,
+    expectedPhotoIds: readonly (number | undefined)[] | null,
+    /** Kennungen aller Fotos vor der Änderung; ein zugeschnittenes Foto braucht eine neue. */
+    knownPhotoIds: ReadonlySet<number> | null,
+    /** Raster vor der Änderung; ein zugeschnittenes Foto darf keines davon zeigen. */
+    previousPhotos: readonly string[],
+  ): Promise<VintedEditResult> => {
+    const response = await observeVintedListingSave(page, externalId, confirmationTimeoutMs);
     try {
-      await save.click({ timeout: 10_000 });
-    } catch {
-      // Der Klick kann bereits gespeichert haben; ein automatischer Wiederholungsversuch wäre unsicher.
-      return 'unconfirmed';
-    }
-    step = 'confirm';
-    const expectedPhotoIds = photoIds ? desiredPhotos.map((url) => photoIds.get(url)) : null;
-    const deadline = Date.now() + Math.min(confirmationTimeoutMs, 12_000);
-    do {
+      step = 'save';
+      await beforeVintedWrite(authorizeChange);
       try {
-        const saved =
-          (await readVintedAccountIdentity(page))?.id === accountId
-            ? await readVintedListingItem(page, externalId)
-            : null;
-        if (
-          saved &&
-          sameContent(itemContent(saved), desired) &&
-          saved.photos.length === desiredPhotos.length &&
-          (!expectedPhotoIds ||
-            saved.photos.every((photo, index) => photo.id === expectedPhotoIds[index]))
-        )
-          return 'confirmed';
+        await save.click({ timeout: 10_000 });
       } catch {
-        // Nach dem Speichern lädt die Seite noch; ein Lesefehler ist kein Beleg für eine Ablehnung.
+        // Der Klick kann bereits gespeichert haben; ein automatischer Wiederholungsversuch wäre unsicher.
+        return 'unconfirmed';
       }
-      await wait(700);
-    } while (Date.now() < deadline);
-    // Zeigt die Abfrage den neuen Stand nicht, entscheidet wie bisher die Maske.
-    return await confirmByForm(desiredPhotos, form.values.ai_photo);
+      step = 'confirm';
+      const replaced = new Set(croppedIndexes);
+      const croppedPhotosMatch = (saved: readonly VintedListingItemPhoto[]) => {
+        if (
+          saved.length !== desiredPhotos.length ||
+          new Set(saved.map((photo) => photo.id)).size !== saved.length
+        )
+          return false;
+        if (expectedPhotoIds && knownPhotoIds)
+          return saved.every((photo, index) =>
+            replaced.has(index)
+              ? !knownPhotoIds.has(photo.id)
+              : photo.id === expectedPhotoIds[index],
+          );
+        const kept = desiredPhotos.flatMap((_, index) => (replaced.has(index) ? [] : [index]));
+        if (
+          kept.length > 0 &&
+          mapVintedListingPhotoIds(
+            kept.map((index) => desiredPhotos[index]!),
+            kept.map((index) => saved[index]!),
+            photos?.base,
+          ) === null
+        )
+          return false;
+        const known = [
+          ...(photos?.base ?? []),
+          ...previousPhotos,
+          ...kept.flatMap((index) => saved[index]!.urls),
+        ];
+        return [...replaced].every((index) => isNewVintedListingPhoto(saved[index]!.urls, known));
+      };
+      const photosMatch = (saved: readonly VintedListingItemPhoto[]) =>
+        replaced.size > 0
+          ? croppedPhotosMatch(saved)
+          : saved.length === desiredPhotos.length &&
+            (expectedPhotoIds
+              ? saved.every((photo, index) => photo.id === expectedPhotoIds[index])
+              : !photosChanged ||
+                mapVintedListingPhotoIds(desiredPhotos, saved, photos?.base) !== null ||
+                (photoOnly &&
+                  !!photos &&
+                  mapVintedListingPhotoIds(photos.desired, saved, photos.base) !== null));
+      const needsTextRead =
+        verifyExtras &&
+        Object.keys(
+          vintedListingExtraAttributes({ ...base.attributes, ...desired.attributes }).texts,
+        ).length > 0;
+      const savedMatches = (saved: ReturnType<typeof parseVintedListingItemRecord>) =>
+        saved !== null &&
+        !needsTextRead &&
+        sameContent(itemContent(saved.item), desired) &&
+        photosMatch(saved.item.photos) &&
+        (!verifyExtras ||
+          vintedListingExtrasMatch(desired.attributes, saved.extraAttributes, base.attributes));
+      const { status, evidence } = await confirmVintedSave({
+        response: response.result,
+        responseMatches: (item) => {
+          if (!photoOnly) return savedMatches(parseVintedListingItemRecord(item, externalId));
+          const saved = parseVintedListingItemPhotos(item, externalId);
+          return saved !== null && photosMatch(saved);
+        },
+        readSaved: async () => {
+          if ((await readVintedAccountIdentity(page))?.id !== accountId) return false;
+          if (!photoOnly)
+            return (
+              !needsTextRead &&
+              savedMatches(await readVintedListingItemWithExtras(page, externalId))
+            );
+          const saved = await readVintedListingItemPhotos(page, externalId);
+          return saved !== null && photosMatch(saved);
+        },
+        matches: (confirmed) => confirmed,
+        timeoutMs: confirmationTimeoutMs,
+        preferResponseDuringRead: photoOnly,
+        // Nach Vinteds Weiterleitung oder Antwort ist das Speichern abgeschlossen; liefert die
+        // Abfrage dann weiter keinen passenden Stand, entscheidet zügig die Maske.
+        settledReads: {
+          settled: () => !page.url().includes('/items/' + externalId + '/edit'),
+          reads: photoOnly || needsTextRead ? 1 : 4,
+        },
+      });
+      if (status === 'confirmed' || evidence === 'rejected') return status;
+    } finally {
+      await response.close();
+    }
+    return await confirmByForm(desiredPhotos, aiPhoto);
   };
   try {
     await authorize();
     await open();
     await check();
     step = 'read';
-    const quick = await saveWithoutChoiceLists();
+    let fresh: VintedListingCurrentContent | undefined;
+    if (onPhotoContentRead) {
+      fresh = await readOpenVintedListingContent(page, accountId, externalId, check);
+      if (fresh.content.categoryId !== expected.categoryId) return 'conflict';
+      base = fresh.content;
+      desired = fresh.content;
+      onPhotoContentRead(fresh.content);
+    }
+    const quick = await saveWithoutChoiceLists(fresh);
     if (quick) return quick;
     const current = await readOpenVintedListingContent(page, accountId, externalId, check);
     step = 'check';
     if (!sameContent(current.content, base)) return 'conflict';
+    if (
+      verifyExtras &&
+      !vintedListingExtrasMatch(
+        base.attributes,
+        current.content.attributes,
+        current.content.attributes,
+      )
+    )
+      return 'conflict';
     // Fotos, die inzwischen bei Vinted geändert wurden, werden nicht überschrieben.
-    if (photos && !sameVintedListingPhotos(current.photoUrls, photos.base)) return 'conflict';
-    const desiredPhotos = photos?.desired ?? current.photoUrls;
-    const photosChanged = !sameVintedListingPhotos(current.photoUrls, desiredPhotos);
+    let desiredPhotos = photos
+      ? resolveVintedListingPhotoOrder(photos, current.photoUrls)
+      : current.photoUrls;
+    if (!desiredPhotos) return 'conflict';
     if (current.bump) throw invalid();
     const categoryChanged = desired.categoryId !== current.content.categoryId;
     let schema = current.schema;
@@ -508,11 +728,20 @@ export async function updateVintedListingContent(
     )
       throw invalid();
     if (changed.size === 0 && !photosChanged && !extrasChanged) return 'confirmed';
-    if (photosChanged)
+    const replacements = await renderCrops();
+    if (photosChanged && !sameVintedListingPhotos(current.photoUrls, desiredPhotos))
       await arrangeVintedListingPhotos(
         page,
         current.photoUrls,
         desiredPhotos,
+        check,
+        trackPhotoStep,
+      );
+    if (replacements.length)
+      desiredPhotos = await replaceVintedListingPhotos(
+        page,
+        desiredPhotos,
+        replacements,
         check,
         trackPhotoStep,
       );
@@ -522,8 +751,14 @@ export async function updateVintedListingContent(
     for (const field of schema.fields)
       if (changed.has(field.field))
         await selectVintedListingField(page, field, wanted(desired, field.field), check);
-    if (extrasChanged)
-      await fillVintedListingExtras(page, desired.attributes, current.content.attributes, check);
+    if (extrasChanged || categoryChanged)
+      await fillVintedListingExtras(
+        page,
+        desired.attributes,
+        current.content.attributes,
+        check,
+        categoryChanged,
+      );
     await check();
     step = 'verify';
     const prepared = await readOpenVintedListingContent(
@@ -534,26 +769,40 @@ export async function updateVintedListingContent(
       (next) => {
         detail = next;
       },
-      categoryChanged ? desired : undefined,
+      desired,
+      categoryChanged,
     );
     detail = 'inhalt';
     if (!sameContent(prepared.content, desired)) throw invalid();
+    if (
+      verifyExtras &&
+      !(await vintedListingFormExtrasMatch(
+        page,
+        desired.attributes,
+        check,
+        base.attributes,
+        categoryChanged,
+      ))
+    )
+      throw invalid();
     detail = 'fotos';
-    if (!samePhotos(prepared, desiredPhotos, current.aiPhoto)) throw invalid();
+    if (
+      !sameVintedListingPhotos(prepared.photoUrls, desiredPhotos) ||
+      prepared.aiPhoto !== current.aiPhoto
+    )
+      throw invalid();
     detail = 'knopf';
     const save = await enabledSaveButton();
     detail = undefined;
     await check();
-    step = 'save';
-    await beforeVintedWrite(authorizeChange);
-    try {
-      await save.click({ timeout: 10_000 });
-    } catch {
-      // Der Klick kann bereits gespeichert haben; ein automatischer Wiederholungsversuch wäre unsicher.
-      return 'unconfirmed';
-    }
-    step = 'confirm';
-    return await confirmByForm(desiredPhotos, current.aiPhoto);
+    return await clickAndConfirm(
+      save,
+      desiredPhotos,
+      current.aiPhoto,
+      null,
+      null,
+      current.photoUrls,
+    );
   } catch {
     throw authorizationFailed
       ? vintedListingUpdateFailure('authorize')

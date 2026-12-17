@@ -2,18 +2,26 @@
   [controlId]="fieldId()"
   [label]="label()"
   [labelHidden]="labelHidden()"
-  [required]="required()"
+  [required]="required() || requiredIndicator()"
   [helpText]="helpText()"
   [error]="error()"
 >
   <ng-content select="[fieldActions]" ngProjectAs="[fieldActions]" />
-  <div class="relative flex items-center">
+  <div
+    class="relative flex items-center"
+    [class]="composer() ? 'linear-input gap-0.5 p-1 sm:gap-1.5 sm:p-2' : ''"
+  >
+    @if (composer()) {
+      <div class="flex shrink-0 items-center gap-0.5 leading-[0] sm:gap-1.5">
+        <ng-content select="[composer-start]" />
+      </div>
+    }
     @if (prefixIcon(); as pIcon) {
       <div class="absolute left-3 flex items-center pointer-events-none text-fb-text-muted">
         <svg [lucideIcon]="pIcon" class="w-4 h-4" aria-hidden="true"></svg>
       </div>
     } @else if (prefix()) {
-      <span class="absolute left-3 text-[13px] text-fb-text-muted font-medium pointer-events-none">
+      <span class="absolute left-3 text-body text-fb-text-muted font-medium pointer-events-none">
         {{ prefix() }}
       </span>
     }
@@ -29,7 +37,7 @@
         [attr.maxlength]="maxLength()"
         [class]="inputClasses()"
         [attr.aria-label]="ariaLabel() || null"
-        [attr.aria-required]="ariaRequired() ?? (required() ? 'true' : null)"
+        [attr.aria-required]="ariaRequired() ?? (required() || requiredIndicator() ? 'true' : null)"
         [attr.aria-invalid]="(ariaInvalid() ? 'true' : null) ?? (error() ? 'true' : null)"
         [attr.aria-describedby]="
           ariaDescribedby() ||
@@ -50,7 +58,7 @@
         [attr.maxlength]="maxLength()"
         [class]="inputClasses()"
         [attr.aria-label]="ariaLabel() || null"
-        [attr.aria-required]="ariaRequired() ?? (required() ? 'true' : null)"
+        [attr.aria-required]="ariaRequired() ?? (required() || requiredIndicator() ? 'true' : null)"
         [attr.aria-invalid]="(ariaInvalid() ? 'true' : null) ?? (error() ? 'true' : null)"
         [attr.aria-describedby]="
           ariaDescribedby() ||
@@ -86,9 +94,14 @@
         <svg [lucideIcon]="clearIcon" class="w-3.5 h-3.5" aria-hidden="true"></svg>
       </button>
     } @else if (suffix()) {
-      <span class="absolute right-3 text-[13px] text-fb-text-muted font-medium pointer-events-none">
+      <span class="absolute right-3 text-body text-fb-text-muted font-medium pointer-events-none">
         {{ suffix() }}
       </span>
+    }
+    @if (composer()) {
+      <div class="flex shrink-0 items-center leading-[0]">
+        <ng-content select="[composer-end]" />
+      </div>
     }
   </div>
 </app-form-field>

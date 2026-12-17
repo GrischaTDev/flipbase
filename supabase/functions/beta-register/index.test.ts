@@ -64,6 +64,7 @@ Deno.test('Erst der bestätigte Fachabschluss liefert eine Sitzung', async () =>
       token,
       password: 'Long-password1!',
       acceptedTerms: true,
+      legalVersion: '2026-12-12',
       requestId,
     }),
   );
@@ -84,6 +85,7 @@ Deno.test('Die Sitzung verwendet das gerade gesetzte Passwort des bestätigten K
       token,
       password: 'Long-password1!',
       acceptedTerms: true,
+      legalVersion: '2026-12-12',
       requestId,
     }),
   );
@@ -98,6 +100,7 @@ Deno.test('Ablauf zwischen Passwortvergabe und Abschluss liefert keinen Zugang',
       token,
       password: 'Long-password1!',
       acceptedTerms: true,
+      legalVersion: '2026-12-12',
       requestId,
     }),
   );
@@ -184,3 +187,19 @@ Deno.test(
     assertEquals(deps.steps, []);
   },
 );
+
+Deno.test('Eine veraltete AGB-Fassung startet keine Registrierung', async () => {
+  const deps = dependencies();
+  const response = await createBetaRegistrationHandler(deps.value)(
+    request({
+      action: 'complete',
+      token,
+      password: 'Long-password1!',
+      acceptedTerms: true,
+      legalVersion: '2025-01-01',
+      requestId,
+    }),
+  );
+  assertEquals(response.status, 400);
+  assertEquals(deps.steps, []);
+});

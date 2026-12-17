@@ -37,7 +37,6 @@ export class OfflinePurchaseContextService {
             );
           return;
         }
-        if (!workspace.setup_completed_at) return;
         void this.store.registerContext(userId, workspace.id, workspace.name).then(
           () => this.error.set(null),
           (reason: unknown) =>

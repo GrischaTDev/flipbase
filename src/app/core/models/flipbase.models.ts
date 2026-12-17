@@ -1,3 +1,5 @@
+import type { ReturnRecord } from './return.models';
+
 export interface UserProfile {
   id: string;
   email: string;
@@ -22,37 +24,21 @@ export interface Workspace {
   created_at?: string;
   updated_at?: string;
   archived_at?: string | null;
-  setup_completed_at?: string | null;
 }
 
-export interface WorkspaceSummary {
-  workspace: Workspace;
-  inventoryCount: number;
-  inventoryValue: number | null;
-  purchasesCount: number;
-  totalInvested: number;
-  salesCount: number;
-  totalRevenue: number;
-  totalProfit: number | null;
-  roi: number | null;
-  role: WorkspaceRole;
-}
+export type WorkspaceRole = 'owner' | 'admin' | 'member' | 'accountant';
 
-export interface ConsolidatedHoldingSummary {
-  workspacesCount: number;
-  totalInventoryCount: number;
-  totalInventoryValue: number | null;
-  totalCapitalInvested: number;
-  totalRevenue: number;
-  totalNetProfit: number | null;
-  averageRoi: number | null;
-  workspaceSummaries: WorkspaceSummary[];
-}
+/** Rollen, die per Einladung vergeben werden; der Inhaber entsteht nur mit dem Konto. */
+export type TeamInvitationRole = Exclude<WorkspaceRole, 'owner'>;
 
-export type WorkspaceRole =
-  'owner' | 'admin' | 'member' | 'fulfillment' | 'accountant' | 'readonly';
+export interface WorkspaceTeamRole {
+  id: number;
+  name: string;
+  permissions: string[];
+}
 
 export interface WorkspaceMember {
+  team_role_id?: number | null;
   id: string;
   workspace_id: string;
   user_id: string;
@@ -64,13 +50,12 @@ export interface WorkspaceMember {
 }
 
 export interface WorkspaceInvite {
-  id: string;
-  workspace_id: string;
+  team_role_id?: number | null;
+  id: number;
   email: string;
-  role: WorkspaceRole;
-  invited_by_name?: string;
-  status: 'pending' | 'accepted' | 'declined';
+  role: TeamInvitationRole;
   created_at: string;
+  expires_at: string;
 }
 
 export interface Source {
@@ -339,6 +324,10 @@ export interface InventoryItem {
   readonly archived_by?: string | null;
   readonly stock_removed_at?: string | null;
   purchase?: Purchase;
+  purchase_line?: {
+    purchase_id: string;
+    catalog_product?: CatalogProductSaleMedia | null;
+  } | null;
   costs?: ItemCost[];
   media?: ItemMedia[];
   sale?: Sale;
@@ -446,6 +435,8 @@ export interface Sale {
   returned_at?: string | null;
   /** Tatsaechlich erstatteter Betrag, kann unter dem Verkaufspreis liegen. */
   refund_amount?: number | null;
+  /** Einzelne Gutschriften für den Vergleich mit früheren Zeiträumen. */
+  refunds?: Pick<ReturnRecord, 'id' | 'return_date' | 'refund_amount' | 'is_full_refund'>[];
   created_at?: string;
   voided_at?: string | null;
   voided_by?: string | null;
@@ -519,6 +510,13 @@ export interface CatalogProductMedia {
   readonly created_at?: string;
 }
 
+export interface CatalogProductSaleMedia {
+  readonly catalog_product_media: readonly Pick<
+    CatalogProductMedia,
+    'storage_path' | 'is_primary' | 'sort_order' | 'created_at' | 'id'
+  >[];
+}
+
 export interface PurchaseLine {
   position_kind?: 'stock' | 'free';
   is_package?: boolean;
@@ -581,6 +579,7 @@ export interface SaleLine {
   purchase_id?: string | null;
   position_kind?: 'stock' | 'free';
   inventory_item?: InventoryItem;
+  catalog_product?: CatalogProductSaleMedia | null;
   lot_allocations?: SaleLineLotAllocation[];
   id: string;
   sale_id: string;
@@ -655,8 +654,9 @@ export interface DashboardTimePoint {
   costOfGoodsSold: number | null;
   sellingCosts: number;
   resultAfterDirectCosts: number | null;
-  /** Einkaufszahlungen bleiben vorübergehend für ältere Berichtsansichten verfügbar. */
+  /** Einkaufszahlungen im Zeitraum. */
   expenses: number;
+  operatingExpenseSpend: number;
   /** Einkäufe, direkte Verkaufskosten und bezahlte Betriebsausgaben im Zeitraum. */
   totalExpenses: number | null;
   /** @deprecated Verwende resultAfterDirectCosts. */
@@ -696,7 +696,7 @@ export interface DashboardOpenCost {
 export interface DashboardComparison {
   /** Sichtbare Beschreibung, z. B. „gestern“ oder „01.–17.08.“. */
   label: string;
-  grossProfit: number;
+  grossProfit: number | null;
   revenue: number;
   totalExpenses: number;
   soldItems: number;
@@ -704,11 +704,8 @@ export interface DashboardComparison {
 }
 
 export interface DashboardReport {
-  /**
-   * Verkaufserlös minus Wareneinsatz und direkte Verkaufskosten, nur aus
-   * Verkäufen mit bekannten Kosten (wie Shopifys Rohertrag).
-   */
-  grossProfit: number;
+  /** Erlös abzüglich Wareneinsatz und direkter Verkaufskosten. Bei offenen Kosten unbekannt. */
+  grossProfit: number | null;
   /** Umsatz aus noch nicht retournierten, bestaetigten Verkaeufen. */
   revenue: number;
   /** Anteil des Umsatzes, dessen Wareneinsatz noch nicht belegt ist. */

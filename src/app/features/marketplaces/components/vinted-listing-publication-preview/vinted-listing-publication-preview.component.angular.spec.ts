@@ -17,8 +17,9 @@ import { VintedListingScheduleDialogComponent } from '../vinted-listing-schedule
 import { listingCategoryFixture } from '../../../../../../e2e/support/vinted-listing-category-fixture';
 import { AuthService } from '../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
-import { VintedBrandSearchService } from '../../../platform-admin/services/vinted-brand-search.service';
+import { VintedBrandSearchService } from '../../../../core/services/vinted-brand-search.service';
 import { emptyVintedListingContent } from '../../models/vinted-listing-content';
+import { VintedListingCatalogError } from '../../models/vinted-listing-draft';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { MarketplaceBrowserTestApiService } from '../../services/marketplace-browser-test-api.service';
 import { VintedListingCategoryService } from '../../services/vinted-listing-category.service';
@@ -225,6 +226,20 @@ describe('Vinted publication preview', () => {
     expect(f.api.approve).not.toHaveBeenCalled();
     f.fixture.destroy();
   });
+  it('gibt einen bestätigten Katalogfehler im Direktmodus zur Korrektur zurück', async () => {
+    const f = setup(true);
+    const correction = vi.fn();
+    const message = 'Wähle im Entwurf eine aktuelle Vinted-Kategorie.';
+    f.component.correctionRequired.subscribe(correction);
+    f.api.enqueue.mockRejectedValueOnce(new VintedListingCatalogError(message));
+    f.fixture.componentRef.setInput('direct', true);
+    await settle(f);
+    expect(correction).toHaveBeenCalledWith([{ field: 'category', message }]);
+    expect(f.component.intentLocked()).toBe(false);
+    expect(f.api.enqueue).toHaveBeenCalledTimes(1);
+    expect(f.accepted).not.toHaveBeenCalled();
+    f.fixture.destroy();
+  });
   it('ignoriert eine verspätete Kontoprüfung nach dem Schließen', async () => {
     const f = setup();
     let resolve!: (value: {
@@ -306,6 +321,31 @@ describe('Vinted publication preview', () => {
     expect(f.accepted).toHaveBeenCalledTimes(1);
     f.fixture.destroy();
   });
+  it.each([true, false])(
+    'verwendet bei einem gespeicherten Relist mit KI-Ausgabe die ausdrückliche Auswahl %s',
+    async (aiPhoto) => {
+      const f = setup(true);
+      const saved = {
+        ...draft,
+        relistExternalId: '98765',
+        content: { ...draft.content, aiPhoto },
+        photoOptions: {
+          resize: null,
+          crops: {},
+          backgroundReplacements: { '2': '11111111-1111-4111-8111-111111111111' },
+        },
+      };
+      f.fixture.componentRef.setInput('draft', saved);
+      await settle(f);
+      expect(f.component.aiPhoto()).toBe(aiPhoto);
+      await f.component.submit();
+      expect(f.api.enqueue).toHaveBeenCalledExactlyOnceWith(
+        saved,
+        expect.objectContaining({ aiPhoto }),
+      );
+      f.fixture.destroy();
+    },
+  );
   it('retains one intent for an uncertain response and rejects duplicate clicks', async () => {
     const f = setup(true);
     await settle(f);
@@ -322,6 +362,8 @@ describe('Vinted publication preview', () => {
     reject(new Error('Antwort verloren'));
     await sending;
     expect(f.component.intentLocked()).toBe(true);
+    f.component.close();
+    expect(f.closed).not.toHaveBeenCalled();
     f.component.selectSchedule({
       scheduledAt: '2099-10-25T01:30:00.000Z',
       timeZone: 'Europe/Berlin',

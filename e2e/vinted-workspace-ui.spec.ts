@@ -289,61 +289,66 @@ for (const width of [1440, 390, 320]) {
           json: { ...schedule, connectionId: route.request().postDataJSON()['p_connection_id'] },
         }),
       );
-      const settings = new Map(
-        accountIds.map((connectionId) => [
-          connectionId,
-          { workspaceId, connectionId, enabled: true, version: 1 },
-        ]),
-      );
-      await page.route('**/rest/v1/rpc/marketplace_read_favorite_notification_settings', (route) =>
-        route.fulfill({ json: settings.get(route.request().postDataJSON()['p_connection_id']) }),
-      );
-      await page.route('**/rest/v1/rpc/marketplace_set_favorite_notification_settings', (route) => {
-        const body = route.request().postDataJSON();
-        expect(body['p_workspace_id']).toBe(workspaceId);
-        const setting = settings.get(body['p_connection_id'])!;
-        expect(body['p_expected_version']).toBe(setting.version);
-        setting.enabled = body['p_enabled'];
-        setting.version++;
-        return route.fulfill({ json: setting });
-      });
-      const messageSettings = new Map(
-        accountIds.map((connectionId) => [
-          connectionId,
-          {
-            workspaceId,
-            connectionId,
-            enabled: true,
-            version: 0,
-            categories: {
-              messages: true,
-              offers: true,
-              orders: true,
-              shipping: true,
-              payments: true,
-              feedback: true,
-              other: true,
-            },
-          },
-        ]),
-      );
-      await page.route('**/rest/v1/rpc/marketplace_read_message_notification_settings', (route) =>
+      const favorites = { workspaceId, enabled: true, version: 1 };
+      const messagePreferences = {
+        workspaceId,
+        enabled: true,
+        version: 0,
+        categories: {
+          messages: true,
+          offers: true,
+          orders: true,
+          shipping: true,
+          payments: true,
+          feedback: true,
+          other: true,
+        },
+      };
+      type Preference = typeof favorites;
+      const scope = (setting: Preference, connectionId?: string) =>
+        connectionId ? { ...setting, connectionId } : setting;
+      await page.route('**/rest/v1/rpc/marketplace_read_vinted_notification_preferences', (route) =>
         route.fulfill({
-          json: messageSettings.get(route.request().postDataJSON()['p_connection_id']),
+          json:
+            route.request().postDataJSON()['p_section'] === 'favorites'
+              ? favorites
+              : messagePreferences,
         }),
       );
-      await page.route('**/rest/v1/rpc/marketplace_set_notification_category_settings', (route) => {
-        const body = route.request().postDataJSON();
-        expect(body['p_workspace_id']).toBe(workspaceId);
-        const setting = messageSettings.get(body['p_connection_id'])!;
-        expect(body['p_expected_version']).toBe(setting.version);
-        const category = body['p_category'] as keyof typeof setting.categories;
-        expect(Object.keys(setting.categories)).toContain(category);
-        setting.categories[category] = body['p_enabled'];
-        setting.enabled = setting.categories.messages;
-        setting.version++;
-        return route.fulfill({ json: setting });
-      });
+      for (const [section, setting] of [
+        ['favorite', favorites],
+        ['message', messagePreferences],
+      ] as const) {
+        await page.route(
+          `**/rest/v1/rpc/marketplace_read_${section}_notification_settings`,
+          (route) =>
+            route.fulfill({
+              json: scope(setting, route.request().postDataJSON()['p_connection_id']),
+            }),
+        );
+      }
+      for (const rpc of [
+        'marketplace_set_vinted_notification_preference',
+        'marketplace_set_favorite_notification_settings',
+        'marketplace_set_notification_category_settings',
+      ]) {
+        await page.route(`**/rest/v1/rpc/${rpc}`, (route) => {
+          const body = route.request().postDataJSON();
+          expect(body['p_workspace_id']).toBe(workspaceId);
+          const category = body['p_category'] ?? 'favorites';
+          const setting = category === 'favorites' ? favorites : messagePreferences;
+          expect(body['p_expected_version']).toBe(setting.version);
+          if (category === 'favorites') favorites.enabled = body['p_enabled'];
+          else {
+            expect(Object.keys(messagePreferences.categories)).toContain(category);
+            messagePreferences.categories[category as keyof typeof messagePreferences.categories] =
+              body['p_enabled'];
+            messagePreferences.enabled = messagePreferences.categories.messages;
+          }
+          setting.version++;
+          return route.fulfill({ json: scope(setting, body['p_connection_id']) });
+        });
+      }
       const listing = {
         entryId: 'publication-1',
         title: 'Vintage-Schal · Testartikel',
@@ -392,7 +397,8 @@ for (const width of [1440, 390, 320]) {
       // Der globale Header lädt Favoritenmeldungen auch in der Kontoverwaltung.
       await page.goto('/marketplaces/vinted/accounts');
       const bell = page.getByRole('button', { name: 'Benachrichtigungen', exact: true });
-      await expect(bell).toContainText('2');
+      const unread = page.locator('[data-notification-bell] > span');
+      await expect(unread).toHaveText('2');
       await bell.click();
       const inbox = page.locator('#header-notification-menu');
       await expect(inbox).toContainText('2 Artikel wurden favorisiert · Testkonto B');
@@ -417,25 +423,44 @@ for (const width of [1440, 390, 320]) {
           .getByRole('button', { name: 'Menü', exact: true })
           .click();
       const nav = page.locator('app-sidebar nav');
-      await expect(nav.getByRole('link')).toHaveText([
+      await expect(nav.locator('a[href^="/marketplaces/vinted/"]')).toHaveText([
         'Konten',
+        'Einstellungen',
+        'Mediathek',
         'Übersicht',
         'Postfach',
+        'Kleiderschrank',
         'Verkäufe',
         'Versandscheine',
-        'Kleiderschrank',
-        'Statistik',
         'Inserat erstellen',
         'Entwürfe',
+        'Statistik',
         'Verlauf',
-        'Profil',
         'Verhandlung',
         'Favoritennachrichten',
+        'Feed',
+        'Favoriten',
       ]);
       await expect(nav.getByRole('link', { name: 'Alle Marktplätze', exact: true })).toHaveCount(0);
+      await expect(nav.locator('[data-sidebar-lower]')).toHaveCount(1);
+      await expect(nav.getByRole('link', { name: 'Allgemeine Einstellungen' })).toBeVisible();
       await expect(nav.getByText('Konto', { exact: true })).toBeVisible();
       await expect(nav.getByText('Automatisierungen', { exact: true })).toBeVisible();
-      await nav.getByRole('link', { name: 'Übersicht', exact: true }).click();
+      await nav.getByRole('link', { name: 'Vinted-Einstellungen', exact: true }).click();
+      const vintedSettings = page.locator('app-vinted-settings');
+      await expect(vintedSettings.getByRole('combobox')).toHaveCount(0);
+      const settingsMessageSwitch = vintedSettings.getByRole('switch', {
+        name: 'Neue Nachrichten',
+        exact: true,
+      });
+      await expect(settingsMessageSwitch).toBeChecked();
+      await settingsMessageSwitch.click();
+      await expect(settingsMessageSwitch).not.toBeChecked();
+      await expect.poll(() => messagePreferences.categories.messages).toBe(false);
+      await settingsMessageSwitch.click();
+      await expect.poll(() => messagePreferences.categories.messages).toBe(true);
+      await checkSurface(page, 'app-vinted-settings');
+      await openVintedSection(page, 'Übersicht', width);
       await expect(page.locator('app-vinted-overview')).toContainText('Frage zum Schal');
       const controlBounds = await Promise.all([
         account.boundingBox(),
@@ -531,9 +556,9 @@ for (const width of [1440, 390, 320]) {
       await account.click();
       await page.getByRole('option', { name: /Testkonto B/ }).click();
       await settingsButton.click();
-      await expect(checkbox).toBeChecked();
-      await expect(messageSwitch).toBeChecked();
-      await expect(paymentSwitch).toBeChecked();
+      await expect(checkbox).not.toBeChecked();
+      await expect(messageSwitch).not.toBeChecked();
+      await expect(paymentSwitch).not.toBeChecked();
       await dialog.press('Escape');
       await account.click();
       await page.getByRole('option', { name: /Testkonto A/ }).click();
@@ -575,27 +600,22 @@ for (const width of [1440, 390, 320]) {
       await screenshot(page, `vinted-listings-${width}-${theme}`);
       await expect(page.locator('app-vinted-listing-age:visible').first()).toContainText('2 T');
       await page.getByRole('link', { name: 'Inserat Vintage-Schal · Testartikel öffnen' }).click();
-      await expect(page.locator('app-vinted-listing-age:visible').first()).toContainText(
-        '2 Tage online',
-      );
+      // Ein Inserat öffnet direkt die Bearbeiten-Maske mit allen gespeicherten Angaben.
       const detail = page.locator('app-vinted-listing-detail');
-      await expect(detail).toContainText('Gespeicherte Beschreibung des Testschals.');
+      await expect(
+        detail.getByRole('heading', { name: 'Inserat bearbeiten', exact: true }),
+      ).toBeVisible();
+      await expect(detail.getByRole('textbox', { name: 'Beschreibung', exact: true })).toHaveValue(
+        'Gespeicherte Beschreibung des Testschals.',
+      );
       await expect(detail).not.toContainText('Beschreibung wird');
       await expect(
         nav.getByRole('link', { name: 'Kleiderschrank', exact: true, includeHidden: true }),
       ).toHaveAttribute('aria-current', 'page');
-      const secondPhoto = detail.getByRole('button', { name: 'Foto 2 von 2 öffnen' });
-      await secondPhoto.click();
-      await expect(page.getByRole('dialog', { name: 'Artikelfotos' })).toBeVisible();
-      await expect(page.getByRole('dialog').getByRole('img')).toHaveAttribute(
-        'src',
-        imported.imageUrls[1],
-      );
-      await page.keyboard.press('Escape');
-      await expect(secondPhoto).toBeFocused();
+      await expect(detail.locator('app-product-media-editor li')).toHaveCount(2);
       await checkSurface(page, 'app-vinted-listing-detail');
       await screenshot(page, `vinted-detail-${width}-${theme}`);
-      await page.getByRole('link', { name: 'Zurück zu Inseraten' }).click();
+      await detail.getByRole('button', { name: 'Zurück zum Kleiderschrank', exact: true }).click();
       // Die Änderung gehört zum letzten Abruf und bleibt beim erneuten Öffnen sichtbar.
       await expect(page.locator('[data-metric-increase="views"]')).toContainText('+2');
       imported.observedAt = '2026-10-01T12:25:00Z';
@@ -732,16 +752,16 @@ for (const width of [1440, 390, 320]) {
           }),
         );
         await secondPage.goto('/marketplaces/vinted/accounts');
-        const secondBell = secondPage.getByRole('button', {
-          name: 'Benachrichtigungen',
-          exact: true,
-        });
-        await expect(secondBell).toContainText('1');
+        const secondUnread = secondPage.locator('[data-notification-bell] > span');
+        await expect(secondUnread).toHaveText('1');
         await bell.click();
         await inbox.getByRole('button', { name: 'Gelesen', exact: true }).click();
-        await expect(bell.locator('span')).toHaveCount(0);
+        await expect(unread).toHaveCount(0);
         await secondPage.clock.runFor(30_000);
-        await expect(secondBell.locator('span')).toHaveCount(0);
+        await expect(secondUnread).toHaveCount(0);
+        // „Alle gelesen“ schließt das Fenster; zum Leeren wird es neu geöffnet.
+        await expect(inbox).toBeHidden();
+        await bell.click();
         await inbox.getByRole('button', { name: 'Benachrichtigungsverlauf leeren' }).click();
         await expect(inbox).toContainText('Keine neuen Meldungen vorhanden.');
         await secondPage.close();
@@ -770,4 +790,537 @@ for (const width of [1440, 390, 320]) {
       expect(warnings).toEqual([]);
     });
   }
+}
+
+test.describe('Gemeinsame Vinted-Kontoansicht auf Mobilgeräten', () => {
+  test.use({ viewport: { width: 390, height: 650 }, hasTouch: true, colorScheme: 'dark' });
+
+  test('behält Alle Konten beim Wechsel zwischen Listen, Details und Neuladen @marketplace-preview', async ({
+    page,
+  }) => {
+    await mockMarketplace(page, false, false, false, false, []);
+    await page.addInitScript(() => {
+      if (!localStorage.getItem('flipbase_theme')) localStorage.setItem('flipbase_theme', 'dark');
+    });
+    const thumbnailUrl = 'https://images.example.test/overview-portrait.svg';
+    await page.route(thumbnailUrl, (route) =>
+      route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="80"><path fill="teal" d="M0 0h40v80H0z"/></svg>',
+      }),
+    );
+    let photoSourcesPending = false;
+    const photoSourcesRequested = Promise.withResolvers<void>();
+    const releasePhotoSources = Promise.withResolvers<void>();
+    await page.route('**/rest/v1/rpc/marketplace_read_listing_photo_sources', async (route) => {
+      if (photoSourcesPending) {
+        photoSourcesRequested.resolve();
+        await releasePhotoSources.promise;
+      }
+      await route.fulfill({ json: { items: [] } });
+    });
+    const accountEntries = accountIds.map((connectionId, index) => {
+      const scope = { workspaceId, connectionId };
+      return {
+        scope,
+        publication: {
+          ...scope,
+          id: `25000000-0000-4000-8000-00000000004${index + 1}`,
+          externalId: '123',
+          title: 'Vintage-Pullover',
+          publicationState: 'active',
+          imageUrl: thumbnailUrl,
+          text: `Gespeicherte Beschreibung aus Konto ${index + 1}.`,
+          textState: 'loaded',
+          price: 30,
+          currency: 'EUR',
+          metrics: {
+            views: 10 + index * 16,
+            favorites: 6,
+            observedAt: `2026-10-02T12:${30 + index * 5}:00Z`,
+          },
+        },
+        conversation: {
+          ...scope,
+          id: `25000000-0000-4000-8000-00000000003${index + 1}`,
+          title: 'Ist der Pullover noch da?',
+          text: 'Hallo!',
+          unread: true,
+        },
+        sale: {
+          ...scope,
+          id: `25000000-0000-4000-8000-00000000005${index + 1}`,
+          externalId: '456',
+          title: 'Verkaufter Pullover',
+          saleState: 'sold',
+          imageUrl: thumbnailUrl,
+          price: 30,
+          currency: 'EUR',
+        },
+      };
+    });
+    const pageOf = (items: readonly object[]) => ({ items, total: items.length, nextCursor: null });
+    await page.route('**/rest/v1/rpc/marketplace_read_listing_metric_changes', (route) => {
+      const body = route.request().postDataJSON();
+      const index = accountEntries.findIndex(
+        ({ scope }) => scope.connectionId === body.p_connection_id,
+      );
+      expect(index).toBeGreaterThanOrEqual(0);
+      const entry = accountEntries[index].publication;
+      const isWeek = body.p_period_minutes === 10080;
+      return route.fulfill({
+        json: {
+          ...accountEntries[index].scope,
+          periodMinutes: body.p_period_minutes,
+          items: [
+            {
+              entryId: entry.id,
+              observedAt: entry.metrics.observedAt,
+              baselineAt: '2026-10-01T11:00:00Z',
+              views: (index === 0 ? 2 : 6) + (isWeek ? 1 : 0),
+              favorites: index + 1,
+            },
+          ],
+        },
+      });
+    });
+    await page.route('**/rest/v1/rpc/marketplace_read_snapshot', (route) => {
+      const account = accountEntries.find(
+        ({ scope }) => scope.connectionId === route.request().postDataJSON()['p_connection_id'],
+      );
+      if (!account) return route.fulfill({ status: 404 });
+      return route.fulfill({
+        json: {
+          ...account.scope,
+          profile: null,
+          publications: pageOf([account.publication]),
+          conversations: pageOf([account.conversation]),
+          sales: pageOf([account.sale]),
+          activity: pageOf([]),
+        },
+      });
+    });
+    await page.route('**/rest/v1/marketplace_account_entries?*', (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      if (params.get('kind') !== 'eq.publication' || !params.has('id')) return route.fallback();
+      expect(params.get('workspace_id')).toBe(`eq.${workspaceId}`);
+      const publication = accountEntries.find(
+        ({ scope, publication }) =>
+          params.get('connection_id') === `eq.${scope.connectionId}` &&
+          params.get('id') === `eq.${publication.id}`,
+      )?.publication;
+      return route.fulfill({
+        json: publication ? [{ id: publication.id, body: publication }] : [],
+      });
+    });
+    await page.route('**/rest/v1/marketplace_visible_account_entries?*', (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      const kind = params.get('kind');
+      const accountIndex = accountIds.findIndex((id) => params.get('connection_id') === `eq.${id}`);
+      if (accountIndex < 0) return route.fallback();
+      if (kind === 'eq.profile') {
+        return route.fulfill({
+          json: {
+            body: {
+              username: `shop-${accountIndex + 1}`,
+              feedbackCount: accountIndex + 2,
+              feedbackReputation: 1,
+            },
+          },
+        });
+      }
+      if (
+        route.request().method() === 'HEAD' &&
+        ['eq.publication', 'eq.sale'].includes(kind ?? '')
+      ) {
+        return route.fulfill({
+          status: 200,
+          headers: { 'content-range': '0-0/1', 'access-control-expose-headers': 'Content-Range' },
+        });
+      }
+      return route.fallback();
+    });
+    const combinedReads = new Set<string>();
+    const blockedReads = new Set<string>();
+    const pendingCombinedReads = new Set<string>();
+    const releaseCombinedReads = Promise.withResolvers<void>();
+    await page.route('**/rest/v1/rpc/marketplace_read_vinted_list', async (route) => {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      expect(body['p_workspace_id']).toBe(workspaceId);
+      const kind = body['p_kind'];
+      if (kind !== 'publication' && kind !== 'conversation' && kind !== 'sale')
+        return route.fulfill({ json: { ...pageOf([]), filterCounts: {} } });
+      if (body['p_connection_id'] == null) combinedReads.add(kind);
+      const delayedRead = body['p_connection_id'] == null && blockedReads.has(kind);
+      if (delayedRead) {
+        pendingCombinedReads.add(kind);
+        await releaseCombinedReads.promise;
+      }
+      const items = accountEntries
+        .filter(
+          ({ scope }) =>
+            body['p_connection_id'] == null || scope.connectionId === body['p_connection_id'],
+        )
+        .map((account) => account[kind])
+        .filter(({ id }) => body['p_entry_id'] == null || id === body['p_entry_id'])
+        .map((entry) =>
+          delayedRead && kind === 'publication'
+            ? { ...entry, title: 'Aktualisierter Vintage-Pullover' }
+            : entry,
+        );
+      return route.fulfill({ json: { ...pageOf(items), filterCounts: {} } });
+    });
+
+    await page.goto('/marketplaces/vinted/listings');
+    const view = page.getByRole('combobox', { name: 'Vinted-Konto auswählen', exact: true });
+    await expect(view).toHaveText('Testkonto A');
+    const period = page.getByRole('combobox', { name: 'Zeitraum für Inseratänderungen' });
+    await expect(period).toHaveText('Tag');
+    await expect(page.locator('[data-listing-row] [data-metric-increase="views"]')).toContainText(
+      '+2',
+    );
+    await view.click();
+    photoSourcesPending = true;
+    await page.getByRole('option', { name: 'Alle Konten', exact: true }).click();
+    await expect(view).toHaveText('Alle Konten');
+    const listings = page.locator('app-vinted-listings [data-listing-row]');
+    try {
+      await photoSourcesRequested.promise;
+      await expect(page.getByText('Artikel werden geladen …')).toBeVisible();
+      await expect(listings).toHaveCount(0);
+    } finally {
+      photoSourcesPending = false;
+      releasePhotoSources.resolve();
+    }
+    await expect(listings).toHaveCount(2);
+    const listingA = listings.filter({ hasText: 'Testkonto A' });
+    await expect(listingA.getByText('Testkonto A', { exact: true })).toBeVisible();
+    await expect(listingA).toContainText('Vintage-Pullover');
+    const listingB = listings.filter({ hasText: 'Testkonto B' });
+    await expect(listingB.getByText('Testkonto B', { exact: true })).toBeVisible();
+    await expect(listingB).toContainText('Vintage-Pullover');
+    await expect(listingA.locator('[data-metric-increase="views"]')).toContainText('+2');
+    await expect(listingB.locator('[data-metric-increase="views"]')).toContainText('+6');
+    await expect(listingA.locator('[data-metric-increase="favorites"]')).toContainText('+1');
+    await expect(listingB.locator('[data-metric-increase="favorites"]')).toContainText('+2');
+    await period.click();
+    await page.getByRole('option', { name: 'Woche', exact: true }).click();
+    await expect(listingA.locator('[data-metric-increase="views"]')).toContainText('+3');
+    await expect(listingB.locator('[data-metric-increase="views"]')).toContainText('+7');
+    await page.reload();
+    await expect(view).toHaveText('Alle Konten');
+    await expect(period).toHaveText('Woche');
+    await expect(listingA.locator('[data-metric-increase="views"]')).toContainText('+3');
+    await expect(listingB.locator('[data-metric-increase="views"]')).toContainText('+7');
+    const listingBLink = listingB.getByRole('link', { name: /Vintage-Pullover/ });
+    await expect(listingBLink).toHaveAttribute(
+      'href',
+      `/marketplaces/vinted/listings/${accountIds[1]}/${accountEntries[1].publication.id}`,
+    );
+    await checkSurface(page, 'app-vinted-listings');
+    // In der Liste steht das Konto mit den Artikelangaben in der Zeile direkt unter dem Titel.
+    await page.getByRole('button', { name: 'Listenansicht', exact: true }).click();
+    const listRowB = page
+      .locator('app-vinted-listings-table [data-listing-row]')
+      .filter({ hasText: 'Testkonto B' });
+    const listTitle = (await listRowB.getByRole('heading').boundingBox())!;
+    const listAccount = (await listRowB.getByText('Testkonto B', { exact: true }).boundingBox())!;
+    expect(listAccount.y).toBeGreaterThanOrEqual(listTitle.y + listTitle.height - 1);
+    expect(listAccount.y + listAccount.height).toBeLessThanOrEqual(
+      listTitle.y + listTitle.height + 24,
+    );
+    await checkSurface(page, 'app-vinted-listings');
+    await page.getByRole('button', { name: 'Rasteransicht', exact: true }).click();
+    await listingBLink.click();
+    const detail = page.locator('app-vinted-listing-detail');
+    await expect(detail.getByRole('textbox', { name: 'Beschreibung', exact: true })).toHaveValue(
+      'Gespeicherte Beschreibung aus Konto 2.',
+    );
+    await detail.getByRole('button', { name: 'Zurück zum Kleiderschrank', exact: true }).click();
+    await expect(view).toHaveText('Alle Konten');
+    await expect(listings).toHaveCount(2);
+
+    await page.locator('app-bottom-nav').getByRole('button', { name: 'Menü', exact: true }).click();
+    const nav = page.getByRole('navigation', { name: 'Bereiche' });
+    const generalSettings = nav.getByRole('link', { name: 'Allgemeine Einstellungen' });
+    await generalSettings.scrollIntoViewIfNeeded();
+    await expect(generalSettings).toBeInViewport();
+    await expect(nav.getByRole('link', { name: 'Vinted-Einstellungen', exact: true })).toHaveCount(
+      1,
+    );
+    await nav.getByRole('link', { name: 'Postfach', exact: true }).click();
+
+    await expect(view).toHaveText('Alle Konten');
+    const conversations = page.locator('app-vinted-messages [data-conversation-row]');
+    await expect(conversations).toHaveCount(2);
+    for (const accountName of ['Testkonto A', 'Testkonto B']) {
+      const conversation = conversations.filter({ hasText: accountName });
+      await expect(conversation.getByText(accountName, { exact: true })).toBeVisible();
+      await expect(conversation).toContainText('Ist der Pullover noch da?');
+    }
+
+    await openVintedSection(page, 'Verkäufe', 390);
+    const sales = page.locator('app-vinted-sales article');
+    await expect(view).toHaveText('Alle Konten');
+    await expect(sales).toHaveCount(2);
+    for (const accountName of ['Testkonto A', 'Testkonto B']) {
+      const sale = sales.filter({ hasText: accountName });
+      await expect(sale.getByText(accountName, { exact: true })).toBeVisible();
+      await expect(sale).toContainText('Verkaufter Pullover');
+    }
+    await page.reload();
+    await expect(view).toHaveText('Alle Konten');
+    await expect(sales).toHaveCount(2);
+
+    await openVintedSection(page, 'Übersicht', 390);
+    const overview = page.locator('app-vinted-overview');
+    const totals = overview.locator('[data-overview-total] .metric-value');
+    await expect(totals).toHaveText(['2', '2', '2']);
+    await expect(overview.getByText('@shop-1')).toBeVisible();
+    await expect(overview.getByText('@shop-2')).toBeVisible();
+    const newestListing = overview
+      .locator('[data-listing-preview]')
+      .filter({ hasText: 'Testkonto B' });
+    await expect(newestListing.locator('[data-overview-account]')).toContainText('Testkonto B');
+    await expect(newestListing.getByRole('link')).toHaveAttribute(
+      'href',
+      `/marketplaces/vinted/listings/${accountIds[1]}/${accountEntries[1].publication.id}`,
+    );
+    const recentSale = overview.locator('[data-sale-preview]').filter({ hasText: 'Testkonto B' });
+    for (const preview of [newestListing, recentSale]) {
+      await expect.soft(preview.locator('img')).toHaveCSS('object-fit', 'cover', { timeout: 1800 });
+    }
+    await expect(recentSale.locator('[data-overview-account]')).toContainText('Testkonto B');
+    await expect(recentSale.getByRole('link')).toHaveAttribute(
+      'href',
+      `/marketplaces/vinted/sales?connectionId=${accountIds[1]}&saleId=${accountEntries[1].sale.id}`,
+    );
+    await checkSurface(page, 'app-vinted-overview');
+    await screenshot(page, 'vinted-uebersicht-alle-konten-mobil');
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.evaluate(() => localStorage.setItem('flipbase_theme', 'light'));
+    await page.reload();
+    await expect(totals).toHaveText(['2', '2', '2']);
+    await expect(overview.getByText('@shop-2')).toBeVisible();
+    await checkSurface(page, 'app-vinted-overview');
+    await screenshot(page, 'vinted-uebersicht-alle-konten-desktop');
+    await page.setViewportSize({ width: 390, height: 650 });
+    blockedReads.add('publication');
+    blockedReads.add('conversation');
+    try {
+      await openVintedSection(page, 'Postfach', 390);
+      await expect.poll(() => pendingCombinedReads.has('conversation')).toBe(true);
+      await expect.soft(conversations).toHaveCount(2, { timeout: 1800 });
+      await openVintedSection(page, 'Kleiderschrank', 390);
+      await expect.poll(() => pendingCombinedReads.has('publication')).toBe(true);
+      await expect.soft(listings).toHaveCount(2, { timeout: 1800 });
+    } finally {
+      blockedReads.clear();
+      releaseCombinedReads.resolve();
+    }
+    await expect(listings.first()).toContainText('Aktualisierter Vintage-Pullover');
+    await openVintedSection(page, 'Übersicht', 390);
+    await view.click();
+    await page.getByRole('option', { name: 'Testkonto A', exact: true }).click();
+    await expect(totals).toHaveText(['1', '1', '1']);
+    await expect(overview.locator('[data-overview-account]')).toHaveCount(0);
+    expect(combinedReads).toEqual(new Set(['publication', 'conversation', 'sale']));
+  });
+});
+
+for (const [width, theme, hasTouch] of [
+  [1440, 'light', false],
+  [390, 'dark', true],
+] as const) {
+  test.describe(`Versandscheine bei ${width}px ${theme}`, () => {
+    test.use({ viewport: { width, height: 900 }, hasTouch, colorScheme: theme });
+
+    test('verlinkt aus Chat und Verkäufen zum passenden QR-Code @marketplace-preview', async ({
+      page,
+    }) => {
+      await mockMarketplace(page, false, false, false, false, []);
+      await page.addInitScript((theme) => localStorage.setItem('flipbase_theme', theme), theme);
+      const sale = {
+        id: '25000000-0000-4000-8000-000000000061',
+        title: 'Verkaufter Schal',
+        saleState: 'sold',
+        shipmentId: '201',
+        shippingLabelAction: 'available',
+        shippingDeadline: '24 Nov. 20:18',
+        itemIds: ['123'],
+        conversationId,
+      };
+      await page.route('**/rest/v1/rpc/marketplace_read_snapshot', async (route) => {
+        const scope = {
+          workspaceId,
+          connectionId: String(route.request().postDataJSON()['p_connection_id']),
+        };
+        const empty = { items: [], total: 0, nextCursor: null };
+        await route.fulfill({
+          json: {
+            ...scope,
+            profile: null,
+            publications: empty,
+            conversations: {
+              ...empty,
+              total: 1,
+              items: [{ ...scope, id: conversationId, title: 'Verkaufter Schal' }],
+            },
+            sales: {
+              ...empty,
+              total: 2,
+              items: [
+                { ...scope, ...sale },
+                {
+                  ...scope,
+                  ...sale,
+                  id: '25000000-0000-4000-8000-000000000062',
+                  title: 'Verkauftes Hemd',
+                  shipmentId: '203',
+                  shippingLabelAction: null,
+                  shippingDeadline: null,
+                },
+              ],
+            },
+            activity: empty,
+          },
+        });
+      });
+      const storedLabels = [
+        {
+          id: 22,
+          workspace_id: workspaceId,
+          connection_id: accountIds[1],
+          external_transaction_id: '102',
+          external_shipment_id: '202',
+          title: 'Andere Bestellung',
+          carrier_name: 'DPD Classic',
+          label_type: 'printable',
+          storage_path: 'other.pdf',
+          mime_type: 'application/pdf',
+          fetched_at: '2026-11-18T16:00:00Z',
+        },
+        {
+          id: 21,
+          workspace_id: workspaceId,
+          connection_id: accountIds[0],
+          external_transaction_id: '101',
+          external_shipment_id: '201',
+          title: sale.title,
+          carrier_name: 'DHL',
+          storage_path: 'shipping.png',
+          mime_type: 'image/png',
+          fetched_at: '2026-11-18T15:00:00Z',
+        },
+      ];
+      await page.route('**/rest/v1/marketplace_shipping_labels?*', async (route) => {
+        const params = new URL(route.request().url()).searchParams;
+        expect(params.get('workspace_id')).toBe('eq.' + workspaceId);
+        const account = params.get('connection_id');
+        await route.fulfill({
+          json: storedLabels.filter((label) => !account || account === 'eq.' + label.connection_id),
+        });
+      });
+      const photo = 'https://images.example.test/versand-schal.svg';
+      await page.route(photo, (route) =>
+        route.fulfill({
+          contentType: 'image/svg+xml',
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="48"><rect width="24" height="48" fill="#935653"/></svg>',
+        }),
+      );
+      await page.route('**/rest/v1/marketplace_account_entries?*', async (route) => {
+        const params = new URL(route.request().url()).searchParams;
+        if (params.get('select') !== 'connection_id,external_id,image_url:body->>imageUrl')
+          return route.fallback();
+        expect(params.get('workspace_id')).toBe('eq.' + workspaceId);
+        await route.fulfill({
+          json: [{ connection_id: accountIds[0], external_id: '101', image_url: photo }],
+        });
+      });
+      await page.goto(
+        `/marketplaces/vinted/messages?connectionId=${accountIds[0]}&conversationId=${conversationId}`,
+      );
+      const jump = page.getByRole('link', { name: 'Zum Versandschein' });
+      await expect(jump).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Versandschein abholen' })).toHaveCount(0);
+      await (hasTouch ? jump.tap() : jump.click());
+      await expect(page).toHaveURL(/shipping-labels\?labelId=21$/);
+      const target = page.getByRole('row', { name: /Verkaufter Schal/ });
+      await expect(target).toHaveAttribute('aria-current', 'true');
+      await expect(target).toBeFocused();
+      const openQr = target.getByRole('button', { name: 'QR-Code öffnen' });
+      await expect(openQr).toBeVisible();
+      await expect(target.getByRole('button', { name: 'QR-Code herunterladen' })).toBeAttached();
+      const other = page.getByRole('row', { name: /Andere Bestellung/ });
+      const accountView = page.getByRole('combobox', { name: 'Vinted-Konto auswählen' });
+      await expect(accountView).toHaveText('Testkonto A');
+      await expect(other).toHaveCount(0);
+      await expect(target).toContainText('Testkonto A');
+      const thumbnail = target.locator('img');
+      await expect(thumbnail).toHaveAttribute('src', photo);
+      await expect(thumbnail).toHaveCSS('object-fit', 'cover');
+      await expect
+        .poll(() => thumbnail.evaluate((image) => (image as HTMLImageElement).naturalWidth))
+        .toBe(24);
+      const markedColor = () => target.evaluate((row) => getComputedStyle(row).backgroundColor);
+      const brandColor = /^rgba?\(252, 198, 1, /;
+      await expect.poll(markedColor).toMatch(brandColor);
+      await expect(target).toHaveCSS('box-shadow', 'none');
+      await expect(target).toHaveCSS('outline-style', 'none');
+      await checkSurface(page, 'app-vinted-shipping-labels');
+      await expect(target).not.toHaveAttribute('aria-current', 'true');
+      await expect.poll(markedColor).not.toMatch(brandColor);
+      await expect(target).toBeFocused();
+
+      await accountView.click();
+      await page.getByRole('option', { name: 'Alle Konten', exact: true }).click();
+      await expect(other).toContainText('Testkonto B');
+      await expect(other).not.toHaveAttribute('aria-current', 'true');
+      await expect(other.locator('[data-product-placeholder]')).toBeVisible();
+      const openPdf = other.getByRole('button', { name: 'Druck-PDF öffnen' });
+      await expect(openPdf).toBeVisible();
+      const buttonWidth = (button: HTMLElement) => button.getBoundingClientRect().width;
+      expect(await openQr.evaluate(buttonWidth)).toBe(await openPdf.evaluate(buttonWidth));
+      await accountView.click();
+      await page.getByRole('option', { name: 'Testkonto A', exact: true }).click();
+      await expect(other).toHaveCount(0);
+
+      await openVintedSection(page, 'Verkäufe', width);
+      if (hasTouch) await page.setViewportSize({ width: 320, height: 900 });
+      const card = page.locator('article').filter({
+        has: page.getByRole('heading', { name: sale.title, exact: true }),
+      });
+      const footer = card.locator('[data-sale-footer]');
+      const controls = footer.getByRole('link');
+      await expect(controls).toHaveCount(3);
+      expect(
+        await controls.evaluateAll((links) => links.map((link) => link.getAttribute('aria-label'))),
+      ).toEqual([
+        'Zum Versandschein',
+        'Verkaufter Schal neu einstellen',
+        'Chat zu Verkaufter Schal öffnen',
+      ]);
+      await expect(jump).toHaveCSS('background-color', /^rgb\(252, 198, 1\)$/);
+      const centers = await controls.evaluateAll((links) =>
+        links.map((link) => {
+          const { top, height } = link.getBoundingClientRect();
+          return Math.round(top + height / 2);
+        }),
+      );
+      expect(new Set(centers).size).toBe(1);
+      const footerWithoutLabel = page
+        .locator('article')
+        .filter({
+          has: page.getByRole('heading', { name: 'Verkauftes Hemd', exact: true }),
+        })
+        .locator('[data-sale-footer]');
+      expect((await footer.boundingBox())!.height).toBe(
+        (await footerWithoutLabel.boundingBox())!.height,
+      );
+      await expect(jump).toHaveAttribute('href', /shipping-labels\?labelId=21$/);
+      await expect(page.getByRole('button', { name: 'Versandschein abholen' })).toHaveCount(0);
+      await (hasTouch ? jump.tap() : jump.click());
+      await expect(target).toHaveAttribute('aria-current', 'true');
+    });
+  });
 }

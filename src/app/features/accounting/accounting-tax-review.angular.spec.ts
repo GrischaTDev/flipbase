@@ -1,18 +1,18 @@
+import { TaxPeriodSummaryComponent } from './components/tax-period-summary/tax-period-summary.component';
 import '@angular/compiler';
 import { registerLocaleData } from '@angular/common';
 import localeDe from '@angular/common/locales/de';
 import { signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { glob, readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountingComponent } from './accounting.component';
 import { TaxCalculationResult } from '../../core/models/flipbase.models';
-import { TaxEngineService } from '../../core/services/tax-engine.service';
-import { TaxAdvisorService } from '../../core/services/tax-advisor.service';
+import { TaxEngineService } from './services/tax-engine.service';
+import { TaxAdvisorService } from './services/tax-advisor.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { PurchaseService } from '../../core/services/purchase.service';
 import { SalesService } from '../../core/services/sales.service';
-import { BankReconciliationService } from '../../core/services/bank-reconciliation.service';
+import { BankReconciliationService } from './services/bank-reconciliation.service';
 import { TablePreferencesService } from '../../core/services/table-preferences.service';
 import { ACCOUNTING_TABLE_CONFIG } from '../../core/config/table-defaults.config';
 import type { BankTransaction } from '../../core/models/bank-reconciliation.models';
@@ -26,6 +26,7 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
 import { DataTableComponent } from '../../shared/components/data-table/data-table.component';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { TableActionButtonComponent } from '../../shared/components/table-action-button/table-action-button.component';
+import { readTestComponentResource } from '../../../test-support/test-component-resources';
 
 interface InputMetadata {
   inputs: Record<string, unknown>;
@@ -47,12 +48,8 @@ function registerInputs(component: unknown, names: string[]) {
 
 beforeAll(async () => {
   registerLocaleData(localeDe);
-  await ɵresolveComponentResources(async (url) => {
-    const matches = [];
-    for await (const path of glob(`src/app/**/${url.replace(/^\.\//, '')}`)) matches.push(path);
-    if (matches.length !== 1) throw new Error(`Uneindeutige Ressource: ${url}`);
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
+  registerInputs(TaxPeriodSummaryComponent, ['summary', 'salesCount', 'reviewCount']);
   registerInputs(PageHeaderComponent, ['title', 'subtitle', 'icon']);
   registerInputs(CardComponent, ['padding', 'rounded', 'variant']);
   registerInputs(DataTableComponent, [
@@ -151,10 +148,12 @@ const complete: TaxCalculationResult = {
 describe('Steuerjournal – ungeklärte Kosten', () => {
   const results = signal<TaxCalculationResult[]>([]);
   const transactions = signal<BankTransaction[]>([]);
+  const role = signal<string | null>('owner');
   beforeEach(() => {
     TestBed.resetTestingModule();
     results.set([]);
     transactions.set([]);
+    role.set('owner');
     TestBed.configureTestingModule({
       imports: [AccountingComponent],
       providers: [
@@ -185,7 +184,7 @@ describe('Steuerjournal – ungeklärte Kosten', () => {
         },
         {
           provide: WorkspaceService,
-          useValue: { currentWorkspace: signal({ id: 'w', name: 'Test' }) },
+          useValue: { currentWorkspace: signal({ id: 'w', name: 'Test' }), currentRole: role },
         },
         { provide: PurchaseService, useValue: { purchases: signal([]) } },
         { provide: SalesService, useValue: { sales: signal([]) } },
@@ -252,6 +251,7 @@ describe('Steuerjournal – ungeklärte Kosten', () => {
     );
     expect(actions).toHaveLength(3);
     expect(actions.every((button) => button.disabled)).toBe(true);
+    expect(element.querySelectorAll('[data-finance-value]')).toHaveLength(4);
     expect(
       Array.from(element.querySelectorAll('[data-finance-value]'))
         .slice(1)
@@ -334,6 +334,47 @@ describe('Steuerjournal – ungeklärte Kosten', () => {
     expect(amounts[2]?.className).toContain('text-fb-text-primary');
     expect(amounts[2]?.className).not.toMatch(/text-fb-finance-(positive|negative)/);
   });
+  it('zeigt dem Steuerberater Bankumsätze ohne Import-, Buchungs- und Versandknöpfe', () => {
+    transactions.set([
+      {
+        id: 'bank-1',
+        bookingDate: '2026-08-20',
+        counterpartyName: 'Testkonto',
+        purpose: 'Testbuchung',
+        amount: 5,
+        currency: 'EUR',
+        status: 'pending' as const,
+      },
+    ]);
+    const labels = (fixture: { nativeElement: HTMLElement }) =>
+      [...fixture.nativeElement.querySelectorAll('button')].map(
+        (button) => button.getAttribute('aria-label') ?? button.textContent?.trim() ?? '',
+      );
+
+    const owner = TestBed.createComponent(AccountingComponent);
+    owner.componentInstance.activeTab.set('bank_reconciliation');
+    owner.detectChanges();
+    expect(labels(owner)).toEqual(
+      expect.arrayContaining(['Datei auswählen', 'Transaktion zuweisen', 'Transaktion ignorieren']),
+    );
+
+    role.set('accountant');
+    const accountant = TestBed.createComponent(AccountingComponent);
+    accountant.detectChanges();
+    expect(labels(accountant).join('|')).not.toContain('Berichtspaket vorbereiten');
+    accountant.componentInstance.activeTab.set('bank_reconciliation');
+    accountant.detectChanges();
+    const shown = labels(accountant).join('|');
+    expect(accountant.nativeElement.textContent).toContain('Testbuchung');
+    for (const hidden of [
+      'Datei auswählen',
+      'Kontoauszug zurücksetzen',
+      'Transaktion zuweisen',
+      'Transaktion ignorieren',
+    ])
+      expect(shown).not.toContain(hidden);
+  });
+
   it('vertraut Datensätzen ohne Berechnungsstatus nicht', () => {
     const legacyResult = { ...complete };
     Reflect.deleteProperty(legacyResult, 'calculation_status');

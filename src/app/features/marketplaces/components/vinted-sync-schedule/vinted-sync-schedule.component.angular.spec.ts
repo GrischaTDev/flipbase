@@ -1,4 +1,3 @@
-import { VintedCloudMessageSettingsComponent } from '../vinted-cloud-message-settings/vinted-cloud-message-settings.component';
 import { VintedMessagingApiService } from '../../services/vinted-messaging-api.service';
 import type { AccountScope } from '../../models/marketplace.models';
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
@@ -43,6 +42,7 @@ const schedule = {
 let restore: (() => void) | undefined;
 const messageApi = {
   readPermission: vi.fn(),
+  approveCloud: vi.fn(),
   revokeCloud: vi.fn(),
 };
 let api: {
@@ -52,10 +52,6 @@ let api: {
 };
 beforeAll(async () => {
   restore = await prepareMarketplaceRendering([
-    {
-      type: VintedCloudMessageSettingsComponent,
-      path: 'src/app/features/marketplaces/components/vinted-cloud-message-settings/vinted-cloud-message-settings.component.ts',
-    },
     {
       type: CustomCheckboxComponent,
       path: 'src/app/shared/components/custom-checkbox/custom-checkbox.component.ts',
@@ -98,6 +94,9 @@ beforeEach(() => {
   messageApi.revokeCloud
     .mockReset()
     .mockResolvedValue({ executionMode: 'cloud', allowed: false, authorizationVersion: 8 });
+  messageApi.approveCloud
+    .mockReset()
+    .mockResolvedValue({ executionMode: 'cloud', allowed: true, authorizationVersion: 1 });
   api = {
     read: vi.fn().mockResolvedValue(schedule),
     set: vi.fn().mockResolvedValue({
@@ -178,42 +177,6 @@ describe('Automatische Aktualisierung je Vinted-Konto', () => {
     expect(messageApi.readPermission).not.toHaveBeenCalled();
     expect(dialog.querySelector('[role="switch"][aria-label="Neue Favoriten"]')).not.toBeNull();
     expect(dialog.querySelector('[role="switch"][aria-label="Neue Nachrichten"]')).not.toBeNull();
-  });
-
-  it('übernimmt eine verspätete Versandfreigabe nach Kontowechsel nicht in das neue Konto', async () => {
-    let finishRead:
-      | ((permission: {
-          executionMode: 'cloud';
-          allowed: boolean;
-          authorizationVersion: number;
-        }) => void)
-      | undefined;
-    messageApi.readPermission.mockReturnValueOnce(
-      new Promise((resolve) => {
-        finishRead = resolve;
-      }),
-    );
-    messageApi.readPermission.mockResolvedValue({
-      executionMode: 'cloud',
-      allowed: false,
-      authorizationVersion: 0,
-    });
-    const fixture = TestBed.createComponent(VintedCloudMessageSettingsComponent);
-    fixture.componentRef.setInput('account', account);
-    fixture.detectChanges();
-    TestBed.tick();
-    fixture.componentRef.setInput('account', {
-      ...account,
-      connectionId: '25000000-0000-4000-8000-000000000022',
-    });
-    fixture.detectChanges();
-    await fixture.whenStable();
-    finishRead?.({ executionMode: 'cloud', allowed: true, authorizationVersion: 7 });
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(fixture.componentInstance.permission()?.allowed).toBe(false);
-    expect(fixture.nativeElement.textContent).not.toContain('Nachrichtenversand deaktivieren');
-    expect(messageApi.revokeCloud).not.toHaveBeenCalled();
   });
 
   it('kündigt bei aktiver Automatik den nächsten Versuch statt einer neuen Anmeldung an', async () => {

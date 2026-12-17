@@ -1,275 +1,192 @@
-@if (error(); as text) {
-  <p role="alert" class="mb-4">
-    {{ text }} <app-button (clicked)="loadWatchlists()">Suchfilter erneut laden</app-button>
-  </p>
-}
-
-<!-- Bei genug Breite stehen die Filter links neben den Funden, sonst darüber. -->
-<div
-  class="grid min-w-0 gap-4 @min-[60rem]:grid-cols-[18rem_minmax(0,1fr)] @min-[60rem]:items-start"
->
-  <aside
-    [attr.aria-label]="
-      searchNumber() === 1 ? 'Feed filtern' : 'Feed filtern, Suche ' + searchNumber()
-    "
-    class="@container flex min-w-0 flex-col gap-2 @min-[60rem]:top-20 [@media(min-height:44rem)]:@min-[60rem]:sticky"
+<div class="@container flex min-h-0 flex-1 flex-col gap-3">
+  <div
+    class="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs text-fb-text-secondary"
   >
-    <app-card data-feed-filters padding="sm" [overflowVisible]="true" rounded="xl">
-      <!-- Schmal (Seitenspalte, kleine Handys) steht „Zurücksetzen“ neben der Checkbox,
-           damit die Felder die volle Breite bekommen. -->
-      <div class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
-        <div
-          class="grid min-w-0 grid-cols-1 items-end gap-3 @max-[20rem]:col-span-2 @min-[20rem]:grid-cols-2 @min-[36rem]:grid-cols-4 @min-[70rem]:grid-cols-8"
-        >
-          <div class="min-w-0 @min-[20rem]:col-span-2">
-            <label [attr.for]="'feed-title-search' + idSuffix()" class="mb-1 block text-sm"
-              >Artikel durchsuchen</label
-            >
-            <app-custom-search-input
-              [id]="'feed-title-search' + idSuffix()"
-              variant="toolbar"
-              size="sm"
-              ariaLabel="Artikel im Titel durchsuchen"
-              placeholder="Stichwort im Titel …"
-              [maxLength]="200"
-              [value]="searchEntry()"
-              (searched)="searchChanged($event)"
-            />
-          </div>
-          <div
-            class="min-w-0 @min-[20rem]:col-span-2 @min-[36rem]:col-span-1 @min-[70rem]:col-span-2"
-          >
-            <label [attr.for]="'feed-watchlist' + idSuffix()" class="mb-1 block text-sm"
-              >Suchfilter</label
-            ><app-custom-select
-              [triggerId]="'feed-watchlist' + idSuffix()"
-              variant="toolbar"
-              placeholder="Alle Suchfilter"
-              ariaLabel="Suchfilter"
-              [options]="options()"
-              [(value)]="selected"
-            />
-          </div>
-          <div class="min-w-0">
-            <label [attr.for]="'feed-brand' + idSuffix()" class="mb-1 block text-sm">Marke</label>
-            <app-custom-select
-              [triggerId]="'feed-brand' + idSuffix()"
-              variant="toolbar"
-              placeholder="Alle Marken"
-              ariaLabel="Nach Marke filtern"
-              [options]="brandOptions()"
-              [(value)]="selectedBrand"
-            />
-          </div>
-          <div class="min-w-0">
-            <label [attr.for]="'feed-size' + idSuffix()" class="mb-1 block text-sm">Größe</label
-            ><app-custom-select
-              [triggerId]="'feed-size' + idSuffix()"
-              variant="toolbar"
-              placeholder="Alle Größen"
-              ariaLabel="Größe filtern"
-              [options]="sizeOptions"
-              [(value)]="selectedSize"
-            />
-          </div>
-          <div class="min-w-0">
-            <label [attr.for]="'feed-min-price' + idSuffix()" class="mb-1 block text-sm"
-              >Min. Preis</label
-            >
-            <app-number-input
-              [id]="'feed-min-price' + idSuffix()"
-              ariaLabel="Mindestpreis in Euro"
-              [ariaDescribedby]="priceError() ? 'feed-price-error' + idSuffix() : ''"
-              [ariaInvalid]="!!priceError()"
-              [showStepper]="false"
-              [min]="0"
-              [step]="0.01"
-              unit="€"
-              [(value)]="minPrice"
-            />
-          </div>
-          <div class="min-w-0">
-            <label [attr.for]="'feed-max-price' + idSuffix()" class="mb-1 block text-sm"
-              >Max. Preis</label
-            >
-            <app-number-input
-              [id]="'feed-max-price' + idSuffix()"
-              ariaLabel="Höchstpreis in Euro"
-              [ariaDescribedby]="priceError() ? 'feed-price-error' + idSuffix() : ''"
-              [ariaInvalid]="!!priceError()"
-              [showStepper]="false"
-              [min]="0"
-              [step]="0.01"
-              unit="€"
-              [(value)]="maxPrice"
-            />
-          </div>
-        </div>
-        <div
-          class="ml-auto flex shrink-0 self-end border-l border-fb-line pl-2 @max-[20rem]:col-start-2 @max-[20rem]:row-start-2 @max-[20rem]:self-center @max-[20rem]:border-l-0 @max-[20rem]:pl-0"
-          [class.invisible]="!filtersActive()"
-        >
-          <app-button
-            data-feed-filter-reset
-            variant="ghost"
-            size="lg"
-            [icon]="resetIcon"
-            [iconOnly]="true"
-            [disabled]="!filtersActive()"
-            ariaLabel="Filter zurücksetzen"
-            title="Filter zurücksetzen"
-            (clicked)="resetFilters()"
-          />
-        </div>
-        <div
-          data-feed-slow-mode
-          class="col-span-2 min-w-0 self-center @max-[20rem]:col-span-1 @max-[20rem]:row-start-2"
-        >
-          <app-custom-checkbox
-            label="Langsamer Modus"
-            ariaLabel="Langsamer Modus: neue Funde einzeln einschieben"
-            [checked]="slowMode()"
-            (checkedChange)="slowModeChanged($event)"
-          />
-          <p class="mt-1 text-xs text-fb-text-secondary">
-            Neue Funde rücken einzeln von links nach, damit keiner untergeht.
-          </p>
-        </div>
-      </div>
-    </app-card>
-    @if (priceError(); as text) {
-      <p [id]="'feed-price-error' + idSuffix()" role="alert" class="text-sm text-fb-critical">
-        {{ text }}
-      </p>
-    }
-    @if (brandError(); as text) {
-      <p role="alert">{{ text }} <app-button (clicked)="loadBrands()">Erneut laden</app-button></p>
-    }
-    @if (canAddSearch() || removable()) {
-      <div data-feed-search-actions class="flex flex-col gap-2">
-        @if (canAddSearch()) {
-          <app-button
-            data-feed-add-search
-            [icon]="addIcon"
-            [fullWidth]="true"
-            (clicked)="addSearch.emit()"
-            >Weitere Suche hinzufügen</app-button
-          >
-        }
-        @if (removable()) {
-          <app-button
-            data-feed-remove-search
-            variant="ghost"
-            [icon]="removeIcon"
-            [fullWidth]="true"
-            [ariaLabel]="'Suche ' + searchNumber() + ' entfernen'"
-            (clicked)="remove.emit()"
-            >Suche entfernen</app-button
-          >
-        }
-      </div>
-    }
-  </aside>
-
-  <div class="@container flex min-w-0 flex-col gap-4">
-    @if (favorites.error(); as message) {
-      <p role="alert" class="text-sm text-fb-critical">
-        {{ message }}
-        <app-button (clicked)="favorites.refresh()">Favoriten erneut laden</app-button>
-      </p>
-    }
-    @if (state.error(); as text) {
-      <p role="alert">
-        {{ text }} <app-button (clicked)="state.refresh()">Erneut laden</app-button>
-      </p>
-    }
-    @if (state.loaded()) {
-      @if (!state.covered()) {
-        <app-card variant="subtle"
-          ><p class="text-sm">
-            Für diesen Bereich sammelt der Monitor noch nicht. Die Administration muss einen
-            passenden Sammelauftrag aktivieren.
-          </p></app-card
-        >
-      } @else if (stale()) {
-        <app-card variant="subtle"
-          ><p class="text-sm">
-            Der Bot meldet sich zurzeit nicht aktuell. Gespeicherte Artikel bleiben sichtbar; neue
-            Funde können fehlen.
-          </p></app-card
-        >
-      }
-      @if (state.newCount() > 0) {
-        <app-card variant="subtle"
-          ><div class="flex flex-wrap items-center justify-between gap-3">
-            <p role="status">
-              {{ state.newCount() }}{{ state.newCount() === 60 ? '+' : '' }} neue Artikel warten.
-            </p>
-            <app-button (clicked)="state.resume()">Neue Funde anzeigen</app-button>
-          </div></app-card
-        >
-      }
-      @if (feedItems().length === 0) {
-        <app-card
-          ><h2 class="text-base font-semibold">
-            @if (filtersActive()) {
-              Keine Artikel für diese Filter gefunden
-            } @else {
-              Noch keine passenden Artikel
-            }
-          </h2>
-          <p class="mt-2 text-sm text-fb-text-secondary">
-            @if (filtersActive()) {
-              Passe Suchwort, Marke, Größe oder Preis an. Der Feed durchsucht die gespeicherten
-              Funde der letzten 3 Tage.
-            } @else {
-              Hier erscheinen passende Funde, sobald der Bot Artikel gesammelt hat. Du kannst auch
-              einen anderen Suchfilter oder eine andere Marke wählen.
-            }
-          </p></app-card
+    <div class="flex min-w-0 flex-wrap items-center gap-2">
+      @if (state.error(); as message) {
+        <span role="alert" class="text-fb-text-danger">{{ message }}</span>
+        <app-button size="slim" variant="secondary" (clicked)="state.refresh()"
+          >Erneut laden</app-button
         >
       } @else {
-        <section [attr.aria-labelledby]="'feed-finds-title' + idSuffix()" (focusin)="state.pause()">
-          <h2 [id]="'feed-finds-title' + idSuffix()" class="sr-only">
-            Artikel im Vinted Feed{{ searchNumber() === 1 ? '' : ', Suche ' + searchNumber() }}
-          </h2>
-          <div [id]="'feed-finds-grid' + idSuffix()" class="grid gap-4" [class]="gridColumns()">
-            @for (item of feedItems(); track item.id) {
-              <app-deal-card
-                class="motion-safe:transition motion-safe:starting:opacity-0"
-                [class]="cardMotion()"
-                [item]="item"
-                [allowAiSearch]="operator.operator()"
-                (aiSearch)="selectedAnalysis.set($event)"
-                (inspect)="selectedDeal.set($event)"
-              />
+        <span role="status" class="inline-flex items-center gap-1.5">
+          @if (!state.loaded()) {
+            Artikel werden geladen …
+          } @else if (stale()) {
+            <span class="text-fb-warning dark:text-fb-warning"
+              >Aktualisierung verzögert sich …</span
+            >
+          } @else if (!state.covered()) {
+            <span class="text-fb-warning dark:text-fb-warning"
+              >Feed startet – erste Artikel erscheinen in wenigen Sekunden …</span
+            >
+          } @else {
+            Live
+            @if (checkedAgeLabel(); as age) {
+              <span>· geprüft {{ age }}</span>
+            }
+          }
+        </span>
+      }
+      @if (state.loaded()) {
+        <span class="tabular-nums text-fb-text-muted">
+          @if (hasLiveFilters() && feedItems().length !== recentItems().length) {
+            {{ feedItems().length }} von {{ recentItems().length }} Artikeln
+          } @else {
+            {{ feedItems().length }} Artikel
+          }
+        </span>
+      }
+    </div>
+
+    <div class="flex items-center gap-2">
+      @if (compact()) {
+        <app-button
+          variant="secondary"
+          size="slim"
+          [icon]="icons.filter"
+          [ariaExpanded]="compactFiltersOpen()"
+          (clicked)="compactFiltersOpen.set(!compactFiltersOpen())"
+        >
+          Filtern
+          @if (hasLiveFilters()) {
+            <span
+              class="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-fb-primary align-middle"
+              aria-hidden="true"
+            ></span>
+          }
+        </app-button>
+      }
+      @if (hasLiveFilters()) {
+        <app-button variant="ghost" size="slim" [icon]="icons.reset" (clicked)="resetLiveFilters()">
+          Zurücksetzen
+        </app-button>
+      }
+    </div>
+  </div>
+
+  @if (favorites.error(); as message) {
+    <div class="flex flex-wrap items-center gap-2 text-xs">
+      <span role="alert" class="text-fb-text-danger">{{ message }}</span>
+      <app-button size="slim" variant="secondary" (clicked)="favorites.refresh()"
+        >Favoriten erneut laden</app-button
+      >
+    </div>
+  }
+
+  @if (showFilterPanel()) {
+    <section
+      aria-label="Live-Filter für diesen Feed"
+      class="flex shrink-0 flex-wrap items-end gap-x-3 gap-y-2.5 rounded-lg border border-fb-border bg-fb-surface/80 p-3"
+    >
+      <app-form-field
+        class="min-w-40 flex-1"
+        [controlId]="'live-query-' + feed().id"
+        label="Im Feed suchen"
+      >
+        <app-custom-search-input
+          [id]="'live-query-' + feed().id"
+          ariaLabel="Im Feed suchen"
+          placeholder="Titel oder Marke …"
+          [value]="liveQuery()"
+          (valueChange)="setLiveQuery($event)"
+        />
+      </app-form-field>
+
+      <div class="flex items-end gap-2">
+        <app-number-input
+          class="block w-24"
+          label="Min €"
+          [min]="priceBounds().min"
+          [max]="priceBounds().max"
+          [value]="liveMinPrice()"
+          [placeholder]="feed().price_from !== null ? '' + feed().price_from : '0'"
+          (valueChange)="setLiveMinPrice($event)"
+        />
+        <app-number-input
+          class="block w-24"
+          label="Max €"
+          [min]="priceBounds().min"
+          [max]="priceBounds().max"
+          [value]="liveMaxPrice()"
+          [placeholder]="feed().price_to !== null ? '' + feed().price_to : '∞'"
+          (valueChange)="setLiveMaxPrice($event)"
+        />
+      </div>
+
+      @if (showSizeFilter()) {
+        <div class="flex min-w-0 flex-col gap-1">
+          <span class="text-xs font-medium text-fb-text-secondary">Größen</span>
+          <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Größen filtern">
+            @for (size of sizeChoices(); track size.value) {
+              @let selected = liveSizes().includes(size.value);
+              <button
+                data-shared-ui-exception="filter-chip"
+                type="button"
+                [attr.aria-pressed]="selected"
+                (click)="toggleLiveSize(size.value)"
+                class="h-8 min-w-8 cursor-pointer rounded-md border px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary"
+                [class]="
+                  selected
+                    ? 'border-fb-primary bg-fb-primary/15 text-fb-text-primary'
+                    : 'border-fb-border bg-fb-bg text-fb-text-secondary hover:bg-fb-surface-hover hover:text-fb-text-primary'
+                "
+              >
+                {{ size.label }}
+              </button>
             }
           </div>
-        </section>
-        @if (state.hasMore()) {
-          <div class="flex justify-center">
-            <app-button [loading]="state.loading()" (clicked)="state.refresh(true)"
-              >Ältere Artikel laden</app-button
+        </div>
+      }
+
+      @if (priceBoundHint(); as hint) {
+        <p role="status" class="w-full text-xs text-fb-warning dark:text-fb-warning">{{ hint }}</p>
+      }
+    </section>
+  }
+
+  <section
+    [attr.aria-labelledby]="'feed-finds-' + feed().id"
+    class="relative min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1"
+  >
+    <h2 [id]="'feed-finds-' + feed().id" class="sr-only">Artikel im Vinted Feed</h2>
+    @if (feedItems().length) {
+      <div class="grid gap-3" [class]="gridColumns()">
+        @for (item of feedItems(); track item.id) {
+          <app-deal-card
+            class="motion-safe:transition motion-safe:duration-200 motion-safe:starting:-translate-x-3 motion-safe:starting:opacity-0"
+            [item]="item"
+            (inspect)="selectedDeal.set($event)"
+          />
+        }
+      </div>
+    } @else if (state.loaded()) {
+      <app-card>
+        @if (hasLiveFilters() && recentItems().length > 0) {
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-sm text-fb-text-secondary">
+              Keine Artikel passen zum aktuellen Live-Filter.
+            </p>
+            <app-button size="slim" variant="secondary" (clicked)="resetLiveFilters()"
+              >Live-Filter zurücksetzen</app-button
             >
           </div>
+        } @else if (!state.covered()) {
+          <h3 class="text-sm font-semibold text-fb-text-primary">Feed wird gestartet …</h3>
+          <p class="mt-1 text-xs text-fb-text-secondary">
+            Die Quelle führt gerade den ersten Abgleich aus. Neue passende Artikel erscheinen in
+            wenigen Sekunden automatisch.
+          </p>
+        } @else {
+          <h3 class="text-sm font-semibold text-fb-text-primary">Noch keine passenden Artikel</h3>
+          <p class="mt-1 text-xs text-fb-text-secondary">
+            Der Feed läuft live und zeigt neue Treffer automatisch an.
+          </p>
         }
-      }
-    } @else if (state.loading()) {
-      <p role="status">Artikel werden geladen …</p>
+      </app-card>
     }
-  </div>
+  </section>
 </div>
 @if (selectedDeal(); as deal) {
   <app-deal-detail-modal [item]="deal" (closed)="selectedDeal.set(null)" />
-}
-@if (operator.operator()) {
-  @if (workspace(); as currentWorkspace) {
-    @if (selectedAnalysis(); as item) {
-      <app-vinted-ai-search-modal
-        [item]="item"
-        [workspaceId]="currentWorkspace.id"
-        (closed)="selectedAnalysis.set(null)"
-      />
-    }
-  }
 }

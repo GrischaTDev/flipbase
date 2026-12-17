@@ -1,7 +1,7 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { AuthService } from '../../../core/services/auth.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
-import type { AccountScope } from '../models/marketplace.models';
+import { ToastService } from '../../../shared/components/toast/toast.service';
 import type { MarketplaceEntry } from '../models/marketplace-read.models';
 import {
   parseVintedShippingLabelRow,
@@ -12,14 +12,20 @@ import {
 import { MarketplaceBrowserTestApiService } from './marketplace-browser-test-api.service';
 
 const signedUrlSeconds = 120;
+const workspacePageSize = 100;
+interface ShippingLabelScope {
+  workspaceId: string;
+  connectionId?: string;
+}
 
-/** Versandscheine des gewählten Vinted-Kontos: Liste, Anfordern und Öffnen der privaten Kopie. */
+/** Gespeicherte Vinted-Versandscheine im Workspace oder in einem einzelnen Konto. */
 @Injectable({ providedIn: 'root' })
 export class VintedShippingLabelStore {
   private readonly client = inject(SupabaseService).client;
   private readonly auth = inject(AuthService);
   private readonly api = inject(MarketplaceBrowserTestApiService);
-  private readonly scope = signal<AccountScope | null>(null);
+  private readonly toast = inject(ToastService);
+  private readonly scope = signal<ShippingLabelScope | null>(null);
   private revision = 0;
 
   readonly labels = signal<readonly VintedShippingLabel[]>([]);
@@ -27,43 +33,46 @@ export class VintedShippingLabelStore {
   readonly loadError = signal<string | null>(null);
   /** Verkäufe (Eintrags-ID), deren Versandschein gerade angefordert wird. */
   readonly requesting = signal<ReadonlySet<string>>(new Set());
-  /** Letzte Meldung je Verkauf (Eintrags-ID), etwa ein Fehler oder „wird erstellt“. */
-  readonly notices = signal<ReadonlyMap<string, string>>(new Map());
-  readonly byTransaction = computed(
-    () => new Map(this.labels().map((label) => [label.transactionId, label])),
-  );
-
-  /** Lädt nur, wenn noch kein Stand für dieses Konto vorliegt oder gerade geladen wird. */
-  ensureLoaded(scope: AccountScope): void {
-    const current = this.scope();
-    if (current?.workspaceId === scope.workspaceId && current.connectionId === scope.connectionId)
-      return;
-    void this.load(scope);
+  findForSale(sale: MarketplaceEntry): VintedShippingLabel | null {
+    // Die Verkaufsliste liefert die Versandnummer. Einzelabrufe kennen auch die Transaktion.
+    const { shipmentId, externalId: transactionId } = sale;
+    if (!shipmentId && !transactionId) return null;
+    const matches = this.labels().filter(
+      (label) =>
+        label.workspaceId === sale.workspaceId &&
+        label.connectionId === sale.connectionId &&
+        (!transactionId || label.transactionId === transactionId) &&
+        (!shipmentId || label.shipmentId === shipmentId),
+    );
+    return matches.length === 1 ? (matches[0] ?? null) : null;
   }
 
-  async load(scope: AccountScope): Promise<void> {
+  async load(scope: ShippingLabelScope): Promise<void> {
     const revision = ++this.revision;
     this.scope.set(scope);
     this.loading.set(true);
     this.loadError.set(null);
     try {
-      const { data, error } = await this.client
-        .from('marketplace_shipping_labels')
-        .select(
-          'id,workspace_id,connection_id,external_transaction_id,external_conversation_id,title,carrier_name,label_type,storage_path,mime_type,requested_by_flipbase,fetched_at',
-        )
-        .eq('workspace_id', scope.workspaceId)
-        .eq('connection_id', scope.connectionId)
-        .order('fetched_at', { ascending: false })
-        .limit(200);
-      if (revision !== this.revision) return;
-      if (error) throw error;
-      this.labels.set(
-        (data ?? []).flatMap((row: unknown) => {
+      const labels: VintedShippingLabel[] = [];
+      let beforeId: number | null = null;
+      do {
+        const { data, error } = await this.readPage(scope, beforeId);
+        if (revision !== this.revision) return;
+        if (error) throw error;
+        const page = (data ?? []).flatMap((row) => {
           const label = parseVintedShippingLabelRow(row);
           return label ? [label] : [];
-        }),
-      );
+        });
+        labels.push(
+          ...(scope.connectionId ? page : await this.withSalePhotos(scope.workspaceId, page)),
+        );
+        if (revision !== this.revision) return;
+        beforeId =
+          !scope.connectionId && data?.length === workspacePageSize
+            ? (data.at(-1)?.id ?? null)
+            : null;
+      } while (beforeId !== null);
+      this.labels.set(labels.sort((a, b) => Date.parse(b.fetchedAt) - Date.parse(a.fetchedAt)));
     } catch {
       if (revision === this.revision) {
         this.labels.set([]);
@@ -74,29 +83,65 @@ export class VintedShippingLabelStore {
     }
   }
 
+  private async readPage(scope: ShippingLabelScope, beforeId: number | null) {
+    const query = this.client
+      .from('marketplace_shipping_labels')
+      .select(
+        'id,workspace_id,connection_id,external_transaction_id,external_shipment_id,external_conversation_id,title,carrier_name,label_type,storage_path,mime_type,requested_by_flipbase,fetched_at',
+      )
+      .eq('workspace_id', scope.workspaceId);
+    if (scope.connectionId)
+      return query
+        .eq('connection_id', scope.connectionId)
+        .order('fetched_at', { ascending: false })
+        .limit(200);
+    return (beforeId === null ? query : query.lt('id', beforeId))
+      .order('id', { ascending: false })
+      .limit(workspacePageSize);
+  }
+
+  private async withSalePhotos(
+    workspaceId: string,
+    labels: readonly VintedShippingLabel[],
+  ): Promise<readonly VintedShippingLabel[]> {
+    if (!labels.length) return labels;
+    const { data, error } = await this.client
+      .from('marketplace_account_entries')
+      .select('connection_id,external_id,image_url:body->>imageUrl')
+      .eq('workspace_id', workspaceId)
+      .eq('kind', 'sale')
+      .in('external_id', [...new Set(labels.map((label) => label.transactionId))]);
+    if (error || !data) return labels;
+    const photos = new Map(
+      data.map((sale) => [`${sale.connection_id}/${sale.external_id}`, sale.image_url]),
+    );
+    return labels.map((label) => {
+      const imageUrl = photos.get(`${label.connectionId}/${label.transactionId}`);
+      return typeof imageUrl === 'string' && imageUrl ? { ...label, imageUrl } : label;
+    });
+  }
+
   /** Fordert den Versandschein an (oder holt den vorhandenen) und lädt danach die Liste neu. */
   async request(sale: MarketplaceEntry): Promise<void> {
     if (this.requesting().has(sale.id)) return;
     const scope = { workspaceId: sale.workspaceId, connectionId: sale.connectionId };
     this.requesting.update((ids) => new Set(ids).add(sale.id));
-    this.setNotice(sale.id, null);
     try {
       const token = this.auth.session()?.access_token;
       if (!token) throw new Error('Bitte melde Dich erneut an.');
       const result = await this.api.requestShippingLabel(scope, sale.id, token);
       if (result.outcome === 'failed')
-        this.setNotice(sale.id, vintedShippingLabelErrorMessage(result.errorCode));
+        this.toast.error(vintedShippingLabelErrorMessage(result.errorCode));
       else if (result.outcome === 'pending')
-        this.setNotice(
-          sale.id,
-          'Vinted erstellt den Versandschein noch. Hol ihn gleich noch einmal ab.',
-        );
+        this.toast.info('Vinted erstellt den Versandschein noch. Hol ihn gleich noch einmal ab.');
       const current = this.scope();
-      if (current?.workspaceId === scope.workspaceId && current.connectionId === scope.connectionId)
-        await this.load(scope);
+      if (
+        current?.workspaceId === scope.workspaceId &&
+        (!current.connectionId || current.connectionId === scope.connectionId)
+      )
+        await this.load(current);
     } catch (error) {
-      this.setNotice(
-        sale.id,
+      this.toast.error(
         error instanceof Error && error.message
           ? error.message
           : 'Der Versandschein konnte nicht abgerufen werden.',
@@ -146,14 +191,5 @@ export class VintedShippingLabelStore {
     if (error || !data?.signedUrl)
       throw new Error('Der Versandschein konnte nicht geöffnet werden.');
     return data.signedUrl;
-  }
-
-  private setNotice(saleId: string, message: string | null): void {
-    this.notices.update((notices) => {
-      const next = new Map(notices);
-      if (message) next.set(saleId, message);
-      else next.delete(saleId);
-      return next;
-    });
   }
 }

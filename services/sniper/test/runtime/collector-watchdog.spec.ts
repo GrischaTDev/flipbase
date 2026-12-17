@@ -30,9 +30,9 @@ describe('collector watchdog', () => {
     await vi.advanceTimersByTimeAsync(30_000);
     expect(closeBrowser).toHaveBeenCalledTimes(1);
   });
-  it('recovers an unusable browser even when the scheduler still handles failures', async () => {
+  it('recovers an unusable browser quickly without waiting fifteen seconds', async () => {
     const { exit } = setup(true, true);
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(2_000);
     expect(exit).toHaveBeenCalledExactlyOnceWith(1);
   });
   it('exits after a bounded shutdown when the browser never closes', async () => {

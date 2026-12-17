@@ -1,0 +1,24 @@
+<app-button
+  [icon]="minus"
+  [iconOnly]="true"
+  size="slim"
+  [ariaLabel]="label() + ' verringern'"
+  [disabled]="!valid() || (value() ?? 0) <= minimum()"
+  (clicked)="step(-1)"
+/>
+<app-number-input
+  presentation="stepper"
+  [id]="fieldId()"
+  [ariaLabel]="label()"
+  [min]="minimum()"
+  [ariaInvalid]="!valid()"
+  [(value)]="value"
+/>
+<app-button
+  [icon]="plus"
+  [iconOnly]="true"
+  size="slim"
+  [ariaLabel]="label() + ' erhöhen'"
+  [disabled]="!valid() || (value() ?? 0) >= maximum()"
+  (clicked)="step(1)"
+/>

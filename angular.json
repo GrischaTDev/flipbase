@@ -50,6 +50,21 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "{agb,datenschutz,impressum,widerrufsbelehrung}/index.html",
+                "input": "landing",
+                "output": "legal"
+              },
+              {
+                "glob": "widerrufsbelehrung/musterformular.txt",
+                "input": "landing",
+                "output": "legal"
+              },
+              {
+                "glob": "*",
+                "input": "node_modules/.flipbase-photo-processing",
+                "output": "photo-processing/opencv-5.0.0-release.2"
               }
             ],
             "styles": ["src/styles.css"],

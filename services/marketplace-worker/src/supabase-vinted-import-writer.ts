@@ -1,3 +1,8 @@
+import {
+  vintedPublicationCacheLimit,
+  vintedPublicationCachePageSize,
+} from './vinted-publication-import-limits.ts';
+import { isMessagingId } from './vinted-inbox-events.ts';
 import { parseVintedSellingTree } from '../../../supabase/functions/_shared/vinted-selling-tree.mjs';
 import {
   parseVintedListingCategoryFields,
@@ -12,6 +17,10 @@ import {
 } from './supabase-vinted-listing-catalog.ts';
 import type { VintedListingCatalogRead } from './vinted-listing-catalog.ts';
 import type { VintedAccountImport, VintedConversationVersion } from './vinted-account-import.ts';
+import {
+  parseVintedShippingCarrier,
+  shippingCarrierFromSale,
+} from './vinted-shipping-label-contracts.ts';
 
 import {
   parseVintedPublicationAge,
@@ -118,11 +127,24 @@ export class SupabaseVintedImportWriter {
   }
 
   async favoriteSettingsActive(scope: BrowserSessionScope, sessionId: string): Promise<boolean> {
+    return this.readFavoriteSetting(scope, sessionId, 'marketplace_cloud_favorite_settings_valid');
+  }
+  async favoriteNotificationReadEnabled(
+    scope: BrowserSessionScope,
+    sessionId: string,
+  ): Promise<boolean> {
+    return this.readFavoriteSetting(scope, sessionId, 'marketplace_native_favorites_read_enabled');
+  }
+  private async readFavoriteSetting(
+    scope: BrowserSessionScope,
+    sessionId: string,
+    functionName:
+      'marketplace_cloud_favorite_settings_valid' | 'marketplace_native_favorites_read_enabled',
+  ): Promise<boolean> {
     await this.assertActive(scope, sessionId);
-    const result: unknown = await this.json(
-      await this.request(
-        new URL('/rest/v1/rpc/marketplace_cloud_favorite_settings_valid', this.baseUrl),
-        {
+    try {
+      const result: unknown = await this.json(
+        await this.request(new URL(`/rest/v1/rpc/${functionName}`, this.baseUrl), {
           method: 'POST',
           headers: { ...this.serverHeaders(), 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -130,31 +152,46 @@ export class SupabaseVintedImportWriter {
             p_connection_id: scope.connectionId,
           }),
           signal: AbortSignal.timeout(10000),
-        },
-      ),
-    );
-    if (typeof result !== 'boolean')
-      throw new Error('Favoritenfreigabe konnte nicht geprüft werden');
-    return result;
+        }),
+      );
+      if (typeof result !== 'boolean')
+        throw new Error('Favoritenfreigabe konnte nicht geprüft werden');
+      return result;
+    } catch (error) {
+      if (functionName === 'marketplace_native_favorites_read_enabled') return false;
+      throw error;
+    }
   }
   async publicationVersions(
     scope: BrowserSessionScope,
     sessionId: string,
   ): Promise<VintedPublicationVersion[]> {
     await this.assertActive(scope, sessionId);
-    const value: unknown = await this.json(
-      await this.request(new URL('/rest/v1/rpc/marketplace_publication_versions', this.baseUrl), {
-        method: 'POST',
-        headers: { ...this.serverHeaders(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          p_workspace_id: scope.workspaceId,
-          p_connection_id: scope.connectionId,
-          p_session_id: sessionId,
+    const value: unknown[] = [];
+    const url = new URL('/rest/v1/rpc/marketplace_publication_versions', this.baseUrl);
+    for (
+      let offset = 0;
+      offset < vintedPublicationCacheLimit;
+      offset += vintedPublicationCachePageSize
+    ) {
+      const page: unknown = await this.json(
+        await this.request(url, {
+          method: 'POST',
+          headers: { ...this.serverHeaders(), 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            p_workspace_id: scope.workspaceId,
+            p_connection_id: scope.connectionId,
+            p_session_id: sessionId,
+            ...(offset ? { p_offset: offset } : {}),
+          }),
+          signal: AbortSignal.timeout(10000),
         }),
-        signal: AbortSignal.timeout(10000),
-      }),
-    );
-    if (!Array.isArray(value)) throw new Error('Inseratcache nicht verfügbar');
+      );
+      if (!Array.isArray(page) || page.length > vintedPublicationCachePageSize)
+        throw new Error('Inseratcache nicht verfügbar');
+      value.push(...page);
+      if (page.length < vintedPublicationCachePageSize) break;
+    }
     return value.flatMap((raw): VintedPublicationVersion[] => {
       const row = record(raw);
       const body = record(row?.['body']);
@@ -190,6 +227,9 @@ export class SupabaseVintedImportWriter {
             : {}),
           ...(body['listingDetailsAttemptedAt'] !== undefined
             ? { listingDetailsAttemptedAt: timestamp(body['listingDetailsAttemptedAt']) }
+            : {}),
+          ...(body['descriptionAttemptedAt'] !== undefined
+            ? { descriptionAttemptedAt: timestamp(body['descriptionAttemptedAt']) }
             : {}),
           ...(body['textState'] === 'loaded' &&
           typeof body['text'] === 'string' &&
@@ -233,10 +273,12 @@ export class SupabaseVintedImportWriter {
         (body['detailCheckedAt'] !== null && typeof body['detailCheckedAt'] !== 'string')
       )
         return [];
+      const shippingCarrier = parseVintedShippingCarrier(body['shippingCarrier']);
       return [
         {
           externalId: row['external_id'],
           sourceUpdatedAt: body['sourceUpdatedAt'],
+          ...(isMessagingId(body['messagingId']) ? { messagingId: body['messagingId'] } : {}),
           detailCheckedAt: body['detailCheckedAt'],
           ...(body['detailAttemptedAt'] === null ||
           (typeof body['detailAttemptedAt'] === 'string' &&
@@ -253,8 +295,11 @@ export class SupabaseVintedImportWriter {
           itemCurrency: typeof body['itemCurrency'] === 'string' ? body['itemCurrency'] : null,
           transactionStatus:
             typeof body['transactionStatus'] === 'string' ? body['transactionStatus'] : null,
-          ...(body['saleTrackingVersion'] === 1 || body['saleTrackingVersion'] === 2
-            ? { saleTrackingVersion: body['saleTrackingVersion'] as 1 | 2 }
+          ...(shippingCarrier ? { shippingCarrier } : {}),
+          ...(body['saleTrackingVersion'] === 1 ||
+          body['saleTrackingVersion'] === 2 ||
+          body['saleTrackingVersion'] === 3
+            ? { saleTrackingVersion: body['saleTrackingVersion'] as 1 | 2 | 3 }
             : {}),
           ...(typeof body['saleTransactionId'] === 'string' &&
           /^[1-9][0-9]{0,31}$/u.test(body['saleTransactionId']) &&
@@ -267,13 +312,45 @@ export class SupabaseVintedImportWriter {
     });
   }
 
+  private async preserveProfileDetails(scope: BrowserSessionScope, snapshot: VintedAccountImport) {
+    const profile = snapshot.entries.find(
+      (entry) => entry.kind === 'profile' && entry.externalId === snapshot.identity.id,
+    );
+    if (!profile || profile.body.profileDetails) return snapshot.entries;
+    // Ein Teilabruf darf die zuletzt gelesenen Einstellungen desselben Vinted-Mitglieds nicht löschen.
+    const url = new URL('/rest/v1/marketplace_account_entries', this.baseUrl);
+    url.search = new URLSearchParams({
+      select: 'details:body->profileDetails',
+      workspace_id: 'eq.' + scope.workspaceId,
+      connection_id: 'eq.' + scope.connectionId,
+      external_id: 'eq.' + snapshot.identity.id,
+      kind: 'eq.profile',
+      limit: '1',
+    }).toString();
+    const rows: unknown = await this.json(
+      await this.request(url, {
+        headers: this.serverHeaders(),
+        signal: AbortSignal.timeout(10_000),
+      }),
+    );
+    const details = Array.isArray(rows) ? record(rows[0])?.['details'] : null;
+    return details
+      ? snapshot.entries.map((entry) =>
+          entry === profile
+            ? { ...profile, body: { ...profile.body, profileDetails: details } }
+            : entry,
+        )
+      : snapshot.entries;
+  }
+
   async write(
     scope: BrowserSessionScope,
     sessionId: string,
     snapshot: VintedAccountImport,
   ): Promise<Record<'profile' | 'publication' | 'conversation' | 'message' | 'sale', number>> {
     await this.assertActive(scope, sessionId);
-    const { sellingCategories, categoryFields, ...accountSnapshot } = snapshot;
+    const { sellingCategories, categoryFields, wallet, ...accountSnapshot } = snapshot;
+    accountSnapshot.entries = await this.preserveProfileDetails(scope, snapshot);
     const categories =
       sellingCategories === undefined ? undefined : parseVintedSellingTree(sellingCategories);
     // Zugriff, Identität, Einträge und Abrufstände werden in derselben Transaktion geprüft.
@@ -315,6 +392,36 @@ export class SupabaseVintedImportWriter {
       if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)
         throw new Error('Vinted-Daten konnten nicht bestätigt werden');
       counts[kind] = value;
+    }
+    if (counts.sale > 0) {
+      for (const sale of snapshot.entries) {
+        if (
+          sale.kind !== 'sale' ||
+          sale.body['sellerId'] !== snapshot.identity.id ||
+          !/^[1-9][0-9]{0,31}$/.test(sale.externalId)
+        )
+          continue;
+        const carrier = shippingCarrierFromSale(sale.body);
+        if (!carrier) continue;
+        try {
+          await this.assertActive(scope, sessionId);
+          const url = new URL('/rest/v1/marketplace_shipping_labels', this.baseUrl);
+          url.searchParams.set('workspace_id', `eq.${scope.workspaceId}`);
+          url.searchParams.set('connection_id', `eq.${scope.connectionId}`);
+          url.searchParams.set('external_transaction_id', `eq.${sale.externalId}`);
+          url.searchParams.set('external_shipment_id', `eq.${carrier.shipmentId}`);
+          url.searchParams.set('carrier_name', 'is.null');
+          const response = await this.request(url, {
+            method: 'PATCH',
+            headers: { ...this.serverHeaders(), 'Content-Type': 'application/json' },
+            body: JSON.stringify({ carrier_name: carrier.name }),
+            signal: AbortSignal.timeout(2500),
+          });
+          if (!response.ok) throw new Error('Versanddienst konnte nicht gespeichert werden');
+        } catch {
+          process.stderr.write('Vinted-Versanddienst konnte nicht ergänzt werden!\n');
+        }
+      }
     }
     if (categories) {
       await this.assertActive(scope, sessionId);
@@ -358,6 +465,33 @@ export class SupabaseVintedImportWriter {
         if (!response.ok) throw new Error('Vinted-Auswahlwerte konnten nicht gespeichert werden');
       } catch {
         process.stderr.write('Vinted-Auswahlwerte konnten nicht gespeichert werden!\n');
+      }
+    }
+    if (wallet) {
+      // Der Geldbeutel ist ergänzend: ein Fehler darf den bestätigten Kontoabgleich nicht zurücknehmen.
+      try {
+        await this.assertActive(scope, sessionId);
+        const response = await this.request(
+          new URL('/rest/v1/rpc/marketplace_save_vinted_wallet_balance', this.baseUrl),
+          {
+            method: 'POST',
+            headers: { ...this.serverHeaders(), 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              p_workspace_id: scope.workspaceId,
+              p_connection_id: scope.connectionId,
+              p_external_account_id: snapshot.identity.id,
+              p_observed_at: wallet.observedAt,
+              p_available_cents: wallet.availableCents,
+              p_pending_cents: wallet.pendingCents,
+              p_currency: wallet.currency,
+              p_has_bank_account: wallet.hasBankAccount,
+            }),
+            signal: AbortSignal.timeout(10000),
+          },
+        );
+        if (!response.ok) throw new Error('Vinted-Geldbeutel konnte nicht gespeichert werden');
+      } catch {
+        process.stderr.write('Vinted-Geldbeutel konnte nicht gespeichert werden!\n');
       }
     }
     return counts;

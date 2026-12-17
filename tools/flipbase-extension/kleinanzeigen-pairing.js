@@ -19,7 +19,7 @@
         pairing.identity.displayName + ' (' + pairing.identity.externalAccountId + ')',
       ],
       ['Anfragende Website', pairing.appOrigin],
-      ['Arbeitsbereich', pairing.workspaceId],
+      ['Flipbase-Konto-ID', pairing.workspaceId],
       [
         'Freigabe',
         pairing.canPublish
@@ -33,7 +33,8 @@
       description.textContent = value;
       details.append(term, description);
     }
-    status.textContent = 'Prüfe Konto, Arbeitsbereich und die angeforderte Freigabe.';
+    status.textContent =
+      'Prüfe Dein Kleinanzeigen-Konto, die Flipbase-Konto-ID und die angeforderte Freigabe.';
     approve.disabled = false;
     approve.addEventListener('click', () => void decide(true));
   } catch {

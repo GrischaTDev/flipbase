@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { parseCloudSetupResult, parseCloudSetupView } from './marketplace-cloud-setup';
+import {
+  parseCloudSetupResult,
+  parseCloudSetupResumeResult,
+  parseCloudSetupView,
+} from './marketplace-cloud-setup';
 
 const setup = {
   workspaceId: '25500000-0000-4000-8000-000000000011',
@@ -13,6 +17,28 @@ const setup = {
   version: 1,
 };
 describe('Cloud-Einrichtungsantwort', () => {
+  it('unterscheidet Wiederaufnahme und normalen Login ohne Kaufantworten', () => {
+    for (const status of ['normal', 'pending', 'unavailable']) {
+      expect(parseCloudSetupResumeResult({ status }, setup)).toEqual({ status });
+      expect(() => parseCloudSetupResumeResult({ status, token: 'private' }, setup)).toThrow();
+    }
+    expect(parseCloudSetupResumeResult({ status: 'ready', setup }, setup)).toEqual({
+      status: 'ready',
+      setup,
+    });
+    expect(() => parseCloudSetupResumeResult({ status: 'purchase_pending' }, setup)).toThrow();
+    expect(() => parseCloudSetupResumeResult({ status: ['normal'] }, setup)).toThrow();
+    for (const state of ['cancelled', 'cleanup_pending', 'finalizing', 'completed'])
+      expect(() =>
+        parseCloudSetupResumeResult({ status: 'ready', setup: { ...setup, state } }, setup),
+      ).toThrow();
+    expect(() =>
+      parseCloudSetupResumeResult(
+        { status: 'ready', setup: { ...setup, connectionId: setup.setupId } },
+        setup,
+      ),
+    ).toThrow();
+  });
   it('unterscheidet Bereitstellung, abgewiesene Zahlung und Paketgrenze ohne Anbietertexte', () => {
     for (const status of [
       'purchase_pending',

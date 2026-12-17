@@ -114,7 +114,7 @@ select throws_ok(
     '[{"client_ref":"foreign-line","title_snapshot":"Fremder Artikel","line_kind":"individual","ordered_quantity":1,"unit_purchase_price":10,"line_total":10}]'::jsonb
   )$$,
   '22023',
-  'Der Lieferant gehört nicht zu diesem Workspace.',
+  'Der Lieferant gehört nicht zu diesem Konto.',
   'create_purchase lehnt einen Lieferanten aus einem fremden Workspace ab'
 );
 select throws_ok(
@@ -125,7 +125,7 @@ select throws_ok(
     '[{"client_ref":"missing-line","title_snapshot":"Fehlender Artikel","line_kind":"individual","ordered_quantity":1,"unit_purchase_price":10,"line_total":10}]'::jsonb
   )$$,
   '22023',
-  'Der Lieferant gehört nicht zu diesem Workspace.',
+  'Der Lieferant gehört nicht zu diesem Konto.',
   'create_purchase lehnt eine gültig geformte, aber fehlende Lieferanten-ID ab'
 );
 select throws_ok(
@@ -136,7 +136,7 @@ select throws_ok(
     '[{"client_ref":"malformed-line","title_snapshot":"Ungültiger Artikel","line_kind":"individual","ordered_quantity":1,"unit_purchase_price":10,"line_total":10}]'::jsonb
   )$$,
   '22023',
-  'Der Lieferant gehört nicht zu diesem Workspace.',
+  'Der Lieferant gehört nicht zu diesem Konto.',
   'create_purchase lehnt einen ungültigen Lieferantentext kontrolliert ab'
 );
 select throws_ok(
@@ -147,7 +147,7 @@ select throws_ok(
     '[]'::jsonb
   )$$,
   '22023',
-  'Der Lieferant gehört nicht zu diesem Workspace.',
+  'Der Lieferant gehört nicht zu diesem Konto.',
   'create_purchase lehnt eine überlange Lieferanten-ID ohne Seiteneffekte ab'
 );
 select throws_ok(
@@ -158,7 +158,7 @@ select throws_ok(
     '[]'::jsonb
   )$$,
   '22023',
-  'Der Lieferant gehört nicht zu diesem Workspace.',
+  'Der Lieferant gehört nicht zu diesem Konto.',
   'create_purchase lehnt eine unvollständige Lieferanten-ID ohne Seiteneffekte ab'
 );
 reset role;

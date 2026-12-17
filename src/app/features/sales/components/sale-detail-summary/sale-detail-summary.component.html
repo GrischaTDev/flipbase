@@ -1,0 +1,122 @@
+@let detailSale = sale();
+@let detailMetrics = metrics();
+<!-- Kennzahlen des ausgewählten Verkaufs als eigenständige Karte -->
+<app-card title="Kennzahlen & Ergebnis">
+  <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+    <div class="rounded-xl border border-fb-line bg-fb-surface-muted/40 p-3">
+      <span class="block text-caption text-fb-text-muted">Verkaufserlös</span>
+      <strong class="mt-0.5 block font-mono text-sm font-semibold text-fb-text-primary">
+        {{ detailMetrics.revenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
+      </strong>
+    </div>
+    <div class="rounded-xl border border-fb-line bg-fb-surface-muted/40 p-3">
+      <span class="block text-caption text-fb-text-muted">Wareneinsatz</span>
+      <strong class="mt-0.5 block font-mono text-sm font-semibold text-fb-text-primary">
+        @if (detailMetrics.costOfGoodsSold === null) {
+          <span class="font-sans text-xs text-fb-warning">Kosten noch offen</span>
+        } @else {
+          {{ detailMetrics.costOfGoodsSold | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
+        }
+      </strong>
+    </div>
+    <div class="rounded-xl border border-fb-line bg-fb-surface-muted/40 p-3">
+      <span class="block text-caption text-fb-text-muted">Verkaufskosten</span>
+      <strong class="mt-0.5 block font-mono text-sm font-semibold text-fb-text-primary">
+        {{ detailMetrics.sellingCosts | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
+      </strong>
+    </div>
+    <div class="rounded-xl border border-fb-line bg-fb-surface-muted/40 p-3">
+      <span class="block text-caption text-fb-text-muted">{{ salesLabels.profit }}</span>
+      @if (detailMetrics.resultAfterDirectCosts === null) {
+        <strong class="mt-0.5 block font-sans text-xs text-fb-warning">Kosten noch offen</strong>
+      } @else {
+        <strong
+          class="mt-0.5 block font-mono text-sm font-bold"
+          [class.text-fb-success]="detailMetrics.resultAfterDirectCosts > 0"
+          [class.text-fb-finance-negative]="detailMetrics.resultAfterDirectCosts < 0"
+          [class.text-fb-text-primary]="detailMetrics.resultAfterDirectCosts === 0"
+        >
+          {{ detailMetrics.resultAfterDirectCosts | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
+        </strong>
+      }
+    </div>
+    <div class="rounded-xl border border-fb-line bg-fb-surface-muted/40 p-3">
+      <span class="block text-caption text-fb-text-muted">Marge</span>
+      <strong class="mt-0.5 block font-mono text-sm font-semibold text-fb-text-primary">
+        @if (detailMetrics.marginPercent === null) {
+          –
+        } @else {
+          {{ detailMetrics.marginPercent | number: '1.0-2' : 'de' }} %
+        }
+      </strong>
+    </div>
+    <div class="rounded-xl border border-fb-line bg-fb-surface-muted/40 p-3">
+      <span class="block text-caption text-fb-text-muted">Menge & Haltedauer</span>
+      <strong class="mt-0.5 block font-mono text-sm font-semibold text-fb-text-primary">
+        {{ quantity() }} Stk. · {{ detailSale.holding_duration_days || 0 }} Tage
+      </strong>
+    </div>
+  </div>
+</app-card>
+
+<!-- Verkaufte Positionen als eigenständige Karte -->
+<app-card title="Verkaufte Positionen">
+  <div class="divide-y divide-fb-line rounded-xl border border-fb-line">
+    @if (detailSale.lines?.length) {
+      @for (line of detailSale.lines; track line.id) {
+        <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
+          <div class="min-w-0 flex-1">
+            @if (line.inventory_item_id) {
+              <a
+                [routerLink]="['/inventory', line.inventory_item_id]"
+                class="font-medium text-fb-text-primary hover:underline"
+              >
+                {{ line.title_snapshot }}
+              </a>
+            } @else {
+              <span class="font-medium text-fb-text-primary">{{ line.title_snapshot }}</span>
+            }
+            <span class="block text-caption text-fb-text-muted">
+              Menge: {{ line.quantity }} ×
+              {{ line.unit_sale_price | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
+            </span>
+          </div>
+          <strong class="font-mono text-fb-text-primary">
+            {{ line.line_total | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
+          </strong>
+        </div>
+      }
+    } @else {
+      <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
+        <div class="min-w-0 flex-1">
+          @if (detailSale.inventory_item_id) {
+            <a
+              [routerLink]="['/inventory', detailSale.inventory_item_id]"
+              class="font-medium text-fb-text-primary hover:underline"
+            >
+              {{ detailSale.inventory_item?.title || 'Artikel' }}
+            </a>
+          } @else {
+            <span class="font-medium text-fb-text-primary">{{
+              detailSale.inventory_item?.title || 'Artikel'
+            }}</span>
+          }
+        </div>
+        <strong class="font-mono text-fb-text-primary">
+          {{ detailSale.sale_price | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
+        </strong>
+      </div>
+    }
+  </div>
+</app-card>
+
+@if (detailSale.buyer_notes) {
+  <app-card title="Notizen">
+    <p class="text-xs text-fb-text-secondary">
+      {{ detailSale.buyer_notes }}
+    </p>
+  </app-card>
+}
+
+<!-- Chronik direkt als eigenständige Karte -->
+<app-record-history-container [entityType]="'sale'" [entityId]="detailSale.id" />

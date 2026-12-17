@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { BrowserInfo } from '../src/gologin-cloud-browser.ts';
 import type { BrowserSessionScope } from '../src/marketplace-browser-session-broker.ts';
-import { MarketplaceBrowserSessionBroker } from '../src/marketplace-browser-session-broker.ts';
+import {
+  MarketplaceBrowserSessionBroker,
+  MarketplaceBrowserStartFailedError,
+} from '../src/marketplace-browser-session-broker.ts';
+import { CloudBrowserStoppedUncleanlyError } from '../src/gologin-cloud-browser.ts';
 import type { MarketplaceMessageResult } from '../../../supabase/functions/_shared/marketplace-message-contracts.d.ts';
 import {
   MarketplaceMessageRunner,
@@ -41,6 +45,7 @@ function fixture(
     stopped?: boolean;
     authorized?: boolean;
     providerThrows?: boolean;
+    openFails?: 'clean' | 'uncertain';
   } = {},
 ) {
   const calls: string[] = [];
@@ -78,6 +83,8 @@ function fixture(
     open: async (binding: BrowserSessionScope) => {
       assert.equal(binding, scope);
       calls.push('open');
+      if (options.openFails === 'clean') throw new MarketplaceBrowserStartFailedError();
+      if (options.openFails === 'uncertain') throw new Error('Browserstart fehlgeschlagen');
       return '20000000-0000-4000-8000-000000000008';
     },
     run: async <T>(
@@ -184,4 +191,61 @@ test('the real broker stops a browser after lost begin without starting a provid
   assert.equal(calls.includes('provider'), false);
   assert.deepEqual(results, [{ outcome: 'outcome_unknown', errorCode: 'begin_unconfirmed' }]);
   assert.deepEqual(cleanup, ['stop', 'release']);
+});
+
+test('a cleanly failed browser start is retried once without restarting the worker', async () => {
+  const { runner, calls, results } = fixture({ openFails: 'clean' });
+  // Erster Versuch: kein Abschluss, damit die Datenbank den Auftrag erneut einreiht.
+  await runner.run(claim);
+  assert.deepEqual(calls, ['open']);
+  assert.deepEqual(results, []);
+  // Zweiter Versuch: regulär fehlgeschlagen, weiterhin ohne Wiederherstellungsfehler.
+  await runner.run(claim);
+  assert.deepEqual(calls, ['open', 'open', 'finish']);
+  assert.deepEqual(results, [{ outcome: 'failed', errorCode: 'provider_unavailable' }]);
+});
+
+test('an uncertain browser start still demands worker recovery', async () => {
+  const { runner, calls } = fixture({ openFails: 'uncertain' });
+  await assert.rejects(runner.run(claim), /^Error: Cloud-Versand verlangt Wiederherstellung$/);
+  assert.deepEqual(calls, ['open', 'finish']);
+});
+
+test('the real broker releases an unclean failed start and the runner keeps the worker alive', async () => {
+  const { store, results, calls } = fixture();
+  const cleanup: string[] = [];
+  const failures: unknown[][] = [];
+  const broker = new MarketplaceBrowserSessionBroker({
+    onStartFailure: (...fields) => failures.push(fields),
+    leases: {
+      acquire: async () => ({
+        id: '20000000-0000-4000-8000-000000000008',
+        scope,
+        active: true,
+        expiresAt: Date.now() + 60_000,
+      }),
+      assertActive: async () => true,
+      release: async () => {
+        cleanup.push('release');
+      },
+    },
+    profiles: { resolve: async () => 'bound-test-profile' },
+    recovery: { recover: async () => undefined },
+    browsers: {
+      open: async () => {
+        throw new CloudBrowserStoppedUncleanlyError();
+      },
+      stop: async () => undefined,
+    },
+  });
+  const runner = new MarketplaceMessageRunner(broker, store);
+  await runner.run(claim);
+  await runner.run(claim);
+  assert.equal(calls.includes('provider'), false);
+  assert.deepEqual(cleanup, ['release', 'release']);
+  assert.deepEqual(failures, [
+    ['browser_start', 'unclean_stop'],
+    ['browser_start', 'unclean_stop'],
+  ]);
+  assert.deepEqual(results, [{ outcome: 'failed', errorCode: 'provider_unavailable' }]);
 });

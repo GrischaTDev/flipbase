@@ -73,6 +73,66 @@ test('isolated listing transport transfers originals beyond the message limit an
   assert.equal(packets, 10);
 });
 
+test('isolated listing transport delivers the selected PNG asset alongside the unchanged original', async () => {
+  const image = listingClaimFixture.snapshot.images[0]!;
+  const assetId = '66666666-6666-4666-8666-666666666666';
+  const original = new Uint8Array(image.byteSize).fill(31);
+  const asset = new Uint8Array(2 * 1024 * 1024 + 17).fill(42);
+  asset.set([137, 80, 78, 71, 13, 10, 26, 10]);
+
+  for (const mode of ['replacement', 'mask'] as const) {
+    const snapshot = {
+      ...listingClaimFixture.snapshot,
+      photoOptions: {
+        resize: null,
+        crops: {},
+        ...(mode === 'replacement'
+          ? { backgroundReplacements: { [image.id]: assetId } }
+          : { backgroundCalm: { [image.id]: { maskId: assetId, strength: 60 } } }),
+      },
+    };
+    let begins = 0;
+    const commands = new BrowserSessionCommands({
+      version: () => 'fixture',
+      submitListing: async (_account, _action, received, beforeWrite, _authorize, loadPhoto) => {
+        assert.deepEqual(received.photoOptions, snapshot.photoOptions);
+        const photo = await loadPhoto(image.id);
+        assert.deepEqual(photo.bytes, original);
+        assert.deepEqual(
+          mode === 'replacement' ? photo.backgroundReplacementBytes : photo.maskBytes,
+          asset,
+        );
+        await beforeWrite();
+        return proof;
+      },
+    });
+    const browser = isolatedBrowserActions({
+      request: (request) => commands.request(request),
+    });
+    const result = await browser.submitListing!(
+      '123',
+      'publish',
+      snapshot,
+      async () => {
+        begins++;
+      },
+      async () => undefined,
+      async () => ({
+        id: image.id,
+        fileName: image.fileName,
+        mimeType: image.mimeType,
+        bytes: original,
+        ...(mode === 'replacement'
+          ? { backgroundReplacementBytes: asset }
+          : { maskBytes: asset, maskMimeType: 'image/png' as const }),
+      }),
+      [5],
+    );
+    assert.deepEqual(result, proof);
+    assert.equal(begins, 1);
+  }
+});
+
 test('lost or repeated Begin acknowledgment never grants another isolated listing write', async () => {
   for (const duplicate of [false, true]) {
     let begins = 0,
@@ -209,4 +269,86 @@ test('isolated transport retains an unconfirmed creation receipt after Begin and
     if (account === '123') assert.deepEqual(await result, receipt);
     else await assert.rejects(result);
   }
+});
+
+test('isolated transport forwards only the fixed save diagnostic next to an unchanged result', async () => {
+  const receipt = {
+    outcome: 'outcome_unknown' as const,
+    errorCode: 'provider_unconfirmed_save_response',
+  };
+  const valid = {
+    step: 'save_response',
+    relist: false,
+    clicked: true,
+    response: 'rejected' as const,
+    status: 422,
+    destination: 'other' as const,
+    invalidFields: 2,
+  };
+  for (const [sent, expected] of [
+    [valid, [valid]],
+    [{ ...valid, url: 'https://www.vinted.de/items/new' }, []],
+    [{ ...valid, step: 'Speichern fehlgeschlagen' }, []],
+    [{ ...valid, status: 1000 }, []],
+    [undefined, []],
+  ] as const) {
+    const commands = new BrowserSessionCommands({
+      version: () => 'fixture',
+      submitListing: async (_a, _b, _c, beforeWrite, _d, _e, _f, onSaveUnconfirmed) => {
+        await beforeWrite();
+        if (sent) onSaveUnconfirmed?.(sent as typeof valid);
+        return receipt;
+      },
+    });
+    const browser = isolatedBrowserActions({ request: (input) => commands.request(input) });
+    const received: unknown[] = [];
+    const result = await browser.submitListing!(
+      '123',
+      'publish',
+      listingClaimFixture.snapshot,
+      () => Promise.resolve(),
+      () => Promise.resolve(),
+      () => Promise.reject(new Error('not used')),
+      [5],
+      (diagnostic) => received.push(diagnostic),
+    );
+    assert.deepEqual(result, receipt);
+    assert.deepEqual(received, expected, JSON.stringify(sent));
+  }
+});
+
+test('a caller without a diagnostic callback still receives the unchanged result', async () => {
+  const receipt = {
+    outcome: 'outcome_unknown' as const,
+    errorCode: 'provider_unconfirmed_save_response',
+  };
+  const commands = new BrowserSessionCommands({
+    version: () => 'fixture',
+    submitListing: async (_a, _b, _c, beforeWrite, _d, _e, _f, onSaveUnconfirmed) => {
+      await beforeWrite();
+      onSaveUnconfirmed?.({
+        step: 'save_response',
+        relist: true,
+        clicked: false,
+        response: 'none',
+        status: null,
+        destination: 'other',
+        invalidFields: null,
+      });
+      return receipt;
+    },
+  });
+  const browser = isolatedBrowserActions({ request: (input) => commands.request(input) });
+  assert.deepEqual(
+    await browser.submitListing!(
+      '123',
+      'publish',
+      listingClaimFixture.snapshot,
+      () => Promise.resolve(),
+      () => Promise.resolve(),
+      () => Promise.reject(new Error('not used')),
+      [5],
+    ),
+    receipt,
+  );
 });

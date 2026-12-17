@@ -1,5 +1,3826 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-16 - Juna - Vinted-Nachrichten an die Kontoverbindung binden
+
+Die getrennte Versandoption verschwindet aus den Kontoeinstellungen. Der manuelle Chat verwendet die verifizierte Cloud- oder lokale Kontoverbindung. Unter Favoritennachrichten schließen Nutzer bei Bedarf einzelne Konten aus; verbundene und neu hinzugefügte Konten sind standardmäßig dabei. Beim Ausschalten stoppt Flipbase wartende automatische Nachrichten und Angebote dieses Kontos, ohne manuelle oder schon gestartete Versuche erneut auszuführen.
+
+Die lokale Variante benötigt Erweiterung 1.14.14, wenn der Legacy-Schalter zuvor aus war. Kontozuordnung, Kontosperren, Rollenprüfung und die separate Verhandlungsautomatik bleiben wirksam. Kein Versand an echte Testempfänger.
+
+In einer separaten lokalen Supabase-Testdatenbank mit allen Projektmigrationen bestanden 649 pgTAP-Prüfungen in elf Vinted-Testdateien.
+
+## 2026-12-16 - Juna - Vinted-Löschen von Browserdiagnostik entkoppeln
+
+Der Löschpfad nutzt vorhandene Browserereignisse für die optionale Messung. Er wartet nicht mehr auf den Aufbau oder das Schließen einer separaten Diagnoseverbindung. Der Löschweg, die Kontoprüfung, der Schreibbeginn und die anschließende Bestätigung bleiben unverändert. Mit künstlichen Vinted-Antworten deckt ein Chromium-Test auch einen blockierten Diagnosekanal ab.
+
+## 2026-12-16 - Juna - Bestätigte Favoritenantworten ohne Konto-Sync anzeigen
+
+Der konkrete Chat und seine bestätigte erste Nachricht werden aus dem Versandbeleg im Postfach ergänzt. Der echte Nachrichtenbezeichner verhindert Kopien beim nächsten Import. Bestehende Chatdaten, der Zeitpunkt des letzten Kontoabgleichs und der Versandauftrag bleiben unabhängig. Die private Kontomeldung aktualisiert nur Flipbases gespeicherte Ansicht. Die lokale Erweiterung übermittelt auch ohne Angebot die bestätigte Chat-ID; Wiederaufnahme sendet die Nachricht nicht erneut.
+
+Ein vorerst fehlender Chat wird bis zu 15 Minuten nicht aus einer vollständigen Liste entfernt. Die Historie mit Angebotsdetails stammt weiter aus Vinted und wird beim Öffnen des Chats nachgeladen. Es wird kein aus dem Angebotspreis erratenes Ereignis erzeugt.
+
+## 2026-12-16 - Juna - Vinted-Fortschritt und Beschreibungscache in Folgeläufen korrigiert
+
+- Die isolierte Browsersitzung reicht Fortschrittszahlen bis zum zentralen Auftrag durch. Unplausible Gesamtzahlen werden als unbekannt behandelt.
+- Fehlende Beschreibungen werden nach dem letzten Abrufversuch priorisiert. Fehlversuche werden eine Stunde zurückgestellt; bestätigte Texte bleiben erhalten. Die Obergrenze von 30 Beschreibungsabrufen pro Lauf bleibt bestehen.
+- Bei bis zu 2.000 gelisteten Artikeln kann der Worker bis zu zwei kontogebundene Cache-Seiten lesen. Die dreiargumentige Funktion für ältere Worker bleibt verfügbar. Die Übersichtsseiten selbst werden weiterhin ab Seite 1 abgerufen; dies ist keine inkrementelle Synchronisierung.
+
+## 2026-12-16 - Juna - Gestaffelter Vinted-Abgleich für große Konten und Live-Fortschrittszähler
+
+Bei großen Vinted-Konten (>400 Artikel, ~2.000 Chats) lief der Erst-Abgleich bisher in Vinteds `429 rate_limited`, weil `vinted-account-import.ts` die Kleiderschrankliste auf 20 Seiten (400 Artikel) begrenzte, danach aber unbegrenzt alle fehlenden Altersangaben (`GET /items/{id}`) und Beschreibungen (`GET /api/v2/item_upload/items/{id}`) in einem Durchlauf abfragte und das Postfach ohne Erst-Limit durchlief.
+
+- **Gestaffelter Abruf (`vinted-account-import.ts`):** Kleiderschrank-Seitenlimit auf 100 Seiten (bis 2.000 Artikel) erhöht, Detailabrufe für Alter und Beschreibungen auf je max. 30 pro Durchlauf begrenzt (Rest folgt in den nächsten regulären Abgleichen) und Erst-Postfachabruf auf 5 Seiten (~100 aktuellste Chats) begrenzt.
+- **Live-Fortschritt (`marketplace_operations.stage_progress` + Migration `20261216161000_marketplace_operation_stage_progress.sql` + `MarketplaceSyncProgressComponent`):** Der Worker meldet laufende Zähler (`current` / `total`, gedrosselt auf 1,5 s), und der Synchronisieren-Dialog zeigt live z. B. `120 von 412` bzw. `60 geladen` mit `tabular-nums`.
+
+Geprüft wurden Worker-Typecheck, `vinted-account-import.test.ts`, `marketplace-sync-progress`-Tests sowie `npm run preflight`; PostgreSQL-Migrations- und Linux-CI-Checks stehen im PR aus.
+
+## 2026-12-16 - Juna - Vinted-Fotos über 9 MB im Editor markieren
+
+Die Grenze gilt je Bilddatei, nicht für die Summe. Flipbase umrahmt betroffene Fotos bei bekannter Originalgröße rot, zeigt einen gemeinsamen Hinweis unter den Bildern und sperrt Veröffentlichung, Planung und Relisting. Entwürfe bleiben speicherbar. Bei übernommenen Relist-Fotos ohne Größenangabe prüft die bestehende Vorbereitung die geladenen Originale, bevor sie einen Auftrag anlegt. Die bestehenden Originale und die Komprimierung bleiben unverändert.
+
+Gezielte Modell- und Editortests decken die Dateigrenze, den Rahmen und die Sperre ab. Keine Veröffentlichung auf Vinted durchgeführt.
+
+## 2026-12-16 - Juna - Fehlerprotokoll bereinigt: Hintergrund-Abbrüche, Kontoanmeldefehler und laufende Inserat-Nachprüfung
+
+1. **Hintergrund-Abbrüche (mobile PWA):** `MarketplaceFavoriteNotificationApiService` meldet abgebrochene Leseabrufe (`status === 0`) nicht mehr ans zentrale Admin-Protokoll, wenn der Tab/die PWA im Hintergrund liegt (`document.visibilityState === 'hidden'`).
+2. **Kontoanmeldefehler klar zugeordnet:** `MarketplaceBrowserTestStore` meldet fehlgeschlagene Vinted-Kontoanmeldungen nun gezielt als `vinted_account_login_failed` („Vinted-Kontoanmeldung fehlgeschlagen“ in `platform-error-log.ts`).
+3. **Keine vorzeitigen Inserat-Hinweise ohne Verlust bei Zeitablauf:** `platform_error_events_list` und `platform_error_events_summary` (`560_platform_error_log.sql` + Migration `20261216152000_skip_pending_listing_save_warning.sql`) blenden `provider_unconfirmed_save_response` leseseitig aus, solange die automatische Nachprüfung (`uploadedPhotoFolders`, 5 Min.) läuft oder das Inserat bestätigt wurde; läuft das Fenster ohne Bestätigung ab, erscheint der Hinweis automatisch im Protokoll.
+
+Geprüft wurden `npm run preflight` (SQL-Migrationen, Format, Lint, Typen, betroffene Tests und Angular-Build); PostgreSQL-Migrations- und Datenbanktests stehen in der GitHub-CI aus.
+
+## 2026-12-16 - Juna - Statement-Timeout (57014) bei Inserat-Änderungszahlen behoben
+
+Die neue App-Diagnose zeigte für „Änderungszahlen konnten nicht vollständig geladen werden“ eindeutig `rpc=57014` (PostgreSQL Statement-Timeout). Ursache war, dass `marketplace_read_listing_metric_changes` im Gegensatz zu `marketplace_read_listing_statistics_overview` noch als `security invoker` lief, wodurch PostgreSQL die RLS-Policy `team_can_sell(workspace_id)` für jede einzelne gelesene Messzeile erneut auswertete — besonders bei Teammitgliedern und großen Konten lief die Abfrage dadurch regelmäßig ins 8-Sekunden-Limit.
+
+`marketplace_read_listing_metric_changes` wurde in Schema (`340_marketplace_listing_statistics.sql`) und transaktionaler Migration (`20261216140500_marketplace_listing_metric_changes_definer.sql`) auf `security definer` umgestellt; die explizite Rechte- und Kontoprüfung (`team_can_sell` + `p_workspace_id`/`p_connection_id`) am Funktionsanfang bleibt unverändert.
+
+Geprüft wurden `npm run preflight` (Format, Lint, Typen, SQL-Paket- und Migrationsprüfung); die Datenbank-CI-Tests stehen im PR aus.
+
+## 2026-12-16 - Juna - App-Lese-Diagnose, Vinted-Farbabgleich nach Fotoupload und GHCR-Push-Retry
+
+1. **App-Lese-Diagnose:** Bei fehlgeschlagenen Abrufen von Versandwarteschlange (`vinted-messaging.store.ts`) und Inserat-Änderungszahlen (`marketplace-listing-statistics.store.ts`) meldet `AppErrorReportService.reportReadDiagnostic` nun datenfrei den technischen Fehlercode (HTTP-Status, RPC-Code, Fehlerklasse, Quelle bzw. Zeitraum) ans zentrale Admin-Fehlerprotokoll, inklusive lesbarer Bezeichnungen in `platform-error-log.ts`. `VintedMessagingApiService` reicht dafür `status` und `code` an `MarketplaceApiError` weiter.
+2. **Vinted-Farben nach Fotoupload:** Wenn Vinted nach dem Fotoupload per Bilderkennung automatisch eine Farbe (oder ein Material) im Formular vorauswählt, obwohl der Entwurf das Feld bewusst leer oder anders belegt hat, brach `vintedListingFormMismatch` bisher mit `verify_color` („Abweichung im Vinted-Formular bei Farben“) ab. `submitVintedListing` (`vinted-browser-listing-submit.ts`) stellt betroffene Mehrfachfelder nach dem Fotoupload vor der Endprüfung nun gezielt wieder auf den Entwurfsstand her.
+3. **GHCR-Push-Retry:** In `.github/workflows/marketplace-image-publish.yml` werden alle drei `docker push`-Befehle nun bis zu dreimal mit 10 s Pause wiederholt, damit vorübergehende `unknown blob`-Fehler der GitHub Container Registry beim großen Chromium-Session-Image das Deployment nicht mehr abbrechen.
+
+Geprüft wurden Worker-Typecheck, der neue Chromium-Test in `vinted-listing-submit.browser.test.ts`, `app-error-report.service.angular.spec.ts`, `marketplace-image-permissions.test.mjs` sowie `npm run preflight`; die Linux-CI-Pflichtprüfungen stehen im PR aus.
+
+## 2026-12-16 - Juna - Normale Vinted-Chatnachrichten bei abgelöstem V2-Pfad über messaging/main senden
+
+Normale Vinted-Chatantworten (`Vinted-Aktion · Nachricht`) im Cloud-Worker (`vinted-browser-messages.ts`) und in der Browser-Erweiterung (`vinted-local-messages.js`) riefen bisher ausschließlich die abgelösten V2-Endpunkte `/api/v2/conversations/{id}` und `/api/v2/conversations/{id}/replies` auf, wodurch 404/410-Antworten direkt als `provider_unavailable` („Die Verbindung zum Anbieter oder die Verarbeitung ist fehlgeschlagen“) abbrachen.
+
+Bei HTTP 404/410 auf den Altpfaden lösen Worker und Erweiterung die Gesprächs-UUID nun automatisch über `GET https://api.vinted.de/messaging/main/inbox` + `GET .../conversations/{uuid}` (`core_id_deprecated`, mit prozesslokalem Cache und Zielprüfung) auf, senden über `POST .../conversations/{uuid}/replies` (Text und Bildanhänge ohne Doppelupload) und bestätigen Antworten direkt über `data.id` bzw. den bestehenden Lese-Fallback. Zusätzlich reicht `vinted-local-content.js` den `httpStatus` fehlgeschlagener GET-Abrufe und `messaging/main/inbox`-Pfade korrekt an die Erweiterungsmodule durch.
+
+Geprüft wurden Worker-Typecheck, `vinted-browser-messages.test.ts`, `local-extension-runtime.test.mjs`, `local-extension-favorites.test.mjs` sowie `npm run preflight`; der Linux-CI-Nachweis und Live-Prüfung mit echtem Vinted-Konto stehen im PR aus.
+
+## 2026-12-16 - Juna - Neue Vinted-Inserate direkt über frische Formularquittung bestätigen
+
+Bisher nutzte der Cloud-Worker die frische `localStorage`-Quittung (`uploaded_item_id` + `upload_session_id`) nach dem Speichern nur bei Relists (`relistStage === 'publish'`), nicht bei regulären neuen Inseraten. Wenn Vinteds Speicherantwort nicht über `Fetch.requestPaused` als JSON-`item.id` ankam, meldete Flipbase daher zunächst `provider_unconfirmed_save_response` („Vinted hat das Speichern nicht sofort bestätigt“) samt Zwischenmeldung, bevor der Hintergrundabgleich das Inserat Sekunden später als bestätigt markierte.
+
+`submitVintedListing` (`vinted-browser-listing-submit.ts`) nutzt die frische Formularquittung sowie eine direkte Artikel-Weiterleitung (`/items/{id}`) jetzt auch bei Neuanlagen, sofern vollständige Foto-Ordner (`photoReceipt`) vorliegen, und prüft Inhalt, Fotos und Aktivstatus unmittelbar im selben Lauf. Dadurch entfällt der unnötige Umweg über zwei Benachrichtigungen im Normalfall, während der Fotobeleg-Fallback bei echten Abbrüchen erhalten bleibt.
+
+Geprüft wurden Worker-Typecheck, der betroffene Chromium-Browsertest (`vinted-listing-submit.browser.test.ts`) sowie `npm run preflight`; die Linux-CI-Prüfungen stehen im PR aus.
+
+## 2026-12-16 - Juna - Favoriten-Angebot bei abgelöstem V2-Gesprächsabruf über messaging/main prüfen
+
+Nach erfolgreichem Versand der Favoritennachricht schlug die Angebotsphase (`sendVintedFavoriteOffer`) mit `provider_rejected` fehl, weil Vinteds Altpfad `GET /api/v2/conversations/{id}` neue über `messaging/main/inquiries` angelegte Gespräche ablehnt, während `POST /api/v2/transactions/{id}/offers` unverändert funktioniert.
+
+Cloud-Worker (`vinted-browser-favorites.ts`) und Browser-Erweiterung (`vinted-local-favorites.js`) fallen bei einer Ablehnung auf `/api/v2/conversations/{id}` nun automatisch auf `GET /messaging/main/inbox` und `GET /messaging/main/conversations/{uuid}` zurück (inkl. `reply_plain`-Nachrichtenformat) und behalten alle Sicherheitsprüfungen vor dem Angebotsversand unverändert bei.
+
+Geprüft wurden Worker-Typecheck, Worker-Favoritentests, Erweiterungstests sowie `npm run preflight` (Format, Lint, Typen, betroffene Tests und Build); Live-Nachweis mit echtem Vinted-Konto und CI-Läufe stehen noch aus.
+
+## 2026-12-16 - Juna - Favoriten-Antwort direkt über data.id von Vinteds Reply-Antwort bestätigen
+
+Auf dem neuen Endpunkt `POST /messaging/main/conversations/{uuid}/replies` liefert Vinted kein `read_after_write_token` im JSON-Body (und gibt Response-Header per CORS nicht frei), enthält jedoch bereits die vollständige numerische `data.id` samt `conversation_id`, `sender_id`, `message_type: "reply_plain"` und `data.content`. Dadurch scheiterte bisher der nachgelagerte Leseabgleich an verzögerten Lesekopien mit `reply_unconfirmed`, obwohl die Nachricht zugestellt war, und stoppte den anschließenden Angebotsversand.
+
+Cloud-Worker (`vinted-browser-favorites.ts`) und Browser-Erweiterung (`vinted-local-favorites.js`) bestätigen den Versand jetzt direkt über diese verbindliche Schreibantwort (`data.id` + `conversation_id`), behalten den Lese-Fallback (`500/1200/2500 ms` inkl. `reply_plain`) bei fehlender `data.id` bei und normalisieren Zeilenumbrüche auch im Angebots-Abgleich. Zusätzlich steht der abgelöste Alt-Pfad in der Admin-Schnittstellenliste am Ende der Vinted-Liste.
+
+Geprüft wurden Worker-Typecheck, Worker-Favoritentests, Erweiterungstests sowie `npm run preflight` (Format, Lint, Typen, betroffene Tests und Angular-Bau); Live-Nachweis mit echtem Vinted-Konto und CI-Läufe stehen noch aus.
+
+## 2026-12-16 - Juna - Live-Schnittstellenprüfung ins Produktions-Deployment einbinden
+
+Die Edge Function `provider-interface-probe` für die Live- und Web-Skript-Prüfungen unter **Server & System → Schnittstellen** wird nun automatisch über das versionierte Funktionspaket (`push-functions`), den isolierten Router, `flipbase-push-gateway` (30 Anfragen/min, 256 KB Antwortlimit, 30 s Timeout) und die `Caddyfile`-Route ausgeliefert. Die Auswahl- und CI-Prüfungen umfassen jetzt ebenfalls Typprüfung, Smoke-Prüfung und Tests für `provider-interface-probe`.
+
+Geprüft wurden das Funktionspaket (`package-push-functions.mjs`), `services/push-worker` (Build und Gateway-Tests), die Deno-Typ- und Funktionstests, die Deployment-/CI-Verträge sowie `preflight` (`format:check`, `lint`, `tsc`, betroffene Tests und Build); die containerisierten Linux-Smoke-Tests stehen mit dem CI-Lauf an.
+
+## 2026-12-16 - Juna - Ordner-Dialog der Vinted-Mediathek ohne Seiten-Neuladen absenden
+
+Beim Bestätigen des Ordner-Dialogs (`#vinted-media-folder-form`) in der Vinted-Mediathek fehlte `[formGroup]="folderForm"` am `<form>`, sodass Angular das native Submit-Ereignis nicht abfing und der Browser die Seite neu lud, statt den Ordner anzulegen oder umzubenennen. Die Formulargruppe ist jetzt gebunden und ein Regressionstest prüft `defaultPrevented` beim Absenden sowie den `createFolder`-Aufruf.
+
+## 2026-12-15 - Juna - Cloud-Konten-Geschenke ohne IP-Vorrat prüfen
+
+In `public.grant_customer_extra` verhinderte die veraltete Prüfung gegen `public.account_beta_free_inventory()` das Verschenken weiterer Cloud-Konten, obwohl neue Cloud-Konten bei Bedarf eigene Proxy-IPs über `marketplace_cloud_ip_purchase` beziehen. Die Vergabe prüft jetzt wie bezahlte Zusatzkonten ausschließlich das aktive Abo, offene Paketwechsel und die Arbeitsplatzkapazität (`public.account_beta_checkout_capacity`, maximal 99.999 Plätze).
+
+Zusätzlich liefert `public.partner_report` die verfügbare Cloud-Kapazität je Kunde mit, sodass die Kundenverwaltung im Dialog „Extra vergeben“ das Maximum anzeigt und ausgeschöpfte Kontingente vorab sperrt. Der Datenbanktest in `supabase/tests/customer-management.test.sql` prüft die Vergabe von 3 Cloud-Konten ohne IP-Vorrat sowie das Überschreiten der Arbeitsplatzkapazität; die lokale Datenbankausführung steht bis zur CI aus.
+
+## 2026-12-15 - Juna - Ordner und kompakte Kacheln für die Vinted-Mediathek
+
+Die Vinted-Mediathek und der Auswahldialog nutzen ab 640 px feste 164-px- bzw. 156-px-Kacheln, sodass beim Verbreitern des Fensters mehr Bilder nebeneinander passen. Neue Ordner (`vinted_media_folders` und `vinted_media_library.folder_id`) gruppieren Bilder mit einer 2×2-Vorschau, Suche, Breadcrumb-Navigation und Drag-and-Drop für lokale Dateien wie auch interne Mediathekbilder; beim Entfernen eines Ordners bleiben die enthaltenen Bilder lose erhalten. Wenn im Inserat-Fotostudio mehrere Bilder mit KI ersetzt werden, legt Flipbase automatisch einen passenden `ai_listing`-Ordner für das Inserat an und ordnet die erzeugten KI-Bilder (inkl. anschließender Tragebilder) dort ein.
+
+Geprüft wurden Service- und Komponententests für Mediathek, Auswahldialog und KI-Ordnerzuordnung sowie Format, Lint, Shared-UI-Prüfung, Migrationsprüfung, betroffene Tests und der Angular-Bau. Datenbank-pgTAP-Tests und End-to-End-Browserläufe stehen bis zur CI aus.
+
+## 2026-12-15 - Juna - Admin-Schnittstellenübersicht und Favoritennachrichten über Vinteds Verkäuferablauf
+
+Der bisherige Endpunkt zum Anlegen von Favoritengesprächen liefert bei Vinted eine Ablehnung (`favorite_create_rejected`). Cloud-Worker und Browser-Erweiterung legen Gespräche aus Favoriten nun über `POST /messaging/main/inquiries` an, prüfen das angelegte Gespräch mit `Read-After-Write-Token` und senden die Antwort über `POST /messaging/main/conversations/{uuid}/replies`.
+
+Die Bestätigung wartet verzögerte Lesekopien über das gelieferte `Read-After-Write-Token` und bis zu zwei kurze Lese-Retries ab, ohne `POST` zu wiederholen. Fachliche `403 FORBIDDEN`-JSON-Antworten auf den neuen Messaging-Endpunkten werden als Ablehnung statt als Kontosperre eingeordnet, Zeilenumbrüche normalisiert, `response.url`-Origins geprüft und fehlende Fehlertexte im Admin-Protokoll sowie in der Favoritenansicht ergänzt.
+
+Ergänzend führt der Admin-Bereich unter „Server & System → Schnittstellen“ (`/admin/interfaces`) alle 14 überwachten Vinted-Endpunkte mit farblich getrennten Methoden-Badges, festen Spaltenbreiten ohne Ladesprung, Frühwarnungen zu Alt-APIs und `core_id_deprecated`, Detail-Drawer sowie einer betreibergeschützten Live-Preflight- und Web-Skript-Prüfung (`provider-interface-probe`) zusammen.
+
+Geprüft wurden der Worker-Typecheck, die Worker-Favoritentests, die Erweiterungstests, die Edge-Function-Tests in Deno, die Shared-UI-Prüfung, der `preflight` sowie die betroffenen Angular- und Modelltests mit simulierten Antworten; der echte Live-Nachweis gegen ein angemeldetes Vinted-Konto und die CI-Läufe stehen noch aus.
+
+## 2026-12-15 - Juna - KI-Verbindungen und einzelne Freigaben
+
+Die Einrichtung zeigt den aktuellen Workspace und die Schritte für die gewählte KI-App. Neue Verbindungen verwenden einzelne Rechte je Bereich und Vinted-Konto. Die persönliche Bestätigung bindet den Auftrag an seinen Inhalt und seine Kennung. Der bisherige Zugriff bleibt bei einer unterbrochenen Neuanmeldung erhalten.
+
+Mit isolierter Datenbank und synthetischem Konto wurden Registrierung, OAuth, Erneuerung, Wiederverbindung, Rechteprüfung und Widerruf geprüft. Die Browserprüfung deckt die Bearbeitung und eine Einzelbestätigung auf Desktop und Mobilgeräten ab. Keine produktiven Verbindungen verändert.
+
+## 2026-12-15 - Juna - KI-Verbindung und Freigaben untersucht
+
+Die [Analyse für Phase 2](implementation/ai-connection-review.md) trennt die Einrichtung im KI-Client von den wirksamen Rechten im Workspace. Öffentliche Anmeldepfade, produktiven Werkzeugstand und lokale Kataloge für vier Rollen verglichen. Alle 17 Funktionstests unter Deno bestanden. Die erneute persönliche Anmeldung und der Abschluss mit beiden KI-Clients stehen aus. Keine Freigaben, Produktivdaten oder Anwendung geändert.
+
+## 2026-12-15 - Juna - Cloud-Anmeldung nach SMS-Unterbrechungen wiederaufnehmen
+
+Die lesende Produktionsprüfung bestätigt eine abgebrochene Einrichtung an einer weiterhin gültigen eigenen IP. Die drei bereits verbundenen Konten liegen auf der ersten IP. Der vierte Browser erreichte die SMS-Abfrage und wurde 18 Sekunden später geschlossen; die Einrichtung wurde anschließend vor ihrer Ablaufzeit abgebrochen. Der erneute normale Login stellte die Zuordnung nicht wieder her.
+
+Der neue Wiederaufnahmeweg verwendet dieselbe Kontoverbindung und ausschließlich ihre historische eigene IP. Kurze Verbindungsunterbrechungen während einer serverseitig bestätigten SMS-Abfrage erhalten die laufende Sitzung begrenzt; Eingaben bleiben bis zur erneuten bestätigten Präsenz gesperrt. Zugangsdaten und Codes werden nicht automatisch wiederholt. Prüfstand und Grenzen stehen in `docs/development/vinted-mobile-login-resume-2026-12-15.md`. Produktivdaten, Proxybestand und laufende Dienste wurden bei der Diagnose nicht verändert.
+
+## 2026-12-15 - Juna - Vinted-Kontoübersicht im Team
+
+Mitarbeiter mit Vinted-Freigabe sehen die vorhandene Kontokarte mit Guthaben, ausstehenden Beträgen und Bewertung sowie den Reiter Bewertungen. Die neue Leseabfrage prüft die aktuelle Kontobindung und die Teamrechte. Der direkte Zugriff auf die Geldbeuteltabelle bleibt gesperrt. Die Oberfläche erlaubt Mitarbeitern weder Auszahlungen noch Profiländerungen.
+
+Mit zwei lokalen Vinted-Testkonten wurden die Einzelbeträge, die Summen, der Wechsel zu den Bewertungen und die gesperrte Auszahlroute geprüft. Die Kontokarte und die Gesamtansicht wurden auf Telefon- und Desktopbreite mit AXE geprüft. Datenbanktests decken auch fremde Konten, eine geänderte Vinted-Bindung und den Entzug der Freigabe ab.
+
+## 2026-12-15 - Juna - Vinted-Systemgespräche und widersprüchliche Lesestände
+
+Bei vier fehlgeschlagenen Abgleichen war die Sitzung bereits sauber geschlossen. Die Anzeige ordnet den Fehler dem betroffenen Abruf zu. Bei widersprüchlichen Angaben zu einem ungelesenen UUID-Gespräch bleibt der bisherige Verlauf erhalten. Der Abgleich übernimmt die bestätigten Daten als Teilstand und protokolliert die Art des Widerspruchs ohne Gesprächsinhalte.
+
+Die Cloud-Prüfung vor Favoritennachrichten erkennt bereits gelesene reine Vinted-Systemverläufe ohne Gesprächspartner anhand ihrer Details. Unklare Verläufe sperren den Versand weiterhin. Neue Ablehnungen durch Vinted nennen im Admin-Protokoll den betroffenen Schritt. Die Fehler wurden mit simulierten Anbieterantworten nachgestellt. Die Betriebsprüfung war rein lesend. Keine Nachrichten nachgesendet, keine Automatik reaktiviert.
+
+## 2026-12-15 - Juna - Bestehende Vinted-Inhalte im Teamkonto anzeigen
+
+Mit Vinted-Freigabe sehen Mitarbeiter die vorhandenen Konten, Gespräche, Artikel, Verkäufe und Versandscheine ihres Teams. Die Dateiregeln berücksichtigen die Freigabe auch bei Mediathek und Inseratfotos. Verbindungsverwaltung und andere Marktplätze bleiben getrennt. Die drei Abfragen für Verkaufsaktionen können die Freigabe mit der erforderlichen Zeilensperre prüfen.
+
+Im isolierten Test stieg die Zahl sichtbarer Vinted-Einträge beim Mitarbeiter von 0 auf dieselben 55 wie beim Inhaber. Nach interner Einladung und externer Einladung über das lokale Testpostfach wurden Annahme und Kontowechsel geprüft. Beide Mitarbeiter konnten Gespräche mit Versandstatus und bestehende Entwürfe öffnen sowie ein Mediathekbild in ein neues Inserat übernehmen. Datenbanktests decken auch fremde Konten und den Entzug der Freigabe ab. Live wurde der Einladungsdialog geprüft. Im Produktivsystem wurden keine Einladungen verschickt oder Mitgliedschaften geändert.
+
+Im lokalen Vinted-Cloud-Test konnte ein Mitarbeiter Käufernachrichten beantworten, Angebote annehmen und ablehnen, ein Gegenangebot abgeben und selbst einen Preis vorschlagen. Die Versandprüfung sperrte alle vier Angebotsaktionen nach Entzug der Vinted- oder Nachrichtenfreigabe. Der externe Gesprächsabruf und die Vinted-Versandbestätigung wurden simuliert.
+
+## 2026-12-15 - Juna - Vinted-Funde früher melden und offene Katalogseiten nachladen
+
+Der Feed plant Abrufe zum nächsten zulässigen Start und prüft das gemeinsame Budget beim Start erneut. Offene Lücken und stark frequentierte Quellen erhalten einen begrenzten Vorsprung. Bis zu drei passende Marken teilen eine erste Seite mit eigener Anschlussprüfung und Rückfall auf Einzelabrufe. Bei unvollständiger Abdeckung bleibt der letzte bestätigte Stand erhalten. Der Dienst kann über mehrere Runden bis Seite 30 nachladen und meldet gespeicherte Treffer direkt je Quelle. Der Browser misst lokal die Zeit vom ersten Fund bis zur sichtbaren Karte. Keine Änderung an laufenden Diensten oder Produktivdaten.
+
+## 2026-12-15 - Juna - Abrufabstände und Nachladen beim Vinted-Feed untersucht
+
+Der Vergleich mit dem Discord-Dienst und 24 lokale Lastsimulationen zeigen, dass zusätzliche Tabs vor allem bei langsamen Antworten helfen. Bei schnellen Antworten lässt der noch unveröffentlichte Entwurf benötigte Folgeseiten aus, weil er das Minutenbudget vor dem nächsten zulässigen Start prüft. Eine getrennte Simulation konnte die Seiten unter demselben Limit nachladen. Zusätzlich wartet der Live-Hinweis auf das Ende der gesamten Abrufgruppe. Die Recherche änderte weder die Dienste noch den Laufzeitcode. Die Korrektur der Planung und der Nachweis im Betrieb stehen aus.
+
+## 2026-12-15 - Juna - Vinted-Feed gleichmäßiger abrufen und kurze Aussetzer prüfen
+
+Die lesende Prüfung ergab in vier Stunden 118 Vinted-Drosselungen und neun separate Fehlereinträge. Der Feed startet standardmäßig höchstens 24 Abrufe pro Minute im Abstand von 2,5 Sekunden. Ein fehlgeschlagenes Dokument oder eine HTTP-200-Seite ohne Katalogdaten wird im normalen Betrieb einmal nachgeprüft. Proben nach einer Pause bleiben auf einen Versuch begrenzt. Verschwundene Unterseiten und Abbrüche beim überwachten Browserneustart lösen keine zusätzliche Fehlersperre für die Quelle aus. Keine Änderung an Produktivdaten oder laufenden Diensten.
+
+## 2026-12-15 - Juna - Teameinladungen und Mitgliederliste direkt aktualisieren
+
+Die Glocke reagiert über einen privaten Nutzerkanal auf interne Einladungen und deren Erledigung. Der Kanal enthält keine Einladungsdaten. Bei offenen Einladungen aktualisiert die bestehende Zugangsprüfung die Mitgliederliste auch nach Annahme oder Ablehnung. Die regelmäßige Prüfung bleibt als Rückfall erhalten. Marktplatzmeldungen, persönliche eBay-Verkaufsentwürfe und Bestandsreservierungen werden entsprechend den Rechten des aktiven Kontos abgefragt.
+
+Im isolierten Browserlauf mit getrennten Sitzungen erschienen Einladungen und angenommene Mitglieder ohne Neuladen. Geprüft wurden interne Suche, lokale E-Mail-Zustellung, Passwortvergabe, Anmeldung, Kontowechsel, gesperrte Links und die zuvor abgewiesenen Hintergrundabfragen. Keine Änderung an Produktivdaten.
+
+## 2026-12-15 - Juna - Vinted-Originalfotos vor der Anbieteraktion prüfen
+
+Der Cloud-Worker prüft alle Originalfotos und benötigten Zusatzdateien nacheinander, bevor der native Inseratablauf startet. Fehler beim Vorab-Lesen lösen weder einen Upload noch eine Löschung aus. Das interne Protokoll zeigt nur den festen Fehlergrund und die Bildposition. Der bestehende Upload und die Sperre bei einem unklaren Ergebnis nach Schreibbeginn bleiben unverändert. Kein Eingriff in Live-Inserate oder laufende Aufträge.
+
+## 2026-12-15 - Juna - Administration und Systemzustand live aktualisiert
+
+Die Übersicht, der Systemzustand und alle Protokollbereiche nutzen private Aktualisierungshinweise. Die Inhalte bleiben in betreibergeschützten Abfragen. Persönliche Lesemarken, ein optionaler Signalton und die Einblendung mit Direktlink helfen beim Beobachten. Beim Lesen einer Diagnose lassen sich neue Einträge gesammelt übernehmen. Fehlende Messwerte und leere Zeiträume bleiben unterscheidbar.
+
+Die isolierte Datenbank nahm die vollständige Migrationsfolge an. Die Berechtigungsprüfung von Realtime verwendet eine leere Prüfzeile. Nach Anpassung der Richtlinie erhielten beide lokalen Testbetreiber den Hinweis, das normale Testkonto blieb ausgeschlossen. Die Datenbanktests prüfen unter anderem persönliche Lesemarken und die zeitliche Seitengrenze. Die Browserprüfung deckt den Weg von der Meldung zur Diagnose und die schmale Ansicht ab.
+
+## 2026-12-15 - Juna - Live-Dashboard für Administration und Systemzustand geplant
+
+Die Übersicht begrenzt die Abfrage auf sechs Meldungen und fasst erst danach Wiederholungen zusammen. Der Plan berücksichtigt deshalb sechs unterschiedliche Vorgänge, getrennte Zustände für aktuelle und fehlende Messwerte, persönliche Lesemarken und die Wiederaufnahme nach einem Verbindungsabbruch.
+
+Eine separate Vorschau mit den vorhandenen Angular-Komponenten und Beispieldaten zeigt Übersicht, Systemzustand und alle sieben Protokollansichten. In Chromium wurden fünf Bildschirmbreiten sowie Testmeldung, Tonsteuerung, Filter, Detailansicht und Verbindungspause geprüft. Die Anwendung und die Datenbank blieben unverändert. Die tatsächliche Live-Zustellung und der Mehrbenutzerbetrieb stehen zur Umsetzung aus.
+
+## 2026-12-15 - Juna - Interne und externe Teameinladungen im Browser geprüft
+
+Auf Stand `5807efe22` führten drei interne und zwei per E-Mail angenommene Einladungen in zwei isolierten Testteams zu fünf passenden Mitgliedschaften. Geprüft wurden der Super-Admin ohne Tarif, die Suche über Nutzername und E-Mail, die Glocke, der lokale SMTP-Empfang, Passwortvergabe, erneute Anmeldung und Kontowechsel mit Neuladen. Ein verbrauchter und ein nach dem Öffnen widerrufener Link blieben gesperrt. Kein Versand an öffentliche Postfächer.
+
+Beim Inhaber blieb die angenommene Einladung auf der geöffneten Teamseite auch nach 65 Sekunden sichtbar. Neuladen aktualisierte die Liste. Im Mitarbeiterkonto wurden Hintergrundabfragen für Marktplatzmeldungen und eBay-Reservierungen wiederholt mit HTTP 403 abgewiesen. Die Teamglocke blieb zugänglich. Keine Änderung am Anwendungscode oder an Produktivdaten.
+
+## 2026-12-15 - Juna - Teamplätze für den Super-Admin freigeben und Einstellungen kompakter gestalten
+
+Im eigenen Konto des Super-Admins entfällt die Platzgrenze für interne und externe Einladungen sowie bei Tarifwechseln. Die Datenbank prüft dafür die geschützte Inhaberzuordnung. In fremden Konten und für gewöhnliche Plattform- und Team-Admins gelten weiterhin die jeweiligen Tarifgrenzen.
+
+Der Einladungsdialog übernimmt den kompakten Entwurf mit den gemeinsamen Flipbase-Bedienelementen. Die interne Suche verlangt eine ausdrückliche Auswahl und verwirft veraltete Treffer. Die Einstellungen verwenden auf dem Desktop kompakte Aktionen und behalten auf Touchgeräten die größeren Trefferflächen. Speichern bleibt beim Zurücknehmen von Änderungen deaktiviert. Ein Browserfall mit unvollständiger Konfiguration hat gezeigt, dass ausgeschaltete Benachrichtigungskanäle dafür einen eindeutigen Ausgangswert benötigen.
+
+Bei der Aktionsübersicht zählt für den Speicherbutton der zuletzt bestätigte Wert. Nach einem Verbindungsfehler lässt sich derselbe Entwurf erneut speichern. Der Browsertest für den Shop prüft den Erhalt der bisherigen Bankdaten beim tatsächlichen Ändern einer Zahlungsmethode.
+
+Bei vergrößerter Schrift und wenig Platz dürfen lange Aktionen weiterhin umbrechen. Der gemeinsame Button kombiniert dafür die kompakte Darstellung mit dem vorhandenen Textumbruch und mindestens 44 Pixeln Höhe auf schmalen Bildschirmen.
+
+## 2026-12-15 - Juna - Vinted-Abgleich und Fortsetzung von Relists
+
+Der Kategoriebaum wird täglich geprüft. Eindeutige Altverweise für Schals übernehmen die passende Abteilung. Bei der Formularauswahl werden verdeckende Dialoge und die verzögert erscheinende Option „Keine Marke“ berücksichtigt. Nach bestätigter Löschung führt eine fehlgeschlagene Veröffentlichung zur manuellen Fortsetzung. Unklare Ergebnisse bleiben zur Prüfung gesperrt. Die Administration fasst gleichartige Meldungen je Auftrag zusammen.
+
+Der Postfachabgleich ordnet neue Gesprächskennungen über die bestätigte bisherige Nummer zu und behandelt unvollständige Abrufe als Teilstand. Die Glocke bündelt parallele Favoritenabfragen und wiederholt vorübergehend fehlgeschlagene Lesezugriffe einmal. Die technische Prüfung der Anbieterstruktur beschränkte sich auf die Liste und ein bereits gelesenes Gespräch im freigegebenen eigenen Konto.
+
+## 2026-12-15 - Juna - Vinted-Kategorien und fehlgeschlagene Relists untersucht
+
+Die Analyse trennt veraltete Kategorieverweise in Entwürfen von verdeckten Formularfeldern, dem Abgleich der Auswahl „Keine Marke“ und unbestätigten Aufträgen. Im Fehlerprotokoll kann der Auftragsstatus mit dem Artikelzustand verwechselt werden. Für Relists nach bestätigter Löschung muss sich die ausstehende Veröffentlichung sicher fortsetzen lassen.
+
+Geprüft wurden der Katalogabgleich, die Formularsteuerung, der Ablauf von Löschung und Veröffentlichung sowie die Zuordnung von Ereignissen zu Aufträgen, Entwürfen und Bildverweisen. Ausschließlich lesende Diagnose. Keine Änderungen an Anwendung oder Produktivdaten und keine echten Veröffentlichungen.
+
+## 2026-12-15 - Juna - Teamkonten, Rollen und Provisionen umsetzen
+
+Die vollständige Datenbankprüfung hat Konflikte mit dem Archiv und bisherigen Leserechten aufgedeckt. Die Korrektur erhält den Archivzugriff für Inhaber, Administratoren und Steuerberater. Sie schützt Unternehmensdateien direkt im Speicher und beschränkt die nachgelagerte Zuordnung für Kleinanzeigen auf Verkäufe mit Inseratskennung.
+
+Die Arbeit am [Teamplan](implementation/team-accounts-and-commissions.md) umfasst interne und externe Einladungen, Kontowahl, benannte Rollen, persönliche Meldungen und die Trennung von Verkauf und Kontoverwaltung. Provisionen verwenden den Satz der erfolgreichen Veröffentlichung und den tatsächlich erzielten Artikelpreis ohne Versand. Storno oder Rückgabe heben den Anspruch einmalig auf. Preisgutschriften ohne Rückgabe lassen ihn unverändert. Die Datenbankprüfungen laufen in einer eigenen lokalen Testinstanz.
+
+## 2026-12-15 - Juna - Kontowechsel und Provisionen für Teams planen
+
+Der [Umsetzungsplan für Team & Rollen](implementation/team-accounts-and-commissions.md) beschreibt interne und externe Einladungen, den Wechsel zwischen eigenen und fremden Konten sowie die Grenzen der Verkaufsrechte. Er hält Konflikte bei Steuerberaterzugriff, Marktplatzfreigaben, KI-Verbrauch und Benachrichtigungen fest und zeigt, wie bestätigte Inserate und Relists zu nachvollziehbaren Provisionen führen. Die vorgeschlagenen Abrechnungsregeln sind noch offen. Anwendung und Datenbank bleiben unverändert.
+
+## 2026-12-15 - Juna - Gespeicherte Inseratvorlagen löschen
+
+Im Vinted-Editor lässt sich eine gespeicherte Vorlage nach Bestätigung ihres Namens löschen. Die Änderung nutzt die bestehende Datenbankfunktion mit Versionsprüfung. Der aktuelle Entwurf und andere Vorlagen bleiben erhalten.
+
+Separat gemeldet wurde ein gelegentlicher Bildfehler beim Veröffentlichen. Die Vorschau zeigt die Bilder, beim Veröffentlichen erscheint „Datei konnte nicht geladen werden“. Erneutes Hinzufügen hilft laut Kundenmeldung manchmal.
+
+## 2026-12-15 - Juna - Automatischen Vinted-Login an die Desktop-Bedienung anbinden
+
+Nach bestätigtem Erfolg der manuellen Anmeldung in derselben Cloud verwendet
+die automatische Eingabe dort ebenfalls die vorhandene native Maus und Tastatur.
+Der Adapter misst die Zuordnung zwischen Desktop- und Seitenkoordinaten anhand
+echter Mausereignisse, prüft das getroffene Element und hält Zugangsdaten aus
+Prozessargumenten heraus. Fokusverlust, Navigation und geänderte Felder brechen
+den Vorgang ab; laufende Tastatureingaben erhalten ein Abbruchsignal. Auch
+Cookie-Schaltfläche und Absenden verwenden diesen Kanal. Eine fehlgeschlagene
+native Bedienung wechselt nicht auf eine zweite Eingabemethode.
+Die Bereitschaftsprüfung liest den Seitenzustand ohne Playwright-Probeklick,
+weil auch dieser intern Mausereignisse sendet. Späte Cookiebanner werden
+ausdrücklich über die Desktop-Steuerung geschlossen.
+Das Sitzungsimage erzeugt seine bereits konfigurierte deutsche UTF-8-Locale,
+damit die native Texteingabe auch Umlaute und Sonderzeichen verarbeitet.
+Eine feste, per Prüfsumme verifizierte Upstream-Version von `xdotool` ersetzt
+das alte Paket mit fehlerhafter Shift-Maske für große Latin-1-Zeichen.
+Die Imageprüfung vergleicht weiterhin die vollständigen Unicode-Feldwerte.
+Die native Texteingabe behält den Standardtakt des Werkzeugs; die bisherige
+Beschleunigung auf eine Millisekunde entfällt.
+Der bestehende Veröffentlichungstest berücksichtigt bei seiner Diagnose jetzt
+die zulässigen Momentaufnahmen während eines Seitenwechsels. Ungültige Antworten,
+fremde Ziele und die Grenze eines Schreibvorgangs bleiben unverändert geprüft.
+
+Die bestehende Freigabe und die Grenze von einem Absendeversuch bleiben erhalten.
+Eine späte Änderung von Feldwerten wird bis unmittelbar vor dem nativen Klick
+erneut geprüft. Der bestehende Imagecheck erhält einen gezielten Ablauf mit
+echtem Chrome, Xvfb und Fensterleiste; alle Anbieterantworten sind synthetisch.
+Er sperrt tatsächliche Playwright-Eingaben und prüft Unicode, vorbefüllte Felder,
+Cookie-Fokus, Tabwechsel, Feldänderungen sowie bestehende und neue Prüfzustände.
+Die erfolgreiche Annahme durch Vinted muss nach Veröffentlichung weiterhin mit
+dem betroffenen Konto bestätigt werden.
+
+## 2026-12-15 - Juna - Erneute Vinted-Sperre nach dem Login-Rollout geprüft
+
+Der Produktionsrollout von PR 918 ist für 12:22 Uhr MEZ einschließlich Worker,
+Broker und Sitzungs-Runtime nachgewiesen. Ein neuer automatischer Anmeldeversuch
+um 12:59 Uhr erreichte nach einmaligem Absendeversuch die spätere Kontoprüfung;
+dort wurde etwa 1,8 Sekunden nach Beginn des Klicks eine sichtbare Sperr- oder
+Prüfseite erkannt. Der Betreiber bestätigt die Uhrzeit und eine erfolgreiche
+manuelle Anmeldung in derselben Flipbase-Cloud; die direkte Kundenzuordnung
+ist in den Ereigniszeilen weiterhin nicht enthalten.
+Der später veröffentlichte Dashboard-Stand ersetzte die Worker-Runtime nicht.
+
+Das kurz sichtbare Einrichtungsfenster endet regulär nach der Cloud-Bereitstellung,
+bevor die Anmeldung beginnt. Automatische Playwright-Eingaben und manuelle
+Desktop-Eingaben waren im untersuchten Produktionsstand unterschiedliche Wege; der konkrete Auslöser der Sperre
+ist aus den bisherigen Phasenmeldungen nicht ableitbar. Der
+[Diagnosebericht](development/vinted-login-repeat-block-2026-12-15.md) trennt
+beobachteten Ablauf, technische Unterschiede und offene Nachweise. Keine
+Produktionsänderung und keine zusätzliche Kundenanmeldung ausgelöst.
+
+## 2026-12-15 - Juna - Erstattungen und Verkaufsgewinn in der Übersicht
+
+Für den Vergleich mit früheren Zeiträumen berücksichtigt die Übersicht Teilgutschriften und vollständige Retouren ab ihrem Buchungstag. Bei fehlendem Wareneinsatz bleibt der Umsatz sichtbar, Verkaufsgewinn und Marge bleiben offen. Das Ergebnisdiagramm zeigt die Kosten getrennt nach Wareneinsatz, Verkaufskosten, Einkäufen und Betriebsausgaben. Bei Maus-, Touch- und Tastaturbedienung richtet sich die Einblendung nach der gewählten Balkengruppe und dem verfügbaren Platz. Bestehende Buchungen bleiben unverändert.
+
+Die Übersicht verwendet auch bei gespeichertem Widescreen-Modus ihre normale Ansicht. Der Schalter entfällt auf dieser Seite. Die Einstellung für andere Seiten bleibt erhalten. Die Kennzahl heißt kurz „Gewinn“.
+
+## 2026-12-15 - Juna - Originalfotos nach dem Bearbeiten im Inserat veröffentlichen
+
+Nach dem Drehen oder Zuschneiden eines neu hinzugefügten Fotos im Vinted-Fotostudio konnte der Editor das Foto anzeigen, übersprang beim ersten Veröffentlichen aber den Upload des Originals. Das Fotostudio hält jetzt die unveränderte Datei fest. Drehung und Zuschnitt bleiben Einstellungen für die Ausgabe. Zwei Editor-Tests reproduzieren den Fehler vor der Korrektur und bestätigen den Upload danach. Ob die Kundenmeldung auf demselben Ablauf beruht, ist offen.
+
+## 2026-12-15 - Juna - Kennzahlen und Ergebnisdiagramm geprüft
+
+Die Analyse vergleicht Umsatz, Wareneinsatz, direkte Kosten, Betriebsausgaben und Marge für die Jahresübersicht und die Plattformfilter. Bei einer Erstattung nach dem Vergleichsstichtag wird der Umsatz bereits vermindert, während der Wareneinsatz noch enthalten ist. Die Position der Diagrammeinblendung verdeckt die gewählte Balkengruppe. Die Prüfung umfasst bestehende Tests, eine unabhängige Gegenrechnung und lokale Browserfälle mit Beispieldaten. Anwendungslogik und Buchungen bleiben unverändert.
+
+## 2026-12-15 - Juna - Support-Center für Teammitglieder
+
+Der Seitentitel und das Schild in der Kopfzeile heißen für Support-Mitarbeiter „Support-Center“. Die Administration für Plattformadministratoren und alle Berechtigungen bleiben unverändert.
+
+## 2026-12-15 - Juna - Teameinladungen und Rückkehr aus dem Support
+
+Offene Einladungen bleiben unabhängig vom Benachrichtigungsverlauf über der Liste angeheftet. Das X schließt die Einladung ohne Entscheidung. Nach der Annahme öffnet das Schild direkt die freigegebenen Aufgaben der Administration. Der Rückweg aus Team und persönlichem Support prüft den Kontozugang. Die Zugangsseite unterscheidet einen bestätigten Ablauf von fehlenden Kontodaten und leitet aktive Konten zur Übersicht. Supportrechte und Marktplatzfreigaben bleiben getrennt.
+
+## 2026-12-15 - Juna - Zuletzt verwendete Emojis
+
+Die Uhr am Anfang der Kategorieleiste öffnet den persönlichen Emoji-Verlauf. Chat und Ticketantworten verwenden pro Flipbase-Konto denselben Verlauf im jeweiligen Browser. Erfolgreich eingefügte Emojis erscheinen mit der gewählten Hautfarbe und ohne Dopplungen, die neuesten zuerst. Ohne Verlauf startet die Auswahl bei den Smileys.
+
+## 2026-12-15 - Juna - Community-Zugang und kompakte Emoji-Auswahl
+
+Community & Support bleibt in der Kopfzeile erreichbar. Der doppelte Eintrag in der Seitenleiste entfällt auf Desktop und Mobilgeräten. Die Administration behält ihren eigenen Zugang zu Teamtickets und Moderation. Im Chat und bei Ticketantworten öffnet sich die Emoji-Auswahl direkt am Eingabefeld mit Kategoriesymbolen, Suche und einem scrollbaren Raster. Hautfarben bleiben auswählbar.
+
+## 2026-12-15 - Juna - Bestehende Konten für Teameinladungen auswählen
+
+Die Mitgliederverwaltung zeigt beim Öffnen des Einladungsdialogs eine durchsuchbare Tabelle mit Namen und E-Mail-Adressen. Die Administration kann seitenweise durch bestätigte, einladbare Flipbase-Konten blättern. Eine neue Suche oder ein Seitenwechsel setzt die Auswahl zurück. Die bestehende Rollenprüfung und die Prüfung beim Versenden bleiben erhalten.
+
+## 2026-12-15 - Juna - Community im Kopfbereich und direkte Benachrichtigungen
+
+Community & Support ist im Kopfbereich der App und der eigenständigen Team- und Supportseiten erreichbar. Die Administration bleibt in der Seitenleiste. Der Zähler für private Nachrichten verwendet den persönlichen Lesestand unabhängig von der Glocke. Neue Hinweise führen zur konkreten Nachricht, Erwähnung oder Ticketantwort. Ältere Hinweise bleiben nutzbar. Tests decken unter anderem Nutzerwechsel, Teamrechte und die mobile Navigation ab.
+
+## 2026-12-15 - Juna - Interne Flipbase-Betriebsmessung vorbereiten
+
+Der private Host-Sampler erfasst CPU, RAM, belegten und freien Platz, Größen von Mediathek, Datenbank und Protokollen sowie Zustand von Worker und Feed. Er unterscheidet kurze Spitzen, wiederholt hohe Last, knappen Speicher und fehlende Messwerte. Bezahlte Zugangszeiträume und KI-Kostenschätzungen werden nur als Summen aufgenommen. Kunden-Schnittstellen und der öffentliche Deployment-Status bleiben unverändert. Host-Installation, Stripe-Abgleich und privater 10-Uhr-Versand folgen erst nach Prüfung der Live-Datenquellen.
+
+## 2026-12-15 - Juna - Drawer-Fix für PR und Veröffentlichung vorbereiten
+
+Nach der ausdrücklichen PR- und Merge-Freigabe wird der geprüfte Drawer-Fix mit dem aktuellen Hauptzweig einschließlich der Anmelde- und Artikelstatuskorrekturen zusammengeführt. Der lokale Vorabcheck wird am integrierten Stand ausgeführt; die ausgewählten GitHub-Prüfungen folgen vor dem Merge. Der gesonderte Entwurf zur Kontoeinrichtung gehört nicht zu diesem PR.
+
+Im ersten Lauf von PR #908 las der Reduced-Motion-Browserfall den DOM vor Angulars Renderabschluss. Die lokal reproduzierte Messlücke ist behoben: Direkt beim Schließen dürfen weder Fläche noch Hintergrund eine Ausfahranimation starten; erst anschließend wartet der Test auf DOM-Abbau und Rückfokus. Fünf Wiederholungen bestehen. Eine absichtlich wieder aktivierte Ausfahrt wird zuverlässig erkannt. Der Anwendungscode bleibt unverändert.
+
+## 2026-12-14 - Juna - Aktionen-Drawer ruhig öffnen und schließen
+
+Nach Freigabe der Diagnose verhindert die äußere Fläche des rechtsbündigen Drawers den durch den Startfokus ausgelösten Scrollsprung. Beim Schließen fährt die Leiste von ihrer aktuellen Position aus und hält Fokusfalle und Hintergrundsperre bis zum Abschluss. Mehrfache Schließbefehle, schnelles Wiederöffnen und reduzierte Bewegung werden berücksichtigt. Die anderen Modalvarianten behalten ihr bisheriges Verhalten. Komponentenprüfungen und echte Zwischenframes im Browser sichern die Korrektur ab; der [Nachweis](development/actions-drawer-motion-analysis-2026-12-14.md) trennt lokale Prüfungen von der noch ausstehenden CI und Veröffentlichung.
+
+## 2026-12-14 - Juna - Changelog-Konflikt in PR #906 auflösen
+
+Den aktuellen Hauptzweig einschließlich der Anmeldekorrekturen aus PR #905 in den Prüfstatus-Zweig übernommen. Der einzige Konflikt betraf zwei neue Einträge am Anfang dieses Protokolls; beide Einträge bleiben vollständig erhalten. Die Code-, Test- und SQL-Änderungen ließen sich ohne Konflikt zusammenführen.
+
+## 2026-12-14 - Juna - Vinted-Prüfstatus im Kleiderschrank mit Spinner darstellen
+
+Eine lesende Stichprobe auf einer temporären Profilkopie für `#5 Nina Vintage` (Artikel `11218345806`) zeigte, dass Vinted geprüfte Inserate im Standard-Kleiderschrank mit `is_hidden: true`, `is_processing: false` und `item_alert_type: "delayed_publication"` sowie in der Bearbeitungsabfrage mit `item_alert.item_alert_type: "delayed_publication"` ausliefert. Der Kontoabruf von Worker und lokaler Erweiterung ordnet diesen Zustand jetzt vor `hidden` als `processing` ein und holt das Veröffentlichungsalter nach, sobald der Artikel auf `active` wechselt. Beim direkten Veröffentlichen bestätigt der Worker übereinstimmende `delayed_publication`-Inserate als `processing`.
+
+Die neue Migration `20261214221500_vinted_processing_publication_state.sql` ergänzt die zugehörigen Datenbankfunktionen und Trigger, damit `processing` erhalten bleibt und unbestätigte Speicherversuche mit Fotobeleg oder Abgleich auch während der Prüfung abgeschlossen werden. Im Kleiderschrank werden geprüfte Artikel in Kachel- und Listenansicht ausgegraut, zeigen einen Spinner mit „Vorgang wird geprüft“ ohne doppeltes „Versteckt“-Badge und sperren Bearbeitungs-, Preis-, Rabatt-, Relist- und Löschaktionen bis zur Freigabe.
+
+## 2026-12-14 - Juna - Login-Abbrüche und Diagnose mit PR 905 zusammenführen
+
+Die vorbereiteten Abbrüche bei 2FA, Cookiefehlern und während der einmaligen
+Sitzungswiederherstellung ergänzen den bereits gemergten PR 905. Dessen Phasenmeldungen,
+Sperrerkennung und Pause wiederholter Kontoprüfungen bleiben erhalten. HTTP-API,
+Browser-Adapter und isolierter Browserprozess verwenden dieselbe kurzlebige
+Vorgangskennung. Relative Zeiten werden ohne prozessfremde Zeitstempel übergeben.
+
+Der Beginn der Formularübermittlung wird vor dem Klick festgehalten und zusammen
+mit den folgenden Phasen durch den vorhandenen Browserkanal zurückgemeldet. Dadurch
+bleibt der Übermittlungsstand auch bei unmittelbar anschließender Challenge oder
+Codeeingabe erhalten. Diagnosefelder werden eng geprüft; fehlerhafte Ausgaben
+verändern weder Anmeldung noch Freigaben. Der öffentliche Statusvertrag und die
+separate Bestätigung der Kontoidentität bleiben bestehen.
+
+130 gezielte Workerfälle bestehen am zusammengeführten Stand, darunter der echte
+JSON-Rundweg der Diagnose durch den isolierten Browserkanal. Worker-Typprüfung und
+Worker-Bau sind erfolgreich. Die vier ergänzten Browserfälle werden in CI geprüft;
+der reguläre Download des lokal fehlenden Chromium-Builds wurde mit HTTP 403
+abgewiesen. Keine echten Vinted-Anmeldungen oder Anbieteranfragen.
+
+Nach dem zwischenzeitlichen Merge von PR 906 wurde dessen Stand übernommen. Der
+einzige Konflikt betraf die neuen Einträge am Anfang dieses Protokolls; beide Seiten
+bleiben vollständig erhalten. Am Anmeldecode war keine Konfliktauflösung erforderlich.
+
+Der bestehende Browserfall zur Sperre nach dem Absenden erwartet jetzt beide
+Diagnosephasen (`submit_started`, `post_submit`) mit derselben Vorgangskennung.
+Die Prüfung auf genau eine tatsächliche Formularübermittlung bleibt erhalten.
+
+## 2026-12-15 - Juna - Kundenanmeldung anhand der Produktionsdiagnose prüfen
+
+Die erfolgreiche Veröffentlichung von PR 907 ist über den Produktionslauf
+49414246731 belegt: Worker, Broker und Sitzungs-Runtime wurden am 15. Dezember um
+00:58:26 MEZ auf dem vorgesehenen Stand bestätigt. Die betreffenden
+Anmeldebausteine sind im inzwischen aktuellen Hauptzweig unverändert.
+
+Eine lesende Abfrage des Workerprotokolls im gemeldeten Supportzeitfenster liefert
+einen Vorgang mit fünf zusammengehörigen Diagnoseereignissen. Beide Eingabeschritte
+und der Anmeldeklick kehren erfolgreich zurück. Die anschließende Kontoprüfung
+meldet zunächst ein unbekanntes Ergebnis und erkennt rund vier Sekunden nach dem
+Beginn des einmaligen Übermittlungsversuchs einen sichtbaren Prüf- oder Sperrzustand.
+Das belegt den erreichten Browserschritt, weder den Empfang eines Login-POSTs durch
+Vinted noch dessen konkreten Sperrgrund. Der Kundeneintrag und die vorhandenen
+App-/Abrufprotokolle wurden ebenfalls lesend geprüft. Kundendaten und vollständige
+Produktionsereignisse werden hier nicht übernommen.
+
+Als Ergänzung bleibt die eindeutige Supportzuordnung offen: Die Vorgangskennung
+wird bisher weder mit einer Kunden-/Sitzungsreferenz dauerhaft verknüpft noch an
+die Oberfläche zurückgegeben. Dadurch bleibt die Zuordnung dieses Vorgangs zum
+gemeldeten Kunden eine zeitliche Korrelation. Der bestehende Diagnosewert fasst
+sichtbare Sicherheitsprüfungen und blockierte Sitzungen zusammen; der konkrete
+Prüftyp und die Antwort auf den Login werden nicht erfasst.
+
+Zusätzlich fehlt der Kundenverwaltung eine kurze, feste Kundennummer. Als eigener
+Folgepunkt ist eine serverseitig vergebene, unveränderliche Supportnummer für das
+Flipbase-Konto mit Suche, Anzeige und Kopierfunktion festgehalten. Nutzerzugang,
+Kontozuordnung, Abonnement und Stripe-Kennung bleiben getrennte Identitäten. Vor
+einer Umsetzung muss die Betreiberabfrage das fachlich richtige Konto bestimmen;
+die derzeitige Auswahl der zeitlich ersten Mitgliedschaft reicht dafür nicht
+in jedem Altfall aus.
+
+Reine Diagnose und Dokumentation: keine erneute Anmeldung, keine Anbieteraktion,
+keine Änderung an Laufzeitkonfiguration, Authentifizierung oder Kundendaten.
+
+## 2026-12-15 - Juna - Vinted-Anmeldedaten über Klicks und Tastatur eingeben
+
+Nach dem gemeldeten Unterschied zwischen erfolgreicher manueller und erfolgloser
+automatischer Eingabe verwendet die Anmeldung ein bereits geöffnetes, vertrauenswürdiges
+Vinted-Loginformular weiter. Der bisherige bedingungslose Seitenaufruf entfällt in
+diesem Fall. Sichtbare Prüfungen und Codeeingaben werden schon vor einer möglichen
+Navigation erhalten.
+
+Benutzername und Passwort werden angeklickt, vorhandener Inhalt über die Tastatur
+entfernt und zeichenweise eingegeben. Der anschließende Feldwechsel löst auch die
+Änderungsereignisse der Seite aus. Jede Tastaturaktion verwendet den konkreten
+Feld-Locator und behält Freigabeprüfung und Abbruchsignal. Vor dem einmaligen
+Anmeldeklick wird ohne Protokollierung der Eingabewerte geprüft, ob beide Felder
+noch die vorgesehenen Werte enthalten. Die getrennte Bestätigung der Kontoidentität,
+das Anhalten bei sichtbaren Prüfungen und die Grenze von einer Übermittlung bleiben
+erhalten.
+
+Gezielte Regressionen prüfen die Ereignisfolge eines vorbefüllten Formulars,
+ausbleibende Neuladung, bereits sichtbare Prüfzustände und veränderte Eingabewerte.
+Dies korrigiert die Unterschiede im Browserablauf; der konkrete Vinted-Sperrgrund
+ist damit weiterhin nicht nachgewiesen. Es wurden keine Kundenanmeldungen ausgelöst.
+
+## 2026-12-14 - Juna - Login-Korrektur mit PR 905 abgleichen
+
+Der bereits gemergte PR 905 ergänzt Phasendiagnose, direkte Sperrerkennung und die
+Pause wiederholter Kontoprüfungen. Die hier vorbereiteten Abbrüche bei 2FA,
+Cookiefehlern und während der Wiederherstellung sind darin noch nicht enthalten.
+Eine isolierte Gegenprobe am Merge `d2c1b44f` besteht dessen sieben Login-Unitfälle;
+von unseren 15 Loginfällen bestehen dort sechs und scheitern neun. Auf unserem
+Korrekturstand bestehen dieselben 15 Fälle. Alle Gegenproben verwenden synthetische
+Seitenobjekte ohne Anbieteranfragen.
+
+Die neue Diagnose erzeugt in HTTP-Schicht und Browser-Helper getrennte
+Vorgangskennungen. Bei einer direkt nach dem Absenden erkannten Prüfung bleibt der
+HTTP-Übermittlungszähler außerdem auf null. Bei der späteren Zusammenführung müssen
+die Diagnoseexporte erhalten und die Kennung sowie der tatsächliche
+Übermittlungsstand durchgängig verbunden werden. Eine Zusammenführungsprobe meldet
+Konflikte in Login-Helper, dessen Unittests und diesem Protokoll. Reine Analyse;
+keine Änderung am Anmeldecode und keine Veröffentlichung.
+
+## 2026-12-14 - Juna - Vinted-Anmeldung bei Prüfungen sofort anhalten
+
+Die Anmeldung stoppt bei einem Wechsel zur Codeeingabe auch dann, wenn das vorherige
+Formular noch sichtbar ist. Ein bereits erkannter Prüfzustand bleibt bei einer
+anschließend fehlgeschlagenen Seitendiagnose erhalten. Beim optionalen Cookiebanner
+wird nur das Ausbleiben des Banners toleriert; Fehler beim Schließen beenden den Ablauf.
+Ein Fehler im spät ausgelösten Cookiehandler bricht die wartende Playwright-Aktion
+über ein Signal ab. Der ursprüngliche Grund bleibt ausschließlich im Speicher und
+gelangt weder als Ereignisfehler noch als Abbruchnachricht nach außen.
+
+Vor der einmaligen Wiederherstellung auf der Erneuerungsseite werden Berechtigung,
+sichtbare Sicherheitsprüfung und aktuelle Route erneut geprüft. Die beiden
+Anmeldecookies werden gemeinsam mit einem engen Namens- und Domainfilter entfernt.
+`submitted` bestätigt weiterhin nur die Formularaktion; die separate Kontoprüfung
+und der Schutz vor wiederholtem Absenden bleiben erhalten.
+
+Sieben neue Unitfälle reproduzierten die Fehler am unveränderten Stand. Nach der
+Korrektur bestehen alle 15 Login-Unitfälle einschließlich zweier zusätzlicher
+Handlerfälle. Insgesamt bestehen 118 gezielte Worker-Tests sowie Typprüfung und
+Worker-Bau. Vier ergänzte Browserfälle prüfen
+sichtbare alte Formulare und Zustandswechsel während der Wiederherstellung. Ihre
+Ausführung steht aus: Der passende Chromium-Build ist lokal nicht vorhanden und
+sein regulärer Download wurde mit HTTP 403 abgewiesen. Keine echten Vinted-Anmeldungen.
+
+## 2026-12-14 - Juna - Phasen-Diagnose, Polling-Pause und Offline-Tests für Vinted-Anmeldungen
+
+Der Worker protokolliert für reguläre Vinted-Anmeldungen nun datensparsame Phasenmeldungen mit kurzlebiger Vorgangskennung, relativer Zeit, Phase, Anzahl der Übermittlungsversuche, Ergebnis (`unknown` bei unklarem Ausgang) und Abbruchart, ohne URLs, IPs, Seiteninhalte, Cookies oder Zugangsdaten. Die Sichtbarkeitsprüfung erkennt neben Prüffenstern auch direkte Sperrhinweise („Deine Sitzung wurde blockiert“) vor dem Formular. Im Anmeldedialog pausiert die Hintergrundprüfung nach einer unveränderten Sperr- oder Prüfseite ohne Nutzereingabe und läuft nach einer Eingabe in der Vorschau wieder an. Neue Offline-Tests prüfen manuellen und automatischen Einstieg, Sperren vor und nach dem Absenden, lösbare Prüfungen sowie Verbindungs- und Benutzerabbrüche.
+
+## 2026-12-14 - Juna - Bilder und Vinted-Ansichten zwischenspeichern
+
+Signierte Bildadressen für Vinted-Entwürfe, Originalfotos, Mediathek und Tragebild-Vorlagen laufen nun über einen gemeinsamen Sitzungs-Cache (`MarketplaceSignedUrlCacheService`), sodass der Browser-Cache Fotos über Seitenwechsel hinweg wiederverwendet statt jedes Mal neue Tokens anzufordern. Der allgemeine `MediaService` trennt seinen Zwischenspeicher jetzt über die Nutzer-ID statt das kurzlebige Zugriffstoken, damit stille Token-Erneuerungen den Bildcache nicht leeren.
+
+Ein neuer Sitzungs-Cache für Vinted-Ansichten (`VintedWorkspaceCacheService`) bewahrt Kontoliste, Konto-Snapshots, Gesprächsverläufe, Cloud-Kapazität, Cloud-Einrichtungsstatus, Kontovorschauen sowie Entwurfs- und Mediathek-Listen über Seiten- und Kontowechsel hinweg auf und leert sich bei Abmeldung oder Nutzerwechsel vollständig. Der Vorababruf im Vinted-Bereich berücksichtigt nun auch ausgeblendete gesperrte Konten und das Postfach, gespeicherte Erstseiten werden sofort angezeigt und still im Hintergrund abgeglichen, und sichtbare Vorschaubilder oberhalb der Falte laden priorisiert.
+
+## 2026-12-14 - Juna - Aufspringen des Aktionen-Drawers untersucht
+
+Der Startfokus scrollt die äußere Drawer-Fläche während ihrer Einfahranimation. Eine isolierte Chromium-Gegenprobe bestätigt den Sprung bei sofortigen und nachladenden Inhalten sowie beim Wiederöffnen. Sieben gezielte Szenarien in der echten Angular-Ansicht belegen zusätzlich die Ursache und eine auf den Aktionen-Drawer begrenzte Gegenprobe mit `overflow: clip`; Escape und Rückfokus bleiben dabei intakt. Die bisherigen Bewegungstests betrachten nur den Start-Keyframe und die Endposition. Der [Umsetzungsvorschlag](development/actions-drawer-motion-analysis-2026-12-14.md) berücksichtigt auch das bisher sofortige Schließen. Die Anwendungsdateien bleiben bis zur Freigabe der Umsetzung unverändert.
+
+## 2026-12-14 - Juna - Dialog nach erfolgreicher Cloud-Einrichtung schließen
+
+Wer nach dem ersten erfolgreichen Datenabruf den Fortschrittsdialog schließt, kehrt direkt zur Kontenliste zurück. Flipbase gibt die abgeschlossene Einrichtung ohne Abbruch frei. Bei laufendem oder fehlgeschlagenem Abruf bleibt der Anmeldedialog erhalten.
+
+## 2026-12-14 - Juna - Eingaben im Cloud-Browser begrenzen
+
+Eine Ziehbewegung wird verworfen, sobald sie das Browserbild verlässt oder sich die Vorschau während der Eingabe verschiebt. Der Anmeldedialog unterscheidet einen erkannten Verbindungsabbruch von einem allgemeinen Sitzungsende. Der Hinweis berücksichtigt, dass Vinted im Prüffenster auch eine blockierte Sitzung anzeigen kann. Der Auslöser einer externen Sicherheitsprüfung lässt sich aus den Sitzungsdaten allein nicht bestimmen.
+
+## 2026-12-14 - Juna - Abbruch einer Cloud-Anmeldung untersucht
+
+Die Analyse trennt die externe Sicherheitsmeldung, den gemeldeten Seitenwechsel und das Ende des Anmeldedialogs. Ein isolierter Test der Eingabeübertragung bestätigt, dass Ziehbewegungen über den oberen Vorschaurand am oberen Rand des Serverbildschirms enden. Ob das den Seitenwechsel ausgelöst hat, ist offen. Keine Änderung an der Anmeldung oder an Konten.
+
+## 2026-12-14 - Juna - Durchgehende Tarifanimationen, gemeinsamer Footer und Cloud-Konten-Ansicht
+
+Die Partikel im „Tarife entdecken“-Link der Seitenleiste und in allen Tarifköpfen laufen ohne Einmalstopp durchgehend über die volle Höhe und achten weiterhin auf „Bewegung reduzieren“. Der Hinweistext „Wähle eine Leistung für mehr Details.“ und sämtliche Pause-Schaltflächen unter FlipBase-Tarife, KI-Credits und Vinted Sniper sowie der zugehörige Pausenzustand entfallen.
+
+Alle vier Tarifbereiche zeigen darunter denselben Hinweisblock mit Zahlungsarten, Stripe-Hinweis und Rechtstexten. Der Bereich „Cloud-Konten“ nutzt ein zweispaltiges Layout mit Funktions- und Tarifübersicht neben der Buchungskarte statt einer einzelnen Box.
+
+## 2026-12-14 - Juna - Cloud-Konten in der Kundenverwaltung
+
+Die Kundenverwaltung zeigt in der sortierbaren Spalte „Aktive Konten“ ohne Abo nur die Zahl aktiver Cloud-Konten. Bei Abos erscheint zusätzlich die Gesamtzahl der Plätze einschließlich Zusatzplätzen und Geschenken. Erst beim Öffnen der Details liefert der Worker nach Betreiberprüfung verifizierte Adressen und die zugeordneten Konten. Es entsteht keine zusätzliche Kopie der IP-Adressen in der Datenbank.
+
+## 2026-12-14 - Juna - Begrenzte Einführung der Cloud-Zuordnung
+
+Die Migration stellt keine bestehenden Konten automatisch um. Eine private Freigabe je Inhaber steuert die Kapazität, den Nachkauf und die Zusammenlegung. Ohne Freigabe bleibt die bisherige Einzelzuordnung bestehen. Bei einem Entzug vor Abschluss kehrt ein laufender Wechsel zur bisherigen Zuordnung zurück.
+
+## 2026-12-14 - Juna - Bestandsprüfung und Zahlungswechsel
+
+Die Bestandsprüfung vergleicht Cloud-Zuordnungen, Profile und Mietstatus vor der Umstellung. Der neue Worker kann eine ausschließlich vom Betreiber hinterlegte Zahlungsänderung beim Start übernehmen. Der bisherige Dienst bleibt bis zur Veröffentlichung unverändert.
+
+## 2026-12-14 - Juna - Cloud-Plätze und Laufzeiten
+
+Die Cloud-Einrichtung nutzt den Bestand des jeweiligen Inhabers. Die Datenbank schützt die Platzvergabe bei parallelen Anfragen. Ein Wechsel hält die bisherige Verbindung bis zur bestätigten Profilzuordnung fest. Nach Ende eines Zusatzplatzes kann ein freier Tarifplatz das Konto übernehmen.
+
+Der Verlängerungsdienst prüft den Anbieterstand nach Änderungen. Ausgemusterte Verbindungen werden nicht reaktiviert. Paketbeschreibungen, Bestellbestätigungen und Kontodialoge nennen den gebuchten Leistungsumfang. Bestehende Vertragsdokumente bleiben unverändert.
+
+## 2026-12-14 - Juna - Detailanalyse der Cloud-Anbindung
+
+Für Phase 1 des internen Umsetzungsplans sind die Kontoeinrichtung, Verlängerung, Profilbereinigung und Paketbeschreibungen geprüft. Ein lesender Bestandsvergleich und ein Probelauf mit abgefangenen Änderungen ergänzen die Codeanalyse. Der vertrauliche Bericht bleibt außerhalb des Repositorys.
+
+Keine Änderung an Anwendung, Produktionsdaten, Profilen oder Bestellungen. Die Umsetzung wartet auf Freigabe.
+
+## 2026-12-14 - Juna - Phasenplan nach dem Umbau
+
+Der interne Umsetzungsplan ordnet acht Themen nach dem Abschluss von PR #898. Die erste Phase prüft Cloud-Konten, Schnittstellen und bestehende Leistungszusagen. Die Analyse trennt Codebefunde von offenen Fehlerursachen. Vor der Umsetzung jeder Phase steht die Freigabe ihres Detailplans.
+
+Grundlage sind Quellcode, Datenbankschema und vorhandene Dokumentation. Keine Änderungen an Anwendung, Verträgen oder Produktivdaten. Keine Live- oder Anwendungstests.
+
+## 2026-12-14 - Juna - Paralleltests mit geschützter Inhaberrolle
+
+Die Cloud- und Galerietests entfernen beim Aufräumen das Testkonto mitsamt seiner Mitgliedschaft. Die Galerie verwendet ein Testkonto mit aktiver Bestandsführung. Der Push-Test verwendet für die Favoriteneinstellung die zulässige Adminrolle. Inhaberschutz und Produktivdaten bleiben unverändert.
+
+Der erste GitHub-Lauf bestand alle 7.104 SQL-Fälle und scheiterte anschließend beim Aufräumen der Cloud-Reservierung. Der Fehler und der unzulässige Rollenwechsel im Push-Test waren lokal reproduzierbar. Nach der Korrektur bestanden alle neun nachgelagerten Datenbankprüfungen und der gesonderte Galerietest in einer isolierten Datenbank.
+
+## 2026-12-14 - Juna - Testumfang und GitHub-Prüfungen
+
+Die [Nachprüfung von Phase 1](cleanup/phase-1-tests-and-pipeline.md#abschluss-am-14-dezember-2026) bündelt wiederholte Prüfungen für Farben und Bediengrößen. Alle neun Einstellungsseiten prüfen auch die Telefonbreite. Nach einem Designwechsel misst AXE die endgültigen Farben. 28 doppelte Einkaufsfälle und acht reine Erzeugungstests entfallen. Die reguläre Browserliste sinkt von 564 auf 494 Fälle.
+
+Der Cleanup-Zweig verteilt 434 ausgewählte Browserfälle auf acht Jobs, davon drei mit Datenbank. Der SQL-Test der Referenzbibliothek bleibt separat. Das zusätzliche Entwicklungspaket entsteht auf Anforderung. Die Auswahl unterscheidet neue lokale npm-Befehle von Änderungen am Bau oder an Abhängigkeiten. Die Aufräumkennzahlen verarbeiten auch noch nicht vorgemerkte Löschungen.
+
+## 2026-12-14 - Juna - CSS und Bauwarnungen
+
+Tailwind liest die Anwendungsvorlagen und ihren TypeScript-Code. Vier leere Stildateien, ungenutzte Farbvariablen und die letzten Selektoren des Kontowechslers entfallen. Der Packtisch nutzt den gemeinsamen Druckdialog für A6-Etiketten und A4-Lieferscheine. Beim Einkauf entfallen die Abstände der App im Druck. Die fünf verbleibenden `!important`-Regeln schützen reduzierte Bewegung und das Scrollen am Ziehgriff.
+
+Ungenutzte Übersetzungsgruppen entfallen in beiden Sprachen. Die Marktplatzübersicht behandelt leere Plattformlisten explizit. Für Eigenbelege wird der ESM-Build von pdf-lib nachgeladen. Das Startpaket und der Premium-Effekt bleiben unter den unveränderten Warnschwellen. Der [Größenvergleich](cleanup/result-2026-12-14.md#stand-nach-den-vier-nacharbeiten) nennt auch den Mehrbedarf für PDF-Dateien.
+
+## 2026-12-14 - Juna - Shared-UI-Prüfung für Angular-`@switch`
+
+Die Prüfung verwendet den Vorlagendurchlauf von Angular. Sie erfasst gruppierte und verschachtelte Fälle sowie `@default` und prüft wechselnde Beschriftungen und Icons in gemeinsamen Buttons. Beide Qualitätsläufe prüfen auch die echten Projektvorlagen. Die Tests sichern Zeilennummern, Tabellenbereiche, erlaubte Ausnahmen und die einmalige Meldung je Verstoß ab.
+
+Die Kontrollbeispiele haben die Lücke vor der Änderung bestätigt. Der anschließende Lauf über 356 Projektdateien mit 45 `@switch`-Blöcken fand keine Verstöße.
+
+## 2026-12-14 - Juna - Gemeinsame Bedienelemente in den Fachseiten
+
+24 der 53 markierten Einzelbuttons verwenden jetzt gemeinsame Bausteine, unter anderem beim Druck, in der Bildbearbeitung und am Packtisch. Die übrigen 29 haben eigene Aufgaben wie Bildauswahl, Navigation oder Aufklappen. Beschriftungen sind mit den zugehörigen Feldern verbunden. Bei Retouren gehört der Grund jetzt zur richtigen Auswahl. 16 Bestätigungen verwenden den Flipbase-Dialog.
+
+Die Fachbereiche stellen der Marken- und Kategorieauswahl die Datenzugriffe bereit. Diagramme und Artikelplatzhalter verwenden die Farben des aktiven Designs. In der Bildliste bleibt der Status auch bei abgedunkelter Vorschau lesbar.
+
+## 2026-12-14 - Juna - Einzelkonto und Schutz bestehender Zugriffe
+
+Die Verwaltung zusätzlicher Konten und die alten Tarifgrenzen dafür entfallen. Entfällt die Mitgliedschaft zwischen Zugangsprüfung und Rollenabfrage, bleibt das Konto geschlossen. Das gilt auch bei fehlender oder unbekannter Rolle. Kontonummern, Teamrechte, Archive und Belegschutz bleiben erhalten. Die Umstellung stoppt bei mehreren aktiven Konten desselben Inhabers. Die Browsertests verwenden je Fall ein eigenes lokales Konto.
+
+Zwei isolierte Probeläufe bestätigten den Abbruch im Konfliktfall und unveränderte Daten und Zugriffe für fünf Testnutzer beim regulären Umstieg. Alle 7.104 Datenbanktests bestanden. Eine Browserprobe mit fremder gespeicherter Konto-ID bestätigte nach Anmeldung und Neuladen die eigene Kontozuordnung. [Details zur Umstellung](cleanup/phase-2-one-account.md)
+
+## 2026-12-14 - Juna - Bilanz der Aufräumaktion
+
+Drei isolierte Produktionsbauten und eine gemeinsame Quellcodezählung vergleichen den Startstand, den aktuellen Master und Phase 8. Die [Bilanz](cleanup/result-2026-12-14.md) trennt die kleinere Startmenge vom Gesamtumfang und benennt die verbliebenen Servertexte, Kontofunktionen und CSS-Warnungen. Eine zusätzliche Kontrollprobe zeigt eine Lücke der Shared-UI-Prüfung bei Angular-`@switch`. Die erweiterte Prüfung im Speicher fand in den 354 Projektdateien keine Verstöße. Anwendung und Prüfskripte blieben unverändert.
+
+## 2026-12-14 - Juna - Phase 8 der Aufräumaktion
+
+18 Fachdienste und ihre Tests liegen bei den zugehörigen Funktionen. Die 27 großen Programm- und Vorlagendateien sind fachlich aufgeteilt. Die Testauswahl folgt den neuen Pfaden und berücksichtigt die getrennten Marktplatzfunktionen. Der Kleinanzeigen-Katalog bleibt über seine Prüfsumme abgesichert.
+
+Beim direkten Aufruf einer Einkaufsdruckansicht konnte die Liste den angeforderten Einkauf verwerfen. Ein Regressionstest prüft paralleles Laden und den Kontowechsel. Die Browserfälle unterscheiden Listen- und Einzelantworten, prüfen den Abstand der Kategorieauswahl und warten vor dem Neuladen auf die bestätigte Bildspeicherung.
+
+## 2026-12-14 - Juna - Gemeinsame Dialoge und Fachbausteine in Block F
+
+Rechnung, Etikettendruck und Fotoscanner verwenden den gemeinsamen Dialog und seine Bedienelemente. Beim Drucken bleiben die App und die Dialogaktionen ausgeblendet. Standard- und Boxetiketten enthalten jetzt die Artikelnummer als Barcode und QR-Code. Die fachbezogenen Komponenten und Hilfsfunktionen liegen bei ihren Einsatzstellen, der Schutz vor ungespeicherten Änderungen bei den zentralen Guards.
+
+36 bestehende Browserfälle bestanden mit lokalen Testdaten. Die drei Dialoge wurden zusätzlich auf Desktop und Mobilgeräten in Hell und Dunkel mit Tastatur, Touch und automatischer Barrierefreiheitsprüfung geprüft. Im PDF waren alle 200 Codes lesbar und die mehrseitige Rechnung vollständig. Der Fotoscanner wurde separat geprüft, weil die Artikelmaske ihn bislang nicht öffnet.
+
+## 2026-12-14 - Juna - Team beim Tarifwechsel auswählen und nach Beta-Ende buchen
+
+Reichen die Plätze des kleineren Tarifs für das Team und offene Einladungen aus, bleibt der Wechsel unverändert. Sonst wählt der Inhaber ausdrücklich, welche Mitgliedschaften und Einladungen enden sollen. Sein eigener Platz bleibt belegt, die Steuerberatung zählt nicht mit. Vorschau und Bestätigung prüfen die Auswahl. Die Vormerkung sperrt ausgewählte Einladungen und reserviert die künftige Grenze. Ein Abbruch hebt beides auf.
+
+Erst die passende bezahlte Folgeperiode beendet die ausgewählten Zugänge. Konten und Geschäftsdaten bleiben erhalten. Ein externer Wechsel ohne Auswahl beendet keine bestehenden Mitgliedschaften. Bei einem Teambeitritt laufen Anmeldung und Annahme der Einladung in derselben Datenbanktransaktion. Scheitert die Annahme, bleiben auch bestehende Anmeldedaten unverändert.
+
+Berechtigte Inhaber können nach Beta-Ende Tarife und die Zahlungsrückkehr öffnen. Für Geschäftsdaten ist weiterhin ein bestätigter aktiver Zugang erforderlich. Die neuen Tests prüfen die Tarifwahl, die Rückkehr, geänderte Teams und die Rücknahme einer Vormerkung.
+
+## 2026-12-14 - Juna - Aktuellen Hauptzweig in die Aufräumaktion übernommen
+
+Community, Support, Plattformrollen und das neue Admin-Dashboard sind mit der Kontoverwaltung der Aufräumaktion zusammengeführt. Bei einer Teameinladung bleiben die Vertragsbestätigung und der direkte Kontozugang erhalten. Technische Kontonamen verschwinden aus der Nutzerübersicht und dem Fehlerprotokoll. Die Kontogrenzen für Daten und Berechtigungen bleiben bestehen.
+
+Die Datenschutzlisten und die Teamverwaltung verwenden die gemeinsame Tabelle. Neue Filter, Bezahlabläufe und responsive Ansichten bleiben erhalten. Beim Tarifwechsel verweist die Meldung für ältere Konten an den Support. Die Datenschutzhinweise verwenden die Bezeichnungen der Anwendung.
+
+Die Schreibsperre für die Steuerberatung lässt persönliche Anfragen an Support und Datenschutz zu. Beide Dienste prüfen die Plattformrechte selbst. Zwei neue Tests reproduzierten die vorherige Sperre. Nach der neuen Migration bestanden auf einer getrennten, leeren lokalen Datenbank 7.035 SQL-Prüfungen, die Anwendungstypen wurden neu erzeugt. Auch die 622 Tests der Edge Functions bestanden.
+
+Der Schemaaufbau legt die Ausführungsspalten vor ihrer Verwendung an und verknüpft Tarifrechnungen erst nach Anlage der Gutschriften. Die deklarative Kontosperre enthält wieder den bereits migrierten Schutz vor Wiedervergabe der IP. Der Gesamtabgleich läuft dadurch wieder durch. Weitere bestehende Unterschiede aus der technischen Vergleichsdatei wurden nicht eingespielt.
+
+## 2026-12-14 - Juna - Favoritennachrichten und automatische Abrufe korrigiert
+
+Flipbase entfernt Leerzeichen und Zeilenumbrüche am Rand neuer automatischer Favoritennachrichten vor dem Versand. Nachricht und Folgeangebot verwenden denselben Text. Die Bestätigung durch Vinted bleibt erforderlich. Frühere Aufträge werden nicht erneut versendet.
+
+Vinted-Abrufe unterscheiden Lesefehler im Postfach, Zeitüberschreitungen, Browserprobleme und Netzwerkfehler. Ein einzelner Lesefehler ohne Verbindungsbefund sperrt den manuellen Versand nicht mehr. Die Erweiterung 1.14.12 unterscheidet bei Kleinanzeigen eine ausstehende Anmeldung, eine zu spät geladene Liste, ein unbekanntes Format und einen nicht erreichbaren Arbeitstab.
+
+## 2026-12-14 - Juna - Kleinanzeigen-Abgleich und Vinted-Automatik untersucht
+
+Die Produktionsprüfung erfolgte rein lesend. Bei Kleinanzeigen scheiterten die betroffenen Abrufe vor der ersten übernommenen Seite. Im lokalen Test melden sowohl eine noch nicht lesbare Seite als auch eine ausstehende Anmeldung nach Ablauf der Wartezeit `schema_changed`. Die konkrete Ursache im damaligen Browser lässt sich nicht mehr unterscheiden.
+
+Bei Vinted kann auch ein Abbruch während der Postfachprüfung ohne genaueren Fehlercode eine Netzwerkpause auslösen. Während der Pause wartet der Versand. Bei einer Favoritenvorlage mit abschließendem Zeilenumbruch blieb die Nachricht unbestätigt und der Angebotsschritt aus. Der lokale Test mit einer um diesen Umbruch gekürzten Antwort reproduziert das Verhalten. Der gespeicherte Chatverlauf entfernt Randzeichen beim Import und belegt daher die ursprüngliche Antwort nicht vollständig. Es wurden keine Nachrichten oder Angebote erneut ausgelöst.
+
+## 2026-12-14 - Juna - Testkonto für die Fotosuche im Artikelbereich
+
+Im Tablet-Test zur KI-Fotosuche lieferte die simulierte Betreiberabfrage Adminrechte, während der Posteingang die Rechte des regulären Testkontos meldete. Der Test simuliert nun beide Antworten für dieselbe Seite konsistent und prüft vor dem Öffnen ausdrücklich, dass die Fotosuche aktiv ist. Das gemeinsame Testkonto und die Berechtigungen der Anwendung bleiben unverändert.
+
+## 2026-12-14 - Juna - Teamverwaltung und Rollen im Community-Chat
+
+Unter „Team & Rechte“ können Plattform-Admins bestätigte Konten per Glocke einladen, Zuständigkeiten verwalten und Änderungen nachvollziehen. Nur der geschützte Super-Admin darf weitere Admins ernennen, abberufen und eigene Fachrollen definieren. Bei uneindeutiger Ausgangslage sind Änderungen gesperrt.
+
+Der Teameingang und die Datenbank trennen öffentliche Moderation, gemeldete Direktnachrichten, Supporttickets und Feedback. Bei Rechteentzug werden Zuständigkeiten und Hinweise bereinigt. Chat-Abzeichen stammen aus den aktuellen Berechtigungen. Die Datenschutzhinweise beschreiben die Verarbeitung und Fristen. Die Datenbanktests decken Kontoschutz, Rollengrenzen und Bereinigung ab. Browserfälle prüfen unter anderem das Rollenformular und den eingeschränkten Teameingang.
+
+## 2026-12-14 - Juna - Mobile Benachrichtigungen und ausstehende Updates
+
+Flipbase prüft beim Start und vor dem bestätigten Versionswechsel, ob inzwischen eine weitere Version verfügbar ist. Eine Bestätigung gilt auch für den neueren Download. Offene Eingaben bleiben geschützt. Ein Browserfall mit drei App-Ständen prüft die Zielversion und die Anzahl der Neustarts.
+
+Beim Wechsel der Push-Adresse verwendet der aktive Service Worker das vom Browser gemeldete neue Abo. Nach einem kurzen Netzausfall wiederholt er den Abgleich auch bei fehlender oder verweigerter Hintergrundsynchronisierung. Eine veraltete Adresse bestätigt den Wechsel nicht. Die App nimmt bereits freigegebene Töne nach einer Pause wieder auf und lädt fehlgeschlagene Toneinstellungen bei der Rückkehr erneut. Allgemeine Meldungen unterbrechen den Kassenton nicht mehr. Bei geschlossener App bestimmt das Gerät den Ton der Systemmeldung.
+
+Beim Vinted-Cloudabruf konnten Verkäufe aus dem laufenden Abruf als zukünftig verworfen werden. Maßgeblich ist jetzt der Empfangszeitpunkt der jeweiligen Gesprächsantwort. Der Abrufrhythmus bleibt unverändert. Die lokalen Tests prüfen die Verarbeitung im Browser und im Marktplatzdienst. Die Zustellung auf einem konkreten Handy bleibt offen.
+
+## 2026-12-13 - Juna - Entwurf für Teamrechte und Rollen im Chat
+
+Die Prüfung der Administration zeigt, dass Betreiberrechte heute auch Moderation, Ticketzuweisung und Benachrichtigungen steuern. Der Entwurf trennt den geschützten Haupt-Admin, weitere Admins, Support und Moderation von Kundenkonten und Arbeitsbereichsrollen. Für neue interne Rollen stehen einzelne Aufgaben zur Auswahl. Im Chat erscheinen ausschließlich festgelegte öffentliche Bezeichnungen.
+
+Im lokalen Entwurf wurden die Badge-Varianten und der Ablauf von der Einladung bis zum Entzug des Teamzugriffs mit Beispielkonten geprüft. Die Anwendung, Zugriffsrechte und Konten blieben unverändert.
+
+## 2026-12-13 - Juna - Community-Beitritt, aktive Chats und Sprechblasen
+
+Beim Beitritt genügt der Anzeigename. Flipbase erzeugt das Kürzel für Erwähnungen automatisch und ergänzt bei bereits vergebenen Kürzeln eine zufällige Endung. Bestehende Profile behalten ihr Kürzel. Die Suche nach Personen über @ berücksichtigt auch Namen mit Umlauten und anderen Schriften. Die Datenschutzerklärung beschreibt die automatische Vergabe.
+
+In der Chatliste markiert eine durchgehende Fläche mit gelbem Streifen den aktuellen Kanal oder die aktive Direktnachricht. Im Dunkelmodus entfällt die zusätzliche schwarze Fläche im Button. Der Browserfall prüft den Beitritt mit einem bereits vergebenen Kürzel und die Markierung im Dunkelmodus.
+
+Im Live-Chat und in Direktnachrichten stehen eigene Sprechblasen rechts und empfangene links. Im Ticketverlauf wechselt die Anordnung mit der Kunden- oder Supportansicht. Die Nachrichtenzeile bleibt über die gesamte Breite per Rechtsklick bedienbar.
+
+## 2026-12-13 - Juna - Favoritenmeldungen, Inseratprüfung und Administration
+
+Der Abruf der Favoritenmeldungen prüft die Gespräche der beteiligten Konten einmal pro Abruf. Im rein lesenden Vergleich lieferte die neue Abfrage dieselben 50 Meldungen im Zeitlimit. Der Versand von Favoritennachrichten ist davon unabhängig.
+
+Die Veröffentlichung berücksichtigt eine ausdrücklich gemeldete Farb- oder Materialpflicht je Kategorie. Der Cloud-Browser prüft auch die sichtbaren Pflichtmerkmale. Bei Abweichungen protokolliert Flipbase den Prüfschritt und die Belegung der Inseratfelder ohne Freitexte und Fotos.
+
+Die Administration stellt Server und System nach oben. Die Übersicht verlinkt offene Bewerbungen und Support-Tickets, Fehler und Hinweise. Die gemeinsamen Tabellen bieten Suche, Filter, Sortierung und eine aufklappbare Diagnose einschließlich nachträglicher Bestätigungen.
+
+## 2026-12-13 - Juna - Farbe bei Vinted-Inseraten für Schals geprüft
+
+Flipbase empfiehlt eine Farbe und erlaubt eine leere Auswahl. Zwei lokale Browsertests mit leerer Farbauswahl in „Tücher & Schals“ bestätigten die Formularprüfung und die simulierte Veröffentlichung.
+
+Der gemeldete Fall betraf die andere Kategorie „Activewear > Accessoires > Schals“. Laut Serverprotokoll brach die Prüfung vor dem Absenden ab. Beim bestätigten Folgeauftrag unterschied sich ausschließlich die Farbauswahl. Der Katalog weist für diese Kategorie keine eindeutige Farbpflicht aus. Das Protokoll nennt keinen einzelnen fehlgeschlagenen Feldvergleich. Die Untersuchung erfolgte rein lesend.
+
+## 2026-12-13 - Juna - Datenschutzanfragen und Löschfristen
+
+Flipbase bearbeitet Datenschutzanfragen unabhängig vom Abo. Die Administration prüft Ticketnachweise, befristete Löschsperren, fällige Moderationsfälle und den täglichen Lauf. Eine bestätigte Community-Löschung lässt Buchungsdaten und Anmeldekonto bestehen. Der Server holt ausgefallene Bereinigungen nach. Der Dialog für private Meldungen benennt die übermittelten Daten.
+
+Die Datenschutzerklärung, das [Löschkonzept](privacy-retention.md) und die [Wiederherstellungsprüfung](privacy-restore.md) unterscheiden reguläre Fristen, einzelne Nachweise und die manuell zu prüfenden Ausnahmen. Datenbankfälle prüfen unter anderem den Ausfall und die Nachholung, Rollen, Fristgrenzen, Abos und das erneute Einspielen eines älteren Stands.
+
+## 2026-12-13 - Juna - Rechtliche Vorprüfung der Speicherfristen
+
+Die veröffentlichten Datenschutztexte auf Website und in der App wurden mit dem Projektstand und amtlichen Rechtsquellen abgeglichen. Der [Prüfbericht](audit/2026-12-13-community-privacy-review.md) trennt die aktuell hinterlegten Fristen von Empfehlungen und offenen Rechtsfragen. Im Mittelpunkt stehen die Aufbewahrung geschäftsrelevanter Ticketinhalte, der nutzungsabhängige Löschlauf, die Kontolöschung und der Schutz privater Nachrichten.
+
+Die Prüfung war rein dokumentarisch. An Kundendaten, Löschregeln und veröffentlichten Texten wurde nichts geändert.
+
+## 2026-12-13 - Juna - Datenschutz für Community und Support
+
+Die Datenschutzerklärung erläutert, wer Chatnachrichten, Meldungen, öffentliche Beiträge und private Tickets sehen kann. Die Speicherfristen und ihre Auslöser wurden mit der ausgelieferten Datenbankmigration abgeglichen. Der Text unterscheidet den Ablauf der Sichtbarkeit von der anschließenden Bereinigung und nennt die Ausnahmen bei offenen Fällen, Sperren und Kontolöschung.
+
+Website und App verwenden denselben Text. Die Vertragsunterlagen und die technischen Löschregeln bleiben unverändert.
+
+## 2026-12-13 - Juna - Eingabe und Karten in Community und Support
+
+Live-Chat, Direktnachrichten und private Ticketantworten haben einen gemeinsamen Eingaberahmen. Emoji, Erwähnung, Anhang und Senden stehen mittig neben dem Text. Der gelbe Fokusrahmen umschließt die ganze Eingabe. Lange Nachrichten lassen sich vor dem Senden im Feld durchscrollen.
+
+Der Live-Status zeigt wieder den grünen Punkt. Die Community verwendet die gemeinsamen Karten und gleich hohe Such- und Auswahlfelder. Die Stimmen bei beliebten Ideen und in der Administration erscheinen einheitlich. Der Browsertest prüft die Ausrichtung, den Fokus und die Bedienung der Emoji-Auswahl per Tastatur und Touch.
+
+## 2026-12-13 - Juna - Unbestätigte Zahlungen nach 30 Minuten abbrechen
+
+Flipbase prüft offene Tarifwechsel und Cloud-Nachbuchungen jede Minute auf dem Server. Ab 30 Minuten nach Erstellung der Stripe-Rechnung wird ein weiterhin unbestätigter Auftrag auch bei geschlossenem Browser abgebrochen. Fortsetzen verlängert die Frist nicht. Laufende und bereits bestätigte Zahlungen bleiben geschützt. Offene Ansichten laden den Zahlungsstand bei Rückkehr und minütlich nach.
+
+Tests mit simulierten Stripe-Antworten prüfen die Zeitgrenze, gleichzeitige Zahlung, wiederholte Aufrufe und die Erholung nach einem Ausfall. Die Browserfälle prüfen, dass der offene Abbruchdialog verschwindet und eine neue Buchung möglich ist.
+
+## 2026-12-13 - Juna - Community und Support in Flipbase
+
+Mitglieder öffnen die Chataktionen per Rechtsklick auf die gesamte Nachricht oder über den Namen. Der lokal geladene Emoji-Katalog bietet eine deutsche Suche, Kategorien und Hauttöne. Wer ein bezahltes Abo hat, kann im gemeinsamen Raum schreiben, Personen erwähnen und nach angenommener Anfrage privat chatten. Chatmaßnahmen lassen Abo, Forum und Support unverändert.
+
+Unter „Administration → Community & Support“ bearbeitet das Team private Tickets samt Screenshots, prüft Meldungen und antwortet auf Bugs und Ideen. Die Glocke führt zum jeweiligen Fall. Eigene Tickets bleiben ohne aktiven Arbeitsbereich erreichbar. Zugriffsgrenzen, Mitteilungen und Aufbewahrung sind im [Umsetzungsplan](implementation/community-support.md) dokumentiert.
+
+In der isolierten lokalen Datenbank und im Browser mit getrennten Konten wurden unter anderem der Austausch von Bildern, die Zustellung der Benachrichtigungen, der private Chat, Abstimmungen und eine siebentägige Stummschaltung geprüft.
+
+## 2026-12-13 - Juna - Community und Support als Klickentwurf
+
+Der [Umsetzungsplan](implementation/community-support.md) und die [interaktiven Ansichten](design/community-support-mockup.html) zeigen einen gemeinsamen Chat für zahlende Konten, Erwähnungen, Direktnachrichten mit Anfragen, Bugs und Ideen mit Stimmen sowie private Tickets. Die Moderation sieht bei einer gemeldeten Direktnachricht nur die freigegebene Nachricht und den Meldetext. Rollen, Zugang ohne aktives Abo und Löschfristen stehen zur Entscheidung.
+
+Die überarbeitete Vorschau zeigt die Ticketlösung für beide Seiten im Kopf, öffnet Beiträge über die ganze Zeile und bietet Emojis in allen drei Gesprächsarten. Auswahllisten folgen dem Flipbase-Design. Die Projektregel für Dialogaktionen stimmt wieder mit der Gestaltungsrichtlinie überein. Alle Dialogaktionen stehen unten rechts im Fuß.
+
+Die Abläufe mit Beispieldaten wurden in Chromium, Firefox und WebKit geprüft, einschließlich Rollenwechsel, Meldungen, Sperren, Ticketantworten und Bildanhang. Automatisierte Barrierefreiheitsprüfungen liefen in Chromium bei vier Breiten in Hell und Dunkel. Anwendung, Datenbank und laufender Betrieb bleiben unverändert.
+
+## 2026-12-13 - Juna - Offene Tarifwechsel und Cloud-Nachbuchungen abbrechen
+
+Die gemeldete Zahlung gehörte zu einem anteiligen Tarifwechsel. Der Abgleich mit Stripe und Flipbase erfolgte ausschließlich lesend. Beim Schließen der Zahlungsseite blieb der Wechsel offen und blockierte weitere Buchungen. Die Tarifauswahl, die Cloud-Konten und das Abonnement zeigen jetzt den Auftrag mit Betrag und bieten neben dem Fortsetzen einen bestätigten Abbruch an.
+
+Der Server prüft die Rechnung und den Zahlungsstand bei Stripe. Die Sperre entfällt erst nach dem Abgleich. Tests mit simulierten Stripe-Antworten prüfen auch parallele Zahlungen, abgelaufene Vorgänge, fremde Aufträge und geschützte Monatsrechnungen. Im Browser wurden Abbrechen, Fortsetzen und erneutes Buchen mit Maus und Touch geprüft.
+
+## 2026-12-13 - Juna - Laufende Aktionen und ungelesene Vinted-Gespräche
+
+Der Zähler oben und der Reiter „Laufend“ verwenden dieselbe Liste. Wenn eine direkte Aktion die Übersicht einblendet, lädt sie auch bei ausgeschalteter Daueransicht die laufenden Inserataufträge. So erscheinen eine wartende Preisänderung, eine laufende Veröffentlichungsprüfung und ein vorbereitetes Relisting zusammen.
+
+Beim Öffnen verschwindet die Ungelesen-Markierung sofort. Flipbase bestätigt die geöffnete Gesprächsversion nach dem Laden der gespeicherten Nachrichten unabhängig vom Vinted-Abgleich. Scheitert das Lesen, wird die Anzeige korrigiert. „Alle gelesen“ an der Glocke erfasst auch ältere Gespräche ohne eigene Meldung im Arbeitsbereich. Im Einzelkonto findet „Ungelesen“ auch Treffer hinter der ersten Seite. Der Lesestatus gilt intern und eine neue Nachricht erhält eine eigene Version.
+
+Die Browserfälle prüfen gemischte Aktionen und das Lesen bei angehaltenem Abgleich für Cloud und Erweiterung. Beim Bearbeiten eines Inserats ließ sich der in der CI gemeldete Fehler lokal nachstellen. Die gemeinsamen Testdaten liefern leere Auftragslisten jetzt im Format der Datenbankfunktion. Die Migration wurde in einer isolierten Datenbank neu aufgebaut und mit der vollständigen Datenbanktestsuite geprüft.
+
+Zwei weitere Browserprüfungen folgen jetzt dem tatsächlichen Bedienablauf. Die Schriftprüfung öffnet bei Bedarf die Gruppe „Finanzen“. Der Buchungstest wartet auf das geladene Konto ohne Abonnement, bevor er die Zahlung bestätigt.
+
+## 2026-12-13 - Juna - Finanzen und Tools in der Seitenleiste
+
+Finanzen und Tools lassen sich wie Ideen unabhängig aufklappen. Tools steht direkt über Ideen. Beim Aufruf einer zugehörigen Seite öffnet sich ihre Gruppe. Manuelles Zuklappen bleibt bis zum nächsten passenden Seitenwechsel erhalten. Die Navigation in der Administration und auf Marktplätzen bleibt getrennt.
+
+## 2026-12-13 - Juna - Tabellenköpfe in Flipbase vereinheitlicht
+
+Die Bedienleiste folgt in der gesamten Anwendung den Einkäufen. Auf die Hauptauswahl und die Suche folgen zusätzliche Filter, Aktionen und bei konfigurierbaren Tabellen das Spaltenmenü. Die rechte Gruppe bricht auf schmalen Flächen gemeinsam um. Der Bankabgleich behält die Anzahlen je Status. Ausgaben zeigen den Status links und den Zeitraum mit Monatswechsel neben der Kategorie.
+
+Alle 35 Einsatzstellen der gemeinsamen Tabelle wurden durchgesehen. Bestehende Browserprüfungen kontrollieren auch die Reihenfolge, die Position des Spaltenmenüs und Überläufe zwischen 320 und 1440 Pixeln. Weitere Fälle prüfen unter anderem die Filter der Kundenverwaltung, die Bankansicht, die Spaltenauswahl und das Zurücksetzen der Ansicht.
+
+## 2026-12-13 - Juna - Spaltenlayout für Kunden und Partner
+
+In der Kundenverwaltung und bei Partner & Rabatte hat jede Tabelle ein eigenes Spaltenmenü wie bei den Einkäufen. Sichtbarkeit, Reihenfolge und Sortierung bleiben je Reiter gespeichert. Die Bewerbungen nutzen weiterhin ihr bestehendes Menü. Beim Verschieben per Tastatur bleibt der Fokus auf der verschobenen Spalte, sodass Escape das Menü auch am Listenrand schließt.
+
+## 2026-12-13 - Juna - Administration gruppiert und Kundentabellen vereinheitlicht
+
+Die Administration gliedert sich in Kunden und Vertrieb, Anwendung sowie Server und System. Die Kundenliste nutzt bis zur Auswahl die ganze Breite. Details öffnen rechts oder auf kleineren Geräten als Dialog. Die Hauptfilter der betroffenen Tabellen stehen wie bei den Einkäufen links vor der Suche. Geprüft wurden unter anderem Wiederholen nach Ladefehlern, Bedienung per Maus und Touch sowie die Vergabe von KI-Credits über die Weiterleitung mit einem lokalen Testkonto.
+
+Die bereits in PR #880 veröffentlichte Korrektur der Weiterleitung samt zusätzlicher Tests für zu große Anfragen und Antworten bleibt unverändert. Die öffentliche Browser-Voranfrage für die Partnerverwaltung liefert wieder HTTP 200.
+
+## 2026-12-13 - Juna - KI-Inserate aus PR #881 auf dem Funktionsserver aktiviert
+
+Nach dem Web-Release liefen der gemeinsame Standardprompt und der Titelaufbau noch mit den Prüfsummen vor PR #881. Es gab keine abweichenden Inseratprompts in der Administration. Beide Dateien wurden gesichert, aus dem freigegebenen Merge übernommen und nach Neustart im laufenden Funktionscontainer geprüft.
+
+Die öffentlichen Endpunkte für Text und Foto sowie beide Standardtexte in der angemeldeten Administration wurden geprüft. Ein echter Textvorschlag mit nachgestellten EA7-Daten kostete einen Credit. Er enthielt „Gr. M“, Versand und Zahlung und ließ die technischen Codes weg. Der Vorschlag wurde verworfen. Für den dabei beobachteten Klammerzusatz „Blau (Slate Blue)“ verschiebt die Folgeänderung den englischen Farbton im Titel hinter das Material.
+
+## 2026-12-13 - Juna - Weiterleitung für die Partnerverwaltung
+
+Die Browser-Voranfrage an `cloud-billing/partners` scheiterte live und im lokalen Test mit HTTP 404. Die Korrektur aus der parallelen Arbeit zur Kundenverwaltung ist hier auf die Weiterleitung und ihre Tests begrenzt. Nur erfolgreiche Berichtsabfragen mit Anmeldedaten erhalten das höhere Antwortlimit. Die Prüfung der Betreiberrolle bleibt in der Zahlungsfunktion. Die Tests prüfen auch zu große Schreibanfragen und Antworten sowie die Weiterleitung eines Berichts mit 400 Testkunden.
+
+## 2026-12-13 - Juna - Rabatt in der Vertragsbestätigung
+
+Die Bestätigung ergänzt die regulären Tarifkonditionen um den tatsächlichen Rabatt und den Gesamtpreis der ersten Stripe-Rechnung. Soweit verfügbar nennt sie auch Code und Laufzeit. Guthaben bleibt vom Rabatt getrennt. Bei erneutem Mailversand bleibt der ursprüngliche Preisnachweis erhalten.
+
+In der Live-Kasse für Standard hat ein temporärer Stripe-Code den Preis einmalig von 19,99 € auf 9,99 € reduziert. Ab dem zweiten Monat zeigte Stripe 19,99 €. Keine Bestellung oder Zahlung ausgelöst. Den Code aus der Kasse entfernt und in Stripe archiviert, Status inaktiv bei null Einlösungen. Versand lokal mit nachgebildeten Rechnungen geprüft. Die Partnerübersicht meldete beim Laden einen Fehler.
+
+## 2026-12-13 - Juna - KI-Inserate mit klarer Größe und internationalen Suchbegriffen
+
+Der Titel beginnt auch beim erneuten Optimieren mit Marke, Artikelart und abgekürzter Größe („Gr. M“). In den Details bleibt „Größe“ ausgeschrieben. Im Titel folgen Zielgruppe, Farbe, Hauptmaterial und passende internationale Suchbegriffe. Prompt und Textaufbereitung schließen technische Kennzeichnungen aus. Die Tests unterscheiden typische Etikettcodes von EA7, Air Max 97, Größen und Maßen.
+
+Beim Optimieren ergänzt Flipbase systemweit den Versand innerhalb eines Tages und die Zahlung per Überweisung oder PayPal vor den Hashtags. Bereits vorhandene abweichende Detailzeilen bleiben erhalten.
+
+## 2026-12-13 - Juna - Deutsche Stripe-Kasse mit kürzerer Zusammenfassung
+
+Nach der Zusammenführung mit der Partnerverwaltung kennzeichnet die Kasse den angegebenen Tarifpreis als regulären Monatspreis. Stripe berechnet den fälligen Betrag mit dem eingelösten Rabatt. Beim Wiedereinstieg prüft Flipbase weiterhin auch den Rabattcode.
+
+Neue Stripe-Kassen für Abos, Pilotzugänge und Credit-Pakete geben Deutsch vor. Beim erneuten Einstieg prüft Flipbase auch die Sprache der offenen Abo-Kasse. Der Tariftext nennt den Monatspreis einmal und zählt Zusatzkonten mit. Die Vertragsbestätigung enthält weiterhin die Preisaufteilung.
+
+Die Abo-Kasse verlinkt AGB, Datenschutz mit Impressum und die beiden öffentlichen Vertragsformulare. Bei Einmalzahlungen entfällt der Kündigungslink. Die Belehrung mit Musterformular bleibt vor der Weiterleitung erreichbar. Die Datenschutzseite verlinkt das Impressum direkt neben dem Stand des Dokuments.
+
+## 2026-12-13 - Juna - Live-Prüfung der Stripe-Kasse für Standard
+
+Standard ohne Zusatzkonten bis zur letzten Schaltfläche geprüft. Stripe zeigte 19,99 € heute und monatlich. Die Flipbase-Hinweise und sechs Rechtslinks waren deutsch, die Stripe-Oberfläche und die Schaltfläche „Subscribe with obligation to pay“ englisch. Die Sitzung gibt keine Sprache vor. Karte, PayPal und Klarna im Formular geprüft. Keine Zahlungsdaten eingegeben, keine Bestellung abgeschickt und keine Einstellungen geändert.
+
+## 2026-12-13 - Juna - Auslieferung der Partnerverwaltung in PR #877
+
+Die GitHub-Prüfung hat drei fehlende Zahlungsdateien im Docker-Kontext erkannt. Die Freigabeliste enthält jetzt auch die Rabattprüfung, die Partnerverwaltung und die Erfassung der Tarifzahlungen. Der betroffene Test für das vollständige Auslieferungspaket hat den Fehler lokal reproduziert und besteht nach der Korrektur.
+
+## 2026-12-13 - Juna - Kunden, Empfehlungen und Partnerabrechnungen
+
+Die Administration trennt Abonnenten, kostenlose Beta, Bewerbungen und Konten ohne Abo. Zusätzliche Cloud-Konten und KI-Credits haben eine eigene Vergabehistorie. Die neue Partnerverwaltung verknüpft Stripe-Aktionscodes mit dem ersten bezahlten Tarifabschluss und führt monatliche Auswertungen sowie manuell bestätigte Auszahlungen. Die Wartefrist beträgt standardmäßig 14 Tage. Tarifwechsel und Nachbuchungen erzeugen keine weitere Erstprovision.
+
+Lokale Prüfungen verwenden getrennte Testdaten und nachgebildete Stripe-Antworten. Die Migration wurde in einer isolierten Datenbank angewendet. Abgedeckt sind unter anderem Berechtigungen, erneute Zustellung, Erstattungen und der Erhalt bezahlter Kontingente. Keine echten Rabattcodes oder Auszahlungen wurden ausgelöst.
+
+## 2026-12-13 - Juna - Stripe-Rabattcodes für die Partnerverwaltung geprüft
+
+Die Stripe-Dokumentation zu [Rabatten](https://docs.stripe.com/api/coupons/create), [Aktionscodes](https://docs.stripe.com/api/promotion_codes/create) und [Checkout](https://docs.stripe.com/payments/checkout/discounts?ui=full-page) wurde mit dem Abo-Kauf in Flipbase abgeglichen. Der Checkout bietet bisher keine Codeeingabe an. Für eine Partnerverwaltung lassen sich Codes über Stripe anlegen und deaktivieren. Die Zuordnung zum ersten bezahlten Tarifabschluss und die Partnervergütung gehören in Flipbase. Reine Analyse ohne Änderungen an der Anwendung oder am Stripe-Konto.
+
+## 2026-12-13 - Juna - Empfehlungen und mobile Kundendetails im Entwurf
+
+Im [Entwurf der Kundenverwaltung](design/customer-panel-mockup.html) lassen sich Rabattcodes und Werbepartner suchen. Die Auswertung trennt bestätigte, abgerechnete und erstattete Erstkäufe und exportiert Summen ohne Kundendaten. Auf kleinen Bildschirmen öffnen sich Details auf einer eigenen Seite. Die [fachlichen Vorschläge](design/customer-panel.md) beschreiben die einmalige Zuordnung zum Partner.
+
+Die lokale Offline-Vorschau mit der gemeinsamen Flipbase-Tabelle wurde bei acht Breiten mit Maus und Touch geprüft, einschließlich Rücksprung, CSV und Vergabe. 26 automatisierte Prüfungen in hellen und dunklen Ansichten meldeten keine Barrierefreiheitsverstöße. Die vereinfachte HTML-Fassung und die Offline-Vorschau wurden auch per Tastatur geprüft. Keine produktiven Kundendaten oder Zahlungsabläufe wurden verändert.
+
+## 2026-12-13 - Juna - Entwurf der Kundenverwaltung
+
+Der [klickbare Entwurf](design/customer-panel-mockup.html) trennt Abonnenten, kostenlose Beta, Bewerbungen und Konten ohne Abo. Er zeigt Zahlungen und Kontingente nach Herkunft. Gratis-Cloud-Konten und einmalige KI-Credits lassen sich mit Beispieldaten vergeben. Die [fachlichen Vorschläge](design/customer-panel.md) beschreiben den Schutz bezahlter Leistungen und das Vergabeprotokoll.
+
+Im Browser wurden Suche, Filter, Vergabe, Bestätigung und Navigation bei sechs Breiten mit Maus und Touch geprüft. Die automatisierten Barrierefreiheitsprüfungen deckten helle und dunkle Ansichten ab. Der Entwurf hat keine Verbindung zu Kundenkonten oder Zahlungsdiensten.
+
+## 2026-12-13 - Juna - Cookie-Auswahl und Rechtstexte in Website und App
+
+Die Cookie-Auswahl ist kompakter und über die Datenschutzerklärung erneut erreichbar. Die öffentlichen Rechtstexte verwenden die Farben und den Umschalter der Startseite. Der Footer trennt Dokumente von Kündigung und Widerruf.
+
+Im Profil führt „Rechtliches“ zu aufklappbaren Dokumenten. Auch in den öffentlichen Formularen bleiben Eingaben und Nachweise beim Lesen erhalten. Die unabhängige Gegenprüfung und die Browserfälle decken diese Wege ab. Die Vertragstexte bleiben unverändert. Unter dem Tarifvergleich stehen Hinweise und Links zentriert. Die Leistungsdetails öffnen sich auf Wunsch im Dialog. Die Übersicht zeigt Beispiele für die in Stripe aktivierten Zahlungsarten. Der Vinted-Hinweis bleibt in den AGB und bei der Kontoverbindung. Die Tarifbuttons tragen die Kartenfarbe. Bei Erstbuchungen steht ein verlinkter AGB-Hinweis vor der Zahlung. Beim Sofortstart schließt das Kästchen oben mit dem ersten Großbuchstaben ab. Ein Klick oder Tipp auf den gesamten Zustimmungstext schaltet es um. Die Widerrufsbelehrung ist separat verlinkt. Bei der Auswahl der Cloud-Konten sind Minus, Zahlenfeld und Plus auf Touchgeräten 34 Pixel hoch und behalten je 44 Pixel hohe Tippflächen. Der Server unterscheidet den neuen Hinweis von bisherigen AGB-Bestätigungen.
+
+## 2026-12-12 - Juna - Favoritennachrichten auch bei großen Konten
+
+Favoritennachrichten scheiterten auf großen Konten mit `source_partial`. Vor dem
+Senden sucht der Worker das Inserat im Kleiderschrank und prüft im Postfach, ob mit
+dem Käufer schon ein Gespräch besteht. Beide Suchen brachen nach 25 Seiten
+(500 Einträgen) ab; die Konten haben 750 bis 1200 Einträge. Die Suche läuft jetzt
+bis zum bestätigten Listenende, höchstens 150 Seiten (3000 Einträge) als Schutz vor
+einer endlosen Abfrage. Vinteds Postfach kündigt bei vollen Seiten immer eine
+weitere Seite an; eine leere Seite gilt deshalb wie beim Kontoabgleich als Ende.
+Die Prüfregeln (kein Senden in bestehende Gespräche, nur aktive Inserate) bleiben
+unverändert. Bei sehr großen Konten kostet eine Nachricht dadurch mehr Abrufe
+(bei 1200 Gesprächen rund 60 Postfachseiten).
+
+Geprüft: Worker-Tests der Favoritenaktionen (21/21), darunter ein neuer Fall mit
+60 Kleiderschrank- und 60 Postfachseiten sowie der Abbruch nach 150 Seiten.
+
+## 2026-12-12 - Juna - Rechtstexte und Vertragswege für Flipbase
+
+Die [Gegenüberstellung mit Vintz](research/2026-12-12-vintz-legal-review.md) und der frühere Rechtsentwurf wurden mit den aktuellen Tarifen und Nachbuchungen abgeglichen. Die Website und App verlinken AGB, Widerrufsbelehrung, Datenschutz und Impressum. Öffentliche Formulare erfassen Kündigung und Widerruf getrennt. Buchungen enthalten die Preisübersicht, getrennte Erklärungen und einen gespeicherten Vertragsstand für die E-Mail.
+
+Unabhängige Gegenprüfungen führten zu Korrekturen bei offenen Zahlungen, der Zuordnung von Vertragsnachweisen und dem Mailversand. Die Migration wurde in einer isolierten Datenbank eingespielt. SQL-, Funktions- und Browserprüfungen verwenden Testdaten. Die [Hinweise zur Freigabe und Bearbeitung](implementation/flipbase-legal-and-contracts.md) beschreiben die offenen fachlichen Prüfungen und den getrennten Rollout der Beta-Funktionen.
+
+## 2026-12-12 - Juna - Favoritennachrichten und Verhandlung übersichtlicher
+
+Beide Seiten sind nach dem abgestimmten Entwurf neu aufgeteilt. Favoritennachrichten
+haben die Bereiche „Einstellungen“ und „Verlauf“. Die Verhandlung hat „Preise“,
+„Nachrichten“ und „Verlauf“. Der Verlauf nutzt die gemeinsame Tabelle mit Seiten,
+Filter (Alle/Gesendet bzw. Ausgeführt/Fehler) und aufklappbaren Details.
+„Speichern“ bleibt immer sichtbar und ist nur bei Änderungen aktiv. „Verwerfen“
+setzt den gespeicherten Stand zurück. Regeln lassen sich auf- und zuklappen.
+Wochentage sind Umschaltknöpfe; dafür hat `app-button` die Variante `toggle`
+bekommen. Platzhalter erscheinen deutsch als `{Artikel}`, `{Rabatt}`, `{Preis}`
+und `{Originalpreis}`. Gespeichert werden weiter die bisherigen englischen Namen,
+Worker und Datenbank bleiben unverändert. Die nicht verfügbare Karte „Käufer nimmt
+Gegenangebot an“ entfällt aus der Oberfläche; ihr gespeicherter Wert bleibt erhalten.
+
+Ursache der gemeldeten Fehler bei mehreren Textvarianten: Die Texte selbst waren es
+nicht. In der Produktionsdatenbank schlagen Favoritennachrichten auf allen drei
+Konten mit `source_partial` fehl, auch ohne geänderte Texte. Der Worker durchsucht
+Kleiderschrank und Postfach höchstens 500 Einträge tief; größere Konten laufen
+darüber hinaus. Das ist ein eigener Folgefix. Im Verlauf steht der Grund jetzt
+lesbar. Mehrere Texte bleiben eine Auswahl: Je Favorit wird einer davon gesendet.
+
+Vorab untersucht (ohne Codeänderung): Webshare-„Dedicated Static Residential“ als
+Alternative zu IPRoyal. Eigene IPs kosten dort 2,10 $ je IP, mindestens 20 IPs. Der
+API-Kauf verlangt ein reCAPTCHA, die Verlängerung gilt nur für den ganzen Tarif.
+IPRoyal bleibt vorerst passender.
+
+Geprüft: Typprüfung, Angular-Bau, Shared-UI-Prüfung, die Angular-Tests beider
+Seiten und des Buttons, neue Tests der Platzhalterumrechnung sowie lokal die
+Browserfälle beider Seiten (1440–320 px, hell/dunkel, axe, kein Überlauf).
+
+## 2026-12-12 - Juna - Cloud-Konten zum vollen Monatspreis nachbuchen
+
+Unter „Tarife → Cloud-Konten“ können zahlende Abonnenten weitere Konten
+für je 9,99 € buchen. Jede Nachbuchung hat ihren eigenen monatlichen
+Zahlungstermin. Der gemeinsame Erstkauf bleibt möglich. Die Vorschau zeigt
+den vollen Betrag für heute und die nächste Zahlung. Die Plätze werden erst
+nach Zahlung freigeschaltet.
+
+Tarifwechsel und zurückgenommene Kündigungen erhalten die Extras.
+Bei tatsächlichem Vertragsende laufen alle zugehörigen Extras mit aus.
+Vor der Kündigung und bei der Nachbuchung gibt es dazu einen kurzen Hinweis.
+
+Das Kaufbudget für eigene IPs zählt bezahlte Nachbuchungen mit. Auch wenn
+alle ursprünglichen Plätze belegt sind, kann das nächste Cloud-Konto seine
+IP erhalten. Die bestehende Zuordnung für wiederverwendbare IPs bleibt erhalten.
+
+Die Tests prüfen unter anderem offene Zahlungen, wiederholte Bestätigungen,
+Bestandsverträge, Kapazitätsgrenzen, Kündigung, Rücknahme und Bedienung
+am Handy und Desktop. Die Stripe-Antworten werden simuliert.
+
+## 2026-12-13 - Juna - Kontrolllauf der Aufräumaktion bis Phase 7 E
+
+Den abgeschlossenen Stand `36144dcc` separat von Block F geprüft und mit
+`origin/master` auf `f2831f56` verglichen. Die lokale Zusammenführungsprobe
+ergab 42 Konfliktdateien. Der [Prüfbericht](cleanup/review-2026-12-13.md)
+dokumentiert die Befunde zu Tarifwechsel und Teamgrenze, Buchung nach
+Beta-Ende, Steuerberater-Anmeldung und Abgleich mit den neuen Zahlungsabläufen.
+
+Lokaler Vorabcheck mit 5.042 Anwendungstests und Bau bestanden. Alle 6.743
+Datenbankprüfungen liefen nach dem Upgrade der isolierten Testdatenbank durch.
+Zusätzliche Browser- und Datenbankfälle belegten Lücken trotz der bestandenen
+Standardtests. Drei unter Windows fehlgeschlagene Skriptfälle und die
+ausgelassenen Fälle bestanden separat unter Linux. Die Edge-Tests benötigten
+die Deno-Auflösung der CI. Kein Merge, keine Anwendungsänderung und keine
+echte Zahlung. Die uncommitteten Verschiebungen aus Block F blieben erhalten.
+
+## 2026-12-13 - Juna - Übergabe für Phase 7 Block F geprüft
+
+Die neun verschobenen Bausteine und die Übergabedatei liegen uncommittet im
+Worktree `flipbase-cleanup-baseline`. Nach dem Abgleich hat der Zweig 31 eigene
+Commits und `origin/master` 59 weitere. Node 24.22.3 und npm 11.13.0 sind verfügbar.
+
+`git diff --check HEAD` und `npm run cleanup:check` bestanden.
+`node scripts/check-admin-shared-ui.mjs` meldet drei eigene Dialograhmen und
+acht eigene Knöpfe in Fotoscan, Etikettendruck und Rechnung (Exitcode 1).
+Wie die drei Dialoge behandelt werden, bleibt offen. Der Anwendungscode und
+die vorgemerkten Änderungen blieben unverändert.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block E: Restfarben
+
+Die letzten 136 festen Farben (59 Tailwind-Standardfarben, 77 Hex-Werte)
+laufen über Theme-Farben. Sichtbar: Fehlertexte und rote Warnkästen nutzen
+einheitlich das Theme-Rot, KI-Guthaben „fast leer“ ist dunkelgrau statt oliv,
+das Tarif-Symbol der Seitenleiste hat echtes Logo-Gelb. Behobene Fehler:
+„Verkauft“ war im hellen Design fast unsichtbar, die Striche des simulierten
+Versandetiketts ebenso, der T-Shirt-Platzhalter im dunklen. Neu: eine
+gemeinsame Vinted-Akzentfarbe (Blau wie bisher, Nutzerentscheidung), feste
+Medien- und Kontofarben bei den Tailwind-Farben sowie
+`flipbase-plan-colors.css` für Tarif- und Marktplatzfarben; die Werte dort
+bleiben gleich. Die eBay-Legende liest die Diagrammfarben aus einer Stelle.
+
+Nebenbefund behoben: `dark:`-Klassen folgten bisher dem Betriebssystem statt
+dem in Flipbase gewählten Design; jetzt folgen sie der Klasse `dark` am html.
+Die Farbzählung ignoriert `&#123;` (HTML-Zeichen) nicht mehr als Farbe.
+Ungenutzte Symbol-Importe aus Block D entfernt. Der Vorabcheck scheiterte
+einmal an einem Zeitlimit in `purchase-detail-table`: 34 Komponententests
+durchsuchten für jede Vorlage den ganzen `src/app`-Baum. Ein gemeinsamer
+Helfer (`src/test-support/test-component-resources.ts`) liest den Baum jetzt
+einmal je Testdatei mit einem einzigen Verzeichnislesen. Eine erste Fassung mit
+asynchroner Einzelsuche war unter Last langsamer (12 Zeitlimits) und ist verworfen.
+
+Geprüft: Farbvergleichstafel (hell/dunkel) vor der Umsetzung; Vorher-/
+Nachher-Bilder von Seitenleiste, Benutzermenü, leeren Favoriten und
+Abo-Seite (Abo-Seite höchstens 3/255 Abweichung); betroffene Komponententests,
+Bau, Shared-UI-Prüfung, Vorabcheck.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block D, Teil 3: Spezialflächen
+
+Die 53 verbliebenen eigenen Knöpfe außerhalb von `shared/` und Shop sind
+Spezialflächen, die `app-button` nicht sinnvoll abbildet: Bildsteuerung und
+Vorschaubilder, ganze Karten, Ablageflächen, Menü- und Navigationseinträge,
+Auf-/Zuklappzeilen, Mehrfachauswahl-Chips, Textlinks, Druckleiste und die
+Preiskarten-Details. Jeder trägt jetzt `data-shared-ui-exception` mit seiner
+Art. `check-admin-shared-ui` prüft nun auch `layout/` und meldet jeden
+eigenen Knopf ohne oder mit unbekannter Art; die Kennzahl zählt nur noch
+ungeregelte Knöpfe (74 → 0). Der Shop behält sein eigenes Design und bleibt
+ausgenommen. Die Gestaltungsrichtlinie nennt den neuen Umschalter und die
+Ausnahmeregel.
+
+Geprüft: Skripttests der Prüfung und Kennzahlen, Shared-UI-Prüfung,
+Vorabcheck. Keine sichtbare Änderung, daher keine Bildvergleiche.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block D, Teil 2: Umschalter
+
+Neuer gemeinsamer Baustein `app-segmented-choice` für Knopfreihen, in denen
+genau eine Möglichkeit gilt: benannte Gruppe, jede Möglichkeit ein Schalter
+mit „gedrückt“-Zustand, Optik wie die bestehenden Reiter (graue Leiste, Wahl
+weiß). Darauf laufen jetzt Sprache (Anmeldung, Passwort setzen, Beta-Ende,
+Benutzermenü), Seitenbreite, Erstattungsart im Verkauf, Recherche-Bereich und
+Plattformfilter, Versandfilter, Mediathek-Filter (Seite und Auswahlfenster),
+Anmeldeweg im Browser-Test und die Bereiche des Fotoguides. Das KI-Fotostudio
+mit echten Inhaltsflächen nutzt `app-segmented-tabs`, das dafür einen
+Sperrzustand bekommen hat. Mehrfachauswahlen (Größenchips, Feed-Reiter) bleiben
+für Teil 3. Die Erstattungsart war zuvor als Radiogruppe ausgezeichnet; der
+Browsertest fragt jetzt die Schalter ab.
+
+Geprüft: Vorher-/Nachher-Bilder (hell/dunkel) von Anmeldung, Benutzermenü,
+Recherche, Versand und Fotoguide; betroffene Komponententests, Bau,
+Shared-UI-Prüfung, Vorabcheck.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block D, Teil 1: normale Knöpfe
+
+30 eigene Aktions- und Symbolknöpfe laufen jetzt über `app-button`
+(Kopfzeile, Seitenleiste, Bildoptimierer, Recherche, Deal-Rechner, Deal-Feed,
+Belege, Artikel-Galerie, Fotostudio, Verlauf, Browser-Anmeldung). Fehlende
+Namen für Vorlesesoftware sind dabei ergänzt. Die Zahl der Glocke liegt jetzt
+neben statt im Knopf. Der Kopf des Bildoptimierers bricht den Knopf bei wenig
+Platz um, statt die Überschrift zu quetschen. Nebenbei behoben: Seit Block A
+lehnte Vitest gemeinsame Läufe aller Projekte (`test:coverage`) wegen der
+abweichenden Prozesszahl ab; das Angular-Projekt läuft dort jetzt als eigene
+Gruppe.
+
+Geprüft: Vorher-/Nachher-Bilder von Kopfzeile, Meldungen, Recherche,
+Deal-Rechner, Bildoptimierer (hell/dunkel) und mobiler Seitenleiste;
+betroffene Komponententests, Shared-UI-Prüfung, Vorabcheck.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block C: Tabellen
+
+Die 11 Vorlagen mit eigener `<table>` sind feste Tabellen: Belege und Druck
+(Einkaufsdruck, Rechnung, Lieferschein), Textalternativen zu Diagrammen,
+Positionseditoren und kleine Auswertungen. Eine Umstellung auf
+`app-data-table` brächte Suche und Spaltenwahl, die dort nicht gewünscht sind.
+Die gemeinsame Optik kommt bereits aus `flipbase-data-tables.css`. Deshalb:
+die zwei ungekennzeichneten Tabellen (Umsatzdiagramm, Rechnung) als
+freigegebene Ausnahme markiert, die Tabellenprüfung gilt jetzt auch für
+`shared/`, die Kennzahl zählt nur noch ungeregelte Tabellen (11 → 0), und
+der 15-fach wiederholte Tabellenselektor steht nur noch einmal (CSS-Nesting).
+
+Geprüft: Mustertabellen aller Varianten vorher/nachher (Maus hell/dunkel,
+Touch, schmale Breite) mit identischen berechneten Stilen aller 131 Elemente
+und pixelgleichen Bildern, Skripttests, Vorabcheck.
+
+Nachtrag Block A: Der Marktplatz-Test riss im Vorabcheck trotz halber
+Prozesszahl einmal erneut sein Limit. Die Testvorbereitung liest ihre Dateien
+jetzt gleichzeitig und zerlegt Quelltext ohne Elternverweise; unter Volllast
+sinkt die langsamste Vorbereitung von 465–484 ms auf 238–327 ms.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block B: Auswahlbausteine
+
+Die Plattformauswahl des Bildoptimierers war eine eigene Kopie der gemeinsamen
+Marktplatzauswahl. `app-marketplace-platform-picker` hat jetzt die Darstellung
+`chips` mit sichtbarer Beschriftung, Zusatzangabe je Plattform (Bildformat) und
+optionalem Hilfeknopf; der Bildoptimierer nutzt sie, `platform-selector` ist
+entfernt. Die Artikelauswahl bleibt getrennt: `purchase-product-picker` ist
+nur ein Einkaufs-Adapter um den gemeinsamen `article-picker` und ergänzt die
+einkaufsspezifische Variantenanlage. Die in der Planung genannte KPI-Karte gibt
+es nicht mehr.
+
+Geprüft: Bildoptimierer vorher/nachher hell und dunkel pixelgleich, neuer
+Komponententest für die Chips, Lint, Typen, Vorabcheck.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 7 Block A: wackelnder Angular-Test
+
+Die Vorbereitung großer Marktplatztests (`vinted-workspace` und andere) riss
+im lokalen Vorabcheck immer wieder das 10-s-Limit. Messung: Sie liest und zerlegt
+162 Quelldateien, allein in 0,3 s, im Gesamtlauf bis 8,5 s. Ursache ist die
+Überbuchung: Vitest startet lokal einen Prozess je Hardware-Thread (32 auf 16
+Kernen), Speicher war genug frei. Lokal läuft das Angular-Projekt jetzt mit
+höchstens der Hälfte der Threads; die CI behält ihre Verteilung. Zeitlimits
+und Prüfungen bleiben unverändert.
+
+Geprüft: Gesamtlauf aller 309 Angular-Testdateien mit und ohne Begrenzung
+(langsamste Vorbereitung 1,5–2,3 s statt bis 11 s), Vorabcheck.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 6: gemeinsamer Premium-Effekt
+
+Ringe, Punktraster und Funkeln waren dreimal einzeln gebaut: im Tarifkopf, im
+KI-Band des Inserat-Editors und im Tarif-Link der Seitenleiste. Jetzt gibt es
+dafür `app-premium-effect` mit Schaltern für Farbton, Größe, Intensität, Funken,
+Ringe und Wiederholung. „Bewegung reduzieren“ und die gemeinsame Pause gelten
+überall, auch im KI-Band, das bisher nicht pausierte. `app-button` hat die
+Variante `premium`; die Kaufknöpfe für Tarife und Credits nutzen sie. Der Dienst
+für die Pause heißt jetzt `PremiumEffectMotionService`; der gespeicherte
+Schlüssel bleibt, damit vorhandene Pausen erhalten bleiben.
+
+Geprüft: Vorher-/Nachher-Bilder (Tarifköpfe, Sniper, Tarif-Link, KI-Band; hell
+und dunkel), Browsertests zu Tarifen, Credits, Sniper und Seitenleiste (13),
+neue Komponententests für den Effekt, Farbwerte je Ton gemessen, Produktionsbau.
+Im Vorabcheck liefen Format, Lint, Typen, Node- und DOM-Tests grün; der
+Marktplatz-Test `vinted-workspace` überschritt im Gesamtlauf wie schon in Phase 5
+das 10-s-Limit seiner Vorbereitung und läuft einzeln grün (54 Tests).
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 5: Farben aus dem Theme
+
+Tailwind-Standardfarben in Komponenten sind von 1298 auf 59 Treffer gesunken.
+Die Verwaltung nutzt Flipbase-Rollen (`fb-*`), der Shop eigene `shop-*`-Namen,
+Druckansichten `paper-*`, Flächen über Fotos `media-*` und Abdunklungen
+`fb-scrim`. Wo eine Rolle exakt dieselbe Farbe ergibt, wurde das für jede
+Klasse in acht Kontexten gemessen (hell/dunkel × App, Verwaltung, öffentlich,
+Shop). Nach Nutzerfreigabe ändern sich sichtbar nur Kleinigkeiten: einige
+Gewinn-, Verlust- und Akzentfarben im Dunkelmodus sowie gemeinsame Bausteine
+im Shop und in Hinweisen, die jetzt Flipbase-Farben zeigen. Die alte
+Sonderregel für Indigo-Flächen und ihr Browsertest entfallen; die
+Formatknöpfe im Etikettendialog nutzen direkt die Akzentfarbe. Offen bleiben
+Farben mit eigener Bedeutung (Himmelblau, Türkis, Violett, Grau) für Phase 7.
+
+Geprüft: Farbmessung aller ersetzten Klassen, Suche nach konkurrierenden
+Farbklassen und nach Tests mit geänderten Farbwerten, Tests der betroffenen
+Komponenten (162 Dateien), Vorabcheck mit Format, Lint, Typen, Node- und DOM-Tests; alle Angular-Tests einzeln gestartet grün, im Gesamtlauf überschritt ein Marktplatz-Test unter Last das 10-s-Limit seiner Vorbereitung.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 5: Schriftskala und Stildateien
+
+Alle 829 festen Schriftgrößen wie `text-[13px]` nutzen jetzt eine benannte
+Skala aus `src/styles.css` (`text-badge` bis `text-page-title`, festgehalten in
+der UI-Richtlinie). Die Klassen setzen wie vorher nur die Größe, das gebaute CSS
+ist bis auf die Namen gleich. `src/styles.css` ist in elf Themendateien unter
+`src/styles/` aufgeteilt und bindet sie in der bisherigen Reihenfolge ein; nur
+der Kacheln-Block steht jetzt bei den Karten, ohne sich mit anderen Regeln zu
+überschneiden. Die Kennzahl für globale Stilzeilen zählt jetzt alle diese
+Dateien.
+
+Geprüft: gebautes CSS vor und nach der Umstellung verglichen, betroffene
+Stiltests, Browsertest zum Verkäuferdialog aus Phase 4 auf eigener lokaler
+Supabase (4 Varianten), Vorabcheck mit Format, Lint, Typen, Node- und DOM-Tests; alle Angular-Tests einzeln gestartet grün, im Gesamtlauf überschritt ein Marktplatz-Test unter Last das 10-s-Limit seiner Vorbereitung.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 4: schnellerer Start
+
+Der Startteil der App ist von 1,04 MB (243 kB übertragen) auf 910 kB
+(211 kB übertragen) geschrumpft. Die Übertragung von Offline-Einkäufen,
+die Push-Anmeldung und die englischen Texte laden erst, wenn sie gebraucht
+werden. Der Kopfbereich zog
+über die Kleinanzeigen-Erweiterung die komplette Kategorietabelle (255 kB) auf
+jede Seite; sie lädt jetzt erst beim Neueinstellen. Der Verkäuferdialog bringt
+die Telefonnummern-Bibliothek (379 kB) mit und lädt erst beim Öffnen.
+Geprüft und belassen: Diagramme, Barcode-Scanner und PDF laden schon bei
+Bedarf; das Iconpaket enthält nur die rund 170 genutzten Icons. Die
+Offline-Einkaufsablage bleibt im Start, weil die Abmeldung sie sofort sperren
+muss. Das Budget von 900 kB ist damit noch um 10 kB überschritten.
+
+Geprüft: betroffene Tests (19 Dateien, 200 Tests), Bau mit Größenauswertung,
+`npm run preflight`.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 3: Cloud-Pilot entfernt
+
+Die alte Cloud-Pilot-Abrechnung je Arbeitsplatz ist entfernt: die Pilotanzeige
+unter „Abo“, die Seite „Cloud-Abo“, die Arbeitsplatz-Aktionen und die
+Pilotübernahme in `cloud-billing`, die Pilot-Funktionen und Pilot-Spalten in
+der Datenbank (Migration `20261213110000_remove_cloud_pilot_billing`). Eine
+lesende Prüfung der Produktion zeigte vorher keinen Pilotvertrag und keine
+gesetzten Pilotfelder. Die Arbeitsplatz-Zweige in den Cloud-Rechteprüfungen
+bleiben vorerst, weil sie in zentrale Vinted-Cloud-Funktionen verwoben sind.
+In der Produktion sind außerdem 5 leere Konten ohne Mitglieder und Daten
+gelöscht; das archivierte Konto mit Geschäftsdaten bleibt.
+
+Geprüft: komplette Datenbank-Testsuite (177 Dateien, 6666 Tests), Deno-Tests
+der Abrechnung (41), `npm run preflight`.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 3: ungenutzter Code
+
+Nicht mehr erreichbare Bausteine sind entfernt, darunter die alte Inventarseite,
+die alte Registrierungsseite, Bearbeiten- und Anlegen-Seiten, die über
+Umleitungen ersetzt waren, Produkt- und Markendialoge, zwei Dashboard-Karten
+und die drei ungenutzten Shared Components. Die Suche lief über alle Imports
+in drei Durchgängen, bis nichts mehr übrig war. `WorkspaceContextLockService`
+heißt jetzt `UnsavedEntryLockService`, weil er nur ungespeicherte Eingaben
+schützt. Die Kennzahlen zählen keine lokalen Zwischendateien mehr.
+Aus `docs/superpowers` sind 165 abgeschlossene Pläne und Entwürfe gelöscht;
+die 28, auf die andere Dokumente noch verlinken (etwa die
+Verfahrensdokumentation), bleiben. Eine nur lesende Abfrage der Produktion ergab:
+kein Pilotvertrag mehr, 5 leere Konten ohne Mitglieder und 1 archiviertes Konto
+mit Geschäftsdaten.
+
+Geprüft: `npm run preflight` bestanden (Format, Lint, Typen, Skripttests 355,
+Node 1301, DOM 228, Angular 3121, Bau).
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 2b: Steuerberater nur lesend
+
+Steuerberater konnten bisher alles ändern, was Mitarbeiter ändern dürfen. Jetzt
+prüft PostgREST vor jeder Anfrage zentral (`guard_accountant_writes`): Lesen
+bleibt erlaubt, jede Änderung eines Steuerberaters wird abgelehnt. Datei-Uploads
+sperrt ein Trigger an `storage.objects`, eBay-Verbindungen verlangen
+Schreibrecht, KI-Verbindungen eines Steuerberaters sind immer lesend. In der App
+sieht er nur Steuern & DATEV, Auswertungen und persönliche Einstellungen.
+
+Geprüft: neuer SQL-Test, angepasster KI-Verbindungstest, ganze lokale SQL-Suite,
+echte PostgREST-Anfragen (Version 14 und 16) gegen die lokale Datenbank,
+KI-Edge-Tests, betroffene Angular-Specs und der Bau. Auf Steuern & DATEV sind
+Import-, Buchungs- und Versandknöpfe für Steuerberater ausgeblendet.
+
+## 2026-12-13 - Juna - Aufräumaktion Phase 2b: echte Team-Einladungen
+
+Team-Einladungen waren bisher nur eine lokale Liste ohne Versand. Jetzt lädt
+die Edge Function `team-invite` per E-Mail ein, die Datenbank prüft die
+Personengrenze des Tarifs (Beta und Standard 1, Pro 3, Ultra 5, Steuerberater
+zählen nicht) und verbindet die Person beim Annehmen mit dem Konto, ohne ein
+eigenes Konto anzulegen. Wer schon ein Flipbase-Konto hat, wird nicht
+eingeladen. Rollen sind auf Administrator, Mitarbeiter und Steuerberater
+reduziert; die Inhaberrolle ist geschützt, direkte Mitgliedereinträge durch
+Administratoren sind gesperrt. Tarifkarten und Landingpage nennen die Grenze.
+
+Geprüft: neue SQL-Tests (40) und die ganze lokale SQL-Suite, Edge-Tests (10),
+Typen, Lint, betroffene Angular-Specs, Landingpage-Tests und `ng build`. Der
+echte Mailversand und die Annahme im Browser sind lokal nicht durchgespielt.
+
+## 2026-12-12 - Juna - Aufräumaktion Phase 2: ein Konto je Nutzer
+
+Die Oberfläche für mehrere Arbeitsbereiche ist entfernt: Namensseite in der
+Registrierung (jetzt Passwort → Discord), Auswahl und Erstellen-Dialog im
+Header, die Seite „Workspace“ in den Einstellungen, die Holding-Auswertung, das
+Tarifmerkmal „Getrennte Arbeitsbereiche“ und alle Landingpage-Texte dazu.
+Mindest-ROI und Mindest-Reingewinn stehen als „Deal-Kriterien“ unter
+„Unternehmen“. Meldungen sprechen vom Konto. `workspace_id`, die RPC
+`create_workspace` (Testtrennung der Browsertests) und die Teamfunktion bleiben;
+offene Reste stehen in `docs/cleanup/phase-2-one-account.md`. In der Produktion
+hat jeder Nutzer genau ein Konto, ein Datenumzug war nicht nötig.
+
+Geprüft: `npm run preflight` auf dem Endstand bestanden (Format, Lint, Typen,
+Skripttests 354, Landingpage 58, Node 1237, DOM 216, Angular 2907, Bau). Das
+Demobild der Auswertung ist neu aufgenommen. Browser- und Datenbankläufe stehen
+noch in der CI aus.
+
+## 2026-12-12 - Juna - Aufräumaktion Phase 1: Browsertests ausgedünnt
+
+Breiten- und Farbschema-Varianten desselben Ablaufs sind auf höchstens eine
+Telefon- und eine Desktopvariante reduziert; das Farbschema wechselt zwischen
+beiden. Die Varianten stehen jetzt direkt im Test, 36 Einträge der Filterliste
+`representativeBrowserFamilies` sind entfallen. Die Stripe-Abläufe liegen in der
+eigenen Datei `subscription-checkout.spec.ts`, die Tarifänderungen gezielt
+auswählen. Style- und Positionsprüfungen werden erst in Phase 5 und 7 ersetzt,
+wenn Theme und Shared Components ohnehin umgebaut werden.
+
+Geprüft: 722 → 533 Browserfälle insgesamt, bei einem vollen UI-Lauf 332 → 244
+ausgewählte Fälle. Alle 254 UI-Fälle einschließlich der Stripe-Datei liefen
+lokal mit drei Fenstern grün (6,7 statt 8,3 min, Testzeit −19 %). Auswahl- und
+Registrierungstests sind angepasst; `npm run preflight` ist bestanden.
+
+## 2026-12-12 - Juna - Aufräumaktion Phase 1: schnellere Browserjobs
+
+Die langsamen PR-Läufe kamen vor allem von `playwright install --with-deps`,
+das am Ubuntu-Paketspiegel 8–15 Minuten hängen konnte. Auf dem Runner fehlten
+dabei nur Zusatzschriften. `scripts/install-ci-browsers.mjs` lädt jetzt nur den
+Browser und ruft apt nur noch auf, wenn ein echter Browserstart scheitert. UI-
+Browsertests mit eigenen Mocks laufen mit bis zu sechs Dateien und drei
+Browserfenstern je Job, also 3 statt 9 Jobs für 17 Dateien. Die lokale Supabase
+startet im CI ohne ungenutzte Dienste. `cleanup:check` bewertet nur noch die
+Änderungen gegenüber der PR-Basis.
+
+Geprüft: Alle 332 UI-Fälle liefen lokal mit drei Fenstern grün (8,3 min).
+Der wiederholte Einstellungsfall lief 80 von 80 Mal grün, mit drei Fenstern in
+3,3 statt 8,6 Minuten. Ein erster Komplettlauf hatte einmal einen Neustart der
+Seite beim Start. Außerdem bestand `npm run preflight` mit actionlint. Die
+tatsächliche CI-Zeitersparnis zeigt erst der PR-Lauf.
+
+## 2026-12-11 - Juna - Aufräumaktion geplant, Messbasis angelegt
+
+Mit dem Nutzer ist ein Plan für eine große Aufräumaktion in Phasen abgestimmt
+(`docs/cleanup/README.md`). Festgelegt sind: Arbeitsbereiche entfallen
+vollständig, und die Teamverwaltung wird als Tarif-Merkmal mit 1, 3 und 5
+Personen angeboten. Tests sollen klug statt zahlreich sein, mit einer
+Schutzliste für kritische Abläufe und kürzeren GitHub-Prüfungen. Vor der
+Planung wurden Code, Styles, Tests, CI-Laufzeiten und aktuelle Testempfehlungen
+untersucht.
+
+Phase 0 legt die Messbasis an. `npm run cleanup:metrics` zählt Altlasten in
+Oberfläche und Styles, Arbeitsbereich-Fundstellen sowie Testumfang. Die
+Startwerte stehen in `docs/cleanup/baseline-2026-12-11.md`, zusammen mit
+CI-Laufzeiten und Bundlegrößen. `npm run cleanup:check` läuft im Quality-Job
+und im Vorabcheck. Er scheitert, sobald eine Schuld-Kennzahl über ihren
+Startwert steigt.
+
+## 2026-12-12 - Juna - Cloud-IP bei Kontowechsel weiterverwenden
+
+Freie Restlaufzeiten bleiben beim bisherigen Flipbase-Konto. Die neue Migration
+ordnet vorhandene IPs anhand der Einrichtung oder Bestellung zu. Bis zum Ablauf
+zählen auch gesperrte IPs zum Kaufbudget. Beim Entfernen löscht der Browserhost
+das gestoppte Chromium-Profil. Der Worker gibt die IP erst nach bestätigter
+Bereinigung frei. Vorhandene Archive werden nicht rückwirkend gelöscht.
+
+Lokal mit isolierter Datenbank und nachgebildetem Anbieter geprüft, darunter
+30 Kontowechsel, fremde Konten, Ablauf, Sperre und Wiederholung nach Löschfehler.
+Keine produktiven Bestellungen oder Änderungen am Anbieter.
+
+Die Integration berücksichtigt den aktuellen Hauptzweig mit der Anzeige für
+ungelesene Nachrichten. Worker und Browserdienst wurden zusätzlich über eine
+lokale Verbindung mit simuliertem Prozessstatus geprüft.
+
+## 2026-12-11 - Juna - Ungelesen-Zahl am Vinted-Postfach
+
+Der Punkt „Postfach“ in der Vinted-Seitenleiste zeigt rechts einen gelben Kreis
+mit der Zahl ungelesener Gespräche (ab 100 als „99+“). Anders als die Glocke, die
+alle Meldungen sammelt, zählt er nur ungelesene Chats. Die Zahl folgt derselben
+Kontoauswahl wie das Postfach: in der Gesamtansicht über alle Konten, sonst für
+das gewählte Konto. Sie stammt aus dem vorhandenen Datenbankzähler von
+`marketplace_read_vinted_list`; eine Migration ist nicht nötig.
+
+Geladen wird sie in der Vinted-Arbeitsfläche, weil der Konten-Store nur dort
+bereitsteht; die Seitenleiste liest sie aus einem kleinen app-weiten Store. Neu
+gelesen wird bei neuen Nachrichtenmeldungen, nach einem Kontoabgleich und nach
+jedem bestätigten Gelesen-Vermerk. Beim Verlassen des Vinted-Bereichs fällt sie
+auf null. Ein Lesefehler lässt die letzte bekannte Zahl stehen.
+
+Geprüft: neue Angular-Tests für Ladelogik und Seitenleiste, die angepassten
+Tests der Vinted-Arbeitsfläche sowie lokal die Browserfälle aus Postfach,
+Vinted-Oberfläche, Verhandlung, Favoritennachrichten und Kontoübersicht. Der
+Postfach-Browserfall prüft jetzt, dass der Kreis „1“ zeigt und nach dem Lesen
+verschwindet.
+
+## 2026-12-12 - Juna - Layoutwahl im Profilmenü nur am Desktop
+
+Die Auswahl „Layout“ (Normal, Volle Breite, Widescreen-Modus) im Profilmenü ist
+auf Handy und Tablet ohne Nutzen und wird dort ausgeblendet. Maßgeblich sind wie
+in der Designrichtlinie die Eingabeart und die Breite: Bei primärer
+Touchbedienung oder unter 1024 Pixeln Breite entfällt der Bereich, die
+Sprachwahl bleibt. Gespeicherte Layouteinstellungen bleiben unverändert.
+
+Der bisherige Browserfall, der die Layoutknöpfe bei 320, 390 und 768 Pixeln per
+Touch bediente, prüft jetzt, dass der Bereich dort fehlt. Hinzu kommen ein
+Tablet im Querformat (1180 Pixel, Touch) und ein schmales Mausfenster
+(900 Pixel). Die Desktopfälle mit Layoutwahl bleiben unverändert.
+
+Geprüft: lokal alle 18 Browserfälle aus „Einheitliche Seitenbreite“ sowie
+`npm run preflight`; Aufnahmen für Tablet und Desktop visuell kontrolliert.
+
+## 2026-12-12 - Juna - Bezahlte Abos unabhängig von der kostenlosen Beta verlängern
+
+Der Abgleich setzte bei kurzer Beta-Restzeit selbst eine Kündigung in Stripe.
+Kontopakete und frühere Arbeitsplatz-Abos übernehmen jetzt das Vertragsende
+aus Stripe. Ab der ersten bestätigten Zahlung gilt die bezahlte Laufzeit.
+Die Gratiszeit lebt nach Aboende nicht wieder auf. Echte Kündigungen und
+Sperren bleiben wirksam. Vor einem noch ausstehenden Verlängerungsabgleich
+bleiben die zugeordneten Cloud-IPs erhalten.
+
+Geprüft mit simulierten Stripe-Antworten für Erstzahlung, Upgrade, Kündigung,
+Rücknahme und alte Pilotaufträge sowie einer isolierten Supabase-Datenbank
+mit der bisherigen Migrationshistorie. Die erzeugte Migration ändert sechs
+Funktionen. Der Abgleich mit dem Zielschema ergab keinen Unterschied.
+Keine bestehenden Stripe-Verträge geändert.
+
+Nachprüfung auf Wunsch des Nutzers. Auch ohne den ursprünglichen Testeintrag
+oder nach Umstellung der Lizenz auf einen normalen Abozugang gelten der
+bezahlte Tarif und sein Vertragsende. Der Abostatus zeigt nach der ersten
+Zahlung kein kostenloses Restdatum mehr. Die Kundenverwaltung folgt separat.
+
+## 2026-12-11 - Juna - Angebotsbutton für bestehende Chats veröffentlichen
+
+Nach ausdrücklichem Auftrag den vorhandenen Angebotszweig bis zum Merge und zur
+Veröffentlichung fortgesetzt. Lokaler und veröffentlichter Zweig hatten einen
+identischen Dateistand bei unterschiedlicher Historie; beide Historien wurden
+ohne Überschreiben zusammengeführt. Der aktuelle Hauptzweig einschließlich
+Tarifkorrektur #865 ist übernommen. Der einzige Konflikt betraf dieses Protokoll;
+alle Einträge bleiben erhalten. Unabhängige Reviews prüfen SQL und Versand sowie
+Dialog und Zustandswechsel. Die Abschlussprüfungen laufen am integrierten Stand.
+
+Der erste GitHub-Lauf zeigte eine fehlende Antwort in der gemeinsamen
+Browserfixture: Der neue Angebotsabruf erhielt das allgemeine leere Array und
+zeigte deshalb einen Fehler mit zusätzlichem Tab-Stopp. Der unveränderte
+Tastaturtest schlug lokal ebenso fehl; die Aufnahme zeigt den Fokus auf
+„Erneut versuchen“. Die Fixture liefert für ihren Chat ohne Artikelbindung
+jetzt den gültigen nicht verfügbaren Angebotskontext. Die Fokus-, Scroll- und
+Barrierefreiheitsprüfungen bleiben unverändert; der Anwendungscode bleibt gleich.
+
+Auch der zweite fehlgeschlagene CI-Fall, der mobile Einstieg über die
+Benachrichtigungsglocke, verwendet diese gemeinsame Fixture und besteht nach der
+Korrektur unverändert. Sieben gezielte Browserfälle bestehen: manuelles Angebot
+bei 1440 und 390 Pixeln, nicht verfügbarer Artikel, bestehendes Gegenangebot,
+Chatlayout mit Tastatur- und Scrollprüfung in beiden Größen sowie der mobile
+Benachrichtigungseinstieg. Nach einem beendeten Entwicklungsserver liefen die
+Chatprüfungen gegen den bereits erfolgreich gebauten, unveränderten Stand.
+
+Der vollständige lokale Preflight am integrierten Anwendungsstand bestand mit
+Node 24.24.0 und npm 11.13.0: Format, Lint, Typen, Suite-Audit, 343 Skriptprüfungen,
+11 Orchestrierungsfälle, 4.442 Anwendungstests und Produktionsbau. Für die reine
+Fixture-Korrektur werden diese unveränderten Nachweise wiederverwendet; Prüfplan,
+Format, Lint und betroffene Browserfälle wurden erneut geprüft.
+
+Während der CI wurde Profil-/Einstellungs-PR #866 veröffentlicht. Dessen
+Hauptzweigstand ist ebenfalls übernommen; nur dieses Protokoll erforderte eine
+Zusammenführung. Beide vollständigen Einträge bleiben erhalten. Angebotslogik
+und Versand sind unverändert, die gemeinsamen Navigations- und Chatabläufe
+werden am integrierten Stand nochmals geprüft.
+
+Die breitere Browserauswahl fand zusätzlich veraltete Farbwerte im Sidebar-Test
+und im Admin-Akzentfall. Design-PR #829 hatte aktive Flächen und Icons bereits auf neutrale
+Grautöne umgestellt; der bestehende Einstellungs-Designfall prüft genau diese
+Werte. Der separate Sidebar-Fall ist nun daran angeglichen. Textfarben, Fokus,
+mobile Auswahlfarbe und AXE-Prüfung bleiben unverändert. Produktcode
+und Styles werden dafür nicht geändert.
+
+Die Überlaufprüfung des Tarifbuttons zählte außerdem seine absichtlich
+abgeschnittenen Orbitflächen mit. Eine Browsermessung bestätigt 262 statt 207
+Pixel Scrollbreite; ohne die Orbitdekoration sind beide Breiten 207 Pixel.
+Beschriftung und Icon liegen vollständig innerhalb der Linkfläche. Normale
+Navigationslinks behalten die bisherige Überlaufprüfung; beim dekorierten Button
+prüft der Test jetzt die vollständigen Text- und Icongrenzen, die aktive
+Beschneidung sowie eine Navigation ohne horizontalen Überlauf.
+
+Am integrierten Stand mit #866 bestehen Format, Lint, App-/Testtypen und ein
+neuer Produktionsbau. Alle 17 betroffenen Browserfälle sind erfolgreich:
+sieben Angebots-/Chatfälle, vier Sidebar-Fälle und sechs Admin-Akzentfälle.
+Der zuletzt korrigierte Sidebar-Fall wurde vollständig einschließlich Fokus
+und AXE erneut erfolgreich ausgeführt. Die unveränderten Anwendungs-, SQL-,
+Worker- und Erweiterungsnachweise bleiben erhalten; GitHub prüft den gemeinsamen
+Stand vor dem Merge erneut.
+
+## 2026-12-11 - Juna - Angebots-PR nach Chatfortsetzung abschließen
+
+Den vorbereiteten Angebotszweig nach der Freigabe zur PR-Erstellung fortgesetzt.
+Der aktuelle Hauptzweig einschließlich Postfachkorrektur #864 ist übernommen;
+beide Änderungsprotokolle und die ergänzten Nachrichtentests bleiben erhalten.
+Unveränderte Nachweise des Angebotsstands werden weiterverwendet. Der gemeinsame
+Chatablauf und die seitdem geänderten Abhängigkeiten werden am integrierten Stand
+nochmals geprüft; der vollständige Freigabeumfang folgt auf GitHub.
+
+Das Abschlussreview fand zwei zusätzliche Randfälle. Die Angebotsfreigabe erkennt
+jetzt auch die tatsächlich importierten deutschen Endstatuswerte eines Chats,
+wenn der Artikelabgleich noch einen älteren aktiven Stand enthält. Sechs neue
+Datenbankfälle schlugen vor der Korrektur fehl; nach der aus dem Datenbankdiff
+neu erzeugten Migration bestehen 81/81 Angebotsfälle. Schema, Funktionsrechte
+und generierte Typen sind gegenüber dem korrigierten Zielstand identisch.
+
+Die lokale Erweiterung erhält Version 1.14.11 und meldet ihre Unterstützung für
+Verkäuferangebote ausdrücklich an die Anwendung. Ältere Erweiterungen erhalten
+am deaktivierten Einstieg einen knappen Aktualisierungshinweis. Vor dem Versand
+prüft die bestehende Identitätsabfrage auch den tatsächlichen Seitenskriptstand;
+ein veralteter eigener Arbeitstab wird über die vorhandene Wiederherstellung
+ersetzt. Fremde Nutzertabs bleiben erhalten, Cloud-Konten bleiben unabhängig.
+
+## 2026-12-11 - Juna - Angebote aus bestehenden Vinted-Chats senden
+
+PR #842 ergänzte Angebote nur beim Start eines neuen Favoriten-Chats. In bereits
+vorhandenen Gesprächen fehlte der Einstieg, auch wenn die Favoriten-Automatik
+zuvor nur eine Nachricht verschickt hatte. Bei einem eigenen verfügbaren Artikel
+steht deshalb jetzt rechts im Artikelbereich des Chats „Angebot senden“. Der
+kompakte Dialog zeigt Artikelpreis, Betragseingabe und die beiden Aktionen.
+Verkaufte, reservierte und nicht mehr angebotene Artikel erhalten keinen Einstieg.
+
+Der manuelle Auftrag benötigt weder ein Käuferangebot noch eine automatische
+Favoritenantwort und versendet keine zusätzliche Nachricht. Er läuft über die
+vorhandene Warteschlange und „Laufende Aktionen“, sowohl lokal als auch im
+Cloud-Worker. Rechte, Artikel, Preis, Käufer und aktuelle Transaktion werden vor
+dem Versand erneut geprüft. Gleichzeitige Preisaktionen und unklare Antworten
+dürfen keinen zweiten Versand auslösen. Nach vorübergehend fehlgeschlagenen
+Statusabrufen wird ein bekannter laufender Auftrag weiter abgeglichen; nach
+Abschluss endet diese Abfrage.
+
+Die deklarativen Schemata sind angepasst. Die Migration wurde aus dem tatsächlichen
+Datenbankunterschied erzeugt, auf einen unveränderten Migrationsstand angewendet
+und danach einschließlich Funktionsrechten ohne verbleibenden Unterschied geprüft.
+Die gezielten Datenbankfälle bestanden mit 552/552 Tests auf PostgreSQL 17;
+der neue Angebotsablauf zusätzlich mit 75/75 direkt nach der Migration. Lokal
+nachgebildet waren ausschließlich Supabase-Infrastrukturschemata. Die vollständige
+Supabase-Prüfung bleibt Teil der CI. Die gemeinsamen Versand- und Transporttests
+bestanden mit 62/62 Fällen; es wurden keine echten Vinted-Angebote versendet.
+
+Der lokale Prüfumfang ist mit Formatierung, Lint, Typprüfung, Suite-Audit,
+183 Skriptprüfungen und 4.378 Anwendungstests abgedeckt. Der Sammellauf wurde
+durch zwei unerwartet beendete Angular-Testprozesse unterbrochen; die genau
+fehlenden Dateien bestanden anschließend ohne Parallelität mit 11/11 Fällen.
+Der Anwendungsbuild sowie Produktionsbuild und Typprüfung des Workers bestanden.
+Vier Browserfälle mit Testdaten prüfen den neuen Ablauf bei 1440 und 390 Pixeln,
+einen nicht verfügbaren Artikel und den bestehenden Gegenangebot-Dialog.
+Der Stand enthält auch den inzwischen gemergten Tarif-PR #858.
+
+## 2026-12-11 - Juna - Profilbilder, getrenntes Scrollen und Marktplatznavigation
+
+Im Profil öffnet der Stift am Avatar die Bildauswahl. PNG, JPEG und WebP werden
+zunächst lokal geprüft und als Vorschau gezeigt. Erst „Änderungen speichern“ lädt
+das Bild in den privaten Bucket `profile-avatars` und speichert Anzeigename und
+Bildpfad zusammen. Der Kopfbereich übernimmt das gespeicherte Bild unmittelbar;
+ohne geladenes Bild bleiben die Initialen sichtbar. Fehlgeschlagene Profilupdates
+räumen ihren neuen Upload auf. Nutzerwechsel verwerfen lokale Auswahl und
+verspätete Antworten. Speicherrechte gelten ausschließlich für eigene
+Nutzerordner; das aktuell verwendete Bild ist vor Löschung geschützt.
+
+Die Einstellungen verwenden die vorhandene Viewport-Begrenzung mit unabhängigen
+Scrollbereichen für Menü und Inhalt. Links zu scrollen verändert den rechten
+Inhalt nicht und umgekehrt. Bei einem Bereichswechsel beginnt nur der neue Inhalt
+oben. Die mobile Bereichsauswahl bleibt erreichbar. Die Druckansicht des
+Prüfprotokolls ist ausdrücklich von der Höhenbegrenzung ausgenommen.
+
+Der eBay-Gebührenrechner steht in der eBay-Navigation direkt unter Statistiken.
+Der Vinted Feed besitzt einen eigenen Abschnitt mit Feed und Favoriten. Die
+beiden bisherigen Tool-Einträge entfallen; alte URLs erhalten ihre Suchparameter
+und Fragmente beim Weiterleiten. Feed und Rechner behalten ihre bisherigen
+eigenständigen Zugriffsrechte. Der Vinted-Menüeinstieg führt Nutzer ohne
+Kontoverwaltung zum Feed, die weiterhin geschützten Kontoseiten bleiben getrennt.
+Bei abgeschalteter eBay-Integration führt deren Einstieg zum Gebührenrechner.
+Bewusst ausgeblendete Plattformen bleiben im Hauptmenü ausgeblendet.
+
+Die Migration wurde aus zwei isolierten PostgreSQL-Schemata erzeugt, nach allen
+388 Vorgängermigrationen angewendet und mit dem deklarativen Ziel abgeglichen.
+Die generierten öffentlichen TypeScript-Typen sind vor und nach der Änderung
+identisch. Die ergänzten Storage-Tests prüfen eigene und fremde Nutzer,
+anonymen Zugriff, unveränderliche Dateien und den Schutz des aktuellen Avatars.
+Alle 16 Datenbankfälle bestehen in der isolierten PostgreSQL-Instanz mit
+vereinfachtem Auth-/Storage-Unterbau; die vollständige Supabase-CI bleibt offen.
+
+Lokale Nachweise: `npm run preflight:plan` und `npm run preflight` mit gezielter
+Fortsetzung nach korrigierten Routenannahmen in zwei bestehenden Tests. Format,
+Lint, Anwendungs- und Testtypen, Migrationsstruktur, Lockfiles, Suite-Audit,
+163 Skriptverträge und 11 Orchestrierungsfälle sind erfolgreich. Die ausgewählten
+Anwendungssuiten umfassen 785 Node-, 195 DOM- und 2.620 Angular-Tests. Der zuletzt
+korrigierte eBay-Test wurde mit seiner vollständigen Datei erneut geprüft
+(26/26); bestandene Prüfungen unveränderter Teile wurden weiterverwendet.
+`npm run build` ist erfolgreich. Warnungen betreffen unveränderte Vorlagen,
+das initiale Bundlebudget und die bestehende CommonJS-Abhängigkeit pako.
+
+Sechs gezielte Chromium-Fälle mit simuliertem Backend bestehen: unabhängiges
+Scrollen einschließlich Bereichswechsel, mobile Bereichsauswahl, Profilbild
+auswählen/speichern/neuladen, mehrseitiger Druck sowie die vorhandenen
+Kontoprüfungen bei 390 und 1280 Pixeln einschließlich AXE. Der Downloadmock wurde
+an den tatsächlich verwendeten authentifizierten Storage-GET angepasst; der
+Avatarfall ist anschließend einzeln erfolgreich. Screenshots wurden visuell
+kontrolliert. PR, GitHub-Pflichtprüfungen und Veröffentlichung stehen noch aus.
+
+Die zwischenzeitlich gemergte Tarifänderung #865 wurde vor dem Abschluss aus
+`origin/master` übernommen. Nur das Änderungsprotokoll hatte einen Konflikt;
+beide Einträge sind erhalten. Der Vergleich der Änderungssätze bestätigt
+unveränderten eigenen Produktcode. Am zusammengeführten Stand sind aktualisierter
+Prüfplan, Testtypen, Formatprüfung der zusammengeführten Dateien,
+Produktionsbau und alle sechs Browserfälle erneut erfolgreich. Der lokale
+Prüfumfang bleibt bei 73 Node-, 25 DOM- und 200 Angular-Testdateien.
+
+Im ersten Lauf von PR #866 bestanden 29 der 30 ausgewählten Prüfjobs, darunter
+alle Anwendungssuiten, Quality, Produktions-PWA und die vollständige Datenbank-
+Suite mit 175 Dateien und 6.550 Tests. Die Profilbildmigration wurde angewendet;
+`profile-avatars.test.sql` ist im erfolgreichen Ergebnis enthalten.
+Der verbleibende Browserfehler war eine alte exakte Vinted-Menüliste: Die
+beauftragten Einträge „Feed“ und „Favoriten“ fehlten in der Testerwartung.
+Beide wurden ergänzt, die vollständige Reihenfolge bleibt geprüft. Der zuvor
+fehlgeschlagene Fall und alle vier durch `maxFailures` abgebrochenen Fälle
+bestehen anschließend gezielt (5/5). Produktcode und ruhender Build sind dabei
+unverändert geblieben. Format und dateibezogenes Lint sind erfolgreich; der
+abschließende CI-Lauf folgt auf den Korrekturpush.
+
+## 2026-12-11 - Juna - Tariftexte, Credit-Header und Sniper-Vorschau präzisiert
+
+Zusätzliche Cloud-Konten werden auf allen Tarifkarten ausdrücklich mit ihrem
+monatlichen Preis angezeigt. Die drei Credit-Pakete verwenden dieselben blauen,
+grünen und violetten Kopfbereiche wie Standard, Pro und Ultra. Ihre bisher fest
+pausierten Animationen laufen jetzt und folgen der gemeinsamen Bewegungseinstellung.
+
+Das Sniper-Einzelabo bekommt einen eigenen petrolfarbenen Kopf mit endloser
+Radaranimation. Beide Angebotsbereiche bieten Pause und Fortsetzen und beachten
+reduzierte Bewegung. Preis und Leistungen sind als fertige Produktbeschreibung
+formuliert; nur die deaktivierte Buchungsaktion nennt „Bald einzeln buchbar“.
+Der bereits enthaltene Feed in Beta, Pro und Ultra bleibt genannt.
+
+„Dein Vinted Feed“ zeigt gekennzeichnete Beispieldaten als kompakte Artikelkacheln
+mit dem Raster, Bildformat, Preis, Eigenschaftsbadges und Aktionen des aktuellen
+Feeds. Die Vorschau verwendet vorhandene Shared Components und startet keine
+echten Feed- oder Favoritenabfragen. Der vorhandene Browserfall wird auf Farben,
+Bewegung, Produkttexte und Kachelanordnung angepasst.
+
+Geprüft: `npm run preflight:plan` und `npm run preflight` mit Node 24 und npm
+11.13.0 erfolgreich, einschließlich Format, Lint, Typen, Suite-Audit, 155
+Skriptverträgen, 11 Orchestrierungsfällen, 4 Logiktests, 16 Angular-Tests und
+Produktionsbau. Fünf gezielte Browserfälle am ruhenden Produktionsbau bestehen:
+Tarifvergleich bei 390 und 1280 px, Credit-Kauf mit simulierter Zahlung sowie
+Credit-/Sniper-Darstellung in 1280 px hell und 390 px dunkel. Die Fälle prüfen
+auch AXE, laufende Animationen, Pause/Fortsetzen und reduzierte Bewegung. Die
+Aufnahmen wurden zusätzlich visuell kontrolliert.
+
+Lokal lief Chromium 158.0.8127.0; die gesperrte Playwright-Version sieht
+158.0.8127.18 vor. Der Bau meldet Warnungen in unveränderten Einkaufs- und
+Marktplatzdateien sowie zum initialen Bundlebudget und zur CommonJS-Abhängigkeit
+pako. Die zusätzlichen GitHub-Pflichtprüfungen stehen vor PR und Merge noch aus.
+
+Der anschließend gemergte Postfach-Fix #864 wurde aus dem aktuellen Hauptzweig
+übernommen. Nur das Änderungsprotokoll hatte einen Konflikt; beide Einträge bleiben
+erhalten. Die Tarifdateien und ihre Tests sind dabei unverändert geblieben.
+Am zusammengeführten Stand sind Typprüfung, Produktionsbau und dieselben fünf
+Browserfälle erneut erfolgreich. Der aktualisierte Prüfplan hat denselben
+Auswahlnachweis; bestandene Prüfungen unveränderter Teile werden weiterverwendet.
+
+## 2026-12-11 - Juna - Gemeinsames Vinted-Postfach beschleunigen und geladene Gespräche erhalten
+
+Nach einem Angebots-Direktlink sowie beim normalen Einstieg oder Neuladen schlug
+die Liste unter „Alle Konten“ fehl, während das Einzelkonto und der geöffnete Chat
+bereits verfügbar waren. Der zusätzliche gemeinsame Abruf liest gespeicherte
+Flipbase-Daten; er braucht keinen neuen Vinted-Abgleich. Der ursprüngliche
+Produktionsfehlercode war nicht verfügbar. Der folgende Datenbankengpass ist
+lokal nachgewiesen, aber dem konkreten Produktionsereignis nicht rückwirkend
+als alleinige Ursache zugeordnet.
+
+Der bisherige gemeinsame RPC berechnete Gesprächsversionen vor der Seitengrenze
+für den gesamten Bestand, teilweise doppelt. Dabei wiederholten sich die gleichen
+Workspace-Rechteprüfungen für viele einzelne Nachrichtenzeilen. Bereits lokal
+gelesene Chats können bei Vinted weiter als ungelesen gemeldet bleiben, weil Flipbase
+beim Öffnen nur seine lokale Lesebestätigung aktualisiert. Dieser gewachsene
+Bestand gehört deshalb ausdrücklich zum geprüften Lastfall.
+
+`marketplace_read_vinted_list` prüft die Verwaltungsberechtigung weiterhin vor
+dem Datenzugriff und führt seine vollständig auf diesen Workspace begrenzte
+Abfrage jetzt als Security Definer aus. Diese Anfangsprüfung entspricht den
+aktuellen SELECT-Policies der drei gelesenen Tabellen. Die Tabellen-RLS, fachlichen
+View-Filter, Kontogrenzen, Ausführungsrechte und der leere Suchpfad bleiben bestehen.
+Versionen für den Ungelesenvergleich werden nur bei vorhandener Lesebestätigung
+berechnet und wiederverwendet; zusätzlich erhalten die höchstens 50 ausgegebenen
+Chats ihre vollständige Version. Cursor, Suche und globale Filteranzahlen bleiben
+inhaltlich gleich.
+
+Die gemeinsame Ansicht erhält beim Aktualisieren jetzt die letzte erfolgreiche
+Cache-Seite. Auch nach fehlgeschlagenem Abruf und erneutem Bereichswechsel bleibt
+sie sichtbar, während ein neuer Abruf läuft. Abmeldung, Nutzerwechsel und
+entzogene Berechtigung leeren den Cache weiterhin. Bekannte vorübergehende
+Verbindungs-, Pool- und Gatewayfehler werden höchstens zweimal mit Abstand
+wiederholt. SQL-Abbrüche mit Code `57014`, Rechtefehler, fehlende Funktionen und
+ungültige Antworten werden nicht automatisch wiederholt. Kontextwechsel,
+manueller Neuabruf und Zerstörung verwerfen ausstehende Wiederholungen.
+Servercode und HTTP-Status bleiben am API-Fehler erhalten; protokolliert werden
+nur Fehlerkennung, Listenart und Versuchszahl, keine Gesprächsinhalte oder Suche.
+
+Nachweise: 127 gezielte Frontendtests bestehen. Cache-Verlust, fehlende
+Wiederaufnahme und die ungeeignete Wiederholung eines SQL-Abbruchs wurden vor
+der jeweiligen Korrektur als fehlschlagende Regression nachgestellt. Der
+Nachrichten-Komponententest deckt den Angebots-Direktlink zum zweiten Konto,
+fertigen Chat und die zunächst fehlgeschlagene gemeinsame Liste ab.
+
+Auf isoliertem PostgreSQL 17.11 bestehen 46 Datenbankprüfungen einschließlich
+Suche, Folgeseite, Lesebestätigungen, globalem Ungelesenzähler sowie fremden
+Workspaces, einfachen Mitgliedern, anonymem Zugriff, Lizenzablauf und Archivierung.
+Der neue Lastfall mit 1.000 Chats und je zehn Eingängen überschreitet mit dem
+Original das Zwei-Sekunden-Limit; die Korrektur braucht rund 380 ms. Bei jeweils
+vollständig lokal bestätigtem Bestand sinkt der Median für 500 Chats von 4.438 auf
+193 ms und für 2.000 Chats von 17.028 auf 839 ms. Vollständige JSON-Antworten für
+erste und zweite Seite, Ungelesenfilter und Suche stimmen in drei verschiedenen
+500er-Beständen zwischen Original und Korrektur überein. Das sind synthetische
+lokale Messwerte, keine Produktionslaufzeiten.
+
+Die Datenbankfixture verwendet originale Marktplatztabellen, Indizes, Funktionen
+und Policies mit vereinfachtem Auth-Unterbau. Der Lizenzzweig stammt aus Schema
+355 und bildet die getesteten Zustände ohne Abo ab; der vollständige aktuelle
+Billing- und Migrationsstand bleibt Teil der Supabase-CI. Die neue Migration wurde
+aus echten PostgreSQL-Schemata mit migra erzeugt und ersetzt nur diesen RPC.
+Nach Anwendung ist der Schema- und Rechte-Diff leer; die über postgres-meta
+erzeugten Typen sind vor und nach der Änderung identisch.
+
+Unabhängige Frontend- und SQL-Sicherheitsprüfung ohne offenen Befund. Der aktuelle
+Hauptstand einschließlich Studio-Entfernung, mobilem Sperrfilter, Tarifnavigation
+(#858), Gegenangebot-Dialog (#862) und Fotostudio-Begrenzung (#863) wurde integriert;
+beim Zusammenführen wurden beide Änderungsprotokolle erhalten. Der abschließende
+lokale Vorabcheck mit Node 24 und npm 11.13.0 besteht: Migrationsumfang/-paket,
+Lockfiles, Format, Lint, Anwendungs-/Testtypen, Suite-Audit, 155 Skripttests,
+11 Orchestrierungsfälle, 25 Logiktests, 1.142 Angular-Tests und Produktionsbau.
+Im ersten Angular-Durchlauf brachen neun Testprozesse unerwartet ab, ohne einen
+fehlgeschlagenen Testfall. Die vollständige unveränderte Auswahl von 60 Dateien
+wurde daraufhin mit zwei parallelen Prozessen erfolgreich ausgeführt; bereits
+bestandene unveränderte Prüfungen wurden wiederverwendet. Der Bau meldet die
+bestehenden Hinweise zur Bundlegröße, CommonJS-Abhängigkeit und unveränderten
+Vorlagen. Die tatsächliche neue Migrationsdatei wurde zusätzlich
+gegen den Originalstand angewendet und ergibt denselben leeren Schema-/Rechte-Diff;
+eine anschließende Entfernung der Leerzeile am Dateiende lässt alle SQL-Statements
+unverändert. GitHub-/Browsernachweise, PR und Veröffentlichung stehen noch aus.
+
+## 2026-12-11 - Juna - Tarif-PR mit dem abgeschlossenen Serverumbau zusammenführen
+
+Nach erneuter Freigabe den aktuellen master einschließlich #859, #860, #862
+und #863 in den Tarif-PR #858 übernommen. Damit enthält das Release bereits
+Caddy und Supabase-Konfiguration ohne Studio und Authelia. Die aktuelle
+Credit-Begrenzung des Fotostudios aus #863 bleibt erhalten; sie verändert
+keine Schnittstelle des Credit-Kaufs. Nur das Änderungsprotokoll hatte einen
+Konflikt, sämtliche Einträge beider Seiten bleiben erhalten.
+
+Die vorherigen fachlichen und visuellen Nachweise gelten für unveränderte
+Tarifdateien weiter. Der Entwicklungscheck wird am zusammengeführten Stand
+wiederholt; die ausgewählten GitHub-Pflichtprüfungen müssen vor dem Merge
+bestehen. Der frühere rote Browser-Kernjob brach beim Supabase-Start ab,
+bevor Browserfälle ausgeführt wurden. Ergebnisse werden im PR festgehalten.
+
+## 2026-12-11 - Juna - Gegenangebot-Dialog vereinfacht
+
+Der Gegenangebot-Dialog zeigt nach dem freigegebenen Mockup nur noch Artikelpreis
+und Käuferangebot nebeneinander, das Feld „Dein Gegenangebot“ und die Aktionen
+„Abbrechen“ und „Senden“. Doppelte Preisregeln, Rabattberechnung und Vorschautexte
+entfallen. Ungültige Beträge erhalten erst beim Absenden einen konkreten Hinweis
+direkt am gemeinsamen Zahlenfeld. Technische Fehler bleiben davon getrennt.
+
+„Senden“ und die Eingabetaste starten den vorhandenen Versandauftrag. Die
+Preisgrenzen, Centprüfung, Kontobindung und Absicherung gegen doppelte Anfragen
+bleiben bestehen. Der vorhandene Browserfall prüft die kompakte Darstellung,
+Feldfehler, Abbrechen mit Rückfokus und den Versandstatus mit gemockten Antworten.
+
+## 2026-12-11 - Juna - KI-Fotostudio nach Credits statt Stundenlimit begrenzen
+
+Neue OpenAI-Hintergrundbearbeitungen sind nicht mehr zusätzlich auf 24
+Anfragen pro Stunde oder 48 in 24 Stunden begrenzt. Es gilt die vorhandene
+Credit-Prüfung vor dem Anbieteraufruf. Cache-Treffer, Originalfotos, Sperren
+für laufende Aufträge und Anbieterlimits bleiben unverändert.
+
+Untergrund glätten entfällt in „Optik & Zuschnitt“ und kann auch von
+älteren Clients nicht mehr neu beauftragt werden. Zuschnitt, Drehung
+und weitere Regler bleiben. Vorhandene Masken bleiben in Vorschau und
+Relist nutzbar; Originale und gespeicherte Dateien werden nicht verändert.
+
+Fehlermeldungen stehen mit Abstand unter den Aktionen innerhalb der Karte.
+Der 390-Pixel-Browsertest prüft den Warnkasten und die Wiederholung im
+Fotostudio. Die Datenbanktests decken beide früheren Grenzen, die Sperre
+für laufende Aufträge und die Wiederverwendung einer fertigen Bearbeitung ab.
+
+## 2026-12-11 - Juna - Supabase Studio und Authelia entfernt
+
+Die grafische Supabase-Verwaltung wurde nie genutzt. Die Datenbank wird über
+Migrationen und `psql` gepflegt, eine eigene Nutzerverwaltung entsteht später
+im Admin-Bereich. Deshalb entfallen Studio, postgres-meta und Authelia samt
+`auth.flipbase.de`. Unter `api.flipbase.de` antworten alle Pfade außerhalb der
+API jetzt mit 404. `deploy/docker-compose.without-studio.yml` hält Studio und
+postgres-meta auf dem Server aus und ersetzt die Abhängigkeiten von API-Gateway
+und Caddy auf Studio. Lokal ist Studio in `supabase/config.toml` abgeschaltet;
+`supabase gen types` startet postgres-meta weiterhin nur kurz für die Typen.
+Die Studio-Variablen in der Server-`.env` und die Studio-Routen im Envoy des
+offiziellen Pakets bleiben unverändert: Ohne die Variablen warnt Compose bei
+jedem Lauf, und Envoy ist nur intern erreichbar.
+
+Gemessen am 11.12.2026: Die drei Container belegten zusammen etwa 205 MB RAM,
+ihre Abbilder etwa 2,3 GB Platz. Geprüft wurde die neue Compose-Zusammenstellung
+auf dem Server mit `docker compose config`; dabei fallen genau Studio, Meta und
+Authelia weg. Das Entfernen der Container und Abbilder auf dem Server folgt
+nach dem Merge.
+
+## 2026-12-11 - Juna - Sperrfilter auf dem Handy neben der Ansicht
+
+Der Knopf „Gesperrte“ steht unter 768 px rechts neben Raster- und
+Listenansicht statt als dritte Spalte in der Filterreihe. Dort wurde die Anzahl
+bei 320 und 390 px abgeschnitten, und der Knopf überschrieb die gemeinsame
+Button-Komponente per Nachfahrenselektor (Verstoß gegen die Shared-UI-Prüfung,
+der jeden PR mit Workflowprüfung blockierte). Konto und Zeitraum teilen sich auf
+dem Handy jetzt die Filterreihe. Ab 768 px bleibt die Anordnung unverändert.
+Der Knopf ist einmal als Vorlage definiert und wird je nach Breite eingeblendet.
+
+Geprüft: Shared-UI-Prüfung ohne Befund. Der erweiterte Browsertest
+„Kleiderschrank-Kontofilter“ prüft bei 320, 390 und 700 px die Position neben
+der Ansicht, das sichtbare Icon und ungekürzten Text samt Anzahl, außerdem den
+unveränderten Desktop. Lokal gegen eine frische Supabase mit allen Migrationen.
+
+## 2026-12-11 - Juna - Neue Tarifbereiche an die freigegebenen Kartenköpfe angleichen
+
+Nach der Freigabe zur Veröffentlichung den aktuellen master einschließlich PR
+#857 übernommen. Der einzige Konflikt lag im Änderungsprotokoll; beide Einträge
+bleiben erhalten. Die Headeroptik der App-Tarife wird als gemeinsamer
+OfferHeader für App-Tarife, Credit-Pakete und Sniper-Einzelabo verwendet.
+Credit-Angebote nutzen Violett und das KI-Symbol, der Sniper Grün und das
+Bot-Symbol. Die neuen Angebotstitel erhalten Platz für Umbruch und Abstand
+zur dekorativen Kachel. Verläufe, Ringe und Punktraster kommen in Hell und
+Dunkel aus derselben Gestaltung wie die App-Tarife.
+
+Der vorhandene Browserablauf prüft die tatsächlichen Headerfarben gegen die
+zugehörigen Tarifköpfe, freie Titel-/Symbolflächen sowie die neuen Angebote
+mit AXE. Der Sniper bleibt ein für alle gesperrtes zukünftiges Einzelabo.
+
+Geprüft am zusammengeführten Stand: `npm run preflight:plan` und
+`npm run preflight` mit Node 24/npm 11.13.0 erfolgreich, einschließlich Format,
+Lint, Typen, 181 Skriptverträgen, 11 Orchestrierungsfällen, 41 Logiktests,
+70 Angular-Tests und Produktionsbau. Fünf Browserfälle mit simuliertem Backend
+bestehen in 1280px hell und 390px dunkel; die Aufnahmen wurden zusätzlich
+visuell geprüft. Die GitHub-Pflichtprüfungen folgen im freigegebenen PR.
+
+## 2026-12-11 - Juna - Tarife, KI-Credits und Sniper-Vorschau bündeln
+
+„Tarife entdecken“ erhält die Bereiche FlipBase-Tarife, KI-Credits und Vinted
+Sniper mit eigenen URLs. Die Credit-Pakete sind direkt sichtbar; der schmale
+Button unter dem KI-Verbrauch im Profilmenü und die Stripe-Rückkehr führen
+dorthin. Auf Nutzerwunsch entfällt der Kaufbutton unter Einstellungen →
+Abonnement, die Guthabenübersicht bleibt dort erhalten. Der Profileinstieg
+schließt das Menü und bleibt unabhängig von Guthabenabruf und Adminstatus erreichbar. Die
+Guthabenanzeige lädt bei identischen Abo-Daten nicht erneut und behält ihre
+Werte während einer tatsächlichen Aktualisierung. Konto- und Checkoutwechsel
+entfernen vorheriges Guthaben und offene Kaufdialoge.
+
+Der Server zeigt den Credit-Katalog auch bei gesperrtem Kauf und unterscheidet
+die Live-Adminsperre von fehlender Zahlungskonfiguration. Die bestehende Sperre
+bleibt im Checkout wirksam. „Kontoweites Abo verwalten“ heißt jetzt „Abonnement
+verwalten“ und kennzeichnet das externe Stripe-Kundenportal.
+
+Der Vinted Sniper wird auf ausdrücklichen Nutzerwunsch nur als zukünftiges
+Einzelprodukt präsentiert: beschreibende Texte, gekennzeichnete Feed-Beispiele
+und eine deaktivierte Buchungskarte mit geplantem Preis von 9,99 € pro Monat.
+Es wird kein neues zahlbares Produkt aktiviert und kein bestehender Zugang
+verändert.
+
+Geprüft: lokaler Vorabcheck mit Node 24 und npm 11.13.0 erfolgreich, einschließlich
+Format, Lint, TypeScript, Suite-Zuordnung, 181 Skriptverträgen, 11
+Orchestrierungsfällen, 41 Logiktests, 70 Angular-Tests und Produktionsbau.
+Die beiden neuen Flackerregressionen schlugen vor der Korrektur reproduzierbar
+fehl und bestehen danach. Sechs Credit-/Zahlungstests bestehen mit Deno-Typprüfung
+und simulierten Stripe-Antworten; lokal lief Deno 2.9.9 statt der hier nicht
+verfügbaren 2.9.7 mit exakt versionierten echten npm-Typdefinitionen.
+
+Fünf gezielte Browserfälle mit simulierten Backend-/Stripe-Antworten bestehen
+am lokalen Produktionsbau: Buchung und Kundenportal, Credit-Kauf über das
+Profilmenü und Gutschrift sowie Tarifnavigation und gesperrter
+Sniper in 1280px hell und 390px dunkel. Tastaturwechsel, Browser-Zurück,
+Menüschließen, Bildschirmbreite und AXE-Prüfungen sind enthalten. Verwendet wurde Chromium
+158.0.8127.0; der vorgesehene Playwright-Browser 158.0.8127.18 war im lokalen
+Download nicht erreichbar. Die zusätzlichen GitHub-Pflichtprüfungen stehen
+vor PR-Freigabe und Veröffentlichung noch aus.
+
+## 2026-12-11 - Juna - Liegengebliebene Zweige geprüft und aufgeräumt
+
+Alle Zweige und Arbeitsordner ohne Stand im master gegen gemergte PRs, Commits
+und vorhandene Funktionen geprüft. Überholt waren unter anderem persönliche
+Vinted-Feeds (#726), Vinted-Verkaufsentwürfe (#695, #733), der
+Veröffentlichen-Fix mit Accessoire-Migration (#767), das Konto-Flackern (#844)
+und die KI-Guthaben je Abo-Monat (#852). Diese Stände sowie Preisdialog-Haken
+und Einkaufspreis in der Verkaufsauswahl wurden auf Wunsch verworfen. Vor dem
+Löschen wurden alle Zweigstände und nicht committeten Änderungen außerhalb des
+Repositorys gesichert. Gemergte lokale und entfernte Aufgabenzweige wurden
+entfernt. Offen bleiben Rechtstexte, Artikelbilder in Glocken-Meldungen,
+Kleinanzeigen-Arbeitstab, eBay-GraphQL-Abgleich und der Veröffentlichungsstatus
+im Kleiderschrank.
+
+## 2026-12-11 - Juna - Kleiderschrankfilter gleichmäßig verteilen
+
+Der gelbe Rand bei „Alle Konten“ und beim Änderungszeitraum liegt jetzt innen
+im Filterchip, damit er an den Kanten des Kleiderschranks sichtbar bleibt.
+Auf Handys teilen Konto und Änderungszeitraum die Inhaltsbreite gleichmäßig.
+Gibt es gesperrte Konten, sind alle drei Filter gleich breit. Auf besonders
+schmalen Geräten bleibt beim Sperrfilter Platz für Text und Anzahl. Desktop
+und die Werkzeuge eines einzelnen Kontos behalten ihre bisherige Anordnung.
+
+Der Browsertest prüft beide Handyaufteilungen, die unveränderte kompakte
+Desktopansicht, den Auswahlzustand und die vier Kanten des Fokusrings.
+
+## 2026-12-10 - Juna - Passwort-zurücksetzen-Mail im Flipbase-Stil
+
+„Passwort vergessen?“ verschickt künftig eine deutsche HTML-Mail im Stil der
+Beta-Einladung statt des englischen Supabase-Standards. Die Vorlage liegt wie
+die übrigen unter `landing/templates/` und `public/templates/`; Betreff und
+Vorlagenadresse stehen fest in `deploy/docker-compose.beta-application.yml`.
+Die Compose-Datei wird auf dem Server von Hand nach `/opt/supabase/` kopiert und
+der Anmeldedienst danach neu erstellt.
+
+Geprüft: Vorlage gegen die Beta-Einladung verglichen (nur Texte geändert),
+Vorabcheck. Die tatsächliche Mail ist erst nach Auslieferung und Neustart des
+Anmeldedienstes prüfbar.
+
+## 2026-12-10 - Juna - Kopfzeile, Fokusring und Zahlungsarten der Kasse
+
+Der Knopf „Laufende Aktionen“ steht ohne Fläche in der Kopfzeile und zeigt beim
+Überfahren einen runden Hintergrund wie Glocke und Design-Umschalter. Der
+Administrationsknopf steht links in der Kopfzeile, wo sonst der Workspace steht.
+Eingabe- und Auswahlfelder tragen beim Fokus nur noch den gelben Ring; die
+dunkle Außenkante und das kurze dunkle Aufblitzen des Umrisses sind entfernt.
+Die Stripe-Kasse für Abos ist nicht mehr auf Karte beschränkt und zeigt die im
+Stripe-Dashboard aktiven, abofähigen Zahlungsarten. Google Pay ist dort noch
+ausgeschaltet.
+
+Geprüft: Vorabcheck erfolgreich, Kopfzeilentest angepasst; Optik als
+vorübergehende Vorschau auf der Live-Seite angesehen, da lokal ohne Docker
+keine Anmeldung möglich war. Die Kasse mit den neuen Zahlungsarten ist erst nach
+der Auslieferung sichtbar.
+
+## 2026-12-10 - Juna - Login-Seite vervollständigt
+
+Die Anmeldeseite zeigt keinen Kündigungslink und keinen Beta-Einladungshinweis
+mehr; der Kündigungsweg bleibt über Startseite und Aboverwaltung erreichbar.
+Das Passwortfeld hat ein Auge zum Ein- und Ausblenden. „Passwort vergessen?“
+schickt über Supabase einen Link auf `/auth/set-password`; ein bereits
+registriertes Konto sieht dort „Neues Passwort festlegen“ ohne erneute
+AGB-Zustimmung und landet danach in der Übersicht. Textfelder tragen beim
+Fokus wie Auswahlfelder den gelben Markenring, markierter Text ist gelb statt
+grün.
+
+Lokal geprüft: Vorabcheck (Format, Lint, Typen, Suite-Audit, node-, dom- und
+angular-Tests, Bau) erfolgreich; Login, Auge, Fokusring und Markierung im
+Browser hell und dunkel; Rücksetzanfrage erreicht `/auth/v1/recover` mit dem
+richtigen Ziel. Der Versand der E-Mail ist mangels lokaler Supabase nicht
+durchgespielt; die Browsertests laufen in CI.
+
+## 2026-12-10 - Juna - Abo-Pakete in Stripe freigeschaltet
+
+Standard (19,99 €), Pro (35,99 €) und Ultra (59,99 €) sind in Stripe im Live-
+und im Testmodus als monatliche Pauschalpreise inklusive Steuer angelegt. Die
+Live-Preis-IDs und der vorhandene Zusatzplatzpreis (9,99 €) stehen in der
+Serverkonfiguration des Abrechnungsdienstes, der mit dem unveränderten Release
+neu gestartet wurde. Die Tarifseite bietet alle drei Pakete zur Buchung an.
+Ein echter Kauf wurde nicht ausgelöst; der gemergte Abo-Zweig ist entfernt.
+
+## 2026-12-10 - Juna - Neuer Kopfbereich im Vinted-Kleiderschrank
+
+Umgesetzt ist die vom Nutzer gewählte Mockup-Variante D
+(`docs/design/wardrobe-toolbar-mockup.html`). Der Kleiderschrank zeigt Titel,
+Artikelanzahl und Kontozustand in einer Zeile, rechts daneben die Raster- und
+Listenumschaltung. Darunter liegt eine Chipreihe mit Kontoauswahl, Aktualisieren,
+Kontoeinstellungen, Zeitraum für Änderungen und der Umschaltung für gesperrte
+Konten. Alle Chips sind gleich hoch. Auf dem Handy lässt sich die Reihe seitlich
+wischen, Konto- und Zeitraumauswahl öffnen als Blatt von unten, die
+Kontoeinstellungen ebenfalls.
+
+Ergänzt in gemeinsamen Komponenten statt lokaler Varianten: Chip-Auswahl mit
+Symbol, Profilbild, Präfix und Touch-Blatt (`app-custom-select`), Dialog als
+Blatt auf dem Handy (`app-modal-shell`, `adaptive`), Knopfgröße `inset` für
+Segmentleisten, gedrückter kritischer Zweitknopf und ein Kopfplatz neben dem
+Titel (`app-page-header`). Abweichend vom Mockup zeigt „Alle Konten“ ein
+Personen-Symbol statt gestapelter Profilbilder, weil diese Seite nicht alle
+Profilbilder lädt; das Ladensymbol der Seite bleibt.
+
+Geprüft: Angular-Bau, betroffene Komponententests. Der Browserlauf mit lokaler
+Datenbank wurde nicht ausgeführt; er bleibt für die CI im PR.
+
+## 2026-12-10 - Juna - Vinted-Kleiderschrank füllt die Inhaltsbreite
+
+Volle Kachelreihen enden bündig unter den Bedienelementen. Die vorhandenen
+Spalten teilen sich die Breite und behalten ihre gleichmäßigen Abstände.
+Auch bei wenigen Inseraten bleibt die Kachelgröße dieselbe wie bei einer
+gefüllten Reihe. Auf Smartphones bleibt das zweispaltige Raster unverändert.
+
+## 2026-12-10 - Juna - Kontoweite Pakete und laufende Tarifwechsel umsetzen
+
+Die abschließende Nutzerentscheidung ersetzt die unten dokumentierten
+Zwischenvorschläge mit einem neuen Abrechnungsmonat: Ein Upgrade erfolgt
+innerhalb der bezahlten Periode, der bisherige Zahlungstermin bleibt bestehen.
+Der Standardpreis ist ausdrücklich auf **19,99 Euro** korrigiert.
+Ein Downgrade gilt erst zum nächsten regulären Termin und ist vorher aufhebbar.
+
+Vorbereitet sind Beta / Standard / Pro / Ultra mit 250 / 500 / 1.500 / 3.000
+Monatscredits und 1 / 1 / 3 / 6 Inklusivplätzen. Beim Upgrade bleibt der
+ungenutzte Creditrest erhalten; nur die zeitanteilige Differenz zum größeren
+Kontingent wird zusätzlich gutgeschrieben. Abo-Credits verfallen beim regulären
+Periodenende. Separat gekaufte Credits bleiben erhalten. Die Startstaffel und
+Berechnungsregel sind als konkrete Flipbase-Umsetzung vorbereitet; die
+Vintz-Hilfe belegt keine genaue Studio-Creditformel.
+
+Die Kasse zeigt alte Restlaufzeitgutschrift, neue anteilige Kosten, verrechnetes
+Stripe-Geldguthaben, Zahlbetrag, Creditänderung und unveränderten Folgetermin.
+Zahlung und tatsächlich angewandter Tarif müssen bestätigt sein, bevor neue
+Rechte entstehen. Wiederholte Anfragen und Webhooks buchen denselben Wechsel
+weiter. Bestehende Inklusiv- und Zusatzplätze erhalten ihre IP-, Verbindungs-
+und Profilzuordnung; historische Zusatzpreise bleiben bestehen.
+
+Die Umsetzung umfasst Tarifansicht, Landing, Buchungsdialog, Zahlungsabgleich,
+Creditverbrauch, periodische Kontingente und die Sperre neuer Cloud-Einrichtungen
+über einem vorgemerkten Downgradelimit. Der Hinweis führt zur Aufhebung in der
+Aboverwaltung. Details und Konfigurationswerte stehen in
+`docs/implementation/account-subscription-plans.md`.
+
+Lokale Vorbereitung auf dem aktuellen Hauptzweig; keine Live-Abrechnung,
+Produktivmigration oder Veröffentlichung ausgelöst. Der Stand ist lokal für
+die Freigabe des PR vorbereitet; die verpflichtenden CI-Nachweise sind offen.
+
+Die Integration übernimmt eindeutig eigene Einzel-Pilotverträge unter derselben
+Stripe- und Buchungs-ID. Eine dauerhaft reservierte Pilotmutation verhindert,
+dass ein alter Kündigungsabgleich ein inzwischen übernommenes Abo beendet.
+Geteilte oder mehrdeutige Altverträge werden vor Doppelbuchungen geschützt.
+Pro und Ultra können weitere an das bezahlte Abo gebundene Bereiche anlegen;
+fremde Adminrechte oder archivierte Bereiche erweitern den eigenen Tarif nicht.
+Die bestehende Feedstaffel wird auf Server und Oberfläche durchgesetzt, ohne
+gespeicherte Filter zu löschen.
+
+Die vollständige bisherige Migrationshistorie (385 Dateien) wurde in isoliertem
+PostgreSQL 17.12 angewandt. Die beiden neuen Schemadateien laden mit aktivierter
+Funktionskörperprüfung. Echtes pgTAP 1.3.3 bestätigt 224 Fachprüfungen über
+Credits, Pilotübernahme, Bereichsrechte, Feed, Verlängerungen und Cloud-Zuordnung.
+Die Plattformdienste Auth/Storage/Realtime sind dabei lokale SQL-Fixtures;
+dieser Nachweis ersetzt nicht die vollständige Supabase-Integration in CI.
+Zusätzlich bestehen 42 gezielte Edge- und Credit-Tests einschließlich
+Zahlungswiederholung, verlorenen Antworten, beiden Pilot-/Mutationsreihenfolgen
+und Beta-Laufzeit.
+
+Die generierte Migration `20261210144932_account_subscription_plans.sql` wurde
+atomar auf die bisherige Migrationshistorie angewandt. Der anschließende
+Schemaabgleich mit dem deklarativen Ziel ist leer; die Supabase-Typen sind
+aus diesem Stand neu erzeugt. Der lokale Preflight ist erfolgreich: Format,
+Lint, TypeScript, Suite-Audit, 250 Skriptverträge, 58 Landingprüfungen,
+11 Orchestrierungstests sowie 825 Node-, 217 DOM- und 2.991 Angular-Tests.
+Auch Produktionsbuild und PWA-Dateierzeugung sind erfolgreich. Die letzten
+beiden Browser-Fixtures wurden gezielt auf Typen, Lint, Format und ladbare
+Playwright-Auswahl geprüft; die Anwendungsauswahl des Preflight bleibt gleich.
+Tatsächliche Browserausführung, vollständige Supabase-Integration und die
+weiteren CI-Gates bleiben offen. Vor Live-Freigabe ist außerdem der reale
+Stripe-Testmodusablauf mit konfigurierten Preisen erforderlich.
+
+Nach der PR-/Merge-Freigabe wurde der aktuelle Hauptzweig einschließlich der
+Kleiderschrankbreitenkorrektur übernommen. Beide Änderungsprotokolle bleiben
+erhalten; der integrierte Produktionsbuild ist erfolgreich. Die Prüfung des
+Releasewegs deckte außerdem fehlende Einträge für die drei neuen
+Abrechnungsmodule in Paketliste und Docker-Kontext auf. Diese sind ergänzt;
+der Pakettest prüft nun auch die relativen Importziele der ausgelieferten
+Funktionen.
+
+Die drei neuen Abrechnungs- und Credittests sind außerdem ausdrücklich in der
+festen Edge-Testliste des verpflichtenden CI-Prüfschritts registriert.
+
+## 2026-12-10 - Juna - Vintz-Tarifwechsel anhand der offiziellen Hilfe geprüft
+
+Die aktuelle Vintz-Hilfe beschreibt für bestehende Stripe-Kartenabos ein
+sofortiges Upgrade gegen Zahlung der Preisdifferenz für den Rest des laufenden
+Monats. Ein neuer voller Abrechnungsmonat wird dort nicht beschrieben.
+Downgrades gelten zur nächsten Verlängerung; bei PayPal greifen Tarifwechsel
+nach Zustimmung und Zahlung zur nächsten Verlängerung. Quellen am 10. Dezember:
+https://docs.vintz.ai/accounts/billing und
+https://docs.vintz.ai/credits-and-plans.
+
+Abo-Credits verfallen am Ende ihres Abrechnungszeitraums und werden vor
+gekauften Credits verbraucht. Gekaufte Credits verfallen nicht. Die konkrete
+Anpassung alter Restcredits und neuer Studio-Credits beim Upgrade bleibt in
+diesen Hilfeseiten, FAQ und AGB offen. Die Aussage zum fortbestehenden
+Verbrauch von Verkaufskontingenten belegt keine Formel für Studio-Credits.
+Die öffentliche Demo bestätigt im Tarifdialog nur Reset und Nichtverfall
+gekaufter Credits; sie zeigt keine konkrete Upgradeabrechnung.
+
+Die zuvor vorgeschlagene Flipbase-Formel zur Kürzung um gutgeschriebene
+Restlaufzeit bleibt ein eigener, noch nicht bestätigter Vorschlag und wird
+nicht als Vintz-Verhalten ausgegeben. Kein Tarifwechsel, keine Zahlung,
+keine Supportnachricht und keine Anwendungsänderung ausgeführt.
+
+## 2026-12-10 - Juna - Neuer Abrechnungsmonat und Creditkorrektur zur Gutschrift
+
+Die Nutzerpräzisierung ersetzt den vorherigen Vorschlag mit unverändertem
+Abrechnungstermin: Ein sofortiger Paketwechsel beginnt einen vollständigen
+neuen Abrechnungsmonat. Abgerechnet wird der volle neue Monatspreis abzüglich
+der Gutschrift für die ungenutzte alte Laufzeit. Das gesamte neue
+Monatskontingent wird bereitgestellt. Separat gekaufte Creditpakete verfallen
+ausdrücklich nicht. Die zwischenzeitlich vorgeschlagene vollständige Mitnahme
+alter Restcredits wurde vom Nutzer wegen der gleichzeitigen Geldgutschrift
+wieder infrage gestellt und wird nicht als endgültige Regel behandelt.
+Bei der nächsten regulären Verlängerung verfallen verbliebene Abo-Credits
+einschließlich dieses Übertrags; anschließend gilt das neue volle Kontingent.
+
+Neuer Vorschlag für die Gegenrechnung: Aus dem tatsächlich ungenutzten alten
+Monatsbudget den Creditanteil der gutgeschriebenen Restlaufzeit entfernen.
+Übertrag = max(0, alter Rest - altes Monatskontingent * verbleibender Zeitanteil).
+Beispiel: 500 Monatscredits, 400 übrig und 50 Prozent Restlaufzeit ergeben
+150 übertragene Credits; mit neuem Pro-Kontingent von 1.500 insgesamt 1.650.
+Bei nur 200 übrigen Credits entsteht kein Übertrag und kein negativer Bestand.
+Diese Formel ist eine Empfehlung, noch keine ausdrücklich bestätigte Festlegung.
+Gekaufte Credits gehören nicht in diese Berechnung. Bereits verbrauchte Credits
+werden nicht rückwirkend zurückgeholt; diese verbleibende wirtschaftliche
+Grenze ist von einer doppelten Gutschrift zu unterscheiden. Wiederholte
+Zahlungsereignisse dürfen keinen zweiten Creditgrant auslösen. Keine
+Anwendungs- oder Produktionsänderung vorgenommen.
+
+## 2026-12-10 - Juna - Aktuelle Vintz-Credits und Guthabenwechsel verglichen
+
+Die offizielle Vintz-Preisseite am 10. Dezember erneut gelesen: Starter
+9,90 Euro / 250 Studio-Credits / 1 Cloudkonto, Pro 27,90 Euro / 1.000 Credits /
+3 Konten, Scale 49,90 Euro / 3.000 Credits / 10 Konten. Vintz nennt für
+reguläre Bildausgaben 10 Credits in 2K und 20 in 4K. Abo-Credits verfallen
+laut Preis-FAQ und AGB am Ende des Abrechnungsmonats; gekaufte Credits bleiben.
+Quellen: https://vintz.ai/de/pricing und https://vintz.ai/terms.
+
+Nutzerentscheidung für Flipbase: Ungenutzte Abo-Credits bei einem Wechsel
+innerhalb der laufenden Periode erhalten. Zum regulären Abrechnungstermin
+verfallen alle verbliebenen Abo-Credits; das Guthaben wird durch das neue
+Monatskontingent ersetzt und nicht angespart. Der Checkout muss die Gutschrift
+der alten Restlaufzeit, den neuen anteiligen Preis und den fälligen Betrag
+vor der Bestätigung einzeln zeigen.
+
+Als noch nicht freigegebene Startstaffel vorgeschlagen: Beta 250, Standard
+500, Pro 1.500 und Ultra 3.000 Credits. Bei einem sofortigen Upgrade lautet
+der Vorschlag: bestehenden Rest erhalten und nur die zeitanteilige Differenz
+der Paketkontingente ergänzen. Das ist eine Ergänzung zur Nutzerentscheidung,
+keine bereits ausdrücklich beschlossene Berechnungsformel. Bekannte Kosten
+einzelner Freistellungen sind keine vollständige Kostenbasis aller Bildaktionen.
+Keine Anwendungslogik, Tarifpreise oder Produktionsdaten verändert.
+
+## 2026-12-10 - Juna - Paketwechsel, KI-Kontingente und Zusatzplätze geprüft
+
+Lesende Prüfung des Hauptzweigs `9a99febaeadd45f20f93f96c2faec056cbeb568c`,
+der gespeicherten Abo-Planung und der aktuellen Stripe-Dokumentation. Die
+Tarifkarten nennen Beta 9,99 Euro / 1 Platz / 250 Credits, Standard 19 Euro /
+1 Platz / 100 Credits, Pro 35,99 Euro / 3 Plätze / 300 Credits und Ultra
+59,99 Euro / 6 Plätze / 500 Credits. Serverseitig ist bislang nur der
+kontoweite Beta-Tarif mit 9,99 Euro je Platz umgesetzt. Das Kundenportal
+verlangt deaktivierte Tarifwechsel; der Rechnungsabgleich akzeptiert keine
+anteiligen Upgrade-Rechnungen. Eine Freischaltung der Karten allein genügt
+deshalb nicht.
+
+Die gewünschte Übernahme bestehender IPs erfordert dieselbe Abo- und
+Kontozuordnung. Inklusivplätze und separat bezahlte Zusatzplätze müssen als
+unabhängige Ansprüche geführt werden; diese Unterscheidung fehlt bisher.
+Ein bezahlter Wechsel soll den ungenutzten alten Paketanteil mit dem neuen
+verrechnen, den Verbrauch erhalten und nur die zeitanteilige Credit-Differenz
+einmalig ergänzen. Zusatzplätze und gekaufte Credits behalten ihre Zuordnung.
+Die bisherigen Beta-Mengen und historische Zusatzpreise sind bei einer
+Migration zu erhalten.
+
+Für endgültige Paketcredits fehlt eine vollständige aktuelle Kostenbasis aller
+Bildaktionen. Die gespeicherte November-Planung lässt diese Mengen ausdrücklich
+offen. Zusätzlich existiert ein persönliches, über eine Umgebungsvariable
+gesteuertes Beta-Budget mit 1.000 Credits als Code-Standard; dessen produktiver
+Wert wurde nicht ausgelesen. Keine neue Creditstaffel als kalkuliert freigegeben.
+Keine Anwendungslogik, Stripe-Konfiguration oder Produktionsdaten verändert;
+keine Anwendungstests ausgeführt. Nur diese Analyse lokal protokolliert.
+
+## 2026-12-10 - Juna - Gleichmäßige Abstände im Vinted-Kleiderschrank
+
+Im Kleiderschrank haben die Artikelkarten horizontal und vertikal denselben
+Abstand wie bei den Verkäufen. Auf breiten Bildschirmen passen weiterhin mehr
+Karten nebeneinander; die maximale Kartenbreite bleibt unverändert.
+
+## 2026-12-10 - Juna - Alle Artikelfotos als Standard für KI-Hintergründe
+
+Beim Öffnen des Fotostudios wählt „Anwenden auf“ alle Artikelfotos vor und zeigt
+den passenden Credit-Bedarf. Mehrere Artikelfotos können weiterhin den bereits
+bearbeiteten Titelhintergrund als Vorlage nutzen. Wenn nur ein Artikelfoto
+vorhanden ist, lässt sich direkt ein neuer Hintergrund erstellen.
+
+## 2026-12-10 - Juna - Fotostudio-Umschalter und Betonboden
+
+Original, Vorschau und Vergleich stehen im Fotostudio in einer eingefassten
+Gruppe mit sichtbarer Auswahl. Unter „Anwenden auf“ stehen zuerst alle
+Artikelfotos, dann die Fotoauswahl und dann das einzelne Foto. Steinboden
+ohne Muster verwendet eine durchgehende Natursteinfläche. Fugenloser Betonboden
+mit leichter Struktur steht als eigener, speicherbarer Hintergrundstil bereit.
+
+## 2026-12-10 - Juna - Tragebilder nach Hintergrundtausch und offene Fransenzwischenräume
+
+Das Fotostudio verwendet beim Tragebild das bereits geladene Original des
+ausgewählten Fotos. So kann das Tragebild auch entstehen, wenn sich das Foto
+nach einem Hintergrundtausch nicht erneut abrufen lässt. Beim automatischen
+Hintergrundtausch bleiben erkannte schmale Öffnungen beim Glätten der Kanten
+und Retuschieren des neuen Hintergrunds frei.
+
+## 2026-12-09 - Juna - Leisere Tarifkarten im Stil des KI-Bands
+
+Die Köpfe der Tarifkarten verwenden statt kräftiger Pastellflächen mit dunkler
+Schrift nur noch einen angehauchten Verlauf der Tariffarbe mit Ringen,
+Punktraster und weniger Funkeln. Der Tarifname steht in normaler Schriftfarbe,
+Kacheln und Kartenrand sind gedämpft getönt. Im Dunkelmodus bleibt die
+Beta-Fläche fast neutral, weil Gelb dort zu Oliv mischt; die Beta-Kachel bleibt
+im Logo-Gelb. Der gelbe Leuchtrand und der Ultra-Lichtschimmer entfallen.
+
+## 2026-12-09 - Juna - Wiederholten Checkout nach Statusabfragen absichern
+
+Im Live-Browser öffnete der erste Credit-Checkout. Der zweite erhielt HTTP 429,
+weil mehrere Statusabfragen der Abo-Seite das gemeinsame Anfragelimit
+verbrauchten. Die drei lesenden Abrechnungsaktionen verwenden jetzt ein
+eigenes Limit. Käufe, Stripe-Ereignisse und Kündigungen behalten ihre
+bisherige Begrenzung. Der Gateway-Test bildet die Reihenfolge aus dem Browser
+ab und prüft, dass Statusabfragen und Käufe weiter begrenzt werden.
+
+## 2026-12-09 - Juna - Credit-Kasse mit Kundenrolle live geprüft
+
+Im veröffentlichten Flipbase zeigte ein temporäres Konto ohne Betreiberrechte
+und ohne Abo unter Einstellungen → Abonnement alle drei Einmalpakete.
+Die einzelnen Käufe öffneten Stripe Checkout mit 500 Credits für 9,90 €,
+1.200 für 19,90 € und 3.000 für 39,90 €. Ein Versuch mit mehreren unmittelbar
+aufeinanderfolgenden Checkouts erreichte beim zweiten Aufruf zunächst keine
+Weiterleitung. Die Einzelprüfungen zeigten alle drei Beträge, und Stripe
+bestätigte den Status „unpaid“. Die Prüfsitzungen wurden geschlossen und
+die temporären Konten samt Arbeitsbereichen entfernt.
+
+## 2026-12-09 - Juna - Bestätigte Vinted-Aufträge anzeigen und Aktionsverlauf leeren
+
+Die Aktionsübersicht entfernte bestätigte Inserate nach dem Erfolgstoast
+und blendete sie beim Neuladen aus. Fertige Veröffentlichungen und Relists
+bleiben unter „Vergangen“ sichtbar. Die Erfolgsmeldung erscheint einmalig.
+Eine weitere Prüfung durch Vinted bleibt am bestätigten Auftrag erkennbar.
+Normale Verlaufsmeldungen bleiben sieben Tage sichtbar. „Verlauf leeren“
+blendet sie für die aktuelle Person und ihren Workspace in diesem Browser
+aus. Laufende Aufträge und Einträge mit offenen Prüfschritten bleiben erreichbar.
+
+## 2026-12-09 - Juna - Stripe-Credit-Pakete und Abrechnungsdienst
+
+Die drei einmaligen Stripe-Preise für 500, 1.200 und 3.000 Credits sind angelegt.
+Ein Stripe-Sandboxkauf über 9,90 € schrieb dem vorgesehenen Flipbase-Konto
+500 Credits gut. Eine erneute Zustellung desselben Stripe-Ereignisses änderte
+das Guthaben nicht. Das Releasepaket enthält jetzt die beiden fehlenden
+Abrechnungsmodule. Container- und Deployment-Prüfung rufen die Abrechnung
+selbst auf.
+
+## 2026-12-09 - Juna - Flackern der Cloud-Plätze auf der Vinted-Kontoseite beheben
+
+Die Anzeige „0 frei“ der Cloud-Plätze verschwand immer wieder kurz. Die
+Cloud-Belegung lud bei jeder Aktualisierung der Kontoliste neu, weil dabei eine
+neue Liste entsteht, und war während des Ladens leer. Die Belegung lädt jetzt
+nur noch neu, wenn sich Konto, Ausführungsart, Status oder Sperre ändern.
+Während des Neuladens bleibt die letzte Belegung desselben Arbeitsplatzes stehen.
+
+## 2026-12-09 - Juna - Vinted-Schalprüfung, Bestätigung und Kategorieauswahl korrigieren
+
+Beim Burberry-Schal setzt der gespeicherte Kategoriepfad weiterhin die Zielgruppe
+Damen. Der Abbruch lag beim erneuten Auslesen des vollständigen Menüs nach dem
+Fotoupload. Im Browsertest löst eine unlesbare Option nach dem dritten Upload
+denselben Fehlerschritt wie Auftrag 118 aus. Der Worker prüft nach dem Upload
+den sichtbaren Formularwert gegen die zuvor eindeutig bestätigte Auswahl.
+Ein veränderter Wert stoppt das Absenden.
+
+Mit Erstellungs- oder Fotobeleg bleibt die Veröffentlichungsprüfung bei einem
+aktiven Kontozeitplan auch zwischen dem ersten und nächsten vollständigen
+Abgleich offen. Nach zwei vollständigen Abgleichen ohne Treffer oder nach
+Ablauf des Zeitfensters erscheint der ungeklärte Status. Die Kategorieauswahl
+öffnet unter dem Feld oder weicht bei Platzmangel nach oben aus.
+
+## 2026-12-09 - Juna - Vinted-Zielgruppe und verspätete Relist-Bestätigung untersucht
+
+Auftrag 118 für den Burberry-Schal brach um 18:47 Uhr nach dem Fotoupload
+beim erneuten Auslesen der Vinted-Zielgruppe ab. Die Prüfung liegt vor dem
+Absenden. Die konkrete Abweichung im Auswahlmenü ist in den Produktionsdaten
+dieses Versuchs nicht erfasst. Der folgende vollständige Kontoabgleich fand
+kein passendes Inserat.
+
+Der Relist der Nike-Barcelona-Jacke hatte um 11:26 Uhr noch keine bestätigte
+Vinted-Inseratsnummer. Der daraufhin automatisch gestartete vollständige
+Abgleich konnte den Auftrag noch nicht bestätigen. Der nächste geplante
+Abgleich bestätigte die Jacke um 11:29 Uhr als aktiv. Zwischen beiden Abrufen
+konnte die Oberfläche bereits „Veröffentlichung nicht bestätigt“ anzeigen,
+weil der Status nur einen gerade wartenden oder laufenden Abgleich berücksichtigt.
+
+## 2026-12-09 - Juna - Chat-Entwurf und Angebot zu Vinted-Favoriten
+
+Ein Klick auf eine Favoritenmeldung ohne bestehendes Gespräch öffnete bisher
+vinted.de; auf dem Handy startete dadurch die Vinted-App. Die Meldung öffnet jetzt
+einen Chat-Entwurf in Flipbase. Auf Vinted entsteht erst mit der ersten Nachricht
+oder mit „Angebot senden“ ein Gespräch. Das Angebot muss mindestens die Hälfte
+und weniger als den vollen Artikelpreis betragen und folgt nach der Nachricht.
+
+Der Versand nutzt die vorhandenen Favoritenaufträge mit der Herkunft „manuell“.
+Er folgt der Nachrichtenfreigabe der anfragenden Person, nicht der Automatik.
+Automatik-Verlauf, Einstellungsänderungen und das Bot-Kennzeichen im Chat
+betreffen nur automatische Aufträge.
+
+## 2026-12-09 - Juna - Beta-Sperren aufheben und verbliebene Sperren markieren
+
+Ein Beta-Tester konnte auf einem Xiaomi-Handy Push nicht einschalten. Ursache war
+kein Gerätefehler: Push war serverseitig nur für ein Pilotkonto freigegeben. Auf
+dem Server gilt jetzt `WEB_PUSH_ALLOW_ALL=true`; Push-Funktionen und Worker
+wurden mit der gespeicherten Freigabe neu erzeugt (`/healthz`: `scope: global`).
+Die Labelbibliothek ließ sich noch nicht für Leser freischalten, weil kein Label
+veröffentlicht ist.
+
+KI-Verbindungen dürfen Vinted-Preise jetzt für alle Konten mit gebuchtem
+Cloud-Abo ändern und sehen deren Abrufläufe, nicht mehr nur Betreiber. Gesperrt
+bleiben die Barcode-KI-Suche (Tokenkosten) und die Vinted-Registrierung über die
+Cloud (funktioniert noch nicht). Beide Aktionen sind für Nutzer sichtbar, aber
+deaktiviert und als „Noch gesperrt“ markiert; Admins sehen „Nur Admin“.
+
+## 2026-12-09 - Juna - Beta-Credits und Credit-Pakete
+
+Sunburst 2.5 rendert Hintergrundwechsel auf „Hoch“. Die beiden automatischen
+Bildschritte kosten jeweils 10 Credits, der einzelne Hintergrundwechsel per
+Maske kostet 20 und ein Tragebild 10. Das kontoweite Beta-Abo stellt in jeder
+bezahlten Periode 250 Credits bereit. Die Abonnement-Einstellungen zeigen Abo-,
+persönliche und gekaufte Credits. Einmalpakete mit 500, 1.200 oder 3.000 Credits
+werden nach einer bestätigten Stripe-Zahlung einmalig gutgeschrieben und bleiben
+über den Monatswechsel verfügbar. Erstattungen werden dem zugehörigen Kauf
+zugeordnet.
+
+## 2026-12-09 - Juna - Sunburst 2.6 an vier Artikelfotos geprüft
+
+Die Freistellungen aus Sunburst 2.5 „Hoch“ und Sunburst 2.6 „Sehr hoch“ jeweils
+mit derselben Hintergrundvorlage pro Motiv im unveränderten Flipbase-Worker
+zusammengesetzt. 2.5 verarbeitete alle vier Fotos, 2.6 drei. Bei der Strickjacke
+lehnte der Worker die Zuordnung mit 2.6 erneut ab. Am Spitzenkragen ließ 2.6
+den neuen Hintergrund viel deutlicher durch die Maschen erkennen. Das T-Shirt
+hatte mit 2.6 weniger Saum vom alten Hintergrund, die Jeans zeigte keinen
+vergleichbaren Vorteil. Die Freistellung kostete nach API-Token 0,048 bis
+0,062 USD mit 2.5 und 0,080 bis 0,103 USD mit 2.6. Es wurde keine neue
+Qualitätsstufe veröffentlicht.
+
+[Spitzenkragen aus der Sammlung des Auckland Museum, CC BY 4.0](<https://commons.wikimedia.org/wiki/File:Collar,_crochet_(AM_2017.103.8-1).jpg>).
+
+## 2026-12-09 - Juna - Sunburst 2.6 für die Freistellung verglichen
+
+Die rote Strickjacke mit Sunburst 2.6 auf „Hoch“ und „Sehr hoch“ bei
+1024 × 1024 Pixeln und identischem Prompt freigestellt. Der unveränderte
+Flipbase-Worker verwendete für beide Versuche den vorhandenen Hintergrund
+auf „Mittel“. Bei 2.6 „Hoch“ blieb mehr alter Untergrund an der Kante als
+bei 2.5 „Hoch“. Das transparente Ergebnis auf „Sehr hoch“ hatte sichtbar
+sauberere Kanten, wurde beim Zusammensetzen jedoch wegen unsicherer
+Artikelzuordnung abgelehnt. Die aus den API-Token berechneten Kosten der
+Freistellung lagen bei 0,061817 USD für „Hoch“ und 0,102797 USD für „Sehr hoch“.
+Für diesen Vergleich wurde ein Motiv geprüft. Die Anwendung wurde nicht geändert.
+
+## 2026-12-09 - Juna - Kantenprüfung für die Bildqualität Mittel
+
+Drei echte, frei nutzbare Artikelfotos durch Sunburst 2.5 auf „Mittel“ und den
+unveränderten Flipbase-Worker für den automatischen Hintergrundtausch geschickt.
+Die Konturen von T-Shirt und Jeans waren sauber. An der roten Strickjacke blieb
+entlang Schulter und Ärmel ein sichtbarer Saum des alten Untergrunds. Die
+Kontrollkombinationen trennten die Qualitätsstufe der Freistellung von der
+Qualitätsstufe des neuen Hintergrunds. „Hoch“ für die Freistellung und
+„Mittel“ für den Hintergrund ergab an der Strickjacke nahezu dieselbe
+Kante wie „Hoch“ für beide Schritte.
+
+Mit präziserer Kantenanweisung auf „Mittel“ blieb bei einem Versuch der Saum
+sichtbar. Der Worker wies den zweiten Versuch wegen unsicherer Zuordnung zurück.
+Die Qualitätsbedingung für die Credit-Umstellung ist damit noch offen.
+
+Testfotos von Wikimedia Commons. [T-Shirt von Elkagye, gemeinfrei](https://commons.wikimedia.org/wiki/File:T-shirt2.jpg),
+[Strickjacke von Rovdyr, CC BY 2.5](https://commons.wikimedia.org/wiki/File:Cardigan,_sweater.JPG)
+und [Jeans von Oktaeder, gemeinfrei](https://commons.wikimedia.org/wiki/File:Jeans.jpg).
+
+## 2026-12-09 - Juna - Vinted-Abbrüche dokumentieren und Entwurf freigeben
+
+Cloud-Aufträge halten den Prüfschritt auch nach Beginn des Fotouploads fest.
+Die Entwurfs- und Auftragsübersichten zeigen, ob Fotos, Formular, Löschen des
+alten Relist-Inserats oder die Bestätigung betroffen sind.
+
+Ein beendeter, ungeklärter Auftrag für eine Neuveröffentlichung ohne bekannte
+Vinted-ID kann nach einem vollständigen Kontoabgleich und eigener Kontrolle
+beendet werden. Bei einem möglichen Treffer bleibt der Auftrag gesperrt. Der
+Entwurf und seine Originalfotos bleiben für einen neuen Versuch erhalten.
+
+## 2026-12-09 - Juna - Unbestätigten Vinted-Inseratsversuch untersucht
+
+Auftrag 110 für den Burberry-Schal kam durch die Kategorieprüfung. Der Worker
+lud alle drei Originalfotos aus Flipbase. Da er jedes nächste Original erst
+nach einer bestätigten Vorschau im Vinted-Formular lädt, sind die ersten beiden
+Vorschauen belegt. Für das dritte Foto und das Absenden des Formulars fehlt der
+Nachweis. Fehler nach Beginn des Uploads werden ohne Fehlerschritt als
+`provider_unavailable` gespeichert.
+
+Auch der vollständige Abgleich des Kleiderschranks auf dem Zielkonto um
+00:22 Uhr MEZ fand kein passendes neues Inserat. Der Auftrag bleibt offen.
+
+## 2026-12-09 - Juna - KI-Werkzeuge beim Bearbeiten eines Vinted-Inserats
+
+Der Vinted-Bearbeitungsmodus zeigt rechts dieselben Einstiege für KI-Texte und
+Bilder wie beim Anlegen. Der Inserats-Check steht in beiden Ansichten unter der
+Bilderstellung und bewertet die aktuellen Eingaben. KI-Texte werden erst nach
+ausdrücklicher Auswahl in die Maske übernommen; erst Speichern gibt eine Änderung
+an Vinted weiter. KI-Bilder aus einem bestehenden Inserat lassen sich getrennt in
+der Flipbase-Mediathek speichern und ändern keine veröffentlichten Fotos.
+
+Vor dem Update erzeugte Favoritenzähler enthalten keine Person. Ihr Ziel bleibt
+das Inserat. Die Chat-Zuordnung bleibt auf native Meldungen mit nachweisbarer
+Zuordnung beschränkt; bestehende Meldungen werden nicht pauschal umgedeutet.
+
+## 2026-12-09 - Juna - Artikelbilder in Vinted-Favoritenmeldungen
+
+Einzelne Favoritenmeldungen in der Flipbase-Glocke verwenden das vorhandene
+Artikelbild aus demselben Vinted-Konto. Ohne Bildadresse und bei Sammelmeldungen
+bleibt das Logo; nicht ladbare Bilder haben einen neutralen Platzhalter. Ein
+belegter Einzelfavorit öffnet das zugeordnete Gespräch in Flipbase oder die
+native Chat-Ansicht im passenden Vinted-Konto. Der Klick sendet nichts.
+Zählermeldungen bleiben der Rückfall, wo kein aktueller Einzelabruf vorliegt;
+System-Push und automatische Favoritennachrichten bleiben getrennt. Für lokale
+Konten gehört die Browsererweiterung 1.14.10 zum Update.
+
+## 2026-12-08 - Juna - Stripe-Kündigung und öffentlicher Eingang
+
+Unter Abonnement öffnet Flipbase direkt den Kündigungsdialog für den kontoweiten Vertrag in Stripe. Die öffentliche Seite akzeptiert Kündigungen ohne Anmeldung. Sie speichert den Eingangszeitpunkt und bietet einen Download an. Eingangsbestätigung und Nachricht an den Support werden per E-Mail zugestellt.
+
+## 2026-12-08 - Juna - Neuer Inserat-Leitfaden und Admin-Reiter Systemprompts
+
+Die KI-Inseratstexte folgen dem neuen Reseller-Leitfaden: Marke, Artikelart,
+Farbe und belegtes Hauptmaterial stehen vorn im Titel, die Beschreibung klingt
+nach echtem Verkäufer und nennt die Artikelart einmal auch für Käufer aus
+England, Frankreich, Italien, Spanien und den Niederlanden. Statt 24–30 gibt es
+5–10 konkrete Hashtags.
+
+Unter Administration > Systemprompts lassen sich die Inseratregeln und die
+festen Regeln der Bild-KI (Freistellen, Hintergründe, Anprobe) bearbeiten und
+auf den Standard zurücksetzen. Eigene Fassungen liegen in `ai_system_prompts`
+und gelten ohne Deployment. Ohne Eintrag oder bei Lesefehlern nutzt die KI den
+Standard aus dem Code. Die Standardtexte der Bild-KI sind byte-gleich geblieben,
+damit bereits erzeugte Bilder ihren Zwischenspeicher behalten.
+
+## 2026-12-08 - Juna - Gespeicherte Schalkategorien beim Inserieren zuordnen
+
+Ein Kategorieabruf mit demselben Cloud-Konto reproduzierte den Abbruch ohne
+Entwurfsdaten. Im echten Verkaufsformular fehlt „Damen > Accessoires“ für Schals.
+Vinted bietet dort „Modeaccessoires > Tücher & Schals“ an und fragt die Zielgruppe
+separat ab. Im öffentlichen Katalog und im gespeicherten Entwurf existiert die
+bisherige Damen-Kategorie 89 weiterhin.
+
+Der Worker bevorzugt den im Entwurf gespeicherten Pfad, solange das
+Verkaufsformular ihn anbietet. Ist er entfallen, prüft der Worker beim
+Veröffentlichen die gemeinsame Schalkategorie 5555 im geöffneten Formular und
+übernimmt die Zielgruppe aus dem bisherigen Pfad. Widersprüchliche Angaben oder
+eine abweichende Anbieterkennung führen zum Abbruch vor dem Upload. Der
+gespeicherte Entwurf und seine Originalfotos werden dabei nicht verändert.
+
+## 2026-12-08 - Juna - Vinted-Abbruch bei der Kategorieprüfung untersucht
+
+Produktionsdaten und Workerprotokoll belegen einen Abbruch um 22:24 Uhr MEZ
+bei der Prüfung von „Damen > Accessoires > Tücher & Schals“ im Vinted-Formular.
+Das Zielkonto war verbunden und ungesperrt. Auf demselben Konto war am Vortag
+ein Inserat mit derselben Kategorie erfolgreich. Der gespeicherte Kategoriepfad
+ist vollständig. Der Worker erfasste nur `provider_unavailable` und `category`.
+Der konkrete Auslöser innerhalb der Kategorieprüfung bleibt offen.
+
+Der Entwurf ist erhalten. Der Auftrag erreichte weder Fotoupload noch
+Veröffentlichung. Die Diagnose las ausschließlich vorhandene Daten und
+Protokolle. Es gab keinen erneuten Inseratsversuch und keine Codeänderung.
+
+## 2026-12-08 - Juna - Violettes KI-Band im Vinted-Inserat-Editor
+
+Die Buttons „Inserat mit KI optimieren“ und „KI-Verbrauch“ liegen auf einem
+leisen violetten Band mit Ringen, Punktraster und Funkeln nach Art der
+Tarifköpfe. Die Karte „KI-Bild erstellen & bearbeiten“ bekommt denselben
+Effekt als Verlauf nach rechts und einen violetten Rand. Ohne Bewegungswunsch
+bleibt das Funkeln still. Dafür gibt es die Rollen `ai-feature` im
+gemeinsamen Button und in der Karte sowie `--fb-ai-*`-Farben im Theme. Die
+halbtransparenten KI-Buttons sind gleich hoch, „KI-Verbrauch“ zeigt eine Anzeige
+mit Zeiger.
+Die Buttons klebten am Inserats-Check, weil die KI-Komponente als Inline-Element
+den Kartenabstand der Seitenleiste ignorierte; sie rendert jetzt als Block.
+
+## 2026-12-08 - Juna - Gezielte Hintergrundserie im Vinted-Fotostudio
+
+Unter „Fotos auswählen“ lassen sich einzelne Artikelfotos über die Fotoleiste
+für einen KI-Hintergrund markieren. Die Credit-Anzeige zählt sofort die noch zu
+bearbeitenden Fotos. Vorschau und Reihenfolge verwenden weiterhin dieselben
+Fotos. Die Serie verarbeitet und speichert nur die markierten Artikelfotos.
+
+## 2026-12-08 - Juna - Beta-Checkout für alle aktiven Beta-Konten
+
+Der kontoweite Stripe-Checkout braucht eine aktive Beta-Lizenz und die gemeinsame Stripe-Konfiguration. Die individuelle Verkaufsliste und die zusätzliche Mindestrestlaufzeit entfallen. Abgelaufene Beta-Zugänge bleiben gesperrt.
+
+## 2026-12-08 - Juna - Proxy-IPs beim Einrichten eines Cloud-Kontos buchen
+
+Der Abo-Kauf gibt Plätze und KI-Credits auch bei leerem IP-Bestand frei. Erst eine konkrete Vinted-Cloud-Einrichtung nutzt eine freie IP oder fordert eine einzelne Nachbestellung an. Der Worker prüft das kontoweite Limit des Käufers unmittelbar vor der Bestellung. Bei zehn Vinted-Verbindungen bleibt der bestehende Datenbankfehler für weitere Einrichtungen erhalten. Die Datenbanktests begleiten drei Einrichtungen über zwei Arbeitsbereiche und prüfen die Grenze je Arbeitsbereich.
+
+## 2026-12-08 - Juna - Vorschau und Werkzeuge im Vinted-Fotostudio
+
+Die Vorschau behält ihren Kopf mit Fotozählung, Original, Vorschau und
+Vergleich. Auf breiten Bildschirmen liegt die scrollbare Fotoleiste links
+daneben und die Werkzeugkarte mit drei Tabs rechts. Auf schmalen Bildschirmen
+läuft die Fotoleiste horizontal. Ziehen am Foto und Tastaturkürzel sortieren
+die Bilder direkt.
+
+Der Bereich KI-Hintergrund zeigt den Umfang in einer zusammenhängenden Auswahl
+mit zwei Segmenten. Die aktive Auswahl ist durch eine eigene Fläche erkennbar.
+Neben dem Hintergrundstil ist ein dazu passendes Muster wählbar. Stil, Muster
+und Zusatzbeschreibung gehen gemeinsam an die KI. Die automatische Erkennung
+und die Bildkontrolle bleiben auf dieser Seite. Die manuelle Pinselbearbeitung
+entfällt. Vorschauen einer Hintergrundserie lassen sich über die Fotoleiste
+prüfen. Der Schutz von KI-Tragebildern bei Serien bleibt erhalten.
+
+Tragebild steht vor Optik & Zuschnitt. Das Glätten eines vorhandenen Untergrunds
+liegt als aufklappbare Funktion unter Optik & Zuschnitt. Die lokale Vorschau
+wendet die Optik-Regler mit derselben Bildverarbeitung wie das Inserat an.
+
+Stil, Muster und Beschreibung lassen sich direkt im Fotostudio als benannte
+Hintergrundvorlage im Arbeitsbereich speichern. Die Auswahl einer Vorlage füllt
+die drei Felder. Bildauswahl und Hintergrundgenerierung bleiben eigene Aktionen.
+
+Die Aktionen zur Hintergrunderstellung und Übernahme teilen sich die Kartenbreite.
+Die Vorschau der Credit-Kosten zählt die noch ausstehenden Artikelfotos und
+berücksichtigt beim Serienlauf wiederverwendete Titelbilder.
+
+## 2026-12-08 - Juna - Ruhige Sidebar und einheitlicher Preis für Cloud-Konten
+
+Seitennavigation und Hover verwenden neutrale Grautöne in Hell und Dunkel. „Tarife entdecken“ bleibt auf der Tarifseite in Flipbase-Gelb sichtbar. Die Glanzpartikel im Link und in den Tarifköpfen lassen sich gemeinsam pausieren.
+
+Der Beta-Tarif kostet bei neuen Buchungen je Cloud-Konto 9,99 Euro im Monat. Stripe rechnet die gewählte Menge mit dem vorhandenen Monatspreis ab. Rechnungen bereits abgeschlossener Abos mit dem bisherigen Zusatzpreis werden weiterhin erkannt.
+
+## 2026-12-08 - Juna - Apple-Vorgaben für Navigationszustände
+
+Die Apple-Hinweise zu [Fokus und Auswahl](https://developer.apple.com/design/human-interface-guidelines/focus-and-selection/), [Seitenleisten](https://developer.apple.com/design/human-interface-guidelines/sidebars) und [Dunkelmodus](https://developer.apple.com/design/human-interface-guidelines/dark-mode) wurden mit dem Flipbase-Webvertrag abgeglichen. Ruhiges Grau verwendet für Hover und die aktive Seite unterschiedlich starke neutrale Flächen. Gelb bleibt für hervorgehobene Aktionen vorgesehen.
+
+## 2026-12-08 - Juna - Varianten für die Navigation
+
+Drei klickbare Menüausschnitte zeigen eine dezente graue Fläche, eine schmale gelbe Markierung oder einen neutralen Punkt zur Kennzeichnung der aktiven Seite. Die Icons behalten in allen Varianten ihre neutrale Farbe. Die Vorschau zeigt die Zustände für Hover und Auswahl in Hell und Dunkel.
+
+## 2026-12-08 - Juna - Vorschau für aktive Navigation und Tarifpartikel
+
+Der klickbare Entwurf zeigt aktive Menüpunkte auf grauer Fläche mit einem Icon in Flipbase-Gelb. Der aktive Tariflink bleibt gelb. Die Partikel im Tariflink und in den Tarifköpfen sind sichtbarer. Die Buchungsvorschau rechnet je Zusatzkonto mit 9,99 Euro im Monat. Der Entwurf liegt bei den Vorschauen dieses Chats.
+
+## 2026-12-08 - Juna - Tarifnavigation und KI-Verbrauch im Profil
+
+„Tarife entdecken“ steht in Flipbase-Gelb direkt unter „Ideen“. Die Tarifseite verwendet in allen Layoutmodi die Standardbreite. Das Profilmenü zeigt den KI-Verbrauch und das Gesamtkontingent des Kontos. Nur die Verbrauchszahl wechselt ab 50 Prozent zu Gelb und ab 90 Prozent zu Rot. Bei Plattform-Admins steht der laufende Monatsverbrauch neben einem Unendlichzeichen.
+
+## 2026-12-08 - Juna - Originaltreue und Artikelhinweise für Vinted-KI
+
+Der Prompt für Tragebilder mit und ohne Vorlage gibt den Originalfarben, der
+tatsächlichen Stoffstruktur, unregelmäßigen Kanten und vorhandenen
+Gebrauchsspuren Vorrang. Styling und Beleuchtung richten sich nach dem Artikel.
+Der bereits verwendete Upload des Originalfotos bleibt die Bildquelle.
+
+„Inserat mit KI optimieren“ öffnet zuerst ein optionales Hinweisfeld. Erst die
+Aktion im Dialog startet die Anfrage. Hinweise wie Etikettgröße, Flecken und
+Beschädigungen fließen als Artikeldaten in den Vorschlag ein. Die Vorschau
+erlaubt weiterhin, die vorgeschlagenen Felder einzeln zu übernehmen. Das
+Hinweisfeld ist sechs Zeilen hoch. Optimieren und Übernehmen stehen unten
+rechts, das Schließen-X bleibt rechts oben.
+
+KI-Tragebilder mit erhaltener Herkunft im Dateinamen bleiben beim Erstellen
+einer Hintergrundserie und beim gemeinsamen Beruhigen des Untergrunds außen vor.
+Die Mediathek vergibt diesen Dateinamen anhand ihrer gespeicherten Bildquelle.
+Das freigegebene Fotostudio zeigt Hintergrundbearbeitung, Zuschnitt und
+Tragebildvorschau auf derselben Seite. Die Fotoleiste am unteren Rand sortiert
+per Ziehen mit Maus oder Touch sowie über die Tastatur. Das erste Foto ist das
+Titelbild. Die Auswahl und die gespeicherten Anpassungen bleiben beim Sortieren
+am jeweiligen Foto.
+
+## 2026-12-08 - Juna - Kontoweiten Beta-Tarif buchen
+
+Die Tarifauswahl übergibt Grundpreis und zusätzliche Plätze an Stripe. Eine bezahlte Monatsrechnung schaltet das gemeinsame Platzkontingent und 100 KI-Credits frei. Bestehende Pilotverträge behalten ihre Zuordnung. Datenbank- und Zahlungsfälle prüfen Reservierung, Belegung über mehrere Arbeitsbereiche, Monatswechsel und wiederholte Zahlungsbestätigungen.
+
+Für die Veröffentlichung enthält der Docker-Kontext die neue Abofunktion. Der Browsertest für Beta-Konten prüft die direkte Vinted-Kontowahl und den Rückweg zur Plattformauswahl.
+
+## 2026-12-08 - Juna - Tarifauswahl in Flipbase
+
+Die Tarifseite übernimmt den freigegebenen Vergleich mit vier Tarifen, Funktionsdetails und einer Buchungsübersicht für zusätzliche Vinted-Cloud-Konten. Unter Abonnement bleiben bestehende Cloud-Pilotverträge verwaltbar. Für den bestehenden Pilot zugelassene Tester erreichen ihr Angebot weiterhin über Abonnement. Der neue kontoweite Tarif wartet auf die zugehörige Zahlungs- und Leistungsfreischaltung. Browserfälle prüfen die Tarifauswahl bei 320, 390, 1024, 1280 und 1440 Pixeln, Preisänderungen, Funktionsdetails, Hell- und Dunkelansicht sowie den getrennten Pilotablauf.
+
+## 2026-12-08 - Juna - Marktplatzübersicht mit Raster- und Listenansicht
+
+Die Marktplatzseite verwendet die freigegebene Listenaufteilung und drei umschaltbare Plattformen entsprechend der Sichtbarkeit im Arbeitsbereich. Konten, Filter, Seitennavigation und Auswahl bleiben beim Wechsel zwischen Liste und Galerie erhalten. Gesperrte Vinted-Konten sind als Quelle sichtbar und als Ziel bei der Erstellung ausgeschlossen. Die Übersicht übernimmt Vinted-Artikeldetails aus der gespeicherten Lesekopie und ergänzt optionale eBay-Statistiken für die aktuelle Seite. Kontoinformationen werden getrennt von Artikeldaten übergeben.
+
+Auf Nutzerwunsch sitzen die beiden Ansichtssymbole wie im Vinted-Kleiderschrank direkt bei den Inseraten. Der Wechsel erhält Plattform und Kontoauswahl. Der globale Header ist im Entwurf ausgespart.
+
+Die Listenansicht nutzt die Breite für beschriftete Spalten. Je nach Marktplatz stehen dort Marke und Zustand, Einstelldatum oder Angebotsart und Stückzahl, Kennzahlen sowie Preis und Aktion. Auf schmalen Bildschirmen verteilen sich die Werte unter dem Artikeltitel.
+
+Der Papierflieger „Auch woanders anbieten“ öffnet den Entwurf für ein anderes Konto oder einen anderen Marktplatz. Liste und Raster zeigen im Vinted-Beispiel unter anderem Marke, Zustand, Aufrufe und Favoriten. Bei eBay ergänzen Angebotsart, Menge, Beobachter und Aufrufe über 30 Tage die Grunddaten. Grundlage sind die bestehenden Fachansichten. Welche weiteren Angaben Kleinanzeigen liefert, bleibt zur Prüfung vorgemerkt.
+
+Die [klickbaren Mockups](design/marketplace-overview/README.md) zeigen Kontenliste und Inseratgalerie mit Tabs für Vinted, eBay und Kleinanzeigen. Ein Schuhinserat veranschaulicht den Transfer mit Originalbildern, Beschreibung, Kategorie, Preisart und Zielkonto. Gesperrte Beispielkonten bleiben als Quelle sichtbar. Beide Zielauswahlen blenden sie aus. Store-Veröffentlichung der Erweiterung und Prüfung des echten Inserierens sind als offene Aufgaben festgehalten.
+
+## 2026-12-08 - Juna - Entwurf für die Vinted-Kontoübersicht mit Bewertungen
+
+Der klickbare Entwurf bündelt Übersicht und Bewertungen unter einem gemeinsamen Profilkopf. Guthaben, ausstehender Betrag, Bewertung und Verbindung nutzen die volle Breite. Profilbild und Profilbeschreibung sind im Beispiel bearbeitbar. Der bestehende Cloud-Editor unterstützt den Bildwechsel, wenn Vinted den Upload freigibt. Der Entwurf verwendet fiktive Kontodaten und Beispielbilder.
+
+Im Browser bei 320, 390 und 1280 Pixeln geprüft, darunter Hell- und Dunkelansicht, Tabwechsel per Tastatur, Bewertungsfilter und die Bildauswahl mit Vorschau, Abbrechen und lokalem Speichern. Die automatisierten Barrierefreiheitsprüfungen für Übersicht, Bewertungen und Editor meldeten keine Verstöße. Mockup und Ansichten wurden im Chat bereitgestellt.
+
+**Umsetzung.** Kontoübersicht und Bewertungen teilen sich den Profilkopf und die direkte Profilbearbeitung. Die Kontodaten und die Bedienelemente für Kontowechsel, Aktualisierung und Einstellungen bleiben in beiden Bereichen erreichbar. Vorhandene Bewertungslinks öffnen den passenden Verlauf. Das Kamerasymbol führt zum Bildupload für bearbeitbare Cloud-Konten. Die Beträge verwenden die gespeicherten Geldbeutelstände. „Neues Inserat“ übergibt das ausgewählte Konto an den Inserateditor.
+
+22 Browserfälle mit Testkonten bestanden. Übersicht, Bewertungen und Editor wurden bei 320, 390 und 1440 Pixeln im Hell- und Dunkelmodus mit axe geprüft. Der Profiltest prüft außerdem die Touchflächen, den Bildwechsel mit Vorschau und den Speichervorgang mit simulierter Vinted-Bestätigung.
+
+**Mobile Überarbeitung.** Der Profileditor zeigt Beschreibung, Sprache und Standort untereinander. Die Stadtsuche übernimmt nur ausgewählte Vinted-Treffer. „Ändern“ öffnet Vinteds eigenen Namensdialog in der verbundenen Cloud-Sitzung. Der Dienst gleicht vorher die Vinted-Konto-ID ab. Beim Zurückkehren bleiben die übrigen Formulareingaben erhalten. Die gemeinsamen Standardbuttons und Auswahlknöpfe bekommen auf Touchgeräten eine kompaktere sichtbare Fläche. Die Größen für Handy und Tablet sind mit Apple, Android und WCAG im Maßvertrag dokumentiert.
+
+57 Browserfälle mit Testkonten bestanden. Der Profileditor wurde bei 320, 390, 834 und 1440 Pixeln in Hell und Dunkel mit axe geprüft. Handy und Tablet decken die Eingabe im simulierten Vinted-Dialog, beide Schließwege, den aktualisierten Namen und den erhaltenen Profilentwurf ab. Der Worker-Browsertest prüft außerdem, dass ein abweichendes Vinted-Konto den Namensdialog nicht öffnen kann. Im Einkauf deckt die Browserprüfung den sichtbaren Radius von sechs Pixeln und die transparente Touchfläche für Verkäuferfilter und Hauptaktion ab. Auf der Kontoübersicht öffnet sich die feste Statusanzeige auch für den Fortschritt und die Bestätigung eines lokalen Abrufs.
+
+## 2026-12-08 - Juna - Kontokarten auf schmalen Handys entzerren
+
+Bei sehr schmalen Karten verteilen sich die vier Kennzahlen auf zwei Zeilen. Der Verbindungsstatus bleibt rechts, und die Anzahl der Bewertungen steht platzsparend in Klammern. Die Tests prüfen die Anordnung bei 320, 390, 834 und 1440 Pixeln.
+
+## 2026-12-08 - Juna - Kompakte Übersicht aller Vinted-Konten
+
+Die freigegebene Übersicht zeigt links Profil und Bewertung, rechts Verbindungsart und Status. Gesperrte Konten bleiben an ihrem Platz, zeigen vorhandene Werte und werden durch Schloss und roten Statustext gekennzeichnet. Die Karten öffnen flächig die Einzelübersicht. Zurück im Browser stellt die Gesamtübersicht wieder her. Beschreibungen und die bisherige Auszahlungsmöglichkeit sind über die Einzelübersicht erreichbar. Die gemeinsame Bewertungsansicht bleibt als Tab verfügbar.
+
+## 2026-12-08 - Juna - Mockup für die Übersicht aller Vinted-Konten
+
+Der klickbare Entwurf überträgt den Aufbau des einzelnen Profils auf die Ansicht „Alle Konten“. Im Kartenkopf stehen Profil und Bewertung links und der Verbindungsstatus rechts. Inserate, Verkäufe und Geldbeutelbeträge verteilen sich über die Kartenbreite. Die Beschreibung steht in der Detailübersicht. Ein Klick auf die Karte wechselt in die Übersicht des ausgewählten Kontos. Bewertungen bleiben als Tab erreichbar.
+
+Der eigenständige Entwurf verwendet Beispieldaten. Getestet wurden Kartenklick, Touch, Tastatur, Rücknavigation und axe bei 320, 390, 834 und 1440 Pixeln in Hell und Dunkel. Im Beispiel bleibt ein bei Vinted gesperrtes Konto sichtbar und zur Detailübersicht anklickbar. Rechts kennzeichnen Schloss und roter Text die Sperre. Die gespeicherten Kennzahlen bleiben sichtbar. Die Darstellung der Sperre und die Detailnavigation wurden bei denselben vier Breiten in Hell und Dunkel geprüft.
+
+## 2026-12-08 - Juna - Profilbeschreibung im Kontokopf und schneller Profileditor
+
+Die Beschreibung steht im Profilkopf neben dem Namen und auf kleinen Geräten darunter. Der breitere Editor zeigt die gespeicherte Beschreibung sofort. Der Cloud-Abgleich übernimmt die bearbeitbaren Einstellungen. Ältere Profilstände werden beim ersten Öffnen ergänzt. Die Stadtsuche schließt auch bei Klicks auf freie Dialogflächen. Der Cloud-Dienst öffnet den Vinted-Namensdialog unter dem laufenden Auftrag, bevor er den Browser an den Benutzer übergibt. Teilabrufe erhalten die gespeicherten Einstellungen unter derselben Konto-ID.
+
+Die Browserprüfung mit Testkonten deckt vier Breiten von 320 bis 1440 Pixeln, beide Farbschemata, das Öffnen ohne Vinted-Anfrage und das Schließen der Stadtsuche ab. Ein zusätzlicher Browserfall bestätigt bei verzögertem Erstabruf, dass der Entwurf erhalten bleibt, der zweite Aufruf die gespeicherten Werte nutzt und sich lange Beschreibungen im Kopf ausklappen lassen. Die Namensänderung wurde mit simuliertem Anbieter geprüft.
+
+## 2026-12-07 - Juna - Vinted-Kontenliste nach dem freigegebenen Entwurf
+
+Der Bildentwurf zeigt vier gleich hohe Kontozeilen mit Verbindungsart, Status und letztem Abruf. Bei gesperrten Cloud-Konten bleibt der Hinweis auf die weiterlaufende IP in einer zweiten Statuszeile sichtbar. Eine kompakte Synchronisationsaktion und das Kontomenü sitzen am rechten Rand. Oberhalb der Liste sind freie Kontoplätze und freie Cloud-Plätze getrennt ausgewiesen. Namen, Status und Cloud-Kapazität sind Beispieldaten. Der Entwurf wurde mit der bestehenden Kontenansicht, dem Limit von zehn Konten und der Gestaltungsrichtlinie abgeglichen und als Bild im Chat bereitgestellt.
+
+**Umsetzung.** Die Kontenübersicht übernimmt den Entwurf mit reservierter Statuszeile, direkt erreichbarem Kostenhinweis, Synchronisieren als Symbol und Kontoeinstellungen hinter den drei Punkten. Der Arbeitsbereich kann freie und belegte Cloud-Plätze über eine lesende Datenbankfunktion abfragen. Die Zahl berücksichtigt verwendbare deutsche IPs, laufende Reservierungen, Arbeitsplatzgrenze und bezahlten Einzelplatz. Ein Abruffehler wird als unbekannte Belegung angezeigt. Die bestehenden Konto-, Anmelde-, Reparatur- und Sortierabläufe bleiben erreichbar.
+
+Auf dem Handy sitzen Name und Benutzername neben dem Avatar mit Verbindungszeichen. Status, letzter Abruf und der aufrufbare IP-Kostenhinweis teilen sich eine zweite Zeile. Die Kopfaktionen stehen nebeneinander, die Platzanzeige bleibt zweispaltig. Vier gleich hohe Beispielkonten wurden bei 320, 390 und 1440 Pixeln im Browser geprüft, auf dem Handy einschließlich mindestens 44 Pixel großer Sync-Fläche. Die beiden betroffenen Angular-Komponenten bestanden 84 Tests, die Datenbankprüfungen für Cloud-Einrichtung und Abo 97.
+
+## 2026-12-07 - Juna - „Neu einstellen“ in der vollen Inseratmaske, gesperrte Konten ausblendbar
+
+„Relisten“ und „Als Vorlage verwenden“ taten fast dasselbe, aber Relisten öffnete eine Kurzmaske mit festen „Übernommenen Artikeldetails“. Im Kleiderschrank gibt es jetzt nur noch „Neu einstellen“. Es öffnet immer die volle Maske wie beim Erstellen, vorausgefüllt aus der gespeicherten Lesekopie. Zielkonto und alle Angaben sind änderbar. Im selben, verbundenen Konto ist „Bisheriges Inserat löschen“ vorausgewählt, dazu eine Wartezeit nach dem Löschen. Dann entsteht ein Relist-Entwurf, und der bestehende Auftrag löscht das alte Inserat und stellt neu ein. Ohne Haken oder in einem anderen Konto entsteht ein unabhängiger Entwurf. „Planung bearbeiten“ bleibt in der Kurzmaske. Abwägung: Beim Veröffentlichen wird Vinted nicht mehr erneut gelesen; die Pflichtfeldprüfung der Maske deckt fehlende Angaben ab.
+
+In „Alle Konten“ sind Inserate gesperrter Konten zunächst ausgeblendet. Der Knopf „Gesperrte Konten einblenden/ausblenden“ erscheint nur, wenn ein Konto gesperrt ist. Ein direkt gewähltes gesperrtes Konto zeigt seine Inserate weiter. Wird ein Inserat eines gesperrten Kontos in einem anderen Konto neu eingestellt, wird es als neu eingestellt markiert (`marketplace_reposted_account_entries`) und ausgeblendet. Gelöscht wird nichts. Nach einer Entsperrung synchronisiert der Abgleich das Konto wieder.
+
+Geprüft: pgTAP `marketplace-vinted-combined-lists.test.sql` 25/25 auf einer eigenen lokalen Datenbank mit allen Migrationen, Angular-Tests für Editor, Kleiderschrank und Listenversion 160/160. Diese Browsertests liefen lokal gegen den bestehenden Stack:
+
+- Beschreibungscache;
+- Preisdialog 390 hell;
+- Relist-Editor in vier Varianten;
+- KI-Hintergrund;
+- KI-Textvorschlag;
+- Relist-Auftrag.
+
+Den eBay-Testanbieter ersetzte dabei ein Platzhalter. Eine Sichtprüfung der neuen Maske erfolgte bei 1440 px dunkel und 390 px hell. Ein echter Vinted-Lauf steht aus.
+
+## 2026-12-07 - Juna - Vinted-Veröffentlichung: verdeckendes Pop-up neuer Konten schließen
+
+Das erste Inserat des heute angelegten Vinted-Kontos (Auftrag 105) scheiterte nach 28 s mit `provider_unavailable` in der Stufe `brand_open_covered`: Direkt nach der Kategoriewahl fing ein anderes Element den Klick auf die Markenauswahl ab. Der Worker verwarf dabei, welches Element das war. Gemeldet ist, dass Vinted neuen Konten nach der Registrierung ein Werbe-Pop-up („Behalte 100 % deiner Einnahmen …“) zeigt, das im Cloud-Browser niemand wegklickt. Belegt ist das Pop-up als Ursache nicht.
+
+Fängt beim Öffnen eines Auswahlfelds etwas den Klick ab, schließt der Worker jetzt einen sichtbaren Vinted-Dialog außerhalb der Maske über Escape oder dessen eigenen Schließen-Knopf, nie über eine Aktion im Dialog, und öffnet das Feld einmal erneut. Ohne Schließen-Knopf bleibt es beim festen Fehler. Zusätzlich protokolliert `vinted_listing_choice_covered` Tag, Rolle, Test-ID und CSS-Klassen des verdeckenden Elements, ohne Seitentext.
+
+Geprüft: `test/browser/vinted-listing-choices.browser.test.ts` 30/30 (neu: Werbedialog wird geschlossen, Dialog ohne Schließen-Knopf bleibt Fehler, Beschreibung ohne Seitentext). Ein echter Lauf gegen das neue Konto steht nach dem Deployment aus.
+
+## 2026-12-07 - Juna - „Entwurf verwerfen“ statt „Entwurf verlassen“, Weiterbearbeiten als Hauptaktion
+
+Beim Zurückgehen aus dem Vinted-Inserat hieß die Rückfrage „Entwurf verlassen?“, obwohl die Eingaben dabei verworfen werden. Außerdem war die gelbe Hauptaktion rechts das Verwerfen und bekam damit die Aufmerksamkeit; „Weiter bearbeiten“ stand grau links und hatte nur zufällig den Fokus.
+
+Vinted- und eBay-Erstellen fragen jetzt „Entwurf verwerfen?“ mit der Schaltfläche „Entwurf verwerfen“. Alle Rückfragen mit „Weiter bearbeiten“ (Inseratseditoren, Übertragung, Einkauf, Feed-Editor, Seitenwechsel-Wächter, Stammdaten) zeigen das Verwerfen links und „Weiter bearbeiten“ rechts als gelbe, fokussierte Hauptaktion. Der gemeinsame Dialog erhält dafür `keepEditingPrimary`; die Dialogdirektive fokussiert ein mit `data-initial-focus` markiertes Element zuerst. Andere Rückfragen bleiben unverändert.
+
+Geprüft: neuer Komponententest des Bestätigungsdialogs (Reihenfolge, Fokus, Antwort), `npm run preflight` mit Exitcode 0 (u. a. Angular 1719/1719), Feed-Browsertest bei 390 und 1440 px hell/dunkel mit Fokusprüfung auf „Weiter bearbeiten“ und Sichtprüfung der Screenshots.
+
+## 2026-12-07 - Juna - Cloud-Beta über Stripe im Arbeitsplatz buchen
+
+Das optionale Abo für 9,99 Euro pro Monat verbindet eine deutsche IP mit einem Vinted-Konto. Die Startseite und die bestehende Anwendung führen zur Abo-Verwaltung. Stripe-Zahlungsbestätigung, Arbeitsplatzrechte und die tatsächliche bezahlte Laufzeit steuern die Freischaltung und die IP-Verlängerung. Der Pilot wird über freigegebene Arbeitsplätze und getrennte Stripe-Testdaten konfiguriert. Eine mit der Stripe-Testkarte gezahlte Monatsrechnung schaltete in der isolierten Flipbase-Instanz genau einen Platz frei. Die wiederholte Zustellung und ein zweiter Arbeitsplatz desselben Inhabers wurden geprüft. Der Produktionsbau des Marketplace-Workers und 53 HTTP-Tests bestätigen die Korrektur der Routenprüfung. Beide Registrierungsrouten erfordern auch bei einer eigenen Sitzung Operatorrechte. Das Releasepaket enthält die drei benötigten Quelldateien für die Abrechnung. Die Prüfung des Docker-Kontexts wurde mit dem erzeugten Paket wiederholt.
+
+## 2026-12-07 - Juna - Stripe-Umsetzung für die Cloud-Beta geplant
+
+Der [Umsetzungsplan](implementation/cloud-beta-subscription.md) beschreibt ein Cloud-Abo für 9,99 Euro pro Monat mit einem Vinted-Konto und einer deutschen IP. Öffentliche Startseite, Übersicht, Vinted-Konten und Einstellungen führen zur selben Buchung. Stripe Checkout, Freischaltung pro Arbeitsplatz, Kündigung sowie die unterschiedlichen Laufzeiten von Beta, Abo und IP sind anhand des Hauptzweigs und der Stripe-Dokumentation abgeglichen.
+
+## 2026-12-07 - Juna - Cloud-Abo für einen Betatester kalkuliert
+
+Für den ersten Tester wurde ein optionaler Zugang für 9,99 Euro je 30 Tage mit einer deutschen IP für ein Vinted-Konto betrachtet. Der dokumentierte IPRoyal-Kauf kostete 4 USD. Die IP-Grenze je Arbeitsplatz ist vorhanden, die Cloud-Einrichtung setzt im Hauptzweig jedoch die Plattformbetreiberrolle voraus. Ein befristetes Cloud-Recht für den Arbeitsplatz wäre der erste Umsetzungsschritt. Vor einem Verkauf sind die Kostenlos-Aussage der Betaseite und die Einordnung der Kontosynchronisierung durch Whop zu klären. Grundlage waren der SQL-Zugriffsschutz, die Kaufdokumentation, die Betaseite und die aktuellen Whop-Bedingungen.
+
+## 2026-12-07 - Juna - Vinted-Mediathek (500 MB, WebP) und sofortige KI-Bildvorschau in der Galerie
+
+Um bereits erzeugte KI-Bilder (Hintergründe und Tragebilder) auch bei Abbrüchen oder für spätere Inserate zuverlässig zu bewahren und hochgeladene Artikelfotos vorab sammeln zu können, erhält der Vinted-Bereich eine eigene Mediathek sowie eine direkte Vorschau aktiver KI-Bilder in der Inseratsgalerie.
+
+- **Datenbank, Storage & 500-MiB-Kontingent (`611_vinted_media_library.sql`, Migration `20261207182000_vinted_media_library.sql`, `vinted_media_library.test.sql`):** Neue mandantengetrennte Tabelle `public.vinted_media_library` (`upload`, `ai_background`, `ai_tryon`), privater Bucket `vinted-media-library` (RLS über `marketplace_can_manage`), Trigger-Kontingentprüfung `enforce_vinted_media_library_quota()` mit hartem 500-MiB-Limit pro Arbeitsbereich und Verbrauchs-RPC `vinted_media_library_usage`.
+- **Mediathek-Service mit WebP-Optimierung (`vinted-media-library.ts`, `vinted-media-library.service.ts`):** Automatische speicherschonende Komprimierung beim Speichern (WebP, Qualität 88 %, max. 1600 px, JPEG-Fallback), automatisches Best-Effort-Sichern neuer KI-Hintergründe und KI-Tragebilder sowie sauberes Aufräumen bei Kontingentfehlern oder Löschung.
+- **Vinted-Hauptmenü & Mediathek-Ansicht (`vinted-workspace-navigation.ts`, `vinted-media-library`):** Neuer Menüpunkt **Mediathek** (`/marketplaces/vinted/media`) direkt links in der Vinted-Hauptmenüleiste mit Speicherbalken, Filter-Tabs (_Alle_, _KI-Bilder_, _Hochgeladen_), Drag-&-Drop-Upload, Mehrfach-Löschen und _„Inserat erstellen“_ aus der Auswahl.
+- **Inserats-Editor (`vinted-listing-editor`, `vinted-listing-media`, `vinted-media-picker-modal`, `vinted-photo-studio-tryon`):** Neuer Button **„Aus Mediathek wählen“** direkt im Foto-Bereich, automatisches Sichern erzeugter KI-Bilder in der Mediathek sowie **sofortige Anzeige übernommener KI-Hintergründe in der Foto-Galerie** über `previewOverrides` (Originale bleiben im Hintergrund erhalten).
+- **Prüfungen:** Neue Unit- und Angular-Tests (`vinted-media-library.service.angular.spec.ts`, `vinted-media-library.component.angular.spec.ts`, `vinted-listing-editor.component.angular.spec.ts`), neuer pgTAP-Test `supabase/tests/vinted_media_library.test.sql`, Prettier-Formatierung und lokaler `npm run preflight`.
+
+## 2026-12-07 - Juna - Vinted-Kategoriewechsel: Farben/Materialien erhalten und Auswahlfelder stabil halten
+
+Beim Wechsel einer Vinted-Kategorie (z. B. von Fleecejacken auf Hoodies & Sweater) wurden mehrere Farben/Materialien geleert; wählte man anschließend eine Farbe neu aus, verschwanden alle Auswahlfelder unterhalb von Marke und beim Veröffentlichen erschien „Die Vinted-Auswahl passt nicht mehr zu diesem Entwurf. Lade die Angaben erneut.“.
+
+- **Trennzeichen in `syncCategoryControls` (`vinted-listing-editor.component.ts`):** `colors` und `materials` werden nach einem Kategoriewechsel nun konsistent mit `, ` statt `·` in die Formularfelder geschrieben, und `labels()` trennt defensiv an Komma und Mittelpunkt, sodass Mehrfachwerte nicht mehr zu einem ungültigen Einzellabel verschmelzen.
+- **Teilauswahl in `selectFields` (`vinted-listing-editor.component.ts`):** `selectedFields.values` speichert nun ausschließlich Werte der tatsächlich ausgewählten Felder (`mergedFields`), statt unberührte oder noch unaufgelöste Alt-Labels (mit leeren IDs) mitzuführen. Dadurch wirft `applyVintedListingFieldSelection` keinen falschen Auswahlfehler mehr, `content()` fällt nicht auf die alte Kategorie zurück und `categorySchema()` bleibt stabil auf der gewählten Zielkategorie.
+- **Prüfungen:** Neuer Regressionstest in `vinted-listing-editor.component.angular.spec.ts` sowie lokaler `npm run preflight`.
+
+## 2026-12-07 - Juna - Sidebar-Layout im Vinted-Editor, zentriertes Foto-Ladeoverlay und verifizierter Hintergrund-Fallback
+
+Beim Live-Test im Vinted-Editor fielen drei Punkte auf: Die beiden KI-Buttons oben rechts sollten als gleichwertige volle Breite über dem Inserats-Check stehen, „KI-Bild erstellen & bearbeiten“ als eigene klickbare Card darunter, und der automatische KI-Hintergrundtausch brach bei gemusterten Hintergründen (z. B. geblümter Bettwäsche) oder glatten Artikeln im OpenCV-Worker mit „Der Artikel konnte auf diesem Foto nicht sicher zugeordnet werden.“ ab.
+
+- **Sidebar-Struktur (`vinted-listing-ai`, `vinted-listing-editor`, `vinted-listing-health-card`):** Die beiden Aktionen „Inserat mit KI optimieren/vervollständigen“ und „KI-Verbrauch“ sitzen nun als zwei gleich breite Buttons oberhalb des Inserats-Checks. Darunter folgt die eigenständige Inserats-Check-Card und darunter „KI-Bild erstellen & bearbeiten“ als eigene klickbare Card im gleichen Stil wie der Inserats-Check.
+- **Zentriertes Lade- & Fehler-Overlay (`relist-photo-background-editor`):** Während „Artikel wird erkannt …“ und „Hintergrund wird erstellt …“ wird das Bild leicht ausgegraut (`grayscale`) und der Status zentriert mit `LoadingIndicatorComponent` in der Mitte des Bildbereichs eingeblendet (analog zu den Kleinanzeigen-Aktionen).
+- **Verifizierter Fallback bei der automatischen Hintergrund-Zuordnung (`automatic-relist-photo-fallback.ts`, `automatic-relist-photo-composite.worker.ts`):** Scheitert der strenge GrabCut-/ORB-Primärpfad an stark gemusterten Hintergründen, glatten Stoffen ohne genügend ORB-Keypoints oder Randkontakt, greift ein geprüfter Ausweichpfad mit texturunabhängiger Translationsschätzung, Vordergrund-Farb-/Quadranten-/Block-Konsistenzprüfung und Masken-Überdeckung auf Basis der registrierten OpenAI-Freistellung. Übermalte oder stark verschobene Artikelteile werden weiterhin sicher abgewiesen.
+- **Prüfungen:** Neue OpenCV-Tests (`automatic-relist-photo-fallback.spec.ts`), aktualisierte Angular-Tests (`vinted-listing-editor`, `relist-photo-background-editor`, `vinted-listing-ai`, `vinted-listing-health-card`), Prettier-Formatierung und lokaler `npm run preflight`.
+
+## 2026-12-07 - Juna - Vinted Feed: höchstens drei Feeds nebeneinander, Handyansicht entschlackt
+
+Alle Feeds lagen bisher als Kacheln im Raster und rutschten ab dem dritten untereinander. Auf dem Handy belegten Kopfzeile, eigene „Neuer Feed“-Zeile, Feed-Leiste, Feed-Kopf und die offenen Live-Filter fast den ganzen Bildschirm.
+
+Jetzt stehen höchstens drei Feeds nebeneinander (ab 1200 px drei, ab 768 px zwei, darunter einer), jeweils über die volle Höhe. Welche Feeds sichtbar sind, merkt sich der Browser je Arbeitsbereich. Ein Klick auf einen ausgeblendeten Feed in der Leiste füllt eine freie Spalte; sind alle belegt, erscheint „X anzeigen statt …“ mit den sichtbaren Feeds zur Auswahl. Jede Spalte hat zusätzlich ein Tauschmenü mit „Aus Ansicht nehmen“. Die Umschaltung „Nebeneinander/Einzelansicht“ entfällt. Auf dem Handy steht immer ein Feed, die Leiste wechselt ihn, die Filter liegen hinter „Filtern“, der doppelte Feedname im Spaltenkopf ist nur noch für Screenreader da und „Neuer Feed“ sitzt neben dem Titel.
+
+Geprüft: Angular-Tests `src/app/features/deal-monitor` (61/61, neu: Höchstzahl, Tauschen, Ausblenden, gespeicherte Ansicht, Handy-Wechsel, neuer Feed bei voller Ansicht) und `e2e/deal-monitor.spec.ts` gegen Mocks bei 390 und 1440 px, hell/dunkel inkl. axe (alle bestanden); Sichtprüfung per Screenshot mit vier Feeds.
+
+## 2026-12-07 - Juna - Push-Abos bei Adresswechseln auf Android erneuern
+
+Nach einer vom Anbieter abgelehnten Geräteadresse fehlte ein aktives Zustellziel. Der Service Worker meldet einen vom Browser ausgelösten Adresswechsel auch bei geschlossener App. Bei vorübergehenden Verbindungsfehlern puffert er die Erneuerung. Bereits aktivierte Geräte gleichen ihr Abo zusätzlich beim App-Start und bei der Rückkehr ab. Die Datenbank behält die gewählten Kategorien und stellt noch gültige Aufträge nach der Erneuerung wieder zu. Ein Sitzungsentzug oder bewusster Widerruf bleibt wirksam. Der Linux-Browsertest prüft eine Bestellung bei wartendem Update und eine Nachricht nach dem Versionswechsel bei geschlossenem App-Fenster, auch mit emuliertem Android.
+
+## 2026-12-07 - Juna - KI-Tragebilder und wiederverwendbare Tragebild-Vorlagen im KI-Fotostudio
+
+Zusätzlich zu Optik/Zuschnitt und KI-Hintergrundtausch sollen Verkäufer im KI-Fotostudio realistische Tragebilder für ihre Artikel erstellen und einmal angelegte Tragebild-Szenen (z. B. Regenmantel draußen mit austauschbarem Schal) als Vorlage für weitere Artikel wiederverwenden können.
+
+- **Datenbank, Storage & Credits (`596_listing_ai_usage.sql`, `610_marketplace_photo_tryon_templates.sql`, Migration `20261207143000_vinted_photo_tryon_templates.sql`):** Neue mandantengetrennte Tabelle `public.marketplace_photo_tryon_templates` und privater Bucket `marketplace-listing-tryon-templates` (RLS über `marketplace_can_manage(workspace_id)`). `listing_ai_usage` erlaubt die neue Operation `generate-tryon` (25 Credits, Betreiber weiterhin ohne Monatslimit).
+- **Tragebild-KI & System-Prompts (`supabase/functions/vinted-photo-background-mask/tryon-edit.ts`, `index.ts`):** Neue Aktion `generate-tryon` über OpenAI `/v1/images/edits` (`image[]`) mit zwei dedizierten Modi: **Modus A (Vorlage wiederverwenden)** behält Person, Pose, übrige Kleidung, Licht und Umgebung aus Bild 1 bei und tauscht gezielt nur den gewählten Artikeltyp gegen das echte Produkt aus Bild 2; **Modus B (Nach Optionen)** erzeugt ein neues Tragebild nach Artikeltyp, Bildausschnitt, Darstellung (inkl. neutral ohne Gesicht) und Umgebung bei strikter Produkt-Treue.
+- **Tab 3 „Tragebilder (KI)“ im KI-Fotostudio (`vinted-photo-studio-tryon`, `vinted-photo-studio`, `vinted-listing-editor`, `vinted-relisting-submission`):** Verwaltung eigener Tragebild-Vorlagen (hochladen, auswählen, löschen, oder ein erzeugtes Tragebild direkt als Vorlage speichern), Vorher/Nachher-Vorschau vor Übernahme und Übernahme als zusätzliches Artikelfoto in allen Inseratsmodi (Neu, Entwurf, Vorlage, Relisten) ohne Veränderung der Originalfotos.
+- **Prüfungen:** Deno-Typprüfung und 20/20 Deno-Tests (`tryon-edit.test.ts`, `index.test.ts`, `provider.test.ts`, registriert in `scripts/ci-checks.mjs`), neue pgTAP-Datei `supabase/tests/marketplace_photo_tryon_templates.test.sql`, neue Angular-Tests (`vinted-photo-tryon.service.angular.spec.ts`, `vinted-photo-studio-tryon.component.angular.spec.ts`, `vinted-photo-studio.component.angular.spec.ts`) sowie lokaler `npm run preflight`. Datenbank-pgTAP, Edge-Deployment und Browser-Checks laufen regulär in der CI.
+
+## 2026-12-07 - Juna - Relisten als Vollseite und KI-Fotostudio-Unteransicht für alle Inseratsmodi
+
+Relisten und das Bearbeiten geplanter Relistings liefen bisher in einem engen `<app-modal-shell>`-Dialog mit einem separaten Layout, und die Bildbearbeitung inklusive KI-Hintergrundtausch war auf den Relist-Modus beschränkt.
+
+- **Vollseiten-Routen für Relisten & Planung (`marketplaces.routes.ts`, `vinted-listings`, `vinted-listing-source.ts`):** Neue Routen `/marketplaces/vinted/listings/relist/:connectionId/:entryId` und `/marketplaces/vinted/listings/relist-plan/:jobId` (mit `vintedListingEditorGuard` und sofortiger Navigationsübergabe ohne Zusatzabruf). Die beiden Relist-Modals im Kleiderschrank entfallen vollständig.
+- **Vollseiten-Unteransicht KI-Fotostudio (`vinted-photo-studio`):** Eigene Unteransicht innerhalb des Editors (`Zurück zum Inserat` ohne Verlust ungespeicherter Formulardaten) mit den Tabs **Hintergrund (KI)** (KI-Hintergrund für 1 oder alle Fotos austauschen, KI-Hintergrund entfernen, Untergrund beruhigen) und **Optik & Zuschnitt** (Alle/Einzelfoto, 90° drehen, spiegeln, zuschneiden, Auflösung, Filter, weißer Rahmen, Regler, Zurücksetzen) samt Live-Vorschau.
+- **Einheitlicher Editor & zweiter Sidebar-Button (`vinted-listing-editor`, `vinted-listing-health`):** Alle Modi (Neu-Inserat, Entwurf, Vorlage, Relisten, geplantes Relisting) nutzen nun das gemeinsame 2-Spalten-Layout mit Health-Check, KI-Textbutton und darunter dem neuen Button **„KI-Bild erstellen & bearbeiten“** direkt über „Preis und Versand“ bzw. „Veröffentlichung“. KI-Hintergrundbearbeitung steht jetzt auch bei neuen Inseraten, Vorlagen und Entwürfen zur Verfügung.
+- **Prüfungen:** Aktualisierte Unit-, Angular- und E2E-Tests (`vinted-listing-health.spec.ts`, `vinted-photo-studio.component.angular.spec.ts`, `vinted-listings.component.angular.spec.ts`, `vinted-listing-editor.component.angular.spec.ts`, `e2e/vinted-listing-edge-cases.spec.ts`) sowie lokaler `npm run preflight`.
+
+## 2026-12-07 - Juna - Monatliches KI-Kontingent für Plattformbetreiber aufgehoben
+
+Bei der Credit-Reservierung prüft die Datenbank die bestehende Betreiberrolle. Text- und Fotoaktionen werden weiterhin vollständig gebucht. Der Monatsbericht weist das unbegrenzte Kontingent aus. Rollentzug, Kontingentgrenze und Schutz vor Doppelbuchungen sind im SQL-Test erfasst.
+
+## 2026-12-05 - Juna - Grund eines unklaren Vinted-Speicherversuchs protokollieren
+
+Ein neues Schal-Inserat aus „Als Vorlage verwenden“ (Auftrag 98) endete mit „Ergebnis unklar“ und war auf Vinted weder aktiv noch Entwurf. Der Worker hielt nur den Schritt `save_response` fest, nicht ob Vinted keine Antwort, eine Antwort ohne Artikelnummer oder eine Ablehnung geschickt hatte. Die vorhandenen Browserfälle für Neuinserate (Weiterleitung zum Profil, Bestätigung über den Aktiv-Filter) bestehen weiterhin; der echte Grund bei Auftrag 98 bleibt ungeklärt.
+
+Bei jedem unbestätigten Speicherversuch schreibt der Worker jetzt eine feste Zeile `marketplace_listing_save_unconfirmed` mit Auftragsnummer, Prüfschritt, Relist ja/nein, ob der Speicherknopf geklickt wurde, der Art der Speicherantwort (keine, mit/ohne Artikelnummer, abgelehnt, Serverfehler, abgebrochen) samt HTTP-Status, der Art der Zielseite (Profil, Artikel, andere) und der Zahl als ungültig markierter Formularfelder. Adressen, Texte und Kennungen werden nicht protokolliert. Weil der isolierte Browser-Container keine eigenen Logs behält, reist die Diagnose als geprüftes Zusatzfeld neben dem Ergebnis zum Worker; ältere Worker ignorieren es, das Ergebnis selbst bleibt unverändert. Ob Vinted ungültige Felder mit `aria-invalid` markiert, ist am echten Formular noch nicht belegt.
+
+## 2026-12-07 - Juna - Inserats-Check mit Fortschrittsring und KI-Block über „Preis und Versand“
+
+Im Vinted-Inserateditor gab es bislang keine kompakte Übersicht, welche Pflichtangaben und empfohlenen Verkaufsdetails noch fehlen; außerdem stand die KI-Steuerung lose oberhalb des Formulars statt thematisch gebündelt in der rechten Spalte.
+
+- **Health-Check-Modell (`vinted-listing-health.ts`):** Pure Live-Bewertung `evaluateVintedListingHealth` (0–100 %, gedeckelt auf höchstens 95 % bei offenen Pflichtangaben) mit klarer Einordnung in fehlende Pflichtangaben (rot: Zielkonto, mindestens 1 Foto, Titel, Beschreibung, Verkaufspreis, Kategorie sowie kategorieabhängig Paketgröße, Zustand, Größe), empfohlene Details (gelb/orange: mindestens 4 Fotos, Marke, Farbe, Material, ausführliche Beschreibung, Hashtags) und erledigte Punkte (grün).
+- **Kompakte Health-Check-Karte (`vinted-listing-health-card`):** Zeigt rechts einen animierten SVG-Fortschrittsring (`0–100 %`), klappt per Klick die sortierte Checkliste auf und springt beim Klick auf einen offenen Punkt über `focusPublicationField` direkt ins betroffene Formularfeld.
+- **Editor-Seitenleiste (`vinted-listing-editor`):** Platziert `<app-vinted-listing-health-card>` samt eingebetteter KI-Steuerung („Inserat mit KI vervollständigen“ / „Inserat mit KI optimieren“ + „KI-Verbrauch“) direkt über „Preis und Versand“, damit beide Aktionen sofort sichtbar bleiben.
+- **Prüfungen:** Neue Unit- und Angular-Tests (`vinted-listing-health.spec.ts` 3/3, `vinted-listing-health-card.component.angular.spec.ts` 2/2, erweiterter Integrationstest in `vinted-listing-editor.component.angular.spec.ts` 91/91) sowie lokaler `npm run preflight`.
+
+## 2026-12-07 - Juna - Kleiderschrankfotos in Vorlagen und Sperrkennzeichnung am Zielkonto
+
+Bei einer bestätigten Vinted-Bilderliste ohne gespeicherten Flipbase-Bildsatz verwendet die Vorlage die vorhandenen Inseratfotos. Bei einem Fehler beim Lesen eines gespeicherten Originalsatzes bleibt die Fehlermeldung erhalten. Der Inserats-Check zählt verknüpfte Quellfotos bereits vor dem Download. Beim Speichern werden die tatsächlichen Dateien geprüft. Die Zielkontoauswahl kennzeichnet gesperrte Konten im Feld und im Menü mit einem roten Badge.
+
+Die KI-Funktion auf dem Produktionsserver kannte nur die alten Aktionen. Auf Freigabe wurde die in PR #808 integrierte Version ausgerollt. Elf Vorschlagstests, Bündelung mit der eingesetzten Edge Runtime, Dateiabgleich und öffentliche Antworten auf OPTIONS (200) und unangemeldetes POST (401) geprüft.
+
+## 2026-12-07 - Juna - KI-System-Prompts für Inserat vervollständigen und optimieren nachgeschärft
+
+Bei „Als Vorlage verwenden“ und vorbefüllten Entwürfen verwarf der bisherige `details`-Pfad Titel, Beschreibung und belegte Attribute nach dem OpenAI-Aufruf und meldete fälschlich „Die KI hat keine passenden Ergänzungen gefunden“. Zudem fehlte für das Optimieren beim Relisten/Kopieren eine gezielte Variation gegen 1:1-Textduplikate bei gleichzeitigem Erhalt eigener Icon-Detailzeilen und Hashtags.
+
+- **Dedizierte System-Prompts (`supabase/functions/vinted-listing-ai/prompts.ts`):** Sauber getrennte Prompts für `complete` („Inserat mit KI vervollständigen“ – arbeitet mit Fotos und/oder Text als Anhaltspunkt) und `optimize` („Inserat mit KI optimieren“ – variiert Titel und Beschreibung leicht, behält Kerninhalte, Mängel und alle Icon-Detailzeilen bei, erhält vorhandene Verkäufer-Hashtags und ordnet sie gezielt neu an).
+- **Nachbearbeitung & Abwärtskompatibilität (`listing-copy.ts`, `listing-suggestion.ts`, `index.ts`):** Zusätzliche Emoji-Detailzeilen (z. B. `🏷️ Marke`, `📐 Maße`, `📦 Versand`) bleiben erhalten und werden nicht im Intro dupliziert; identische Titel und unveränderte Hashtag-Reihenfolgen werden im Optimierungsmodus deterministisch variiert. Credits buchen ohne Datenbankmigration weiter sauber als `details` (mit Fotos) bzw. `rewrite` (nur Text); ältere `details`/`rewrite`-Aufrufe bleiben kompatibel.
+- **Editor & Vorschau (`vinted-listing-ai`, `vinted-listing-editor`):** Kontextabhängige Wahl zwischen „Inserat mit KI vervollständigen“ (Neu-Inserat) und „Inserat mit KI optimieren“ (Relist, Vorlage, vorbefüllter Entwurf). Keine stillen Leer-Patches mehr für vorbefüllte Texte; im Vorschlagsmodal lassen sich vorgeschlagene Felder einzeln ab- und anwählen.
+- **Prüfungen:** `deno test` (11/11), `deno check` auf `prompts.ts`/`listing-copy.ts`/`listing-suggestion.ts`, neue Angular-Suite `vinted-listing-ai.component.angular.spec.ts` (2/2), aktualisierte E2E-Selektoren in `e2e/vinted-listing-drafts.spec.ts` und `e2e/vinted-listing-edge-cases.spec.ts` sowie lokaler `npm run preflight`. Live-Sichtung der Prompt-Ausgaben gegen `gpt-6-luna` erfolgt direkt nach dem Server-Rollout, da `OPENAI_API_KEY` ausschließlich serverseitig vorliegt.
+
+## 2026-12-07 - Juna - Cloud-Browser läuft auf Deutsch
+
+Im Cloud-Browser zeigte Vinted die Seiten auf Englisch, obwohl die IP in Deutschland liegt. Ursache: Chrome unter Linux ignoriert den Startschalter `--lang=de-DE` und nimmt die Sprache aus der Systemumgebung, und dort war keine gesetzt. Die bestehenden Profile auf dem Server haben deshalb „en-US, en“ als Sprachliste gespeichert, und Chrome schickt das bei jedem Seitenaufruf an Vinted.
+
+- **Sitzungsabbild:** `LANG=de_DE.UTF-8` und `LANGUAGE=de_DE:de` gesetzt, im Abbild und beim Start der Sitzung. Neue Profile starten damit auf Deutsch.
+- **Chrome-Richtlinie:** `ForcedLanguages` mit „de-DE, de, en-US, en“ unter `/etc/opt/chrome/policies/managed/`. Laut Chromium-Richtliniendefinition gilt sie auch unter Linux (seit Chrome 91) und je Profil. Damit senden auch schon angelegte Profile Deutsch als bevorzugte Sprache.
+- **Vorab gemessen:** Wegwerf-Container ohne Netzwerk aus dem aktuellen Sitzungsabbild auf dem Server. `navigator.languages` ergab ohne Änderung `en-US|en`, mit Umgebung, mit Richtlinie und mit beidem jeweils `de-DE|de|en-US|en`.
+- **Prüfungen:** Neuer Test in `chrome-session-config.test.ts` sichert beide Einstellungen im Dockerfile ab, Worker-Typprüfung, Preflight.
+- **Offen:** Wirkt erst nach Bau und Auslieferung des neuen Sitzungsabbilds. Die Bildprüfung des Abbilds läuft nur in der GitHub-CI.
+
+## 2026-12-07 - Juna - Codes und Handynummer nach der Vinted-Registrierung direkt in Flipbase eingeben
+
+Nach dem Absenden einer Registrierung verlangt Vinted zuerst einen Code aus der E-Mail und dann die Handynummer mit einem SMS-Code. Das hat der Nutzer am 07.12.2026 bei einer echten Registrierung beobachtet. Bisher ging das nur über „Text in aktives Feld senden“: zuerst ins Bild klicken, dann tippen.
+
+- **Gemessen statt geraten:** Die Felder stammen aus Vinteds öffentlich ausgelieferten Seitendateien (nur gelesen). E-Mail-Code auf `/users/verification/email_code` mit `autocomplete="one-time-code"` und Absendeknopf. SMS-Code als ein überlagertes `one-time-code`-Feld, das bei voller Länge selbst absendet. Handynummer in `input[name="number"]` (nur Ziffern), die Vorwahl wählt Vinted nach Standort.
+- **Worker:** Neuer Schritt `registration-step` (`code` oder `phone_number`). Er füllt nur, wenn auf einer `www.vinted.de`-Seite genau ein passendes Feld steht. Gibt es einen eindeutigen Absendeknopf, klickt er ihn, ohne Knopf meldet er bei der Nummer `filled`. Werte werden nie gespeichert oder protokolliert, Fehlversuche nur mit Schritt, Seitenpfad und Grund. Nichts wird automatisch wiederholt.
+- **App:** In der Registrierungs-Browseransicht stehen die Felder „Code von Vinted“ und „Handynummer“. Die Nummer wird ohne +49/0049 und ohne führende 0 übergeben.
+- **Prüfungen:** 4 neue Worker-Browserfälle mit Nachbildungen der Felder, HTTP-Test für Gültigkeit und Kontobindung, Store-, Masken- und axe-Tests.
+- **Offen:** Mit einer echten Vinted-Registrierung noch nicht durchgespielt.
+
+## 2026-12-07 - Juna - Browseransicht lädt das Bild nach Eingaben selbst nach
+
+Beim Registrieren in der Cloud-Browseransicht zeigte das Bild nach Tippen oder Klicken oft noch den alten Stand. Man musste jedes Mal „Bild aktualisieren“ drücken. Ursache: Flipbase holte das Bild sofort nach der bestätigten Eingabe, der Cloud-Browser zeichnete die Seite aber erst kurz danach neu.
+
+- **App:** Nach jeder bestätigten Eingabe wird das Bild nach 0,7 und nach 2 Sekunden noch einmal geladen. Beginnt vorher eine neue Eingabe oder ein manuelles Aktualisieren, entfallen die alten Nachladungen.
+- **Prüfungen:** Store-Tests der Browseransicht (69 bestanden, neu: Nachladen nach einer Eingabe und Abbruch durch eine neuere Aktion).
+
+## 2026-12-07 - Juna - Kontosperre beim ersten Nachtabruf sichern und Sync-Fortschrittsmodal in der Kontenübersicht ergänzen
+
+Nach einer nächtlichen Vinted-Kontosperre (`Maike Vintage`, Sperrnachricht um 04:31 Uhr) brachen alle vier folgenden Abrufe (drei geplante Nachtläufe sowie ein manueller Abruf aus der Kontenübersicht) mit `error_code: "messages"` ab. Dadurch lief der Zeitplan in `retry_limit` („Abruf angehalten“), während `account_banned` erst nach dem Lesen der Sperrnachricht übernommen wurde. Zusätzlich öffnete „Synchronisieren“ in der Kontenübersicht bisher kein Fortschrittsmodal, sodass Fehler dort unsichtbar blieben.
+
+- **Worker (`services/marketplace-worker/src/vinted-account-import.ts`):** Ursache war die strikte Unread-Gegenprüfung (`read_by_current_user === false` / `opposite_user`) für ungelesene Gespräche, die bei Vinteds `portal_message`-Sperrnachricht außerhalb des Fehlerfangs abbrach und den gesamten Import inklusive `accountBan: { banned: true }` verwarf. Systemnachrichten (`portal_message`) mit weiterhin ungelesenem Posteingangseintrag und gesperrte Konten brechen den Abruf nicht mehr ab: Bei `isAccountBanned` bleiben `accountBan`, Profil, Postfach und Geldbeutel auch bei gestörter Unread-Gegenprüfung erhalten (weitere ungelesene Chats werden dann in diesem Lauf nicht angefasst).
+- **Kontenübersicht (`vinted-account-grid`):** Beim Klick auf „Synchronisieren“ an einem Cloud-Konto öffnet sich nun dasselbe `<app-marketplace-sync-progress>`-Modal wie im geöffneten Konto, schließt bei fehler- und warnungsfreiem Abschluss nach 1,5 Sekunden automatisch und bleibt bei Fehlern oder Teilwarnungen bis zum Schließen offen.
+- **Prüfungen:** `services/marketplace-worker` (`npm run typecheck`, `npm run build`, `npm test` inklusive 3 neuer Fälle in `vinted-account-import.test.ts`), `vinted-account-grid.component.angular.spec.ts` (29/29 inkl. 2 neuer Fälle für das Sync-Modal) sowie lokaler `npm run preflight`.
+
+## 2026-12-07 - Juna - Neues Vinted-Konto auch direkt im Browser registrieren
+
+Bei einem Registrierungsversuch über die neue Cloud-IP zeigte Vinted „Your session has been blocked … unusual or automated activity“. Je IP einmal die Vinted-Startseite abzurufen (nur gelesen) brachte bei allen vier IPs die volle Seite. Die neue IP läuft aber über das Netz „NTT America“, die funktionierenden über Telekom und 1&1. Um zu prüfen, ob die Sperre an der IP oder am automatischen Ausfüllen liegt, soll man sich auch selbst registrieren können.
+
+- **App:** Der Registrierungsschritt bietet jetzt dieselbe Auswahl wie die Anmeldung: „Daten eingeben“ (bisheriges Formular) oder „Direkt im Browser“. Der Browser-Weg öffnet das Cloud-Fenster mit der IP des Kontos. Die Person registriert sich dort selbst und verbindet das Konto danach wie bei der Anmeldung mit „Anmeldung prüfen & verbinden“.
+- **IPRoyal (nur gelesen):** Für „ISP Dedicated“ in Deutschland lassen sich Städte wählen, lieferbar ist derzeit aber nur Frankfurt. Den Netzbetreiber kann man über die Schnittstelle nicht wählen. Die Kaufauswahl bleibt deshalb unverändert.
+- **Prüfungen:** Angular-Tests der Browser-Anmeldemaske (29 bestanden, neu: Auswahl „Direkt im Browser“ bei der Registrierung).
+
+## 2026-12-07 - Juna - Lesendes MCP-Werkzeug für Vinted-Synchronisations- und Sperrstatus
+
+Über die bestehende MCP-Anbindung ließen sich bisher nur gespeicherte Kontodaten (`read_vinted_entries`), Entwürfe und Inserataufträge abrufen, jedoch weder der Synchronisationszeitplan (`paused_reason`, Fehlerzähler), noch bereichsbezogene Quellenstände oder die letzten Abrufläufe (`stage`, `error_code`, `source_results`). Bei Störungen (z. B. angehaltenen Nachtabrufen nach einer Kontosperre) fehlte dadurch die direkte Diagnose.
+
+- **MCP & SQL:** Neues rein lesendes Werkzeug `read_vinted_sync_status` in `supabase/functions/ai-connection/tools.ts` und `public.ai_connection_call` (`supabase/schemas/580_ai_connections.sql`, Migration `20261207082000_ai_connection_vinted_sync_status.sql`). Liefert für ein ausdrücklich freigegebenes Vinted-Konto den Kontostand inklusive Sperrstatus, den Abrufzeitplan, die Quellenstände je Bereich sowie – nur für Cloud-Berechtigte entsprechend der bestehenden RLS-Grenze – die letzten Abrufläufe (1..50, Standard 20) ohne interne Worker-/Sitzungskennungen oder Betreibergeheimnisse.
+- **Prüfungen:** `node --test supabase/functions/ai-connection/handler.test.ts` (11/11 bestanden, inkl. neuem Test für Nur-lesen-Verhalten, Rollenbegrenzung und `limit`-Validierung), neue pgTAP-Prüfung in `supabase/tests/ai_connections.test.sql` (Kontofreigabe, interne Feldausschlüsse, Betreiber- und Rollengrenzen) sowie lokaler `npm run preflight`. Datenbank-pgTAP und Edge-Deployment-Prüfung laufen regulär in der CI.
+
+## 2026-12-07 - Juna - Vinted-Registrierung und -Anmeldung auch auf englischer Vinted-Seite
+
+Beim ersten echten Registrierungsversuch zeigte der Cloud-Browser Vinted auf Englisch („Sign up with email“). Der Worker suchte den deutschen Knopf „Weiter“, brach vor dem Ausfüllen ab und die App verlangte, den ganzen Versuch neu zu starten.
+
+- **Worker:** Registrierung und Anmeldung finden den Absendeknopf jetzt sprachunabhängig als Absendeknopf des Formulars mit dem jeweiligen Namensfeld. Am 07.12.2026 auf den öffentlichen Seiten `/member/register/email` und `/member/login/email` geprüft (nur gelesen): beide Formulare haben genau einen `type="submit"`-Knopf, die Feldnamen hängen nicht von der Sprache ab.
+- **App:** Scheitert das Ausfüllen, bevor etwas abgeschickt wurde, bleibt das Fenster offen und die Registrierung lässt sich direkt erneut absenden. Nach einem abgeschickten, unbestätigten Versuch bleibt es beim Beenden.
+- **Prüfungen:** Worker-Typen, `npm test` 1033 bestanden, alle 234 Worker-Browserfälle (neu: Registrierung und Anmeldung auf englischer Seite; eine alte Login-Testseite ohne Formular an das echte Vorbild angepasst), Store-Test für den neuen Versuch im selben Fenster.
+
+## 2026-12-07 - Juna - Frisch gekaufte Cloud-IP abwarten statt Fehler melden
+
+Nach einem bestätigten IPRoyal-Kauf meldete die Einrichtung oft „Die Cloud-IP-Verfügbarkeit konnte nicht geprüft werden“; erst ein späterer Versuch übernahm die IP. Ursache: Der Bestandsabgleich verlangte für jede bestätigte Bestellung sofort vollständige Zugangsdaten und eine antwortende IP und brach sonst insgesamt ab.
+
+- **Bestandsabgleich:** Bestätigte Bestellungen ohne ausgelieferte Zugangsdaten und neue IPs, deren Probeabruf noch scheitert, werden übersprungen und beim nächsten Abgleich übernommen. Bereits eingetragene IPs bleiben streng; falsche IP oder falsches Land bleiben Fehler.
+- **Einrichtung:** Fehlt die bezahlte IP nach dem Kauf noch im Bestand, meldet der Worker `purchase_pending`. Die App wartet damit selbstständig weiter; ein zweiter Kauf entsteht nicht, weil die bestehende Bestellung wiederverwendet wird.
+- **Prüfungen:** Neue Worker-Tests für fehlende Zugangsdaten, eine noch nicht antwortende IP, eine verschwundene bestehende IP und das Weiterwarten nach dem Kauf; die drei Ablauf-Tests schlagen auf dem alten Stand fehl.
+
+## 2026-12-06 - Juna - Gesperrte Vinted-Inserate nachgeschärft und Cloud-IP nach Sperre vor Wiederverwendung geschützt
+
+Im Kleiderschrank werden Inserate eines bei Vinted gesperrten Kontos (`account_banned = true`) jetzt in Kachel- und Listenansicht klar als nicht bearbeitbar hervorgehoben:
+
+- **Kleiderschrank-UI:** Konto-Badge und Status-/Sperr-Badge liegen in der Kachelansicht in einem gemeinsamen Flex-Container (`flex flex-wrap items-center gap-1.5`) ohne gegeneinander versetzte Abstände. Kacheln und Tabellenzeilen gesperrter Konten sind abgeblendet (`opacity-60`), nicht mehr anklickbar (`routerLink = null`, `aria-disabled="true"`), tragen den Hinweis „Gehört zu einem gesperrten Konto“ und bieten ausschließlich noch „Als Vorlage verwenden“ („Relisten“ und „Auf Vinted ansehen“ entfallen).
+- **Cloud-IP-Schutz & Kostenhinweis:** `public.marketplace_cloud_ips` führt die neue Spalte `retired_after_ban_at`. Sobald ein Cloud-Konto als gesperrt markiert wird (sowie rückwirkend für bereits gesperrte Cloud-Konten), wird die zugehörige IP vorgemerkt, bleibt für das laufende Konto (Postfach, Geldbeutel, Statusabruf) aber nutzbar. Nach Freigabe durch Wechsel auf Lokal oder Entfernen deaktiviert `marketplace_cloud_setup_update(..., 'cleanup')` die IP; `marketplace_cloud_setup_begin` und `marketplace_cloud_ip_purchase` schließen sie dauerhaft von Neuvergaben aus und blockieren Cloud-Wechsel für gesperrte lokale Konten, sodass die IP bei IPRoyal ohne Verlängerung ausläuft. Kontokarten, Kontoeinstellungen, Arbeitsbereich und der Wechsel-Dialog auf Lokal weisen entsprechend auf laufende Cloud-IP-Kosten und die fehlende Wiederverwendung hin.
+
+Geprüft: `npm run preflight` (Migrationsumfang, SQL-Paket mit 363 Migrationen, `lockfile:check`, `format:check`, `lint`, `typecheck`, `test:audit`, 5 Skriptverträge, Testorchestrierung, 1 Node- und 6 Angular-Testdateien mit 172/172 Tests einschließlich neuer DOM-Prüfungen für Kachel-/Listenansicht und Kontokarte sowie Produktionsbau einschließlich Angular-Vorlagen). Datenbank-pgTAP (`supabase/tests/marketplace-account-ban.test.sql`) und Browserprüfungen stehen regulär bis zur CI aus.
+
+## 2026-12-06 - Juna - Neues Vinted-Konto über die eigene Cloud-IP registrieren
+
+Wer noch kein Vinted-Konto hat oder zum Beispiel das Konto eines Familienmitglieds mitverwalten will, kann es jetzt in Flipbase anlegen. Neben „Konto hinzufügen“ steht „Neues Konto registrieren“ (nur mit Cloud-Einrichtung). Der Dialog prüft und reserviert zuerst wie beim Cloudwechsel eine freie Cloud-IP oder bucht sie im Rahmen der vorhandenen Grenzen nach. Danach gibt die Person Mitgliedsname, E-Mail und Passwort ein und bestätigt selbst Vinted-AGB, Datenschutzhinweise und Mindestalter.
+
+- **Worker:** `submitVintedRegistration` füllt Vinteds eigenes Formular `/member/register/email` genau einmal aus. Die Felder wurden am 06.12.2026 öffentlich ausgelesen, abgeschickt wurde dabei nichts. Der Newsletter bleibt aus. Ohne ausdrückliche AGB-Zustimmung lehnen HTTP-Endpunkt, isolierter Transport und Formularfunktion ab. Angaben werden nicht gespeichert.
+- **Weiterer Ablauf:** Nach dem Absenden bleibt die Browseransicht offen. Mensch-Prüfungen, E-Mail-Bestätigung oder Fehlermeldungen von Vinted erledigt die Person dort selbst. Flipbase verbindet das Konto, sobald Vinted es angemeldet zeigt. Eine automatische Umgehung von Prüfungen gibt es bewusst nicht.
+- **Prüfungen:** Worker-Einheitentests, ein Browsertest gegen eine eigene Nachbildung des Formulars (durchsichtige Kästchen wie bei Vinted), Endpunkt- und Transportprüfungen Angular-Tests für Maske, Store, Dialog und Kontenraster einschließlich axe sowie ein Playwright-Ablauf bei 1440 und 390 px (Knopf, IP-Reservierung, Pflichtprüfung des AGB-Hakens, offene Browseransicht, Verbindung nach Bestätigung).
+- **Offen:** Die erste echte Registrierung ist noch nicht live gemessen. Welche Bestätigung Vinted danach verlangt, ist unbekannt und wird in der Browseransicht bedient.
+
+## 2026-12-06 - Juna - Vinted-Kontosperre beim Abruf erkennen
+
+Beim Abruf von `/api/v2/users/current` werten Cloud-Worker und lokale Erweiterung jetzt das von Vinted gelieferte Feld `is_account_banned` (samt optionalem `account_ban_date`) aus. Bei einem gesperrten Konto überspringt der Abgleich die von Vinted mit HTTP 403 (`code: 10`) abgewiesenen Bereiche Kleiderschrank, Artikeldetails, Bewertungen, Favoriten, Verkaufsbaum und Katalog, hält aber Postfach, Gesprächsverläufe und Geldbeutel weiterhin aktuell. Sobald Vinted `is_account_banned: false` meldet, wird die Sperrmarkierung beim nächsten Abruf automatisch wieder aufgehoben.
+
+In `public.marketplace_connections` speichern die neuen Spalten `account_banned`, `account_banned_at` und `account_ban_until` den Zustand getrennt vom Verbindungsstatus. Schreib- und Automatikpfade (Inserate, Relistings, Preisänderungen, Profilbearbeitung, Nachrichtenversand, Favoritennachrichten und Verhandlungen) werden bei gesetzter Sperre blockiert und wartende Schreibaufträge abgebrochen; Gesprächsabruf, Geldbeutel und Live-Browser bleiben nutzbar. Die Oberfläche kennzeichnet gesperrte Konten mit dem roten Hinweis „Bei Vinted gesperrt“ bzw. „Konto gesperrt“ an Kontokarten, Inseraten (Kachel- und Listenansicht), Flipbase- und Vinted-Entwürfen, Chats (Liste und Gesprächskopf) sowie in der Leseansicht des Inserats. In der Zielkonto-Auswahl beim Erstellen, Bearbeiten von Entwürfen und beim Relisten werden gesperrte Konten als „(Konto gesperrt)“ markiert und fürs Veröffentlichen blockiert; beim Relisten lässt sich ein anderes aktives Zielkonto wählen, um den Artikel als neues Inserat dorthin zu veröffentlichen, ohne das gesperrte Quellkonto anzutasten.
+
+Geprüft: `npm run preflight` (Migrationsumfang, SQL-Paket mit 362 Migrationen, `lockfile:check`, `format:check`, `lint`, `typecheck`, `test:audit`, 13 Skriptverträge, 36 Node-, 1 DOM- und 108 Angular-Testdateien sowie Produktionsbau einschließlich Angular-Vorlagen); zusätzlich `node --test` für Worker-Import/Sync-Runner/Isolation (182/182 bestanden) und `node --experimental-transform-types --test` für `marketplace-local-extension/handler.test.ts` (25/25 bestanden, 1 Deno-Fall übersprungen). Datenbank-pgTAP (`supabase/tests/marketplace-account-ban.test.sql`), Worker-Browserfälle und E2E-Prüfungen stehen regulär bis zur CI aus.
+
+## 2026-12-06 - Juna - End-to-End-Prüfung der Vinted-Inseratformulare und Übergabe abgeschlossen
+
+Beim Bearbeiten und Erstellen von Vinted-Inseraten sowie bei der Übergabe an den Marketplace-Worker wurden Datenverluste und Randfälle in Auswahlfeldern, Kategoriewechseln und Zusatzangaben behoben:
+
+- **Auswahlfelder & Eingaben:** Durchsuchbare Auswahlfelder (`CustomSelect`) behalten in Inseratmasken und Zusatzfeldern ihre bestehende Auswahl während der Suche und beim Abbruch (`Escape`/Außenklick). `AttributePicker` verhindert `Enter`-Submits bei null Treffern, öffnet per `ArrowDown` beim ersten Eintrag, begrenzt den Fokusindex bei kürzeren Trefferlisten und stoppt `Escape`-Bubbling (ebenso `CategoryPicker`). Die Markenauswahl bestätigt bekannte gespeicherte Marken auch während laufender Suchen; in der Bearbeiten-Maske sperrt das Leeren einer Markensuche bei ursprünglich markenlosen Inseraten das Speichern nicht mehr, und Verkaufspreise mit Randleerzeichen werden akzeptiert und vor dem Speichern getrimmt.
+- **Kategoriewechsel (Bearbeiten & Erstellen):** Im Inserateditor bleibt der Ausgangsstand auch nach dem Leeren der Kategorie und bei mehrstufigen Wechseln konsistent, sodass weder alte Kleidergrößen zu Schuhgrößen noch veraltete Marken, Farben oder Zielgruppen (`accessory_department`) in die Zielkategorie übernommen werden. In der Bearbeiten-Maske bleiben automatisch entfallene Größen und Maße auch nach Rückkehr über mehrere Zwischenkategorien erhalten, während bewusst geleerte Pflichtfelder das Speichern sperren. Gespeicherte Zielgruppen werden mit Katalog auch per Kennung aufgelöst; entfallene Zusatzoptionen bleiben als Hinweis sichtbar und werden im Speicherdialog gegen Konflikte geprüft.
+- **Worker-Übergabe & Nachprüfung:** Beim Bearbeiten und Veröffentlichen werden gesuchte Marken und mehrgruppige Größen (`sizeId`) beim Gegenlesen und Nachlesen berücksichtigt, `<input name="isbn">` ohne `id` wird zugelassen, Zusatzangaben (Maße, ISBN, Mehrfach-Extras) werden getrimmt, sauber geleert und nach dem Speichern am Formular bestätigt.
+
+## 2026-12-06 - Juna - Markensuche, Farbpunkte und Fokus in Auswahlfeldern
+
+Beim Bearbeiten öffnet das Markenfeld die zur aktuellen Marke passenden Treffer. Das X leert die Auswahl, hält den Fokus im Feld und öffnet die ungefilterten Vorschläge von Vinted. Farbfelder im Inserat zeigen die Farbe im Menü und bei ausgewählten Werten. Katalogfarbwerte haben Vorrang. Aktive Auswahlfelder erhalten den gelben Flipbase-Rahmen. Der Browsertest deckt die Suche, das Zurücksetzen, die Tastaturauswahl und die gerenderten Farbpunkte in der Bearbeiten-Maske ab.
+
+## 2026-12-06 - Juna - Passende Angaben beim Wechsel der Vinted-Kategorie erhalten
+
+Die Bearbeiten-Maske ordnet die aktuelle Auswahl den erlaubten Werten der neuen Kategorie zu. Eine bekannte Marke bleibt auch dann gewählt, wenn sie erst über die Markensuche verfügbar ist. Gesperrte Werte entfallen. Fehlende Pflichtangaben stehen vor der Auftragsannahme am jeweiligen Feld und sperren das Speichern. Der Worker setzt übernommene Zusatzangaben in der neuen Kategorie erneut, auch wenn sie mit dem früheren Inserat übereinstimmen.
+
+Der nachgestellte Wechsel von „Windbreaker“ auf „Trainingsanzüge“ prüft den Auftrag mit übernommener Marke, Größe, Zustand, Paketgröße, KI-Fotokennzeichnung und geändertem Maß. Eine gesperrte Farbe entfällt. Eine lokale Chromium-Testmaske leert das Maß beim Kategoriewechsel und prüft den tatsächlich gespeicherten Wert. Die Browsertests prüfen auf Smartphone und Desktop, dass die fehlende Größe direkt am Feld steht und das Speichern erst nach Auswahl möglich ist.
+
+## 2026-12-06 - Juna - Fehlgeschlagene Kategorieänderung eines Vinted-Inserats untersucht
+
+Bei einer Kategorieänderung von „Windbreaker“ auf „Trainingsanzüge“ leerte die Bearbeiten-Maske die vorhandenen Merkmale und nahm den unvollständigen Auftrag an. Die lokale Prüfung mit den gespeicherten Angaben und den Auswahlfeldern der Zielkategorie meldete fehlende Marke, Größe, Zustand und Paketgröße. Der produktive Auftrag brach im Schritt „Merkmale wählen“ vor dem Speichern bei Vinted ab. Das Protokoll nennt kein einzelnes auslösendes Feld. Die Aktionsübersicht zeigt für den gespeicherten Fehlercode `provider_failed` nur „Fehlgeschlagen“. Zur Diagnose wurden die Meldung, der Auftrag und das Workerprotokoll gelesen und die Feldprüfung lokal ausgeführt.
+
+## 2026-12-06 - Juna - Kleiderschrank-Liste kompakter
+
+Die Aktionsspalte der Listenansicht ist auf das Drei-Punkte-Menü zugeschnitten (5 statt 12 rem). Jede Zeile hat nur noch zwei Textzeilen: Unter dem Titel stehen Konto, Veröffentlichungsstatus, „Gepusht“, Marke · Größe und Zustand nebeneinander; laufende oder geplante Aktionen ersetzen dort die Artikelangaben. Das Vorschaubild ist dafür kleiner (40 statt 56 px).
+
+Die feste Aktionszelle blieb in gestreiften Zeilen weiß. Sie übernimmt jetzt den Zeilenstreifen als deckende Ebene über der Kartenfarbe und den Hover nur dort, wo ihn auch die Zeile zeigt.
+
+Geprüft: Vitest für Kleiderschrank und Arbeitsbereich; Chromium-Browsertests für Vinted-Inserate, Favoriten, Kontenraster und Arbeitsbereich (84 bestanden) einschließlich neuer Prüfung, dass das Konto in der Liste direkt unter dem Titel steht; Bildschirmfotos und gemessene Zellfarben bei 390 und 1440 px.
+
+## 2026-12-06 - Juna - Kleiderschrank-Aktionen und Zuschnitt-Dialog nachgeschärft
+
+Der gemeinsame Zuschnitt-Dialog hat keine Knöpfe „90° drehen“ und „Anderes Bild wählen“ mehr; der Bestätigungsknopf heißt jetzt „Bild zuschneiden“. Ausschnitte tragen damit immer die Drehung 0. Die Ablagefläche für ein erstes Bild bleibt.
+
+Die Symbolknöpfe unter den Kacheln im Kleiderschrank waren seit dem Handy-Auswahlfenster linksbündig, weil dessen linksbündige Ausrichtung auch für die Symbolleiste galt. Sie gilt jetzt nur noch im Auswahlfenster. In der Listenansicht liegen die Aktionen beschriftet hinter einem Drei-Punkte-Menü je Zeile (gemeinsames Aktionsmenü). Neu ist „Auf Vinted ansehen“: Der Link öffnet `vinted.de/items/<Artikelnummer>` in einem neuen Tab, auch für Mitglieder ohne Verwaltungsrecht; Entwürfe und geplante Relistings haben keinen.
+
+Zum Vinted-Hinweis „gefragt“ gibt es keine offizielle Schwelle; Nutzerberichte deuten auf Nachfrage in der Kategorie statt auf Favoriten des einzelnen Artikels. Ein eigenes Kennzeichen ist deshalb nicht gebaut.
+
+Der eBay-Smoke-Test erwartete nach „Gelesen“ noch die offene Glocke; seit „Alle gelesen“ das Fenster schließt, öffnet er sie zum Leeren neu (dieser Test lief im PR der Glockenänderung nicht mit).
+
+Geprüft: Vitest für Zuschnitt-Dialog, Medieneditor, Bearbeiten-Seite und Kleiderschrank; Chromium-Browsertests für Vinted-Inserate, Favoriten, Entwürfe und den Produkteditor gegen die lokale Supabase (115 bestanden), einschließlich Position des Drei-Punkte-Menüs.
+
+## 2026-12-05 - Juna - Inseratalter, mobile Aktionen und direkte Bearbeiten-Maske
+
+„Alle gelesen“ in der Benachrichtigungsglocke schließt das Fenster jetzt nach erfolgreichem Markieren; bei einem Fehler bleibt es für einen neuen Versuch offen.
+
+Das Altersbadge zeigt bei bekanntem Veröffentlichungszeitpunkt kein „Neu“ mehr. Grundlage bleibt der schon serverseitig gespeicherte Zeitpunkt der bestätigten Veröffentlichung. Angezeigt werden in der ersten Minute Sekunden, danach Minuten, ab einer Stunde nur volle Stunden, ab einem Tag Tage und Stunden („1 T 12 Std.“) und ab sieben Tagen nur noch Tage. Die gemeinsame Uhr tickt nur sekündlich, solange ein Badge Sekunden zeigt. Gerundete Vinted-Angaben und reine Datumswerte bleiben tagesgenau.
+
+Unter 640 px ersetzt ein breiter „Aktionen“-Knopf die Symbolleiste jeder Kachel. Er öffnet ein Auswahlfenster mit allen Aktionen untereinander in voller Breite. Die Listenansicht und breitere Bildschirme behalten die Symbolknöpfe.
+
+Ein Klick auf ein Inserat im Kleiderschrank öffnet direkt die Bearbeiten-Maske; Abbrechen und Speichern führen zurück zum Kleiderschrank beziehungsweise zu den Entwürfen. Der Knopf „Inserat bearbeiten“ entfällt. Die frühere Detailansicht mit Großansicht und eigenem Preisdialog bleibt nur noch als Leseansicht für Konten, die sich hier nicht bearbeiten lassen (lokal ausgeführt oder nicht verbunden).
+
+Ausgewählte Werte in der gemeinsamen Merkmalsauswahl, etwa Farben und Material, nutzen jetzt die eigene Chipfarbe `--fb-field-chip`. Bisher entsprach ihr Hintergrund im Dunkelmodus fast der Kartenfläche, sodass sie im Feld nicht als Chips erkennbar waren. Beschreibungsfelder in Bearbeiten-Maske und Relist-Editor wachsen über den neuen Eingang `autoGrow` des gemeinsamen Textfelds mit ihrem Text und zeigen ihn ohne Scrollen vollständig. Zuschneiden in der Bearbeiten-Maske bestehender Inserate war nie angebunden, weil der Worker beim Bearbeiten nur vorhandene Fotos umordnen oder entfernen konnte.
+
+Die Bearbeiten-Maske kann vorhandene Fotos jetzt zuschneiden. Der Dialog lädt dafür die bei Vinted gespeicherte Fassung über den bestehenden Fotoleser, denn nur auf sie passt der Ausschnitt beim Ersetzen; das Original in Flipbase bleibt unverändert. Übergeben wird je Fotoadresse nur der normierte Ausschnitt (`photos.crops`), keine Bilddatei. Der Cloud-Worker lädt das Vinted-Foto, schneidet es mit demselben Renderer wie beim Veröffentlichen zu, entfernt das alte Foto in der Maske, lädt die Kopie hoch und zieht sie an dieselbe Stelle. Schnitt und Download laufen vor jeder Änderung an der Maske; als bestätigt gilt das Speichern nur, wenn an zugeschnittenen Stellen ein neues Foto mit neuer Kennung steht und alle übrigen Fotos wie gewünscht stehen. Danach liest der Worker den Stand neu, damit der Inseratcache die neuen Fotoadressen statt der alten speichert. Ob die echte Vinted-Bearbeitungsmaske das Dateifeld `photos` und neue Kacheln wie die Testmaske anbietet, ist nicht live gemessen; vor dem ersten Einsatz ist eine echte Abnahme nötig.
+
+Geprüft: Vitest für Altersformat, Uhr, Badge, Glocke, Kleiderschrank, Textfeld und Bearbeiten-Seite; Chromium-Browsertests für Vinted-Inserate, Arbeitsbereich, Favoriten, Entwürfe und Posteingang gegen die lokale Supabase, einschließlich Handybreiten mit Bildschirmfotos des Aktionsfensters.
+
+## 2026-12-05 - Juna - Ungeklärte Vinted-Veröffentlichung direkt am Entwurf klären
+
+Auch wenn ein alter Auftrag aus „Laufende Aktionen“ verschwunden oder ausgeblendet ist, lässt sich ein aktives Inserat direkt an seinem Entwurf zuordnen. Bei einem beendeten ungeklärten Versuch kann der Nutzer nach einem separaten Warnhinweis stattdessen nur den Flipbase-Entwurf löschen. Der Server beendet diesen konkreten Auftrag und löscht den Entwurf in einer Transaktion. Laufende und inzwischen geänderte Aufträge bleiben geschützt. Eine bereits veröffentlichte Vinted-Anzeige bleibt in beiden Fällen unangetastet.
+
+## 2026-12-05 - Juna - Aktives Vinted-Inserat einem alten Auftrag zuordnen
+
+Fehlen bei einer bereits veröffentlichten Cloud-Neuanlage sowohl die Artikelnummer im Auftrag als auch der Uploadbeleg, kann der Auftrag in „Laufende Aktionen“ anhand eines eindeutigen Treffers im eigenen Kleiderschrank ausdrücklich bestätigt werden. Der Server prüft Konto, Zeitpunkt, Artikelmerkmale und Bildanzahl beim Vorschlag und bei der Bestätigung. Unklare oder widersprüchliche Treffer bleiben offen. Die Zuordnung startet weder einen neuen Vinted-Auftrag noch eine Veröffentlichung.
+
+## 2026-12-05 - Juna - Neue Vinted-Inserate nach unklarer Speicherantwort abgleichen
+
+Bricht die Antwort nach dem Abschicken eines neuen Cloud-Inserats ab, kann Vinted es trotzdem veröffentlichen. Flipbase merkt sich jetzt auch bei einer regulären Neuanlage die Kennungen der für diesen Versuch angenommenen Fotos und fordert einen lesenden Kontoabgleich an. Ein vollständiger Abgleich bestätigt den Auftrag nur, wenn auf demselben Konto genau ein neuer aktiver Treffer mit derselben Fotoreihenfolge und passenden gespeicherten Angaben erscheint. Bei zusammengesetzten Größenangaben wie „L / 40 / 12“ zählt, wenn vorhanden, die ausgewählte Größen-ID statt des Anzeigetexts. Der Vorgang speichert kein zweites Inserat. Alte Aufträge ohne Fotobeleg werden nicht geraten oder nachträglich automatisch umgestellt.
+
+## 2026-12-05 - Juna - Ein nicht mehr lesbares Vinted-Gespräch färbt den Abruf nicht mehr rot
+
+Bei einem Vinted-Konto meldeten „Nachrichten laden“ und „Verkäufe abgleichen“ seit dem 21.11. bei fast jedem Abruf einen Fehler. Ursache war ein einziges von 237 Gesprächen: Vinted listet es weiter im Posteingang, beantwortet die Detailabfrage aber dauerhaft mit 404. Flipbase wertete das als unsicheren Abruf und markierte beide Bereiche, obwohl alle anderen Gespräche und Verkäufe gelesen wurden.
+
+Bestätigt die vollständige zweite Posteingangsliste, dass Vinted ein Gespräch weiter führt, dessen Details aber mit 404 oder 410 fehlen, überspringt der Abruf jetzt nur dieses Gespräch. Seine bisherigen Daten bleiben stehen, nichts wird gelöscht, und die feste Diagnose (Bereich, Fehlerart, Status) bleibt im Abrufprotokoll. Andere ungültige Antworten wie Serverfehler oder falsche Antwortformate sowie eine unvollständige Bestätigungsliste melden weiterhin einen Fehler.
+
+Der Chromium-Test unterscheidet den bestätigten 404/410-Fall vom weiterhin fehlerhaften HTTP-Status 422 und von ungültigen Antwortformaten. Er prüft die erhaltene Posteingangszeile und die Diagnose ohne Anbieterinhalte.
+
+## 2026-12-05 - Juna - Reine Worker-Änderungen wählen keine Anwendungstests mehr aus
+
+Die Pflichtprüfung von PR #785 scheiterte mit „Gezielte Testauswahl widerspricht dem Anwendungsumfang“, obwohl alle Tests bestanden. Der E2E-Test für Vinted-Inserate importierte die Payload-Prüfung aus der kompletten Kontoaktionsdatei des Workers und damit über Laufzeitimporte auch Broker-, Abruf- und Browsercode. Jede Änderung daran wählte den UI-Browsertest aus, während die Änderungserkennung die Dateien weiterhin als reine Worker-Dateien einstufte.
+
+Die Payload-Prüfung liegt jetzt in `marketplace-account-action-payload.ts`. Die Liste der von der Anwendung genutzten Worker-Dateien enthält zusätzlich alle Dateien, die Anwendungscode und -tests über Laufzeitimporte erreichen, darunter die schon vorher fehlenden `vinted-listing-form-mapping.ts` und `vinted-listing-photo-variants.ts`. Ein neuer Test wertet das echte Repository aus und belegt, dass keine andere Worker-Datei Anwendungs-, Browser- oder PWA-Tests auswählt; ohne die Listenergänzung schlägt er fehl.
+
+## 2026-12-05 - Juna - Gescheiterter Browserstart hält den Vinted-Worker nicht mehr an
+
+Am 04.12.2026 um 23:51 UTC schlug „Angebot annehmen“ mit `provider_unavailable` fehl. Der Chromium-Container wurde 60 Sekunden lang nicht bereit und endete mit Exitcode 75; an Vinted ging nichts. Danach beendete sich der ganze Marketplace-Worker (`marketplace_runtime_lost`, `run_failed`) und startete erst rund zwei Minuten später neu. In dieser Zeit lief für kein Konto ein Auftrag; eine direkt folgende Chatnachricht wartete 153 Sekunden, das Senden selbst dauerte drei Sekunden.
+
+Die Reservierung war in diesem Fall bereits bestätigt freigegeben. Der Neustart war also nicht nötig. Der Broker kennzeichnet solche Startfehler jetzt eigens. Läufer für Nachrichten, Verhandlungen und Favoriten schließen den Auftrag dann ohne Neustart ab. Beim ersten Fehlschlag bleibt der Auftrag beansprucht; die Datenbank reiht ihn beim nächsten Claim wie bisher selbst wieder ein. Der zweite Fehlschlag wird regulär als fehlgeschlagen gespeichert. Der Zähler lebt nur im Arbeitsspeicher. Ein unsauberer Profilabschluss bleibt ein `CloudBrowserStoppedUncleanlyError`, damit der Abgleich den Zeitplan des Kontos weiter pausiert. Ungeklärte Starts verlangen weiterhin die Wiederherstellung per Neustart.
+
+Der Grund des Hängens war nicht feststellbar, weil Startfehler bewusst ohne Details protokolliert werden. Die Chromium-Sitzung schreibt deshalb ihre zuletzt erreichte Startstufe in eine Datei. Der Container-Starter liest sie vor dem Abbruch und protokolliert nur Werte aus einer festen Liste. Ein unsauberer Abbruch erscheint im Worker-Protokoll als `unclean_stop`.
+
+Geprüft: Typprüfung des Workers und alle Worker-Tests mit Node 24.22.3. Neue Tests decken die einmalige Wiederholung, den weiterhin nötigen Neustart bei ungeklärtem Start, den echten Broker mit unsauberem Start und das Auslesen der Startstufe ab. Die eigentliche Ursache des hängenden Starts ist noch offen; die neue Protokollzeile soll sie beim nächsten Auftreten zeigen.
+
+## 2026-12-04 - Juna - Vinted-Inseratstexte mit Artikelmerkmalen und Hashtags aufbauen
+
+Die Inserate-KI liefert einzelne Textbausteine. Flipbase setzt daraus Marke, Artikelart, Zielgruppe, Farbe und Inseratsgröße zusammen und hängt passende Suchbegriffe an. Unterschiede zwischen Etikett und Passform gehören in die Beschreibung. Der Emoji-Detailblock übernimmt vorhandene Angaben zu Größe, Farbe, Material und Zustand. Am Schluss stehen 20 bis 30 unterschiedliche, artikelbezogene Hashtags. Ein Live-Ranking der Vinted-Suchbegriffe ist nicht angebunden.
+
+Beim Hintergrundwechsel verarbeitet die Serie die Originale nacheinander. Die Wiederholung eines abgelehnten Fotos behält die Titelbildreferenz und die fertigen Ergebnisse. Eine verworfene Zuordnung löst beim erneuten Versuch eine neue Generierung für das betroffene Foto aus.
+
+## 2026-12-04 - Juna - Marketplace-Auslieferung übernimmt grüne PR-Prüfungen
+
+Jede Auslieferung mit Worker-Änderungen brauchte 19 bis 25 Minuten. Davon entfielen rund 15 Minuten auf einen Schritt vor dem Veröffentlichen der Abbilder, der alle 221 nativen Worker-Browsertests und die Erweiterungsprüfung vollständig wiederholte. Das geschah auch dann, wenn der Hauptzweiglauf die PR-Prüfungen für denselben Dateibaum bereits übernommen hatte; bei PR #779 war der ausgelieferte Stand Datei für Datei mit dem geprüften PR-Stand identisch.
+
+Die CI gibt ihren bestehenden Übernahmenachweis jetzt an den Abbild-Publisher weiter. Nur bei einem Push-Aufruf mit diesem Nachweis überspringt der Prüfschritt die Wiederholung und vermerkt das in der Laufzusammenfassung. Manuelle Läufe und Pushes ohne passenden Nachweis prüfen unverändert vollständig. Der Schrittname bleibt erhalten, damit der Veröffentlichungsnachweis für `deploy-existing` gültig bleibt; Abbild-Bau und -Prüfung vor dem Push laufen immer.
+
+Die Workflowtests liefen unter Windows und im Linux-Container (Node 24.22.3); der neue Shelltest belegt, dass mit Nachweis kein Prüfbefehl startet und ohne Nachweis sofort `npm ci` folgt.
+
+## 2026-12-04 - Juna - Vinted-Erstellungsnummer nach dem Speichern übernehmen
+
+Bei Auftrag 97 hatte das Vinted-Formular die neue Artikelnummer vor der Weiterleitung zum eigenen Profil hinterlegt. Flipbase las bisher nur die HTTP-Antwort. Beim Relist berücksichtigt der Worker jetzt auch die frische Formularquittung und prüft das eigene Konto, den gespeicherten Artikel, seine Fotos und den Aktivstatus. Fehlt ein eindeutiger Beleg, zeigt Flipbase während des zugehörigen Kontoabrufs „Veröffentlichung wird geprüft“ an.
+
+## 2026-12-04 - Juna - Vinted-Guthaben auszahlen über Vinteds eigene Seite
+
+Bei einem verbundenen Cloud-Konto mit verfügbarem Guthaben und hinterlegtem Bankkonto steht unter dem Geldbeutel jetzt „Auszahlen“. Der Knopf öffnet dasselbe Vinted-Fenster wie die Anmeldung, springt nach dem Öffnen aber direkt auf `https://www.vinted.de/wallet/payouts/new`. Betrag, Inhaberprüfung und eine mögliche Freigabe in der Vinted-App bestätigt der Nutzer dort selbst; Flipbase schickt keine Auszahlung ab. „Fertig“ schließt die Sitzung und startet einen Kontoabgleich, der den Geldbeutel neu einliest.
+
+Das Ziel ist ein fester Name (`wallet_payout`), keine freie Adresse. Es bleibt im Worker beim verbundenen Dialog und gelangt nicht in den gespeicherten Auftrag; deshalb ist keine Datenbankänderung nötig. Scheitert nur der Seitenwechsel, bleibt die Sitzung auf der Vinted-Startseite nutzbar. Ein älterer Worker ignoriert das Ziel und öffnet die normale Sitzung. Umgesetzt ist damit Stufe 2a aus `docs/implementation/vinted-wallet-balance-plan.md`; die direkte Auszahlung aus Flipbase (2b) und lokale Konten bleiben offen.
+
+## 2026-12-04 - Juna - KI-Verbrauch und Textvorschläge im Relist prüfen
+
+Der öffentliche Einstieg für die Inserate-KI fehlte nach dem Web-Release. Bereits die Browser-Vorabfrage scheiterte mit HTTP 500, bevor die Funktion den Verbrauch lesen oder einen Vorschlag erstellen konnte. Die Betriebsanleitung enthält jetzt die öffentliche Funktionsprüfung für beide KI-Endpunkte.
+
+Beim Schließen des Verbrauchsdialogs starteten zwei Einblendeffekte des darunterliegenden Relist-Editors erneut. Die Einblendung beginnt jetzt beim Einfügen eines Dialogs. Der Browsertest prüft den Rückfokus und den Erhalt eines geänderten Titels bei Touchbedienung und beim Schließen mit Escape.
+
+## 2026-12-04 - Juna - Breite und Länge bei Vinted-Relists erkennen
+
+Das Vinted-Formular für Pullover verwendete neue Feldnamen für Breite und Länge. Selbst leere, freiwillige Maßfelder stoppten den Relist bei der Vorbereitung. Flipbase erkennt beide Namensvarianten für alle Kategorien, liest vorhandene Maße mit und prüft sie vor dem Löschen des Originals sowie beim Bestätigen des neuen Inserats. Der Browsertest bildet den gemeldeten Pullover mit drei Fotos und hinterlegten Hintergründen nach.
+
+Bei der Freigabe fiel ein bestehender Test für den Fehlerschritt beim Profilabruf auf. Eine parallele Anfrage konnte die nach Aufrufreihenfolge vorbereitete Statusantwort verbrauchen. Der Test ordnet die Antworten nun den beiden Sync-Endpunkten zu. Die zusätzliche Anfrage hat den CI-Fehler lokal reproduziert und mit der Korrektur bestanden.
+
+## 2026-12-04 - Juna - KI-Vorschläge und Monatskontingent für Vinted-Inserate
+
+Neue Inserate und Entwürfe erhalten Vorschläge aus bis zu fünf Originalfotos. Beim Relisten kann der vorhandene Text umformuliert werden. Vorschläge werden im Editor geprüft und übernommen. Fehlgeschlagene Serienfotos lassen sich einzeln wiederholen.
+
+Flipbase reserviert vor jedem neuen OpenAI-Aufruf für diese Aktionen persönliche Beta-Credits und erfasst die zurückgemeldeten Tokens, die Anfragekennung und die geschätzten USD-Kosten. Der Editor zeigt Monatsverbrauch und die geschätzten Kosten je Aktion. Die Schritte einer Fotoserie werden zusammengezählt. Frühere Bildaufrufe ohne Verbrauchsdaten bleiben unbeziffert.
+
+## 2026-12-04 - Juna - Vinted-Geldbeutel je Konto anzeigen
+
+Wer mehrere Vinted-Konten pflegt, sieht in der Vinted-Übersicht jetzt je Konto das verfügbare Guthaben und den ausstehenden Betrag, bei mehreren Konten zusätzlich die Summe. Grundlage ist eine Live-Messung am eigenen Konto: Vinteds Geldbeutelseite liest beide Beträge aus `GET /api/v2/wallet/invoices/current`.
+
+Der Cloud-Abgleich liest diesen Stand als letzten Abruf und speichert nur Beträge in Cent, Währung und Bankkontohinweis in der neuen Tabelle `marketplace_wallet_balances`, nie Buchungen oder Bankdaten. Der Geldbeutel ist bewusst kein Abrufbereich: Ein abgelehnter Geldbeutelabruf pausiert keinen Zeitplan und bricht keinen Abgleich ab; der letzte Stand bleibt stehen. Lokale Konten (Erweiterung) und der Auszahlen-Knopf folgen getrennt. Plan, Messbefund und unabhängige Gegenprüfung stehen in `docs/implementation/vinted-wallet-balance-plan.md`.
+
+## 2026-12-04 - Juna - Relist bei verlorener Vinted-Speicherantwort bestätigen
+
+Ein aktives Inserat blieb nach dem Relisten mit „Ergebnis unklar“ im Kleiderschrank. Die Antwort mit der neuen Artikelnummer fehlte. Nach Freigabe wurde die bereits eingelesene Anzeige der ursprünglichen Karte zugeordnet.
+
+Für diesen Fall übermittelt der Cloud-Worker die geordneten Vinted-Kennungen der gerade hochgeladenen Fotos. Ein vollständiger Kontoabruf kann die ursprüngliche Karte mit dem neuen aktiven Inserat zusammenführen, wenn die Bilder und Artikeldaten passen. Zwei passende Anzeigen sperren die automatische Zuordnung auch für spätere Abrufe. Der Abgleich löst ausschließlich einen Leseauftrag aus.
+
+## 2026-12-04 - Juna - Aktionsstatus beim Relisten und Kartenbreite im Kleiderschrank
+
+Beim betroffenen Relist lief die Flipbase-Anmeldung während der Wartezeit ab. Der Browser fragte mit dem alten Token weiter. Der Server konnte das Inserat später einlesen, die Oberfläche legte aber keinen Relist-Auftrag an. Bei einer abgewiesenen Statusabfrage verwendet sie jetzt die erneuerte Sitzung desselben Nutzers und liest denselben Auftrag erneut.
+
+Die Mindestbreite der Karten ab Tabletgröße steigt von 224 auf 248 Pixel. Der Browsertest prüft die sechs Aktionen in einer Zeile und den Artikelrabatt in beiden Einzelkonten sowie in „Alle Konten“.
+
+Die Datenmigration übernimmt frühere Favoriten-, Verhandlungs- und Kaufnachrichtenregeln für den jeweiligen Arbeitsbereich. Bei mehreren aktiven Vorlagen übernimmt sie je Automatisierung die jüngste aktive. Bereits gemeinsam gespeicherte Einstellungen bleiben maßgeblich. Alle dafür freigegebenen Konten verwenden die Regel, auch später hinzugefügte. Im gemeldeten Arbeitsbereich wurde die Favoritenregel über die Oberfläche gespeichert und auf allen drei Konten bestätigt.
+
+Vinted-Benachrichtigungen werden einmal je Arbeitsbereich eingestellt, auch vor dem ersten Konto. Die Kontodialoge bearbeiten dieselbe Auswahl. Bei unterschiedlichen bisherigen Filtern bleibt eine ausgeschaltete Kategorie für alle Konten aus. Beim erneuten Aktivieren beginnt die Erfassung je Konto mit der passenden Zeitgrenze bzw. Favoritenbasis.
+
+## 2026-12-03 - Juna - Responsive Breiten für Kleiderschrank und Feeds
+
+Normal ist etwas breiter, die volle Breite hat mehr Platz am Rand. Die frühere Wahl „Schmal“ fällt auf Normal zurück. Im Kleiderschrank kommen bei ausreichend Platz Spalten statt übergroßer Karten hinzu. Mehrere persönliche Vinted-Feeds ordnen sich in jeder Layoutbreite nebeneinander oder untereinander an. Die Einzelansicht und der separate Widescreen-Modus bleiben verfügbar.
+
+## 2026-12-03 - Juna - Aktionsleiste seitlich öffnen
+
+„Laufende Aktionen“ schiebt sich von rechts ins Fenster. Die rechte Außenkante endet bündig ohne Rundung, links bleibt sie abgerundet. Bei reduzierter Bewegung öffnet die Leiste ohne Schiebeeffekt. Andere Dialoge und Drawer behalten ihr bisheriges Verhalten.
+
+## 2026-12-03 - Juna - Vinted-Feeds prüfen geänderte Artikel erneut
+
+**Anlass:** Im Feed „Fleecejacke TNF“ (Fleecejacken, The North Face, bis 30 €, XXL) fehlte eine rote Fleecejacke (Vinted-Artikel 11076577840, XXL, 28,90 €). Die lesende Prüfung auf dem Server am Abend zeigte einen gesunden Abruf: 6 Stunden, rund 6.000 Zyklen, längste Pause 18 Sekunden, ein einzelner Netzwerkfehler. Der Dienst hatte den Artikel um 21:27 Uhr gesehen, aber nicht in den Feed übernommen. Welche Angabe beim ersten Abruf abwich, war nicht mehr feststellbar. Nebenbefund: Das Sniper-Abbild aus PR #768 wurde nie ausgeliefert, weil der Master-Lauf an einem Verbindungsabbruch zu `ghcr.io` scheiterte; produktiv läuft weiter das Abbild vom 27.11.
+
+**Ursache:** Über einen Artikel wurde nur beim ersten Fund entschieden. Der Dienst schickte nur Artikel, die im vorigen Abruf nicht auf der Seite standen, und speicherte mit `ignoreDuplicates`. Eine unpassende Karte löscht die Bereinigung nach 15 Minuten, danach sperrt `ignore_expired_sniper_listing` die Nummer drei Tage. Änderte der Verkäufer später Preis oder Größe, erreichte der Artikel nie einen Feed.
+
+**Änderung:** Der Dienst merkt sich je Quelle Titel, Preis, Marke, Größe und Zustand aus dem letzten bestätigten Abruf und meldet Abweichungen an die neue Funktion `refresh_changed_sniper_listings`. Sie aktualisiert eine noch gespeicherte Karte oder stellt eine bereits bereinigte aus der gemerkten Kennung wieder her, ergänzt die Quellzuordnung und setzt `first_seen_at` neu. Der Artikel steht dadurch oben im Feed und kommt über das vorhandene Nachladen auch in offene Feeds. Bilder, Verkäuferangaben und der Kaufstatus lösen kein neues Einreihen aus. Gescheiterte Meldungen werden im nächsten Abruf wiederholt. Grenzen: Verglichen wird nur, solange der Artikel auf den abgerufenen Seiten steht (in der Fleecekategorie rund 20 Minuten), und nach einem Dienstneustart erst ab dem zweiten Abruf.
+
+**Prüfung:** Siehe PR.
+
+## 2026-12-03 - Juna - Eindeutige Vinted-Kategorie-IDs beim Katalogabgleich umstellen
+
+Der zentrale Katalog vergleicht vollständige Kategoriepfade vor dem Ersetzen. Eindeutige ID-Wechsel übernehmen Entwürfe, Vorlagen, lokale Inseratdaten und aktive Feed-Quellen; mehrdeutige Wechsel bleiben in der Katalogverwaltung zur Prüfung. Vinteds ursprünglich gelesene ID und bestehende Auftragsaufnahmen bleiben erhalten.
+
+## 2026-12-03 - Juna - Schal-Entwürfe dem Kategoriebaum des Vinted-Kontos zuordnen
+
+Auftrag 92 für Entwurf 57 brach um 13:02 Uhr MEZ vor dem ersten Foto-Upload ab. Der Editor bot „Modeaccessoires > Tücher & Schals“ mit separater Zielgruppe an. Im leeren Verkaufsformular des Zielkontos ließ sich „Damen > Accessoires > Tücher & Schals“ auswählen. Anschließend zeigte Vinted Marke, Zustand, Farbe und Material an.
+
+Der Worker verwendet den gemeinsamen Schal-Eintrag, wenn das Verkaufsformular ihn anbietet. Andernfalls liest er anhand der gespeicherten Zielgruppe den eindeutigen Damen- oder Herrenpfad und verwendet die Kennungen des Formulars für die Vorbereitung und die Kontrolle nach dem Speichern. Der Browsertest deckt beide Pfade mit simuliertem Upload und Rücklesen ab. Gegen den bisherigen Worker brach derselbe Test bei der Kategorieauswahl ab.
+
+## 2026-12-02 - Juna - Sniper-Neustarts behoben, Neustart-Nachladung ergänzt und 5-Mio.-Altersgrenze durch Positionsfilter ersetzt
+
+Die Auswertung der Server- und Kernel-Protokolle von `flipbase-sniper` zeigte 28 Container-Neustarts durch OOM-Kills hochgewachsener Chrome-Renderer (bis 1,14 GB bei 150 Abrufen pro Tab), ständiges CDP-Neuverbinden nach jedem Zyklus (`connectOverCDP`-Timeouts), ein zu enges 2-Sekunden-Aufräumlimit selbst nach erfolgreichen Abrufen sowie anschließende 30-Sekunden-Strafpausen je Quelle. `ChromeVintedBrowser` hält seine CDP-Steuerverbindung jetzt über Zyklen hinweg offen, nutzt 5 Sekunden Aufräumfrist, toleriert einen einzelnen transienten Verbindungsfehler, wechselt Tabs standardmäßig nach 40 statt 150 Abrufen und wirft bei ausstehendem Neustart `BrowserRestartPendingError`, sodass `QueryScheduler` und die Hauptschleife keine 30-Sekunden-Pausen mehr in die Datenbank schreiben; der Watchdog prüft alle 2 statt 15 Sekunden. Gleichzeitig entfällt die starre 5-Mio.-Artikelnummer-Altersgrenze in `scheduler.ts` und `complete_sniper_search_filter_run`: Neu auftauchende Artikel oberhalb des letzten bekannten Eintrags (auch spät veröffentlichte Entwürfe mit älterer ID) werden übernommen, bloße Nachrücker am unteren Seitenende dagegen verworfen. Die zuletzt abgerufenen Artikelnummern einer Quelle werden über `sniper_queries.last_source_external_ids` (Migration `20261202172500_sniper_persistent_checkpoint_and_position_filter.sql`) über Neustarts hinweg gespeichert, sodass nach einem Neustart sofort fehlende Seiten nachgeladen werden.
+
+## 2026-12-02 - Juna - TNF-Feed mit Vintz verglichen und nächtliche Trefferlücke geprüft
+
+Vintz meldete eine Fleecejacke rund 20 Sekunden vor Flipbase und entfernte die Vorschau wieder. Flipbase erfasste den Artikel in Größe M. Für den geprüften XXL-Feed kam im Messfenster kein neuer bestätigter Treffer hinzu. Die frühere Lücke um Mitternacht ließ sich zeitlich eingrenzen. Der [Messbericht zum TNF-Feed](research/2026-12-02-vinted-tnf-feed-comparison.md) enthält die Artikelzuordnung, die Abrufzeiten und die offenen Fragen zur Altersprüfung und zur Vintz-Quelle.
+
+## 2026-12-02 - Juna - „Jetzt veröffentlichen“ meldet fehlende Angaben und Accessoire-Felder zurückholen
+
+**Anlass:** „Jetzt veröffentlichen“ wirkte im Vinted-Inserateditor wirkungslos. Ein angefangener, nie gesicherter Fix vom 16.11.2026 (Arbeitsordner `flipbase-publish-fix`) lag 184 Commits hinter `master`; beide Ursachen bestanden dort weiterhin. Die Änderungen auf den neuen Zweig `juna/vinted-publish-button-feedback` vom aktuellen `origin/master` übernommen. Der alte Ordner bleibt unverändert.
+
+**Ursachen und Änderungen:** Beim normalen Erstellen brach der Knopf bei fehlenden Angaben ohne Meldung ab, sichtbar war nur ein Feldfehler, falls das Feld überhaupt angezeigt wurde. Ist kein Feld sichtbar markiert, erscheint jetzt die erste fehlende Angabe (oder „Wähle eine Vinted-Kategorie aus.“) als Meldung; am Feld sichtbare Fehler werden nicht doppelt angezeigt. Ein gescheitertes Speichern vor dem Auftrag meldet sich ebenfalls. Der neue Kategorie-Korrekturweg von `master` bleibt erhalten. Zweitens hatte der Katalogabgleich vom 14.11.2026 bei 20 Modeaccessoire-Kategorien Zielgruppe, Zustand und Material verloren, ohne Zustand war keine Veröffentlichung möglich. Migration `20261202161629_vinted_accessory_category_fields` ergänzt nur fehlende Felder; `marketplace_save_vinted_listing_category_fields` verwirft künftig eine Antwort ohne Zustand, wenn vollständige Felder vorliegen. Terminplanung: Uhrzeit als Zeitfeld, Termin vorbelegt, Zeitzone folgt dem Gerät; die Auswahl von Zeitzone, Vorkommen bei der Zeitumstellung und Verspätungsregel sowie der Erklärtext entfallen.
+
+**Prüfung:** Neuer Komponententest zuerst gegen den `master`-Stand rot (keine Meldung), danach grün. Der erste PR-Lauf scheiterte im Browserfall „Größerer alter Entwurf“, weil der Fotofehler doppelt erschien; daraufhin erscheint die Meldung nur ohne sichtbar markiertes Feld, mit eigenem Gegentest. Die CI-Browserauswahl (changed-ui, ui, ui-layout) lokal gegen einen ruhenden Entwicklungsserver: 83 Fälle bestanden. Vollständige SQL-Suite auf eigener lokaler Datenbank: 157 Dateien, 6019 Fälle bestanden. Weitere Nachweise im PR.
+
+## 2026-12-02 - Juna - Gespeicherte Fotos beim Zuschneiden am HTTP-Cache vorbei laden
+
+Beim Zuschneiden bereits gespeicherter Fotos (etwa aus Vinted-Entwürfen oder dem Artikelstamm) konnte der Zuschnitt-Dialog mit „Das Bild konnte nicht geladen werden. Bitte wähle eine andere Bilddatei.“ abbrechen: Die Vorschau hatte die signierte Storage-Adresse zuvor über `<img>` ohne `Origin`-Header und damit ohne CORS-Header in den Browser-Cache gelegt, woraufhin `ngx-image-cropper` beim anschließenden `fetch` einen Cache-CORS-Fehler erhielt. `ImageCropperModalComponent` lädt externe `http(s)://`-Bildadressen jetzt vorab mit `credentials: 'omit'` und `cache: 'no-store'` als Datei nach, zeigt währenddessen einen Ladehinweis, bricht veraltete Abrufe sauber ab und behält `sourceUrl`/`sourceFile` unverändert bei, damit bereits gespeicherte Originale nicht unnötig neu hochgeladen werden.
+
+## 2026-12-01 - Juna - Direkte Bildaktionen, kompakte Zieh-Vorschau und zufällige Vinted-Dateinamen
+
+Die Fotogalerie im Editor zeigt beim Überfahren oder Fokussieren eines Bilds direkt oben rechts kompakte Symbole für Zuschneiden, Löschen und Verschieben. Beim Ziehen erscheint jetzt eine kompakte, abgerundete Vorschaukachel mit deutlichem Rahmen und sichtbarer Ziel-Markierung statt einer unbeschnittenen Großkopie. Im Vinted-Bereich (Entwürfe, neues Inserat, Relisting, Vorlage und Inseratbearbeitung) entfällt das separate „Bilddetails“-Fenster. Beim Hochladen zu Vinted erzeugt der Worker für jedes Foto und jeden Vorgang automatisch einen frischen, zufälligen 16-stelligen Ziffern-Dateinamen passend zum Bildformat, sodass keine ursprünglichen Bildnamen übermittelt oder wiederholt werden.
+
+## 2026-12-01 - Juna - Kleiderschrank in „Alle Konten“ sofort aus dem Einstiegscache anzeigen
+
+Der Einstiegscache für „Alle Konten“ (`VintedListFirstPages`) bleibt über Bereichswechsel und Abrufe hinweg erhalten, statt nach 60 Sekunden oder einer neuen Synchronisierungszeit verworfen zu werden, und wird beim Verlassen des Vinted-Bereichs nicht mehr geleert. Bei Abmeldung, Nutzerwechsel, fehlenden Rechten oder Löschungen wird er weiterhin geleert. Zudem lädt der Vinted-Arbeitsbereich den kombinierten Kleiderschrank in „Alle Konten“ bereits im Hintergrund vor (mit Bündelung paralleler Anfragen), sodass der Wechsel in den Kleiderschrank wie beim Einzelkonto ohne „Artikel werden geladen …“ sofort den letzten Stand zeigt.
+
+## 2026-12-01 - Juna - Bildsprung und Flackern im Vinted-Kleiderschrank beheben
+
+In der Ansicht „Alle Konten“ wartet der Kleiderschrank beim ersten Laden wieder auf die Zuordnung der gesicherten Originalfotos, statt vorab kurz die beim Relisting veränderten Vinted-Bilder einzublenden und danach zurückzuwechseln. `VintedListingOriginalPhotoService` behält signierte Originalfoto-Adressen für 45 Minuten stabil, bündelt parallele Anfragen und leert den Cache bei Abmeldung oder Nutzerwechsel, damit Hintergrundabgleiche und Seitenwechsel keine neuen Bildadressen und kein Bildflackern auslösen. Ohne aktive Relisting-Pläne löst der 5-Sekunden-Takt keine unnötigen Plan-Aktualisierungen mehr aus.
+
+## 2026-12-01 - Juna - Glatten Stoff im Relist-Titelbild zuverlässig zuordnen
+
+Beim beigen Nike-Pullover hatte die Modellantwort für den neuen Teppich kaum wiedererkennbare Merkmale in der unteren Hälfte. Die bisherige Prüfung brach deshalb ab, obwohl die Modellantwort den Pullover fast an derselben Stelle zeigte. Mit dem Originalfoto und den beiden echten Modellantworten ließ sich der Abbruch lokal wiederholen.
+
+Wenn sich die Szene präzise ausrichten lässt und die ermittelte Verschiebung am Artikel sehr klein ist, prüft Flipbase die beiden getrennt ermittelten Konturen in engen Suchbereichen. Ein deutlich verschobener Ärmel führt weiterhin zum Abbruch. Die Vorschau verwendet die Pixel des Originalfotos für den Pullover.
+
+## 2026-12-01 - Juna - KI-Hintergründe beim Vinted-Relisting übernehmen
+
+Der Kleiderschrank und das Vinted-Bearbeitungsformular können dasselbe Foto als JPEG und WebP liefern. Beim Relisting mit KI-Hintergrund lädt Flipbase in diesem Fall die zuvor bearbeitete Bildversion, wenn beide Adressen am selben Platz eindeutig zum selben Foto gehören. Vor dem Anlegen des Auftrags vergleicht Flipbase die Bildbytes erneut mit der beim Bearbeiten geprüften Quelle. Andere Fotos und veränderte Bilddateien lösen weiterhin einen Abbruch aus.
+
+## 2026-11-30 - Juna - Änderungen im Vinted-Kleiderschrank für alle Konten anzeigen
+
+Der Vergleich für Ansichten und Favoriten startet mit „Tag“. Flipbase speichert die Auswahl pro Nutzer und Arbeitsbereich im Browser. In „Alle Konten“ lädt der Kleiderschrank die Vergleiche der angezeigten Inserate je Konto. Bereits geladene Zahlen bleiben sichtbar, wenn der Abruf für ein anderes Konto noch läuft oder fehlschlägt.
+
+## 2026-11-30 - Juna - Vinted-Vorlagen direkt im Inserateditor öffnen
+
+„Als Vorlage für neues Inserat verwenden“ öffnet die Seite „Inserat erstellen“ direkt mit den vorhandenen Flipbase-Daten. Das gilt auch für Inserate aus „Alle Konten“. Gespeicherte Fotos erscheinen als Vorschau. Die vollständigen Originaldateien lädt Flipbase beim Speichern oder für die Bildbearbeitung. Der Einstieg fragt den Inhalt des Inserats nicht bei Vinted ab. Im dunklen Schema bleibt der Platzhalter der Kategorieauswahl auch beim Darüberfahren gut lesbar.
+
+## 2026-11-30 - Juna - Vinted-Inserate verwenden den zentralen Kategoriebaum
+
+Die Kategorieauswahl beim Erstellen und Bearbeiten von Vinted-Inseraten liest den zentralen Vinted-Katalog. Der Knopf zum Aktualisieren eines einzelnen Kontos entfällt. Auch beim Nachladen von Artikeldetails und beim Veröffentlichen verwendet der Worker die Kategoriekennungen aus dem zentralen Katalog. Die Prüfung des Zielkontos bleibt Teil des Auftrags.
+
+## 2026-11-30 - Juna - Vinted-Automatisierungen für alle Konten speichern
+
+Favoritennachrichten, Verhandlungen und Kaufnachrichten verwenden Regeln für den gesamten Arbeitsbereich. Aus bisherigen Kontoregeln wird eine Vorlage vorbelegt. Sie wird erst durch „Für alle Konten speichern“ auf weitere Konten übernommen. Lokale und Cloud-Konten brauchen ihre eigene Versandfreigabe. Sobald die Freigabe erteilt ist, übernehmen auch neu verknüpfte Konten die gemeinsamen Regeln. Im Kleiderschrank speichert „Rabatt anpassen“ den Wert beim jeweiligen Inserat, auch in „Alle Konten“.
+
+## 2026-11-30 - Juna - Nur innerhalb der Vinted-Feeds scrollen
+
+Der Seitenrahmen des Vinted-Feeds bleibt auch auf schmalen Bildschirmen in der sichtbaren Fensterhöhe. Verborgene Beschriftungen für Screenreader bleiben innerhalb der scrollbaren Artikelliste, damit sie den äußeren Scrollbereich auch auf Desktop nicht vergrößern. In der Spaltenansicht scrollt jede Artikelliste für sich bis zum letzten Treffer.
+
+## 2026-11-30 - Juna - Einen Hintergrundstil für die Relist-Fotoserie verwenden
+
+Im KI-Hintergrundeditor lassen sich das aktuelle Foto oder alle Fotos des Inserats bearbeiten. Zur Auswahl stehen ein natürlicher Untergrund, Beige, Steinboden, Marmor, Bettwäsche, Teppich und eine eigene Beschreibung. Für eine Serie wird zuerst das Titelbild bearbeitet. Ein bereits übernommenes Titelbild oder eine passende Titelvorschau im geöffneten Dialog kann als Vorlage weiterverwendet werden.
+
+Für jedes weitere Foto erhält OpenAI das jeweilige Original und eine verkleinerte Fassung des bearbeiteten Titelbilds als Hintergrundreferenz. Die Artikelerkennung und der Vergleich mit den Originalpixeln laufen für jede Perspektive separat. Der Cache unterscheidet Szenen mit unterschiedlichen Vorlagen. Nach einem Fehler kann man die offenen Fotos erneut versuchen oder ausdrücklich nur die fertigen Vorschauen übernehmen. Ein abgebrochener Upload lässt sich im selben Dialog fortsetzen. Die Originale bleiben gespeichert.
+
+Die Komponententests prüfen die Wiederverwendung einer Titelvorschau und eines gespeicherten Titelbilds, die Teilübernahme und das Fortsetzen eines Uploads. Der Browsertest verwendet drei unterscheidbare Testbilder und simulierte Modellantworten. Er prüft die Pixel des Artikels, die versendete Titelreferenz und die Zuordnung der gespeicherten Vorschauen. Die natürliche Wirkung des Hintergrunds an echten Aufnahmen ist mit diesen Tests nicht belegt.
+
+Beim Freigeben erreichte der Qualitätsjob zweimal während des Produktionsbaus sein Zeitlimit. Der Test der Browserauswahl berechnete denselben Auswahlplan erneut für jede Teilgruppe. Jetzt verwenden alle Teilgruppen den zugehörigen Gesamtplan. Der Test führt weiterhin jede Teilgruppe einzeln mit Playwright aus und vergleicht die ausgewählten Browserfälle mit der vollständigen Liste.
+
+## 2026-11-30 - Juna - Automatische Zuordnung am Jacken-Titelbild prüfen
+
+Der Relist-Editor brach beim quadratischen Titelbild einer schwarzen Polo-Golf-Jacke mit leerer Markierung und unverändertem Standardhintergrund ab. Beide Modellbilder wurden erfolgreich aus dem Cache geliefert. Die neue Szene stimmte eng mit dem Original überein. Der separate Freisteller zeigte die Jacke vergrößert. Die beiden Wege, diesen Freisteller zum Original auszurichten, wichen bei 7.319 von 22.067 Stichproben um mehr als vier Pixel voneinander ab. Die bisherigen Prüfungen verwarfen dadurch die Vorschau.
+
+Bei einem begrenzten Versatz kann der Editor die Kontur auf Original und neuer Szene getrennt nachzeichnen. Dafür müssen übereinstimmende Bildmerkmale über die Jacke verteilt sein und sich beide Konturen auch an Ärmeln und Saum gegenseitig bestätigen. Helle Details wie der Reißverschlussabschluss werden anhand der Farben in den drei Bildern geprüft.
+
+Die Korrektur erzeugte lokal aus denselben zwei gespeicherten Modellantworten ohne Markierung eine Vorschau im Originalformat. In drei Browsern waren alle 230.277 unabhängig festgelegten Innenpixel der Jacke exakt erhalten. Eine Prüfszene mit verschobener Manschette wurde abgelehnt. Das JAKO-Titelbild, die Schuhsohle und der Pullover ergaben in Chromium dieselben Ausgabedateien wie vor der Korrektur. Die privaten Fotos und Messdaten liegen außerhalb von Git.
+
+## 2026-11-30 - Juna - Kleine Artikeldetails im Schatten beim Hintergrundtausch schützen
+
+Im produktiven JAKO-Titelbild verschwanden zwei rote Fersennocken hinter dem blauen Anhänger. Mit den beiden gespeicherten OpenAI-Antworten ließ sich der Fehler im unveränderten Browser-Worker nachstellen. Freistellung und generierte Szene enthielten die Nocken. Die lokale Konturverfeinerung ordnete sie dem Boden zu, worauf die Retusche beide überdeckte. In zwei vorab am Original festgelegten Prüfbereichen blieb keiner von 44 Nockenpixeln exakt erhalten.
+
+Die Konturprüfung vergleicht kleine Vorsprünge mit beiden ausgerichteten Modellbildern und mit dem Untergrund im Original. Nur wenn die Farben und die Verbindung zum Artikel einen Vorsprung bestätigen, übernimmt sie dessen Originalpixel. Der Browsertest verwendet dunkelgrüne Vorsprünge im Schatten und eine zusätzliche falsche Spitze in der Freistellung. Der freie Zwischenraum und der neue Kontaktschatten bleiben in der Vorschau sichtbar.
+
+Im lokalen Relist-Dialog mit den gespeicherten Antworten des fehlgeschlagenen Live-Tests blieben beide Fersennocken und die drei vorderen Nocken sichtbar. In Chromium, Firefox und WebKit stimmten alle 44 geprüften Fersenpixel exakt mit dem Original überein. Der korrigierte Pullover war pixelidentisch mit der bisherigen Ausgabe. Bei einem älteren Modellversuch zum selben Foto reichte die Erkennung an den vorderen Nocken weiterhin nicht für eine farbgetreue Übernahme. Die privaten Fotos und Vergleichsbilder liegen außerhalb von Git.
+
+## 2026-11-30 - Juna - Veröffentlichung und Liveprüfung des KI-Hintergrundtauschs vorbereiten
+
+Der freigegebene Stand für den automatischen Hintergrundtausch wurde mit der zwischenzeitlich integrierten Beschleunigung von Vinted-Fotoänderungen zusammengeführt. Beide Änderungen betrafen denselben Beginn des Arbeitsprotokolls. Für die Liveprüfung ist eine Vorschau mit dem echten JAKO-Titelbild vorgesehen.
+
+## 2026-11-29 - Juna - Automatischen Hintergrundtausch für Relist-Fotos einbauen
+
+Im Relist-Editor lässt sich aus dem Titelbild oder einem ausgewählten Galeriefoto ohne Pinselmarkierung eine Vorschau erstellen. Die vorhandene OpenAI-Verbindung liefert eine Freistellung und eine neue Umgebung. Die Supabase-Funktion speichert die Antworten getrennt je Arbeitsbereich. Der Browser richtet beide Bilder am Original aus und übernimmt dessen Pixel in der erkannten Artikelfläche. Unplausible Zuordnungen brechen ab. Erst „Übernehmen“ verwendet die Vorschau für das ausgewählte Foto.
+
+Im normalen Relist-Dialog wurden ein Titelbild, eine Schuhsohle und ein Pullover mit den gespeicherten OpenAI-Antworten geprüft. In 18 vorab am Original festgelegten Detailausschnitten waren 24.626 von 24.670 Pixeln exakt gleich. Die kleinen roten Nocken und der Anhänger blieben sichtbar. Am äußersten rechten Pulloverärmel war bei dreifacher Vergrößerung ein kurzer heller Übergang erkennbar. Alle drei Motive lieferten in Chromium, Firefox und WebKit eine Vorschau. Falsch zugeordnete Modellbilder wurden in allen drei Browsern abgelehnt. Die privaten Fotos und Testausgaben liegen außerhalb von Git.
+
+## 2026-11-29 - Juna - Automatische Artikelerkennung mit OpenAI an drei Originalfotos prüfen
+
+Für einen isolierten Bildtest erhielt das konfigurierte Modell `gpt-image-2.5-sunburst` je ein echtes Titelbild, eine Sohlenansicht und ein Pulloverfoto. Pro Original entstanden ein direkter Hintergrundtausch und ein transparenter Freisteller. Beide Anfragen liefen ohne vorgegebene Maske. Die automatische Ausrichtung der Freisteller und die anschließende Übernahme der Originalpixel erfolgten für alle drei Fotos mit demselben lokalen Verfahren. Die Inserate wurden nicht bearbeitet.
+
+Beim direkten Tausch wirkten Steinboden und Schatten plausibel. In 18 vorab ausgewählten Artikelausschnitten änderten sich 24.659 von 24.670 RGB-Pixeln. Mit automatischem Schutz blieben 24.622 von 24.670 Stichprobenpixeln exakt erhalten. Der separate Vergleich mit der früheren Titelbild-Kontur zeigte weiterhin Abweichungen an den Rändern. Am Pullover blieben stellenweise helle Übergänge. Das Ergebnis rechtfertigt eine Vorschau mit Sichtkontrolle, aber keine unbeaufsichtigte Übernahme.
+
+## 2026-11-29 - Juna - Reine Vinted-Fotoänderungen schneller speichern und bestätigen
+
+Der Puma-Auftrag dauerte 69 Sekunden. Davon entfielen 10 Sekunden auf die Warteschlange, 29 Sekunden auf den Worker bis zur Schreibfreigabe und 30 Sekunden auf den Schreibversuch und seine Bestätigung. Die Annahme einer Inseratbearbeitung stößt jetzt direkt einen Warteschlangenabruf an. Fotoaufträge lesen und bearbeiten das Inserat im selben Tab und übernehmen dabei die frisch gelesenen übrigen Angaben.
+
+Die erwartete Fotoreihenfolge des richtigen Inserats kann der Worker direkt aus der Speicherantwort bestätigen, während eine lesende Anfrage noch läuft. Liefert die Antwort keinen Fotobeleg und bleibt die erste lesende Abfrage offen, prüft der Worker die frische Maske. Im synthetischen Vergleich sank die Anzahl der geöffneten Bearbeitungsmasken bei einer Antwort mit geordneten Fotos von drei auf eine. Genau ein Speicherklick übermittelt die Änderung.
+
+## 2026-11-29 - Juna - Vinted-Fotoänderungen direkt nach dem Speichern nachlesen
+
+Die Fotoänderung der Nike-Jacke wurde live nach 2:33 Minuten bestätigt. Nach der ersten offenen Prüfung wartete der Auftrag 60 Sekunden auf die automatische Nachprüfung. Die damalige Vinted-Antwort ist im Protokoll nicht enthalten. Im Browsertest reproduzieren eine erfolgreiche Antwort ohne Artikeldaten, ein veralteter Lesestand und die erneute Navigation im ursprünglichen Tab das unklare Ergebnis.
+
+Der Worker erkennt jetzt auch eine erfolgreiche Speicherantwort ohne Artikeldaten. Bleibt die kurze Inseratabfrage beim alten Stand, vergleicht er die gespeicherten Angaben und die Fotoreihenfolge noch im selben Auftrag in einem neuen Tab. Die Browserprüfung belegt genau einen Schreibaufruf und bestätigt die Änderung erst anhand des gelesenen Stands.
+
+## 2026-11-29 - Juna - Vinted-Fotoänderungen am einzelnen Inserat bestätigen
+
+Die automatische Einzelprüfung des EA7-Auftrags bestätigte die Fotoänderung um 14:20:56 Uhr. Während des Wartens zeigte die Aktionsübersicht bereits ein unklares Ergebnis. Flipbase zeigt eine geplante oder aktive Nachprüfung jetzt als laufende Aktion. Der Worker wertet auch im vollständigen Bearbeitungsablauf Vinteds bestätigte Fotoreihenfolge aus der Speicherantwort aus. Nach der Bestätigung liest die Ansicht nur die gespeicherte Zeile des betroffenen Inserats neu, auch in der Ansicht „Alle Konten“.
+
+## 2026-11-29 - Juna - Vinted-Inserate aus dem Kleiderschrank bearbeiten
+
+Der Editor öffnet sich auch bei einem parallel aktualisierten Kleiderschrank. Der Zurück-Pfeil führt bei diesem Einstieg wieder zum Kleiderschrank. Der lesende Live-Abgleich des EA7-Auftrags zeigte dieselben 13 Bilder in derselben Reihenfolge, mit JPEG-Dateinamen im Kleiderschrank und numerischen WebP-Dateinamen bei Vinted. Der Worker ordnet diese beiden Bildadressen über den eindeutigen Vinted-Bildordner zu und erkennt geänderte Reihenfolgen, Bilder und mehrdeutige Zuordnungen weiterhin.
+
+## 2026-11-29 - Juna - KI-Hintergründe mit den Korrekturen zur Inseratbearbeitung zusammenführen
+
+Die gemeinsame Fassung erhält die Vinted-Fotozuordnung über wechselnde CDN-Adressen. Auch bei einem akzeptierten KI-Hintergrund folgt die Kennzeichnung der ausdrücklichen Auswahl für das aktuelle Relist-Inserat. Das Bearbeiten eines bestehenden Inserats behält seine bisherige Kennzeichnung.
+
+## 2026-11-29 - Juna - Natürliche Kanten und Fotokontrolle beim Relisten prüfen
+
+An weichen Konturen wurde der alte Untergrund ein zweites Mal eingemischt. Flipbase ersetzt jetzt seinen lokal messbaren Farbanteil, erhält die deckenden Artikelpixel und verarbeitet größere Fotos in Streifen. Schatten auf dem freien Untergrund bleiben aus dem KI-Vorschlag erhalten. Der OpenAI-Auftrag fordert zur Aufnahme passende Beleuchtung, Schärfe und Körnung in hoher Qualität. Änderungen am Auftrag wirken auch bei bereits zwischengespeicherten Fotos.
+
+Der Editor erlaubt die Korrektur am dreifach vergrößerten Bild sowie den Vergleich mit demselben Originalausschnitt. Eine automatische Maske mit unpassendem Seitenverhältnis führt zur manuellen Markierung. Für bestätigte Ausgaben setzt die Veröffentlichung die KI-Fotokennzeichnung. Die bisherigen Zuschnitt- und Filteraktionen sind nur bei passenden Fotos bedienbar.
+
+Die Prüfung mit einem [fotografierten Paar Schuhe von Tiia Monto, CC BY-SA 4.0](https://commons.wikimedia.org/wiki/File:Merrell_Vapor_Glove_3_shoes.png), vergleicht das Ergebnis mit der veröffentlichten Freistellung. Bei 6.560 teilweise gedeckten Randpixeln sank die mittlere absolute Farbabweichung auf dunklem Grund von 12,24 auf 0,64 und auf fotografiertem Holz von 12,24 auf 1,67 je Kanal (Skala 0 bis 255). Alle 318.292 deckend markierten Pixel blieben in der PNG-Vorschau identisch.
+
+Bei [vier Schuhen auf einer Terrasse, WXchaser, CC BY 1.0](https://commons.wikimedia.org/wiki/File:Old_shoes_in_the_fall.jpg), erzeugte die lokale BiRefNet-Variante eine brauchbare Maske ohne Pinselkorrekturen. In der Vorschau mit neuem Holzboden blieben alle 50.740 deckend markierten Pixel identisch. An einem [ausgefransten Schuh von Carlos Valenzuela, CC BY-SA 4.0](https://commons.wikimedia.org/wiki/File:OldShoe201707.jpg), erhielt die Erkennung das freie Schnürsenkelende und glättete einzelne feine Fasern. Beide KI-Hintergründe wurden separat mit ImageGen erstellt und durch den tatsächlichen Flipbase-Bilddienst verarbeitet. Der produktive Fotoendpunkt meldet weiterhin einen Startfehler (HTTP 500). Die Kombination aus gehosteter Erkennung und produktivem OpenAI-Zugang muss nach dem Rollout geprüft werden.
+
+## 2026-11-29 - Juna - Vinted-Relistfotos mit KI-Hintergrund bearbeiten
+
+**Befund:** Der produktive Endpunkt für Vordergrundmasken meldet beim Start einen fehlenden Einstiegspunkt. Die bisherige Funktion bindet BiRefNet ein und beruhigt den vorhandenen Untergrund. Die isolierte Browserübergabe transportierte zudem nur das Original und ließ die angeforderte Maske zurück.
+
+**Umsetzung:** Im Relist-Editor lässt sich jedes ausgewählte Foto einzeln bearbeiten und vor der Übernahme mit dem Original vergleichen. Die erkennbare Artikelfläche kann automatisch markiert und mit dem Pinsel korrigiert werden. OpenAI bearbeitet das Umfeld über die vorhandene serverseitige Schlüsselanbindung. Flipbase setzt den markierten Vordergrund aus dem Original wieder in denselben Bildausschnitt ein. Das bestätigte Ergebnis bleibt eine getrennte private Datei und wird bei der Veröffentlichung ohne die bisherigen Zuschnitt- und Farbeinstellungen des betroffenen Fotos übergeben. Spätere Relists beginnen wieder mit den gespeicherten Originalen. Das Kontingent von 24 Erstellungen pro Stunde und 48 pro Tag je Arbeitsbereich erlaubt einen Fotosatz mit bis zu 20 Bildern und Wiederholungen.
+
+**Prüfung:** Chromium prüft Titel- und Detailfoto, Vorschauvergleich, Bildausschnitt, exakte markierte Originalpixel, Rückfokus und Übernahme auf 320, 390, 834 und 1440 Pixeln mit Maus und Touch, hell und dunkel sowie AXE. Die OpenAI-Antworten sind Testdaten. Marketplace-CI-Vertrag, Worker-Bau, 28 native Browserfälle und 36 pgTAP-Prüfungen nach isoliertem Migrationslauf sind erfolgreich. Der zusätzliche unselektierte Deno-Gesamtlauf benötigt für einen bereits bestehenden Angular-Fixture-Import `--sloppy-imports`.
+
+**Arbeitsstand und offene Prüfung:** Eigener Zweig in getrennter Arbeitskopie, einschließlich der zwischenzeitlich in `origin/master` übernommenen Fotokorrektur aus PR #743. Die neue Edge Function startet im isolierten Testcontainer. Für eine Beurteilung der echten Hintergrundqualität fehlen der Aufruf mit dem produktiven OpenAI-Zugang und der anschließende Bildvergleich. Der [Rollout](../deploy/README.md) enthält den eigenen Schritt für die Edge Function. Akzeptierte Ausgaben können nach Abbruch eines Relists ungenutzt im privaten Speicher liegen bleiben.
+
+## 2026-11-29 - Juna - Vinted-Fotos über verschiedene Bildadressen zuordnen
+
+Beim Abgleich vor einer Fotoänderung erkennt der Worker dasselbe Bild anhand der Vinted-Bildkennung in Kleiderschrank und Bearbeitungsformular. Tatsächlich ausgetauschte oder umsortierte Bilder lösen weiter einen Konflikt vor dem Speichern aus. Das Ergebnis lässt sich nach dem Speichern auch bei neuen Bildadressen eindeutig prüfen.
+
+## 2026-11-29 - Juna - Gespeicherte Vinted-Formulare bei der Auftragsannahme lesen
+
+Flipbase übermittelt bei der Bearbeitung bestehender Vinted-Inserate keine KI-Kennzeichnung. Der Worker entfernt das Feld auch aus Anfragen bereits geöffneter Formulare. Neue Inserate, Kopien und Relists starten mit einer leeren KI-Checkbox. Die Kennzeichnung wird beim Einstellen nur nach der ausdrücklichen Auswahl für dieses Inserat gesetzt. Der Browsertest prüft die tatsächlich gesendete Anfrage mit derselben Prüfung wie der Worker.
+
+## 2026-11-29 - Juna - Fotos bestehender Vinted-Inserate speichern
+
+Der Speicherdienst akzeptiert die Kategorieangabe des Formulars und nimmt Fotoänderungen als laufende Aktion an. Eine Ablehnung vor Auftragsbeginn erhält eine eigene Meldung. Nach Bestätigung durch Vinted zeigt Flipbase die aktuelle Bilderliste und behält die gesicherten Originale für spätere Relists.
+
+## 2026-11-27 - Juna - Vinted-Feed: Start ungültiger Quellen, Live-Filter-Limit, Viewport-Sperre und Pausenansicht korrigieren
+
+**Befund aus Live-Prüfung:**
+
+1. Pausierte Kategoriequellen mit altem `run_state = 'invalid'` (z. B. Kategorie `5555` / Burberry) scheiterten beim Start über `set_sniper_watchlist_active` mit `55000` („Dieser Suchfilter benötigt den aktualisierten Abrufdienst.“), weil `ensure_sniper_feed_sources` `run_state = 'ready'` in einem zweiten separaten `UPDATE` setzte, das vom Trigger `stamp_sniper_filter_revision` abgewiesen wurde.
+2. Live-Filter (wie Größe `XXL` auf einem breiten Herrenkleidung-Feed) wirkten nur clientseitig auf den 100 ungefilterten neuesten Artikeln, weil `sniper_feed_search` vor der Filterung auf 100 kappte und das Frontend die Live-Filter nicht an den Server schickte.
+3. Im Widescreen-Spaltenmodus erlaubte die feste `calc`-Höhe weiterhin äußeres Seiten-Scrollen, und der Zustand „Feed pausiert“ stand linksbündig ohne Symbol.
+
+**Änderungen:**
+
+- **Quellen-Reaktivierung (`403_sniper_personal_feeds.sql`, Migration `20261127151500_vinted_feed_live_filter_and_source_recovery.sql`):** `ensure_sniper_feed_sources` setzt `run_state = 'ready'` zusammen mit der Aktivierung bzw. geschützt über `flipbase.sniper_run` zurück; bestehende fälschlich auf `invalid` stehende Kategoriequellen (auch pausierte) werden per Migration freigegeben.
+- **Serverseitige Live-Filter bis 100 Treffer (`403_sniper_personal_feeds.sql`, `deal-monitor.model.ts`, `deal-monitor.service.ts`, `deal-feed-state.ts`, `deal-feed-search.component.ts`):** `sniper_feed_search` wendet Live-Filter (inkl. Suche auf Titel und Marke sowie Größen und Preis) vor `limit p_limit` an; das Frontend übergibt aktive Live-Filter an den Server und aktualisiert Treffer ohne Zwischenleeren.
+- **Viewport-Sperre & Pausenansicht (`page-layout.service.ts`, `shell.component`, `deal-monitor.component`):** Die Vinted-Feed-Seite füllt auf Desktop über `viewportLocked` exakt die Browser-Höhe ohne äußeres Seiten-Scrollen, sodass nur die einzelnen Feeds scrollen. Pausierte Feeds werden mittig mit einem kreisförmigen Pausensymbol dargestellt.
+
+## 2026-11-27 - Juna - Vinted-Feed stabilisieren, parallel abrufen und pauschale Hauptquellen entfernen
+
+**Befund aus den Produktions-Logs (72 h, rein lesend):** 69.482 abgerufene Katalogseiten und 880.007 Funde ohne eine einzige 403-, 429- oder Challenge-Ablehnung, aber 59 Container-Neustarts (`browserContext.newPage: Target crashed` bei `shm_size: 128m`) sowie 446× `network_error` („Browserabruf fehlgeschlagen.“) mit je 30 s Cooldown und anschließendem Tab-Wechsel.
+
+**Änderungen:**
+
+- **Sniper-Stabilität & parallele Tabs (`deploy/docker-compose.sniper.yml`, `services/sniper`):** `shm_size` auf `512m` und `pids_limit` auf `512` angehoben; vor einem Tab-Wechsel entlastet der Browser den alten Tab über `about:blank`. Ein kurzzeitiger In-Page-`fetch()`-Transportfehler fällt einmalig direkt auf den geschützten Dokumentabruf zurück statt sofort 30 s Pause und Tab-Wechsel auszulösen; der Erstfehler-Cooldown für `network_error` liegt bei 5 s (403/429 unverändert). Neue konfigurierbare Option `SNIPER_BROWSER_CONCURRENCY` (Standard `2`, Bereich `1..4`) führt unabhängige Quellen parallel über eigene Chrome-Tabs aus, bei gemeinsamem Start-Abstand und Anfragebudget. `cycle`-Protokolle enthalten jetzt `durationMs`.
+- **Hauptquellen entfernen & Pflichtfilter (Option A) (`403_sniper_personal_feeds.sql`, `108_sniper_search_filters.sql`, Migration `20261127123000_vinted_feed_require_category_or_brand.sql`, `personal-feed-editor`, `query.store.ts`):** Jeder persönliche Feed verlangt mindestens eine konkrete Unterkategorie oder eine Marke. Die pauschalen Hauptquellen Damen (`1904`) und Herren (`5`) entfallen; bestehende Hauptquellen werden per Migration deaktiviert. Die manuelle Zugriffsprüfung nutzt als Rückfall die zuletzt abgerufene Feed-Quelle. Zudem prüft `complete_sniper_search_filter_run` nun gegen den zentralen Katalog `vinted_listing_categories` (behob den `invalid_category`-Stopp neuerer Kategorien wie `5555`) und reaktiviert betroffene Quellen.
+- **100-Artikel-Grenze pro Feed statt pauschalem 10-Minuten-Ausblenden (`403_sniper_personal_feeds.sql`, `deal-monitor.model.ts`):** Jeder aktive Feed behält seine bis zu 100 neuesten Treffer (bis 3 Tage alt) unabhängig von der Geschwindigkeit anderer Feeds; `sniper_purge_expired_listings` bereinigt irrelevante Karten weiter nach 15 Minuten, schützt aber die Top-100-Treffer jedes aktiven Feeds.
+- **Feed-Oberfläche beruhigt (`deal-monitor`, `deal-feed-search`, `deal-card`):** Doppelte grüne Statuspunkte im Spaltenkopf und vor „Live“ entfernt; pausierte Feeds bleiben in der Nebeneinander-Ansicht stabil als Spalte stehen; jede Feed-Spalte scrollt unabhängig in sich selbst; Artikel unter 1 Minute zeigen ein grünes Frische-Badge (`success`), ab 1 Minute grau (`neutral`); Feed-Erstellung/-Bearbeitung öffnet als Drawer von rechts; Live-Filter (Suche, Größen, Min-/Max-Preis) werden pro Arbeitsbereich und Feed im Browserspeicher behalten, damit sie beim Seiten- oder Feedwechsel nicht zurückgesetzt werden.
+- **Messberichte gesichert:** `docs/research/2026-11-22-vinted-release-timing-live-check.md` und `docs/research/2026-11-23-vinted-feed-capacity-and-proxies.md` ins Repository übernommen.
+
+**Prüfung:** `npm run preflight` (Format, Lint, Typen, Suite-Audit, Skriptverträge, betroffene Node- und Angular-Tests sowie Anwendungsbau mit Vorlagen) und Sniper-Tests/Build lokal grün; PR #741 durchläuft die vollständigen GitHub-CI-Pflichtprüfungen.
+
+## 2026-11-26 - Juna - Vinted-Vorschaubilder und Listenstart verbessern
+
+Kleine Produktbilder in der Vinted-Übersicht füllen ihren Rahmen. Postfach und Kleiderschrank können gerade gelesene Einstiegsseiten in „Alle Konten“ sofort anzeigen und gleichen sie im Hintergrund ab. Ein neuer Kleiderschrank zeigt gespeicherte Inserate, während die Originalfotos nachgeladen werden. Beim Einzelkonto laufen die Foto- und Verkaufsabfragen des ersten Abrufs parallel.
+
+## 2026-11-26 - Juna - Gemeinsame Vinted-Übersicht an die Einzelkontoansicht angleichen
+
+Die Vinted-Übersicht verwendet für beide Kontoansichten dieselben Kennzahlen und Vorschauen. „Alle Konten“ zeigt die gespeicherten Profile mit Bewertung und Kontozahlen. Vorschauen für Inserate, Gespräche und Verkäufe zeigen das zugehörige Konto und öffnen den passenden Eintrag.
+
+## 2026-11-25 - Juna - Vinted-Konten, Entwürfe und laufende Aktionen
+
+Die Vinted-Kontoauswahl bietet eine gemeinsame Ansicht mit erkennbarer Kontozuordnung. Benachrichtigungen lassen sich in den Vinted-Einstellungen je Konto verwalten. Die allgemeinen Menüpunkte bleiben auch in den Marktplätzen erreichbar.
+
+Laufende Aktionen zeigen den nächsten Termin oben. Entwürfe und Kleiderschrank verwenden dieselbe mittige Statusanzeige. In der letzten Relist-Minute zählt sie Sekunden herunter. Der Entwurfseditor kennzeichnet Pflichtfelder und zeigt korrigierbare Veröffentlichungsfehler direkt am Formular. Neue, bestätigte Inserate lösen für ihr Vinted-Konto einen automatischen Leseabgleich aus.
+
+## 2026-11-25 - Juna - Artikel aus dem Vinted-Chat öffnen
+
+Wartende und bestätigte Nachrichten zeigen dieselbe kurze Uhrzeit. Der Artikelkopf führt bei eindeutiger Zuordnung zum aktiven Inserat oder zum zugehörigen Verkauf. Ein älterer verlinkter Verkauf lässt sich gezielt öffnen.
+
+## 2026-11-24 - Juna - Gemeinsame Felder für Vinted-Feed-Filter verwenden
+
+Die Live-Suche und beide Preisfilter verwenden die gemeinsamen Formularbausteine. Titel- und Markensuche, Preisgrenzen und das Zurücksetzen greifen weiterhin direkt auf die geöffneten Feed-Karten zu.
+
+## 2026-11-24 - Juna - Versandstatus von Vinted-Bildern korrigieren
+
+Cloud und Browser-Erweiterung bestätigen Bildnachrichten anhand der Vinted-Antwort auf den konkreten Versand. Flipbase lädt danach den geöffneten Verlauf bei Bedarf nach und zeigt bestätigte Bilder nur einmal. Reine Bildnachrichten zeigen keinen Ersatztitel. Ältere unklare Bildversandeinträge lassen sich nach Sichtprüfung im jeweiligen Browser ausblenden.
+
+## 2026-11-24 - Juna - Einheitlicher Vinted-Kategoriebaum und dynamisches Feed-Spalten-Grid
+
+**Anlass:** Die Anwendung pflegte bisher zwei getrennte Vinted-Kategorie-Stellen (einen öffentlichen Startseiten-Abruf im Sniper unter _Systemzustand → Vinted-Quellen_ sowie den zentralen _Vinted-Katalog_ für Inserate). Außerdem zeigten im Widescreen-Modus nebeneinander laufende Feeds maximal zwei Artikelkarten je Zeile statt mindestens drei Kacheln und wuchsen bei größeren Fenstern nicht mit. Zudem fehlte im Feed ein sichtbarer Hinweis, wenn sich eine gespeicherte Vinted-Kategorie nach einer Katalog-Aktualisierung geändert hat.
+
+**Änderung:**
+
+- **Einheitlicher Vinted-Kategoriebaum (`VintedCategoryService`, `403_sniper_personal_feeds.sql`, Migration `20261124192000_sniper_feeds_use_vinted_listing_categories.sql`, `services/sniper/src/index.ts`):**
+  - Persönliche Vinted-Feeds, `VintedCategoryService` sowie `sniper_feed_search`, `save_sniper_watchlist`, `set_sniper_watchlist_active` und `sniper_feed_capacity` lesen ausschließlich aus dem zentralen `vinted_listing_categories`-Baum.
+  - Der Sniper ruft die Vinted-Startseite nicht mehr gesondert für einen zweiten Kategoriebaum ab.
+  - In _Administration → Systemzustand → Vinted-Quellen_ entfällt der doppelte „Kategorien / Neu einlesen“-Bereich zugunsten eines direkten Verweises auf die einzige zentrale Seite _Administration → Vinted-Katalog_.
+  - Feeds, deren gespeicherte Kategorie-ID im aktualisierten Katalog nicht mehr existiert, erhalten in Tab, Kopfleiste und Banner einen klaren Prüfhinweis („Kategorie prüfen“) mit direktem Knopf zum Bearbeiten.
+- **Dynamisches Karten-Grid in Widescreen-Spalten (`deal-feed-search`, `deal-monitor`):**
+  - Feed-Spalten erhalten `@container` und zeigen nun mindestens drei Kacheln pro Zeile (`grid-cols-3`) sowie bei wachsender Breite automatisch mehr Kacheln (`repeat(auto-fill, minmax(13.5rem, 1fr))`), sodass die Kartengröße stabil bleibt.
+
+**Prüfung:** siehe PR.
+
+## 2026-11-24 - Juna - Verkaufsentwürfe für Vinted und eBay zusammenführen
+
+Vinted-Entwürfe öffnen die gespeicherte Anzeige in Flipbase. Ausgewählte Bestandsartikel sind farblich hervorgehoben. Die Verkaufsliste zeigt vorhandene Artikelbilder auf Desktop und Mobilgeräten.
+
+eBay-Entwürfe stehen in derselben Tabelle wie Vinted-Entwürfe und öffnen die Verkaufserfassung mit den übernommenen Bestelldaten. Belegte Gebühren werden unter „Zusätzliche Kosten“ vorausgefüllt und einmal berechnet. Fehlende tatsächliche Kosten bleiben offen.
+
+## 2026-11-24 - Juna - Vinted-Quelle in Verkaufsentwürfen anzeigen
+
+Die Entwurfstabelle verwendet „Beschreibung“ als Spaltenname und verzichtet auf eine eigene Suche. Die Bestandszuordnung kennzeichnet Pflichtangaben mit einem Stern. Einzelne verfügbare Bestandsartikel lassen sich direkt in der Artikelliste auswählen.
+
+Über den Verkaufspositionen bleibt der ursprüngliche Vinted-Titel sichtbar. Bei einer eindeutig zuordenbaren Artikelkennung aus dem Import führt ein Link zur Originalanzeige.
+
+## 2026-11-24 - Juna - Artikelrabatte für Vinted-Favoritennachrichten
+
+Der Textbaustein `{discountPercent}` setzt den wirksamen Rabatt in Standard- und Regeltexte ein. Beim Anlegen, Bearbeiten und im Kleiderschrank lässt sich für aktivierte Favoritennachrichten ein Rabatt pro Inserat festlegen, ausgehend vom aktuellen Formularpreis oder dem zuletzt übernommenen Vinted-Preis. Ein leeres Feld verwendet den Kontostandard.
+
+Die Migration bewahrt den Rabatt vom Entwurf bis zum veröffentlichten Inserat. Cloud und Browser-Erweiterung verwenden dieselbe Rabattberechnung. Ändert sich nach der Nachricht der Preis, wird ein auf dem bisherigen Preis beruhendes festes Euro-Angebot ausgelassen.
+
+Geprüft mit neun Chromium-Fällen auf lokalen Testdaten und 469 pgTAP-Prüfungen für Versand, Veröffentlichung und Relisting nach Einspielen der Migration in eine isolierte Datenbank. Nach dem Abgleich mit dem Hauptzweig bestand der lokale Vorabcheck einschließlich aller 237 ausgewählten Angular-Testdateien und des Produktionsbaus.
+
+## 2026-11-24 - Juna - Einkaufszuordnung und Tabelle für Verkaufsentwürfe
+
+Die Einkaufszuordnung steht in einer eigenen Box unter der Verkaufsübersicht. Ohne Shop ist ein Einkauf optional und die Kennzahl erscheint ab der Verknüpfung. Mit Shop zeigt der Vinted-Entwurf den fehlenden Einkauf direkt an und die Box kennzeichnet den Bestandsartikel als Pflichtfeld. Die Entwürfe haben eine eigene Tabelle mit Abstand zur Verkaufstabelle.
+
+## 2026-11-24 - Juna - Artikelzuordnung im Vinted-Verkaufsentwurf
+
+Die Aktion zum Verknüpfen eines Bestandsartikels steht bei den Einkaufskosten. Fehlt die Zuordnung beim Buchen, erscheint der Hinweis direkt bei der Aktion und der Fokus springt dorthin. Bei mehreren Positionen zeigt jede Aktion den zugehörigen Artikelnamen. Die bestehende Bestandsprüfung beim Buchen bleibt erhalten.
+
+108 ausgewählte Angular-Fälle prüfen unter anderem die Verknüpfung, den Fokus bei fehlender Zuordnung und die Buchung ohne Shop. Format, Lint der geänderten Dateien und Produktionsbau wurden geprüft. Die Browserfälle für den Vinted-Abschluss sind registriert.
+
+## 2026-11-23 - Juna - 5-Sekunden-Takt, Sofort-Start, Live-Filter und aufgeräumte Feed-Oberfläche
+
+**Anlass:** Nach dem Umbau auf persönliche Feeds hingen Unterkategorien und Markenquellen noch am 90-Sekunden-Standardtakt aus PR #726 und zeigten beim Start erst nach einem stillen Einleselauf und 90 Sekunden Wartezeit einen Schwung Artikel an. Zudem war die neue Feed-Oberfläche unübersichtlich (Select-Box ohne gemerkte Auswahl, übergroßer Start-/Stopp-Button, nicht zentriertes Lösch-Icon, Leerabstände und doppeltes „Abbrechen“ im Editor-Modal, überflüssige Funktionen „Langsamer Modus“ und „Artikel teilen“, keine Live-Filterung im laufenden Feed).
+
+**Änderung:**
+
+- **5-Sekunden-Takt & Sofort-Start (`403_sniper_personal_feeds.sql`, Migration `20261123235200_vinted_feed_fast_polling_and_instant_start.sql`):**
+  - Standard- und Mindesttakt für Kategorie- und Markenquellen auf 5 Sekunden gesenkt (bestehende Einstellungen und Quellen in der Datenbank direkt umgestellt).
+  - `sniper_feed_search` liefert beim Start eines Feeds sofort frische Treffer der letzten 10 Minuten aus laufenden Quellen sowie `last_checked_at` für den Live-Status („Live · geprüft vor X s“ bzw. „Feed startet …“).
+- **Aufgeräumte Feed-Ansicht (`deal-monitor`, `deal-feed-search`, `deal-feed-updates.service.ts`):**
+  - Tab-Leiste mit Statuspunkten statt Select-Box; gewählter Feed wird je Arbeitsbereich im Browser gespeichert.
+  - Im Widescreen-Modus laufen mehrere aktive Feeds als Spalten nebeneinander (mit Umschalter zur Einzelansicht); `DealFeedUpdatesService` verteilt Realtime-Updates über einen gemeinsamen Kanal an alle offenen Feed-Spalten.
+  - Kompakte Steuerbuttons ohne `fullWidth` und sauber zentriertes Lösch-Icon (`iconOnly`).
+  - Live-Filterleiste direkt im Feed (Suche, Größen-Chips, Min/Max € unter strikter Wahrung der im Feed festgelegten Grenzen).
+- **Modal & Bereinigung (`personal-feed-editor`, `deal-card`, `deal-detail-modal`):**
+  - Editor-Modal ohne feste Leer-Platzhalter, mit Standard-Footer („Abbrechen“ und „Feed speichern“ unten) und nur dem Schließen-`X` oben rechts.
+  - „Langsamer Modus“ und „Artikel teilen“ entfernt.
+
+**Prüfung:** siehe PR.
+
+## 2026-11-23 - Juna - Sniper-Durchsatz und geteilte Markenquellen für persönliche Feeds
+
+**Anlass:** Die Analyse des produktiven Stufentests nach PR #726 (Deckel bei rund 25 Seiten/min trotz 1,0 s Abstand) und der Vinted-Katalogabrufe zeigte zwei konkrete Bremsen: Erstens erzwang der Dienst nach jedem 15. Abruf einen vollständigen Tab-Wechsel samt Dokument-Navigation und begrenzte jeden Sammeltakt auf einen einzelnen Abruf (`maxRequestsPerCycle = 1`), wodurch vor und nach jeder einzelnen Seite mehrere Datenbank-Rundreisen außerhalb des Takts anfielen. Zweitens liefern reine Hauptquellen (Damen `1904` / Herren `5`) zu Stoßzeiten über 1.000 Artikel/min über alle Marken hinweg — in einer Live-Stichprobe fehlten 8 von 10 frischen Ralph-Lauren-Artikeln auf Seite 1 der Hauptquellen, und frühe Vinted-Vorschauen erscheinen nur bei Abfragen mit Marken- oder Suchwortbezug.
+
+**Änderung:**
+
+- **Geteilte Markenquellen (`403_sniper_personal_feeds.sql`, Migration `20261123225500_vinted_feed_brand_sources.sql`):**
+  - Persönliche Feeds ohne Unterkategorie (einschließlich der Wurzelkategorien Damen `1904` und Herren `5`) mit gesetzter Marken-ID nutzen zusätzlich eine gemeinsame Markenquelle (`vinted-source|brand|<brand_id>`), die bei Vinted gezielt `brand_ids=<id>` abfragt.
+  - Die Wurzelkategorien Damen (`1904`) und Herren (`5`) werden über `sniper_watchlist_source_keys` direkt auf die Hauptquellen (`vinted-source|main|1904` bzw. `5`) statt auf langsame Kategoriequellen abgebildet.
+  - `sniper_feed_search` übernimmt direkte Markenquellen-Funde ohne Katalogzuordnung unmittelbar in den Marken-Feed; `set_sniper_feed_settings`, `sniper_purge_expired_listings` und `sniper_feed_capacity` berücksichtigen Markenquellen mit.
+- **Sniper-Durchsatz (`services/sniper`):**
+  - Tab-Wiederverwendung über `SNIPER_BROWSER_MAX_REQUESTS_PER_TAB` (Standard 150, statt fest 15) und Mehrfachabrufe je Sammeltakt über `SNIPER_MAX_REQUESTS_PER_CYCLE` (Standard 4, statt fest 1) konfigurierbar gemacht; doppelte `originState`-Abfrage vor der Kategorieprüfung eingespart.
+  - Standardtaktung auf den im Stufentest bestätigten Wert angepasst (`SNIPER_REQUEST_MIN_INTERVAL_MS=1500`, konfigurierbar ab 250 ms; `SNIPER_REQUESTS_PER_MINUTE=40`).
+- **Administration (`vinted-feed-sources`):**
+  - Quellenart `brand` („Marke“) wird in der Systemübersicht neben Haupt- und Kategoriequellen mit Markennamen angezeigt.
+
+**Prüfung:** siehe PR.
+
+## 2026-11-23 - Juna - Persönliche Vinted-Feeds aus gemeinsamen Quellen
+
+**Anlass:** Der Entwurf „Persönliche Vinted-Feeds“ (vorher nur unversioniert im
+Arbeitsordner `flipbase-personal-vinted-feeds`) ließ jede unterschiedliche
+Filterkombination eine eigene Vinted-Abfrage starten. Eine globale Grenze gab
+es nicht. Bei rund 20 Abrufen pro Minute wäre der Feed ab etwa 60–150
+verschiedenen Filtern leer oder veraltet gewesen und hätte trotzdem
+„abgedeckt“ gemeldet. Vier lesende Prüfungen und eine Nachmessung bei Vintz
+(Engine `shared_v2`, 15 Minuten Aufbewahrung, 120 Karten je Feed) lagen dem
+Umbau zugrunde.
+
+**Änderung:**
+
+- **Quellen statt Einzelabfragen:** Feeds ohne Kategorie lesen aus den
+  Hauptquellen Damen (1904) oder Herren (5), Feeds mit Kategorie aus einer
+  Kategoriequelle. Marke, Suchtext, Größe, Zustand und Preis filtert die
+  Datenbank.
+- **Einstellbare Grenze:** Die Grenze für gleichzeitig laufende
+  Kategoriequellen und deren Takt stellt die Administration unter
+  Systemzustand → Vinted-Quellen ein (Standard 10 und 90 s). Über der Grenze
+  wird ein Feed mit neuer Kategorie beim Start abgelehnt.
+- **Ehrliche Abdeckung:** „Abgedeckt“ meldet ein Feed nur, wenn seine Quellen
+  laufen, aufholen und kürzlich erfolgreich waren.
+- **Gezielte Hinweise:** Live-Hinweise gehen nur an Arbeitsbereiche, deren
+  Feeds an einer Quelle mit neuen Treffern hängen.
+- **Rückbau auf Entscheidung des Nutzers:** KI-Suche und Preisvergleich
+  entfallen samt Daten. Alte gespeicherte Suchfilter werden gelöscht, die
+  bisherigen zentralen Sammelaufträge gestoppt.
+- **Migration:** Sie holt alle Sniper-Sperren vorab ohne Warten, wie nach dem
+  Deadlock vom 31.10.
+
+**Prüfung:** siehe PR.
+
+## 2026-11-23 - Juna - Vinted-Inserate direkt löschen, Kleiderschrank nach dem Löschen aktuell, Statusbalken in Flipbase-Gelb
+
+**Anlass:** Die Messung aus PR 724 hat am 23.11.2026 bei einer echten Preisänderung und einer echten Löschung den Aufbau beider Vinted-Aufrufe erfasst. Löschen ist `POST /api/v2/items/:id/delete` ohne Inhalt (Antwort 200). Die Preisänderung ist `PUT /api/v2/item_upload/items/:id` mit dem vollständigen Inserat einschließlich Fotos, Merkmalen und Formularkennungen (`temp_uuid`, `upload_session_id`). Außerdem verschwand ein gelöschtes Inserat erst nach manuellem Aktualisieren aus dem Kleiderschrank. Der graue Statusbalken auf den Karten soll im Flipbase-Gelb besser hervorstechen.
+
+**Änderung:**
+
+- **Direktes Löschen (`vinted-browser-listing-delete.ts`):** Nach den unveränderten Eigentums- und Kontoprüfungen sendet der Browser denselben Aufruf wie Vinteds Löschdialog, mit dem CSRF-Token der Seite (wie bei Nachrichten und Favoriten). Bestätigt wird wie bisher erst über das nachgelesene 404.
+  - Nur eine eindeutige Ablehnung (4xx) führt zum bisherigen Weg über die Knöpfe; dann wurde nichts gelöscht.
+  - Bei unklarem Ausgang folgt kein zweiter Löschversuch.
+  - Ohne Token bleibt es beim Knopfweg.
+  - Das gilt auch für das Löschen des alten Inserats beim Relist. Der Worker protokolliert den genutzten Weg als `marketplace_vinted_write_path`.
+- **Preisänderung bleibt beim Formular:** Ein direkter Aufruf müsste das ganze Inserat neu zusammensetzen und zurückschicken. Eine falsche Zuordnung eines Felds würde das Inserat verändern. Die Formularspeicherung wird seit PR 720 über Vinteds Antwort bestätigt und hat am 23.11. funktioniert.
+- **Kleiderschrank nach dem Löschen (`marketplace-account.store.ts`):** Ein Hintergrundabruf, der vor dem Ende der Löschung gestartet war, brachte das gelöschte Inserat zurück. Lokal bestätigte Löschungen bleiben jetzt ausgeblendet, bis der Server sie ebenfalls nicht mehr liefert, höchstens 10 Minuten.
+- **Statusbalken:** Auf den Kleiderschrankkarten ist der Balken jetzt Flipbase-Gelb (#fcc601) mit dunkler Schrift. Abgeblendet werden nur Foto, Text und Aktionen, damit der Balken kräftig bleibt. Der Preisstatus heißt kürzer „Preis wird übertragen“ und passt auch auf schmale Karten.
+
+**Prüfung:** siehe PR.
+
+## 2026-11-23 - Juna - Aufbau von Vinteds Speicher- und Löschaufrufen messen
+
+**Anlass:** Stufe 4 des Plans zur Vinted-Zuverlässigkeit soll Preisänderungen und Löschungen direkt über Vinteds Schnittstelle schreiben, mit dem Formular als Rückfall. Seit Stufe 1 gab es in Produktion noch keine Preisänderung und keine Löschung. Das genaue Format von Vinteds Aufrufen ist daher nicht gemessen. Ein geratenes Format könnte ein Inserat beschädigen, etwa Fotos oder Merkmale entfernen. Deshalb wird zuerst gemessen.
+
+**Änderung:**
+
+- **Passive Messung (`vinted-write-request-shape.ts`):** Während des Speicherklicks einer Preisänderung und des Löschklicks hört der Browser per CDP-Network mit, ohne abzufangen oder selbst etwas zu senden. Beschrieben werden nur schreibende Aufrufe des Hauptframes an `https://www.vinted.de/api/v2/`, und zwar mit Methode, Adressmuster (Kennungen als `:id`), Inhaltstyp, Feldnamen mit Typ und Antwortstatus. Werte, Texte, Preise und Kennungen werden nie erfasst. Zahlen- und unbekannte Schlüssel erscheinen als `#` oder `?`.
+- **Weg ins Protokoll:** Die Messung reist streng geprüft im Aktionsergebnis über die Browsergrenze (`isolated-browser-actions.ts`, `parseVintedListingDeleteResult`). Der Worker schreibt sie als `marketplace_vinted_write_request_shape` in sein Protokoll, das seit Stufe 3 über Updates erhalten bleibt, und entfernt sie vor dem Speichern aus dem Ergebnis.
+- Fällt die Messung aus, laufen Preisänderung und Löschen unverändert weiter.
+
+**Prüfung:** siehe PR.
+
+## 2026-11-23 - Juna - Vinted-Abläufe: Protokolle bleiben über Updates erhalten, neuer Preis erscheint sofort
+
+**Anlass:** Stufe 3 des Plans zur Vinted-Zuverlässigkeit. Die Ursachen der Fehler vom 15. bis 17.11. ließen sich nicht mehr klären, weil das Container-Protokoll des Workers bei jedem Update mit dem alten Container verschwindet. Bei Preisänderungen zeigte die Oberfläche bis zur Bestätigung den alten Preis.
+
+**Änderung:**
+
+- **Tagesprotokolle im Datenordner (`worker-log-archive.ts`):** Der Worker schreibt alle Ausgaben zusätzlich nach `<Datenordner>/worker-logs/worker-JJJJ-MM-TT.log`. Auf dem Server liegt das unter `/opt/flipbase-marketplace/chromium-worker/worker-logs`. Gespeichert werden 14 Tage, zusammen höchstens 200 MB. Die Zeilen sind dieselben festen Ereignisse wie im Container-Protokoll, ohne Anbieterantworten oder Zugangsdaten. Ein Dateifehler schaltet nur die Kopie ab. Das Update-Skript auf dem Server ist ein fest installiertes Paket; deshalb liegt die Lösung im Worker-Abbild und wirkt ohne Betreiberschritt.
+- **Preis sofort sichtbar:** Während einer Preisänderung zeigen Kleiderschrank (Raster und Liste) und Detailansicht den neuen Preis mit „wird übertragen“. Der Status heißt „Neuer Preis wird übertragen“. Schlägt die Änderung fehl, steht wieder der bisherige Preis da.
+- **Nicht umgesetzt: warmer Browser für Kontoaktionen.** Für Nachrichten, Angebote und Inseratschreibvorgänge hält der Worker den Browser bereits bis zu 2 Minuten offen. Preis-, Inhalts- und Löschaktionen haben dagegen je Auftrag eine eigene Datenbank-Lease. Sie zusammenzulegen würde das Sicherheitsmodell der Leases verändern und nur rund 4 Sekunden Browserstart je Aktion sparen.
+
+**Prüfung:** siehe PR.
+
+## 2026-11-23 - Juna - Vinted-Katalog vor Veröffentlichung und Relist prüfen
+
+Die gemeinsame Auftragsannahme prüft Kategorie, Pflichtgröße, Größengruppe und katalogisierte Pflichtwerte. Flipbase zeigt konkrete Katalogfehler, bevor ein Relist eingereiht wird. Die Migration ordnet die belegte alte Vinted-Kategorie für Tücher und Schals einmalig neu zu. Sie überspringt Entwürfe mit laufenden oder offenen Aufträgen und ergänzt eine Zielgruppe nur bei ausdrücklichem Hinweis im gespeicherten Kategoriepfad.
+
+## 2026-11-22 - Juna - Vinted-Änderungen werden über Vinteds Antwort bestätigt und blockieren keinen Relist mehr dauerhaft
+
+**Anlass und lesende Produktionsdiagnose:** Ein Relist der Puma-Trainingsjacke (`listing:10789520736`, Auftrag 78) stand ab 16:38 Uhr stundenlang als „Wird vorbereitet“ in der Warteschlange, obwohl Worker und Browser frei waren. Zwei Minuten vorher war eine Preisänderung (36,90 € → 29,99 €) nach 28 Sekunden als `unconfirmed` und damit `outcome_unknown` geendet. Bei Vinted war der Preis tatsächlich gespeichert. Seit dem 15.11. wurden nur 12 von 20 Preisänderungen sofort bestätigt; die übrigen waren gespeichert, blieben aber bis zu 6,5 Stunden ungeklärt. Vier unabhängige Prüfberichte (Code, Architektur, Produktionszahlen, Wartezeiten) ergaben: Das Fundament aus dauerhafter Warteschlange, Anfragekennungen, Profil und IP je Konto trägt. Unklar wurden Speicherungen, weil Flipbase Vinteds eigene Antwort auf den Speicheraufruf nicht auswertete, das Nachlesen an einem einzigen unbekannten Nebenfeld scheiterte, nach dem Klick nach 12–30 Sekunden aufgab oder währenddessen neu lud, und weil einzelne Verbindungsaussetzer den Worker oder den Browser beendeten. Die harte Sperre auf ein ungeklärtes Ergebnis hielt danach auch Aufträge zurück, die sich selbst absichern.
+
+**Änderung:**
+
+- **Bestätigung über Vinteds Antwort (`vinted-listing-save-response.ts`, `vinted-edit-confirmation.ts`):** Vor dem Speicherklick liest der Worker per CDP die Antwort genau dieses Speicheraufrufs mit, ohne sie zu verändern oder selbst etwas zu senden. Ein gespeichertes Inserat mit den Zielwerten bestätigt sofort. Eine Fehlerantwort beendet das Warten sofort, bleibt aber zur lesenden Nachprüfung offen. Parallel wird bis zu 90 Sekunden nachgelesen, ohne die Seite neu zu laden.
+- **Preis (`vinted-browser-listing-price.ts`, `vinted-browser-listing-item.ts`):** Das Nachlesen prüft nur noch Kennung und Preis; Fotos oder Merkmale in unbekanntem Aufbau blockieren die Bestätigung nicht mehr. Feste Gründe: `save_click`, `save_rejected`, `item_unreadable`, `price_pending`, auch als `marketplace_account_action_unconfirmed` im Worker-Protokoll.
+- **Inhalt und Bearbeiten (`vinted-browser-listing-update.ts`, `vinted-browser-listing-edit.ts`):** Die Maske wird erst neu geöffnet, wenn Vinted geantwortet oder die Seite verlassen hat. Danach entscheidet sie zügig als Rückfall. Der Bearbeitungsweg gibt nach 15 Sekunden ohne Seitenwechsel nicht mehr auf.
+- **Robustheit (`marketplace-sync-dispatcher.ts`, `marketplace-browser-session-broker.ts`):** Ein fehlgeschlagener Heartbeat beendet den Worker nur noch, wenn die bestätigte Berechtigung keine 25 Sekunden mehr gilt. Leaseprüfungen werden bei Verbindungsfehlern zweimal wiederholt; ein laufender Browser wird bei ausbleibender Antwort nicht mehr sofort beendet.
+- **Warteschlange (`570_marketplace_account_actions.sql`):** Preis-, Inhalts-, Lösch- und Profilaktionen prüfen vor dem Schreiben den aktuellen Anbieterstand und warten deshalb nicht mehr auf ein früheres ungeklärtes Ergebnis einer solchen Aktion. Relists, Nachrichten, Angebote und Versandscheine warten weiterhin.
+- **Automatische Nachprüfung:** Ein ungeklärtes Ergebnis einer solchen Aktion, auch nach einem Abbruch, plant lesende Nachprüfungen nach 1, 5 und 15 Minuten (neue Spalte `not_before`). Danach bleibt der manuelle Weg. Eine manuell angeforderte Prüfung ersetzt die geplante. Zeigt das Formular dabei den Ausgangspreis, gilt die Preisänderung als nicht gespeichert.
+- **Kontoabruf (`464_marketplace_listing_execution.sql`):** Er bestätigt eine ungeklärte Preisänderung nur, wenn er genau den Zielpreis zeigt und Vinteds Änderungszeitpunkt nach dem Schreibbeginn liegt. Geplante Nachprüfungen entfallen dann.
+- **Oberfläche:** Speichern wartet bis zu 150 Sekunden auf die automatische Nachprüfung, und einzelne fehlgeschlagene Statusabrufe beenden das Warten nicht. Ein Relist, der auf eine ungeklärte Änderung wartet, zeigt „Wartet auf Prüfung der vorherigen Änderung“.
+- **Migration `20261122213000_vinted_unconfirmed_auto_reconcile.sql`:** Ungeklärte Ergebnisse der letzten sieben Tage auf verbundenen Cloudkonten erhalten einmalig dieselbe automatische Nachprüfung (höchstens 200).
+
+**Prüfung:** siehe PR.
+
+## 2026-11-22 - Juna - Beitritt zum privaten Vinted-Feed korrigieren
+
+**Ursache:** Supabase Realtime prüft Kanalbeitritte mit einer leeren Broadcast-Zeile.
+Die Zeile erhält beim Anlegen noch keine Privat-Markierung und scheiterte an der
+Leseregel. Diese berücksichtigt jetzt auch die leere Prüfzeile. Anmeldung, gültiger
+Arbeitsbereich und passendes Thema bleiben Voraussetzung.
+
+**Prüfung:** Vor dem Fix lehnte ein lokaler Realtime-Server den eigenen Kanal ab.
+Danach empfing das Mitglied den privaten Feed-Hinweis über WebSocket. Fremde und
+anonyme Beitritte blieben gesperrt. SQL-Regressionen prüfen auch öffentliche
+Nachrichten, Presence und das fehlende Schreibrecht.
+
+## 2026-11-22 - Juna - Vinted-Linkimport und schnellere Feed-Aktualisierung
+
+**Suchfilter:** Deutsche Vinted-Kataloglinks lassen sich im vorhandenen Editor übernehmen.
+Importiert werden Suchbegriff, Preisgrenzen und die unterstützten Kennungen für Marke,
+gesammelte Kategorie, Größen und Zustand. Nicht übertragbare Filter lösen eine Meldung aus.
+
+**Feed:** Der Sammler verwendet einen vollständigen gemeinsamen Katalogausschnitt für
+gleichzeitig fällige Abfragen derselben Suche mit engeren EUR-Preisgrenzen. Voraussetzung
+sind exakte Artikelpreise und ein wiedergefundener Kontrollpunkt je Abfrage. Der Schalter
+`SNIPER_SHARE_PRICE_RANGES=false` stellt getrennte Abrufe wieder her. Private Live-Hinweise
+holen nur neue und zeitgleiche Karten ab. Regelmäßiger Vollabgleich und Wiederverbindung
+sichern den Bestand und spätere Änderungen ab.
+
+**Vergleich:** Der wiederholbare Test mit aufgezeichneten Vinted-Artikeln benötigt für
+zwei passende Abfragen einen statt zwei Katalogabrufe. Mit dem Standard-Mindestabstand
+von 2,5 Sekunden und simulierten 250 ms Quellantwortzeit erschienen beide geprüften
+Artikel im engeren Filter nach jeweils 250 ms statt 2.750 ms. Für die breite Abfrage
+blieb es bei 250 ms.
+Der erste Live-Hinweis ohne laufende Drosselung startet den Abgleich ohne die bisherige
+250-ms-Wartezeit. Ein neuer Artikel mit einem Zeitanker ergibt im Browserfall zwei statt
+60 übertragene Karten. Der Vergleich lief lokal und misst keine Produktionslatenz.
+
+## 2026-11-22 - Juna - Angemeldeten Vintz-Sniper messen und Flipbase-Ablauf erproben
+
+**Praxisprüfung:** Im bereits angemeldeten Vintz-Konto zwei Testfeeds für Ralph Lauren und
+Carhartt-Fleecejacken sowie einen Testordner angelegt. Linkimport, Speicherung erweiterter
+Filter, Ordnerwechsel, Anhalten und Wiederaufnahme tatsächlich ausgeführt. Verkäuferland,
+Kaufkonto, Pre-Fire, Ansicht und Kaufhistorie geprüft. Zum Schluss nur die beiden eigenen
+Testfeeds angehalten. Keine Kaufaktion.
+
+**Technik und Messung:** WebSocket mit Bestandsaufnahmen, einzelnen Änderungen, Status
+und Verbindungszeichen beobachtet. 17 Vorschauereignisse derselben Artikel mit ihrer
+späteren Bestätigung abgeglichen. Die geschätzten Zeiten lagen in dieser Stichprobe
+3,7 bis 7,3 Sekunden vor bestätigten Details. Die ursprüngliche Fundzeit blieb bestehen.
+19 neue sichtbare Karten in 32,5 Sekunden trotz verzögerter Details. Der erste
+Speicherversuch scheiterte serverseitig, der spätere Versuch lieferte zwei aktive Feeds.
+Keine Behauptung einer Tagesverfügbarkeit oder Kenntnis der Vintz-Quellserver.
+
+**Umsetzungsplan:** [Vintz-Sniper und der nächste Flipbase-Feed](research/2026-11-22-vintz-sniper-implementation-plan.md)
+beschreibt die Übernahme in den vorhandenen Filter-, Sammler- und Broadcastablauf,
+kontrollierten Quellvergleich sowie die Trennung von Vorschau, Schätzung und Kaufstatus.
+Lokaler [Replay-Prototyp](../tools/sniper-feed-prototype/feed-replay.test.mjs) für Import,
+Trefferverteilung bei vollständiger und begrenzter Abdeckung, Wiederverbindung,
+Landfilter sowie simuliertes Pre-Fire mit Kaufhistorie. Eine zulässige frühe Datenquelle
+und der zugelassene Kaufweg bleiben Entscheidungspunkte für eine spätere Live-Umsetzung.
+
+## 2026-11-22 - Juna - Vintz-Sniper mit dem Flipbase-Feed verglichen
+
+**Beobachtung:** Der bereits geöffnete Chrome-Tab zeigte die Vintz-Mitgliedschaft ohne aktiven
+Sniper-Zugang. Die Mitgliedschaftsseite beschreibt Pre-Fire für Artikel kurz vor dem
+Live-Start und den Sofortkauf über ein verbundenes Vinted-Konto. Auf dem bereitgestellten
+Screenshot stehen Alter, geschätzte Restzeit oder Wartezustand und Kaufaktion getrennt auf
+der Karte. Eine Karte wartet mit 30 Sekunden noch, während eine mit 29 Sekunden bereits
+„Buy“ zeigt. Datenquelle, Zeitbasis des Alters, Berechnung der Restzeit und tatsächliche
+Geschwindigkeit von Vintz konnten nicht bestätigt werden.
+
+**Flipbase:** Der Feed speichert den Erstfund in `first_seen_at` und zeigt ihn derzeit als
+Kalenderdatum mit Uhrzeit an. Das vorhandene Kartenlabel „Noch nicht kaufbar“ hängt an
+`is_hidden`. Der aktuelle Katalogparser setzt `is_visible` pauschal auf `true`. Beide
+Speicherpfade lassen vorhandene Angebote unverändert. Eine relative Altersanzeige kann den
+vorhandenen Erstfund verwenden. Ein verlässlicher Live-Status erfordert ein belegtes Signal
+aus der Datenquelle und die Übernahme von Statusänderungen für dieselbe Artikelkennung.
+
+**Prüfung:** Browserseite, Screenshot und relevanten Quellcode gemeinsam ausgewertet.
+Separater Analysezweig auf dem frisch abgerufenen `origin/master` (`e1775e80`).
+Die primäre Arbeitskopie und der lokale Hauptzweig waren belegt. Nur diese Dokumentation
+bearbeitet.
+
+**Live-Nachprüfung am 22.11.2026:** Im laufenden Flipbase-Feed den gespeicherten Erstfund
+abgelesen und per Vinted-Artikel-ID der ersten Ergebnisseite der normalen deutschen Suche
+für Ralph Lauren mit „Neues zuerst“ zugeordnet. Zehn ablesbare Suchstichproben zwischen
+09:27:09 und 09:30:26 Uhr (MEZ), darunter mehrere frische Seitenabrufe ohne lokalen
+Browsercache. Kaufbarkeit beim Öffnen der Detailseite über die aktive Schaltfläche
+„Kaufen“, `can_buy: true` und `is_hidden: false` geprüft. Die Uhrzeiten für Suche und
+Kaufoption sind erste bestätigte Messpunkte.
+
+| Vinted-ID   | Flipbase-Erstfund | Zuletzt nicht auf der Suchseite | Erster Suchtreffer | Kaufoption bestätigt |
+| ----------- | ----------------- | ------------------------------- | ------------------ | -------------------- |
+| 10917935762 | 09:27:05,7        | –                               | 09:27:09,4         | 09:28:31,3           |
+| 10917947050 | 09:28:12,0        | 09:27:59,0                      | 09:28:22,1         | 09:28:36,8           |
+| 10917948808 | 09:28:24,7        | 09:27:59,0                      | 09:28:22,1         | 09:28:58,4           |
+| 10917954817 | 09:29:11,1        | 09:28:58,5                      | 09:29:18,4         | 09:29:33,7           |
+| 10917956463 | 09:29:49,5        | 09:29:54,2                      | 09:30:26,7         | 09:30:40,5           |
+| 10917961074 | 09:29:49,5        | 09:29:54,2                      | 09:30:26,7         | 09:30:40,5           |
+| 10917964670 | 09:30:20,4        | 09:29:54,2                      | 09:30:26,7         | 09:30:40,5           |
+
+**Live-Befund:** Zwei bereits von Flipbase gefundene Artikel fehlten rund 4,6 Sekunden
+nach ihrem Erstfund auf der geprüften Suchseite und erschienen beim folgenden Abruf.
+Ein anderer wurde in der Vinted-Suche rund 2,6 Sekunden vor dem Flipbase-Erstfund
+beobachtet. Zwei zusätzliche frische Feed-Funde außerhalb des Markenvergleichs zeigten
+die Kaufoption bereits 6,3 bzw. 12,1 Sekunden nach Erstfund. Alle sieben gemeinsamen
+Artikel hatten beim ersten auswertbaren Detailaufruf die Kaufoption. Kein Übergang
+von gesperrt zu kaufbar beobachtet. Die Artikeldaten liefern den aktuellen Kaufstatus
+und als strukturierte Angabe `InStock`. Die Suche nach einer künftigen
+Artikelfreigabezeit blieb ohne Beleg. Das gefundene `closet_countdown_end_date` war
+bei der gezielt untersuchten Karte leer. Kein Kauf und keine Produktänderung.
+
+**Umsetzung und weitere Analyse:** Feed-Karten zeigen das relative Alter seit Erstfund
+auf dem Bild. Exakten Zeitpunkt als Tooltip und vorhandenen Warnstatus erhalten. Eine
+gemeinsame Uhr aktualisiert sichtbare Karten sekündlich und pausiert im Hintergrund.
+Flipbase kennt geplante Zeiten für eigene Relist-Aufträge. Die öffentliche Vinted-
+Stichprobe lieferte den aktuellen Kaufstatus, aber keinen Freigabezeitpunkt für fremde
+Artikel. Der Feed schaltet Kaufbarkeit daher nicht nach einem Timer um. Vintz' Tempo
+lässt sich ohne Messung passender Artikel und Suchfilter nicht aus der Anzahl sichtbarer
+Karten ableiten. Für Flipbase getrennt messbar sind Abrufabstand je Suche,
+Suchabdeckung und Zeit zwischen Erstfund und Anzeige.
+
+## 2026-11-21 - Juna - Vinted-Feed: Wortanfang-Suche, Vinted-Bot-Filter, abwählbare Marke und Zielgruppe entfernt
+
+**Anlass:** Im Vinted-Feed fand die Titelsuche bei Teilwörtern wie `CARH` keine Artikel (erst beim ausgeschriebenen Wort `Carhartt`). Zudem konnte eine gewählte Marke nicht mehr einzeln abgewählt werden, zeigte alle Artikel dieser Marke statt eines speziellen Admin-Bots (z. B. Carhartt Fleecejacken), und das zusätzliche Feld „Zielgruppe“ (Damen/Herren/Damen und Herren) doppelte sich verwirrend mit dem Kategorie-Feld.
+
+**Änderung:**
+
+- **Titelsuche (`supabase/schemas/401_sniper_feed_search.sql`, Migration `20261121170000_sniper_feed_bots_and_prefix_search.sql`):** `sniper_feed_search` wandelt Suchbegriffe je Wort in Prefix-Terme (`:*`) um und nutzt damit weiter den bestehenden GIN-Index. `CARH` oder `CARH Flee` finden passende Titel sofort; Sonderzeichen ohne Wortbestandteile bleiben weiterhin ohne Treffer.
+- **Vinted-Bot-Filter (`supabase/schemas/402_sniper_filter_feed_updates.sql`, `401_sniper_feed_search.sql`, `DealMonitorService`, `DealFeedSearchComponent`):** Neue RPC `sniper_feed_bots` liefert alle aktiven, benannten Vinted-Bots aus der Administration. Über den neuen optionalen Parameter `p_query_id` filtert `sniper_feed_search` direkt auf die zugeordneten Funde eines Bots (`sniper_query_matches` und `discovered_by_query_id`, inkl. Reset-Grenzen und `covered`-Prüfung). Das Markenfeld lädt ohne Eingabe nun allgemeine Feed-Marken statt nur Bot-Marken.
+- **Marke abwählen (`AttributePickerComponent`, `DealFeedSearchComponent`, `WatchlistEditorComponent`):** Einzelauswahlen unterstützen `[clearable]` (X-Button, sofortiges Leeren beim Entfernen des Texts, automatisches Schließen nach Auswahl) sowie `[clearOptionLabel]` („Alle Marken“ als erster Listeneintrag).
+- **Zielgruppe entfernt (`DealFeedSearchComponent`, `WatchlistEditorComponent`):** Das doppelte Feld „Zielgruppe“ entfällt im Feed und im Suchfilter-Editor; die Auswahl von Damen, Herren und Unterkategorien läuft einheitlich über „Kategorie“. Bestehende Datenbankspalten und gespeicherte Alt-Suchfilter bleiben abwärtskompatibel.
+
+**Prüfung:** siehe PR.
+
+## 2026-11-21 - Juna - Preisänderungen und Bearbeitungen für bereits gepushte Vinted-Inserate zulassen und Fehlerursachen erhalten
+
+**Anlass und lesende Produktionsdiagnose:** In der Nacht vom 21.11.2026 (01:11 und 01:13 Uhr) schlugen zwei Vinted-Preisänderungen (`listing:10368633605`, Auftrag 105 und `listing:10672542627`, Auftrag 107; zuvor bereits Auftrag 83) jeweils nach drei Versuchen mit der irreführenden Meldung „Der Cloud-Browser konnte nicht gestartet werden. Versuche es erneut.“ (`browser_unavailable`) fehl, während die Preisänderung eines nicht gepushten Inserats dazwischen (`listing:10895824493`, Auftrag 104) im ersten Versuch gelang. Die schreibgeschützte Auswertung von Worker-Logs und Datenbank ergab zwei zusammenwirkende Ursachen:
+
+1. **Gepushte Inserate (`promoted = true`):** Alle 16 Preisänderungen auf nicht gepushten Inseraten waren erfolgreich; alle 3 fehlgeschlagenen Preisänderungen (Aufträge 83, 105, 107) betrafen ausnahmslos bereits gepushte Inserate. Auf Vinteds Bearbeitungsseite (`/items/<id>/edit`) fehlt bei bereits gepushten Inseraten die kostenpflichtige Push-Checkbox (`input#bump`). `collectFormValues` in `tools/flipbase-extension/vinted-listing-runtime.js` verlangte `input#bump` aber bislang auch auf Bearbeitungsseiten zwingend und brach die Preisänderung sofort im Schritt `lesen` nach ~6 s ab.
+2. **Verschleierte Fehlerursache in `MarketplaceAccountActionRunner`:** Obwohl der Cloud-Browser in allen Versuchen sauber startete (`phase: "opened"`, `uncleanStop: false`), kapselt `MarketplaceBrowserSessionBroker.run()` jeden Ausführungsfehler nach dem Session-Stopp als `MarketplaceBrowserSessionEndedError('interrupted')`. `MarketplaceAccountActionRunner` verlor dadurch die eigentliche Fehlerursache aus `execute()`, meldete stets `browser_unavailable` („Der Cloud-Browser konnte nicht gestartet werden“) und schrieb nur `"Browsersitzung unterbrochen"` statt Schritt/Detail ins Worker-Log.
+
+**Änderungen:**
+
+- **Extension-Laufzeit & Bearbeitungs-Aufrufer (`tools/flipbase-extension/vinted-listing-runtime.js`, `services/marketplace-worker/src/vinted-listing-contracts.ts`, `vinted-browser-listing-price.ts`, `vinted-browser-listing-content.ts`, `vinted-browser-listing-update.ts`):** `collectFormValues` unterstützt nun das explizite Opt-in `allowMissingBump: true` ausschließlich für bestehende Inserate auf `/items/<id>/edit`, solange keine andere aktive/sichtbare unbekannte Checkbox im Formular vorhanden ist. Eine gesetzte oder doppelte `#bump`-Checkbox sowie unbekannte Checkboxen blockieren das Speichern weiterhin; Neuveröffentlichungen (`/items/new` in `vinted-browser-listing-submit.ts` und `vinted-browser-listing-result.ts`) verlangen `#bump` unverändert strikt. `parseCurrentContent` akzeptiert fehlende Push-Steuerung analog zur optionalen KI-Steuerung nur mit `bump: false`.
+- **Fehlerklassifizierung & Protokollierung (`services/marketplace-worker/src/marketplace-account-action-runner.ts`):** Der Runner merkt sich den eigentlichen Ausführungsfehler vor der Broker-Kapselung, ermittelt daraus den passenden Fehlercode (z. B. `provider_failed` statt `browser_unavailable` nach erfolgreichem Browserstart) und protokolliert zusätzlich feste, validierte Fehlerangaben (`step` bei `VintedListingReadError`, `detail` bei `BrowserActionFailedError`).
+- **Tests (`services/marketplace-worker/test/`):** Browser- und Unit-Tests für gepushte Inserate ohne `#bump`, Blockade aktiver/unbekannter Checkboxen sowie Fehlerklassifizierung und Detail-Logging nach Broker-Kapselung ergänzt bzw. aktualisiert.
+
+**Prüfung:** siehe PR.
+
+## 2026-11-20 - Juna - Vinted-Feed bietet nur Kategorien mit eigenem Kategorie-Bot an
+
+**Anlass:** Mit Marke Carhartt und Kategorie „Fleecejacken Herren“ zeigte der Feed „Für diesen Bereich sammelt der Monitor noch nicht“, obwohl der Herren-Sammler alle Herrenkleidung abruft.
+
+**Ursache:** Vinteds Katalogliste nennt je Artikel Marke, Größe, Zustand und Preis, aber keine Kategorie (an einer echten Seite geprüft). Von rund 225.000 Artikeln der letzten 24 Stunden hatten 42 eine Kategorie. Eine Unterkategorie lässt sich deshalb nur über einen eigenen Kategorie-Bot belegen; dieser trägt die Kategorie auch bei schon gespeicherten Artikeln nach (`record_sniper_listing_category`). Zusätzlich hätte die Reihenfolge des Bots solche Bots ausgebremst: Sie sortierte nach dem Verhältnis zum eigenen Takt, und die ausgelasteten 5-Sekunden-Sammler lagen damit ständig vorn; ein Bot mit 2 Minuten Takt wäre erst nach etwa 7 Minuten drangekommen.
+
+**Änderung:** Neue Funktion `sniper_feed_categories` liefert die Kategorien aktiver reiner Kategorie-Bots (ohne Marken-, Text-, Titel- oder Preisfilter). Feed und Suchfilter bieten nur diese Kategorien zur Auswahl an; übergeordnete Kategorien bleiben als Weg sichtbar, gespeicherte Auswahlen behalten ihren Namen. Der Bot nimmt jetzt den Filter zuerst, dessen Termin am längsten zurückliegt, sodass bei Auslastung alle Filter gleich lange über ihren Takt hinaus warten. Damen- und Herren-Sammler sowie Marken-, Größen-, Preis- und Titelfilter bleiben unverändert. Gemessene Grundlage: Hauptsammler ca. 900 neue Artikel/min bei 17–20 von 24 Abrufen/min; typische Kategorien 2,5–48 neue Artikel/min, also eine Seite je Abruf. Etwa 10–15 Kategorie-Bots mit 2–5 Minuten Takt passen ins Budget.
+
+**Prüfung:** siehe PR.
+
+## 2026-11-20 - Juna - Normale Vinted-Veröffentlichungen per Aktiv-Import bestätigen, Marken-Popup absichern und blockierte Nachprüfung direkt anbieten
+
+**Anlass und lesende Produktionsdiagnose:** Eine Vinted-Preisänderung für einen Schuh (`listing:10846449422`, Auftrag 97) hing dauerhaft im Zustand „Preisänderung wartet · Vorherige Änderung muss geprüft werden“ (`dependency_unresolved`), obwohl unter „Laufend“ keine andere Aktion sichtbar war. Gleichzeitig scheiterte ein Relisting-Test (Auftrag 74) mit „Vorbereitung bei Vinted fehlgeschlagen“. Mit ausdrücklicher Freigabe wurden die Worker-Logs und die Datenbank in schreibgeschützten Transaktionen geprüft:
+
+- **Blockierter Schuh (Auftrag 64 → Auftrag 97):** Die reguläre Neuveröffentlichung des Schuhs vom 16.11. (kein Relisting, ohne `relistExternalId`) hatte einen bestätigten Erstellungsbeleg (`externalId: 10846449422`), lief bei der sofortigen Aktivprüfung aber in `provider_unconfirmed_active_evidence` (`outcome_unknown`). Obwohl der Schuh seitdem aktiv bei Vinted steht und bei jedem Kontoabgleich als `active` importiert wurde, bestätigte `marketplace_accept_relisting_import` bisher ausschließlich Relistings (`job.snapshot ? 'relistExternalId'`). Dadurch blockierte Auftrag 64 vier Tage lang jede spätere Preisänderung desselben Artikels.
+- **Gescheitertes Relisting (Auftrag 74):** Abbruch im Schritt `brand_options` nach dem Kategorienwechsel (Kategorie `582`, Marke `535`). In `openVintedListingChoices` löste ein einzelner Klick auf das Markenfeld ohne erneuten Öffnungsversuch bei verpufftem erstem Klick erst nach 15 Sekunden `brand_options` aus.
+- **Weitere Pipeline-Befunde (ohne eigene Codeänderung in diesem Lauf):** Entwurf 41 (Aufträge 69, 70, 73) scheiterte im Schritt `values`, weil im Entwurf keine Marke gesetzt ist (`brandId: null`, `brandLabel: ""`); vier ältere `outcome_unknown`-Nachrichten aus Oktober/November ohne `resource_key` blockieren die Warteschlange nicht; der Host-Broker meldet aktuell `broker_capacity = 1` bei `max_browsers = 2`.
+
+**Änderungen:**
+
+- **Datenbank & Migration (`supabase/schemas/463_marketplace_listing_jobs.sql`, `464_marketplace_listing_execution.sql`, `supabase/migrations/20261120130000_vinted_publish_outcome_import_reconcile.sql`, `supabase/tests/marketplace-relisting-lifecycle.test.sql`):** `marketplace_request_relisting_import` und `marketplace_accept_relisting_import` berücksichtigen nun auch reguläre Neuveröffentlichungen (`action='publish'`, ohne `relistExternalId`) mit Erstellungsbeleg und `provider_unconfirmed_*`-Nachprüfcode. Sobald der Kontoabgleich das Inserat auf demselben Konto als `active` beobachtet, wird der Auftrag regulär auf `confirmed` abgeschlossen und die Originalfotoquelle gesichert; ein transaktionaler Backfill in derselben Migration zieht bestehende Altfälle mit bereits vorliegendem Aktiv-Import (wie Auftrag 64) sofort nach. Neue pgTAP-Fälle sichern Positiv- und Negativpfad sowie die Freigabe der wartenden Preisänderung ab.
+- **Worker (`services/marketplace-worker/src/vinted-browser-listing-form.ts`, `test/browser/vinted-listing-choices.browser.test.ts`):** `openVintedListingChoices` wiederholt das rein lesende Öffnen des Marken-Popups innerhalb des bestehenden 15-Sekunden-Zeitbudgets (bis zu 3 Klickversuche mit erneuter Autorisierungsprüfung), falls der erste Klick nach einem Kategorienwechsel das Popup noch nicht öffnet.
+- **Aktions-Seitenleiste (`src/app/features/marketplaces/components/vinted-action-overview-menu/`, `src/app/layout/header/header.component.angular.spec.ts`):** Wartende Kontoaktionen mit `waitReason === 'dependency_unresolved'` und verknüpfter `blockedByActionId` bieten direkt in „Laufend“ den Button „Vorherige Änderung nachprüfen“ an.
+
+## 2026-11-20 - Juna - Vinted-Feed liest den Katalog wieder frisch
+
+**Anlass:** Im ungefilterten Feed kamen minutenlang keine neuen Artikel. Die gespeicherten Artikel zeigen den Bruch am 19.11.2026 um 12:12 Uhr bei denselben zwei Sammelfiltern: vorher rund 400 Abrufe mit neuen Artikeln pro Stunde (Abstand im Mittel 7 s, etwa 37.000 Artikel/h), danach rund 80 (Abstand 40 bis 100 s, etwa 10.000 Artikel/h). An diesem Tag wurde vor 15:27 Uhr nichts ausgeliefert, und der Bot-Browser wurde nicht neu verbunden.
+
+**Ursache (gemessen am 20.11.2026):** Vinted speichert die Katalogseite für nicht angemeldete Besucher je Abfrage rund zwei Minuten zwischen. Identische Abfragen liefern so lange dieselbe Liste, das gilt mit und ohne Cookies, auch für enge Abfragen und die Textsuche. Angemeldet ist die Seite live. Eine bisher ungenutzte Abfrage liest Vinted auch anonym frisch. Ein Zeitparameter oder `per_page` ändern den Schlüssel nicht. Preisgrenzen rundet Vinted auf etwa vier Nachkommastellen.
+
+**Änderung:** Jeder Katalogabruf des Sammlers bekommt eine wechselnde, wirkungslose Preisgrenze: ohne eigene Obergrenze eine ganze Zahl ab 100.000 €, mit Obergrenze eine gestreute Untergrenze unter 1 €, mit beiden Grenzen eine Weitung um Bruchteile eines Cents (z. B. 9,9901 bis 50,0001 statt 10 bis 50). Unter 1,5 Mio. gespeicherten Artikeln lag keiner unter 1 € oder über 30.000 €. Eine Untergrenze von 0 € zählt als keine Untergrenze; unsinnige Grenzen bleiben unverändert. `SNIPER_FRESH_CATALOG_REQUESTS=false` schaltet das ohne Neubau ab. Zusätzlich lädt ein Lauf ohne Überschneidung zum letzten Lauf jetzt bei jeder nicht leeren Seite nach, statt nur bei genau 96 Einträgen: Vinted liefert auch volle Seiten oft mit 83 bis 95 Einträgen, und bei frischen Daten gingen sonst zu Spitzenzeiten Artikel verloren. Planungsschlüssel und Vergleichsmarkt sind nicht betroffen.
+
+**Gegenprüfung vor dem Merge:** Drei getrennte Prüfungen (Code, Betrieb mit Produktionszahlen, anonyme Live-Messung mit 75 Abrufen). Live bestätigt: Die künstliche Grenze ändert die gelieferten Artikel nicht (kleine Kategorie 95–96 von 96 gleich), jede Variante wird frisch gelesen, 999.999 € und 0,9999 € funktionieren, Vinted vergleicht Preise exakt (9,9901–9,9999 € und 50,0001–50,0099 € liefern 0 Artikel), 25 Abrufe im 4-s-Takt ohne 403/429/Challenge. Produktion: 2 aktive Filter, beide ohne Preisgrenze. Offene Beobachtung: Vinted setzt ein DataDome-Cookie; ob der Schutz bei Dauerbetrieb eingreift, zeigt erst der Betrieb.
+
+**Prüfung:** `npm --prefix services/sniper test` mit Node 24: 496 Tests bestanden, 7 übersprungen.
+
+## 2026-11-20 - Juna - Detailseiten-Kategorieprüfung im Vinted-Bot entfernt und Taktung beschleunigt
+
+**Anlass:** Nach den Updates vom 19.11. (`0716486a`, `d26c611e`, `fcb30a66`) kamen selbst im ungefilterten Standard-Feed neue Artikel teils rund eine Minute verzögert an. Die nachträglich eingebaute Einzelartikel-Kategorieprüfung (`verifyCategory`) öffnete für Blattkategorie-Filter einzelne Vinted-Artikelseiten im Browser, band damit Budget sowie Laufzeit und bremste schnelle Sammelfilter (Damen-/Herrenkleidung) aus. Eine direkte Gegenprüfung gegen Vinted (`catalog_ids=1858&brand_ids=362` und `catalog[]=1858&brand_ids[]=362`) sowie die Prüfung unseres Abruf- und Speicherwegs bestätigten, dass die Katalogabfrage sauber getrennt arbeitet und einzelne Detailseiten-Abrufe dafür unnötig sind.
+
+**Änderungen (`services/sniper/`):**
+
+- Einzelartikel-Kategorieprüfung (`verifyCategory`, `readItemCategory`, Beobachtungscache und `CategoryStore.isLeaf`-Abfrage je Durchlauf) aus `VintedCollector`, `QueryScheduler`, `CategoryStore` und `index.ts` entfernt. Jeder Filter liest wieder ausschließlich mit einem schnellen Katalogabruf.
+- `QueryStore` lädt `newest_external_id` mit und sortiert fällige Filter nach ihrem überfälligen Taktanteil (`elapsed / effectivePollIntervalMs`), sodass schnelle Sammelfilter nicht hinter langsamen Einzelfiltern warten müssen.
+- `QueryScheduler` filtert bei gesäten Filtern veraltete Katalogeinträge unterhalb von `newest_external_id - 5_000_000` bereits vor dem RPC-Aufruf aus; der Reset-Ausgangsstand (`reset_baseline_external_id`) bleibt erhalten.
+- Hauptschleife (`index.ts`) überspringt die zusätzliche 1-Sekunden-Wartepause nach einem erfolgreichen Abruf, wenn der Mindestabstand (`remainingDelay`) bereits abgelaufen ist.
+- Unit-Tests für Katalog-only-Abruf bei Blattkategorien, Aktualitätsfilter und faire Fälligkeitsreihenfolge angepasst bzw. ergänzt.
+
+## 2026-11-20 - Juna - KI-Vordergrundmasken und Untergrundberuhigung im Vinted-Relisting-Editor (Stufe 3A)
+
+**Auftrag und Grundlage:** Umsetzung von Stufe 3A („Untergrund beruhigen – KI-Vordergrundmaske + 1:1 Originalpixel-Komposition“) gemäß abgestimmtem Plan auf eigenem Zweig `juna/vinted-photo-background-calm` (auf den aktuellen `origin/master`, `728b8f37`, angehoben).
+
+**Umsetzung:**
+
+- **Datenbank, Speicher-Bucket & Migration (`supabase/schemas/459_vinted_photo_background_masks.sql`, `460_marketplace_listing_drafts.sql`, `461_marketplace_listing_images.sql`, `463_marketplace_listing_jobs.sql`, `supabase/config.toml`, `supabase/migrations/20261120080000_vinted_photo_background_masks.sql`, `supabase/tests/vinted_photo_background_masks.test.sql`):** Private Tabelle `vinted_photo_background_masks` mit RLS und privatem Storage-Bucket `marketplace-listing-masks` (`image/png`), atomare Reservierungs-/Cache-/Rate-Limit-Funktion `reserve_vinted_photo_background_mask` (`mask_busy`, `mask_limit`), Validierung von `photoOptions.backgroundCalm` inkl. Workspace-Zugriffsprüfung (`marketplace_listing_photo_masks_accessible`), Bereinigung verwaister Maskenreferenzen (`marketplace_drop_photo_option_image`, `marketplace_keep_photo_option_images`) sowie zugehörige pgTAP-Tests.
+- **Edge Function & Deployment (`supabase/functions/vinted-photo-background-mask/`, `deploy/docker-compose.vinted-photo-mask.yml`, `deploy/README.md`, `scripts/ci-checks.mjs`, `scripts/affected-tests.mjs`):** Authentifizierte Edge Function für Workspace-Admins mit SHA-256-Maskencache, BiRefNet-Provider-Anbindung (`fal-ai/birefnet` über `FAL_KEY` oder `men1scus/birefnet` über `REPLICATE_API_TOKEN`), privater Speicherung der PNG-Maske im Bucket sowie CI- und Compose-Registrierung.
+- **Gemeinsamer Renderer, Extension-Laufzeit & Worker (`supabase/functions/_shared/marketplace-listing-contracts.d.ts`, `vinted-listing-photo-renderer.mts`, `tools/flipbase-extension/vinted-listing-runtime.js`, `services/marketplace-worker/src/`):** Synchron transformierte Vordergrundmaske mit strenger Bewahrung der Originalpixel im Vordergrund (`fg >= 0.996`) und separabler Entsättigung/Glättung ausschließlich im Hintergrund vor anschließenden Bildreglern und Weißrändern; Masken-Download im Worker aus `marketplace-listing-masks` mit PNG-Kopfprüfung.
+- **Vinted-Relisting-Editor UI (`src/app/features/marketplaces/`):** `VintedPhotoBackgroundMaskService` inkl. clientseitiger Verkleinerung großer Arbeitskopien vor der Maskenberechnung und Laden gespeicherter Masken für bestehende Entwürfe; UI-Steuerung in `VintedListingEditorComponent` (`Untergrund beruhigen (KI)`, `Untergrund`-Regler `1–100 %` inkl. Mausrad und Doppelklick auf `70`, `Untergrund zurücksetzen`, `Alle Fotos beruhigen`) inkl. Übernahme beim Kopieren veröffentlichter Entwürfe (`copyAsNewDraft`) sowie Vorschau-Integration in `VintedListingPhotoPreviewComponent`.
+
+**Prüfung & offene CI-Schritte:** siehe finalen PR- und Vorabcheck-Nachweis; vor Produktiveinsatz `FAL_KEY` (oder `REPLICATE_API_TOKEN`) + `deploy/docker-compose.vinted-photo-mask.yml` + Migration `20261120080000_vinted_photo_background_masks.sql` ausrollen.
+
+## 2026-11-19 - Juna - Zielgruppe, Größen und Kategorie direkt im Vinted-Feed
+
+Jede Feed-Suche kann Zielgruppe, Größen, Marke und Kategorie direkt auf dem gespeicherten Artikelbestand kombinieren. Pflichtfeldfehler beim Bearbeiten eines Suchfilters erscheinen erst nach einem Speicherversuch.
+
+Der Browser-Test für den erneut geprüften Vinted-Inseratauftrag erwartet die Bestätigung in der Entwurfsübersicht, die sich nach der Beauftragung öffnet.
+
+Der PWA-Pflichtjob erhält mehr Zeit für die Runner-Einrichtung. Der Download der Ubuntu-Pakete beanspruchte in zwei Läufen fast die gesamte Job-Laufzeit. Die PWA-Prüfung behält eine eigene Grenze von 15 Minuten.
+
+## 2026-11-19 - Juna - Versandschein bei DHL anfordern
+
+**Anlass:** „Versandschein abrufen“ für einen DHL-Verkauf von Wiehen Store scheiterte (Aufträge 73 und 93, `label_choice_required`). Vinteds `label_options` lieferte einen Abgabeweg `point` mit drei Abgabeorten (Packstation, Paketshop, Postfiliale), alle nur `digital`. Flipbase zählte die Abgabeorte als Auswahl und brach ab. Im Seitencode von Vinted ist zu sehen, dass die Anforderung nur den Typ des Abgabewegs (`point`/`home` oder `null`) sendet, keinen Abgabeort.
+
+**Änderung:** Eine Auswahl ist nur noch bei mehreren Abgabewegen nötig. Die Schein-Art wird aus allen Abgabeorten des einen Wegs bestimmt (druckfertig, wenn angeboten, sonst QR-Code). `drop_off_type` bleibt wie beim gemessenen DPD-Fall `null`.
+
+**Prüfung:** `vinted-browser-shipping-label.test.ts` mit der gemessenen DHL-Antwortform, 12 Tests bestanden. Ob Vinted die Anforderung für DHL mit `null` annimmt, zeigt erst der echte Abruf nach der Auslieferung.
+
+## 2026-11-19 - Juna - Persönliche Suchfilter im Vinted-Feed erweitert
+
+Suchfilter speichern Zielgruppe und mehrere Kleidergrößen. Kategoriebaum und Markensuche verwenden gespeicherte Flipbase-Daten. Eine Sammelzuordnung reicht für den bekannten Kategorieast, konkrete Unterkategorien erfordern eine bestätigte Artikelkategorie.
+
+## 2026-11-19 - Juna - Trefferzählung im Vinted-Bot beschleunigt
+
+Die Trefferzählung prüft die Kataloggrenze nur für zurückgesetzte Filter. Damit braucht die Adminansicht bei den großen Sammelfiltern weniger Datenbankarbeit und läuft seltener in eine Zeitüberschreitung.
+
+## 2026-11-19 - Juna - Gezielter Neustart für Vinted-Suchfilter
+
+Ein aktiver Suchfilter mit konkreter Kategorie kann ab einem neuen Katalogstand starten. Der erste Abruf merkt sich nur die Artikelgrenze. Jüngere Funde gelangen nach der Prüfung der Artikelseite in den Filter. Frühere Zuordnungen bleiben gespeichert und erscheinen nicht mehr im zurückgesetzten Kategoriefilter.
+
+## 2026-11-19 - Juna - Vinted-Bot prüft konkrete Artikelkategorien
+
+Vinted lieferte im Carhartt-Fleecejackenfilter auch eine Utility-Jacke. Der Bot gleicht die Kategorie für Filter auf eine konkrete Unterkategorie mit der Artikelseite ab, bevor er Treffer zuordnet. Die Sammelfilter für Damen- und Herrenkleidung verwenden weiterhin den Katalogabruf.
+
+Der Bot öffnet die vollständige Artikeladresse aus dem Katalog. Damit funktioniert die Kategorieprüfung auch im Produktionsbrowser, der Weiterleitungen von Adressen mit bloßer Artikelnummer sperrt.
+
+## 2026-11-19 - Juna - Veröffentlichungsstand in der Entwurfsübersicht
+
+**Anlass:** Nach „Jetzt veröffentlichen“ blieb der Editor offen, und die Entwurfsübersicht zeigte nicht, ob ein Entwurf gerade veröffentlicht wird oder ob es fehlgeschlagen ist. Eine echte Veröffentlichung (Auftrag 69) scheiterte in der Vorprüfung im Schritt `values` ohne Schreibzugriff bei Vinted; das Worker-Protokoll nennt das betroffene Feld nicht, ein lesender Datenbankzugriff wurde nicht freigegeben.
+
+**Änderungen:** `marketplace_list_listing_drafts` liefert je Entwurf den jüngsten Veröffentlichungsauftrag (Migration `20261119160000_vinted_draft_publication_status`, Teilindex je Entwurf). Die Übersicht zeigt den Stand mit den vorhandenen Auftragstexten, bei laufenden Aufträgen mit Ladeanzeige und gesperrtem Löschen, fragt dann alle 5 Sekunden nach und entfernt den Entwurf erst nach Vinteds Bestätigung. Fehlgeschlagene Aufträge bleiben sichtbar markiert. Nach erfolgreicher Beauftragung öffnet der Editor die Übersicht; Relisten und Planbearbeitung schließen wie bisher ihr Modal.
+
+**Prüfung:** Vollständige lokale SQL-Suite auf eigener isolierter Datenbank: 157 Dateien, 5900 Fälle erfolgreich. Neue Komponenten-, Service- und Browsertests; drei bestehende Browsergruppen auf das Schließen des Editors umgestellt (Zählabfragen per `HEAD` gelten dort als Lesen). Weitere Nachweise im PR.
+
+## 2026-11-18 - Juna - Stabile Vorschau, entspanntere Controls und Mausrad-Steuerung im Vinted-Relisting-Editor
+
+**Auftrag und Grundlage:** Nutzer-Rückmeldung zum neu eingeführten zweispaltigen Vinted-Relisting-Modal auf eigenem Zweig `juna/vinted-relisting-editor-ux-stability` vom aktuellen `origin/master` (`2942c80c`): Beim Bewegen der Bildregler fiel die rechte Vorschau durch `preview.set(null)` auf `"Vorschau wird erstellt …"` zurück und veränderte die Modalhöhe/-breite sprunghaft; zudem war die Beschreibung mit 3 Zeilen im Verhältnis zu viel Leerraum unterhalb der Veröffentlichung zu klein, die 2-spaltigen Schieberegler wirkten gedrängt und es fehlte eine Mausrad-Bedienung auf den Reglern.
+
+**Umsetzung:**
+
+- **Sprungfreie Vorschau (`vinted-listing-photo-preview.component.ts/.html`):** Während Parameter-Änderungen oder Entprellung bleibt die bisherige Bildvorschau sichtbar (`preview()` wird beim Reglerziehen nicht mehr auf `null` gesetzt; beim Wechsel zu einem bereits bearbeiteten Foto erscheint sofort das Originalfoto statt eines leeren Platzhalters). Kontinuierliche Schieberegler sind auf 50 ms entprellt und laufende Render-Aufgaben werden über `activeRender`/`pendingRender` sauber gebündelt; ein unaufdringlicher Eck-Hinweis (`Aktualisiere …`) erscheint erst ab 150 ms Rechenzeit, ohne das Layout zu verschieben. Feste responsive Höhen (`h-[300px] sm:h-[400px] lg:h-[min(64dvh,640px)]`) verhindern vertikale Sprünge auch bei Hochformatfotos und im Vergleichsmodus.
+- **Entspanntere linke Spalte & mehr Platz für die Beschreibung (`vinted-listing-editor.component.html`):** `min-w-0` auf beiden Grid-Spalten (`lg:col-span-5` und `lg:col-span-7`), größere `Beschreibung` (`[multiline]="7"` statt `3`), großzügigere Abstände (`space-y-5`, `pt-5`) sowie eine ruhige einspaltige Liste für die sieben Bildregler (`min-h-7`, `w-32` Label, `h-5` Greifhöhe).
+- **Mausrad-Steuerung und Einzelreset (`vinted-listing-editor.component.ts/.html`, `vinted-listing-photo-preview.component.ts/.html`):** Scrollen über einem Bildregler oder dem Vorher/Nachher-Vergleichsregler ändert den Wert fein dosiert (inkl. Akkumulation kleiner Trackpad-Deltas, 5×-Grobschritt per `Shift` auch bei Windows-`deltaX` und Verhindern von ungewolltem Modal-Scrollen); Doppelklick auf einen einzelnen Regler setzt nur diesen Regler auf `0` zurück.
+
+**Nachweise und Grenzen:**
+
+- `node scripts/check-admin-shared-ui.mjs`: `279` geprüfte Dateien, `0` Befunde.
+- `npm run preflight` (unter Node `24.22.3` und npm `11.13.0`): `lockfile:check`, `format:check`, `lint`, `typecheck`, `test:audit` (`606` Dateien, `5617` Tests), `test:orchestrator` (`8` bestanden, `0` fehlgeschlagen, `3` unter Windows übersprungen), `1` betroffene Node-Testdatei (`4` Tests), `5` betroffene Angular-Testdateien (`189` Tests, davon `vinted-listing-editor.component.angular.spec.ts` mit `61` Tests inkl. Mausrad-, Einzelreset- und Vorschau-Stabilitätstests) sowie der vollständige Angular-Produktionsbau (`309` geprüfte PWA-Dateien) erfolgreich bestanden.
+- `scripts/preflight.mjs` zeigt als verbleibenden CI-Nachweis auf GitHub: Migrationsumfang/SQL-Paket sowie `Browser ui 1/2` und `Browser ui 2/2` (E2E-Prüfung gegen laufenden Stack).
+
+## 2026-11-18 - Juna - Veröffentlichte Entwürfe ausblenden und als Kopie weiterverwenden
+
+**Anlass:** Ein bereits über Vinted veröffentlichter Entwurf (Burberry-Schal) stand weiter unter „Entwürfe“. Nach dem Bearbeiten sperrte die Veröffentlichung mit dem Hinweis auf einen bestehenden Auftrag „Veröffentlicht“ und verwies irreführend auf „Laufende Aktionen“. Außerdem ließen sich im geöffneten Entwurf Farbe und Material nicht ändern, und beim Kontowechsel verschwand die Kategorie.
+
+**Änderungen:** Die Entwurfsliste blendet Entwürfe mit bestätigtem Vinted-Auftrag aus; Entwurf, Fotos und Aufträge bleiben gespeichert und direkt lesbar (Migration `20261118223000_vinted_hide_published_drafts`, Teilindex auf bestätigte Aufträge). Die Sperrmeldung nennt bei abgeschlossenen Aufträgen keine laufende Aktion mehr und bietet „Als neuen Entwurf kopieren“: Der Editor legt mit den aktuellen Eingaben und den unveränderten Originalfotos einen neuen Entwurf an und öffnet ihn; Zuschnitt und Bildanpassungen bleiben Parameter. Eintreffende eigene Feldangaben beenden einen noch laufenden Anbieterabruf, der Farben und Materialien sonst sperrte. Beim Kontowechsel bleibt die bisherige Kategorienliste sichtbar, bis die neue geladen ist, auch ohne Konto oder bei Abruffehler.
+
+**Prüfung:** Vollständige lokale SQL-Suite auf eigener isolierter Datenbank mit der neuen Migration: 157 Dateien, 5897 Fälle erfolgreich, darunter drei neue Listenfälle. Neue Komponententests für Felddialog, Kopieren und Kategorienliste schlagen ohne die Änderung fehl und bestehen mit ihr. Weitere Nachweise im PR. Arbeit in eigenem Arbeitsordner auf Basis von `origin/master`; die fremden ungesicherten Erweiterungsdateien im Hauptordner bleiben unverändert.
+
+## 2026-11-18 - Juna - Großes zweispaltiges Vinted-Relisting-Modal und erweiterter nichtdestruktiver Bildeditor (Phase 1)
+
+**Auftrag und Grundlage:** Das Konzeptdokument für den Relisting-Bildeditor und die KI-Hintergründe gegen das Flipbase-Repository auditieren, einen zur bestehenden Architektur passenden Stufenplan ableiten und nach Freigabe Phase 1 (großes zweispaltiges Relisting-Modal mit rechter Bildvorschau über alle Fotos sowie erweiterte nichtdestruktive Bildbearbeitung) umsetzen. Eigener Zweig `juna/vinted-relisting-photo-editor` vom frisch abgerufenen `origin/master` (`016e1190`) in getrennter Arbeitskopie.
+
+**Befund aus dem Repository-Audit:**
+
+- Vorschau im Browser (`VintedListingPhotoPreviewComponent`) und kurzlebiger Upload-Export im Playwright-Worker (`exportVintedListingPhoto`) nutzen bereits dieselbe reine Canvas-2D-Funktion `renderVintedListingPhoto` (`supabase/functions/_shared/vinted-listing-photo-renderer.mts`), die beim Export zu `image/jpeg` (`0.95`) alle EXIF-/XMP-/IPTC-Metadaten entfernt und Originaldateien in `marketplace-listing-media` sowie `marketplace_listing_photo_sources` unverändert erhält.
+- Das Relisting-Modal war bisher auf `size="lg"` (`max-w-[620px]`) und ein einspaltiges Layout mit `compact`-Vorschau (`max-h-28`, 112 px) für ausschließlich das erste Foto begrenzt.
+
+**Umsetzung (Phase 1):**
+
+- **Datenvertrag, SQL-Validierung und Migration (`marketplace-listing-contracts.d.ts`, `vinted-listing-photo-options.ts`, `vinted-listing-runtime.js`, `460_marketplace_listing_drafts.sql`, `461_marketplace_listing_images.sql`, `20261118192000_vinted_relisting_photo_editor_options.sql`):** `VintedListingPhotoOptions` abwärtskompatibel um die Presets `natural` und `contrast`, globale Feinanpassungen (`adjustments`: `exposure`, `contrast`, `warmth`, `saturation`, `sharpness`, `denoise`, `straighten`, `flipX`) sowie fotoindividuelle Überschreibungen (`photoAdjustments`) erweitert. Beim Entfernen oder Ersetzen von Bildern bereinigen `marketplace_commit_listing_image` und `marketplace_set_listing_image_order` neben `crops` auch `photoAdjustments`. `VintedRelistingSubmissionService` ordnet im Relist-Modal gesetzte Einzelbild-Zuschnitte und -Anpassungen nach dem Upload den neuen Originalfoto-IDs zu.
+- **Gemeinsamer Canvas-Renderer (`vinted-listing-photo-renderer.mts`, `vinted-browser-photo-export.ts`):** `renderVintedListingPhoto` ohne äußere Abhängigkeiten (für `page.evaluate`) um Belichtung, Kontrast, Sättigung, Farbtemperatur (Rot/Blau-Weißpunktverschiebung ausschließlich auf dem inneren Bildbereich ohne Einfärben des weißen Rahmens), kantenschonende Rauschminderung, 3×3-Unsharp-Mask-Schärfung, horizontales Spiegeln (`flipX`) und freie Feinrotation (`straighten` von −15° bis +15° mit automatischem kantenfreien Innen-Zoom gegen weiße Ecken) ergänzt.
+- **Zweispaltiges Relisting-Modal und Multi-Foto-Vorschau (`modal-shell.component.ts`, `vinted-listings.component.html`, `vinted-listing-editor.component.ts/.html`, `vinted-listing-photo-preview.component.ts/.html`):** Neue Modalgröße `2xl` (`max-w-7xl`) für „Artikel relisten“ und „Geplantes Relisting“; Desktop-Ansicht zweispaltig mit links scrollbaren Formular-/Bildreglern (Umschalter „Alle Fotos“ vs. „Nur Foto X“, Regler, 90°-Drehung, horizontales Spiegeln, freier Zuschnitt über `ImageCropperModalComponent`, gezieltes Zurücksetzen) und rechts großer sticky Vorschau über alle Fotos inklusive Thumbnail-Leiste, Foto-Navigation, `Bearbeitet` / `Original` / `Vergleich` (Vorher/Nachher-Schieber) und `100 %`-Zoom.
+
+**Nachweise und Grenzen:**
+
+- `node --test services/marketplace-worker/test/supabase-marketplace-listing-store.test.ts services/marketplace-worker/test/browser/vinted-listing-photos.browser.test.ts`: 15/15 bestanden (inkl. nativer Chromium-Canvas-Prüfung für Farbtemperatur ohne Einfärben des weißen Rahmens, horizontales Spiegeln, Feinrotation ohne weiße Ecken, EXIF-Bereinigung und fotoindividuelle Überschreibungen).
+- `npm run preflight` unter Node `24.22.3` und npm `11.13.0` vollständig erfolgreich: Migrationsumfang und SQL-Paket (321 Migrationen), `lockfile:check`, `format:check`, `lint`, `typecheck`, `test:audit` (`606` Dateien, `5614` Tests), 7 Skriptvertragsdateien, Testorchestrierung, 14 `node`-Testdateien, 67 `angular`-Testdateien (inkl. `vinted-listing-editor` mit 59 Fällen und `vinted-relisting-submission.service` mit 16 Fällen), `check-admin-shared-ui.mjs` (`279` Dateien, `0` Befunde) sowie vollständiger Angular-Produktionsbau (`309` geprüfte PWA-Dateien).
+- Die ausgewählten CI-Pflichtprüfungen auf GitHub (isolierte PostgreSQL-Migrationstransaktionen, lokale Supabase-Datenbanktests, Browser-Matrix und Marketplace-Images) folgen im PR.
+
+## 2026-11-18 - Juna - Versanddienst aus dem Vinted-Anforderungsformular übernehmen
+
+Bei allen drei gespeicherten Scheinen im geprüften Workspace fehlte der Versanddienst. Die Scheine wurden bei Vinted angefordert. Der gezielte Chatabruf des bereits versendeten Burberry-Schals war erfolgreich, lieferte aber weiterhin keinen Namen. Der Nutzer sah den Versanddienst als Text im Vinted-Anforderungsformular.
+
+Beim Konto- und Chatabruf übernimmt Flipbase den Versanddienst aus den Versanddaten oder dem offenen Anforderungsformular. Der Name wird mit Konto, Verkauf und Sendung verknüpft und beim späteren Abholen eines manuell angeforderten Scheins verwendet. Ein erneuter Abruf kann einen belegten Namen an einem passenden vorhandenen Schein ergänzen. Bei älteren Scheinen ohne verfügbaren Anbieterbeleg bleibt der Versanddienst unbekannt.
+
+Die Öffnen-Buttons der Tabelle haben dieselbe Breite. Die Artikelvorschaubilder füllen den Rahmen proportional aus.
+
+## 2026-11-17 - Juna - App-Updates zuverlässiger und mobil schneller
+
+**Befund:** Gemeldet war „Die Updateprüfung konnte nicht abgeschlossen werden“ kurz bevor „Eine neue Version ist verfügbar“ erschien. Beim Ausliefern wird der Container `flipbase-web` neu erstellt. Caddy antwortete in dieser Lücke sofort mit einem Fehler, `registration.update()` scheiterte und die App zeigte den Hinweis ohne zweiten Versuch. Weitere Funde: Jedes Update lud alle rund 300 App-Dateien nacheinander neu, auch unveränderte. Jeder App-Start prüfte die Prüfsumme aller zwischengespeicherten Dateien, und die Eingabeprüfung lief alle 500 ms. Analyse und Umsetzung auf `juna/pwa-update-reliability` vom abgeglichenen `origin/master` (`0e4f1a24`) in getrennter Arbeitskopie.
+
+**Umsetzung:** Caddy wartet bis zu 20 Sekunden auf den neuen Web-Container. Eine gescheiterte Updateprüfung wird nach 3 und 7 Sekunden still wiederholt, erst danach erscheint der Hinweis. Die Grenze je Prüfung liegt jetzt bei 15 Sekunden. Der Worker übernimmt Dateien mit gleichem Pfad und gleicher Prüfsumme aus dem vorherigen Bau, prüft sie erneut und lädt nur den Rest, sechs Dateien gleichzeitig. Ein Fehler verwirft weiterhin den ganzen unfertigen Bau. Die Bereitschaftsmeldung prüft nur noch, ob alle Dateien vorhanden sind; die Prüfsumme bleibt bei jeder Auslieferung und Reparatur bestehen. Die Eingabeprüfung läuft sekündlich. Das Vollbild für Updates bleibt auf Nutzerwunsch unverändert.
+
+**CI-Korrektur:** Längere Wartezeiten beim Versionswechsel (Worker 10 s, App 15 s) und ein automatischer zweiter Wechselversuch hielten den Startbildschirm bei einem nicht zustande kommenden Wechsel bis zu 30 Sekunden fest. Die Produktions-PWA-Prüfung schlug deshalb fehl. Dieser Teil ist zurückgenommen; es gelten wieder 4 und 8 Sekunden. Der Fall zum langsamen Hintergrunddownload verzögerte `fonts.css`, die zwischen den Testbauten gleich ist und jetzt übernommen wird. Er verzögert nun `index.html`, die einzige im zweiten Testbau geänderte Datei.
+
+**Nachweis:** `npm run test:pwa:scripts`: 56 von 57 bestanden. Der eine Fehlschlag, `pwa-build-archive.test.mjs`, ist unverändert und liegt an der Windows-Zeichenkodierung der Python-Ausgabe; mit `PYTHONUTF8=1` sind beide Fälle bestanden. Neue Worker-Fälle prüfen die Übernahme unveränderter Dateien, den Neuabruf beschädigter alter Bytes und das Verwerfen nach einem Fehler beim parallelen Laden. Die Angular-Tests des Update-Dienstes sind bestanden, einschließlich eines neuen Falls für die stille Wiederholung beim Ausliefern. `e2e/pwa-production.spec.ts` mit echten Testbauten lokal unter Windows für `chromium-pwa` und `android-pwa-updates`: 18 bestanden; die Linux-Läufe liefert die CI. Die Caddyfile wurde mit `caddy:2.10.2-alpine` übersetzt und enthält die Wartezeit. Die Wirkung beim nächsten echten Ausliefern ist noch nicht beobachtet.
+
+## 2026-11-18 - Juna - Gemeinsame Vinted-Versandscheinliste
+
+Die Seite „Versandscheine“ zeigt die gespeicherten Dateien aller Vinted-Konten im aktuellen Workspace. Der Artikel erhält links die vorhandene Verkaufsvorschau und unter dem Titel den Kontonamen. Gesucht werden kann auch nach Konto. Vorschauen werden anhand des Kontos und der Vinted-Transaktion zugeordnet. Für ältere Einträge ohne Foto erscheint der gemeinsame Artikelplatzhalter.
+
+Der Direktlink aus Chat und Verkäufen scrollt zum richtigen Eintrag, fokussiert ihn und hinterlegt die Zeile vier Sekunden dezent. Die Seite braucht keine Kontoauswahl. Auf Verkaufskarten steht der gelbe Versandschein-Iconbutton als erste Aktion vor Neu-Einstellen und Chat. Kontogebundene Abrufe im Postfach und bei Verkäufen bleiben erhalten. Die vorhandenen Lesefreigaben für Workspace und Datei gelten auch für die gemeinsame Liste.
+
+Beim Burberry-Verkauf lag das Foto vor. Der nachträglich abgeholte Schein hatte keinen Versanddienst. Die abgeschickte Sendung war anhand von `shipped_tracked` und der Transaktion belegt, die Verkaufskarte stand trotzdem auf „Verkauft“. Der Worker erkennt beide Versandbelege. Er liest den Versanddienst auch beim Abholen und kann beim gezielten Chatabruf einen fehlenden Namen am bereits gespeicherten Schein ergänzen. Fehlt der Anbieterbeleg, steht in der Liste „Unbekannt“. Die Produktionsdiagnose war lesend.
+
+## 2026-11-18 - Juna - Automatische Vinted-Verkaufsentwürfe
+
+Ein neu importierter bestätigter Vinted-Verkauf erscheint als Entwurf unter Verkäufe. Bei aktivem Shop übernimmt er den eindeutig mit der Veröffentlichung verknüpften und verfügbaren Bestandsartikel. Bei ausgeschaltetem Shop übernimmt er die belegten Daten in eine freie Position. Die Anlage verändert den Bestand nicht. Die Datenbank verbucht den Entwurf erst beim Abschluss und schützt auch bei Wiederholungen vor Doppelbuchungen.
+
+Stornos bleiben bei einer erneuten Kontoverbindung wirksam. Ein später bestätigter Paketpreis wird bei der Buchung geprüft, ohne Änderungen am Entwurf zu überschreiben. Unbelegte Angaben zu Artikel, Betrag, Währung und Kaufdatum bleiben offen.
+
+## 2026-11-18 - Juna - Vinted-Menü sortieren und Layout „Normal“ nennen
+
+Im Vinted-Kontomenü folgt der Kleiderschrank direkt auf das Postfach, die Statistik steht hinter den Entwürfen. Das Benutzermenü nennt die mittlere Layoutbreite auf Deutsch „Normal“.
+
+## 2026-11-18 - Juna - Gespeicherten Vinted-Versandschein aus dem Verkauf finden
+
+**Live-Befund:** Nach der manuellen DHL-Anforderung lag für den Burberry-Schal von 20:18 Uhr ein PNG unter „Versandscheine“. Sowohl der frische Chat als auch die Verkaufskarte zeigten weiterhin „Versandschein abholen“. Die Verkaufsliste liefert die Versandnummer, während der bisherige Abgleich eine dort fehlende externe Transaktionsnummer erwartet. Die Versandnummer des Verkäufers stimmte mit der gespeicherten Datei überein.
+
+**Korrektur:** Chat und Verkäufe erkennen einen vorhandenen Schein anhand der eindeutigen Versandnummer im selben Konto. „Zum Versandschein“ springt in die Liste und markiert dort die passende Zeile samt Tastaturfokus. QR-Code und Druck-PDF haben passende Aktionen. Fehlermeldungen und ausstehende Erstellung erscheinen im vorhandenen Overlay. Wenn Vinted die Versandangaben manuell bestätigen lässt, beschreibt Flipbase diesen Schritt, ohne eine weitere Auswahl des Versanddienstes zu behaupten.
+
+**Prüfung:** Regressionen für gespeicherte QR-Dateien ohne Transaktionsnummer im Verkauf, mehrdeutige Zuordnungen, Direktlinks sowie hellen Desktop und dunkle Touch-Ansicht. Die DPD-Classic-Fixture deckt den bereits vorhandenen Vorrang des Druck-PDFs bei zwei Formatoptionen ab. Produktiv wurde nur gelesen. Dies ist ein neuer Zweig vom abgeglichenen Hauptstand nach PR #693.
+
+## 2026-11-17 - Juna - Verkaufschat samt Versandstatus speichern
+
+**Live-Nachweis:** In „Maike Vintage“ blieb der Verkauf des Burberry-Schals von 20:18 Uhr auf „Abgeschlossen“. Der Vergleichsabruf eines anderen Chats gelang in 26 Sekunden und mit einem Versuch. Beim Verkaufschat scheiterten die beobachteten Aufträge nach drei Versuchen und 36–48 Sekunden. Die schreibgeschützte Produktionsdiagnose bestätigte den Widerspruch zwischen PR #691 und der aktiven Datenbankfunktion: Der Worker liefert den bestätigten Verkauf mit, während die Datenbank in einem Chatabruf nur Profil, Gespräch und Nachrichten akzeptiert. Die Datenbankprüfung reproduziert den Abbruch mit SQLSTATE `42501`. Eigener Zweig vom abgeglichenen `origin/master` (`203a3844`) in getrennter Arbeitskopie.
+
+**Umsetzung:** Der Teilimport akzeptiert den Verkauf ausschließlich mit frischer Bestätigung derselben Transaktion im angefragten Chat und demselben Verkäuferkonto. Andere Gespräche, fremde Verkäufe und Bereinigungen bleiben für diesen Abruf gesperrt. Die Datenbank bewahrt vorhandene Artikelmerkmale beim Speichern. Der Worker beendet die Suche im Postfach auf der Seite mit dem angefragten Chat. Die gespeicherte Verkaufsvorschau kann beim Hintergrundabgleich eine alte Versandprüfung erneut auslösen, auch wenn Vinted die Vorschau in der Liste auslässt.
+
+**Nachweis:** Mit der erzeugten Migration wird ein zuvor fälschlich abgeschlossener Verkauf aus dem Testfall zusammen mit der Nachricht auf „Verkauft“ und „Versandschein anfordern“ aktualisiert. Die Worker-Regression prüft den frühen Abbruch der Postfachsuche. Die produktive Diagnose blieb lesend. Die Korrektur und die tatsächliche Ladezeit sind in Produktion noch nicht gemessen.
+
+**Integration:** PR und Merge nach grünen Pflichtprüfungen sind freigegeben. Der Zweig übernimmt den aktuellen Hauptstand (`20d4a6ef`). Nach der Bereitstellung sind der Verkaufsstatus, der Versandknopf und die Dauer des Abrufs am betroffenen Chat zu prüfen.
+
+## 2026-11-17 - Juna - Geänderte Kleinanzeigen-Kontokennung erkennen
+
+**Befund:** Beim gemeldeten Neuinserieren stoppte der Bestandsabgleich vor der Neuanlage. Die aktuelle Anbieterseite „Meine Anzeigen“ übergibt dem Renderer eine lokale Kontokennung als Konstante. Die Kontoprüfung verlangte bisher direkt im Aufruf eine numerische Kennung.
+
+**Korrektur:** Die Erweiterung 1.14.8 liest die Konstante aus der beobachteten Struktur im selben Skript und gleicht sie mit den vorhandenen Kontodaten ab. Mehrdeutige oder widersprüchliche Signale werden weiterhin abgelehnt. Der Lesertest stellt das neue Format nach und die native Browserfixture verwendet es im vollständigen Veröffentlichungslauf.
+
+## 2026-11-17 - Juna - Vinted-Verkaufschat mit Versandaktion synchronisieren
+
+**Auftrag und Nachweis:** Beim Burberry-Schal im Cloud-Konto „Maike Vintage“ zeigt der Live-Chat den Verkauf von 20:18 Uhr und die Versandfrist, der eindeutig zugehörige Verkauf steht bereits auf „Abgeschlossen“. Beide Ansichten zeigen keine Versandaktion. Der aktuelle Parser kann „Zahlung abgeschlossen!“ als Bestellabschluss einordnen und so denselben Fehler im Test reproduzieren. Die unverarbeitete Anbieterantwort für diesen Verkauf lag nicht vor. Weitere reproduzierte Lücken: Neue Verkaufschats konnten hinter älteren Details warten und der gezielte Chatabruf übersprang die Transaktion und verwarf bereits erkannte Verkäufe. Eigener Zweig vom frisch abgeglichenen `origin/master` (`2789448c`) in einer getrennten Arbeitskopie.
+
+**Umsetzung:** Der Verkaufsstatus erfordert einen belegten Bestellabschluss. Zuletzt zwischengespeicherte Verkaufschats mit aktueller Verkaufsvorschau werden nach den korrigierten Regeln neu geprüft. Eine neue Verkaufsvorschau rückt innerhalb der vorhandenen Abrufgrenzen nach vorn. Der gezielte Abruf liest bei bestätigtem Verkaufsbezug die gebundene Transaktion und übernimmt den eigenen Verkauf zusammen mit dem Chat. Der Teilimport bewahrt Marke und Größe für dieselbe Artikelkennung. Die Versandaktion setzt weiterhin ein bestätigtes Vinted-Signal voraus. Das Anfordern und Speichern der Datei unter „Versandscheine“ läuft über die vorhandene Schaltfläche.
+
+**Nachweis und Grenzen:** Regressionstests reproduzieren die falsche Einordnung einer bestätigten Zahlung, die verspätete Auswahl, den fehlenden Transaktionsabruf und den verworfenen Verkauf. Abgedeckt sind außerdem der einmalige Neuabruf älterer Versandfälle, echte Bestellabschlussmeldungen, Abruffehler, die Abgrenzung anderer Gespräche und erhaltene Artikelangaben. Die Live-Diagnose war lesend. Die Korrektur und eine Anforderung beim Anbieter sind noch nicht live geprüft.
+
+**Integration:** Der Nutzer hat den PR und den Merge nach erfolgreichen Pflichtprüfungen freigegeben und die Prüfung des konkreten Chats nach der Bereitstellung beauftragt. Der Zweig wurde mit dem aktuellen Hauptstand (`8c9c92aa`) abgeglichen.
+
+## 2026-11-17 - Juna - Kleinanzeigen-Neuinserieren an die neue Kategorieauswahl anpassen
+
+**Befund:** Das vom Assistenten offen gelassene Formular war die Bearbeitungsansicht der bestehenden Anzeige. In einem getrennten, ungespeicherten Anbieterformular öffnete sich die Kategorieauswahl als Dialog im selben Dokument. Die alte Erweiterung wartete auf eine separate Kategorieseite und brach im nachgestellten Ablauf vor Upload, Löschung und Veröffentlichung ab.
+
+**Umsetzung:** Beim Neu-Inserieren wählt die Erweiterung die gesicherte Kategorie im Dialog und prüft sie anschließend im Anbieterformular. Der bisherige Weg über eine eigene Kategorieseite bleibt unterstützt. Version `1.14.7` berücksichtigt die parallel lokal vorhandene `1.14.6`. Flipbase blendet den Ladezustand mittig über der abgedunkelten Zeile oder Karte ein. Das Drei-Punkte-Menü behält währenddessen seine Position und ist deaktiviert. Prüfung und Umsetzung auf `juna/kleinanzeigen-relist-form` vom frisch abgerufenen `origin/master` in getrennter Arbeitskopie. Die echte Anzeige wurde ausschließlich gelesen.
+
+**Veröffentlichungsbeleg:** Auch die im Live-Ablauf vom 02.11. beobachtete Bestätigungsseite ohne Inseratlink wird erkannt. Erst ihre eindeutige Anzeigenkennung, die sichtbare Erfolgsmeldung und das passende neue aktive Inserat im eigenen vollständig geprüften Bestand bestätigen den Vorgang. Beim Fortsetzen bleibt der neu vorbereitete Formulartab auch über den Löschschritt gebunden.
+
+**Browsernachweis:** 68 ausgewählte UI-Fälle gegen eine ruhende Vorschau mit Testdaten bestanden. Die Kleinanzeigen-Fälle prüfen die zentrierte Ladeanzeige, unveränderte Zeilenhöhe und Menüposition, deaktivierte Aktionen und Axe auf Desktop hell und Mobil dunkel. Der echte MV3-Browser prüft die Neuanlage und den Stopp bei abweichender Kategorie mit einem synthetischen Anbieter. Die Veröffentlichung der Änderung und die Pflichtprüfungen in GitHub stehen aus.
+**Integration:** PR und Merge nach erfolgreichen Pflichtprüfungen sind freigegeben. Den Aufgabenstand mit `origin/master` (`bc0c37c7`) abgeglichen und beide Änderungsprotokolle zusammengeführt.
+
+## 2026-11-17 - Juna - Wartende Chatnachrichten und Angebotsaktionen als eigene Vorgangsblase
+
+**Auftrag und Grundlage:** Der Nutzer sah nach dem Senden einer Vinted-Nachricht kurz dieselbe Nachricht doppelt: einmal im Verlauf und darunter noch einmal „In der Warteschlange“. Gewünscht sind außerdem eine abgeschwächte Nachricht mit Ladekreis und Statusbadge, wie beim Preisändern im Kleiderschrank, und für Annehmen, Ablehnen und Gegenangebot eine eigene Kachel im Chat statt eines Statustexts im Angebot. Ein Entwurf als Screenshot wurde vorher abgestimmt. Eigener Zweig `juna/chat-pending-actions` vom frisch abgerufenen `origin/master` (`2789448c`) in getrennter Arbeitskopie; die belegte primäre Arbeitskopie bleibt unverändert.
+
+**Ursache:** Gesprächsverlauf und Versandwarteschlange laden unabhängig voneinander. Die Warteschlange fragt bei offenen Aufträgen nur alle zehn Sekunden nach, und ein Eintrag wurde erst ausgeblendet, wenn er als gesendet mit passender Vinted-Kennung vorlag. Stand die Nachricht schon im Verlauf, zeigte der Chat bis zur nächsten Abfrage den veralteten Warteschlangenstand zusätzlich. Ursache aus dem Code abgeleitet und per Test nachgestellt; nicht live gegen Vinted beobachtet.
+
+**Korrektur und Gestaltung:** Einträge ohne Vinted-Kennung werden ausgeblendet, sobald eine eigene Verlaufsnachricht mit gleichem Text nach dem Absenden (30 Sekunden Toleranz für unterschiedliche Serveruhren) vorliegt; jede Verlaufsnachricht deckt höchstens einen Eintrag ab, ältere gleichlautende Nachrichten zählen nicht. Mit Vinted-Kennung gilt weiter nur die exakte Zuordnung. Erscheint eine neue eigene Nachricht im Verlauf, wird die Warteschlange sofort abgeglichen. Neue Feature-Komponente `vinted-chat-pending-bubble`: laufende Vorgänge abgeschwächt mit Ladekreis und Badge in der Mitte, Fehler und unklare Stände mit Badge und bestehender Wiederholen-Aktion. Angebotsaktionen erscheinen als eigene Kachel unter dem Angebot („Preis wird angenommen“ usw.); ist der neue Angebotsstand von Vinted da, übernimmt das Angebot selbst die Anzeige. Keine Datenbank-, Schnittstellen- oder Abhängigkeitsänderung.
+
+**Prüfstand:** Zwei neue Fälle (veralteter Warteschlangenstand inklusive gleichlautender älterer Nachricht; Angebotskachel über alle Zustände) sowie die bestehenden Chat- und Angebotstests: 74 von 74 erfolgreich. `preflight:plan` und `preflight` mit Node 24.22.3 und npm 11.13.0 erfolgreich: Format, Lint, Typen, Suite-Audit, betroffene Skriptverträge, 156 Angularfälle in fünf Dateien und Anwendungsbau mit den bestehenden Angular-, Größenbudget- und CommonJS-Warnungen. Die erste CI-Runde zeigte zwei veraltete Browsererwartungen auf den früheren Statustext im Angebot; beide Browsertests prüfen jetzt die neue Kachel. Lokal danach alle 46 ausgewählten UI-Browserfälle (Aktionsübersicht, Verhandlung, Postfach, Favoritennachrichten; Hell/Dunkel, 1440/390/320 px) gegen einen eigenen Entwicklungsserver erfolgreich. Ein erster lokaler Lauf war wertlos, weil ein fremder Docker-Container Port 4200 belegte und die Tests dessen Seite wiederverwendeten. Nicht mit echtem Vinted-Konto angesehen.
+
+## 2026-11-16 - Juna - Vinted-Veröffentlichung mit Etikettzustand und Minutenalter erkennen
+
+**Auftrag und Grundlage:** Nach einer tatsächlich erfolgreichen Veröffentlichung die Meldung „Veröffentlichung nicht bestätigt“ und „Alter unbekannt“ untersuchen. Eigener Zweig `juna/vinted-publication-confirmation-time` vom frisch abgeglichenen `origin/master` (`4f9f028f`) in getrennter Arbeitskopie; fremde Änderungen und belegte Hauptarbeitskopien bleiben erhalten.
+
+**Lesender Nachweis und Ursache:** Das betroffene Inserat ist im eigenen aktiven Vinted-Kleiderschrank vorhanden; der Auftrag enthält die aus der echten Speicherantwort gelesene Artikelkennung und scheitert erst bei `active_evidence`. Der Kacheltitel enthält den Zustand „Neu, ohne Etikett“. Dessen Komma wurde vom gemeinsamen Prüfer nicht erkannt, obwohl Artikelkennung, genauer Titel, ausgewählter Aktivfilter und eigenes Profil übereinstimmen. Das originale Artikeldokument liefert im vorgesehenen Uploaddatumfeld die gerundete Angabe „11 Min.“ beziehungsweise beim Folgeabruf „14 Min.“; diese Kurzform fehlte im Altersparser. Keine erneute Veröffentlichung oder andere Anbieteränderung ausgelöst.
+
+**Korrektur und Grenzen:** Im gemeinsamen Cloud-/Erweiterungsprüfer ausschließlich die beiden bekannten Zustände „Neu, mit Etikett“ und „Neu, ohne Etikett“ mit Komma zulassen. Die bestehenden Prüfungen auf genaue Artikelkennung und Titel, eigenes Konto, eindeutige sichtbare Bedienelemente und einen fertig geladenen Aktivfilter bleiben erhalten. Der Altersparser erkennt zusätzlich `Min.` und speichert weiterhin eine gerundete Anbieterangabe statt eines erfundenen genauen Veröffentlichungszeitpunkts. Keine neue Oberfläche, Abhängigkeit oder Datenbankänderung. Bereits abgeschlossene unbestätigte Aufträge werden dadurch nicht nachträglich als erfolgreich umgeschrieben; ein fehlendes Alter wird beim nächsten vorgesehenen Anbieterabgleich erneut gelesen.
+
+**Prüfstand:** Beide beobachteten Fälle vor der Korrektur gezielt reproduziert: native Bestätigungsprüfung scheitert bei „Neu, ohne Etikett“, Altersprüfung liefert für „11 Min.“ keinen Wert. Danach 950 Workerfälle erfolgreich, acht bestehende Auslassungen; alle sechs nativen Bestätigungsfälle sowie Worker-Typprüfung und -Bau erfolgreich. Die erweiterten Fälle prüfen beide Etikettzustände, falsche Titel und unbekannte Kommazustände; der vorhandene Importtest prüft die Minutenangabe bis zum gerundeten Sortierzeitpunkt bei unverändert unbekanntem exaktem Erstellungszeitpunkt. `preflight:plan` und `preflight` unter Node 24.22.3 erfolgreich: Format, Lint, Typen, Suite-Audit, ausgewählte Skript-/Anwendungstests und Anwendungsbau einschließlich 897 Angularfällen. Der Bau meldet bestehende Angular-, Größenbudget- und CommonJS-Warnungen. Die ausgewählten weitergehenden CI-Freigabeprüfungen einschließlich Marketplace-Images stehen aus; der lokale Lauf ersetzt sie nicht. Protokolle liegen außerhalb des Repositorys; kein Push, PR oder Merge ausgeführt.
+
+## 2026-11-16 - Juna - Paketgröße beim Kopieren verkaufter Vinted-Artikel übernehmen
+
+**Auftrag und Grundlage:** Nach der vollständigen Text-/Fotoübernahme auch die Paketgröße automatisch übernehmen. GitHub frisch abgeglichen und eigener Zweig `juna/vinted-copy-package-size` vom aktuellen `origin/master` (`7f797d78`) in getrennter Arbeitskopie. Die fremd belegte primäre Arbeitskopie und der anderweitig ausgecheckte Hauptzweig bleiben unverändert.
+
+**Lesender Nachweis:** Die Bearbeitungsschnittstelle des betroffenen verkauften Originals liefert HTTP 404; im öffentlichen Artikeldokument steht keine nutzbare Paketgrößenkennung. Der zugehörige Vinted-Transaktionsabruf liefert dagegen HTTP 200 mit bestätigter Größe 2, „Mittel (max. 1 kg)“. Verkäuferkennung, Transaktion, Einzelartikel und Bestellpositionen stimmen überein. Keine Anbieteranzeige verändert, keine Sendung beauftragt.
+
+**Umsetzung und Grenzen:** Die bereits serverseitig gebundene Verkaufskennung wird durch den bestehenden isolierten Browsertransport an den Leser weitergegeben; ältere Aufrufe ohne diese Ergänzung bleiben gültig. Nach erfolgreichem Lesen des Originalartikels einmalig dessen Verkauf abrufen. Nur eine bestätigte Paketgröße mit passender Verkäufer-, Transaktions- und Artikelzuordnung sowie genau einer Bestellposition wird übernommen. Fremde, widersprüchliche, unbestätigte und gemeinsame Paketgrößen bleiben ausgeschlossen. Ein fehlgeschlagener oder unlesbarer Zusatzabruf lässt Beschreibung und Fotos weiterhin übernehmen. Bereits gesicherte Paketgrößen haben Vorrang. Der Editor übernimmt und speichert den Wert über das vorhandene Inhaltsmodell; keine neue Oberfläche, Abhängigkeit, Datenbankänderung oder Migration.
+
+**Nachweise:** Neue Erwartungen für Paketgröße und gebundene Verkaufskennung vor der Korrektur im nativen Transport-/Auftragstest fehlgeschlagen, danach erfolgreich. 950 Workerfälle bestanden, acht bestehende Auslassungen; 70 betroffene Angular-Service-/Editorfälle und alle fünf nativen Transportfälle erfolgreich. Die Browserprüfung bestätigt zusätzlich unveränderte Beschreibung/Fotoliste bei HTTP 404 und ungültigem JSON, keine Schreibanfrage sowie erhaltenen Ursprungstab. Validierungstests prüfen falsche Verkäufer, Transaktionen und Positionen, Verkaufspakete, unbestätigte beziehungsweise ungültige Größen und die ältere Zweier-Argumentliste. Worker-Typprüfung und -Bau erfolgreich. Prüfprotokolle außerhalb des Repositorys. Lokaler Vorabcheck sowie die ausgewählten CI-Freigabeprüfungen werden am abschließenden Stand nachgewiesen; kein Push, PR oder Merge ohne die vorgeschriebene Freigabe.
+
+## 2026-11-16 - Juna - Vollständige Übernahme verkaufter Vinted-Inserate wiederherstellen
+
+**Auftrag und Grundlage:** Fehlende Beschreibung und weitere Bilder beim erneuten Einstellen eines verkauften Artikels untersuchen und korrigieren. GitHub frisch abgeglichen und den eigenen Zweig `juna/vinted-sold-listing-prefill` vom aktuellen `origin/master` (`aa8e9f46`) in einer getrennten Arbeitskopie angelegt. Die belegte primäre Arbeitskopie, der anderweitig belegte lokale Hauptzweig und fremde Änderungen bleiben erhalten.
+
+**Nachgewiesene Ursache:** Der freigegebene gespeicherte Verkauf enthält Titel und Vorschaubild, aber keine Beschreibung oder vollständige Fotoliste. Das echte Originalinserat ist weiterhin erreichbar und enthält eine Beschreibung mit 666 Zeichen sowie neun Fotos. Sein Next-Datenstrom beginnt zusätzlich mit unnummerierten `:HL`-Ladehinweisen für CSS. Der bisherige Dokumentleser verwirft die leere Datensatzkennung und bricht vor den vollständigen Artikeldaten mit dem Schritt `values` ab. Die sichtbare Vinted-Seite und die dahinterliegenden Artikel-, Verkäufer-, Beschreibungs- und Fotobezüge wurden ausschließlich lesend geprüft; keine echte Anzeige verändert oder veröffentlicht.
+
+**Korrektur und Reichweite:** Nur den gemeinsamen Leser für verkaufte Vinted-Inserate angepasst: syntaktisch gültige `:HL`-Arraydatensätze ohne Kennung überspringen. Artikeldaten, Kontozuordnung, Referenzen, Bildquellen und bestehende Größen-/Tiefengrenzen bleiben unverändert streng geprüft. Ungültige und abgeschnittene Hinweise bleiben Fehler. Aufrufkette über Browseraktionen, isolierten Transport, Auftragsausführung und Editor geprüft; keine Änderung an Oberfläche, gespeicherten Nutzerdaten oder Abhängigkeiten.
+
+**Nachweise:** Neuer Parserfall reproduziert vor der Korrektur den echten Abbruch; danach alle sechs Parserfälle erfolgreich, einschließlich wiederholter und über Streaming-Blöcke getrennter Ladehinweise sowie fehlerhafter Daten. Neuer nativer Chromiumfall bestätigt über den echten isolierten Transport vollständige Beschreibung, neun Fotos in Reihenfolge, Kategorie, erhaltenen Ursprungstab und ausschließlich lesende Anfragen. Alle fünf Fälle der betroffenen Browserdatei erfolgreich. Vollständige Workerprüfungen mit Node `24.22.3` und gesperrten Abhängigkeiten: 930 bestanden, acht bestehende Auslassungen; Worker-Typprüfung und -Bau erfolgreich. Lokale Protokolle liegen außerhalb des Repositorys. Die ausgewählten CI-Freigabeprüfungen einschließlich Marketplace-Images/Isolation und der produktive Nachtest stehen bis zur Freigabe und Veröffentlichung aus.
+
+**Freigabe und Abgleich:** Der Nutzer hat PR-Erstellung, Merge nach erfolgreichen Pflichtprüfungen und Bereinigung freigegeben. Vor dem Push den zwischenzeitlichen Hauptstand `765b7857` eingebunden; beide vollständigen Changelog-Ergänzungen erhalten. Die zusätzliche Gesprächsabrufkorrektur bleibt unverändert. Auf dem zusammengeführten Stand 947 Workerfälle erfolgreich, acht bestehende Auslassungen; alle fünf betroffenen nativen Transportfälle sowie Worker-Typprüfung und -Bau erfolgreich. Abschließender Vorabcheck erfolgt auf diesem zusammengeführten Stand.
+
+## 2026-11-16 - Juna - Gelöschte Vinted-Gespräche als normalen Abgleichfall behandeln
+
+**Auftrag und Grundlage:** Der Nutzer weist zutreffend darauf hin, dass ein von ihm oder Vinted entfernter Chat keinen allgemeinen Abruffehler verursachen darf. Die bestehende Freigabe für PR, Merge nach erfolgreichen Pflichtprüfungen und Bereinigung bleibt für die Vervollständigung dieses Fehlerfixes maßgeblich. Nach erneutem GitHub-Abgleich eigener neuer Zweig `juna/vinted-deleted-conversation-sync` vom aktuellen `origin/master` (`aa8e9f46`) in getrennter Arbeitskopie; der abgeschlossene Zweig aus PR #684 wird nicht wiederverwendet. Fremde Änderungen in der primären Arbeitskopie bleiben erhalten.
+
+**Nachgewiesene Lücken:** Der reine Wechsel von einer größeren zu einer kleineren vollständigen Gesprächsliste funktioniert bereits. Die neuen Tests zeigen jedoch: Ein HTTP 404/410 beim anschließenden Detailabruf wird bisher als ungültige Anbieterantwort auf Nachrichten und Verkäufe übertragen. Eine leere Gesprächsliste mit null Seiten und eine beim Blättern weggefallene letzte Seite werden ebenfalls als Fehler eingeordnet. Im ursprünglichen Stand scheiterten acht der ersten neun hinzugefügten Fälle; die bereits korrekt behandelte kleinere Liste bestand. Das ist ein reproduzierter Umgang mit Löschfällen, kein nachträglicher Nachweis des unbekannten HTTP-Status aus den alten produktiven Abrufen.
+
+**Korrektur:** Nach einer ungültigen Antwort auf ein Hintergrund-Gesprächsdetail einmalig eine frische Gesprächsliste vollständig nachprüfen. Das deckt sowohl 404/410 als auch HTTP 200 mit inzwischen fehlenden Gesprächsdaten ab. Nur wenn diese Liste gültig und vollständig ist und das Gespräch darin fehlt, wird die Entfernung bestätigt und ohne Fehler der Nachrichten-/Verkaufsbereiche übernommen. Andere Gespräche werden weiter gelesen. Eine ungültige Detailantwort allein entfernt keine lokale Chatkopie: weiterhin gelistete Gespräche, unvollständige oder fehlgeschlagene Nachprüfungen behalten ihre Daten und ihren tatsächlichen Teilfehler. Weitergehende Listenänderungen ergeben einen fehlerfreien Teilstand, der keine pauschale Bereinigung auslöst. Echte Anmelde-, Zugriffs- und Anbieter-Wartefehler bleiben erhalten. Die vorhandenen Detailgrenzen und alle Berechtigungsprüfungen bleiben bestehen.
+
+**Leere und schrumpfende Listen:** Eine gültige leere erste Gesprächsseite mit null Seiten ist vollständig. Entfällt eine spätere Seite während des Blätterns, bleibt der bereits gelesene Stand ohne falsche Störungsmeldung unvollständig; unbestätigt fehlende Gespräche werden dadurch nicht gelöscht. Andere Quellen und ungültige Seitenangaben behalten ihre bisherige Validierung. Vorhandenen Datenbank-Verbraucher geprüft: Nur vollständige Gesprächslisten bereinigen alte Chatkopien; historische Verkäufe werden nicht pauschal entfernt. Keine Schemaänderung oder Migration erforderlich.
+
+**Nachweise und Grenzen:** 17 gezielte Modellfälle erfolgreich, einschließlich kleinerer Liste, 404/410 mit bestätigter und unbestätigter Entfernung, HTTP 200 mit fehlenden Details, fehlgeschlagener/unvollständiger Nachprüfung, echten Sperren/Wartezeiten, gemischter Listenänderung, leerem Postfach und entfallener letzter Seite. Vollständige Workerprüfung: 945 bestanden, acht bestehende Auslassungen. Alle fünf nativen Chromiumfälle der geänderten Datei erfolgreich, darunter echte abgefangene 404-/410- und 200-Antworten zwischen Liste und Detail sowie die vorhandenen Diagnose-/Anmeldeprüfungen. Worker-Typprüfung und -Bau erfolgreich mit Node `24.22.3`, npm `11.13.0` und gesperrten Abhängigkeiten. Abschließender lokaler Vorabcheck und ausgewählte GitHub-Pflichtprüfungen folgen am zusammenhängenden Stand. Keine echten Vinted-Chats zum Testen gelöscht; keine vollständige historische Nachrichtenerfassung hinzugefügt.
+
+## 2026-11-16 - Juna - Vinted-Gesprächsteilfehler eingrenzen und die gemeinsame Korrektur freigeben
+
+**Fortsetzung und Freigabe:** Der Nutzer autorisiert PR-Erstellung, Merge nach erfolgreichen Pflichtprüfungen und die vorgesehene Bereinigung; zusätzlich die Nachrichten-/Verkaufsteilfehler untersuchen. Fortsetzung auf `juna/vinted-sync-provider-diagnosis`, GitHub erneut abgeglichen. Die primäre Arbeitskopie bleibt wegen fremder Änderungen unangetastet.
+
+**Produktiver Befund:** Nur die beiden Abrufe um 15:27 und 15:57 Uhr Berliner Zeit enthielten 20 statt der sonstigen 19 Gespräche. Alle übrigen Gesprächsprüfstände waren frisch; bei den beiden fehlerhaften Läufen wurden weder Nachrichten noch Verkäufe neu übernommen. Im Import setzt ein fehlgeschlagener Gesprächsdetailabruf beide Fehlerbereiche. Ab 16:57 Uhr war das zusätzliche Gespräch wieder aus der Liste verschwunden, der reguläre Abruf erfolgreich und die Anbieterpause aufgehoben. Der anschließende manuelle Kontoabruf und zwei gezielt geöffnete, bereits gelesene Gespräche liefen ebenfalls erfolgreich durch. Eine passive Netzwerkbeobachtung bestätigte beim zweiten Detailabruf HTTP 200, passende Gesprächskennung und gültige Nachrichtenliste; der Quellhash des produktiven Browserinterpreters stimmt mit dem untersuchten Repositorystand überein. Keine Anbieter-Schreibaktion oder neue Anmeldung ausgeführt.
+
+**Grenze der Ursachenklärung:** Die Ursache ist auf den Detailabruf des zwischenzeitlich zusätzlichen Gesprächs eingegrenzt. Die damalige HTTP-Antwort beziehungsweise der genaue Strukturfehler wurde nicht protokolliert und ist nach dem Verschwinden des Gesprächs nicht mehr rekonstruierbar; insbesondere ist HTTP 404 keine nachgewiesene Ursache. Eine Nutzer-Rückfrage nach einem neuen oder entfernten Gespräch bleibt ergänzend offen. `partial` ohne Fehler ist bei Nachrichten und Verkäufen weiterhin der bewusst begrenzte Hintergrundmodus, kein ausgefallener Abruf. Die vorhandenen fünf beziehungsweise zehn Detailversuche, Cache- und Ungelesen-Schutz sowie Datenübernahmebedingungen bleiben erhalten; keine vollständige historische Nachrichtenerfassung behaupten oder ungefragt nachladen.
+
+**Ergänzung:** Ungültige Gesprächs-/Transaktionsantworten übertragen jetzt ausschließlich Bereich, feste Fehlerkategorie und gegebenenfalls HTTP-Status als Diagnose an das bestehende Workerprotokoll. Unterscheidbar sind HTTP-Ablehnung, fremder Ursprung, falscher Inhaltstyp, ungültiges JSON und nicht passende Gesprächs-/Transaktionsstruktur. Keine Kennungen, URLs, Texte, Token oder Rohantworten; höchstens acht Einträge je Abruf, strenge Validierung an der isolierten Browsergrenze und vor der Protokollausgabe. Das behebt die bisher fehlende Diagnose, ohne aus einem unlesbaren Detail einen erfolgreichen vollständigen Import zu machen.
+
+**Nachweise:** Abschließende Workerprüfungen mit Node `24.22.3` und den gesperrten Abhängigkeiten: 928 bestanden, acht bestehende Auslassungen. Vier native Chromiumfälle erfolgreich, einschließlich echter abgefangener HTTP-404-, HTML-, JSON- und Strukturfehler sowie bestehender Anmeldeerneuerung. Zusätzliche Prüfungen bestätigen unveränderte echte Pausen, Ablehnung fremder Diagnosedaten, begrenzte inhaltsfreie Protokolle, Weitergabe im Sync-Runner und einen falschen Transaktionsbezug ohne Verkaufsübernahme. Worker-Typprüfung und -Bau erfolgreich. Die Pflichtprüfungen in GitHub einschließlich elf ausgewählter nativer Browserdateien sowie Marketplace-Images/Isolation stehen vor Push und PR noch aus; lokale Protokolle bleiben außerhalb des Repositorys.
+
+## 2026-11-16 - Juna - Falsche Anbieterpause nach erfolgreichem Vinted-Teilabruf korrigieren
+
+**Auftrag und Grundlage:** Die erneut gemeldete Anzeige „Abruf wartet“ bei Maike Vintage untersuchen. Eigener Zweig `juna/vinted-sync-provider-diagnosis` vom frisch abgerufenen `origin/master` (`3e698436`) in getrennter Arbeitskopie; die belegte primäre Arbeitskopie und andere Aufgaben unverändert erhalten. Der Flipbase-Connector erlaubt nur ein anderes Konto; die technische Diagnose erfolgte deshalb über den vorhandenen Serverzugriff, mit ausschließlich lesenden Datenbanktransaktionen. Keine Kontofreigaben oder echten Geschäftsdaten geändert.
+
+**Befund:** Die automatischen Abrufe um 15:27 und 15:57 Uhr Berliner Zeit wurden erfolgreich übernommen: Profil, Inserate, Gespräche und Bewertungen vollständig, Nachrichten und Verkäufe teilweise mit `invalid_response`. Trotzdem stieg der Fehlerzähler auf zwei und verschob den nächsten Abruf auf 16:57 Uhr. Die frühere Migration `20261116003000` ist produktiv und verhindert diese Fehlbewertung bei einem nicht ausdrücklich übergebenen Pausengrund. `SupabaseMarketplaceOperationStore.succeed()` übergab jedoch weiterhin ausdrücklich `server` und umging dadurch die Korrektur. Die Meldung belegt hier keinen Vinted-Ausfall. Server und Dienste waren erreichbar; der vollständige Nachrichten-/Verkaufsabruf wurde nicht als erfolgreich bestätigt.
+
+**Korrektur und Reichweite:** Nur die Entscheidung im gemeinsamen Worker-Abschluss geändert: Vorübergehende Teilfehler nach bereits übernommenem Abruf erzeugen keine Kontopause; die unveränderten Bereichsergebnisse bleiben im Auftrag erhalten. Anmeldung, Zugriffssperren, Anbieter-Wartezeiten, echte fehlgeschlagene Abrufe und ungeklärte Browserbereinigung behalten ihre Pausen. Aufrufer im Sync-Runner, Dispatcher und vorhandene Datenbankentscheidung geprüft. Keine neue Migration, Oberflächenänderung oder manuelle Rücksetzung der produktiven Warteschlange.
+
+**Nachweise und Grenzen:** Der neue Regressionstest schlägt im ursprünglichen Stand bei allen fünf vorübergehenden Fehlerarten fehl und prüft nach der Korrektur auch echte Fehler, Zugriffssperren und Bereinigung. 69 gezielte Store-/Runner-/Dispatcherfälle und die vollständigen Workerprüfungen erfolgreich: 926 bestanden, acht regulär ausgelassen. Worker-Typprüfung und Worker-Bau erfolgreich mit der aktuellen CI-Laufzeit Node `24.22.3` und npm `11.13.0`, Abhängigkeiten aus beiden Sperrdateien installiert. Die zusätzlichen CI-Prüfungen für Edge-Funktionen, native Browser und Marketplace-Images/Isolation stehen aus. Kein produktiver Neuabruf, Push, PR, Merge oder Deployment ausgeführt; die Ursache der unvollständigen Anbieterantworten bleibt gesondert offen.
+
+## 2026-11-16 - Juna - Speicherbelegung des Hauptservers analysieren, bereinigen und dauerhaft begrenzen
+
+**Auftrag und Abgrenzung:** Eigener Zweig `juna/analyze-server-storage-usage` vom frisch abgeglichenen `origin/master` (`1b1f7400`). Die gemeldete hohe Serverbelegung (75 GiB Rootpartition, 62 GB / 87 % laut `df`) vollständig untersuchen, alle gefahrlos entfernbaren Altbestände auf dem Server bereinigen und die stündliche Bereinigung, App-Build-Archivierung sowie Log- und Journal-Rotation dauerhaft im Repository und auf dem Server absichern. Vinted-Browser-Sitzungsdaten (`Cookies`, `IndexedDB`, `Local Storage`, `Preferences`, laufender HTTP-Cache aktiver Profile) sowie geschützte lokale Backups und bestehende Rollback-Grenzen bleiben erhalten.
+
+**Befund und Ursache:**
+
+- **Fehlende Image-Repositorys und zu große Rückfallhaltung (`cleanup-server-storage.py`):** `ghcr.io/grischatdev/flipbase-chromium-broker` (106 Versionen, rund 7,3 GB netto) und `ghcr.io/grischatdev/flipbase-push` (56 Versionen) fehlten in `IMAGE_REPOSITORIES`. Das 1,8 GB große `flipbase-chromium-session`-Abbild behielt drei statt zwei Versionen und prüfte `MARKETPLACE_CHROMIUM_IMAGE` nicht. Zusätzlich blockierten 12 ungenutzte `public.ecr.aws/supabase/*`-Images früherer direkter CLI-Testläufe (rund 9,85 GB) die beiden Supabase-Cache-Slots, und ein beendeter manueller Pilotcontainer vom 06.10. (`flipbase-cloud-browser-pilot:manual-v1`, 1,67 GB) sowie zehn verwaiste Test-Volumes (~0,56 GB) lagen ungenutzt auf dem Host.
+- **Unbegrenzte Container- und Systemprotokolle:** Ohne `/etc/docker/daemon.json` und ohne `logging:`-Optionen in den Compose-Vorlagen erreichte `supabase-envoy` 3,5 GB, `realtime` 468 MB, `supabase-pooler` 219 MB und `supabase-storage` 44 MB. Das unbegrenzte systemd-Journal belegte 1,7 GB.
+- **Browser-Telemetrie, Archiv-Caches und Build-Duplikate:** Aktive Vinted-Profile sammelten unbegrenzt `BrowserMetrics/*.pma`-Dateien (157 MB in einem Profil), archivierte Profile hielten rund 445 MB alte Caches/Modelldateien, und 147 archivierte Web-Builds unter `/opt/flipbase/app-builds/` duplizierten 817 MB identische Dateien innerhalb des 30-Tage-Fensters.
+
+**Änderungen im Repository:**
+
+- **`deploy/cleanup-server-storage.py`, `deploy/cron-server-storage`, `scripts/server-storage-retention.test.py`:** `flipbase-chromium-broker` und `flipbase-push` in `IMAGE_REPOSITORIES` aufgenommen; `read_marketplace_session_images()` schützt das konfigurierte `MARKETPLACE_CHROMIUM_IMAGE` und begrenzt `flipbase-chromium-session` auf einen Rückfallstand; TOCTOU-Race beim Verschwinden kurzlebiger Sitzungscontainer in `read_referenced_images()` und `read_chromium_container_profiles()` abgefangen. Neue `--include-chromium`-Option (und `--scope profiles`) entfernt nachweislich nur auf gestoppten Profilen alte Telemetrie-, Crash- und GPU-Shader-Dateien sowie Cache-/Modellordner bereits archivierter Profile (`archive/`), ohne Cookies, Storage oder aktive HTTP-Caches anzutasten.
+- **`deploy/archive-app-build.py`, `scripts/pwa-build-archive.test.mjs`:** Hardlink-Deduplizierung für identische verifizierte Assets zwischen archivierten Builds sowie `--deduplicate`-Lauf ergänzt; die 30-Tage-Aufbewahrung für `public/sw.js` bleibt erhalten.
+- **Log- und Journal-Rotation (`deploy/docker-daemon.json`, `deploy/journald-flipbase.conf`, `deploy/logrotate-flipbase`, `deploy/docker-compose.app.yml`, `deploy/docker-compose.push-functions.yml`, `deploy/README.md`):** Docker-Standardlogbegrenzung (`10m` × 3), Compose-Loglimits für `web` und `push-functions`, `SystemMaxUse=200M`/`MaxRetentionSec=14day` für `journald` und wöchentliche Logrotate-Vorlage für `/var/log/flipbase-*.log` ergänzt und dokumentiert.
+
+**Serverbereinigung und Verifikation:**
+
+- Nach Sicherung der bisherigen Skripte unter `/opt/flipbase/storage-cleanup-backup-20261116/` die neuen Konfigurationen und Skripte auf `168.119.246.33` eingespielt, 157 Alt-Images über `cleanup-server-storage.py` + 24 ungenutzte CLI-/ECR-/Test-Images + den beendeten Pilot-Container + 10 Test-Volumes entfernt, 147 Chromium-Telemetrie-/Archiv-Einträge (~602 MB) bereinigt, 25.342 App-Build-Dateien über Hardlinks dedupliziert (~817 MB), die vier großen Container-Logs geleert, `dockerd` neu gestartet und `api-gw`/`realtime`/`supavisor`/`storage` mit `max-size=10m`/`max-file=3` neu erstellt.
+- Nach dem Docker-Neustart sortierte `dockerd` eine bestehende IPv6-`FORWARD`-Regel vor `-i br-flipbase -j DROP`, wodurch `flipbase-chromium-firewall.service` zunächst fehlgeschlagen ist; Regelreihenfolge korrigiert und `flipbase-chromium-firewall-restore.service`, `flipbase-chromium-firewall.timer` sowie `/run/flipbase/chromium-firewall-status.json` (`policy: v3`) wiederhergestellt.
+- Ergebnis auf dem Host: Belegung von **62 GB / 87 % (9,8 GB frei)** auf **34 GB / 47 % (39 GB frei)** gesenkt (`server_storage_status`: `44,2 %`, `35.498.192.896` von `80.279.486.464` Bytes belegt); alle 20 Container laufen gesund (`https://app.flipbase.de/healthz` HTTP 200), und zwei anschließende reale Vinted-Browser-Synchronisierungen (`16403`, `16404`) liefen sauber durch (`uncleanStop: false`).
+- Die manuelle Diagnosekopie `/opt/flipbase-marketplace/recovery/20261016-stopped-browser-222714` (682 MB) sowie `/opt/flipbase-marketplace/cloud-browser-pilot` (186 MB) und ältere Diagnose-/Backfill-Reste (~66 MB) wurden noch nicht gelöscht und bleiben zur gesonderten Freigabe erhalten.
+
+**Lokale Prüfungen und offene CI-Nachweise:** `node --test scripts/server-storage-retention.test.mjs scripts/pwa-build-archive.test.mjs scripts/backup-snapshots.test.mjs`, `python -B scripts/server-storage-retention.test.py -v` (Windows-Linux-Lock-Fälle übersprungen) sowie `node scripts/preflight.mjs --base origin/master` unter Node `24.22.3` / npm `11.13.0` bestanden; fehlende CI-Nachweise (Workflow-/Deploymentverträge, vollständige Suiten, Angular-Bau, Datenbank-/Browser-/Push-Prüfungen) laufen planmäßig auf GitHub.
+
+## 2026-11-16 - Juna - Aktionen als Seitenleiste mit Warteschlange und Verlauf
+
+**Auftrag und Grundlage:** Laufende Aktionen standen nach Herkunft in Blöcken untereinander, deshalb erschien ein später gestartetes Relisten unter einer früheren Preisänderung. Gewünscht: neueste Aktion oben, Seitenleiste rechts mit den Reitern „Laufend“ und „Vergangen“, Produktbild abgedunkelt hinter Ladekreis/Haken und eine nummerierte Warteschlange. Eigener Zweig `juna/vinted-action-drawer` vom frisch abgerufenen `origin/master` in getrennter Arbeitskopie; UI-Richtlinien gelesen.
+
+**Umsetzung:** Die Aktionsübersicht öffnet als `app-modal-shell` im Drawer-Modus (Desktop rechts, schmal volle Breite). Alle fünf Quellen (Kontoaufträge, direkte Inseratsaktionen, Verhandlungen/Nachrichten, Inseratsaufträge, Kleinanzeigen) werden in `vinted-action-drawer.ts` zusammengeführt: „Laufend“ zeigt wartende und laufende Aktionen mit der zuletzt gestarteten oben und nummeriert nach Startreihenfolge (1 = älteste, also nächste), „Vergangen“ zeigt Abgeschlossenes, Fehlgeschlagenes und Unklares als Verlauf mit dem zuletzt beendeten oben. Bedienung je Quelle (Abbrechen, Ergebnis nachprüfen, Termin ändern, Ausblenden) bleibt erhalten; die beiden Unterbausteine rendern jetzt eine einzelne Zeile. Neue Shared Components: `app-action-status-thumbnail` (Produktbild mit Abdunklung, Status im Vordergrund, ohne Bild neutrale Fläche) und `app-segmented-tabs` (Tablist mit Pfeiltasten, Pos1/Ende, roving tabindex, Stil des vorhandenen Segmentumschalters). Die Fokusfalle von `appModalDialog` ignoriert jetzt Elemente mit `tabindex="-1"`, damit inaktive Reiter den Fokus nicht aus dem Dialog lassen.
+
+**Bilder:** `marketplace_account_action_public`, `marketplace_listing_job_document` und `marketplace_read_action_overview` liefern zusätzlich die gespeicherte Vinted-Bildadresse des Inserats bzw. Gesprächs; Inseratsaufträge ohne Vinted-Inserat liefern den Speicherpfad des ersten Entwurfsfotos, das erst beim Öffnen signiert wird. Rein lesende Projektionen, Migration `20261116013000_vinted_action_preview_images.sql`.
+
+**Nachweise:** Browserfälle der Aktionsübersicht auf Seitenleiste und Reiter umgestellt und mit Produktbild ergänzt; lokal 21/21 grün (390/1440 bzw. 320/390/1280/1920 px, Hell/Dunkel, Maus/Touch, AXE). Header-Tests und neue Logiktests für Reihenfolge und Nummerierung grün; Angular-Bau erfolgreich. Die Browserfälle liefen lokal auf Port 4210 gegen die laufende lokale Supabase, weil 4200 von einer anderen Arbeitskopie belegt war.
+
+## 2026-11-16 - Juna - Worker-Auslieferung wartet auf Leerlauf statt abzubrechen
+
+**Auftrag und Grundlage:** Die Marketplace-Auslieferung zu PR #667 brach zweimal mit „Aktive oder ungeklärt laufende Aufträge/Sitzungen sperren den Rollout“ ab und lief erst beim dritten Start in einer ruhigen Minute durch. Bei mehreren Konten im 5–10-Minuten-Takt ist das regelmäßig zu erwarten. Eigener Zweig `juna/marketplace-deploy-wait-idle` vom frisch abgerufenen `origin/master` (`a3d6af56`) in getrennter Arbeitskopie; die belegte primäre Arbeitskopie bleibt unverändert.
+
+**Befund:** Die Jobprotokolle zeigen den Abbruch einmal bei der zweiten Prüfung nach dem Laden der drei Abbilder und zweimal bei der ersten Prüfung der fortgesetzten Vorbereitung. In beiden Fällen war noch kein Dienst gestoppt.
+
+**Korrektur:** `marketplace-rollout.py` meldet laufende Aufträge und vorhandene Browsercontainer als eigene Ausnahme `RolloutBusy`. `apply_release` wiederholt den Versuch nur, solange das Journal fehlt oder in `preparing`/`prepared` steht, also vor dem ersten Stopp. Zwischen den Versuchen wird ohne Host-Lock gewartet, damit Web-Deployments nicht blockiert werden. Geprüft wird alle 15 Sekunden, höchstens 30 Minuten lang. Danach bricht der Aufruf mit „noch kein Dienst gestoppt“ ab. Jeder Versuch führt alle bisherigen Prüfungen vollständig neu aus. Nach einem begonnenen Stopp wird weder gewartet noch wiederholt. Wartende Aufträge sperren wie bisher nicht.
+
+**Nachweise:** Fünf neue Fälle mit gesteuerter Uhr decken ab: Warten beim Start, Browserstart während des Abbilderladens, Auftrag unmittelbar vor dem Workerstopp, dauerhaft belegt mit begrenztem Abbruch ohne Mutation, keine Wiederholung nach dem Workerstopp. Alle 29 Rollout- und SSH-Fälle von `scripts/deploy-script.test.mjs` bestehen unter Linux (`node:22-bookworm` mit Python 3). Die übrigen Fälle der Datei benötigen ein Docker-CLI im Container und wurden dort nicht ausgeführt. Die Rollout-Engine ist als festes Bundle auf dem Server installiert; die Änderung wirkt erst nach erneuter Bundle-Installation gemäß `deploy/MARKETPLACE-ACCESS.md`.
+
 ## 2026-11-16 - Juna - Verkaufsaktionen verkleinern und vollständige verkaufte Inserate übernehmen
 
 **Auftrag und Grundlage:** Die Vinted-Verkaufskarten erhalten die schmale Aktionsleiste des Kleiderschranks mit Icons für „Neu einstellen“ und „Chat öffnen“; Versandstatus und der große Chatbutton entfallen. Beim verkauften On Running Cloudmonster fehlen im neuen Editor Beschreibung, Kategorie und weitere Bilder. Eigener Zweig `juna/vinted-sale-actions-and-source-read` vom frisch abgeglichenen `origin/master` (`a98dc0dd`) in einer getrennten Arbeitskopie; fremde Änderungen und der belegte lokale Hauptzweig bleiben erhalten.

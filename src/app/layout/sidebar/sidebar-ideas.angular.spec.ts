@@ -8,9 +8,11 @@ import axe from 'axe-core';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { TRANSLATIONS_DE, TRANSLATIONS_EN } from '../../core/i18n/translations';
+import { TRANSLATIONS_DE } from '../../core/i18n/translations';
+import { TRANSLATIONS_EN } from '../../core/i18n/translations-en';
 import { PlatformOperatorService } from '../../core/services/platform-operator.service';
 import { PwaService } from '../../core/services/pwa.service';
+import { WorkspaceService } from '../../core/services/workspace.service';
 import { SidebarComponent } from './sidebar.component';
 import { WorkspaceShopService } from '../../core/services/workspace-shop.service';
 
@@ -19,9 +21,13 @@ Component({ selector: 'app-test-page', template: '' })(TestPageComponent);
 
 const routes: Routes = [
   'dashboard',
+  'plans',
   'catalog',
   'inventory/:id',
   'research',
+  'expenses',
+  'accounting',
+  'tools/brand-labels/sizes',
   'deal-calculator',
   'fulfillment',
   'shop',
@@ -36,12 +42,14 @@ describe('Arbeitsnavigation und Ideen in der Sidebar', () => {
       readFile(
         url.includes('badge.component.')
           ? resolve('src/app/shared/components/badge', url.split('/').at(-1) ?? '')
-          : url.includes('marketplace-platform-identity.component.')
-            ? resolve(
-                'src/app/shared/components/marketplace-platform-identity',
-                url.split('/').at(-1) ?? '',
-              )
-            : new URL(url, import.meta.url),
+          : url.includes('premium-effect.component.')
+            ? resolve('src/app/shared/components/premium-effect', url.split('/').at(-1) ?? '')
+            : url.includes('marketplace-platform-identity.component.')
+              ? resolve(
+                  'src/app/shared/components/marketplace-platform-identity',
+                  url.split('/').at(-1) ?? '',
+                )
+              : new URL(url, import.meta.url),
         'utf8',
       ),
     );
@@ -55,6 +63,10 @@ describe('Arbeitsnavigation und Ideen in der Sidebar', () => {
       imports: [SidebarComponent],
       providers: [
         provideRouter(routes),
+        {
+          provide: WorkspaceService,
+          useFactory: () => Object.assign(new WorkspaceService(), { currentRole: signal('owner') }),
+        },
         { provide: WorkspaceShopService, useValue: { active: shopActive } },
         provideTranslateService({ lang: 'de' }),
         {
@@ -91,6 +103,18 @@ describe('Arbeitsnavigation und Ideen in der Sidebar', () => {
     return { element, fixture, router, toggle, list, shopActive };
   }
 
+  it('zeigt Tarife direkt unter Ideen und markiert die aktive Tarifseite', async () => {
+    const { element, list, router, fixture } = await renderAt('/dashboard');
+    const plans = element.querySelector<HTMLAnchorElement>('a[href="/plans"]')!;
+    expect(list.nextElementSibling).toBe(plans);
+    expect(plans.textContent?.trim()).toBe('Tarife entdecken');
+    plans.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(router.url).toBe('/plans');
+    expect(plans.getAttribute('aria-current')).toBe('page');
+  });
+
   it('blendet Bestand beim Umschalten aus und erhält Einkäufe, Verkäufe und Ideen', async () => {
     const { element, fixture, shopActive, list } = await renderAt('/dashboard');
     shopActive.set(false);
@@ -121,17 +145,53 @@ describe('Arbeitsnavigation und Ideen in der Sidebar', () => {
         '/marketplaces/kleinanzeigen',
       ],
       ['/expenses', '/accounting', '/analytics'],
-      [
-        '/vinted-bot',
-        '/tools/brand-labels',
-        '/image-optimizer',
-        '/deal-calculator',
-        '/deal-calculator/ebay',
-      ],
+      ['/tools/brand-labels', '/image-optimizer', '/deal-calculator'],
     ]);
     expect(element.textContent).not.toContain('Warenwirtschaft & Store');
     expect(element.textContent).not.toContain('Werkzeuge & Ertrag');
     expect(element.textContent).not.toContain('System & Daten');
+  });
+
+  it('ordnet Tools vor Ideen an und öffnet Finanzen und Tools unabhängig voneinander', async () => {
+    const { element, fixture, router, toggle } = await renderAt('/dashboard');
+    const lower = element.querySelector('[data-sidebar-lower]')!;
+    const tools = lower.querySelector<HTMLButtonElement>('[aria-controls="sidebar-tools"]')!;
+    const finances = element.querySelector<HTMLButtonElement>(
+      '[data-sidebar-primary] [aria-controls="sidebar-finances"]',
+    )!;
+    expect(tools.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    for (const button of [tools, finances]) {
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+      expect(
+        element.querySelector<HTMLElement>('#' + button.getAttribute('aria-controls'))?.hidden,
+      ).toBe(true);
+      button.click();
+      fixture.detectChanges();
+    }
+    expect(router.url).toBe('/dashboard');
+    expect(tools.getAttribute('aria-expanded')).toBe('true');
+    expect(finances.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('öffnet den aktiven Bereich beim Einstieg und respektiert Zuklappen bis zum nächsten Wechsel', async () => {
+    const { element, fixture, router } = await renderAt('/expenses', true);
+    const finances = element.querySelector<HTMLButtonElement>(
+      '[aria-controls="sidebar-finances"]',
+    )!;
+    expect(finances.getAttribute('aria-expanded')).toBe('true');
+    finances.click();
+    fixture.detectChanges();
+    expect(finances.getAttribute('aria-expanded')).toBe('false');
+    await router.navigateByUrl('/accounting');
+    fixture.detectChanges();
+    expect(finances.getAttribute('aria-expanded')).toBe('true');
+    await router.navigateByUrl('/tools/brand-labels/sizes');
+    fixture.detectChanges();
+    expect(element.querySelector('#sidebar-tools')?.hasAttribute('hidden')).toBe(false);
+    expect(
+      element.querySelector('#sidebar-tools [aria-current="page"]')?.getAttribute('href'),
+    ).toBe('/tools/brand-labels/sizes');
   });
 
   it('haelt Ideen anfangs geschlossen und erhaelt alle drei Links samt Demo-Hinweis', async () => {
@@ -242,19 +302,19 @@ describe('Arbeitsnavigation und Ideen in der Sidebar', () => {
     await firstValueFrom(TestBed.inject(TranslateService).use('en'));
     await fixture.whenStable();
     fixture.detectChanges();
-    const headings = Array.from(element.querySelectorAll('[data-navigation-group] [id]'));
+    const headings = Array.from(
+      element.querySelectorAll('[data-navigation-group] [id^="sidebar-group-"]'),
+    );
     const names = headings.map((heading) => heading.textContent?.trim());
     const article = element.querySelector('a[href="/catalog"]');
     const sales = element.querySelector('a[href="/sales"]');
     const research = element.querySelector('a[href="/research"]');
-    const ebayFees = element.querySelector('a[href="/deal-calculator/ebay"]');
 
     expect(names).toEqual(['Merchandise Management', 'Marketplaces', 'Finances', 'Tools']);
     expect(toggle.textContent?.trim()).toBe('Ideas');
     expect(article?.textContent?.trim()).toBe('Inventory');
     expect(sales?.textContent?.trim()).toBe('Sales');
     expect(research?.textContent?.trim()).toBe('Price research');
-    expect(ebayFees?.textContent?.trim()).toBe('eBay Fee Calculator');
     expect(element.textContent).not.toContain('NAV.');
   });
 

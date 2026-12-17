@@ -1,6 +1,42 @@
 import assert from 'node:assert/strict';
+import { chmod, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { marketplaceBrowserServerConfig } from '../src/marketplace-browser-server-config.ts';
+import {
+  marketplaceBrowserServerConfig,
+  resolveIpRoyalPaymentMethod,
+} from '../src/marketplace-browser-server-config.ts';
+
+test('Zahlungswechsel gilt nur für die vorgesehene Konfiguration und eine geschützte Betreiberdatei', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'payment-config-'));
+  const path = join(root, 'iproyal-payment-change.json');
+  try {
+    assert.equal(resolveIpRoyalPaymentMethod(root, 42), 42);
+    await writeFile(path, JSON.stringify({ previous: 42, next: 73 }), { mode: 0o600 });
+    assert.throws(() => resolveIpRoyalPaymentMethod(root, 42), /Zahlungswechsel/);
+    if (process.platform !== 'linux') return;
+    await chmod(path, 0o440);
+    if (process.getuid?.() === 0) {
+      assert.equal(resolveIpRoyalPaymentMethod(root, 42), 73);
+      assert.equal(resolveIpRoyalPaymentMethod(root, 73), 73);
+      assert.throws(() => resolveIpRoyalPaymentMethod(root, 99), /Zahlungswechsel/);
+      await writeFile(path, JSON.stringify({ previous: 42, next: -1 }));
+      assert.throws(() => resolveIpRoyalPaymentMethod(root, 42), /Zahlungswechsel/);
+      await writeFile(path, 'sensitive');
+      assert.throws(() => resolveIpRoyalPaymentMethod(root, 42), {
+        message: 'Zahlungswechsel für die IP-Verwaltung ist ungültig',
+      });
+    } else {
+      assert.throws(() => resolveIpRoyalPaymentMethod(root, 42), /Zahlungswechsel/);
+    }
+    await rm(path);
+    await symlink('/dev/null', path);
+    assert.throws(() => resolveIpRoyalPaymentMethod(root, 42), /Zahlungswechsel/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 const configured = {
   MARKETPLACE_BROWSER_TEST_ENABLED: '1',

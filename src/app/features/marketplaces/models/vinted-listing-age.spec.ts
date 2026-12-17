@@ -6,11 +6,30 @@ const hour = 3_600_000;
 const start = Date.parse(publishedAt);
 
 describe('Alter eines Vinted-Inserats', () => {
-  it('kennzeichnet nur die ersten 24 Stunden als neu', () => {
-    expect(vintedListingAge(publishedAt, start + 23.999 * hour).compact).toBe('Neu');
+  it('zeigt genaue Veröffentlichungen nie mehr pauschal als Neu', () => {
+    expect(vintedListingAge(publishedAt, start + 23.999 * hour).compact).toBe('23 Std.');
     expect(vintedListingAge(publishedAt, start + 24 * hour).compact).toBe('1 T');
-    expect(vintedListingAge(null, start, null, '2026-10-01').compact).not.toBe('Neu');
+    expect(vintedListingAge(null, start, null, '2026-10-01').compact).toBe('< 1 Tag');
     expect(vintedListingAge(null, start, null, null, publishedAt).compact).not.toBe('Neu');
+  });
+  it.each([
+    [0, '0 Sek.', '0 Sekunden online'],
+    [1_000, '1 Sek.', '1 Sekunde online'],
+    [59_999, '59 Sek.', '59 Sekunden online'],
+    [60_000, '1 Min.', '1 Minute online'],
+    [59 * 60_000 + 59_999, '59 Min.', '59 Minuten online'],
+    [hour, '1 Std.', '1 Stunde online'],
+    [1.5 * hour, '1 Std.', '1 Stunde online'],
+    [6.9 * hour, '6 Std.', '6 Stunden online'],
+    [24 * hour, '1 T', '1 Tag online'],
+    [36.5 * hour, '1 T 12 Std.', '1 Tag 12 Stunden online'],
+    [49 * hour, '2 T 1 Std.', '2 Tage 1 Stunde online'],
+    [167.9 * hour, '6 T 23 Std.', '6 Tage 23 Stunden online'],
+    [168 * hour, '7 T', '7 Tage online'],
+    [190 * hour, '7 T', '7 Tage online'],
+    [240 * hour, '10 T', '10 Tage online'],
+  ] as const)('zählt nach %s ms als %s', (elapsed, compact, text) => {
+    expect(vintedListingAge(publishedAt, start + elapsed)).toMatchObject({ compact, text });
   });
   it.each([
     [0, 'success'],
@@ -25,21 +44,6 @@ describe('Alter eines Vinted-Inserats', () => {
     const age = vintedListingAge(publishedAt, start + hours * hour);
     expect(age.tone).toBe(tone);
     expect(age.overdue).toBe(hours >= 168);
-  });
-  it('zeigt ausschließlich volle Tage und unterscheidet den ersten Tag', () => {
-    expect(vintedListingAge(publishedAt, start + 36.9 * hour)).toMatchObject({
-      compact: '1 T',
-      text: '1 Tag online',
-    });
-    expect(vintedListingAge(publishedAt, start + hour)).toMatchObject({
-      text: 'Unter 1 Tag online',
-    });
-    expect(vintedListingAge(publishedAt, start + 48 * hour)).toMatchObject({
-      text: '2 Tage online',
-    });
-    expect(vintedListingAge(publishedAt, start + 0.9 * hour)).toMatchObject({
-      text: 'Unter 1 Tag online',
-    });
   });
   it.each([null, undefined, '', 'kein Datum', '2026-02-30T10:00:00Z', '2026-10-02T00:00:00Z'])(
     'zeigt fehlende, ungültige und zukünftige Zeitpunkte neutral: %s',
@@ -57,13 +61,14 @@ describe('Alter eines Vinted-Inserats', () => {
       Date.parse('2026-10-25T11:00:00+01:00'),
     );
     expect(age.text).toBe('1 Tag online');
+    expect(age.compact).toBe('1 T');
   });
 });
 
 describe('Gerundetes Vinted-Alter', () => {
-  it('begrenzt Neu bei gerundeten Angaben auf sicher weniger als 24 Stunden', () => {
+  it('zeigt gerundete Angaben unter einem Tag ohne Neu und ohne Scheingenauigkeit', () => {
     const age = { value: 23, unit: 'hour', observedAt: publishedAt } as const;
-    expect(vintedListingAge(null, start, age).compact).toBe('Neu');
+    expect(vintedListingAge(null, start, age).compact).toBe('< 1 Tag');
     expect(vintedListingAge(null, start + hour / 2, age).compact).toBe('< 1 Tag');
     expect(vintedListingAge(null, start, { ...age, value: 0, unit: 'day' }).compact).toBe(
       '< 1 Tag',
@@ -82,9 +87,7 @@ describe('Gerundetes Vinted-Alter', () => {
     });
   });
   it('bevorzugt ein genaues Veröffentlichungsdatum', () => {
-    expect(vintedListingAge(publishedAt, start + hour, approximate).text).toBe(
-      'Unter 1 Tag online',
-    );
+    expect(vintedListingAge(publishedAt, start + hour, approximate).text).toBe('1 Stunde online');
   });
   it('erfindet bei ungültigen oder zukünftigen Beobachtungen kein Alter', () => {
     expect(vintedListingAge(null, start - hour, approximate).tone).toBe('neutral');
@@ -99,8 +102,7 @@ describe('Einheitliche Tagesgrenzen', () => {
     [24, '1 Tag online'],
     [47.999, '1 Tag online'],
     [48, '2 Tage online'],
-  ] as const)('zeigt nach %s Stunden %s', (hours, text) => {
-    expect(vintedListingAge(publishedAt, start + hours * hour).text).toBe(text);
+  ] as const)('zeigt gerundete Angaben nach %s Stunden als %s', (hours, text) => {
     expect(
       vintedListingAge(null, start + hours * hour, {
         value: 0,

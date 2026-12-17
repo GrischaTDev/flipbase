@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -156,6 +156,92 @@ test('Marketplace-Aufrufer übergibt genau die beiden deklarierten Deployment-Se
     ['MARKETPLACE_DEPLOY_SSH_KEY', 'MARKETPLACE_DEPLOY_KNOWN_HOSTS'],
   );
 });
+
+test('Publisher übernimmt Erweiterungs- und Workerbrowserprüfung nur mit CI-Nachweis aus dem Push', () => {
+  const declaration = publisher.split('  workflow_call:')[1].split(/^jobs:/mu)[0];
+  assert.match(
+    declaration,
+    /^    inputs:\n      pr_checks_reused:\n        description: [^\n]+\n        type: boolean\n        default: false\n        required: false\n    secrets:$/mu,
+  );
+  // Manuelle Läufe kennen den Eingang nicht und prüfen deshalb immer vollständig.
+  const manual = publisher.split('  workflow_dispatch:')[1].split('  workflow_call:')[0];
+  assert.doesNotMatch(manual, /pr_checks_reused/u);
+  assert.equal(publisher.match(/inputs\.pr_checks_reused/gu)?.length, 1);
+  const step = publisher
+    .split('      - name: Check local extension and worker forms before manual publication')[1]
+    .split('      - name: ')[0];
+  assert.match(
+    step,
+    /^          PR_CHECKS_REUSED: \$\{\{ github.event_name == 'push' && inputs.pr_checks_reused == true \}\}$/mu,
+  );
+  const shortcut = step.indexOf('if [ "$PR_CHECKS_REUSED" = "true" ]; then');
+  assert.ok(shortcut >= 0);
+  for (const command of [
+    'npm ci --ignore-scripts',
+    'selectMarketplaceChecks(null)',
+    'node scripts/run-marketplace-checks.mjs extension',
+    'node scripts/run-marketplace-checks.mjs worker-browser',
+  ])
+    assert.ok(
+      step.indexOf(command) > shortcut,
+      `Vollprüfung bleibt hinter dem Nachweis: ${command}`,
+    );
+  const caller = ci.slice(ci.indexOf('  marketplace-release:'), ci.indexOf('  release:'));
+  assert.deepEqual(
+    [...caller.matchAll(/^    with:\n((?:      [^\n]+\n)+)/gmu)].map(([, inputs]) => inputs),
+    ["      pr_checks_reused: ${{ needs.changes.outputs.tests_reused == 'true' }}\n"],
+  );
+});
+
+test(
+  'Publisher-Prüfschritt überspringt nur mit Nachweis und prüft sonst vollständig',
+  { skip: process.platform !== 'linux' ? 'Die echte CI-Shellprüfung benötigt Linux.' : false },
+  async () => {
+    const script = deploymentShellStep(
+      'Check local extension and worker forms before manual publication',
+    );
+    for (const reused of ['true', 'false', '']) {
+      const directory = await mkdtemp(join(tmpdir(), 'flipbase-marketplace-reuse-'));
+      try {
+        const bin = join(directory, 'bin');
+        const calls = join(directory, 'calls');
+        const summary = join(directory, 'summary');
+        await mkdir(bin);
+        // Jeder echte Prüfbefehl wird protokolliert und schlägt fehl.
+        for (const tool of ['npm', 'npx', 'node'])
+          await writeFile(join(bin, tool), `#!/bin/sh\necho "${tool} $*" >> "${calls}"\nexit 7\n`, {
+            mode: 0o755,
+          });
+        const result = spawnSync(
+          'bash',
+          ['--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', script],
+          {
+            encoding: 'utf8',
+            env: {
+              PATH: `${bin}:${process.env.PATH}`,
+              PR_CHECKS_REUSED: reused,
+              GITHUB_STEP_SUMMARY: summary,
+              FLIPBASE_WORKER_BROWSERS_PATH: join(directory, 'browsers'),
+            },
+          },
+        );
+        assert.equal(result.error, undefined);
+        const invoked = await readFile(calls, 'utf8').catch(() => '');
+        if (reused === 'true') {
+          assert.equal(result.status, 0);
+          assert.equal(invoked, '');
+          assert.match(await readFile(summary, 'utf8'), /PR-Nachweis für denselben Dateibaum/u);
+        } else {
+          // Ohne Nachweis startet sofort die bisherige Vollprüfung mit npm ci.
+          assert.notEqual(result.status, 0);
+          assert.equal(invoked, 'npm ci --ignore-scripts\n');
+        }
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
+    }
+  },
+);
 
 function deploymentShellStep(name) {
   const step = publisher.split(`      - name: ${name}`)[1]?.split('      - name: ')[0];

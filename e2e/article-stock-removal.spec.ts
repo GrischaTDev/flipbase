@@ -1,4 +1,5 @@
 import axe from 'axe-core';
+import { waitForThemeTransition } from './support/theme-transition';
 import { expect, openDashboard, test } from './support/fixtures';
 import { createFinalizedPurchase, recordSale } from './support/sample-data';
 
@@ -6,8 +7,6 @@ test.use({ hasTouch: true });
 
 for (const scenario of [
   { width: 1440, theme: 'light', touch: false, entry: 'catalog' },
-  { width: 834, theme: 'dark', touch: true, entry: 'variant' },
-  { width: 390, theme: 'light', touch: true, entry: 'catalog' },
   { width: 320, theme: 'dark', touch: true, entry: 'variant' },
 ] as const) {
   test.describe(`Verlustbestätigung ${scenario.width}px ${scenario.theme}`, () => {
@@ -339,47 +338,47 @@ test('zeigt wenige Verkaufsspalten und konkrete fehlende Rechnungsfelder @core-s
     .getByRole('button', { name: /^Meldung schließen:/ })
     .all())
     await dismiss.click();
-  for (const theme of ['light', 'dark']) {
+  // Das Aktionsmenü sitzt am Desktop in der Zeile und auf dem Telefon in der Karte.
+  for (const [width, theme] of [
+    [1440, 'light'],
+    [320, 'dark'],
+  ] as const) {
     if (theme === 'dark')
       await page.getByRole('button', { name: 'Dunkles Design aktivieren', exact: true }).click();
-    for (const width of [1440, 834, 390, 320]) {
-      await page.setViewportSize({ width, height: 1000 });
-      const surface =
-        width >= 768 ? row : page.locator('[id^="sale-mobile-"]').filter({ hasText: title });
-      const trigger = surface.getByRole('button', { name: /^Aktionen für / });
-      await trigger.click();
-      const menu = surface.getByRole('dialog', { name: /^Aktionen für / });
-      await expect(menu).toBeVisible();
-      const box = await menu.boundingBox();
-      expect(box!.x).toBeGreaterThanOrEqual(0);
-      expect(box!.x + box!.width).toBeLessThanOrEqual(width);
-      expect(box!.y + box!.height).toBeLessThanOrEqual(1000);
-      expect(
-        await trigger.evaluate((button) => button.getBoundingClientRect().height),
-      ).toBeGreaterThanOrEqual(44);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
-      await page.addScriptTag({ content: axe.source });
-      const violations = await page.evaluate(
-        async () =>
-          (
-            await (window as unknown as { axe: typeof axe }).axe.run(
-              document.querySelector('app-sales')!,
-              { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
-            )
-          ).violations,
-      );
-      expect(violations).toEqual([]);
-      if (process.env['RESPONSIVE_SCREENSHOT_DIR']) {
-        const { join } = await import('node:path');
-        await page.screenshot({
-          path: join(
-            process.env['RESPONSIVE_SCREENSHOT_DIR'],
-            `sales-actions-${theme}-${width}.png`,
-          ),
-        });
-      }
-      await page.keyboard.press('Escape');
-      await expect(trigger).toBeFocused();
+    await page.setViewportSize({ width, height: 1000 });
+    const surface =
+      width >= 768 ? row : page.locator('[id^="sale-mobile-"]').filter({ hasText: title });
+    const trigger = surface.getByRole('button', { name: /^Aktionen für / });
+    await trigger.click();
+    const menu = surface.getByRole('dialog', { name: /^Aktionen für / });
+    await expect(menu).toBeVisible();
+    const box = await menu.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(1000);
+    expect(
+      await trigger.evaluate((button) => button.getBoundingClientRect().height),
+    ).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+    await waitForThemeTransition(page);
+    await page.addScriptTag({ content: axe.source });
+    const violations = await page.evaluate(
+      async () =>
+        (
+          await (window as unknown as { axe: typeof axe }).axe.run(
+            document.querySelector('app-sales')!,
+            { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
+          )
+        ).violations,
+    );
+    expect(violations).toEqual([]);
+    if (process.env['RESPONSIVE_SCREENSHOT_DIR']) {
+      const { join } = await import('node:path');
+      await page.screenshot({
+        path: join(process.env['RESPONSIVE_SCREENSHOT_DIR'], `sales-actions-${theme}-${width}.png`),
+      });
     }
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
   }
 });

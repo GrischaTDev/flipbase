@@ -15,6 +15,10 @@ const manualLogin = signal(false);
 const interactionRequired = signal(false);
 const startManualLogin = vi.fn().mockResolvedValue(undefined);
 const checkLogin = vi.fn().mockResolvedValue(undefined);
+const registrations: unknown[] = [];
+const register = vi.fn(async (details: object) => {
+  registrations.push({ ...details });
+});
 let browserImage: HTMLButtonElement;
 let component: MarketplaceBrowserTestComponent;
 
@@ -48,6 +52,8 @@ beforeEach(async () => {
   interactionRequired.set(false);
   startManualLogin.mockClear();
   checkLogin.mockClear();
+  register.mockClear();
+  registrations.length = 0;
   TestBed.configureTestingModule({
     providers: [
       {
@@ -73,6 +79,7 @@ beforeEach(async () => {
           canStart: signal(false),
           awaitingLogin,
           manualLogin,
+          accountPage: signal(null),
           startManualLogin,
           awaitingVerification: signal(false),
           interactionRequired,
@@ -81,6 +88,7 @@ beforeEach(async () => {
           checkAvailability: vi.fn(),
           configureCloudSetup: vi.fn(),
           checkLogin,
+          register,
           input: sendInput,
         },
       },
@@ -196,6 +204,38 @@ it('verwirft eine abgebrochene Geste vollständig', () => {
   expect(sendInput).not.toHaveBeenCalled();
 });
 
+it.each([
+  [100, 19],
+  [100, 120],
+  [9, 60],
+  [210, 60],
+])('verwirft eine außerhalb des Bildes bei %i/%i beendete Bewegung', (x, y) => {
+  pointer('pointerdown', 30, 40, 1000);
+  pointer('pointerup', x, y, 1050);
+  expect(sendInput).not.toHaveBeenCalled();
+  expect(component.pointerPosition()).toBeNull();
+  expect(browserImage.releasePointerCapture).toHaveBeenCalledWith(1);
+});
+
+it('verwirft auch ein kurzes Verlassen vor der nächsten Abtastung und erlaubt danach den nächsten Klick', () => {
+  pointer('pointerdown', 30, 40, 1000);
+  pointer('pointermove', 60, 19, 1002);
+  pointer('pointermove', 80, 60, 1100);
+  pointer('pointerup', 90, 60, 1150);
+  expect(sendInput).not.toHaveBeenCalled();
+  pointer('pointerdown', 30, 40, 1200);
+  pointer('pointerup', 30, 40, 1250);
+  expect(sendInput).toHaveBeenCalledExactlyOnceWith({ kind: 'click', x: 0.1, y: 0.2 });
+});
+
+it('verwirft eine Bewegung, wenn das Vorschaubild währenddessen verrutscht', () => {
+  pointer('pointerdown', 30, 40, 1000);
+  const box = browserImage.getBoundingClientRect();
+  vi.mocked(browserImage.getBoundingClientRect).mockReturnValue({ ...box, top: 30, bottom: 130 });
+  pointer('pointerup', 170, 40, 1100);
+  expect(sendInput).not.toHaveBeenCalled();
+});
+
 it('sendet nach einem Sitzungswechsel keine alte Ziehbewegung', () => {
   pointer('pointerdown', 30, 40, 1000);
   pointer('pointermove', 100, 40, 1100);
@@ -262,4 +302,56 @@ it('übernimmt nach Zeigerabbruch weiterhin den Tastaturklick', () => {
   Object.defineProperty(event, 'currentTarget', { value: browserImage });
   component.clickFrame(event);
   expect(sendInput).toHaveBeenCalledExactlyOnceWith({ kind: 'click', x: 0.5, y: 0.5 });
+});
+
+it('sendet eine Registrierung erst mit gültigen Angaben und bestätigten Vinted-AGB', async () => {
+  component.registrationForm.setValue({
+    username: 'neuesKonto1',
+    email: 'neu@example.com',
+    password: 'geheim12',
+    termsAccepted: false,
+  });
+  await component.register();
+  expect(register).not.toHaveBeenCalled();
+  expect(component.registrationSubmitted()).toBe(true);
+
+  component.registrationForm.setValue({
+    username: 'mit leerzeichen',
+    email: 'neu@example.com',
+    password: 'geheim12',
+    termsAccepted: true,
+  });
+  await component.register();
+  component.registrationForm.setValue({
+    username: 'neuesKonto1',
+    email: 'neu@example.com',
+    password: 'nurbuchstaben',
+    termsAccepted: true,
+  });
+  await component.register();
+  expect(register).not.toHaveBeenCalled();
+
+  component.registrationForm.setValue({
+    username: 'neuesKonto1',
+    email: 'neu@example.com',
+    password: 'geheim12',
+    termsAccepted: true,
+  });
+  await component.register();
+  expect(register).toHaveBeenCalledOnce();
+  expect(registrations).toEqual([
+    {
+      username: 'neuesKonto1',
+      email: 'neu@example.com',
+      password: 'geheim12',
+      termsAccepted: true,
+    },
+  ]);
+  expect(component.registrationForm.getRawValue()).toEqual({
+    username: '',
+    email: '',
+    password: '',
+    termsAccepted: false,
+  });
+  expect(component.registrationSubmitted()).toBe(false);
 });

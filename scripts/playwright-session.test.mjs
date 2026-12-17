@@ -16,15 +16,17 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 /** Echte Supabase-Clients und Playwright-Fixtures, ausschließlich mit lokalem HTTP-Gegenüber. */
 async function sessionHarness(
   context,
-  { loginFailure = false, sessionSeconds = 900, invalidExpiry = false } = {},
+  { loginFailure = false, sessionSeconds = 900, invalidExpiry = false, setupFailure } = {},
 ) {
   const directory = await mkdtemp(join(tmpdir(), 'flipbase-session-contract-'));
   const logins = [];
   const workspaceTokens = new Map();
   const workerTokens = new Map();
   const waitingWorkers = [];
-  const userId = randomUUID();
-  let credentials;
+  const accounts = new Map();
+  const sessions = new Map();
+  const shopActivations = new Set();
+  let adminToken;
   const reply = (response, status, data) => {
     response.writeHead(status, { 'Content-Type': 'application/json' });
     response.end(JSON.stringify(data));
@@ -35,29 +37,79 @@ async function sessionHarness(
     for await (const chunk of request) chunks.push(chunk);
     const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : undefined;
     const accessToken = request.headers.authorization?.replace(/^Bearer /u, '');
-    const user = { id: userId, email: credentials?.email, aud: 'authenticated' };
     if (url.pathname === '/auth/v1/admin/users') {
-      credentials = { email: body.email, password: body.password };
-      return reply(response, 200, { ...user, email: body.email });
+      if (
+        !body.email.endsWith('@flipbase.local') ||
+        body.email_confirm !== true ||
+        !body.password ||
+        accounts.has(body.email) ||
+        !accessToken ||
+        accessToken === 'local-contract-key'
+      )
+        return reply(response, 400, { msg: 'Ungültiges lokales Testkonto.' });
+      adminToken ??= accessToken;
+      const user = { id: randomUUID(), email: body.email, aud: 'authenticated' };
+      accounts.set(user.email, {
+        user,
+        password: body.password,
+        workspaceId: randomUUID(),
+        prepared: false,
+      });
+      return reply(response, 200, user);
     }
-    if (url.pathname === '/rest/v1/workspace_members')
-      return reply(response, 200, { workspace_id: randomUUID() });
-    if (url.pathname === '/rest/v1/workspaces') return reply(response, 200, null);
+    if (url.pathname === '/rest/v1/workspace_members') {
+      const account = [...accounts.values()].find(
+        ({ user }) => url.searchParams.get('user_id') === 'eq.' + user.id,
+      );
+      if (
+        !account ||
+        accessToken !== adminToken ||
+        url.searchParams.get('select') !== 'workspace_id,role'
+      )
+        return reply(response, 403, { message: 'Keine eindeutige Testzuordnung.' });
+      return reply(response, 200, {
+        workspace_id: account.workspaceId,
+        role: accounts.size > 1 && setupFailure === 'role' ? 'member' : 'owner',
+      });
+    }
+    if (url.pathname === '/rest/v1/workspaces') {
+      const account = [...accounts.values()].find(
+        ({ workspaceId }) => url.searchParams.get('id') === 'eq.' + workspaceId,
+      );
+      if (
+        !account ||
+        accessToken !== adminToken ||
+        request.method !== 'PATCH' ||
+        !body.setup_completed_at
+      )
+        return reply(response, 403, { message: 'Ungültige Kontoeinrichtung.' });
+      account.prepared = true;
+      return reply(response, 200, {
+        id: accounts.size > 1 && setupFailure === 'setup' ? randomUUID() : account.workspaceId,
+      });
+    }
     if (url.pathname === '/auth/v1/token') {
+      const account = accounts.get(body.email);
       if (
         url.searchParams.get('grant_type') !== 'password' ||
-        body.email !== credentials?.email ||
-        body.password !== credentials?.password
+        accessToken !== 'local-contract-key' ||
+        !account?.prepared ||
+        body.password !== account.password
       )
         return reply(response, 400, { msg: 'Unerwartete Anmeldung oder Refresh-Anfrage.' });
       if (loginFailure && logins.length > 0)
         return reply(response, 400, { msg: 'Anmeldung absichtlich abgelehnt.' });
       const now = Math.floor(Date.now() / 1000);
+      const user =
+        logins.length && setupFailure === 'identity'
+          ? accounts.values().next().value.user
+          : account.user;
       const payload = Buffer.from(
-        JSON.stringify({ sub: userId, aud: 'authenticated', iat: now, exp: now + 900 }),
+        JSON.stringify({ sub: user.id, aud: 'authenticated', iat: now, exp: now + 900 }),
       ).toString('base64url');
       const token = `${Buffer.from('{"alg":"HS256"}').toString('base64url')}.${payload}.${randomUUID()}`;
       logins.push(token);
+      sessions.set(token, account);
       return reply(response, 200, {
         access_token: token,
         refresh_token: randomUUID(),
@@ -67,19 +119,20 @@ async function sessionHarness(
         user,
       });
     }
+    const active = sessions.get(accessToken);
     if (url.pathname === '/auth/v1/user') {
-      if (!logins.includes(accessToken))
-        return reply(response, 401, { msg: 'Unbekannte Sitzung.' });
-      return reply(response, 200, user);
-    }
-    if (url.pathname === '/rest/v1/rpc/create_workspace') {
-      const id = randomUUID();
-      workspaceTokens.set(id, accessToken);
-      return reply(response, 200, id);
+      if (!active) return reply(response, 401, { msg: 'Unbekannte Sitzung.' });
+      return reply(response, 200, active.user);
     }
     if (url.pathname === '/rest/v1/rpc/set_workspace_shop_enabled') {
-      if (workspaceTokens.get(body.p_workspace_id) !== accessToken)
-        return reply(response, 403, { message: 'Fremde Workspace-Sitzung.' });
+      if (
+        !active ||
+        active.workspaceId !== body.p_workspace_id ||
+        body.p_enabled !== true ||
+        body.p_expected_version !== 0
+      )
+        return reply(response, 403, { message: 'Fremde Kontositzung oder falscher Shop-Stand.' });
+      shopActivations.add(active.workspaceId);
       return reply(response, 200, {
         workspace_id: body.p_workspace_id,
         shop_enabled: body.p_enabled,
@@ -87,7 +140,12 @@ async function sessionHarness(
         shop_version: 1,
       });
     }
-    if (url.pathname === '/rest/v1/suppliers') return reply(response, 201, null);
+    if (url.pathname === '/rest/v1/suppliers') {
+      if (!active || active.workspaceId !== body.workspace_id)
+        return reply(response, 403, { message: 'Fremdes Testkonto.' });
+      workspaceTokens.set(active.workspaceId, accessToken);
+      return reply(response, 201, null);
+    }
     if (url.pathname.startsWith('/fixture/workspace/'))
       return reply(response, 200, {
         accessToken: workspaceTokens.get(url.pathname.split('/').at(-1)),
@@ -149,10 +207,10 @@ const { test: base, expect } = require('../support/fixtures');
 const { AUTH_STORAGE_KEY } = require('../support/test-account');
 const test = base.extend({
   page: async ({ storageState }, use) => {
-    // Der Zustand wird wie beim Context-Aufbau vor der Workspace-Fixture kopiert.
+    // Der Zustand wird wie beim Context-Aufbau vor dem Seitenaufruf kopiert.
     const state = typeof storageState === 'string'
       ? JSON.parse(readFileSync(storageState, 'utf8')) : structuredClone(storageState);
-    await use({ state, addInitScript: async () => {} });
+    await use({ state });
   },
 });
 function session(page) {
@@ -163,7 +221,8 @@ async function coherent(page, workspace) {
   expect(observed.accessToken).toBe(session(page).access_token);
   const identity = await workspace.client.auth.getUser();
   expect(identity.error).toBeNull();
-  expect(identity.data.user.id).toBe(${JSON.stringify(userId)});
+  expect(identity.data.user.id).toBe(session(page).user.id);
+  expect(page.state.origins[0].localStorage.map(entry => entry.name)).toEqual([AUTH_STORAGE_KEY]);
 }
 async function workerReady(page, worker) {
   await fetch(${JSON.stringify(url)} + '/fixture/workers', {
@@ -174,6 +233,8 @@ module.exports = { test, expect, session, coherent, workerReady };`,
   );
   return {
     directory,
+    accounts,
+    shopActivations,
     logins,
     workspaceTokens,
     workerTokens,
@@ -204,31 +265,36 @@ module.exports = { test, expect, session, coherent, workerReady };`,
   };
 }
 
-test('erneuert E2E-Sitzungen vor dem nächsten Context und trennt parallele Worker', async (context) => {
+test('trennt Testkonten und Sitzungen sowohl im selben als auch in parallelen Workern', async (context) => {
   const harness = await sessionHarness(context);
   await writeFile(
     join(harness.directory, 'e2e/contracts/lifetime.spec.js'),
     `const { test, expect, session, coherent, workerReady } = require('./fixture');
 const originalNow = Date.now;
-let firstToken, renewedToken;
+let firstAccount, firstId, renewedToken;
 test.afterAll(() => { Date.now = originalNow; });
-test('Browserstate und Workspace beginnen mit derselben Sitzung', async ({ page, workspace }, info) => {
+test('Browserzustand und Testkonto beginnen mit derselben Sitzung', async ({ page, workspace }, info) => {
   await coherent(page, workspace);
   await workerReady(page, info.workerIndex);
-  firstToken = session(page).access_token;
+  firstAccount = session(page);
+  firstId = workspace.id;
   const boundary = session(page).expires_at - 120;
   Date.now = () => boundary * 1000;
 });
-test('120 Sekunden Restgültigkeit verwenden die Worker-Sitzung weiter', async ({ page, workspace }) => {
+test('auch bei gültiger Sitzung erhält der nächste Fall ein eigenes Konto', async ({ page, workspace }) => {
   await coherent(page, workspace);
-  expect(session(page).access_token).toBe(firstToken);
+  expect(workspace.id).not.toBe(firstId);
+  expect(session(page).access_token).not.toBe(firstAccount.access_token);
+  expect(session(page).user.id).not.toBe(firstAccount.user.id);
+  const foreign = await workspace.client.from('suppliers').insert({workspace_id: firstId});
+  expect(foreign.status).toBe(403);
   const nearExpiry = session(page).expires_at - 119;
   Date.now = () => nearExpiry * 1000;
 });
 test('unter 120 Sekunden kommt vor dem nächsten Context eine neue Sitzung', async ({ page, workspace }) => {
   await coherent(page, workspace);
   renewedToken = session(page).access_token;
-  expect(renewedToken).not.toBe(firstToken);
+  expect(renewedToken).not.toBe(firstAccount.access_token);
   expect(session(page).expires_at - Math.floor(Date.now() / 1000)).toBeGreaterThanOrEqual(120);
   const expired = session(page).expires_at + 1;
   Date.now = () => expired * 1000;
@@ -238,7 +304,7 @@ test('auch eine vollständig abgelaufene Sitzung wird regulär neu angemeldet', 
   expect(session(page).access_token).not.toBe(renewedToken);
 });
 test.describe('bewusst anonymer Context', () => {
-  test.use({ storageState: { cookies: [], origins: [] } });
+  test.use({ storageState: { cookies: [], origins: [] }, shopEnabled: false });
   test('behält den leeren Zustand', async ({ page }) => {
     expect(page.state).toEqual({ cookies: [], origins: [] });
   });
@@ -252,7 +318,7 @@ test.describe('eigener Contextzustand', () => {
   await writeFile(
     join(harness.directory, 'e2e/contracts/parallel.spec.js'),
     `const { test, coherent, workerReady } = require('./fixture');
-test('zweiter Worker meldet dasselbe lokale Konto unabhängig an', async ({ page, workspace }, info) => {
+test('zweiter Worker erhält ein unabhängiges Konto', async ({ page, workspace }, info) => {
   await coherent(page, workspace);
   await workerReady(page, info.workerIndex);
 });`,
@@ -261,7 +327,11 @@ test('zweiter Worker meldet dasselbe lokale Konto unabhängig an', async ({ page
   assert.equal(exitCode, 0, JSON.stringify(report.errors?.length ? report.errors : report.suites));
   assert.equal(report.stats.expected, 7);
   assert.equal(report.stats.unexpected, 0);
-  assert.equal(harness.logins.length, 5, 'Ein globaler Login, zwei Worker und zwei Erneuerungen.');
+  assert.equal(harness.logins.length, 8, 'Eine globale Anmeldung und eine je Testfall.');
+  assert.equal(harness.accounts.size, 8);
+  assert.equal(harness.workspaceTokens.size, 7);
+  assert.equal(new Set(harness.workspaceTokens.values()).size, 7);
+  assert.equal(harness.shopActivations.size, 6, 'Der anonyme Fall aktiviert den Shop nicht.');
   assert.equal(new Set(harness.workerTokens.values()).size, 2);
   for (const token of harness.workerTokens.values()) assert.notEqual(token, harness.logins[0]);
   const originalState = JSON.parse(
@@ -273,27 +343,47 @@ test('zweiter Worker meldet dasselbe lokale Konto unabhängig an', async ({ page
   );
 });
 
-test('abgelehnte, zu kurze oder ungültige Anmeldung bricht vor dem Workspace ab', async (context) => {
-  // Supabase rundet expires_in auf volle Sekunden; 60s liegen sicher unter der 120s-Grenze.
-  for (const options of [{ loginFailure: true }, { sessionSeconds: 60 }, { invalidExpiry: true }]) {
+test('genau 120 Sekunden Restgültigkeit reichen für den Seitenaufruf', async (context) => {
+  const harness = await sessionHarness(context, { sessionSeconds: 120 });
+  await writeFile(
+    join(harness.directory, 'e2e/contracts/boundary.spec.js'),
+    `const { test, expect, session, coherent } = require('./fixture');
+const now = Math.floor(Date.now() / 1000);
+Date.now = () => now * 1000;
+test('Grenzwert', async ({page, workspace}) => {
+  await coherent(page, workspace);
+  expect(session(page).expires_at - now).toBe(120);
+});`,
+  );
+  const { exitCode, report } = await harness.run();
+  assert.equal(exitCode, 0);
+  assert.equal(report.stats.expected, 1);
+});
+
+test('fehlende Inhaberschaft, fehlerhafte Einrichtung oder ungültige Sitzung stoppen vor den Fachaktionen', async (context) => {
+  for (const [options, expectedMessage] of [
+    [{ loginFailure: true }, /Anmeldung absichtlich abgelehnt/u],
+    [{ sessionSeconds: 60 }, /120 Sekunden/u],
+    [{ sessionSeconds: 119 }, /120 Sekunden/u],
+    [{ invalidExpiry: true }, /Ablaufdatum/u],
+    [{ setupFailure: 'role' }, /Inhaberschaft/u],
+    [{ setupFailure: 'setup' }, /vorbereitet/u],
+    [{ setupFailure: 'identity' }, /Testsitzung gehört nicht/u],
+  ]) {
     const harness = await sessionHarness(context, options);
     await writeFile(
       join(harness.directory, 'e2e/contracts/rejected.spec.js'),
       `const { test } = require('./fixture');
+const now = Math.floor(Date.now() / 1000);
+Date.now = () => now * 1000;
 test('darf keine unbrauchbare Sitzung einsetzen', async ({ workspace }) => {});`,
     );
     const { exitCode, report } = await harness.run();
     assert.equal(exitCode, 1);
     assert.equal(report.stats.unexpected, 1);
     assert.equal(harness.workspaceTokens.size, 0);
+    assert.equal(harness.shopActivations.size, 0);
     const error = report.suites[0].specs[0].tests[0].results[0].error.message;
-    assert.match(
-      error,
-      options.loginFailure
-        ? /Anmeldung absichtlich abgelehnt/u
-        : options.invalidExpiry
-          ? /Ablaufdatum/u
-          : /120 Sekunden/u,
-    );
+    assert.match(error, expectedMessage);
   }
 });

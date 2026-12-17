@@ -15,7 +15,7 @@ import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
-import type { AccountScope } from '../../models/marketplace.models';
+import type { VintedNotificationScope } from '../../models/marketplace-favorite-notifications';
 import {
   messageNotificationCategorySettings,
   vintedNotificationCategories,
@@ -31,7 +31,7 @@ import { MarketplaceMessageNotificationApiService } from '../../services/marketp
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class VintedMessageSettingsComponent {
-  readonly account = input.required<AccountScope>();
+  readonly account = input.required<VintedNotificationScope>();
   readonly settings = signal<MessageNotificationSettings | null>(null);
   readonly loading = signal(true);
   readonly busy = signal(false);

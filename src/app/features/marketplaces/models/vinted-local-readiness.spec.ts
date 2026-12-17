@@ -36,6 +36,16 @@ describe('Lokale Vinted-Betriebsbereitschaft', () => {
       ).label,
     ).toBe('Automatik pausiert');
   });
+  it('zeigt eine erkannte Vinted-Kontosperre kritisch an', () => {
+    expect(
+      presentVintedLocalReadiness(
+        { ...account, accountBanned: true },
+        { ...ready, state: 'ready' },
+        false,
+        true,
+      ),
+    ).toEqual({ label: 'Bei Vinted gesperrt', tone: 'critical', action: 'settings' });
+  });
   it('zeigt die verbundene Erweiterung erst nach passender Bereitschaftsprüfung', () => {
     expect(
       presentVintedLocalReadiness(account, { ...ready, state: 'ready' }, false, true),

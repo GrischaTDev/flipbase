@@ -12,6 +12,7 @@ import {
   type VintedListingExtraField,
 } from '../models/vinted-listing-catalog-fields';
 import { MarketplaceAccountStore } from './marketplace-account.store';
+import { PRODUCT_COLOR_SWATCHES } from '../../catalog/models/product-attribute-options';
 
 /**
  * Echte Vinted-Auswahlwerte je Kategorie aus der Datenbank, vorrangig aus dem zentralen
@@ -21,6 +22,20 @@ import { MarketplaceAccountStore } from './marketplace-account.store';
  */
 @Injectable()
 export class VintedCategoryFieldStore {
+  /** Farbwerte für ältere Inserate ohne Katalogdaten; aktuelle Vinted-Farben haben Vorrang. */
+  readonly colorSwatches = signal<Readonly<Record<string, string>>>({
+    ...PRODUCT_COLOR_SWATCHES,
+    Aprikose: '#ffcc98',
+    Apricot: '#ffcc98',
+    Korallenrot: '#fe7f5d',
+    Burgunderrot: '#ae2e3d',
+    Rose: '#ffccca',
+    Mintgrün: '#a2ffbc',
+    Dunkelgrün: '#356639',
+    Senffarben: '#e5b539',
+    Bunt: PRODUCT_COLOR_SWATCHES['Mehrfarbig']!,
+    Klar: PRODUCT_COLOR_SWATCHES['Transparent']!,
+  });
   private readonly database = inject(SupabaseService);
   private readonly workspace = inject(WorkspaceService);
   private readonly accounts = inject(MarketplaceAccountStore);
@@ -116,12 +131,20 @@ export class VintedCategoryFieldStore {
       codes.length
         ? client
             .from('vinted_listing_options')
-            .select('field_code,id,title,position')
+            .select('field_code,id,title,position,hex')
             .in('field_code', codes)
         : Promise.resolve({ data: [], error: null }),
     ]);
     if (groups.error) throw groups.error;
     if (options.error) throw options.error;
+    const colors = (options.data ?? []).filter(
+      (row) => row.field_code === 'color' && row.hex && /^[0-9a-f]{6}$/i.test(row.hex),
+    );
+    if (colors.length)
+      this.colorSwatches.update((current) => ({
+        ...current,
+        ...Object.fromEntries(colors.map((row) => [row.title, '#' + row.hex])),
+      }));
     const groupIds = (groups.data ?? []).map((group) => group.size_group_id);
     const sizes = groupIds.length
       ? await client

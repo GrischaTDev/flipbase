@@ -1,5 +1,5 @@
 import type { ApexOptions } from 'apexcharts';
-import type { AppTheme } from '../../../core/services/theme.service';
+import type { ChartPalette } from '../../../shared/components/revenue-chart/chart-palette';
 
 export interface VintedReachChartPoint {
   readonly key: string;
@@ -10,20 +10,14 @@ export interface VintedReachChartPoint {
 
 export const VINTED_REACH_CHART_HEIGHT = 320;
 
-// Achsen- und Gitterfarben wie im Ergebnisdiagramm des Dashboards.
-const palettes = {
-  light: { bar: '#fcc601', ticks: '#596273', grid: '#e2e6ec' },
-  dark: { bar: '#fcc601', ticks: '#a8a8a8', grid: '#373737' },
-};
 const countFormat = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
 
 export function createVintedReachChartConfiguration(
   points: readonly VintedReachChartPoint[],
   seriesName: string,
-  theme: AppTheme,
+  palette: ChartPalette,
   reducedMotion: boolean,
 ): ApexOptions {
-  const palette = palettes[theme];
   return {
     chart: {
       type: 'bar',
@@ -43,7 +37,7 @@ export function createVintedReachChartConfiguration(
       zoom: { enabled: false },
     },
     series: [{ name: seriesName, data: points.map((point) => point.value) }],
-    colors: [palette.bar],
+    colors: [palette.brand],
     stroke: { width: 0 },
     plotOptions: {
       bar: {
@@ -84,7 +78,7 @@ export function createVintedReachChartConfiguration(
       xaxis: { lines: { show: false } },
       padding: { left: 8, right: 12, top: 16, bottom: 0 },
     },
-    theme: { mode: theme },
+    theme: { mode: palette.mode },
     responsive: [
       {
         breakpoint: 640,

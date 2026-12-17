@@ -15,6 +15,7 @@ import {
 import { LoggerService } from '../../../../core/services/logger.service';
 import { ThemeService } from '../../../../core/services/theme.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
+import { readChartPalette } from '../../../../shared/components/revenue-chart/chart-palette';
 import {
   RevenueChartRenderer,
   loadRevenueChart,
@@ -50,6 +51,7 @@ export class VintedReachChartComponent {
   private readonly activeIndex = signal<number | null>(null);
   private readonly prefersReducedMotion = signal(false);
   private readonly themeService = inject(ThemeService);
+  private readonly palette = computed(() => readChartPalette(this.themeService.currentTheme()));
   private readonly logger = inject(LoggerService);
   private readonly load = inject(VINTED_REACH_CHART_LOADER);
   private readonly destroyRef = inject(DestroyRef);
@@ -59,7 +61,7 @@ export class VintedReachChartComponent {
     createVintedReachChartConfiguration(
       this.points(),
       this.seriesName(),
-      this.themeService.currentTheme(),
+      this.palette(),
       this.prefersReducedMotion(),
     ),
   );

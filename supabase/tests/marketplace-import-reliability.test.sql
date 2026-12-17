@@ -74,6 +74,31 @@ select is((select body->>'itemTitle' from public.marketplace_account_entries whe
 select is((select count(*)::int from public.marketplace_account_entries where external_id='edited'),1,'Gesprächsabruf erhält gespeicherte Inserate');
 select is((select body->'feedbacks' from public.marketplace_account_entries where kind='profile'),'[{"id":"good"}]'::jsonb,'Nicht abgerufene Bewertungen bleiben erhalten');
 select is((select last_complete_at from public.marketplace_account_sync_sources where area='feedback'),'2026-09-30T12:11:00Z'::timestamptz,'Gesprächsabruf behauptet keine neue vollständige Bewertungsliste');
+-- Ein vollständiger Listenabruf kann eine frisch bestätigte Antwort kurzfristig noch nicht sehen.
+savepoint favorite_visibility_after_send;
+insert into public.marketplace_account_entries(id,workspace_id,connection_id,kind,external_id,body,sort_at,observed_at) values
+ ('30000000-0000-4000-8000-000000000054','30000000-0000-4000-8000-000000000011','30000000-0000-4000-8000-000000000021','conversation','602',
+  '{"partnerId":"603","favoriteReceiptPending":true}','2026-09-30T12:12:00Z','2026-09-30T12:12:00Z'),
+ ('30000000-0000-4000-8000-000000000055','30000000-0000-4000-8000-000000000011','30000000-0000-4000-8000-000000000021','conversation','604',
+  '{"partnerId":"603","favoriteReceiptPending":true}','2026-09-30T11:00:00Z','2026-09-30T11:00:00Z');
+insert into public.marketplace_account_entries(workspace_id,connection_id,kind,external_id,parent_id,body,sort_at,observed_at) values
+ ('30000000-0000-4000-8000-000000000011','30000000-0000-4000-8000-000000000021','message','605','30000000-0000-4000-8000-000000000054',
+  '{"text":"Bestätigte Nachricht","direction":"outbound"}','2026-09-30T12:12:00Z','2026-09-30T12:12:00Z');
+select lives_ok($$select pg_temp.apply(pg_temp.snapshot(22))$$,'Vollständiger Abgleich mit verzögerter Postfachliste bleibt gültig');
+select is((select count(*) from public.marketplace_account_entries where kind='conversation' and external_id='602'),
+  1::bigint,'Frisch bestätigter Favoritenchat bleibt bei später vollständiger, aber noch verzögerter Liste sichtbar');
+select is((select count(*) from public.marketplace_account_entries where kind='conversation' and external_id='604'),
+  0::bigint,'Abgelaufener Versandbeleg verhindert normale Bereinigung nicht');
+select is((select count(*) from public.marketplace_account_entries where kind='conversation' and external_id='456'),
+  0::bigint,'Nicht betroffene Gespräche werden weiterhin regulär bereinigt');
+select lives_ok($$select pg_temp.apply(pg_temp.snapshot(23,
+ '[{"kind":"conversation","externalId":"602","sortAt":"2026-09-30T12:12:00Z","body":{"partnerId":"603","title":"Vinted-Gespräch"}},{"kind":"message","externalId":"605","parentExternalId":"602","sortAt":"2026-09-30T12:12:00Z","body":{"text":"Bestätigte Nachricht","direction":"outbound"}}]'))$$,
+ 'Der nachgezogene Anbieterstand übernimmt dasselbe Gespräch und dieselbe Nachricht');
+select is((select count(*) from public.marketplace_account_entries where kind='message' and external_id='605'),
+  1::bigint,'Import legt keine Kopie der schon bestätigten Nachricht an');
+select ok((select not (body ? 'favoriteReceiptPending') from public.marketplace_account_entries where kind='conversation' and external_id='602'),
+  'Die Schutzmarkierung wird durch den Anbieterstand ersetzt');
+rollback to savepoint favorite_visibility_after_send;
 select set_config('request.jwt.claims','{"sub":"30000000-0000-4000-8000-000000000002","role":"authenticated"}',true);
 select throws_ok($$select pg_temp.apply(pg_temp.snapshot(4))$$,'42501',null,'Auch anderer Admin darf fremde Sitzung nicht verwenden');
 reset role;
@@ -96,9 +121,9 @@ $$;
 insert into public.marketplace_account_entries(id,workspace_id,connection_id,kind,external_id,body,sort_at,observed_at)
  values('30000000-0000-4000-8000-000000000051','30000000-0000-4000-8000-000000000011','30000000-0000-4000-8000-000000000021','publication','details',
  '{"title":"Schuhe","imageUrls":["https://images.example.test/original.jpg"]}','2026-11-05T10:00:00Z','2026-11-05T10:00:00Z');
-select ok(not has_function_privilege('anon','public.marketplace_cache_listing_content(uuid,uuid,uuid,text,jsonb)','execute'),'Anonyme dürfen keine Artikeldetails speichern');
-select ok(not has_function_privilege('authenticated','public.marketplace_cache_listing_content(uuid,uuid,uuid,text,jsonb)','execute'),'Clients dürfen keine Anbieterbestätigung erfinden');
-select ok(has_function_privilege('service_role','public.marketplace_cache_listing_content(uuid,uuid,uuid,text,jsonb)','execute'),'Worker darf bestätigte Artikeldetails speichern');
+select ok(not has_function_privilege('anon','public.marketplace_cache_listing_content(uuid,uuid,uuid,text,jsonb,text[])','execute'),'Anonyme dürfen keine Artikeldetails speichern');
+select ok(not has_function_privilege('authenticated','public.marketplace_cache_listing_content(uuid,uuid,uuid,text,jsonb,text[])','execute'),'Clients dürfen keine Anbieterbestätigung erfinden');
+select ok(has_function_privilege('service_role','public.marketplace_cache_listing_content(uuid,uuid,uuid,text,jsonb,text[])','execute'),'Worker darf bestätigte Artikeldetails speichern');
 select is(public.marketplace_cache_listing_content('30000000-0000-4000-8000-000000000011','30000000-0000-4000-8000-000000000021','30000000-0000-4000-8000-000000000051','other',pg_temp.listing_content()),false,'Fremde Inseratkennung wird abgelehnt');
 select is(public.marketplace_cache_listing_content('30000000-0000-4000-8000-000000000012','30000000-0000-4000-8000-000000000021','30000000-0000-4000-8000-000000000051','details',pg_temp.listing_content()),false,'Fremder Arbeitsbereich wird abgelehnt');
 select is(public.marketplace_cache_listing_content('30000000-0000-4000-8000-000000000011','30000000-0000-4000-8000-000000000022','30000000-0000-4000-8000-000000000051','details',pg_temp.listing_content()),false,'Fremdes Konto wird abgelehnt');
@@ -113,7 +138,15 @@ update public.marketplace_account_entries set body=jsonb_build_object('listingCo
 select is((select body->'listingContent' from public.marketplace_account_entries where external_id='details'),pg_temp.listing_content(),'Alter Detailcache überschreibt keine neuere bestätigte Bearbeitung');
 update public.marketplace_account_entries set body=jsonb_build_object('listingContent',pg_temp.listing_content()||'{"sizeLabel":"39","sizeId":608}'::jsonb,'listingDetailsReadAt',clock_timestamp()+interval '1 second') where external_id='details';
 select is((select body->'listingContent'->>'sizeLabel' from public.marketplace_account_entries where external_id='details'),'39','Aktualisierte Artikelmerkmale ersetzen den vorherigen Stand');
+select is(public.marketplace_cache_listing_content('30000000-0000-4000-8000-000000000011','30000000-0000-4000-8000-000000000021','30000000-0000-4000-8000-000000000051','details',pg_temp.listing_content(),array['https://foreign.example/photo.jpg']),false,'Fremde Fotoquelle wird nicht gespeichert');
+select ok(public.marketplace_cache_listing_content('30000000-0000-4000-8000-000000000011','30000000-0000-4000-8000-000000000021','30000000-0000-4000-8000-000000000051','details',pg_temp.listing_content(),array['https://images1.vinted.net/remaining.jpg']),'Der Worker kann die bestätigte Fotoänderung speichern');
+select is((select body->>'imageUrl' from public.marketplace_account_entries where external_id='details'),'https://images1.vinted.net/remaining.jpg','Das erste verbleibende Foto wird zum Titelbild');
+update public.marketplace_account_entries set body='{"title":"Schuhe","imageUrls":[]}' where external_id='details';
+select is((select body->'imageUrls' from public.marketplace_account_entries where external_id='details'),'["https://images1.vinted.net/remaining.jpg"]'::jsonb,'Teilimport ohne Fotos erhält die bestätigte Bilderliste');
+update public.marketplace_account_entries set body='{"title":"Schuhe","imageUrls":["https://images2.vinted.net/new.jpg"],"imageUrl":"https://images2.vinted.net/new.jpg"}' where external_id='details';
+select ok((select body->'listingPhotosEdited' = 'true'::jsonb and body->>'imageUrl' = 'https://images2.vinted.net/new.jpg' from public.marketplace_account_entries where external_id='details'),'Neuer Import mit Fotos ersetzt die Bilder der bearbeiteten Anzeige');
 update public.marketplace_account_entries set external_id='details-other',body='{"title":"Anderes Inserat"}' where external_id='details';
 select ok(not (select body ? 'listingContent' from public.marketplace_account_entries where external_id='details-other'),'Geänderte Inseratbindung übernimmt keine fremden Artikeldetails');
+select ok(not (select body ? 'listingPhotosEdited' from public.marketplace_account_entries where external_id='details-other'),'Geänderte Inseratbindung übernimmt keine fremden Fotos');
 select * from finish();
 rollback;

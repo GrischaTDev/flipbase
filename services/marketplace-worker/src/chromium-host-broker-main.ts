@@ -13,9 +13,9 @@ async function main(): Promise<void> {
         `${JSON.stringify({ event: 'chromium_browser_stopped_uncleanly', exitCode, oomKilled })}\n`,
       );
     },
-    onStartFailure: (stage) => {
+    onStartFailure: (stage, startupStep) => {
       process.stderr.write(
-        `${JSON.stringify({ event: 'chromium_container_start_failed', stage })}\n`,
+        `${JSON.stringify({ event: 'chromium_container_start_failed', stage, ...(startupStep ? { startupStep } : {}) })}\n`,
       );
     },
     image: process.env['MARKETPLACE_CHROMIUM_IMAGE'] ?? '',

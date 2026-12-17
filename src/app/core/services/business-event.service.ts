@@ -59,8 +59,8 @@ const EVENT_LABELS: Readonly<Record<string, string>> = {
   sale_voided: 'Verkauf storniert',
   sale_returned: 'Retoure erfasst',
   return_created: 'Retoure erfasst',
-  workspace_archived: 'Workspace archiviert',
-  workspace_restored: 'Workspace wiederhergestellt',
+  workspace_archived: 'Konto archiviert',
+  workspace_restored: 'Konto wiederhergestellt',
   company_profile_updated: 'Unternehmensdaten geändert',
   audit_export_created: 'Datenarchiv erstellt',
 };
@@ -186,9 +186,9 @@ export class BusinessEventService {
   }
 
   private assertCurrentWorkspace(workspaceId: string): void {
-    if (!workspaceId) throw new Error('Ein Workspace ist für das Prüfprotokoll erforderlich.');
+    if (!workspaceId) throw new Error('Ein Konto ist für das Prüfprotokoll erforderlich.');
     if (this.workspaceService.currentWorkspace()?.id !== workspaceId) {
-      throw new Error('Das Prüfprotokoll kann nur für den aktiven Workspace geladen werden.');
+      throw new Error('Das Prüfprotokoll kann nur für das aktive Konto geladen werden.');
     }
   }
 

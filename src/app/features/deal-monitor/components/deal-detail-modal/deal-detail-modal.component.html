@@ -19,24 +19,30 @@
             (error)="imageFailed(currentSrc)"
           />
           @if (validImages().length > 1) {
-            <button
-              type="button"
-              (click)="prevImage()"
-              class="absolute left-2.5 top-1/2 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-black/60 text-white shadow-md backdrop-blur-xs transition hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-white"
-              aria-label="Vorheriges Bild"
-            >
-              <svg [lucideIcon]="icons.prev" class="h-5 w-5" aria-hidden="true"></svg>
-            </button>
-            <button
-              type="button"
-              (click)="nextImage()"
-              class="absolute right-2.5 top-1/2 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-black/60 text-white shadow-md backdrop-blur-xs transition hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-white"
-              aria-label="Nächstes Bild"
-            >
-              <svg [lucideIcon]="icons.next" class="h-5 w-5" aria-hidden="true"></svg>
-            </button>
+            <app-button
+              class="absolute left-2.5 top-1/2 -translate-y-1/2"
+              variant="image-overlay"
+              shape="circle"
+              density="compact"
+              size="search"
+              [icon]="icons.prev"
+              [iconOnly]="true"
+              ariaLabel="Vorheriges Bild"
+              (clicked)="prevImage()"
+            />
+            <app-button
+              class="absolute right-2.5 top-1/2 -translate-y-1/2"
+              variant="image-overlay"
+              shape="circle"
+              density="compact"
+              size="search"
+              [icon]="icons.next"
+              [iconOnly]="true"
+              ariaLabel="Nächstes Bild"
+              (clicked)="nextImage()"
+            />
             <div
-              class="absolute bottom-2.5 left-1/2 -translate-x-1/2 rounded-full bg-black/65 px-2.5 py-0.5 text-xs text-white backdrop-blur-xs"
+              class="absolute bottom-2.5 left-1/2 -translate-x-1/2 rounded-full bg-fb-scrim/65 px-2.5 py-0.5 text-xs text-white backdrop-blur-xs"
             >
               {{ activeImageIndex() + 1 }} / {{ validImages().length }}
             </div>
@@ -53,6 +59,7 @@
         <div class="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Bilderübersicht">
           @for (img of validImages(); track img; let i = $index) {
             <button
+              data-shared-ui-exception="media-thumbnail"
               type="button"
               (click)="selectImage(i)"
               [class]="
@@ -98,7 +105,7 @@
           <dt class="flex items-center gap-1.5 text-fb-text-secondary">
             <svg
               [lucideIcon]="icons.brand"
-              class="h-4 w-4 text-sky-500 dark:text-sky-400"
+              class="h-4 w-4 text-fb-vinted-strong"
               aria-hidden="true"
             ></svg>
             <span>Marke</span>
@@ -110,7 +117,7 @@
           <dt class="flex items-center gap-1.5 text-fb-text-secondary">
             <svg
               [lucideIcon]="icons.condition"
-              class="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+              class="h-4 w-4 text-fb-success dark:text-fb-success"
               aria-hidden="true"
             ></svg>
             <span>Zustand</span>
@@ -123,7 +130,7 @@
             <dt class="flex items-center gap-1.5 text-fb-text-secondary">
               <svg
                 [lucideIcon]="icons.size"
-                class="h-4 w-4 text-amber-500 dark:text-amber-400"
+                class="h-4 w-4 text-fb-brand-strong dark:text-fb-warning"
                 aria-hidden="true"
               ></svg>
               <span>Größe</span>
@@ -154,9 +161,6 @@
       @if (item().is_hidden) {
         <app-badge tone="caution">Hinweis: Angebot aktuell noch nicht direkt kaufbar</app-badge>
       }
-      @if (shareMessage(); as message) {
-        <p role="status" class="text-sm text-fb-text-secondary">{{ message }}</p>
-      }
     </div>
   </div>
 
@@ -173,7 +177,6 @@
         (clicked)="toggleFavorite()"
         >{{ isFavorite() ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen' }}</app-button
       >
-      <app-button variant="secondary" [icon]="icons.share" (clicked)="share()">Teilen</app-button>
     </div>
 
     <div class="flex items-center gap-2">

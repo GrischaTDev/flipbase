@@ -69,7 +69,7 @@ begin
  if not public.marketplace_can_manage(p_workspace_id)
    or not public.marketplace_sync_authorization_valid(p_workspace_id,(select auth.uid()))
    or not public.marketplace_local_extension_user_valid((select auth.uid())) then
-   raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode='42501';
+   raise exception 'Kein Zugriff auf dieses Konto.' using errcode='42501';
  end if;
  if p_external_account_id is null or p_external_account_id !~ '^[1-9][0-9]{0,31}$'
    or p_display_name is null or char_length(btrim(p_display_name)) not between 1 and 120

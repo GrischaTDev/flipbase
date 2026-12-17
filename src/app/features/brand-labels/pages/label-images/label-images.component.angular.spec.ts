@@ -1,3 +1,4 @@
+import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -85,8 +86,8 @@ describe('LabelImagesComponent: Bildverwaltung und Rechtewechsel', () => {
   it('friert Bildrechte und Request-ID für Freigabewiederholung ein', async () => {
     const { component, service } = setup();
     await settle();
-    vi.spyOn(globalThis, 'confirm').mockReturnValue(true);
-    component.begin(image);
+    vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(true);
+    await component.begin(image);
     component.form.controls.attribution.setValue('Geänderter Nachweis');
     service.setPermission
       .mockRejectedValueOnce(new Error('Unbestätigt'))
@@ -120,8 +121,8 @@ describe('LabelImagesComponent: Bildverwaltung und Rechtewechsel', () => {
   it('entfernt private Angaben bei 42501 während einer Freigabeänderung', async () => {
     const { component, service } = setup();
     await settle();
-    vi.spyOn(globalThis, 'confirm').mockReturnValue(true);
-    component.begin(image);
+    vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(true);
+    await component.begin(image);
     service.setPermission.mockRejectedValueOnce(new LabelRpcError('forbidden'));
     await component.permission(image, 'revoked');
     expect(component.images()).toEqual([]);
@@ -160,13 +161,28 @@ describe('LabelImagesComponent: Bildverwaltung und Rechtewechsel', () => {
     expect(component.file()).toBeNull();
     expect(component.form.controls.attribution.value).toBe('');
   });
+  it('verwendet keine veraltete Bestätigung, wenn sich die Bildangaben geändert haben', async () => {
+    const { component, service } = setup();
+    await settle();
+    const dialog = TestBed.inject(ConfirmDialogService);
+    await component.begin(image);
+    const approval = component.permission(image, 'approved', true);
+    expect(dialog.anfrage()?.bestaetigenText).toBe('Bildrechte bestätigen');
+    component.form.controls.attribution.setValue('Neuer Nachweis');
+    dialog.antworte(true);
+    await approval;
+    expect(service.setPermission).not.toHaveBeenCalled();
+    expect(component.form.controls.attribution.value).toBe('Neuer Nachweis');
+  });
   it('verwirft die späte Freigabebestätigung nach Rollenentzug', async () => {
     const { component, service, operator } = setup();
     await settle();
-    vi.spyOn(globalThis, 'confirm').mockReturnValue(true);
+    vi.spyOn(TestBed.inject(ConfirmDialogService), 'frage').mockResolvedValue(true);
     const result = deferred<void>();
     service.setPermission.mockReturnValueOnce(result.promise);
     const saving = component.permission(image, 'revoked');
+    await settle();
+    expect(service.setPermission).toHaveBeenCalledTimes(1);
     operator.set(false);
     expect(component.images()).toEqual([]);
     await settle();

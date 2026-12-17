@@ -126,6 +126,15 @@ export function applyVintedListingEdit(current, text, selection) {
     packageSize = single('package', selection.package),
     colors = pick('color', selection.color, 2),
     materials = pick('material', selection.material, 3);
+  const attributes = { ...current.content.attributes };
+  if (selection.accessory_department !== undefined) {
+    delete attributes.accessory_department;
+    delete attributes.accessory_department_label;
+    if (department?.id) {
+      attributes.accessory_department = String(department.id);
+      attributes.accessory_department_label = department.label;
+    }
+  }
   return {
     ...current.content,
     title: text.title.trim(),
@@ -142,14 +151,6 @@ export function applyVintedListingEdit(current, text, selection) {
     materialIds: materials.map((choice) => choice.id),
     materialLabels: materials.map((choice) => choice.label),
     packageSizeId: packageSize?.id ?? null,
-    attributes:
-      selection.accessory_department === undefined
-        ? current.content.attributes
-        : department?.id
-          ? {
-              accessory_department: String(department.id),
-              accessory_department_label: department.label,
-            }
-          : {},
+    attributes,
   };
 }

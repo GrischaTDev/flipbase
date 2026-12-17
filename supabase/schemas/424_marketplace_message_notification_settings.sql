@@ -106,6 +106,7 @@ begin
           then jsonb_build_object('feedback',v_setting.category_enabled_since->'feedback') else '{}'::jsonb end
     where id=v_setting.id;
   end if;
+  perform public.marketplace_share_notification_preferences(p_workspace_id,'messages',public.marketplace_notification_categories(p_enabled,null) - 'feedback',p_connection_id);
   return public.marketplace_read_message_notification_settings(p_workspace_id,p_connection_id);
 end;
 $$;
@@ -146,6 +147,7 @@ begin
         categories=v_categories,category_enabled_since=v_since,version=version+1 where id=v_setting.id;
     end if;
   end if;
+  perform public.marketplace_share_notification_preferences(p_workspace_id,'messages',jsonb_build_object(p_category,p_enabled),p_connection_id);
   return public.marketplace_read_message_notification_settings(p_workspace_id,p_connection_id);
 end;
 $$;

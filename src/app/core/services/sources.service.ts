@@ -82,7 +82,7 @@ export class SourcesService {
     type = 'online_marketplace',
   ): Promise<{ data: Source | null; error: Error | null }> {
     const ws = this.workspaceService.currentWorkspace();
-    if (!ws) return { data: null, error: new Error('Kein aktiver Workspace ausgewählt') };
+    if (!ws) return { data: null, error: new Error('Kein aktives Konto geladen') };
 
     const newSrc: Source = {
       id: `src-${Date.now()}`,
@@ -160,7 +160,7 @@ export class SourcesService {
    */
   async getManagementSources(): Promise<{ data: readonly Source[]; error: Error | null }> {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
-    if (!workspaceId) return { data: [], error: new Error('Kein aktiver Workspace ausgewählt') };
+    if (!workspaceId) return { data: [], error: new Error('Kein aktives Konto geladen') };
     const pageSize = 1000;
     const rows: Source[] = [];
     try {
@@ -174,12 +174,12 @@ export class SourcesService {
           .range(offset, offset + pageSize - 1);
         if (error) throw error;
         if (this.workspaceService.currentWorkspace()?.id !== workspaceId) {
-          throw new Error('Der Workspace wurde während des Ladens gewechselt.');
+          throw new Error('Das Konto wurde während des Ladens gewechselt.');
         }
         const page = (data ?? []) as Source[];
         if (page.length === 0) return { data: rows, error: null };
         if (page.some((source) => source.workspace_id !== workspaceId)) {
-          throw new Error('Die Quellen gehören nicht zum ausgewählten Workspace.');
+          throw new Error('Die Quellen gehören nicht zum aktiven Konto.');
         }
         rows.push(...page);
         // Nicht bei einer kurzen Seite abbrechen: Serverlimits können niedriger sein.
@@ -196,7 +196,7 @@ export class SourcesService {
     action: string,
   ): Promise<{ error: Error | null }> {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
-    if (!workspaceId) return { error: new Error('Kein aktiver Workspace ausgewählt') };
+    if (!workspaceId) return { error: new Error('Kein aktives Konto geladen') };
     try {
       const { data, error } = await this.supabase.client
         .from('sources')

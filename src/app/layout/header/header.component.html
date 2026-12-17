@@ -1,92 +1,47 @@
 <header
   class="fb-safe-header min-h-14 border-b border-fb-border-subtle bg-fb-header/95 backdrop-blur-md px-3 py-2 md:px-6 flex flex-wrap items-center justify-between gap-2 select-none shadow-xs"
 >
-  <!-- Left: Mobile Toggle & Workspace Switcher -->
-  <div class="flex min-w-0 flex-1 items-center gap-2.5">
-    <button
-      type="button"
-      (click)="toggleSidebar.emit()"
-      [attr.aria-expanded]="isSidebarOpen()"
-      aria-controls="app-sidebar"
-      class="shrink-0 p-1.5 rounded-md text-fb-text-muted hover:text-fb-text-primary hover:bg-fb-surface-hover md:hidden cursor-pointer"
-      aria-label="Toggle navigation"
-    >
-      <svg [lucideIcon]="MenuIcon" class="w-4 h-4"></svg>
-    </button>
-
-    <!-- Workspace Selector Dropdown -->
-    @if (displayPreferences.workspaceSwitcherEnabled()) {
-      <div class="relative min-w-0" #workspaceContainer>
-        <button
-          type="button"
-          (click)="toggleWorkspaceDropdown()"
-          [disabled]="workspaceActionsBlocked()"
-          [attr.aria-expanded]="isWorkspaceDropdownOpen()"
-          aria-controls="header-workspace-menu"
-          [attr.title]="
-            workspaceActionsBlocked()
-              ? 'Workspacewechsel ist in einer Erfassungsmaske gesperrt.'
-              : null
-          "
-          [class.opacity-60]="workspaceActionsBlocked()"
-          [class.cursor-not-allowed]="workspaceActionsBlocked()"
-          [class.cursor-pointer]="!workspaceActionsBlocked()"
-          class="flex h-9 max-w-full items-center gap-2 px-2.5 rounded-lg border border-fb-border bg-fb-surface text-[13px] font-medium text-fb-text-primary hover:bg-fb-surface-hover hover:border-fb-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fb-primary/60 transition-colors shadow-xs"
+  <div class="flex shrink-0 items-center gap-1 sm:gap-2.5">
+    @if (!accountOnly()) {
+      <app-button
+        class="shrink-0 md:hidden"
+        variant="ghost"
+        [icon]="MenuIcon"
+        [iconOnly]="true"
+        [ariaExpanded]="isSidebarOpen()"
+        ariaControls="app-sidebar"
+        ariaLabel="Toggle navigation"
+        (clicked)="toggleSidebar.emit()"
+      />
+    }
+    <span class="relative inline-flex" data-community-link>
+      <app-button
+        size="search"
+        [link]="personalOnly() ? '/support/home' : '/community'"
+        [icon]="communityIcon"
+        [ariaLabel]="communityLabel()"
+        title="Community & Support"
+        ><span class="hidden lg:inline">Community & Support</span></app-button
+      >
+      @if (communityNotifications.unreadDirectCount(); as count) {
+        <span
+          data-unread-direct
+          class="pointer-events-none absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-fb-primary px-1 text-micro font-bold text-fb-on-accent"
+          aria-hidden="true"
+          >{{ count }}</span
         >
-          <svg [lucideIcon]="LayersIcon" class="shrink-0 w-3.5 h-3.5 text-fb-brand"></svg>
-          <span class="max-w-[120px] md:max-w-[180px] truncate font-semibold">
-            {{
-              workspaceService.currentWorkspace()?.name || ('WORKSPACE.MY_WORKSPACE' | translate)
-            }}
-          </span>
-          <span class="text-[10px] text-fb-text-muted">▾</span>
-        </button>
-
-        @if (isWorkspaceDropdownOpen()) {
-          <div
-            id="header-workspace-menu"
-            class="fb-popover-enter absolute left-0 z-50 mt-2 w-60 rounded-lg border border-fb-border bg-fb-surface py-1.5 shadow-lg"
-          >
-            <div class="px-3 py-1 text-xs font-semibold text-fb-text-muted">
-              {{ 'WORKSPACE.CURRENT' | translate }}
-            </div>
-
-            @for (ws of workspaceService.workspaces(); track ws.id) {
-              <button
-                type="button"
-                (click)="selectWorkspace(ws)"
-                [disabled]="workspaceActionsBlocked()"
-                class="w-full text-left px-3 py-2 text-[13px] flex items-center justify-between hover:bg-fb-surface-hover transition-colors text-fb-text-secondary hover:text-fb-text-primary"
-                [class.cursor-pointer]="!workspaceActionsBlocked()"
-                [class.cursor-not-allowed]="workspaceActionsBlocked()"
-                [class.opacity-60]="workspaceActionsBlocked()"
-                [class.font-semibold]="ws.id === workspaceService.currentWorkspace()?.id"
-                [class.text-fb-primary]="ws.id === workspaceService.currentWorkspace()?.id"
-              >
-                <span class="truncate">{{ ws.name }}</span>
-                @if (ws.id === workspaceService.currentWorkspace()?.id) {
-                  <span class="w-1.5 h-1.5 rounded-full bg-fb-brand-strong"></span>
-                }
-              </button>
-            }
-
-            <div class="border-t border-fb-border my-1"></div>
-
-            <button
-              type="button"
-              (click)="openCreateWorkspace.emit(); isWorkspaceDropdownOpen.set(false)"
-              [disabled]="workspaceActionsBlocked()"
-              class="w-full text-left px-3 py-2 text-[13px] text-fb-primary hover:bg-fb-primary-subtle flex items-center gap-2 font-medium"
-              [class.cursor-pointer]="!workspaceActionsBlocked()"
-              [class.cursor-not-allowed]="workspaceActionsBlocked()"
-              [class.opacity-60]="workspaceActionsBlocked()"
-            >
-              <svg [lucideIcon]="PlusIcon" class="w-3.5 h-3.5"></svg>
-              <span>Neuer Workspace</span>
-            </button>
-          </div>
-        }
-      </div>
+      }
+    </span>
+    @if (!headerAdminRole() && communityNotifications.teamAccess()) {
+      <app-button
+        size="search"
+        link="/team/community/home"
+        [icon]="ShieldCheckIcon"
+        [iconOnly]="true"
+        ariaLabel="Support-Center öffnen"
+        title="Support-Center"
+        class="shrink-0"
+      />
     }
   </div>
 
@@ -102,111 +57,153 @@
       </span>
     }
 
-    <app-vinted-action-overview-menu />
-
-    @if (headerAdminRole()) {
-      <app-button
-        data-admin-area-link
-        size="search"
-        link="/admin"
-        [icon]="ShieldCheckIcon"
-        [iconOnly]="true"
-        ariaLabel="Administration öffnen"
-        title="Administration"
-      />
+    @if (!accountOnly() && hasVintedAccess()) {
+      <app-vinted-action-overview-menu />
     }
 
     <!-- Notification Bell Dropdown -->
     <div class="sm:relative" #notificationContainer>
-      <button
-        type="button"
-        (click)="toggleNotificationDropdown()"
-        [attr.aria-expanded]="isNotificationDropdownOpen()"
-        aria-controls="header-notification-menu"
-        class="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-fb-border bg-fb-surface text-fb-text-muted hover:text-fb-text-primary hover:bg-fb-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fb-primary/60 transition cursor-pointer"
-        title="Benachrichtigungen"
-        aria-label="Benachrichtigungen"
-      >
-        <svg [lucideIcon]="BellIcon" class="w-4 h-4"></svg>
+      <span data-notification-bell class="relative inline-flex">
+        <app-button
+          size="search"
+          [icon]="BellIcon"
+          [iconOnly]="true"
+          [ariaExpanded]="isNotificationDropdownOpen()"
+          ariaControls="header-notification-menu"
+          ariaLabel="Benachrichtigungen"
+          title="Benachrichtigungen"
+          (clicked)="toggleNotificationDropdown()"
+        />
         @if (unreadCount() > 0) {
           <span
-            class="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-fb-primary text-fb-on-accent text-[10px] font-bold flex items-center justify-center animate-pulse"
+            class="pointer-events-none absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-fb-primary text-fb-on-accent text-micro font-bold flex items-center justify-center animate-pulse"
+            aria-hidden="true"
           >
             {{ unreadCount() }}
           </span>
         }
-      </button>
+      </span>
 
       @if (isNotificationDropdownOpen()) {
         <div
           id="header-notification-menu"
-          class="fb-popover-enter absolute inset-x-3 top-full z-50 mt-2 rounded-xl border border-fb-border bg-fb-surface shadow-xl overflow-hidden sm:left-auto sm:right-0 sm:top-auto sm:w-[420px]"
+          class="fb-popover-enter absolute inset-x-3 top-full z-50 mt-2 flex max-h-[calc(100dvh-6rem)] flex-col rounded-xl border border-fb-border bg-fb-surface shadow-xl overflow-hidden sm:left-auto sm:right-0 sm:top-auto sm:w-105"
         >
           <!-- Durchgehende Kopfzeile -->
           <div
-            class="flex items-center justify-between px-4 py-3 border-b border-fb-line bg-fb-surface"
+            class="flex flex-col gap-1 px-4 py-3 border-b border-fb-line bg-fb-surface sm:flex-row sm:items-center sm:justify-between"
           >
             <div class="flex items-center gap-2">
               <svg [lucideIcon]="BellIcon" class="w-4 h-4 text-fb-text-primary"></svg>
               <strong class="text-sm font-semibold text-fb-text-primary">Benachrichtigungen</strong>
               @if (unreadCount() > 0) {
                 <span
-                  class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#fcc601] text-[#1a1a1a] shadow-xs"
+                  class="whitespace-nowrap px-2 py-0.5 rounded-full text-caption font-bold bg-fb-brand-strong text-fb-on-accent shadow-xs"
                 >
                   {{ unreadCount() }} neu
                 </span>
               }
             </div>
 
-            <div class="flex items-center gap-1.5">
-              <button
-                type="button"
-                (click)="onMarkAllNotificationsRead()"
+            <div class="flex items-center justify-end gap-1.5">
+              <app-button
+                variant="ghost"
+                size="slim"
+                [icon]="CheckCheckIcon"
                 [disabled]="isUpdatingNotifications()"
-                class="inline-flex items-center gap-1 text-xs text-fb-text-muted hover:text-fb-text-primary hover:bg-fb-surface-hover px-2 py-1 rounded-md transition font-medium cursor-pointer disabled:opacity-50 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                 title="Alle als gelesen markieren"
+                (clicked)="onMarkAllNotificationsRead()"
               >
-                <svg [lucideIcon]="CheckCheckIcon" class="w-3.5 h-3.5"></svg>
-                <span>Gelesen</span>
-              </button>
-              <button
-                type="button"
-                (click)="onClearNotifications()"
+                Gelesen
+              </app-button>
+              <app-button
+                variant="table-action"
+                tone="critical"
+                size="slim"
+                [icon]="TrashIcon"
+                [iconOnly]="true"
                 [disabled]="isUpdatingNotifications()"
-                class="text-xs text-fb-text-muted hover:text-fb-critical hover:bg-fb-critical-surface p-1.5 rounded-md transition cursor-pointer disabled:opacity-50 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                ariaLabel="Benachrichtigungsverlauf leeren"
                 title="Verlauf leeren"
-                aria-label="Benachrichtigungsverlauf leeren"
-              >
-                <svg [lucideIcon]="TrashIcon" class="w-3.5 h-3.5"></svg>
-              </button>
+                (clicked)="onClearNotifications()"
+              />
             </div>
           </div>
 
-          <div class="border-b border-fb-line px-4 py-2">
-            <a
-              routerLink="/settings/notifications"
-              (click)="isNotificationDropdownOpen.set(false)"
-              class="inline-flex min-h-8 items-center text-sm text-fb-text-secondary underline pointer-coarse:min-h-11"
-              >Benachrichtigungen einstellen</a
-            >
-          </div>
-          @if (favoriteNotifications.error(); as error) {
-            <div
-              class="px-4 py-2 border-b border-fb-line bg-fb-warning-surface text-xs text-fb-warning"
-              role="status"
-            >
-              {{ error }}
+          @if (accounts().length > 1) {
+            <div class="px-4 py-2">
+              <app-custom-select
+                ariaLabel="Meldungen nach Konto filtern"
+                [options]="notificationAccounts()"
+                [value]="notificationAccount()"
+                (valueChange)="notificationAccount.set($event ?? 'all')"
+              />
             </div>
           }
-
+          @for (invite of pendingInvites(); track invite.id) {
+            <div class="space-y-2 border-b border-fb-line bg-fb-subtle px-4 py-3 text-sm">
+              <strong>Einladung zu {{ invite.account_name }}</strong>
+              <p>Von {{ invite.inviter_name }} · {{ invite.role }}</p>
+              <div class="flex flex-wrap justify-end gap-2">
+                <app-button
+                  size="slim"
+                  variant="secondary"
+                  [disabled]="responding()"
+                  (clicked)="decideInvitation(invite.id, false)"
+                  >Ablehnen</app-button
+                >
+                <app-button
+                  size="slim"
+                  [disabled]="responding()"
+                  (clicked)="decideInvitation(invite.id, true)"
+                  >Annehmen</app-button
+                >
+              </div>
+            </div>
+          }
+          @if (communityNotifications.invited()) {
+            <button
+              type="button"
+              data-shared-ui-exception="menu-item"
+              aria-haspopup="dialog"
+              class="flex w-full shrink-0 items-center gap-3 border-b border-fb-line bg-fb-subtle px-4 py-3 text-left text-body font-semibold text-fb-text-primary hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-text-primary"
+              (click)="openInvitation()"
+            >
+              <span
+                class="grid size-9 shrink-0 place-items-center rounded-xl bg-fb-brand-strong text-fb-on-accent"
+              >
+                <svg [lucideIcon]="ShieldCheckIcon" class="size-5" aria-hidden="true"></svg>
+              </span>
+              Einladung ins Flipbase-Team
+              <svg [lucideIcon]="pinIcon" class="ml-auto size-4 shrink-0" aria-hidden="true"></svg>
+            </button>
+          }
+          @if (!accountOnly()) {
+            <div class="border-b border-fb-line px-4 py-2">
+              <a
+                routerLink="/settings/notifications"
+                (click)="isNotificationDropdownOpen.set(false)"
+                class="inline-flex min-h-8 items-center text-sm text-fb-text-secondary underline pointer-coarse:min-h-11"
+                >Benachrichtigungen einstellen</a
+              >
+            </div>
+            @if (!personalOnly() && favoriteNotifications.error(); as error) {
+              <div
+                class="px-4 py-2 border-b border-fb-line bg-fb-warning-surface text-xs text-fb-warning"
+                role="status"
+              >
+                {{ error }}
+              </div>
+            }
+          }
           <!-- Durchgehende Eintragsliste -->
-          <div class="max-h-[420px] overflow-y-auto divide-y divide-fb-line">
+          <div class="max-h-105 overflow-y-auto divide-y divide-fb-line">
             @for (notif of notifications(); track notif.id) {
               <!-- Jeder Eintrag ist als Ganzes anklickbar. Mit Ziel fuehrt er
                    dorthin, ohne Ziel oeffnet er seinen Text in einem Dialog -
                    eine Ankuendigung fuehrt nirgendwohin, hat aber mehr zu sagen,
                    als hier hineinpasst. -->
-              @if (notif.link) {
+              @if (notif.link && !notif.teamEventId) {
                 <a
                   [routerLink]="notificationLinks().get(notif.id)"
                   (click)="oeffneBenachrichtigung(notif)"
@@ -220,6 +217,7 @@
                 </a>
               } @else {
                 <button
+                  data-shared-ui-exception="menu-item"
                   type="button"
                   (click)="oeffneBenachrichtigung(notif)"
                   class="group block w-full text-left px-4 py-3.5 text-xs transition hover:bg-fb-surface-hover cursor-pointer relative"
@@ -241,7 +239,12 @@
                   >
                 </div>
               }
-            } @empty {
+            }
+            @if (
+              !notifications().length &&
+              !pendingInvites().length &&
+              !communityNotifications.invited()
+            ) {
               <div class="py-8 px-4 text-center">
                 <div
                   class="size-10 rounded-full bg-fb-subtle border border-fb-border flex items-center justify-center text-fb-text-muted mx-auto mb-2.5 shadow-xs"
@@ -251,7 +254,7 @@
                 <p class="text-xs font-semibold text-fb-text-primary">
                   Keine neuen Meldungen vorhanden.
                 </p>
-                <p class="text-[11px] text-fb-text-muted mt-0.5">
+                <p class="text-caption text-fb-text-muted mt-0.5">
                   Alle aktuellen Benachrichtigungen wurden gelesen.
                 </p>
               </div>
@@ -262,7 +265,14 @@
             @let visual = resolveNotificationVisual(notif);
             <div class="flex items-start gap-3">
               <!-- Plattform-Logo oder Typ-Icon -->
-              @if (visual.platform === 'vinted') {
+              @if (visual.platform === 'vinted' && notif.thumbnailUrl) {
+                <app-product-thumbnail
+                  [src]="notif.thumbnailUrl"
+                  size="gallery"
+                  fit="cover"
+                  class="size-8"
+                />
+              } @else if (visual.platform === 'vinted') {
                 <img
                   ngSrc="/images/platforms/vinted.svg"
                   width="32"
@@ -298,7 +308,7 @@
                 </div>
               } @else if (visual.fallbackIcon === 'sale') {
                 <div
-                  class="size-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 shadow-xs"
+                  class="size-8 rounded-lg bg-fb-success-strong/10 border border-fb-success-strong/20 text-fb-success dark:text-fb-success flex items-center justify-center shrink-0 shadow-xs"
                 >
                   <svg [lucideIcon]="TrendingUpIcon" class="size-4"></svg>
                 </div>
@@ -324,21 +334,26 @@
                       <app-badge tone="brand" size="sm">System</app-badge>
                     }
                     <strong
-                      class="text-[13px] text-fb-text-primary transition-colors truncate"
+                      class="text-body text-fb-text-primary transition-colors max-sm:line-clamp-3 sm:truncate"
                       [class.font-semibold]="!notif.read"
                       [class.font-normal]="notif.read"
                     >
+                      @if (accounts().length > 1 && notif.accountName) {
+                        <span class="block text-xs font-medium text-fb-text-secondary">{{
+                          notif.accountName
+                        }}</span>
+                      }
                       {{ notif.title }}
                     </strong>
                   </div>
 
                   <div class="flex items-center gap-1.5 shrink-0">
-                    <span class="text-[11px] font-mono text-fb-text-muted">
+                    <span class="text-caption font-mono text-fb-text-muted">
                       {{ formatNotificationTime(notif.timestamp) }}
                     </span>
                     @if (!notif.read) {
                       <span
-                        class="size-2 rounded-full bg-[#fcc601] ring-1 ring-amber-500/40 shrink-0"
+                        class="size-2 rounded-full bg-fb-brand-strong ring-1 ring-fb-brand-strong/40 shrink-0"
                         title="Ungelesen"
                         aria-label="Ungelesen"
                       ></span>
@@ -358,26 +373,20 @@
       }
     </div>
 
-    <button
-      type="button"
+    <app-button
       data-header-action="theme"
-      (click)="themeService.toggleTheme()"
-      [attr.aria-label]="
-        themeService.isDark() ? 'Helles Design aktivieren' : 'Dunkles Design aktivieren'
-      "
+      size="search"
+      [icon]="themeService.isDark() ? SunIcon : MoonIcon"
+      [iconOnly]="true"
+      [ariaLabel]="themeService.isDark() ? 'Helles Design aktivieren' : 'Dunkles Design aktivieren'"
       [title]="themeService.isDark() ? 'Helles Design aktivieren' : 'Dunkles Design aktivieren'"
-      class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-fb-border bg-fb-surface text-fb-text-muted hover:text-fb-text-primary hover:bg-fb-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fb-primary/60 transition cursor-pointer"
-    >
-      <svg
-        [lucideIcon]="themeService.isDark() ? SunIcon : MoonIcon"
-        class="w-4 h-4"
-        aria-hidden="true"
-      ></svg>
-    </button>
+      (clicked)="themeService.toggleTheme()"
+    />
 
     <!-- User Profile Dropdown -->
     <div class="relative" #userContainer>
       <button
+        data-shared-ui-exception="navigation"
         type="button"
         (click)="toggleUserDropdown()"
         [attr.aria-expanded]="isUserDropdownOpen()"
@@ -386,143 +395,199 @@
       >
         <span class="sr-only">Benutzermenü öffnen</span>
         <div
-          class="size-7 rounded-md bg-[#fcc601] text-black font-black text-xs flex items-center justify-center shadow-xs shrink-0"
+          class="size-7 overflow-hidden rounded-md bg-fb-brand-strong text-fb-on-accent font-black text-xs flex items-center justify-center shadow-xs shrink-0"
+          aria-hidden="true"
         >
-          {{ auth.userName().charAt(0).toUpperCase() }}
+          @if (profileAvatar.avatarUrl(); as avatarUrl) {
+            <img [src]="avatarUrl" alt="" class="size-full object-cover" />
+          } @else {
+            {{ auth.userName().charAt(0).toUpperCase() }}
+          }
         </div>
         <div class="hidden sm:flex min-w-0 items-center gap-1.5">
           <span class="text-xs font-semibold text-fb-text-primary truncate">
-            {{ auth.userName() }}
+            {{
+              workspace.currentRole() && workspace.currentRole() !== 'owner'
+                ? activeName()
+                : auth.userName()
+            }}
           </span>
           @if (headerAdminRole()) {
             <app-badge tone="admin" size="sm">Admin</app-badge>
           }
         </div>
-        <span class="text-[10px] text-fb-text-muted">▾</span>
+        <span class="text-micro text-fb-text-muted">▾</span>
       </button>
 
       @if (isUserDropdownOpen()) {
         <div
           id="header-user-menu"
-          class="fb-popover-enter absolute right-0 z-50 mt-2 w-60 rounded-xl border border-fb-border bg-fb-surface py-1.5 shadow-xl"
+          class="fb-popover-enter absolute right-0 z-50 mt-2 max-h-[calc(100dvh-5rem)] w-60 overflow-y-auto rounded-xl border border-fb-border bg-fb-surface py-1.5 shadow-xl"
         >
           <div class="px-3 py-2 border-b border-fb-border">
             <p class="text-xs font-semibold text-fb-text-primary truncate">{{ auth.userName() }}</p>
-            <p class="text-[11px] text-fb-text-muted truncate">{{ auth.userEmail() }}</p>
+            <p class="text-caption text-fb-text-muted truncate">{{ auth.userEmail() }}</p>
+            @if (accounts().length > 1) {
+              <app-custom-select
+                class="my-2 block"
+                ariaLabel="Flipbase-Konto"
+                label="Flipbase-Konto"
+                [options]="accounts()"
+                [value]="workspace.currentWorkspace()?.id ?? null"
+                [disabled]="entryLock.locked()"
+                (valueChange)="changeAccount($event)"
+              />
+            } @else if (workspace.currentRole() && workspace.currentRole() !== 'owner') {
+              <span class="text-sm">{{ activeName() }}</span>
+            }
+            @if (hasVintedAccess()) {
+              <div class="mt-1 flex min-h-5 items-center justify-between gap-2 text-xs">
+                <span class="flex items-center gap-1 text-caption text-fb-text-secondary">
+                  <svg [lucideIcon]="SparklesIcon" class="size-3 shrink-0" aria-hidden="true"></svg>
+                  {{ 'COMMON.AI_CREDIT_USAGE' | translate }}
+                </span>
+                <span role="status" class="whitespace-nowrap tabular-nums text-fb-text-primary">
+                  @if (creditUsage.hasValue()) {
+                    @let usage = creditUsage.value();
+                    @let used = creditNumberFormat().format(usage.used);
+                    @let limit =
+                      usage.limit === null ? '∞' : creditNumberFormat().format(usage.limit);
+                    <span class="sr-only">
+                      {{
+                        (usage.limit === null
+                          ? 'COMMON.AI_CREDIT_UNLIMITED'
+                          : 'COMMON.AI_CREDIT_USED'
+                        ) | translate: { used, limit }
+                      }}
+                    </span>
+                    <span aria-hidden="true">
+                      <strong
+                        data-credit-used
+                        class="font-semibold"
+                        [class.text-fb-warning]="creditWarning() === 'warning'"
+                        [class.text-fb-critical]="creditWarning() === 'critical'"
+                        >{{ used }}</strong
+                      >
+                      {{ usage.limit === null ? '/' : ('COMMON.AI_CREDIT_OF' | translate) }}
+                      {{ limit }}
+                    </span>
+                  } @else {
+                    <span aria-hidden="true">—</span>
+                    <span class="sr-only">
+                      {{
+                        (creditUsage.isLoading()
+                          ? 'COMMON.AI_CREDIT_LOADING'
+                          : 'COMMON.AI_CREDIT_UNAVAILABLE'
+                        ) | translate
+                      }}
+                    </span>
+                  }
+                </span>
+              </div>
+            }
+            @if (workspace.currentRole() === 'owner') {
+              <app-button
+                class="mt-2"
+                size="slim"
+                [fullWidth]="true"
+                link="/plans/credits"
+                (clicked)="isUserDropdownOpen.set(false)"
+              >
+                {{ 'COMMON.AI_CREDIT_BUY' | translate }}
+              </app-button>
+            }
           </div>
 
           <!-- Layout und Sprache -->
           <div class="px-3 py-2 border-b border-fb-border space-y-2.5">
-            <div>
+            <!-- Seitenbreite ist nur am Desktop sinnvoll; Handy und Tablet (Touch) blenden sie aus. -->
+            <div data-header-layout-settings class="max-lg:hidden pointer-coarse:hidden">
               <span
                 id="header-layout-label"
-                class="mb-1 block text-[11px] font-semibold text-fb-text-muted"
+                class="mb-1 block text-caption font-semibold text-fb-text-muted"
               >
                 {{ 'COMMON.LAYOUT' | translate }}
               </span>
-              <div
+              <app-segmented-choice
                 data-header-action="layout"
-                role="group"
-                aria-labelledby="header-layout-label"
-                class="flex items-center rounded-lg border border-fb-border bg-fb-subtle p-0.5"
-              >
-                @for (width of pageLayout.options; track width) {
-                  <button
-                    type="button"
-                    (click)="pageLayout.setWidth(width)"
-                    [attr.data-page-width]="width"
-                    [attr.aria-pressed]="!pageLayout.widescreen() && pageLayout.width() === width"
-                    class="min-h-8 flex-1 cursor-pointer whitespace-nowrap rounded-md px-1 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary pointer-coarse:min-h-11"
-                    [class.bg-fb-surface]="!pageLayout.widescreen() && pageLayout.width() === width"
-                    [class.text-fb-text-primary]="
-                      !pageLayout.widescreen() && pageLayout.width() === width
-                    "
-                    [class.shadow-xs]="!pageLayout.widescreen() && pageLayout.width() === width"
-                    [class.text-fb-text-secondary]="
-                      pageLayout.widescreen() || pageLayout.width() !== width
-                    "
+                labelledBy="header-layout-label"
+                [fullWidth]="true"
+                [options]="[
+                  { value: 'medium', label: 'COMMON.PAGE_WIDTH_medium' | translate },
+                  { value: 'full', label: 'COMMON.PAGE_WIDTH_full' | translate },
+                ]"
+                [value]="
+                  widescreenAvailable() && pageLayout.widescreen() ? null : pageLayout.width()
+                "
+                (valueChange)="$event && pageLayout.setWidth($event)"
+              />
+              @if (widescreenAvailable()) {
+                <div class="mt-1.5 rounded-xl border border-fb-line bg-fb-subtle/70 p-1">
+                  <app-button
+                    data-header-action="widescreen"
+                    variant="segment"
+                    size="slim"
+                    [fullWidth]="true"
+                    [ariaPressed]="pageLayout.widescreen()"
+                    (clicked)="pageLayout.setWidescreen(!pageLayout.widescreen())"
                   >
-                    {{ 'COMMON.PAGE_WIDTH_' + width | translate }}
-                  </button>
-                }
-              </div>
-              <!-- Widescreen: volle Breite, dazu mehrere Bereiche nebeneinander (z. B. Feed-Suchen). -->
-              <button
-                type="button"
-                data-header-action="widescreen"
-                (click)="pageLayout.setWidescreen(!pageLayout.widescreen())"
-                [attr.aria-pressed]="pageLayout.widescreen()"
-                class="mt-1.5 min-h-8 w-full cursor-pointer whitespace-nowrap rounded-lg border px-2 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary pointer-coarse:min-h-11"
-                [class.border-fb-primary]="pageLayout.widescreen()"
-                [class.bg-fb-surface]="pageLayout.widescreen()"
-                [class.text-fb-text-primary]="pageLayout.widescreen()"
-                [class.shadow-xs]="pageLayout.widescreen()"
-                [class.border-fb-border]="!pageLayout.widescreen()"
-                [class.bg-fb-subtle]="!pageLayout.widescreen()"
-                [class.text-fb-text-secondary]="!pageLayout.widescreen()"
-              >
-                {{ 'COMMON.WIDESCREEN_MODE' | translate }}
-              </button>
+                    {{ 'COMMON.WIDESCREEN_MODE' | translate }}
+                  </app-button>
+                </div>
+              }
             </div>
 
             <!-- Sprache -->
             <div>
-              <span class="text-[11px] font-semibold text-fb-text-muted block mb-1">
+              <span class="text-caption font-semibold text-fb-text-muted block mb-1">
                 {{ 'COMMON.LANGUAGE' | translate }}
               </span>
-              <div
+              <app-segmented-choice
                 data-header-action="language"
-                class="flex h-8 items-center rounded-lg border border-fb-border bg-fb-subtle p-0.5 text-xs"
-                role="group"
-                [attr.aria-label]="'COMMON.LANGUAGE' | translate"
-              >
-                <button
-                  type="button"
-                  (click)="switchLanguage('de')"
-                  class="flex-1 h-7 flex items-center justify-center rounded-md text-xs font-medium transition cursor-pointer"
-                  [class.bg-fb-surface]="currentLanguage() === 'de'"
-                  [class.text-fb-text-primary]="currentLanguage() === 'de'"
-                  [class.shadow-xs]="currentLanguage() === 'de'"
-                  [class.text-fb-text-muted]="currentLanguage() !== 'de'"
-                  [attr.aria-pressed]="currentLanguage() === 'de'"
-                >
-                  DE
-                </button>
-                <button
-                  type="button"
-                  (click)="switchLanguage('en')"
-                  class="flex-1 h-7 flex items-center justify-center rounded-md text-xs font-medium transition cursor-pointer"
-                  [class.bg-fb-surface]="currentLanguage() === 'en'"
-                  [class.text-fb-text-primary]="currentLanguage() === 'en'"
-                  [class.shadow-xs]="currentLanguage() === 'en'"
-                  [class.text-fb-text-muted]="currentLanguage() !== 'en'"
-                  [attr.aria-pressed]="currentLanguage() === 'en'"
-                >
-                  EN
-                </button>
-              </div>
+                [fullWidth]="true"
+                [label]="'COMMON.LANGUAGE' | translate"
+                [options]="languageOptions"
+                [value]="currentLanguage()"
+                (valueChange)="$event && switchLanguage($event)"
+              />
             </div>
           </div>
 
           <a
             routerLink="/settings"
             (click)="isUserDropdownOpen.set(false)"
-            class="px-3 py-2 text-[13px] text-fb-text-secondary hover:text-fb-text-primary hover:bg-fb-surface-hover flex items-center gap-2 cursor-pointer"
+            class="px-3 py-2 text-body text-fb-text-secondary hover:text-fb-text-primary hover:bg-fb-surface-hover flex items-center gap-2 cursor-pointer"
           >
             <svg [lucideIcon]="UserIcon" class="w-3.5 h-3.5 text-fb-text-muted"></svg>
             <span>{{ 'NAV.SETTINGS' | translate }}</span>
           </a>
 
-          <button
-            type="button"
-            (click)="onSignOut()"
-            class="w-full text-left px-3 py-2 text-[13px] text-fb-critical hover:bg-fb-critical-surface flex items-center gap-2 cursor-pointer"
+          @if (workspace.currentRole() !== 'member') {
+            <a
+              routerLink="/settings/legal"
+              (click)="isUserDropdownOpen.set(false)"
+              class="px-3 py-2 text-body text-fb-text-secondary hover:text-fb-text-primary hover:bg-fb-surface-hover flex items-center gap-2 cursor-pointer"
+            >
+              <svg [lucideIcon]="ShieldCheckIcon" class="w-3.5 h-3.5 text-fb-text-muted"></svg>
+              <span>{{ 'AUTH.LEGAL' | translate }}</span>
+            </a>
+          }
+          <app-button
+            variant="list-row"
+            tone="critical"
+            density="menu"
+            contentAlign="start"
+            [fullWidth]="true"
+            [icon]="LogOutIcon"
+            (clicked)="onSignOut()"
+            >{{ 'AUTH.LOGOUT' | translate }}</app-button
           >
-            <svg [lucideIcon]="LogOutIcon" class="w-3.5 h-3.5 text-fb-critical"></svg>
-            <span>{{ 'AUTH.LOGOUT' | translate }}</span>
-          </button>
         </div>
       }
     </div>
   </div>
 </header>
+
+@if (invitationOpen()) {
+  <app-team-access [inPlace]="true" (closed)="invitationOpen.set(false)" />
+}

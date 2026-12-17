@@ -9,6 +9,14 @@ import '../../../tools/flipbase-extension/vinted-local-inbox-events.js';
 const inboxRuntime = (
   globalThis as unknown as {
     FlipbaseVintedInboxEvents: {
+      messagingId: (id: unknown) => id is string;
+      readMessagingConversation: (
+        read: (url: string) => Promise<unknown>,
+        id: string,
+      ) => Promise<{ conversation: Record<string, unknown> } | null>;
+      createInboxReader: (
+        read: (url: string) => Promise<unknown>,
+      ) => (page: number) => Promise<Record<string, unknown> | null>;
       notificationKind: (
         message: Record<string, unknown>,
         entity: Record<string, unknown>,
@@ -16,6 +24,10 @@ const inboxRuntime = (
     };
   }
 ).FlipbaseVintedInboxEvents;
+
+export const createInboxReader = inboxRuntime.createInboxReader;
+export const isMessagingId = inboxRuntime.messagingId;
+export const readMessagingConversation = inboxRuntime.readMessagingConversation;
 
 const systemMessageTypes = ['status_message', 'action_message', 'payment_message'];
 function systemIdentity(

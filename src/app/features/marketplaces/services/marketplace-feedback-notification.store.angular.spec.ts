@@ -22,6 +22,7 @@ const item = {
   isAutomatic: false,
 };
 let workspace: {
+  canManageMarketplaceAccounts: ReturnType<typeof signal<boolean>>;
   currentWorkspace: ReturnType<typeof signal<{ id: string; archived_at: string | null }>>;
 };
 let operator: { operator: ReturnType<typeof signal<boolean>> };
@@ -41,7 +42,10 @@ async function settle() {
   TestBed.tick();
 }
 beforeEach(() => {
-  workspace = { currentWorkspace: signal({ id: 'workspace-a', archived_at: null }) };
+  workspace = {
+    currentWorkspace: signal({ id: 'workspace-a', archived_at: null }),
+    canManageMarketplaceAccounts: signal(true),
+  };
   operator = { operator: signal(true) };
   cleanup = vi.fn();
   playSound = vi.fn();
@@ -78,6 +82,18 @@ beforeEach(() => {
 });
 afterEach(() => TestBed.resetTestingModule());
 describe('Kontogebundene Bewertungsmeldungen außerhalb der Vinted-Ansicht', () => {
+  it('lädt und abonniert Kontomeldungen nur mit Verwaltungsrechten', async () => {
+    workspace.canManageMarketplaceAccounts.set(false);
+    TestBed.inject(MarketplaceFeedbackNotificationStore);
+    await settle();
+    expect(api.read).not.toHaveBeenCalled();
+    expect(api.listen).not.toHaveBeenCalled();
+    workspace.canManageMarketplaceAccounts.set(true);
+    await settle();
+    expect(api.read).toHaveBeenCalledWith('workspace-a');
+    expect(api.listen).toHaveBeenCalledTimes(1);
+  });
+
   it('lädt gespeicherte Meldungen und den vollständigen Ungelesenzähler ohne geöffnete Vinted-Seite', async () => {
     const store = TestBed.inject(MarketplaceFeedbackNotificationStore);
     await settle();
@@ -107,7 +123,7 @@ describe('Kontogebundene Bewertungsmeldungen außerhalb der Vinted-Ansicht', () 
     await store.reload();
     expect(playSound).toHaveBeenCalledOnce();
   });
-  it('lädt Meldungen für den aktiven Workspace auch ohne Betreiberrolle', async () => {
+  it('lädt Meldungen für das aktive Konto auch ohne Betreiberrolle', async () => {
     operator.operator.set(false);
     const store = TestBed.inject(MarketplaceFeedbackNotificationStore);
     await settle();

@@ -286,12 +286,25 @@ export class TableColumnMenuComponent<
     this.sortMenuPlacement.set(opensBelow ? 'below' : 'above');
   }
 
-  moveColumnKeyboard(index: number, direction: 'up' | 'down', event: Event): void {
-    event.preventDefault();
+  moveColumnKeyboard(
+    index: number,
+    direction: 'up' | 'down',
+    button: HTMLButtonElement,
+    opposite: HTMLButtonElement,
+  ): void {
     const targetIndex = direction === 'up' ? index - 1 : index + 1;
-    if (targetIndex >= 0 && targetIndex < this.sortedColumns().length) {
-      this.columnsReordered.emit({ previousIndex: index, currentIndex: targetIndex });
-    }
+    if (targetIndex < 0 || targetIndex >= this.sortedColumns().length) return;
+    this.columnsReordered.emit({ previousIndex: index, currentIndex: targetIndex });
+    // Beim Verschieben kann der Browser den Fokus verlieren. Am Listenrand
+    // bleibt nur die Gegenrichtung für dieselbe Spalte bedienbar.
+    afterNextRender(
+      {
+        mixedReadWrite: () => {
+          if (this.isOpen()) (button.disabled ? opposite : button).focus();
+        },
+      },
+      { injector: this.injector },
+    );
   }
 
   onDragStart(index: number): void {

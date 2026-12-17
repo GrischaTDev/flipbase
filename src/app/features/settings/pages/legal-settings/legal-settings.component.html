@@ -1,0 +1,104 @@
+<div class="space-y-5">
+  <app-card variant="section" padding="md">
+    <section aria-labelledby="legal-documents">
+      <h2 id="legal-documents" class="mb-2 px-2 text-sm font-semibold">Dokumente</h2>
+      <ul class="divide-y divide-fb-border">
+        @for (document of documents; track document.slug) {
+          @let expanded = selected()?.slug === document.slug;
+          <li>
+            <app-button
+              variant="list-row"
+              density="menu"
+              contentAlign="start"
+              [icon]="document.icon"
+              [fullWidth]="true"
+              [ariaExpanded]="expanded"
+              [ariaControls]="'legal-' + document.slug"
+              (clicked)="toggleDocument(document.slug)"
+            >
+              <span class="flex items-center justify-between gap-2">
+                {{ document.label }}
+                <svg
+                  [lucideIcon]="expanded ? collapseIcon : expandIcon"
+                  class="size-4 shrink-0 text-fb-text-muted"
+                  aria-hidden="true"
+                ></svg>
+              </span>
+            </app-button>
+            <div [id]="'legal-' + document.slug" [hidden]="!expanded" class="px-3 pb-5 pt-1">
+              @if (expanded) {
+                <app-legal-document [document]="document" />
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    </section>
+  </app-card>
+  <app-card variant="section" padding="md">
+    <section aria-labelledby="privacy-requests">
+      <h2 id="privacy-requests" class="mb-2 px-2 text-sm font-semibold">Datenschutz</h2>
+      <app-button
+        variant="list-row"
+        density="menu"
+        contentAlign="start"
+        [icon]="privacyIcon"
+        [fullWidth]="true"
+        link="/privacy-requests"
+      >
+        <span class="flex items-center justify-between gap-2"
+          >Meine Datenschutzanfragen
+          <span class="text-fb-text-muted" aria-hidden="true">›</span>
+        </span>
+      </app-button>
+    </section>
+  </app-card>
+  <app-card variant="section" padding="md">
+    <section aria-labelledby="legal-contracts">
+      <h2 id="legal-contracts" class="mb-2 px-2 text-sm font-semibold">Verträge</h2>
+      <ul class="divide-y divide-fb-border">
+        <li>
+          <app-button
+            variant="list-row"
+            density="menu"
+            contentAlign="start"
+            [icon]="cancelIcon"
+            [fullWidth]="true"
+            link="/kuendigen"
+          >
+            <span class="flex items-center justify-between gap-2">
+              <span>
+                Verträge hier kündigen
+                <span class="mt-1 block text-xs font-normal text-fb-text-secondary"
+                  >Dein Abo zum Ende des Abrechnungszeitraums oder aus wichtigem Grund
+                  beenden.</span
+                >
+              </span>
+              <span class="text-fb-text-muted" aria-hidden="true">›</span>
+            </span>
+          </app-button>
+        </li>
+        <li>
+          <app-button
+            variant="list-row"
+            density="menu"
+            contentAlign="start"
+            [icon]="withdrawIcon"
+            [fullWidth]="true"
+            link="/widerrufen"
+          >
+            <span class="flex items-center justify-between gap-2">
+              <span>
+                Vertrag widerrufen
+                <span class="mt-1 block text-xs font-normal text-fb-text-secondary"
+                  >Deine Buchung innerhalb der Widerrufsfrist rückgängig machen.</span
+                >
+              </span>
+              <span class="text-fb-text-muted" aria-hidden="true">›</span>
+            </span>
+          </app-button>
+        </li>
+      </ul>
+    </section>
+  </app-card>
+</div>

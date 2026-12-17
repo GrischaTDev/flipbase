@@ -83,7 +83,7 @@ export class KleinanzeigenActionStore {
   ): string {
     const userId = this.auth.currentUser()?.id;
     if (!userId || reference.workspaceId !== this.workspace.currentWorkspace()?.id)
-      throw new Error('Der Arbeitsbereich wurde gewechselt.');
+      throw new Error('Das Konto wurde gewechselt.');
     if (this.isRunning(reference)) throw new Error('Diese Anzeige wird bereits inseriert.');
     const key = crypto.randomUUID();
     this.actions.update((actions) => [

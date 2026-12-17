@@ -1,5 +1,6 @@
 \set ON_ERROR_STOP on
 begin;
+\ir .generated/vinted_cloud_transport.sql.inc
 set local search_path=public,extensions;
 select no_plan();
 insert into auth.users(id,aud,role,email,raw_app_meta_data,raw_user_meta_data) values
@@ -273,7 +274,7 @@ select is((select count(*) from public.marketplace_negotiation_jobs where source
 
 -- Cloud: gleiche Regeln, aber eigene Worker-Epoche, Profilbindung und physischer Stoppschutz.
 set local role authenticated;
-select public.marketplace_approve_cloud_messages('42600000-0000-4000-8000-000000000011','42600000-0000-4000-8000-000000000022','124');
+select pg_temp.prepare_cloud_test_transport('42600000-0000-4000-8000-000000000011','42600000-0000-4000-8000-000000000022','124');
 select pg_temp.save(true,pg_temp.config(),true);
 reset role;
 set local role service_role;

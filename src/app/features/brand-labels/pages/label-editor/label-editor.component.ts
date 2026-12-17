@@ -1,3 +1,4 @@
+import { injectLabelConfirmation } from '../../services/label-confirmation';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -190,6 +191,10 @@ export class LabelEditorComponent {
     checkHints: new FormArray<ReturnType<typeof hintForm>>([]),
     images: new FormArray<ReturnType<typeof imageForm>>([]),
   });
+  private readonly confirmAction = injectLabelConfirmation(this.scope, () => [
+    this.view(),
+    this.form.value,
+  ]);
   constructor() {
     effect(() => {
       const scope = this.scope();
@@ -366,11 +371,16 @@ export class LabelEditorComponent {
     }
     if (
       (action === 'publish' || action === 'discard') &&
-      !globalThis.confirm(
-        action === 'publish'
-          ? 'Geprüften Entwurf jetzt veröffentlichen?'
-          : 'Entwurf endgültig verwerfen?',
-      )
+      !(await this.confirmAction({
+        titel:
+          action === 'publish'
+            ? 'Geprüften Entwurf jetzt veröffentlichen?'
+            : 'Entwurf endgültig verwerfen?',
+        text: '',
+        bestaetigenText: action === 'publish' ? 'Veröffentlichen' : 'Entwurf verwerfen',
+        keepEditingPrimary: action === 'discard',
+        gefahr: action === 'discard',
+      }))
     )
       return;
     try {
@@ -392,14 +402,30 @@ export class LabelEditorComponent {
     const reference = this.view().reference;
     if (!reference || this.view().busy || this.view().pending) return;
     if (
-      !globalThis.confirm(
-        reference.archived
-          ? 'Referenz als Entwurf wiederherstellen? Sie wird nicht automatisch veröffentlicht.'
-          : 'Referenz archivieren? Sie verschwindet aus der Leseransicht.',
-      )
+      !(await this.confirmAction(
+        {
+          titel: reference.archived
+            ? 'Referenz als Entwurf wiederherstellen?'
+            : 'Referenz archivieren?',
+          text: reference.archived
+            ? 'Sie wird nicht automatisch veröffentlicht.'
+            : 'Sie verschwindet aus der Leseransicht.',
+          bestaetigenText: reference.archived ? 'Wiederherstellen' : 'Archivieren',
+          gefahr: !reference.archived,
+        },
+        this.hasUnsavedChanges(),
+      ))
     )
       return;
-    if (this.hasUnsavedChanges() && !globalThis.confirm('Nicht gespeicherte Eingaben verwerfen?'))
+    if (
+      this.hasUnsavedChanges() &&
+      !(await this.confirmAction({
+        titel: 'Nicht gespeicherte Eingaben verwerfen?',
+        text: '',
+        keepEditingPrimary: true,
+        gefahr: true,
+      }))
+    )
       return;
     await this.execute(
       prepareAdminCommand({
@@ -473,9 +499,13 @@ export class LabelEditorComponent {
     if (this.view().busy) return;
     if (
       (this.hasUnsavedChanges() || this.view().pending) &&
-      !globalThis.confirm(
-        'Serverstand laden? Deine lokalen Eingaben werden verworfen. Ein unbestätigter Auftrag kann bereits gespeichert worden sein.',
-      )
+      !(await this.confirmAction({
+        titel: 'Serverstand laden?',
+        text: 'Deine lokalen Eingaben werden verworfen. Ein unbestätigter Auftrag kann bereits gespeichert worden sein.',
+        bestaetigenText: 'Serverstand laden',
+        keepEditingPrimary: true,
+        gefahr: true,
+      }))
     )
       return;
     await this.load(this.scope(), Number(this.params().get('id')));

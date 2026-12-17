@@ -1,0 +1,102 @@
+/* Grundregeln, Zeigerformen und kleine Hilfsklassen. */
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--fb-bg-app);
+    color: var(--fb-text-secondary);
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Tailwind Preflight setzt semantische Textcontainer sonst auf ui-monospace. */
+  :where(code, pre, kbd, samp) {
+    font-family: var(--font-sans);
+  }
+
+  /* Sichtbarer Fokusrahmen fuer die Tastaturbedienung (WCAG 2.4.7).
+     Gilt fuer alle bedienbaren Elemente und nur bei Tastatur-Fokus,
+     damit Mausklicks keinen Rahmen hinterlassen. */
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--fb-border-focus);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  /* Sprunglink zum Hauptinhalt – nur sichtbar, wenn er den Fokus hat. */
+  .fb-skip-link {
+    position: absolute;
+    left: 0.75rem;
+    top: -3rem;
+    z-index: 100;
+    padding: 0.5rem 1rem;
+    border-radius: 0.5rem;
+    background-color: var(--fb-primary);
+    color: var(--fb-text-on-accent);
+    font-size: 0.75rem;
+    font-weight: 700;
+    transition: top 0.15s ease;
+  }
+
+  .fb-skip-link:focus {
+    top: 0.75rem;
+  }
+
+  /* Schlanke Bildlaufleisten */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--fb-border);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--fb-border-hover);
+  }
+}
+
+/* interaction-cursors:start */
+@layer base {
+  :where(
+    button:not(:disabled):not([aria-disabled='true']),
+    a[href]:not([aria-disabled='true']),
+    summary,
+    select:not(:disabled):not([aria-disabled='true']),
+    input:not(:disabled):not([aria-disabled='true']):is(
+        [type='button'],
+        [type='submit'],
+        [type='reset'],
+        [type='checkbox'],
+        [type='radio'],
+        [type='file'],
+        [type='range'],
+        [type='color'],
+        [type='image']
+      )
+  ) {
+    cursor: pointer;
+  }
+}
+
+@layer utilities {
+  :where(button, input, select, textarea):disabled,
+  :where(button, input, select, textarea)[aria-disabled='true'],
+  :where(
+    [role='button'],
+    [role='link'],
+    [role='checkbox'],
+    [role='option'],
+    [role='combobox']
+  )[aria-disabled='true'],
+  a[aria-disabled='true'] {
+    cursor: not-allowed;
+  }
+}
+/* interaction-cursors:end */

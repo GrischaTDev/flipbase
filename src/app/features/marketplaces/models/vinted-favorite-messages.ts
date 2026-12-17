@@ -1,4 +1,3 @@
-import type { AccountScope } from './marketplace.models';
 import { MarketplaceResponseError } from './marketplace-response';
 
 export interface FavoriteMessageRule {
@@ -16,6 +15,7 @@ export interface FavoriteMessageConfig {
   readonly delayMinutes: number;
   readonly timezone: 'Europe/Berlin';
   readonly offer?: FavoriteOfferConfig | null;
+  readonly excludedConnectionIds?: readonly string[];
 }
 export interface FavoriteOfferConfig {
   readonly type: 'amount' | 'percentage';
@@ -76,6 +76,41 @@ export function favoriteOfferPriceCents(
     ? proposedPrice
     : null;
 }
+export function favoriteDiscountPreview(originalPriceCents: number, offer: FavoriteOfferConfig) {
+  const offerPriceCents = favoriteOfferPriceCents(originalPriceCents, offer);
+  if (offerPriceCents === null) return null;
+
+  const discountCents = originalPriceCents - offerPriceCents;
+  const discountPercent =
+    offer.type === 'percentage'
+      ? offer.value
+      : Math.round((discountCents * 10000) / originalPriceCents) / 100;
+  return discountPercent > 0
+    ? { originalPriceCents, offerPriceCents, discountCents, discountPercent }
+    : null;
+}
+
+export interface ListingFavoriteDiscount {
+  readonly enabled: boolean;
+  readonly defaultOffer: FavoriteOfferConfig | null;
+  readonly discountPercent: number | null;
+}
+
+export function parseListingFavoriteDiscount(input: unknown): ListingFavoriteDiscount {
+  const { enabled, defaultOffer, discountPercent } = record(input);
+  if (
+    typeof enabled !== 'boolean' ||
+    (defaultOffer !== null && !validateFavoriteOffer(defaultOffer)) ||
+    (discountPercent !== null &&
+      (typeof discountPercent !== 'number' ||
+        !validateFavoriteOffer({ type: 'percentage', value: discountPercent })))
+  ) {
+    throw new MarketplaceResponseError();
+  }
+
+  return { enabled, defaultOffer, discountPercent };
+}
+
 export type FavoriteMessageState =
   | 'queued'
   | 'claimed'
@@ -89,6 +124,7 @@ export interface FavoriteMessageEvent {
   readonly id: string;
   readonly title: string;
   readonly eventAt: string;
+  readonly accountName: string;
   readonly state: FavoriteMessageState;
   readonly text: string | null;
   readonly errorCode: string | null;
@@ -96,7 +132,10 @@ export interface FavoriteMessageEvent {
   readonly offerPriceCents?: number | null;
   readonly offerErrorCode?: string | null;
 }
-export interface FavoriteMessageSettings extends AccountScope {
+export interface FavoriteMessageSettings {
+  readonly workspaceId: string;
+  readonly legacy: boolean;
+  readonly legacyEnabledConnectionIds: readonly string[];
   readonly enabled: boolean;
   readonly active: boolean;
   readonly config: FavoriteMessageConfig | null;
@@ -133,6 +172,13 @@ export function validateFavoriteMessageConfig(config: FavoriteMessageConfig): bo
     hour !== null && Number.isInteger(hour) && hour >= 0 && hour <= 23;
   return (
     (config.offer === undefined || config.offer === null || validateFavoriteOffer(config.offer)) &&
+    (config.excludedConnectionIds === undefined ||
+      (Array.isArray(config.excludedConnectionIds) &&
+        config.excludedConnectionIds.length <= 100 &&
+        new Set(config.excludedConnectionIds).size === config.excludedConnectionIds.length &&
+        config.excludedConnectionIds.every(
+          (id) => typeof id === 'string' && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(id),
+        ))) &&
     config.timezone === 'Europe/Berlin' &&
     Number.isInteger(config.delayMinutes) &&
     config.delayMinutes >= 0 &&
@@ -164,12 +210,14 @@ function record(input: unknown): Record<string, unknown> {
 }
 export function parseFavoriteMessageSettings(
   input: unknown,
-  scope: AccountScope,
+  workspaceId: string,
 ): FavoriteMessageSettings {
   const response = record(input);
   if (
-    response['workspaceId'] !== scope.workspaceId ||
-    response['connectionId'] !== scope.connectionId ||
+    response['workspaceId'] !== workspaceId ||
+    typeof response['legacy'] !== 'boolean' ||
+    !Array.isArray(response['legacyEnabledConnectionIds']) ||
+    response['legacyEnabledConnectionIds'].some((id) => typeof id !== 'string') ||
     typeof response['enabled'] !== 'boolean' ||
     typeof response['active'] !== 'boolean' ||
     !Number.isSafeInteger(response['version']) ||
@@ -200,6 +248,7 @@ export function parseFavoriteMessageSettings(
     if (
       typeof event['id'] !== 'string' ||
       typeof event['title'] !== 'string' ||
+      typeof event['accountName'] !== 'string' ||
       !dateValid(event['eventAt']) ||
       typeof event['state'] !== 'string' ||
       !Object.hasOwn(favoriteMessageStateLabels, event['state']) ||
@@ -220,7 +269,9 @@ export function parseFavoriteMessageSettings(
     return event as unknown as FavoriteMessageEvent;
   });
   return {
-    ...scope,
+    workspaceId,
+    legacy: response['legacy'],
+    legacyEnabledConnectionIds: response['legacyEnabledConnectionIds'],
     enabled: response['enabled'],
     active: response['active'],
     version: Number(response['version']),

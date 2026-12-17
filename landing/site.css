@@ -1,0 +1,474 @@
+:root {
+  --canvas: #16181d;
+  --canvas-deep: #111317;
+  --surface: #20242c;
+  --surface-alt: #262b35;
+  --surface-hover: #2c323f;
+  --line: #2e3440;
+  --line-strong: #3f4756;
+  --ink: #ffffff;
+  --ink-soft: #e2e8f0;
+  --ink-muted: #94a3b8;
+  --ink-dim: #94a3b8;
+
+  --brand: #fcc601;
+  --brand-hover: #e5b201;
+  --brand-text: #fcc601;
+  --on-brand: #1a1a1a;
+  --brand-glow: rgba(252, 198, 1, 0.2);
+  --brand-border: rgba(252, 198, 1, 0.3);
+  --brand-bg: rgba(252, 198, 1, 0.13);
+
+  --profit: #57c776;
+  --profit-bg: rgba(87, 199, 118, 0.14);
+  --profit-border: rgba(87, 199, 118, 0.35);
+
+  --loss: #f58c8c;
+  --loss-bg: rgba(245, 140, 140, 0.14);
+  --loss-border: rgba(245, 140, 140, 0.35);
+  /* Produktansichten im Look der App-Verwaltung (dunkel) */
+  --panel: #262b35;
+  --photo: #414650;
+  --accent: #fcc601;
+  --brand-soft: #3c351c;
+  --success: #88d79b;
+  --success-soft: #253b31;
+  --replica-app: #1c1c1e;
+  --replica-sidebar: #242426;
+  --replica-surface: #28282b;
+  --replica-subtle: #333336;
+  --replica-border: #39393d;
+  --replica-line: #39393d;
+  --replica-text: #f2f2f7;
+  --replica-muted: #aaaab2;
+  --replica-positive: #4ade80;
+  --replica-success-text: #a9dda0;
+  --replica-success-surface: rgba(143, 203, 120, 0.13);
+  --replica-critical-text: #f7aaaa;
+  --replica-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --toast-surface: #f5f5f5;
+  --toast-text: #1a1a1a;
+
+  --sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
+  --mono: var(--sans);
+  --rand: clamp(1.25rem, 5vw, 6rem);
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --canvas: #f4f5f7;
+    --canvas-deep: #eaedf2;
+    --surface: #ffffff;
+    --surface-alt: #fbfcfd;
+    --surface-hover: #eef0f4;
+    --line: #d9dde5;
+    --line-strong: #c7cdd8;
+    --ink: #111827;
+    --ink-soft: #374151;
+    --ink-muted: #596273;
+    --ink-dim: #596273;
+
+    --brand: #fcc601;
+    --brand-hover: #e5b201;
+    --brand-text: #303030;
+    --on-brand: #1a1a1a;
+    --brand-glow: rgba(252, 198, 1, 0.2);
+    --brand-border: rgba(229, 178, 1, 0.7);
+    --brand-bg: rgba(252, 198, 1, 0.22);
+
+    --profit: #047857;
+    --profit-bg: rgba(4, 120, 87, 0.1);
+    --profit-border: rgba(4, 120, 87, 0.3);
+
+    --loss: #be123c;
+    --loss-bg: rgba(190, 18, 60, 0.1);
+    --loss-border: rgba(190, 18, 60, 0.3);
+    /* Produktansichten im Look der App-Verwaltung (hell) */
+    --panel: #eaedf2;
+    --photo: #e8ebed;
+    --accent: #766000;
+    --brand-soft: #fff4c7;
+    --success: #38623e;
+    --success-soft: #eaf2e9;
+    --replica-app: #f5f5f7;
+    --replica-sidebar: #f5f5f7;
+    --replica-surface: #ffffff;
+    --replica-subtle: #f0f0f3;
+    --replica-border: #e5e5ea;
+    --replica-line: #e5e5ea;
+    --replica-text: #1d1d1f;
+    --replica-muted: #5f5f66;
+    --replica-positive: #15803d;
+    --replica-success-text: #3f6f49;
+    --replica-success-surface: rgba(134, 201, 140, 0.14);
+    --replica-critical-text: #a84b4b;
+    --replica-shadow:
+      0 5px 5px -2.5px rgba(0, 0, 0, 0.03), 0 2px 2px -1px rgba(0, 0, 0, 0.02),
+      0 1px 1px -0.5px rgba(0, 0, 0, 0.03), 0 0 0 1px rgba(0, 0, 0, 0.06);
+    --toast-surface: #303030;
+    --toast-text: #ffffff;
+  }
+}
+
+/* Manueller Theme-Umschalter via CSS :has() */
+body:has(#theme-toggle:checked) {
+  --canvas: #f4f5f7;
+  --canvas-deep: #eaedf2;
+  --surface: #ffffff;
+  --surface-alt: #fbfcfd;
+  --surface-hover: #eef0f4;
+  --line: #d9dde5;
+  --line-strong: #c7cdd8;
+  --ink: #111827;
+  --ink-soft: #374151;
+  --ink-muted: #596273;
+  --ink-dim: #596273;
+
+  --brand: #fcc601;
+  --brand-hover: #e5b201;
+  --brand-text: #303030;
+  --on-brand: #1a1a1a;
+  --brand-glow: rgba(252, 198, 1, 0.2);
+  --brand-border: rgba(229, 178, 1, 0.7);
+  --brand-bg: rgba(252, 198, 1, 0.22);
+
+  --profit: #047857;
+  --profit-bg: rgba(4, 120, 87, 0.1);
+  --profit-border: rgba(4, 120, 87, 0.3);
+
+  --loss: #be123c;
+  --loss-bg: rgba(190, 18, 60, 0.1);
+  --loss-border: rgba(190, 18, 60, 0.3);
+  /* Produktansichten im Look der App-Verwaltung (hell) */
+  --panel: #eaedf2;
+  --photo: #e8ebed;
+  --accent: #766000;
+  --brand-soft: #fff4c7;
+  --success: #38623e;
+  --success-soft: #eaf2e9;
+  --replica-app: #f5f5f7;
+  --replica-sidebar: #f5f5f7;
+  --replica-surface: #ffffff;
+  --replica-subtle: #f0f0f3;
+  --replica-border: #e5e5ea;
+  --replica-line: #e5e5ea;
+  --replica-text: #1d1d1f;
+  --replica-muted: #5f5f66;
+  --replica-positive: #15803d;
+  --replica-success-text: #3f6f49;
+  --replica-success-surface: rgba(134, 201, 140, 0.14);
+  --replica-critical-text: #a84b4b;
+  --replica-shadow:
+    0 5px 5px -2.5px rgba(0, 0, 0, 0.03), 0 2px 2px -1px rgba(0, 0, 0, 0.02),
+    0 1px 1px -0.5px rgba(0, 0, 0, 0.03), 0 0 0 1px rgba(0, 0, 0, 0.06);
+  --toast-surface: #303030;
+  --toast-text: #ffffff;
+}
+
+@media (prefers-color-scheme: light) {
+  body:has(#theme-toggle:checked) {
+    --canvas: #16181d;
+    --canvas-deep: #111317;
+    --surface: #20242c;
+    --surface-alt: #262b35;
+    --surface-hover: #2c323f;
+    --line: #2e3440;
+    --line-strong: #3f4756;
+    --ink: #ffffff;
+    --ink-soft: #e2e8f0;
+    --ink-muted: #94a3b8;
+    --ink-dim: #94a3b8;
+
+    --brand: #fcc601;
+    --brand-hover: #e5b201;
+    --brand-text: #fcc601;
+    --on-brand: #1a1a1a;
+    --brand-glow: rgba(252, 198, 1, 0.2);
+    --brand-border: rgba(252, 198, 1, 0.3);
+    --brand-bg: rgba(252, 198, 1, 0.13);
+
+    --profit: #57c776;
+    --profit-bg: rgba(87, 199, 118, 0.14);
+    --profit-border: rgba(87, 199, 118, 0.35);
+
+    --loss: #f58c8c;
+    --loss-bg: rgba(245, 140, 140, 0.14);
+    --loss-border: rgba(245, 140, 140, 0.35);
+    /* Produktansichten im Look der App-Verwaltung (dunkel) */
+    --panel: #262b35;
+    --photo: #414650;
+    --accent: #fcc601;
+    --brand-soft: #3c351c;
+    --success: #88d79b;
+    --success-soft: #253b31;
+    --replica-app: #1c1c1e;
+    --replica-sidebar: #242426;
+    --replica-surface: #28282b;
+    --replica-subtle: #333336;
+    --replica-border: #39393d;
+    --replica-line: #39393d;
+    --replica-text: #f2f2f7;
+    --replica-muted: #aaaab2;
+    --replica-positive: #4ade80;
+    --replica-success-text: #a9dda0;
+    --replica-success-surface: rgba(143, 203, 120, 0.13);
+    --replica-critical-text: #f7aaaa;
+    --replica-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.04);
+    --toast-surface: #f5f5f5;
+    --toast-text: #1a1a1a;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+.marke {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  color: var(--ink);
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+
+.marke-logo {
+  display: block;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  transition: background 0.2s ease;
+}
+
+/* Im hellen Modus erhält das Logo-Zeichen den dunklen Träger */
+@media (prefers-color-scheme: light) {
+  .marke-logo {
+    background-color: #1a1a1a;
+    padding: 2px;
+  }
+}
+
+body:has(#theme-toggle:checked) .marke-logo {
+  background-color: #1a1a1a;
+  padding: 2px;
+}
+
+@media (prefers-color-scheme: light) {
+  body:has(#theme-toggle:checked) .marke-logo {
+    background-color: transparent;
+    padding: 0;
+  }
+}
+
+.schalter-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0.3rem 0.5rem;
+  border-radius: 7px;
+  color: var(--ink-muted);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.schalter-btn:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+/* Sonne/Mond Icon Anzeige */
+.icon-sun,
+.icon-moon {
+  display: block;
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+}
+
+.icon-sun {
+  display: none;
+}
+
+.icon-moon {
+  display: block;
+}
+
+@media (prefers-color-scheme: light) {
+  .icon-sun {
+    display: block;
+  }
+
+  .icon-moon {
+    display: none;
+  }
+}
+
+body:has(#theme-toggle:checked) .icon-sun {
+  display: block;
+}
+
+body:has(#theme-toggle:checked) .icon-moon {
+  display: none;
+}
+
+@media (prefers-color-scheme: light) {
+  body:has(#theme-toggle:checked) .icon-sun {
+    display: none;
+  }
+
+  body:has(#theme-toggle:checked) .icon-moon {
+    display: block;
+  }
+}
+
+footer {
+  border-top: 1px solid var(--line);
+  background: var(--canvas-deep);
+  margin-top: auto;
+}
+
+.footer-content {
+  max-width: 1360px;
+  margin-inline: auto;
+  padding: 1.15rem var(--rand);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.footer-brand,
+.footer-links,
+.footer-documents,
+.footer-contracts {
+  display: flex;
+  align-items: center;
+}
+
+.footer-brand {
+  gap: 0.55rem;
+  white-space: nowrap;
+}
+
+.footer-brand .marke-logo {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+
+.footer-documents,
+.footer-contracts {
+  gap: clamp(0.85rem, 1.7vw, 1.6rem);
+}
+
+.footer-contracts {
+  position: relative;
+  margin-left: clamp(1rem, 2vw, 2rem);
+  padding-left: clamp(1rem, 2vw, 2rem);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.footer-contracts::before {
+  content: '';
+  position: absolute;
+  inset: 0.7rem auto 0.7rem 0;
+  width: 1px;
+  background: var(--line-strong);
+}
+
+.footer-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.footer-links a:hover,
+.footer-links a:focus-visible {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--brand);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+}
+
+@media (max-width: 70rem) {
+  .footer-content {
+    padding-block: 0.85rem;
+    gap: 0.4rem;
+  }
+
+  .footer-links {
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  .footer-contracts {
+    margin: 0;
+    padding: 0;
+  }
+
+  .footer-contracts::before {
+    display: none;
+  }
+}
+
+@media (max-width: 46rem) {
+  .footer-content {
+    flex-direction: column-reverse;
+    padding-inline: 1rem;
+  }
+
+  .footer-links {
+    width: 100%;
+    max-width: 28rem;
+    align-items: stretch;
+  }
+
+  .footer-contracts,
+  .footer-documents {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0 0.5rem;
+  }
+
+  .footer-contracts {
+    border-top: 1px solid var(--line);
+    padding-block: 0.35rem;
+    margin-top: 0.35rem;
+  }
+
+  .footer-links a {
+    text-align: center;
+    justify-content: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .footer-brand {
+    padding-block: 0.3rem;
+  }
+}

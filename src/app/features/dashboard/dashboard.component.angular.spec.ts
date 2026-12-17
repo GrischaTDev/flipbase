@@ -19,8 +19,7 @@ import { mergeSalePlatforms } from '../../core/models/sale-platforms';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { MarketplacePlatformIdentityComponent } from '../../shared/components/marketplace-platform-identity/marketplace-platform-identity.component';
 import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
-import { DashboardReportService } from '../../core/services/dashboard-report.service';
-import { PageLayoutService } from '../../core/services/page-layout.service';
+import { DashboardReportService } from './services/dashboard-report.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { InventoryService } from '../../core/services/inventory.service';
 import { StockService } from '../../core/services/stock.service';
@@ -31,8 +30,6 @@ import { CustomSelectComponent } from '../../shared/components/custom-select/cus
 import { RevenueChartComponent } from '../../shared/components/revenue-chart/revenue-chart.component';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { CardComponent } from '../../shared/components/card/card.component';
-import { DashboardKpiCardComponent } from './components/dashboard-kpi-card/dashboard-kpi-card.component';
-import { DashboardOpenCostsComponent } from './components/dashboard-open-costs/dashboard-open-costs.component';
 import { BetaDiscordService } from '../beta-discord/services/beta-discord.service';
 import { DashboardComponent } from './dashboard.component';
 import { DashboardPreferences } from './models/dashboard-preferences';
@@ -74,10 +71,6 @@ const componentResources: Readonly<Record<string, string>> = {
     'src/app/shared/components/table-pager/table-pager.component.html',
   './beta-discord-banner.component.html':
     'src/app/features/beta-discord/components/beta-discord-banner/beta-discord-banner.component.html',
-  './dashboard-kpi-card.component.html':
-    'src/app/features/dashboard/components/dashboard-kpi-card/dashboard-kpi-card.component.html',
-  './dashboard-open-costs.component.html':
-    'src/app/features/dashboard/components/dashboard-open-costs/dashboard-open-costs.component.html',
   './revenue-chart.component.html':
     'src/app/shared/components/revenue-chart/revenue-chart.component.html',
 };
@@ -163,14 +156,6 @@ beforeAll(async () => {
     [PageHeaderComponent, ['title', 'subtitle', 'icon', 'appearance']],
     [MarketplacePlatformIdentityComponent, ['platform', 'displayName', 'iconOnly']],
     [ModalShellComponent, ['title', 'subtitle', 'size', 'hasFooter']],
-    [
-      DashboardKpiCardComponent,
-      ['label', 'value', 'icon', 'hint', 'change', 'comparisonLabel', 'size', 'valueTone'],
-    ],
-    [
-      DashboardOpenCostsComponent,
-      ['openCosts', 'salesWithoutPurchase', 'inventoryItemsWithoutCost'],
-    ],
   ] as const) {
     const metadata = (component as unknown as { ɵcmp: AngularInputMetadata }).ɵcmp;
     metadata.inputs = { ...metadata.inputs };
@@ -438,7 +423,7 @@ describe('DashboardComponent', () => {
       expect(fixture.componentInstance.report()).toMatchObject({
         revenue: 42.98,
         soldItems: 1,
-        grossProfit: 0,
+        grossProfit: null,
         revenueWithoutCost: 42.98,
         salesWithoutCostCount: 1,
         salesWithoutPurchase: 1,
@@ -446,7 +431,12 @@ describe('DashboardComponent', () => {
       expect(fixture.componentInstance.report().rows).toHaveLength(1);
       expect(host.textContent).toContain('Kosten noch offen');
       expect(host.textContent).not.toContain('Zu erledigen');
-      expect(host.textContent).toContain('Kosten teilweise offen');
+      expect(host.textContent).toContain('Einkaufskosten offen');
+      for (const key of ['gross-profit', 'margin']) {
+        const metric = host.querySelector(`[data-kpi="${key}"]`)!;
+        expect(metric.querySelector('.metric-value')?.textContent?.trim()).toBe('Offen');
+        expect(metric.querySelector('[data-kpi-change]')).toBeNull();
+      }
     } finally {
       createReport.mockImplementation(() => emptyReport);
     }
@@ -743,7 +733,8 @@ describe('DashboardComponent', () => {
     expect(cells).toHaveLength(3);
   });
 
-  it('zeigt ohne Shop zehn Verkäufe je Seite in voller Breite mit Pager', () => {
+  it('zeigt ohne Shop auch bei gespeichertem Widescreen zehn Verkäufe je Seite mit Pager', () => {
+    localStorage.setItem('flipbase_widescreen', 'true');
     const workspaceWithoutShop = { id: 'workspace-1', shop_enabled: false };
     currentWorkspace.set(workspaceWithoutShop);
     createReport.mockReturnValue({
@@ -764,6 +755,7 @@ describe('DashboardComponent', () => {
     });
     const fixture = createDashboard();
     const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-dashboard-widescreen]')).toBeNull();
     expect(host.querySelector('.bottom-grid')?.className).not.toContain('xl:grid-cols');
     expect(host.querySelector('#inventory-overview-heading')).toBeNull();
     expect(host.querySelectorAll('.sales-table tbody tr')).toHaveLength(10);
@@ -802,99 +794,5 @@ describe('DashboardComponent', () => {
       host.querySelector('app-modal-shell app-marketplace-platform-identity .sr-only'),
     ).toBeNull();
     expect(host.querySelector('a[href="/listings/new"]')).toBeNull();
-  });
-
-  it('verteilt die Übersicht im Widescreen-Modus auf drei Spalten mit Kennzahl-Charts, Zeitraumtabelle und erweiterten Verkäufen', () => {
-    createReport.mockReturnValue({
-      ...emptyReport,
-      grossProfit: 35,
-      revenue: 80,
-      purchaseSpend: 30,
-      sellingCosts: 15,
-      operatingExpenseSpend: 5,
-      totalExpenses: 50,
-      soldItems: 3,
-      averageMarginPercent: 43.75,
-      inventoryCostValue: 120,
-      points: [
-        {
-          date: '2026-08-29',
-          label: '29.08.',
-          revenue: 30,
-          costOfGoodsSold: 15,
-          sellingCosts: 5,
-          resultAfterDirectCosts: 10,
-          expenses: 15,
-          totalExpenses: 20,
-          realizedProfit: 10,
-        },
-        {
-          date: '2026-08-30',
-          label: '30.08.',
-          revenue: 50,
-          costOfGoodsSold: 15,
-          sellingCosts: 10,
-          resultAfterDirectCosts: 25,
-          expenses: 15,
-          totalExpenses: 30,
-          realizedProfit: 25,
-        },
-      ],
-      rows: Array.from({ length: 14 }, (_, index) => ({
-        saleId: `wide-sale-${index}`,
-        date: '2026-08-30',
-        articles: `Widescreen Artikel ${index}`,
-        quantity: 2,
-        platform: 'ebay',
-        revenue: 50,
-        costOfGoodsSold: 15,
-        sellingCosts: 10,
-        resultAfterDirectCosts: 25,
-        marginPercent: 50,
-        profit: 25,
-      })),
-    });
-
-    const fixture = createDashboard();
-    const layout = TestBed.inject(PageLayoutService);
-    layout.setWidescreen(true);
-    fixture.detectChanges();
-
-    const host = fixture.nativeElement as HTMLElement;
-    const widescreenGrid = host.querySelector('[data-dashboard-widescreen]');
-    const leftColumn = host.querySelector('[data-widescreen-column="kpis"]');
-    const centerColumn = host.querySelector('[data-widescreen-column="center"]');
-    const salesSection = host.querySelector('[data-widescreen-column="sales"]');
-    expect(widescreenGrid).not.toBeNull();
-    expect(widescreenGrid?.className).toContain('xl:grid-cols-3');
-    expect(leftColumn).not.toBeNull();
-    expect(centerColumn).not.toBeNull();
-    expect(salesSection).not.toBeNull();
-
-    for (const key of ['revenue', 'gross-profit', 'margin', 'sales']) {
-      expect(leftColumn?.querySelector(`[data-kpi="${key}"]`)).not.toBeNull();
-      expect(leftColumn?.querySelector(`[data-kpi-chart="${key}"]`)).toBeNull();
-    }
-
-    const periodTable = leftColumn?.querySelector('[data-widescreen-period-table]');
-    expect(periodTable).not.toBeNull();
-    expect(periodTable?.textContent).toContain('Zeitraum- und Kostenübersicht');
-    expect(periodTable?.textContent).toContain('29.08.');
-    expect(periodTable?.textContent).toContain('30.08.');
-    expect(centerColumn?.textContent).toContain('Bestandswert:');
-    expect(centerColumn?.textContent).toContain('120,00');
-
-    const salesTable = salesSection?.querySelector('.sales-table');
-    expect(salesTable?.className).not.toContain('h-full');
-    const salesHeaders = [...(salesSection?.querySelectorAll('.sales-table thead th') ?? [])].map(
-      (th) => th.textContent?.trim(),
-    );
-    expect(salesHeaders).toEqual(['Datum', 'Artikel', 'Plattform', 'Gewinn']);
-    expect(salesSection?.querySelectorAll('.sales-table tbody tr')).toHaveLength(12);
-    expect(salesSection?.querySelector('[data-table-pager]')?.textContent).toContain('1–12 von 14');
-
-    currentWorkspace.set({ id: 'workspace-1', shop_enabled: false });
-    fixture.detectChanges();
-    expect(centerColumn?.textContent).not.toContain('Bestand im Blick');
   });
 });

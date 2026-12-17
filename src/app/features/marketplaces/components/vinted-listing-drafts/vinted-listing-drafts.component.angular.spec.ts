@@ -6,9 +6,12 @@ import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedListingDraftService } from '../../services/vinted-listing-draft.service';
+import { VintedListingJobService } from '../../services/vinted-listing-job.service';
 import { VintedListingImageService } from '../../services/vinted-listing-image.service';
+import { VintedAccountViewService } from '../../services/vinted-account-view.service';
 import { emptyVintedListingContent } from '../../models/vinted-listing-content';
 import type { VintedListingDraft } from '../../models/vinted-listing-draft';
+import type { VintedListingJob } from '../../models/vinted-listing-job';
 import { VintedListingDraftsComponent } from './vinted-listing-drafts.component';
 const row: VintedListingDraft = {
   id: '1',
@@ -34,8 +37,14 @@ async function settle() {
 }
 function setup() {
   const workspace = signal({ id: 'workspace-a', archived_at: null });
+  const account = signal<{ connectionId: string } | null>(null);
+  const showAllAccounts = signal(false);
   const list = vi.fn().mockResolvedValue({ items: [row], nextCursor: null });
   const remove = vi.fn().mockResolvedValue(undefined);
+  const discardUncertain = vi.fn().mockResolvedValue(undefined);
+  const releaseUncertain = vi.fn().mockResolvedValue(undefined);
+  const existingPublicationCandidate = vi.fn().mockResolvedValue(null);
+  const confirmExistingPublication = vi.fn().mockResolvedValue(undefined);
   const frage = vi.fn().mockResolvedValue(true);
   const thumbnailUrls = vi.fn().mockResolvedValue(new Map());
   TestBed.configureTestingModule({
@@ -44,26 +53,127 @@ function setup() {
       { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
       {
         provide: MarketplaceAccountStore,
-        useValue: { canManage: signal(true), connections: signal([]) },
+        useValue: {
+          canManage: signal(true),
+          connections: signal([]),
+          selectedConnection: account,
+        },
       },
-      { provide: VintedListingDraftService, useValue: { list, remove } },
+      { provide: VintedAccountViewService, useValue: { showAllAccounts } },
+      {
+        provide: VintedListingDraftService,
+        useValue: { list, remove, discardUncertain, releaseUncertain },
+      },
+      {
+        provide: VintedListingJobService,
+        useValue: { existingPublicationCandidate, confirmExistingPublication },
+      },
       { provide: VintedListingImageService, useValue: { thumbnailUrls } },
       { provide: ConfirmDialogService, useValue: { frage } },
     ],
   });
   const component = TestBed.runInInjectionContext(() => new VintedListingDraftsComponent());
-  return { component, workspace, list, remove, frage, thumbnailUrls };
+  return {
+    component,
+    workspace,
+    list,
+    remove,
+    discardUncertain,
+    releaseUncertain,
+    existingPublicationCandidate,
+    confirmExistingPublication,
+    frage,
+    thumbnailUrls,
+    account,
+    showAllAccounts,
+  };
 }
 afterEach(() => {
   vi.useRealTimers();
   TestBed.resetTestingModule();
 });
+const publication = (state: VintedListingJob['state']) =>
+  ({
+    id: '9',
+    workspaceId: 'workspace-a',
+    draftId: row.id,
+    connectionId: 'account-a',
+    draftRevision: row.revision,
+    action: 'publish',
+    state,
+    executionMode: 'cloud',
+    externalAccountId: '123',
+    version: 1,
+    scheduledAt: null,
+    timeZone: null,
+    errorCode: state === 'failed' ? 'provider_unavailable' : null,
+    externalId: null,
+    providerState: null,
+    relistExternalId: null,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }) as unknown as VintedListingJob;
 describe('Vinted-Entwurfsübersicht', () => {
+  it('wechselt von kontogebundenen Entwürfen zur gemeinsamen Liste', async () => {
+    const { account, showAllAccounts, component, list } = setup();
+    account.set({ connectionId: 'account-a' });
+    const first = { ...row, connectionId: 'account-a' };
+    const second = { ...olderRow, connectionId: 'account-b' };
+    list.mockResolvedValueOnce({ items: [first], nextCursor: null });
+    await settle();
+    expect(component.drafts()).toEqual([first]);
+    expect(list).toHaveBeenLastCalledWith('workspace-a', '', undefined, 'account-a');
+
+    list.mockResolvedValueOnce({ items: [first, second], nextCursor: null });
+    showAllAccounts.set(true);
+    await settle();
+    expect(component.drafts()).toEqual([first, second]);
+    expect(list).toHaveBeenLastCalledWith('workspace-a', '', undefined, undefined);
+  });
+  it('zeigt eine laufende Veröffentlichung und entfernt den Entwurf erst nach der Bestätigung', async () => {
+    vi.useFakeTimers();
+    const { component, list } = setup();
+    const publishing = { ...row, publication: publication('claimed') };
+    list.mockResolvedValueOnce({ items: [publishing, olderRow], nextCursor: null });
+    await settle();
+    expect(component.publicationStatus(publishing)).toEqual({
+      label: 'Wird vorbereitet',
+      tone: 'info',
+      busy: true,
+    });
+    list.mockResolvedValueOnce({ items: [publishing, olderRow], nextCursor: null });
+    await vi.advanceTimersByTimeAsync(5000);
+    await settle();
+    expect(component.drafts().map((draft) => draft.id)).toEqual(['1', '2']);
+    list.mockResolvedValueOnce({ items: [olderRow], nextCursor: null });
+    await vi.advanceTimersByTimeAsync(5000);
+    await settle();
+    expect(component.drafts().map((draft) => draft.id)).toEqual(['2']);
+    expect(component.announcement()).toBe('Ein Entwurf wurde veröffentlicht.');
+    const calls = list.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(list).toHaveBeenCalledTimes(calls);
+  });
+  it('lässt einen fehlgeschlagenen Entwurf stehen und fragt nicht weiter nach', async () => {
+    vi.useFakeTimers();
+    const { component, list } = setup();
+    const failed = { ...row, publication: publication('failed') };
+    list.mockResolvedValueOnce({ items: [failed], nextCursor: null });
+    await settle();
+    expect(component.publicationStatus(failed)).toEqual({
+      label: 'Vorbereitung bei Vinted fehlgeschlagen',
+      tone: 'critical',
+      busy: false,
+    });
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(component.drafts()).toEqual([failed]);
+  });
   it('loads workspace drafts without a selected account', async () => {
     const { component, list } = setup();
     await settle();
     expect(component.drafts()).toEqual([row]);
-    expect(list).toHaveBeenCalledWith('workspace-a', '');
+    expect(list).toHaveBeenCalledWith('workspace-a', '', undefined, undefined);
   });
   it('rejects a page arriving after changing the workspace', async () => {
     const { component, workspace, list } = setup();
@@ -91,7 +201,7 @@ describe('Vinted-Entwurfsübersicht', () => {
     await component.loadMore();
     component.viewMode.set('list');
     expect(component.drafts()).toEqual([row, olderRow]);
-    expect(list).toHaveBeenLastCalledWith('workspace-a', '', cursor);
+    expect(list).toHaveBeenLastCalledWith('workspace-a', '', cursor, undefined);
     component.viewMode.set('grid');
     expect(component.drafts()).toEqual([row, olderRow]);
   });
@@ -114,6 +224,75 @@ describe('Vinted-Entwurfsübersicht', () => {
     complete(new Map([[row.id, 'https://example.test/private-image']]));
     await settle();
     expect(component.thumbnails().size).toBe(0);
+  });
+  it('ordnet einen ungeklärten Entwurf direkt auf der bestehenden Entwurfsseite zu', async () => {
+    const {
+      component,
+      list,
+      frage,
+      existingPublicationCandidate,
+      confirmExistingPublication,
+      remove,
+    } = setup();
+    const job = {
+      ...publication('outcome_unknown'),
+      errorCode: 'provider_unconfirmed_save_response',
+    };
+    const pending = { ...row, connectionId: 'account-a', publication: job };
+    list.mockResolvedValueOnce({ items: [pending, olderRow], nextCursor: null });
+    await settle();
+    expect(component.canAssign(pending)).toBe(true);
+    await component.assignPublication(pending);
+    expect(component.actionError()).toContain('Kein eindeutiges aktives Inserat');
+    expect(confirmExistingPublication).not.toHaveBeenCalled();
+    existingPublicationCandidate.mockResolvedValue({ title: 'Meine Jacke', externalId: '456' });
+    frage.mockResolvedValueOnce(false);
+    await component.assignPublication(pending);
+    expect(confirmExistingPublication).not.toHaveBeenCalled();
+    expect(component.drafts()).toContain(pending);
+    await component.assignPublication(pending);
+    expect(confirmExistingPublication).toHaveBeenCalledExactlyOnceWith(job, '456');
+    expect(component.drafts()).toEqual([olderRow]);
+    expect(component.announcement()).toBe('Veröffentlichung bestätigt.');
+    expect(remove).not.toHaveBeenCalled();
+  });
+  it('verwirft einen ungeklärten Entwurf erst nach separater Bestätigung und nur in Flipbase', async () => {
+    const { component, list, frage, discardUncertain, remove } = setup();
+    const job = { ...publication('outcome_unknown'), executionMode: 'local' as const };
+    const pending = { ...row, connectionId: 'account-a', publication: job };
+    list.mockResolvedValueOnce({ items: [pending, olderRow], nextCursor: null });
+    await settle();
+    expect(component.canAssign(pending)).toBe(false);
+    frage.mockResolvedValueOnce(false);
+    await component.deleteDraft(pending);
+    expect(discardUncertain).not.toHaveBeenCalled();
+    await component.deleteDraft(pending);
+    expect(frage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        bestaetigenText: 'Nur Flipbase-Entwurf löschen',
+        text: expect.stringContaining('Vinted-Inserat bleibt bestehen'),
+      }),
+    );
+    expect(discardUncertain).toHaveBeenCalledExactlyOnceWith(pending, job);
+    expect(remove).not.toHaveBeenCalled();
+    expect(component.drafts()).toEqual([olderRow]);
+  });
+  it('gibt einen ungeklärten Cloud-Auftrag erst nach Bestätigung frei und behält den Entwurf', async () => {
+    const { component, list, frage, releaseUncertain, remove, discardUncertain } = setup();
+    const job = { ...publication('outcome_unknown'), stage: 'photo_preview' };
+    const pending = { ...row, connectionId: 'account-a', publication: job };
+    list.mockResolvedValueOnce({ items: [pending], nextCursor: null });
+    await settle();
+    expect(component.publicationStatus(pending)?.label).toBe('Vinted-Fotovorschau nicht bestätigt');
+    expect(component.canRelease(pending)).toBe(true);
+    frage.mockResolvedValueOnce(false);
+    await component.releasePublication(pending);
+    expect(releaseUncertain).not.toHaveBeenCalled();
+    await component.releasePublication(pending);
+    expect(releaseUncertain).toHaveBeenCalledExactlyOnceWith(pending, job);
+    expect(component.drafts()).toEqual([{ ...pending, publication: null }]);
+    expect(remove).not.toHaveBeenCalled();
+    expect(discardUncertain).not.toHaveBeenCalled();
   });
   it('leaves a draft untouched when deletion is cancelled', async () => {
     const { component, remove, frage } = setup();
@@ -155,7 +334,7 @@ describe('Vinted-Entwurfsübersicht', () => {
     await component.deleteDraft(row);
     expect(component.drafts()).toEqual([olderRow]);
     expect(component.nextCursor()).toBeNull();
-    expect(list).toHaveBeenLastCalledWith('workspace-a', '', cursor);
+    expect(list).toHaveBeenLastCalledWith('workspace-a', '', cursor, undefined);
   });
   it('does not delete after switching workspaces while confirming', async () => {
     const { component, workspace, list, frage, remove } = setup();
@@ -216,7 +395,7 @@ describe('Vinted-Entwurfsübersicht', () => {
       component.setSearch('Jacke');
       await vi.advanceTimersByTimeAsync(250);
       await settle();
-      expect(list).toHaveBeenLastCalledWith('workspace-a', 'Jacke');
+      expect(list).toHaveBeenLastCalledWith('workspace-a', 'Jacke', undefined, undefined);
       if (searchFinishesFirst) {
         completeSearch({ items: [row], nextCursor: null });
         await settle();

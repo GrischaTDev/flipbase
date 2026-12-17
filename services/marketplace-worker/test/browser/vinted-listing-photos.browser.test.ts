@@ -3,7 +3,10 @@ import { exportVintedListingPhoto } from '../../src/vinted-browser-photo-export.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chromium, type Page } from 'playwright';
-import { uploadVintedListingPhotos } from '../../src/vinted-browser-listing-photos.ts';
+import {
+  createRandomVintedUploadFileName,
+  uploadVintedListingPhotos,
+} from '../../src/vinted-browser-listing-photos.ts';
 import type { MarketplaceListingSnapshot } from '../../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -104,17 +107,37 @@ test('uses native photo input once per original and preserves the visible order 
       result.map((photo) => photo.sourceImageId),
       originals.map((image) => image.id),
     );
-    assert.deepEqual(
-      f.calls.filter((call) => call.startsWith('upload:')),
-      ['upload:first.png', 'upload:second.png'],
-    );
+    const uploaded = f.calls.filter((call) => call.startsWith('upload:'));
+    assert.equal(uploaded.length, 2);
+    assert.equal(new Set(uploaded).size, 2);
+    for (const call of uploaded) {
+      assert.match(call, /^upload:\d{16}\.png$/);
+      assert.notEqual(call, 'upload:first.png');
+      assert.notEqual(call, 'upload:second.png');
+    }
     assert.equal(f.calls.filter((call) => call === 'begin').length, 1);
-    assert.ok(f.calls.indexOf('begin') < f.calls.indexOf('upload:first.png'));
+    assert.ok(f.calls.indexOf('begin') < f.calls.indexOf(uploaded[0]!));
     assert.ok(f.calls.indexOf('load:' + originals[0]!.id) < f.calls.indexOf('begin'));
     assert.ok(result.every((photo) => photo.previewUrl.startsWith('https://images1.vinted.net/')));
   } finally {
     await browser.close();
   }
+});
+
+test('generates fresh cryptic numeric upload filenames matching mime type', () => {
+  const used = new Set<string>();
+  const jpgName = createRandomVintedUploadFileName('image/jpeg', used);
+  used.add(jpgName);
+  const pngName = createRandomVintedUploadFileName('image/png', used);
+  used.add(pngName);
+  const webpName = createRandomVintedUploadFileName('image/webp', used);
+  used.add(webpName);
+  const secondJpgName = createRandomVintedUploadFileName('image/jpeg', used);
+  assert.match(jpgName, /^\d{16}\.jpg$/);
+  assert.match(pngName, /^\d{16}\.png$/);
+  assert.match(webpName, /^\d{16}\.webp$/);
+  assert.match(secondJpgName, /^\d{16}\.jpg$/);
+  assert.notEqual(jpgName, secondJpgName);
 });
 test('rejects existing photos, foreign accounts and absent Begin acknowledgment before upload', async () => {
   const browser = await chromium.launch({ headless: true });
@@ -309,13 +332,71 @@ test('export uses an immutable original, strips metadata and applies edits only 
         image.close();
         return result;
       });
-    assert.deepEqual(output, {
-      width: 800,
-      height: 1200,
-      mimeType: 'image/jpeg',
-      name: 'camera-original.jpg',
-    });
+    assert.equal(output.width, 800);
+    assert.equal(output.height, 1200);
+    assert.equal(output.mimeType, 'image/jpeg');
+    assert.match(output.name, /^\d{16}\.jpg$/);
+    assert.notEqual(output.name, 'camera-original.jpg');
     assert.deepEqual(Buffer.from(photo.bytes), pristine);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('uploads the approved replacement in full without applying prior crop or color settings', async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    const f = await fixture(page);
+    const original = originals[0]!;
+    const replacement = await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 300;
+      canvas.height = 160;
+      const context = canvas.getContext('2d')!;
+      context.fillStyle = '#1166cc';
+      context.fillRect(0, 0, 300, 160);
+      context.fillStyle = '#bb2211';
+      context.fillRect(60, 40, 180, 80);
+      return canvas.toDataURL('image/png').split(',')[1]!;
+    });
+    const photoOptions = {
+      resize: 1200,
+      filter: 'darker' as const,
+      crops: { [original.id]: { x: 0, y: 0, width: 0.5, height: 0.5, rotation: 0 as const } },
+      backgroundReplacements: { [original.id]: '66666666-6666-4666-8666-666666666666' },
+    };
+    const upload = (loadPhoto: typeof f.loadPhoto) =>
+      uploadVintedListingPhotos(page, '789', [original], loadPhoto, f.beforeWrite, f.authorize, {
+        photoOptions,
+      });
+    await assert.rejects(upload(f.loadPhoto));
+    assert.equal(f.calls.includes('begin'), false);
+    await upload(async (id) => ({
+      ...(await f.loadPhoto(id)),
+      backgroundReplacementBytes: Buffer.from(replacement, 'base64'),
+    }));
+    const result = await page
+      .locator('input[name="photos"]')
+      .evaluate(async (input: HTMLInputElement) => {
+        const bitmap = await createImageBitmap(input.files![0]!);
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        return {
+          width: canvas.width,
+          height: canvas.height,
+          corner: [...context.getImageData(5, 5, 1, 1).data],
+          article: [...context.getImageData(150, 80, 1, 1).data],
+        };
+      });
+    assert.equal(result.width, 300);
+    assert.equal(result.height, 160);
+    assert.ok(result.corner[2]! > 190);
+    assert.ok(result.article[0]! > 170);
   } finally {
     await browser.close();
   }
@@ -428,6 +509,150 @@ test('preview and upload share filters and frame sizes without changing the orig
       });
       assert.deepEqual(output.bytes, repeated.bytes);
     }
+    const detailedBase64 = await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 200;
+      canvas.height = 120;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#506478';
+      ctx.fillRect(0, 0, 100, 120);
+      ctx.fillStyle = '#966450';
+      ctx.fillRect(100, 0, 100, 120);
+      return canvas.toDataURL('image/png').split(',')[1]!;
+    });
+    const detailedPhoto = {
+      id: '2',
+      fileName: 'split.png',
+      mimeType: 'image/png' as const,
+      bytes: new Uint8Array(Buffer.from(detailedBase64, 'base64')),
+    };
+    const sampleDetailed = async (encoded: string) =>
+      page.evaluate(async (encoded) => {
+        const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        const rgb = (x: number, y: number) =>
+          Array.from(ctx.getImageData(x, y, 1, 1).data.slice(0, 3));
+        return {
+          left: rgb(30, 60),
+          right: rgb(170, 60),
+          frameCorner: rgb(0, 0),
+          topLeftCorner: rgb(2, 2),
+          bottomRightCorner: rgb(canvas.width - 3, canvas.height - 3),
+        };
+      }, encoded);
+    const neutralDetailed = await sampleDetailed(
+      Buffer.from(
+        (await exportVintedListingPhoto(page, detailedPhoto, { resize: null, crops: {} })).bytes,
+      ).toString('base64'),
+    );
+    const flippedAndWarm = await exportVintedListingPhoto(page, detailedPhoto, {
+      resize: null,
+      crops: {},
+      border: 'large',
+      adjustments: {
+        exposure: 0,
+        contrast: 0,
+        warmth: 40,
+        saturation: 0,
+        sharpness: 20,
+        denoise: 10,
+        straighten: 0,
+        flipX: false,
+      },
+      photoAdjustments: {
+        '2': {
+          exposure: 0,
+          contrast: 0,
+          warmth: 40,
+          saturation: 0,
+          sharpness: 20,
+          denoise: 10,
+          straighten: 3.5,
+          flipX: true,
+        },
+      },
+    });
+    const editedDetailed = await sampleDetailed(
+      Buffer.from(flippedAndWarm.bytes).toString('base64'),
+    );
+    // Der weiße Rahmen bleibt trotz Farbtemperatur rein weiß.
+    assert.ok(editedDetailed.frameCorner.every((channel) => channel > 245));
+    // Horizontal spiegeln kehrt die wärmere rechte Seite nach links um, und Wärme hebt Rot gegenüber Blau an.
+    assert.ok(editedDetailed.left[0]! > neutralDetailed.right[0]! + 10);
+    assert.ok(editedDetailed.left[2]! < neutralDetailed.right[2]! - 5);
+    // Feinrotation ohne Rahmen erzeugt durch Auto-Zoom keine weißen Ecken an den Bildrändern.
+    const straightened = await exportVintedListingPhoto(page, detailedPhoto, {
+      resize: null,
+      crops: {},
+      adjustments: {
+        exposure: 0,
+        contrast: 0,
+        warmth: 0,
+        saturation: 0,
+        sharpness: 0,
+        denoise: 0,
+        straighten: 4,
+        flipX: false,
+      },
+    });
+    const straightenedSample = await sampleDetailed(
+      Buffer.from(straightened.bytes).toString('base64'),
+    );
+    assert.ok(straightenedSample.topLeftCorner[0]! < 200);
+    assert.ok(straightenedSample.bottomRightCorner[0]! < 200);
+    // Untergrundberuhigung mit BiRefNet-Maske entsättigt den Teppich außerhalb der Maske und erhält Originalpixel im Motiv.
+    const subjectAndCarpet = await page.evaluate(() => {
+      const makeCanvas = (draw: (ctx: CanvasRenderingContext2D) => void) => {
+        const c = document.createElement('canvas');
+        c.width = 200;
+        c.height = 120;
+        draw(c.getContext('2d')!);
+        return c.toDataURL('image/png').split(',')[1]!;
+      };
+      const photoB64 = makeCanvas((ctx) => {
+        // Links: unruhiger grell-grüner Teppich (Hintergrund); Rechts: roter Artikel (Vordergrund)
+        ctx.fillStyle = '#00dc30';
+        ctx.fillRect(0, 0, 100, 120);
+        ctx.fillStyle = '#d82020';
+        ctx.fillRect(100, 0, 100, 120);
+      });
+      const maskB64 = makeCanvas((ctx) => {
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, 100, 120);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(100, 0, 100, 120);
+      });
+      return { photoB64, maskB64 };
+    });
+    const calmedExport = await exportVintedListingPhoto(
+      page,
+      {
+        id: '3',
+        fileName: 'carpet.png',
+        mimeType: 'image/png',
+        bytes: Buffer.from(subjectAndCarpet.photoB64, 'base64'),
+        maskBytes: Buffer.from(subjectAndCarpet.maskB64, 'base64'),
+        maskMimeType: 'image/png',
+      },
+      {
+        resize: null,
+        crops: {},
+        backgroundCalm: {
+          '3': { maskId: '77777777-7777-4777-8777-777777777777', strength: 90 },
+        },
+      },
+    );
+    const calmedSample = await sampleDetailed(Buffer.from(calmedExport.bytes).toString('base64'));
+    // Links (Teppich): stark entsättigt — Grünkanal nähert sich stark Rot/Blau an
+    assert.ok(calmedSample.left[1]! - calmedSample.left[0]! < 35);
+    // Rechts (rotes Produkt innerhalb der Maske): kräftiges Rot bleibt pixelgenau erhalten
+    assert.ok(calmedSample.right[0]! > 195 && calmedSample.right[1]! < 55);
     assert.deepEqual(Buffer.from(photo.bytes), original);
   } finally {
     await browser.close();

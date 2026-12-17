@@ -229,10 +229,10 @@ gespeicherter Filter oder Analytics-Dateiexport im gelesenen Pfad.
 Quellen:
 [Bereiche, Filter und Anbindung](../../src/app/features/analytics/analytics.component.ts#L84),
 [UI und Top-Verkäufe](../../src/app/features/analytics/analytics.component.html#L112),
-[Kategorien](../../src/app/core/services/analytics.service.ts#L444),
-[Dauer](../../src/app/core/services/analytics.service.ts#L625),
-[Monatsberechnung](../../src/app/core/services/analytics.service.ts#L716),
-[Wochentage](../../src/app/core/services/analytics.service.ts#L802),
+[Kategorien](../../src/app/features/analytics/services/analytics.service.ts#L360),
+[Dauer](../../src/app/features/analytics/services/analytics.service.ts#L505),
+[Monatsberechnung](../../src/app/features/analytics/services/analytics.service.ts#L632),
+[Wochentage](../../src/app/features/analytics/services/analytics.service.ts#L718),
 [Holding](../../src/app/core/services/workspace.service.ts#L508),
 [Kostenlücken](../../src/app/core/utils/financial-summary.ts),
 [Verkaufsdaten](../../src/app/core/services/sales.service.ts#L159).

@@ -61,6 +61,7 @@ export class AuthService {
   private readonly pushApi = inject(WebPushApiService, { optional: true });
   private readonly offlineDrafts = inject(OfflinePurchaseDraftStore, { optional: true });
   private readonly betaActivationAttempts = new Set<string>();
+  private profileLoad = Promise.resolve();
 
   readonly session = signal<AuthSession | null>(null);
   readonly currentUser = signal<User | null>(null);
@@ -200,7 +201,7 @@ export class AuthService {
         }
 
         this.applySession(data.session);
-        await this.loadProfile(data.session.user.id);
+        await this.profileLoad;
       }
     } catch {
       // Backend nicht erreichbar: Nutzer bleibt abgemeldet.
@@ -240,9 +241,15 @@ export class AuthService {
   }
 
   private applySession(session: AuthSession): void {
+    const userChanged = this.currentUser()?.id !== session.user.id;
     this.offlineDrafts?.noteIdentity(session.user.id);
     this.session.set(session);
     this.currentUser.set(session.user);
+    // Einladungen können die Sitzung ohne vorherige Abmeldung direkt ersetzen.
+    if (userChanged) {
+      this.profile.set(null);
+      this.profileLoad = this.loadProfile(session.user.id);
+    }
     // Der Landingpage mitteilen, dass hier jemand angemeldet ist.
     this.landingHint.anmelden();
 
@@ -261,6 +268,7 @@ export class AuthService {
     // einmal erneut.
     if (
       session.user.user_metadata?.['beta_registration_completed'] === true &&
+      session.user.user_metadata?.['team_invitation'] !== 'true' &&
       !this.betaActivationAttempts.has(session.user.id)
     ) {
       this.betaActivationAttempts.add(session.user.id);
@@ -287,6 +295,7 @@ export class AuthService {
         .eq('id', userId)
         .single();
 
+      if (this.currentUser()?.id !== userId) return;
       if (error) {
         // Die Anmeldung bleibt gueltig, aber Name und Rolle fehlen dann
         // ueberall - das soll man sehen und nicht raten muessen.
@@ -333,7 +342,7 @@ export class AuthService {
     if (msg.includes('Email not confirmed')) {
       return new Error('Die E-Mail-Adresse wurde noch nicht bestätigt.');
     }
-    if (msg.includes('rate limit')) {
+    if (msg.includes('rate limit') || msg.includes('you can only request this after')) {
       return new Error('Zu viele Versuche in kurzer Zeit. Bitte warte einen kurzen Moment.');
     }
     return new Error(msg || 'Anmeldung fehlgeschlagen. Bitte prüfe deine Eingaben.');
@@ -358,7 +367,7 @@ export class AuthService {
       }
 
       this.applySession(data.session);
-      await this.loadProfile(data.user.id);
+      await this.profileLoad;
       return { error: null };
     } catch (err: unknown) {
       return {
@@ -366,6 +375,21 @@ export class AuthService {
       };
     } finally {
       this.isLoading.set(false);
+    }
+  }
+
+  /**
+   * Schickt einen Link zum Zurücksetzen des Passworts. Der Link führt auf die
+   * Passwortseite, die bereits Einladungs- und Recovery-Sitzungen annimmt.
+   */
+  async requestPasswordReset(email: string): Promise<{ error: Error | null }> {
+    try {
+      const { error } = await this.supabase.client.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/auth/set-password`,
+      });
+      return { error: error ? this.mapAuthErrorToGerman(error) : null };
+    } catch (err: unknown) {
+      return { error: this.mapAuthErrorToGerman(err) };
     }
   }
 
@@ -408,7 +432,7 @@ export class AuthService {
    * bewusst aussen vor: Sie gehoert zur Anmeldung und braucht eine
    * Bestaetigung ueber den Posteingang, nicht ein Formularfeld.
    */
-  async aktualisiereProfil(vollerName: string): Promise<ProfileUpdateResult> {
+  async aktualisiereProfil(vollerName: string, avatarPath?: string): Promise<ProfileUpdateResult> {
     const nutzer = this.currentUser();
     if (!nutzer) {
       return { error: new Error('Nicht angemeldet'), reportedBySyncStatus: false };
@@ -422,7 +446,11 @@ export class AuthService {
     try {
       const { data, error } = await this.supabase.client
         .from('profiles')
-        .update({ full_name: name, updated_at: new Date().toISOString() })
+        .update({
+          full_name: name,
+          updated_at: new Date().toISOString(),
+          ...(avatarPath === undefined ? {} : { avatar_url: avatarPath }),
+        })
         .eq('id', nutzer.id)
         .select()
         .single();
@@ -442,7 +470,7 @@ export class AuthService {
         };
       }
 
-      this.profile.set(data as UserProfile);
+      if (this.currentUser()?.id === nutzer.id) this.profile.set(data as UserProfile);
     } catch (e: unknown) {
       const reportedError = this.syncStatus?.melde('Speichern des Profils', e);
       return {

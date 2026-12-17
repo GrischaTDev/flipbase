@@ -1,0 +1,35 @@
+<app-modal-shell size="md" title="Privates Ticket" (closed)="!busy() && closed.emit()">
+  <form id="create-support-ticket" [formGroup]="form" (ngSubmit)="submit()">
+    <fieldset class="grid min-w-0 gap-4" [disabled]="busy()">
+      <app-text-field formControlName="title" label="Titel" [required]="true" [maxLength]="100" />
+      <app-custom-select
+        formControlName="category"
+        label="Thema"
+        ariaLabel="Thema"
+        [options]="categories"
+      />
+      <app-text-field
+        formControlName="body"
+        label="Beschreibung"
+        [required]="true"
+        [multiline]="5"
+        [maxLength]="2000"
+      />
+      <app-ticket-screenshot [(file)]="file" [disabled]="busy()" />
+    </fieldset>
+  </form>
+  <div modal-footer class="flex flex-wrap justify-end gap-2">
+    <app-button [disabled]="busy()" (clicked)="closed.emit()">Abbrechen</app-button>
+    <div class="w-34">
+      <app-button
+        type="submit"
+        formId="create-support-ticket"
+        variant="primary"
+        [fullWidth]="true"
+        [disabled]="disabled"
+        [loading]="busy()"
+        >Ticket erstellen</app-button
+      >
+    </div>
+  </div>
+</app-modal-shell>

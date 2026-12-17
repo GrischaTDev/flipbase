@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chromium, type Page } from 'playwright';
 import { submitVintedListing } from '../../src/vinted-browser-listing-submit.ts';
+import type { VintedListingSaveDiagnostic } from '../../src/vinted-browser-listing-save.ts';
 import { createVintedListingFormFixture } from '../fixtures/vinted-listing-form.ts';
 import { listingClaimFixture } from '../fixtures/marketplace-listing-claim.ts';
 import { vintedBrowserActions } from '../../src/vinted-browser-actions.ts';
@@ -9,6 +10,62 @@ import { isolatedBrowserActions } from '../../src/isolated-browser-actions.ts';
 import { BrowserSessionCommands } from '../../src/browser-session-commands.ts';
 import { VintedListingReadError } from '../../src/vinted-listing-read-error.ts';
 import { collectVintedListingFormValues } from '../../src/vinted-listing-contracts.ts';
+
+const sweaterImages = [1, 2, 3].map((n) => ({
+  ...listingClaimFixture.snapshot.images[0]!,
+  id: String(n),
+  fileName: 'pullover.webp',
+  mimeType: 'image/webp' as const,
+  storagePath:
+    '20000000-0000-4000-8000-000000000001/12/20000000-0000-4000-8000-' +
+    String(n).padStart(12, '0') +
+    '.webp',
+}));
+
+const sweaterSnapshot = {
+  ...listingClaimFixture.snapshot,
+  content: {
+    ...listingClaimFixture.snapshot.content,
+    title: 'Nike Wollpullover',
+    description: 'Beiger Wollpullover in Größe S.',
+    categoryId: 1813,
+    categoryLabel: 'Pullover mit Rundhalsausschnitt',
+    brandId: 53,
+    brandLabel: 'Nike',
+    sizeId: 207,
+    sizeLabel: 'S',
+    priceCents: 2999,
+    colorIds: [4],
+    colorLabels: ['Beige'],
+    materialIds: [46],
+    materialLabels: ['Wolle'],
+  },
+  relistExternalId: '98765',
+  images: sweaterImages,
+  photoOptions: {
+    resize: null,
+    crops: {},
+    backgroundReplacements: Object.fromEntries(
+      sweaterImages.map((image) => [
+        image.id,
+        '20000000-0000-4000-8000-' + image.id.padStart(12, '0'),
+      ]),
+    ),
+  },
+};
+
+async function sweaterPhotoLoader(page: Page) {
+  const png = await page.evaluate(
+    () => document.createElement('canvas').toDataURL('image/png').split(',')[1]!,
+  );
+  return async (id: string) => ({
+    id,
+    fileName: 'pullover.webp',
+    mimeType: 'image/webp' as const,
+    bytes: new Uint8Array(123),
+    backgroundReplacementBytes: Buffer.from(png, 'base64'),
+  });
+}
 
 test('Relisten veröffentlicht erst nach bestätigter Löschung; fremde und unklare Quellen stoppen', async () => {
   const browser = await chromium.launch();
@@ -29,7 +86,7 @@ test('Relisten veröffentlicht erst nach bestätigter Löschung; fremde und unkl
       const page = await context.newPage();
       const form = await createVintedListingFormFixture(
         { route: context.route.bind(context), goto: page.goto.bind(page) },
-        { publishing: true },
+        { publishing: true, measuredSweater: mode === 'staged' },
       );
       if (mode === 'delayed_confirmation')
         await context.route('**/items/456/edit', (route) => route.abort());
@@ -61,7 +118,11 @@ test('Relisten veröffentlicht erst nach bestätigter Löschung; fremde und unkl
       });
       await context.route('**/fixture/delete/98765', async (route) => {
         assert.equal(form.saves(), 0, 'Kein neues Inserat vor der Löschung');
-        assert.equal(form.uploads(), 1, 'Das vollständige Foto wurde vor der Löschung vorbereitet');
+        assert.equal(
+          form.uploads(),
+          mode === 'staged' ? 3 : 1,
+          'Alle Fotos wurden vor der Löschung vorbereitet',
+        );
         deletes++;
         removed =
           mode === 'delayed_confirmation' ||
@@ -97,7 +158,7 @@ test('Relisten veröffentlicht erst nach bestätigter Löschung; fremde und unkl
         '123',
         'publish',
         {
-          ...listingClaimFixture.snapshot,
+          ...(mode === 'staged' ? sweaterSnapshot : listingClaimFixture.snapshot),
           relistExternalId: '98765',
           ...(mode === 'staged'
             ? { relistStage: 'delete' as const }
@@ -107,12 +168,14 @@ test('Relisten veröffentlicht erst nach bestätigter Löschung; fremde und unkl
         },
         async () => undefined,
         async () => undefined,
-        async (id) => ({
-          id,
-          fileName: 'jacke.jpg',
-          mimeType: 'image/jpeg',
-          bytes: new Uint8Array(123),
-        }),
+        mode === 'staged'
+          ? await sweaterPhotoLoader(page)
+          : async (id) => ({
+              id,
+              fileName: 'jacke.jpg',
+              mimeType: 'image/jpeg',
+              bytes: new Uint8Array(123),
+            }),
         [5],
         { saveTimeoutMs: 500 },
       );
@@ -156,6 +219,144 @@ test('Relisten veröffentlicht erst nach bestätigter Löschung; fremde und unkl
   }
 });
 
+test('Bestätigt den Nike-Wollpullover mit drei Fotos und den aktuellen Maßfeldern', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const form = await createVintedListingFormFixture(page, {
+      publishing: true,
+      measuredSweater: true,
+    });
+    await page.goto('about:blank');
+    const result = await submitVintedListing(
+      page,
+      '123',
+      'publish',
+      { ...sweaterSnapshot, relistStage: 'publish' },
+      async () => undefined,
+      async () => undefined,
+      await sweaterPhotoLoader(page),
+      [5],
+      { saveTimeoutMs: 500 },
+    );
+    assert.equal(result.outcome, 'confirmed', JSON.stringify(result));
+    if (result.outcome === 'confirmed') {
+      assert.equal(result.externalId, '456');
+      assert.equal(result.externalAccountId, '123');
+      assert.equal(result.providerState, 'active');
+    }
+    assert.equal(form.saves(), 1);
+    assert.equal(form.uploads(), 3);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Bestätigt eingetragene Pullovermaße nur bei Übereinstimmung im gespeicherten Inserat', async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const changed of [false, true]) {
+      const page = await browser.newPage();
+      const form = await createVintedListingFormFixture(page, {
+        publishing: true,
+        measuredSweater: true,
+      });
+      if (changed) {
+        await page.addInitScript(() =>
+          document.addEventListener('DOMContentLoaded', () => {
+            if (location.pathname === '/items/456/edit')
+              document.querySelector<HTMLInputElement>('[name="measurement_length"]')!.value = '60';
+          }),
+        );
+      }
+      await page.goto('about:blank');
+      const result = await submitVintedListing(
+        page,
+        '123',
+        'publish',
+        {
+          ...sweaterSnapshot,
+          content: {
+            ...sweaterSnapshot.content,
+            attributes: { text_shoulder_width: '46', text_height: '65' },
+          },
+          relistStage: 'publish',
+        },
+        async () => undefined,
+        async () => undefined,
+        await sweaterPhotoLoader(page),
+        [5],
+        { saveTimeoutMs: 500 },
+      );
+      assert.equal(
+        result.outcome,
+        changed ? 'outcome_unknown' : 'confirmed',
+        JSON.stringify(result),
+      );
+      if (result.outcome === 'outcome_unknown')
+        assert.equal(result.errorCode, 'provider_unconfirmed_saved_measurements');
+      assert.equal(form.saves(), 1);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('bestätigt eine ISBN erst bei Übereinstimmung im gespeicherten Formular', async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const persisted of ['', '9781234567897']) {
+      const page = await browser.newPage();
+      const form = await createVintedListingFormFixture(page, {
+        publishing: true,
+        measuredSweater: true,
+      });
+      await page.addInitScript((isbn) => {
+        document.addEventListener('DOMContentLoaded', () => {
+          const root = document.querySelector('#content');
+          if (!root || !['/items/new', '/items/456/edit'].includes(location.pathname)) return;
+          const field =
+            document.querySelector<HTMLInputElement>('#isbn') ?? document.createElement('input');
+          field.id = 'isbn';
+          if (location.pathname === '/items/456/edit') field.value = isbn;
+          if (!field.isConnected) root.append(field);
+        });
+      }, persisted);
+      await page.goto('about:blank');
+      const result = await submitVintedListing(
+        page,
+        '123',
+        'publish',
+        {
+          ...sweaterSnapshot,
+          content: {
+            ...sweaterSnapshot.content,
+            attributes: {
+              text_shoulder_width: '46',
+              text_height: '65',
+              text_isbn: '9781234567897',
+            },
+          },
+          relistStage: 'publish',
+        },
+        async () => undefined,
+        async () => undefined,
+        await sweaterPhotoLoader(page),
+        [5],
+        { saveTimeoutMs: 500 },
+      );
+      assert.equal(
+        result.outcome,
+        persisted ? 'confirmed' : 'outcome_unknown',
+        JSON.stringify(result),
+      );
+      assert.equal(form.saves(), 1);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test('confirms the created item when Vinted redirects the successful publication to the owner profile', async () => {
   const browser = await chromium.launch({ headless: true });
   try {
@@ -166,6 +367,7 @@ test('confirms the created item when Vinted redirects the successful publication
         saveResponse: { item: { id }, url: '/member/123' },
       });
       await page.goto('about:blank');
+      const diagnostics: VintedListingSaveDiagnostic[] = [];
       let begins = 0;
       const result = await submitVintedListing(
         page,
@@ -183,7 +385,10 @@ test('confirms the created item when Vinted redirects the successful publication
           bytes: new Uint8Array(123),
         }),
         [5],
-        { saveTimeoutMs: 400 },
+        {
+          saveTimeoutMs: 400,
+          onSaveUnconfirmed: (diagnostic) => diagnostics.push(diagnostic),
+        },
       );
       assert.equal(result.outcome, 'confirmed', JSON.stringify(result));
       if (result.outcome === 'confirmed') {
@@ -191,6 +396,8 @@ test('confirms the created item when Vinted redirects the successful publication
         assert.equal(result.externalAccountId, '123');
         assert.equal(result.providerState, 'active');
       }
+      // Ein bestätigtes Neuinserat erzeugt keine Diagnose.
+      assert.deepEqual(diagnostics, []);
       assert.equal(begins, 1);
       assert.equal(form.uploads(), 1);
       assert.equal(form.saves(), 1);
@@ -201,22 +408,311 @@ test('confirms the created item when Vinted redirects the successful publication
   }
 });
 
+test('Ein veröffentlichter Relist mit verlorener Antwort liefert nur die Belege der frischen Uploads', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const uploadedPhotoFolders = Array.from({ length: 12 }, (_, index) =>
+      String(index + 1).padStart(33, 'a'),
+    );
+    const form = await createVintedListingFormFixture(page, {
+      publishing: true,
+      lostSaveResponse: true,
+      uploadedPhotoFolders,
+    });
+    const first = listingClaimFixture.snapshot.images[0]!;
+    const images = uploadedPhotoFolders.map((_, index) => ({
+      ...first,
+      id: String(BigInt(first.id) + BigInt(index)),
+      storagePath: first.storagePath.replace(
+        /[^/]+$/,
+        '20000000-0000-4000-8000-' + String(index + 10).padStart(12, '0') + '.jpg',
+      ),
+    }));
+    await page.goto('about:blank');
+    const result = await submitVintedListing(
+      page,
+      '123',
+      'publish',
+      {
+        ...listingClaimFixture.snapshot,
+        images,
+        relistExternalId: '98765',
+        relistStage: 'publish',
+      },
+      async () => undefined,
+      async () => undefined,
+      async (id) => ({
+        id,
+        fileName: first.fileName,
+        mimeType: first.mimeType,
+        bytes: new Uint8Array(first.byteSize),
+      }),
+      [5],
+      { saveTimeoutMs: 400 },
+    );
+    assert.deepEqual(result, {
+      outcome: 'outcome_unknown',
+      errorCode: 'provider_unconfirmed_save_response',
+      externalAccountId: '123',
+      uploadedPhotoFolders,
+    });
+    assert.equal(form.saves(), 1);
+    assert.equal(form.uploads(), images.length);
+    assert.equal(form.writes(), images.length + 1);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Auftrag 97 übernimmt nur die frische Formularquittung mit passendem Konto und allen drei Pulloverfotos', async () => {
+  const browser = await chromium.launch();
+  try {
+    const folders = ['a', 'b', 'c'].map((letter) => letter.repeat(33));
+    for (const [mode, url, changeSavedPhoto, status, confirmed] of [
+      ['fresh', '/member/123?promo_shown=true', false, 200, true],
+      ['stale', '/member/123', false, 200, false],
+      ['missing_session', '/member/123', false, 200, false],
+      ['ambiguous', '/member/123', false, 200, false],
+      ['fresh', '/member/124', false, 200, false],
+      ['fresh', '/member/123?another=true', false, 200, false],
+      ['fresh', '/member/123', true, 200, false],
+      ['fresh', '/member/123', false, 422, false],
+    ] as const) {
+      const page = await browser.newPage();
+      const form = await createVintedListingFormFixture(page, {
+        publishing: true,
+        measuredSweater: true,
+        uploadedPhotoFolders: folders,
+        formReceipt: mode,
+        saveContentType: 'text/plain',
+        saveResponse: { item: { id: 456 }, url },
+        changeSavedPhoto,
+        saveStatus: status,
+      });
+      await page.goto('about:blank');
+      const result = await submitVintedListing(
+        page,
+        '123',
+        'publish',
+        { ...sweaterSnapshot, relistStage: 'publish' },
+        async () => undefined,
+        async () => undefined,
+        await sweaterPhotoLoader(page),
+        [5],
+        { saveTimeoutMs: 1200 },
+      );
+      assert.equal(
+        result.outcome,
+        confirmed ? 'confirmed' : 'outcome_unknown',
+        JSON.stringify({ mode, url, changeSavedPhoto, result }),
+      );
+      if (result.outcome === 'confirmed') {
+        assert.equal(result.externalId, '456');
+        assert.equal(result.externalAccountId, '123');
+        assert.equal(result.providerState, 'active');
+      } else {
+        assert.deepEqual(result, {
+          outcome: 'outcome_unknown',
+          errorCode: 'provider_unconfirmed_save_response',
+          ...(status === 422 ? {} : { uploadedPhotoFolders: folders, externalAccountId: '123' }),
+        });
+      }
+      assert.equal(form.saves(), 1);
+      assert.equal(form.uploads(), 3);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Neues Inserat bestätigt direkt über frische Formularquittung oder Artikeladresse ohne Umweg', async () => {
+  const browser = await chromium.launch();
+  try {
+    const {
+      relistExternalId: _relistExternalId,
+      relistStage: _relistStage,
+      ...newSweaterSnapshot
+    } = sweaterSnapshot;
+    const folders = ['a', 'b', 'c'].map((letter) => letter.repeat(33));
+    for (const [mode, url, changeSavedPhoto, confirmed] of [
+      ['fresh', '/member/123?promo_shown=true', false, true],
+      ['fresh', '/items/456-pullover', false, true],
+      ['stale', '/member/123', false, false],
+      ['fresh', '/member/123', true, false],
+    ] as const) {
+      const page = await browser.newPage();
+      const form = await createVintedListingFormFixture(page, {
+        publishing: true,
+        measuredSweater: true,
+        uploadedPhotoFolders: folders,
+        formReceipt: mode,
+        saveContentType: 'text/plain',
+        saveResponse: { item: { id: 456 }, url },
+        changeSavedPhoto,
+        saveStatus: 200,
+      });
+      await page.goto('about:blank');
+      const result = await submitVintedListing(
+        page,
+        '123',
+        'publish',
+        newSweaterSnapshot,
+        async () => undefined,
+        async () => undefined,
+        await sweaterPhotoLoader(page),
+        [5],
+        { saveTimeoutMs: 1200 },
+      );
+      assert.equal(
+        result.outcome,
+        confirmed ? 'confirmed' : 'outcome_unknown',
+        JSON.stringify({ mode, url, changeSavedPhoto, result }),
+      );
+      if (result.outcome === 'confirmed') {
+        assert.equal(result.externalId, '456');
+        assert.equal(result.externalAccountId, '123');
+        assert.equal(result.providerState, 'active');
+      } else {
+        assert.deepEqual(result, {
+          outcome: 'outcome_unknown',
+          errorCode: 'provider_unconfirmed_save_response',
+          uploadedPhotoFolders: folders,
+          externalAccountId: '123',
+        });
+      }
+      assert.equal(form.saves(), 1);
+      assert.equal(form.uploads(), 3);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Neues Inserat merkt sich Fotos nach fehlender, nicht nach abgelehnter Speicherantwort', async () => {
+  const browser = await chromium.launch();
+  try {
+    const folders = ['a'.repeat(33)];
+    for (const status of [200, 422]) {
+      const page = await browser.newPage();
+      const form = await createVintedListingFormFixture(page, {
+        publishing: true,
+        uploadedPhotoFolders: folders,
+        lostSaveResponse: status === 200,
+        saveStatus: status,
+      });
+      await page.goto('about:blank');
+      const result = await submitVintedListing(
+        page,
+        '123',
+        'publish',
+        listingClaimFixture.snapshot,
+        async () => undefined,
+        async () => undefined,
+        async (id) => ({
+          id,
+          fileName: 'jacke.jpg',
+          mimeType: 'image/jpeg',
+          bytes: new Uint8Array(123),
+        }),
+        [5],
+        { saveTimeoutMs: 1200 },
+      );
+      assert.deepEqual(result, {
+        outcome: 'outcome_unknown',
+        errorCode: 'provider_unconfirmed_save_response',
+        ...(status === 422 ? {} : { uploadedPhotoFolders: folders, externalAccountId: '123' }),
+      });
+      assert.equal(form.saves(), 1);
+      assert.equal(form.uploads(), 1);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Eine ausdrücklich abgelehnte Relist-Veröffentlichung liefert keinen Fotobeleg', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const form = await createVintedListingFormFixture(page, {
+      publishing: true,
+      saveStatus: 422,
+      uploadedPhotoFolders: ['a'.repeat(33)],
+    });
+    await page.goto('about:blank');
+    const result = await submitVintedListing(
+      page,
+      '123',
+      'publish',
+      { ...listingClaimFixture.snapshot, relistExternalId: '98765', relistStage: 'publish' },
+      async () => undefined,
+      async () => undefined,
+      async (id) => ({
+        id,
+        fileName: 'jacke.jpg',
+        mimeType: 'image/jpeg',
+        bytes: new Uint8Array(123),
+      }),
+      [5],
+      { saveTimeoutMs: 400 },
+    );
+    assert.deepEqual(result, {
+      outcome: 'outcome_unknown',
+      errorCode: 'provider_unconfirmed_save_response',
+    });
+    assert.equal(form.saves(), 1);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('a missing or invalid creation response and a foreign landing never confirm or repeat a publication', async () => {
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const [options, code] of [
-      [{ lostSaveResponse: true }, 'save_response'],
-      [{ saveResponse: { url: '/member/123' } }, 'save_response'],
-      [{ saveResponse: { item: { id: '0456' }, url: '/member/123' } }, 'save_response'],
-      [{ saveResponse: { item: { id: 456.5 }, url: '/member/123' } }, 'save_response'],
-      [{ saveStatus: 422 }, 'save_response'],
-      [{ saveContentType: 'text/html' }, 'save_response'],
-      [{ saveRedirect: 'foreign_profile' }, 'save_navigation'],
-      [{ saveRedirect: 'other_item' }, 'saved_url'],
+    // Die Diagnose nennt nur feste Kategorien: Antwortart, HTTP-Status und Zielseitenart.
+    for (const [options, code, response, status, destinations] of [
+      [{ lostSaveResponse: true }, 'save_response', 'failed', null, ['other']],
+      [
+        { saveResponse: { url: '/member/123' } },
+        'save_response',
+        'no_item_id',
+        200,
+        ['other', 'profile'],
+      ],
+      [
+        { saveResponse: { item: { id: '0456' }, url: '/member/123' } },
+        'save_response',
+        'no_item_id',
+        200,
+        ['other', 'profile'],
+      ],
+      [
+        { saveResponse: { item: { id: 456.5 }, url: '/member/123' } },
+        'save_response',
+        'no_item_id',
+        200,
+        ['other', 'profile'],
+      ],
+      [{ saveStatus: 422, noSaveNavigation: true }, 'save_response', 'rejected', 422, ['other']],
+      [{ saveContentType: 'text/html' }, 'save_response', 'no_item_id', 200, ['other', 'item']],
+      [{ saveRedirect: 'foreign_profile' }, 'save_navigation', 'item_id', 200, ['other']],
+      [{ saveRedirect: 'other_item' }, 'saved_url', 'item_id', 200, ['item']],
     ] as const) {
       const page = await browser.newPage();
       const form = await createVintedListingFormFixture(page, { publishing: true, ...options });
       await page.goto('about:blank');
+      if (status === 422)
+        await page.addInitScript(() => {
+          document.addEventListener('click', (event) => {
+            if (
+              event.target instanceof Element &&
+              event.target.matches('[data-testid="upload-form-save-button"]')
+            )
+              document.querySelector('#color')?.setAttribute('aria-invalid', 'true');
+          });
+        });
+      const diagnostics: VintedListingSaveDiagnostic[] = [];
       let begins = 0;
       const result = await submitVintedListing(
         page,
@@ -234,7 +730,10 @@ test('a missing or invalid creation response and a foreign landing never confirm
           bytes: new Uint8Array(123),
         }),
         [5],
-        { saveTimeoutMs: 400 },
+        {
+          saveTimeoutMs: 400,
+          onSaveUnconfirmed: (diagnostic) => diagnostics.push(diagnostic),
+        },
       );
       assert.deepEqual(
         result,
@@ -247,6 +746,29 @@ test('a missing or invalid creation response and a foreign landing never confirm
         },
         JSON.stringify(options),
       );
+      assert.equal(diagnostics.length, 1, JSON.stringify(options));
+      const { invalidFields, destination, ...diagnostic } = diagnostics[0]!;
+      assert.deepEqual(
+        diagnostic,
+        {
+          step: status === 422 ? 'invalid_color' : code,
+          relist: false,
+          clicked: true,
+          response,
+          status,
+        },
+        JSON.stringify(options),
+      );
+      // Die Momentaufnahme kann vor oder nach dem echten Fixture-Seitenwechsel liegen.
+      assert.ok(
+        destinations.some((expected) => expected === destination),
+        JSON.stringify(options),
+      );
+      if (status === 422) assert.equal(invalidFields, 1, JSON.stringify(options));
+      else if ('lostSaveResponse' in options)
+        assert.equal(invalidFields, 0, JSON.stringify(options));
+      // Ein wechselndes Dokument kann die Feldmessung verhindern; null ist keine gemessene Null.
+      else assert.ok(invalidFields === 0 || invalidFields === null, JSON.stringify(options));
       assert.equal(begins, 1);
       assert.equal(form.uploads(), 1);
       assert.equal(form.saves(), 1);
@@ -655,10 +1177,13 @@ for (const photoCount of [10, 13])
       assert.equal(begins, 1);
       assert.equal(form.uploads(), photoCount);
       assert.equal(form.saves(), 1);
-      assert.deepEqual(
-        form.uploadedFileNames(),
-        images.map((image) => image.fileName),
-      );
+      const uploadedNames = form.uploadedFileNames();
+      assert.equal(uploadedNames.length, photoCount);
+      assert.equal(new Set(uploadedNames).size, photoCount);
+      for (const name of uploadedNames) {
+        assert.match(name, /^\d{16}\.jpg$/);
+        assert.ok(!images.some((image) => image.fileName === name));
+      }
       assert.equal(lookupsAtUpload.length, photoCount);
       for (let index = 1; index < lookupsAtUpload.length; index++) {
         const current = lookupsAtUpload[index],
@@ -787,7 +1312,10 @@ test('revoked authority after uploading prevents save and the native AI option i
         [5],
       );
       if (revoke) {
-        await assert.rejects(operation, /Freigabe entzogen/);
+        await assert.rejects(
+          operation,
+          (error: unknown) => error instanceof VintedListingReadError && error.step === 'authorize',
+        );
         assert.equal(f.saves(), 0);
       } else assert.equal((await operation).outcome, 'confirmed');
       assert.equal(f.uploads(), 1);
@@ -888,7 +1416,7 @@ test('preflight failures preserve a fixed step through isolated transport withou
         },
         [5],
       ),
-      (error: unknown) => error instanceof VintedListingReadError && error.step === 'values',
+      (error: unknown) => error instanceof VintedListingReadError && error.step === 'verify_size',
     );
     assert.equal(begins, 0);
     assert.equal(form.uploads(), 0);
@@ -956,6 +1484,8 @@ test('defers package choices until photos exist and never saves without the comp
         );
       } catch (error) {
         if (mode !== 'missing' && mode !== 'disabled') throw error;
+        if (mode === 'missing')
+          assert.ok(error instanceof VintedListingReadError && error.step === 'package');
       }
       assert.equal(
         begins,
@@ -1120,6 +1650,70 @@ test('confirms the captured new listing directly when the saved editor is unavai
       assert.equal(context.pages().length, 0, 'Beide reservierten Prüfseiten werden geschlossen');
       await context.close();
     }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('clears a color auto-selected by Vinted after photo upload when draft leaves colors empty', async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const form = await createVintedListingFormFixture(
+      { route: context.route.bind(context), goto: page.goto.bind(page) },
+      { publishing: true },
+    );
+    const colorlessSnapshot = {
+      ...listingClaimFixture.snapshot,
+      content: {
+        ...listingClaimFixture.snapshot.content,
+        colorIds: [],
+        colorLabels: [],
+      },
+    };
+    let injectedAutoColor = false;
+    page.on('response', async (response) => {
+      if (
+        injectedAutoColor ||
+        response.request().method() !== 'POST' ||
+        !response.url().includes('photo')
+      )
+        return;
+      injectedAutoColor = true;
+      // Simuliert Vinteds automatische Farberkennung unmittelbar nach dem Fotoupload.
+      await page.evaluate(() => {
+        const input = document.querySelector<HTMLInputElement>(
+          '#color,[data-testid="color-select-dropdown-input"]',
+        );
+        if (!input) return;
+        input.click();
+        const black = document.querySelector<HTMLElement>('[role="checkbox"]#color-1');
+        if (black && black.getAttribute('aria-checked') !== 'true') black.click();
+        input.click();
+      });
+    });
+    await page.goto('about:blank');
+    const result = await submitVintedListing(
+      page,
+      '123',
+      'publish',
+      colorlessSnapshot,
+      async () => undefined,
+      async () => undefined,
+      async (id) => ({
+        id,
+        fileName: 'jacke.jpg',
+        mimeType: 'image/jpeg',
+        bytes: new Uint8Array(123),
+      }),
+      [5],
+      { saveTimeoutMs: 1000 },
+    );
+    assert.equal(result.outcome, 'confirmed', JSON.stringify(result));
+    assert.equal(injectedAutoColor, true);
+    assert.equal(form.saves(), 1);
+    await context.close();
   } finally {
     await browser.close();
   }

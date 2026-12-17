@@ -10,36 +10,35 @@ interface PreferenceRequestContext {
 }
 export interface AppDisplayPreferences {
   readonly actionOverviewEnabled: boolean;
-  readonly workspaceSwitcherEnabled: boolean;
 }
 const defaultPreferences: AppDisplayPreferences = {
   actionOverviewEnabled: false,
-  workspaceSwitcherEnabled: true,
 };
 
 @Injectable({ providedIn: 'root' })
 export class AppDisplayPreferencesService {
   private readonly auth = inject(AuthService);
   private readonly preferencesState = signal(defaultPreferences);
+  private readonly pendingOverview = signal<boolean | null>(null);
   private readonly savingState = signal(false);
   private readonly errorState = signal<string | null>(null);
   private readonly contextUserId = signal<string | null>(null);
   private generation = 0;
   private editRevision = 0;
   private observedPreferences = defaultPreferences;
-  private fieldRevisions = { actionOverviewEnabled: 0, workspaceSwitcherEnabled: 0 };
   private controller = new AbortController();
   private queuedPreferences: Partial<AppDisplayPreferences> | null = null;
   private writing = false;
 
-  private readonly currentPreferences = computed(() =>
+  readonly savedActionOverviewEnabled = computed(() =>
     this.auth.currentUser()?.id === this.contextUserId()
-      ? this.preferencesState()
-      : defaultPreferences,
+      ? this.preferencesState().actionOverviewEnabled
+      : defaultPreferences.actionOverviewEnabled,
   );
-  readonly actionOverviewEnabled = computed(() => this.currentPreferences().actionOverviewEnabled);
-  readonly workspaceSwitcherEnabled = computed(
-    () => this.currentPreferences().workspaceSwitcherEnabled,
+  readonly actionOverviewEnabled = computed(() =>
+    this.auth.currentUser()?.id === this.contextUserId()
+      ? (this.pendingOverview() ?? this.savedActionOverviewEnabled())
+      : defaultPreferences.actionOverviewEnabled,
   );
   readonly saving: Signal<boolean> = computed(
     () => this.auth.currentUser()?.id === this.contextUserId() && this.savingState(),
@@ -56,20 +55,12 @@ export class AppDisplayPreferencesService {
   }
 
   save(preferences: Partial<AppDisplayPreferences>): void {
-    if (
-      preferences.actionOverviewEnabled === undefined &&
-      preferences.workspaceSwitcherEnabled === undefined
-    )
-      return;
+    if (preferences.actionOverviewEnabled === undefined) return;
     this.synchronizeContext();
     if (!this.auth.currentUser()) return;
-    this.preferencesState.update((current) => ({ ...current, ...preferences }));
+    this.pendingOverview.set(preferences.actionOverviewEnabled);
     this.errorState.set(null);
     this.editRevision += 1;
-    if (preferences.actionOverviewEnabled !== undefined)
-      this.fieldRevisions.actionOverviewEnabled = this.editRevision;
-    if (preferences.workspaceSwitcherEnabled !== undefined)
-      this.fieldRevisions.workspaceSwitcherEnabled = this.editRevision;
     if (!this.captureContext()) {
       this.errorState.set(this.errorMessage(new Error('Deine Sitzung ist nicht mehr aktuell.')));
       return;
@@ -83,10 +74,7 @@ export class AppDisplayPreferencesService {
     const user = this.auth.currentUser();
     const preferences = this.readPreferences(user?.user_metadata);
     if ((user?.id ?? null) === this.contextUserId()) {
-      if (
-        preferences.actionOverviewEnabled !== this.observedPreferences.actionOverviewEnabled ||
-        preferences.workspaceSwitcherEnabled !== this.observedPreferences.workspaceSwitcherEnabled
-      ) {
+      if (preferences.actionOverviewEnabled !== this.observedPreferences.actionOverviewEnabled) {
         this.observedPreferences = preferences;
         if (!this.savingState() && !this.errorState()) this.preferencesState.set(preferences);
       }
@@ -97,7 +85,7 @@ export class AppDisplayPreferencesService {
     this.contextUserId.set(user?.id ?? null);
     this.generation += 1;
     this.editRevision = 0;
-    this.fieldRevisions = { actionOverviewEnabled: 0, workspaceSwitcherEnabled: 0 };
+    this.pendingOverview.set(null);
     this.queuedPreferences = null;
     this.observedPreferences = preferences;
     this.preferencesState.set(preferences);
@@ -128,8 +116,8 @@ export class AppDisplayPreferencesService {
   private async refresh(context: PreferenceRequestContext, revision: number): Promise<void> {
     try {
       const user = await this.requestUser(context, 'GET');
-      if (!this.isCurrentUser(context)) return;
-      this.adoptPreferences(user, revision);
+      if (!this.isCurrentUser(context) || revision !== this.editRevision) return;
+      this.preferencesState.set(this.readPreferences(user['user_metadata']));
     } catch {
       // Vorhandene Sitzungsmetadaten bleiben bei fehlender Verbindung nutzbar.
     }
@@ -154,14 +142,13 @@ export class AppDisplayPreferencesService {
           const user = await this.requestUser(context, 'PUT', preferences);
           const confirmed = this.readPreferences(user['user_metadata']);
           if (
-            (preferences.actionOverviewEnabled !== undefined &&
-              confirmed.actionOverviewEnabled !== preferences.actionOverviewEnabled) ||
-            (preferences.workspaceSwitcherEnabled !== undefined &&
-              confirmed.workspaceSwitcherEnabled !== preferences.workspaceSwitcherEnabled)
+            preferences.actionOverviewEnabled !== undefined &&
+            confirmed.actionOverviewEnabled !== preferences.actionOverviewEnabled
           )
             throw new Error('Die Einstellung wurde nicht bestätigt.');
           if (this.isCurrentUser(context)) {
-            this.adoptPreferences(user, revision);
+            this.preferencesState.set(confirmed);
+            if (revision === this.editRevision) this.pendingOverview.set(null);
             this.errorState.set(null);
           }
         } catch (error: unknown) {
@@ -196,9 +183,6 @@ export class AppDisplayPreferencesService {
                 ...(preferences?.actionOverviewEnabled !== undefined
                   ? { flipbase_action_overview: preferences.actionOverviewEnabled }
                   : {}),
-                ...(preferences?.workspaceSwitcherEnabled !== undefined
-                  ? { flipbase_workspace_switcher: preferences.workspaceSwitcherEnabled }
-                  : {}),
               },
             }),
           }
@@ -221,22 +205,7 @@ export class AppDisplayPreferencesService {
     return {
       actionOverviewEnabled:
         this.isRecord(metadata) && metadata['flipbase_action_overview'] === true,
-      workspaceSwitcherEnabled:
-        !this.isRecord(metadata) || metadata['flipbase_workspace_switcher'] !== false,
     };
-  }
-  private adoptPreferences(user: Record<string, unknown>, revision: number): void {
-    const preferences = this.readPreferences(user['user_metadata']);
-    this.preferencesState.update((current) => ({
-      actionOverviewEnabled:
-        this.fieldRevisions.actionOverviewEnabled <= revision
-          ? preferences.actionOverviewEnabled
-          : current.actionOverviewEnabled,
-      workspaceSwitcherEnabled:
-        this.fieldRevisions.workspaceSwitcherEnabled <= revision
-          ? preferences.workspaceSwitcherEnabled
-          : current.workspaceSwitcherEnabled,
-    }));
   }
   private isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);

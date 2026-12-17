@@ -15,6 +15,364 @@ import {
 } from '../src/vinted-account-import.ts';
 import { VintedInteractionRequiredError } from '../src/vinted-browser-reader.ts';
 import { listingCurrentContentFixture } from './fixtures/vinted-listing-current-content.ts';
+import type { VintedLoginDiagnosticEvent } from '../src/vinted-browser-login.ts';
+import {
+  parseVintedLoginDiagnostic,
+  parseVintedLoginDiagnosticContext,
+  vintedLoginDiagnosticLimit,
+} from '../src/vinted-login-diagnostics.ts';
+
+const loginContext = { attemptId: '00000000-0000-0000-0000-000000000001', elapsedMs: 125 };
+const loginCredentials = { username: 'test-member', password: 'test-password' };
+const submittedLoginDiagnostic: VintedLoginDiagnosticEvent = {
+  event: 'marketplace_login_diagnostic',
+  attemptId: loginContext.attemptId,
+  elapsedMs: 130,
+  phase: 'submit_started',
+  submissionAttempts: 1,
+  submissionStarted: true,
+  responseConfirmed: false,
+  challengeDetected: false,
+  outcome: 'unknown',
+  abortKind: 'none',
+};
+
+test(
+  'isolated login relays submission before completion and keeps the attempt for challenge and 2FA',
+  { timeout: 5000 },
+  async () => {
+    for (const outcome of ['interaction_required', 'verification_required'] as const) {
+      let release!: () => void;
+      const submissionObserved = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const diagnostics: VintedLoginDiagnosticEvent[] = [];
+      const runtime = new BrowserSessionCommands({
+        version: () => 'fixture',
+        login: async (credentials, authorize, context, onDiagnostic) => {
+          assert.deepEqual(credentials, loginCredentials);
+          assert.deepEqual(context, loginContext);
+          await authorize();
+          onDiagnostic?.(submittedLoginDiagnostic);
+          await submissionObserved;
+          onDiagnostic?.({
+            ...submittedLoginDiagnostic,
+            elapsedMs: 140,
+            phase: 'post_submit',
+            responseConfirmed: true,
+            challengeDetected: outcome === 'interaction_required',
+            outcome,
+            abortKind: outcome === 'interaction_required' ? 'interaction_required' : 'none',
+          });
+          return outcome;
+        },
+      });
+      const browser = isolatedBrowserActions({
+        request: async (input) =>
+          JSON.parse(JSON.stringify(await runtime.request(JSON.parse(JSON.stringify(input))))),
+      });
+      try {
+        assert.equal(
+          await browser.login!(
+            loginCredentials,
+            async () => undefined,
+            loginContext,
+            (event) => {
+              diagnostics.push(event);
+              if (event.phase === 'submit_started') release();
+            },
+          ),
+          outcome,
+        );
+      } finally {
+        release();
+      }
+      assert.deepEqual(
+        diagnostics.map((event) => event.phase),
+        ['submit_started', 'post_submit'],
+      );
+      assert.ok(
+        diagnostics.every(
+          (event) =>
+            event.attemptId === loginContext.attemptId &&
+            event.submissionStarted &&
+            event.submissionAttempts === 1,
+        ),
+      );
+    }
+  },
+);
+
+test('isolated login relays submission before revoked authority or a command error', async () => {
+  for (const failure of ['authority', 'command'] as const) {
+    let authorizations = 0;
+    const diagnostics: VintedLoginDiagnosticEvent[] = [];
+    const browser = isolatedBrowserActions({
+      request: async (input) =>
+        input.action === 'start'
+          ? { id: '00000000-0000-0000-0000-000000000002' }
+          : input.action === 'poll'
+            ? {
+                ...(failure === 'authority'
+                  ? { kind: 'result', value: 'interaction_required' }
+                  : { kind: 'error', code: 'failed' }),
+                loginDiagnostics: [submittedLoginDiagnostic],
+              }
+            : {},
+    });
+    await assert.rejects(
+      browser.login!(
+        loginCredentials,
+        async () => {
+          authorizations++;
+          if (failure === 'authority' && authorizations > 1) throw new Error('revoked');
+        },
+        loginContext,
+        (event) => {
+          diagnostics.push(event);
+        },
+      ),
+    );
+    assert.deepEqual(diagnostics, [submittedLoginDiagnostic]);
+  }
+});
+
+test('login diagnostics reject private, malformed and mismatched fields without changing the result', async () => {
+  const invalid = [
+    { event: 'password' },
+    { attemptId: 'private-member-name' },
+    { elapsedMs: -1 },
+    { elapsedMs: Number.NaN },
+    { elapsedMs: Number.MAX_SAFE_INTEGER + 1 },
+    { phase: 'private-password' },
+    { submissionAttempts: 2 },
+    { submissionStarted: false },
+    { responseConfirmed: 'true' },
+    { challengeDetected: 'false' },
+    { outcome: 'private-password' },
+    { abortKind: 'private-password' },
+    { password: 'private-password' },
+  ].map((fields) => ({ ...submittedLoginDiagnostic, ...fields }));
+  for (const event of invalid) assert.equal(parseVintedLoginDiagnostic(event), undefined);
+  for (const context of [
+    null,
+    [],
+    { ...loginContext, elapsedMs: -1 },
+    { ...loginContext, attemptId: 'member' },
+    { ...loginContext, password: 'private' },
+  ])
+    assert.equal(parseVintedLoginDiagnosticContext(context), undefined);
+  const diagnostics: VintedLoginDiagnosticEvent[] = [];
+  const browser = isolatedBrowserActions({
+    request: async (input) =>
+      input.action === 'start'
+        ? { id: '00000000-0000-0000-0000-000000000002' }
+        : input.action === 'poll'
+          ? {
+              kind: 'result',
+              value: 'verification_required',
+              loginDiagnostics: [
+                ...invalid,
+                { ...submittedLoginDiagnostic, attemptId: '00000000-0000-0000-0000-000000000003' },
+                submittedLoginDiagnostic,
+              ],
+            }
+          : {},
+  });
+  assert.equal(
+    await browser.login!(
+      loginCredentials,
+      async () => undefined,
+      loginContext,
+      (event) => {
+        diagnostics.push(event);
+      },
+    ),
+    'verification_required',
+  );
+  assert.deepEqual(diagnostics, [submittedLoginDiagnostic]);
+});
+
+test('login diagnostic buffers stay bounded and throwing sinks preserve the result', async () => {
+  const runtime = new BrowserSessionCommands({
+    version: () => 'fixture',
+    login: async (_credentials, _authorize, _context, onDiagnostic) => {
+      for (let elapsedMs = 0; elapsedMs < vintedLoginDiagnosticLimit + 1; elapsedMs++)
+        onDiagnostic?.({ ...submittedLoginDiagnostic, elapsedMs });
+      return 'submitted';
+    },
+  });
+  const browser = isolatedBrowserActions(runtime);
+  const diagnostics: VintedLoginDiagnosticEvent[] = [];
+  assert.equal(
+    await browser.login!(
+      loginCredentials,
+      async () => undefined,
+      loginContext,
+      (event) => {
+        diagnostics.push(event);
+      },
+    ),
+    'submitted',
+  );
+  assert.equal(diagnostics.length, vintedLoginDiagnosticLimit);
+  assert.equal(diagnostics[0]?.elapsedMs, 1);
+  assert.equal(
+    await browser.login!(
+      loginCredentials,
+      async () => undefined,
+      loginContext,
+      () => {
+        throw new Error('log sink failed');
+      },
+    ),
+    'submitted',
+  );
+  assert.equal(
+    await executeBrowserAction(
+      {
+        version: () => 'fixture',
+        login: async (_credentials, _authorize, _context, onDiagnostic) => {
+          onDiagnostic?.(submittedLoginDiagnostic);
+          return 'submitted';
+        },
+      },
+      { name: 'login', arguments: [loginCredentials, loginContext] },
+      async () => undefined,
+      async () => undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => {
+        throw new Error('runtime log sink failed');
+      },
+    ),
+    'submitted',
+  );
+});
+
+test('isolated login preserves the original one-argument command', async () => {
+  const runtime = new BrowserSessionCommands({
+    version: () => 'fixture',
+    login: async (credentials, _authorize, context, onDiagnostic) => {
+      assert.deepEqual(credentials, loginCredentials);
+      assert.equal(context, undefined);
+      assert.equal(onDiagnostic, undefined);
+      return 'form_unavailable';
+    },
+  });
+  assert.equal(
+    await isolatedBrowserActions(runtime).login!(loginCredentials, async () => undefined),
+    'form_unavailable',
+  );
+});
+
+test('isolated seller offers reach the browser only without unrelated buyer offer evidence', async () => {
+  const command = {
+    kind: 'seller_offer',
+    externalConversationId: '77',
+    itemId: '42',
+    buyerId: '73',
+    originalPriceCents: 10000,
+    priceCents: 9000,
+    currency: 'EUR',
+  };
+  let writes = 0;
+  const browser = {
+    version: () => 'fixture',
+    sendNegotiation: async () => {
+      writes++;
+      return { outcome: 'sent' as const, externalId: '98' };
+    },
+  };
+  const authorize = async () => undefined;
+  const failWrite = async () => {
+    throw new Error('unexpected write callback');
+  };
+  assert.deepEqual(
+    await executeBrowserAction(
+      browser,
+      { name: 'sendNegotiation', arguments: ['9', command, null, null] },
+      authorize,
+      failWrite,
+    ),
+    { outcome: 'sent', externalId: '98' },
+  );
+  const buyerOffer = {
+    offerId: '44',
+    transactionId: '66',
+    itemId: '42',
+    buyerId: '73',
+    sellerId: '9',
+    originalPriceCents: 10000,
+    offeredPriceCents: 8000,
+    currency: 'EUR',
+    status: 'pending',
+  };
+  await assert.rejects(
+    executeBrowserAction(
+      browser,
+      { name: 'sendNegotiation', arguments: ['9', command, buyerOffer, null] },
+      authorize,
+      failWrite,
+    ),
+    /Ungültiger Verhandlungsauftrag/,
+  );
+  assert.equal(writes, 1);
+});
+
+test('isolated sold source read forwards only a validated transaction identifier', async () => {
+  const source = {
+    externalAccountId: '123',
+    externalId: '789',
+    title: 'Schuhe',
+    description: 'Vollständig',
+    priceCents: 2000,
+    currency: 'EUR',
+    photoReferences: ['https://images1.vinted.net/one.jpg'],
+    attributeHints: { package_size_id: '2' },
+  };
+  let reads = 0;
+  const browser = {
+    version: () => 'fixture',
+    readSoldListingSource: async (
+      account: string,
+      item: string,
+      authorize: () => Promise<void>,
+      transaction?: string,
+    ) => {
+      reads++;
+      assert.equal(account, '123');
+      assert.equal(item, '789');
+      assert.equal(transaction, '456');
+      await authorize();
+      return source;
+    },
+  };
+  assert.deepEqual(
+    await executeBrowserAction(
+      browser,
+      { name: 'readSoldListingSource', arguments: ['123', '789', '456'] },
+      async () => undefined,
+      async () => {
+        throw new Error('must not write');
+      },
+    ),
+    source,
+  );
+  for (const transaction of ['../456', '', 456, null])
+    await assert.rejects(
+      executeBrowserAction(
+        browser,
+        { name: 'readSoldListingSource', arguments: ['123', '789', transaction] },
+        async () => undefined,
+        async () => {
+          throw new Error('must not write');
+        },
+      ),
+    );
+  assert.equal(reads, 1);
+});
 
 test('isolated sold source read preserves its account and item binding', async () => {
   const source = {
@@ -613,7 +971,7 @@ test('isolated results reject success without message/offer evidence and retain 
 
 test('isolated import preserves central authorizations, article cache and inbox events without a nested RPC', async () => {
   let authorizations = 0;
-  const stages: string[] = [];
+  const stages: unknown[] = [];
   const snapshot: VintedAccountImport = {
     identity: { id: '12', username: 'fixture' },
     observedAt: '2026-10-08T00:00:00Z',
@@ -653,9 +1011,15 @@ test('isolated import preserves central authorizations, article cache and inbox 
     version: () => '',
     importAccount: async (authorize, onStage, previous, _target, publications) => {
       assert.equal(publications?.length, 0);
-      if (previous?.length) assert.equal(previous[0]?.itemTitle, 'Vintage Jacke');
+      if (previous?.length) {
+        assert.equal(previous[0]?.itemTitle, 'Vintage Jacke');
+        assert.equal(previous[0]?.saleTrackingVersion, 3);
+        assert.deepEqual(previous[0]?.shippingCarrier, { shipmentId: '987', name: 'DHL' });
+      }
       await authorize();
       await onStage?.('profile');
+      await onStage?.('publications', { current: 20, total: 100 });
+      await onStage?.('conversations', { current: 25, total: null });
       await authorize();
       return snapshot;
     },
@@ -666,17 +1030,18 @@ test('isolated import preserves central authorizations, article cache and inbox 
       async () => {
         authorizations++;
       },
-      async (stage) => {
-        stages.push(stage);
+      async (stage, progress) => {
+        stages.push([stage, progress]);
       },
       [
         {
           externalId: '777',
           sourceUpdatedAt: snapshot.observedAt,
           detailCheckedAt: snapshot.observedAt,
-          saleTrackingVersion: 1,
+          saleTrackingVersion: 3,
           saleTransactionId: '71',
           saleSellerId: '123',
+          shippingCarrier: { shipmentId: '987', name: 'DHL' },
           text: null,
           occurredAt: null,
           itemId: '99',
@@ -691,7 +1056,11 @@ test('isolated import preserves central authorizations, article cache and inbox 
     snapshot,
   );
   assert.ok(authorizations >= 5);
-  assert.deepEqual(stages, ['profile']);
+  assert.deepEqual(stages, [
+    ['profile', undefined],
+    ['publications', { current: 20, total: 100 }],
+    ['conversations', { current: 25, total: null }],
+  ]);
   // Dieselbe Sitzung verarbeitet einen weiteren Auftrag ohne Browserstart.
   assert.deepEqual(await browser.importAccount?.(async () => undefined), snapshot);
 });
@@ -715,6 +1084,49 @@ test('revoked central authorization prevents the write and cancels the pending a
     /revoked/,
   );
   assert.equal(writes, 0);
+});
+
+test('registration action crosses the transport only with accepted terms and fixed fields', async () => {
+  const registrations: unknown[] = [];
+  const browser = {
+    version: () => 'fixture',
+    register: async (details: unknown) => {
+      registrations.push(details);
+      return 'submitted';
+    },
+  } as unknown as import('../src/gologin-cloud-browser.ts').BrowserInfo;
+  const details = {
+    username: 'synthetic1',
+    email: 'synthetic@example.com',
+    password: 'secret12',
+    termsAccepted: true,
+  };
+  for (const argumentsList of [
+    [{ ...details, termsAccepted: false }],
+    [{ ...details, newsletter: true }],
+    [details, 'extra'],
+  ])
+    await assert.rejects(
+      executeBrowserAction(
+        browser,
+        { name: 'register', arguments: argumentsList },
+        async () => undefined,
+        async () => undefined,
+      ),
+    );
+  assert.deepEqual(registrations, []);
+  assert.equal(
+    await executeBrowserAction(
+      browser,
+      { name: 'register', arguments: [details] },
+      async () => undefined,
+      async () => undefined,
+    ),
+    'submitted',
+  );
+  assert.deepEqual(registrations, [details]);
+  assert.equal(validateBrowserResult('register', 'submitted'), 'submitted');
+  assert.throws(() => validateBrowserResult('register', 'verification_required'));
 });
 
 test('fixed browser actions reject scripts, URLs, extra arguments and unknown fields', async () => {
@@ -766,12 +1178,14 @@ test('malformed diagnostics from a compromised interpreter are rejected before p
     validateBrowserResult('importAccount', {
       ...snapshot,
       browserReadFailures: ['navigation'],
+      sourceReadFailures: [{ area: 'messages', issue: 'http_status', status: 404 }],
       rejectedSaleIds: ['13'],
       sourceRequestCount: 2,
     }),
     {
       ...snapshot,
       browserReadFailures: ['navigation'],
+      sourceReadFailures: [{ area: 'messages', issue: 'http_status', status: 404 }],
       rejectedSaleIds: ['13'],
       sourceRequestCount: 2,
     },
@@ -779,6 +1193,15 @@ test('malformed diagnostics from a compromised interpreter are rejected before p
   for (const diagnostics of [
     { browserReadFailures: {} },
     { browserReadFailures: ['private-text'] },
+    { sourceReadFailures: {} },
+    { sourceReadFailures: [{ area: 'other', issue: 'http_status', status: 404 }] },
+    { sourceReadFailures: [{ area: 'messages', issue: 'http_status', status: '404' }] },
+    { sourceReadFailures: [{ area: 'messages', issue: 'private-text' }] },
+    { sourceReadFailures: [{ area: 'messages', issue: 'http_status', status: 99 }] },
+    { sourceReadFailures: [{ area: 'messages', issue: 'http_status', status: 600 }] },
+    { sourceReadFailures: [{ area: 'messages', issue: 'http_status', status: 404.5 }] },
+    { sourceReadFailures: [{ area: 'messages', issue: 'http_status', url: 'private-url' }] },
+    { sourceReadFailures: Array(9).fill({ area: 'messages', issue: 'http_status', status: 404 }) },
     { rejectedSaleIds: ['other/workspace'] },
     { sourceRequestCount: -1 },
     { areas: { ...snapshot.areas, messages: { status: ['complete'] } } },
@@ -820,6 +1243,14 @@ test('isolated import passes validated publication ages through the real command
       checkedAt: '2026-10-15T10:00:00Z',
     },
   ];
+  const largerCache = [
+    ...publications,
+    ...Array.from({ length: 1000 }, (_, i) => ({
+      ...publications[0]!,
+      externalId: String(1000 + i),
+      descriptionAttemptedAt: '2026-10-15T10:01:00Z',
+    })),
+  ];
   let received: unknown;
   const snapshot = {
     identity: { id: '123', username: 'test' },
@@ -840,8 +1271,8 @@ test('isolated import passes validated publication ages through the real command
     },
   });
   const browser = isolatedBrowserActions({ request: (input) => runtime.request(input) });
-  await browser.importAccount?.(async () => undefined, undefined, [], undefined, publications);
-  assert.deepEqual(received, publications);
+  await browser.importAccount?.(async () => undefined, undefined, [], undefined, largerCache);
+  assert.deepEqual(received, largerCache);
   await assert.rejects(
     executeBrowserAction(
       { version: () => '' },
@@ -1133,7 +1564,7 @@ test('ten bounded conversation details and two thousand events pass the actual i
     url: () => 'https://www.vinted.de/',
     evaluate: async (_script: unknown, path: string) => {
       if (path.includes('/users/current')) return { user: { id: 123, login: 'fixture' } };
-      if (path.startsWith('/api/v2/inbox'))
+      if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
         return {
           conversations: ids.map((id) => ({ id, unread: false, opposite_user: { id: 91 } })),
           pagination: { total_pages: 1 },
@@ -1383,5 +1814,103 @@ test('isolated import forwards a validated cachedSellingTreeAccountId and reject
         async () => undefined,
       ),
     );
+  }
+});
+
+test('payout page jump crosses the isolated transport only as a fixed action without arguments', async () => {
+  let opened = 0;
+  const browser = {
+    version: () => 'fixture',
+    openWalletPayout: async () => {
+      opened++;
+    },
+  };
+  const noWrite = async () => {
+    throw new Error('must not write');
+  };
+  assert.equal(
+    await executeBrowserAction(
+      browser,
+      { name: 'openWalletPayout', arguments: [] },
+      async () => undefined,
+      noWrite,
+    ),
+    null,
+  );
+  await assert.rejects(
+    executeBrowserAction(
+      browser,
+      { name: 'openWalletPayout', arguments: ['https://evil.example'] },
+      async () => undefined,
+      noWrite,
+    ),
+  );
+  assert.equal(opened, 1);
+  assert.equal(validateBrowserResult('openWalletPayout', null), null);
+  assert.throws(() => validateBrowserResult('openWalletPayout', 'unexpected'));
+});
+
+test('the username dialog takes only the bound numeric account ID through the transport', async () => {
+  const members: string[] = [];
+  const browser = {
+    version: () => 'fixture',
+    openUsernameChange: async (id: string) => {
+      members.push(id);
+    },
+  };
+  const run = (args: unknown[]) =>
+    executeBrowserAction(
+      browser,
+      { name: 'openUsernameChange', arguments: args },
+      async () => undefined,
+      async () => {
+        throw new Error('must not write');
+      },
+    );
+  assert.equal(await run(['123']), null);
+  await assert.rejects(run(['https://www.vinted.de/']));
+  await assert.rejects(run([]));
+  assert.deepEqual(members, ['123']);
+  assert.equal(validateBrowserResult('openUsernameChange', null), null);
+});
+
+test('isolated import validates accountBan across the browser action boundary', () => {
+  const base = {
+    identity: { id: '123', username: 'wiehenvintage' },
+    observedAt: '2026-12-06T13:00:00.000Z',
+    entries: [],
+    areas: {
+      profile: { status: 'complete' },
+      publications: { status: 'partial' },
+      conversations: { status: 'complete' },
+      messages: { status: 'partial' },
+      sales: { status: 'partial' },
+      feedback: { status: 'partial' },
+    },
+  };
+  assert.deepEqual(
+    (
+      validateBrowserResult('importAccount', {
+        ...base,
+        accountBan: { banned: true, banDate: null },
+      }) as VintedAccountImport
+    ).accountBan,
+    { banned: true, banDate: null },
+  );
+  assert.deepEqual(
+    (
+      validateBrowserResult('importAccount', {
+        ...base,
+        accountBan: { banned: false, banDate: null },
+      }) as VintedAccountImport
+    ).accountBan,
+    { banned: false, banDate: null },
+  );
+  for (const invalid of [
+    { banned: 'yes', banDate: null },
+    { banned: false, banDate: '2026-12-20T12:00:00.000Z' },
+    { banned: true, banDate: null, reason: 'extra' },
+  ]) {
+    assert.throws(() => validateBrowserResult('importAccount', { ...base, accountBan: invalid }));
   }
 });

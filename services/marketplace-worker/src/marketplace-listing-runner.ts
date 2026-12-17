@@ -8,7 +8,10 @@ import {
   type BrowserSessionScope,
 } from './marketplace-browser-session-broker.ts';
 import { isVintedListingResult } from './vinted-listing-contracts.ts';
-import type { MarketplaceListingPhoto } from './marketplace-listing-photo.ts';
+import {
+  MarketplaceOriginalPhotoReadError,
+  type MarketplaceListingPhoto,
+} from './marketplace-listing-photo.ts';
 import { VintedListingReadError } from './vinted-listing-read-error.ts';
 
 export interface CloudListingClaim {
@@ -35,6 +38,11 @@ interface ListingStore {
   begin(claim: CloudListingClaim): Promise<void>;
   finish(claim: CloudListingClaim, result: MarketplaceListingResult, stage?: string): Promise<void>;
   loadPhoto(claim: CloudListingClaim, imageId: string): Promise<MarketplaceListingPhoto>;
+  preflightPhotos(
+    claim: CloudListingClaim,
+    onFailure: (ordinal: number, error: unknown) => void,
+    refreshSession: () => Promise<void>,
+  ): Promise<void>;
 }
 export class MarketplaceListingRunner {
   private readonly broker: ListingBroker;
@@ -71,6 +79,16 @@ export class MarketplaceListingRunner {
       outcome: 'failed',
       errorCode: 'authorization_expired',
     };
+    const reportPhotoFailure = (ordinal: number, error: unknown) => {
+      process.stderr.write(
+        JSON.stringify({
+          event: 'marketplace_listing_original_photo_failed',
+          reason:
+            error instanceof MarketplaceOriginalPhotoReadError ? error.reason : 'unclassified',
+          ordinal,
+        }) + '\n',
+      );
+    };
     try {
       try {
         sessionId = await this.broker.open(scope);
@@ -92,11 +110,8 @@ export class MarketplaceListingRunner {
               preflightStage = previousStage;
             };
             const loadPhoto = async (imageId: string) => {
-              if (
-                !adapterActive ||
-                loadingPhoto ||
-                !claim.snapshot.images.some((image) => image.id === imageId)
-              )
+              const ordinal = claim.snapshot.images.findIndex((image) => image.id === imageId) + 1;
+              if (!adapterActive || loadingPhoto || ordinal === 0)
                 throw new Error('Fotoübergabe ungültig');
               loadingPhoto = true;
               try {
@@ -107,6 +122,10 @@ export class MarketplaceListingRunner {
                 await authorize();
                 preflightStage = previousStage;
                 return photo;
+              } catch (error) {
+                if (error instanceof MarketplaceOriginalPhotoReadError)
+                  reportPhotoFailure(ordinal, error);
+                throw error;
               } finally {
                 loadingPhoto = false;
               }
@@ -122,10 +141,16 @@ export class MarketplaceListingRunner {
             };
             // Der Adapter muss beforeWrite vor dem ersten Upload aufrufen, nicht erst vor Veröffentlichen.
             let provided: MarketplaceListingResult;
+            let saveStep: string | undefined;
             try {
               await authorize();
               preflightStage = 'category_path';
               const categoryPath = await this.store.loadCategoryPath(claim);
+              await authorize();
+              preflightStage = 'photo_download';
+              await this.store.preflightPhotos(claim, reportPhotoFailure, () =>
+                this.broker.run(scope, currentSessionId, async () => undefined),
+              );
               await authorize();
               preflightStage = 'provider';
               provided = await browser.submitListing(
@@ -136,6 +161,16 @@ export class MarketplaceListingRunner {
                 authorize,
                 loadPhoto,
                 categoryPath,
+                (diagnostic) => {
+                  if (/^[a-z_]{1,40}$/.test(diagnostic.step)) saveStep = diagnostic.step;
+                  process.stderr.write(
+                    JSON.stringify({
+                      event: 'marketplace_listing_save_unconfirmed',
+                      jobId: claim.jobId,
+                      ...diagnostic,
+                    }) + '\n',
+                  );
+                },
               );
             } finally {
               adapterActive = false;
@@ -146,32 +181,47 @@ export class MarketplaceListingRunner {
               (provided.outcome === 'relisting_deleted' &&
                 (claim.snapshot.relistStage !== 'delete' ||
                   provided.externalId !== claim.snapshot.relistExternalId))
-            )
+            ) {
+              failedStage = 'result';
               return {
                 outcome: beginAttempted ? 'outcome_unknown' : 'failed',
                 errorCode: 'provider_result_invalid',
               };
+            }
+            if (provided.outcome === 'outcome_unknown' || provided.outcome === 'failed') {
+              const { errorCode } = provided;
+              if (
+                /^relisting_delete_(authorize|source|open|confirm|verify)_(failed|outcome_unknown)$/.test(
+                  errorCode,
+                )
+              )
+                failedStage = errorCode.replace(/_(failed|outcome_unknown)$/, '');
+              else if (errorCode.startsWith('provider_unconfirmed_'))
+                failedStage = saveStep ?? 'save_confirmation';
+            }
             return provided;
           });
         }
       } catch (error) {
         if (error instanceof MarketplaceBrowserSessionEndedError && error.isSessionClosed)
           isSessionClosed = true;
-        if (!beginAttempted) {
-          failedStage =
-            error instanceof VintedListingReadError
+        failedStage =
+          beginAttempted && !beginConfirmed
+            ? 'begin'
+            : error instanceof VintedListingReadError
               ? error.step
               : error instanceof MarketplaceBrowserSessionEndedError
                 ? (error.listingReadStep ?? preflightStage)
                 : preflightStage;
-          process.stderr.write(
-            JSON.stringify({
-              event: 'marketplace_listing_preflight_failed',
-              jobId: claim.jobId,
-              stage: failedStage,
-            }) + '\n',
-          );
-        }
+        process.stderr.write(
+          JSON.stringify({
+            event: beginAttempted
+              ? 'marketplace_listing_write_failed'
+              : 'marketplace_listing_preflight_failed',
+            jobId: claim.jobId,
+            stage: failedStage,
+          }) + '\n',
+        );
         result = {
           outcome: beginAttempted ? 'outcome_unknown' : 'failed',
           errorCode:

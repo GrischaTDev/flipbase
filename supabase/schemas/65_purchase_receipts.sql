@@ -36,7 +36,7 @@ declare
 begin
   if (select auth.uid()) is null
     or not (select public.is_workspace_member(p_workspace_id)) then
-    raise exception using errcode = '42501', message = 'Kein Zugriff auf diesen Workspace.';
+    raise exception using errcode = '42501', message = 'Kein Zugriff auf dieses Konto.';
   end if;
   if p_request_id is null then
     raise exception using errcode = '22023', message = 'Eine Request-ID ist für den Wareneingang erforderlich.';
@@ -59,7 +59,7 @@ begin
   select archived_at into v_archived_at from public.workspaces
     where id = p_workspace_id for share;
   if v_archived_at is not null then
-    raise exception using errcode = '55000', message = 'Der Workspace ist archiviert.';
+    raise exception using errcode = '55000', message = 'Das Konto ist archiviert.';
   end if;
 
   -- Der vorhandene Kern hält Einkaufs-/Positionslocks, Mengenprüfung und Ereignisse atomar.

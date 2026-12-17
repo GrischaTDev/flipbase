@@ -150,7 +150,7 @@ export class SuppliersService {
     > = {},
   ): Promise<{ data: Supplier | null; error: Error | null }> {
     const ws = this.workspaceService.currentWorkspace();
-    if (!ws) return { data: null, error: new Error('Kein aktiver Workspace ausgewählt') };
+    if (!ws) return { data: null, error: new Error('Kein aktives Konto geladen') };
 
     const isStructured = typeof valueOrName !== 'string';
     const details = isStructured

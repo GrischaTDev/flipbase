@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import vm from 'node:vm';
 import { createHash } from 'node:crypto';
+import ts from 'typescript';
 
 const deployScript = fileURLToPath(new URL('../deploy/deploy.sh', import.meta.url));
 const dockerfile = fileURLToPath(new URL('../docker/Dockerfile', import.meta.url));
@@ -60,140 +61,6 @@ test('KI-Compose erhält vorhandenen Auth-Issuer und externe Auth-Adresse', asyn
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
-});
-
-test('Vinted-KI-Laufzeit aendert ausschliesslich den bekannten Router und ist wiederholbar', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'flipbase-ai-runtime-'));
-  const main = join(directory, 'index.ts');
-  const script = fileURLToPath(
-    new URL('../deploy/configure-vinted-ai-runtime.py', import.meta.url),
-  );
-  const python = process.platform === 'win32' ? 'python' : 'python3';
-  const original =
-    'const service_name = path_parts[1]\nconst workerTimeoutMs = 1 * 60 * 1000\nconst VERIFY_JWT = true\n';
-  try {
-    await writeFile(main, original);
-    execFileSync(python, [script, '--main-path', main]);
-    const result = await readFile(main, 'utf8');
-    assert.equal(
-      result,
-      original.replace(
-        'const workerTimeoutMs = 1 * 60 * 1000',
-        "const workerTimeoutMs = service_name === 'vinted-ai-search' ? 145_000 : 1 * 60 * 1000",
-      ),
-    );
-    const backups = (await readdir(directory)).filter((file) => file.endsWith('.bak'));
-    assert.equal(backups.length, 1);
-    assert.equal(await readFile(join(directory, backups[0]), 'utf8'), original);
-    execFileSync(python, [script, '--main-path', main]);
-    assert.equal((await readdir(directory)).filter((file) => file.endsWith('.bak')).length, 1);
-    await writeFile(
-      main,
-      original.replace(
-        '1 * 60 * 1000',
-        "service_name === 'vinted-ai-search' ? 95_000 : 1 * 60 * 1000",
-      ),
-    );
-    execFileSync(python, [script, '--main-path', main]);
-    assert.equal(await readFile(main, 'utf8'), result);
-    assert.equal((await readdir(directory)).filter((file) => file.endsWith('.bak')).length, 2);
-    await writeFile(main, 'const workerTimeoutMs = 999\n');
-    const failed = spawnSync(python, [script, '--main-path', main], { encoding: 'utf8' });
-    assert.notEqual(failed.status, 0);
-    assert.equal(await readFile(main, 'utf8'), 'const workerTimeoutMs = 999\n');
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
-test('Vinted-KI-Zeitbudgets passen zu Detailabruf, Gateway und Kostenreservierung', async () => {
-  const research = await readFile(
-    new URL('../supabase/functions/vinted-ai-search/research.ts', import.meta.url),
-    'utf8',
-  );
-  const handler = await readFile(
-    new URL('../supabase/functions/vinted-ai-search/index.ts', import.meta.url),
-    'utf8',
-  );
-  const details = await readFile(
-    new URL('../supabase/functions/vinted-ai-search/listing-details.ts', import.meta.url),
-    'utf8',
-  );
-  const runtime = await readFile(
-    new URL('../deploy/configure-vinted-ai-runtime.py', import.meta.url),
-    'utf8',
-  );
-  const client = await readFile(
-    new URL(
-      '../src/app/features/deal-monitor/services/vinted-ai-search.service.ts',
-      import.meta.url,
-    ),
-    'utf8',
-  );
-  const schema = await readFile(
-    new URL('../supabase/schemas/540_vinted_ai_search.sql', import.meta.url),
-    'utf8',
-  );
-  const numberFrom = (source, pattern, name) => {
-    const match = source.match(pattern);
-    assert.ok(match, `${name}: Zeitlimit im Produktivcode nicht gefunden`);
-    const value = Number(match[1].replaceAll('_', ''));
-    assert.ok(Number.isSafeInteger(value) && value > 0, `${name}: ungültiges Zeitlimit`);
-    return value;
-  };
-  const limits = research.match(/export const RESEARCH_LIMITS\s*=\s*\{([^}]+)\}/u)?.[1];
-  assert.ok(limits, 'RESEARCH_LIMITS muss die Zeitlimits der Recherche enthalten');
-  const researchTimeout = numberFrom(limits, /\btotalMs:\s*([\d_]+)/u, 'Gesamtrecherche');
-  const productTimeout = numberFrom(limits, /\bproductMs:\s*([\d_]+)/u, 'Produktrecherche');
-  const detailsTimeout = numberFrom(
-    details,
-    /readVintedListingPage\(listing\.url,\s*AbortSignal\.timeout\(([\d_]+)\)/u,
-    'Detailabruf',
-  );
-  const databaseTimeout = numberFrom(
-    handler,
-    /\.rpc\('vinted_comparison_market',[\s\S]*?\.abortSignal\(AbortSignal\.timeout\(([\d_]+)\)\)/u,
-    'Vergleichsdatenbank',
-  );
-  const workerTimeout = numberFrom(runtime, /replacement = .*?\? ([\d_]+) :/u, 'Worker');
-  const clientTimeout = numberFrom(client, /timeout: ([\d_]+)/u, 'Browser');
-  const reservationTimeout =
-    numberFrom(
-      schema,
-      /status = 'pending' and created_at > now\(\) - interval '(\d+) minutes'/u,
-      'Kostenreservierung',
-    ) * 60_000;
-  assert.match(research, /AbortSignal\.timeout\(RESEARCH_LIMITS\.totalMs\)/u);
-  assert.match(research, /AbortSignal\.any\(\[signal,\s*AbortSignal\.timeout\(stageMs\)\]\)/u);
-  assert.match(
-    research,
-    /productSchema,\s*RESEARCH_LIMITS\.productTools,\s*RESEARCH_LIMITS\.productMs/u,
-  );
-  assert.match(handler, /deps\.search\([\s\S]*?marketDataset: deps\.marketDataset/u);
-  assert.match(
-    research,
-    /if \(marketDatasetProvider\) \{[\s\S]*?await loadMarketDataset\([\s\S]*?\} else if \(canContinue\) \{/u,
-  );
-  // Das selbst gehostete Gateway begrenzt Funktionsanfragen auf 150 Sekunden.
-  const gatewayTimeout = 150_000;
-  const trackingAllowance = 5_000;
-  assert.ok(productTimeout <= researchTimeout, 'Die Produktrecherche muss ins Gesamtlimit passen');
-  // Produktion: nur Produktrecherche, danach die getrennt begrenzte Datenbankabfrage.
-  assert.ok(
-    productTimeout + databaseTimeout + detailsTimeout + trackingAllowance < workerTimeout,
-    'Produktrecherche, Datenbanknachlauf, Detailabruf und Erfassung müssen vor dem Worker enden',
-  );
-  // Ohne Datenbankanbieter gilt weiterhin das gesamte Recherchelimit, ohne Datenbanknachlauf.
-  assert.ok(
-    researchTimeout + detailsTimeout + trackingAllowance < workerTimeout,
-    'Detailabruf und Erfassung benötigen Zeit außerhalb der Recherche',
-  );
-  assert.ok(workerTimeout < gatewayTimeout, 'Die Funktion muss vor dem Gateway antworten');
-  assert.ok(gatewayTimeout < clientTimeout, 'Der Browser muss die Serverantwort abwarten können');
-  assert.ok(
-    clientTimeout < reservationTimeout,
-    'Ein laufender Auftrag darf keine zweite Kostenreservierung erlauben',
-  );
 });
 
 const marketplaceRolloutScript = fileURLToPath(
@@ -327,6 +194,22 @@ def stopped_fixture(code=0, **overrides):
     state.update(overrides)
     return {"Id": "fixture-container", "State": state}
 
+class FakeClock:
+    """Gesteuerte Zeit: Wartezeiten laufen ohne echte Pausen."""
+    def __init__(self):
+        self.now = 0.0
+        self.sleeps = 0
+        self.on_sleep = None
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.sleeps += 1
+        self.now += seconds
+        if self.on_sleep:
+            self.on_sleep(self.sleeps)
+
 def idle_snapshot(live=True):
     return {
         "counts": {key: 0 for key in rollout.COUNT_KEYS},
@@ -434,6 +317,10 @@ class RolloutFixture:
         self.stack.enter_context(mock.patch.object(rollout, "discover_active", side_effect=lambda: copy.deepcopy(self.context)))
         self.stack.enter_context(mock.patch.object(rollout, "run_command", side_effect=self.run_command))
         self.health = self.stack.enter_context(mock.patch.object(rollout, "public_health", return_value={"ok": True, "apiVersion": 2, "readOnly": False}))
+        # Ohne ausdrückliche Wartezeit lehnen die Prüfungen sofort ab.
+        self.clock = FakeClock()
+        self.stack.enter_context(mock.patch.object(rollout, "time", self.clock))
+        self.stack.enter_context(mock.patch.object(rollout, "IDLE_WAIT_SECONDS", 0))
         self.stack.enter_context(contextlib.redirect_stdout(self.output))
         self.stack.enter_context(contextlib.redirect_stderr(self.output))
         return self
@@ -1330,6 +1217,80 @@ with RolloutFixture() as fixture:
 );
 
 test(
+  'Marketplace-SSH wartet vor dem ersten Stopp auf Leerlauf statt abzubrechen',
+  marketplaceRolloutOptions,
+  () => {
+    runMarketplaceRolloutPython(String.raw`
+def waiting_fixture(fixture):
+    rollout.IDLE_WAIT_SECONDS = 1800
+    manifest = manifest_fixture()
+    fixture.select_manifest(manifest)
+    return manifest
+
+# Laufender Auftrag beim Start: warten, ohne Journal, dann regulär ausliefern.
+with RolloutFixture() as fixture:
+    manifest = waiting_fixture(fixture)
+    fixture.counts["accountActions"] = 1
+    fixture.clock.on_sleep = lambda count: count == 3 and fixture.counts.update(accountActions=0)
+    assert rollout.apply_release(manifest)["phase"] == "verified"
+    assert fixture.clock.sleeps == 3
+    assert len(fixture.mutations()) == 3
+    assert [entry["phase"] for entry in fixture.journal()["history"]].count("preparing") == 1
+    assert fixture.output.getvalue().count("wartet auf Leerlauf") == 1
+
+# Browsersitzung beginnt während des Abbilderladens: Vorbereitung wird fortgesetzt.
+with RolloutFixture() as fixture:
+    manifest = waiting_fixture(fixture)
+    original_pull = fixture.run_command
+    def browser_during_pull(args, **kwargs):
+        if args[:2] == ["docker", "pull"] and not fixture.sessions and fixture.clock.sleeps == 0:
+            fixture.sessions.append("e" * 64)
+        return original_pull(args, **kwargs)
+    fixture.clock.on_sleep = lambda count: fixture.sessions.clear()
+    with mock.patch.object(rollout, "run_command", side_effect=browser_during_pull):
+        assert rollout.apply_release(manifest)["phase"] == "verified"
+    assert fixture.clock.sleeps == 1
+    assert len(fixture.mutations()) == 3
+    assert [entry["phase"] for entry in fixture.journal()["history"]].count("preparing") == 1
+
+# Auftrag startet nach der Vorbereitung, unmittelbar vor dem Workerstopp.
+with RolloutFixture() as fixture:
+    manifest = waiting_fixture(fixture)
+    original_record = rollout.write_deployment_record
+    def busy_before_stop(approved, phase):
+        original_record(approved, phase)
+        if phase == "pending" and fixture.clock.sleeps == 0:
+            fixture.counts["listingJobs"] = 1
+    fixture.clock.on_sleep = lambda count: fixture.counts.update(listingJobs=0)
+    with mock.patch.object(rollout, "write_deployment_record", side_effect=busy_before_stop):
+        assert rollout.apply_release(manifest)["phase"] == "verified"
+    assert fixture.clock.sleeps == 1
+    assert len(fixture.mutations()) == 3
+    assert fixture.operation_phases[0] == ("worker", "worker_stop_started")
+
+# Dauerhaft beschäftigt: begrenzte Wartezeit, kein Dienst gestoppt.
+with RolloutFixture() as fixture:
+    manifest = waiting_fixture(fixture)
+    fixture.counts["operations"] = 1
+    error = assert_rejected(lambda: rollout.apply_release(manifest))
+    assert isinstance(error, rollout.RolloutBusy) and "noch kein Dienst gestoppt" in str(error)
+    assert fixture.clock.now <= 1800 and fixture.clock.sleeps == 1800 // rollout.IDLE_POLL_SECONDS
+    assert fixture.mutations() == []
+    assert fixture.journal() is None
+
+# Nach dem Workerstopp wird nie gewartet oder wiederholt.
+with RolloutFixture() as fixture:
+    manifest = waiting_fixture(fixture)
+    fixture.after_worker_counts = {"listingJobs": 1}
+    assert_rejected(lambda: rollout.apply_release(manifest))
+    assert fixture.clock.sleeps == 0
+    assert fixture.journal()["phase"] == "worker_stop_started"
+    assert len(fixture.mutations()) == 1
+`);
+  },
+);
+
+test(
   'Marketplace-SSH setzt eine durch Browser unterbrochene Vorbereitung nach dessen Ende sicher fort',
   marketplaceRolloutOptions,
   () => {
@@ -1643,6 +1604,9 @@ test('Produktions-Nginx akzeptiert die tatsächlichen Auslieferungsregeln', asyn
     await chmod(archiveRoot, 0o755);
     await mkdir(join(archiveRoot, 'a'.repeat(64)), { mode: 0o755 });
     await writeFile(join(archiveRoot, 'a'.repeat(64), 'old.js'), 'previous bytes', { mode: 0o644 });
+    await writeFile(join(archiveRoot, 'a'.repeat(64), 'worker-ABCDEFGH.js'), 'photo worker', {
+      mode: 0o644,
+    });
     execFileSync(
       'docker',
       [
@@ -1681,7 +1645,13 @@ test('Produktions-Nginx akzeptiert die tatsächlichen Auslieferungsregeln', asyn
     const missing = request(`/app-builds/${'a'.repeat(64)}/missing.js`);
     assert.notEqual(missing.status, 0);
     assert.match(missing.stderr, /HTTP\/1\.1 404/);
-    assert.match(response.stderr, /Content-Security-Policy:/i);
+    assert.match(response.stderr, /Content-Security-Policy:.*script-src 'self';/i);
+    const photoWorker = request(`/app-builds/${'a'.repeat(64)}/worker-ABCDEFGH.js`);
+    assert.equal(photoWorker.status, 0, photoWorker.stderr);
+    assert.match(
+      photoWorker.stderr,
+      /Content-Security-Policy:.*script-src 'self' 'wasm-unsafe-eval';/i,
+    );
   } finally {
     execFileSync('docker', ['rm', '-f', container], { stdio: 'pipe' });
     await rm(archiveRoot, { recursive: true, force: true });
@@ -2099,7 +2069,8 @@ test('der Botbrowser wird privat geroutet und mit dem geprüften Release vorbere
   assert.match(caddy, /handle @sniper_browser\s*\{\s*reverse_proxy 172\.18\.0\.1:8081/u);
   assert.doesNotMatch(caddy, /9228|\/json\/|sniper.*168\.119/u);
   assert.match(compose, /SNIPER_BROWSER_HOST: 172\.18\.0\.1/u);
-  assert.match(compose, /shm_size: 128m/u);
+  assert.match(compose, /shm_size: 512m/u);
+  assert.match(compose, /pids_limit: 512/u);
   assert.match(compose, /stop_grace_period: 90s/u);
   assert.match(compose, /mem_limit: 2g/u);
   assert.match(compose, /memswap_limit: 3g/u);
@@ -2119,23 +2090,22 @@ test('der Botbrowser wird privat geroutet und mit dem geprüften Release vorbere
   assert.match(deploy, /SUPABASE_ANON_KEY/u);
 });
 
-test('öffentliche Proxy-Regeln sperren beide MCP-Einstiegspunkte vor der API-Freigabe', async () => {
+test('öffentliche Proxy-Regeln geben nur die API frei und beantworten alles andere mit 404', async () => {
   const configuration = await readFile(new URL('../deploy/Caddyfile', import.meta.url), 'utf8');
   const publicMatcher = configuration.match(/^\s*@supabase_api path (.+)$/mu)?.[1].split(/\s+/u);
   assert.ok(publicMatcher, 'Die erlaubten öffentlichen API-Pfade müssen ausdrücklich sein.');
   assert.ok(
     publicMatcher.every(
-      (path) => !['/mcp', '/mcp/*', '/api/mcp', '/api/mcp/*', '/*'].includes(path),
+      (path) => !['/mcp', '/mcp/*', '/api/mcp', '/api/mcp/*', '/pg/*', '/*'].includes(path),
     ),
     'Verwaltungszugriff darf nicht von einer öffentlichen API-Freigabe erfasst werden.',
   );
-  const blockedMatcher = configuration.match(/^\s*@supabase_mcp path (.+)$/mu)?.[1].split(/\s+/u);
-  for (const path of ['/mcp', '/mcp/*', '/api/mcp', '/api/mcp/*'])
-    assert.ok(blockedMatcher?.includes(path), `MCP-Einstiegspunkt ${path} muss gesperrt sein.`);
-  assert.match(configuration, /handle @supabase_mcp\s*\{\s*respond 404\s*\}/u);
-  assert.ok(
-    configuration.indexOf('handle @supabase_mcp') < configuration.indexOf('handle @supabase_api'),
+  const apiSite = configuration.slice(
+    configuration.indexOf('{$PROXY_DOMAIN} {'),
+    configuration.indexOf('\n}\n', configuration.indexOf('{$PROXY_DOMAIN} {')),
   );
+  assert.match(apiSite, /\thandle \{\s*respond 404\s*\}/u);
+  assert.doesNotMatch(configuration, /studio:3000|authelia|forward_auth|auth\.flipbase\.de/u);
 });
 
 test('jede öffentliche TLS-Domain erhält HSTS ohne pauschale Subdomainbindung', async () => {
@@ -2143,7 +2113,7 @@ test('jede öffentliche TLS-Domain erhält HSTS ohne pauschale Subdomainbindung'
   const sites = configuration
     .split(/^(?=\S.*\{$)/mu)
     .filter((section) => /^\S.*\{$/mu.test(section));
-  assert.equal(sites.length, 5);
+  assert.equal(sites.length, 4);
   for (const site of sites) {
     assert.match(site, />Strict-Transport-Security "max-age=300"/u);
     assert.doesNotMatch(site, /Strict-Transport-Security "[^"]*(?:includeSubDomains|preload)/u);
@@ -2165,9 +2135,19 @@ test('Docker-Kontext enthält alle Quellen des tatsächlich erzeugten Pushpakets
       .trim()
       .split('\n')
       .map((entry) => entry.slice(66));
+    const packagedFiles = new Set(files);
     assert.ok(files.length > 1, 'Die Prüfung muss das tatsächliche Functionpaket erfassen.');
     for (const file of files) {
       if (file === 'deployment.json') continue;
+      const contents = await readFile(join(artifact, file), 'utf8');
+      for (const dependency of ts.preProcessFile(contents, true, true).importedFiles) {
+        if (!dependency.fileName.startsWith('.')) continue;
+        const target = posix.join(posix.dirname(file), dependency.fileName);
+        assert.ok(
+          packagedFiles.has(target),
+          `${file} importiert ${target}, das im Pushpaket fehlt.`,
+        );
+      }
       if (file.startsWith('push-main/')) {
         const source = `deploy/${file}`;
         for (const exclusion of [
@@ -2711,3 +2691,11 @@ esac
     }
   },
 );
+
+test('Flipbase-Betriebsmessung prüft Ausfälle, Trends und private Messhistorie', () => {
+  const script = fileURLToPath(new URL('./operations-report.test.py', import.meta.url));
+  const result = spawnSync(process.env.FLIPBASE_PYTHON ?? 'python3', ['-I', '-B', script], {
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr);
+});

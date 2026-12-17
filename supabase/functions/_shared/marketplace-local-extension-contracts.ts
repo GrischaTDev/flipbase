@@ -20,11 +20,16 @@ export interface LocalExtensionEntry {
   readonly sortAt: string;
   readonly body: Readonly<Record<string, unknown>>;
 }
+export interface LocalExtensionAccountBan {
+  readonly banned: boolean;
+  readonly banDate: string | null;
+}
 export interface LocalExtensionSnapshot {
   readonly identity: { readonly id: string; readonly username: string };
   readonly observedAt: string;
   readonly entries: readonly LocalExtensionEntry[];
   readonly publicationsComplete: boolean;
+  readonly accountBan?: LocalExtensionAccountBan;
 }
 export type LocalSourceDetailsRequest = {
   readonly workspaceId: string;
@@ -46,7 +51,11 @@ export type LocalExtensionRequest = AccountScope &
     | LocalListingPhotoRequest
     | { readonly action: 'favorites_state' }
     | { readonly action: 'favorite_claim'; readonly offerSupported?: boolean }
-    | { readonly action: 'favorites_import'; readonly events: readonly LocalFavoriteEvent[] }
+    | {
+        readonly action: 'favorites_import';
+        readonly events: readonly LocalFavoriteEvent[];
+        readonly notificationOnly?: true;
+      }
     | { readonly action: 'favorite_start'; readonly id: string; readonly claimToken: string }
     | {
         readonly action: 'favorite_finish';
@@ -333,7 +342,7 @@ function validBody(body: Record<string, unknown>, kind: LocalExtensionEntry['kin
     if (field === 'publicationState') {
       if (
         typeof input !== 'string' ||
-        !['active', 'reserved', 'draft', 'hidden', 'ended', 'unknown'].includes(input)
+        !['active', 'reserved', 'draft', 'hidden', 'processing', 'ended', 'unknown'].includes(input)
       )
         return false;
       continue;
@@ -561,7 +570,8 @@ export function parseLocalExtensionRequest(input: unknown): LocalExtensionReques
   }
   if (
     input['action'] === 'favorites_import' &&
-    keys(input, ['action', 'workspaceId', 'connectionId', 'events'])
+    keys(input, ['action', 'workspaceId', 'connectionId', 'events', 'notificationOnly']) &&
+    (input['notificationOnly'] === undefined || input['notificationOnly'] === true)
   ) {
     const events = input['events'];
     return Array.isArray(events) &&
@@ -690,9 +700,16 @@ export function parseLocalExtensionRequest(input: unknown): LocalExtensionReques
   )
     return null;
   const snapshot = input['snapshot'];
+  const validAccountBan = (value: unknown): boolean => {
+    if (value === undefined) return true;
+    if (!record(value) || !keys(value, ['banned', 'banDate'])) return false;
+    if (typeof value['banned'] !== 'boolean') return false;
+    if (value['banDate'] === null) return true;
+    return value['banned'] === true && date(value['banDate']);
+  };
   if (
     !record(snapshot) ||
-    !keys(snapshot, ['identity', 'observedAt', 'entries', 'publicationsComplete']) ||
+    !keys(snapshot, ['identity', 'observedAt', 'entries', 'publicationsComplete', 'accountBan']) ||
     !record(snapshot['identity']) ||
     !keys(snapshot['identity'], ['id', 'username']) ||
     typeof snapshot['identity']['id'] !== 'string' ||
@@ -701,6 +718,7 @@ export function parseLocalExtensionRequest(input: unknown): LocalExtensionReques
     !snapshot['identity']['username'] ||
     !date(snapshot['observedAt']) ||
     typeof snapshot['publicationsComplete'] !== 'boolean' ||
+    !validAccountBan(snapshot['accountBan']) ||
     !Array.isArray(snapshot['entries']) ||
     snapshot['entries'].length > 501
   )

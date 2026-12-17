@@ -2,7 +2,10 @@ import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chromium } from 'playwright';
 import { ChromeProcess } from '../../src/browser/chrome-process.js';
-import { ChromeVintedBrowser } from '../../src/browser/vinted-browser.js';
+import {
+  BrowserRestartPendingError,
+  ChromeVintedBrowser,
+} from '../../src/browser/vinted-browser.js';
 import { pacedVintedFetch } from '../../src/runtime/paced-vinted-fetch.js';
 import { RequestBudget } from '../../src/runtime/budget.js';
 
@@ -227,18 +230,156 @@ describe('ChromeVintedBrowser lifecycle', () => {
     );
   });
 
-  it('rewarms the replacement tab after a transport failure and then resumes slim reads', async () => {
-    const { browser, page, context } = setup(200);
+  it('falls back to guarded document navigation on a transient in-page transport failure and resumes slim reads', async () => {
+    const { browser, page, context, session } = setup(200);
+    await browser.fetch('https://www.vinted.de/catalog');
+    page.evaluate.mockResolvedValueOnce({ kind: 'network', errorName: 'TypeError' } as never);
+    expect((await browser.fetch('https://www.vinted.de/catalog')).ok).toBe(true);
+    expect((await browser.fetch('https://www.vinted.de/catalog')).ok).toBe(true);
+    expect(session.send.mock.calls.filter(([method]) => method === 'Page.navigate')).toHaveLength(
+      2,
+    );
+    expect(context.newPage).not.toHaveBeenCalled();
+    expect(browser.needsRestart).toBe(false);
+  });
+
+  it('rewarms a replacement tab after both in-page and guarded document reads fail', async () => {
+    const { browser, page, context, session } = setup(200);
     context.newPage.mockResolvedValue(page as never);
     await browser.fetch('https://www.vinted.de/catalog');
     page.evaluate.mockResolvedValueOnce({ kind: 'network' } as never);
-    await expect(browser.fetch('https://www.vinted.de/catalog')).rejects.toMatchObject({
-      kind: 'network_error',
-    });
-    expect((await browser.fetch('https://www.vinted.de/catalog')).ok).toBe(true);
+    const originalSend = session.send.getMockImplementation()!;
+    session.send.mockImplementationOnce(async (method: string, params?: Record<string, unknown>) =>
+      method === 'Page.enable'
+        ? Promise.reject(new Error('transport lost'))
+        : originalSend(method, params),
+    );
+    await expect(browser.fetch('https://www.vinted.de/catalog')).rejects.toThrow('transport lost');
     expect((await browser.fetch('https://www.vinted.de/catalog')).ok).toBe(true);
     expect(context.newPage).toHaveBeenCalledTimes(1);
     expect(browser.needsRestart).toBe(false);
+  });
+
+  it('runs warmed catalog reads concurrently across dedicated browser tabs when configured', async () => {
+    const { context, page, disconnect } = setup(200);
+    let releaseFirst!: () => void;
+    let releaseSecond!: () => void;
+    const secondPage = {
+      url: () => 'https://www.vinted.de/catalog',
+      evaluate: vi.fn(
+        () =>
+          new Promise((resolve) => {
+            releaseSecond = () =>
+              resolve({ kind: 'response', status: 200, headers: [], body: 'b' });
+          }),
+      ),
+      close: vi.fn(async () => undefined),
+    };
+    const pages = [page];
+    context.pages.mockImplementation(() => pages);
+    context.newPage.mockImplementation(async () => {
+      pages.push(secondPage as never);
+      return secondPage as never;
+    });
+    const browser = new ChromeVintedBrowser('https://www.vinted.de', {
+      profileDir: '/unused',
+      cdpPort: 9228,
+      concurrency: 2,
+    });
+
+    // Erstes Warmup seriell auf Slot 0
+    expect((await browser.fetch('https://www.vinted.de/catalog')).ok).toBe(true);
+    // Zweiten Tab einmal einwärmen
+    page.evaluate.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseFirst = () => resolve({ kind: 'response', status: 200, headers: [], body: 'a' });
+        }),
+    );
+    const first = browser.fetch('https://www.vinted.de/catalog?catalog_ids=1858');
+    await vi.waitFor(() => expect(page.evaluate).toHaveBeenCalledTimes(1));
+    const second = browser.fetch('https://www.vinted.de/catalog?catalog_ids=2050');
+    // Slot 1 startet parallel auf eigenem Tab, während Slot 0 noch auf Antwort wartet
+    await vi.waitFor(() => expect(context.newPage).toHaveBeenCalledTimes(1));
+    expect((await second).status).toBe(200);
+    releaseFirst();
+    expect((await first).status).toBe(200);
+    expect(chromium.connectOverCDP).toHaveBeenCalledTimes(1);
+    expect(disconnect).not.toHaveBeenCalled();
+    expect(browser.needsRestart).toBe(false);
+    expect(releaseSecond).toBeUndefined();
+    await browser.close();
+    expect(disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('reuses the CDP connection across requests and reconnects cleanly after a disconnect event', async () => {
+    const { browser, disconnect, session } = setup(200);
+    const events = new EventEmitter();
+    let connected = true;
+    const managedConnection = Object.assign(events, {
+      contexts: () => [
+        {
+          pages: () => [
+            {
+              url: () => 'https://www.vinted.de/catalog',
+              evaluate: vi.fn(async () => ({
+                kind: 'response',
+                status: 200,
+                headers: [],
+                body: 'catalog',
+              })),
+              close: vi.fn(async () => undefined),
+            },
+          ],
+          newPage: vi.fn(),
+          newCDPSession: vi.fn(async () => session),
+        },
+      ],
+      isConnected: () => connected,
+      close: disconnect,
+    });
+    vi.mocked(chromium.connectOverCDP)
+      .mockReset()
+      .mockResolvedValue(managedConnection as never);
+
+    expect((await browser.fetch('https://www.vinted.de/catalog')).status).toBe(200);
+    expect((await browser.fetch('https://www.vinted.de/catalog?page=2')).status).toBe(200);
+    expect(chromium.connectOverCDP).toHaveBeenCalledTimes(1);
+    expect(disconnect).not.toHaveBeenCalled();
+
+    connected = false;
+    events.emit('disconnected');
+    connected = true;
+    expect((await browser.fetch('https://www.vinted.de/catalog?page=3')).status).toBe(200);
+    expect(chromium.connectOverCDP).toHaveBeenCalledTimes(2);
+    expect(browser.needsRestart).toBe(false);
+  });
+
+  it('tolerates a single transient CDP connect timeout before requiring a restart', async () => {
+    const { browser, connection } = setup(200);
+    vi.mocked(chromium.connectOverCDP)
+      .mockRejectedValueOnce(new Error('browserType.connectOverCDP: Timeout 10000ms exceeded.'))
+      .mockResolvedValueOnce(connection as never);
+
+    await expect(browser.fetch('https://www.vinted.de/catalog')).rejects.toThrow('Timeout');
+    expect(browser.needsRestart).toBe(false);
+    expect((await browser.fetch('https://www.vinted.de/catalog')).status).toBe(200);
+    expect(browser.needsRestart).toBe(false);
+  });
+
+  it('requires a restart after two consecutive CDP connect failures and throws BrowserRestartPendingError afterwards', async () => {
+    const { browser } = setup(200);
+    vi.mocked(chromium.connectOverCDP)
+      .mockRejectedValueOnce(new Error('connect 1'))
+      .mockRejectedValueOnce(new Error('connect 2'));
+
+    await expect(browser.fetch('https://www.vinted.de/catalog')).rejects.toThrow('connect 1');
+    expect(browser.needsRestart).toBe(false);
+    await expect(browser.fetch('https://www.vinted.de/catalog')).rejects.toThrow('connect 2');
+    expect(browser.needsRestart).toBe(true);
+    await expect(browser.fetch('https://www.vinted.de/catalog')).rejects.toBeInstanceOf(
+      BrowserRestartPendingError,
+    );
   });
 
   it('starts no document when cancelled during CDP connection and disconnects a late client', async () => {
@@ -290,6 +431,20 @@ describe('ChromeVintedBrowser lifecycle', () => {
     expect(order).toEqual(['open', 'close']);
   });
 
+  it('respects a higher configured tab reuse threshold', async () => {
+    const { context } = setup();
+    const browser = new ChromeVintedBrowser('https://www.vinted.de', {
+      profileDir: '/tmp/sniper-profile',
+      cdpPort: 9222,
+      maxRequestsPerTab: 40,
+    });
+    for (let index = 0; index < 40; index++)
+      expect((await browser.fetch('https://www.vinted.de/catalog')).status).toBe(403);
+    expect(context.newPage).not.toHaveBeenCalled();
+    await browser.fetch('https://www.vinted.de/catalog');
+    expect(context.newPage).toHaveBeenCalledTimes(1);
+  });
+
   it('does not keep opening tabs after the old tab cannot be closed', async () => {
     const { browser, context, page } = setup();
     for (let index = 0; index < 15; index++) await browser.fetch('https://www.vinted.de/catalog');
@@ -300,11 +455,16 @@ describe('ChromeVintedBrowser lifecycle', () => {
   });
 
   it('bounds a stuck outer detach and marks the browser for restart', async () => {
-    const { browser, session } = setup();
+    const { session } = setup();
+    const browser = new ChromeVintedBrowser('https://www.vinted.de', {
+      profileDir: '/unused',
+      cdpPort: 9228,
+      cleanupTimeoutMs: 250,
+    });
     session.detach.mockImplementationOnce(() => new Promise(() => undefined));
     const response = await Promise.race([
       browser.fetch('https://www.vinted.de/catalog'),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 2300)),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 800)),
     ]);
     expect(response?.status).toBe(403);
     expect(browser).toHaveProperty('needsRestart', true);
@@ -326,12 +486,21 @@ describe('ChromeVintedBrowser lifecycle', () => {
     await Promise.all([first, second]);
   });
 
-  it('bounds an unresponsive disconnect after the document was read', async () => {
-    const { browser, disconnect } = setup();
+  it('bounds an unresponsive disconnect after a dropped connection and marks the browser for restart', async () => {
+    const { connection, disconnect } = setup();
+    const droppedConnection = { ...connection, isConnected: () => false };
+    vi.mocked(chromium.connectOverCDP)
+      .mockReset()
+      .mockResolvedValue(droppedConnection as never);
     disconnect.mockImplementationOnce(() => new Promise(() => undefined));
+    const browser = new ChromeVintedBrowser('https://www.vinted.de', {
+      profileDir: '/unused',
+      cdpPort: 9228,
+      cleanupTimeoutMs: 250,
+    });
     const response = await Promise.race([
       browser.fetch('https://www.vinted.de/catalog'),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 2300)),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 800)),
     ]);
     expect(response?.status).toBe(403);
     expect(browser).toHaveProperty('needsRestart', true);

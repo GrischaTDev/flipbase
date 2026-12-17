@@ -1,0 +1,19 @@
+// Farben kommen aus den --fb-ai-*-Rollen in flipbase-theme.css (hell und dunkel).
+:host {
+  border-color: var(--fb-ai-edge);
+  background: linear-gradient(
+    112deg,
+    var(--fb-ai-band-start) 0%,
+    var(--fb-ai-band-start) 38%,
+    var(--fb-ai-band-end) 100%
+  );
+}
+// In einer Karte bleibt links die normale Kartenfläche; die Farbe läuft nach rechts aus.
+:host([data-layout='card']) {
+  background: linear-gradient(
+    112deg,
+    var(--fb-bg-surface) 0%,
+    var(--fb-bg-surface) 45%,
+    var(--fb-ai-band-end) 100%
+  );
+}

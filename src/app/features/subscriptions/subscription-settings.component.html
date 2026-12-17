@@ -1,0 +1,160 @@
+<app-card padding="lg"
+  ><section aria-labelledby="account-plan-title">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h2 id="account-plan-title" class="text-lg font-semibold">Mein Flipbase-Konto</h2>
+      <app-button link="/plans" variant="primary">Tarife entdecken</app-button>
+    </div>
+    @let pendingPayment =
+      billing.subscription()?.pendingChangeStatus === 'pending_payment' &&
+      billing.resumableChangeId();
+    <div class="flex min-h-11 items-center gap-2 text-sm text-fb-text-secondary" role="status">
+      {{
+        (!pendingPayment && billing.message()) ||
+          (billing.state.error()
+            ? 'Das Abonnement konnte nicht geladen werden.'
+            : awaitingPayment()
+              ? 'Zahlungsbestätigung steht aus.'
+              : awaitingCancellation()
+                ? 'Deine Kündigung wird geprüft.'
+                : cancellationConfirmed()
+                  ? 'Kündigung bestätigt.'
+                  : status())
+      }}
+      @if (billing.state.error() || awaitingPayment() || awaitingCancellation()) {
+        <app-button size="slim" (clicked)="billing.state.reload()">Status aktualisieren</app-button>
+      }
+    </div>
+    @if (!status() && billing.subscription() && !billing.subscription()?.hasCustomer) {
+      <p class="text-sm">Kein Abonnement</p>
+    }
+    @if (billing.subscription(); as plan) {
+      @if (plan.hasCustomer) {
+        <div
+          class="flex flex-wrap items-center justify-between gap-3 border-t border-fb-border py-3"
+        >
+          <div>
+            <h3 class="font-semibold">{{ planName(plan.planKey) }} · Mein Flipbase-Konto</h3>
+            @if (plan.cancelsAt && plan.status !== 'canceled') {
+              <span class="text-sm font-medium text-fb-text-secondary">Läuft aus</span>
+            }
+            @if (plan.paid) {
+              <p class="text-sm">
+                Cloud-Konten im Tarif · {{ plan.includedUsed }} von {{ plan.includedSeats }} genutzt
+                · {{ plan.includedFree }} frei
+              </p>
+              <p class="text-sm">
+                Dazugebucht · {{ plan.addonUsed }} von {{ plan.addonSeats }} genutzt
+              </p>
+              <p class="text-sm">{{ formatCredits(plan.monthlyCredits) }} KI-Credits pro Monat</p>
+              <p class="text-sm text-fb-text-secondary">
+                {{ plan.cancelsAt ? 'Nutzbar bis' : 'Bezahlt bis' }}
+                {{ plan.cancelsAt || plan.paidUntil | date: 'dd.MM.yyyy' }}
+              </p>
+            } @else {
+              <p class="text-sm">
+                {{
+                  plan.status === 'canceled'
+                    ? 'Beendet'
+                    : plan.status === 'past_due'
+                      ? 'Zahlung offen'
+                      : plan.status === 'checkout_pending'
+                        ? 'Buchung begonnen'
+                        : 'Kein bezahltes Abo'
+                }}
+              </p>
+            }
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <app-button
+              size="slim"
+              [icon]="externalLinkIcon"
+              [disabled]="billing.pending()"
+              (clicked)="billing.open('account_portal')"
+              title="Abo, Rechnungen und Zahlungsarten verwalten"
+              >Abonnement verwalten</app-button
+            >
+            @if (canCancel()) {
+              <app-button
+                size="slim"
+                [disabled]="billing.pending()"
+                (clicked)="billing.open('account_cancel')"
+                >Abo kündigen</app-button
+              >
+            }
+          </div>
+        </div>
+        @if (canCancel() || (plan.paid && plan.cancelsAt)) {
+          <p class="pb-3 text-sm text-fb-text-secondary">
+            Mit deinem Abo enden automatisch alle zusätzlich gebuchten Cloud-Konten und Extras.
+          </p>
+        }
+        @if (pendingPayment) {
+          <app-pending-subscription-payment class="border-t border-fb-border py-3" />
+        } @else if (billing.resumableChangeId(); as changeId) {
+          <div
+            class="flex flex-wrap items-center justify-between gap-3 border-t border-fb-border py-3"
+          >
+            <div>
+              <h3 class="font-semibold">
+                {{
+                  plan.pendingChangeKind === 'addon' ? 'Cloud-Konten' : 'Paketwechsel noch offen'
+                }}
+              </h3>
+              <p class="text-sm text-fb-text-secondary">
+                {{
+                  plan.pendingChangeKind === 'addon'
+                    ? 'Deine Buchung ist noch offen.'
+                    : 'Dein Paketwechsel wird noch abgeglichen.'
+                }}
+              </p>
+            </div>
+            <app-button
+              size="slim"
+              [loading]="billing.pending()"
+              (clicked)="billing.confirmChange(changeId)"
+            >
+              {{
+                plan.pendingChangeKind === 'addon'
+                  ? 'Buchung fortsetzen'
+                  : 'Paketwechsel fortsetzen'
+              }}
+            </app-button>
+          </div>
+        }
+        @if (plan.pendingChange; as change) {
+          <div
+            class="flex flex-wrap items-center justify-between gap-3 border-t border-fb-border py-3"
+          >
+            <div>
+              <h3 class="font-semibold">Wechsel zu {{ planName(change.planKey) }} vorgemerkt</h3>
+              <p class="text-sm text-fb-text-secondary">
+                Ab {{ change.effectiveAt | date: 'dd.MM.yyyy, HH:mm' }} · Bis dahin gilt
+                {{ planName(plan.planKey) }}.
+              </p>
+              @if (billing.plannedTeamRemovals().length) {
+                <p class="text-sm wrap-anywhere">
+                  Beim Wechsel
+                  {{ billing.plannedTeamRemovals().length === 1 ? 'entfällt' : 'entfallen' }}
+                  {{ billing.plannedTeamRemovals().join(', ') }}. Hebst du die Vormerkung auf,
+                  bleibt das Team unverändert.
+                </p>
+              }
+            </div>
+            <app-button
+              size="slim"
+              [loading]="billing.pending()"
+              (clicked)="billing.cancelPlannedChange()"
+            >
+              Geplanten Wechsel aufheben
+            </app-button>
+          </div>
+        }
+      }
+    }
+  </section></app-card
+>
+
+@if (!accountOnly()) {
+  <app-account-credit-purchases class="mt-4 block" />
+}
+<app-booking-legal-links class="mt-4 block" />

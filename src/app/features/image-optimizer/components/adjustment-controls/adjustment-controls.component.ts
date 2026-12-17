@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 import { Adjustments } from '../../models/image-adjustments';
 import { adjustmentRange, isDefault } from '../../services/adjustments';
 
+import { ButtonComponent } from '../../../../shared/components/button/button.component';
 interface Slider {
   readonly key: keyof Adjustments;
   readonly label: string;
@@ -19,7 +20,7 @@ interface Slider {
 /** Farbe und Belichtung des aktiven Bildes. */
 @Component({
   selector: 'app-adjustment-controls',
-  imports: [],
+  imports: [ButtonComponent],
   templateUrl: './adjustment-controls.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

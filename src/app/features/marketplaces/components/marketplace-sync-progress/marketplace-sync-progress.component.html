@@ -4,7 +4,7 @@
   [hasFooter]="false"
   (closed)="closed.emit()"
 >
-  <p role="status" aria-live="polite" class="text-[13px] leading-5 text-fb-text-secondary">
+  <p role="status" aria-live="polite" class="text-body leading-5 text-fb-text-secondary">
     @if (error() && !progress()?.id) {
       Die Aktualisierung konnte nicht gestartet werden.
     } @else {
@@ -77,11 +77,12 @@
             @if (step.status === 'complete') {
               <span role="img" aria-label="Abgeschlossen">✓</span>
             } @else if (step.status === 'active') {
-              <span
-                class="size-4 animate-spin rounded-full border-2 border-fb-primary border-t-transparent motion-reduce:animate-none"
-                aria-label="Läuft"
+              <app-loading-indicator
+                size="md"
+                class="text-fb-primary"
                 role="img"
-              ></span>
+                aria-label="Läuft"
+              />
             } @else if (step.status === 'failed' || step.status === 'incomplete') {
               <span aria-hidden="true">!</span>
             } @else if (step.status === 'partial' || step.status === 'open') {
@@ -90,11 +91,11 @@
               <span class="size-1.5 rounded-full bg-fb-text-muted" aria-hidden="true"></span>
             }
           </span>
-          <span class="min-w-0 flex-1 text-[13px] leading-5 text-fb-text-primary">{{
+          <span class="min-w-0 flex-1 text-body leading-5 text-fb-text-primary">{{
             step.label
           }}</span>
           <span
-            class="max-w-24 text-right text-[11px] leading-4 text-fb-text-secondary"
+            class="max-w-36 text-right text-caption leading-4 text-fb-text-secondary tabular-nums"
             [class.font-medium]="step.status === 'active'"
             >{{ step.statusLabel }}</span
           >
@@ -170,7 +171,7 @@
           <div class="border-t border-fb-line/50 pt-2">
             <p class="mb-1 font-medium text-fb-text-primary">Server-Logbefehl (Live-Diagnose):</p>
             <div
-              class="flex items-center justify-between gap-2 rounded-lg bg-black/5 dark:bg-white/5 p-2 font-mono text-[11px]"
+              class="flex items-center justify-between gap-2 rounded-lg bg-fb-scrim/5 dark:bg-white/5 p-2 font-mono text-caption"
             >
               <code class="truncate text-fb-text-primary">{{
                 diagnosticInfo().serverCommand

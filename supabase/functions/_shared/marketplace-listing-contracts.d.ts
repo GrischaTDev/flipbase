@@ -41,6 +41,8 @@ export interface VintedListingChoice {
 }
 
 export interface VintedListingChoiceSnapshot {
+  /** Nur bei ausdrücklich bestätigter Pflicht für eine Mehrfachauswahl. */
+  readonly required?: true;
   readonly field: VintedListingChoiceField;
   readonly choices: readonly VintedListingChoice[];
   readonly sizeGroupId: number | null;
@@ -90,13 +92,32 @@ export interface VintedListingPhotoCrop {
   readonly height: number;
   readonly rotation: 0 | 90 | 180 | 270;
 }
-export type VintedListingPhotoFilter = 'none' | 'lighter' | 'darker' | 'soft';
+export type VintedListingPhotoFilter =
+  'none' | 'lighter' | 'darker' | 'soft' | 'natural' | 'contrast';
 export type VintedListingPhotoBorder = 'none' | 'small' | 'medium' | 'large';
+export interface VintedListingPhotoAdjustment {
+  readonly exposure: number;
+  readonly contrast: number;
+  readonly warmth: number;
+  readonly saturation: number;
+  readonly sharpness: number;
+  readonly denoise: number;
+  readonly straighten: number;
+  readonly flipX: boolean;
+}
+export interface VintedListingPhotoBackgroundCalm {
+  readonly maskId: string;
+  readonly strength: number;
+}
 export interface VintedListingPhotoOptions {
   readonly filter?: VintedListingPhotoFilter;
   readonly border?: VintedListingPhotoBorder;
   readonly resize: number | null;
   readonly crops: Readonly<Record<string, VintedListingPhotoCrop>>;
+  readonly adjustments?: VintedListingPhotoAdjustment;
+  readonly photoAdjustments?: Readonly<Record<string, VintedListingPhotoAdjustment>>;
+  readonly backgroundCalm?: Readonly<Record<string, VintedListingPhotoBackgroundCalm>>;
+  readonly backgroundReplacements?: Readonly<Record<string, string>>;
 }
 export interface MarketplaceListingSnapshot {
   readonly photoOptions?: VintedListingPhotoOptions;
@@ -136,6 +157,12 @@ export type MarketplaceListingResult =
       readonly outcome: 'outcome_unknown';
       readonly errorCode: string;
       readonly externalId: string;
+      readonly externalAccountId: string;
+    }
+  | {
+      readonly outcome: 'outcome_unknown';
+      readonly errorCode: string;
+      readonly uploadedPhotoFolders: readonly string[];
       readonly externalAccountId: string;
     }
   | {

@@ -1,0 +1,44 @@
+<app-modal-shell
+  title="Community-Daten endgültig löschen?"
+  size="md"
+  (closed)="!busy() && closed.emit()"
+>
+  <div class="grid min-w-0 gap-4 text-body">
+    <strong class="break-all">DS-{{ request().id }} · {{ request().email }}</strong>
+    <p>
+      Der Vorgang entfernt die zur Löschung freigegebenen Community- und Supportdaten einschließlich
+      Profil, Chat, Forum und Tickets unwiderruflich. Anmeldekonto, Abrechnung und Pflichtarchiv
+      bleiben bestehen.
+    </p>
+    <fieldset class="grid min-w-0 gap-4" [formGroup]="form" [disabled]="busy()">
+      <app-custom-checkbox formControlName="identity" label="Ich habe die Identität geprüft." />
+      <app-custom-checkbox
+        formControlName="scope"
+        label="Ich habe den Umfang mit der anfragenden Person abgestimmt."
+      />
+      <app-custom-checkbox
+        formControlName="evidence"
+        label="Ich habe alle Belege und Ausnahmen geprüft. Es besteht kein offener Streit."
+      />
+      <app-text-field
+        formControlName="confirmation"
+        [label]="'Zur Bestätigung ' + phrase() + ' eingeben'"
+        [required]="true"
+        autocomplete="off"
+      />
+    </fieldset>
+  </div>
+  <div modal-footer class="flex flex-wrap justify-end gap-2">
+    <app-button [disabled]="busy()" (clicked)="closed.emit()">Abbrechen</app-button>
+    <div class="w-44">
+      <app-button
+        [fullWidth]="true"
+        variant="destructive"
+        [disabled]="disabled"
+        [loading]="busy()"
+        (clicked)="erase()"
+        >Endgültig löschen</app-button
+      >
+    </div>
+  </div>
+</app-modal-shell>

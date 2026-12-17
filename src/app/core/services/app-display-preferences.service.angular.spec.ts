@@ -73,37 +73,7 @@ describe('AppDisplayPreferencesService', () => {
     await settle();
     expect(service.actionOverviewEnabled()).toBe(true);
   });
-  it('zeigt die Workspace-Auswahl standardmäßig und blendet sie nur bei gespeichertem false aus', async () => {
-    requests.mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({ ...user('A'), user_metadata: { flipbase_workspace_switcher: false } }),
-      ),
-    );
-    const service = TestBed.inject(AppDisplayPreferencesService);
-    expect(service.workspaceSwitcherEnabled()).toBe(true);
-    await settle();
-    expect(service.workspaceSwitcherEnabled()).toBe(false);
-  });
-  it('speichert die Workspace-Auswahl ohne die Aktionsübersicht zu überschreiben', async () => {
-    const service = TestBed.inject(AppDisplayPreferencesService);
-    await settle();
-    requests.mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          ...user('A', true),
-          user_metadata: { flipbase_action_overview: true, flipbase_workspace_switcher: false },
-        }),
-      ),
-    );
-    service.save({ workspaceSwitcherEnabled: false });
-    await settle();
-    expect(JSON.parse(String(writes()[0][1]?.body))).toEqual({
-      data: { flipbase_workspace_switcher: false },
-    });
-    expect(service.workspaceSwitcherEnabled()).toBe(false);
-    expect(service.error()).toBeNull();
-  });
-  it('übernimmt verspätete Leseergebnisse nur für unveränderte Felder', async () => {
+  it('übernimmt ein verspätetes Leseergebnis nicht über eine neuere Änderung', async () => {
     const refresh = deferred<Response>();
     const write = deferred<Response>();
     requests.mockReturnValueOnce(refresh.promise).mockReturnValueOnce(write.promise);
@@ -111,56 +81,41 @@ describe('AppDisplayPreferencesService', () => {
     service.save({ actionOverviewEnabled: true });
     refresh.resolve(
       new Response(
-        JSON.stringify({
-          ...user('A'),
-          user_metadata: { flipbase_action_overview: false, flipbase_workspace_switcher: false },
-        }),
+        JSON.stringify({ ...user('A'), user_metadata: { flipbase_action_overview: false } }),
       ),
     );
     await settle();
     expect(service.actionOverviewEnabled()).toBe(true);
-    expect(service.workspaceSwitcherEnabled()).toBe(false);
     write.resolve(
       new Response(
-        JSON.stringify({
-          ...user('A'),
-          user_metadata: { flipbase_action_overview: true, flipbase_workspace_switcher: false },
-        }),
+        JSON.stringify({ ...user('A'), user_metadata: { flipbase_action_overview: true } }),
       ),
     );
     await settle();
-    expect(service.workspaceSwitcherEnabled()).toBe(false);
+    expect(service.actionOverviewEnabled()).toBe(true);
   });
-  it('serialisiert Änderungen beider Felder und schützt die neuere Auswahl vor einer alten Bestätigung', async () => {
+  it('serialisiert Änderungen und schützt die neuere Auswahl vor einer alten Bestätigung', async () => {
     const write = deferred<Response>();
     const service = TestBed.inject(AppDisplayPreferencesService);
     await settle();
     requests.mockReturnValueOnce(write.promise);
-    service.save({ workspaceSwitcherEnabled: false });
-    service.save({ workspaceSwitcherEnabled: true });
+    service.save({ actionOverviewEnabled: false });
     service.save({ actionOverviewEnabled: true });
     write.resolve(
       new Response(
-        JSON.stringify({
-          ...user('A'),
-          user_metadata: { flipbase_action_overview: false, flipbase_workspace_switcher: false },
-        }),
+        JSON.stringify({ ...user('A'), user_metadata: { flipbase_action_overview: false } }),
       ),
     );
     requests.mockResolvedValueOnce(
       new Response(
-        JSON.stringify({
-          ...user('A'),
-          user_metadata: { flipbase_action_overview: true, flipbase_workspace_switcher: true },
-        }),
+        JSON.stringify({ ...user('A'), user_metadata: { flipbase_action_overview: true } }),
       ),
     );
     await settle();
     expect(writes()).toHaveLength(2);
     expect(JSON.parse(String(writes()[1][1]?.body))).toEqual({
-      data: { flipbase_action_overview: true, flipbase_workspace_switcher: true },
+      data: { flipbase_action_overview: true },
     });
-    expect(service.workspaceSwitcherEnabled()).toBe(true);
     expect(service.actionOverviewEnabled()).toBe(true);
   });
   it('pins request credentials across an account change and ignores an aborted late response', async () => {
@@ -249,12 +204,14 @@ describe('AppDisplayPreferencesService', () => {
     service.save({ actionOverviewEnabled: true });
     await settle();
     expect(service.error()).toContain('offline');
+    expect(service.savedActionOverviewEnabled()).toBe(false);
     currentUser.set(user('A', false));
     await settle();
     expect(service.actionOverviewEnabled()).toBe(true);
     service.save({ actionOverviewEnabled: true });
     await settle();
     expect(service.error()).toBeNull();
+    expect(service.savedActionOverviewEnabled()).toBe(true);
     currentUser.set(user('A', true));
     await settle();
     currentUser.set(user('A', false));

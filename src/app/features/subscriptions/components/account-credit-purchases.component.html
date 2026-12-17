@@ -1,0 +1,172 @@
+@if (showOffers()) {
+  <section aria-label="Credit-Pakete" class="mb-5">
+    <h2 class="text-lg font-semibold">KI-Credits kaufen</h2>
+    <p class="min-h-11 py-3 text-sm text-fb-text-secondary" role="status">
+      {{ purchaseStatusText() }}
+    </p>
+    <div class="grid gap-4 md:grid-cols-3" [attr.aria-busy]="status.isLoading()">
+      @for (pack of balance()?.packs; track pack.credits) {
+        <app-card variant="section" padding="none" contentLayout="fill">
+          <article
+            [attr.aria-label]="formatCredits(pack.credits) + ' KI-Credits'"
+            class="flex min-w-0 flex-1 flex-col"
+          >
+            <app-offer-header
+              [title]="formatCredits(pack.credits) + ' KI-Credits'"
+              [icon]="creditsIcon"
+              [tone]="packHeaderTones[pack.credits] ?? 'purple'"
+              [headingLevel]="3"
+              [headingId]="'credit-pack-title-' + pack.credits"
+            />
+            <div class="flex flex-1 flex-col gap-4 p-5">
+              <div>
+                <p class="text-3xl font-semibold tabular-nums">{{ money(pack.cents) }}</p>
+                <p class="mt-1 text-sm text-fb-text-secondary">einmalig · Verfallen nicht</p>
+              </div>
+              <p class="grow text-sm text-fb-text-secondary">
+                {{ pack.credits / 10 }} Tragebilder oder {{ pack.credits / 20 }} Hintergrundwechsel
+              </p>
+              <app-button
+                variant="premium"
+                [fullWidth]="true"
+                ariaHaspopup="dialog"
+                [disabled]="!canPurchase(pack)"
+                (clicked)="open(pack)"
+                >{{ pack.available ? 'Paket auswählen' : 'Derzeit nicht verfügbar' }}</app-button
+              >
+            </div>
+          </article>
+        </app-card>
+      } @empty {
+        @if (status.isLoading()) {
+          @for (placeholder of [1, 2, 3]; track placeholder) {
+            <app-card variant="section" padding="lg" aria-hidden="true">
+              <div class="flex min-h-56 flex-col gap-5">
+                <div class="h-5 w-32 rounded bg-fb-well"></div>
+                <div class="h-9 w-28 rounded bg-fb-well"></div>
+                <div class="h-10 rounded bg-fb-well"></div>
+                <div class="mt-auto h-7 rounded bg-fb-well"></div>
+              </div>
+            </app-card>
+          }
+        }
+      }
+    </div>
+  </section>
+}
+
+<app-card variant="section" padding="lg">
+  <section aria-labelledby="account-credit-title">
+    <h2 id="account-credit-title" class="text-lg font-semibold">KI-Credits</h2>
+    <div class="flex min-h-11 items-center gap-2 text-sm text-fb-text-secondary" role="status">
+      {{ statusText() }}
+      @if (status.error() || receiptPending()) {
+        <app-button size="slim" [disabled]="status.isLoading()" (clicked)="status.reload()"
+          >Aktualisieren</app-button
+        >
+      }
+    </div>
+    <dl class="divide-y divide-fb-border border-t border-fb-border text-sm">
+      <div class="flex flex-wrap justify-between gap-2 py-3">
+        <dt>
+          Abo-Credits
+          @if (billing.subscription()?.paidUntil; as expiresAt) {
+            <small class="block text-fb-text-secondary"
+              >Verfallen am {{ expiresAt | date: 'dd.MM.yyyy, HH:mm' }}</small
+            >
+          }
+        </dt>
+        <dd class="tabular-nums">
+          @if (balance(); as data) {
+            @if (data.planLimit) {
+              {{ formatCredits(data.planAvailable) }} von {{ formatCredits(data.planLimit) }} übrig
+            } @else {
+              –
+            }
+          } @else {
+            –
+          }
+        </dd>
+      </div>
+      <div class="flex flex-wrap justify-between gap-2 py-3">
+        <dt>Persönliche Beta-Credits</dt>
+        <dd class="tabular-nums">
+          @if (balance(); as data) {
+            {{ formatCredits(data.personalAvailable) }} von
+            {{ formatCredits(data.personalLimit) }} übrig
+          } @else {
+            –
+          }
+        </dd>
+      </div>
+      <div class="flex flex-wrap justify-between gap-2 py-3">
+        <dt>
+          Gekaufte Credits <small class="block text-fb-text-secondary">Verfallen nicht</small>
+        </dt>
+        <dd class="tabular-nums">
+          @if (balance(); as data) {
+            {{ formatCredits(data.purchasedAvailable) }} übrig
+          } @else {
+            –
+          }
+        </dd>
+      </div>
+    </dl>
+  </section>
+</app-card>
+
+@if (showOffers()) {
+  <app-subscription-offer-footer
+    class="mt-8"
+    [oneTime]="true"
+    ariaLabel="Hinweise zu KI-Credits"
+    note="Einmaliger Kauf ohne Abo. Gekaufte KI-Credits verfallen nicht und stehen sofort nach der Zahlung bereit. Preise inkl. anfallender MwSt."
+  />
+}
+
+@if (dialogOpen()) {
+  <app-modal-shell title="Credits kaufen" size="md" (closed)="close()">
+    <fieldset class="divide-y divide-fb-border" [disabled]="pending() || status.isLoading()">
+      <legend class="sr-only">Credit-Paket</legend>
+      @for (pack of balance()?.packs; track pack.credits) {
+        <label class="flex min-h-11 cursor-pointer items-center gap-3 py-3">
+          <input
+            type="radio"
+            class="size-4 shrink-0 accent-fb-brand-strong"
+            name="credit-pack"
+            [disabled]="!pack.available || !!balance()?.purchaseBlockedReason"
+            [checked]="selectedCredits() === pack.credits"
+            (change)="selectedCredits.set(pack.credits)"
+          />
+          <span class="min-w-0 grow">
+            <strong>{{ formatCredits(pack.credits) }} KI-Credits</strong>
+            <small class="block text-fb-text-secondary">
+              {{ pack.credits / 10 }} Tragebilder oder {{ pack.credits / 20 }} Hintergrundwechsel
+            </small>
+          </span>
+          <span class="shrink-0 text-right">
+            <strong>{{ money(pack.cents) }}</strong>
+            <small class="block text-fb-text-secondary">einmalig</small>
+          </span>
+        </label>
+      }
+    </fieldset>
+    <p class="my-3 text-sm text-fb-text-secondary">
+      Du kaufst die Credits einmalig. Der Endpreis enthält die gegebenenfalls anfallende
+      Umsatzsteuer. Es entsteht kein Abo. Gekaufte Credits verfallen nicht.
+    </p>
+    <app-booking-consent [agreement]="agreement" [disabled]="pending()" />
+    <div modal-footer class="flex min-h-12 w-full items-center gap-2">
+      <span class="grow text-xs text-fb-text-secondary" role="status">{{ checkoutError() }}</span>
+      <app-button class="shrink-0" [disabled]="pending()" (clicked)="close()">Abbrechen</app-button>
+      <app-button
+        class="shrink-0"
+        variant="premium"
+        [disabled]="!canCheckout()"
+        [loading]="pending()"
+        (clicked)="checkout()"
+        >Zur Kasse</app-button
+      >
+    </div>
+  </app-modal-shell>
+}

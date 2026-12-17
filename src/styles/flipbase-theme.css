@@ -36,6 +36,8 @@
   --fb-control-menu-border: rgb(0 0 0 / 8%);
   --fb-field-bg: #fff;
   --fb-field-border: rgb(0 0 0 / 8%);
+  /* Ausgewählte Werte als Chips innerhalb eines Eingabefelds; muss sich vom Feld abheben. */
+  --fb-field-chip: #e8e8ed;
   --fb-field-error: #b42332;
 
   /* Dashboard-Plattformen: feste Identität statt rangabhängiger Diagrammfarben. */
@@ -43,21 +45,29 @@
   --fb-platform-kleinanzeigen: #65c52d;
   --fb-platform-ebay: #2f78ff;
   --fb-platform-other: #bdc5d0;
-  --fb-dashboard-warning-text: #303030;
+
+  /* SVG-Diagramme verwenden zusätzlich Markenfarbe, Text und Trennlinien des Themes. */
+  --fb-chart-advertising: var(--fb-c-blue-600);
+  --fb-chart-expenses: #9ca3af;
+  --fb-chart-profit: #006b73;
+  --fb-chart-stripe: #ffffff;
+
+  /* Ruhige Hintergrundfarben für Artikel ohne Foto. */
+  --fb-product-placeholder-ice: #d9e3eb;
+  --fb-product-placeholder-silver: #d2d9dc;
+  --fb-product-placeholder-sage: #b7c2b0;
+  --fb-product-placeholder-blue: #b3c3d6;
+  --fb-product-placeholder-lilac: #d6cfe2;
 
   /* Brand */
   --fb-color-brand: #fcc601;
   --fb-color-brand-text: #303030;
   --fb-color-brand-surface: rgb(252 198 1 / 22%);
   --fb-color-brand-border: rgb(229 178 1 / 70%);
-  --fb-color-brand-badge-surface: #fcc601;
-  --fb-color-brand-badge-text: #1a1a1a;
-  --fb-color-brand-badge-border: #e5b201;
 
   /* Admin ist eine Rollenkennzeichnung, kein Fehlerstatus. Bewusst eigenes Rot. */
   --fb-color-admin-surface: #dc2626;
   --fb-color-admin-text: #ffffff;
-  --fb-color-admin-border: #b91c1c;
 
   /* Ergebniszahlen bleiben auf hellen Tabellenflaechen lesbar. */
   --fb-color-finance-positive-text: #15803d;
@@ -65,7 +75,7 @@
 
   /* Status-Badges nutzen ruhige Flaechen mit klarer Schriftfarbe. */
   --fb-badge-brand: #fff0a8;
-  --fb-badge-on-brand: #614900;
+  --fb-badge-on-brand: var(--fb-color-brand-text);
   --fb-badge-success: #d8f2e8;
   --fb-badge-on-success: #08674d;
   --fb-badge-warning: #fff1a8;
@@ -101,7 +111,11 @@
   --fb-color-info-surface: rgb(95 102 112 / 9%);
   --fb-color-info-border: rgb(95 102 112 / 20%);
 
-  --fb-color-neutral: #7b818a;
+  /* Vinted-Akzent: das bisherige Himmelblau als eine gemeinsame Rolle. */
+  --fb-color-vinted: oklch(68.5% 0.169 237.323);
+  --fb-color-vinted-text: oklch(50% 0.134 242.749);
+  --fb-color-vinted-surface: color-mix(in srgb, var(--fb-color-vinted) 6.5%, transparent);
+  --fb-color-vinted-badge-surface: color-mix(in srgb, var(--fb-color-vinted) 14%, transparent);
   --fb-color-neutral-text: #5f6670;
   --fb-color-neutral-surface: rgb(95 102 112 / 8%);
   --fb-color-neutral-border: rgb(95 102 112 / 16%);
@@ -111,19 +125,43 @@
   --fb-toast-border: #dedede;
   --fb-toast-shadow: 0 12px 32px -12px rgb(0 0 0 / 20%);
 
-  --fb-avatar-surface: var(--fb-color-brand-surface);
-  --fb-avatar-text: var(--fb-color-brand-text);
-  --fb-avatar-border: var(--fb-color-brand-border);
-
   /* Der Bildeditor bleibt absichtlich dunkel, damit helle Produktbilder neutral beurteilbar sind. */
   --fb-image-editor-canvas: #090b12;
   --fb-image-editor-toolbar: #12141c;
   --fb-image-editor-overlay: rgb(9 11 18 / 72%);
   --fb-image-editor-guide: rgb(255 255 255 / 78%);
   --fb-image-editor-control: #1a1a1a;
+
+  /* KI-Funktionen: leises Violett aus dem Ultra-Tarifkopf. */
+  --fb-ai-band-start: color-mix(in srgb, #c9b9e8 38%, var(--fb-bg-surface));
+  --fb-ai-band-end: color-mix(in srgb, #8d77b7 34%, var(--fb-bg-surface));
+  --fb-ai-edge: color-mix(in srgb, #8d77b7 30%, var(--fb-border));
+  --fb-ai-stroke: #8d77b7;
+  --fb-ai-ring-opacity: 0.22;
+  --fb-ai-grain-opacity: 0.17;
+  --fb-ai-dust: #ab9cd8;
+  --fb-ai-beam: #f4e3ff;
+  --fb-ai-rim: #9474ce;
+  --fb-ai-button-bg: color-mix(in srgb, var(--fb-bg-surface) 72%, transparent);
+  --fb-ai-button-hover: color-mix(in srgb, var(--fb-bg-surface) 88%, transparent);
+  --fb-ai-button-border: color-mix(in srgb, #8d77b7 28%, #dcdce2);
+  --fb-ai-button-text: #493b73;
+  --fb-ai-button-icon: color-mix(in srgb, #8d77b7 85%, #1d1d1f);
+  --fb-ai-button-glow: color-mix(in srgb, #8d77b7 22%, transparent);
 }
 
 html.dark {
+  --fb-ai-band-start: color-mix(in srgb, #b29bd4 13%, var(--fb-bg-surface));
+  --fb-ai-band-end: color-mix(in srgb, #b29bd4 32%, var(--fb-bg-surface));
+  --fb-ai-edge: color-mix(in srgb, #b29bd4 30%, var(--fb-border));
+  --fb-ai-stroke: #c9b9e8;
+  --fb-ai-ring-opacity: 0.28;
+  --fb-ai-grain-opacity: 0.14;
+  --fb-ai-button-border: color-mix(in srgb, #b29bd4 28%, #444);
+  --fb-ai-button-text: var(--fb-text-primary);
+  --fb-ai-button-icon: color-mix(in srgb, #b29bd4 85%, #f5f5f5);
+  --fb-ai-button-glow: color-mix(in srgb, #b29bd4 22%, transparent);
+
   --fb-control-text: #f2f2f7;
   --fb-control-placeholder: #aaaab2;
   --fb-control-bg: #39393d;
@@ -134,26 +172,32 @@ html.dark {
   --fb-control-menu-border: rgb(255 255 255 / 12%);
   --fb-field-bg: #333336;
   --fb-field-border: rgb(255 255 255 / 12%);
+  --fb-field-chip: #4a4a4f;
   --fb-field-error: #ffadb3;
 
-  --fb-dashboard-warning-text: #fcc601;
+  /* Mindestens 3:1 gegenüber der dunklen Karte und der benachbarten gelben Säule. */
+  --fb-chart-advertising: #256aeb;
+  --fb-chart-expenses: #a8b0bb;
+  --fb-chart-profit: #288b78;
+
+  --fb-product-placeholder-ice: #31424f;
+  --fb-product-placeholder-silver: #393e44;
+  --fb-product-placeholder-sage: #35463d;
+  --fb-product-placeholder-blue: #304360;
+  --fb-product-placeholder-lilac: #443e56;
 
   --fb-color-brand: #fcc601;
   --fb-color-brand-text: #fcc601;
   --fb-color-brand-surface: rgb(252 198 1 / 13%);
   --fb-color-brand-border: rgb(252 198 1 / 30%);
-  --fb-color-brand-badge-surface: rgb(252 198 1 / 13%);
-  --fb-color-brand-badge-text: #fcc601;
-  --fb-color-brand-badge-border: rgb(252 198 1 / 30%);
 
   --fb-color-admin-surface: #dc2626;
   --fb-color-admin-text: #ffffff;
-  --fb-color-admin-border: #f97066;
 
   --fb-color-finance-positive-text: #4ade80;
   --fb-color-finance-negative-text: #f87171;
 
-  --fb-badge-brand: #51440e;
+  --fb-badge-brand: var(--fb-badge-warning);
   --fb-badge-on-brand: #ffe56a;
   --fb-badge-success: #204837;
   --fb-badge-on-success: #86dfbb;
@@ -186,7 +230,8 @@ html.dark {
   --fb-color-info-surface: rgb(196 196 196 / 10%);
   --fb-color-info-border: rgb(196 196 196 / 20%);
 
-  --fb-color-neutral: #a8a8a8;
+  --fb-color-vinted: oklch(74.6% 0.16 232.661);
+  --fb-color-vinted-text: oklch(82.8% 0.111 230.318);
   --fb-color-neutral-text: #c4c4c4;
   --fb-color-neutral-surface: rgb(196 196 196 / 8%);
   --fb-color-neutral-border: rgb(196 196 196 / 16%);
@@ -194,10 +239,6 @@ html.dark {
   --fb-toast-surface: rgb(43 43 43 / 98%);
   --fb-toast-border: #494949;
   --fb-toast-shadow: 0 16px 38px -14px rgb(0 0 0 / 70%);
-
-  --fb-avatar-surface: var(--fb-color-brand-surface);
-  --fb-avatar-text: var(--fb-color-brand-text);
-  --fb-avatar-border: var(--fb-color-brand-border);
 }
 
 /*
@@ -207,10 +248,6 @@ html.dark {
   fb-* Rollen verwenden.
 */
 html:not(.dark) .fb-admin {
-  --fb-profit: var(--fb-color-success-text);
-  --fb-profit-subtle: var(--fb-color-success-surface);
-  --fb-profit-border: var(--fb-color-success-border);
-
   --fb-c-emerald-300: var(--fb-color-success-text);
   --fb-c-emerald-400: var(--fb-color-success-text);
   --fb-c-emerald-500: var(--fb-color-success);
@@ -219,41 +256,17 @@ html:not(.dark) .fb-admin {
   --fb-c-emerald-800: #31563a;
 
   --fb-c-amber-200: var(--fb-color-warning-text);
-  --fb-c-amber-300: var(--fb-color-warning-text);
   --fb-c-amber-400: var(--fb-color-warning-text);
   --fb-c-amber-500: var(--fb-color-warning);
-  --fb-c-amber-600: var(--fb-color-warning-text);
   --fb-c-amber-700: var(--fb-color-warning-text);
-
-  --fb-c-rose-300: var(--fb-color-critical-text);
-  --fb-c-rose-400: var(--fb-color-critical-text);
-  --fb-c-rose-500: var(--fb-color-critical);
   --fb-c-rose-600: var(--fb-color-critical-text);
 
   --fb-c-indigo-200: var(--fb-color-brand-text);
-  --fb-c-indigo-300: var(--fb-color-brand-text);
-  --fb-c-indigo-400: var(--fb-color-brand-text);
-  --fb-c-indigo-500: var(--fb-color-brand);
-  --fb-c-indigo-600: var(--fb-color-brand-text);
-
-  --fb-c-blue-300: var(--fb-color-info-text);
-  --fb-c-blue-400: var(--fb-color-info-text);
-  --fb-c-blue-500: var(--fb-color-info);
   --fb-c-blue-600: var(--fb-color-info-text);
-  --fb-c-purple-300: var(--fb-color-info-text);
-  --fb-c-purple-400: var(--fb-color-info-text);
-  --fb-c-purple-500: var(--fb-color-info);
-  --fb-c-purple-600: var(--fb-color-info-text);
   --fb-c-cyan-300: var(--fb-color-info-text);
-  --fb-c-cyan-500: var(--fb-color-info);
-  --fb-c-cyan-600: var(--fb-color-info-text);
 }
 
 html.dark .fb-admin {
-  --fb-profit: var(--fb-color-success-text);
-  --fb-profit-subtle: var(--fb-color-success-surface);
-  --fb-profit-border: var(--fb-color-success-border);
-
   --fb-c-emerald-300: var(--fb-color-success-text);
   --fb-c-emerald-400: var(--fb-color-success);
   --fb-c-emerald-500: var(--fb-color-success);
@@ -262,32 +275,12 @@ html.dark .fb-admin {
   --fb-c-emerald-800: #31532e;
 
   --fb-c-amber-200: var(--fb-color-warning-text);
-  --fb-c-amber-300: var(--fb-color-warning-text);
   --fb-c-amber-400: var(--fb-color-warning);
   --fb-c-amber-500: var(--fb-color-warning);
-  --fb-c-amber-600: var(--fb-color-warning-text);
   --fb-c-amber-700: var(--fb-color-warning-text);
-
-  --fb-c-rose-300: var(--fb-color-critical-text);
-  --fb-c-rose-400: var(--fb-color-critical);
-  --fb-c-rose-500: var(--fb-color-critical);
   --fb-c-rose-600: #a33b3b;
 
   --fb-c-indigo-200: var(--fb-color-brand-text);
-  --fb-c-indigo-300: var(--fb-color-brand-text);
-  --fb-c-indigo-400: var(--fb-color-brand);
-  --fb-c-indigo-500: var(--fb-color-brand);
-  --fb-c-indigo-600: #8a6a00;
-
-  --fb-c-blue-300: var(--fb-color-info-text);
-  --fb-c-blue-400: var(--fb-color-info);
-  --fb-c-blue-500: var(--fb-color-info);
   --fb-c-blue-600: #565656;
-  --fb-c-purple-300: var(--fb-color-info-text);
-  --fb-c-purple-400: var(--fb-color-info);
-  --fb-c-purple-500: var(--fb-color-info);
-  --fb-c-purple-600: #565656;
   --fb-c-cyan-300: var(--fb-color-info-text);
-  --fb-c-cyan-500: var(--fb-color-info);
-  --fb-c-cyan-600: #565656;
 }

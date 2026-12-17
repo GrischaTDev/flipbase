@@ -65,6 +65,37 @@ it('bezeichnet Relist-Vorbereitung, bestätigte Wartezeit und tatsächliches Ins
   expect(vintedRelistingJobLabel({ ...relist, state: 'failed' }, now)).toBe('Fehlgeschlagen');
 });
 
+it('nennt beim wartenden Relist die blockierende ungeklärte Änderung', () => {
+  const blockedByActionId = '46300000-0000-4000-8000-000000000077';
+  const relist = parseVintedListingJob(
+    {
+      ...job,
+      scheduledAt: null,
+      timeZone: null,
+      relistExternalId: '123',
+      waitReason: 'dependency_unresolved',
+      blockedByActionId,
+    },
+    job.workspaceId,
+  );
+  expect(relist.waitReason).toBe('dependency_unresolved');
+  expect(relist.blockedByActionId).toBe(blockedByActionId);
+  expect(vintedRelistingJobLabel(relist, Date.parse('2026-11-03T12:00:00Z'))).toBe(
+    'Wartet auf Prüfung der vorherigen Änderung',
+  );
+  const running = parseVintedListingJob(
+    {
+      ...job,
+      state: 'claimed',
+      waitReason: 'dependency_unresolved',
+      blockedByActionId: 'kein-uuid',
+    },
+    job.workspaceId,
+  );
+  expect(running.waitReason).toBeNull();
+  expect(running.blockedByActionId).toBeNull();
+});
+
 describe('Vinted-Inserataufträge', () => {
   it('erhält große Kennungen und bezeichnet Annahme nicht als Veröffentlichung', () => {
     const result = parseVintedListingJob(job, 'workspace-a', job.draftId, job.id);
@@ -210,6 +241,30 @@ it('zeigt bei bekannter neuer Kennung die laufende Nachprüfung zeitlich begrenz
     expect(vintedRelistingJobLabel({ ...pending, ...changed }, now)).not.toBe(
       'Veröffentlichung wird geprüft …',
     );
+});
+
+it('zeigt den tatsächlichen Kontoabgleich auch ohne neue Artikelnummer und beendet ihn beim Abschluss', () => {
+  const snapshot = {
+    ...job,
+    executionMode: 'cloud',
+    state: 'outcome_unknown',
+    action: 'publish',
+    errorCode: 'provider_unconfirmed_save_response',
+    externalId: null,
+    confirmationPending: true,
+  };
+  const pending = parseVintedListingJob(snapshot, job.workspaceId);
+  const later = Date.parse(pending.updatedAt) + 10 * 60_000;
+  expect(vintedRelistingJobLabel(pending, later)).toBe('Veröffentlichung wird geprüft …');
+  const ended = parseVintedListingJob({ ...snapshot, confirmationPending: false }, job.workspaceId);
+  expect(vintedRelistingJobLabel(ended, later)).toBe('Ergebnis unklar');
+  // Auch eine bereits bekannte Kennung darf einen beendeten Abruf nicht erneut als laufend anzeigen.
+  expect(
+    vintedRelistingJobLabel(
+      { ...ended, externalId: '456', errorCode: 'provider_unconfirmed_saved_form' },
+      Date.parse(ended.updatedAt),
+    ),
+  ).toBe('Ergebnis unklar');
 });
 
 it('lässt nur sicher vor der Löschung gescheiterte Cloud-Relists verwerfen', () => {

@@ -1,0 +1,164 @@
+<app-card variant="section" title="Vinted-Quellen" data-vinted-feed-sources>
+  <div class="space-y-5 text-sm text-fb-text-secondary">
+    @if (loadError(); as message) {
+      <p
+        role="alert"
+        class="fixed top-20 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-fb-surface p-3 text-fb-critical shadow-lg"
+      >
+        {{ message }}
+      </p>
+    }
+
+    @if (capacity(); as current) {
+      <dl class="grid gap-3 sm:grid-cols-3" data-vinted-feed-metrics>
+        <div>
+          <dt class="text-fb-text-muted">Kategoriequellen</dt>
+          <dd class="tabular-nums text-fb-text-primary" data-metric="category-sources">
+            {{ current.activeCategorySources }} / {{ current.maxCategorySources }}
+          </dd>
+        </div>
+        <div>
+          <dt class="text-fb-text-muted">Laufende Feeds</dt>
+          <dd class="tabular-nums text-fb-text-primary" data-metric="active-feeds">
+            {{ current.activeFeeds }}
+          </dd>
+        </div>
+        <div>
+          <dt class="text-fb-text-muted">Abrufe letzte Minute</dt>
+          <dd class="tabular-nums text-fb-text-primary" data-metric="requests">
+            {{ current.requestsLastMinute ?? '—' }} / {{ current.requestBudget ?? '—' }}
+          </dd>
+        </div>
+      </dl>
+    }
+
+    <app-data-table
+      ariaLabel="Vinted-Quellen"
+      [embedded]="true"
+      [toolbarVisible]="false"
+      [loading]="loading() && !capacity()"
+      [hasRows]="sources().length > 0"
+      loadingText="Vinted-Quellen werden geladen …"
+      emptyTitle="Keine aktiven Quellen"
+    >
+      <div
+        table-content
+        role="region"
+        aria-label="Abrufquellen horizontal scrollen"
+        tabindex="0"
+        class="hidden overflow-x-auto md:block focus-visible:ring-2 focus-visible:ring-fb-primary"
+      >
+        <table class="linear-table min-w-[720px]" data-vinted-feed-sources-table>
+          <caption class="sr-only">
+            Gemeinsame Abrufquellen der persönlichen Feeds
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col" class="w-32">Art</th>
+              <th scope="col" class="min-w-56">Kategorie / Marke</th>
+              <th scope="col" class="w-20">Feeds</th>
+              <th scope="col" class="w-40">Letzter Abruf</th>
+              <th scope="col" class="w-48">Abdeckung</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (source of sources(); track source.key) {
+              @let state = coverage(source);
+              <tr [attr.data-source]="source.key">
+                <td>{{ kindLabel(source) }}</td>
+                <td class="text-fb-text-primary">{{ source.categoryPath ?? '—' }}</td>
+                <td class="tabular-nums">{{ source.feedCount }}</td>
+                <td class="tabular-nums whitespace-nowrap">
+                  @if (source.lastSuccessAt; as lastSuccess) {
+                    <time [attr.datetime]="lastSuccess">{{ age(source) }}</time>
+                  } @else {
+                    —
+                  }
+                </td>
+                <td>
+                  <app-badge [tone]="state.tone" size="sm">{{ state.label }}</app-badge>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <ul table-mobile class="divide-y divide-fb-line md:hidden" data-vinted-feed-sources-list>
+        @for (source of sources(); track source.key) {
+          @let state = coverage(source);
+          <li class="space-y-1 px-4 py-3">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-medium text-fb-text-primary">{{
+                source.categoryPath ?? kindLabel(source)
+              }}</span>
+              <app-badge [tone]="state.tone" size="sm">{{ state.label }}</app-badge>
+            </div>
+            <p class="text-xs tabular-nums">
+              {{ kindLabel(source) }} · {{ source.feedCount }} Feeds · {{ age(source) }}
+            </p>
+          </li>
+        }
+      </ul>
+    </app-data-table>
+
+    <form
+      [formGroup]="settingsForm"
+      (ngSubmit)="saveSettings()"
+      aria-label="Einstellungen der Kategoriequellen"
+      class="flex flex-wrap items-start gap-4"
+      data-vinted-feed-settings
+    >
+      <app-number-input
+        class="min-w-48 flex-1"
+        label="Grenze für Kategorien"
+        formControlName="maxCategorySources"
+        [min]="limits.maxCategorySources.min"
+        [max]="limits.maxCategorySources.max"
+        [step]="1"
+        [error]="fieldError('maxCategorySources')"
+      />
+      <app-number-input
+        class="min-w-48 flex-1"
+        label="Takt der Kategorien (Sekunden)"
+        formControlName="categoryPollIntervalSeconds"
+        [min]="limits.categoryPollIntervalSeconds.min"
+        [max]="limits.categoryPollIntervalSeconds.max"
+        [step]="1"
+        [error]="fieldError('categoryPollIntervalSeconds')"
+      />
+      <app-button
+        class="mt-[26px]"
+        type="submit"
+        variant="primary"
+        [loading]="saving()"
+        [disabled]="!canSave()"
+      >
+        Speichern
+      </app-button>
+      @if (saveError(); as message) {
+        <p
+          role="alert"
+          class="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-fb-surface p-3 text-fb-critical shadow-lg"
+        >
+          {{ message }}
+        </p>
+      }
+    </form>
+
+    <div
+      class="flex flex-wrap items-center justify-between gap-2 border-t border-fb-line pt-4 text-xs text-fb-text-secondary"
+    >
+      <span>
+        Der Vinted-Kategoriebaum wird zentral im Vinted-Katalog gepflegt und gilt für Inserate und
+        Feeds.
+      </span>
+      <a
+        routerLink="/admin/vinted-catalog"
+        class="font-medium text-fb-text-primary underline underline-offset-2 hover:text-fb-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary"
+      >
+        Zum Vinted-Katalog
+      </a>
+    </div>
+  </div>
+</app-card>

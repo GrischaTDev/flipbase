@@ -71,9 +71,14 @@ select is((select value->>'authorizationKind' from schedule_context where name='
 select is(pg_temp.check_run(true)->>'active','true','Lebenszeichen erneuert die Auftragslease');
 select ok((select (value->>'absoluteExpiresAt')::timestamptz-(value->>'expiresAt')::timestamptz > interval '8 minutes' from schedule_context where name='run'),'Absolute Pilotgrenze ist von kurzer Lease getrennt');
 select throws_ok($$select public.marketplace_apply_vinted_sync_import((select (value->>'operationId')::uuid from schedule_context where name='run'),'31000000-0000-4000-8000-000000000051',1,'31000000-0000-4000-8000-000000000099',pg_temp.snapshot())$$,'42501',null,'Fremde Sitzung kann keine Daten importieren');
-select is(public.marketplace_apply_vinted_sync_import((select (value->>'operationId')::uuid from schedule_context where name='run'),'31000000-0000-4000-8000-000000000051',1,(select (value->>'sessionId')::uuid from schedule_context where name='run'),pg_temp.snapshot())->>'profile','1','Hintergrundimport prüft Rechte und schreibt atomar');
+select is(public.marketplace_apply_vinted_sync_import((select (value->>'operationId')::uuid from schedule_context where name='run'),'31000000-0000-4000-8000-000000000051',1,(select (value->>'sessionId')::uuid from schedule_context where name='run'),
+  jsonb_insert(pg_temp.snapshot(),'{entries,1}','{"kind":"sale","externalId":"31031","sortAt":"2026-10-01T12:00:00Z",
+    "body":{"title":"Hintergrundverkauf","saleState":"sold","sellerId":"310","externalConversationId":"31041","itemIds":["31051"],"itemCount":1}}'))->>'sale',
+  '1','Hintergrundimport prüft Rechte und speichert den bestätigten Verkauf atomar');
 select throws_ok($$select public.marketplace_apply_vinted_sync_import((select (value->>'operationId')::uuid from schedule_context where name='run'),'31000000-0000-4000-8000-000000000052',1,(select (value->>'sessionId')::uuid from schedule_context where name='run'),pg_temp.snapshot())$$,'42501',null,'Alte oder fremde Besitzerkennung verhindert Import');
 reset role;
+select is((select title from public.sale_drafts where workspace_id='31000000-0000-4000-8000-000000000011' and draft->>'externalOrderId'='31031'),
+  'Hintergrundverkauf','Der bestätigte Hintergrundverkauf steht als Verkaufsentwurf bereit');
 delete from public.platform_operators where user_id='31000000-0000-4000-8000-000000000001';
 set local role service_role;
 select is(pg_temp.check_run()->>'active','false','Rechteentzug stoppt weitere Anbieterabrufe');
@@ -298,6 +303,36 @@ select is((select value->>'failures' from schedule_context where name='partialNe
 select is((select value->>'retryAfter' from schedule_context where name='partialNetwork'),null,'Einzelner Teilfehler setzt keine Rückfallzeit');
 select is((select value->>'onInterval' from schedule_context where name='partialNetwork'),'true','Nächster Abruf bleibt im gewählten Intervall');
 select is(pg_temp.scheduled_partial('provider_unavailable')->>'reason',null,'Kurz nicht verfügbarer Anbieter im Teilabruf setzt kein Warnschild');
+
+-- Das Postfach kann auch ohne Verbindungsfehler abbrechen.
+create function pg_temp.read_failure(p_reason text,p_failures integer) returns jsonb language plpgsql as $$
+declare v_runtime public.marketplace_worker_runtime; v_run jsonb;
+begin
+  update public.marketplace_sync_schedules set enabled=true,interval_minutes=3,paused_reason=null,retry_after=null,
+    consecutive_failures=p_failures,next_due_at=clock_timestamp()-interval '1 minute';
+  select * into v_runtime from public.marketplace_worker_runtime where id=1;
+  v_run:=public.marketplace_sync_dispatch_claim(v_runtime.worker_id,v_runtime.worker_epoch,gen_random_uuid(),true);
+  if v_run is null or v_run->>'authorizationKind'<>'scheduled_read' then raise exception 'Zeitgesteuerter Testauftrag fehlt'; end if;
+  update public.marketplace_browser_sessions set state='closed',provider_stopped_at=clock_timestamp() where public_id=(v_run->>'sessionId')::uuid;
+  perform public.marketplace_sync_finish((v_run->>'operationId')::uuid,(v_run->>'runnerId')::uuid,v_runtime.worker_epoch,
+    jsonb_build_object('state','failed','errorCode','conversations','pausedReason',p_reason));
+  return (select jsonb_build_object('reason',paused_reason,'enabled',enabled,
+    'delay',round(extract(epoch from next_due_at-last_attempt_at)/60),
+    'writeAllowed',public.marketplace_cloud_write_available(workspace_id,connection_id))
+    from public.marketplace_sync_schedules);
+end;
+$$;
+select is(pg_temp.read_failure('inbox_read_failed',0),'{"reason":"inbox_read_failed","enabled":true,"delay":3,"writeAllowed":true}'::jsonb,
+  'Erster Postfachfehler ohne Netzwerkbeleg blockiert keine manuellen Aufträge');
+select ok(exists(select 1 from public.platform_error_events where source='marketplace_sync_schedules' and code='inbox_read_failed'),
+  'Die Administration zeigt die Postfachpause als solche');
+select is(pg_temp.read_failure('network',0),'{"reason":"network","enabled":true,"delay":3,"writeAllowed":false}'::jsonb,
+  'Echter Netzwerkfehler wartet ein Intervall');
+select is(pg_temp.read_failure('timeout',1)->>'delay','6','Zweite Störung wartet zwei Intervalle');
+select is(pg_temp.read_failure('browser_context',2)->>'reason','retry_limit','Dritte Störung beendet die Automatik');
+select is(pg_temp.read_failure('server',0)->>'delay','30','Serverausfälle behalten die Rückfallzeit');
+select is(pg_temp.read_failure('invalid_response',0)->>'reason','invalid_response','Ungültige Anbieterantwort bleibt erkennbar');
+select is(pg_temp.read_failure('read_failed',0)->>'reason','read_failed','Ungeklärter Lesefehler ist kein Netzwerknachweis');
 
 -- Eine einzelne nicht bestätigte Anmeldung hält die Automatik nicht an.
 create function pg_temp.login_rejection() returns jsonb language plpgsql as $$

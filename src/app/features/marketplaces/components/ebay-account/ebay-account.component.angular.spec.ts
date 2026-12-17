@@ -1,7 +1,7 @@
 import { SupabaseService } from '../../../../core/services/supabase.service';
 import { PlatformFeatureSwitchService } from '../../../../core/services/platform-feature-switch.service';
 import { MediaService } from '../../../../core/services/media.service';
-import { MarketplaceAccountHeaderComponent } from '../../../../shared/components/marketplace-account-header/marketplace-account-header.component';
+import { MarketplaceAccountHeaderComponent } from '../marketplace-account-header/marketplace-account-header.component';
 import { EbayArticleMappingComponent } from '../ebay-article-mapping/ebay-article-mapping.component';
 import { ArticlePickerComponent } from '../../../../shared/components/article-picker/article-picker.component';
 import { ModalDialogDirective } from '../../../../shared/directives/modal-dialog.directive';
@@ -32,7 +32,6 @@ import { DataTableComponent } from '../../../../shared/components/data-table/dat
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
 import { CustomSearchInputComponent } from '../../../../shared/components/custom-search-input/custom-search-input.component';
 import { TableColumnMenuComponent } from '../../../../shared/components/table-column-menu/table-column-menu.component';
-import { TableColumnPickerComponent } from '../../../../shared/components/table-column-picker/table-column-picker.component';
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { EbayAccountApiService } from '../../services/ebay-account-api.service';
 import { EbayOrderImportApiService } from '../../services/ebay-order-import-api.service';
@@ -79,7 +78,7 @@ describe('Persönliche eBay-Oberfläche', () => {
     const restoreBindings = await prepareMarketplaceRendering([
       {
         type: MarketplaceAccountHeaderComponent,
-        path: 'src/app/shared/components/marketplace-account-header/marketplace-account-header.component.ts',
+        path: 'src/app/features/marketplaces/components/marketplace-account-header/marketplace-account-header.component.ts',
       },
       { type: ModalDialogDirective, path: 'src/app/shared/directives/modal-dialog.directive.ts' },
       {
@@ -141,10 +140,6 @@ describe('Persönliche eBay-Oberfläche', () => {
       {
         type: TableColumnMenuComponent,
         path: 'src/app/shared/components/table-column-menu/table-column-menu.component.ts',
-      },
-      {
-        type: TableColumnPickerComponent,
-        path: 'src/app/shared/components/table-column-picker/table-column-picker.component.ts',
       },
       {
         type: CustomCheckboxComponent,
@@ -823,9 +818,9 @@ describe('Persönliche eBay-Oberfläche', () => {
       connection,
     });
     const fixture = await render();
-    const editorRoute = MARKETPLACES_ROUTES.find((route) => route.path === 'ebay')?.children?.find(
-      (route) => route.path?.endsWith(':listingId/edit'),
-    );
+    const editorRoute = MARKETPLACES_ROUTES.find(
+      (route) => route.path === 'ebay' && route.loadComponent,
+    )?.children?.find((route) => route.path?.endsWith(':listingId/edit'));
     if (!editorRoute) throw new Error('Missing eBay editor route');
     const router = TestBed.inject(Router);
     router.resetConfig([

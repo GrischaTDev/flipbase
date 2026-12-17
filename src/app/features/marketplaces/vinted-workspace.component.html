@@ -1,4 +1,47 @@
-@if (!showingDraftWorkspace()) {
+@if (accountTab() && store.selectedConnection(); as account) {
+  <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <nav
+      aria-label="Brotkrumennavigation"
+      class="flex min-w-0 flex-wrap items-center gap-1 text-body text-fb-text-secondary sm:gap-2"
+    >
+      <a routerLink="/marketplaces/overview" class="hover:underline">Marktplätze</a
+      ><span aria-hidden="true">›</span> Vinted <span aria-hidden="true">›</span>
+      @if (!teamSeller()) {
+        <a routerLink="/marketplaces/vinted/accounts" class="hover:underline">Konten</a
+        ><span aria-hidden="true">›</span>
+      }
+      <span class="break-words font-semibold text-fb-text-primary" aria-current="page">{{
+        viewingAllAccounts()
+          ? 'Alle Konten'
+          : store.snapshot()?.profile?.displayName || account.displayName
+      }}</span>
+    </nav>
+    <ng-container [ngTemplateOutlet]="accountControls" />
+  </div>
+  @if (!viewingAllAccounts()) {
+    <app-vinted-account-header
+      [account]="account"
+      [canManageAccount]="!teamSeller() && store.canManage()"
+      [profile]="store.snapshot()?.profile ?? null"
+      [status]="
+        account.executionMode === 'local'
+          ? runtimeStatus()
+          : (currentCloudHeaderState()?.status ?? null)
+      "
+    />
+  } @else {
+    <h1 class="text-xl font-bold text-fb-text-primary">Alle Konten</h1>
+  }
+  <app-route-tabs
+    class="mt-3"
+    [tabs]="accountTabs()"
+    [activeId]="accountTab()!"
+    appearance="underline"
+    label="Kontobereiche"
+  />
+} @else if (wardrobeOwnsHeader()) {
+  <!-- Der Kleiderschrank zeigt Titel und Kontowerkzeuge in seiner eigenen Kopfzeile. -->
+} @else if (!showingDraftWorkspace() && !showingAccounts()) {
   <app-page-header [title]="pageTitle()" [icon]="pageTitle() === 'Vinted' ? null : pageIcon()">
     @if (pageTitle() === 'Vinted') {
       <app-marketplace-platform-identity
@@ -9,58 +52,161 @@
       />
     }
     @if (showingSetup() || showingLocalConnection() || showingCloudConnection()) {
-      <app-button header-actions link="/marketplaces/vinted/accounts">Alle Konten</app-button>
-    } @else if (!showingAccounts() && store.selectedConnection(); as account) {
-      <app-vinted-account-controls
-        header-actions
-        class="w-full sm:w-auto sm:max-w-[min(36rem,60vw)]"
-        [runtimeStatus]="runtimeStatus()"
-        [connections]="store.connections()"
-        [account]="account"
-        [profile]="store.snapshot()?.profile ?? null"
-        [canManage]="store.canManage()"
-        [refreshing]="store.busy() || local.busy()"
-        [loading]="store.loadingSnapshot()"
-        [inbox]="showingMessages() && account.executionMode === 'local'"
-        [inboxSyncedAt]="
-          local.binding()?.inboxSyncedAt ?? local.inboxImported()?.observedAt ?? null
-        "
-        [refreshLabel]="
-          showingMessages() && account.executionMode === 'local'
-            ? 'Nachrichten aktualisieren'
-            : 'Kontodaten aktualisieren'
-        "
-        (accountSelected)="store.selectConnection($event)"
-        (refreshRequested)="sync()"
-        (synchronized)="store.refreshImportedSnapshot($event, $event.lastSuccessAt)"
-        (scheduleStateChanged)="cloudHeaderState.set($event)"
-      />
-    } @else if (!showingAccounts()) {
-      <app-button header-actions link="/marketplaces/vinted/accounts">Alle Konten</app-button>
+      @if (!teamSeller()) {
+        <app-button header-actions link="/marketplaces/vinted/accounts">Alle Konten</app-button>
+      }
+    } @else if (showingAutomations()) {
+      @if (!teamSeller()) {
+        <app-button header-actions link="/marketplaces/vinted/accounts">Vinted-Konten</app-button>
+      }
+    } @else if (!showingAccounts() && !showingSettings() && store.selectedConnection()) {
+      <ng-container header-actions [ngTemplateOutlet]="accountControls" />
+    } @else if (!showingAccounts() && !showingShippingLabels() && !showingSettings()) {
+      @if (!teamSeller()) {
+        <app-button header-actions link="/marketplaces/vinted/accounts">Alle Konten</app-button>
+      }
     }
   </app-page-header>
+} @else if (showingDraftList() && store.selectedConnection()) {
+  <div class="mb-3 flex justify-end">
+    <ng-container [ngTemplateOutlet]="accountControls" />
+  </div>
 }
-<div class="space-y-4" [class.mt-4]="!showingDraftWorkspace()">
-  @if (store.loading()) {
-    <p role="status" class="text-[13px] text-fb-text-secondary">Vinted-Konten werden geladen …</p>
-  }
-  @if (store.error(); as error) {
-    <app-notice-banner announcement="alert"
-      ><p>{{ error }}</p>
-      <app-button class="mt-2" (clicked)="store.reloadConnections()" [disabled]="store.loading()"
-        >Erneut versuchen</app-button
+<div
+  class="space-y-4"
+  [class.mt-4]="!showingDraftWorkspace() && !showingAccounts() && !wardrobeOwnsHeader()"
+>
+  @if (accountTab()) {
+    <aside
+      class="pointer-events-none fixed bottom-20 right-4 z-40 max-w-[min(30rem,calc(100%-2rem))]"
+    >
+      <details
+        [open]="
+          !!(
+            store.error() ||
+            store.mutationError() ||
+            scheduleNotice()?.alert ||
+            runtimeStatus()?.tone === 'critical' ||
+            local.error() ||
+            (store.selectedConnection()?.executionMode === 'local' &&
+              (local.busy() || local.notice())) ||
+            store.selectedConnection()?.accountBanned ||
+            store.selectedConnection()?.status === 'blocked'
+          )
+        "
+        class="pointer-events-auto hidden max-h-[45dvh] overflow-y-auto rounded-lg border border-fb-line bg-fb-surface shadow-md has-[app-notice-banner]:block has-[[role=status]]:block"
       >
-    </app-notice-banner>
+        <summary
+          class="cursor-pointer rounded-lg px-3 py-2 text-body font-semibold text-fb-text-primary"
+        >
+          Kontohinweise
+        </summary>
+        <div class="space-y-2 p-2 pt-0"><ng-container [ngTemplateOutlet]="accountNotices" /></div>
+      </details>
+    </aside>
+  } @else {
+    <ng-container [ngTemplateOutlet]="accountNotices" />
+  }
+  @if (accountIndependentPage() || viewingAllAccounts() || store.selectedConnection()) {
+    <router-outlet
+      [routerOutletData]="{
+        accountChips: wardrobeAccountChips,
+        accountStatus: wardrobeAccountStatus(),
+      }"
+    />
+  } @else if (!store.loading() && !store.error()) {
+    @if (!teamSeller()) {
+      <app-vinted-setup />
+    }
+  }
+</div>
+@if (syncModalOpen()) {
+  <app-marketplace-sync-progress
+    [progress]="store.syncProgress()"
+    [error]="store.mutationError()"
+    [reconnectLink]="reconnectLink()"
+    (closed)="syncModalOpen.set(false)"
+  />
+}
+
+<ng-template #accountControls>
+  @if (store.selectedConnection(); as account) {
+    <app-vinted-account-controls
+      class="w-full sm:w-auto sm:max-w-[min(36rem,60vw)]"
+      [showStatusBadge]="!accountTab() || viewingAllAccounts()"
+      [runtimeStatus]="runtimeStatus()"
+      [connections]="store.connections()"
+      [account]="account"
+      [profile]="store.snapshot()?.profile ?? null"
+      [canManage]="!teamSeller() && store.canManage()"
+      [allowAllAccounts]="allowsAllAccounts()"
+      [allAccountsSelected]="viewingAllAccounts()"
+      [chooserOnly]="teamSeller() || showingDraftList() || showingShippingLabels()"
+      [refreshing]="store.busy() || local.busy()"
+      [loading]="store.loadingSnapshot()"
+      [inbox]="showingMessages() && account.executionMode === 'local'"
+      [inboxSyncedAt]="local.binding()?.inboxSyncedAt ?? local.inboxImported()?.observedAt ?? null"
+      [refreshLabel]="
+        showingMessages() && account.executionMode === 'local'
+          ? 'Nachrichten aktualisieren'
+          : 'Kontodaten aktualisieren'
+      "
+      (accountSelected)="selectAccount($event)"
+      (refreshRequested)="sync()"
+      (synchronized)="store.refreshImportedSnapshot($event, $event.lastSuccessAt)"
+      (scheduleStateChanged)="cloudHeaderState.set($event)"
+    />
+  }
+</ng-template>
+
+<ng-template #wardrobeAccountChips>
+  @if (store.selectedConnection(); as account) {
+    <app-vinted-account-controls
+      appearance="chips"
+      [runtimeStatus]="runtimeStatus()"
+      [connections]="store.connections()"
+      [account]="account"
+      [profile]="store.snapshot()?.profile ?? null"
+      [canManage]="!teamSeller() && store.canManage()"
+      [allowAllAccounts]="allowsAllAccounts()"
+      [allAccountsSelected]="viewingAllAccounts()"
+      [refreshing]="store.busy() || local.busy()"
+      [loading]="store.loadingSnapshot()"
+      (accountSelected)="selectAccount($event)"
+      (refreshRequested)="sync()"
+      (synchronized)="store.refreshImportedSnapshot($event, $event.lastSuccessAt)"
+      (scheduleStateChanged)="cloudHeaderState.set($event)"
+    />
+  }
+</ng-template>
+
+<ng-template #accountNotices>
+  @if (store.loading() && !showingShippingLabels()) {
+    <p
+      role="status"
+      [class.fixed]="showingAccounts()"
+      [class.bottom-20]="showingAccounts()"
+      [class.right-4]="showingAccounts()"
+      [class.z-50]="showingAccounts()"
+      class="rounded-md bg-fb-surface text-body text-fb-text-secondary"
+    >
+      Vinted-Konten werden geladen …
+    </p>
+  }
+  @if ((!viewingAllAccounts() && !showingSettings()) || !store.canManage()) {
+    @if (store.error(); as error) {
+      <app-notice-banner announcement="alert"
+        ><p>{{ error }}</p>
+        <app-button class="mt-2" (clicked)="store.reloadConnections()" [disabled]="store.loading()"
+          >Erneut versuchen</app-button
+        >
+      </app-notice-banner>
+    }
   }
   @if (
-    showingAccounts() ||
-    showingSetup() ||
-    showingLocalConnection() ||
-    showingCloudConnection() ||
-    showingDraftWorkspace()
+    !accountIndependentPage() && !viewingAllAccounts() && store.selectedConnection();
+    as account
   ) {
-    <router-outlet />
-  } @else if (store.selectedConnection(); as account) {
     @if (scheduleNotice(); as notice) {
       <app-notice-banner [announcement]="notice.alert ? 'alert' : 'status'">
         {{ notice.text }}
@@ -77,16 +223,15 @@
     @if (runtimeNotice(); as notice) {
       <app-notice-banner [announcement]="runtimeStatus()?.tone === 'critical' ? 'alert' : 'status'">
         {{ notice }}
-        <app-button class="mt-2" link="/marketplaces/vinted/accounts"
-          >Verbindung am Konto prüfen</app-button
-        >
+        @if (!teamSeller()) {
+          <app-button class="mt-2" link="/marketplaces/vinted/accounts"
+            >Verbindung am Konto prüfen</app-button
+          >
+        }
       </app-notice-banner>
     }
     @if (store.busy()) {
-      <div
-        role="status"
-        class="flex flex-wrap items-center gap-2 text-[13px] text-fb-text-secondary"
-      >
+      <div role="status" class="flex flex-wrap items-center gap-2 text-body text-fb-text-secondary">
         Kontodaten werden übernommen …
         @if (!syncModalOpen()) {
           <app-button variant="plain" (clicked)="syncModalOpen.set(true)"
@@ -100,7 +245,7 @@
     }
     @if (account.executionMode === 'local') {
       @if (local.busy() && !showingMessages()) {
-        <p role="status" class="text-[13px] text-fb-text-secondary">
+        <p role="status" class="text-body text-fb-text-secondary">
           Daten werden über die Erweiterung übernommen. Der Vinted-Arbeitstab öffnet sich
           automatisch.
         </p>
@@ -113,14 +258,26 @@
       ) {
         <app-notice-banner announcement="alert">
           {{ error }}
-          <app-button class="mt-2" link="/marketplaces/vinted/accounts"
-            >Verbindung am Konto prüfen</app-button
-          >
+          @if (!teamSeller()) {
+            <app-button class="mt-2" link="/marketplaces/vinted/accounts"
+              >Verbindung am Konto prüfen</app-button
+            >
+          }
         </app-notice-banner>
       }
       @if (!showingMessages() && local.notice(); as notice) {
         <app-notice-banner>{{ notice }}</app-notice-banner>
       }
+    }
+    @if (account.accountBanned && account.status !== 'disconnected') {
+      <app-notice-banner announcement="alert">
+        Dieses Vinted-Konto ist bei Vinted gesperrt. Schreibaktionen und Automatisierungen sind
+        deaktiviert; Chatverlauf und Geldbeutel werden weiter abgerufen. Sobald Vinted die Sperre
+        aufhebt, wird das Konto beim nächsten Abruf automatisch wieder freigegeben.
+        @if (account.executionMode === 'cloud') {
+          Das Konto belegt weiterhin einen Cloud-Platz.
+        }
+      </app-notice-banner>
     }
     @if (account.status === 'paused') {
       <app-notice-banner
@@ -134,24 +291,15 @@
     } @else if (account.status === 'needs_login' || account.status === 'disconnected') {
       <app-notice-banner
         >Bitte bestätige Deine Vinted-Anmeldung.
-        <app-button class="mt-2" [link]="reconnectLink()" [icon]="loginIcon"
-          >Anmeldung öffnen</app-button
-        >
+        @if (!teamSeller()) {
+          <app-button class="mt-2" [link]="reconnectLink()" [icon]="loginIcon"
+            >Anmeldung öffnen</app-button
+          >
+        }
       </app-notice-banner>
     }
     @if (store.loadingSnapshot()) {
-      <p role="status" class="text-[13px] text-fb-text-secondary">Kontodaten werden geladen …</p>
+      <p role="status" class="text-body text-fb-text-secondary">Kontodaten werden geladen …</p>
     }
-    <router-outlet />
-  } @else if (!store.loading() && !store.error()) {
-    <app-vinted-setup />
   }
-</div>
-@if (syncModalOpen()) {
-  <app-marketplace-sync-progress
-    [progress]="store.syncProgress()"
-    [error]="store.mutationError()"
-    [reconnectLink]="reconnectLink()"
-    (closed)="syncModalOpen.set(false)"
-  />
-}
+</ng-template>

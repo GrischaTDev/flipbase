@@ -99,8 +99,6 @@ describe('Daten & Protokolle', () => {
     ['admin', true],
     ['accountant', true],
     ['member', false],
-    ['fulfillment', false],
-    ['readonly', false],
     [null, false],
   ])('erteilt der Rolle %s den erwarteten globalen Exportzugriff', (role, expected) => {
     expect(canExportAuditData(role)).toBe(expected);

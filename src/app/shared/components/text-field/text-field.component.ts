@@ -2,8 +2,12 @@ import { FormFieldComponent } from '../form-field/form-field.component';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
+  ElementRef,
+  afterRenderEffect,
   computed,
   forwardRef,
+  inject,
   input,
   model,
   output,
@@ -20,7 +24,7 @@ import {
 
 let nextUniqueId = 0;
 
-export type TextFieldType = 'text' | 'email' | 'password' | 'search' | 'url' | 'tel';
+export type TextFieldType = 'text' | 'email' | 'password' | 'search' | 'url' | 'tel' | 'time';
 
 @Component({
   selector: 'app-text-field',
@@ -45,11 +49,13 @@ export class TextFieldComponent implements ControlValueAccessor {
   readonly placeholder = input<string>('');
   readonly type = input<TextFieldType>('text');
   readonly size = input<'default' | 'comfortable'>('default');
-  readonly appearance = input<'default' | 'message'>('default');
+  readonly appearance = input<'default' | 'message' | 'composer'>('default');
   readonly revealable = input<boolean>(false);
   readonly showPasswordLabel = input<string>('Passwort anzeigen');
   readonly hidePasswordLabel = input<string>('Passwort verbergen');
   readonly multiline = input<boolean | number>(false);
+  /** Mehrzeilige Felder wachsen mit ihrem Text, damit er ohne Scrollen vollständig sichtbar ist. */
+  readonly autoGrow = input(false);
   readonly prefix = input<string>('');
   readonly suffix = input<string>('');
   readonly prefixIcon = input<LucideIconInput | null>(null);
@@ -65,6 +71,7 @@ export class TextFieldComponent implements ControlValueAccessor {
   readonly ariaInvalid = input<boolean | string | null>(null);
   readonly autocomplete = input<string>('off');
   readonly required = input<boolean>(false);
+  readonly requiredIndicator = input(false);
   readonly maxLength = input<number | null>(null);
 
   readonly cleared = output<void>();
@@ -87,14 +94,25 @@ export class TextFieldComponent implements ControlValueAccessor {
   readonly effectiveDisabled = computed(() => this.disabled() || this.isAccessorDisabled());
 
   protected readonly isTextarea = computed(() => Boolean(this.multiline()));
+  protected readonly composer = computed(
+    () => this.isTextarea() && this.appearance() === 'composer',
+  );
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private textareaWidth = 0;
   protected readonly textareaRows = computed(() => {
     const multi = this.multiline();
     return typeof multi === 'number' ? multi : 3;
   });
 
   protected readonly inputClasses = computed(() => {
+    if (this.composer()) {
+      return (
+        'min-h-8 max-h-28 min-w-0 flex-1 resize-none overflow-y-auto border-0 bg-transparent px-1.5 py-1.5 leading-5 outline-none ' +
+        'placeholder:text-[color:var(--fb-control-placeholder)] disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:min-h-11 pointer-coarse:py-3'
+      );
+    }
     const base =
-      'linear-input min-h-7 pointer-coarse:!min-h-11 w-full px-[var(--fb-field-padding-x)] text-[13px] transition-colors outline-none ' +
+      'linear-input min-h-7 pointer-coarse:!min-h-11 w-full px-[var(--fb-field-padding-x)] text-body transition-colors outline-none ' +
       'disabled:cursor-not-allowed disabled:opacity-40';
 
     const mono = this.monospaced() ? 'font-mono' : '';
@@ -109,8 +127,36 @@ export class TextFieldComponent implements ControlValueAccessor {
       this.appearance() === 'message'
         ? '!min-h-10 max-h-40 resize-none !rounded-2xl !bg-fb-well py-2.5'
         : 'rounded-lg py-1';
-    return [base, mono, err, pl, pr, size, appearance].filter(Boolean).join(' ');
+    const growth = this.autoGrow() && this.isTextarea() ? 'resize-none overflow-hidden' : '';
+    return [base, mono, err, pl, pr, size, appearance, growth].filter(Boolean).join(' ');
   });
+
+  constructor() {
+    let resize: ResizeObserver | null = null;
+    afterRenderEffect(() => {
+      this.value();
+      const area = this.isTextarea() ? this.host.nativeElement.querySelector('textarea') : null;
+      resize?.disconnect();
+      if (!area || !this.autoGrow()) return;
+      this.fitTextarea(area);
+      // Eine andere Breite bricht den Text neu um und verändert damit die nötige Höhe.
+      if (typeof ResizeObserver !== 'function') return;
+      resize ??= new ResizeObserver(([entry]) => {
+        const target = entry?.target;
+        if (target instanceof HTMLTextAreaElement && target.clientWidth !== this.textareaWidth)
+          this.fitTextarea(target);
+      });
+      resize.observe(area);
+    });
+    inject(DestroyRef).onDestroy(() => resize?.disconnect());
+  }
+
+  private fitTextarea(area: HTMLTextAreaElement): void {
+    area.style.height = 'auto';
+    const border = area.offsetHeight - area.clientHeight;
+    area.style.height = `${area.scrollHeight + border}px`;
+    this.textareaWidth = area.clientWidth;
+  }
 
   private onChange: (value: string) => void = () => undefined;
   private onTouched: () => void = () => undefined;

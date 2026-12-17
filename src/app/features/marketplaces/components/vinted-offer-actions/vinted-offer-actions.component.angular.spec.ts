@@ -40,14 +40,14 @@ const account = signal({
 });
 const permission = signal(true);
 const selection = signal(0);
-let api: { enqueue: ReturnType<typeof vi.fn>; read: ReturnType<typeof vi.fn> };
+let api: { enqueue: ReturnType<typeof vi.fn>; readAccount: ReturnType<typeof vi.fn> };
 beforeEach(() => {
   account.set({ ...scope, externalAccountId: '22', executionMode: 'cloud', status: 'connected' });
   permission.set(true);
   selection.set(0);
   api = {
     enqueue: vi.fn().mockResolvedValue({ id: 'job', state: 'queued' }),
-    read: vi.fn().mockResolvedValue({ events: [{ id: 'job', state: 'sent' }] }),
+    readAccount: vi.fn().mockResolvedValue({ events: [{ id: 'job', state: 'sent' }] }),
   };
   TestBed.configureTestingModule({
     providers: [
@@ -111,11 +111,10 @@ describe('Manuelle Angebotsaktionen', () => {
     });
     const { component } = create();
     expect(component.receipt()).toEqual({ id: 'restored-job', action: 'accept', state: 'queued' });
-    expect(component.receiptLabel()).toBe('Annahme beauftragt');
     await component.queue('accept');
     expect(api.enqueue).not.toHaveBeenCalled();
     overviewActions.set([{ ...overviewActions()[0], state: 'outcome_unknown' }]);
-    expect(component.receiptLabel()).not.toContain('angenommen');
+    expect(component.receipt()?.state).toBe('outcome_unknown');
     overviewActions.set([{ ...overviewActions()[0], state: 'succeeded' }]);
     TestBed.tick();
     overviewActions.set([]);
@@ -219,35 +218,41 @@ describe('Manuelle Angebotsaktionen', () => {
     const { component } = create();
     component.openCounter();
     expect(component.dialogOpen()).toBe(true);
+    expect(component.counterPriceError()).toBeNull();
     component.counterPrice.setValue(20);
-    expect(component.counterPreview()).toBeNull();
+    expect(component.counterPriceError()).toBeNull();
     await component.queue('counter');
     expect(api.enqueue).not.toHaveBeenCalled();
-    expect(component.error()).toContain('centgenauen');
+    expect(component.counterPriceError()).toContain('Gib mehr als 20,00');
+    expect(component.error()).toBeNull();
     component.counterPrice.setValue(35);
-    expect(component.counterPreview()).toEqual({ priceCents: 3500, discountCents: 1500 });
     expect(api.enqueue).not.toHaveBeenCalled();
     await component.queue('counter');
     expect(api.enqueue.mock.calls[0].slice(4)).toEqual(['counter', 3500]);
     expect(component.dialogOpen()).toBe(false);
+    expect(component.counterPriceError()).toBeNull();
   });
-  it('berechnet die Vorschau aus aktuellen strukturierten Preisen und blendet ungültige Centpreise aus', () => {
-    const { component } = create();
-    component.counterPrice.setValue(35.001);
-    expect(component.counterPreview()).toBeNull();
-    component.counterPrice.setValue(35);
-    expect(component.counterPreview()?.discountCents).toBe(1500);
-    const changed = signal({
-      ...entry,
-      negotiationOffer: { ...entry.negotiationOffer, ...offer, originalPriceCents: 6000 },
-    });
-    Object.defineProperty(component, 'entry', { value: changed, configurable: true });
-    component.counterPrice.setValue(36);
-    expect(component.counterPreview()).toEqual({ priceCents: 3600, discountCents: 2400 });
-    component.counterPrice.setValue(29);
-    expect(component.counterPreview()).toBeNull();
-    expect(api.enqueue).not.toHaveBeenCalled();
-  });
+  it.each([
+    { price: null, message: 'Gib einen gültigen Betrag ein.' },
+    { price: 24.99, message: 'Gib mindestens 25,00' },
+    { price: 50.01, message: 'Höchstens 50,00' },
+    { price: 35.001, message: 'Verwende höchstens zwei Nachkommastellen.' },
+  ])(
+    'weist den ungültigen Betrag $price mit einem konkreten Feldfehler zurück',
+    async ({ price, message }) => {
+      const { component } = create();
+      component.openCounter();
+      component.counterPrice.setValue(price);
+      await component.queue('counter');
+      expect(component.counterPriceError()).toContain(message);
+      expect(component.dialogOpen()).toBe(true);
+      expect(api.enqueue).not.toHaveBeenCalled();
+      component.closeCounter();
+      component.openCounter();
+      expect(component.counterPriceError()).toBeNull();
+      expect(component.counterPrice.value).toBeNull();
+    },
+  );
   it('sperrt bei fehlender Freigabe und übernimmt keine verspätete Antwort eines anderen Kontos', async () => {
     const { component } = create();
     permission.set(false);

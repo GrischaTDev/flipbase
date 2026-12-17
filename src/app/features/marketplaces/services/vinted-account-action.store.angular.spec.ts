@@ -110,6 +110,59 @@ it('hält den Artikelstatus für gespeicherte Serveraktionen ohne zweite Menüka
   expect(operations.isRunning(item)).toBe(false);
 });
 
+it('zeigt die automatische Nachprüfung nach Neuladen am Artikel bis zum belegten Ergebnis', async () => {
+  const checking = {
+    ...action,
+    id: 'automatic-listing-check',
+    kind: 'listing_edit_intent',
+    state: 'outcome_unknown',
+    reconciling: true,
+  } satisfies VintedAccountAction;
+  list.mockResolvedValue([checking]);
+  const store = TestBed.inject(VintedAccountActionStore);
+  const operations = TestBed.inject(VintedListingOperationStore);
+  const item = {
+    workspaceId: checking.workspaceId,
+    connectionId: checking.connectionId,
+    id: checking.entryId!,
+  } as import('../models/marketplace-read.models').MarketplaceEntry;
+  const toast = vi.spyOn(TestBed.inject(ToastService), 'success');
+  await settle();
+
+  expect(store.entries()).toHaveLength(1);
+  expect(store.count()).toBe(1);
+  expect(store.hasRunning()).toBe(true);
+  expect(store.hasFailure()).toBe(false);
+  expect(operations.isRunning(item)).toBe(true);
+  expect(operations.runningLabel(item)).toBe('Ergebnis wird geprüft');
+  expect(operations.isRunning({ ...item, id: 'another-listing' })).toBe(false);
+  expect(operations.confirmedListingEdits()).toEqual([]);
+  expect(operations.entries()).toEqual([]);
+  await store.reconcile(checking);
+  expect(reconcile).not.toHaveBeenCalled();
+
+  list.mockResolvedValue([{ ...checking, reconciling: false }]);
+  await store.refresh();
+  expect(store.count()).toBe(0);
+  expect(store.hasRunning()).toBe(false);
+  expect(store.hasFailure()).toBe(true);
+  expect(operations.isRunning(item)).toBe(false);
+
+  list.mockResolvedValue([checking]);
+  await store.refresh();
+  const confirmed = { ...checking, state: 'succeeded', reconciling: false, version: 3 };
+  list.mockResolvedValue([confirmed, { ...confirmed, kind: 'price_save', id: 'price-change' }]);
+  await store.refresh();
+  expect(store.count()).toBe(0);
+  expect(store.hasFailure()).toBe(false);
+  expect(operations.isRunning(item)).toBe(false);
+  expect(operations.confirmedListingEdits()).toEqual([confirmed]);
+  expect(toast).toHaveBeenCalledOnce();
+
+  workspace.set({ id: 'other', archived_at: null });
+  expect(operations.confirmedListingEdits()).toEqual([]);
+});
+
 it.each(['queued', 'running', 'succeeded', 'failed', 'outcome_unknown', 'cancelled'] as const)(
   'behält die Hauptaktion ohne zusätzliche Lese-/Nachprüfkacheln im Zustand %s',
   async (state) => {

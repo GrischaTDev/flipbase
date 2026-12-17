@@ -117,12 +117,19 @@ function isDocumentationOnly(path) {
 /**
  * Der Marketplace-Worker ist ein eigenes Paket mit eigenem Abbild. Seine Typen, Tests und sein
  * Bau laufen bei passenden Änderungen im Qualitäts-Job, sein Abbild im wiederverwendbaren Workflow. Nur diese Dateien
- * werden auch von Anwendungstests, E2E-Tests oder der Erweiterung eingebunden und bleiben
- * deshalb anwendungsrelevant.
+ * werden auch von Anwendungscode, Anwendungstests, E2E-Tests oder der Erweiterung (direkt oder
+ * über Laufzeitimporte) eingebunden und bleiben deshalb anwendungsrelevant. Ein Test in
+ * affected-tests.test.mjs belegt, dass keine weitere Worker-Datei Anwendungstests auswählt.
  */
-const workerPathsUsedByApplication = [
+export const workerPathsUsedByApplication = [
+  'services/marketplace-worker/src/marketplace-account-action-payload.ts',
+  'services/marketplace-worker/src/supabase-marketplace-account-action-store.ts',
+  'services/marketplace-worker/src/vinted-browser-listing-photo-order.ts',
   'services/marketplace-worker/src/vinted-listing-contracts.ts',
+  'services/marketplace-worker/src/vinted-listing-form-mapping.ts',
+  'services/marketplace-worker/src/vinted-listing-photo-variants.ts',
   'services/marketplace-worker/src/vinted-negotiation-contracts.ts',
+  'services/marketplace-worker/src/vinted-profile-contracts.ts',
   'services/marketplace-worker/test/fixtures/',
 ];
 
@@ -146,8 +153,11 @@ export function pathsSelectPush(paths) {
         (sharedValidationPaths.has(path) ||
           path.startsWith('services/push-worker/') ||
           path.startsWith('supabase/functions/push-') ||
+          path.startsWith('supabase/functions/beta-register/') ||
+          path.startsWith('supabase/functions/cloud-billing/') ||
           path.startsWith('supabase/functions/ai-connection/') ||
           path.startsWith('supabase/functions/ebay-order-observer/') ||
+          path.startsWith('supabase/functions/provider-interface-probe/') ||
           path.startsWith('supabase/functions/_shared/') ||
           /^supabase\/schemas\/47[012]_web_push_/u.test(path) ||
           [

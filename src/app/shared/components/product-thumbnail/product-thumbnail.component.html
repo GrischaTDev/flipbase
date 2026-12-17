@@ -30,6 +30,7 @@
       [class.max-h-[320px]]="adaptive()"
       [class.sm:max-h-[560px]]="adaptive()"
       [attr.loading]="priority() ? 'eager' : 'lazy'"
+      [attr.fetchpriority]="priority() ? 'high' : null"
       decoding="async"
       (error)="failed.set(true); imageFailed.emit()"
     />
@@ -42,7 +43,7 @@
       [attr.aria-hidden]="alt() ? null : 'true'"
     >
       @if (garmentPlaceholder()) {
-        <svg lucideShirt class="size-6 text-[#434744]" aria-hidden="true"></svg>
+        <svg lucideShirt class="size-6 text-fb-text-muted" aria-hidden="true"></svg>
       } @else {
         <svg lucideImage class="size-4" aria-hidden="true"></svg>
       }

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  kleinanzeigenRelistingPaths,
   kleinanzeigenRelistingError,
   parseKleinanzeigenRelistingResult,
 } from './kleinanzeigen-relisting';
+import { kleinanzeigenRelistingPaths } from './kleinanzeigen-relisting-paths';
 import { validateKleinanzeigenHandoff } from './kleinanzeigen-listing-handoff';
 
 describe('Kleinanzeigen-Formularweg und neue Anzeigenkennung', () => {

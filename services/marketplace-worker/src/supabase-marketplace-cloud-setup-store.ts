@@ -1,9 +1,15 @@
 import type {
   CloudSetupRequest,
   CloudSetupResult,
+  CloudSetupResumeRequest,
+  CloudSetupResumeResult,
   CloudSetupView,
 } from './marketplace-cloud-setup-contracts.d.ts';
-import { parseCloudSetupView, parseCloudSetupResult } from './marketplace-cloud-setup-response.ts';
+import {
+  parseCloudSetupView,
+  parseCloudSetupResult,
+  parseCloudSetupResumeResult,
+} from './marketplace-cloud-setup-response.ts';
 import type { BrowserSessionScope } from './marketplace-browser-session-broker.ts';
 import { chromiumAccountProfileIdPattern } from './chromium-account-profile-registry.ts';
 import { SupabaseMarketplaceAccountActionStore } from './supabase-marketplace-account-action-store.ts';
@@ -47,6 +53,12 @@ export class CloudSetupBlockedError extends Error {
   }
 }
 
+export class CloudSetupSubscriptionChangeError extends Error {
+  constructor() {
+    super('Der geplante Paketwechsel erlaubt keine weiteren Cloud-Konten.');
+  }
+}
+
 /** Die Kontoverbindung bleibt gesperrt, solange ihre Cloud-IP nicht gültig ist. */
 export class CloudNetworkUnavailableError extends Error {
   constructor() {
@@ -87,6 +99,21 @@ export class SupabaseMarketplaceCloudSetupStore {
           p_connection_id: 'connectionId' in request ? request.connectionId : null,
           p_request_id: request.requestId,
           p_display_name: 'displayName' in request ? request.displayName : null,
+        },
+        token,
+        true,
+      ),
+      request,
+    );
+  }
+  async resume(request: CloudSetupResumeRequest, token: string): Promise<CloudSetupResumeResult> {
+    return parseCloudSetupResumeResult(
+      await this.rpc(
+        'marketplace_cloud_setup_resume',
+        {
+          p_workspace_id: request.workspaceId,
+          p_connection_id: request.connectionId,
+          p_request_id: request.requestId,
         },
         token,
         true,
@@ -181,6 +208,55 @@ export class SupabaseMarketplaceCloudSetupStore {
       ipExpiresAt: result['ipExpiresAt'] as string,
     };
   }
+  async reconcileCloudMove(
+    apply: (move: {
+      workspaceId: string;
+      connectionId: string;
+      profileId: string;
+      fromNetwork: string;
+      toNetwork: string;
+      rollback: boolean;
+    }) => Promise<string>,
+  ): Promise<void> {
+    const runtime = {
+      p_worker_id: this.options.runtime.workerId,
+      p_worker_epoch: this.options.runtime.workerEpoch,
+    };
+    const move = await this.rpc('marketplace_cloud_move', {
+      ...runtime,
+      p_setup_id: null,
+      p_profile_id: null,
+      p_network_id: null,
+    });
+    if (move === null) return;
+    if (
+      !record(move) ||
+      typeof move['setupId'] !== 'string' ||
+      typeof move['profileId'] !== 'string' ||
+      !chromiumAccountProfileIdPattern.test(move['profileId']) ||
+      typeof move['connectionId'] !== 'string' ||
+      typeof move['workspaceId'] !== 'string' ||
+      typeof move['fromNetwork'] !== 'string' ||
+      typeof move['toNetwork'] !== 'string' ||
+      typeof move['rollback'] !== 'boolean'
+    )
+      throw invalid();
+    const networkId = await apply({
+      profileId: move['profileId'],
+      workspaceId: move['workspaceId'],
+      connectionId: move['connectionId'],
+      fromNetwork: move['fromNetwork'],
+      toNetwork: move['toNetwork'],
+      rollback: move['rollback'],
+    });
+    await this.rpc('marketplace_cloud_move', {
+      ...runtime,
+      p_setup_id: move['setupId'],
+      p_profile_id: move['profileId'],
+      p_network_id: networkId,
+    });
+  }
+
   async assertNetwork(
     scope: BrowserSessionScope,
   ): Promise<{ profileId: string; networkId: string } | null> {
@@ -198,7 +274,7 @@ export class SupabaseMarketplaceCloudSetupStore {
     }
     const rows = await this.rows('marketplace_cloud_setups', {
       select:
-        'provider_profile_id,state,marketplace_cloud_ips(network_id,enabled,country_code,is_dedicated_isp,verified_at,expires_at)',
+        'provider_profile_id,state,move_target_id,marketplace_cloud_ips(network_id,enabled,country_code,is_dedicated_isp,verified_at,expires_at)',
       workspace_id: `eq.${scope.workspaceId}`,
       connection_id: `eq.${scope.connectionId}`,
       state: 'neq.cancelled',
@@ -216,6 +292,7 @@ export class SupabaseMarketplaceCloudSetupStore {
       rows.length !== 1 ||
       !record(row) ||
       row['state'] !== 'completed' ||
+      row['move_target_id'] != null ||
       typeof row['provider_profile_id'] !== 'string' ||
       !chromiumAccountProfileIdPattern.test(row['provider_profile_id'])
     )
@@ -273,6 +350,8 @@ export class SupabaseMarketplaceCloudSetupStore {
       // Nur der Sperrcode wird ausgewertet; Datenbanktexte verlassen den Worker nicht.
       const failure: unknown = reportsBlock ? await response.json().catch(() => null) : null;
       if (record(failure) && failure['code'] === '55P03') throw new CloudSetupBlockedError();
+      if (record(failure) && failure['code'] === 'P5101')
+        throw new CloudSetupSubscriptionChangeError();
       throw invalid();
     }
     try {

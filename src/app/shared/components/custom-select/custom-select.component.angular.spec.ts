@@ -33,6 +33,7 @@ beforeEach(() => {
     ...metadata.inputs,
     options: ['options', 1, null],
     searchable: ['searchable', 1, null],
+    keepSelectionWhileSearching: ['keepSelectionWhileSearching', 1, null],
     value: ['value', 1, null],
     placeholder: ['placeholder', 1, null],
     variant: ['variant', 1, null],
@@ -44,11 +45,17 @@ beforeEach(() => {
     triggerId: ['triggerId', 1, null],
     actionLabel: ['actionLabel', 1, null],
     required: ['required', 1, null],
+    leadingIcon: ['leadingIcon', 1, null],
+    leadingImage: ['leadingImage', 1, null],
+    valuePrefix: ['valuePrefix', 1, null],
+    touchPresentation: ['touchPresentation', 1, null],
+    sheetTitle: ['sheetTitle', 1, null],
   };
   metadata.declaredInputs = {
     ...metadata.declaredInputs,
     options: 'options',
     searchable: 'searchable',
+    keepSelectionWhileSearching: 'keepSelectionWhileSearching',
     value: 'value',
     placeholder: 'placeholder',
     variant: 'variant',
@@ -60,6 +67,11 @@ beforeEach(() => {
     triggerId: 'triggerId',
     actionLabel: 'actionLabel',
     required: 'required',
+    leadingIcon: 'leadingIcon',
+    leadingImage: 'leadingImage',
+    valuePrefix: 'valuePrefix',
+    touchPresentation: 'touchPresentation',
+    sheetTitle: 'sheetTitle',
   };
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({ imports: [CustomSelectComponent] });
@@ -81,7 +93,7 @@ afterEach(() => {
 function createSelect(
   config: {
     value?: string | null;
-    variant?: 'default' | 'pill' | 'filter' | 'toolbar';
+    variant?: 'default' | 'pill' | 'filter' | 'toolbar' | 'chip';
     disabled?: boolean;
     triggerId?: string;
     options?: readonly SelectOption<string>[];
@@ -137,6 +149,27 @@ function optionElements(fixture: ReturnType<typeof createSelect>): HTMLButtonEle
   );
 }
 
+it('zeigt den Status der Option im Menü und beschreibt die ausgewählte Option am Auslöser', () => {
+  const fixture = createSelect({
+    value: 'blocked',
+    options: [
+      { value: 'blocked', label: 'Konto A', badge: { text: 'Konto gesperrt', tone: 'critical' } },
+      { value: 'open', label: 'Konto B' },
+    ],
+  });
+  const trigger = triggerOf(fixture);
+  expect(trigger.getAttribute('aria-describedby')).toBe(trigger.querySelector('app-badge')?.id);
+  trigger.click();
+  fixture.detectChanges();
+  const [blocked, open] = optionElements(fixture);
+  expect(blocked.querySelector('app-badge')?.textContent?.trim()).toBe('Konto gesperrt');
+  expect(open.querySelector('app-badge')).toBeNull();
+  open.click();
+  fixture.detectChanges();
+  expect(trigger.querySelector('app-badge')).toBeNull();
+  expect(trigger.hasAttribute('aria-describedby')).toBe(false);
+});
+
 it('zeigt das Auswahlhäkchen ausschließlich bei der gewählten Option', () => {
   const fixture = createSelect({ value: 'ebay' });
   triggerOf(fixture).click();
@@ -177,6 +210,33 @@ async function flushQueuedFocus(fixture: ReturnType<typeof createSelect>): Promi
 }
 
 describe('CustomSelectComponent', () => {
+  it('behält eine Inseratauswahl beim Abbruch der Suche und übernimmt erst den gewählten Treffer', async () => {
+    const fixture = createSelect({
+      searchable: true,
+      value: '38',
+      options: [
+        { value: '38', label: 'Schuhgröße 38' },
+        { value: '42', label: 'Schuhgröße 42' },
+      ],
+    });
+    fixture.componentRef.setInput('keepSelectionWhileSearching', true);
+    fixture.detectChanges();
+    const changed = vi.fn();
+    fixture.componentInstance.registerOnChange(changed);
+    const field = triggerOf(fixture) as HTMLInputElement;
+    for (const key of ['Escape', 'Enter']) {
+      field.click();
+      field.value = '42';
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      fixture.detectChanges();
+      expect(fixture.componentInstance.value()).toBe('38');
+      expect(changed).not.toHaveBeenCalled();
+      keydown(fixture, key);
+      await flushQueuedFocus(fixture);
+      expect(field.value).toBe(key === 'Escape' ? 'Schuhgröße 38' : 'Schuhgröße 42');
+    }
+    expect(changed).toHaveBeenCalledExactlyOnceWith('42');
+  });
   it('sucht im Auswahlfeld und übernimmt nur einen tatsächlich gewählten Eintrag', async () => {
     const fixture = createSelect({
       searchable: true,
@@ -237,6 +297,52 @@ describe('CustomSelectComponent', () => {
     const fixture = createSelect({ required: true });
 
     expect(triggerOf(fixture).getAttribute('aria-required')).toBe('true');
+  });
+
+  it('zeigt im Filterchip Profilbild und Präfix vor dem Wert', () => {
+    const fixture = createSelect({ value: 'ebay', variant: 'chip' });
+    fixture.componentRef.setInput('leadingImage', 'https://images.example.test/me.jpg');
+    fixture.componentRef.setInput('valuePrefix', 'Plattform:');
+    fixture.detectChanges();
+
+    const trigger = triggerOf(fixture);
+    expect(trigger.classList).toContain('fb-select-chip');
+    expect(trigger.querySelector('img')?.getAttribute('src')).toBe(
+      'https://images.example.test/me.jpg',
+    );
+    expect(trigger.querySelector('[data-value-prefix]')?.getAttribute('data-prefix')).toBe(
+      'Plattform:',
+    );
+    expect(trigger.textContent?.replace(/\s+/g, ' ').trim()).toBe('eBay');
+  });
+
+  it('öffnet bei Touchbedienung ein Blatt, das per Tippen außerhalb schließt', () => {
+    const matchMedia = vi
+      .spyOn(window, 'matchMedia')
+      .mockImplementation(
+        (query) => ({ matches: query === '(pointer: coarse)' }) as MediaQueryList,
+      );
+    try {
+      const fixture = createSelect({ variant: 'chip' });
+      fixture.componentRef.setInput('touchPresentation', 'sheet');
+      fixture.componentRef.setInput('sheetTitle', 'Plattform');
+      fixture.detectChanges();
+
+      triggerOf(fixture).click();
+      fixture.detectChanges();
+      const sheet = fixture.nativeElement.querySelector(
+        '[data-custom-select-sheet]',
+      ) as HTMLElement;
+      expect(sheet?.textContent).toContain('Plattform');
+      expect(sheet.querySelectorAll('[role="option"]')).toHaveLength(3);
+      expect(fixture.nativeElement.querySelector('.custom-select-menu')).toBeNull();
+
+      sheet.click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.isOpen()).toBe(false);
+    } finally {
+      matchMedia.mockRestore();
+    }
   });
 
   it('zeigt eine getrennte Aktion am Ende des geöffneten Menüs', () => {

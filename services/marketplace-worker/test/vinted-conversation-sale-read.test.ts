@@ -141,6 +141,8 @@ function importFixture(
                 ...transactionChanges,
               },
             };
+      if (path === '/api/v2/shipments/987/label_options')
+        return { label_options: { carrier: { name: 'DHL' } } };
       if (path.includes('/wardrobe/')) return { items: [], pagination: { total_pages: 1 } };
       if (path.includes('/feedbacks'))
         return { user_feedbacks: [], pagination: { total_pages: 1 } };
@@ -163,7 +165,89 @@ test('a scheduled import refreshes a bound sale from shortened conversation data
   );
   assert.equal(
     snapshot.entries.find((entry) => entry.kind === 'conversation')?.body['saleTrackingVersion'],
-    2,
+    3,
+  );
+});
+
+test('a scoped chat read obtains the carrier for an already shipped sale', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(observedAt) });
+  const item = importFixture({ id: 71, shipment_id: 987 }, false, {
+    shipment: { status_title: 'Sendung verschickt und auf dem Weg!' },
+  });
+  const snapshot = await readVintedAccountImport(
+    item.page,
+    async () => undefined,
+    undefined,
+    [item.previous],
+    { externalId: '51', accountId: '123' },
+  );
+  assert.equal(
+    item.paths.filter((path) => path === '/api/v2/shipments/987/label_options').length,
+    1,
+  );
+  const sale = snapshot.entries.find((entry) => entry.kind === 'sale');
+  assert.equal(sale?.body.saleState, 'shipped');
+  assert.equal(sale?.body.shippingCarrierName, 'DHL');
+  assert.equal(sale?.body.shipmentId, '987');
+});
+
+test('a sale read remembers the carrier from the open order form for a later manual label', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(observedAt) });
+  const relation = { id: 71, shipment_id: 987, available_actions: ['order_shipping_label'] };
+  const before = importFixture(relation);
+  const snapshot = await readVintedAccountImport(before.page, async () => undefined, undefined, [
+    before.previous,
+  ]);
+  const saved = snapshot.entries.find((entry) => entry.kind === 'conversation')?.body
+    .shippingCarrier;
+  assert.deepEqual(saved, { shipmentId: '987', name: 'DHL' });
+  assert.equal(
+    snapshot.entries.find((entry) => entry.kind === 'sale')?.body.shippingCarrierName,
+    'DHL',
+  );
+
+  for (const shipmentId of [987, 988]) {
+    const after = importFixture({ id: 71, shipment_id: shipmentId }, false, {
+      shipment: { status_title: 'Sendung verschickt und auf dem Weg!' },
+    });
+    const imported = await readVintedAccountImport(
+      after.page,
+      async () => undefined,
+      undefined,
+      [
+        {
+          ...after.previous,
+          shippingCarrier: { shipmentId: '987', name: 'DHL' },
+        },
+      ],
+      { externalId: '51', accountId: '123' },
+    );
+    assert.equal(
+      imported.entries.find((entry) => entry.kind === 'sale')?.body.shippingCarrierName,
+      shipmentId === 987 ? 'DHL' : undefined,
+    );
+    assert.equal(
+      after.paths.some((path) => path.endsWith('/987/label_options')),
+      false,
+    );
+  }
+});
+
+test('an explicit shipment carrier is kept without calling the label form', async () => {
+  const item = importFixture({ id: 71, shipment_id: 987 }, false, {
+    shipment: {
+      status_title: 'Sendung verschickt und auf dem Weg!',
+      carrier: { name: 'DPD Classic' },
+    },
+  });
+  const snapshot = await readVintedAccountImport(item.page, async () => undefined, undefined, [
+    item.previous,
+  ]);
+  const sale = snapshot.entries.find((entry) => entry.kind === 'sale');
+  assert.equal(sale?.body.shippingCarrierName, 'DPD Classic');
+  assert.equal(
+    item.paths.some((path) => path.endsWith('/label_options')),
+    false,
   );
 });
 
@@ -226,9 +310,9 @@ test('a transaction response with a different identity never refreshes the cache
   }
 });
 
-test('opening a known-sale chat does not refresh its unchecked sale and the next bounded import checks it', async (t) => {
+test('a failed transaction read when opening a known-sale chat leaves the next import able to retry it', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date(observedAt) });
-  const item = importFixture({ id: 71 });
+  const item = importFixture({ id: 71 }, true);
   const opened = await readVintedAccountImport(
     item.page,
     async () => undefined,
@@ -237,26 +321,24 @@ test('opening a known-sale chat does not refresh its unchecked sale and the next
     { externalId: '51', accountId: '123' },
   );
   const conversation = opened.entries.find((entry) => entry.kind === 'conversation');
-  assert.equal(
-    item.paths.some((path) => path.startsWith('/api/v2/transactions/')),
-    false,
-  );
+  assert.equal(item.paths.filter((path) => path === '/api/v2/transactions/71').length, 1);
   assert.equal(conversation?.body['detailCheckedAt'], observedAt);
   assert.equal(conversation?.body['saleTransactionId'], '71');
   assert.equal(conversation?.body['saleSellerId'], '123');
   assert.equal(conversation?.body['saleTrackingVersion'], undefined);
-  item.paths.length = 0;
-  const snapshot = await readVintedAccountImport(item.page, async () => undefined, undefined, [
-    { ...item.previous, detailCheckedAt: observedAt, saleTrackingVersion: undefined },
+  assert.equal(opened.areas.sales.failure, 'network');
+  const retry = importFixture({ id: 71 });
+  const snapshot = await readVintedAccountImport(retry.page, async () => undefined, undefined, [
+    { ...conversation?.body, externalId: '51' } as unknown as VintedConversationVersion,
   ]);
-  assert.equal(item.paths.filter((path) => path === '/api/v2/transactions/71').length, 1);
+  assert.equal(retry.paths.filter((path) => path === '/api/v2/transactions/71').length, 1);
   assert.equal(
     snapshot.entries.find((entry) => entry.kind === 'sale')?.body['saleState'],
     'shipped',
   );
 });
 
-test('opening a newly sold chat invalidates the older no-sale confirmation before the next bounded import', async (t) => {
+test('opening a newly sold chat replaces the older no-sale confirmation without a duplicate background read', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date(observedAt) });
   const item = importFixture({ id: 71, seller_id: 123 }, false, {}, undefined, {
     messages: [
@@ -284,14 +366,13 @@ test('opening a newly sold chat invalidates the older no-sale confirmation befor
   );
   const conversation = opened.entries.find((entry) => entry.kind === 'conversation');
   assert.ok(conversation);
-  assert.equal(
-    item.paths.some((path) => path.startsWith('/api/v2/transactions/')),
-    false,
-  );
-  assert.equal(opened.entries.find((entry) => entry.kind === 'sale')?.externalId, '71');
+  assert.equal(item.paths.filter((path) => path === '/api/v2/transactions/71').length, 1);
+  const sale = opened.entries.find((entry) => entry.kind === 'sale');
+  assert.equal(sale?.externalId, '71');
+  assert.equal(sale.body['saleState'], 'shipped');
   assert.equal(conversation.body['saleTransactionId'], '71');
   assert.equal(conversation.body['detailCheckedAt'], observedAt);
-  assert.equal(conversation.body['saleTrackingVersion'], undefined);
+  assert.equal(conversation.body['saleTrackingVersion'], 3);
   item.paths.length = 0;
   const snapshot = await readVintedAccountImport(item.page, async () => undefined, undefined, [
     {
@@ -299,11 +380,11 @@ test('opening a newly sold chat invalidates the older no-sale confirmation befor
       externalId: conversation.externalId,
     } as unknown as VintedConversationVersion,
   ]);
-  assert.equal(item.paths.filter((path) => path === '/api/v2/conversations/51').length, 1);
-  assert.equal(item.paths.filter((path) => path === '/api/v2/transactions/71').length, 1);
+  assert.equal(item.paths.includes('/api/v2/conversations/51'), false);
+  assert.equal(item.paths.includes('/api/v2/transactions/71'), false);
   assert.equal(
-    snapshot.entries.find((entry) => entry.kind === 'sale')?.body['saleState'],
-    'shipped',
+    snapshot.entries.find((entry) => entry.kind === 'conversation')?.body['saleTransactionId'],
+    '71',
   );
 });
 

@@ -33,8 +33,6 @@ function registerSignalInputs(component: unknown, inputNames: readonly string[])
 const componentResources: Readonly<Record<string, string>> = {
   './deal-detail-modal.component.html':
     'src/app/features/deal-monitor/components/deal-detail-modal/deal-detail-modal.component.html',
-  './deal-detail-modal.component.scss':
-    'src/app/features/deal-monitor/components/deal-detail-modal/deal-detail-modal.component.scss',
   './modal-shell.component.html':
     'src/app/shared/components/modal-shell/modal-shell.component.html',
   './modal-shell.component.scss':

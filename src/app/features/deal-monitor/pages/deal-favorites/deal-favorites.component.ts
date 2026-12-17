@@ -33,7 +33,6 @@ import { matchesSize } from '../../utils/size-matcher';
     LucideDynamicIcon,
   ],
   templateUrl: './deal-favorites.component.html',
-  styleUrl: './deal-favorites.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DealFavoritesComponent {

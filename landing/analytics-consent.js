@@ -1,26 +1,14 @@
 (function () {
   var measurementId = 'G-8ZMSVBRJPK';
+  var consentVersion = '2026-12-12';
   var storageKey = 'flipbase_analytics_consent';
   var choiceLifetimeMs = 180 * 24 * 60 * 60 * 1000;
   var banner = document.getElementById('analytics-consent');
-  var consentPanel = document.getElementById('analytics-consent-panel');
-  var settingsButton = document.getElementById('analytics-settings');
   var acceptButton = document.getElementById('analytics-accept');
   var rejectButton = document.getElementById('analytics-reject');
-  var saveButton = document.getElementById('analytics-save');
-  var languageButton = document.getElementById('analytics-language');
-  var languageToggle = document.getElementById('lang-toggle');
-  var analyticsOptional = document.getElementById('analytics-optional');
-  var overviewTab = document.getElementById('analytics-tab-overview');
-  var detailsTab = document.getElementById('analytics-tab-details');
-  var overviewPanel = document.getElementById('analytics-panel-overview');
-  var detailsPanel = document.getElementById('analytics-panel-details');
-  var pageRegions = Array.from(
-    document.querySelectorAll('body > header, body > main, body > footer'),
-  );
+  var closeButton = document.getElementById('analytics-close');
   var analyticsEnabled = false;
   var journeyTrackingStarted = false;
-  var returnFocusTo = null;
 
   // Ohne gültigen Web-Datenstream gibt es weder Tracking noch eine Scheinwahl.
   if (!/^G-[A-Z0-9]+$/.test(measurementId)) return;
@@ -65,7 +53,18 @@
   function readChoice() {
     try {
       var stored = JSON.parse(localStorage.getItem(storageKey));
-      if (stored && stored.expires > Date.now()) return stored.value;
+      var now = Date.now();
+      if (stored && stored.expires > now) {
+        if (stored.value === 'rejected') return 'rejected';
+        if (
+          stored.value === 'accepted' &&
+          stored.version === consentVersion &&
+          Number.isFinite(stored.chosenAt) &&
+          stored.chosenAt <= now &&
+          stored.expires === stored.chosenAt + choiceLifetimeMs
+        )
+          return 'accepted';
+      }
       localStorage.removeItem(storageKey);
       return null;
     } catch {
@@ -75,9 +74,15 @@
 
   function saveChoice(value) {
     try {
+      var chosenAt = Date.now();
       localStorage.setItem(
         storageKey,
-        JSON.stringify({ value: value, expires: Date.now() + choiceLifetimeMs }),
+        JSON.stringify({
+          version: consentVersion,
+          value: value,
+          chosenAt: chosenAt,
+          expires: chosenAt + choiceLifetimeMs,
+        }),
       );
     } catch {
       // Eine gesperrte Speicherung verhindert die Entscheidung für diese Seite nicht.
@@ -187,85 +192,78 @@
     trackEvent('generate_lead');
   });
 
-  function selectTab(details) {
-    overviewTab.setAttribute('aria-selected', String(!details));
-    detailsTab.setAttribute('aria-selected', String(details));
-    overviewTab.tabIndex = details ? -1 : 0;
-    detailsTab.tabIndex = details ? 0 : -1;
-    overviewPanel.hidden = details;
-    detailsPanel.hidden = !details;
-    acceptButton.hidden = details;
-    rejectButton.hidden = details;
-    saveButton.hidden = !details;
+  function updateCurrentChoice() {
+    var choice = readChoice();
+    document.getElementById('analytics-current-accepted').hidden = choice !== 'accepted';
+    document.getElementById('analytics-current-rejected').hidden = choice !== 'rejected';
   }
 
-  function openConsent(details) {
-    returnFocusTo = document.activeElement;
-    analyticsOptional.checked = readChoice() === 'accepted';
-    selectTab(details);
+  function openConsent(fromSettings) {
+    updateCurrentChoice();
     banner.hidden = false;
-    document.body.classList.add('analytics-dialog-open');
-    pageRegions.forEach(function (region) {
-      region.inert = true;
-    });
-    consentPanel.focus({ preventScroll: true });
+    if (fromSettings) {
+      banner.scrollTop = 0;
+      banner.focus({ preventScroll: true });
+    }
   }
 
   function closeConsent() {
+    var returnFocus = banner.contains(document.activeElement);
     banner.hidden = true;
-    document.body.classList.remove('analytics-dialog-open');
-    pageRegions.forEach(function (region) {
-      region.inert = false;
-    });
-    var focusTarget =
-      returnFocusTo && returnFocusTo !== document.body
-        ? returnFocusTo
-        : document.querySelector('main h1');
-    focusTarget.focus({ preventScroll: true });
+    document.getElementById('analytics-details').open = false;
+    if (location.hash === '#analyse-einstellungen') {
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+    if (returnFocus) document.querySelector('main h1').focus({ preventScroll: true });
   }
 
+  function stopAnalytics() {
+    analyticsEnabled = false;
+    window['ga-disable-' + measurementId] = true;
+    removeAnalyticsCookies();
+  }
   function choose(value) {
-    var previouslyAccepted = readChoice() === 'accepted';
+    var wasActive = analyticsEnabled;
     saveChoice(value);
     closeConsent();
     if (value === 'accepted') {
       loadAnalytics();
       return;
     }
-    analyticsEnabled = false;
-    window['ga-disable-' + measurementId] = true;
-    removeAnalyticsCookies();
-    if (previouslyAccepted) window.location.reload();
+    stopAnalytics();
+    if (wasActive && readChoice() === 'rejected') window.location.reload();
   }
 
-  settingsButton.hidden = false;
-  var choice = readChoice();
-  if (choice === 'accepted') loadAnalytics();
-  if (choice !== 'accepted' && choice !== 'rejected') openConsent(false);
-  else if (location.hash === '#analyse-einstellungen') openConsent(true);
+  function restoreConsent() {
+    var choice = readChoice();
+    var withdrawn = analyticsEnabled && choice !== 'accepted';
+    if (withdrawn) stopAnalytics();
 
-  settingsButton.addEventListener('click', function () {
-    openConsent(true);
+    if (location.hash === '#analyse-einstellungen') openConsent(true);
+    else if (!choice) openConsent(false);
+    else {
+      if (!banner.hidden) closeConsent();
+      if (choice === 'accepted') loadAnalytics();
+    }
+    if (withdrawn) window.location.reload();
+  }
+
+  restoreConsent();
+  // Beim Zurücknavigieren kann der Browser die ursprüngliche Seite samt Skripten fortsetzen.
+  window.addEventListener('pageshow', function (event) {
+    if (event.persisted) restoreConsent();
   });
 
-  languageButton.addEventListener('click', function () {
-    languageToggle.checked = !languageToggle.checked;
+  window.addEventListener('storage', function (event) {
+    if (event.key !== storageKey && event.key !== null) return;
+    if (!banner.hidden) updateCurrentChoice();
+    if (readChoice() !== 'accepted' && analyticsEnabled) {
+      stopAnalytics();
+      window.location.reload();
+    }
   });
-
-  overviewTab.addEventListener('click', function () {
-    selectTab(false);
-  });
-  detailsTab.addEventListener('click', function () {
-    selectTab(true);
-  });
-  [overviewTab, detailsTab].forEach(function (tab) {
-    tab.addEventListener('keydown', function (event) {
-      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-      event.preventDefault();
-      var details = event.key === 'End' || (event.key === 'ArrowRight' && tab === overviewTab);
-      selectTab(details);
-      (details ? detailsTab : overviewTab).focus();
-    });
+  window.addEventListener('hashchange', function () {
+    if (location.hash === '#analyse-einstellungen') openConsent(true);
   });
 
   acceptButton.addEventListener('click', function () {
@@ -274,29 +272,19 @@
   rejectButton.addEventListener('click', function () {
     choose('rejected');
   });
-  saveButton.addEventListener('click', function () {
-    choose(analyticsOptional.checked ? 'accepted' : 'rejected');
-  });
 
-  document.addEventListener('keydown', function (event) {
-    if (banner.hidden) return;
+  function dismissConsent() {
+    if (readChoice() === null) choose('rejected');
+    else {
+      closeConsent();
+      if (readChoice() === 'accepted') loadAnalytics();
+    }
+  }
+  closeButton.addEventListener('click', dismissConsent);
+  banner.addEventListener('keydown', function (event) {
     if (event.key === 'Escape') {
       event.preventDefault();
-      if (readChoice() === null) choose('rejected');
-      else closeConsent();
-      return;
-    }
-    if (event.key !== 'Tab') return;
-    var focusable = Array.from(banner.querySelectorAll('button, input, a[href]')).filter(
-      function (element) {
-        return element.tabIndex >= 0 && !element.closest('[hidden]');
-      },
-    );
-    var currentIndex = focusable.indexOf(document.activeElement);
-    var nextIndex = event.shiftKey ? currentIndex - 1 : currentIndex + 1;
-    if (currentIndex === -1 || nextIndex < 0 || nextIndex >= focusable.length) {
-      event.preventDefault();
-      focusable[event.shiftKey ? focusable.length - 1 : 0].focus();
+      dismissConsent();
     }
   });
 })();

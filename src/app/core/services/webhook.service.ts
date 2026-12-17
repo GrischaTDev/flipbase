@@ -1,4 +1,4 @@
-import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, effect, inject, signal } from '@angular/core';
 import { WebhookConfig, AppNotification, AppNotificationType } from '../models/webhook.models';
 import { Sale, Purchase, EINKAUFSART_BEZEICHNUNG } from '../models/flipbase.models';
 import { SupabaseService } from './supabase.service';
@@ -73,6 +73,7 @@ export class WebhookService {
   readonly loadedWorkspaceId = signal<string | null>(null);
   readonly supportsSaleSound = signal(false);
   private loadVersion = 0;
+  private failedWorkspaceId: string | null = null;
 
   readonly unreadCount = computed(() => this.notifications().filter((n) => !n.read).length);
 
@@ -97,13 +98,44 @@ export class WebhookService {
     } catch {
       // nur Testumgebung ohne Scheduler
     }
+
+    if (
+      this.supabase &&
+      this.workspaceService &&
+      typeof window !== 'undefined' &&
+      typeof document !== 'undefined'
+    ) {
+      const retryLoad = () => {
+        const workspaceId = this.failedWorkspaceId;
+        if (workspaceId && this.isCurrentWorkspace(workspaceId) && !this.loadedWorkspaceId())
+          void this.loadFromSupabase(workspaceId);
+      };
+      const resume = () => {
+        if (document.visibilityState === 'visible') retryLoad();
+      };
+      window.addEventListener('online', retryLoad);
+      window.addEventListener('pageshow', resume);
+      document.addEventListener('visibilitychange', resume);
+      inject(DestroyRef).onDestroy(() => {
+        this.loadVersion++;
+        window.removeEventListener('online', retryLoad);
+        window.removeEventListener('pageshow', resume);
+        document.removeEventListener('visibilitychange', resume);
+      });
+    }
   }
 
   async loadFromSupabase(workspaceId: string): Promise<void> {
+    // Ein weiterer Wiederaufnahmeversuch wird erst nach einem erneuten Fehler nötig.
+    this.failedWorkspaceId = null;
     const requestedWorkspaceId = workspaceId.trim();
     const loadVersion = (this.loadVersion ?? 0) + 1;
     this.loadVersion = loadVersion;
-    if (!requestedWorkspaceId) {
+    if (
+      !requestedWorkspaceId ||
+      this.workspaceService?.currentRole?.() === 'member' ||
+      this.workspaceService?.currentRole?.() === 'accountant'
+    ) {
       this.resetWorkspaceData();
       return;
     }
@@ -150,6 +182,7 @@ export class WebhookService {
       this.loadedWorkspaceId.set(requestedWorkspaceId);
     } catch (err) {
       if (this.isCurrentLoad(requestedWorkspaceId, loadVersion)) {
+        this.failedWorkspaceId = requestedWorkspaceId;
         this.logger.error('Verbindungsfehler beim Laden der Benachrichtigungen:', err);
       }
     }
@@ -176,12 +209,12 @@ export class WebhookService {
     if (persistent && !workspaceId)
       return this.webhookFehler(
         'Speichern der Webhook-Konfiguration',
-        new Error('Kein aktiver Workspace.'),
+        new Error('Kein aktives Konto.'),
       );
     if (persistent && this.loadedWorkspaceId() !== workspaceId)
       return this.webhookFehler(
         'Speichern der Webhook-Konfiguration',
-        new Error('Die Webhook-Konfiguration des aktiven Workspace ist noch nicht geladen.'),
+        new Error('Die Webhook-Konfiguration des Kontos ist noch nicht geladen.'),
       );
     let updated = this.publicConfig({ ...this.config(), ...cfg });
     if (persistent && this.supabase && workspaceId) {
@@ -327,7 +360,7 @@ export class WebhookService {
     if (this.istPersistenterModus() && !ws) {
       return this.webhookFehler(
         'Aktualisieren der Benachrichtigung',
-        new Error('Kein aktiver Workspace.'),
+        new Error('Kein aktives Konto.'),
       );
     }
     if (this.istPersistenterModus()) {
@@ -362,7 +395,7 @@ export class WebhookService {
     if (this.istPersistenterModus() && !ws) {
       return this.webhookFehler(
         'Aktualisieren der Benachrichtigungen',
-        new Error('Kein aktiver Workspace.'),
+        new Error('Kein aktives Konto.'),
       );
     }
     if (this.istPersistenterModus()) {
@@ -391,10 +424,7 @@ export class WebhookService {
     if (vorher.length === 0) return { data: [], error: null, reportedBySyncStatus: false };
     const ws = this.workspaceService?.currentWorkspace();
     if (this.istPersistenterModus() && !ws) {
-      return this.webhookFehler(
-        'Löschen der Benachrichtigungen',
-        new Error('Kein aktiver Workspace.'),
-      );
+      return this.webhookFehler('Löschen der Benachrichtigungen', new Error('Kein aktives Konto.'));
     }
     if (this.istPersistenterModus()) {
       try {
@@ -486,7 +516,7 @@ export class WebhookService {
     if (!this.supabase || !workspaceId || this.loadedWorkspaceId() !== workspaceId)
       return {
         success: false,
-        message: 'Die Einstellungen des aktiven Workspace sind noch nicht geladen.',
+        message: 'Die Kontoeinstellungen sind noch nicht geladen.',
       };
     const { data, error } = await this.supabase.client.functions.invoke<{ success: boolean }>(
       'webhook-dispatch',
@@ -495,7 +525,7 @@ export class WebhookService {
       },
     );
     if (!this.isCurrentWorkspace(workspaceId))
-      return { success: false, message: 'Der Workspace wurde gewechselt.' };
+      return { success: false, message: 'Das Konto wurde gewechselt.' };
     return error || data?.success !== true
       ? {
           success: false,

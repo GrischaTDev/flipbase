@@ -1,11 +1,31 @@
 import { Routes } from '@angular/router';
-import { unsavedEntryGuard } from '../../shared/guards/unsaved-entry.guard';
 
 // Die Unterseiten der Administration stehen in der Seitenleiste
-// (core/config/platform-admin-navigation.ts) und ersetzen dort das Hauptmenue. Die Bot-Seiten sind unter
-// "vinted-bot" gebuendelt und haben dort ihr eigenes Seitenmenue.
+// (core/config/platform-admin-navigation.ts) und ersetzen dort das Hauptmenü.
 export const platformAdminRoutes: Routes = [
   { path: '', redirectTo: 'overview', pathMatch: 'full' },
+  ...['privacy', 'privacy/:section'].map((path) => ({
+    path,
+    title: 'Datenschutz · Flipbase',
+    data: { admin: true },
+    loadComponent: () =>
+      import('../privacy-requests/privacy-requests.component').then(
+        (m) => m.PrivacyRequestsComponent,
+      ),
+  })),
+  { path: 'team', pathMatch: 'full', redirectTo: 'team/members' },
+  {
+    path: 'team/:section',
+    loadComponent: () =>
+      import('./team/platform-team.component').then((m) => m.PlatformTeamComponent),
+  },
+  { path: 'community', pathMatch: 'full', redirectTo: 'community/tickets' },
+  {
+    path: 'community/:area',
+    data: { admin: true },
+    loadComponent: () =>
+      import('../community/community.component').then((m) => m.CommunityComponent),
+  },
   {
     path: 'overview',
     loadComponent: () =>
@@ -28,6 +48,13 @@ export const platformAdminRoutes: Routes = [
       ),
   },
   {
+    path: 'interfaces',
+    loadComponent: () =>
+      import('./pages/provider-interfaces/provider-interfaces.component').then(
+        (m) => m.ProviderInterfacesComponent,
+      ),
+  },
+  {
     path: 'vinted-catalog',
     loadComponent: () =>
       import('./pages/vinted-listing-catalog/vinted-listing-catalog.component').then(
@@ -41,18 +68,42 @@ export const platformAdminRoutes: Routes = [
         (component) => component.ServerStorageComponent,
       ),
   },
+  { path: 'system-prompts', redirectTo: 'system-prompts/listing-rules', pathMatch: 'full' },
   {
-    path: 'applications',
+    path: 'system-prompts/:prompt',
     loadComponent: () =>
-      import('./pages/beta-applications/beta-applications.component').then(
-        (m) => m.BetaApplicationsComponent,
+      import('./pages/ai-system-prompt/ai-system-prompt.component').then(
+        (m) => m.AiSystemPromptComponent,
+      ),
+  },
+  {
+    path: 'partners',
+    loadComponent: () =>
+      import('./pages/partner-management/partner-management.component').then(
+        (m) => m.PartnerManagementComponent,
+      ),
+  },
+  { path: 'applications', redirectTo: 'users/applications', pathMatch: 'full' },
+  {
+    path: 'users/applications',
+    data: { applications: true },
+    loadComponent: () =>
+      import('./pages/customer-panel/customer-panel.component').then(
+        (m) => m.CustomerPanelComponent,
+      ),
+  },
+  {
+    path: 'users/profile/:account',
+    loadComponent: () =>
+      import('./pages/customer-panel/customer-panel.component').then(
+        (m) => m.CustomerPanelComponent,
       ),
   },
   {
     path: 'users',
     loadComponent: () =>
-      import('./pages/platform-users/platform-users.component').then(
-        (m) => m.PlatformUsersComponent,
+      import('./pages/customer-panel/customer-panel.component').then(
+        (m) => m.CustomerPanelComponent,
       ),
   },
   {
@@ -62,38 +113,10 @@ export const platformAdminRoutes: Routes = [
         (m) => m.PlatformUserUsageComponent,
       ),
   },
-  {
-    path: 'vinted-bot',
-    loadComponent: () =>
-      import('./vinted-bot-shell/vinted-bot-shell.component').then(
-        (m) => m.VintedBotShellComponent,
-      ),
-    children: [
-      { path: '', redirectTo: 'queries', pathMatch: 'full' },
-      {
-        path: 'queries',
-        canDeactivate: [unsavedEntryGuard],
-        loadComponent: () =>
-          import('./pages/sniper-queries/sniper-queries.component').then(
-            (m) => m.SniperQueriesComponent,
-          ),
-      },
-      {
-        path: 'operation',
-        loadComponent: () =>
-          import('./pages/sniper-operation/sniper-operation.component').then(
-            (m) => m.SniperOperationComponent,
-          ),
-      },
-      {
-        path: 'categories',
-        redirectTo: 'operation',
-        pathMatch: 'full',
-      },
-    ],
-  },
-  // Fruehere Adressen, damit Lesezeichen und alte Links weiter funktionieren.
-  { path: 'queries', redirectTo: 'vinted-bot/queries', pathMatch: 'full' },
-  { path: 'operation', redirectTo: 'vinted-bot/operation', pathMatch: 'full' },
-  { path: 'categories', redirectTo: 'vinted-bot/categories', pathMatch: 'full' },
+  // Frühere Adressen der zentralen Bot-Verwaltung führen zum Systemzustand.
+  { path: 'vinted-bot', redirectTo: '/admin/system', pathMatch: 'full' },
+  { path: 'vinted-bot/:page', redirectTo: '/admin/system', pathMatch: 'full' },
+  { path: 'queries', redirectTo: '/admin/system', pathMatch: 'full' },
+  { path: 'operation', redirectTo: '/admin/system', pathMatch: 'full' },
+  { path: 'categories', redirectTo: '/admin/system', pathMatch: 'full' },
 ];

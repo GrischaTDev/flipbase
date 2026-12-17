@@ -1,4 +1,5 @@
-import { LucideTrash2 } from '@lucide/angular';
+import { DealCriteriaCardComponent } from '../../components/deal-criteria-card/deal-criteria-card.component';
+import { LucideSave, LucideImage, LucideTrash2 } from '@lucide/angular';
 import { StoreService } from '../../../../core/services/store.service';
 import { isValidCompanyIban, maskCompanyIban } from '../../../../core/models/company-store.models';
 import {
@@ -27,7 +28,7 @@ import {
   WorkspaceCompanyProfile,
 } from '../../../../core/models/company-profile.models';
 import { CompanyProfileService } from '../../../../core/services/company-profile.service';
-import { WorkspaceContextLockService } from '../../../../core/services/workspace-context-lock.service';
+import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
@@ -62,6 +63,7 @@ function validIban(control: AbstractControl<string>): ValidationErrors | null {
     CardComponent,
     CustomCheckboxComponent,
     CustomSelectComponent,
+    DealCriteriaCardComponent,
     TextFieldComponent,
   ],
   templateUrl: './company-settings.component.html',
@@ -72,12 +74,14 @@ function validIban(control: AbstractControl<string>): ValidationErrors | null {
   },
 })
 export class CompanySettingsComponent {
+  readonly saveIcon = LucideSave;
+  readonly imageIcon = LucideImage;
   protected readonly removeIcon = LucideTrash2;
   private readonly store = inject(StoreService);
   readonly maskIban = maskCompanyIban;
   readonly company = inject(CompanyProfileService);
   private readonly workspace = inject(WorkspaceService);
-  private readonly workspaceContext = inject(WorkspaceContextLockService);
+  private readonly workspaceContext = inject(UnsavedEntryLockService);
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
 

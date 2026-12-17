@@ -1,5 +1,5 @@
 import { BusinessEvent } from '../../../core/models/business-event.models';
-import { mapRecordChanges, RecordChange } from '../../../shared/utils/record-changes';
+import { mapRecordChanges, RecordChange } from './record-changes';
 
 /**
  * Gespeichert wird nur der Satzrest. Das Subjekt entsteht erst beim Anzeigen,

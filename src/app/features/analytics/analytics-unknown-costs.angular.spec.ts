@@ -3,10 +3,9 @@ import { registerLocaleData } from '@angular/common';
 import localeDe from '@angular/common/locales/de';
 import { signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { glob, readFile } from 'node:fs/promises';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { InventoryItem, Purchase, Sale, Workspace } from '../../core/models/flipbase.models';
-import { AnalyticsService } from '../../core/services/analytics.service';
+import { AnalyticsService } from './services/analytics.service';
 import { InventoryService } from '../../core/services/inventory.service';
 import { PurchaseService } from '../../core/services/purchase.service';
 import { SalesService } from '../../core/services/sales.service';
@@ -15,6 +14,7 @@ import { ButtonComponent } from '../../shared/components/button/button.component
 import { TableActionButtonComponent } from '../../shared/components/table-action-button/table-action-button.component';
 import { CustomSelectComponent } from '../../shared/components/custom-select/custom-select.component';
 import { AnalyticsComponent } from './analytics.component';
+import { readTestComponentResource } from '../../../test-support/test-component-resources';
 
 interface InputMetadata {
   inputs: Record<string, unknown>;
@@ -41,12 +41,7 @@ function registerSignalInputs(component: unknown, inputNames: readonly string[])
 
 beforeAll(async () => {
   registerLocaleData(localeDe);
-  await ɵresolveComponentResources(async (url) => {
-    const matches: string[] = [];
-    for await (const match of glob(`src/app/**/${url.replace(/^\.\//, '')}`)) matches.push(match);
-    if (matches.length !== 1) throw new Error(`Test-Ressource nicht eindeutig: ${url}`);
-    return readFile(matches[0], 'utf8');
-  });
+  await ɵresolveComponentResources(readTestComponentResource);
   registerSignalInputs(ButtonComponent, ['tone']);
   registerSignalInputs(CustomSelectComponent, [
     'ariaLabel',
@@ -117,9 +112,7 @@ function setup(initialSales: Sale[] = [known, open], initialItems: InventoryItem
   const items = signal(initialItems);
   const workspaceService = Object.create(WorkspaceService.prototype) as WorkspaceService;
   Object.assign(workspaceService, {
-    workspaces: signal([workspace, { ...workspace, id: 'ws-2', name: 'Offener Workspace' }]),
     currentWorkspace: signal(workspace),
-    switchWorkspace: vi.fn(),
   });
   TestBed.configureTestingModule({
     imports: [AnalyticsComponent],
@@ -187,21 +180,6 @@ describe('Analytics: offene Kosten bis zur sichtbaren Auswertung', () => {
     expect(host.textContent).not.toContain('Break-Even erreicht');
   });
 
-  it('zeigt Holding und betroffenen Workspace offen, den anderen Workspace weiterhin korrekt', () => {
-    const { fixture, host } = setup();
-    fixture.componentInstance.setSection('holding');
-    fixture.detectChanges();
-    expect(cardText(host, 'Realisierter Holding-Gewinn')).toContain('Offen');
-    expect(cardText(host, 'Lagerbestandswert (EK)')).toContain('Offen');
-    expect(cardText(host, 'Holding Durchschnitts-ROI')).toContain('Offen');
-    const rows = [...host.querySelectorAll('tbody tr')];
-    const knownRow = rows.find((row) => row.textContent?.includes('Bekannter Workspace'))!;
-    const openRow = rows.find((row) => row.textContent?.includes('Offener Workspace'))!;
-    expect(knownRow.textContent).toContain('30,00');
-    expect(knownRow.textContent).not.toContain('Offen');
-    expect(openRow.textContent?.match(/Offen/g)?.length).toBeGreaterThanOrEqual(3);
-  });
-
   it('vertraut keinem Gewinn bei offenem Snapshot und lässt retournierte/stornierte Vorgänge weg', () => {
     const stale = { ...known, cost_basis_status: 'unknown' as const };
     const { fixture, sales } = setup([stale]);
@@ -224,14 +202,11 @@ describe('Analytics: offene Kosten bis zur sichtbaren Auswertung', () => {
     for (const [section, column] of [
       ['platforms', 6],
       ['categories', 5],
-      ['holding', 6],
     ] as const) {
       const { fixture, host } = setup([{ ...known, net_profit: profit }], []);
       fixture.componentInstance.setSection(section);
       fixture.detectChanges();
-      const row = [...host.querySelectorAll('tbody tr')].find((entry) =>
-        section === 'holding' ? entry.textContent?.includes('Bekannter Workspace') : true,
-      );
+      const row = host.querySelector('tbody tr');
       const cell = row?.querySelector(`td:nth-child(${column})`);
       expect(cell, `${section}: Gewinnspalte fehlt`).not.toBeNull();
       expect(cell?.classList.contains(color), `${section}: ${profit}`).toBe(true);

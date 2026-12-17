@@ -4,6 +4,7 @@ import { SupabaseService } from './supabase.service';
 import {
   WebPushCategory,
   WebPushRegistration,
+  WebPushSubscription,
   WebPushServerSettings,
   isPushIdentifier,
 } from '../models/web-push.models';
@@ -23,9 +24,7 @@ export class WebPushApiService {
       if (status === 429)
         throw new Error('Zu viele Versuche. Warte eine Minute und versuche es dann erneut.');
       if (status === 403 && payload['action'] === 'preferences')
-        throw new Error(
-          'Die Push-Auswahl ist für diesen Arbeitsbereich nicht freigegeben. Wähle einen aktiven Arbeitsbereich und prüfe erneut.',
-        );
+        throw new Error('Die Push-Auswahl ist für dieses Konto nicht freigegeben. Prüfe erneut.');
       const operation =
         payload['action'] === 'register'
           ? 'Die Geräteaktivierung'
@@ -67,6 +66,26 @@ export class WebPushApiService {
     )
       throw new Error('Ungültige Push-Einstellungen.');
     return settings;
+  }
+  async renewSubscription(
+    deviceId: string,
+    keyId: string,
+    tokenHash: string,
+    subscription: WebPushSubscription,
+  ): Promise<'active' | 'expired'> {
+    const response = (await this.request({
+      action: 'renew',
+      deviceId,
+      keyId,
+      tokenHash,
+      subscription,
+    })) as { deviceId?: unknown; status?: unknown } | null;
+    if (
+      response?.deviceId !== deviceId ||
+      (response.status !== 'active' && response.status !== 'expired')
+    )
+      throw new Error('Das erneuerte Push-Abo wurde nicht bestätigt.');
+    return response.status;
   }
   async register(
     registration: WebPushRegistration,

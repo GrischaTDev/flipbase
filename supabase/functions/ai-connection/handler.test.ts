@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createAiConnectionHandler } from './handler.ts';
+import { createAiConnectionHandler, ConnectionUnavailable } from './handler.ts';
 import { tools } from './tools.ts';
 
 const config = {
@@ -73,12 +73,16 @@ test('initialize advertises tools and instructions without invented prompt/resou
   assert.equal(result.protocolVersion, '2025-06-18');
   assert.deepEqual(result.capabilities, { tools: {} });
   assert.match(result.instructions, /Entwurf/);
+  assert.match(result.instructions, /freigegebenen Flipbase-Konto/);
+  assert.doesNotMatch(result.instructions, /Workspace|Arbeitsbereich/i);
 });
 test('the catalog stays discoverable in read mode while writes remain blocked', async () => {
   const { send, calls } = fixture();
   const { result } = await (await send('tools/list')).json();
   assert.ok(result.tools.length > 1);
   assert.equal(result.tools.length, tools.length);
+  for (const tool of result.tools)
+    assert.doesNotMatch(tool.description, /Workspace|Arbeitsbereich/i);
   assert.match(
     result.tools.find((t: { name: string }) => t.name === 'save_sale_draft').description,
     /Lesen und bearbeiten/,
@@ -188,4 +192,77 @@ test('every write requires a request UUID and advertises its side effect', () =>
     assert.ok(tool.inputSchema.required.includes('request_id'));
     assert.equal(tool.annotations.destructiveHint, true);
   }
+});
+
+test('read_vinted_sync_status is read-only for owner/admin and validates optional limit', async () => {
+  const { send, calls } = fixture('read', 'owner');
+  const invalid = await (
+    await send('tools/call', {
+      name: 'read_vinted_sync_status',
+      arguments: { connection_id: requestId, limit: -1 },
+    })
+  ).json();
+  assert.equal(invalid.error.code, -32602);
+  assert.equal(calls.length, 0);
+
+  const valid = await (
+    await send('tools/call', {
+      name: 'read_vinted_sync_status',
+      arguments: { connection_id: requestId, limit: 10 },
+    })
+  ).json();
+  assert.equal(valid.result.isError, undefined);
+  assert.deepEqual(calls, [
+    {
+      token: 'valid',
+      action: 'read_vinted_sync_status',
+      input: { connection_id: requestId, limit: 10 },
+      id: null,
+    },
+  ]);
+
+  const memberCatalog = await (await fixture('read', 'member').send('tools/list')).json();
+  assert.ok(
+    !memberCatalog.result.tools.some((t: { name: string }) => t.name === 'read_vinted_sync_status'),
+  );
+});
+
+test('die Anmeldung verweist auf den standardisierten Ressourcenpfad und trennt Ausfälle vom Widerruf', async () => {
+  const handler = createAiConnectionHandler(
+    { ...config, allowedOrigins: ['https://claude.ai'] },
+    {
+      connected: async () => {},
+      context: async () => {
+        throw new ConnectionUnavailable();
+      },
+      call: async () => null,
+    },
+  );
+  const request = (headers: Record<string, string>) =>
+    handler(new Request(config.endpoint, { method: 'POST', headers }));
+  const challenge = await request({ origin: 'https://claude.ai' });
+  assert.equal(challenge.headers.get('access-control-allow-origin'), 'https://claude.ai');
+  assert.equal(
+    challenge.headers.get('www-authenticate'),
+    'Bearer resource_metadata="https://api.example.test/.well-known/oauth-protected-resource/functions/v1/ai-connection", scope="email"',
+  );
+  const failed = await request({ authorization: 'Bearer fixture' });
+  assert.equal(failed.status, 503);
+  assert.equal(failed.headers.has('www-authenticate'), false);
+});
+test('Mitglieder bekommen keine Bankbuchung oder Prüfarchive, auch bei veraltetem Katalog', async () => {
+  const { send, calls } = fixture('edit', 'member');
+  const ctx = await (await send('tools/call', { name: 'get_context' })).json();
+  const names = JSON.parse(ctx.result.content[0].text).available_tools;
+  assert.ok(names.includes('create_purchase'));
+  for (const name of [
+    'assign_bank_transaction',
+    'book_bank_transaction',
+    'export_audit_snapshot',
+    'read_vinted_sync_status',
+  ]) {
+    assert.ok(!names.includes(name));
+    assert.ok((await (await send('tools/call', { name, arguments: {} })).json()).error);
+  }
+  assert.equal(calls.length, 0);
 });

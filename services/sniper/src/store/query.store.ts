@@ -26,6 +26,8 @@ interface QueryRow {
   last_status: QueryStatus;
   consecutive_failures: number;
   brand_ids: number[];
+  brand_names: string[];
+  coverage_status: string;
   title_keywords: string[];
   excluded_title_keywords: string[];
   keyword_mode: 'all' | 'any';
@@ -33,10 +35,14 @@ interface QueryRow {
   filter_format_version: number;
   request_cursor: number;
   seeded_requests: number[];
+  results_reset_at: string | null;
+  reset_baseline_external_id: string | null;
+  newest_external_id: string | number | null;
+  last_source_external_ids: string[] | null;
 }
 
 const COLUMNS =
-  'id, query_key, marketplace, search_text, catalog_id, brand_id, price_to, price_from, poll_interval_ms, is_seeded, is_active, run_state, next_attempt_at, last_attempt_at, last_success_at, last_error_kind, last_error_at, last_error_message, last_polled_at, last_status, consecutive_failures, brand_ids, title_keywords, excluded_title_keywords, keyword_mode, filter_revision, filter_format_version, request_cursor, seeded_requests';
+  'id, query_key, marketplace, search_text, catalog_id, brand_id, price_to, price_from, poll_interval_ms, is_seeded, is_active, run_state, next_attempt_at, last_attempt_at, last_success_at, last_error_kind, last_error_at, last_error_message, last_polled_at, last_status, consecutive_failures, brand_ids, brand_names, coverage_status, title_keywords, excluded_title_keywords, keyword_mode, filter_revision, filter_format_version, request_cursor, seeded_requests, results_reset_at, reset_baseline_external_id, newest_external_id, last_source_external_ids';
 
 function toQuery(row: QueryRow): SniperQuery {
   return {
@@ -64,6 +70,8 @@ function toQuery(row: QueryRow): SniperQuery {
     lastStatus: row.last_status,
     consecutiveFailures: row.consecutive_failures,
     brandIds: row.brand_ids ?? [],
+    brandNames: row.brand_names ?? [],
+    coverageStatus: row.coverage_status,
     titleKeywords: row.title_keywords ?? [],
     excludedTitleKeywords: row.excluded_title_keywords ?? [],
     keywordMode: row.keyword_mode ?? 'all',
@@ -71,7 +79,23 @@ function toQuery(row: QueryRow): SniperQuery {
     filterFormatVersion: row.filter_format_version ?? 0,
     requestCursor: row.request_cursor ?? 0,
     seededRequests: row.seeded_requests ?? [],
+    resultsResetAt: row.results_reset_at ?? null,
+    resetBaselineExternalId: row.reset_baseline_external_id ?? null,
+    newestExternalId: row.newest_external_id == null ? null : String(row.newest_external_id),
+    lastSourceExternalIds: row.last_source_external_ids ?? [],
   };
+}
+
+function effectivePollIntervalMs(query: SniperQuery): number {
+  let minInterval = query.pollIntervalMs;
+
+  if (query.lastStatus === 'rate_limited' || query.lastStatus === 'forbidden') {
+    const backoffExponent = Math.min(Math.max(0, query.consecutiveFailures - 1), 4);
+    const backoffMs = Math.min(120_000 * Math.pow(2, backoffExponent), 600_000);
+    minInterval = Math.max(minInterval, backoffMs);
+  }
+
+  return minInterval;
 }
 
 /**
@@ -96,27 +120,66 @@ export function isDue(query: SniperQuery, now: Date): boolean {
   }
 
   const elapsed = now.getTime() - new Date(query.lastPolledAt).getTime();
-  let minInterval = query.pollIntervalMs;
+  return elapsed >= effectivePollIntervalMs(query);
+}
 
-  if (query.lastStatus === 'rate_limited' || query.lastStatus === 'forbidden') {
-    const backoffExponent = Math.min(Math.max(0, query.consecutiveFailures - 1), 4);
-    const backoffMs = Math.min(120_000 * Math.pow(2, backoffExponent), 600_000);
-    minInterval = Math.max(minInterval, backoffMs);
-  }
+/**
+ * Termin des nächsten Abrufs. Wer am längsten über seinem Termin liegt, kommt zuerst dran;
+ * ist der Bot ausgelastet, warten dadurch alle Filter gleich lange über ihren Takt hinaus.
+ * Ein Vergleich im Verhältnis zum eigenen Takt ließ Kategorie-Bots mit Minutentakt ein
+ * Vielfaches davon warten, weil die ausgelasteten 5-Sekunden-Sammler stets weiter vorn lagen.
+ */
+function dueAtMs(query: SniperQuery): number {
+  if (query.nextAttemptAt != null) return new Date(query.nextAttemptAt).getTime();
+  if (query.lastPolledAt == null) return Number.NEGATIVE_INFINITY;
+  return new Date(query.lastPolledAt).getTime() + effectivePollIntervalMs(query);
+}
 
-  return elapsed >= minInterval;
+export function compareDueQueries(left: SniperQuery, right: SniperQuery): number {
+  const leftDueAt = dueAtMs(left);
+  const rightDueAt = dueAtMs(right);
+  if (leftDueAt !== rightDueAt) return leftDueAt < rightDueAt ? -1 : 1;
+
+  const leftPolled =
+    left.lastPolledAt == null ? Number.NEGATIVE_INFINITY : new Date(left.lastPolledAt).getTime();
+  const rightPolled =
+    right.lastPolledAt == null ? Number.NEGATIVE_INFINITY : new Date(right.lastPolledAt).getTime();
+  if (leftPolled !== rightPolled) return leftPolled < rightPolled ? -1 : 1;
+
+  return left.id.localeCompare(right.id);
 }
 
 export class QueryStore {
   constructor(private readonly client: SupabaseClient) {}
 
   async dueQueries(now: Date): Promise<SniperQuery[]> {
-    return (await this.activeQueries()).filter((query) => isDue(query, now));
+    return (await this.activeQueries())
+      .filter((query) => isDue(query, now))
+      .sort(compareDueQueries);
+  }
+
+  /** Zuletzt genutzte Feed-Quelle für die Zugriffsprüfung, auch wenn gerade kein Feed läuft. */
+  async accessCheckQuery(): Promise<SniperQuery | null> {
+    const { data, error } = await this.client
+      .from('sniper_queries')
+      .select(COLUMNS)
+      .like('query_key', 'vinted-source|%')
+      .is('deleted_at', null)
+      .neq('run_state', 'invalid')
+      .order('last_polled_at', { ascending: false, nullsFirst: false })
+      .limit(1);
+
+    if (error) {
+      throw new Error(`loading access check query failed: ${error.message}`);
+    }
+
+    const row = (data as QueryRow[])[0];
+    return row ? toQuery(row) : null;
   }
 
   async activeQueries(): Promise<SniperQuery[]> {
     const { data, error } = await this.client
-      .from('sniper_queries')
+      .from('sniper_active_feed_sources')
       .select(COLUMNS)
       .eq('is_active', true)
       // 'blocked' bleibt geladen: isDue fuehrt Altbestaende ueber den Backoff zurueck.

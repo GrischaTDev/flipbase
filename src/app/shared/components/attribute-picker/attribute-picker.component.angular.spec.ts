@@ -29,6 +29,8 @@ beforeEach(() => {
     'allowCustom',
     'maxSelected',
     'liveText',
+    'clearable',
+    'clearOptionLabel',
     'error',
   ]) {
     metadata.inputs[name] = [name, 1, null];
@@ -210,5 +212,100 @@ describe('AttributePickerComponent', () => {
     fixture.detectChanges();
     const result = await axe.run(fixture.nativeElement as HTMLElement);
     expect(result.violations).toEqual([]);
+  });
+
+  it('lässt eine Einzelauswahl über X-Button, Alle-Option und Leeren wieder abwählen', async () => {
+    const { fixture, values } = create();
+    fixture.componentRef.setInput('label', 'Marke');
+    fixture.componentRef.setInput('options', ['Carhartt', 'Nike']);
+    fixture.componentRef.setInput('clearable', true);
+    fixture.componentRef.setInput('clearOptionLabel', 'Alle Marken');
+    const queries: string[] = [];
+    fixture.componentInstance.queryChange.subscribe((value) => queries.push(value));
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const field = host.querySelector('input') as HTMLInputElement;
+    expect(host.querySelector('[aria-label="Marke entfernen"]')).toBeNull();
+
+    // Auswahl schließt im Clearable-Modus und blendet den X-Button ein.
+    fixture.componentInstance.open();
+    fixture.componentInstance.choose('Carhartt');
+    fixture.detectChanges();
+    expect(values.at(-1)).toBe('Carhartt');
+    expect(fixture.componentInstance.isOpen()).toBe(false);
+    const clearButton = host.querySelector<HTMLButtonElement>('[aria-label="Marke entfernen"]');
+    expect(clearButton).not.toBeNull();
+    expect((await axe.run(host)).violations).toEqual([]);
+
+    // X-Button leert Wert und Suchtext, ohne die Liste wieder aufzuklappen.
+    clearButton!.click();
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(values.at(-1)).toBe('');
+    expect(field.value).toBe('');
+    expect(queries.at(-1)).toBe('');
+    expect(fixture.componentInstance.isOpen()).toBe(false);
+
+    // „Alle Marken“ steht als erster Listeneintrag bereit und setzt per Klick zurück.
+    fixture.componentInstance.choose('Nike');
+    fixture.componentInstance.open();
+    fixture.detectChanges();
+    const options = [...host.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+    expect(options[0].textContent?.trim()).toBe('Alle Marken');
+    expect((await axe.run(host)).violations).toEqual([]);
+    options[0].click();
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(values.at(-1)).toBe('');
+    expect(fixture.componentInstance.isOpen()).toBe(false);
+
+    // Leeren per Eingabe löscht sofort und stellt beim Schließen keinen alten Wert wieder her.
+    fixture.componentInstance.choose('Carhartt');
+    fixture.detectChanges();
+    field.value = '';
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    fixture.componentInstance.close(false);
+    fixture.detectChanges();
+    expect(values.at(-1)).toBe('');
+    expect(field.value).toBe('');
+  });
+
+  it('verhindert Enter-Submit bei 0 Treffern, startet ArrowDown bei Index 0 und stoppt Escape-Propagation', () => {
+    const fixture = TestBed.createComponent(AttributePickerComponent);
+    fixture.componentRef.setInput('label', 'Farben');
+    fixture.componentRef.setInput('options', ['Blau', 'Rot', 'Grün']);
+    fixture.componentRef.setInput('multiple', true);
+    fixture.componentRef.setInput('allowCustom', false);
+    fixture.detectChanges();
+
+    const field = fixture.nativeElement.querySelector('input') as HTMLInputElement;
+    // ArrowDown im geschlossenen Zustand öffnet bei Index 0 statt Eintrag 0 zu überspringen.
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.isOpen()).toBe(true);
+    expect(fixture.componentInstance.activeIndex()).toBe(0);
+
+    // Bei 0 Treffern verhindert Enter trotzdem das Absenden eines umschließenden Formulars.
+    field.value = 'nicht-vorhanden';
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+    field.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(true);
+
+    // Escape schließt die Liste und stoppt Bubbling an umschließende Dialoge.
+    let bubbled = false;
+    const listener = () => {
+      bubbled = true;
+    };
+    fixture.nativeElement.parentElement?.addEventListener('keydown', listener);
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true });
+    field.dispatchEvent(esc);
+    fixture.nativeElement.parentElement?.removeEventListener('keydown', listener);
+    expect(esc.defaultPrevented).toBe(true);
+    expect(bubbled).toBe(false);
+    expect(fixture.componentInstance.isOpen()).toBe(false);
   });
 });

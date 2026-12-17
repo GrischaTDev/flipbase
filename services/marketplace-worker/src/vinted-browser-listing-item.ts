@@ -1,5 +1,11 @@
 import type { Page } from 'playwright';
 import type { VintedListingContent } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
+import { vintedListingPhotoAssetKey } from './vinted-listing-contracts.ts';
+import {
+  hasUniqueVintedListingPhotoFolder,
+  matchingVintedListingPhotoAliasFolder,
+  vintedListingPhotoFolder,
+} from './vinted-browser-listing-photo-order.ts';
 
 /** Ein Foto des Inserats mit allen Adressen, unter denen Vinted es ausliefert. */
 export interface VintedListingItemPhoto {
@@ -63,15 +69,14 @@ interface VintedListingItemWithExtras {
   item: VintedListingItem;
   ownerId: string | null;
   extraAttributes: Readonly<Record<string, string>>;
+  delayedPublication: boolean;
 }
 
 const sameNumbers = (left: readonly number[], right: readonly number[]): boolean =>
   left.length === right.length && left.every((value, index) => value === right[index]);
 
-async function readVintedListingItemWithExtras(
-  page: Page,
-  externalId: string,
-): Promise<VintedListingItemWithExtras | null> {
+/** Rohdaten des eigenen Inserats aus Vinteds Bearbeitungsschnittstelle, ohne sie zu deuten. */
+async function fetchVintedListingItemRecord(page: Page, externalId: string): Promise<unknown> {
   if (!/^[1-9][0-9]{0,31}$/.test(externalId)) return null;
   let origin: string;
   try {
@@ -80,9 +85,8 @@ async function readVintedListingItemWithExtras(
     return null;
   }
   if (origin !== 'https://www.vinted.de') return null;
-  let item: unknown;
   try {
-    item = await page.evaluate(async (itemId) => {
+    return await page.evaluate(async (itemId) => {
       const response = await fetch('/api/v2/item_upload/items/' + itemId, {
         method: 'GET',
         credentials: 'include',
@@ -97,6 +101,78 @@ async function readVintedListingItemWithExtras(
   } catch {
     return null;
   }
+}
+
+/**
+ * Nur Kennung und Preis eines Inserats. Andere Felder dürfen fehlen oder unbekannt aufgebaut
+ * sein: Eine Preisbestätigung darf nicht daran scheitern, dass Vinted Fotos oder Merkmale
+ * anders liefert.
+ */
+export function parseVintedListingItemPriceCents(item: unknown, externalId: string): number | null {
+  if (!item || typeof item !== 'object' || !('id' in item) || String(item.id) !== externalId)
+    return null;
+  return parsePriceCents('price' in item ? item.price : null);
+}
+
+/** Liest tolerant nur den gespeicherten Preis des eigenen Inserats; nichts wird geschrieben. */
+export async function readVintedListingPriceCents(
+  page: Page,
+  externalId: string,
+): Promise<number | null> {
+  return parseVintedListingItemPriceCents(
+    await fetchVintedListingItemRecord(page, externalId),
+    externalId,
+  );
+}
+
+/** Deutet ein Inserat aus Vinteds Antwort, etwa der Antwort auf den Speicherklick. */
+export function parseVintedListingItem(
+  item: unknown,
+  externalId: string,
+): VintedListingItem | null {
+  return parseVintedListingItemRecord(item, externalId)?.item ?? null;
+}
+
+/** Für eine reine Fotoänderung reichen die geordneten Fotos des richtigen Inserats als Beleg. */
+export function parseVintedListingItemPhotos(
+  item: unknown,
+  externalId: string,
+): VintedListingItemPhoto[] | null {
+  return /^[1-9][0-9]{0,31}$/.test(externalId) &&
+    item &&
+    typeof item === 'object' &&
+    'id' in item &&
+    String(item.id) === externalId &&
+    'photos' in item
+    ? parsePhotos(item.photos)
+    : null;
+}
+
+export async function readVintedListingItemPhotos(
+  page: Page,
+  externalId: string,
+): Promise<VintedListingItemPhoto[] | null> {
+  return parseVintedListingItemPhotos(
+    await fetchVintedListingItemRecord(page, externalId),
+    externalId,
+  );
+}
+
+export async function readVintedListingItemWithExtras(
+  page: Page,
+  externalId: string,
+): Promise<VintedListingItemWithExtras | null> {
+  return parseVintedListingItemRecord(
+    await fetchVintedListingItemRecord(page, externalId),
+    externalId,
+  );
+}
+
+export function parseVintedListingItemRecord(
+  item: unknown,
+  externalId: string,
+): VintedListingItemWithExtras | null {
+  if (!/^[1-9][0-9]{0,31}$/.test(externalId)) return null;
   if (!item || typeof item !== 'object' || !('id' in item) || String(item.id) !== externalId)
     return null;
   const rawUserId = 'user_id' in item ? item.user_id : null;
@@ -163,9 +239,17 @@ async function readVintedListingItemWithExtras(
   }
   if (ids.size.length > 1 || ids.condition.length > 1 || ids.accessory_department.length > 1)
     return null;
+  const itemAlert =
+    'item_alert' in item && item.item_alert && typeof item.item_alert === 'object'
+      ? (item.item_alert as Record<string, unknown>)
+      : null;
+  const delayedPublication =
+    itemAlert?.['item_alert_type'] === 'delayed_publication' ||
+    ('item_alert_type' in item && item.item_alert_type === 'delayed_publication');
   return {
     ownerId,
     extraAttributes,
+    delayedPublication,
     item: {
       title,
       // Ein Textfeld der Maske kennt nur einfache Zeilenumbrüche; so bleiben beide Stände vergleichbar.
@@ -260,17 +344,47 @@ const withoutQuery = (address: string): string => {
  * Ordnet jedem Foto im Raster der Maske die Kennung aus der Schnittstelle zu. Zugeordnet wird nur,
  * wenn Anzahl und Reihenfolge übereinstimmen und jede Rasteradresse zu einer Adresse desselben
  * Fotos passt; sonst `null`, und der Aufrufer bestätigt Fotos weiter über die Maske.
+ * Abweichende CDN-Ausgaben sind bei Bearbeitungen nur mit dem vollständigen ursprünglichen Raster erlaubt.
  */
 export function mapVintedListingPhotoIds(
   gridUrls: readonly string[],
   photos: readonly VintedListingItemPhoto[],
+  editAliasSource?: readonly string[],
 ): ReadonlyMap<string, number> | null {
-  if (gridUrls.length !== photos.length || new Set(gridUrls).size !== gridUrls.length) return null;
+  if (gridUrls.length !== photos.length) return null;
   const ids = new Map<string, number>();
+  const seen = new Set<string>();
   for (const [index, url] of gridUrls.entries()) {
     const photo = photos[index]!;
     const wanted = withoutQuery(url);
-    if (!wanted || !photo.urls.some((candidate) => withoutQuery(candidate) === wanted)) return null;
+    const asset = vintedListingPhotoAssetKey(url);
+    const key = asset ?? wanted;
+    if (!wanted || seen.has(key)) return null;
+    if (
+      !photo.urls.some(
+        (candidate) =>
+          withoutQuery(candidate) === wanted ||
+          (asset !== null && vintedListingPhotoAssetKey(candidate) === asset),
+      )
+    ) {
+      const folder = editAliasSource
+        ? photo.urls
+            .map((candidate) => matchingVintedListingPhotoAliasFolder(url, candidate))
+            .find((value) => value !== null)
+        : null;
+      if (
+        !folder ||
+        !hasUniqueVintedListingPhotoFolder(folder, gridUrls) ||
+        (editAliasSource !== undefined &&
+          editAliasSource !== gridUrls &&
+          !hasUniqueVintedListingPhotoFolder(folder, editAliasSource)) ||
+        photos.filter((itemPhoto) =>
+          itemPhoto.urls.some((candidate) => vintedListingPhotoFolder(candidate) === folder),
+        ).length !== 1
+      )
+        return null;
+    }
+    seen.add(key);
     ids.set(url, photo.id);
   }
   return ids;

@@ -21,7 +21,10 @@ export class MarketplaceFavoriteNotificationStore {
   private readonly context = computed(() => {
     const userId = this.auth.currentUser()?.id;
     const workspace = this.workspace.currentWorkspace();
-    return userId && workspace && !workspace.archived_at
+    return userId &&
+      workspace &&
+      !workspace.archived_at &&
+      this.workspace.canManageMarketplaceAccounts()
       ? JSON.stringify([userId, workspace.id])
       : null;
   });
@@ -30,6 +33,8 @@ export class MarketplaceFavoriteNotificationStore {
   private readonly loadError = signal<string | null>(null);
   private disconnect: (() => void) | null = null;
   private revision = 0;
+  private loading: Promise<void> | null = null;
+  private reloadRequested = false;
   private destroyed = false;
   readonly notifications = computed(() =>
     this.context() && this.context() === this.loadedContext()
@@ -47,6 +52,8 @@ export class MarketplaceFavoriteNotificationStore {
       const key = this.context();
       untracked(() => {
         this.revision++;
+        this.loading = null;
+        this.reloadRequested = false;
         this.disconnect?.();
         this.disconnect = null;
         this.feed.set(null);
@@ -94,6 +101,26 @@ export class MarketplaceFavoriteNotificationStore {
     }
   }
   async reload(): Promise<void> {
+    if (this.loading) {
+      this.reloadRequested = true;
+      return this.loading;
+    }
+    const pending = this.drainRefreshes();
+    this.loading = pending;
+    try {
+      await pending;
+    } finally {
+      if (this.loading === pending) this.loading = null;
+    }
+  }
+  private async drainRefreshes(): Promise<void> {
+    const key = this.context();
+    do {
+      this.reloadRequested = false;
+      await this.readFeed();
+    } while (this.reloadRequested && !this.destroyed && key === this.context());
+  }
+  private async readFeed(): Promise<void> {
     const key = this.context();
     const workspaceId = this.workspace.currentWorkspace()?.id;
     if (!key || !workspaceId || this.destroyed) return;
@@ -115,6 +142,7 @@ export class MarketplaceFavoriteNotificationStore {
       if (this.destroyed || key !== this.context() || revision !== this.revision) return;
       if (error instanceof FavoriteNotificationApiError && error.code === 'forbidden') {
         this.revision++;
+        this.reloadRequested = false;
         this.feed.set(null);
         this.notificationArrivals.reset();
         this.disconnect?.();
@@ -150,6 +178,7 @@ export class MarketplaceFavoriteNotificationStore {
         error.code === 'forbidden'
       ) {
         this.revision++;
+        this.reloadRequested = false;
         this.feed.set(null);
         this.notificationArrivals.reset();
         this.disconnect?.();

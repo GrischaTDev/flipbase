@@ -1,16 +1,8 @@
-@if (!editing() && !openingEdit()) {
+@if (!editing() && !openingEdit() && !leaving()) {
   <div class="mb-4 flex items-center justify-between gap-3">
-    <app-button
-      #priceReturnLink
-      [link]="
-        entry()?.publicationState === 'draft'
-          ? '/marketplaces/vinted/listing-drafts'
-          : '/marketplaces/vinted/listings'
-      "
-      >{{
-        entry()?.publicationState === 'draft' ? 'Zurück zu Entwürfen' : 'Zurück zu Inseraten'
-      }}</app-button
-    >
+    <app-button [link]="returnLink()">{{
+      entry()?.publicationState === 'draft' ? 'Zurück zu Entwürfen' : 'Zurück zu Inseraten'
+    }}</app-button>
   </div>
 }
 <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">
@@ -24,86 +16,123 @@
 }
 @if (loading() || (openingEdit() && !editing())) {
   <p role="status" class="text-sm text-fb-text-secondary">Inserat wird geladen …</p>
+} @else if (editing() && photoStudioOpen() && photoStudioScope(); as scope) {
+  <app-vinted-existing-listing-photo-studio
+    [scope]="scope"
+    [photos]="photoDrafts()"
+    [listingTitle]="fields.form.controls.title.value"
+    (closed)="closePhotoStudio()"
+  />
 } @else if (editing() && entry(); as item) {
   <app-entry-page-layout
     [title]="item.publicationState === 'draft' ? 'Vinted-Entwurf bearbeiten' : 'Inserat bearbeiten'"
     subtitle="Du änderst ein bestehendes Vinted-Inserat. Gespeichert ist erst, was Vinted bestätigt."
-    backLabel="Bearbeitung abbrechen"
+    [backLabel]="
+      item.publicationState === 'draft' ? 'Zurück zu Entwürfen' : 'Zurück zum Kleiderschrank'
+    "
     (cancelled)="cancelEdit()"
   >
     <div entry-header-actions class="flex flex-wrap items-center gap-2">
-      <span role="status" aria-live="polite" class="text-xs text-fb-text-secondary">{{
-        editStatus()
-      }}</span>
+      <span
+        role="status"
+        aria-live="polite"
+        class="flex h-8 w-32 items-center justify-end text-end text-xs text-fb-text-secondary"
+        >{{ editStatus() }}</span
+      >
       <app-button [disabled]="busy()" (clicked)="cancelEdit()">Abbrechen</app-button>
-      <app-button
-        variant="primary"
-        [disabled]="form.invalid || !canSave()"
-        [loading]="busy()"
-        (clicked)="save()"
+      <app-button variant="primary" [disabled]="!canSave()" [loading]="busy()" (clicked)="save()"
         >Speichern</app-button
       >
     </div>
-    <form [formGroup]="form" (ngSubmit)="save()">
+    <form [formGroup]="fields.form" [attr.inert]="busy() ? '' : null" (ngSubmit)="save()">
       <app-two-column-layout ratio="2-1">
         <div main class="space-y-4">
-          <app-card title="Fotos">
+          <app-card title="Fotos" data-listing-check-field="photos">
             <app-product-media-editor
               [images]="photoDrafts()"
               [disabled]="!canArrangePhotos()"
               [canAdd]="false"
-              [canCrop]="false"
+              [canCrop]="canArrangePhotos()"
+              [preserveOriginal]="true"
+              [readCropFile]="readPhotoForCrop"
+              [cropAspectRatio]="2 / 3"
+              cropTitle="Bild für Vinted zuschneiden"
+              [canOpenDetails]="false"
               [canDescribe]="false"
               [minimumImages]="1"
               (imagesChange)="onPhotoDraftsChanged($event)"
             />
-            <p class="mt-3 text-xs text-fb-text-muted">
-              @if (canArrangePhotos()) {
-                Neue Fotos und das Zuschneiden folgen; bisher lassen sich die vorhandenen Fotos
-                verschieben und entfernen.
-              } @else {
+            @if (!canArrangePhotos()) {
+              <p class="mt-3 text-xs text-fb-text-muted">
                 Die Fotos bleiben bei Vinted unverändert.
-              }
-            </p>
+              </p>
+            }
           </app-card>
           <app-card>
             <div class="space-y-4">
               <app-text-field
+                data-listing-check-field="title"
                 label="Titel"
                 formControlName="title"
-                [maxLength]="120"
+                [error]="fields.fieldErrors()['title'] ?? null"
+                [maxLength]="fields.titleLimit()"
                 [required]="true"
               />
               <app-text-field
+                data-listing-check-field="description"
                 label="Beschreibung"
                 formControlName="description"
+                [error]="fields.fieldErrors()['description'] ?? null"
                 [multiline]="6"
-                [maxLength]="2000"
-                [required]="current() !== null"
+                [autoGrow]="true"
+                [maxLength]="fields.descriptionLimit()"
+                [required]="fields.current() !== null"
               />
             </div>
           </app-card>
         </div>
         <div sidebar class="space-y-4">
+          @if (listingAiInput(); as input) {
+            <app-vinted-listing-ai
+              [source]="input"
+              [scope]="listingAiScope()"
+              [disabled]="busy()"
+              (applied)="applyListingAi($event)"
+            />
+          }
+          <app-vinted-photo-studio-launcher
+            [photoCount]="photos().length"
+            [disabled]="busy() || !photoStudioScope()"
+            (opened)="openPhotoStudio()"
+          />
+          <app-vinted-listing-health-card
+            [summary]="listingHealth()"
+            (fieldSelected)="focusListingCheckField($event)"
+          />
+
           <app-card title="Preis und Versand">
             <div class="space-y-4">
               <app-text-field
+                data-listing-check-field="price"
                 label="Verkaufspreis"
                 suffix="€"
                 formControlName="price"
+                [error]="fields.fieldErrors()['price'] ?? null"
                 [required]="true"
                 helpText="Zum Beispiel 24,50"
               />
-              @if (packageChoice(); as choice) {
-                <div class="space-y-1.5">
-                  <p class="text-[13px] font-semibold text-fb-text-primary">{{ choice.label }}</p>
-                  <app-custom-select
-                    [ariaLabel]="choice.label"
-                    [options]="choice.options"
-                    [formControlName]="choice.field"
-                    size="md"
-                  />
-                </div>
+              @if (fields.form.controls.categoryId.value && fields.packageChoice(); as choice) {
+                <app-custom-select
+                  data-listing-check-field="package"
+                  [disabled]="fields.categoryFieldsUnavailable()"
+                  [label]="choice.label"
+                  [ariaLabel]="choice.label"
+                  [requiredIndicator]="fields.categoryChanged()"
+                  [error]="fields.fieldErrors()[choice.field] ?? null"
+                  [options]="choice.options"
+                  [formControlName]="choice.field"
+                  size="md"
+                />
               } @else {
                 <p class="text-sm text-fb-text-secondary">
                   Die Paketgröße bleibt bei Vinted unverändert.
@@ -111,71 +140,107 @@
               }
             </div>
           </app-card>
+          @if (favoriteDiscount()?.enabled || favoriteDiscountError()) {
+            <app-card title="Favoritennachrichten">
+              <div class="space-y-4">
+                @if (favoriteDiscount()?.enabled && favoriteDiscount(); as discount) {
+                  <app-vinted-favorite-discount-field
+                    [accountOffer]="discount.defaultOffer"
+                    [priceCents]="favoriteDiscountPriceCents()"
+                    [currency]="item.currency"
+                    [discountPercent]="favoriteDiscountPercent()"
+                    [disabled]="busy()"
+                    (discountPercentChange)="favoriteDiscountPercent.set($event)"
+                  />
+                }
+                @if (favoriteDiscountError(); as message) {
+                  <app-notice-banner announcement="alert">{{ message }}</app-notice-banner>
+                  @if (!favoriteDiscount()) {
+                    <app-button (clicked)="loadFavoriteDiscount()">Erneut laden</app-button>
+                  }
+                }
+              </div>
+            </app-card>
+          }
           <app-card title="Artikelangaben">
             <div class="space-y-4">
-              @if (current(); as loaded) {
+              @if (fields.current(); as loaded) {
                 <app-category-picker
+                  data-listing-check-field="category"
                   label="Kategorie"
-                  [source]="categorySource()"
+                  [requiredIndicator]="true"
+                  [error]="fields.fieldErrors()['category'] ?? null"
+                  [source]="fields.categorySource()"
                   formControlName="categoryId"
-                  helpText="Suche die passende Vinted-Kategorie."
                 />
-                @if (categoryLoading()) {
-                  <p role="status" class="text-sm text-fb-text-secondary">
-                    Kategorieangaben werden geladen …
-                  </p>
-                }
-                <div class="grid gap-4">
-                  @if (brandAvailable() && workspaceId(); as workspaceId) {
-                    <app-vinted-listing-brand-dialog
-                      [inline]="true"
-                      [scopeKey]="brandScope()"
-                      [workspaceId]="workspaceId"
-                      [initialLabel]="brandLabel()"
-                      [fieldError]="brandPending() ? 'Wähle eine Marke aus der Suche.' : null"
-                      [disabled]="busy() || categoryLoading()"
-                      (edited)="editBrand($event)"
-                      (selected)="selectBrand($event)"
-                    />
-                  }
-                  @for (choice of articleChoiceFields(); track choice.field) {
-                    <div class="space-y-1.5">
-                      <p class="text-[13px] font-semibold text-fb-text-primary">
-                        {{ choice.label }}
-                      </p>
+                @if (fields.form.controls.categoryId.value) {
+                  <div
+                    class="grid gap-4"
+                    [attr.inert]="fields.categoryFieldsUnavailable() ? '' : null"
+                  >
+                    @if (fields.brandAvailable() && workspaceId(); as workspaceId) {
+                      <app-vinted-listing-brand-dialog
+                        data-listing-check-field="brand"
+                        [inline]="true"
+                        [scopeKey]="fields.brandScope()"
+                        [workspaceId]="workspaceId"
+                        [initialLabel]="fields.pendingBrandText() ?? fields.brandLabel()"
+                        [savedBrand]="fields.savedBrand()"
+                        [requiredIndicator]="fields.categoryChanged()"
+                        [fieldError]="
+                          fields.brandPending()
+                            ? 'Wähle eine Marke aus der Suche.'
+                            : (fields.fieldErrors()['brand'] ?? null)
+                        "
+                        [disabled]="busy() || fields.categoryFieldsUnavailable()"
+                        (edited)="fields.editBrand($event)"
+                        (selected)="fields.selectBrand($event)"
+                      />
+                    }
+                    @for (choice of fields.articleChoiceFields(); track choice.field) {
                       <app-custom-select
+                        [attr.data-listing-check-field]="choice.field"
+                        [label]="choice.label"
                         [ariaLabel]="choice.label"
+                        [requiredIndicator]="fields.categoryChanged()"
+                        [error]="fields.fieldErrors()[choice.field] ?? null"
                         [options]="choice.options"
                         [searchable]="choice.options.length > 8"
+                        [keepSelectionWhileSearching]="true"
                         [formControlName]="choice.field"
                         size="md"
                       />
-                    </div>
-                  }
-                  @if (extraFields().length) {
-                    <app-vinted-listing-extra-fields
-                      [fields]="extraFields()"
-                      [attributes]="extraAttributes()"
-                      [errors]="extraErrors()"
-                      [disabled]="busy() || categoryLoading()"
-                      (changed)="changeExtras($event)"
-                    />
-                  }
-                </div>
-                @if (multipleFields().length) {
-                  <div class="grid gap-4">
-                    @for (group of multipleFields(); track group.field) {
-                      <app-attribute-picker
-                        [label]="group.label + ' (höchstens ' + group.max + ')'"
-                        [options]="group.options"
-                        [multiple]="true"
-                        [allowCustom]="false"
-                        [maxSelected]="group.max"
-                        placeholder="Auswählen oder suchen"
-                        [formControlName]="group.field"
+                    }
+                    @if (fields.extraFields().length) {
+                      <app-vinted-listing-extra-fields
+                        [fields]="fields.extraFields()"
+                        [attributes]="fields.extraAttributes()"
+                        [errors]="fields.extraErrors()"
+                        [disabled]="busy() || fields.categoryFieldsUnavailable()"
+                        (changed)="fields.changeExtras($event)"
                       />
                     }
                   </div>
+                  @if (fields.multipleFields().length) {
+                    <div
+                      class="grid gap-4"
+                      [attr.inert]="fields.categoryFieldsUnavailable() ? '' : null"
+                    >
+                      @for (group of fields.multipleFields(); track group.field) {
+                        <app-attribute-picker
+                          [attr.data-listing-check-field]="group.field"
+                          [label]="group.label + ' (höchstens ' + group.max + ')'"
+                          [options]="group.options"
+                          [swatches]="group.field === 'color' ? fields.colorSwatches() : {}"
+                          [multiple]="true"
+                          [allowCustom]="false"
+                          [maxSelected]="group.max"
+                          placeholder="Auswählen oder suchen"
+                          [formControlName]="group.field"
+                        />
+                      }
+                    </div>
+                  }
                 }
               } @else {
                 <dl class="divide-y divide-fb-line text-sm">
@@ -202,18 +267,32 @@
       </app-two-column-layout>
     </form>
   </app-entry-page-layout>
+} @else if (leaving()) {
+  <!-- Nach Abbrechen oder Speichern läuft bereits die Rückkehr zur Liste. -->
 } @else if (entry(); as item) {
+  <!-- Leseansicht nur für Konten, die sich hier nicht bearbeiten lassen. -->
   <div class="mx-auto grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
     <app-product-gallery [images]="photos()" [title]="item.title" />
     <app-card class="min-w-0">
       <h2 class="break-words text-xl font-semibold text-fb-text-primary">{{ item.title }}</h2>
-      @if (publicationBadge(item.publicationState); as badge) {
+      @if (accountBanned()) {
+        <app-badge class="mt-2" tone="critical">Konto gesperrt</app-badge>
+        <app-notice-banner class="mt-3 block" announcement="alert"
+          >Dieses Vinted-Konto ist bei Vinted gesperrt. Das Inserat wird dort nicht mehr ausgespielt
+          und kann auf diesem Konto nicht bearbeitet werden.</app-notice-banner
+        >
+      } @else if (publicationBadge(item.publicationState); as badge) {
         <app-badge class="mt-2" [tone]="badge.tone">{{
           item.publicationState === 'draft' ? 'Vinted-Entwurf' : badge.label
         }}</app-badge>
       }
       <p class="mt-3 text-2xl font-semibold text-fb-text-primary">
-        {{ item.price === null ? 'Preis unbekannt' : (item.price | currency: item.currency) }}
+        @if (pendingPrice(); as pending) {
+          {{ pending | currency: item.currency }}
+          <span class="text-sm font-normal text-fb-text-secondary">wird übertragen</span>
+        } @else {
+          {{ item.price === null ? 'Preis unbekannt' : (item.price | currency: item.currency) }}
+        }
       </p>
       @if (item.publicationState !== 'draft') {
         <app-vinted-listing-age
@@ -254,33 +333,6 @@
           <p class="mt-2 text-sm text-fb-text-secondary">Keine Beschreibung vorhanden.</p>
         }
       }
-      @if (
-        store.selectedConnection()?.status === 'connected' &&
-        store.selectedConnection()?.executionMode !== 'local'
-      ) {
-        <div class="mt-5 flex flex-wrap gap-2 border-t border-fb-line pt-4">
-          <app-button
-            variant="primary"
-            [fullWidth]="true"
-            size="touch"
-            [disabled]="busy()"
-            (clicked)="edit()"
-            >Bearbeiten</app-button
-          >
-          @if (
-            item.price !== null && item.currency === 'EUR' && item.publicationState !== 'draft'
-          ) {
-            <app-button
-              [fullWidth]="true"
-              size="touch"
-              [disabled]="busy()"
-              (clicked)="openPriceChange()"
-              #priceChangeTrigger
-              >Preis ändern</app-button
-            >
-          }
-        </div>
-      }
     </app-card>
   </div>
 } @else {
@@ -289,15 +341,4 @@
       Dieses Inserat ist für das ausgewählte Konto nicht verfügbar.
     </p></app-card
   >
-}
-
-@if (changingPrice()) {
-  <app-vinted-listing-price-dialog
-    [title]="entry()?.title ?? ''"
-    [form]="priceForm"
-    [busy]="busy()"
-    [error]="priceError()"
-    (closed)="closePriceChange()"
-    (saved)="savePrice()"
-  />
 }

@@ -18,16 +18,25 @@ import { syncVintedListingDetails } from './vinted-listing-detail-sync.ts';
 import { waitForOpenVintedSessionRenewals } from './vinted-session-renewal.ts';
 import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
 import { submitVintedLogin } from './vinted-browser-login.ts';
+import { submitVintedRegistration } from './vinted-browser-registration.ts';
 import { submitVintedVerificationCode } from './vinted-browser-verification.ts';
+import { submitVintedRegistrationStep } from './vinted-browser-registration-steps.ts';
 import { readVintedListingEdit, updateVintedListing } from './vinted-browser-listing-edit.ts';
 import { submitVintedListing } from './vinted-browser-listing-submit.ts';
 import { readVintedListingNewCategory } from './vinted-browser-listing-category.ts';
 import { deleteVintedListing, readVintedListingPresence } from './vinted-browser-listing-delete.ts';
 import { readVintedListingCurrentContent } from './vinted-browser-listing-content.ts';
-import { updateVintedListingContent } from './vinted-browser-listing-update.ts';
+import {
+  updateVintedListingContent,
+  updateVintedListingPhotos,
+} from './vinted-browser-listing-update.ts';
 import { updateVintedListingPrice } from './vinted-browser-listing-price.ts';
 import { VintedListingReadError } from './vinted-listing-read-error.ts';
-import { readVintedProfileAbout, updateVintedProfileAbout } from './vinted-browser-profile-edit.ts';
+import {
+  openVintedUsernameChange,
+  readVintedProfileAbout,
+  updateVintedProfileAbout,
+} from './vinted-browser-profile-edit.ts';
 import {
   readVintedProfileDetails,
   readVintedProfileCities,
@@ -76,6 +85,9 @@ export async function replayBrowserDrag(page: Page, points: BrowserDragPoint[]):
 }
 
 /** Feste Kurzbeschreibung für ein gescheitertes Laden der Startseite, nur aus Wörtern. */
+/** Feste Vinted-Seite zum Auszahlen; die Auszahlung selbst bestätigt der Nutzer dort. */
+export const vintedWalletPayoutUrl = 'https://www.vinted.de/wallet/payouts/new';
+
 export function startPageFailure(error: unknown): string {
   const message = error instanceof Error ? error.message : '';
   const network = /net::ERR_([A-Z]{2,24}(?:_[A-Z]{2,24}){0,5})\b/.exec(message)?.[1];
@@ -143,13 +155,15 @@ export function vintedBrowserActions(
       }
       return readVintedListingCurrentContent(page, accountId, externalId, authorize);
     }),
-    readSoldListingSource: afterSessionRenewal(async (accountId, externalId, authorize) => {
-      await authorize();
-      const contexts = connection.contexts?.();
-      if (!contexts || contexts.length !== 1) throw new VintedListingReadError('reserve');
-      const page = await contexts[0]!.newPage();
-      return readVintedSoldListingSource(page, accountId, externalId, authorize);
-    }),
+    readSoldListingSource: afterSessionRenewal(
+      async (accountId, externalId, authorize, transactionId) => {
+        await authorize();
+        const contexts = connection.contexts?.();
+        if (!contexts || contexts.length !== 1) throw new VintedListingReadError('reserve');
+        const page = await contexts[0]!.newPage();
+        return readVintedSoldListingSource(page, accountId, externalId, authorize, transactionId);
+      },
+    ),
     readListingPresence: afterSessionRenewal((accountId, externalId, authorize) =>
       readVintedListingPresence(currentPage(), accountId, externalId, authorize),
     ),
@@ -178,8 +192,26 @@ export function vintedBrowserActions(
         );
       },
     ),
+    updateListingPhotos: afterSessionRenewal(
+      async (accountId, externalId, base, photos, authorize) => {
+        await authorize();
+        const contexts = connection.contexts?.();
+        if (!contexts || contexts.length !== 1) throw new Error('Exklusiver Inseratbrowser fehlt');
+        const page = await contexts[0]!.newPage();
+        return updateVintedListingPhotos(page, accountId, externalId, base, photos, authorize);
+      },
+    ),
     submitListing: afterSessionRenewal(
-      async (accountId, action, snapshot, beforeWrite, authorize, loadPhoto, categoryPath) => {
+      async (
+        accountId,
+        action,
+        snapshot,
+        beforeWrite,
+        authorize,
+        loadPhoto,
+        categoryPath,
+        onSaveUnconfirmed,
+      ) => {
         if (action !== 'publish') return { outcome: 'failed', errorCode: 'unsupported' };
         await authorize();
         const contexts = connection.contexts?.();
@@ -194,6 +226,7 @@ export function vintedBrowserActions(
           authorize,
           loadPhoto,
           categoryPath,
+          { onSaveUnconfirmed },
         );
       },
     ),
@@ -250,6 +283,20 @@ export function vintedBrowserActions(
         throw new Error(startPageFailure(error));
       }
     },
+    openUsernameChange: afterSessionRenewal((accountId: string) =>
+      openVintedUsernameChange(currentPage(), accountId),
+    ),
+    openWalletPayout: async () => {
+      try {
+        await currentPage().goto(vintedWalletPayoutUrl, {
+          waitUntil: 'domcontentloaded',
+          timeout: 20000,
+        });
+      } catch (error) {
+        // eslint-disable-next-line preserve-caught-error
+        throw new Error(startPageFailure(error));
+      }
+    },
     capture: () =>
       desktop?.capture() ??
       currentPage().screenshot({
@@ -288,7 +335,7 @@ export function vintedBrowserActions(
         requestedConversation,
         { previousPublications },
       );
-      if (!requestedConversation) {
+      if (!requestedConversation && !snapshot.accountBan?.banned) {
         const context = connection.contexts?.()[0];
         if (context) {
           await syncVintedListingDetails(
@@ -332,11 +379,42 @@ export function vintedBrowserActions(
             }
           }
         }
+        const profile = snapshot.entries.find(
+          (entry) => entry.kind === 'profile' && entry.externalId === snapshot.identity.id,
+        );
+        if (profile) {
+          await authorize();
+          try {
+            const details = await readVintedProfileDetails(currentPage(), snapshot.identity.id);
+            profile.body = {
+              ...profile.body,
+              profileDetails: details,
+              bio: details.about,
+              bioState: 'loaded',
+              imageUrl: details.imageUrl,
+              location: details.showCity ? details.city : null,
+            };
+          } catch {
+            // Der öffentliche Kontoabgleich kann ohne die bearbeitbaren Einstellungen abschließen.
+          }
+          await authorize();
+        }
       }
       return snapshot;
     },
-    login: (credentials, authorize) => submitVintedLogin(currentPage(), credentials, authorize),
+    login: (credentials, authorize, diagnosticContext, onDiagnostic) =>
+      submitVintedLogin(
+        currentPage(),
+        credentials,
+        authorize,
+        onDiagnostic,
+        diagnosticContext,
+        desktop,
+      ),
+    register: (details, authorize) => submitVintedRegistration(currentPage(), details, authorize),
     verify: (code, authorize) => submitVintedVerificationCode(currentPage(), code, authorize),
+    registrationStep: (step, value, authorize) =>
+      submitVintedRegistrationStep(currentPage(), step, value, authorize),
     readListingEdit: afterSessionRenewal((itemId, accountId) =>
       readVintedListingEdit(currentPage(), itemId, accountId),
     ),

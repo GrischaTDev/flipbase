@@ -68,15 +68,13 @@ describe('BusinessEventService', () => {
     expect(page.nextCursor).toBeNull();
   });
 
-  it('verhindert Abfragen für einen anderen oder fehlenden Workspace', async () => {
+  it('verhindert Abfragen für ein anderes oder fehlendes Konto', async () => {
     const service = TestBed.inject(BusinessEventService);
 
     await expect(service.listEvents({ workspaceId: 'workspace-2', pageSize: 50 })).rejects.toThrow(
-      'aktiven Workspace',
+      'aktive Konto',
     );
-    await expect(service.listEvents({ workspaceId: '', pageSize: 50 })).rejects.toThrow(
-      'Workspace',
-    );
+    await expect(service.listEvents({ workspaceId: '', pageSize: 50 })).rejects.toThrow('Konto');
     expect(rpc).not.toHaveBeenCalled();
   });
 

@@ -8,7 +8,7 @@ import { ChildrenOutletContexts } from '@angular/router';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { PwaUpdateNoticeComponent } from '../../shared/components/pwa-update-notice/pwa-update-notice.component';
 import { PushNavigationService } from './push-navigation.service';
-import { WorkspaceContextLockService } from './workspace-context-lock.service';
+import { UnsavedEntryLockService } from './unsaved-entry-lock.service';
 import { PwaUpdateService } from './pwa-update.service';
 import { PwaService } from './pwa.service';
 import { environment } from '../../../environments/environment';
@@ -52,7 +52,7 @@ beforeEach(async () => {
     providers: [
       { provide: PushNavigationService, useValue: { pending: signal(false) } },
       PwaUpdateService,
-      { provide: WorkspaceContextLockService, useValue: { locked } },
+      { provide: UnsavedEntryLockService, useValue: { locked } },
       {
         provide: ChildrenOutletContexts,
         useValue: {
@@ -83,7 +83,7 @@ function startWithPendingStartup() {
   startup.id = 'app-startup';
   document.body.append(startup);
   TestBed.configureTestingModule({
-    providers: [PwaUpdateService, { provide: WorkspaceContextLockService, useValue: { locked } }],
+    providers: [PwaUpdateService, { provide: UnsavedEntryLockService, useValue: { locked } }],
   });
   service = TestBed.inject(PwaUpdateService);
   service.connect(registration as unknown as ServiceWorkerRegistration);
@@ -92,12 +92,34 @@ function startWithPendingStartup() {
 it('automatically starts a prepared update behind the original startup surface', async () => {
   startWithPendingStartup();
   receive('PWA_WAITING_STATUS');
+  await service.checkForUpdate();
   expect(service.startupPending()).toBe(true);
   expect(service.isApplying()).toBe(true);
   expect(sessionStorage.getItem('flipbase_update_target')).toBe('a'.repeat(64));
   expect(waiting.postMessage).toHaveBeenCalledWith(
     expect.objectContaining({ type: 'ACTIVATE_UPDATE' }),
   );
+});
+
+it('waits for the initial network check before automatically choosing the newest worker', async () => {
+  let finishCheck!: () => void;
+  registration.update.mockReturnValueOnce(new Promise<void>((resolve) => (finishCheck = resolve)));
+  startWithPendingStartup();
+  receive('PWA_WAITING_STATUS');
+  expect(service.isApplying()).toBe(false);
+  expect(sessionStorage.getItem('flipbase_update_target')).toBeNull();
+  const latest = startNextInstallation();
+  finishCheck();
+  await service.checkForUpdate();
+  expect(service.isApplying()).toBe(false);
+  finishNextInstallation(latest);
+  expect(waiting.postMessage).not.toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'ACTIVATE_UPDATE' }),
+  );
+  expect(latest.postMessage).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'ACTIVATE_UPDATE', buildId: 'c'.repeat(64) }),
+  );
+  expect(sessionStorage.getItem('flipbase_update_target')).toBe('c'.repeat(64));
 });
 
 it('does not release the old page when its controller responds before the initial network check', async () => {
@@ -116,20 +138,95 @@ it('releases the startup after the current document times out without reopening 
   expect(service.startupPending()).toBe(false);
   registration.update.mockImplementation(() => new Promise(() => undefined));
   const check = service.checkForUpdate({ force: true, showScreen: true });
-  await vi.advanceTimersByTimeAsync(8000);
+  // Drei Versuche mit je 15 s Grenze und zwei stillen Pausen (3 s, 7 s).
+  await vi.advanceTimersByTimeAsync(54_000);
+  expect(service.checkError()).toBe('');
+  await vi.advanceTimersByTimeAsync(1_000);
   await check;
   expect(service.checkError()).not.toBe('');
   expect(service.startupPending()).toBe(false);
   expect(service.isApplying()).toBe(false);
 });
 
-it('does not automatically reload again when the previous target was not reached', () => {
+it('does not automatically reload again when the previous target was not reached', async () => {
   sessionStorage.setItem('flipbase_update_target', 'a'.repeat(64));
   startWithPendingStartup();
   receive('PWA_WAITING_STATUS');
+  await service.checkForUpdate();
   expect(service.startupPending()).toBe(false);
   expect(service.updateAvailable()).toBe(true);
   expect(service.isApplying()).toBe(false);
+  expect(waiting.postMessage).not.toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'ACTIVATE_UPDATE' }),
+  );
+});
+function startNextInstallation() {
+  const next = Object.assign(new EventTarget(), { state: 'installing', postMessage: vi.fn() });
+  Object.defineProperty(registration, 'installing', { configurable: true, value: next });
+  registration.dispatchEvent(new Event('updatefound'));
+  return next;
+}
+
+function finishNextInstallation(next: ReturnType<typeof startNextInstallation>) {
+  next.state = 'installed';
+  Object.defineProperty(registration, 'installing', { configurable: true, value: null });
+  Object.defineProperty(registration, 'waiting', { configurable: true, value: next });
+  next.dispatchEvent(new Event('statechange'));
+  navigator.serviceWorker.dispatchEvent(
+    Object.assign(new Event('message'), {
+      source: next,
+      data: { type: 'PWA_WAITING_STATUS', buildId: 'c'.repeat(64) },
+    }),
+  );
+}
+
+it('uses one confirmation for a later release and ignores the superseded worker', async () => {
+  receive('PWA_WAITING_STATUS');
+  registration.update.mockClear();
+  const latest = startNextInstallation();
+  const result = service.applyUpdate();
+  expect(service.isApplying()).toBe(true);
+  expect(await service.applyUpdate()).toBe('blocked');
+  await service.checkForUpdate();
+  expect(registration.update).toHaveBeenCalledOnce();
+  receive('PWA_WAITING_STATUS');
+  expect(waiting.postMessage).not.toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'ACTIVATE_UPDATE' }),
+  );
+  finishNextInstallation(latest);
+  await Promise.resolve();
+  const attempt = latest.postMessage.mock.calls.find(([m]) => m.type === 'ACTIVATE_UPDATE')?.[0];
+  expect(attempt?.buildId).toBe('c'.repeat(64));
+  navigator.serviceWorker.dispatchEvent(
+    Object.assign(new Event('message'), {
+      source: latest,
+      data: { ...attempt, type: 'PWA_UPDATE_RESULT', result: 'blocked' },
+    }),
+  );
+  expect(await result).toBe('blocked');
+  expect(service.isApplying()).toBe(false);
+});
+
+it('protects changes made during the final check before switching builds', async () => {
+  receive('PWA_WAITING_STATUS');
+  const result = service.applyUpdate();
+  dirty.mockReturnValue(true);
+  expect(await result).toBe('blocked');
+  expect(service.isApplying()).toBe(false);
+  expect(waiting.postMessage).not.toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'ACTIVATE_UPDATE' }),
+  );
+});
+
+it('releases the update screen if a newer installation stalls without opening the old release', async () => {
+  vi.useFakeTimers();
+  receive('PWA_WAITING_STATUS');
+  startNextInstallation();
+  const result = service.applyUpdate();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(await result).toBe('failed');
+  expect(service.isApplying()).toBe(false);
+  expect(service.message()).toMatch(/erneut/);
   expect(waiting.postMessage).not.toHaveBeenCalledWith(
     expect.objectContaining({ type: 'ACTIVATE_UPDATE' }),
   );
@@ -152,12 +249,18 @@ it('releases a nonresponding worker and explains how to retry', async () => {
   expect(service.message()).toMatch(/nicht geantwortet/);
 });
 it('does not send the previous build ID to a replacement waiting worker', async () => {
+  vi.useFakeTimers();
   receive('PWA_WAITING_STATUS');
   const replacement = { postMessage: vi.fn() };
   Object.defineProperty(registration, 'waiting', { configurable: true, value: replacement });
-  expect(await service.applyUpdate()).toBe('failed');
+  const result = service.applyUpdate();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(await result).toBe('failed');
   expect(service.updateAvailable()).toBe(false);
-  expect(replacement.postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'PWA_UPDATE_QUERY' });
+  expect(replacement.postMessage).toHaveBeenCalledWith({ type: 'PWA_UPDATE_QUERY' });
+  expect(replacement.postMessage).not.toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'ACTIVATE_UPDATE' }),
+  );
 });
 function receive(type: string, details: Record<string, unknown> = {}) {
   navigator.serviceWorker.dispatchEvent(
@@ -194,7 +297,7 @@ it('checks for a new version periodically while the current tab stays visible', 
   vi.useFakeTimers();
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
-    providers: [PwaUpdateService, { provide: WorkspaceContextLockService, useValue: { locked } }],
+    providers: [PwaUpdateService, { provide: UnsavedEntryLockService, useValue: { locked } }],
   });
   service = TestBed.inject(PwaUpdateService);
   registration.update.mockClear();
@@ -247,8 +350,8 @@ it('retries a blocked legacy handover when the current view resumes, without req
     attemptId: first.attemptId,
     result: 'blocked',
   });
-  await Promise.resolve();
-  await Promise.resolve();
+  // Alle Folgeaufgaben des abgelehnten Versuchs abwarten, unabhängig von ihrer Tiefe.
+  await new Promise((resolve) => setTimeout(resolve));
   await service.checkForUpdate();
   receive('PWA_WAITING_STATUS', { buildId: 'b'.repeat(64) });
   expect(
@@ -270,6 +373,7 @@ it('reports a missing worker response instead of making the update click a silen
 it('explains a blocked suspended view even when that view never sent a preparation ACK', async () => {
   receive('PWA_WAITING_STATUS');
   const result = service.applyUpdate();
+  await service.checkForUpdate();
   const attempt = waiting.postMessage.mock.calls.find(
     ([message]) => message.type === 'ACTIVATE_UPDATE',
   )?.[0];
@@ -287,9 +391,10 @@ it('blocks an update while workspace context is locked or an existing page repor
   expect(await service.applyUpdate()).toBe('blocked');
   expect(waiting.postMessage).not.toHaveBeenCalled();
 });
-it('acknowledges its own attempt, then revokes and prevents edits during activation', () => {
+it('acknowledges its own attempt, then revokes and prevents edits during activation', async () => {
   receive('PWA_WAITING_STATUS');
   void service.applyUpdate();
+  await service.checkForUpdate();
   const attemptId = waiting.postMessage.mock.calls.find(
     ([message]) => message.type === 'ACTIVATE_UPDATE',
   )![0].attemptId;
@@ -309,6 +414,7 @@ it('keeps activation pending when the update screen is tapped again', async () =
   const fixture = TestBed.createComponent(PwaUpdateNoticeComponent);
   fixture.detectChanges();
   const result = service.applyUpdate();
+  await service.checkForUpdate();
   const attempt = waiting.postMessage.mock.calls.find(
     ([message]) => message.type === 'ACTIVATE_UPDATE',
   )?.[0];
@@ -340,9 +446,10 @@ it('keeps activation pending when the update screen is tapped again', async () =
   receive('PWA_UPDATE_RESULT', { attemptId: attempt.attemptId, result: 'blocked' });
   expect(await result).toBe('blocked');
 });
-it('rechecks dirty/saving state on its own commit and releases a blocked attempt', () => {
+it('rechecks dirty/saving state on its own commit and releases a blocked attempt', async () => {
   receive('PWA_WAITING_STATUS');
   void service.applyUpdate();
+  await service.checkForUpdate();
   const attemptId = waiting.postMessage.mock.calls.find(
     ([message]) => message.type === 'ACTIVATE_UPDATE',
   )![0].attemptId;
@@ -372,6 +479,7 @@ it('keeps the initiating update closed while stale waiting reports arrive during
   fixture.detectChanges();
   expect(fixture.nativeElement.querySelector('section')).not.toBeNull();
   const result = service.applyUpdate();
+  await service.checkForUpdate();
   fixture.detectChanges();
   expect(fixture.nativeElement.textContent).toContain('aktualisiert');
   const attempt = waiting.postMessage.mock.calls.find(
@@ -471,7 +579,7 @@ it('keeps the working page visible during a background check and offers retry on
   const fixture = TestBed.createComponent(PwaUpdateNoticeComponent);
   fixture.detectChanges();
   expect(fixture.nativeElement.querySelector('[aria-modal="true"]')).toBeNull();
-  await vi.advanceTimersByTimeAsync(8000);
+  await vi.advanceTimersByTimeAsync(55_000);
   fixture.detectChanges();
   expect(fixture.nativeElement.querySelector('[aria-modal="true"]')).toBeNull();
   expect(fixture.nativeElement.textContent).toContain('Erneut prüfen');
@@ -499,10 +607,11 @@ it('keeps the updating surface visible after the offer closes for a reload', () 
 
 it('turns a stopped activation worker into a retryable failure without leaving the page locked', async () => {
   receive('PWA_WAITING_STATUS');
-  waiting.postMessage.mockImplementationOnce(() => {
-    throw new DOMException('stopped', 'InvalidStateError');
+  waiting.postMessage.mockImplementation((message) => {
+    if (message.type === 'ACTIVATE_UPDATE') throw new DOMException('stopped', 'InvalidStateError');
   });
   expect(await service.applyUpdate()).toBe('failed');
+  waiting.postMessage.mockReset();
   expect(service.isApplying()).toBe(false);
   const input = new Event('beforeinput', { cancelable: true });
   document.dispatchEvent(input);
@@ -513,6 +622,7 @@ it('releases its activation barrier even when the worker stops before a timeout 
   vi.useFakeTimers();
   receive('PWA_WAITING_STATUS');
   const result = service.applyUpdate();
+  await service.checkForUpdate();
   const attemptId = waiting.postMessage.mock.calls.find(
     ([message]) => message.type === 'ACTIVATE_UPDATE',
   )![0].attemptId;
@@ -590,7 +700,7 @@ it('finishes the check while a slow update keeps downloading and offers it when 
   registration.dispatchEvent(new Event('updatefound'));
   registration.update.mockImplementation(() => new Promise(() => undefined));
   const check = service.checkForUpdate({ force: true, showScreen: true });
-  await vi.advanceTimersByTimeAsync(8100);
+  await vi.advanceTimersByTimeAsync(15_100);
   await check;
   expect(service.checkError()).toBe('');
   expect(service.checkingForUpdate()).toBe(false);
@@ -664,14 +774,36 @@ it('bundles simultaneous return events into one network check and can retry afte
   expect(registration.update).toHaveBeenCalledOnce();
   finish?.();
   await service.checkForUpdate();
-  registration.update.mockRejectedValueOnce(new Error('offline'));
+  vi.useFakeTimers();
+  registration.update
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockRejectedValueOnce(new Error('offline'));
   window.dispatchEvent(new Event('online'));
-  await service.checkForUpdate();
+  const failing = service.checkForUpdate();
+  await vi.advanceTimersByTimeAsync(10_000);
+  await failing;
   const fixture = TestBed.createComponent(PwaUpdateNoticeComponent);
   fixture.detectChanges();
   expect(fixture.nativeElement.textContent).toContain('Erneut prüfen');
   await service.checkForUpdate({ force: true });
   expect(service.checkError()).toBe('');
+});
+
+it('silently retries a check that fails while a new release is being deployed', async () => {
+  vi.useFakeTimers();
+  registration.update.mockClear();
+  registration.update.mockRejectedValueOnce(new TypeError('Failed to update: 502'));
+  const check = service.checkForUpdate({ force: true });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(service.checkError()).toBe('');
+  await vi.advanceTimersByTimeAsync(3_000);
+  await check;
+  expect(registration.update).toHaveBeenCalledTimes(2);
+  expect(service.checkError()).toBe('');
+  const fixture = TestBed.createComponent(PwaUpdateNoticeComponent);
+  fixture.detectChanges();
+  expect(fixture.nativeElement.textContent).not.toContain('Erneut prüfen');
 });
 
 it('protects a dirty legacy form without route guards and reopens the update screen after leaving it', async () => {
@@ -710,7 +842,7 @@ it('retries a failed initial registration when returning online', async () => {
     providers: [
       PwaUpdateService,
       PwaService,
-      { provide: WorkspaceContextLockService, useValue: { locked } },
+      { provide: UnsavedEntryLockService, useValue: { locked } },
     ],
   });
   try {

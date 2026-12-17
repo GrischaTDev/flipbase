@@ -32,7 +32,13 @@ insert into public.ebay_connections(id,workspace_id,user_id,environment) values
  ('32000000-0000-4000-8000-000000000023','32000000-0000-4000-8000-000000000012','32000000-0000-4000-8000-000000000003','production');
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"32000000-0000-4000-8000-000000000001","role":"authenticated"}',true);
-select ok(public.ebay_can_connect('32000000-0000-4000-8000-000000000011'),'Normales Mitglied braucht keine Betreiberrechte');
+select ok(not public.ebay_can_connect('32000000-0000-4000-8000-000000000011'),'Mitarbeiter dürfen keine Konten verbinden');
+select is((select count(*)::int from public.ebay_connections),0,'Mitarbeiter sehen keine Verbindungsdaten');
+reset role;
+update public.workspace_members set role='admin' where workspace_id='32000000-0000-4000-8000-000000000011'
+  and user_id='32000000-0000-4000-8000-000000000001';
+set local role authenticated;
+select ok(public.ebay_can_connect('32000000-0000-4000-8000-000000000011'),'Teamadministratoren brauchen keine Betreiberrechte');
 select ok(not public.ebay_can_connect('32000000-0000-4000-8000-000000000012'),'Fremder Workspace gesperrt');
 select is((select count(*)::int from public.ebay_connections),1,'Nur eigenes Konto sichtbar, auch gegenüber Workspace-Inhaber');
 select throws_ok($$select public.ebay_disconnect('32000000-0000-4000-8000-000000000011','32000000-0000-4000-8000-000000000022')$$,'42501',null,'Anderes Nutzerkonto nicht trennbar');
@@ -72,7 +78,7 @@ select ok(not public.ebay_complete_authorization('32000000-0000-4000-8000-000000
 select public.ebay_begin_authorization('32000000-0000-4000-8000-000000000011','32000000-0000-4000-8000-000000000001','production',repeat('d',64));
 delete from public.workspace_members where workspace_id='32000000-0000-4000-8000-000000000011' and user_id='32000000-0000-4000-8000-000000000001';
 select is(public.ebay_consume_authorization(repeat('d',64)),null::jsonb,'Entferntes Mitglied kann Callback nicht verwenden');
-insert into public.workspace_members(workspace_id,user_id,role) values ('32000000-0000-4000-8000-000000000011','32000000-0000-4000-8000-000000000001','member');
+insert into public.workspace_members(workspace_id,user_id,role) values ('32000000-0000-4000-8000-000000000011','32000000-0000-4000-8000-000000000001','admin');
 select public.ebay_begin_authorization('32000000-0000-4000-8000-000000000011','32000000-0000-4000-8000-000000000001','production',repeat('e',64));
 select public.ebay_consume_authorization(repeat('e',64));
 select public.ebay_complete_authorization('32000000-0000-4000-8000-000000000021',6,'seller-one','Nutzer A','delete-token');

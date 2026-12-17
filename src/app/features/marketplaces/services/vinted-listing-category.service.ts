@@ -1,8 +1,6 @@
-import { SupabaseService } from '../../../core/services/supabase.service';
-import {
-  parseVintedSellingTree,
-  type VintedSellingTreeNode,
-} from '../../../../../supabase/functions/_shared/vinted-selling-tree.mjs';
+import { VintedCategoryService } from '../../../core/services/vinted-category.service';
+import { buildVintedCategoryTree } from '../../../core/models/vinted-category-tree';
+import type { VintedCategory } from '../../../core/models/vinted-category.model';
 import { vintedListingCategorySource } from '../models/vinted-listing-category-source';
 import type { CategoryPickerSource } from '../../../core/models/category-picker-source';
 import { Injectable, inject } from '@angular/core';
@@ -16,7 +14,7 @@ import { VintedCategoryFieldStore } from './vinted-category-field.store';
 /** Verwendet den Kontozustand des geöffneten Editors statt einer globalen Kontoauswahl. */
 @Injectable()
 export class VintedListingCategoryService {
-  private readonly database = inject(SupabaseService);
+  private readonly catalog = inject(VintedCategoryService);
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
   private readonly store = inject(MarketplaceAccountStore);
@@ -74,29 +72,24 @@ export class VintedListingCategoryService {
     if (this.snapshots.size > 12) this.snapshots.delete(this.snapshots.keys().next().value!);
     return fields;
   }
-  async readSnapshot(
-    connectionId: string,
-  ): Promise<{ categories: VintedSellingTreeNode[]; observedAt: string }> {
-    const current = this.binding(connectionId);
-    const { data, error } = await this.database.client
-      .from('vinted_selling_category_snapshots')
-      .select('external_account_id,categories,observed_at')
-      .eq('workspace_id', current.workspaceId)
-      .eq('connection_id', connectionId)
-      .eq('external_account_id', current.externalAccountId)
-      .maybeSingle();
-    if (JSON.stringify(this.binding(connectionId)) !== JSON.stringify(current))
+  async readPublicationSnapshot(connectionId: string): Promise<{
+    categories: VintedCategory[];
+    publishableCategoryIds: ReadonlySet<number>;
+  }> {
+    const binding = JSON.stringify(this.binding(connectionId));
+    const { categories } = await this.catalog.readSnapshot();
+    if (JSON.stringify(this.binding(connectionId)) !== binding)
       throw new Error('Die Kontoverbindung wurde geändert.');
-    if (error || !data || data.external_account_id !== current.externalAccountId)
-      throw new Error(
-        'Für dieses Konto fehlt der Verkaufsbaum. Aktualisiere das Konto und lade die Kategorien erneut.',
-      );
-    return { categories: parseVintedSellingTree(data.categories), observedAt: data.observed_at };
+    const tree = buildVintedCategoryTree(categories);
+    return {
+      categories,
+      publishableCategoryIds: new Set(
+        categories.filter(({ id }) => tree.get(id)?.isLeaf).map(({ id }) => id),
+      ),
+    };
   }
-  source(
-    connectionId: string,
-    remember: (category: VintedSellingTreeNode) => void,
-  ): CategoryPickerSource {
+
+  source(connectionId: string, remember: (category: VintedCategory) => void): CategoryPickerSource {
     let binding: string | undefined;
     let pending: Promise<CategoryPickerSource> | undefined;
     const load = () => {
@@ -104,10 +97,10 @@ export class VintedListingCategoryService {
       binding ??= currentBinding;
       if (currentBinding !== binding)
         throw new Error('Die Kontoverbindung wurde geändert. Lade die Kategorien erneut.');
-      return (pending ??= this.readSnapshot(connectionId)
+      return (pending ??= this.readPublicationSnapshot(connectionId)
         .then((snapshot) => {
           snapshot.categories.forEach(remember);
-          return vintedListingCategorySource(snapshot.categories);
+          return vintedListingCategorySource(snapshot.categories, snapshot.publishableCategoryIds);
         })
         .catch((error) => {
           pending = undefined;
@@ -127,10 +120,11 @@ export class VintedListingCategoryService {
       .connections()
       .find((entry) => entry.connectionId === connectionId);
     if (!user || !workspace || workspace.archived_at || !this.store.canManage())
-      throw new Error('Du hast keinen Zugriff auf die Vinted-Auswahl dieses Arbeitsbereichs.');
+      throw new Error('Du hast keinen Zugriff auf die Vinted-Auswahl dieses Kontos.');
     if (
       !connection ||
       connection.workspaceId !== workspace.id ||
+      connection.marketplace !== 'vinted' ||
       connection.status !== 'connected' ||
       connection.executionMode !== 'cloud' ||
       typeof connection.externalAccountId !== 'string' ||

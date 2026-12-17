@@ -1,10 +1,11 @@
 import { VintedCategoryFieldStore } from './services/vinted-category-field.store';
 import { vintedProfileEditorRendering } from '../../../../e2e/support/vinted-profile-editor-rendering';
 import { SummaryMetricComponent } from '../../shared/components/summary-metric/summary-metric.component';
-import { ActionStatusIndicatorComponent } from '../../shared/components/action-status-indicator/action-status-indicator.component';
+import { ActionStatusIndicatorComponent } from './components/action-status-indicator/action-status-indicator.component';
 import { listingTransferRendering } from '../../../../e2e/support/listing-transfer-rendering';
 import { VintedFavoriteSettingsComponent } from './components/vinted-favorite-settings/vinted-favorite-settings.component';
 import { VintedMessageSettingsComponent } from './components/vinted-message-settings/vinted-message-settings.component';
+import { VintedSettingsComponent } from './components/vinted-settings/vinted-settings.component';
 import { VintedLocalConnectComponent } from './components/vinted-local-connect/vinted-local-connect.component';
 import { VintedSetupComponent } from './components/vinted-setup/vinted-setup.component';
 import { VintedLocalExtensionApiService } from './services/vinted-local-extension-api.service';
@@ -21,6 +22,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import axe from 'axe-core';
 import { prepareMarketplaceRendering } from '../../../../e2e/support/marketplace-rendering';
 import { AuthService } from '../../core/services/auth.service';
+import { SupabaseService } from '../../core/services/supabase.service';
 import { AppDisplayPreferencesService } from '../../core/services/app-display-preferences.service';
 import { VintedActionOverviewApiService } from './services/vinted-action-overview-api.service';
 import { VintedActionOverviewComponent } from './components/vinted-action-overview/vinted-action-overview.component';
@@ -31,6 +33,10 @@ import { createMarketplaceFixtures } from './testing/marketplace-fixtures';
 import { parseMarketplaceSnapshot } from './models/marketplace-response';
 import type { AccountScope } from './models/marketplace.models';
 import { VintedWorkspaceComponent } from './vinted-workspace.component';
+import {
+  VINTED_ALL_ACCOUNTS_OPTION,
+  VintedAccountViewService,
+} from './services/vinted-account-view.service';
 import { VintedAccountGridComponent } from './components/vinted-account-grid/vinted-account-grid.component';
 import { VintedOverviewComponent } from './components/vinted-overview/vinted-overview.component';
 import { VintedProfileComponent } from './components/vinted-profile/vinted-profile.component';
@@ -56,7 +62,6 @@ import { MarketplaceConnectComponent } from './components/marketplace-connect/ma
 import { MarketplaceBrowserTestComponent } from './components/marketplace-browser-test/marketplace-browser-test.component';
 import { MarketplaceSyncProgressComponent } from './components/marketplace-sync-progress/marketplace-sync-progress.component';
 import { VintedSyncScheduleComponent } from './components/vinted-sync-schedule/vinted-sync-schedule.component';
-import { VintedCloudMessageSettingsComponent } from './components/vinted-cloud-message-settings/vinted-cloud-message-settings.component';
 import { MarketplaceSyncScheduleApiService } from './services/marketplace-sync-schedule-api.service';
 import {
   MarketplaceBrowserTestApiService,
@@ -82,11 +87,10 @@ import { TableActionButtonComponent } from '../../shared/components/table-action
 import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
 import { CustomSearchInputComponent } from '../../shared/components/custom-search-input/custom-search-input.component';
 import { TableColumnMenuComponent } from '../../shared/components/table-column-menu/table-column-menu.component';
-import { TableColumnPickerComponent } from '../../shared/components/table-column-picker/table-column-picker.component';
 import { CustomCheckboxComponent } from '../../shared/components/custom-checkbox/custom-checkbox.component';
 
 const fixtureConnections = createMarketplaceFixtures().connections;
-const cloudApi = { available: vi.fn(), begin: vi.fn(), action: vi.fn() };
+const cloudApi = { available: vi.fn(), begin: vi.fn(), resume: vi.fn(), action: vi.fn() };
 const emptyPage = () => ({ items: [], total: 0, nextCursor: null });
 const makeSnapshot = (scope: AccountScope) =>
   parseMarketplaceSnapshot(
@@ -129,6 +133,7 @@ const makeSnapshot = (scope: AccountScope) =>
   );
 let resetBindings: (() => void) | undefined;
 let api: {
+  readCloudAccountCapacity: ReturnType<typeof vi.fn>;
   readAccountPreview: ReturnType<typeof vi.fn>;
   readListingStatistics: ReturnType<typeof vi.fn>;
   listConnections: ReturnType<typeof vi.fn>;
@@ -143,6 +148,8 @@ let api: {
 let browserApi: {
   available: ReturnType<typeof vi.fn>;
   syncConnection: ReturnType<typeof vi.fn>;
+  open: ReturnType<typeof vi.fn>;
+  listenBrowserSessionPresence: ReturnType<typeof vi.fn>;
 };
 let localApi: {
   read: ReturnType<typeof vi.fn>;
@@ -152,7 +159,6 @@ let localApi: {
 
 beforeAll(async () => {
   const shared: [unknown, string][] = [
-    [ActionStatusIndicatorComponent, 'action-status-indicator/action-status-indicator.component'],
     [ButtonComponent, 'button/button.component'],
     [LoadingIndicatorComponent, 'loading-indicator/loading-indicator.component'],
     [CardComponent, 'card/card.component'],
@@ -169,10 +175,13 @@ beforeAll(async () => {
     [ProductThumbnailComponent, 'product-thumbnail/product-thumbnail.component'],
     [CustomSearchInputComponent, 'custom-search-input/custom-search-input.component'],
     [TableColumnMenuComponent, 'table-column-menu/table-column-menu.component'],
-    [TableColumnPickerComponent, 'table-column-picker/table-column-picker.component'],
     [CustomCheckboxComponent, 'custom-checkbox/custom-checkbox.component'],
   ];
   resetBindings = await prepareMarketplaceRendering([
+    {
+      type: ActionStatusIndicatorComponent,
+      path: 'src/app/features/marketplaces/components/action-status-indicator/action-status-indicator.component.ts',
+    },
     {
       type: VintedActionOverviewComponent,
       path: 'src/app/features/marketplaces/components/vinted-action-overview/vinted-action-overview.component.ts',
@@ -214,6 +223,10 @@ beforeAll(async () => {
     {
       type: VintedMessageSettingsComponent,
       path: 'src/app/features/marketplaces/components/vinted-message-settings/vinted-message-settings.component.ts',
+    },
+    {
+      type: VintedSettingsComponent,
+      path: 'src/app/features/marketplaces/components/vinted-settings/vinted-settings.component.ts',
     },
     {
       type: VintedAccountControlsComponent,
@@ -313,25 +326,34 @@ beforeAll(async () => {
       type: VintedSyncScheduleComponent,
       path: 'src/app/features/marketplaces/components/vinted-sync-schedule/vinted-sync-schedule.component.ts',
     },
-    {
-      type: VintedCloudMessageSettingsComponent,
-      path: 'src/app/features/marketplaces/components/vinted-cloud-message-settings/vinted-cloud-message-settings.component.ts',
-    },
   ]);
 });
 afterAll(() => resetBindings?.());
 afterEach(() => TestBed.resetTestingModule());
+const currentWorkspace = signal({ id: fixtureConnections[0].workspaceId });
 beforeEach(() => {
+  currentWorkspace.set({ id: fixtureConnections[0].workspaceId });
   cloudApi.available.mockResolvedValue(true);
   cloudApi.begin.mockReset();
+  cloudApi.resume.mockReset().mockResolvedValue({ status: 'normal' });
   cloudApi.action.mockResolvedValue({ state: 'cancelled' });
   localStorage.clear();
   localApi = { read: vi.fn().mockResolvedValue(null), approve: vi.fn(), revoke: vi.fn() };
   browserApi = {
     available: vi.fn().mockResolvedValue({ available: false, readOnly: true }),
     syncConnection: vi.fn().mockResolvedValue(undefined),
+    open: vi.fn(),
+    listenBrowserSessionPresence: vi.fn(
+      async (_scope, _dialogId, _token, ready: () => void, signal: AbortSignal) => {
+        ready();
+        await new Promise<void>((resolve) =>
+          signal.addEventListener('abort', () => resolve(), { once: true }),
+        );
+      },
+    ),
   };
   api = {
+    readCloudAccountCapacity: vi.fn().mockResolvedValue({ used: 1, free: 0 }),
     readAccountPreview: vi.fn().mockImplementation(async (scope: AccountScope) => ({
       ...scope,
       profile: makeSnapshot(scope).profile,
@@ -395,6 +417,9 @@ beforeEach(() => {
             version: 0,
           })),
           setSettings: vi.fn(),
+          read: vi.fn(async (workspaceId: string) => ({ workspaceId, items: [], unreadCount: 0 })),
+          listen: vi.fn(() => () => undefined),
+          authenticate: vi.fn(),
         },
       },
       {
@@ -415,6 +440,7 @@ beforeEach(() => {
           children: [
             { path: '', redirectTo: 'accounts', pathMatch: 'full' },
             { path: 'accounts', component: VintedAccountGridComponent },
+            { path: 'settings', component: VintedSettingsComponent },
             { path: 'setup', component: VintedSetupComponent },
             { path: 'manage', redirectTo: 'accounts', pathMatch: 'full' },
             {
@@ -461,7 +487,7 @@ beforeEach(() => {
       },
       {
         provide: WorkspaceService,
-        useValue: { currentWorkspace: signal({ id: fixtureConnections[0].workspaceId }) },
+        useValue: { currentWorkspace, canManageMarketplaceAccounts: signal(true) },
       },
       {
         provide: AuthService,
@@ -474,7 +500,8 @@ beforeEach(() => {
         provide: MarketplaceBrowserTestApiService,
         useValue: {
           available: browserApi.available,
-          open: vi.fn(),
+          open: browserApi.open,
+          listenBrowserSessionPresence: browserApi.listenBrowserSessionPresence,
           frame: vi.fn(),
           input: vi.fn(),
           close: vi.fn(),
@@ -522,6 +549,57 @@ async function render(url: string) {
   return { harness, element: harness.routeNativeElement as HTMLElement };
 }
 describe('Vinted-Bereich in Flipbase', () => {
+  it('öffnet die Einstellungen auch ohne Vinted-Verbindung', async () => {
+    api.listConnections.mockResolvedValue({ canManage: true, connections: [] });
+    const { element } = await render('/marketplaces/vinted/settings');
+
+    expect(element.querySelector('h1')?.textContent).toContain('Vinted-Einstellungen');
+    const settings = element.querySelector('app-vinted-settings');
+    expect(settings?.querySelector('[role="combobox"]')).toBeNull();
+    expect(settings?.querySelectorAll('[role="switch"]').length).toBe(8);
+    expect(
+      TestBed.inject(MarketplaceFavoriteNotificationApiService).readSettings,
+    ).toHaveBeenCalledWith({
+      workspaceId: TestBed.inject(WorkspaceService).currentWorkspace()?.id,
+    });
+    expect(element.querySelector('app-vinted-setup')).toBeNull();
+    expect(api.readSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('hält Kontowerkzeuge aus der gemeinsamen Ansicht heraus und behält das konkrete Konto', async () => {
+    const { harness } = await render('/marketplaces/vinted/overview');
+    const workspace = harness.fixture.debugElement.query(By.directive(VintedWorkspaceComponent))
+      .componentInstance as VintedWorkspaceComponent;
+    const initialConnectionId = workspace.store.selectedConnection()?.connectionId;
+    expect(initialConnectionId).toBe(fixtureConnections[0].connectionId);
+
+    await workspace.selectAccount(VINTED_ALL_ACCOUNTS_OPTION);
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+
+    const controls = harness.fixture.debugElement.query(
+      By.directive(VintedAccountControlsComponent),
+    ).componentInstance as VintedAccountControlsComponent;
+    expect(controls.accountOptions()[0]?.label).toBe('Alle Konten');
+    expect(controls.selectedOption()).toBe(VINTED_ALL_ACCOUNTS_OPTION);
+    expect(controls.showAccountTools()).toBe(false);
+    expect(workspace.store.selectedConnection()?.connectionId).toBe(initialConnectionId);
+
+    const secondConnectionId = fixtureConnections[1].connectionId;
+    await workspace.store.selectConnection(secondConnectionId, false);
+    expect(workspace.store.hasExplicitConnectionSelection()).toBe(false);
+    await workspace.selectAccount(secondConnectionId);
+    expect(workspace.store.hasExplicitConnectionSelection()).toBe(true);
+    expect(TestBed.inject(VintedAccountViewService).showAllAccounts()).toBe(false);
+
+    await workspace.selectAccount(VINTED_ALL_ACCOUNTS_OPTION);
+    await harness.navigateByUrl('/marketplaces/vinted/settings');
+    expect(TestBed.inject(VintedAccountViewService).showAllAccounts()).toBe(true);
+    expect(
+      harness.fixture.debugElement.query(By.directive(VintedAccountControlsComponent)),
+    ).toBeNull();
+  });
+
   it('meldet ein passendes geprüftes Profil als verbunden und erklärt einen Profilwechsel unter dem Header', async () => {
     const account = {
       ...fixtureConnections[0],
@@ -530,9 +608,7 @@ describe('Vinted-Bereich in Flipbase', () => {
       connectionId: '35000000-0000-4000-8000-000000000002',
       externalAccountId: '12345',
     };
-    TestBed.inject(WorkspaceService).currentWorkspace.set({ id: account.workspaceId } as ReturnType<
-      WorkspaceService['currentWorkspace']
-    >);
+    currentWorkspace.set({ id: account.workspaceId });
     api.listConnections.mockResolvedValue({ canManage: true, connections: [account] });
     const { element, harness } = await render('/marketplaces/vinted/overview');
     const parent = harness.fixture.debugElement.query(By.directive(VintedWorkspaceComponent))
@@ -553,7 +629,7 @@ describe('Vinted-Bereich in Flipbase', () => {
     await parent.runtime.check();
     await harness.fixture.whenStable();
     harness.detectChanges();
-    const row = element.querySelector('[data-account-controls]');
+    const row = element.querySelector('[data-connection-status]');
     expect(row?.textContent).toContain('Erweiterung verbunden');
     request.mockResolvedValue({
       ...readiness,
@@ -569,6 +645,22 @@ describe('Vinted-Bereich in Flipbase', () => {
     expect(notice).toBeDefined();
     expect(notice?.closest('app-page-header')).toBeNull();
   });
+  it('zeigt Mitarbeitern die Kontoübersicht und Bewertungen ohne Kontoverwaltung', async () => {
+    TestBed.overrideProvider(WorkspaceService, {
+      useValue: {
+        currentWorkspace,
+        currentRole: signal('member'),
+        canManageMarketplaceAccounts: signal(false),
+      },
+    });
+    const { element } = await render('/marketplaces/vinted/overview');
+    expect(element.querySelector('[data-wallet-available]')).not.toBeNull();
+    expect(element.querySelector('[data-wallet-pending]')).not.toBeNull();
+    expect(element.querySelector('a[href="/marketplaces/vinted/profile"]')).not.toBeNull();
+    expect(element.querySelector('a[href="/marketplaces/vinted/accounts"]')).toBeNull();
+    expect(element.querySelector('[data-wallet-payout]')).toBeNull();
+    expect(element.querySelector('app-vinted-profile-editor')).toBeNull();
+  });
   it('zeigt die Cloudpause in den Kontrollen und den Abrufgrund einmal unter dem Seitenkopf', async () => {
     const scheduleApi = TestBed.inject(MarketplaceSyncScheduleApiService);
     vi.mocked(scheduleApi.read).mockImplementation(async (scope) => ({
@@ -583,8 +675,8 @@ describe('Vinted-Bereich in Flipbase', () => {
       authorizationVersion: 1,
     }));
     const { element } = await render('/marketplaces/vinted/overview');
-    const header = element.querySelector('app-page-header');
-    expect(header?.querySelector('[data-account-controls] app-badge')?.textContent).toContain(
+    const header = element.querySelector('app-vinted-account-header');
+    expect(header?.querySelector('[data-connection-status]')?.textContent).toContain(
       'Automatik pausiert',
     );
     expect(header?.querySelector('app-notice-banner')).toBeNull();
@@ -802,7 +894,7 @@ describe('Vinted-Bereich in Flipbase', () => {
       element.querySelector('app-vinted-account-grid a[href="/settings/marketplaces"]'),
     ).toBeNull();
     const links = [
-      ...element.querySelectorAll('app-vinted-account-grid app-card a[aria-label$="öffnen"]'),
+      ...element.querySelectorAll('app-vinted-account-grid .account-row a[aria-label$="öffnen"]'),
     ];
     expect(links).toHaveLength(2);
     expect(links[1].getAttribute('href')).toContain(
@@ -867,7 +959,7 @@ describe('Vinted-Bereich in Flipbase', () => {
     const { harness, element } = await render('/marketplaces/vinted/accounts');
     element
       .querySelectorAll<HTMLAnchorElement>(
-        'app-vinted-account-grid app-card a[aria-label$="öffnen"]',
+        'app-vinted-account-grid .account-row a[aria-label$="öffnen"]',
       )[1]
       .click();
     await harness.fixture.whenStable();
@@ -879,21 +971,25 @@ describe('Vinted-Bereich in Flipbase', () => {
     );
     expect(harness.routeNativeElement?.querySelector('app-vinted-overview')).not.toBeNull();
     expect(
-      harness.routeNativeElement?.querySelector('a[href^="/marketplaces/vinted/accounts"]'),
-    ).toBeNull();
+      harness.routeNativeElement?.querySelector(
+        'nav[aria-label="Brotkrumennavigation"] a[href="/marketplaces/vinted/accounts"]',
+      ),
+    ).not.toBeNull();
     await harness.navigateByUrl('/marketplaces/vinted/profile');
     expect(parent.store.selectedConnection()?.connectionId).toBe(
       fixtureConnections[1].connectionId,
     );
     expect(
-      harness.routeNativeElement?.querySelector('a[href^="/marketplaces/vinted/accounts"]'),
-    ).toBeNull();
+      harness.routeNativeElement?.querySelector(
+        'nav[aria-label="Brotkrumennavigation"] a[href="/marketplaces/vinted/accounts"]',
+      ),
+    ).not.toBeNull();
   });
   it('hält andere Kontokacheln erreichbar, wenn eine Vorschau scheitert', async () => {
     api.readAccountPreview.mockRejectedValueOnce(new Error('preview failed'));
     const { element } = await render('/marketplaces/vinted/accounts');
     expect(
-      element.querySelectorAll('app-vinted-account-grid app-card a[aria-label$="öffnen"]'),
+      element.querySelectorAll('app-vinted-account-grid .account-row a[aria-label$="öffnen"]'),
     ).toHaveLength(2);
     expect(element.textContent).toContain('Vorschau gerade nicht verfügbar');
     expect(element.querySelector('app-vinted-account-grid dd')).toBeNull();
@@ -1031,7 +1127,7 @@ describe('Vinted-Bereich in Flipbase', () => {
     expect(element.textContent).toContain('Anmelden und Konto verbinden');
     const background = element.querySelector('app-vinted-account-grid');
     expect(background?.querySelector('[aria-label="Vinted-Konten"]')).not.toBeNull();
-    expect(background?.querySelectorAll('app-card')).toHaveLength(2);
+    expect(background?.querySelectorAll('.account-row')).toHaveLength(2);
     expect(background?.textContent).toContain('Testkonto A');
     expect(background?.textContent).toContain('Testkonto B');
     expect(background?.closest('[role="dialog"]')).toBeNull();
@@ -1045,19 +1141,76 @@ describe('Vinted-Bereich in Flipbase', () => {
       ),
     ).toEqual([]);
   });
+  it('nimmt beim direkten Anmeldelink die vorhandene Cloud-Einrichtung wieder auf', async () => {
+    const account = { ...fixtureConnections[0], status: 'needs_login' as const };
+    api.listConnections.mockResolvedValue({ canManage: true, connections: [account] });
+    cloudApi.resume.mockResolvedValueOnce({
+      status: 'ready',
+      setup: {
+        workspaceId: account.workspaceId,
+        connectionId: account.connectionId,
+        setupId: '37100000-0000-4000-8000-000000000031',
+        state: 'reserved',
+        sessionId: null,
+        startActionId: null,
+        startState: 'idle',
+        waitReason: null,
+        version: 1,
+      },
+    });
+    const { harness } = await render(
+      `/marketplaces/vinted/connect/${account.connectionId}?reauth=1`,
+    );
+    const browser = harness.fixture.debugElement.query(
+      By.directive(MarketplaceBrowserTestComponent),
+    )?.componentInstance as MarketplaceBrowserTestComponent | undefined;
+    expect(browser?.cloudSetupId()).toBe('37100000-0000-4000-8000-000000000031');
+    expect(browser?.completeCloudAutomatically()).toBe(true);
+    expect(cloudApi.resume).toHaveBeenCalledOnce();
+    expect(cloudApi.begin).not.toHaveBeenCalled();
+    expect(api.createConnection).not.toHaveBeenCalled();
+  });
+  it('zeigt beim direkten Anmeldelink einen wiederholbaren Resume-Fehler ohne Browserstart', async () => {
+    cloudApi.resume.mockResolvedValueOnce({ status: 'pending' });
+    const { element } = await render(
+      `/marketplaces/vinted/connect/${fixtureConnections[0].connectionId}?reauth=1`,
+    );
+    expect(element.querySelector('app-marketplace-browser-test')).toBeNull();
+    expect(element.textContent).toContain('Erneut versuchen');
+    expect(browserApi.open).not.toHaveBeenCalled();
+    expect(cloudApi.begin).not.toHaveBeenCalled();
+  });
+  it('öffnet beim Auszahlen die Cloud-Sitzung direkt auf Vinteds Auszahlseite', async () => {
+    browserApi.available.mockResolvedValue({ available: true, readOnly: false });
+    browserApi.open.mockReturnValue(new Promise(() => undefined));
+    const { element, harness } = await render(
+      `/marketplaces/vinted/connect/${fixtureConnections[0].connectionId}?payout=1`,
+    );
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(element.querySelector('[role="dialog"]')?.textContent).toContain('Vinted-Auszahlung');
+    expect(element.textContent).not.toContain('Anmelden und Konto verbinden');
+    expect(element.querySelector('input[type="password"]')).toBeNull();
+    expect(browserApi.open).toHaveBeenCalledTimes(1);
+    expect(browserApi.open.mock.calls[0]?.[0]).toEqual({
+      workspaceId: fixtureConnections[0].workspaceId,
+      connectionId: fixtureConnections[0].connectionId,
+    });
+    expect(browserApi.open.mock.calls[0]?.[4]).toBe('wallet_payout');
+  });
   it('öffnet keine erneute Anmeldung für eine fremde Kontoverbindung', async () => {
     browserApi.available.mockResolvedValue({ available: true, readOnly: false });
     const { element } = await render('/marketplaces/vinted/connect/foreign-account?reauth=1');
-    expect(element.textContent).toContain('in diesem Workspace nicht verfügbar');
+    expect(element.textContent).toContain('in diesem Konto nicht verfügbar');
     expect(element.querySelector('input[type="password"]')).toBeNull();
   });
   it('zeigt echte Konten, Kontowechsler und die vorgesehenen Bereiche', async () => {
     const { element, harness } = await render('/marketplaces/vinted/overview');
-    expect(element.querySelector('h1')?.textContent).toContain('Vinted');
+    expect(element.querySelector('h1')?.textContent).toContain('Profil fixture-account-a');
     expect(element.querySelector('[role="combobox"]')?.textContent).toContain('Testkonto A');
     expect(
-      [...element.querySelectorAll('app-route-tabs a')].map((a) => a.textContent?.trim()),
-    ).toEqual([]);
+      [...element.querySelectorAll('app-route-tabs a')].map((a) => a.getAttribute('href')),
+    ).toEqual(['/marketplaces/vinted/overview', '/marketplaces/vinted/profile']);
     element
       .querySelector<HTMLButtonElement>('button[aria-label="Vinted-Kontoeinstellungen"]')
       ?.click();
@@ -1075,11 +1228,12 @@ describe('Vinted-Bereich in Flipbase', () => {
   });
   it('zeigt die normierte Vinted-Bewertung als fünf Sterne', async () => {
     const { element } = await render('/marketplaces/vinted/profile');
-    expect(element.textContent).toContain('1 Bewertung');
-    expect(element.querySelector('app-vinted-profile')).not.toBeNull();
-    const rating = element.querySelector('[aria-label="5,0 von 5 Sternen"]');
-    expect(rating).not.toBeNull();
-    expect(rating?.querySelectorAll('svg.fill-current')).toHaveLength(5);
+    expect(
+      element.querySelector('nav[aria-label="Kontobereiche"] [aria-current="page"]')?.textContent,
+    ).toMatch(/Bewertungen\s*1/);
+    expect(element.querySelector('app-vinted-profile .metric-value')?.textContent?.trim()).toBe(
+      '5,0 / 5',
+    );
   });
   it('zeigt einen ehrlichen Leerzustand statt eingebauter Beispielkonten', async () => {
     api.listConnections.mockResolvedValue({ canManage: true, connections: [] });
@@ -1122,7 +1276,13 @@ describe('Vinted-Bereich in Flipbase', () => {
     expect(api.readPublication).not.toHaveBeenCalled();
     expect(element.querySelector('app-vinted-listing-detail')).not.toBeNull();
     expect(element.querySelector('app-route-tabs')).toBeNull();
-    expect(element.textContent).toContain('Testschal');
+    // Ein Klick auf ein Inserat öffnet direkt die Bearbeiten-Maske.
+    expect(element.textContent).toContain('Inserat bearbeiten');
+    expect(
+      [...element.querySelectorAll<HTMLInputElement>('app-vinted-listing-detail input')].map(
+        (input) => input.value,
+      ),
+    ).toContain('Testschal');
   });
   it('zeigt Verkäufe im dichten Kartenraster ohne den bisherigen Hinweis', async () => {
     api.readSnapshot.mockImplementation(async (scope: AccountScope) => ({
@@ -1153,27 +1313,32 @@ describe('Vinted-Bereich in Flipbase', () => {
     ).toContain('2xl:grid-cols-5');
   });
   it('zeigt den gespeicherten Fehlerschritt eines Hintergrundauftrags', async () => {
+    TestBed.overrideProvider(SupabaseService, { useValue: {} });
     const operationId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-    const request = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(Response.json({ id: operationId }, { status: 202 }))
-      .mockResolvedValueOnce(
-        Response.json({ id: operationId, state: 'failed', stage: 'profile', errorCode: 'profile' }),
-      );
-    vi.useFakeTimers();
+    const originalFetch = globalThis.fetch;
+    const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (init?.method === 'POST' && input === '/marketplace-browser/connections/sync/start')
+        return Response.json({ id: operationId }, { status: 202 });
+      if (init?.method === 'POST' && input === '/marketplace-browser/connections/sync/status')
+        return Response.json({
+          id: operationId,
+          state: 'failed',
+          stage: 'profile',
+          errorCode: 'profile',
+        });
+      return originalFetch(input, init);
+    });
     try {
-      const result = new MarketplaceBrowserTestApiService().syncConnection(
+      const browser = TestBed.runInInjectionContext(() => new MarketplaceBrowserTestApiService());
+      const result = browser.syncConnection(
         {
           workspaceId: fixtureConnections[0].workspaceId,
           connectionId: fixtureConnections[0].connectionId,
         },
         'synthetic-token',
       );
-      const assertion = expect(result).rejects.toThrow('beim Lesen des Profils');
-      await vi.runAllTimersAsync();
-      await assertion;
+      await expect(result).rejects.toThrow('beim Lesen des Profils');
     } finally {
-      vi.useRealTimers();
       request.mockRestore();
     }
   });
@@ -1216,7 +1381,7 @@ describe('Vinted-Bereich in Flipbase', () => {
       button.textContent?.includes('Konto hinzufügen'),
     );
     expect(add).toBeDefined();
-    expect(element.querySelector('app-vinted-account-grid h2')?.textContent).toContain(
+    expect(element.querySelector('app-vinted-account-grid h1')?.textContent).toContain(
       'Vinted-Konten',
     );
     expect(add?.closest('[data-card-header]')).toBeNull();
@@ -1232,7 +1397,7 @@ describe('Vinted-Bereich in Flipbase', () => {
     const { element, harness } = await render('/marketplaces/vinted/accounts');
     expect(element.querySelector('button[aria-label="Testkonto A einstellen"]')).not.toBeNull();
     expect(element.querySelector('button[aria-label="Testkonto B einstellen"]')).not.toBeNull();
-    const badgeLabels = [...element.querySelectorAll('app-vinted-account-grid app-badge')].map(
+    const badgeLabels = [...element.querySelectorAll('app-vinted-account-grid .account-mode')].map(
       (badge) => badge.textContent?.trim(),
     );
     expect(badgeLabels).toContain('Lokal');
@@ -1294,7 +1459,7 @@ describe('Vinted-Bereich in Flipbase', () => {
       })),
     });
     const { element } = await render('/marketplaces/vinted/accounts');
-    expect(element.textContent).toContain('0 von 10 Plätzen frei');
+    expect(element.textContent).toContain('10 von 10 belegt');
     const add = [...element.querySelectorAll<HTMLButtonElement>('button')].find(
       (button) => button.textContent?.trim() === 'Konto hinzufügen',
     );
@@ -1312,7 +1477,7 @@ describe('Vinted-Bereich in Flipbase', () => {
     const { element, harness } = await render('/marketplaces/vinted/accounts');
     const reads = api.readAccountPreview.mock.calls.length;
     element
-      .querySelector<HTMLAnchorElement>('app-card a[aria-label="Testkonto A öffnen"]')
+      .querySelector<HTMLAnchorElement>('.account-row a[aria-label="Testkonto A öffnen"]')
       ?.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true }),
       );
@@ -1481,15 +1646,15 @@ describe('Vinted-Bereich in Flipbase', () => {
     );
     expect(dialog?.textContent).not.toContain('Konto:');
     expect(dialog?.textContent).not.toContain('Melde Dich an, um Dein Vinted-Konto zu verbinden');
-    expect(dialog?.querySelector('a[href="/marketplaces/vinted/profile"]')).not.toBeNull();
+    expect(dialog?.querySelector('a[href="/marketplaces/vinted/overview"]')).not.toBeNull();
     expect(dialog?.querySelector('input[type="password"]')).toBeNull();
-    expect(element.querySelectorAll('app-vinted-account-grid app-card')).toHaveLength(2);
+    expect(element.querySelectorAll('app-vinted-account-grid .account-row')).toHaveLength(2);
   });
   it('öffnet bei einer fremden Konto-ID keinen Browser', async () => {
     const { element } = await render(
       '/marketplaces/vinted/connect/26000000-0000-4000-8000-000000000099',
     );
-    expect(element.textContent).toContain('in diesem Workspace nicht verfügbar');
+    expect(element.textContent).toContain('in diesem Konto nicht verfügbar');
     expect(element.querySelector('app-marketplace-browser-test')).toBeNull();
   });
   it('öffnet für eine pausierte Verbindung keinen Browser', async () => {

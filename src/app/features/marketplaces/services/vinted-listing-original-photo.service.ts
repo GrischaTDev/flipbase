@@ -6,16 +6,26 @@ import {
   type VintedListingDraft,
 } from '../models/vinted-listing-draft';
 import type { MarketplaceEntry } from '../models/marketplace-read.models';
+import { MarketplaceSignedUrlCacheService } from './marketplace-signed-url-cache.service';
 import { VintedListingImageService } from './vinted-listing-image.service';
 import type { ListingImageDraft } from '../../../shared/components/listing-image-editor/listing-image-draft';
 interface PhotoScope {
   readonly workspaceId: string;
   readonly connectionId: string;
 }
+
 @Injectable({ providedIn: 'root' })
 export class VintedListingOriginalPhotoService {
   private readonly client = inject(SupabaseService).client;
   private readonly images = inject(VintedListingImageService);
+  private readonly signedUrlCache = inject(MarketplaceSignedUrlCacheService);
+
+  /** Signiert Originalfotos stabil, damit Folgeabrufe keinen Browser-Neulauf auslösen. */
+  private signPaths(paths: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    return this.signedUrlCache.signPaths('marketplace-listing-media', paths, {
+      errorMessage: 'Die Originalfotos konnten nicht geladen werden.',
+    });
+  }
   private async sources(
     scope: PhotoScope,
     externalIds: readonly string[],
@@ -83,21 +93,20 @@ export class VintedListingOriginalPhotoService {
     const sources = await this.sources(scope, ids);
     const paths = [
       ...new Set(
-        [...sources.values()].flatMap((draft) => draft.images.map((image) => image.storagePath)),
+        entries.flatMap((entry) =>
+          entry.externalId && !entry.listingPhotosEdited
+            ? (sources.get(entry.externalId)?.images.map((image) => image.storagePath) ?? [])
+            : [],
+        ),
       ),
     ];
-    const urls = new Map<string, string>();
-    for (let index = 0; index < paths.length; index += 100) {
-      const result = await this.client.storage
-        .from('marketplace-listing-media')
-        .createSignedUrls(paths.slice(index, index + 100), 3600);
-      if (result.error) throw new Error('Die Originalfotos konnten nicht geladen werden.');
-      for (const image of result.data ?? [])
-        if (!image.error && image.signedUrl) urls.set(image.path!, image.signedUrl);
-    }
+    const urls = await this.signPaths(paths);
     return entries.map((entry) => {
       const draft = entry.externalId ? sources.get(entry.externalId) : null;
       if (!draft) return entry;
+      if (entry.listingPhotosEdited) {
+        return { ...entry, listingContent: entry.listingContent ?? draft.content };
+      }
       const imageUrls = draft.images.map((image) => {
         const url = urls.get(image.storagePath);
         if (!url) throw new Error('Ein Originalfoto konnte nicht geladen werden.');

@@ -1,14 +1,27 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
+import { Router } from '@angular/router';
 import { DatePipe } from '@angular/common';
 import { LucideX } from '@lucide/angular';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
-import { ActionStatusIndicatorComponent } from '../../../../shared/components/action-status-indicator/action-status-indicator.component';
+import { ActionStatusThumbnailComponent } from '../action-status-thumbnail/action-status-thumbnail.component';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import type { VintedListingDraft } from '../../models/vinted-listing-draft';
+import { vintedListingJobIndicator } from '../../models/vinted-action-drawer';
 import {
   canDiscardFailedRelisting,
+  canResumeRelisting,
+  canReconcileListingPublication,
   isVintedListingConfirmationPending,
+  vintedListingFailureLabel,
   vintedRelistingJobLabel,
   type VintedListingJob,
 } from '../../models/vinted-listing-job';
@@ -33,12 +46,16 @@ import {
     ButtonComponent,
     NoticeBannerComponent,
     VintedListingScheduleDialogComponent,
-    ActionStatusIndicatorComponent,
+    ActionStatusThumbnailComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class VintedListingActionOverviewComponent {
-  readonly entries = input.required<readonly VintedListingActionEntry[]>();
+  readonly entry = input.required<VintedListingActionEntry>();
+  readonly resumed = output<void>();
+  private readonly router = inject(Router);
+  /** Signiertes erstes Entwurfsfoto, falls kein Vinted-Bild gespeichert ist. */
+  readonly coverUrl = input<string | null>(null);
   private readonly jobsApi = inject(VintedListingJobService);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly draftsApi = inject(VintedListingDraftService);
@@ -52,26 +69,18 @@ export class VintedListingActionOverviewComponent {
   private lastRequest: { key: string; id: string } | null = null;
   readonly dismissIcon = LucideX;
 
-  readonly rows = computed(() =>
-    this.entries().map(({ job, accountName }) => ({
+  readonly row = computed(() => {
+    const { job, accountName } = this.entry();
+    return {
       job,
       accountName,
       label: compactListingLabel(job),
-      indicator:
-        job.state === 'confirmed' && job.providerState !== 'processing'
-          ? ('success' as const)
-          : job.state === 'failed' ||
-              (job.state === 'outcome_unknown' && !isVintedListingConfirmationPending(job))
-            ? ('error' as const)
-            : job.state === 'paused' ||
-                (!!job.scheduledAt &&
-                  job.state === 'queued' &&
-                  (!job.relistExternalId || !!job.relistDeletedAt))
-              ? ('paused' as const)
-              : ('running' as const),
+      indicator: vintedListingJobIndicator(job),
       discardable: canDiscardFailedRelisting(job),
+      resumable: canResumeRelisting(job),
+      reconcilable: canReconcileListingPublication(job),
       dismissible:
-        job.state === 'failed' ||
+        (job.state === 'failed' && !canResumeRelisting(job)) ||
         (job.state === 'outcome_unknown' && !isVintedListingConfirmationPending(job)),
       time: new Intl.DateTimeFormat('de-DE', {
         year: 'numeric',
@@ -87,9 +96,52 @@ export class VintedListingActionOverviewComponent {
         (!job.relistExternalId || !!job.relistDeletedAt) &&
         ['queued', 'paused'].includes(job.state),
       cancellable: ['queued', 'paused'].includes(job.state),
-    })),
-  );
+      imageUrl: job.imageUrl ?? this.coverUrl(),
+    };
+  });
+  async resume(job: VintedListingJob): Promise<void> {
+    if (!this.current(job) || !canResumeRelisting(job) || this.busy()) return;
+    this.busy.set(job.id);
+    try {
+      if (await this.router.navigate(['/marketplaces/vinted/listings/relist-plan', job.id]))
+        this.resumed.emit();
+    } finally {
+      this.busy.set(null);
+    }
+  }
+  async reconcile(job: VintedListingJob): Promise<void> {
+    if (!this.row().reconcilable || !this.current(job) || this.busy()) return;
+    const context = this.overview.context();
+    this.busy.set(job.id);
+    this.error.set(null);
+    try {
+      const match = await this.jobsApi.existingPublicationCandidate(job);
+      if (context !== this.overview.context() || !this.current(job)) return;
+      if (!match) {
+        this.error.set(
+          'Kein eindeutiges aktives Inserat im Kleiderschrank gefunden. Es wurde nichts geändert.',
+        );
+        return;
+      }
+      const accepted = await this.confirm.frage({
+        titel: 'Veröffentlichtes Inserat zuordnen?',
+        text: `„${match.title}“ (Vinted-ID ${match.externalId}) ist bereits aktiv. Nur bestätigen, wenn es zu diesem Auftrag gehört. Es wird nichts neu inseriert.`,
+        bestaetigenText: 'Inserat zuordnen',
+      });
+      if (!accepted || context !== this.overview.context() || !this.current(job)) return;
+      await this.jobsApi.confirmExistingPublication(job, match.externalId);
+      if (context === this.overview.context()) await this.overview.refresh();
+    } catch {
+      if (context === this.overview.context())
+        this.error.set(
+          'Das Inserat konnte nicht zugeordnet werden. Aktualisiere den Auftragsstatus.',
+        );
+    } finally {
+      this.busy.set(null);
+    }
+  }
   async dismiss(job: VintedListingJob): Promise<void> {
+    if (canResumeRelisting(job)) return;
     if (!canDiscardFailedRelisting(job)) {
       this.overview.dismiss(vintedListingDismissKey(job));
       return;
@@ -126,7 +178,8 @@ export class VintedListingActionOverviewComponent {
   private current(job: VintedListingJob): boolean {
     return (
       !!this.overview.context() &&
-      this.entries().some(({ job: value }) => value.id === job.id && value.version === job.version)
+      this.entry().job.id === job.id &&
+      this.entry().job.version === job.version
     );
   }
   async cancel(job: VintedListingJob): Promise<void> {
@@ -226,6 +279,8 @@ export class VintedListingActionOverviewComponent {
 /** Eine kurze Statuszeile; Fehlerdetails bleiben im Auftrag (error_code) für die Kontrolle erhalten. */
 function compactListingLabel(job: VintedListingJob): string {
   if (isVintedListingConfirmationPending(job)) return 'Veröffentlichung wird geprüft …';
+  const failureLabel = vintedListingFailureLabel(job);
+  if (failureLabel) return failureLabel;
   if (job.relistExternalId) return vintedRelistingJobLabel(job, Date.now());
   const draft = job.action === 'vinted_draft';
   switch (job.state) {

@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { exportVintedListingPhoto } from './vinted-browser-photo-export.ts';
 import { setTimeout } from 'node:timers/promises';
 import type { Page } from 'playwright';
@@ -9,6 +10,7 @@ import {
   collectVintedListingPhotoState as collectPhotoState,
   type VintedListingPhotoState as PhotoState,
 } from './vinted-listing-contracts.ts';
+import type { VintedListingReadStep } from './vinted-listing-read-error.ts';
 
 export interface VintedUploadedListingPhoto {
   readonly sourceImageId: string;
@@ -36,6 +38,18 @@ function matchesPrefix(
   );
 }
 
+/** Erzeugt pro Upload einen frischen, kryptischen Ziffern-Dateinamen passend zum Bildformat. */
+export function createRandomVintedUploadFileName(
+  mimeType: string,
+  usedNames?: ReadonlySet<string>,
+): string {
+  const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
+  for (;;) {
+    const candidate = `${randomInt(100_000, 1_000_000)}${randomInt(100_000, 1_000_000)}${randomInt(1000, 10_000)}.${extension}`;
+    if (!usedNames?.has(candidate)) return candidate;
+  }
+}
+
 /** Lädt Fotos einer leeren Neuanlagemaske; speichert oder veröffentlicht kein Inserat. */
 export async function uploadVintedListingPhotos(
   page: Page,
@@ -47,6 +61,7 @@ export async function uploadVintedListingPhotos(
   options: {
     uploadTimeoutMs?: number;
     photoOptions?: MarketplaceListingSnapshot['photoOptions'];
+    onStep?: (step: VintedListingReadStep) => void;
   } = {},
 ): Promise<readonly VintedUploadedListingPhoto[]> {
   const timeout = options.uploadTimeoutMs ?? 20_000;
@@ -94,19 +109,32 @@ export async function uploadVintedListingPhotos(
   const initial = await page.evaluate(collectPhotoState);
   if (!initial.valid || initial.items.length !== 0) throw invalid();
   const accepted: VintedUploadedListingPhoto[] = [];
+  const usedUploadNames = new Set<string>();
   for (const original of originals) {
+    options.onStep?.('photo_preview');
     await check();
     const state = await page.evaluate(collectPhotoState);
     if (!matchesPrefix(state, accepted) || state.items.length !== accepted.length) throw invalid();
+    options.onStep?.('photo_download');
     const photo = await loadPhoto(original.id);
+    const hasReplacement = !!options.photoOptions?.backgroundReplacements?.[original.id];
+    const hasCalmMask = !hasReplacement && !!options.photoOptions?.backgroundCalm?.[original.id];
     if (
       photo.id !== original.id ||
       photo.fileName !== original.fileName ||
       photo.mimeType !== original.mimeType ||
       !(photo.bytes instanceof Uint8Array) ||
-      photo.bytes.byteLength !== original.byteSize
+      photo.bytes.byteLength !== original.byteSize ||
+      (hasReplacement &&
+        (!(photo.backgroundReplacementBytes instanceof Uint8Array) ||
+          !photo.backgroundReplacementBytes.byteLength)) ||
+      (hasCalmMask &&
+        (!(photo.maskBytes instanceof Uint8Array) ||
+          !photo.maskBytes.byteLength ||
+          photo.maskMimeType !== 'image/png'))
     )
       throw invalid();
+    options.onStep?.('photo_prepare');
     const upload = options.photoOptions
       ? await exportVintedListingPhoto(page, photo, options.photoOptions)
       : photo;
@@ -120,14 +148,18 @@ export async function uploadVintedListingPhotos(
     const before = await page.evaluate(collectPhotoState);
     if (!matchesPrefix(before, accepted) || before.items.length !== accepted.length)
       throw invalid();
+    options.onStep?.('photo_upload');
+    const uploadFileName = createRandomVintedUploadFileName(upload.mimeType, usedUploadNames);
+    usedUploadNames.add(uploadFileName);
     await input.setInputFiles(
       {
-        name: upload.fileName,
+        name: uploadFileName,
         mimeType: upload.mimeType,
         buffer: Buffer.from(upload.bytes.buffer, upload.bytes.byteOffset, upload.bytes.byteLength),
       },
       { timeout: 10_000 },
     );
+    options.onStep?.('photo_preview');
     const deadline = Date.now() + timeout;
     let uploaded: VintedUploadedListingPhoto | undefined;
     while (Date.now() < deadline) {

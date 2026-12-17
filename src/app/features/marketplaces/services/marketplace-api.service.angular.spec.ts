@@ -20,11 +20,13 @@ let api: MarketplaceApiService;
 let visibleSaleCount: number;
 let saleCountError: { code: string } | null;
 const saleFilters = vi.fn<(field: string, content: string) => void>();
+const readSingleEntry = vi.fn();
 beforeEach(() => {
   rpc = vi.fn().mockResolvedValue({ data: null, error: null });
   visibleSaleCount = 0;
   saleCountError = null;
   saleFilters.mockReset();
+  readSingleEntry.mockReset();
   const countQuery = {
     select: () => countQuery,
     eq: (field: string, amount: string) => {
@@ -35,6 +37,13 @@ beforeEach(() => {
       saleFilters('or', filter);
       return countQuery;
     },
+    in: (field: string, values: readonly string[]) => {
+      saleFilters(field, values.join(','));
+      return countQuery;
+    },
+    order: () => countQuery,
+    limit: () => countQuery,
+    maybeSingle: readSingleEntry,
     then: (resolve: (result: unknown) => unknown) =>
       Promise.resolve({ count: visibleSaleCount, error: saleCountError }).then(resolve),
   };
@@ -48,6 +57,112 @@ beforeEach(() => {
   api = TestBed.inject(MarketplaceApiService);
 });
 describe('Marktplatz-API', () => {
+  it.each([
+    { databaseCode: '57014', status: 500, code: 'request_failed' },
+    { databaseCode: 'PGRST003', status: 504, code: 'request_failed' },
+    { databaseCode: '', status: 0, code: 'request_failed' },
+    { databaseCode: '42501', status: 403, code: 'forbidden' },
+    { databaseCode: 'PGRST202', status: 404, code: 'unavailable' },
+  ])(
+    'behält beim Listenfehler $databaseCode den Servercode und HTTP-Status für die Wiederholung',
+    async ({ databaseCode, status, code }) => {
+      rpc.mockResolvedValueOnce({ data: null, error: { code: databaseCode }, status });
+
+      await expect(
+        api.readVintedList({ workspaceId: scope.workspaceId, kind: 'conversation' }),
+      ).rejects.toMatchObject({ code, response: { code: databaseCode, status } });
+      expect(rpc).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('liest ein bestätigtes Inserat mit der Vinted-ID aus seiner eigenen Tabellenzeile', async () => {
+    const photo = 'https://images1.vinted.net/t/photo/f800/12345678.jpeg';
+    const id = 'publication';
+    readSingleEntry.mockResolvedValueOnce({
+      data: {
+        id,
+        external_id: '123456789',
+        body: { title: 'Jacke', imageUrl: photo, imageUrls: [photo], listingPhotosEdited: true },
+      },
+      error: null,
+    });
+    rpc.mockResolvedValueOnce({ data: { items: [] }, error: null });
+
+    await expect(api.readPublication(scope, id)).resolves.toMatchObject({
+      ...scope,
+      id,
+      externalId: '123456789',
+      imageUrls: [photo],
+    });
+    expect(saleFilters).toHaveBeenCalledWith('workspace_id', scope.workspaceId);
+    expect(saleFilters).toHaveBeenCalledWith('connection_id', scope.connectionId);
+    expect(saleFilters).toHaveBeenCalledWith('kind', 'publication');
+    expect(saleFilters).toHaveBeenCalledWith('id', id);
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('marketplace_read_listing_photo_sources', {
+      p_workspace_id: scope.workspaceId,
+      p_connection_id: scope.connectionId,
+      p_external_ids: ['123456789'],
+    });
+  });
+
+  it('ordnet einen älteren bestätigten Verkauf dem gespeicherten Gespräch im selben Konto zu', async () => {
+    readSingleEntry
+      .mockResolvedValueOnce({ data: { external_id: '899' }, error: null })
+      .mockResolvedValueOnce({
+        data: { id: 'old-sale', body: { saleState: 'completed' } },
+        error: null,
+      });
+
+    await expect(api.readConversationItemTarget(scope, 'chat-entry', '456')).resolves.toEqual({
+      kind: 'sale',
+      id: 'old-sale',
+    });
+    expect(saleFilters).toHaveBeenCalledWith('workspace_id', scope.workspaceId);
+    expect(saleFilters).toHaveBeenCalledWith('connection_id', scope.connectionId);
+    expect(saleFilters).toHaveBeenCalledWith('id', 'chat-entry');
+    expect(saleFilters).toHaveBeenCalledWith('body->>externalConversationId', '899');
+    expect(readSingleEntry).toHaveBeenCalledTimes(2);
+  });
+
+  it('verlinkt nach bestätigtem Wiederanbieten das aktive Inserat', async () => {
+    readSingleEntry
+      .mockResolvedValueOnce({ data: { external_id: '899' }, error: null })
+      .mockResolvedValueOnce({
+        data: { id: 'old-sale', body: { saleState: 'relisted' } },
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: { id: 'publication' }, error: null });
+
+    await expect(api.readConversationItemTarget(scope, 'chat-entry', '456')).resolves.toEqual({
+      kind: 'publication',
+      id: 'publication',
+    });
+    expect(saleFilters).toHaveBeenCalledWith('external_id', '456');
+    expect(saleFilters).toHaveBeenCalledWith('body->>publicationState', 'active,reserved');
+  });
+
+  it('liest einen einzelnen Verkauf mit der internen ID des zugehörigen Gesprächs', async () => {
+    readSingleEntry
+      .mockResolvedValueOnce({
+        data: {
+          id: 'old-sale',
+          external_id: 'sale-123',
+          body: { title: 'Jacke', saleState: 'completed', externalConversationId: '899' },
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: { id: 'chat-entry' }, error: null });
+
+    await expect(api.readVisibleSale(scope, 'old-sale')).resolves.toMatchObject({
+      ...scope,
+      id: 'old-sale',
+      conversationId: 'chat-entry',
+      saleState: 'completed',
+    });
+    expect(saleFilters).toHaveBeenCalledWith('id', 'old-sale');
+    expect(saleFilters).toHaveBeenCalledWith('external_id', '899');
+  });
+
   it('entfernt Wiederaufnahmen aus Snapshot und Gesamtzahl ohne den Kleiderschrank umzuschreiben', async () => {
     const items = ['sold', 'shipped', 'completed', 'cancelled', null, 'relisted'].map(
       (saleState, index) => ({
@@ -273,11 +388,11 @@ describe('Marktplatz-API', () => {
     expect(from).toHaveBeenCalledTimes(3);
   });
   it('abonniert nur den privaten Kontokanal und ignoriert fremde Live-Meldungen', () => {
-    let receive!: (message: { payload: unknown }) => void;
+    const events = new Map<string, (message: { payload: unknown }) => void>();
     let subscribe!: (status: string) => void;
     const channel = {
-      on: vi.fn().mockImplementation((_event, _filter, callback) => {
-        receive = callback;
+      on: vi.fn().mockImplementation((_event, filter, callback) => {
+        events.set(filter.event, callback);
         return channel;
       }),
       subscribe: vi.fn().mockImplementation((callback) => {
@@ -296,7 +411,9 @@ describe('Marktplatz-API', () => {
     const api = TestBed.inject(MarketplaceApiService);
     const imported = vi.fn();
     const reconnected = vi.fn();
-    const close = api.listenAccountImports(scope, imported, reconnected);
+    const favoriteConversationReady = vi.fn();
+    const close = api.listenAccountImports(scope, imported, reconnected, favoriteConversationReady);
+    const receive = events.get('account_imported')!;
     expect(client.channel).toHaveBeenCalledWith(
       `workspace:${scope.workspaceId}:marketplace_account:${scope.connectionId}`,
       { config: { private: true } },
@@ -310,6 +427,15 @@ describe('Marktplatz-API', () => {
     subscribe('SUBSCRIBED');
     expect(imported).toHaveBeenCalledExactlyOnceWith(payload.lastSyncedAt);
     expect(reconnected).toHaveBeenCalledOnce();
+    const favorite = events.get('favorite_conversation_ready')!;
+    const conversationId = 'c0ffee00-0000-4000-8000-000000000022';
+    favorite({ payload: { ...scope, connectionId: 'other', conversationId } });
+    favorite({ payload: { ...scope, workspaceId: 'other', conversationId } });
+    favorite({ payload: { ...scope, conversationId: 'wrong' } });
+    expect(favoriteConversationReady).not.toHaveBeenCalled();
+    favorite({ payload: { ...scope, conversationId } });
+    expect(favoriteConversationReady).toHaveBeenCalledExactlyOnceWith(conversationId);
+    expect(imported).toHaveBeenCalledOnce();
     close();
     expect(client.removeChannel).toHaveBeenCalledWith(channel);
   });

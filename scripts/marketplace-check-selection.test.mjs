@@ -161,6 +161,48 @@ test('Imagebefehl baut Session und Import-Smoke bei beiden Images genau einmal',
   assert.deepEqual(marketplaceImageCommands(select(['docs/test.md'])).commands, []);
 });
 
+function sessionContextCopies(docker, contexts) {
+  const stages = new Set(
+    [...docker.matchAll(/^FROM[ \t]+\S+[ \t]+AS[ \t]+(\S+)[ \t]*\r?$/gimu)].map(([, name]) => name),
+  );
+  const copies = [];
+  for (const [, context = '', inputs] of docker.matchAll(/^COPY (?:--from=(\S+) )?(.+)$/gmu)) {
+    // Gebaute Binärdateien sind keine externen Quellmodule für die Importprüfung.
+    if (stages.has(context)) continue;
+    assert.ok(contexts.has(context), `Fehlender Baukontext: ${context}`);
+    copies.push({ context, inputs });
+  }
+  return copies;
+}
+
+test('Session-Importprüfung trennt gebaute Programme von externen Laufzeitquellen', () => {
+  const contexts = new Map([
+    ['', 'services/marketplace-worker'],
+    ['shared', 'supabase/functions/_shared'],
+  ]);
+  const docker = [
+    'FROM node:24.22.3-bookworm-slim AS native-input',
+    'RUN make static',
+    'FROM node:24.22.3-bookworm-slim',
+    'COPY --from=native-input /build/xdotool.static /usr/local/bin/xdotool',
+    'COPY runtime ./runtime',
+    'COPY --from=shared vinted-selling-tree.mjs /supabase/functions/_shared/',
+  ].join('\n');
+  assert.deepEqual(sessionContextCopies(docker, contexts), [
+    { context: '', inputs: 'runtime ./runtime' },
+    { context: 'shared', inputs: 'vinted-selling-tree.mjs /supabase/functions/_shared/' },
+  ]);
+  for (const prefix of ['', '# FROM node:24.22.3-bookworm-slim AS missing-context\n'])
+    assert.throws(
+      () =>
+        sessionContextCopies(
+          `${prefix}${docker}\nCOPY --from=missing-context runtime ./runtime`,
+          contexts,
+        ),
+      /Fehlender Baukontext: missing-context/u,
+    );
+});
+
 test('alle relativen Laufzeitimporte sind im tatsächlichen Session-Image enthalten', async () => {
   const { commands } = marketplaceImageCommands(select(null));
   const [, args] = commands.find(([, arguments_]) =>
@@ -186,8 +228,7 @@ test('alle relativen Laufzeitimporte sind im tatsächlichen Session-Image enthal
     join(repository, 'services/marketplace-worker/Dockerfile.chromium-session'),
     'utf8',
   );
-  for (const [, context = '', inputs] of docker.matchAll(/^COPY (?:--from=(\S+) )?(.+)$/gmu)) {
-    assert.ok(contexts.has(context), `Fehlender Baukontext: ${context}`);
+  for (const { context, inputs } of sessionContextCopies(docker, contexts)) {
     const paths = inputs.trim().split(/\s+/u);
     const destination = paths.pop();
     for (const path of paths) {

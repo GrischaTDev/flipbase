@@ -1,0 +1,39 @@
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <h2 class="text-sm font-semibold">Alle Löschsperren</h2>
+  @if (request.id(); as id) {
+    <app-button link="/admin/privacy" [queryParams]="{ target: id }" variant="ghost"
+      >Zurück zu DS-{{ id }}</app-button
+    >
+  } @else if (archiveId(); as id) {
+    <app-button link="/admin/privacy/archives" variant="ghost">Zurück zum Archiv</app-button>
+  }
+</div>
+<app-privacy-list ariaLabel="Löschsperren" [state]="list" empty="Keine Löschsperren">
+  @for (entry of list.items(); track entry.id) {
+    <div class="flex min-w-0 flex-wrap items-center justify-between gap-3 p-4">
+      <div class="grid min-w-0 gap-1">
+        <strong class="break-all">{{ targets[entry.kind] }} {{ entry.entity }}</strong>
+        <span class="text-fb-text-secondary"
+          >{{ reasons[entry.reason] }} · Bis einschließlich
+          {{ entry.untilAt | date: 'dd.MM.yyyy' }}</span
+        >
+      </div>
+      <div class="ml-auto w-40">
+        <app-button
+          [fullWidth]="true"
+          [disabled]="!!busy()"
+          [loading]="busy() === entry.id"
+          (clicked)="release(entry)"
+          >Sperre aufheben</app-button
+        >
+      </div>
+    </div>
+  }
+</app-privacy-list>
+@if (creating()) {
+  <app-create-privacy-hold
+    [archiveId]="archiveId()"
+    (closed)="creating.set(false)"
+    (created)="created()"
+  />
+}

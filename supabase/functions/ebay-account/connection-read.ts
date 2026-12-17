@@ -24,10 +24,16 @@ export async function withEbayConnection<T>(
   config: EbayConfig,
   action: (context: EbayConnectionReadContext) => Promise<T>,
   fetcher = fetch,
+  expectedSeller?: string,
 ): Promise<T> {
-  const userId = bearer.startsWith('Bearer ') ? await store.authenticate(bearer) : null;
-  if (!userId) throw new EbayConnectionError('unauthorized');
-  if (!(await store.canConnect(bearer, scope.workspaceId)))
+  const actor = bearer.startsWith('Bearer ') ? await store.authenticate(bearer) : null;
+  if (!actor) throw new EbayConnectionError('unauthorized');
+  const userId = (await store.canConnect(bearer, scope.workspaceId))
+    ? actor
+    : expectedSeller
+      ? await store.sellerId?.(bearer, scope.workspaceId)
+      : null;
+  if (!userId || (expectedSeller && userId !== expectedSeller))
     throw new EbayConnectionError('forbidden');
   const operationId = crypto.randomUUID();
   const claimed = await store.claim(userId, scope.workspaceId, scope.connectionId, operationId);

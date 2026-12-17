@@ -37,7 +37,43 @@ describe('loadConfig', () => {
     expect(config.requestsPerMinute).toBe(24);
     expect(config.tickIntervalMs).toBe(1000);
     expect(config.requestMinIntervalMs).toBe(2500);
+    expect(config.browserMaxRequestsPerTab).toBe(40);
+    expect(config.browserConcurrency).toBe(2);
+    expect(config.maxRequestsPerCycle).toBe(4);
     expect(config.categoryMaxAgeMs).toBe(86_400_000);
+    expect(config.freshCatalogRequests).toBe(true);
+  });
+
+  it('limits the deployed 40-start budget by the actual spacing and respects lower budgets', () => {
+    expect(loadConfig({ ...validEnv, SNIPER_REQUESTS_PER_MINUTE: '40' }).requestsPerMinute).toBe(
+      24,
+    );
+    expect(loadConfig({ ...validEnv, SNIPER_REQUESTS_PER_MINUTE: '12' }).requestsPerMinute).toBe(
+      12,
+    );
+  });
+
+  it('loads configurable tab reuse, concurrency and cycle batch limits', () => {
+    const config = loadConfig({
+      ...validEnv,
+      SNIPER_BROWSER_MAX_REQUESTS_PER_TAB: '200',
+      SNIPER_BROWSER_CONCURRENCY: '3',
+      SNIPER_MAX_REQUESTS_PER_CYCLE: '6',
+    });
+    expect(config.browserMaxRequestsPerTab).toBe(200);
+    expect(config.browserConcurrency).toBe(3);
+    expect(config.maxRequestsPerCycle).toBe(6);
+    expect(() => loadConfig({ ...validEnv, SNIPER_BROWSER_MAX_REQUESTS_PER_TAB: '4' })).toThrow();
+    expect(() => loadConfig({ ...validEnv, SNIPER_BROWSER_CONCURRENCY: '0' })).toThrow();
+    expect(() => loadConfig({ ...validEnv, SNIPER_BROWSER_CONCURRENCY: '5' })).toThrow();
+    expect(() => loadConfig({ ...validEnv, SNIPER_MAX_REQUESTS_PER_CYCLE: '0' })).toThrow();
+  });
+
+  it('switches fresh catalog requests off only on an explicit false', () => {
+    expect(
+      loadConfig({ ...validEnv, SNIPER_FRESH_CATALOG_REQUESTS: 'false' }).freshCatalogRequests,
+    ).toBe(false);
+    expect(() => loadConfig({ ...validEnv, SNIPER_FRESH_CATALOG_REQUESTS: 'nein' })).toThrow();
   });
 
   it('rejects a missing service role key', () => {

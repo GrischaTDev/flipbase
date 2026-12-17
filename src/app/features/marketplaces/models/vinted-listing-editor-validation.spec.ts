@@ -45,6 +45,27 @@ describe('Frühe Vinted-Veröffentlichungsprüfung', () => {
       '20',
     );
   });
+  it.each([null, listingCategoryFixture()])(
+    'prüft 9 MB je Foto statt die Summe der Bilder',
+    (schema) => {
+      const limit = { ...photo, byteSize: 9_000_000 };
+      expect(validateVintedListingEditor(content, [limit, limit], schema)).toEqual({});
+      expect(
+        validateVintedListingEditor(content, [limit, { ...limit, byteSize: 9_000_001 }], schema)[
+          'photos'
+        ],
+      ).toContain('9 MB pro Foto');
+    },
+  );
+  it('zählt noch zu ladende Fotos mit und prüft bereits bekannte Dateidaten', () => {
+    const schema = listingCategoryFixture();
+    expect(validateVintedListingEditor(content, [], schema, 2)).toEqual({});
+    expect(validateVintedListingEditor(content, [], schema)['photos']).toBeTruthy();
+    expect(validateVintedListingEditor(content, [photo], schema, 20)['photos']).toContain('20');
+    expect(
+      validateVintedListingEditor(content, [{ ...photo, byteSize: 0 }], schema, 2)['photos'],
+    ).toBeTruthy();
+  });
   it('verwendet die tatsächlich gelesenen Textgrenzen einschließlich ihrer Randwerte', () => {
     const schema = { ...listingCategoryFixture(), titleMaxLength: 5, descriptionMaxLength: 13 };
     expect(validateVintedListingEditor(content, [photo], schema)).toEqual({});
@@ -112,9 +133,10 @@ describe('Frühe Vinted-Veröffentlichungsprüfung', () => {
     [{ status: 'needs_login' }, 'erneut an'],
     [{ status: 'disconnected' }, 'erneut an'],
     [{ status: 'blocked' }, 'gesperrt'],
+    [{ accountBanned: true }, 'bei Vinted gesperrt'],
     [{ externalAccountId: null }, 'Kontoidentität'],
-    [{ workspaceId: 'foreign' }, 'Arbeitsbereich'],
-    [{ marketplace: 'ebay' }, 'Vinted-Konto'],
+    [{ workspaceId: 'foreign' }, 'deiner Vinted-Konten'],
+    [{ marketplace: 'ebay' }, 'deiner Vinted-Konten'],
   ] as const)('erklärt die Kontovoraussetzung %j', (patch, message) => {
     expect(vintedListingAccountIssue({ ...account, ...patch }, 'workspace-a')).toContain(message);
   });

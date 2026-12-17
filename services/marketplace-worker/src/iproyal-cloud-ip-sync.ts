@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, open, rename, unlink } from 'node:fs/promises';
+import { lstat, open, rename, unlink, writeFile } from 'node:fs/promises';
 import { isIP } from 'node:net';
 import { isAbsolute } from 'node:path';
 import { ChromiumNetworkProfiles, type ChromiumNetwork } from './chromium-network-profiles.ts';
@@ -65,7 +65,10 @@ export class IpRoyalCloudIpSync {
     return response.json();
   }
 
-  private async readPurchasedProxies(): Promise<PurchasedProxy[]> {
+  private async readPurchasedProxies(): Promise<{
+    proxies: PurchasedProxy[];
+    provisioningOrders: Set<string>;
+  }> {
     const products = await this.readProviderResponse('products');
     if (!record(products) || !Array.isArray(products['data'])) throw fail();
     const product = products['data'].filter(
@@ -109,6 +112,7 @@ export class IpRoyalCloudIpSync {
     }
     if (orders.length !== total) throw fail();
     const proxies: PurchasedProxy[] = [];
+    const provisioningOrders = new Set<string>();
     const fingerprints = new Set<string>();
     const orderIds = new Set<number>();
     for (const order of orders) {
@@ -143,6 +147,19 @@ export class IpRoyalCloudIpSync {
       )
         throw fail();
       const expiresAt = new Date(midnight - 86_400_000).toISOString();
+      const proxyData = order['proxy_data'];
+      // Direkt nach der Bestätigung liefert IPRoyal die Zugangsdaten teils noch nicht aus.
+      if (
+        proxyData === null ||
+        proxyData === undefined ||
+        (Array.isArray(proxyData) && proxyData.length === 0) ||
+        (record(proxyData) &&
+          Array.isArray(proxyData['proxies']) &&
+          proxyData['proxies'].length === 0)
+      ) {
+        provisioningOrders.add(String(order['id']));
+        continue;
+      }
       if (
         !record(order['proxy_data']) ||
         !record(order['proxy_data']['ports']) ||
@@ -183,11 +200,11 @@ export class IpRoyalCloudIpSync {
         if (proxies.length > 128) throw fail();
       }
     }
-    return proxies;
+    return { proxies, provisioningOrders };
   }
 
   private async synchronize(): Promise<void> {
-    const purchased = await this.readPurchasedProxies();
+    const { proxies: purchased, provisioningOrders } = await this.readPurchasedProxies();
     const now = (this.options.now ?? Date.now)();
     const dbUrl = new URL(this.options.url);
     if (
@@ -226,6 +243,8 @@ export class IpRoyalCloudIpSync {
         !Number.isFinite(Date.parse(row['expires_at']))
       )
         throw fail();
+      // Eine bereits eingetragene IP darf nie als „noch in Bereitstellung“ auslaufen.
+      if (provisioningOrders.has(row['order_reference'])) throw fail();
       return {
         networkId: row['network_id'],
         fingerprint: row['exit_ip_fingerprint'],
@@ -279,12 +298,18 @@ export class IpRoyalCloudIpSync {
     const additions = candidates
       .filter((proxy) => !proxy.saved && Date.parse(proxy.expiresAt) > now)
       .map((proxy) => ({ id: proxy.networkId, ...proxy.network }));
-    const encoded = JSON.stringify({
-      ...contents,
-      networkProfiles: [...savedProfiles, ...additions],
-    });
-    if (Buffer.byteLength(encoded) > 64 * 1024 || savedProfiles.length + additions.length > 128)
-      throw fail();
+    const encode = (included: typeof additions) => {
+      const encoded = JSON.stringify({
+        ...contents,
+        networkProfiles: [...savedProfiles, ...included],
+      });
+      if (Buffer.byteLength(encoded) > 64 * 1024 || savedProfiles.length + included.length > 128)
+        throw fail();
+      return encoded;
+    };
+    const encoded = encode(additions);
+    // Frisch gekaufte IPs, die noch nicht antworten, kommen beim nächsten Abgleich dazu.
+    const unready = new Set<string>();
     const temporary = `${this.options.file}.${randomUUID()}.tmp`;
     try {
       const staged = await open(temporary, 'wx', 0o600);
@@ -299,11 +324,23 @@ export class IpRoyalCloudIpSync {
         if (Date.parse(proxy.expiresAt) <= now) continue;
         const network = validated.resolve(proxy.networkId);
         if (network.kind !== 'proxy') throw fail();
-        const exit = await (this.options.probe ?? probeGermanExit)(network);
+        let exit: { ip: string; countryCode: string };
+        try {
+          exit = await (this.options.probe ?? probeGermanExit)(network);
+        } catch (failure) {
+          if (proxy.saved) throw failure;
+          unready.add(proxy.networkId);
+          continue;
+        }
         if (exit.countryCode !== 'DE' || exit.ip !== proxy.ip) throw fail();
       }
+      const ready = additions.filter((addition) => !unready.has(addition.id));
+      if (unready.size) {
+        await writeFile(temporary, encode(ready), { mode: 0o600 });
+        await ChromiumNetworkProfiles.load(temporary);
+      }
       // Die bestehende Datei und ihr Eigentümer bleiben bei fehlgeschlagenem Abgleich erhalten.
-      if (additions.length) await rename(temporary, this.options.file);
+      if (ready.length) await rename(temporary, this.options.file);
       await this.options.networks.reload(this.options.file);
     } finally {
       await unlink(temporary).catch(() => undefined);
@@ -325,6 +362,7 @@ export class IpRoyalCloudIpSync {
       if (!response.ok) throw fail();
     };
     for (const proxy of candidates) {
+      if (unready.has(proxy.networkId)) continue;
       if (proxy.row)
         await patch(proxy.networkId, proxy.expiresAt, Date.parse(proxy.expiresAt) > now);
       else if (Date.parse(proxy.expiresAt) > now)

@@ -1,5 +1,5 @@
 import '@angular/compiler';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { signal } from '@angular/core';
 import { PurchaseService } from './purchase.service';
 import { SalesService } from './sales.service';
@@ -226,6 +226,61 @@ describe('Bearbeiten vorhandener Daten', () => {
   });
 
   describe('Profil', () => {
+    function profileService() {
+      const currentUser = signal<{ id: string } | null>({ id: 'u-1' });
+      const profile = signal<UserProfile | null>({
+        id: 'u-1',
+        email: 'test@example.com',
+        full_name: 'Alter Name',
+        avatar_url: 'u-1/old.png',
+      });
+      const single = vi.fn(async () => ({
+        data: { ...profile()!, full_name: 'Neuer Name', avatar_url: 'u-1/new.png' },
+        error: null,
+      }));
+      const update = vi.fn((_values: Record<string, unknown>) => ({
+        eq: () => ({ select: () => ({ single }) }),
+      }));
+      const service = baue<AuthService>(AuthService.prototype, {
+        currentUser,
+        profile,
+        supabase: { client: { from: () => ({ update }) } },
+      });
+      return { service, profile, currentUser, update, single };
+    }
+
+    it('speichert Name und Profilbild in derselben bestätigten Profiländerung', async () => {
+      const { service, update, profile } = profileService();
+      const result = await service.aktualisiereProfil(' Neuer Name ', 'u-1/new.png');
+      expect(result.error).toBeNull();
+      expect(update).toHaveBeenCalledWith({
+        full_name: 'Neuer Name',
+        avatar_url: 'u-1/new.png',
+        updated_at: expect.any(String),
+      });
+      expect(profile()?.avatar_url).toBe('u-1/new.png');
+    });
+
+    it('überschreibt bei reiner Namensänderung keinen gespeicherten Bildpfad', async () => {
+      const { service, update } = profileService();
+      await service.aktualisiereProfil('Neuer Name');
+      expect(update.mock.calls[0][0]).not.toHaveProperty('avatar_url');
+    });
+
+    it('übernimmt eine verspätete Profilantwort nicht in eine neue Anmeldung', async () => {
+      const { service, profile, currentUser, single } = profileService();
+      const previous = profile();
+      single.mockImplementationOnce(async () => {
+        currentUser.set({ id: 'u-2' });
+        return {
+          data: { ...previous!, full_name: 'Neuer Name', avatar_url: 'u-1/new.png' },
+          error: null,
+        };
+      });
+      await service.aktualisiereProfil('Neuer Name', 'u-1/new.png');
+      expect(profile()).toBe(previous);
+    });
+
     it('lehnt einen leeren Namen ab', async () => {
       const dienst = baue<AuthService>(AuthService.prototype, {
         currentUser: () => ({ id: 'u-1' }),

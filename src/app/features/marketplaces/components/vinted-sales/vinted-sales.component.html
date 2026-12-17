@@ -1,4 +1,4 @@
-@if (store.localSalesUnavailable()) {
+@if (!accountList.showAllAccounts() && store.localSalesUnavailable()) {
   <app-card class="mb-4" title="Verkäufe noch nicht lokal angebunden">
     <p class="text-sm text-fb-text-secondary">
       Deine Vinted-Verkäufe werden über die lokale Verbindung noch nicht synchronisiert. Vorhandene
@@ -11,12 +11,31 @@
     Liste wird mit dem Kontoabgleich ergänzt.
   </p>
 }
+@if (accountList.error(); as error) {
+  <app-notice-banner announcement="alert" class="mb-4">
+    {{ error }}
+    <app-button (clicked)="accountList.refresh()">Erneut versuchen</app-button>
+  </app-notice-banner>
+}
+@if (linkedSaleUnavailable()) {
+  <p role="status" class="mb-4 text-sm text-fb-text-secondary">
+    Der verlinkte Verkauf ist nicht verfügbar.
+  </p>
+}
 @if (entries().length) {
   <section class="mb-6" aria-label="Aktuelle Verkaufsvorgänge">
     <h2 class="mb-2 text-sm font-semibold text-fb-text-primary">Aktuelle Verkaufsvorgänge</h2>
     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
-      @for (entry of entries(); track entry.id) {
-        <article class="min-w-0 space-y-2">
+      @for (entry of entries(); track entryKey(entry)) {
+        @let linked = isLinkedSale(entry);
+        <article
+          class="min-w-0 space-y-2 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary"
+          [attr.aria-current]="linked ? 'true' : null"
+          [attr.data-vinted-sale-target]="linked ? '' : null"
+          [attr.tabindex]="linked ? -1 : null"
+          [class.ring-2]="linked"
+          [class.ring-fb-primary]="linked"
+        >
           <app-card padding="none" class="min-w-0 overflow-hidden">
             <div class="relative overflow-hidden">
               <app-product-thumbnail
@@ -34,6 +53,11 @@
               >
                 {{ entry.title }}
               </h3>
+              @if (accountList.showAllAccounts()) {
+                <app-badge tone="neutral" class="mt-1 max-w-full [overflow-wrap:anywhere]">
+                  {{ accountList.labels().get(entry.connectionId) }}
+                </app-badge>
+              }
               <div data-sale-details class="mt-2 flex min-w-0 items-center justify-between gap-2">
                 <p
                   class="min-w-0 truncate text-xs text-fb-text-secondary"
@@ -57,12 +81,16 @@
                     : (entry.price | currency: entry.currency)
                 }}
               </p>
-              <app-vinted-shipping-label-actions class="mt-3 empty:hidden" [sale]="entry" />
             </div>
             <div
               data-sale-footer
-              class="flex flex-wrap items-center gap-2 border-t border-fb-border-subtle bg-fb-subtle/50 p-2"
+              class="flex flex-wrap items-center border-t border-fb-border-subtle bg-fb-subtle/50 px-0.5 py-2 sm:gap-2 sm:px-2"
             >
+              <app-vinted-shipping-label-actions
+                class="empty:hidden"
+                [sale]="entry"
+                [iconOnly]="true"
+              />
               @if (canCopy(entry)) {
                 @if (itemIds(entry).length === 1) {
                   <app-button
@@ -128,7 +156,13 @@
     </div>
   </section>
 }
-@if (!entries().length && !page()?.nextCursor && !store.localSalesUnavailable()) {
+@if (
+  !entries().length &&
+  !page()?.nextCursor &&
+  !accountList.loading() &&
+  !accountList.error() &&
+  (accountList.showAllAccounts() || !store.localSalesUnavailable())
+) {
   <app-card
     title="Noch keine bestätigten Verkäufe gespeichert"
     subtitle="Einzelne als verkauft markierte Inserate reichen nicht als Kaufbeleg. Bestätigte Verkäufe und Stornierungen erscheinen nach dem Abruf des zugehörigen Chats."
@@ -137,8 +171,10 @@
 @if (page()?.nextCursor) {
   <app-button
     class="mt-4"
-    [loading]="store.loadingPage() === 'sale'"
-    (clicked)="store.loadMore('sale')"
+    [loading]="
+      accountList.showAllAccounts() ? accountList.loading() : store.loadingPage() === 'sale'
+    "
+    (clicked)="loadMore()"
     >Weitere Verkäufe laden</app-button
   >
 }

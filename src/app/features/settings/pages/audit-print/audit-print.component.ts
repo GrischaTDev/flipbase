@@ -7,7 +7,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { LucideArrowLeft, LucideDynamicIcon, LucidePrinter } from '@lucide/angular';
+import { PrintActionsComponent } from '../../../../shared/components/print-actions/print-actions.component';
 import { ActivatedRoute } from '@angular/router';
 import { BusinessEntityType, BusinessEvent } from '../../../../core/models/business-event.models';
 import {
@@ -52,7 +52,7 @@ export function printAuditDocument(print: () => void): void {
 
 @Component({
   selector: 'app-audit-print',
-  imports: [DatePipe, LucideDynamicIcon],
+  imports: [DatePipe, PrintActionsComponent],
   templateUrl: './audit-print.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
@@ -64,8 +64,6 @@ export class AuditPrintComponent {
   private readonly memberService = inject(WorkspaceMemberService);
   private readonly eventsService = inject(BusinessEventService);
 
-  readonly printIcon = LucidePrinter;
-  readonly backIcon = LucideArrowLeft;
   readonly generatedAt = signal(new Date().toISOString());
   readonly events = signal<readonly PrintableAuditEvent[]>([]);
   readonly isLoading = signal(false);

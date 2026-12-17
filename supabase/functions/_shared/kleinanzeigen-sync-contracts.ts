@@ -1,5 +1,7 @@
 import {
   kleinanzeigenConnectionId,
+  isKleinanzeigenSyncFailure,
+  type KleinanzeigenSyncFailure,
   kleinanzeigenRecord,
   kleinanzeigenPublicationFields,
   type KleinanzeigenAccountScope,
@@ -30,13 +32,7 @@ interface ClaimedSync extends SyncScope {
   readonly claimToken: string;
   readonly externalAccountId: string;
 }
-export type KleinanzeigenSyncFailure =
-  | 'schema_changed'
-  | 'needs_login'
-  | 'interrupted'
-  | 'account_changed'
-  | 'unsupported'
-  | 'access_revoked';
+export type { KleinanzeigenSyncFailure };
 export type KleinanzeigenSyncRequest =
   | (SyncScope & { readonly action: 'sync_claim' })
   | (ClaimedSync & {
@@ -63,14 +59,7 @@ const timestamp = (value: unknown): value is string =>
   typeof value === 'string' &&
   /^\d{4}-\d\d-\d\dT/u.test(value) &&
   Number.isFinite(Date.parse(value));
-const failures: readonly string[] = [
-  'schema_changed',
-  'needs_login',
-  'interrupted',
-  'account_changed',
-  'unsupported',
-  'access_revoked',
-];
+
 export function parseKleinanzeigenQuota(
   value: unknown,
   externalAccountId: string,
@@ -132,10 +121,8 @@ export function parseKleinanzeigenSyncRequest(value: unknown): KleinanzeigenSync
     return value.quota !== null && !quota ? null : { action: 'sync_finish', ...claimed, quota };
   }
   if (value.action === 'sync_fail')
-    return keys(value, [...claimKeys, 'errorCode']) &&
-      typeof value.errorCode === 'string' &&
-      failures.includes(value.errorCode)
-      ? { action: 'sync_fail', ...claimed, errorCode: value.errorCode as KleinanzeigenSyncFailure }
+    return keys(value, [...claimKeys, 'errorCode']) && isKleinanzeigenSyncFailure(value.errorCode)
+      ? { action: 'sync_fail', ...claimed, errorCode: value.errorCode }
       : null;
   if (
     value.action !== 'sync_page' ||

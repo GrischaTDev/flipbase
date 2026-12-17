@@ -1,0 +1,54 @@
+@let page = state();
+<app-card variant="section" padding="none">
+  <app-data-table
+    [embedded]="true"
+    [ariaLabel]="ariaLabel()"
+    [toolbarVisible]="toolbarVisible()"
+    [searchEnabled]="false"
+    [hasRows]="page.pending() || page.count() > 0"
+    [emptyTitle]="empty()"
+    [errorMessage]="page.error()"
+  >
+    <ng-content select="[table-view]" ngProjectAs="[table-view]" />
+    <app-button table-error-action (clicked)="page.refresh()">Erneut versuchen</app-button>
+    <div table-content class="relative min-h-26" [attr.aria-busy]="page.pending()">
+      <div [inert]="page.pending()" class="divide-y divide-fb-border-subtle"><ng-content /></div>
+      @if (page.pending()) {
+        <div class="absolute inset-0 grid place-items-center bg-fb-surface/75">
+          <app-loading-indicator />
+        </div>
+      }
+    </div>
+  </app-data-table>
+  <!-- Der Server meldet nur, ob es weitere Einträge gibt. Auch nach einem Fehler bleibt Zurück erreichbar. -->
+  @if (page.offset() || page.more()) {
+    <nav
+      aria-label="Seiten"
+      class="flex items-center justify-end gap-3 border-t border-fb-border p-3"
+    >
+      <app-button
+        [icon]="previous"
+        [iconOnly]="true"
+        ariaLabel="Vorherige Seite"
+        [disabled]="!page.offset() || page.pending()"
+        (clicked)="page.step(-1)"
+      />
+      <span
+        aria-live="polite"
+        [attr.aria-busy]="page.pending()"
+        class="min-w-16 text-center tabular-nums"
+      >
+        @if (page.count() && !page.pending()) {
+          {{ page.offset() + 1 }}–{{ page.offset() + page.count() }}
+        }
+      </span>
+      <app-button
+        [icon]="next"
+        [iconOnly]="true"
+        ariaLabel="Nächste Seite"
+        [disabled]="!page.more() || page.pending()"
+        (clicked)="page.step(1)"
+      />
+    </nav>
+  }
+</app-card>

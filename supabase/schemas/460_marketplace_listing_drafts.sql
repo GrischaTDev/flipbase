@@ -12,6 +12,12 @@ begin
       if jsonb_typeof(v_value) <> 'string' or length(v_value #>> '{}') > 20000 or regexp_replace(v_value #>> '{}', E'[\\t\\n\\r]', '', 'g') ~ '[[:cntrl:]]' then return false; end if;
     elsif v_key = 'aiPhoto' then
       if jsonb_typeof(v_value) <> 'boolean' then return false; end if;
+    elsif v_key = 'favoriteDiscountPercent' then
+      if v_value <> 'null'::jsonb then
+        if jsonb_typeof(v_value) <> 'number' then return false; end if;
+        if (v_value::text)::numeric not between 1 and 50
+          or round((v_value::text)::numeric,2) <> (v_value::text)::numeric then return false; end if;
+      end if;
     elsif v_key = 'currency' then
       if v_value <> '"EUR"'::jsonb then return false; end if;
     elsif v_key in ('priceCents', 'categoryId', 'brandId', 'sizeId', 'conditionId', 'packageSizeId') then
@@ -48,11 +54,11 @@ grant execute on function public.marketplace_listing_content_valid(jsonb) to aut
 -- Bearbeitung beschreibt ausschließlich die Vinted-Ausgabe; gespeicherte Quelldateien bleiben unverändert.
 create or replace function public.marketplace_listing_photo_options_valid(p_options jsonb,p_image_ids bigint[])
 returns boolean language plpgsql immutable security invoker set search_path='' as $$
-declare v_key text; v_crop jsonb;
+declare v_key text; v_crop jsonb; v_adj jsonb; v_calm jsonb; v_replacement jsonb;
 begin
-  if p_image_ids is null or p_options is null or octet_length(p_options::text)>20000 or jsonb_typeof(p_options)<>'object' or p_options-array['resize','crops','filter','border']<>'{}'::jsonb
+  if p_image_ids is null or p_options is null or octet_length(p_options::text)>20000 or jsonb_typeof(p_options)<>'object' or p_options-array['resize','crops','filter','border','adjustments','photoAdjustments','backgroundCalm','backgroundReplacements']<>'{}'::jsonb
     or not (p_options ?& array['resize','crops']) or (p_options->'resize'<>'null'::jsonb and p_options->'resize' not in ('1200'::jsonb,'1600'::jsonb,'2400'::jsonb))
-    or (p_options ? 'filter' and p_options->'filter' not in ('"none"'::jsonb,'"lighter"'::jsonb,'"darker"'::jsonb,'"soft"'::jsonb))
+    or (p_options ? 'filter' and p_options->'filter' not in ('"none"'::jsonb,'"lighter"'::jsonb,'"darker"'::jsonb,'"soft"'::jsonb,'"natural"'::jsonb,'"contrast"'::jsonb))
     or (p_options ? 'border' and p_options->'border' not in ('"none"'::jsonb,'"small"'::jsonb,'"medium"'::jsonb,'"large"'::jsonb))
     or jsonb_typeof(p_options->'crops')<>'object' then return false; end if;
   for v_key,v_crop in select key,value from jsonb_each(p_options->'crops') loop
@@ -63,11 +69,120 @@ begin
       or (v_crop->>'width')::numeric<=0 or (v_crop->>'height')::numeric<=0 or (v_crop->>'x')::numeric+(v_crop->>'width')::numeric>1.000000001
       or (v_crop->>'y')::numeric+(v_crop->>'height')::numeric>1.000000001 then return false; end if;
   end loop;
+  if p_options ? 'adjustments' then
+    v_adj:=p_options->'adjustments';
+    if jsonb_typeof(v_adj)<>'object' or (select count(*) from jsonb_object_keys(v_adj))<>8
+      or not (v_adj ?& array['exposure','contrast','warmth','saturation','sharpness','denoise','straighten','flipX'])
+      or jsonb_typeof(v_adj->'flipX')<>'boolean'
+      or exists(select 1 from unnest(array['exposure','contrast','warmth','saturation','sharpness','denoise','straighten']) k where jsonb_typeof(v_adj->k)<>'number')
+      or exists(select 1 from unnest(array['exposure','contrast','warmth','saturation']) k where (v_adj->>k)::numeric<>trunc((v_adj->>k)::numeric) or (v_adj->>k)::numeric not between -50 and 50)
+      or exists(select 1 from unnest(array['sharpness','denoise']) k where (v_adj->>k)::numeric<>trunc((v_adj->>k)::numeric) or (v_adj->>k)::numeric not between 0 and 100)
+      or ((v_adj->>'straighten')::numeric*2)<>trunc((v_adj->>'straighten')::numeric*2)
+      or (v_adj->>'straighten')::numeric not between -15 and 15 then return false; end if;
+  end if;
+  if p_options ? 'photoAdjustments' then
+    if jsonb_typeof(p_options->'photoAdjustments')<>'object' then return false; end if;
+    for v_key,v_adj in select key,value from jsonb_each(p_options->'photoAdjustments') loop
+      if v_key !~ '^[1-9][0-9]{0,18}$' or not (v_key::bigint=any(p_image_ids))
+        or jsonb_typeof(v_adj)<>'object' or (select count(*) from jsonb_object_keys(v_adj))<>8
+        or not (v_adj ?& array['exposure','contrast','warmth','saturation','sharpness','denoise','straighten','flipX'])
+        or jsonb_typeof(v_adj->'flipX')<>'boolean'
+        or exists(select 1 from unnest(array['exposure','contrast','warmth','saturation','sharpness','denoise','straighten']) k where jsonb_typeof(v_adj->k)<>'number')
+        or exists(select 1 from unnest(array['exposure','contrast','warmth','saturation']) k where (v_adj->>k)::numeric<>trunc((v_adj->>k)::numeric) or (v_adj->>k)::numeric not between -50 and 50)
+        or exists(select 1 from unnest(array['sharpness','denoise']) k where (v_adj->>k)::numeric<>trunc((v_adj->>k)::numeric) or (v_adj->>k)::numeric not between 0 and 100)
+        or ((v_adj->>'straighten')::numeric*2)<>trunc((v_adj->>'straighten')::numeric*2)
+        or (v_adj->>'straighten')::numeric not between -15 and 15 then return false; end if;
+    end loop;
+  end if;
+  if p_options ? 'backgroundCalm' then
+    if jsonb_typeof(p_options->'backgroundCalm')<>'object' then return false; end if;
+    for v_key,v_calm in select key,value from jsonb_each(p_options->'backgroundCalm') loop
+      if v_key !~ '^[1-9][0-9]{0,18}$' or not (v_key::bigint=any(p_image_ids))
+        or jsonb_typeof(v_calm)<>'object' or (select count(*) from jsonb_object_keys(v_calm))<>2
+        or not (v_calm ?& array['maskId','strength'])
+        or jsonb_typeof(v_calm->'maskId')<>'string'
+        or (v_calm->>'maskId') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        or jsonb_typeof(v_calm->'strength')<>'number'
+        or (v_calm->>'strength')::numeric<>trunc((v_calm->>'strength')::numeric)
+        or (v_calm->>'strength')::numeric not between 1 and 100 then return false; end if;
+    end loop;
+  end if;
+  if p_options ? 'backgroundReplacements' then
+    if jsonb_typeof(p_options->'backgroundReplacements')<>'object' then return false; end if;
+    for v_key,v_replacement in select key,value from jsonb_each(p_options->'backgroundReplacements') loop
+      if not (v_key=any(p_image_ids::text[])) or jsonb_typeof(v_replacement)<>'string'
+        or (v_replacement #>> '{}') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+        return false;
+      end if;
+    end loop;
+  end if;
   return true;
 end;
 $$;
 revoke all on function public.marketplace_listing_photo_options_valid(jsonb,bigint[]) from public,anon;
 grant execute on function public.marketplace_listing_photo_options_valid(jsonb,bigint[]) to authenticated,service_role;
+
+-- Prüft private Bildbearbeitungsdateien beim Speichern sowie bei der Auftragsannahme.
+create or replace function public.marketplace_listing_photo_masks_accessible(p_workspace_id uuid,p_options jsonb)
+returns boolean language sql stable security definer set search_path='' as $$
+  select not exists (
+    select 1 from jsonb_each(p_options->'backgroundCalm') entry
+    where not exists (
+      select 1 from public.vinted_photo_background_masks mask
+      where mask.id=(entry.value->>'maskId')::uuid
+        and mask.workspace_id=p_workspace_id
+        and mask.status='completed'
+        and mask.provider<>'openai'
+    )
+  ) and not exists (
+    select 1 from jsonb_each_text(p_options->'backgroundReplacements') entry
+    where not exists (
+      select 1 from storage.objects asset
+      where asset.bucket_id='marketplace-listing-backgrounds'
+        and asset.name=p_workspace_id::text||'/'||entry.value||'.png'
+        and asset.metadata->>'mimetype'='image/png'
+    )
+  );
+$$;
+revoke all on function public.marketplace_listing_photo_masks_accessible(uuid,jsonb) from public,anon,authenticated,service_role;
+
+create or replace function public.marketplace_drop_photo_option_image(p_options jsonb,p_image_id text)
+returns jsonb language plpgsql immutable security invoker set search_path='' as $$
+declare v_res jsonb:=jsonb_set(p_options,'{crops}',(p_options->'crops')-coalesce(p_image_id,''));
+begin
+  if v_res ? 'photoAdjustments' then
+    v_res:=jsonb_set(v_res,'{photoAdjustments}',(v_res->'photoAdjustments')-coalesce(p_image_id,''));
+  end if;
+  if v_res ? 'backgroundCalm' then
+    v_res:=jsonb_set(v_res,'{backgroundCalm}',(v_res->'backgroundCalm')-coalesce(p_image_id,''));
+  end if;
+  if v_res ? 'backgroundReplacements' then
+    v_res:=jsonb_set(v_res,'{backgroundReplacements}',(v_res->'backgroundReplacements')-coalesce(p_image_id,''));
+  end if;
+  return v_res;
+end;
+$$;
+revoke all on function public.marketplace_drop_photo_option_image(jsonb,text) from public,anon,authenticated;
+grant execute on function public.marketplace_drop_photo_option_image(jsonb,text) to service_role;
+
+create or replace function public.marketplace_keep_photo_option_images(p_options jsonb,p_image_ids text[])
+returns jsonb language plpgsql immutable security invoker set search_path='' as $$
+declare v_res jsonb:=jsonb_set(p_options,'{crops}',coalesce((select jsonb_object_agg(key,value) from jsonb_each(p_options->'crops') where key=any(p_image_ids)),'{}'::jsonb));
+begin
+  if v_res ? 'photoAdjustments' then
+    v_res:=jsonb_set(v_res,'{photoAdjustments}',coalesce((select jsonb_object_agg(key,value) from jsonb_each(v_res->'photoAdjustments') where key=any(p_image_ids)),'{}'::jsonb));
+  end if;
+  if v_res ? 'backgroundCalm' then
+    v_res:=jsonb_set(v_res,'{backgroundCalm}',coalesce((select jsonb_object_agg(key,value) from jsonb_each(v_res->'backgroundCalm') where key=any(p_image_ids)),'{}'::jsonb));
+  end if;
+  if v_res ? 'backgroundReplacements' then
+    v_res:=jsonb_set(v_res,'{backgroundReplacements}',coalesce((select jsonb_object_agg(key,value) from jsonb_each(v_res->'backgroundReplacements') where key=any(p_image_ids)),'{}'::jsonb));
+  end if;
+  return v_res;
+end;
+$$;
+revoke all on function public.marketplace_keep_photo_option_images(jsonb,text[]) from public,anon,authenticated;
+grant execute on function public.marketplace_keep_photo_option_images(jsonb,text[]) to service_role;
 
 create table public.marketplace_listing_drafts (
   photo_options jsonb not null default '{"resize":null,"crops":{}}'::jsonb,
@@ -124,7 +239,7 @@ create or replace function public.marketplace_lock_listing_workspace(p_workspace
 returns void language plpgsql volatile security definer set search_path = '' as $$
 begin
   perform 1 from public.workspaces where id = p_workspace_id for share;
-  if not public.marketplace_can_manage(p_workspace_id) then raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode = '42501'; end if;
+  if not public.marketplace_can_manage(p_workspace_id) then raise exception 'Kein Zugriff auf dieses Konto.' using errcode = '42501'; end if;
 end;
 $$;
 revoke all on function public.marketplace_lock_listing_workspace(uuid) from public, anon, authenticated, service_role;
@@ -176,11 +291,15 @@ begin
 end;
 $$;
 
-create or replace function public.marketplace_list_listing_drafts(p_workspace_id uuid,p_query text default '',p_cursor jsonb default null,p_limit integer default 50)
+create or replace function public.marketplace_list_listing_drafts_scoped(p_workspace_id uuid,p_query text,p_cursor jsonb,p_limit integer,p_connection_id uuid)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare v_rows jsonb; v_last jsonb; v_cursor_id bigint; v_cursor_at timestamptz; v_more boolean;
 begin
-  if not public.marketplace_can_manage(p_workspace_id) then raise exception 'Kein Zugriff auf diesen Arbeitsbereich.' using errcode='42501'; end if;
+  if not public.marketplace_can_manage(p_workspace_id) then raise exception 'Kein Zugriff auf dieses Konto.' using errcode='42501'; end if;
+  if p_connection_id is not null and not exists(select 1 from public.marketplace_connections
+    where workspace_id=p_workspace_id and id=p_connection_id) then
+    raise exception 'Kein Zugriff auf dieses Marktplatzkonto.' using errcode='42501';
+  end if;
   if p_query is null or length(p_query)>160 or p_limit is null or p_limit not between 1 and 100 then raise exception 'Ungültige Entwurfssuche.' using errcode='22023'; end if;
   if p_cursor is not null and p_cursor<>'null'::jsonb then
     if jsonb_typeof(p_cursor)<>'object' or jsonb_typeof(p_cursor->'id') is distinct from 'string'
@@ -200,8 +319,14 @@ begin
       if not found then raise exception 'Ungültiger Seitenzeiger.' using errcode='22023'; end if;
     end if;
   end if;
-  select coalesce(jsonb_agg(public.marketplace_listing_draft_document(d) order by d.created_at desc,d.id desc),'[]'::jsonb) into v_rows from (
+  -- Der jüngste Veröffentlichungsauftrag zeigt in der Übersicht, ob ein Entwurf gerade veröffentlicht wird.
+  select coalesce(jsonb_agg(public.marketplace_listing_draft_document(d)||jsonb_build_object('publication',(
+    select public.marketplace_listing_job_document(j) from public.marketplace_listing_jobs j
+    where j.draft_id=d.id and j.action='publish' order by j.id desc limit 1)) order by d.created_at desc,d.id desc),'[]'::jsonb) into v_rows from (
     select * from public.marketplace_listing_drafts where workspace_id=p_workspace_id and deleted_at is null and relist_external_id is null
+      and (p_connection_id is null or connection_id is null or connection_id=p_connection_id)
+      -- Ein bei Vinted bestätigter Entwurf ist verbraucht; er bleibt für Aufträge und Verlauf gespeichert.
+      and not exists (select 1 from public.marketplace_listing_jobs j where j.draft_id=marketplace_listing_drafts.id and j.state='confirmed')
       and (btrim(p_query)='' or position(lower(btrim(p_query)) in lower(content->>'title'))>0)
       and (v_cursor_id is null or (created_at,id)<(v_cursor_at,v_cursor_id))
     order by created_at desc,id desc limit p_limit+1
@@ -213,6 +338,13 @@ begin
   end if;
   return jsonb_build_object('items',v_rows,'nextCursor',case when v_more then jsonb_build_object('id',v_last->>'id','createdAt',v_last->>'createdAt','updatedAt',v_last->>'updatedAt') else null end);
 end;
+$$;
+revoke all on function public.marketplace_list_listing_drafts_scoped(uuid,text,jsonb,integer,uuid) from public,anon;
+grant execute on function public.marketplace_list_listing_drafts_scoped(uuid,text,jsonb,integer,uuid) to authenticated,service_role;
+
+create or replace function public.marketplace_list_listing_drafts(p_workspace_id uuid,p_query text default '',p_cursor jsonb default null,p_limit integer default 50)
+returns jsonb language sql stable security definer set search_path='' as $$
+  select public.marketplace_list_listing_drafts_scoped(p_workspace_id,p_query,p_cursor,p_limit,null);
 $$;
 
 create or replace function public.marketplace_save_listing_draft(p_id text, p_expected_revision bigint, p_content jsonb, p_connection_id uuid)

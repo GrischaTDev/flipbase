@@ -23,6 +23,39 @@ export type VintedListingScheduleResolution =
 const minuteMs = 60_000;
 const hourMs = 60 * minuteMs;
 
+/** IANA-Zeitzone des Geräts; Termine folgen ihr ohne eigene Auswahl. */
+export function deviceTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin';
+  } catch {
+    return 'Europe/Berlin';
+  }
+}
+
+/** Datum (YYYY-MM-DD) und Uhrzeit (HH:MM) eines Zeitpunkts in der angegebenen Zeitzone. */
+export function vintedListingScheduleWallTime(
+  instant: number,
+  timeZone: string,
+): { readonly date: string; readonly time: string } {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    calendar: 'iso8601',
+    numberingSystem: 'latn',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(instant));
+  const value = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)!.value;
+  return {
+    date: `${value('year')}-${value('month')}-${value('day')}`,
+    time: `${value('hour')}:${value('minute')}`,
+  };
+}
+
 export function selectVintedListingSchedule(
   input: VintedListingScheduleInput,
   now: number,

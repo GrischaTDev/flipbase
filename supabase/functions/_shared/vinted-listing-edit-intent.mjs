@@ -59,7 +59,10 @@ export function catalogSizeForLabel(choices, label) {
   if (parts.length < 2) return null;
   const matching = choices.filter((choice) => parts.includes(normalizeSize(choice.label)));
   const letters = matching.filter((choice) => /^\d*[a-z]+$/i.test(choice.label.trim()));
-  const found = letters.length === 1 ? letters : matching.length === 1 ? matching : [];
+  // Reine Zahlenbereiche wie „176/182“ sind Doppelgrößen und werden nicht auf einen Teilwert gekürzt.
+  const numericRange = parts.every((part) => /^\d+(?:,\d+)?$/.test(part));
+  const found =
+    letters.length === 1 ? letters : !numericRange && matching.length === 1 ? matching : [];
   return found[0]?.id ?? null;
 }
 const unreadable = (field) =>
@@ -237,6 +240,12 @@ export function resolveVintedListingEditIntent(intent, live) {
   if (extras?.categoryId === content.categoryId) {
     const attributes = { ...content.attributes };
     for (const [key, value] of Object.entries(extras.values)) {
+      if (content.categoryId === base.content.categoryId) {
+        const previous = base.content.attributes[key] ?? '';
+        const current = live.content.attributes[key] ?? '';
+        if (value === previous || value === current) continue;
+        if (previous !== current) throw conflict();
+      }
       if (value) attributes[key] = value;
       else delete attributes[key];
     }

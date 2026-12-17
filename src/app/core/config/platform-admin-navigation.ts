@@ -1,3 +1,4 @@
+import { AI_SYSTEM_PROMPT_PAGES } from './ai-system-prompt-pages';
 import { PLATFORM_ERROR_AREAS } from './platform-error-areas';
 import type { WorkspaceNavigationIcon } from './workspace-navigation';
 
@@ -23,26 +24,69 @@ const SYSTEM_HEALTH_NAVIGATION: readonly SubNavigationItem[] = [
 
 /**
  * Die Seiten der Administration. Im Admin-Bereich ersetzt diese Liste die
- * Hauptnavigation der Seitenleiste, wie es die Marktplaetze mit ihrem eigenen
- * Menue tun. Die Reihenfolge hier ist die Reihenfolge im Menue.
- *
- * Alles rund um den Bot steht gebuendelt unter "Vinted Bot"; dessen
- * Unterseiten waehlt man dort im Seitenmenue, nicht hier.
+ * Hauptnavigation der Seitenleiste. Die Reihenfolge hier ist die Reihenfolge im Menü.
  */
-export const PLATFORM_ADMIN_SIDEBAR_NAVIGATION: readonly PlatformAdminNavigationItem[] = [
-  { label: 'Übersicht', path: '/admin/overview', icon: 'dashboard' },
+export const ADMIN_OVERVIEW: PlatformAdminNavigationItem = {
+  label: 'Übersicht',
+  path: '/admin/overview',
+  icon: 'dashboard',
+};
+
+export const ADMIN_NAVIGATION_GROUPS: readonly {
+  id: string;
+  label: string;
+  items: readonly PlatformAdminNavigationItem[];
+}[] = [
   {
-    label: 'Systemzustand',
-    path: '/admin/system',
-    icon: 'activity',
-    children: SYSTEM_HEALTH_NAVIGATION,
+    id: 'system',
+    label: 'Server & System',
+    items: [
+      {
+        label: 'Systemzustand',
+        path: '/admin/system',
+        icon: 'activity',
+        children: SYSTEM_HEALTH_NAVIGATION,
+      },
+      { label: 'Schnittstellen', path: '/admin/interfaces', icon: 'plug' },
+      { label: 'Server-Speicher', path: '/admin/server-storage', icon: 'hardDrive' },
+    ],
   },
-  { label: 'Bewerbungen', path: '/admin/applications', icon: 'userPlus' },
-  { label: 'Nutzer', path: '/admin/users', icon: 'users' },
-  { label: 'Vinted Bot', path: '/admin/vinted-bot', icon: 'bot' },
-  { label: 'Vinted-Katalog', path: '/admin/vinted-catalog', icon: 'tag' },
-  { label: 'Server-Speicher', path: '/admin/server-storage', icon: 'hardDrive' },
-  { label: 'Referenzbibliothek', path: '/tools/brand-labels/admin', icon: 'bookOpen' },
+  {
+    id: 'customers',
+    label: 'Kunden & Vertrieb',
+    items: [
+      { label: 'Kundenverwaltung', path: '/admin/users', icon: 'users' },
+      { label: 'Partner & Rabatte', path: '/admin/partners', icon: 'userPlus' },
+      { label: 'Community & Support', path: '/admin/community', icon: 'messageCircle' },
+      { label: 'Datenschutz', path: '/admin/privacy', icon: 'shieldCheck' },
+    ],
+  },
+  {
+    id: 'team',
+    label: 'Team & Rechte',
+    items: [
+      { label: 'Mitglieder', path: '/admin/team/members', icon: 'users' },
+      { label: 'Rollen', path: '/admin/team/roles', icon: 'shieldCheck' },
+      { label: 'Protokoll', path: '/admin/team/log', icon: 'activity' },
+    ],
+  },
+  {
+    id: 'application',
+    label: 'Anwendung',
+    items: [
+      { label: 'Vinted-Katalog', path: '/admin/vinted-catalog', icon: 'tag' },
+      {
+        label: 'Systemprompts',
+        path: '/admin/system-prompts',
+        icon: 'bot',
+        children: AI_SYSTEM_PROMPT_PAGES.map((page) => ({
+          label: page.label,
+          path: '/admin/system-prompts/' + page.slug,
+        })),
+      },
+      { label: 'Referenzbibliothek', path: '/tools/brand-labels/admin', icon: 'bookOpen' },
+    ],
+  },
 ];
 
 const PLATFORM_ADMIN_AREA_ROOTS = ['/admin', '/tools/brand-labels/admin'];

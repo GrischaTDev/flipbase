@@ -326,11 +326,20 @@ begin
         where application_id=application.id and action='invite' and status='processing' and lease_expires_at>now())) for update;
     if not found then raise exception 'Beta-Freigabe ist nicht mehr gültig' using errcode='42501'; end if;
   end if;
+  -- Eingeladene Teammitglieder treten einem bestehenden Konto bei und erhalten kein eigenes.
+  if new.raw_user_meta_data->>'team_invitation' = 'true' then
+    if v_application_id_text is not null or not exists(select 1 from public.team_invitations
+      where email=lower(new.email) and accepted_at is null and revoked_at is null and expires_at>now()) then
+      raise exception 'Team-Einladung ist ungültig oder abgelaufen' using errcode='42501'; end if;
+    insert into public.profiles (id, email, full_name)
+    values (new.id, new.email, coalesce(nullif(btrim(new.raw_user_meta_data->>'full_name'), ''), split_part(new.email, '@', 1)));
+    return new;
+  end if;
   insert into public.profiles (id, email, full_name)
   values (new.id, new.email, coalesce(new.raw_user_meta_data->>'full_name', 'Reseller'));
 
   insert into public.workspaces (name, min_roi_percent, min_profit_amount)
-  values ('Mein Workspace', 30.0, 15.0)
+  values ('Mein Konto', 30.0, 15.0)
   returning id into new_ws_id;
 
   insert into public.workspace_members (workspace_id, user_id, role)

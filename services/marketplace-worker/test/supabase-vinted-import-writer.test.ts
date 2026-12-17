@@ -34,6 +34,7 @@ test('liest Gesprächsversionen nur für die aktive Sitzung und das gebundene Ko
             sourceUpdatedAt: '2026-09-28T09:00:00Z',
             detailCheckedAt: '2026-09-28T09:30:00Z',
             saleTrackingVersion: 1,
+            shippingCarrier: { shipmentId: '987', name: 'DHL' },
             text: 'Letzte Nachricht',
             occurredAt: '2026-09-28T09:20:00Z',
             itemId: '81',
@@ -53,6 +54,7 @@ test('liest Gesprächsversionen nur für die aktive Sitzung und das gebundene Ko
   assert.equal(versions[0]?.itemTitle, 'Saved article');
   assert.equal(versions[0]?.itemPrice, 24);
   assert.equal(versions[0]?.saleTrackingVersion, 1);
+  assert.deepEqual(versions[0]?.shippingCarrier, { shipmentId: '987', name: 'DHL' });
   assert.equal(calls[1]?.searchParams.get('workspace_id'), `eq.${scope.workspaceId}`);
   assert.equal(calls[1]?.searchParams.get('connection_id'), `eq.${scope.connectionId}`);
   assert.equal(calls[1]?.searchParams.get('kind'), 'eq.conversation');
@@ -73,6 +75,71 @@ const snapshot = {
   },
 } satisfies import('../src/vinted-account-import.ts').VintedAccountImport;
 const counts = { profile: 1, publication: 0, conversation: 0, message: 0, sale: 0 };
+
+test('ergänzt den bestätigten Versanddienst nur an einem passenden vorhandenen Schein', async () => {
+  const expiresAt = new Date(Date.now() + 60_000).toISOString();
+  const absoluteExpiresAt = new Date(Date.now() + 600_000).toISOString();
+  const accountAction = {
+    sessionId,
+    actionId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+    claimToken: '11111111-1111-4111-8111-111111111111',
+    workerId: '22222222-2222-4222-8222-222222222222',
+    workerEpoch: 2,
+    runnerId: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+    expiresAt,
+    absoluteExpiresAt,
+  };
+  const patch: URL[] = [];
+  const writer = new SupabaseVintedImportWriter({
+    url: 'https://db.example.test',
+    publishableKey: 'public-token',
+    serviceRoleKey: 'server-token',
+    fetch: async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('marketplace_account_action_check'))
+        return Response.json({
+          active: true,
+          sessionId,
+          expiresAt,
+          absoluteExpiresAt,
+          target: {
+            accountId: '123',
+            externalId: '51',
+            entryId: null,
+            entryKind: 'conversation',
+            body: null,
+          },
+        });
+      if (url.pathname.endsWith('marketplace_apply_vinted_import'))
+        return Response.json({ ...counts, sale: 1 });
+      assert.equal(init?.method, 'PATCH');
+      assert.equal(new Headers(init.headers).get('Authorization'), 'Bearer server-token');
+      assert.deepEqual(JSON.parse(String(init.body)), { carrier_name: 'DHL' });
+      patch.push(url);
+      return new Response(null, { status: 204 });
+    },
+  });
+  await writer.write({ ...scope, userAccessToken: '', accountAction }, sessionId, {
+    ...snapshot,
+    entries: [
+      {
+        kind: 'sale',
+        externalId: '71',
+        sortAt: snapshot.observedAt,
+        body: { sellerId: '123', shipmentId: '987', shippingCarrierName: 'DHL' },
+      },
+    ],
+  });
+  assert.equal(patch.length, 1);
+  assert.equal(patch[0]?.pathname, '/rest/v1/marketplace_shipping_labels');
+  assert.deepEqual(Object.fromEntries(patch[0]!.searchParams), {
+    workspace_id: `eq.${scope.workspaceId}`,
+    connection_id: `eq.${scope.connectionId}`,
+    external_transaction_id: 'eq.71',
+    external_shipment_id: 'eq.987',
+    carrier_name: 'is.null',
+  });
+});
 
 test('imports a durable read only through the bound operation and fenced server RPC', async () => {
   const readScope = {
@@ -173,6 +240,7 @@ test('RPC-Ablehnung führt zu keinem nachfolgenden Teil-Schreibversuch', async (
   await assert.rejects(writer.write(scope, sessionId, snapshot));
   assert.equal(calls.length, 2);
 });
+
 test('fehlerhafte oder fehlende RPC-Zähler bestätigen keine Speicherung', async () => {
   for (const result of [
     { profile: 1 },
@@ -533,4 +601,129 @@ test('freshSellingTreeAccountId returns the confirmed account id only when the s
     });
     assert.equal(await writer.freshSellingTreeAccountId(scope, sessionId, now), expected);
   }
+});
+
+test('stores the wallet beside the account import and never inside its contract', async () => {
+  const wallet = {
+    availableCents: 1250,
+    pendingCents: 11500,
+    currency: 'EUR',
+    hasBankAccount: true,
+    observedAt: snapshot.observedAt,
+  };
+  for (const walletStatus of [204, 500]) {
+    const writes: { path: string; body: Record<string, unknown> }[] = [];
+    const writer = new SupabaseVintedImportWriter({
+      url: 'https://db.example.test',
+      publishableKey: 'public',
+      serviceRoleKey: 'server',
+      fetch: async (input, init) => {
+        const path = new URL(String(input)).pathname;
+        if (path.endsWith('marketplace_browser_session_check'))
+          return Response.json({
+            active: true,
+            id: sessionId,
+            workspaceId: scope.workspaceId,
+            connectionId: scope.connectionId,
+          });
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        writes.push({ path, body });
+        return path.endsWith('marketplace_save_vinted_wallet_balance')
+          ? new Response(null, { status: walletStatus })
+          : Response.json(counts);
+      },
+    });
+    // Ein Speicherfehler beim Geldbeutel nimmt den bestätigten Abgleich nicht zurück.
+    assert.deepEqual(await writer.write(scope, sessionId, { ...snapshot, wallet }), counts);
+    assert.equal(writes.length, 2);
+    assert.deepEqual(writes[0]?.body.p_snapshot, snapshot);
+    assert.equal(writes[1]?.path.endsWith('marketplace_save_vinted_wallet_balance'), true);
+    assert.deepEqual(writes[1]?.body, {
+      p_workspace_id: scope.workspaceId,
+      p_connection_id: scope.connectionId,
+      p_external_account_id: '123',
+      p_observed_at: snapshot.observedAt,
+      p_available_cents: 1250,
+      p_pending_cents: 11500,
+      p_currency: 'EUR',
+      p_has_bank_account: true,
+    });
+  }
+});
+
+test('erhält bei einem Teilabruf ausschließlich die Einstellungen des gebundenen Mitglieds', async () => {
+  const details = { city: 'Hannover', showCity: false };
+  const writer = new SupabaseVintedImportWriter({
+    url: 'https://db.example.test',
+    publishableKey: 'public-token',
+    serviceRoleKey: 'server-token',
+    fetch: async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('marketplace_browser_session_check'))
+        return Response.json({
+          active: true,
+          id: sessionId,
+          workspaceId: scope.workspaceId,
+          connectionId: scope.connectionId,
+        });
+      if (url.pathname.endsWith('marketplace_account_entries')) {
+        assert.equal(url.searchParams.get('external_id'), 'eq.123');
+        assert.equal(url.searchParams.get('workspace_id'), 'eq.' + scope.workspaceId);
+        assert.equal(url.searchParams.get('connection_id'), 'eq.' + scope.connectionId);
+        return Response.json([{ details }]);
+      }
+      assert.equal(url.pathname, '/rest/v1/rpc/marketplace_apply_vinted_import');
+      assert.deepEqual(JSON.parse(String(init?.body)).p_snapshot.entries[0].body, {
+        bio: 'Neu',
+        profileDetails: details,
+      });
+      return Response.json(counts);
+    },
+  });
+  assert.deepEqual(
+    await writer.write(scope, sessionId, {
+      ...snapshot,
+      entries: [
+        { kind: 'profile', externalId: '123', sortAt: snapshot.observedAt, body: { bio: 'Neu' } },
+      ],
+    }),
+    counts,
+  );
+});
+
+test('publication version reads retain the second page and keep attempted times for missing text', async () => {
+  const calls: string[] = [];
+  const attemptedAt = '2026-12-16T10:00:00Z';
+  const writer = new SupabaseVintedImportWriter({
+    url: 'https://db.example.test',
+    publishableKey: 'public',
+    serviceRoleKey: 'server',
+    fetch: async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('marketplace_browser_session_check'))
+        return Response.json({
+          active: true,
+          id: sessionId,
+          workspaceId: scope.workspaceId,
+          connectionId: scope.connectionId,
+        });
+      const offset = Number(JSON.parse(String(init?.body)).p_offset ?? 0);
+      calls.push(String(offset));
+      return Response.json(
+        offset === 0
+          ? Array.from({ length: 1000 }, (_, i) => ({ external_id: String(i + 1), body: {} }))
+          : [
+              {
+                external_id: '1001',
+                body: { descriptionAttemptedAt: attemptedAt, textState: 'unloaded' },
+              },
+            ],
+      );
+    },
+  });
+  const result = await writer.publicationVersions(scope, sessionId);
+  assert.deepEqual(calls, ['0', '1000']);
+  assert.equal(result.length, 1001);
+  assert.equal(result.at(-1)?.descriptionAttemptedAt, attemptedAt);
+  assert.equal(result.at(-1)?.descriptionReadAt, undefined);
 });

@@ -74,14 +74,27 @@ create table public.marketplace_listing_jobs (
   check ((scheduled_at is null and time_zone is null) or (scheduled_at is not null and isfinite(scheduled_at) and time_zone is not null)),
   check (state<>'confirmed' or (external_id is not null and provider_state is not null and verified_at is not null))
 );
+
+alter table public.marketplace_listing_jobs
+  add column claim_token uuid,
+  add column lease_expires_at timestamptz,
+  add column absolute_expires_at timestamptz,
+  add column claim_local_token_hash text check(claim_local_token_hash ~ '^[0-9a-f]{64}$'),
+  add column claim_local_grant_generation bigint,
+  add column started_at timestamptz,
+  add column finished_at timestamptz,
+  add column provider_result jsonb check(provider_result is null or (jsonb_typeof(provider_result)='object' and octet_length(provider_result::text)<=4096));
+
 comment on table public.marketplace_listing_jobs is 'Dauerhafte Inhalts- und Fotoaufnahme mit festem Konto und Ausführer; queued bestätigt ausschließlich die lokale Auftragsannahme.';
-comment on column public.marketplace_listing_jobs.stage is 'Schritt, an dem ein Cloud-Versuch vor dem Schreiben gescheitert ist (etwa values oder category_path); erscheint im Fehlerprotokoll der Administration.';
+comment on column public.marketplace_listing_jobs.stage is 'Fester Prüfschritt, an dem ein Cloud-Versuch abbrach, einschließlich Fotoupload, Relist-Löschung und Bestätigung.';
 comment on column public.marketplace_listing_jobs.relist_entry_id is 'Stabile Flipbase-Karte eines Relists; Anbieterkennungen wechseln erst mit belegter Veröffentlichung. Ältere Aufträge werden im normalen Ablauf gebunden.';
 create unique index marketplace_listing_jobs_one_unresolved on public.marketplace_listing_jobs(draft_id) where state in ('queued','paused','claimed','writing','outcome_unknown');
 create unique index marketplace_listing_jobs_one_relisting on public.marketplace_listing_jobs(connection_id,(snapshot->>'relistExternalId'))
   where snapshot ? 'relistExternalId' and state in ('queued','paused','claimed','writing','outcome_unknown','confirmed');
 create index marketplace_listing_jobs_workspace on public.marketplace_listing_jobs(workspace_id,created_at desc,id desc);
 create index marketplace_listing_jobs_connection on public.marketplace_listing_jobs(connection_id);
+create index marketplace_listing_jobs_confirmed_draft on public.marketplace_listing_jobs(draft_id) where state='confirmed';
+create index marketplace_listing_jobs_latest_publication on public.marketplace_listing_jobs(draft_id,id desc) where action='publish';
 create index marketplace_listing_jobs_relist_entry on public.marketplace_listing_jobs(relist_entry_id) where relist_entry_id is not null;
 create index marketplace_listing_jobs_permission on public.marketplace_listing_jobs(permission_id);
 create index marketplace_listing_jobs_user on public.marketplace_listing_jobs(requested_by);
@@ -254,13 +267,67 @@ $$;
 revoke all on function public.marketplace_bind_relisting_entry(public.marketplace_listing_jobs) from public,anon,authenticated;
 grant execute on function public.marketplace_bind_relisting_entry(public.marketplace_listing_jobs) to service_role;
 
+-- Ungeklärte frühere Kontoaktion auf demselben Vinted-Inserat, die eine wartende Veröffentlichung zurückhält.
+-- PL/pgSQL, weil Kontoaktionen und Warteschlangenreihenfolge erst in 570_marketplace_account_actions.sql entstehen.
+create or replace function public.marketplace_listing_job_blocker(p_job public.marketplace_listing_jobs)
+returns uuid language plpgsql stable security invoker set search_path='' as $$
+declare v_blocker uuid; v_external_id text:=coalesce(p_job.snapshot->>'relistExternalId',p_job.external_id);
+begin
+  if p_job.state<>'queued' or p_job.execution_mode<>'cloud' or v_external_id is null then return null; end if;
+  select action.public_id into v_blocker from public.marketplace_account_actions action
+    where action.workspace_id=p_job.workspace_id and action.connection_id=p_job.connection_id and action.is_write
+      and action.resource_key='listing:'||v_external_id and action.state='outcome_unknown' and action.queue_order<p_job.queue_order
+    order by action.queue_order limit 1;
+  return v_blocker;
+end;
+$$;
+revoke all on function public.marketplace_listing_job_blocker(public.marketplace_listing_jobs) from public,anon,authenticated;
+
 create or replace function public.marketplace_listing_job_document(p_job public.marketplace_listing_jobs)
 returns jsonb language sql stable security invoker set search_path='' as $$
   select jsonb_build_object('id',p_job.id::text,'workspaceId',p_job.workspace_id,'connectionId',p_job.connection_id,'draftId',p_job.draft_id::text,
     'draftRevision',p_job.draft_revision,'executionMode',p_job.execution_mode,'externalAccountId',p_job.external_account_id,'action',p_job.action,
     'state',p_job.state,'version',p_job.version,'scheduledAt',coalesce(p_job.relist_publish_at,p_job.scheduled_at),'timeZone',case when coalesce(p_job.relist_publish_at,p_job.scheduled_at) is not null then coalesce(p_job.time_zone,'Europe/Berlin') else null end,'latePolicy',p_job.late_policy,
-    'errorCode',p_job.error_code,'externalId',p_job.external_id,'providerState',p_job.provider_state,'verifiedAt',p_job.verified_at,'createdAt',p_job.created_at,'updatedAt',p_job.updated_at,'replacesJobId',p_job.replaces_job_id::text,
-    'relistEntryId',p_job.relist_entry_id,'relistDeletedAt',(select relist_deleted_at from public.marketplace_listing_drafts where id=p_job.draft_id),'relistDelaySeconds',p_job.relist_delay_seconds,'relistExternalId',p_job.snapshot->>'relistExternalId','itemTitle',p_job.snapshot->'content'->>'title');
+    'errorCode',p_job.error_code,'stage',p_job.stage,'externalId',p_job.external_id,'providerState',p_job.provider_state,'verifiedAt',p_job.verified_at,'createdAt',p_job.created_at,'updatedAt',p_job.updated_at,'replacesJobId',p_job.replaces_job_id::text,
+    'relistEntryId',p_job.relist_entry_id,'relistDeletedAt',(select relist_deleted_at from public.marketplace_listing_drafts where id=p_job.draft_id),'relistDelaySeconds',p_job.relist_delay_seconds,'relistExternalId',p_job.snapshot->>'relistExternalId','itemTitle',p_job.snapshot->'content'->>'title',
+    -- Vorschaubild für die Aktionsübersicht: bestätigtes oder bisheriges Vinted-Inserat, sonst erstes Entwurfsfoto.
+    'imageUrl',coalesce(
+      (select entry.body->>'imageUrl' from public.marketplace_account_entries entry where entry.workspace_id=p_job.workspace_id and entry.connection_id=p_job.connection_id
+        and entry.kind='publication' and entry.external_id=p_job.external_id),
+      (select entry.body->>'imageUrl' from public.marketplace_account_entries entry where entry.workspace_id=p_job.workspace_id and entry.connection_id=p_job.connection_id
+        and entry.kind='publication' and entry.external_id=p_job.snapshot->>'relistExternalId')),
+    'coverStoragePath',p_job.snapshot->'images'->0->>'storagePath',
+    'confirmationPending',case when p_job.state='outcome_unknown' and p_job.action='publish' and p_job.execution_mode='cloud'
+      and p_job.provider_result->>'externalAccountId'=p_job.external_account_id
+      and (not (p_job.snapshot ? 'relistExternalId') or (p_job.relist_imported_at is null and public.marketplace_relisting_job_is_latest(p_job)))
+      and ((p_job.external_id is not null and p_job.external_id is distinct from p_job.snapshot->>'relistExternalId'
+        and p_job.external_id=p_job.provider_result->>'externalId' and p_job.error_code in (
+          'provider_unconfirmed_save_navigation','provider_unconfirmed_saved_navigation','provider_unconfirmed_saved_form',
+          'provider_unconfirmed_active_navigation','provider_unconfirmed_active_filter','provider_unconfirmed_active_loading','provider_unconfirmed_active_evidence'))
+        or (p_job.external_id is null and p_job.error_code='provider_unconfirmed_save_response'
+          and p_job.provider_result ? 'uploadedPhotoFolders'))
+      then exists(select 1 from public.marketplace_connections account
+        where account.workspace_id=p_job.workspace_id and account.id=p_job.connection_id
+          and account.status='connected' and account.external_account_id=p_job.external_account_id
+          and (
+            exists(select 1 from public.marketplace_operations op
+              where op.workspace_id=account.workspace_id and op.connection_id=account.id and op.state in ('queued','running'))
+            -- Vinted kann ein gerade veröffentlichtes Inserat im ersten Abruf noch auslassen.
+            -- Bei aktivem Zeitplan den nächsten vollständigen Abgleich abwarten.
+            or exists(select 1 from public.marketplace_sync_schedules schedule
+              where schedule.workspace_id=account.workspace_id and schedule.connection_id=account.id
+                and schedule.enabled and schedule.paused_reason is null
+                and schedule.next_due_at <= p_job.finished_at + make_interval(mins=>schedule.interval_minutes+2)
+                and statement_timestamp() <= p_job.finished_at + make_interval(mins=>schedule.interval_minutes+2)
+                and not exists(select 1 from public.marketplace_operations op
+                  where op.workspace_id=account.workspace_id and op.connection_id=account.id
+                    and op.state='succeeded' and op.observed_at>p_job.finished_at
+                    and op.source_results->'publications'->>'status'='complete'
+                  limit 1 offset 1))
+          ))
+      else false end)
+    || (select jsonb_build_object('waitReason',case when blocker.id is not null then 'dependency_unresolved' end,'blockedByActionId',blocker.id)
+      from (select public.marketplace_listing_job_blocker(p_job) as id) blocker);
 $$;
 revoke all on function public.marketplace_listing_job_document(public.marketplace_listing_jobs) from public,anon,authenticated;
 
@@ -328,7 +395,10 @@ begin
     perform 1 from public.inventory_items where id=v_draft.inventory_item_id and workspace_id=v_draft.workspace_id and archived_at is null and status in ('ready','listed') for share;
     if not found or not exists(select 1 from public.inventory_item_sale_states where inventory_item_id=v_draft.inventory_item_id and workspace_id=v_draft.workspace_id and sale_state='no_active_sale') then raise exception 'Dieser Artikel kann momentan nicht angeboten werden.' using errcode='22023'; end if;
   end if;
-  if not public.marketplace_listing_photo_options_valid(v_draft.photo_options,v_draft.image_ids) then raise exception 'Die Bildbearbeitung passt nicht mehr zur Fotoauswahl.' using errcode='22023'; end if;
+  if not public.marketplace_listing_photo_options_valid(v_draft.photo_options,v_draft.image_ids)
+    or not public.marketplace_listing_photo_masks_accessible(v_draft.workspace_id,v_draft.photo_options) then
+    raise exception 'Die Bildbearbeitung passt nicht mehr zur Fotoauswahl.' using errcode='22023';
+  end if;
   if not public.marketplace_listing_content_valid(v_draft.content) or coalesce(length(btrim(v_draft.content->>'title')),0)=0 or coalesce(length(btrim(v_draft.content->>'description')),0)=0
     or coalesce(v_draft.content->>'currency','')<>'EUR' or coalesce((v_draft.content->>'priceCents')::bigint,0)<=0 or coalesce((v_draft.content->>'categoryId')::bigint,0)<=0
     or coalesce((v_draft.content->>'conditionId')::bigint,0)<=0 or coalesce((v_draft.content->>'packageSizeId')::bigint,0)<=0 or cardinality(v_draft.image_ids) not between 1 and 20 then raise exception 'Bitte Angaben und Fotos vor der Anbieteraktion vervollständigen.' using errcode='22023'; end if;
@@ -339,9 +409,17 @@ begin
   insert into public.marketplace_listing_jobs(workspace_id,connection_id,draft_id,permission_id,requested_by,request_id,request_hash,draft_revision,authorization_version,
     external_account_id,execution_mode,action,snapshot,scheduled_at,time_zone,late_policy,replaces_job_id,relist_delay_seconds,relist_publish_at,relist_entry_id)
     values(v_draft.workspace_id,v_draft.connection_id,v_draft.id,v_permission.id,(select auth.uid()),p_request_id,v_hash,v_draft.revision,v_permission.authorization_version,
-      v_permission.external_account_id,v_permission.execution_mode,p_action,jsonb_build_object('content',v_draft.content-'aiPhoto','images',v_images,'aiPhoto',p_ai_photo,'bump',false,
+      v_permission.external_account_id,v_permission.execution_mode,p_action,jsonb_build_object('content',v_draft.content-array['aiPhoto','favoriteDiscountPercent'],'images',v_images,'aiPhoto',p_ai_photo,'bump',false,
       'connectionId',v_draft.connection_id,'inventoryItemId',v_draft.inventory_item_id,'photoOptions',v_draft.photo_options)
-      || case when v_draft.relist_external_id is null then '{}'::jsonb else jsonb_build_object('relistExternalId',v_draft.relist_external_id) end,
+      || case when v_draft.relist_external_id is null then '{}'::jsonb else jsonb_build_object('relistExternalId',v_draft.relist_external_id) end
+      || case when v_draft.content ? 'favoriteDiscountPercent' then jsonb_build_object('favoriteDiscountPercent',v_draft.content->'favoriteDiscountPercent')
+        when v_draft.relist_external_id is not null then coalesce((
+          select jsonb_build_object('favoriteDiscountPercent',d.discount_percent)
+          from public.marketplace_listing_favorite_discounts d
+          where d.workspace_id=v_draft.workspace_id and d.connection_id=v_draft.connection_id
+            and d.external_account_id=v_permission.external_account_id and d.item_id=v_draft.relist_external_id
+        ),'{}'::jsonb)
+        else '{}'::jsonb end,
       p_scheduled_at,p_time_zone,p_late_policy,p_replaces_job_id,p_relist_delay_seconds,case when v_draft.relist_deleted_at is not null then coalesce(p_scheduled_at,clock_timestamp()+make_interval(secs=>p_relist_delay_seconds)) else null end,v_relist_entry_id) returning * into v_job;
   if v_draft.relist_external_id is not null then perform public.marketplace_remember_listing_photo_source(v_job,v_draft.relist_external_id); end if;
   return public.marketplace_listing_job_document(v_job);
@@ -489,7 +567,8 @@ create or replace function public.marketplace_listing_job_draft_document(p_job p
 returns jsonb language sql stable security invoker set search_path='' as $$
   select jsonb_build_object('id',p_job.draft_id::text,'workspaceId',p_job.workspace_id,'connectionId',p_job.connection_id,'revision',p_job.draft_revision,
     'relistExternalId',p_job.snapshot->>'relistExternalId','inventoryItemId',p_job.snapshot->'inventoryItemId',
-    'content',(p_job.snapshot->'content')||jsonb_build_object('aiPhoto',p_job.snapshot->'aiPhoto'),
+    'content',(p_job.snapshot->'content')||jsonb_build_object('aiPhoto',p_job.snapshot->'aiPhoto')
+      || case when p_job.snapshot ? 'favoriteDiscountPercent' then jsonb_build_object('favoriteDiscountPercent',p_job.snapshot->'favoriteDiscountPercent') else '{}'::jsonb end,
     'images',p_job.snapshot->'images','photoOptions',p_job.snapshot->'photoOptions','createdAt',p_job.created_at,'updatedAt',p_job.created_at);
 $$;
 revoke all on function public.marketplace_listing_job_draft_document(public.marketplace_listing_jobs) from public,anon,authenticated;
@@ -498,14 +577,24 @@ revoke all on function public.marketplace_listing_job_draft_document(public.mark
 create or replace function public.marketplace_request_relisting_import(p_job public.marketplace_listing_jobs)
 returns void language plpgsql volatile security invoker set search_path='' as $$
 begin
-  if p_job.state not in ('confirmed','outcome_unknown') or p_job.external_id is null
+  if p_job.state not in ('confirmed','outcome_unknown') or (p_job.external_id is null and not coalesce(p_job.provider_result ? 'uploadedPhotoFolders',false))
+    or (p_job.provider_result ? 'uploadedPhotoFolders' and p_job.error_code is distinct from 'provider_unconfirmed_save_response')
     or (p_job.state='outcome_unknown' and (p_job.provider_result->>'externalId' is distinct from p_job.external_id
       or p_job.provider_result->>'externalAccountId' is distinct from p_job.external_account_id))
-    or p_job.action<>'publish' or p_job.execution_mode<>'cloud' or not (p_job.snapshot ? 'relistExternalId')
-    or not public.marketplace_relisting_job_is_latest(p_job)
-    or p_job.relist_imported_at is not null or not public.marketplace_workspace_authorization_valid(p_job.workspace_id,p_job.requested_by)
+    or p_job.action<>'publish' or p_job.execution_mode<>'cloud'
+    or (not (p_job.snapshot ? 'relistExternalId') and p_job.state='outcome_unknown' and not coalesce(p_job.provider_result ? 'uploadedPhotoFolders',false) and coalesce(p_job.error_code,'') not in (
+      'provider_unconfirmed_save_navigation','provider_unconfirmed_saved_navigation','provider_unconfirmed_saved_form',
+      'provider_unconfirmed_active_navigation','provider_unconfirmed_active_filter','provider_unconfirmed_active_loading','provider_unconfirmed_active_evidence'))
+    or ((p_job.snapshot ? 'relistExternalId') and (not public.marketplace_relisting_job_is_latest(p_job) or p_job.relist_imported_at is not null))
+    or not public.marketplace_workspace_authorization_valid(p_job.workspace_id,p_job.requested_by)
     or not exists(select 1 from public.marketplace_connections where id=p_job.connection_id and workspace_id=p_job.workspace_id
       and external_account_id=p_job.external_account_id and execution_mode='cloud' and status='connected') then return; end if;
+  if p_job.state='confirmed' and not (p_job.snapshot ? 'relistExternalId')
+    and exists(select 1 from public.marketplace_account_entries entry
+      where entry.workspace_id=p_job.workspace_id and entry.connection_id=p_job.connection_id
+        and entry.kind='publication' and entry.external_id=p_job.external_id
+        and entry.observed_at>=p_job.started_at
+        and entry.body->>'publicationState' in ('active','reserved','hidden','processing','ended')) then return; end if;
   if exists(select 1 from public.marketplace_operations where workspace_id=p_job.workspace_id and connection_id=p_job.connection_id
     and created_at>=p_job.finished_at and (state in ('queued','running') or finished_at>clock_timestamp()-interval '1 minute')) then return; end if;
   insert into public.marketplace_operations(workspace_id,connection_id,requested_by,authorization_kind,authorization_version,created_at)
@@ -515,6 +604,39 @@ end;
 $$;
 revoke all on function public.marketplace_request_relisting_import(public.marketplace_listing_jobs) from public,anon,authenticated;
 grant execute on function public.marketplace_request_relisting_import(public.marketplace_listing_jobs) to service_role;
+
+-- Falls der vorhandene Kontoabruf schon vor der Veröffentlichung lief, folgt nach
+-- seinem Abschluss ein Leseauftrag für inzwischen bestätigte, noch fehlende Artikel.
+create or replace function public.marketplace_import_new_publication_after_sync()
+returns trigger language plpgsql volatile security invoker set search_path='' as $$
+declare v_job public.marketplace_listing_jobs;
+begin
+  if new.state='failed' and (
+    coalesce(new.error_code,'') not in ('publications','conversations','messages','sales','persist','transaction','parse','interrupted')
+    or exists(select 1 from jsonb_each(coalesce(new.source_results,'{}')) source
+      where source.value->>'failure' in ('unauthorized','forbidden','rate_limited','challenge'))
+  ) then return new; end if;
+  for v_job in select job.* from public.marketplace_listing_jobs job
+    where job.workspace_id=new.workspace_id and job.connection_id=new.connection_id
+      and job.action='publish' and job.execution_mode='cloud' and job.finished_at>coalesce(new.started_at,new.created_at)
+      and ((job.state='confirmed' and job.external_id is not null and not (job.snapshot ? 'relistExternalId'))
+        or (job.state='outcome_unknown' and job.error_code='provider_unconfirmed_save_response' and job.provider_result ? 'uploadedPhotoFolders'))
+    order by job.finished_at desc
+  loop
+    perform public.marketplace_request_relisting_import(v_job);
+    if exists(select 1 from public.marketplace_operations operation
+      where operation.workspace_id=v_job.workspace_id and operation.connection_id=v_job.connection_id
+        and operation.state in ('queued','running')) then exit; end if;
+  end loop;
+  return new;
+end;
+$$;
+revoke all on function public.marketplace_import_new_publication_after_sync() from public,anon,authenticated;
+grant execute on function public.marketplace_import_new_publication_after_sync() to service_role;
+create trigger marketplace_import_new_publication_after_sync
+  after update of state on public.marketplace_operations
+  for each row when (old.state='running' and new.state in ('succeeded','failed'))
+  execute function public.marketplace_import_new_publication_after_sync();
 
 create or replace function public.marketplace_read_relisting_plans(p_workspace_id uuid,p_connection_id uuid)
 returns jsonb language plpgsql volatile security definer set search_path='' as $$
@@ -551,3 +673,30 @@ end;
 $$;
 revoke all on function public.marketplace_read_relisting_plans(uuid,uuid) from public,anon;
 grant execute on function public.marketplace_read_relisting_plans(uuid,uuid) to authenticated;
+
+-- Der angenommene Entwurfsrabatt gehört ab bestätigter Veröffentlichung zur Anbieterkennung.
+create or replace function public.marketplace_remember_listing_favorite_discount()
+returns trigger language plpgsql volatile security invoker set search_path='' as $$
+begin
+  if tg_op='UPDATE' and old.state='confirmed' then return new; end if;
+  if not exists (
+    select 1 from public.marketplace_connections c
+    where c.workspace_id=new.workspace_id and c.id=new.connection_id
+      and c.marketplace='vinted' and c.external_account_id=new.external_account_id
+  ) then return new; end if;
+
+  insert into public.marketplace_listing_favorite_discounts(workspace_id,connection_id,external_account_id,item_id,discount_percent)
+  values(new.workspace_id,new.connection_id,new.external_account_id,new.external_id,(new.snapshot->>'favoriteDiscountPercent')::numeric)
+  on conflict(workspace_id,connection_id,external_account_id,item_id) do nothing;
+  return new;
+end;
+$$;
+revoke all on function public.marketplace_remember_listing_favorite_discount() from public,anon,authenticated;
+grant execute on function public.marketplace_remember_listing_favorite_discount() to service_role;
+
+create trigger marketplace_remember_listing_favorite_discount
+after insert or update of state on public.marketplace_listing_jobs
+for each row when (
+  new.state='confirmed' and new.action='publish' and new.external_id is not null
+  and jsonb_typeof(new.snapshot->'favoriteDiscountPercent')='number'
+) execute function public.marketplace_remember_listing_favorite_discount();

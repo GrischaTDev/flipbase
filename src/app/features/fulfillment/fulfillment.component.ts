@@ -31,6 +31,7 @@ import {
   LucideBoxes as Boxes,
 } from '@lucide/angular';
 import { FulfillmentService } from '../../core/services/fulfillment.service';
+import { CardComponent } from '../../shared/components/card/card.component';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
 import { TextFieldComponent } from '../../shared/components/text-field/text-field.component';
@@ -50,10 +51,13 @@ import { SyncStatusService } from '../../core/services/sync-status.service';
 import { ToastService } from '../../shared/components/toast/toast.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 
+import { SegmentedChoiceComponent } from '../../shared/components/segmented-choice/segmented-choice.component';
 @Component({
   selector: 'app-fulfillment',
   imports: [
+    SegmentedChoiceComponent,
     ButtonComponent,
+    CardComponent,
     ModalShellComponent,
     TextFieldComponent,
     ReactiveFormsModule,
@@ -93,6 +97,32 @@ export class FulfillmentComponent {
   readonly packageIcon = Package;
   readonly truckIcon = Truck;
   readonly checkIcon = CheckCircle2;
+  protected readonly shippingMetrics = computed(
+    () =>
+      [
+        {
+          status: 'ready_to_pack',
+          label: 'Zu verpacken & versenden',
+          icon: this.packageIcon,
+          value: this.fulfillmentService.readyToPackCount(),
+          description: 'Paketmarke erstellen oder drucken',
+        },
+        {
+          status: 'shipped',
+          label: 'Unterwegs (In Transit)',
+          icon: this.truckIcon,
+          value: this.fulfillmentService.shippedCount(),
+          description: 'Mit Sendungsverfolgung aktiv',
+        },
+        {
+          status: 'delivered',
+          label: 'Erfolgreich zugestellt',
+          icon: this.checkIcon,
+          value: this.fulfillmentService.deliveredCount(),
+          description: 'Abgeschlossene Verkäufe',
+        },
+      ] as const,
+  );
   readonly printIcon = Printer;
   readonly fileIcon = FileText;
   readonly linkIcon = ExternalLink;
@@ -331,10 +361,6 @@ export class FulfillmentComponent {
   }
 
   printDocument(): void {
-    window.print();
-  }
-
-  printCurrentDocument(): void {
     window.print();
   }
 

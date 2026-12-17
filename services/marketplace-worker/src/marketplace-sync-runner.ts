@@ -35,6 +35,7 @@ interface SyncBroker {
 
 interface ImportWriter {
   favoriteSettingsActive?(scope: BrowserSessionScope, sessionId: string): Promise<boolean>;
+  favoriteNotificationReadEnabled?(scope: BrowserSessionScope, sessionId: string): Promise<boolean>;
   freshSellingTreeAccountId?(scope: BrowserSessionScope, sessionId: string): Promise<string | null>;
   publicationVersions?(
     scope: BrowserSessionScope,
@@ -126,8 +127,20 @@ export class MarketplaceSyncRunner {
     let sessionClosed = false;
     let currentStage: MarketplaceSyncStage = 'browser';
     let stageStartedAt = Date.now();
-    const moveTo = async (nextStage: MarketplaceSyncStage): Promise<void> => {
-      await this.operations.stage(scope, id, runnerId, nextStage);
+    let lastProgressWriteAt = 0;
+    const moveTo = async (
+      nextStage: MarketplaceSyncStage,
+      progress?: { current: number; total: number | null },
+    ): Promise<void> => {
+      if (nextStage === currentStage && progress) {
+        const now = Date.now();
+        if (now - lastProgressWriteAt < 1500 && progress.current !== progress.total) return;
+        lastProgressWriteAt = now;
+        await this.operations.stage(scope, id, runnerId, nextStage, progress);
+        return;
+      }
+      lastProgressWriteAt = Date.now();
+      await this.operations.stage(scope, id, runnerId, nextStage, progress ?? null);
       this.events.record({
         operationId: id,
         stage: currentStage,
@@ -146,16 +159,20 @@ export class MarketplaceSyncRunner {
         (await this.imports.conversationVersions?.(scope, currentSessionId)) ?? [];
       const previousPublications =
         (await this.imports.publicationVersions?.(scope, currentSessionId)) ?? [];
+      // Ein ausdrücklich angestoßener Abgleich soll auch einen veralteten Verkaufsbaum erneuern.
       const cachedSellingTreeAccountId =
-        (await this.imports.freshSellingTreeAccountId?.(scope, currentSessionId)) ?? undefined;
+        scope.syncRead?.authorizationKind === 'manual_read'
+          ? undefined
+          : ((await this.imports.freshSellingTreeAccountId?.(scope, currentSessionId)) ??
+            undefined);
       const snapshot = await this.broker.run(scope, currentSessionId, async (browser) => {
         if (!browser.importAccount) throw new Error('Vinted-Import fehlt');
         try {
           return await browser.importAccount(
             () => this.broker.run(scope, currentSessionId, async () => undefined),
-            async (stage) => {
+            async (stage, progress) => {
               failedStage = stage;
-              await moveTo(stage);
+              await moveTo(stage, progress);
             },
             previousConversations,
             undefined,
@@ -169,20 +186,29 @@ export class MarketplaceSyncRunner {
               error.cause instanceof MarketplaceBrowserSessionEndedError
                 ? 'access'
                 : this.importErrorCode(error.stage);
-            if (error.cause instanceof VintedImportRequestError) {
-              requestFailure = error.cause.reason;
-              retryAfter = error.cause.retryAfter;
-              browserReadFailures = error.cause.browserReadFailure
-                ? [error.cause.browserReadFailure]
-                : undefined;
-              if (requestFailure === 'unauthorized') failedStage = 'identity';
-            }
+          }
+          // Die Nachprüfung ungelesener Gespräche kann den Abruffehler direkt liefern.
+          const request = error instanceof VintedImportReadError ? error.cause : error;
+          if (request instanceof VintedImportRequestError) {
+            requestFailure = request.reason;
+            retryAfter = request.retryAfter;
+            browserReadFailures = request.browserReadFailure
+              ? [request.browserReadFailure]
+              : undefined;
+            if (requestFailure === 'unauthorized') failedStage = 'identity';
           }
           return null;
         }
       });
       if (!snapshot) throw new Error('Vinted-Datenabruf fehlgeschlagen');
-      if (await this.imports.favoriteSettingsActive?.(scope, currentSessionId)) {
+      const favoriteAutomationActive =
+        !snapshot.accountBan?.banned &&
+        (await this.imports.favoriteSettingsActive?.(scope, currentSessionId));
+      const favoriteNotificationReadEnabled =
+        !snapshot.accountBan?.banned &&
+        !favoriteAutomationActive &&
+        (await this.imports.favoriteNotificationReadEnabled?.(scope, currentSessionId));
+      if (favoriteAutomationActive || favoriteNotificationReadEnabled) {
         const favoriteRead = await this.broker.run(scope, currentSessionId, async (browser) => {
           try {
             if (!browser.readFavoriteEvents) throw new VintedImportRequestError('invalid_response');
@@ -201,10 +227,13 @@ export class MarketplaceSyncRunner {
             };
           }
         });
-        if (favoriteRead.failure) favoriteReadFailure = favoriteRead.failure;
-        else snapshot.favoriteEvents = favoriteRead.events;
+        if (favoriteRead.failure) {
+          if (favoriteAutomationActive) favoriteReadFailure = favoriteRead.failure;
+        } else if (favoriteAutomationActive) snapshot.favoriteEvents = favoriteRead.events;
+        else snapshot.nativeFavoriteEvents = favoriteRead.events;
       }
-      await this.refreshListingCatalog(scope, currentSessionId, snapshot.identity.id);
+      if (!snapshot.accountBan?.banned)
+        await this.refreshListingCatalog(scope, currentSessionId, snapshot.identity.id);
       failedStage = 'access';
       await this.broker.run(scope, currentSessionId, async () => undefined);
       failedStage = 'persist';
@@ -259,6 +288,7 @@ export class MarketplaceSyncRunner {
         elapsedMs: Date.now() - stageStartedAt,
         sourceRequestCount: snapshot.sourceRequestCount,
         browserReadFailures: snapshot.browserReadFailures,
+        sourceReadFailures: snapshot.sourceReadFailures,
       });
     } catch (error) {
       if (error instanceof CloudBrowserStoppedUncleanlyError) {

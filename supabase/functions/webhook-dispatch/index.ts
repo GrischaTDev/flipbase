@@ -37,7 +37,7 @@ Deno.serve(async (request) => {
     if (body.length > 12_000) throw new Error('Anfrage zu groß');
     const result = await handleWebhook(JSON.parse(body), {
       authorize: async (workspaceId) => {
-        const { data, error } = await user.rpc('can_access_workspace', { ws_id: workspaceId });
+        const { data, error } = await user.rpc('can_administer_workspace', { ws_id: workspaceId });
         return !error && data === true;
       },
       administer: async (workspaceId) => {

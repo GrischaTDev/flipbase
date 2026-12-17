@@ -15,11 +15,24 @@ import type {
 // Vinteds neue Bearbeitungsseite verwendet main ohne ID; verschachteltes altes #content bleibt eindeutig.
 export const vintedListingFormSelector = ':is(#content, main:not(:has(#content)))';
 
+export type VintedListingMeasurementFields = Partial<
+  Record<
+    'shoulder_width' | 'height',
+    {
+      selector: string;
+      value: string;
+      valid: boolean;
+      required: boolean;
+    }
+  >
+>;
+
 interface ListingRuntime {
+  collectMeasurementFields(mode: 'measurements'): VintedListingMeasurementFields;
   collectFormControl(field: VintedListingControlField): VintedListingFormControl;
   collectPhotoState(): VintedListingPhotoState;
   collectFormValues(
-    options?: { allowMissingAiPhoto?: boolean } | void,
+    options?: { allowMissingAiPhoto?: boolean; allowMissingBump?: boolean } | void,
   ): VintedListingFormValues | null;
   formMatches(
     content: VintedListingContent,
@@ -28,6 +41,8 @@ interface ListingRuntime {
     values: VintedListingFormValues | null,
     aiPhoto: boolean,
   ): boolean;
+  formMismatch(...args: Parameters<ListingRuntime['formMatches']>): string | null;
+  photoAssetKey(url: string): string | null;
   photosMatch(
     uploaded: readonly { sourceImageId: string; previewUrl: string }[],
     saved: VintedListingPhotoState,
@@ -54,6 +69,7 @@ interface ListingRuntime {
   collectChoices(field: VintedListingChoiceField): unknown;
   collectFormMetadata(): Omit<VintedListingCategoryFields, 'categoryId' | 'fields'> & {
     presentFields: readonly VintedListingChoiceField[];
+    requiredSelections?: readonly VintedListingChoiceField[];
   };
   isResult(
     input: unknown,
@@ -95,11 +111,14 @@ export const parseVintedListingEditContent = runtime.parseEditContent;
 export const collectVintedListingPhotoState = runtime.collectPhotoState;
 export const collectVintedListingFormValues = runtime.collectFormValues;
 export const vintedListingFormMatches = runtime.formMatches;
+export const vintedListingFormMismatch = runtime.formMismatch;
+export const vintedListingPhotoAssetKey = runtime.photoAssetKey;
 export const vintedListingPhotosMatch = runtime.photosMatch;
 export const parseVintedListingSnapshot = runtime.parseSnapshot;
 export const hasVintedActiveListingEvidence = runtime.hasActiveListingEvidence;
 export const collectVintedListingChoices = runtime.collectChoices;
 export const collectVintedListingFormMetadata = runtime.collectFormMetadata;
 export const collectVintedListingFormControl = runtime.collectFormControl;
+export const collectVintedListingMeasurements = runtime.collectMeasurementFields;
 export const isVintedListingResult = runtime.isResult;
 export const validateVintedListingSubmission = runtime.validateSubmission;

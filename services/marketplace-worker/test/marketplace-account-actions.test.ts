@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import {
-  MarketplaceAccountActionRunner,
-  validateAccountActionPayload,
-} from '../src/marketplace-account-action-runner.ts';
+import { MarketplaceAccountActionRunner } from '../src/marketplace-account-action-runner.ts';
+import { validateAccountActionPayload } from '../src/marketplace-account-action-payload.ts';
 import {
   parseAccountActionClaim,
   SupabaseMarketplaceAccountActionStore,
@@ -15,6 +13,7 @@ import { BrowserSessionCommands } from '../src/browser-session-commands.ts';
 import { isolatedBrowserActions, validateBrowserResult } from '../src/isolated-browser-actions.ts';
 import { parseVintedProfileSaveResult } from '../src/vinted-profile-contracts.ts';
 import { MarketplaceBrowserSessionEndedError } from '../src/marketplace-browser-session-broker.ts';
+import { BrowserActionFailedError } from '../src/vinted-listing-read-error.ts';
 import { listingCurrentContentFixture } from './fixtures/vinted-listing-current-content.ts';
 import type { VintedAccountImport, VintedImportEntry } from '../src/vinted-account-import.ts';
 
@@ -176,6 +175,27 @@ test('invalid saved payload cannot launch a browser or be retried', async () => 
     false,
   );
 });
+test('nimmt gekürzte Altbeschreibungen mit ihrem vollständigen Vergleichstext an', () => {
+  const fields = { title: 'Artikel', description: 'Kurz', price: '12' };
+  const initialFields = { ...fields, description: 'x'.repeat(2400) };
+  const intent = {
+    base: null,
+    fields,
+    initialFields,
+    extras: null,
+    photos: null,
+    categoryEdit: null,
+  };
+  assert.doesNotThrow(() =>
+    validateAccountActionPayload('listing_edit_intent', { entryId, intent }),
+  );
+  assert.throws(() =>
+    validateAccountActionPayload('listing_edit_intent', {
+      entryId,
+      intent: { ...intent, fields: initialFields },
+    }),
+  );
+});
 test('action claim is bound to worker, runner, session and server target', () => {
   const { claim } = fixture();
   assert.equal(claim.scope.userAccessToken, '');
@@ -278,9 +298,10 @@ test('isolated browser waits for durable before-write acknowledgement and never 
   assert.equal(writes, 1);
 });
 
-test('compound edits accept a full category schema above 16 KiB and reject oversized bodies before admission', async () => {
+test('admits the listing editor payload for removing one photo and rejects oversized bodies', async () => {
   const { store } = fixture();
   const snapshot = listingCurrentContentFixture();
+  const { aiPhoto: _schemaAiPhoto, ...schema } = snapshot.schema;
   const sizes = snapshot.schema.fields.find((field) => field.field === 'size')!;
   sizes.choices = Array.from({ length: 300 }, (_, index) => ({
     id: 1000 + index,
@@ -293,6 +314,8 @@ test('compound edits accept a full category schema above 16 KiB and reject overs
     title: 'Meine Schuhe',
     description: 'Sehr gut erhalten.',
     price: '20.50',
+    categoryId: String(snapshot.content.categoryId),
+    accessory_department: '',
     brand: '254956',
     size: '607',
     condition: '2',
@@ -300,30 +323,49 @@ test('compound edits accept a full category schema above 16 KiB and reject overs
     color: 'Blau · Gelb',
     material: 'Acryl',
   };
-  const body = JSON.stringify({
+  const photos = { base: snapshot.photoUrls, desired: snapshot.photoUrls.slice(1) };
+  const base = {
+    content: snapshot.content,
+    schema,
+    photoUrls: snapshot.photoUrls,
+  };
+  const categoryId = 5;
+  const categoryContent = { ...snapshot.content, categoryId, categoryLabel: 'Herren' };
+  const categoryEdit = {
+    ...base,
+    content: { ...categoryContent, aiPhoto: false },
+    schema: { ...snapshot.schema, categoryId },
+  };
+  const request = {
     workspaceId,
     connectionId,
     requestId: entryId,
     entryId,
     intent: {
-      base: snapshot,
+      base,
       fields,
       initialFields: fields,
-      categoryEdit: snapshot,
+      categoryEdit: null,
       extras: null,
-      photos: null,
+      photos,
     },
-  });
+  };
+  const body = JSON.stringify(request);
   assert.ok(Buffer.byteLength(body) > 16 * 1024);
-  let admissions = 0;
-  store.enqueue = async (_scope, id, kind) => {
-    admissions++;
+  const admissions: unknown[] = [];
+  const wakeAfterAdmissions: number[] = [];
+  store.enqueue = async (_scope, id, kind, payload) => {
     assert.equal(kind, 'listing_edit_intent');
+    admissions.push(payload);
     return { action: { id, state: 'queued', version: 1 } };
   };
   const server = new MarketplaceBrowserHttpApi({
     users: { userId: async () => userId },
     accountActions: store,
+    wakeListingEdits: async () => {
+      wakeAfterAdmissions.push(admissions.length);
+      throw new Error('Der nächste geplante Abruf übernimmt');
+    },
     broker: {
       open: async () => {
         throw new Error('Keine Browserarbeit bei der Annahme');
@@ -339,8 +381,43 @@ test('compound edits accept a full category schema above 16 KiB and reject overs
   assert.ok(address && typeof address !== 'string');
   const url = `http://127.0.0.1:${address.port}/marketplace-browser/listings/edit/intent`;
   const headers = { Authorization: 'Bearer fixture', 'Content-Type': 'application/json' };
+  const sendIntent = (intent: unknown) =>
+    fetch(url, { method: 'POST', headers, body: JSON.stringify({ ...request, intent }) });
+  const categoryChange = {
+    ...request.intent,
+    base: {
+      ...base,
+      schema: { ...base.schema, aiPhoto: true },
+      content: {
+        ...base.content,
+        aiPhoto: true,
+        attributes: { ...base.content.attributes, flipbaseListingForm: '1' },
+      },
+    },
+    categoryEdit,
+    fields: { ...fields, categoryId: String(categoryId) },
+  };
   try {
     assert.equal((await fetch(url, { method: 'POST', headers, body })).status, 202);
+    assert.equal((await sendIntent(categoryChange)).status, 202);
+    for (const content of [
+      { ...categoryEdit.content, aiPhoto: 'false' },
+      { ...categoryEdit.content, unexpected: true },
+    ])
+      assert.equal(
+        (await sendIntent({ ...categoryChange, categoryEdit: { ...categoryEdit, content } }))
+          .status,
+        400,
+      );
+    assert.equal(
+      (
+        await sendIntent({
+          ...categoryChange,
+          base: { ...base, schema: { ...base.schema, aiPhoto: 'false' } },
+        })
+      ).status,
+      400,
+    );
     assert.equal(
       (
         await fetch(url, {
@@ -351,7 +428,22 @@ test('compound edits accept a full category schema above 16 KiB and reject overs
       ).status,
       413,
     );
-    assert.equal(admissions, 1);
+    assert.deepEqual(wakeAfterAdmissions, [1, 2]);
+    assert.deepEqual(admissions, [
+      { entryId, intent: request.intent },
+      {
+        entryId,
+        intent: {
+          ...categoryChange,
+          base,
+          categoryEdit: {
+            ...categoryEdit,
+            content: categoryContent,
+            schema: { ...schema, categoryId },
+          },
+        },
+      },
+    ]);
   } finally {
     await new Promise<void>((resolve, reject) =>
       server.close((error) => (error ? reject(error) : resolve())),
@@ -476,9 +568,105 @@ test('unknown deletion is reconciled by read only evidence without another delet
   );
 });
 
+for (const { status, photoOnly } of [
+  { status: 'confirmed', photoOnly: true },
+  { status: 'unconfirmed', photoOnly: true },
+  { status: 'confirmed', photoOnly: false },
+] as const)
+  test(`photo removal updates the listing cache only after Vinted confirmation: ${status}, photoOnly=${photoOnly}`, async () => {
+    const current = { ...listingCurrentContentFixture(), externalId: '456' };
+    const base = { ...current, content: { ...current.content, aiPhoto: false } };
+    const photos = { base: base.photoUrls, desired: base.photoUrls.slice(1) };
+    const fields = {
+      title: base.content.title,
+      description: base.content.description,
+      price: '20,50',
+      categoryId: String(base.content.categoryId),
+      brand: '254956',
+      size: '607',
+      condition: '2',
+      package: '2',
+      color: 'Blau · Gelb',
+      material: 'Acryl',
+    };
+    const { claim, store, calls } = fixture('listing_edit_intent', {
+      entryId,
+      intent: {
+        base,
+        fields: photoOnly ? fields : { ...fields, title: 'Neuer Titel' },
+        initialFields: fields,
+        categoryEdit: null,
+        extras: null,
+        photos,
+      },
+    });
+    const persisted: Record<string, unknown>[] = [];
+    const runner = new MarketplaceAccountActionRunner({
+      url: 'https://db.example',
+      serviceRoleKey: 'server',
+      publishableKey: 'public',
+      store,
+      fetch: async (_input, init) => {
+        persisted.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return Response.json(true);
+      },
+      broker: {
+        open: async () => sessionId,
+        run: async (_scope, _id, operation) =>
+          operation({
+            version: () => '',
+            readListingContent: async () => {
+              assert.equal(photoOnly, false);
+              return current;
+            },
+            updateListingPhotos: async (_account, _item, base, arrangement, authorize) => {
+              assert.equal(photoOnly, true);
+              assert.equal(Object.hasOwn(base, 'aiPhoto'), false);
+              assert.deepEqual(arrangement, photos);
+              await beforeVintedWrite(authorize);
+              return status === 'confirmed'
+                ? { status, content: { ...current.content, title: 'Bei Vinted geändert' } }
+                : { status };
+            },
+            updateListingContent: async (
+              _account,
+              _item,
+              _base,
+              desired,
+              authorize,
+              arrangement,
+            ) => {
+              assert.equal(photoOnly, false);
+              assert.equal(Object.hasOwn(desired, 'aiPhoto'), false);
+              assert.equal(desired.title, 'Neuer Titel');
+              assert.deepEqual(arrangement, photos);
+              await beforeVintedWrite(authorize);
+              return status;
+            },
+          }),
+        close: async () => undefined,
+        discardUnstartedAction: async () => undefined,
+      },
+    });
+    await runner.run(claim);
+    assert.equal(
+      calls.at(-1)?.body.p_state,
+      status === 'confirmed' ? 'succeeded' : 'outcome_unknown',
+    );
+    assert.equal(persisted.length, status === 'confirmed' ? 1 : 0);
+    if (status === 'confirmed') {
+      assert.deepEqual(persisted[0]?.p_photo_urls, photos.desired);
+      assert.equal(
+        (persisted[0]?.p_content as { title: string }).title,
+        photoOnly ? 'Bei Vinted geändert' : 'Neuer Titel',
+      );
+    }
+  });
+
 for (const kind of [
   'price_save',
   'listing_content_save',
+  'listing_edit_intent',
   'profile_edit_save',
   'profile_details_save',
 ])
@@ -492,6 +680,22 @@ for (const kind of [
       body: null,
     };
     const current = { ...listingCurrentContentFixture(), externalId: '456' };
+    const photos = { base: current.photoUrls, desired: current.photoUrls.slice(1) };
+    const confirmedPhotoUrls = photos.desired.map(
+      (url) => url.replace('/t/', '/tc/').replace('/800x600/', '/f800/') + '?s=' + 'b'.repeat(40),
+    );
+    const photoEdit = kind === 'listing_content_save' || kind === 'listing_edit_intent';
+    const fields = {
+      title: current.content.title,
+      description: current.content.description,
+      price: '20,50',
+      brand: '254956',
+      size: '607',
+      condition: '2',
+      package: '2',
+      color: 'Blau · Gelb',
+      material: 'Acryl',
+    };
     const profile = {
       about: 'Neu',
       city: 'Berlin',
@@ -502,26 +706,39 @@ for (const kind of [
       languages: [{ id: 'de-DE', label: 'Deutsch' }],
       canUploadPhoto: true,
     };
-    const payload =
-      kind === 'price_save'
-        ? { entryId, priceCents: current.content.priceCents }
-        : kind === 'listing_content_save'
-          ? { entryId, content: current.content }
-          : kind === 'profile_edit_save'
-            ? { about: 'Neu' }
-            : {
-                changes: {
-                  about: profile.about,
-                  city: profile.city,
-                  showCity: profile.showCity,
-                  language: profile.language,
-                },
-              };
+    const payloads: Record<string, Record<string, unknown>> = {
+      price_save: { entryId, priceCents: current.content.priceCents },
+      listing_content_save: { entryId, content: current.content, photos },
+      listing_edit_intent: {
+        entryId,
+        intent: {
+          base: {
+            content: { ...current.content, aiPhoto: false },
+            photoUrls: current.photoUrls,
+            schema: current.schema,
+          },
+          fields,
+          initialFields: fields,
+          categoryEdit: null,
+          extras: null,
+          photos,
+        },
+      },
+      profile_edit_save: { about: 'Neu' },
+      profile_details_save: {
+        changes: {
+          about: profile.about,
+          city: profile.city,
+          showCity: profile.showCity,
+          language: profile.language,
+        },
+      },
+    };
     claim.reconciliationContext = {
       target: { accountId: '123', externalId: '456', entryId, entryKind: 'publication', body: {} },
       actionId: entryId,
       kind,
-      payload,
+      payload: payloads[kind],
     };
     const persisted: Record<string, unknown>[] = [];
     const runner = new MarketplaceAccountActionRunner({
@@ -543,7 +760,7 @@ for (const kind of [
             readListingContent: async (account, external) => {
               assert.equal(account, '123');
               assert.equal(external, '456');
-              return current;
+              return photoEdit ? { ...current, photoUrls: confirmedPhotoUrls } : current;
             },
             readProfileAbout: async () => 'Neu',
             readProfileDetails: async () => profile,
@@ -554,6 +771,7 @@ for (const kind of [
     });
     await runner.run(claim);
     assert.equal(persisted.length, 1);
+    assert.deepEqual(persisted[0]?.p_photo_urls, photoEdit ? confirmedPhotoUrls : undefined);
     assert.equal((calls.at(-1)?.body.p_result as Record<string, unknown>).resolution, 'succeeded');
     const replay = (calls.at(-1)?.body.p_result as Record<string, unknown>)
       .providerResult as Record<string, unknown>;
@@ -647,6 +865,83 @@ test('a still-present listing yields a replayable failed delete without another 
   assert.equal(
     calls.some((call) => call.name === 'marketplace_account_action_begin_write'),
     false,
+  );
+});
+
+for (const [label, currentCents, resolution] of [
+  ['the unchanged original price proves an unsaved price change', 1000, 'failed'],
+  ['a third price leaves the price change unresolved', 1100, null],
+] as const)
+  test(`price reconciliation without another write: ${label}`, async () => {
+    const { claim, store, calls } = fixture('outcome_reconcile', { actionId: entryId });
+    claim.target = {
+      accountId: '123',
+      externalId: null,
+      entryId: null,
+      entryKind: null,
+      body: null,
+    };
+    claim.reconciliationContext = {
+      target: { accountId: '123', externalId: '456', entryId, entryKind: 'publication', body: {} },
+      actionId: entryId,
+      kind: 'price_save',
+      payload: { entryId, expectedPriceCents: 1000, priceCents: 1200 },
+    };
+    const current = listingCurrentContentFixture();
+    current.content = { ...current.content, priceCents: currentCents };
+    const runner = new MarketplaceAccountActionRunner({
+      url: 'https://db.example',
+      serviceRoleKey: 'server',
+      publishableKey: 'public',
+      store,
+      fetch: async () => {
+        throw new Error('an unconfirmed price must not refresh the cache');
+      },
+      broker: {
+        open: async () => sessionId,
+        run: async (_scope, _id, operation) =>
+          operation({
+            version: () => '',
+            readListingContent: async () => current,
+            updateListingPrice: async () => {
+              throw new Error('must not save the price again');
+            },
+          }),
+        close: async () => undefined,
+        discardUnstartedAction: async () => undefined,
+      },
+    });
+    await runner.run(claim);
+    const result = calls.at(-1)?.body.p_result as Record<string, unknown>;
+    assert.equal(result.resolution, resolution);
+    if (resolution === 'failed') assert.deepEqual(result.providerResult, { status: 'failed' });
+    else assert.equal(result.providerResult, undefined);
+    assert.equal(
+      calls.some((call) => call.name === 'marketplace_account_action_begin_write'),
+      false,
+    );
+  });
+
+test('unconfirmed price results keep only a fixed reason through the isolated browser boundary', () => {
+  assert.deepEqual(
+    validateBrowserResult('updateListingPrice', { status: 'unconfirmed', reason: 'price_pending' }),
+    {
+      status: 'unconfirmed',
+      reason: 'price_pending',
+    },
+  );
+  assert.deepEqual(validateBrowserResult('updateListingPrice', { status: 'unconfirmed' }), {
+    status: 'unconfirmed',
+  });
+  assert.throws(() =>
+    validateBrowserResult('updateListingPrice', { status: 'unconfirmed', reason: 'Preis 12,00 €' }),
+  );
+  assert.throws(() =>
+    validateBrowserResult('updateListingPrice', {
+      status: 'confirmed',
+      reason: 'price_pending',
+      fields: { title: 'A', description: 'B', price: '12,00' },
+    }),
   );
 });
 
@@ -820,7 +1115,7 @@ function conversationReadRunner(
   });
   return { runner, written };
 }
-test('conversation read stores only the requested conversation as a partial snapshot', async () => {
+test('conversation read stores the requested conversation and its verified sale in a partial snapshot', async () => {
   const { claim, store, calls } = fixture('conversations_read', { conversationId: entryId });
   const observedAt = new Date().toISOString();
   const entry = (
@@ -841,10 +1136,20 @@ test('conversation read stores only the requested conversation as a partial snap
       observedAt,
       entries: [
         entry('profile', '123'),
-        entry('conversation', '456', { body: { detailCheckedAt: observedAt } }),
+        entry('conversation', '456', {
+          body: {
+            detailCheckedAt: observedAt,
+            saleTrackingVersion: 3,
+            saleTransactionId: '555',
+            saleSellerId: '123',
+          },
+        }),
         entry('conversation', '789'),
         entry('message', '4561', { parentExternalId: '456' }),
         entry('message', '7891', { parentExternalId: '789' }),
+        entry('sale', '555', { body: { externalConversationId: '456', sellerId: '123' } }),
+        entry('sale', '556', { body: { externalConversationId: '456', sellerId: '123' } }),
+        entry('sale', '557', { body: { externalConversationId: '789', sellerId: '123' } }),
         entry('sale', '999'),
       ],
       areas: {
@@ -871,7 +1176,7 @@ test('conversation read stores only the requested conversation as a partial snap
   const snapshot = written[0]!;
   assert.deepEqual(
     snapshot.entries.map((item) => `${item.kind}:${item.externalId}`),
-    ['profile:123', 'conversation:456', 'message:4561'],
+    ['profile:123', 'conversation:456', 'message:4561', 'sale:555'],
   );
   assert.equal(snapshot.areas.conversations.status, 'partial');
   assert.equal(snapshot.rejectedSaleIds, undefined);
@@ -888,8 +1193,68 @@ test('a provider failure after browser start is retried as provider_failed, not 
   assert.equal(retry?.body.p_error_code, 'provider_failed');
 });
 
+test('a browser action failure wrapped by broker session cleanup still reports provider_failed and logs its safe detail', async () => {
+  const { claim, store, calls } = fixture('price_save', {
+    entryId,
+    expectedPriceCents: 5999,
+    priceCents: 5699,
+  });
+  let closedTwice = false;
+  const runner = new MarketplaceAccountActionRunner({
+    url: 'https://db.example',
+    serviceRoleKey: 'server',
+    publishableKey: 'public',
+    store,
+    broker: {
+      open: async () => sessionId,
+      run: async (_scope, _id, operation) => {
+        try {
+          return await operation({
+            version: () => '',
+            updateListingPrice: async () => {
+              throw new BrowserActionFailedError('Error: Speichern abgebrochen bei lesen');
+            },
+          });
+        } catch {
+          throw new MarketplaceBrowserSessionEndedError('interrupted', { isSessionClosed: true });
+        }
+      },
+      close: async () => {
+        closedTwice = true;
+      },
+      discardUnstartedAction: async () => undefined,
+    },
+  });
+  const logged: string[] = [];
+  const originalWrite = process.stdout.write.bind(process.stdout);
+  process.stdout.write = ((chunk: string | Uint8Array) => {
+    logged.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
+    return true;
+  }) as typeof process.stdout.write;
+  try {
+    await runner.run(claim);
+  } finally {
+    process.stdout.write = originalWrite;
+  }
+  assert.equal(closedTwice, false);
+  const retry = calls.find((call) => call.name === 'marketplace_account_action_retry');
+  assert.equal(retry?.body.p_error_code, 'provider_failed');
+  const event = logged
+    .map((line) => {
+      try {
+        return JSON.parse(line.trim()) as Record<string, unknown>;
+      } catch {
+        return null;
+      }
+    })
+    .find((entry) => entry?.event === 'marketplace_account_action_failed');
+  assert.equal(event?.errorCode, 'provider_failed');
+  assert.equal(event?.detail, 'Error: Speichern abgebrochen bei lesen');
+});
+
 test('sold listing source read uses the item in the sale and never writes its historic entry', async () => {
   const { claim, store, calls } = fixture('listing_content_read', { entryId, saleItemId: '789' });
+  claim.target.externalId = '456';
   claim.target.entryKind = 'sale';
   claim.target.body = { itemIds: ['789'], sellerId: '123' };
   const source = {
@@ -915,9 +1280,10 @@ test('sold listing source read uses the item in the sale and never writes its hi
       run: async (_scope, _id, operation) =>
         operation({
           version: () => '',
-          readSoldListingSource: async (account, item, authorize) => {
+          readSoldListingSource: async (account, item, authorize, transactionId) => {
             assert.equal(account, '123');
             assert.equal(item, '789');
+            assert.equal(transactionId, '456');
             await authorize();
             return source;
           },
@@ -939,5 +1305,124 @@ test('sold listing source read uses the item in the sale and never writes its hi
     );
   assert.throws(() =>
     validateAccountActionPayload('listing_content_save', { entryId, saleItemId: '789' }),
+  );
+});
+
+const measuredShape = {
+  method: 'PUT',
+  path: '/api/v2/item_upload/items/:id',
+  contentType: 'json',
+  fields: ['item:object', 'item.price:object', 'item.price.amount:string'],
+  status: 200,
+};
+
+test('gemessener Anfrageaufbau kommt ins Worker-Protokoll, nicht ins gespeicherte Ergebnis', async () => {
+  const { claim, store, calls } = fixture('price_save', {
+    entryId,
+    expectedPriceCents: 100,
+    priceCents: 100,
+  });
+  const runner = new MarketplaceAccountActionRunner({
+    url: 'https://db.example',
+    serviceRoleKey: 'server',
+    publishableKey: 'public',
+    store,
+    fetch: async () => Response.json(true),
+    broker: {
+      open: async () => sessionId,
+      run: async (_scope, _id, operation) =>
+        operation({
+          version: () => '',
+          updateListingPrice: async () => ({
+            status: 'confirmed',
+            fields: { title: 'Artikel', description: 'Beschreibung', price: '1,00' },
+            requestShapes: [measuredShape],
+          }),
+        } as unknown as BrowserInfo),
+      close: async () => undefined,
+      discardUnstartedAction: async () => undefined,
+    },
+  });
+  const logged: string[] = [];
+  const originalWrite = process.stdout.write.bind(process.stdout);
+  process.stdout.write = ((chunk: string | Uint8Array) => {
+    logged.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
+    return true;
+  }) as typeof process.stdout.write;
+  try {
+    await runner.run(claim);
+  } finally {
+    process.stdout.write = originalWrite;
+  }
+  const result = calls.at(-1)?.body.p_result as Record<string, unknown>;
+  assert.equal(calls.at(-1)?.body.p_state, 'succeeded');
+  assert.equal(Object.hasOwn(result, 'requestShapes'), false);
+  const events = logged
+    .map((line) => {
+      try {
+        return JSON.parse(line.trim()) as Record<string, unknown>;
+      } catch {
+        return null;
+      }
+    })
+    .filter((entry) => entry?.event === 'marketplace_vinted_write_request_shape');
+  assert.deepEqual(events, [
+    { event: 'marketplace_vinted_write_request_shape', kind: 'price_save', ...measuredShape },
+  ]);
+});
+
+test('der Anfrageaufbau passiert die Browsergrenze nur vollständig geprüft', () => {
+  assert.deepEqual(
+    validateBrowserResult('updateListingPrice', {
+      status: 'unconfirmed',
+      reason: 'price_pending',
+      requestShapes: [measuredShape],
+    }),
+    { status: 'unconfirmed', reason: 'price_pending', requestShapes: [measuredShape] },
+  );
+  assert.throws(() =>
+    validateBrowserResult('updateListingPrice', {
+      status: 'unconfirmed',
+      requestShapes: [{ ...measuredShape, path: '/api/v2/item_upload/items/10789520736' }],
+    }),
+  );
+  assert.throws(() =>
+    validateBrowserResult('updateListingPrice', {
+      status: 'conflict',
+      priceCents: 1200,
+      requestShapes: [measuredShape],
+    }),
+  );
+  assert.deepEqual(
+    validateBrowserResult('deleteListing', {
+      status: 'confirmed',
+      step: 'verify',
+      requestShapes: [{ ...measuredShape, method: 'POST', path: '/api/v2/items/:id/delete' }],
+    }),
+    {
+      status: 'confirmed',
+      step: 'verify',
+      requestShapes: [{ ...measuredShape, method: 'POST', path: '/api/v2/items/:id/delete' }],
+    },
+  );
+  assert.throws(() =>
+    validateBrowserResult('deleteListing', {
+      status: 'failed',
+      step: 'open',
+      requestShapes: [measuredShape],
+    }),
+  );
+});
+
+test('der Löschweg passiert die Browsergrenze nur als fester Wert und landet nur im Protokoll', () => {
+  assert.deepEqual(
+    validateBrowserResult('deleteListing', { status: 'confirmed', step: 'verify', via: 'direct' }),
+    { status: 'confirmed', step: 'verify', via: 'direct' },
+  );
+  assert.throws(() =>
+    validateBrowserResult('deleteListing', { status: 'confirmed', step: 'verify', via: 'api' }),
+  );
+  assert.throws(() =>
+    validateBrowserResult('deleteListing', { status: 'failed', step: 'source', via: 'form' }),
   );
 });

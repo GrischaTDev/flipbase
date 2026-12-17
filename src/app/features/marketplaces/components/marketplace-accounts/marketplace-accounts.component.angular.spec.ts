@@ -1,4 +1,4 @@
-import { MarketplaceAccountHeaderComponent } from '../../../../shared/components/marketplace-account-header/marketplace-account-header.component';
+import { MarketplaceAccountHeaderComponent } from '../marketplace-account-header/marketplace-account-header.component';
 import { prepareMarketplaceRendering } from '../../../../../../e2e/support/marketplace-rendering';
 import { ModalDialogDirective } from '../../../../shared/directives/modal-dialog.directive';
 import { MarketplaceBrowserTestComponent } from '../marketplace-browser-test/marketplace-browser-test.component';
@@ -13,6 +13,8 @@ import { ModalShellComponent } from '../../../../shared/components/modal-shell/m
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
 import { TableActionButtonComponent } from '../../../../shared/components/table-action-button/table-action-button.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
+import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
+import { FormFieldComponent } from '../../../../shared/components/form-field/form-field.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { LoadingIndicatorComponent } from '../../../../shared/components/loading-indicator/loading-indicator.component';
 import { signal } from '@angular/core';
@@ -25,6 +27,7 @@ import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import {
   CLOUD_SWITCH_BLOCKED_MESSAGE,
+  CLOUD_SUBSCRIPTION_CHANGE_MESSAGE,
   MarketplaceCloudSetupApiService,
 } from '../../services/marketplace-cloud-setup-api.service';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
@@ -59,8 +62,52 @@ const extension = {
 const cloud = {
   available: vi.fn().mockResolvedValue(true),
   begin: vi.fn().mockResolvedValue({ status: 'no_capacity' }),
+  resume: vi.fn().mockResolvedValue({ status: 'normal' }),
   action: vi.fn().mockResolvedValue(undefined),
 };
+
+it('öffnet die bestehende Cloud-Verbindung nach Wiederaufnahme mit Setup-ID ohne neues Konto', async () => {
+  const fixture = await createFixture();
+  const cloudAccount = {
+    ...account,
+    executionMode: 'cloud' as const,
+    status: 'needs_login' as const,
+  };
+  connections.set([cloudAccount]);
+  selectedConnection.set(cloudAccount);
+  cloud.resume.mockResolvedValueOnce({
+    status: 'ready',
+    setup: {
+      workspaceId: account.workspaceId,
+      connectionId: account.connectionId,
+      setupId: '37100000-0000-4000-8000-000000000031',
+      state: 'reserved',
+      sessionId: null,
+      startActionId: null,
+      startState: 'idle',
+      waitReason: null,
+      version: 1,
+    },
+  });
+  await fixture.componentInstance.openLogin(cloudAccount);
+  expect(fixture.componentInstance.dialog()).toMatchObject({
+    mode: 'login',
+    connectionId: account.connectionId,
+    newAccount: false,
+    cloudSetupId: '37100000-0000-4000-8000-000000000031',
+    resumeCloudSetup: true,
+  });
+  expect(cloud.resume).toHaveBeenCalledOnce();
+  expect(cloud.begin).not.toHaveBeenCalled();
+  expect(createConnection).not.toHaveBeenCalled();
+});
+it('öffnet bei noch laufender Bereinigung keinen unvorbereiteten Login', async () => {
+  const fixture = await createFixture();
+  cloud.resume.mockResolvedValueOnce({ status: 'pending' });
+  await fixture.componentInstance.openLogin(account);
+  expect(fixture.componentInstance.dialog()).toBeNull();
+  expect(cloud.begin).not.toHaveBeenCalled();
+});
 
 it('reserviert für ein bestehendes Cloudkonto eine IP und öffnet den Einrichtungsdialog', async () => {
   const fixture = TestBed.createComponent(MarketplaceAccountsComponent);
@@ -135,6 +182,7 @@ beforeEach(() => {
   selectedConnection.set(account);
   extension.localAccount.set(undefined);
   cloud.begin.mockResolvedValue({ status: 'no_capacity' });
+  cloud.resume.mockResolvedValue({ status: 'normal' });
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
@@ -236,6 +284,43 @@ it('beachtet die Kontogrenze auch nach Öffnen und erlaubt weiterhin Umbenennen'
   await fixture.componentInstance.save();
   expect(renameConnection).toHaveBeenCalledWith(account.connectionId, 'Neuer Name');
 });
+it('registriert ein neues Konto immer über eine reservierte Cloud-IP', async () => {
+  const fixture = await createFixture();
+  fixture.componentInstance.openRegistration();
+  fixture.detectChanges();
+  const root = fixture.nativeElement as HTMLElement;
+  expect(fixture.componentInstance.dialog()).toMatchObject({ mode: 'create', registration: true });
+  expect(root.textContent).toContain('Neues Vinted-Konto registrieren');
+  expect(root.textContent).not.toContain('Verbindung');
+  expect(root.textContent).toContain('Weiter zur Registrierung');
+  cloud.begin.mockResolvedValueOnce({
+    status: 'ready',
+    setup: {
+      workspaceId: account.workspaceId,
+      connectionId: account.connectionId,
+      setupId: '37100000-0000-4000-8000-000000000032',
+      sessionId: null,
+      startActionId: '70000000-0000-4000-8000-000000000002',
+      startState: 'idle',
+      waitReason: null,
+      version: 1,
+      state: 'reserved',
+    },
+  });
+  fixture.componentInstance.name.setValue('Konto Mama');
+  await fixture.componentInstance.save();
+  expect(createConnection).not.toHaveBeenCalled();
+  expect(cloud.begin).toHaveBeenCalledWith(
+    expect.objectContaining({ displayName: 'Konto Mama' }),
+    expect.any(String),
+  );
+  expect(fixture.componentInstance.dialog()).toMatchObject({
+    mode: 'login',
+    registration: true,
+    cloudSetupId: '37100000-0000-4000-8000-000000000032',
+  });
+});
+
 it('übernimmt die gewählte Cloudmethode und zeigt bei der Reservierung einen Wartedialog', async () => {
   const fixture = await createFixture();
   let resolve: (result: { status: 'no_capacity' }) => void = () => undefined;
@@ -536,7 +621,7 @@ it('zeigt bei fehlender IP den Hinweis und lässt lokale Einrichtung ohne Browse
   await fixture.componentInstance.save();
   fixture.detectChanges();
   expect(fixture.nativeElement.textContent).toContain(
-    'Aktuell sind keine freien Cloud-IPs vorhanden.',
+    'Aktuell ist keine weitere Cloud-Verbindung verfügbar.',
   );
   expect(fixture.nativeElement.querySelector('app-marketplace-browser-test')).toBeNull();
   expect(createConnection).not.toHaveBeenCalled();
@@ -570,11 +655,23 @@ it('meldet einen gescheiterten Wechsel ohne offenen Dialog als Toast statt als b
 });
 
 let restore: (() => void) | undefined;
+it('verlinkt bei einer Downgrade-Sperre auf den geplanten Wechsel statt auf einen IP-Prüffehler', async () => {
+  const fixture = await createFixture();
+  cloud.begin.mockRejectedValueOnce(new Error(CLOUD_SUBSCRIPTION_CHANGE_MESSAGE));
+  await fixture.componentInstance.upgrade(account);
+  fixture.detectChanges();
+  const element = fixture.nativeElement as HTMLElement;
+  expect(element.textContent).toContain(CLOUD_SUBSCRIPTION_CHANGE_MESSAGE);
+  const link = element.querySelector<HTMLAnchorElement>('a[href="/settings/subscription"]');
+  expect(link?.textContent).toContain('Wechsel in den Aboeinstellungen aufheben');
+  expect(fixture.componentInstance.dialog()).toBeNull();
+});
+
 beforeAll(async () => {
   restore = await prepareMarketplaceRendering([
     {
       type: MarketplaceAccountHeaderComponent,
-      path: 'src/app/shared/components/marketplace-account-header/marketplace-account-header.component.ts',
+      path: 'src/app/features/marketplaces/components/marketplace-account-header/marketplace-account-header.component.ts',
     },
     {
       type: VintedLocalConnectComponent,
@@ -631,6 +728,14 @@ beforeAll(async () => {
     {
       type: CustomSelectComponent,
       path: 'src/app/shared/components/custom-select/custom-select.component.ts',
+    },
+    {
+      type: CustomCheckboxComponent,
+      path: 'src/app/shared/components/custom-checkbox/custom-checkbox.component.ts',
+    },
+    {
+      type: FormFieldComponent,
+      path: 'src/app/shared/components/form-field/form-field.component.ts',
     },
   ]);
 });

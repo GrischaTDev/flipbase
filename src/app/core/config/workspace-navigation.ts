@@ -1,6 +1,5 @@
 import { isArticleRoute } from './article-navigation';
 import type { SubNavigationItem } from './platform-admin-navigation';
-import { VINTED_BOT_NAVIGATION } from './vinted-bot-navigation';
 
 export type WorkspaceNavigationIcon =
   | 'dashboard'
@@ -25,6 +24,7 @@ export type WorkspaceNavigationIcon =
   | 'shieldCheck'
   | 'userPlus'
   | 'hardDrive'
+  | 'plug'
   | 'activity';
 
 export interface WorkspaceNavigationItem {
@@ -128,13 +128,6 @@ export const WORKSPACE_NAVIGATION_GROUPS: readonly WorkspaceNavigationGroup[] = 
     label: 'Tools',
     items: [
       {
-        path: '/vinted-bot',
-        labelKey: 'NAV.VINTED_FEED',
-        label: 'Vinted Feed',
-        icon: 'bot',
-        children: VINTED_BOT_NAVIGATION,
-      },
-      {
         path: '/tools/brand-labels',
         labelKey: 'NAV.REFERENCE_LIBRARY',
         label: 'Marken & Größen',
@@ -154,12 +147,6 @@ export const WORKSPACE_NAVIGATION_GROUPS: readonly WorkspaceNavigationGroup[] = 
         path: '/deal-calculator',
         labelKey: 'NAV.DEAL_CALCULATOR',
         label: 'Deal-Rechner',
-        icon: 'calculator',
-      },
-      {
-        path: '/deal-calculator/ebay',
-        labelKey: 'NAV.EBAY_FEE_CALCULATOR',
-        label: 'eBay-Gebührenrechner',
         icon: 'calculator',
       },
     ],
@@ -216,15 +203,17 @@ export function isNavigationItemActive(item: WorkspaceNavigationItem, url: strin
 export function isNavigationChildActive(child: SubNavigationItem, url: string): boolean {
   const path = url.split(/[?#]/, 1)[0];
   if (path === child.path) return true;
-  // Die Bot-Startseite ist ein eigener Unterpunkt, kein Sammelpunkt für seine Geschwister.
-  if (child.path === '/vinted-bot') return false;
   if (child.path === '/tools/brand-labels')
     return !path.startsWith(child.path + '/sizes') && !path.startsWith(child.path + '/admin');
   return path.startsWith(child.path + '/');
 }
 
+export function isNavigationGroupActive(group: WorkspaceNavigationGroup, url: string): boolean {
+  return group.items.some((item) => isWithinPath(item.path, url));
+}
+
 export function isIdeasRoute(url: string): boolean {
-  return IDEAS_NAVIGATION.items.some((item) => isWithinPath(item.path, url));
+  return isNavigationGroupActive(IDEAS_NAVIGATION, url);
 }
 
 function isWithinPath(target: string, url: string): boolean {

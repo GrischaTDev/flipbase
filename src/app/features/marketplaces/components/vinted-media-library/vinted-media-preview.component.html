@@ -1,0 +1,18 @@
+@let asset = item();
+@if (asset.previewUrl) {
+  <img
+    [src]="asset.previewUrl"
+    [alt]="asset.label"
+    loading="lazy"
+    class="h-full w-full object-cover"
+  />
+}
+<app-badge
+  class="pointer-events-none absolute top-2 left-2"
+  [tone]="tone()"
+  size="compact"
+  shape="pill"
+>
+  {{ label() }}
+</app-badge>
+<ng-content />

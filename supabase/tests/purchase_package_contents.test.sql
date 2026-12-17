@@ -177,7 +177,7 @@ select throws_ok($$select pg_temp.package_purchase('Ungültiges Kennzeichen',jso
   '{"is_package":"true"}')))$$,'22023','Das Paketkennzeichen muss ein Wahrheitswert sein.','Paketkennzeichen akzeptiert keine Zeichenkette');
 select throws_ok($$select public.capture_purchase_package_contents('d1400000-0000-4000-8000-000000000012',
   pg_temp.package_line_id('Hundert Euro'),'[{"title":"Fremd","condition":"used"}]',gen_random_uuid())$$,
-  '42501','Kein Zugriff auf diesen Workspace.','Fremder Workspace ist gesperrt');
+  '42501','Kein Zugriff auf dieses Konto.','Fremder Workspace ist gesperrt');
 select throws_ok($$insert into purchase_package_capture_requests(workspace_id,purchase_line_id,request_id,request_items,response)
   values ('d1400000-0000-4000-8000-000000000011',pg_temp.package_line_id('Hundert Euro'),gen_random_uuid(),'[]','{}')$$,
   '42501',null,'Anfragejournal ist für direkte Schreibzugriffe gesperrt');
@@ -259,9 +259,9 @@ update workspaces set archived_at=clock_timestamp()
   where id='d1400000-0000-4000-8000-000000000011';
 set local role authenticated;
 select throws_ok($$select pg_temp.package_capture('Hundert Euro','[{"title":"Archiviert","condition":"used"}]')$$,
-  '55000','Der Workspace ist archiviert.','Archivierte Workspaces erlauben keine neuen Paketinhalte');
+  '55000','Das Konto ist archiviert.','Archivierte Workspaces erlauben keine neuen Paketinhalte');
 select set_config('request.jwt.claim.sub','',true);
 select throws_ok($$select public.capture_purchase_package_contents('d1400000-0000-4000-8000-000000000011',gen_random_uuid(),
-  '[{"title":"Ohne Login","condition":"used"}]',gen_random_uuid())$$,'42501','Kein Zugriff auf diesen Workspace.','Erfassung erfordert eine angemeldete Person');
+  '[{"title":"Ohne Login","condition":"used"}]',gen_random_uuid())$$,'42501','Kein Zugriff auf dieses Konto.','Erfassung erfordert eine angemeldete Person');
 select * from finish();
 rollback;

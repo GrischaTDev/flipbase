@@ -24,11 +24,13 @@ comment on function public.marketplace_confirmed_publication_time(uuid,uuid,text
 revoke all on function public.marketplace_confirmed_publication_time(uuid,uuid,text) from public,anon,authenticated;
 grant execute on function public.marketplace_confirmed_publication_time(uuid,uuid,text) to service_role;
 
-create or replace function public.marketplace_publication_versions(p_workspace_id uuid,p_connection_id uuid,p_session_id uuid)
+create or replace function public.marketplace_publication_versions(p_workspace_id uuid,p_connection_id uuid,p_session_id uuid,p_offset integer)
 returns table(external_id text,body jsonb,flipbase_published_at timestamptz)
-language plpgsql stable security invoker set search_path='' as $$
+language plpgsql volatile security invoker set search_path='' as $$
 declare v_session public.marketplace_browser_sessions; v_account_id text;
 begin
+  if p_offset is null or p_offset not in (0,1000)
+  then raise exception 'Ungültige Cache-Seite' using errcode='22023'; end if;
   select c.external_account_id into v_account_id from public.marketplace_connections c
     where c.workspace_id=p_workspace_id and c.id=p_connection_id and c.marketplace='vinted'
       and c.execution_mode='cloud' and c.status='connected' and c.external_account_id is not null;
@@ -38,7 +40,7 @@ begin
       and s.state='active' and s.expires_at>statement_timestamp()
       and (s.absolute_expires_at is null or s.absolute_expires_at>statement_timestamp());
   if not found then raise exception 'Sitzungszugriff verweigert' using errcode='42501'; end if;
-  if not exists(select 1 from public.platform_operators o where o.user_id=v_session.started_by)
+  if not public.marketplace_sync_authorization_valid(p_workspace_id,v_session.started_by)
     or not exists(select 1 from public.workspace_members m where m.workspace_id=p_workspace_id and m.user_id=v_session.started_by and m.role in ('owner','admin'))
     or not exists(select 1 from public.workspaces w where w.id=p_workspace_id and w.archived_at is null)
   then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
@@ -73,11 +75,20 @@ begin
   left join public.marketplace_account_entries e on e.workspace_id=p_workspace_id and e.connection_id=p_connection_id
     and e.kind='publication' and e.external_id=ids.external_id
   cross join lateral (select public.marketplace_confirmed_publication_time(p_workspace_id,p_connection_id,ids.external_id) as confirmed_at) publication
-  order by coalesce(e.sort_at,publication.confirmed_at) desc,ids.external_id
-  limit 1000;
+  order by coalesce(e.sort_at,publication.confirmed_at) desc nulls last,ids.external_id
+  limit 1000 offset p_offset;
 end;
 $$;
-comment on function public.marketplace_publication_versions(uuid,uuid,uuid) is 'Kontogebundene Veröffentlichungsversionen für eine aktive autorisierte Cloud-Sitzung; ergänzt bestätigte eigene Inserate ohne Cache und gibt keine Auftragsinhalte aus.';
+comment on function public.marketplace_publication_versions(uuid,uuid,uuid,integer) is 'Kontogebundene Veröffentlichungsversionen für eine aktive autorisierte Cloud-Sitzung; ergänzt bestätigte eigene Inserate ohne Cache und gibt keine Auftragsinhalte aus.';
+revoke all on function public.marketplace_publication_versions(uuid,uuid,uuid,integer) from public,anon,authenticated;
+grant execute on function public.marketplace_publication_versions(uuid,uuid,uuid,integer) to service_role;
+
+create or replace function public.marketplace_publication_versions(p_workspace_id uuid,p_connection_id uuid,p_session_id uuid)
+returns table(external_id text,body jsonb,flipbase_published_at timestamptz)
+language sql volatile security invoker set search_path='' as $$
+  select * from public.marketplace_publication_versions(p_workspace_id,p_connection_id,p_session_id,0);
+$$;
+comment on function public.marketplace_publication_versions(uuid,uuid,uuid) is 'Erste Seite der kontogebundenen Veröffentlichungsversionen für eine aktive autorisierte Cloud-Sitzung.';
 revoke all on function public.marketplace_publication_versions(uuid,uuid,uuid) from public,anon,authenticated;
 grant execute on function public.marketplace_publication_versions(uuid,uuid,uuid) to service_role;
 
@@ -147,9 +158,9 @@ begin
         and e.kind='publication' and e.external_id=new.external_id;
     v_previous:=coalesce(v_previous,'{}'::jsonb);
   end if;
-  v_state:=case when new.body->>'publicationState' in ('active','reserved','draft','hidden','ended','unknown')
+  v_state:=case when new.body->>'publicationState' in ('active','reserved','draft','hidden','processing','ended','unknown')
     then new.body->>'publicationState'
-    when v_previous->>'publicationState' in ('active','reserved','draft','hidden','ended','unknown')
+    when v_previous->>'publicationState' in ('active','reserved','draft','hidden','processing','ended','unknown')
     then v_previous->>'publicationState' else 'unknown' end;
   -- Nur die Datenbank schreibt diesen Quellenanker. Er bleibt auch nach draft → active erhalten,
   -- damit ein späterer Folgeimport keine Veröffentlichung vor dem letzten Entwurf wiederbelebt.
@@ -188,11 +199,11 @@ begin
   end loop;
 
   v_age:=case when jsonb_typeof(new.body->'publicationAge')='object' then new.body->'publicationAge' end;
-  if v_age is null and coalesce(v_previous->>'publicationState','unknown') not in ('draft','hidden')
+  if v_age is null and coalesce(v_previous->>'publicationState','unknown') not in ('draft','hidden','processing')
     and jsonb_typeof(v_previous->'publicationAge')='object' then v_age:=v_previous->'publicationAge'; end if;
   -- Aktuelle Quellenzustände gewinnen immer vor einem historischen Veröffentlichungsauftrag.
   if v_state not in ('active','reserved') then v_published_at:=null; end if;
-  if v_state in ('draft','hidden') or v_published_at is not null then v_age:=null; end if;
+  if v_state in ('draft','hidden','processing') or v_published_at is not null then v_age:=null; end if;
   new.body:=(new.body-'publicationDraftObservedAt')||jsonb_build_object(
     'publicationState',v_state,'createdAt',v_created_at,
     'occurredAt',case when v_published_at is not null then to_char(v_published_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') end,

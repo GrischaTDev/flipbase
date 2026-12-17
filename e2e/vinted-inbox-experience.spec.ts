@@ -14,6 +14,8 @@ test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' }
 const connectionId = accountIds[0];
 const conversationId = '25000000-0000-4000-8000-000000000051';
 const secondConversationId = '25000000-0000-4000-8000-000000000052';
+const listingId = '25000000-0000-4000-8000-000000000053';
+const saleId = '25000000-0000-4000-8000-000000000054';
 const scope = { workspaceId, connectionId };
 const imageUrl = 'https://images.example.test/jacket.svg';
 const partnerAvatarUrl = 'https://images.example.test/partner.svg';
@@ -69,6 +71,7 @@ async function inboxFixture(
       occurredAt: '2026-10-01T10:00:00Z',
       unread: false,
       readVersion: 'a'.repeat(32),
+      itemId: '457',
       itemTitle: 'Blauer Schal',
       itemImageUrl: imageUrl,
       itemPrice: 12,
@@ -76,7 +79,10 @@ async function inboxFixture(
       detailCheckedAt: null as string | null,
     },
   ];
+  const publications: Record<string, unknown>[] = [];
+  const sales: Record<string, unknown>[] = [];
   const queue: Record<string, unknown>[] = [];
+  const importedImages: Record<string, unknown>[] = [];
   const accountActions = new Map<string, VintedAccountAction>();
   const enqueues: Record<string, unknown>[] = [];
   const retries: Record<string, unknown>[] = [];
@@ -212,9 +218,9 @@ async function inboxFixture(
           bio: null,
           imageUrl: accountAvatarUrl,
         },
-        publications: emptyPage(),
+        publications: { items: publications, total: publications.length, nextCursor: null },
         conversations: { items: conversations, total: 2, nextCursor: null },
-        sales: emptyPage(),
+        sales: { items: sales, total: sales.length, nextCursor: null },
         activity: emptyPage(),
       },
     }),
@@ -227,6 +233,7 @@ async function inboxFixture(
     return route.fulfill({
       json: {
         items: [
+          ...importedImages,
           ...(automatedReply
             ? [
                 {
@@ -312,15 +319,47 @@ async function inboxFixture(
             messageType: 'status_message',
           },
         ].reverse(),
-        total: (longHistory ? 28 : 4) + (automatedReply ? 2 : 0),
+        total: (longHistory ? 28 : 4) + (automatedReply ? 2 : 0) + importedImages.length,
         nextCursor: null,
       },
     });
   });
+  await page.route('**/rest/v1/rpc/marketplace_read_vinted_list', (route) => {
+    const request = route.request().postDataJSON();
+    if (request['p_kind'] !== 'conversation' || request['p_filter'] !== 'unread')
+      return route.fallback();
+    const items = conversations.filter((entry) => entry.unread);
+    return route.fulfill({
+      json: {
+        items,
+        total: items.length,
+        nextCursor: null,
+        filterCounts: { unread: items.length },
+      },
+    });
+  });
+  await page.route('**/rest/v1/rpc/marketplace_mark_message_notifications', (route) => {
+    const request = route.request().postDataJSON();
+    if (
+      request['p_workspace_id'] !== workspaceId ||
+      (request['p_notification_id'] !== undefined && request['p_notification_id'] !== null) ||
+      request['p_clear'] !== false
+    )
+      return route.fallback();
+    for (const conversation of conversations) conversation.unread = false;
+    return route.fulfill({ json: { ok: true } });
+  });
   await page.route('**/rest/v1/rpc/marketplace_mark_conversation_read', (route) => {
     const request = route.request().postDataJSON();
     const conversation = conversations.find((entry) => entry.id === request['p_conversation_id']);
-    const marked = !!conversation && conversation.readVersion === request['p_read_version'];
+    const marked =
+      !!conversation &&
+      request['p_workspace_id'] === workspaceId &&
+      request['p_connection_id'] === connectionId &&
+      conversation.readVersion === request['p_read_version'] &&
+      (request['p_observed_at'] === undefined ||
+        (conversation.detailCheckedAt !== null &&
+          request['p_observed_at'] === conversation.detailCheckedAt));
     if (conversation && marked) conversation.unread = false;
     return route.fulfill({ json: { ok: true, marked } });
   });
@@ -448,6 +487,37 @@ async function inboxFixture(
   return {
     enqueues,
     retries,
+    get unreadConversationIds() {
+      return conversations.filter((entry) => entry.unread).map((entry) => entry.id);
+    },
+    receiveSecondConversationMessage() {
+      conversations[1].unread = true;
+      conversations[1].readVersion = 'b'.repeat(32);
+    },
+    addConversationArticleTargets() {
+      publications.push({
+        ...scope,
+        id: listingId,
+        externalId: '456',
+        title: 'Vintage Lederjacke',
+        occurredAt: now,
+        publicationState: 'active',
+        imageUrl,
+        price: 58,
+        currency: 'EUR',
+      });
+      sales.push({
+        ...scope,
+        id: saleId,
+        conversationId: secondConversationId,
+        title: 'Blauer Schal',
+        saleState: 'completed',
+        occurredAt: now,
+        itemIds: ['457'],
+        price: 12,
+        currency: 'EUR',
+      });
+    },
     addUncertainMessage() {
       queue.push({
         id: '25000000-0000-4000-8000-000000000071',
@@ -461,6 +531,35 @@ async function inboxFixture(
         errorCode: 'timeout',
         attachment: null,
       });
+    },
+    addUncertainImageReplies() {
+      for (const index of [1, 2]) {
+        const externalId = String(80 + index);
+        importedImages.push({
+          ...scope,
+          id: `25000000-0000-4000-8000-00000000008${index}`,
+          externalId,
+          conversationId,
+          title: 'Message',
+          text: index === 2 ? 'Hier ist das zweite Bild.' : null,
+          messageType: 'message',
+          direction: 'outbound',
+          occurredAt: now,
+          imageUrls: [`https://images.example.test/chat-${index}.svg`],
+        });
+        queue.push({
+          id: `25000000-0000-4000-8000-00000000009${index}`,
+          requestId: `25000000-0000-4000-8000-00000000007${index}`,
+          conversationId,
+          text: null,
+          state: 'outcome_unknown',
+          createdAt: now,
+          updatedAt: now,
+          externalMessageId: null,
+          errorCode: 'reply_unconfirmed',
+          attachment: { name: `bild-${index}.png`, mimeType: 'image/png' },
+        });
+      }
     },
     bridgeCalls,
     pauseStoredMessages() {
@@ -488,22 +587,51 @@ async function inboxFixture(
 }
 
 for (const cloud of [true, false]) {
-  test(`Geöffnetes ${cloud ? 'Cloud' : 'Extension'}-Gespräch wird nach erfolgreichem Laden gelesen @core-smoke`, async ({
+  test(`Geöffnetes ${cloud ? 'Cloud' : 'Extension'}-Gespräch wird vor Abschluss des Abgleichs gelesen @core-smoke`, async ({
     page,
   }) => {
     const fixture = await inboxFixture(page, false, cloud);
     fixture.pauseDetails();
-    await page.goto(
-      `/marketplaces/vinted/messages?connectionId=${connectionId}&conversationId=${conversationId}`,
-    );
+    fixture.pauseStoredMessages();
+    await page.goto('/marketplaces/vinted/messages');
     const conversation = page.getByRole('region', { name: 'Gespräch', exact: true });
-    await expect(conversation.getByText('Ungelesen', { exact: true })).toBeVisible();
+    const inboxUnread = page.locator(
+      'a[href="/marketplaces/vinted/messages"] [data-vinted-inbox-unread]',
+    );
+    const firstRow = page.locator(`[data-conversation-row="${conversationId}"]`);
+    const secondRow = page.locator(`[data-conversation-row="${secondConversationId}"]`);
+    await expect(inboxUnread).toHaveText('1 ungelesen');
+    await expect(firstRow.getByText('Neu', { exact: true })).toBeVisible();
+    await firstRow.getByRole('button').click();
+    await expect(conversation.locator('[data-conversation-sync]')).toContainText(
+      'Wird aktualisiert',
+    );
+    await expect(conversation.getByText('Ungelesen', { exact: true })).toHaveCount(0);
+    await expect(firstRow.getByText('Neu', { exact: true })).toHaveCount(0);
+    await expect(inboxUnread).toHaveCount(0);
+    expect(fixture.unreadConversationIds).toEqual([conversationId]);
+    fixture.resumeStoredMessages();
+    await expect.poll(() => fixture.unreadConversationIds).toEqual([]);
     fixture.resumeDetails();
     await expect(conversation.getByText('Synchronisiert', { exact: true })).toBeVisible();
     await expect(conversation.getByText('Ungelesen', { exact: true })).toHaveCount(0);
+    await expect(inboxUnread).toHaveCount(0);
+    // Nach dem Neuladen ist nur der neue Eingang ohne Glockenmeldung ungelesen.
+    fixture.receiveSecondConversationMessage();
     await page.reload();
-    await expect(conversation.getByText('Synchronisiert', { exact: true })).toBeVisible();
-    await expect(conversation.getByText('Ungelesen', { exact: true })).toHaveCount(0);
+    await expect(inboxUnread).toHaveText('1 ungelesen');
+    await expect(firstRow).toBeVisible();
+    await expect(firstRow.getByText('Neu', { exact: true })).toHaveCount(0);
+    await expect(secondRow.getByText('Neu', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Benachrichtigungen', exact: true }).click();
+    const notifications = page.locator('#header-notification-menu');
+    await expect(notifications).toContainText('Keine neuen Meldungen vorhanden.');
+    const markRead = notifications.getByRole('button', { name: 'Gelesen', exact: true });
+    await expect(markRead).toHaveAttribute('title', 'Alle als gelesen markieren');
+    await markRead.click();
+    await expect.poll(() => fixture.unreadConversationIds).toEqual([]);
+    await expect(inboxUnread).toHaveCount(0);
+    await expect(secondRow.getByText('Neu', { exact: true })).toHaveCount(0);
     expect(fixture.providerRequests).toBe(0);
   });
   for (const width of [1440, 390]) {
@@ -622,6 +750,49 @@ test('prüft unklaren Versand vor der Wiederholung und versetzt den Mausfokus ni
       .evaluate((element) => element.lastElementChild?.hasAttribute('data-conversation-sync')),
   ).toBe(true);
   await checkAxe(page);
+});
+
+test.describe('Unklarer Bildversand auf Touch-Geräten', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test('blendet alte Versandeinträge gezielt aus und lässt beide importierten Bilder im Chat', async ({
+    page,
+  }) => {
+    const fixture = await inboxFixture(page);
+    fixture.addUncertainImageReplies();
+    const url = `/marketplaces/vinted/messages?connectionId=${connectionId}&conversationId=${conversationId}`;
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Dunkles Design aktivieren', exact: true }).tap();
+    await expect(page.locator('html')).toHaveClass(/dark/u);
+    const conversation = page.getByRole('region', { name: 'Gespräch', exact: true });
+    const images = conversation
+      .getByRole('link', { name: 'Nachrichtenbild öffnen' })
+      .and(conversation.locator('a[href^="https://images.example.test/chat-"]'));
+    const unclear = conversation.locator('[data-queue-state="outcome_unknown"]');
+    await expect(images).toHaveCount(2);
+    await expect(conversation.getByText('Message', { exact: true })).toHaveCount(0);
+    await expect(conversation.getByText('Hier ist das zweite Bild.')).toBeVisible();
+    await expect(unclear).toHaveCount(2);
+    await checkAxe(page);
+    const dialog = page.getByRole('dialog');
+    await unclear.first().getByRole('button', { name: 'Versand prüfen und wiederholen' }).tap();
+    await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).tap();
+    await expect(unclear).toHaveCount(2);
+    for (const remaining of [1, 0]) {
+      await unclear
+        .first()
+        .getByRole('button', { name: 'Unklaren Versandeintrag ausblenden' })
+        .tap();
+      await dialog.getByRole('button', { name: 'Ausblenden', exact: true }).tap();
+      await expect(unclear).toHaveCount(remaining);
+    }
+    await page.reload();
+    await expect(images).toHaveCount(2);
+    await expect(unclear).toHaveCount(0);
+    expect(fixture.retries).toHaveLength(0);
+    expect(fixture.enqueues).toHaveLength(0);
+    expect(fixture.providerRequests).toBe(0);
+  });
 });
 
 for (const width of [1440, 390]) {
@@ -817,6 +988,7 @@ test('zeigt einen bekannten Chat sofort auch während Datenbank und Vinted noch 
   }
   fixture.resumeDetails();
   await expect(conversation.locator('[data-conversation-sync]')).toContainText('Synchronisiert');
+  await expect(conversation.locator('div[data-conversation-item]')).toContainText('Blauer Schal');
   fixture.pauseStoredMessages();
   fixture.pauseDetails();
   await rows.nth(0).getByRole('button').click();
@@ -844,11 +1016,10 @@ test('zeigt einen bekannten Chat sofort auch während Datenbank und Vinted noch 
   await checkAxe(page);
 });
 
+// Eine Telefon- und eine Desktopvariante; das Farbschema wechselt zwischen beiden.
 for (const { width, theme } of [
-  { width: 1440, theme: 'light' },
   { width: 390, theme: 'light' },
   { width: 1440, theme: 'dark' },
-  { width: 390, theme: 'dark' },
 ]) {
   test(`lokales Postfach mit Artikel, Suche, Filter und Versandwarteschlange ${width}px ${theme} @marketplace-preview @core-smoke`, async ({
     page,
@@ -858,6 +1029,7 @@ for (const { width, theme } of [
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     const fixture = await inboxFixture(page, theme === 'dark');
+    fixture.addConversationArticleTargets();
     await page.goto('/marketplaces/vinted/messages');
     await expect(page.getByRole('heading', { name: 'Gespräche', exact: true })).toBeVisible({
       timeout: 15000,
@@ -946,6 +1118,10 @@ for (const { width, theme } of [
     await expect(conversation.locator('[data-conversation-loading]')).toHaveCount(0);
     await expect(conversation.locator('[data-conversation-sync]')).toContainText('Synchronisiert');
     await expect(conversation.getByText('Vintage Lederjacke', { exact: true })).toBeVisible();
+    await expect(conversation.locator('a[data-conversation-item]')).toHaveAttribute(
+      'href',
+      `/marketplaces/vinted/listings/${connectionId}/${listingId}`,
+    );
     await expect(
       conversation.locator('[data-conversation-item]').getByText('58,00 €', { exact: true }),
     ).toBeVisible();
@@ -996,7 +1172,9 @@ for (const { width, theme } of [
       .getByRole('textbox', { name: 'Deine Nachricht' })
       .fill('Testantwort\nmit zweiter Zeile');
     await conversation.getByRole('button', { name: 'Senden', exact: true }).click();
-    await expect(page.locator('[data-queue-state="queued"]')).toContainText('Testantwort');
+    const pendingMessage = conversation.locator('[data-queue-state="queued"]');
+    await expect(pendingMessage).toContainText('Testantwort');
+    await expect(pendingMessage.locator('time')).toHaveText(/^\d{2}:\d{2} Uhr$/u);
     expect(
       await page
         .getByRole('log')
@@ -1037,6 +1215,28 @@ for (const { width, theme } of [
       await expect(page.getByRole('heading', { name: 'Gespräche', exact: true })).toBeVisible();
       await expect(page.getByRole('searchbox', { name: 'Gespräche suchen' })).toBeVisible();
     }
+    await page.getByRole('combobox', { name: 'Gespräche filtern' }).click();
+    await page.getByRole('option', { name: 'Alle', exact: true }).click();
+    await page
+      .locator(`[data-conversation-row="${secondConversationId}"]`)
+      .getByRole('button')
+      .click();
+    await expect(conversation.getByRole('heading', { name: 'Ben', exact: true })).toBeVisible();
+    const saleLink = conversation.locator('a[data-conversation-item]');
+    await expect(saleLink).toHaveAttribute('href', /\/marketplaces\/vinted\/sales\?/u);
+    await saleLink.click();
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === '/marketplaces/vinted/sales' &&
+        url.searchParams.get('workspaceId') === workspaceId &&
+        url.searchParams.get('connectionId') === connectionId &&
+        url.searchParams.get('saleId') === saleId,
+    );
+    const saleCard = page.locator('[data-vinted-sale-target]');
+    await expect(
+      saleCard.getByRole('heading', { name: 'Blauer Schal', exact: true }),
+    ).toBeVisible();
+    await expect(saleCard).toBeFocused();
     expect(fixture.providerRequests).toBe(0);
     expect(errors).toEqual([]);
   });

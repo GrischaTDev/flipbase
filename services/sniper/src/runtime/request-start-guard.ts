@@ -27,8 +27,8 @@ export class RequestStartGuard {
     this.operatorVerification = false;
   }
 
-  assertCanStart(): void {
+  assertCanStart(delayMs = 0): void {
     if (this.paused && !this.operatorVerification) throw new RequestPausedError();
-    if (!this.budget.hasCapacity()) throw new RequestBudgetUnavailableError();
+    if (!this.budget.hasCapacity(delayMs)) throw new RequestBudgetUnavailableError();
   }
 }

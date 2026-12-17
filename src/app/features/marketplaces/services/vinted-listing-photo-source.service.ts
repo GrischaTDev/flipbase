@@ -29,8 +29,7 @@ export class VintedListingPhotoSourceService {
         this.auth.currentUser()?.id === userId &&
         this.workspace.currentWorkspace()?.id === scope.workspaceId &&
         !this.workspace.currentWorkspace()?.archived_at);
-    if (!allowed())
-      throw new Error('Das Originalfoto kann diesem Arbeitsbereich nicht zugeordnet werden.');
+    if (!allowed()) throw new Error('Das Originalfoto kann diesem Konto nicht zugeordnet werden.');
     let response: Response;
     try {
       response = await fetch(provider ? '/marketplace-browser/listings/photo/read' : source, {

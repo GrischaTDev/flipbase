@@ -11,7 +11,7 @@
   <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ announcement() }}</p>
   @if (!store.canManage()) {
     <app-notice-banner
-      >Du hast keinen Zugriff auf die Inseratentwürfe dieses Arbeitsbereichs.</app-notice-banner
+      >Du hast keinen Zugriff auf die Inseratentwürfe dieses Kontos.</app-notice-banner
     >
   } @else {
     @if (actionError(); as message) {
@@ -87,9 +87,10 @@
               : 'min-w-0 space-y-2'
           "
         >
-          @for (draft of drafts(); track draft.id) {
+          @for (draft of drafts(); track draft.id; let index = $index) {
             @let title = draft.content.title || 'Unbenannter Entwurf';
             @let details = (draft.content.brandLabel + ' ' + draft.content.sizeLabel).trim();
+            @let status = publicationStatus(draft);
             <article class="min-w-0" [attr.data-draft-id]="draft.id">
               <app-card padding="none" contentLayout="fill" class="h-full min-w-0 overflow-hidden">
                 <div
@@ -118,14 +119,27 @@
                       <div class="relative overflow-hidden">
                         <app-product-thumbnail
                           class="block w-full"
+                          [class.opacity-60]="status?.busy"
                           [src]="thumbnails().get(draft.id) ?? null"
                           alt=""
                           size="listing"
+                          [priority]="index < 8"
                           [flush]="true"
                         />
-                        <app-badge class="absolute bottom-2 left-2" tone="neutral"
-                          >Entwurf</app-badge
-                        >
+                        @if (status?.busy) {
+                          <app-vinted-photo-status
+                            [label]="status.label"
+                            [busy]="true"
+                            [attr.data-draft-publication]="draft.publication?.state"
+                          />
+                        } @else {
+                          <app-badge
+                            class="absolute bottom-2 left-2"
+                            [tone]="status?.tone ?? 'neutral'"
+                            [attr.data-draft-publication]="status ? draft.publication?.state : null"
+                            >{{ status?.label ?? 'Entwurf' }}</app-badge
+                          >
+                        }
                       </div>
                       <div class="p-3">
                         <h2
@@ -158,12 +172,17 @@
                             <span class="sr-only">Zustand: </span>{{ draft.content.conditionLabel }}
                           </p>
                         }
-                        <p
-                          class="mt-2 truncate text-xs text-fb-text-secondary"
-                          [attr.title]="accountName(draft.connectionId)"
-                        >
-                          {{ accountName(draft.connectionId) }}
-                        </p>
+                        <div class="mt-2 flex min-w-0 flex-wrap items-center gap-1.5">
+                          <p
+                            class="min-w-0 truncate text-xs text-fb-text-secondary"
+                            [attr.title]="accountName(draft.connectionId)"
+                          >
+                            {{ accountName(draft.connectionId) }}
+                          </p>
+                          @if (isAccountBanned(draft.connectionId)) {
+                            <app-badge tone="critical">Konto gesperrt</app-badge>
+                          }
+                        </div>
                       </div>
                     } @else {
                       <app-product-thumbnail
@@ -171,6 +190,7 @@
                         alt=""
                         size="md"
                         fit="cover"
+                        [priority]="index < 8"
                       />
                       <div class="min-w-0 flex-1">
                         <div
@@ -200,19 +220,32 @@
                           </p>
                         }
                         <div class="mt-1 flex min-w-0 flex-wrap items-center gap-2">
-                          <app-badge tone="neutral">Entwurf</app-badge>
+                          <app-badge
+                            [tone]="status?.tone ?? 'neutral'"
+                            [attr.data-draft-publication]="status ? draft.publication?.state : null"
+                          >
+                            @if (status?.busy) {
+                              <app-loading-indicator class="mr-1" />
+                            }
+                            {{ status?.label ?? 'Entwurf' }}
+                          </app-badge>
                           @if (draft.content.conditionLabel) {
                             <p class="min-w-0 truncate text-xs text-fb-text-secondary">
                               {{ draft.content.conditionLabel }}
                             </p>
                           }
                         </div>
-                        <p
-                          class="mt-1 truncate text-xs text-fb-text-secondary"
-                          [attr.title]="accountName(draft.connectionId)"
-                        >
-                          {{ accountName(draft.connectionId) }}
-                        </p>
+                        <div class="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
+                          <p
+                            class="min-w-0 truncate text-xs text-fb-text-secondary"
+                            [attr.title]="accountName(draft.connectionId)"
+                          >
+                            {{ accountName(draft.connectionId) }}
+                          </p>
+                          @if (isAccountBanned(draft.connectionId)) {
+                            <app-badge tone="critical">Konto gesperrt</app-badge>
+                          }
+                        </div>
                         <p class="mt-1 text-xs text-fb-text-muted">
                           Erstellt
                           <time
@@ -244,6 +277,30 @@
                         </time>
                       </p>
                     }
+                    @if (canAssign(draft)) {
+                      <app-button
+                        variant="secondary"
+                        size="slim"
+                        [disabled]="
+                          assigningId() !== null || deletingId() !== null || releasingId() !== null
+                        "
+                        [loading]="assigningId() === draft.id"
+                        (clicked)="assignPublication(draft)"
+                        >Inserat zuordnen</app-button
+                      >
+                    }
+                    @if (canRelease(draft)) {
+                      <app-button
+                        variant="secondary"
+                        size="slim"
+                        [disabled]="
+                          assigningId() !== null || deletingId() !== null || releasingId() !== null
+                        "
+                        [loading]="releasingId() === draft.id"
+                        (clicked)="releasePublication(draft)"
+                        >Entwurf freigeben</app-button
+                      >
+                    }
                     <app-button
                       class="ml-auto"
                       variant="table-action"
@@ -253,7 +310,12 @@
                       [ariaLabel]="title + ' löschen'"
                       title="Entwurf löschen"
                       [loading]="deletingId() === draft.id"
-                      [disabled]="deletingId() !== null"
+                      [disabled]="
+                        deletingId() !== null ||
+                        assigningId() !== null ||
+                        releasingId() !== null ||
+                        !!status?.busy
+                      "
                       (clicked)="deleteDraft(draft, $event)"
                     />
                   </div>

@@ -1,7 +1,7 @@
 import 'dotenv/config';
 
 import { loadConfig } from './config.js';
-import { ChromeVintedBrowser } from './browser/vinted-browser.js';
+import { BrowserRestartPendingError, ChromeVintedBrowser } from './browser/vinted-browser.js';
 import { BrowserSessionController } from './browser/browser-session.js';
 import { createOperatorVerifier, startBrowserApi } from './browser/browser-http-api.js';
 import { createHealthState, startHealthServer } from './health.js';
@@ -11,22 +11,16 @@ import { RequestBudget } from './runtime/budget.js';
 import { RequestStartGuard } from './runtime/request-start-guard.js';
 import { pacedVintedFetch } from './runtime/paced-vinted-fetch.js';
 import { ListingRetention } from './runtime/listing-retention.js';
-import { ComparisonCollection, ComparisonRequestSlots } from './runtime/comparison-collection.js';
-import { refreshCategoriesIfDue } from './runtime/refresh-categories.js';
 import { QueryScheduler } from './runtime/scheduler.js';
 import { RequestMetrics } from './runtime/request-metrics.js';
 import { VintedConnectionState } from './runtime/vinted-connection-state.js';
-import { CategoryStore } from './store/category.store.js';
 import { ListingStore } from './store/listing.store.js';
-import { ComparisonStore } from './store/comparison.store.js';
 import { OriginStateStore } from './store/origin-state.store.js';
 import { QueryStore } from './store/query.store.js';
 import { createSupabaseClient } from './store/supabase.js';
 import { VintedCollector } from './vinted/collector.js';
-import { readVintedPage } from './vinted/response-body.js';
 import { preferIpv6 } from './vinted/network.js';
 import { sleep } from './vinted/session.js';
-import { ForbiddenError, RateLimitedError, parseRetryAfter } from './vinted/errors.js';
 import { FEED_SWITCHED_OFF_MESSAGE, FeedOperatorSwitch } from './runtime/feed-operator-switch.js';
 
 preferIpv6();
@@ -34,7 +28,11 @@ preferIpv6();
 const config = loadConfig(process.env);
 const log = createLogger();
 const client = createSupabaseClient(config);
-const sessionOptions = { baseUrl: config.vintedBaseUrl, userAgent: config.userAgent };
+const sessionOptions = {
+  baseUrl: config.vintedBaseUrl,
+  userAgent: config.userAgent,
+  freshCatalogRequests: config.freshCatalogRequests,
+};
 const budget = new RequestBudget(config.requestsPerMinute);
 const requestGuard = new RequestStartGuard(budget);
 const health = createHealthState(
@@ -46,11 +44,12 @@ const health = createHealthState(
 // Jede ausgehende Anfrage meldet sich selbst beim Budget - Katalogabfrage,
 // Wiederholungen nach 5xx und der getrennte Kategorieabruf gleichermassen.
 const metrics = new RequestMetrics();
-const comparisonSlots = new ComparisonRequestSlots();
 const browser = new ChromeVintedBrowser(config.vintedBaseUrl, {
   profileDir: config.browserProfileDir,
   cdpPort: config.browserCdpPort,
   requestTimeoutMs: config.requestTimeoutMs,
+  maxRequestsPerTab: config.browserMaxRequestsPerTab,
+  concurrency: config.browserConcurrency,
 });
 const counted = pacedVintedFetch(
   metrics.wrap(async (input, init) => {
@@ -71,18 +70,15 @@ const counted = pacedVintedFetch(
   {
     minimumIntervalMs: config.requestMinIntervalMs,
     requestTimeoutMs: config.requestTimeoutMs,
-    assertCanStart: () => requestGuard.assertCanStart(),
-    recordStart: () => {
-      budget.record();
-      comparisonSlots.recordStart();
-    },
+    maxConcurrency: config.browserConcurrency,
+    assertCanStart: (delayMs) => requestGuard.assertCanStart(delayMs),
+    recordStart: () => budget.record(),
   },
 );
 const vintedConnection = new VintedConnectionState();
 
 const queries = new QueryStore(client);
 const originState = new OriginStateStore(client, log);
-const categories = new CategoryStore(client);
 const listings = new ListingStore(client);
 const collector = new VintedCollector(sessionOptions, counted, sleep, vintedConnection);
 const browserSession = new BrowserSessionController({
@@ -99,21 +95,13 @@ const browserSession = new BrowserSessionController({
   onVerificationEnd: () => requestGuard.endOperatorVerification(),
 });
 const retention = new ListingRetention(() => listings.purgeExpired(), log);
-const comparisonCollection = new ComparisonCollection({
-  store: new ComparisonStore(client),
-  fetch: counted,
-  baseUrl: config.vintedBaseUrl,
-  budget,
-  originState,
-  log,
-  connectionState: vintedConnection,
-  onOriginPause: () => requestGuard.pause(),
-  minimumStepIntervalMs: config.requestMinIntervalMs,
-});
 
 const scheduler = new QueryScheduler({
   now: () => new Date(),
-  maxRequestsPerCycle: 1,
+  maxRequestsPerCycle: config.maxRequestsPerCycle,
+  concurrency: config.browserConcurrency,
+  sharePriceRanges: config.sharePriceRanges,
+  remainingDelay: counted.remainingDelay,
   onOriginPause: () => requestGuard.pause(),
   queries: {
     dueQueries: (now) => queries.dueQueries(now),
@@ -165,7 +153,7 @@ const stopWatchdog = startCollectorWatchdog({
   isLive: () => health.isLive(),
   needsBrowserRestart: () => browser.needsRestart,
   closeBrowser: async () => {
-    controller.abort();
+    controller.abort(new BrowserRestartPendingError('Der Feed-Browser wird neu gestartet.'));
     await browser.close();
   },
   exit: (code) => process.exit(code),
@@ -184,25 +172,35 @@ log.info('started', {
   tickIntervalMs: config.tickIntervalMs,
   requestMinIntervalMs: config.requestMinIntervalMs,
   requestTimeoutMs: config.requestTimeoutMs,
+  browserConcurrency: config.browserConcurrency,
+  browserMaxRequestsPerTab: config.browserMaxRequestsPerTab,
+  maxRequestsPerCycle: config.maxRequestsPerCycle,
   healthPort: config.healthPort,
 });
 
 while (!controller.signal.aborted) {
   let cycleError: string | null = null;
+  let rateLimitedUntil: string | null = null;
+  let polledInCycle = false;
   try {
     const now = new Date();
 
-    // Vor dem Sammeln, nicht danach: Faellt das Einlesen aus, soll das Sammeln
-    // trotzdem laufen - und die Kategorien sind fuer den naechsten Takt aktuell.
-    // Das Abholen der Startseite geht ueber dieselbe gezaehlte fetch-Funktion
-    // wie alles andere, sonst zaehlt es nicht gegen das Budget - und es fragt
-    // vorher mit `hasCapacity()` um Erlaubnis, genau wie der Taktgeber vor
-    // jeder Abfrage. Nur mitzaehlen ohne fragen hiesse: Diese eine Anfrage
-    // laesst sich nie verweigern, verbraucht aber das Budget der anderen.
+    // Der zentrale Vinted-Kategoriebaum wird ueber den Vinted-Katalog
+    // (`vinted_listing_categories`) gepflegt; der Sniper fragt daher nur noch
+    // die aktiven Feed-Quellen ab.
     // Abgeschaltet: keine Vinted-Anfrage; Statusmeldung und Takt laufen weiter.
     const feedEnabled = await feedSwitch.isEnabled();
     const report = (await browserSession.runAutomatic(async () => {
       if (!feedEnabled) return undefined;
+      if (browser.needsRestart) {
+        return {
+          polled: 0,
+          skippedForBudget: 0,
+          newListings: 0,
+          seeded: 0,
+          failed: 0,
+        };
+      }
       const origin = await originState.getState('vinted');
       if (
         origin.state === 'ready' ||
@@ -211,74 +209,7 @@ while (!controller.signal.aborted) {
       ) {
         requestGuard.allowAutomatic();
       }
-      await refreshCategoriesIfDue(
-        {
-          store: categories,
-          originState,
-          hasCapacity: () => budget.hasCapacity(),
-          fetchHomepage: async () => {
-            try {
-              const response = await counted(config.vintedBaseUrl);
-              const retryAfterSeconds = parseRetryAfter(response.headers.get('retry-after'));
-              if (response.status === 403 || response.headers.get('cf-mitigated') === 'challenge') {
-                throw new ForbiddenError('Vinted refused the category request', {
-                  status: response.status,
-                  challengeDetected: response.headers.get('cf-mitigated') === 'challenge',
-                  retryAfterSeconds,
-                });
-              }
-              if (response.status === 429)
-                throw new RateLimitedError(undefined, { retryAfterSeconds });
-              if (!response.ok) throw new Error(`HTTP ${response.status}`);
-              const html = await readVintedPage(response);
-              if (
-                html.includes('challenge-running') ||
-                html.includes('<title>Just a moment...</title>')
-              ) {
-                throw new ForbiddenError('Vinted category challenge detected', {
-                  status: response.status,
-                  phase: 'body',
-                  challengeDetected: true,
-                  retryAfterSeconds,
-                });
-              }
-              vintedConnection.recordSuccess();
-              return html;
-            } catch (error) {
-              vintedConnection.recordFailure();
-              throw error;
-            }
-          },
-          maxAgeMs: config.categoryMaxAgeMs,
-          log,
-          now: () => new Date(),
-          onOriginPause: () => requestGuard.pause(),
-        },
-        now,
-      );
-
-      // Nach vier gezählten regulären Abrufen darf ein Vergleichsschritt laufen.
-      // So verhungert der Import auch bei ständig fälligen Filtern nicht. Alles
-      // bleibt im selben Browser-Lock, Mindestabstand und gemeinsamen Budget.
-      if (comparisonSlots.isDue) {
-        const comparisonReport = await comparisonSlots.run(() =>
-          comparisonCollection.runOnce(new Date()),
-        );
-        if (comparisonReport.requested)
-          return {
-            polled: 0,
-            skippedForBudget: 0,
-            newListings: 0,
-            seeded: 0,
-            failed: 0,
-          };
-      }
-      const feedReport = await scheduler.runOnce(now);
-      // Ruhende Filter lassen freie Zeit für Vergleiche. Die eigene Taktgrenze
-      // begrenzt die Hintergrundarbeit auch ohne fällige Filter.
-      if (feedReport.polled === 0 && feedReport.failed === 0 && !feedReport.originPause)
-        await comparisonSlots.run(() => comparisonCollection.runOnce(new Date()));
-      return feedReport;
+      return scheduler.runOnce(now);
     })) ?? {
       polled: 0,
       skippedForBudget: 0,
@@ -288,28 +219,26 @@ while (!controller.signal.aborted) {
       originPause: { reason: 'interaction_required', until: null },
     };
     health.recordCycle(report, now);
-    if (report.newListings > 0 || report.seeded > 0) {
-      try {
-        await listings.notifyFeedUpdates();
-      } catch {
-        log.error('feed_notification_failed');
-      }
-    }
-    if (report.failed > 0)
-      cycleError = 'Der Sammeldurchlauf enthält Fehler. Bitte Aufträge und Dienstprotokoll prüfen.';
-    if (report.originPause) {
+    polledInCycle =
+      report.polled > 0 &&
+      !report.originPause &&
+      report.failed === 0 &&
+      report.skippedForBudget === 0;
+    if (report.failed > (report.rateLimitedFailures ?? 0))
+      cycleError = 'Der Sammeldurchlauf enthält Fehler. Bitte das Dienstprotokoll prüfen.';
+    if (report.originPause?.reason === 'rate_limited') {
+      rateLimitedUntil = report.originPause.until;
+    } else if (report.originPause) {
       const reason =
         report.originPause.reason === 'forbidden'
           ? 'Vinted hat den Zugriff abgewiesen'
-          : report.originPause.reason === 'rate_limited'
-            ? 'Vinted begrenzt die Anfragen'
-            : 'Der Vinted-Zugang ist pausiert';
+          : 'Der Vinted-Zugang ist pausiert';
       const nextAttempt = report.originPause.until
         ? `${new Date(report.originPause.until).toLocaleString('de-DE', { timeZone: 'Europe/Berlin' })} Uhr (deutscher Zeit)`
         : 'der nächsten verfügbaren Gelegenheit';
       cycleError =
         report.originPause.reason === 'interaction_required'
-          ? 'Manuelle Prüfung erforderlich. Öffne die Botsitzung im Adminbereich. Der Bot bleibt bis zum bestätigten Katalogzugriff pausiert.'
+          ? 'Manuelle Prüfung erforderlich. Öffne die Zugriffsprüfung im Systemzustand. Die Feeds warten auf bestätigten Katalogzugriff.'
           : `${reason}. Automatische Wiederprüfung ab ${nextAttempt}.`;
     }
     if (!feedEnabled) cycleError = FEED_SWITCHED_OFF_MESSAGE;
@@ -334,7 +263,8 @@ while (!controller.signal.aborted) {
       requests_last_minute: snapshot.requests,
       rejected_last_minute: snapshot.rejected,
       request_budget: config.requestsPerMinute,
-      last_cycle_error: cycleError ?? comparisonCollection.error ?? retention.error,
+      last_cycle_error: cycleError ?? retention.error,
+      vinted_rate_limited_until: rateLimitedUntil,
       vinted_connected_since: connection.connectedSince?.toISOString() ?? null,
       vinted_last_success_at: connection.lastSuccessAt?.toISOString() ?? null,
     });
@@ -348,9 +278,13 @@ while (!controller.signal.aborted) {
   // Keine fälligen Aufträge und eine bewusste Vinted-Pause sind ebenfalls Fortschritt.
   health.recordProgress();
   const remainingDelay = counted.remainingDelay();
-  await sleep(
-    remainingDelay > 0 ? Math.min(config.tickIntervalMs, remainingDelay) : config.tickIntervalMs,
-  );
+  const waitMs =
+    remainingDelay > 0
+      ? Math.min(config.tickIntervalMs, remainingDelay)
+      : polledInCycle
+        ? 0
+        : config.tickIntervalMs;
+  if (waitMs > 0) await sleep(waitMs);
 }
 
 stopWatchdog();

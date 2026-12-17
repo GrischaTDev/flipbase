@@ -1,0 +1,12 @@
+<app-card
+  title="Benachrichtigungen für alle Vinted-Konten"
+  variant="section"
+  [overflowVisible]="true"
+>
+  @if (scope(); as scope) {
+    <div class="space-y-4">
+      <app-vinted-favorite-settings [account]="scope" />
+      <app-vinted-message-settings [account]="scope" />
+    </div>
+  }
+</app-card>

@@ -1,6 +1,14 @@
 import type { Page } from 'playwright';
+import {
+  vintedListingExtraAttributes,
+  vintedListingExtrasMatch,
+  vintedListingFormExtrasMatch,
+} from './vinted-browser-listing-extras.ts';
 import { setTimeout as wait } from 'node:timers/promises';
-import { readVintedListingItem, mapVintedListingPhotoIds } from './vinted-browser-listing-item.ts';
+import {
+  readVintedListingItemWithExtras,
+  mapVintedListingPhotoIds,
+} from './vinted-browser-listing-item.ts';
 import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
 import {
   vintedListingFormSelector,
@@ -17,7 +25,8 @@ import type { MarketplaceListingSnapshot } from '../../../supabase/functions/_sh
 import type { VintedUploadedListingPhoto } from './vinted-browser-listing-photos.ts';
 import { VintedListingReadError, type VintedListingReadStep } from './vinted-listing-read-error.ts';
 
-type SavedReadStep = VintedListingReadStep | 'navigation' | 'form_match' | 'photos_match';
+type SavedReadStep =
+  VintedListingReadStep | 'measurements' | 'navigation' | 'form_match' | 'photos_match';
 
 /** Öffnet eine bekannte ID frisch zur Inhaltsprüfung. Speichert nichts und beweist allein keine Neuanlage. */
 export async function verifyVintedListingSavedContent(
@@ -29,6 +38,7 @@ export async function verifyVintedListingSavedContent(
   categoryPath: readonly number[],
   authorize: () => Promise<void>,
   onStep: (step: SavedReadStep) => void = () => undefined,
+  onDelayedPublication?: () => void,
 ): Promise<boolean> {
   if (
     typeof accountId !== 'string' ||
@@ -51,20 +61,24 @@ export async function verifyVintedListingSavedContent(
   };
   await check(false);
   // Die bekannte Neuanlage ist bereits gespeichert, bevor ihre Bearbeitungsmaske verfügbar ist.
-  // Die Kennung stammt weiterhin zwingend aus der echten Veröffentlichungsantwort.
+  // Die Nummer aus der Formularquittung bleibt bis zur vollständigen Inhalts- und Fotoprüfung vorläufig.
+  const hasTextExtras =
+    Object.keys(vintedListingExtraAttributes(snapshot.content.attributes).texts).length > 0;
   if (
+    !hasTextExtras &&
     !snapshot.aiPhoto &&
     !snapshot.bump &&
     (snapshot.content.brandId !== null || snapshot.content.brandLabel === 'Keine Marke')
   ) {
-    let item: Awaited<ReturnType<typeof readVintedListingItem>> = null;
+    let saved: Awaited<ReturnType<typeof readVintedListingItemWithExtras>> = null;
     for (let attempt = 0; attempt < 3; attempt++) {
-      item = await readVintedListingItem(page, externalId);
+      saved = await readVintedListingItemWithExtras(page, externalId);
       await check(false);
-      if (item) break;
+      if (saved) break;
       if (attempt < 2) await wait(300);
     }
-    if (item) {
+    if (saved) {
+      const item = saved.item;
       const content = snapshot.content;
       const sameIds = (actual: readonly number[], expected: readonly number[]) =>
         actual.length === expected.length && expected.every((id) => actual.includes(id));
@@ -83,33 +97,45 @@ export async function verifyVintedListingSavedContent(
             : null) ||
         item.packageSizeId !== content.packageSizeId ||
         !sameIds(item.colorIds, content.colorIds) ||
-        !sameIds(item.materialIds, content.materialIds)
+        !sameIds(item.materialIds, content.materialIds) ||
+        !vintedListingExtrasMatch(content.attributes, saved.extraAttributes)
       )
         return false;
       onStep('photos_match');
-      return (
+      const uploadUrls = uploaded.map((photo) => photo.previewUrl);
+      const matched =
         uploaded.length === snapshot.images.length &&
         uploaded.every((photo, index) => photo.sourceImageId === snapshot.images[index]?.id) &&
         mapVintedListingPhotoIds(
-          uploaded.map((photo) => photo.previewUrl),
+          uploadUrls,
           item.photos,
-        ) !== null
-      );
+          snapshot.relistStage === 'publish' ? uploadUrls : undefined,
+        ) !== null;
+      if (
+        matched &&
+        saved.delayedPublication &&
+        (saved.ownerId === null || saved.ownerId === accountId)
+      )
+        onDelayedPublication?.();
+      return matched;
     }
   }
-  onStep('navigation');
+  onStep(hasTextExtras ? 'measurements' : 'navigation');
   await page.goto(target, { waitUntil: 'load', timeout: 15_000 });
-  onStep('form');
+  onStep(hasTextExtras ? 'measurements' : 'form');
   await page
     .locator(vintedListingFormSelector + ' input[name="title"]')
     .waitFor({ state: 'visible', timeout: 15_000 });
   await check(true);
+  onStep('measurements');
+  if (!(await vintedListingFormExtrasMatch(page, snapshot.content.attributes, () => check(true))))
+    return false;
   const schema = await readVintedListingCategoryFields(
     page,
     accountId,
     snapshot.content.categoryId,
     categoryPath,
-    { brand: snapshot.content, onReadField: onStep },
+    { brand: snapshot.content, sizeId: snapshot.content.sizeId, onReadField: onStep },
   );
   await check(true);
   onStep('values');

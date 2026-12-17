@@ -288,7 +288,7 @@ select throws_ok(
     (select id from seller_test_results where name = 'one-off')
   ),
   '22023',
-  'Die Quelle gehört nicht zu diesem Workspace.',
+  'Die Quelle gehört nicht zu diesem Konto.',
   'eine Quelle aus einem fremden Workspace wird abgelehnt'
 );
 
@@ -312,7 +312,7 @@ select throws_ok(
     (select id from seller_test_results where name = 'one-off')
   ),
   '42501',
-  'Kein Zugriff auf diesen Workspace.',
+  'Kein Zugriff auf dieses Konto.',
   'ein fremder Workspace darf Verkäuferangaben nicht ändern'
 );
 

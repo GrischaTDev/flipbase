@@ -13,7 +13,7 @@
       const response = await readJson(
         `/web/api/notifications/notifications?page=${page}&per_page=100&mark_as_read=false`,
       );
-      if (!Array.isArray(response?.notifications))
+      if (!Array.isArray(response?.notifications) || response.notifications.length > 100)
         throw new Error('Vinted bestätigt die Favoriten nicht.');
       for (const notification of response.notifications) {
         if (notification.entry_type !== 20) continue;
@@ -37,13 +37,18 @@
           eventAt > now + 60_000
         )
           throw new Error('Vinted liefert ein ungültiges Favoritenereignis.');
-        if (actorId !== accountId)
-          events.set(notification.id, {
+        if (actorId !== accountId) {
+          const event = {
             externalId: notification.id,
             actorId,
             itemId,
             eventAt: new Date(eventAt).toISOString(),
-          });
+          };
+          const previous = events.get(notification.id);
+          if (previous && JSON.stringify(previous) !== JSON.stringify(event))
+            throw new Error('Vinted liefert widersprüchliche Favoritenereignisse.');
+          events.set(notification.id, event);
+        }
       }
       if (response.notifications.length < 100 || response.pagination?.total_pages <= page) break;
     }
@@ -55,32 +60,78 @@
       first.eventAt.localeCompare(second.eventAt),
     );
   }
+  const messagingUrl = 'https://api.vinted.de/messaging/main';
+  const isMessagingId = (value) =>
+    typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
+  const normalizeLineEndings = (value) =>
+    typeof value === 'string' ? value.replace(/\r\n?/g, '\n') : null;
+  const nonEmptyToken = (value) =>
+    typeof value === 'string' &&
+    value.trim().length > 0 &&
+    value.length <= 512 &&
+    !/[\r\n]/.test(value)
+      ? value.trim()
+      : undefined;
   async function hasConversation(adapter, recipientId) {
+    const eventsApi = root.FlipbaseVintedInboxEvents;
     for (let page = 1; page <= 25; page++) {
       const inbox = await adapter.read(`/api/v2/inbox?page=${page}&per_page=20`);
       const totalPages = inbox?.pagination?.total_pages;
       if (
         !Array.isArray(inbox?.conversations) ||
-        inbox.conversations.length > 20 ||
+        inbox.conversations.length > 100 ||
         !Number.isSafeInteger(totalPages) ||
         totalPages < page
       )
         throw Object.assign(new Error('Vinted bestätigt das vollständige Postfach nicht.'), {
           code: 'invalid_response',
         });
-      if (
-        inbox.conversations.some(
-          (conversation) => identifier(conversation?.opposite_user?.id) === recipientId,
+      for (const row of inbox.conversations) {
+        const partner = identifier(row?.opposite_user?.id);
+        if (partner === recipientId) return true;
+        if (partner) continue;
+        // Nur bestätigte Vinted-Systemverläufe dürfen bei der Empfängerprüfung entfallen.
+        const id = row?.id;
+        if (!eventsApi?.readMessagingConversation || !isMessagingId(id) || row?.unread !== false)
+          throw Object.assign(
+            new Error('Das Vinted-Postfach konnte nicht vollständig geprüft werden.'),
+            {
+              code: 'source_partial',
+            },
+          );
+        const detail = (await eventsApi.readMessagingConversation((url) => adapter.read(url), id))
+          ?.conversation;
+        const messages = detail?.messages;
+        const types = Array.isArray(messages)
+          ? messages.map((message) => message?.entity_type)
+          : [];
+        if (
+          detail?.read_by_current_user !== true ||
+          detail.opposite_user ||
+          detail.transaction ||
+          !types.includes('portal_message') ||
+          types.some((type) => type !== 'portal_message' && type !== 'action_message')
         )
-      )
-        return true;
+          throw Object.assign(
+            new Error('Das Vinted-Postfach konnte nicht vollständig geprüft werden.'),
+            {
+              code: 'source_partial',
+            },
+          );
+      }
       if (page >= totalPages) return false;
     }
     throw Object.assign(new Error('Das Vinted-Postfach konnte nicht vollständig geprüft werden.'), {
       code: 'source_partial',
     });
   }
-  async function send(adapter, accountId, command, messages) {
+  async function send(
+    adapter,
+    accountId,
+    command,
+    _messages,
+    wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  ) {
     if (
       !identifier(command.actorId) ||
       !identifier(command.itemId) ||
@@ -89,16 +140,20 @@
       command.text.length > 2000
     )
       throw new Error('Ungültiger Favoritenauftrag.');
-    let creationAttempted = false;
+    let step = 'identity';
     try {
       if (typeof adapter.csrf !== 'string' || !adapter.csrf.trim() || adapter.csrf.length > 512)
         throw Object.assign(new Error('Vinted bestätigt die Browserfreigabe nicht.'), {
           code: 'login_required',
         });
-      if (identifier((await adapter.read('/api/v2/users/current'))?.user?.id) !== accountId)
-        throw Object.assign(new Error('Das Vinted-Konto wurde gewechselt.'), {
-          code: 'identity_changed',
-        });
+      const verifyIdentity = async () => {
+        if (identifier((await adapter.read('/api/v2/users/current'))?.user?.id) !== accountId)
+          throw Object.assign(new Error('Das Vinted-Konto wurde gewechselt.'), {
+            code: 'identity_changed',
+          });
+      };
+      await verifyIdentity();
+      step = 'wardrobe';
       let item;
       for (let page = 1; page <= 25; page++) {
         const wardrobe = await adapter.read(
@@ -111,52 +166,171 @@
       }
       if (!item || item.is_closed !== false || item.is_reserved === true)
         return { outcome: 'skipped', errorCode: 'inactive_item' };
+      step = 'inbox';
       // Bereits laufende Unterhaltungen werden nicht mit einer Favoritenvorlage unterbrochen.
       if (await hasConversation(adapter, command.actorId))
         return { outcome: 'skipped', errorCode: 'existing_conversation' };
-      if (identifier((await adapter.read('/api/v2/users/current'))?.user?.id) !== accountId)
-        throw Object.assign(new Error('Das Vinted-Konto wurde gewechselt.'), {
-          code: 'identity_changed',
-        });
-      creationAttempted = true;
-      const created = await adapter.write('/api/v2/conversations', {
+      step = 'identity';
+      await verifyIdentity();
+      step = 'create';
+      const created = await adapter.write(`${messagingUrl}/inquiries`, {
         body: JSON.stringify({
-          initiator: 'seller_enters_notification',
-          item_id: command.itemId,
-          opposite_user_id: command.actorId,
+          item_ids: [command.itemId],
+          receiver_id: command.actorId,
         }),
         json: true,
         csrf: adapter.csrf,
       });
-      const conversationId = identifier(created?.conversation?.id);
-      if (!conversationId)
-        return { outcome: 'outcome_unknown', errorCode: 'conversation_unconfirmed' };
-      const detail = await adapter.read(`/api/v2/conversations/${conversationId}`);
-      if (
-        identifier(detail?.conversation?.id) !== conversationId ||
-        identifier(detail.conversation.opposite_user?.id) !== command.actorId ||
-        !Array.isArray(detail.conversation.messages)
-      )
-        return { outcome: 'outcome_unknown', errorCode: 'conversation_unconfirmed' };
-      if (detail.conversation.messages.length)
-        return { outcome: 'skipped', errorCode: 'existing_conversation' };
-      const outcome = await messages.send(adapter, accountId, {
-        externalConversationId: conversationId,
-        text: command.text,
-        attachment: null,
+      const id = created?.conversation_id;
+      if (!isMessagingId(id))
+        throw Object.assign(new Error('Vinted bestätigt das Gespräch nicht.'), {
+          code: 'conversation_unconfirmed',
+        });
+      const initialReadToken = nonEmptyToken(created?.read_after_write_token);
+      const readConversation = async (initial, readToken) => {
+        const detail = await adapter.read(
+          `${messagingUrl}/conversations/${id}`,
+          readToken ? { readAfterWriteToken: readToken } : undefined,
+        );
+        const conversationId = identifier(detail?.core_id_deprecated);
+        const partners = detail?.opposite_users;
+        const partner = Array.isArray(partners) && partners.length === 1 ? partners[0]?.data : null;
+        const data = detail?.data;
+        const items = data?.items;
+        const itemEntry = Array.isArray(items) && items.length === 1 ? items[0] : null;
+        const transactionId = identifier(data?.transaction_id);
+        const messages = detail?.messages;
+        if (
+          !conversationId ||
+          detail?.id !== id ||
+          data?.current_user_side !== 'seller' ||
+          identifier(partner?.id) !== command.actorId ||
+          identifier(itemEntry?.inventory_item_id) !== command.itemId ||
+          (itemEntry?.is_deleted != null && itemEntry.is_deleted !== false) ||
+          (created?.transaction_id != null &&
+            (!transactionId || transactionId !== identifier(created.transaction_id))) ||
+          !Array.isArray(messages) ||
+          messages.some((message) => message?.conversation_id !== id)
+        )
+          throw Object.assign(new Error('Vinted bestätigt das Gespräch nicht.'), {
+            code: 'conversation_unconfirmed',
+          });
+        if (initial && messages.length > 0) return { conversationId, transactionId, messages };
+        if (detail?.conversation_type !== 'inquiry')
+          throw Object.assign(new Error('Vinted bestätigt das Gespräch nicht.'), {
+            code: 'conversation_unconfirmed',
+          });
+        if (initial && detail?.allow_reply !== true)
+          throw Object.assign(new Error('Vinted erlaubt in diesem Gespräch keine Antwort.'), {
+            code: 'reply_not_allowed',
+            rejected: true,
+          });
+        return { conversationId, transactionId, messages };
+      };
+      step = 'conversation';
+      const before = await readConversation(true, initialReadToken);
+      if (before.messages.length) return { outcome: 'skipped', errorCode: 'existing_conversation' };
+      step = 'identity';
+      await verifyIdentity();
+      step = 'reply';
+      const reply = await adapter.write(`${messagingUrl}/conversations/${id}/replies`, {
+        body: JSON.stringify({
+          content: command.text,
+          is_personal_data_sharing_check_skipped: false,
+          photo_temp_uuids: [],
+        }),
+        json: true,
+        csrf: adapter.csrf,
       });
-      return command.offer && outcome.outcome === 'sent'
+      step = 'confirm';
+      const replyId = reply?.id;
+      const replyData = reply?.data;
+      const replyType = reply?.message_type;
+      const expectedText = normalizeLineEndings(command.text);
+      if (
+        !isMessagingId(replyId) ||
+        identifier(reply?.sender_id) !== accountId ||
+        (reply?.conversation_id != null && reply.conversation_id !== id) ||
+        (replyType != null && replyType !== 'reply_plain') ||
+        normalizeLineEndings(replyData?.content) !== expectedText
+      )
+        throw Object.assign(new Error('Vinted bestätigt die Antwort nicht.'), {
+          code: 'reply_unconfirmed',
+        });
+      const directExternalMessageId = identifier(replyData?.id);
+      if (directExternalMessageId && reply?.conversation_id === id) {
+        return command.offer
+          ? {
+              outcome: 'sent',
+              externalMessageId: directExternalMessageId,
+              conversationId: before.conversationId,
+              ...(before.transactionId ? { transactionId: before.transactionId } : {}),
+            }
+          : { outcome: 'sent', externalMessageId: directExternalMessageId };
+      }
+      const replyReadToken = nonEmptyToken(reply?.read_after_write_token);
+      const retryDelays = [500, 1200, 2500];
+      let after = {
+        conversationId: before.conversationId,
+        transactionId: before.transactionId,
+        messages: [],
+      };
+      let matches = [];
+      for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+        await verifyIdentity();
+        after = await readConversation(false, replyReadToken);
+        matches = after.messages.filter((raw) => raw?.id === replyId);
+        if (matches.length > 0 || attempt === retryDelays.length) break;
+        await wait(retryDelays[attempt]);
+      }
+      const message = matches[0];
+      const data = message?.data;
+      const entity = data?.entity;
+      const isPlainReply = message?.message_type === 'reply_plain';
+      const externalMessageId = isPlainReply ? identifier(data?.id) : identifier(entity?.id);
+      const confirmedPlain =
+        isPlainReply &&
+        normalizeLineEndings(data?.content) === expectedText &&
+        data?.is_message_content_hidden !== true;
+      const confirmedEntity =
+        !isPlainReply &&
+        data?.entity_type === 'message' &&
+        identifier(entity?.user_id) === accountId &&
+        normalizeLineEndings(entity?.body) === expectedText &&
+        entity?.is_hidden !== true &&
+        !(Array.isArray(entity?.photos) && entity.photos.length);
+      if (
+        before.conversationId !== after.conversationId ||
+        matches.length !== 1 ||
+        !externalMessageId ||
+        identifier(message?.sender_id) !== accountId ||
+        (!confirmedPlain && !confirmedEntity)
+      )
+        throw Object.assign(new Error('Vinted bestätigt die Antwort nicht.'), {
+          code: 'reply_unconfirmed',
+        });
+      return command.offer
         ? {
-            ...outcome,
-            conversationId,
-            transactionId: identifier(detail.conversation.transaction?.id),
+            outcome: 'sent',
+            externalMessageId,
+            conversationId: after.conversationId,
+            ...(after.transactionId ? { transactionId: after.transactionId } : {}),
           }
-        : outcome;
+        : { outcome: 'sent', externalMessageId };
     } catch (error) {
+      const attempted = step === 'create' || step === 'conversation' || step === 'reply';
+      const rejected =
+        error?.rejected === true ||
+        (Number.isInteger(error?.httpStatus) &&
+          error.httpStatus >= 400 &&
+          error.httpStatus < 500 &&
+          error.httpStatus !== 408);
+      const rawCode = error?.code ?? 'unavailable';
+      const code = rejected && rawCode === 'provider_unavailable' ? 'provider_rejected' : rawCode;
       return {
-        outcome: creationAttempted ? 'outcome_unknown' : 'failed',
-        errorCode: error.code ?? 'unavailable',
-        ...(error.retryAfter ? { retryAfter: error.retryAfter } : {}),
+        outcome: step === 'confirm' || (attempted && !rejected) ? 'outcome_unknown' : 'failed',
+        errorCode: code === 'provider_rejected' ? `favorite_${step}_rejected` : code,
+        ...(error?.retryAfter ? { retryAfter: error.retryAfter } : {}),
       };
     }
   }
@@ -184,9 +358,68 @@
       ? price
       : null;
   }
+  async function readOfferConversation(adapter, command) {
+    try {
+      return (await adapter.read(`/api/v2/conversations/${command.conversationId}`))?.conversation;
+    } catch (error) {
+      if (
+        error?.httpStatus !== 404 &&
+        error?.httpStatus !== 410 &&
+        error?.code !== 'provider_rejected'
+      )
+        throw error;
+    }
+    let cursor = null;
+    let messagingId = null;
+    for (let page = 1; page <= 25; page++) {
+      const url = cursor
+        ? `${messagingUrl}/inbox?limit=20&cursor=${encodeURIComponent(cursor)}`
+        : `${messagingUrl}/inbox?limit=20`;
+      const inbox = await adapter.read(url);
+      const conversations = inbox?.conversations;
+      if (!Array.isArray(conversations) || conversations.length === 0) break;
+      for (const row of conversations) {
+        const partners = row?.opposite_users;
+        const partner = Array.isArray(partners) && partners.length === 1 ? partners[0]?.data : null;
+        if (identifier(partner?.id) === command.actorId && isMessagingId(row?.id)) {
+          messagingId = row.id;
+          break;
+        }
+      }
+      if (messagingId || !inbox?.pagination?.has_next || !inbox?.pagination?.next_cursor) break;
+      cursor = inbox.pagination.next_cursor;
+    }
+    if (!messagingId) return null;
+    const detail = await adapter.read(`${messagingUrl}/conversations/${messagingId}`);
+    if (detail?.id !== messagingId) return null;
+    const partners = detail?.opposite_users;
+    const partner = Array.isArray(partners) && partners.length === 1 ? partners[0]?.data : null;
+    const items = detail?.data?.items;
+    const itemRow = Array.isArray(items) && items.length === 1 ? items[0] : null;
+    const rawMessages = Array.isArray(detail?.messages) ? detail.messages : [];
+    return {
+      id: detail.core_id_deprecated,
+      opposite_user: { id: partner?.id },
+      transaction: {
+        id: detail?.data?.transaction_id,
+        item_id: itemRow?.inventory_item_id,
+      },
+      messages: rawMessages.map((msg) =>
+        msg?.message_type === 'reply_plain'
+          ? {
+              id: msg.data?.id,
+              entity: {
+                id: msg.data?.id,
+                user_id: msg.sender_id,
+                body: msg.data?.content,
+              },
+            }
+          : msg?.data,
+      ),
+    };
+  }
   async function checkFavoriteOfferConversation(adapter, accountId, command) {
-    const conversation = (await adapter.read(`/api/v2/conversations/${command.conversationId}`))
-      ?.conversation;
+    const conversation = await readOfferConversation(adapter, command);
     const itemIds = [
       conversation?.item_id,
       conversation?.item?.id,
@@ -212,7 +445,7 @@
           (identifier(message?.id) ?? identifier(message?.entity?.id)) ===
             command.externalMessageId &&
           identifier(message?.entity?.user_id) === accountId &&
-          message?.entity?.body === command.text,
+          normalizeLineEndings(message?.entity?.body) === normalizeLineEndings(command.text),
       )
     )
       return 'conversation_unconfirmed';

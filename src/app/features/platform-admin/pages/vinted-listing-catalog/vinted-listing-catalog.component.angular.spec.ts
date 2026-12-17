@@ -20,6 +20,8 @@ const ready: VintedListingCatalogStatus = {
   treeObservedAt: '2026-11-06T15:02:04Z',
   oldestFieldsObservedAt: '2026-11-06T15:02:04Z',
   refreshRequestedAt: null,
+  categoryIdsToReview: 0,
+  categoryReview: [],
 };
 
 let restore: (() => void) | undefined;
@@ -82,4 +84,20 @@ it('zeigt einen laufenden Auftrag und sperrt dann den Knopf', async () => {
   expect(fixture.componentInstance.refreshRunning()).toBe(true);
   expect(element.textContent).toContain('läuft mit den nächsten Kontoabgleichen');
   expect(element.textContent).toMatch(/2[.,]000 von 2[.,]462/);
+});
+
+it('zeigt nicht eindeutig zuordenbare Kategorie-IDs mit dem bisherigen Pfad', async () => {
+  const { fixture } = setup(
+    parseVintedListingCatalogStatus({
+      ...ready,
+      categoryIdsToReview: 1,
+      categoryReview: [{ oldId: 900002, path: 'Damen > Schuhe' }],
+    }),
+  );
+  await fixture.whenStable();
+  fixture.detectChanges();
+  const element = fixture.nativeElement as HTMLElement;
+  expect(element.textContent).toContain('Kategorieänderungen prüfen');
+  expect(element.textContent).toContain('Damen > Schuhe');
+  expect(element.textContent).toContain('900002');
 });

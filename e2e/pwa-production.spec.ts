@@ -131,6 +131,42 @@ test('a real second build takes over at startup without exposing the old working
   }
 });
 
+test('a real second build skips a waiting release with one confirmation and one reload @worker', async ({
+  page,
+}) => {
+  await page.goto('/auth/login');
+  await expect(page.locator('#app-startup')).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
+    .toBe(true);
+  const update = page.getByRole('button', { name: 'Jetzt aktualisieren' });
+  await page.request.post('/api/__pwa_test__/build?name=legacy');
+  try {
+    await page.evaluate(async () => (await navigator.serviceWorker.getRegistration('/'))?.update());
+    await expect(update).toBeVisible({ timeout: 30_000 });
+    await page.addInitScript(() => {
+      sessionStorage.setItem(
+        'pwa_test_update_reloads',
+        String(Number(sessionStorage.getItem('pwa_test_update_reloads') ?? 0) + 1),
+      );
+    });
+
+    // Während der Hinweis offen ist, geht eine weitere Version online.
+    await page.request.post('/api/__pwa_test__/build?name=b');
+    const latest = (await (await page.request.get('/pwa-assets.json')).json()) as {
+      buildId: string;
+    };
+    await update.click();
+    await expect(page.locator('html')).toHaveAttribute('data-flipbase-build', latest.buildId);
+    await expect(page.locator('#app-startup')).toHaveCount(0);
+    await expect(page.locator('app-login form')).toBeVisible();
+    await expect(update).toHaveCount(0);
+    expect(await page.evaluate(() => sessionStorage.getItem('pwa_test_update_reloads'))).toBe('1');
+  } finally {
+    await page.request.post('/api/__pwa_test__/build?name=a');
+  }
+});
+
 test('a real second build replaces the previous production protocol and supports a skipped release and rollback @worker', async ({
   page,
   context,
@@ -539,10 +575,12 @@ test('a real second build downloads in the background without a false startup er
     .poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
     .toBe(true);
   const oldBuild = await page.locator('html').getAttribute('data-flipbase-build');
+  // Unveränderte Dateien übernimmt der Worker aus dem bisherigen Bau. Langsam
+  // bleibt daher nur eine Datei, die sich im zweiten Testbau tatsächlich ändert.
   const asset = await page.evaluate(async () => {
     const inventory = await (await fetch('/pwa-assets.json')).json();
-    return inventory.assets.find((item: { url: string }) => item.url === '/fonts/fonts.css')
-      ?.url as string | undefined;
+    return inventory.assets.find((item: { url: string }) => item.url === '/index.html')?.url as
+      string | undefined;
   });
   expect(asset).toBeDefined();
   await page.request.post(`/api/__pwa_test__/asset-delay?path=${encodeURIComponent(asset!)}`);

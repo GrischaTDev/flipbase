@@ -1,7 +1,7 @@
 <app-form-field
   [controlId]="resolvedTriggerId()"
   [label]="label()"
-  [required]="required()"
+  [required]="required() || requiredIndicator()"
   [helpText]="helpText()"
   [error]="error()"
 >
@@ -18,18 +18,12 @@
           [disabled]="effectiveDisabled()"
           [id]="resolvedTriggerId()"
           [attr.aria-label]="ariaLabel() || null"
-          [attr.aria-describedby]="
-            error()
-              ? resolvedTriggerId() + '-error'
-              : helpText()
-                ? resolvedTriggerId() + '-help'
-                : null
-          "
+          [attr.aria-describedby]="triggerDescription()"
           [attr.aria-invalid]="error() ? 'true' : null"
           [attr.aria-expanded]="isOpen()"
           [attr.aria-controls]="isOpen() ? listboxId() : null"
           [attr.aria-activedescendant]="activeDescendantId()"
-          [attr.aria-required]="required()"
+          [attr.aria-required]="required() || requiredIndicator()"
           [placeholder]="placeholder()"
           [value]="isOpen() ? query() : (selectedOption()?.label ?? '')"
           (focus)="onSearchFocus()"
@@ -37,8 +31,11 @@
           (input)="onSearchInput($event)"
           (keydown)="onSearchKeydown($event)"
           (blur)="onTriggerBlur()"
-          class="linear-input min-h-7 w-full py-1 pl-2.5 pr-9 text-[13px] font-medium outline-none disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:min-h-11"
+          class="linear-input fb-touch-surface min-h-7 w-full py-1 pl-2.5 pr-9 text-body font-medium outline-none disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:min-h-11"
         />
+        @if (selectedOption()?.badge; as badge) {
+          <span class="sr-only" [id]="resolvedTriggerId() + '-badge'">{{ badge.text }}</span>
+        }
         <svg
           [lucideIcon]="popupChevron"
           aria-hidden="true"
@@ -57,21 +54,29 @@
         [disabled]="effectiveDisabled()"
         [id]="resolvedTriggerId()"
         [attr.aria-label]="ariaLabel() || null"
-        [attr.aria-describedby]="
-          error()
-            ? resolvedTriggerId() + '-error'
-            : helpText()
-              ? resolvedTriggerId() + '-help'
-              : null
-        "
+        [attr.aria-describedby]="triggerDescription()"
         [attr.aria-invalid]="error() ? 'true' : null"
         [attr.aria-expanded]="isOpen()"
         [attr.aria-controls]="isOpen() ? listboxId() : null"
         [attr.aria-activedescendant]="activeDescendantId()"
         [attr.aria-disabled]="effectiveDisabled()"
-        [attr.aria-required]="required()"
+        [attr.aria-required]="required() || requiredIndicator()"
         [class]="triggerClasses()"
       >
+        @if (leadingImage(); as image) {
+          <img [src]="image" alt="" class="size-4 shrink-0 rounded-full object-cover" />
+        } @else if (leadingIcon(); as icon) {
+          <svg [lucideIcon]="icon" class="size-3.5 shrink-0" aria-hidden="true"></svg>
+        }
+        @if (valuePrefix()) {
+          <!-- Nur angezeigt, nicht Teil des Textes: der Wert bleibt der Text des Auslösers. -->
+          <span
+            data-value-prefix
+            aria-hidden="true"
+            class="shrink-0 font-normal text-fb-text-muted before:content-[attr(data-prefix)] max-sm:hidden"
+            [attr.data-prefix]="valuePrefix()"
+          ></span>
+        }
         @if (selectedOption()?.badgeClass) {
           <span
             class="ml-1 size-2 shrink-0 rounded-full"
@@ -81,22 +86,60 @@
         <!-- Auf der helleren Hover-Fläche reicht das gedämpfte Grau im dunklen Schema
              nicht für 4,5:1; der Platzhalter wechselt dort in die zweite Textfarbe. -->
         <span
-          class="min-w-0 flex-1 truncate text-left transition-colors"
+          class="min-w-0 truncate text-left transition-colors"
+          [class.flex-1]="!selectedOption()?.badge"
           [class.text-fb-text-muted]="!selectedOption()"
           [class.group-hover:text-fb-text-secondary]="!selectedOption()"
         >
           {{ selectedOption()?.label || placeholder() }}
         </span>
-        <span
-          class="flex h-6 w-7 shrink-0 items-center justify-center pointer-coarse:h-10 pointer-coarse:w-11"
-        >
+        @if (selectedOption()?.badge; as badge) {
+          <app-badge class="shrink-0" [id]="resolvedTriggerId() + '-badge'" [tone]="badge.tone">{{
+            badge.text
+          }}</app-badge>
+        }
+        <span class="ml-auto flex h-6 w-7 shrink-0 items-center justify-center">
           <svg [lucideIcon]="popupChevron" class="size-3" aria-hidden="true"></svg>
         </span>
       </button>
     }
 
+    @if (isOpen() && sheetOpen()) {
+      <!-- Auf Touchgeräten wahlweise als Blatt von unten; Tippen außerhalb schließt es. -->
+      <div
+        #panel
+        tabindex="-1"
+        data-custom-select-sheet
+        [attr.popover]="supportsPopover ? 'manual' : null"
+        (keydown)="onTriggerKeydown($event)"
+        (click)="onSheetBackdropClick($event)"
+        class="custom-select-sheet fixed inset-0 z-50 flex items-end bg-fb-scrim/35 outline-none"
+      >
+        <div
+          class="max-h-[70dvh] w-full overflow-y-auto overscroll-contain rounded-t-2xl bg-fb-surface px-4 pt-2 pb-[max(1rem,var(--fb-safe-bottom))] shadow-lg"
+        >
+          <div class="mx-auto mb-1 h-1.5 w-9 rounded-full bg-fb-border" aria-hidden="true"></div>
+          <div class="mb-2 flex items-center justify-between gap-3">
+            <p class="text-base font-semibold text-fb-text-primary">
+              {{ sheetTitle() || ariaLabel() || label() }}
+            </p>
+            <button
+              type="button"
+              class="min-h-11 cursor-pointer rounded-md px-2 text-title font-semibold text-fb-text-primary hover:bg-[var(--fb-control-hover)] focus-visible:outline-2 focus-visible:outline-[color:var(--fb-control-focus)]"
+              (click)="closeDropdown()"
+            >
+              Fertig
+            </button>
+          </div>
+          <ng-container
+            [ngTemplateOutlet]="optionList"
+            [ngTemplateOutletContext]="{ sheet: true }"
+          />
+        </div>
+      </div>
+    }
     <!-- Floating Dropdown Panel -->
-    @if (isOpen()) {
+    @if (isOpen() && !sheetOpen()) {
       <div
         #panel
         tabindex="-1"
@@ -116,57 +159,16 @@
         [style.min-width.px]="supportsPopover ? panelPosition().width : minPanelWidth()"
         [style.max-height.px]="supportsPopover ? panelPosition().maxHeight : null"
       >
-        <div
-          role="listbox"
-          [id]="listboxId()"
-          [attr.aria-label]="ariaLabel() || label() || null"
-          class="space-y-0.5 px-1"
-        >
-          @for (option of visibleOptions(); track option.value; let index = $index) {
-            @let isSelected = value() === option.value;
-            @let isActive = activeIndex() === index;
-            <button
-              type="button"
-              role="option"
-              tabindex="-1"
-              (click)="selectOption(option, $event)"
-              [disabled]="effectiveDisabled()"
-              [id]="optionId(index)"
-              [attr.aria-selected]="isSelected"
-              [attr.aria-disabled]="effectiveDisabled()"
-              class="flex min-h-6 w-full cursor-pointer select-none items-center gap-2 rounded-[5px] px-2 py-0 text-left text-[13px] leading-4 font-[510] text-[var(--fb-control-text)] hover:bg-[var(--fb-control-hover)] pointer-coarse:min-h-11"
-              [class.bg-[var(--fb-control-hover)]]="isActive"
-            >
-              <svg
-                [lucideIcon]="checkIcon"
-                [class]="isSelected ? 'size-3 shrink-0' : 'size-3 shrink-0 invisible'"
-                aria-hidden="true"
-              ></svg>
-              <div class="flex items-center gap-2 truncate">
-                @if (option.badgeClass) {
-                  <span class="w-2 h-2 rounded-full shrink-0" [class]="option.badgeClass"></span>
-                }
-                <span class="truncate">{{ option.label }}</span>
-              </div>
-            </button>
-          }
-          @if (searchable() && visibleOptions().length === 0) {
-            <div
-              role="option"
-              aria-disabled="true"
-              aria-selected="false"
-              class="px-2.5 py-2 text-[13px] text-fb-text-muted"
-            >
-              Keine passenden Einträge
-            </div>
-          }
-        </div>
+        <ng-container
+          [ngTemplateOutlet]="optionList"
+          [ngTemplateOutletContext]="{ sheet: false }"
+        />
         @if (actionLabel()) {
           <div class="mt-1 border-t border-fb-line px-1 pt-1">
             <button
               type="button"
               data-custom-select-action
-              class="flex w-full min-h-7 items-center gap-2 rounded-md bg-[var(--fb-control-bg)] px-2.5 py-1 text-left text-[13px] font-medium text-[var(--fb-control-text)] hover:bg-[var(--fb-control-hover)] focus-visible:outline-2 focus-visible:outline-[color:var(--fb-control-focus)] pointer-coarse:min-h-11"
+              class="flex w-full min-h-7 items-center gap-2 rounded-md bg-[var(--fb-control-bg)] px-2.5 py-1 text-left text-body font-medium text-[var(--fb-control-text)] hover:bg-[var(--fb-control-hover)] focus-visible:outline-2 focus-visible:outline-[color:var(--fb-control-focus)] pointer-coarse:min-h-11"
               (click)="triggerAction()"
             >
               <svg [lucideIcon]="actionIcon" class="size-3.5 shrink-0" aria-hidden="true"></svg>
@@ -178,3 +180,56 @@
     }
   </div>
 </app-form-field>
+
+<ng-template #optionList let-sheet="sheet">
+  <div
+    role="listbox"
+    [id]="listboxId()"
+    [attr.aria-label]="ariaLabel() || label() || null"
+    class="space-y-0.5 px-1"
+  >
+    @for (option of visibleOptions(); track option.value; let index = $index) {
+      @let isSelected = value() === option.value;
+      @let isActive = activeIndex() === index;
+      <button
+        type="button"
+        role="option"
+        tabindex="-1"
+        (click)="selectOption(option, $event)"
+        [disabled]="effectiveDisabled()"
+        [id]="optionId(index)"
+        [attr.aria-selected]="isSelected"
+        [attr.aria-disabled]="effectiveDisabled()"
+        class="flex min-h-6 w-full cursor-pointer select-none items-center gap-2 rounded-[5px] px-2 py-0 text-left leading-4 font-[510] text-[var(--fb-control-text)] hover:bg-[var(--fb-control-hover)] pointer-coarse:min-h-11 {{
+          sheet ? 'text-title' : 'text-body'
+        }}"
+        [class.bg-[var(--fb-control-hover)]]="isActive"
+      >
+        <svg
+          [lucideIcon]="checkIcon"
+          [class]="isSelected ? 'size-3 shrink-0' : 'size-3 shrink-0 invisible'"
+          aria-hidden="true"
+        ></svg>
+        <div class="flex items-center gap-2 truncate">
+          @if (option.badgeClass) {
+            <span class="w-2 h-2 rounded-full shrink-0" [class]="option.badgeClass"></span>
+          }
+          <span class="truncate">{{ option.label }}</span>
+          @if (option.badge; as badge) {
+            <app-badge class="shrink-0" [tone]="badge.tone">{{ badge.text }}</app-badge>
+          }
+        </div>
+      </button>
+    }
+    @if (searchable() && visibleOptions().length === 0) {
+      <div
+        role="option"
+        aria-disabled="true"
+        aria-selected="false"
+        class="px-2.5 py-2 text-body text-fb-text-muted"
+      >
+        {{ emptyLabel() }}
+      </div>
+    }
+  </div>
+</ng-template>

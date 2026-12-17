@@ -112,6 +112,15 @@ ausgelieferten Anwendungs- oder Dienststand und löst deshalb weder dessen
 Tests und Images noch eine Veröffentlichung aus. Das gilt auch für Änderungen
 an den Tests dieser Werkzeuge. Neue unbekannte Pfade bleiben konservativ.
 Gemischte Änderungen ergänzen die tatsächlich betroffenen Laufzeitprüfungen.
+
+Bei `package.json` gilt eine enge Ausnahme für ausschließlich zusätzliche
+Befehle mit den Präfixen `local:`, `dev:`, `tools:` oder `cleanup:`. Der
+Vergleich muss nachweisen, dass die bestehenden Aufrufe unverändert sind und
+die Namen bisher in den geprüften Skripten und Workflows nicht vorkommen.
+Begleitende Dokumentation ist möglich. Qualität und Workflowverträge bleiben
+Pflicht. Bei fehlender Vergleichsbasis, weiteren technischen Änderungen oder
+geänderten Abhängigkeiten gilt der reguläre umfassende Plan.
+
 Wer einen wirklichen Bau- oder Deploymentbefehl im Workflow ändert, muss dessen
 geänderten Ablauf gezielt nachweisen.
 
@@ -215,7 +224,12 @@ Publisher `marketplace-image-publish.yml` darf nur auf `master` veröffentlichen
 CI ruft ihn bei passenden Änderungen nach den erforderlichen Prüfungen und dem
 gegebenenfalls nötigen Webdeployment auf. Der manuelle Einstieg bleibt erhalten.
 Extension, native Workerbrowser und Images werden vor Registryanmeldung und
-Push geprüft; Schreibrechte erreichen den PR-Aufrufer nicht.
+Push geprüft; Schreibrechte erreichen den PR-Aufrufer nicht. Hat der
+Hauptzweiglauf erfolgreiche PR-Prüfungen für denselben Dateibaum und dieselbe
+gebundene Auswahl übernommen, wiederholt der Publisher Extension und native
+Workerbrowser nicht vollständig, sondern verweist auf diesen Nachweis. Ohne
+passenden Nachweis und bei jedem manuellen Lauf prüft er beide Bereiche
+weiterhin vollständig. Die Imageprüfung vor dem Push läuft immer.
 
 Vor einem Beta-Meilenstein eine breite Regression bewusst starten. Dafür sind
 `npm run verify` und der vollständige Browserlauf mit

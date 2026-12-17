@@ -19,19 +19,19 @@
   <app-card data-size-guide-filters padding="sm" [overflowVisible]="true" rounded="xl">
     <div class="flex flex-wrap items-end gap-3">
       <div class="w-full min-w-0 sm:min-w-52 sm:flex-1">
-        <label for="size-guide-query" class="mb-1 block text-sm">Label oder Stichwort</label>
-        <app-custom-search-input
-          id="size-guide-query"
-          ariaLabel="Labelgröße oder Stichwort suchen"
-          placeholder="Zum Beispiel W29/L35, 3R, EU 36, YM oder M/147 …"
-          [maxLength]="120"
-          [value]="query()"
-          (searched)="query.set($event)"
-        />
+        <app-form-field controlId="size-guide-query" label="Label oder Stichwort"
+          ><app-custom-search-input
+            id="size-guide-query"
+            ariaLabel="Labelgröße oder Stichwort suchen"
+            placeholder="Zum Beispiel W29/L35, 3R, EU 36, YM oder M/147 …"
+            [maxLength]="120"
+            [value]="query()"
+            (searched)="query.set($event)"
+        /></app-form-field>
       </div>
       <div class="w-full min-w-0 sm:w-48">
-        <label for="size-guide-category" class="mb-1 block text-sm">Kleidungsart</label>
         <app-custom-select
+          label="Kleidungsart"
           triggerId="size-guide-category"
           variant="toolbar"
           ariaLabel="Nach Kleidungsart filtern"
@@ -41,8 +41,8 @@
         />
       </div>
       <div class="w-full min-w-0 sm:w-44">
-        <label for="size-guide-audience" class="mb-1 block text-sm">Zielgruppe</label>
         <app-custom-select
+          label="Zielgruppe"
           triggerId="size-guide-audience"
           variant="toolbar"
           ariaLabel="Nach Zielgruppe filtern"
@@ -52,8 +52,8 @@
         />
       </div>
       <div class="w-full min-w-0 sm:w-48">
-        <label for="size-guide-brand" class="mb-1 block text-sm">Marke / System</label>
         <app-custom-select
+          label="Marke / System"
           triggerId="size-guide-brand"
           variant="toolbar"
           ariaLabel="Nach Marke oder Größensystem filtern"
@@ -85,10 +85,8 @@
       <div id="size-guide-measurements" class="flex flex-wrap items-end gap-3">
         @for (field of visibleMeasurementFields(); track field.key) {
           <div class="w-full min-w-0 sm:w-40">
-            <label [for]="'size-guide-' + field.key" class="mb-1 block text-sm">{{
-              field.label
-            }}</label>
             <app-number-input
+              [label]="field.label"
               [id]="'size-guide-' + field.key"
               [ariaLabel]="field.label + ' in Zentimetern'"
               [ariaDescribedby]="
@@ -104,8 +102,8 @@
           </div>
         }
         <div class="w-full min-w-0 sm:w-40">
-          <label for="size-guide-tolerance" class="mb-1 block text-sm">Suchspielraum ±</label>
           <app-number-input
+            label="Suchspielraum ±"
             id="size-guide-tolerance"
             ariaLabel="Suchspielraum in Zentimetern"
             [ariaDescribedby]="

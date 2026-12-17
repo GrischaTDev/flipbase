@@ -20,11 +20,11 @@
     </app-button>
   </div>
   @if (draftLoading()) {
-    <p role="status" class="flex items-center gap-2 text-[13px] text-fb-text-secondary">
+    <p role="status" class="flex items-center gap-2 text-body text-fb-text-secondary">
       <app-loading-indicator /> Entwurf wird geladen …
     </p>
   } @else if (draftError(); as error) {
-    <p role="alert" class="text-[13px] text-fb-critical">{{ error }}</p>
+    <p role="alert" class="text-body text-fb-critical">{{ error }}</p>
   } @else {
     <app-sale-create-modal
       [showActions]="false"

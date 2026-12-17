@@ -55,6 +55,7 @@ export interface RecordSaleCostInput {
 
 export interface RecordSaleInput {
   readonly bookingKey?: string;
+  readonly vintedDraftId?: string;
   readonly correctionSaleId?: string;
   readonly correctionReason?: string;
   readonly platform: string;
@@ -177,15 +178,34 @@ export class SalesService {
           inventory_item:inventory_items(
             *,
             purchase:purchases(*, source:sources(*), supplier:suppliers(*)),
-            costs:item_costs(*)
+            costs:item_costs(*),
+            media:item_media(*),
+            purchase_line:purchase_lines!inventory_items_purchase_line_id_fkey(
+              purchase_id,
+              catalog_product:catalog_products!purchase_lines_catalog_product_id_fkey(
+                catalog_product_media(storage_path, is_primary, sort_order, created_at, id)
+              )
+            )
           ),
           sale_lines:sale_lines!sale_lines_sale_id_fkey(
             *,
-            inventory_item:inventory_items!sale_lines_inventory_item_id_fkey(*, purchase:purchases(*), costs:item_costs(*)),
+            inventory_item:inventory_items!sale_lines_inventory_item_id_fkey(
+              *, purchase:purchases(*), costs:item_costs(*), media:item_media(*),
+              purchase_line:purchase_lines!inventory_items_purchase_line_id_fkey(
+                purchase_id,
+                catalog_product:catalog_products!purchase_lines_catalog_product_id_fkey(
+                  catalog_product_media(storage_path, is_primary, sort_order, created_at, id)
+                )
+              )
+            ),
+            catalog_product:catalog_products!sale_lines_catalog_product_id_fkey(
+              catalog_product_media(storage_path, is_primary, sort_order, created_at, id)
+            ),
             lot_allocations:sale_line_lot_allocations!sale_line_lot_allocations_sale_line_id_fkey(*, stock_lot:stock_lots!sale_line_lot_allocations_stock_lot_id_fkey(*, purchase:purchases!stock_lots_purchase_id_fkey(*))),
             stock_movements:stock_movements!stock_movements_sale_line_id_fkey(*)
           ),
           correction:sale_corrections!sale_corrections_original_sale_id_fkey(*),
+          refunds:returns!returns_sale_id_fkey(id, return_date, refund_amount, is_full_refund),
           cost_entries:sale_cost_entries!sale_cost_entries_sale_id_fkey(*)
         `,
         )
@@ -305,40 +325,48 @@ export class SalesService {
   async recordSale(input: RecordSaleInput): Promise<MutationResult<RecordSaleResult>> {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
     if (!workspaceId)
-      return this.mutationFailure('Verkauf buchen', new Error('Kein aktiver Workspace'));
+      return this.mutationFailure('Verkauf buchen', new Error('Kein aktives Konto'));
 
     try {
-      const { data, error } = await this.supabase.client.rpc('record_sale', {
-        p_workspace_id: workspaceId,
-        p_sale: {
-          booking_key: input.bookingKey ?? null,
-          correction_sale_id: input.correctionSaleId ?? null,
-          correction_reason: input.correctionReason ?? null,
-          platform: input.platform,
-          sale_date: input.saleDate,
-          platform_fee: input.platformFee ?? 0,
-          shipping_cost: input.shippingCost ?? 0,
-          shipping_revenue: input.shippingRevenue ?? 0,
-          shipping_mode: input.shippingMode ?? null,
-          cost_entries: this.saleCostInputs(input).map((cost) => ({
-            category: cost.category,
-            description: cost.description ?? null,
-            amount: cost.amount,
-          })),
-          external_order_id: input.externalOrderId ?? null,
-          external_listing_id: input.externalListingId ?? null,
-          buyer_notes: input.buyerNotes ?? null,
-        },
-        p_lines: input.lines.map((line) => ({
-          purchase_id: line.purchaseId ?? null,
-          position_kind: line.positionKind ?? 'stock',
-          catalog_product_id: line.catalogProductId ?? null,
-          inventory_item_id: line.inventoryItemId ?? null,
-          title_snapshot: line.titleSnapshot ?? null,
-          quantity: line.quantity,
-          unit_sale_price: line.unitSalePrice,
+      const sale = {
+        booking_key: input.bookingKey ?? null,
+        correction_sale_id: input.correctionSaleId ?? null,
+        correction_reason: input.correctionReason ?? null,
+        platform: input.platform,
+        sale_date: input.saleDate,
+        platform_fee: input.platformFee ?? 0,
+        shipping_cost: input.shippingCost ?? 0,
+        shipping_revenue: input.shippingRevenue ?? 0,
+        shipping_mode: input.shippingMode ?? null,
+        cost_entries: this.saleCostInputs(input).map((cost) => ({
+          category: cost.category,
+          description: cost.description ?? null,
+          amount: cost.amount,
         })),
-      });
+        external_order_id: input.externalOrderId ?? null,
+        external_listing_id: input.externalListingId ?? null,
+        buyer_notes: input.buyerNotes ?? null,
+      };
+      const lines = input.lines.map((line) => ({
+        purchase_id: line.purchaseId ?? null,
+        position_kind: line.positionKind ?? 'stock',
+        catalog_product_id: line.catalogProductId ?? null,
+        inventory_item_id: line.inventoryItemId ?? null,
+        title_snapshot: line.titleSnapshot ?? null,
+        quantity: line.quantity,
+        unit_sale_price: line.unitSalePrice,
+      }));
+      const parameters = {
+        p_workspace_id: workspaceId,
+        p_sale: sale,
+        p_lines: lines,
+      };
+      const { data, error } = input.vintedDraftId
+        ? await this.supabase.client.rpc('record_vinted_sale_draft', {
+            ...parameters,
+            p_draft_id: input.vintedDraftId,
+          })
+        : await this.supabase.client.rpc('record_sale', parameters);
       if (error || !data || typeof data !== 'object') {
         return this.mutationFailure(
           'Verkauf buchen',
@@ -426,7 +454,7 @@ export class SalesService {
   async recordReturn(input: RecordReturnInput): Promise<MutationResult<RecordReturnResult>> {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
     if (!workspaceId)
-      return this.mutationFailure('Retoure buchen', new Error('Kein aktiver Workspace'));
+      return this.mutationFailure('Retoure buchen', new Error('Kein aktives Konto'));
 
     try {
       const parameters = {
@@ -462,8 +490,19 @@ export class SalesService {
         );
       }
       const response = data as Record<string, unknown>;
+      const returnRecord = this.returnRecordValue(response['return']);
+      const previous = this.sales().find(
+        (entry) => entry.id === input.saleId && entry.workspace_id === workspaceId,
+      );
+      const refunds = [...(previous?.refunds ?? [])];
+      if (returnRecord && !refunds.some((refund) => refund.id === returnRecord.id)) {
+        const { id, return_date, refund_amount, is_full_refund } = returnRecord;
+        refunds.push({ id, return_date, refund_amount, is_full_refund });
+      }
       const sale = this.enrichSaleMetrics({
         ...(response['sale'] as Sale),
+        refunds,
+        cost_entries: previous?.cost_entries,
         lines: this.arrayValue<SaleLine>(response['sale_lines']),
         has_persisted_lines: true,
         lot_allocations: this.arrayValue<SaleLineLotAllocation>(response['lot_allocations']),
@@ -475,7 +514,7 @@ export class SalesService {
       return {
         data: {
           sale,
-          returnRecord: this.returnRecordValue(response['return']),
+          returnRecord,
           restockedQuantity: Number(response['restocked_quantity'] ?? 0),
           saleReturnedAt: sale.returned_at ?? null,
         },
@@ -557,7 +596,7 @@ export class SalesService {
   /** Aktualisiert erst nach erfolgreicher RPC-Antwort die betroffenen Ansichten. */
   async refreshAfterExternalSale(workspaceId: string): Promise<void> {
     if (this.workspaceService.currentWorkspace()?.id !== workspaceId) {
-      throw new Error('Der aktive Workspace hat sich geändert.');
+      throw new Error('Das aktive Konto hat sich geändert.');
     }
     await Promise.all([
       this.loadSales(workspaceId),
@@ -568,11 +607,11 @@ export class SalesService {
       const error = service.loadError();
       if (error) throw error;
       if (service.loadedWorkspaceId() !== workspaceId) {
-        throw new Error('Die Ansicht gehört nicht mehr zum aktiven Workspace.');
+        throw new Error('Die Ansicht gehört nicht mehr zum aktiven Konto.');
       }
     }
     if (this.workspaceService.currentWorkspace()?.id !== workspaceId) {
-      throw new Error('Der aktive Workspace hat sich geändert.');
+      throw new Error('Das aktive Konto hat sich geändert.');
     }
   }
 

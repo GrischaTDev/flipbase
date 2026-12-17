@@ -1,0 +1,212 @@
+<app-modal-shell
+  title="Artikel per Foto erkennen"
+  closeLabel="Fotoerkennung schließen"
+  size="md"
+  [icon]="sparklesIcon"
+  iconTone="brand"
+  [closeOnBackdrop]="true"
+  [hasFooter]="!!previewImage()"
+  (closed)="close()"
+>
+  <div [hidden]="!!previewImage()" class="space-y-5">
+    <app-segmented-tabs
+      data-initial-focus
+      label="Fotoquelle"
+      idPrefix="photo-scanner"
+      [tabs]="sources"
+      [value]="activeTab()"
+      (valueChange)="selectSource($event)"
+    />
+    <div
+      role="tabpanel"
+      id="photo-scanner-panel-upload"
+      aria-labelledby="photo-scanner-tab-upload"
+      [hidden]="activeTab() !== 'upload'"
+    >
+      <div
+        class="relative rounded-2xl border-2 border-dashed border-fb-border bg-fb-subtle/50 p-10 text-center transition hover:border-fb-brand-strong focus-within:ring-2 focus-within:ring-fb-primary"
+      >
+        <input
+          type="file"
+          accept="image/*"
+          aria-labelledby="photo-scanner-file-label"
+          aria-describedby="photo-scanner-file-types"
+          (change)="onFileSelected($event)"
+          class="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+        />
+        <div class="pointer-events-none space-y-3">
+          <div
+            class="mx-auto flex size-12 items-center justify-center rounded-2xl border border-fb-brand-border bg-fb-brand-surface text-fb-brand"
+          >
+            <svg [lucideIcon]="uploadIcon" class="size-6" aria-hidden="true"></svg>
+          </div>
+          <div>
+            <strong id="photo-scanner-file-label" class="block text-body text-fb-text-primary"
+              >Produktfoto auswählen oder hierher ziehen</strong
+            >
+            <span id="photo-scanner-file-types" class="text-label text-fb-text-secondary"
+              >JPG, PNG, WEBP</span
+            >
+          </div>
+        </div>
+        @if (errorMessage() && !previewImage() && activeTab() === 'upload') {
+          <p
+            role="alert"
+            class="pointer-events-none absolute inset-x-1 bottom-1 text-label text-fb-critical"
+          >
+            {{ errorMessage() }}
+          </p>
+        }
+      </div>
+    </div>
+
+    <div
+      role="tabpanel"
+      id="photo-scanner-panel-camera"
+      aria-labelledby="photo-scanner-tab-camera"
+      [hidden]="activeTab() !== 'camera'"
+    >
+      <div
+        class="relative flex aspect-4/3 w-full items-center justify-center overflow-hidden rounded-2xl border border-fb-border bg-media-scrim"
+      >
+        <video
+          #videoElement
+          playsinline
+          muted
+          aria-label="Kameravorschau"
+          class="h-full w-full object-cover"
+        ></video>
+        <canvas #canvasElement class="hidden"></canvas>
+        @if (errorMessage() && !previewImage() && activeTab() === 'camera') {
+          <div
+            class="absolute inset-0 flex flex-col items-center justify-center gap-2 overflow-auto bg-media-scrim/90 p-4 text-center text-body text-media-light"
+          >
+            <p role="alert">{{ errorMessage() }}</p>
+            <app-button variant="secondary" [wrapLabel]="true" (clicked)="resetScan('upload')">
+              Zum Datei-Upload wechseln
+            </app-button>
+          </div>
+        }
+      </div>
+      <div class="flex justify-center pt-4">
+        <app-button
+          variant="primary"
+          [icon]="cameraIcon"
+          [disabled]="!isCameraActive()"
+          [wrapLabel]="true"
+          (clicked)="capturePhoto()"
+          >Foto aufnehmen & analysieren</app-button
+        >
+      </div>
+    </div>
+  </div>
+
+  @if (previewImage(); as preview) {
+    <div class="h-[min(27rem,50dvh)] space-y-4">
+      <div
+        class="relative flex h-48 w-full items-center justify-center overflow-hidden rounded-2xl border border-fb-border bg-media-scrim"
+      >
+        <img
+          [src]="preview"
+          data-scan-preview
+          tabindex="-1"
+          alt="Vorschau des Produktfotos"
+          class="h-full w-full object-contain"
+        />
+        <div role="status" aria-atomic="true">
+          @if (isAnalyzing()) {
+            <div
+              class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-media-scrim/75 text-body font-medium text-media-light backdrop-blur-sm"
+            >
+              <div class="scan-laser" aria-hidden="true"></div>
+              <svg
+                [lucideIcon]="sparklesIcon"
+                class="size-6 text-fb-brand-strong motion-safe:animate-pulse"
+                aria-hidden="true"
+              ></svg>
+              KI analysiert Objektmerkmale…
+            </div>
+          } @else if (scanResult(); as result) {
+            <span class="sr-only">Erkanntes Produkt {{ result.title }}</span>
+          }
+        </div>
+        @if (errorMessage()) {
+          <p
+            role="alert"
+            class="absolute inset-0 flex items-center justify-center bg-media-scrim/80 p-4 text-center text-body text-media-light"
+          >
+            {{ errorMessage() }}
+          </p>
+        }
+      </div>
+
+      @if (scanResult(); as result) {
+        <section
+          class="space-y-3 border-t border-fb-border pt-3 wrap-anywhere"
+          aria-labelledby="photo-scanner-product"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2 text-label">
+            <div class="flex items-center gap-1.5 font-semibold text-fb-text-secondary">
+              <svg [lucideIcon]="zapIcon" class="size-4 shrink-0" aria-hidden="true"></svg>
+              Erkanntes Produkt ({{ (result.confidenceScore * 100).toFixed(0) }} % Konfidenz)
+            </div>
+            <span class="font-semibold tabular-nums text-fb-success">
+              Marktwert ~{{
+                result.estimatedMarketValue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
+              }}
+            </span>
+          </div>
+          <div class="space-y-1">
+            <h3 id="photo-scanner-product" class="text-title font-semibold text-fb-text-primary">
+              {{ result.title }}
+            </h3>
+            <dl class="flex flex-wrap items-center gap-2 text-label text-fb-text-secondary">
+              @if (result.brand) {
+                <div class="flex flex-wrap gap-x-1">
+                  <dt>Marke</dt>
+                  <dd class="font-semibold">{{ result.brand }}</dd>
+                </div>
+              }
+              @if (result.model) {
+                <div class="flex flex-wrap gap-x-1">
+                  <dt>Modell</dt>
+                  <dd class="font-semibold">{{ result.model }}</dd>
+                </div>
+              }
+              <div class="flex flex-wrap gap-x-1">
+                <dt>Kategorie</dt>
+                <dd class="font-semibold">{{ result.category }}</dd>
+              </div>
+            </dl>
+          </div>
+          @if (result.conditionNotes) {
+            <p class="text-body text-fb-text-secondary">{{ result.conditionNotes }}</p>
+          }
+          @if (result.detectedLabels.length) {
+            <div class="flex flex-wrap gap-1.5">
+              @for (label of result.detectedLabels; track label) {
+                <span class="rounded bg-fb-subtle px-2 py-0.5 text-label text-fb-text-secondary"
+                  >#{{ label }}</span
+                >
+              }
+            </div>
+          }
+        </section>
+      }
+    </div>
+  }
+
+  <div modal-footer class="flex w-full flex-wrap items-center justify-between gap-2">
+    <app-button variant="secondary" [icon]="refreshIcon" (clicked)="resetScan()"
+      >Anderes Foto</app-button
+    >
+    <app-button
+      variant="primary"
+      [icon]="checkIcon"
+      [disabled]="!scanResult() || isAnalyzing()"
+      [wrapLabel]="true"
+      (clicked)="applyResult()"
+      >Attribute übernehmen</app-button
+    >
+  </div>
+</app-modal-shell>

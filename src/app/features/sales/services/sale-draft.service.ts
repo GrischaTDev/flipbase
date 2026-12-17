@@ -14,7 +14,17 @@ interface SaleDraftRow {
   sale_amount: number;
   updated_at: string;
   draft: Json;
+  vinted_source: {
+    sale_state: string;
+    title: string;
+    amount: number | null;
+    currency: string | null;
+    is_bundle: boolean;
+  } | null;
 }
+
+const SALE_DRAFT_COLUMNS =
+  'id,workspace_id,title,sale_amount,updated_at,draft,vinted_source:vinted_sale_draft_sources!sale_drafts_vinted_source_fk(sale_state,title,amount,currency,is_bundle)';
 
 /** Verkaufsentwürfe je Workspace; erst „Verkauf abschließen“ bucht den Verkauf. */
 @Injectable({ providedIn: 'root' })
@@ -30,7 +40,7 @@ export class SaleDraftService {
     this.loadError.set(null);
     const { data, error } = await this.supabase.client
       .from('sale_drafts')
-      .select('id,workspace_id,title,sale_amount,updated_at,draft')
+      .select(SALE_DRAFT_COLUMNS)
       .eq('workspace_id', workspaceId)
       .order('updated_at', { ascending: false });
     if (requestId !== this.loadRequestId) return;
@@ -45,12 +55,66 @@ export class SaleDraftService {
   async get(workspaceId: string, id: string): Promise<SaleDraft | null> {
     const { data, error } = await this.supabase.client
       .from('sale_drafts')
-      .select('id,workspace_id,title,sale_amount,updated_at,draft')
+      .select(SALE_DRAFT_COLUMNS)
       .eq('workspace_id', workspaceId)
       .eq('id', id)
       .maybeSingle();
     if (error) throw new Error('Der Verkaufsentwurf konnte nicht geladen werden.');
-    return data ? toSaleDraft(data) : null;
+    const draft = data ? toSaleDraft(data) : null;
+    const source = draft?.vintedSource;
+    if (!draft || !source || source.isBundle || !draft.snapshot.externalOrderId) return draft;
+
+    const listingLink = await this.findVintedListingLink(
+      draft.workspaceId,
+      draft.snapshot.externalOrderId,
+      source.title,
+    );
+    return listingLink ? { ...draft, vintedSource: { ...source, listingLink } } : draft;
+  }
+
+  private async findVintedListingLink(
+    workspaceId: string,
+    transactionId: string,
+    sourceTitle: string,
+  ): Promise<string | null> {
+    const { data, error } = await this.supabase.client
+      .from('marketplace_account_entries')
+      .select('connection_id,body,marketplace_connections!inner(marketplace)')
+      .eq('workspace_id', workspaceId)
+      .eq('marketplace_connections.marketplace', 'vinted')
+      .eq('kind', 'sale')
+      .eq('external_id', transactionId)
+      .maybeSingle();
+
+    const sale = data?.body;
+    if (error || !data || !sale || typeof sale !== 'object' || Array.isArray(sale)) return null;
+    const title = sale['title'];
+    const itemIds = sale['itemIds'];
+    if (
+      typeof title !== 'string' ||
+      title.trim().slice(0, 500) !== sourceTitle ||
+      sale['isBundle'] === true ||
+      sale['itemCount'] !== 1 ||
+      !Array.isArray(itemIds) ||
+      itemIds.length !== 1
+    )
+      return null;
+
+    const [itemId] = itemIds;
+    if (typeof itemId !== 'string' || !/^[1-9][0-9]{0,31}$/.test(itemId)) return null;
+
+    const { data: listing, error: listingError } = await this.supabase.client
+      .from('marketplace_account_entries')
+      .select('id')
+      .eq('workspace_id', workspaceId)
+      .eq('connection_id', data.connection_id)
+      .eq('kind', 'publication')
+      .eq('external_id', itemId)
+      .maybeSingle();
+
+    return !listingError && listing
+      ? '/marketplaces/vinted/listings/' + data.connection_id + '/' + listing.id
+      : null;
   }
 
   async save(input: {
@@ -91,6 +155,7 @@ export class SaleDraftService {
 
 function toSaleDraft(row: SaleDraftRow): SaleDraft | null {
   const snapshot = readSaleDraftSnapshot(row.draft);
+  const source = row.vinted_source;
   return snapshot
     ? {
         id: row.id,
@@ -99,6 +164,15 @@ function toSaleDraft(row: SaleDraftRow): SaleDraft | null {
         saleAmount: Number(row.sale_amount),
         updatedAt: row.updated_at,
         snapshot,
+        vintedSource: source
+          ? {
+              saleState: source.sale_state,
+              title: source.title,
+              amount: source.amount,
+              currency: source.currency,
+              isBundle: source.is_bundle,
+            }
+          : undefined,
       }
     : null;
 }

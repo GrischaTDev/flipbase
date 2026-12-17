@@ -1,0 +1,93 @@
+<h2 class="sr-only">FlipBase-Tarife</h2>
+<span role="status" class="sr-only">{{
+  billing.state.isLoading() ? 'Tarifverfügbarkeit wird geprüft …' : ''
+}}</span>
+<section class="plans" aria-label="Tarife im Vergleich">
+  @for (p of plans; track p.id) {
+    <app-plan-card
+      [plan]="p"
+      [paid]="billing.subscription()?.paid === true"
+      [currentPlanKey]="billing.subscription()?.planKey ?? null"
+      [canSelect]="canSelect(p)"
+      [additionalSeatPrice]="
+        billing.subscription()?.availableAddonPlans?.includes(p.id)
+          ? (billing.subscription()?.additionalSeatPriceCents ?? null)
+          : null
+      "
+      [(seats)]="seats"
+      (inspect)="detail.set(describeFeature($event))"
+      (book)="book(p)"
+    />
+  }
+</section>
+@let pendingPayment =
+  billing.subscription()?.pendingChangeStatus === 'pending_payment' && billing.resumableChangeId();
+<div
+  [attr.role]="pendingPayment ? null : 'status'"
+  class="flex min-h-9 flex-wrap items-center justify-center gap-2 text-center text-sm text-fb-text-secondary"
+>
+  {{ pendingPayment ? '' : billing.message() }}
+  @if (pendingPayment) {
+    <app-pending-subscription-payment class="w-full max-w-3xl" />
+  } @else if (billing.subscription()?.paid && billing.subscription()?.cancelsAt) {
+    <span>Für einen Tarifwechsel nimm zuerst deine Kündigung zurück.</span>
+    <app-button
+      size="slim"
+      [disabled]="billing.pending()"
+      (clicked)="billing.open('account_portal')"
+      >Kündigung zurücknehmen</app-button
+    >
+  } @else if (billing.resumableChangeId(); as changeId) {
+    <span>{{
+      billing.subscription()?.pendingChangeKind === 'addon'
+        ? 'Deine Buchung für Cloud-Konten ist noch offen.'
+        : 'Dein Paketwechsel wird noch abgeglichen.'
+    }}</span>
+    <app-button
+      size="slim"
+      [loading]="billing.pending()"
+      (clicked)="billing.confirmChange(changeId)"
+    >
+      {{
+        billing.subscription()?.pendingChangeKind === 'addon'
+          ? 'Buchung fortsetzen'
+          : 'Paketwechsel fortsetzen'
+      }}
+    </app-button>
+  } @else if (billing.subscription()?.pendingChange) {
+    <span>Ein Paketwechsel ist zum nächsten Abrechnungszeitraum vorgemerkt.</span>
+    <app-button size="slim" link="/settings/subscription">Geplanten Wechsel verwalten</app-button>
+  }
+  @if (billing.state.error()) {
+    <span>Die Tarifverfügbarkeit konnte nicht geladen werden.</span>
+    <app-button size="slim" (clicked)="billing.state.reload()">Erneut laden</app-button>
+  }
+</div>
+<app-subscription-offer-footer [accountOnly]="accountOnly()" />
+@if (detail(); as feature) {
+  <app-modal-shell
+    [title]="feature.title"
+    [subtitle]="feature.status"
+    [icon]="feature.icon"
+    presentation="adaptive"
+    [hasFooter]="false"
+    [closeOnBackdrop]="true"
+    size="sm"
+    (closed)="detail.set(null)"
+  >
+    <div class="space-y-3 text-sm leading-6">
+      <p class="text-fb-text-secondary">{{ feature.body }}</p>
+      <p class="border-s-2 ps-3 font-medium text-fb-text-primary" [attr.data-tier]="feature.tier">
+        {{ feature.benefit }}
+      </p>
+    </div>
+  </app-modal-shell>
+}
+@if (bookingPlan(); as plan) {
+  <app-subscription-booking
+    [plan]="plan"
+    [seats]="bookingSeats() ?? plan.seats"
+    [identity]="auth.userName() || auth.userEmail()"
+    (closed)="bookingSeats.set(null); bookingPlan.set(null)"
+  />
+}

@@ -9,7 +9,7 @@
           Packtisch & Versandetiketten
         </h1>
         <span
-          class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 uppercase"
+          class="px-2 py-0.5 rounded text-micro font-mono font-bold bg-fb-brand-strong/15 text-fb-warning border border-fb-brand-strong/30 uppercase"
         >
           Fulfillment Center
         </span>
@@ -35,92 +35,48 @@
 
   <!-- KPI Overview Cards -->
   <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-    <!-- Ready to Pack -->
-    <button
-      type="button"
-      (click)="selectedStatusTab.set('ready_to_pack')"
-      [attr.aria-pressed]="selectedStatusTab() === 'ready_to_pack'"
-      class="linear-surface rounded-2xl p-5 border cursor-pointer transition shadow-xl w-full text-left"
-      [class.border-amber-500/50]="selectedStatusTab() === 'ready_to_pack'"
-      [class.bg-amber-500/10]="selectedStatusTab() === 'ready_to_pack'"
-    >
-      <div class="flex items-center justify-between">
-        <span class="text-xs font-bold uppercase tracking-wider text-fb-text-muted"
-          >Zu verpacken & versenden</span
+    @for (metric of shippingMetrics(); track metric.status) {
+      <app-card variant="kpi" padding="none" rounded="xl" contentLayout="fill">
+        <app-button
+          variant="list-row"
+          [fullWidth]="true"
+          contentAlign="start"
+          [ariaPressed]="selectedStatusTab() === metric.status"
+          (clicked)="selectedStatusTab.set(metric.status)"
         >
-        <div
-          class="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center"
-        >
-          <svg [lucideIcon]="packageIcon" class="w-4 h-4"></svg>
-        </div>
-      </div>
-      <div class="text-2xl font-black text-amber-400 mt-2 font-mono">
-        {{ fulfillmentService.readyToPackCount() }}
-      </div>
-      <p class="text-[11px] text-fb-text-muted mt-1">Paketmarke erstellen oder drucken</p>
-    </button>
-
-    <!-- In Transit / Shipped -->
-    <button
-      type="button"
-      (click)="selectedStatusTab.set('shipped')"
-      [attr.aria-pressed]="selectedStatusTab() === 'shipped'"
-      class="linear-surface rounded-2xl p-5 border cursor-pointer transition shadow-xl w-full text-left"
-      [class.border-indigo-500/50]="selectedStatusTab() === 'shipped'"
-      [class.bg-indigo-500/10]="selectedStatusTab() === 'shipped'"
-    >
-      <div class="flex items-center justify-between">
-        <span class="text-xs font-bold uppercase tracking-wider text-fb-text-muted"
-          >Unterwegs (In Transit)</span
-        >
-        <div
-          class="w-8 h-8 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-400 flex items-center justify-center"
-        >
-          <svg [lucideIcon]="truckIcon" class="w-4 h-4"></svg>
-        </div>
-      </div>
-      <div class="text-2xl font-black text-indigo-400 mt-2 font-mono">
-        {{ fulfillmentService.shippedCount() }}
-      </div>
-      <p class="text-[11px] text-fb-text-muted mt-1">Mit Sendungsverfolgung aktiv</p>
-    </button>
-
-    <!-- Delivered -->
-    <button
-      type="button"
-      (click)="selectedStatusTab.set('delivered')"
-      [attr.aria-pressed]="selectedStatusTab() === 'delivered'"
-      class="linear-surface rounded-2xl p-5 border cursor-pointer transition shadow-xl w-full text-left"
-      [class.border-emerald-500/50]="selectedStatusTab() === 'delivered'"
-      [class.bg-emerald-500/10]="selectedStatusTab() === 'delivered'"
-    >
-      <div class="flex items-center justify-between">
-        <span class="text-xs font-bold uppercase tracking-wider text-fb-text-muted"
-          >Erfolgreich zugestellt</span
-        >
-        <div
-          class="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center"
-        >
-          <svg [lucideIcon]="checkIcon" class="w-4 h-4"></svg>
-        </div>
-      </div>
-      <div class="text-2xl font-black text-emerald-400 mt-2 font-mono">
-        {{ fulfillmentService.deliveredCount() }}
-      </div>
-      <p class="text-[11px] text-fb-text-muted mt-1">Abgeschlossene Verkäufe</p>
-    </button>
+          <span class="block px-2 py-2">
+            <span class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-fb-text-muted">{{
+                metric.label
+              }}</span>
+              <span
+                class="flex size-8 shrink-0 items-center justify-center rounded-xl bg-fb-well text-fb-text-secondary"
+              >
+                <svg [lucideIcon]="metric.icon" class="size-4" aria-hidden="true"></svg>
+              </span>
+            </span>
+            <span class="mt-2 block text-2xl font-bold tabular-nums text-fb-text-primary">{{
+              metric.value
+            }}</span>
+            <span class="mt-1 block text-caption font-normal text-fb-text-muted">{{
+              metric.description
+            }}</span>
+          </span>
+        </app-button>
+      </app-card>
+    }
   </div>
 
   @if (fulfillmentService.bundleCandidates().length > 0) {
     <div
-      class="linear-surface rounded-2xl p-5 border border-indigo-500/40 bg-indigo-500/5 shadow-2xl space-y-4 animate-fade-in"
+      class="linear-surface rounded-2xl p-5 border border-fb-brand-strong/40 bg-fb-brand-strong/5 shadow-2xl space-y-4 animate-fade-in"
     >
       <div
-        class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-indigo-500/20"
+        class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-fb-brand-strong/20"
       >
         <div class="flex items-center gap-3">
           <div
-            class="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-500/40 text-indigo-300 flex items-center justify-center"
+            class="w-10 h-10 rounded-xl bg-fb-brand-strong/20 border border-fb-brand-strong/40 text-fb-brand flex items-center justify-center"
           >
             <svg [lucideIcon]="boxesIcon" class="w-5 h-5"></svg>
           </div>
@@ -132,7 +88,7 @@
               Vorschläge)
             </h2>
             <span
-              class="px-2 py-0.5 rounded text-[10px] font-mono font-black bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"
+              class="px-2 py-0.5 rounded text-micro font-mono font-black bg-fb-brand-strong/20 text-fb-brand border border-fb-brand-strong/30"
             >
               Kombiversand
             </span>
@@ -152,17 +108,17 @@
                   <strong class="text-xs font-bold text-fb-text-primary">{{
                     candidate.customerName
                   }}</strong>
-                  <span class="text-[10px] text-fb-text-muted">({{ candidate.customerCity }})</span>
+                  <span class="text-micro text-fb-text-muted">({{ candidate.customerCity }})</span>
                 </div>
                 <span
-                  class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                  class="px-2 py-0.5 rounded text-micro font-mono font-bold bg-fb-success-strong/20 text-fb-success border border-fb-success-strong/40"
                 >
                   {{ candidate.itemsCount }} Artikel
                 </span>
               </div>
 
               <!-- Order Items List -->
-              <ul class="text-[11px] text-fb-text-muted space-y-1 pl-1 font-mono">
+              <ul class="text-caption text-fb-text-muted space-y-1 pl-1 font-mono">
                 @for (order of candidate.orders; track order.id) {
                   <li class="truncate">• {{ order.item_title }}</li>
                 }
@@ -171,10 +127,10 @@
 
             <div class="pt-2 border-t border-fb-border flex items-center justify-between">
               <div>
-                <span class="text-[10px] text-fb-text-muted uppercase font-bold block"
+                <span class="text-micro text-fb-text-muted uppercase font-bold block"
                   >Portoersparnis</span
                 >
-                <strong class="text-xs font-mono text-emerald-400 font-bold">
+                <strong class="text-xs font-mono text-fb-success font-bold">
                   ~ {{ candidate.potentialSavings | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
                 </strong>
               </div>
@@ -196,88 +152,60 @@
   }
 
   <!-- Status Filter Tabs -->
-  <div class="flex items-center gap-2 border-b border-fb-border pb-1 text-xs">
-    <app-button
-      variant="segment"
-      [ariaPressed]="selectedStatusTab() === 'ready_to_pack'"
-      [icon]="packageIcon"
-      (clicked)="selectedStatusTab.set('ready_to_pack')"
-      >Zu verpacken ({{ fulfillmentService.readyToPackCount() }})</app-button
-    >
-
-    <button
-      type="button"
-      (click)="selectedStatusTab.set('shipped')"
-      class="px-3.5 py-1.5 rounded-xl font-bold transition cursor-pointer border inline-flex items-center gap-1.5"
-      [class.bg-indigo-600]="selectedStatusTab() === 'shipped'"
-      [class.text-fb-text-primary]="selectedStatusTab() === 'shipped'"
-      [class.border-indigo-500]="selectedStatusTab() === 'shipped'"
-      [class.bg-fb-surface]="selectedStatusTab() !== 'shipped'"
-      [class.text-fb-text-secondary]="selectedStatusTab() !== 'shipped'"
-      [class.border-fb-border]="selectedStatusTab() !== 'shipped'"
-    >
-      <svg [lucideIcon]="truckIcon" class="w-3.5 h-3.5"></svg>
-      <span>Unterwegs ({{ fulfillmentService.shippedCount() }})</span>
-    </button>
-
-    <button
-      type="button"
-      (click)="selectedStatusTab.set('delivered')"
-      class="px-3.5 py-1.5 rounded-xl font-bold transition cursor-pointer border inline-flex items-center gap-1.5"
-      [class.bg-emerald-600]="selectedStatusTab() === 'delivered'"
-      [class.text-fb-text-primary]="selectedStatusTab() === 'delivered'"
-      [class.border-emerald-500]="selectedStatusTab() === 'delivered'"
-      [class.bg-fb-surface]="selectedStatusTab() !== 'delivered'"
-      [class.text-fb-text-secondary]="selectedStatusTab() !== 'delivered'"
-      [class.border-fb-border]="selectedStatusTab() !== 'delivered'"
-    >
-      <svg [lucideIcon]="checkIcon" class="w-3.5 h-3.5"></svg>
-      <span>Zugestellt ({{ fulfillmentService.deliveredCount() }})</span>
-    </button>
-
-    <button
-      type="button"
-      (click)="selectedStatusTab.set('all')"
-      class="px-3.5 py-1.5 rounded-xl font-semibold transition cursor-pointer border"
-      [class.bg-fb-subtle]="selectedStatusTab() === 'all'"
-      [class.text-fb-text-primary]="selectedStatusTab() === 'all'"
-      [class.border-fb-border]="selectedStatusTab() === 'all'"
-      [class.text-fb-text-muted]="selectedStatusTab() !== 'all'"
-    >
-      Alle Sendungen
-    </button>
-  </div>
+  <app-segmented-choice
+    label="Sendungen filtern"
+    [options]="[
+      {
+        value: 'ready_to_pack',
+        label: 'Zu verpacken (' + fulfillmentService.readyToPackCount() + ')',
+        icon: packageIcon,
+      },
+      {
+        value: 'shipped',
+        label: 'Unterwegs (' + fulfillmentService.shippedCount() + ')',
+        icon: truckIcon,
+      },
+      {
+        value: 'delivered',
+        label: 'Zugestellt (' + fulfillmentService.deliveredCount() + ')',
+        icon: checkIcon,
+      },
+      { value: 'all', label: 'Alle Sendungen' },
+    ]"
+    [value]="selectedStatusTab()"
+    (valueChange)="$event && selectedStatusTab.set($event)"
+  />
 
   <!-- Orders Fulfillment List -->
   <div class="space-y-3">
     @for (order of filteredOrders(); track order.id) {
       <div
         class="linear-surface rounded-2xl p-5 border border-fb-border shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-        [class.border-indigo-500/40]="order.is_bundled"
-        [class.bg-indigo-500/5]="order.is_bundled"
+        [class.border-fb-brand-strong/40]="order.is_bundled"
+        [class.bg-fb-brand-strong/5]="order.is_bundled"
       >
         <!-- Order & Item Info -->
         <div class="flex-1 space-y-1.5">
           <div class="flex flex-wrap items-center gap-2 text-xs">
             <span
-              class="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase bg-fb-subtle text-fb-text-secondary border border-fb-border"
+              class="px-2 py-0.5 rounded text-micro font-mono font-bold uppercase bg-fb-subtle text-fb-text-secondary border border-fb-border"
             >
               {{ order.order_number }}
             </span>
             <span
-              class="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase bg-indigo-500/15 text-indigo-300 border border-indigo-500/30"
+              class="px-2 py-0.5 rounded text-micro font-mono font-bold uppercase bg-fb-brand-strong/15 text-fb-brand border border-fb-brand-strong/30"
             >
               {{ order.platform }}
             </span>
             @if (order.is_bundled) {
               <span
-                class="px-2 py-0.5 rounded text-[10px] font-mono font-black uppercase bg-indigo-600 text-fb-on-accent flex items-center gap-1 shadow-sm"
+                class="px-2 py-0.5 rounded text-micro font-mono font-black uppercase bg-fb-brand text-fb-on-accent flex items-center gap-1 shadow-sm"
               >
                 <svg [lucideIcon]="boxesIcon" class="w-3 h-3"></svg>
                 <span>Sammelpaket ({{ order.bundled_item_titles?.length }} Artikel)</span>
               </span>
             }
-            <span class="text-fb-text-muted text-[11px] font-mono">
+            <span class="text-fb-text-muted text-caption font-mono">
               {{ order.order_date | date: 'dd.MM.yyyy HH:mm' }} Uhr
             </span>
           </div>
@@ -290,14 +218,14 @@
           @if (order.is_bundled && order.bundled_item_titles) {
             <div class="p-2.5 rounded-xl bg-fb-subtle/80 border border-fb-border space-y-1 text-xs">
               <span
-                class="text-[10px] font-bold text-fb-text-muted uppercase tracking-wider block font-sans"
+                class="text-micro font-bold text-fb-text-muted uppercase tracking-wider block font-sans"
               >
                 Enthaltene Artikel im Paket:
               </span>
               <ul class="space-y-0.5 text-fb-text-secondary">
                 @for (title of order.bundled_item_titles; track title) {
                   <li class="flex items-center gap-1">
-                    <svg [lucideIcon]="packageIcon" class="w-3 h-3 text-indigo-400 shrink-0"></svg>
+                    <svg [lucideIcon]="packageIcon" class="w-3 h-3 text-fb-brand shrink-0"></svg>
                     <span>{{ title }}</span>
                   </li>
                 }
@@ -320,17 +248,17 @@
               }}</strong></span
             >
             <span>•</span>
-            <span class="text-indigo-400 font-semibold">{{ order.package_type }}</span>
+            <span class="text-fb-brand font-semibold">{{ order.package_type }}</span>
           </div>
 
           <!-- Customer Address Snippet -->
           <div
             class="p-2.5 rounded-xl bg-fb-subtle border border-fb-border text-xs text-fb-text-secondary flex items-start gap-2 max-w-lg mt-2"
           >
-            <svg [lucideIcon]="pinIcon" class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5"></svg>
+            <svg [lucideIcon]="pinIcon" class="w-4 h-4 text-fb-brand shrink-0 mt-0.5"></svg>
             <div>
               <strong class="text-fb-text-primary">{{ order.customer.name }}</strong>
-              <div class="text-[11px] text-fb-text-muted">
+              <div class="text-caption text-fb-text-muted">
                 {{ order.customer.street }} {{ order.customer.house_number }},
                 {{ order.customer.postal_code }} {{ order.customer.city }}
               </div>
@@ -348,7 +276,7 @@
                 [href]="order.tracking_url"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="text-indigo-400 hover:text-indigo-300 font-bold flex items-center gap-1 hover:underline"
+                class="text-fb-brand hover:text-fb-brand font-bold flex items-center gap-1 hover:underline"
               >
                 <span>{{ order.tracking_number }}</span>
                 <svg [lucideIcon]="linkIcon" class="w-3 h-3"></svg>
@@ -428,7 +356,7 @@
       <div class="linear-surface rounded-2xl p-16 text-center text-xs text-fb-text-muted space-y-3">
         <svg [lucideIcon]="packageIcon" class="w-10 h-10 mx-auto text-fb-text-dimmed"></svg>
         <h3 class="text-sm font-bold text-fb-text-primary">Keine Sendungen in dieser Ansicht</h3>
-        <p class="text-[11px] max-w-xs mx-auto">
+        <p class="text-caption max-w-xs mx-auto">
           Alle aktuellen Bestellungen wurden bereits abgearbeitet oder erfüllen nicht die
           Filterkriterien.
         </p>
@@ -441,15 +369,17 @@
     <app-modal-shell
       title="Versandetikett Vorschau (DIN-A6)"
       size="xl"
+      [printable]="true"
       [closeOnBackdrop]="true"
       (closed)="closeLabelModal()"
     >
       <!-- Printable Label Area (Clean White & Black high contrast for thermal printer) -->
       <div
-        class="printable-area bg-white text-black p-6 rounded-2xl border-2 border-black font-sans space-y-4 shadow-lg"
+        data-shipping-label
+        class="bg-paper-sheet text-paper-black wrap-anywhere print:rounded-none print:shadow-none print:p-2 p-6 rounded-2xl border-2 border-paper-black font-sans space-y-4 shadow-lg"
       >
         <!-- Header Bar with Carrier & Service -->
-        <div class="flex items-center justify-between border-b-2 border-black pb-3">
+        <div class="flex items-center justify-between border-b-2 border-paper-black pb-3">
           <div>
             <h2 class="text-xl font-black tracking-tight uppercase">
               {{ labelOrder.carrier === 'hermes' ? 'Hermes Logistik' : 'DHL Paket' }}
@@ -457,16 +387,18 @@
             <span class="text-xs font-mono font-bold">{{ labelOrder.package_type }}</span>
           </div>
           <div class="text-right">
-            <span class="text-[10px] uppercase font-bold block">Bestellung:</span>
+            <span class="text-micro uppercase font-bold block">Bestellung:</span>
             <span class="text-xs font-mono font-black">{{ labelOrder.order_number }}</span>
           </div>
         </div>
 
         <!-- Sender & Recipient Grid -->
-        <div class="grid grid-cols-2 gap-4 py-2 border-b-2 border-black">
+        <div class="grid grid-cols-2 gap-4 py-2 border-b-2 border-paper-black">
           <!-- Sender -->
-          <div class="text-[11px] space-y-0.5 border-r border-dashed border-fb-border pr-2">
-            <span class="text-[10px] uppercase font-bold text-fb-text-muted block">Absender:</span>
+          <div
+            class="text-caption space-y-0.5 border-r border-dashed border-paper-line-strong pr-2"
+          >
+            <span class="text-micro uppercase font-bold text-paper-muted block">Absender:</span>
             @if (fulfillmentService.getSenderAddress(); as sender) {
               <strong class="block text-xs font-bold">{{ sender.name }}</strong>
               @if (sender.company) {
@@ -474,13 +406,13 @@
               }
               <div>{{ sender.street }} {{ sender.house_number }}</div>
               <div>{{ sender.postal_code }} {{ sender.city }}</div>
-              <div class="text-fb-text-secondary">{{ sender.country }}</div>
+              <div class="text-paper-body">{{ sender.country }}</div>
             }
           </div>
 
           <!-- Recipient -->
           <div class="text-xs space-y-0.5 pl-2">
-            <span class="text-[10px] uppercase font-bold text-fb-text-muted block">Empfänger:</span>
+            <span class="text-micro uppercase font-bold text-paper-muted block">Empfänger:</span>
             <strong class="block text-sm font-black">{{ labelOrder.customer.name }}</strong>
             @if (labelOrder.customer.company) {
               <div>{{ labelOrder.customer.company }}</div>
@@ -491,7 +423,7 @@
             <div class="font-black text-sm">
               {{ labelOrder.customer.postal_code }} {{ labelOrder.customer.city }}
             </div>
-            <div class="text-fb-text-secondary font-bold uppercase text-[10px]">
+            <div class="text-paper-body font-bold uppercase text-micro">
               {{ labelOrder.customer.country }}
             </div>
           </div>
@@ -500,13 +432,11 @@
         <!-- Simulated Barcode & Security Warnings -->
         <div class="space-y-2 pt-2">
           <div
-            class="h-14 bg-neutral-900 flex items-center justify-center text-fb-text-primary font-mono tracking-widest text-xs rounded-sm"
+            class="h-14 bg-paper-black flex items-center justify-center text-paper-sheet font-mono tracking-widest text-xs rounded-sm"
           >
             ||| | ||||| || |||||| | |||| ||| ||||||| | ||
           </div>
-          <div
-            class="flex items-center justify-between text-[10px] text-fb-text-secondary font-mono"
-          >
+          <div class="flex items-center justify-between text-micro text-paper-body font-mono">
             <span>Sendungs-Ref: {{ labelOrder.order_number }}</span>
             <span>Premium Priority Tracked</span>
           </div>
@@ -514,13 +444,13 @@
 
         <!-- Fragile / Safety Badge -->
         <div
-          class="p-2 bg-fb-subtle border border-black text-center text-[10px] font-black uppercase tracking-wider"
+          class="p-2 bg-paper-fill border border-paper-black text-center text-micro font-black uppercase tracking-wider"
         >
           Vorsicht Zerbrechlich &bull; Elektronik &bull; Vor Nässe Schützen
         </div>
       </div>
 
-      <div modal-footer class="flex items-center justify-between w-full no-print">
+      <div modal-footer class="flex items-center justify-between w-full">
         <app-button variant="secondary" (clicked)="closeLabelModal()"> Schließen </app-button>
         <app-button variant="primary" (clicked)="printDocument()" [icon]="printIcon">
           <span>Jetzt drucken (DIN-A6)</span>
@@ -534,23 +464,25 @@
     <app-modal-shell
       title="Lieferschein & Packzettel Vorschau"
       size="xl"
+      [printable]="true"
       [closeOnBackdrop]="true"
       (closed)="closeSlipModal()"
     >
       <!-- Printable Packing Slip Area -->
       <div
-        class="printable-area bg-white text-black p-8 rounded-2xl border border-fb-border font-sans space-y-6 shadow-lg"
+        data-packing-slip
+        class="bg-paper-sheet text-paper-black wrap-anywhere print:rounded-none print:shadow-none print:p-0 print:border-none p-8 rounded-2xl border border-paper-line-strong font-sans space-y-6 shadow-lg"
       >
-        <div class="flex justify-between items-start border-b border-fb-border pb-4">
+        <div class="flex justify-between items-start border-b border-paper-line-strong pb-4">
           <div>
             <h1 class="text-xl font-black">LIEFERSCHEIN</h1>
-            <p class="text-xs text-fb-text-muted font-mono">
+            <p class="text-xs text-paper-muted font-mono">
               Bestell-Nr.: {{ slipOrder.order_number }}
             </p>
           </div>
           <div class="text-right text-xs">
             <strong class="block font-bold">Flipbase Reselling</strong>
-            <span class="text-fb-text-muted"
+            <span class="text-paper-muted"
               >Datum: {{ slipOrder.order_date | date: 'dd.MM.yyyy' }}</span
             >
           </div>
@@ -558,9 +490,7 @@
 
         <!-- Customer info -->
         <div class="text-xs space-y-1">
-          <span class="text-[10px] uppercase font-bold text-fb-text-dimmed block"
-            >Lieferadresse:</span
-          >
+          <span class="text-micro uppercase font-bold text-paper-muted block">Lieferadresse:</span>
           <strong class="text-sm block">{{ slipOrder.customer.name }}</strong>
           <div>{{ slipOrder.customer.street }} {{ slipOrder.customer.house_number }}</div>
           <div>{{ slipOrder.customer.postal_code }} {{ slipOrder.customer.city }}</div>
@@ -569,9 +499,11 @@
         <!-- Items Table -->
         <table
           data-shared-ui-exception="static-table"
-          class="w-full text-left text-xs border-collapse border border-fb-border"
+          class="w-full text-left text-xs border-collapse border border-paper-line-strong"
         >
-          <thead class="bg-fb-subtle uppercase text-[10px] font-bold border-b border-fb-border">
+          <thead
+            class="bg-paper-fill uppercase text-micro font-bold border-b border-paper-line-strong"
+          >
             <tr>
               <th class="p-2.5">Position</th>
               <th class="p-2.5">Artikel</th>
@@ -591,17 +523,17 @@
 
         <!-- Thank you message -->
         <div
-          class="p-4 bg-fb-subtle border border-fb-border-subtle rounded-xl text-xs text-fb-text-secondary leading-relaxed"
+          class="p-4 bg-paper-fill border border-paper-line rounded-xl text-xs text-paper-body leading-relaxed"
         >
           <p class="font-bold">Vielen Dank für deinen Einkauf!</p>
-          <p class="text-[11px] mt-1 text-fb-text-secondary">
+          <p class="text-caption mt-1 text-paper-body">
             Wir wünschen dir viel Freude mit deinem Artikel. Bei Fragen oder Anliegen stehen wir dir
             jederzeit gerne zur Verfügung!
           </p>
         </div>
       </div>
 
-      <div modal-footer class="flex items-center justify-between w-full no-print">
+      <div modal-footer class="flex items-center justify-between w-full">
         <app-button variant="secondary" (clicked)="closeSlipModal()"> Schließen </app-button>
         <app-button variant="primary" (clicked)="printDocument()" [icon]="printIcon">
           <span>Lieferschein drucken</span>
@@ -621,13 +553,9 @@
     >
       <form [formGroup]="trackingForm" (ngSubmit)="onSaveTracking()" class="space-y-4">
         <div>
-          <label
-            for="carrierSelect"
-            class="block text-[10px] font-semibold uppercase tracking-wider text-fb-text-muted mb-1"
-          >
-            Versanddienstleister
-          </label>
           <app-custom-select
+            label="Versanddienstleister"
+            triggerId="carrierSelect"
             ariaLabel="Versanddienstleister"
             [options]="versanddienstOptionen"
             formControlName="carrier"
@@ -670,7 +598,7 @@
       >
         <div class="space-y-5">
           <div
-            class="flex items-center gap-3 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs"
+            class="flex items-center gap-3 p-3 rounded-2xl bg-fb-brand-strong/10 border border-fb-brand-strong/30 text-fb-warning text-xs"
           >
             <svg [lucideIcon]="zapIcon" class="w-5 h-5 shrink-0"></svg>
             <span>Es ist keine Zusteller-Schnittstelle angebunden.</span>
@@ -696,7 +624,7 @@
           <!-- Rate Selection List -->
           <div class="space-y-2.5">
             <span
-              class="block text-[10px] font-semibold uppercase tracking-wider text-fb-text-muted"
+              class="block text-micro font-semibold uppercase tracking-wider text-fb-text-muted"
             >
               Wähle Paketklasse & Versandtarif:
             </span>
@@ -705,8 +633,8 @@
               @for (rate of fulfillmentService.availableRates; track rate.id) {
                 <label
                   class="p-3.5 rounded-xl border flex items-center justify-between cursor-pointer transition"
-                  [class.bg-indigo-500/10]="selectedRateId() === rate.id"
-                  [class.border-indigo-500/50]="selectedRateId() === rate.id"
+                  [class.bg-fb-brand-strong/10]="selectedRateId() === rate.id"
+                  [class.border-fb-brand-strong/50]="selectedRateId() === rate.id"
                   [class.bg-fb-subtle]="selectedRateId() !== rate.id"
                   [class.border-fb-border]="selectedRateId() !== rate.id"
                 >
@@ -716,30 +644,30 @@
                       name="selectedRate"
                       [checked]="selectedRateId() === rate.id"
                       (change)="selectedRateId.set(rate.id)"
-                      class="text-indigo-600 cursor-pointer"
+                      class="text-fb-brand cursor-pointer"
                     />
                     <div>
                       <div class="flex items-center gap-1.5">
                         <strong class="text-xs text-fb-text-primary block">{{ rate.name }}</strong>
                         <span
-                          class="px-1.5 py-0.2 rounded text-[10px] font-mono font-bold uppercase"
-                          [class.bg-amber-500/20]="rate.carrier === 'dhl'"
-                          [class.text-amber-300]="rate.carrier === 'dhl'"
-                          [class.bg-blue-500/20]="rate.carrier === 'hermes'"
-                          [class.text-blue-300]="rate.carrier === 'hermes'"
+                          class="px-1.5 py-0.2 rounded text-micro font-mono font-bold uppercase"
+                          [class.bg-fb-brand-strong/20]="rate.carrier === 'dhl'"
+                          [class.text-fb-warning]="rate.carrier === 'dhl'"
+                          [class.bg-fb-info-strong/20]="rate.carrier === 'hermes'"
+                          [class.text-fb-info]="rate.carrier === 'hermes'"
                         >
                           {{ rate.carrier }}
                         </span>
                       </div>
-                      <p class="text-[10px] text-fb-text-muted mt-0.5">{{ rate.description }}</p>
+                      <p class="text-micro text-fb-text-muted mt-0.5">{{ rate.description }}</p>
                     </div>
                   </div>
 
                   <div class="text-right shrink-0">
-                    <strong class="font-mono text-sm font-bold text-emerald-400">
+                    <strong class="font-mono text-sm font-bold text-fb-success">
                       {{ rate.price | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
                     </strong>
-                    <span class="text-[10px] text-fb-text-muted block">inkl. Tracking</span>
+                    <span class="text-micro text-fb-text-muted block">inkl. Tracking</span>
                   </div>
                 </label>
               }

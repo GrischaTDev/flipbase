@@ -1,13 +1,22 @@
+import type { VintedRegistrationDetails } from './vinted-browser-registration.ts';
+import {
+  isVintedRegistrationStep,
+  isVintedRegistrationStepValue,
+} from './vinted-browser-registration-steps.ts';
 import type {
   ShippingLabelSale,
   SupabaseShippingLabelStore,
 } from './supabase-shipping-label-store.ts';
 import { parseVintedListingDeleteResult } from './vinted-browser-listing-delete.ts';
-import type { MarketplaceBrowserDialog } from './marketplace-browser-dialog.ts';
+import {
+  isBrowserDialogTarget,
+  type MarketplaceBrowserDialog,
+} from './marketplace-browser-dialog.ts';
 import {
   accountActionRoutes,
-  validateAccountActionPayload,
+  restrictVintedImportToConversation,
 } from './marketplace-account-action-runner.ts';
+import { validateAccountActionPayload } from './marketplace-account-action-payload.ts';
 import {
   AccountActionRequestError,
   actionRecord,
@@ -16,8 +25,17 @@ import {
 import type { VintedListingPhotoSource } from './vinted-listing-photo-source.ts';
 
 import type { VintedPublicationVersion } from './vinted-publication-age.ts';
+import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { BrowserDragPoint, BrowserInfo } from './gologin-cloud-browser.ts';
+import {
+  writeVintedLoginDiagnostic,
+  type VintedLoginAbortKind,
+  type VintedLoginDiagnosticOutcome,
+  type VintedLoginDiagnosticPhase,
+  type VintedLoginDiagnosticSink,
+} from './vinted-browser-login.ts';
+import { parseVintedLoginDiagnostic } from './vinted-login-diagnostics.ts';
 import {
   VintedImportReadError,
   type VintedAccountImport,
@@ -51,11 +69,15 @@ import type {
   VintedProfileChanges,
   VintedProfileDetails,
 } from '../../../supabase/functions/_shared/marketplace-profile-contracts.d.ts';
-import type { MarketplaceCloudSetup } from './marketplace-cloud-setup.ts';
+import {
+  CloudSetupPresenceRequiredError,
+  type MarketplaceCloudSetup,
+} from './marketplace-cloud-setup.ts';
 import type { CloudSetupRequest } from './marketplace-cloud-setup-contracts.d.ts';
 import {
   CloudNetworkUnavailableError,
   CloudSetupBlockedError,
+  CloudSetupSubscriptionChangeError,
 } from './supabase-marketplace-cloud-setup-store.ts';
 import type { VintedListingCategoryAccess } from './vinted-listing-category-access.ts';
 import {
@@ -94,10 +116,12 @@ interface BrowserBroker {
 
 interface BrowserUserVerifier {
   userId(accessToken: string): Promise<string>;
+  isOperator?(accessToken: string): Promise<boolean>;
 }
 
 interface BrowserApiOptions {
   accountActions?: SupabaseMarketplaceAccountActionStore;
+  wakeListingEdits?: () => Promise<void>;
   browserDialogs?: Pick<MarketplaceBrowserDialog, 'connectPresence' | 'requestOpen'>;
   broker: BrowserBroker;
   users: BrowserUserVerifier;
@@ -151,14 +175,18 @@ interface BrowserApiOptions {
     Partial<Pick<SupabaseVintedProfileCache, 'saveDetails'>>;
   readOnly?: boolean;
   listingPublishingEnabled?: boolean;
+  customerCloudAccounts?: (accountId?: string) => Promise<Record<string, unknown>>;
   cloudSetups?: Pick<
     MarketplaceCloudSetup,
     | 'availability'
     | 'begin'
+    | 'resume'
     | 'read'
     | 'requestOpen'
     | 'connectPresence'
     | 'authorize'
+    | 'assertPresent'
+    | 'verificationRequired'
     | 'verify'
     | 'complete'
     | 'cancel'
@@ -168,6 +196,17 @@ interface BrowserApiOptions {
     authorizationVersion: number;
     allowedIntervals: number[];
   };
+  /** Datensparsame Phasenmeldungen für reguläre Anmeldevorgänge; standardmäßig stderr. */
+  onLoginDiagnostic?: VintedLoginDiagnosticSink;
+}
+
+interface ActiveLoginAttempt {
+  attemptId: string;
+  startedAt: number;
+  lastElapsedMs: number;
+  submissionAttempts: number;
+  submissionStarted: boolean;
+  lastIdentifyOutcome?: VintedLoginDiagnosticOutcome;
 }
 
 const pathPrefix = '/marketplace-browser/sessions';
@@ -179,6 +218,8 @@ const responseHeaders = {
   'X-Content-Type-Options': 'nosniff',
   'Cross-Origin-Resource-Policy': 'same-origin',
 };
+
+class CloudSetupActionUnconfirmedError extends Error {}
 
 class RequestError extends Error {
   readonly status: number;
@@ -360,15 +401,20 @@ export class MarketplaceBrowserHttpApi {
   private readonly readOnly: boolean;
   private readonly listingPublishingEnabled?: boolean;
   private readonly cloudSetups?: BrowserApiOptions['cloudSetups'];
+  private readonly customerCloudAccounts?: BrowserApiOptions['customerCloudAccounts'];
   private readonly scheduledSync?: BrowserApiOptions['scheduledSync'];
+  private readonly onLoginDiagnostic?: VintedLoginDiagnosticSink;
   private readonly inFlight = new Set<string>();
+  private readonly loginAttempts = new Map<string, ActiveLoginAttempt>();
   private readonly accountActions?: SupabaseMarketplaceAccountActionStore;
+  private readonly wakeListingEdits?: BrowserApiOptions['wakeListingEdits'];
   private readonly browserDialogs?: BrowserApiOptions['browserDialogs'];
   /** Fester Abschnitt, in dem eine Inseratroute scheiterte; nur für das Protokoll. */
   private readonly listingFailurePhases = new WeakMap<object, string>();
 
   constructor(options: BrowserApiOptions) {
     this.accountActions = options.accountActions;
+    this.wakeListingEdits = options.wakeListingEdits;
     this.browserDialogs = options.browserDialogs;
     this.broker = options.broker;
     this.users = options.users;
@@ -385,9 +431,11 @@ export class MarketplaceBrowserHttpApi {
     this.listingPhotos = options.listingPhotos;
     this.profileCache = options.profileCache;
     this.scheduledSync = options.scheduledSync;
+    this.onLoginDiagnostic = options.onLoginDiagnostic;
     this.readOnly = options.readOnly ?? false;
     this.listingPublishingEnabled = options.listingPublishingEnabled;
     this.cloudSetups = options.cloudSetups;
+    this.customerCloudAccounts = options.customerCloudAccounts;
   }
 
   createServer(): Server {
@@ -397,6 +445,94 @@ export class MarketplaceBrowserHttpApi {
     server.requestTimeout = 15_000;
     server.headersTimeout = 10_000;
     return server;
+  }
+
+  private assertSetupPresence(scope: BrowserSessionScope, sessionId: string): void {
+    if (!scope.cloudSetup) return;
+    if (!this.cloudSetups) throw new CloudSetupPresenceRequiredError();
+    this.cloudSetups.assertPresent(scope, scope.cloudSetup.setupId, sessionId);
+  }
+
+  private async runBrowserWithPresence<T>(
+    scope: BrowserSessionScope,
+    sessionId: string,
+    operation: (browser: BrowserInfo) => Promise<T>,
+  ): Promise<T> {
+    this.assertSetupPresence(scope, sessionId);
+    const disconnected = Symbol('setup_presence_disconnected');
+    let operationStarted = false;
+    const result = await this.broker.run(scope, sessionId, async (browser) => {
+      try {
+        this.assertSetupPresence(scope, sessionId);
+        operationStarted = true;
+        const value = await operation(browser);
+        return { value };
+      } catch (failure) {
+        // Der Browser bleibt während der SMS-Pause bestehen; es läuft keine weitere Eingabe.
+        if (failure instanceof CloudSetupPresenceRequiredError) return disconnected;
+        throw failure;
+      }
+    });
+    if (result === disconnected) {
+      if (operationStarted) throw new CloudSetupActionUnconfirmedError();
+      throw new CloudSetupPresenceRequiredError();
+    }
+    return result.value;
+  }
+
+  private async authorizeBrowserInput(
+    scope: BrowserSessionScope,
+    sessionId: string,
+  ): Promise<void> {
+    await this.runBrowserWithPresence(scope, sessionId, async () => undefined);
+    this.assertSetupPresence(scope, sessionId);
+  }
+
+  private async markVerificationRequired(
+    scope: BrowserSessionScope,
+    sessionId: string,
+  ): Promise<void> {
+    if (!scope.cloudSetup) return;
+    try {
+      await this.cloudSetups!.verificationRequired(scope, scope.cloudSetup.setupId, sessionId);
+    } catch (failure) {
+      if (failure instanceof CloudSetupPresenceRequiredError)
+        throw new CloudSetupActionUnconfirmedError(undefined, { cause: failure });
+      throw failure;
+    }
+  }
+
+  private emitLoginDiagnostic(
+    attempt: ActiveLoginAttempt,
+    phase: VintedLoginDiagnosticPhase,
+    outcome: VintedLoginDiagnosticOutcome,
+    options: {
+      elapsedMs?: number;
+      responseConfirmed: boolean;
+      challengeDetected: boolean;
+      abortKind: VintedLoginAbortKind;
+    },
+  ): void {
+    attempt.lastElapsedMs = Math.max(
+      attempt.lastElapsedMs,
+      Math.round(performance.now() - attempt.startedAt),
+      options.elapsedMs ?? 0,
+    );
+    writeVintedLoginDiagnostic(
+      {
+        event: 'marketplace_login_diagnostic',
+        attemptId: attempt.attemptId,
+        elapsedMs: attempt.lastElapsedMs,
+        phase,
+        submissionAttempts: attempt.submissionAttempts,
+        submissionStarted: attempt.submissionStarted,
+        responseConfirmed: options.responseConfirmed,
+        challengeDetected: options.challengeDetected,
+        outcome,
+        abortKind: options.abortKind,
+      },
+      this.onLoginDiagnostic,
+    );
   }
 
   /**
@@ -487,9 +623,27 @@ export class MarketplaceBrowserHttpApi {
             ? 384 * 1024
             : bodyLimit,
       );
+      if (path === '/marketplace-browser/admin/cloud-accounts') {
+        if (!(await this.users.isOperator?.(token))) throw new RequestError(403);
+        const accountId = body['accountId'];
+        if (
+          Object.keys(body).some((key) => key !== 'accountId') ||
+          (accountId !== undefined &&
+            (typeof accountId !== 'string' || !uuidPattern.test(accountId)))
+        )
+          throw new RequestError(400);
+        if (!this.customerCloudAccounts) throw new RequestError(503);
+        try {
+          json(response, 200, await this.customerCloudAccounts(accountId));
+        } catch {
+          throw new RequestError(503);
+        }
+        return;
+      }
       if (
         path === '/marketplace-browser/cloud-setups/availability' ||
-        path === '/marketplace-browser/cloud-setups/begin'
+        path === '/marketplace-browser/cloud-setups/begin' ||
+        path === '/marketplace-browser/cloud-setups/resume'
       ) {
         if (!this.cloudSetups || this.readOnly) throw new RequestError(503);
         const workspaceId = body['workspaceId'];
@@ -520,14 +674,26 @@ export class MarketplaceBrowserHttpApi {
           typeof connectionId === 'string'
             ? { workspaceId, connectionId, requestId }
             : { workspaceId, displayName: displayName as string, requestId };
+        const resume = path.endsWith('/resume');
+        if (resume && !('connectionId' in setupRequest)) throw new RequestError(400);
         try {
-          json(response, 200, { ...(await this.cloudSetups.begin(setupRequest, userId, token)) });
+          const result =
+            resume && 'connectionId' in setupRequest
+              ? await this.cloudSetups.resume(setupRequest, token)
+              : await this.cloudSetups.begin(setupRequest, userId, token);
+          json(response, 200, { ...result });
         } catch (failure) {
           if (failure instanceof CloudSetupBlockedError)
             json(response, 409, {
               code: 'cloud_switch_blocked',
               error:
                 'Für dieses Konto läuft noch eine Aktion. Warte kurz oder beende sie und versuche den Wechsel erneut.',
+            });
+          else if (failure instanceof CloudSetupSubscriptionChangeError)
+            json(response, 409, {
+              code: 'subscription_change_blocks_setup',
+              error:
+                'Der geplante Paketwechsel erlaubt keine weiteren Cloud-Konten. Hebe den Wechsel in den Aboeinstellungen auf.',
             });
           else
             json(response, 503, {
@@ -549,10 +715,16 @@ export class MarketplaceBrowserHttpApi {
           return;
         }
         if (body.requestId !== body.dialogId) throw new RequestError(400);
+        const target = isBrowserDialogTarget(body.target) ? body.target : undefined;
+        if (body.target !== undefined && !target) throw new RequestError(400);
         json(
           response,
           202,
-          actionRecord(await this.browserDialogs.requestOpen(scope, body.dialogId)),
+          actionRecord(
+            await (target
+              ? this.browserDialogs.requestOpen(scope, body.dialogId, target)
+              : this.browserDialogs.requestOpen(scope, body.dialogId)),
+          ),
         );
         return;
       }
@@ -598,13 +770,14 @@ export class MarketplaceBrowserHttpApi {
         if (this.readOnly) throw new RequestError(403);
         if (typeof body.requestId !== 'string' || !uuidPattern.test(body.requestId))
           throw new RequestError(400);
-        const payload = Object.fromEntries(
+        const input = Object.fromEntries(
           Object.entries(body).filter(
             ([key]) => !['workspaceId', 'connectionId', 'requestId'].includes(key),
           ),
         );
+        let payload: Record<string, unknown>;
         try {
-          validateAccountActionPayload(actionKind, payload);
+          payload = validateAccountActionPayload(actionKind, input);
         } catch {
           throw new RequestError(400);
         }
@@ -612,11 +785,15 @@ export class MarketplaceBrowserHttpApi {
           await this.accountActions.enqueue(scope, body.requestId, actionKind, payload),
         );
         json(response, 202, accepted);
+        if (actionKind === 'listing_edit_intent')
+          void Promise.resolve()
+            .then(this.wakeListingEdits)
+            .catch(() => undefined);
         return;
       }
       let accounts = this.accounts;
       const setupMatch = path.match(
-        /^\/marketplace-browser\/cloud-setups\/([0-9a-f-]{36})\/(presence|read|open|complete|cancel|frame|input|login|verify|identify)$/i,
+        /^\/marketplace-browser\/cloud-setups\/([0-9a-f-]{36})\/(presence|read|open|complete|cancel|frame|input|login|register|registration-step|verify|identify)$/i,
       );
       if (setupMatch) {
         const setupId = setupMatch[1];
@@ -1216,7 +1393,13 @@ export class MarketplaceBrowserHttpApi {
             try {
               await authorize();
               cachePending = !(await (this.listingCache.saveContent
-                ? this.listingCache.saveContent(scope, entryId, entry.externalId, desired)
+                ? this.listingCache.saveContent(
+                    scope,
+                    entryId,
+                    entry.externalId,
+                    desired,
+                    photos?.desired,
+                  )
                 : this.listingCache.save(
                     scope,
                     entryId,
@@ -1513,7 +1696,13 @@ export class MarketplaceBrowserHttpApi {
           )
             throw new ImportError('messages');
           await this.broker.run(scope, currentSessionId, async () => undefined);
-          const counts = await this.imports.write(scope, currentSessionId, result);
+          const counts = await this.imports.write(
+            scope,
+            currentSessionId,
+            requestedConversation
+              ? restrictVintedImportToConversation(result, requestedConversation.externalId)
+              : result,
+          );
           await (this.broker.finishAction?.(scope, currentSessionId) ??
             this.broker.close(scope, currentSessionId));
           sessionId = undefined;
@@ -1614,7 +1803,7 @@ export class MarketplaceBrowserHttpApi {
         return;
       }
       const match = path.match(
-        /^\/marketplace-browser\/sessions\/([0-9a-f-]{36})\/(frame|input|login|verify|identify|close)$/i,
+        /^\/marketplace-browser\/sessions\/([0-9a-f-]{36})\/(frame|input|login|register|registration-step|verify|identify|close)$/i,
       );
       if (!match || !uuidPattern.test(match[1] ?? '')) throw new RequestError(404);
       const sessionId = match[1]!;
@@ -1622,6 +1811,15 @@ export class MarketplaceBrowserHttpApi {
       // Broker setzt stopPending vor dem Anbieteraufruf und sperrt Folgeeingaben.
       if (match[2] === 'close') {
         await this.broker.close(scope, sessionId);
+        const pendingAttempt = this.loginAttempts.get(sessionId);
+        if (pendingAttempt) {
+          this.loginAttempts.delete(sessionId);
+          this.emitLoginDiagnostic(pendingAttempt, 'session_close', 'unknown', {
+            responseConfirmed: false,
+            challengeDetected: false,
+            abortKind: 'user_close',
+          });
+        }
         response.writeHead(204, responseHeaders);
         response.end();
         return;
@@ -1651,17 +1849,39 @@ export class MarketplaceBrowserHttpApi {
           delete body['credentials'];
           credentials['username'] = '';
           credentials['password'] = '';
+          let activeAttempt: ActiveLoginAttempt | undefined;
+          let failedPhase: 'precheck' | 'form_login' = 'precheck';
           try {
-            const result = await this.broker.run(scope, sessionId, async (browser) => {
+            const result = await this.runBrowserWithPresence(scope, sessionId, async (browser) => {
+              const attempt: ActiveLoginAttempt = {
+                attemptId: randomUUID(),
+                startedAt: performance.now(),
+                lastElapsedMs: 0,
+                submissionAttempts: 0,
+                submissionStarted: false,
+              };
+              activeAttempt = attempt;
+              this.loginAttempts.set(sessionId, attempt);
               if (accounts && browser.identify) {
                 try {
                   const identity = await browser.identify();
-                  if (identity) return { status: 'already_authenticated' as const, identity };
+                  if (identity)
+                    return {
+                      phase: 'precheck' as const,
+                      status: 'already_authenticated' as const,
+                      identity,
+                    };
                 } catch (error) {
                   if (error instanceof VintedInteractionRequiredError)
-                    return { status: 'interaction_required' as const };
+                    return {
+                      phase: 'precheck' as const,
+                      status: 'interaction_required' as const,
+                    };
                   if (error instanceof VintedVerificationRequiredError)
-                    return { status: 'verification_required' as const };
+                    return {
+                      phase: 'precheck' as const,
+                      status: 'verification_required' as const,
+                    };
                   if (!(
                     error instanceof VintedLoginPendingError ||
                     error instanceof VintedLoginRejectedError
@@ -1669,21 +1889,141 @@ export class MarketplaceBrowserHttpApi {
                     throw error;
                 }
               }
+              failedPhase = 'form_login';
               if (!browser.login) throw new Error('Anmeldung nicht verfügbar');
-              const status = await browser.login(login, () =>
-                this.broker.run(scope, sessionId, async () => undefined),
+              const status = await browser.login(
+                login,
+                () => this.authorizeBrowserInput(scope, sessionId),
+                {
+                  attemptId: attempt.attemptId,
+                  elapsedMs: Math.max(0, Math.round(performance.now() - attempt.startedAt)),
+                },
+                (input) => {
+                  const diagnostic = parseVintedLoginDiagnostic(input);
+                  if (
+                    !diagnostic ||
+                    diagnostic.attemptId !== attempt.attemptId ||
+                    this.loginAttempts.get(sessionId) !== attempt
+                  )
+                    return;
+                  // Der Browser meldet den Übermittlungsbeginn unabhängig vom späteren Prüfstatus.
+                  attempt.submissionStarted ||= diagnostic.submissionStarted;
+                  attempt.submissionAttempts = Math.max(
+                    attempt.submissionAttempts,
+                    diagnostic.submissionAttempts,
+                  );
+                  this.emitLoginDiagnostic(
+                    attempt,
+                    diagnostic.phase,
+                    diagnostic.outcome,
+                    diagnostic,
+                  );
+                },
               );
-              return { status };
+              return { phase: 'form_login' as const, status };
             });
             login.username = '';
             login.password = '';
+            if (result.status === 'verification_required')
+              await this.markVerificationRequired(scope, sessionId);
             if (result.status === 'already_authenticated' && accounts)
               await accounts.confirm(scope, sessionId, result.identity);
+            if (activeAttempt && this.loginAttempts.get(sessionId) === activeAttempt) {
+              const diagnosticOutcome: VintedLoginDiagnosticOutcome =
+                result.status === 'submission_unconfirmed' ? 'unknown' : result.status;
+              this.emitLoginDiagnostic(activeAttempt, result.phase, diagnosticOutcome, {
+                responseConfirmed:
+                  result.status === 'already_authenticated' ||
+                  result.status === 'interaction_required' ||
+                  result.status === 'verification_required',
+                challengeDetected: result.status === 'interaction_required',
+                abortKind:
+                  result.status === 'interaction_required'
+                    ? 'interaction_required'
+                    : result.status === 'submission_unconfirmed'
+                      ? 'error'
+                      : 'none',
+              });
+              if (result.status === 'already_authenticated') this.loginAttempts.delete(sessionId);
+            }
             json(response, 200, { status: result.status });
+          } catch (error) {
+            if (activeAttempt && this.loginAttempts.get(sessionId) === activeAttempt) {
+              const sessionEnded = error instanceof MarketplaceBrowserSessionEndedError;
+              this.emitLoginDiagnostic(activeAttempt, failedPhase, 'unknown', {
+                responseConfirmed: false,
+                challengeDetected: false,
+                abortKind: sessionEnded ? 'session_ended' : 'error',
+              });
+              if (sessionEnded) this.loginAttempts.delete(sessionId);
+            }
+            throw error;
           } finally {
             login.username = '';
             login.password = '';
           }
+          return;
+        }
+        if (
+          (match[2] === 'register' || match[2] === 'registration-step') &&
+          !(await this.users.isOperator?.(token))
+        )
+          throw new RequestError(403);
+        if (match[2] === 'register') {
+          if (this.readOnly) throw new RequestError(403);
+          const registration = parseRegistration(body['registration']);
+          if (!registration) throw new RequestError(400);
+          const submitted = body['registration'];
+          delete body['registration'];
+          if (isRecord(submitted))
+            for (const key of ['username', 'email', 'password']) submitted[key] = '';
+          try {
+            const result = await this.runBrowserWithPresence(scope, sessionId, async (browser) => {
+              if (accounts && browser.identify) {
+                try {
+                  const identity = await browser.identify();
+                  if (identity) return { status: 'already_authenticated' as const, identity };
+                } catch (error) {
+                  if (error instanceof VintedInteractionRequiredError)
+                    return { status: 'interaction_required' as const };
+                  if (!(
+                    error instanceof VintedVerificationRequiredError ||
+                    error instanceof VintedLoginPendingError ||
+                    error instanceof VintedLoginRejectedError
+                  ))
+                    throw error;
+                }
+              }
+              if (!browser.register) throw new Error('Registrierung nicht verfügbar');
+              const status = await browser.register(registration, () =>
+                this.authorizeBrowserInput(scope, sessionId),
+              );
+              return { status };
+            });
+            if (result.status === 'already_authenticated' && accounts)
+              await accounts.confirm(scope, sessionId, result.identity);
+            json(response, 200, { status: result.status });
+          } finally {
+            registration.username = '';
+            registration.email = '';
+            registration.password = '';
+          }
+          return;
+        }
+        if (match[2] === 'registration-step') {
+          if (this.readOnly) throw new RequestError(403);
+          const step = body['step'];
+          const value = body['value'];
+          if (!isVintedRegistrationStep(step) || !isVintedRegistrationStepValue(step, value))
+            throw new RequestError(400);
+          body['value'] = '';
+          const status = await this.runBrowserWithPresence(scope, sessionId, async (browser) => {
+            if (!browser.registrationStep) throw new Error('Registrierungsschritt nicht verfügbar');
+            return browser.registrationStep(step, value, () =>
+              this.authorizeBrowserInput(scope, sessionId),
+            );
+          });
+          json(response, 200, { status });
           return;
         }
         if (match[2] === 'verify') {
@@ -1691,17 +2031,15 @@ export class MarketplaceBrowserHttpApi {
           const code = body['code'];
           if (typeof code !== 'string' || !/^[0-9]{4,8}$/.test(code)) throw new RequestError(400);
           body['code'] = '';
-          const status = await this.broker.run(scope, sessionId, async (browser) => {
+          const status = await this.runBrowserWithPresence(scope, sessionId, async (browser) => {
             if (!browser.verify) throw new Error('Bestätigung nicht verfügbar');
-            return browser.verify(code, () =>
-              this.broker.run(scope, sessionId, async () => undefined),
-            );
+            return browser.verify(code, () => this.authorizeBrowserInput(scope, sessionId));
           });
           json(response, 200, { status });
           return;
         }
         if (match[2] === 'frame') {
-          const bytes = await this.broker.run(scope, sessionId, async (browser) => {
+          const bytes = await this.runBrowserWithPresence(scope, sessionId, async (browser) => {
             if (!browser.capture) throw new Error('Bild nicht verfügbar');
             return browser.capture();
           });
@@ -1726,7 +2064,7 @@ export class MarketplaceBrowserHttpApi {
         if (match[2] === 'input') {
           if (this.readOnly) throw new RequestError(403);
           const input = inputOf(body);
-          const accepted = await this.broker.run(scope, sessionId, async (browser) => {
+          const accepted = await this.runBrowserWithPresence(scope, sessionId, async (browser) => {
             if (scope.cloudSetup) {
               if (!browser.identify) return false;
               try {
@@ -1741,6 +2079,7 @@ export class MarketplaceBrowserHttpApi {
                   throw failure;
               }
             }
+            this.assertSetupPresence(scope, sessionId);
             if (input.kind === 'click' && browser.click) await browser.click(input.x, input.y);
             else if (input.kind === 'drag' && browser.drag) await browser.drag(input.points);
             else if (input.kind === 'type' && browser.type) await browser.type(input.value);
@@ -1755,28 +2094,75 @@ export class MarketplaceBrowserHttpApi {
         if (match[2] === 'identify') {
           if (this.readOnly) throw new RequestError(403);
           if (!accounts) throw new RequestError(503);
-          const identity = await this.broker.run(scope, sessionId, async (browser) => {
-            if (!browser.identify) return null;
-            try {
-              return await browser.identify();
-            } catch (error) {
-              // Eine fachliche Ablehnung ist kein Browserabbruch. Die Sitzung
-              // bleibt für einen ausdrücklichen Korrekturversuch bestehen.
-              if (error instanceof VintedLoginRejectedError) return 'login_rejected' as const;
-              if (error instanceof VintedLoginPendingError) return 'login_pending' as const;
-              if (error instanceof VintedVerificationRequiredError)
-                return 'verification_required' as const;
-              if (error instanceof VintedInteractionRequiredError)
-                return 'interaction_required' as const;
-              throw error;
+          const activeAttempt = this.loginAttempts.get(sessionId);
+          let identity:
+            | VintedAccountIdentity
+            | 'login_rejected'
+            | 'login_pending'
+            | 'verification_required'
+            | 'interaction_required'
+            | null;
+          try {
+            identity = await this.runBrowserWithPresence(scope, sessionId, async (browser) => {
+              if (!browser.identify) return null;
+              try {
+                return await browser.identify();
+              } catch (error) {
+                // Eine fachliche Ablehnung ist kein Browserabbruch. Die Sitzung
+                // bleibt für einen ausdrücklichen Korrekturversuch bestehen.
+                if (error instanceof VintedLoginRejectedError) return 'login_rejected' as const;
+                if (error instanceof VintedLoginPendingError) return 'login_pending' as const;
+                if (error instanceof VintedVerificationRequiredError)
+                  return 'verification_required' as const;
+                if (error instanceof VintedInteractionRequiredError)
+                  return 'interaction_required' as const;
+                throw error;
+              }
+            });
+          } catch (error) {
+            if (activeAttempt && error instanceof MarketplaceBrowserSessionEndedError) {
+              this.loginAttempts.delete(sessionId);
+              this.emitLoginDiagnostic(activeAttempt, 'post_submit_identify', 'unknown', {
+                responseConfirmed: false,
+                challengeDetected: false,
+                abortKind: 'session_ended',
+              });
             }
-          });
+            throw error;
+          }
+          if (activeAttempt) {
+            const outcome: VintedLoginDiagnosticOutcome =
+              identity === null
+                ? 'unknown'
+                : typeof identity === 'string'
+                  ? identity
+                  : 'authenticated';
+            const repeated =
+              (outcome === 'login_pending' || outcome === 'interaction_required') &&
+              activeAttempt.lastIdentifyOutcome === outcome;
+            activeAttempt.lastIdentifyOutcome = outcome;
+            if (!repeated) {
+              this.emitLoginDiagnostic(activeAttempt, 'post_submit_identify', outcome, {
+                responseConfirmed:
+                  outcome === 'authenticated' ||
+                  outcome === 'login_rejected' ||
+                  outcome === 'verification_required' ||
+                  outcome === 'interaction_required',
+                challengeDetected: outcome === 'interaction_required',
+                abortKind: outcome === 'interaction_required' ? 'interaction_required' : 'none',
+              });
+            }
+          }
           if (identity === 'login_rejected') throw new VintedLoginRejectedError();
           if (identity === 'login_pending') throw new VintedLoginPendingError();
-          if (identity === 'verification_required') throw new VintedVerificationRequiredError();
+          if (identity === 'verification_required') {
+            await this.markVerificationRequired(scope, sessionId);
+            throw new VintedVerificationRequiredError();
+          }
           if (identity === 'interaction_required') throw new VintedInteractionRequiredError();
           if (!identity) throw new RequestError(422);
           await accounts.confirm(scope, sessionId, identity);
+          this.loginAttempts.delete(sessionId);
           json(response, 200, {
             workspaceId: scope.workspaceId,
             connectionId: scope.connectionId,
@@ -1789,6 +2175,17 @@ export class MarketplaceBrowserHttpApi {
         this.inFlight.delete(inFlightKey);
       }
     } catch (error) {
+      if (error instanceof CloudSetupActionUnconfirmedError) {
+        const action = new URL(request.url ?? '/', 'http://localhost').pathname.split('/').at(-1);
+        if (['login', 'verify', 'register', 'registration-step'].includes(action ?? ''))
+          json(response, 200, { status: 'submission_unconfirmed' });
+        else json(response, 503, { code: 'cloud_setup_action_unconfirmed' });
+        return;
+      }
+      if (error instanceof CloudSetupPresenceRequiredError) {
+        json(response, 409, { code: 'cloud_setup_presence_required' });
+        return;
+      }
       if (error instanceof AccountActionRequestError) {
         json(response, error.status, { code: error.code, error: error.message });
         return;
@@ -1939,6 +2336,19 @@ export class SupabaseBrowserUserVerifier implements BrowserUserVerifier {
     this.request = request;
   }
 
+  async isOperator(accessToken: string): Promise<boolean> {
+    const response = await this.request(new URL('/rest/v1/rpc/is_platform_operator', this.url), {
+      method: 'POST',
+      headers: {
+        apikey: this.publishableKey,
+        Authorization: 'Bearer ' + accessToken,
+        'Content-Type': 'application/json',
+      },
+      body: '{}',
+      signal: AbortSignal.timeout(5000),
+    });
+    return response.ok && (await response.json()) === true;
+  }
   async userId(accessToken: string): Promise<string> {
     const response = await this.request(new URL('/auth/v1/user', this.url), {
       headers: { apikey: this.publishableKey, Authorization: `Bearer ${accessToken}` },
@@ -1949,4 +2359,31 @@ export class SupabaseBrowserUserVerifier implements BrowserUserVerifier {
     if (!isRecord(value) || typeof value['id'] !== 'string') throw new Error('Anmeldung ungültig');
     return value['id'];
   }
+}
+
+/** Prüft die Registrierungsangaben streng; nur ausdrücklich bestätigte AGB werden angenommen. */
+function parseRegistration(value: unknown): VintedRegistrationDetails | null {
+  if (
+    !isRecord(value) ||
+    Object.keys(value).some(
+      (key) => !['username', 'email', 'password', 'termsAccepted'].includes(key),
+    ) ||
+    value['termsAccepted'] !== true ||
+    typeof value['username'] !== 'string' ||
+    typeof value['email'] !== 'string' ||
+    typeof value['password'] !== 'string'
+  )
+    return null;
+  const username = value['username'].trim();
+  const email = value['email'].trim();
+  const password = value['password'];
+  if (
+    !/^[\p{L}\p{N}]{1,64}$/u.test(username) ||
+    email.length > 254 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+    password.length < 7 ||
+    password.length > 256
+  )
+    return null;
+  return { username, email, password, termsAccepted: true };
 }

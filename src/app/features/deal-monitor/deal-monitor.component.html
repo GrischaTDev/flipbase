@@ -1,28 +1,285 @@
-<section class="mx-auto flex w-full min-w-0 flex-col gap-4">
-  <app-page-header
-    title="Vinted Feed"
-    subtitle="Neue Vinted-Artikel entdecken und für später merken."
-    [icon]="pageIcon"
-  />
-  @if (!workspace()) {
-    <p role="status">Bitte einen Arbeitsbereich auswählen.</p>
+<section class="mx-auto flex w-full min-h-0 min-w-0 flex-1 flex-col gap-4">
+  <app-page-header class="shrink-0" title="Vinted Feed" [icon]="icons.feed">
+    <!-- Im Titelbereich statt in der Aktionszeile, damit der Knopf auf dem Handy keine eigene Zeile belegt. -->
+    <app-button
+      header-badge
+      class="ml-auto"
+      [icon]="icons.add"
+      [disabled]="!workspaceId() || planRequired() || editorOpen() || isSaving()"
+      (clicked)="openEditor()"
+      >Neuer Feed</app-button
+    >
+    @if (planRequired()) {
+      <app-locked-feature-badge header-badge [admin]="false" />
+    }
+  </app-page-header>
+
+  @if (planRequired()) {
+    <app-notice-banner>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span>{{ planRequiredMessage }}</span>
+        <app-button size="slim" variant="secondary" link="/plans">Tarife ansehen</app-button>
+      </div>
+    </app-notice-banner>
   }
 
-  <!-- Im Widescreen-Modus teilen sich mehrere Suchen die Breite zu gleichen Teilen. -->
-  <div
-    data-feed-searches
-    class="grid min-w-0 gap-6"
-    [style.grid-template-columns]="searchColumns()"
-  >
-    @for (searchNumber of searches(); track searchNumber; let last = $last) {
-      <app-deal-feed-search
-        [searchNumber]="searchNumber"
-        [widescreen]="widescreen()"
-        [canAddSearch]="last && canAddSearch()"
-        [removable]="searchNumber !== 1"
-        (addSearch)="addSearch()"
-        (remove)="removeSearch(searchNumber)"
-      />
+  @if ((loadingFeeds() && feeds().length === 0) || message() || error()) {
+    <div class="flex shrink-0 flex-wrap items-center gap-2 text-sm">
+      @if (loadingFeeds() && feeds().length === 0) {
+        <p role="status" class="text-fb-text-secondary">Feeds werden geladen …</p>
+      } @else if (message(); as statusText) {
+        <p role="status" class="text-fb-text-secondary">{{ statusText }}</p>
+      }
+      @if (error(); as text) {
+        <span role="alert" class="text-fb-text-danger">{{ text }}</span>
+        <app-button size="slim" variant="secondary" (clicked)="loadFeeds()"
+          >Erneut laden</app-button
+        >
+      }
+    </div>
+  }
+
+  @if (!planRequired() && workspaceId(); as workspace) {
+    @if (feeds().length > 0) {
+      <div
+        role="tablist"
+        aria-label="Persönliche Feeds"
+        [attr.aria-multiselectable]="slotCount() > 1"
+        class="-mx-1 flex shrink-0 items-center gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none]"
+      >
+        @for (item of feeds(); track item.id) {
+          @let isSelected = isShown(item);
+          <button
+            data-shared-ui-exception="filter-chip"
+            type="button"
+            role="tab"
+            [attr.aria-selected]="isSelected"
+            (click)="selectFeed(item)"
+            class="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary"
+            [class]="
+              isSelected
+                ? 'border-fb-primary bg-fb-surface text-fb-text-primary shadow-xs'
+                : 'border-fb-border text-fb-text-secondary hover:bg-fb-surface-hover hover:text-fb-text-primary'
+            "
+          >
+            <span
+              class="h-2 w-2 shrink-0 rounded-full"
+              [class]="item.is_active ? 'bg-fb-success-strong' : 'bg-fb-text-muted/40'"
+              aria-hidden="true"
+            ></span>
+            <span>{{ item.title }}</span>
+            @if (hasOutdatedCategory(item)) {
+              <app-badge tone="caution" size="sm">Kategorie prüfen</app-badge>
+            }
+          </button>
+        }
+      </div>
+
+      @if (replacementCandidate(); as candidate) {
+        <div
+          role="group"
+          [attr.aria-label]="'Feed für „' + candidate.title + '“ tauschen'"
+          class="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-fb-border bg-fb-surface px-3 py-2 text-sm"
+        >
+          <span class="text-fb-text-secondary">„{{ candidate.title }}“ anzeigen statt</span>
+          @for (slot of shownFeeds(); track slot.id) {
+            <app-button
+              size="slim"
+              variant="secondary"
+              [icon]="icons.swap"
+              (clicked)="replaceFeed(slot, candidate)"
+              >{{ slot.title }}</app-button
+            >
+          }
+          <app-button size="slim" variant="ghost" (clicked)="replacementCandidate.set(null)"
+            >Abbrechen</app-button
+          >
+        </div>
+      }
+
+      <div data-feed-grid class="grid min-h-0 min-w-0 flex-1 gap-4" [class]="gridColumns()">
+        @for (columnFeed of shownFeeds(); track columnFeed.id) {
+          <section
+            class="flex min-h-0 min-w-0 flex-col gap-2.5 overflow-hidden md:gap-3 md:rounded-xl md:border md:border-fb-border md:bg-fb-surface/40 md:p-3.5"
+            [attr.aria-label]="'Feed ' + columnFeed.title"
+          >
+            <div
+              class="flex shrink-0 items-center justify-between gap-2 border-b border-fb-border pb-2 md:items-start"
+            >
+              <div class="min-w-0 flex-1">
+                <!-- Auf dem Handy steht der Name schon in der Feed-Leiste darüber. -->
+                <div class="flex min-w-0 items-center gap-2">
+                  <h2 class="truncate text-sm font-semibold text-fb-text-primary max-md:sr-only">
+                    {{ columnFeed.title }}
+                  </h2>
+                  @if (!columnFeed.is_active) {
+                    <app-badge class="max-md:hidden" tone="neutral" size="sm">Pausiert</app-badge>
+                  }
+                </div>
+                @let badges = feedBadges(columnFeed);
+                @if (badges.length || hasOutdatedCategory(columnFeed)) {
+                  <div class="flex gap-1 overflow-x-auto [scrollbar-width:none] md:mt-1">
+                    @if (hasOutdatedCategory(columnFeed)) {
+                      <app-badge class="shrink-0" tone="caution" size="sm"
+                        >Kategorie prüfen</app-badge
+                      >
+                    }
+                    @for (badge of badges; track badge) {
+                      <app-badge class="shrink-0 whitespace-nowrap" tone="neutral" size="sm">{{
+                        badge
+                      }}</app-badge>
+                    }
+                  </div>
+                }
+              </div>
+              <div class="flex shrink-0 items-center gap-1">
+                <app-button
+                  size="slim"
+                  [variant]="columnFeed.is_active ? 'secondary' : 'primary'"
+                  [icon]="columnFeed.is_active ? icons.stop : icons.start"
+                  [iconOnly]="true"
+                  [ariaLabel]="columnFeed.is_active ? 'Feed stoppen' : 'Feed starten'"
+                  [title]="columnFeed.is_active ? 'Feed stoppen' : 'Feed starten'"
+                  [loading]="pending() === 'toggle' && pendingFeedId() === columnFeed.id"
+                  [disabled]="isSaving()"
+                  (clicked)="toggle(columnFeed)"
+                />
+                @if (canSwapFeeds()) {
+                  <app-table-action-menu label="Feed tauschen" [triggerIcon]="icons.swap">
+                    @for (other of hiddenFeeds(); track other.id) {
+                      <app-button
+                        variant="list-row"
+                        density="compact"
+                        [fullWidth]="true"
+                        contentAlign="start"
+                        [icon]="icons.swap"
+                        (clicked)="replaceFeed(columnFeed, other)"
+                        >{{ other.title }}</app-button
+                      >
+                    }
+                    @if (showColumns()) {
+                      <app-button
+                        variant="list-row"
+                        density="compact"
+                        [fullWidth]="true"
+                        contentAlign="start"
+                        [icon]="icons.hide"
+                        (clicked)="hideFeed(columnFeed)"
+                        >Aus Ansicht nehmen</app-button
+                      >
+                    }
+                  </app-table-action-menu>
+                }
+                <app-button
+                  size="slim"
+                  variant="secondary"
+                  [icon]="icons.edit"
+                  [iconOnly]="true"
+                  ariaLabel="Feed bearbeiten"
+                  title="Feed bearbeiten"
+                  [disabled]="isSaving()"
+                  (clicked)="openEditor(columnFeed)"
+                />
+                <app-button
+                  size="slim"
+                  variant="destructive"
+                  [icon]="icons.delete"
+                  [iconOnly]="true"
+                  ariaLabel="Feed löschen"
+                  title="Feed löschen"
+                  [disabled]="isSaving()"
+                  (clicked)="remove(columnFeed)"
+                />
+              </div>
+            </div>
+
+            @if (hasOutdatedCategory(columnFeed)) {
+              <div
+                role="status"
+                class="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-fb-brand-strong/40 bg-fb-brand-strong/10 px-3 py-2 text-xs text-fb-text-primary"
+              >
+                <span
+                  >Bitte prüfe die Kategorie – bei Vinted gab es Änderungen im Kategoriebaum.</span
+                >
+                <app-button
+                  size="slim"
+                  variant="secondary"
+                  [disabled]="isSaving()"
+                  (clicked)="openEditor(columnFeed)"
+                  >Kategorie wählen</app-button
+                >
+              </div>
+            }
+
+            @if (columnFeed.is_active) {
+              <app-deal-feed-search
+                class="min-h-0 flex-1"
+                [workspaceId]="workspace"
+                [feed]="columnFeed"
+                [compact]="compactFeeds()"
+              />
+            } @else {
+              <div
+                class="flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-fb-border bg-fb-surface/60 p-6 text-center"
+              >
+                <div
+                  class="mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-fb-border bg-fb-bg text-fb-text-secondary shadow-xs"
+                  aria-hidden="true"
+                >
+                  <svg [lucideIcon]="icons.stop" class="h-5 w-5"></svg>
+                </div>
+                <h3 class="text-sm font-semibold text-fb-text-primary">Feed pausiert</h3>
+                <p class="mt-1 max-w-xs text-xs text-fb-text-secondary">
+                  Starte diesen Feed über das Play-Symbol oben rechts, um wieder Artikel live zu
+                  empfangen.
+                </p>
+              </div>
+            }
+          </section>
+        }
+      </div>
+    } @else if (!loadingFeeds() && !error()) {
+      <div class="rounded-xl border border-dashed border-fb-border bg-fb-surface p-6">
+        <h2 class="text-base font-semibold text-fb-text-primary">Noch keine Feeds</h2>
+        <p class="mt-1 text-sm text-fb-text-secondary">
+          Lege deinen ersten Feed an – per Filter oder direkt über einen kopierten Vinted-Suchlink.
+        </p>
+      </div>
     }
-  </div>
+
+    @if (editorOpen()) {
+      <app-modal-shell
+        [title]="editing() ? 'Feed bearbeiten' : 'Neuer Feed'"
+        presentation="drawer"
+        drawerWidth="wide"
+        (closed)="closeEditor()"
+      >
+        <app-personal-feed-editor
+          #feedEditor
+          [feed]="editing()"
+          [workspaceId]="workspace"
+          [saving]="pending() === 'save'"
+          [saveError]="editorError()"
+          (saved)="save($event)"
+        />
+        <div modal-footer class="flex w-full items-center justify-end gap-2">
+          <app-button variant="secondary" [disabled]="isSaving()" (clicked)="closeEditor()"
+            >Abbrechen</app-button
+          >
+          <app-button
+            type="submit"
+            formId="personal-vinted-feed"
+            variant="primary"
+            [disabled]="
+              feedEditor.importingLink() || (!hasUnsavedChanges() && pending() !== 'save')
+            "
+            [loading]="pending() === 'save'"
+            >Feed speichern</app-button
+          >
+        </div>
+      </app-modal-shell>
+    }
+  } @else if (!planRequired()) {
+    <p role="status">Konto wird geladen …</p>
+  }
 </section>

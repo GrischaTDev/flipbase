@@ -22,8 +22,9 @@ function fixture(
     state?: Record<string, unknown>;
     startupFailure?: boolean;
     legacyRuntime?: boolean;
-    onStartFailure?: (stage: string) => void;
+    onStartFailure?: (stage: string, startupStep?: string) => void;
     nativeDesktop?: boolean;
+    startupStep?: string;
   } = {},
 ) {
   const calls: { args: string[]; input?: string }[] = [];
@@ -158,6 +159,8 @@ function fixture(
         running = false;
         return containerId;
       }
+      if (args[0] === 'exec' && args.includes('/tmp/startup-step'))
+        return settings.startupStep ?? '';
       if (args[0] === 'exec' && settings.startupFailure) running = false;
       if (args[0] === 'exec' && args.includes('/app/runtime/session-command.ts')) {
         if (settings.startupFailure) throw new Error('Startup failed');
@@ -266,6 +269,28 @@ test('reports failed browser readiness while preserving confirmed container clea
   assert.deepEqual(failures, ['browser_readiness']);
   assert.ok(calls.some((call) => call.args[0] === 'rm'));
   assert.deepEqual(await launcher.inspectProfileProcesses('/controller/profiles/account-1'), []);
+});
+
+test('reports the last reached startup step of a browser that never became ready', async () => {
+  const failures: unknown[][] = [];
+  const { launcher } = fixture(78, false, {
+    startupFailure: true,
+    startupStep: 'chrome\n',
+    onStartFailure: (...fields) => failures.push(fields),
+  });
+  await assert.rejects(launcher.launch('/controller/profiles/account-1'), /Containerstart/);
+  assert.deepEqual(failures, [['browser_readiness', 'chrome']]);
+});
+
+test('reports only known startup steps from the browser container', async () => {
+  const failures: unknown[][] = [];
+  const { launcher } = fixture(78, false, {
+    startupFailure: true,
+    startupStep: 'private-proxy-password',
+    onStartFailure: (...fields) => failures.push(fields),
+  });
+  await assert.rejects(launcher.launch('/controller/profiles/account-1'), /Containerstart/);
+  assert.deepEqual(failures, [['browser_readiness', 'unknown']]);
 });
 
 test('reports incompatible runtime images before creating a browser container', async () => {

@@ -25,7 +25,11 @@ export const MARKETPLACE_CONNECTION_TONES: Readonly<Record<ConnectionStatus, Bad
 export function presentVintedCloudStatus(
   status: ConnectionStatus,
   schedule: Pick<MarketplaceSyncSchedule, 'enabled' | 'pausedReason'> | null,
+  accountBanned = false,
 ): { label: string; tone: BadgeTone } {
+  if (accountBanned && status !== 'disconnected') {
+    return { label: 'Bei Vinted gesperrt', tone: 'critical' };
+  }
   const reason = status === 'connected' ? schedule?.pausedReason : null;
   if (!reason)
     return {

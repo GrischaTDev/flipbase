@@ -6,44 +6,44 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import {
-  LucideBookOpen as BookOpen,
-  LucideCircleHelp as CircleHelp,
-  LucideDynamicIcon,
-} from '@lucide/angular';
+import { LucideBookOpen as BookOpen, LucideCircleHelp as CircleHelp } from '@lucide/angular';
+import { createLocalClientId } from '../../core/utils/client-identity';
+import { ButtonComponent } from '../../shared/components/button/button.component';
+import { ConfirmDialogService } from '../../shared/components/confirm-dialog/confirm-dialog.service';
+import { MarketplacePlatformPickerComponent } from '../../shared/components/marketplace-platform-picker/marketplace-platform-picker.component';
+import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
+import { ToastService } from '../../shared/components/toast/toast.service';
+import { CropEditorComponent } from './components/crop-editor/crop-editor.component';
+import { DropZoneComponent } from './components/drop-zone/drop-zone.component';
+import { ExportBarComponent, ExportStatus } from './components/export-bar/export-bar.component';
+import { ImageListComponent } from './components/image-list/image-list.component';
+import { MetadataModalComponent } from './components/metadata-modal/metadata-modal.component';
+import { OptimizerHeaderComponent } from './components/optimizer-header/optimizer-header.component';
+import { PhotoGuideComponent } from './components/photo-guide/photo-guide.component';
+import { PlatformPreviewComponent } from './components/platform-preview/platform-preview.component';
+import { SplitPaneComponent } from './components/split-pane/split-pane.component';
+import { FileDropDirective, splitImageFiles } from './directives/file-drop.directive';
+import { Adjustments } from './models/image-adjustments';
+import { pendingMetadata } from './models/image-metadata';
+import { OptimizerImage, fullImageRect } from './models/optimizer-image';
 import {
   PLATFORM_PROFILES,
   PlatformProfile,
   PlatformId,
+  ratioLabel,
   Rect,
   Size,
 } from './models/platform-profile';
-import { OptimizerImage, fullImageRect } from './models/optimizer-image';
-import { Adjustments } from './models/image-adjustments';
-import { pendingMetadata } from './models/image-metadata';
 import { defaultAdjustments, looksEqual, toLook } from './services/adjustments';
-import { MetadataReaderService } from './services/metadata-reader.service';
-import { CropEditorComponent } from './components/crop-editor/crop-editor.component';
-import { PlatformPreviewComponent } from './components/platform-preview/platform-preview.component';
-import { MetadataModalComponent } from './components/metadata-modal/metadata-modal.component';
-import { ImageListComponent } from './components/image-list/image-list.component';
-import { PhotoGuideComponent } from './components/photo-guide/photo-guide.component';
-import { PlatformSelectorComponent } from './components/platform-selector/platform-selector.component';
-import { DropZoneComponent } from './components/drop-zone/drop-zone.component';
-import { OptimizerHeaderComponent } from './components/optimizer-header/optimizer-header.component';
-import { ExportBarComponent, ExportStatus } from './components/export-bar/export-bar.component';
-import { FileDropDirective, splitImageFiles } from './directives/file-drop.directive';
-import { ImageExportService } from './services/image-export.service';
-import { ZipExportService, ZipEntry, folderName } from './services/zip-export.service';
+import { KeyedQueue } from './services/async-queue';
+import { createExportSnapshot, replaceIfCurrent } from './services/async-state';
+import { setCrop, seedCrops } from './services/crops';
 import {
   archiveName,
   effectiveBaseName,
   exportFileName,
   sanitizeBaseName,
 } from './services/file-name';
-import { setCrop, seedCrops } from './services/crops';
-import { KeyedQueue } from './services/async-queue';
-import { createExportSnapshot, replaceIfCurrent } from './services/async-state';
 import {
   removeImage as removeImageFrom,
   removeAll,
@@ -57,44 +57,17 @@ import {
   setAdjustmentsIn,
   applyAdjustmentsToAll,
 } from './services/image-collection';
-import { ImageRotationService } from './services/image-rotation.service';
+import { ImageExportService } from './services/image-export.service';
 import { assertImageBatch, assertImageSize, readImageSize } from './services/image-import-limits';
+import { ImageRotationService } from './services/image-rotation.service';
+import { MetadataReaderService } from './services/metadata-reader.service';
 import { PhotoGuideState } from './services/photo-guide-state';
-import { findResolutionIssue, checkOutput } from './services/platform-validation';
 import { togglePlatformIn } from './services/platform-selection';
-import { ToastService } from '../../shared/components/toast/toast.service';
-import { ConfirmDialogService } from '../../shared/components/confirm-dialog/confirm-dialog.service';
-import { SplitPaneComponent } from '../../shared/components/split-pane/split-pane.component';
-import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
-import { createLocalClientId } from '../../core/utils/client-identity';
+import { findResolutionIssue, checkOutput } from './services/platform-validation';
+import { ZipExportService, ZipEntry, folderName } from './services/zip-export.service';
+import { HEIC_HINT, READ_HINT, isHeic, loadImage } from './utils/image-loading';
 
-/**
- * Hinweistext fuer Bilder, die der Browser nicht als Bild dekodieren kann -
- * typischerweise HEIC-Fotos vom iPhone. An genau dieser einen Stelle
- * definiert und sowohl beim Lesen (ueber das `loadFailed`-Ereignis des
- * Editors) als auch beim Export (`loadImage`, wenn die betroffene Datei
- * tatsaechlich HEIC ist) referenziert, damit die beiden Meldungen fuer
- * denselben Fall nie auseinanderlaufen koennen.
- */
-export const HEIC_HINT =
-  'Das Bild liess sich nicht lesen. HEIC-Dateien vom iPhone kann der Browser oft nicht öffnen.';
-
-/**
- * Hinweistext fuer alle uebrigen Formate, die sich nicht anzeigen liessen.
- *
- * Wichtig, dass es diesen zweiten Text gibt: Ein Fehlschlag bei einer PNG- oder
- * JPEG-Datei mit "HEIC-Dateien vom iPhone" zu erklaeren schickt den Nutzer in
- * die voellig falsche Richtung - genau das ist im Betrieb passiert.
- */
-export const READ_HINT =
-  'Das Bild liess sich nicht anzeigen. Versuche es mit einer anderen Datei oder speichere es vorher als JPEG.';
-
-/** Ob eine Datei ein HEIC/HEIF-Foto ist - danach richtet sich der Hinweistext. */
-export function isHeic(file: File): boolean {
-  const type = (file.type || '').toLowerCase();
-  const name = (file.name || '').toLowerCase();
-  return type.includes('heic') || type.includes('heif') || /\.(heic|heif)$/.test(name);
-}
+export { HEIC_HINT, READ_HINT, isHeic } from './utils/image-loading';
 
 /**
  * Bereitet Produktfotos fuer die Verkaufsplattformen auf.
@@ -106,12 +79,12 @@ export function isHeic(file: File): boolean {
 @Component({
   selector: 'app-image-optimizer',
   imports: [
-    LucideDynamicIcon,
+    ButtonComponent,
     CropEditorComponent,
     PlatformPreviewComponent,
     ImageListComponent,
     PhotoGuideComponent,
-    PlatformSelectorComponent,
+    MarketplacePlatformPickerComponent,
     DropZoneComponent,
     OptimizerHeaderComponent,
     ExportBarComponent,
@@ -132,13 +105,14 @@ export class ImageOptimizerComponent {
   private readonly metadataReader = inject(MetadataReaderService);
   private readonly rotationQueue = new KeyedQueue<string>();
   private destroyed = false;
-
   readonly profiles = PLATFORM_PROFILES;
-
+  readonly profileIds = PLATFORM_PROFILES.map((profile) => profile.id);
+  readonly profileRatioLabels = Object.fromEntries(
+    PLATFORM_PROFILES.map((profile) => [profile.id, ratioLabel(profile)]),
+  );
   readonly bookIcon = BookOpen;
   readonly helpIcon = CircleHelp;
   readonly photoGuide = new PhotoGuideState();
-
   readonly images = signal<OptimizerImage[]>([]);
   readonly selectedPlatformIds = signal<readonly PlatformId[]>([]);
   readonly activeImageId = signal<string | null>(null);
@@ -152,7 +126,6 @@ export class ImageOptimizerComponent {
 
   /** Ob das Metadaten-Fenster offen ist. */
   readonly isMetadataOpen = signal(false);
-
   readonly isBusy = signal(false);
   private importing = false;
   private readonly metadataQueue = new KeyedQueue<number>();
@@ -163,11 +136,9 @@ export class ImageOptimizerComponent {
 
   /** Wie viele Dateien erstellt sind, waehrend ein Export laeuft. */
   readonly exportProgress = signal<{ done: number; total: number } | null>(null);
-
   readonly selectedPlatforms = computed<PlatformProfile[]>(() =>
     this.profiles.filter((p) => this.selectedPlatformIds().includes(p.id)),
   );
-
   readonly activeImage = computed<OptimizerImage | null>(
     () => this.images().find((b) => b.id === this.activeImageId()) ?? null,
   );
@@ -187,7 +158,6 @@ export class ImageOptimizerComponent {
     },
     { equal: looksEqual },
   );
-
   readonly workingPlatform = computed<PlatformProfile | null>(
     () => this.selectedPlatforms().find((p) => p.id === this.workingPlatformId()) ?? null,
   );
@@ -237,7 +207,6 @@ export class ImageOptimizerComponent {
   readonly enlargedPlatform = computed<PlatformProfile | null>(
     () => this.selectedPlatforms().find((p) => p.id === this.enlargedPlatformId()) ?? null,
   );
-
   readonly resolutionIssue = computed(() =>
     findResolutionIssue(
       this.images().map((image) => ({
@@ -248,7 +217,6 @@ export class ImageOptimizerComponent {
       this.selectedPlatforms(),
     ),
   );
-
   readonly reviewedCount = computed(() => countReviewed(this.images()));
 
   /**
@@ -296,7 +264,6 @@ export class ImageOptimizerComponent {
       detail: 'JPEG mit hoher Qualität, sortiert nach Plattform.',
     };
   });
-
   readonly canExport = computed(
     () =>
       !this.rotationsPending() &&
@@ -487,7 +454,7 @@ export class ImageOptimizerComponent {
    */
   private async measureNaturalSize(id: string, dataUrl: string): Promise<void> {
     try {
-      const element = await this.loadImage(dataUrl);
+      const element = await loadImage(dataUrl);
       this.applyNaturalSize(
         id,
         { width: element.naturalWidth, height: element.naturalHeight },
@@ -726,7 +693,7 @@ export class ImageOptimizerComponent {
       this.reportExportProgress(0, renderTotal);
 
       for (const [index, image] of snapshot.images.entries()) {
-        const element = await this.loadImage(image.dataUrl, image.file);
+        const element = await loadImage(image.dataUrl, image.file);
         // Letzte Absicherung, falls `naturalSize` unmittelbar nach dem
         // Hochladen noch nicht ermittelt wurde.
         const fallback = fullImageRect(image) ?? {
@@ -779,19 +746,6 @@ export class ImageOptimizerComponent {
       this.reportExportProgress(null, null);
       this.isBusy.set(false);
     }
-  }
-
-  /**
-   * `file` ist nur beim Export bekannt (siehe `exportImages`); `measureNaturalSize`
-   * hat keine Datei zur Hand und bekommt deshalb den allgemeineren Hinweis.
-   */
-  private loadImage(url: string, file?: File): Promise<HTMLImageElement> {
-    return new Promise((resolve, reject) => {
-      const image = new Image();
-      image.onload = () => resolve(image);
-      image.onerror = () => reject(new Error(file && isHeic(file) ? HEIC_HINT : READ_HINT));
-      image.src = url;
-    });
   }
 
   private download(data: Blob, name: string): void {

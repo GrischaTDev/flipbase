@@ -33,6 +33,8 @@ export interface SniperQuery {
   lastStatus: QueryStatus;
   consecutiveFailures: number;
   brandIds?: number[];
+  brandNames?: string[];
+  coverageStatus?: string;
   titleKeywords?: string[];
   excludedTitleKeywords?: string[];
   keywordMode?: 'all' | 'any';
@@ -40,6 +42,10 @@ export interface SniperQuery {
   filterFormatVersion?: number;
   requestCursor?: number;
   seededRequests?: number[];
+  resultsResetAt?: string | null;
+  resetBaselineExternalId?: string | null;
+  newestExternalId?: string | null;
+  lastSourceExternalIds?: string[];
 }
 
 const ABSENT = '-';

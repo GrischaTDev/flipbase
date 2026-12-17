@@ -1,3 +1,4 @@
+import { injectLabelConfirmation } from '../../services/label-confirmation';
 import { LabelRpcError } from '../../models/brand-label-rpc';
 import {
   ChangeDetectionStrategy,
@@ -92,6 +93,13 @@ export class LabelImagesComponent {
   readonly revokeIcon = LucideShieldOff;
   readonly approveIcon = LucideCheck;
   private generation = 0;
+  private readonly confirmAction = injectLabelConfirmation(this.scope, () => [
+    this.generation,
+    this.form.value,
+    this.file(),
+    this.selected(),
+    this.pending(),
+  ]);
   constructor() {
     effect(() => {
       const scope = this.scope();
@@ -150,9 +158,18 @@ export class LabelImagesComponent {
     }
     this.selected.set(null);
   }
-  begin(image: LabelAdminImage): void {
+  async begin(image: LabelAdminImage): Promise<void> {
     if (!this.scope() || this.busy() || this.pending()) return;
-    if (this.form.dirty && !globalThis.confirm('Nicht gespeicherte Bildangaben verwerfen?')) return;
+    if (
+      this.form.dirty &&
+      !(await this.confirmAction({
+        titel: 'Nicht gespeicherte Bildangaben verwerfen?',
+        text: '',
+        keepEditingPrimary: true,
+        gefahr: true,
+      }))
+    )
+      return;
     this.file.set(null);
     this.selected.set(image);
     this.form.reset({ attribution: image.attribution, allowedUse: image.allowedUse });
@@ -189,11 +206,15 @@ export class LabelImagesComponent {
   ): Promise<void> {
     if (!this.scope() || this.busy() || this.pending()) return;
     if (
-      !globalThis.confirm(
-        status === 'revoked'
-          ? 'Bildfreigabe widerrufen? Betroffene Labelreferenzen werden für Leser verborgen.'
-          : 'Bildrechte bestätigen und Anzeige freigeben?',
-      )
+      !(await this.confirmAction({
+        titel:
+          status === 'revoked'
+            ? 'Bildfreigabe widerrufen?'
+            : 'Bildrechte bestätigen und Anzeige freigeben?',
+        text: status === 'revoked' ? 'Betroffene Labelreferenzen werden für Leser verborgen.' : '',
+        bestaetigenText: status === 'revoked' ? 'Bildfreigabe widerrufen' : 'Bildrechte bestätigen',
+        gefahr: status === 'revoked',
+      }))
     )
       return;
     const values = edit ? this.form.getRawValue() : image;
@@ -248,7 +269,13 @@ export class LabelImagesComponent {
     if (
       this.busy() ||
       (this.hasUnsavedChanges() &&
-        !globalThis.confirm('Antwortstatus neu laden und lokale Bildangaben verwerfen?'))
+        !(await this.confirmAction({
+          titel: 'Antwortstatus neu laden und lokale Bildangaben verwerfen?',
+          text: '',
+          bestaetigenText: 'Antwortstatus neu laden',
+          keepEditingPrimary: true,
+          gefahr: true,
+        })))
     )
       return;
     this.clear();

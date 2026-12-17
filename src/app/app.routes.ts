@@ -1,14 +1,28 @@
-import { platformFeatureGuard } from './core/guards/platform-feature.guard';
+import { expiredSubscriptionGuard } from './features/subscriptions/expired-subscription.guard';
+import { rememberReferral } from './features/subscriptions/models/referral-link';
 import { inject } from '@angular/core';
 import { workspaceShopGuard } from './core/guards/workspace-shop.guard';
-import { Router, Routes } from '@angular/router';
-import { unsavedEntryGuard } from './shared/guards/unsaved-entry.guard';
+import { Router, Routes, type Route } from '@angular/router';
+import { unsavedEntryGuard } from './core/guards/unsaved-entry.guard';
 import { authGuard, guestGuard } from './core/guards/auth.guard';
 import { workspaceAccessGuard } from './core/guards/workspace-access.guard';
+import { accountantPagesGuard } from './core/guards/accountant-pages.guard';
 import { operatorGuard } from './core/guards/operator.guard';
-import { workspaceSetupGuard, workspaceSetupPageGuard } from './core/guards/workspace-setup.guard';
+
+const loadAccountShell = () =>
+  import('./layout/account-shell/account-shell.component').then((m) => m.AccountShellComponent);
+const loadCommunity = () =>
+  import('./features/community/community.component').then((m) => m.CommunityComponent);
 
 export const routes: Routes = [
+  {
+    path: 'r/:code',
+    pathMatch: 'full',
+    redirectTo: ({ params }) => {
+      rememberReferral(params['code']);
+      return '/plans';
+    },
+  },
   {
     path: 'offline',
     pathMatch: 'full',
@@ -27,10 +41,74 @@ export const routes: Routes = [
       ),
   },
   {
+    path: 'privacy-requests',
+    title: 'Datenschutzanfragen · Flipbase',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/privacy-requests/privacy-requests.component').then(
+        (m) => m.PrivacyRequestsComponent,
+      ),
+  },
+  {
+    path: 'team',
+    canActivateChild: [authGuard],
+    loadComponent: loadAccountShell,
+    children: [
+      {
+        path: '',
+        pathMatch: 'full',
+        loadComponent: () =>
+          import('./features/platform-admin/team/team-access.component').then(
+            (m) => m.TeamAccessComponent,
+          ),
+      },
+      {
+        path: 'community/:area',
+        data: { admin: true, accountOnly: true },
+        loadComponent: loadCommunity,
+      },
+    ],
+  },
+  { path: 'support', pathMatch: 'full', redirectTo: 'support/tickets' },
+  {
+    path: 'support',
+    canActivateChild: [authGuard],
+    loadComponent: loadAccountShell,
+    children: [{ path: ':area', data: { accountOnly: true }, loadComponent: loadCommunity }],
+  },
+  // Ausschließlich die Tarifwahl und Aborückkehr sind nach Ablauf ohne App-Rahmen erreichbar.
+  ...['plans', 'settings/subscription'].map((path): Route => ({
+    path,
+    pathMatch: 'full',
+    canMatch: [expiredSubscriptionGuard],
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/subscriptions/expired-subscription.component').then(
+        (m) => m.ExpiredSubscriptionComponent,
+      ),
+  })),
+  {
     path: 'beta-ended',
     canActivate: [authGuard],
     loadComponent: () =>
       import('./features/auth/beta-ended/beta-ended.component').then((m) => m.BetaEndedComponent),
+  },
+  {
+    path: 'kuendigen',
+    title: 'Vertrag kündigen · Flipbase',
+    loadComponent: () =>
+      import('./features/subscriptions/public-contract-request.component').then(
+        (m) => m.PublicContractRequestComponent,
+      ),
+  },
+  {
+    path: 'widerrufen',
+    title: 'Vertrag widerrufen · Flipbase',
+    data: { action: 'withdraw' },
+    loadComponent: () =>
+      import('./features/subscriptions/public-contract-request.component').then(
+        (m) => m.PublicContractRequestComponent,
+      ),
   },
   // Kundenansicht des Shops.
   //
@@ -42,7 +120,7 @@ export const routes: Routes = [
   // sieht ihn nur, wer angemeldet ist.
   {
     path: 'shop',
-    canActivate: [authGuard, workspaceAccessGuard, workspaceSetupGuard],
+    canActivate: [authGuard, workspaceAccessGuard],
     canActivateChild: [workspaceAccessGuard],
     loadComponent: () =>
       import('./features/store/store-layout/store-layout.component').then(
@@ -134,16 +212,8 @@ export const routes: Routes = [
   },
 
   {
-    path: 'onboarding/workspace',
-    canActivate: [authGuard, workspaceAccessGuard, workspaceSetupPageGuard],
-    loadComponent: () =>
-      import('./features/onboarding/workspace-setup/workspace-setup.component').then(
-        (m) => m.WorkspaceSetupComponent,
-      ),
-  },
-  {
     path: 'onboarding/discord',
-    canActivate: [authGuard, workspaceAccessGuard, workspaceSetupGuard],
+    canActivate: [authGuard, workspaceAccessGuard],
     loadComponent: () =>
       import('./features/beta-discord/pages/discord-onboarding/discord-onboarding.component').then(
         (m) => m.DiscordOnboardingComponent,
@@ -154,9 +224,14 @@ export const routes: Routes = [
   {
     path: '',
     loadComponent: () => import('./layout/shell/shell.component').then((m) => m.ShellComponent),
-    canActivate: [authGuard, workspaceAccessGuard, workspaceSetupGuard],
-    canActivateChild: [workspaceAccessGuard],
+    canActivate: [authGuard, workspaceAccessGuard],
+    canActivateChild: [workspaceAccessGuard, accountantPagesGuard],
     children: [
+      { path: 'community', pathMatch: 'full', redirectTo: 'community/home' },
+      {
+        path: 'community/:area',
+        loadComponent: loadCommunity,
+      },
       {
         path: 'dashboard',
         loadComponent: () =>
@@ -253,39 +328,33 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/research/research.component').then((m) => m.ResearchComponent),
       },
-      // Frueher "Deal-Monitor"; die alte Adresse leitet fuer Lesezeichen weiter.
-      { path: 'deal-monitor', redirectTo: 'vinted-bot', pathMatch: 'full' },
-      {
-        path: 'vinted-bot',
-        canActivate: [platformFeatureGuard('vinted_feed')],
-        loadComponent: () =>
-          import('./features/deal-monitor/deal-monitor.component').then(
-            (m) => m.DealMonitorComponent,
-          ),
-      },
-      {
-        path: 'vinted-bot/filters',
-        canActivate: [platformFeatureGuard('vinted_feed')],
-        canDeactivate: [unsavedEntryGuard],
-        loadComponent: () =>
-          import('./features/deal-monitor/pages/deal-filters/deal-filters.component').then(
-            (m) => m.DealFiltersComponent,
-          ),
-      },
+      // Frühere Tool-Adressen bleiben einschließlich Filtern und Fragmenten erreichbar.
+      ...['deal-monitor', 'vinted-bot', 'vinted-bot/filters'].map<Route>((path) => ({
+        path,
+        pathMatch: 'full',
+        redirectTo: ({ queryParams, fragment }) =>
+          inject(Router).createUrlTree(['/marketplaces/vinted/feed'], {
+            queryParams,
+            fragment: fragment ?? undefined,
+          }),
+      })),
       {
         path: 'vinted-bot/favorites',
-        canActivate: [platformFeatureGuard('vinted_feed')],
-        loadComponent: () =>
-          import('./features/deal-monitor/pages/deal-favorites/deal-favorites.component').then(
-            (m) => m.DealFavoritesComponent,
-          ),
+        pathMatch: 'full',
+        redirectTo: ({ queryParams, fragment }) =>
+          inject(Router).createUrlTree(['/marketplaces/vinted/feed/favorites'], {
+            queryParams,
+            fragment: fragment ?? undefined,
+          }),
       },
       {
         path: 'deal-calculator/ebay',
-        loadComponent: () =>
-          import('./features/ebay-fee-calculator/ebay-fee-calculator.component').then(
-            (m) => m.EbayFeeCalculatorComponent,
-          ),
+        pathMatch: 'full',
+        redirectTo: ({ queryParams, fragment }) =>
+          inject(Router).createUrlTree(['/marketplaces/ebay/fee-calculator'], {
+            queryParams,
+            fragment: fragment ?? undefined,
+          }),
       },
       {
         path: 'deal-calculator',
@@ -370,6 +439,13 @@ export const routes: Routes = [
         path: 'master-data',
         loadChildren: () =>
           import('./features/master-data/master-data.routes').then((m) => m.MASTER_DATA_ROUTES),
+      },
+      {
+        path: 'plans',
+        loadChildren: () =>
+          import('./features/subscriptions/subscriptions.routes').then(
+            (m) => m.SUBSCRIPTION_ROUTES,
+          ),
       },
       {
         path: 'settings',

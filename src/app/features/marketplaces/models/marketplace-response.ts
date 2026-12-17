@@ -1,3 +1,4 @@
+import { parseVintedProfileDetails } from './vinted-profile-edit.models';
 import { vintedSizeDisplayLabel } from './vinted-size-label';
 import { parseVintedPublicationAge } from './vinted-listing-age';
 import { parseVintedListingContent } from './vinted-listing-content';
@@ -136,6 +137,13 @@ export function parseMarketplaceConnections(
       item['allowedActions'].some((action) => !capabilities.includes(action as Capability))
     )
       throw new MarketplaceResponseError();
+    if (item['accountBanned'] !== undefined && typeof item['accountBanned'] !== 'boolean')
+      throw new MarketplaceResponseError();
+    const accountBanned = item['accountBanned'] === true;
+    const accountBannedAt =
+      item['accountBannedAt'] === undefined ? null : timestamp(item['accountBannedAt']);
+    const accountBanUntil =
+      item['accountBanUntil'] === undefined ? null : timestamp(item['accountBanUntil']);
     return Object.freeze({
       ...scope,
       marketplace: 'vinted',
@@ -146,6 +154,9 @@ export function parseMarketplaceConnections(
       capabilities: Object.freeze(verifiedStates) as CapabilityMap,
       allowedActions: Object.freeze([...item['allowedActions']]) as readonly Capability[],
       lastSyncedAt: timestamp(item['lastSyncedAt']),
+      accountBanned,
+      accountBannedAt,
+      accountBanUntil,
     });
   });
   if (!data['canManage'] && connections.length) throw new MarketplaceResponseError();
@@ -207,6 +218,7 @@ export function parseMarketplacePage(
           : 'EUR',
       status: text(item['status']),
       imageUrl: imageUrl(item['imageUrl']),
+      ...(item['listingPhotosEdited'] === true ? { listingPhotosEdited: true } : {}),
       ...(Array.isArray(item['imageUrls'])
         ? {
             imageUrls: item['imageUrls']
@@ -325,7 +337,19 @@ export function parseMarketplaceSnapshot(value: unknown, scope: AccountScope): M
           ];
         })
       : [];
+    let profileDetails: MarketplaceProfile['profileDetails'];
+    if (item['profileDetails']) {
+      try {
+        profileDetails = parseVintedProfileDetails(item['profileDetails']);
+        // Eine reine Beschreibungsänderung aktualisiert das öffentliche Profil separat.
+        if (item['bioState'] === 'loaded' && typeof item['bio'] === 'string')
+          profileDetails = { ...profileDetails, about: item['bio'] };
+      } catch {
+        // Ältere oder unvollständige Einstellungen lassen sich im Editor nachladen.
+      }
+    }
     profile = {
+      ...(profileDetails ? { profileDetails } : {}),
       ...scopeOf(item, scope),
       username: text(item['username']),
       displayName: text(item['displayName']),

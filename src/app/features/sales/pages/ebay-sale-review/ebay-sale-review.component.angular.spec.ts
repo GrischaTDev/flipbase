@@ -8,7 +8,7 @@ import { EbaySaleReviewComponent } from './ebay-sale-review.component';
 import { EbaySaleReviewStore } from '../../services/ebay-sale-review.store';
 import { AuthService } from '../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
-import { WorkspaceContextLockService } from '../../../../core/services/workspace-context-lock.service';
+import { UnsavedEntryLockService } from '../../../../core/services/unsaved-entry-lock.service';
 import { SalesService } from '../../../../core/services/sales.service';
 import type {
   EbayOrderBooking,
@@ -51,7 +51,7 @@ describe('eBay-Verkaufsprüfseite', () => {
         { provide: EbaySaleActivityStore, useValue: { reload: vi.fn() } },
         { provide: AuthService, useValue: { currentUser: signal({ id: 'user-a' }) } },
         { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
-        { provide: WorkspaceContextLockService, useValue: { acquire: () => release } },
+        { provide: UnsavedEntryLockService, useValue: { acquire: () => release } },
         {
           provide: ActivatedRoute,
           useValue: { paramMap: params, snapshot: { paramMap: params.value } },

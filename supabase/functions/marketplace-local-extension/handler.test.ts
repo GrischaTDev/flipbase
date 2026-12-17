@@ -173,6 +173,7 @@ test('favorite actions reach only favorite persistence with the scoped secret ha
       connectionId,
       events: [{ externalId: id, actorId: '789', itemId: '456', eventAt: '2026-10-05T10:00:00Z' }],
     },
+    { action: 'favorites_import', workspaceId, connectionId, events: [], notificationOnly: true },
     { action: 'favorite_start', workspaceId, connectionId, id, claimToken },
     {
       action: 'favorite_finish',
@@ -1053,6 +1054,17 @@ test(
           { ...scopeParameters, p_events: [] },
         ],
         [
+          {
+            action: 'favorites_import',
+            workspaceId,
+            connectionId,
+            events: [],
+            notificationOnly: true,
+          },
+          'marketplace_import_local_native_favorites',
+          { ...scopeParameters, p_events: [] },
+        ],
+        [
           { action: 'favorite_claim', workspaceId, connectionId },
           'marketplace_local_favorite_claim',
           { ...scopeParameters, p_offer_supported: false },
@@ -1431,3 +1443,65 @@ test(
     }
   },
 );
+
+test('local extension import validates optional accountBan strictly', () => {
+  const baseSnapshot = {
+    identity: { id: '93053425', username: 'wiehenvintage' },
+    observedAt: '2026-12-06T13:00:00.000Z',
+    publicationsComplete: false,
+    entries: [
+      {
+        kind: 'profile',
+        externalId: '93053425',
+        sortAt: '2026-12-06T13:00:00.000Z',
+        body: {
+          username: 'wiehenvintage',
+          displayName: 'wiehenvintage',
+          location: null,
+          bio: null,
+          bioState: 'not_loaded',
+          imageUrl: null,
+          feedbackCount: 0,
+          feedbackReputation: null,
+          positiveFeedbackCount: 0,
+          neutralFeedbackCount: 0,
+          negativeFeedbackCount: 0,
+          itemCount: 0,
+          observedAt: '2026-12-06T13:00:00.000Z',
+        },
+      },
+    ],
+  };
+  assert.ok(
+    parseLocalExtensionRequest({
+      action: 'import',
+      workspaceId,
+      connectionId,
+      snapshot: { ...baseSnapshot, accountBan: { banned: true, banDate: null } },
+    }),
+  );
+  assert.ok(
+    parseLocalExtensionRequest({
+      action: 'import',
+      workspaceId,
+      connectionId,
+      snapshot: { ...baseSnapshot, accountBan: { banned: false, banDate: null } },
+    }),
+  );
+  for (const invalid of [
+    { banned: true },
+    { banned: false, banDate: '2026-12-20T12:00:00.000Z' },
+    { banned: 'true', banDate: null },
+    { banned: true, banDate: null, extra: true },
+  ]) {
+    assert.equal(
+      parseLocalExtensionRequest({
+        action: 'import',
+        workspaceId,
+        connectionId,
+        snapshot: { ...baseSnapshot, accountBan: invalid },
+      }),
+      null,
+    );
+  }
+});

@@ -1,0 +1,148 @@
+<section aria-labelledby="vinted-studio-background-title" class="min-w-0 space-y-4">
+  <div class="grid min-h-8 grid-cols-[auto_minmax(0,1fr)] items-start gap-3">
+    <h2 id="vinted-studio-background-title" class="text-sm font-semibold">KI-Hintergrund</h2>
+    <p role="status" class="line-clamp-2 text-right text-xs text-fb-text-secondary">
+      {{ status() }}
+    </p>
+  </div>
+
+  <div role="group" aria-labelledby="vinted-studio-background-scope" class="space-y-1.5">
+    <p id="vinted-studio-background-scope" class="text-body font-medium">Anwenden auf</p>
+    <div
+      class="grid grid-cols-3 gap-0.5 rounded-lg border border-fb-line bg-fb-line/70 p-0.5 dark:bg-fb-well"
+    >
+      <app-button
+        variant="segment"
+        size="slim"
+        [ariaPressed]="scope() === 'all'"
+        [disabled]="busy() || locked() || !seriesPhotoKeys().length"
+        [fullWidth]="true"
+        [wrapLabel]="true"
+        (clicked)="selectScope('all')"
+        >Alle Artikelfotos</app-button
+      >
+      <app-button
+        variant="segment"
+        size="slim"
+        [ariaPressed]="scope() === 'selection'"
+        ariaControls="vinted-studio-background-selection"
+        [disabled]="busy() || locked() || !seriesPhotoKeys().length"
+        [fullWidth]="true"
+        [wrapLabel]="true"
+        (clicked)="selectScope('selection')"
+        >Fotos auswählen</app-button
+      >
+      <app-button
+        variant="segment"
+        size="slim"
+        [ariaPressed]="scope() === 'single'"
+        [disabled]="busy() || locked() || !photoKey()"
+        [fullWidth]="true"
+        [wrapLabel]="true"
+        (clicked)="selectScope('single')"
+        >Dieses Foto</app-button
+      >
+    </div>
+    @if (excludedPhotoCount()) {
+      <p class="text-xs text-fb-text-secondary" [class.invisible]="!batchScope()">
+        {{
+          excludedPhotoCount() === 1 ? '1 KI-Tragebild' : excludedPhotoCount() + ' KI-Tragebilder'
+        }}
+        von der Serie ausgenommen
+      </p>
+    }
+  </div>
+
+  <app-vinted-background-templates
+    [workspaceId]="workspaceId()"
+    [settings]="templateSettings()"
+    [locked]="busy() || locked()"
+    (templateSelected)="applyTemplate($event)"
+  />
+
+  <div class="grid gap-3 sm:grid-cols-2">
+    <app-custom-select
+      label="Hintergrundstil"
+      ariaLabel="Hintergrundstil"
+      [options]="styles()"
+      [value]="style()"
+      [disabled]="busy() || locked()"
+      (valueChange)="selectStyle($event)"
+    />
+    <app-custom-select
+      label="Muster"
+      ariaLabel="Muster"
+      [options]="patterns()"
+      [value]="pattern()"
+      [disabled]="busy() || locked() || patterns().length === 1"
+      (valueChange)="selectPattern($event)"
+    />
+  </div>
+  <app-text-field
+    label="Beschreibung"
+    [maxLength]="240"
+    [multiline]="3"
+    [value]="description()"
+    [disabled]="busy() || locked() || style() === 'title'"
+    (valueChange)="setDescription($event)"
+  />
+
+  <div
+    class="@container space-y-2"
+    role="group"
+    aria-label="Hintergrundaktionen"
+    aria-describedby="vinted-studio-background-credit-estimate"
+  >
+    <p
+      id="vinted-studio-background-credit-estimate"
+      [attr.aria-live]="scope() === 'selection' ? 'polite' : null"
+      aria-atomic="true"
+      class="min-h-4 text-xs text-fb-text-secondary"
+    >
+      {{ creditEstimate() }}
+    </p>
+    <div class="grid gap-2 @min-[24rem]:grid-cols-2">
+      <app-button
+        size="slim"
+        variant="secondary"
+        [fullWidth]="true"
+        [wrapLabel]="true"
+        [icon]="icons.generate"
+        [loading]="phase() !== null"
+        [disabled]="!canGenerate()"
+        (clicked)="generate()"
+        >Hintergrund erstellen</app-button
+      >
+      <app-button
+        size="slim"
+        variant="primary"
+        [fullWidth]="true"
+        [wrapLabel]="true"
+        [icon]="icons.accept"
+        [disabled]="(!readyToAccept() && !partialCount()) || busy() || locked()"
+        [loading]="accepting()"
+        (clicked)="accept()"
+        >{{ acceptLabel() }}</app-button
+      >
+    </div>
+  </div>
+  @if (displayError(); as message) {
+    <div
+      class="space-y-2 rounded-lg border border-fb-critical-border bg-fb-critical-surface p-2 text-sm text-fb-critical"
+    >
+      <p role="alert" class="whitespace-pre-line">{{ message }}</p>
+      @if (failures().length) {
+        <div class="flex flex-wrap gap-2">
+          @for (failure of failures(); track failure.key) {
+            <app-button
+              size="slim"
+              [disabled]="busy() || locked()"
+              (clicked)="generate(failure.key)"
+              >{{ failure.label }} wiederholen</app-button
+            >
+          }
+        </div>
+      }
+    </div>
+  }
+</section>

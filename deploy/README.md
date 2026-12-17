@@ -193,13 +193,27 @@ Backend auszuliefern.
 Die Aufbewahrung ist getrennt nach Zweck:
 
 - Alle von laufenden oder gestoppten Containern verwendeten Images bleiben bestehen.
-  Zusätzlich bleiben je Flipbase-Dienst zwei unbenutzte Rückfallversionen erhalten.
-  Ein Dienst ohne Container behält seine drei neuesten Versionen. Mit
-  `--include-supabase` gilt dieselbe Grenze für Supabase. Docker-Hub- und ECR-Namen
-  desselben Dienstes teilen die Grenze; ein Image wird anhand seiner ID gezählt.
-  Alle in den aktiven Compose-Dateien vorgesehenen Images bleiben zusätzlich
-  geschützt. Fehlende Compose-Metadaten brechen die Bereinigung ab. Fremde Images,
-  Container und Volumes werden nicht entfernt.
+  Zusätzlich bleiben je Flipbase-Dienst zwei unbenutzte Rückfallversionen erhalten;
+  beim großen `flipbase-chromium-session`-Abbild bleibt zusätzlich zum laufenden oder
+  konfigurierten Stand (`MARKETPLACE_CHROMIUM_IMAGE`) ein Rückfallstand erhalten.
+  Ein normaler Dienst ohne Container behält seine drei neuesten Versionen (das
+  Sitzungsimage zwei). Mit `--include-supabase` gilt die Zwei-Versionen-Grenze für
+  Supabase; Docker-Hub- und ECR-Namen desselben Dienstes teilen die Grenze. Alle in
+  den aktiven Compose-Dateien vorgesehenen Images bleiben zusätzlich geschützt.
+  Fehlende Compose-Metadaten brechen die Bereinigung ab. Fremde Images, Container
+  und Volumes werden nicht entfernt.
+- Mit `--include-chromium` begrenzt die Bereinigung zusätzlich reine Telemetrie-,
+  Absturz- und GPU-Shader-Reste (`BrowserMetrics`, `Crashpad`, `*ShaderCache`,
+  `Default/GPUCache`) in nachweislich gestoppten Vinted-Profilen sowie große
+  Download-/Cache-Unterordner bereits archivierter Profile unter `archive/`. Cookies,
+  `IndexedDB`, `Local Storage`, `Preferences` und der laufende HTTP-Cache aktiver
+  Profile bleiben vollständig erhalten.
+- `archive-app-build.py` speichert identische geprüfte App-Dateien über Hardlinks
+  innerhalb von `/opt/flipbase/app-builds/` ohne Duplikate und entfernt Stände über
+  zwei Rückfallversionen hinaus nach 30 Tagen.
+- `docker-daemon.json`, `journald-flipbase.conf` und `logrotate-flipbase` begrenzen
+  Docker-Containerprotokolle (einschließlich Supabase-Envoy/Realtime/Pooler),
+  das Systemd-Journal und `/var/log/flipbase-*.log`.
 - Lokal bleiben drei verschlüsselte Sicherungen vor Release-Migrationen sowie
   sieben vollständige nächtliche Sätze aus Datenbank, Dateien und Konfiguration.
   Unvollständige oder unbekannte Dateien werden nicht automatisch gelöscht.
@@ -327,25 +341,29 @@ Ein späterer Bereinigungsschritt muss Aliasse aus Docker Hub/ECR, aktuelle
 Compose-Konfigurationen und alle Container gemeinsam berücksichtigen. Docker-
 Volumen, Datenbankdateien und Browserprofile sind keine pauschalen Löschkandidaten.
 
-| Datei                           | Ort auf dem Server                               |
-| ------------------------------- | ------------------------------------------------ |
-| `Caddyfile`                     | `/opt/supabase/volumes/proxy/caddy/Caddyfile`    |
-| `docker-compose.localports.yml` | `/opt/supabase/`                                 |
-| `docker-compose.landing.yml`    | `/opt/supabase/`                                 |
-| `docker-compose.app.yml`        | `/opt/flipbase/docker-compose.yml`               |
-| `docker-compose.sniper.yml`     | `/opt/flipbase-sniper/docker-compose.sniper.yml` |
-| `backup.sh`                     | `/opt/flipbase/backup.sh`                        |
-| `deploy.sh`                     | `/opt/flipbase/deploy.sh` (ausführbar)           |
-| `cron-aufraeumen-n8n-server`    | `/etc/cron.d/…` auf dem **zweiten** Server       |
-| `docker-compose.authelia.yml`   | `/opt/supabase/`                                 |
-| `authelia/configuration.yml`    | `/opt/authelia/config/configuration.yml`         |
-| `authelia/passwort-setzen.sh`   | `/opt/authelia/passwort-setzen.sh`               |
-| `authelia/users.example.yml`    | Vorlage für `/opt/authelia/config/users.yml`     |
-| `landing/index.html`            | `/opt/flipbase-landing/index.html`               |
+| Datei                               | Ort auf dem Server                                   |
+| ----------------------------------- | ---------------------------------------------------- |
+| `Caddyfile`                         | `/opt/supabase/volumes/proxy/caddy/Caddyfile`        |
+| `docker-compose.localports.yml`     | `/opt/supabase/`                                     |
+| `docker-compose.landing.yml`        | `/opt/supabase/`                                     |
+| `docker-compose.app.yml`            | `/opt/flipbase/docker-compose.yml`                   |
+| `docker-compose.sniper.yml`         | `/opt/flipbase-sniper/docker-compose.sniper.yml`     |
+| `backup.sh`                         | `/opt/flipbase/backup.sh`                            |
+| `deploy.sh`                         | `/opt/flipbase/deploy.sh` (ausführbar)               |
+| `cleanup-server-storage.py`         | `/opt/flipbase/cleanup-server-storage.py` (`0700`)   |
+| `cron-server-storage`               | `/etc/cron.d/flipbase-server-storage` (`0644`)       |
+| `docker-daemon.json`                | `/etc/docker/daemon.json`                            |
+| `journald-flipbase.conf`            | `/etc/systemd/journald.conf.d/99-flipbase-size.conf` |
+| `logrotate-flipbase`                | `/etc/logrotate.d/flipbase`                          |
+| `cron-aufraeumen-n8n-server`        | `/etc/cron.d/…` auf dem **zweiten** Server           |
+| `docker-compose.without-studio.yml` | `/opt/supabase/`                                     |
+| `landing/index.html`                | `/opt/flipbase-landing/index.html`                   |
 
-Die beiden Zusatzdateien unter `/opt/supabase` sind in `COMPOSE_FILE` in der
+Die Zusatzdateien unter `/opt/supabase` sind in `COMPOSE_FILE` in der
 `.env` eingetragen. Reihenfolge beachten: `docker-compose.caddy.yml` muss vor
 `docker-compose.landing.yml` stehen, und beide nach `docker-compose.yml`.
+`docker-compose.without-studio.yml` steht ganz am Ende, weil sie die
+Abhängigkeiten aus `docker-compose.caddy.yml` ersetzt.
 
 **Die Landingpage hängt am Caddyfile.** Sie ist eine Caddy-Vorlage und wertet
 im Kopfbereich eine Cookie-Bedingung aus. Ohne einen `flipbase.de`-Block mit
@@ -382,7 +400,7 @@ zusammengehören:
 3. **Die Edge Functions rollt keine Pipeline aus.** Alle vom Repository
    verwalteten Ordner unter `supabase/functions/` müssen gemeinsam nach
    `/opt/supabase/volumes/functions/` übertragen werden. Das umfasst mindestens
-   `beta-application`, `beta-invite`, `beta-register` und deren gemeinsames `_shared`-Verzeichnis.
+   `beta-application`, `beta-invite`, `beta-register`, `team-invite` und deren gemeinsames `_shared`-Verzeichnis.
    Einzelne Funktionsordner dürfen nicht getrennt ausgerollt werden, weil beide
    Beta-Funktionen dieselben Mailbausteine importieren. Die Ordner werden jeweils
    einzeln gespiegelt: Ein `rsync --delete` auf dem übergeordneten Zielordner
@@ -410,34 +428,44 @@ zusammengehören:
    Er wird mit den übrigen Funktionsordnern übertragen; zusätzliche Schlüssel
    oder öffentliche Storage-Buckets sind nicht erforderlich.
 
-   Die Admin-Suche im Vinted-Feed benötigt zusätzlich `vinted-ai-search`
-   einschließlich `analysis.ts` und `_shared/limited-request-body.ts`. Vor der
-   Freischaltung zuerst die zugehörige Migration anwenden und anschließend die
-   Funktionsordner wie oben übertragen. Die Funktion prüft Adminrolle und
-   Arbeitsbereich selbst und verwendet denselben vorhandenen Serverzugang wie
-   die Foto-/EAN-Suche. Keine neuen Schlüssel anlegen oder in den Browser geben.
-   Vor dem Neustart `python3 deploy/configure-vinted-ai-runtime.py` auf dem Server
-   ausführen: Der bekannte zentrale Router erhält ausschließlich für
-   `vinted-ai-search` 145 Sekunden Laufzeit; die übrigen Functions behalten ihr
-   bestehendes Limit. Die bisherige 95-Sekunden-Ausnahme wird ebenfalls erkannt.
-   Das Werkzeug sichert den Originalstand, ist wiederholbar
-   und lehnt unbekannte Routerfassungen ab. Damit kann die auf 130 Sekunden
-   begrenzte Recherche ihren Verbrauch noch sicher abschließend speichern.
-
-   Das vorhandene Envoy-Gateway begrenzt Funktionsanfragen auf 150 Sekunden;
-   die Browserwartezeit beträgt 155 Sekunden. Die Kostenreservierung bleibt
-   drei Minuten gesperrt. Diese Grenzen müssen zusammenpassen. Das aktuell
-   installierte Edge-Runtime-Image v1.74.0 startet ohne zusätzliche
-   Request-Idle-Begrenzung; bei einer späteren Runtime-/Proxyänderung diese
-   äußere Grenze erneut prüfen. Die Migration zur längeren Reservierung muss
-   vor der aktualisierten Funktion angewendet sein.
-
-   Für `barcode-ai-search` und `vinted-ai-search` muss `OPENAI_API_KEY` in `/opt/supabase/.env`
+   Für `barcode-ai-search` muss `OPENAI_API_KEY` in `/opt/supabase/.env`
    stehen. `deploy/docker-compose.barcode-ai.yml` reicht den Schlüssel nur an
    den Funktionsdienst durch. Die Datei gehört nach `/opt/supabase/` und als
    letzter Eintrag in `COMPOSE_FILE`; ein Eintrag in `.env` allein reicht nicht.
    Die Funktion wird mit den anderen Funktionsordnern im obigen Schritt
    übertragen. Der Schlüssel darf nicht in den Angular-Bau gelangen.
+
+   „Hintergrund austauschen“ im Vinted-Relisting verwendet in der Edge Function
+   `vinted-photo-background-mask` denselben `OPENAI_API_KEY` mit Zugriff auf
+   `gpt-image-2.5-sunburst` und die Image API. Vor dem automatischen App-Release
+   den vollständigen Bestand unter `supabase/functions/` aus dem geprüften und
+   freigegebenen Commit wie oben übertragen und den Funktionsdienst neu erzeugen.
+   Ein `POST` auf `/functions/v1/vinted-photo-background-mask` mit dem öffentlichen
+   `apikey`-Header und ohne Nutzer-Token muss danach mit HTTP 401 und `unauthorized`
+   antworten. Damit ist die Funktion erreichbar, ohne einen kostenpflichtigen
+   Auftrag anzulegen. Der Relist-Editor fordert für ein unmarkiertes Foto zuerst
+   den transparenten Freisteller über `extract-foreground` und dann die Szene über
+   `generate-background` an. Neue OpenAI-Aufträge nutzen die vorhandene
+   Credit-Prüfung, ohne zusätzliches Stunden- oder Tageskontingent. Der
+   Freisteller kann für denselben Bildeingang bei
+   einem anderen Hintergrund aus dem privaten Cache wiederverwendet werden.
+   Manuelle Markierungen verwenden weiterhin `replace-background`.
+   Der Browser lädt OpenCV bei Bedarf aus `/photo-processing/` der eigenen App.
+   Bei einem Versionswechsel der Bibliothek den bisherigen versionierten Pfad
+   für noch geöffnete Ansichten verfügbar halten.
+   Nach dem Rollout mit einem freigegebenen Titel- und Galeriefoto die Vorschau
+   sowie die bewusste Übernahme im Relist-Editor prüfen.
+   Jeder OpenAI-Aufruf hat ein Zeitlimit von 120 Sekunden. Die Oberfläche wartet
+   je Aufruf 135 Sekunden. Den produktiven Funktionsdispatcher mit 145 Sekunden
+   für `vinted-photo-background-mask` und Envoy mit 150 Sekunden erhalten. Bei einer älteren
+   Kong-Konfiguration den `read_timeout` des Dienstes `functions-v1` prüfen.
+   Die aktuelle Supabase-Vorlage verwendet 160 Sekunden.
+
+   Die frühere Funktion „Untergrund glätten“ nimmt keine neuen Aufträge mehr an.
+   Bereits gespeicherte Masken und generierte Hintergrundvorschauen bleiben im
+   privaten Bucket `marketplace-listing-masks`. Der Bilddienst benötigt für
+   neue, creditbasierte Hintergründe nur die OpenAI-Anbindung, nicht FAL
+   oder Replicate.
 
    **Mehrfoto-Suche:** Die App-Version ab 25.09.2026 sendet zusätzlich zur alten
    `imageDataUrl` eine Liste `additionalImageDataUrls`. Die alte Serverfunktion verwendet
@@ -559,18 +587,19 @@ deshalb in separate Dateien:
   Datei wäre Postgres aus dem Internet erreichbar.
 - **`docker-compose.landing.yml`** hängt das Verzeichnis der Landingpage
   schreibgeschützt in den Caddy-Container.
-- **`docker-compose.authelia.yml`** ergänzt Authelia, das die
-  Studio-Oberfläche absichert.
+- **`docker-compose.without-studio.yml`** hält Supabase Studio und
+  postgres-meta aus. Beide gehören nur zur grafischen Verwaltungsoberfläche,
+  die Flipbase nicht nutzt. Die Datenbank wird über Migrationen und `psql`
+  verwaltet.
 
 ## Adressen
 
-| Adresse            | Was dort liegt                                    |
-| ------------------ | ------------------------------------------------- |
-| `flipbase.de`      | statische Landingpage aus `/opt/flipbase-landing` |
-| `www.flipbase.de`  | Weiterleitung auf die nackte Domain               |
-| `app.flipbase.de`  | die Angular-Anwendung im Container `flipbase-web` |
-| `api.flipbase.de`  | Supabase – API offen, Studio hinter Authelia      |
-| `auth.flipbase.de` | Anmeldeseite von Authelia                         |
+| Adresse           | Was dort liegt                                     |
+| ----------------- | -------------------------------------------------- |
+| `flipbase.de`     | statische Landingpage aus `/opt/flipbase-landing`  |
+| `www.flipbase.de` | Weiterleitung auf die nackte Domain                |
+| `app.flipbase.de` | die Angular-Anwendung im Container `flipbase-web`  |
+| `api.flipbase.de` | Supabase-API; alle anderen Pfade antworten mit 404 |
 
 ## Nach einer Änderung
 
@@ -651,64 +680,6 @@ hoert fremde Kanaele mit.
 Wirklich sekundengenau ginge nur mit serverseitig geprüften Sitzungen bei
 jeder Anfrage – eine andere Bauweise, nicht nachrüstbar.
 
-## Authelia
-
-Sichert Supabase Studio ab. Die API-Pfade unter `api.flipbase.de` bleiben
-unberührt – sie sind für den Browser gedacht und durch Schlüssel und RLS
-geschützt.
-
-**Was hier bewusst fehlt:** `/opt/authelia/secrets/` (drei zufällige
-Schlüssel) und die echte `users.yml` mit dem Passwort-Hash. Beides gehört
-nicht in ein Repository, auch nicht in ein privates.
-
-### Passwort setzen oder ändern
-
-```bash
-ssh root@168.119.246.33
-bash /opt/authelia/passwort-setzen.sh grischa
-```
-
-Die Eingabe ist verdeckt und landet weder in der Kommando-Historie noch in
-einer Datei – gespeichert wird nur der Argon2-Hash. Authelia liest die Datei
-im laufenden Betrieb neu ein, ein Neustart ist nicht nötig.
-
-### Weitere Person aufnehmen
-
-Einen Block nach demselben Muster in `/opt/authelia/config/users.yml`
-ergänzen, dann `passwort-setzen.sh <name>` aufrufen. So bekommt zum Beispiel
-die Steuerkanzlei einen eigenen Zugang, ohne dass ein Passwort weitergegeben
-wird.
-
-### Zweiter Faktor
-
-Nach der ersten Anmeldung unter `auth.flipbase.de` im Bereich _Settings_ eine
-Authenticator-App unter _Einmal-Passwort_ hinterlegen. Authelia versendet den
-Bestätigungscode an die E-Mail-Adresse des Benutzers in
-`/opt/authelia/config/users.yml`. _WebAuthn Zugangsdaten_ sind für Passkeys und
-Sicherheitsschlüssel, nicht für Authenticator-Apps.
-
-Der Authelia-Dienst verwendet die vorhandenen Mailbox.org-Werte aus
-`/opt/supabase/.env`: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` und
-`SMTP_ADMIN_EMAIL`. Docker Compose reicht `SMTP_PASS` als Secret-Datei weiter;
-das Passwort steht weder in `configuration.yml` noch in der Container-Umgebung.
-Vor dem Neustart müssen `deploy/docker-compose.authelia.yml` und
-`deploy/authelia/configuration.yml` an die oben genannten Serverorte kopiert
-werden. Die bestehende `COMPOSE_FILE`-Liste bindet die Authelia-Zusatzdatei
-bereits ein. Danach auf dem Server:
-
-```bash
-cd /opt/supabase
-docker compose config --quiet
-docker compose up -d --force-recreate authelia
-docker compose ps authelia
-```
-
-Der SMTP-Starttest muss erfolgreich sein. Anschließend _Einmal-Passwort →
-Hinzufügen_ öffnen und prüfen, dass der neue Bestätigungscode per E-Mail
-ankommt. Einen bereits offenen Code-Dialog zuerst abbrechen und neu öffnen.
-Nach der Eingabe des E-Mail-Codes erscheint der QR-Code für die
-Authenticator-App; deren aktuellen Code zur Registrierung bestätigen.
-
 ## Sicherung
 
 Der vorbereitete Borg-Umbau, die Umschaltung und der vollständige Restore-Test sind
@@ -764,3 +735,63 @@ zcat db.sql.gz | docker exec -i supabase-db psql -U postgres
 
 Der Weg wurde vollständig durchgespielt: Datei vom zweiten Server geholt,
 entschlüsselt, geprüft – 32 Tabellen, 127 Policies, 16 Rollen vollständig.
+
+### KI-Kontingent für Vinted-Inserate
+
+Bei Änderungen an Inseratprompts oder Titelaufbau die Prüfsummen von
+`_shared/ai-system-prompts.ts` und `vinted-listing-ai/listing-copy.ts` im laufenden
+Funktionscontainer mit den Git-Dateien des freigegebenen Commits abgleichen.
+Die öffentlichen Erreichbarkeitsprüfungen bestehen auch mit veraltetem Code.
+In der Administration die aktiven Texte unter „Inserat-Grundregeln“ und „Inserat
+optimieren“ kontrollieren. Eigene Fassungen haben Vorrang. Mit einem freigegebenen
+Testfall die Vorschau auf Titelreihenfolge, technische Codes und Detailzeilen prüfen
+und ohne Übernahme schließen.
+
+Die Edge Functions `vinted-listing-ai` und `vinted-photo-background-mask` verwenden dieselbe Datenbank und denselben serverseitigen `OPENAI_API_KEY`. Die Migration muss zuerst verfügbar sein. `LISTING_AI_MONTHLY_CREDITS` legt für beide Funktionen das gemeinsame Beta-Limit je angemeldetem Nutzer und UTC-Kalendermonat fest. Standard sind 1.000 Credits. Der Wert 0 sperrt neue kostenpflichtige Aufrufe.
+
+Beide Funktionen und ihre gemeinsamen Importe benötigen zusätzlich zum Web-Release den manuellen Rollout unter [Beta-Bewerbungsformular](#beta-bewerbungsformular). Vor der Freigabe beide öffentlichen Endpunkte unter `https://api.flipbase.de/functions/v1/` prüfen. Ein `OPTIONS` mit `Origin: https://app.flipbase.de` muss HTTP 200 und diese Herkunft im CORS-Header liefern, ein `POST` mit öffentlichem API-Schlüssel ohne Nutzeranmeldung HTTP 401 mit `unauthorized`. Anschließend im angemeldeten Relist „KI-Verbrauch“ öffnen. Diese Prüfungen verbrauchen keine KI-Credits.
+
+Textüberarbeitung kostet einen Credit, das Lesen von bis zu fünf Fotos zwei und ein Bildschritt 25. Die automatische Hintergrundbearbeitung benötigt normalerweise zwei Schritte. Cachetreffer sind kostenlos. Bei eindeutig zurückgewiesenen Anbieteraufrufen wird die Reservierung freigegeben. Bei einem Verbindungsabbruch mit unklarem Ergebnis bleibt sie bestehen. Auch ein später lokal verworfenes Bild kann bereits Anbieterkosten verursacht haben.
+
+Die Kostenschätzung verwendet die gemeldeten Tokens und die Standardpreise vom 04.12.2026. Abweichende Vertragspreise können im OpenAI-Projekt unter Analytics → Spend abgeglichen werden. [Bildpreise](https://developers.openai.com/api/docs/models/gpt-image-2.5-sunburst) · [Textpreise](https://developers.openai.com/api/docs/models/gpt-6-luna).
+
+## Interner Flipbase-Betriebsbericht
+
+Der Sampler `report-flipbase-operations.py` läuft ausschließlich auf dem
+Flipbase-Host. Installation in `/opt/flipbase-operations/` (Eigentümer root,
+für andere nicht schreibbar), beide Units in `/etc/systemd/system/`; erst nach
+Freigabe der Host-Installation `systemctl daemon-reload` und
+`systemctl enable --now flipbase-operations-sample.timer`. Prüfe vor dem ersten
+Bericht `systemctl start flipbase-operations-sample.service`, den nächsten
+Timerlauf und danach den privaten Befehl
+`/usr/bin/python3 -I -B /opt/flipbase-operations/report-flipbase-operations.py report`.
+Um die Sammlung zu beenden, den Timer deaktivieren; die bestehende
+Server-Speicher-Anzeige und ihre Units bleiben unverändert.
+
+Der Bericht hält höchstens 35 Tage Messwerte lokal, ausschließlich für root.
+CPU wird aus Zählerdifferenzen berechnet; RAM nutzt den verfügbaren Speicher,
+nicht einfach den ungenutzten. Belegung der Rootpartition und des
+Mediathek-Dateisystems wird getrennt gemessen (bei demselben Mount nicht
+addieren). Die einmal am Tag gemessenen Größen von Supabase-Mediathek,
+Datenbank, persistentem Journal und Docker-Containerverzeichnissen zeigen
+Verursacher und Wachstum. Datenbankgröße ist eine logische Datenbankmessung,
+Docker-Containerverzeichnisse enthalten auch Metadaten; die Größen sind nicht
+als vollständige Aufteilung der Platte zu summieren. Die festen Pfade und
+Containerlabels nach Hostinstallation gegen die reale Konfiguration prüfen.
+Zeitüberschreitungen und ausgefallene Quellen ergeben fehlende Werte, keine
+Nullwerte. Ein voller Datenträger, ein dauerhaft ausgelasteter Host und eine
+stockende Warteschlange bzw. ein alter Feed sind getrennte Befunde. Keine
+automatische Aufrüstung, Löschung, Änderung von Nutzerprotokollen oder Rettung
+von Aufträgen.
+
+Die Abosummen sind lokal bestätigte, noch bezahlte Zugangszeiträume je Tarif,
+keine Stripe-Abrechnung. Die KI-Summe betrifft nur in Flipbase geschätzte
+Kosten der letzten 24 Stunden; fehlt ein Teil der Kosten, ist sie nicht
+vollständig. Vor dem täglichen Bericht um 10 Uhr (Europe/Berlin) müssen
+der private Abruf und der Abgleich der Abo- und Nettoerlöszahlen mit Stripe
+bestätigt sein. Der bestehende öffentliche GitHub-Ablauf darf weiterhin nur
+seinen bisherigen Status ausgeben. Keine Betriebs- oder Umsatzsummen in
+öffentlichen Actions-Logs, Artefakten, öffentlichen Endpunkten oder im
+Kunden-MCP. Für den privaten Abruf ausschließlich den festen Lesebefehl
+freigeben, keinen beliebigen Shellbefehl und keinen Deployment-Schlüssel
+zum Berichtszugriff weitergeben.

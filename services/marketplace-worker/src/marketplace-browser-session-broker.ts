@@ -33,6 +33,7 @@ export interface BrowserSessionScope {
   /** Interne, ausschließlich lesende Auftragserlaubnis; niemals aus HTTP-Nutzdaten übernehmen. */
   syncRead?: {
     operationId: string;
+    authorizationKind?: 'manual_read' | 'scheduled_read';
     runnerId: string;
     workerEpoch: number;
     sessionId: string;
@@ -91,6 +92,31 @@ export class MarketplaceBrowserSessionBusyError extends Error {
   constructor() {
     super('Eine Browsersitzung läuft bereits oder wird bereinigt');
   }
+}
+
+/**
+ * Der Browserstart ist gescheitert, der Browser ist nachweislich beendet und die
+ * Reservierung bestätigt freigegeben. Es lief kein Anbieterschritt; der Auftrag darf
+ * ohne Worker-Neustart abgeschlossen oder erneut eingereiht werden.
+ */
+export class MarketplaceBrowserStartFailedError extends Error {
+  constructor() {
+    super('Browserstart fehlgeschlagen');
+  }
+}
+
+/**
+ * Wie MarketplaceBrowserStartFailedError, nur ohne sauberen Profilabschluss. Bleibt ein
+ * CloudBrowserStoppedUncleanlyError, damit der Abgleich den Zeitplan des Kontos weiter pausiert.
+ */
+export class MarketplaceBrowserStartStoppedUncleanlyError extends CloudBrowserStoppedUncleanlyError {}
+
+/** Start gescheitert, Reservierung freigegeben, kein Anbieterschritt gelaufen. */
+export function isReleasedBrowserStartFailure(error: unknown): boolean {
+  return (
+    error instanceof MarketplaceBrowserStartFailedError ||
+    error instanceof MarketplaceBrowserStartStoppedUncleanlyError
+  );
 }
 
 export class MarketplaceBrowserSessionEndedError extends Error {
@@ -172,6 +198,8 @@ interface BrowserSessionBrokerOptions {
   recovery: { recover(): Promise<void> };
   authorizeRuntime?: () => Promise<boolean>;
   now?: () => number;
+  /** Pause zwischen Wiederholungen einer fehlgeschlagenen Leaseprüfung (Standard 1 s). */
+  leaseRetryDelayMs?: number;
   onStartFailure?: (stage: BrowserStartStage, detail?: string) => void;
   onSessionEvent?: (event: BrowserSessionTelemetryEvent) => void;
 }
@@ -526,8 +554,9 @@ export class MarketplaceBrowserSessionBroker {
           throw new Error('Browserstart fehlgeschlagen');
         }
         if (error instanceof CloudBrowserStoppedUncleanlyError) {
+          startDetail ??= 'unclean_stop';
           await this.options.leases.release(lease);
-          throw error;
+          throw new MarketplaceBrowserStartStoppedUncleanlyError();
         }
         if (error instanceof CloudBrowserStopUncertainError) {
           if (profileId)
@@ -564,8 +593,7 @@ export class MarketplaceBrowserSessionBroker {
         }
         await this.options.leases.release(lease);
         // Anbieterfehler können Token enthalten; die öffentliche Fehlermeldung bleibt neutral.
-        // eslint-disable-next-line preserve-caught-error
-        throw new Error('Browserstart fehlgeschlagen');
+        throw new MarketplaceBrowserStartFailedError();
       }
     } catch (error) {
       try {
@@ -601,14 +629,8 @@ export class MarketplaceBrowserSessionBroker {
     const session = this.find(scope, sessionId);
     if (session.stopPending) throw new Error('Sitzung wird beendet');
     session.lease.scope.userAccessToken = scope.userAccessToken;
-    let active: boolean;
-    try {
-      active =
-        session.lease.expiresAt > Date.now() &&
-        (await this.options.leases.assertActive(session.lease));
-    } catch {
-      active = false;
-    }
+    // Bleibt die Prüfung auch nach Wiederholungen ohne Antwort, läuft keine Browseraktion ohne Beleg.
+    let active = (await this.leaseActive(session.lease)) === true;
     if (session.stopPending) throw new Error('Sitzung wird beendet');
     if (session.lease.expiresAt <= Date.now()) active = false;
     if (!active) {
@@ -634,21 +656,40 @@ export class MarketplaceBrowserSessionBroker {
     }
   }
 
+  /**
+   * Prüft eine Lease beim Server. Verbindungsfehler werden zweimal kurz wiederholt, weil ein
+   * einzelner Aussetzer sonst einen laufenden Speichervorgang abbricht und ihn ungeklärt macht.
+   * `unknown` heißt: keine Antwort erhalten, aber auch keine Ablehnung.
+   */
+  private async leaseActive(lease: BrowserLease): Promise<boolean | 'unknown'> {
+    const delay = this.options.leaseRetryDelayMs ?? 1_000;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (lease.expiresAt <= Date.now()) return false;
+      try {
+        return await this.options.leases.assertActive(lease);
+      } catch {
+        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, delay * (attempt + 1)));
+      }
+    }
+    return 'unknown';
+  }
+
   async close(scope: BrowserSessionScope, sessionId: string): Promise<void> {
     await this.terminate(sessionId, this.find(scope, sessionId));
+  }
+
+  expiresAt(scope: BrowserSessionScope, sessionId: string): number {
+    const session = this.find(scope, sessionId);
+    return session.stopPending ? 0 : session.lease.expiresAt;
   }
 
   async reconcile(): Promise<void> {
     let cleanupFailed = false;
     for (const [id, session] of this.sessions) {
-      let active: boolean;
-      try {
-        active =
-          session.lease.expiresAt > Date.now() &&
-          (await this.options.leases.assertActive(session.lease));
-      } catch {
-        active = false;
-      }
+      const checked = await this.leaseActive(session.lease);
+      // Ein Verbindungsfehler beendet keinen laufenden Browser, solange seine Lease lokal noch
+      // gilt; die nächste Runde prüft erneut. Abgelaufene Leases enden wie bisher.
+      let active = checked !== false;
       if (session.lease.expiresAt <= Date.now()) active = false;
       const now = this.options.now?.() ?? Date.now();
       const idle =
