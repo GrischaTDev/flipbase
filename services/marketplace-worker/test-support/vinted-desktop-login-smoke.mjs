@@ -223,6 +223,15 @@ function loginFixture(options) {
         });
       }
       if (options.resetPasswordOnBlur) password.addEventListener('blur', () => { password.value = ''; });
+      if (options.dropPasswordCharacterOnce) {
+        // Stellt ein von xdotool verlorenes Sonderzeichen an Position 2 nach.
+        let dropped = false;
+        password.addEventListener('beforeinput', (event) => {
+          if (dropped || event.inputType !== 'insertText' || password.value.length !== 1) return;
+          dropped = true;
+          event.preventDefault();
+        });
+      }
       if (options.resetOnSubmitPointer) {
         submit.addEventListener('mouseenter', () => {
           // Tab aus dem gefüllten Passwortfeld hat den Submit bereits fokussiert.
@@ -369,6 +378,18 @@ export async function verifyVintedDesktopLogin(browser) {
     };
     const typed = (commands) =>
       commands.filter(({ argumentsList }) => argumentsList[1] === 'type').map(({ input }) => input);
+    // Ein von xdotool verlorenes Zeichen löst genau eine Neueingabe desselben Feldes aus.
+    const assertTypedCredentials = (commands) => {
+      const values = typed(commands);
+      const usernameRuns = values.filter((value) => value === credentials.username).length;
+      const passwordRuns = values.filter((value) => value === credentials.password).length;
+      assert.equal(usernameRuns + passwordRuns, values.length);
+      assert.ok(usernameRuns >= 1 && usernameRuns <= 2 && passwordRuns >= 1 && passwordRuns <= 2);
+      assert.equal(
+        values.slice(0, usernameRuns).every((value) => value === credentials.username),
+        true,
+      );
+    };
     const expectLogin = async (name, expected) => {
       caseName = name;
       expectedStatus = expected;
@@ -388,7 +409,7 @@ export async function verifyVintedDesktopLogin(browser) {
     await page.waitForFunction(() => document.body.dataset.submissions === '1');
     assert.equal(submissions.length, 1, 'Die native Anmeldung darf nur einmal absenden');
     assert.deepEqual(navigations, [loginUrl], 'Das vorgeöffnete Formular muss erhalten bleiben');
-    assert.deepEqual(typed(active.commands), [credentials.username, credentials.password]);
+    assertTypedCredentials(active.commands);
     const submitted = submissions[0];
     assert.equal(submitted.username, credentials.username);
     assert.equal(submitted.password, credentials.password);
@@ -441,9 +462,24 @@ export async function verifyVintedDesktopLogin(browser) {
     await openFixture({ resetPasswordOnBlur: true });
     active = createActions();
     await expectLogin('password_blur_reset', 'form_unavailable');
-    assert.deepEqual(typed(active.commands), [credentials.username, credentials.password]);
+    assertTypedCredentials(active.commands);
     assert.equal(submissions.length, 0);
     process.stdout.write('Native Anmeldung: Veränderte Feldwerte verhindern das Absenden.\n');
+
+    await openFixture({ dropPasswordCharacterOnce: true });
+    active = createActions();
+    await expectLogin('dropped_password_character', 'submitted');
+    await page.waitForFunction(() => document.body.dataset.submissions === '1');
+    assertTypedCredentials(active.commands);
+    assert.deepEqual(typed(active.commands).slice(-2), [
+      credentials.password,
+      credentials.password,
+    ]);
+    assert.equal(submissions.length, 1, 'Eine Neueingabe darf nur einmal absenden');
+    assert.equal(submissions[0].password, credentials.password);
+    process.stdout.write(
+      'Native Anmeldung: Ein verlorenes Zeichen wird vor dem Absenden einmal neu eingegeben.\n',
+    );
 
     await openFixture({ resetOnSubmitPointer: true });
     active = createActions();
@@ -454,7 +490,7 @@ export async function verifyVintedDesktopLogin(browser) {
         (event) => event.phase === 'submit_started' && event.submissionStarted,
       ),
     );
-    assert.deepEqual(typed(active.commands), [credentials.username, credentials.password]);
+    assertTypedCredentials(active.commands);
     assert.equal(submissions.length, 0);
     process.stdout.write(
       'Native Anmeldung: Feldänderung am Absendezeiger verhindert den tatsächlichen Klick.\n',
