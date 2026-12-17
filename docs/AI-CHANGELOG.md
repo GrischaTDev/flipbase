@@ -8,6 +8,12 @@ Neue Tabellen `feedback_events` (Verlauf) und `feedback_views` (Lesestand) sowie
 
 Geprüft: komplette lokale SQL-Suite (190 Dateien, 7.357 Prüfungen), gezielte Angular-Komponententests, Bau sowie Status, Zuweisung, Notiz und Nutzerverlauf im Browser gegen die lokale Datenbank.
 
+## 2026-12-17 - Juna - Erweiterungshinweis bei Favoritennachrichten nur bei veralteter Version
+
+Unter „Verbundene Konten“ stand der Hinweis auf Erweiterung 1.14.14 bei jedem lokalen Konto, auch mit aktueller Erweiterung. Die Seite prüft jetzt bei lokalen Konten den Erweiterungsstand und fordert nur dann zum Update auf, wenn eine installierte Erweiterung den Versand über die Kontoverbindung noch nicht unterstützt. Wie beim Nachrichtenbereich bleibt der Hinweis ohne erkannte Erweiterung aus. Ein Komponententest deckt veraltete, aktuelle und fehlende Erweiterung ab.
+
+Ein Mitarbeiter meldete fehlende Rechte im KI-Fotostudio und bei der Markenauswahl. Auf dem Produktionsserver bestätigten lesende Prüfungen mit seiner Rolle `team_can_sell` und die Kontoliste. Die Tragebild-Vorlagen samt Speicherordner verlangten aber weiterhin Kontoverwaltung. Sie folgen jetzt der Vinted-Teamfreigabe (Schema 751 und Migration). Der Datenbanktest deckt Mitarbeiter mit und ohne Vinted-Freigabe ab; ohne Migration scheitern die Mitarbeiterfälle. Für die Markenauswahl fand sich keine mitarbeiterspezifische Ursache: Markensuche und Katalog sind freigegeben, die Suche antwortete erfolgreich. Offen bleibt eine Nachstellung mit dem genauen Bildschirmzustand.
+
 ## 2026-12-17 - Juna - PRs vom 16.12. gegengeprüft, Anmeldetest stabilisiert, Favoriten-Postfach blättert korrekt
 
 Die PRs #937 bis #950 wurden auf Fehler, Rechte und Datenbankfunktionen durchgesehen. Gefunden wurde ein Fehler aus #940: Die Erweiterung blätterte das messaging/main-Postfach für Favoritenangebote mit einem falschen Parameter (`cursor` statt `next_cursor`) und fand Gespräche nur auf der ersten Seite. Sie nutzt jetzt den gemeinsamen Postfachleser. Version 1.14.15.
