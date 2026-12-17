@@ -6,6 +6,7 @@ import {
 } from '../src/vinted-listing-read-error.ts';
 import { MarketplaceOriginalPhotoReadError } from '../src/marketplace-listing-photo.ts';
 import { MarketplaceBrowserSessionBroker } from '../src/marketplace-browser-session-broker.ts';
+import { CloudBrowserStopUncertainError } from '../src/gologin-cloud-browser.ts';
 import {
   MarketplaceListingRunner,
   type CloudListingClaim,
@@ -409,6 +410,56 @@ test('preflight diagnostics contain only the fixed step and keep the failed writ
         [{ event: 'marketplace_listing_recovery_required', jobId: claim.jobId, stage }],
       );
       output.length = 0;
+    }
+  } finally {
+    stderr.mock.restore();
+  }
+});
+// Vorfall 17.12.2026: Ein sauber gescheiterter Browserstart darf nur den Inseratversuch
+// beenden, nicht den ganzen Worker. Ungeklärte Starts und verlorene Belege eskalieren weiter.
+test('a released browser start failure fails only the listing attempt', async () => {
+  const stderr = mock.method(process.stderr, 'write', () => true);
+  try {
+    for (const mode of ['released', 'stop_uncertain', 'finish_lost'] as const) {
+      const listing = fixture(mode === 'finish_lost' ? { finishLost: true } : {});
+      let released = false;
+      const broker = new MarketplaceBrowserSessionBroker({
+        leases: {
+          acquire: async (scope) => ({
+            id: claim.scope.listingWrite?.sessionId ?? '',
+            scope,
+            expiresAt: Date.now() + 60000,
+            active: true,
+          }),
+          assertActive: async () => !released,
+          release: async () => {
+            released = true;
+          },
+        },
+        profiles: { resolve: async () => 'listing-profile' },
+        recovery: { recover: async () => undefined },
+        browsers: {
+          open: async () => {
+            if (mode === 'stop_uncertain') throw new CloudBrowserStopUncertainError();
+            throw new Error('Chromium-Containerstart fehlgeschlagen');
+          },
+          stop: async () => undefined,
+        },
+      });
+      const runner = new MarketplaceListingRunner(broker, listing.store);
+      if (mode === 'released') {
+        await runner.run(claim);
+        assert.equal(released, true);
+        assert.deepEqual(listing.results, [
+          { outcome: 'failed', errorCode: 'provider_unavailable' },
+        ]);
+        assert.deepEqual(listing.stages, ['browser']);
+      } else {
+        await assert.rejects(runner.run(claim), /Wiederherstellung/);
+        assert.equal(released, mode === 'finish_lost');
+      }
+      assert.equal(listing.calls.includes('provider'), false);
+      assert.equal(listing.calls.includes('preflight'), false);
     }
   } finally {
     stderr.mock.restore();

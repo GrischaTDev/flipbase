@@ -4,6 +4,7 @@ import type {
 } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
 import type { BrowserInfo } from './gologin-cloud-browser.ts';
 import {
+  isReleasedBrowserStartFailure,
   MarketplaceBrowserSessionEndedError,
   type BrowserSessionScope,
 } from './marketplace-browser-session-broker.ts';
@@ -231,7 +232,9 @@ export class MarketplaceListingRunner {
                 ? 'category_unavailable'
                 : 'provider_unavailable',
         };
-        if (!sessionId) recovery = true;
+        // Ein freigegebener Startfehler beendet nur diesen Inseratversuch; ohne Browser lief
+        // kein Anbieterschritt. Ungeklärte Starts verlangen weiter die Wiederherstellung.
+        if (!sessionId && !isReleasedBrowserStartFailure(error)) recovery = true;
       }
       try {
         await (failedStage
