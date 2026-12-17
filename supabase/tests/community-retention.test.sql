@@ -186,6 +186,10 @@ insert into public.feedback_posts(user_id,kind,title,body) values
   (:'ben','bug','Fremder Beitrag','Inhalt') returning id as other_post \gset
 insert into public.feedback_votes(user_id,post_id) values(:'anna',:other_post);
 insert into public.feedback_reports(user_id,post_id,body) values(:'anna',:other_post,'Entfernen');
+insert into public.feedback_events(post_id,actor_id,kind,value) values(:other_post,:'anna','status','review');
+insert into public.feedback_events(post_id,actor_id,kind,body) values(:other_post,:'anna','note','Interne Notiz');
+insert into public.feedback_views(post_id,user_id) values(:other_post,:'anna');
+update public.feedback_posts set assigned_to=:'anna' where id=:other_post;
 
 select public.erase_community_content(:'anna');
 select ok(exists(select from auth.users where id=:'anna') and exists(select from public.support_tickets where id=:ticket),
@@ -204,6 +208,11 @@ select ok(not exists(select from public.feedback_posts where id=:post)
   and not exists(select from public.feedback_reports where user_id=:'anna')
   and exists(select from public.feedback_posts where id=:other_post),
   'Freitexte, Stimmen und Meldungen des Kontos entfernen, fremde Beiträge erhalten');
+select ok(not exists(select from public.feedback_events where actor_id=:'anna' or body='Interne Notiz')
+  and exists(select from public.feedback_events where post_id=:other_post and kind='status' and actor_id is null)
+  and not exists(select from public.feedback_views where user_id=:'anna')
+  and exists(select from public.feedback_posts where id=:other_post and assigned_to is null),
+  'Teamverlauf bleibt ohne Personenbezug, eigene Notizen, Lesestände und Zuständigkeit entfallen');
 select ok(not exists(select from public.community_chat_reports where reporter_id=:'anna')
   and exists(select from public.community_chat_reports where case_id=:open_case and reporter_id=:'other')
   and exists(select from public.community_chat_cases where id=:held_case and original_body='Gesicherter Auszug'),

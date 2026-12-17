@@ -67,7 +67,15 @@
           />
         }
         @case ('feedback') {
-          <app-community-feedback [admin]="admin" [target]="target()" [create]="create()" />
+          @if (admin) {
+            <app-feedback-support-desk [target]="target()" />
+          } @else {
+            <app-community-feedback
+              [target]="target()"
+              [create]="create()"
+              [staff]="!!current.permissions?.includes('feedback')"
+            />
+          }
         }
       }
     </app-card>

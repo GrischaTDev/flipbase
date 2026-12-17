@@ -22,7 +22,8 @@ export type ButtonVariant =
   | 'plain'
   | 'table-action'
   | 'thumbnail-remove'
-  | 'toggle';
+  | 'toggle'
+  | 'vote';
 
 export type TableActionTone = 'neutral' | 'brand' | 'positive' | 'warning' | 'critical';
 
@@ -157,6 +158,10 @@ export class ButtonComponent {
         : 'border border-fb-border bg-fb-surface text-fb-text-secondary hover:bg-fb-surface-hover hover:text-fb-text-primary font-medium',
       'thumbnail-remove':
         'rounded-full border border-media-line bg-media-light text-media-ink shadow-sm hover:bg-media-hover focus-visible:outline-media-ink',
+      // Stimme für einen Beitrag: abgegeben in Logo-Gelb, sonst als ruhige Kachel.
+      vote: this.ariaPressed()
+        ? 'border border-fb-brand-border bg-fb-brand text-fb-on-accent font-semibold hover:bg-fb-brand-strong'
+        : 'border border-fb-border bg-fb-surface text-fb-text-primary font-semibold hover:bg-fb-surface-hover',
     };
 
     const tableActionToneStyles: Record<TableActionTone, string> = {
@@ -195,19 +200,21 @@ export class ButtonComponent {
           touch: 'h-11 text-sm rounded-lg gap-2',
           inset: 'h-6 text-body rounded-[5px] gap-1.5 pointer-coarse:h-[30px]',
         };
-    const horizontalPadding = this.iconOnly()
-      ? ''
-      : this.variant() === 'plain'
-        ? 'px-0'
-        : {
-            slim: 'px-2',
-            md: 'px-3',
-            lg: 'px-4',
-            search: 'px-2',
-            comfortable: 'px-3',
-            touch: 'px-4',
-            inset: 'px-2',
-          }[this.size()];
+    const voteTile = this.variant() === 'vote' && this.density() !== 'compact';
+    const horizontalPadding =
+      this.iconOnly() || voteTile
+        ? ''
+        : this.variant() === 'plain'
+          ? 'px-0'
+          : {
+              slim: 'px-2',
+              md: 'px-3',
+              lg: 'px-4',
+              search: 'px-2',
+              comfortable: 'px-3',
+              touch: 'px-4',
+              inset: 'px-2',
+            }[this.size()];
     const wrapStyles =
       this.density() === 'compact' && this.variant() !== 'list-row'
         ? 'max-w-full min-w-0 py-0.5 wrap-anywhere max-sm:min-h-11'
@@ -244,19 +251,21 @@ export class ButtonComponent {
           : 'fb-touch-surface'
         : '',
       this.variant() === 'table-action' ? tableActionToneStyles[this.tone()] : '',
-      this.variant() === 'list-row'
-        ? this.density() === 'menu'
-          ? 'min-h-7 rounded-md py-1 text-body gap-2'
-          : this.density() === 'compact'
-            ? 'min-h-11 rounded-lg py-2 text-body gap-2'
-            : 'min-h-18 rounded-lg py-3 text-sm gap-2'
-        : this.shape() === 'circle' || this.shape() === 'capsule'
-          ? sizeClasses.replace('rounded-lg', 'rounded-full')
-          : ['table-action', 'thumbnail-remove', 'image-overlay', 'ai-feature'].includes(
-                this.variant(),
-              )
-            ? sizeClasses
-            : sizeClasses.replace('rounded-lg', 'rounded-md'),
+      voteTile
+        ? 'h-16 w-14 flex-col justify-center gap-0.5 rounded-xl text-title leading-5'
+        : this.variant() === 'list-row'
+          ? this.density() === 'menu'
+            ? 'min-h-7 rounded-md py-1 text-body gap-2'
+            : this.density() === 'compact'
+              ? 'min-h-11 rounded-lg py-2 text-body gap-2'
+              : 'min-h-18 rounded-lg py-3 text-sm gap-2'
+          : this.shape() === 'circle' || this.shape() === 'capsule'
+            ? sizeClasses.replace('rounded-lg', 'rounded-full')
+            : ['table-action', 'thumbnail-remove', 'image-overlay', 'ai-feature'].includes(
+                  this.variant(),
+                )
+              ? sizeClasses
+              : sizeClasses.replace('rounded-lg', 'rounded-md'),
       horizontalPadding,
     ]
       .filter(Boolean)

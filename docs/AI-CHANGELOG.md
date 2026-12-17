@@ -8,6 +8,14 @@ Weil unklar ist, was Vinted bei diesen Sperren tatsächlich liefert, schreibt de
 
 Geprüft: Worker-`typecheck` und vollständige Worker-Tests (1199, davon 1191 bestanden, 8 übersprungen, 0 fehlgeschlagen) mit 8 neuen Fällen, darunter ein echter Durchlauf des Browser-Abrufcodes mit einer 403-Antwort, die Übergabe über die isolierte Browsergrenze und der Ausschluss des Messwerts aus dem Datenbankimport. Lokal außerdem Lockfile, Lint, Typen, Suite-Audit, Altlasten- und Shared-UI-Prüfung sowie 298 betroffene Skriptverträge. Format und Lint liefen ohne den fremden, nicht versionierten Ordner `.claude/worktrees/`, an dem `npm run preflight` sonst scheitert. Worker-Browserfälle, Images und die übrigen CI-Prüfungen stehen bis zur CI aus.
 
+## 2026-12-17 - Juna - Bugs und Ideen neu gestaltet, Support-Arbeitsplatz
+
+Nutzerliste und Beitragsdialog zeigen Autor mit Avatar, Datum mit Uhrzeit, eine größere Stimmenkachel, Statusfilter, „Von mir“, eine Markierung für neue Teamantworten und den Statusverlauf. Status und Teamformular sind aus dem Nutzerdialog entfernt. In der Administration ersetzt ein dreispaltiger Arbeitsplatz die alte Liste: Ansichten mit Zählern (neu für mich, mir zugewiesen, ohne Zuständigkeit, je Status, gemeldet, ausgeblendet), Lesestand je Teammitglied, Status mit einem Klick, Zuständigkeit, öffentliche Antwort, interne Notiz und Verlauf. Eine Ablehnung verlangt eine öffentliche Begründung.
+
+Neue Tabellen `feedback_events` (Verlauf) und `feedback_views` (Lesestand) sowie `feedback_posts.assigned_to`. Sie sind nur über `community_request` erreichbar und in Aufbewahrung, Kontolöschung und Datenschutzprüfung einbezogen.
+
+Geprüft: komplette lokale SQL-Suite (190 Dateien, 7.357 Prüfungen), gezielte Angular-Komponententests, Bau sowie Status, Zuweisung, Notiz und Nutzerverlauf im Browser gegen die lokale Datenbank.
+
 ## 2026-12-17 - Juna - Erweiterungshinweis bei Favoritennachrichten nur bei veralteter Version
 
 Unter „Verbundene Konten“ stand der Hinweis auf Erweiterung 1.14.14 bei jedem lokalen Konto, auch mit aktueller Erweiterung. Die Seite prüft jetzt bei lokalen Konten den Erweiterungsstand und fordert nur dann zum Update auf, wenn eine installierte Erweiterung den Versand über die Kontoverbindung noch nicht unterstützt. Wie beim Nachrichtenbereich bleibt der Hinweis ohne erkannte Erweiterung aus. Ein Komponententest deckt veraltete, aktuelle und fehlende Erweiterung ab.
