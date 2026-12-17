@@ -160,6 +160,11 @@ Voraussetzung für einen PR. Während der Entwicklung gezielt prüfen; den breit
 Pflichtcheck am zusammenhängenden Korrekturstand ausführen. Bestandene Prüfungen
 unveränderter Teile nach den folgenden Regeln weiterverwenden.
 
+0. **Die [PR-Checkliste](docs/development/pr-checklist.md) durchgehen.** Für jede
+   geänderte Datei die dort genannten Einträge (Schemaliste, Docker-Kontext,
+   Funktionspakete, bestehende Browserfälle) nachziehen und die gezielten
+   Prüfungen der nur in der CI laufenden Bereiche lokal ausführen. Nötige
+   Serverschritte, die kein Merge erledigt, im PR-Text nennen.
 1. **Geänderte Dateien automatisch formatieren.** Mit den installierten
    Projektabhängigkeiten gezielt die eigenen, von Prettier unterstützten Dateien
    bearbeiten: `npm exec --no -- prettier --write -- <Dateien>`. Platzhalter durch
