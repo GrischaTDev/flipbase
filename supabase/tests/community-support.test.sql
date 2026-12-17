@@ -31,9 +31,10 @@ $$;
 
 select is((select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
   where n.nspname='public' and c.relname in ('community_profiles','community_limits','community_notifications','community_cleanup_runs',
-    'support_tickets','support_messages','support_images','feedback_posts','feedback_votes','feedback_reports')
+    'support_tickets','support_messages','support_images','feedback_posts','feedback_votes','feedback_reports',
+    'feedback_events','feedback_views')
     and c.relrowsecurity and not has_table_privilege('authenticated',c.oid,'select, insert, update, delete')
-    and not has_table_privilege('anon',c.oid,'select, insert, update, delete')),10::bigint,
+    and not has_table_privilege('anon',c.oid,'select, insert, update, delete')),12::bigint,
     'Alle Konto-, Ticket- und Forumstabellen verwenden RLS und sperren direkten Clientzugriff');
 select is((select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
   where n.nspname='public' and c.relkind='S' and c.relname in (
@@ -41,9 +42,9 @@ select is((select count(*) from pg_class c join pg_namespace n on n.oid=c.relnam
     'community_chat_mentions_id_seq','community_direct_chats_id_seq','community_direct_messages_id_seq',
     'community_chat_cases_id_seq','community_chat_reports_id_seq','community_chat_actions_id_seq',
     'support_tickets_id_seq','support_messages_id_seq','feedback_posts_id_seq','feedback_votes_id_seq',
-    'feedback_reports_id_seq','community_cleanup_runs_id_seq')
+    'feedback_reports_id_seq','community_cleanup_runs_id_seq','feedback_events_id_seq','feedback_views_id_seq')
   and not has_sequence_privilege('authenticated',c.oid,'usage, select, update')
-  and not has_sequence_privilege('anon',c.oid,'usage, select, update')),15::bigint,
+  and not has_sequence_privilege('anon',c.oid,'usage, select, update')),17::bigint,
   'Nummernfolgen lassen sich durch Clients weder lesen noch verändern');
 select ok(not has_function_privilege('anon','public.community_request(text,jsonb)','execute'),'Kein anonymer Zugriff auf die API');
 select ok(not has_function_privilege('authenticated','public.community_ticket_request(text,jsonb)','execute')
@@ -201,6 +202,39 @@ select throws_ok(format('select pg_temp.community(%L,''feedback_get'',%L)',:'ann
   'P0001','Beitrag nicht verfügbar.','Der alte Link gibt auch nach dem Zusammenführen keine versteckten Inhalte frei');
 select is(pg_temp.community(:'ben','feedback_list','{"kind":"idea","query":"Meine Filter"}')->'items','[]'::jsonb,'Ausgeblendete Beiträge verschwinden aus der Suche');
 select is(pg_temp.community(:'lina','feedback_list','{"admin":true,"kind":"hidden"}')#>>'{items,0,id}',:'main_id','Ausgeblendete Beiträge bleiben bearbeitbar');
+
+-- Arbeitsplatz: Lesestand je Teammitglied, Zuständigkeit, Verlauf und interne Notizen.
+select jsonb_build_object('id',:bug_id,'admin',true)::text as team_bug \gset
+select jsonb_build_object('id',:bug_id)::text as bug \gset
+select ok(pg_temp.community(:'lina','feedback_list','{"admin":true,"view":"unseen"}')->'items'
+  @> jsonb_build_array(jsonb_build_object('id',:bug_id)),'Ungeöffneter Bug ist neu für das Teammitglied');
+select pg_temp.community(:'lina','feedback_get',:'team_bug'::jsonb||'{"view":true}');
+select is((pg_temp.community(:'lina','feedback_counts','{"admin":true}')->>'unseen')::int,0,'Geöffneter Bug gilt als gesehen');
+select ok(pg_temp.community(:'max','feedback_list','{"admin":true,"view":"unseen"}')->'items'
+  @> jsonb_build_array(jsonb_build_object('id',:bug_id)),'Der Lesestand gilt nur für das eigene Konto');
+select throws_ok(format('select pg_temp.community(%L,''feedback_counts'',''{}'')',:'ben'),
+  'P0001','Keine Berechtigung.','Zähler des Arbeitsplatzes sind nur für das Team');
+select pg_temp.community(:'lina','feedback_seen',:'team_bug'::jsonb||'{"seen":false}');
+select is((pg_temp.community(:'lina','feedback_counts','{"admin":true}')->>'unseen')::int,1,'Beitrag lässt sich wieder als ungelesen markieren');
+select pg_temp.community(:'lina','feedback_assign',:'team_bug'::jsonb||'{"assigned":true}');
+select is(pg_temp.community(:'lina','feedback_get',:'team_bug')#>>'{assignee,me}','true','Teammitglied übernimmt den Beitrag');
+select is(pg_temp.community(:'max','feedback_get',:'team_bug')#>>'{assignee,me}','false','Andere sehen die fremde Zuständigkeit');
+select is((pg_temp.community(:'lina','feedback_counts','{"admin":true}')->>'mine')::int,1,'Übernommene Beiträge stehen unter „Mir zugewiesen“');
+select pg_temp.community(:'lina','feedback_note',:'team_bug'::jsonb||'{"body":"Nur bei Cloud-Konten"}');
+select throws_ok(format('select pg_temp.community(%L,''feedback_set'',%L)',:'lina',:'team_bug'::jsonb||'{"status":"declined"}'),
+  'P0001','Für eine Ablehnung braucht es eine öffentliche Antwort.','Eine Ablehnung braucht eine Begründung');
+select pg_temp.community(:'lina','feedback_set',:'team_bug'::jsonb||'{"status":"working"}');
+select is(pg_temp.community(:'lina','feedback_get',:'team_bug')->>'answer',null,'Gezielte Statusänderung lässt die Antwort unberührt');
+select is(pg_temp.community(:'ben','feedback_get',:'bug')#>>'{history,0,status}','working','Statusverlauf ist für alle sichtbar');
+select ok(pg_temp.community(:'ben','feedback_get',:'bug')::text not like '%Cloud-Konten%'
+  and pg_temp.community(:'ben','feedback_get',:'bug')->'activity' is null,'Interne Notizen und Teamverlauf bleiben im Team');
+select ok(pg_temp.community(:'max','feedback_get',:'team_bug')->'activity'
+  @> '[{"kind":"note","body":"Nur bei Cloud-Konten","mine":false}]','Das Team sieht interne Notizen im Verlauf');
+select throws_ok(format('select pg_temp.community(%L,''feedback_note'',%L)',:'ben',:'bug'::jsonb||'{"body":"Hallo"}'),
+  'P0001','Unzulässige Beitragsaktion.','Nutzer schreiben keine internen Notizen');
+select is(pg_temp.community(:'ben','feedback_list','{"kind":"mine"}')#>>'{items,0,id}',:'bug_id','Nutzer filtern ihre eigenen Beiträge');
+select is(pg_temp.community(:'ben','feedback_list','{"kind":"mine"}')#>>'{items,0,updated}','true','Statusänderung markiert den eigenen Beitrag als aktualisiert');
+select is(pg_temp.community(:'ben','feedback_list','{"status":"open"}')->'items','[]'::jsonb,'Statusfilter blendet andere Status aus');
 
 reset role;
 delete from public.platform_operators where user_id=:'lina';

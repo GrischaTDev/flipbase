@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-17 - Juna - Bugs und Ideen neu gestaltet, Support-Arbeitsplatz
+
+Nutzerliste und Beitragsdialog zeigen Autor mit Avatar, Datum mit Uhrzeit, eine größere Stimmenkachel, Statusfilter, „Von mir“, eine Markierung für neue Teamantworten und den Statusverlauf. Status und Teamformular sind aus dem Nutzerdialog entfernt. In der Administration ersetzt ein dreispaltiger Arbeitsplatz die alte Liste: Ansichten mit Zählern (neu für mich, mir zugewiesen, ohne Zuständigkeit, je Status, gemeldet, ausgeblendet), Lesestand je Teammitglied, Status mit einem Klick, Zuständigkeit, öffentliche Antwort, interne Notiz und Verlauf. Eine Ablehnung verlangt eine öffentliche Begründung.
+
+Neue Tabellen `feedback_events` (Verlauf) und `feedback_views` (Lesestand) sowie `feedback_posts.assigned_to`. Sie sind nur über `community_request` erreichbar und in Aufbewahrung, Kontolöschung und Datenschutzprüfung einbezogen.
+
+Geprüft: komplette lokale SQL-Suite (190 Dateien, 7.357 Prüfungen), gezielte Angular-Komponententests, Bau sowie Status, Zuweisung, Notiz und Nutzerverlauf im Browser gegen die lokale Datenbank.
+
 ## 2026-12-16 - Juna - Vinted-Nachrichten an die Kontoverbindung binden
 
 Die getrennte Versandoption verschwindet aus den Kontoeinstellungen. Der manuelle Chat verwendet die verifizierte Cloud- oder lokale Kontoverbindung. Unter Favoritennachrichten schließen Nutzer bei Bedarf einzelne Konten aus; verbundene und neu hinzugefügte Konten sind standardmäßig dabei. Beim Ausschalten stoppt Flipbase wartende automatische Nachrichten und Angebote dieses Kontos, ohne manuelle oder schon gestartete Versuche erneut auszuführen.

@@ -1,13 +1,11 @@
 import '@angular/compiler';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import axe from 'axe-core';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { prepareMarketplaceRendering } from '../../../../../e2e/support/marketplace-rendering';
 import { ToastService } from '../../../shared/components/toast/toast.service';
-import { CustomSelectComponent } from '../../../shared/components/custom-select/custom-select.component';
 import { CommunityApiService } from '../community-api.service';
 import type { FeedbackPost } from '../community-contracts';
 import { CommunityFeedbackComponent } from './community-feedback.component';
@@ -40,7 +38,7 @@ describe('Bugs und Ideen', () => {
   afterAll(() => restoreBindings?.());
   afterEach(() => TestBed.resetTestingModule());
 
-  async function render(admin = false, details: Partial<FeedbackPost> = {}) {
+  async function render(details: Partial<FeedbackPost> = {}) {
     let post = { ...example, ...details };
     const markRead = vi.fn(async () => undefined);
     const request = vi.fn(async (action: string, payload: { voted: boolean; kind: string }) => {
@@ -67,7 +65,6 @@ describe('Bugs und Ideen', () => {
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(CommunityFeedbackComponent);
-    fixture.componentRef.setInput('admin', admin);
     const settle = async () => {
       fixture.detectChanges();
       await fixture.whenStable();
@@ -101,36 +98,47 @@ describe('Bugs und Ideen', () => {
     expect(element.querySelector('app-feedback-post-dialog')?.textContent).toContain(example.body);
   });
 
-  it('erlaubt dem Team das Speichern nur bei echten Änderungen', async () => {
-    const { request, markRead, open, settle } = await render(true);
+  it('zeigt Autor, Datum mit Uhrzeit und den Verlauf eines Beitrags', async () => {
+    const { element, open } = await render({
+      status: 'working',
+      answer: 'Wir sind dran.',
+      updated: true,
+      history: [{ status: 'working', at: '2026-12-13T12:30:00Z' }],
+    });
+    const row = element.querySelector('article')!;
+    expect(row.textContent).toContain('Romy');
+    expect(row.querySelector('time')?.textContent).toContain('13.12.2026, 11:00 Uhr');
+    expect(row.textContent).toContain('Aktualisiert');
+    expect(row.textContent).toContain('Antwort vom Team');
     await open();
-    expect(markRead).toHaveBeenCalledWith('feedback_admin', '25');
-    const save = document.querySelector<HTMLButtonElement>(
-      'button[form="community-feedback-update"]',
-    )!;
-    const answer = document.querySelector<HTMLTextAreaElement>(
-      '#community-feedback-update textarea',
-    )!;
-    const change = async (value: string) => {
-      answer.value = value;
-      answer.dispatchEvent(new Event('input', { bubbles: true }));
+    const dialog = element.querySelector('app-feedback-post-dialog')!;
+    const steps = Array.from(dialog.querySelectorAll('ol li')).map((item) =>
+      item.textContent?.replace(/\s+/g, ' ').trim(),
+    );
+    expect(steps).toEqual([
+      'Eingereicht 13.12.2026, 11:00 Uhr',
+      'In Arbeit 13.12.2026, 13:30 Uhr',
+      'Umgesetzt',
+    ]);
+    expect(dialog.textContent).toContain('Wir sind dran.');
+  });
+
+  it('filtert nach eigenen Beiträgen und Status', async () => {
+    const { element, request, settle } = await render();
+    const choose = async (group: string, text: string) => {
+      Array.from(
+        element.querySelectorAll<HTMLButtonElement>(`[role="group"][aria-label="${group}"] button`),
+      )
+        .find((button) => button.textContent?.trim() === text)!
+        .click();
       await settle();
     };
-    expect(save.disabled).toBe(true);
-    await change('Neue Antwort');
-    expect(save.disabled).toBe(false);
-    await change('  ');
-    expect(save.disabled).toBe(true);
-    await change('In Planung');
-    save.click();
-    await settle();
-    expect(request).toHaveBeenCalledWith('feedback_update', {
-      admin: true,
-      id: 25,
-      status: 'open',
-      answer: 'In Planung',
-      hidden: false,
-    });
+    await choose('Art des Beitrags', 'Von mir');
+    await choose('Status', 'In Arbeit');
+    expect(request).toHaveBeenLastCalledWith(
+      'feedback_list',
+      expect.objectContaining({ admin: false, kind: 'mine', status: 'working' }),
+    );
   });
 
   it('zeigt ähnliche Ideen und erhält den Entwurf beim Öffnen eines Vorschlags', async () => {
@@ -182,57 +190,6 @@ describe('Bugs und Ideen', () => {
       admin: false,
       id: 25,
       body: 'Meine Telefonnummer steht dort.',
-    });
-  });
-
-  it('schließt den eigenen Beitrag als Ziel einer Zusammenführung aus', async () => {
-    const { fixture, element, settle, open, request } = await render(true);
-    await open();
-    const merge = (dialog: string) =>
-      Array.from(element.querySelectorAll<HTMLButtonElement>(dialog + ' button')).find(
-        (btn) => btn.textContent?.trim() === 'Zusammenführen',
-      )!;
-    merge('app-feedback-post-dialog').click();
-    await settle();
-    const dialog = fixture.debugElement.query(By.css('app-merge-feedback-dialog'));
-    const select = dialog
-      .query(By.directive(CustomSelectComponent))
-      .injector.get(CustomSelectComponent);
-    expect(select.options().map((item) => item.value)).toEqual([37]);
-    expect(merge('app-merge-feedback-dialog').disabled).toBe(true);
-    select.value.set(select.options()[0].value);
-    await settle();
-    merge('app-merge-feedback-dialog').click();
-    await settle();
-    expect(request).toHaveBeenCalledWith('feedback_merge', { admin: true, id: 25, into: 37 });
-  });
-
-  it('verlangt eine bewusste Prüfung gemeldeter Beiträge', async () => {
-    const { request, open, settle } = await render(true, {
-      reported: true,
-      reports: ['Enthält private Daten'],
-    });
-    await open();
-    const save = document.querySelector<HTMLButtonElement>(
-      'button[form="community-feedback-update"]',
-    )!;
-    const [hidden, reviewed] = document.querySelectorAll<HTMLButtonElement>(
-      '#community-feedback-update [role="checkbox"]',
-    );
-    hidden.click();
-    await settle();
-    expect(save.disabled).toBe(true);
-    reviewed.click();
-    await settle();
-    expect(save.disabled).toBe(false);
-    save.click();
-    await settle();
-    expect(request).toHaveBeenCalledWith('feedback_update', {
-      admin: true,
-      id: 25,
-      status: 'open',
-      answer: '',
-      hidden: true,
     });
   });
 });

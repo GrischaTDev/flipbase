@@ -1,0 +1,207 @@
+@if (post(); as entry) {
+  <div
+    class="flex flex-wrap items-start justify-between gap-3 border-b border-fb-border-subtle p-4 sm:px-5"
+  >
+    <div class="grid min-w-0 flex-1 basis-72 gap-2">
+      @if (compact()) {
+        <div>
+          <app-button variant="ghost" size="slim" [icon]="backIcon" (clicked)="back.emit()"
+            >Zur Liste</app-button
+          >
+        </div>
+      }
+      <p class="flex flex-wrap items-center gap-1.5 text-label text-fb-text-muted">
+        #{{ entry.id }}
+        @if (entry.hidden) {
+          <app-badge size="compact">Ausgeblendet</app-badge>
+        }
+      </p>
+      <h2 class="text-dialog-title break-words font-semibold">{{ entry.title }}</h2>
+      <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-label text-fb-text-secondary">
+        <span class="inline-flex min-w-0 items-center gap-2 font-medium text-fb-text-primary">
+          <app-feedback-avatar [name]="entry.author" />
+          <span class="truncate">{{ entry.author }}</span>
+        </span>
+        <span aria-hidden="true">·</span>
+        <time [attr.datetime]="entry.createdAt">{{ entry.createdAt | feedbackTime }}</time>
+        <span aria-hidden="true">·</span>
+        <span class="inline-flex items-center gap-1"
+          ><svg [lucideIcon]="voteIcon" class="size-3.5" aria-hidden="true"></svg
+          >{{ entry.votes === 1 ? '1 Stimme' : entry.votes + ' Stimmen' }}</span
+        >
+      </p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <app-button
+        [icon]="unreadIcon"
+        [loading]="busy() === 'seen'"
+        [disabled]="!!busy()"
+        (clicked)="markUnread()"
+        >Als ungelesen markieren</app-button
+      >
+      <app-button
+        [icon]="mergeIcon"
+        [disabled]="!!busy() || entry.hidden || entry.reported"
+        [title]="entry.reported ? 'Erst die Meldungen schließen' : ''"
+        ariaHaspopup="dialog"
+        (clicked)="merging.set(true)"
+        >Zusammenführen</app-button
+      >
+      <app-button
+        [icon]="entry.hidden ? showIcon : hideIcon"
+        [loading]="busy() === 'hide'"
+        [disabled]="!!busy()"
+        (clicked)="toggleHidden()"
+        >{{ entry.hidden ? 'Einblenden' : 'Ausblenden' }}</app-button
+      >
+    </div>
+  </div>
+
+  <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+    <div class="grid gap-5 p-4 sm:px-5">
+      @if (entry.reported) {
+        <section
+          class="grid gap-2 rounded-xl border border-fb-critical-border bg-fb-critical-surface p-3"
+          aria-labelledby="feedback-desk-reports"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 id="feedback-desk-reports" class="font-semibold text-fb-critical">Meldungen</h3>
+            <app-button
+              size="slim"
+              [loading]="busy() === 'reports'"
+              [disabled]="!!busy()"
+              (clicked)="closeReports()"
+              >Als geprüft schließen</app-button
+            >
+          </div>
+          @for (report of entry.reports; track $index) {
+            <p class="break-words whitespace-pre-wrap text-fb-text-primary">{{ report }}</p>
+          }
+        </section>
+      }
+
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div class="grid gap-1.5 sm:col-span-2">
+          <p id="feedback-desk-status" class="font-medium">Status</p>
+          <app-segmented-choice
+            labelledBy="feedback-desk-status"
+            [options]="statusOptions()"
+            [value]="entry.status"
+            [disabled]="!!busy()"
+            (valueChange)="setStatus($event)"
+          />
+        </div>
+        <div class="grid gap-1.5">
+          <p class="font-medium">Zuständig</p>
+          <div class="flex min-w-0 items-center gap-2">
+            @if (entry.assignee; as assignee) {
+              <app-feedback-avatar [name]="assignee.name" />
+              <span class="min-w-0 flex-1 truncate">{{ assignee.me ? 'Du' : assignee.name }}</span>
+            } @else {
+              <span class="min-w-0 flex-1 text-fb-text-secondary">Noch niemand</span>
+            }
+            <app-button
+              size="slim"
+              [loading]="busy() === 'assign'"
+              [disabled]="!!busy()"
+              (clicked)="toggleAssignment()"
+              >{{ entry.assignee?.me ? 'Abgeben' : 'Mir zuweisen' }}</app-button
+            >
+          </div>
+        </div>
+        <div class="grid gap-1.5">
+          <p id="feedback-desk-kind" class="font-medium">Art</p>
+          <app-segmented-choice
+            labelledBy="feedback-desk-kind"
+            [options]="kindOptions"
+            [value]="entry.kind"
+            [disabled]="!!busy() || entry.hidden"
+            (valueChange)="setKind($event)"
+          />
+        </div>
+      </div>
+
+      <p
+        class="rounded-xl bg-fb-well px-3.5 py-3 break-words whitespace-pre-wrap"
+        [textContent]="entry.body"
+      ></p>
+
+      <section class="grid gap-2.5" aria-label="Antworten">
+        <app-segmented-choice
+          label="Art der Antwort"
+          [options]="replyModes"
+          [value]="replyMode()"
+          (valueChange)="replyMode.set($event ?? 'answer')"
+        />
+        @if (replyMode() === 'answer') {
+          <app-text-field
+            [formControl]="answer"
+            label="Öffentliche Antwort"
+            [required]="declining()"
+            [multiline]="4"
+            [maxLength]="2000"
+            [error]="answerError"
+          />
+        } @else {
+          <app-text-field
+            [formControl]="note"
+            label="Interne Notiz"
+            [required]="true"
+            [multiline]="3"
+            [maxLength]="2000"
+          />
+        }
+        <div class="flex flex-wrap items-center justify-end gap-2">
+          @if (declining()) {
+            <app-button [disabled]="!!busy()" (clicked)="declining.set(false)"
+              >Abbrechen</app-button
+            >
+          }
+          <app-button
+            variant="primary"
+            [loading]="busy() === 'answer' || busy() === 'note'"
+            [disabled]="replyDisabled"
+            (clicked)="sendReply()"
+            >{{ replyAction }}</app-button
+          >
+        </div>
+      </section>
+
+      <section
+        class="grid gap-3 border-t border-fb-border-subtle pt-4"
+        aria-labelledby="feedback-desk-activity"
+      >
+        <h3 id="feedback-desk-activity" class="text-title font-semibold">Verlauf</h3>
+        <ol class="grid gap-3">
+          @for (item of activity(); track $index) {
+            <li class="flex min-w-0 gap-2.5">
+              <app-feedback-avatar [name]="item.who" size="sm" />
+              <div class="grid min-w-0 gap-1">
+                <p class="break-words text-fb-text-primary">{{ item.text }}</p>
+                @if (item.note) {
+                  <p
+                    class="rounded-lg bg-fb-brand-surface px-3 py-2 break-words whitespace-pre-wrap text-fb-text-primary"
+                    [textContent]="item.note"
+                  ></p>
+                }
+                <time class="text-label text-fb-text-muted" [attr.datetime]="item.at">{{
+                  item.at | feedbackTime
+                }}</time>
+              </div>
+            </li>
+          }
+        </ol>
+      </section>
+    </div>
+  </div>
+  @if (merging()) {
+    <app-merge-feedback-dialog [post]="entry" (closed)="merging.set(false)" (merged)="merged()" />
+  }
+} @else if (failed()) {
+  <div class="m-auto grid justify-items-center gap-2 p-6 text-center">
+    <p role="alert">Der Beitrag ist nicht verfügbar.</p>
+    <app-button (clicked)="retry()">Erneut versuchen</app-button>
+  </div>
+} @else {
+  <div class="m-auto p-6"><app-loading-indicator /></div>
+}

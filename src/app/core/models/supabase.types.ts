@@ -2829,10 +2829,49 @@ export type Database = {
           },
         ]
       }
+      feedback_events: {
+        Row: {
+          actor_id: string | null
+          body: string | null
+          created_at: string
+          id: number
+          kind: string
+          post_id: number
+          value: string | null
+        }
+        Insert: {
+          actor_id?: string | null
+          body?: string | null
+          created_at?: string
+          id?: never
+          kind: string
+          post_id: number
+          value?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          body?: string | null
+          created_at?: string
+          id?: never
+          kind?: string
+          post_id?: number
+          value?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "feedback_events_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "feedback_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       feedback_posts: {
         Row: {
           answer: string | null
           answered_by: string | null
+          assigned_to: string | null
           body: string
           created_at: string
           hidden: boolean
@@ -2847,6 +2886,7 @@ export type Database = {
         Insert: {
           answer?: string | null
           answered_by?: string | null
+          assigned_to?: string | null
           body: string
           created_at?: string
           hidden?: boolean
@@ -2861,6 +2901,7 @@ export type Database = {
         Update: {
           answer?: string | null
           answered_by?: string | null
+          assigned_to?: string | null
           body?: string
           created_at?: string
           hidden?: boolean
@@ -2904,6 +2945,35 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "feedback_reports_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "feedback_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      feedback_views: {
+        Row: {
+          id: number
+          post_id: number
+          seen_at: string
+          user_id: string
+        }
+        Insert: {
+          id?: never
+          post_id: number
+          seen_at?: string
+          user_id: string
+        }
+        Update: {
+          id?: never
+          post_id?: number
+          seen_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "feedback_views_post_id_fkey"
             columns: ["post_id"]
             isOneToOne: false
             referencedRelation: "feedback_posts"
@@ -13899,6 +13969,7 @@ export type Database = {
         }
         Returns: Json
       }
+      community_post_activity: { Args: { p_post_id: number }; Returns: Json }
       community_post_held: {
         Args: { p_post: Database["public"]["Tables"]["feedback_posts"]["Row"] }
         Returns: boolean

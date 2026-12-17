@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -11,35 +10,46 @@ import {
   untracked,
 } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { LucideFlag, LucideMerge } from '@lucide/angular';
+import {
+  LucideBug,
+  LucideDynamicIcon,
+  LucideFlag,
+  LucideHeadset,
+  LucideLightbulb,
+} from '@lucide/angular';
 import { BadgeComponent } from '../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
-import { CustomCheckboxComponent } from '../../../shared/components/custom-checkbox/custom-checkbox.component';
-import { CustomSelectComponent } from '../../../shared/components/custom-select/custom-select.component';
 import { LoadingIndicatorComponent } from '../../../shared/components/loading-indicator/loading-indicator.component';
 import { ModalShellComponent } from '../../../shared/components/modal-shell/modal-shell.component';
 import { TextFieldComponent } from '../../../shared/components/text-field/text-field.component';
 import { ToastService } from '../../../shared/components/toast/toast.service';
 import { CommunityApiService } from '../community-api.service';
-import type { FeedbackPost, FeedbackStatus } from '../community-contracts';
-import { feedbackKinds, feedbackLabel, feedbackTones } from './feedback-status';
+import type { FeedbackPost } from '../community-contracts';
+import { FeedbackAvatarComponent } from './feedback-avatar.component';
+import { feedbackDots, feedbackKinds, feedbackLabel } from './feedback-status';
+import { FeedbackTimePipe } from './feedback-time.pipe';
 import { FeedbackVoteComponent } from './feedback-vote.component';
-import { MergeFeedbackDialogComponent } from './merge-feedback-dialog.component';
+
+interface TimelineStep {
+  label: string;
+  at: string | null;
+  dot: string;
+  state: 'past' | 'current' | 'next';
+}
 
 @Component({
   selector: 'app-feedback-post-dialog',
   imports: [
     BadgeComponent,
     ButtonComponent,
-    DatePipe,
-    CustomCheckboxComponent,
-    CustomSelectComponent,
     LoadingIndicatorComponent,
+    LucideDynamicIcon,
     ModalShellComponent,
     ReactiveFormsModule,
     TextFieldComponent,
+    FeedbackAvatarComponent,
+    FeedbackTimePipe,
     FeedbackVoteComponent,
-    MergeFeedbackDialogComponent,
   ],
   templateUrl: './feedback-post-dialog.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -48,48 +58,65 @@ export class FeedbackPostDialogComponent {
   private readonly api = inject(CommunityApiService);
   private readonly toast = inject(ToastService);
   readonly postId = input.required<number>();
-  readonly admin = input.required<boolean>();
+  /** Teamkonten erhalten einen Weg in den Support-Arbeitsplatz. */
+  readonly staff = input(false);
   readonly closed = output<void>();
   readonly changed = output<void>();
   readonly voted = output<FeedbackPost>();
-  protected readonly mergeIcon = LucideMerge;
   protected readonly flag = LucideFlag;
+  protected readonly deskIcon = LucideHeadset;
+  protected readonly bugIcon = LucideBug;
+  protected readonly ideaIcon = LucideLightbulb;
   protected readonly kinds = feedbackKinds;
-  protected readonly tones = feedbackTones;
+  protected readonly dots = feedbackDots;
   protected readonly label = feedbackLabel;
   protected readonly busy = signal(false);
-  protected readonly merging = signal(false);
   protected readonly reporting = signal(false);
   protected readonly post = signal<FeedbackPost | null>(null);
   protected readonly failed = signal(false);
-  private readonly builder = inject(FormBuilder).nonNullable;
-  protected readonly form = this.builder.group({
-    status: this.builder.control<FeedbackStatus>('open', Validators.required),
-    answer: ['', Validators.maxLength(2000)],
-    hidden: false,
-    reviewed: false,
-  });
-  protected readonly reportBody = this.builder.control('', [
+  protected readonly reportBody = inject(FormBuilder).nonNullable.control('', [
     Validators.required,
     Validators.maxLength(2000),
     Validators.pattern(/\S/),
   ]);
-  protected readonly statuses = computed(() => {
+  /** Eingereicht, jeder Statuswechsel und der nächste erwartete Schritt. */
+  protected readonly timeline = computed<TimelineStep[]>(() => {
     const post = this.post();
-    return post
-      ? (Object.keys(feedbackTones) as FeedbackStatus[]).map((value) => ({
-          value,
-          label: feedbackLabel(value, post.kind),
-        }))
-      : [];
+    if (!post) return [];
+    const history = post.history ?? [];
+    const steps: TimelineStep[] = [
+      { label: 'Eingereicht', at: post.createdAt, dot: feedbackDots.open, state: 'past' },
+      ...history.map((change) => ({
+        label: feedbackLabel(change.status, post.kind),
+        at: change.at,
+        dot: feedbackDots[change.status],
+        state: 'past' as const,
+      })),
+    ];
+    // Beiträge aus der Zeit vor dem Verlauf zeigen ihren aktuellen Status ohne Zeitpunkt.
+    if (!history.length && post.status !== 'open')
+      steps.push({
+        label: feedbackLabel(post.status, post.kind),
+        at: null,
+        dot: feedbackDots[post.status],
+        state: 'past',
+      });
+    steps[steps.length - 1] = { ...steps[steps.length - 1], state: 'current' };
+    if (post.status !== 'done' && post.status !== 'declined')
+      steps.push({
+        label: feedbackLabel('done', post.kind),
+        at: null,
+        dot: '',
+        state: 'next',
+      });
+    return steps;
   });
   private readonly reload = signal(0);
   private markedId: number | null = null;
 
   constructor() {
     effect((cleanup) => {
-      const id = this.postId(),
-        admin = this.admin();
+      const id = this.postId();
       this.reload();
       this.api.revision();
       this.failed.set(false);
@@ -98,26 +125,13 @@ export class FeedbackPostDialogComponent {
         stale = true;
       });
       void this.api
-        .request<FeedbackPost>('feedback_get', { id, admin })
+        .request<FeedbackPost>('feedback_get', { id, admin: false })
         .then((post) => {
           if (stale) return;
-          const current = this.post();
-          if (current?.id !== post.id || this.form.pristine)
-            this.form.reset({
-              status: post.status,
-              answer: post.answer ?? '',
-              hidden: post.hidden,
-              reviewed: false,
-            });
-          else if (JSON.stringify(post.reports) !== JSON.stringify(current.reports)) {
-            this.form.controls.reviewed.reset();
-            this.merging.set(false);
-          }
-          if (post.hidden) this.merging.set(false);
           this.post.set(post);
           if (this.markedId !== id) {
             this.markedId = id;
-            void this.api.markRead(admin ? 'feedback_admin' : 'feedback', String(id)).catch(() => {
+            void this.api.markRead('feedback', String(id)).catch(() => {
               this.markedId = null;
             });
           }
@@ -126,15 +140,12 @@ export class FeedbackPostDialogComponent {
           if (stale) return;
           this.failed.set(true);
           this.post.set(null);
-          this.merging.set(false);
         });
     });
     effect(() => {
       this.postId();
-      this.admin();
       untracked(() => {
         this.post.set(null);
-        this.merging.set(false);
         this.markedId = null;
         this.reporting.set(false);
         this.reportBody.reset();
@@ -142,73 +153,29 @@ export class FeedbackPostDialogComponent {
     });
   }
 
-  protected get mergeDisabled() {
-    const post = this.post();
-    return (
-      !post || this.busy() || post.hidden || (post.reported && !this.form.controls.reviewed.value)
-    );
-  }
-
-  protected get unchanged() {
-    const post = this.post();
-    if (!post || this.busy() || this.form.invalid) return true;
-    const { status, answer, hidden, reviewed } = this.form.getRawValue();
-    if (post.reported && !reviewed) return true;
-    if (status === 'declined' && !answer.trim()) return true;
-    return (
-      status === post.status &&
-      answer.trim() === (post.answer ?? '') &&
-      hidden === post.hidden &&
-      !(post.reported && reviewed)
-    );
-  }
   protected retry() {
     this.reload.update((v) => v + 1);
   }
   protected vote(post: FeedbackPost) {
-    this.post.set(post);
+    this.post.update((current) => (current ? { ...current, ...post } : post));
     this.voted.emit(post);
   }
-  protected merged() {
-    this.merging.set(false);
-    this.changed.emit();
-    this.closed.emit();
-  }
 
-  protected async submit() {
+  protected async report() {
     const post = this.post();
-    if (!post || this.busy()) return;
-    const admin = this.admin();
-    if (admin ? this.unchanged : !this.reporting() || this.reportBody.invalid) return;
+    if (!post || this.busy() || !this.reporting() || this.reportBody.invalid) return;
     this.busy.set(true);
-    const id = post.id;
     try {
-      if (admin) {
-        const { answer, status, hidden } = this.form.getRawValue();
-        await this.api.request('feedback_update', {
-          admin,
-          id,
-          status,
-          answer: answer.trim(),
-          hidden,
-        });
-        this.toast.success('Beitrag aktualisiert.');
-      } else {
-        await this.api.request('feedback_report', {
-          admin,
-          id,
-          body: this.reportBody.value.trim(),
-        });
-        this.toast.success('Deine Meldung ist eingegangen.');
-      }
+      await this.api.request('feedback_report', {
+        admin: false,
+        id: post.id,
+        body: this.reportBody.value.trim(),
+      });
+      this.toast.success('Deine Meldung ist eingegangen.');
       this.changed.emit();
       this.closed.emit();
     } catch {
-      this.toast.error(
-        admin
-          ? 'Beitrag konnte nicht gespeichert werden.'
-          : 'Meldung konnte nicht gesendet werden.',
-      );
+      this.toast.error('Meldung konnte nicht gesendet werden.');
     } finally {
       this.busy.set(false);
     }

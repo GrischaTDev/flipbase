@@ -1,0 +1,182 @@
+<nav
+  class="hidden w-56 shrink-0 flex-col gap-4 overflow-y-auto overscroll-contain border-r border-fb-border-subtle p-3 xl:flex"
+  aria-label="Ansichten"
+>
+  @for (group of groups; track group.label) {
+    <div class="grid gap-0.5">
+      <p class="px-2 pb-1 text-caption font-semibold tracking-wide text-fb-text-muted uppercase">
+        {{ group.label }}
+      </p>
+      @for (item of group.views; track item.value) {
+        <app-button
+          variant="list-row"
+          density="menu"
+          [fullWidth]="true"
+          contentAlign="start"
+          [ariaPressed]="view() === item.value"
+          (clicked)="choose(item.value)"
+        >
+          <span class="flex w-full min-w-0 items-center gap-2.5">
+            <span class="size-2 shrink-0 rounded-full" [class]="item.dot" aria-hidden="true"></span>
+            <span class="min-w-0 flex-1 truncate">{{ item.label }}</span>
+            @if (counts()[item.value]; as count) {
+              @if (item.value === 'unseen') {
+                <app-badge tone="info" shape="pill" size="compact">{{ count }}</app-badge>
+              } @else {
+                <span class="text-caption text-fb-text-muted tabular-nums">{{ count }}</span>
+              }
+            }
+          </span>
+        </app-button>
+      }
+    </div>
+  }
+</nav>
+@if (!compact() || !selected()) {
+  <section
+    class="flex min-h-0 w-full min-w-0 flex-col border-fb-border-subtle lg:w-2/5 lg:max-w-md lg:min-w-80 lg:shrink-0 lg:border-r"
+    aria-label="Beiträge"
+  >
+    <div class="flex flex-wrap items-center gap-2 border-b border-fb-border-subtle p-3">
+      <div class="min-w-0 xl:hidden">
+        <app-custom-select
+          variant="toolbar"
+          ariaLabel="Ansicht"
+          [options]="viewOptions()"
+          [value]="view()"
+          (valueChange)="choose($event)"
+        />
+      </div>
+      <app-custom-select
+        class="min-w-0"
+        variant="toolbar"
+        ariaLabel="Art"
+        [options]="kindFilters"
+        [value]="kind()"
+        (valueChange)="kind.set($event || 'all')"
+      />
+      <app-custom-search-input
+        size="sm"
+        class="min-w-32 flex-1"
+        variant="toolbar"
+        placeholder="Titel, Text oder #Nummer"
+        ariaLabel="Beiträge suchen"
+        [maxLength]="100"
+        [(value)]="query"
+      />
+    </div>
+    <h2 class="sr-only">{{ viewTitle() }}</h2>
+    <div
+      class="min-h-0 flex-1 divide-y divide-fb-border-subtle overflow-y-auto overscroll-contain"
+      [attr.aria-busy]="list.pending()"
+    >
+      @for (post of list.items(); track post.id) {
+        <div
+          class="border-l-3"
+          [class]="selected() === post.id ? 'border-fb-brand bg-fb-subtle' : 'border-transparent'"
+        >
+          <app-button
+            variant="list-row"
+            [fullWidth]="true"
+            [wrapLabel]="true"
+            contentAlign="start"
+            [ariaPressed]="selected() === post.id"
+            (clicked)="selected.set(post.id)"
+          >
+            <span class="flex min-w-0 gap-2.5 py-0.5 text-body">
+              <span
+                class="mt-1.5 size-2 shrink-0 rounded-full"
+                [class]="post.seen ? 'bg-transparent' : 'bg-fb-primary'"
+                aria-hidden="true"
+              ></span>
+              <span class="grid min-w-0 flex-1 gap-1.5">
+                <span class="flex min-w-0 items-baseline gap-2">
+                  @if (!post.seen) {
+                    <span class="sr-only">Neu:</span>
+                  }
+                  <span
+                    class="min-w-0 flex-1 truncate"
+                    [class]="post.seen ? 'font-medium' : 'font-bold'"
+                    >{{ post.title }}</span
+                  >
+                  <time
+                    class="shrink-0 text-label text-fb-text-muted"
+                    [attr.datetime]="post.createdAt"
+                    >{{ post.createdAt | feedbackTime }}</time
+                  >
+                </span>
+                <span class="flex flex-wrap items-center gap-1.5 text-label text-fb-text-secondary">
+                  <app-badge [tone]="post.kind === 'bug' ? 'critical' : 'brand'">{{
+                    kinds[post.kind]
+                  }}</app-badge>
+                  <app-badge
+                    ><span class="size-1.5 rounded-full" [class]="dots[post.status]"></span
+                    >{{ label(post.status, post.kind) }}</app-badge
+                  >
+                  <span class="inline-flex items-center gap-0.5 tabular-nums"
+                    ><svg [lucideIcon]="voteIcon" class="size-3.5" aria-hidden="true"></svg
+                    >{{ post.votes }}<span class="sr-only"> Stimmen</span></span
+                  >
+                  @if (post.reported) {
+                    <app-badge tone="critical">Gemeldet</app-badge>
+                  }
+                  <span class="ml-auto inline-flex min-w-0 items-center gap-1.5">
+                    @if (post.assignee; as assignee) {
+                      <app-feedback-avatar [name]="assignee.name" size="sm" />
+                      <span class="truncate">{{ assignee.me ? 'Du' : assignee.name }}</span>
+                    } @else {
+                      <span class="text-fb-text-muted">Niemand zuständig</span>
+                    }
+                  </span>
+                </span>
+              </span>
+            </span>
+          </app-button>
+        </div>
+      } @empty {
+        <div class="grid justify-items-center gap-2 p-6 text-center text-fb-text-secondary">
+          @if (list.pending()) {
+            <app-loading-indicator />
+          } @else if (list.failed()) {
+            <p role="alert">Beiträge konnten nicht geladen werden.</p>
+            <app-button (clicked)="list.refresh()">Erneut versuchen</app-button>
+          } @else {
+            <p>Keine Beiträge in dieser Ansicht</p>
+          }
+        </div>
+      }
+    </div>
+    @if (list.offset() || list.page().more) {
+      <div
+        class="flex flex-wrap items-center justify-between gap-1 border-t border-fb-border-subtle p-2"
+      >
+        <app-button
+          [icon]="previous"
+          [iconOnly]="true"
+          ariaLabel="Vorherige Beiträge"
+          [disabled]="!list.offset() || list.pending()"
+          (clicked)="list.changePage(-1)"
+        />
+        <span>{{ list.offset() + 1 }}–{{ list.offset() + list.items().length }}</span>
+        <app-button
+          [icon]="next"
+          [iconOnly]="true"
+          ariaLabel="Weitere Beiträge"
+          [disabled]="!list.page().more || list.pending()"
+          (clicked)="list.changePage(1)"
+        />
+      </div>
+    }
+  </section>
+}
+@if (selected(); as id) {
+  <app-feedback-desk-detail
+    [postId]="id"
+    [compact]="compact()"
+    (back)="selected.set(null)"
+    (changed)="changed()"
+    (seen)="seen($event)"
+  />
+} @else if (!compact()) {
+  <div class="m-auto p-5 text-fb-text-muted">Wähle einen Beitrag aus</div>
+}
