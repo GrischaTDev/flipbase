@@ -489,6 +489,32 @@ test('pending unavailable revisions retain prior chat activity across the persis
   assert.equal(second?.body['detailCheckedAt'], null);
 });
 
+test('keeps the account restriction probe out of the database import', async () => {
+  const writes: Record<string, unknown>[] = [];
+  const writer = new SupabaseVintedImportWriter({
+    url: 'https://db.example.test',
+    publishableKey: 'public',
+    serviceRoleKey: 'server',
+    fetch: async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith('marketplace_browser_session_check'))
+        return Response.json({
+          active: true,
+          id: sessionId,
+          workspaceId: scope.workspaceId,
+          connectionId: scope.connectionId,
+        });
+      writes.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return Response.json(counts);
+    },
+  });
+  await writer.write(scope, sessionId, {
+    ...snapshot,
+    accountRestrictionProbe: { source: 'profile', fields: { is_account_banned: false } },
+  });
+  assert.deepEqual(writes[0]?.['p_snapshot'], snapshot);
+});
+
 test('persists a selling tree only after the authorized account import and keeps it out of the import contract', async () => {
   const categories = [
     { id: 5496, parentId: null, title: 'Modeaccessoires', path: 'Modeaccessoires', isLeaf: false },
