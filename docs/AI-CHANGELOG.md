@@ -4,6 +4,8 @@
 
 Unter „Verbundene Konten“ stand der Hinweis auf Erweiterung 1.14.14 bei jedem lokalen Konto, auch mit aktueller Erweiterung. Die Seite prüft jetzt bei lokalen Konten den Erweiterungsstand und fordert nur dann zum Update auf, wenn eine installierte Erweiterung den Versand über die Kontoverbindung noch nicht unterstützt. Wie beim Nachrichtenbereich bleibt der Hinweis ohne erkannte Erweiterung aus. Ein Komponententest deckt veraltete, aktuelle und fehlende Erweiterung ab.
 
+Ein Mitarbeiter meldete fehlende Rechte im KI-Fotostudio und bei der Markenauswahl. Auf dem Produktionsserver bestätigten lesende Prüfungen mit seiner Rolle `team_can_sell` und die Kontoliste. Die Tragebild-Vorlagen samt Speicherordner verlangten aber weiterhin Kontoverwaltung. Sie folgen jetzt der Vinted-Teamfreigabe (Schema 751 und Migration). Der Datenbanktest deckt Mitarbeiter mit und ohne Vinted-Freigabe ab; ohne Migration scheitern die Mitarbeiterfälle. Für die Markenauswahl fand sich keine mitarbeiterspezifische Ursache: Markensuche und Katalog sind freigegeben, die Suche antwortete erfolgreich. Offen bleibt eine Nachstellung mit dem genauen Bildschirmzustand.
+
 ## 2026-12-16 - Juna - Vinted-Nachrichten an die Kontoverbindung binden
 
 Die getrennte Versandoption verschwindet aus den Kontoeinstellungen. Der manuelle Chat verwendet die verifizierte Cloud- oder lokale Kontoverbindung. Unter Favoritennachrichten schließen Nutzer bei Bedarf einzelne Konten aus; verbundene und neu hinzugefügte Konten sind standardmäßig dabei. Beim Ausschalten stoppt Flipbase wartende automatische Nachrichten und Angebote dieses Kontos, ohne manuelle oder schon gestartete Versuche erneut auszuführen.
