@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-17 - Juna - Edge Functions mit dem Digest-Release ausrollen
+
+Ein Mitarbeiter bekam bei der Vinted-Markensuche „Vinted-Marken konnten nicht geladen werden“. Das Gateway zeigte für `vinted-brand-search` HTTP 403. Auf dem Server lag die Fassung vom 14.12., die noch Kontoverwaltung statt Vinted-Teamrecht prüfte. Ein Prüfsummenvergleich zeigte weitere veraltete Funktionen (`ai-connection`, `ebay-account`, `team-invite`, `webhook-dispatch`, zwei `_shared`-Dateien). Ursache: Migrationen liefen automatisch, die Edge Functions wurden von Hand übertragen.
+
+Das Release-Abbild enthält jetzt alle Functionquellen ohne Tests samt Prüfsummenliste. `deploy.sh` spiegelt sie nach den Migrationen ordnerweise und lässt `main`, `hello` und unbekannte Serverordner unberührt. Danach prüft es jede Datei per SHA-256 und erzeugt den Funktionsdienst nur bei einer Änderung neu. Abweichungen, ungeprüfte Dateien oder ein Paket mit `main` stoppen den Lauf vor dem Webstart. Ältere Rückfallabbilder ohne Paket lassen die Serverfunktionen unverändert.
+
+Geprüft: Paket- und Docker-Kontexttest unter Windows. Der Deploy-Ablauf lief in WSL mit echtem `rsync` und nachgebildetem Docker in 13 Fällen durch; der gleichwertige Linux-Knotentest läuft in CI. Lesend auf dem Server bestätigt: Compose-Hash des Funktionsdienstes stimmt mit der `.env`-Auswahl überein, das Pushgateway erreicht den Dienst. Für die Wirkung muss `/opt/flipbase/deploy.sh` einmalig mit Betreiberzugang installiert werden.
+
 ## 2026-12-17 - Juna - Erweiterungshinweis bei Favoritennachrichten nur bei veralteter Version
 
 Unter „Verbundene Konten“ stand der Hinweis auf Erweiterung 1.14.14 bei jedem lokalen Konto, auch mit aktueller Erweiterung. Die Seite prüft jetzt bei lokalen Konten den Erweiterungsstand und fordert nur dann zum Update auf, wenn eine installierte Erweiterung den Versand über die Kontoverbindung noch nicht unterstützt. Wie beim Nachrichtenbereich bleibt der Hinweis ohne erkannte Erweiterung aus. Ein Komponententest deckt veraltete, aktuelle und fehlende Erweiterung ab.

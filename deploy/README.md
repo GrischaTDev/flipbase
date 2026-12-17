@@ -397,29 +397,44 @@ zusammengehören:
 2. **Das Skript bleibt lokal und eingebetteter Code bleibt gesperrt.** Der Test
    `src/app/core/services/landing-template.spec.ts` hält HTML, Skriptquelle,
    `script-src` und `connect-src` zusammen.
-3. **Die Edge Functions rollt keine Pipeline aus.** Alle vom Repository
-   verwalteten Ordner unter `supabase/functions/` müssen gemeinsam nach
-   `/opt/supabase/volumes/functions/` übertragen werden. Das umfasst mindestens
-   `beta-application`, `beta-invite`, `beta-register`, `team-invite` und deren gemeinsames `_shared`-Verzeichnis.
-   Einzelne Funktionsordner dürfen nicht getrennt ausgerollt werden, weil beide
-   Beta-Funktionen dieselben Mailbausteine importieren. Die Ordner werden jeweils
-   einzeln gespiegelt: Ein `rsync --delete` auf dem übergeordneten Zielordner
-   würde die von der Supabase-Installation bereitgestellten Ordner `main` und
-   `hello` löschen und den Funktionsdienst unstartbar machen. Danach werden
-   Funktions- und Auth-Dienst gemeinsam neu erzeugt:
+3. **Die Edge Functions rollt der Digest-Release mit aus.** Das Release-Abbild
+   enthält unter `/opt/flipbase/edge-functions/` alle Ordner aus
+   `supabase/functions/` ohne Tests und versteckte Dateien, dazu eine
+   `manifest.sha256` (`scripts/package-edge-functions.mjs`). `deploy.sh` spiegelt
+   nach den Migrationen jeden Ordner einzeln per `rsync --delete` nach
+   `/opt/supabase/volumes/functions/<name>/` und prüft danach jede ausgelieferte
+   Datei gegen die Prüfsumme. Eine Abweichung stoppt den Lauf vor dem Webstart.
+   Die Ordner `main` und `hello` der Supabase-Installation sowie Ordner, die das
+   Repository nicht kennt, bleiben unberührt; ein Paket mit `main` oder `hello`
+   wird abgewiesen. Nur wenn sich tatsächlich eine Datei geändert hat, erzeugt
+   der Lauf den Funktionsdienst mit der `COMPOSE_FILE`-Auswahl aus
+   `/opt/supabase/.env` neu (`docker compose up -d --no-deps --force-recreate
+functions`) und wartet über das Pushgateway, bis er wieder antwortet. Der
+   Auth-Dienst bleibt dabei unberührt.
+
+   Bis zum 17.12.2026 wurden die Ordner von Hand übertragen; dabei blieben sie
+   drei Tage hinter den Migrationen zurück, und die Markensuche wies
+   Mitarbeiter mit dem alten Recht ab. Ältere Rückfallabbilder enthalten noch
+   kein Paket; der Lauf lässt die Serverfunktionen dann unverändert und meldet
+   das. Der eingeschränkte CI-Schlüssel aktualisiert `/opt/flipbase/deploy.sh`
+   nicht selbst: Die Fassung mit diesem Abgleich muss einmalig mit
+   Betreiberzugang wie unter `RELEASE-PIPELINE.md` beschrieben installiert
+   werden. Neue Umgebungsvariablen einer Funktion gehören weiterhin vorher in
+   die Compose-Overlays des Funktionsdienstes. Weil das Paket immer alle Ordner
+   aus `supabase/functions/` enthält, kommen etwa `beta-application`,
+   `beta-invite`, `beta-register` und `team-invite` stets zusammen mit ihrem
+   gemeinsamen `_shared`-Verzeichnis an. Ändert sich ein Overlay wie
+   `docker-compose.beta-application.yml`, erzeugt der Betreiber Funktions- und
+   Auth-Dienst danach selbst neu:
 
    ```sh
-   for function_directory in supabase/functions/*/; do
-     function_name="$(basename "$function_directory")"
-     rsync -a --delete "$function_directory" "/opt/supabase/volumes/functions/$function_name/"
-   done
-   docker compose up -d --force-recreate functions auth
+   cd /opt/supabase && docker compose up -d --force-recreate functions auth
    ```
 
    Die zentrale Vinted-Markenauswahl benötigt die Edge Function
-   `vinted-brand-search`. Sie muss mit den übrigen Funktionsordnern vor der
-   Freischaltung der neuen Admin-Oberfläche auf den Server gelangen. Die
-   Funktion prüft die Anmeldung und das Plattformbetreiberrecht selbst; für
+   `vinted-brand-search`. Sie gelangt mit den übrigen Funktionsordnern auf den
+   Server. Die Funktion prüft die Anmeldung sowie Plattformbetreiber- oder
+   Vinted-Teamrecht selbst; für
    die Abfrage bei Vinted ist kein zusätzlicher Schlüssel nötig.
 
    Die Referenzbibliothek benötigt `brand-label-media` vor ihrer Leserfreigabe.

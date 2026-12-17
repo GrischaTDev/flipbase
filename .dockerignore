@@ -122,6 +122,13 @@ supabase/functions/provider-interface-probe/*
 !supabase/functions/provider-interface-probe/handler.ts
 !supabase/functions/provider-interface-probe/endpoints.ts
 
+# Das Edge-Function-Paket für den Supabase-Funktionsdienst (scripts/package-edge-functions.mjs)
+# braucht alle Functionquellen. Tests und versteckte Dateien wie lokale .env bleiben draußen.
+!supabase/functions/**
+supabase/functions/**/*.test.ts
+supabase/functions/**/*.test.mts
+supabase/functions/**/.*
+
 # Gemini / AI
 .gemini
 .superpowers
