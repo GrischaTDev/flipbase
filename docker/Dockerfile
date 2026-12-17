@@ -29,6 +29,9 @@ ENV FLIPBASE_COMMIT_DATE=$FLIPBASE_COMMIT_DATE
 ENV FLIPBASE_VERSION=$FLIPBASE_VERSION
 
 RUN node scripts/package-push-functions.mjs /app/release-push-functions "$FLIPBASE_COMMIT"
+# Alle Edge Functions des Supabase-Funktionsdienstes reisen mit demselben Release.
+# deploy.sh spiegelt sie nach den Migrationen und prüft jede Datei per SHA-256.
+RUN node scripts/package-edge-functions.mjs /app/release-edge-functions "$FLIPBASE_COMMIT"
 
 # `npm run build` statt `npx ng build`: Nur so laeuft der prebuild-Haken mit,
 # der src/app/core/version.ts erzeugt. Diese Datei steht in .gitignore und
@@ -60,6 +63,7 @@ COPY deploy/archive-app-build.py /opt/flipbase/archive-app-build.py
 COPY --from=build /app/deploy/docker-compose.sniper.yml /opt/flipbase/docker-compose.sniper.yml
 COPY --from=build /app/deploy/chromium-seccomp.json /opt/flipbase/chromium-seccomp.json
 COPY --from=build /app/release-push-functions /opt/flipbase/push-functions
+COPY --from=build /app/release-edge-functions /opt/flipbase/edge-functions
 COPY --from=build /app/deploy/docker-compose.push.yml /opt/flipbase/docker-compose.push.yml
 COPY --from=build /app/deploy/docker-compose.push-functions.yml /opt/flipbase/docker-compose.push-functions.yml
 COPY --from=build /app/deploy/docker-compose.ai-connections.yml /opt/flipbase/docker-compose.ai-connections.yml

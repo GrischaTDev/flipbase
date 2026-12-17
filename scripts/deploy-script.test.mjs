@@ -2699,3 +2699,268 @@ test('Flipbase-Betriebsmessung prüft Ausfälle, Trends und private Messhistorie
   });
   assert.equal(result.status, 0, result.stderr);
 });
+
+// Wertet .dockerignore wie Docker aus: Die letzte passende Regel für Pfad oder Elternordner gilt;
+// ein Doppelstern mit Schrägstrich steht auch für keinen Zwischenordner.
+function dockerContextIncludes(rules, path) {
+  const escape = (text) => text.replace(/[.+^${}()|[\]\\]/gu, '\\$&');
+  const segments = path.split('/');
+  const candidates = segments.map((_, index) => segments.slice(0, index + 1).join('/'));
+  let included = true;
+  for (const line of rules) {
+    const rule = line.trim();
+    if (!rule || rule.startsWith('#')) continue;
+    const exception = rule.startsWith('!');
+    const pattern = (exception ? rule.slice(1) : rule).replace(/\/$/u, '');
+    const expression = new RegExp(
+      `^${pattern
+        .split('**/')
+        .map((section) =>
+          section
+            .split('**')
+            .map((part) => part.split('*').map(escape).join('[^/]*'))
+            .join('.*'),
+        )
+        .join('(?:.*/)?')}$`,
+      'u',
+    );
+    if (candidates.some((candidate) => expression.test(candidate))) included = exception;
+  }
+  return included;
+}
+
+test('Edge-Function-Paket enthält alle Functionquellen ohne Tests und ist im Docker-Kontext', async () => {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const artifact = await mkdtemp(join(tmpdir(), 'flipbase-edge-package-'));
+  try {
+    execFileSync(
+      process.execPath,
+      [join(root, 'scripts/package-edge-functions.mjs'), artifact, 'a'.repeat(40)],
+      { cwd: root },
+    );
+    const rules = (await readFile(join(root, '.dockerignore'), 'utf8')).split(/\r?\n/u);
+    const manifest = (await readFile(join(artifact, 'manifest.sha256'), 'utf8')).trim().split('\n');
+    const files = manifest.map((entry) => entry.slice(66));
+    const packagedFiles = new Set(files);
+    assert.ok(packagedFiles.has('vinted-brand-search/index.ts'));
+    assert.ok(packagedFiles.has('_shared/marketplace-contracts.ts'));
+    assert.deepEqual(JSON.parse(await readFile(join(artifact, 'deployment.json'), 'utf8')), {
+      commit: 'a'.repeat(40),
+    });
+    const sources = (await readdir(join(root, 'supabase/functions'), { recursive: true }))
+      .map((file) => file.replaceAll('\\', '/'))
+      .filter((file) => /\.(?:[cm]?[jt]s)$/u.test(file) && !/(?:^|\/)\./u.test(file));
+    for (const file of sources) {
+      const isTest = /\.test\.[cm]?[jt]s$/u.test(file);
+      assert.equal(packagedFiles.has(file), !isTest, file);
+    }
+    for (const entry of manifest) {
+      const [hash, file] = [entry.slice(0, 64), entry.slice(66)];
+      assert.ok(!/^(?:main|hello)\//u.test(file), `${file} gehört der Supabase-Installation.`);
+      const contents = await readFile(join(artifact, 'functions', file));
+      assert.equal(createHash('sha256').update(contents).digest('hex'), hash, file);
+      assert.deepEqual(contents, await readFile(join(root, 'supabase/functions', file)), file);
+      assert.ok(
+        dockerContextIncludes(rules, `supabase/functions/${file}`),
+        `supabase/functions/${file} fehlt im Docker-Kontext.`,
+      );
+      if (!/\.[cm]?ts$/u.test(file) || file.endsWith('.d.ts') || file.endsWith('.d.mts')) continue;
+      for (const dependency of ts.preProcessFile(contents.toString('utf8'), true, true)
+        .importedFiles) {
+        if (!dependency.fileName.startsWith('.')) continue;
+        const target = posix.join(posix.dirname(file), dependency.fileName);
+        const candidates = [
+          target,
+          target.replace(/\.m?js$/u, '.mts'),
+          target.replace(/\.js$/u, '.ts'),
+        ];
+        assert.ok(
+          candidates.some((candidate) => packagedFiles.has(candidate)),
+          `${file} importiert ${target}, das im Edge-Function-Paket fehlt.`,
+        );
+      }
+    }
+    for (const excluded of [
+      'supabase/functions/.env',
+      'supabase/functions/vinted-brand-search/handler.test.ts',
+    ])
+      assert.ok(
+        !dockerContextIncludes(rules, excluded),
+        `${excluded} gehört nicht in den Kontext.`,
+      );
+    const image = await readFile(dockerfile, 'utf8');
+    assert.match(image, /package-edge-functions\.mjs \/app\/release-edge-functions/u);
+    assert.match(image, /release-edge-functions \/opt\/flipbase\/edge-functions/u);
+  } finally {
+    await rm(artifact, { recursive: true, force: true });
+  }
+});
+
+test(
+  'Digest-Release spiegelt Edge Functions nach den Migrationen und prüft jede Datei',
+  { skip: process.platform === 'win32' },
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'flipbase-edge-deploy-'));
+    const repositoryRoot = fileURLToPath(new URL('../', import.meta.url));
+    const bin = join(root, 'bin');
+    const supabase = join(root, 'supabase');
+    const functions = join(supabase, 'volumes', 'functions');
+    const artifact = join(root, 'edge-functions');
+    const appSource = join(root, 'app-source');
+    const log = join(root, 'calls.log');
+    const digest = `sha256:${'a'.repeat(64)}`;
+    const image = `ghcr.io/grischatdev/flipbase@${digest}`;
+    try {
+      for (const directory of [bin, appSource]) await mkdir(directory, { recursive: true });
+      for (const [file, contents] of [
+        ['main/index.ts', 'supabase main router'],
+        ['hello/index.ts', 'supabase hello'],
+        ['server-only/index.ts', 'operator function'],
+        ['vinted-brand-search/index.ts', 'stale release'],
+        ['vinted-brand-search/handler.test.ts', 'stale test'],
+      ]) {
+        await mkdir(join(functions, file, '..'), { recursive: true });
+        await writeFile(join(functions, file), contents);
+      }
+      execFileSync(
+        process.execPath,
+        [join(repositoryRoot, 'scripts/package-edge-functions.mjs'), artifact, 'a'.repeat(40)],
+        { cwd: repositoryRoot },
+      );
+      const html = '<html>edge function release</html>';
+      await writeFile(join(appSource, 'index.html'), html);
+      await writeFile(
+        join(appSource, 'pwa-assets.json'),
+        JSON.stringify({
+          version: 1,
+          buildId: 'd'.repeat(64),
+          assets: [{ url: '/index.html', sha256: createHash('sha256').update(html).digest('hex') }],
+        }),
+      );
+      await writeFile(
+        join(root, 'archive-app-build.py'),
+        await readFile(new URL('../deploy/archive-app-build.py', import.meta.url)),
+      );
+      await writeFile(join(root, 'migration-backup.sh'), '#!/bin/bash\nexit 0\n', { mode: 0o755 });
+      await writeFile(
+        join(root, 'apply-release-migrations.sh'),
+        '#!/bin/bash\necho "apply migrations" >> "$DOCKER_LOG"\n',
+        { mode: 0o755 },
+      );
+      await writeFile(
+        join(bin, 'docker'),
+        `#!/bin/bash
+case "$1" in
+ login) cat >/dev/null ;;
+ pull) ;;
+ create) echo release-fixture ;;
+ cp)
+   case "$2" in
+     */opt/flipbase/edge-functions) [[ -n "\${EDGE_PACKAGE:-}" ]] || exit 1; cp -a "$EDGE_PACKAGE" "$3" ;;
+     */archive-app-build.py) cp "$FLIPBASE_DEPLOY_DIR/archive-app-build.py" "$3" ;;
+     */usr/share/nginx/html/.) cp -R "$APP_SOURCE/." "$3" ;;
+   esac ;;
+ exec)
+   if [[ "$2" == flipbase-web ]]; then tar -C "$APP_SOURCE" -cf - .
+   else echo "probe $2" >> "$DOCKER_LOG"; fi ;;
+ compose)
+   echo "compose \${*:2} in $PWD" >> "$DOCKER_LOG"
+   if [[ "$*" == *"config --images web"* ]]; then echo "$EXPECTED_IMAGE"; fi ;;
+ inspect) echo healthy ;;
+ rm|logout|image) ;;
+ *) exit 93 ;;
+esac
+`,
+        { mode: 0o755 },
+      );
+      const environment = {
+        ...process.env,
+        PATH: `${bin}:${process.env.PATH ?? ''}`,
+        FLIPBASE_DEPLOY_DIR: root,
+        FLIPBASE_LANDING_DIR: join(root, 'absent'),
+        FLIPBASE_SUPABASE_DIRECTORY: supabase,
+        SSH_ORIGINAL_COMMAND: `release-v1 ${digest}`,
+        EXPECTED_IMAGE: image,
+        EDGE_PACKAGE: artifact,
+        APP_SOURCE: appSource,
+        DOCKER_LOG: log,
+      };
+      const recreate = `compose up -d --no-deps --force-recreate functions in ${supabase}`;
+
+      const first = await runDeploy(environment);
+      assert.equal(first.code, 0, first.stderr);
+      assert.match(first.stdout, /Edge Functions aktualisiert und erreichbar/u);
+      assert.equal(
+        await readFile(join(functions, 'vinted-brand-search/index.ts'), 'utf8'),
+        await readFile(
+          join(repositoryRoot, 'supabase/functions/vinted-brand-search/index.ts'),
+          'utf8',
+        ),
+      );
+      assert.ok(!existsSync(join(functions, 'vinted-brand-search/handler.test.ts')));
+      assert.equal(
+        await readFile(join(functions, 'main/index.ts'), 'utf8'),
+        'supabase main router',
+      );
+      assert.equal(await readFile(join(functions, 'hello/index.ts'), 'utf8'), 'supabase hello');
+      assert.equal(
+        await readFile(join(functions, 'server-only/index.ts'), 'utf8'),
+        'operator function',
+      );
+      let calls = await readFile(log, 'utf8');
+      assert.ok(calls.indexOf('apply migrations') < calls.indexOf(recreate), calls);
+      assert.ok(calls.indexOf(recreate) < calls.indexOf('probe flipbase-push-gateway'), calls);
+      assert.ok(
+        calls.indexOf('probe flipbase-push-gateway') < calls.indexOf('up -d --pull never web'),
+      );
+
+      await writeFile(log, '');
+      const unchanged = await runDeploy(environment);
+      assert.equal(unchanged.code, 0, unchanged.stderr);
+      assert.match(unchanged.stdout, /Edge Functions sind bereits aktuell/u);
+      calls = await readFile(log, 'utf8');
+      assert.doesNotMatch(calls, /force-recreate/u);
+      assert.match(calls, /up -d --pull never web/u);
+
+      await writeFile(log, '');
+      const historical = await runDeploy({ ...environment, EDGE_PACKAGE: '' });
+      assert.equal(historical.code, 0, historical.stderr);
+      assert.match(historical.stdout, /Release ohne Edge-Function-Paket/u);
+      assert.doesNotMatch(await readFile(log, 'utf8'), /force-recreate/u);
+
+      const brandSearch = join(artifact, 'functions/vinted-brand-search/index.ts');
+      const original = await readFile(brandSearch);
+      await writeFile(brandSearch, 'tampered');
+      await writeFile(log, '');
+      const tampered = await runDeploy(environment);
+      assert.notEqual(tampered.code, 0);
+      assert.match(tampered.stderr, /Edge-Function-Paket ist beschaedigt/u);
+      assert.doesNotMatch(await readFile(log, 'utf8'), /up -d/u);
+      await writeFile(brandSearch, original);
+
+      await mkdir(join(artifact, 'functions/vinted-brand-search/extra'));
+      await writeFile(join(artifact, 'functions/vinted-brand-search/extra/unlisted.ts'), 'x');
+      const unlisted = await runDeploy(environment);
+      assert.notEqual(unlisted.code, 0);
+      assert.match(unlisted.stderr, /ungepruefte Dateien/u);
+      await rm(join(artifact, 'functions/vinted-brand-search/extra'), { recursive: true });
+
+      const reserved = join(root, 'reserved-package');
+      await mkdir(join(reserved, 'functions/main'), { recursive: true });
+      await writeFile(join(reserved, 'functions/main/index.ts'), 'replacement router');
+      await writeFile(
+        join(reserved, 'manifest.sha256'),
+        `${createHash('sha256').update('replacement router').digest('hex')}  main/index.ts\n`,
+      );
+      const replacedRouter = await runDeploy({ ...environment, EDGE_PACKAGE: reserved });
+      assert.notEqual(replacedRouter.code, 0);
+      assert.match(replacedRouter.stderr, /Ungueltiger Functionordner/u);
+      assert.equal(
+        await readFile(join(functions, 'main/index.ts'), 'utf8'),
+        'supabase main router',
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);

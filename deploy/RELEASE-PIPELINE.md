@@ -198,6 +198,17 @@ statische Dateien ausliefern. Vor Freigabe einen alten Dateipfad aus einem zweit
 offenen Fenster und den tatsächlichen Container-Mount prüfen. Die hier ergänzte
 Servervorbereitung ist nicht allein durch einen grünen Anwendungstest erledigt.
 
+### Edge Functions des Supabase-Funktionsdienstes
+
+Vor dem ersten Release mit Edge-Function-Abgleich das geprüfte `deploy/deploy.sh`
+wie beim obigen Bootstrap mit Betreiberzugang nach `/opt/flipbase/deploy.sh`
+übernehmen (`root:root`, `0700`, vorherige Fassung sichern). `rsync` und
+`sha256sum` gehören bereits zu den Bootstrapvoraussetzungen. Danach spiegelt jeder
+Digest-Release `/opt/flipbase/edge-functions/` aus dem Abbild nach
+`/opt/supabase/volumes/functions/`, prüft jede Datei per SHA-256 und erzeugt den
+Funktionsdienst nur bei einer Änderung neu. Einzelheiten stehen in
+`deploy/README.md` unter „Die Edge Functions rollt der Digest-Release mit aus“.
+
 ### Eigener Browser für den zentralen Vinted-Bot
 
 Vor dem ersten Browserrelease das geprüfte `deploy/deploy.sh` wie beim obigen
