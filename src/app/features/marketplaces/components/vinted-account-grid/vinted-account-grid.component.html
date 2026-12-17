@@ -569,7 +569,11 @@
                 account.status === 'paused' ||
                 account.status === 'blocked'
               "
-              [title]="account.accountBanned ? 'Gesperrte Konten behalten ihren Cloud-Platz' : null"
+              [title]="
+                account.accountBanned
+                  ? 'Gesperrte Konten behalten ihren Cloud-Platz'
+                  : 'Auf lokale Verbindung umstellen'
+              "
               (clicked)="openLocalSwitch(account)"
               >Auf lokale Verbindung umstellen</app-button
             >
