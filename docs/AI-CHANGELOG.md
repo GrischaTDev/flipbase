@@ -4,6 +4,16 @@
 
 Ausgewertet wurden alle roten CI-Läufe vom 25.11. bis 17.12.2026 (rund 80 Läufe, 169 fehlgeschlagene Schritte). Die häufigsten Ursachen waren bestehende Browserfälle, die geänderte Texte, Fokus- oder Layoutzustände noch erwarteten. Dazu kamen vergessene Einträge in `.dockerignore` und im Pushpaket, eine nicht registrierte Schemadatei, Rechteänderungen ohne angepasste pgTAP-Tests, ungültige Migrationen und eine strenge Typprüfung im Worker-Bau. Die neue `docs/development/pr-checklist.md` ordnet jeder Art von Änderung die nötigen Nachträge, eine gezielte lokale Prüfung und die Serverschritte zu, die kein Merge erledigt. `AGENTS.md` verweist im Vorabcheck darauf. Reine Dokumentationsänderung; geprüft wurden Format und Lint.
 
+## 2026-12-17 - Juna - Edge Functions mit dem Digest-Release ausrollen
+
+Ein Mitarbeiter bekam bei der Vinted-Markensuche „Vinted-Marken konnten nicht geladen werden“. Das Gateway zeigte für `vinted-brand-search` HTTP 403. Auf dem Server lag die Fassung vom 14.12., die noch Kontoverwaltung statt Vinted-Teamrecht prüfte. Ein Prüfsummenvergleich zeigte weitere veraltete Funktionen (`ai-connection`, `ebay-account`, `team-invite`, `webhook-dispatch`, zwei `_shared`-Dateien). Ursache: Migrationen liefen automatisch, die Edge Functions wurden von Hand übertragen.
+
+Das Release-Abbild enthält jetzt alle Functionquellen ohne Tests samt Prüfsummenliste. `deploy.sh` spiegelt sie nach den Migrationen ordnerweise und lässt `main`, `hello` und unbekannte Serverordner unberührt. Danach prüft es jede Datei per SHA-256 und erzeugt den Funktionsdienst nur bei einer Änderung neu. Abweichungen, ungeprüfte Dateien oder ein Paket mit `main` stoppen den Lauf vor dem Webstart. Ältere Rückfallabbilder ohne Paket lassen die Serverfunktionen unverändert.
+
+Geprüft: Paket- und Docker-Kontexttest unter Windows. Der Deploy-Ablauf lief in WSL mit echtem `rsync` und nachgebildetem Docker in 13 Fällen durch; der gleichwertige Linux-Knotentest läuft in CI. Lesend auf dem Server bestätigt: Compose-Hash des Funktionsdienstes stimmt mit der `.env`-Auswahl überein, das Pushgateway erreicht den Dienst. Für die Wirkung muss `/opt/flipbase/deploy.sh` einmalig mit Betreiberzugang installiert werden.
+
+Nachgetragen: Die Schemadatei `751_team_photo_tryon_templates.sql` aus dem Mittags-PR fehlte in `schema_paths` von `supabase/config.toml`; der Workflowvertrag zur Schemaregistrierung schlug deshalb fehl.
+
 ## 2026-12-17 - Juna - Messpunkt für nicht erkannte Vinted-Kontosperren
 
 Zwei Cloud-Konten waren bei Vinted gesperrt, wurden aber nicht als gesperrt markiert: ZAVO Vintage dauerhaft, sina_marie23 für fünf Tage. Lesende Prüfungen auf dem Produktionsserver zeigten zwei verschiedene Ursachen. Bei ZAVO lehnt Vinted schon die Profilabfrage `/api/v2/users/current` mit HTTP 403 ab. Der Worker wertete das als reines `forbidden`, ohne die Antwort zu lesen, und der Abrufplan pausierte. Bei sina_marie23 läuft die Profilabfrage normal durch, meldet aber offenbar kein `is_account_banned: true`. Bisher war noch nie ein `account_ban_until` gefüllt.

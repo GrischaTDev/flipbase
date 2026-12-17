@@ -28,6 +28,9 @@ PUSH_COMPOSE_FILE="$PUSH_RUNTIME_DIRECTORY/docker-compose.push.yml"
 PUSH_FUNCTIONS_COMPOSE_FILE="$PUSH_RUNTIME_DIRECTORY/docker-compose.push-functions.yml"
 PUSH_IMAGE_REPOSITORY="${FLIPBASE_PUSH_IMAGE_REPOSITORY:-ghcr.io/grischatdev/flipbase-push}"
 SUPABASE_DIRECTORY="${FLIPBASE_SUPABASE_DIRECTORY:-/opt/supabase}"
+EDGE_FUNCTIONS_DIRECTORY="${FLIPBASE_EDGE_FUNCTIONS_DIRECTORY:-$SUPABASE_DIRECTORY/volumes/functions}"
+EDGE_FUNCTIONS_SERVICE="${FLIPBASE_EDGE_FUNCTIONS_SERVICE:-functions}"
+EDGE_FUNCTIONS_PROBE_CONTAINER="${FLIPBASE_EDGE_FUNCTIONS_PROBE_CONTAINER:-flipbase-push-gateway}"
 
 BEFEHL="${SSH_ORIGINAL_COMMAND:-latest}"
 
@@ -308,6 +311,75 @@ activate_push_runtime() {
   docker exec flipbase-push-gateway node -e "$runtime_check"
 }
 
+# Edge Functions des Supabase-Funktionsdienstes aus demselben Release spiegeln.
+#
+# Bis 17.12.2026 wurden sie von Hand uebertragen und blieben dabei drei Tage
+# hinter den Migrationen zurueck: Die Markensuche pruefte noch das alte Recht
+# und wies Mitarbeiter ab. Jeder Ordner aus dem Paket wird einzeln gespiegelt.
+# main, hello und Ordner, die das Release nicht kennt, bleiben unberuehrt.
+# Danach muss jede ausgelieferte Datei die SHA-256 des Releases tragen; nur bei
+# einer tatsaechlichen Aenderung wird der Funktionsdienst neu erzeugt.
+activate_edge_functions() {
+  local artifact_container="$1"
+  local package="$temporary/edge-functions"
+  local manifest="$package/manifest.sha256"
+  if ! docker cp "$artifact_container":/opt/flipbase/edge-functions "$package" 2>/dev/null \
+    || [[ ! -f "$manifest" ]]; then
+    # Historische Rueckfallabbilder enthalten noch kein Functionpaket.
+    echo 'Release ohne Edge-Function-Paket; Serverfunktionen bleiben unveraendert.'
+    return 0
+  fi
+  (cd "$package/functions" && sha256sum --check --strict --quiet "$manifest") || {
+    echo 'Edge-Function-Paket ist beschaedigt.' >&2; return 1;
+  }
+  local listed packaged
+  listed="$(wc -l < "$manifest")"
+  packaged="$(find "$package/functions" -type f | wc -l)"
+  [[ "$listed" -gt 0 && "$listed" -eq "$packaged" ]] || {
+    echo 'Edge-Function-Paket enthaelt ungepruefte Dateien.' >&2; return 1;
+  }
+  [[ -d "$EDGE_FUNCTIONS_DIRECTORY" && ! -L "$EDGE_FUNCTIONS_DIRECTORY" ]] || {
+    echo "Functionverzeichnis fehlt: $EDGE_FUNCTIONS_DIRECTORY" >&2; return 1;
+  }
+  local name changes=""
+  while IFS= read -r name; do
+    [[ "$name" =~ ^[A-Za-z0-9_-]+$ && "$name" != main && "$name" != hello ]] || {
+      echo 'Ungueltiger Functionordner im Release.' >&2; return 1;
+    }
+    [[ ! -L "$EDGE_FUNCTIONS_DIRECTORY/$name" ]] || {
+      echo "Functionordner ist ein Verweis: $name" >&2; return 1;
+    }
+    changes+="$(rsync -rlpc --delete --chmod=D755,F644 --itemize-changes \
+      "$package/functions/$name/" "$EDGE_FUNCTIONS_DIRECTORY/$name/")"
+  done < <(cut -c67- "$manifest" | cut -d/ -f1 | sort -u)
+  (cd "$EDGE_FUNCTIONS_DIRECTORY" && sha256sum --check --strict --quiet "$manifest") || {
+    echo 'Ausgelieferte Edge Functions weichen vom Release ab.' >&2; return 1;
+  }
+  if [[ -z "$changes" ]]; then
+    echo 'Edge Functions sind bereits aktuell.'
+    return 0
+  fi
+  # Compose liest COMPOSE_FILE aus der Supabase-.env und erzeugt den Dienst mit
+  # derselben Konfiguration neu; Auth und andere Dienste bleiben unberuehrt.
+  (cd "$SUPABASE_DIRECTORY" && docker compose config --quiet)
+  (cd "$SUPABASE_DIRECTORY" && docker compose up -d --no-deps --force-recreate "$EDGE_FUNCTIONS_SERVICE")
+  if ! docker inspect "$EDGE_FUNCTIONS_PROBE_CONTAINER" >/dev/null 2>&1; then
+    echo 'Edge Functions aktualisiert; ohne Pushgateway keine Erreichbarkeitspruefung.'
+    return 0
+  fi
+  # Jede HTTP-Antwort zeigt, dass der neu erzeugte Funktionsdienst wieder annimmt.
+  local probe="fetch('http://$EDGE_FUNCTIONS_SERVICE:9000/vinted-brand-search',{method:'OPTIONS'}).then(r=>{if(r.status>=500)process.exit(1)}).catch(()=>process.exit(1))"
+  for _ in $(seq 1 30); do
+    if docker exec "$EDGE_FUNCTIONS_PROBE_CONTAINER" node -e "$probe" >/dev/null 2>&1; then
+      echo 'Edge Functions aktualisiert und erreichbar.'
+      return 0
+    fi
+    sleep 2
+  done
+  echo 'Edge Functions antworten nach dem Neustart nicht.' >&2
+  return 1
+}
+
 if [[ -n "$release_image" ]]; then
   configured_image="$(FLIPBASE_IMAGE="$release_image" docker compose config --images web)"
   [[ "$configured_image" = "$release_image" ]] || {
@@ -319,6 +391,7 @@ if [[ -n "$release_image" ]]; then
   mkdir "$temporary/migrations"
   docker cp "$release_container":/opt/flipbase/migrations/. "$temporary/migrations/"
   "$VERZEICHNIS/apply-release-migrations.sh" "$temporary/migrations"
+  activate_edge_functions "$release_container"
   if [[ -n "$PUSH_REFERENCE" ]]; then activate_push_runtime "$release_container"; fi
   if [[ -n "$SNIPER_REFERENCE" ]]; then prepare_sniper_browser_runtime "$release_container"; fi
   # Auch der Start verwendet den Digest. Eine inzwischen verschobene Markierung
