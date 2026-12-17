@@ -37,6 +37,7 @@ import { tablePageRows } from '../../../../shared/components/table-pager/table-p
 import type { BadgeTone } from '../../../../shared/components/badge/badge.component';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedFavoriteMessageApiService } from '../../services/vinted-favorite-message-api.service';
+import { VintedLocalExtensionBridge } from '../../services/vinted-local-extension-bridge';
 import {
   favoriteMessageStateLabels,
   favoriteOfferStateLabels,
@@ -184,6 +185,7 @@ export class VintedFavoriteMessagesComponent {
   private readonly toast = inject(ToastService);
   private readonly errorToast = signal<number | null>(null);
   private readonly workspace = inject(WorkspaceService);
+  private readonly extension = inject(VintedLocalExtensionBridge, { optional: true });
   readonly settings = signal<FavoriteMessageSettings | null>(null);
   readonly loading = signal(false);
   readonly busy = signal(false);
@@ -218,6 +220,13 @@ export class VintedFavoriteMessagesComponent {
   );
   readonly hasLocalConnectedAccount = computed(() =>
     this.connectedAccounts().some((account) => account.executionMode === 'local'),
+  );
+  // Nur eine installierte Erweiterung ohne Versand über die Kontoverbindung braucht ein Update.
+  readonly localExtensionUpdateRequired = computed(
+    () =>
+      this.hasLocalConnectedAccount() &&
+      !!this.extension?.installed() &&
+      !this.extension.connectionMessageSendAvailable(),
   );
   readonly formId = 'vinted-favorite-settings';
   readonly offerTypeOptions = [
@@ -333,6 +342,10 @@ export class VintedFavoriteMessagesComponent {
         this.applyConfig(null, false);
         if (context) void this.reload();
       });
+    });
+    effect(() => {
+      // Den Erweiterungsstand nur abfragen, wenn ein lokales Konto ihn tatsächlich nutzt.
+      if (this.hasLocalConnectedAccount()) untracked(() => this.extension?.checkInstallation());
     });
     const timer = setInterval(() => {
       if (document.visibilityState !== 'hidden' && !this.busy()) void this.reload(true);

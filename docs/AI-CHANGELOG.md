@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-17 - Juna - Erweiterungshinweis bei Favoritennachrichten nur bei veralteter Version
+
+Unter „Verbundene Konten“ stand der Hinweis auf Erweiterung 1.14.14 bei jedem lokalen Konto, auch mit aktueller Erweiterung. Die Seite prüft jetzt bei lokalen Konten den Erweiterungsstand und fordert nur dann zum Update auf, wenn eine installierte Erweiterung den Versand über die Kontoverbindung noch nicht unterstützt. Wie beim Nachrichtenbereich bleibt der Hinweis ohne erkannte Erweiterung aus. Ein Komponententest deckt veraltete, aktuelle und fehlende Erweiterung ab.
+
 ## 2026-12-16 - Juna - Vinted-Nachrichten an die Kontoverbindung binden
 
 Die getrennte Versandoption verschwindet aus den Kontoeinstellungen. Der manuelle Chat verwendet die verifizierte Cloud- oder lokale Kontoverbindung. Unter Favoritennachrichten schließen Nutzer bei Bedarf einzelne Konten aus; verbundene und neu hinzugefügte Konten sind standardmäßig dabei. Beim Ausschalten stoppt Flipbase wartende automatische Nachrichten und Angebote dieses Kontos, ohne manuelle oder schon gestartete Versuche erneut auszuführen.

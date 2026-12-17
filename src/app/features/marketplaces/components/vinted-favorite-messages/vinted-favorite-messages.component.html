@@ -312,9 +312,10 @@
             @if (form.controls.enabled.value && connectedAccounts().length) {
               <section class="space-y-1 py-2" aria-label="Verbundene Konten">
                 <h3 class="text-body font-medium">Verbundene Konten</h3>
-                @if (hasLocalConnectedAccount()) {
-                  <p class="text-xs text-fb-text-secondary">
-                    Bei einer lokalen Verbindung nutze die Flipbase-Erweiterung ab Version 1.14.14.
+                @if (localExtensionUpdateRequired()) {
+                  <p role="status" class="text-xs text-fb-text-secondary">
+                    Aktualisiere die Flipbase-Erweiterung auf Version 1.14.14 oder neuer, damit
+                    lokale Konten Favoritennachrichten senden.
                   </p>
                 }
 
