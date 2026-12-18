@@ -2403,6 +2403,7 @@ test('ergänzt ein neues Vinted-Inserat aus Originalfotos nach KI-Vorschau @mark
           category: 'Jacken',
           brand: 'Jako',
           size: 'M',
+          condition: 'Gut',
           color: 'Blau',
           material: 'Baumwolle',
         },
@@ -2445,6 +2446,7 @@ test('ergänzt ein neues Vinted-Inserat aus Originalfotos nach KI-Vorschau @mark
     categoryId: 2,
     brandId: 254956,
     sizeLabel: 'M',
+    conditionLabel: 'Gut',
     colorLabels: ['Blau'],
     materialLabels: ['Baumwolle'],
   });

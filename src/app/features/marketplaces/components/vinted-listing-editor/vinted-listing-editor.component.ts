@@ -261,6 +261,7 @@ export class VintedListingEditorComponent {
     if (patch.brand && !controls.brand.value && this.fields.brandAvailable())
       this.fields.selectInlineBrand({ brandId: patch.brand.id, brandLabel: patch.brand.name });
     if (patch.size && !controls.size.value) controls.size.setValue(patch.size);
+    if (patch.condition && !controls.condition.value) controls.condition.setValue(patch.condition);
     if (patch.color && !controls.colors.value) controls.colors.setValue(patch.color);
     if (patch.material && !controls.materials.value) controls.materials.setValue(patch.material);
   }

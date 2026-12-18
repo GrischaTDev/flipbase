@@ -1,13 +1,30 @@
 import { listingPayment, listingShipping } from '../_shared/ai-system-prompts.ts';
+import {
+  certainValue,
+  contradictsColor,
+  hasSizeComparison,
+  naturalListingText,
+} from './listing-text-rules.ts';
 
 const attributeFields = ['category', 'brand', 'size', 'color', 'material'] as const;
+// Kurzfassung des Titels für Käufer aus anderen Ländern; die Größe ergänzt Flipbase.
+const translations = [
+  ['titleEn', 'EN', 'size'],
+  ['titleFr', 'FR', 'taille'],
+  ['titleIt', 'IT', 'taglia'],
+  ['titleNl', 'NL', 'maat'],
+] as const;
+const translationLimit = 100;
 const textFields = [
   ...attributeFields,
   'articleType',
   'audience',
   'intro',
   'condition',
-  'sizeNote',
+  'titleEn',
+  'titleFr',
+  'titleIt',
+  'titleNl',
 ] as const;
 const minTags = 5;
 const maxTags = 10;
@@ -34,6 +51,12 @@ type Facts = Record<
   string
 >;
 export type ListingCopyMode = 'rewrite' | 'details' | 'optimize' | 'complete';
+export interface ListingCopyEvidence {
+  readonly hasPhotos: boolean;
+  readonly articleNotes: string;
+}
+
+const isOptimizing = (mode: ListingCopyMode) => mode === 'optimize' || mode === 'rewrite';
 
 const fitNote =
   /\b(?:etikett\w*|labelgr[öo]ße|ausgeschildert|ausfallend|fällt|faellt|fallen|passt\s+(?:wie|eher)|sitzt\s+(?:wie|eher)|entspricht|wie\s+(?:gr(?:öße)?\.?\s*)?[xsml]+|eher\s+(?:wie|größe|[xsml]+)|runs\s+(?:small|large)|fits\s+like|tagged\s+size)\b/iu;
@@ -50,6 +73,8 @@ const labelledCode =
 const fabricAndColorCode = /\b[a-z]{2}\d{2}[a-z][ \t]+\d{4}\b/giu;
 const labelCode =
   /(?<![\p{L}\p{N}])#?(?:\d{1,2}[a-z]{2,}\d+[a-z0-9]*|\d[nm]p[a-z]*|8n|[a-z]{2}\d{2,}[a-z]\d*)(?:[-_/][a-z0-9]+)*(?![\p{L}\p{N}])/giu;
+
+const translationLine = /^(?:EN|FR|IT|NL)\s*:\s/u;
 
 function withoutLabelCodes(text: string): string {
   const cleaned = text
@@ -93,8 +118,7 @@ function normalizeText(value: string): string {
 function titleSize(copy: Copy, facts: Facts): string {
   if (facts.size.trim()) return facts.size.trim();
   const size = copy.size.trim();
-  if (!copy.sizeNote.trim() && !fitNote.test(facts.description) && !fitNote.test(facts.title))
-    return size;
+  if (!fitNote.test(facts.description) && !fitNote.test(facts.title)) return size;
   // Ohne Inseratsfeld darf bei widersprüchlichen Größen nur die bereits im Titel gewählte Größe bleiben.
   const sourceSizes = facts.title.toLowerCase().split(/[^\p{L}\p{N}]+/u);
   return !fitNote.test(facts.title) && sourceSizes.includes(size.toLowerCase()) ? size : '';
@@ -113,15 +137,15 @@ function assembleTitle(sequence: readonly string[]): string {
 }
 
 function titleFromParts(copy: Copy, facts: Facts, mode: ListingCopyMode) {
-  const brand = facts.brand || copy.brand;
-  const fullColor = (facts.color || copy.color).trim();
+  const brand = copy.brand;
+  const fullColor = copy.color.trim();
   // Die Details behalten die vollständige Farbe. Im Titel folgt ein Farbzusatz
   // wie „Slate Blue“ erst nach dem Material bei den weiteren Suchbegriffen.
   const shade = /^([^()]+?)\s*\(([\p{L}][\p{L} -]*)\)$/u.exec(fullColor);
   const color = shade?.[1] ?? fullColor;
   // Nur das Hauptmaterial in den Titel; Mischangaben bleiben im Detailblock.
   // „Wolle“ entfällt beim „Wollpullover“, sonst stünde es doppelt im Titel.
-  const mainMaterial = (facts.material || copy.material).split(/[,/]/u)[0]?.trim() ?? '';
+  const mainMaterial = copy.material.split(/[,/]/u)[0]?.trim() ?? '';
   const materialStem = mainMaterial.toLowerCase().replace(/e$/u, '');
   const material =
     materialStem && !copy.articleType.toLowerCase().includes(materialStem) ? mainMaterial : '';
@@ -134,6 +158,7 @@ function titleFromParts(copy: Copy, facts: Facts, mode: ListingCopyMode) {
   const retained = originalWords.filter((word) => {
     const key = word.toLowerCase();
     return (
+      !contradictsColor(word, copy.color, copy.brand) &&
       key.length >= 3 &&
       /\p{L}/u.test(word) &&
       !copy.articleType.toLowerCase().includes(key) &&
@@ -152,7 +177,7 @@ function titleFromParts(copy: Copy, facts: Facts, mode: ListingCopyMode) {
     material,
   ];
   let title = assembleTitle([...parts, ...keywords]);
-  const isOptimize = mode === 'optimize' || mode === 'rewrite';
+  const isOptimize = isOptimizing(mode);
   if (isOptimize && keywords.length > 1 && normalizeText(title) === normalizeText(facts.title)) {
     // Beim Relist nur die Suchbegriffe am Ende variieren.
     title = assembleTitle([...parts, ...keywords.slice(1), keywords[0]]);
@@ -203,8 +228,10 @@ function listingHashtags(copy: Copy, facts: Facts, mode: ListingCopyMode) {
     const key = tag.toLowerCase();
     if (!unique.has(key)) unique.set(key, tag);
   };
-  const sourceTags = extractSourceHashtags(facts.description);
-  const isOptimize = mode === 'optimize' || mode === 'rewrite';
+  const sourceTags = extractSourceHashtags(facts.description).filter(
+    (tag) => !contradictsColor(tag, copy.color, copy.brand),
+  );
+  const isOptimize = isOptimizing(mode);
 
   if (isOptimize && sourceTags.length) {
     // Vorhandene relevante Verkäufer-Hashtags im Optimierungsmodus vollständig bewahren.
@@ -217,10 +244,10 @@ function listingHashtags(copy: Copy, facts: Facts, mode: ListingCopyMode) {
 
   // Nach dem Entfernen doppelter Schreibweisen mit belegten Suchbegriffen auffüllen.
   for (const qualifier of [
-    facts.brand || copy.brand,
-    facts.material || copy.material,
+    copy.brand,
+    copy.material,
     copy.audience,
-    facts.color || copy.color,
+    copy.color,
     ...copy.keywords,
   ]) {
     if (unique.size >= minTags) break;
@@ -282,24 +309,44 @@ function extractUserDetailLines(description: string, optimize: boolean) {
   return { core, extra, terms };
 }
 
+/**
+ * Die Artikelangaben gelten vor alten Zeilen der Beschreibung. Eine alte Zeile bleibt nur,
+ * wenn sie dieselbe Angabe genauer macht (Materialanteile, Mängel hinter dem Zustand).
+ */
+function detailValue(label: string, value: string, saved: string): string {
+  if (!value) return hasSizeComparison(saved) ? '' : certainValue(saved);
+  const savedText = normalizeText(saved);
+  if (label === 'Material' && /\d\s*%/u.test(saved)) {
+    const materials = value.split(',').map(normalizeText);
+    if (materials.every((material) => savedText.includes(material))) return saved;
+  }
+  if (label === 'Zustand' && savedText.startsWith(normalizeText(value))) {
+    const addition = savedText.slice(normalizeText(value).length);
+    if (/^\s*[,;.(–-]/u.test(addition)) return saved;
+  }
+  return value;
+}
+
 function descriptionDetails(copy: Copy, facts: Facts, mode: ListingCopyMode) {
-  const optimize = mode === 'optimize' || mode === 'rewrite';
-  const { core: original, extra, terms } = extractUserDetailLines(facts.description, optimize);
+  const optimize = isOptimizing(mode);
+  const {
+    core: original,
+    extra: savedLines,
+    terms,
+  } = extractUserDetailLines(facts.description, optimize);
+  // Auch alte Symbolzeilen können Etikettvergleiche oder KI-Kommentare enthalten.
+  const extra = savedLines.filter((line) => naturalListingText(line, facts.description, false));
   const fields = [
-    ['📏', 'Größe', facts.size || copy.size],
-    ['🎨', 'Farbe', facts.color || copy.color],
-    ['🧵', 'Material', facts.material || copy.material],
-    ['✨', 'Zustand', facts.condition || copy.condition],
+    ['📏', 'Größe', copy.size],
+    ['🎨', 'Farbe', copy.color],
+    ['🧵', 'Material', copy.material],
+    ['✨', 'Zustand', copy.condition],
   ];
   const lines: string[] = [];
-  for (const [icon, label, fallback] of fields) {
+  for (const [icon, label, value] of fields) {
     const saved = original.get(label.toLowerCase());
-    let value = saved?.value || fallback.trim();
-    const note = copy.sizeNote.trim();
-    if (label === 'Größe' && note && !value.toLowerCase().includes(note.toLowerCase())) {
-      value = [value, note].filter(Boolean).join(' · ');
-    }
-    if (value) lines.push((saved?.icon || icon) + ' ' + label + ': ' + value);
+    const text = detailValue(label, value.trim(), saved?.value ?? '');
+    if (text) lines.push((saved?.icon || icon) + ' ' + label + ': ' + text);
   }
   lines.push(...extra);
   let intro = stripDuplicateDetailLines(copy.intro, extra);
@@ -333,7 +380,7 @@ function stripDuplicateDetailLines(intro: string, extraIconLines: readonly strin
     .filter((line) => {
       const trimmed = line.trim();
       if (!trimmed) return true;
-      if (coreDetailLine.test(trimmed)) return false;
+      if (coreDetailLine.test(trimmed) || translationLine.test(trimmed)) return false;
       if (extraKeys.has(normalizeText(trimmed))) return false;
       return true;
     })
@@ -342,25 +389,85 @@ function stripDuplicateDetailLines(intro: string, extraIconLines: readonly strin
     .trim();
 }
 
-export function formatListingCopy(value: unknown, source: Facts, mode: ListingCopyMode) {
-  const copy = readCopy(value);
+/** Vorgaben des Verkäufers gewinnen; ohne Foto zählt ein KI-Wert nur, wenn er im Text steht. */
+function withArticleFacts(
+  copy: Copy,
+  facts: Facts,
+  mode: ListingCopyMode,
+  evidence: ListingCopyEvidence,
+): Copy {
+  const source = normalizeText([facts.title, facts.description, evidence.articleNotes].join(' '));
+  const result = { ...copy };
+  for (const field of [...attributeFields, 'condition'] as const) {
+    const suggested = certainValue(copy[field]);
+    const supported =
+      !isOptimizing(mode) || evidence.hasPhotos || source.includes(normalizeText(suggested));
+    result[field] = facts[field].trim() || (supported ? suggested : '');
+  }
+  if (hasSizeComparison(result.size)) result.size = '';
+  const usable = (term: string) =>
+    Boolean(certainValue(term)) &&
+    !hasSizeComparison(term) &&
+    !contradictsColor(term, result.color, result.brand);
+  return {
+    ...result,
+    articleType: certainValue(copy.articleType),
+    audience: certainValue(copy.audience),
+    keywords: copy.keywords.filter(usable),
+    hashtags: copy.hashtags.filter(usable),
+  };
+}
+
+function translatedTitles(copy: Copy): string {
+  return translations
+    .flatMap(([field, language, sizeWord]) => {
+      const title = certainValue(copy[field]);
+      if (
+        !title ||
+        title.length > translationLimit ||
+        title.includes('#') ||
+        contradictsColor(title, copy.color, copy.brand)
+      )
+        return [];
+      return [`${language}: ${title}${copy.size ? `, ${sizeWord} ${copy.size}` : ''}`];
+    })
+    .join('\n');
+}
+
+export function formatListingCopy(
+  value: unknown,
+  source: Facts,
+  mode: ListingCopyMode,
+  evidence: ListingCopyEvidence,
+) {
   const facts = {
     ...source,
     title: withoutLabelCodes(source.title),
     description: withoutLabelCodes(source.description),
   };
+  const copy = withArticleFacts(readCopy(value), facts, mode, evidence);
+  copy.intro = naturalListingText(
+    copy.intro,
+    [facts.title, facts.description, evidence.articleNotes].join('\n'),
+    hasSizeComparison(evidence.articleNotes),
+  );
   const details = descriptionDetails(copy, facts, mode);
-  const body = [details.intro, details.text].filter(Boolean).join('\n\n');
+  const name = [copy.brand, copy.articleType].filter(Boolean).join(' ');
+  const intro = details.intro || (name && name + (copy.color ? ' in ' + copy.color : '') + '.');
+  const join = (...parts: string[]) => parts.filter(Boolean).join('\n\n');
+  const body = join(intro, details.text);
   const tags = listingHashtags(copy, facts, mode);
   while (tags.length > minTags && body.length + 2 + tags.join(' ').length > descriptionLimit)
     tags.pop();
-  const description = [body, tags.join(' ')].filter(Boolean).join('\n\n');
+  let description = join(body, translatedTitles(copy), tags.join(' '));
+  if (description.length > descriptionLimit) description = join(body, tags.join(' '));
   if (tags.length < minTags || description.length > descriptionLimit)
     throw new Error('Der Beschreibungsaufbau ist unvollständig.');
   const includeAttributes = mode !== 'rewrite';
   return {
     title: titleFromParts(copy, facts, mode),
     description,
+    condition: includeAttributes ? copy.condition.trim() : '',
     ...Object.fromEntries(
       attributeFields.map((field) => [field, includeAttributes ? copy[field].trim() : '']),
     ),

@@ -1,5 +1,15 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-18 - Juna - KI-Inserate halten sich an die Artikelangaben und klingen natürlich
+
+Beim Relist nannte die KI andere Farben und Größen als die Artikelangaben, übernahm Sätze wie „Material konnte anhand der Bilder nicht zugeordnet werden“, schrieb „Größe L, Etikett XL“ und formulierte Werbesätze. Ursachen im Code: Alte Zeilen wie „Farbe: …“ aus der Beschreibung hatten Vorrang vor dem Artikelfeld, ein eigener Baustein hängte den Etikettvergleich an die Größe, und der Prompt verlangte verkaufsfördernde Texte samt fremdsprachiger Bezeichnungen im Fließtext. In der Produktionsdatenbank lag kein abweichender Systemprompt.
+
+Die Artikelangaben gelten jetzt überall. Alte Materialanteile und Mängel hinter dem Zustand bleiben, wenn sie dazu passen. Ohne Foto zählt ein KI-Wert nur, wenn er im vorhandenen Text steht. Ein fester Textfilter (`listing-text-rules.ts`) entfernt unabhängig vom bearbeitbaren Prompt Modellkommentare, Vermutungen, Etikettvergleiche und typische Werbesätze; Sätze mit Mängeln bleiben. Nennt der Verkäufer die Etikettgröße selbst im Artikelhinweis, darf sie im Text stehen. Unter den Details folgt der Kurztitel auf Englisch, Französisch, Italienisch und Niederländisch.
+
+Bei neuen Inseraten blieb die Kategorie oft leer, weil „Jacken“ bei Damen und Herren vorkommt. Damit fehlten auch Größe, Farbe und Material. Die App gibt der KI nun die auswählbaren Modekategorien mit. Neu sind ein Vorschlag für den Zustand, bis zu zwei Farben und drei Materialien sowie die Zuordnung von „M“ zu Vinteds „M / 38 / 10“.
+
+Geprüft: Servertests mit den gemeldeten Beispielsätzen, Komponententest für die Feldübernahme. Ein Lauf mit dem echten KI-Modell steht noch aus.
+
 ## 2026-12-18 - Juna - Chatbilder werden bestätigt, mehrere auf einmal, Relist hängt nicht mehr in der Prüfung
 
 Drei Bilder vom 17.12. standen im Chat als „Versandstatus unklar“ und unter Aktionen als „Nachricht nicht bestätigt“, obwohl sie auf Vinted angekommen waren. Lesend auf dem Server gemessen: Alle vier bisher über die Cloud gesendeten Bilder endeten mit `reply_unconfirmed`, während die drei Nachrichten vom 17.12. mit Vinted-Nummer und Bild längst im eingelesenen Verlauf standen. Der Versand verlangte den Nachweis allein aus Vinteds direkter Antwort und las bei Bildern, anders als bei Text, nicht im Gespräch nach. Außerdem zeigte ein Relist vom 17.12. dauerhaft „Vinted prüft Dein Inserat“: Die Karte war nach dem Abgleich aktiv, der bestätigte Auftrag behielt aber für immer `provider_state = processing`.

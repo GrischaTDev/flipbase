@@ -36,7 +36,10 @@ const golfCopy = {
   brand: 'Nike',
   color: 'Beige',
   size: 'XL',
-  sizeNote: 'Etikett XL, fällt wie S aus',
+  titleEn: '',
+  titleFr: '',
+  titleIt: '',
+  titleNl: '',
   material: 'Wolle',
   condition: 'Gut',
   category: 'Pullover',
@@ -76,7 +79,7 @@ function providerResult(copy: typeof golfCopy) {
 }
 
 Deno.test(
-  'Relist setzt die Inseratsgröße in den Titel und die Passform mit Details vor die Hashtags',
+  'Relist setzt die Inseratsgröße in Titel und Details und lässt den Etikettvergleich weg',
   () => {
     const input = readSuggestionInput({ action: 'rewrite', facts: golfFacts, photos: [] });
     const suggestion = parseSuggestionResult(providerResult(golfCopy), input);
@@ -85,7 +88,7 @@ Deno.test(
     assertEquals(intro, golfCopy.intro);
     assertEquals(
       details,
-      '📏 Größe: S · Etikett XL, fällt wie S aus\n🎨 Farbe: Beige\n🧵 Material: Wolle\n✨ Zustand: Gut\n📦 Versand innerhalb eines Tages\n💳 Zahlung per Überweisung oder PayPal',
+      '📏 Größe: S\n🎨 Farbe: Beige\n🧵 Material: Wolle\n✨ Zustand: Gut\n📦 Versand innerhalb eines Tages\n💳 Zahlung per Überweisung oder PayPal',
     );
     const tags = footer.split(' ');
     assertEquals(tags.length, 10);
@@ -104,23 +107,20 @@ Deno.test(
   },
 );
 
-Deno.test(
-  'Ohne bestätigte Inseratsgröße bleibt der Größenvergleich ausschließlich im Beschreibungstext',
-  () => {
-    const input = readSuggestionInput({
-      action: 'rewrite',
-      facts: { ...golfFacts, size: '', title: 'Pullover XL fällt wie S aus' },
-      photos: [],
-    });
-    assertEquals(
-      parseSuggestionResult(providerResult(golfCopy), input).title,
-      'Nike Wollpullover Herren Beige Golf Vintage',
-    );
-  },
-);
+Deno.test('Ohne bestätigte Inseratsgröße steht bei widersprüchlichen Größen keine im Titel', () => {
+  const input = readSuggestionInput({
+    action: 'rewrite',
+    facts: { ...golfFacts, size: '', title: 'Pullover XL fällt wie S aus' },
+    photos: [],
+  });
+  assertEquals(
+    parseSuggestionResult(providerResult(golfCopy), input).title,
+    'Nike Wollpullover Herren Beige Golf Vintage',
+  );
+});
 
 Deno.test(
-  'Vorhandener Emoji-Block behält genaue Materialangaben, Gebrauchsspuren und den Etiketthinweis',
+  'Vorhandene Detailzeilen behalten Materialanteile und Mängel, Größe und Farbe folgen den Artikelangaben',
   () => {
     const details =
       '📐 Größe: S (Etikett XL, fällt kleiner aus)\n🌈 Farbe: Beige/Camel\n🧶 Material: 70 % Wolle, 30 % Baumwolle\n💫 Zustand: Gut, kleine Reparatur am Ärmel';
@@ -129,10 +129,10 @@ Deno.test(
       facts: { ...golfFacts, description: details },
       photos: [],
     });
-    const suggestion = parseSuggestionResult(providerResult({ ...golfCopy, sizeNote: '' }), input);
+    const suggestion = parseSuggestionResult(providerResult(golfCopy), input);
     assertEquals(
       suggestion.description.split('\n\n')[1],
-      details + '\n📦 Versand innerhalb eines Tages\n💳 Zahlung per Überweisung oder PayPal',
+      '📐 Größe: S\n🌈 Farbe: Beige\n🧶 Material: 70 % Wolle, 30 % Baumwolle\n💫 Zustand: Gut, kleine Reparatur am Ärmel\n📦 Versand innerhalb eines Tages\n💳 Zahlung per Überweisung oder PayPal',
     );
   },
 );
@@ -150,7 +150,6 @@ Deno.test(
       articleType: 'Sneaker',
       audience: '',
       size: '44',
-      sizeNote: '',
       material: '',
       condition: '',
       category: 'Sneaker',
@@ -202,7 +201,6 @@ Deno.test('Das belegte Hauptmaterial steht direkt hinter der Farbe im Titel', ()
     brand: 'Ralph Lauren',
     color: 'Navy',
     size: 'M',
-    sizeNote: '',
     material: '',
     keywords: ['Cable Knit', 'Old Money'],
     hashtags: ['RalphLauren', 'Cardigan', 'CableKnit', 'OldMoney', 'Strickjacke'],
@@ -266,7 +264,6 @@ Deno.test('Optimierung trennt EA7 und internationale Suchbegriffe von Etikettcod
     color: 'Blau',
     material: 'Baumwolle',
     size: 'M',
-    sizeNote: '',
     intro:
       'EA7 Trainingsanzug (8NPV51 PJ05Z 1554) mit Reißverschluss. Produktionskennzeichnung 8er 2000. Kleiner Fleck am Saum.',
     keywords: ['8MPV', '8N', '8NPV51-PJ05Z-1554', 'Slate Blue', 'Full Zip Tracksuit'],
@@ -301,13 +298,12 @@ Deno.test(
   () => {
     const input = readSuggestionInput({
       action: 'optimize',
-      facts: { ...facts, brand: 'EA7', size: '3XL' },
+      facts: { ...facts, brand: 'EA7', size: '3XL', color: 'Beige', material: 'Baumwolle' },
       photos: [],
     });
     const copy = {
       ...golfCopy,
       articleType: 'Hoodie',
-      sizeNote: '',
       size: '3XL',
       material: 'Baumwolle',
       keywords: ['Artikelnummer: AB-12345', 'X'.repeat(100), 'Y2K'],
@@ -399,13 +395,14 @@ Deno.test(
     const result = parseSuggestionResult(
       providerResult({
         ...golfCopy,
-        intro: 'Der Pullover hat einen kleinen Fleck am Saum.',
-        sizeNote: 'Etikett XL, fällt wie S aus',
+        intro:
+          'Der Pullover hat einen kleinen Fleck am Saum. Auf dem Etikett steht Größe XL, er fällt wie S aus.',
       }),
       input,
     );
     assertMatch(result.description, /kleinen Fleck am Saum/);
-    assertMatch(result.description, /Größe: S · Etikett XL, fällt wie S aus/);
+    assertMatch(result.description, /er fällt wie S aus\./);
+    assertMatch(result.description, /📏 Größe: S\n/u);
   },
 );
 
@@ -556,3 +553,129 @@ Deno.test(
     }
   },
 );
+
+const jacketFacts = {
+  title: 'Nike Trainingsjacke Gr. L Herren Schwarz',
+  description:
+    'Schöne Jacke.\n📏 Größe: L, Etikett XL\n🎨 Farbe: Dunkelblau\n🧵 Material: nicht erkennbar\n🏷️ Etikett: XL\n#Nike #BlaueJacke',
+  category: 'Herren > Kleidung > Jacken',
+  brand: 'Nike',
+  size: 'L',
+  color: 'Schwarz',
+  material: '',
+  condition: 'Gut',
+};
+const jacketCopy = {
+  ...golfCopy,
+  articleType: 'Trainingsjacke',
+  color: 'Blau',
+  size: 'XL',
+  material: 'Polyester',
+  condition: 'Sehr gut',
+  keywords: ['Navy Blue', 'Track Jacket'],
+  hashtags: ['Nike', 'TrackJacket', 'BlueJacket', 'NikeJacke', 'Trainingsjacke', 'Swoosh'],
+  titleEn: 'Nike men’s track jacket, black',
+  titleFr: 'Veste de survêtement Nike homme, noire',
+  titleIt: 'Giacca sportiva Nike uomo, nera',
+  titleNl: 'Nike trainingsjack heren, blauw',
+};
+
+Deno.test(
+  'Relist richtet sich nach den Artikelangaben statt nach alten oder erkannten Werten',
+  () => {
+    const input = readSuggestionInput({ action: 'optimize', facts: jacketFacts, photos: [] });
+    const result = parseSuggestionResult(
+      providerResult({ ...jacketCopy, intro: 'Trainingsjacke mit Reißverschluss.' }),
+      input,
+    );
+    assertEquals(result.title, 'Nike Trainingsjacke Gr. L Herren Schwarz Track Jacket');
+    // Der niederländische Kurztitel nennt eine falsche Farbe und entfällt.
+    assertEquals(result.description.split('\n\n').slice(0, 3), [
+      'Trainingsjacke mit Reißverschluss.',
+      '📏 Größe: L\n🎨 Farbe: Schwarz\n✨ Zustand: Gut\n📦 Versand innerhalb eines Tages\n💳 Zahlung per Überweisung oder PayPal',
+      'EN: Nike men’s track jacket, black, size L\nFR: Veste de survêtement Nike homme, noire, taille L\nIT: Giacca sportiva Nike uomo, nera, taglia L',
+    ]);
+    assertEquals(/blau|blue|XL|Polyester|erkennbar/iu.test(result.description), false);
+  },
+);
+
+Deno.test('Modellkommentare, Vermutungen und Werbesätze gelangen nicht in die Beschreibung', () => {
+  const input = readSuggestionInput({ action: 'optimize', facts: jacketFacts, photos: [] });
+  for (const sentence of [
+    'Das Material konnte anhand der Bilder nicht eindeutig zugeordnet werden.',
+    'Material nicht erkennbar.',
+    'Auf den Fotos sind keine Flecken erkennbar.',
+    'Die Jacke könnte aus den 90ern sein.',
+    'Vermutlich aus Polyester.',
+    'Länge ungefähr 70 cm.',
+    'Größe L, Etikett XL.',
+    'Fällt eher wie M aus.',
+    'Kontraststreifen auf der Brust, gestickter Swoosh und klassische Metallzipper verleihen der Jacke ihren Y2K Retro Sportswear Look.',
+    'International auch als Track Jacket bekannt.',
+    'Perfekt für kühle Tage.',
+  ]) {
+    const { description } = parseSuggestionResult(
+      providerResult({ ...jacketCopy, intro: `Jacke mit Kragen. ${sentence} Zwei Taschen.` }),
+      input,
+    );
+    assertEquals(description.split('\n\n')[0], 'Jacke mit Kragen. Zwei Taschen.', sentence);
+  }
+  const onlyUnusable = parseSuggestionResult(
+    providerResult({ ...jacketCopy, intro: 'Ein echter Hingucker.' }),
+    input,
+  );
+  assertEquals(onlyUnusable.description.split('\n\n')[0], 'Nike Trainingsjacke in Schwarz.');
+});
+
+Deno.test('Mängel, Maße und normale Verkäufersätze bleiben beim Filtern erhalten', () => {
+  const input = readSuggestionInput({
+    action: 'optimize',
+    facts: { ...jacketFacts, description: 'Länge ca. 70 cm.' },
+    photos: [],
+  });
+  for (const [sentence, expected] of [
+    ['Vermutlich Kaffeefleck am Ärmel.', 'Kaffeefleck am Ärmel.'],
+    ['Kleiner Riss, auf den Fotos nicht gut erkennbar.', ''],
+    ['Die Länge beträgt ca. 70 cm.', ''],
+    ['Neu mit Etikett.', ''],
+    ['Das Etikett fehlt.', ''],
+    ['Mit Tasche und Gürtel.', ''],
+  ]) {
+    const { description } = parseSuggestionResult(
+      providerResult({ ...jacketCopy, intro: sentence }),
+      input,
+    );
+    assertEquals(description.split('\n\n')[0], expected || sentence);
+  }
+});
+
+Deno.test('Neue Inserate füllen Zustand und Kategorie aus der mitgegebenen Auswahl', () => {
+  const categoryChoices = ['Damen > Kleidung > Jacken', 'Herren > Kleidung > Jacken'];
+  const body = {
+    action: 'complete',
+    facts: { ...facts, title: '', description: '', condition: '' },
+    photos: [photo],
+    categoryChoices,
+  };
+  const input = readSuggestionInput(body);
+  assertEquals(
+    JSON.parse(listingSuggestionRequest(input).input[0].content[0].text).categoryChoices,
+    categoryChoices,
+  );
+  const result = parseSuggestionResult(
+    providerResult({
+      ...jacketCopy,
+      category: categoryChoices[1],
+      material: 'nicht erkennbar',
+      intro: 'Jacke mit Kragen.',
+    }),
+    input,
+  );
+  assertEquals(
+    [result.category, result.condition, result.size, result.color, result.material],
+    [categoryChoices[1], 'Sehr gut', 'XL', 'Blau', ''],
+  );
+  assertEquals(result.description.includes('Material'), false);
+  for (const invalid of ['Jacken', [1], Array(901).fill('Jacken'), ['x'.repeat(251)]])
+    assertThrows(() => readSuggestionInput({ ...body, categoryChoices: invalid }));
+});
