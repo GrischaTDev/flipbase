@@ -83,6 +83,34 @@
       photo.hidden_at == null
     );
   }
+  function hasVisiblePhoto(photos) {
+    return (
+      Array.isArray(photos) &&
+      photos.some(
+        (photo) =>
+          typeof photo?.url === 'string' &&
+          photo.url.startsWith('https://') &&
+          photo.is_hidden !== true &&
+          photo.hidden_at == null,
+      )
+    );
+  }
+  /** Eigene neue Bildnachricht mit dem gesendeten Text; liefert deren Vinted-Nummer. */
+  function newPhotoMessageId(message, accountId, expectedText, baseline) {
+    const data = message?.data;
+    const entity = data?.entity;
+    const id = identifier(data?.id) ?? identifier(entity?.id);
+    const sender = identifier(message?.sender_id) ?? identifier(entity?.user_id);
+    return id &&
+      !baseline.has(id) &&
+      sender === accountId &&
+      normalizeLineEndings(entity?.body ?? data?.content ?? '') === expectedText &&
+      entity?.is_hidden !== true &&
+      data?.is_message_content_hidden !== true &&
+      (hasVisiblePhoto(entity?.photos) || hasVisiblePhoto(data?.photos))
+      ? id
+      : null;
+  }
   async function send(
     adapter,
     accountId,
@@ -254,26 +282,39 @@
       const replyData = result?.data;
       const replyEntity = replyData?.entity;
       const expectedText = normalizeLineEndings(command.text ?? '');
+      const replyReadToken = nonEmptyToken(result?.read_after_write_token);
+      const retryDelays = [500, 1200, 2500];
       if (bytes) {
-        const id = identifier(replyData?.id) ?? identifier(replyEntity?.id);
-        const bodyText = normalizeLineEndings(replyEntity?.body ?? replyData?.content ?? '');
-        const photos = Array.isArray(replyEntity?.photos)
-          ? replyEntity.photos
-          : Array.isArray(replyData?.photos)
-            ? replyData.photos
-            : [];
+        const directId = newPhotoMessageId(result, accountId, expectedText, baseline);
         if (
           isMessagingId(replyId) &&
           result?.conversation_id === resolved.messagingId &&
           identifier(result?.sender_id) === accountId &&
-          id &&
-          !baseline.has(id) &&
-          bodyText === expectedText &&
-          replyEntity?.is_hidden !== true &&
-          replyData?.is_message_content_hidden !== true &&
-          photos.some(isValidPhoto)
+          directId
         )
-          return { outcome: 'sent', externalMessageId: id };
+          return { outcome: 'sent', externalMessageId: directId };
+        const replySender = identifier(result?.sender_id) ?? identifier(replyEntity?.user_id);
+        if (
+          (replySender && replySender !== accountId) ||
+          (result?.conversation_id != null && result.conversation_id !== resolved.messagingId)
+        )
+          return { outcome: 'outcome_unknown', errorCode: 'reply_unconfirmed' };
+        // Die direkte Antwort enthält das Bild nicht immer vollständig. Der Verlauf belegt den Versand,
+        // wenn dort seit dem Ausgangsstand genau eine eigene Bildnachricht mit diesem Text neu ist.
+        for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+          await identity();
+          const after = await readMessagingDetail(resolved.messagingId, replyReadToken);
+          if (after.coreId !== conversationId) break;
+          const added = after.messages.flatMap((message) => {
+            const id = newPhotoMessageId(message, accountId, expectedText, baseline);
+            return id ? [{ id, isReply: message.id === replyId }] : [];
+          });
+          const confirmed =
+            added.find((message) => message.isReply) ?? (added.length === 1 ? added[0] : undefined);
+          if (confirmed) return { outcome: 'sent', externalMessageId: confirmed.id };
+          if (added.length > 1 || attempt === retryDelays.length) break;
+          await wait(retryDelays[attempt]);
+        }
         return { outcome: 'outcome_unknown', errorCode: 'reply_unconfirmed' };
       }
       const replyType = result?.message_type;
@@ -292,8 +333,6 @@
         result?.conversation_id === resolved.messagingId
       )
         return { outcome: 'sent', externalMessageId: directExternalMessageId };
-      const replyReadToken = nonEmptyToken(result?.read_after_write_token);
-      const retryDelays = [500, 1200, 2500];
       let matches = [];
       for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
         await identity();

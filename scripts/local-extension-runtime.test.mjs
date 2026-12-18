@@ -1775,7 +1775,7 @@ test('Website bridge checks source and origin, preserves request correlation and
   assert.equal(replies.at(-1).origin, appOrigin);
   assert.ok(!JSON.stringify(replies).includes(secret));
   const announcement = replies.findLast(({ reply }) => reply.type === 'FLIPBASE_EXTENSION_STATUS');
-  assert.equal(announcement.reply.version, '1.14.18');
+  assert.equal(announcement.reply.version, '1.14.19');
   assert.equal(announcement.reply.localAccount.boundUsername, 'maike');
   assert.equal(announcement.reply.localAccount.boundConnectionId, connectionId);
 });
@@ -1998,7 +1998,7 @@ test('Manifest narrows application and provider access and keeps Kleinanzeigen a
     script.matches.includes('https://www.vinted.de/*'),
   );
   assert.equal(vintedContent.js.at(-1), 'vinted-local-account.js');
-  assert.equal(manifest.version, '1.14.18');
+  assert.equal(manifest.version, '1.14.19');
   assert.ok(
     manifest.content_scripts.some(
       (script) =>
@@ -4915,6 +4915,83 @@ test('Local message sending falls back to messaging/main when legacy v2 conversa
     is_personal_data_sharing_check_skipped: false,
     photo_temp_uuids: [],
   });
+});
+
+test('Local photo sending is confirmed from the conversation when the direct reply lacks the proof', async () => {
+  const photo =
+    (id, uuid, sender = '123') =>
+    (messagingId) => ({
+      id: uuid,
+      conversation_id: messagingId,
+      sender_id: sender,
+      message_type: 'message',
+      data: {
+        entity_type: 'message',
+        entity: {
+          id,
+          user_id: Number(sender),
+          body: '',
+          photos: [{ url: `https://images1.vinted.net/${id}.jpeg` }],
+        },
+      },
+    });
+  const own = photo('78409007293', '01a27dca-9044-79ad-ba33-fabf96b05aa1');
+  const foreign = photo('555', '01a27dca-9044-79ad-ba33-fabf96b05aa2', '456');
+  const second = photo('78409007294', '01a27dca-9044-79ad-ba33-fabf96b05aa3');
+  for (const [conversationId, added, expected] of [
+    ['921', [own, foreign], { outcome: 'sent', externalMessageId: '78409007293' }],
+    ['922', [foreign], { outcome: 'outcome_unknown', errorCode: 'reply_unconfirmed' }],
+    ['923', [own, second], { outcome: 'outcome_unknown', errorCode: 'reply_unconfirmed' }],
+  ]) {
+    const messagingId = `01a27931-53aa-7c31-89e1-a33a69f1a${conversationId}`;
+    let replies = 0;
+    const adapter = {
+      csrf: 'local-csrf',
+      async read(path) {
+        if (path === '/api/v2/users/current') return { user: { id: 123 } };
+        if (path === `/api/v2/conversations/${conversationId}`)
+          throw Object.assign(new Error('Not found'), { httpStatus: 404 });
+        if (path === 'https://api.vinted.de/messaging/main/inbox')
+          return {
+            conversations: [
+              {
+                id: messagingId,
+                is_unread_by_current_user: false,
+                created_at: '2026-12-16T07:00:00Z',
+                opposite_users: [{ data: { id: 456, login_name: 'SinaMarie23' } }],
+              },
+            ],
+            pagination: { has_next: false, next_cursor: null },
+          };
+        assert.equal(path, `https://api.vinted.de/messaging/main/conversations/${messagingId}`);
+        return {
+          id: messagingId,
+          core_id_deprecated: conversationId,
+          allow_reply: true,
+          is_unread_by_current_user: false,
+          messages: replies ? added.map((message) => message(messagingId)) : [],
+        };
+      },
+      async write(path) {
+        if (path === '/api/v2/photos')
+          return { photo_temp_uuid: '10000000-0000-4000-8000-000000000001' };
+        replies += 1;
+        return { status: 'ok' };
+      },
+    };
+    const outcome = await messages.send(
+      adapter,
+      '123',
+      {
+        externalConversationId: conversationId,
+        text: '',
+        attachment: { name: 'test.png', mimeType: 'image/png', base64: 'iVBORw0KGgo=' },
+      },
+      async () => undefined,
+    );
+    assert.deepEqual(outcome, expected);
+    assert.equal(replies, 1);
+  }
 });
 
 test('local and cloud import read a temporary Vinted restriction with its end date', async () => {

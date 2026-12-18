@@ -695,33 +695,37 @@
                 @if (messaging.error() ?? outbox.composerError(); as error) {
                   <p role="alert" class="text-body text-fb-text-secondary">{{ error }}</p>
                 }
-                @if (outbox.attachmentPreview(); as preview) {
-                  <div class="flex items-center gap-3">
-                    <img
-                      [src]="preview"
-                      alt="Bildvorschau vor dem Senden"
-                      class="h-20 w-20 rounded-lg object-contain"
-                    />
-                    <span class="min-w-0 truncate text-xs text-fb-text-secondary">{{
-                      outbox.attachment()?.name
-                    }}</span>
-                    <app-button
-                      [icon]="outbox.removeIcon"
-                      [iconOnly]="true"
-                      ariaLabel="Nachrichtenbild entfernen"
-                      variant="destructive"
-                      (clicked)="outbox.clearAttachment()"
-                    />
-                  </div>
+                @if (outbox.attachmentPreviews().length) {
+                  <ul class="flex gap-3 overflow-x-auto" aria-label="Ausgewählte Bilder">
+                    @for (preview of outbox.attachmentPreviews(); track preview.attachment) {
+                      <li class="flex shrink-0 items-center gap-1">
+                        <img
+                          [src]="preview.url"
+                          alt="Bildvorschau vor dem Senden"
+                          [title]="preview.attachment.name"
+                          class="h-20 w-20 rounded-lg object-contain"
+                        />
+                        <app-button
+                          [icon]="outbox.removeIcon"
+                          [iconOnly]="true"
+                          [ariaLabel]="'Nachrichtenbild ' + ($index + 1) + ' entfernen'"
+                          variant="destructive"
+                          [disabled]="outbox.sendingDraft()"
+                          (clicked)="outbox.removeAttachment(preview.attachment)"
+                        />
+                      </li>
+                    }
+                  </ul>
                 }
                 <div class="flex items-end gap-2">
                   <input
                     #attachmentInput
                     type="file"
                     accept="image/png,image/jpeg"
+                    multiple
                     class="hidden"
-                    aria-label="Nachrichtenbild auswählen"
-                    (change)="outbox.selectAttachment($event)"
+                    aria-label="Nachrichtenbilder auswählen"
+                    (change)="outbox.selectAttachments($event)"
                   />
                   <app-button
                     [icon]="outbox.imageIcon"
@@ -729,10 +733,12 @@
                     size="comfortable"
                     shape="circle"
                     variant="ghost"
-                    ariaLabel="Bild hinzufügen"
-                    title="Bild hinzufügen"
+                    ariaLabel="Bilder hinzufügen"
+                    title="Bilder hinzufügen"
                     [loading]="outbox.preparingAttachment()"
-                    [disabled]="messaging.busy() || outbox.preparingAttachment()"
+                    [disabled]="
+                      messaging.busy() || outbox.sendingDraft() || outbox.preparingAttachment()
+                    "
                     (clicked)="attachmentInput.click()"
                   />
                   <app-text-field
@@ -759,11 +765,12 @@
                     shape="circle"
                     ariaLabel="Senden"
                     title="Senden"
-                    [loading]="messaging.busy()"
+                    [loading]="messaging.busy() || outbox.sendingDraft()"
                     [disabled]="
                       outbox.composer.invalid ||
                       outbox.preparingAttachment() ||
-                      (!outbox.composer.controls.text.value.trim() && !outbox.attachment()) ||
+                      (!outbox.composer.controls.text.value.trim() &&
+                        !outbox.attachments().length) ||
                       !messaging.canSend()
                     "
                   />

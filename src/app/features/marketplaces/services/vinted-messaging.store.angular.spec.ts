@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
+import { ToastService } from '../../../shared/components/toast/toast.service';
 import { ConfirmDialogService } from '../../../shared/components/confirm-dialog/confirm-dialog.service';
 import { MarketplaceAccountStore } from './marketplace-account.store';
 import { VintedLocalExtensionStore } from './vinted-local-extension.store';
@@ -318,6 +319,29 @@ describe('Vinted-Versandzustand', () => {
     finish?.([]);
     await reading;
     expect(store.messages()).toHaveLength(1);
+  });
+  it('reiht den Rest nach Chatwechsel ohne doppelte Anfrage ein und meldet einen Abbruch', async () => {
+    const error = vi.spyOn(TestBed.inject(ToastService), 'error');
+    const image = { name: 'a.png', mimeType: 'image/png' as const, base64: 'aGVsbG8=' };
+    await store.load(scope, conversationId);
+    api.enqueue.mockRejectedValueOnce(new Error('network'));
+    expect(await store.send(scope, conversationId, '', image)).toBe(false);
+    account.set({ ...scope, connectionId: 'other', executionMode: 'local', status: 'connected' });
+    TestBed.tick();
+    const remaining = [image, { ...image, name: 'b.png' }].map((attachment) => ({
+      text: '',
+      attachment,
+    }));
+    await store.sendRemaining(scope, conversationId, remaining);
+    expect(api.enqueue).toHaveBeenCalledTimes(3);
+    expect(api.enqueue.mock.calls[1][2]).toBe(api.enqueue.mock.calls[0][2]);
+    expect(api.enqueue.mock.calls[2][4]).toEqual(remaining[1].attachment);
+    expect(store.messages()).toEqual([]);
+    expect(error).not.toHaveBeenCalled();
+    api.enqueue.mockRejectedValueOnce(new Error('network'));
+    await store.sendRemaining(scope, conversationId, remaining);
+    expect(api.enqueue).toHaveBeenCalledTimes(4);
+    expect(error).toHaveBeenCalledOnce();
   });
   it('sendet nach Kontowechsel nicht über den veralteten Chat', async () => {
     await store.load(scope, conversationId);

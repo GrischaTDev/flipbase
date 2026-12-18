@@ -247,6 +247,24 @@ $$;
 revoke all on function public.marketplace_accept_imported_listing_price(uuid,uuid,text,timestamptz) from public,anon,authenticated;
 grant execute on function public.marketplace_accept_imported_listing_price(uuid,uuid,text,timestamptz) to service_role;
 
+-- Vinted meldet neue Inserate oft zuerst als "processing". Zeigt der eigene Kontostand das Inserat danach
+-- veröffentlicht (auch schon reserviert oder verkauft), ist die Prüfung beendet und der bestätigte Auftrag
+-- wechselt auf aktiv. Der ursprüngliche Anbieterbeleg und der Bestätigungszeitpunkt bleiben erhalten.
+create or replace function public.marketplace_settle_published_listing_job(p_workspace_id uuid,p_connection_id uuid,p_external_id text)
+returns void language plpgsql volatile security invoker set search_path='' as $$
+begin
+  update public.marketplace_listing_jobs job set provider_state='active'
+    from public.marketplace_account_entries entry,public.marketplace_connections account
+    where job.workspace_id=p_workspace_id and job.connection_id=p_connection_id and job.external_id=p_external_id
+      and job.state='confirmed' and job.action='publish' and job.provider_state='processing'
+      and account.workspace_id=job.workspace_id and account.id=job.connection_id and account.external_account_id=job.external_account_id
+      and entry.workspace_id=job.workspace_id and entry.connection_id=job.connection_id and entry.kind='publication' and entry.external_id=job.external_id
+      and entry.body->>'publicationState' in ('active','reserved','ended') and entry.observed_at>job.verified_at;
+end;
+$$;
+revoke all on function public.marketplace_settle_published_listing_job(uuid,uuid,text) from public,anon,authenticated;
+grant execute on function public.marketplace_settle_published_listing_job(uuid,uuid,text) to service_role;
+
 -- Erst eine akzeptierte echte Anbieterlesekopie beendet den Schutz der neuen Kennung.
 -- Bestätigt sowohl Relistings als auch normale Neuveröffentlichungen mit Erstellungsbeleg,
 -- sobald der Kontoabgleich das Inserat aktiv auf demselben Konto beobachtet.
@@ -288,6 +306,7 @@ begin
       end if;
     end if;
   end loop;
+  perform public.marketplace_settle_published_listing_job(p_workspace_id,p_connection_id,p_external_id);
 end;
 $$;
 revoke all on function public.marketplace_accept_relisting_import(uuid,uuid,text,timestamptz) from public,anon,authenticated;
