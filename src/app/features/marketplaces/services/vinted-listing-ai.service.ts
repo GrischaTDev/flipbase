@@ -16,13 +16,14 @@ export type ListingAiMode = 'complete' | 'optimize';
 type Suggestion = Record<
   'title' | 'description' | 'category' | 'brand' | 'size' | 'color' | 'material',
   string
->;
+> & { condition?: string };
 export interface ListingAiPatch {
   title?: string;
   description?: string;
   category?: VintedCategory;
   brand?: { name: string; id: number };
   size?: string;
+  condition?: string;
   color?: string;
   material?: string;
 }
@@ -65,11 +66,54 @@ function uniqueLabel<T>(
   return matches.length === 1 ? matches[0] : undefined;
 }
 
+const normalizeLabel = (label: string) => label.replaceAll(',', '').trim().toLocaleLowerCase('de');
+
+/** Ordnet KI-Werte den Vinted-Auswahlwerten zu; „M“ trifft auch „M / 38 / 10“. */
+function matchingChoice(
+  field: 'size' | 'condition',
+  labels: readonly string[],
+  target: string,
+): string | undefined {
+  const wanted = normalizeLabel(target);
+  if (!wanted) return;
+  const exact = labels.filter((label) => normalizeLabel(label) === wanted);
+  const matches =
+    exact.length || field !== 'size'
+      ? exact
+      : labels.filter((label) => label.split('/').map(normalizeLabel).includes(wanted));
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+function matchingChoices(
+  labels: readonly string[],
+  target: string,
+  limit: number,
+): string | undefined {
+  const found = target
+    .split(',')
+    .flatMap((part) => uniqueLabel(labels, (label) => label, part) ?? []);
+  return [...new Set(found)].slice(0, limit).join(', ') || undefined;
+}
+
+const fashionRoots = new Set(['Damen', 'Herren', 'Kinder', 'Designerartikel']);
+const maxCategoryChoices = 900;
+
+/** Der ganze Katalog wäre für eine Anfrage zu groß; Mode deckt fast alle Inserate ab. */
+function categoryChoices(categories: readonly VintedCategory[]): string[] {
+  const fashion = categories.filter((category) =>
+    fashionRoots.has(category.path.split(' > ', 1)[0]),
+  );
+  return (fashion.length ? fashion : categories)
+    .slice(0, maxCategoryChoices)
+    .map((category) => category.path);
+}
+
 function hasMissingAttributes(content: VintedListingContent): boolean {
   return (
     !content.categoryId ||
     !content.brandLabel.trim() ||
     !content.sizeLabel.trim() ||
+    !content.conditionLabel.trim() ||
     !content.colorLabels.length ||
     !content.materialLabels.length
   );
@@ -146,6 +190,9 @@ export class VintedListingAiService {
         workspaceId,
         facts,
         photos,
+        ...(!input.textOnly && !content.categoryId && input.categories.length
+          ? { categoryChoices: categoryChoices(input.categories) }
+          : {}),
         ...(mode === 'optimize' && articleNotes ? { articleNotes } : {}),
       },
       signal,
@@ -181,11 +228,26 @@ export class VintedListingAiService {
       const brands = await this.brands.search(suggestion.brand, workspaceId).catch(() => []);
       patch.brand = uniqueLabel(brands, (b) => b.name, suggestion.brand);
     }
-    for (const field of ['size', 'color', 'material'] as const) {
-      if (facts[field] || !suggestion[field]) continue;
-      const choices =
-        schema?.fields.find((f) => f.field === field)?.choices.filter((c) => !c.disabled) ?? [];
-      patch[field] = uniqueLabel(choices, (c) => c.label, suggestion[field])?.label;
+    const choices = (field: 'size' | 'condition' | 'color' | 'material') =>
+      schema?.fields
+        .find((f) => f.field === field)
+        ?.choices.filter((c) => !c.disabled)
+        .map((c) => c.label) ?? [];
+    for (const field of ['size', 'condition'] as const) {
+      const match = facts[field]
+        ? undefined
+        : matchingChoice(field, choices(field), suggestion[field] ?? '');
+      if (match) patch[field] = match;
+    }
+    // Vinted erlaubt zwei Farben und drei Materialien.
+    for (const [field, limit] of [
+      ['color', 2],
+      ['material', 3],
+    ] as const) {
+      const match = facts[field]
+        ? undefined
+        : matchingChoices(choices(field), suggestion[field], limit);
+      if (match) patch[field] = match;
     }
     return patch;
   }

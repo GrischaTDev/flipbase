@@ -14,7 +14,11 @@ import { ModalShellComponent } from '../../../../shared/components/modal-shell/m
 import { ModalDialogDirective } from '../../../../shared/directives/modal-dialog.directive';
 import { emptyVintedListingContent } from '../../models/vinted-listing-content';
 import { VintedCategoryFieldStore } from '../../services/vinted-category-field.store';
-import type { ListingAiInput, ListingAiPatch } from '../../services/vinted-listing-ai.service';
+import {
+  VintedListingAiService,
+  type ListingAiInput,
+  type ListingAiPatch,
+} from '../../services/vinted-listing-ai.service';
 import { VintedListingPhotoSourceService } from '../../services/vinted-listing-photo-source.service';
 import { VintedListingAiComponent } from './vinted-listing-ai.component';
 
@@ -63,7 +67,11 @@ beforeAll(async () => {
 });
 
 afterAll(() => restore?.());
-afterEach(() => TestBed.resetTestingModule());
+afterEach(() => {
+  TestBed.resetTestingModule();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -258,5 +266,83 @@ describe('VintedListingAiComponent & VintedListingAiService', () => {
         description: 'Frisch formulierter Text.\n\n📏 Größe: S\n\n#NikeGolf #Nike',
       },
     ]);
+  });
+
+  it('füllt ein neues Inserat aus Fotos bis hin zu Zustand, Größe und zwei Farben', async () => {
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn().mockResolvedValue({ width: 1, height: 1, close: vi.fn() }),
+    );
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      fillRect: vi.fn(),
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/jpeg;base64,x');
+    readPhotoMock.mockResolvedValue(new Blob());
+    const choices = (field: string, labels: string[]) => ({
+      field,
+      sizeGroupId: null,
+      choices: labels.map((label, index) => ({
+        id: index + 1,
+        label,
+        selected: false,
+        disabled: false,
+        sizeGroupId: null,
+      })),
+    });
+    loadCategoryFieldsMock.mockResolvedValue({
+      categoryId: 2,
+      fields: [
+        choices('size', ['S / 36 / 8', 'M / 38 / 10', 'L / 40 / 12']),
+        choices('condition', ['Neu, mit Etikett', 'Sehr gut', 'Gut']),
+        choices('color', ['Schwarz', 'Weiß', 'Rot']),
+        choices('material', ['Baumwolle', 'Polyester']),
+      ],
+      unknownFields: [],
+      acceptedPhotoMimeTypes: ['image/jpeg'],
+      titleMaxLength: 100,
+      descriptionMaxLength: 2000,
+    });
+    invokeMock.mockResolvedValue({
+      data: {
+        suggestion: {
+          title: 'Jacke',
+          description: 'Jacke mit Kragen.',
+          category: 'Damen > Kleidung > Jacken',
+          brand: '',
+          size: 'M',
+          condition: 'Neu mit Etikett',
+          color: 'Schwarz, Weiß',
+          material: 'Polyester, Unbekanntfaser',
+        },
+      },
+      error: null,
+    });
+    const category = (id: number, path: string) => ({ id, parentId: 1, title: 'Jacken', path });
+    const patch = await TestBed.runInInjectionContext(() => new VintedListingAiService()).suggest(
+      createInput({
+        photos: [{ originalPreviewUrl: 'blob:foto' }] as unknown as ListingAiInput['photos'],
+        categories: [
+          category(2, 'Damen > Kleidung > Jacken'),
+          category(3, 'Herren > Kleidung > Jacken'),
+          category(4, 'Sport > Jacken'),
+        ],
+      }),
+      new AbortController().signal,
+    );
+
+    expect(invokeMock.mock.calls[0][1].body.categoryChoices).toEqual([
+      'Damen > Kleidung > Jacken',
+      'Herren > Kleidung > Jacken',
+    ]);
+    expect(patch).toEqual(
+      expect.objectContaining({
+        category: expect.objectContaining({ id: 2 }),
+        size: 'M / 38 / 10',
+        condition: 'Neu, mit Etikett',
+        color: 'Schwarz, Weiß',
+        material: 'Polyester',
+      }),
+    );
   });
 });
