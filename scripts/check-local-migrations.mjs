@@ -9,7 +9,7 @@ const exec = promisify(execFile);
 const incomplete = (detail) => new Error(`Vorabcheck unvollständig: ${detail}`);
 
 /**
- * Supabase 2.114.0 speichert SplitAndTrim als statements text[]. Kommentare und
+ * Supabase CLI (2.114.0, gegengeprüft mit 3.7.0) speichert SplitAndTrim als statements text[]. Kommentare und
  * innere Leerzeichen bleiben unverändert. Kein semantischer SQL-Vergleich:
  * unbekannte Lexik wird abgelehnt statt möglicherweise gleichgesetzt.
  * Quelle: supabase/cli v2.114.0, apps/cli/src/legacy/shared/

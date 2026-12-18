@@ -358,7 +358,10 @@ export class StoreService {
             shipping_flat_rate: updated.shippingFlatRate,
             free_shipping_threshold: updated.freeShippingThreshold,
             currency: updated.currency,
-            payments: { ...this.storedPaymentFields, ...updated.payments } as unknown as Json,
+            payments: {
+              ...this.storedPaymentFields,
+              ...updated.payments,
+            } as unknown as NonNullable<Json>,
             notice_text: updated.noticeText,
             updated_at: new Date().toISOString(),
           },
@@ -390,7 +393,10 @@ export class StoreService {
               shipping_flat_rate: updatedSettings.shippingFlatRate,
               free_shipping_threshold: updatedSettings.freeShippingThreshold,
               currency: updatedSettings.currency,
-              payments: { ...this.storedPaymentFields, ...updatedPayments } as unknown as Json,
+              payments: {
+                ...this.storedPaymentFields,
+                ...updatedPayments,
+              } as unknown as NonNullable<Json>,
               notice_text: updatedSettings.noticeText,
               updated_at: new Date().toISOString(),
             },

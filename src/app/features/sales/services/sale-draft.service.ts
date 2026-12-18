@@ -128,7 +128,7 @@ export class SaleDraftService {
       workspace_id: input.workspaceId,
       title: input.title.slice(0, 500),
       sale_amount: Math.max(0, Math.round(input.saleAmount * 100) / 100),
-      draft: input.snapshot as unknown as Json,
+      draft: input.snapshot as unknown as NonNullable<Json>,
     };
     const query = input.id
       ? this.supabase.client

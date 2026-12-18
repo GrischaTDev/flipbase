@@ -3,7 +3,11 @@
 -- Der Schutz bricht vor jeder Änderung ab, falls nach der Produktionsprüfung neue Daten entstanden sind.
 -- Der exklusive Lock schließt parallele Altschreibwege bis zur Leerprüfung und Löschung aus.
 
-lock table public.listing_drafts in access exclusive mode;
+do $lock$
+begin
+  lock table public.listing_drafts in access exclusive mode;
+end;
+$lock$;
 
 do $$
 begin

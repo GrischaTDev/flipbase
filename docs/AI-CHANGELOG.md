@@ -1,5 +1,15 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-18 - Juna - Supabase CLI auf Version 3 angehoben
+
+Die Supabase CLI steigt von 2.114.0 auf 3.7.0; die Dependabot-Sperre für neuere Versionen entfällt. Seit CLI 2.115.0 läuft jede Migrationsdatei ohne echten Transaktionsblock. Ein `lock table` auf oberster Ebene bricht deshalb mit SQLSTATE 25P01 ab. Betroffen waren genau zwei Migrationen: `20260920161424_remove_legacy_listing_drafts` und `20261214110716_retire_workspace_management`. Eine Einstellung dagegen bietet Supabase nicht. Nach ausdrücklicher Freigabe steht die Sperre dort nun in einem `do`-Block. `check-migration-changes.mjs` erlaubt ausschließlich diesen Inhalt über feste Prüfsummen; alle anderen bestehenden Migrationen bleiben unveränderlich. Der Server überspringt bereits angewandte Versionen.
+
+Die Datenbanktypen sind mit CLI 3.7.0 neu erzeugt. Der neue Generator verlangt bei Pflichtspalten mit JSON einen Wert ungleich `null`; vier Zuweisungen sind entsprechend genauer typisiert, ohne geändertes Verhalten.
+
+Geprüft auf einer isolierten Datenbank mit CLI 3.7.0: alle 443 Migrationen samt Seed, SQL-Suite (192 Dateien, 7.427 Prüfungen) und Abgleich der Migrationshistorie. In einer eigenen Probe hielten beide Sperren bis nach dem `do`-Block, und das Schema war identisch zur Variante mit `begin`/`commit`. Typprüfung, Bau, Lint, Format und die Tests der betroffenen Dienste bestanden.
+
+Ein Browserfall zum Neuinserieren schlug in der CI zufällig fehl: Er öffnete „Laufende Aktionen“, bevor das Ergebnis vorlag, und suchte es dann im Reiter „Laufend“. Er wartet jetzt auf das Ergebnis. Mit künstlich verzögertem Nachladen scheiterte der alte Ablauf gleich, der neue bestand fünfmal; die App selbst ist unverändert.
+
 ## 2026-12-18 - Juna - Stand von Inserataufträgen aktualisiert sich wieder sofort
 
 Die App durfte den Live-Kanal für Inserataufträge nie betreten. Realtime prüft den Beitritt mit einer leeren Zeile ohne Private-Kennzeichnung, die Zugriffsregel verlangte diese Kennzeichnung aber auch dort. Beim Sniper-Feed wurde derselbe Fehler am 22.11. behoben, dieser Kanal blieb übrig.

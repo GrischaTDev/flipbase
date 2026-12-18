@@ -7,7 +7,11 @@
 -- Vor der Umstellung auch abgelaufene und gesperrte Altfälle prüfen. Eine spätere
 -- Verlängerung darf keine weiteren aktiven Konten freischalten. Nur Inhaber zählen.
 -- Keine automatische Auswahl, Zusammenführung, Archivierung oder Löschung.
-lock table public.workspaces, public.workspace_members in share row exclusive mode;
+do $lock$
+begin
+  lock table public.workspaces, public.workspace_members in share row exclusive mode;
+end;
+$lock$;
 do $account_check$
 begin
   if exists (
