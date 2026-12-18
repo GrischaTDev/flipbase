@@ -1795,7 +1795,11 @@ export async function readVintedAccountImport(
       newLookups++;
       await atImportStage('messages', authorize);
       try {
-        const detail = await readMessagingConversation((url) => vintedJson(page, url, reads), key);
+        const detail = await readMessagingConversation(
+          (url) => vintedJson(page, url, reads),
+          key,
+          (path) => vintedJson(page, path, reads),
+        );
         id = identifier(detail?.conversation['id']) ?? undefined;
         if (id && detail) {
           const previous = previousById.get(id);
@@ -1934,7 +1938,11 @@ export async function readVintedAccountImport(
       conversation =
         preparedDetails.get(id) ??
         (messagingId
-          ? await readMessagingConversation((url) => vintedJson(page, url, reads), messagingId)
+          ? await readMessagingConversation(
+              (url) => vintedJson(page, url, reads),
+              messagingId,
+              (path) => vintedJson(page, path, reads),
+            )
           : await vintedJson(page, `/api/v2/conversations/${id}`, reads));
       const relation = record(record(conversation)?.['conversation']);
       if (identifier(relation?.['id']) !== id || !Array.isArray(relation?.['messages'])) {

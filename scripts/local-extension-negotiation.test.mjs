@@ -84,6 +84,39 @@ const conversation = {
   },
   messages: [incoming],
 };
+const messagingId = '00000000-0000-4000-8000-000000000077';
+// Vinted liefert Gespräche nur noch über Messaging; Artikel und Parteien stammen aus der Transaktion.
+function messagingPayload(path, detail) {
+  if (path === 'https://api.vinted.de/messaging/main/inbox')
+    return {
+      conversations: [{ id: messagingId, is_unread_by_current_user: false, last_message: null }],
+      pagination: { has_next: false },
+    };
+  if (path === 'https://api.vinted.de/messaging/main/conversations/' + messagingId)
+    return {
+      id: messagingId,
+      core_id_deprecated: detail.id,
+      is_unread_by_current_user: false,
+      opposite_users: [{ type: 'member', data: { id: String(detail.opposite_user.id) } }],
+      data: {
+        transaction_id: String(detail.transaction.id),
+        current_user_side: detail.transaction.current_user_side ?? 'seller',
+        items: [{ inventory_item_id: String(detail.item_id) }],
+      },
+      messages: detail.messages.map((data) => ({ conversation_id: messagingId, data })),
+    };
+  if (path === '/api/v2/transactions/' + detail.transaction.id) {
+    const { item_ids, item_count, current_user_side: _side, ...transaction } = detail.transaction;
+    return {
+      transaction: {
+        ...transaction,
+        user_side: 'seller',
+        order: { id: 5, item_ids, item_count, items: [detail.item] },
+      },
+    };
+  }
+  return {};
+}
 function runtimeFixture(options = {}) {
   let stored = {
     binding,
@@ -264,7 +297,7 @@ test('local executor uses payload-free PUT, confirms accepted source and never r
                 ],
                 pagination: { total_pages: 1 },
               }
-            : { conversation: detail },
+            : messagingPayload(path, detail),
       write: async (path, request) => {
         writes.push({ path, ...request });
         if (lost) throw new Error('lost');
@@ -381,13 +414,11 @@ test('installed content rechecks its background lease and permits only the confi
               ],
               pagination: { total_pages: 1 },
             }
-          : path.includes('/conversations/')
-            ? { conversation: detail }
-            : {};
+          : messagingPayload(path, detail);
       return {
         ok: true,
         status: 200,
-        url: `https://www.vinted.de${path}`,
+        url: path.startsWith('https://') ? path : `https://www.vinted.de${path}`,
         headers: new Headers({ 'Content-Type': 'application/json' }),
         json: async () => payload,
       };
@@ -508,7 +539,7 @@ function providerFixture(detail, options = {}) {
               ],
               pagination: { total_pages: 1 },
             }
-          : { conversation: detail },
+          : messagingPayload(path, detail),
     write: async (path, request) => {
       writes.push({ path, request });
       if (options.error) throw Object.assign(new Error('provider error'), options.error);
@@ -562,7 +593,7 @@ test('local extension sends a standalone seller offer in an existing chat and va
               ],
               pagination: { total_pages: 1 },
             }
-          : { conversation: detail },
+          : messagingPayload(path, detail),
     write: async (path, request) => {
       writes.push({ path, ...request });
       return { offer: { id: 98 } };
@@ -832,11 +863,10 @@ test('Worker wrappers use the single source and Docker runtime copy resolves fro
     new URL('../services/marketplace-worker/Dockerfile', import.meta.url),
     'utf8',
   );
-  assert.ok(
-    docker.includes(
-      'COPY tools/flipbase-extension/vinted-negotiation-runtime.js /tools/flipbase-extension/',
-    ),
-  );
+  for (const filename of ['vinted-negotiation-runtime.js', 'vinted-local-inbox-events.js'])
+    assert.ok(
+      docker.includes(`COPY tools/flipbase-extension/${filename} /tools/flipbase-extension/`),
+    );
   const fixtureRoot = mkdtempSync(join(tmpdir(), 'flipbase-negotiation-layout-'));
   try {
     const app = join(fixtureRoot, 'runtime', 'app'),
@@ -867,6 +897,11 @@ test('Worker wrappers use the single source and Docker runtime copy resolves fro
     );
     mkdirSync(dirname(runtimePath), { recursive: true });
     writeFileSync(runtimePath, scriptSource('vinted-negotiation-runtime.js'));
+    // Die Gesprächssuche der Verhandlung liegt in der gemeinsamen Messaging-Datei daneben.
+    writeFileSync(
+      join(dirname(runtimePath), 'vinted-local-inbox-events.js'),
+      scriptSource('vinted-local-inbox-events.js'),
+    );
     const deployed = await import(pathToFileURL(wrapperPath).href);
     assert.equal(deployed.readVintedNegotiationOffer(incoming, conversation, '9').itemId, '42');
   } finally {

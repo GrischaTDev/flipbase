@@ -419,13 +419,30 @@
       )
         throw new NegotiationError('identity_changed');
     }
+    // Vinted liefert Gespräche nur noch über Messaging; die Transaktion ergänzt Artikel und Parteien.
+    async function readConversation() {
+      const inbox =
+        root.FlipbaseVintedInboxEvents ??
+        (typeof require === 'function' ? require('./vinted-local-inbox-events.js') : null);
+      if (!inbox) throw new NegotiationError('provider_unavailable');
+      const detail = await inbox.resolveMessagingConversation(
+        adapter.read,
+        accountId,
+        command.externalConversationId,
+      );
+      if (!detail) throw new NegotiationError('conversation_unconfirmed');
+      const transactionId = identifier(record(detail.conversation['transaction'])['id']);
+      if (!transactionId) return record(detail.conversation);
+      return record(
+        inbox.withNegotiationTransaction(
+          detail.conversation,
+          await adapter.read(`/api/v2/transactions/${transactionId}`),
+        ),
+      );
+    }
     async function context() {
       await identity();
-      const conversation = record(
-        record(await adapter.read(`/api/v2/conversations/${command.externalConversationId}`))[
-          'conversation'
-        ],
-      );
+      const conversation = await readConversation();
       if (
         identifier(conversation['id']) !== command.externalConversationId ||
         !Array.isArray(conversation['messages'])
@@ -586,11 +603,7 @@
           : { outcome: 'outcome_unknown', errorCode: 'offer_unconfirmed' };
       }
       await identity();
-      const after = record(
-        record(await adapter.read(`/api/v2/conversations/${command.externalConversationId}`))[
-          'conversation'
-        ],
-      );
+      const after = await readConversation();
       const afterProof = conversationProof(after, accountId);
       const matches = Array.isArray(after['messages'])
         ? after['messages']

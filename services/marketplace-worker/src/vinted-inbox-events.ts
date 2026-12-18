@@ -13,6 +13,7 @@ const inboxRuntime = (
       readMessagingConversation: (
         read: (url: string) => Promise<unknown>,
         id: string,
+        readTransaction?: (path: string) => Promise<unknown>,
       ) => Promise<{ conversation: Record<string, unknown> } | null>;
       createInboxReader: (
         read: (url: string) => Promise<unknown>,
