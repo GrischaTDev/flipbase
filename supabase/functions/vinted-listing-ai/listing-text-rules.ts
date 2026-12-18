@@ -43,7 +43,7 @@ const sizeComparison = new RegExp(
 );
 
 const defect =
-  /fleck|loch|löcher|(?<!\p{L})riss|beschädig|kaputt|defekt|pilling|verfärb|ausgeblichen|abrieb|abgenutzt|gebrauchsspur|kratzer|reparatur|repariert|(?<!\p{L})fehlt|naht[^.!?]*offen/iu;
+  /fleck|(?<!\p{L})(?:motten|brand)?loch(?!\p{L})|löcher|(?<!\p{L})riss|beschädig|kaputt|defekt|pilling|verfärb|ausgeblichen|abrieb|abgenutzt|gebrauchsspur|kratzer|reparatur|repariert|(?<!\p{L})fehlt|naht[^.!?]*offen/iu;
 const negatedDefect =
   /(?<!\p{L})(?:kein\p{L}*|ohne)(?!\p{L})(?:[ \t]+\p{L}+){0,2}[ \t]+\p{L}*(?:fleck|loch|löcher|riss|beschädig|gebrauchsspur|kratzer)/iu;
 const measurement = /\d[ \t]*(?:cm|mm|m|%|g|kg)(?![\p{L}\p{N}])/iu;
@@ -72,7 +72,9 @@ function sellerApproximation(sentence: string, source: string): boolean {
 }
 
 function cleanSentence(sentence: string, source: string, allowSizeComparison: boolean): string {
-  // Mängel gehen nie verloren; dort entfällt nur das Wort der Vermutung.
+  // Mängel nennt nur der Verkäufer. Aus Fotos abgeleitete Mängel oder „keine Flecken“ entfallen,
+  // seine eigenen Angaben gehen nie verloren; dort entfällt nur das Wort der Vermutung.
+  if (defect.test(sentence) && !defect.test(source)) return '';
   if (defect.test(sentence) && !negatedDefect.test(sentence))
     return sentence.replace(guessWords, '');
   if (!allowSizeComparison && sizeComparison.test(sentence)) return '';
@@ -114,14 +116,14 @@ const colorFamilies: readonly (readonly [string, RegExp])[] = [
   ['green', /^(?:\p{L}*grün(?:e[rsnm]?)?|green|verte?|verde|groene?|khaki|olive?)$/iu],
   [
     'red',
-    /^(?:(?:dunkel|hell|wein)?rot(?:e[rsnm]?)?|red|rouge|ross[oa]|rood|rode|bordeaux|burgundy)$/iu,
+    /^(?:(?:dunkel|hell|wein|burgunder|korallen)?rot(?:e[rsnm]?)?|red|rouge|ross[oa]|rood|rode|bordeaux|burgundy)$/iu,
   ],
   ['pink', /^(?:rosa|pink|rose|roze|koralle|coral)$/iu],
-  ['yellow', /^(?:gelb(?:e[rsnm]?)?|yellow|jaune|giall[oa]|gele|geel)$/iu],
-  ['orange', /^(?:orange[rsnm]?|arancione|oranje|apricot)$/iu],
+  ['yellow', /^(?:gelb(?:e[rsnm]?)?|yellow|jaune|giall[oa]|gele|geel|senffarben)$/iu],
+  ['orange', /^(?:orange[rsnm]?|arancione|oranje|apricot|aprikose)$/iu],
   ['brown', /^(?:\p{L}*braun(?:e[rsnm]?)?|brown|brune?|marrone?|bruine?|camel)$/iu],
   ['beige', /^(?:beige[rsnm]?|creme|cream|crema|écru|ecru|camel|khaki)$/iu],
-  ['purple', /^(?:lila|violett(?:e[rsnm]?)?|purple|violette?|viola|paarse?)$/iu],
+  ['purple', /^(?:lila|violett(?:e[rsnm]?)?|purple|violette?|viola|paarse?|flieder)$/iu],
 ];
 
 function colorsIn(text: string): Set<string> {

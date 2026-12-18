@@ -6,6 +6,7 @@ import { listingSystemPrompt } from './prompts.ts';
 
 const fields = ['title', 'description', 'category', 'brand', 'size', 'color', 'material'] as const;
 const MAX_ARTICLE_NOTES_LENGTH = 1000;
+const MAX_PHOTOS = 8;
 const MAX_CATEGORY_CHOICES = 900;
 const MAX_CATEGORY_CHOICE_LENGTH = 250;
 type Field = (typeof fields)[number];
@@ -33,7 +34,7 @@ export function readSuggestionInput(body: Record<string, unknown>) {
   const facts = readSuggestion(body.facts);
   const photos = body.photos;
   const hasText = Boolean(facts.title || facts.description);
-  if (!Array.isArray(photos) || photos.length > 5) throw new Error('Ungültige Eingabe.');
+  if (!Array.isArray(photos) || photos.length > MAX_PHOTOS) throw new Error('Ungültige Eingabe.');
   if (mode === 'details' && !photos.length) throw new Error('Ungültige Eingabe.');
   if (mode === 'rewrite' && (photos.length || !hasText)) throw new Error('Ungültige Eingabe.');
   if ((mode === 'complete' || mode === 'optimize') && !photos.length && !hasText)
@@ -124,5 +125,5 @@ export function parseSuggestionResult(
     hasPhotos: input.images.length > 0,
     articleNotes: input.articleNotes,
   });
-  return { ...readSuggestion(copy), condition: copy.condition };
+  return { ...readSuggestion(copy), condition: copy.condition, audience: copy.audience };
 }

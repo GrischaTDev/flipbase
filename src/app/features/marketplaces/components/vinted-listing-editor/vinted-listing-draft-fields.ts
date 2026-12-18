@@ -372,6 +372,40 @@ export class VintedListingDraftFields {
     }
   }
 
+  /** Zielgruppe bei Accessoires, die Vinted dort zusätzlich zur Kategorie verlangt. */
+  selectDepartment(department: { readonly id: number; readonly label: string }): void {
+    const categoryId = this.currentCategoryId();
+    if (
+      categoryId === null ||
+      this.content().attributes['accessory_department'] ||
+      !this.categorySchema()
+        ?.fields.find((field) => field.field === 'accessory_department')
+        ?.choices.some((choice) => choice.id === department.id && !choice.disabled)
+    )
+      return;
+    this.openFieldSelection();
+    this.selectFields({
+      categoryId,
+      fields: ['accessory_department'],
+      values: {
+        attributes: {
+          accessory_department: String(department.id),
+          accessory_department_label: department.label,
+        },
+        sizeId: null,
+        sizeLabel: '',
+        conditionId: null,
+        conditionLabel: '',
+        colorIds: [],
+        colorLabels: [],
+        materialIds: [],
+        materialLabels: [],
+        packageSizeId: null,
+      },
+      packageLabel: '',
+    });
+  }
+
   closeBrandSelection(): void {
     this.brandSelectionContext.set(null);
   }

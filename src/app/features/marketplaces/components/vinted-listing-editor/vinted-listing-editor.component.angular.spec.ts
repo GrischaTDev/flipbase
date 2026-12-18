@@ -1817,6 +1817,38 @@ describe('Vinted-Inserateditor', () => {
     component.fields.form.controls.categoryId.setValue('5555');
     expect(component.fields.content().categoryLabel).toBe('');
   });
+  it('übernimmt beim KI-Vorschlag für einen Schal auch die Zielgruppe, Farbe und den Zustand', async () => {
+    const { component } = setup();
+    await settle();
+    const category = {
+      id: 5555,
+      parentId: null,
+      title: 'Tücher & Schals',
+      path: 'Modeaccessoires > Tücher & Schals',
+    };
+    vi.mocked(
+      TestBed.inject(VintedListingCategoryService).readPublicationSnapshot,
+    ).mockResolvedValue({ categories: [category], publishableCategoryIds: new Set([5555]) });
+    component.fields.form.controls.connectionId.setValue('account-a');
+    await component.fields.reloadCategories();
+    await settle();
+    component.fields.form.controls.categoryId.setValue(null);
+    component.fields.form.controls.condition.setValue('');
+    component.fields.form.controls.colors.setValue('');
+    component.applyListingAi({
+      category,
+      department: { id: 576, label: 'Damen' },
+      condition: 'Sehr gut',
+      color: 'Beige',
+    });
+    await settle();
+    const content = component.fields.content();
+    expect(content.categoryId).toBe(5555);
+    expect(content.attributes['accessory_department']).toBe('576');
+    expect(content.attributes['accessory_department_label']).toBe('Damen');
+    expect(content.conditionLabel).toBe('Sehr gut');
+    expect(content.colorLabels).toEqual(['Beige']);
+  });
   it('übernimmt nach einem Kontowechsel keinen verspäteten Kategoriefehler des alten Kontos', async () => {
     const { component, connections } = setup();
     await settle();
