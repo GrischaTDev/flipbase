@@ -1,8 +1,8 @@
 # 🤖 KI-Änderungsprotokoll
 
-## 2026-12-18 - Juna - Migrationen und Datenbanktypen für die Supabase CLI 3 vorbereitet
+## 2026-12-18 - Juna - Supabase CLI auf Version 3 angehoben
 
-Seit Supabase CLI 2.115.0 läuft jede Migrationsdatei ohne echten Transaktionsblock. Ein `lock table` auf oberster Ebene bricht deshalb mit SQLSTATE 25P01 ab. Betroffen waren genau zwei Migrationen: `20260920161424_remove_legacy_listing_drafts` und `20261214110716_retire_workspace_management`. Eine Einstellung dagegen bietet Supabase nicht. Nach ausdrücklicher Freigabe steht die Sperre dort nun in einem `do`-Block. `check-migration-changes.mjs` erlaubt ausschließlich diesen Inhalt über feste Prüfsummen; alle anderen bestehenden Migrationen bleiben unveränderlich. Der Server überspringt bereits angewandte Versionen.
+Die Supabase CLI steigt von 2.114.0 auf 3.7.0; die Dependabot-Sperre für neuere Versionen entfällt. Seit CLI 2.115.0 läuft jede Migrationsdatei ohne echten Transaktionsblock. Ein `lock table` auf oberster Ebene bricht deshalb mit SQLSTATE 25P01 ab. Betroffen waren genau zwei Migrationen: `20260920161424_remove_legacy_listing_drafts` und `20261214110716_retire_workspace_management`. Eine Einstellung dagegen bietet Supabase nicht. Nach ausdrücklicher Freigabe steht die Sperre dort nun in einem `do`-Block. `check-migration-changes.mjs` erlaubt ausschließlich diesen Inhalt über feste Prüfsummen; alle anderen bestehenden Migrationen bleiben unveränderlich. Der Server überspringt bereits angewandte Versionen.
 
 Die Datenbanktypen sind mit CLI 3.7.0 neu erzeugt. Der neue Generator verlangt bei Pflichtspalten mit JSON einen Wert ungleich `null`; vier Zuweisungen sind entsprechend genauer typisiert, ohne geändertes Verhalten.
 

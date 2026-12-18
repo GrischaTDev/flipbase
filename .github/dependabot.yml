@@ -54,10 +54,6 @@ updates:
         versions: ['1.66.x']
       - dependency-name: playwright
         versions: ['1.66.x']
-      # Neuere CLI-Versionen führen Migrationen nicht mehr in einer Transaktion
-      # aus; die bestehende Migration 20260920161424 bricht dadurch ab.
-      - dependency-name: supabase
-        versions: ['>2.114.0']
       - dependency-name: '@angular/*'
         update-types:
           - version-update:semver-major
