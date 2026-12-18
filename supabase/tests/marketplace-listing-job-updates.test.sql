@@ -68,5 +68,33 @@ set local role service_role;
 delete from public.marketplace_listing_jobs where id=(select job_id from listing_update_context);
 reset role;
 select is((select count(*) from realtime.messages where topic=(select topic from listing_update_context)),5::bigint,'Das Entfernen eines Auftrags aktualisiert dessen bestehenden Entwurfskanal');
+-- Realtime prüft den Beitritt mit einer leeren Zeile aus Thema und Erweiterung. Eigene Entwürfe halten die Zählungen oben unberührt.
+update public.workspaces set archived_at=null where id='46600000-0000-4000-8000-000000000011';
+create temporary table listing_join_context(own_topic text,foreign_topic text);
+grant select on listing_join_context to authenticated,anon;
+with own as (
+ insert into public.marketplace_listing_drafts(workspace_id,created_by) values ('46600000-0000-4000-8000-000000000011','46600000-0000-4000-8000-000000000001') returning id
+), other as (
+ insert into public.marketplace_listing_drafts(workspace_id,created_by) values ('46600000-0000-4000-8000-000000000012','46600000-0000-4000-8000-000000000002') returning id
+) insert into listing_join_context select 'workspace:46600000-0000-4000-8000-000000000011:marketplace_listing:'||own.id::text,'workspace:46600000-0000-4000-8000-000000000012:marketplace_listing:'||other.id::text from own,other;
+insert into realtime.messages(id,topic,extension) select '46600000-0000-4000-8000-000000000091'::uuid,own_topic,'broadcast' from listing_join_context
+ union all select '46600000-0000-4000-8000-000000000092'::uuid,foreign_topic,'broadcast' from listing_join_context
+ union all select '46600000-0000-4000-8000-000000000093'::uuid,own_topic,'presence' from listing_join_context;
+insert into realtime.messages(id,topic,extension,event,payload,private) select '46600000-0000-4000-8000-000000000094',own_topic,'broadcast','public_test','{}',false from listing_join_context;
+select set_config('realtime.topic',(select own_topic from listing_join_context),true);
+set local role authenticated;
+select set_config('request.jwt.claim.sub','46600000-0000-4000-8000-000000000001',true);
+select is((select count(*) from realtime.messages where id='46600000-0000-4000-8000-000000000091'),1::bigint,'Kontoverwalter dürfen dem eigenen Auftragskanal beitreten');
+select is((select count(*) from realtime.messages where id='46600000-0000-4000-8000-000000000093'),0::bigint,'Die Freigabe bleibt auf Broadcast begrenzt');
+select is((select count(*) from realtime.messages where id='46600000-0000-4000-8000-000000000094'),0::bigint,'Öffentlich gesendete Nachrichten bleiben ausgeschlossen');
+select set_config('realtime.topic',(select foreign_topic from listing_join_context),true);
+select is((select count(*) from realtime.messages where id='46600000-0000-4000-8000-000000000092'),0::bigint,'Der Beitritt zu einem fremden Auftragskanal bleibt gesperrt');
+select set_config('realtime.topic',(select own_topic from listing_join_context),true);
+select set_config('request.jwt.claim.sub','46600000-0000-4000-8000-000000000003',true);
+select is((select count(*) from realtime.messages where id='46600000-0000-4000-8000-000000000091'),0::bigint,'Mitglieder ohne Kontoverwaltung dürfen nicht beitreten');
+reset role;
+set local role anon;
+select is((select count(*) from realtime.messages where id='46600000-0000-4000-8000-000000000091'),0::bigint,'Anonyme dürfen nicht beitreten');
+reset role;
 select * from finish();
 rollback;
