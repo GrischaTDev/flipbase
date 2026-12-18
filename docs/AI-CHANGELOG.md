@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-18 - Juna - Migrationen und Datenbanktypen für die Supabase CLI 3 vorbereitet
+
+Seit Supabase CLI 2.115.0 läuft jede Migrationsdatei ohne echten Transaktionsblock. Ein `lock table` auf oberster Ebene bricht deshalb mit SQLSTATE 25P01 ab. Betroffen waren genau zwei Migrationen: `20260920161424_remove_legacy_listing_drafts` und `20261214110716_retire_workspace_management`. Eine Einstellung dagegen bietet Supabase nicht. Nach ausdrücklicher Freigabe steht die Sperre dort nun in einem `do`-Block. `check-migration-changes.mjs` erlaubt ausschließlich diesen Inhalt über feste Prüfsummen; alle anderen bestehenden Migrationen bleiben unveränderlich. Der Server überspringt bereits angewandte Versionen.
+
+Die Datenbanktypen sind mit CLI 3.7.0 neu erzeugt. Der neue Generator verlangt bei Pflichtspalten mit JSON einen Wert ungleich `null`; vier Zuweisungen sind entsprechend genauer typisiert, ohne geändertes Verhalten.
+
+Geprüft auf einer isolierten Datenbank mit CLI 3.7.0: alle 443 Migrationen samt Seed, SQL-Suite (192 Dateien, 7.427 Prüfungen) und Abgleich der Migrationshistorie. In einer eigenen Probe hielten beide Sperren bis nach dem `do`-Block, und das Schema war identisch zur Variante mit `begin`/`commit`. Typprüfung, Bau, Lint, Format und die Tests der betroffenen Dienste bestanden.
+
 ## 2026-12-18 - Juna - KI-Inserate halten sich an die Artikelangaben und klingen natürlich
 
 Beim Relist nannte die KI andere Farben und Größen als die Artikelangaben, übernahm Sätze wie „Material konnte anhand der Bilder nicht zugeordnet werden“, schrieb „Größe L, Etikett XL“ und formulierte Werbesätze. Ursachen im Code: Alte Zeilen wie „Farbe: …“ aus der Beschreibung hatten Vorrang vor dem Artikelfeld, ein eigener Baustein hängte den Etikettvergleich an die Größe, und der Prompt verlangte verkaufsfördernde Texte samt fremdsprachiger Bezeichnungen im Fließtext. In der Produktionsdatenbank lag kein abweichender Systemprompt.

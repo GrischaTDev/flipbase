@@ -195,7 +195,7 @@ export class PriceTrackerService {
             price_difference_percent: newItem.priceDifferencePercent,
             alert_triggered: newItem.alertTriggered,
             is_tracking_active: newItem.isTrackingActive,
-            price_history: newItem.priceHistory as unknown as Json,
+            price_history: newItem.priceHistory as unknown as NonNullable<Json>,
             market_data_verified: false,
           })
           .select('id')
