@@ -90,7 +90,7 @@ export class RevenueChartComponent {
       ...configuration,
       series: configuration.series.map((series) => ({
         ...series,
-        hidden: this.hiddenSeries().includes(series.name ?? ''),
+        hidden: this.hiddenSeries().includes(String(series.name ?? '')),
       })),
     };
   });

@@ -25,6 +25,13 @@ updates:
     commit-message:
       prefix: build
     groups:
+      # Vitest und das Coverage-Paket verlangen gegenseitig dieselbe Version.
+      vitest:
+        patterns:
+          - 'vitest'
+          - '@vitest/*'
+        update-types:
+          - major
       npm-minor-and-patch:
         patterns:
           - '*'
@@ -32,7 +39,25 @@ updates:
           - minor
           - patch
     # Angular-Major-Upgrades samt zugehörigem Werkzeug erfolgen über ng update.
+    # Angular und typescript-eslint geben die TypeScript-Version vor, die
+    # Node-Typen müssen zur eingesetzten Node-Hauptversion passen.
     ignore:
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
+      - dependency-name: '@types/node'
+        update-types:
+          - version-update:semver-major
+      # Playwright 1.66 erzwingt trotz noDefaults eine Fokus-Emulation. Das würde
+      # das Verhalten der echten Vinted-Sitzungen im Marketplace-Worker ändern.
+      - dependency-name: '@playwright/test'
+        versions: ['1.66.x']
+      - dependency-name: playwright
+        versions: ['1.66.x']
+      # Neuere CLI-Versionen führen Migrationen nicht mehr in einer Transaktion
+      # aus; die bestehende Migration 20260920161424 bricht dadurch ab.
+      - dependency-name: supabase
+        versions: ['>2.114.0']
       - dependency-name: '@angular/*'
         update-types:
           - version-update:semver-major

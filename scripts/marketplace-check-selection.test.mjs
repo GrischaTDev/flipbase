@@ -181,9 +181,9 @@ test('Session-Importprüfung trennt gebaute Programme von externen Laufzeitquell
     ['shared', 'supabase/functions/_shared'],
   ]);
   const docker = [
-    'FROM node:24.22.3-bookworm-slim AS native-input',
+    'FROM node:24.24.0-bookworm-slim AS native-input',
     'RUN make static',
-    'FROM node:24.22.3-bookworm-slim',
+    'FROM node:24.24.0-bookworm-slim',
     'COPY --from=native-input /build/xdotool.static /usr/local/bin/xdotool',
     'COPY runtime ./runtime',
     'COPY --from=shared vinted-selling-tree.mjs /supabase/functions/_shared/',
@@ -192,7 +192,7 @@ test('Session-Importprüfung trennt gebaute Programme von externen Laufzeitquell
     { context: '', inputs: 'runtime ./runtime' },
     { context: 'shared', inputs: 'vinted-selling-tree.mjs /supabase/functions/_shared/' },
   ]);
-  for (const prefix of ['', '# FROM node:24.22.3-bookworm-slim AS missing-context\n'])
+  for (const prefix of ['', '# FROM node:24.24.0-bookworm-slim AS missing-context\n'])
     assert.throws(
       () =>
         sessionContextCopies(
