@@ -295,8 +295,9 @@ describe('VintedListingAiComponent & VintedListingAiService', () => {
       fields: [
         choices('size', ['S / 36 / 8', 'M / 38 / 10', 'L / 40 / 12']),
         choices('condition', ['Neu, mit Etikett', 'Sehr gut', 'Gut']),
-        choices('color', ['Schwarz', 'Weiß', 'Rot']),
-        choices('material', ['Baumwolle', 'Polyester']),
+        choices('color', ['Schwarz', 'Weiß', 'Bunt']),
+        choices('material', ['Baumwolle', 'Kaschmir']),
+        choices('accessory_department', ['Damen', 'Herren']),
       ],
       unknownFields: [],
       acceptedPhotoMimeTypes: ['image/jpeg'],
@@ -310,10 +311,11 @@ describe('VintedListingAiComponent & VintedListingAiService', () => {
           description: 'Jacke mit Kragen.',
           category: 'Damen > Kleidung > Jacken',
           brand: '',
+          audience: 'Unisex',
           size: 'M',
           condition: 'Neu mit Etikett',
-          color: 'Schwarz, Weiß',
-          material: 'Polyester, Unbekanntfaser',
+          color: 'Schwarz, Mehrfarbig',
+          material: '100 % Cashmere, Unbekanntfaser',
         },
       },
       error: null,
@@ -321,11 +323,14 @@ describe('VintedListingAiComponent & VintedListingAiService', () => {
     const category = (id: number, path: string) => ({ id, parentId: 1, title: 'Jacken', path });
     const patch = await TestBed.runInInjectionContext(() => new VintedListingAiService()).suggest(
       createInput({
-        photos: [{ originalPreviewUrl: 'blob:foto' }] as unknown as ListingAiInput['photos'],
+        photos: Array.from({ length: 12 }, (_, index) => ({
+          originalPreviewUrl: `blob:${index + 1}`,
+        })) as unknown as ListingAiInput['photos'],
         categories: [
           category(2, 'Damen > Kleidung > Jacken'),
           category(3, 'Herren > Kleidung > Jacken'),
           category(4, 'Sport > Jacken'),
+          category(5, 'Modeaccessoires > Tücher & Schals'),
         ],
       }),
       new AbortController().signal,
@@ -334,14 +339,20 @@ describe('VintedListingAiComponent & VintedListingAiService', () => {
     expect(invokeMock.mock.calls[0][1].body.categoryChoices).toEqual([
       'Damen > Kleidung > Jacken',
       'Herren > Kleidung > Jacken',
+      'Modeaccessoires > Tücher & Schals',
     ]);
+    // Etikettfotos stehen oft am Ende und dürfen nicht abgeschnitten werden.
+    expect(readPhotoMock.mock.calls.map(([source]) => source)).toEqual(
+      [1, 2, 3, 4, 9, 10, 11, 12].map((index) => `blob:${index}`),
+    );
     expect(patch).toEqual(
       expect.objectContaining({
         category: expect.objectContaining({ id: 2 }),
         size: 'M / 38 / 10',
         condition: 'Neu, mit Etikett',
-        color: 'Schwarz, Weiß',
-        material: 'Polyester',
+        color: 'Schwarz, Bunt',
+        material: 'Kaschmir',
+        department: { id: 1, label: 'Damen' },
       }),
     );
   });

@@ -245,7 +245,8 @@ Deno.test('Optimierung trennt EA7 und internationale Suchbegriffe von Etikettcod
       brand: 'EA7 Emporio Armani',
       title: 'EA7 Emporio Armani Trainingsanzug Herren Blau Baumwolle M 8MPV51',
       size: 'M',
-      description: '🏷️ Produktionskennzeichnung: 8er 2000\n📐 Länge: 68 cm\n#8MPV51 #EA7',
+      description:
+        '🏷️ Produktionskennzeichnung: 8er 2000\nKleiner Fleck am Saum.\n📐 Länge: 68 cm\n#8MPV51 #EA7',
     },
     photos: [photo],
   });
@@ -435,7 +436,7 @@ Deno.test('Neue Inserate erfordern begrenzte echte Bilddaten', () => {
     [],
     [photo.repeat(200000)],
     ['https://example.test/a.jpg'],
-    Array(6).fill(photo),
+    Array(9).fill(photo),
   ])
     assertThrows(() => readSuggestionInput({ action: 'details', facts, photos }));
 });
@@ -624,13 +625,19 @@ Deno.test('Modellkommentare, Vermutungen und Werbesätze gelangen nicht in die B
     providerResult({ ...jacketCopy, intro: 'Ein echter Hingucker.' }),
     input,
   );
-  assertEquals(onlyUnusable.description.split('\n\n')[0], 'Nike Trainingsjacke in Schwarz.');
+  assertEquals(
+    onlyUnusable.description.split('\n\n')[0],
+    'Ich verkaufe hier: Nike Trainingsjacke in Schwarz.',
+  );
 });
 
 Deno.test('Mängel, Maße und normale Verkäufersätze bleiben beim Filtern erhalten', () => {
   const input = readSuggestionInput({
     action: 'optimize',
-    facts: { ...jacketFacts, description: 'Länge ca. 70 cm.' },
+    facts: {
+      ...jacketFacts,
+      description: 'Länge ca. 70 cm. Kaffeefleck am Ärmel, kleiner Riss. Das Etikett fehlt.',
+    },
     photos: [],
   });
   for (const [sentence, expected] of [
@@ -678,4 +685,37 @@ Deno.test('Neue Inserate füllen Zustand und Kategorie aus der mitgegebenen Ausw
   assertEquals(result.description.includes('Material'), false);
   for (const invalid of ['Jacken', [1], Array(901).fill('Jacken'), ['x'.repeat(251)]])
     assertThrows(() => readSuggestionInput({ ...body, categoryChoices: invalid }));
+});
+
+Deno.test('Neuer Schal bekommt Grundfarbe, Zielgruppe und keine erfundenen Mängel', () => {
+  const input = readSuggestionInput({
+    action: 'complete',
+    facts: { ...facts, title: '', description: '', condition: '' },
+    photos: Array(8).fill(photo),
+  });
+  const intro =
+    'Hallo, ich verkaufe hier meinen Burberry Schal in Beige. Er hat Fransen an beiden Enden und ist sehr gut erhalten.';
+  const result = parseSuggestionResult(
+    providerResult({
+      ...golfCopy,
+      brand: 'Burberry',
+      articleType: 'Schal',
+      audience: 'Damen',
+      color: 'Bunt, Beige',
+      size: 'Einheitsgröße',
+      material: 'Kaschmir',
+      condition: 'Sehr gut',
+      category: 'Modeaccessoires > Tücher & Schals',
+      keywords: ['Nova Check', 'Karo', 'Fransen', 'Cashmere Scarf'],
+      hashtags: ['Burberry', 'Schal', 'NovaCheck', 'CashmereScarf', 'Kaschmirschal'],
+      intro: `${intro} Leichte Gebrauchsspuren sind zu sehen. Keine Löcher oder Flecken.`,
+    }),
+    input,
+  );
+  assertEquals(
+    result.title,
+    'Burberry Schal Damen Beige Kaschmir Nova Check Karo Fransen Cashmere Scarf',
+  );
+  assertEquals(result.description.split('\n\n')[0], intro);
+  assertEquals([result.color, result.audience], ['Beige', 'Damen']);
 });

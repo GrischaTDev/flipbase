@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-18 - Juna - KI-Inserate: passende Kategorie, Grundfarbe und Verkäuferton
+
+Der erste Praxistest mit einem Burberry-Schal zeigte Lücken der Änderung vom selben Tag. Die KI wählte „Sonstiges“, weil „Modeaccessoires“ in der mitgegebenen Kategorieauswahl fehlte. Das Farbfeld blieb leer, weil der Prompt Farbnamen nannte, die Vinteds Katalog nicht kennt („Mehrfarbig“ statt „Bunt“). Die Pflichtangabe Zielgruppe bei Accessoires schlug die KI gar nicht vor. Etikettfotos hinter dem fünften Foto wurden nicht gesendet. Die Beschreibung war nur eine Aufzählung.
+
+Die KI erhält jetzt auch die Modeaccessoires und nennt die Grundfarbe statt „Bunt“. Abweichende Farb- und Materialnamen werden dem Katalog zugeordnet. Die Zielgruppe wird mit übernommen. Gesendet werden bis zu acht Fotos mit höherer Auflösung, bei mehr Fotos die ersten und letzten vier. Beschreibungen sind in der Ich-Form und enthalten einen Satz zum Zustand. Mängel stehen nur noch im Text, wenn der Verkäufer sie nennt; ein fester Filter setzt das durch. Titel nutzen mehr Suchbegriffe. Als Stilvergleich dienten lesend die Schal-Inserate auf Flipbase; deren Texte werden weder gespeichert noch an die KI gesendet.
+
+Geprüft: Servertests mit einem Schal-Beispiel, Komponententests für Fotoauswahl, Feldzuordnung und Übernahme im Editor. Ein Lauf mit dem echten KI-Modell steht noch aus.
+
 ## 2026-12-18 - Juna - KI-Inserate halten sich an die Artikelangaben und klingen natürlich
 
 Beim Relist nannte die KI andere Farben und Größen als die Artikelangaben, übernahm Sätze wie „Material konnte anhand der Bilder nicht zugeordnet werden“, schrieb „Größe L, Etikett XL“ und formulierte Werbesätze. Ursachen im Code: Alte Zeilen wie „Farbe: …“ aus der Beschreibung hatten Vorrang vor dem Artikelfeld, ein eigener Baustein hängte den Etikettvergleich an die Größe, und der Prompt verlangte verkaufsfördernde Texte samt fremdsprachiger Bezeichnungen im Fließtext. In der Produktionsdatenbank lag kein abweichender Systemprompt.

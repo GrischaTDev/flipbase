@@ -258,6 +258,7 @@ export class VintedListingEditorComponent {
     if (this.session.relisting()) return;
     if (patch.category && !controls.categoryId.value)
       controls.categoryId.setValue(String(patch.category.id));
+    if (patch.department) this.fields.selectDepartment(patch.department);
     if (patch.brand && !controls.brand.value && this.fields.brandAvailable())
       this.fields.selectInlineBrand({ brandId: patch.brand.id, brandLabel: patch.brand.name });
     if (patch.size && !controls.size.value) controls.size.setValue(patch.size);
