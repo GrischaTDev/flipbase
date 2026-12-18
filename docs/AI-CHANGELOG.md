@@ -8,6 +8,14 @@ Die Datenbanktypen sind mit CLI 3.7.0 neu erzeugt. Der neue Generator verlangt b
 
 Geprüft auf einer isolierten Datenbank mit CLI 3.7.0: alle 443 Migrationen samt Seed, SQL-Suite (192 Dateien, 7.427 Prüfungen) und Abgleich der Migrationshistorie. In einer eigenen Probe hielten beide Sperren bis nach dem `do`-Block, und das Schema war identisch zur Variante mit `begin`/`commit`. Typprüfung, Bau, Lint, Format und die Tests der betroffenen Dienste bestanden.
 
+## 2026-12-18 - Juna - KI-Inserate: passende Kategorie, Grundfarbe und Verkäuferton
+
+Der erste Praxistest mit einem Burberry-Schal zeigte Lücken der Änderung vom selben Tag. Die KI wählte „Sonstiges“, weil „Modeaccessoires“ in der mitgegebenen Kategorieauswahl fehlte. Das Farbfeld blieb leer, weil der Prompt Farbnamen nannte, die Vinteds Katalog nicht kennt („Mehrfarbig“ statt „Bunt“). Die Pflichtangabe Zielgruppe bei Accessoires schlug die KI gar nicht vor. Etikettfotos hinter dem fünften Foto wurden nicht gesendet. Die Beschreibung war nur eine Aufzählung.
+
+Die KI erhält jetzt auch die Modeaccessoires und nennt die Grundfarbe statt „Bunt“. Abweichende Farb- und Materialnamen werden dem Katalog zugeordnet. Die Zielgruppe wird mit übernommen. Gesendet werden bis zu acht Fotos mit höherer Auflösung, bei mehr Fotos die ersten und letzten vier. Beschreibungen sind in der Ich-Form und enthalten einen Satz zum Zustand. Mängel stehen nur noch im Text, wenn der Verkäufer sie nennt; ein fester Filter setzt das durch. Titel nutzen mehr Suchbegriffe. Als Stilvergleich dienten lesend die Schal-Inserate auf Flipbase; deren Texte werden weder gespeichert noch an die KI gesendet.
+
+Geprüft: Servertests mit einem Schal-Beispiel, Komponententests für Fotoauswahl, Feldzuordnung und Übernahme im Editor. Ein Lauf mit dem echten KI-Modell steht noch aus.
+
 ## 2026-12-18 - Juna - KI-Inserate halten sich an die Artikelangaben und klingen natürlich
 
 Beim Relist nannte die KI andere Farben und Größen als die Artikelangaben, übernahm Sätze wie „Material konnte anhand der Bilder nicht zugeordnet werden“, schrieb „Größe L, Etikett XL“ und formulierte Werbesätze. Ursachen im Code: Alte Zeilen wie „Farbe: …“ aus der Beschreibung hatten Vorrang vor dem Artikelfeld, ein eigener Baustein hängte den Etikettvergleich an die Größe, und der Prompt verlangte verkaufsfördernde Texte samt fremdsprachiger Bezeichnungen im Fließtext. In der Produktionsdatenbank lag kein abweichender Systemprompt.
@@ -17,6 +25,20 @@ Die Artikelangaben gelten jetzt überall. Alte Materialanteile und Mängel hinte
 Bei neuen Inseraten blieb die Kategorie oft leer, weil „Jacken“ bei Damen und Herren vorkommt. Damit fehlten auch Größe, Farbe und Material. Die App gibt der KI nun die auswählbaren Modekategorien mit. Neu sind ein Vorschlag für den Zustand, bis zu zwei Farben und drei Materialien sowie die Zuordnung von „M“ zu Vinteds „M / 38 / 10“.
 
 Geprüft: Servertests mit den gemeldeten Beispielsätzen, Komponententest für die Feldübernahme. Ein Lauf mit dem echten KI-Modell steht noch aus.
+
+## 2026-12-18 - Juna - Pakete gemeinsam aktualisiert, Vitest 5, strengere Angular-Regeln
+
+Die offenen Dependabot-PRs ließen sich einzeln nicht sauber übernehmen: Vitest 5 fehlte das passende Coverage-Paket, und TypeScript 7 wird von Angular 22 und typescript-eslint nicht unterstützt (beide verlangen eine Version unter 6.1). Die Pakete steigen deshalb gemeinsam: Angular 22.3, Vitest 5.1, ESLint 10.17, Supabase-Client 2.120 und weitere kleine Updates. App und alle drei Dienste nutzen einheitlich TypeScript 6.0.3 und Node-24-Typen. Bau, CI und alle Dienstabbilder wechseln auf Node 24.24.0, ein Sicherheitsrelease mit vier als hoch eingestuften Lücken. Vite liegt nur einmal in der von Angular verlangten Fassung 8.3.8 vor, die auch die gemeldete kritische Lücke im Entwicklungsserver schließt.
+
+Die Supabase CLI bleibt fest auf 2.114.0. Mit 2.122.1 bricht der Start einer frischen Datenbank nach 131 Migrationen bei `20260920161424` ab, weil die CLI Migrationen nicht mehr in einer Transaktion ausführt; mit 2.114.0 laufen alle 443 durch (beides isoliert gemessen).
+
+Playwright bleibt überall auf 1.65.0. Version 1.66 schaltet auch bei `noDefaults` immer eine Fokus-Emulation ein; Seiten gelten dann dauerhaft als sichtbar. Der Marketplace-Worker verbindet sich genau so mit Chrome, das Update hätte also das Verhalten echter Vinted-Sitzungen verändert. Dieselbe Änderung ließ den PWA-Fall mit eingefrorener Hintergrundansicht scheitern. Dependabot schlägt Hauptversionen von TypeScript und den Node-Typen sowie Playwright 1.66 und neuere Supabase CLI nicht mehr vor und hebt Vitest und Coverage nur noch gemeinsam an. Die Sperre durch die exakte npm-Version in `devEngines` besteht weiter.
+
+ESLint erzwingt jetzt sieben Regeln, die der Code bereits erfüllte, darunter `host` statt `@HostBinding`, `output()` statt `@Output()` sowie `class`- und `style`-Bindings statt `ngClass` und `ngStyle`. ApexCharts 7.9 beschreibt leere Werte genauer. Im eBay-Diagramm zeigen Tage ohne Werbedaten deshalb „–“ statt „0“.
+
+Gemessen (je ein Lauf, lokal): Node-Tests 18 auf 12 s, DOM-Tests 21 auf 9 s, Angular-Tests 153 auf 148 s. Für die Angular-Tests bleibt `forks` die richtige Wahl: `threads` brauchte 325 s, `vmThreads` 437 s mit 21 Fehlern. Kein bestehender Test musste für Vitest 5 angepasst werden. Ein Landingpage-Test bildet jetzt die mobile Ansicht nach, weil jsdom 30.1 wie ein Browser keine ausgeblendeten Elemente mehr fokussiert.
+
+Geprüft: alle 7.163 Vitest-Fälle, Tests, Typprüfung und Bau der drei Dienste, Produktionsbau der App sowie die PWA-Produktionstests: 49 bestanden mit Playwright 1.66.1, danach die Android-Gruppe mit dem zuvor roten Fall vollständig mit 1.65.0. Datenbank- und übrige Browserprüfungen laufen in der CI.
 
 ## 2026-12-18 - Juna - Chatbilder werden bestätigt, mehrere auf einmal, Relist hängt nicht mehr in der Prüfung
 

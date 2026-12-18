@@ -219,7 +219,11 @@ export class EbayTrafficOverviewComponent {
       dataLabels: { enabled: false },
       legend: { show: false },
       tooltip: {
-        y: { formatter: (amount) => new Intl.NumberFormat('de-DE').format(amount) },
+        // Tage ohne Werbedaten liefern null und dürfen nicht als 0 erscheinen.
+        y: {
+          formatter: (amount) =>
+            amount === null ? '–' : new Intl.NumberFormat('de-DE').format(amount),
+        },
       },
       plotOptions: { bar: { borderRadius: 4, columnWidth: '64%' } },
       xaxis: {

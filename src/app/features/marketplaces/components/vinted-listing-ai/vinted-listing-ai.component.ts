@@ -89,6 +89,7 @@ export class VintedListingAiComponent {
         { key: 'title', label: 'Titel', value: p.title },
         { key: 'description', label: 'Beschreibung', value: p.description },
         { key: 'category', label: 'Kategorie', value: p.category?.path },
+        { key: 'department', label: 'Zielgruppe', value: p.department?.label },
         { key: 'brand', label: 'Marke', value: p.brand?.name },
         { key: 'size', label: 'Größe', value: p.size },
         { key: 'condition', label: 'Zustand', value: p.condition },
@@ -213,6 +214,7 @@ export class VintedListingAiComponent {
     if (patch.title && !excluded.has('title')) filtered.title = patch.title;
     if (patch.description && !excluded.has('description')) filtered.description = patch.description;
     if (patch.category && !excluded.has('category')) filtered.category = patch.category;
+    if (patch.department && !excluded.has('department')) filtered.department = patch.department;
     if (patch.brand && !excluded.has('brand')) filtered.brand = patch.brand;
     if (patch.size && !excluded.has('size')) filtered.size = patch.size;
     if (patch.condition && !excluded.has('condition')) filtered.condition = patch.condition;

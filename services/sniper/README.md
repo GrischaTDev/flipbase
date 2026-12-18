@@ -59,7 +59,7 @@ den unprivilegierten Benutzer und die Trennung der beiden Statusendpunkte:
 Die bestehende CI führt Build und Starttest im Job `Sniper service` aus.
 Das testet die Betriebsdateien, installiert aber noch keinen Dienst auf dem Server.
 
-Node 24.22.3 LTS wird für Bau und Laufzeit mit `24.22.3-bookworm-slim` verwendet,
+Node 24.24.0 LTS wird für Bau und Laufzeit mit `24.24.0-bookworm-slim` verwendet,
 entsprechend dem [offiziellen Node-Abbild](https://hub.docker.com/_/node).
 Die Projektversion steht in der zentralen `.nvmrc`; npm bleibt auf 11.13.0.
 

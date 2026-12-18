@@ -16,11 +16,12 @@ export type ListingAiMode = 'complete' | 'optimize';
 type Suggestion = Record<
   'title' | 'description' | 'category' | 'brand' | 'size' | 'color' | 'material',
   string
-> & { condition?: string };
+> & { condition?: string; audience?: string };
 export interface ListingAiPatch {
   title?: string;
   description?: string;
   category?: VintedCategory;
+  department?: { id: number; label: string };
   brand?: { name: string; id: number };
   size?: string;
   condition?: string;
@@ -84,18 +85,56 @@ function matchingChoice(
   return matches.length === 1 ? matches[0] : undefined;
 }
 
+// Gängige Bezeichnungen, die in Vinteds Katalog oder in der eigenen Ersatzliste anders heißen.
+const labelAliases: Readonly<Record<string, readonly string[]>> = {
+  bunt: ['mehrfarbig'],
+  mehrfarbig: ['bunt'],
+  rosa: ['rose', 'pink'],
+  rose: ['rosa'],
+  pink: ['rosa'],
+  bordeaux: ['burgunderrot'],
+  burgunderrot: ['bordeaux', 'rot'],
+  aprikose: ['apricot', 'orange'],
+  apricot: ['aprikose'],
+  korallenrot: ['koralle', 'rot'],
+  koralle: ['korallenrot'],
+  hellblau: ['blau'],
+  marineblau: ['blau'],
+  navy: ['marineblau'],
+  dunkelblau: ['marineblau'],
+  dunkelgrün: ['grün'],
+  mintgrün: ['grün'],
+  flieder: ['lila'],
+  senffarben: ['gelb'],
+  cashmere: ['kaschmir'],
+  lambswool: ['wolle'],
+  lammwolle: ['wolle'],
+  merinowolle: ['merino', 'wolle'],
+  merino: ['wolle'],
+  elasthan: ['elastan'],
+  elastan: ['elasthan'],
+};
+
+function matchingLabel(labels: readonly string[], target: string): string | undefined {
+  // „100 % Kaschmir“ meint die Auswahl „Kaschmir“.
+  const wanted = normalizeLabel(target.replace(/\d+\s*%/gu, ''));
+  for (const name of [wanted, ...(labelAliases[wanted] ?? [])]) {
+    const label = uniqueLabel(labels, (entry) => entry, name);
+    if (label) return label;
+  }
+  return undefined;
+}
+
 function matchingChoices(
   labels: readonly string[],
   target: string,
   limit: number,
 ): string | undefined {
-  const found = target
-    .split(',')
-    .flatMap((part) => uniqueLabel(labels, (label) => label, part) ?? []);
+  const found = target.split(',').flatMap((part) => matchingLabel(labels, part) ?? []);
   return [...new Set(found)].slice(0, limit).join(', ') || undefined;
 }
 
-const fashionRoots = new Set(['Damen', 'Herren', 'Kinder', 'Designerartikel']);
+const fashionRoots = new Set(['Modeaccessoires', 'Damen', 'Herren', 'Kinder', 'Designerartikel']);
 const maxCategoryChoices = 900;
 
 /** Der ganze Katalog wäre für eine Anfrage zu groß; Mode deckt fast alle Inserate ab. */
@@ -119,19 +158,35 @@ function hasMissingAttributes(content: VintedListingContent): boolean {
   );
 }
 
+const maxPhotos = 8;
+const photoEdge = 1600;
+// Acht Fotos müssen zusammen unter der Grenze der Serverfunktion bleiben.
+const maxPhotoLength = 600_000;
+
+/** Etiketten werden meist zuletzt fotografiert; bei vielen Fotos zählen Anfang und Ende. */
+function photosForAi<T>(photos: readonly T[]): readonly T[] {
+  if (photos.length <= maxPhotos) return photos;
+  return [...photos.slice(0, maxPhotos / 2), ...photos.slice(-maxPhotos / 2)];
+}
+
 async function photoDataUrl(photo: Blob) {
   const bitmap = await createImageBitmap(photo, { imageOrientation: 'from-image' });
   try {
-    const scale = Math.min(1, 1024 / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Das Foto konnte nicht vorbereitet werden.');
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/jpeg', 0.82);
+    let edge = photoEdge;
+    for (;;) {
+      const scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Das Foto konnte nicht vorbereitet werden.');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const url = canvas.toDataURL('image/jpeg', 0.82);
+      if (url.length <= maxPhotoLength || edge < 600) return url;
+      edge = Math.round(edge * 0.8);
+    }
   } finally {
     bitmap.close();
   }
@@ -160,7 +215,7 @@ export class VintedListingAiService {
       (mode === 'complete' || hasMissingAttributes(content));
     const photos: string[] = [];
     if (includePhotos) {
-      for (const image of input.photos.slice(0, 5)) {
+      for (const image of photosForAi(input.photos)) {
         signal.throwIfAborted();
         const original = await this.sources.read(
           image.originalFile ??
@@ -233,6 +288,13 @@ export class VintedListingAiService {
         .find((f) => f.field === field)
         ?.choices.filter((c) => !c.disabled)
         .map((c) => c.label) ?? [];
+    const departments = schema?.fields.find((f) => f.field === 'accessory_department')?.choices;
+    if (departments && !content.attributes['accessory_department'] && suggestion.audience) {
+      // Vinted kennt bei Accessoires kein „Unisex“; dort ist Damen die größere Käufergruppe.
+      const audience = suggestion.audience === 'Unisex' ? 'Damen' : suggestion.audience;
+      const department = uniqueLabel(departments, (choice) => choice.label, audience);
+      if (department?.id) patch.department = { id: department.id, label: department.label };
+    }
     for (const field of ['size', 'condition'] as const) {
       const match = facts[field]
         ? undefined

@@ -115,7 +115,10 @@ function normalizeText(value: string): string {
   return value.trim().replace(/\s+/gu, ' ').toLocaleLowerCase('de');
 }
 
+const withoutSize = /^(?:einheitsgr(?:ö|oe)(?:ß|ss)e|one size|os|keine)$/iu;
+
 function titleSize(copy: Copy, facts: Facts): string {
+  if (withoutSize.test((facts.size || copy.size).trim())) return '';
   if (facts.size.trim()) return facts.size.trim();
   const size = copy.size.trim();
   if (!fitNote.test(facts.description) && !fitNote.test(facts.title)) return size;
@@ -142,7 +145,7 @@ function titleFromParts(copy: Copy, facts: Facts, mode: ListingCopyMode) {
   // Die Details behalten die vollständige Farbe. Im Titel folgt ein Farbzusatz
   // wie „Slate Blue“ erst nach dem Material bei den weiteren Suchbegriffen.
   const shade = /^([^()]+?)\s*\(([\p{L}][\p{L} -]*)\)$/u.exec(fullColor);
-  const color = shade?.[1] ?? fullColor;
+  const color = (shade?.[1] ?? fullColor).replace(/\s*,\s*/gu, ' ');
   // Nur das Hauptmaterial in den Titel; Mischangaben bleiben im Detailblock.
   // „Wolle“ entfällt beim „Wollpullover“, sonst stünde es doppelt im Titel.
   const mainMaterial = copy.material.split(/[,/]/u)[0]?.trim() ?? '';
@@ -405,6 +408,10 @@ function withArticleFacts(
     result[field] = facts[field].trim() || (supported ? suggested : '');
   }
   if (hasSizeComparison(result.size)) result.size = '';
+  // Eine erkannte Grundfarbe ist genauer als „Bunt“.
+  const colors = result.color.split(',').map((color) => color.trim());
+  const plainColors = colors.filter((color) => !/^(?:bunt|mehrfarbig)$/iu.test(color));
+  if (!facts.color.trim() && plainColors.length) result.color = plainColors.join(', ');
   const usable = (term: string) =>
     Boolean(certainValue(term)) &&
     !hasSizeComparison(term) &&
@@ -453,7 +460,9 @@ export function formatListingCopy(
   );
   const details = descriptionDetails(copy, facts, mode);
   const name = [copy.brand, copy.articleType].filter(Boolean).join(' ');
-  const intro = details.intro || (name && name + (copy.color ? ' in ' + copy.color : '') + '.');
+  const intro =
+    details.intro ||
+    (name && `Ich verkaufe hier: ${name}${copy.color ? ' in ' + copy.color : ''}.`);
   const join = (...parts: string[]) => parts.filter(Boolean).join('\n\n');
   const body = join(intro, details.text);
   const tags = listingHashtags(copy, facts, mode);
@@ -468,6 +477,7 @@ export function formatListingCopy(
     title: titleFromParts(copy, facts, mode),
     description,
     condition: includeAttributes ? copy.condition.trim() : '',
+    audience: includeAttributes ? copy.audience.trim() : '',
     ...Object.fromEntries(
       attributeFields.map((field) => [field, includeAttributes ? copy[field].trim() : '']),
     ),
