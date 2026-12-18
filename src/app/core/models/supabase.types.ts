@@ -12593,6 +12593,51 @@ export type Database = {
           },
         ]
       }
+      vinted_request_runs: {
+        Row: {
+          account_label: string
+          cpu_ms: number | null
+          detail: Json
+          duration_ms: number | null
+          id: number
+          memory_bytes: number | null
+          method: string
+          requests: Json
+          result: string
+          run_key: string
+          server_cores: number | null
+          started_at: string
+        }
+        Insert: {
+          account_label: string
+          cpu_ms?: number | null
+          detail?: Json
+          duration_ms?: number | null
+          id?: never
+          memory_bytes?: number | null
+          method: string
+          requests?: Json
+          result: string
+          run_key: string
+          server_cores?: number | null
+          started_at: string
+        }
+        Update: {
+          account_label?: string
+          cpu_ms?: number | null
+          detail?: Json
+          duration_ms?: number | null
+          id?: never
+          memory_bytes?: number | null
+          method?: string
+          requests?: Json
+          result?: string
+          run_key?: string
+          server_cores?: number | null
+          started_at?: string
+        }
+        Relationships: []
+      }
       vinted_sale_draft_sources: {
         Row: {
           amount: number | null
@@ -19881,6 +19926,8 @@ export type Database = {
         Args: { p_workspace_id: string }
         Returns: Json
       }
+      vinted_request_runs_record: { Args: { p_runs: Json }; Returns: number }
+      vinted_request_runs_summary: { Args: { p_hours?: number }; Returns: Json }
       web_push_allowed_categories: {
         Args: { p_user_id: string; p_workspace_id: string }
         Returns: string[]
