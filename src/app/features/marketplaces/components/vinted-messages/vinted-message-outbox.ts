@@ -1,4 +1,4 @@
-import { computed, effect, inject, signal, untracked } from '@angular/core';
+import { DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
 import {
   LucideImagePlus,
@@ -31,6 +31,8 @@ const deliverableQueueStates = new Set<LocalQueuedMessage['state']>([
 ]);
 /** Vinted- und Flipbase-Zeitstempel stammen von verschiedenen Servern. */
 const deliveryClockTolerance = 30_000;
+/** Vinted erhält je Bild eine eigene Nachricht; mehr auf einmal würde das Konto lange belegen. */
+const maximumAttachments = 10;
 
 export class VintedMessageOutbox {
   private readonly store = inject(MarketplaceAccountStore);
@@ -43,7 +45,9 @@ export class VintedMessageOutbox {
     private readonly chat: VintedConversation,
     private readonly openConversation: (entry: MarketplaceEntry) => Promise<void>,
     private readonly focusConversation: (key: string) => void,
-  ) {}
+  ) {
+    inject(DestroyRef).onDestroy(() => this.draftRevision++);
+  }
 
   readonly retryIcon = LucideRefreshCw;
   readonly dismissIcon = LucideX;
@@ -51,11 +55,15 @@ export class VintedMessageOutbox {
   readonly composer = new FormGroup({
     text: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(5000)] }),
   });
-  readonly attachment = signal<LocalMessageAttachment | null>(null);
-  readonly attachmentPreview = computed(() => {
-    const attachment = this.attachment();
-    return attachment ? `data:${attachment.mimeType};base64,${attachment.base64}` : null;
-  });
+  readonly attachments = signal<readonly LocalMessageAttachment[]>([]);
+  readonly attachmentPreviews = computed(() =>
+    this.attachments().map((attachment) => ({
+      attachment,
+      url: `data:${attachment.mimeType};base64,${attachment.base64}`,
+    })),
+  );
+  /** Gilt für den ganzen Entwurf, auch zwischen den einzelnen Bildern. */
+  readonly sendingDraft = signal(false);
   /**
    * Warteschlange und Vinted-Verlauf laden getrennt. Steht eine Nachricht schon im
    * Verlauf, während die Warteschlange noch einen älteren Stand kennt, wird sie hier
@@ -230,42 +238,30 @@ export class VintedMessageOutbox {
     }
   }
 
-  async selectAttachment(event: Event): Promise<void> {
+  async selectAttachments(event: Event): Promise<void> {
     const input = event.target;
     if (!(input instanceof HTMLInputElement)) return;
-    const file = input.files?.[0];
+    const selected = [...(input.files ?? [])];
     input.value = '';
-    if (!file) return;
+    if (!selected.length || this.sendingDraft()) return;
     const revision = ++this.draftRevision;
     this.composerError.set(null);
     this.preparingAttachment.set(false);
-    if (file.type !== 'image/png' && file.type !== 'image/jpeg') {
-      this.composerError.set('Wähle ein PNG- oder JPEG-Bild.');
-      return;
-    }
+    const supported = selected.filter((file) => ['image/png', 'image/jpeg'].includes(file.type));
+    const files = supported.slice(0, maximumAttachments - this.attachments().length);
+    if (supported.length < selected.length)
+      this.composerError.set('Wähle nur PNG- oder JPEG-Bilder.');
+    else if (files.length < supported.length)
+      this.composerError.set(`Du kannst höchstens ${maximumAttachments} Bilder auf einmal senden.`);
+    if (!files.length) return;
     this.preparingAttachment.set(true);
     try {
-      const compressed = await imageCompression(file, {
-        maxSizeMB: 0.25,
-        maxWidthOrHeight: 1600,
-        useWebWorker: true,
-        fileType: file.type,
-      });
-      if (compressed.size > 256 * 1024)
-        throw new Error(
-          'Das Bild ist nach der Verkleinerung noch zu groß. Wähle ein kleineres Bild.',
-        );
-      const preview = await imageCompression.getDataUrlFromFile(compressed);
-      if (revision !== this.draftRevision) return;
-      const base64 = preview.slice(preview.indexOf(',') + 1);
-      const extension = file.type === 'image/png' ? '.png' : '.jpg';
-      const filename =
-        file.name
-          .replace(/\.[^.]*$/u, '')
-          .replace(/[\p{Cc}/\\]/gu, '')
-          .trim() || 'Nachrichtenbild';
-      const name = `${[...filename].slice(0, 120 - extension.length).join('')}${extension}`;
-      this.attachment.set({ name, mimeType: file.type, base64 });
+      // Nacheinander, damit auch große Handyfotos den Arbeitsspeicher nicht überlasten.
+      for (const file of files) {
+        const attachment = await this.prepareAttachment(file);
+        if (revision !== this.draftRevision) return;
+        this.attachments.update((attachments) => [...attachments, attachment]);
+      }
     } catch (error) {
       if (revision === this.draftRevision)
         this.composerError.set(
@@ -276,10 +272,35 @@ export class VintedMessageOutbox {
     }
   }
 
-  clearAttachment(): void {
-    this.draftRevision++;
-    this.attachment.set(null);
-    this.preparingAttachment.set(false);
+  private async prepareAttachment(file: File): Promise<LocalMessageAttachment> {
+    const mimeType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+    const compressed = await imageCompression(file, {
+      maxSizeMB: 0.25,
+      maxWidthOrHeight: 1600,
+      useWebWorker: true,
+      fileType: mimeType,
+    });
+    if (compressed.size > 256 * 1024)
+      throw new Error(
+        'Das Bild ist nach der Verkleinerung noch zu groß. Wähle ein kleineres Bild.',
+      );
+    const preview = await imageCompression.getDataUrlFromFile(compressed);
+    const extension = mimeType === 'image/png' ? '.png' : '.jpg';
+    const filename =
+      file.name
+        .replace(/\.[^.]*$/u, '')
+        .replace(/[\p{Cc}/\\]/gu, '')
+        .trim() || 'Nachrichtenbild';
+    return {
+      name: `${[...filename].slice(0, 120 - extension.length).join('')}${extension}`,
+      mimeType,
+      base64: preview.slice(preview.indexOf(',') + 1),
+    };
+  }
+
+  removeAttachment(attachment: LocalMessageAttachment): void {
+    if (this.sendingDraft()) return;
+    this.attachments.update((attachments) => attachments.filter((entry) => entry !== attachment));
     this.composerError.set(null);
   }
 
@@ -288,7 +309,7 @@ export class VintedMessageOutbox {
     const conversationId = this.store.selectedConversationId();
     const key = this.chat.conversationKey();
     const text = this.composer.controls.text.value.trim();
-    const attachment = this.attachment();
+    const attachments = this.attachments();
     if (
       !account ||
       !this.messaging.canSend() ||
@@ -298,27 +319,44 @@ export class VintedMessageOutbox {
       !key ||
       !this.store.canManage() ||
       this.composer.invalid ||
-      (!text && !attachment) ||
+      (!text && !attachments.length) ||
       this.messaging.busy() ||
+      this.sendingDraft() ||
       this.preparingAttachment()
     )
       return;
-    const accepted = await this.messaging.send(
-      { workspaceId: account.workspaceId, connectionId: account.connectionId },
-      conversationId,
-      text,
+    const scope = { workspaceId: account.workspaceId, connectionId: account.connectionId };
+    const revision = this.draftRevision;
+    this.composerError.set(null);
+    this.sendingDraft.set(true);
+    const parts = (attachments.length ? attachments : [null]).map((attachment, index) => ({
+      text: index === 0 ? text : '',
       attachment,
-    );
-    if (
-      accepted &&
-      key === this.chat.conversationKey() &&
-      text === this.composer.controls.text.value.trim() &&
-      attachment === this.attachment()
-    ) {
-      this.composer.reset();
-      this.clearAttachment();
-      void this.actionOverview.refresh();
+    }));
+    const chatLeft = () => key !== this.chat.conversationKey() || revision !== this.draftRevision;
+    let accepted = false;
+    try {
+      // Jedes Bild ist ein eigener Auftrag; der Text begleitet das erste. Nur Eingereihtes verlässt den
+      // Entwurf, damit nach einem Fehler genau die fehlenden Bilder erneut gesendet werden können.
+      for (const [index, part] of parts.entries()) {
+        const queued = await this.messaging.send(scope, conversationId, part.text, part.attachment);
+        if (chatLeft()) {
+          await this.messaging.sendRemaining(
+            scope,
+            conversationId,
+            parts.slice(queued ? index + 1 : index),
+          );
+          return;
+        }
+        if (!queued) break;
+        accepted = true;
+        this.attachments.update((entries) => entries.filter((entry) => entry !== part.attachment));
+        if (index === 0 && text === this.composer.controls.text.value.trim()) this.composer.reset();
+      }
+    } finally {
+      if (revision === this.draftRevision) this.sendingDraft.set(false);
     }
+    if (accepted) void this.actionOverview.refresh();
   }
 
   trackDelivery(): void {
@@ -369,7 +407,9 @@ export class VintedMessageOutbox {
           conversationId &&
           this.messaging
             .messages()
-            .some((message) => ['queued', 'claimed', 'sending'].includes(message.state))
+            .some((message) =>
+              ['queued', 'claimed', 'sending', 'outcome_unknown'].includes(message.state),
+            )
         )
           void this.messaging.load(
             { workspaceId: account.workspaceId, connectionId: account.connectionId },
@@ -385,7 +425,8 @@ export class VintedMessageOutbox {
         const conversationId = this.store.selectedConversationId();
         this.draftRevision++;
         this.composer.reset();
-        this.attachment.set(null);
+        this.attachments.set([]);
+        this.sendingDraft.set(false);
         this.composerError.set(null);
         this.preparingAttachment.set(false);
         if (key && account && conversationId)

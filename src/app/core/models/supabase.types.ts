@@ -16205,6 +16205,14 @@ export type Database = {
         }
         Returns: Json
       }
+      marketplace_confirm_imported_messages: {
+        Args: {
+          p_connection_id: string
+          p_conversation_id: string
+          p_workspace_id: string
+        }
+        Returns: number
+      }
       marketplace_confirmed_publication_time: {
         Args: {
           p_connection_id: string
@@ -17648,6 +17656,14 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: Json
+      }
+      marketplace_settle_published_listing_job: {
+        Args: {
+          p_connection_id: string
+          p_external_id: string
+          p_workspace_id: string
+        }
+        Returns: undefined
       }
       marketplace_share_notification_preferences: {
         Args: {

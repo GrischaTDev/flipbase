@@ -150,6 +150,7 @@ let messaging: {
   error: ReturnType<typeof signal<string | null>>;
   load: ReturnType<typeof vi.fn>;
   send: ReturnType<typeof vi.fn>;
+  sendRemaining: ReturnType<typeof vi.fn>;
   retry: ReturnType<typeof vi.fn>;
 };
 let dialog: { frage: ReturnType<typeof vi.fn>; zeigeHinweis: ReturnType<typeof vi.fn> };
@@ -242,6 +243,7 @@ beforeEach(() => {
     error: signal(null),
     load: vi.fn().mockResolvedValue(undefined),
     send: vi.fn().mockResolvedValue(true),
+    sendRemaining: vi.fn().mockResolvedValue(undefined),
     retry: vi.fn().mockResolvedValue(true),
   };
   dialog = {
@@ -1595,14 +1597,104 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
     const input = document.createElement('input');
     input.type = 'file';
     Object.defineProperty(input, 'files', { value: [file] });
-    await fixture.componentInstance.outbox.selectAttachment({ target: input } as unknown as Event);
+    await fixture.componentInstance.outbox.selectAttachments({ target: input } as unknown as Event);
     await settle(fixture);
-    expect([...(fixture.componentInstance.outbox.attachment()?.name ?? '')]).toHaveLength(120);
-    expect(fixture.componentInstance.outbox.attachment()?.name).toMatch(/\.png$/u);
+    expect([...(fixture.componentInstance.outbox.attachments()[0]?.name ?? '')]).toHaveLength(120);
+    expect(fixture.componentInstance.outbox.attachments()[0]?.name).toMatch(/\.png$/u);
     expect(
       fixture.nativeElement.querySelector('img[alt="Bildvorschau vor dem Senden"]'),
     ).not.toBeNull();
     expect(messaging.send).not.toHaveBeenCalled();
+  });
+  it('sendet mehrere Bilder einzeln und behält nach einem Fehler nur die offenen', async () => {
+    api.listConnections.mockResolvedValue({
+      canManage: true,
+      connections: [{ ...accounts[0], executionMode: 'local' }],
+    });
+    local.messagesAllowed.set(true);
+    const fixture = await render();
+    button(fixture, 'Anfrage zum Schal').click();
+    await settle(fixture);
+    const outbox = fixture.componentInstance.outbox;
+    vi.mocked(imageCompression).mockImplementation(async (file) => file);
+    vi.mocked(imageCompression.getDataUrlFromFile).mockImplementation(
+      async (file) => `data:image/png;base64,${btoa((file as File).name)}`,
+    );
+    const input = document.createElement('input');
+    input.type = 'file';
+    const select = async (names: readonly string[]) => {
+      Object.defineProperty(input, 'files', {
+        configurable: true,
+        value: names.map((name) => new File([name], name, { type: 'image/png' })),
+      });
+      await outbox.selectAttachments({ target: input } as unknown as Event);
+      await settle(fixture);
+    };
+    const names = () => outbox.attachments().map((attachment) => attachment.name);
+    await select(['a.png', 'b.png']);
+    await select(['c.png']);
+    expect(names()).toEqual(['a.png', 'b.png', 'c.png']);
+    expect(
+      fixture.nativeElement.querySelectorAll('img[alt="Bildvorschau vor dem Senden"]'),
+    ).toHaveLength(3);
+    outbox.composer.controls.text.setValue('Hier die Bilder');
+    messaging.send.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    await outbox.sendMessage();
+    expect(messaging.send.mock.calls.map((call) => [call[2], call[3]?.name])).toEqual([
+      ['Hier die Bilder', 'a.png'],
+      ['', 'b.png'],
+    ]);
+    expect(names()).toEqual(['b.png', 'c.png']);
+    expect(outbox.composer.controls.text.value).toBe('');
+    expect(outbox.sendingDraft()).toBe(false);
+    messaging.send.mockResolvedValue(true);
+    await outbox.sendMessage();
+    expect(messaging.send).toHaveBeenCalledTimes(4);
+    expect(names()).toEqual([]);
+    await select(Array.from({ length: 11 }, (_, index) => `${index}.png`));
+    expect(names()).toHaveLength(10);
+    expect(outbox.composerError()).toContain('höchstens 10');
+  });
+  it('reiht die restlichen Bilder auch nach dem Verlassen des Chats ein', async () => {
+    const fixture = await render();
+    button(fixture, 'Anfrage zum Schal').click();
+    await settle(fixture);
+    const outbox = fixture.componentInstance.outbox;
+    const images = ['a.png', 'b.png', 'c.png'].map((name) => ({
+      name,
+      mimeType: 'image/png' as const,
+      base64: btoa(name),
+    }));
+    const conversationId = store.selectedConversationId();
+    for (const [queued, firstOpen] of [
+      [true, 1],
+      [false, 0],
+    ] as const) {
+      messaging.send.mockClear();
+      messaging.sendRemaining.mockClear();
+      outbox.attachments.set(images);
+      let finish: (accepted: boolean) => void = () => undefined;
+      messaging.send.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+      const sending = outbox.sendMessage();
+      await vi.waitFor(() => expect(messaging.send).toHaveBeenCalledOnce());
+      if (queued) {
+        await store.selectConnection(accounts[1].connectionId);
+        await settle(fixture);
+      } else fixture.destroy();
+      finish(queued);
+      await sending;
+      expect(messaging.send).toHaveBeenCalledOnce();
+      expect(messaging.sendRemaining.mock.calls[0]?.slice(1)).toEqual([
+        conversationId,
+        images.slice(firstOpen).map((attachment) => ({ text: '', attachment })),
+      ]);
+      if (queued) {
+        await store.selectConnection(accounts[0].connectionId);
+        await settle(fixture);
+        button(fixture, 'Anfrage zum Schal').click();
+        await settle(fixture);
+      }
+    }
   });
   it('weist überlange Texte ab und verwirft Entwürfe bei Kontowechsel', async () => {
     const fixture = await render();
@@ -1621,7 +1713,7 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
       configurable: true,
       value: [new File(['file'], 'image.gif', { type: 'image/gif' })],
     });
-    await fixture.componentInstance.outbox.selectAttachment({ target: input } as unknown as Event);
+    await fixture.componentInstance.outbox.selectAttachments({ target: input } as unknown as Event);
     expect(fixture.componentInstance.outbox.composerError()).toContain('PNG');
     expect(imageCompression).not.toHaveBeenCalled();
     let complete: ((file: File) => void) | undefined;
@@ -1636,14 +1728,14 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
     Object.defineProperty(input, 'files', {
       value: [new File(['file'], 'image.png', { type: 'image/png' })],
     });
-    const preparation = fixture.componentInstance.outbox.selectAttachment({
+    const preparation = fixture.componentInstance.outbox.selectAttachments({
       target: input,
     } as unknown as Event);
     await store.selectConnection(accounts[1].connectionId);
     await settle(fixture);
     complete?.(new File(['small'], 'image.png', { type: 'image/png' }));
     await preparation;
-    expect(fixture.componentInstance.outbox.attachment()).toBeNull();
+    expect(fixture.componentInstance.outbox.attachments()).toEqual([]);
     expect(imageCompression).toHaveBeenCalledWith(
       expect.any(File),
       expect.objectContaining({ maxSizeMB: 0.25, maxWidthOrHeight: 1600 }),

@@ -422,6 +422,90 @@ test('falls back to messaging/main when legacy reply POST returns 404 without re
   });
 });
 
+// Nachrichtenaufbau im Verlauf wie beim Kontoabgleich gelesen: `entity_type: message` mit Fotos.
+function photoMessage(messagingId: string, id: string, uuid: string, body = '', sender = '123') {
+  return {
+    id: uuid,
+    conversation_id: messagingId,
+    sender_id: sender,
+    message_type: 'message',
+    data: {
+      entity_type: 'message',
+      entity: {
+        id,
+        user_id: Number(sender),
+        body,
+        photos: [{ url: `https://images1.vinted.net/${id}.jpeg` }],
+      },
+    },
+  };
+}
+const photoAttachment = {
+  name: 'test.png',
+  mimeType: 'image/png' as const,
+  base64: 'iVBORw0KGgo=',
+};
+const sendPhoto = (fixture: ReturnType<typeof messagingBrowser>, conversationId: string) =>
+  sendVintedMessage(
+    fixture.page,
+    '123',
+    { externalConversationId: conversationId, text: '', attachment: photoAttachment },
+    async () => undefined,
+    async () => undefined,
+  );
+
+test('confirms a sent photo from the conversation when the direct reply lacks the proof', async () => {
+  const replyId = '01a27dca-9044-79ad-ba33-fabf96b05a81';
+  for (const [conversationId, replyPayload] of [
+    ['801', { id: replyId, sender_id: '123', message_type: 'reply_plain', data: { content: '' } }],
+    ['802', { status: 'ok' }],
+  ] as const) {
+    const messagingId = `01a27931-53aa-7c31-89e1-a33a69f1a${conversationId}`;
+    const fixture = messagingBrowser({
+      legacyGetStatus: 404,
+      conversationId,
+      messagingId,
+      replyPayload,
+      afterMessages: [
+        photoMessage(messagingId, '78409007293', replyId),
+        photoMessage(messagingId, '555', '01a27dca-9044-79ad-ba33-fabf96b05a82', '', '456'),
+      ],
+    });
+    assert.deepEqual(await sendPhoto(fixture, conversationId), {
+      outcome: 'sent',
+      externalMessageId: '78409007293',
+    });
+    assert.equal(fixture.messagingReplies().length, 1);
+  }
+});
+
+test('keeps a photo unconfirmed when the conversation does not prove it unambiguously', async () => {
+  const uuid = (end: string) => `01a27dca-9044-79ad-ba33-fabf96b05a${end}`;
+  const cases: ((messagingId: string) => unknown[])[] = [
+    () => [],
+    (id) => [photoMessage(id, '555', uuid('91'), '', '456')],
+    (id) => [photoMessage(id, '556', uuid('92'), 'Anderer Text')],
+    (id) => [photoMessage(id, '10', uuid('93'))],
+    (id) => [photoMessage(id, '557', uuid('94')), photoMessage(id, '558', uuid('95'))],
+  ];
+  for (const [index, afterMessages] of cases.entries()) {
+    const conversationId = String(810 + index);
+    const messagingId = `01a27931-53aa-7c31-89e1-a33a69f1a${conversationId}`;
+    const fixture = messagingBrowser({
+      legacyGetStatus: 404,
+      conversationId,
+      messagingId,
+      replyPayload: { status: 'ok' },
+      afterMessages: afterMessages(messagingId),
+    });
+    assert.deepEqual(await sendPhoto(fixture, conversationId), {
+      outcome: 'outcome_unknown',
+      errorCode: 'reply_unconfirmed',
+    });
+    assert.equal(fixture.messagingReplies().length, 1);
+  }
+});
+
 test('rejects messaging/main fallback when allow_reply is false or POST returns JSON 403 FORBIDDEN', async () => {
   const disallowed = messagingBrowser({
     legacyGetStatus: 404,

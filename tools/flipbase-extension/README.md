@@ -1,6 +1,11 @@
 # Flipbase Listing-Assistent
 
-## Aktuelle Version 1.14.18
+## Aktuelle Version 1.14.19
+
+Gesendete Bilder werden über den Gesprächsverlauf bestätigt, wenn Vinteds direkte Antwort den
+Versand nicht vollständig belegt.
+
+## Version 1.14.18
 
 Käuferangebote erscheinen wieder mit Annehmen, Ablehnen und Gegenangebot. Erkennung und
 Ausführung nutzen das neue Vinted-Postfach mit den Transaktionsdetails.

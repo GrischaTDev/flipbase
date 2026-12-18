@@ -115,6 +115,7 @@ insert into confirm_context values('read',pg_temp.claim());
 select ok(pg_temp.finish_read('succeeded',pg_temp.read_result('59011','active')),'Aktivnachweis wird angenommen');
 select is((pg_temp.entry('59011')).body->>'publicationState','active','Karte wechselt ohne Vollabgleich auf aktiv');
 select is((pg_temp.entry('59011')).body->>'status','active','Auch der Anzeigestatus wechselt auf aktiv');
+select is((select provider_state from public.marketplace_listing_jobs where request_id='59000000-0000-4000-8000-000000000051'),'active','Der Auftrag zeigt nicht länger Vinteds Prüfung');
 select is((pg_temp.entry('59011')).body->>'title','Strickjacke','Übrige Kartenangaben bleiben erhalten');
 select is((select count(*)::integer from public.marketplace_account_actions where kind='listing_state_read' and state='queued'),0,'Nach dem Aktivnachweis folgt keine weitere Prüfung');
 select is((select count(*)::integer from public.marketplace_operations where connection_id='59000000-0000-4000-8000-000000000021'),0,'Auch die Nachprüfung startet keinen Vollabgleich');
@@ -156,6 +157,29 @@ select pg_temp.writing_job('59000000-0000-4000-8000-000000000054','{}');
 set local role service_role;
 select pg_temp.finish_job('59000000-0000-4000-8000-000000000054',pg_temp.result('59014','active'));
 select is((pg_temp.entry('59014')).id,null::uuid,'Ohne Titel entsteht keine künstliche Karte');
+
+-- 9b. Auch der normale Kontoabgleich beendet Vinteds Prüfung im Auftrag, aber erst mit einem neueren Veröffentlichungsstand.
+reset role;
+select pg_temp.writing_job('59000000-0000-4000-8000-000000000055','{"content":{"title":"Strickjacke","priceCents":900,"currency":"EUR"}}');
+set local role service_role;
+insert into confirm_context values('import',pg_temp.result('59015','processing'));
+select pg_temp.finish_job('59000000-0000-4000-8000-000000000055',(select body from confirm_context where name='import'));
+create function pg_temp.import_state(p_state text) returns text language plpgsql as $$
+declare v_at timestamptz:=clock_timestamp();
+begin
+  update public.marketplace_account_entries set body=body||jsonb_build_object('publicationState',p_state),observed_at=v_at
+    where connection_id='59000000-0000-4000-8000-000000000021' and external_id='59015';
+  perform public.marketplace_accept_relisting_import('59000000-0000-4000-8000-000000000011','59000000-0000-4000-8000-000000000021','59015',v_at);
+  return (select provider_state from public.marketplace_listing_jobs where request_id='59000000-0000-4000-8000-000000000055');
+end;
+$$;
+select is(pg_temp.import_state('processing'),'processing','Solange Vinted prüft, bleibt der Auftrag in Prüfung');
+select is(pg_temp.import_state('hidden'),'processing','Ein verborgenes Inserat gilt nicht als veröffentlicht');
+select is(pg_temp.import_state('active'),'active','Der Kontoabgleich beendet die Prüfung im Auftrag');
+select ok((select verified_at=(provider_result->>'verifiedAt')::timestamptz and provider_result->>'providerState'='processing' from public.marketplace_listing_jobs
+  where request_id='59000000-0000-4000-8000-000000000055'),'Bestätigungszeit und ursprünglicher Vinted-Beleg bleiben erhalten');
+select lives_ok($$select pg_temp.finish_job('59000000-0000-4000-8000-000000000055',(select body from confirm_context where name='import'))$$,'Ein wiederholtes Ergebnis wird weiter angenommen');
+select is((select provider_state from public.marketplace_listing_jobs where request_id='59000000-0000-4000-8000-000000000055'),'active','Ein wiederholtes Ergebnis setzt die Prüfung nicht zurück');
 
 -- 10. Nutzer können die Statusprüfung nicht selbst beauftragen.
 set local role authenticated;

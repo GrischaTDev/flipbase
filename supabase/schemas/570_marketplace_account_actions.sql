@@ -583,6 +583,7 @@ begin
         and external_id=p_action.external_id and body->>'publicationState'='processing' and observed_at<=p_verified_at
       returning * into v_entry;
     if found then
+      perform public.marketplace_settle_published_listing_job(v_entry.workspace_id,v_entry.connection_id,v_entry.external_id);
       perform realtime.send(jsonb_build_object('workspaceId',v_entry.workspace_id,'connectionId',v_entry.connection_id,'externalId',v_entry.external_id),
         'listing_entry_confirmed','workspace:' || v_entry.workspace_id::text || ':marketplace_account:' || v_entry.connection_id::text,true);
     end if;

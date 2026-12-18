@@ -4,6 +4,7 @@ import type { LocalMessageAttachment, LocalQueuedMessage } from '../models/marke
 import { AppErrorReportService } from '../../../core/services/app-error-report.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
+import { ToastService } from '../../../shared/components/toast/toast.service';
 import { MarketplaceAccountStore } from './marketplace-account.store';
 import { VintedLocalExtensionStore } from './vinted-local-extension.store';
 import { VintedLocalExtensionBridge } from './vinted-local-extension-bridge';
@@ -18,6 +19,7 @@ export class VintedMessagingStore {
   private readonly auth = inject(AuthService);
   private readonly errorReports = inject(AppErrorReportService);
   private readonly workspace = inject(WorkspaceService);
+  private readonly toast = inject(ToastService);
   private readonly storedMessages = signal<readonly LocalQueuedMessage[]>([]);
   private readonly dismissedImageIds = signal<readonly string[]>([]);
   private readonly sending = signal(false);
@@ -271,13 +273,9 @@ export class VintedMessagingStore {
     try {
       if (!(await this.verifyConnectedTransport(scope, valid))) return false;
       if (!valid() || !this.canDispatch()) return false;
-      // Nach verlorener HTTP-Bestätigung bleibt dieselbe Nutzereingabe dieselbe Anfrage.
-      const fingerprint = JSON.stringify([context, text, attachment]);
-      const requestId = this.intents.get(fingerprint) ?? crypto.randomUUID();
-      this.intents.set(fingerprint, requestId);
-      const queued = await this.api.enqueue(scope, conversationId, requestId, text, attachment);
-      this.intents.delete(fingerprint);
-      if (!valid()) return false;
+      const queued = await this.enqueueOnce(scope, conversationId, text, attachment);
+      // Eingereiht ist eingereiht, auch wenn inzwischen ein anderer Chat offen ist.
+      if (!valid()) return true;
       this.storedMessages.update((messages) => [
         ...messages.filter((message) => message.id !== queued.id),
         queued,
@@ -293,6 +291,47 @@ export class VintedMessagingStore {
     } finally {
       if (valid()) this.sending.set(false);
     }
+  }
+  /**
+   * Reiht den Rest eines bereits abgeschickten Entwurfs ein, nachdem der Chat verlassen wurde.
+   * Rechte und Konto prüft der Server; die Anzeige des jetzt offenen Chats bleibt unberührt.
+   */
+  async sendRemaining(
+    scope: AccountScope,
+    conversationId: string,
+    remaining: readonly { text: string; attachment: LocalMessageAttachment | null }[],
+  ): Promise<void> {
+    try {
+      for (const { text, attachment } of remaining)
+        await this.enqueueOnce(scope, conversationId, text, attachment);
+      this.wakeLocalDispatcher(scope, conversationId, false, () => false);
+    } catch {
+      this.toast.error(
+        'Nachricht nicht vollständig gesendet',
+        'Öffne den Chat und sende die fehlenden Inhalte erneut.',
+      );
+    }
+  }
+  /** Nach verlorener HTTP-Bestätigung bleibt dieselbe Nutzereingabe dieselbe Anfrage. */
+  private async enqueueOnce(
+    scope: AccountScope,
+    conversationId: string,
+    text: string,
+    attachment: LocalMessageAttachment | null,
+  ): Promise<LocalQueuedMessage> {
+    const fingerprint = JSON.stringify([
+      this.auth.currentUser()?.id,
+      scope.workspaceId,
+      scope.connectionId,
+      conversationId,
+      text,
+      attachment,
+    ]);
+    const requestId = this.intents.get(fingerprint) ?? crypto.randomUUID();
+    this.intents.set(fingerprint, requestId);
+    const queued = await this.api.enqueue(scope, conversationId, requestId, text, attachment);
+    this.intents.delete(fingerprint);
+    return queued;
   }
   async retry(
     scope: AccountScope,
