@@ -163,6 +163,7 @@ describe('SidebarComponent', () => {
       'Übersicht',
       'Systemzustand',
       'Schnittstellen',
+      'Vinted-Abrufe',
       'Server-Speicher',
       'Kundenverwaltung',
       'Partner & Rabatte',
@@ -182,7 +183,13 @@ describe('SidebarComponent', () => {
         ...Array.from(group.querySelectorAll('a'), (link) => link.getAttribute('href')),
       ]),
     ).toEqual([
-      ['Server & System', '/admin/system', '/admin/interfaces', '/admin/server-storage'],
+      [
+        'Server & System',
+        '/admin/system',
+        '/admin/interfaces',
+        '/admin/vinted-requests',
+        '/admin/server-storage',
+      ],
       [
         'Kunden & Vertrieb',
         '/admin/users',

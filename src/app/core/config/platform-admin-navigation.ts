@@ -48,6 +48,7 @@ export const ADMIN_NAVIGATION_GROUPS: readonly {
         children: SYSTEM_HEALTH_NAVIGATION,
       },
       { label: 'Schnittstellen', path: '/admin/interfaces', icon: 'plug' },
+      { label: 'Vinted-Abrufe', path: '/admin/vinted-requests', icon: 'activity' },
       { label: 'Server-Speicher', path: '/admin/server-storage', icon: 'hardDrive' },
     ],
   },
