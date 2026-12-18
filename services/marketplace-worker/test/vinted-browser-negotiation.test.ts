@@ -31,6 +31,45 @@ const conversation = {
   transaction: { id: 66, seller_id: 9, buyer_id: 73, item_id: 42, item_count: 1, item_ids: [42] },
   messages: [incoming],
 };
+const messagingId = '00000000-0000-4000-8000-000000000077';
+// Vinted liefert Gespräche nur noch über Messaging; Artikel und Parteien stammen aus der Transaktion.
+function messagingRead(
+  path: string,
+  detail: Omit<typeof conversation, 'messages'> & { messages: unknown[] },
+  onDetail: () => void = () => undefined,
+): unknown {
+  if (path === 'https://api.vinted.de/messaging/main/inbox')
+    return {
+      conversations: [{ id: messagingId, is_unread_by_current_user: false, last_message: null }],
+      pagination: { has_next: false },
+    };
+  if (path === 'https://api.vinted.de/messaging/main/conversations/' + messagingId) {
+    onDetail();
+    return {
+      id: messagingId,
+      core_id_deprecated: detail.id,
+      is_unread_by_current_user: false,
+      opposite_users: [{ type: 'member', data: { id: String(detail.opposite_user.id) } }],
+      data: {
+        transaction_id: String(detail.transaction.id),
+        current_user_side: 'seller',
+        items: [{ inventory_item_id: String(detail.item_id) }],
+      },
+      messages: detail.messages.map((data) => ({ conversation_id: messagingId, data })),
+    };
+  }
+  if (path === '/api/v2/transactions/' + detail.transaction.id) {
+    const { item_ids, item_count, ...transaction } = detail.transaction;
+    return {
+      transaction: {
+        ...transaction,
+        user_side: 'seller',
+        order: { id: 5, item_ids, item_count, items: [detail.item] },
+      },
+    };
+  }
+  return undefined;
+}
 const command: Extract<MarketplaceNegotiationCommand, { kind: 'offer' }> = {
   kind: 'offer',
   action: 'counter',
@@ -79,7 +118,7 @@ function fixture(
         ? { user: { id: 9 } }
         : path.includes('/wardrobe/')
           ? { items: [publication], pagination: { total_pages: 1 } }
-          : { conversation: detail };
+          : messagingRead(path, detail);
     },
     write: async (path: string, method: 'PUT' | 'POST', body?: Record<string, unknown>) => {
       writes.push({ path, method, body });
@@ -190,8 +229,9 @@ function sellerOfferFixture() {
     read: async (path: string): Promise<unknown> => {
       if (path.endsWith('/current')) return { user: { id: 9 } };
       if (path.includes('/wardrobe/')) return { items: [item], pagination: { total_pages: 1 } };
-      beforeConversationRead(++conversationReads);
-      return { conversation: normalConversation };
+      return messagingRead(path, normalConversation, () =>
+        beforeConversationRead(++conversationReads),
+      );
     },
     write: async (path: string, method: 'PUT' | 'POST', body?: Record<string, unknown>) => {
       writes.push({ path, method, body });
@@ -498,4 +538,90 @@ test('purchase requires exact paid seller transaction and article, independent f
     ),
     null,
   );
+});
+
+test('erkennt offene Käuferangebote aus Messaging-Gespräch und Transaktionsdetails', async () => {
+  const { readMessagingConversation } = await import('../src/vinted-inbox-events.ts');
+  const uuid = '01a24a35-58f0-7b12-b82a-bd6acdf64d4d';
+  // Aufbau wie live am 18.12.2026 gelesen; der bisherige Gesprächspfad liefert nur noch 404.
+  const body = {
+    id: uuid,
+    core_id_deprecated: 501929571660,
+    is_unread_by_current_user: true,
+    opposite_users: [{ type: 'member', data: { id: '93053425' } }],
+    data: {
+      current_user_side: 'seller',
+      transaction_id: '24998169015',
+      items: [{ inventory_item_id: '11094548282', is_deleted: false }],
+    },
+    messages: [
+      {
+        conversation_id: uuid,
+        message_type: 'legacy_offer_request',
+        data: {
+          id: 6470515346,
+          entity_type: 'offer_request_message',
+          created_at_ts: '2026-12-06T08:16:06+01:00',
+          entity: {
+            currency: 'EUR',
+            current: true,
+            offer_request_id: 6470515346,
+            original_price: { amount: '12.9', currency_code: 'EUR' },
+            price: { amount: '8.0', currency_code: 'EUR' },
+            price_fixed: true,
+            status: 10,
+            transaction_id: 24998169015,
+            user_id: 93053425,
+          },
+        },
+      },
+    ],
+  };
+  const transaction = (itemId: number) => ({
+    transaction: {
+      id: 24998169015,
+      item_id: itemId,
+      seller_id: 134937300,
+      buyer_id: 93053425,
+      user_side: 'seller',
+      order: {
+        id: 24997274987,
+        item_ids: [itemId],
+        item_count: 1,
+        transaction_id: 24998169015,
+        items: [{ id: itemId, price: { amount: '12.9', currency_code: 'EUR' } }],
+      },
+    },
+  });
+  const read = async (path: string) => {
+    if (path.endsWith(uuid)) return body;
+    throw new Error('unexpected ' + path);
+  };
+  const offer = async (itemId: number | null) => {
+    const detail = await readMessagingConversation(
+      read,
+      uuid,
+      itemId === null ? undefined : async () => transaction(itemId),
+    );
+    assert.ok(detail);
+    return readVintedNegotiationOffer(
+      (detail.conversation['messages'] as unknown[])[0],
+      detail.conversation,
+      '134937300',
+    );
+  };
+  assert.deepEqual(await offer(11094548282), {
+    offerId: '6470515346',
+    transactionId: '24998169015',
+    itemId: '11094548282',
+    buyerId: '93053425',
+    sellerId: '134937300',
+    originalPriceCents: 1290,
+    offeredPriceCents: 800,
+    currency: 'EUR',
+    status: 'pending',
+  });
+  // Ohne Transaktionsdetails fehlt der Beleg; ein fremder Artikel wird nie zugeordnet.
+  assert.equal(await offer(null), null);
+  assert.equal(await offer(99), null);
 });

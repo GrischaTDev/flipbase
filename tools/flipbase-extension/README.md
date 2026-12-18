@@ -1,6 +1,11 @@
 # Flipbase Listing-Assistent
 
-## Aktuelle Version 1.14.17
+## Aktuelle Version 1.14.18
+
+Käuferangebote erscheinen wieder mit Annehmen, Ablehnen und Gegenangebot. Erkennung und
+Ausführung nutzen das neue Vinted-Postfach mit den Transaktionsdetails.
+
+## Version 1.14.17
 
 Eine bestätigte Veröffentlichung darf ihr erstes Vinted-Foto mitliefern, damit die Karte sofort erscheint.
 

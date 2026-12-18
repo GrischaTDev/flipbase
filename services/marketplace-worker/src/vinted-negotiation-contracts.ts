@@ -1,3 +1,4 @@
+import '../../../tools/flipbase-extension/vinted-local-inbox-events.js';
 import '../../../tools/flipbase-extension/vinted-negotiation-runtime.js';
 import type {
   MarketplaceNegotiationCommand,

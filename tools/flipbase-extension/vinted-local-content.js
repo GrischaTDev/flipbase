@@ -364,6 +364,7 @@
         const details = new Map();
         const runtime = globalThis.FlipbaseVintedInboxEvents;
         const readMessaging = (url) => readJson(url, true);
+        const readTransaction = (path) => readJson(path);
         const readSource = async (path, options = undefined) => {
           if (
             /^https:\/\/api\.vinted\.de\/messaging\/main\/(?:inbox(?:\?[^#]*)?|conversations\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(
@@ -375,7 +376,7 @@
           if (detail && request.type === 'VINTED_LOCAL_INBOX') {
             if (details.has(detail[1])) return details.get(detail[1]);
             const key = [...inboxIds].find(([, id]) => id === detail[1])?.[0];
-            if (key) return runtime.readMessagingConversation(readMessaging, key);
+            if (key) return runtime.readMessagingConversation(readMessaging, key, readTransaction);
           }
           const match = /^\/api\/v2\/inbox\?page=([1-9]|1[0-9]|2[0-5])&per_page=20$/.exec(path);
           if (!match) return readJson(path);
@@ -398,7 +399,11 @@
               }
               if (core.parseIdentity(await readJson('/api/v2/users/current')).id !== inboxAccount)
                 throw new Error('Das Vinted-Konto wurde gewechselt.');
-              const verified = await runtime.readMessagingConversation(readMessaging, key);
+              const verified = await runtime.readMessagingConversation(
+                readMessaging,
+                key,
+                readTransaction,
+              );
               if (!verified || [...inboxIds.values()].includes(verified.conversation.id))
                 throw new Error('Die Gesprächsnummer konnte nicht bestätigt werden.');
               if (inboxIds.size >= 500) inboxIds.delete(inboxIds.keys().next().value);

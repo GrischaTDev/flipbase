@@ -231,8 +231,59 @@
       item: items?.length === 1 ? items[0] : null,
     };
   }
+  // Die Messaging-Antwort nennt zur Transaktion nur Kennung und Seite. Artikel, Käufer und
+  // Verkäufer für die Angebotsprüfung stammen aus den Transaktionsdetails derselben Kennung.
+  function withNegotiationTransaction(conversation, response) {
+    const relation = record(conversation?.transaction);
+    const transaction = record(record(response)?.transaction);
+    const order = record(transaction?.order);
+    const transactionId = identifier(relation?.id);
+    if (!transactionId || !transaction || !order || identifier(transaction.id) !== transactionId)
+      return conversation;
+    const itemIds = Array.isArray(order.item_ids) ? order.item_ids : null;
+    const orderItems = Array.isArray(order.items) ? order.items : null;
+    const messagingItem = record(conversation.item);
+    if (
+      !itemIds ||
+      itemIds.length !== 1 ||
+      !messagingItem ||
+      identifier(messagingItem.inventory_item_id) === null ||
+      identifier(messagingItem.inventory_item_id) !== identifier(itemIds[0]) ||
+      (identifier(order.transaction_id) !== null &&
+        identifier(order.transaction_id) !== transactionId)
+    )
+      return conversation;
+    const orderItem = orderItems?.length === 1 ? record(orderItems[0]) : null;
+    return {
+      ...conversation,
+      item: orderItem ? { ...(messagingItem ?? {}), ...orderItem } : conversation.item,
+      // Alle Transaktionsangaben bleiben erhalten, damit jede bisherige Gegenprüfung greift.
+      transaction: {
+        ...transaction,
+        ...relation,
+        item_ids: itemIds,
+        item_count: order.item_count,
+      },
+    };
+  }
+  function hasPendingOffer(conversation) {
+    const transactionId = identifier(record(conversation?.transaction)?.id);
+    return (
+      !!transactionId &&
+      conversation.messages.some((message) => {
+        const entity = record(message?.entity);
+        return (
+          message?.entity_type === 'offer_request_message' &&
+          entity?.status === 10 &&
+          entity.current === true &&
+          identifier(entity.transaction_id) === transactionId
+        );
+      })
+    );
+  }
   // Nur die von Vinted gelieferte bisherige Kennung verbindet einen Chat mit dem Bestand.
-  async function readMessagingConversation(read, id) {
+  // Mit readTransaction ergänzt der Abruf Chats mit offenem Käuferangebot um die Transaktion.
+  async function readMessagingConversation(read, id, readTransaction) {
     if (!messagingId(id)) return null;
     const body = await read('https://api.vinted.de/messaging/main/conversations/' + id);
     const externalId = identifier(body?.core_id_deprecated);
@@ -250,17 +301,57 @@
     const transaction = transactionId
       ? { id: transactionId, current_user_side: data.current_user_side }
       : null;
-    return {
-      conversation: {
-        id: externalId,
-        opposite_user: partner(body),
-        read_by_current_user: !body.is_unread_by_current_user,
-        unread: body.is_unread_by_current_user,
-        messages: body.messages.map((message) => message.data),
-        transaction,
-        item: items?.length === 1 ? items[0] : null,
-      },
+    const conversation = {
+      id: externalId,
+      opposite_user: partner(body),
+      read_by_current_user: !body.is_unread_by_current_user,
+      unread: body.is_unread_by_current_user,
+      messages: body.messages.map((message) => message.data),
+      transaction,
+      item: items?.length === 1 ? items[0] : null,
     };
+    if (!readTransaction || !hasPendingOffer(conversation)) return { conversation };
+    try {
+      const response = await readTransaction('/api/v2/transactions/' + transaction.id);
+      return { conversation: withNegotiationTransaction(conversation, response) };
+    } catch {
+      // Ohne Transaktionsdetails bleibt das Angebot unbestätigt; der Chat selbst ist gültig.
+      return { conversation };
+    }
+  }
+  // Verhandlungsaufträge kennen nur die bisherige Gesprächsnummer. Die Messaging-UUID wird
+  // über das Postfach gesucht und jeweils am Gespräch gegen `core_id_deprecated` bestätigt.
+  const negotiationMessagingIds = new Map();
+  async function resolveMessagingConversation(read, accountId, coreId) {
+    if (!identifier(accountId) || !identifier(coreId)) return null;
+    const key = accountId + ':' + coreId;
+    const cached = negotiationMessagingIds.get(key);
+    if (cached) {
+      const detail = await readMessagingConversation(read, cached).catch(() => null);
+      if (detail?.conversation.id === coreId) return detail;
+      negotiationMessagingIds.delete(key);
+    }
+    const readInbox = createInboxReader(read);
+    let detailReads = 0;
+    for (let page = 1; page <= 5; page++) {
+      const response = await readInbox(page);
+      const rows = response?.conversations;
+      const totalPages = record(response?.pagination)?.total_pages;
+      if (!Array.isArray(rows) || !Number.isSafeInteger(totalPages)) return null;
+      for (const row of rows) {
+        const uuid = record(row)?.id;
+        if (!messagingId(uuid) || detailReads >= 50) continue;
+        detailReads++;
+        const detail = await readMessagingConversation(read, uuid);
+        if (!detail) continue;
+        if (negotiationMessagingIds.size >= 500 && !negotiationMessagingIds.has(key))
+          negotiationMessagingIds.delete(negotiationMessagingIds.keys().next().value);
+        negotiationMessagingIds.set(accountId + ':' + detail.conversation.id, uuid);
+        if (detail.conversation.id === coreId) return detail;
+      }
+      if (detailReads >= 50 || page >= totalPages) break;
+    }
+    return null;
   }
 
   // Cursor sind an einen einzigen Kontoabruf gebunden. Keine Fortsetzung aus einem anderen Konto.
@@ -321,6 +412,8 @@
     notificationKind,
     createInboxReader,
     readMessagingConversation,
+    resolveMessagingConversation,
+    withNegotiationTransaction,
     messagingId,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

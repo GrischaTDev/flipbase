@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-18 - Juna - Käuferangebote wieder mit Annehmen, Ablehnen und Gegenangebot
+
+Bei eingehenden Vinted-Angeboten fehlten im Chat die Knöpfe „Annehmen“, „Ablehnen“ und „Gegenangebot“. Seit dem 15.12. war außerdem jeder Verhandlungsauftrag gescheitert (Angebot senden: neunmal `skipped`/`provider_unavailable`). Bis zum 14.12. hatten alle diese Aufträge funktioniert. In der Produktionsdatenbank trug keine einzige Angebotsnachricht mehr `negotiationOffer`. Die Ursache: Seit der Umstellung auf das neue Vinted-Postfach (`messaging/main`) nannte die Gesprächsantwort zur Transaktion nur noch Kennung und Seite. Die Angebotsprüfung verlangt aber Artikel, Anzahl, Käufer und Verkäufer und verwarf deshalb jedes Angebot. Die Ausführung las weiterhin `/api/v2/conversations/{id}`. Diesen Pfad beantwortet Vinted inzwischen mit 404 (`code 104`). Live lesend am 18.12. gemessen: Die neue Gesprächsantwort liefert die Angebotsnachricht vollständig, `/api/v2/transactions/{id}` liefert Parteien, Artikel und Bestellung.
+
+`readMessagingConversation` ergänzt Gespräche mit offenem Käuferangebot jetzt um die Transaktionsdetails. Dafür müssen Transaktion, Bestellung und Artikelnummer aus dem Gespräch übereinstimmen. Worker-Abgleich und Erweiterung nutzen diesen Weg. Die gemeinsame Verhandlungslogik sucht die Messaging-UUID über das Postfach wie der Nachrichtenversand: Zwischenspeicher, höchstens 5 Seiten und 50 Gespräche, Bestätigung über `core_id_deprecated`. Danach prüft sie wie bisher mit den Transaktionsdetails. Alle bisherigen Gegenprüfungen bleiben erhalten. Die Erweiterung steigt auf 1.14.18.
+
+Geprüft: alle Worker-Tests (1.212 bestanden) mit neuem Fall im live gemessenen Antwortformat, Worker-Typprüfung und Bau sowie die Erweiterungstests für Verhandlung, Laufzeit, Favoriten und Postfach. Annehmen oder Ablehnen eines echten Angebots wurde nach der Änderung noch nicht live ausgeführt.
+
 ## 2026-12-17 - Juna - Neues Vinted-Inserat sofort im Kleiderschrank bestätigen
 
 Am 17.12. erschien ein frisch über die Cloud veröffentlichtes Inserat erst nach rund drei Minuten im Kleiderschrank. Vinted meldete nach dem Absenden „processing“ (Prüfung vor der Veröffentlichung). Flipbase legte selbst keine Karte an und wartete auf den nächsten vollständigen Kontoabgleich, der erst danach `active` las.
