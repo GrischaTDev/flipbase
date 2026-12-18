@@ -293,3 +293,22 @@ test('chromium scheduling needs deliberate activation and legacy cloud remains c
   assert.equal(result.scheduledSyncEnabled, true);
   assert.equal(result.goLoginToken, 'legacy-only-test-token');
 });
+
+test('direct syncs stay off until single connections are released by their exact ID', () => {
+  const connectionId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  assert.equal(marketplaceBrowserServerConfig(chromiumPilot).directSyncConnections?.size, 0);
+  const released = marketplaceBrowserServerConfig({
+    ...chromiumPilot,
+    MARKETPLACE_DIRECT_SYNC_CONNECTIONS: ` ${connectionId}, `,
+  });
+  assert.deepEqual([...(released.directSyncConnections ?? [])], [connectionId]);
+  for (const value of ['*', 'all', `${connectionId};x`])
+    assert.throws(
+      () =>
+        marketplaceBrowserServerConfig({
+          ...chromiumPilot,
+          MARKETPLACE_DIRECT_SYNC_CONNECTIONS: value,
+        }),
+      /Freigabeliste/,
+    );
+});

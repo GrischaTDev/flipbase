@@ -1,0 +1,55 @@
+/** Antwort eines direkten, rein lesenden Vinted-Abrufs. Enthält nie Cookies oder Antwortkopfzeilen. */
+export interface VintedDirectResponse {
+  /** 0, wenn keine Antwort ankam. */
+  readonly status: number;
+  readonly isJson: boolean;
+  /** Vinteds Schutz verlangt eine Browserprüfung; nur Chrome darf dann weitermachen. */
+  readonly isChallenge: boolean;
+  readonly retryAfter: string | null;
+  readonly failure: 'timeout' | 'network' | null;
+  readonly body: string;
+}
+
+const id = '[1-9][0-9]{0,31}';
+const messagingId = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const query = '(?:\\?[A-Za-z0-9_=&.%-]{1,300})?';
+
+/** Nur diese lesenden Adressen sind ohne Browser erlaubt; alles andere lehnt der Browserdienst ab. */
+const allowedPaths = [
+  '/api/v2/users/current',
+  `/api/v2/wardrobe/${id}/items${query}`,
+  `/api/v2/item_upload/items/${id}`,
+  `/api/v2/conversations/${id}`,
+  `/api/v2/transactions/${id}`,
+  `/api/v2/shipments/${id}/label_options`,
+  `/api/v2/feedbacks${query}`,
+  '/api/v2/wallet/invoices/current',
+  `/web/api/notifications/notifications${query}`,
+  `https://api\\.vinted\\.de/messaging/main/inbox${query}`,
+  `https://api\\.vinted\\.de/messaging/main/conversations/${messagingId}`,
+].map((path) => new RegExp(`^${path}$`, 'i'));
+
+export function isVintedDirectReadPath(path: unknown): path is string {
+  return typeof path === 'string' && allowedPaths.some((allowed) => allowed.test(path));
+}
+
+export function parseVintedDirectResponse(value: unknown): VintedDirectResponse {
+  const response =
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  const { status, isJson, isChallenge, retryAfter, failure, body } = response;
+  if (
+    typeof status !== 'number' ||
+    !Number.isInteger(status) ||
+    status < 0 ||
+    status > 599 ||
+    typeof isJson !== 'boolean' ||
+    typeof isChallenge !== 'boolean' ||
+    (retryAfter !== null && typeof retryAfter !== 'string') ||
+    (failure !== null && failure !== 'timeout' && failure !== 'network') ||
+    typeof body !== 'string'
+  )
+    throw new Error('Ungültige Antwort des direkten Abrufs');
+  return { status, isJson, isChallenge, retryAfter, failure, body };
+}

@@ -8,6 +8,7 @@ import {
   negotiationProviderTime,
 } from './vinted-negotiation-contracts.ts';
 import type { Page } from 'playwright';
+import { VintedDirectReadRejectedError, VintedDirectSource } from './vinted-direct-source.ts';
 import {
   parseVintedPublicationAge,
   vintedPublicationAgeLabel,
@@ -1083,14 +1084,60 @@ interface SourceReadContext {
   sourceFailures: VintedSourceReadFailure[];
 }
 
+/** Angemeldete Vinted-Seite im Browser oder direkter Abruf ohne Browser. */
+export type VintedReadSource = Page | VintedDirectSource;
+
+/** Übersetzt eine direkte Antwort in dieselbe Fehlerform wie der Abruf in der Vinted-Seite. */
+async function readDirectJson(source: VintedDirectSource, path: string): Promise<unknown> {
+  const response = await source.read(path);
+  const area = /\/messaging\/main\/inbox/.test(path)
+    ? 'inbox'
+    : /\/conversations\//.test(path)
+      ? 'messages'
+      : path.startsWith('/api/v2/transactions/')
+        ? 'sales'
+        : undefined;
+  const failure = (
+    reason: VintedRequestFailure,
+    issue?: VintedSourceReadFailure['issue'],
+    retryAfter?: string,
+  ) => ({
+    flipbaseRequestFailure: reason,
+    ...(retryAfter ? { retryAfter } : {}),
+    ...(area && issue ? { sourceReadFailure: { area, issue, status: response.status } } : {}),
+  });
+  if (response.failure) return failure(response.failure);
+  if (response.status === 429) {
+    const raw = response.retryAfter?.trim() ?? '';
+    const requested = /^\d{1,6}$/.test(raw) ? Date.now() + Number(raw) * 1000 : Date.parse(raw);
+    return failure(
+      'rate_limited',
+      undefined,
+      Number.isFinite(requested) ? new Date(requested).toISOString() : undefined,
+    );
+  }
+  if (response.status >= 500) return failure('provider_unavailable');
+  // Weiterleitungen folgt der direkte Abruf nicht; sie gelten wie jede andere Absage.
+  if (response.status < 200 || response.status >= 300)
+    return failure('invalid_response', 'http_status');
+  if (!response.isJson) return failure('invalid_response', 'content_type');
+  try {
+    return JSON.parse(response.body);
+  } catch {
+    return failure('invalid_response', 'invalid_json');
+  }
+}
+
 async function vintedJson(
-  page: Page,
+  page: VintedReadSource,
   path: string,
   context?: SourceReadContext,
   hasRetriedNavigation = false,
 ): Promise<unknown> {
   if (context?.blocked) throw context.blocked;
   if (context) context.count++;
+  if (page instanceof VintedDirectSource)
+    return checkedVintedJson(await readDirectJson(page, path), context);
   let result: unknown;
   try {
     result = await page.evaluate(async (requestPath) => {
@@ -1244,6 +1291,11 @@ async function vintedJson(
     }
     throw new VintedImportRequestError('browser_context', undefined, failure);
   }
+  return checkedVintedJson(result, context);
+}
+
+/** Gibt eine gültige Antwort zurück oder wirft die festgehaltene Abrufstörung. */
+function checkedVintedJson(result: unknown, context?: SourceReadContext): unknown {
   const reason = record(result)?.['flipbaseRequestFailure'];
   if (
     reason === 'unauthorized' ||
@@ -1296,7 +1348,7 @@ async function vintedJson(
  * sperrt keine weiteren Abrufe, pausiert keinen Zeitplan und bricht den Abgleich nicht ab.
  */
 async function readVintedWallet(
-  page: Page,
+  page: VintedReadSource,
   reads: SourceReadContext,
   observedAt: string,
 ): Promise<VintedWalletBalance | null> {
@@ -1306,7 +1358,8 @@ async function readVintedWallet(
   reads.count++;
   try {
     return parseVintedWalletBalance(await vintedJson(page, vintedWalletBalancePath), observedAt);
-  } catch {
+  } catch (error) {
+    if (error instanceof VintedDirectReadRejectedError) throw error;
     return null;
   }
 }
@@ -1322,7 +1375,7 @@ const descriptionRetryInterval = 60 * 60 * 1000;
 const maxInitialConversationPages = 5;
 
 async function pages(
-  page: Page,
+  page: VintedReadSource,
   path: (number: number) => string | Promise<Record<string, unknown> | null>,
   key: string,
   authorize: () => Promise<void>,
@@ -1427,8 +1480,91 @@ function isVintedPortalConversation(relation: Record<string, unknown> | null): b
   );
 }
 
-export async function readVintedAccountImport(
+/** Liest das angemeldete Konto im Browser und wartet eine laufende Sitzungserneuerung ab. */
+async function readBrowserProfile(
   page: Page,
+  authorize: () => Promise<void>,
+  reads: SourceReadContext,
+  sessionRenewalWaitMs: number,
+): Promise<unknown> {
+  // Solange Vinted erneuert, wird nichts abgefragt: Die Abfrage würde abgelehnt, und die
+  // Erneuerung soll ungestört zu Ende laufen.
+  if (isVintedSessionRenewal(page)) {
+    let isRenewed: boolean;
+    try {
+      isRenewed = await waitForVintedSessionRenewal(page, authorize, sessionRenewalWaitMs);
+    } catch (loadError) {
+      throw new VintedImportRequestError(
+        'browser_context',
+        undefined,
+        classifyBrowserReadFailure(loadError),
+      );
+    }
+    if (!isRenewed) throw new VintedImportRequestError('unauthorized');
+  }
+  try {
+    return await vintedJson(page, '/api/v2/users/current', reads);
+  } catch (error) {
+    if (!(error instanceof VintedImportRequestError) || error.reason !== 'unauthorized')
+      throw error;
+    // Die gespeicherte Anmeldung kann erst durch die Seiteninitialisierung
+    // erneuert werden. Läuft Vinteds Erneuerung bereits, wird sie abgewartet;
+    // sonst einmal neu laden. Danach höchstens drei Prüfungen.
+    const currentUrl = new URL(page.url());
+    if (
+      currentUrl.origin !== 'https://www.vinted.de' ||
+      currentUrl.pathname.startsWith('/member/login')
+    )
+      throw error;
+    await authorize();
+    if (!isVintedSessionRenewal(page)) {
+      try {
+        await page.goto('https://www.vinted.de/', { waitUntil: 'load', timeout: 20_000 });
+      } catch (reloadError) {
+        throw new VintedImportRequestError(
+          'browser_context',
+          undefined,
+          classifyBrowserReadFailure(reloadError),
+        );
+      }
+    }
+    // Auch das Neuladen kann auf der Erneuerungsseite landen.
+    let isRenewed: boolean;
+    try {
+      isRenewed = await waitForVintedSessionRenewal(page, authorize, sessionRenewalWaitMs);
+    } catch (loadError) {
+      throw new VintedImportRequestError(
+        'browser_context',
+        undefined,
+        classifyBrowserReadFailure(loadError),
+      );
+    }
+    if (!isRenewed) throw error;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0) await wait(750 * attempt);
+      await authorize();
+      if (
+        new URL(page.url()).origin !== 'https://www.vinted.de' ||
+        new URL(page.url()).pathname.startsWith('/member/login')
+      )
+        throw error;
+      try {
+        return await vintedJson(page, '/api/v2/users/current', reads);
+      } catch (retryError) {
+        if (
+          !(retryError instanceof VintedImportRequestError) ||
+          retryError.reason !== 'unauthorized' ||
+          attempt === 2
+        )
+          throw retryError;
+      }
+    }
+    throw error;
+  }
+}
+
+export async function readVintedAccountImport(
+  page: VintedReadSource,
   authorize: () => Promise<void>,
   onStage?: (
     stage: 'profile' | 'publications' | 'conversations' | 'sales',
@@ -1444,6 +1580,7 @@ export async function readVintedAccountImport(
   const sessionRenewalWaitMs = options.sessionRenewalWaitMs ?? vintedSessionRenewalWaitMs;
   const reads: SourceReadContext = { count: 0, authorize, browserFailures: [], sourceFailures: [] };
   await atImportStage('navigation', async () => {
+    if (page instanceof VintedDirectSource) return;
     try {
       if (new URL(page.url()).origin === 'https://www.vinted.de') return;
     } catch {
@@ -1454,80 +1591,10 @@ export async function readVintedAccountImport(
   const profile = await atImportStage('profile', async () => {
     await onStage?.('profile');
     await authorize();
-    // Solange Vinted erneuert, wird nichts abgefragt: Die Abfrage würde abgelehnt, und die
-    // Erneuerung soll ungestört zu Ende laufen.
-    if (isVintedSessionRenewal(page)) {
-      let isRenewed: boolean;
-      try {
-        isRenewed = await waitForVintedSessionRenewal(page, authorize, sessionRenewalWaitMs);
-      } catch (loadError) {
-        throw new VintedImportRequestError(
-          'browser_context',
-          undefined,
-          classifyBrowserReadFailure(loadError),
-        );
-      }
-      if (!isRenewed) throw new VintedImportRequestError('unauthorized');
-    }
-    try {
-      return await vintedJson(page, '/api/v2/users/current', reads);
-    } catch (error) {
-      if (!(error instanceof VintedImportRequestError) || error.reason !== 'unauthorized')
-        throw error;
-      // Die gespeicherte Anmeldung kann erst durch die Seiteninitialisierung
-      // erneuert werden. Läuft Vinteds Erneuerung bereits, wird sie abgewartet;
-      // sonst einmal neu laden. Danach höchstens drei Prüfungen.
-      const currentUrl = new URL(page.url());
-      if (
-        currentUrl.origin !== 'https://www.vinted.de' ||
-        currentUrl.pathname.startsWith('/member/login')
-      )
-        throw error;
-      await authorize();
-      if (!isVintedSessionRenewal(page)) {
-        try {
-          await page.goto('https://www.vinted.de/', { waitUntil: 'load', timeout: 20_000 });
-        } catch (reloadError) {
-          throw new VintedImportRequestError(
-            'browser_context',
-            undefined,
-            classifyBrowserReadFailure(reloadError),
-          );
-        }
-      }
-      // Auch das Neuladen kann auf der Erneuerungsseite landen.
-      let isRenewed: boolean;
-      try {
-        isRenewed = await waitForVintedSessionRenewal(page, authorize, sessionRenewalWaitMs);
-      } catch (loadError) {
-        throw new VintedImportRequestError(
-          'browser_context',
-          undefined,
-          classifyBrowserReadFailure(loadError),
-        );
-      }
-      if (!isRenewed) throw error;
-      for (let attempt = 0; attempt < 3; attempt++) {
-        if (attempt > 0) await wait(750 * attempt);
-        await authorize();
-        if (
-          new URL(page.url()).origin !== 'https://www.vinted.de' ||
-          new URL(page.url()).pathname.startsWith('/member/login')
-        )
-          throw error;
-        try {
-          return await vintedJson(page, '/api/v2/users/current', reads);
-        } catch (retryError) {
-          if (
-            !(retryError instanceof VintedImportRequestError) ||
-            retryError.reason !== 'unauthorized' ||
-            attempt === 2
-          )
-            throw retryError;
-        }
-      }
-      throw error;
-    }
+    // Ohne Browser gibt es keine Erneuerung; eine abgelehnte Anmeldung übernimmt Chrome.
+    return page instanceof VintedDirectSource
+      ? vintedJson(page, '/api/v2/users/current', reads)
+      : readBrowserProfile(page, authorize, reads, sessionRenewalWaitMs);
   });
   const identity = await atImportStage('identity', async () => {
     const account = parseVintedAccountIdentity(profile);
@@ -1611,7 +1678,8 @@ export async function readVintedAccountImport(
   const publicationAgeRetryInterval = 60 * 60 * 1000;
   for (const candidate of candidatesForAge
     .filter((entry) => Date.parse(observedAt) - entry.checkedAt >= publicationAgeRetryInterval)
-    .slice(0, maxPublicationAgeReadsPerSync)) {
+    // Das Alter steht nur auf der Artikelseite; der direkte Weg überlässt sie Chrome.
+    .slice(0, page instanceof VintedDirectSource ? 0 : maxPublicationAgeReadsPerSync)) {
     await atImportStage('publications', authorize);
     const cached = publicationAges.get(candidate.id)!;
     cached.publicationAgeCheckedAt = observedAt;

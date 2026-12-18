@@ -1,7 +1,7 @@
 import type { VintedPublicationVersion } from './vinted-publication-age.ts';
 import { randomUUID } from 'node:crypto';
 import type { BrowserInfo } from './gologin-cloud-browser.ts';
-import { CloudBrowserStoppedUncleanlyError } from './gologin-cloud-browser.ts';
+import { ChromiumStartError, CloudBrowserStoppedUncleanlyError } from './gologin-cloud-browser.ts';
 import {
   isReleasedBrowserStartFailure,
   MarketplaceBrowserSessionEndedError,
@@ -190,6 +190,8 @@ export class MarketplaceSyncRunner {
           );
         } catch (error) {
           if (error instanceof MarketplaceBrowserSessionEndedError) throw error;
+          // Chrome startet bei direkten Abgleichen erst hier und nicht schon beim Öffnen.
+          if (error instanceof ChromiumStartError) failedStage = 'browser';
           if (error instanceof VintedImportReadError) {
             failedStage =
               error.cause instanceof MarketplaceBrowserSessionEndedError

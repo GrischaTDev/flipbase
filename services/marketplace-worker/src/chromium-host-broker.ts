@@ -7,6 +7,8 @@ import type { BrowserDesktop, BrowserDragPoint } from './gologin-cloud-browser.t
 import { ChromiumContainerLauncher } from './chromium-container-launcher.ts';
 import { GoLoginSessionProxy } from './gologin-session-proxy.ts';
 import { ChromiumProfileStore } from './chromium-profile-store.ts';
+import { ChromiumDirectReads, type DirectReadProxy } from './chromium-direct-read.ts';
+import type { VintedDirectResponse } from './vinted-direct-read-contracts.ts';
 import {
   CloudBrowserStoppedUncleanlyError,
   CloudBrowserStopUncertainError,
@@ -23,6 +25,13 @@ export interface ChromiumHostOperations {
   desktop(profileId: string): BrowserDesktop;
   launchGoLogin?(profileId: string, token: string): Promise<string>;
   invoke?(profileId: string, session: string, command: unknown): Promise<unknown>;
+  /** Lesesitzung ohne Chrome; nur bei beendetem Browserprofil. */
+  openDirectRead?(
+    profileId: string,
+    proxy: DirectReadProxy,
+  ): Promise<{ session: string; accessExpiresAt: number | null }>;
+  directRead?(profileId: string, session: string, path: unknown): Promise<VintedDirectResponse>;
+  closeDirectRead?(profileId: string): void;
 }
 
 export function chromiumHostOperations(
@@ -30,6 +39,7 @@ export function chromiumHostOperations(
   profileRoot: string,
   goLoginProxy?: GoLoginSessionProxy,
   capacity = 1,
+  directReads = new ChromiumDirectReads(),
 ): ChromiumHostOperations {
   if (!Number.isInteger(capacity) || capacity < 1 || capacity > 8)
     throw new Error('Ungültige Browserkapazität');
@@ -43,6 +53,7 @@ export function chromiumHostOperations(
     launch: async (profileId, settings) => {
       if (contexts.size >= capacity || contexts.has(profileId))
         throw new Error('Browserlimit erreicht');
+      directReads.close(profileId);
       const session = { id: randomUUID(), expiresAt: Date.now() + 12 * 60_000 };
       contexts.set(profileId, session);
       try {
@@ -95,6 +106,7 @@ export function chromiumHostOperations(
       }
     },
     recover: async (profileId) => {
+      directReads.close(profileId);
       let warning: CloudBrowserStoppedUncleanlyError | undefined;
       try {
         await launcher.recover(profileId);
@@ -154,6 +166,17 @@ export function chromiumHostOperations(
         throw new Error('Browsersitzung abgelaufen');
       return launcher.command(profileId, command);
     },
+    openDirectRead: async (profileId, proxy) => {
+      if (contexts.has(profileId) || !profileId.startsWith('chromium_'))
+        throw new Error('Browserprofil ist noch geöffnet');
+      // Bestätigt auch nach einem Neustart, dass kein Browser dieses Profil noch verwendet.
+      return directReads.open(profileId, await profiles.prepareStopped(profileId), proxy);
+    },
+    directRead: async (profileId, session, path) => {
+      if (contexts.has(profileId)) throw new Error('Browserprofil ist noch geöffnet');
+      return directReads.read(profileId, session, path);
+    },
+    closeDirectRead: (profileId) => directReads.close(profileId),
   };
 }
 
@@ -166,6 +189,26 @@ function number(input: unknown): number {
   if (typeof input !== 'number' || !Number.isFinite(input))
     throw new Error('Ungültige Browserposition');
   return input;
+}
+function proxySettings(input: unknown): DirectReadProxy {
+  const proxy = record(input);
+  const address = new URL(String(proxy.server));
+  if (
+    Object.keys(proxy).some((key) => !['server', 'username', 'password'].includes(key)) ||
+    typeof proxy.server !== 'string' ||
+    address.protocol !== 'http:' ||
+    address.username ||
+    address.password ||
+    address.pathname !== '/' ||
+    address.search ||
+    address.hash ||
+    (proxy.username !== undefined &&
+      (typeof proxy.username !== 'string' || proxy.username.length > 1024)) ||
+    (proxy.password !== undefined &&
+      (typeof proxy.password !== 'string' || proxy.password.length > 1024))
+  )
+    throw new Error('Ungültige Proxykonfiguration');
+  return proxy as unknown as DirectReadProxy;
 }
 function launchSettings(input: unknown): LaunchOptions {
   const settings = record(input);
@@ -214,25 +257,7 @@ function launchSettings(input: unknown): LaunchOptions {
     viewport.height > 1600
   )
     throw new Error('Ungültige Browseranzeige');
-  if (settings.proxy !== undefined) {
-    const proxy = record(settings.proxy);
-    const address = new URL(String(proxy.server));
-    if (
-      Object.keys(proxy).some((key) => !['server', 'username', 'password'].includes(key)) ||
-      typeof proxy.server !== 'string' ||
-      address.protocol !== 'http:' ||
-      address.username ||
-      address.password ||
-      address.pathname !== '/' ||
-      address.search ||
-      address.hash ||
-      (proxy.username !== undefined &&
-        (typeof proxy.username !== 'string' || proxy.username.length > 1024)) ||
-      (proxy.password !== undefined &&
-        (typeof proxy.password !== 'string' || proxy.password.length > 1024))
-    )
-      throw new Error('Ungültige Proxykonfiguration');
-  }
+  if (settings.proxy !== undefined) proxySettings(settings.proxy);
   return settings as LaunchOptions;
 }
 
@@ -253,6 +278,9 @@ export async function dispatchChromiumHostCommand(
     launch: ['settings'],
     invoke: ['session', 'command'],
     launchGoLogin: ['token'],
+    openDirectRead: ['proxy'],
+    directRead: ['session', 'path'],
+    closeDirectRead: [],
     recover: [],
     inspect: [],
     archive: [],
@@ -291,6 +319,23 @@ export async function dispatchChromiumHostCommand(
     )
       throw new Error('Ungültige Sitzungsberechtigung');
     return operations.invoke(profileId, request.session, request.command);
+  }
+  if (action === 'openDirectRead') {
+    if (!operations.openDirectRead) throw new Error('Direkter Abruf nicht verfügbar');
+    return operations.openDirectRead(profileId, proxySettings(request.proxy));
+  }
+  if (action === 'directRead') {
+    if (
+      !operations.directRead ||
+      typeof request.session !== 'string' ||
+      !/^[0-9a-f-]{36}$/.test(request.session)
+    )
+      throw new Error('Ungültige Sitzungsberechtigung');
+    return operations.directRead(profileId, request.session, request.path);
+  }
+  if (action === 'closeDirectRead') {
+    operations.closeDirectRead?.(profileId);
+    return {};
   }
   if (action === 'recover') {
     try {

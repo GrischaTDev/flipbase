@@ -10,7 +10,11 @@ interface BrowserProvider {
 }
 
 interface BrowserProviders {
-  chromium: BrowserProvider;
+  chromium: BrowserProvider & {
+    openDirectFirst?(profileId: string, connectionId: string): Promise<CloudBrowserHandle>;
+  };
+  /** Verbindungen, deren Abgleich zuerst ohne Browser liest; leer heißt immer Chrome. */
+  directSyncConnections?: ReadonlySet<string>;
   chromiumRegistry: Pick<ChromiumAccountProfileRegistry, 'resolve'>;
   goLogin?: BrowserProvider;
 }
@@ -23,6 +27,16 @@ export class MarketplaceProfileBrowser {
   }
   async open(profileId: string): Promise<CloudBrowserHandle> {
     return (await this.resolveProvider(profileId)).open(profileId);
+  }
+  async openForSync(profileId: string): Promise<CloudBrowserHandle> {
+    const provider = await this.resolveProvider(profileId);
+    const { chromium, chromiumRegistry, directSyncConnections } = this.providers;
+    if (provider === chromium && chromium.openDirectFirst && directSyncConnections?.size) {
+      const { connectionId } = await chromiumRegistry.resolve(profileId);
+      if (directSyncConnections.has(connectionId))
+        return chromium.openDirectFirst(profileId, connectionId);
+    }
+    return provider.open(profileId);
   }
   async stop(profileId: string): Promise<void> {
     return (await this.resolveProvider(profileId)).stop(profileId);

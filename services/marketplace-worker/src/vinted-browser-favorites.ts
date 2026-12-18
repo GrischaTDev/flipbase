@@ -6,7 +6,8 @@ import type {
   MarketplaceFavoriteOfferResult,
 } from '../../../supabase/functions/_shared/marketplace-message-contracts.d.ts';
 import { readVintedCsrfToken } from './vinted-browser-messages.ts';
-import { VintedImportRequestError } from './vinted-account-import.ts';
+import { VintedImportRequestError, type VintedReadSource } from './vinted-account-import.ts';
+import { VintedDirectSource } from './vinted-direct-source.ts';
 import {
   createInboxReader,
   isMessagingId,
@@ -19,7 +20,7 @@ export interface VintedFavoriteEvent {
   readonly eventAt: string;
 }
 export async function readVintedFavoriteEvents(
-  page: Page,
+  page: VintedReadSource,
   accountId: string,
   authorize: () => Promise<void>,
 ): Promise<VintedFavoriteEvent[]> {
@@ -46,7 +47,7 @@ export async function readVintedFavoriteEvents(
 }
 
 async function readFavoriteEvents(
-  page: Page,
+  page: VintedReadSource,
   accountId: string,
   authorize: () => Promise<void>,
 ): Promise<VintedFavoriteEvent[]> {
@@ -149,13 +150,35 @@ function validCommand(accountId: string, command: MarketplaceFavoriteMessageComm
     })
   );
 }
-function requestsFor(page: Page, accountId: string, authorize: () => Promise<void>) {
+/** Lesender Abruf ohne Browser; Ablehnungen meldet die Quelle selbst für den Wechsel zu Chrome. */
+async function directPayload(
+  source: VintedDirectSource,
+  path: string,
+): Promise<Record<string, unknown>> {
+  const response = await source.read(path);
+  if (response.failure)
+    throw new FavoriteRequestError(
+      response.failure === 'timeout' ? 'timeout' : 'provider_unavailable',
+    );
+  if (response.status === 429)
+    throw new FavoriteRequestError('rate_limited', true, response.retryAfter ?? undefined);
+  if (response.status >= 500) throw new FavoriteRequestError('provider_unavailable');
+  if (response.status < 200 || response.status >= 300 || !response.isJson)
+    throw new FavoriteRequestError('invalid_response');
+  try {
+    return record(JSON.parse(response.body));
+  } catch {
+    throw new FavoriteRequestError('invalid_response');
+  }
+}
+function requestsFor(page: VintedReadSource, accountId: string, authorize: () => Promise<void>) {
   async function assertAuthorized() {
     try {
       await authorize();
     } catch {
       throw new FavoriteRequestError('authorization_expired');
     }
+    if (page instanceof VintedDirectSource) return;
     try {
       if (new URL(page.url()).origin === 'https://www.vinted.de') return;
     } catch {
@@ -165,6 +188,8 @@ function requestsFor(page: Page, accountId: string, authorize: () => Promise<voi
   }
   async function csrf() {
     await assertAuthorized();
+    // Schreibaktionen brauchen immer den Browser.
+    if (page instanceof VintedDirectSource) throw new FavoriteRequestError('login_required');
     const token = await readVintedCsrfToken(page);
     if (typeof token !== 'string' || !token.trim() || token.length > 512 || /[\r\n]/.test(token))
       throw new FavoriteRequestError('login_required');
@@ -178,6 +203,10 @@ function requestsFor(page: Page, accountId: string, authorize: () => Promise<voi
     options?: { allowForbiddenRejection?: boolean },
   ): Promise<{ payload: Record<string, unknown>; readAfterWriteToken?: string }> {
     await assertAuthorized();
+    if (page instanceof VintedDirectSource) {
+      if (body) throw new FavoriteRequestError('login_required');
+      return { payload: await directPayload(page, path) };
+    }
     let response;
     try {
       response = await page.evaluate(

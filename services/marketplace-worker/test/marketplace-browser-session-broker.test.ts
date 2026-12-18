@@ -1113,3 +1113,46 @@ test('emits session telemetry for parallel browser sessions, warm reuse, and clo
     },
   ]);
 });
+
+test('only background reads may start without Chrome, every other action opens the browser', async () => {
+  const opened: string[] = [];
+  const handle = { run: async () => undefined as never, close: async () => undefined };
+  const broker = createTestBroker({
+    leases: {
+      acquire: async (scope) => ({
+        id: `lease-${opened.length}`,
+        scope,
+        expiresAt: Date.now() + 60_000,
+        active: true,
+      }),
+      assertActive: async () => true,
+      release: async () => undefined,
+    },
+    profiles: { resolve: async () => 'profile-a' },
+    browsers: {
+      open: async () => {
+        opened.push('chrome');
+        return handle;
+      },
+      openForSync: async () => {
+        opened.push('sync');
+        return handle;
+      },
+      stop: async () => undefined,
+    },
+  });
+  const binding = {
+    runnerId: 'runner-a',
+    workerEpoch: 1,
+    sessionId: 'lease-0',
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    absoluteExpiresAt: new Date(Date.now() + 600_000).toISOString(),
+  };
+  await broker.open({ ...scopeA, syncRead: { ...binding, operationId: 'operation-a' } });
+  await broker.open(scopeA);
+  await broker.open({
+    ...scopeA,
+    messageWrite: { ...binding, messageId: 'm', claimToken: 'c', workerId: 'w' },
+  });
+  assert.deepEqual(opened, ['sync', 'chrome', 'chrome']);
+});

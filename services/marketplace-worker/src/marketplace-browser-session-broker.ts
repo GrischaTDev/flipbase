@@ -157,6 +157,8 @@ interface BrowserProfileStore {
 
 interface CloudBrowserProvider {
   open(profileId: string): Promise<CloudBrowserHandle>;
+  /** Nur für lesende Abgleiche; darf ohne Browser beginnen. */
+  openForSync?(profileId: string): Promise<CloudBrowserHandle>;
   stop(profileId: string): Promise<void>;
 }
 
@@ -501,7 +503,10 @@ export class MarketplaceBrowserSessionBroker {
           throw new Error('Sitzung abgelaufen');
         if (!(await this.runtimeAuthorized())) throw new Error('Worker-Zugriff unterbrochen');
         stage = 'browser_start';
-        browser = await this.options.browsers.open(profileId);
+        browser =
+          scope.syncRead && this.options.browsers.openForSync
+            ? await this.options.browsers.openForSync(profileId)
+            : await this.options.browsers.open(profileId);
         stage = 'lease_confirm';
         if (
           lease.expiresAt <= Date.now() ||

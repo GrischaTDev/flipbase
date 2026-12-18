@@ -1,5 +1,15 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-18 - Juna - Freigegebene Vinted-Konten gleichen ohne Chrome ab
+
+Der Kontoabgleich startete immer einen vollständigen Chrome, auch wenn nur Daten gelesen werden. Im Servertest mit zwei eigenen Konten liefen 24 direkte Runden je Konto ohne Blockade in ein bis zwei Sekunden statt 10 bis 24 Sekunden.
+
+Für Verbindungen in `MARKETPLACE_DIRECT_SYNC_CONNECTIONS` liest der Worker jetzt zuerst direkt, beim Zeitplan und beim Knopf „Synchronisieren“, und speichert das Ergebnis wie bisher. Lehnt Vinted ab oder läuft die Anmeldung bald aus, beendet Chrome denselben Auftrag. Nach vier Blockaden in Folge setzt der direkte Weg zwei Abgleiche aus. Ohne Eintrag bleibt jedes Konto bei Chrome, ebenso alle Schreibaktionen.
+
+Die Anmeldedaten bleiben im Browserdienst. Er liest weder das Erneuerungstoken noch Nachweise bestandener Browserprüfungen und gibt sich nicht als Browser aus. Artikelalter, Inseratdetails, Verkaufsbaum, Profilformular und Katalog liest weiter nur Chrome; die gespeicherten Werte bleiben dazwischen erhalten. Jeder Lauf erscheint unter „Vinted-Abrufe“.
+
+Geprüft: Worker-Tests mit nachgestellten Vinted-Antworten, Typprüfung und Bau. Offen: Lauf mit echten Konten nach „Marketplace release“ und Eintrag der Freigabeliste auf dem Server.
+
 ## 2026-12-18 - Juna - Supabase CLI auf Version 3 angehoben
 
 Die Supabase CLI steigt von 2.114.0 auf 3.7.0; die Dependabot-Sperre für neuere Versionen entfällt. Seit CLI 2.115.0 läuft jede Migrationsdatei ohne echten Transaktionsblock. Ein `lock table` auf oberster Ebene bricht deshalb mit SQLSTATE 25P01 ab. Betroffen waren genau zwei Migrationen: `20260920161424_remove_legacy_listing_drafts` und `20261214110716_retire_workspace_management`. Eine Einstellung dagegen bietet Supabase nicht. Nach ausdrücklicher Freigabe steht die Sperre dort nun in einem `do`-Block. `check-migration-changes.mjs` erlaubt ausschließlich diesen Inhalt über feste Prüfsummen; alle anderen bestehenden Migrationen bleiben unveränderlich. Der Server überspringt bereits angewandte Versionen.
