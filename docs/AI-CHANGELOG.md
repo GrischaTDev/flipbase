@@ -8,6 +8,14 @@ Die Datenbanktypen sind mit CLI 3.7.0 neu erzeugt. Der neue Generator verlangt b
 
 Geprüft auf einer isolierten Datenbank mit CLI 3.7.0: alle 443 Migrationen samt Seed, SQL-Suite (192 Dateien, 7.427 Prüfungen) und Abgleich der Migrationshistorie. In einer eigenen Probe hielten beide Sperren bis nach dem `do`-Block, und das Schema war identisch zur Variante mit `begin`/`commit`. Typprüfung, Bau, Lint, Format und die Tests der betroffenen Dienste bestanden.
 
+## 2026-12-18 - Juna - Stand von Inserataufträgen aktualisiert sich wieder sofort
+
+Die App durfte den Live-Kanal für Inserataufträge nie betreten. Realtime prüft den Beitritt mit einer leeren Zeile ohne Private-Kennzeichnung, die Zugriffsregel verlangte diese Kennzeichnung aber auch dort. Beim Sniper-Feed wurde derselbe Fehler am 22.11. behoben, dieser Kanal blieb übrig.
+
+Kontoverwalter können den Kanal jetzt abonnieren. Öffentlich gesendete Nachrichten bleiben ausgeschlossen. Die ähnliche Regel für direkte Cloudaufträge bleibt unverändert: Ihre Nutzer erhalten den Beitritt bereits über die Regel für Kontoimporte.
+
+Geprüft: echte Realtime-Verbindungen vor und nach der Migration, auch mit der Produktionsversion 2.177.1. Der Kontoverwalter tritt bei und empfängt die Statusmeldung; Mitglied ohne Kontoverwaltung, fremder Workspace und anonymer Zugriff bleiben gesperrt. Der erweiterte SQL-Test ist grün.
+
 ## 2026-12-18 - Juna - KI-Inserate: passende Kategorie, Grundfarbe und Verkäuferton
 
 Der erste Praxistest mit einem Burberry-Schal zeigte Lücken der Änderung vom selben Tag. Die KI wählte „Sonstiges“, weil „Modeaccessoires“ in der mitgegebenen Kategorieauswahl fehlte. Das Farbfeld blieb leer, weil der Prompt Farbnamen nannte, die Vinteds Katalog nicht kennt („Mehrfarbig“ statt „Bunt“). Die Pflichtangabe Zielgruppe bei Accessoires schlug die KI gar nicht vor. Etikettfotos hinter dem fünften Foto wurden nicht gesendet. Die Beschreibung war nur eine Aufzählung.

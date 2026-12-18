@@ -24,7 +24,9 @@ create trigger marketplace_notify_listing_job_change after insert or update or d
 for each row execute function public.marketplace_notify_listing_job_change();
 
 create policy "Kontoverwalter empfangen Inserataufträge" on realtime.messages for select to authenticated
-using (extension='broadcast' and private and topic=(select realtime.topic()) and exists (
+using (extension='broadcast' and topic=(select realtime.topic())
+  -- Realtime legt für die Beitrittsprüfung eine leere Zeile ohne Private-Kennzeichnung an.
+  and (private is true or (event is null and payload is null)) and exists (
   select 1 from public.marketplace_listing_drafts d
   where realtime.messages.topic='workspace:'||d.workspace_id::text||':marketplace_listing:'||d.id::text
     and public.marketplace_can_manage(d.workspace_id)
