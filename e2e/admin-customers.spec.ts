@@ -278,7 +278,7 @@ for (const width of [1440, 1024, 390]) {
         );
         await expect(
           nav.getByRole('group', { name: 'Server & System' }).getByRole('link'),
-        ).toHaveCount(3);
+        ).toHaveCount(4);
         await expect(nav.getByRole('link', { name: 'Schnittstellen' })).toHaveAttribute(
           'href',
           '/admin/interfaces',

@@ -8,6 +8,16 @@ Kontoverwalter können den Kanal jetzt abonnieren. Öffentlich gesendete Nachric
 
 Geprüft: echte Realtime-Verbindungen vor und nach der Migration, auch mit der Produktionsversion 2.177.1. Der Kontoverwalter tritt bei und empfängt die Statusmeldung; Mitglied ohne Kontoverwaltung, fremder Workspace und anonymer Zugriff bleiben gesperrt. Der erweiterte SQL-Test ist grün.
 
+## 2026-12-18 - Juna - Administration zeigt direkte Vinted-Abrufe im Vergleich zu Chrome
+
+Ein Test auf dem Server ruft zwei eigene Vinted-Konten alle fünf Minuten direkt ab, parallel zum normalen Abgleich mit Chrome. Ob sich der direkte Weg lohnt und wie lange Vinted ihn nach einer Blockade ablehnt, war bisher nur in einer Protokolldatei auf dem Server zu sehen.
+
+Neu ist unter „Server & System“ die Seite „Vinted-Abrufe“. Sie zeigt jeden Lauf mit Zeitstempel, Konto, Weg, Ergebnis, Dauer, CPU-Zeit, Serverlast und Speicherspitze, dazu die Einzelabrufe. Darüber stehen der Vergleich beider Wege und alle Blockaden mit der Dauer bis zum nächsten Erfolg. Die Serverlast ist die verbrauchte CPU-Zeit im Verhältnis zur Laufzeit aller Kerne während des Laufs. Fehlende Messwerte erscheinen als „–“, nicht als 0.
+
+Die Daten liegen in `vinted_request_runs` (30 Tage, ohne Inhalte oder Zugangsdaten). Nur Betreiber lesen, nur Serverdienste schreiben; wiederholtes Senden legt nichts doppelt an.
+
+Geprüft: pgTAP-Test für Rechte und Auswertung gegen die lokale Datenbank, Modell- und Komponententests samt AXE, Ansicht im Browser in Hell, Dunkel und Handybreite mit Beispieldaten.
+
 ## 2026-12-18 - Juna - KI-Inserate: passende Kategorie, Grundfarbe und Verkäuferton
 
 Der erste Praxistest mit einem Burberry-Schal zeigte Lücken der Änderung vom selben Tag. Die KI wählte „Sonstiges“, weil „Modeaccessoires“ in der mitgegebenen Kategorieauswahl fehlte. Das Farbfeld blieb leer, weil der Prompt Farbnamen nannte, die Vinteds Katalog nicht kennt („Mehrfarbig“ statt „Bunt“). Die Pflichtangabe Zielgruppe bei Accessoires schlug die KI gar nicht vor. Etikettfotos hinter dem fünften Foto wurden nicht gesendet. Die Beschreibung war nur eine Aufzählung.

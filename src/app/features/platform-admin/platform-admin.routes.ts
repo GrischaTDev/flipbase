@@ -55,6 +55,13 @@ export const platformAdminRoutes: Routes = [
       ),
   },
   {
+    path: 'vinted-requests',
+    loadComponent: () =>
+      import('./pages/vinted-request-runs/vinted-request-runs.component').then(
+        (m) => m.VintedRequestRunsComponent,
+      ),
+  },
+  {
     path: 'vinted-catalog',
     loadComponent: () =>
       import('./pages/vinted-listing-catalog/vinted-listing-catalog.component').then(
