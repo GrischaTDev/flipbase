@@ -17,6 +17,7 @@ import { ChromiumBoundProfileStore } from './chromium-bound-profile-store.ts';
 import { ChromiumBrokerClient } from './chromium-broker-client.ts';
 import { ChromiumNetworkProfiles } from './chromium-network-profiles.ts';
 import { IsolatedChromiumBrowser } from './isolated-chromium-browser.ts';
+import { SupabaseVintedRequestRuns } from './supabase-vinted-request-runs.ts';
 import { ChromiumProfileProvisioner } from './chromium-profile-provisioner.ts';
 import { ChromiumProfileStore } from './chromium-profile-store.ts';
 import { MarketplaceProfileBrowser } from './marketplace-profile-browser.ts';
@@ -133,7 +134,16 @@ async function main(): Promise<void> {
     networks = await ChromiumNetworkProfiles.load(config.chromiumNetworkFile);
     networks.resolve(config.chromiumNetworkId);
     const configuredNetworks = networks;
+    const requestRuns = new SupabaseVintedRequestRuns({
+      url: config.supabaseUrl,
+      serviceRoleKey: config.serviceRoleKey,
+    });
     const chromium = new IsolatedChromiumBrowser({
+      onReadAttempts: (connectionId, attempts) => {
+        void requestRuns.record(connectionId, attempts).catch(() => {
+          process.stderr.write('Messwerte des Vinted-Abgleichs wurden nicht gespeichert!\n');
+        });
+      },
       profiles: new ChromiumProfileStore({
         root: profileRoot,
         inspectProfileProcesses: (directory) => launcher.inspectProfileProcesses(directory),
@@ -144,7 +154,12 @@ async function main(): Promise<void> {
       },
       launcher,
     });
-    browser = new MarketplaceProfileBrowser({ chromium, goLogin, chromiumRegistry });
+    browser = new MarketplaceProfileBrowser({
+      chromium,
+      goLogin,
+      chromiumRegistry,
+      directSyncConnections: config.directSyncConnections,
+    });
     chromiumProfileOptions = {
       supabaseUrl: config.supabaseUrl,
       publishableKey: config.publishableKey,

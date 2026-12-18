@@ -1,6 +1,10 @@
 import { posix } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import type { chromium } from 'playwright';
+import {
+  parseVintedDirectResponse,
+  type VintedDirectResponse,
+} from './vinted-direct-read-contracts.ts';
 import { browserCommandLimit, isolatedBrowserActions } from './isolated-browser-actions.ts';
 import {
   CloudBrowserStopUncertainError,
@@ -8,6 +12,12 @@ import {
   type BrowserDesktop,
   type CloudBrowserHandle,
 } from './gologin-cloud-browser.ts';
+
+export interface VintedDirectReadSession {
+  readonly accessExpiresAt: number | null;
+  read(path: string): Promise<VintedDirectResponse>;
+  close(): Promise<void>;
+}
 
 export class ChromiumBrokerClient {
   private readonly profileRoot: string;
@@ -149,6 +159,28 @@ export class ChromiumBrokerClient {
       await this.recover(profileId);
       throw new Error('Chromium-Start fehlgeschlagen');
     }
+  }
+  /** Öffnet eine Lesesitzung ohne Chrome. Die Anmeldedaten bleiben im Browserdienst. */
+  async openDirectRead(
+    directory: string,
+    proxy: { server: string; username?: string; password?: string },
+  ): Promise<VintedDirectReadSession> {
+    const profileId = this.profileId(directory);
+    const { session, accessExpiresAt } = await this.command(profileId, 'openDirectRead', { proxy });
+    if (
+      typeof session !== 'string' ||
+      !/^[0-9a-f-]{36}$/.test(session) ||
+      (accessExpiresAt !== null && typeof accessExpiresAt !== 'number')
+    )
+      throw new Error('Ungültige Lesesitzung');
+    return {
+      accessExpiresAt,
+      read: async (path) =>
+        parseVintedDirectResponse(await this.command(profileId, 'directRead', { session, path })),
+      close: async () => {
+        await this.command(profileId, 'closeDirectRead');
+      },
+    };
   }
   async launchGoLogin(profileId: string, token: string): Promise<CloudBrowserHandle> {
     const { session } = await this.command(profileId, 'launchGoLogin', { token });

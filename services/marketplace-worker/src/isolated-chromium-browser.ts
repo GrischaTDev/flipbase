@@ -9,25 +9,61 @@ import { BrowserActionFailedError, unexpectedFailureDetail } from './vinted-list
 import type { ChromiumProfileStore, ChromiumProfileLease } from './chromium-profile-store.ts';
 import type { ChromiumBrokerClient } from './chromium-broker-client.ts';
 import type { ChromiumProfileNetwork } from './chromium-persistent-browser.ts';
+import { openVintedDirectFirst, type VintedReadAttempt } from './vinted-direct-browser.ts';
+import { VintedDirectReadPolicy } from './vinted-direct-read-policy.ts';
 
 interface IsolatedChromiumOptions {
   /** Pause vor dem zweiten Ladeversuch der Startseite; nur Tests verkürzen sie. */
   initializeRetryDelayMs?: number;
   profiles: Pick<ChromiumProfileStore, 'acquire' | 'prepareStopped' | 'recoverStopped'>;
-  launcher: Pick<ChromiumBrokerClient, 'launch' | 'recover'>;
+  launcher: Pick<ChromiumBrokerClient, 'launch' | 'recover'> &
+    Partial<Pick<ChromiumBrokerClient, 'openDirectRead'>>;
   network: { resolve(profileId: string): Promise<ChromiumProfileNetwork> };
+  /** Messwerte eines Abgleichs, der ohne Browser beginnen durfte. */
+  onReadAttempts?: (connectionId: string, attempts: readonly VintedReadAttempt[]) => void;
 }
 
 /** Der Controller verwaltet Profile und Reservierungen, aber keine Playwright-Verbindung. */
 export class IsolatedChromiumBrowser {
   private readonly options: IsolatedChromiumOptions;
   private readonly leases = new Map<string, ChromiumProfileLease>();
+  private readonly directReads = new VintedDirectReadPolicy();
   constructor(options: IsolatedChromiumOptions) {
     this.options = options;
   }
   async open(profileId: string): Promise<CloudBrowserHandle> {
     const lease = await this.options.profiles.acquire(profileId);
     this.leases.set(profileId, lease);
+    return this.start(profileId, lease);
+  }
+
+  /**
+   * Reserviert das Profil, liest aber zuerst ohne Browser. Chrome startet erst, wenn Vinted
+   * ablehnt oder die Anmeldung erneuert werden muss. Ohne eigene IP bleibt es bei Chrome.
+   */
+  async openDirectFirst(profileId: string, connectionId: string): Promise<CloudBrowserHandle> {
+    const { launcher, network, onReadAttempts } = this.options;
+    const lease = await this.options.profiles.acquire(profileId);
+    this.leases.set(profileId, lease);
+    const route = await network.resolve(profileId).catch(() => undefined);
+    if (!launcher.openDirectRead || route?.kind !== 'proxy' || !route.server.startsWith('http:'))
+      return this.start(profileId, lease);
+    const proxy = { server: route.server, username: route.username, password: route.password };
+    return openVintedDirectFirst({
+      profileId,
+      policy: this.directReads,
+      openDirect: () => launcher.openDirectRead!(lease.directory, proxy),
+      startChrome: () => this.start(profileId, lease),
+      stopChrome: () => this.stop(profileId),
+      release: async () => {
+        await lease.confirmStopped();
+        this.leases.delete(profileId);
+      },
+      onAttempts: (attempts) => onReadAttempts?.(connectionId, attempts),
+    });
+  }
+
+  private async start(profileId: string, lease: ChromiumProfileLease): Promise<CloudBrowserHandle> {
     let handle: CloudBrowserHandle;
     let phase: ChromiumStartError['phase'] = 'network';
     try {

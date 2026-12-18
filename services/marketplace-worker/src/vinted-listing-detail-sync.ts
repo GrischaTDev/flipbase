@@ -14,6 +14,7 @@ export async function syncVintedListingDetails(
   authorize: () => Promise<void>,
   now: () => number = Date.now,
   isUnchanged?: (externalId: string, content: VintedListingContent) => Promise<boolean>,
+  maxReads = 10,
 ): Promise<void> {
   const saved = new Map(previous.map((entry) => [entry.externalId, entry]));
   const observedAt = snapshot.observedAt;
@@ -54,7 +55,7 @@ export async function syncVintedListingDetails(
   candidates.sort((left, right) => (left.attemptedAt || 0) - (right.attemptedAt || 0));
   const startedAt = now();
   // Das Zeitbudget begrenzt die Dauer; die Anzahl nur die Last je Abgleich.
-  for (const { entry, sourceUpdatedAt, content, changed } of candidates.slice(0, 10)) {
+  for (const { entry, sourceUpdatedAt, content, changed } of candidates.slice(0, maxReads)) {
     if (now() - startedAt >= 45_000) break;
     await authorize();
     entry.body['listingDetailsAttemptedAt'] = observedAt;

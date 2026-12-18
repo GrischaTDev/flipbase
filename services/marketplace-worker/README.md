@@ -29,6 +29,14 @@ Inseratveröffentlichung übernimmt der Ausführer keine Inserataufträge;
 Leseabrufe, Nachrichten und bisherige Funktionen bleiben unabhängig. Die
 Health-Antwort nennt die Verfügbarkeit; sie ersetzt keine kontogebundene Freigabe.
 
+`MARKETPLACE_DIRECT_SYNC_CONNECTIONS` nennt Verbindungs-IDs, durch Kommas getrennt,
+deren Kontoabgleich zuerst ohne Chrome liest. Ohne Eintrag nutzt jedes Konto Chrome.
+Die Anmeldedaten bleiben im Browserdienst, der nur feste Leseadressen über die eigene
+IP des Kontos abruft. Lehnt Vinted ab oder läuft die Anmeldung in weniger als sechs
+Minuten aus, beendet Chrome denselben Auftrag; nur Chrome erneuert die Anmeldung. Nach
+vier Blockaden in Folge setzt der direkte Weg jeweils zwei Abgleiche aus. Aktionen wie
+Nachrichten oder Inserate laufen immer mit Chrome.
+
 `MARKETPLACE_CHROMIUM_NETWORK_ID=direct` nutzt den Serverausgang. Optional kann
 `MARKETPLACE_CHROMIUM_NETWORK_FILE` eine private Datei mit Modus 0600 bezeichnen:
 

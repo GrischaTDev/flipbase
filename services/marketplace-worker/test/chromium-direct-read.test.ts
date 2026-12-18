@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict';
+import { createCipheriv, pbkdf2Sync } from 'node:crypto';
+import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+import type { ChromiumContainerLauncher } from '../src/chromium-container-launcher.ts';
+import {
+  ChromiumDirectReads,
+  readVintedProfileCookies,
+  requestThroughProxy,
+} from '../src/chromium-direct-read.ts';
+import {
+  chromiumHostOperations,
+  dispatchChromiumHostCommand,
+} from '../src/chromium-host-broker.ts';
+import { isVintedDirectReadPath } from '../src/vinted-direct-read-contracts.ts';
+
+const profileId = 'chromium_aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const proxy = { server: 'http://proxy.example:8080' };
+const answer = {
+  status: 200,
+  isJson: true,
+  isChallenge: false,
+  retryAfter: null,
+  failure: null,
+  body: '{}',
+};
+
+function encrypted(value: string): Buffer {
+  const cipher = createCipheriv(
+    'aes-128-cbc',
+    pbkdf2Sync('peanuts', 'saltysalt', 1, 16, 'sha1'),
+    Buffer.alloc(16, ' '),
+  );
+  return Buffer.concat([
+    Buffer.from('v10'),
+    cipher.update(Buffer.concat([Buffer.alloc(32, 7), Buffer.from(value)])),
+    cipher.final(),
+  ]);
+}
+
+async function profileRoot(expiresAt: number): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), 'flipbase-direct-'));
+  const directory = join(root, profileId, 'Default');
+  await mkdir(directory, { recursive: true });
+  const database = new DatabaseSync(join(directory, 'Cookies'));
+  database.exec(
+    "create table meta (key text, value text); insert into meta values ('version', '24'); create table cookies (host_key text, name text, encrypted_value blob)",
+  );
+  const insert = database.prepare('insert into cookies values (?, ?, ?)');
+  const token = `h.${Buffer.from(JSON.stringify({ exp: expiresAt / 1000 })).toString('base64url')}.s`;
+  for (const [host, name, value] of [
+    ['.vinted.de', 'access_token_web', token],
+    ['.vinted.de', 'refresh_token_web', 'refresh-secret'],
+    ['.vinted.de', 'cf_clearance', 'clearance-secret'],
+    ['.vinted.de', 'datadome', 'datadome-secret'],
+    ['.www.vinted.de', '__cf_bm', 'bm-secret'],
+    ['www.vinted.de', 'anon_id', 'abc'],
+    ['.example.com', 'foreign', 'foreign-secret'],
+  ] as const)
+    insert.run(host, name, encrypted(value));
+  database.close();
+  return root;
+}
+
+test('direct sessions never read the refresh token, browser check proofs or foreign cookies', async () => {
+  const root = await profileRoot(1_900_000_000_000);
+  try {
+    const cookies = readVintedProfileCookies(join(root, profileId));
+    assert.deepEqual(cookies.map((cookie) => cookie.name).sort(), ['access_token_web', 'anon_id']);
+    assert.deepEqual(await readdir(join(root, profileId, 'Default')), ['Cookies']);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('the browser service reads directly without starting a container or returning credentials', async () => {
+  const root = await profileRoot(1_900_000_000_000);
+  const requests: { url: string; headers: Record<string, string> }[] = [];
+  const launcher = {
+    inspectProfileProcesses: async () => [],
+    launch: async () => undefined,
+    recover: async () => undefined,
+  } as unknown as ChromiumContainerLauncher;
+  const operations = chromiumHostOperations(
+    launcher,
+    root,
+    undefined,
+    1,
+    new ChromiumDirectReads(async (url, headers) => {
+      requests.push({ url, headers });
+      return answer;
+    }),
+  );
+  const command = (parameters: Record<string, unknown>) =>
+    dispatchChromiumHostCommand({ profileId, ...parameters }, operations) as Promise<
+      Record<string, unknown>
+    >;
+  try {
+    const opened = await command({ action: 'openDirectRead', proxy });
+    assert.equal(opened['accessExpiresAt'], 1_900_000_000_000);
+    assert.deepEqual(Object.keys(opened).sort(), ['accessExpiresAt', 'session']);
+    const session = opened['session'];
+    await command({ action: 'directRead', session, path: '/api/v2/users/current' });
+    await command({
+      action: 'directRead',
+      session,
+      path: 'https://api.vinted.de/messaging/main/inbox?page=1&per_page=20',
+    });
+    assert.equal(requests[0]?.url, 'https://www.vinted.de/api/v2/users/current');
+    assert.equal(requests[0]?.headers['User-Agent'], 'account-sync/1.0');
+    assert.match(requests[0]?.headers['Cookie'] ?? '', /anon_id=abc/);
+    assert.doesNotMatch(requests[1]?.headers['Cookie'] ?? '', /anon_id/);
+    assert.doesNotMatch(JSON.stringify(requests), /-secret/);
+    for (const path of ['/api/v2/items', 'https://example.com/', '/api/v2/users/current/../x'])
+      await assert.rejects(command({ action: 'directRead', session, path }), /Leseadresse/);
+    // Sobald Chrome dieses Profil öffnet, endet die Lesesitzung.
+    await command({ action: 'launch', settings: {} });
+    await assert.rejects(
+      command({ action: 'directRead', session, path: '/api/v2/users/current' }),
+      /noch geöffnet/,
+    );
+    await assert.rejects(command({ action: 'openDirectRead', proxy }), /noch geöffnet/);
+    await command({ action: 'recover' });
+    await assert.rejects(
+      command({ action: 'directRead', session, path: '/api/v2/users/current' }),
+      /abgelaufen/,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('only the known reading addresses are allowed', () => {
+  for (const path of [
+    '/api/v2/wardrobe/123/items?page=1&per_page=96',
+    '/web/api/notifications/notifications?page=1&per_page=100&mark_as_read=false',
+    'https://api.vinted.de/messaging/main/conversations/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  ])
+    assert.equal(isVintedDirectReadPath(path), true, path);
+  for (const path of [
+    '/items/41',
+    'https://api.vinted.de.example.com/messaging/main/inbox',
+    '/api/v2/users/current\n',
+    'https://api.vinted.de/messaging/main/inquiries',
+    undefined,
+  ])
+    assert.equal(isVintedDirectReadPath(path), false, String(path));
+});
+
+test('direct requests leave only through the account proxy', async () => {
+  let connect: { target?: string; authorization?: string } = {};
+  const server = createServer();
+  server.on('connect', (request, socket) => {
+    connect = { target: request.url, authorization: request.headers['proxy-authorization'] };
+    socket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n');
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const response = await requestThroughProxy(
+      'https://unreachable.invalid/api',
+      {},
+      {
+        server: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+        username: 'user',
+        password: 'p@ss:word',
+      },
+    );
+    assert.equal(response.failure, 'network');
+    assert.equal(connect.target, 'unreachable.invalid:443');
+    assert.equal(
+      connect.authorization,
+      `Basic ${Buffer.from('user:p@ss:word').toString('base64')}`,
+    );
+  } finally {
+    server.close();
+  }
+});
