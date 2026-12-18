@@ -12597,26 +12597,27 @@ export type Database = {
         Row: {
           account_label: string
           cpu_ms: number | null
-          detail: Json
+          detail: NonNullable<Json>
           duration_ms: number | null
           id: number
           memory_bytes: number | null
           method: string
-          requests: Json
+          requests: NonNullable<Json>
           result: string
           run_key: string
           server_cores: number | null
           started_at: string
         }
+        ComputedFields: never
         Insert: {
           account_label: string
           cpu_ms?: number | null
-          detail?: Json
+          detail?: NonNullable<Json>
           duration_ms?: number | null
           id?: never
           memory_bytes?: number | null
           method: string
-          requests?: Json
+          requests?: NonNullable<Json>
           result: string
           run_key: string
           server_cores?: number | null
@@ -12625,12 +12626,12 @@ export type Database = {
         Update: {
           account_label?: string
           cpu_ms?: number | null
-          detail?: Json
+          detail?: NonNullable<Json>
           duration_ms?: number | null
           id?: never
           memory_bytes?: number | null
           method?: string
-          requests?: Json
+          requests?: NonNullable<Json>
           result?: string
           run_key?: string
           server_cores?: number | null
