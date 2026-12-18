@@ -541,6 +541,8 @@ test('Mehrfachauswahl hält beim ersten unklaren Ergebnis an und zeigt keine fal
   await expect(confirmation).toContainText('Kleinanzeigen Artikel 1');
   await expect(confirmation).toContainText('Kleinanzeigen Artikel 2');
   await confirmation.getByRole('button', { name: 'Neu inserieren', exact: true }).click();
+  // Erst nach dem Ergebnis öffnen: Während der Aktion öffnet sich der Reiter „Laufend“.
+  await expect(page.locator('[data-action-overview-error]')).toBeVisible();
   await page.getByRole('button', { name: 'Laufende Aktionen (0)', exact: true }).click();
   await expect(page.locator('[data-kleinanzeigen-action]')).toContainText('Ergebnis noch unklar');
   const requests = f.bridgeRequests.filter(

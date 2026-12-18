@@ -35,6 +35,11 @@ vollständige CI-Nachbildung, sondern ein einzelner, schneller Befehl.
 | Browser-Erweiterung (`tools/flipbase-extension/`)                                                                                                     | Version in `manifest.json` erhöhen; Hinweise in der App, die eine Mindestversion nennen                                                                                  | Passende `scripts/local-extension-*.test.mjs` bzw. `scripts/kleinanzeigen-*.test.mjs`                                                                           |
 | Edge Function unter `supabase/functions/`                                                                                                             | Neue Umgebungsvariablen in das passende Compose-Overlay (siehe Abschnitt 2)                                                                                              | `npm run test:edge` beziehungsweise `deno check` der Funktion                                                                                                   |
 
+Browserfälle warten auf das Ergebnis einer Aktion, bevor sie „Laufende Aktionen“
+öffnen (`[data-action-overview-error]` oder den erwarteten Zähler). Während der
+Aktion öffnet sich der Reiter „Laufend“; das Ergebnis steht danach unter
+„Vergangen“. Auf einem langsamen CI-Rechner schlägt der Fall sonst zufällig fehl.
+
 Unter Windows schlagen in `npm run test:workflow` fünf Tests regelmäßig fehl,
 weil sie Linux-Werkzeuge oder Docker erwarten: „Produktions-Nginx akzeptiert die
 tatsächlichen Auslieferungsregeln“, „Flipbase-Betriebsmessung prüft Ausfälle,
