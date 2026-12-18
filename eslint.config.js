@@ -58,6 +58,12 @@ module.exports = tseslint.config(
         'error',
         { type: 'attribute', prefix: 'app', style: 'camelCase' },
       ],
+      // Verbindliche Angular-Regeln aus AGENTS.md: `host` statt
+      // @HostBinding/@HostListener und `output()` statt @Output().
+      '@angular-eslint/prefer-host-metadata-property': 'error',
+      '@angular-eslint/prefer-output-emitter-ref': 'error',
+      '@angular-eslint/prefer-output-readonly': 'error',
+      '@angular-eslint/computed-must-return': 'error',
       // Ausgaben laufen ueber den LoggerService, damit sie an einer Stelle
       // umgelenkt werden koennen. Ausnahmen unten fuer den Dienst selbst und
       // den Programmstart, der vor der Abhaengigkeitsverwaltung liegt.
@@ -89,6 +95,12 @@ module.exports = tseslint.config(
     // Go-Templates mit {{ }} Syntax. Der Angular Parser kann diese nicht lesen.
     ignores: ['landing/index.html', '**/templates/*.html'],
     extends: [...angular.configs.templateRecommended, ...angular.configs.templateAccessibility],
-    rules: {},
+    rules: {
+      // `class`- und `style`-Bindings statt ngClass/ngStyle (AGENTS.md).
+      '@angular-eslint/template/prefer-class-binding': 'error',
+      '@angular-eslint/template/prefer-style-binding': 'error',
+      // Mehrere Klassen in einem Schluessel verwirft Angular sonst still.
+      '@angular-eslint/template/no-multi-token-class-key': 'error',
+    },
   },
 );

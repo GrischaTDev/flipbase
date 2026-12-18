@@ -18,6 +18,20 @@ Bei neuen Inseraten blieb die Kategorie oft leer, weil „Jacken“ bei Damen un
 
 Geprüft: Servertests mit den gemeldeten Beispielsätzen, Komponententest für die Feldübernahme. Ein Lauf mit dem echten KI-Modell steht noch aus.
 
+## 2026-12-18 - Juna - Pakete gemeinsam aktualisiert, Vitest 5, strengere Angular-Regeln
+
+Die offenen Dependabot-PRs ließen sich einzeln nicht sauber übernehmen: Vitest 5 fehlte das passende Coverage-Paket, und TypeScript 7 wird von Angular 22 und typescript-eslint nicht unterstützt (beide verlangen eine Version unter 6.1). Die Pakete steigen deshalb gemeinsam: Angular 22.3, Vitest 5.1, ESLint 10.17, Supabase-Client 2.120 und weitere kleine Updates. App und alle drei Dienste nutzen einheitlich TypeScript 6.0.3 und Node-24-Typen. Bau, CI und alle Dienstabbilder wechseln auf Node 24.24.0, ein Sicherheitsrelease mit vier als hoch eingestuften Lücken. Vite liegt nur einmal in der von Angular verlangten Fassung 8.3.8 vor, die auch die gemeldete kritische Lücke im Entwicklungsserver schließt.
+
+Die Supabase CLI bleibt fest auf 2.114.0. Mit 2.122.1 bricht der Start einer frischen Datenbank nach 131 Migrationen bei `20260920161424` ab, weil die CLI Migrationen nicht mehr in einer Transaktion ausführt; mit 2.114.0 laufen alle 443 durch (beides isoliert gemessen).
+
+Playwright bleibt überall auf 1.65.0. Version 1.66 schaltet auch bei `noDefaults` immer eine Fokus-Emulation ein; Seiten gelten dann dauerhaft als sichtbar. Der Marketplace-Worker verbindet sich genau so mit Chrome, das Update hätte also das Verhalten echter Vinted-Sitzungen verändert. Dieselbe Änderung ließ den PWA-Fall mit eingefrorener Hintergrundansicht scheitern. Dependabot schlägt Hauptversionen von TypeScript und den Node-Typen sowie Playwright 1.66 und neuere Supabase CLI nicht mehr vor und hebt Vitest und Coverage nur noch gemeinsam an. Die Sperre durch die exakte npm-Version in `devEngines` besteht weiter.
+
+ESLint erzwingt jetzt sieben Regeln, die der Code bereits erfüllte, darunter `host` statt `@HostBinding`, `output()` statt `@Output()` sowie `class`- und `style`-Bindings statt `ngClass` und `ngStyle`. ApexCharts 7.9 beschreibt leere Werte genauer. Im eBay-Diagramm zeigen Tage ohne Werbedaten deshalb „–“ statt „0“.
+
+Gemessen (je ein Lauf, lokal): Node-Tests 18 auf 12 s, DOM-Tests 21 auf 9 s, Angular-Tests 153 auf 148 s. Für die Angular-Tests bleibt `forks` die richtige Wahl: `threads` brauchte 325 s, `vmThreads` 437 s mit 21 Fehlern. Kein bestehender Test musste für Vitest 5 angepasst werden. Ein Landingpage-Test bildet jetzt die mobile Ansicht nach, weil jsdom 30.1 wie ein Browser keine ausgeblendeten Elemente mehr fokussiert.
+
+Geprüft: alle 7.163 Vitest-Fälle, Tests, Typprüfung und Bau der drei Dienste, Produktionsbau der App sowie die PWA-Produktionstests: 49 bestanden mit Playwright 1.66.1, danach die Android-Gruppe mit dem zuvor roten Fall vollständig mit 1.65.0. Datenbank- und übrige Browserprüfungen laufen in der CI.
+
 ## 2026-12-18 - Juna - Chatbilder werden bestätigt, mehrere auf einmal, Relist hängt nicht mehr in der Prüfung
 
 Drei Bilder vom 17.12. standen im Chat als „Versandstatus unklar“ und unter Aktionen als „Nachricht nicht bestätigt“, obwohl sie auf Vinted angekommen waren. Lesend auf dem Server gemessen: Alle vier bisher über die Cloud gesendeten Bilder endeten mit `reply_unconfirmed`, während die drei Nachrichten vom 17.12. mit Vinted-Nummer und Bild längst im eingelesenen Verlauf standen. Der Versand verlangte den Nachweis allein aus Vinteds direkter Antwort und las bei Bildern, anders als bei Text, nicht im Gespräch nach. Außerdem zeigte ein Relist vom 17.12. dauerhaft „Vinted prüft Dein Inserat“: Die Karte war nach dem Abgleich aktiv, der bestätigte Auftrag behielt aber für immer `provider_state = processing`.

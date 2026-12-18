@@ -531,6 +531,8 @@ test('toggles and closes the mobile landing navigation accessibly', () => {
   const header = dom.window.document.querySelector('.site-header');
   const button = dom.window.document.getElementById('nav-menu-button');
   const firstLink = dom.window.document.querySelector('#landing-navigation a');
+  // Der Menüknopf ist nur mobil sichtbar; ausgeblendete Elemente erhalten keinen Fokus.
+  button.style.display = 'inline-flex';
 
   button.click();
   assert.equal(button.getAttribute('aria-expanded'), 'true');

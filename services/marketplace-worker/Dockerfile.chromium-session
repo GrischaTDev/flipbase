@@ -1,4 +1,4 @@
-FROM node:24.22.3-bookworm-slim AS xdotool-build
+FROM node:24.24.0-bookworm-slim AS xdotool-build
 WORKDIR /build
 # Das Bookworm-Paket verliert bei neu gebundenen großen Latin-1-Zeichen die Shift-Maske.
 # Die feste Upstream-Version enthält die Korrektur aus jordansissel/xdotool#283.
@@ -10,7 +10,7 @@ RUN apt-get update \
     && make -C xdotool-3.20211022.1 static \
     && test "$(./xdotool-3.20211022.1/xdotool.static --version)" = 'xdotool version 3.20211022.1'
 
-FROM node:24.22.3-bookworm-slim
+FROM node:24.24.0-bookworm-slim
 LABEL de.flipbase.chromium.runtime="isolated-actions-v1"
 WORKDIR /app
 COPY package.json package-lock.json ./
