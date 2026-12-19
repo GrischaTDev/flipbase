@@ -46,6 +46,15 @@ for update to service_role using (true) with check (true);
 create policy "Worker deletes account operations" on public.marketplace_operations
 for delete to service_role using (true);
 
+-- Kontoabrufe und automatische Prüfungen laufen immer über den Inhaber, dem die Marktplatzkonten gehören.
+-- Mitarbeiter bedienen diese Konten nur und sind nie Auftraggeber eines Abrufs.
+create or replace function public.marketplace_account_owner(p_workspace_id uuid)
+returns uuid language sql stable security invoker set search_path='' as $$
+  select user_id from public.workspace_members where workspace_id=p_workspace_id and role='owner' order by user_id limit 1;
+$$;
+revoke all on function public.marketplace_account_owner(uuid) from public,anon,authenticated;
+grant execute on function public.marketplace_account_owner(uuid) to service_role;
+
 create or replace function public.marketplace_sync_enqueue(p_workspace_id uuid, p_connection_id uuid)
 returns jsonb language plpgsql volatile security definer set search_path = '' as $$
 declare v_operation public.marketplace_operations;

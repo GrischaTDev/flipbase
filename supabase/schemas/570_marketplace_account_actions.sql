@@ -523,14 +523,16 @@ $$;
 create or replace function public.marketplace_account_action_auto_reconcile(p_action public.marketplace_account_actions)
 returns void language plpgsql volatile security invoker set search_path='' as $$
 declare v_payload jsonb:=jsonb_build_object('actionId',p_action.public_id); v_attempts integer;
+  v_owner uuid:=public.marketplace_account_owner(p_action.workspace_id);
 begin
+  if v_owner is null then return; end if;
   if p_action.state<>'outcome_unknown' or p_action.history_purged_at is not null
     or not (public.marketplace_account_action_self_guarded(p_action.kind) or p_action.kind='listing_edit_intent')
     or exists(select 1 from public.marketplace_account_actions where reconciliation_action_id=p_action.public_id and state in ('queued','running')) then return; end if;
   select count(*) into v_attempts from public.marketplace_account_actions where reconciliation_action_id=p_action.public_id;
   if v_attempts>=3 then return; end if;
   insert into public.marketplace_account_actions(workspace_id,connection_id,requested_by,request_id,request_hash,kind,payload,external_account_id,provider_profile_id,title,is_write,reconciliation_action_id,not_before)
-    values(p_action.workspace_id,p_action.connection_id,p_action.requested_by,gen_random_uuid(),
+    values(p_action.workspace_id,p_action.connection_id,v_owner,gen_random_uuid(),
       encode(pg_catalog.sha256(convert_to(jsonb_build_array('outcome_reconcile',v_payload)::text,'utf8')),'hex'),
       'outcome_reconcile',v_payload,p_action.external_account_id,p_action.provider_profile_id,p_action.title,false,p_action.public_id,
       clock_timestamp()+case v_attempts when 0 then interval '1 minute' when 1 then interval '5 minutes' else interval '15 minutes' end);
@@ -544,7 +546,7 @@ revoke all on function public.marketplace_account_action_auto_reconcile(public.m
 create or replace function public.marketplace_schedule_listing_state_read(p_entry_id uuid,p_requested_by uuid)
 returns void language plpgsql volatile security invoker set search_path='' as $$
 declare v_entry public.marketplace_account_entries; v_connection public.marketplace_connections; v_profile text; v_attempts integer;
-  v_payload jsonb;
+  v_payload jsonb; v_owner uuid;
 begin
   select * into v_entry from public.marketplace_account_entries where id=p_entry_id and kind='publication';
   if not found or v_entry.body->>'publicationState' is distinct from 'processing' or v_entry.external_id !~ '^[1-9][0-9]{0,31}$' then return; end if;
@@ -557,10 +559,13 @@ begin
   select count(*) into v_attempts from public.marketplace_account_actions where entry_id=v_entry.id and kind='listing_state_read'
     and created_at>clock_timestamp()-interval '1 hour';
   if v_attempts>=3 then return; end if;
+  -- Auftraggeber ist immer der Inhaber; p_requested_by bleibt nur für bestehende Aufrufer erhalten.
+  v_owner:=public.marketplace_account_owner(v_entry.workspace_id);
+  if v_owner is null then return; end if;
   v_payload:=jsonb_build_object('entryId',v_entry.id);
   insert into public.marketplace_account_actions(workspace_id,connection_id,requested_by,request_id,request_hash,kind,payload,external_account_id,provider_profile_id,
       entry_id,entry_kind,external_id,title,is_write,not_before)
-    values(v_entry.workspace_id,v_entry.connection_id,p_requested_by,gen_random_uuid(),
+    values(v_entry.workspace_id,v_entry.connection_id,v_owner,gen_random_uuid(),
       encode(pg_catalog.sha256(convert_to(jsonb_build_array('listing_state_read',v_payload)::text,'utf8')),'hex'),
       'listing_state_read',v_payload,v_connection.external_account_id,v_profile,v_entry.id,'publication',v_entry.external_id,left(v_entry.body->>'title',500),false,
       clock_timestamp()+case v_attempts when 0 then interval '1 minute' when 1 then interval '3 minutes' else interval '10 minutes' end);
@@ -864,6 +869,10 @@ returns void language plpgsql volatile security invoker set search_path='' as $$
 begin
   perform public.marketplace_account_actions_recover(p_worker_id,p_worker_epoch);
   perform public.marketplace_account_actions_purge_history();
+  -- Je Konto wartet höchstens ein Abruf. Fehlt dem Auftraggeber die Berechtigung, würde sein Auftrag
+  -- nie übernommen und alle weiteren Abrufe dieses Kontos aufhalten.
+  update public.marketplace_operations o set state='failed',error_code='access',finished_at=clock_timestamp()
+    where o.state='queued' and not public.marketplace_sync_authorization_valid(o.workspace_id,o.requested_by);
   if p_include_scheduled then perform public.marketplace_sync_prepare_scheduled(); end if;
   perform public.marketplace_expire_cloud_listing_attempts();
   update public.marketplace_local_message_outbox m set state='outcome_unknown',error_code='timeout',updated_at=clock_timestamp()

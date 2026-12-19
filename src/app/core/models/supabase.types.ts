@@ -16107,6 +16107,10 @@ export type Database = {
         Args: { p_ban: Json; p_connection_id: string; p_observed_at: string }
         Returns: undefined
       }
+      marketplace_account_owner: {
+        Args: { p_workspace_id: string }
+        Returns: string
+      }
       marketplace_apply_listing_state_read: {
         Args: {
           p_action: Omit<
