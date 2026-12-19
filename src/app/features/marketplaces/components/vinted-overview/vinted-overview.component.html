@@ -38,10 +38,6 @@
                 [icon]="plusIcon"
                 link="/marketplaces/vinted/listings/new"
                 [disabled]="!store.canManage() || !!account.accountBanned"
-                [queryParams]="{
-                  connectionId: account.connectionId,
-                  workspaceId: account.workspaceId,
-                }"
                 >Neues Inserat</app-button
               >
             }

@@ -312,13 +312,17 @@ export class VintedListingDraftLoader {
     this.session.draft.set(draft);
     this.discount.favoriteDiscountOverride.set(draft.favoriteDiscountPercent);
     this.fields.referenceContent.set(draft.content);
-    this.fields.patch(draft.content, draft.connectionId);
+    this.fields.patch(
+      draft.content,
+      draft.connectionId ?? this.fields.onlyAccount()?.connectionId ?? null,
+    );
     this.photos.restoreDraftPhotos(draft, images);
     if (editingPlan) {
       this.relist.rememberBaseline();
     }
   }
 
+  // Das zuletzt geöffnete Konto darf nie still zum Zielkonto werden.
   private selectInitialAccount(workspaceId: string): void {
     const requestedId = this.session.route.snapshot.queryParamMap?.get('connectionId');
     const requestedWorkspace = this.session.route.snapshot.queryParamMap?.get('workspaceId');
@@ -334,7 +338,7 @@ export class VintedListingDraftLoader {
     this.fields.form.controls.connectionId.setValue(
       requestedId
         ? (requestedAccount?.connectionId ?? null)
-        : (this.store.selectedConnection()?.connectionId ?? null),
+        : (this.fields.onlyAccount()?.connectionId ?? null),
       { emitEvent: false },
     );
     if (requestedId && !requestedAccount)

@@ -22,7 +22,7 @@
       [ariaLabel]="refreshLabel()"
       [title]="refreshLabel()"
       [loading]="refreshing()"
-      [disabled]="loading() || !canManage() || account().status !== 'connected'"
+      [disabled]="loading() || !canSync() || account().status !== 'connected'"
       (clicked)="refreshRequested.emit()"
     />
     @if (account().executionMode === 'local') {
@@ -71,7 +71,7 @@
         [ariaLabel]="refreshLabel()"
         [title]="refreshLabel()"
         [loading]="refreshing()"
-        [disabled]="loading() || !canManage() || account().status !== 'connected'"
+        [disabled]="loading() || !canSync() || account().status !== 'connected'"
         (clicked)="refreshRequested.emit()"
       />
       @if (account().executionMode === 'local') {

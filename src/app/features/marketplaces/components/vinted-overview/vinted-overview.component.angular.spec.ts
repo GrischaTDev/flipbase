@@ -412,7 +412,7 @@ describe('VintedOverviewComponent', () => {
     expect(element.querySelector('[data-conversation-preview]')).toBeNull();
   });
 
-  it('zeigt einen echten Nullpreis und öffnet den Inserateditor im gewählten Konto', () => {
+  it('zeigt einen echten Nullpreis und öffnet den Inserateditor ohne vorgewähltes Konto', () => {
     accountSnapshot.set(
       snapshot({
         profile: {
@@ -432,11 +432,7 @@ describe('VintedOverviewComponent', () => {
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
     expect(element.querySelector('[data-price]')?.textContent).toMatch(/0[.,]00/);
-    expect(
-      element.querySelector(
-        'a[href^="/marketplaces/vinted/listings/new?connectionId=connection-1"]',
-      ),
-    ).not.toBeNull();
+    expect(element.querySelector('a[href="/marketplaces/vinted/listings/new"]')).not.toBeNull();
   });
 
   it('zeigt am Seitenende keinen eigenen Beschreibungsbereich', () => {

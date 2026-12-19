@@ -1,5 +1,17 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-19 - Juna - Vinted-Konten gehören dem Arbeitsbereich, Zielkonto wird bewusst gewählt
+
+Mehrere Abläufe hingen noch an der Person, die sie ausgelöst hatte. Ein online gestelltes Inserat eines Mitarbeiters blieb auf „Wird geprüft“, weil die Bestätigung über die Fotos die Verwalterrechte des Auftraggebers verlangte. Chats, die Mitarbeiter öffneten, wurden abgerufen, aber nie gespeichert. Nachrichten und offene Foto-Uploads konnte nur ihr Urheber erneut senden oder verwerfen. Freigaben galten für weitere Verwalter nicht.
+
+Inhaber, Verwalter und Verkäufer arbeiten jetzt gleichberechtigt am selben Konto. Verkäufer dürfen auch den Abgleich starten; er läuft wie der Zeitplan über den Inhaber. Zeitplan, Verbindung und Abo verwaltet weiter nur, wer das bisher durfte. Konten über die Erweiterung bleiben an den freigegebenen Browser gebunden. Wer ein Inserat erstellt hat, bleibt am Auftrag vermerkt.
+
+Beim neuen Inserat übernahm die Maske still das zuletzt geöffnete Konto, auch unter „Alle Konten“. So kann ein Artikel auf dem falschen Konto landen. Das Zielkonto ist jetzt leer und muss gewählt werden. Gibt es nur ein Vinted-Konto, ist es das Ziel und das Auswahlfeld entfällt. Relist, Kopie und die Auswahl im Dialog der Marktplatz-Übersicht behalten ihr Konto.
+
+Die Codeliste der Vinted-Sperren enthält zwei neu beobachtete Merkmale.
+
+Geprüft: Neuer SQL-Test mit Inhaber, Verwalter, Verkäufer, Buchhaltung und Fremden; fünf Gegenproben mit den alten Funktionen schlagen wie erwartet fehl. Vollständige SQL-Suite (195 Dateien, 7.480 Prüfungen), alle Anwendungstests und der Bau bestanden. Neue Komponententests und angepasste Browserfälle prüfen ein und mehrere Konten.
+
 ## 2026-12-19 - Juna - Inserate von Mitarbeitern blockieren den Kontoabgleich nicht mehr
 
 Bestätigt Vinted ein neues Inserat nicht, legt Flipbase einen Kontoabruf zur Kontrolle an. Bei Inseraten von Mitarbeitern lief dieser Abruf auf deren Namen. Mitarbeiter dürfen seit den Teamkonten inserieren, aber keinen Kontoabruf starten. Der Worker übersprang den Auftrag deshalb dauerhaft. Weil je Konto nur ein Abruf warten darf, stand danach der ganze Abgleich still, auch der Knopf „Synchronisieren“, und das Inserat blieb auf „Wird geprüft“. Im Betrieb waren am 18.12. zwei Konten betroffen.

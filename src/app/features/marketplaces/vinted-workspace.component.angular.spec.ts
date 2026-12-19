@@ -660,6 +660,11 @@ describe('Vinted-Bereich in Flipbase', () => {
     expect(element.querySelector('a[href="/marketplaces/vinted/accounts"]')).toBeNull();
     expect(element.querySelector('[data-wallet-payout]')).toBeNull();
     expect(element.querySelector('app-vinted-profile-editor')).toBeNull();
+    // Den Abgleich startet jeder im Team, den Zeitplan verwaltet nur der Inhaber.
+    const button = (label: string) =>
+      element.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+    expect(button('Kontodaten aktualisieren')?.disabled).toBe(false);
+    expect(button('Vinted-Kontoeinstellungen')?.disabled).toBe(true);
   });
   it('zeigt die Cloudpause in den Kontrollen und den Abrufgrund einmal unter dem Seitenkopf', async () => {
     const scheduleApi = TestBed.inject(MarketplaceSyncScheduleApiService);

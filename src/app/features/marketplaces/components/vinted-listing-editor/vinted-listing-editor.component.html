@@ -498,20 +498,22 @@
             </app-card>
             <app-card title="Artikeldetails">
               <div class="space-y-4">
-                <app-custom-select
-                  triggerId="vinted-draft-account"
-                  label="Zielkonto"
-                  [requiredIndicator]="true"
-                  data-publication-field="account"
-                  ariaLabel="Zielkonto für diesen Entwurf"
-                  [error]="
-                    session.publicationAttempted() && !fields.selectedAccount()?.accountBanned
-                      ? fields.accountIssue()
-                      : null
-                  "
-                  [options]="fields.accountOptions()"
-                  formControlName="connectionId"
-                />
+                @if (fields.accountChoiceVisible()) {
+                  <app-custom-select
+                    triggerId="vinted-draft-account"
+                    label="Zielkonto"
+                    [requiredIndicator]="true"
+                    data-publication-field="account"
+                    ariaLabel="Zielkonto für diesen Entwurf"
+                    [error]="
+                      session.publicationAttempted() && !fields.selectedAccount()?.accountBanned
+                        ? fields.accountIssue()
+                        : null
+                    "
+                    [options]="fields.accountOptions()"
+                    formControlName="connectionId"
+                  />
+                }
                 @if (
                   !session.teamSeller() && session.publicationAttempted() && fields.accountIssue()
                 ) {

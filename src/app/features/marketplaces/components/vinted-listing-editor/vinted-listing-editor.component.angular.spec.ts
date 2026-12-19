@@ -1787,8 +1787,8 @@ describe('Relisten aus der lokalen Lesekopie', () => {
 describe('Vinted-Inserateditor', () => {
   it('übernimmt keine verspäteten Kategoriekennungen eines zuvor ausgewählten Kontos', async () => {
     const { component, connections } = setup();
-    await settle();
     connections.set([account, { ...account, connectionId: 'account-b' }]);
+    await settle();
     type Snapshot = Awaited<ReturnType<VintedListingCategoryService['readPublicationSnapshot']>>;
     let finishPrevious: (snapshot: Snapshot) => void = () => undefined;
     vi.mocked(
@@ -1914,8 +1914,7 @@ describe('Vinted-Inserateditor', () => {
       ],
       publishableCategoryIds: new Set([17]),
     });
-    f.component.fields.form.controls.connectionId.setValue('account-a');
-    await settle();
+    await f.component.fields.reloadCategories();
     f.component.fields.form.patchValue({ categoryId: '16', connectionId: 'account-a' });
     expect(f.component.checks.fieldErrors()['category']).toContain('Unterkategorie');
     expect(f.component.fields.canSelectFields()).toBe(true);
@@ -2011,6 +2010,24 @@ describe('Vinted-Inserateditor', () => {
     connections.set([account, { ...account, connectionId: 'account-b' }]);
     await settle();
     expect(component.fields.form.controls.connectionId.value).toBe('account-b');
+  });
+  it('wählt bei mehreren Konten keines vor, auch nicht das zuletzt geöffnete', async () => {
+    const { component, connections } = setup({}, undefined, false, { render: true });
+    connections.set([account, { ...account, connectionId: 'account-b' }]);
+    const opened = vi.spyOn(TestBed.inject(MarketplaceAccountStore), 'selectedConnection');
+    opened.mockReturnValue(account as never);
+    await settle();
+    expect(component.fields.form.controls.connectionId.value).toBeNull();
+    expect(component.fields.accountChoiceVisible()).toBe(true);
+    await component.openPublication();
+    expect(component.publication()).toBeNull();
+    expect(component.fields.accountIssue()).toContain('Wähle ein Vinted-Zielkonto');
+  });
+  it('setzt ein einziges Konto als Ziel und blendet die Auswahl aus', async () => {
+    const { component } = setup({}, undefined, false, { render: true });
+    await settle();
+    expect(component.fields.form.controls.connectionId.value).toBe('account-a');
+    expect(component.fields.accountChoiceVisible()).toBe(false);
   });
   it('übernimmt keine Kontovorwahl aus einem anderen Arbeitsbereich', async () => {
     const { component } = setup({ connectionId: 'account-a', workspaceId: 'workspace-b' });
