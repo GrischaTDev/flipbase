@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-19 - Juna - Neue Vinted-Inserate sofort im Kleiderschrank bestätigen
+
+Nach dem Absenden öffnete der Worker weitere Vinted-Seiten, um das Inserat zu bestätigen. Fehlte die Speicherantwort, wartete er bis zum Zeitlimit und überließ die Klärung dem gesamten Kontoabgleich. Beim Relist 195 stand das neue Inserat aber schon zwei Sekunden nach Auftragsende im Kleiderschrank.
+
+Jetzt liest der Worker direkt nach dem Absenden in der offenen Sitzung die Inserate im eigenen Kleiderschrank. Die Fotokennungen dieses Versuchs, Titel und Preis müssen genau zu einem offenen eigenen Inserat passen. Erscheint es verzögert, fragt er einige Sekunden nach; eine Ablehnung durch Vinted beendet die Suche sofort. Ohne Treffer gelten die bisherigen Prüfungen und der Kontoabgleich weiter. Nach der Weiterleitung wartet er nicht mehr bis zum Zeitlimit auf die Speicherantwort.
+
+Geprüft mit nachgestellten Vinted-Antworten in Chromium und den Worker-Tests. Eine Messung mit einem echten Inserat steht aus.
+
 ## 2026-12-19 - Juna - Vinted-Löschen ohne Artikelseite, hängende Inserataufträge enden mit ihrem Schritt
 
 Auf zwei Kundenkonten hat bisher kein Relist geklappt. Lesend auf dem Server gemessen: Zehn Aufträge liefen bis zum Sitzungsende nach zehn Minuten und belegten so lange den Chrome-Platz. Auch das normale Löschen hing auf einem dieser Konten, auf anderen dauert es 12 Sekunden. Die Meldung „Vinted-Konto konnte nicht geprüft werden“ entstand nur, weil nach dem Sitzungsende jede Freigabe scheitert. Welcher Aufruf auf der Artikelseite hängt, ist nicht belegt; die Entkopplung der Diagnose vom 16.12. hat es nicht behoben.

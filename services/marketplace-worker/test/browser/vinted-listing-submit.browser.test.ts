@@ -635,6 +635,82 @@ test('Neues Inserat bestätigt direkt über frische Formularquittung oder Artike
   }
 });
 
+test('Ohne erkannte Speicherantwort bestätigt der eigene Kleiderschrank Relist und Neuanlage sofort', async () => {
+  const browser = await chromium.launch();
+  try {
+    const {
+      relistExternalId: _relistExternalId,
+      relistStage: _relistStage,
+      ...newSweaterSnapshot
+    } = sweaterSnapshot;
+    const folders = ['a', 'b', 'c'].map((letter) => letter.repeat(33));
+    for (const snapshot of [
+      { ...sweaterSnapshot, relistStage: 'publish' as const },
+      newSweaterSnapshot,
+    ]) {
+      const page = await browser.newPage();
+      const form = await createVintedListingFormFixture(page, {
+        publishing: true,
+        measuredSweater: true,
+        uploadedPhotoFolders: folders,
+        formReceipt: 'stale',
+        saveContentType: 'text/plain',
+        saveResponse: { item: { id: 456 }, url: '/member/123' },
+      });
+      let editVisits = 0;
+      await page.route('**/items/456/edit', (route) => {
+        editVisits++;
+        return route.abort();
+      });
+      await page.route('**/api/v2/wardrobe/123/items**', (route) =>
+        route.fulfill({
+          json: {
+            items: [
+              {
+                id: 456,
+                user_id: 123,
+                title: snapshot.content.title,
+                price: { amount: String(snapshot.content.priceCents! / 100), currency_code: 'EUR' },
+                photos: folders.map((folder) => ({
+                  url: `https://images1.vinted.net/t/${folder}/f800/abcd0123.jpeg`,
+                })),
+                is_draft: false,
+                is_closed: false,
+                is_reserved: false,
+                is_hidden: false,
+                is_processing: false,
+              },
+            ],
+            pagination: { total_pages: 1 },
+          },
+        }),
+      );
+      await page.goto('about:blank');
+      const result = await submitVintedListing(
+        page,
+        '123',
+        'publish',
+        snapshot,
+        async () => undefined,
+        async () => undefined,
+        await sweaterPhotoLoader(page),
+        [5],
+        { saveTimeoutMs: 5_000 },
+      );
+      assert.equal(result.outcome, 'confirmed', JSON.stringify(result));
+      if (result.outcome === 'confirmed') {
+        assert.equal(result.externalId, '456');
+        assert.equal(result.providerState, 'active');
+        assert.ok(result.imageUrl);
+      }
+      assert.equal(form.saves(), 1, 'Genau ein Speichervorgang');
+      assert.equal(editVisits, 0, 'Keine Bearbeitungsseite zur Bestätigung');
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test('Neues Inserat merkt sich Fotos nach fehlender, nicht nach abgelehnter Speicherantwort', async () => {
   const browser = await chromium.launch();
   try {

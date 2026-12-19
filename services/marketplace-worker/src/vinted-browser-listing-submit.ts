@@ -1,6 +1,8 @@
 import type { Page } from 'playwright';
+import { setTimeout as wait } from 'node:timers/promises';
 import { vintedListingFormExtrasMatch } from './vinted-browser-listing-extras.ts';
 import { deleteVintedListing } from './vinted-browser-listing-delete.ts';
+import { findVintedCreatedListing } from './vinted-browser-created-listing.ts';
 import { resolveVintedScarfCategory } from './vinted-browser-listing-category.ts';
 import {
   invalidListingFields,
@@ -484,15 +486,51 @@ async function submitReservedVintedListing(
       let externalId: string | null;
       try {
         [externalId] = await Promise.all([
-          saveObserver.result.then((id) => {
-            createdExternalId = id === snapshot.relistExternalId ? null : id;
-            return createdExternalId;
-          }),
+          Promise.race([
+            saveObserver.result.then((id) => {
+              createdExternalId = id === snapshot.relistExternalId ? null : id;
+              return createdExternalId;
+            }),
+            // Nach der Weiterleitung kommt keine Speicherantwort mehr; nicht bis zum Zeitlimit warten.
+            landed.then(async (isLanded) => {
+              if (!isLanded || !photoReceipt) return saveObserver.result;
+              await wait(300);
+              return createdExternalId;
+            }),
+          ]),
           button.click({ timeout: 5000 }).then(() => {
             saveClicked = true;
           }),
         ]);
         if (createdExternalId) confirmationStep = 'save_navigation';
+        saveRejected = saveObserver.rejected;
+        if (!saveRejected && photoReceipt) {
+          const created = await findVintedCreatedListing(
+            page,
+            {
+              accountId,
+              photoFolders: photoReceipt,
+              title: snapshot.content.title,
+              priceCents: snapshot.content.priceCents,
+              currency: snapshot.content.currency,
+              previousExternalId: snapshot.relistExternalId ?? null,
+            },
+            authorize,
+          );
+          if (created && (!createdExternalId || createdExternalId === created.externalId))
+            return withConfirmedListingImage(
+              {
+                outcome: 'confirmed',
+                action: 'publish',
+                externalId: created.externalId,
+                externalAccountId: accountId,
+                providerState: created.providerState,
+                verifiedAt: new Date().toISOString(),
+              },
+              uploaded,
+              accountId,
+            );
+        }
         const navigated = (externalId !== null || canVerifyFormCandidate) && (await landed);
         saveRejected = saveObserver.rejected;
         if (saveRejected || !navigated) return await unconfirmed();
