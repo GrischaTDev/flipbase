@@ -1,5 +1,17 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-19 - Juna - Vinted-Löschen ohne Artikelseite, hängende Inserataufträge enden mit ihrem Schritt
+
+Auf zwei Kundenkonten hat bisher kein Relist geklappt. Lesend auf dem Server gemessen: Zehn Aufträge liefen bis zum Sitzungsende nach zehn Minuten und belegten so lange den Chrome-Platz. Auch das normale Löschen hing auf einem dieser Konten, auf anderen dauert es 12 Sekunden. Die Meldung „Vinted-Konto konnte nicht geprüft werden“ entstand nur, weil nach dem Sitzungsende jede Freigabe scheitert. Welcher Aufruf auf der Artikelseite hängt, ist nicht belegt; die Entkopplung der Diagnose vom 16.12. hat es nicht behoben.
+
+Das Löschen läuft jetzt über die bereits geöffnete Verkaufsmaske. Besitz, Entwurf, Verkauf und Reservierung belegt der eigene Kleiderschrank. Die Artikelseite dient nur noch als Ausweichweg über die Knöpfe, wenn Vinted den direkten Aufruf eindeutig ablehnt oder die Sitzungskennung fehlt. Jeder Schritt beim Löschen hat eine Zeitgrenze. Ein Inserat- oder Relistversuch ohne Fortschritt endet nach 90 Sekunden mit dem tatsächlich hängenden Schritt und schreibt danach nichts mehr. Endet die Sitzung doch, heißt die Meldung „Zeitlimit für den Vinted-Auftrag erreicht“. Ein unbestätigtes Löschen nennt jetzt ebenfalls seinen Schritt.
+
+Ein einzelner Verbindungsabbruch beim Laden der Favoritenmeldungen kommt nicht mehr ins Fehlerprotokoll; erst der zweite in Folge wird gemeldet.
+
+Ein Relist auf „#2 Flipbase“ blieb unbestätigt, obwohl das neue Inserat online und eingelesen war: Alle Fotos, Titel, Text und Preis stimmten, nur die Größe stand im Auftrag als „M“ und im Kontoabruf als „M / 38 / 10“. Fehlt die Größen-ID, genügt jetzt eine der angezeigten Ländergrößen. Warum der Worker die Speicherantwort nicht gesehen hat, ist offen.
+
+Geprüft mit künstlichen Vinted-Antworten in Chromium, den Worker-Tests und den Datenbanktests zum Relist. Ein echter Relist auf den betroffenen Konten steht aus.
+
 ## 2026-12-19 - Juna - Direkte Vinted-Abrufe haben eigene Plätze neben Chrome
 
 Alle Aufträge teilten sich bisher einen einzigen Platz, auch Abgleiche und geöffnete Chats, die gar keinen Browser brauchen. Lief gerade ein längerer Chrome-Auftrag, wartete jeder Chat auf dessen Ende.

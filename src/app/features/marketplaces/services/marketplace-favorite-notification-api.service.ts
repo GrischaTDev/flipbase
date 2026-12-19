@@ -46,6 +46,8 @@ function response(result: { data: unknown; error: { code?: string } | null }): u
 @Injectable({ providedIn: 'root' })
 export class MarketplaceFavoriteNotificationApiService {
   private readonly client = inject(SupabaseService).client;
+  /** Abrufe in Folge, die ohne Antwort des Servers endeten. */
+  private interruptedReads = 0;
   async read(workspaceId: string): Promise<FavoriteNotificationFeed> {
     const read = () =>
       this.client.rpc('marketplace_read_favorite_notifications', {
@@ -68,9 +70,13 @@ export class MarketplaceFavoriteNotificationApiService {
       result.status === 0 &&
       typeof document !== 'undefined' &&
       document.visibilityState === 'hidden';
+    this.interruptedReads = result.status === 0 && result.error ? this.interruptedReads + 1 : 0;
+    // Ein einzelner Funkabbruch heilt mit dem nächsten Abruf und gehört nicht ins Fehlerprotokoll.
+    const isSingleInterruption = result.status === 0 && this.interruptedReads < 2;
     if (
       result.error &&
       !hiddenAbort &&
+      !isSingleInterruption &&
       result.error.code !== '42501' &&
       result.error.code !== 'PGRST301'
     ) {

@@ -192,11 +192,11 @@ export class MarketplaceListingRunner {
             if (provided.outcome === 'outcome_unknown' || provided.outcome === 'failed') {
               const { errorCode } = provided;
               if (
-                /^relisting_delete_(authorize|source|open|confirm|verify)_(failed|outcome_unknown)$/.test(
+                /^relisting_delete_(authorize|source|open|confirm|verify)_(failed|outcome_unknown|unconfirmed)$/.test(
                   errorCode,
                 )
               )
-                failedStage = errorCode.replace(/_(failed|outcome_unknown)$/, '');
+                failedStage = errorCode.replace(/_(failed|outcome_unknown|unconfirmed)$/, '');
               else if (errorCode.startsWith('provider_unconfirmed_'))
                 failedStage = saveStep ?? 'save_confirmation';
             }
@@ -214,6 +214,9 @@ export class MarketplaceListingRunner {
               : error instanceof MarketplaceBrowserSessionEndedError
                 ? (error.listingReadStep ?? preflightStage)
                 : preflightStage;
+        // Nach dem Sitzungsende scheitert jede Freigabe; das sagt nichts über das Vinted-Konto.
+        if (failedStage === 'authorization' && Date.now() >= Date.parse(binding.absoluteExpiresAt))
+          failedStage = 'session_timeout';
         process.stderr.write(
           JSON.stringify({
             event: beginAttempted

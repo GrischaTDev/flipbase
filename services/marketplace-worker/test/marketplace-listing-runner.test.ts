@@ -114,7 +114,7 @@ function fixture(
       if (options.finishLost) throw new Error('lost');
     },
     loadPhoto: async (_job: CloudListingClaim, imageId: string) => {
-      assert.equal(_job, claim);
+      assert.equal(_job.jobId, claim.jobId);
       assert.equal(imageId, claim.snapshot.images[0]!.id);
       calls.push('photo');
       if (options.photoThrows)
@@ -327,6 +327,24 @@ test('provider exception after begin is unknown and hides provider details', asy
     assert.deepEqual(f.results, [
       { outcome: 'outcome_unknown', errorCode: 'provider_unavailable' },
     ]);
+    assert.deepEqual(f.stages, [stage]);
+  }
+});
+
+test('an ended session is named as a timeout, a withdrawn permission stays an authorization failure', async () => {
+  for (const [absoluteExpiresAt, stage] of [
+    [new Date(Date.now() - 1_000).toISOString(), 'session_timeout'],
+    [new Date(Date.now() + 600_000).toISOString(), 'authorization'],
+  ] as const) {
+    const f = fixture({ readPhoto: true, photoAfterBegin: true, revokeAfterPhoto: true });
+    await f.runner.run({
+      ...claim,
+      scope: {
+        ...claim.scope,
+        listingWrite: { ...claim.scope.listingWrite!, absoluteExpiresAt },
+      },
+    });
+    assert.equal(f.results[0]?.outcome, 'outcome_unknown');
     assert.deepEqual(f.stages, [stage]);
   }
 });
@@ -551,6 +569,15 @@ test('a relist records the failed deletion step and preserves the uncertain resu
   });
   assert.deepEqual(f.results, [result]);
   assert.deepEqual(f.stages, ['relisting_delete_verify']);
+  // So benennt der Inseratschritt eine Löschung, deren Beleg fehlt.
+  const unconfirmed = fixture({
+    result: { outcome: 'outcome_unknown', errorCode: 'relisting_delete_open_unconfirmed' },
+  });
+  await unconfirmed.runner.run({
+    ...claim,
+    snapshot: { ...claim.snapshot, relistExternalId: '23', relistStage: 'delete' },
+  });
+  assert.deepEqual(unconfirmed.stages, ['relisting_delete_open']);
 });
 
 test('original photo diagnostics contain only the ordinal and fixed reason without changing lock states', async () => {

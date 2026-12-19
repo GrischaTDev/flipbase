@@ -116,6 +116,24 @@ test('Relisten veröffentlicht erst nach bestätigter Löschung; fremde und unkl
               },
         );
       });
+      await context.route('**/api/v2/wardrobe/123/items**', (route) =>
+        route.fulfill({
+          json: {
+            items:
+              mode === 'foreign'
+                ? []
+                : [
+                    {
+                      id: 98765,
+                      is_draft: mode === 'draft',
+                      is_closed: mode === 'closed',
+                      is_reserved: mode === 'reserved',
+                    },
+                  ],
+            pagination: { total_pages: 1 },
+          },
+        }),
+      );
       await context.route('**/fixture/delete/98765', async (route) => {
         assert.equal(form.saves(), 0, 'Kein neues Inserat vor der Löschung');
         assert.equal(
@@ -214,6 +232,34 @@ test('Relisten veröffentlicht erst nach bestätigter Löschung; fremde und unkl
       );
       await context.close();
     }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Ein stehen gebliebener Versuch endet mit seinem Schritt und schreibt danach nichts mehr', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const form = await createVintedListingFormFixture(page, { publishing: true });
+    await page.goto('about:blank');
+    await assert.rejects(
+      submitVintedListing(
+        page,
+        '123',
+        'publish',
+        listingClaimFixture.snapshot,
+        async () => undefined,
+        async () => undefined,
+        () => new Promise<never>(() => undefined),
+        [5],
+        { stallLimitMs: 3_000 },
+      ),
+      (error: unknown) =>
+        error instanceof VintedListingReadError && error.step === 'photo_download',
+    );
+    assert.equal(form.uploads(), 0);
+    assert.equal(form.saves(), 0);
   } finally {
     await browser.close();
   }
