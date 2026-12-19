@@ -90,6 +90,16 @@ async function waitForSocket(address: string | number): Promise<void> {
 async function markStartupStep(step: ChromiumStartupStep): Promise<void> {
   await writeFile(chromiumStartupStepFile, step, { mode: 0o600 }).catch(() => undefined);
 }
+/**
+ * Umlaute, ß und € liegen damit fest auf der Tastatur. Sonst belegt xdotool für jedes solche
+ * Zeichen kurz eine freie Taste um, und ein ausgelasteter Chrome verpasst den Anschlag.
+ * Ohne die Belegung bleibt die Eingabe möglich; die Anmeldung prüft jedes Feld und tippt neu.
+ */
+async function useGermanKeyboardLayout(): Promise<void> {
+  await new Promise<void>((resolve) => {
+    execFile('setxkbmap', ['de', 'nodeadkeys'], { timeout: 5_000 }, () => resolve());
+  });
+}
 async function startup(): Promise<void> {
   await markStartupStep('configuration');
   let serialized: string | undefined;
@@ -151,7 +161,16 @@ async function startup(): Promise<void> {
   await markStartupStep('display');
   display = spawn(
     'Xvfb',
-    [':99', '-screen', '0', `${settings.width}x${settings.height}x24`, '-nolisten', 'tcp', '-ac'],
+    [
+      ':99',
+      '-screen',
+      '0',
+      `${settings.width}x${settings.height}x24`,
+      '-nolisten',
+      'tcp',
+      '-ac',
+      '-noreset',
+    ],
     { stdio: 'ignore' },
   );
   display.on('error', () => {
@@ -161,6 +180,8 @@ async function startup(): Promise<void> {
     if (!finishing) void finish(isReady ? 1 : 78);
   });
   await waitForSocket('/tmp/.X11-unix/X99');
+  if (finishing) return;
+  await useGermanKeyboardLayout();
   if (finishing) return;
   await markStartupStep('window_manager');
   windowManager = spawn('openbox', [], { stdio: 'ignore' });

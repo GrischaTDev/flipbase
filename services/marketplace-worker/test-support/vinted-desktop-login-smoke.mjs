@@ -223,12 +223,16 @@ function loginFixture(options) {
         });
       }
       if (options.resetPasswordOnBlur) password.addEventListener('blur', () => { password.value = ''; });
-      if (options.dropPasswordCharacterOnce) {
-        // Stellt ein von xdotool verlorenes Sonderzeichen an Position 2 nach.
-        let dropped = false;
+      if (options.droppedPasswordCharacters) {
+        // Stellt von xdotool verlorene Sonderzeichen an Position 2 in aufeinanderfolgenden
+        // Eingaben nach.
+        let remaining = options.droppedPasswordCharacters;
+        let droppedInThisRun = false;
         password.addEventListener('beforeinput', (event) => {
-          if (dropped || event.inputType !== 'insertText' || password.value.length !== 1) return;
-          dropped = true;
+          if (password.value.length === 0) droppedInThisRun = false;
+          if (droppedInThisRun || remaining === 0 || event.inputType !== 'insertText' || password.value.length !== 1) return;
+          remaining--;
+          droppedInThisRun = true;
           event.preventDefault();
         });
       }
@@ -273,6 +277,12 @@ export async function verifyVintedDesktopLogin(browser) {
       error ? reject(error) : resolve(stdout),
     );
   });
+  const keyboard = await new Promise((resolve, reject) => {
+    execFile('setxkbmap', ['-query'], { encoding: 'utf8', timeout: 5_000 }, (error, stdout) =>
+      error ? reject(error) : resolve(stdout),
+    );
+  });
+  assert.match(keyboard, /^layout:\s+de$/m, 'Die deutsche Tastaturbelegung fehlt');
   assert.equal(
     charmap.trim(),
     'UTF-8',
@@ -378,13 +388,13 @@ export async function verifyVintedDesktopLogin(browser) {
     };
     const typed = (commands) =>
       commands.filter(({ argumentsList }) => argumentsList[1] === 'type').map(({ input }) => input);
-    // Ein von xdotool verlorenes Zeichen löst genau eine Neueingabe desselben Feldes aus.
+    // Ein von xdotool verlorenes Zeichen löst höchstens drei Neueingaben desselben Feldes aus.
     const assertTypedCredentials = (commands) => {
       const values = typed(commands);
       const usernameRuns = values.filter((value) => value === credentials.username).length;
       const passwordRuns = values.filter((value) => value === credentials.password).length;
       assert.equal(usernameRuns + passwordRuns, values.length);
-      assert.ok(usernameRuns >= 1 && usernameRuns <= 2 && passwordRuns >= 1 && passwordRuns <= 2);
+      assert.ok(usernameRuns >= 1 && usernameRuns <= 4 && passwordRuns >= 1 && passwordRuns <= 4);
       assert.equal(
         values.slice(0, usernameRuns).every((value) => value === credentials.username),
         true,
@@ -466,19 +476,17 @@ export async function verifyVintedDesktopLogin(browser) {
     assert.equal(submissions.length, 0);
     process.stdout.write('Native Anmeldung: Veränderte Feldwerte verhindern das Absenden.\n');
 
-    await openFixture({ dropPasswordCharacterOnce: true });
+    await openFixture({ droppedPasswordCharacters: 2 });
     active = createActions();
     await expectLogin('dropped_password_character', 'submitted');
     await page.waitForFunction(() => document.body.dataset.submissions === '1');
     assertTypedCredentials(active.commands);
-    assert.deepEqual(typed(active.commands).slice(-2), [
-      credentials.password,
-      credentials.password,
-    ]);
+    // Ein zusätzlich echt verlorenes Zeichen darf eine weitere Neueingabe auslösen.
+    assert.ok(typed(active.commands).filter((value) => value === credentials.password).length >= 3);
     assert.equal(submissions.length, 1, 'Eine Neueingabe darf nur einmal absenden');
     assert.equal(submissions[0].password, credentials.password);
     process.stdout.write(
-      'Native Anmeldung: Ein verlorenes Zeichen wird vor dem Absenden einmal neu eingegeben.\n',
+      'Native Anmeldung: Verlorene Zeichen werden vor dem Absenden auch wiederholt neu eingegeben.\n',
     );
 
     await openFixture({ resetOnSubmitPointer: true });

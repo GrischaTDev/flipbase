@@ -1,0 +1,80 @@
+<app-card variant="section">
+  <div card-header class="flex flex-wrap items-center justify-between gap-2">
+    <h2 class="text-title font-semibold">Letzte 60 Minuten</h2>
+    <app-vinted-request-legend [problems]="true" />
+  </div>
+  <ul class="text-body">
+    @for (row of rows(); track row.id) {
+      <li data-request-timeline-row class="flex h-11 items-center gap-3 border-t border-fb-line">
+        <span class="w-22 shrink-0 truncate font-medium text-fb-text-primary sm:w-40">{{
+          row.label
+        }}</span>
+        <span class="relative ml-6 h-full min-w-0 flex-1 border-r-2 border-fb-primary">
+          @for (run of row.runs; track run.id) {
+            <button
+              type="button"
+              data-shared-ui-exception="card-action"
+              class="absolute top-1/2 grid size-6 -translate-x-full -translate-y-1/2 cursor-pointer place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-fb-text-primary"
+              [style.left.%]="run.left"
+              [attr.aria-label]="
+                row.label + ', ' + (run.startedAt | date: 'HH:mm:ss') + ', ' + run.description
+              "
+              [attr.aria-pressed]="selected()?.id === run.id"
+              (click)="choose(run.id)"
+            >
+              <span
+                class="size-3.5"
+                [class]="run.color"
+                [class.rounded-full]="run.round"
+                [class.rounded-xs]="!run.round"
+                [class.outline-2]="selected()?.id === run.id"
+                [class.outline-offset-2]="selected()?.id === run.id"
+                [class.outline-fb-text-primary]="selected()?.id === run.id"
+              ></span>
+            </button>
+          }
+        </span>
+      </li>
+    }
+  </ul>
+  <div
+    class="flex gap-3 border-t border-fb-line pt-1.5 text-caption text-fb-text-secondary"
+    aria-hidden="true"
+  >
+    <span class="w-22 shrink-0 sm:w-40"></span>
+    <span class="grid min-w-0 flex-1 grid-cols-3">
+      <span>−60 Min.</span>
+      <span class="text-center">−30 Min.</span>
+      <span class="text-right">Jetzt</span>
+    </span>
+  </div>
+</app-card>
+
+@if (selected(); as run) {
+  @let outcome = result(run.result);
+  <app-card variant="section" data-request-selected-run>
+    <div card-header class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex min-w-0 flex-wrap items-center gap-2">
+        <h2 class="text-title font-semibold">{{ run.accountLabel }}</h2>
+        <app-badge [tone]="run.method === 'direct' ? 'info' : 'neutral'">{{
+          methodLabels[run.method]
+        }}</app-badge>
+        <app-badge [tone]="outcome.tone">{{ outcome.label }}</app-badge>
+      </div>
+      <time class="text-label tabular-nums text-fb-text-secondary" [attr.datetime]="run.startedAt"
+        >{{ run.startedAt | date: 'HH:mm:ss' }} · {{ elapsed(run.startedAt, now()) }}</time
+      >
+    </div>
+    <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      @for (metric of metrics(); track metric.label) {
+        <div>
+          <dt class="text-label text-fb-text-secondary">{{ metric.label }}</dt>
+          <dd class="text-dialog-title font-semibold tabular-nums">{{ metric.value }}</dd>
+        </div>
+      }
+    </dl>
+    @if (detailedRun(); as detailed) {
+      <app-vinted-request-run-details class="mt-4" [run]="detailed" />
+    }
+  </app-card>
+}

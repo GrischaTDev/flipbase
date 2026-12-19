@@ -24,6 +24,7 @@ const vintedOrigin = 'https://www.vinted.de';
 const loginPath = '/member/login/email';
 const verificationPath = '/member/login/2fa';
 const refreshPath = '/session-refresh';
+const maxCredentialRetypes = 3;
 const postSubmitChallengeWindowMs = 1_000;
 const postSubmitChallengePollMs = 100;
 
@@ -259,14 +260,14 @@ async function submitVintedLoginOnce(
   const enterCredential = async (control: Locator, value: string) => {
     const editableControl = control.and(page.locator('input:enabled:not([readonly])'));
     if (desktopInput) {
-      // xdotool verliert bei Umlauten und Sonderzeichen gelegentlich ein Zeichen. Vor dem
-      // Feldwechsel und lange vor dem Absenden genau einmal leeren und neu eingeben.
+      // Zeichen außerhalb der deutschen Tastaturbelegung kann xdotool unter Last verlieren. Vor
+      // dem Feldwechsel und lange vor dem Absenden leeren und höchstens dreimal neu eingeben.
       for (let attempt = 0; ; attempt++) {
         await desktopInput.click(editableControl);
         await desktopInput.clear(editableControl);
         await desktopInput.type(editableControl, value);
         if ((await control.inputValue({ timeout: 5_000, signal })) === value) break;
-        if (attempt === 1)
+        if (attempt === maxCredentialRetypes)
           throw new Error('Anmeldefeld enthält nach der Eingabe einen anderen Wert');
       }
       await desktopInput.blur(editableControl);

@@ -97,3 +97,16 @@
     animation: none;
   }
 }
+
+/* Neu hinzugekommene Zeilen einer Live-Liste leuchten einmal kurz auf. */
+@keyframes fb-fresh-row {
+  from {
+    background-color: var(--fb-color-brand-surface);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  tr.fb-fresh-row > td,
+  li.fb-fresh-row {
+    animation: fb-fresh-row 1.6s ease-out;
+  }
+}

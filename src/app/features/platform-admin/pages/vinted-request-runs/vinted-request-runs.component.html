@@ -4,6 +4,28 @@
     subtitle="Direkter Abruf und Chrome im Vergleich"
     [icon]="icons.page"
   >
+    <span header-badge class="inline-flex min-w-16">
+      <app-badge [tone]="liveStatus() === 'Live' ? 'success' : 'neutral'">
+        <span class="mr-1 inline-block size-1.5 rounded-full bg-current"></span>{{ liveStatus() }}
+      </app-badge>
+    </span>
+    <span
+      header-actions
+      data-request-updated
+      class="hidden text-xs tabular-nums text-fb-text-secondary sm:inline"
+      >Stand {{ updatedAt() ? (updatedAt() | date: 'HH:mm:ss') : '–' }}</span
+    >
+    @if (tab() !== 'timeline') {
+      <app-custom-select
+        header-actions
+        variant="toolbar"
+        widthClass="w-44"
+        ariaLabel="Zeitraum"
+        [options]="ranges"
+        [value]="range()"
+        (valueChange)="range.set($event ?? '24'); page.set(1)"
+      />
+    }
     <app-button header-actions [icon]="icons.refresh" [loading]="loading()" (clicked)="refresh()">
       Aktualisieren
     </app-button>
@@ -13,258 +35,284 @@
     <p role="alert" class="text-sm text-fb-critical">{{ error() }}</p>
   }
 
-  @if (summary(); as data) {
-    <div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
-      <app-data-table ariaLabel="Vergleich der Abrufwege" [toolbarVisible]="false">
-        <div
-          table-content
-          class="overflow-x-auto"
-          tabindex="0"
-          role="region"
-          aria-label="Vergleichswerte"
-        >
-          <table data-request-comparison class="linear-table w-full">
-            <caption class="sr-only">
-              Direkter Abruf und Chrome im Vergleich, mittlere Werte erfolgreicher Läufe
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Vergleich</th>
-                <th scope="col" class="text-right">Direkt</th>
-                <th scope="col" class="text-right">Chrome</th>
-                <th scope="col" class="text-right">Ersparnis</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of comparison(); track row.label) {
-                <tr>
-                  <td class="font-medium whitespace-normal text-fb-text-primary">
-                    {{ row.label }}
-                  </td>
-                  <td class="text-right tabular-nums">{{ row.direct }}</td>
-                  <td class="text-right tabular-nums">{{ row.browser }}</td>
-                  <td class="text-right font-semibold tabular-nums">{{ row.saving }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      </app-data-table>
+  <app-segmented-tabs
+    appearance="underline"
+    label="Ansicht der Vinted-Abrufe"
+    idPrefix="vinted-requests"
+    [tabs]="tabs"
+    [value]="tab()"
+    (valueChange)="openTab($event)"
+  />
 
-      <app-data-table
-        ariaLabel="Blockaden"
-        [toolbarVisible]="false"
-        [hasRows]="data.blocks.length > 0"
-        emptyTitle="Keine Blockaden im Zeitraum"
-      >
-        <div
-          table-content
-          class="max-h-72 overflow-auto"
-          tabindex="0"
-          role="region"
-          aria-label="Liste der Blockaden"
-        >
-          <table data-request-blocks class="linear-table w-full">
-            <caption class="sr-only">
-              Blockaden des direkten Abrufs
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Blockiert seit</th>
-                <th scope="col">Konto</th>
-                <th scope="col" class="text-right">Versuche</th>
-                <th scope="col" class="text-right">Dauer bis frei</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (block of data.blocks; track block.accountLabel + block.startedAt) {
-                <tr>
-                  <td class="tabular-nums">{{ block.startedAt | date: 'dd.MM., HH:mm:ss' }}</td>
-                  <td>{{ block.accountLabel }}</td>
-                  <td class="text-right tabular-nums">{{ block.attempts }}</td>
-                  <td class="text-right tabular-nums">
-                    @if (block.endedAt) {
-                      {{ blockDuration(block) }}
-                    } @else {
-                      <app-badge tone="critical">{{ blockDuration(block) }}</app-badge>
-                    }
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      </app-data-table>
-    </div>
-  }
-
-  <app-data-table
-    ariaLabel="Einzelne Abrufe"
-    searchPlaceholder="Konto suchen …"
-    searchAriaLabel="Nach Konto suchen"
-    [searchValue]="account()"
-    (searchValueChange)="account.set($event); page.set(1)"
-    [totalItems]="total()"
-    [pageSize]="pageSize"
-    [(page)]="page"
-    [loading]="loading() && !loaded()"
-    [errorMessage]="loaded() ? null : error()"
-    [hasRows]="runs().length > 0"
-    loadingText="Abrufe werden geladen …"
-    emptyTitle="Keine Abrufe im Zeitraum"
+  <div
+    role="tabpanel"
+    class="space-y-4"
+    [id]="'vinted-requests-panel-' + tab()"
+    [attr.aria-labelledby]="'vinted-requests-tab-' + tab()"
   >
-    <app-custom-select
-      table-view
-      variant="toolbar"
-      widthClass="w-auto"
-      ariaLabel="Abrufweg"
-      [options]="methods"
-      [value]="method()"
-      (valueChange)="method.set($event ?? 'all'); page.set(1)"
-    />
-    <app-custom-select
-      table-filters
-      variant="toolbar"
-      ariaLabel="Ergebnis"
-      [options]="results"
-      [value]="resultFilter()"
-      (valueChange)="resultFilter.set($event ?? 'all'); page.set(1)"
-    />
-    <app-custom-select
-      table-filters
-      variant="toolbar"
-      ariaLabel="Zeitraum"
-      [options]="ranges"
-      [value]="range()"
-      (valueChange)="range.set($event ?? '24'); page.set(1)"
-    />
+    @switch (tab()) {
+      @case ('accounts') {
+        <app-vinted-request-account-cards
+          [accounts]="accounts()"
+          [now]="now()"
+          [selected]="account()"
+          (selectedChange)="account.set($event); page.set(1)"
+        />
+        <ng-container [ngTemplateOutlet]="runList" />
+      }
+      @case ('timeline') {
+        <app-vinted-request-timeline [accounts]="accounts()" [now]="now()" />
+      }
+      @default {
+        @if (summary(); as data) {
+          <div class="grid grid-cols-2 gap-3 lg:grid-cols-4" data-request-metrics>
+            @for (metric of metrics(); track metric.label) {
+              <app-card padding="none" rounded="xl">
+                <app-summary-metric
+                  [label]="metric.label"
+                  [value]="metric.value"
+                  [icon]="metric.icon"
+                  [negative]="metric.negative"
+                >
+                  <p class="mt-1 text-label tabular-nums text-fb-text-secondary">
+                    {{ metric.extra }}
+                  </p>
+                </app-summary-metric>
+              </app-card>
+            }
+          </div>
 
-    <div table-content class="hidden overflow-x-auto md:block">
-      <table data-request-runs class="linear-table w-full">
-        <caption class="sr-only">
-          Einzelne Vinted-Abrufe, neueste zuerst
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">Zeitpunkt</th>
-            <th scope="col">Konto</th>
-            <th scope="col">Weg</th>
-            <th scope="col">Ergebnis</th>
-            <th scope="col" class="text-right">Dauer</th>
-            <th scope="col" class="text-right">CPU-Zeit</th>
-            <th scope="col" class="text-right">Serverlast</th>
-            <th scope="col" class="text-right">Speicher</th>
-            <th scope="col" class="w-16"><span class="sr-only">Details</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (run of runs(); track run.id) {
-            @let outcome = result(run.result);
+          <div class="grid gap-4 xl:grid-cols-5">
+            <app-card
+              variant="section"
+              title="Abrufe im Verlauf"
+              contentLayout="fill"
+              [overflowVisible]="true"
+              [class.xl:col-span-3]="comparison().length"
+              [class.xl:col-span-5]="!comparison().length"
+            >
+              <app-vinted-request-volume-chart
+                [buckets]="data.buckets"
+                [bucketMinutes]="data.bucketMinutes"
+              />
+            </app-card>
+            @if (comparison().length) {
+              <app-card class="xl:col-span-2" variant="section" title="Direkt gegen Chrome">
+                <app-vinted-request-legend />
+                <dl data-request-comparison class="mt-3 space-y-3 text-body">
+                  @for (row of comparison(); track row.label) {
+                    <div class="flex flex-wrap justify-between gap-x-3">
+                      <dt class="text-fb-text-primary">{{ row.label }}</dt>
+                      <dd class="font-semibold tabular-nums">{{ row.saving }}</dd>
+                      @for (bar of row.bars; track bar.name) {
+                        <dd class="mt-1 flex w-full items-center gap-2">
+                          <span class="min-w-0 flex-1" aria-hidden="true">
+                            <span
+                              class="block h-2 min-w-1 rounded-r-sm"
+                              [class]="bar.color"
+                              [style.width.%]="bar.width"
+                            ></span>
+                          </span>
+                          <span
+                            class="w-16 text-right text-label tabular-nums text-fb-text-secondary"
+                            ><span class="sr-only">{{ bar.name }} </span>{{ bar.text }}</span
+                          >
+                        </dd>
+                      }
+                    </div>
+                  }
+                </dl>
+              </app-card>
+            }
+          </div>
+
+          @if (data.blocks.length) {
+            <app-card variant="section" padding="none" title="Blockaden">
+              <div class="pt-3">
+                <app-data-table ariaLabel="Blockaden" [embedded]="true" [toolbarVisible]="false">
+                  <div
+                    table-content
+                    class="max-h-72 overflow-auto"
+                    tabindex="0"
+                    role="region"
+                    aria-label="Liste der Blockaden"
+                  >
+                    <table data-request-blocks class="linear-table w-full">
+                      <caption class="sr-only">
+                        Blockaden des direkten Abrufs
+                      </caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">Blockiert seit</th>
+                          <th scope="col">Konto</th>
+                          <th scope="col" class="text-right">Versuche</th>
+                          <th scope="col" class="text-right">Dauer bis frei</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (block of data.blocks; track block.accountLabel + block.startedAt) {
+                          <tr>
+                            <td class="tabular-nums">
+                              {{ block.startedAt | date: 'dd.MM., HH:mm:ss' }}
+                            </td>
+                            <td>{{ block.accountLabel }}</td>
+                            <td class="text-right tabular-nums">{{ block.attempts }}</td>
+                            <td class="text-right tabular-nums">
+                              @if (block.endedAt) {
+                                {{ blockDuration(block) }}
+                              } @else {
+                                <app-badge tone="critical">{{ blockDuration(block) }}</app-badge>
+                              }
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                </app-data-table>
+              </div>
+            </app-card>
+          }
+        }
+        <ng-container [ngTemplateOutlet]="runList" />
+      }
+    }
+  </div>
+
+  <ng-template #runList>
+    <app-data-table
+      ariaLabel="Einzelne Abrufe"
+      searchPlaceholder="Konto suchen …"
+      searchAriaLabel="Nach Konto suchen"
+      [searchValue]="account()"
+      (searchValueChange)="account.set($event); page.set(1)"
+      [totalItems]="total()"
+      [pageSize]="pageSize"
+      [(page)]="page"
+      [loading]="loading() && !loaded()"
+      [errorMessage]="loaded() ? null : error()"
+      [hasRows]="runs().length > 0"
+      loadingText="Abrufe werden geladen …"
+      emptyTitle="Keine Abrufe im Zeitraum"
+    >
+      <app-custom-select
+        table-view
+        variant="toolbar"
+        widthClass="w-auto"
+        ariaLabel="Abrufweg"
+        [options]="methods"
+        [value]="method()"
+        (valueChange)="method.set($event ?? 'all'); page.set(1)"
+      />
+      <app-custom-select
+        table-filters
+        variant="toolbar"
+        ariaLabel="Ergebnis"
+        [options]="results"
+        [value]="resultFilter()"
+        (valueChange)="resultFilter.set($event ?? 'all'); page.set(1)"
+      />
+
+      <div table-content class="hidden overflow-x-auto md:block">
+        <table data-request-runs class="linear-table w-full">
+          <caption class="sr-only">
+            Einzelne Vinted-Abrufe, neueste zuerst
+          </caption>
+          <thead>
             <tr>
-              <td class="tabular-nums">
-                <time [attr.datetime]="run.startedAt">{{
-                  run.startedAt | date: 'dd.MM.yyyy, HH:mm:ss'
-                }}</time>
-              </td>
-              <td>{{ run.accountLabel }}</td>
-              <td>
-                <app-badge [tone]="run.method === 'direct' ? 'info' : 'neutral'">{{
-                  methodLabels[run.method]
-                }}</app-badge>
-              </td>
-              <td>
-                <app-badge [tone]="outcome.tone">{{ outcome.label }}</app-badge>
-              </td>
-              <td class="text-right tabular-nums">{{ seconds(run.durationMs) }}</td>
-              <td class="text-right tabular-nums">{{ seconds(run.cpuMs) }}</td>
-              <td class="text-right tabular-nums">{{ percent(run.serverLoadPercent) }}</td>
-              <td class="text-right tabular-nums">{{ megabytes(run.memoryBytes) }}</td>
-              <td>
-                <app-button
-                  size="slim"
-                  variant="ghost"
-                  [icon]="expanded() === run.id ? icons.open : icons.closed"
-                  [iconOnly]="true"
-                  ariaLabel="Einzelabrufe"
-                  [ariaExpanded]="expanded() === run.id"
-                  (clicked)="toggle(run.id)"
-                />
-              </td>
+              <th scope="col">Zeitpunkt</th>
+              <th scope="col">Konto</th>
+              <th scope="col">Weg</th>
+              <th scope="col">Ergebnis</th>
+              <th scope="col" class="text-right">Dauer</th>
+              <th scope="col" class="text-right">CPU-Zeit</th>
+              <th scope="col" class="text-right">Serverlast</th>
+              <th scope="col" class="text-right">Speicher</th>
+              <th scope="col" class="w-16"><span class="sr-only">Details</span></th>
             </tr>
-            @if (expanded() === run.id) {
-              <tr>
-                <td colspan="9" class="bg-fb-subtle">
-                  <ng-container
-                    [ngTemplateOutlet]="details"
-                    [ngTemplateOutletContext]="{ $implicit: run }"
+          </thead>
+          <tbody>
+            @for (run of runs(); track run.id) {
+              @let outcome = result(run.result);
+              <tr [class.fb-fresh-row]="run.id > freshAfterId()">
+                <td class="tabular-nums">
+                  <span class="block font-medium text-fb-text-primary">{{
+                    elapsed(run.startedAt)
+                  }}</span>
+                  <time class="text-xs text-fb-text-secondary" [attr.datetime]="run.startedAt">{{
+                    run.startedAt | date: 'dd.MM.yyyy, HH:mm:ss'
+                  }}</time>
+                </td>
+                <td>{{ run.accountLabel }}</td>
+                <td>
+                  <app-badge [tone]="run.method === 'direct' ? 'info' : 'neutral'">{{
+                    methodLabels[run.method]
+                  }}</app-badge>
+                </td>
+                <td>
+                  <app-badge [tone]="outcome.tone">{{ outcome.label }}</app-badge>
+                </td>
+                <td class="text-right tabular-nums">{{ seconds(run.durationMs) }}</td>
+                <td class="text-right tabular-nums">{{ seconds(run.cpuMs) }}</td>
+                <td class="text-right tabular-nums">{{ percent(run.serverLoadPercent) }}</td>
+                <td class="text-right tabular-nums">{{ megabytes(run.memoryBytes) }}</td>
+                <td>
+                  <app-button
+                    size="slim"
+                    variant="ghost"
+                    [icon]="expanded() === run.id ? icons.open : icons.closed"
+                    [iconOnly]="true"
+                    ariaLabel="Einzelabrufe"
+                    [ariaExpanded]="expanded() === run.id"
+                    (clicked)="toggle(run.id)"
                   />
                 </td>
               </tr>
+              @if (expanded() === run.id) {
+                <tr>
+                  <td colspan="9" class="bg-fb-subtle">
+                    <app-vinted-request-run-details class="px-2 py-3" [run]="run" />
+                  </td>
+                </tr>
+              }
             }
-          }
-        </tbody>
-      </table>
-    </div>
+          </tbody>
+        </table>
+      </div>
 
-    <ul table-mobile class="divide-y divide-fb-line md:hidden">
-      @for (run of runs(); track run.id) {
-        @let outcome = result(run.result);
-        <li class="space-y-1 px-4 py-3 text-body">
-          <div class="flex items-center justify-between gap-2">
-            <time
-              class="text-xs tabular-nums text-fb-text-secondary"
-              [attr.datetime]="run.startedAt"
-              >{{ run.startedAt | date: 'dd.MM.yyyy, HH:mm:ss' }}</time
-            >
-            <app-badge [tone]="outcome.tone">{{ outcome.label }}</app-badge>
-          </div>
-          <p class="font-medium text-fb-text-primary">
-            {{ run.accountLabel }} · {{ methodLabels[run.method] }}
-          </p>
-          <p class="text-xs tabular-nums text-fb-text-secondary">
-            {{ seconds(run.durationMs) }} · CPU {{ seconds(run.cpuMs) }} · Last
-            {{ percent(run.serverLoadPercent) }} · {{ megabytes(run.memoryBytes) }}
-          </p>
-          <app-button
-            size="slim"
-            variant="ghost"
-            [ariaExpanded]="expanded() === run.id"
-            (clicked)="toggle(run.id)"
-            >Einzelabrufe</app-button
-          >
-          @if (expanded() === run.id) {
-            <ng-container
-              [ngTemplateOutlet]="details"
-              [ngTemplateOutletContext]="{ $implicit: run }"
-            />
-          }
-        </li>
-      }
-    </ul>
-  </app-data-table>
-
-  <ng-template #details let-run>
-    <div class="grid gap-5 px-2 py-3 text-body md:grid-cols-2">
-      @if (run.steps.length) {
-        <dl>
-          @for (step of run.steps; track $index) {
-            <div class="flex justify-between gap-4 border-b border-fb-line py-1">
-              <dt class="text-fb-text-secondary">{{ step.label }}</dt>
-              <dd class="font-medium tabular-nums" [class.text-fb-critical]="step.blocked">
-                HTTP {{ step.status }} · {{ seconds(step.durationMs) }}
-              </dd>
+      <ul table-mobile class="divide-y divide-fb-line md:hidden">
+        @for (run of runs(); track run.id) {
+          @let outcome = result(run.result);
+          <li class="space-y-1 px-4 py-3 text-body" [class.fb-fresh-row]="run.id > freshAfterId()">
+            <div class="flex items-center justify-between gap-2">
+              <time
+                class="text-xs tabular-nums text-fb-text-secondary"
+                [attr.datetime]="run.startedAt"
+                ><span class="font-medium text-fb-text-primary">{{ elapsed(run.startedAt) }}</span>
+                · {{ run.startedAt | date: 'dd.MM.yyyy, HH:mm:ss' }}</time
+              >
+              <app-badge [tone]="outcome.tone">{{ outcome.label }}</app-badge>
             </div>
-          }
-        </dl>
-      }
-      <dl>
-        @for (entry of run.detail; track entry.label) {
-          <div class="flex justify-between gap-4 border-b border-fb-line py-1">
-            <dt class="text-fb-text-secondary">{{ entry.label }}</dt>
-            <dd class="min-w-0 font-medium wrap-anywhere">{{ entry.value }}</dd>
-          </div>
+            <p class="font-medium text-fb-text-primary">
+              {{ run.accountLabel }} · {{ methodLabels[run.method] }}
+            </p>
+            <p class="text-xs tabular-nums text-fb-text-secondary">
+              {{ seconds(run.durationMs) }} · CPU {{ seconds(run.cpuMs) }} · Last
+              {{ percent(run.serverLoadPercent) }} · {{ megabytes(run.memoryBytes) }}
+            </p>
+            <app-button
+              size="slim"
+              variant="ghost"
+              [ariaExpanded]="expanded() === run.id"
+              (clicked)="toggle(run.id)"
+              >Einzelabrufe</app-button
+            >
+            @if (expanded() === run.id) {
+              <app-vinted-request-run-details class="px-2 py-3" [run]="run" />
+            }
+          </li>
         }
-      </dl>
-    </div>
+      </ul>
+    </app-data-table>
   </ng-template>
 </section>

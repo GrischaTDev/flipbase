@@ -1,0 +1,85 @@
+<ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Konten">
+  @for (card of cards(); track card.id) {
+    <li class="min-w-0">
+      <button
+        type="button"
+        data-shared-ui-exception="card-action"
+        data-request-account
+        class="linear-kpi flex h-full w-full min-w-0 cursor-pointer flex-col gap-3 p-4 text-left text-body transition-colors hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-text-primary"
+        [class.outline-2]="selected() === card.label || card.status?.attention"
+        [class.outline-fb-critical-strong]="card.status?.attention && selected() !== card.label"
+        [class.outline-fb-primary]="selected() === card.label"
+        [attr.aria-pressed]="selected() === card.label"
+        (click)="toggle(card.label)"
+      >
+        <span class="flex w-full items-center justify-between gap-3">
+          <span class="min-w-0">
+            <span class="block truncate text-title font-semibold text-fb-text-primary">{{
+              card.label
+            }}</span>
+            <span class="block text-label tabular-nums text-fb-text-secondary">{{
+              card.elapsed
+            }}</span>
+          </span>
+          <span class="relative grid size-13 shrink-0 place-items-center">
+            <span class="absolute inset-0" [class.motion-safe:animate-spin]="card.running">
+              <svg viewBox="0 0 52 52" class="size-full -rotate-90" aria-hidden="true">
+                <circle
+                  cx="26"
+                  cy="26"
+                  r="22"
+                  fill="none"
+                  stroke="var(--fb-line)"
+                  stroke-width="4"
+                />
+                <circle
+                  cx="26"
+                  cy="26"
+                  r="22"
+                  fill="none"
+                  stroke="var(--fb-primary)"
+                  stroke-width="4"
+                  [attr.stroke-dasharray]="ringLength"
+                  [attr.stroke-dashoffset]="card.running ? ringLength * 0.7 : card.ringOffset"
+                />
+              </svg>
+            </span>
+            @if (!card.running && card.countdown) {
+              <span class="text-label font-medium tabular-nums text-fb-text-primary"
+                ><span class="sr-only">Nächster Abgleich in </span>{{ card.countdown }}</span
+              >
+            } @else if (!card.running) {
+              <svg
+                [lucideIcon]="pausedIcon"
+                class="size-4 text-fb-text-secondary"
+                aria-hidden="true"
+              ></svg>
+            }
+          </span>
+        </span>
+        <span class="flex h-9 w-full items-end gap-1 border-b border-fb-line" aria-hidden="true">
+          @for (bar of card.bars; track bar.id) {
+            <span
+              class="max-w-6 flex-1 rounded-t-xs"
+              [class]="bar.color"
+              [style.height.px]="bar.height"
+            ></span>
+          }
+        </span>
+        <span class="mt-auto flex w-full items-center justify-between gap-2">
+          <span class="flex min-w-0 flex-wrap gap-1.5">
+            @if (card.status; as status) {
+              <app-badge [tone]="status.tone">{{ status.label }}</app-badge>
+            }
+            @if (card.method) {
+              <app-badge [tone]="card.direct ? 'info' : 'neutral'">{{ card.method }}</app-badge>
+            }
+          </span>
+          <span class="shrink-0 text-label tabular-nums text-fb-text-secondary">{{
+            card.duration
+          }}</span>
+        </span>
+      </button>
+    </li>
+  }
+</ul>
