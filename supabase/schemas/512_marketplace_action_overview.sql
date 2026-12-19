@@ -50,7 +50,8 @@ begin
     'priceCents',price_cents,'currency',currency,'textPreview',text_preview,'createdAt',created_at,'updatedAt',updated_at,'errorCode',error_code,'imageUrl',image_url,
     'waitReason',case when state='queued' then case when error_code='dependency_unresolved' then 'dependency_unresolved'
       when not public.marketplace_cloud_write_available(p_workspace_id,p_connection_id) then 'account_paused'
-      else public.marketplace_browser_slot_status(p_workspace_id,p_connection_id) end end)
+      else public.marketplace_browser_slot_status(p_workspace_id,p_connection_id,
+        public.marketplace_browser_job_reads_directly(source,source_id::text,p_workspace_id,p_connection_id)) end end)
     order by created_at,id),'[]'::jsonb) into v_actions from selected;
   return jsonb_build_object('ok',true,'workspaceId',p_workspace_id,'connectionId',p_connection_id,'actions',v_actions);
 end;

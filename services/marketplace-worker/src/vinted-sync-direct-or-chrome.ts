@@ -33,6 +33,8 @@ interface DirectFirstOptions {
   profileId: string;
   policy: VintedDirectBlockPause;
   openDirect(): Promise<VintedDirectReadSession>;
+  /** Wartet, bis dieser Auftrag den gemeinsamen Chrome-Platz nutzen darf. */
+  waitForChrome(): Promise<void>;
   startChrome(): Promise<CloudBrowserHandle>;
   /** Beendet Chrome, wenn sein Start ohne bestätigten Stopp abbrach. */
   stopChrome(): Promise<void>;
@@ -52,6 +54,7 @@ export function openVintedSyncDirectOrChrome(options: DirectFirstOptions): Cloud
   let session: VintedDirectReadSession | undefined;
   let source: VintedDirectReader | undefined;
   let chrome: CloudBrowserHandle | undefined;
+  let chromeSlot: Promise<void> | undefined;
   let chromeStart: Promise<CloudBrowserHandle> | undefined;
   let closing = false;
   let closed = false;
@@ -63,8 +66,14 @@ export function openVintedSyncDirectOrChrome(options: DirectFirstOptions): Cloud
     source = undefined;
     await open?.close().catch(() => undefined);
   };
-  const withChrome = async <T>(operation: (browser: BrowserInfo) => Promise<T>): Promise<T> => {
+  const reserveChrome = async () => {
     await closeDirect();
+    if (closing) throw new Error('Browsersitzung beendet');
+    chromeSlot ??= options.waitForChrome();
+    await chromeSlot;
+  };
+  const withChrome = async <T>(operation: (browser: BrowserInfo) => Promise<T>): Promise<T> => {
+    await reserveChrome();
     // Während des Beendens darf kein neuer Browser mehr starten.
     if (closing) throw new Error('Browsersitzung beendet');
     chromeStart ??= options.startChrome();
@@ -136,13 +145,16 @@ export function openVintedSyncDirectOrChrome(options: DirectFirstOptions): Cloud
   const browser: BrowserInfo = {
     version: () => 'direct',
     importAccount: async (...parameters) => {
-      if (!options.policy.mayReadDirectly(options.profileId))
+      if (!options.policy.mayReadDirectly(options.profileId)) {
+        // Die Wartezeit auf den Platz gehört nicht zur gemessenen Abrufdauer.
+        await reserveChrome();
         return measured(() =>
           withChrome(async (started) => {
             if (!started.importAccount) throw new Error('Vinted-Import fehlt');
             return started.importAccount(...parameters);
           }),
         );
+      }
       const startedAt = now();
       let current: VintedDirectReader | undefined;
       const finish = (result: string) =>
@@ -172,6 +184,7 @@ export function openVintedSyncDirectOrChrome(options: DirectFirstOptions): Cloud
       }
       // Auch ein unerwarteter Fehler wird mit Chrome geprüft, bevor er das Konto betrifft.
       await parameters[0]();
+      await reserveChrome();
       return measured(() =>
         withChrome(async (started) => {
           if (!started.importAccount) throw new Error('Vinted-Import fehlt');

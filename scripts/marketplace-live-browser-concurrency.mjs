@@ -149,7 +149,16 @@ try {
       ('${secondConnectionId}', '${workspaceId}', 'Browser-Testkonto B');
     insert into public.marketplace_browser_profiles (workspace_id, connection_id, provider_profile_id) values
       ('${workspaceId}', '${connectionId}', '${profileId}'),
-      ('${workspaceId}', '${secondConnectionId}', '${profileId}-b');`);
+      ('${workspaceId}', '${secondConnectionId}', '${profileId}-b');
+    -- Eigene IP je Konto: Konten derselben IP liefen unabhängig von der Poolgröße nie gleichzeitig.
+    with ips as (
+      insert into public.marketplace_cloud_ips(network_id,exit_ip_fingerprint,order_reference,country_code,expires_at,enabled,verified_at)
+        select 'test-'||id,md5(id::text)||md5(id::text),'${workspaceId}','DE',now()+interval '1 day',true,now()
+        from public.marketplace_connections where workspace_id='${workspaceId}' returning id,network_id
+    )
+    insert into public.marketplace_cloud_setups(workspace_id,connection_id,requested_by,request_id,is_new_connection,state,cloud_ip_id,provider_profile_id)
+      select connection.workspace_id,connection.id,'${userId}',gen_random_uuid(),true,'completed',ips.id,'chromium_'||gen_random_uuid()
+      from ips join public.marketplace_connections connection on ips.network_id='test-'||connection.id;`);
 
   const reserve = (connection) =>
     `select public.marketplace_browser_session_reserve('${workspaceId}','${connection}');`;
@@ -228,7 +237,9 @@ try {
     query(`update public.marketplace_browser_sessions set state = 'closed', provider_stopped_at = clock_timestamp()
       where connection_id in ('${connectionId}', '${secondConnectionId}') and state in ('active', 'stopping');
       delete from public.marketplace_account_actions where workspace_id='${workspaceId}';
+      update public.marketplace_cloud_setups set state='cancelled' where workspace_id='${workspaceId}';
       delete from public.marketplace_connections where id in ('${connectionId}', '${secondConnectionId}');
+      delete from public.marketplace_cloud_ips where order_reference='${workspaceId}';
       delete from public.workspaces where id = '${workspaceId}';
       delete from auth.users where id = '${userId}';`);
     if (runtime) {

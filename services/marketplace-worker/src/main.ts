@@ -63,6 +63,9 @@ import { SupabaseMarketplaceFavoriteMessageStore } from './supabase-marketplace-
 import { MarketplaceListingRunner } from './marketplace-listing-runner.ts';
 import { SupabaseMarketplaceListingStore } from './supabase-marketplace-listing-store.ts';
 
+/** Höchstwert von max_direct_reads in der Datenbank; dort steht auch die geltende Grenze. */
+const maxDirectReads = 8;
+
 async function main(): Promise<void> {
   const config = marketplaceBrowserServerConfig(process.env);
   // Das Containerprotokoll endet mit jedem Update; die Tageskopie im Datenordner bleibt.
@@ -249,7 +252,8 @@ async function main(): Promise<void> {
     ? new MarketplaceSyncDispatcher<MarketplaceBrowserWorkClaim>({
         store: dispatchStore,
         isPaused: async () => !((await vintedSwitch?.isEnabled()) ?? true),
-        parallelism: () => browserCapacity,
+        // Direkte Leseaufträge laufen neben Chrome. Wie viele es sind, entscheidet die Datenbank.
+        parallelism: () => (browserCapacity ? browserCapacity + maxDirectReads : 0),
         beforeHeartbeat: reportCapacity,
         work: accountActions
           ? createMarketplaceBrowserWorkDispatch({

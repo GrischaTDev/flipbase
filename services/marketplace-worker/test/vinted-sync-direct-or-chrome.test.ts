@@ -47,8 +47,15 @@ interface Setup {
   accessExpiresAt?: number | null;
   policy?: VintedDirectBlockPause;
   startChrome?: () => Promise<CloudBrowserHandle>;
+  waitForChrome?: () => Promise<void>;
 }
-function setup({ answer = vinted, accessExpiresAt, policy, startChrome }: Setup = {}) {
+function setup({
+  answer = vinted,
+  accessExpiresAt,
+  policy,
+  startChrome,
+  waitForChrome,
+}: Setup = {}) {
   const events: string[] = [];
   const paths: string[] = [];
   const attempts: VintedReadAttempt[] = [];
@@ -81,6 +88,7 @@ function setup({ answer = vinted, accessExpiresAt, policy, startChrome }: Setup 
         },
       };
     },
+    waitForChrome: waitForChrome ?? (async () => undefined),
     startChrome:
       startChrome ??
       (async () => {
@@ -251,4 +259,38 @@ test('a closed session never starts Chrome afterwards', async () => {
   blocked();
   await assert.rejects(running, /Browsersitzung beendet/);
   assert.equal(context.events.includes('chrome:start'), false);
+});
+
+test('Chrome starts only once its slot is granted, after the direct read has ended', async () => {
+  let grant!: () => void;
+  const slot = new Promise<void>((resolve) => {
+    grant = resolve;
+  });
+  let requests = 0;
+  const { handle, sync, events, chromeSnapshot } = setup({
+    answer: () => response({}, { status: 401 }),
+    waitForChrome: () => {
+      requests += 1;
+      return slot;
+    },
+  });
+  const running = sync();
+  while (!requests) await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(events, ['direct:open', 'direct:close']);
+  grant();
+  assert.equal(await running, chromeSnapshot);
+  await handle.run((browser) => browser.readFavoriteEvents!('123', async () => undefined));
+  assert.equal(requests, 1);
+});
+
+test('without a Chrome slot the profile is released and Chrome never starts', async () => {
+  const { handle, sync, events } = setup({
+    accessExpiresAt: null,
+    waitForChrome: async () => {
+      throw new Error('kein Platz');
+    },
+  });
+  await assert.rejects(sync(), /kein Platz/);
+  await handle.close();
+  assert.deepEqual(events, ['direct:open', 'direct:close', 'release']);
 });

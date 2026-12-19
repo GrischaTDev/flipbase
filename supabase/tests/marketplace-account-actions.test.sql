@@ -26,6 +26,13 @@ insert into public.marketplace_account_entries(id,workspace_id,connection_id,kin
  ('57000000-0000-4000-8000-000000000033','57000000-0000-4000-8000-000000000012','57000000-0000-4000-8000-000000000023','profile','5703','{}'),
  ('57000000-0000-4000-8000-000000000034','57000000-0000-4000-8000-000000000011','57000000-0000-4000-8000-000000000021','publication','57011','{"title":"Artikel A"}'),
  ('57000000-0000-4000-8000-000000000035','57000000-0000-4000-8000-000000000011','57000000-0000-4000-8000-000000000021','publication','57012','{"title":"Artikel B"}');
+-- Getrennte IPs: Konten derselben IP liefen nie gleichzeitig.
+insert into public.marketplace_cloud_ips(network_id,exit_ip_fingerprint,order_reference,country_code,expires_at,enabled,verified_at)
+  select 'action-'||n,md5('action'||n)||md5('action'||n),'action-'||n,'DE',now()+interval '60 days',true,now() from generate_series(1,3) n;
+insert into public.marketplace_cloud_setups(workspace_id,connection_id,requested_by,request_id,is_new_connection,state,cloud_ip_id,provider_profile_id)
+  select workspace_id,id,'57000000-0000-4000-8000-000000000001',gen_random_uuid(),true,'completed',
+    (select ip.id from public.marketplace_cloud_ips ip where ip.network_id='action-'||right(connection.id::text,1)),'chromium_'||gen_random_uuid()
+  from public.marketplace_connections connection where id::text like '57000000-%';
 create temporary table action_context(name text primary key,body jsonb);
 grant all on action_context to authenticated,service_role;
 create function pg_temp.enqueue(p_request uuid default gen_random_uuid(),p_kind text default 'price_save',p_payload jsonb default '{"entryId":"57000000-0000-4000-8000-000000000034","expectedPriceCents":1000,"priceCents":1200}',p_connection uuid default '57000000-0000-4000-8000-000000000021')
@@ -278,6 +285,7 @@ select throws_ok($$delete from public.marketplace_connections where id='57000000
 set local role authenticated;
 select public.marketplace_account_action_cancel('57000000-0000-4000-8000-000000000011','57000000-0000-4000-8000-000000000022',(select (body->>'id')::uuid from action_context where name='delete_waiting'));
 reset role;
+update public.marketplace_cloud_setups set state='cancelled' where connection_id='57000000-0000-4000-8000-000000000022';
 select lives_ok($$delete from public.marketplace_connections where id='57000000-0000-4000-8000-000000000022'$$,'Abgeschlossene und abgebrochene Belege verhindern keine ausdrückliche Kontolöschung');
 select is((select count(*)::integer from public.marketplace_account_actions where connection_id='57000000-0000-4000-8000-000000000022'),0,'Explizite Kontolöschung entfernt nur Belege dieses entfernten Kontos');
 select is((select count(*)::integer from public.marketplace_browser_sessions where connection_id='57000000-0000-4000-8000-000000000022'),0,'Geschlossene Sitzungen und zugehörige Belege werden ohne Fremdschlüsselrest entfernt');
