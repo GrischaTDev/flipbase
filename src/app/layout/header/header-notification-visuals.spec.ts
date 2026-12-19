@@ -1,12 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { formatNotificationTime, resolveNotificationVisual } from './header-notification-visuals';
+import type { AppNotification } from '../../core/models/webhook.models';
+import {
+  messageNotificationToInbox,
+  type VintedNotificationKind,
+} from '../../features/marketplaces/models/marketplace-message-notifications';
+import { notificationCategory } from './header-notification-category';
+import {
+  formatNotificationTime,
+  groupNotificationsByDay,
+  resolveNotificationVisual,
+} from './header-notification-visuals';
 
 describe('header-notification-visuals', () => {
   describe('resolveNotificationVisual', () => {
     it('erkennt Vinted anhand von Marktplatz-Favoriten-IDs', () => {
       const visual = resolveNotificationVisual({
         id: 'marketplace:123',
-        type: 'alert',
         title: 'Artikel wurde favorisiert · Maike Vintage',
         message: 'Burberrys Schal',
         link: '/marketplaces/vinted/listings',
@@ -18,7 +27,6 @@ describe('header-notification-visuals', () => {
     it('erkennt Vinted anhand von Marktplatz-Feedback-IDs', () => {
       const visual = resolveNotificationVisual({
         id: 'marketplace-feedback:456',
-        type: 'alert',
         title: 'Neue Bewertung · Maike Vintage',
         message: 'Neue Vinted-Bewertung · 5 von 5 Sternen.',
       });
@@ -29,7 +37,6 @@ describe('header-notification-visuals', () => {
     it('erkennt Vinted anhand von Marktplatz-Nachrichten-IDs', () => {
       const visual = resolveNotificationVisual({
         id: 'marketplace-message:789',
-        type: 'alert',
         title: 'Neuer Preisvorschlag · Maike Vintage',
         message: 'Neuer Preisvorschlag von ebruj.',
       });
@@ -40,7 +47,6 @@ describe('header-notification-visuals', () => {
     it('erkennt Vinted bei Verkäufen auf Vinted', () => {
       const visual = resolveNotificationVisual({
         id: 'general-1',
-        type: 'sale',
         title: 'Neuer Verkauf: Vintage Jacke',
         message: 'Verkauft für 45,00 € auf Vinted. Reingewinn: +25,00 €.',
         link: '/sales',
@@ -52,7 +58,6 @@ describe('header-notification-visuals', () => {
     it('erkennt eBay bei Verkäufen oder Links auf eBay', () => {
       const visual = resolveNotificationVisual({
         id: 'general-2',
-        type: 'sale',
         title: 'Neuer Verkauf: Polo Shirt',
         message: 'Verkauft für 35,00 € auf eBay. Reingewinn: +18,50 €.',
         link: '/sales',
@@ -64,7 +69,6 @@ describe('header-notification-visuals', () => {
     it('erkennt Kleinanzeigen bei Verkäufen oder Links auf Kleinanzeigen', () => {
       const visual = resolveNotificationVisual({
         id: 'general-3',
-        type: 'sale',
         title: 'Neuer Verkauf: Sneaker',
         message: 'Verkauft für 60,00 € auf Kleinanzeigen. Reingewinn: +30,00 €.',
         link: '/sales',
@@ -73,87 +77,78 @@ describe('header-notification-visuals', () => {
       expect(visual.logo).toBe('/images/platforms/kleinanzeigen.svg');
     });
 
-    it('liefert package-Icon für Einkäufe', () => {
-      const visual = resolveNotificationVisual({
-        id: 'purchase-1',
-        type: 'purchase',
-        title: 'Neuer Einkauf #B 2026 19',
-        message: 'Einkaufskosten: 120,00 €.',
-        link: '/purchases/123',
-      });
-      expect(visual.platform).toBeNull();
-      expect(visual.logo).toBeNull();
-      expect(visual.fallbackIcon).toBe('package');
-    });
-
-    it('liefert sale-Icon für Verkäufe ohne spezifische Plattform', () => {
-      const visual = resolveNotificationVisual({
-        id: 'sale-1',
-        type: 'sale',
-        title: 'Neuer Verkauf: Buch',
-        message: 'Verkauft für 15,00 € im Direktverkauf.',
-        link: '/sales',
-      });
-      expect(visual.platform).toBeNull();
-      expect(visual.logo).toBeNull();
-      expect(visual.fallbackIcon).toBe('sale');
-    });
-
-    it('liefert sparkles-Icon für Systemankündigungen', () => {
-      const visual = resolveNotificationVisual({
-        id: 'system-1',
-        type: 'system',
-        title: 'Systemwartung abgeschlossen',
-        message: 'Alle Dienste laufen wieder normal.',
-      });
-      expect(visual.platform).toBeNull();
-      expect(visual.logo).toBeNull();
-      expect(visual.fallbackIcon).toBe('sparkles');
-    });
-
-    it('liefert bell-Icon als allgemeinen Fallback', () => {
+    it('zeigt ohne Marktplatz kein Logo', () => {
       const visual = resolveNotificationVisual({
         id: 'alert-1',
-        type: 'alert',
         title: 'Marge unter Schwellenwert',
         message: 'Die Marge liegt unter 20%.',
       });
-      expect(visual.platform).toBeNull();
-      expect(visual.logo).toBeNull();
-      expect(visual.fallbackIcon).toBe('bell');
+      expect(visual).toEqual({ platform: null, name: '', logo: null });
     });
   });
 
-  describe('formatNotificationTime', () => {
-    it('formatiert heutige Uhrzeit zweistellig (HH:mm)', () => {
-      const now = new Date('2026-10-09T14:30:00Z');
-      const todayTimestamp = new Date(now);
-      todayTimestamp.setHours(8, 37, 0, 0);
+  it('formatiert die Uhrzeit zweistellig und ungültige Zeitstempel leer', () => {
+    expect(formatNotificationTime(new Date(2026, 9, 9, 8, 7).toISOString())).toBe('08:07');
+    expect(formatNotificationTime('invalid-date')).toBe('');
+  });
 
-      const formatted = formatNotificationTime(todayTimestamp.toISOString(), now);
-      expect(formatted).toBe('08:37');
+  it('gruppiert nach Heute, Gestern und Datum, auch über den Jahreswechsel', () => {
+    const now = new Date(2027, 0, 1, 12);
+    const entry = (id: string, date: Date): AppNotification => ({
+      id,
+      type: 'sale',
+      title: id,
+      message: '',
+      timestamp: date.toISOString(),
+      read: true,
     });
+    const days = groupNotificationsByDay(
+      [
+        entry('a', new Date(2027, 0, 1, 11)),
+        entry('b', new Date(2027, 0, 1, 0, 1)),
+        entry('c', new Date(2026, 11, 31, 23, 59)),
+        entry('d', new Date(2026, 11, 30, 9)),
+      ],
+      now,
+    );
+    expect(days.map((day) => [day.label, day.entries.map((row) => row.id)])).toEqual([
+      ['Heute', ['a', 'b']],
+      ['Gestern', ['c']],
+      ['30. Dezember 2026', ['d']],
+    ]);
+  });
+});
 
-    it('formatiert gestrigen Tag als "Gestern"', () => {
-      const now = new Date('2026-10-09T14:30:00Z');
-      const yesterday = new Date(now);
-      yesterday.setDate(now.getDate() - 1);
-      yesterday.setHours(22, 46, 0, 0);
+describe('notificationCategory', () => {
+  it.each([
+    ['community:1', 'system', 'system'],
+    ['ebay-sale:1', 'alert', 'sales'],
+    ['marketplace-message:1', 'alert', 'messages'],
+    ['marketplace-feedback:1', 'alert', 'feedback'],
+    ['marketplace:native:1', 'alert', 'favorites'],
+    ['uuid', 'sale', 'sales'],
+    ['uuid', 'purchase', 'purchases'],
+    ['uuid', 'alert', 'system'],
+  ] as const)('ordnet %s (%s) der Auswahl %s zu', (id, type, expected) => {
+    expect(notificationCategory({ id, type })).toBe(expected);
+  });
 
-      const formatted = formatNotificationTime(yesterday.toISOString(), now);
-      expect(formatted).toBe('Gestern');
-    });
-
-    it('formatiert ältere Tage als DD.MM.', () => {
-      const now = new Date('2026-10-09T14:30:00Z');
-      const olderDate = new Date('2026-10-04T11:15:00Z');
-
-      const formatted = formatNotificationTime(olderDate.toISOString(), now);
-      expect(formatted).toBe('04.10.');
-    });
-
-    it('gibt leeren String bei ungültigem Zeitstempel zurück', () => {
-      expect(formatNotificationTime('invalid-date')).toBe('');
-    });
+  it('zeigt Verkaufsstände aus Vinted-Gesprächen unter Verkäufe', () => {
+    const item = {
+      id: '7',
+      connectionId: 'a',
+      accountName: 'Testkonto',
+      observedAt: '2026-12-19T08:00:00Z',
+      read: false,
+      senderName: null,
+      conversationId: 'c',
+      eventKind: 'status_message' as const,
+    };
+    const category = (notificationKind: VintedNotificationKind) =>
+      notificationCategory(messageNotificationToInbox({ ...item, notificationKind }));
+    expect(category('sale_sold')).toBe('sales');
+    expect(category('refund_completed')).toBe('sales');
+    expect(category('feedback_received')).toBe('feedback');
+    expect(category('offer_received')).toBe('messages');
   });
 });

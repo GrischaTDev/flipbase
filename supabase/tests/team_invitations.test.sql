@@ -217,10 +217,23 @@ select throws_ok(format('select public.save_team_commission(%L,%L,1500,401)',:'t
 select public.save_team_commission(:'team',:'employee',1500,100);
 select set_config('request.jwt.claim.sub',:'existing',true);
 select is((select count(*) from public.team_publications where workspace_id=:'team'),0::bigint,'Keine Einsicht in Provisionsdaten');
-select is((select count(*) from public.list_team_notifications() where workspace_id=:'team'),2::bigint,'Inserat und Verkauf in der eigenen Glocke');
+select is((select count(*) from public.list_team_notifications() where workspace_id=:'team'),1::bigint,'Nur der Verkauf erscheint in der eigenen Glocke, das bestätigte Inserat nicht');
+-- Frühere Meldungen zu bestätigten und geprüften Inseraten bleiben ausgeblendet, Fehler erscheinen weiter.
+savepoint listing_notifications;
+reset role;
+insert into public.team_notifications(member_id,marketplace,category,event_key,title)
+  select :'employee','vinted','listings','marketplace_listing_jobs:'||state||':'||state,'Altbestand'
+  from unnest(array['confirmed','outcome_unknown']) state;
+update public.marketplace_listing_jobs set state='outcome_unknown',verified_at=null where workspace_id=:'team';
+update public.marketplace_listing_jobs set state='failed' where workspace_id=:'team';
+set local role authenticated;
+select array_agg(title order by title) as listing_titles from public.list_team_notifications()
+  where workspace_id=:'team' and category='listings' \gset
+rollback to listing_notifications;
+select is(:'listing_titles'::text[],array['Inserat fehlgeschlagen'],'Von den Inseraten meldet die Glocke nur Fehler');
 update public.team_notifications set read=true where member_id=:'employee';
 select set_config('request.jwt.claim.sub',:'owner',true);
-select is((select count(*) from public.list_team_notifications() where workspace_id=:'team' and not read),2::bigint,'Gelesen gilt nur für die eigene Glocke');
+select is((select count(*) from public.list_team_notifications() where workspace_id=:'team' and not read),1::bigint,'Gelesen gilt nur für die eigene Glocke');
 select public.save_team_role(:'team',:sell_role,'eBay-Verkauf',array['ebay']);
 select set_config('request.jwt.claim.sub',:'existing',true);
 select ok(not public.team_can_sell(:'team') and public.team_has_permission(:'team','ebay'),'Geänderte Freigaben gelten sofort');

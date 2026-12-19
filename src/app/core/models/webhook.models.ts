@@ -29,7 +29,12 @@ export interface WebhookConfig {
  */
 export type AppNotificationType = 'sale' | 'purchase' | 'alert' | 'system';
 
+/** Auswahl im Glockenfenster; Verkaufs- und Versandmeldungen eines Marktplatzes gehören zu `sales`. */
+export type NotificationCategory =
+  'sales' | 'messages' | 'favorites' | 'feedback' | 'listings' | 'purchases' | 'system';
+
 export interface AppNotification {
+  category?: NotificationCategory;
   accountId?: string;
   accountName?: string;
   teamEventId?: number;

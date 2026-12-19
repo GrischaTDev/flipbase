@@ -68,10 +68,11 @@ declare market text:='vinted'; area text; label text; event text:=tg_table_name|
 begin
   case tg_table_name
     when 'marketplace_listing_jobs','kleinanzeigen_publication_jobs' then
-      if new.state not in ('confirmed','failed','outcome_unknown') or (tg_op='UPDATE' and old.state=new.state) then return new; end if;
+      -- Bestätigte und noch geprüfte Inserate stehen in den laufenden Aktionen und brauchen keine Meldung.
+      if new.state<>'failed' or (tg_op='UPDATE' and old.state=new.state) then return new; end if;
       if tg_table_name='kleinanzeigen_publication_jobs' then market:='kleinanzeigen'; end if;
       area:='listings';
-      label:=case new.state when 'confirmed' then 'Inserat bestätigt' when 'failed' then 'Inserat fehlgeschlagen' else 'Inserat prüfen' end;
+      label:='Inserat fehlgeschlagen';
       event:=event||':'||new.state;
     when 'vinted_sale_draft_sources' then
       if tg_op='UPDATE' and old.sale_state=new.sale_state then return new; end if;
@@ -110,7 +111,10 @@ returns table(id bigint,workspace_id uuid,marketplace text,category text,title t
 language sql stable security invoker set search_path = '' as $$
   select n.id,m.workspace_id,n.marketplace,n.category,n.title,n.created_at,n.read
     from public.workspace_members m cross join lateral (
-      select * from public.team_notifications where member_id=m.id order by created_at desc,id desc limit 50
+      select * from public.team_notifications where member_id=m.id
+        -- Frühere Meldungen zu bestätigten und geprüften Inseraten bleiben gespeichert, aber ausgeblendet.
+        and not (category='listings' and event_key ~ ':(confirmed|outcome_unknown)$')
+        order by created_at desc,id desc limit 50
     ) n where m.user_id=(select auth.uid()) order by n.created_at desc,n.id desc;
 $$;
 revoke all on function public.list_team_notifications() from public,anon;

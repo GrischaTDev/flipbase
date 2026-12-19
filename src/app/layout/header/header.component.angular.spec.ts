@@ -2,11 +2,13 @@ import { CommunityApiService } from '../../features/community/community-api.serv
 import { EbaySaleActivityStore } from '../../features/sales/services/ebay-sale-activity.store';
 import '@angular/compiler';
 import { AccountCreditUsageService } from '../../features/subscriptions/account-credit-usage.service';
-import { signal, ɵresolveComponentResources } from '@angular/core';
+import { signal, type WritableSignal, ɵresolveComponentResources } from '@angular/core';
 import { ActionStatusIndicatorComponent } from '../../features/marketplaces/components/action-status-indicator/action-status-indicator.component';
 import { ActionStatusThumbnailComponent } from '../../features/marketplaces/components/action-status-thumbnail/action-status-thumbnail.component';
 import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
 import { SegmentedTabsComponent } from '../../shared/components/segmented-tabs/segmented-tabs.component';
+import { CustomSelectComponent } from '../../shared/components/custom-select/custom-select.component';
+import { FormFieldComponent } from '../../shared/components/form-field/form-field.component';
 import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
 import { prepareMarketplaceRendering } from '../../../../e2e/support/marketplace-rendering';
 import { TestBed } from '@angular/core/testing';
@@ -129,6 +131,21 @@ describe('HeaderComponent', () => {
     withTeam = false,
   ) {
     unreadDirectCount.set(0);
+    const restoreOthers = restoreBindings;
+    const restoreSelect = await prepareMarketplaceRendering([
+      {
+        type: CustomSelectComponent,
+        path: 'src/app/shared/components/custom-select/custom-select.component.ts',
+      },
+      {
+        type: FormFieldComponent,
+        path: 'src/app/shared/components/form-field/form-field.component.ts',
+      },
+    ]);
+    restoreBindings = () => {
+      restoreSelect();
+      restoreOthers?.();
+    };
     await TestBed.configureTestingModule({
       imports: [HeaderComponent],
       providers: [
@@ -335,6 +352,64 @@ describe('HeaderComponent', () => {
       'workspace-2',
       '/marketplaces/vinted/listings',
     );
+  });
+
+  it('hält Meldungen und Einladungen sichtbar, während die Zugänge neu bestätigt werden', async () => {
+    const fixture = await renderHeader([], 0, [generalNotification], [], 0, [], 0, true);
+    const header = fixture.componentInstance;
+    const workspace = TestBed.inject(WorkspaceService);
+    const listTeam = vi.mocked(workspace.listTeamNotifications);
+    const listInvites = vi.mocked(workspace.listInvitations);
+    const invite = { id: 5, account_name: 'Anna', inviter_name: 'Anna', role: 'Verkauf' };
+    listInvites.mockResolvedValue([invite] as never);
+    header.teamInvites.reload();
+    await fixture.whenStable();
+    const ids = () => header.notifications().map((entry) => entry.id);
+    const before = ids();
+    expect(before).toContain('team:73');
+    expect(header.pendingInvites()).toHaveLength(1);
+
+    const [known] = await listTeam.mock.results[0].value;
+    let finishTeam: (rows: never) => void = () => undefined;
+    let finishInvites: (rows: never) => void = () => undefined;
+    listTeam.mockImplementationOnce(() => new Promise((done) => (finishTeam = done)));
+    listInvites.mockImplementationOnce(() => new Promise((done) => (finishInvites = done)));
+    const calls = listTeam.mock.calls.length;
+    // Die regelmäßige Zugangsprüfung liefert gleiche Rechte in einer neuen Liste.
+    const accounts = workspace.accounts as unknown as WritableSignal<object[]>;
+    accounts.update((rows) => rows.map((row) => ({ ...row })));
+    fixture.detectChanges();
+    expect(listTeam).toHaveBeenCalledTimes(calls + 1);
+    expect(ids()).toEqual(before);
+    expect(header.pendingInvites()).toHaveLength(1);
+
+    finishTeam([{ ...known, id: 74, created_at: '2026-12-11T10:00:00Z' }, known] as never);
+    finishInvites([] as never);
+    await fixture.whenStable();
+    expect(ids()).toContain('team:74');
+    expect(header.pendingInvites()).toHaveLength(0);
+
+    // Ein einzelner Ladefehler darf die letzten bestätigten Meldungen nicht leeren.
+    listTeam.mockRejectedValueOnce(new Error('offline'));
+    accounts.update((rows) => rows.map((row) => ({ ...row })));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(ids()).toContain('team:74');
+  });
+
+  it('schließt die Glocke beim Öffnen einer Meldung sofort', async () => {
+    const fixture = await renderHeader([], 0, [generalNotification], [], 0, [], 0, true);
+    const header = fixture.componentInstance;
+    header.isNotificationDropdownOpen.set(true);
+    let finish: () => void = () => undefined;
+    vi.mocked(TestBed.inject(WorkspaceService).markTeamNotifications).mockImplementationOnce(
+      () => new Promise((done) => (finish = done)),
+    );
+    const entry = header.notifications().find((row) => row.id === 'team:73')!;
+    const opening = header.oeffneBenachrichtigung(entry);
+    expect(header.isNotificationDropdownOpen()).toBe(false);
+    finish();
+    await opening;
   });
 
   it('färbt nur den Verbrauch an den beiden Kontingentgrenzen ein', async () => {
@@ -647,7 +722,50 @@ describe('HeaderComponent', () => {
     expect(element.querySelector('[data-notification-bell]')?.textContent).toContain('54');
   });
 
-  it('zeigt das Artikelbild statt des Vinted-Logos in einer Favoritenmeldung', async () => {
+  it('filtert nach Art und Ungelesen, bevor die Liste auf 50 Einträge begrenzt wird', async () => {
+    const favorites = Array.from({ length: 60 }, (_, index) => ({
+      ...favoriteNotification,
+      id: `marketplace:${index}`,
+      timestamp: new Date(Date.UTC(2026, 9, 2, 11, index)).toISOString(),
+    }));
+    const sale = { ...generalNotification, type: 'sale' as const };
+    const fixture = await renderHeader(favorites, 60, [
+      { ...sale, id: 'sale-new', title: 'Neuer Verkauf', timestamp: '2026-10-01T09:00:00Z' },
+      {
+        ...sale,
+        id: 'sale-read',
+        title: 'Alter Verkauf',
+        read: true,
+        timestamp: '2026-09-30T09:00:00Z',
+      },
+    ]);
+    const header = fixture.componentInstance;
+    const ids = () => header.notifications().map((entry) => entry.id);
+    expect(ids()).toHaveLength(50);
+    expect(ids()).not.toContain('sale-new');
+    const counts = Object.fromEntries(
+      header.notificationCategories().map(({ value, count }) => [value, count]),
+    );
+    expect(counts).toMatchObject({ all: 61, favorites: 60, sales: 1, feedback: 0 });
+
+    header.notificationCategory.set('sales');
+    expect(ids()).toEqual(['sale-new', 'sale-read']);
+    expect(header.notificationDays()).toHaveLength(2);
+    header.unreadNotificationsOnly.set(true);
+    expect(ids()).toEqual(['sale-new']);
+
+    header.notificationCategory.set('feedback');
+    header.isNotificationDropdownOpen.set(true);
+    fixture.detectChanges();
+    const menu = (fixture.nativeElement as HTMLElement).querySelector('#header-notification-menu')!;
+    expect(menu.textContent).toContain('Keine Meldungen für diese Auswahl.');
+    // Die Einstellungen stehen als Letztes unter der Liste.
+    expect(menu.lastElementChild?.querySelector('a')?.getAttribute('href')).toBe(
+      '/settings/notifications',
+    );
+  });
+
+  it('zeigt das Artikelbild mit kleinem Vinted-Logo in einer Favoritenmeldung', async () => {
     restoreBindings = await prepareMarketplaceRendering([
       {
         type: ProductThumbnailComponent,
@@ -665,7 +783,7 @@ describe('HeaderComponent', () => {
       '#header-notification-menu a[href="/marketplaces/vinted/listings"]',
     );
     expect(row?.querySelector('img')?.getAttribute('src')).toBe(url);
-    expect(row?.querySelector('img[alt="Vinted"]')).toBeNull();
+    expect(row?.querySelector('img[alt="Vinted"]')).not.toBeNull();
   });
   it('öffnet eine genaue Favoritenmeldung ohne Chat im Flipbase-Entwurf statt auf vinted.de', async () => {
     const link =

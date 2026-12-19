@@ -2,23 +2,21 @@ import type { AppNotification } from '../../core/models/webhook.models';
 
 export type NotificationPlatform = 'vinted' | 'ebay' | 'kleinanzeigen';
 
-export type NotificationFallbackIcon = 'package' | 'sale' | 'sparkles' | 'bell';
-
 export interface NotificationVisual {
   readonly platform: NotificationPlatform | null;
+  readonly name: string;
   readonly logo: string | null;
-  readonly fallbackIcon: NotificationFallbackIcon;
 }
 
-/**
- * Ermittelt das visuelle Erscheinungsbild (Plattform-Logo oder Icon) einer Benachrichtigung.
- *
- * Marktplatz-Meldungen (Vinted, eBay, Kleinanzeigen) erhalten ihr jeweiliges
- * Marken-Logo. Sonstige Meldungen (Einkauf, generischer Verkauf, System)
- * erhalten passende Typ-Icons.
- */
+/** Eine Tagesgruppe im Glockenfenster. */
+export interface NotificationDay {
+  readonly label: string;
+  readonly entries: readonly AppNotification[];
+}
+
+/** Ermittelt den Marktplatz einer Benachrichtigung für das kleine Logo am Symbol. */
 export function resolveNotificationVisual(
-  notification: Pick<AppNotification, 'id' | 'type' | 'title' | 'message' | 'link'>,
+  notification: Pick<AppNotification, 'id' | 'title' | 'message' | 'link'>,
 ): NotificationVisual {
   // 1. Vinted-Erkennung: Marktplatz-IDs, Links oder Texte
   if (
@@ -31,8 +29,8 @@ export function resolveNotificationVisual(
   ) {
     return {
       platform: 'vinted',
+      name: 'Vinted',
       logo: '/images/platforms/vinted.svg',
-      fallbackIcon: 'bell',
     };
   }
 
@@ -46,8 +44,8 @@ export function resolveNotificationVisual(
   ) {
     return {
       platform: 'ebay',
+      name: 'eBay',
       logo: '/images/platforms/ebay.svg',
-      fallbackIcon: 'bell',
     };
   }
 
@@ -59,58 +57,46 @@ export function resolveNotificationVisual(
   ) {
     return {
       platform: 'kleinanzeigen',
+      name: 'Kleinanzeigen',
       logo: '/images/platforms/kleinanzeigen.svg',
-      fallbackIcon: 'bell',
     };
   }
 
-  // 4. Nicht-Marktplatz-Typen
-  if (notification.type === 'purchase') {
-    return { platform: null, logo: null, fallbackIcon: 'package' };
-  }
-  if (notification.type === 'sale') {
-    return { platform: null, logo: null, fallbackIcon: 'sale' };
-  }
-  if (notification.type === 'system') {
-    return { platform: null, logo: null, fallbackIcon: 'sparkles' };
-  }
-
-  return { platform: null, logo: null, fallbackIcon: 'bell' };
+  return { platform: null, name: '', logo: null };
 }
 
-/**
- * Formatiert den Zeitstempel einer Benachrichtigung lesbar und kompakt:
- * - Heute: 'HH:mm' (z. B. '08:37')
- * - Gestern: 'Gestern'
- * - Älter: 'DD.MM.' (z. B. '04.10.')
- */
-export function formatNotificationTime(timestamp: string, now = new Date()): string {
+/** Uhrzeit der Meldung (HH:mm); den Tag nennt die Gruppenüberschrift. */
+export function formatNotificationTime(timestamp: string): string {
   const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return '';
+  return Number.isNaN(date.getTime())
+    ? ''
+    : date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+}
 
-  const isToday =
-    date.getDate() === now.getDate() &&
-    date.getMonth() === now.getMonth() &&
-    date.getFullYear() === now.getFullYear();
-
-  if (isToday) {
-    const hours = String(date.getHours()).padStart(2, '0');
-    const minutes = String(date.getMinutes()).padStart(2, '0');
-    return `${hours}:${minutes}`;
-  }
-
+/** Überschrift der Tagesgruppe: Heute, Gestern oder das Datum, mit Jahr nur außerhalb des laufenden Jahres. */
+export function notificationDayLabel(timestamp: string, now = new Date()): string {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return 'Ohne Datum';
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
-  const isYesterday =
-    date.getDate() === yesterday.getDate() &&
-    date.getMonth() === yesterday.getMonth() &&
-    date.getFullYear() === yesterday.getFullYear();
+  if (date.toDateString() === now.toDateString()) return 'Heute';
+  if (date.toDateString() === yesterday.toDateString()) return 'Gestern';
+  return date.toLocaleDateString('de-DE', {
+    day: 'numeric',
+    month: 'long',
+    ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
+  });
+}
 
-  if (isYesterday) {
-    return 'Gestern';
+/** Fasst bereits absteigend sortierte Meldungen nach Tagen zusammen. */
+export function groupNotificationsByDay(
+  entries: readonly AppNotification[],
+  now = new Date(),
+): readonly NotificationDay[] {
+  const days = new Map<string, AppNotification[]>();
+  for (const entry of entries) {
+    const label = notificationDayLabel(entry.timestamp, now);
+    days.set(label, [...(days.get(label) ?? []), entry]);
   }
-
-  const day = String(date.getDate()).padStart(2, '0');
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  return `${day}.${month}.`;
+  return [...days].map(([label, rows]) => ({ label, entries: rows }));
 }

@@ -19,6 +19,7 @@ const notification: AppNotification = {
 function erstelleKomponente() {
   const toast = new ToastService();
   const webhookService = {
+    notifications: signal<AppNotification[]>([]),
     markAsRead: vi.fn(async () => ({
       data: { ...notification, read: true },
       error: null,
@@ -39,6 +40,8 @@ function erstelleKomponente() {
     clearNotifications: vi.fn(async () => undefined),
   };
   const messageNotifications = {
+    notifications: signal<AppNotification[]>([]),
+    updateSelected: vi.fn(async (_ids: readonly string[], _clear: boolean) => undefined),
     markAsRead: vi.fn(async (_id: string) => undefined),
     markAllAsRead: vi.fn(async () => undefined),
     clearNotifications: vi.fn(async () => undefined),
@@ -57,6 +60,8 @@ function erstelleKomponente() {
     accountOnly: signal(false),
     teamMessages: signal([]),
     notificationAccount: signal('all'),
+    notificationCategory: signal('all'),
+    hasNotificationSelection: () => component.notificationCategory() !== 'all',
     personalOnly: () => component.accountOnly(),
     ownAccount: signal('own'),
     workspace: { currentWorkspace: () => ({ id: 'own' }) },
@@ -93,6 +98,41 @@ describe('HeaderComponent – Inbox-Aktionen', () => {
     expect(communityNotifications.clearNotifications).toHaveBeenCalledOnce();
     expect(webhookService.clearNotifications).not.toHaveBeenCalled();
     expect(messageNotifications.clearNotifications).not.toHaveBeenCalled();
+  });
+
+  it('beschränkt Gelesen und Leeren bei einer Auswahl auf die gewählte Art', async () => {
+    const all = erstelleKomponente();
+    const { component, webhookService, messageNotifications } = all;
+    component.notificationCategory.set('sales');
+    webhookService.notifications.set([
+      { ...notification, id: 'sale-1', type: 'sale' },
+      { ...notification, id: 'sale-read', type: 'sale', read: true },
+      { ...notification, id: 'purchase-1', type: 'purchase' },
+    ]);
+    messageNotifications.notifications.set([
+      { ...notification, id: 'marketplace-message:1', category: 'sales' },
+      { ...notification, id: 'marketplace-message:2', category: 'messages' },
+    ]);
+    await component.onMarkAllNotificationsRead();
+    expect(webhookService.markAllAsRead).toHaveBeenCalledWith(['sale-1']);
+    expect(messageNotifications.updateSelected).toHaveBeenCalledWith(
+      ['marketplace-message:1'],
+      false,
+    );
+    expect(all.ebayNotifications.markAllAsRead).toHaveBeenCalledOnce();
+    // Der Rest der Liste bleibt offen und kann weiter bearbeitet werden.
+    expect(component.isNotificationDropdownOpen()).toBe(true);
+
+    await component.onClearNotifications();
+    expect(webhookService.clearNotifications).toHaveBeenCalledWith(['sale-1', 'sale-read']);
+    expect(messageNotifications.updateSelected).toHaveBeenCalledWith(
+      ['marketplace-message:1'],
+      true,
+    );
+    expect(messageNotifications.clearNotifications).not.toHaveBeenCalled();
+    expect(all.favoriteNotifications.clearNotifications).not.toHaveBeenCalled();
+    expect(all.feedbackNotifications.clearNotifications).not.toHaveBeenCalled();
+    expect(all.communityNotifications.clearNotifications).not.toHaveBeenCalled();
   });
 
   it('trennt persönlichen Support von Workspace-Meldungen', async () => {

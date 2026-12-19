@@ -385,9 +385,14 @@ export class WebhookService {
     return { data: updatedNotification, error: null, reportedBySyncStatus: false };
   }
 
-  async markAllAsRead(): Promise<WebhookMutationResult<readonly AppNotification[]>> {
+  /** Ohne `ids` gilt die Aktion für alle Meldungen, sonst nur für die genannten. */
+  async markAllAsRead(
+    ids?: readonly string[],
+  ): Promise<WebhookMutationResult<readonly AppNotification[]>> {
     const vorher = this.notifications();
-    const ungelesen = vorher.filter((notification) => !notification.read);
+    const ungelesen = vorher.filter(
+      (notification) => !notification.read && (!ids || ids.includes(notification.id)),
+    );
     if (ungelesen.length === 0) {
       return { data: vorher, error: null, reportedBySyncStatus: false };
     }
@@ -400,10 +405,11 @@ export class WebhookService {
     }
     if (this.istPersistenterModus()) {
       try {
-        const { error, count } = await this.supabase!.client.from('app_notifications')
+        const query = this.supabase!.client.from('app_notifications')
           .update({ read: true }, { count: 'exact' })
           .eq('workspace_id', ws!.id)
           .eq('read', false);
+        const { error, count } = await (ids ? query.in('id', ids) : query);
         if (error || count === 0) {
           return this.webhookFehler(
             'Aktualisieren der Benachrichtigungen',
@@ -414,23 +420,30 @@ export class WebhookService {
         return this.webhookFehler('Aktualisieren der Benachrichtigungen', error);
       }
     }
-    const updated = this.notifications().map((n) => ({ ...n, read: true }));
+    const updated = this.notifications().map((n) =>
+      !ids || ids.includes(n.id) ? { ...n, read: true } : n,
+    );
     this.notifications.set(updated);
     return { data: updated, error: null, reportedBySyncStatus: false };
   }
 
-  async clearNotifications(): Promise<WebhookMutationResult<readonly AppNotification[]>> {
-    const vorher = this.notifications();
-    if (vorher.length === 0) return { data: [], error: null, reportedBySyncStatus: false };
+  /** Ohne `ids` wird der ganze Verlauf geleert, sonst nur die genannten Meldungen. */
+  async clearNotifications(
+    ids?: readonly string[],
+  ): Promise<WebhookMutationResult<readonly AppNotification[]>> {
+    const vorher = this.notifications().filter((n) => !ids || ids.includes(n.id));
+    if (vorher.length === 0)
+      return { data: this.notifications(), error: null, reportedBySyncStatus: false };
     const ws = this.workspaceService?.currentWorkspace();
     if (this.istPersistenterModus() && !ws) {
       return this.webhookFehler('Löschen der Benachrichtigungen', new Error('Kein aktives Konto.'));
     }
     if (this.istPersistenterModus()) {
       try {
-        const { error, count } = await this.supabase!.client.from('app_notifications')
+        const query = this.supabase!.client.from('app_notifications')
           .delete({ count: 'exact' })
           .eq('workspace_id', ws!.id);
+        const { error, count } = await (ids ? query.in('id', ids) : query);
         if (error || count === 0) {
           return this.webhookFehler(
             'Löschen der Benachrichtigungen',
@@ -441,8 +454,9 @@ export class WebhookService {
         return this.webhookFehler('Löschen der Benachrichtigungen', error);
       }
     }
-    this.notifications.set([]);
-    return { data: [], error: null, reportedBySyncStatus: false };
+    const updated = ids ? this.notifications().filter((n) => !ids.includes(n.id)) : [];
+    this.notifications.set(updated);
+    return { data: updated, error: null, reportedBySyncStatus: false };
   }
 
   /**

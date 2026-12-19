@@ -407,6 +407,15 @@ for (const width of [1440, 390, 320]) {
       expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
       await checkSurface(page, '#header-notification-menu');
       await screenshot(page, `vinted-inbox-${width}-${theme}`);
+      const category = inbox.getByRole('combobox', { name: 'Meldungen nach Art filtern' });
+      await category.click();
+      await page.getByRole('option', { name: /^Verkäufe/ }).click();
+      await expect(inbox).toContainText('Keine Meldungen für diese Auswahl.');
+      await category.click();
+      await page.getByRole('option', { name: /^Favoriten/ }).click();
+      await expect(inbox.getByRole('link', { name: /Artikel wurden favorisiert/ })).toHaveCount(1);
+      await category.click();
+      await page.getByRole('option', { name: /^Alle Meldungen/ }).click();
       await inbox.getByRole('link', { name: /2 Artikel wurden favorisiert · Testkonto B/ }).click();
       const account = page.getByRole('combobox', { name: 'Vinted-Konto auswählen' });
       await expect(account).toContainText('Testkonto B');

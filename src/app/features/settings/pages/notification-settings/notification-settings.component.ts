@@ -54,7 +54,7 @@ export class NotificationSettingsComponent {
   private readonly workspaceService = inject(WorkspaceService);
   readonly teamAccount = computed(() => this.workspaceService.currentRole?.() === 'member');
   readonly teamCategories = [
-    { key: 'listings', label: 'Inserate und Fehler' },
+    { key: 'listings', label: 'Fehlgeschlagene Inserate' },
     { key: 'sales', label: 'Verkäufe und Versand' },
     { key: 'messages', label: 'Nachrichten' },
     { key: 'favorites', label: 'Favoriten' },
