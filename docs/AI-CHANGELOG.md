@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-19 - Juna - Browsertests für gepufferte Einkäufe vertragen erneutes Senden
+
+Der Job „Production PWA“ schlug am 17., 18. und 19.12. an derselben Stelle fehl. Der Test erwartete nach einer verlorenen Antwort genau eine Speicheranfrage. Flipbase sendet den offenen Versuch aber erneut, sobald eine Zugangsprüfung zurückkommt. In der Aufzeichnung lagen 26 Millisekunden dazwischen, beide Anfragen hatten denselben Inhalt. An der Anwendung war nichts falsch.
+
+Drei Fälle lassen jetzt jede Anfrage scheitern, bis der Test die Antwort freigibt, und erlauben davor beliebig viele Wiederholungen. Sie prüfen weiter, dass alle Anfragen denselben Auftrag enthalten, nur ein Einkauf entsteht und nach der Bestätigung nichts mehr gesendet wird. Im Fall mit zwei Fenstern darf nur das zweite Fenster bestätigen.
+
+Geprüft: Mit absichtlich ausgelöstem Nachsenden scheitern die beiden Fälle mit zwei Fenstern in der alten Fassung und bestehen in der neuen (Chromium). WebKit läuft in der CI.
+
 ## 2026-12-19 - Juna - Neues Glockenfenster mit Filtern, ohne Sprünge und ohne bestätigte Inserate
 
 Bei offener Glocke verschwanden Einträge kurz und kamen wieder. Alle 30 Sekunden prüft Flipbase die Kontozugänge. Danach lud die Glocke die Teammeldungen und Einladungen neu und zeigte bis zur Antwort eine leere Liste; ältere Meldungen rückten solange nach. Der letzte geladene Stand bleibt jetzt stehen, bis der neue da ist, auch nach einem Ladefehler. Beim Wechsel der angemeldeten Person wird er verworfen.
