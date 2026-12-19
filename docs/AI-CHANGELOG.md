@@ -1,5 +1,15 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-19 - Juna - Inserate von Mitarbeitern blockieren den Kontoabgleich nicht mehr
+
+Bestätigt Vinted ein neues Inserat nicht, legt Flipbase einen Kontoabruf zur Kontrolle an. Bei Inseraten von Mitarbeitern lief dieser Abruf auf deren Namen. Mitarbeiter dürfen seit den Teamkonten inserieren, aber keinen Kontoabruf starten. Der Worker übersprang den Auftrag deshalb dauerhaft. Weil je Konto nur ein Abruf warten darf, stand danach der ganze Abgleich still, auch der Knopf „Synchronisieren“, und das Inserat blieb auf „Wird geprüft“. Im Betrieb waren am 18.12. zwei Konten betroffen.
+
+Kontoabrufe laufen jetzt immer über den Inhaber, dem die Marktplatzkonten gehören. Mitarbeiter bedienen diese Konten nur. Das gilt für den Kontrollabruf nach einem Inserat, für die Prüfung, ob Vinted ein Inserat freigegeben hat, und für die automatische Klärung unklarer Ergebnisse. Die beiden letzten brach der Worker bei Mitarbeitern bisher ab. Wer ein Inserat eingestellt hat, bleibt am Inserat selbst gespeichert.
+
+Zusätzlich beendet der Worker wartende Abrufe ohne gültige Berechtigung mit dem Fehler „access“. Bereits blockierte Konten lösen sich dadurch beim nächsten Lauf von selbst.
+
+Geprüft: Ein neuer SQL-Test stellt den Stau und die automatischen Prüfungen nach. Er schlägt mit der alten Fassung fehl und besteht mit der neuen.
+
 ## 2026-12-18 - Juna - Freigegebene Vinted-Konten gleichen ohne Chrome ab
 
 Der Kontoabgleich startete immer einen vollständigen Chrome, auch wenn nur Daten gelesen werden. Im Servertest mit zwei eigenen Konten liefen 24 direkte Runden je Konto ohne Blockade in ein bis zwei Sekunden statt 10 bis 24 Sekunden.

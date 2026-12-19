@@ -576,6 +576,7 @@ revoke all on function public.marketplace_listing_job_draft_document(public.mark
 -- Der Veröffentlichungsauftrag umfasst auch den lesenden Abgleich des bestätigten Ergebnisses.
 create or replace function public.marketplace_request_relisting_import(p_job public.marketplace_listing_jobs)
 returns void language plpgsql volatile security invoker set search_path='' as $$
+declare v_owner uuid:=public.marketplace_account_owner(p_job.workspace_id);
 begin
   if p_job.state not in ('confirmed','outcome_unknown') or (p_job.external_id is null and not coalesce(p_job.provider_result ? 'uploadedPhotoFolders',false))
     or (p_job.provider_result ? 'uploadedPhotoFolders' and p_job.error_code is distinct from 'provider_unconfirmed_save_response')
@@ -597,8 +598,10 @@ begin
         and entry.body->>'publicationState' in ('active','reserved','hidden','processing','ended')) then return; end if;
   if exists(select 1 from public.marketplace_operations where workspace_id=p_job.workspace_id and connection_id=p_job.connection_id
     and created_at>=p_job.finished_at and (state in ('queued','running') or finished_at>clock_timestamp()-interval '1 minute')) then return; end if;
+  -- Ohne gültige Berechtigung des Inhabers entsteht kein Auftrag, den der Worker nie übernehmen dürfte.
+  if v_owner is null or not public.marketplace_sync_authorization_valid(p_job.workspace_id,v_owner) then return; end if;
   insert into public.marketplace_operations(workspace_id,connection_id,requested_by,authorization_kind,authorization_version,created_at)
-    values(p_job.workspace_id,p_job.connection_id,p_job.requested_by,'manual_read',1,clock_timestamp())
+    values(p_job.workspace_id,p_job.connection_id,v_owner,'manual_read',1,clock_timestamp())
     on conflict(workspace_id,connection_id) where state in ('queued','running') do nothing;
 end;
 $$;
