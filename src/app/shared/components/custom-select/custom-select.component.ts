@@ -34,6 +34,8 @@ export interface SelectOption<T = string> {
   badgeClass?: string;
   badge?: { readonly text: string; readonly tone: BadgeTone };
   colorClass?: string;
+  /** Anzahl rechts in der geöffneten Liste; im geschlossenen Feld nicht sichtbar. */
+  count?: number;
   icon?: LucideIconInput;
   description?: string;
 }

@@ -10,9 +10,12 @@ import {
   computed,
   inject,
   input,
+  linkedSignal,
   output,
   resource,
   signal,
+  type ResourceRef,
+  type Signal,
   viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet, NgOptimizedImage } from '@angular/common';
@@ -37,8 +40,22 @@ import {
   LucideTrendingUp as TrendingUp,
   LucideShieldCheck as ShieldCheck,
   LucidePin,
+  LucideHeart,
+  LucideMessageCircle,
+  LucideStar,
+  LucideTriangleAlert,
+  type LucideIconInput,
 } from '@lucide/angular';
-import { resolveNotificationVisual, formatNotificationTime } from './header-notification-visuals';
+import {
+  formatNotificationTime,
+  groupNotificationsByDay,
+  resolveNotificationVisual,
+} from './header-notification-visuals';
+import {
+  notificationCategory,
+  notificationCategoryLabels,
+  type NotificationCategoryFilter,
+} from './header-notification-category';
 import { AuthService } from '../../core/services/auth.service';
 import { ProfileAvatarService } from '../../core/services/profile-avatar.service';
 import { CommunityApiService } from '../../features/community/community-api.service';
@@ -46,7 +63,7 @@ import { TeamAccessComponent } from '../../features/platform-admin/team/team-acc
 import { WebhookService } from '../../core/services/webhook.service';
 import { ConfirmDialogService } from '../../shared/components/confirm-dialog/confirm-dialog.service';
 import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
-import { AppNotification } from '../../core/models/webhook.models';
+import type { AppNotification, NotificationCategory } from '../../core/models/webhook.models';
 import { PageLayoutService } from '../../core/services/page-layout.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { PwaService } from '../../core/services/pwa.service';
@@ -154,9 +171,7 @@ export class HeaderComponent {
     loader: () => this.workspace.listInvitations(),
     defaultValue: [],
   });
-  readonly pendingInvites = computed(() =>
-    this.teamInvites.hasValue() ? this.teamInvites.value() : [],
-  );
+  readonly pendingInvites = this.keepLastLoaded(this.teamInvites);
   readonly responding = signal(false);
   async decideInvitation(id: number, accept: boolean): Promise<void> {
     if (this.responding()) return;
@@ -207,20 +222,23 @@ export class HeaderComponent {
     { value: 'all', label: 'Alle Konten' },
     ...this.accounts(),
   ]);
+  readonly notificationCategory = signal<NotificationCategoryFilter>('all');
+  readonly unreadNotificationsOnly = signal(false);
   readonly teamFeed = resource({
     params: () =>
       this.auth.currentUser()?.id && this.accounts().length ? this.workspace.accounts() : undefined,
     loader: () => this.workspace.listTeamNotifications(),
     defaultValue: [],
   });
+  private readonly teamEntries = this.keepLastLoaded(this.teamFeed);
   readonly personalOnly = computed(
     () =>
       this.accountOnly() || ['member', 'accountant'].includes(this.workspace.currentRole() ?? ''),
   );
   readonly teamMessages = computed<AppNotification[]>(() => {
-    if (this.accountOnly() || !this.teamFeed.hasValue()) return [];
+    if (this.accountOnly()) return [];
     const result: AppNotification[] = [];
-    for (const entry of this.teamFeed.value()) {
+    for (const entry of this.teamEntries()) {
       const account = this.accounts().find((row) => row.value === entry.workspace_id);
       if (!account) continue;
       if (
@@ -253,6 +271,7 @@ export class HeaderComponent {
         accountName: account.label,
         teamEventId: entry.id,
         type: entry.category === 'sales' ? 'sale' : 'alert',
+        category: entry.category as NotificationCategory,
         title: entry.title,
         message:
           entry.marketplace === 'ebay'
@@ -277,9 +296,7 @@ export class HeaderComponent {
           ...this.feedbackNotifications.notifications(),
           ...this.messageNotifications.notifications(),
           ...this.ebayNotifications.notifications(),
-        ]
-          .sort((left, right) => Date.parse(right.timestamp) - Date.parse(left.timestamp))
-          .slice(0, 50),
+        ],
   );
   private readonly ownAccount = computed(
     () => this.workspace.accounts().find((row) => row.member_role === 'owner')?.workspace_id,
@@ -287,7 +304,12 @@ export class HeaderComponent {
   private matchesAccount(id: string | undefined): boolean {
     return this.notificationAccount() === 'all' || this.notificationAccount() === id;
   }
-  readonly notifications = computed<AppNotification[]>(() => {
+  private matchesCategory(entry: AppNotification): boolean {
+    const category = this.notificationCategory();
+    return category === 'all' || category === notificationCategory(entry);
+  }
+  /** Alle geladenen Meldungen des gewählten Kontos, neueste zuerst. */
+  private readonly accountNotifications = computed<AppNotification[]>(() => {
     const active = this.workspace.currentWorkspace()?.id;
     const current = this.currentNotifications().map((entry): AppNotification => {
       const accountId = entry.id.startsWith('community:') ? (this.ownAccount() ?? active) : active;
@@ -299,9 +321,32 @@ export class HeaderComponent {
     });
     return [...current, ...this.teamMessages()]
       .filter((entry) => this.matchesAccount(entry.accountId))
-      .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))
-      .slice(0, 50);
+      .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
   });
+  // Erst filtern, dann begrenzen: Viele Favoriten dürfen ältere Verkäufe nicht aus der Auswahl drängen.
+  readonly notifications = computed<AppNotification[]>(() =>
+    this.accountNotifications()
+      .filter(
+        (entry) => this.matchesCategory(entry) && (!this.unreadNotificationsOnly() || !entry.read),
+      )
+      .slice(0, 50),
+  );
+  readonly notificationDays = computed(() => groupNotificationsByDay(this.notifications()));
+  readonly notificationCategories = computed(() => {
+    const unread = this.accountNotifications().filter((entry) => !entry.read);
+    return notificationCategoryLabels
+      .filter(({ value }) => value !== 'purchases' || !this.personalOnly())
+      .map(({ value, label }) => ({
+        value,
+        label,
+        count: unread.filter((entry) => value === 'all' || value === notificationCategory(entry))
+          .length,
+      }));
+  });
+  /** Bei einer Auswahl wirken „Gelesen“ und „Leeren“ nur auf diese Auswahl. */
+  readonly hasNotificationSelection = computed(
+    () => this.notificationCategory() !== 'all' || this.notificationAccount() !== 'all',
+  );
   readonly notificationLinks = computed(() => {
     const links = new Map<string, UrlTree>();
     for (const { id, link } of this.notifications()) {
@@ -365,6 +410,18 @@ export class HeaderComponent {
   readonly TrendingUpIcon = TrendingUp;
   readonly ShieldCheckIcon = ShieldCheck;
   readonly pinIcon = LucidePin;
+  private readonly notificationIcons: Readonly<Record<NotificationCategory, LucideIconInput>> = {
+    sales: TrendingUp,
+    messages: LucideMessageCircle,
+    favorites: LucideHeart,
+    feedback: LucideStar,
+    listings: LucideTriangleAlert,
+    purchases: Package,
+    system: Sparkles,
+  };
+  notificationIcon(entry: AppNotification): LucideIconInput {
+    return this.notificationIcons[notificationCategory(entry)];
+  }
   readonly resolveNotificationVisual = resolveNotificationVisual;
   readonly formatNotificationTime = formatNotificationTime;
 
@@ -429,6 +486,8 @@ export class HeaderComponent {
    * mitzieht und der Zustand das naechste Laden ueberlebt.
    */
   async oeffneBenachrichtigung(notif: AppNotification): Promise<void> {
+    // Das Fenster schließt sofort, sonst zeigt es während des Speicherns und des Kontowechsels schon andere Meldungen.
+    this.isNotificationDropdownOpen.set(false);
     this.isUpdatingNotifications.set(true);
     try {
       if (notif.teamEventId && notif.accountId && notif.link) {
@@ -466,7 +525,6 @@ export class HeaderComponent {
       }
     } finally {
       this.isUpdatingNotifications.set(false);
-      this.isNotificationDropdownOpen.set(false);
     }
 
     if (!notif.link) {
@@ -485,6 +543,10 @@ export class HeaderComponent {
             result.error.message,
           );
         }
+        return;
+      }
+      if (this.hasNotificationSelection()) {
+        this.toast.success('Die Auswahl wurde als gelesen markiert.');
         return;
       }
       this.toast.success('Alle Benachrichtigungen wurden als gelesen markiert.');
@@ -513,7 +575,11 @@ export class HeaderComponent {
         }
         return;
       }
-      this.toast.success('Benachrichtigungsverlauf wurde gelöscht.');
+      this.toast.success(
+        this.hasNotificationSelection()
+          ? 'Die Auswahl wurde gelöscht.'
+          : 'Benachrichtigungsverlauf wurde gelöscht.',
+      );
     } catch (ursache: unknown) {
       const error = ursache instanceof Error ? ursache : new Error('Unbekannter Fehler');
       if (!this.syncStatus.istZentralGemeldet(error)) {
@@ -524,28 +590,57 @@ export class HeaderComponent {
     }
   }
 
+  /**
+   * Hält den letzten geladenen Stand einer Teamliste, bis ein neuer vorliegt.
+   * Die Zugangsprüfung erneuert die Konten alle 30 Sekunden; ohne diesen Halt
+   * wäre die Liste bei jedem Nachladen und nach jedem Ladefehler kurz leer.
+   */
+  private keepLastLoaded<T>(list: ResourceRef<T[]>): Signal<T[]> {
+    return linkedSignal<{ userId: string | undefined; rows: T[] | null }, T[]>({
+      source: () => ({
+        userId: this.auth.currentUser()?.id,
+        rows: ['resolved', 'reloading', 'local'].includes(list.status()) ? list.value() : null,
+      }),
+      computation: ({ userId, rows }, previous) =>
+        rows ?? (previous && previous.source.userId === userId ? previous.value : []),
+    }).asReadonly();
+  }
+
   private async updateNotificationStreams(operation: 'markAllAsRead' | 'clearNotifications') {
+    const category = this.notificationCategory();
+    const all = category === 'all';
+    const clear = operation === 'clearNotifications';
     const teamIds = this.teamMessages()
-      .filter((n) => this.matchesAccount(n.accountId))
+      .filter((n) => this.matchesAccount(n.accountId) && this.matchesCategory(n))
       .map((n) => n.teamEventId!);
     if (teamIds.length) {
-      await this.workspace.markTeamNotifications(teamIds, operation === 'clearNotifications');
+      await this.workspace.markTeamNotifications(teamIds, clear);
       this.teamFeed.reload();
     }
-    const personal = this.matchesAccount(
-      this.ownAccount() ?? this.workspace.currentWorkspace()?.id,
-    );
+    const personal =
+      (all || category === 'system') &&
+      this.matchesAccount(this.ownAccount() ?? this.workspace.currentWorkspace()?.id);
     if (this.personalOnly() || !this.matchesAccount(this.workspace.currentWorkspace()?.id)) {
       if (personal) await this.communityNotifications[operation]();
       return { error: null };
     }
+    // Allgemeine und Vinted-Gesprächsmeldungen enthalten mehrere Arten und brauchen einzelne Kennungen.
+    const selectedIds = (entries: readonly AppNotification[]) =>
+      entries.filter((n) => this.matchesCategory(n) && (clear || !n.read)).map((n) => n.id);
     // Alle Speicherungen abschließen; ein Teilerfolg ist keine gemeinsame Bestätigung.
     const [general, favorites, feedback, messages, ebay, community] = await Promise.allSettled([
-      this.webhookService[operation](),
-      this.favoriteNotifications[operation](),
-      this.feedbackNotifications[operation](),
-      this.messageNotifications[operation](),
-      this.ebayNotifications[operation](),
+      all
+        ? this.webhookService[operation]()
+        : this.webhookService[operation](selectedIds(this.webhookService.notifications())),
+      all || category === 'favorites' ? this.favoriteNotifications[operation]() : undefined,
+      all || category === 'feedback' ? this.feedbackNotifications[operation]() : undefined,
+      all
+        ? this.messageNotifications[operation]()
+        : this.messageNotifications.updateSelected(
+            selectedIds(this.messageNotifications.notifications()),
+            clear,
+          ),
+      all || category === 'sales' ? this.ebayNotifications[operation]() : undefined,
       personal ? this.communityNotifications[operation]() : Promise.resolve(),
     ]);
     if (community.status === 'rejected') throw community.reason;

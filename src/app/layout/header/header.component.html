@@ -91,7 +91,9 @@
         >
           <!-- Durchgehende Kopfzeile -->
           <div
-            class="flex flex-col gap-1 px-4 py-3 border-b border-fb-line bg-fb-surface sm:flex-row sm:items-center sm:justify-between"
+            class="flex shrink-0 flex-wrap items-center justify-between gap-1 py-2.5 pr-2.5 pl-4"
+            [class.border-b]="accountOnly()"
+            [class.border-fb-line]="accountOnly()"
           >
             <div class="flex items-center gap-2">
               <svg [lucideIcon]="BellIcon" class="w-4 h-4 text-fb-text-primary"></svg>
@@ -105,13 +107,17 @@
               }
             </div>
 
-            <div class="flex items-center justify-end gap-1.5">
+            <div class="ml-auto flex items-center justify-end gap-1.5">
               <app-button
                 variant="ghost"
                 size="slim"
                 [icon]="CheckCheckIcon"
                 [disabled]="isUpdatingNotifications()"
-                title="Alle als gelesen markieren"
+                [title]="
+                  hasNotificationSelection()
+                    ? 'Auswahl als gelesen markieren'
+                    : 'Alle als gelesen markieren'
+                "
                 (clicked)="onMarkAllNotificationsRead()"
               >
                 Gelesen
@@ -123,21 +129,45 @@
                 [icon]="TrashIcon"
                 [iconOnly]="true"
                 [disabled]="isUpdatingNotifications()"
-                ariaLabel="Benachrichtigungsverlauf leeren"
-                title="Verlauf leeren"
+                [ariaLabel]="
+                  hasNotificationSelection() ? 'Auswahl leeren' : 'Benachrichtigungsverlauf leeren'
+                "
+                [title]="hasNotificationSelection() ? 'Auswahl leeren' : 'Verlauf leeren'"
                 (clicked)="onClearNotifications()"
               />
             </div>
           </div>
 
-          @if (accounts().length > 1) {
-            <div class="px-4 py-2">
+          @if (!accountOnly()) {
+            <div
+              data-notification-filters
+              class="flex shrink-0 flex-wrap gap-1.5 border-b border-fb-line px-3 pb-2.5 sm:flex-nowrap"
+            >
               <app-custom-select
-                ariaLabel="Meldungen nach Konto filtern"
-                [options]="notificationAccounts()"
-                [value]="notificationAccount()"
-                (valueChange)="notificationAccount.set($event ?? 'all')"
+                class="min-w-38 flex-4"
+                variant="toolbar"
+                [minPanelWidth]="208"
+                ariaLabel="Meldungen nach Art filtern"
+                [options]="notificationCategories()"
+                [value]="notificationCategory()"
+                (valueChange)="notificationCategory.set($event ?? 'all')"
               />
+              @if (accounts().length > 1) {
+                <app-custom-select
+                  class="min-w-30 flex-3"
+                  variant="toolbar"
+                  ariaLabel="Meldungen nach Konto filtern"
+                  [options]="notificationAccounts()"
+                  [value]="notificationAccount()"
+                  (valueChange)="notificationAccount.set($event ?? 'all')"
+                />
+              }
+              <app-button
+                [variant]="unreadNotificationsOnly() ? 'primary' : 'secondary'"
+                [ariaPressed]="unreadNotificationsOnly()"
+                (clicked)="unreadNotificationsOnly.set(!unreadNotificationsOnly())"
+                >Ungelesen</app-button
+              >
             </div>
           }
           @for (invite of pendingInvites(); track invite.id) {
@@ -178,67 +208,63 @@
               <svg [lucideIcon]="pinIcon" class="ml-auto size-4 shrink-0" aria-hidden="true"></svg>
             </button>
           }
-          @if (!accountOnly()) {
-            <div class="border-b border-fb-line px-4 py-2">
-              <a
-                routerLink="/settings/notifications"
-                (click)="isNotificationDropdownOpen.set(false)"
-                class="inline-flex min-h-8 items-center text-sm text-fb-text-secondary underline pointer-coarse:min-h-11"
-                >Benachrichtigungen einstellen</a
-              >
+          @if (!personalOnly() && favoriteNotifications.error(); as error) {
+            <div
+              class="shrink-0 px-4 py-2 border-b border-fb-line bg-fb-warning-surface text-xs text-fb-warning"
+              role="status"
+            >
+              {{ error }}
             </div>
-            @if (!personalOnly() && favoriteNotifications.error(); as error) {
-              <div
-                class="px-4 py-2 border-b border-fb-line bg-fb-warning-surface text-xs text-fb-warning"
-                role="status"
-              >
-                {{ error }}
-              </div>
-            }
           }
-          <!-- Durchgehende Eintragsliste -->
-          <div class="max-h-105 overflow-y-auto divide-y divide-fb-line">
-            @for (notif of notifications(); track notif.id) {
-              <!-- Jeder Eintrag ist als Ganzes anklickbar. Mit Ziel fuehrt er
+          <div class="max-h-105 min-h-0 overflow-y-auto pb-1.5">
+            @for (day of notificationDays(); track day.label; let index = $index) {
+              <section [attr.aria-labelledby]="'notification-day-' + index">
+                <h3
+                  [id]="'notification-day-' + index"
+                  data-notification-day
+                  class="px-4 pt-2.5 pb-1 text-caption font-medium text-fb-text-muted"
+                >
+                  {{ day.label }}
+                </h3>
+                @for (notif of day.entries; track notif.id) {
+                  <!-- Jeder Eintrag ist als Ganzes anklickbar. Mit Ziel fuehrt er
                    dorthin, ohne Ziel oeffnet er seinen Text in einem Dialog -
                    eine Ankuendigung fuehrt nirgendwohin, hat aber mehr zu sagen,
                    als hier hineinpasst. -->
-              @if (notif.link && !notif.teamEventId) {
-                <a
-                  [routerLink]="notificationLinks().get(notif.id)"
-                  (click)="oeffneBenachrichtigung(notif)"
-                  class="group block px-4 py-3.5 text-xs transition hover:bg-fb-surface-hover cursor-pointer relative"
-                  [class.bg-fb-subtle]="!notif.read"
-                  [class.bg-fb-surface]="notif.read"
-                >
-                  <ng-container
-                    *ngTemplateOutlet="meldungsInhalt; context: { $implicit: notif }"
-                  ></ng-container>
-                </a>
-              } @else {
-                <button
-                  data-shared-ui-exception="menu-item"
-                  type="button"
-                  (click)="oeffneBenachrichtigung(notif)"
-                  class="group block w-full text-left px-4 py-3.5 text-xs transition hover:bg-fb-surface-hover cursor-pointer relative"
-                  [class.bg-fb-subtle]="!notif.read"
-                  [class.bg-fb-surface]="notif.read"
-                >
-                  <ng-container
-                    *ngTemplateOutlet="meldungsInhalt; context: { $implicit: notif }"
-                  ></ng-container>
-                </button>
-              }
-              @if (notif.id.startsWith('ebay-sale:') && notif.read) {
-                <div class="flex justify-end px-4 pb-2">
-                  <app-button
-                    size="slim"
-                    [disabled]="isUpdatingNotifications()"
-                    (clicked)="markEbayUnread(notif.id)"
-                    >Als ungelesen markieren</app-button
-                  >
-                </div>
-              }
+                  @if (notif.link && !notif.teamEventId) {
+                    <a
+                      [routerLink]="notificationLinks().get(notif.id)"
+                      (click)="oeffneBenachrichtigung(notif)"
+                      class="group block px-4 py-2.5 text-xs transition hover:bg-fb-surface-hover cursor-pointer relative"
+                    >
+                      <ng-container
+                        *ngTemplateOutlet="meldungsInhalt; context: { $implicit: notif }"
+                      ></ng-container>
+                    </a>
+                  } @else {
+                    <button
+                      data-shared-ui-exception="menu-item"
+                      type="button"
+                      (click)="oeffneBenachrichtigung(notif)"
+                      class="group block w-full text-left px-4 py-2.5 text-xs transition hover:bg-fb-surface-hover cursor-pointer relative"
+                    >
+                      <ng-container
+                        *ngTemplateOutlet="meldungsInhalt; context: { $implicit: notif }"
+                      ></ng-container>
+                    </button>
+                  }
+                  @if (notif.id.startsWith('ebay-sale:') && notif.read) {
+                    <div class="flex justify-end px-4 pb-2">
+                      <app-button
+                        size="slim"
+                        [disabled]="isUpdatingNotifications()"
+                        (clicked)="markEbayUnread(notif.id)"
+                        >Als ungelesen markieren</app-button
+                      >
+                    </div>
+                  }
+                }
+              </section>
             }
             @if (
               !notifications().length &&
@@ -252,103 +278,82 @@
                   <svg [lucideIcon]="BellIcon" class="size-4.5"></svg>
                 </div>
                 <p class="text-xs font-semibold text-fb-text-primary">
-                  Keine neuen Meldungen vorhanden.
+                  {{
+                    hasNotificationSelection() || unreadNotificationsOnly()
+                      ? 'Keine Meldungen für diese Auswahl.'
+                      : 'Keine neuen Meldungen vorhanden.'
+                  }}
                 </p>
-                <p class="text-caption text-fb-text-muted mt-0.5">
-                  Alle aktuellen Benachrichtigungen wurden gelesen.
-                </p>
+                @if (!hasNotificationSelection() && !unreadNotificationsOnly()) {
+                  <p class="text-caption text-fb-text-muted mt-0.5">
+                    Alle aktuellen Benachrichtigungen wurden gelesen.
+                  </p>
+                }
               </div>
             }
           </div>
 
+          @if (!accountOnly()) {
+            <div class="shrink-0 border-t border-fb-line px-2 py-1">
+              <a
+                routerLink="/settings/notifications"
+                (click)="isNotificationDropdownOpen.set(false)"
+                class="inline-flex min-h-7 items-center gap-1.5 rounded-md px-2 text-label text-fb-text-secondary transition hover:bg-fb-surface-hover hover:text-fb-text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-text-primary pointer-coarse:min-h-11"
+              >
+                <svg [lucideIcon]="settingsIcon" class="size-3.5 shrink-0" aria-hidden="true"></svg>
+                Benachrichtigungen einstellen
+              </a>
+            </div>
+          }
           <ng-template #meldungsInhalt let-notif>
             @let visual = resolveNotificationVisual(notif);
             <div class="flex items-start gap-3">
-              <!-- Plattform-Logo oder Typ-Icon -->
-              @if (visual.platform === 'vinted' && notif.thumbnailUrl) {
-                <app-product-thumbnail
-                  [src]="notif.thumbnailUrl"
-                  size="gallery"
-                  fit="cover"
-                  class="size-8"
-                />
-              } @else if (visual.platform === 'vinted') {
-                <img
-                  ngSrc="/images/platforms/vinted.svg"
-                  width="32"
-                  height="32"
-                  alt="Vinted"
-                  class="size-8 rounded-lg object-contain shrink-0 shadow-xs"
-                />
-              } @else if (visual.platform === 'ebay') {
-                <div
-                  class="size-8 rounded-lg bg-white border border-fb-border flex items-center justify-center p-1 shrink-0 shadow-xs"
-                >
-                  <img
-                    ngSrc="/images/platforms/ebay.svg"
-                    width="26"
-                    height="26"
-                    alt="eBay"
-                    class="size-6 object-contain"
+              <!-- Artikelbild oder Symbol der Art, dazu das kleine Marktplatz-Logo -->
+              <span class="relative shrink-0">
+                @if (notif.thumbnailUrl) {
+                  <app-product-thumbnail
+                    [src]="notif.thumbnailUrl"
+                    size="gallery"
+                    fit="cover"
+                    class="block size-9"
                   />
-                </div>
-              } @else if (visual.platform === 'kleinanzeigen') {
-                <img
-                  ngSrc="/images/platforms/kleinanzeigen.svg"
-                  width="32"
-                  height="32"
-                  alt="Kleinanzeigen"
-                  class="size-8 rounded-lg object-contain shrink-0 shadow-xs"
-                />
-              } @else if (visual.fallbackIcon === 'package') {
-                <div
-                  class="size-8 rounded-lg bg-fb-subtle border border-fb-border flex items-center justify-center text-fb-text-secondary shrink-0 shadow-xs"
-                >
-                  <svg [lucideIcon]="PackageIcon" class="size-4"></svg>
-                </div>
-              } @else if (visual.fallbackIcon === 'sale') {
-                <div
-                  class="size-8 rounded-lg bg-fb-success-strong/10 border border-fb-success-strong/20 text-fb-success dark:text-fb-success flex items-center justify-center shrink-0 shadow-xs"
-                >
-                  <svg [lucideIcon]="TrendingUpIcon" class="size-4"></svg>
-                </div>
-              } @else if (visual.fallbackIcon === 'sparkles') {
-                <div
-                  class="size-8 rounded-lg bg-fb-brand-surface border border-fb-brand-border text-fb-brand flex items-center justify-center shrink-0 shadow-xs"
-                >
-                  <svg [lucideIcon]="SparklesIcon" class="size-4"></svg>
-                </div>
-              } @else {
-                <div
-                  class="size-8 rounded-lg bg-fb-subtle border border-fb-border flex items-center justify-center text-fb-text-secondary shrink-0 shadow-xs"
-                >
-                  <svg [lucideIcon]="BellIcon" class="size-4"></svg>
-                </div>
-              }
+                } @else {
+                  <span
+                    class="flex size-9 items-center justify-center rounded-lg border border-fb-line bg-fb-surface text-fb-text-secondary"
+                  >
+                    <svg
+                      [lucideIcon]="notificationIcon(notif)"
+                      class="size-4.5"
+                      aria-hidden="true"
+                    ></svg>
+                  </span>
+                }
+                @if (visual.logo) {
+                  <img
+                    [ngSrc]="visual.logo"
+                    width="16"
+                    height="16"
+                    [alt]="visual.name"
+                    class="absolute -right-1 -bottom-1 size-4 rounded-sm bg-white object-contain ring-2 ring-fb-surface"
+                  />
+                }
+              </span>
 
               <!-- Inhalt & Meta -->
               <div class="min-w-0 flex-1">
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex items-center gap-1.5 min-w-0">
-                    @if (notif.type === 'system') {
-                      <app-badge tone="brand" size="sm">System</app-badge>
-                    }
                     <strong
-                      class="text-body text-fb-text-primary transition-colors max-sm:line-clamp-3 sm:truncate"
+                      class="text-body text-fb-text-primary truncate transition-colors"
                       [class.font-semibold]="!notif.read"
                       [class.font-normal]="notif.read"
                     >
-                      @if (accounts().length > 1 && notif.accountName) {
-                        <span class="block text-xs font-medium text-fb-text-secondary">{{
-                          notif.accountName
-                        }}</span>
-                      }
                       {{ notif.title }}
                     </strong>
                   </div>
 
                   <div class="flex items-center gap-1.5 shrink-0">
-                    <span class="text-caption font-mono text-fb-text-muted">
+                    <span class="text-label tabular-nums text-fb-text-muted">
                       {{ formatNotificationTime(notif.timestamp) }}
                     </span>
                     @if (!notif.read) {
@@ -365,6 +370,11 @@
                   class="text-xs text-fb-text-secondary leading-relaxed mt-0.5 line-clamp-2 [overflow-wrap:anywhere]"
                 >
                   {{ notif.message }}
+                  @if (
+                    accounts().length > 1 && notificationAccount() === 'all' && notif.accountName
+                  ) {
+                    · {{ notif.accountName }}
+                  }
                 </p>
               </div>
             </div>

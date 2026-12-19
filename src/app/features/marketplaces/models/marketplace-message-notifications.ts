@@ -1,4 +1,4 @@
-import type { AppNotification } from '../../../core/models/webhook.models';
+import type { AppNotification, NotificationCategory } from '../../../core/models/webhook.models';
 import { MarketplaceResponseError } from './marketplace-response';
 import type { VintedNotificationScope } from './marketplace-favorite-notifications';
 
@@ -197,6 +197,33 @@ export function parseMessageNotificationFeed(
     throw new MarketplaceResponseError();
   return { workspaceId, items, unreadCount };
 }
+/** Vinted liefert auch Verkaufs- und Versandstände als Gesprächsmeldung. */
+const notificationCategories: Readonly<Record<VintedNotificationKind, NotificationCategory>> = {
+  message: 'messages',
+  offer_received: 'messages',
+  sale_sold: 'sales',
+  purchase_created: 'purchases',
+  order_cancelled: 'sales',
+  transaction_cancelled: 'sales',
+  item_relisted: 'listings',
+  shipping_label_ready: 'sales',
+  shipment_sent: 'sales',
+  ready_for_pickup: 'sales',
+  delivered: 'sales',
+  order_completed: 'sales',
+  order_suspended: 'sales',
+  issue_reported: 'sales',
+  refund_started: 'sales',
+  refund_completed: 'sales',
+  refund_accepted: 'sales',
+  return_shipped: 'sales',
+  feedback_received: 'feedback',
+  feedback_sent: 'feedback',
+  support_closed: 'messages',
+  item_unavailable: 'listings',
+  other_status: 'messages',
+};
+
 export function messageNotificationToInbox(item: MessageNotification): AppNotification {
   const kind =
     item.notificationKind ??
@@ -210,6 +237,7 @@ export function messageNotificationToInbox(item: MessageNotification): AppNotifi
   return {
     id: 'marketplace-message:' + item.id,
     type: kind === 'sale_sold' ? 'sale' : 'alert',
+    category: notificationCategories[kind],
     title: title + (sender ? ' von ' + sender : ''),
     message: 'Vinted-Konto: ' + item.accountName + '.',
     timestamp: item.observedAt,

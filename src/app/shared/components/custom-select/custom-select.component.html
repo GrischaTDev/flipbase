@@ -219,6 +219,11 @@
             <app-badge class="shrink-0" [tone]="badge.tone">{{ badge.text }}</app-badge>
           }
         </div>
+        @if (option.count) {
+          <span class="ml-auto shrink-0 pl-4 text-label text-fb-text-muted">{{
+            option.count
+          }}</span>
+        }
       </button>
     }
     @if (searchable() && visibleOptions().length === 0) {

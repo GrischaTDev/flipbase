@@ -71,7 +71,7 @@ app-shell.fb-admin
   border-color: transparent;
   background: transparent;
 }
-app-shell.fb-admin app-header button:hover {
+app-shell.fb-admin app-header button:not([aria-pressed='true']):hover {
   background-color: var(--fb-mac-control);
 }
 app-shell.fb-admin app-header :is(#header-notification-menu, #header-user-menu) {

@@ -143,7 +143,28 @@ export class MarketplaceMessageNotificationStore {
   async clearNotifications(): Promise<void> {
     if (this.feed()?.items.length) await this.mark(null, true);
   }
+  /** Markiert oder leert nur die genannten Meldungen und liest danach einmal neu. */
+  async updateSelected(ids: readonly string[], clear: boolean): Promise<void> {
+    if (!ids.length) return;
+    const key = this.context();
+    try {
+      for (const id of ids) {
+        if (key !== this.context()) return;
+        await this.send(id.slice('marketplace-message:'.length), clear);
+      }
+    } finally {
+      if (key === this.context()) await this.reload();
+    }
+  }
   private async mark(id: string | null, clear: boolean): Promise<void> {
+    const key = this.context();
+    await this.send(id, clear);
+    if (key === this.context()) {
+      if (id === null && !clear) this.inbox.refresh();
+      await this.reload();
+    }
+  }
+  private async send(id: string | null, clear: boolean): Promise<void> {
     const key = this.context();
     const workspaceId = this.workspace.currentWorkspace()?.id;
     if (!key || !workspaceId) throw new MessageNotificationApiError('forbidden');
@@ -162,10 +183,6 @@ export class MarketplaceMessageNotificationStore {
         this.disconnect = null;
       }
       throw error;
-    }
-    if (key === this.context()) {
-      if (id === null && !clear) this.inbox.refresh();
-      await this.reload();
     }
   }
 }

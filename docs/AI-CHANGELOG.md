@@ -1,5 +1,19 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-19 - Juna - Neues Glockenfenster mit Filtern, ohne Sprünge und ohne bestätigte Inserate
+
+Bei offener Glocke verschwanden Einträge kurz und kamen wieder. Alle 30 Sekunden prüft Flipbase die Kontozugänge. Danach lud die Glocke die Teammeldungen und Einladungen neu und zeigte bis zur Antwort eine leere Liste; ältere Meldungen rückten solange nach. Der letzte geladene Stand bleibt jetzt stehen, bis der neue da ist, auch nach einem Ladefehler. Beim Wechsel der angemeldeten Person wird er verworfen.
+
+Beim Klick auf eine Meldung blieb das Fenster offen, bis die Meldung gespeichert, die Liste neu geladen und das Konto gewechselt war. Dabei tauchten kurz andere Meldungen auf. Das Fenster schließt jetzt sofort.
+
+„Inserat bestätigt“ und „Inserat prüfen“ erzeugen keine Meldung mehr. Den Stand zeigen die laufenden Aktionen. Frühere Meldungen dieser Art sind ausgeblendet, aber nicht gelöscht. Fehlgeschlagene Inserate werden weiter gemeldet; die Einstellung heißt jetzt „Fehlgeschlagene Inserate“.
+
+Das Fenster ist nach dem freigegebenen Entwurf neu aufgebaut. Oben lässt es sich nach Art, Konto und „Ungelesen“ filtern; die Auswahl zeigt je Art die Zahl der ungelesenen Meldungen. Die Liste ist nach Tagen gegliedert, jede Meldung trägt ein Symbol ihrer Art und das kleine Marktplatz-Logo. „Benachrichtigungen einstellen“ steht als schmaler Fuß unter der Liste. Gefiltert wird vor der Grenze von 50 Einträgen, damit viele Favoriten ältere Verkäufe nicht verdrängen. Verkaufs- und Versandstände aus Vinted-Gesprächen zählen zu „Verkäufe“.
+
+„Gelesen“ und Leeren wirken bei gewählter Art oder gewähltem Konto nur auf diese Auswahl. „Ungelesen“ ändert nur die Ansicht; Leeren entfernt auch die ausgeblendeten gelesenen Meldungen der Auswahl.
+
+Geprüft: Zwei neue Komponententests stellten das Springen und das offene Fenster mit der alten Fassung nach und bestehen jetzt. Der SQL-Test für Teamkonten besteht mit der neuen Funktion und schlägt mit der alten fehl. Weitere Tests decken Filter, Tagesgruppen, Zuordnung und die begrenzten Aktionen ab. 30 betroffene Browserfälle bestanden; das Fenster wurde in 1440, 390 und 320 Pixeln sowie hell und dunkel angesehen.
+
 ## 2026-12-19 - Juna - Vinted-Konten gehören dem Arbeitsbereich, Zielkonto wird bewusst gewählt
 
 Mehrere Abläufe hingen noch an der Person, die sie ausgelöst hatte. Ein online gestelltes Inserat eines Mitarbeiters blieb auf „Wird geprüft“, weil die Bestätigung über die Fotos die Verwalterrechte des Auftraggebers verlangte. Chats, die Mitarbeiter öffneten, wurden abgerufen, aber nie gespeichert. Nachrichten und offene Foto-Uploads konnte nur ihr Urheber erneut senden oder verwerfen. Freigaben galten für weitere Verwalter nicht.
