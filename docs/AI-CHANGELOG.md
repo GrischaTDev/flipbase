@@ -8,7 +8,9 @@ Das Löschen läuft jetzt über die bereits geöffnete Verkaufsmaske. Besitz, En
 
 Ein einzelner Verbindungsabbruch beim Laden der Favoritenmeldungen kommt nicht mehr ins Fehlerprotokoll; erst der zweite in Folge wird gemeldet.
 
-Geprüft mit künstlichen Vinted-Antworten in Chromium und den Worker-Tests. Ein echter Relist auf den betroffenen Konten steht aus.
+Ein Relist auf „#2 Flipbase“ blieb unbestätigt, obwohl das neue Inserat online und eingelesen war: Alle Fotos, Titel, Text und Preis stimmten, nur die Größe stand im Auftrag als „M“ und im Kontoabruf als „M / 38 / 10“. Fehlt die Größen-ID, genügt jetzt eine der angezeigten Ländergrößen. Warum der Worker die Speicherantwort nicht gesehen hat, ist offen.
+
+Geprüft mit künstlichen Vinted-Antworten in Chromium, den Worker-Tests und den Datenbanktests zum Relist. Ein echter Relist auf den betroffenen Konten steht aus.
 
 ## 2026-12-19 - Juna - Direkte Vinted-Abrufe haben eigene Plätze neben Chrome
 

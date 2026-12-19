@@ -554,6 +554,20 @@ update public.marketplace_listing_jobs set state='writing',started_at=clock_time
 set local role service_role;
 update relist_context set job=public.marketplace_listing_finish_job((select listing_job from public.marketplace_listing_jobs listing_job where listing_job.id=(relist_context.job->>'id')::bigint),
   jsonb_build_object('outcome','outcome_unknown','errorCode','provider_unconfirmed_save_response','externalAccountId','46901','uploadedPhotoFolders',jsonb_build_array(repeat('p',33))));
+-- Ohne gespeicherte Größen-ID zeigt der Kontoabruf nur Vinteds Ländergrößen.
+savepoint country_sizes;
+create function pg_temp.import_blouse_size(p_size text) returns jsonb language sql as $$
+  select pg_temp.relist_import(jsonb_build_array(
+    jsonb_build_object('kind','publication','externalId','46912','sortAt',clock_timestamp(),'body',jsonb_build_object('title','Späterer Anbieterstand','publicationState','active')),
+    jsonb_build_object('kind','publication','externalId','46997','sortAt',clock_timestamp(),'body',jsonb_build_object(
+      'title','Bluse in Prüfung','text','Cremefarbene Bluse','textState','loaded','price',30,'currency','EUR','brand','C&A','size',p_size,
+      'imageUrls',jsonb_build_array('https://images1.vinted.net/t/'||repeat('p',33)||'/f800/a1b2c3d4.jpeg'),'publicationState','active'))));
+$$;
+select lives_ok($$select pg_temp.import_blouse_size('XS / 34 / 6')$$,'Import mit anderer Ländergröße bleibt unschädlich');
+select is((select state from public.marketplace_listing_jobs where id=(select (job->>'id')::bigint from relist_context)),'outcome_unknown','Eine andere Größe bestätigt den Auftrag nicht, auch wenn sie den Buchstaben enthält');
+select lives_ok($$select pg_temp.import_blouse_size('S / 36 / 8')$$,'Import mit passender Ländergröße gelingt');
+select is((select state from public.marketplace_listing_jobs where id=(select (job->>'id')::bigint from relist_context)),'confirmed','Die gewählte Größe innerhalb der Ländergrößen bestätigt den Auftrag');
+rollback to savepoint country_sizes;
 select lives_ok($$select pg_temp.relist_import(jsonb_build_array(
   jsonb_build_object('kind','publication','externalId','46912','sortAt',clock_timestamp(),'body',jsonb_build_object('title','Späterer Anbieterstand','publicationState','active')),
   jsonb_build_object('kind','publication','externalId','46997','sortAt',clock_timestamp(),'body',jsonb_build_object(

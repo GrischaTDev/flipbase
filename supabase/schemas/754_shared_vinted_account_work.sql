@@ -394,7 +394,9 @@ begin
       or (case when jsonb_typeof(v_job.snapshot#>'{content,sizeId}')='number'
           and jsonb_typeof(v_entry.body#>'{listingContent,sizeId}')='number'
         then v_entry.body#>'{listingContent,sizeId}' is distinct from v_job.snapshot#>'{content,sizeId}'
-        else nullif(v_job.snapshot#>>'{content,sizeLabel}','') is not null and v_entry.body->>'size' is distinct from v_job.snapshot#>>'{content,sizeLabel}' end)
+        -- Ohne lesbare ID genügt eine der angezeigten Ländergrößen (M in „M / 38 / 10“).
+        else nullif(v_job.snapshot#>>'{content,sizeLabel}','') is not null and v_entry.body->>'size' is distinct from v_job.snapshot#>>'{content,sizeLabel}'
+          and not coalesce(v_job.snapshot#>>'{content,sizeLabel}'=any(regexp_split_to_array(v_entry.body->>'size','\s*/\s*')),false) end)
       or exists(select 1 from public.marketplace_listing_jobs other where other.id<>v_job.id and other.workspace_id=v_job.workspace_id
         and other.connection_id=v_job.connection_id and (other.external_id=v_entry.external_id or other.relist_entry_id=v_entry.id
           or other.provider_result->'uploadedPhotoFolders'=v_job.provider_result->'uploadedPhotoFolders'))
