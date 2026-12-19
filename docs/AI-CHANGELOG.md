@@ -1,5 +1,15 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-19 - Juna - Vinted-Anmeldung verliert keine Umlaute mehr, Vinted-Abrufe laufen live
+
+Beim Eintippen der Vinted-Zugangsdaten ging gelegentlich ein Zeichen verloren. Betroffen waren nur Zeichen, die auf der eingestellten US-Tastatur fehlen: `xdotool` belegt dafür kurz eine freie Taste um, und ein ausgelasteter Chrome verpasst den Anschlag. Das hielt auch Auslieferungen auf. Die Cloud-Sitzung verwendet jetzt die deutsche Tastaturbelegung. Seltene fremde Buchstaben können weiter verloren gehen, deshalb tippt Flipbase ein abweichendes Feld bis zu dreimal statt einmal neu. Abgesendet wird weiterhin erst nach geprüften Feldern und höchstens einmal.
+
+Gemessen im Sitzungsabbild mit zwei Kernen unter Last, je 100 Eingaben: mit US-Belegung 5 fehlerhafte Eingaben bei Umlauten, ß, € und Sonderzeichen, mit deutscher Belegung keine. Bei seltenen fremden Buchstaben sank die Zahl von 15 auf 5.
+
+Die Administrationsseite „Vinted-Abrufe“ aktualisiert sich selbst. Neue Läufe lösen einen Hinweis ohne Messwerte aus, die Seite liest danach mit eigener Rechteprüfung nach. Zusätzlich gleicht sie jede Minute ab. „vor 12 Sek.“ zählt sekündlich weiter, und oben stehen Live-Status und letzter Stand wie in der Übersicht.
+
+Auf Wunsch des Nutzers ist die Seite nach seinem gewählten Entwurf neu aufgebaut. „Leitstand“ zeigt vier Kennzahlen, den Verlauf über die Zeit und den Vergleich beider Wege, Blockaden nur bei Bedarf. „Konten“ zeigt je Konto die Restzeit bis zum nächsten Abgleich, laufende Aufträge und die letzten Läufe; Auffälliges steht vorn, ein Klick filtert die Liste. „Zeitachse“ zeigt alle Läufe der letzten Stunde je Konto mit ihren Einzelabrufen. Der planmäßige Wechsel zu Chrome bei bald ablaufender Anmeldung zählt dabei nicht als Problem. Solange ein Abgleich ansteht, liest die Seite den Kontostand alle drei Sekunden; am Ablauf der Abgleiche selbst ändert sich nichts.
+
 ## 2026-12-19 - Juna - Alle Vinted-Konten gleichen zuerst ohne Chrome ab
 
 Der direkte Abgleich war auf zwei Konten begrenzt. Vom 18.12. abends bis zum 19.12. mittags liefen dort 170 von 196 Abgleichen direkt, keiner wurde von Vinted abgelehnt. Die übrigen 26 übernahm Chrome, weil die Anmeldung bald ablief.

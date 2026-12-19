@@ -19935,6 +19935,7 @@ export type Database = {
         Args: { p_workspace_id: string }
         Returns: Json
       }
+      vinted_request_accounts: { Args: Record<PropertyKey, never>; Returns: Json }
       vinted_request_runs_record: { Args: { p_runs: Json }; Returns: number }
       vinted_request_runs_summary: { Args: { p_hours?: number }; Returns: Json }
       web_push_allowed_categories: {

@@ -41,7 +41,17 @@ export interface VintedRequestBlock {
   readonly attempts: number;
 }
 
+/** Läufe eines Zeitabschnitts; `problems` enthält keine planmäßigen Wechsel zu Chrome. */
+export interface VintedRequestBucket {
+  readonly startedAt: string;
+  readonly direct: number;
+  readonly browser: number;
+  readonly problems: number;
+}
+
 export interface VintedRequestSummary {
+  readonly bucketMinutes: number;
+  readonly buckets: readonly VintedRequestBucket[];
   readonly direct: VintedRequestMethodSummary;
   readonly browser: VintedRequestMethodSummary;
   readonly blocks: readonly VintedRequestBlock[];
@@ -81,6 +91,16 @@ const DETAIL_LABELS: Readonly<Record<string, string>> = {
 
 export function vintedRequestResult(result: string): { label: string; tone: BadgeTone } {
   return RESULTS[result] ?? { label: 'Fehlgeschlagen', tone: 'critical' };
+}
+
+/** Ein ablaufender Zugang ist kein Problem: Chrome übernimmt diesen Lauf planmäßig. */
+export function isVintedRequestProblem(result: string): boolean {
+  return result !== 'ok' && result !== 'token_short';
+}
+
+export function vintedRequestRunColor(run: Pick<VintedRequestRun, 'method' | 'result'>): string {
+  if (isVintedRequestProblem(run.result)) return 'bg-fb-chart-failed-request';
+  return run.method === 'direct' ? 'bg-fb-chart-direct-request' : 'bg-fb-chart-browser-request';
 }
 
 export function vintedRequestStepLabel(label: string): string {
@@ -169,6 +189,16 @@ export function parseVintedRequestSummary(value: unknown): VintedRequestSummary 
     };
   };
   return {
+    bucketMinutes: amount(data['bucketMinutes']) ?? 60,
+    buckets: (Array.isArray(data['buckets']) ? data['buckets'] : []).map((entry) => {
+      const bucket = record(entry);
+      return {
+        startedAt: String(bucket['startedAt'] ?? ''),
+        direct: amount(bucket['direct']) ?? 0,
+        browser: amount(bucket['browser']) ?? 0,
+        problems: amount(bucket['problems']) ?? 0,
+      };
+    }),
     direct: method('direct'),
     browser: method('browser'),
     blocks: data['blocks'].map((entry) => {

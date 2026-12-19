@@ -134,6 +134,9 @@
   --color-fb-chart-2: var(--fb-chart-2);
   --color-fb-chart-3: var(--fb-chart-3);
   --color-fb-chart-4: var(--fb-chart-4);
+  --color-fb-chart-direct-request: var(--fb-chart-direct-request);
+  --color-fb-chart-browser-request: var(--fb-chart-browser-request);
+  --color-fb-chart-failed-request: var(--fb-chart-failed-request);
   --color-fb-neutral: var(--fb-neutral-marker);
   /* Abdunklung über Fotos, Bildern und Seitenleiste. */
   --color-fb-scrim: #000;

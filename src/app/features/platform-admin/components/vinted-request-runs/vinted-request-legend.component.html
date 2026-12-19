@@ -1,0 +1,14 @@
+<span class="inline-flex items-center gap-1.5">
+  <span class="size-2.5 rounded-full bg-fb-chart-direct-request" aria-hidden="true"></span>
+  Direkt
+</span>
+<span class="inline-flex items-center gap-1.5">
+  <span class="size-2.5 rounded-xs bg-fb-chart-browser-request" aria-hidden="true"></span>
+  Chrome
+</span>
+@if (problems()) {
+  <span class="inline-flex items-center gap-1.5">
+    <span class="size-2.5 rounded-xs bg-fb-chart-failed-request" aria-hidden="true"></span>
+    Probleme
+  </span>
+}

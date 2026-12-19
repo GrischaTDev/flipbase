@@ -1,6 +1,7 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NotificationSoundService } from '../../../core/services/notification-sound.service';
 import { ToastService } from '../../../shared/components/toast/toast.service';
+import { formatElapsedTime } from '../models/elapsed-time';
 import { PlatformErrorEvent } from '../models/platform-error-log';
 import { PlatformErrorLogService } from './platform-error-log.service';
 
@@ -220,20 +221,7 @@ export class PlatformDashboardService {
     }
   }
   relative(timestamp: string) {
-    const seconds = Math.max(0, Math.floor((this.now() - Date.parse(timestamp)) / 1000));
-    return !Number.isFinite(seconds)
-      ? '–'
-      : seconds === 0
-        ? 'Gerade eben'
-        : seconds < 60
-          ? 'vor ' + seconds + ' Sek.'
-          : seconds < 3600
-            ? 'vor ' + Math.floor(seconds / 60) + ' Min.'
-            : seconds < 86400
-              ? 'vor ' + Math.floor(seconds / 3600) + ' Std.'
-              : seconds < 172800
-                ? 'Gestern'
-                : 'vor ' + Math.floor(seconds / 86400) + ' Tagen';
+    return formatElapsedTime(timestamp, this.now());
   }
   async toggleSound() {
     const enable = !this.audible();
