@@ -112,7 +112,10 @@ test('the browser service reads directly without starting a container or returni
       path: 'https://api.vinted.de/messaging/main/inbox?page=1&per_page=20',
     });
     assert.equal(requests[0]?.url, 'https://www.vinted.de/api/v2/users/current');
-    assert.equal(requests[0]?.headers['User-Agent'], 'account-sync/1.0');
+    assert.equal(requests[0]?.headers['User-Agent'], undefined);
+    assert.equal(requests[0]?.headers['Referer'], 'https://www.vinted.de/');
+    assert.equal(requests[0]?.headers['Sec-Fetch-Site'], 'same-origin');
+    assert.equal(requests[1]?.headers['Sec-Fetch-Site'], 'same-site');
     assert.match(requests[0]?.headers['Cookie'] ?? '', /anon_id=abc/);
     assert.doesNotMatch(requests[1]?.headers['Cookie'] ?? '', /anon_id/);
     assert.doesNotMatch(JSON.stringify(requests), /-secret/);

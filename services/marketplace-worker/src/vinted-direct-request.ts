@@ -1,8 +1,8 @@
 import { createDecipheriv, pbkdf2Sync, randomUUID } from 'node:crypto';
-import { Agent, request as httpsRequest } from 'node:https';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
+import { Impit } from 'impit';
 import {
   isVintedDirectReadPath,
   type VintedDirectResponse,
@@ -88,47 +88,59 @@ function proxyUrl(proxy: DirectReadProxy): string {
   return address.href;
 }
 
-/** Ein GET über die feste IP des Kontos. Weiterleitungen werden nicht verfolgt. */
-export const requestThroughProxy: DirectRequest = (url, headers, proxy) =>
-  new Promise((resolve) => {
-    const agent = new Agent({ proxyEnv: { HTTPS_PROXY: proxyUrl(proxy) } });
-    const finish = (response: Partial<VintedDirectResponse>) => {
-      agent.destroy();
-      resolve({
+/** Ein GET über die feste IP des Kontos mit echtem Chrome-TLS-Fingerabdruck. Weiterleitungen werden nicht verfolgt. */
+export const requestThroughProxy: DirectRequest = async (url, headers, proxy) => {
+  const impit = new Impit({
+    browser: 'chrome',
+    proxyUrl: proxyUrl(proxy),
+  });
+
+  try {
+    const response = await impit.fetch(url, {
+      method: 'GET',
+      headers,
+      redirect: 'manual',
+      timeout: requestTimeoutMs,
+    });
+
+    const body = await response.text();
+    if (Buffer.byteLength(body, 'utf8') > maxBodyBytes) {
+      return {
         status: 0,
         isJson: false,
         isChallenge: false,
         retryAfter: null,
-        failure: null,
+        failure: 'network',
         body: '',
-        ...response,
-      });
+      };
+    }
+
+    const contentType = response.headers.get('content-type') ?? '';
+    const retryAfter = response.headers.get('retry-after');
+
+    return {
+      status: response.status,
+      isJson: contentType.includes('json'),
+      isChallenge: response.headers.get('cf-mitigated') !== null,
+      retryAfter: retryAfter ? retryAfter.slice(0, 100) : null,
+      failure: null,
+      body,
     };
-    const signal = AbortSignal.timeout(requestTimeoutMs);
-    const fail = () => finish({ failure: signal.aborted ? 'timeout' : 'network' });
-    const outgoing = httpsRequest(url, { method: 'GET', headers, agent, signal }, (incoming) => {
-      const chunks: Buffer[] = [];
-      let length = 0;
-      incoming.on('data', (chunk: Buffer) => {
-        length += chunk.length;
-        if (length > maxBodyBytes) incoming.destroy(new Error('Antwort zu groß'));
-        else chunks.push(chunk);
-      });
-      incoming.on('error', fail);
-      incoming.on('end', () => {
-        const retryAfter = incoming.headers['retry-after'];
-        finish({
-          status: incoming.statusCode ?? 0,
-          isJson: (incoming.headers['content-type'] ?? '').includes('json'),
-          isChallenge: incoming.headers['cf-mitigated'] !== undefined,
-          retryAfter: typeof retryAfter === 'string' ? retryAfter.slice(0, 100) : null,
-          body: Buffer.concat(chunks).toString('utf8'),
-        });
-      });
-    });
-    outgoing.on('error', fail);
-    outgoing.end();
-  });
+  } catch (error) {
+    const isTimeout =
+      error instanceof Error &&
+      (error.name === 'TimeoutError' || error.message.toLowerCase().includes('timeout'));
+
+    return {
+      status: 0,
+      isJson: false,
+      isChallenge: false,
+      retryAfter: null,
+      failure: isTimeout ? 'timeout' : 'network',
+      body: '',
+    };
+  }
+};
 
 interface DirectReadSession {
   id: string;
@@ -176,10 +188,12 @@ export class VintedDirectRequests {
     return this.request(
       isMessaging ? path : `https://www.vinted.de${path}`,
       {
-        Accept: 'application/json',
-        'Accept-Language': 'de-DE,de;q=0.9',
-        // Der Abruf gibt sich nicht als Browser aus.
-        'User-Agent': 'account-sync/1.0',
+        Accept: 'application/json, text/plain, */*',
+        'Accept-Language': 'de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7',
+        'Sec-Fetch-Dest': 'empty',
+        'Sec-Fetch-Mode': 'cors',
+        'Sec-Fetch-Site': isMessaging ? 'same-site' : 'same-origin',
+        Referer: 'https://www.vinted.de/',
         Cookie: cookies.map((cookie) => `${cookie.name}=${cookie.value}`).join('; '),
       },
       session.proxy,
