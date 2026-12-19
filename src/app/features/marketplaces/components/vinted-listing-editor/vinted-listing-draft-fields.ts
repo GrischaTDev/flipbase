@@ -104,6 +104,19 @@ export class VintedListingDraftFields {
     { value: null, label: 'Noch kein Konto auswählen' },
     ...this.relistAccountOptions(),
   ]);
+  /** Bei nur einem hinterlegten Konto steht das Ziel fest, sonst wählt der Nutzer es selbst. */
+  readonly onlyAccount = computed(() => {
+    const accounts = this.store
+      .connections()
+      .filter((account) => account.workspaceId === this.session.workspaceId());
+    return accounts.length === 1 ? accounts[0] : null;
+  });
+  readonly accountChoiceVisible = computed(
+    () =>
+      !this.onlyAccount() ||
+      this.selectedAccount()?.connectionId !== this.onlyAccount()?.connectionId ||
+      (this.session.publicationAttempted() && !!this.accountIssue()),
+  );
   readonly relistingOnDifferentAccount = computed(() => {
     const source = this.session.activeSource();
     const selected = this.selectedAccount();

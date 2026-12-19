@@ -18288,6 +18288,10 @@ export type Database = {
         }
         Returns: Json
       }
+      marketplace_sync_actor: {
+        Args: { p_workspace_id: string }
+        Returns: string
+      }
       marketplace_sync_authorization_valid: {
         Args: { p_user_id: string; p_workspace_id: string }
         Returns: boolean

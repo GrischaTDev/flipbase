@@ -58,6 +58,8 @@ export class VintedAccountControlsComponent {
   readonly connections = input.required<readonly MarketplaceConnection[]>();
   readonly account = input.required<MarketplaceConnection>();
   readonly canManage = input(false);
+  /** Den Abgleich darf jeder starten, der das Konto bedient; Zeitplan und Verbindung nur Verwalter. */
+  readonly canSync = input(false);
   readonly allowAllAccounts = input(false);
   readonly allAccountsSelected = input(false);
   readonly chooserOnly = input(false);

@@ -105,6 +105,12 @@ export class VintedWorkspaceComponent {
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
   readonly teamSeller = computed(() => this.workspace.currentRole?.() === 'member');
+  // Lokale Konten gleicht nur der Browser ab, in dem die Erweiterung freigegeben ist.
+  readonly canSync = computed(
+    () =>
+      this.store.canManage() &&
+      !(this.teamSeller() && this.store.selectedConnection()?.executionMode === 'local'),
+  );
   private readonly api = inject(MarketplaceApiService);
   private readonly extension = inject(VintedLocalExtensionBridge);
   private readonly accountView = inject(VintedAccountViewService);

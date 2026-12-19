@@ -158,6 +158,7 @@ async function mockDrafts(
   planned = false,
   accountName?: string,
   connectedAccount = planned,
+  accountCount = connectedAccount ? 1 : 0,
 ) {
   const pixel = Buffer.from(
     await page.evaluate(() => {
@@ -182,7 +183,7 @@ async function mockDrafts(
     connectedAccount ? [] : undefined,
     undefined,
     false,
-    connectedAccount ? 1 : 0,
+    accountCount,
     accountName
       ? {
           origin: process.env['PWA_TEST_BACKEND_ORIGIN'] ?? 'http://127.0.0.1:54351',
@@ -475,8 +476,9 @@ async function mockPublication(
   enabled = true,
   loseFirstResponse = false,
   accountName?: string,
+  accountCount = 1,
 ) {
-  const state = await mockDrafts(page, true, accountName);
+  const state = await mockDrafts(page, true, accountName, true, accountCount);
   const job = { ...state.jobs[0] };
   state.jobs.splice(0);
   Object.assign(state.draft(), {
@@ -936,7 +938,7 @@ for (const missing of ['account', 'photos'] as const) {
   test(`fokussiert ${missing === 'account' ? 'das fehlende Zielkonto' : 'die fehlenden Fotos'} nach angeforderter Prüfung @marketplace-preview`, async ({
     page,
   }) => {
-    const state = await mockPublication(page);
+    const state = await mockPublication(page, true, false, undefined, 2);
     if (missing === 'account') state.draft().connectionId = null;
     else state.draft().images = [];
     await page.goto('/marketplaces/vinted/listing-drafts/9007199254740999');
@@ -1502,15 +1504,17 @@ for (const width of [1440, 390])
       page,
     }, testInfo) => {
       await page.setViewportSize({ width, height: 1000 });
-      const state = await mockDrafts(page, false, undefined, true);
+      const state = await mockDrafts(page, false, undefined, true, 2);
       if (dark) await page.addInitScript(() => localStorage.setItem('flipbase_theme', 'dark'));
       const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(error.message));
       await page.goto('/marketplaces/vinted/listings/new');
       const editor = page.locator('app-vinted-listing-editor');
       await expect(editor.getByRole('textbox', { name: 'Titel', exact: true })).toBeVisible();
-      await editor.getByRole('combobox', { name: 'Zielkonto für diesen Entwurf' }).click();
-      await page.getByRole('option', { name: 'Noch kein Konto auswählen', exact: true }).click();
+      // Bei mehreren Konten ist keines vorausgewählt.
+      await expect(
+        editor.getByRole('combobox', { name: 'Zielkonto für diesen Entwurf' }),
+      ).toContainText('Bitte wählen');
       expect(state.creates).toHaveLength(0);
       await editor.getByRole('textbox', { name: 'Titel', exact: true }).fill('Meine Jacke');
       await editor
@@ -2417,8 +2421,10 @@ test('ergänzt ein neues Vinted-Inserat aus Originalfotos nach KI-Vorschau @mark
   await editor
     .locator('input[type=file]')
     .setInputFiles({ name: 'jacke.png', mimeType: 'image/png', buffer: state.pixel });
-  await editor.getByRole('combobox', { name: 'Zielkonto für diesen Entwurf' }).click();
-  await page.getByRole('option', { name: 'Testkonto A', exact: true }).click();
+  // Das einzige Konto ist das Ziel, eine Auswahl entfällt.
+  await expect(editor.getByRole('combobox', { name: 'Zielkonto für diesen Entwurf' })).toHaveCount(
+    0,
+  );
   await generate.click();
   const dialog = page.getByRole('dialog', { name: 'Inserat mit KI vervollständigen' });
   await expect(dialog.getByText('Jeansjacke')).toBeVisible();

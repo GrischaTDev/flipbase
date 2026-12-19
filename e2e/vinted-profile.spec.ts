@@ -157,7 +157,7 @@ for (const [width, theme] of [
       );
       await expect(page.getByRole('link', { name: 'Neues Inserat' })).toHaveAttribute(
         'href',
-        /connectionId=/,
+        '/marketplaces/vinted/listings/new',
       );
       await expect(header.locator('[data-wallet-available]')).toContainText(/84[,.]50/);
       if (width < 768) {
