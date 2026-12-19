@@ -21,7 +21,7 @@ RUN npm install --global "$(node -p "require('./package.json').packageManager")"
     && curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /usr/share/keyrings/google-chrome.gpg \
     && echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] https://dl.google.com/linux/chrome/deb/ stable main' > /etc/apt/sources.list.d/google-chrome.list \
     && apt-get update \
-    && apt-get install -y --no-install-recommends google-chrome-stable xvfb openbox wmctrl imagemagick fonts-liberation locales libx11-6 libxi6 libxtst6 libxinerama1 libxkbcommon0 \
+    && apt-get install -y --no-install-recommends google-chrome-stable xvfb x11-xkb-utils openbox wmctrl imagemagick fonts-liberation locales libx11-6 libxi6 libxtst6 libxinerama1 libxkbcommon0 \
     && localedef -i de_DE -f UTF-8 de_DE.UTF-8 \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /etc/opt/chrome/policies/managed \
