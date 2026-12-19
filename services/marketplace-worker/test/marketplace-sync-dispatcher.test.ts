@@ -904,3 +904,65 @@ test('parallel worker fills two slots, keeps heartbeat live and drains before re
   assert.equal(events.at(-1), 'release');
   assert.equal(events.includes('lost'), false);
 });
+
+test('a job accepted while a claim is running is fetched right after it instead of with the next tick', async () => {
+  const queue: string[] = [];
+  const started: string[] = [];
+  let finishFirstClaim!: () => void;
+  const firstClaim = new Promise<void>((resolve) => {
+    finishFirstClaim = resolve;
+  });
+  let claims = 0;
+  const dispatcher = new MarketplaceSyncDispatcher<string>({
+    workerId,
+    timers: { setInterval: () => 'timer', clearInterval: () => undefined },
+    maxJobsPerPoll: 4,
+    parallelism: () => 1,
+    store: {
+      acquireWorker: async () => ({
+        workerId,
+        workerEpoch: 1,
+        expiresAt: new Date(Date.now() + 90_000).toISOString(),
+      }),
+      heartbeatWorker: async () => true,
+      releaseWorker: async () => true,
+      recover: async () => ({ interruptedOperations: 0 }),
+      claim: async () => null,
+    },
+    work: {
+      claim: async () => {
+        claims += 1;
+        if (claims > 1) return queue.shift() ?? null;
+        // Die Datenbank hat bereits „nichts zu tun“ festgestellt, die Antwort ist noch unterwegs.
+        await firstClaim;
+        return null;
+      },
+      run: async (job) => {
+        started.push(job);
+      },
+    },
+    run: async () => undefined,
+    onRuntimeLost: () => assert.fail('Laufzeit verloren'),
+  });
+  await dispatcher.initialize();
+  await dispatcher.wake();
+  assert.equal(claims, 0, 'Vor dem Start holt das Wecken nichts ab');
+  dispatcher.start();
+
+  const polling = dispatcher.poll();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(claims, 1);
+  queue.push('chat');
+  await dispatcher.wake();
+  assert.deepEqual(started, []);
+  finishFirstClaim();
+  await polling;
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.deepEqual(started, ['chat']);
+
+  queue.push('next chat');
+  await dispatcher.wake();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.deepEqual(started, ['chat', 'next chat']);
+  await dispatcher.release();
+});

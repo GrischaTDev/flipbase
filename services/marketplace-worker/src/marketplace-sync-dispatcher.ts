@@ -70,6 +70,7 @@ export class MarketplaceSyncDispatcher<Job = CloudMessageClaim> {
   private heartbeatTimer?: unknown;
   private started = false;
   private stopped = false;
+  private wakeRequested = false;
   private lost = false;
   private readonly active = new Set<Promise<void>>();
 
@@ -124,7 +125,18 @@ export class MarketplaceSyncDispatcher<Job = CloudMessageClaim> {
       await running;
     } finally {
       this.polling = undefined;
+      // Ein währenddessen eingegangener Auftrag wartet sonst bis zum nächsten Takt.
+      if (this.wakeRequested) void this.wake();
     }
+  }
+
+  /** Holt einen gerade angenommenen Auftrag sofort ab, statt auf den nächsten Takt zu warten. */
+  async wake(): Promise<void> {
+    if (!this.ready) return;
+    this.wakeRequested = this.polling !== undefined;
+    if (this.wakeRequested) return;
+    // Scheitert das Wecken, übernimmt der regelmäßige Takt den weiterhin wartenden Auftrag.
+    await this.poll().catch(() => undefined);
   }
 
   private async drainAvailableJobs(): Promise<void> {

@@ -491,8 +491,8 @@ async function main(): Promise<void> {
           )
       : undefined,
     accountActions,
-    wakeListingEdits: async () => {
-      if (dispatcher?.ready) await dispatcher.poll();
+    wakeAccountActions: async () => {
+      await dispatcher?.wake();
     },
     browserDialogs,
     broker,

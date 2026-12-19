@@ -362,7 +362,7 @@ test('admits the listing editor payload for removing one photo and rejects overs
   const server = new MarketplaceBrowserHttpApi({
     users: { userId: async () => userId },
     accountActions: store,
-    wakeListingEdits: async () => {
+    wakeAccountActions: async () => {
       wakeAfterAdmissions.push(admissions.length);
       throw new Error('Der nächste geplante Abruf übernimmt');
     },

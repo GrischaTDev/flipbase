@@ -121,7 +121,7 @@ interface BrowserUserVerifier {
 
 interface BrowserApiOptions {
   accountActions?: SupabaseMarketplaceAccountActionStore;
-  wakeListingEdits?: () => Promise<void>;
+  wakeAccountActions?: () => Promise<void>;
   browserDialogs?: Pick<MarketplaceBrowserDialog, 'connectPresence' | 'requestOpen'>;
   broker: BrowserBroker;
   users: BrowserUserVerifier;
@@ -407,14 +407,14 @@ export class MarketplaceBrowserHttpApi {
   private readonly inFlight = new Set<string>();
   private readonly loginAttempts = new Map<string, ActiveLoginAttempt>();
   private readonly accountActions?: SupabaseMarketplaceAccountActionStore;
-  private readonly wakeListingEdits?: BrowserApiOptions['wakeListingEdits'];
+  private readonly wakeAccountActions?: BrowserApiOptions['wakeAccountActions'];
   private readonly browserDialogs?: BrowserApiOptions['browserDialogs'];
   /** Fester Abschnitt, in dem eine Inseratroute scheiterte; nur für das Protokoll. */
   private readonly listingFailurePhases = new WeakMap<object, string>();
 
   constructor(options: BrowserApiOptions) {
     this.accountActions = options.accountActions;
-    this.wakeListingEdits = options.wakeListingEdits;
+    this.wakeAccountActions = options.wakeAccountActions;
     this.browserDialogs = options.browserDialogs;
     this.broker = options.broker;
     this.users = options.users;
@@ -785,10 +785,9 @@ export class MarketplaceBrowserHttpApi {
           await this.accountActions.enqueue(scope, body.requestId, actionKind, payload),
         );
         json(response, 202, accepted);
-        if (actionKind === 'listing_edit_intent')
-          void Promise.resolve()
-            .then(this.wakeListingEdits)
-            .catch(() => undefined);
+        void Promise.resolve()
+          .then(this.wakeAccountActions)
+          .catch(() => undefined);
         return;
       }
       let accounts = this.accounts;
