@@ -93,7 +93,7 @@ test('recovery never releases an unknown or foreign-host Chromium profile', asyn
   assert.equal(confirmed, 0);
 });
 
-test('only released connections start their sync without Chrome', async () => {
+test('every account sync starts without Chrome while all other work opens Chrome', async () => {
   const events: string[] = [];
   const handle = {
     run: async () => {
@@ -113,18 +113,8 @@ test('only released connections start their sync without Chrome', async () => {
     stop: async () => undefined,
   };
   const profileId = 'chromium_00000000-0000-4000-8000-000000000001';
-  for (const connections of [undefined, new Set<string>(), new Set(['other'])])
-    await new MarketplaceProfileBrowser({
-      chromium,
-      chromiumRegistry: registry,
-      directSyncConnections: connections,
-    }).openForSync(profileId);
-  const released = new MarketplaceProfileBrowser({
-    chromium,
-    chromiumRegistry: registry,
-    directSyncConnections: new Set(['connection']),
-  });
-  await released.openForSync(profileId);
-  await released.open(profileId);
-  assert.deepEqual(events, ['chrome', 'chrome', 'chrome', 'direct:connection', 'chrome']);
+  const browser = new MarketplaceProfileBrowser({ chromium, chromiumRegistry: registry });
+  await browser.openForSync(profileId);
+  await browser.open(profileId);
+  assert.deepEqual(events, ['direct:connection', 'chrome']);
 });

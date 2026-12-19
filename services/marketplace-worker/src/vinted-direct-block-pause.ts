@@ -2,7 +2,7 @@
  * Nutzervorgabe: Nach einer Blockade versucht es der nächste Abgleich wieder direkt. Nach vier
  * Blockaden in Folge setzt der direkte Weg jeweils zwei Abgleiche aus; dort übernimmt Chrome.
  */
-export class VintedDirectReadPolicy {
+export class VintedDirectBlockPause {
   private readonly accounts = new Map<string, { blocks: number; skip: number }>();
 
   /** Fragt vor jedem Abgleich und zählt dabei ausgesetzte Abgleiche herunter. */

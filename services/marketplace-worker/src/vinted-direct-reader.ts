@@ -1,5 +1,5 @@
 import type { VintedDirectReadSession } from './chromium-broker-client.ts';
-import type { VintedDirectResponse } from './vinted-direct-read-contracts.ts';
+import type { VintedDirectResponse } from './vinted-direct-allowed-addresses.ts';
 
 /** Warum ein direkter Abruf an Chrome übergeben wird. */
 export type VintedDirectRejection =
@@ -37,7 +37,7 @@ function stepLabel(path: string): string {
 }
 
 /** Abrufquelle ohne Browser. Nach der ersten Ablehnung geht keine weitere Anfrage an Vinted. */
-export class VintedDirectSource {
+export class VintedDirectReader {
   readonly steps: VintedDirectReadStep[] = [];
   private rejected?: VintedDirectReadRejectedError;
   private limited = false;

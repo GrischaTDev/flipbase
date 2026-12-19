@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import {
   isVintedDirectReadPath,
   type VintedDirectResponse,
-} from './vinted-direct-read-contracts.ts';
+} from './vinted-direct-allowed-addresses.ts';
 
 export interface DirectReadProxy {
   server: string;
@@ -138,7 +138,7 @@ interface DirectReadSession {
 }
 
 /** Kurzlebige Lesesitzungen im Browserdienst. Anmeldedaten verlassen diesen Dienst nicht. */
-export class ChromiumDirectReads {
+export class VintedDirectRequests {
   private readonly sessions = new Map<string, DirectReadSession>();
   private readonly request: DirectRequest;
 

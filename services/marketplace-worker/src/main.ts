@@ -158,7 +158,6 @@ async function main(): Promise<void> {
       chromium,
       goLogin,
       chromiumRegistry,
-      directSyncConnections: config.directSyncConnections,
     });
     chromiumProfileOptions = {
       supabaseUrl: config.supabaseUrl,

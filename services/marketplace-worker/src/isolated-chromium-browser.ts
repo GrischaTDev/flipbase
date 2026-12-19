@@ -9,8 +9,11 @@ import { BrowserActionFailedError, unexpectedFailureDetail } from './vinted-list
 import type { ChromiumProfileStore, ChromiumProfileLease } from './chromium-profile-store.ts';
 import type { ChromiumBrokerClient } from './chromium-broker-client.ts';
 import type { ChromiumProfileNetwork } from './chromium-persistent-browser.ts';
-import { openVintedDirectFirst, type VintedReadAttempt } from './vinted-direct-browser.ts';
-import { VintedDirectReadPolicy } from './vinted-direct-read-policy.ts';
+import {
+  openVintedSyncDirectOrChrome,
+  type VintedReadAttempt,
+} from './vinted-sync-direct-or-chrome.ts';
+import { VintedDirectBlockPause } from './vinted-direct-block-pause.ts';
 
 interface IsolatedChromiumOptions {
   /** Pause vor dem zweiten Ladeversuch der Startseite; nur Tests verkürzen sie. */
@@ -27,7 +30,7 @@ interface IsolatedChromiumOptions {
 export class IsolatedChromiumBrowser {
   private readonly options: IsolatedChromiumOptions;
   private readonly leases = new Map<string, ChromiumProfileLease>();
-  private readonly directReads = new VintedDirectReadPolicy();
+  private readonly directReads = new VintedDirectBlockPause();
   constructor(options: IsolatedChromiumOptions) {
     this.options = options;
   }
@@ -49,7 +52,7 @@ export class IsolatedChromiumBrowser {
     if (!launcher.openDirectRead || route?.kind !== 'proxy' || !route.server.startsWith('http:'))
       return this.start(profileId, lease);
     const proxy = { server: route.server, username: route.username, password: route.password };
-    return openVintedDirectFirst({
+    return openVintedSyncDirectOrChrome({
       profileId,
       policy: this.directReads,
       openDirect: () => launcher.openDirectRead!(lease.directory, proxy),

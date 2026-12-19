@@ -8,7 +8,7 @@ import {
   negotiationProviderTime,
 } from './vinted-negotiation-contracts.ts';
 import type { Page } from 'playwright';
-import { VintedDirectReadRejectedError, VintedDirectSource } from './vinted-direct-source.ts';
+import { VintedDirectReadRejectedError, VintedDirectReader } from './vinted-direct-reader.ts';
 import {
   parseVintedPublicationAge,
   vintedPublicationAgeLabel,
@@ -1085,10 +1085,10 @@ interface SourceReadContext {
 }
 
 /** Angemeldete Vinted-Seite im Browser oder direkter Abruf ohne Browser. */
-export type VintedReadSource = Page | VintedDirectSource;
+export type VintedReadSource = Page | VintedDirectReader;
 
 /** Übersetzt eine direkte Antwort in dieselbe Fehlerform wie der Abruf in der Vinted-Seite. */
-async function readDirectJson(source: VintedDirectSource, path: string): Promise<unknown> {
+async function readDirectJson(source: VintedDirectReader, path: string): Promise<unknown> {
   const response = await source.read(path);
   const area = /\/messaging\/main\/inbox/.test(path)
     ? 'inbox'
@@ -1136,7 +1136,7 @@ async function vintedJson(
 ): Promise<unknown> {
   if (context?.blocked) throw context.blocked;
   if (context) context.count++;
-  if (page instanceof VintedDirectSource)
+  if (page instanceof VintedDirectReader)
     return checkedVintedJson(await readDirectJson(page, path), context);
   let result: unknown;
   try {
@@ -1580,7 +1580,7 @@ export async function readVintedAccountImport(
   const sessionRenewalWaitMs = options.sessionRenewalWaitMs ?? vintedSessionRenewalWaitMs;
   const reads: SourceReadContext = { count: 0, authorize, browserFailures: [], sourceFailures: [] };
   await atImportStage('navigation', async () => {
-    if (page instanceof VintedDirectSource) return;
+    if (page instanceof VintedDirectReader) return;
     try {
       if (new URL(page.url()).origin === 'https://www.vinted.de') return;
     } catch {
@@ -1592,7 +1592,7 @@ export async function readVintedAccountImport(
     await onStage?.('profile');
     await authorize();
     // Ohne Browser gibt es keine Erneuerung; eine abgelehnte Anmeldung übernimmt Chrome.
-    return page instanceof VintedDirectSource
+    return page instanceof VintedDirectReader
       ? vintedJson(page, '/api/v2/users/current', reads)
       : readBrowserProfile(page, authorize, reads, sessionRenewalWaitMs);
   });
@@ -1679,7 +1679,7 @@ export async function readVintedAccountImport(
   for (const candidate of candidatesForAge
     .filter((entry) => Date.parse(observedAt) - entry.checkedAt >= publicationAgeRetryInterval)
     // Das Alter steht nur auf der Artikelseite; der direkte Weg überlässt sie Chrome.
-    .slice(0, page instanceof VintedDirectSource ? 0 : maxPublicationAgeReadsPerSync)) {
+    .slice(0, page instanceof VintedDirectReader ? 0 : maxPublicationAgeReadsPerSync)) {
     await atImportStage('publications', authorize);
     const cached = publicationAges.get(candidate.id)!;
     cached.publicationAgeCheckedAt = observedAt;

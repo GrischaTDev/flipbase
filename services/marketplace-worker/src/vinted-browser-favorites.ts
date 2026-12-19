@@ -7,7 +7,7 @@ import type {
 } from '../../../supabase/functions/_shared/marketplace-message-contracts.d.ts';
 import { readVintedCsrfToken } from './vinted-browser-messages.ts';
 import { VintedImportRequestError, type VintedReadSource } from './vinted-account-import.ts';
-import { VintedDirectSource } from './vinted-direct-source.ts';
+import { VintedDirectReader } from './vinted-direct-reader.ts';
 import {
   createInboxReader,
   isMessagingId,
@@ -152,7 +152,7 @@ function validCommand(accountId: string, command: MarketplaceFavoriteMessageComm
 }
 /** Lesender Abruf ohne Browser; Ablehnungen meldet die Quelle selbst für den Wechsel zu Chrome. */
 async function directPayload(
-  source: VintedDirectSource,
+  source: VintedDirectReader,
   path: string,
 ): Promise<Record<string, unknown>> {
   const response = await source.read(path);
@@ -178,7 +178,7 @@ function requestsFor(page: VintedReadSource, accountId: string, authorize: () =>
     } catch {
       throw new FavoriteRequestError('authorization_expired');
     }
-    if (page instanceof VintedDirectSource) return;
+    if (page instanceof VintedDirectReader) return;
     try {
       if (new URL(page.url()).origin === 'https://www.vinted.de') return;
     } catch {
@@ -189,7 +189,7 @@ function requestsFor(page: VintedReadSource, accountId: string, authorize: () =>
   async function csrf() {
     await assertAuthorized();
     // Schreibaktionen brauchen immer den Browser.
-    if (page instanceof VintedDirectSource) throw new FavoriteRequestError('login_required');
+    if (page instanceof VintedDirectReader) throw new FavoriteRequestError('login_required');
     const token = await readVintedCsrfToken(page);
     if (typeof token !== 'string' || !token.trim() || token.length > 512 || /[\r\n]/.test(token))
       throw new FavoriteRequestError('login_required');
@@ -203,7 +203,7 @@ function requestsFor(page: VintedReadSource, accountId: string, authorize: () =>
     options?: { allowForbiddenRejection?: boolean },
   ): Promise<{ payload: Record<string, unknown>; readAfterWriteToken?: string }> {
     await assertAuthorized();
-    if (page instanceof VintedDirectSource) {
+    if (page instanceof VintedDirectReader) {
       if (body) throw new FavoriteRequestError('login_required');
       return { payload: await directPayload(page, path) };
     }

@@ -9,15 +9,15 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import type { ChromiumContainerLauncher } from '../src/chromium-container-launcher.ts';
 import {
-  ChromiumDirectReads,
+  VintedDirectRequests,
   readVintedProfileCookies,
   requestThroughProxy,
-} from '../src/chromium-direct-read.ts';
+} from '../src/vinted-direct-request.ts';
 import {
   chromiumHostOperations,
   dispatchChromiumHostCommand,
 } from '../src/chromium-host-broker.ts';
-import { isVintedDirectReadPath } from '../src/vinted-direct-read-contracts.ts';
+import { isVintedDirectReadPath } from '../src/vinted-direct-allowed-addresses.ts';
 
 const profileId = 'chromium_aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const proxy = { server: 'http://proxy.example:8080' };
@@ -91,7 +91,7 @@ test('the browser service reads directly without starting a container or returni
     root,
     undefined,
     1,
-    new ChromiumDirectReads(async (url, headers) => {
+    new VintedDirectRequests(async (url, headers) => {
       requests.push({ url, headers });
       return answer;
     }),

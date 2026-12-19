@@ -26,8 +26,6 @@ export interface MarketplaceBrowserServerConfig {
   ipRoyalMaxPriceCents?: number;
   chromiumSeccompProfile?: string;
   chromiumWritesEnabled?: boolean;
-  /** Verbindungen, deren Abgleich zuerst ohne Browser liest; alle übrigen nutzen Chrome. */
-  directSyncConnections?: ReadonlySet<string>;
 }
 
 // Ein Wechsel darf erst mit der korrigierten Verlängerungslogik wirksam werden.
@@ -159,16 +157,6 @@ export function marketplaceBrowserServerConfig(
     (listingPublishingFlag === '1' && (provider !== 'chromium' || chromiumWritesFlag !== '1'))
   )
     throw new Error('Inseratveröffentlichung ist nicht vollständig freigegeben.');
-  const directSyncConnections = (environment['MARKETPLACE_DIRECT_SYNC_CONNECTIONS'] ?? '')
-    .split(',')
-    .map((connectionId) => connectionId.trim())
-    .filter(Boolean);
-  if (
-    directSyncConnections.some(
-      (connectionId) => !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(connectionId),
-    )
-  )
-    throw new Error('Freigabeliste für direkte Abgleiche ist ungültig');
   const chromiumSeccompProfile =
     environment['MARKETPLACE_CHROMIUM_SECCOMP_PROFILE'] ??
     '/opt/flipbase-marketplace/chromium-seccomp.json';
@@ -248,7 +236,6 @@ export function marketplaceBrowserServerConfig(
           ipRoyalMaxPriceCents,
           chromiumSeccompProfile,
           chromiumWritesEnabled: chromiumWritesFlag === '1',
-          directSyncConnections: new Set(directSyncConnections),
         }
       : {}),
   };

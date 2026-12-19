@@ -7,8 +7,8 @@ import type { BrowserDesktop, BrowserDragPoint } from './gologin-cloud-browser.t
 import { ChromiumContainerLauncher } from './chromium-container-launcher.ts';
 import { GoLoginSessionProxy } from './gologin-session-proxy.ts';
 import { ChromiumProfileStore } from './chromium-profile-store.ts';
-import { ChromiumDirectReads, type DirectReadProxy } from './chromium-direct-read.ts';
-import type { VintedDirectResponse } from './vinted-direct-read-contracts.ts';
+import { VintedDirectRequests, type DirectReadProxy } from './vinted-direct-request.ts';
+import type { VintedDirectResponse } from './vinted-direct-allowed-addresses.ts';
 import {
   CloudBrowserStoppedUncleanlyError,
   CloudBrowserStopUncertainError,
@@ -39,7 +39,7 @@ export function chromiumHostOperations(
   profileRoot: string,
   goLoginProxy?: GoLoginSessionProxy,
   capacity = 1,
-  directReads = new ChromiumDirectReads(),
+  directReads = new VintedDirectRequests(),
 ): ChromiumHostOperations {
   if (!Number.isInteger(capacity) || capacity < 1 || capacity > 8)
     throw new Error('Ungültige Browserkapazität');
