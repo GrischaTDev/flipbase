@@ -12,6 +12,7 @@ import type { ChromiumProfileNetwork } from './chromium-persistent-browser.ts';
 import {
   openVintedSyncDirectOrChrome,
   type VintedReadAttempt,
+  type VintedReadPurpose,
 } from './vinted-sync-direct-or-chrome.ts';
 import { VintedDirectBlockPause } from './vinted-direct-block-pause.ts';
 
@@ -23,7 +24,11 @@ interface IsolatedChromiumOptions {
     Partial<Pick<ChromiumBrokerClient, 'openDirectRead'>>;
   network: { resolve(profileId: string): Promise<ChromiumProfileNetwork> };
   /** Messwerte eines Abgleichs, der ohne Browser beginnen durfte. */
-  onReadAttempts?: (connectionId: string, attempts: readonly VintedReadAttempt[]) => void;
+  onReadAttempts?: (
+    connectionId: string,
+    attempts: readonly VintedReadAttempt[],
+    purpose: VintedReadPurpose,
+  ) => void;
 }
 
 /** Der Controller verwaltet Profile und Reservierungen, aber keine Playwright-Verbindung. */
@@ -44,7 +49,11 @@ export class IsolatedChromiumBrowser {
    * Reserviert das Profil, liest aber zuerst ohne Browser. Chrome startet erst, wenn Vinted
    * ablehnt oder die Anmeldung erneuert werden muss. Ohne eigene IP bleibt es bei Chrome.
    */
-  async openDirectFirst(profileId: string, connectionId: string): Promise<CloudBrowserHandle> {
+  async openDirectFirst(
+    profileId: string,
+    connectionId: string,
+    purpose: VintedReadPurpose = 'sync',
+  ): Promise<CloudBrowserHandle> {
     const { launcher, network, onReadAttempts } = this.options;
     const lease = await this.options.profiles.acquire(profileId);
     this.leases.set(profileId, lease);
@@ -62,7 +71,7 @@ export class IsolatedChromiumBrowser {
         await lease.confirmStopped();
         this.leases.delete(profileId);
       },
-      onAttempts: (attempts) => onReadAttempts?.(connectionId, attempts),
+      onAttempts: (attempts) => onReadAttempts?.(connectionId, attempts, purpose),
     });
   }
 

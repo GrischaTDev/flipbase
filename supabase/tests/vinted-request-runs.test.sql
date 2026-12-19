@@ -60,5 +60,12 @@ select is(jsonb_array_length(public.vinted_request_runs_summary(24)->'blocks'),2
 select is(public.vinted_request_runs_summary(24)#>>'{blocks,0,endedAt}',null,'Jüngste Blockade läuft noch');
 select is(public.vinted_request_runs_summary(24)#>>'{blocks,1,attempts}','2','Versuche der ersten Blockade');
 select ok((public.vinted_request_runs_summary(24)#>>'{blocks,1,endedAt}')::timestamptz - (public.vinted_request_runs_summary(24)#>>'{blocks,1,startedAt}')::timestamptz = interval '10 minutes','Dauer bis zum nächsten Erfolg');
+reset role;
+select public.vinted_request_runs_record(jsonb_build_array(jsonb_build_object('run_key','chat','started_at',now(),'account_label','Konto A',
+  'method','direct','result','ok','duration_ms',9000,'detail',jsonb_build_object('anlass','Chat geöffnet'))));
+set local role authenticated;
+select is(public.vinted_request_runs_summary(24)#>'{methods,direct}'->>'succeeded','3','Ein geöffneter Chat zählt als Abruf');
+select is(public.vinted_request_runs_summary(24)#>'{methods,direct}'->>'durationMs','2000','Ein geöffneter Chat verändert die mittlere Abgleichsdauer nicht');
+select is(public.vinted_request_accounts()#>>'{0,runs,0,result}','blocked','Die Kontokarte zeigt nur Abgleiche');
 select * from finish();
 rollback;

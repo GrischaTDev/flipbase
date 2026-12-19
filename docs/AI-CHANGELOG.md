@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-19 - Juna - Chats werden direkt gelesen, schnelles Wechseln stapelt keine Abrufe
+
+Beim Öffnen eines Vinted-Chats startete der Server bisher jedes Mal Chrome. Der Auftrag beginnt jetzt wie der Abgleich ohne Browser. Chrome übernimmt weiterhin, wenn Vinted ablehnt oder die Anmeldung bald abläuft. Nachrichten, Bilder und Angebote sendet unverändert Chrome.
+
+Schon bisher lief je Ansicht nur ein Abruf, der neue Chat musste aber auf das Ende des alten warten. Jetzt gilt: Abgerufen wird nur ein Chat, der 300 ms ausgewählt bleibt. Ein in den letzten 15 Sekunden gelesener Chat wird beim Zurückwechseln nicht erneut abgerufen. Ein Wechsel beendet das Warten auf den vorherigen Chat, und ein neuer Auftrag ersetzt per Trigger die noch wartenden Chatabrufe derselben Person, auch bei anderen Konten. Laufende Abrufe werden nicht hart abgebrochen: Sie dauern nur kurz, und ihr Ergebnis wird gespeichert.
+
+„Vinted-Abrufe“ zeigt geöffnete Chats mit dem Anlass „Chat geöffnet“. Sie zählen mit, verändern aber weder die mittlere Dauer der Abgleiche noch die Kontokarten.
+
 ## 2026-12-19 - Juna - Vinted-Anmeldung verliert keine Umlaute mehr, Vinted-Abrufe laufen live
 
 Beim Eintippen der Vinted-Zugangsdaten ging gelegentlich ein Zeichen verloren. Betroffen waren nur Zeichen, die auf der eingestellten US-Tastatur fehlen: `xdotool` belegt dafür kurz eine freie Taste um, und ein ausgelasteter Chrome verpasst den Anschlag. Das hielt auch Auslieferungen auf. Die Cloud-Sitzung verwendet jetzt die deutsche Tastaturbelegung. Seltene fremde Buchstaben können weiter verloren gehen, deshalb tippt Flipbase ein abweichendes Feld bis zu dreimal statt einmal neu. Abgesendet wird weiterhin erst nach geprüften Feldern und höchstens einmal.

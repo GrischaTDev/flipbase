@@ -139,8 +139,8 @@ async function main(): Promise<void> {
       serviceRoleKey: config.serviceRoleKey,
     });
     const chromium = new IsolatedChromiumBrowser({
-      onReadAttempts: (connectionId, attempts) => {
-        void requestRuns.record(connectionId, attempts).catch(() => {
+      onReadAttempts: (connectionId, attempts, purpose) => {
+        void requestRuns.record(connectionId, attempts, purpose).catch(() => {
           process.stderr.write('Messwerte des Vinted-Abgleichs wurden nicht gespeichert!\n');
         });
       },

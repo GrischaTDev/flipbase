@@ -18,6 +18,9 @@ import {
 /** So lange muss die Anmeldung noch gelten; sonst erneuert Chrome sie mit demselben Abgleich. */
 const minimumAccessMs = 6 * 60_000;
 
+/** Anlass eines reinen Leseauftrags: planmäßiger Abgleich oder ein geöffneter Chat. */
+export type VintedReadPurpose = 'sync' | 'conversation';
+
 export interface VintedReadAttempt {
   readonly method: 'direct' | 'browser';
   result: string;

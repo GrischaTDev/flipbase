@@ -1999,6 +1999,38 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
     expect(fixture.nativeElement.textContent).toContain('nicht verfügbar');
     expect(store.selectedConnection()?.connectionId).toBe(accounts[1].connectionId);
   });
+  it('liest beim Wechsel den neuen Cloud-Chat sofort und wartet nicht auf den vorherigen', async () => {
+    api.readSnapshot.mockImplementation(async (scope: AccountScope) => {
+      const current = snapshot(scope);
+      const [first] = current.conversations.items;
+      return {
+        ...current,
+        conversations: {
+          ...current.conversations,
+          items: [first!, { ...first!, id: 'conversation-second', externalId: '902' }],
+        },
+      };
+    });
+    const fixture = await render();
+    const [first, second] = store.snapshot()!.conversations.items;
+    const isFirstCurrent: (() => boolean)[] = [];
+    vi.mocked(store.refreshCloudConversation).mockClear();
+    vi.mocked(store.refreshCloudConversation).mockImplementation((id, isCurrent) => {
+      if (id !== first!.id) return Promise.resolve(detailResult);
+      isFirstCurrent.push(isCurrent);
+      return new Promise(() => undefined);
+    });
+    void fixture.componentInstance.openConversation(first!);
+    await vi.waitFor(() => expect(isFirstCurrent).toHaveLength(1));
+    expect(isFirstCurrent[0]!()).toBe(true);
+    await fixture.componentInstance.openConversation(second!);
+    expect(isFirstCurrent[0]!()).toBe(false);
+    expect(store.refreshCloudConversation).toHaveBeenLastCalledWith(
+      second!.id,
+      expect.any(Function),
+    );
+    expect(fixture.componentInstance.chat.isRefreshingConversation()).toBe(false);
+  });
   it('erholt die Liste unter Alle Konten nach einem Gesprächsdirektlink ohne erneuten Klick', async () => {
     const accountView = TestBed.inject(VintedAccountViewService);
     const storageKey = `flipbase:vinted:all-accounts:${JSON.stringify(['user-a', accounts[0].workspaceId])}`;
@@ -2053,6 +2085,7 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
       );
       const fixture = await render();
       await settle(fixture);
+      await vi.advanceTimersByTimeAsync(300);
       await settle(fixture);
       expect(store.selectedConnection()?.connectionId).toBe(accounts[1].connectionId);
       expect(store.selectedConversationId()).toBe(target.id);
