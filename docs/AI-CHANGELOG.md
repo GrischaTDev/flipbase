@@ -1,5 +1,17 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-19 - Juna - Alle Vinted-Konten gleichen zuerst ohne Chrome ab
+
+Der direkte Abgleich war auf zwei Konten begrenzt. Vom 18.12. abends bis zum 19.12. mittags liefen dort 170 von 196 Abgleichen direkt, keiner wurde von Vinted abgelehnt. Die übrigen 26 übernahm Chrome, weil die Anmeldung bald ablief.
+
+Auf Wunsch des Nutzers gilt der Weg jetzt für alle Konten. Die Freigabeliste `MARKETPLACE_DIRECT_SYNC_CONNECTIONS` ist entfernt; ein noch gesetzter Wert hat keine Wirkung. Die Schutzregeln bleiben: Chrome übernimmt bei Ablehnung oder bald ablaufender Anmeldung, nur Chrome erneuert die Anmeldung, und nach vier Blockaden in Folge setzt der direkte Weg zwei Abgleiche aus. Inserate, Nachrichten und alle anderen Aktionen laufen unverändert über Chrome.
+
+Einzelheiten eines Inserats, etwa Beschreibung und Merkmale, liest weiter nur Chrome. Sie werden dadurch nur noch bei dessen Läufen aufgefrischt, etwa stündlich je Konto.
+
+Fünf Dateien des direkten Wegs trugen „Browser“ oder „Chromium“ im Namen, obwohl dabei kein Browser läuft, oder waren zu allgemein benannt. Sie heißen jetzt nach ihrer Aufgabe, zum Beispiel `vinted-direct-request.ts`. Am Verhalten ändert das nichts.
+
+Geprüft: alle Tests des Marketplace-Workers, Typen und Bau.
+
 ## 2026-12-19 - Juna - Browsertests für gepufferte Einkäufe vertragen erneutes Senden
 
 Der Job „Production PWA“ schlug am 17., 18. und 19.12. an derselben Stelle fehl. Der Test erwartete nach einer verlorenen Antwort genau eine Speicheranfrage. Flipbase sendet den offenen Versuch aber erneut, sobald eine Zugangsprüfung zurückkommt. In der Aufzeichnung lagen 26 Millisekunden dazwischen, beide Anfragen hatten denselben Inhalt. An der Anwendung war nichts falsch.

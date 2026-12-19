@@ -4,7 +4,7 @@ import type { chromium } from 'playwright';
 import {
   parseVintedDirectResponse,
   type VintedDirectResponse,
-} from './vinted-direct-read-contracts.ts';
+} from './vinted-direct-allowed-addresses.ts';
 import { browserCommandLimit, isolatedBrowserActions } from './isolated-browser-actions.ts';
 import {
   CloudBrowserStopUncertainError,

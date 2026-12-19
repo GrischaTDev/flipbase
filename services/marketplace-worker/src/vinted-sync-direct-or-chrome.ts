@@ -5,15 +5,15 @@ import {
   type CloudBrowserHandle,
 } from './gologin-cloud-browser.ts';
 import type { VintedDirectReadSession } from './chromium-broker-client.ts';
-import type { VintedDirectReadPolicy } from './vinted-direct-read-policy.ts';
+import type { VintedDirectBlockPause } from './vinted-direct-block-pause.ts';
 import { readVintedAccountImport } from './vinted-account-import.ts';
 import { readVintedFavoriteEvents } from './vinted-browser-favorites.ts';
 import { syncVintedListingDetails } from './vinted-listing-detail-sync.ts';
 import {
   VintedDirectReadRejectedError,
-  VintedDirectSource,
+  VintedDirectReader,
   type VintedDirectReadStep,
-} from './vinted-direct-source.ts';
+} from './vinted-direct-reader.ts';
 
 /** So lange muss die Anmeldung noch gelten; sonst erneuert Chrome sie mit demselben Abgleich. */
 const minimumAccessMs = 6 * 60_000;
@@ -28,7 +28,7 @@ export interface VintedReadAttempt {
 
 interface DirectFirstOptions {
   profileId: string;
-  policy: VintedDirectReadPolicy;
+  policy: VintedDirectBlockPause;
   openDirect(): Promise<VintedDirectReadSession>;
   startChrome(): Promise<CloudBrowserHandle>;
   /** Beendet Chrome, wenn sein Start ohne bestätigten Stopp abbrach. */
@@ -43,11 +43,11 @@ interface DirectFirstOptions {
  * Abgleichsitzung, die zuerst ohne Browser liest. Erst wenn Vinted ablehnt oder die Anmeldung
  * abläuft, startet Chrome und führt denselben Auftrag zu Ende.
  */
-export function openVintedDirectFirst(options: DirectFirstOptions): CloudBrowserHandle {
+export function openVintedSyncDirectOrChrome(options: DirectFirstOptions): CloudBrowserHandle {
   const now = options.now ?? Date.now;
   const attempts: VintedReadAttempt[] = [];
   let session: VintedDirectReadSession | undefined;
-  let source: VintedDirectSource | undefined;
+  let source: VintedDirectReader | undefined;
   let chrome: CloudBrowserHandle | undefined;
   let chromeStart: Promise<CloudBrowserHandle> | undefined;
   let closing = false;
@@ -100,7 +100,7 @@ export function openVintedDirectFirst(options: DirectFirstOptions): CloudBrowser
     });
     if (session.accessExpiresAt === null || session.accessExpiresAt - now() < minimumAccessMs)
       throw new VintedDirectReadRejectedError('token_short');
-    source = new VintedDirectSource(session);
+    source = new VintedDirectReader(session);
     let snapshot;
     try {
       snapshot = await readVintedAccountImport(
@@ -141,7 +141,7 @@ export function openVintedDirectFirst(options: DirectFirstOptions): CloudBrowser
           }),
         );
       const startedAt = now();
-      let current: VintedDirectSource | undefined;
+      let current: VintedDirectReader | undefined;
       const finish = (result: string) =>
         attempts.push({
           method: 'direct',

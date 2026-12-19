@@ -6,9 +6,12 @@ import {
   type CloudBrowserHandle,
 } from '../src/gologin-cloud-browser.ts';
 import type { VintedAccountImport } from '../src/vinted-account-import.ts';
-import { openVintedDirectFirst, type VintedReadAttempt } from '../src/vinted-direct-browser.ts';
-import type { VintedDirectResponse } from '../src/vinted-direct-read-contracts.ts';
-import { VintedDirectReadPolicy } from '../src/vinted-direct-read-policy.ts';
+import {
+  openVintedSyncDirectOrChrome,
+  type VintedReadAttempt,
+} from '../src/vinted-sync-direct-or-chrome.ts';
+import type { VintedDirectResponse } from '../src/vinted-direct-allowed-addresses.ts';
+import { VintedDirectBlockPause } from '../src/vinted-direct-block-pause.ts';
 
 const pagination = { total_pages: 1, total_entries: 1 };
 const listingContent = { title: 'Jacke', priceCents: 1000, description: 'Warm' };
@@ -42,7 +45,7 @@ function vinted(path: string): VintedDirectResponse {
 interface Setup {
   answer?: (path: string) => VintedDirectResponse;
   accessExpiresAt?: number | null;
-  policy?: VintedDirectReadPolicy;
+  policy?: VintedDirectBlockPause;
   startChrome?: () => Promise<CloudBrowserHandle>;
 }
 function setup({ answer = vinted, accessExpiresAt, policy, startChrome }: Setup = {}) {
@@ -62,9 +65,9 @@ function setup({ answer = vinted, accessExpiresAt, policy, startChrome }: Setup 
     },
     readListingCatalog: async () => null as never,
   };
-  const handle = openVintedDirectFirst({
+  const handle = openVintedSyncDirectOrChrome({
     profileId: 'account-a',
-    policy: policy ?? new VintedDirectReadPolicy(),
+    policy: policy ?? new VintedDirectBlockPause(),
     openDirect: async () => {
       events.push('direct:open');
       return {
@@ -201,7 +204,7 @@ test('a requested pause is respected instead of starting Chrome', async () => {
 });
 
 test('four blocks in a row suspend direct reads for two syncs, a success resets the count', () => {
-  const policy = new VintedDirectReadPolicy();
+  const policy = new VintedDirectBlockPause();
   const block = () => {
     assert.equal(policy.mayReadDirectly('a'), true);
     policy.blocked('a');

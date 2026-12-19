@@ -29,8 +29,9 @@ Inseratveröffentlichung übernimmt der Ausführer keine Inserataufträge;
 Leseabrufe, Nachrichten und bisherige Funktionen bleiben unabhängig. Die
 Health-Antwort nennt die Verfügbarkeit; sie ersetzt keine kontogebundene Freigabe.
 
-`MARKETPLACE_DIRECT_SYNC_CONNECTIONS` nennt Verbindungs-IDs, durch Kommas getrennt,
-deren Kontoabgleich zuerst ohne Chrome liest. Ohne Eintrag nutzt jedes Konto Chrome.
+Jeder Kontoabgleich liest zuerst ohne Chrome, beim Zeitplan und beim Knopf
+„Synchronisieren“. Eine Freigabeliste je Konto gibt es nicht mehr; ein noch gesetztes
+`MARKETPLACE_DIRECT_SYNC_CONNECTIONS` hat keine Wirkung. Konten ohne eigene IP nutzen Chrome.
 Die Anmeldedaten bleiben im Browserdienst, der nur feste Leseadressen über die eigene
 IP des Kontos abruft. Lehnt Vinted ab oder läuft die Anmeldung in weniger als sechs
 Minuten aus, beendet Chrome denselben Auftrag; nur Chrome erneuert die Anmeldung. Nach
