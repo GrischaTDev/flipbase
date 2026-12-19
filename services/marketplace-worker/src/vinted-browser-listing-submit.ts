@@ -49,7 +49,17 @@ import {
   isVintedListingResult,
 } from './vinted-listing-contracts.ts';
 
-/** Verwendet ausschließlich eine neue, reservierte about:blank-Seite und schließt sie danach. */
+interface VintedListingSubmitOptions {
+  saveTimeoutMs?: number;
+  onSaveUnconfirmed?: (diagnostic: VintedListingSaveDiagnostic) => void;
+  /** Längste Zeit ohne jeden Fortschritt, bevor der Versuch mit seinem Schritt endet. */
+  stallLimitMs?: number;
+}
+
+/**
+ * Beendet einen Versuch, der keinen Fortschritt mehr macht, mit dem tatsächlich hängenden Schritt.
+ * Sonst liefe er bis zum Sitzungsende und belegte so lange den gemeinsamen Browserplatz.
+ */
 export async function submitVintedListing(
   page: Page,
   accountId: string,
@@ -59,10 +69,68 @@ export async function submitVintedListing(
   authorize: () => Promise<void>,
   loadPhoto: (imageId: string) => Promise<MarketplaceListingPhoto>,
   storedCategoryPath: readonly number[],
-  options: {
-    saveTimeoutMs?: number;
-    onSaveUnconfirmed?: (diagnostic: VintedListingSaveDiagnostic) => void;
-  } = {},
+  options: VintedListingSubmitOptions = {},
+): Promise<MarketplaceListingResult> {
+  const stallLimitMs = options.stallLimitMs ?? 90_000;
+  let step: VintedListingReadStep = 'parse';
+  let lastProgress = performance.now();
+  let isStalled = false;
+  const tracked =
+    <Arguments extends unknown[], Result>(action: (...input: Arguments) => Promise<Result>) =>
+    async (...input: Arguments): Promise<Result> => {
+      // Ein aufgegebener Versuch darf nach einer verspäteten Antwort nichts mehr bei Vinted ändern.
+      if (isStalled) throw new VintedListingReadError(step);
+      lastProgress = performance.now();
+      const result = await action(...input);
+      lastProgress = performance.now();
+      return result;
+    };
+  let watchdog: ReturnType<typeof setInterval> | undefined;
+  try {
+    return await Promise.race([
+      submitReservedVintedListing(
+        page,
+        accountId,
+        action,
+        input,
+        tracked(beforeWrite),
+        tracked(authorize),
+        tracked(loadPhoto),
+        storedCategoryPath,
+        options,
+        (currentStep) => {
+          step = currentStep;
+          lastProgress = performance.now();
+        },
+      ),
+      new Promise<never>((_, reject) => {
+        watchdog = setInterval(
+          () => {
+            if (performance.now() - lastProgress < stallLimitMs) return;
+            isStalled = true;
+            reject(new VintedListingReadError(step));
+          },
+          Math.min(1_000, stallLimitMs),
+        );
+      }),
+    ]);
+  } finally {
+    clearInterval(watchdog);
+  }
+}
+
+/** Verwendet ausschließlich eine neue, reservierte about:blank-Seite und schließt sie danach. */
+async function submitReservedVintedListing(
+  page: Page,
+  accountId: string,
+  action: MarketplaceListingAction,
+  input: MarketplaceListingSnapshot,
+  beforeWrite: () => Promise<void>,
+  authorize: () => Promise<void>,
+  loadPhoto: (imageId: string) => Promise<MarketplaceListingPhoto>,
+  storedCategoryPath: readonly number[],
+  options: VintedListingSubmitOptions,
+  onStep: (step: VintedListingReadStep) => void,
 ): Promise<MarketplaceListingResult> {
   // Eine bestehende Benutzerseite darf weder überschrieben noch geschlossen werden.
   if (page.url() !== 'about:blank') throw new Error('Die Inseratseite ist nicht neu reserviert.');
@@ -84,6 +152,7 @@ export async function submitVintedListing(
     step = 'authorize';
     await authorize();
     step = 'navigate';
+    onStep(step);
     await page.goto('https://www.vinted.de/items/new', {
       waitUntil: 'domcontentloaded',
       timeout: 15_000,
@@ -95,6 +164,7 @@ export async function submitVintedListing(
     // Vorbereitung und Fotoupload prüfen das Konto selbst; Freigabe und exakte URL bleiben hier.
     const authorizeNewForm = async () => {
       const previousStep = step;
+      onStep(previousStep);
       step = 'authorize';
       await authorize();
       if (page.url() !== 'https://www.vinted.de/items/new')
@@ -103,6 +173,7 @@ export async function submitVintedListing(
     };
     const check = async () => {
       const previousStep = step;
+      onStep(previousStep);
       step = 'authorize';
       await authorize();
       step = 'identity';
@@ -135,6 +206,7 @@ export async function submitVintedListing(
         allowRememberedChoices: true,
         onPrepareStep: (currentStep) => {
           step = currentStep;
+          onStep(currentStep);
         },
       },
     );
@@ -171,6 +243,7 @@ export async function submitVintedListing(
         photoOptions: snapshot.photoOptions,
         onStep: (currentStep) => {
           step = currentStep;
+          onStep(currentStep);
         },
       },
     );
@@ -291,13 +364,16 @@ export async function submitVintedListing(
     await check();
     if (snapshot.relistExternalId && snapshot.relistStage !== 'publish') {
       step = 'relisting_delete';
+      onStep(step);
       // Die vollständigen Angaben, privaten Originale und angenommenen Uploads liegen vor.
       // Erst nach bestätigter Löschung darf die neue Veröffentlichung beginnen.
       const removed = await deleteVintedListing(
-        await page.context().newPage(),
+        () => page.context().newPage(),
         snapshot.relistExternalId,
         accountId,
         authorize,
+        // Die geöffnete Verkaufsmaske gehört bereits nachweislich zu diesem Konto.
+        { sessionPage: page },
       );
       if (removed.status !== 'confirmed')
         return {
@@ -318,6 +394,7 @@ export async function submitVintedListing(
       await check();
     }
     // Nur feste Prüfschritte speichern; Anbieterantworten und Artikeldaten bleiben im Browser.
+    onStep('result');
     let confirmationStep = 'save_response';
     let createdExternalId: string | null = null;
     let saveClicked = false;

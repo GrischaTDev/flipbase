@@ -38,6 +38,20 @@ describe('Favoritenmeldungen an der Servergrenze', () => {
       Array(2).fill('marketplace_read_favorite_notifications'),
     );
   });
+  it('meldet einen Verbindungsabbruch erst, wenn auch der nächste Abruf scheitert', async () => {
+    const interrupted = { data: null, error: { code: '' }, status: 0 };
+    const reports = () =>
+      rpc.mock.calls.filter(([name]) => name === 'platform_report_app_error').length;
+    rpc.mockResolvedValue(interrupted);
+    await expect(api.read(scope.workspaceId)).rejects.toThrow();
+    expect(reports()).toBe(0);
+    await expect(api.read(scope.workspaceId)).rejects.toThrow();
+    expect(reports()).toBe(1);
+    rpc.mockResolvedValueOnce({ data: { ...scope, items: [], unreadCount: 0 }, error: null });
+    await api.read(scope.workspaceId);
+    await expect(api.read(scope.workspaceId)).rejects.toThrow();
+    expect(reports()).toBe(1);
+  });
   it('liest nur den angeforderten Workspace und weist fremde Antworten zurück', async () => {
     rpc.mockResolvedValueOnce({ data: { ...scope, items: [], unreadCount: 0 }, error: null });
     expect((await api.read(scope.workspaceId)).items).toEqual([]);

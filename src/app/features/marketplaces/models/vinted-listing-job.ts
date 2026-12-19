@@ -301,6 +301,7 @@ const listingFailureLabels: Record<string, string> = {
   brand_match: 'Die Markenauswahl bei Vinted stimmt nicht mit dem Auftrag überein',
   browser: 'Vinted-Browser konnte nicht gestartet werden',
   begin: 'Start des Vinted-Auftrags unbestätigt',
+  session_timeout: 'Zeitlimit für den Vinted-Auftrag erreicht',
   navigate: 'Vinted-Verkaufsformular konnte nicht geöffnet werden',
   form: 'Vinted-Verkaufsformular nicht verfügbar',
   values: 'Artikeldaten konnten nicht eingetragen werden',
