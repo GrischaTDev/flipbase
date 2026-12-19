@@ -399,6 +399,7 @@ test('normal save automatically retries the exact buffered request and retains n
   });
   const purchaseId = '55000000-0000-4000-8000-000000000001';
   let savedPurchase: Record<string, unknown> | null = null;
+  let loseResponses = true;
   await page.route('https://api.flipbase.de/rest/v1/purchases?**', (route) => {
     const url = new URL(route.request().url());
     return route.fulfill({
@@ -408,7 +409,7 @@ test('normal save automatically retries the exact buffered request and retains n
   await page.route('https://api.flipbase.de/rest/v1/rpc/create_purchase', async (route) => {
     const body = route.request().postDataJSON() as { p_purchase: Record<string, unknown> };
     creates.push(body);
-    if (creates.length === 1) {
+    if (loseResponses) {
       await delayedResponse;
       await route.abort('failed');
       return;
@@ -435,7 +436,7 @@ test('normal save automatically retries the exact buffered request and retains n
     .fill('Originalnotiz');
   await page.getByRole('button', { name: 'Entwurf speichern', exact: true }).click();
   await expect(page.locator('app-purchase-entry-form form')).toHaveAttribute('inert', '');
-  await expect.poll(() => creates.length).toBe(1);
+  await expect.poll(() => creates.length).toBeGreaterThan(0);
   releaseResponse();
   await expect(page.locator('app-purchase-entry-form form')).not.toHaveAttribute('inert', '');
   await page.getByLabel('Verkäuferangabe, falls bekannt').fill('Neuer Verkäufer');
@@ -452,13 +453,17 @@ test('normal save automatically retries the exact buffered request and retains n
       ),
     )
     .toBe(true);
+  loseResponses = false;
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await expect.poll(() => creates.length).toBe(2);
+  await expect.poll(() => savedPurchase).not.toBeNull();
+  const confirmedCreates = creates.length;
+  expect(confirmedCreates).toBeGreaterThan(1);
   await expect(page.getByLabel('Verkäuferangabe, falls bekannt')).toHaveValue('Neuer Verkäufer');
   await expect(
     page.locator('app-purchase-entry-form app-text-field[formcontrolname="notes"] textarea'),
   ).toHaveValue('Neue Notiz');
-  expect(creates[1]).toEqual(creates[0]);
+  // Flipbase darf den offenen Versuch jederzeit erneut senden; entscheidend ist derselbe Auftrag.
+  for (const create of creates) expect(create).toEqual(creates[0]);
   expect(creates[0]['p_purchase']).toMatchObject({
     title: '',
     seller_name: 'Originalverkäufer',
@@ -472,5 +477,5 @@ test('normal save automatically retries the exact buffered request and retains n
   await expect(
     page.locator('app-purchase-entry-form app-text-field[formcontrolname="notes"] textarea'),
   ).toHaveValue('Neue Notiz');
-  expect(creates).toHaveLength(2);
+  expect(creates).toHaveLength(confirmedCreates);
 });

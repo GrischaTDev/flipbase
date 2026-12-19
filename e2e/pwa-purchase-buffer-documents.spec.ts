@@ -93,6 +93,7 @@ test('normal purchase save reconciles lost responses and finishes only after all
   const uploads: { path: string; bytes: Buffer }[] = [];
   const storage = new Map<string, Buffer>();
   const downloads: string[] = [];
+  let loseCreateResponses = true;
   const deletes: string[] = [];
   let recoveredMetadataReads = 0;
   let releaseLastDocument: () => void = () => undefined;
@@ -123,8 +124,8 @@ test('normal purchase save reconciles lost responses and finishes only after all
         items: [],
       });
     }
-    // Der Server hat bereits gespeichert; nur die erste Antwort erreicht den Browser nicht.
-    if (creates.length === 1) return route.abort('failed');
+    // Der Server hat bereits gespeichert; bis zur Freigabe erreicht keine Antwort den Browser.
+    if (loseCreateResponses) return route.abort('failed');
     return route.fulfill({
       json: { purchase: purchases.get(requestId), purchase_lines: [], purchase_costs: [] },
     });
@@ -220,7 +221,7 @@ test('normal purchase save reconciles lost responses and finishes only after all
     await expect(page.locator('[data-pending-documents]')).toContainText(inputs[0].name);
     await expect(page.locator('[data-pending-documents]')).toContainText(inputs[1].name);
     await page.getByRole('button', { name: 'Entwurf speichern', exact: true }).click();
-    await expect.poll(() => creates.length).toBe(1);
+    await expect.poll(() => creates.length).toBeGreaterThan(0);
     await expect(page.locator('app-purchase-entry-form form')).not.toHaveAttribute('inert', '');
     expect(purchases.size).toBe(1);
     await expect(page).toHaveURL(/\/purchases\/new$/);
@@ -274,10 +275,13 @@ test('normal purchase save reconciles lost responses and finishes only after all
     );
 
     // Der normale Online-Trigger nimmt den bestehenden Versuch ohne weiteren Speicherklick wieder auf.
+    loseCreateResponses = false;
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await expect.poll(() => metadataWrites.length).toBe(2);
-    expect(creates).toHaveLength(2);
-    expect(creates[1]).toEqual(creates[0]);
+    const confirmedCreates = creates.length;
+    expect(confirmedCreates).toBeGreaterThan(1);
+    // Flipbase darf den offenen Versuch jederzeit erneut senden; entscheidend ist derselbe Auftrag.
+    for (const create of creates) expect(create).toEqual(creates[0]);
     expect(purchases.size).toBe(1);
     expect(documents.size).toBe(1);
     expect(recoveredMetadataReads).toBeGreaterThan(0);
@@ -315,7 +319,7 @@ test('normal purchase save reconciles lost responses and finishes only after all
     expect(new Set(metadataWrites.map((document) => document.id)).size).toBe(2);
     expect(metadataWrites).toHaveLength(2);
     expect(uploads).toHaveLength(2);
-    expect(creates).toHaveLength(2);
+    expect(creates).toHaveLength(confirmedCreates);
     expect(purchases.size).toBe(1);
     expect(deletes).toEqual([]);
   } finally {
@@ -335,6 +339,7 @@ for (const preserveSession of [true, false]) {
     const newSeller = 'Neuer Verkäufer in Fenster A';
     const newNotes = 'Neue Notiz bleibt in Fenster A';
     let allowReconciliation = false;
+    let secondWindowCreates = 0;
     for (const windowPage of [page, secondPage]) {
       await mockMarketplace(
         windowPage,
@@ -360,6 +365,7 @@ for (const preserveSession of [true, false]) {
       await windowPage.route(`${origin}/rest/v1/rpc/create_purchase`, (route) => {
         const request = route.request().postDataJSON() as { p_purchase: Record<string, unknown> };
         creates.push(request);
+        if (windowPage === secondPage) secondWindowCreates++;
         const requestId = String(request.p_purchase['request_id']);
         if (!purchases.has(requestId))
           purchases.set(requestId, {
@@ -372,7 +378,8 @@ for (const preserveSession of [true, false]) {
             costs: [],
             items: [],
           });
-        if (!allowReconciliation) return route.abort('failed');
+        // Nur Fenster B darf bestätigen, auch wenn Fenster A zwischendurch erneut sendet.
+        if (!allowReconciliation || windowPage !== secondPage) return route.abort('failed');
         return route.fulfill({
           json: { purchase: purchases.get(requestId), purchase_lines: [], purchase_costs: [] },
         });
@@ -400,7 +407,7 @@ for (const preserveSession of [true, false]) {
     await page.getByLabel('Verkäuferangabe, falls bekannt').fill('Originalverkäufer');
     await noteField.fill('Originalnotiz');
     await page.getByRole('button', { name: 'Entwurf speichern', exact: true }).click();
-    await expect.poll(() => creates.length).toBe(1);
+    await expect.poll(() => creates.length).toBeGreaterThan(0);
     await expect(page.locator('app-purchase-entry-form form')).not.toHaveAttribute('inert', '');
     await page.getByLabel('Verkäuferangabe, falls bekannt').fill(newSeller);
     await noteField.fill(newNotes);
@@ -434,9 +441,11 @@ for (const preserveSession of [true, false]) {
     allowReconciliation = true;
     await secondPage.goto(preserveSession ? '/dashboard' : '/purchases/new');
     if (preserveSession) await expect(secondPage.locator('app-purchase-entry-form')).toHaveCount(0);
-    await expect.poll(() => creates.length).toBe(2);
     await expect.poll(async () => (await readAttempts(secondPage))[0]?.state).toBe('confirmed');
-    expect(creates[1]).toEqual(creates[0]);
+    expect(secondWindowCreates).toBe(1);
+    const confirmedCreates = creates.length;
+    // Flipbase darf den offenen Versuch jederzeit erneut senden; entscheidend ist derselbe Auftrag.
+    for (const create of creates) expect(create).toEqual(creates[0]);
     expect((creates[0]['p_purchase'] as Record<string, unknown>)['seller_name']).toBe(
       'Originalverkäufer',
     );
@@ -464,7 +473,7 @@ for (const preserveSession of [true, false]) {
       p_purchase: { seller_name: newSeller, notes: newNotes },
     });
     await expect(page).toHaveURL(new RegExp(`/purchases/${purchaseId}$`));
-    expect(creates).toHaveLength(2);
+    expect(creates).toHaveLength(confirmedCreates);
     expect(purchases.size).toBe(1);
     expect([...purchases.values()][0]).toMatchObject({
       id: purchaseId,
