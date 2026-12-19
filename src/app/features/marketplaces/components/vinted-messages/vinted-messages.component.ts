@@ -426,21 +426,21 @@ export class VintedMessagesComponent {
     try {
       await this.store.openConversation(entry.id, readProvider ? isCurrent : undefined);
       if (readProvider && !this.store.error() && isCurrent()) {
-        // Je Ansicht läuft nur ein Abruf gleichzeitig. Veraltete
-        // Auswahlen warten dessen Ende ab und starten anschließend keinen Abruf.
-        const read = this.providerRead.then(async () => {
+        // Lokal teilen sich alle Abrufe einen Tab und laufen nacheinander. In der Cloud ersetzt
+        // der neue Abruf den wartenden; die frühere Auswahl hört auf zu warten.
+        const isLocal = account.executionMode === 'local';
+        const read = (isLocal ? this.providerRead : Promise.resolve()).then(async () => {
           if (!isCurrent()) return;
-          const result =
-            account.executionMode === 'local'
-              ? await this.local.openInboxConversation(entry.id, isCurrent)
-              : await this.store.refreshCloudConversation(entry.id, isCurrent);
+          const result = isLocal
+            ? await this.local.openInboxConversation(entry.id, isCurrent)
+            : await this.store.refreshCloudConversation(entry.id, isCurrent);
           if (!isCurrent()) return;
           if (result.status === 'failed') {
             this.chat.conversationRead.set({ key, error: result.error, observedAt: null });
           } else if (result.status === 'success') {
             const refreshError = this.store.error();
             if (
-              account.executionMode === 'local' &&
+              isLocal &&
               !this.store.snapshot()?.conversations.items.some((item) => item.id === entry.id)
             )
               await this.store.readStoredConversation(entry.id, true);
@@ -457,7 +457,7 @@ export class VintedMessagesComponent {
             if (isCurrent()) void this.accountList.refresh();
           }
         });
-        this.providerRead = read;
+        if (isLocal) this.providerRead = read;
         await read;
       }
     } finally {

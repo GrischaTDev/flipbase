@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   runVintedAccountAction,
   VintedAccountActionRejectedError,
+  VintedAccountActionSupersededError,
 } from './vinted-account-action-transport';
 import type { VintedAccountAction } from '../models/vinted-account-action';
 import { releaseVintedAccountActionRequest } from './vinted-account-action-transport';
@@ -348,4 +349,89 @@ it('behält den unklaren Beleg bis eine serverseitige Nachprüfung eine eindeuti
   expect(localStorage.length).toBe(1);
   releaseVintedAccountActionRequest({ ...saved, state: 'failed', version: 2 }, 'user-a');
   expect(localStorage.length).toBe(0);
+});
+
+const readPath = '/marketplace-browser/conversations/read';
+const readRequest = { ...scope, conversationId: entryId };
+function conversationRead(
+  requestId: string,
+  state: VintedAccountAction['state'] = 'queued',
+  errorCode: string | null = null,
+): VintedAccountAction {
+  return {
+    ...action(requestId, state, state === 'queued' ? 1 : 2),
+    kind: 'conversations_read',
+    errorCode,
+  };
+}
+function mockConversationReads(state: () => VintedAccountAction['state'], errorCode?: string) {
+  const requestIds: string[] = [];
+  const status = vi.fn();
+  mockActionFetch((url, options = {}) => {
+    const body = JSON.parse(String(options.body)) as { requestId?: string };
+    if (url === readPath) {
+      requestIds.push(body.requestId!);
+      return Response.json({ action: conversationRead(body.requestId!) }, { status: 202 });
+    }
+    status();
+    return Response.json({
+      action: conversationRead(requestIds.at(-1)!, state(), errorCode ?? null),
+    });
+  });
+  return { requestIds, status };
+}
+
+it('beendet das Warten auf einen verlassenen Chat und liest ihn beim nächsten Öffnen neu', async () => {
+  const { requestIds, status } = mockConversationReads(() => 'queued');
+  let abandoned = false;
+  const read = () =>
+    runVintedAccountAction(readPath, readRequest, token, undefined, undefined, () => abandoned);
+  const first = read();
+  const stopped = expect(first).rejects.toBeInstanceOf(VintedAccountActionSupersededError);
+  await vi.waitFor(() => expect(requestIds).toHaveLength(1));
+  abandoned = true;
+  await vi.advanceTimersByTimeAsync(10_000);
+  await stopped;
+  expect(status).not.toHaveBeenCalled();
+  expect(localStorage.length).toBe(0);
+
+  abandoned = false;
+  const second = read();
+  second.catch(() => undefined);
+  await vi.waitFor(() => expect(requestIds).toHaveLength(2));
+  expect(requestIds[1]).not.toBe(requestIds[0]);
+  abandoned = true;
+  await vi.advanceTimersByTimeAsync(1_000);
+});
+
+it('liest beim schnellen Zurückwechseln neu, solange der erste Abruf noch wartet', async () => {
+  const { requestIds } = mockConversationReads(() => 'queued');
+  let abandoned = false;
+  const read = () =>
+    runVintedAccountAction(readPath, readRequest, token, undefined, undefined, () => abandoned);
+  const stopped = [1, 2].map(() =>
+    expect(read()).rejects.toBeInstanceOf(VintedAccountActionSupersededError),
+  );
+  await vi.waitFor(() => expect(requestIds).toHaveLength(2));
+  expect(new Set(requestIds).size).toBe(2);
+  abandoned = true;
+  await vi.advanceTimersByTimeAsync(1_000);
+  await Promise.all(stopped);
+});
+
+it('schickt für einen bereits verlassenen Chat keinen Auftrag ab', async () => {
+  const { requestIds } = mockConversationReads(() => 'queued');
+  await expect(
+    runVintedAccountAction(readPath, readRequest, token, undefined, undefined, () => true),
+  ).rejects.toBeInstanceOf(VintedAccountActionSupersededError);
+  expect(requestIds).toHaveLength(0);
+});
+
+it('erkennt einen auf dem Server ersetzten Abruf', async () => {
+  const { requestIds } = mockConversationReads(() => 'cancelled', 'superseded');
+  const read = runVintedAccountAction(readPath, readRequest, token);
+  const replaced = expect(read).rejects.toBeInstanceOf(VintedAccountActionSupersededError);
+  await vi.waitFor(() => expect(requestIds).toHaveLength(1));
+  await vi.advanceTimersByTimeAsync(1_000);
+  await replaced;
 });

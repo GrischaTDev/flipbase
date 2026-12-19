@@ -27,6 +27,8 @@ export function vintedAccountActionKind(path: string): VintedAccountActionKind |
   return routes.get(path.replace(/^\/marketplace-browser\//, ''));
 }
 export class VintedAccountActionRejectedError extends Error {}
+/** Ein neuerer Abruf hat diesen ersetzt; das ist kein Fehler des Kontos. */
+export class VintedAccountActionSupersededError extends VintedAccountActionRejectedError {}
 const completedNotifications = new Set<string>();
 export function claimVintedAccountActionNotification(id: string): boolean {
   if (completedNotifications.has(id)) return false;
@@ -73,6 +75,9 @@ async function requestIdentifier(
 ) {
   if (kind === 'cloud_session_open' && typeof body['dialogId'] === 'string')
     return { id: body['dialogId'], clear: () => undefined };
+  // Ein Chatabruf ändert nichts. Eine gemerkte Kennung würde beim schnellen Zurückwechseln den
+  // bereits ersetzten Auftrag wiederfinden, statt den Chat neu zu lesen.
+  if (kind === 'conversations_read') return { id: crypto.randomUUID(), clear: () => undefined };
   const userId = subject(token);
   if (!userId) return { id: crypto.randomUUID(), clear: () => undefined };
   const bytes = await crypto.subtle.digest(
@@ -142,6 +147,7 @@ export async function runVintedAccountAction(
   token: string,
   changed?: (action: VintedAccountAction) => void,
   currentSessionToken?: () => Promise<string | null>,
+  isAbandoned?: () => boolean,
 ): Promise<Response> {
   const kind = vintedAccountActionKind(path);
   const body = record(request);
@@ -177,6 +183,11 @@ export async function runVintedAccountAction(
     throw new VintedAccountActionRejectedError(
       'Der Browserdienst unterstützt gespeicherte Aktionen noch nicht. Versuche es nach der Aktualisierung erneut.',
     );
+  const stopIfAbandoned = () => {
+    if (isAbandoned?.())
+      throw new VintedAccountActionSupersededError('Der Abruf wurde durch einen neueren ersetzt.');
+  };
+  stopIfAbandoned();
   const identifier = await requestIdentifier(kind, body, token);
   const response = await admitted(await post(path, { ...body, requestId: identifier.id }, token));
   if (response.status !== 202) {
@@ -206,8 +217,10 @@ export async function runVintedAccountAction(
   let statusToken = token;
   const readStatus = () =>
     post('/marketplace-browser/actions/status', { ...scope, actionId: action.id }, statusToken);
+  const pollMs = kind === 'conversations_read' ? 750 : 1500;
   while (pending(action)) {
-    await new Promise<void>((resolve) => setTimeout(resolve, failedPolls ? 3000 : 1500));
+    await new Promise<void>((resolve) => setTimeout(resolve, failedPolls ? 3000 : pollMs));
+    stopIfAbandoned();
     let status: Response | null;
     try {
       status = await readStatus();
@@ -257,6 +270,8 @@ function actionResponse(action: VintedAccountAction): Response {
     throw new VintedAccountActionRejectedError(
       'Das Ergebnis ist nicht mehr verfügbar. Die gespeicherte Aktion wird nicht erneut ausgeführt.',
     );
+  if (action.state === 'cancelled' && action.errorCode === 'superseded')
+    throw new VintedAccountActionSupersededError('Der Abruf wurde durch einen neueren ersetzt.');
   if (action.state === 'cancelled')
     throw new VintedAccountActionRejectedError('Der wartende Auftrag wurde abgebrochen.');
   const conflict =

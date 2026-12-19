@@ -1472,3 +1472,10 @@ test('listing state read payload accepts only the entry binding', () => {
     validateAccountActionPayload('listing_state_read', { entryId, externalId: '456' }),
   );
 });
+
+test('only an opened chat may begin without Chrome', () => {
+  const chat = fixture('conversations_read', { conversationId: entryId });
+  const price = fixture('price_save', { entryId, expectedPriceCents: 5999, priceCents: 5699 });
+  assert.equal(chat.claim.scope.accountAction?.readsConversation, true);
+  assert.equal(price.claim.scope.accountAction?.readsConversation, undefined);
+});

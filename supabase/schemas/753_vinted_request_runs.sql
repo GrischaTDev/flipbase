@@ -63,7 +63,8 @@ create policy "Betreiber empfangen Hinweise zu Vinted-Abrufen" on realtime.messa
     and topic='platform:vinted_request_runs:all'
     and (select public.is_platform_operator()));
 
--- Vergleich beider Wege und alle Blockaden im Zeitraum.
+-- Vergleich beider Wege und alle Blockaden im Zeitraum. Einzeln geöffnete Chats (`anlass`) zählen mit,
+-- verfälschen aber nicht die mittlere Dauer der Abgleiche.
 -- Serverlast: verbrauchte CPU-Zeit im Verhältnis zur Laufzeit aller Kerne während des Laufs.
 create or replace function public.vinted_request_runs_summary(p_hours integer default 24)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
@@ -97,7 +98,7 @@ begin
         'cpuMs', m.cpu_ms, 'serverLoadPercent', m.load_percent, 'memoryBytes', m.memory_bytes))
       from (
         select r.method, count(*) as runs, count(*) filter (where r.result = 'ok') as succeeded,
-          round(percentile_cont(0.5) within group (order by r.duration_ms) filter (where r.result = 'ok')) as duration_ms,
+          round(percentile_cont(0.5) within group (order by r.duration_ms) filter (where r.result = 'ok' and not r.detail ? 'anlass')) as duration_ms,
           round(percentile_cont(0.5) within group (order by r.cpu_ms) filter (where r.result = 'ok')) as cpu_ms,
           round((100.0 * sum(r.cpu_ms) filter (where r.result = 'ok' and r.duration_ms > 0 and r.server_cores is not null)
             / nullif(sum(r.duration_ms::bigint * r.server_cores) filter (where r.result = 'ok' and r.cpu_ms is not null), 0))::numeric, 1) as load_percent,
@@ -137,7 +138,7 @@ begin
         select jsonb_agg(to_jsonb(r) order by r.started_at desc, r.id desc)
         from (
           select v.id, v.started_at, v.account_label, v.method, v.result, v.duration_ms, v.cpu_ms, v.memory_bytes, v.server_cores
-          from public.vinted_request_runs v where v.account_label = c.display_name
+          from public.vinted_request_runs v where v.account_label = c.display_name and not v.detail ? 'anlass'
           order by v.started_at desc, v.id desc limit 30) r), '[]'::jsonb)) order by lower(c.display_name), c.id)
     from public.marketplace_sync_schedules s
     join public.marketplace_connections c on c.workspace_id = s.workspace_id and c.id = s.connection_id

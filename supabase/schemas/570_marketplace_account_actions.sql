@@ -1025,3 +1025,18 @@ grant execute on function public.marketplace_set_browser_pool_size(integer),publ
   public.marketplace_account_action_enqueue(uuid,uuid,uuid,text,jsonb),public.marketplace_account_action_read(uuid,uuid,uuid),
   public.marketplace_account_action_find(uuid,uuid,uuid),public.marketplace_account_actions_read(uuid,uuid),public.marketplace_account_action_cancel(uuid,uuid,uuid),
   public.marketplace_account_action_reconcile(uuid,uuid,uuid,uuid) to authenticated;
+
+-- Wer schnell zwischen Chats wechselt, braucht nur den zuletzt geöffneten. Ein neuer Abruf ersetzt
+-- deshalb die noch wartenden desselben Nutzers, auch bei anderen Konten; ein laufender endet regulär.
+-- Das Anlegen hält bereits die gemeinsame Warteschlangensperre.
+create or replace function public.marketplace_supersede_conversation_reads()
+returns trigger language plpgsql volatile security definer set search_path='' as $$
+begin
+  update public.marketplace_account_actions set state='cancelled',error_code='superseded',finished_at=clock_timestamp(),updated_at=clock_timestamp()
+    where workspace_id=new.workspace_id and requested_by=new.requested_by and kind='conversations_read' and state='queued' and id<>new.id;
+  return null;
+end;
+$$;
+revoke all on function public.marketplace_supersede_conversation_reads() from public,anon,authenticated,service_role;
+create trigger marketplace_supersede_conversation_reads after insert on public.marketplace_account_actions
+  for each row when (new.kind='conversations_read') execute function public.marketplace_supersede_conversation_reads();

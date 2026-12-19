@@ -33,3 +33,25 @@ test('measured syncs are reported with the account name and without account data
     requests: [{ label: 'konto', status: 200, ms: 300 }],
   });
 });
+
+test('an opened chat is marked so it does not distort the sync comparison', async () => {
+  let body = '';
+  const runs = new SupabaseVintedRequestRuns({
+    url: 'https://db.example',
+    serviceRoleKey: 'key',
+    fetch: (async (_url: string | URL, init?: RequestInit) => {
+      if (typeof init?.body === 'string') body = init.body;
+      return Response.json(init?.method === 'POST' ? 1 : []);
+    }) as typeof fetch,
+  });
+  const attempt = {
+    method: 'direct',
+    result: 'ok',
+    startedAt: 0,
+    durationMs: 1,
+    steps: [],
+  } as const;
+  await runs.record('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', [attempt], 'conversation');
+  const { p_runs } = JSON.parse(body) as { p_runs: Record<string, unknown>[] };
+  assert.deepEqual(p_runs[0]?.['detail'], { anlass: 'Chat geöffnet' });
+});

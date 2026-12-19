@@ -1,3 +1,4 @@
+import { VintedAccountActionSupersededError } from './vinted-account-action-transport';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -316,7 +317,31 @@ describe('Cloud-Gesprächsabruf', () => {
       { workspaceId: accountA.workspaceId, connectionId: accountA.connectionId },
       'conversation-a',
       'token-a',
+      expect.any(Function),
     );
+  });
+  it('ruft beim schnellen Durchklicken nur den zuletzt gewählten Chat ab', async () => {
+    await settle();
+    await store.openConversation('conversation-a');
+    let selected = 0;
+    const reads = Array.from({ length: 50 }, () => {
+      const click = ++selected;
+      return store.refreshCloudConversation('conversation-a', () => click === selected);
+    });
+    const results = await Promise.all(reads);
+    expect(browserApi.readConversation).toHaveBeenCalledOnce();
+    expect(results.filter((result) => result.status === 'success')).toHaveLength(1);
+    expect(results.at(-1)?.status).toBe('success');
+  });
+  it('zeigt einen ersetzten Abruf nicht als Fehler', async () => {
+    await settle();
+    await store.openConversation('conversation-a');
+    browserApi.readConversation.mockRejectedValue(
+      new VintedAccountActionSupersededError('Ersetzt'),
+    );
+    expect(await store.refreshCloudConversation('conversation-a', () => true)).toEqual({
+      status: 'cancelled',
+    });
   });
   it('übernimmt nach einem Kontowechsel keine verspätete Abrufbestätigung', async () => {
     await settle();
@@ -364,7 +389,7 @@ describe('Cloud-Gesprächsabruf', () => {
       const response = deferred<string>();
       browserApi.readConversation.mockReturnValueOnce(response.promise);
       const read = store.refreshCloudConversation('conversation-a', () => current);
-      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(300);
       current = false;
       response.resolve('2026-10-07T21:00:00Z');
       expect(await read).toEqual({ status: 'cancelled' });

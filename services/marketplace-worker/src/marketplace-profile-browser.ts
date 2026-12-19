@@ -1,3 +1,4 @@
+import type { VintedReadPurpose } from './vinted-sync-direct-or-chrome.ts';
 import type { CloudBrowserHandle } from './gologin-cloud-browser.ts';
 import {
   chromiumAccountProfileIdPattern,
@@ -11,7 +12,11 @@ interface BrowserProvider {
 
 interface BrowserProviders {
   chromium: BrowserProvider & {
-    openDirectFirst?(profileId: string, connectionId: string): Promise<CloudBrowserHandle>;
+    openDirectFirst?(
+      profileId: string,
+      connectionId: string,
+      purpose: VintedReadPurpose,
+    ): Promise<CloudBrowserHandle>;
   };
   chromiumRegistry: Pick<ChromiumAccountProfileRegistry, 'resolve'>;
   goLogin?: BrowserProvider;
@@ -26,13 +31,13 @@ export class MarketplaceProfileBrowser {
   async open(profileId: string): Promise<CloudBrowserHandle> {
     return (await this.resolveProvider(profileId)).open(profileId);
   }
-  /** Nur Abgleiche lesen zuerst ohne Browser; jede andere Aktion nutzt `open` und damit Chrome. */
-  async openForSync(profileId: string): Promise<CloudBrowserHandle> {
+  /** Abgleiche und geöffnete Chats lesen zuerst ohne Browser; alles andere nutzt `open` und damit Chrome. */
+  async openForRead(profileId: string, purpose: VintedReadPurpose): Promise<CloudBrowserHandle> {
     const provider = await this.resolveProvider(profileId);
     const { chromium, chromiumRegistry } = this.providers;
     if (provider === chromium && chromium.openDirectFirst) {
       const { connectionId } = await chromiumRegistry.resolve(profileId);
-      return chromium.openDirectFirst(profileId, connectionId);
+      return chromium.openDirectFirst(profileId, connectionId, purpose);
     }
     return provider.open(profileId);
   }

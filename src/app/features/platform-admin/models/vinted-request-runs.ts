@@ -76,10 +76,16 @@ const STEP_LABELS: Readonly<Record<string, string>> = {
   konto: 'Konto',
   inserat: 'Inseratdetail',
   chats: 'Chatliste',
+  chat: 'Chat',
+  verkauf: 'Verkauf',
+  versand: 'Versand',
+  bewertungen: 'Bewertungen',
+  geldbeutel: 'Geldbeutel',
 };
 
 const DETAIL_LABELS: Readonly<Record<string, string>> = {
   lauf: 'Lauf',
+  anlass: 'Anlass',
   at: 'Abgewiesen bei',
   reason: 'Grund',
   token_min: 'Zugang gültig (Min.)',

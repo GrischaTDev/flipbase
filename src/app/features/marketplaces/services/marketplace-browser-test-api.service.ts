@@ -677,6 +677,7 @@ export class MarketplaceBrowserTestApiService {
     scope: AccountScope,
     conversationId: string,
     accessToken: string,
+    isAbandoned?: () => boolean,
   ): Promise<string> {
     if (!uuidPattern.test(conversationId)) throw new MarketplaceImportError('messages');
     let response: Response;
@@ -685,6 +686,9 @@ export class MarketplaceBrowserTestApiService {
         '/marketplace-browser/conversations/read',
         { ...scope, conversationId },
         accessToken,
+        undefined,
+        undefined,
+        isAbandoned,
       );
     } catch (error) {
       if (error instanceof VintedAccountActionRejectedError) throw error;
@@ -793,16 +797,24 @@ export class MarketplaceBrowserTestApiService {
     accessToken: string,
     timeoutMs = 90_000,
     changed?: (action: VintedAccountAction) => void,
+    isAbandoned?: () => boolean,
   ): Promise<Response> {
     if (
       vintedAccountActionKind(path) &&
       (path !== basePath || (body && typeof body === 'object' && 'dialogId' in body))
     )
-      return runVintedAccountAction(path, body, accessToken, changed, async () => {
-        const { data, error } = await this.supabase.client.auth.getSession();
-        if (error) throw error;
-        return data.session?.access_token ?? null;
-      });
+      return runVintedAccountAction(
+        path,
+        body,
+        accessToken,
+        changed,
+        async () => {
+          const { data, error } = await this.supabase.client.auth.getSession();
+          if (error) throw error;
+          return data.session?.access_token ?? null;
+        },
+        isAbandoned,
+      );
     if (body && typeof body === 'object' && 'cloudSetupId' in body) {
       const { cloudSetupId: _setupId, ...request } = body;
       body = request;

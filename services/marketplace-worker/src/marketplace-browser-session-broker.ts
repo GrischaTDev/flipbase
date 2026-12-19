@@ -1,3 +1,4 @@
+import type { VintedReadPurpose } from './vinted-sync-direct-or-chrome.ts';
 import {
   ChromiumStartError,
   CloudBrowserStopUncertainError,
@@ -27,6 +28,8 @@ export interface BrowserSessionScope {
     sessionId: string;
     expiresAt: string;
     absoluteExpiresAt: string;
+    /** Der Auftrag liest nur ein Gespräch und darf ohne Browser beginnen. */
+    readsConversation?: true;
   };
   /** Nur nach serverseitiger Einrichtungsprüfung setzen; niemals aus HTTP-Nutzdaten übernehmen. */
   cloudSetup?: { setupId: string };
@@ -158,7 +161,7 @@ interface BrowserProfileStore {
 interface CloudBrowserProvider {
   open(profileId: string): Promise<CloudBrowserHandle>;
   /** Nur für lesende Abgleiche; darf ohne Browser beginnen. */
-  openForSync?(profileId: string): Promise<CloudBrowserHandle>;
+  openForRead?(profileId: string, purpose: VintedReadPurpose): Promise<CloudBrowserHandle>;
   stop(profileId: string): Promise<void>;
 }
 
@@ -503,9 +506,14 @@ export class MarketplaceBrowserSessionBroker {
           throw new Error('Sitzung abgelaufen');
         if (!(await this.runtimeAuthorized())) throw new Error('Worker-Zugriff unterbrochen');
         stage = 'browser_start';
+        const readPurpose = scope.syncRead
+          ? 'sync'
+          : scope.accountAction?.readsConversation
+            ? 'conversation'
+            : undefined;
         browser =
-          scope.syncRead && this.options.browsers.openForSync
-            ? await this.options.browsers.openForSync(profileId)
+          readPurpose && this.options.browsers.openForRead
+            ? await this.options.browsers.openForRead(profileId, readPurpose)
             : await this.options.browsers.open(profileId);
         stage = 'lease_confirm';
         if (

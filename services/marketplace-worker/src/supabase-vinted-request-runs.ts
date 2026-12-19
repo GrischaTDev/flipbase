@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { VintedReadAttempt } from './vinted-sync-direct-or-chrome.ts';
+import type { VintedReadAttempt, VintedReadPurpose } from './vinted-sync-direct-or-chrome.ts';
 
 interface RequestRunsOptions {
   url: string;
@@ -19,7 +19,11 @@ export class SupabaseVintedRequestRuns {
     this.request = options.fetch ?? fetch;
   }
 
-  async record(connectionId: string, attempts: readonly VintedReadAttempt[]): Promise<void> {
+  async record(
+    connectionId: string,
+    attempts: readonly VintedReadAttempt[],
+    purpose: VintedReadPurpose = 'sync',
+  ): Promise<void> {
     const label = await this.accountLabel(connectionId);
     const response = await this.request(`${this.baseUrl}/rest/v1/rpc/vinted_request_runs_record`, {
       method: 'POST',
@@ -33,6 +37,8 @@ export class SupabaseVintedRequestRuns {
           result: attempt.result,
           duration_ms: Math.max(0, Math.round(attempt.durationMs)),
           requests: attempt.steps,
+          // Kurze Einzelabrufe bleiben dadurch aus dem Zeitvergleich der Abgleiche heraus.
+          ...(purpose === 'conversation' ? { detail: { anlass: 'Chat geöffnet' } } : {}),
         })),
       }),
       signal: AbortSignal.timeout(10_000),

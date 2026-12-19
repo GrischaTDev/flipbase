@@ -1134,8 +1134,8 @@ test('only background reads may start without Chrome, every other action opens t
         opened.push('chrome');
         return handle;
       },
-      openForSync: async () => {
-        opened.push('sync');
+      openForRead: async (_profileId, purpose) => {
+        opened.push(purpose);
         return handle;
       },
       stop: async () => undefined,
@@ -1154,5 +1154,8 @@ test('only background reads may start without Chrome, every other action opens t
     ...scopeA,
     messageWrite: { ...binding, messageId: 'm', claimToken: 'c', workerId: 'w' },
   });
-  assert.deepEqual(opened, ['sync', 'chrome', 'chrome']);
+  const action = { ...binding, actionId: 'a', claimToken: 'c', workerId: 'w' };
+  await broker.open({ ...scopeA, accountAction: { ...action, readsConversation: true } });
+  await broker.open({ ...scopeA, accountAction: action });
+  assert.deepEqual(opened, ['sync', 'chrome', 'chrome', 'conversation', 'chrome']);
 });

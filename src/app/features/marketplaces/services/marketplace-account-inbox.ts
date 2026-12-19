@@ -8,6 +8,12 @@ import { MarketplaceApiService } from './marketplace-api.service';
 import { MarketplaceBrowserTestApiService } from './marketplace-browser-test-api.service';
 import { MarketplaceAccountSelection } from './marketplace-account-selection';
 import { VintedWorkspaceCacheService } from './vinted-workspace-cache.service';
+import { VintedAccountActionSupersededError } from './vinted-account-action-transport';
+
+/** Beim schnellen Durchklicken wird nur der Chat abgerufen, auf dem die Auswahl stehen bleibt. */
+const conversationSettleMs = 300;
+/** Ein eben erst abgerufener Chat wird beim Zurückwechseln nicht noch einmal gelesen. */
+const conversationFreshMs = 15_000;
 
 export class MarketplaceAccountInbox {
   private readonly api = inject(MarketplaceApiService);
@@ -93,10 +99,16 @@ export class MarketplaceAccountInbox {
     )
       return { status: 'cancelled' };
     try {
+      await new Promise<void>((resolve) => setTimeout(resolve, conversationSettleMs));
+      if (!valid()) return { status: 'cancelled' };
+      const checkedAt = this.storedConversation(id)?.detailCheckedAt;
+      if (checkedAt && Math.abs(Date.now() - Date.parse(checkedAt)) < conversationFreshMs)
+        return { status: 'success', observedAt: checkedAt };
       const observedAt = await this.browserApi.readConversation(
         this.selection.scope(connection),
         id,
         token,
+        () => !valid(),
       );
       if (!valid()) return { status: 'cancelled' };
       await this.checkLatestImport(true);
@@ -108,7 +120,7 @@ export class MarketplaceAccountInbox {
       if (!valid()) return { status: 'cancelled' };
       return { status: 'success', observedAt };
     } catch (error) {
-      return valid()
+      return valid() && !(error instanceof VintedAccountActionSupersededError)
         ? {
             status: 'failed',
             error:

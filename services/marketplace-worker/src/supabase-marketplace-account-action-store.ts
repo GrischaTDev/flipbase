@@ -117,6 +117,7 @@ export function parseAccountActionClaim(
         ...(value.actionKind === 'cloud_setup_open'
           ? { setupId: actionUuid(actionRecord(value.payload).setupId) }
           : {}),
+        ...(value.actionKind === 'conversations_read' ? { readsConversation: true as const } : {}),
         ...(value.actionKind === 'cloud_session_open'
           ? { dialogId: actionUuid(actionRecord(value.payload).dialogId) }
           : {}),
