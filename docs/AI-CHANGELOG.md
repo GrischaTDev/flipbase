@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-19 - Juna - Geöffnete Chats starten sofort statt mit dem nächsten Takt
+
+Nach der Umstellung auf direktes Lesen dauerte der erste echte Chatabruf nur noch 1,4 Sekunden, wartete davor aber 10,7 Sekunden. Der Worker war in dieser Zeit frei. Er sah nur alle 15 Sekunden nach neuen Aufträgen; sofort geweckt wurde er bisher allein beim Bearbeiten eines Inserats.
+
+Jetzt weckt jede über die Worker-Schnittstelle angenommene Kontoaktion den Worker, also auch ein geöffneter Chat. Geht ein Auftrag ein, während gerade eine Abholung läuft, folgt direkt danach eine weitere. Der regelmäßige Takt bleibt als Absicherung.
+
+Die Zahl der Arbeitsplätze bleibt bei einem. Läuft bereits ein Auftrag, wartet der Chat weiter auf dessen Ende.
+
 ## 2026-12-19 - Juna - Chats werden direkt gelesen, schnelles Wechseln stapelt keine Abrufe
 
 Beim Öffnen eines Vinted-Chats startete der Server bisher jedes Mal Chrome. Der Auftrag beginnt jetzt wie der Abgleich ohne Browser. Chrome übernimmt weiterhin, wenn Vinted ablehnt oder die Anmeldung bald abläuft. Nachrichten, Bilder und Angebote sendet unverändert Chrome.
