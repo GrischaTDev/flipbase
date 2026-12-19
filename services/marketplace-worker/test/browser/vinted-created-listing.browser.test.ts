@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { chromium, type Browser } from 'playwright';
+import { findVintedCreatedListing } from '../../src/vinted-browser-created-listing.ts';
+
+const folders = ['a', 'b'].map((letter) => letter.repeat(33));
+const photo = (folder: string) => ({
+  url: `https://images1.vinted.net/t/${folder}/f800/abcd0123.jpeg?s=${'0'.repeat(40)}`,
+});
+const listing = (changes: Record<string, unknown> = {}) => ({
+  id: 456,
+  user_id: 123,
+  title: 'Schlaghose',
+  price: { amount: '19.99', currency_code: 'EUR' },
+  photos: folders.map(photo),
+  is_draft: false,
+  is_closed: false,
+  is_reserved: false,
+  is_hidden: false,
+  is_processing: false,
+  item_alert_type: null,
+  ...changes,
+});
+const older = listing({ id: 99, photos: [photo('z'.repeat(33)), photo('y'.repeat(33))] });
+
+let browser: Browser;
+before(async () => {
+  browser = await chromium.launch();
+});
+after(async () => {
+  await browser.close();
+});
+
+/** Jede Antwort gehört zu einem Abruf; die letzte wiederholt sich. */
+async function find(
+  answer: (number: number, read: number) => { status?: number; items?: unknown[]; pages?: number },
+  delaysMs: readonly number[] = [0, 20, 20],
+) {
+  const context = await browser.newContext();
+  const methods: string[] = [];
+  let reads = 0;
+  await context.route('**/*', (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname !== '/api/v2/wardrobe/123/items')
+      return route.fulfill({ contentType: 'text/html', body: '<h1>Profil</h1>' });
+    methods.push(route.request().method());
+    const {
+      status = 200,
+      items = [],
+      pages = 1,
+    } = answer(Number(url.searchParams.get('page')), ++reads);
+    return route.fulfill({ status, json: { items, pagination: { total_pages: pages } } });
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto('https://www.vinted.de/member/123');
+    const result = await findVintedCreatedListing(
+      page,
+      {
+        accountId: '123',
+        photoFolders: folders,
+        title: 'Schlaghose',
+        priceCents: 1999,
+        currency: 'EUR',
+        previousExternalId: '98765',
+      },
+      async () => undefined,
+      delaysMs,
+    );
+    assert.ok(methods.every((method) => method === 'GET'));
+    return { result, reads, address: page.url() };
+  } finally {
+    await context.close();
+  }
+}
+
+test('erkennt das neue Inserat mit einem Abruf an seinen Fotos und verlässt die Seite nicht', async () => {
+  const found = await find(() => ({ items: [older, listing()] }));
+  assert.deepEqual(found, {
+    result: { externalId: '456', providerState: 'active' },
+    reads: 1,
+    address: 'https://www.vinted.de/member/123',
+  });
+  const processing = await find(() => ({
+    items: [listing({ is_hidden: true, item_alert_type: 'delayed_publication' })],
+  }));
+  assert.deepEqual(processing.result, { externalId: '456', providerState: 'processing' });
+});
+
+test('fragt bei verzögerter Anzeige nach und sieht dann auch auf späteren Seiten nach', async () => {
+  const delayed = await find((_, read) => ({ items: read < 2 ? [older] : [older, listing()] }));
+  assert.equal(delayed.result?.externalId, '456');
+  assert.equal(delayed.reads, 2);
+  const later = await find((number) => ({
+    items: number === 2 ? [listing()] : [older],
+    pages: 5,
+  }));
+  assert.equal(later.result?.externalId, '456');
+  assert.equal(later.reads, 3);
+});
+
+test('bestätigt nur ein eindeutiges, eigenes und offenes Inserat mit passendem Inhalt', async () => {
+  for (const items of [
+    [],
+    [older],
+    [listing({ user_id: 999 })],
+    [listing({ photos: [photo(folders[1]!), photo(folders[0]!)] })],
+    [listing({ photos: [photo(folders[0]!)] })],
+    [listing({ id: 98765 })],
+    [listing({ title: 'Anderer Titel' })],
+    [listing({ price: { amount: '18.99', currency_code: 'EUR' } })],
+    [listing({ price: { amount: '19.99', currency_code: 'PLN' } })],
+    [listing({ is_draft: true })],
+    [listing({ is_closed: true })],
+    [listing({ is_hidden: true })],
+    [listing(), listing({ id: 457 })],
+  ])
+    assert.equal((await find(() => ({ items }))).result, null, JSON.stringify(items));
+});
+
+test('hört nach einer Ablehnung sofort auf, statt weiter abzurufen', async () => {
+  for (const status of [403, 429, 500]) {
+    const { result, reads } = await find(() => ({ status, items: [listing()] }));
+    assert.equal(result, null);
+    assert.equal(reads, 1);
+  }
+});
