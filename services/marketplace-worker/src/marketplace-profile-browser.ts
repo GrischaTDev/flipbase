@@ -16,6 +16,7 @@ interface BrowserProviders {
       profileId: string,
       connectionId: string,
       purpose: VintedReadPurpose,
+      waitForChrome: () => Promise<void>,
     ): Promise<CloudBrowserHandle>;
   };
   chromiumRegistry: Pick<ChromiumAccountProfileRegistry, 'resolve'>;
@@ -32,13 +33,18 @@ export class MarketplaceProfileBrowser {
     return (await this.resolveProvider(profileId)).open(profileId);
   }
   /** Abgleiche und geöffnete Chats lesen zuerst ohne Browser; alles andere nutzt `open` und damit Chrome. */
-  async openForRead(profileId: string, purpose: VintedReadPurpose): Promise<CloudBrowserHandle> {
+  async openForRead(
+    profileId: string,
+    purpose: VintedReadPurpose,
+    waitForChrome: () => Promise<void>,
+  ): Promise<CloudBrowserHandle> {
     const provider = await this.resolveProvider(profileId);
     const { chromium, chromiumRegistry } = this.providers;
     if (provider === chromium && chromium.openDirectFirst) {
       const { connectionId } = await chromiumRegistry.resolve(profileId);
-      return chromium.openDirectFirst(profileId, connectionId, purpose);
+      return chromium.openDirectFirst(profileId, connectionId, purpose, waitForChrome);
     }
+    await waitForChrome();
     return provider.open(profileId);
   }
   async stop(profileId: string): Promise<void> {

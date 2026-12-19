@@ -205,7 +205,7 @@ begin
   end if;
   if not public.marketplace_browser_job_eligible('sync',p_target_id::text) then return null; end if;
   for v_operation in select * from public.marketplace_operations where state='queued' and authorization_version=1
-    and id=p_target_id and public.marketplace_browser_slot_status(workspace_id,connection_id) is null
+    and id=p_target_id and public.marketplace_browser_slot_status(workspace_id,connection_id,public.marketplace_browser_job_reads_directly('sync',id::text,workspace_id,connection_id)) is null
     and (authorization_kind='manual_read' or p_include_scheduled) order by created_at,id loop
     select * into v_connection from public.marketplace_connections where workspace_id=v_operation.workspace_id and id=v_operation.connection_id and marketplace='vinted' for update;
     v_schedule := null;
@@ -225,8 +225,9 @@ begin
       update public.marketplace_operations set state='failed',error_code='browser',finished_at=clock_timestamp() where id=v_operation.id;
       continue;
     end if;
-    insert into public.marketplace_browser_sessions(workspace_id,connection_id,started_by,provider_profile_id,expires_at,worker_id,worker_epoch,operation_id,heartbeat_at,absolute_expires_at)
-      values(v_operation.workspace_id,v_operation.connection_id,v_operation.requested_by,v_profile,clock_timestamp()+interval '90 seconds',p_worker_id,p_worker_epoch,v_operation.id,clock_timestamp(),clock_timestamp()+interval '10 minutes') returning * into v_session;
+    insert into public.marketplace_browser_sessions(workspace_id,connection_id,started_by,provider_profile_id,expires_at,worker_id,worker_epoch,operation_id,uses_chrome,heartbeat_at,absolute_expires_at)
+      values(v_operation.workspace_id,v_operation.connection_id,v_operation.requested_by,v_profile,clock_timestamp()+interval '90 seconds',p_worker_id,p_worker_epoch,v_operation.id,
+        not public.marketplace_browser_job_reads_directly('sync',v_operation.id::text,v_operation.workspace_id,v_operation.connection_id),clock_timestamp(),clock_timestamp()+interval '10 minutes') returning * into v_session;
     update public.marketplace_operations set state='running',stage='browser',runner_id=p_runner_id,worker_epoch=p_worker_epoch,
       started_at=clock_timestamp(),heartbeat_at=clock_timestamp(),lease_expires_at=v_session.expires_at,browser_session_id=v_session.public_id where id=v_operation.id;
     if v_schedule.id is not null then update public.marketplace_sync_schedules set last_attempt_at=clock_timestamp(),updated_at=clock_timestamp() where id=v_schedule.id; end if;

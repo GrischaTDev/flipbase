@@ -151,6 +151,8 @@ interface BrowserLeaseStore {
   release(lease: BrowserLease): Promise<void>;
   authorizeScope?(scope: BrowserSessionScope): Promise<void>;
   isClosed?(lease: BrowserLease): Promise<boolean>;
+  /** Bittet für einen direkten Leseauftrag um den Chrome-Platz; mehrfaches Anfragen ist folgenlos. */
+  requestChrome?(lease: BrowserLease): Promise<'granted' | 'waiting' | 'ended'>;
   resolveForCleanup?(lease: BrowserLease): Promise<string>;
 }
 
@@ -160,8 +162,12 @@ interface BrowserProfileStore {
 
 interface CloudBrowserProvider {
   open(profileId: string): Promise<CloudBrowserHandle>;
-  /** Nur für lesende Abgleiche; darf ohne Browser beginnen. */
-  openForRead?(profileId: string, purpose: VintedReadPurpose): Promise<CloudBrowserHandle>;
+  /** Nur für lesende Abgleiche; darf ohne Browser beginnen und wartet vor Chrome auf dessen Platz. */
+  openForRead?(
+    profileId: string,
+    purpose: VintedReadPurpose,
+    waitForChrome: () => Promise<void>,
+  ): Promise<CloudBrowserHandle>;
   stop(profileId: string): Promise<void>;
 }
 
@@ -205,6 +211,8 @@ interface BrowserSessionBrokerOptions {
   now?: () => number;
   /** Pause zwischen Wiederholungen einer fehlgeschlagenen Leaseprüfung (Standard 1 s). */
   leaseRetryDelayMs?: number;
+  /** Abstand zwischen zwei Nachfragen nach dem Chrome-Platz (Standard 2 s). */
+  chromeSlotRetryDelayMs?: number;
   onStartFailure?: (stage: BrowserStartStage, detail?: string) => void;
   onSessionEvent?: (event: BrowserSessionTelemetryEvent) => void;
 }
@@ -295,6 +303,8 @@ function sameScope(left: BrowserSessionScope, right: BrowserSessionScope): boole
         left.syncRead.workerEpoch === right.syncRead?.workerEpoch))
   );
 }
+
+const chromeSlotWaitMs = 5 * 60_000;
 
 export class MarketplaceBrowserSessionBroker {
   private readonly sessions = new Map<string, ActiveBrowserSession>();
@@ -513,7 +523,9 @@ export class MarketplaceBrowserSessionBroker {
             : undefined;
         browser =
           readPurpose && this.options.browsers.openForRead
-            ? await this.options.browsers.openForRead(profileId, readPurpose)
+            ? await this.options.browsers.openForRead(profileId, readPurpose, () =>
+                this.waitForChrome(lease),
+              )
             : await this.options.browsers.open(profileId);
         stage = 'lease_confirm';
         if (
@@ -685,6 +697,25 @@ export class MarketplaceBrowserSessionBroker {
       }
     }
     return 'unknown';
+  }
+
+  /**
+   * Hält die Reservierung am Leben, bis der Chrome-Platz zugeteilt ist. Nach fünf Minuten endet
+   * der Auftrag, damit Chrome bis zum spätesten Sitzungsende noch genug Zeit bleibt.
+   */
+  private async waitForChrome(lease: BrowserLease): Promise<void> {
+    const { leases, chromeSlotRetryDelayMs: delay = 2_000 } = this.options;
+    if (!leases.requestChrome) return;
+    const deadline = Date.now() + chromeSlotWaitMs;
+    while (Date.now() < deadline) {
+      if (this.sessions.get(lease.id)?.stopPending || !(await this.runtimeAuthorized())) break;
+      // Ohne Antwort bleibt offen, ob der Platz vergeben wurde; die nächste Nachfrage klärt es.
+      const answer = await leases.requestChrome(lease).catch(() => 'waiting' as const);
+      if (answer === 'granted') return;
+      if (answer === 'ended' || (await this.leaseActive(lease)) === false) break;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+    throw new ChromiumStartError('launch', 'chrome_slot_unavailable');
   }
 
   async close(scope: BrowserSessionScope, sessionId: string): Promise<void> {

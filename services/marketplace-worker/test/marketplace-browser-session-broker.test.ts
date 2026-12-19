@@ -1159,3 +1159,65 @@ test('only background reads may start without Chrome, every other action opens t
   await broker.open({ ...scopeA, accountAction: action });
   assert.deepEqual(opened, ['sync', 'chrome', 'chrome', 'conversation', 'chrome']);
 });
+
+for (const [name, answers, outcome] of [
+  ['waits until the Chrome slot is granted', ['waiting', 'offline', 'granted'], 'started'],
+  ['gives up when its session has ended', ['waiting', 'ended'], 'refused'],
+] as const)
+  test(`a direct read ${name}`, async () => {
+    const remaining: string[] = [...answers];
+    const events: string[] = [];
+    let heartbeats = 0;
+    const broker = new MarketplaceBrowserSessionBroker({
+      recovery: { recover: async () => undefined },
+      chromeSlotRetryDelayMs: 1,
+      leases: {
+        acquire: async (scope) => ({
+          id: 'lease-a',
+          scope,
+          expiresAt: Date.now() + 60_000,
+          active: true,
+        }),
+        assertActive: async () => {
+          heartbeats += 1;
+          return true;
+        },
+        release: async () => {
+          events.push('released');
+        },
+        requestChrome: async () => {
+          const answer = remaining.shift();
+          if (answer === 'offline') throw new Error('offline');
+          return answer as 'granted' | 'waiting' | 'ended';
+        },
+      },
+      profiles: { resolve: async () => 'profile-a' },
+      browsers: {
+        open: async () => {
+          throw new Error('unused');
+        },
+        openForRead: async (_profileId, _purpose, waitForChrome) => {
+          await waitForChrome();
+          events.push('started');
+          return { run: async () => undefined as never, close: async () => undefined };
+        },
+        stop: async () => undefined,
+      },
+    });
+    const opening = broker.open({
+      ...scopeA,
+      syncRead: {
+        operationId: 'operation-a',
+        runnerId: 'runner-a',
+        workerEpoch: 1,
+        sessionId: 'lease-a',
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        absoluteExpiresAt: new Date(Date.now() + 600_000).toISOString(),
+      },
+    });
+    if (outcome === 'started') await opening;
+    else await assert.rejects(opening);
+    assert.deepEqual(events, [outcome === 'started' ? 'started' : 'released']);
+    assert.deepEqual(remaining, []);
+    assert.ok(heartbeats >= 2);
+  });

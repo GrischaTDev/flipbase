@@ -122,6 +122,11 @@ create policy "Worker ändert direkte Cloudaufträge" on public.marketplace_acco
 create policy "Worker löscht direkte Cloudaufträge" on public.marketplace_account_actions for delete to service_role using (true);
 alter table public.marketplace_browser_sessions add column account_action_id uuid references public.marketplace_account_actions(public_id);
 create index marketplace_browser_sessions_action on public.marketplace_browser_sessions(account_action_id);
+-- Direkte Leseaufträge belegen keinen Chrome-Platz, bis sie ausdrücklich einen anfordern.
+alter table public.marketplace_browser_pool_settings add column max_direct_reads integer not null default 4 check (max_direct_reads between 1 and 8);
+alter table public.marketplace_browser_sessions
+  add column uses_chrome boolean not null default true,
+  add column chrome_requested_at timestamptz;
 
 create or replace function public.marketplace_set_browser_pool_size(p_max_browsers integer)
 returns jsonb language plpgsql volatile security definer set search_path='' as $$
@@ -153,12 +158,59 @@ returns integer language sql stable security invoker set search_path='' as $$
       and runtime.broker_capacity_verified_at>statement_timestamp()-interval '45 seconds'),0);
 $$;
 
-create or replace function public.marketplace_browser_slot_status(p_workspace_id uuid,p_connection_id uuid)
+-- Während eines Wechsels sind alte und neue IP belegt. Konten ohne hinterlegte IP teilen sich die Serveradresse (0).
+create or replace function public.marketplace_connection_ip_ids(p_workspace_id uuid,p_connection_id uuid)
+returns bigint[] language sql stable security invoker set search_path='' as $$
+  select coalesce((select nullif(array_remove(array[setup.cloud_ip_id,setup.move_target_id],null),'{}') from public.marketplace_cloud_setups setup
+    where setup.workspace_id=p_workspace_id and setup.connection_id=p_connection_id and setup.state<>'cancelled'),array[0]::bigint[]);
+$$;
+
+-- Nur Abgleiche und geöffnete Chats lesen ohne Chrome, und nur über die eigene IP des Kontos.
+create or replace function public.marketplace_browser_job_reads_directly(p_kind text,p_job_id text,p_workspace_id uuid,p_connection_id uuid)
+returns boolean language sql stable security invoker set search_path='' as $$
+  select (p_kind='sync' or (p_kind='account_action' and exists(select 1 from public.marketplace_account_actions where public_id::text=p_job_id and kind='conversations_read')))
+    and not public.marketplace_connection_ip_ids(p_workspace_id,p_connection_id) @> array[0]::bigint[];
+$$;
+
+-- Je Konto und je IP läuft höchstens eine Sitzung. Chrome und direkte Leseaufträge haben getrennte Plätze;
+-- wer auf Chrome wartet, zählt bereits als Chrome, damit kein neuer Auftrag an ihm vorbeizieht.
+create or replace function public.marketplace_browser_slot_status(p_workspace_id uuid,p_connection_id uuid,p_reads_directly boolean default false)
 returns text language sql stable security invoker set search_path='' as $$
-  select case when exists(select 1 from public.marketplace_browser_sessions where workspace_id=p_workspace_id and connection_id=p_connection_id and state in ('active','stopping')) then 'account_busy'
-    when (select count(*) from public.marketplace_browser_sessions where workspace_id=p_workspace_id and state in ('active','stopping'))>=2 then 'pool_busy'
-    when (select count(*) from public.marketplace_browser_sessions where state in ('active','stopping'))>=public.marketplace_browser_effective_capacity() then 'pool_busy'
+  with open_sessions as (
+    select workspace_id,connection_id,uses_chrome,uses_chrome or chrome_requested_at is not null as needs_chrome
+      from public.marketplace_browser_sessions where state in ('active','stopping')
+  )
+  select case when exists(select 1 from open_sessions where workspace_id=p_workspace_id and connection_id=p_connection_id) then 'account_busy'
+    when public.marketplace_browser_effective_capacity()<1 then 'pool_busy'
+    when exists(select 1 from open_sessions where public.marketplace_connection_ip_ids(workspace_id,connection_id) && public.marketplace_connection_ip_ids(p_workspace_id,p_connection_id)) then 'pool_busy'
+    when p_reads_directly then case when (select count(*) from open_sessions where not uses_chrome)
+      >=(select max_direct_reads from public.marketplace_browser_pool_settings where id=1) then 'pool_busy' end
+    when (select count(*) from open_sessions where needs_chrome and workspace_id=p_workspace_id)>=2 then 'pool_busy'
+    when (select count(*) from open_sessions where needs_chrome)>=public.marketplace_browser_effective_capacity() then 'pool_busy'
     else null end;
+$$;
+
+-- Ein direkter Leseauftrag braucht doch Chrome. Die Plätze gehen in der Reihenfolge der Anforderung weiter.
+create or replace function public.marketplace_browser_session_request_chrome(p_session_id uuid,p_worker_id uuid,p_worker_epoch bigint)
+returns text language plpgsql volatile security invoker set search_path='' as $$
+declare v_session public.marketplace_browser_sessions;
+begin
+  perform pg_advisory_xact_lock(91731,1);
+  perform 1 from public.marketplace_worker_runtime where id=1 and worker_id=p_worker_id and worker_epoch=p_worker_epoch and expires_at>clock_timestamp();
+  if not found then return 'ended'; end if;
+  select * into v_session from public.marketplace_browser_sessions where public_id=p_session_id and worker_id=p_worker_id and worker_epoch=p_worker_epoch
+    and state='active' and expires_at>clock_timestamp() for update;
+  if not found then return 'ended'; end if;
+  if v_session.uses_chrome then return 'granted'; end if;
+  if v_session.chrome_requested_at is null then
+    update public.marketplace_browser_sessions set chrome_requested_at=clock_timestamp() where id=v_session.id returning * into v_session;
+  end if;
+  if (select count(*) from public.marketplace_browser_sessions where state in ('active','stopping') and uses_chrome)>=public.marketplace_browser_effective_capacity()
+    or exists(select 1 from public.marketplace_browser_sessions earlier where earlier.state='active' and not earlier.uses_chrome
+      and (earlier.chrome_requested_at,earlier.id)<(v_session.chrome_requested_at,v_session.id)) then return 'waiting'; end if;
+  update public.marketplace_browser_sessions set uses_chrome=true where id=v_session.id;
+  return 'granted';
+end;
 $$;
 
 create or replace function public.marketplace_cloud_setup_presence(p_workspace_id uuid,p_setup_id uuid,p_dialog_id uuid,p_connected boolean)
@@ -276,7 +328,8 @@ begin
           and public.marketplace_browser_write_waits_for('account_action',p_action.public_id::text,previous.kind,previous.job_id,previous.state))) then 'dependency_unresolved'
       when p_action.kind not in ('cloud_setup_open','cloud_session_open') and (not public.marketplace_cloud_write_available(p_action.workspace_id,p_action.connection_id)
         or exists(select 1 from public.marketplace_connections where workspace_id=p_action.workspace_id and id=p_action.connection_id and status in ('needs_login','paused'))) then 'account_paused'
-      else public.marketplace_browser_slot_status(p_action.workspace_id,p_action.connection_id) end;
+      else public.marketplace_browser_slot_status(p_action.workspace_id,p_action.connection_id,
+        public.marketplace_browser_job_reads_directly('account_action',p_action.public_id::text,p_action.workspace_id,p_action.connection_id)) end;
   end if;
   return jsonb_build_object('id',p_action.public_id,'workspaceId',p_action.workspace_id,'connectionId',p_action.connection_id,'requestId',p_action.request_id,
     'kind',p_action.kind,'state',p_action.state,'version',p_action.version,'waitReason',v_wait,'errorCode',p_action.error_code,'result',p_action.result,'entryId',p_action.entry_id,'title',p_action.title,
@@ -794,13 +847,21 @@ returns jsonb language plpgsql volatile security invoker set search_path='' as $
 declare v_job record;
 begin
   perform pg_advisory_xact_lock(91731,1);
-  for v_job in select q.* from public.marketplace_browser_queue_entries() q where q.state='queued' and q.kind=any(p_enabled_kinds)
+  for v_job in select q.* from public.marketplace_browser_queue_entries() q
+    cross join lateral (select public.marketplace_browser_job_reads_directly(q.kind,q.job_id,q.workspace_id,q.connection_id) as reads_directly) work
+    where q.state='queued' and q.kind=any(p_enabled_kinds)
     and (q.kind<>'sync' or q.is_user or p_include_scheduled)
-    and public.marketplace_browser_slot_status(q.workspace_id,q.connection_id) is null
+    -- Wartet schon ein Leseauftrag auf Chrome, stellt sich kein weiterer planmäßiger Abgleich vor die Nutzeraufträge.
+    and (q.kind<>'sync' or q.is_user or not exists(select 1 from public.marketplace_browser_sessions waiting
+      where waiting.state='active' and not waiting.uses_chrome and waiting.chrome_requested_at is not null))
+    and public.marketplace_browser_slot_status(q.workspace_id,q.connection_id,work.reads_directly) is null
     and (not q.is_write or q.resource_key is null or not exists(select 1 from public.marketplace_browser_queue_entries() previous
       where previous.workspace_id=q.workspace_id and previous.connection_id=q.connection_id and previous.is_write and previous.resource_key=q.resource_key
         and previous.queue_order<q.queue_order and public.marketplace_browser_write_waits_for(q.kind,q.job_id,previous.kind,previous.job_id,previous.state)))
-    order by case when q.kind='sync' and q.is_user=false and q.created_at>clock_timestamp()-interval '5 minutes' then 1 else 0 end,q.queue_order,q.kind,q.job_id loop
+    -- Ein geöffneter Chat geht vor, überholt aber keine früheren Änderungen am selben Konto.
+    order by case when q.kind='account_action' and work.reads_directly and not exists(select 1 from public.marketplace_browser_queue_entries() earlier
+        where earlier.workspace_id=q.workspace_id and earlier.connection_id=q.connection_id and earlier.is_write and earlier.state='queued' and earlier.queue_order<q.queue_order) then 0
+      when q.kind='sync' and q.is_user=false and q.created_at>clock_timestamp()-interval '5 minutes' then 2 else 1 end,q.queue_order,q.kind,q.job_id loop
     if public.marketplace_browser_job_ready(v_job.kind,v_job.job_id) then return jsonb_build_object('kind',v_job.kind,'jobId',v_job.job_id,'workspaceId',v_job.workspace_id,'connectionId',v_job.connection_id); end if;
   end loop;
   return null;
@@ -812,7 +873,8 @@ returns boolean language plpgsql volatile security invoker set search_path='' as
 declare v_job record;
 begin
   select * into v_job from public.marketplace_browser_queue_entries() where kind=p_kind and job_id=p_job_id and state='queued';
-  if not found or public.marketplace_browser_slot_status(v_job.workspace_id,v_job.connection_id) is not null then return false; end if;
+  if not found or public.marketplace_browser_slot_status(v_job.workspace_id,v_job.connection_id,
+    public.marketplace_browser_job_reads_directly(p_kind,p_job_id,v_job.workspace_id,v_job.connection_id)) is not null then return false; end if;
   if v_job.is_write and v_job.resource_key is not null and exists(select 1 from public.marketplace_browser_queue_entries() previous
     where previous.workspace_id=v_job.workspace_id and previous.connection_id=v_job.connection_id and previous.is_write and previous.resource_key=v_job.resource_key
       and previous.queue_order<v_job.queue_order and public.marketplace_browser_write_waits_for(p_kind,p_job_id,previous.kind,previous.job_id,previous.state)) then return false; end if;
@@ -829,8 +891,9 @@ begin
   if not found or p_runner_id is null then return null; end if;
   select * into v_action from public.marketplace_account_actions where public_id=p_target_id and state='queued' for update;
   if not found or not public.marketplace_browser_job_eligible('account_action',v_action.public_id::text) then return null; end if;
-  insert into public.marketplace_browser_sessions(workspace_id,connection_id,started_by,provider_profile_id,expires_at,worker_id,worker_epoch,heartbeat_at,absolute_expires_at,account_action_id,cloud_setup_id)
+  insert into public.marketplace_browser_sessions(workspace_id,connection_id,started_by,provider_profile_id,expires_at,worker_id,worker_epoch,heartbeat_at,absolute_expires_at,account_action_id,uses_chrome,cloud_setup_id)
     values(v_action.workspace_id,v_action.connection_id,v_action.requested_by,v_action.provider_profile_id,clock_timestamp()+interval '90 seconds',p_worker_id,p_worker_epoch,clock_timestamp(),clock_timestamp()+interval '10 minutes',v_action.public_id,
+      not public.marketplace_browser_job_reads_directly('account_action',v_action.public_id::text,v_action.workspace_id,v_action.connection_id),
       case when v_action.kind='cloud_setup_open' then (v_action.payload->>'setupId')::uuid end) returning * into v_session;
   update public.marketplace_account_actions set state='running',claim_token=gen_random_uuid(),worker_id=p_worker_id,worker_epoch=p_worker_epoch,runner_id=p_runner_id,browser_session_id=v_session.public_id,
     lease_expires_at=v_session.expires_at,absolute_expires_at=v_session.absolute_expires_at,attempts=attempts+1,started_at=clock_timestamp() where id=v_action.id returning * into v_action;
@@ -1013,7 +1076,7 @@ declare v_function regprocedure;
 begin
   for v_function in select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and (
     p.proname like 'marketplace_account_action%' or p.proname in ('marketplace_set_browser_pool_size','marketplace_browser_capacity_report','marketplace_browser_effective_capacity',
-      'marketplace_browser_slot_status','marketplace_cloud_setup_presence','marketplace_browser_dialog_presence','marketplace_browser_queue_entries','marketplace_browser_job_ready','marketplace_browser_next_work','marketplace_browser_write_waits_for',
+      'marketplace_browser_slot_status','marketplace_connection_ip_ids','marketplace_browser_job_reads_directly','marketplace_browser_session_request_chrome','marketplace_cloud_setup_presence','marketplace_browser_dialog_presence','marketplace_browser_queue_entries','marketplace_browser_job_ready','marketplace_browser_next_work','marketplace_browser_write_waits_for',
       'marketplace_browser_job_eligible','marketplace_sync_prepare_scheduled','marketplace_browser_prepare_work','marketplace_browser_work_claim','marketplace_revoke_account_actions','marketplace_notify_account_actions','marketplace_notify_waiting_account_actions')) loop
     execute format('revoke all on function %s from public,anon,authenticated',v_function);
     execute format('grant execute on function %s to service_role',v_function);

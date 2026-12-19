@@ -154,7 +154,7 @@ export class MarketplaceSyncDispatcher<Job = CloudMessageClaim> {
     if (!work) return;
     for (let index = 0; index < (this.options.maxJobsPerPoll ?? 1); index++) {
       const limit = this.options.parallelism?.() ?? 1;
-      if (!Number.isInteger(limit) || limit < 0 || limit > 8)
+      if (!Number.isInteger(limit) || limit < 0 || limit > 16)
         throw new Error('Ungültige Browserkapazität');
       if (this.stopped || !this.checkRuntime() || this.active.size >= limit) return;
       const lease = this.lease;

@@ -52,25 +52,35 @@ export class IsolatedChromiumBrowser {
   async openDirectFirst(
     profileId: string,
     connectionId: string,
-    purpose: VintedReadPurpose = 'sync',
+    purpose: VintedReadPurpose,
+    waitForChrome: () => Promise<void>,
   ): Promise<CloudBrowserHandle> {
     const { launcher, network, onReadAttempts } = this.options;
     const lease = await this.options.profiles.acquire(profileId);
     this.leases.set(profileId, lease);
     const route = await network.resolve(profileId).catch(() => undefined);
-    if (!launcher.openDirectRead || route?.kind !== 'proxy' || !route.server.startsWith('http:'))
+    const release = async () => {
+      await lease.confirmStopped();
+      this.leases.delete(profileId);
+    };
+    if (!launcher.openDirectRead || route?.kind !== 'proxy' || !route.server.startsWith('http:')) {
+      try {
+        await waitForChrome();
+      } catch (error) {
+        await release();
+        throw error;
+      }
       return this.start(profileId, lease);
+    }
     const proxy = { server: route.server, username: route.username, password: route.password };
     return openVintedSyncDirectOrChrome({
       profileId,
       policy: this.directReads,
       openDirect: () => launcher.openDirectRead!(lease.directory, proxy),
+      waitForChrome,
       startChrome: () => this.start(profileId, lease),
       stopChrome: () => this.stop(profileId),
-      release: async () => {
-        await lease.confirmStopped();
-        this.leases.delete(profileId);
-      },
+      release,
       onAttempts: (attempts) => onReadAttempts?.(connectionId, attempts, purpose),
     });
   }

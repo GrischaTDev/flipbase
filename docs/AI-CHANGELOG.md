@@ -1,5 +1,17 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-19 - Juna - Direkte Vinted-Abrufe haben eigene Plätze neben Chrome
+
+Alle Aufträge teilten sich bisher einen einzigen Platz, auch Abgleiche und geöffnete Chats, die gar keinen Browser brauchen. Lief gerade ein längerer Chrome-Auftrag, wartete jeder Chat auf dessen Ende.
+
+Abgleiche und geöffnete Chats haben jetzt vier eigene Plätze (`max_direct_reads`). Die Zahl der Chrome-Plätze bleibt unverändert. Geöffnete Chats kommen vor wartenden Abgleichen an die Reihe, überholen aber keine früher angenommene Änderung am selben Konto.
+
+Je IP läuft immer nur ein Konto, auch zwischen direkten Abrufen und Chrome. Während eines IP-Wechsels gelten beide Adressen als belegt. Konten ohne hinterlegte IP teilen sich die Serveradresse und laufen weiter nur mit Chrome.
+
+Muss Chrome einen direkten Abruf übernehmen, fordert der Auftrag erst den Chrome-Platz an und wartet. Frei gewordene Plätze gehen in der Reihenfolge der Anforderung weiter, neue Chrome-Aufträge ziehen nicht vorbei. Solange jemand wartet, beginnt kein weiterer planmäßiger Abgleich, damit sich bei einer Ablehnung durch Vinted keine Abgleiche vor Nutzeraktionen stauen. Nach fünf Minuten ohne Platz endet der Auftrag mit einem Fehler, und das Profil wird freigegeben.
+
+Die Migration muss vor dem neuen Worker laufen. Der bisherige Worker arbeitet mit der neuen Datenbank unverändert weiter, weil er nur einen Auftrag gleichzeitig annimmt.
+
 ## 2026-12-19 - Juna - Geöffnete Chats starten sofort statt mit dem nächsten Takt
 
 Nach der Umstellung auf direktes Lesen dauerte der erste echte Chatabruf nur noch 1,4 Sekunden, wartete davor aber 10,7 Sekunden. Der Worker war in dieser Zeit frei. Er sah nur alle 15 Sekunden nach neuen Aufträgen; sofort geweckt wurde er bisher allein beim Bearbeiten eines Inserats.

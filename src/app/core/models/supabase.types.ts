@@ -4990,6 +4990,7 @@ export type Database = {
         Row: {
           id: number
           max_browsers: number
+          max_direct_reads: number
           updated_at: string
           updated_by: string | null
         }
@@ -4997,12 +4998,14 @@ export type Database = {
         Insert: {
           id?: never
           max_browsers?: number
+          max_direct_reads?: number
           updated_at?: string
           updated_by?: string | null
         }
         Update: {
           id?: never
           max_browsers?: number
+          max_direct_reads?: number
           updated_at?: string
           updated_by?: string | null
         }
@@ -5045,6 +5048,7 @@ export type Database = {
         Row: {
           absolute_expires_at: string | null
           account_action_id: string | null
+          chrome_requested_at: string | null
           cloud_setup_id: string | null
           connection_id: string
           created_at: string
@@ -5058,6 +5062,7 @@ export type Database = {
           started_by: string
           state: string
           stop_reason: string | null
+          uses_chrome: boolean
           worker_epoch: number | null
           worker_id: string | null
           workspace_id: string
@@ -5066,6 +5071,7 @@ export type Database = {
         Insert: {
           absolute_expires_at?: string | null
           account_action_id?: string | null
+          chrome_requested_at?: string | null
           cloud_setup_id?: string | null
           connection_id: string
           created_at?: string
@@ -5079,6 +5085,7 @@ export type Database = {
           started_by: string
           state?: string
           stop_reason?: string | null
+          uses_chrome?: boolean
           worker_epoch?: number | null
           worker_id?: string | null
           workspace_id: string
@@ -5086,6 +5093,7 @@ export type Database = {
         Update: {
           absolute_expires_at?: string | null
           account_action_id?: string | null
+          chrome_requested_at?: string | null
           cloud_setup_id?: string | null
           connection_id?: string
           created_at?: string
@@ -5099,6 +5107,7 @@ export type Database = {
           started_by?: string
           state?: string
           stop_reason?: string | null
+          uses_chrome?: boolean
           worker_epoch?: number | null
           worker_id?: string | null
           workspace_id?: string
@@ -16258,6 +16267,15 @@ export type Database = {
         Args: { p_job_id: string; p_kind: string }
         Returns: boolean
       }
+      marketplace_browser_job_reads_directly: {
+        Args: {
+          p_connection_id: string
+          p_job_id: string
+          p_kind: string
+          p_workspace_id: string
+        }
+        Returns: boolean
+      }
       marketplace_browser_job_ready: {
         Args: { p_job_id: string; p_kind: string }
         Returns: boolean
@@ -16305,6 +16323,14 @@ export type Database = {
         }
         Returns: Json
       }
+      marketplace_browser_session_request_chrome: {
+        Args: {
+          p_session_id: string
+          p_worker_epoch: number
+          p_worker_id: string
+        }
+        Returns: string
+      }
       marketplace_browser_session_reserve: {
         Args: { p_connection_id: string; p_workspace_id: string }
         Returns: Json
@@ -16318,7 +16344,11 @@ export type Database = {
         Returns: Json
       }
       marketplace_browser_slot_status: {
-        Args: { p_connection_id: string; p_workspace_id: string }
+        Args: {
+          p_connection_id: string
+          p_reads_directly?: boolean
+          p_workspace_id: string
+        }
         Returns: string
       }
       marketplace_browser_work_claim: {
@@ -16744,6 +16774,10 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: string
+      }
+      marketplace_connection_ip_ids: {
+        Args: { p_connection_id: string; p_workspace_id: string }
+        Returns: number[]
       }
       marketplace_conversation_offer_context: {
         Args: {

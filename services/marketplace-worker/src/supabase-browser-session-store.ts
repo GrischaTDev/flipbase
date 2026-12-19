@@ -318,6 +318,28 @@ export class SupabaseBrowserSessionStore {
     );
   }
 
+  async requestChrome(lease: BrowserLease): Promise<'granted' | 'waiting' | 'ended'> {
+    if (!this.runtime) return 'granted';
+    const answer = await this.read(
+      await this.request(
+        new URL('/rest/v1/rpc/marketplace_browser_session_request_chrome', this.baseUrl),
+        {
+          method: 'POST',
+          headers: { ...this.serverHeaders(), 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            p_session_id: lease.id,
+            p_worker_id: this.runtime.workerId,
+            p_worker_epoch: this.runtime.workerEpoch,
+          }),
+          signal: AbortSignal.timeout(10_000),
+        },
+      ),
+    );
+    if (answer !== 'granted' && answer !== 'waiting' && answer !== 'ended')
+      throw new Error('Ungültige Antwort zum Chrome-Platz');
+    return answer;
+  }
+
   async resolve(lease: BrowserLease): Promise<string> {
     const url = new URL('/rest/v1/marketplace_browser_sessions', this.baseUrl);
     url.searchParams.set('select', 'provider_profile_id');

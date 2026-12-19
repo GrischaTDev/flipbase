@@ -114,8 +114,8 @@ test('every account sync and opened chat starts without Chrome while all other w
   };
   const profileId = 'chromium_00000000-0000-4000-8000-000000000001';
   const browser = new MarketplaceProfileBrowser({ chromium, chromiumRegistry: registry });
-  await browser.openForRead(profileId, 'sync');
-  await browser.openForRead(profileId, 'conversation');
+  await browser.openForRead(profileId, 'sync', async () => undefined);
+  await browser.openForRead(profileId, 'conversation', async () => undefined);
   await browser.open(profileId);
   assert.deepEqual(events, ['direct:connection:sync', 'direct:connection:conversation', 'chrome']);
 });
