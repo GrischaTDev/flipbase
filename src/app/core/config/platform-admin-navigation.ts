@@ -50,6 +50,7 @@ export const ADMIN_NAVIGATION_GROUPS: readonly {
       { label: 'Schnittstellen', path: '/admin/interfaces', icon: 'plug' },
       { label: 'Vinted-Abrufe', path: '/admin/vinted-requests', icon: 'activity' },
       { label: 'Server-Speicher', path: '/admin/server-storage', icon: 'hardDrive' },
+      { label: 'Proxy-IPs', path: '/admin/proxy-ips', icon: 'database' },
     ],
   },
   {

@@ -1,0 +1,19 @@
+/* Kopf und Zeilen des Bestands teilen sich dieselben Spalten. */
+@container (min-width: 36rem) {
+  .inventory-row {
+    grid-template-columns: 1.25fr 1.1fr 1fr 0.7fr 1rem;
+  }
+}
+
+@container (min-width: 60rem) {
+  .inventory-layout {
+    grid-template-columns: minmax(0, 1.87fr) minmax(21.25rem, 1fr);
+  }
+  .inventory-detail {
+    position: sticky;
+    top: 1rem;
+  }
+  .inventory-back {
+    display: none;
+  }
+}

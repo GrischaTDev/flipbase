@@ -30,16 +30,23 @@ export class CustomerCloudAccountsService {
     return this.request<CustomerCloudDetails>({ accountId }, signal);
   }
 
-  private async request<T>(body: { accountId?: string }, signal: AbortSignal): Promise<T> {
+  async proxy<T>(body: Record<string, unknown>, signal: AbortSignal) {
+    return this.request<T>(body, signal, 'proxy-ips');
+  }
+  private async request<T>(
+    body: Record<string, unknown>,
+    signal: AbortSignal,
+    path = 'cloud-accounts',
+  ): Promise<T> {
     const token = (await this.client.auth.getSession()).data.session?.access_token;
     if (!token) throw new Error('Anmeldung erforderlich');
-    const response = await fetch('/marketplace-browser/admin/cloud-accounts', {
+    const response = await fetch('/marketplace-browser/admin/' + path, {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
       cache: 'no-store',
       redirect: 'error',
-      signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(path === 'proxy-ips' ? 90000 : 20000)]),
     });
     if (!response.ok) throw new Error('Cloud-Konten konnten nicht geladen werden.');
     return response.json();

@@ -1,0 +1,497 @@
+<section class="@container space-y-5 text-sm text-fb-text-primary">
+  <app-page-header
+    title="Proxy-IPs"
+    subtitle="IPRoyal-Verträge, Kunden und Vinted-Konten verwalten."
+  >
+    <div header-actions class="flex flex-wrap gap-2">
+      <app-button
+        [icon]="icons.refresh"
+        [iconOnly]="true"
+        ariaLabel="Bestand aktualisieren"
+        [loading]="loading()"
+        (clicked)="load()"
+      />
+      <app-button [icon]="icons.history" (clicked)="open('history')">Verlauf</app-button>
+      <app-button
+        variant="primary"
+        [icon]="icons.plus"
+        [disabled]="!data().canBuy || error()"
+        (clicked)="open('buy')"
+        >IP buchen</app-button
+      >
+    </div>
+  </app-page-header>
+  <app-card variant="section" padding="none" rounded="xl">
+    <div class="grid grid-cols-2 divide-x divide-fb-line @2xl:grid-cols-4">
+      @for (m of metrics(); track m.key) {
+        <button
+          type="button"
+          data-shared-ui-exception="card-action"
+          class="relative flex cursor-pointer items-center gap-3 p-3 text-left hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 @3xl:p-5"
+          [attr.aria-pressed]="filter() === m.key"
+          (click)="filter.set(filter() === m.key ? '' : m.key); query.set('')"
+        >
+          <span
+            class="hidden size-10 shrink-0 place-items-center rounded-xl @lg:grid"
+            [class]="m.color"
+            ><svg aria-hidden="true" [lucideIcon]="m.icon" class="size-5"></svg
+          ></span>
+          <span
+            ><span class="block text-xs text-fb-text-secondary">{{ m.label }}</span
+            ><strong class="mt-1 block text-2xl">{{ m.value }}</strong></span
+          >
+          @if (filter() === m.key) {
+            <span
+              class="absolute inset-x-4 bottom-0 h-0.75 rounded-full bg-fb-badge-on-info"
+            ></span>
+          }
+        </button>
+      }
+    </div>
+  </app-card>
+  <div class="grid items-start gap-5 inventory-layout">
+    <div #inventory tabindex="-1" class="min-w-0 scroll-mt-24 outline-none">
+      <app-card variant="section" padding="none" rounded="xl">
+        <div class="space-y-3 p-4">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-base font-semibold">
+              IP-Bestand
+              <span class="ml-1 rounded-md bg-fb-subtle px-2 py-1 text-xs">{{
+                visible().length
+              }}</span>
+            </h2>
+            <app-button size="slim" variant="plain" (clicked)="reset()"
+              >Filter zurücksetzen</app-button
+            >
+          </div>
+          <div class="grid grid-cols-2 gap-2 @xl:grid-cols-4">
+            <app-custom-search-input
+              class="col-span-2"
+              ariaLabel="IP, Kunde oder Konto"
+              placeholder="IP, Kunde oder Konto"
+              [(value)]="query"
+            />
+            <app-custom-select
+              variant="toolbar"
+              ariaLabel="Kunde"
+              [options]="filters()"
+              [(value)]="customer"
+            />
+            <app-custom-select
+              variant="toolbar"
+              ariaLabel="IP-Status"
+              [options]="statuses"
+              [(value)]="filter"
+            />
+          </div>
+        </div>
+        <div
+          class="hidden inventory-row gap-2 border-y border-fb-line bg-fb-subtle px-4 py-2 text-xs text-fb-text-secondary @xl:grid"
+          aria-hidden="true"
+        >
+          <span>Proxy-IP</span><span>Kunde</span><span>IP-Status</span><span>Konten</span>
+        </div>
+        @if (error()) {
+          <div role="alert" class="grid min-h-44 place-content-center gap-3 text-center">
+            Bestand konnte nicht geladen werden.<app-button (clicked)="load()"
+              >Erneut laden</app-button
+            >
+          </div>
+        } @else {
+          <div class="divide-y divide-fb-line">
+            @for (ip of visible(); track ip.id) {
+              <button
+                type="button"
+                data-shared-ui-exception="card-action"
+                class="relative grid w-full cursor-pointer grid-cols-2 items-center gap-2 px-4 py-3.5 text-left hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 aria-pressed:bg-fb-badge-info/50 inventory-row"
+                [attr.aria-pressed]="current()?.id === ip.id"
+                (click)="select(ip.id)"
+              >
+                @if (current()?.id === ip.id) {
+                  <span class="absolute inset-y-0 left-0 w-0.75 bg-fb-badge-on-info"></span>
+                }
+                <span
+                  ><strong class="flex items-center gap-2"
+                    ><ng-container *ngTemplateOutlet="flag" />IP #{{ ip.id }}</strong
+                  ><span class="block text-xs text-fb-text-secondary tabular-nums">{{
+                    ip.address ?? 'Nicht verifiziert'
+                  }}</span></span
+                >
+                <span class="truncate" [title]="name(ip.owner)">{{ name(ip.owner) }}</span>
+                <ng-container *ngTemplateOutlet="badge; context: { $implicit: ip }" />
+                <span
+                  ><span class="flex items-center gap-1 text-xs font-medium"
+                    >{{ ip.accounts.length }} / {{ ip.capacity }}
+                    @if (banned(ip)) {
+                      <svg
+                        [lucideIcon]="icons.alert"
+                        aria-label="Gesperrtes Konto"
+                        class="size-4 text-fb-critical"
+                      ></svg>
+                    }</span
+                  ><span class="mt-1.5 flex max-w-16 gap-0.5" aria-hidden="true">
+                    @for (slot of '0123456789'.slice(0, ip.capacity); track slot) {
+                      <span
+                        class="h-1.5 flex-1 rounded-full"
+                        [class]="
+                          ip.accounts[$index]
+                            ? ip.accounts[$index].status === 'banned'
+                              ? 'bg-fb-critical-strong'
+                              : 'bg-fb-success-strong'
+                            : 'bg-fb-line'
+                        "
+                      ></span>
+                    }</span
+                ></span>
+                <svg
+                  [lucideIcon]="icons.next"
+                  aria-hidden="true"
+                  class="hidden size-4 text-fb-text-secondary @xl:block"
+                ></svg>
+              </button>
+            } @empty {
+              <p class="grid min-h-44 place-items-center text-fb-text-secondary">
+                {{ loading() ? 'Bestand wird geladen …' : 'Keine passenden Proxy-IPs' }}
+              </p>
+            }
+          </div>
+        }
+        <div
+          class="flex flex-wrap justify-between gap-2 border-t border-fb-line p-4 text-xs text-fb-text-secondary"
+        >
+          <span>{{ visible().length }} von {{ data().ips.length }} IPs</span>
+          <span class="flex items-center gap-2"
+            ><span class="size-2 rounded-full bg-fb-success-strong"></span>Verbunden<span
+              class="size-2 rounded-full bg-fb-critical-strong"
+            ></span
+            >Gesperrt</span
+          >
+        </div>
+      </app-card>
+    </div>
+    <div #detail tabindex="-1" class="min-w-0 scroll-mt-24 outline-none inventory-detail">
+      @if (current(); as ip) {
+        <app-card variant="section" padding="none" rounded="xl">
+          <div class="p-5">
+            <app-button class="inventory-back" size="slim" variant="plain" (clicked)="back()"
+              >Zurück zum Bestand</app-button
+            >
+            <div class="flex items-center justify-between">
+              <h2 class="text-lg font-semibold">IP #{{ ip.id }}</h2>
+              <ng-container *ngTemplateOutlet="badge; context: { $implicit: ip }" />
+            </div>
+            <div class="mt-2 flex items-center justify-between text-fb-text-secondary">
+              <span class="flex items-center gap-2"
+                ><ng-container *ngTemplateOutlet="flag" />{{
+                  ip.address ?? 'Nicht verifiziert'
+                }}</span
+              ><span class="text-xs">Deutschland</span>
+            </div>
+            <dl class="mt-5 grid grid-cols-2 items-center gap-x-3 gap-y-3 text-body">
+              <dt class="text-fb-text-secondary">Kunde</dt>
+              <dd class="min-w-0 text-right">
+                @if (ip.owner) {
+                  <app-button
+                    [link]="'/admin/users/profile/' + ip.owner"
+                    variant="plain"
+                    size="slim"
+                    [wrapLabel]="true"
+                    >{{ name(ip.owner) }} ↗</app-button
+                  >
+                } @else {
+                  Nicht zugewiesen
+                }
+              </dd>
+              <dt class="text-fb-text-secondary">Anbieter</dt>
+              <dd class="text-right">IPRoyal · ISP Dedicated</dd>
+              <dt class="text-fb-text-secondary">Im Bestand seit</dt>
+              <dd class="text-right">{{ ip.created | date: 'dd.MM.yyyy' }}</dd>
+              <dt class="text-fb-text-secondary">
+                {{ ip.paidUntil ? 'Bezahlt bis' : 'Nutzbar bis' }}
+              </dt>
+              <dd class="text-right">{{ ip.paidUntil || ip.expires | date: 'dd.MM.yyyy' }}</dd>
+              <dt class="text-fb-text-secondary">Auto-Verlängerung</dt>
+              <dd class="text-right">
+                {{
+                  ip.renewal === null
+                    ? 'Unbekannt'
+                    : ip.renewal
+                      ? ip.retired
+                        ? 'Abschaltung offen'
+                        : 'An'
+                      : 'Aus'
+                }}
+              </dd>
+            </dl>
+          </div>
+          <section class="space-y-3 border-y border-fb-line p-5">
+            <div class="flex items-center justify-between">
+              <h3 class="font-semibold">Vinted-Konten</h3>
+              <span class="rounded-md bg-fb-subtle px-2 py-1 text-xs"
+                >{{ ip.accounts.length }} / {{ ip.capacity }}</span
+              >
+            </div>
+            @for (a of ip.accounts; track a.id) {
+              <div class="flex items-center gap-3">
+                <span
+                  class="grid size-9 shrink-0 place-items-center rounded-full bg-fb-badge-info font-semibold text-fb-badge-on-info"
+                  aria-hidden="true"
+                  >{{ a.name.slice(0, 1).toUpperCase() }}</span
+                >
+                <div class="min-w-0 flex-1">
+                  <strong class="block truncate">{{ a.name }}</strong><span
+                    class="text-xs"
+                    [class]="a.status === 'banned' ? 'text-fb-critical' : 'text-fb-text-secondary'"
+                    >{{ accounts[a.status] }}</span
+                  >
+                </div>
+                <app-button
+                  [ariaLabel]="a.name + ' verschieben'"
+                  [iconOnly]="true"
+                  [icon]="a.movable ? icons.swap : icons.lock"
+                  [disabled]="!a.movable || !canMove(ip) || error()"
+                  (clicked)="open('move', ip, a)"
+                />
+              </div>
+            } @empty {
+              <p class="text-xs text-fb-text-secondary">Keine Konten zugewiesen.</p>
+            }
+            @if (banned(ip)) {
+              <p class="rounded-lg bg-fb-critical-surface p-3 text-xs text-fb-critical">
+                Gesperrte Konten bleiben dieser IP zugeordnet.
+              </p>
+            }
+            @if (ip.accounts.length < ip.capacity) {
+              <app-button
+                [fullWidth]="true"
+                [icon]="icons.plus"
+                [disabled]="!canMove(ip) || error()"
+                (clicked)="open('move', ip)"
+                >Konto zuweisen</app-button
+              >
+            }
+          </section>
+          <div class="space-y-2 p-5">
+            <app-button
+              [fullWidth]="true"
+              [icon]="icons.refresh"
+              [disabled]="!canReplace(ip) || error()"
+              (clicked)="open('replace', ip)"
+              >IP austauschen</app-button
+            >
+            <div class="grid grid-cols-2 gap-2">
+              <app-button
+                [fullWidth]="true"
+                [icon]="ip.enabled ? icons.pause : icons.play"
+                [disabled]="!!ip.accounts.length || !canChange(ip) || error()"
+                (clicked)="open(ip.enabled ? 'disable' : 'enable', ip)"
+                >{{ ip.enabled ? 'Deaktivieren' : 'Aktivieren' }}</app-button
+              >
+              <app-button
+                [fullWidth]="true"
+                [icon]="icons.archive"
+                [disabled]="!!ip.accounts.length || !canChange(ip) || error()"
+                (clicked)="open('retire', ip)"
+                >Ausmustern</app-button
+              >
+            </div>
+            <app-button
+              variant="plain"
+              size="slim"
+              [icon]="icons.history"
+              (clicked)="open('history', ip)"
+              >IP-Verlauf</app-button
+            >
+          </div>
+        </app-card>
+      }
+    </div>
+  </div>
+</section>
+<ng-template #flag
+  ><span aria-hidden="true" class="grid h-3 w-4 shrink-0 grid-rows-3 overflow-hidden rounded-xs"
+    ><span class="bg-paper-black"></span><span class="bg-fb-admin-surface"></span
+    ><span class="bg-fb-brand-strong"></span></span
+></ng-template>
+<ng-template #badge let-ip>
+  @let s = status(ip);
+  <span
+    class="inline-flex w-fit items-center gap-1 rounded-md px-2 py-1 text-xs font-medium"
+    [class]="
+      ip.busy
+        ? 'bg-fb-badge-neutral text-fb-badge-on-neutral'
+        : s === 'active'
+          ? 'bg-fb-badge-success text-fb-badge-on-success'
+          : s === 'free'
+            ? 'bg-fb-badge-info text-fb-badge-on-info'
+            : 'bg-fb-subtle text-fb-text-secondary'
+    "
+    ><span class="size-1.5 rounded-full bg-current"></span
+    >{{ ip.busy ? 'In Arbeit' : labels[s] }}</span
+  >
+</ng-template>
+@if (dialog(); as d) {
+  @let ip = d.ip;
+  @let action = d.action;
+  <app-modal-shell
+    size="md"
+    [title]="
+      action === 'history'
+        ? ip
+          ? 'Verlauf · IP #' + ip.id
+          : 'Änderungsverlauf'
+        : action === 'move' && !d.account
+          ? 'Konto zuweisen'
+          : actions[action]
+    "
+    (closed)="!saving() && dialog.set(null)"
+  >
+    <div class="space-y-4 text-sm">
+      @if (action === 'history') {
+        <ol class="divide-y divide-fb-line">
+          @for (e of history(); track e.id) {
+            <li class="space-y-1 py-3">
+              <div class="flex flex-wrap justify-between gap-2">
+                <strong
+                  >{{ actions[e.action] }}
+                  @if (e.source) {
+                    · #{{ e.source }}
+                  }
+                  @if (e.target) {
+                    → #{{ e.target }}
+                  }</strong
+                ><span>{{ states[e.state] }}</span>
+              </div>
+              <p>
+                {{ name(e.owner) }}
+                @if (e.action === 'move') {
+                  · {{ accountName(e.setup) ?? 'Konto entfernt' }}
+                }
+                @if (e.price) {
+                  · {{ usd(e.price) }}
+                }
+              </p>
+              <p class="text-xs text-fb-text-secondary">
+                {{ e.created | date: 'dd.MM.yyyy, HH:mm' }} · {{ name(e.actor) }}
+              </p>
+            </li>
+          } @empty {
+            <li class="py-4">Noch keine Änderungen über die Proxy-Verwaltung.</li>
+          }
+        </ol>
+      } @else {
+        @if (ip) {
+          <div class="rounded-xl bg-fb-subtle p-4">
+            <strong>IP #{{ ip.id }} · {{ ip.address ?? 'Nicht verifiziert' }}</strong>
+            <p>
+              {{ name(ip.owner) }} · {{ ip.paidUntil ? 'Bezahlt bis' : 'Nutzbar bis' }}
+              {{ ip.paidUntil || ip.expires | date: 'dd.MM.yyyy' }}
+            </p>
+          </div>
+        }
+        @if (action === 'buy') {
+          <app-custom-select
+            label="Kunde"
+            ariaLabel="Kunde für Buchung"
+            placeholder="Kunden auswählen"
+            [options]="customers()"
+            [disabled]="saving()"
+            [(value)]="choice"
+            (valueChange)="confirmed.set(false)"
+          />
+        }
+        @if (action === 'buy' || action === 'replace') {
+          @if (ip) {
+            <p>
+              Die neue IP wird für {{ name(ip.owner) }} gebucht und geprüft.
+              @if (ip.accounts.length) {
+                Anschließend werden die zugeordneten Konten übertragen.
+              }
+              Erst nach erfolgreichem Wechsel wird die alte IP ausgemustert. Die bezahlte
+              Restlaufzeit bleibt bestehen.
+            </p>
+          }
+          <dl class="grid grid-cols-2 gap-3 rounded-xl border border-fb-line p-4">
+            <dt>Tarif</dt>
+            <dd class="text-right">IPRoyal · ISP Dedicated</dd>
+            <dt>Standort</dt>
+            <dd class="text-right">Deutschland</dd>
+            <dt>Laufzeit</dt>
+            <dd class="text-right">30 Tage</dd>
+            <dt>Preis inkl. Steuern</dt>
+            <dd class="text-right font-semibold" role="status">
+              {{ price() ? usd(price()!) : failure() ? '–' : 'Preis wird geprüft …' }}
+            </dd>
+          </dl>
+          <p>Bei aktiver Nutzung kann sich die IP automatisch kostenpflichtig verlängern.</p>
+        } @else if (action === 'move') {
+          @if (d.account) {
+            <p>
+              Konto · <strong>{{ d.account.name }}</strong>
+            </p>
+          }
+          @if (options().length) {
+            <app-custom-select
+              [label]="d.account ? 'Ziel-IP' : 'Konto auswählen'"
+              [ariaLabel]="d.account ? 'Ziel-IP' : 'Konto auswählen'"
+              [options]="options()"
+              [disabled]="saving()"
+              [(value)]="choice"
+              (valueChange)="confirmed.set(false)"
+            />
+          } @else {
+            <p>Für diesen Kunden ist keine passende Zuordnung verfügbar.</p>
+          }
+          <p>
+            Eine erneute Anmeldung kann nötig sein. Laufende Sitzungen und Aufträge müssen vor dem
+            Wechsel beendet sein.
+          </p>
+        } @else if (action === 'retire') {
+          <p>
+            Die IP wird dauerhaft aus der Vergabe genommen. Die automatische Verlängerung wird bei
+            IPRoyal abgeschaltet. Die bezahlte Restlaufzeit bleibt bestehen.
+          </p>
+        } @else if (action === 'disable') {
+          <p>
+            Die IP wird für neue Zuordnungen gesperrt. Du kannst sie bis zum Ablauf wieder
+            aktivieren.
+          </p>
+        } @else {
+          <p>Die IP steht wieder für Zuordnungen zur Verfügung.</p>
+        }
+        <app-custom-checkbox
+          [label]="
+            action === 'buy' || action === 'replace'
+              ? 'Ich bestätige die kostenpflichtige Buchung.'
+              : 'Ich bestätige die Änderung.'
+          "
+          [disabled]="
+            saving() ||
+            !!failure() ||
+            ((action === 'buy' || action === 'replace') && !price()) ||
+            (action === 'move' && !move())
+          "
+          [(checked)]="confirmed"
+        />
+        <p role="alert" class="min-h-12 text-fb-critical">{{ failure() }}</p>
+      }
+    </div>
+    <div modal-footer class="flex flex-wrap justify-end gap-2">
+      <app-button [disabled]="saving()" (clicked)="dialog.set(null)">{{
+        action === 'history' ? 'Schließen' : 'Abbrechen'
+      }}</app-button>
+      @if (action !== 'history') {
+        <div class="w-44">
+          <app-button
+            [fullWidth]="true"
+            [variant]="action === 'retire' ? 'destructive' : 'primary'"
+            [disabled]="!valid()"
+            [loading]="saving()"
+            (clicked)="submit()"
+            >{{ actions[action] }}</app-button
+          >
+        </div>
+      }
+    </div>
+  </app-modal-shell>
+}

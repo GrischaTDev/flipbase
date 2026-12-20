@@ -62,6 +62,12 @@ export const platformAdminRoutes: Routes = [
       ),
   },
   {
+    path: 'proxy-ips',
+    title: 'Proxy-IPs · Flipbase',
+    loadComponent: () =>
+      import('./pages/proxy-admin/proxy-admin.component').then((m) => m.ProxyAdminComponent),
+  },
+  {
     path: 'vinted-requests',
     loadComponent: () =>
       import('./pages/vinted-request-runs/vinted-request-runs.component').then(

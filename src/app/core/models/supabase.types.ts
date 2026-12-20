@@ -5276,6 +5276,7 @@ export type Database = {
       }
       marketplace_cloud_ips: {
         Row: {
+          admin_retired_at: string | null
           country_code: string
           created_at: string
           enabled: boolean
@@ -5292,6 +5293,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          admin_retired_at?: string | null
           country_code: string
           created_at?: string
           enabled?: boolean
@@ -5307,6 +5309,7 @@ export type Database = {
           verified_at?: string | null
         }
         Update: {
+          admin_retired_at?: string | null
           country_code?: string
           created_at?: string
           enabled?: boolean
@@ -5406,6 +5409,7 @@ export type Database = {
       marketplace_cloud_setups: {
         Row: {
           addon_change_id: string | null
+          admin_pinned: boolean
           browser_dialog_id: string | null
           browser_presence_expires_at: string | null
           cloud_ip_id: number
@@ -5435,10 +5439,13 @@ export type Database = {
           worker_id: string | null
           workspace_id: string
           marketplace_cloud_setup_public: Json | null
+          marketplace_proxy_movable: boolean | null
         }
-        ComputedFields: "marketplace_cloud_setup_public"
+        ComputedFields:
+          "marketplace_cloud_setup_public" | "marketplace_proxy_movable"
         Insert: {
           addon_change_id?: string | null
+          admin_pinned?: boolean
           browser_dialog_id?: string | null
           browser_presence_expires_at?: string | null
           cloud_ip_id: number
@@ -5470,6 +5477,7 @@ export type Database = {
         }
         Update: {
           addon_change_id?: string | null
+          admin_pinned?: boolean
           browser_dialog_id?: string | null
           browser_presence_expires_at?: string | null
           cloud_ip_id?: number
@@ -7482,6 +7490,55 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      marketplace_proxy_changes: {
+        Row: {
+          action: string
+          actor_id: string
+          capacity: number | null
+          created_at: string
+          id: number
+          order_id: string | null
+          owner_id: string | null
+          price_cents: number | null
+          request_id: string
+          setups: string[]
+          source_id: number | null
+          state: string
+          target_id: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_id: string
+          capacity?: number | null
+          created_at?: string
+          id?: never
+          order_id?: string | null
+          owner_id?: string | null
+          price_cents?: number | null
+          request_id: string
+          setups?: string[]
+          source_id?: number | null
+          state: string
+          target_id?: number | null
+        }
+        Update: {
+          action?: string
+          actor_id?: string
+          capacity?: number | null
+          created_at?: string
+          id?: never
+          order_id?: string | null
+          owner_id?: string | null
+          price_cents?: number | null
+          request_id?: string
+          setups?: string[]
+          source_id?: number | null
+          state?: string
+          target_id?: number | null
+        }
+        Relationships: []
       }
       marketplace_reposted_account_entries: {
         Row: {
@@ -17744,6 +17801,23 @@ export type Database = {
           offer_config: Json
         }[]
       }
+      marketplace_proxy_admin: {
+        Args: { p_action: string; p_actor: string; p_args: Json }
+        Returns: Json
+      }
+      marketplace_proxy_movable: {
+        Args: {
+          p_setup: Omit<
+            Database["public"]["Tables"]["marketplace_cloud_setups"]["Row"],
+            Database["public"]["Tables"]["marketplace_cloud_setups"]["ComputedFields"]
+          >
+        }
+        Returns: boolean
+      }
+      marketplace_proxy_progress: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       marketplace_publication_age_sort_at: {
         Args: { p_age: Json; p_observed_at: string }
         Returns: string
@@ -20004,7 +20078,10 @@ export type Database = {
         Args: { p_workspace_id: string }
         Returns: Json
       }
-      vinted_request_accounts: { Args: Record<PropertyKey, never>; Returns: Json }
+      vinted_request_accounts: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       vinted_request_runs_record: { Args: { p_runs: Json }; Returns: number }
       vinted_request_runs_summary: { Args: { p_hours?: number }; Returns: Json }
       web_push_allowed_categories: {

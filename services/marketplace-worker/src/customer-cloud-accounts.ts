@@ -13,7 +13,7 @@ function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function verifiedAddress(options: Options, row: Record<string, unknown>): string | null {
+export function verifiedAddress(options: Options, row: Record<string, unknown>): string | null {
   if (typeof row['network_id'] !== 'string' || !row['verified_at']) return null;
   try {
     const network = options.networks.resolve(row['network_id']);
@@ -32,7 +32,7 @@ function verifiedAddress(options: Options, row: Record<string, unknown>): string
 /** Die Kundenliste erhält nur Summen. Erst die Einzelansicht löst die Netzwerkadresse auf. */
 export async function customerCloudAccounts(options: Options, accountId?: string) {
   const url = new URL('/rest/v1/marketplace_cloud_ips', options.url);
-  const columns = ['slot_owner_id', 'enabled', 'retired_after_ban_at'];
+  const columns = ['slot_owner_id', 'enabled', 'retired_after_ban_at', 'admin_retired_at'];
   if (accountId) columns.push('id', 'network_id', 'exit_ip_fingerprint', 'verified_at');
   columns.push(
     'marketplace_cloud_setups(requested_by,state,marketplace_connections(account_banned' +
@@ -64,7 +64,7 @@ export async function customerCloudAccounts(options: Options, accountId?: string
       throw unavailable();
     const owner = row['slot_owner_id'];
     if (accountId && owner !== accountId) throw unavailable();
-    const retired = row['retired_after_ban_at'] !== null;
+    const retired = row['retired_after_ban_at'] !== null || row['admin_retired_at'] != null;
     const available = row['enabled'] === true && !retired;
     const accounts = [];
     let active = 0;

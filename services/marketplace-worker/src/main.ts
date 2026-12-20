@@ -51,6 +51,7 @@ import { MarketplaceCloudSetup } from './marketplace-cloud-setup.ts';
 import { IpRoyalCloudIpSync } from './iproyal-cloud-ip-sync.ts';
 import { IpRoyalCloudIpPurchase } from './iproyal-cloud-ip-purchase.ts';
 import { IpRoyalCloudIpRenewal } from './iproyal-cloud-ip-renewal.ts';
+import { proxyAdmin } from './proxy-admin.ts';
 import { customerCloudAccounts } from './customer-cloud-accounts.ts';
 import {
   IpRoyalCloudIpMaintenance,
@@ -401,6 +402,7 @@ async function main(): Promise<void> {
         await dispatcher?.heartbeat();
       }
     : undefined;
+  let purchase: IpRoyalCloudIpPurchase | undefined;
   if (cloudSetupStore && profiles instanceof ChromiumProfileProvisioner) {
     const purchaseStore =
       config.ipRoyalAutoPurchaseEnabled && inventory
@@ -409,7 +411,7 @@ async function main(): Promise<void> {
             serviceRoleKey: config.serviceRoleKey,
           })
         : undefined;
-    const purchase =
+    purchase =
       purchaseStore && config.ipRoyalApiToken
         ? new IpRoyalCloudIpPurchase({
             token: config.ipRoyalApiToken,
@@ -418,6 +420,7 @@ async function main(): Promise<void> {
             maxPriceCents: config.ipRoyalMaxPriceCents,
           })
         : undefined;
+    const setupPurchase = purchase;
     cloudSetups = new MarketplaceCloudSetup({
       actions: accountActions,
       wake: () => {
@@ -426,7 +429,9 @@ async function main(): Promise<void> {
       store: cloudSetupStore,
       profiles,
       broker,
-      purchaseIp: purchase ? (request, userId) => purchase.ensure(request, userId) : undefined,
+      purchaseIp: setupPurchase
+        ? (request, userId) => setupPurchase.ensure(request, userId)
+        : undefined,
       reconcilePurchases: purchaseStore
         ? async (request, userId) => {
             await purchaseStore.operation('reconcile', request, userId);
@@ -487,8 +492,37 @@ async function main(): Promise<void> {
           ? browserDialogs.run(claim)
           : Promise.reject(new Error('Anmeldedialog nicht verfügbar')),
     });
+  const renewal =
+    config.ipRoyalRenewalManaged && config.ipRoyalApiToken && config.ipRoyalPaymentMethodId
+      ? new IpRoyalCloudIpRenewal({
+          reportFailure: (failure) =>
+            process.stderr.write(
+              `${JSON.stringify({ event: 'cloud_ip_renewal_failed', ...failure })}\n`,
+            ),
+          token: config.ipRoyalApiToken,
+          paymentMethodId: config.ipRoyalPaymentMethodId,
+          url: config.supabaseUrl,
+          serviceRoleKey: config.serviceRoleKey,
+        })
+      : undefined;
   const cloudNetworks = networks;
   const server = new MarketplaceBrowserHttpApi({
+    proxyAdmin:
+      cloudNetworks && inventory
+        ? (actor, body) =>
+            proxyAdmin(
+              {
+                url: config.supabaseUrl,
+                serviceRoleKey: config.serviceRoleKey,
+                networks: cloudNetworks,
+                purchase,
+                renewal,
+                refresh: refreshInventory,
+              },
+              actor,
+              body,
+            )
+        : undefined,
     customerCloudAccounts: cloudNetworks
       ? (accountId) =>
           customerCloudAccounts(
@@ -583,19 +617,6 @@ async function main(): Promise<void> {
       resolve();
     });
   });
-  const renewal =
-    config.ipRoyalRenewalManaged && config.ipRoyalApiToken && config.ipRoyalPaymentMethodId
-      ? new IpRoyalCloudIpRenewal({
-          reportFailure: (failure) =>
-            process.stderr.write(
-              `${JSON.stringify({ event: 'cloud_ip_renewal_failed', ...failure })}\n`,
-            ),
-          token: config.ipRoyalApiToken,
-          paymentMethodId: config.ipRoyalPaymentMethodId,
-          url: config.supabaseUrl,
-          serviceRoleKey: config.serviceRoleKey,
-        })
-      : undefined;
   const cloudIpMaintenance = new IpRoyalCloudIpMaintenance({
     refreshInventory,
     reconcileRenewal: renewal ? () => renewal.reconcile() : undefined,
