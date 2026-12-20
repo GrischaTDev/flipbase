@@ -358,6 +358,12 @@ export class MarketplaceAccountActionRunner {
             errorCode = 'authorization_revoked';
           else if (error instanceof AccountActionAuthorizationError)
             errorCode = 'authorization_revoked';
+          else if (
+            claim.actionKind === 'listing_state_read' &&
+            error instanceof VintedImportRequestError &&
+            error.reason === 'rate_limited'
+          )
+            errorCode = 'rate_limited';
           throw error;
         }
       });
@@ -467,9 +473,15 @@ export class MarketplaceAccountActionRunner {
         // Automatische Nachprüfung eines frisch veröffentlichten Inserats, das Vinted noch prüft.
         // Die Datenbank übernimmt nur einen belegten Aktivstatus und plant sonst den nächsten Versuch.
         const title = typeof target.body?.title === 'string' ? target.body.title : '';
-        const publicationState = title
-          ? await required(browser.readListingPublicationState)(account, external, title, authorize)
-          : 'unknown';
+        const publicationState =
+          title && target.body?.publicationState === 'processing'
+            ? await required(browser.readListingPublicationState)(
+                account,
+                external,
+                title,
+                authorize,
+              )
+            : 'unknown';
         await authorize();
         return { externalId: external, publicationState, verifiedAt: new Date().toISOString() };
       }

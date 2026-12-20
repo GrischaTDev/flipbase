@@ -83,28 +83,24 @@ select ok(public.marketplace_relisting_import_allowed('59000000-0000-4000-8000-0
 select ok(not has_function_privilege('authenticated','public.marketplace_create_confirmed_listing_entry(public.marketplace_listing_jobs)','EXECUTE'),'Clients können keine Karte direkt anlegen');
 select ok(not has_function_privilege('authenticated','public.marketplace_schedule_listing_state_read(uuid,uuid)','EXECUTE'),'Clients können keine Statusprüfung direkt planen');
 
--- 3. "processing" plant genau eine verzögerte, lesende Statusprüfung dieses Eintrags.
+-- 3. "processing" plant genau eine sofortige, lesende Statusprüfung dieses Eintrags.
 select is(pg_temp.state_reads('59011'),1,'Vinteds Prüfstatus plant eine gezielte Nachprüfung');
-select ok((select not_before between created_at+interval '50 seconds' and created_at+interval '70 seconds' and not is_write and entry_id=(pg_temp.entry('59011')).id
+select ok((select not_before is null and not is_write and entry_id=(pg_temp.entry('59011')).id
   and requested_by='59000000-0000-4000-8000-000000000001' and payload=jsonb_build_object('entryId',entry_id)
-  from public.marketplace_account_actions where kind='listing_state_read'),'Erste Nachprüfung ist lesend, an den Eintrag gebunden und wartet eine Minute');
+  from public.marketplace_account_actions where kind='listing_state_read'),'Erste Nachprüfung ist lesend, an den Eintrag gebunden und sofort fällig');
 set local role service_role;
 select pg_temp.finish_job('59000000-0000-4000-8000-000000000051',(select body from confirm_context where name='first'));
 select is(pg_temp.state_reads('59011'),1,'Ein wiederholtes Ergebnis plant keine zweite Nachprüfung');
-select is(pg_temp.claim(),null::jsonb,'Vor Ablauf der Wartezeit belegt die Nachprüfung keinen Browser');
 
--- 4. Weiter in Prüfung: nächster Versuch nach drei Minuten, ohne Kartenänderung.
-reset role;
-select pg_temp.make_due();
-set local role service_role;
+-- 4. Der erste Abruf startet ohne Wartezeit. Nur wenn nötig folgt ein zweiter.
 insert into confirm_context values('read',pg_temp.claim());
 select is((select body->>'actionKind' from confirm_context where name='read'),'listing_state_read','Worker erhält die Statusprüfung');
 select is((select body->'target'->'body'->>'title' from confirm_context where name='read'),'Strickjacke','Worker erhält den Titel für den Aktivnachweis');
 select throws_ok($$select pg_temp.finish_read('succeeded',pg_temp.read_result('99999','active'))$$,'22023',null,'Ein Nachweis für ein anderes Inserat wird verworfen');
 select ok(pg_temp.finish_read('succeeded',pg_temp.read_result('59011','processing')),'Weiter laufende Prüfung wird angenommen');
 select is((pg_temp.entry('59011')).body->>'publicationState','processing','Ohne Aktivnachweis bleibt die Karte in Prüfung');
-select ok((select not_before between created_at+interval '170 seconds' and created_at+interval '190 seconds' from public.marketplace_account_actions
-  where kind='listing_state_read' and state='queued'),'Zweiter Versuch wartet drei Minuten');
+select ok((select not_before between created_at+interval '4 seconds' and created_at+interval '6 seconds' from public.marketplace_account_actions
+  where kind='listing_state_read' and state='queued'),'Zweiter Versuch wartet fünf Sekunden');
 
 -- 5. Aktivnachweis aktualisiert nur diese Karte und plant nichts weiter.
 reset role;
@@ -124,13 +120,25 @@ select is((select count(*)::integer from public.marketplace_operations where con
 reset role;
 update public.marketplace_account_entries set body=body||'{"publicationState":"processing","status":"processing"}' where id=(pg_temp.entry('59011')).id;
 select public.marketplace_schedule_listing_state_read((pg_temp.entry('59011')).id,'59000000-0000-4000-8000-000000000001');
-select is((select count(*)::integer from public.marketplace_account_actions where kind='listing_state_read' and state='queued'),1,'Dritter Versuch wird noch geplant');
+select ok((select not_before between created_at+interval '14 seconds' and created_at+interval '16 seconds' from public.marketplace_account_actions where kind='listing_state_read' and state='queued'),'Dritter Versuch wartet 15 Sekunden');
 select pg_temp.make_due();
 delete from confirm_context where name='read';
 set local role service_role;
 insert into confirm_context values('read',pg_temp.claim());
 select pg_temp.finish_read('failed',null);
 select is(pg_temp.state_reads('59011'),3,'Nach drei Versuchen endet die gezielte Nachprüfung');
+
+-- Bei einer Drosselung darf keine weitere kurzfristige Anfrage folgen.
+reset role;
+select pg_temp.make_due();
+delete from confirm_context where name='read';
+select pg_temp.writing_job('59000000-0000-4000-8000-000000000056','{"content":{"title":"Strickjacke","priceCents":900,"currency":"EUR"}}');
+set local role service_role;
+select pg_temp.finish_job('59000000-0000-4000-8000-000000000056',pg_temp.result('59016','processing'));
+insert into confirm_context values('read',pg_temp.claim());
+select ok(public.marketplace_account_action_finish((body->>'actionId')::uuid,(body->>'claimToken')::uuid,(body->>'workerId')::uuid,
+  (body->>'workerEpoch')::bigint,(body->>'runnerId')::uuid,'failed',null,'rate_limited'),'Drosselung wird erfasst') from confirm_context where name='read';
+select is(pg_temp.state_reads('59016'),1,'Keine schnelle Wiederholung nach einer Drosselung');
 
 -- 7. Aktive Veröffentlichung ohne Foto: Karte sofort, keine Nachprüfung.
 reset role;

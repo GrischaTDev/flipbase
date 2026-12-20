@@ -66,6 +66,10 @@ function setup({
       events.push('chrome:import');
       return chromeSnapshot;
     },
+    readListingPublicationState: async () => {
+      events.push('chrome:listing');
+      return 'processing';
+    },
     readFavoriteEvents: async () => {
       events.push('chrome:favorites');
       return [];
@@ -120,8 +124,102 @@ function setup({
         } as never,
       ]),
     );
-  return { handle, sync, events, paths, attempts, chromeSnapshot };
+  const checkListing = () =>
+    handle.run((browser) =>
+      browser.readListingPublicationState!('123', '41', 'Jacke', async () => undefined),
+    );
+  return { handle, sync, checkListing, events, paths, attempts, chromeSnapshot };
 }
+
+test('confirms one published item directly without Chrome or a full sync', async () => {
+  const { handle, checkListing, events, paths } = setup();
+  assert.equal(await checkListing(), 'active');
+  await handle.close();
+  assert.deepEqual(paths, [
+    '/api/v2/users/current',
+    '/api/v2/wardrobe/123/items?page=1&per_page=20',
+  ]);
+  assert.deepEqual(events, ['direct:open', 'direct:close', 'release']);
+});
+
+test('only an unambiguous active listing for this account and title clears processing', async () => {
+  const item = {
+    id: 41,
+    user_id: 123,
+    title: 'Jacke',
+    is_draft: false,
+    is_hidden: false,
+    is_closed: false,
+    is_reserved: false,
+    is_processing: false,
+  };
+  for (const [items, expected] of [
+    [[item], 'active'],
+    [[{ ...item, is_processing: true }], 'processing'],
+    [[{ ...item, item_alert_type: 'delayed_publication' }], 'processing'],
+    [[{ ...item, is_hidden: true }], 'unknown'],
+    [[{ ...item, user_id: 234 }], 'unknown'],
+    [[{ ...item, title: 'Hose' }], 'unknown'],
+    [[{ ...item, id: 42 }], 'unknown'],
+    [[item, item], 'unknown'],
+    [[], 'unknown'],
+  ] as const) {
+    const { handle, checkListing } = setup({
+      answer: (path) =>
+        path.includes('/wardrobe/') ? response({ items, pagination }) : vinted(path),
+    });
+    assert.equal(await checkListing(), expected);
+    await handle.close();
+  }
+});
+
+test('stops at the page with the new listing and checks the permission before each read', async () => {
+  const { handle, paths } = setup({
+    answer: (path) => {
+      if (!path.includes('/wardrobe/')) return vinted(path);
+      return response({
+        items: path.includes('page=2&')
+          ? [{ id: 41, user_id: 123, title: 'Jacke', is_visible: true }]
+          : [],
+        pagination: { total_pages: 8 },
+      });
+    },
+  });
+  let checks = 0;
+  const state = await handle.run((browser) =>
+    browser.readListingPublicationState!('123', '41', 'Jacke', async () => {
+      assert.equal(checks++, paths.length);
+    }),
+  );
+  await handle.close();
+  assert.equal(state, 'active');
+  assert.equal(checks, 3);
+  assert.equal(paths.length, 3);
+});
+
+test('does not request a wardrobe on account mismatch or start Chrome when throttled', async () => {
+  const wrong = setup({ answer: () => response({ user: { id: 124, login: 'other' } }) });
+  assert.equal(await wrong.checkListing(), 'unknown');
+  await wrong.handle.close();
+  assert.deepEqual(wrong.paths, ['/api/v2/users/current']);
+  const limited = setup({ answer: () => response({}, { status: 429 }) });
+  await assert.rejects(limited.checkListing());
+  await limited.handle.close();
+  assert.deepEqual(limited.events, ['direct:open', 'direct:close', 'release']);
+});
+
+test('uses the browser for the same listing check if the session must be renewed', async () => {
+  const { handle, checkListing, events } = setup({ accessExpiresAt: null });
+  assert.equal(await checkListing(), 'processing');
+  await handle.close();
+  assert.deepEqual(events, [
+    'direct:open',
+    'direct:close',
+    'chrome:start',
+    'chrome:listing',
+    'chrome:close',
+  ]);
+});
 
 test('a successful sync needs no Chrome and keeps the stored listing details', async () => {
   const { handle, sync, events, paths, attempts } = setup();

@@ -58,6 +58,11 @@ update public.marketplace_cloud_setups set move_target_id=(select id from public
 select is(cardinality(public.marketplace_connection_ip_ids('57a00000-0000-4000-8000-000000000011','57a00000-0000-4000-8000-000000000021')),2,'Während eines Wechsels gelten alte und neue IP als belegt');
 update public.marketplace_cloud_setups set move_target_id=null where connection_id='57a00000-0000-4000-8000-000000000021';
 
+select pg_temp.add(6,'listing_state_read');
+select is(pg_temp.claim(),'6 direkt','Die Inseratprüfung liest über die Konto-IP ohne Chrome');
+select pg_temp.close(6);
+update public.marketplace_account_actions set state='succeeded',finished_at=clock_timestamp() where kind='listing_state_read';
+
 -- Ein Chat überholt keine frühere Änderung am selben Konto.
 select pg_temp.add(6,'profile_details_save',true);
 select pg_temp.add(6,'conversations_read');

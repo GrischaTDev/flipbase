@@ -405,6 +405,64 @@ function publicationState(item: Record<string, unknown>): VintedPublicationState
   return item['is_visible'] === true ? 'active' : 'unknown';
 }
 
+/** Gleiche Quelle und Statusregeln wie beim Kontoabgleich, begrenzt auf ein neues Inserat. */
+export async function readVintedWardrobeListingState(
+  source: VintedDirectReader,
+  accountId: string,
+  externalId: string,
+  title: string,
+  authorize: () => Promise<void>,
+): Promise<'active' | 'processing' | 'unknown'> {
+  if (!identifier(accountId) || !identifier(externalId) || !title.trim()) return 'unknown';
+  await authorize();
+  const profile = await vintedJson(source, '/api/v2/users/current');
+  if (
+    parseVintedAccountIdentity(profile)?.id !== accountId ||
+    parseVintedAccountBan(profile)?.banned
+  )
+    return 'unknown';
+  return (
+    (await findVintedWardrobeListingState(source, accountId, externalId, title, authorize)) ??
+    'unknown'
+  );
+}
+
+/** Das angemeldete Konto ist bereits geprüft. Nur bei fehlender Kennung bleibt der Artikelfilter als Ausweichweg. */
+export async function findVintedWardrobeListingState(
+  source: VintedReadSource,
+  accountId: string,
+  externalId: string,
+  title: string,
+  authorize: () => Promise<void>,
+): Promise<'active' | 'processing' | 'unknown' | null> {
+  // Frische Inserate stehen meist auf der ersten Seite. Nie das gesamte Konto einlesen.
+  for (let number = 1; number <= 3; number++) {
+    await authorize();
+    const page = record(await vintedJson(source, wardrobePath(accountId, number)));
+    const items = page?.['items'];
+    if (!Array.isArray(items)) return 'unknown';
+    const matches = items.map(record).filter((item) => identifier(item?.['id']) === externalId);
+    const item = matches[0];
+    if (item) {
+      if (
+        matches.length !== 1 ||
+        identifier(item['user_id']) !== accountId ||
+        item['title'] !== title
+      )
+        return 'unknown';
+      const state = publicationState(item);
+      return state === 'active' || state === 'processing' ? state : 'unknown';
+    }
+    const pages = count(record(page?.['pagination'])?.['total_pages']);
+    if (!pages || number >= pages) break;
+  }
+  return null;
+}
+
+function wardrobePath(accountId: string, page: number): string {
+  return `/api/v2/wardrobe/${accountId}/items?page=${page}&per_page=${vintedWardrobePageSize}`;
+}
+
 function publicationSortTime(body: Record<string, unknown>, observedAt: string): string {
   const published = ['active', 'reserved', 'ended'].includes(String(body['publicationState']));
   const occurredAt = published ? itemTimestamp(body['occurredAt'], observedAt) : null;
@@ -1615,8 +1673,7 @@ export async function readVintedAccountImport(
       ? { values: [], result: { status: 'partial' as const } }
       : await pages(
           page,
-          (number) =>
-            `/api/v2/wardrobe/${identity.id}/items?page=${number}&per_page=${vintedWardrobePageSize}`,
+          (number) => wardrobePath(identity.id, number),
           'items',
           authorize,
           'publications',

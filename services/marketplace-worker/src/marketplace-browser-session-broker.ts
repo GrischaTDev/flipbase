@@ -29,8 +29,8 @@ export interface BrowserSessionScope {
     sessionId: string;
     expiresAt: string;
     absoluteExpiresAt: string;
-    /** Der Auftrag liest nur ein Gespräch und darf ohne Browser beginnen. */
-    readsConversation?: true;
+    /** Ausschließlich für serverseitig reservierte Leseaufträge. */
+    readPurpose?: Exclude<VintedReadPurpose, 'sync'>;
   };
   /** Nur nach serverseitiger Einrichtungsprüfung setzen; niemals aus HTTP-Nutzdaten übernehmen. */
   cloudSetup?: { setupId: string };
@@ -520,11 +520,7 @@ export class MarketplaceBrowserSessionBroker {
           throw new Error('Sitzung abgelaufen');
         if (!(await this.runtimeAuthorized())) throw new Error('Worker-Zugriff unterbrochen');
         stage = 'browser_start';
-        const readPurpose = scope.syncRead
-          ? 'sync'
-          : scope.accountAction?.readsConversation
-            ? 'conversation'
-            : undefined;
+        const readPurpose = scope.syncRead ? 'sync' : scope.accountAction?.readPurpose;
         browser =
           readPurpose && this.options.browsers.openForRead
             ? await this.options.browsers.openForRead(profileId, readPurpose, () =>

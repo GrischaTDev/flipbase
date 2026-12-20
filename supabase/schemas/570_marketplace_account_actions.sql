@@ -165,10 +165,10 @@ returns bigint[] language sql stable security invoker set search_path='' as $$
     where setup.workspace_id=p_workspace_id and setup.connection_id=p_connection_id and setup.state<>'cancelled'),array[0]::bigint[]);
 $$;
 
--- Nur Abgleiche und geöffnete Chats lesen ohne Chrome, und nur über die eigene IP des Kontos.
+-- Abgleiche, geöffnete Chats und Inseratprüfungen lesen nur über die eigene Konto-IP direkt.
 create or replace function public.marketplace_browser_job_reads_directly(p_kind text,p_job_id text,p_workspace_id uuid,p_connection_id uuid)
 returns boolean language sql stable security invoker set search_path='' as $$
-  select (p_kind='sync' or (p_kind='account_action' and exists(select 1 from public.marketplace_account_actions where public_id::text=p_job_id and kind='conversations_read')))
+  select (p_kind='sync' or (p_kind='account_action' and exists(select 1 from public.marketplace_account_actions where public_id::text=p_job_id and kind in ('conversations_read','listing_state_read') and not is_write)))
     and not public.marketplace_connection_ip_ids(p_workspace_id,p_connection_id) @> array[0]::bigint[];
 $$;
 
@@ -594,8 +594,7 @@ $$;
 revoke all on function public.marketplace_account_action_auto_reconcile(public.marketplace_account_actions) from public,anon,authenticated;
 
 -- Plant für ein frisch veröffentlichtes Inserat, das Vinted noch prüft, eine gezielte lesende Statusprüfung
--- genau dieses Eintrags. Kein Vollabgleich und kein wartender Browserplatz: der Auftrag wartet über
--- not_before in der Warteschlange (1, 3, 10 Minuten). Nach drei Versuchen übernimmt der reguläre Abgleich.
+-- genau dieses Eintrags. Beim Freigeben der Sitzung sofort nachsehen, danach höchstens zweimal nachfragen.
 create or replace function public.marketplace_schedule_listing_state_read(p_entry_id uuid,p_requested_by uuid)
 returns void language plpgsql volatile security invoker set search_path='' as $$
 declare v_entry public.marketplace_account_entries; v_connection public.marketplace_connections; v_profile text; v_attempts integer;
@@ -621,7 +620,7 @@ begin
     values(v_entry.workspace_id,v_entry.connection_id,v_owner,gen_random_uuid(),
       encode(pg_catalog.sha256(convert_to(jsonb_build_array('listing_state_read',v_payload)::text,'utf8')),'hex'),
       'listing_state_read',v_payload,v_connection.external_account_id,v_profile,v_entry.id,'publication',v_entry.external_id,left(v_entry.body->>'title',500),false,
-      clock_timestamp()+case v_attempts when 0 then interval '1 minute' when 1 then interval '3 minutes' else interval '10 minutes' end);
+      case v_attempts when 0 then null when 1 then clock_timestamp()+interval '5 seconds' else clock_timestamp()+interval '15 seconds' end);
 end;
 $$;
 revoke all on function public.marketplace_schedule_listing_state_read(uuid,uuid) from public,anon,authenticated;
@@ -634,6 +633,7 @@ returns void language plpgsql volatile security invoker set search_path='' as $$
 declare v_entry public.marketplace_account_entries;
 begin
   if p_action.kind<>'listing_state_read' or p_action.entry_id is null then return; end if;
+  if p_action.error_code in ('rate_limited','login_required','challenge_required') then return; end if;
   if p_action.state='succeeded' and p_action.result->>'publicationState'='active' and p_verified_at is not null then
     update public.marketplace_account_entries set body=body||jsonb_build_object('publicationState','active','status','active'),
         observed_at=greatest(observed_at,p_verified_at)
@@ -858,7 +858,7 @@ begin
     and (not q.is_write or q.resource_key is null or not exists(select 1 from public.marketplace_browser_queue_entries() previous
       where previous.workspace_id=q.workspace_id and previous.connection_id=q.connection_id and previous.is_write and previous.resource_key=q.resource_key
         and previous.queue_order<q.queue_order and public.marketplace_browser_write_waits_for(q.kind,q.job_id,previous.kind,previous.job_id,previous.state)))
-    -- Ein geöffneter Chat geht vor, überholt aber keine früheren Änderungen am selben Konto.
+    -- Direkte Einzelabfragen gehen vor, überholen aber keine früheren Änderungen am selben Konto.
     order by case when q.kind='account_action' and work.reads_directly and not exists(select 1 from public.marketplace_browser_queue_entries() earlier
         where earlier.workspace_id=q.workspace_id and earlier.connection_id=q.connection_id and earlier.is_write and earlier.state='queued' and earlier.queue_order<q.queue_order) then 0
       when q.kind='sync' and q.is_user=false and q.created_at>clock_timestamp()-interval '5 minutes' then 2 else 1 end,q.queue_order,q.kind,q.job_id loop

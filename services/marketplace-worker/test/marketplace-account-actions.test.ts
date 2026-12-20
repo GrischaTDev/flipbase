@@ -15,7 +15,11 @@ import { parseVintedProfileSaveResult } from '../src/vinted-profile-contracts.ts
 import { MarketplaceBrowserSessionEndedError } from '../src/marketplace-browser-session-broker.ts';
 import { BrowserActionFailedError } from '../src/vinted-listing-read-error.ts';
 import { listingCurrentContentFixture } from './fixtures/vinted-listing-current-content.ts';
-import type { VintedAccountImport, VintedImportEntry } from '../src/vinted-account-import.ts';
+import {
+  VintedImportRequestError,
+  type VintedAccountImport,
+  type VintedImportEntry,
+} from '../src/vinted-account-import.ts';
 
 const ids = Array.from(
   { length: 7 },
@@ -1427,10 +1431,16 @@ test('der Löschweg passiert die Browsergrenze nur als fester Wert und landet nu
   );
 });
 
-for (const state of ['active', 'processing', 'unknown'] as const)
+for (const state of ['active', 'processing', 'unknown', 'rate_limited', 'already_active'] as const)
   test(`listing state read stays a read and reports only the bound listing: ${state}`, async () => {
     const { claim, store, calls } = fixture('listing_state_read', { entryId });
-    claim.target = { ...claim.target, body: { title: 'Strickjacke' } };
+    claim.target = {
+      ...claim.target,
+      body: {
+        title: 'Strickjacke',
+        publicationState: state === 'already_active' ? 'active' : 'processing',
+      },
+    };
     const reads: unknown[][] = [];
     const runner = new MarketplaceAccountActionRunner({
       url: 'https://db.example',
@@ -1444,6 +1454,8 @@ for (const state of ['active', 'processing', 'unknown'] as const)
             version: () => '',
             readListingPublicationState: async (account, external, title) => {
               reads.push([account, external, title]);
+              if (state === 'rate_limited') throw new VintedImportRequestError('rate_limited');
+              if (state === 'already_active') throw new Error('Already confirmed');
               return state;
             },
           }),
@@ -1452,12 +1464,17 @@ for (const state of ['active', 'processing', 'unknown'] as const)
       },
     });
     await runner.run(claim);
-    assert.deepEqual(reads, [['123', '456', 'Strickjacke']]);
+    assert.deepEqual(reads, state === 'already_active' ? [] : [['123', '456', 'Strickjacke']]);
+    if (state === 'rate_limited') {
+      assert.equal(calls.at(-1)?.name, 'marketplace_account_action_finish');
+      assert.equal(calls.at(-1)?.body.p_error_code, 'rate_limited');
+      return;
+    }
     const result = calls.at(-1)?.body.p_result as Record<string, unknown>;
     assert.equal(calls.at(-1)?.body.p_state, 'succeeded');
     assert.deepEqual(Object.keys(result).sort(), ['externalId', 'publicationState', 'verifiedAt']);
     assert.equal(result.externalId, '456');
-    assert.equal(result.publicationState, state);
+    assert.equal(result.publicationState, state === 'already_active' ? 'unknown' : state);
     assert.ok(Number.isFinite(Date.parse(String(result.verifiedAt))));
     assert.equal(
       calls.some((call) => call.name === 'marketplace_account_action_begin_write'),
@@ -1473,9 +1490,11 @@ test('listing state read payload accepts only the entry binding', () => {
   );
 });
 
-test('only an opened chat may begin without Chrome', () => {
+test('chat and listing checks may begin without Chrome, price changes cannot', () => {
   const chat = fixture('conversations_read', { conversationId: entryId });
   const price = fixture('price_save', { entryId, expectedPriceCents: 5999, priceCents: 5699 });
-  assert.equal(chat.claim.scope.accountAction?.readsConversation, true);
-  assert.equal(price.claim.scope.accountAction?.readsConversation, undefined);
+  const listing = fixture('listing_state_read', { entryId });
+  assert.equal(chat.claim.scope.accountAction?.readPurpose, 'conversation');
+  assert.equal(listing.claim.scope.accountAction?.readPurpose, 'listing');
+  assert.equal(price.claim.scope.accountAction?.readPurpose, undefined);
 });

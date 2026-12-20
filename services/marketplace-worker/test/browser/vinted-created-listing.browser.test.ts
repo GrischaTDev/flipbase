@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium, type Browser } from 'playwright';
+import { readVintedListingPublicationState } from '../../src/vinted-browser-listing-state.ts';
 import { findVintedCreatedListing } from '../../src/vinted-browser-created-listing.ts';
 
 const folders = ['a', 'b'].map((letter) => letter.repeat(33));
@@ -85,6 +86,38 @@ test('erkennt das neue Inserat mit einem Abruf an seinen Fotos und verlässt die
     items: [listing({ is_hidden: true, item_alert_type: 'delayed_publication' })],
   }));
   assert.deepEqual(processing.result, { externalId: '456', providerState: 'processing' });
+});
+
+test('prüft nach einer verzögerten Veröffentlichung auch in Chrome nur den eigenen Kleiderschrank', async () => {
+  const page = await browser.newPage();
+  const requests: string[] = [];
+  try {
+    await page.route('**/*', (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/member/123')
+        return route.fulfill({ contentType: 'text/html', body: '<h1>Profil</h1>' });
+      requests.push(path);
+      if (path === '/api/v2/users/current')
+        return route.fulfill({ json: { user: { id: 123, login: 'testkonto' } } });
+      if (path === '/api/v2/wardrobe/123/items')
+        return route.fulfill({ json: { items: [listing()], pagination: { total_pages: 1 } } });
+      return route.abort();
+    });
+    await page.goto('https://www.vinted.de/member/123');
+    assert.equal(
+      await readVintedListingPublicationState(
+        page,
+        '123',
+        '456',
+        'Schlaghose',
+        async () => undefined,
+      ),
+      'active',
+    );
+    assert.deepEqual(requests, ['/api/v2/users/current', '/api/v2/wardrobe/123/items']);
+  } finally {
+    await page.close();
+  }
 });
 
 test('fragt bei verzögerter Anzeige nach und sieht dann auch auf späteren Seiten nach', async () => {
