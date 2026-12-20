@@ -1805,6 +1805,88 @@ function saleConversation(id: number) {
   };
 }
 
+test('ein Bestellchat ohne frühere Transaktionsnummer holt Verkauf und Versand nach', async () => {
+  const id = '00000000-0000-4000-8000-000000000701';
+  const message = saleConversation(700).messages[0]!;
+  const sourceUpdatedAt = message.created_at_ts;
+  const photo = 'https://images1.vinted.net/item.jpg';
+  const previous = {
+    externalId: '700',
+    messagingId: id,
+    saleTrackingVersion: 2 as const,
+    sourceUpdatedAt,
+    detailCheckedAt: new Date().toISOString(),
+    text: message.entity.title,
+    occurredAt: sourceUpdatedAt,
+  };
+  const transaction = {
+    ...saleTransaction,
+    user_side: 'seller',
+    buyer_id: 91,
+    user_msg_thread_id: id,
+    order: { ...saleTransaction.order, transaction_id: 71, user_msg_thread_id: 700 },
+    shipment: { id: 73 },
+    available_actions: ['order_shipping_label'],
+  };
+  const page = importPage((path) => {
+    if (path.endsWith('/inbox'))
+      return {
+        conversations: [
+          {
+            id,
+            is_unread_by_current_user: false,
+            last_message: { conversation_id: id, created_at: sourceUpdatedAt, data: {} },
+            data: { inventory_items: [{ id: 81, title: 'Schneeanzug', photos: [{ url: photo }] }] },
+          },
+        ],
+        pagination: { has_next: false },
+      };
+    if (path.endsWith('/' + id))
+      return {
+        id,
+        core_id_deprecated: 700,
+        conversation_type: 'order',
+        data: { escrow_order_id: '71', order_id: '71' },
+        is_unread_by_current_user: false,
+        opposite_users: [{ data: { id: 91 } }],
+        messages: [{ conversation_id: id, data: { ...message, event_type: 'success' } }],
+      };
+    if (path === '/api/v2/transactions/71') return { transaction };
+    if (path === '/api/v2/shipments/73/label_options')
+      return { label_options: { carrier: { name: 'DHL' } } };
+    return undefined;
+  });
+  const run = (requested = false) =>
+    readVintedAccountImport(
+      page,
+      async () => undefined,
+      undefined,
+      [previous],
+      requested ? { externalId: '700', accountId: '123' } : undefined,
+    );
+  for (const result of [await run(), await run(true)]) {
+    const sale = result.entries.find((e) => e.kind === 'sale');
+    assert.equal(sale?.externalId, '71');
+    assert.equal(sale.body.externalConversationId, '700');
+    assert.equal(sale.body.title, 'Schneeanzug');
+    assert.equal(sale.body.imageUrl, photo);
+    assert.equal(sale.body.shippingLabelAction, 'order');
+    assert.equal(sale.body.shipmentId, '73');
+    assert.equal(sale.body.shippingCarrierName, 'DHL');
+    assert.equal(
+      result.entries.find((e) => e.kind === 'conversation')?.body.saleTrackingVersion,
+      3,
+    );
+  }
+  transaction.order.user_msg_thread_id = 701;
+  const rejected = await run();
+  assert.equal(
+    rejected.entries.some((e) => e.kind === 'sale'),
+    false,
+  );
+  assert.equal(rejected.areas.sales.status, 'partial');
+});
+
 test('a saved open shipping preview is rechecked even when the inbox omits its description', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-17T19:22:00Z') });
   const sourceUpdatedAt = '2026-11-17T19:18:00.000Z';

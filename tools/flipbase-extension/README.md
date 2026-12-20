@@ -1,6 +1,10 @@
 # Flipbase Listing-Assistent
 
-## Aktuelle Version 1.14.19
+## Aktuelle Version 1.14.20
+
+Der gemeinsame Postfachleser erkennt die Zahlungsreferenz in Vinted-Bestellchats.
+
+## Version 1.14.19
 
 Gesendete Bilder werden über den Gesprächsverlauf bestätigt, wenn Vinteds direkte Antwort den
 Versand nicht vollständig belegt.

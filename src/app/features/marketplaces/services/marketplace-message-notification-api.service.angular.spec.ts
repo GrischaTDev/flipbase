@@ -2,12 +2,16 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { MarketplaceMessageNotificationApiService } from './marketplace-message-notification-api.service';
-import { messageNotificationCategorySettings } from '../models/marketplace-message-notifications';
+import {
+  messageNotificationCategorySettings,
+  messageNotificationToInbox,
+} from '../models/marketplace-message-notifications';
 
 const scope = { workspaceId: 'workspace-a', connectionId: 'account-a' };
 let api: MarketplaceMessageNotificationApiService;
 let rpc: ReturnType<typeof vi.fn>;
 let client: {
+  from: ReturnType<typeof vi.fn>;
   rpc: typeof rpc;
   channel: ReturnType<typeof vi.fn>;
   removeChannel: ReturnType<typeof vi.fn>;
@@ -16,6 +20,7 @@ let client: {
 beforeEach(() => {
   rpc = vi.fn();
   client = {
+    from: vi.fn(),
     rpc,
     channel: vi.fn(),
     removeChannel: vi.fn().mockResolvedValue('ok'),
@@ -28,6 +33,39 @@ beforeEach(() => {
 });
 afterEach(() => TestBed.resetTestingModule());
 describe('Nachrichtenmeldungen an der Servergrenze', () => {
+  it('zeigt beim Verkauf nur das Artikelfoto aus dem zugehörigen Chat und behält die Meldung bei Bildfehlern', async () => {
+    const sale = {
+      id: '1',
+      connectionId: scope.connectionId,
+      conversationId: 'chat',
+      senderName: null,
+      accountName: 'Test',
+      observedAt: '2026-12-20T14:15:21Z',
+      read: false,
+      eventKind: 'action_message',
+      notificationKind: 'sale_sold',
+    };
+    rpc.mockResolvedValue({
+      data: { workspaceId: scope.workspaceId, items: [sale], unreadCount: 1 },
+      error: null,
+    });
+    const photo = 'https://images1.vinted.net/item.jpg';
+    const row = { id: 'chat', connection_id: scope.connectionId, image_url: photo };
+    const query = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), in: vi.fn() };
+    client.from.mockReturnValue(query);
+    query.in
+      .mockResolvedValueOnce({ data: [row] })
+      .mockResolvedValueOnce({ data: [{ ...row, connection_id: 'other' }] })
+      .mockResolvedValueOnce({ data: [{ ...row, image_url: 'http://invalid.test/x' }] })
+      .mockRejectedValueOnce(new Error('offline'));
+    for (const expected of [photo, undefined, undefined, undefined]) {
+      const feed = await api.read(scope.workspaceId);
+      expect(messageNotificationToInbox(feed.items[0]!).thumbnailUrl).toBe(expected);
+    }
+    expect(query.eq).toHaveBeenCalledWith('workspace_id', scope.workspaceId);
+    expect(query.eq).toHaveBeenCalledWith('kind', 'conversation');
+    expect(query.in).toHaveBeenCalledWith('id', ['chat']);
+  });
   it('liest nur den angeforderten Workspace und weist fremde Antworten zurück', async () => {
     rpc.mockResolvedValueOnce({ data: { ...scope, items: [], unreadCount: 0 }, error: null });
     expect((await api.read(scope.workspaceId)).items).toEqual([]);

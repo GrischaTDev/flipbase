@@ -1,4 +1,5 @@
 import { beforeVintedWrite } from './vinted-write-authorization.ts';
+import { isVintedSellerOrder } from './vinted-conversation-sale-read.ts';
 import type { Page } from 'playwright';
 import { readVintedCsrfToken } from './vinted-browser-messages.ts';
 import {
@@ -84,18 +85,12 @@ export async function executeVintedShippingLabel(
   if (!identifier(accountId) || !identifier(externalConversationId) || !identifier(transactionId))
     return result('failed', { errorCode: 'not_available' });
   try {
-    const conversation = record(
-      record(await adapter.read(`/api/v2/conversations/${externalConversationId}`))['conversation'],
+    const relation = record(
+      record(await adapter.read(`/api/v2/transactions/${transactionId}`))['transaction'],
     );
-    const relation = record(conversation['transaction']);
-    const sellerId = relation['seller_id'];
-    if (
-      identifier(relation['id']) !== transactionId ||
-      relation['current_user_side'] !== 'seller' ||
-      (sellerId != null && identifier(sellerId) !== accountId)
-    )
+    if (!isVintedSellerOrder(relation, transactionId, accountId, externalConversationId))
       return result('failed', { errorCode: 'not_seller' });
-    const shipmentId = identifier(relation['shipment_id']);
+    const shipmentId = identifier(record(relation['shipment'])['id']);
     if (!shipmentId) return result('failed', { errorCode: 'not_available' });
     const actions = new Set(
       (Array.isArray(relation['available_actions']) ? relation['available_actions'] : []).filter(

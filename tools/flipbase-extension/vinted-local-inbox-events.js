@@ -308,6 +308,9 @@
       unread: body.is_unread_by_current_user,
       messages: body.messages.map((message) => message.data),
       transaction,
+      ...(body.conversation_type === 'order' && data?.transaction_id == null
+        ? { escrowOrderId: identifier(data?.escrow_order_id) }
+        : {}),
       item: items?.length === 1 ? items[0] : null,
     };
     if (!readTransaction || !hasPendingOffer(conversation)) return { conversation };

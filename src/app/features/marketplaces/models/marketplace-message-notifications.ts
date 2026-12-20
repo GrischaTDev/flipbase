@@ -55,6 +55,7 @@ export interface MessageNotification {
   readonly observedAt: string;
   readonly read: boolean;
   readonly senderName: string | null;
+  readonly itemImageUrl?: string;
   readonly conversationId: string;
   readonly eventKind:
     'message' | 'offer_request_message' | 'status_message' | 'action_message' | 'payment_message';
@@ -237,6 +238,7 @@ export function messageNotificationToInbox(item: MessageNotification): AppNotifi
   return {
     id: 'marketplace-message:' + item.id,
     type: kind === 'sale_sold' ? 'sale' : 'alert',
+    ...(kind === 'sale_sold' && item.itemImageUrl ? { thumbnailUrl: item.itemImageUrl } : {}),
     category: notificationCategories[kind],
     title: title + (sender ? ' von ' + sender : ''),
     message: 'Vinted-Konto: ' + item.accountName + '.',
