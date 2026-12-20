@@ -6,6 +6,7 @@ import type {
   CloudSetupView,
 } from './marketplace-cloud-setup-contracts.d.ts';
 import type { BrowserInfo } from './gologin-cloud-browser.ts';
+import type { VintedLoginTrace } from './vinted-login-trace.ts';
 import type { BrowserSessionScope } from './marketplace-browser-session-broker.ts';
 import type {
   SupabaseMarketplaceCloudSetupStore,
@@ -79,7 +80,7 @@ interface SetupOptions {
     run<T>(
       scope: BrowserSessionScope,
       id: string,
-      operation: (browser: BrowserInfo) => Promise<T>,
+      operation: (browser: BrowserInfo, trace?: VintedLoginTrace) => Promise<T>,
     ): Promise<T>;
     close(scope: BrowserSessionScope, id: string): Promise<void>;
     handoffCloudSetup?(
@@ -491,6 +492,7 @@ export class MarketplaceCloudSetup {
     return this.exclusive(setupId, async () => {
       let setup = await this.read(scope, setupId);
       if (setup.state === 'completed') return setup;
+      let loginTrace: VintedLoginTrace | undefined;
       if (setup.state !== 'finalizing') {
         if (!setup.sessionId) throw new Error('Bestätigte Anmeldesitzung fehlt');
         const setupScope = await this.authorize(scope, setupId);
@@ -498,16 +500,19 @@ export class MarketplaceCloudSetup {
         const identity = await this.options.broker.run(
           setupScope,
           setup.sessionId,
-          async (browser) => {
+          async (browser, trace) => {
+            loginTrace = trace;
             this.assertPresent(scope, setupId, setup.sessionId ?? undefined);
             if (!browser.identify) throw new Error('Identitätsprüfung fehlt');
             const identity = await browser.identify();
             this.assertPresent(scope, setupId, setup.sessionId ?? undefined);
+            await trace?.observe(browser, 'identify', identity ? 'authenticated' : 'unknown');
             return identity;
           },
         );
         if (!identity) throw new Error('Vinted-Anmeldung fehlt');
         await this.verify(scope, setupId, identity);
+        loginTrace?.confirm('confirmed');
         setup = (await this.options.store.step(scope, setupId, 'finalize')).setup;
       }
       if (setup.sessionId) {
@@ -521,13 +526,15 @@ export class MarketplaceCloudSetup {
         if (presence && this.presences.get(setupId) === presence) presence.sessionId = undefined;
       }
       try {
-        return (await this.options.store.step(scope, setupId, 'complete')).setup;
+        setup = (await this.options.store.step(scope, setupId, 'complete')).setup;
       } catch {
         // Ein verlorenes Commit-ACK darf das inzwischen aktive Cloudkonto nicht zurücksetzen.
-        const committed = await this.read(scope, setupId);
-        if (committed.state === 'completed') return committed;
-        throw new Error('Cloudwechsel konnte nicht abgeschlossen werden');
+        setup = await this.read(scope, setupId);
+        if (setup.state !== 'completed')
+          throw new Error('Cloudwechsel konnte nicht abgeschlossen werden');
       }
+      if (setup.state === 'completed') loginTrace?.completed();
+      return setup;
     });
   }
   cancel(scope: BrowserSessionScope, setupId: string): Promise<CloudSetupView> {

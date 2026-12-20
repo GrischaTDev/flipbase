@@ -143,6 +143,7 @@ async function main(): Promise<void> {
       serviceRoleKey: config.serviceRoleKey,
     });
     const chromium = new IsolatedChromiumBrowser({
+      sessionImage: config.chromiumImage,
       inspectLoginNetwork: (network) => inspectLoginNetwork(network, config),
       onReadAttempts: (connectionId, attempts, purpose) => {
         void requestRuns.record(connectionId, attempts, purpose).catch(() => {

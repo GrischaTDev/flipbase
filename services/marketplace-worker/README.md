@@ -251,6 +251,40 @@ gemessenen Eintrag. Der Status `probe` unterscheidet Übereinstimmung, Abweichun
 fehlende Messung und direkten Betrieb. Eine unbekannte Bestandskennung bleibt
 `null`. GoLogin liefert keine solche Messung.
 
+Für den Vergleich zweier freigegebener Sitzungen im Tagesarchiv nur
+`marketplace_login_trace` nach `traceId` gruppieren. Zeitfenster und
+Anmeldeart helfen bei der Zuordnung. Mehrere Sitzungen können dieselbe IP
+verwenden. Bei einer sichtbaren Sperre, nach der Kontobestätigung und beim
+Schließen enthält das Ereignis eine `summary`. Die Phasen bedeuten im Einzelnen
+
+- `identify` protokolliert die Antwort des Browsers. Erst `confirmed` belegt,
+  dass Flipbase die Identität bestätigt hat. `summary.result=already_authenticated`
+  kennzeichnet eine bereits bei der automatischen Vorprüfung aktive Sitzung.
+  Auch eine bestätigte Identität allein belegt keine neue Passworteingabe.
+- `closed` hält den letzten beobachteten Stand fest. `completed` folgt bei der
+  Cloud-Einrichtung erst nach dem gespeicherten Abschluss. Bei Wiederaufnahme
+  ohne laufende Browsersitzung fehlt die Zuordnung zur ursprünglichen Spur.
+- `mode`, `provider`, `elapsedMs`, `summary.version`, die letzte Ansicht und
+  Prüfung sowie die Merkmale für Geräteprüfung, Verifizierung, Sperre und
+  abgewiesene Einrichtungseingaben zusammen betrachten. `register_choice` und
+  `login_choice` unterscheiden die beiden Auswahlseiten. `inputDenied` erfasst
+  nur Ablehnungen durch die Eingabeprüfung im Browser.
+- Bei isoliertem Chromium enthält `environment` die konfigurierte Image-Version
+  und den Profilzustand vor dem Start. Ein leeres Verzeichnis ergibt `empty`,
+  eine reguläre Datei `Local State` ergibt `existing`, sonst gilt `unknown`.
+  Das sagt nichts über eine aktive Anmeldung aus. `network` ergänzt den
+  Proxyanbieter im Bestand und, falls geliefert, die Netznummer `exitAsn`
+  aus derselben Stichprobe. Bei einer späten Antwort das Ereignis `network`
+  derselben Spur heranziehen.
+- `failures` zählt ab der ersten Browserbeobachtung bis zur letzten Messung
+  Transportfehler sowie HTTP 4xx und 5xx für Dokumente, Fetch und XHR auf
+  `www.vinted.de` bis jeweils 999. Abgebrochene Navigationen und HTTP 401/403
+  der privaten Kontoabfrage zählen dabei nicht mit. Deren HTTP 403 wird separat
+  als `accountForbidden` markiert und belegt keine sichtbare Sperre.
+
+Fehlende Werte, insbesondere in alten Spuren, bleiben unbekannt. Unterschiede
+zwischen Konten oder Sitzungen erklären für sich genommen keine Sperrentscheidung.
+
 Die Adressen lassen sich über `addresses[].cloudIpId` in der bestehenden
 Betreiber-Einzelabfrage `/marketplace-browser/admin/cloud-accounts` zuordnen.
 Im Protokoll stehen weder IP-Adressen noch Profil- oder Kontokennungen,
