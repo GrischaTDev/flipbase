@@ -5802,9 +5802,11 @@ export type Database = {
           external_listing_id: string
           favorites: number
           id: number
+          native_shadowed: boolean
           notification_id: number
           observed_at: string
           previous_favorites: number
+          previous_observed_at: string | null
           setting_version: number
           title: string
           workspace_id: string
@@ -5816,9 +5818,11 @@ export type Database = {
           external_listing_id: string
           favorites: number
           id?: never
+          native_shadowed?: boolean
           notification_id: number
           observed_at: string
           previous_favorites: number
+          previous_observed_at?: string | null
           setting_version: number
           title: string
           workspace_id: string
@@ -5829,9 +5833,11 @@ export type Database = {
           external_listing_id?: string
           favorites?: number
           id?: never
+          native_shadowed?: boolean
           notification_id?: number
           observed_at?: string
           previous_favorites?: number
+          previous_observed_at?: string | null
           setting_version?: number
           title?: string
           workspace_id?: string

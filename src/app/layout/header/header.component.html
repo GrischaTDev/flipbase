@@ -227,6 +227,10 @@
                   {{ day.label }}
                 </h3>
                 @for (notif of day.entries; track notif.id) {
+                  @let rowColor =
+                    notif.read
+                      ? 'hover:bg-fb-surface-hover'
+                      : 'bg-fb-unread/10 hover:bg-fb-unread/15 dark:bg-fb-unread/15 dark:hover:bg-fb-unread/20';
                   <!-- Jeder Eintrag ist als Ganzes anklickbar. Mit Ziel fuehrt er
                    dorthin, ohne Ziel oeffnet er seinen Text in einem Dialog -
                    eine Ankuendigung fuehrt nirgendwohin, hat aber mehr zu sagen,
@@ -235,7 +239,8 @@
                     <a
                       [routerLink]="notificationLinks().get(notif.id)"
                       (click)="oeffneBenachrichtigung(notif)"
-                      class="group block px-4 py-2.5 text-xs transition hover:bg-fb-surface-hover cursor-pointer relative"
+                      class="group block px-4 py-2.5 text-xs transition cursor-pointer relative"
+                      [class]="rowColor"
                     >
                       <ng-container
                         *ngTemplateOutlet="meldungsInhalt; context: { $implicit: notif }"
@@ -246,7 +251,8 @@
                       data-shared-ui-exception="menu-item"
                       type="button"
                       (click)="oeffneBenachrichtigung(notif)"
-                      class="group block w-full text-left px-4 py-2.5 text-xs transition hover:bg-fb-surface-hover cursor-pointer relative"
+                      class="group block w-full text-left px-4 py-2.5 text-xs transition cursor-pointer relative"
+                      [class]="rowColor"
                     >
                       <ng-container
                         *ngTemplateOutlet="meldungsInhalt; context: { $implicit: notif }"

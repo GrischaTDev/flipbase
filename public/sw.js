@@ -783,6 +783,8 @@ self.addEventListener('push', (event) =>
           renotify: false,
         },
       );
+      if (payload?.category === 'favorite')
+        await announce('PWA_FAVORITES_CHANGED', { workspaceId: payload.workspaceId });
     })(),
   ),
 );

@@ -155,7 +155,10 @@ test('favorite notifications show the verified account and article titles', asyn
     'Artikel wurde favorisiert · Maike Vintage',
     '2 Artikel wurden favorisiert · Maike Vintage',
   ]) {
-    const worker = createWorker();
+    const tabMessages = [];
+    const worker = createWorker({
+      clients: [{ postMessage: (message) => tabMessages.push(message) }],
+    });
     const favorite = {
       ...payload,
       category: 'favorite',
@@ -167,6 +170,9 @@ test('favorite notifications show the verified account and article titles', asyn
     assert.equal(worker.messages[0].title, title);
     assert.equal(worker.messages[0].options.body, favorite.body);
     assert.equal(worker.messages[0].options.tag, `flipbase-event-${payload.eventId}`);
+    assert.deepEqual(JSON.parse(JSON.stringify(tabMessages)), [
+      { type: 'PWA_FAVORITES_CHANGED', buildId: 'a'.repeat(64), workspaceId: favorite.workspaceId },
+    ]);
   }
 });
 
