@@ -65,10 +65,7 @@ test('Einstellungsmenü und Inhalt scrollen unabhängig bei geringer Fensterhöh
     'href',
     '/settings/account',
   );
-  await expect(page.locator('app-sidebar [data-area=master-data]')).toHaveAttribute(
-    'href',
-    '/master-data',
-  );
+  await expect(page.locator('app-sidebar [data-area=master-data]')).toHaveCount(0);
   await expect(content.getByRole('heading', { name: 'Profil', exact: true })).toBeVisible();
   for (const name of ['Verkauf & Versand', 'App & Verbindungen', 'Daten & Rechtliches']) {
     await navigation.getByRole('button', { name, exact: true }).click();
@@ -964,6 +961,15 @@ test('ordnet Unternehmen beim Konto ein und gruppiert Rechtliches am Ende', asyn
   await expect(legalGroup).toHaveAttribute('aria-expanded', 'false');
   await legalGroup.click();
   await expect(legalGroup).toHaveAttribute('aria-expanded', 'true');
+  const masterData = menu.getByRole('link', { name: /^Stammdaten/ });
+  await masterData.click();
+  await expect(page).toHaveURL(/\/master-data\/brands$/);
+  await expect(masterData).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('app-sidebar [data-area=settings]')).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  await expect(page.locator('app-sidebar [data-area=master-data]')).toHaveCount(0);
   await expect(menu.locator('#sidebar-settings-data a').last()).toHaveAttribute(
     'href',
     '/settings/legal',

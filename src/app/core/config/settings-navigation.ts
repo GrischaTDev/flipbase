@@ -1,3 +1,4 @@
+import { computed, type Signal } from '@angular/core';
 import {
   LucideBell,
   LucideCreditCard,
@@ -14,7 +15,9 @@ import {
   LucideUsers,
 } from '@lucide/angular';
 import type { WorkspaceRole } from '../models/flipbase.models';
+import type { SectionMenu } from '../services/page-layout.service';
 import { ACCOUNTANT_SETTINGS_SECTIONS } from './accountant-pages';
+import { MASTER_DATA_NAVIGATION } from './workspace-navigation';
 
 export interface SettingsNavigationItem {
   readonly path: string;
@@ -114,6 +117,12 @@ export const SETTINGS_GROUPS: readonly SettingsNavigationGroup[] = [
     label: 'Daten & Rechtliches',
     items: [
       {
+        path: MASTER_DATA_NAVIGATION.path,
+        label: MASTER_DATA_NAVIGATION.label,
+        description: 'Marken, Einkaufsquellen, Verkaufsplattformen und Verkäufer',
+        icon: LucideDatabase,
+      },
+      {
         path: 'data',
         label: 'Daten & Protokolle',
         description: 'Prüfprotokoll und Exporte',
@@ -139,8 +148,36 @@ export function settingsGroups(
     items: group.items.filter((item) => {
       if (role === 'member') return item.path === 'notifications';
       if (role === 'accountant') return ACCOUNTANT_SETTINGS_SECTIONS.includes(item.path);
+      if (item.path === MASTER_DATA_NAVIGATION.path) return newDesign;
       if (role === 'admin' && item.path === 'subscription') return false;
       return !newDesign || item.path !== 'store' || !shopActive;
     }),
   })).filter((group) => group.items.length > 0);
+}
+
+export function settingsUrl(path: string): string {
+  return path.startsWith('/') ? path : '/settings/' + path;
+}
+
+export function settingsSectionMenu(
+  source: Signal<readonly SettingsNavigationGroup[]>,
+  activeId: Signal<string>,
+): SectionMenu {
+  const groups = computed(() =>
+    source().map((group) => ({
+      ...group,
+      items: group.items.map((item) => ({
+        ...item,
+        id: item.path,
+        path: settingsUrl(item.path),
+      })),
+    })),
+  );
+  return {
+    title: 'Einstellungen',
+    label: 'Einstellungsbereiche',
+    groups,
+    items: computed(() => groups().flatMap((group) => group.items)),
+    activeId,
+  };
 }

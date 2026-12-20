@@ -51,6 +51,7 @@ test('findet Einstellungen und Community vom Dashboard aus ohne doppelte Ziele',
   const search = dialog.getByRole('combobox');
   for (const [term, path] of [
     ['Rechtliches', '/settings/legal'],
+    ['Einstellungen Stammdaten', '/master-data'],
     ['Live-Chat', '/community/chat'],
     ['Bugs', '/community/feedback'],
     ['Shop Demo', '/shop'],

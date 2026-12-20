@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-20 - Juna - Stammdaten in die Einstellungen verschieben
+
+Im neuen Design stehen die Stammdaten unter „Einstellungen → Daten & Rechtliches“. Der eigene Eintrag in der Bereichsleiste entfällt. Auch beim direkten Aufruf einer Stammdatenseite bleibt das Einstellungsmenü aktiv. Die Menüsuche und die mobile Auswahl verwenden dieselben Ziele. Die klassische Navigation und die Zugriffsrechte bleiben unverändert.
+
 ## 2026-12-20 - Juna - Menüs, Ticketfilter und mobile Kopfzeile angleichen
 
 Die Menüsuche findet Einstellungen, Community und Shop auch von anderen Seiten aus und berücksichtigt die jeweilige Rolle. Stammdaten sind direkt in der Bereichsleiste erreichbar. Bei deaktiviertem Shop führt das Symbol zur Demo. Bestand bleibt ausgeblendet.

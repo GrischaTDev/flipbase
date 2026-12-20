@@ -322,7 +322,6 @@ describe('SidebarComponent', () => {
       'shop',
       'community',
       'support',
-      'master-data',
       'settings',
       'admin',
     ]);
@@ -562,9 +561,7 @@ describe('SidebarComponent', () => {
     'behält in %s den direkten Zugang zu den Einstellungen',
     async (platform) => {
       const { element, fixture } = await renderAt('/marketplaces/' + platform, false, 'owner');
-      expect(element.querySelector('[data-area=master-data]')?.getAttribute('href')).toBe(
-        '/master-data',
-      );
+      expect(element.querySelector('[data-area=master-data]')).toBeNull();
       expect(element.querySelector('[data-area=settings]')?.getAttribute('href')).toBe('/settings');
       expect(element.querySelector('[data-area=admin]')).toBeNull();
       expect(element.querySelector('a[href="/plans"]')).not.toBeNull();

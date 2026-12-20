@@ -71,6 +71,7 @@ describe('SettingsShellComponent', () => {
       ariaLabel: 'ariaLabel',
     };
     const routes: Routes = [
+      { path: 'master-data', component: TestPageComponent },
       {
         path: 'settings',
         component: SettingsShellComponent,
@@ -176,6 +177,12 @@ describe('SettingsShellComponent', () => {
 
     expect(router.url).toBe('/settings/data');
     expect(fixture.nativeElement.querySelector('h1')?.textContent).toContain('Daten & Protokolle');
+    await fixture.componentInstance.onMobileSectionChange('/master-data');
+    expect(router.url).toBe('/master-data');
+    TestBed.inject(PageLayoutService).setNewDesign(false);
+    expect(
+      fixture.componentInstance.navigation().some((item) => item.path === '/master-data'),
+    ).toBe(false);
   });
 
   it('begrenzt Einstellungen auf den Viewport und gibt ihn beim Verlassen wieder frei', () => {
