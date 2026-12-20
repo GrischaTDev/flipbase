@@ -214,6 +214,15 @@ begin
   -- Die vorhandene globale Cursorabfrage verwendet sort_at und id. Abruf- oder Updatezeiten
   -- sind keine Artikelchronologie; die feste Epoche legt unbekannte Artikel stabil ans Ende.
   new.sort_at:=coalesce(v_published_at,
+    -- Vinteds Eingangsbestätigung sortiert die Karte, belegt aber noch keine Veröffentlichung.
+    case when v_state='processing' then (
+      select max(j.verified_at) from public.marketplace_listing_jobs j
+      join public.marketplace_connections c on c.workspace_id=j.workspace_id and c.id=j.connection_id
+        and c.external_account_id=j.external_account_id
+      where j.workspace_id=new.workspace_id and j.connection_id=new.connection_id and j.external_id=new.external_id
+        and j.state='confirmed' and j.action='publish' and j.provider_state='processing'
+        and j.verified_at>coalesce(v_draft_observed_at,'epoch'::timestamptz) and j.verified_at<=statement_timestamp()
+    ) end,
     case when v_state in ('active','reserved','ended','unknown') then public.marketplace_publication_age_sort_at(v_age,new.observed_at) end,
     (v_created_at#>>'{}')::timestamptz,
     '1970-01-01T00:00:00Z'::timestamptz);

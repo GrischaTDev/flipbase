@@ -40,7 +40,10 @@
           @let entry = row.entry;
           <tr
             [attr.data-listing-row]="row.plan ? null : ''"
-            [attr.data-relisting-plan]="row.plan ? '' : null"
+            [attr.data-relisting-plan]="row.plan && row.plan.job.relistExternalId ? '' : null"
+            [attr.data-publishing]="
+              row.plan && !row.plan.job.relistExternalId ? row.plan.job.state : null
+            "
             [attr.aria-label]="
               row.plan ? entry.title + (row.accountLabel ? ' · ' + row.accountLabel : '') : null
             "

@@ -57,6 +57,24 @@ function api(rpc: ReturnType<typeof vi.fn>) {
   return TestBed.inject(VintedListingJobService);
 }
 describe('Vinted-Inseratauftragservice', () => {
+  it('zeigt ungeklärte Sofortaufträge nur während einer laufenden Prüfung im Kleiderschrank', async () => {
+    const job = {
+      ...body,
+      executionMode: 'cloud',
+      state: 'outcome_unknown',
+      scheduledAt: null,
+      timeZone: null,
+      confirmationPending: true,
+    };
+    const rpc = vi
+      .fn()
+      .mockResolvedValue({ data: { items: [], publishing: [{ job, draft }] }, error: null });
+    const service = api(rpc);
+    expect(await service.listWorkspaceRelistingPlans(draft.workspaceId)).toHaveLength(1);
+    await expect(service.listPlans(draft.workspaceId, 'anderes-konto')).rejects.toThrow();
+    job.confirmationPending = false;
+    expect(await service.listWorkspaceRelistingPlans(draft.workspaceId)).toHaveLength(0);
+  });
   it('liest Planinhalt nur aus der kontogebundenen angenommenen Revision', async () => {
     const plan = {
       job: { ...body, relistExternalId: '123' },

@@ -393,6 +393,7 @@ export function vintedRelistingWaitMs(job: VintedListingJob, now: number): numbe
 }
 
 export function vintedRelistingJobLabel(job: VintedListingJob, now: number): string {
+  if (!job.relistExternalId) return vintedListingJobLabel(job, now);
   if (job.errorCode === 'editing') return 'Wird bearbeitet';
   if (job.state === 'claimed') return 'Wird vorbereitet';
   if (job.state === 'writing') return job.relistDeletedAt ? 'Wird inseriert' : 'Wird vorbereitet';

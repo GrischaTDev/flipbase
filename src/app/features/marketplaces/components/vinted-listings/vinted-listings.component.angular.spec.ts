@@ -924,6 +924,51 @@ it.each([
     expect(f.plans.canEdit(f.plans.plans()[0]!.job)).toBe(false);
   },
 );
+it('zeigt eine Sofortveröffentlichung vor vorhandenen Inseraten und entfernt die vorläufige Karte wieder', () => {
+  const { component } = setup('');
+  const page = parseMarketplacePage(
+    {
+      items: [{ ...accountA, id: 'existing', externalId: '122', title: 'Vorhanden' }],
+      total: 1,
+      nextCursor: null,
+    },
+    accountA,
+  );
+  vi.spyOn(component, 'page').mockReturnValue(page);
+  const { job, draft } = acceptedPlan();
+  component.plans.plans.set([
+    {
+      job: {
+        ...job,
+        connectionId: accountA.connectionId,
+        relistExternalId: null,
+        relistEntryId: null,
+        scheduledAt: null,
+        timeZone: null,
+        relistDeletedAt: null,
+        state: 'queued',
+      },
+      draft: {
+        ...draft,
+        relistExternalId: null,
+        content: { ...draft.content, conditionLabel: 'Gut' },
+      },
+      imageUrl: null,
+      label: 'Veröffentlichung beauftragt',
+    },
+  ]);
+  TestBed.tick();
+  const [first, second] = component.tableRows();
+  expect(first).toMatchObject({
+    running: true,
+    entry: { title: draft.content.title, status: 'Gut', metrics: { views: 0, favorites: 0 } },
+  });
+  expect(component.hasListingActions(first!.entry, first!.plan)).toBe(false);
+  expect(second?.entry.id).toBe('existing');
+  component.plans.plans.set([]);
+  TestBed.tick();
+  expect(component.tableRows().map((row) => row.entry.id)).toEqual(['existing']);
+});
 it('bindet dieselbe Karte vor Löschung, bei Fehlern und bis zum neuen importierten Inserat dauerhaft an die Entry-ID', () => {
   const { component } = setup('');
   const stableId = '46300000-0000-4000-8000-000000000099';

@@ -56,7 +56,9 @@ export class VintedListingDraftLoader {
         } else {
           const plans = await this.jobsApi.listWorkspaceRelistingPlans(workspaceId);
           if (!this.session.current(generation, context)) return;
-          const found = plans.find((candidate) => candidate.job.id === routeJobId);
+          const found = plans.find(
+            (candidate) => candidate.job.relistExternalId && candidate.job.id === routeJobId,
+          );
           if (!found)
             throw new Error(
               'Das geplante Relisting wurde nicht gefunden oder ist bereits abgeschlossen.',

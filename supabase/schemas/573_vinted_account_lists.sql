@@ -196,7 +196,7 @@ begin
       ))
     )
     and public.marketplace_relisting_job_is_latest(job);
-  return jsonb_build_object('items',v_items);
+  return jsonb_build_object('items',v_items,'publishing',public.marketplace_pending_publications(p_workspace_id,null));
 end;
 $$;
 revoke all on function public.marketplace_read_vinted_relisting_plans(uuid) from public, anon;

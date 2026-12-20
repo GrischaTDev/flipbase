@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-20 - Juna - Neue Vinted-Inserate im Kleiderschrank verfolgen
+
+Sofortaufträge führten erst zu den Entwürfen. Während Vinteds Prüfung landete die Karte am Ende des Kleiderschranks. Danach ersetzte der Veröffentlichungsstatus den Artikelzustand und beide Zähler blieben leer.
+
+Der Kleiderschrank zeigt laufende Sofortaufträge zuerst und übernimmt anschließend die bestätigte Karte mit Zustand und zwei Startwerten von 0. Der bestätigte Eingang bestimmt während der Prüfung nur die Sortierung. Die Arbeitskopie bleibt bis zur aktiven Veröffentlichung in den Entwürfen sichtbar, auch bei Abbruch oder Fehler.
+
+Die lokalen Tests prüfen Reihenfolge, Seitenwechsel, erneutes Laden, Fehlerfall und direkte Bestätigung mit Testdaten. Kein echtes Inserat angelegt.
+
 ## 2026-12-20 - Juna - Doppelte Kontoprüfungen bei manueller Cloud-Anmeldung reduzieren
 
 Während der Cloud-Einrichtung kann der Browser eine bestätigte Gastansicht für weitere Eingaben auf derselben Seite nutzen. Sobald eine Eingabe die Anmeldung abschließen könnte, der Browser kommuniziert oder sich die Seite ändert, verfällt die Freigabe. Die Prüfung der Flipbase-Berechtigung bleibt für jede Eingabe bestehen. Bei sichtbarer Sperre, unklarer Kontoantwort oder bereits bestätigter Einrichtung lehnt Flipbase weitere Eingaben ab. Die endgültige Identitätsprüfung bleibt unverändert.

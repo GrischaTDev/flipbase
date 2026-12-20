@@ -6,6 +6,7 @@ import {
   type VintedListingDraft,
 } from '../models/vinted-listing-draft';
 import {
+  isVintedListingConfirmationPending,
   parseVintedListingJob,
   parseVintedListingPermission,
   type VintedListingJob,
@@ -250,18 +251,7 @@ export class VintedListingJobService {
         p_connection_id: connectionId,
       }),
     );
-    if (
-      !result ||
-      typeof result !== 'object' ||
-      !('items' in result) ||
-      !Array.isArray(result.items)
-    )
-      return invalid();
-    const plans = result.items.map((value) =>
-      parseVintedRelistingPlan(value, workspaceId, connectionId),
-    );
-    if (new Set(plans.map((plan) => plan.job.id)).size !== plans.length) return invalid();
-    return plans;
+    return this.wardrobePlans(result, workspaceId, connectionId);
   }
   async listWorkspaceRelistingPlans(
     workspaceId: string,
@@ -271,6 +261,13 @@ export class VintedListingJobService {
         p_workspace_id: workspaceId,
       }),
     );
+    return this.wardrobePlans(result, workspaceId);
+  }
+  private wardrobePlans(
+    result: unknown,
+    workspaceId: string,
+    connectionId?: string,
+  ): VintedRelistingPlanRecord[] {
     if (
       !result ||
       typeof result !== 'object' ||
@@ -278,21 +275,23 @@ export class VintedListingJobService {
       !Array.isArray(result.items)
     )
       return invalid();
-    const plans = result.items.map((value: unknown) => {
-      if (
-        !value ||
-        typeof value !== 'object' ||
-        !('job' in value) ||
-        !value.job ||
-        typeof value.job !== 'object' ||
-        !('connectionId' in value.job) ||
-        typeof value.job.connectionId !== 'string'
-      )
-        return invalid();
-      return parseVintedRelistingPlan(value, workspaceId, value.job.connectionId);
-    });
+    const publishing = 'publishing' in result ? result.publishing : [];
+    if (!Array.isArray(publishing)) return invalid();
+    const plans = [
+      ...publishing.map((value: unknown) =>
+        parseVintedRelistingPlan(value, workspaceId, connectionId, true),
+      ),
+      ...result.items.map((value: unknown) =>
+        parseVintedRelistingPlan(value, workspaceId, connectionId),
+      ),
+    ];
     if (new Set(plans.map((plan) => plan.job.id)).size !== plans.length) return invalid();
-    return plans;
+    return plans.filter(
+      ({ job }) =>
+        job.relistExternalId ||
+        job.state !== 'outcome_unknown' ||
+        isVintedListingConfirmationPending(job),
+    );
   }
   async editPlan(job: VintedListingJob, editing: boolean): Promise<VintedListingJob> {
     return parseVintedListingJob(

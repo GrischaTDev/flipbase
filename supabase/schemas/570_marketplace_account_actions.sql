@@ -635,7 +635,7 @@ begin
   if p_action.kind<>'listing_state_read' or p_action.entry_id is null then return; end if;
   if p_action.error_code in ('rate_limited','login_required','challenge_required') then return; end if;
   if p_action.state='succeeded' and p_action.result->>'publicationState'='active' and p_verified_at is not null then
-    update public.marketplace_account_entries set body=body||jsonb_build_object('publicationState','active','status','active'),
+    update public.marketplace_account_entries set body=body||jsonb_build_object('publicationState','active'),
         observed_at=greatest(observed_at,p_verified_at)
       where id=p_action.entry_id and workspace_id=p_action.workspace_id and connection_id=p_action.connection_id and kind='publication'
         and external_id=p_action.external_id and body->>'publicationState'='processing' and observed_at<=p_verified_at

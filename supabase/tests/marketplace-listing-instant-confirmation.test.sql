@@ -58,7 +58,10 @@ create function pg_temp.read_result(p_external text,p_state text) returns jsonb 
 $$;
 
 select pg_temp.writing_job('59000000-0000-4000-8000-000000000051',
-  '{"content":{"title":"Strickjacke","description":"Kaum getragen","priceCents":1450,"currency":"EUR","brandLabel":"Zara","sizeLabel":"M"}}');
+  '{"content":{"title":"Strickjacke","description":"Kaum getragen","priceCents":1450,"currency":"EUR","brandLabel":"Zara","sizeLabel":"M","conditionLabel":"Gut"}}');
+set local role authenticated;
+select is(public.marketplace_read_relisting_plans('59000000-0000-4000-8000-000000000011','59000000-0000-4000-8000-000000000021')->'publishing'->0->'draft'->'content'->>'title','Strickjacke','Laufende Veröffentlichung erscheint im Einzelkonto vor der Anbieterantwort');
+select is(public.marketplace_read_vinted_relisting_plans('59000000-0000-4000-8000-000000000011')->'publishing'->0->'job'->>'state','writing','Auch alle Konten zeigen den laufenden Auftrag');
 set local role service_role;
 select public.marketplace_worker_claim('59000000-0000-4000-8000-000000000041');
 select public.marketplace_browser_capacity_report('59000000-0000-4000-8000-000000000041',1,2);
@@ -74,6 +77,12 @@ select lives_ok($$select pg_temp.finish_job('59000000-0000-4000-8000-00000000005
 select is((pg_temp.entry('59011')).body->>'title','Strickjacke','Neue Karte trägt den Titel aus dem Auftrag');
 select is(((pg_temp.entry('59011')).body->>'price')::numeric,14.5,'Neue Karte trägt den Preis in Euro');
 select is((pg_temp.entry('59011')).body->>'publicationState','processing','Neue Karte zeigt Vinteds Prüfstatus');
+select is((pg_temp.entry('59011')).sort_at,(pg_temp.entry('59011')).observed_at,'Der bestätigte Eingang sortiert die neue Karte bereits während der Prüfung');
+select is((pg_temp.entry('59011')).body->>'occurredAt',null,'Noch kein aktives Veröffentlichungsdatum');
+select is((pg_temp.entry('59011')).body->>'status','Gut','Die Prüfung ersetzt nicht den Artikelzustand');
+select is((pg_temp.entry('59011')).body->'metrics','{"views":0,"favorites":0,"observedAt":null}'::jsonb,'Beide Zähler beginnen ohne erfundene Messzeit bei null');
+select is(jsonb_array_length(public.marketplace_list_listing_drafts('59000000-0000-4000-8000-000000000011')->'items'),1,'Arbeitskopie bleibt während der Prüfung sichtbar');
+select is(public.marketplace_read_vinted_relisting_plans('59000000-0000-4000-8000-000000000011')->'publishing','[]'::jsonb,'Die echte Karte ersetzt den laufenden Auftrag');
 select is((pg_temp.entry('59011')).body->>'imageUrl','https://images1.vinted.net/t/01_abc/f800/1.jpeg?s=0123456789abcdef0123456789abcdef01234567','Neue Karte zeigt das erste Vinted-Foto');
 select is((pg_temp.entry('59011')).observed_at,(select verified_at from public.marketplace_listing_jobs where request_id='59000000-0000-4000-8000-000000000051'),'Karte gilt ab dem Bestätigungszeitpunkt als beobachtet');
 select is((select count(*)::integer from public.marketplace_operations where connection_id='59000000-0000-4000-8000-000000000021'),0,'Die sofort angelegte Karte erspart den vollständigen Kontoabgleich');
@@ -110,7 +119,8 @@ set local role service_role;
 insert into confirm_context values('read',pg_temp.claim());
 select ok(pg_temp.finish_read('succeeded',pg_temp.read_result('59011','active')),'Aktivnachweis wird angenommen');
 select is((pg_temp.entry('59011')).body->>'publicationState','active','Karte wechselt ohne Vollabgleich auf aktiv');
-select is((pg_temp.entry('59011')).body->>'status','active','Auch der Anzeigestatus wechselt auf aktiv');
+select is((pg_temp.entry('59011')).body->>'status','Gut','Die direkte Bestätigung erhält den Zustand');
+select is(jsonb_array_length(public.marketplace_list_listing_drafts('59000000-0000-4000-8000-000000000011')->'items'),0,'Erst nach der Veröffentlichung verschwindet die Arbeitskopie');
 select is((select provider_state from public.marketplace_listing_jobs where request_id='59000000-0000-4000-8000-000000000051'),'active','Der Auftrag zeigt nicht länger Vinteds Prüfung');
 select is((pg_temp.entry('59011')).body->>'title','Strickjacke','Übrige Kartenangaben bleiben erhalten');
 select is((select count(*)::integer from public.marketplace_account_actions where kind='listing_state_read' and state='queued'),0,'Nach dem Aktivnachweis folgt keine weitere Prüfung');

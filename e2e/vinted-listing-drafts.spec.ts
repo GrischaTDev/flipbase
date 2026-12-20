@@ -141,6 +141,21 @@ for (const [width, theme] of [[390, 'light']] as const) {
   });
 }
 
+async function expectPublishingCard(page: Page) {
+  await expect(page).toHaveURL(/\/marketplaces\/vinted\/listings$/);
+  const card = page.locator('[data-publishing], [data-listing-row]').first();
+  await expect(card).toHaveAttribute('data-publishing', 'queued');
+  await expect(card).toContainText('Veröffentlichung beauftragt');
+  await expect(card.locator('[data-views]')).toHaveText('0');
+  await expect(card.locator('[data-favorites]')).toHaveText('0');
+  await expect(
+    page.getByText('Die Kontodaten konnten nicht sicher zugeordnet werden.', { exact: false }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByText('Änderungszahlen konnten nicht vollständig geladen werden.'),
+  ).toHaveCount(0);
+}
+
 async function checkListingSurface(page: Page, selector: string) {
   await page.evaluate(axe.source);
   const violations = await page.evaluate(
@@ -272,7 +287,7 @@ async function mockDrafts(
     { id: 2, parentId: 1, title: 'Jacken', path: 'Kleidung > Jacken' },
   ]);
   await page.route('**/rest/v1/rpc/marketplace_*listing*', async (route) => {
-    if (route.request().url().endsWith('/marketplace_read_listing_photo_sources'))
+    if (/\/marketplace_read_listing_(photo_sources|metric_changes)$/.test(route.request().url()))
       return route.fallback();
     const name = new URL(route.request().url()).pathname.split('/').at(-1);
     const body = route.request().postDataJSON() as Record<string, unknown>;
@@ -479,6 +494,32 @@ async function mockPublication(
   accountCount = 1,
 ) {
   const state = await mockDrafts(page, true, accountName, true, accountCount);
+  await page.route('**/rest/v1/rpc/marketplace_read_sync_schedule', (route) =>
+    route.fulfill({
+      json: {
+        workspaceId,
+        connectionId: route.request().postDataJSON()['p_connection_id'],
+        enabled: false,
+        intervalMinutes: 15,
+        nextDueAt: null,
+        lastAttemptAt: null,
+        lastSuccessAt: null,
+        pausedReason: null,
+        retryAfter: null,
+        authorizationVersion: 1,
+      },
+    }),
+  );
+  await page.route(/\/rest\/v1\/rpc\/marketplace_read_(vinted_)?relisting_plans$/, (route) =>
+    route.fulfill({
+      json: {
+        items: [],
+        publishing: state.jobs
+          .filter((job) => !job.scheduledAt && ['queued', 'claimed', 'writing'].includes(job.state))
+          .map((job) => ({ job, draft: state.draft() })),
+      },
+    }),
+  );
   const job = { ...state.jobs[0] };
   state.jobs.splice(0);
   Object.assign(state.draft(), {
@@ -725,10 +766,7 @@ for (const [width, theme] of [
         fullPage: true,
       });
       await editor.getByRole('button', { name: 'Jetzt veröffentlichen', exact: true }).click();
-      await expect(page).toHaveURL(/\/marketplaces\/vinted\/listing-drafts$/);
-      await expect(page.locator('[data-draft-publication]').first()).toContainText(
-        'Veröffentlichung beauftragt',
-      );
+      await expectPublishingCard(page);
       expect(state.enqueues).toHaveLength(1);
       expect(state.enqueues[0]).toMatchObject({
         p_action: 'publish',
@@ -1200,9 +1238,14 @@ test('Sofortauftrag behält bei verlorener Antwort denselben Versuch @marketplac
   expect(state.enqueues[0]['p_scheduled_at']).toBeUndefined();
   expect(state.approvals).toHaveLength(1);
   expect(state.jobs).toHaveLength(1);
-  await expect(page).toHaveURL(/\/marketplaces\/vinted\/listing-drafts$/);
-  const draft = page.getByRole('link', { name: /Meine Jako-Jacke/ });
-  await expect(draft.locator('[data-draft-publication]')).toHaveText('Veröffentlichung beauftragt');
+  await expectPublishingCard(page);
+  await expect(page.locator('[data-publishing]')).toContainText('Sehr gut');
+  await page.reload();
+  await expectPublishingCard(page);
+  Object.assign(state.jobs[0], { state: 'failed', version: 2 });
+  await expect(page.locator('[data-publishing]')).toHaveCount(0, { timeout: 15000 });
+  await page.goto('/marketplaces/vinted/listing-drafts');
+  await expect(page.getByRole('link', { name: /Meine Jako-Jacke/ })).toBeVisible();
 });
 
 test('Inserataufträge erscheinen ausschließlich im zentralen Aktionsmenü @marketplace-preview', async ({
@@ -2082,11 +2125,8 @@ for (const [width, theme] of [[390, 'light']] as const) {
       await expect.poll(() => state.draft().content.packageSizeId).toBe(2);
       expect(state.draft().content.brandId).toBe(53);
       await expect.poll(() => state.enqueues.length).toBe(1);
-      await expect(page).toHaveURL(/\/marketplaces\/vinted\/listing-drafts$/);
-      await expect(page.locator('[data-draft-publication]').first()).toContainText(
-        'Veröffentlichung beauftragt',
-      );
-      await checkListingSurface(page, 'app-vinted-listing-drafts');
+      await expectPublishingCard(page);
+      await checkListingSurface(page, 'app-vinted-listings');
       await page.screenshot({
         path: testInfo.outputPath(`shoes-direct-${width}-${theme}.png`),
         fullPage: true,

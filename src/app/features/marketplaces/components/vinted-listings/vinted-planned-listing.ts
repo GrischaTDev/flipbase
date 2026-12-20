@@ -7,7 +7,7 @@ export function matchesRelistingPlan(job: VintedListingJob, entry: MarketplaceEn
     job.workspaceId === entry.workspaceId &&
     job.connectionId === entry.connectionId &&
     (job.relistEntryId === entry.id ||
-      job.relistExternalId === entry.externalId ||
+      (!!job.relistExternalId && job.relistExternalId === entry.externalId) ||
       (!!job.externalId && job.externalId === entry.externalId))
   );
 }
@@ -43,11 +43,11 @@ export function plannedListingEntry(
     shipmentStatus: null,
     messageType: null,
     priceLabel: null,
-    publicationState: 'active',
+    publicationState: plan.job.relistExternalId ? 'active' : 'processing',
     ...previous,
     ...imported,
     id: plan.job.relistEntryId ?? previous?.id ?? `relisting-${plan.job.id}`,
-    externalId: confirmed ? plan.job.externalId : plan.job.relistExternalId,
+    externalId: confirmed ? plan.job.externalId : (plan.job.relistExternalId ?? null),
     title: imported?.title ?? content.title,
     price: imported
       ? imported.price
@@ -55,9 +55,11 @@ export function plannedListingEntry(
         ? null
         : content.priceCents / 100,
     imageUrl: imported?.imageUrl ?? plan.imageUrl ?? previous?.imageUrl ?? null,
-    metrics: confirmed
-      ? (imported?.metrics ?? { views: null, favorites: null, observedAt: null })
-      : (previous?.metrics ?? { views: null, favorites: null, observedAt: null }),
+    metrics: !plan.job.relistExternalId
+      ? { views: 0, favorites: 0, observedAt: null }
+      : confirmed
+        ? (imported?.metrics ?? { views: null, favorites: null, observedAt: null })
+        : (previous?.metrics ?? { views: null, favorites: null, observedAt: null }),
     publishedAt: confirmed ? (imported?.publishedAt ?? null) : previous?.publishedAt,
     createdAt: confirmed ? (imported?.createdAt ?? null) : previous?.createdAt,
     publicationAge: confirmed ? (imported?.publicationAge ?? null) : previous?.publicationAge,
