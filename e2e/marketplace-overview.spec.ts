@@ -649,3 +649,93 @@ test('Übersicht vergleicht Kennzahlen und trennt offene Postfächer', async ({ 
   expect((await markets.boundingBox())!.y).toBeGreaterThan((await sales.boundingBox())!.y);
   expect(await dashboard.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
 });
+
+test('Dashboard zeigt den gesamten Vergleichszeitraum, verkaufte Plattformen und kompakte Verkaufszeilen', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-10-15T12:00:00Z') });
+  await mockMarketplaceOverview(page);
+  const title = 'Sportschuh ' + 'Modellnummer '.repeat(15);
+  const sale = {
+    id: '25000000-0000-4000-8000-000000000051',
+    workspace_id: workspaceId,
+    platform: 'vinted',
+    sale_date: '2026-10-14',
+    sale_price: 80,
+    platform_fee: 0,
+    shipping_cost: 0,
+    packaging_cost: 0,
+    other_costs: 0,
+    inventory_item_id: '25000000-0000-4000-8000-000000000052',
+    inventory_item: {
+      id: '25000000-0000-4000-8000-000000000052',
+      workspace_id: workspaceId,
+      title,
+      status: 'sold',
+      allocated_purchase_cost: 10,
+      costs: [],
+      media: [
+        {
+          storage_path: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg"/%3E',
+          mime_type: 'image/svg+xml',
+          is_primary: true,
+        },
+      ],
+    },
+  };
+  await page.route('**/rest/v1/sales?**', (r) =>
+    r.fulfill({
+      json: [
+        sale,
+        {
+          ...sale,
+          id: '25000000-0000-4000-8000-000000000053',
+          sale_date: '2026-09-04',
+          sale_price: 42,
+          platform: 'ebay',
+        },
+      ],
+    }),
+  );
+  await page.route('**/rest/v1/shipping_orders?**', (r) =>
+    r.fulfill({
+      json: [
+        {
+          id: 'p',
+          workspace_id: workspaceId,
+          status: 'shipped',
+          sale_id: sale.id,
+          platform: 'vinted',
+        },
+      ],
+    }),
+  );
+  await page.route('**/rest/v1/carrier_configs?**', (r) => r.fulfill({ json: [] }));
+  await page.setViewportSize({ width: 1440, height: 940 });
+  await page.goto('/dashboard');
+  await page.locator('#dashboard-range').click();
+  await page.getByRole('option', { name: 'Dieser Monat' }).click();
+  await expect(page.locator('app-dashboard-trend')).toContainText(
+    /Vorzeitraum 01.–15.09. · 42,00\s*€/,
+  );
+  await page.locator('#dashboard-platform').click();
+  await expect(page.getByRole('option')).toHaveCount(3);
+  await expect(page.getByRole('option', { name: 'eBay' })).toBeVisible();
+  await expect(page.getByRole('option', { name: 'Vinted' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  const row = page.locator('app-dashboard-sales a').first();
+  await expect(row.locator('app-product-thumbnail img')).toBeVisible();
+  await expect(row).toContainText('Versendet');
+  await expect(row.locator('time:visible')).toHaveText('14.10.26');
+  await expect(page.getByText('Umsatz, Ausgaben und Gewinn im Detail')).toHaveCount(0);
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 940 });
+    expect(
+      await row
+        .locator('strong')
+        .first()
+        .evaluate((el) => el.clientWidth < el.scrollWidth),
+    ).toBe(true);
+    expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+});

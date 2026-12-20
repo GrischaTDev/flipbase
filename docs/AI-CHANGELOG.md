@@ -1,5 +1,10 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-20 - Juna - Vorschau der überarbeiteten Übersicht
+
+- Der neue Verlauf zeigt den Vergleichszeitraum mit Gesamtwert und beim Erkunden einzelne Datenpunkte. Der Filter enthält nur Plattformen mit Verkäufen im Konto.
+- Die Verkaufszeilen zeigen Vorschaubild, Kurzansicht des Titels, Datum, Plattform, Versandstatus und Betrag. Die Umsatzanteile nutzen feste Plattformfarben. Das zusätzliche Detaildiagramm entfällt im neuen Design.
+
 ## 2026-12-20 - Juna - Übersicht und Navigation im neuen Design
 
 - Die Übersicht zeigt auswählbare Kennzahlen mit Vergleichsverlauf, aktuelle Aufgaben, datierte Verkäufe und die aktivierten Marktplätze. Schnellaktionen stehen unter „Erstellen“ bereit.

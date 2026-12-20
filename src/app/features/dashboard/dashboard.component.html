@@ -104,6 +104,7 @@
         @if (ready() && trend) {
           <app-dashboard-trend
             [series]="trend"
+            [previous]="report().comparison"
             [metrics]="metrics()"
             [comparison]="comparisonLabel()"
           />
@@ -223,40 +224,7 @@
           </p>
         } @else if (recentSales().length > 0) {
           @if (newDesign()) {
-            <div class="grid flex-1 auto-rows-fr divide-y divide-fb-line">
-              @for (row of recentSales(); track row.saleId) {
-                <app-button
-                  variant="list-row"
-                  [fullWidth]="true"
-                  contentAlign="start"
-                  link="/sales"
-                  [queryParams]="{ saleId: row.saleId }"
-                >
-                  <span class="flex min-w-0 flex-1 items-center gap-3 py-1 text-left">
-                    <span class="min-w-0 flex-1"
-                      ><strong class="block truncate text-sm font-medium" [title]="row.articles">{{
-                        row.articles
-                      }}</strong>
-                      <span class="flex flex-wrap items-center gap-2 text-xs text-fb-text-muted"
-                        >{{ row.date | date: 'dd.MM.yyyy' }}
-                        <app-marketplace-platform-identity
-                          [platform]="row.platform"
-                          [displayName]="salePlatforms.label(row.platform)" /></span
-                    ></span>
-                    <span class="text-right text-sm font-semibold tabular-nums"
-                      >{{ row.revenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-                      <span class="block text-xs font-normal text-fb-text-muted">{{
-                        row.resultAfterDirectCosts === null
-                          ? 'Kosten noch offen'
-                          : 'Gewinn ' +
-                            (row.resultAfterDirectCosts
-                              | currency: 'EUR' : 'symbol' : '1.2-2' : 'de')
-                      }}</span></span
-                    >
-                  </span></app-button
-                >
-              }
-            </div>
+            <app-dashboard-sales class="min-w-0 flex-1" [rows]="recentSales()" />
           } @else {
             <div
               class="table-wrap min-h-0 flex-1 overflow-x-auto overflow-y-auto rounded-xl"
@@ -441,14 +409,6 @@
       </section>
     }
   </div>
-  @if (newDesign() && ready()) {
-    <details class="min-w-0">
-      <summary class="cursor-pointer text-sm font-medium text-fb-text-secondary">
-        Umsatz, Ausgaben und Gewinn im Detail
-      </summary>
-      <app-revenue-chart [points]="report().points" />
-    </details>
-  }
 </div>
 
 @if (listingDialogOpen()) {

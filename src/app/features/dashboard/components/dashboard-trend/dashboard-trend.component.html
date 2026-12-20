@@ -42,7 +42,7 @@
         }
       </div>
       <div
-        class="relative h-40 min-w-0 flex-1 cursor-crosshair touch-pan-y rounded focus-visible:outline-2 focus-visible:outline-fb-text-primary"
+        class="relative h-48 @lg:h-60 min-w-0 flex-1 cursor-crosshair touch-pan-y rounded focus-visible:outline-2 focus-visible:outline-fb-text-primary"
         role="slider"
         tabindex="0"
         [attr.aria-label]="metric().label + ' im Verlauf'"
@@ -51,6 +51,9 @@
         [attr.aria-valuenow]="index() + 1"
         [attr.aria-valuetext]="summary().current + ', Vorzeitraum ' + summary().previous"
         (keydown)="step($event)"
+        (blur)="inspecting.set(false)"
+        (pointerleave)="inspecting.set(false)"
+        (focus)="inspecting.set(true)"
         (pointermove)="move($event)"
         (pointerdown)="move($event)"
       >
@@ -95,7 +98,7 @@
         </svg>
         @for (line of [plot.previous, plot.current]; track line) {
           @for (dot of line.dots; track $index) {
-            @if (dot && (dot.single || $index === index())) {
+            @if (dot && (dot.single || (inspecting() && $index === index()))) {
               <span
                 aria-hidden="true"
                 class="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-fb-surface"
@@ -116,12 +119,14 @@
         </div>
       </div>
     </div>
+    @let legend = inspecting() ? summary() : totals();
     <div class="mt-8 flex flex-wrap justify-center gap-x-5 gap-y-1 tabular-nums">
       <span class="flex items-center gap-2"
-        ><i class="w-4 border-t-2 border-(--fb-nav-0)"></i>{{ summary().current }}</span
+        ><i class="w-4 border-t-2 border-(--fb-nav-0)"></i>{{ legend.current }}</span
       >
       <span class="flex items-center gap-2"
-        ><i class="w-4 border-t-2 border-dashed"></i>Vorzeitraum {{ summary().previous }}</span
+        ><i class="w-4 border-t-2 border-dashed"></i
+        >{{ inspecting() ? 'Vergleich' : 'Vorzeitraum' }} {{ legend.previous }}</span
       >
     </div>
   </div>

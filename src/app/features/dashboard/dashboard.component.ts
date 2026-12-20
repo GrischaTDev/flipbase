@@ -1,3 +1,4 @@
+import { DashboardSalesComponent } from './components/dashboard-sales/dashboard-sales.component';
 import { DashboardTrendComponent } from './components/dashboard-trend/dashboard-trend.component';
 import { DashboardFocusComponent } from './components/dashboard-focus/dashboard-focus.component';
 import { MarketplaceOverviewStore } from '../marketplaces/services/marketplace-overview.store';
@@ -72,6 +73,7 @@ export interface OverviewMetric {
   providers: [MarketplaceOverviewStore],
   imports: [
     DashboardTrendComponent,
+    DashboardSalesComponent,
     DashboardFocusComponent,
     SummaryMetricComponent,
     CurrencyPipe,
@@ -104,7 +106,19 @@ export class DashboardComponent {
   readonly salesService = inject(SalesService);
   readonly salePlatforms = inject(SalePlatformsService);
   readonly range = computed(() => this.preferences.preferences().range);
-  readonly platform = computed(() => this.preferences.preferences().platform);
+  private readonly soldPlatforms = computed(() => {
+    const id = this.workspace.currentWorkspace()?.id;
+    return new Set(
+      this.salesService
+        .sales()
+        .filter((s) => s.workspace_id === id && !s.voided_at)
+        .map((s) => s.platform),
+    );
+  });
+  readonly platform = computed(() => {
+    const selected = this.preferences.preferences().platform;
+    return this.newDesign() && !this.soldPlatforms().has(selected) ? 'all' : selected;
+  });
   readonly saveError = this.preferences.saveError;
   readonly rangeOptions: readonly { value: DashboardRange; label: string }[] = [
     { value: 'today', label: 'Heute' },
@@ -113,7 +127,9 @@ export class DashboardComponent {
     { value: 'year', label: 'Dieses Jahr' },
   ];
   readonly platformSelectOptions = computed(() => {
-    const options = [...this.salePlatforms.options()];
+    const options = this.salePlatforms
+      .options()
+      .filter((option) => !this.newDesign() || this.soldPlatforms().has(option.value));
     const selected = this.platform();
     if (selected !== 'all' && !options.some((option) => option.value === selected))
       options.push({ value: selected, label: this.salePlatforms.label(selected) });

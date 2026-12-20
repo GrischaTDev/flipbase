@@ -1,0 +1,76 @@
+<div class="@container grid grid-cols-1 h-full auto-rows-fr divide-y divide-fb-line">
+  @for (item of items(); track item.row.saleId) {
+    @let row = item.row;
+    <app-button
+      class="min-w-0"
+      [wrapLabel]="true"
+      [fullWidth]="true"
+      variant="list-row"
+      contentAlign="start"
+      link="/sales"
+      [queryParams]="{ saleId: row.saleId }"
+      [icon]="arrow"
+      iconPosition="end"
+    >
+      <span class="flex min-w-0 flex-1 items-center gap-2 py-2 text-left @xl:gap-3">
+        <app-product-thumbnail
+          class="shrink-0"
+          fit="cover"
+          [src]="item.path ? media.getProductThumbnailUrl(item.path) || null : null"
+          (imageFailed)="item.path && media.reportProductThumbnailFailure(item.path)"
+        />
+        <span class="min-w-0 flex-1 overflow-hidden">
+          <strong class="block truncate text-sm font-medium" [title]="row.articles">{{
+            row.articles
+          }}</strong>
+          <span
+            class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fb-text-muted @xl:hidden"
+          >
+            <time [attr.datetime]="row.date">{{ row.date | date: 'dd.MM.yy' }}</time>
+            <app-marketplace-platform-identity
+              [platform]="row.platform"
+              [displayName]="platforms.label(row.platform)"
+              [iconOnly]="true"
+            />
+          </span>
+        </span>
+        <time
+          class="hidden w-16 shrink-0 text-xs text-fb-text-secondary tabular-nums @xl:block"
+          [attr.datetime]="row.date"
+          >{{ row.date | date: 'dd.MM.yy' }}</time
+        >
+        <app-marketplace-platform-identity
+          class="hidden! w-28 shrink-0 text-xs @xl:inline-flex!"
+          [platform]="row.platform"
+          [displayName]="platforms.label(row.platform)"
+        />
+        <span
+          class="flex shrink-0 flex-col-reverse items-end gap-1 @xl:flex-row @xl:items-center @xl:gap-3"
+        >
+          <span class="@xl:w-24"
+            ><app-badge
+              [tone]="
+                item.status === 'shipped'
+                  ? 'info'
+                  : item.status === 'ready_to_pack' || item.status === 'label_printed'
+                    ? 'neutral'
+                    : 'success'
+              "
+              >{{ item.label }}</app-badge
+            ></span
+          >
+          <strong
+            class="text-right text-sm tabular-nums @xl:min-w-19"
+            [title]="
+              row.resultAfterDirectCosts === null
+                ? 'Kosten noch offen'
+                : 'Gewinn ' +
+                  (row.resultAfterDirectCosts | currency: 'EUR' : 'symbol' : '1.2-2' : 'de')
+            "
+            >{{ row.revenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}</strong
+          >
+        </span></span
+      ></app-button
+    >
+  }
+</div>

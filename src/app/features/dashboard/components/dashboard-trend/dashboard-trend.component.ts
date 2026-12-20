@@ -1,3 +1,4 @@
+import type { DashboardComparison } from '../../../../core/models/flipbase.models';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -23,6 +24,13 @@ export class DashboardTrendComponent {
     current: DashboardTrendPoint[];
     previous: DashboardTrendPoint[];
   }>();
+  readonly previous = input.required<DashboardComparison>();
+  readonly inspecting = linkedSignal(() => {
+    this.series();
+    this.key();
+    return false;
+  });
+  readonly hasPrevious = computed(() => this.series().previous.some((point) => point.sales > 0));
   readonly comparison = input.required<string>();
   readonly key = signal<OverviewMetric['key']>('revenue');
   readonly metric = computed(() => this.metrics().find((item) => item.key === this.key())!);
@@ -68,7 +76,7 @@ export class DashboardTrendComponent {
     };
     return {
       current: line(current),
-      previous: line(previous),
+      previous: line(this.hasPrevious() ? previous : []),
       ticks: [3, 2, 1, 0].map((i) => this.format(low + i * step)),
       labels: current
         .map((v, i) => ({ text: v.label, x: x(i) }))
@@ -80,13 +88,30 @@ export class DashboardTrendComponent {
         ),
     };
   });
+  readonly totals = computed(() => {
+    const previous = this.previous();
+    const value = {
+      revenue: previous.revenue,
+      'gross-profit': previous.grossProfit,
+      margin: previous.averageMarginPercent,
+      sales: this.series().previous.reduce((sum, p) => sum + p.sales, 0),
+    }[this.key()];
+    return {
+      current: this.metric().value,
+      previous:
+        previous.label + ' · ' + (this.hasPrevious() ? this.format(value) : 'Keine Verkäufe'),
+    };
+  });
   readonly summary = computed(() => {
     const { current, previous } = this.series(),
       i = this.index(),
       key = this.key();
     const describe = (point?: DashboardTrendPoint) =>
       point ? point.label + ' · ' + this.format(point[key]) : '–';
-    return { current: describe(current[i]), previous: describe(previous[i]) };
+    return {
+      current: describe(current[i]),
+      previous: this.hasPrevious() ? describe(previous[i]) : 'Keine Verkäufe',
+    };
   });
   private format(value: number | null) {
     if (value === null) return '–';
@@ -94,6 +119,7 @@ export class DashboardTrendComponent {
     return this.key() === 'margin' ? number.format(value) + ' %' : money.format(value);
   }
   move(event: PointerEvent) {
+    this.inspecting.set(true);
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
     const max = this.series().current.length - 1;
     this.index.set(
@@ -120,6 +146,7 @@ export class DashboardTrendComponent {
       default:
         return;
     }
+    this.inspecting.set(true);
     event.preventDefault();
   }
 }
