@@ -12,6 +12,81 @@ import { observeLoginPage } from '../../src/vinted-login-observation.ts';
 import type { LoginTraceEvent } from '../../src/vinted-login-trace.ts';
 import type { VintedLoginDiagnosticEvent } from '../../src/vinted-browser-login.ts';
 
+test('Cloud-Eingaben teilen die Gastprüfung nur bis zum nächsten möglichen Kontowechsel', async () => {
+  const chrome = await chromium.launch();
+  try {
+    const context = await chrome.newContext({ serviceWorkers: 'block' });
+    const page = await context.newPage();
+    const origin = 'https://www.vinted.de';
+    const login = origin + '/member/login/email';
+    let status = 401;
+    let checks = 0;
+    await context.route('**/*', (route) => {
+      if (route.request().url() === origin + '/api/v2/users/current') {
+        checks++;
+        return route.fulfill({
+          status,
+          json: status === 200 ? { user: { id: 123, login: 'test' } } : {},
+        });
+      }
+      return route.fulfill({
+        contentType: 'text/html; charset=utf-8',
+        body: '<input autofocus><button>Anmelden</button>',
+      });
+    });
+    const runtime = new BrowserSessionCommands(vintedBrowserActions(chrome));
+    const remote = isolatedBrowserActions({ request: (input) => runtime.request(input) });
+    const allow = remote.canEnterSetupInput!;
+    await page.goto(login);
+    assert.equal(await allow(), true);
+    await remote.type!('Test');
+    assert.equal(await allow(), true);
+    await remote.press!('Tab');
+    assert.equal(await allow(), true);
+    assert.equal(checks, 1);
+    await remote.click!(0.5, 0.5);
+    status = 200;
+    assert.equal(await allow(), false, 'Anmeldung bestätigt, altes Formular bleibt sichtbar');
+    assert.equal(checks, 2);
+    status = 503;
+    assert.equal(await allow(), false);
+    status = 401;
+    assert.equal(await allow(), true);
+    await remote.press!('Enter');
+    status = 200;
+    assert.equal(await allow(), false);
+    status = 401;
+    assert.equal(await allow(), true);
+    await page.reload();
+    status = 200;
+    assert.equal(await allow(), false);
+    status = 401;
+    assert.equal(await allow(), true);
+    await page.evaluate(() => fetch('/changed'));
+    status = 200;
+    assert.equal(await allow(), false);
+    status = 401;
+    assert.equal(await allow(), true);
+    await context.addCookies([
+      { name: 'access_token_web', value: 'fixture', url: origin, httpOnly: true },
+    ]);
+    status = 200;
+    assert.equal(await allow(), false);
+    const previous = checks;
+    await page.goto(origin + '/member/login/2fa');
+    assert.equal(await allow(), true);
+    await page.setContent('<h1>Deine Sitzung wurde blockiert</h1>');
+    assert.equal(await allow(), false);
+    await page.goto('https://other.invalid/member/login/email');
+    assert.equal(await allow(), false);
+    await context.newPage();
+    assert.equal(await allow(), false);
+    assert.equal(checks, previous);
+  } finally {
+    await chrome.close();
+  }
+});
+
 test('sichtbarer Prüfrahmen, SMS und direkte Sperrmeldung liefern nur feste Zustände', async () => {
   const chrome = await chromium.launch();
   try {

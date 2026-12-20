@@ -453,6 +453,7 @@ test('setup identity stages verification without invoking normal account writer'
   let normalConfirmations = 0;
   let staged = 0;
   let inputs = 0;
+  let allowed = false;
   const setupView = {
     workspaceId,
     connectionId,
@@ -475,6 +476,7 @@ test('setup identity stages verification without invoking normal account writer'
         return operation({
           version: () => 'fixture',
           identify: async () => ({ id: '123', username: 'seller' }),
+          canEnterSetupInput: async () => allowed,
           click: async () => {
             inputs++;
           },
@@ -488,7 +490,7 @@ test('setup identity stages verification without invoking normal account writer'
     },
     cloudSetups: setupService({
       authorize: async (scope) => ({ ...scope, cloudSetup: { setupId } }),
-      read: async () => setupView,
+      read: async () => (staged ? { ...setupView, state: 'verified' } : setupView),
       verify: async () => {
         staged++;
       },
@@ -496,6 +498,24 @@ test('setup identity stages verification without invoking normal account writer'
   }).createServer();
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   try {
+    const click = () =>
+      fetch(
+        `http://127.0.0.1:${(server.address() as AddressInfo).port}/marketplace-browser/cloud-setups/${setupId}/input`,
+        {
+          method: 'POST',
+          headers: { authorization: 'Bearer fixture', 'content-type': 'application/json' },
+          body: JSON.stringify({
+            workspaceId,
+            connectionId,
+            input: { kind: 'click', x: 0.5, y: 0.5 },
+          }),
+        },
+      );
+    assert.equal((await click()).status, 403);
+    assert.equal(inputs, 0);
+    allowed = true;
+    assert.equal((await click()).status, 200);
+    assert.equal(inputs, 1);
     const response = await fetch(
       `http://127.0.0.1:${(server.address() as AddressInfo).port}/marketplace-browser/cloud-setups/${setupId}/identify`,
       {
@@ -508,20 +528,8 @@ test('setup identity stages verification without invoking normal account writer'
     assert.equal((await response.json()).externalAccountId, '123');
     assert.equal(staged, 1);
     assert.equal(normalConfirmations, 0);
-    const input = await fetch(
-      `http://127.0.0.1:${(server.address() as AddressInfo).port}/marketplace-browser/cloud-setups/${setupId}/input`,
-      {
-        method: 'POST',
-        headers: { authorization: 'Bearer fixture', 'content-type': 'application/json' },
-        body: JSON.stringify({
-          workspaceId,
-          connectionId,
-          input: { kind: 'click', x: 0.5, y: 0.5 },
-        }),
-      },
-    );
-    assert.equal(input.status, 403);
-    assert.equal(inputs, 0);
+    assert.equal((await click()).status, 403);
+    assert.equal(inputs, 1);
   } finally {
     await new Promise<void>((resolve, reject) =>
       server.close((failure) => (failure ? reject(failure) : resolve())),

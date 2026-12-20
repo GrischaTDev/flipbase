@@ -1,5 +1,17 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-20 - Juna - Doppelte Kontoprüfungen bei manueller Cloud-Anmeldung reduzieren
+
+Während der Cloud-Einrichtung kann der Browser eine bestätigte Gastansicht für weitere Eingaben auf derselben Seite nutzen. Sobald eine Eingabe die Anmeldung abschließen könnte, der Browser kommuniziert oder sich die Seite ändert, verfällt die Freigabe. Die Prüfung der Flipbase-Berechtigung bleibt für jede Eingabe bestehen. Bei sichtbarer Sperre, unklarer Kontoantwort oder bereits bestätigter Einrichtung lehnt Flipbase weitere Eingaben ab. Die endgültige Identitätsprüfung bleibt unverändert.
+
+Mit abgefangenen Anfragen und Chromium geprüft. Text, Tab und Klick auf einer unveränderten Anmeldeseite führten zu einer statt drei Kontoabfragen. Ein weiterer Klick nach erfolgreicher Anmeldung wurde trotz stehen gebliebenem Formular abgewiesen. Keine echte Anmeldung ausgelöst. Die Zahl der Anfragen im Livebetrieb hängt von der Aktivität der Seite ab.
+
+## 2026-12-20 - Juna - Kontoprüfungen bei manueller Cloud-Anmeldung untersucht
+
+Bei einer neuen Cloud-Einrichtung prüft der Worker vor weitergeleiteten Eingaben, ob das Konto schon angemeldet ist. Ein gesendeter Textblock, die Tab-Taste und ein Klick verursachten auf der nachgestellten Anmeldeseite je eine Kontoprüfung bei Vinted. Bildabrufe und die Eingabe in einer normalen Sitzung ohne Einrichtung lösten keine solche Anfrage aus. Eine bestätigte Identität stoppte den nächsten Klick trotz sichtbarem Formular. Bei einer nicht verfügbaren Kontoantwort oder einer sichtbaren Sitzungssperre wurde er noch weitergeleitet.
+
+Mit abgefangenen Anfragen in Chromium und nachgestellter Desktopsteuerung geprüft. 28 bestehende Tests der Cloud-Einrichtung und Anmeldediagnose bestanden. Keine echte Anmeldung oder Änderung am Anmeldeablauf. Ein Zusammenhang zwischen den Kontoprüfungen und der Sperre ist nicht nachgewiesen.
+
 ## 2026-12-20 - Juna - Vinted-Inserate nach der Veröffentlichung direkt nachprüfen
 
 Beim untersuchten Inserat meldete Vinted nach 55 Sekunden zunächst eine laufende Prüfung. Die erste Nachprüfung wartete eine Minute und lieferte über Chrome keinen eindeutigen Status. Erst der direkte Kontoabgleich zeigte das Inserat nach insgesamt 4 Minuten und 16 Sekunden als aktiv. Eine weitere Browserprüfung lief sogar danach noch.
