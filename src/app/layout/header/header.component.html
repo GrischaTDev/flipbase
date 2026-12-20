@@ -426,11 +426,16 @@
         (click)="toggleUserDropdown()"
         [attr.aria-expanded]="isUserDropdownOpen()"
         aria-controls="header-user-menu"
-        class="flex h-9 min-w-0 max-w-full items-center justify-center gap-2 rounded-lg border border-fb-border bg-fb-surface max-sm:w-11 sm:pl-1.5 sm:pr-2.5 pointer-coarse:min-h-11 hover:bg-fb-surface-hover hover:border-fb-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fb-primary/60 transition cursor-pointer shadow-xs"
+        [class]="
+          pageLayout.newDesign()
+            ? 'inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-fb-text-primary'
+            : 'flex h-9 min-w-0 max-w-full items-center justify-center gap-2 rounded-lg border border-fb-border bg-fb-surface max-sm:w-11 sm:pl-1.5 sm:pr-2.5 pointer-coarse:min-h-11 hover:bg-fb-surface-hover hover:border-fb-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fb-primary/60 transition cursor-pointer shadow-xs'
+        "
       >
         <span class="sr-only">Benutzermenü öffnen</span>
         <div
-          class="size-7 overflow-hidden rounded-md bg-fb-brand-strong text-fb-on-accent font-black text-xs flex items-center justify-center shadow-xs shrink-0"
+          [class]="pageLayout.newDesign() ? 'size-9 rounded-full' : 'size-7 rounded-md'"
+          class="overflow-hidden bg-fb-brand-strong text-fb-on-accent font-black text-xs flex items-center justify-center shadow-xs shrink-0"
           aria-hidden="true"
         >
           @if (profileAvatar.avatarUrl(); as avatarUrl) {
@@ -439,19 +444,21 @@
             {{ auth.userName().charAt(0).toUpperCase() }}
           }
         </div>
-        <div class="hidden sm:flex min-w-0 items-center gap-1.5">
-          <span class="text-xs font-semibold text-fb-text-primary truncate">
-            {{
-              workspace.currentRole() && workspace.currentRole() !== 'owner'
-                ? activeName()
-                : auth.userName()
-            }}
-          </span>
-          @if (headerAdminRole()) {
-            <app-badge tone="admin" size="sm">Admin</app-badge>
-          }
-        </div>
-        <span class="hidden sm:inline text-micro text-fb-text-muted">▾</span>
+        @if (!pageLayout.newDesign()) {
+          <div class="hidden sm:flex min-w-0 items-center gap-1.5">
+            <span class="text-xs font-semibold text-fb-text-primary truncate">
+              {{
+                workspace.currentRole() && workspace.currentRole() !== 'owner'
+                  ? activeName()
+                  : auth.userName()
+              }}
+            </span>
+            @if (headerAdminRole()) {
+              <app-badge tone="admin" size="sm">Admin</app-badge>
+            }
+          </div>
+          <span class="hidden sm:inline text-micro text-fb-text-muted">▾</span>
+        }
       </button>
 
       @if (isUserDropdownOpen()) {

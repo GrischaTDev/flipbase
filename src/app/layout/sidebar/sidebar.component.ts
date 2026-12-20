@@ -553,7 +553,9 @@ export class SidebarComponent {
     return isNavigationChildActive(item, this.currentUrl());
   }
   iconFor(item: MenuItem) {
-    return item.path === '/marketplaces/vinted/messages' ? LucideMail : NAVIGATION_ICONS[item.icon];
+    if (item.path === '/marketplaces/vinted/listings') return LucideShirt;
+    if (item.path.endsWith('/messages')) return LucideMail;
+    return NAVIGATION_ICONS[item.icon];
   }
   groupIcon(id: string) {
     return GROUP_ICONS[id] ?? Settings;

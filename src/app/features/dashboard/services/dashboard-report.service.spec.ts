@@ -853,3 +853,31 @@ describe('Offene Kosten', () => {
     });
   });
 });
+
+it('vergleicht nur vergangene Tage, zählt Verkäufe und lässt fehlende Kosten offen', () => {
+  const records = {
+    purchases: [],
+    sales: [
+      sale,
+      saleOn('before', '2026-07-27', 22),
+      { ...saleWithoutCostBasis, sale_date: '2026-08-28' },
+    ],
+    inventoryItems: [],
+    stockLots: [],
+    expenses: [],
+  };
+  const trend = createService().createReportForRecords('month', 'all', records, now, true).trend!;
+  expect(trend.current).toHaveLength(28);
+  expect(trend.current[26]).toMatchObject({
+    revenue: 19.98,
+    sales: 1,
+    'gross-profit': 9,
+    margin: 45.05,
+  });
+  expect(trend.current[27]).toMatchObject({ sales: 1, 'gross-profit': null, margin: null });
+  expect(trend.previous[26]).toMatchObject({ revenue: 22, sales: 1 });
+  expect(
+    createService().createReportForRecords('month', 'vinted', records, now, true).trend!.current[26]
+      .sales,
+  ).toBe(0);
+});

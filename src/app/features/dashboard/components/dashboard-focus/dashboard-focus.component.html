@@ -1,0 +1,83 @@
+<app-card variant="overview" padding="lg" class="h-full min-w-0" contentLayout="fill">
+  <div class="mb-2 flex items-center justify-between gap-2">
+    <h2 class="text-lg font-semibold">Heute im Fokus</h2>
+    @if (tasks().length) {
+      <span class="rounded-full bg-fb-subtle px-2 py-1 text-xs font-medium text-fb-text-secondary"
+        >{{ total() }}{{ draftCount.hasValue() && draftCount.value().more ? '+' : '' }} offen</span
+      >
+    }
+  </div>
+  <div class="grid min-w-0 flex-1 auto-rows-fr divide-y divide-fb-line">
+    @for (row of tasks(); track row.label) {
+      <app-button
+        [fullWidth]="true"
+        [wrapLabel]="true"
+        contentAlign="start"
+        variant="list-row"
+        [icon]="arrow"
+        iconPosition="end"
+        [link]="row.link"
+        [queryParams]="
+          row.link?.startsWith('/marketplaces/vinted/') ? { accountView: 'all-accounts' } : null
+        "
+        (clicked)="!row.link && choice.set(row.label)"
+      >
+        <span class="flex w-full min-w-0 items-center gap-2.5 py-2">
+          <span
+            class="grid size-9 shrink-0 place-items-center rounded-xl bg-current/10"
+            [style.color]="'var(--fb-nav-' + row.color + ')'"
+            ><svg [lucideIcon]="row.icon" class="size-4.5" aria-hidden="true"></svg
+          ></span>
+          <span class="min-w-0 flex-1 text-left"
+            ><strong class="block text-sm font-semibold">{{ row.label }}</strong
+            ><span class="text-xs text-fb-text-muted">{{ row.subtitle }}</span></span
+          >
+          <strong class="tabular-nums">{{ row.count }}{{ row.more ? '+' : '' }}</strong>
+        </span></app-button
+      >
+    } @empty {
+      @if (!incomplete()) {
+        <p role="status" class="self-center text-sm text-fb-text-muted">
+          {{ loading() ? 'Aufgaben werden geladen …' : 'Keine offenen Aufgaben.' }}
+        </p>
+      }
+    }
+  </div>
+  @if (incomplete()) {
+    <p role="status" class="text-xs text-fb-text-muted">
+      Einige Aufgaben konnten nicht geladen werden.
+    </p>
+  }
+</app-card>
+@if (chosen(); as row) {
+  <app-modal-shell [title]="row.label" [hasFooter]="false" size="sm" (closed)="choice.set(null)">
+    @if (packChannel(); as channel) {
+      <h3 class="font-semibold">{{ channel }}</h3>
+      @for (order of filteredPackages(); track order.id) {
+        <p class="border-b border-fb-line py-3 text-sm">
+          {{ order.order_number }} · {{ order.item_title }}
+        </p>
+      }
+      <div class="mt-4 flex justify-end gap-2">
+        <app-button (clicked)="packChannel.set(null)">Zurück</app-button
+        ><app-button variant="primary" link="/fulfillment">Packtisch öffnen</app-button>
+      </div>
+    } @else {
+      @for (target of row.targets; track target.label) {
+        <app-button
+          variant="list-row"
+          [fullWidth]="true"
+          contentAlign="start"
+          [link]="target.link === '/fulfillment' ? null : target.link"
+          [queryParams]="
+            target.link.startsWith('/marketplaces/vinted/') ? { accountView: 'all-accounts' } : null
+          "
+          (clicked)="target.link === '/fulfillment' && packChannel.set(target.label)"
+          [icon]="arrow"
+          iconPosition="end"
+          >{{ target.label }} ({{ target.count }})</app-button
+        >
+      }
+    }
+  </app-modal-shell>
+}

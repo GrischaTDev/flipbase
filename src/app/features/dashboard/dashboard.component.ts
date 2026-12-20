@@ -1,3 +1,7 @@
+import { DashboardTrendComponent } from './components/dashboard-trend/dashboard-trend.component';
+import { DashboardFocusComponent } from './components/dashboard-focus/dashboard-focus.component';
+import { MarketplaceOverviewStore } from '../marketplaces/services/marketplace-overview.store';
+import { MarketplaceSettingsService } from '../../core/services/marketplace-settings.service';
 import { PageLayoutService } from '../../core/services/page-layout.service';
 import { SummaryMetricComponent } from '../../shared/components/summary-metric/summary-metric.component';
 import { CurrencyPipe, DatePipe } from '@angular/common';
@@ -12,6 +16,7 @@ import {
   untracked,
 } from '@angular/core';
 import {
+  LucidePlus,
   LucideArrowRight,
   LucideChartNoAxesCombined,
   LucideCoins,
@@ -51,8 +56,8 @@ import { DashboardPreferencesService } from './services/dashboard-preferences.se
 
 const euro = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
 const percent = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
-interface OverviewMetric {
-  readonly key: string;
+export interface OverviewMetric {
+  readonly key: 'revenue' | 'gross-profit' | 'sales' | 'margin';
   readonly label: string;
   readonly icon: LucideIconInput;
   readonly value: string;
@@ -64,7 +69,10 @@ interface OverviewMetric {
 
 @Component({
   selector: 'app-dashboard',
+  providers: [MarketplaceOverviewStore],
   imports: [
+    DashboardTrendComponent,
+    DashboardFocusComponent,
     SummaryMetricComponent,
     CurrencyPipe,
     DatePipe,
@@ -111,7 +119,17 @@ export class DashboardComponent {
       options.push({ value: selected, label: this.salePlatforms.label(selected) });
     return [{ value: 'all', label: 'Alle Plattformen' }, ...options];
   });
-  readonly report = computed(() => this.reports.createReport(this.range(), this.platform()));
+  readonly report = computed(() =>
+    this.newDesign()
+      ? this.reports.createReport(this.range(), this.platform(), undefined, true)
+      : this.reports.createReport(this.range(), this.platform()),
+  );
+  private readonly markets = inject(MarketplaceSettingsService);
+  protected readonly hasMarkets = computed(
+    () => this.markets.ready() && Object.values(this.markets.settings()).some(Boolean),
+  );
+  protected readonly createOpen = signal(false);
+  protected readonly createIcon = LucidePlus;
   readonly shopActive = computed(() => isWorkspaceShopActive(this.workspace.currentWorkspace()));
   readonly loadError = computed(
     () =>
@@ -151,10 +169,14 @@ export class DashboardComponent {
       share: this.stock().units ? (entry.units / this.stock().units) * 100 : 0,
     })),
   );
-  readonly recentSalesPageSize = computed(() => (this.shopActive() ? 3 : 10));
+  readonly recentSalesPageSize = computed(() =>
+    this.newDesign() ? 4 : this.shopActive() ? 3 : 10,
+  );
   readonly recentSalesPage = signal(1);
   readonly recentSalesPagerVisible = computed(
-    () => !this.shopActive() && this.report().rows.length > this.recentSalesPageSize(),
+    () =>
+      (this.newDesign() || !this.shopActive()) &&
+      this.report().rows.length > this.recentSalesPageSize(),
   );
   readonly recentSales = computed(() =>
     tablePageRows(this.report().rows, this.recentSalesPage(), this.recentSalesPageSize()),
@@ -189,7 +211,7 @@ export class DashboardComponent {
           })
         : null;
     const metric = (
-      key: string,
+      key: OverviewMetric['key'],
       label: string,
       icon: LucideIconInput,
       value: string,
@@ -261,6 +283,11 @@ export class DashboardComponent {
   readonly viewAllIcon = LucideArrowRight;
 
   constructor() {
+    effect(() => {
+      this.newDesign();
+      this.recentSalesPage.set(1);
+      this.createOpen.set(false);
+    });
     effect(() => {
       const id = this.workspace.currentWorkspace()?.id;
       untracked(() => {

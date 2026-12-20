@@ -1,4 +1,7 @@
-<div class="dashboard grid min-w-0 gap-6 text-fb-text-primary">
+<div
+  class="dashboard grid min-w-0 gap-6 text-fb-text-primary"
+  [class]="newDesign() ? '@container/dashboard' : ''"
+>
   <app-beta-discord-banner class="shrink-0" />
   <app-page-header
     class="shrink-0"
@@ -32,8 +35,42 @@
         [value]="platform()"
         (valueChange)="setPlatform($event)"
       />
-    </div>
-  </app-page-header>
+      @if (newDesign()) {
+        <app-button
+          class="col-span-2 sm:w-auto!"
+          [fullWidth]="true"
+          [icon]="createIcon"
+          variant="primary"
+          ariaHaspopup="dialog"
+          (clicked)="createOpen.set(true)"
+          >Erstellen</app-button
+        >
+      }
+    </div></app-page-header
+  >
+  @if (newDesign() && createOpen()) {
+    <app-modal-shell
+      title="Schnellaktionen"
+      size="sm"
+      [hasFooter]="false"
+      (closed)="createOpen.set(false)"
+    >
+      <div class="grid gap-3">
+        @for (action of quickActions; track action.link) {
+          <app-button [fullWidth]="true" [link]="action.link" [icon]="action.icon">{{
+            action.label
+          }}</app-button>
+        }
+        <app-button
+          [fullWidth]="true"
+          [icon]="listingIcon"
+          variant="primary"
+          (clicked)="createOpen.set(false); listingDialogOpen.set(true)"
+          >Inserat erstellen</app-button
+        >
+      </div></app-modal-shell
+    >
+  }
   @if (saveError()) {
     <p data-dashboard-save-error role="status" class="shrink-0 text-sm text-fb-critical">
       {{ saveError() }}
@@ -55,96 +92,122 @@
       ><app-button (clicked)="reload()">Erneut laden</app-button>
     </div>
   }
-  <section aria-label="Kennzahlen" [attr.aria-busy]="!ready() && !loadError()">
-    <app-card variant="overview" padding="none">
-      <div class="kpi-grid grid grid-cols-2 divide-x divide-fb-line lg:grid-cols-4">
-        @for (metric of metrics(); track metric.key) {
-          <app-summary-metric
-            class="metric row-span-3 grid grid-rows-subgrid"
-            [attr.data-kpi]="metric.key"
-            [title]="metric.help"
-            [attr.data-tone]="metric.tone"
-            [label]="metric.label"
-            [value]="metric.value"
-            [icon]="metric.icon"
-            [negative]="metric.tone === 'negative'"
-          >
-            @if (metric.change; as change) {
-              <p
-                data-kpi-change
-                class="mt-2 text-xs text-fb-text-secondary"
-                [title]="change.description"
-              >
-                <span
-                  [class.text-fb-success]="change.tone === 'success'"
-                  [class.text-fb-critical]="change.tone === 'critical'"
-                  >{{ change.text }}</span
-                >
-                {{ comparisonLabel() }}
-              </p>
-            }
-            @if (metric.hint) {
-              <p class="mt-2 text-xs text-fb-text-muted">{{ metric.hint }}</p>
-            }
-            <span class="sr-only">{{ metric.help }}</span>
-          </app-summary-metric>
+  @if (newDesign()) {
+    <div class="grid min-w-0 items-stretch gap-4 @4xl/dashboard:grid-cols-3">
+      <app-card
+        variant="overview"
+        padding="none"
+        class="min-w-0 @4xl/dashboard:col-span-2"
+        contentLayout="fill"
+      >
+        @let trend = report().trend;
+        @if (ready() && trend) {
+          <app-dashboard-trend
+            [series]="trend"
+            [metrics]="metrics()"
+            [comparison]="comparisonLabel()"
+          />
+        } @else {
+          <p role="status" class="p-6 text-sm text-fb-text-muted">
+            {{ loadError() ? 'Diagrammdaten nicht verfügbar.' : 'Übersicht wird geladen …' }}
+          </p>
         }
-      </div>
-    </app-card>
-  </section>
-  <section aria-labelledby="quick-actions-heading" class="grid gap-2.5">
-    <h2 id="quick-actions-heading" class="text-body font-medium text-fb-text-secondary">
-      Schnellaktionen
-    </h2>
-    <div
-      class="quick-grid grid sm:grid-cols-3 sm:gap-3"
-      [class]="newDesign() ? 'grid-cols-2 gap-2' : 'grid-cols-1 gap-3'"
-    >
-      @for (action of quickActions; track action.link) {
+      </app-card>
+      <app-dashboard-focus class="min-w-0" />
+    </div>
+  } @else {
+    <section aria-label="Kennzahlen" [attr.aria-busy]="!ready() && !loadError()">
+      <app-card variant="overview" padding="none">
+        <div class="kpi-grid grid grid-cols-2 divide-x divide-fb-line lg:grid-cols-4">
+          @for (metric of metrics(); track metric.key) {
+            <app-summary-metric
+              class="metric row-span-3 grid grid-rows-subgrid"
+              [attr.data-kpi]="metric.key"
+              [title]="metric.help"
+              [attr.data-tone]="metric.tone"
+              [label]="metric.label"
+              [value]="metric.value"
+              [icon]="metric.icon"
+              [negative]="metric.tone === 'negative'"
+            >
+              @if (metric.change; as change) {
+                <p
+                  data-kpi-change
+                  class="mt-2 text-xs text-fb-text-secondary"
+                  [title]="change.description"
+                >
+                  <span
+                    [class.text-fb-success]="change.tone === 'success'"
+                    [class.text-fb-critical]="change.tone === 'critical'"
+                    >{{ change.text }}</span
+                  >
+                  {{ comparisonLabel() }}
+                </p>
+              }
+              @if (metric.hint) {
+                <p class="mt-2 text-xs text-fb-text-muted">{{ metric.hint }}</p>
+              }
+              <span class="sr-only">{{ metric.help }}</span>
+            </app-summary-metric>
+          }
+        </div>
+      </app-card>
+    </section>
+    <section aria-labelledby="quick-actions-heading" class="grid gap-2.5">
+      <h2 id="quick-actions-heading" class="text-body font-medium text-fb-text-secondary">
+        Schnellaktionen
+      </h2>
+      <div class="quick-grid grid grid-cols-1 gap-3 sm:grid-cols-3">
+        @for (action of quickActions; track action.link) {
+          <app-button size="touch" [fullWidth]="true" [link]="action.link" [icon]="action.icon">{{
+            action.label
+          }}</app-button>
+        }
         <app-button
+          variant="primary"
           size="touch"
           [fullWidth]="true"
-          [wrapLabel]="newDesign()"
-          [link]="action.link"
-          [icon]="action.icon"
-          >{{ action.label }}</app-button
+          [icon]="listingIcon"
+          (clicked)="listingDialogOpen.set(true)"
+          >Inserat erstellen</app-button
         >
+      </div>
+    </section>
+    <app-card
+      variant="overview"
+      padding="lg"
+      contentLayout="fill"
+      class="development h-full min-h-0 min-w-0 flex-1"
+    >
+      @if (ready()) {
+        <app-revenue-chart [points]="report().points" />
+      } @else {
+        <h2 class="text-base font-semibold">Umsatz, Ausgaben und Gewinn</h2>
+        <p role="status" class="py-12 text-center text-sm text-fb-text-muted">
+          {{ loadError() ? 'Diagrammdaten nicht verfügbar.' : 'Übersicht wird geladen …' }}
+        </p>
       }
-      <app-button
-        [class]="newDesign() ? 'col-span-2 sm:col-span-1' : ''"
-        variant="primary"
-        size="touch"
-        [fullWidth]="true"
-        [icon]="listingIcon"
-        (clicked)="listingDialogOpen.set(true)"
-        >Inserat erstellen</app-button
-      >
-    </div>
-  </section>
-  @if (newDesign()) {
-    <app-dashboard-marketplaces />
+    </app-card>
   }
-
-  <app-card
-    variant="overview"
-    padding="lg"
-    contentLayout="fill"
-    class="development h-full min-h-0 min-w-0 flex-1"
-  >
-    @if (ready()) {
-      <app-revenue-chart [points]="report().points" />
-    } @else {
-      <h2 class="text-base font-semibold">Umsatz, Ausgaben und Gewinn</h2>
-      <p role="status" class="py-12 text-center text-sm text-fb-text-muted">
-        {{ loadError() ? 'Diagrammdaten nicht verfügbar.' : 'Übersicht wird geladen …' }}
-      </p>
-    }
-  </app-card>
   <div
-    class="bottom-grid grid min-w-0 gap-5"
-    [class]="shopActive() ? 'xl:grid-cols-[1.1fr_1fr]' : ''"
+    class="bottom-grid grid min-w-0"
+    [class.gap-4]="newDesign()"
+    [class.gap-5]="!newDesign()"
+    [class]="
+      newDesign()
+        ? hasMarkets()
+          ? '@4xl/dashboard:grid-cols-3'
+          : ''
+        : shopActive()
+          ? 'xl:grid-cols-[1.1fr_1fr]'
+          : ''
+    "
   >
-    <section class="recent min-w-0" aria-labelledby="sales-table-heading">
+    <section
+      class="recent min-w-0"
+      [class]="newDesign() && hasMarkets() ? '@4xl/dashboard:col-span-2' : ''"
+      aria-labelledby="sales-table-heading"
+    >
       <app-card variant="overview" padding="lg" contentLayout="fill" class="h-full min-h-0 flex-1">
         <div
           class="overview-header mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2"
@@ -159,94 +222,131 @@
             {{ loadError() ? 'Verkäufe nicht verfügbar.' : 'Verkäufe werden geladen …' }}
           </p>
         } @else if (recentSales().length > 0) {
-          <div
-            class="table-wrap min-h-0 flex-1 overflow-x-auto overflow-y-auto rounded-xl"
-            role="region"
-            aria-label="Letzte Verkäufe – Tabelle"
-            tabindex="0"
-          >
-            <table
-              data-shared-ui-exception="static-table"
-              class="sales-table h-full w-full min-w-[440px] table-fixed border-separate border-spacing-0 text-body"
+          @if (newDesign()) {
+            <div class="grid flex-1 auto-rows-fr divide-y divide-fb-line">
+              @for (row of recentSales(); track row.saleId) {
+                <app-button
+                  variant="list-row"
+                  [fullWidth]="true"
+                  contentAlign="start"
+                  link="/sales"
+                  [queryParams]="{ saleId: row.saleId }"
+                >
+                  <span class="flex min-w-0 flex-1 items-center gap-3 py-1 text-left">
+                    <span class="min-w-0 flex-1"
+                      ><strong class="block truncate text-sm font-medium" [title]="row.articles">{{
+                        row.articles
+                      }}</strong>
+                      <span class="flex flex-wrap items-center gap-2 text-xs text-fb-text-muted"
+                        >{{ row.date | date: 'dd.MM.yyyy' }}
+                        <app-marketplace-platform-identity
+                          [platform]="row.platform"
+                          [displayName]="salePlatforms.label(row.platform)" /></span
+                    ></span>
+                    <span class="text-right text-sm font-semibold tabular-nums"
+                      >{{ row.revenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
+                      <span class="block text-xs font-normal text-fb-text-muted">{{
+                        row.resultAfterDirectCosts === null
+                          ? 'Kosten noch offen'
+                          : 'Gewinn ' +
+                            (row.resultAfterDirectCosts
+                              | currency: 'EUR' : 'symbol' : '1.2-2' : 'de')
+                      }}</span></span
+                    >
+                  </span></app-button
+                >
+              }
+            </div>
+          } @else {
+            <div
+              class="table-wrap min-h-0 flex-1 overflow-x-auto overflow-y-auto rounded-xl"
+              role="region"
+              aria-label="Letzte Verkäufe – Tabelle"
+              tabindex="0"
             >
-              <caption class="sr-only">
-                Die letzten Verkäufe im gewählten Zeitraum und auf der gewählten Plattform.
-              </caption>
-              <thead class="sticky top-0 z-10">
-                <tr class="bg-fb-subtle text-left text-fb-text-secondary">
-                  <th scope="col" class="w-[20%] rounded-l-lg px-2 py-2 font-medium sm:px-3">
-                    Datum
-                  </th>
-                  <th scope="col" class="px-2 py-2 font-medium sm:px-3">Artikel</th>
-                  <th scope="col" class="w-20 px-2 py-2 font-medium sm:px-3">Plattform</th>
-                  <th
-                    scope="col"
-                    class="w-[20%] rounded-r-lg px-2 py-2 text-right font-medium sm:px-3"
-                  >
-                    Gewinn
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of recentSales(); track row.saleId) {
-                  <tr class="group">
-                    <td
-                      class="border-b border-fb-line/60 px-2 py-2.5 align-middle text-xs whitespace-nowrap text-fb-text-secondary tabular-nums group-last:border-0 sm:px-3"
+              <table
+                data-shared-ui-exception="static-table"
+                class="sales-table h-full w-full min-w-[440px] table-fixed border-separate border-spacing-0 text-body"
+              >
+                <caption class="sr-only">
+                  Die letzten Verkäufe im gewählten Zeitraum und auf der gewählten Plattform.
+                </caption>
+                <thead class="sticky top-0 z-10">
+                  <tr class="bg-fb-subtle text-left text-fb-text-secondary">
+                    <th scope="col" class="w-[20%] rounded-l-lg px-2 py-2 font-medium sm:px-3">
+                      Datum
+                    </th>
+                    <th scope="col" class="px-2 py-2 font-medium sm:px-3">Artikel</th>
+                    <th scope="col" class="w-20 px-2 py-2 font-medium sm:px-3">Plattform</th>
+                    <th
+                      scope="col"
+                      class="w-[20%] rounded-r-lg px-2 py-2 text-right font-medium sm:px-3"
                     >
-                      {{ row.date | date: 'dd.MM.yyyy' }}
-                    </td>
-                    <td
-                      class="border-b border-fb-line/60 px-2 py-2.5 align-middle group-last:border-0 sm:px-3"
-                    >
-                      <app-button
-                        variant="plain"
-                        link="/sales"
-                        [queryParams]="{ saleId: row.saleId }"
-                        [title]="row.articles"
-                        [fullWidth]="true"
-                        contentAlign="start"
-                        ><span class="article-title block truncate text-left">{{
-                          row.articles
-                        }}</span></app-button
-                      >
-                    </td>
-                    <td
-                      class="border-b border-fb-line/60 px-2 py-2.5 align-middle group-last:border-0 sm:px-3"
-                    >
-                      <app-marketplace-platform-identity
-                        class="max-w-full [&>span]:max-w-full"
-                        [platform]="row.platform"
-                        [displayName]="salePlatforms.label(row.platform)"
-                        [iconOnly]="true"
-                      />
-                    </td>
-                    <td
-                      class="amount-cell border-b border-fb-line/60 px-2 py-2.5 text-right align-middle font-medium whitespace-nowrap tabular-nums group-last:border-0 sm:px-3"
-                      [class.positive]="
-                        row.resultAfterDirectCosts !== null && row.resultAfterDirectCosts > 0
-                      "
-                      [class.negative]="
-                        row.resultAfterDirectCosts !== null && row.resultAfterDirectCosts < 0
-                      "
-                      [class.text-fb-critical]="
-                        row.resultAfterDirectCosts !== null && row.resultAfterDirectCosts < 0
-                      "
-                    >
-                      @if (row.resultAfterDirectCosts === null) {
-                        <span class="text-xs whitespace-normal text-fb-text-muted"
-                          >Kosten noch offen</span
-                        >
-                      } @else {
-                        {{
-                          row.resultAfterDirectCosts | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
-                        }}
-                      }
-                    </td>
+                      Gewinn
+                    </th>
                   </tr>
-                }
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  @for (row of recentSales(); track row.saleId) {
+                    <tr class="group">
+                      <td
+                        class="border-b border-fb-line/60 px-2 py-2.5 align-middle text-xs whitespace-nowrap text-fb-text-secondary tabular-nums group-last:border-0 sm:px-3"
+                      >
+                        {{ row.date | date: 'dd.MM.yyyy' }}
+                      </td>
+                      <td
+                        class="border-b border-fb-line/60 px-2 py-2.5 align-middle group-last:border-0 sm:px-3"
+                      >
+                        <app-button
+                          variant="plain"
+                          link="/sales"
+                          [queryParams]="{ saleId: row.saleId }"
+                          [title]="row.articles"
+                          [fullWidth]="true"
+                          contentAlign="start"
+                          ><span class="article-title block truncate text-left">{{
+                            row.articles
+                          }}</span></app-button
+                        >
+                      </td>
+                      <td
+                        class="border-b border-fb-line/60 px-2 py-2.5 align-middle group-last:border-0 sm:px-3"
+                      >
+                        <app-marketplace-platform-identity
+                          class="max-w-full [&>span]:max-w-full"
+                          [platform]="row.platform"
+                          [displayName]="salePlatforms.label(row.platform)"
+                          [iconOnly]="true"
+                        />
+                      </td>
+                      <td
+                        class="amount-cell border-b border-fb-line/60 px-2 py-2.5 text-right align-middle font-medium whitespace-nowrap tabular-nums group-last:border-0 sm:px-3"
+                        [class.positive]="
+                          row.resultAfterDirectCosts !== null && row.resultAfterDirectCosts > 0
+                        "
+                        [class.negative]="
+                          row.resultAfterDirectCosts !== null && row.resultAfterDirectCosts < 0
+                        "
+                        [class.text-fb-critical]="
+                          row.resultAfterDirectCosts !== null && row.resultAfterDirectCosts < 0
+                        "
+                      >
+                        @if (row.resultAfterDirectCosts === null) {
+                          <span class="text-xs whitespace-normal text-fb-text-muted"
+                            >Kosten noch offen</span
+                          >
+                        } @else {
+                          {{
+                            row.resultAfterDirectCosts | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
+                          }}
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
           @if (recentSalesPagerVisible()) {
             <app-table-pager
               ariaLabel="Seiten der letzten Verkäufe"
@@ -273,8 +373,17 @@
         }
       </app-card>
     </section>
+    @if (newDesign() && hasMarkets()) {
+      <app-card variant="overview" padding="lg" class="min-w-0" contentLayout="fill"
+        ><app-dashboard-marketplaces [rows]="ready() ? report().rows : []"
+      /></app-card>
+    }
     @if (shopActive()) {
-      <section aria-labelledby="inventory-overview-heading" class="min-w-0">
+      <section
+        [class.col-span-full]="newDesign()"
+        aria-labelledby="inventory-overview-heading"
+        class="min-w-0"
+      >
         <app-card variant="overview" padding="lg" contentLayout="fill" class="h-full">
           <div class="overview-header flex items-center justify-between gap-2">
             <h2 id="inventory-overview-heading" class="text-lg font-semibold">Bestand im Blick</h2>
@@ -332,6 +441,14 @@
       </section>
     }
   </div>
+  @if (newDesign() && ready()) {
+    <details class="min-w-0">
+      <summary class="cursor-pointer text-sm font-medium text-fb-text-secondary">
+        Umsatz, Ausgaben und Gewinn im Detail
+      </summary>
+      <app-revenue-chart [points]="report().points" />
+    </details>
+  }
 </div>
 
 @if (listingDialogOpen()) {

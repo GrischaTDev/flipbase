@@ -8,12 +8,14 @@ import {
   effect,
   inject,
   Injector,
+  input,
   linkedSignal,
   signal,
   untracked,
   viewChild,
 } from '@angular/core';
 import { LucideArrowRight, LucideChevronRight, LucideSettings } from '@lucide/angular';
+import type { DashboardSaleRow } from '../../../../core/models/flipbase.models';
 import { AuthService } from '../../../../core/services/auth.service';
 import {
   MarketplaceSettingsService,
@@ -57,7 +59,7 @@ const connections: Record<MarketplaceId, string> = {
     ModalShellComponent,
     SegmentedTabsComponent,
   ],
-  providers: [MarketplaceOverviewStore],
+
   templateUrl: './dashboard-marketplaces.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'min-w-0', '[class.hidden]': '!enabled().length' },
@@ -82,6 +84,7 @@ export class DashboardMarketplacesComponent {
       ? platforms.filter((platform) => this.settings.isMarketplaceEnabled(platform))
       : [],
   );
+  readonly rows = input<readonly DashboardSaleRow[]>([]);
   protected readonly cards = computed(() => {
     const loaded = this.store.platforms();
     return this.enabled().map((platform) => {
@@ -91,7 +94,13 @@ export class DashboardMarketplacesComponent {
         loading: true,
         error: null,
       };
-      return { ...group, ...this.summarize(group) };
+      const revenue =
+        this.rows().reduce(
+          (sum, row) =>
+            row.platform.toLowerCase() === platform ? sum + Math.round(row.revenue * 100) : sum,
+          0,
+        ) / 100;
+      return { ...group, ...this.summarize(group), revenue };
     });
   });
   protected readonly choice = linkedSignal<MarketplaceId | null>(() => {

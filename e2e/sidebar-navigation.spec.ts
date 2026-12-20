@@ -84,6 +84,7 @@ test('hält die Sidebar kompakt und hebt den aktiven Bereich neutral hervor @pr-
   await expect(activeLink).toHaveText(/Verkäufe/);
   await expect(activeLink).toHaveCSS('background-color', 'rgb(236, 239, 243)');
   await expect(activeLink).toHaveCSS('color', 'rgb(25, 28, 37)');
+  await expect(activeLink.locator(':scope > svg').first()).toHaveCSS('color', 'rgb(25, 28, 37)');
   await expect(groupIcon).toHaveCSS('color', 'rgb(52, 101, 218)');
 
   const demoBadge = sidebar.locator('span', { hasText: 'Demo' });
@@ -164,6 +165,7 @@ test('verwendet im dunklen Design eine neutrale aktive Auswahlfläche', async ({
   const groupIcon = page.locator('#sidebar-group-merchandise .glyph');
   await expect(activeLink).toHaveCSS('background-color', 'rgb(56, 62, 74)');
   await expect(activeLink).toHaveCSS('color', 'rgb(246, 247, 251)');
+  await expect(activeLink.locator(':scope > svg').first()).toHaveCSS('color', 'rgb(252, 198, 1)');
   await expect(groupIcon).toHaveCSS('color', 'rgb(137, 172, 255)');
 
   const demoBadge = page.locator('app-sidebar span', { hasText: 'Demo' });
@@ -187,6 +189,9 @@ test.describe('Mobile Navigation mit Touch', () => {
     const header = page.locator('app-header header');
     await expect(header.getByRole('button', { name: /Laufende Aktionen/ })).toBeVisible();
     await expect(header.getByRole('link', { name: 'Support-Center öffnen' })).toBeVisible();
+    await expect(
+      header.getByRole('button', { name: /Benutzermenü öffnen/ }).locator('div.rounded-full'),
+    ).toBeVisible();
     for (const target of ['Altes Design', 'Neues Design']) {
       const button = header.getByRole('button', { name: target });
       for (const width of [390, 384, 320]) {

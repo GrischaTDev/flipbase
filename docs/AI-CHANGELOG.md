@@ -1,5 +1,10 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-20 - Juna - Übersicht und Navigation im neuen Design
+
+- Die Übersicht zeigt auswählbare Kennzahlen mit Vergleichsverlauf, aktuelle Aufgaben, datierte Verkäufe und die aktivierten Marktplätze. Schnellaktionen stehen unter „Erstellen“ bereit.
+- Die Untermenüs verwenden Symbole statt Seitenlinien. Im Kopfbereich öffnet das runde Profilbild das bestehende Benutzermenü. Die klassische Ansicht bleibt erhalten.
+
 ## 2026-12-20 - Juna - Fehlende Absenderadresse beim Versandschein erklären
 
 Vinted forderte beim betroffenen Konto zur erstmaligen Angabe einer Adresse auf. Flipbase meldete dafür bisher dieselbe Ursache wie bei einer mehrdeutigen Auswahl. Der Worker erkennt jetzt eine leere Adressliste gesondert und bricht vor der Bestellung ab. Im Chat und unter Verkäufe nennt die Warnung das betroffene Konto und den Weg zur Adresse. Der Hinweis bleibt im Aktionsverlauf lesbar. Keine zusätzliche Abfrage, keine Kontodaten geändert und keinen Versandschein angefordert.
