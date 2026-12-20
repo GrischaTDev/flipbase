@@ -1,5 +1,91 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-20 - Juna - Zwischen bisherigem und neuem Design wechseln
+
+Flipbase öffnet die bisherige Ansicht, bis jemand im Kopfbereich „Neues Design“ wählt. Die Auswahl gilt für diesen Browser und bleibt unabhängig vom hellen oder dunklen Modus erhalten. Bei gesperrtem Browserspeicher funktioniert der Wechsel für den laufenden Aufruf. Navigation, Dashboard, Einstellungen und Community wechseln innerhalb derselben Seite. Die Shop-Verwaltung nutzt in beiden Ansichten die bestehende Adresse unter den Einstellungen.
+
+Im lokalen Browser blieben beim Wechsel die laufende Seite, die URL und eine ungespeicherte Eingabe im Unternehmensformular erhalten. Die FAQ-Migration wurde nach den Änderungen am Hauptzweig in einer frisch aufgebauten Vergleichsdatenbank geprüft. Acht Rechte- und Eingabeprüfungen bestanden.
+
+Der lokale Vorabcheck einschließlich Anwendungsbau war erfolgreich. 74 Browserfälle und sechs weitere mit lokalen Testkonten bestanden. Drei plattformspezifische Prozessprüfungen wurden unter Windows übersprungen. Das Startpaket überschreitet die Warngrenze von 900 kB um 27,05 kB. Die CI steht aus.
+
+## 2026-12-20 - Juna - Postfach-Zähler und Anpassung der Seitenleiste
+
+Die Gruppensymbole nutzen die bunten Farben. Der Vinted-Postfach-Zähler verwendet Flipbase-Gelb und ist bei einer einzelnen Ziffer rund. Die schmale und die breite Seitenleiste merken sich getrennt, ob das Untermenü eingeblendet ist. Beim Aufklappen zeigt der Pfeil nach unten. Die Menüsuche zeigt „Strg + K“ beziehungsweise „⌘ + K“ auf Apple-Geräten.
+
+72 gezielte Tests und 31 Browserfälle bestanden. Dazu kommen Prüfungen mit der lokalen Vorschau in beiden Designs, mit Rundmaß des Postfach-Zählers und dem Wechsel zwischen Handy-, Tablet- und Desktop-Breite. Die Stichprobe mit axe meldete keine Verstöße. Typprüfung, Lint, Format, Shared-UI-Prüfung und optimierter Build bestanden. Die vollständige CI steht aus.
+
+## 2026-12-20 - Juna - Farbvergleich und mobile Navigation
+
+In der lokalen Vorschau schalten „Bunt“ und „Gelb“ die Gruppensymbole im Seitenmenü um. Die Auswahl wird im Browser gespeichert. Der Burger oben links öffnet das bildschirmfüllende Menü mit den Bereichen links und dem jeweiligen Untermenü rechts. Die untere Leiste enthält ausschließlich Schnellziele. Die Suche und die Navigation nutzen die gemeinsame Fokussteuerung für Dialoge. In der unteren Leiste stehen im Vinted-Bereich Übersicht, Postfach, Kleiderschrank und Verkäufe. Im Finanzbereich sind Ausgaben, Steuern & DATEV sowie Auswertungen direkt erreichbar. Die App-Installation ist auch aus dem Einstellungsmenü erreichbar.
+
+90 gezielte Tests und 72 Browserfälle bestanden. Den Farbwechsel in beiden Designs, das Vollbildmenü mit Tastatur und Touch sowie die untere Leiste bei 320 und 390 Pixeln zusätzlich im Browser geprüft. Die Stichproben mit axe meldeten keine Verstöße. Typprüfung, Lint, Format, Shared-UI-Prüfung und optimierter Build bestanden. Die vollständige CI steht aus.
+
+## 2026-12-20 - Juna - Eigener Online-Shop-Bereich und gruppierte Einstellungen
+
+Das Shop-Symbol öffnet den eigenen Bereich mit Übersicht, Shop & Zahlungen und Demo. Der Einstieg für einen pausierten Shop liegt unter Einstellungen. Bestand erscheint bei aktivem Shop in der Warenwirtschaft. Gestaltung und eigene Domain sind als geplant gekennzeichnet. Die Einstellungen nutzen die aufklappbaren Gruppen der Administration mit Unternehmen bei Konto und Rechtliches am Ende. Geteilte Eingabefelder, Auswahllisten, Dialoge und deaktivierte Primäraktionen verwenden kühle Farben. Beim Wechsel auf Tablet-Breite bleibt das Untermenü zunächst eingeklappt.
+
+156 gezielte Tests und 40 Browserfälle bestanden. Dazu zählen das Aktivieren und Pausieren des Shops auf Desktop und Smartphone mit lokaler Datenbank, die Einstellungen, der Shop-Einstieg und die Community- und Support-Oberflächen. Die Stichproben mit axe meldeten keine Verstöße. Typprüfung, Lint, Format, Shared-UI-Prüfung und optimierter Build bestanden. Das Startpaket liegt mit 923,31 kB über der Warnschwelle von 900 kB. Die Änderungen laufen lokal.
+
+## 2026-12-20 - Juna - Shop-Verwaltung und Marktplätze im Dashboard
+
+Bei aktivem Shop führt „Online-Shop“ unter Warenwirtschaft zu den Bestellungen sowie zu Sortiment, Zahlungseinstellungen und Shop-Demo. Die Schaltfläche in der äußeren Leiste öffnet die Demo. Das Dashboard zeigt die sichtbaren Marktplätze unter den Schnellaktionen als Karten oder bei einer Plattform als kompakte Zeile. Sind alle ausgeblendet, entfällt der Abschnitt. Das Seitenpanel nutzt die bestehenden Konto- und Inseratabfragen. Nicht verfügbare Inseratzahlen werden als solche angezeigt. Die Detailübersicht öffnet auf der ausgewählten Plattform.
+
+143 gezielte Tests und 13 Browserfälle zur Navigation, zum Dashboard und zu den Kontextmenüs bestanden. Touch, Tastatur, Hell- und Dunkelmodus sowie die lokale Vorschau mit drei, einem und keinem sichtbaren Marktplatz geprüft. Drei weitere Dashboard-Browserfälle bestanden mit der zur Vorschau passenden Herkunft und einem Nur-Vinted-Testkonto. Die ursprüngliche Einrichtung nutzt Port 4200 und der lokale Kleinanzeigen-Dienst lehnt die Abfrage ohne Freigabe mit 403 ab. Typprüfung, Lint, Format, Shared-UI-Prüfung und optimierter Build bestanden. Der Build meldet 922,28 kB bei einem Startbudget von 900 kB.
+
+## 2026-12-20 - Juna - Mockup für Marktplätze im Dashboard
+
+Ein eigenständiger HTML-Entwurf zeigt die Marktplätze direkt unter den Schnellaktionen. Die Plattformkarten zeigen den Verbindungsstatus, Konten und aktive Inserate. Ein Seitenpanel zeigt Konten und Inserate für die gewählte Plattform. Die HTML-Datei liegt neben der Anwendung und nutzt Beispieldaten.
+
+In Chromium auf Desktop und Smartphone mit Hell- und Dunkelmodus, Tastatur und Touch geprüft. Der Browsercheck deckt die Kontofilter, Dialoge, Links und das direkte Öffnen der HTML-Datei ab. Die automatisierten Barrierefreiheitsprüfungen im Dashboard und in den getesteten Dialogansichten fanden keine Verstöße.
+
+## 2026-12-20 - Juna - Marktplatzübersicht im Flipbase-Menü
+
+„Marktplätze“ steht als direkter Link unter „Übersicht“ im Flipbase-Menü. Der zusätzliche Bereich mit der doppelten Liste der Kontoverbindungen entfällt. Aktivierte Plattformen bleiben in der äußeren Leiste einzeln erreichbar. Beim Online-Shop steht „Demo“ mittig unter dem Namen. Für berechtigte Konten steht „Admin“ hinter „Einstellungen“, auch in der Tastaturreihenfolge.
+
+56 gezielte Tests und fünf Browserfälle bestanden nach Wiederherstellung der zugänglichen Linknamen für Vinted. Die lokale Vorschau wurde außerdem mit Desktop, Tablet, Smartphone und axe in hellen und dunklen Ansichten geprüft. Typprüfung, Lint, Format, Shared-UI-Prüfung und optimierter Build bestanden. Das Startpaket liegt mit 921,80 kB über der Warnschwelle von 900 kB. Keine vollständige CI und keine Veröffentlichung.
+
+## 2026-12-20 - Juna - Support-FAQ verwalten und durchsuchen
+
+Unter Administration → Support-FAQ können Plattform-Admins Fragen und Antworten anlegen, bearbeiten, Kategorien zuweisen und die Position innerhalb einer Kategorie festlegen. Die Hilfeseite und die Verwaltung nutzen dieselbe Liste mit Kategoriefilter und Wortsuche. Die Migration übernimmt die vier bisherigen Fragen. Die lokale Vorschau enthält außerdem ein beim Test angelegtes Beispiel zum Farbschema. Die Datenbank erlaubt angemeldeten Nutzern das Lesen und nur Plattform-Admins das Anlegen und Bearbeiten.
+
+Lokal mit 51 Komponententests, fünf Browserfällen, acht Datenbankprüfungen und dem Abgleich der Migrationen geprüft. Zusätzlich die Speicherung mit lokaler Datenbank, die Suche nach einem Kategorienwechsel und den Fehlerfall auf dem Smartphone einschließlich axe kontrolliert. Der Test für die PostgreSQL-Startprüfung scheiterte beim Aufräumen unter Windows und bestand in einem isolierten Linux-Container. Schema-Registrierung, Typprüfung, Lint, Format und Shared-UI-Prüfung bestanden. Der optimierte Build war erfolgreich, das Startpaket liegt mit 921,83 kB über der Warnschwelle von 900 kB. Keine vollständige CI und keine Veröffentlichung.
+
+## 2026-12-20 - Juna - Getrennte Einstiege für Community und Support
+
+In der lokalen Navigationsvorschau hat der Support einen eigenen Menüpunkt. Die Hilfeseite zeigt vier aufklappbare Fragen, offene und gelöste Tickets sowie den Einstieg ins private Ticketformular. Die Fragen sind auch bei einem Ausfall der Ticketliste verfügbar. Die bisherige Adresse bleibt für verlinkte Unterhaltungen erhalten. Im Desktopmenü stehen die Tickets unter Hilfe & Kontakt und die Direktnachrichten unter Live-Chat. Bugs & Ideen verwendet die gemeinsamen Auswahlfelder für Art, Status und Sortierung. Die Teamansicht behält ihre Bearbeitungsfunktionen.
+
+Die Aktionsübersicht wurde im lokalen Testkonto eingeschaltet. Beispielbeiträge, Nachrichten und Tickets liegen ausschließlich in der isolierten Testdatenbank. Die FAQ sind vorerst im Frontend hinterlegt.
+
+111 gezielte Tests und zwölf Browserfälle bestanden nach Korrektur des Filtertests und des Kontrasts im hellen Design. Zusätzlich mit lokaler Datenbank Ticketanlage, Direktlinks, Direktnachrichten, Filter und die Hilfeseite bei simuliertem Ausfall geprüft. Touch, helle und dunkle Ansicht sowie axe einbezogen. Typprüfung, Lint, Format, Shared-UI-Prüfung und optimierter Build erfolgreich. Das Startpaket liegt mit 921,65 kB über der Warnschwelle von 900 kB. Keine vollständige CI und keine Veröffentlichung.
+
+## 2026-12-20 - Juna - Warenwirtschaft und Finanzen im Flipbase-Menü
+
+Die Flipbase-Übersicht steht direkt über den geöffneten Gruppen Warenwirtschaft und Finanzen. Die Marktplatzübersicht ist in der Bereichsleiste über den Plattformen erreichbar und zeigt die Kontoverbindungen der aktivierten Marktplätze im Seitenmenü. Die bekannten Berechtigungen bleiben erhalten. Tools steht unten bei den Stammdaten. Der bisherige Ideen-Bereich ist innerhalb von Tools und über die Suche erreichbar.
+
+Lokal mit 77 gezielten Tests und acht Browserfällen geprüft, zusätzlich mit Touch, Tastatur und axe in hellen und dunklen Ansichten. Typprüfung, Format, Lint und Shared-UI-Prüfung ohne Fehler. Der optimierte Bau war erfolgreich. Das Startpaket liegt mit 920,96 kB über der Warnschwelle von 900 kB. Keine vollständige CI und keine Veröffentlichung.
+
+## 2026-12-20 - Juna - Eigene Seitenmenüs für Einstellungen und Community
+
+Einstellungen und Community & Support übergeben ihre jeweils verfügbaren Einträge und die aktive Seite an die linke Navigation. Die Suche findet auch die Einträge des geöffneten Bereichs. Bei ausgeklapptem Desktopmenü entfallen die doppelten Links im Inhalt. Bei eingeklapptem Menü und auf dem Smartphone bleiben die Bereichsauswahl und die Community-Tabs verfügbar. Die Team- und Administrationsansichten behalten ihre Navigation.
+
+In der lokalen Vorschau mit 62 gezielten Tests und 13 Browserfällen geprüft, zusätzlich mit Touch auf Tablet und kleinem Smartphone sowie mit axe im Browser. Typprüfung, Lint, Format und Shared-UI-Prüfung ohne Fehler. Der optimierte Bau war erfolgreich. Das Startpaket liegt mit 920,79 kB weiterhin über der Warnschwelle von 900 kB. Keine vollständige CI und keine Veröffentlichung.
+
+## 2026-12-20 - Juna - Direkte Zugänge in der lokalen Navigation
+
+Einstellungen und Community & Support liegen am Desktop in der linken Bereichsleiste. Ungelesene Privatnachrichten werden dort angezeigt, auf dem Smartphone weiterhin in der Kopfzeile. Die aktive Fläche kommt ohne gelben Rand aus. Unter Flipbase stehen die Stammdaten separat unten. Inhaber erreichen „Tarife entdecken“ aus jedem Bereich, auch bei eingeklapptem Menü. Die Shop-Demo wechselt bei aktivem Shop von „Ideen“ zu den Marktplätzen.
+
+Tools startet eingeklappt. Unter Vinted fasst „Feed-Bot“ Feed und Favoriten zusammen. Das Postfach schaltet bei wenig Platz neben dem Menü auf eine einzelne Spalte mit Rückweg zur Gesprächsliste um.
+
+Lokal mit Beispieldaten auf Port 4277 geprüft. 171 gezielte Tests und 20 Browserfälle bestanden, einschließlich Hell- und Dunkelmodus, Touch, 200 % Zoom und axe im Browser. Typprüfung, Lint, Format und Shared-UI-Prüfung ohne Fehler. Der optimierte Bau war erfolgreich mit einer Warnung zum Startpaket von 920,97 kB bei 900 kB Warnschwelle. Keine vollständige CI und keine realen Marktplatzaktionen.
+
+## 2026-12-20 - Juna - Lokale Vorschau der zweistufigen Navigation
+
+Die Bereichsleiste bleibt beim Wechsel zwischen Flipbase, Finanzen, Marktplätzen und Administration sichtbar. Das Seitenmenü bündelt Aufgaben in aufklappbaren Gruppen. Die Suche mit Strg+K verwendet dieselben Rollen und Marktplatzeinstellungen. Die Admin-Detailseiten für Systemzustand und Systemprompts stehen im Inhaltsbereich. Die Verwaltungsoberfläche verwendet die neuen Kontraste im hellen und dunklen Design.
+
+Nur lokal auf dem Zweig juna/navigation-preview. Die Vorschau läuft auf Port 4277 mit eigener Supabase auf Port 55671, Beispieldaten und abgeschaltetem Marktplatz-Worker. Keine produktiven Konten oder Aktionen.
+
+Geprüft mit 70 gezielten Tests, acht Browserfällen, Bedienung mit Tastatur und Touch, axe, Typprüfung, Lint, Shared-UI-Prüfung und optimiertem Angular-Bau. Das Startpaket liegt mit 921,18 kB über der 900-kB-Warnschwelle. Die vollständige CI und reale Marktplatzaktionen waren nicht Teil des lokalen Tests.
+
 ## 2026-12-20 - Juna - Vinted-Favoriten beim Push sofort in der Glocke aktualisieren
 
 Ein offener Flipbase-Tab erhielt beim Anzeigen einer Systemmeldung keinen eigenen Hinweis. Wenn der Echtzeitabruf ausblieb, erschien die bereits gespeicherte Favoritenmeldung erst beim nächsten Abruf. Der Service Worker meldet den Favoriten-Push jetzt mit der Konto-ID an offene Tabs. Die Glocke lädt die gespeicherten Meldungen für das aktuelle oder ein zugängliches Teamkonto neu.

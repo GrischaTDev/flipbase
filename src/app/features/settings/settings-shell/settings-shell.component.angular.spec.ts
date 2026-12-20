@@ -14,6 +14,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { CustomSelectComponent } from '../../../shared/components/custom-select/custom-select.component';
 import { PlatformOperatorService } from '../../../core/services/platform-operator.service';
 import { PageLayoutService } from '../../../core/services/page-layout.service';
+import { WorkspaceService } from '../../../core/services/workspace.service';
 import { SettingsShellComponent } from './settings-shell.component';
 
 class TestPageComponent {}
@@ -21,6 +22,7 @@ Component({ selector: 'app-test-page', template: '<p>Testseite</p>' })(TestPageC
 
 describe('SettingsShellComponent', () => {
   const operator = signal(false);
+  const currentWorkspace = signal({ shop_enabled: false, shop_entitled: true });
   let shellMetadata: { viewQuery?: (flags: number, context: unknown) => void };
   let originalViewQuery: typeof shellMetadata.viewQuery;
   beforeAll(async () => {
@@ -50,6 +52,7 @@ describe('SettingsShellComponent', () => {
 
   beforeEach(async () => {
     operator.set(false);
+    currentWorkspace.set({ shop_enabled: false, shop_entitled: true });
     const metadata = (
       CustomSelectComponent as unknown as {
         ɵcmp: { inputs: Record<string, unknown>; declaredInputs: Record<string, string> };
@@ -83,20 +86,39 @@ describe('SettingsShellComponent', () => {
       providers: [
         provideRouter(routes),
         {
+          provide: WorkspaceService,
+          useValue: { currentWorkspace, currentRole: () => 'owner' },
+        },
+        {
           provide: PlatformOperatorService,
           useValue: { operator, isOperator: async () => operator() },
         },
       ],
     }).compileComponents();
+    TestBed.inject(PageLayoutService).setNewDesign(true);
   });
 
   it('zeigt den Bereich Marktplätze in der Navigation an', () => {
     const fixture = TestBed.createComponent(SettingsShellComponent);
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Marktplätze');
+    expect(
+      TestBed.inject(PageLayoutService)
+        .sectionMenu()
+        ?.items()
+        .map((item) => item.label),
+    ).toContain('Marktplätze');
   });
 
   afterEach(() => TestBed.resetTestingModule());
+
+  it('bietet die Shop-Einrichtung nur bei inaktivem Shop in den Einstellungen an', () => {
+    const fixture = TestBed.createComponent(SettingsShellComponent);
+    fixture.detectChanges();
+    const menu = TestBed.inject(PageLayoutService).sectionMenu()!;
+    expect(menu.items().some((item) => item.path === '/settings/store')).toBe(true);
+    currentWorkspace.set({ shop_enabled: true, shop_entitled: true });
+    expect(menu.items().some((item) => item.path === '/settings/store')).toBe(false);
+  });
 
   it('bietet dieselben Bereiche als semantische Desktop-Navigation und mobile Auswahl an', async () => {
     const router = TestBed.inject(Router);
@@ -106,32 +128,34 @@ describe('SettingsShellComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    const navigation = fixture.nativeElement.querySelector(
-      'nav[aria-label="Einstellungsbereiche"]',
-    );
-    const links = Array.from(navigation.querySelectorAll('a')) as HTMLAnchorElement[];
+    const menu = TestBed.inject(PageLayoutService).sectionMenu()!;
+    const links = menu.items();
     const mobileSelect = fixture.nativeElement.querySelector('app-custom-select');
-
-    expect(links.some((link) => link.textContent?.includes('Daten & Protokolle'))).toBe(true);
-    expect(
-      links
-        .slice(0, 6)
-        .map((link) =>
-          [...link.querySelectorAll('span.block')].map((part) => part.textContent?.trim()),
-        ),
-    ).toEqual([
+    expect(fixture.nativeElement.querySelector('nav')).toBeNull();
+    expect(menu.label).toBe('Einstellungsbereiche');
+    expect(links.map((item) => item.id)).toEqual(
+      fixture.componentInstance.mobileOptions().map((option) => option.value),
+    );
+    expect(links.some((link) => link.label === 'Daten & Protokolle')).toBe(true);
+    expect(links.slice(0, 6).map((item) => [item.label, item.description])).toEqual([
       ['Konto', 'Persönliche Daten & Sicherheit'],
-      ['Abonnement', 'Tarife und Rechnungen'],
-      ['Rechtliches', 'Dokumente und Verträge'],
-      ['KI-Verbindung', 'Persönliche KI-Zugänge'],
       ['Unternehmen', 'Geschäfts- und Rechnungsdaten'],
+      ['Abonnement', 'Tarife und Rechnungen'],
+      ['Team & Rollen', 'Zugriffe verwalten'],
       ['Nummernkreise', 'Formate und Zähler'],
+      ['Marktplätze', 'Verkaufskanäle und Kontoverbindungen'],
     ]);
-    const accountLink = links.find((link) => link.textContent?.includes('Konto'));
-    expect(accountLink?.getAttribute('aria-current')).toBe('page');
-    expect(accountLink?.textContent).toContain('Persönliche Daten & Sicherheit');
+    expect(menu.groups?.().map((group) => group.label)).toEqual([
+      'Konto & Unternehmen',
+      'Verkauf & Versand',
+      'App & Verbindungen',
+      'Daten & Rechtliches',
+    ]);
+    expect(links.at(-1)?.path).toBe('/settings/legal');
+    expect(menu.activeId()).toBe('account');
+    expect(links.find((item) => item.id === menu.activeId())?.path).toBe('/settings/account');
     expect(mobileSelect).not.toBeNull();
-    expect(links.some((link) => link.getAttribute('href') === '/settings/app')).toBe(true);
+    expect(links.some((link) => link.path === '/settings/app')).toBe(true);
     expect(fixture.componentInstance.mobileOptions().some((option) => option.value === 'app')).toBe(
       true,
     );
@@ -164,6 +188,7 @@ describe('SettingsShellComponent', () => {
     fixture.destroy();
 
     expect(layout.viewportLocked()).toBe(false);
+    expect(layout.sectionMenu()).toBeNull();
   });
 
   it('setzt beim Bereichswechsel nur den Inhaltsbereich an den Anfang', async () => {
@@ -173,15 +198,15 @@ describe('SettingsShellComponent', () => {
     await router.navigateByUrl('/settings/account');
     fixture.detectChanges();
     const content = fixture.nativeElement.querySelector('[data-settings-content]') as HTMLElement;
-    const navigation = fixture.nativeElement.querySelector('nav') as HTMLElement;
+    const menu = TestBed.inject(PageLayoutService).sectionMenu()!;
     content.scrollTop = 320;
-    navigation.scrollTop = 220;
+    expect(menu.activeId()).toBe('account');
 
     await fixture.componentInstance.onMobileSectionChange('data');
     fixture.detectChanges();
 
     expect(content.scrollTop).toBe(0);
-    expect(navigation.scrollTop).toBe(220);
+    expect(menu.activeId()).toBe('data');
   });
 
   it('laesst die Druckansicht ohne Hoehenbegrenzung und sperrt erst die normale Ansicht wieder', async () => {

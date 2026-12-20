@@ -63,6 +63,8 @@ export const TRANSLATIONS_EN = {
     INVENTORY: 'Inventory',
     CATALOG: 'Inventory',
     STORE: 'Online Shop',
+    SHOP_SETTINGS: 'Shop & Payments',
+    SHOP_PREVIEW: 'Shop Preview',
     RESEARCH: 'Research',
     DEAL_CALCULATOR: 'Deal Calculator',
     EBAY_FEE_CALCULATOR: 'eBay Fee Calculator',

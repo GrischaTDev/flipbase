@@ -19,6 +19,13 @@ export const platformAdminRoutes: Routes = [
     loadComponent: () =>
       import('./team/platform-team.component').then((m) => m.PlatformTeamComponent),
   },
+  {
+    path: 'faq',
+    loadComponent: () =>
+      import('./pages/support-faq/support-faq-admin.component').then(
+        (m) => m.SupportFaqAdminComponent,
+      ),
+  },
   { path: 'community', pathMatch: 'full', redirectTo: 'community/tickets' },
   {
     path: 'community/:area',

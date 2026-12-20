@@ -8,21 +8,32 @@
   "
 >
   <!-- Desktop & Mobile Sidebar -->
-  <app-sidebar
-    data-shell-sidebar
-    id="app-sidebar"
-    [isOpen]="isSidebarOpen()"
-    (closed)="closeSidebar()"
-  ></app-sidebar>
+  @if (newDesign()) {
+    <app-sidebar
+      workspace
+      data-shell-sidebar
+      id="app-sidebar"
+      [isOpen]="isSidebarOpen()"
+      (closed)="closeSidebar()"
+    ></app-sidebar>
+  } @else {
+    <app-sidebar
+      classic
+      data-shell-sidebar
+      id="app-sidebar"
+      [isOpen]="isSidebarOpen()"
+      (closed)="closeSidebar()"
+    ></app-sidebar>
+  }
 
   <!-- Main Content Area -->
   <div
     data-shell-content
-    class="motion-reduce:transition-none"
+    class="motion-reduce:transition-none md:ml-56"
     [class]="
       viewportLocked()
-        ? 'fb-mobile-content flex min-h-0 min-w-0 flex-1 flex-col overflow-clip bg-fb-bg md:ml-56'
-        : 'fb-mobile-content flex min-w-0 flex-1 flex-col bg-fb-bg md:ml-56'
+        ? 'fb-mobile-content flex min-h-0 min-w-0 flex-1 flex-col overflow-clip bg-fb-bg'
+        : 'fb-mobile-content flex min-w-0 flex-1 flex-col bg-fb-bg'
     "
   >
     <!-- Header -->
@@ -62,17 +73,45 @@
         "
         [style.max-width]="contentMaxWidth()"
       >
+        @if (detailMenu(); as menu) {
+          <nav
+            class="flex flex-wrap gap-1 mb-4 rounded-xl border border-fb-line bg-fb-surface p-1.5"
+            [attr.aria-label]="menu.label"
+            data-sub-navigation
+          >
+            @for (child of menu.children; track child.path) {
+              <a
+                [routerLink]="child.path"
+                routerLinkActive="bg-fb-subtle font-semibold"
+                [routerLinkActiveOptions]="{
+                  paths: 'exact',
+                  queryParams: 'ignored',
+                  fragment: 'ignored',
+                  matrixParams: 'ignored',
+                }"
+                ariaCurrentWhenActive="page"
+                class="flex min-h-9 items-center rounded-lg px-3 text-body hover:bg-fb-subtle pointer-coarse:min-h-11"
+                >{{ child.label }}</a
+              >
+            }
+          </nav>
+        }
         <router-outlet></router-outlet>
       </div>
     </main>
   </div>
 
   <!-- Mobile Bottom Navigation -->
-  <app-bottom-nav
-    data-shell-bottom-nav
-    [isMenuOpen]="isSidebarOpen()"
-    (toggleMenu)="toggleSidebar()"
-  ></app-bottom-nav>
+  @if (newDesign()) {
+    <app-bottom-nav workspace data-shell-bottom-nav />
+  } @else {
+    <app-bottom-nav
+      classic
+      data-shell-bottom-nav
+      [isMenuOpen]="isSidebarOpen()"
+      (toggleMenu)="toggleSidebar()"
+    />
+  }
 
   <!-- Rueckfragen und Hinweise der ganzen Anwendung. Steht genau einmal hier;
        jede Stelle, die etwas fragen will, ruft den ConfirmDialogService. -->

@@ -13,36 +13,37 @@ export interface VintedNavigationGroup {
   readonly items: readonly VintedNavigationItem[];
 }
 
+export const VINTED_CREATE_LINK: VintedNavigationItem = {
+  path: '/marketplaces/vinted/listings/new',
+  label: 'Inserat erstellen',
+  icon: 'tag',
+};
 export const VINTED_WORKSPACE_MAIN_LINKS: readonly VintedNavigationItem[] = [
-  { path: '/marketplaces/vinted/accounts', label: 'Konten', icon: 'users' },
-  {
-    path: '/marketplaces/vinted/settings',
-    label: 'Einstellungen',
-    ariaLabel: 'Vinted-Einstellungen',
-    icon: 'settings',
-  },
-  {
-    path: '/marketplaces/vinted/media',
-    label: 'Mediathek',
-    ariaLabel: 'Vinted-Mediathek',
-    icon: 'image',
-  },
+  { path: '/marketplaces/vinted/overview', label: 'Übersicht', icon: 'dashboard' },
+  { path: '/marketplaces/vinted/messages', label: 'Postfach', icon: 'shoppingBag' },
 ];
-
 export const VINTED_WORKSPACE_NAVIGATION_GROUPS: readonly VintedNavigationGroup[] = [
   {
-    id: 'account',
-    label: 'Konto',
+    id: 'listings',
+    label: 'Inserate',
     items: [
-      { path: '/marketplaces/vinted/overview', label: 'Übersicht', icon: 'dashboard' },
-      { path: '/marketplaces/vinted/messages', label: 'Postfach', icon: 'shoppingBag' },
       { path: '/marketplaces/vinted/listings', label: 'Kleiderschrank', icon: 'tag' },
+      { path: '/marketplaces/vinted/listing-drafts', label: 'Entwürfe', icon: 'bookOpen' },
+      {
+        path: '/marketplaces/vinted/media',
+        label: 'Mediathek',
+        ariaLabel: 'Vinted-Mediathek',
+        icon: 'image',
+      },
+      { path: '/marketplaces/vinted/statistics', label: 'Statistik', icon: 'barChart' },
+    ],
+  },
+  {
+    id: 'shipping',
+    label: 'Verkauf & Versand',
+    items: [
       { path: '/marketplaces/vinted/sales', label: 'Verkäufe', icon: 'trendingUp' },
       { path: '/marketplaces/vinted/shipping-labels', label: 'Versandscheine', icon: 'truck' },
-      { path: '/marketplaces/vinted/listings/new', label: 'Inserat erstellen', icon: 'tag' },
-      { path: '/marketplaces/vinted/listing-drafts', label: 'Entwürfe', icon: 'bookOpen' },
-      { path: '/marketplaces/vinted/statistics', label: 'Statistik', icon: 'barChart' },
-      { path: '/marketplaces/vinted/activity', label: 'Verlauf', icon: 'bookOpen' },
     ],
   },
   {
@@ -63,15 +64,30 @@ export const VINTED_WORKSPACE_NAVIGATION_GROUPS: readonly VintedNavigationGroup[
   },
   {
     id: 'feed',
-    label: 'Feed',
+    label: 'Feed-Bot',
     items: [
       { path: '/marketplaces/vinted/feed', label: 'Feed', icon: 'bot' },
       { path: '/marketplaces/vinted/feed/favorites', label: 'Favoriten', icon: 'bookOpen' },
     ],
   },
+  {
+    id: 'account',
+    label: 'Konto',
+    items: [
+      { path: '/marketplaces/vinted/accounts', label: 'Konten', icon: 'users' },
+      { path: '/marketplaces/vinted/activity', label: 'Verlauf', icon: 'bookOpen' },
+      {
+        path: '/marketplaces/vinted/settings',
+        label: 'Einstellungen',
+        ariaLabel: 'Vinted-Einstellungen',
+        icon: 'settings',
+      },
+    ],
+  },
 ];
 
 export const VINTED_WORKSPACE_NAVIGATION: readonly VintedNavigationItem[] = [
+  VINTED_CREATE_LINK,
   ...VINTED_WORKSPACE_MAIN_LINKS,
   ...VINTED_WORKSPACE_NAVIGATION_GROUPS.flatMap((group) => group.items),
 ];

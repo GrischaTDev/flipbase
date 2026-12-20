@@ -96,13 +96,22 @@
     <h2 id="quick-actions-heading" class="text-body font-medium text-fb-text-secondary">
       Schnellaktionen
     </h2>
-    <div class="quick-grid grid grid-cols-1 gap-3 sm:grid-cols-3">
+    <div
+      class="quick-grid grid sm:grid-cols-3 sm:gap-3"
+      [class]="newDesign() ? 'grid-cols-2 gap-2' : 'grid-cols-1 gap-3'"
+    >
       @for (action of quickActions; track action.link) {
-        <app-button size="touch" [fullWidth]="true" [link]="action.link" [icon]="action.icon">{{
-          action.label
-        }}</app-button>
+        <app-button
+          size="touch"
+          [fullWidth]="true"
+          [wrapLabel]="newDesign()"
+          [link]="action.link"
+          [icon]="action.icon"
+          >{{ action.label }}</app-button
+        >
       }
       <app-button
+        [class]="newDesign() ? 'col-span-2 sm:col-span-1' : ''"
         variant="primary"
         size="touch"
         [fullWidth]="true"
@@ -112,6 +121,10 @@
       >
     </div>
   </section>
+  @if (newDesign()) {
+    <app-dashboard-marketplaces />
+  }
+
   <app-card
     variant="overview"
     padding="lg"

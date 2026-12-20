@@ -3,11 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { SETTINGS_ROUTES } from './settings.routes';
 import { MARKETPLACES_ROUTES } from '../marketplaces/marketplaces.routes';
 import { marketplaceAccessGuard } from '../marketplaces/guards/marketplace-access.guard';
-import { SETTINGS_NAVIGATION } from './settings-shell/settings-shell.component';
 
 describe('SETTINGS_ROUTES', () => {
   it('bietet persönliche Darstellungsoptionen im eigenen App-Bereich an', () => {
-    expect(SETTINGS_NAVIGATION.some((item) => item.path === 'app')).toBe(true);
     expect(SETTINGS_ROUTES[0].children?.find((route) => route.path === 'app')).toMatchObject({
       loadComponent: expect.any(Function),
     });

@@ -1,0 +1,111 @@
+<section class="grid min-w-0 gap-4">
+  <app-page-header title="Support-FAQ" [icon]="bookIcon">
+    <app-button
+      header-inline-actions
+      ariaLabel="Frage anlegen"
+      title="Frage anlegen"
+      variant="primary"
+      [icon]="plusIcon"
+      [disabled]="!faq.ready()"
+      (clicked)="open(null)"
+      ><span class="hidden sm:inline">Frage anlegen</span></app-button
+    >
+  </app-page-header>
+  <app-card variant="section">
+    <app-support-faq-list #faq [management]="true" (edit)="open($event)" />
+  </app-card>
+</section>
+@if (editing() !== undefined) {
+  <app-modal-shell
+    size="lg"
+    [title]="editing() ? 'Frage bearbeiten' : 'Frage anlegen'"
+    (closed)="!busy() && editing.set(undefined)"
+  >
+    <form id="faq-form" [formGroup]="form" (ngSubmit)="save()">
+      <div
+        role="alert"
+        class="sticky top-0 z-10 flex h-6 items-start bg-fb-surface text-xs font-medium text-fb-critical"
+      >
+        @if (failed()) {
+          Frage konnte nicht gespeichert werden.
+        } @else if (form.controls.position.invalid && form.controls.position.dirty) {
+          Gib eine ganze Zahl von 1 bis 9999 ein.
+        }
+      </div>
+      <fieldset class="grid min-w-0 gap-4" [disabled]="busy()">
+        <div class="flex min-w-0 gap-4">
+          @if (newCategory()) {
+            <div class="flex min-w-0 flex-1 items-end gap-1">
+              <app-text-field
+                class="min-w-0 flex-1"
+                formControlName="category"
+                label="Neue Kategorie"
+                [required]="true"
+                [maxLength]="60"
+              />
+              @if (categories().length) {
+                <app-button
+                  [icon]="listIcon"
+                  variant="ghost"
+                  [iconOnly]="true"
+                  title="Kategorie auswählen"
+                  ariaLabel="Kategorie auswählen"
+                  (clicked)="toggleCategory()"
+                />
+              }
+            </div>
+          } @else {
+            <app-custom-select
+              class="min-w-0 flex-1"
+              label="Kategorie"
+              ariaLabel="Kategorie"
+              formControlName="category"
+              placeholder="Kategorie wählen"
+              [required]="true"
+              [options]="categories()"
+              actionLabel="Neue Kategorie"
+              (action)="toggleCategory()"
+            />
+          }
+          <app-number-input
+            class="w-22 shrink-0 sm:w-36"
+            formControlName="position"
+            label="Position"
+            ariaLabel="Position"
+            [min]="1"
+            [max]="9999"
+            [step]="1"
+            [showStepper]="true"
+          />
+        </div>
+        <app-text-field
+          formControlName="question"
+          label="Frage"
+          [required]="true"
+          [maxLength]="180"
+        />
+        <app-text-field
+          formControlName="answer"
+          label="Antwort"
+          [required]="true"
+          [maxLength]="4000"
+          [multiline]="7"
+        />
+      </fieldset>
+    </form>
+    <div modal-footer class="flex flex-wrap justify-end gap-2">
+      <app-button [disabled]="busy()" (clicked)="editing.set(undefined)">Abbrechen</app-button>
+      <div class="w-34">
+        <app-button
+          type="submit"
+          formId="faq-form"
+          variant="primary"
+          [fullWidth]="true"
+          [loading]="busy()"
+          [disabled]="disabled"
+          >Speichern</app-button
+        >
+      </div>
+    </div>
+  </app-modal-shell>
+}

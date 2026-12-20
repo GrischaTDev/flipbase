@@ -1,3 +1,4 @@
+import { useNewDesign } from './support/new-design';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import axe from 'axe-core';
 import { waitForThemeTransition } from './support/theme-transition';
@@ -5,6 +6,7 @@ import { accountIds, workspaceId } from './support/marketplace-account-fixture';
 import { settingsBackend } from './support/settings-backend-fixture';
 
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
+test.beforeEach(useNewDesign);
 
 async function wheelInside(page: Page, region: Locator, delta: number): Promise<void> {
   const box = await region.boundingBox();
@@ -48,10 +50,29 @@ test('Einstellungsmenü und Inhalt scrollen unabhängig bei geringer Fensterhöh
   await page.setViewportSize({ width: 1280, height: 600 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/settings/account');
+  const selection = page.getByRole('combobox', { name: 'Einstellungsbereich auswählen' });
+  await expect(page.locator('app-sidebar .heading')).toContainText('Einstellungen');
+  await expect(selection).toBeHidden();
+  await page.getByRole('button', { name: 'Untermenü ausblenden' }).click();
+  await expect(selection).toBeVisible();
+  await page.locator('app-sidebar [data-area=settings]').click();
+  await expect(selection).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 600 });
   const navigation = page.getByRole('navigation', { name: 'Einstellungsbereiche', exact: true });
   const content = page.locator('[data-settings-content]');
   await expect(navigation).toBeVisible();
+  await expect(page.locator('app-sidebar .menu [aria-current=page]')).toHaveAttribute(
+    'href',
+    '/settings/account',
+  );
+  await expect(page.locator('app-sidebar [href="/master-data"]')).toHaveCount(0);
   await expect(content.getByRole('heading', { name: 'Profil', exact: true })).toBeVisible();
+  for (const name of ['Verkauf & Versand', 'App & Verbindungen', 'Daten & Rechtliches']) {
+    await navigation.getByRole('button', { name, exact: true }).click();
+  }
+  await navigation.evaluate((element) => {
+    element.scrollTop = 0;
+  });
   await expect.poll(() => remainingScroll(navigation)).toBeGreaterThan(0);
   await expect.poll(() => remainingScroll(content)).toBeGreaterThan(0);
   const navigationTop = (await navigation.boundingBox())!.y;
@@ -84,12 +105,13 @@ test('Einstellungsmenü und Inhalt scrollen unabhängig bei geringer Fensterhöh
   expect(await scrollTop(navigation)).toBe(navigationPosition);
 
   const sidebar = page.locator('app-sidebar');
-  await sidebar.locator('a[href="/marketplaces/vinted"]').click();
+  await sidebar.locator('[data-area="vinted"]').click();
+  await sidebar.locator('#sidebar-group-feed').click();
   await sidebar.getByRole('link', { name: 'Feed', exact: true }).click();
   await expect(page).toHaveURL(/\/marketplaces\/vinted\/feed$/);
   await expect(page.getByRole('heading', { name: 'Vinted Feed', exact: true })).toBeVisible();
   await expectPageInsideViewport(page);
-  await sidebar.getByRole('link', { name: 'Allgemeine Einstellungen', exact: true }).click();
+  await sidebar.locator('[data-area=settings]').click();
   await expect(page).toHaveURL(/\/settings\/account$/);
   await expect(navigation).toBeVisible();
   await expect.poll(() => remainingScroll(content)).toBeGreaterThan(0);
@@ -612,41 +634,31 @@ for (const { hasTouch, theme } of [
       await expect(filter).toBeVisible();
       expect(await readShell()).toEqual(shell);
       const sidebar = page.locator('app-sidebar nav');
-      const finances = sidebar.getByRole('button', { name: 'Finanzen', exact: true });
-      const tools = sidebar.getByRole('button', { name: 'Tools', exact: true });
-      await expect(finances).toHaveAttribute('aria-expanded', 'false');
+      const finances = sidebar.locator('#sidebar-group-finances');
+      if (hasTouch) await page.locator('app-sidebar .reopen').tap();
+      const tools = sidebar.locator('#sidebar-group-tools');
+      await expect(finances).toHaveAttribute('aria-expanded', 'true');
+      await expect(sidebar.locator('#sidebar-finances a[href="/expenses"]')).toBeVisible();
       await expect(tools).toHaveAttribute('aria-expanded', 'false');
-      await expect(sidebar.getByRole('link', { name: 'Ausgaben', exact: true })).toBeHidden();
-      if (hasTouch) await finances.tap();
-      else await finances.press('Enter');
-      await expect(sidebar.getByRole('link', { name: 'Ausgaben', exact: true })).toBeVisible();
       if (hasTouch) await tools.tap();
       else await tools.press('Space');
       await expect(sidebar.getByRole('link', { name: 'Deal-Rechner', exact: true })).toBeVisible();
-      await expect(finances).toHaveAttribute('aria-expanded', 'true');
-      await expect(sidebar.getByRole('button', { name: 'Ideen', exact: true })).toHaveAttribute(
-        'aria-expanded',
-        'false',
-      );
-      await tools.click();
-      await finances.click();
+      await expect(sidebar.locator('#sidebar-group-ideas')).toHaveCount(0);
+      await expect(sidebar.locator('#sidebar-tools a[href="/research"]')).toBeVisible();
       const purchases = sidebar.locator('a[href="/purchases"]');
-      const dashboard = sidebar.locator('a[href="/dashboard"]');
-      const iconColor = theme === 'light' ? 'rgb(95, 95, 102)' : 'rgb(170, 170, 178)';
+      const dashboard = sidebar.locator('a.direct[href="/dashboard"]');
+      const iconColor = theme === 'light' ? 'rgb(88, 97, 112)' : 'rgb(180, 189, 206)';
       await expect(purchases).toHaveAttribute('aria-current', 'page');
       await expect(purchases).toHaveCSS(
         'background-color',
-        theme === 'light' ? 'rgb(226, 228, 233)' : 'rgb(58, 59, 67)',
+        theme === 'light' ? 'rgb(236, 239, 243)' : 'rgb(56, 62, 74)',
       );
-      await expect(purchases.locator('svg')).toHaveCSS('color', iconColor);
       if (!hasTouch) {
         await dashboard.hover();
-        await expect(dashboard).toHaveCSS(
-          'background-color',
-          theme === 'light' ? 'rgb(238, 239, 242)' : 'rgb(46, 46, 51)',
-        );
-        await expect(dashboard.locator('svg')).toHaveCSS('color', iconColor);
+        await expect(dashboard).toHaveCSS('background-color', 'rgb(40, 44, 54)');
       }
+      await expect(dashboard.locator('svg')).toHaveCSS('color', iconColor);
+      if (hasTouch) await page.getByRole('button', { name: 'Untermenü ausblenden' }).tap();
       expect((await filter.boundingBox())!.width).toBeLessThanOrEqual(224);
       const primary = page
         .locator('app-page-header')
@@ -672,7 +684,7 @@ for (const { hasTouch, theme } of [
       await expect(filterMenu).toBeVisible();
       await expect(page.locator('.custom-select-menu').filter({ has: filterMenu })).toHaveCSS(
         'border-color',
-        theme === 'light' ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.12)',
+        theme === 'light' ? 'rgb(220, 224, 231)' : 'rgb(66, 73, 89)',
       );
       await filter.press('Escape');
       await expect(filter).toBeFocused();
@@ -692,7 +704,7 @@ for (const { hasTouch, theme } of [
       }
       await expect(seller).toHaveCSS(
         'background-color',
-        theme === 'light' ? 'rgb(232, 232, 237)' : 'rgb(57, 57, 61)',
+        theme === 'light' ? 'rgb(236, 239, 243)' : 'rgb(52, 56, 66)',
       );
       await seller.click();
       const sellerMenu = page.getByRole('listbox', { name: 'Verkäufer auswählen', exact: true });
@@ -704,7 +716,7 @@ for (const { hasTouch, theme } of [
       await expect(createSeller.locator('svg')).toBeVisible();
       await expect(createSeller).toHaveCSS(
         'background-color',
-        theme === 'light' ? 'rgb(232, 232, 237)' : 'rgb(57, 57, 61)',
+        theme === 'light' ? 'rgb(236, 239, 243)' : 'rgb(52, 56, 66)',
       );
       expect(
         await createSeller.evaluate((button) => button.closest('[role="listbox"]')),
@@ -752,14 +764,14 @@ for (const { hasTouch, theme } of [
       await expect(dialog.locator('[data-modal-surface]')).toHaveCSS('border-radius', '16px');
       await expect(dialog.locator('[data-modal-surface]')).toHaveCSS(
         'border-color',
-        theme === 'light' ? 'rgba(0, 0, 0, 0.1)' : 'rgba(255, 255, 255, 0.2)',
+        theme === 'light' ? 'rgb(220, 224, 231)' : 'rgb(66, 73, 89)',
       );
       expect(
         await dialog.locator('[data-modal-surface]').evaluate((e) => getComputedStyle(e).boxShadow),
       ).toContain('18px 27px');
       await expect(dialog.locator('[data-modal-surface]')).toHaveCSS(
         'background-color',
-        theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(30, 30, 30)',
+        theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(30, 33, 41)',
       );
       const close = dialog.getByRole('button', { name: 'Dialog schließen' });
       await expect.poll(async () => (await close.boundingBox())?.height).toBe(hasTouch ? 44 : 28);
@@ -775,7 +787,11 @@ for (const { hasTouch, theme } of [
       expect(await readShell()).toEqual(shell);
       await expect(name).toHaveCSS(
         'border-color',
-        theme === 'light' ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.12)',
+        theme === 'light' ? 'rgb(129, 141, 160)' : 'rgb(106, 118, 137)',
+      );
+      await expect(name).toHaveCSS(
+        'background-color',
+        theme === 'light' ? 'rgb(243, 245, 248)' : 'rgb(40, 44, 54)',
       );
       await name.focus();
       await expect(name).toHaveCSS('outline-style', 'none');
@@ -923,4 +939,38 @@ test('Rechtliches öffnet Dokumente und Vertragsaktionen in der App @pwa-layout'
   await expect(page).toHaveURL(/\/kuendigen\?document=agb$/u);
   await page.goBack();
   await expect(contract).toHaveValue('Mein Zusatzplatz');
+});
+
+test('ordnet Unternehmen beim Konto ein und gruppiert Rechtliches am Ende', async ({ page }) => {
+  await settingsBackend(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/settings/company');
+  const menu = page.getByRole('navigation', { name: 'Einstellungsbereiche', exact: true });
+  const groups = menu.getByRole('group');
+  await expect(groups.locator('button.section')).toHaveText([
+    'Konto & Unternehmen',
+    'Verkauf & Versand',
+    'App & Verbindungen',
+    'Daten & Rechtliches',
+  ]);
+  await expect(menu.locator('#sidebar-settings-account a').nth(1)).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  const legalGroup = menu.getByRole('button', { name: 'Daten & Rechtliches', exact: true });
+  await expect(legalGroup).toHaveAttribute('aria-expanded', 'false');
+  await legalGroup.click();
+  await expect(legalGroup).toHaveAttribute('aria-expanded', 'true');
+  await expect(menu.locator('#sidebar-settings-data a').last()).toHaveAttribute(
+    'href',
+    '/settings/legal',
+  );
+  await menu.getByRole('link', { name: /^Rechtliches/ }).click();
+  await expect(page).toHaveURL(/\/settings\/legal$/);
+  await expect(menu.getByRole('link', { name: /^Rechtliches/ })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await legalGroup.click();
+  await expect(legalGroup).toHaveAttribute('aria-expanded', 'false');
 });

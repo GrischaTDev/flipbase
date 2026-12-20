@@ -1,0 +1,33 @@
+<app-page-header title="Online-Shop" [icon]="shopIcon">
+  <app-button header-actions link="/shop" [icon]="openIcon" iconPosition="end"
+    >Shop-Demo öffnen</app-button
+  >
+</app-page-header>
+
+<app-card
+  variant="section"
+  title="Shop &amp; Zahlungen"
+  link="/settings/store"
+  linkLabel="Shop &amp; Zahlungen öffnen"
+>
+  <p class="text-sm text-fb-text-secondary">
+    Shop aktivieren, pausieren und Zahlungsarten festlegen.
+  </p>
+</app-card>
+
+<app-card variant="section" title="Geplant">
+  <dl class="grid gap-4 sm:grid-cols-2">
+    <div>
+      <dt class="text-sm font-semibold">Gestaltung</dt>
+      <dd class="mt-1 text-sm text-fb-text-secondary">
+        Layout und Farben der Shop-Seiten anpassen.
+      </dd>
+    </div>
+    <div>
+      <dt class="text-sm font-semibold">Eigene Domain</dt>
+      <dd class="mt-1 text-sm text-fb-text-secondary">
+        Den Shop unter deiner eigenen Webadresse erreichbar machen.
+      </dd>
+    </div>
+  </dl>
+</app-card>

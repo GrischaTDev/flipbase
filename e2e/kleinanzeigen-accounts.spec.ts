@@ -1,7 +1,9 @@
+import { useNewDesign } from './support/new-design';
 import { expect, test } from '@playwright/test';
 import axe from 'axe-core';
 import { mockKleinanzeigen } from './support/kleinanzeigen-fixture';
 test.use({ hasTouch: true, storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
+test.beforeEach(useNewDesign);
 
 for (const theme of ['light', 'dark'] as const)
   for (const width of [390, 1440])
@@ -31,8 +33,7 @@ for (const theme of ['light', 'dark'] as const)
         if (await themeToggle.isVisible()) await themeToggle.click();
         if (theme === 'dark') await expect(page.locator('html')).toHaveClass(/dark/);
         else await expect(page.locator('html')).not.toHaveClass(/dark/);
-        if (width < 768)
-          await page.getByRole('button', { name: 'Toggle navigation', exact: true }).click();
+        if (width < 768) await page.getByRole('button', { name: 'Menü', exact: true }).click();
         const navigation = page.locator('[data-kleinanzeigen-navigation]');
         await expect(navigation.getByRole('link')).toHaveText(['Inserate', 'Kontoverbindung']);
         await page.screenshot({

@@ -4,7 +4,7 @@ import type { TicketStatus } from '../community-contracts';
 export const ticketTones: Record<TicketStatus, BadgeTone> = {
   new: 'info',
   open: 'neutral',
-  waiting: 'caution',
+  waiting: 'info',
   solved: 'success',
 };
 const labels: Record<TicketStatus, string> = {

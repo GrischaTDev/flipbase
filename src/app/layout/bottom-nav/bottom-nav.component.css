@@ -1,0 +1,48 @@
+nav {
+  grid-auto-columns: minmax(min-content, 1fr);
+}
+.quick-link {
+  display: grid;
+  min-width: 0;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  min-height: 48px;
+  color: var(--fb-text-muted);
+  font-size: clamp(0.6875rem, 3vw, 0.75rem);
+  font-weight: 550;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.quick-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 24px;
+  border-radius: 9px;
+}
+
+.quick-icon svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.85;
+}
+
+.quick-link[aria-current='page'] {
+  color: var(--fb-text-primary);
+  font-weight: 700;
+}
+
+.quick-link[aria-current='page'] .quick-icon {
+  background: var(--fb-brand-yellow);
+  color: var(--fb-text-on-accent);
+}
+
+.quick-link:focus-visible {
+  outline: 2px solid var(--fb-control-focus);
+  outline-offset: -2px;
+  border-radius: 8px;
+}

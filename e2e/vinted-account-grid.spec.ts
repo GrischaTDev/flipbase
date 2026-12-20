@@ -1,3 +1,4 @@
+import { useNewDesign } from './support/new-design';
 import { expect, test } from '@playwright/test';
 import axe from 'axe-core';
 import { mkdir } from 'node:fs/promises';
@@ -5,6 +6,7 @@ import { join } from 'node:path';
 import { accountIds, mockMarketplace, workspaceId } from './support/marketplace-account-fixture';
 
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
+test.beforeEach(useNewDesign);
 
 // Je eine Telefon- und Desktopvariante; das Farbschema wechselt zwischen beiden.
 for (const [width, theme] of [
@@ -309,11 +311,11 @@ for (const width of [1440, 390]) {
     await expect(select).toContainText('Testkonto A');
     await expect(page.getByRole('link', { name: 'Alle Konten', exact: true })).toHaveCount(0);
     if (width < 768)
-      await page
-        .locator('app-bottom-nav')
-        .getByRole('button', { name: 'Menü', exact: true })
-        .click();
-    await page.locator('app-sidebar').getByRole('link', { name: 'Konten', exact: true }).click();
+      await page.locator('app-header').getByRole('button', { name: 'Menü', exact: true }).click();
+    const sidebar = page.locator('app-sidebar');
+    const accountGroup = sidebar.getByRole('button', { name: 'Konto', exact: true });
+    if ((await accountGroup.getAttribute('aria-expanded')) === 'false') await accountGroup.click();
+    await sidebar.getByRole('link', { name: 'Konten', exact: true }).click();
     await expect(grid).toBeVisible();
     await page.reload();
     await expect(grid).toBeVisible();

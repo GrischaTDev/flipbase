@@ -102,7 +102,7 @@ interface ReadingPosition {
   providers: [VintedActionOverviewStore],
   templateUrl: './vinted-messages.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block min-w-0' },
+  host: { class: 'block min-w-0 @container/inbox' },
 })
 export class VintedMessagesComponent {
   readonly userIcon = LucideUser;

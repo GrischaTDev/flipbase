@@ -1,3 +1,4 @@
+import { PageLayoutService } from '../../../core/services/page-layout.service';
 import '@angular/compiler';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -11,6 +12,7 @@ import { ToastService } from '../../../shared/components/toast/toast.service';
 import { CommunityApiService } from '../community-api.service';
 import type { SupportTicket, TicketDetail } from '../community-contracts';
 import { EmojiPickerComponent } from '../emoji-picker.component';
+import { SupportFaqService } from '../faq/support-faq.service';
 import { CommunityTicketsComponent } from './community-tickets.component';
 import { TicketConversationComponent } from './ticket-conversation.component';
 import { TicketMessageService } from './ticket-message.service';
@@ -86,11 +88,13 @@ describe('Private Support-Tickets', () => {
       imports: [CommunityTicketsComponent],
       providers: [
         provideRouter([]),
+        { provide: SupportFaqService, useValue: { list: async () => [] } },
         { provide: AuthService, useValue: { currentUser: signal({ id: 'ticket-user' }) } },
         { provide: CommunityApiService, useValue: { request, markRead, revision: signal(0) } },
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
       ],
     }).compileComponents();
+    TestBed.inject(PageLayoutService).setNewDesign(true);
     const fixture = TestBed.createComponent(CommunityTicketsComponent);
     fixture.componentRef.setInput('admin', admin);
     fixture.componentRef.setInput('target', '2');
@@ -107,6 +111,21 @@ describe('Private Support-Tickets', () => {
       );
     return { fixture, element, settle, request, markRead, button };
   }
+
+  it('zeigt ohne Ziel die Hilfe und öffnet ein Ticket erst nach Auswahl', async () => {
+    const { fixture, element, settle, button } = await render();
+    const selected = vi.fn();
+    fixture.componentInstance.ticketSelected.subscribe(selected);
+    fixture.componentRef.setInput('target', '');
+    await settle();
+    expect(element.querySelector('[role=log]')).toBeNull();
+    expect(element.querySelector('[data-support-home]')?.textContent).toContain('Häufige Fragen');
+    expect(button('Ticket erstellen')).toBeDefined();
+    button('Testanfrage 1')!.click();
+    await settle();
+    expect(selected).toHaveBeenCalledWith(1);
+    expect(element.querySelector('[role=log]')?.textContent).toContain('Frage zu Konto 1');
+  });
 
   it('öffnet die verlinkte Unterhaltung und löst den Fall ohne weiteres Menü', async () => {
     const { element, request, markRead, button, settle } = await render();
@@ -252,10 +271,10 @@ describe('Private Support-Tickets', () => {
   it('ignoriert verspätete Nachrichten beim Wechsel des Tickets', async () => {
     let resolve!: (value: TicketDetail) => void;
     const delayed = new Promise<TicketDetail>((done) => (resolve = done));
-    const { button, settle, markRead, element } = await render(false, (id) =>
+    const { fixture, settle, markRead, element } = await render(false, (id) =>
       id === 2 ? delayed : Promise.resolve(detail(id)),
     );
-    button('Testanfrage 1')!.click();
+    fixture.componentRef.setInput('target', '1');
     await settle();
     resolve(detail(2));
     await settle();

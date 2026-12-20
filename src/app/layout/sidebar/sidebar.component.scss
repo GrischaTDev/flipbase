@@ -1,23 +1,251 @@
-.tariff-link {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fb-plan-yellow-ink) 7%, transparent);
+.nav-results {
+  max-height: 50dvh;
+}
+aside {
+  --row: 36px;
+  --gap: 12px;
+  box-shadow: 1px 0 var(--fb-line);
+  letter-spacing: -0.012em;
+}
+.rail-link {
+  min-height: clamp(54px, 7.7dvh, 72px);
+}
+.rail-link[aria-current] {
+  background: #ffffff1a;
+  color: white;
+}
+.rail-link[data-area='shop'] {
+  padding-block: 6px;
+}
+.rail .tariff-link {
+  margin-inline: 6px;
+  flex-shrink: 0;
+  text-align: center;
+  justify-content: center;
+  padding: 7px 2px;
+  font-size: 11px;
+}
+.rail a:first-child {
+  color: white;
+  font-size: 13px;
+  font-weight: 700;
+  gap: 3px;
 }
 
-.tariff-link[aria-current='page'] {
-  background-color: var(--fb-primary);
-  color: var(--fb-text-on-accent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fb-plan-yellow-ink) 40%, transparent);
+.rail :not(.market) + .market {
+  margin-top: 22px;
 }
-
-@media (hover: hover) {
-  .tariff-link:hover {
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fb-plan-yellow-ink) 31%, transparent);
+.rail :not(.market) + .market::after {
+  content: '';
+  position: absolute;
+  top: -14px;
+  width: 52px;
+  border-top: 1px solid #ffffff24;
+}
+.brand-mark {
+  mask: url('/images/logo-mark-192.png') center/contain no-repeat;
+}
+.search,
+.destination,
+.section {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  border-radius: 9px;
+  min-height: var(--row);
+  font-size: 13px;
+  line-height: 1.3;
+}
+.search {
+  gap: 8px;
+}
+.menu {
+  padding: 0 14px 14px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--fb-line) transparent;
+}
+.menu.flex {
+  padding-bottom: 0;
+}
+.menu hr {
+  margin: var(--gap) 8px;
+  border-color: var(--fb-line);
+}
+.destination {
+  position: relative;
+  color: var(--fb-text-muted);
+  font-weight: 500;
+  padding: 4px 8px 4px 16px;
+  overflow-wrap: anywhere;
+}
+.direct {
+  font-size: 14px;
+  color: var(--fb-text-primary);
+  font-weight: 560;
+  gap: 14px;
+  min-height: 40px;
+  padding-left: 12px;
+}
+.section {
+  font-size: 14px;
+  font-weight: 640;
+  gap: 11px;
+  min-height: 46px;
+}
+.glyph {
+  background: color-mix(in srgb, var(--tone) 11%, transparent);
+}
+.children > li > .destination[aria-current]::before {
+  content: '';
+  position: absolute;
+  left: -11px;
+  width: 3px;
+  height: 21px;
+  border-radius: 4px;
+  background: var(--tone);
+}
+.destination:hover,
+.section:hover {
+  background: var(--fb-sidebar-hover);
+}
+.destination[aria-current],
+.section.font-semibold[aria-expanded='false'],
+.search:hover {
+  background: var(--fb-sidebar-current);
+  color: var(--fb-text-primary);
+  font-weight: 660;
+}
+.search:hover {
+  font-weight: 450;
+}
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--fb-control-focus);
+  outline-offset: -2px;
+}
+.reopen,
+.tablet-backdrop {
+  display: none;
+}
+@media (min-width: 48rem) {
+  .collapsed .panel {
+    display: none;
+  }
+  .collapsed .reopen {
+    display: flex;
+    min-height: 46px;
+    order: -1;
+  }
+}
+@media (min-width: 48rem) and (max-width: 69.999rem) {
+  .tablet-backdrop {
+    display: block;
+  }
+}
+@media (max-height: 820px) and (pointer: fine) {
+  aside {
+    --row: 32px;
+    --gap: 9px;
+  }
+  .section {
+    min-height: 40px;
+  }
+  .direct {
+    min-height: 36px;
+  }
+}
+@media (max-width: 47.999rem) {
+  aside {
+    --rail-width: 90px;
+  }
+  .menu {
+    padding-inline: 10px;
+  }
+  .heading {
+    padding-inline: 16px 9px;
+    font-size: clamp(16px, 5vw, 19px);
+  }
+  .section {
+    font-size: 13px;
+    gap: 8px;
+  }
+  .destination {
+    padding-left: 10px;
+  }
+  .search {
+    margin-inline: 12px;
+  }
+  kbd {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  aside {
+    --row: 44px;
+  }
+  .direct,
+  .section,
+  .reopen {
+    min-height: 44px;
+  }
+}
+@media (max-height: 700px) {
+  aside {
+    --gap: 7px;
+  }
+  .heading {
+    height: 48px;
   }
 }
 
-.tariff-link-icon {
-  rotate: -9deg;
-  box-shadow:
-    2px 2px 0 var(--fb-plan-yellow-badge),
-    4px 3px 0 color-mix(in srgb, var(--fb-plan-yellow-ink) 26%, transparent),
-    5px -2px 0 var(--fb-plan-yellow-sparkle);
+[data-navigation-group='settings-account'],
+[data-navigation-group='merchandise'],
+[data-navigation-group='listings'],
+[data-navigation-group='system'] {
+  --tone: var(--fb-nav-0);
+}
+[data-navigation-group='settings-sales'],
+[data-navigation-group='shipping'],
+[data-navigation-group='customers'],
+[data-navigation-group='finances'] {
+  --tone: var(--fb-nav-1);
+}
+[data-navigation-group='settings-app'],
+[data-navigation-group='automations'],
+[data-navigation-group='team'] {
+  --tone: var(--fb-nav-2);
+}
+[data-navigation-group='application'],
+[data-navigation-group='feed'] {
+  --tone: var(--fb-nav-3);
+}
+[data-navigation-group='settings-data'],
+[data-navigation-group='account'] {
+  --tone: var(--fb-nav-4);
+}
+[data-navigation-group='tools'] {
+  --tone: var(--fb-text-muted);
+  .section {
+    font-weight: 550;
+    color: var(--tone);
+  }
+  .glyph {
+    background: transparent;
+  }
+}
+.section[aria-expanded='true'] > svg {
+  transform: rotate(90deg);
+}
+
+.destination.tariff-link,
+.destination.tariff-link[aria-current] {
+  background: var(--fb-color-brand);
+  color: var(--fb-text-on-accent);
+  isolation: isolate;
+  overflow: hidden;
+  font-weight: 640;
+}
+.destination.tariff-link:hover {
+  background: var(--fb-primary-hover);
 }

@@ -1,3 +1,4 @@
+import { PageLayoutService } from '../../core/services/page-layout.service';
 import { SummaryMetricComponent } from '../../shared/components/summary-metric/summary-metric.component';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { isWorkspaceShopActive } from '../../core/models/workspace-shop.models';
@@ -45,6 +46,7 @@ import { tablePageRows } from '../../shared/components/table-pager/table-page';
 import { BetaDiscordBannerComponent } from '../beta-discord/components/beta-discord-banner/beta-discord-banner.component';
 import { stockOverview } from './models/dashboard-overview';
 import { kpiChange } from './models/kpi-change';
+import { DashboardMarketplacesComponent } from './components/dashboard-marketplaces/dashboard-marketplaces.component';
 import { DashboardPreferencesService } from './services/dashboard-preferences.service';
 
 const euro = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
@@ -77,11 +79,13 @@ interface OverviewMetric {
     RevenueChartComponent,
     TablePagerComponent,
     BetaDiscordBannerComponent,
+    DashboardMarketplacesComponent,
   ],
   templateUrl: './dashboard.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DashboardComponent {
+  protected readonly newDesign = inject(PageLayoutService).newDesign;
   private readonly reports = inject(DashboardReportService);
   private readonly preferences = inject(DashboardPreferencesService);
   private readonly workspace = inject(WorkspaceService);

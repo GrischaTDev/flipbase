@@ -177,7 +177,7 @@ export class MarketplaceOverviewComponent {
           : null;
       if (context !== this.dialogContext) {
         this.dialogContext = context;
-        this.selectedPlatform.set('vinted');
+        this.selectedPlatform.set(this.route.snapshot.queryParamMap.get('platform') ?? 'vinted');
         this.accountSelection.set(null);
         this.createOpen.set(false);
         this.addOpen.set(false);

@@ -1,429 +1,523 @@
-<!-- Mobile Backdrop -->
-@if (isOpen()) {
+@if (!collapsed()) {
   <button
-    data-shared-ui-exception="backdrop"
     type="button"
-    class="fixed inset-0 bg-fb-scrim/60 backdrop-blur-sm z-40 md:hidden"
-    [attr.aria-label]="'NAV.CLOSE_MENU' | translate"
-    (click)="closed.emit()"
+    data-shared-ui-exception="backdrop"
+    class="tablet-backdrop fixed inset-0 bg-fb-scrim/30 z-40"
+    aria-label="Untermenü schließen"
+    (click)="setCollapsed(true)"
   ></button>
 }
-
-<!-- Helles Anthrazit Sidebar Container -->
-<aside
-  aria-label="Hauptnavigation"
-  class="fb-safe-sidebar fixed inset-y-0 left-0 z-50 flex h-dvh w-56 max-w-full flex-col border-r border-fb-border-subtle bg-fb-sidebar text-fb-text-secondary shadow-xl transition-transform duration-200 ease-out select-none md:z-30 md:translate-x-0 md:visible md:shadow-none"
-  [class.translate-x-0]="isOpen()"
-  [class.-translate-x-full]="!isOpen()"
-  [class.visible]="isOpen()"
-  [class.invisible]="!isOpen()"
->
-  <!-- Brand Logo Header -->
-  <div class="h-16 flex shrink-0 items-center justify-between px-3">
-    <a
-      [routerLink]="home()"
-      [attr.aria-label]="
-        replacedNavigationContext() ? 'Zurück zu Flipbase' : 'Flipbase – Zur Übersicht'
-      "
-      (click)="closed.emit()"
-      class="flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fb-primary/60"
-    >
-      <!--
-        Das Zeichen bringt seinen eigenen dunklen Grund mit und steht deshalb
-        in beiden Designs. Der Schriftzug daneben bleibt Text: So faerbt er
-        sich mit dem Design mit und laesst sich vorlesen und durchsuchen.
-      -->
-      @if (replacedNavigationContext()) {
-        <svg [lucideIcon]="backIcon" class="size-4 shrink-0" aria-hidden="true"></svg>
-        <span class="text-sm font-semibold text-fb-text-primary">Zurück zu Flipbase</span>
-      } @else {
-        <img
-          ngSrc="images/logo-mark.png"
-          width="36"
-          height="36"
-          alt=""
-          class="fb-logo-mark h-9 w-9"
-          priority
-        />
-        <span class="text-lg font-bold tracking-tight text-fb-text-primary">Flipbase</span>
-      }
-    </a>
-
-    <app-button
-      class="md:hidden"
-      variant="ghost"
-      [icon]="closeIcon"
-      [iconOnly]="true"
-      [ariaLabel]="'NAV.CLOSE_MENU' | translate"
-      (clicked)="closed.emit()"
-    />
+@let railClass =
+  'relative w-full flex-none flex-col items-center justify-center gap-1.5 rounded-xl text-caption font-medium tracking-tight hover:bg-white/5 hover:text-white';
+@let current = area();
+@let section = sectionMenu();
+@let showMasterData = !section && current.id === 'home' && unrestricted();
+@let compact = collapsed() && !isOpen();
+@if (isOpen()) {
+  <div
+    appModalDialog
+    dialogTitel="Menü"
+    class="fixed inset-0 z-50 md:hidden"
+    (dialogClose)="closed.emit()"
+  >
+    <ng-container [ngTemplateOutlet]="sidebarContent" />
   </div>
-
-  <!-- Arbeitsnavigation: feste fachliche Gruppen statt Arraypositionen. -->
-  <nav aria-label="Bereiche" class="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-2 pb-4">
-    @if (adminContext()) {
-      <p class="flex items-center gap-2 px-2 pb-3 text-lg font-semibold text-fb-text-primary">
-        <span>Administration</span>
-        <app-badge tone="admin" size="sm">Admin</app-badge>
-      </p>
-      <div data-admin-navigation>
-        <ng-container
-          [ngTemplateOutlet]="marketplaceNavigationItem"
-          [ngTemplateOutletContext]="{ $implicit: adminOverview }"
-        />
-        @for (group of adminNavigationGroups; track group.id) {
-          <div role="group" [attr.aria-labelledby]="'sidebar-admin-group-' + group.id">
-            <h2
-              [id]="'sidebar-admin-group-' + group.id"
-              class="px-2 pt-4 pb-1 text-xs font-semibold text-fb-text-secondary"
-            >
-              {{ group.label }}
-            </h2>
-            <ul class="space-y-0.5">
-              @for (item of group.items; track item.path) {
-                <li>
-                  <ng-container
-                    [ngTemplateOutlet]="marketplaceNavigationItem"
-                    [ngTemplateOutletContext]="{ $implicit: item, hasChildren: !!item.children }"
-                  />
-                  @if (item.children && isMarketplaceItemActive(item.path)) {
-                    <ul data-sub-navigation class="space-y-0.5">
-                      @for (child of item.children; track child.path) {
-                        @let active = isAdminChildActive(child);
-                        <li>
-                          <a
-                            [routerLink]="child.path"
-                            [attr.aria-current]="active ? 'page' : null"
-                            [class.font-semibold]="active"
-                            [class.font-medium]="!active"
-                            [class.text-fb-text-primary]="active"
-                            [class.text-fb-text-secondary]="!active"
-                            (click)="closed.emit()"
-                            class="flex items-center py-1 pl-8 pr-2 leading-5 rounded-md text-body motion-safe:transition-colors border border-transparent"
-                          >
-                            <span class="min-w-0 break-words">{{ child.label }}</span>
-                          </a>
-                        </li>
-                      }
-                    </ul>
-                  }
-                </li>
-              }
-            </ul>
-          </div>
-        }
-      </div>
-    } @else if (kleinanzeigenContext()) {
-      <p class="px-2 pb-3 text-lg font-semibold text-fb-text-primary">
-        <app-marketplace-platform-identity platform="kleinanzeigen" />
-      </p>
-      <ul class="space-y-0.5" data-kleinanzeigen-navigation>
-        @for (item of kleinanzeigenNavigation(); track item.path) {
-          <li>
-            <ng-container
-              [ngTemplateOutlet]="marketplaceNavigationItem"
-              [ngTemplateOutletContext]="{ $implicit: item }"
-            />
-          </li>
-        }
-      </ul>
-    } @else if (ebayContext()) {
-      <p class="px-2 pb-3 text-lg font-semibold text-fb-text-primary">
-        <app-marketplace-platform-identity platform="ebay" />
-      </p>
-      <ul class="space-y-0.5" data-ebay-navigation>
-        @for (item of ebayNavigation(); track item.path) {
-          <li>
-            <ng-container
-              [ngTemplateOutlet]="marketplaceNavigationItem"
-              [ngTemplateOutletContext]="{ $implicit: item }"
-            />
-          </li>
-        }
-      </ul>
-    } @else if (vintedContext()) {
-      <p class="px-2 pb-3 text-lg font-semibold text-fb-text-primary">
-        <app-marketplace-platform-identity platform="vinted" />
-      </p>
-      <ul class="space-y-0.5">
-        @for (item of vintedMainLinks(); track item.path) {
-          <li>
-            <ng-container
-              [ngTemplateOutlet]="marketplaceNavigationItem"
-              [ngTemplateOutletContext]="{ $implicit: item }"
-            />
-          </li>
-        }
-      </ul>
-      @for (group of vintedNavigationGroups; track group.id) {
-        <div
-          role="group"
-          [attr.data-vinted-navigation-group]="group.id"
-          [attr.aria-labelledby]="'sidebar-vinted-group-' + group.id"
-        >
-          <div
-            [id]="'sidebar-vinted-group-' + group.id"
-            class="px-2 pb-1 pt-3 text-xs font-semibold text-fb-text-muted"
+} @else {
+  <ng-container [ngTemplateOutlet]="sidebarContent" />
+}
+<ng-template #sidebarContent>
+  <aside
+    tabindex="-1"
+    aria-label="Hauptnavigation"
+    (keydown.escape)="setCollapsed(true)"
+    class="fb-safe-sidebar fixed inset-y-0 left-0 z-50 flex h-dvh max-w-full select-none bg-fb-sidebar text-fb-text-primary max-md:w-full max-md:pr-(--fb-safe-right) md:visible"
+    [class.collapsed]="collapsed()"
+    [class.invisible]="!isOpen()"
+    [class.visible]="isOpen()"
+  >
+    <nav
+      class="rail flex w-(--rail-width) flex-none flex-col gap-1.25 bg-(--fb-rail-bg) pb-3 text-(--fb-rail-text)"
+      aria-label="Bereiche"
+    >
+      <div
+        class="flex min-h-0 flex-1 flex-col gap-1.25 overflow-y-auto overscroll-contain px-1.5 pt-2.5 [scrollbar-width:thin]"
+      >
+        @for (entry of primaryAreas(); track entry.id) {
+          <a
+            [class]="railClass"
+            class="rail-link flex"
+            [class.market]="entry.id !== 'home'"
+            [routerLink]="areaPath(entry)"
+            [attr.data-area]="entry.id"
+            [attr.aria-label]="
+              entry.id === 'home'
+                ? !section && current.id === 'home'
+                  ? 'Flipbase – Zur Übersicht'
+                  : 'Zurück zu Flipbase'
+                : null
+            "
+            [attr.aria-current]="
+              !inSettings() && !inSupport() && !inCommunity() && current.id === entry.id
+                ? 'true'
+                : null
+            "
+            [title]="entry.id === 'shop' ? entry.label + ' verwalten' : entry.label"
+            (click)="setCollapsed(false)"
           >
-            {{ group.label }}
-          </div>
-          <ul class="space-y-0.5">
-            @for (item of group.items; track item.path) {
-              <li>
-                <ng-container
-                  [ngTemplateOutlet]="marketplaceNavigationItem"
-                  [ngTemplateOutletContext]="{ $implicit: item }"
-                />
-              </li>
-            }
-          </ul>
-        </div>
-      }
-    } @else {
-      <div data-sidebar-primary class="shrink-0 space-y-0.5">
-        @if (!isAccountant() && !isMember()) {
-          <ng-container
-            [ngTemplateOutlet]="navigationItem"
-            [ngTemplateOutletContext]="{ $implicit: dashboardItem, indented: false }"
-          />
-        }
-
-        @for (group of navigationGroups(); track group.id) {
-          @if (group.items.length > 0) {
-            <div
-              role="group"
-              [attr.data-navigation-group]="group.id"
-              [attr.aria-labelledby]="'sidebar-group-' + group.id"
-            >
-              @let groupLabel = group.labelKey | translate;
-              <div
-                [id]="'sidebar-group-' + group.id"
-                class="px-2 pb-1 pt-3 text-xs font-semibold text-fb-text-muted"
-              >
-                {{ groupLabel === group.labelKey ? group.label : groupLabel }}
-              </div>
-              <ul class="space-y-0.5">
-                @for (item of group.items; track item.path) {
-                  <li>
-                    <ng-container
-                      [ngTemplateOutlet]="navigationItem"
-                      [ngTemplateOutletContext]="{ $implicit: item, indented: false }"
-                    />
-                  </li>
-                }
-              </ul>
-            </div>
-          }
-        }
-        @if (financesGroup && !isAccountant() && !isMember()) {
-          <div
-            role="group"
-            data-navigation-group="finances"
-            aria-labelledby="sidebar-group-finances"
-          >
-            <ng-container
-              [ngTemplateOutlet]="expandableGroup"
-              [ngTemplateOutletContext]="{ $implicit: financesGroup, icon: financesIcon }"
-            />
-          </div>
-        }
-      </div>
-    }
-    @if (!adminContext()) {
-      <div data-sidebar-lower class="mt-auto shrink-0 pt-2">
-        @if (!marketplaceContext() && pwaService.showInstallationOffer()) {
-          <app-button
-            class="mb-3"
-            variant="primary"
-            size="lg"
-            [fullWidth]="true"
-            [icon]="smartphoneIcon"
-            title="Flipbase als App auf deinem Gerät installieren"
-            (clicked)="startAppInstallation($event)"
-          >
-            App installieren
-          </app-button>
-        }
-        @if (!isAccountant() && !isMember()) {
-          @if (!marketplaceContext() && toolsGroup) {
-            <div role="group" data-navigation-group="tools" aria-labelledby="sidebar-group-tools">
-              <ng-container
-                [ngTemplateOutlet]="expandableGroup"
-                [ngTemplateOutletContext]="{ $implicit: toolsGroup, icon: toolsIcon }"
+            @if (entry.id === 'home') {
+              <span class="brand-mark size-8.5 bg-fb-primary" aria-hidden="true"></span>
+            } @else if (entry.logo) {
+              <img
+                class="size-7 rounded-lg"
+                [class]="entry.id === 'ebay' ? 'bg-white p-0.5' : ''"
+                [ngSrc]="entry.logo"
+                width="28"
+                height="28"
+                alt=""
               />
-            </div>
-          }
-          <ng-container
-            [ngTemplateOutlet]="expandableGroup"
-            [ngTemplateOutletContext]="{ $implicit: ideasGroup, icon: ideasIcon }"
-          />
-          @if (canSubscribe()) {
-            <a
-              routerLink="/plans"
-              routerLinkActive="font-bold"
-              ariaCurrentWhenActive="page"
-              (click)="closed.emit()"
-              class="tariff-link relative isolate my-1 flex min-h-11 items-center gap-2 overflow-hidden rounded-[10px] bg-fb-primary py-1.5 pr-4 pl-3 text-body font-semibold text-fb-on-accent shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-text-primary"
-            >
-              <app-premium-effect tone="on-accent" size="compact" />
-              <span class="relative min-w-0 flex-1">{{ 'COMMON.EXPLORE_PLANS' | translate }}</span>
-              <span
-                class="tariff-link-icon relative grid size-6 shrink-0 place-items-center rounded-md border border-fb-on-accent/25 bg-fb-brand-strong text-fb-on-accent"
+            } @else if (entry.id === 'shop') {
+              <svg
+                [lucideIcon]="entry.icon"
+                class="size-7 rounded-lg bg-(--fb-shop-icon) p-1 text-white"
                 aria-hidden="true"
+              ></svg>
+            }
+            {{ entry.label }}
+            @if (entry.id === 'shop') {
+              <span
+                class="-mt-0.5 rounded bg-fb-nav-surface px-1.5 text-micro leading-4 font-bold text-fb-nav-badge"
+                >Demo</span
               >
-                <svg [lucideIcon]="plansIcon" class="size-3.5"></svg>
-              </span>
-            </a>
-          }
+            }
+          </a>
         }
-        <div data-sidebar-divider class="mt-1.5 border-t border-fb-border-subtle pt-1.5 pb-2">
-          @if (!isAccountant() && !isMember()) {
-            <ng-container
-              [ngTemplateOutlet]="navigationItem"
-              [ngTemplateOutletContext]="{ $implicit: masterDataItem, indented: false }"
-            />
+        <a
+          [class]="railClass"
+          class="rail-link mt-auto flex"
+          data-area="community"
+          data-community-link
+          [routerLink]="communityLink().path"
+          [attr.aria-label]="communityLabel()"
+          title="Community"
+          [attr.aria-current]="inCommunity() ? 'true' : null"
+          (click)="setCollapsed(false)"
+        >
+          <svg [lucideIcon]="communityIcon" class="size-6" aria-hidden="true"></svg>
+          Community
+          @if (community.unreadDirectCount(); as count) {
+            <span
+              data-unread-direct
+              class="absolute top-0.5 right-2 rounded-full bg-fb-primary px-1.5 text-micro font-bold text-fb-on-accent"
+              aria-hidden="true"
+              >{{ count }}</span
+            >
           }
-          <ng-container
-            [ngTemplateOutlet]="navigationItem"
-            [ngTemplateOutletContext]="{ $implicit: settingsItem, indented: false }"
-          />
-          @if (isOperator() && !isMember()) {
-            <ng-container
-              [ngTemplateOutlet]="navigationItem"
-              [ngTemplateOutletContext]="{ $implicit: operatorItem, indented: false }"
-            />
-          }
-        </div>
+        </a>
+        <a
+          [class]="railClass"
+          class="rail-link flex"
+          data-area="support"
+          [routerLink]="supportLink().path"
+          title="Support"
+          [attr.aria-current]="inSupport() ? 'true' : null"
+          (click)="setCollapsed(false)"
+        >
+          <svg [lucideIcon]="supportIcon" class="size-6" aria-hidden="true"></svg>
+          Support
+        </a>
+        <a
+          [class]="railClass"
+          class="rail-link flex"
+          data-area="settings"
+          [routerLink]="settings.path"
+          [title]="label(settings)"
+          [attr.aria-current]="inSettings() ? 'true' : null"
+          (click)="setCollapsed(false)"
+        >
+          <svg [lucideIcon]="settingsIcon" class="size-6" aria-hidden="true"></svg>
+          {{ label(settings) }}
+        </a>
+        @if (adminArea(); as admin) {
+          <a
+            [class]="railClass"
+            class="rail-link flex"
+            data-area="admin"
+            [routerLink]="areaPath(admin)"
+            aria-label="Admin – Administration"
+            [title]="admin.label"
+            [attr.aria-current]="current.id === admin.id ? 'true' : null"
+            (click)="setCollapsed(false)"
+          >
+            <svg [lucideIcon]="admin.icon" class="size-6" aria-hidden="true"></svg>
+            Admin
+          </a>
+        }
+        <button
+          type="button"
+          class="reopen w-full flex-none justify-center items-center rounded-xl hover:bg-white/5 hover:text-white"
+          data-shared-ui-exception="navigation"
+          aria-label="Untermenü öffnen"
+          title="Untermenü öffnen"
+          (click)="setCollapsed(false)"
+        >
+          <svg [lucideIcon]="panelOpen" class="size-5" aria-hidden="true"></svg>
+        </button>
       </div>
-    }
-  </nav>
-
-  <ng-template #marketplaceNavigationItem let-item let-hasChildren="hasChildren">
-    <a
-      [routerLink]="item.path"
-      [attr.aria-label]="item.ariaLabel ?? null"
-      [attr.aria-current]="!hasChildren && isMarketplaceItemActive(item.path) ? 'page' : null"
-      [class.font-semibold]="isMarketplaceItemActive(item.path)"
-      (click)="closed.emit()"
-      class="flex items-center gap-2 px-2 py-1 leading-5 rounded-md text-body font-medium text-fb-text-secondary motion-safe:transition-colors border border-transparent"
-    >
-      <svg
-        [lucideIcon]="iconFor(item)"
-        class="size-4 shrink-0 text-fb-text-muted"
-        aria-hidden="true"
-      ></svg>
-      <span class="min-w-0 break-words">{{ item.label }}</span>
-      @if (item.path === vintedInboxPath && vintedInboxUnreadLabel(); as unreadLabel) {
-        <app-badge data-vinted-inbox-unread class="ml-auto shrink-0" tone="brand" shape="pill">
-          {{ unreadLabel }}<span class="sr-only"> ungelesen</span>
-        </app-badge>
+      @if (compact && showPlans()) {
+        <ng-container [ngTemplateOutlet]="link" [ngTemplateOutletContext]="{ $implicit: plans }" />
       }
-    </a>
-  </ng-template>
+    </nav>
 
-  <!-- Ein Linktemplate erhält Markierungen und Untermenüs in allen Gruppen konsistent. -->
-  <ng-template #expandableGroup let-group let-icon="icon">
-    @let expanded = expandedGroups()[group.id] ?? false;
-    @let label = group.labelKey | translate;
+    <div class="panel w-(--menu-width) flex min-w-0 flex-col max-md:flex-1">
+      <div
+        class="heading h-16 pl-5.5 pr-3.5 text-xl tracking-tight flex shrink-0 items-center justify-between"
+      >
+        <strong class="font-bold leading-tight" [class]="section ? 'text-lg' : ''">{{
+          section?.title ?? current.label
+        }}</strong>
+        <span class="md:hidden"
+          ><app-button
+            variant="ghost"
+            [icon]="closeIcon"
+            [iconOnly]="true"
+            ariaLabel="Menü schließen"
+            (clicked)="closed.emit()"
+        /></span>
+        <span class="hidden md:block"
+          ><app-button
+            variant="ghost"
+            [icon]="panelClose"
+            [iconOnly]="true"
+            ariaLabel="Untermenü ausblenden"
+            (clicked)="setCollapsed(true)"
+        /></span>
+      </div>
+      <button
+        type="button"
+        data-shared-ui-exception="navigation"
+        class="search mx-4 mb-(--gap) h-9.5 flex-none bg-fb-bg pr-2.5 pl-3 font-normal text-fb-text-muted ring-1 ring-fb-line ring-inset"
+        aria-haspopup="dialog"
+        aria-keyshortcuts="Control+K Meta+K"
+        (click)="openSearch()"
+      >
+        <svg [lucideIcon]="searchIcon" class="size-4" aria-hidden="true"></svg>Menü durchsuchen<kbd
+          class="ml-auto whitespace-nowrap rounded-md border border-fb-line bg-fb-surface px-1.25 py-px [font-family:inherit] text-caption font-medium"
+          aria-hidden="true"
+          >{{ searchShortcut }}</kbd
+        >
+      </button>
+      @if (quickCreate()) {
+        <div class="mx-4 mb-2 shrink-0">
+          <app-button
+            size="lg"
+            variant="primary"
+            [fullWidth]="true"
+            [icon]="addIcon"
+            [link]="createLink.path"
+            (clicked)="selectPage()"
+            >{{ createLink.label }}</app-button
+          >
+        </div>
+      }
+      @if (section) {
+        <nav
+          class="menu min-h-0 flex-1 overflow-y-auto overscroll-contain"
+          [attr.aria-label]="section.label"
+        >
+          @if (section.groups?.(); as groups) {
+            @for (group of groups; track group.id) {
+              <ng-container
+                [ngTemplateOutlet]="menuGroup"
+                [ngTemplateOutletContext]="{
+                  $implicit: group,
+                  active: activeSectionGroup()?.id === group.id,
+                  links: sectionGroupLinks,
+                }"
+              />
+            }
+          } @else {
+            @for (item of section.items(); track item.path) {
+              <ng-container
+                [ngTemplateOutlet]="sectionLink"
+                [ngTemplateOutletContext]="{ $implicit: item, direct: true }"
+              />
+              @if (section.activeId() === item.id && section.details?.(); as details) {
+                <ng-container
+                  [ngTemplateOutlet]="details"
+                  [ngTemplateOutletContext]="{ $implicit: closeDetails }"
+                />
+              }
+            }
+          }
+        </nav>
+      } @else {
+        <nav
+          class="menu min-h-0 flex-1 overflow-y-auto overscroll-contain"
+          [class]="current.id === 'home' ? 'flex flex-col *:shrink-0' : ''"
+          [attr.aria-label]="current.label"
+          [attr.data-admin-navigation]="current.id === 'admin' ? '' : null"
+          [attr.data-ebay-navigation]="current.id === 'ebay' ? '' : null"
+          [attr.data-kleinanzeigen-navigation]="current.id === 'kleinanzeigen' ? '' : null"
+        >
+          @for (item of current.direct; track item.path) {
+            <ng-container
+              [ngTemplateOutlet]="link"
+              [ngTemplateOutletContext]="{ $implicit: item, direct: true }"
+            />
+          }
+          @if (current.id !== 'home' && current.groups.length && current.direct.length) {
+            <hr />
+          }
+          @for (group of current.groups; track group.id) {
+            <ng-container
+              [ngTemplateOutlet]="menuGroup"
+              [ngTemplateOutletContext]="{
+                $implicit: group,
+                active: activeGroup()?.id === group.id,
+                links: areaGroupLinks,
+              }"
+            />
+          }
+        </nav>
+      }
+      @if (
+        current.id === 'home' && (!section || inSettings()) && pwaService.showInstallationOffer()
+      ) {
+        <app-button
+          class="mx-3 mb-2 shrink-0"
+          variant="primary"
+          [fullWidth]="true"
+          [icon]="smartphoneIcon"
+          title="Flipbase als App auf deinem Gerät installieren"
+          (clicked)="startAppInstallation($event)"
+          >App installieren</app-button
+        >
+      }
+      @if (showMasterData || showPlans()) {
+        <nav
+          aria-label="Schnellzugriff"
+          class="flex shrink-0 flex-col gap-1 border-fb-line px-3 pb-3"
+          [class]="showMasterData ? '' : 'border-t pt-3'"
+        >
+          @if (showMasterData) {
+            <ng-container
+              [ngTemplateOutlet]="link"
+              [ngTemplateOutletContext]="{ $implicit: masterData, direct: true }"
+            />
+          }
+          @if (!compact && showPlans()) {
+            <ng-container
+              [ngTemplateOutlet]="link"
+              [ngTemplateOutletContext]="{ $implicit: plans, direct: true }"
+            />
+          }
+        </nav>
+      }
+    </div>
+  </aside>
+</ng-template>
+
+<ng-template #menuGroup let-group let-active="active" let-links="links">
+  @let expanded = expandedGroups()[group.id] ?? false;
+  <div
+    role="group"
+    [class]="group.id === 'tools' ? 'mt-auto pt-1' : ''"
+    [attr.aria-labelledby]="'sidebar-group-' + group.id"
+    [attr.data-navigation-group]="group.id"
+    [attr.data-vinted-navigation-group]="current.id === 'vinted' ? group.id : null"
+  >
+    @if (group.id === 'tools') {
+      <div class="mx-1 mb-1 border-t border-fb-line"></div>
+    }
     <button
-      data-shared-ui-exception="navigation"
       type="button"
+      data-shared-ui-exception="navigation"
+      class="section w-full pr-2.5 pl-1.75 tracking-tight"
       [id]="'sidebar-group-' + group.id"
-      [attr.aria-controls]="'sidebar-' + group.id"
       [attr.aria-expanded]="expanded"
-      [class.font-semibold]="isGroupActive(group)"
+      [attr.aria-controls]="'sidebar-' + group.id"
+      [class.font-semibold]="active"
       (click)="toggleGroup(group.id)"
-      class="w-full flex items-center hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-primary pointer-coarse:min-h-11 gap-2 px-2 py-1 leading-5 rounded-md text-left text-body font-medium text-fb-text-secondary motion-safe:transition-colors border border-transparent cursor-pointer"
     >
-      <svg [lucideIcon]="icon" class="w-4 h-4 text-fb-text-muted shrink-0" aria-hidden="true"></svg>
-      <span class="min-w-0 break-words">{{ label === group.labelKey ? group.label : label }}</span>
+      <span
+        class="glyph grid size-7.25 flex-none place-items-center rounded-lg text-(color:--tone)"
+      >
+        <svg [lucideIcon]="groupIcon(group.id)" class="size-4.25" aria-hidden="true"></svg>
+      </span>
+      {{ label(group) }}
       <svg
         [lucideIcon]="chevronIcon"
-        [class]="
-          'ml-auto w-4 h-4 shrink-0 transition-transform motion-reduce:transition-none' +
-          (expanded ? ' rotate-90' : '')
-        "
+        class="ml-auto size-4 shrink-0 text-fb-text-muted"
         aria-hidden="true"
       ></svg>
     </button>
-    <ul [id]="'sidebar-' + group.id" [hidden]="!expanded" class="space-y-0.5">
-      @for (item of group.items; track item.path) {
+    <ul
+      class="children ml-5.25 mb-1 border-l border-fb-line pl-2.25"
+      [id]="'sidebar-' + group.id"
+      [hidden]="!expanded"
+    >
+      <ng-container
+        [ngTemplateOutlet]="links"
+        [ngTemplateOutletContext]="{ $implicit: group.items }"
+      />
+    </ul>
+  </div>
+</ng-template>
+<ng-template #areaGroupLinks let-items>
+  @for (item of items; track item.path) {
+    <li>
+      @if (item.idea && !items[$index - 1]?.idea) {
+        <span
+          class="mx-3 mt-2 block border-t border-fb-line pt-2 pb-1 text-label font-semibold text-fb-text-muted"
+        >
+          {{ label(ideas) }}
+        </span>
+      }
+      <ng-container [ngTemplateOutlet]="link" [ngTemplateOutletContext]="{ $implicit: item }" />
+    </li>
+  }
+</ng-template>
+<ng-template #sectionGroupLinks let-items>
+  @for (item of items; track item.path) {
+    <li>
+      <ng-container
+        [ngTemplateOutlet]="sectionLink"
+        [ngTemplateOutletContext]="{ $implicit: item }"
+      />
+    </li>
+  }
+</ng-template>
+<ng-template #sectionLink let-item let-direct="direct">
+  <a
+    class="destination"
+    [class.direct]="direct"
+    [routerLink]="item.path"
+    [attr.aria-current]="section?.activeId() === item.id ? 'page' : null"
+    [attr.title]="item.description ?? null"
+    [attr.aria-label]="item.description ? item.label + ' ' + item.description : null"
+    (click)="selectPage()"
+  >
+    @if (direct && item.icon) {
+      <svg
+        [lucideIcon]="item.icon"
+        class="size-4.75 shrink-0 text-fb-text-muted"
+        aria-hidden="true"
+      ></svg>
+    }
+    {{ item.label }}
+    @if (item.count) {
+      <app-badge class="ml-auto" tone="info" shape="pill">{{ item.count }}</app-badge>
+    }
+  </a>
+</ng-template>
+<ng-template #link let-item let-direct="direct">
+  @let selectedPage = active(item);
+  <a
+    [routerLink]="item.path"
+    class="destination"
+    [class.tariff-link]="item.path === '/plans'"
+    [class.direct]="direct"
+    [attr.aria-label]="item.ariaLabel ?? null"
+    [attr.aria-current]="selectedPage && (!item.children || current.id === 'admin') ? 'page' : null"
+    (click)="selectPage()"
+  >
+    @if (direct && item.path !== '/plans') {
+      <svg
+        [lucideIcon]="iconFor(item)"
+        class="size-4.75 shrink-0 text-fb-text-muted"
+        aria-hidden="true"
+      ></svg>
+    }
+    @if (item.path === '/plans') {
+      @if (direct) {
+        <app-premium-effect tone="on-accent" size="compact" />
+      }
+      <span class="relative">{{ label(item) }}</span>
+      @if (direct) {
+        <svg [lucideIcon]="plansIcon" class="relative ml-auto size-4" aria-hidden="true"></svg>
+      }
+    } @else {
+      {{ label(item) }}
+    }
+    @if (item.path === '/marketplaces/vinted/messages' && unread()) {
+      <app-badge
+        data-vinted-inbox-unread
+        class="ml-auto shrink-0 [--fb-badge-brand:var(--fb-primary)] [--fb-badge-on-brand:var(--fb-text-on-accent)] [&>span]:min-w-5 [&>span]:px-1"
+        tone="brand"
+        shape="pill"
+        >{{ unread() }}<span class="sr-only"> ungelesen</span></app-badge
+      >
+    }
+    @if (item.demo) {
+      <span
+        class="ml-auto rounded bg-fb-nav-surface px-1.5 py-0.5 text-caption font-bold text-fb-nav-badge"
+        title="Noch nicht einsatzbereit – Zahlungen und Rechtstexte sind Platzhalter"
+        >Demo</span
+      >
+    }
+  </a>
+  @if (item.children && selectedPage && current.id !== 'admin') {
+    <ul class="pl-3" data-sub-navigation>
+      @for (child of item.children; track child.path) {
         <li>
-          <ng-container
-            [ngTemplateOutlet]="navigationItem"
-            [ngTemplateOutletContext]="{ $implicit: item, indented: true }"
-          />
+          <a
+            class="destination"
+            [routerLink]="child.path"
+            [attr.aria-current]="childActive(child) ? 'page' : null"
+            (click)="selectPage()"
+            >{{ child.label }}</a
+          >
         </li>
       }
     </ul>
-  </ng-template>
-  <ng-template #navigationItem let-item let-indented="indented">
-    @let itemLabel = item.labelKey | translate;
-    <a
-      [routerLink]="item.path"
-      [attr.aria-label]="
-        vintedContext() && item.path === settingsItem.path ? 'Allgemeine Einstellungen' : null
-      "
-      [attr.aria-current]="!item.children && isItemActive(item) ? 'page' : null"
-      [class.font-semibold]="isItemActive(item)"
-      [class.pl-8]="indented"
-      [class.pl-2]="!indented"
-      (click)="closed.emit()"
-      class="flex items-center gap-2 pr-2 py-1 leading-5 rounded-md text-body font-medium text-fb-text-secondary motion-safe:transition-colors border border-transparent"
+  }
+</ng-template>
+@if (searchOpen()) {
+  <app-modal-shell
+    title="Menü durchsuchen"
+    [hasFooter]="false"
+    [closeOnBackdrop]="true"
+    (closed)="searchOpen.set(false)"
+  >
+    <app-custom-search-input
+      data-initial-focus
+      placeholder="Alle Bereiche durchsuchen"
+      ariaLabel="Alle Bereiche durchsuchen"
+      [value]="query()"
+      (valueChange)="query.set($event); selected.set(0)"
+      [clearOnEscape]="false"
+      [clearable]="false"
+      inputRole="combobox"
+      [expanded]="true"
+      controlsId="nav-results"
+      [activeDescendantId]="results().length ? 'nav-hit-' + selected() : null"
+      (keydown)="searchKey($event)"
+    />
+    <div
+      id="nav-results"
+      role="listbox"
+      aria-label="Menüeinträge"
+      class="mt-3 nav-results overflow-y-auto"
     >
-      @if (item.platform) {
-        <img
-          [ngSrc]="platformLogoFor(item)"
-          width="16"
-          height="16"
-          alt=""
-          class="size-4 shrink-0 object-contain rounded-xs"
-        />
-      } @else if (!indented) {
-        <svg
-          [lucideIcon]="iconFor(item)"
-          class="w-4 h-4 text-fb-text-muted shrink-0"
-          aria-hidden="true"
-        ></svg>
-      }
-      <span class="min-w-0 break-words">{{
-        itemLabel === item.labelKey ? item.label : itemLabel
-      }}</span>
-      @if (item.path === '/admin') {
-        <app-badge class="ml-auto shrink-0" tone="admin">Admin</app-badge>
-      }
-      @if (item.demo) {
-        <span
-          class="ml-auto px-1.5 py-0.5 rounded text-caption font-bold bg-fb-nav-surface text-fb-nav-badge border border-fb-nav-border shrink-0"
-          title="Noch nicht einsatzbereit – Zahlungen und Rechtstexte sind Platzhalter"
+      @for (result of results(); track $index) {
+        <a
+          [routerLink]="result.path"
+          role="option"
+          tabindex="-1"
+          [id]="'nav-hit-' + $index"
+          [attr.aria-selected]="$index === selected()"
+          (click)="selectPage()"
+          class="block rounded-lg px-3 py-2 hover:bg-fb-subtle aria-selected:bg-fb-subtle"
         >
-          Demo
-        </span>
+          <strong class="block text-body">{{ result.label }}</strong><span
+            class="text-label text-fb-text-muted"
+            >{{ result.location }}</span
+          >
+        </a>
       }
-    </a>
-
-    @if (item.children && isItemActive(item)) {
-      <ul data-sub-navigation class="space-y-0.5">
-        @for (child of item.children; track child.path) {
-          @let active = isChildActive(child);
-          <li>
-            <a
-              [routerLink]="child.path"
-              [attr.aria-current]="active ? 'page' : null"
-              [class.font-semibold]="active"
-              [class.font-medium]="!active"
-              [class.text-fb-text-primary]="active"
-              [class.text-fb-text-secondary]="!active"
-              (click)="closed.emit()"
-              [class.pl-12]="indented"
-              [class.pl-8]="!indented"
-              class="flex items-center py-1 pr-2 leading-5 rounded-md text-body motion-safe:transition-colors border border-transparent"
-            >
-              <span class="min-w-0 break-words">{{ child.label }}</span>
-            </a>
-          </li>
-        }
-      </ul>
+    </div>
+    @if (!results().length) {
+      <p role="status" class="p-3 text-body">Keine passenden Seiten gefunden.</p>
     }
-  </ng-template>
-</aside>
+  </app-modal-shell>
+}

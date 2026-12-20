@@ -8,6 +8,7 @@ import {
   linkedSignal,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
@@ -17,6 +18,7 @@ import {
   LucideFlag,
   LucideLightbulb,
   LucideLockKeyhole,
+  LucideCircleHelp,
   LucideMessagesSquare,
   LucidePlus,
   LucideShieldCheck,
@@ -67,6 +69,7 @@ export class CommunityComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
+  protected readonly account = computed(() => this.auth.currentUser()?.id);
   private readonly api = inject(CommunityApiService);
   private readonly toast = inject(ToastService);
   private readonly destroy = inject(DestroyRef);
@@ -99,7 +102,17 @@ export class CommunityComponent {
     const id = Number(this.query().get('message'));
     return Number.isSafeInteger(id) && id > 0 ? id : undefined;
   });
-  protected readonly tabs = computed<readonly RouteTab[]>(() => {
+  private readonly chat = viewChild(CommunityChatComponent);
+  private readonly tickets = viewChild(CommunityTicketsComponent);
+  protected readonly newDesign = inject(PageLayoutService).newDesign;
+  protected readonly supportPage = computed(
+    () =>
+      this.newDesign() &&
+      !this.admin &&
+      !this.accountOnly &&
+      this.params().get('area') === 'tickets',
+  );
+  private readonly menuItems = computed<readonly RouteTab[]>(() => {
     const chat = {
       id: 'chat',
       label: 'Live-Chat',
@@ -117,7 +130,7 @@ export class CommunityComponent {
       label: this.admin ? 'Tickets' : 'Privater Support',
       path: this.base + '/tickets',
       icon: this.admin ? LucideHeadset : LucideLockKeyhole,
-      count: this.state()?.tickets || undefined,
+      count: this.supportPage() ? undefined : this.state()?.tickets || undefined,
     };
     const reports = {
       id: 'reports',
@@ -127,7 +140,7 @@ export class CommunityComponent {
       count: this.state()?.reports || undefined,
     };
     const permissions = this.state()?.permissions ?? [];
-    const tabs = this.admin
+    return this.admin
       ? [
           ...(permissions.includes('tickets') ? [tickets] : []),
           ...(permissions.includes('moderate') || permissions.includes('private_reports')
@@ -136,15 +149,26 @@ export class CommunityComponent {
           ...(permissions.includes('feedback') ? [feedback] : []),
           ...(permissions.includes('moderate') ? [chat] : []),
         ]
-      : [chat, feedback, tickets];
-    if (!this.compact()) return tabs;
-    return tabs.map((tab) => ({ ...tab, icon: undefined }));
+      : !this.newDesign() || this.accountOnly
+        ? [chat, feedback, tickets]
+        : this.supportPage()
+          ? [{ ...tickets, label: 'Hilfe & Kontakt', icon: LucideCircleHelp }]
+          : [chat, feedback];
   });
+  protected readonly tabs = computed(() =>
+    this.compact()
+      ? this.menuItems().map((tab) => ({ ...tab, icon: undefined }))
+      : this.menuItems(),
+  );
   protected readonly area = computed(() => {
     const id = this.params().get('area');
     return (
-      this.tabs().find((tab) => tab.id === id)?.id ??
-      (this.admin ? this.tabs()[0]?.id : !this.state()?.paid ? 'tickets' : 'chat')
+      this.menuItems().find((tab) => tab.id === id)?.id ??
+      (this.admin
+        ? this.menuItems()[0]?.id
+        : (this.accountOnly || !this.newDesign()) && !this.state()?.paid
+          ? 'tickets'
+          : 'chat')
     );
   });
   protected readonly create = linkedSignal({ source: this.area, computation: () => 0 });
@@ -159,11 +183,23 @@ export class CommunityComponent {
     this.narrow?.addEventListener('change', resize);
     this.destroy.onDestroy(() => this.narrow?.removeEventListener('change', resize));
     const layout = inject(PageLayoutService);
+    if (!this.admin && !this.accountOnly) {
+      const details = computed(() => this.chat()?.sidebar() ?? this.tickets()?.sidebar());
+      effect(() =>
+        layout.sectionMenu.set({
+          title: this.supportPage() ? 'Support' : 'Community',
+          label: this.supportPage() ? 'Support' : 'Community',
+          items: this.menuItems,
+          activeId: this.area,
+          details,
+        }),
+      );
+      this.destroy.onDestroy(() => layout.sectionMenu.set(null));
+    }
     layout.setViewportLocked(true);
     this.destroy.onDestroy(() => layout.setViewportLocked(false));
-    const account = computed(() => this.auth.currentUser()?.id);
     effect(() => {
-      const id = account();
+      const id = this.account();
       this.state.set(null);
       this.form.reset();
       this.editing.set(false);
@@ -171,7 +207,7 @@ export class CommunityComponent {
     });
     effect(() => {
       this.api.revision();
-      if (account()) untracked(() => void this.reload());
+      if (this.account() && !this.supportPage()) untracked(() => void this.reload());
     });
     const chatActive = computed(
       () => this.area() === 'chat' && !!this.state()?.paid && !!this.state()?.profile,
@@ -184,7 +220,7 @@ export class CommunityComponent {
         cleanup(this.api.watch('community:feedback:board'));
     });
     const timer = setInterval(() => {
-      if (!document.hidden) void this.reload();
+      if (!document.hidden && !this.supportPage()) void this.reload();
     }, 60000);
     this.destroy.onDestroy(() => clearInterval(timer));
   }
@@ -218,8 +254,13 @@ export class CommunityComponent {
       }
     }
   }
+  protected openChat(peer: string | null) {
+    void this.router.navigate([this.base, 'chat'], {
+      queryParams: peer ? { target: peer, direct: 1 } : {},
+    });
+  }
   protected go(area: string, target?: number) {
-    if (this.admin && !this.tabs().some((tab) => tab.id === area)) {
+    if (this.admin && !this.menuItems().some((tab) => tab.id === area)) {
       void this.router.navigate(['/support', area], { queryParams: { target } });
       return;
     }

@@ -1,22 +1,24 @@
-<div
-  class="border-l-3"
-  [class]="peer() ? 'border-transparent' : 'border-fb-primary bg-fb-surface-hover'"
-  [attr.aria-current]="!peer() ? 'true' : null"
->
-  <app-button
-    [fullWidth]="true"
-    variant="list-row"
-    density="compact"
-    contentAlign="start"
-    [icon]="icons.hash"
-    (clicked)="choose(null)"
+@if (!sidebar()) {
+  <div
+    class="border-l-3"
+    [class]="peer() ? 'border-transparent' : 'border-fb-primary bg-fb-surface-hover'"
+    [attr.aria-current]="!peer() ? 'true' : null"
   >
-    Allgemein
-    @if (!peer()) {
-      <span class="sr-only"> (aktueller Chat)</span>
-    }
-  </app-button>
-</div>
+    <app-button
+      [fullWidth]="true"
+      variant="list-row"
+      density="compact"
+      contentAlign="start"
+      [icon]="icons.hash"
+      (clicked)="choose(null)"
+    >
+      Allgemein
+      @if (!peer()) {
+        <span class="sr-only"> (aktueller Chat)</span>
+      }
+    </app-button>
+  </div>
+}
 <div class="mb-1 mt-2 flex items-center justify-between gap-2 pl-2">
   <h3 class="text-sm font-semibold">Direktnachrichten</h3>
   @if (writable()) {
@@ -76,10 +78,8 @@
 }
 <ng-template #row let-contact>
   <div
-    class="border-l-3"
-    [class]="
-      peer() === contact.peer.id ? 'border-fb-primary bg-fb-surface-hover' : 'border-transparent'
-    "
+    class="rounded-lg"
+    [class]="peer() === contact.peer.id ? 'bg-(--fb-sidebar-current)' : ''"
     [attr.aria-current]="peer() === contact.peer.id ? 'true' : null"
   >
     <app-button

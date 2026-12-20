@@ -30,6 +30,7 @@ import {
   LucideMenu as Menu,
   LucideMessagesSquare,
   LucideSun as Sun,
+  LucidePanelsTopLeft,
   LucideMoon as Moon,
   LucideBell as Bell,
   LucideCheckCheck as CheckCheck,
@@ -59,7 +60,10 @@ import {
 } from './header-notification-category';
 import { AuthService } from '../../core/services/auth.service';
 import { ProfileAvatarService } from '../../core/services/profile-avatar.service';
-import { CommunityApiService } from '../../features/community/community-api.service';
+import {
+  CommunityApiService,
+  communityLinkLabel,
+} from '../../features/community/community-api.service';
 import { TeamAccessComponent } from '../../features/platform-admin/team/team-access.component';
 import { WebhookService } from '../../core/services/webhook.service';
 import { ConfirmDialogService } from '../../shared/components/confirm-dialog/confirm-dialog.service';
@@ -384,14 +388,12 @@ export class HeaderComponent {
   readonly headerAdminRole = computed(() =>
     visibleHeaderRole(this.workspace.currentRole() !== 'member' && this.operatorService.operator()),
   );
-  readonly communityLabel = computed(() => {
-    const count = this.communityNotifications.unreadDirectCount();
-    if (!count) return 'Community & Support';
-    return (
-      'Community & Support, ' +
-      (count === 1 ? '1 ungelesene Privatnachricht' : count + ' ungelesene Privatnachrichten')
-    );
-  });
+  readonly communityLabel = computed(() =>
+    communityLinkLabel(
+      this.communityNotifications.unreadDirectCount(),
+      !this.pageLayout.newDesign() || this.personalOnly() ? 'Community & Support' : 'Community',
+    ),
+  );
 
   // Icons
   readonly GlobeIcon = Globe;
@@ -399,6 +401,10 @@ export class HeaderComponent {
   readonly UserIcon = UserIcon;
   readonly MenuIcon = Menu;
   readonly communityIcon = LucideMessagesSquare;
+  readonly designIcon = LucidePanelsTopLeft;
+  readonly designLabel = computed(() =>
+    this.pageLayout.newDesign() ? 'Altes Design' : 'Neues Design',
+  );
   readonly SunIcon = Sun;
   readonly MoonIcon = Moon;
   readonly settingsIcon = Settings;

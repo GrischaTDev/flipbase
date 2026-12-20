@@ -14,6 +14,7 @@ import {
   signal,
   untracked,
   viewChild,
+  type TemplateRef,
 } from '@angular/core';
 import {
   LucideArrowLeft,
@@ -90,6 +91,8 @@ export class CommunityChatComponent {
   readonly popular = input<readonly { id: number; title: string; votes: number; status: string }[]>(
     [],
   );
+  readonly sidebar = viewChild<TemplateRef<unknown>>('sidebar');
+  readonly openChat = output<string | null>();
   readonly openPost = output<number>();
   readonly openSupport = output<void>();
   readonly openReport = output<number>();
@@ -126,6 +129,7 @@ export class CommunityChatComponent {
   private lastContactRead = '';
   private lastOwner = '';
   private marked = '';
+  protected readonly contacts = signal<Pick<ChatPage, 'chats' | 'people'> | null>(null);
   protected readonly page = signal<ChatPage | null>(null);
   protected readonly peer = signal<string | null>(null);
   protected readonly draft = signal<ChatDraft>(emptyDraft());
@@ -163,6 +167,7 @@ export class CommunityChatComponent {
       untracked(() => {
         if (owner !== this.lastOwner) {
           this.drafts.clear();
+          this.contacts.set(null);
           this.lastContactRead = '';
           this.marked = '';
           this.lastOwner = owner ?? '';
@@ -199,6 +204,10 @@ export class CommunityChatComponent {
     // Ein laufender Seitenwechsel hat Vorrang. Ereignisse in dieser Zeit bündeln.
     if (this.pending()) this.refreshRequested = true;
     else void this.load(this.window, 'refresh');
+  }
+  protected chooseChat(peer: string | null) {
+    this.closeViews();
+    this.openChat.emit(peer);
   }
   protected switchTo(peerId: string | null, around?: number): void {
     this.drafts.set(this.peer(), this.draft());
@@ -249,6 +258,7 @@ export class CommunityChatComponent {
       ) {
         this.draft.update((d) => ({ ...d, reply: null }));
       }
+      this.contacts.set(page.access === 'paid' ? { chats: page.chats, people: page.people } : null);
       this.page.set(page);
       if (page.access === 'paid' && (page.peer?.id ?? null) !== peerId) {
         throw new Error('Das Gespräch ist nicht verfügbar.');
@@ -290,6 +300,7 @@ export class CommunityChatComponent {
     } catch (error) {
       if (current()) {
         this.failure.set(errorText(error));
+        this.contacts.set(null);
         this.page.set(null);
         this.closeViews();
       }
@@ -384,7 +395,7 @@ export class CommunityChatComponent {
       await this.api.request('chat_contact', { peerId, action });
       if (peerId !== this.peer() || this.destroyed.destroyed) return;
       if (action === 'decline') {
-        this.switchTo(null);
+        this.chooseChat(null);
         return;
       }
       await this.load();
@@ -399,7 +410,7 @@ export class CommunityChatComponent {
     this.menu.set(null);
     if (action === 'mention') this.composer()?.mention(message.author);
     if (action === 'reply') this.composer()?.setReply(message);
-    if (action === 'direct') this.switchTo(message.author.id);
+    if (action === 'direct') this.chooseChat(message.author.id);
     if (action === 'report') this.reporting.set(message);
     if (action === 'copy') {
       try {

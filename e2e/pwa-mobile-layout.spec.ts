@@ -1,8 +1,10 @@
+import { useNewDesign } from './support/new-design';
 import { expect, test } from '@playwright/test';
 import axe from 'axe-core';
 import { mockMarketplace } from './support/marketplace-account-fixture';
 
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
+test.beforeEach(useNewDesign);
 
 test('stops unavailable access checks without a redirect loop or protected content @pwa-layout', async ({
   page,
@@ -83,6 +85,9 @@ for (const device of [
       await expect(page.getByRole('heading', { name: 'Push-Benachrichtigungen' })).toBeVisible();
       if (device.viewport.width < 768)
         await page.getByRole('button', { name: 'Menü', exact: true }).click();
+      if (device.viewport.width >= 768 && device.viewport.width < 1120) {
+        await page.getByRole('button', { name: 'Untermenü öffnen', exact: true }).click();
+      }
       const setup = page.locator('app-sidebar').getByRole('button', { name: 'App installieren' });
       if (device.mobile) {
         await expect(setup).toBeVisible();
@@ -174,8 +179,12 @@ for (const viewport of [
       expect(
         await navigation.evaluate((element) => element.getBoundingClientRect().height),
       ).toBeGreaterThanOrEqual(80);
-      await navigation.getByRole('button', { name: 'Menü', exact: true }).click();
-      await expect(page.locator('app-sidebar aside')).toBeVisible();
+      await expect(navigation.getByRole('button')).toHaveCount(0);
+      await page.locator('app-header').getByRole('button', { name: 'Menü', exact: true }).click();
+      const menu = page.getByRole('dialog', { name: 'Menü', exact: true });
+      await expect(menu.locator('aside')).toBeVisible();
+      await menu.getByRole('button', { name: 'Menü schließen', exact: true }).click();
+      await expect(menu).toHaveCount(0);
     }
     for (const theme of ['light', 'dark']) {
       await page.evaluate(async (theme) => {

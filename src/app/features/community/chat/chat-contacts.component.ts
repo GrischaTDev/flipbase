@@ -22,6 +22,7 @@ import { chatPeopleSearch } from './chat-people-search';
   host: { class: 'block min-w-0' },
 })
 export class ChatContactsComponent {
+  readonly sidebar = input(false);
   readonly chats = input.required<readonly DirectConversation[]>();
   readonly peer = input.required<string | null>();
   readonly people = input.required<readonly CommunityPerson[]>();

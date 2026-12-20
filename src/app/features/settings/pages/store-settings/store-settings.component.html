@@ -8,9 +8,9 @@
     (checkedChange)="onShopChanged($event)"
     ariaLabel="Shop-System aktivieren"
   />
-  @if (shop.error(); as error) {
-    <p class="mt-2 text-sm text-fb-critical" role="alert">{{ error }}</p>
-  }
+  <p class="h-10 overflow-y-auto pt-1 text-sm text-fb-critical sm:h-7" role="alert">
+    {{ shop.error() }}
+  </p>
 </app-card>
 <app-card padding="lg">
   <form
