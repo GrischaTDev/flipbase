@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-20 - Juna - Anzeige von Favoritenmeldungen im Browsertest prüfen
+
+Zweimal lieferte Chromium in der CI eine leere Liste offener Systemmeldungen. Der Favoritentest prüft nun wie der Aktualisierungstest das tatsächliche Anzeigeereignis mit Ursprung und Ereignis-ID. Er vergleicht Titel und Artikeltext und prüft weiterhin die Glocke und den Lesestatus. Das Verhalten der App bleibt unverändert. Die drei betroffenen Browserfälle für Desktop und emuliertes Android bestanden lokal.
+
 ## 2026-12-20 - Juna - FAQ-Einstieg in der Administration prüfen
 
 Der Browsertest der Kundenverwaltung erwartete noch vier Links unter „Kunden & Vertrieb“. Er prüft jetzt alle fünf Einträge und das Ziel der neuen Support-FAQ. Die drei lokalen Browserfälle für Desktop, Tablet und Handy bestanden.

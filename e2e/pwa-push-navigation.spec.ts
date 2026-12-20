@@ -1,4 +1,12 @@
-import { chromium, devices, expect, test, type BrowserContext, type Page } from '@playwright/test';
+import {
+  chromium,
+  devices,
+  expect,
+  test,
+  type BrowserContext,
+  type CDPSession,
+  type Page,
+} from '@playwright/test';
 import { accountIds, mockMarketplace, workspaceId } from './support/marketplace-account-fixture';
 
 const userId = '25000000-0000-4000-8000-000000000001';
@@ -80,6 +88,28 @@ test('a controller message preserves an open unsaved purchase @worker', async ({
   await expect(page.getByLabel('Verkäuferangabe, falls bekannt')).toHaveValue('Offene Eingabe');
 });
 
+// getNotifications() enthält nur noch offene Meldungen. Chromium protokolliert die Anzeige selbst.
+async function observeNotifications(cdp: CDPSession, origin: string) {
+  const displayed = new Map<string, { title?: string; body?: string }>();
+  cdp.on(
+    'BackgroundService.backgroundServiceEventReceived',
+    ({ backgroundServiceEvent: event }) => {
+      if (event.eventName !== 'Notification displayed' || new URL(event.origin).origin !== origin)
+        return;
+      displayed.set(event.instanceId, {
+        title: event.eventMetadata.find((field) => field.key === 'Title')?.value,
+        body: event.eventMetadata.find((field) => field.key === 'Body')?.value,
+      });
+    },
+  );
+  await cdp.send('BackgroundService.startObserving', { service: 'notifications' });
+  await cdp.send('BackgroundService.setRecording', {
+    service: 'notifications',
+    shouldRecord: true,
+  });
+  return displayed;
+}
+
 // Chromium sperrt Systemmeldungen im Inkognitokontext. Jedes Gerät erhält ein temporäres eigenes Profil.
 const pushTest = test.extend<{ pushContext: BrowserContext }>({
   pushContext: async ({ baseURL }, use, testInfo) => {
@@ -141,6 +171,7 @@ pushTest(
     const initialFeed = page.waitForResponse('**/rpc/marketplace_read_favorite_notifications');
     const origin = new URL(baseURL!).origin;
     const cdp = await context.newCDPSession(page);
+    const displayed = await observeNotifications(cdp, origin);
     let registrationId: string | undefined;
     cdp.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => {
       const registration = registrations.find((entry) => entry.scopeURL === `${origin}/`);
@@ -161,12 +192,8 @@ pushTest(
       data: JSON.stringify(favorite),
     });
     await expect
-      .poll(() =>
-        page.evaluate(async () =>
-          (await (await navigator.serviceWorker.ready).getNotifications()).map(({ body }) => body),
-        ),
-      )
-      .toContain('Schneeanzug');
+      .poll(() => displayed.get(`flipbase-event-${favorite.eventId}`))
+      .toEqual({ title: favorite.title, body: favorite.body });
     await expect(page.locator('[data-notification-bell]')).toHaveText('1', { timeout: 5000 });
     await bell.click();
     const menu = page.locator('#header-notification-menu');
@@ -195,28 +222,11 @@ pushTest(
     const monitor = await context.newPage();
     const cdp = await context.newCDPSession(monitor);
     const activatedVersions = new Set<string>();
-    const displayed = new Map<string, string>();
+    const displayed = await observeNotifications(cdp, origin);
     cdp.on('ServiceWorker.workerVersionUpdated', ({ versions }) => {
       for (const version of versions)
         if (version.status === 'activated' && version.scriptURL === `${origin}/sw.js`)
           activatedVersions.add(version.versionId);
-    });
-    cdp.on(
-      'BackgroundService.backgroundServiceEventReceived',
-      ({ backgroundServiceEvent: event }) => {
-        if (
-          event.eventName === 'Notification displayed' &&
-          new URL(event.origin).origin === origin
-        ) {
-          const title = event.eventMetadata.find((field) => field.key === 'Title')?.value;
-          if (title) displayed.set(event.instanceId, title);
-        }
-      },
-    );
-    await cdp.send('BackgroundService.startObserving', { service: 'notifications' });
-    await cdp.send('BackgroundService.setRecording', {
-      service: 'notifications',
-      shouldRecord: true,
     });
     let registrationId: string | undefined;
     cdp.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => {
@@ -245,7 +255,7 @@ pushTest(
         registrationId: registrationId!,
         data: JSON.stringify({ ...payload, eventId, category, target, title: sourceTitle }),
       });
-      await expect.poll(() => displayed.get(`flipbase-event-${eventId}`)).toBe(title);
+      await expect.poll(() => displayed.get(`flipbase-event-${eventId}`)?.title).toBe(title);
     };
     await request.post('/api/__pwa_test__/build?name=b');
     try {
