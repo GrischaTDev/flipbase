@@ -29,6 +29,16 @@ import { lotCostResult } from '../../../core/utils/lot-cost';
 
 export type DashboardPlatform = 'all' | string;
 
+export interface DashboardTrendPoint {
+  label: string;
+  revenue: number;
+  'gross-profit': number | null;
+  margin: number | null;
+  sales: number;
+}
+type OverviewReport = DashboardReport & {
+  trend?: { current: DashboardTrendPoint[]; previous: DashboardTrendPoint[] };
+};
 interface ReportRecords {
   readonly purchases: readonly Purchase[];
   readonly sales: readonly Sale[];
@@ -107,7 +117,8 @@ export class DashboardReportService {
     range: DashboardRange,
     platform: DashboardPlatform = 'all',
     now = new Date(),
-  ): DashboardReport {
+    withTrend = false,
+  ): OverviewReport {
     return this.createReportForRecords(
       range,
       platform,
@@ -119,6 +130,7 @@ export class DashboardReportService {
         expenses: this.expenseService.expenses(),
       },
       now,
+      withTrend,
     );
   }
 
@@ -128,7 +140,8 @@ export class DashboardReportService {
     platform: DashboardPlatform,
     records: ReportRecords,
     now = new Date(),
-  ): DashboardReport {
+    withTrend = false,
+  ): OverviewReport {
     const window = this.windowFor(range, now);
     const previousWindow = this.previousWindowFor(range, window);
     const current = this.periodFigures(window, platform, records);
@@ -150,7 +163,20 @@ export class DashboardReportService {
     }
     const inventory = this.inventoryValue(records, openCosts);
 
+    const points = this.points(this.chartWindowFor(range, window), current, platform === 'all');
     return {
+      ...(withTrend
+        ? {
+            trend: {
+              current: this.trendPoints(window, current, points),
+              previous: this.trendPoints(
+                previousWindow,
+                previous,
+                this.points(previousWindow, previous, platform === 'all'),
+              ),
+            },
+          }
+        : {}),
       grossProfit: current.grossProfit,
       revenue: current.revenue,
       revenueWithoutCost: current.revenueWithoutCost,
@@ -170,11 +196,32 @@ export class DashboardReportService {
       comparison: this.comparison(range, previousWindow, previous),
       openCosts: this.sortedOpenCosts(openCosts),
       salesWithoutPurchase,
-      points: this.points(this.chartWindowFor(range, window), current, platform === 'all'),
+      points,
       rows: current.sales.map(({ row }) => row).sort((a, b) => b.date.localeCompare(a.date)),
     };
   }
 
+  private trendPoints(
+    window: DateWindow,
+    figures: PeriodFigures,
+    points: DashboardTimePoint[],
+  ): DashboardTrendPoint[] {
+    const sales = new Map<string, number>();
+    for (const { date } of figures.sales) {
+      const key = this.bucketKey(date, window);
+      sales.set(key, (sales.get(key) ?? 0) + 1);
+    }
+    const end = this.bucketKey(window.end, window);
+    return points
+      .filter((point) => point.date <= end)
+      .map(({ date, label, revenue, resultAfterDirectCosts: profit }) => ({
+        label,
+        revenue,
+        'gross-profit': profit,
+        margin: profit === null || !revenue ? null : this.money((profit / revenue) * 100),
+        sales: sales.get(date) ?? 0,
+      }));
+  }
   private periodFigures(
     window: DateWindow,
     platform: DashboardPlatform,

@@ -345,11 +345,7 @@
         aria-hidden="true"
       ></svg>
     </button>
-    <ul
-      class="children ml-5.25 mb-1 border-l border-fb-line pl-2.25"
-      [id]="'sidebar-' + group.id"
-      [hidden]="!expanded"
-    >
+    <ul class="children ml-2 mb-1" [id]="'sidebar-' + group.id" [hidden]="!expanded">
       <ng-container
         [ngTemplateOutlet]="links"
         [ngTemplateOutletContext]="{ $implicit: group.items }"
@@ -391,7 +387,7 @@
     [attr.aria-label]="item.description ? item.label + ' ' + item.description : null"
     (click)="selectPage()"
   >
-    @if (direct && item.icon) {
+    @if (item.icon) {
       <svg
         [lucideIcon]="item.icon"
         class="size-4.75 shrink-0 text-fb-text-muted"
@@ -415,7 +411,7 @@
     [attr.aria-current]="selectedPage && (!item.children || current.id === 'admin') ? 'page' : null"
     (click)="selectPage()"
   >
-    @if (direct && item.path !== '/plans') {
+    @if (item.path !== '/plans') {
       <svg
         [lucideIcon]="iconFor(item)"
         class="size-4.75 shrink-0 text-fb-text-muted"
@@ -459,6 +455,11 @@
             [routerLink]="child.path"
             [attr.aria-current]="childActive(child) ? 'page' : null"
             (click)="selectPage()"
+            ><svg
+              [lucideIcon]="iconFor(item)"
+              class="size-4 shrink-0 text-fb-text-muted"
+              aria-hidden="true"
+            ></svg
             >{{ child.label }}</a
           >
         </li>

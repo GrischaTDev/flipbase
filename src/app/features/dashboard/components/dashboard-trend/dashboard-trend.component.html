@@ -1,0 +1,128 @@
+<section class="@container min-w-0" aria-label="Kennzahlen">
+  <div class="grid grid-cols-2 border-b border-fb-line @[34rem]:grid-cols-4">
+    @for (item of metrics(); track item.key) {
+      <button
+        type="button"
+        data-shared-ui-exception="card-action"
+        [attr.data-kpi]="item.key"
+        [attr.aria-pressed]="item.key === key()"
+        [title]="item.help"
+        (click)="key.set(item.key)"
+        class="flex min-w-0 cursor-pointer flex-col items-start gap-1 border-b-2 border-transparent px-3 py-4 text-left hover:bg-fb-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-text-primary aria-pressed:border-(--fb-nav-0) @[42rem]:px-5"
+      >
+        <span class="text-sm text-fb-text-secondary">{{ item.label }}</span>
+        <strong
+          class="max-w-full text-lg font-bold tracking-tight tabular-nums [overflow-wrap:anywhere] @[40rem]:text-xl"
+          [class.text-fb-critical]="item.tone === 'negative'"
+          >{{ item.value }}</strong
+        >
+        @if (item.change; as change) {
+          <span
+            data-kpi-change
+            class="text-xs text-fb-text-secondary"
+            [class.text-fb-success]="change.tone === 'success'"
+            [class.text-fb-critical]="change.tone === 'critical'"
+            [title]="change.description"
+            >{{ change.text }} {{ comparison() }}</span
+          >
+        }
+        @if (item.hint) {
+          <span class="text-xs text-fb-text-muted">{{ item.hint }}</span>
+        }
+        <span class="sr-only">{{ item.help }}</span>
+      </button>
+    }
+  </div>
+  @let plot = graph();
+  <div class="p-4 text-xs text-fb-text-muted">
+    <div class="flex gap-3">
+      <div class="flex shrink-0 flex-col justify-between tabular-nums">
+        @for (tick of plot.ticks; track $index) {
+          <span>{{ tick }}</span>
+        }
+      </div>
+      <div
+        class="relative h-40 min-w-0 flex-1 cursor-crosshair touch-pan-y rounded focus-visible:outline-2 focus-visible:outline-fb-text-primary"
+        role="slider"
+        tabindex="0"
+        [attr.aria-label]="metric().label + ' im Verlauf'"
+        aria-valuemin="1"
+        [attr.aria-valuemax]="series().current.length"
+        [attr.aria-valuenow]="index() + 1"
+        [attr.aria-valuetext]="summary().current + ', Vorzeitraum ' + summary().previous"
+        (keydown)="step($event)"
+        (pointermove)="move($event)"
+        (pointerdown)="move($event)"
+      >
+        <svg
+          viewBox="0 0 600 156"
+          preserveAspectRatio="none"
+          class="size-full overflow-visible text-(color:--fb-nav-0)"
+          aria-hidden="true"
+        >
+          <defs>
+            <linearGradient id="dashboard-trend-fill" x1="0" x2="0" y1="0" y2="1">
+              <stop stop-color="currentColor" stop-opacity=".2" />
+              <stop offset="1" stop-color="currentColor" stop-opacity=".01" />
+            </linearGradient>
+          </defs>
+          <path [attr.d]="plot.current.area" fill="url(#dashboard-trend-fill)" />
+          @for (y of [6, 54, 102, 150]; track y) {
+            <line
+              x1="0"
+              x2="600"
+              [attr.y1]="y"
+              [attr.y2]="y"
+              stroke="var(--fb-line)"
+              stroke-dasharray="4 4"
+            />
+          }
+          <path
+            [attr.d]="plot.previous.path"
+            fill="none"
+            stroke="var(--fb-text-muted)"
+            stroke-width="1.5"
+            stroke-dasharray="5 6"
+            vector-effect="non-scaling-stroke"
+          />
+          <path
+            [attr.d]="plot.current.path"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.75"
+            vector-effect="non-scaling-stroke"
+          />
+        </svg>
+        @for (line of [plot.previous, plot.current]; track line) {
+          @for (dot of line.dots; track $index) {
+            @if (dot && (dot.single || $index === index())) {
+              <span
+                aria-hidden="true"
+                class="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-fb-surface"
+                [class]="line === plot.current ? 'bg-(--fb-nav-0)' : 'bg-fb-text-muted'"
+                [style.left.%]="dot.x / 6"
+                [style.top.%]="dot.y / 1.56"
+              ></span>
+            }
+          }
+        }
+        <div
+          class="mt-1 flex"
+          [class]="plot.labels.length === 1 ? 'justify-center' : 'justify-between'"
+        >
+          @for (label of plot.labels; track $index) {
+            <span>{{ label.text }}</span>
+          }
+        </div>
+      </div>
+    </div>
+    <div class="mt-8 flex flex-wrap justify-center gap-x-5 gap-y-1 tabular-nums">
+      <span class="flex items-center gap-2"
+        ><i class="w-4 border-t-2 border-(--fb-nav-0)"></i>{{ summary().current }}</span
+      >
+      <span class="flex items-center gap-2"
+        ><i class="w-4 border-t-2 border-dashed"></i>Vorzeitraum {{ summary().previous }}</span
+      >
+    </div>
+  </div>
+</section>

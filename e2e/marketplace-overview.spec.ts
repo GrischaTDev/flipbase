@@ -586,7 +586,66 @@ test('Dashboard zeigt nur sichtbare Marktplätze und öffnet Vinted-Konten und I
   await page.goto('/dashboard');
   await expect(dashboard.getByRole('heading', { name: 'Übersicht', exact: true })).toBeVisible();
   await expect(markets).toHaveCount(0);
-  await expect(
-    dashboard.getByRole('heading', { name: 'Schnellaktionen', exact: true }),
-  ).toBeVisible();
+  await dashboard.getByRole('button', { name: 'Erstellen', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Schnellaktionen', exact: true })).toBeVisible();
+});
+
+test('Übersicht vergleicht Kennzahlen und trennt offene Postfächer', async ({ page }) => {
+  await mockMarketplaceOverview(page);
+  await page.route('**/rest/v1/shipping_orders?**', (r) =>
+    r.fulfill({
+      json: [{ id: 'p', workspace_id: workspaceId, status: 'ready_to_pack', platform: 'ebay' }],
+    }),
+  );
+  await page.route('**/rest/v1/carrier_configs?**', (r) => r.fulfill({ json: [] }));
+  await page.route('**/rest/v1/rpc/marketplace_read_vinted_list', (r) =>
+    r.fulfill({
+      json: { items: [], total: 2, nextCursor: null, filterCounts: { unread: 2, negotiating: 1 } },
+    }),
+  );
+  await page.route('**/functions/v1/ebay-account', (r) => {
+    const body = r.request().postDataJSON();
+    return body.action === 'inbox'
+      ? r.fulfill({
+          json: {
+            workspaceId,
+            connectionId: body.connectionId,
+            conversations: [],
+            total: 3,
+            nextOffset: null,
+          },
+        })
+      : r.fallback();
+  });
+  await page.setViewportSize({ width: 1440, height: 940 });
+  await page.goto('/dashboard');
+  const dashboard = page.locator('app-dashboard');
+  await dashboard.locator('[data-kpi="sales"]').click();
+  const chart = dashboard.getByRole('slider', { name: 'Verkäufe im Verlauf' });
+  await chart.press('Home');
+  await expect(chart).toHaveAttribute('aria-valuenow', '1');
+  await expect(dashboard.getByRole('link', { name: /Pakete versenden/ })).toHaveAttribute(
+    'href',
+    '/fulfillment',
+  );
+  await dashboard.getByRole('button', { name: /Nachrichten beantworten/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nachrichten beantworten' });
+  await expect(dialog.getByRole('link', { name: 'Vinted (2)' })).toHaveAttribute(
+    'href',
+    '/marketplaces/vinted/messages?accountView=all-accounts',
+  );
+  await expect(dialog.getByRole('link', { name: 'eBay (3)' })).toHaveAttribute(
+    'href',
+    '/marketplaces/ebay/messages',
+  );
+  await page.keyboard.press('Escape');
+  const sales = dashboard.locator('.recent');
+  const markets = dashboard.locator('.bottom-grid > app-card');
+  const box = (await sales.boundingBox())!;
+  const other = (await markets.boundingBox())!;
+  expect(other.y).toBe(box.y);
+  expect(other.height).toBe(box.height);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect((await markets.boundingBox())!.y).toBeGreaterThan((await sales.boundingBox())!.y);
+  expect(await dashboard.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
 });

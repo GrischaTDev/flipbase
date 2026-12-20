@@ -73,6 +73,10 @@ const componentResources: Readonly<Record<string, string>> = {
     'src/app/features/dashboard/components/dashboard-marketplaces/dashboard-marketplaces.component.html',
   './segmented-tabs.component.html':
     'src/app/shared/components/segmented-tabs/segmented-tabs.component.html',
+  './dashboard-trend.component.html':
+    'src/app/features/dashboard/components/dashboard-trend/dashboard-trend.component.html',
+  './dashboard-focus.component.html':
+    'src/app/features/dashboard/components/dashboard-focus/dashboard-focus.component.html',
   './dashboard.component.html': 'src/app/features/dashboard/dashboard.component.html',
   './table-pager.component.html':
     'src/app/shared/components/table-pager/table-pager.component.html',

@@ -6,81 +6,64 @@
     data-dashboard-marketplaces
   >
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h2 id="dashboard-marketplaces-title" class="text-base font-semibold">Marktplätze</h2>
+      <h2 id="dashboard-marketplaces-title" class="text-lg font-semibold">Marktplätze</h2>
       <app-button size="slim" link="/settings/marketplaces" [icon]="settingsIcon"
         >Verwalten</app-button
       >
     </div>
-    <div
-      class="grid min-w-0 gap-3"
-      [class]="
-        markets.length === 2
-          ? '@[32rem]:grid-cols-2'
-          : markets.length === 3
-            ? '@[36rem]:grid-cols-3'
-            : ''
-      "
-    >
+    <div class="flex h-1.5 overflow-hidden rounded-full bg-fb-subtle" aria-hidden="true">
       @for (market of markets; track market.platform) {
-        <app-card variant="section" padding="none" [overflowVisible]="true" class="min-w-0">
-          <app-button
-            variant="list-row"
-            contentAlign="start"
-            [fullWidth]="true"
-            [wrapLabel]="true"
-            [icon]="detailsIcon"
-            iconPosition="end"
-            ariaHaspopup="dialog"
-            (clicked)="open(market.platform)"
-          >
-            <span
-              class="min-w-0 gap-2.5 py-1.5"
-              [class]="markets.length === 1 ? 'flex items-center justify-between gap-x-3' : 'grid'"
-            >
-              <span class="grid min-w-0 justify-items-start gap-1">
-                <app-marketplace-platform-identity
-                  class="font-semibold"
-                  [platform]="market.platform"
-                />
-                <app-badge [tone]="market.tone">{{ market.status }}</app-badge>
-              </span>
-              <span
-                class="flex min-h-7 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fb-text-muted"
-                [class]="
-                  markets.length === 1
-                    ? 'flex-1 justify-end text-right @[34rem]:ml-6 @[34rem]:justify-start @[34rem]:text-left'
-                    : 'border-t border-fb-line pt-2'
-                "
-              >
-                @if (market.loading || market.error) {
-                  <span>– Konten</span>
-                } @else if (market.accounts.length) {
+        <span
+          [style.flex-grow]="market.revenue"
+          [style.background]="'var(--fb-nav-' + $index + ')'"
+        ></span>
+      }
+    </div>
+    <div class="grid min-w-0 divide-y divide-fb-line">
+      @for (market of markets; track market.platform) {
+        <app-button
+          variant="list-row"
+          contentAlign="start"
+          [fullWidth]="true"
+          [wrapLabel]="true"
+          [icon]="detailsIcon"
+          iconPosition="end"
+          ariaHaspopup="dialog"
+          (clicked)="open(market.platform)"
+        >
+          <span class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2 py-2"
+            ><span class="grid min-w-0 justify-items-start gap-1">
+              <app-marketplace-platform-identity
+                class="font-semibold"
+                [platform]="market.platform"
+              />
+              <app-badge [tone]="market.tone">{{ market.status }}</app-badge>
+            </span>
+            <span class="flex min-w-0 flex-col items-end gap-1 text-xs text-fb-text-muted">
+              <strong class="text-sm text-fb-text-primary tabular-nums">{{
+                market.revenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
+              }}</strong>
+              @if (market.loading || market.error) {
+                <span>– Konten</span>
+              } @else if (market.accounts.length) {
+                <span
+                  ><strong class="text-fb-text-primary">{{ market.accounts.length }}</strong>
+                  {{ market.accounts.length === 1 ? 'Konto' : 'Konten' }}</span
+                >
+                @if (market.listingCount !== null) {
                   <span
-                    ><strong class="text-fb-text-primary">{{ market.accounts.length }}</strong>
-                    {{ market.accounts.length === 1 ? 'Konto' : 'Konten' }}</span
+                    ><strong class="text-fb-text-primary">{{ market.listingCount }}</strong>
+                    {{ market.countLabel }}</span
                   >
-                  @if (market.listingCount !== null) {
-                    <span
-                      ><strong class="text-fb-text-primary">{{ market.listingCount }}</strong>
-                      {{ market.countLabel }}</span
-                    >
-                  } @else {
-                    <span>– Inserate</span>
-                  }
                 } @else {
-                  <span class="font-semibold text-fb-badge-on-info">Konto verbinden</span>
+                  <span>– Inserate</span>
                 }
-              </span>
-              @if (markets.length === 1) {
-                <span class="hidden text-right text-xs text-fb-text-secondary @[34rem]:block">
-                  @if (market.accounts.length) {
-                    Konten &amp; Inserate
-                  }
-                </span>
+              } @else {
+                <span class="font-semibold text-fb-badge-on-info">Konto verbinden</span>
               }
             </span>
-          </app-button>
-        </app-card>
+          </span></app-button
+        >
       }
     </div>
   </section>
