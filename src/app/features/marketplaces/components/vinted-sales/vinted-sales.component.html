@@ -89,6 +89,7 @@
               <app-vinted-shipping-label-actions
                 class="empty:hidden"
                 [sale]="entry"
+                [accountName]="accountList.labels().get(entry.connectionId)"
                 [iconOnly]="true"
               />
               @if (canCopy(entry)) {

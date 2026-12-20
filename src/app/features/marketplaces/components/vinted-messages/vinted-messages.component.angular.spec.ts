@@ -256,7 +256,12 @@ beforeEach(() => {
       provideRouter([]),
       {
         provide: VintedShippingLabelStore,
-        useValue: { load: vi.fn(), findForSale: vi.fn(), requesting: signal(new Set<string>()) },
+        useValue: {
+          load: vi.fn(),
+          findForSale: vi.fn(),
+          request: vi.fn(),
+          requesting: signal(new Set<string>()),
+        },
       },
       MarketplaceAccountStore,
       {
@@ -616,6 +621,11 @@ describe('Vollständiges Laden eines Gesprächs', () => {
     await settle(fixture);
     const actions = fixture.nativeElement.querySelector('[data-conversation-shipping-label]');
     expect(actions?.textContent).toContain('Versandschein abholen');
+    button(fixture, 'Versandschein abholen').click();
+    expect(labels.request).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'sale-1' }),
+      accounts[0].displayName,
+    );
     expect(actions?.textContent).toContain('Verschicken bis 16 Nov. 10:00');
     expect(labels.load).toHaveBeenCalledWith(
       expect.objectContaining({ connectionId: accounts[0].connectionId }),

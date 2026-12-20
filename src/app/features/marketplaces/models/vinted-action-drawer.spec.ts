@@ -87,6 +87,17 @@ const empty = {
 };
 
 describe('Seitenleiste Aktionen', () => {
+  it('zeigt die fehlende Absenderadresse auch im Verlauf der Versandscheinanforderung', () => {
+    const { action } = accountEntry('label', 'failed', '2026-12-20T08:00:00Z');
+    expect(
+      vintedAccountActionStatus({
+        ...action,
+        kind: 'shipping_label_request',
+        errorCode: 'address_missing',
+      }),
+    ).toContain('fehlt die Absenderadresse');
+  });
+
   it('zeigt laufende Aktionen ab Position 1 in Startreihenfolge', () => {
     const items = actionDrawerItems({
       ...empty,

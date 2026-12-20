@@ -1,5 +1,6 @@
 import { actionPreviewImageUrl } from './action-preview-image';
 import type { AccountScope } from './marketplace.models';
+import { vintedShippingLabelErrorMessage } from './vinted-shipping-label';
 
 export const vintedAccountActionKinds = [
   'price_save',
@@ -239,6 +240,8 @@ export function vintedAccountActionStatus(
       return 'Der Cloud-Browser konnte nicht gestartet werden. Versuche es erneut.';
     if (action.errorCode === 'login_required' || action.errorCode === 'challenge_required')
       return 'Melde Dich für dieses Konto erneut bei Vinted an.';
+    if (action.kind === 'shipping_label_request' && action.errorCode)
+      return vintedShippingLabelErrorMessage(action.errorCode);
   }
   return {
     running: 'Wird ausgeführt',
