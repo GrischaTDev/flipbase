@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-20 - Juna - Vinted-Inserate nach der Veröffentlichung direkt nachprüfen
+
+Beim untersuchten Inserat meldete Vinted nach 55 Sekunden zunächst eine laufende Prüfung. Die erste Nachprüfung wartete eine Minute und lieferte über Chrome keinen eindeutigen Status. Erst der direkte Kontoabgleich zeigte das Inserat nach insgesamt 4 Minuten und 16 Sekunden als aktiv. Eine weitere Browserprüfung lief sogar danach noch.
+
+Die erste Nachprüfung ist nun sofort fällig und nutzt wie der Abgleich die eigene Konto-IP und den Kleiderschrank. Sie prüft Konto, Inseratnummer und Titel, ohne Nachrichten oder andere Kontobereiche zu laden. Auch Chrome nutzt zuerst den Kleiderschrank. Bleibt die Veröffentlichung offen, werden zwei weitere Prüfungen frühestens nach 5 und 15 Sekunden fällig. Bereits aktualisierte Karten brauchen keinen erneuten Vinted-Abruf. Bei Drosselung, Anmeldebedarf oder einer Sicherheitsprüfung entfallen schnelle Folgeaufträge.
+
+Produktionsablauf nur lesend untersucht. Lokal mit nachgestellten Vinted-Antworten, Chromium und einer isolierten Datenbank geprüft. Die Dauer mit einem neuen echten Inserat ist noch offen.
+
 ## 2026-12-20 - Juna - Vinted-Anmeldungen in der Cloud nachvollziehen
 
 Manuelle und automatische Anmeldungen erhalten eine gemeinsame Kennung je Browsersitzung. Der Worker erfasst Browseranbieter, Version, Anmeldeweg und die sichtbaren Prüfzustände getrennt. Bei Chromium vergleicht eine asynchrone Stichprobe über den verwendeten Proxy den Ausgang mit der konfigurierten IP. Nur der Betreiber kann die Bestandskennungen in der Kundeneinzelabfrage den Adressen zuordnen. Die Messung belegt weder die von Vinted gesehene Adresse noch den Sperrgrund.

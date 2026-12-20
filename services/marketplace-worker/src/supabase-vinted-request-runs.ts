@@ -38,7 +38,13 @@ export class SupabaseVintedRequestRuns {
           duration_ms: Math.max(0, Math.round(attempt.durationMs)),
           requests: attempt.steps,
           // Kurze Einzelabrufe bleiben dadurch aus dem Zeitvergleich der Abgleiche heraus.
-          ...(purpose === 'conversation' ? { detail: { anlass: 'Chat geöffnet' } } : {}),
+          ...(purpose === 'sync'
+            ? {}
+            : {
+                detail: {
+                  anlass: purpose === 'conversation' ? 'Chat geöffnet' : 'Inserat geprüft',
+                },
+              }),
         })),
       }),
       signal: AbortSignal.timeout(10_000),

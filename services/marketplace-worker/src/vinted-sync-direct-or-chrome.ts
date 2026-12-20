@@ -6,7 +6,10 @@ import {
 } from './gologin-cloud-browser.ts';
 import type { VintedDirectReadSession } from './chromium-broker-client.ts';
 import type { VintedDirectBlockPause } from './vinted-direct-block-pause.ts';
-import { readVintedAccountImport } from './vinted-account-import.ts';
+import {
+  readVintedAccountImport,
+  readVintedWardrobeListingState,
+} from './vinted-account-import.ts';
 import { readVintedFavoriteEvents } from './vinted-browser-favorites.ts';
 import { syncVintedListingDetails } from './vinted-listing-detail-sync.ts';
 import {
@@ -18,8 +21,7 @@ import {
 /** So lange muss die Anmeldung noch gelten; sonst erneuert Chrome sie mit demselben Abgleich. */
 const minimumAccessMs = 6 * 60_000;
 
-/** Anlass eines reinen Leseauftrags: planmäßiger Abgleich oder ein geöffneter Chat. */
-export type VintedReadPurpose = 'sync' | 'conversation';
+export type VintedReadPurpose = 'sync' | 'conversation' | 'listing';
 
 export interface VintedReadAttempt {
   readonly method: 'direct' | 'browser';
@@ -100,19 +102,12 @@ export function openVintedSyncDirectOrChrome(options: DirectFirstOptions): Cloud
     }
   };
 
-  const importDirectly: NonNullable<BrowserInfo['importAccount']> = async (
-    authorize,
-    onStage,
-    previousConversations,
-    requestedConversation,
-    previousPublications,
+  const importDirectly = async (
+    source: VintedDirectReader,
+    ...parameters: Parameters<NonNullable<BrowserInfo['importAccount']>>
   ) => {
-    session = await options.openDirect().catch(() => {
-      throw new VintedDirectReadRejectedError('profile_unavailable');
-    });
-    if (session.accessExpiresAt === null || session.accessExpiresAt - now() < minimumAccessMs)
-      throw new VintedDirectReadRejectedError('token_short');
-    source = new VintedDirectReader(session);
+    const [authorize, onStage, previousConversations, requestedConversation, previousPublications] =
+      parameters;
     let snapshot;
     try {
       snapshot = await readVintedAccountImport(
@@ -142,19 +137,12 @@ export function openVintedSyncDirectOrChrome(options: DirectFirstOptions): Cloud
     return snapshot;
   };
 
-  const browser: BrowserInfo = {
-    version: () => 'direct',
-    importAccount: async (...parameters) => {
-      if (!options.policy.mayReadDirectly(options.profileId)) {
-        // Die Wartezeit auf den Platz gehört nicht zur gemessenen Abrufdauer.
-        await reserveChrome();
-        return measured(() =>
-          withChrome(async (started) => {
-            if (!started.importAccount) throw new Error('Vinted-Import fehlt');
-            return started.importAccount(...parameters);
-          }),
-        );
-      }
+  const readWithFallback = async <T>(
+    authorize: () => Promise<void>,
+    direct: (reader: VintedDirectReader) => Promise<T>,
+    fallback: (browser: BrowserInfo) => Promise<T>,
+  ): Promise<T> => {
+    if (options.policy.mayReadDirectly(options.profileId)) {
       const startedAt = now();
       let current: VintedDirectReader | undefined;
       const finish = (result: string) =>
@@ -166,11 +154,17 @@ export function openVintedSyncDirectOrChrome(options: DirectFirstOptions): Cloud
           steps: current?.steps ?? [],
         });
       try {
-        const snapshot = await importDirectly(...parameters);
+        session = await options.openDirect().catch(() => {
+          throw new VintedDirectReadRejectedError('profile_unavailable');
+        });
+        if (session.accessExpiresAt === null || session.accessExpiresAt - now() < minimumAccessMs)
+          throw new VintedDirectReadRejectedError('token_short');
+        source = new VintedDirectReader(session);
+        const result = await direct(source);
         current = source;
         finish(current?.isRateLimited ? 'rate_limited' : 'ok');
         if (!current?.isRateLimited) options.policy.succeeded(options.profileId);
-        return snapshot;
+        return result;
       } catch (error) {
         current = source;
         if (current?.isRateLimited) {
@@ -182,16 +176,34 @@ export function openVintedSyncDirectOrChrome(options: DirectFirstOptions): Cloud
         finish(rejection);
         if (rejection === 'blocked') options.policy.blocked(options.profileId);
       }
-      // Auch ein unerwarteter Fehler wird mit Chrome geprüft, bevor er das Konto betrifft.
-      await parameters[0]();
-      await reserveChrome();
-      return measured(() =>
-        withChrome(async (started) => {
+
+      await authorize();
+    }
+    // Die Wartezeit auf den Platz gehört nicht zur gemessenen Abrufdauer.
+    await reserveChrome();
+    return measured(() => withChrome(fallback));
+  };
+
+  const browser: BrowserInfo = {
+    version: () => 'direct',
+    importAccount: (...parameters) =>
+      readWithFallback(
+        parameters[0],
+        (reader) => importDirectly(reader, ...parameters),
+        async (started) => {
           if (!started.importAccount) throw new Error('Vinted-Import fehlt');
           return started.importAccount(...parameters);
-        }),
-      );
-    },
+        },
+      ),
+    readListingPublicationState: (accountId, externalId, title, authorize) =>
+      readWithFallback(
+        authorize,
+        (reader) => readVintedWardrobeListingState(reader, accountId, externalId, title, authorize),
+        async (started) => {
+          if (!started.readListingPublicationState) throw new Error('Vinted-Inseratprüfung fehlt');
+          return started.readListingPublicationState(accountId, externalId, title, authorize);
+        },
+      ),
     readFavoriteEvents: async (accountId, authorize) => {
       const direct = source;
       if (direct) {

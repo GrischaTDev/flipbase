@@ -32,7 +32,7 @@ export class MarketplaceProfileBrowser {
   async open(profileId: string): Promise<CloudBrowserHandle> {
     return (await this.resolveProvider(profileId)).open(profileId);
   }
-  /** Abgleiche und geöffnete Chats lesen zuerst ohne Browser; alles andere nutzt `open` und damit Chrome. */
+  /** Abgleiche, geöffnete Chats und Inseratprüfungen lesen zuerst ohne Browser. */
   async openForRead(
     profileId: string,
     purpose: VintedReadPurpose,

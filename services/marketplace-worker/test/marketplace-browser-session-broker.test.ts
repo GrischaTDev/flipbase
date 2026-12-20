@@ -1155,9 +1155,10 @@ test('only background reads may start without Chrome, every other action opens t
     messageWrite: { ...binding, messageId: 'm', claimToken: 'c', workerId: 'w' },
   });
   const action = { ...binding, actionId: 'a', claimToken: 'c', workerId: 'w' };
-  await broker.open({ ...scopeA, accountAction: { ...action, readsConversation: true } });
+  await broker.open({ ...scopeA, accountAction: { ...action, readPurpose: 'conversation' } });
+  await broker.open({ ...scopeA, accountAction: { ...action, readPurpose: 'listing' } });
   await broker.open({ ...scopeA, accountAction: action });
-  assert.deepEqual(opened, ['sync', 'chrome', 'chrome', 'conversation', 'chrome']);
+  assert.deepEqual(opened, ['sync', 'chrome', 'chrome', 'conversation', 'listing', 'chrome']);
 });
 
 for (const [name, answers, outcome] of [

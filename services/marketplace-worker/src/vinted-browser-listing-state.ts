@@ -1,4 +1,5 @@
 import type { Page } from 'playwright';
+import { findVintedWardrobeListingState } from './vinted-account-import.ts';
 import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
 import { fetchVintedListingItemRecord } from './vinted-browser-listing-item.ts';
 import { readVintedListingActiveState } from './vinted-browser-listing-result.ts';
@@ -35,9 +36,8 @@ export function vintedListingStillProcessing(
 }
 
 /**
- * Liest genau ein Inserat des angemeldeten Kontos. Trägt es noch Vinteds Prüfhinweis, bleibt es
- * `processing`. Sonst gilt es nur dann als `active`, wenn der eigene Aktiv-Filter des
- * Kleiderschranks dieselbe Kennung zeigt; dieselbe Prüfung bestätigt auch neue Veröffentlichungen.
+ * Nutzt auch in Chrome zuerst den Kleiderschrank. Fehlt das Inserat dort,
+ * bleiben die Einzelabfrage und der eigene Aktiv-Filter als Ausweichweg.
  * Speichert nichts; fremde oder unklare Antworten ergeben `unknown`.
  */
 export async function readVintedListingPublicationState(
@@ -56,6 +56,8 @@ export async function readVintedListingPublicationState(
     (await readVintedAccountIdentity(page))?.id !== accountId
   )
     return 'unknown';
+  const state = await findVintedWardrobeListingState(page, accountId, externalId, title, authorize);
+  if (state !== null) return state;
   const processing = vintedListingStillProcessing(
     await fetchVintedListingItemRecord(page, externalId),
     accountId,
