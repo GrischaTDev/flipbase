@@ -290,6 +290,10 @@ Fünf Dateien des direkten Wegs trugen „Browser“ oder „Chromium“ im Name
 
 Geprüft: alle Tests des Marketplace-Workers, Typen und Bau.
 
+## 2026-12-20 - Juna - Antwortgröße beim Einlesen begrenzen
+
+Der Worker bricht Antworten über 3 MiB beim Lesen ab. Fehler beim Einrichten des Clients und abgebrochene Übertragungen geben weder interne Fehlerdetails noch Teilinhalte zurück. Die Tests verwenden einen lokalen HTTP-Server und künstliche Daten.
+
 ## 2026-12-19 - Juna - Browsertests für gepufferte Einkäufe vertragen erneutes Senden
 
 Der Job „Production PWA“ schlug am 17., 18. und 19.12. an derselben Stelle fehl. Der Test erwartete nach einer verlorenen Antwort genau eine Speicheranfrage. Flipbase sendet den offenen Versuch aber erneut, sobald eine Zugangsprüfung zurückkommt. In der Aufzeichnung lagen 26 Millisekunden dazwischen, beide Anfragen hatten denselben Inhalt. An der Anwendung war nichts falsch.
