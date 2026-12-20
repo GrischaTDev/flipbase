@@ -130,10 +130,10 @@ begin
     'title',p_job.snapshot->'content'->>'title','text',p_job.snapshot->'content'->>'description','textState','loaded',
     'price',(p_job.snapshot->'content'->>'priceCents')::numeric/100,'currency',p_job.snapshot->'content'->>'currency',
     'brand',p_job.snapshot->'content'->>'brandLabel','size',p_job.snapshot->'content'->>'sizeLabel',
-    'publicationState',case when p_job.provider_state in ('active','processing') then p_job.provider_state else 'unknown' end,'status',p_job.provider_state,
+    'publicationState',case when p_job.provider_state in ('active','processing') then p_job.provider_state else 'unknown' end,'status',nullif(p_job.snapshot#>>'{content,conditionLabel}',''),
     'createdAt',null,'occurredAt',null,'publicationAge',null,
     'imageUrl',v_source.body->'imageUrl','imageUrls',coalesce(v_source.body->'imageUrls','[]'::jsonb),
-    'metrics',jsonb_build_object('views',null,'favorites',null,'observedAt',p_job.finished_at)));
+    'metrics',jsonb_build_object('views',0,'favorites',0,'observedAt',null)));
   -- Ein späterer Publishbeleg überstimmt den vorher gelesenen Anbieterentwurf.
   -- Eine schon aktive Anzeige kann inzwischen manuell geändert worden sein.
   -- Nur ein älterer Anbieterentwurf erhält die bestätigten Kernwerte des Auftrags.
@@ -142,7 +142,7 @@ begin
       'price',(p_job.snapshot->'content'->>'priceCents')::numeric/100,'currency',p_job.snapshot->'content'->>'currency',
       'brand',p_job.snapshot->'content'->>'brandLabel','size',p_job.snapshot->'content'->>'sizeLabel',
       'publicationState',case when p_job.provider_state in ('active','processing') then p_job.provider_state else 'unknown' end,
-      'status',p_job.provider_state,'publicationAge',null,'occurredAt',null);
+      'status',nullif(p_job.snapshot#>>'{content,conditionLabel}',''),'publicationAge',null,'occurredAt',null);
   end if;
   if v_body->>'textState' is distinct from 'loaded' then
     v_body:=v_body||jsonb_build_object('text',p_job.snapshot->'content'->>'description','textState','loaded');
@@ -192,10 +192,10 @@ begin
       'title',p_job.snapshot->'content'->>'title','text',p_job.snapshot->'content'->>'description','textState','loaded',
       'price',(p_job.snapshot->'content'->>'priceCents')::numeric/100,'currency',p_job.snapshot->'content'->>'currency',
       'brand',p_job.snapshot->'content'->>'brandLabel','size',p_job.snapshot->'content'->>'sizeLabel',
-      'publicationState',p_job.provider_state,'status',p_job.provider_state,
+      'publicationState',p_job.provider_state,'status',nullif(p_job.snapshot#>>'{content,conditionLabel}',''),
       'createdAt',null,'occurredAt',null,'publicationAge',null,
       'imageUrl',v_image,'imageUrls',case when v_image is null then '[]'::jsonb else jsonb_build_array(v_image) end,
-      'metrics',jsonb_build_object('views',null,'favorites',null,'observedAt',null)),
+      'metrics',jsonb_build_object('views',0,'favorites',0,'observedAt',null)),
       p_job.verified_at,p_job.verified_at)
     on conflict(workspace_id,connection_id,kind,external_id) do nothing returning id into v_entry_id;
   if v_entry_id is not null then

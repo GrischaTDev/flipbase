@@ -17684,6 +17684,10 @@ export type Database = {
         Args: { p_kind: string }
         Returns: string
       }
+      marketplace_pending_publications: {
+        Args: { p_connection_id: string; p_workspace_id: string }
+        Returns: Json
+      }
       marketplace_prepare_favorite_import: {
         Args: {
           p_connection_id: string

@@ -127,10 +127,10 @@
     <app-button (clicked)="accountList.refresh()">Erneut versuchen</app-button>
   </app-notice-banner>
 }
-@if (accountList.loading() && !page()) {
+@if (accountList.loading() && !page() && !tableRows().length) {
   <p role="status" class="text-sm text-fb-text-secondary">Artikel werden geladen …</p>
 }
-@if (page(); as publications) {
+@if (page() || tableRows().length) {
   @if (viewMode() === 'list') {
     <app-vinted-listings-table
       [rows]="tableRows()"
@@ -147,7 +147,10 @@
         @let entry = row.entry;
         <article
           [attr.data-listing-row]="row.plan ? null : ''"
-          [attr.data-relisting-plan]="row.plan ? '' : null"
+          [attr.data-relisting-plan]="row.plan && row.plan.job.relistExternalId ? '' : null"
+          [attr.data-publishing]="
+            row.plan && !row.plan.job.relistExternalId ? row.plan.job.state : null
+          "
           [attr.aria-busy]="row.running ? 'true' : null"
           [attr.aria-label]="
             row.plan ? entry.title + (row.accountLabel ? ' · ' + row.accountLabel : '') : null
@@ -493,7 +496,7 @@
       (closed)="closeFavoriteDiscount()"
     />
   }
-  @if (publications.nextCursor) {
+  @if (page()?.nextCursor) {
     <app-button
       class="mt-4"
       [loading]="

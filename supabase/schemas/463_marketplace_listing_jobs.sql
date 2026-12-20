@@ -641,6 +641,22 @@ create trigger marketplace_import_new_publication_after_sync
   for each row when (old.state='running' and new.state in ('succeeded','failed'))
   execute function public.marketplace_import_new_publication_after_sync();
 
+-- Sofortaufträge bleiben auch nach einem Seitenwechsel bis zur Übernahme der echten Karte sichtbar.
+create or replace function public.marketplace_pending_publications(p_workspace_id uuid,p_connection_id uuid)
+returns jsonb language sql stable security invoker set search_path='' as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'job',public.marketplace_listing_job_document(j),'draft',public.marketplace_listing_job_draft_document(j)
+  ) order by j.created_at desc,j.id desc),'[]'::jsonb)
+  from public.marketplace_listing_jobs j
+  join public.marketplace_connections c on c.workspace_id=j.workspace_id and c.id=j.connection_id
+    and c.external_account_id=j.external_account_id and c.marketplace='vinted' and c.execution_mode='cloud'
+  where j.workspace_id=p_workspace_id and (p_connection_id is null or j.connection_id=p_connection_id)
+    and j.action='publish' and j.execution_mode='cloud' and j.scheduled_at is null and not (j.snapshot ? 'relistExternalId')
+    and j.state in ('queued','claimed','writing','outcome_unknown');
+$$;
+revoke all on function public.marketplace_pending_publications(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.marketplace_pending_publications(uuid,uuid) to service_role;
+
 create or replace function public.marketplace_read_relisting_plans(p_workspace_id uuid,p_connection_id uuid)
 returns jsonb language plpgsql volatile security definer set search_path='' as $$
 declare v_items jsonb; v_account text; v_job public.marketplace_listing_jobs;
@@ -671,7 +687,7 @@ begin
     and external_account_id=v_account and (state in ('queued','paused','claimed','writing','outcome_unknown','failed') or (state='confirmed' and relist_imported_at is null)
       or (state='cancelled' and exists(select 1 from public.marketplace_listing_drafts where id=job.draft_id and relist_deleted_at is not null)))
     and public.marketplace_relisting_job_is_latest(job);
-  return jsonb_build_object('items',v_items);
+  return jsonb_build_object('items',v_items,'publishing',public.marketplace_pending_publications(p_workspace_id,p_connection_id));
 end;
 $$;
 revoke all on function public.marketplace_read_relisting_plans(uuid,uuid) from public,anon;

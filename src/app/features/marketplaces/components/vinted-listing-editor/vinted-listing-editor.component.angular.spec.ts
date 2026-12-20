@@ -2068,10 +2068,10 @@ describe('Vinted-Inserateditor', () => {
     expect(component.publication()).toBeNull();
     expect(component.publicationAnnouncement()).toContain('beauftragt');
     expect(component.jobRefresh()).toBe(1);
-    // Der Editor schließt; der Entwurf zeigt den Stand in der Übersicht.
-    expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith([
-      '/marketplaces/vinted/listing-drafts',
-    ]);
+    expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(
+      ['/marketplaces/vinted/listings'],
+      { queryParams: { connectionId: accepted.connectionId } },
+    );
     vi.mocked(TestBed.inject(Router).navigate).mockClear();
     component.openPublication();
     connections.set([{ ...account, externalAccountId: '456' }]);

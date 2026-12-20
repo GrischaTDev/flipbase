@@ -352,7 +352,7 @@ export class VintedListingsComponent {
           (plan.job.workspaceId === account?.workspaceId &&
             plan.job.connectionId === account.connectionId),
       );
-    const remaining = new Set(plans);
+    const remaining = new Set(plans.filter(({ job }) => job.relistExternalId));
     const visible = new Set(this.entries().map(this.entryKey));
     const sources = this.displayedEntries().filter(
       (source) =>
@@ -361,7 +361,10 @@ export class VintedListingsComponent {
           source.connectionId === account.connectionId),
     );
     const rows = sources.flatMap((source) => {
-      const plan = plans.find((candidate) => matchesRelistingPlan(candidate.job, source));
+      const plan = plans.find(
+        (candidate) =>
+          candidate.job.relistExternalId && matchesRelistingPlan(candidate.job, source),
+      );
       if (plan) {
         const matchingSources = sources.filter((entry) => matchesRelistingPlan(plan.job, entry));
         const boundSource =
@@ -377,11 +380,12 @@ export class VintedListingsComponent {
           ? [this.listingRow(source)]
           : [];
     });
+    const planRow = (plan: VintedRelistingPlan) =>
+      this.listingRow(plannedListingEntry(plan, this.page()?.items), plan);
     return [
+      ...plans.filter(({ job }) => !job.relistExternalId).map(planRow),
       ...rows,
-      ...[...remaining].map((plan) =>
-        this.listingRow(plannedListingEntry(plan, this.page()?.items), plan),
-      ),
+      ...[...remaining].map(planRow),
     ];
   });
 
@@ -389,6 +393,7 @@ export class VintedListingsComponent {
     const accountBanned = this.isAccountBanned(entry.connectionId);
     const operationRunning =
       this.operations.isRunning(entry) ||
+      (plan?.job.state === 'queued' && !plan.job.relistExternalId) ||
       plan?.job.state === 'claimed' ||
       plan?.job.state === 'writing' ||
       (!!plan && isVintedListingConfirmationPending(plan.job));

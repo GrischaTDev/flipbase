@@ -543,7 +543,8 @@ export class VintedListingEditorComponent {
     if (
       this.session.routeRelisting() ||
       this.session.routeEditingPlan() ||
-      this.session.copyingListing()
+      this.session.copyingListing() ||
+      !job.scheduledAt
     ) {
       const entry = this.session.templateEntry();
       const userId = this.session.auth.currentUser()?.id;
@@ -567,10 +568,15 @@ export class VintedListingEditorComponent {
       this.relist.plannedRelistingBaseline.set(null);
       this.session.dirty.set(false);
       this.publicationBusy.set(false);
-      void this.router.navigate(['/marketplaces/vinted/listings']);
+      if (job.connectionId && this.store.selectedConnection()?.connectionId !== job.connectionId) {
+        void this.router.navigate(['/marketplaces/vinted/listings'], {
+          queryParams: { connectionId: job.connectionId },
+        });
+      } else {
+        void this.router.navigate(['/marketplaces/vinted/listings']);
+      }
       return;
     }
-    // Der Entwurf bleibt in der Übersicht sichtbar und zeigt dort den Stand, bis Vinted bestätigt.
     this.publicationBusy.set(false);
     void this.router.navigate(['/marketplaces/vinted/listing-drafts']);
   }

@@ -189,7 +189,9 @@ export class VintedListingDraftsComponent {
     return {
       label,
       tone: 'info',
-      busy: !scheduled && ['queued', 'claimed', 'writing'].includes(job.state),
+      busy:
+        (job.state === 'confirmed' && job.providerState === 'processing') ||
+        (!scheduled && ['queued', 'claimed', 'writing'].includes(job.state)),
     };
   }
   setSearch(value: string): void {
