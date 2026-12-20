@@ -1,0 +1,232 @@
+@let markets = cards();
+@if (markets.length) {
+  <section
+    class="@container grid min-w-0 gap-2.5"
+    aria-labelledby="dashboard-marketplaces-title"
+    data-dashboard-marketplaces
+  >
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 id="dashboard-marketplaces-title" class="text-base font-semibold">Marktplätze</h2>
+      <app-button size="slim" link="/settings/marketplaces" [icon]="settingsIcon"
+        >Verwalten</app-button
+      >
+    </div>
+    <div
+      class="grid min-w-0 gap-3"
+      [class]="
+        markets.length === 2
+          ? '@[32rem]:grid-cols-2'
+          : markets.length === 3
+            ? '@[36rem]:grid-cols-3'
+            : ''
+      "
+    >
+      @for (market of markets; track market.platform) {
+        <app-card variant="section" padding="none" [overflowVisible]="true" class="min-w-0">
+          <app-button
+            variant="list-row"
+            contentAlign="start"
+            [fullWidth]="true"
+            [wrapLabel]="true"
+            [icon]="detailsIcon"
+            iconPosition="end"
+            ariaHaspopup="dialog"
+            (clicked)="open(market.platform)"
+          >
+            <span
+              class="min-w-0 gap-2.5 py-1.5"
+              [class]="markets.length === 1 ? 'flex items-center justify-between gap-x-3' : 'grid'"
+            >
+              <span class="grid min-w-0 justify-items-start gap-1">
+                <app-marketplace-platform-identity
+                  class="font-semibold"
+                  [platform]="market.platform"
+                />
+                <app-badge [tone]="market.tone">{{ market.status }}</app-badge>
+              </span>
+              <span
+                class="flex min-h-7 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fb-text-muted"
+                [class]="
+                  markets.length === 1
+                    ? 'flex-1 justify-end text-right @[34rem]:ml-6 @[34rem]:justify-start @[34rem]:text-left'
+                    : 'border-t border-fb-line pt-2'
+                "
+              >
+                @if (market.loading || market.error) {
+                  <span>– Konten</span>
+                } @else if (market.accounts.length) {
+                  <span
+                    ><strong class="text-fb-text-primary">{{ market.accounts.length }}</strong>
+                    {{ market.accounts.length === 1 ? 'Konto' : 'Konten' }}</span
+                  >
+                  @if (market.listingCount !== null) {
+                    <span
+                      ><strong class="text-fb-text-primary">{{ market.listingCount }}</strong>
+                      {{ market.countLabel }}</span
+                    >
+                  } @else {
+                    <span>– Inserate</span>
+                  }
+                } @else {
+                  <span class="font-semibold text-fb-badge-on-info">Konto verbinden</span>
+                }
+              </span>
+              @if (markets.length === 1) {
+                <span class="hidden text-right text-xs text-fb-text-secondary @[34rem]:block">
+                  @if (market.accounts.length) {
+                    Konten &amp; Inserate
+                  }
+                </span>
+              }
+            </span>
+          </app-button>
+        </app-card>
+      }
+    </div>
+  </section>
+}
+
+@if (current(); as market) {
+  <app-modal-shell
+    [title]="platformLabel(market.platform)"
+    presentation="drawer"
+    drawerStyle="flush-right"
+    (closed)="choice.set(null)"
+  >
+    @if (market.loading) {
+      <p class="grid min-h-20 place-items-center text-sm text-fb-text-muted" role="status">
+        Konten werden geladen …
+      </p>
+    } @else if (market.error) {
+      <div class="grid min-h-20 content-start justify-items-start gap-3 text-sm">
+        <p role="alert" class="text-fb-critical">{{ market.error }}</p>
+        <app-button (clicked)="store.retryPlatform(market.platform)">Erneut versuchen</app-button>
+      </div>
+    } @else if (!market.accounts.length) {
+      <p class="text-sm text-fb-text-secondary">
+        Verbinde ein Konto, um deine Inserate in Flipbase zu sehen.
+      </p>
+    } @else {
+      <app-segmented-tabs
+        label="Marktplatzdetails"
+        idPrefix="dashboard-marketplace-view"
+        [tabs]="tabs"
+        [(value)]="view"
+      />
+      <section
+        id="dashboard-marketplace-view-panel-accounts"
+        role="tabpanel"
+        aria-labelledby="dashboard-marketplace-view-tab-accounts"
+        [hidden]="view() !== 'accounts'"
+        class="grid gap-3"
+      >
+        @for (account of market.accounts; track account.connectionId) {
+          <app-card variant="section" padding="sm">
+            <div class="grid gap-2">
+              <div class="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                <h3 class="min-w-0 break-words text-sm font-semibold">{{ account.displayName }}</h3>
+                <app-badge [tone]="isConnected(account) ? 'success' : 'info'">{{
+                  accountLabel(account)
+                }}</app-badge>
+              </div>
+              <div
+                class="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-fb-line pt-2"
+              >
+                <span class="text-xs text-fb-text-muted">
+                  @if (account.observedAt) {
+                    Abgleich {{ account.observedAt | date: 'dd.MM.yyyy, HH:mm' }}
+                  } @else {
+                    Noch kein Abgleich
+                  }
+                </span>
+                @if (isConnected(account)) {
+                  <app-button size="slim" (clicked)="showListings(account)"
+                    >Inserate ansehen</app-button
+                  >
+                } @else {
+                  <app-button size="slim" [link]="connections[market.platform]"
+                    >Verbindung prüfen</app-button
+                  >
+                }
+              </div>
+            </div>
+          </app-card>
+        }
+      </section>
+
+      <section
+        id="dashboard-marketplace-view-panel-listings"
+        role="tabpanel"
+        aria-labelledby="dashboard-marketplace-view-tab-listings"
+        [hidden]="view() !== 'listings'"
+        class="grid gap-3"
+      >
+        @if (view() === 'listings') {
+          @if (listingAccount(); as account) {
+            @if (accountOptions().length > 1) {
+              <app-custom-select
+                variant="toolbar"
+                ariaLabel="Konto für Inserate"
+                [options]="accountOptions()"
+                [value]="account.connectionId"
+                (valueChange)="selectedAccount.set($event)"
+              />
+            }
+            @let section = store.section(account);
+            <div class="grid min-h-24 gap-2">
+              @if (section?.error) {
+                <p class="text-sm text-fb-critical" role="alert">{{ section?.error }}</p>
+                <app-button class="justify-self-start" (clicked)="store.retry(account)"
+                  >Erneut versuchen</app-button
+                >
+              } @else if (!section?.page || section?.loading) {
+                <p class="self-start text-sm text-fb-text-muted" role="status">
+                  Inserate werden geladen …
+                </p>
+              } @else {
+                @for (
+                  listing of section?.page?.items?.slice(0, 5);
+                  track listing.reference.externalId
+                ) {
+                  <app-card variant="section" padding="sm">
+                    <div class="flex min-w-0 items-center justify-between gap-3 text-sm">
+                      <span class="min-w-0 break-words font-medium">{{ listing.title }}</span>
+                      @if (listing.priceCents !== null) {
+                        <span class="shrink-0 tabular-nums text-fb-text-secondary">{{
+                          listing.priceCents / 100 | currency: listing.currency || 'EUR'
+                        }}</span>
+                      }
+                    </div>
+                  </app-card>
+                } @empty {
+                  <p class="text-sm text-fb-text-muted">
+                    Für dieses Konto liegen noch keine Inserate vor.
+                  </p>
+                }
+              }
+            </div>
+          } @else {
+            <p class="text-sm text-fb-text-muted">Prüfe die Verbindung, um Inserate zu öffnen.</p>
+          }
+        }
+      </section>
+    }
+    <div modal-footer class="flex w-full flex-wrap justify-end gap-2">
+      @if (market.accounts.length) {
+        <app-button
+          link="/marketplaces/overview"
+          [queryParams]="{ platform: market.platform }"
+          variant="plain"
+          [icon]="openIcon"
+          iconPosition="end"
+          >Detailübersicht</app-button
+        >
+      }
+      @if (!market.loading && !market.error) {
+        <app-button [link]="connections[market.platform]">
+          {{ market.accounts.length ? 'Konten verwalten' : 'Konto verbinden' }}
+        </app-button>
+      }
+    </div>
+  </app-modal-shell>
+}

@@ -1,7 +1,7 @@
 <header
-  class="fb-safe-header min-h-14 border-b border-fb-border-subtle bg-fb-header/95 backdrop-blur-md px-3 py-2 md:px-6 flex flex-wrap items-center justify-between gap-2 select-none shadow-xs"
+  class="fb-safe-header transition-none min-h-14 border-b border-fb-border-subtle bg-fb-header/95 backdrop-blur-md px-3 py-2 md:px-6 flex flex-wrap items-center justify-between gap-0 xs:gap-2 select-none shadow-xs"
 >
-  <div class="flex shrink-0 items-center gap-1 sm:gap-2.5">
+  <div class="flex shrink-0 items-center xs:gap-1 sm:gap-2.5">
     @if (!accountOnly()) {
       <app-button
         class="shrink-0 md:hidden"
@@ -10,17 +10,21 @@
         [iconOnly]="true"
         [ariaExpanded]="isSidebarOpen()"
         ariaControls="app-sidebar"
-        ariaLabel="Toggle navigation"
+        [ariaLabel]="pageLayout.newDesign() ? 'Menü' : 'Hauptmenü öffnen'"
         (clicked)="toggleSidebar.emit()"
       />
     }
-    <span class="relative inline-flex" data-community-link>
+    <span
+      class="relative inline-flex"
+      [class]="accountOnly() || !pageLayout.newDesign() ? '' : 'md:hidden'"
+      data-community-link
+    >
       <app-button
         size="search"
         [link]="personalOnly() ? '/support/home' : '/community'"
         [icon]="communityIcon"
         [ariaLabel]="communityLabel()"
-        title="Community & Support"
+        [title]="communityLabel()"
         ><span class="hidden lg:inline">Community & Support</span></app-button
       >
       @if (communityNotifications.unreadDirectCount(); as count) {
@@ -46,7 +50,18 @@
   </div>
 
   <!-- Rechts: Benachrichtigungen, Design und Profil -->
-  <div class="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1 sm:gap-2">
+  <div class="flex min-w-0 max-w-full flex-wrap items-center justify-end xs:gap-1 sm:gap-2">
+    <app-button
+      data-header-action="design"
+      class="max-tablet:max-w-11 tablet:w-32"
+      [fullWidth]="true"
+      size="search"
+      [icon]="designIcon"
+      [ariaLabel]="designLabel()"
+      [title]="designLabel()"
+      (clicked)="pageLayout.setNewDesign(!pageLayout.newDesign())"
+      ><span class="hidden tablet:inline">{{ designLabel() }}</span></app-button
+    >
     <!-- Offline Indicator -->
     @if (!pwaService.isOnline()) {
       <span
@@ -407,7 +422,7 @@
         (click)="toggleUserDropdown()"
         [attr.aria-expanded]="isUserDropdownOpen()"
         aria-controls="header-user-menu"
-        class="flex h-9 min-w-0 max-w-full items-center gap-2 rounded-lg border border-fb-border bg-fb-surface pl-1.5 pr-2.5 hover:bg-fb-surface-hover hover:border-fb-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fb-primary/60 transition cursor-pointer shadow-xs"
+        class="flex h-9 min-w-0 max-w-full items-center gap-2 rounded-lg border border-fb-border bg-fb-surface px-2 xs:pl-1.5 xs:pr-2.5 hover:bg-fb-surface-hover hover:border-fb-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fb-primary/60 transition cursor-pointer shadow-xs"
       >
         <span class="sr-only">Benutzermenü öffnen</span>
         <div
@@ -432,7 +447,7 @@
             <app-badge tone="admin" size="sm">Admin</app-badge>
           }
         </div>
-        <span class="text-micro text-fb-text-muted">▾</span>
+        <span class="hidden xs:inline text-micro text-fb-text-muted">▾</span>
       </button>
 
       @if (isUserDropdownOpen()) {

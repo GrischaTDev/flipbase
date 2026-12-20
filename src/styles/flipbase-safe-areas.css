@@ -6,6 +6,12 @@
   padding-left: max(0.75rem, var(--fb-safe-left));
   padding-right: max(0.75rem, var(--fb-safe-right));
 }
+@media (width < 24rem) {
+  .fb-safe-header {
+    padding-left: max(0.25rem, var(--fb-safe-left));
+    padding-right: max(0.25rem, var(--fb-safe-right));
+  }
+}
 .fb-safe-sidebar {
   padding-top: var(--fb-safe-top);
   padding-bottom: var(--fb-safe-bottom);
@@ -21,7 +27,12 @@
   min-height: 44px;
 }
 .fb-mobile-content {
-  padding-bottom: calc(var(--fb-bottom-navigation-height) + 0.5rem);
+  padding-bottom: var(--fb-safe-bottom);
+}
+@media (width < 768px) {
+  .fb-mobile-content:has(~ [data-shell-bottom-nav] nav) {
+    padding-bottom: calc(var(--fb-bottom-navigation-height) + 0.5rem);
+  }
 }
 .fb-mobile-content > main {
   padding-left: max(1rem, var(--fb-safe-left));
@@ -45,9 +56,6 @@
   padding-bottom: var(--fb-safe-bottom);
 }
 @media (min-width: 768px) {
-  .fb-mobile-content {
-    padding-bottom: var(--fb-safe-bottom);
-  }
   .fb-safe-toasts {
     bottom: max(1.5rem, var(--fb-safe-bottom));
   }

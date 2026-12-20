@@ -88,6 +88,15 @@ export function communityNotification(row: Notice, teamView = false): AppNotific
   };
 }
 
+export function communityLinkLabel(count: number, label = 'Community') {
+  if (!count) return label;
+  return (
+    label +
+    ', ' +
+    (count === 1 ? '1 ungelesene Privatnachricht' : count + ' ungelesene Privatnachrichten')
+  );
+}
+
 @Injectable({ providedIn: 'root' })
 export class CommunityApiService {
   private readonly db = inject(SupabaseService).client;

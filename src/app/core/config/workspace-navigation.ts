@@ -75,8 +75,8 @@ export const WORKSPACE_NAVIGATION_GROUPS: readonly WorkspaceNavigationGroup[] = 
     items: [
       {
         path: '/marketplaces/overview',
-        labelKey: 'NAV.MARKETPLACE_OVERVIEW',
-        label: 'Übersicht',
+        labelKey: 'NAV.GROUP_MARKETPLACES',
+        label: 'Marktplätze',
         icon: 'store',
       },
       {
@@ -159,7 +159,6 @@ export const IDEAS_NAVIGATION: WorkspaceNavigationGroup = {
   labelKey: 'NAV.IDEAS',
   label: 'Ideen',
   items: [
-    { path: '/shop', labelKey: 'NAV.STORE', label: 'Online-Shop', icon: 'store', demo: true },
     { path: '/research', labelKey: 'NAV.PRICE_RESEARCH', label: 'Preisrecherche', icon: 'search' },
     {
       path: '/fulfillment',
@@ -177,6 +176,27 @@ export const MASTER_DATA_NAVIGATION: WorkspaceNavigationItem = {
   icon: 'database',
 };
 
+export const SHOP_WORKSPACE_NAVIGATION = [
+  { path: '/store/overview', labelKey: 'NAV.DASHBOARD', label: 'Übersicht', icon: 'dashboard' },
+  {
+    path: '/settings/store',
+    labelKey: 'NAV.SHOP_SETTINGS',
+    label: 'Shop & Zahlungen',
+    icon: 'settings',
+  },
+  {
+    path: '/shop',
+    labelKey: 'NAV.SHOP_PREVIEW',
+    label: 'Shop-Vorschau',
+    icon: 'store',
+    demo: true,
+  },
+] as const satisfies readonly WorkspaceNavigationItem[];
+
+export function isShopWorkspaceRoute(url: string): boolean {
+  return isWithinPath('/store/overview', url) || isWithinPath('/settings/store', url);
+}
+
 export const SETTINGS_NAVIGATION: WorkspaceNavigationItem = {
   path: '/settings',
   labelKey: 'NAV.SETTINGS',
@@ -192,7 +212,10 @@ export const OPERATOR_NAVIGATION: WorkspaceNavigationItem = {
   icon: 'shieldCheck',
 };
 
-export function isNavigationItemActive(item: WorkspaceNavigationItem, url: string): boolean {
+export function isNavigationItemActive(
+  item: Pick<WorkspaceNavigationItem, 'path'>,
+  url: string,
+): boolean {
   if (item.path === '/catalog') return isArticleRoute(url);
   if (item.path === '/deal-calculator') {
     return url.split(/[?#]/, 1)[0] === item.path;

@@ -7,39 +7,22 @@ import {
 } from './vinted-workspace-navigation';
 
 describe('Vinted-Bereichsgrenzen', () => {
-  it('ordnet Konten, Einstellungen und Mediathek vor den fachlichen Gruppen', () => {
+  it('trennt feste Vinted-Ziele von den aufklappbaren Aufgaben', () => {
     expect(VINTED_WORKSPACE_NAVIGATION.slice(0, 3).map((item) => item.label)).toEqual([
-      'Konten',
-      'Einstellungen',
-      'Mediathek',
-    ]);
-    expect(VINTED_WORKSPACE_NAVIGATION_GROUPS.map((group) => group.label)).toEqual([
-      'Konto',
-      'Automatisierungen',
-      'Feed',
-    ]);
-    expect(VINTED_WORKSPACE_NAVIGATION_GROUPS[0].items.map((item) => item.label)).toEqual([
+      'Inserat erstellen',
       'Übersicht',
       'Postfach',
-      'Kleiderschrank',
-      'Verkäufe',
-      'Versandscheine',
-      'Inserat erstellen',
-      'Entwürfe',
-      'Statistik',
-      'Verlauf',
     ]);
-    expect(VINTED_WORKSPACE_NAVIGATION_GROUPS[1].items.map((item) => item.label)).toEqual([
-      'Verhandlung',
-      'Favoritennachrichten',
+    expect(
+      VINTED_WORKSPACE_NAVIGATION_GROUPS.map((g) => [g.label, ...g.items.map((i) => i.label)]),
+    ).toEqual([
+      ['Inserate', 'Kleiderschrank', 'Entwürfe', 'Mediathek', 'Statistik'],
+      ['Verkauf & Versand', 'Verkäufe', 'Versandscheine'],
+      ['Automatisierungen', 'Verhandlung', 'Favoritennachrichten'],
+      ['Feed-Bot', 'Feed', 'Favoriten'],
+      ['Konto', 'Konten', 'Verlauf', 'Einstellungen'],
     ]);
-    expect(VINTED_WORKSPACE_NAVIGATION_GROUPS[1].items.map((item) => item.icon)).toEqual([
-      'handshake',
-      'messageCircle',
-    ]);
-    expect(VINTED_WORKSPACE_NAVIGATION.slice(3)).toEqual(
-      VINTED_WORKSPACE_NAVIGATION_GROUPS.flatMap((group) => group.items),
-    );
+    expect(new Set(VINTED_WORKSPACE_NAVIGATION.map((item) => item.path)).size).toBe(16);
   });
   it('führt Feed und Favoriten als eigenen Bereich mit genau einem aktiven Link', () => {
     const feed = VINTED_WORKSPACE_NAVIGATION_GROUPS.find((group) => group.id === 'feed');

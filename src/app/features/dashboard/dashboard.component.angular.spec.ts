@@ -20,6 +20,9 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
 import { MarketplacePlatformIdentityComponent } from '../../shared/components/marketplace-platform-identity/marketplace-platform-identity.component';
 import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
 import { DashboardReportService } from './services/dashboard-report.service';
+import { AuthService } from '../../core/services/auth.service';
+import { MarketplaceSettingsService } from '../../core/services/marketplace-settings.service';
+import { MarketplaceOverviewService } from '../marketplaces/services/marketplace-overview.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { InventoryService } from '../../core/services/inventory.service';
 import { StockService } from '../../core/services/stock.service';
@@ -66,6 +69,10 @@ const componentResources: Readonly<Record<string, string>> = {
   './custom-select.component.scss':
     'src/app/shared/components/custom-select/custom-select.component.scss',
 
+  './dashboard-marketplaces.component.html':
+    'src/app/features/dashboard/components/dashboard-marketplaces/dashboard-marketplaces.component.html',
+  './segmented-tabs.component.html':
+    'src/app/shared/components/segmented-tabs/segmented-tabs.component.html',
   './dashboard.component.html': 'src/app/features/dashboard/dashboard.component.html',
   './table-pager.component.html':
     'src/app/shared/components/table-pager/table-pager.component.html',
@@ -281,6 +288,9 @@ beforeEach(() => {
         useValue: { sales, ...sourceState, loadSales: vi.fn() },
       },
       { provide: WorkspaceService, useValue: { currentWorkspace } },
+      { provide: AuthService, useValue: { currentUser: signal({ id: 'dashboard-test' }) } },
+      { provide: MarketplaceSettingsService, useValue: { ready: signal(false) } },
+      { provide: MarketplaceOverviewService, useValue: { loadAccounts: vi.fn() } },
       {
         provide: InventoryService,
         useValue: { items: inventoryItems, ...sourceState, loadInventory: vi.fn() },

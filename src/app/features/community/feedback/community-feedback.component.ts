@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, effect, input, signal } from '@angular/core';
+import { PageLayoutService } from '../../../core/services/page-layout.service';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import {
   LucideBug,
   LucideChevronLeft,
@@ -7,15 +16,15 @@ import {
   LucideDynamicIcon,
   LucideLightbulb,
 } from '@lucide/angular';
+import { SegmentedChoiceComponent } from '../../../shared/components/segmented-choice/segmented-choice.component';
 import { BadgeComponent } from '../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { CustomSearchInputComponent } from '../../../shared/components/custom-search-input/custom-search-input.component';
-import { CustomSelectComponent } from '../../../shared/components/custom-select/custom-select.component';
-import { LoadingIndicatorComponent } from '../../../shared/components/loading-indicator/loading-indicator.component';
 import {
-  SegmentedChoiceComponent,
-  type SegmentedChoiceOption,
-} from '../../../shared/components/segmented-choice/segmented-choice.component';
+  CustomSelectComponent,
+  type SelectOption,
+} from '../../../shared/components/custom-select/custom-select.component';
+import { LoadingIndicatorComponent } from '../../../shared/components/loading-indicator/loading-indicator.component';
 import type { FeedbackPost, FeedbackStatus } from '../community-contracts';
 import { CommunityList } from '../community-list';
 import { CreateFeedbackDialogComponent } from './create-feedback-dialog.component';
@@ -34,12 +43,12 @@ type FeedbackTab = 'all' | 'idea' | 'bug' | 'mine';
   },
   imports: [
     BadgeComponent,
+    SegmentedChoiceComponent,
     ButtonComponent,
     CustomSearchInputComponent,
     CustomSelectComponent,
     LoadingIndicatorComponent,
     LucideDynamicIcon,
-    SegmentedChoiceComponent,
     CreateFeedbackDialogComponent,
     FeedbackAvatarComponent,
     FeedbackPostDialogComponent,
@@ -50,6 +59,7 @@ type FeedbackTab = 'all' | 'idea' | 'bug' | 'mine';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CommunityFeedbackComponent {
+  protected readonly newDesign = inject(PageLayoutService).newDesign;
   readonly create = input(0);
   readonly target = input('');
   /** Teamkonten können einen geöffneten Beitrag direkt im Support-Arbeitsplatz bearbeiten. */
@@ -63,13 +73,13 @@ export class CommunityFeedbackComponent {
     { value: 'votes', label: 'Meiste Stimmen' },
     { value: 'new', label: 'Neueste zuerst' },
   ];
-  protected readonly tabs: SegmentedChoiceOption<FeedbackTab>[] = [
-    { value: 'all', label: 'Alle' },
+  protected readonly tabs: SelectOption<FeedbackTab>[] = [
+    { value: 'all', label: 'Alle Beiträge' },
     { value: 'idea', label: 'Ideen' },
     { value: 'bug', label: 'Bugs' },
     { value: 'mine', label: 'Von mir' },
   ];
-  protected readonly statusOptions: SegmentedChoiceOption<FeedbackStatus | 'all'>[] = [
+  protected readonly statusOptions: SelectOption<FeedbackStatus | 'all'>[] = [
     { value: 'all', label: 'Alle Status' },
     ...feedbackStatuses.map((value) => ({ value, label: feedbackLabel(value, null) })),
   ];

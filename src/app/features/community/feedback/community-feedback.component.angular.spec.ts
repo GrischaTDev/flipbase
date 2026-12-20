@@ -1,6 +1,8 @@
+import { PageLayoutService } from '../../../core/services/page-layout.service';
 import '@angular/compiler';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import axe from 'axe-core';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -64,6 +66,7 @@ describe('Bugs und Ideen', () => {
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
       ],
     }).compileComponents();
+    TestBed.inject(PageLayoutService).setNewDesign(true);
     const fixture = TestBed.createComponent(CommunityFeedbackComponent);
     const settle = async () => {
       fixture.detectChanges();
@@ -124,17 +127,14 @@ describe('Bugs und Ideen', () => {
   });
 
   it('filtert nach eigenen Beiträgen und Status', async () => {
-    const { element, request, settle } = await render();
-    const choose = async (group: string, text: string) => {
-      Array.from(
-        element.querySelectorAll<HTMLButtonElement>(`[role="group"][aria-label="${group}"] button`),
-      )
-        .find((button) => button.textContent?.trim() === text)!
-        .click();
-      await settle();
-    };
-    await choose('Art des Beitrags', 'Von mir');
-    await choose('Status', 'In Arbeit');
+    const { fixture, request, settle } = await render();
+    const choose = (group: string, value: string) =>
+      fixture.debugElement
+        .query(By.css('app-custom-select[ariaLabel="' + group + '"]'))
+        .triggerEventHandler('valueChange', value);
+    choose('Art des Beitrags', 'mine');
+    choose('Status', 'working');
+    await settle();
     expect(request).toHaveBeenLastCalledWith(
       'feedback_list',
       expect.objectContaining({ admin: false, kind: 'mine', status: 'working' }),

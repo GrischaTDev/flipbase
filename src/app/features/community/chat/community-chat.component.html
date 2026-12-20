@@ -1,4 +1,17 @@
 @let data = page();
+<ng-template #sidebar let-close>
+  @if (!admin() && contacts(); as list) {
+    <app-chat-contacts
+      class="mb-3 block"
+      [sidebar]="true"
+      [chats]="list.chats"
+      [peer]="peer()"
+      [people]="list.people"
+      [writable]="writable()"
+      (openChat)="chooseChat($event); close()"
+    />
+  }
+</ng-template>
 <app-card
   variant="section"
   padding="none"
@@ -17,7 +30,7 @@
       <p role="alert" class="break-words text-sm text-fb-critical">{{ failure() }}</p>
       <app-button (clicked)="load()">Erneut versuchen</app-button>
       @if (peer()) {
-        <app-button [icon]="icons.back" (clicked)="switchTo(null)">Allgemein</app-button>
+        <app-button [icon]="icons.back" (clicked)="chooseChat(null)">Allgemein</app-button>
       }
     </div>
   } @else if (data) {
@@ -48,7 +61,7 @@
               [icon]="icons.back"
               [iconOnly]="true"
               ariaLabel="Zurück zu Allgemein"
-              (clicked)="switchTo(null)"
+              (clicked)="chooseChat(null)"
             />
             <h2 class="truncate text-sm font-semibold sm:text-base">{{ data.peer?.name }}</h2>
             @if (data.peer?.badge; as badge) {
@@ -69,6 +82,7 @@
         @if (!admin()) {
           <app-button
             class="xl:hidden"
+            data-section-fallback
             ariaLabel="Chats öffnen"
             [icon]="icons.chats"
             [iconOnly]="!!peer()"
@@ -240,14 +254,20 @@
   class="hidden min-h-0 flex-col gap-4 overflow-y-auto xl:flex"
 >
   @if (data && data.access === 'paid' && !admin()) {
-    <app-card variant="section" padding="sm" contentLayout="fill" class="max-h-[55%] shrink-0">
+    <app-card
+      variant="section"
+      padding="sm"
+      contentLayout="fill"
+      class="max-h-[55%] shrink-0"
+      data-section-fallback
+    >
       <app-chat-contacts
         class="min-h-0 overflow-y-auto"
         [chats]="data.chats"
         [peer]="peer()"
         [people]="data.people"
         [writable]="writable()"
-        (openChat)="switchTo($event)"
+        (openChat)="chooseChat($event)"
       />
     </app-card>
   }
@@ -318,7 +338,7 @@
           [peer]="peer()"
           [people]="data.people"
           [writable]="writable()"
-          (openChat)="switchTo($event)"
+          (openChat)="chooseChat($event)"
         />
       </app-modal-shell>
     }

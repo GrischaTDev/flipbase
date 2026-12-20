@@ -45,6 +45,95 @@ html.dark app-shell.fb-admin {
   --fb-mac-control-hover: #48484d;
   --fb-mac-menu: #303033;
 }
+app-shell.fb-admin.new-design,
+app-account-shell.new-design {
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
+  font-family: var(--font-sans);
+  --fb-control-bg: var(--fb-mac-control);
+  --fb-control-hover: var(--fb-mac-control-hover);
+  --fb-control-menu: var(--fb-mac-menu);
+  --fb-control-menu-border: var(--fb-border);
+  --fb-field-bg: var(--fb-bg-subtle);
+  --fb-field-chip: var(--fb-sidebar-current);
+  --fb-dialog-bg: var(--fb-bg-surface);
+  --fb-dialog-edge: var(--fb-border);
+  --fb-control-text: var(--fb-text-primary);
+  --fb-control-placeholder: var(--fb-text-muted);
+  --fb-bg-surface-alt: var(--fb-bg-subtle);
+  --fb-bg-well: var(--fb-bg-app);
+  --fb-text-dimmed: var(--fb-text-muted);
+  --fb-rail-bg: #171a22;
+  --fb-rail-text: #cdd2de;
+  --fb-shop-icon: #565ad9;
+  --rail-width: 94px;
+  --menu-width: 274px;
+}
+html:not(.dark) :is(app-shell.fb-admin.new-design, app-account-shell.new-design) {
+  --fb-nav-0: #3465da;
+  --fb-nav-1: #007c72;
+  --fb-nav-2: #7651c7;
+  --fb-nav-3: #bd4279;
+  --fb-nav-4: #56627a;
+  --fb-bg-app: #f6f7fa;
+  --fb-bg-header: #fff;
+  --fb-bg-sidebar: #fff;
+  --fb-sidebar-hover: #f5f6f8;
+  --fb-sidebar-current: #eceff3;
+  --fb-bg-surface: #fff;
+  --fb-bg-subtle: #f3f5f8;
+  --fb-bg-surface-hover: #eceff3;
+  --fb-text-primary: #191c25;
+  --fb-text-secondary: #454e5e;
+  --fb-text-muted: #586170;
+  --fb-border: #dce0e7;
+  --fb-border-subtle: #e6e8ed;
+  --fb-line: #e6e8ed;
+  --fb-border-focus: var(--fb-control-focus);
+  --fb-mac-control: #eceff3;
+  --fb-mac-control-hover: #e1e5eb;
+  --fb-mac-menu: #f6f7fa;
+  --fb-field-border: #818da0;
+  --fb-dialog-overlay: rgb(17 24 39 / 32%);
+}
+html.dark :is(app-shell.fb-admin.new-design, app-account-shell.new-design) {
+  --fb-nav-0: #89acff;
+  --fb-nav-1: #61d6c3;
+  --fb-nav-2: #be9aff;
+  --fb-nav-3: #f08db6;
+  --fb-nav-4: #b2bcd1;
+  --fb-bg-app: #14161b;
+  --fb-bg-header: #1e2129;
+  --fb-bg-sidebar: #1e2129;
+  --fb-sidebar-hover: #282c36;
+  --fb-sidebar-current: #383e4a;
+  --fb-bg-surface: #1e2129;
+  --fb-bg-subtle: #282c36;
+  --fb-bg-surface-hover: #343842;
+  --fb-text-primary: #f6f7fb;
+  --fb-text-secondary: #d0d6e2;
+  --fb-text-muted: #b4bdce;
+  --fb-border: #424959;
+  --fb-border-subtle: #343842;
+  --fb-line: #343842;
+  --fb-border-focus: var(--fb-control-focus);
+  --fb-mac-control: #343842;
+  --fb-mac-control-hover: #424959;
+  --fb-mac-menu: #272b35;
+  --fb-field-border: #6a7689;
+  --fb-dialog-overlay: rgb(10 14 23 / 58%);
+}
+/* Text und Fläche wechseln gleichzeitig, damit der Kontrast beim Freischalten stabil bleibt. */
+:is(app-shell.fb-admin.new-design, app-account-shell.new-design) .linear-btn-primary {
+  transition-property: box-shadow;
+}
+
+:is(app-shell.fb-admin.new-design, app-account-shell.new-design)
+  .linear-btn-primary:is(:disabled, [aria-disabled='true']) {
+  background-color: var(--fb-control-bg);
+  color: var(--fb-text-muted);
+  opacity: 1;
+}
+
 app-shell.fb-admin app-header > header {
   min-height: calc(4rem + var(--fb-safe-top, 0px));
   background: var(--fb-bg-header);
@@ -80,23 +169,26 @@ app-shell.fb-admin app-header :is(#header-notification-menu, #header-user-menu) 
   border-color: var(--fb-control-menu-border);
   box-shadow: 0 8px 32px rgb(0 0 0 / 18%);
 }
-app-shell.fb-admin app-sidebar > aside {
+app-shell.fb-admin app-sidebar[classic] > aside {
   background: var(--fb-bg-sidebar);
   border-color: var(--fb-border-subtle);
 }
-app-shell.fb-admin app-sidebar nav :is(a:not(.tariff-link), button[aria-controls='sidebar-ideas']) {
+app-shell.fb-admin
+  app-sidebar[classic]
+  nav
+  :is(a:not(.tariff-link), button[aria-controls='sidebar-ideas']) {
   min-height: 36px;
   border-radius: 8px;
 }
 @media (hover: hover) {
   app-shell.fb-admin
-    app-sidebar
+    app-sidebar[classic]
     nav
     :is(a:not(.tariff-link, [aria-current='page']), button[aria-controls='sidebar-ideas']):hover {
     background-color: var(--fb-sidebar-hover);
   }
 }
-app-shell.fb-admin app-sidebar nav a[aria-current='page']:not(.tariff-link) {
+app-shell.fb-admin app-sidebar[classic] nav a[aria-current='page']:not(.tariff-link) {
   background-color: var(--fb-sidebar-current);
   color: var(--fb-text-primary);
 }
@@ -138,7 +230,7 @@ app-shell.fb-admin app-dashboard .sales-table tbody tr:hover {
     min-height: 44px;
     min-width: 44px;
   }
-  app-shell.fb-admin app-sidebar nav :is(a, button[aria-controls='sidebar-ideas']) {
+  app-shell.fb-admin app-sidebar[classic] nav :is(a, button[aria-controls='sidebar-ideas']) {
     min-height: 44px;
   }
 }
@@ -156,8 +248,25 @@ app-shell.fb-admin app-header [aria-controls='header-user-menu'] > div:first-chi
 }
 
 app-shell.fb-admin app-header button:focus-visible,
-app-shell.fb-admin app-sidebar nav :is(a, button[aria-controls='sidebar-ideas']):focus-visible {
+app-shell.fb-admin
+  app-sidebar[classic]
+  nav
+  :is(a, button[aria-controls='sidebar-ideas']):focus-visible {
   outline: 2px solid var(--fb-control-focus);
   outline-offset: 2px;
   box-shadow: none;
+}
+
+@media (min-width: 48rem) {
+  app-shell.fb-admin.new-design:has(app-sidebar aside:not(.collapsed)) [data-section-fallback] {
+    display: none;
+  }
+  app-shell.fb-admin.new-design [data-shell-content] {
+    margin-left: var(--rail-width);
+  }
+}
+@media (min-width: 70rem) {
+  app-shell.fb-admin.new-design:has(app-sidebar aside:not(.collapsed)) [data-shell-content] {
+    margin-left: calc(var(--rail-width) + var(--menu-width));
+  }
 }

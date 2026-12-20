@@ -1,0 +1,83 @@
+<div class="flex min-w-0 flex-col gap-2 @[30rem]:flex-row">
+  <app-custom-search-input
+    class="min-w-0 @[30rem]:flex-1"
+    size="sm"
+    variant="toolbar"
+    ariaLabel="FAQ durchsuchen"
+    placeholder="Fragen und Antworten suchen"
+    [(value)]="query"
+    [maxLength]="150"
+  />
+  <app-custom-select
+    class="@[30rem]:w-48"
+    variant="toolbar"
+    ariaLabel="Nach Kategorie filtern"
+    [options]="filters()"
+    [(value)]="category"
+  />
+</div>
+<div class="relative min-h-16" [attr.aria-busy]="entries.isLoading()">
+  @if (entries.isLoading()) {
+    <div class="absolute inset-0 grid place-items-center"><app-loading-indicator /></div>
+  } @else if (entries.error()) {
+    <div
+      role="alert"
+      class="absolute inset-x-0 top-1 flex flex-wrap items-center justify-between gap-2 bg-fb-surface text-sm text-fb-critical"
+    >
+      Fragen konnten nicht geladen werden.
+      <app-button (clicked)="entries.reload()">Erneut versuchen</app-button>
+    </div>
+  } @else {
+    @for (group of groups(); track group.name) {
+      <section class="pt-5">
+        <h3 class="mb-1.5 break-words text-sm font-semibold text-fb-text-secondary">
+          {{ group.name }}
+        </h3>
+        <div class="divide-y divide-fb-border-subtle border-y border-fb-border-subtle">
+          @for (item of group.entries; track item.id) {
+            <div class="flex items-start gap-2">
+              <details class="group min-w-0 flex-1">
+                <summary
+                  class="flex min-h-12 cursor-pointer list-none items-center gap-3 py-3 text-sm font-medium hover:text-fb-text-secondary"
+                >
+                  @if (management()) {
+                    <span class="min-w-6 text-center text-xs tabular-nums text-fb-text-muted">{{
+                      item.position
+                    }}</span>
+                  }
+                  <span class="min-w-0 flex-1 break-words">{{ item.question }}</span>
+                  <svg
+                    [lucideIcon]="expandIcon"
+                    class="size-4 shrink-0 group-open:rotate-180"
+                    aria-hidden="true"
+                  ></svg>
+                </summary>
+                <p
+                  class="pb-4 pr-3 text-sm leading-6 break-words whitespace-pre-line text-fb-text-secondary"
+                >
+                  {{ item.answer }}
+                </p>
+              </details>
+              @if (management()) {
+                <div class="flex min-h-12 items-center">
+                  <app-button
+                    variant="ghost"
+                    [icon]="editIcon"
+                    [iconOnly]="true"
+                    [ariaLabel]="'Bearbeiten – ' + item.question"
+                    title="Frage bearbeiten"
+                    (clicked)="edit.emit(item)"
+                  />
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </section>
+    } @empty {
+      <p role="status" class="py-5 text-sm text-fb-text-secondary">
+        {{ items().length ? 'Keine passenden Fragen gefunden.' : 'Noch keine Fragen vorhanden.' }}
+      </p>
+    }
+  }
+</div>

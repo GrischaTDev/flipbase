@@ -45,7 +45,6 @@ const avatarColors = [
   'bg-fb-success-surface text-fb-success',
   'bg-account-violet text-account-violet-ink',
   'bg-account-teal text-account-teal-ink',
-  'bg-fb-badge-brand text-fb-badge-on-brand',
 ];
 
 /** Gleicher Name, gleiche Farbe. Beiträge enthalten bewusst keine Konto-ID. */

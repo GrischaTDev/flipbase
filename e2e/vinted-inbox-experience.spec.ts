@@ -1,3 +1,4 @@
+import { useNewDesign } from './support/new-design';
 import { expect, test, type Page } from '@playwright/test';
 import axe from 'axe-core';
 import { mkdir } from 'node:fs/promises';
@@ -590,6 +591,7 @@ for (const cloud of [true, false]) {
   test(`Geöffnetes ${cloud ? 'Cloud' : 'Extension'}-Gespräch wird vor Abschluss des Abgleichs gelesen @core-smoke`, async ({
     page,
   }) => {
+    await useNewDesign({ page });
     const fixture = await inboxFixture(page, false, cloud);
     fixture.pauseDetails();
     fixture.pauseStoredMessages();
@@ -601,6 +603,10 @@ for (const cloud of [true, false]) {
     const firstRow = page.locator(`[data-conversation-row="${conversationId}"]`);
     const secondRow = page.locator(`[data-conversation-row="${secondConversationId}"]`);
     await expect(inboxUnread).toHaveText('1 ungelesen');
+    const counter = inboxUnread.locator('> span');
+    await expect(counter).toHaveCSS('background-color', 'rgb(252, 198, 1)');
+    await expect(counter).toHaveCSS('color', 'rgb(26, 26, 26)');
+    expect(await counter.evaluate((element) => element.clientWidth - element.clientHeight)).toBe(0);
     await expect(firstRow.getByText('Neu', { exact: true })).toBeVisible();
     await firstRow.getByRole('button').click();
     await expect(conversation.locator('[data-conversation-sync]')).toContainText(

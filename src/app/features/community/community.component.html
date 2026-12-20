@@ -1,14 +1,22 @@
 <app-page-header
-  [title]="accountOnly && admin ? 'Support-Center' : 'Community & Support'"
+  [title]="
+    accountOnly && admin
+      ? 'Support-Center'
+      : admin || accountOnly || !newDesign()
+        ? 'Community & Support'
+        : supportPage()
+          ? 'Support'
+          : 'Community'
+  "
   [icon]="accountOnly && admin ? teamIcon : null"
   [backLink]="accountOnly ? '/dashboard' : null"
   backLabel="Zurück zu Flipbase"
 >
-  @if (!admin && (area() === 'tickets' || area() === 'feedback')) {
+  @if (!admin && (area() === 'feedback' || (area() === 'tickets' && (!newDesign() || target())))) {
     <app-button
       header-inline-actions
       variant="primary"
-      [disabled]="!state()"
+      [disabled]="!supportPage() && !state()"
       [iconOnly]="compact()"
       [ariaLabel]="area() === 'tickets' ? 'Neues Ticket' : 'Beitrag erstellen'"
       [title]="area() === 'tickets' ? 'Neues Ticket' : 'Beitrag erstellen'"
@@ -18,21 +26,26 @@
     >
   }
 </app-page-header>
-<app-route-tabs
-  [tabs]="tabs()"
-  [activeId]="area()"
-  [compact]="compact()"
-  appearance="underline"
-  label="Community und Support"
-/>
-@if (state(); as current) {
-  @if (area() === 'chat' && current.paid && current.profile) {
+@if (!supportPage()) {
+  <app-route-tabs
+    [attr.data-section-fallback]="!admin && !accountOnly ? '' : null"
+    [tabs]="tabs()"
+    [activeId]="area()"
+    [compact]="compact()"
+    appearance="underline"
+    [label]="admin || accountOnly || !newDesign() ? 'Community und Support' : 'Community'"
+  />
+}
+@let current = state();
+@if (current || (!admin && !accountOnly && area() === 'tickets' && account())) {
+  @if (area() === 'chat' && current?.paid && current.profile) {
     <app-community-chat
       [admin]="admin"
       [target]="target()"
       [direct]="direct()"
       [messageId]="messageId()"
       [popular]="current.popular"
+      (openChat)="openChat($event)"
       (openReport)="go('reports', $event)"
       (openSupport)="go('tickets')"
       (openPost)="go('feedback', $event)"
@@ -42,7 +55,7 @@
       @switch (area()) {
         @case ('chat') {
           <div class="grid flex-1 place-content-center justify-items-center gap-4 p-6 text-center">
-            @if (!current.paid) {
+            @if (!current?.paid) {
               <h2 class="font-semibold">Der Live-Chat ist mit einem bezahlten Abo verfügbar.</h2>
               <app-button (clicked)="go('tickets')">Privaten Support öffnen</app-button>
             } @else {
@@ -54,17 +67,20 @@
           </div>
         }
         @case ('reports') {
-          @if (admin && current.staff) {
+          @if (admin && current?.staff) {
             <app-community-moderation [admin]="admin" [target]="target()" />
           }
         }
         @case ('tickets') {
-          <app-community-tickets
-            [admin]="admin"
-            [target]="target()"
-            [messageId]="messageId()"
-            [create]="create()"
-          />
+          @for (owner of [account()]; track owner) {
+            <app-community-tickets
+              [admin]="admin"
+              [target]="target()"
+              [messageId]="messageId()"
+              (ticketSelected)="go('tickets', $event)"
+              [create]="create()"
+            />
+          }
         }
         @case ('feedback') {
           @if (admin) {
@@ -73,7 +89,7 @@
             <app-community-feedback
               [target]="target()"
               [create]="create()"
-              [staff]="!!current.permissions?.includes('feedback')"
+              [staff]="!!current?.permissions?.includes('feedback')"
             />
           }
         }

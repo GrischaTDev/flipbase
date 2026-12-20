@@ -64,6 +64,8 @@ export const TRANSLATIONS_DE = {
     INVENTORY: 'Inventar',
     CATALOG: 'Bestand',
     STORE: 'Online-Shop',
+    SHOP_SETTINGS: 'Shop & Zahlungen',
+    SHOP_PREVIEW: 'Shop-Vorschau',
     RESEARCH: 'Research',
     DEAL_CALCULATOR: 'Deal-Rechner',
     EBAY_FEE_CALCULATOR: 'eBay-Gebührenrechner',

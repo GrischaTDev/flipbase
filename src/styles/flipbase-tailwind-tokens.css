@@ -14,6 +14,8 @@
   wirken damit sofort - beim Umschalten wie beim Aendern eines Wertes.
 */
 @theme inline {
+  --breakpoint-xs: 24rem;
+  --breakpoint-tablet: 52rem;
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   /* Inter ist die einzige Anwendungsschrift - auch für Zahlen und technische Werte. */
   --font-mono: var(--font-sans);

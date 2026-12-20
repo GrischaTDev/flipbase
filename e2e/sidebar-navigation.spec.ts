@@ -1,9 +1,40 @@
+import { useNewDesign } from './support/new-design';
 import axe from 'axe-core';
 import { expect, test, type Page } from '@playwright/test';
 import { mockMarketplace } from './support/marketplace-account-fixture';
 
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
+test('wechselt im Header ohne Seitenwechsel und merkt sich die Auswahl', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockMarketplace(page);
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await page.goto('/dashboard?range=month');
+  const header = page.locator('app-header');
+  const classic = page.locator('app-sidebar[classic]');
+  const modern = page.locator('app-sidebar[workspace]');
+  const button = (name: string) => header.getByRole('button', { name, exact: true });
+  await expect(classic).toHaveCount(1);
+  await expect(page.locator('app-dashboard-marketplaces')).toHaveCount(0);
+  const dashboard = await page.locator('app-dashboard').elementHandle();
+  await button('Dunkles Design aktivieren').click();
+  await button('Neues Design').click();
+  await expect(modern).toHaveCount(1);
+  await expect(classic).toHaveCount(0);
+  await expect(page.locator('app-dashboard-marketplaces')).toHaveCount(1);
+  expect(await dashboard.evaluate((node) => node.isConnected)).toBe(true);
+  await expect(button('Helles Design aktivieren')).toBeVisible();
+  await expect(page).toHaveURL(/dashboard\?range=month$/);
+  await page.reload();
+  await expect(modern).toHaveCount(1);
+  await button('Altes Design').click();
+  await expect(classic).toHaveCount(1);
+  await expect(modern).toHaveCount(0);
+  await expect(button('Dunkles Design aktivieren')).toBeVisible();
+  await page.reload();
+  await expect(button('Neues Design')).toBeVisible();
+});
 async function openDashboard(page: Page) {
+  await useNewDesign({ page });
   await mockMarketplace(page);
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   await page.goto('/dashboard');
@@ -18,13 +49,17 @@ test('hält die Sidebar kompakt und hebt den aktiven Bereich neutral hervor @pr-
 
   const sidebar = page.locator('app-sidebar > aside[aria-label="Hauptnavigation"]');
   const activeLink = sidebar.locator('a[aria-current="page"]');
-  const activeIcon = activeLink.locator('svg').first();
+  const group = sidebar.getByRole('button', { name: 'Warenwirtschaft', exact: true });
+  const groupIcon = group.locator('.glyph');
+  const groupChevron = group.locator('> svg');
 
   await expect(sidebar).toBeVisible();
+  await expect(group).toHaveAttribute('aria-expanded', 'true');
+  await expect(groupChevron).toHaveCSS('transform', 'matrix(0, 1, -1, 0, 0, 0)');
   await expect(activeLink).toHaveText(/Verkäufe/);
-  await expect(activeLink).toHaveCSS('background-color', 'rgb(226, 228, 233)');
-  await expect(activeLink).toHaveCSS('color', 'rgb(29, 29, 31)');
-  await expect(activeIcon).toHaveCSS('color', 'rgb(95, 95, 102)');
+  await expect(activeLink).toHaveCSS('background-color', 'rgb(236, 239, 243)');
+  await expect(activeLink).toHaveCSS('color', 'rgb(25, 28, 37)');
+  await expect(groupIcon).toHaveCSS('color', 'rgb(52, 101, 218)');
 
   const demoBadge = sidebar.locator('span', { hasText: 'Demo' });
   await expect(demoBadge).toHaveCount(1);
@@ -34,7 +69,7 @@ test('hält die Sidebar kompakt und hebt den aktiven Bereich neutral hervor @pr-
   }
 
   const sidebarWidth = await sidebar.evaluate((element) => element.getBoundingClientRect().width);
-  expect(sidebarWidth).toBe(224);
+  expect(sidebarWidth).toBe(368);
 
   const overflowingLinks = await sidebar
     .locator('nav a:not(.tariff-link)')
@@ -45,6 +80,7 @@ test('hält die Sidebar kompakt und hebt den aktiven Bereich neutral hervor @pr-
     );
   expect(overflowingLinks).toEqual([]);
 
+  await expect(sidebar.locator('#sidebar-group-shop')).toHaveCount(0);
   const tariffLink = sidebar.getByRole('link', { name: 'Tarife entdecken', exact: true });
   await expect(tariffLink).toHaveCSS('overflow-x', 'hidden');
   const tariffContentFits = await tariffLink.evaluate((element) => {
@@ -56,7 +92,7 @@ test('hält die Sidebar kompakt und hebt den aktiven Bereich neutral hervor @pr-
     const range = document.createRange();
     range.selectNodeContents(label);
     const textRects = [...range.getClientRects()];
-    const icon = element.querySelector('.tariff-link-icon')!.getBoundingClientRect();
+    const icon = element.querySelector(':scope > svg')!.getBoundingClientRect();
     const navigation = element.closest('nav')!;
     return {
       label:
@@ -73,13 +109,13 @@ test('hält die Sidebar kompakt und hebt den aktiven Bereich neutral hervor @pr-
   expect(tariffContentFits).toEqual({ label: true, icon: true, navigation: true });
 
   const firstLinkHeight = await sidebar
-    .locator('nav a')
+    .locator('.menu .direct')
     .first()
     .evaluate((element) => element.getBoundingClientRect().height);
   expect(firstLinkHeight).toBe(36);
 
-  const firstLink = sidebar.locator('nav a').first();
-  await firstLink.focus();
+  const firstLink = sidebar.locator('.menu .direct').first();
+  await sidebar.locator('.search').press('Tab');
   await expect(firstLink).toBeFocused();
   await expect(firstLink).toHaveCSS('outline-style', 'solid');
 
@@ -100,10 +136,10 @@ test('verwendet im dunklen Design eine neutrale aktive Auswahlfläche', async ({
   await expect(page.locator('html')).toHaveClass(/dark/);
 
   const activeLink = page.locator('app-sidebar a[aria-current="page"]');
-  const activeIcon = activeLink.locator('svg').first();
-  await expect(activeLink).toHaveCSS('background-color', 'rgb(58, 59, 67)');
-  await expect(activeLink).toHaveCSS('color', 'rgb(242, 242, 247)');
-  await expect(activeIcon).toHaveCSS('color', 'rgb(170, 170, 178)');
+  const groupIcon = page.locator('#sidebar-group-merchandise .glyph');
+  await expect(activeLink).toHaveCSS('background-color', 'rgb(56, 62, 74)');
+  await expect(activeLink).toHaveCSS('color', 'rgb(246, 247, 251)');
+  await expect(groupIcon).toHaveCSS('color', 'rgb(137, 172, 255)');
 
   const demoBadge = page.locator('app-sidebar span', { hasText: 'Demo' });
   await expect(demoBadge).toHaveCount(1);
@@ -122,17 +158,135 @@ test.describe('Mobile Navigation mit Touch', () => {
 
     const activeLink = page.locator('app-bottom-nav a[aria-current="page"]');
     await expect(activeLink).toHaveText('Verkäufe');
-    await expect(activeLink).toHaveCSS('background-color', 'rgb(252, 198, 1)');
-    await expect(activeLink).toHaveCSS('color', 'rgb(26, 26, 26)');
+    const marker = activeLink.locator('.quick-icon');
+    await expect(marker).toHaveCSS('background-color', 'rgb(252, 198, 1)');
+    await expect(marker).toHaveCSS('color', 'rgb(26, 26, 26)');
 
     const sidebar = page.locator('app-sidebar > aside[aria-label="Hauptnavigation"]');
     const sidebarLinkHeight = await sidebar
-      .locator('nav a')
+      .locator('.menu .direct')
       .first()
       .evaluate((element) => element.getBoundingClientRect().height);
     expect(sidebarLinkHeight).toBeGreaterThanOrEqual(44);
   });
+  test('füllt den Bildschirm und wechselt zwischen Vinted- und Finanzzielen', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openDashboard(page);
+    await page.goto('/marketplaces/vinted/listings');
+    const vinted = page.getByRole('navigation', { name: 'Vinted-Schnellnavigation' });
+    await expect(vinted.getByRole('link')).toHaveText([
+      'Übersicht',
+      'Postfach',
+      'Kleiderschrank',
+      'Verkäufe',
+    ]);
+    await expect(vinted.getByRole('link', { name: 'Kleiderschrank', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expect(vinted.getByRole('link', { name: 'Übersicht', exact: true })).toHaveAttribute(
+      'href',
+      '/marketplaces/vinted/overview',
+    );
+    await page.setViewportSize({ width: 320, height: 844 });
+    const wardrobe = vinted.getByRole('link', { name: 'Kleiderschrank', exact: true });
+    expect(
+      await wardrobe.evaluate(
+        (link) =>
+          link.lastElementChild!.getBoundingClientRect().width <=
+          link.getBoundingClientRect().width,
+      ),
+    ).toBe(true);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(vinted.getByRole('button')).toHaveCount(0);
+    const menuButton = page
+      .locator('app-header')
+      .getByRole('button', { name: 'Menü', exact: true });
+    const menu = page.getByRole('dialog', { name: 'Menü', exact: true });
+    await menuButton.tap();
+    await expect(menu).toBeVisible();
+    await expect(menu.locator('aside')).toHaveCSS('width', '390px');
+    await expect(menu.locator('aside')).toHaveCSS('height', '844px');
+    await expect(page.locator('[data-shell-content]')).toHaveAttribute('inert', '');
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(menuButton).toBeFocused();
+    await menuButton.tap();
+    await menu.locator('[data-area=home]').tap();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await menu.getByRole('link', { name: 'Ausgaben', exact: true }).tap();
+    await expect(menu).toHaveCount(0);
+    await expect(page).toHaveURL(/\/expenses$/);
+    const finances = page.getByRole('navigation', { name: 'Finanz-Schnellnavigation' });
+    await expect(finances.getByRole('link')).toHaveText([
+      'Übersicht',
+      'Ausgaben',
+      'Steuern',
+      'Auswertungen',
+    ]);
+    await finances.getByRole('link', { name: 'Steuern & DATEV', exact: true }).tap();
+    await expect(page).toHaveURL(/\/accounting$/);
+    await finances.getByRole('link', { name: 'Auswertungen', exact: true }).tap();
+    await expect(page).toHaveURL(/\/analytics$/);
+    await expect(finances.getByRole('button')).toHaveCount(0);
+    await menuButton.tap();
+    await expect(menu).toBeVisible();
+    await page.setViewportSize({ width: 1024, height: 844 });
+    await expect(menu).toHaveCount(0);
+    await expect(page.locator('[data-shell-content]')).not.toHaveAttribute('inert', '');
+  });
 });
+
+test('stellt das Seitenmenü beim Zurückwechseln zur breiten Ansicht wieder her', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openDashboard(page);
+  await page.goto('/marketplaces/vinted/overview?accountView=all-accounts');
+  const panel = page.locator('app-sidebar .panel');
+  const header = page.locator('app-header');
+  await expect(panel).toBeVisible();
+
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await expect(panel).toBeHidden();
+  await page.getByRole('button', { name: 'Untermenü öffnen', exact: true }).click();
+  await expect(panel).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 900 });
+  await header.getByRole('button', { name: 'Menü', exact: true }).click();
+  const menu = page.getByRole('dialog', { name: 'Menü', exact: true });
+  await menu.locator('a[href="/marketplaces/vinted/messages"]').click();
+  await expect(page).toHaveURL((url) => url.pathname === '/marketplaces/vinted/messages');
+  await expect(menu).toHaveCount(0);
+
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await expect(panel).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(panel).toBeVisible();
+  await page.getByRole('button', { name: 'Untermenü ausblenden', exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(panel).toBeHidden();
+});
+
+for (const [platform, userAgent, label, keys] of [
+  ['Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Strg + K', 'Control+K'],
+  ['macOS', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', '⌘ + K', 'Meta+K'],
+]) {
+  test.describe(platform, () => {
+    test.use({ userAgent });
+    test('zeigt das passende Tastenkürzel und öffnet die Menüsuche', async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await openDashboard(page);
+      const search = page.getByRole('button', { name: 'Menü durchsuchen', exact: true });
+      await expect(search.locator('kbd')).toHaveText(label);
+      await page.keyboard.press(keys);
+      const dialog = page.getByRole('dialog', { name: 'Menü durchsuchen', exact: true });
+      await expect(
+        dialog.getByRole('combobox', { name: 'Alle Bereiche durchsuchen' }),
+      ).toBeFocused();
+    });
+  });
+}
 
 test('bindet die Desktop-Sidebar an den Viewport und lässt die Navigation intern scrollen', async ({
   page,
@@ -143,7 +297,7 @@ test('bindet die Desktop-Sidebar an den Viewport und lässt die Navigation inter
 
   const sidebar = page.locator('app-sidebar > aside[aria-label="Hauptnavigation"]');
   const metrics = await sidebar.evaluate((element) => {
-    const navigation = element.querySelector('nav');
+    const navigation = element.querySelector('.menu');
     return {
       height: element.getBoundingClientRect().height,
       navigationClientHeight: navigation?.clientHeight ?? 0,
@@ -161,4 +315,35 @@ test('bindet die Desktop-Sidebar an den Viewport und lässt die Navigation inter
   });
   expect(scrolledMetrics.top).toBe(0);
   expect(scrolledMetrics.bottom).toBe(480);
+});
+
+test('öffnet den Online-Shop als eigenen Bereich mit Verwaltung und Demo', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 940 });
+  await openDashboard(page);
+  const merchandise = page.locator('#sidebar-merchandise');
+  await expect(merchandise.locator('a')).toHaveText(['Einkäufe', 'Verkäufe', 'Bestand']);
+  const shop = page.locator('[data-area=shop]');
+  await expect(shop).toHaveAttribute('href', '/store/overview');
+  await shop.click();
+  await expect(page).toHaveURL(/\/store\/overview$/);
+  await expect(shop).toHaveAttribute('aria-current', 'true');
+  await expect(page.getByRole('heading', { name: 'Online-Shop', exact: true })).toBeVisible();
+  await expect(page.getByText('Gestaltung', { exact: true })).toBeVisible();
+  await expect(page.getByText('Eigene Domain', { exact: true })).toBeVisible();
+  const menu = page.getByRole('navigation', { name: 'Online-Shop', exact: true });
+  await expect(menu.getByRole('link')).toHaveText([
+    'Übersicht',
+    'Shop & Zahlungen',
+    /Shop-Vorschau\s*Demo/,
+  ]);
+  await expect(menu.getByRole('link', { name: /Shop-Vorschau/ })).toHaveAttribute('href', '/shop');
+  await menu.getByRole('link', { name: 'Shop & Zahlungen', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/store$/);
+  await expect(menu.getByRole('link', { name: 'Shop & Zahlungen', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await expect(page.getByRole('checkbox', { name: 'Shop-System aktivieren' })).toBeChecked();
+  await page.goto('/store/settings');
+  await expect(page).toHaveURL(/\/settings\/store$/);
 });

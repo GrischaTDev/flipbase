@@ -1,3 +1,4 @@
+import { useNewDesign } from './support/new-design';
 import { expect, test } from '@playwright/test';
 import axe from 'axe-core';
 import { mockMarketplaceOverview } from './support/marketplace-overview-fixture';
@@ -5,6 +6,7 @@ import { accountIds, workspaceId } from './support/marketplace-account-fixture';
 import { mockKleinanzeigen } from './support/kleinanzeigen-fixture';
 
 test.use({ hasTouch: true, storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
+test.beforeEach(useNewDesign);
 
 for (const { width, theme } of [
   { width: 390, theme: 'light' },
@@ -375,7 +377,13 @@ test('Kontextnavigation führt aus Vinted und eBay zur Übersicht zurück @core-
       .getByRole('link', { name: 'Zurück zu Flipbase', exact: true })
       .click();
     await expect(page).toHaveURL(/\/dashboard$/);
-    await page.locator('app-sidebar a[href="/marketplaces/overview"]').click();
+    const sidebar = page.locator('app-sidebar');
+    const overview = sidebar.getByRole('link', { name: 'Marktplätze', exact: true });
+    await overview.click();
+    await expect(sidebar.locator('.heading')).toContainText('Flipbase');
+    await expect(overview).toHaveAttribute('aria-current', 'page');
+    await expect(sidebar.locator('[data-area=home]')).toHaveAttribute('aria-current', 'true');
+    await expect(sidebar.locator('#sidebar-finances')).toBeVisible();
     await expect(page).toHaveURL(/marketplaces\/overview$/);
     await expect(
       page.getByRole('heading', { name: 'Marktplatzübersicht', exact: true }),
@@ -526,4 +534,59 @@ test('Marktplatzeinstellungen können einen fehlgeschlagenen Abruf erneut laden 
   ).toBeEnabled();
   await expect(settings.getByRole('alert')).toHaveCount(0);
   expect(reads).toBeGreaterThan(failedReads);
+});
+
+test('Dashboard zeigt nur sichtbare Marktplätze und öffnet Vinted-Konten und Inserate', async ({
+  page,
+}) => {
+  await mockMarketplaceOverview(page);
+  await page.setViewportSize({ width: 1440, height: 940 });
+  await page.goto('/dashboard');
+  const markets = page.locator('[data-dashboard-marketplaces]');
+  const cards = markets.getByRole('button');
+  const dashboard = page.locator('app-dashboard');
+  const openSettings = async () => {
+    await markets.getByRole('link', { name: 'Verwalten', exact: true }).click();
+    await expect(page).toHaveURL(/\/settings\/marketplaces$/);
+  };
+  const hidePlatform = async (name: string) => {
+    const toggle = page.getByRole('button', { name: name + ' Sichtbar', exact: true });
+    await toggle.click();
+    await expect(
+      page.getByRole('button', { name: name + ' Ausgeblendet', exact: true }),
+    ).toBeVisible();
+  };
+  await expect(cards).toHaveCount(3);
+  await openSettings();
+  await hidePlatform('eBay');
+  await hidePlatform('Kleinanzeigen');
+  await page.goto('/dashboard');
+  await expect(cards).toHaveCount(1);
+  const vinted = cards.filter({ hasText: 'Vinted' });
+  await expect(vinted).toBeVisible();
+  await expect(page.locator('[data-area=ebay],[data-area=kleinanzeigen]')).toHaveCount(0);
+  const activeCardWidth = (await vinted.boundingBox())!.width;
+  expect(activeCardWidth).toBeGreaterThan((await markets.boundingBox())!.width * 0.96);
+  await vinted.click();
+  const details = page.getByRole('dialog', { name: 'Vinted', exact: true });
+  await expect(details.getByRole('heading', { name: 'Testkonto A', exact: true })).toBeVisible();
+  await expect(details.getByRole('heading', { name: 'Testkonto B', exact: true })).toBeVisible();
+  await details.getByRole('button', { name: 'Inserate ansehen', exact: true }).first().click();
+  await expect(details.getByRole('tab', { name: 'Inserate', exact: true })).toBeFocused();
+  await expect(details.getByText('A Jacke 01', { exact: true })).toBeVisible();
+  await expect(details.getByRole('link', { name: 'Detailübersicht' })).toHaveAttribute(
+    'href',
+    '/marketplaces/overview?platform=vinted',
+  );
+  await details.getByRole('button', { name: 'Dialog schließen', exact: true }).click();
+  await expect(details).toBeHidden();
+  await expect(vinted).toBeFocused();
+  await openSettings();
+  await hidePlatform('Vinted');
+  await page.goto('/dashboard');
+  await expect(dashboard.getByRole('heading', { name: 'Übersicht', exact: true })).toBeVisible();
+  await expect(markets).toHaveCount(0);
+  await expect(
+    dashboard.getByRole('heading', { name: 'Schnellaktionen', exact: true }),
+  ).toBeVisible();
 });

@@ -11554,6 +11554,31 @@ export type Database = {
           },
         ]
       }
+      support_faqs: {
+        Row: {
+          answer: string
+          category: string
+          id: number
+          position: number
+          question: string
+        }
+        ComputedFields: never
+        Insert: {
+          answer: string
+          category: string
+          id?: never
+          position?: number
+          question: string
+        }
+        Update: {
+          answer?: string
+          category?: string
+          id?: never
+          position?: number
+          question?: string
+        }
+        Relationships: []
+      }
       support_images: {
         Row: {
           content: string

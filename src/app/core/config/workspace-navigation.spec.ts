@@ -11,6 +11,8 @@ import {
   OPERATOR_NAVIGATION,
   SETTINGS_NAVIGATION,
   MASTER_DATA_NAVIGATION,
+  SHOP_WORKSPACE_NAVIGATION,
+  isShopWorkspaceRoute,
   WORKSPACE_NAVIGATION_GROUPS,
   isIdeasRoute,
   isNavigationChildActive,
@@ -46,12 +48,11 @@ describe('Arbeitsnavigation', () => {
       ['/tools/brand-labels', '/image-optimizer', '/deal-calculator'],
     );
   });
-  it('haelt ausschliesslich die drei zurueckgestellten Bereiche unter Ideen erreichbar', () => {
+  it('hält Preisrecherche sowie Packtisch & Versand unter Ideen erreichbar', () => {
     assert.equal(IDEAS_NAVIGATION.label, 'Ideen');
     assert.deepEqual(
       IDEAS_NAVIGATION.items.map((item) => [item.path, item.label]),
       [
-        ['/shop', 'Online-Shop'],
         ['/research', 'Preisrecherche'],
         ['/fulfillment', 'Packtisch & Versand'],
       ],
@@ -89,6 +90,7 @@ describe('Arbeitsnavigation', () => {
       DASHBOARD_NAVIGATION,
       ...WORKSPACE_NAVIGATION_GROUPS.flatMap((group) => group.items),
       ...IDEAS_NAVIGATION.items,
+      ...SHOP_WORKSPACE_NAVIGATION,
       MASTER_DATA_NAVIGATION,
       SETTINGS_NAVIGATION,
       OPERATOR_NAVIGATION,
@@ -113,7 +115,9 @@ describe('Arbeitsnavigation', () => {
       '/research',
       '/sales',
       '/settings',
+      '/settings/store',
       '/shop',
+      '/store/overview',
       '/tools/brand-labels',
     ]);
   });
@@ -133,8 +137,14 @@ describe('Arbeitsnavigation', () => {
   });
 
   it('behaelt den Demo-Hinweis ausschliesslich am Online-Shop', () => {
-    const demoPaths = IDEAS_NAVIGATION.items.filter((item) => item.demo).map((item) => item.path);
+    const demoPaths = [...IDEAS_NAVIGATION.items, ...SHOP_WORKSPACE_NAVIGATION]
+      .filter((item) => 'demo' in item && item.demo)
+      .map((item) => item.path);
     assert.deepEqual(demoPaths, ['/shop']);
+    assert.equal(isShopWorkspaceRoute('/settings/store'), true);
+    assert.equal(isShopWorkspaceRoute('/store/orders'), false);
+    assert.equal(isShopWorkspaceRoute('/shop'), false);
+    assert.equal(isIdeasRoute('/shop'), false);
   });
 
   it('behaelt Dashboard und Einstellungen ausserhalb der Arbeitsgruppen', () => {

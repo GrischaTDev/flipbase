@@ -237,6 +237,15 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/dashboard/dashboard.component').then((m) => m.DashboardComponent),
       },
+      { path: 'store', pathMatch: 'full', redirectTo: 'store/overview' },
+      {
+        path: 'store/overview',
+        loadComponent: () =>
+          import('./features/store/pages/shop-overview/shop-overview.component').then(
+            (m) => m.ShopOverviewComponent,
+          ),
+      },
+      { path: 'store/settings', pathMatch: 'full', redirectTo: 'settings/store' },
       {
         path: 'store/orders',
         loadComponent: () =>

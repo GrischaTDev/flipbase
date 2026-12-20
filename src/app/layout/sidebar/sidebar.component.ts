@@ -1,5 +1,12 @@
+import { PageLayoutService } from '../../core/services/page-layout.service';
+import {
+  CommunityApiService,
+  communityLinkLabel,
+} from '../../features/community/community-api.service';
 import { WorkspaceShopService } from '../../core/services/workspace-shop.service';
 import {
+  afterNextRender,
+  Injector,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -10,10 +17,10 @@ import {
   signal,
 } from '@angular/core';
 import { NgOptimizedImage, NgTemplateOutlet } from '@angular/common';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { filter, map } from 'rxjs';
-import { TranslatePipe } from '@ngx-translate/core';
+import { NavigationEnd, Router, RouterLink } from '@angular/router';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { filter, fromEvent, map } from 'rxjs';
+import { TranslateService } from '@ngx-translate/core';
 import {
   LucideDynamicIcon,
   LucideDatabase as Database,
@@ -32,6 +39,18 @@ import {
   LucideReceipt as Receipt,
   LucideSettings as Settings,
   LucideArrowUpRight,
+  LucidePanelLeftOpen,
+  LucidePanelLeftClose,
+  LucidePlus,
+  LucideMail,
+  LucideServer,
+  LucideShirt,
+  LucideMessagesSquare,
+  LucideHeadset,
+  LucideZap,
+  LucideBlocks,
+  LucideUserRound,
+  LucideLayoutDashboard,
   LucideX as X,
   LucideTruck as Truck,
   LucideSmartphone as Smartphone,
@@ -39,11 +58,9 @@ import {
   LucideShieldCheck as ShieldCheck,
   LucideUsers as Users,
   LucideBot as Bot,
-  LucideLightbulb as Lightbulb,
   LucideWallet,
   LucideWrench,
   LucideChevronRight as ChevronRight,
-  LucideArrowLeft as ArrowLeft,
   LucideUserPlus as UserPlus,
   LucideHardDrive as HardDrive,
   LucidePlug as Plug,
@@ -59,30 +76,27 @@ import {
 import {
   DASHBOARD_NAVIGATION,
   IDEAS_NAVIGATION,
+  isShopWorkspaceRoute,
+  SHOP_WORKSPACE_NAVIGATION,
   OPERATOR_NAVIGATION,
   SETTINGS_NAVIGATION,
   MASTER_DATA_NAVIGATION,
   WORKSPACE_NAVIGATION_GROUPS,
-  isNavigationGroupActive,
   isNavigationChildActive,
   isNavigationItemActive,
 } from '../../core/config/workspace-navigation';
-import type {
-  WorkspaceNavigationGroup,
-  WorkspaceNavigationIcon,
-  WorkspaceNavigationItem,
-} from '../../core/config/workspace-navigation';
+import type { WorkspaceNavigationIcon } from '../../core/config/workspace-navigation';
 import { MarketplaceSettingsService } from '../../core/services/marketplace-settings.service';
 import { PlatformOperatorService } from '../../core/services/platform-operator.service';
 import { PwaService } from '../../core/services/pwa.service';
-import { PremiumEffectComponent } from '../../shared/components/premium-effect/premium-effect.component';
+import { ModalDialogDirective } from '../../shared/directives/modal-dialog.directive';
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
 import { VintedInboxUnreadCountStore } from '../../features/marketplaces/services/vinted-inbox-unread-count.store';
-import { MarketplacePlatformIdentityComponent } from '../../shared/components/marketplace-platform-identity/marketplace-platform-identity.component';
 import { marketplacePlatformAppearance } from '../../shared/models/marketplace-platform';
 import {
   isVintedWorkspaceRoute,
   isVintedNavigationActive,
+  VINTED_CREATE_LINK,
   VINTED_WORKSPACE_MAIN_LINKS,
   VINTED_WORKSPACE_NAVIGATION_GROUPS,
 } from '../../core/config/vinted-workspace-navigation';
@@ -97,12 +111,57 @@ import {
   isKleinanzeigenWorkspaceRoute,
 } from '../../core/config/kleinanzeigen-workspace-navigation';
 import { WorkspaceService } from '../../core/services/workspace.service';
-import { isMemberPage, memberHome } from '../../core/config/member-pages';
-import { isAccountantPage } from '../../core/config/accountant-pages';
+import { isMemberPage } from '../../core/config/member-pages';
+import { ACCOUNTANT_HOME, isAccountantPage } from '../../core/config/accountant-pages';
 
 import { ButtonComponent } from '../../shared/components/button/button.component';
+import { PremiumEffectComponent } from '../../shared/components/premium-effect/premium-effect.component';
+import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
+import { CustomSearchInputComponent } from '../../shared/components/custom-search-input/custom-search-input.component';
+
+interface MenuItem extends SubNavigationItem {
+  icon: WorkspaceNavigationIcon;
+  labelKey?: string;
+  demo?: boolean;
+  idea?: boolean;
+  ariaLabel?: string;
+  children?: readonly SubNavigationItem[];
+}
+interface MenuGroup {
+  id: string;
+  label: string;
+  labelKey?: string;
+  items: readonly MenuItem[];
+}
+interface Area {
+  id: string;
+  label: string;
+  path: string;
+  logo?: string;
+  icon: LucideIconInput;
+  direct: readonly MenuItem[];
+  groups: readonly MenuGroup[];
+}
+const GROUP_ICONS: Record<string, LucideIconInput> = {
+  merchandise: Package,
+  tools: LucideWrench,
+  finances: LucideWallet,
+  listings: LucideShirt,
+  shipping: Package,
+  automations: LucideZap,
+  feed: Bot,
+  account: LucideUserRound,
+  system: LucideServer,
+  customers: Users,
+  team: ShieldCheck,
+  application: LucideBlocks,
+  'settings-account': LucideUserRound,
+  'settings-sales': Store,
+  'settings-app': Settings,
+  'settings-data': Database,
+};
 const NAVIGATION_ICONS: Record<WorkspaceNavigationIcon, LucideIconInput> = {
-  dashboard: House,
+  dashboard: LucideLayoutDashboard,
   database: Database,
   shoppingBag: ShoppingBag,
   users: Users,
@@ -129,26 +188,28 @@ const NAVIGATION_ICONS: Record<WorkspaceNavigationIcon, LucideIconInput> = {
 };
 
 @Component({
-  selector: 'app-sidebar',
+  selector: 'app-sidebar[workspace]',
   imports: [
     ButtonComponent,
+    ModalDialogDirective,
     RouterLink,
-    RouterLinkActive,
+
     PremiumEffectComponent,
-    TranslatePipe,
+    CustomSearchInputComponent,
+    ModalShellComponent,
     LucideDynamicIcon,
     NgOptimizedImage,
     NgTemplateOutlet,
     BadgeComponent,
-    MarketplacePlatformIdentityComponent,
   ],
   templateUrl: './sidebar.component.html',
   styleUrl: './sidebar.component.scss',
-  host: { class: 'contents' },
+  host: { class: 'contents', '(document:keydown)': 'openSearch($event)' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SidebarComponent {
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
   private readonly currentUrl = toSignal(
     this.router.events.pipe(
       filter((event): event is NavigationEnd => event instanceof NavigationEnd),
@@ -160,171 +221,376 @@ export class SidebarComponent {
   private readonly marketplaceSettingsService = inject(MarketplaceSettingsService);
   private readonly workspace = inject(WorkspaceService);
 
-  readonly isOpen = input<boolean>(false);
+  private readonly layout = inject(PageLayoutService);
+  readonly sectionMenu = computed(() =>
+    isShopWorkspaceRoute(this.currentUrl()) ? null : this.layout.sectionMenu(),
+  );
+  readonly isOpen = input(false);
   readonly closed = output<void>();
-  readonly closeIcon = X;
-  readonly smartphoneIcon = Smartphone;
-  readonly ideasIcon = Lightbulb;
-  readonly financesIcon = LucideWallet;
-  readonly toolsIcon = LucideWrench;
-  readonly chevronIcon = ChevronRight;
-  readonly backIcon = ArrowLeft;
-  readonly vintedContext = computed(() => isVintedWorkspaceRoute(this.currentUrl()));
-  readonly ebayContext = computed(() => isEbayWorkspaceRoute(this.currentUrl()));
-  readonly kleinanzeigenContext = computed(() => isKleinanzeigenWorkspaceRoute(this.currentUrl()));
-  readonly marketplaceContext = computed(
-    () => this.vintedContext() || this.ebayContext() || this.kleinanzeigenContext(),
+  private readonly tabletViewport =
+    typeof matchMedia === 'function'
+      ? matchMedia('(min-width:48rem) and (max-width:69.999rem)')
+      : null;
+  private readonly isTablet = signal(this.tabletViewport?.matches ?? false);
+  private readonly tabletCollapsed = signal(true);
+  private readonly desktopCollapsed = signal(false);
+  readonly collapsed = computed(() =>
+    this.isTablet() ? this.tabletCollapsed() : this.desktopCollapsed(),
   );
-  // Der Admin-Bereich tauscht die Hauptnavigation genauso aus wie ein Marktplatz.
-  readonly adminContext = computed(
-    () => this.operatorService.operator() && isPlatformAdminRoute(this.currentUrl()),
-  );
-  readonly replacedNavigationContext = computed(
-    () => this.marketplaceContext() || this.adminContext(),
-  );
-  readonly adminOverview = ADMIN_OVERVIEW;
-  readonly adminNavigationGroups = ADMIN_NAVIGATION_GROUPS;
-  readonly kleinanzeigenNavigation = computed(() =>
-    KLEINANZEIGEN_WORKSPACE_NAVIGATION.filter(
-      (item) => !this.isMember() || isMemberPage(item.path, this.workspace.permissions()),
-    ),
-  );
-  readonly ebayNavigation = computed(() =>
-    EBAY_WORKSPACE_NAVIGATION.filter(
-      (item) => !this.isMember() || isMemberPage(item.path, this.workspace.permissions()),
-    ),
-  );
-  readonly vintedMainLinks = computed(() =>
-    this.isMember()
-      ? VINTED_WORKSPACE_MAIN_LINKS.filter((link) => link.path.endsWith('/media'))
-      : VINTED_WORKSPACE_MAIN_LINKS,
-  );
-  readonly vintedNavigationGroups = VINTED_WORKSPACE_NAVIGATION_GROUPS;
-  readonly vintedInboxPath = '/marketplaces/vinted/messages';
-  private readonly vintedInboxUnread = inject(VintedInboxUnreadCountStore);
-  readonly vintedInboxUnreadLabel = computed(() => {
-    const count = this.vintedInboxUnread.count();
-    return count > 99 ? '99+' : count > 0 ? String(count) : null;
-  });
   readonly pwaService = inject(PwaService);
-
-  // Der Punkt bleibt verborgen, solange die bestehende Operator-Prüfung kein Ja liefert.
-  readonly isOperator = this.operatorService.operator;
-  readonly dashboardItem = DASHBOARD_NAVIGATION;
-  readonly shop = inject(WorkspaceShopService);
-  readonly isMember = computed(() => this.workspace.currentRole() === 'member');
-  readonly home = computed(() => {
-    if (!this.isMember()) return '/dashboard';
-    return this.marketplaceContext()
-      ? '/settings/notifications'
-      : memberHome(this.workspace.permissions());
-  });
-  readonly canSubscribe = computed(() => this.workspace.currentRole() === 'owner');
-  readonly isAccountant = computed(() => this.workspace.currentRole() === 'accountant');
-  readonly navigationGroups = computed(() => {
-    const settings = this.marketplaceSettingsService.settings();
-    if (this.isMember())
-      return WORKSPACE_NAVIGATION_GROUPS.map((group) => ({
-        ...group,
-        items: group.items.filter((item) => isMemberPage(item.path, this.workspace.permissions())),
-      })).filter((group) => group.items.length > 0);
-    if (this.isAccountant())
-      return WORKSPACE_NAVIGATION_GROUPS.map((group) => ({
-        ...group,
-        items: group.items.filter((item) => isAccountantPage(item.path)),
-      })).filter((group) => group.items.length > 0);
-
-    return WORKSPACE_NAVIGATION_GROUPS.filter(
-      (group) => group.id !== 'tools' && group.id !== 'finances',
-    )
-      .map((group) => {
-        if (group.id === 'merchandise' && !this.shop.active())
-          return { ...group, items: group.items.filter((item) => item.path !== '/catalog') };
-        if (group.id !== 'marketplaces') {
-          return group;
-        }
-
-        const activeItems = group.items.filter((item) => {
-          if (item.path === '/marketplaces/vinted') {
-            return settings.vinted;
-          }
-          if (item.path === '/marketplaces/ebay') {
-            return settings.ebay;
-          }
-          if (item.path === '/marketplaces/kleinanzeigen') {
-            return settings.kleinanzeigen;
-          }
-          return true;
-        });
-
-        return {
-          ...group,
-          items: activeItems,
-        };
-      })
-      .filter((group) => group.items.length > 0);
-  });
-  readonly financesGroup = WORKSPACE_NAVIGATION_GROUPS.find((group) => group.id === 'finances');
-  readonly toolsGroup = WORKSPACE_NAVIGATION_GROUPS.find((group) => group.id === 'tools');
-  readonly ideasGroup = IDEAS_NAVIGATION;
-  readonly masterDataItem = MASTER_DATA_NAVIGATION;
+  private readonly shop = inject(WorkspaceShopService);
+  private readonly translate = inject(TranslateService);
+  private readonly inbox = inject(VintedInboxUnreadCountStore);
+  readonly unread = computed(() => (this.inbox.count() > 99 ? '99+' : this.inbox.count()));
+  readonly community = inject(CommunityApiService);
+  readonly communityLabel = computed(() => communityLinkLabel(this.community.unreadDirectCount()));
+  readonly communityIcon = LucideMessagesSquare;
+  readonly supportIcon = LucideHeadset;
+  readonly closeDetails = () => this.selectPage();
+  readonly supportLink = computed(() => ({
+    path: this.unrestricted() ? '/community/tickets' : '/support/tickets',
+    label: 'Support',
+  }));
+  readonly inSupport = computed(() =>
+    isNavigationItemActive(this.supportLink(), this.currentUrl()),
+  );
+  readonly masterData = MASTER_DATA_NAVIGATION;
+  readonly ideas = IDEAS_NAVIGATION;
+  readonly plans: MenuItem = {
+    path: '/plans',
+    label: 'Tarife entdecken',
+    labelKey: 'COMMON.EXPLORE_PLANS',
+    icon: 'tag',
+  };
+  readonly showPlans = computed(() => this.workspace.currentRole() === 'owner');
+  readonly communityLink = computed(() => ({
+    path: this.unrestricted() ? '/community' : '/support/chat',
+    label: 'Community',
+  }));
+  readonly inCommunity = computed(
+    () => !this.inSupport() && isNavigationItemActive(this.communityLink(), this.currentUrl()),
+  );
+  readonly inSettings = computed(
+    () => !isShopWorkspaceRoute(this.currentUrl()) && this.active(this.settings),
+  );
+  readonly closeIcon = X;
   readonly plansIcon = LucideArrowUpRight;
-  readonly settingsItem = SETTINGS_NAVIGATION;
-  readonly operatorItem = OPERATOR_NAVIGATION;
-  readonly expandedGroups = signal<Record<string, boolean>>({});
+  readonly panelClose = LucidePanelLeftClose;
+  readonly panelOpen = LucidePanelLeftOpen;
+  readonly smartphoneIcon = Smartphone;
+  readonly searchIcon = Search;
+  readonly searchShortcut = /Macintosh|iPhone|iPad|iPod/u.test(
+    globalThis.navigator?.userAgent ?? '',
+  )
+    ? '⌘ + K'
+    : 'Strg + K';
+  readonly chevronIcon = ChevronRight;
+  readonly addIcon = LucidePlus;
+  readonly settingsIcon = Settings;
+  readonly createLink = VINTED_CREATE_LINK;
+  readonly settings = SETTINGS_NAVIGATION;
+  readonly searchOpen = signal(false);
+  readonly query = signal('');
+  readonly selected = signal(0);
+  readonly expandedGroups = signal<Record<string, boolean>>({
+    merchandise: true,
+    finances: true,
+    listings: true,
+    shipping: true,
+    system: true,
+    customers: true,
+    'settings-account': true,
+  });
+  private readonly member = computed(() => this.workspace.currentRole() === 'member');
+  private readonly accountant = computed(() => this.workspace.currentRole() === 'accountant');
+  readonly unrestricted = computed(() => !this.member() && !this.accountant());
+
+  label(item: { label: string; labelKey?: string }): string {
+    if (!item.labelKey) return item.label;
+    const label = this.translate.instant(item.labelKey);
+    return label === item.labelKey ? item.label : label;
+  }
+
+  private permitted(path: string) {
+    if (this.member()) return isMemberPage(path, this.workspace.permissions());
+    return !this.accountant() || isAccountantPage(path);
+  }
+
+  readonly areas = computed<Area[]>(() => {
+    this.translate.currentLang();
+    const groups = WORKSPACE_NAVIGATION_GROUPS.map((group) => ({
+      ...group,
+      items: group.items.filter((item) => {
+        if (!this.permitted(item.path)) return false;
+        if (item.platform && !this.member())
+          return this.marketplaceSettingsService.settings()[item.platform];
+        return item.path !== '/catalog' || this.shop.active();
+      }),
+    }));
+    const merchandise = groups.find((g) => g.id === 'merchandise')!;
+    const markets = groups.find((g) => g.id === 'marketplaces')!;
+    const finances = groups.find((g) => g.id === 'finances')!;
+    const homeGroups: MenuGroup[] = [merchandise, finances];
+    if (this.unrestricted()) {
+      const tools = groups.find((group) => group.id === 'tools')!;
+      const ideas = IDEAS_NAVIGATION.items.map((item) => ({ ...item, idea: true }));
+      homeGroups.push({ ...tools, items: [...tools.items, ...ideas] });
+    }
+    const areas: Area[] = [
+      {
+        id: 'home',
+        label: 'Flipbase',
+        path: this.unrestricted()
+          ? '/dashboard'
+          : this.accountant()
+            ? ACCOUNTANT_HOME
+            : (merchandise.items[0]?.path ?? finances.items[0]?.path ?? '/settings/notifications'),
+        icon: House,
+        direct: this.unrestricted()
+          ? [DASHBOARD_NAVIGATION, ...markets.items.filter((item) => !item.platform)]
+          : [],
+        groups: homeGroups.filter((g) => g.items.length),
+      },
+    ];
+    for (const market of markets.items) {
+      const id = market.platform;
+      if (!id) continue;
+      const direct =
+        id === 'vinted'
+          ? VINTED_WORKSPACE_MAIN_LINKS
+          : id === 'ebay'
+            ? EBAY_WORKSPACE_NAVIGATION
+            : KLEINANZEIGEN_WORKSPACE_NAVIGATION;
+      areas.push({
+        id,
+        label: market.label,
+        path: market.path,
+        icon: Store,
+        logo: marketplacePlatformAppearance(id).logo ?? '',
+        direct: direct.filter((item) => this.permitted(item.path)),
+        groups:
+          id === 'vinted'
+            ? VINTED_WORKSPACE_NAVIGATION_GROUPS.map((g) => ({
+                ...g,
+                items: g.items.filter((item) => this.permitted(item.path)),
+              })).filter((g) => g.items.length)
+            : [],
+      });
+    }
+    if (this.unrestricted() && (this.shop.active() || isShopWorkspaceRoute(this.currentUrl()))) {
+      areas.push({
+        id: 'shop',
+        label: this.label({ label: 'Online-Shop', labelKey: 'NAV.STORE' }),
+        path: SHOP_WORKSPACE_NAVIGATION[0].path,
+        icon: Store,
+        direct: SHOP_WORKSPACE_NAVIGATION,
+        groups: [],
+      });
+    }
+    if (this.operatorService.operator() && !this.member())
+      areas.push({
+        id: 'admin',
+        label: this.label(OPERATOR_NAVIGATION),
+        path: '/admin',
+        icon: ShieldCheck,
+        direct: [ADMIN_OVERVIEW],
+        groups: ADMIN_NAVIGATION_GROUPS,
+      });
+    return areas;
+  });
+
+  readonly primaryAreas = computed(() => this.areas().filter((area) => area.id !== 'admin'));
+  readonly adminArea = computed(() => this.areas().find((area) => area.id === 'admin'));
+
+  readonly area = computed(() => {
+    const url = this.currentUrl();
+    const id = isPlatformAdminRoute(url)
+      ? 'admin'
+      : isVintedWorkspaceRoute(url)
+        ? 'vinted'
+        : isEbayWorkspaceRoute(url)
+          ? 'ebay'
+          : isKleinanzeigenWorkspaceRoute(url)
+            ? 'kleinanzeigen'
+            : isShopWorkspaceRoute(url)
+              ? 'shop'
+              : 'home';
+    return this.areas().find((a) => a.id === id) ?? this.areas()[0];
+  });
+  readonly quickCreate = computed(
+    () => this.area().id === 'vinted' && this.permitted(this.createLink.path),
+  );
+  readonly activeGroup = computed(() =>
+    this.area().groups.find((g) => g.items.some((item) => this.active(item))),
+  );
+  readonly activeSectionGroup = computed(() => {
+    const section = this.sectionMenu();
+    return section
+      ?.groups?.()
+      .find((group) => group.items.some((item) => item.id === section.activeId()));
+  });
+  readonly results = computed(() => {
+    const terms = this.query().toLocaleLowerCase().trim().split(/\s+/);
+    const results: { path: string; label: string; location: string }[] = [];
+    const add = (item: SubNavigationItem, location: string) => {
+      const label = this.label(item);
+      const text = (location + ' ' + label).toLocaleLowerCase();
+      if (terms.every((term) => text.includes(term)))
+        results.push({ path: item.path, label, location });
+    };
+    for (const area of this.areas()) {
+      if (area.id === 'vinted' && this.permitted(this.createLink.path))
+        add(this.createLink, area.label);
+      for (const item of area.direct) add(item, area.label);
+      for (const group of area.groups) {
+        const location = area.label + ' › ' + this.label(group);
+        for (const item of group.items) {
+          add(item, item.idea ? location + ' › ' + this.label(this.ideas) : location);
+          for (const child of item.children ?? []) add(child, location + ' › ' + this.label(item));
+        }
+      }
+    }
+    const section = this.sectionMenu();
+    if (section) {
+      const groups = section.groups?.();
+      if (groups) {
+        for (const group of groups)
+          for (const item of group.items) add(item, section.title + ' › ' + group.label);
+      } else {
+        for (const item of section.items()) add(item, section.title);
+      }
+    }
+    if (this.unrestricted()) add(this.masterData, 'Flipbase');
+    if (this.showPlans()) add(this.plans, 'Flipbase');
+    add(this.communityLink(), 'Flipbase');
+    add(this.supportLink(), 'Flipbase');
+    add(this.settings, 'Flipbase');
+    const relevance = (label: string) =>
+      terms.filter((term) => label.toLocaleLowerCase().startsWith(term)).length;
+    return results.sort((a, b) => relevance(b.label) - relevance(a.label));
+  });
+
+  private readonly lastPage = signal<Record<string, string>>({});
+
+  areaPath(area: Area) {
+    const previous = this.lastPage()[area.id];
+    const valid =
+      previous &&
+      (area.direct.some((i) => i.path === previous) ||
+        area.groups.some((g) => g.items.some((i) => i.path === previous)));
+    if (valid && area.id !== 'home' && this.area().id !== area.id) return previous;
+    return area.id === 'vinted' ? VINTED_WORKSPACE_MAIN_LINKS[0].path : area.path;
+  }
+
+  setCollapsed(collapsed: boolean): void {
+    if (this.isOpen()) return;
+    if (this.isTablet()) this.tabletCollapsed.set(collapsed);
+    else this.desktopCollapsed.set(collapsed);
+  }
 
   constructor() {
+    if (typeof matchMedia === 'function') {
+      fromEvent<MediaQueryListEvent>(matchMedia('(min-width:48rem)'), 'change')
+        .pipe(
+          filter((event) => event.matches && this.isOpen()),
+          takeUntilDestroyed(),
+        )
+        .subscribe(() => this.closed.emit());
+    }
+    if (this.tabletViewport) {
+      fromEvent<MediaQueryListEvent>(this.tabletViewport, 'change')
+        .pipe(takeUntilDestroyed())
+        .subscribe((event) => this.isTablet.set(event.matches));
+    }
     void this.operatorService.isOperator();
     effect(() => {
-      // Nur ein Seitenwechsel öffnet den aktiven Bereich wieder.
-      const url = this.currentUrl();
-      const active = [this.financesGroup, this.toolsGroup, this.ideasGroup].find(
-        (group) => group && isNavigationGroupActive(group, url),
-      );
-      if (active) this.expandedGroups.update((groups) => ({ ...groups, [active.id]: true }));
+      this.currentUrl();
+      const group = this.activeGroup();
+      const area = this.area();
+      const page = (group?.items ?? area.direct).find((item) => this.active(item));
+      if (page) this.lastPage.update((state) => ({ ...state, [area.id]: page.path }));
+      const activeGroup = this.activeSectionGroup() ?? group;
+      if (activeGroup) {
+        this.expandedGroups.update((state) => ({ ...state, [activeGroup.id]: true }));
+        if (activeGroup.id === 'tools') this.revealTools();
+      }
     });
   }
 
-  toggleGroup(id: string): void {
-    this.expandedGroups.update((groups) => ({ ...groups, [id]: !groups[id] }));
+  active(item: MenuItem): boolean {
+    const url = this.currentUrl();
+    if (isVintedWorkspaceRoute(item.path)) return isVintedNavigationActive(item.path, url);
+    if (isEbayWorkspaceRoute(item.path)) return isEbayNavigationActive(item.path, url);
+    if (isKleinanzeigenWorkspaceRoute(item.path))
+      return isKleinanzeigenNavigationActive(item.path, url);
+    if (isPlatformAdminRoute(item.path)) return isNavigationChildActive(item, url);
+    return isNavigationItemActive(item, url);
   }
 
-  isGroupActive(group: WorkspaceNavigationGroup): boolean {
-    return isNavigationGroupActive(group, this.currentUrl());
+  childActive(item: SubNavigationItem) {
+    return isNavigationChildActive(item, this.currentUrl());
+  }
+  iconFor(item: MenuItem) {
+    return item.path === '/marketplaces/vinted/messages' ? LucideMail : NAVIGATION_ICONS[item.icon];
+  }
+  groupIcon(id: string) {
+    return GROUP_ICONS[id] ?? Settings;
+  }
+  toggleGroup(id: string) {
+    this.expandedGroups.update((state) => ({ ...state, [id]: !state[id] }));
+    if (id === 'tools' && this.expandedGroups()[id]) this.revealTools();
   }
 
-  isItemActive(item: WorkspaceNavigationItem): boolean {
-    return isNavigationItemActive(item, this.currentUrl());
+  private revealTools() {
+    afterNextRender(
+      () => {
+        document
+          .querySelector('[data-navigation-group=tools]')
+          ?.scrollIntoView?.({ block: 'nearest' });
+      },
+      { injector: this.injector },
+    );
   }
 
-  isChildActive(child: SubNavigationItem): boolean {
-    return isNavigationChildActive(child, this.currentUrl());
+  selectPage() {
+    this.searchOpen.set(false);
+    if (this.isTablet()) this.tabletCollapsed.set(true);
+    this.closed.emit();
   }
 
-  /** Unterpunkte der Administration gelten nur auf ihrer eigenen Seite als geöffnet. */
-  isAdminChildActive(child: SubNavigationItem): boolean {
-    return this.currentUrl().split(/[?#]/, 1)[0] === child.path;
+  openSearch(event?: KeyboardEvent) {
+    if (event) {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'k')
+        return;
+      if (!this.searchOpen() && document.querySelector('[aria-modal="true"]')) return;
+      event.preventDefault();
+    }
+    this.query.set('');
+    this.selected.set(0);
+    this.searchOpen.set(true);
   }
 
-  isMarketplaceItemActive(path: string): boolean {
-    if (this.adminContext()) return isNavigationChildActive({ label: '', path }, this.currentUrl());
-    if (this.kleinanzeigenContext())
-      return isKleinanzeigenNavigationActive(path, this.currentUrl());
-    return this.ebayContext()
-      ? isEbayNavigationActive(path, this.currentUrl())
-      : isVintedNavigationActive(path, this.currentUrl());
-  }
-
-  iconFor(item: Pick<WorkspaceNavigationItem, 'icon'>): LucideIconInput {
-    return NAVIGATION_ICONS[item.icon];
-  }
-
-  platformLogoFor(item: WorkspaceNavigationItem): string {
-    return item.platform ? (marketplacePlatformAppearance(item.platform).logo ?? '') : '';
+  searchKey(event: KeyboardEvent) {
+    const hits = this.results();
+    if (!hits.length) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      const target = hits[this.selected()];
+      if (target) {
+        this.selectPage();
+        void this.router.navigateByUrl(target.path);
+      }
+    }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      this.selected.update(
+        (i) => (i + (event.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length,
+      );
+      document.getElementById('nav-hit-' + this.selected())?.scrollIntoView?.({ block: 'nearest' });
+    }
   }
 
   async startAppInstallation(event: MouseEvent): Promise<void> {
-    // Safari fokussiert Buttons bei einem Mausklick nicht automatisch.
     if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
     await this.pwaService.startInstallation();
   }

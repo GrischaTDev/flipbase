@@ -32,11 +32,11 @@
   }
   <div
     data-inbox-layout
-    class="grid h-[calc(100dvh-13rem)] min-h-[28rem] min-w-0 gap-4 lg:grid-cols-[minmax(280px,1fr)_minmax(0,2.5fr)]"
+    class="grid h-[calc(100dvh-13rem)] min-h-[28rem] min-w-0 gap-4 @[44rem]/inbox:grid-cols-[minmax(280px,1fr)_minmax(0,2.5fr)]"
   >
     <section
       aria-labelledby="vinted-conversations-title"
-      class="h-full min-h-0 min-w-0 lg:block"
+      class="h-full min-h-0 min-w-0 @[44rem]/inbox:block"
       [class.hidden]="store.selectedConversationId() !== null || favoriteDraft() !== null"
     >
       <app-card padding="none" contentLayout="fill" class="h-full min-h-0 min-w-0">
@@ -176,7 +176,7 @@
       </app-card>
     </section>
     <section
-      class="h-full min-h-0 min-w-0 lg:block"
+      class="h-full min-h-0 min-w-0 @[44rem]/inbox:block"
       [class.hidden]="store.selectedConversationId() === null && favoriteDraft() === null"
       aria-label="Gespräch"
     >
@@ -199,7 +199,7 @@
               @if (chat.conversation(); as conversation) {
                 <div class="flex min-w-0 items-center gap-2">
                   <app-button
-                    class="shrink-0 lg:hidden"
+                    class="shrink-0 @[44rem]/inbox:hidden"
                     [icon]="backIcon"
                     [iconOnly]="true"
                     ariaLabel="Zur Gesprächsliste"

@@ -1,3 +1,4 @@
+import { useNewDesign } from './support/new-design';
 import { expect, test, type Page } from '@playwright/test';
 import axe from 'axe-core';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -10,11 +11,12 @@ import {
 } from './support/marketplace-account-fixture';
 
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
+test.beforeEach(useNewDesign);
 
 async function openVintedSection(page: Page, label: string, width: number): Promise<void> {
   const target = label === 'Inserate' ? 'Kleiderschrank' : label;
   if (width < 768)
-    await page.locator('app-bottom-nav').getByRole('button', { name: 'Menü', exact: true }).click();
+    await page.locator('app-header').getByRole('button', { name: 'Menü', exact: true }).click();
   await page.locator('app-sidebar').getByRole('link', { name: target, exact: true }).click();
 }
 
@@ -427,33 +429,34 @@ for (const width of [1440, 390, 320]) {
       await expect(page.locator('vite-error-overlay')).toHaveCount(0);
 
       if (width < 768)
-        await page
-          .locator('app-bottom-nav')
-          .getByRole('button', { name: 'Menü', exact: true })
-          .click();
-      const nav = page.locator('app-sidebar nav');
+        await page.locator('app-header').getByRole('button', { name: 'Menü', exact: true }).click();
+      const nav = page.locator('app-sidebar .panel');
       await expect(nav.locator('a[href^="/marketplaces/vinted/"]')).toHaveText([
-        'Konten',
-        'Einstellungen',
-        'Mediathek',
+        'Inserat erstellen',
         'Übersicht',
         'Postfach',
         'Kleiderschrank',
+        'Entwürfe',
+        'Mediathek',
+        'Statistik',
         'Verkäufe',
         'Versandscheine',
-        'Inserat erstellen',
-        'Entwürfe',
-        'Statistik',
-        'Verlauf',
         'Verhandlung',
         'Favoritennachrichten',
         'Feed',
         'Favoriten',
+        'Konten',
+        'Verlauf',
+        'Einstellungen',
       ]);
       await expect(nav.getByRole('link', { name: 'Alle Marktplätze', exact: true })).toHaveCount(0);
-      await expect(nav.locator('[data-sidebar-lower]')).toHaveCount(1);
-      await expect(nav.getByRole('link', { name: 'Allgemeine Einstellungen' })).toBeVisible();
-      await expect(nav.getByText('Konto', { exact: true })).toBeVisible();
+      await expect(nav.getByRole('link', { name: 'Tarife entdecken' })).toBeVisible();
+      await expect(page.locator('app-sidebar [data-area=settings]')).toBeVisible();
+      await expect(nav.getByRole('button', { name: 'Feed-Bot' })).toBeVisible();
+      await expect(nav.getByRole('button', { name: 'Konto', exact: true })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      );
       await expect(nav.getByText('Automatisierungen', { exact: true })).toBeVisible();
       await nav.getByRole('link', { name: 'Vinted-Einstellungen', exact: true }).click();
       const vintedSettings = page.locator('app-vinted-settings');
@@ -784,6 +787,8 @@ for (const width of [1440, 390, 320]) {
         await page.getByRole('button', { name: /Frage zum Schal/ }).click();
         await expect(page.getByRole('log')).toContainText('Welche Maße hat der Schal?');
         await checkSurface(page, 'app-vinted-messages');
+        await page.getByRole('button', { name: 'Zur Gesprächsliste', exact: true }).click();
+        await expect(page.getByRole('button', { name: /Frage zum Schal/ })).toBeVisible();
         await settingsButton.click();
         await expect(dialog).toBeVisible();
         await checkSurface(page, 'app-modal-shell');
@@ -1049,11 +1054,12 @@ test.describe('Gemeinsame Vinted-Kontoansicht auf Mobilgeräten', () => {
     await expect(view).toHaveText('Alle Konten');
     await expect(listings).toHaveCount(2);
 
-    await page.locator('app-bottom-nav').getByRole('button', { name: 'Menü', exact: true }).click();
-    const nav = page.getByRole('navigation', { name: 'Bereiche' });
-    const generalSettings = nav.getByRole('link', { name: 'Allgemeine Einstellungen' });
+    await page.locator('app-header').getByRole('button', { name: 'Menü', exact: true }).click();
+    const nav = page.getByRole('dialog', { name: 'Menü', exact: true });
+    const generalSettings = nav.locator('[data-area=settings]');
     await generalSettings.scrollIntoViewIfNeeded();
     await expect(generalSettings).toBeInViewport();
+    await nav.getByRole('button', { name: 'Konto', exact: true }).click();
     await expect(nav.getByRole('link', { name: 'Vinted-Einstellungen', exact: true })).toHaveCount(
       1,
     );

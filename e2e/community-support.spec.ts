@@ -1,8 +1,10 @@
+import { useNewDesign } from './support/new-design';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import axe from 'axe-core';
 import { mockMarketplace } from './support/marketplace-account-fixture';
 
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
+test.beforeEach(useNewDesign);
 
 const user = { id: '25000000-0000-4000-8000-000000000001', name: 'Mara', handle: 'mara' };
 const peer = {
@@ -33,6 +35,19 @@ async function expectAccessible(area: Locator) {
 
 async function mockCommunity(page: Page, permissions: readonly string[]) {
   await mockMarketplace(page);
+  await page.route('**/rest/v1/support_faqs*', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: 1,
+          category: 'Marktplätze',
+          position: 1,
+          question: 'Wo finde ich meine Versandscheine?',
+          answer: 'Öffne den Bereich Verkauf & Versand.',
+        },
+      ],
+    }),
+  );
   await page.route('**/rest/v1/rpc/is_platform_operator', (route) =>
     route.fulfill({ json: permissions.includes('admin') }),
   );
@@ -57,6 +72,9 @@ async function mockCommunity(page: Page, permissions: readonly string[]) {
         });
       case 'inbox':
         return route.fulfill({ json: { items: [], unread: 0, permissions, invited: false } });
+      case 'ticket_list':
+      case 'feedback_list':
+        return route.fulfill({ json: { items: [], more: false } });
       case 'chat_read':
         return route.fulfill({
           json: {
@@ -85,6 +103,69 @@ async function mockCommunity(page: Page, permissions: readonly string[]) {
     }
   });
 }
+
+test('verwaltet FAQ als Admin und durchsucht auf der Hilfeseite auch die Antworten', async ({
+  page,
+}) => {
+  await mockCommunity(page, ['admin']);
+  const items = [
+    {
+      id: 1,
+      category: 'Konto',
+      question: 'Wo finde ich meine Daten?',
+      answer: 'Unter Einstellungen.',
+      position: 1,
+    },
+  ];
+  await page.route('**/rest/v1/support_faqs*', async (route) => {
+    const req = route.request();
+    if (req.method() === 'POST') {
+      const created = { id: 2, ...req.postDataJSON() };
+      items.push(created);
+      return route.fulfill({ json: created });
+    }
+    if (req.method() === 'PATCH') {
+      expect(new URL(req.url()).searchParams.get('id')).toBe('eq.2');
+      Object.assign(items[1], req.postDataJSON());
+      return route.fulfill({ json: items[1] });
+    }
+    return route.fulfill({ json: items });
+  });
+  await page.goto('/admin/faq');
+  const list = page.locator('app-support-faq-list');
+  const dialog = page.getByRole('dialog');
+  const save = dialog.getByRole('button', { name: 'Speichern' });
+  await page.getByRole('button', { name: 'Frage anlegen' }).click();
+  await expect(save).toBeDisabled();
+  await dialog.getByRole('combobox', { name: 'Kategorie' }).click();
+  await dialog.getByRole('button', { name: 'Neue Kategorie' }).click();
+  await dialog.getByLabel('Neue Kategorie').fill('Darstellung');
+  const question = 'Wie wechsle ich den Modus?';
+  await dialog.locator('[formcontrolname=question] input').fill(question);
+  const answer = dialog.locator('textarea');
+  await answer.fill('   ');
+  await expect(save).toBeDisabled();
+  await answer.fill('Über das Symbol.');
+  await save.click();
+  await list.getByRole('button', { name: 'Bearbeiten – ' + question }).click();
+  await expect(save).toBeDisabled();
+  await answer.fill('Über das Symbol mit dem Mond.');
+  await answer.fill('Über das Symbol.');
+  await expect(save).toBeDisabled();
+  await answer.fill('Über das Symbol mit dem Mond.');
+  await dialog.getByRole('combobox', { name: 'Kategorie' }).click();
+  await page.getByRole('option', { name: 'Konto', exact: true }).click();
+  await dialog.getByRole('spinbutton').fill('2');
+  await save.click();
+  await expect(dialog).toBeHidden();
+  await page.goto('/community/tickets');
+  await expect(list.locator('summary')).toHaveText([items[0].question, question]);
+  await expect(list.getByRole('button', { name: /Bearbeiten/ })).toHaveCount(0);
+  await list.locator('input').fill('Konto MOND');
+  await expect(list.locator('summary')).toHaveText([question]);
+  await list.locator('summary').press('Enter');
+  await expect(list.locator('details[open] p')).toHaveText('Über das Symbol mit dem Mond.');
+});
 
 test('springt aus der Glocke zur Privatnachricht und zur Erwähnung im allgemeinen Chat', async ({
   page,
@@ -138,13 +219,13 @@ test('springt aus der Glocke zur Privatnachricht und zur Erwähnung im allgemein
   await page.goto('/community');
   const header = page.locator('app-header');
   const bell = header.getByRole('button', { name: 'Benachrichtigungen', exact: true });
-  await expect(header.locator('[data-unread-direct]')).toHaveText('2');
+  await expect(page.locator('app-sidebar [data-unread-direct]')).toHaveText('2');
   await bell.click();
   await header.getByRole('link', { name: /Neue Direktnachricht/ }).click();
   await expect(page.locator('[data-message-id="7"].bg-fb-well')).toContainText(
     'Meine private Nachricht',
   );
-  await expect(header.locator('[data-unread-direct]')).toHaveCount(0);
+  await expect(page.locator('app-sidebar [data-unread-direct]')).toHaveCount(0);
   await bell.click();
   await header.getByRole('link', { name: /Du wurdest im Chat erwähnt/ }).click();
   await expect(
@@ -235,7 +316,7 @@ test('hält die Teameinladung über 50 neueren Meldungen fest und öffnet nur fr
   await shield.click();
   await expect(page.locator('app-community-tickets')).toBeVisible();
   expect(answers).toEqual(['team_accept']);
-  await header.getByRole('link', { name: 'Community & Support' }).click();
+  await page.getByRole('link', { name: 'Community & Support' }).click();
   await page.getByRole('link', { name: 'Zurück zu Flipbase' }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
   await page.goto('/beta-ended');
@@ -469,10 +550,10 @@ test.describe('Community-Beitritt im Dunkelmodus', () => {
     await expect(dialog).toBeHidden();
     expect(attempts).toEqual(['lea_m', expect.stringMatching(/^lea_m_[a-f0-9]{6}$/)]);
     expect(profile).toMatchObject({ name: 'Léa M.' });
-    const selected = page.locator('aside app-chat-contacts [aria-current="true"]');
-    await expect(selected).toHaveText(/Allgemein/);
-    await expect(selected).toHaveCSS('border-left-width', '3px');
-    await expect(selected.getByRole('button')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    const selected = page.locator('app-sidebar .menu [aria-current="page"]');
+    await expect(selected).toHaveText(/Live-Chat/);
+    await expect(page.locator('app-sidebar app-chat-contacts')).toBeVisible();
+    await expect(page.locator('app-community-chat aside app-chat-contacts')).toBeHidden();
   });
 });
 
@@ -694,22 +775,34 @@ for (const width of [1440, 834, 390]) {
       if (theme === 'dark')
         await page.addInitScript(() => localStorage.setItem('flipbase_theme', 'dark'));
       await page.goto('/community');
-      const community = page.locator('app-header [data-community-link]');
-      await expect(community.getByRole('link', { name: 'Community & Support' })).toBeVisible();
-      await expect(community.getByText('Community & Support', { exact: true })).toBeVisible({
-        visible: width >= 1024,
-      });
-      const tabs = page.getByRole('navigation', { name: 'Community und Support' });
+      const headerLink = page.locator('app-header [data-community-link]');
+      const railLink = page.locator('app-sidebar [data-community-link]');
+      await expect(headerLink).toBeVisible({ visible: width < 768 });
+      await expect(railLink).toBeVisible({ visible: width >= 768 });
+      await expect(page.getByRole('link', { name: 'Community', exact: true })).toBeVisible();
+      const tabs = page.getByRole('navigation', { name: 'Community', exact: true });
       await expect(tabs.getByRole('link', { name: 'Live-Chat' })).toHaveAttribute(
         'aria-current',
         'page',
       );
-      await expect(tabs.getByRole('link')).toHaveText([
-        'Live-Chat',
-        'Bugs & Ideen',
-        'Privater Support',
-      ]);
-      await expect(page.locator('app-sidebar a[href="/community"]')).toHaveCount(0);
+      await expect(tabs.getByRole('link')).toHaveText(['Live-Chat', 'Bugs & Ideen']);
+      await expect(railLink).toHaveAttribute('aria-current', 'true');
+      if (width === 1440) {
+        await expect(page.locator('app-sidebar .heading')).toContainText('Community');
+        await expect(page.locator('app-community app-route-tabs')).toBeHidden();
+        await tabs.getByRole('link', { name: 'Bugs & Ideen' }).click();
+        await expect(page).toHaveURL(/\/community\/feedback$/);
+        await page.locator('app-sidebar [data-area=support]').click();
+        await expect(page).toHaveURL(/\/community\/tickets$/);
+        await expect(page.locator('app-sidebar .heading')).toContainText('Support');
+        await expect(page.getByRole('button', { name: 'Ticket erstellen' })).toBeVisible();
+        const question = page.locator('[aria-labelledby="questions-title"] summary').first();
+        await question.click();
+        await expect(
+          page.locator('[aria-labelledby="questions-title"] details[open] p'),
+        ).toBeVisible();
+        await railLink.click();
+      }
       expect(await page.locator('html').evaluate((el) => el.classList.contains('dark'))).toBe(
         theme === 'dark',
       );

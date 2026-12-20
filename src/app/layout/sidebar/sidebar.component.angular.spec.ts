@@ -1,3 +1,4 @@
+import { CommunityApiService } from '../../features/community/community-api.service';
 import '@angular/compiler';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -23,6 +24,7 @@ Component({ selector: 'app-test-page', template: '' })(TestPageComponent);
 const routes: Routes = [
   { path: 'dashboard', component: TestPageComponent },
   { path: 'catalog', component: TestPageComponent },
+  { path: 'marketplaces/overview', component: TestPageComponent },
   { path: 'marketplaces/vinted', component: TestPageComponent },
   { path: 'marketplaces/vinted/feed/favorites', component: TestPageComponent },
   { path: 'marketplaces/vinted/:section', component: TestPageComponent },
@@ -76,6 +78,7 @@ describe('SidebarComponent', () => {
       imports: [SidebarComponent],
       providers: [
         provideRouter(routes),
+        { provide: CommunityApiService, useValue: { unreadDirectCount: signal(0) } },
         {
           provide: SupabaseService,
           useValue: {
@@ -145,12 +148,27 @@ describe('SidebarComponent', () => {
     };
   }
 
-  it('zeigt dem Steuerberater nur Steuer, Auswertung und Einstellungen', async () => {
-    const { element } = await renderAt('/dashboard', false, 'accountant');
+  it('zeigt dem Steuerberater Steuer, Auswertung, Support und Einstellungen', async () => {
+    const { element, fixture } = await renderAt('/dashboard', false, 'accountant');
+    expect(fixture.componentInstance.results().map((x) => x.path)).toEqual([
+      '/accounting',
+      '/analytics',
+      '/support/chat',
+      '/support/tickets',
+      '/settings',
+    ]);
     const links = Array.from(element.querySelectorAll<HTMLAnchorElement>('a[href]')).map((link) =>
       link.getAttribute('href'),
     );
-    expect(links).toEqual(['/dashboard', '/accounting', '/analytics', '/settings']);
+    expect(links).toEqual([
+      '/accounting',
+      '/support/chat',
+      '/support/tickets',
+      '/settings',
+      '/accounting',
+      '/analytics',
+    ]);
+    expect(element.querySelector('[data-area=marketplaces]')).toBeNull();
   });
 
   it('ersetzt im Admin-Bereich die Hauptnavigation durch das Admin-Menü', async () => {
@@ -168,6 +186,7 @@ describe('SidebarComponent', () => {
       'Kundenverwaltung',
       'Partner & Rabatte',
       'Community & Support',
+      'Support-FAQ',
       'Datenschutz',
       'Mitglieder',
       'Rollen',
@@ -179,7 +198,7 @@ describe('SidebarComponent', () => {
     const groups = element.querySelectorAll('[data-admin-navigation] [role="group"]');
     expect(
       Array.from(groups, (group) => [
-        group.querySelector('h2')?.textContent?.trim(),
+        group.querySelector('button')?.textContent?.trim(),
         ...Array.from(group.querySelectorAll('a'), (link) => link.getAttribute('href')),
       ]),
     ).toEqual([
@@ -195,17 +214,18 @@ describe('SidebarComponent', () => {
         '/admin/users',
         '/admin/partners',
         '/admin/community',
+        '/admin/faq',
         '/admin/privacy',
       ],
       ['Team & Rechte', '/admin/team/members', '/admin/team/roles', '/admin/team/log'],
       ['Anwendung', '/admin/vinted-catalog', '/admin/system-prompts', '/tools/brand-labels/admin'],
     ]);
     expect(links[0].getAttribute('href')).toBe('/admin/overview');
-    expect(element.querySelector('a[href="/dashboard"]')?.textContent).toContain(
+    expect(element.querySelector('a[href="/dashboard"]')?.getAttribute('aria-label')).toBe(
       'Zurück zu Flipbase',
     );
     expect(element.querySelector('a[href="/purchases"]')).toBeNull();
-    expect(element.querySelector('a[href="/admin"]')).toBeNull();
+    expect(element.querySelector('[data-area=admin]')?.getAttribute('aria-current')).toBe('true');
     const result = await axe.run(element, { rules: { 'color-contrast': { enabled: false } } });
     expect(result.violations).toEqual([]);
 
@@ -248,64 +268,16 @@ describe('SidebarComponent', () => {
     ]);
   });
 
-  it('klappt unter Systemprompts je Prompt einen Unterpunkt auf', async () => {
-    const { element } = await renderAt('/admin/system-prompts/listing-optimize');
-    const children = Array.from(
-      element.querySelectorAll<HTMLAnchorElement>(
-        '[data-admin-navigation] [data-sub-navigation] a',
-      ),
-    );
-    expect(children.map((link) => link.textContent?.trim())).toEqual([
-      'Inserat-Grundregeln',
-      'Inserat vervollständigen',
-      'Inserat optimieren',
-      'Artikel freistellen',
-      'Hintergrund erzeugen',
-      'Hintergrund nach Titelbild',
-      'Hintergrund ersetzen',
-      'Anprobe',
-    ]);
-    expect(children[2].getAttribute('href')).toBe('/admin/system-prompts/listing-optimize');
-    expect(children[2].getAttribute('aria-current')).toBe('page');
-    expect(element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+  it.each([
+    ['/admin/system/push', '/admin/system'],
+    ['/admin/system-prompts/listing-optimize', '/admin/system-prompts'],
+  ])('markiert bei %s nur die übergeordnete Seite in der Leiste', async (url, parent) => {
+    const { element, fixture } = await renderAt(url);
     expect(
-      element
-        .querySelector('[data-admin-navigation] a[href="/admin/system"]')
-        ?.getAttribute('aria-current'),
-    ).toBeNull();
-  });
-
-  it('klappt unter Systemzustand die Fehlerprotokolle je Bereich auf', async () => {
-    const { element } = await renderAt('/admin/system/push');
-    const children = Array.from(
-      element.querySelectorAll<HTMLAnchorElement>(
-        '[data-admin-navigation] [data-sub-navigation] a',
-      ),
-    );
-    expect(children.map((link) => link.textContent?.trim())).toEqual([
-      'Übersicht',
-      'Alle Meldungen',
-      'Vinted-Abrufe',
-      'Vinted-Aktionen',
-      'Kleinanzeigen',
-      'Push',
-      'Feed-Bot',
-      'Flipbase',
-    ]);
-    expect(children.map((link) => link.getAttribute('href'))[5]).toBe('/admin/system/push');
-    expect(element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
-    expect(children[5].getAttribute('aria-current')).toBe('page');
-    expect(
-      element
-        .querySelector('[data-admin-navigation] a[href="/admin/system"]')
-        ?.getAttribute('aria-current'),
-    ).toBeNull();
-    const result = await axe.run(element, { rules: { 'color-contrast': { enabled: false } } });
-    expect(result.violations).toEqual([]);
-
-    TestBed.resetTestingModule();
-    const other = await renderAt('/admin/users');
-    expect(other.element.querySelector('[data-admin-navigation] [data-sub-navigation]')).toBeNull();
+      element.querySelector('[data-admin-navigation] a[aria-current="page"]')?.getAttribute('href'),
+    ).toBe(parent);
+    expect(element.querySelector('[data-sub-navigation]')).toBeNull();
+    expect(fixture.componentInstance.results().some((item) => item.path === url)).toBe(true);
   });
 
   it('behält den Deal-Rechner unter Tools und entfernt die verlegten Hauptlinks', async () => {
@@ -327,31 +299,26 @@ describe('SidebarComponent', () => {
     expect(brandLink?.textContent).toContain('Flipbase');
   });
 
-  it('zeigt das groessere Logo ohne Trennlinie und OS-Zusatz', async () => {
-    const { element } = await renderAt('/dashboard');
-    const brandHeader = element.querySelector('aside > div');
-    const logo = brandHeader?.querySelector('img');
-
-    expect(brandHeader?.classList).not.toContain('border-b');
-    expect(logo?.getAttribute('width')).toBe('36');
-    expect(brandHeader?.textContent).toContain('Flipbase');
-    expect(brandHeader?.textContent).not.toContain('OS');
-  });
-
-  it('ordnet Ideen und danach Einstellungen und Administration am unteren Rand an', async () => {
-    const { element } = await renderAt('/dashboard');
-    const navigation = element.querySelector('nav')!;
-    const lower = navigation.querySelector('[data-sidebar-lower]')!;
-    const divider = lower.querySelector('[data-sidebar-divider]')!;
-    const ideas = lower.querySelector('[aria-controls="sidebar-ideas"]')!;
-    const settings = divider.querySelector('a[href="/settings"]')!;
-    const admin = divider.querySelector('a[href="/admin"]')!;
-
-    expect(navigation.lastElementChild).toBe(lower);
-    expect(lower.classList).toContain('mt-auto');
-    expect(ideas.compareDocumentPosition(divider) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(settings.compareDocumentPosition(admin) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(element.textContent).not.toContain('Flipbase Core');
+  it('hält die Bereichswechsel auch bei eingeklapptem Seitenmenü bereit', async () => {
+    const { element, fixture } = await renderAt('/dashboard');
+    fixture.componentInstance.setCollapsed(true);
+    fixture.detectChanges();
+    expect(
+      Array.from(element.querySelectorAll('aside.collapsed [data-area]'), (el) =>
+        el.getAttribute('data-area'),
+      ),
+    ).toEqual([
+      'home',
+      'vinted',
+      'ebay',
+      'kleinanzeigen',
+      'community',
+      'support',
+      'settings',
+      'admin',
+    ]);
+    expect(element.querySelector('.reopen')).not.toBeNull();
+    expect(element.querySelector('.brand-mark')).not.toBeNull();
   });
 
   it('klappt die Unterpunkte ausserhalb der Administration zu', async () => {
@@ -403,6 +370,21 @@ describe('SidebarComponent', () => {
     expect(links[1].getAttribute('aria-current')).toBeNull();
   });
 
+  it('öffnet die Marktplatzübersicht direkt in Flipbase und behält die übrigen Gruppen', async () => {
+    const { element, fixture } = await renderAt('/marketplaces/overview', false);
+    expect(element.querySelector('[data-area=marketplaces]')).toBeNull();
+    expect(element.querySelector('[data-area=home]')?.getAttribute('aria-current')).toBe('true');
+    const active = element.querySelectorAll('.menu [aria-current=page]');
+    expect(active).toHaveLength(1);
+    expect(active[0].getAttribute('href')).toBe('/marketplaces/overview');
+    expect(element.querySelector('#sidebar-finances')).not.toBeNull();
+    expect(element.querySelector('#sidebar-merchandise')).not.toBeNull();
+    expect(element.querySelector('#sidebar-connections')).toBeNull();
+    expect(
+      fixture.componentInstance.results().filter((item) => item.path === '/marketplaces/overview'),
+    ).toHaveLength(1);
+  });
+
   it('blendet deaktivierte Marktplätze dynamisch aus der Navigation aus', async () => {
     const { element, fixture } = await renderAt('/dashboard');
     const settings = TestBed.inject(MarketplaceSettingsService);
@@ -413,12 +395,13 @@ describe('SidebarComponent', () => {
 
     expect(element.querySelector('a[href="/marketplaces/ebay"]')).toBeNull();
     expect(element.querySelector('a[href="/marketplaces/kleinanzeigen"]')).toBeNull();
-    expect(element.querySelector('a[href="/marketplaces/vinted"]')).not.toBeNull();
+    expect(element.querySelector('a[href="/marketplaces/vinted/overview"]')).not.toBeNull();
     expect(element.querySelector('a[href="/vinted-bot"]')).toBeNull();
 
     await settings.setMarketplaceEnabled('vinted', false);
     fixture.detectChanges();
-    expect(element.querySelector('a[href="/marketplaces/vinted"]')).toBeNull();
+    expect(element.querySelector('a[href="/marketplaces/vinted/overview"]')).toBeNull();
+    expect(element.querySelector('.menu a[href="/marketplaces/overview"]')).not.toBeNull();
     expect(element.querySelector('a[href="/vinted-bot"]')).toBeNull();
 
     await settings.setMarketplaceEnabled('vinted', true);
@@ -426,10 +409,18 @@ describe('SidebarComponent', () => {
     expect(element.querySelector('a[href="/vinted-bot"]')).toBeNull();
   });
 
-  it('besitzt eine Pufferzone im Sidebar-Footer gegen den Browser-Link-Tooltip', async () => {
-    const { element } = await renderAt('/dashboard');
-    const divider = element.querySelector('[data-sidebar-divider]');
-    expect(divider?.classList.contains('pb-2')).toBe(true);
+  it('durchsucht nur sichtbare Bereiche und springt per Tastatur zur Seite', async () => {
+    const { fixture, element } = await renderAt('/dashboard', false);
+    const menu = fixture.componentInstance;
+    expect(menu.results().some((item) => item.path.startsWith('/admin'))).toBe(false);
+    menu.openSearch();
+    menu.query.set('vinted versandscheine');
+    fixture.detectChanges();
+    expect(element.querySelectorAll('[role=option]')).toHaveLength(1);
+    menu.searchKey(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/marketplaces/vinted/shipping-labels');
+    expect(menu.searchOpen()).toBe(false);
   });
 
   it('zeigt Nicht-Betreibern weder Administration noch Admin-Menü', async () => {
@@ -438,20 +429,20 @@ describe('SidebarComponent', () => {
     expect(adminLink).toBeNull();
     expect(subLinks).toEqual([]);
     expect(element.querySelector('[data-admin-navigation]')).toBeNull();
-    expect(element.querySelector('a[href="/marketplaces/vinted"]')).not.toBeNull();
+    expect(element.querySelector('a[href="/marketplaces/vinted/overview"]')).not.toBeNull();
     expect(element.querySelector('a[href="/marketplaces/ebay"]')?.textContent).toContain('eBay');
   });
 
   it('zeigt Vinted ohne Admin-Kennzeichnung', async () => {
     const { element } = await renderAt('/dashboard');
-    const vintedLink = element.querySelector('a[href="/marketplaces/vinted"]');
+    const vintedLink = element.querySelector('a[href="/marketplaces/vinted/overview"]');
     expect(vintedLink).not.toBeNull();
     expect(vintedLink?.querySelector('app-badge')).toBeNull();
   });
 
   it('rendert eigene Plattform-Logos für die Marktplätze in der Sidebar', async () => {
     const { element } = await renderAt('/dashboard');
-    const vintedImg = element.querySelector('a[href="/marketplaces/vinted"] img');
+    const vintedImg = element.querySelector('a[href="/marketplaces/vinted/overview"] img');
     const ebayImg = element.querySelector('a[href="/marketplaces/ebay"] img');
     const kleinanzeigenImg = element.querySelector('a[href="/marketplaces/kleinanzeigen"] img');
 
@@ -461,22 +452,22 @@ describe('SidebarComponent', () => {
     for (const platform of ['vinted', 'ebay', 'kleinanzeigen']) {
       TestBed.resetTestingModule();
       const context = await renderAt(`/marketplaces/${platform}`);
-      const heading = context.element.querySelector('nav > p');
+      const heading = context.element.querySelector('.rail [aria-current]');
       expect(heading?.querySelector('img')?.getAttribute('src')).toContain(`${platform}.svg`);
       expect(heading?.querySelectorAll('img')).toHaveLength(1);
     }
   });
 
-  it('versieht die Administration mit einer Admin-Badge', async () => {
+  it('beschriftet den Bereich Administration kompakt', async () => {
     const { element } = await renderAt('/dashboard');
     const adminLink = element.querySelector('a[href="/admin"]');
-    expect(adminLink?.querySelector('app-badge')?.textContent?.trim()).toBe('Admin');
+    expect(adminLink?.textContent?.trim()).toBe('Admin');
   });
   it('ersetzt im Vinted-Bereich die Hauptnavigation und stellt sie beim Zurückwechseln wieder her', async () => {
     const { element, fixture } = await renderAt(
       '/marketplaces/vinted/messages?connectionId=account-b',
     );
-    expect(element.querySelector('a[href="/dashboard"]')?.textContent).toContain(
+    expect(element.querySelector('a[href="/dashboard"]')?.getAttribute('aria-label')).toBe(
       'Zurück zu Flipbase',
     );
     expect(
@@ -485,9 +476,7 @@ describe('SidebarComponent', () => {
         ?.getAttribute('aria-current'),
     ).toBe('page');
     expect(element.querySelector('a[href="/purchases"]')).toBeNull();
-    expect(
-      element.querySelector('[data-sidebar-lower] a[href="/settings"]')?.getAttribute('aria-label'),
-    ).toBe('Allgemeine Einstellungen');
+    expect(element.querySelector('[data-area=settings]')?.getAttribute('href')).toBe('/settings');
     expect(
       element.querySelector('a[href="/marketplaces/vinted/settings"]')?.getAttribute('aria-label'),
     ).toBe('Vinted-Einstellungen');
@@ -555,18 +544,15 @@ describe('SidebarComponent', () => {
     }
   });
   it.each(['vinted', 'ebay', 'kleinanzeigen'])(
-    'behält in %s den unteren Bereich für Inhaber ohne Betreiberrolle',
+    'behält in %s den direkten Zugang zu den Einstellungen',
     async (platform) => {
-      const { element } = await renderAt(`/marketplaces/${platform}`, false, 'owner');
-      const lower = element.querySelector('[data-sidebar-lower]');
-      expect(element.querySelectorAll('[data-sidebar-lower]')).toHaveLength(1);
-      expect(lower?.querySelector('button[aria-controls="sidebar-ideas"]')).not.toBeNull();
-      expect(
-        [...(lower?.querySelectorAll('a[href="/plans"], [data-sidebar-divider] a') ?? [])].map(
-          (link) => link.getAttribute('href'),
-        ),
-      ).toEqual(['/plans', '/master-data', '/settings']);
-      expect(lower?.querySelector('a[href="/admin"]')).toBeNull();
+      const { element, fixture } = await renderAt('/marketplaces/' + platform, false, 'owner');
+      expect(element.querySelector('[data-area=settings]')?.getAttribute('href')).toBe('/settings');
+      expect(element.querySelector('[data-area=admin]')).toBeNull();
+      expect(element.querySelector('a[href="/plans"]')).not.toBeNull();
+      expect(fixture.componentInstance.results().map((x) => x.path)).toEqual(
+        expect.arrayContaining(['/plans', '/master-data', '/settings']),
+      );
     },
   );
   it('zeigt im eBay-Editor das eBay-Menü und stellt beim Verlassen Flipbase wieder her', async () => {
@@ -608,43 +594,24 @@ describe('SidebarComponent', () => {
     expect(element.querySelector('[data-ebay-navigation]')).toBeNull();
     expect(element.querySelector('a[href="/purchases"]')).not.toBeNull();
   });
-  it('zeigt nicht anklickbare Vinted-Gruppen und schließt mobile Navigation beim Linkklick', async () => {
+  it('öffnet die aktive Vinted-Gruppe und wechselt mobil erst beim Zielklick', async () => {
     const { element, fixture } = await renderAt('/marketplaces/vinted/favorite-messages');
     fixture.componentRef.setInput('isOpen', true);
-    fixture.detectChanges();
     const closed = vi.fn();
     fixture.componentInstance.closed.subscribe(closed);
-    const groups = [...element.querySelectorAll<HTMLElement>('[data-vinted-navigation-group]')];
-    expect(groups.map((group) => group.querySelector('[id]')?.textContent?.trim())).toEqual([
-      'Konto',
+    const groups = Array.from(element.querySelectorAll('[data-vinted-navigation-group] button'));
+    expect(groups.map((g) => g.textContent?.trim())).toEqual([
+      'Inserate',
+      'Verkauf & Versand',
       'Automatisierungen',
-      'Feed',
+      'Feed-Bot',
+      'Konto',
     ]);
-    expect(groups[0]?.querySelectorAll('a')).toHaveLength(9);
-    expect(groups[0]?.querySelector('a[href="/marketplaces/vinted/overview"]')).not.toBeNull();
-    expect(groups[0]?.querySelector('a[href="/marketplaces/vinted/profile"]')).toBeNull();
-    expect(groups[1]?.querySelectorAll('a')).toHaveLength(2);
-    expect(
-      groups[1]
-        ?.querySelector('a[href="/marketplaces/vinted/automatic-negotiation"]')
-        ?.textContent?.trim(),
-    ).toBe('Verhandlung');
-    for (const group of groups) {
-      const label = group.querySelector('[id]');
-      expect(label?.tagName).toBe('DIV');
-      expect(label?.querySelector('a, button')).toBeNull();
-      expect(label?.getAttribute('tabindex')).toBeNull();
-    }
-    const links = [
-      ...element.querySelectorAll<HTMLAnchorElement>('nav a[href^="/marketplaces/vinted/"]'),
-    ];
-    expect(element.querySelector('a[href="/marketplaces/overview"]')).toBeNull();
-    expect(element.querySelector('a[aria-label="Zurück zu Flipbase"]')).not.toBeNull();
-    expect(links[0].textContent?.trim()).toBe('Konten');
-    expect(links[1].textContent?.trim()).toBe('Einstellungen');
-    expect(links.at(-1)?.textContent?.trim()).toBe('Favoriten');
-    expect(links.filter((link) => link.getAttribute('aria-current') === 'page')).toHaveLength(1);
-    links[1].click();
+    expect(groups[2].getAttribute('aria-expanded')).toBe('true');
+    element.querySelector<HTMLButtonElement>('#sidebar-group-account')!.click();
+    fixture.detectChanges();
+    expect(closed).not.toHaveBeenCalled();
+    element.querySelector<HTMLAnchorElement>('a[href="/marketplaces/vinted/settings"]')!.click();
     expect(closed).toHaveBeenCalledOnce();
     await fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe('/marketplaces/vinted/settings');
