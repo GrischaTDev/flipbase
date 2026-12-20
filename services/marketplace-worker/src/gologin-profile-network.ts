@@ -1,6 +1,14 @@
 import { assertGoLoginApiAvailable } from './gologin-api-limit.ts';
 
-/** Verwendet vorhandenes GoLogin-Kontingent; kauft und rotiert keine Proxys. */
+export interface GoLoginCustomProxy {
+  mode: 'http' | 'socks4' | 'socks5';
+  host: string;
+  port: number;
+  username?: string;
+  password?: string;
+}
+
+/** Verwendet vorhandenes GoLogin-Kontingent oder einen zugewiesenen eigenen Proxy; kauft und rotiert keine Proxys. */
 export class GoLoginProfileNetwork {
   private readonly token: string;
   private readonly request: typeof fetch;
@@ -34,6 +42,34 @@ export class GoLoginProfileNetwork {
     });
     await assertGoLoginApiAvailable(response);
     if (!response.ok) throw new Error('GoLogin-Proxy konnte nicht zugeordnet werden');
+    await this.assertConfigured(profileId);
+  }
+
+  async configureCustomProxy(profileId: string, proxy: GoLoginCustomProxy): Promise<void> {
+    if (
+      !/^[a-zA-Z0-9_-]{1,128}$/.test(profileId) ||
+      !['http', 'socks4', 'socks5'].includes(proxy.mode) ||
+      !proxy.host.trim() ||
+      !Number.isInteger(proxy.port) ||
+      proxy.port <= 0 ||
+      proxy.port > 65535
+    )
+      throw new Error('Ungültige Proxy-Konfiguration für GoLogin');
+    const response = await this.request(`https://api.gologin.com/browser/${profileId}/proxy`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: proxy.mode,
+        host: proxy.host.trim(),
+        port: proxy.port,
+        ...(proxy.username ? { username: proxy.username } : {}),
+        ...(proxy.password ? { password: proxy.password } : {}),
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    await assertGoLoginApiAvailable(response);
+    if (!response.ok)
+      throw new Error('Eigener Proxy konnte dem GoLogin-Profil nicht zugeordnet werden');
     await this.assertConfigured(profileId);
   }
 

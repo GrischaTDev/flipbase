@@ -69,3 +69,40 @@ test('never starts a saved profile without a confirmed proxy and never rotates a
     assert.deepEqual(methods, ['GET']);
   }
 });
+
+test('assigns a dedicated custom HTTP proxy via PATCH and confirms it', async () => {
+  const calls: { method: string; path: string; body: unknown }[] = [];
+  const network = new GoLoginProfileNetwork('synthetic', async (input, init) => {
+    const path = new URL(String(input)).pathname;
+    calls.push({
+      method: init?.method ?? 'GET',
+      path,
+      body: init?.body ? JSON.parse(String(init.body)) : null,
+    });
+    if (init?.method === 'PATCH' && path === '/browser/profile-custom/proxy')
+      return new Response(null, { status: 204 });
+    return Response.json({
+      proxyEnabled: true,
+      proxy: { mode: 'http', host: '203.0.113.10', port: 12321 },
+    });
+  });
+  await network.configureCustomProxy('profile-custom', {
+    mode: 'http',
+    host: '203.0.113.10',
+    port: 12321,
+    username: 'user-a',
+    password: 'secret',
+  });
+  assert.deepEqual(calls[0], {
+    method: 'PATCH',
+    path: '/browser/profile-custom/proxy',
+    body: {
+      mode: 'http',
+      host: '203.0.113.10',
+      port: 12321,
+      username: 'user-a',
+      password: 'secret',
+    },
+  });
+  assert.equal(calls.length, 2);
+});
