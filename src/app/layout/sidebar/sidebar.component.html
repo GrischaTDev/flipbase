@@ -11,7 +11,6 @@
   'relative w-full flex-none flex-col items-center justify-center gap-1.5 rounded-xl text-caption font-medium tracking-tight hover:bg-white/5 hover:text-white';
 @let current = area();
 @let section = sectionMenu();
-@let showMasterData = !section && current.id === 'home' && unrestricted();
 @let compact = collapsed() && !isOpen();
 @if (isOpen()) {
   <div
@@ -51,17 +50,25 @@
             [attr.data-area]="entry.id"
             [attr.aria-label]="
               entry.id === 'home'
-                ? !section && current.id === 'home'
+                ? !section && !inMasterData() && current.id === 'home'
                   ? 'Flipbase – Zur Übersicht'
                   : 'Zurück zu Flipbase'
                 : null
             "
             [attr.aria-current]="
-              !inSettings() && !inSupport() && !inCommunity() && current.id === entry.id
+              !inMasterData() &&
+              !inSettings() &&
+              !inSupport() &&
+              !inCommunity() &&
+              current.id === entry.id
                 ? 'true'
                 : null
             "
-            [title]="entry.id === 'shop' ? entry.label + ' verwalten' : entry.label"
+            [title]="
+              entry.id === 'shop'
+                ? entry.label + (demoOnly() ? ' – Demo öffnen' : ' verwalten')
+                : entry.label
+            "
             (click)="setCollapsed(false)"
           >
             @if (entry.id === 'home') {
@@ -125,6 +132,20 @@
           <svg [lucideIcon]="supportIcon" class="size-6" aria-hidden="true"></svg>
           Support
         </a>
+        @if (unrestricted()) {
+          <a
+            [class]="railClass"
+            class="rail-link flex"
+            data-area="master-data"
+            [routerLink]="masterData.path"
+            [title]="label(masterData)"
+            [attr.aria-current]="inMasterData() ? 'page' : null"
+            (click)="selectPage()"
+          >
+            <svg [lucideIcon]="iconFor(masterData)" class="size-6" aria-hidden="true"></svg>
+            {{ label(masterData) }}
+          </a>
+        }
         <a
           [class]="railClass"
           class="rail-link flex"
@@ -293,24 +314,15 @@
           >App installieren</app-button
         >
       }
-      @if (showMasterData || showPlans()) {
+      @if (!compact && showPlans()) {
         <nav
           aria-label="Schnellzugriff"
-          class="flex shrink-0 flex-col gap-1 border-fb-line px-3 pb-3"
-          [class]="showMasterData ? '' : 'border-t pt-3'"
+          class="flex shrink-0 flex-col border-t border-fb-line px-3 py-3"
         >
-          @if (showMasterData) {
-            <ng-container
-              [ngTemplateOutlet]="link"
-              [ngTemplateOutletContext]="{ $implicit: masterData, direct: true }"
-            />
-          }
-          @if (!compact && showPlans()) {
-            <ng-container
-              [ngTemplateOutlet]="link"
-              [ngTemplateOutletContext]="{ $implicit: plans, direct: true }"
-            />
-          }
+          <ng-container
+            [ngTemplateOutlet]="link"
+            [ngTemplateOutletContext]="{ $implicit: plans, direct: true }"
+          />
         </nav>
       }
     </div>

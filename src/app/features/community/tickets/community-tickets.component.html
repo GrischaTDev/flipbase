@@ -4,23 +4,7 @@
     aria-label="Tickets"
   >
     <div class="flex flex-wrap items-center gap-2 border-b border-fb-border-subtle p-3">
-      <app-custom-select
-        class="min-w-0 max-w-[53%]"
-        variant="toolbar"
-        ariaLabel="Tickets filtern"
-        [options]="filters()"
-        [value]="filter()"
-        (valueChange)="filter.set($event || 'all')"
-      />
-      <app-custom-search-input
-        size="sm"
-        class="min-w-26 flex-1"
-        variant="toolbar"
-        [placeholder]="compact() ? 'Suchen' : 'Tickets suchen'"
-        ariaLabel="Tickets suchen"
-        [maxLength]="100"
-        [(value)]="query"
-      />
+      <ng-container [ngTemplateOutlet]="ticketFilters" />
     </div>
     <div
       class="min-h-0 flex-1 divide-y divide-fb-border-subtle overflow-y-auto overscroll-contain"
@@ -137,10 +121,19 @@
           Tickets konnten nicht geladen werden.
           <app-button (clicked)="list.refresh()">Erneut versuchen</app-button>
         </div>
-      } @else if (list.items().length || list.offset()) {
+      }
+      @if (list.items().length || list.offset() || query() || filter() !== 'all') {
         <section aria-labelledby="my-tickets" [attr.aria-busy]="list.pending()">
           <h2 id="my-tickets" class="mb-2 text-base font-semibold">Meine Tickets</h2>
+          <div class="mb-3 flex flex-wrap items-center gap-2">
+            <ng-container [ngTemplateOutlet]="ticketFilters" />
+          </div>
           <div class="divide-y divide-fb-border-subtle rounded-xl border border-fb-border-subtle">
+            @if (!list.items().length && !list.pending() && !list.failed()) {
+              <p role="status" class="p-3 text-body text-fb-text-secondary">
+                Keine passenden Tickets
+              </p>
+            }
             @for (ticket of openTickets(); track ticket.id) {
               <ng-container
                 [ngTemplateOutlet]="ticketRow"
@@ -148,7 +141,7 @@
               />
             }
             @if (solvedTickets().length) {
-              <details class="group">
+              <details class="group" [open]="filter() === 'solved' || !!query().trim()">
                 <summary
                   class="flex min-h-11 cursor-pointer list-none items-center justify-between px-3 text-sm text-fb-text-secondary"
                 >
@@ -191,6 +184,25 @@
   <app-create-ticket-dialog (closed)="creating.set(false)" (created)="created($event)" />
 }
 
+<ng-template #ticketFilters>
+  <app-custom-select
+    class="min-w-0 max-w-[53%]"
+    variant="toolbar"
+    ariaLabel="Tickets filtern"
+    [options]="filters()"
+    [value]="filter()"
+    (valueChange)="filter.set($event || 'all')"
+  />
+  <app-custom-search-input
+    size="sm"
+    class="min-w-26 flex-1"
+    variant="toolbar"
+    [placeholder]="compact() ? 'Suchen' : 'Tickets suchen'"
+    ariaLabel="Tickets suchen"
+    [maxLength]="100"
+    [(value)]="query"
+  />
+</ng-template>
 <ng-template #pager>
   @if (list.offset() || list.page().more) {
     <div

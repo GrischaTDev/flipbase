@@ -118,6 +118,8 @@ export class CommunityTicketsComponent {
       const target = Number(this.target());
       this.messageId();
       this.admin();
+      // Beim Designwechsel nur das per URL gewählte Ticket übernehmen, nicht die erste Tabellenzeile.
+      this.helpPage();
       this.selected.set(Number.isSafeInteger(target) && target > 0 ? target : null);
     });
     effect(() => {
