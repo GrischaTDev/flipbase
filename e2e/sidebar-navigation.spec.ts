@@ -1,3 +1,4 @@
+import { mockActionOverview } from './support/action-overview-fixture';
 import { useNewDesign } from './support/new-design';
 import axe from 'axe-core';
 import { expect, test, type Page } from '@playwright/test';
@@ -41,6 +42,29 @@ async function openDashboard(page: Page) {
   await expect(page.locator('main h1')).toBeVisible();
 }
 
+test('findet Einstellungen und Community vom Dashboard aus ohne doppelte Ziele', async ({
+  page,
+}) => {
+  await openDashboard(page);
+  await page.keyboard.press('Control+k');
+  const dialog = page.getByRole('dialog', { name: 'Menü durchsuchen' });
+  const search = dialog.getByRole('combobox');
+  for (const [term, path] of [
+    ['Rechtliches', '/settings/legal'],
+    ['Live-Chat', '/community/chat'],
+    ['Bugs', '/community/feedback'],
+    ['Shop Demo', '/shop'],
+    ['Unternehmen', '/settings/company'],
+  ]) {
+    await search.fill(term);
+    await expect(dialog.locator('a[href="' + path + '"]')).toHaveCount(1);
+  }
+  await search.press('Enter');
+  await expect(page).toHaveURL(/\/settings\/company$/);
+  await page.keyboard.press('Control+k');
+  await search.fill('Unternehmen');
+  await expect(dialog.locator('a[href="/settings/company"]')).toHaveCount(1);
+});
 test('hält die Sidebar kompakt und hebt den aktiven Bereich neutral hervor @pr-smoke', async ({
   page,
 }) => {
@@ -151,6 +175,46 @@ test('verwendet im dunklen Design eine neutrale aktive Auswahlfläche', async ({
 
 test.describe('Mobile Navigation mit Touch', () => {
   test.use({ hasTouch: true });
+  test('hält Profil und Aktionen in beiden Designs auf einer Zeile', async ({ page }) => {
+    await useNewDesign({ page });
+    await mockActionOverview(page);
+    await page.route('**/rest/v1/rpc/is_platform_operator', (r) => r.fulfill({ json: false }));
+    await page.route('**/rest/v1/rpc/community_request', (r) =>
+      r.fulfill({ json: { items: [], unread: 0, permissions: ['tickets'], invited: false } }),
+    );
+    await page.goto('/dashboard');
+    const header = page.locator('app-header header');
+    await expect(header.getByRole('button', { name: /Laufende Aktionen/ })).toBeVisible();
+    await expect(header.getByRole('link', { name: 'Support-Center öffnen' })).toBeVisible();
+    for (const target of ['Altes Design', 'Neues Design']) {
+      const button = header.getByRole('button', { name: target });
+      for (const width of [390, 384, 320]) {
+        await page.setViewportSize({ width, height: 844 });
+        await expect(button).toBeInViewport({ ratio: 1 });
+        await expect(header.getByRole('button', { name: /Benutzermenü öffnen/ })).toBeInViewport({
+          ratio: 1,
+        });
+        const centers = await header.locator('button:visible,a:visible').evaluateAll((elements) =>
+          elements.map((e) => {
+            const rect = e.getBoundingClientRect();
+            return rect.y + rect.height / 2;
+          }),
+        );
+        expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(3);
+        expect(await header.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+      }
+      if (target === 'Neues Design') {
+        const user = header.getByRole('button', { name: /Benutzermenü öffnen/ });
+        await user.click();
+        await expect(header.getByRole('link', { name: 'Support-Center öffnen' })).toHaveAttribute(
+          'href',
+          '/team/community/home',
+        );
+        await user.click();
+      }
+      await button.click();
+    }
+  });
   test('übernimmt den gelben aktiven Zustand auch in der mobilen Navigation', async ({ page }) => {
     await openDashboard(page);
     await page.setViewportSize({ width: 390, height: 900 });

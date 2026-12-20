@@ -153,7 +153,14 @@ describe('SidebarComponent', () => {
     expect(fixture.componentInstance.results().map((x) => x.path)).toEqual([
       '/accounting',
       '/analytics',
+      '/settings/account',
+      '/settings/app',
+      '/settings/notifications',
+      '/settings/ai-connections',
+      '/settings/data',
+      '/settings/legal',
       '/support/chat',
+      '/support/feedback',
       '/support/tickets',
       '/settings',
     ]);
@@ -312,8 +319,10 @@ describe('SidebarComponent', () => {
       'vinted',
       'ebay',
       'kleinanzeigen',
+      'shop',
       'community',
       'support',
+      'master-data',
       'settings',
       'admin',
     ]);
@@ -522,7 +531,13 @@ describe('SidebarComponent', () => {
     ).toEqual([]);
   });
   it('zeigt im Mitarbeiterkonto den Verkauf ohne Konten, Tarife und Stammdaten', async () => {
-    const { element } = await renderAt('/marketplaces/vinted/listings', true, 'member');
+    const { element, fixture } = await renderAt('/marketplaces/vinted/listings', true, 'member');
+    const hits = fixture.componentInstance.results().map((x) => x.path);
+    expect(hits.filter((path) => path.startsWith('/settings/'))).toEqual([
+      '/settings/notifications',
+    ]);
+    expect(hits).not.toContain('/shop');
+    expect(hits).not.toContain('/master-data');
     expect(element.querySelector('a[aria-label="Zurück zu Flipbase"]')?.getAttribute('href')).toBe(
       '/settings/notifications',
     );
@@ -547,6 +562,9 @@ describe('SidebarComponent', () => {
     'behält in %s den direkten Zugang zu den Einstellungen',
     async (platform) => {
       const { element, fixture } = await renderAt('/marketplaces/' + platform, false, 'owner');
+      expect(element.querySelector('[data-area=master-data]')?.getAttribute('href')).toBe(
+        '/master-data',
+      );
       expect(element.querySelector('[data-area=settings]')?.getAttribute('href')).toBe('/settings');
       expect(element.querySelector('[data-area=admin]')).toBeNull();
       expect(element.querySelector('a[href="/plans"]')).not.toBeNull();

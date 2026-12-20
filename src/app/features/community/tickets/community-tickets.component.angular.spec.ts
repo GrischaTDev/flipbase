@@ -121,6 +121,15 @@ describe('Private Support-Tickets', () => {
     expect(element.querySelector('[role=log]')).toBeNull();
     expect(element.querySelector('[data-support-home]')?.textContent).toContain('Häufige Fragen');
     expect(button('Ticket erstellen')).toBeDefined();
+    const layout = TestBed.inject(PageLayoutService);
+    layout.setNewDesign(false);
+    await settle();
+    expect(element.querySelector('[role=log]')).not.toBeNull();
+    layout.setNewDesign(true);
+    await settle();
+    expect(
+      element.querySelector('[data-support-home] [aria-label="Tickets suchen"]'),
+    ).not.toBeNull();
     button('Testanfrage 1')!.click();
     await settle();
     expect(selected).toHaveBeenCalledWith(1);

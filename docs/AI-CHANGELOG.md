@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-20 - Juna - Menüs, Ticketfilter und mobile Kopfzeile angleichen
+
+Die Menüsuche findet Einstellungen, Community und Shop auch von anderen Seiten aus und berücksichtigt die jeweilige Rolle. Stammdaten sind direkt in der Bereichsleiste erreichbar. Bei deaktiviertem Shop führt das Symbol zur Demo. Bestand bleibt ausgeblendet.
+
+Die Hilfeseite zeigt Suche und Statusfilter bei vorhandenen Tickets oder gesetzten Filtern, auch ohne Treffer. Beim Designwechsel bleibt ein gezielt geöffnetes Ticket erhalten. Eine automatisch ausgewählte Tabellenzeile verdeckt die Hilfeseite nicht mehr.
+
+Im neuen Design entfällt der doppelte Community-Link im mobilen Kopfbereich. In der klassischen Ansicht liegt der zusätzliche Support-Center-Zugang unter 384 Pixeln im Profilmenü. Die lokale Prüfung umfasste beide Designs mit laufenden Aktionen, Shop-Demo und Teamzugang sowie den Filterwechsel und eingeschränkte Rollen.
+
 ## 2026-12-20 - Juna - Anzeige von Favoritenmeldungen im Browsertest prüfen
 
 Zweimal lieferte Chromium in der CI eine leere Liste offener Systemmeldungen. Der Favoritentest prüft nun wie der Aktualisierungstest das tatsächliche Anzeigeereignis mit Ursprung und Ereignis-ID. Er vergleicht Titel und Artikeltext und prüft weiterhin die Glocke und den Lesestatus. Das Verhalten der App bleibt unverändert. Die drei betroffenen Browserfälle für Desktop und emuliertes Android bestanden lokal.

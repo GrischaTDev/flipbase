@@ -1,7 +1,9 @@
+@let teamAccess = !headerAdminRole() && communityNotifications.teamAccess();
+@let compactTeam = teamAccess && !accountOnly() && !pageLayout.newDesign();
 <header
-  class="fb-safe-header transition-none min-h-14 border-b border-fb-border-subtle bg-fb-header/95 backdrop-blur-md px-3 py-2 md:px-6 flex flex-wrap items-center justify-between gap-0 xs:gap-2 select-none shadow-xs"
+  class="fb-safe-header transition-none min-h-14 border-b border-fb-border-subtle bg-fb-header/95 backdrop-blur-md px-3 py-2 md:px-6 flex flex-wrap items-center justify-between gap-0 sm:gap-2 select-none shadow-xs"
 >
-  <div class="flex shrink-0 items-center xs:gap-1 sm:gap-2.5">
+  <div class="flex shrink-0 items-center sm:gap-2.5" [class.xs:gap-1]="!compactTeam">
     @if (!accountOnly()) {
       <app-button
         class="shrink-0 md:hidden"
@@ -14,29 +16,27 @@
         (clicked)="toggleSidebar.emit()"
       />
     }
-    <span
-      class="relative inline-flex"
-      [class]="accountOnly() || !pageLayout.newDesign() ? '' : 'md:hidden'"
-      data-community-link
-    >
-      <app-button
-        size="search"
-        [link]="personalOnly() ? '/support/home' : '/community'"
-        [icon]="communityIcon"
-        [ariaLabel]="communityLabel()"
-        [title]="communityLabel()"
-        ><span class="hidden lg:inline">Community & Support</span></app-button
-      >
-      @if (communityNotifications.unreadDirectCount(); as count) {
-        <span
-          data-unread-direct
-          class="pointer-events-none absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-fb-primary px-1 text-micro font-bold text-fb-on-accent"
-          aria-hidden="true"
-          >{{ count }}</span
+    @if (accountOnly() || !pageLayout.newDesign()) {
+      <span class="relative inline-flex" data-community-link>
+        <app-button
+          size="search"
+          [link]="personalOnly() ? '/support/home' : '/community'"
+          [icon]="communityIcon"
+          [ariaLabel]="communityLabel()"
+          [title]="communityLabel()"
+          ><span class="hidden lg:inline">Community & Support</span></app-button
         >
-      }
-    </span>
-    @if (!headerAdminRole() && communityNotifications.teamAccess()) {
+        @if (communityNotifications.unreadDirectCount(); as count) {
+          <span
+            data-unread-direct
+            class="pointer-events-none absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-fb-primary px-1 text-micro font-bold text-fb-on-accent"
+            aria-hidden="true"
+            >{{ count }}</span
+          >
+        }
+      </span>
+    }
+    @if (teamAccess) {
       <app-button
         size="search"
         link="/team/community/home"
@@ -44,16 +44,19 @@
         [iconOnly]="true"
         ariaLabel="Support-Center öffnen"
         title="Support-Center"
-        class="shrink-0"
+        [class]="compactTeam ? 'shrink-0 max-xs:hidden' : 'shrink-0'"
       />
     }
   </div>
 
   <!-- Rechts: Benachrichtigungen, Design und Profil -->
-  <div class="flex min-w-0 max-w-full flex-wrap items-center justify-end xs:gap-1 sm:gap-2">
+  <div
+    class="flex min-w-0 flex-1 flex-wrap items-center justify-end sm:gap-2"
+    [class.xs:gap-1]="!compactTeam"
+  >
     <app-button
       data-header-action="design"
-      class="max-tablet:max-w-11 tablet:w-32"
+      class="shrink-0 max-w-11 tablet:max-w-32"
       [fullWidth]="true"
       size="search"
       [icon]="designIcon"
@@ -65,7 +68,8 @@
     <!-- Offline Indicator -->
     @if (!pwaService.isOnline()) {
       <span
-        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-fb-warning-surface text-fb-warning border border-fb-warning-border animate-pulse"
+        role="status"
+        class="absolute top-full right-3 z-10 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-fb-warning-surface text-fb-warning border border-fb-warning-border animate-pulse"
       >
         <svg [lucideIcon]="WifiOffIcon" class="w-3 h-3 text-fb-warning"></svg>
         <span>Offline-Modus</span>
@@ -415,14 +419,14 @@
     />
 
     <!-- User Profile Dropdown -->
-    <div class="relative" #userContainer>
+    <div class="relative min-w-11" #userContainer>
       <button
         data-shared-ui-exception="navigation"
         type="button"
         (click)="toggleUserDropdown()"
         [attr.aria-expanded]="isUserDropdownOpen()"
         aria-controls="header-user-menu"
-        class="flex h-9 min-w-0 max-w-full items-center gap-2 rounded-lg border border-fb-border bg-fb-surface px-2 xs:pl-1.5 xs:pr-2.5 hover:bg-fb-surface-hover hover:border-fb-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fb-primary/60 transition cursor-pointer shadow-xs"
+        class="flex h-9 min-w-0 max-w-full items-center justify-center gap-2 rounded-lg border border-fb-border bg-fb-surface max-sm:w-11 sm:pl-1.5 sm:pr-2.5 pointer-coarse:min-h-11 hover:bg-fb-surface-hover hover:border-fb-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fb-primary/60 transition cursor-pointer shadow-xs"
       >
         <span class="sr-only">Benutzermenü öffnen</span>
         <div
@@ -447,7 +451,7 @@
             <app-badge tone="admin" size="sm">Admin</app-badge>
           }
         </div>
-        <span class="hidden xs:inline text-micro text-fb-text-muted">▾</span>
+        <span class="hidden sm:inline text-micro text-fb-text-muted">▾</span>
       </button>
 
       @if (isUserDropdownOpen()) {
@@ -584,6 +588,19 @@
             </div>
           </div>
 
+          @if (compactTeam) {
+            <app-button
+              class="xs:hidden"
+              variant="list-row"
+              density="menu"
+              contentAlign="start"
+              [fullWidth]="true"
+              link="/team/community/home"
+              [icon]="ShieldCheckIcon"
+              (clicked)="isUserDropdownOpen.set(false)"
+              >Support-Center öffnen</app-button
+            >
+          }
           <a
             routerLink="/settings"
             (click)="isUserDropdownOpen.set(false)"

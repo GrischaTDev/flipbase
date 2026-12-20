@@ -139,7 +139,13 @@ describe('Arbeitsnavigation und Ideen in der Sidebar', () => {
     expect(element.querySelector('a[href="/purchases"]')).not.toBeNull();
     expect(element.querySelector('a[href="/sales"]')).not.toBeNull();
     expect(list.querySelector('a[href="/shop"]')).toBeNull();
-    expect(element.querySelector('[data-area=shop]')).toBeNull();
+    expect(element.querySelector('[data-area=shop]')?.getAttribute('href')).toBe('/shop');
+    fixture.componentInstance.query.set('demo');
+    expect(fixture.componentInstance.results().map((item) => item.path)).toEqual(['/shop']);
+    fixture.componentInstance.query.set('shop');
+    expect(fixture.componentInstance.results().map((item) => item.path)).toEqual(
+      expect.arrayContaining(['/shop', '/settings/store']),
+    );
     expect(element.querySelector('#sidebar-merchandise a[href="/store/orders"]')).toBeNull();
     shopActive.set(true);
     fixture.detectChanges();
@@ -156,9 +162,7 @@ describe('Arbeitsnavigation und Ideen in der Sidebar', () => {
     expect(element.querySelector('#sidebar-group-tools')?.getAttribute('aria-expanded')).toBe(
       'false',
     );
-    expect(
-      element.querySelector('nav[aria-label=Schnellzugriff] a[href="/master-data"]'),
-    ).not.toBeNull();
+    expect(element.querySelector('nav[aria-label=Bereiche] a[href="/master-data"]')).not.toBeNull();
     expect(names).toEqual(['Warenwirtschaft', 'Finanzen', 'Tools']);
     expect(links).toEqual([
       ['/purchases', '/sales', '/catalog'],
