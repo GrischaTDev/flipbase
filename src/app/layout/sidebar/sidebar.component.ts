@@ -1,3 +1,5 @@
+import { settingsGroups } from '../../core/config/settings-navigation';
+import { communityLinks } from '../../core/config/community-navigation';
 import { PageLayoutService } from '../../core/services/page-layout.service';
 import {
   CommunityApiService,
@@ -255,6 +257,10 @@ export class SidebarComponent {
     isNavigationItemActive(this.supportLink(), this.currentUrl()),
   );
   readonly masterData = MASTER_DATA_NAVIGATION;
+  readonly inMasterData = computed(() => this.active(this.masterData));
+  readonly demoOnly = computed(
+    () => !this.shop.active() && !isShopWorkspaceRoute(this.currentUrl()),
+  );
   readonly ideas = IDEAS_NAVIGATION;
   readonly plans: MenuItem = {
     path: '/plans',
@@ -377,13 +383,16 @@ export class SidebarComponent {
             : [],
       });
     }
-    if (this.unrestricted() && (this.shop.active() || isShopWorkspaceRoute(this.currentUrl()))) {
+    if (this.unrestricted()) {
+      const direct = this.demoOnly()
+        ? SHOP_WORKSPACE_NAVIGATION.filter((item) => 'demo' in item && item.demo)
+        : SHOP_WORKSPACE_NAVIGATION;
       areas.push({
         id: 'shop',
         label: this.label({ label: 'Online-Shop', labelKey: 'NAV.STORE' }),
-        path: SHOP_WORKSPACE_NAVIGATION[0].path,
+        path: direct[0].path,
         icon: Store,
-        direct: SHOP_WORKSPACE_NAVIGATION,
+        direct,
         groups: [],
       });
     }
@@ -432,16 +441,16 @@ export class SidebarComponent {
   readonly results = computed(() => {
     const terms = this.query().toLocaleLowerCase().trim().split(/\s+/);
     const results: { path: string; label: string; location: string }[] = [];
-    const add = (item: SubNavigationItem, location: string) => {
+    const add = (item: SubNavigationItem, location: string, aliases = '') => {
       const label = this.label(item);
-      const text = (location + ' ' + label).toLocaleLowerCase();
+      const text = (location + ' ' + label + ' ' + aliases).toLocaleLowerCase();
       if (terms.every((term) => text.includes(term)))
         results.push({ path: item.path, label, location });
     };
     for (const area of this.areas()) {
       if (area.id === 'vinted' && this.permitted(this.createLink.path))
         add(this.createLink, area.label);
-      for (const item of area.direct) add(item, area.label);
+      for (const item of area.direct) add(item, area.label, item.demo ? 'Shop-Demo' : '');
       for (const group of area.groups) {
         const location = area.label + ' › ' + this.label(group);
         for (const item of group.items) {
@@ -450,20 +459,23 @@ export class SidebarComponent {
         }
       }
     }
-    const section = this.sectionMenu();
-    if (section) {
-      const groups = section.groups?.();
-      if (groups) {
-        for (const group of groups)
-          for (const item of group.items) add(item, section.title + ' › ' + group.label);
-      } else {
-        for (const item of section.items()) add(item, section.title);
+    for (const group of settingsGroups(this.workspace.currentRole(), !this.demoOnly(), true)) {
+      for (const item of group.items) {
+        add(
+          { label: item.label, path: '/settings/' + item.path },
+          'Einstellungen › ' + group.label,
+        );
       }
     }
-    if (this.unrestricted()) add(this.masterData, 'Flipbase');
+    for (const item of communityLinks(this.unrestricted() ? '/community' : '/support')) {
+      add(item, 'Community');
+    }
+    if (this.unrestricted()) {
+      add(this.masterData, 'Flipbase');
+      add(this.communityLink(), 'Flipbase');
+    }
     if (this.showPlans()) add(this.plans, 'Flipbase');
-    add(this.communityLink(), 'Flipbase');
-    add(this.supportLink(), 'Flipbase');
+    add(this.supportLink(), 'Flipbase', 'Privater Support Hilfe & Kontakt Tickets FAQ');
     add(this.settings, 'Flipbase');
     const relevance = (label: string) =>
       terms.filter((term) => label.toLocaleLowerCase().startsWith(term)).length;
@@ -473,6 +485,7 @@ export class SidebarComponent {
   private readonly lastPage = signal<Record<string, string>>({});
 
   areaPath(area: Area) {
+    if (area.id === 'shop' && this.demoOnly()) return area.path;
     const previous = this.lastPage()[area.id];
     const valid =
       previous &&

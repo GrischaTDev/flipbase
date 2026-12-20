@@ -104,6 +104,49 @@ async function mockCommunity(page: Page, permissions: readonly string[]) {
   });
 }
 
+test('hält Ticketfilter nach dem Designwechsel auch bei leerer Suche bedienbar', async ({
+  page,
+}) => {
+  await mockCommunity(page, []);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/rest/v1/rpc/community_request', async (route) => {
+    const { p_action, p_payload } = route.request().postDataJSON();
+    if (p_action !== 'ticket_list') return route.fallback();
+    const solution = {
+      id: 5,
+      title: 'Versandschein',
+      category: 'Konto',
+      status: 'solved',
+      updatedAt: message.createdAt,
+      unread: false,
+    };
+    const items =
+      p_payload.filter === 'active' || p_payload.query === 'ohne Treffer' ? [] : [solution];
+    return route.fulfill({ json: { items, more: false } });
+  });
+  await page.goto('/community/tickets');
+  await page.getByRole('button', { name: 'Altes Design' }).click();
+  const status = page.getByRole('combobox', { name: 'Tickets filtern' });
+  const search = page.getByRole('searchbox', { name: 'Tickets suchen' });
+  await status.click();
+  await page.getByRole('option', { name: 'Gelöst' }).click();
+  await search.fill('ohne Treffer');
+  await expect(page.getByText('Keine passenden Tickets')).toBeVisible();
+  await page.getByRole('button', { name: 'Neues Design' }).click();
+  await expect(status).toContainText('Gelöst');
+  await expect(search).toHaveValue('ohne Treffer');
+  await expect(page.getByText('Keine passenden Tickets')).toBeVisible();
+  await search.clear();
+  await expect(
+    page.locator('[data-support-home] details[open]').getByText('Versandschein', { exact: true }),
+  ).toBeVisible();
+  await status.click();
+  await page.getByRole('option', { name: 'Aktiv' }).click();
+  await expect(page.getByText('Keine passenden Tickets')).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: 'FAQ durchsuchen' })).toBeVisible();
+  await page.addScriptTag({ content: axe.source });
+  await expectAccessible(page.locator('[aria-labelledby=my-tickets]'));
+});
 test('verwaltet FAQ als Admin und durchsucht auf der Hilfeseite auch die Antworten', async ({
   page,
 }) => {
@@ -777,9 +820,20 @@ for (const width of [1440, 834, 390]) {
       await page.goto('/community');
       const headerLink = page.locator('app-header [data-community-link]');
       const railLink = page.locator('app-sidebar [data-community-link]');
-      await expect(headerLink).toBeVisible({ visible: width < 768 });
-      await expect(railLink).toBeVisible({ visible: width >= 768 });
+      await expect(headerLink).toHaveCount(0);
+      if (width < 768)
+        await page.locator('app-header').getByRole('button', { name: 'Menü', exact: true }).click();
+      await expect(railLink).toBeVisible();
       await expect(page.getByRole('link', { name: 'Community', exact: true })).toBeVisible();
+      if (width < 768) {
+        const drawer = page.getByRole('dialog', { name: 'Menü', exact: true });
+        await expect(drawer.getByRole('link', { name: 'Live-Chat' })).toHaveAttribute(
+          'aria-current',
+          'page',
+        );
+        await drawer.getByRole('button', { name: 'Menü schließen', exact: true }).click();
+        await expect(drawer).toHaveCount(0);
+      }
       const tabs = page.getByRole('navigation', { name: 'Community', exact: true });
       await expect(tabs.getByRole('link', { name: 'Live-Chat' })).toHaveAttribute(
         'aria-current',

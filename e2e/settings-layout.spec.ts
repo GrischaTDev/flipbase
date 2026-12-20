@@ -65,7 +65,10 @@ test('Einstellungsmenü und Inhalt scrollen unabhängig bei geringer Fensterhöh
     'href',
     '/settings/account',
   );
-  await expect(page.locator('app-sidebar [href="/master-data"]')).toHaveCount(0);
+  await expect(page.locator('app-sidebar [data-area=master-data]')).toHaveAttribute(
+    'href',
+    '/master-data',
+  );
   await expect(content.getByRole('heading', { name: 'Profil', exact: true })).toBeVisible();
   for (const name of ['Verkauf & Versand', 'App & Verbindungen', 'Daten & Rechtliches']) {
     await navigation.getByRole('button', { name, exact: true }).click();

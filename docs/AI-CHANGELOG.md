@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-20 - Juna - Menüs, Ticketfilter und mobile Kopfzeile angleichen
+
+Die Menüsuche findet Einstellungen, Community und Shop auch von anderen Seiten aus und berücksichtigt die jeweilige Rolle. Stammdaten sind direkt in der Bereichsleiste erreichbar. Bei deaktiviertem Shop führt das Symbol zur Demo. Bestand bleibt ausgeblendet.
+
+Die Hilfeseite zeigt Suche und Statusfilter bei vorhandenen Tickets oder gesetzten Filtern, auch ohne Treffer. Beim Designwechsel bleibt ein gezielt geöffnetes Ticket erhalten. Eine automatisch ausgewählte Tabellenzeile verdeckt die Hilfeseite nicht mehr.
+
+Im neuen Design entfällt der doppelte Community-Link im mobilen Kopfbereich. In der klassischen Ansicht liegt der zusätzliche Support-Center-Zugang unter 384 Pixeln im Profilmenü. Die lokale Prüfung umfasste beide Designs mit laufenden Aktionen, Shop-Demo und Teamzugang sowie den Filterwechsel und eingeschränkte Rollen.
+
 ## 2026-12-20 - Juna - Cloud-Anmeldungen im Worker vergleichen
 
 Die private Anmeldediagnose fasst Browser, Sitzungsimage, Profilzustand vor dem Start, vorhandene IP-Kennungen, Anbieter und Netznummer je Sitzung zusammen. Sie trennt die Auswahlseiten, Geräteprüfung, abgewiesene Eingaben und sichtbare Sperren. Die Bestätigung der Identität, eine bereits bestehende Anmeldung und der gespeicherte Abschluss der Cloud-Einrichtung bleiben unterscheidbar.

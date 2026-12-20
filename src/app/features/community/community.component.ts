@@ -1,3 +1,4 @@
+import { communityLinks } from '../../core/config/community-navigation';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -16,10 +17,8 @@ import { ActivatedRoute, Router } from '@angular/router';
 import {
   LucideHeadset,
   LucideFlag,
-  LucideLightbulb,
   LucideLockKeyhole,
   LucideCircleHelp,
-  LucideMessagesSquare,
   LucidePlus,
   LucideShieldCheck,
 } from '@lucide/angular';
@@ -113,18 +112,7 @@ export class CommunityComponent {
       this.params().get('area') === 'tickets',
   );
   private readonly menuItems = computed<readonly RouteTab[]>(() => {
-    const chat = {
-      id: 'chat',
-      label: 'Live-Chat',
-      path: this.base + '/chat',
-      icon: LucideMessagesSquare,
-    };
-    const feedback = {
-      id: 'feedback',
-      label: 'Bugs & Ideen',
-      path: this.base + '/feedback',
-      icon: LucideLightbulb,
-    };
+    const [chat, feedback] = communityLinks(this.base);
     const tickets = {
       id: 'tickets',
       label: this.admin ? 'Tickets' : 'Privater Support',
