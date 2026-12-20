@@ -12,6 +12,82 @@ import { observeLoginPage } from '../../src/vinted-login-observation.ts';
 import type { LoginTraceEvent } from '../../src/vinted-login-trace.ts';
 import type { VintedLoginDiagnosticEvent } from '../../src/vinted-browser-login.ts';
 
+test('Manuelle Cloud-Einrichtung lässt den verspäteten Cookie-Dialog auf der öffentlichen Startseite bedienen', async () => {
+  const chrome = await chromium.launch();
+  try {
+    const page = await chrome.newPage({ viewport: { width: 800, height: 600 } });
+    const home = 'https://www.vinted.de/';
+    let status = 403;
+    await page.route('**/*', (route) => {
+      if (route.request().url() === home + 'api/v2/users/current')
+        return route.fulfill({
+          status,
+          json: status === 200 ? { user: { id: 123, login: 'seller' } } : {},
+        });
+      return route.fulfill({
+        contentType: 'text/html; charset=utf-8',
+        body: '<header><a data-testid="header--login-button" href="/member/signup/select_type">Anmelden</a></header>',
+      });
+    });
+    const runtime = new BrowserSessionCommands(vintedBrowserActions(chrome));
+    const remote = isolatedBrowserActions({ request: (input) => runtime.request(input) });
+    const allow = remote.canEnterSetupInput!;
+    await page.goto(home);
+    await remote.capture!();
+    await page.evaluate(() => {
+      const consent = document.createElement('button');
+      consent.id = 'onetrust-reject-all-handler';
+      consent.style.cssText = 'position:fixed;inset:0;width:100%;height:100%';
+      consent.textContent = 'Nur notwendige Cookies';
+      consent.onclick = () => consent.remove();
+      document.body.appendChild(consent);
+    });
+    await remote.capture!();
+    assert.equal(await allow(), true, 'Öffentliche Startseite mit Cookie-Dialog');
+    await remote.click!(0.5, 0.5);
+    assert.equal(await page.locator('#onetrust-reject-all-handler').count(), 0);
+    assert.equal(await allow(), true, 'Anmeldung nach Schließen des Banners');
+    assert.equal(await remote.identify!(), null, 'Keine Kontobestätigung durch einen Gastnachweis');
+    status = 200;
+    assert.equal(await allow(), false, 'Bestätigte Identität schlägt veralteten Link');
+    status = 503;
+    assert.equal(await allow(), false, 'Serverfehler ist kein Gastnachweis');
+    status = 403;
+    await page.goto(home + 'inbox');
+    assert.equal(await allow(), false, 'Privater Bereich mit demselben Link');
+    await page.goto(home);
+    await page
+      .locator('header')
+      .evaluate((el) => el.insertAdjacentHTML('beforeend', '<a href="/inbox">Postfach</a>'));
+    assert.equal(await allow(), false, 'Widersprüchliche Kontonavigation');
+    await page.locator('header').evaluate((el) => el.setAttribute('hidden', ''));
+    assert.equal(await allow(), false, 'Versteckter Gastlink');
+    await page.setContent('<button id="onetrust-reject-all-handler">OK</button>');
+    assert.equal(await allow(), false, 'Cookie-Dialog allein reicht nicht');
+    await page.setContent(
+      '<header><a data-testid="header--login-button" href="https://other.invalid/member/signup/select_type">Anmelden</a></header>',
+    );
+    assert.equal(await allow(), false, 'Fremdes Linkziel');
+    await page.goto(home + 'member/signup/select_type');
+    await page.setContent('<a href="/member/login/select_type">Einloggen</a>');
+    assert.equal(await allow(), true);
+    await page.goto(home + 'member/login/select_type');
+    await page.setContent('<a href="/member/login/email">Mit E-Mail einloggen</a>');
+    assert.equal(await allow(), true);
+    await page.goto(home + 'member/login/email');
+    await page.setContent(
+      '<form><input name="username"><input name="password" type="password"><button type="submit">Anmelden</button></form>',
+    );
+    assert.equal(await allow(), true, 'Anmeldeformular ohne Konto');
+    await page.setContent('<main>Kein Formular</main>');
+    assert.equal(await allow(), false, 'Gastansicht ist verschwunden');
+    await page.setContent('<h1>Deine Sitzung wurde blockiert</h1>');
+    assert.equal(await allow(), false);
+  } finally {
+    await chrome.close();
+  }
+});
+
 test('Cloud-Eingaben teilen die Gastprüfung nur bis zum nächsten möglichen Kontowechsel', async () => {
   const chrome = await chromium.launch();
   try {

@@ -211,6 +211,13 @@ bei Klick, Ziehen, Enter, Kontoprüfung, Navigation, weiteren Tabs oder Netzverk
 des Browserkontexts. Bei vorhandenen Anmeldecookies wird erneut geprüft.
 Bildabrufe allein erfordern keine Kontoabfrage.
 
+Die private Kontoabfrage kann bereits auf der öffentlichen Startseite mit HTTP 403
+antworten. Nur bei einer direkten Antwort auf derselben Vinted-Domain und einer
+bekannten öffentlichen Ansicht mit sichtbarem Anmeldelink oder passendem Formular
+bleibt die manuelle Eingabe möglich. Der Browser prüft diese Merkmale vor jeder
+weiteren Eingabe. Ein Cookie-Banner allein gibt die Bedienung nicht frei.
+Die Kontoauskunft bestätigt in diesem Fall keine Identität.
+
 Eine sichtbare Sitzungssperre, mehrere offene Seiten, eine unklare Kontoantwort
 oder eine abgeschlossene Identitätsprüfung sperren die Eingabe. SMS- und
 interaktive Prüfschritte bleiben bedienbar. Beim Verbinden und beim Abschluss
