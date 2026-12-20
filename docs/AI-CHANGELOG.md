@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-20 - Juna - FAQ-Einstieg in der Administration prüfen
+
+Der Browsertest der Kundenverwaltung erwartete noch vier Links unter „Kunden & Vertrieb“. Er prüft jetzt alle fünf Einträge und das Ziel der neuen Support-FAQ. Die drei lokalen Browserfälle für Desktop, Tablet und Handy bestanden.
+
 ## 2026-12-20 - Juna - Zwischen bisherigem und neuem Design wechseln
 
 Flipbase öffnet die bisherige Ansicht, bis jemand im Kopfbereich „Neues Design“ wählt. Die Auswahl gilt für diesen Browser und bleibt unabhängig vom hellen oder dunklen Modus erhalten. Bei gesperrtem Browserspeicher funktioniert der Wechsel für den laufenden Aufruf. Navigation, Dashboard, Einstellungen und Community wechseln innerhalb derselben Seite. Die Shop-Verwaltung nutzt in beiden Ansichten die bestehende Adresse unter den Einstellungen.

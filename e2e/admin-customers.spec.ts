@@ -262,9 +262,12 @@ for (const width of [1440, 1024, 390]) {
       await expect(button('Lena Hoffmann')).toBeVisible();
       if (width === 1440) {
         const nav = page.locator('[data-admin-navigation]');
-        await expect(
-          nav.getByRole('group', { name: 'Kunden & Vertrieb' }).getByRole('link'),
-        ).toHaveCount(4);
+        const customers = nav.getByRole('group', { name: 'Kunden & Vertrieb' });
+        await expect(customers.getByRole('link')).toHaveCount(5);
+        await expect(customers.getByRole('link', { name: 'Support-FAQ' })).toHaveAttribute(
+          'href',
+          '/admin/faq',
+        );
         await expect(nav.getByRole('link', { name: 'Datenschutz' })).toHaveAttribute(
           'href',
           '/admin/privacy',
