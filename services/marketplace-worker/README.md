@@ -213,8 +213,10 @@ Bildabrufe allein erfordern keine Kontoabfrage.
 
 Die private Kontoabfrage kann bereits auf der öffentlichen Startseite mit HTTP 403
 antworten. Nur bei einer direkten Antwort auf derselben Vinted-Domain und einer
-bekannten öffentlichen Ansicht mit sichtbarem Anmeldelink oder passendem Formular
-bleibt die manuelle Eingabe möglich. Der Browser prüft diese Merkmale vor jeder
+bekannten öffentlichen Ansicht mit sichtbarem Anmeldelink, passender Auswahl
+oder passendem Formular bleibt die manuelle Eingabe möglich. Auf der
+Registrierungsauswahl muss die Schaltfläche zum Einloggen oder zur E-Mail-Registrierung
+sichtbar sein. Der Browser prüft diese Merkmale vor jeder
 weiteren Eingabe. Ein Cookie-Banner allein gibt die Bedienung nicht frei.
 Die Kontoauskunft bestätigt in diesem Fall keine Identität.
 

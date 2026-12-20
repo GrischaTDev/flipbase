@@ -17,6 +17,7 @@ async function publicLoginVisible(page: Page): Promise<boolean> {
       ![
         '/',
         '/member/signup/select_type',
+        '/member/register/select_type',
         '/member/login/select_type',
         '/member/login',
         '/member/login/email',
@@ -36,6 +37,15 @@ async function publicLoginVisible(page: Page): Promise<boolean> {
       ).some(visible)
     )
       return false;
+    // Der Header verlinkt auf signup, die Auswahl selbst verwendet Schaltflächen.
+    if (path === '/member/register/select_type' || path === '/member/login/select_type') {
+      const mode = path === '/member/register/select_type' ? 'register' : 'login';
+      const choices = document.querySelectorAll(
+        `[role="button"][data-testid="auth-select-type--${mode}-switch"], [role="button"][data-testid="auth-select-type--${mode}-email"]`,
+      );
+      if (Array.from(choices).some(visible)) return true;
+      if (mode === 'register') return false;
+    }
     const link = document.querySelector<HTMLAnchorElement>(
       'header a[data-testid="header--login-button"]',
     );

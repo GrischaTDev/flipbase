@@ -12,7 +12,7 @@ import { observeLoginPage } from '../../src/vinted-login-observation.ts';
 import type { LoginTraceEvent } from '../../src/vinted-login-trace.ts';
 import type { VintedLoginDiagnosticEvent } from '../../src/vinted-browser-login.ts';
 
-test('Manuelle Cloud-Einrichtung lässt den verspäteten Cookie-Dialog auf der öffentlichen Startseite bedienen', async () => {
+test('Manuelle Cloud-Einrichtung erlaubt Cookie-Dialog und Wechsel von der Registrierung zur E-Mail-Anmeldung', async () => {
   const chrome = await chromium.launch();
   try {
     const page = await chrome.newPage({ viewport: { width: 800, height: 600 } });
@@ -74,7 +74,25 @@ test('Manuelle Cloud-Einrichtung lässt den verspäteten Cookie-Dialog auf der �
     await page.goto(home + 'member/login/select_type');
     await page.setContent('<a href="/member/login/email">Mit E-Mail einloggen</a>');
     assert.equal(await allow(), true);
-    await page.goto(home + 'member/login/email');
+    await page.goto(home + 'member/register/select_type');
+    assert.equal(await allow(), false, 'Der Header allein belegt keine Registrierungsauswahl');
+    await page.setContent(`
+      <header><a data-testid="header--login-button" href="/member/signup/select_type">Anmelden</a></header>
+      Hast du schon einen Account?
+      <span role="button" data-testid="auth-select-type--register-switch"
+        onclick="location.href='/member/login/select_type'"><span>Einloggen</span></span>`);
+    const clickChoice = async (label: string, destination: string) => {
+      const box = await page.getByRole('button', { name: label }).boundingBox();
+      assert.ok(box);
+      assert.equal(await allow(), true, label);
+      await remote.click!((box.x + box.width / 2) / 800, (box.y + box.height / 2) / 600);
+      await page.waitForURL(home + destination, { timeout: 3000 });
+    };
+    await clickChoice('Einloggen', 'member/login/select_type');
+    await page.setContent(`
+      <span role="button" data-testid="auth-select-type--login-email"
+        onclick="location.href='/member/login/email'">Mit E-Mail einloggen</span>`);
+    await clickChoice('Mit E-Mail einloggen', 'member/login/email');
     await page.setContent(
       '<form><input name="username"><input name="password" type="password"><button type="submit">Anmelden</button></form>',
     );
@@ -83,6 +101,22 @@ test('Manuelle Cloud-Einrichtung lässt den verspäteten Cookie-Dialog auf der �
     assert.equal(await allow(), false, 'Gastansicht ist verschwunden');
     await page.setContent('<h1>Deine Sitzung wurde blockiert</h1>');
     assert.equal(await allow(), false);
+    await page.goto(home + 'member/register/select_type');
+    await page.setContent(
+      '<span role="button" data-testid="auth-select-type--register-switch" hidden>Einloggen</span>',
+    );
+    assert.equal(await allow(), false, 'Versteckte Auswahl');
+    await page.setContent('<span role="button">Einloggen</span>');
+    assert.equal(await allow(), false, 'Beschriftung allein genügt nicht');
+    await page.setContent(
+      '<span role="button" data-testid="auth-select-type--login-email">E-Mail</span>',
+    );
+    assert.equal(await allow(), false, 'Schaltfläche der falschen Auswahlseite');
+    await page.goto(home + 'inbox');
+    await page.setContent(
+      '<span role="button" data-testid="auth-select-type--register-switch">Einloggen</span>',
+    );
+    assert.equal(await allow(), false, 'Keine Freigabe auf privaten Seiten');
   } finally {
     await chrome.close();
   }
