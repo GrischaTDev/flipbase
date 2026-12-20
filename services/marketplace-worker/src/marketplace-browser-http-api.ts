@@ -36,6 +36,7 @@ import {
   type VintedLoginDiagnosticSink,
 } from './vinted-browser-login.ts';
 import { parseVintedLoginDiagnostic } from './vinted-login-diagnostics.ts';
+import type { VintedLoginTrace } from './vinted-login-trace.ts';
 import {
   VintedImportReadError,
   type VintedAccountImport,
@@ -106,7 +107,7 @@ interface BrowserBroker {
   run<T>(
     scope: BrowserSessionScope,
     sessionId: string,
-    operation: (browser: BrowserInfo) => Promise<T>,
+    operation: (browser: BrowserInfo, trace?: VintedLoginTrace) => Promise<T>,
   ): Promise<T>;
   close(scope: BrowserSessionScope, sessionId: string): Promise<void>;
   reconcile?(): Promise<void>;
@@ -456,16 +457,16 @@ export class MarketplaceBrowserHttpApi {
   private async runBrowserWithPresence<T>(
     scope: BrowserSessionScope,
     sessionId: string,
-    operation: (browser: BrowserInfo) => Promise<T>,
+    operation: (browser: BrowserInfo, trace?: VintedLoginTrace) => Promise<T>,
   ): Promise<T> {
     this.assertSetupPresence(scope, sessionId);
     const disconnected = Symbol('setup_presence_disconnected');
     let operationStarted = false;
-    const result = await this.broker.run(scope, sessionId, async (browser) => {
+    const result = await this.broker.run(scope, sessionId, async (browser, trace) => {
       try {
         this.assertSetupPresence(scope, sessionId);
         operationStarted = true;
-        const value = await operation(browser);
+        const value = await operation(browser, trace);
         return { value };
       } catch (failure) {
         // Der Browser bleibt während der SMS-Pause bestehen; es läuft keine weitere Eingabe.
@@ -1851,76 +1852,84 @@ export class MarketplaceBrowserHttpApi {
           let activeAttempt: ActiveLoginAttempt | undefined;
           let failedPhase: 'precheck' | 'form_login' = 'precheck';
           try {
-            const result = await this.runBrowserWithPresence(scope, sessionId, async (browser) => {
-              const attempt: ActiveLoginAttempt = {
-                attemptId: randomUUID(),
-                startedAt: performance.now(),
-                lastElapsedMs: 0,
-                submissionAttempts: 0,
-                submissionStarted: false,
-              };
-              activeAttempt = attempt;
-              this.loginAttempts.set(sessionId, attempt);
-              if (accounts && browser.identify) {
-                try {
-                  const identity = await browser.identify();
-                  if (identity)
-                    return {
-                      phase: 'precheck' as const,
-                      status: 'already_authenticated' as const,
-                      identity,
-                    };
-                } catch (error) {
-                  if (error instanceof VintedInteractionRequiredError)
-                    return {
-                      phase: 'precheck' as const,
-                      status: 'interaction_required' as const,
-                    };
-                  if (error instanceof VintedVerificationRequiredError)
-                    return {
-                      phase: 'precheck' as const,
-                      status: 'verification_required' as const,
-                    };
-                  if (!(
-                    error instanceof VintedLoginPendingError ||
-                    error instanceof VintedLoginRejectedError
-                  ))
-                    throw error;
+            const result = await this.runBrowserWithPresence(
+              scope,
+              sessionId,
+              async (browser, trace) => {
+                const attempt: ActiveLoginAttempt = {
+                  attemptId: randomUUID(),
+                  startedAt: performance.now(),
+                  lastElapsedMs: 0,
+                  submissionAttempts: 0,
+                  submissionStarted: false,
+                };
+                activeAttempt = attempt;
+                this.loginAttempts.set(sessionId, attempt);
+                if (trace) response.setHeader('X-Flipbase-Login-Trace', trace.traceId);
+                await trace?.observe(browser, 'precheck', undefined, attempt.attemptId);
+                this.assertSetupPresence(scope, sessionId);
+                if (accounts && browser.identify) {
+                  try {
+                    const identity = await browser.identify();
+                    if (identity)
+                      return {
+                        phase: 'precheck' as const,
+                        status: 'already_authenticated' as const,
+                        identity,
+                      };
+                  } catch (error) {
+                    if (error instanceof VintedInteractionRequiredError)
+                      return {
+                        phase: 'precheck' as const,
+                        status: 'interaction_required' as const,
+                      };
+                    if (error instanceof VintedVerificationRequiredError)
+                      return {
+                        phase: 'precheck' as const,
+                        status: 'verification_required' as const,
+                      };
+                    if (!(
+                      error instanceof VintedLoginPendingError ||
+                      error instanceof VintedLoginRejectedError
+                    ))
+                      throw error;
+                  }
                 }
-              }
-              failedPhase = 'form_login';
-              if (!browser.login) throw new Error('Anmeldung nicht verfügbar');
-              const status = await browser.login(
-                login,
-                () => this.authorizeBrowserInput(scope, sessionId),
-                {
-                  attemptId: attempt.attemptId,
-                  elapsedMs: Math.max(0, Math.round(performance.now() - attempt.startedAt)),
-                },
-                (input) => {
-                  const diagnostic = parseVintedLoginDiagnostic(input);
-                  if (
-                    !diagnostic ||
-                    diagnostic.attemptId !== attempt.attemptId ||
-                    this.loginAttempts.get(sessionId) !== attempt
-                  )
-                    return;
-                  // Der Browser meldet den Übermittlungsbeginn unabhängig vom späteren Prüfstatus.
-                  attempt.submissionStarted ||= diagnostic.submissionStarted;
-                  attempt.submissionAttempts = Math.max(
-                    attempt.submissionAttempts,
-                    diagnostic.submissionAttempts,
-                  );
-                  this.emitLoginDiagnostic(
-                    attempt,
-                    diagnostic.phase,
-                    diagnostic.outcome,
-                    diagnostic,
-                  );
-                },
-              );
-              return { phase: 'form_login' as const, status };
-            });
+                failedPhase = 'form_login';
+                if (!browser.login) throw new Error('Anmeldung nicht verfügbar');
+                const status = await browser.login(
+                  login,
+                  () => this.authorizeBrowserInput(scope, sessionId),
+                  {
+                    attemptId: attempt.attemptId,
+                    elapsedMs: Math.max(0, Math.round(performance.now() - attempt.startedAt)),
+                  },
+                  (input) => {
+                    const diagnostic = parseVintedLoginDiagnostic(input);
+                    if (
+                      !diagnostic ||
+                      diagnostic.attemptId !== attempt.attemptId ||
+                      this.loginAttempts.get(sessionId) !== attempt
+                    )
+                      return;
+                    // Der Browser meldet den Übermittlungsbeginn unabhängig vom späteren Prüfstatus.
+                    attempt.submissionStarted ||= diagnostic.submissionStarted;
+                    attempt.submissionAttempts = Math.max(
+                      attempt.submissionAttempts,
+                      diagnostic.submissionAttempts,
+                    );
+                    this.emitLoginDiagnostic(
+                      attempt,
+                      diagnostic.phase,
+                      diagnostic.outcome,
+                      diagnostic,
+                    );
+                  },
+                );
+                await trace?.observe(browser, 'after_login');
+                return { phase: 'form_login' as const, status };
+              },
+            );
             login.username = '';
             login.password = '';
             if (result.status === 'verification_required')
@@ -2030,18 +2039,33 @@ export class MarketplaceBrowserHttpApi {
           const code = body['code'];
           if (typeof code !== 'string' || !/^[0-9]{4,8}$/.test(code)) throw new RequestError(400);
           body['code'] = '';
-          const status = await this.runBrowserWithPresence(scope, sessionId, async (browser) => {
-            if (!browser.verify) throw new Error('Bestätigung nicht verfügbar');
-            return browser.verify(code, () => this.authorizeBrowserInput(scope, sessionId));
-          });
+          const status = await this.runBrowserWithPresence(
+            scope,
+            sessionId,
+            async (browser, trace) => {
+              if (!browser.verify) throw new Error('Bestätigung nicht verfügbar');
+              const verification = await browser.verify(code, () =>
+                this.authorizeBrowserInput(scope, sessionId),
+              );
+              await trace?.observe(browser, 'verify');
+              return verification;
+            },
+          );
           json(response, 200, { status });
           return;
         }
         if (match[2] === 'frame') {
-          const bytes = await this.runBrowserWithPresence(scope, sessionId, async (browser) => {
-            if (!browser.capture) throw new Error('Bild nicht verfügbar');
-            return browser.capture();
-          });
+          const bytes = await this.runBrowserWithPresence(
+            scope,
+            sessionId,
+            async (browser, trace) => {
+              if (!browser.capture) throw new Error('Bild nicht verfügbar');
+              if (trace) response.setHeader('X-Flipbase-Login-Trace', trace.traceId);
+              const frame = await browser.capture();
+              await trace?.observe(browser, 'preview');
+              return frame;
+            },
+          );
           if (
             !(bytes instanceof Uint8Array) ||
             bytes.byteLength > frameLimit ||
@@ -2063,29 +2087,34 @@ export class MarketplaceBrowserHttpApi {
         if (match[2] === 'input') {
           if (this.readOnly) throw new RequestError(403);
           const input = inputOf(body);
-          const accepted = await this.runBrowserWithPresence(scope, sessionId, async (browser) => {
-            if (scope.cloudSetup) {
-              if (!browser.identify) return false;
-              try {
-                if (await browser.identify()) return false;
-              } catch (failure) {
-                if (!(
-                  failure instanceof VintedLoginPendingError ||
-                  failure instanceof VintedLoginRejectedError ||
-                  failure instanceof VintedVerificationRequiredError ||
-                  failure instanceof VintedInteractionRequiredError
-                ))
-                  throw failure;
+          const accepted = await this.runBrowserWithPresence(
+            scope,
+            sessionId,
+            async (browser, trace) => {
+              if (scope.cloudSetup) {
+                if (!browser.identify) return false;
+                try {
+                  if (await browser.identify()) return false;
+                } catch (failure) {
+                  if (!(
+                    failure instanceof VintedLoginPendingError ||
+                    failure instanceof VintedLoginRejectedError ||
+                    failure instanceof VintedVerificationRequiredError ||
+                    failure instanceof VintedInteractionRequiredError
+                  ))
+                    throw failure;
+                }
               }
-            }
-            this.assertSetupPresence(scope, sessionId);
-            if (input.kind === 'click' && browser.click) await browser.click(input.x, input.y);
-            else if (input.kind === 'drag' && browser.drag) await browser.drag(input.points);
-            else if (input.kind === 'type' && browser.type) await browser.type(input.value);
-            else if (input.kind === 'press' && browser.press) await browser.press(input.key);
-            else throw new Error('Eingabe nicht verfügbar');
-            return true;
-          });
+              this.assertSetupPresence(scope, sessionId);
+              if (input.kind === 'click' && browser.click) await browser.click(input.x, input.y);
+              else if (input.kind === 'drag' && browser.drag) await browser.drag(input.points);
+              else if (input.kind === 'type' && browser.type) await browser.type(input.value);
+              else if (input.kind === 'press' && browser.press) await browser.press(input.key);
+              else throw new Error('Eingabe nicht verfügbar');
+              await trace?.observe(browser, 'input');
+              return true;
+            },
+          );
           if (!accepted) throw new RequestError(403);
           json(response, 200, { accepted: true });
           return;
@@ -2102,22 +2131,33 @@ export class MarketplaceBrowserHttpApi {
             | 'interaction_required'
             | null;
           try {
-            identity = await this.runBrowserWithPresence(scope, sessionId, async (browser) => {
-              if (!browser.identify) return null;
-              try {
-                return await browser.identify();
-              } catch (error) {
-                // Eine fachliche Ablehnung ist kein Browserabbruch. Die Sitzung
-                // bleibt für einen ausdrücklichen Korrekturversuch bestehen.
-                if (error instanceof VintedLoginRejectedError) return 'login_rejected' as const;
-                if (error instanceof VintedLoginPendingError) return 'login_pending' as const;
-                if (error instanceof VintedVerificationRequiredError)
-                  return 'verification_required' as const;
-                if (error instanceof VintedInteractionRequiredError)
-                  return 'interaction_required' as const;
-                throw error;
-              }
-            });
+            identity = await this.runBrowserWithPresence(
+              scope,
+              sessionId,
+              async (browser, trace) => {
+                if (!browser.identify) return null;
+                let result: typeof identity;
+                try {
+                  result = await browser.identify();
+                } catch (error) {
+                  // Eine fachliche Ablehnung ist kein Browserabbruch. Die Sitzung
+                  // bleibt für einen ausdrücklichen Korrekturversuch bestehen.
+                  if (error instanceof VintedLoginRejectedError) result = 'login_rejected';
+                  else if (error instanceof VintedLoginPendingError) result = 'login_pending';
+                  else if (error instanceof VintedVerificationRequiredError)
+                    result = 'verification_required';
+                  else if (error instanceof VintedInteractionRequiredError)
+                    result = 'interaction_required';
+                  else throw error;
+                }
+                await trace?.observe(
+                  browser,
+                  'identify',
+                  typeof result === 'string' ? result : result ? 'authenticated' : 'unknown',
+                );
+                return result;
+              },
+            );
           } catch (error) {
             if (activeAttempt && error instanceof MarketplaceBrowserSessionEndedError) {
               this.loginAttempts.delete(sessionId);

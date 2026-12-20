@@ -74,11 +74,12 @@ function matches(row: unknown, registration: Registration, exitFingerprint: stri
 /** Ein expliziter Proxytest prüft nur den Ausgang, niemals eine Vinted-Anmeldung. */
 export async function probeGermanExit(
   network: Extract<ChromiumNetwork, { kind: 'proxy' }>,
+  timeout = 30_000,
 ): Promise<{ ip: string; countryCode: string }> {
   const { request } = await import('playwright');
   const context = await request.newContext({
     proxy: { server: network.server, username: network.username, password: network.password },
-    timeout: 30_000,
+    timeout,
     ignoreHTTPSErrors: false,
   });
   try {

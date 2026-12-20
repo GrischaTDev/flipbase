@@ -1,7 +1,17 @@
 import type { Page } from 'playwright';
 
+export const vintedChallengeKinds = [
+  'blocked',
+  'vpn_notice',
+  'device_check',
+  'human_check',
+  'challenge_frame',
+] as const;
+type VintedChallenge = (typeof vintedChallengeKinds)[number];
+
 /** Nur sichtbare Prüfungen zählen; normale Schutzskripte sind kein Eingabezustand. */
-export function detectVisibleVintedChallenge(): boolean {
+export function detectVisibleVintedChallenge(): VintedChallenge | false {
+  let detected: VintedChallenge | false = false;
   const isVisible = (element: Element): boolean => {
     const rectangle = element.getBoundingClientRect();
     if (
@@ -35,28 +45,50 @@ export function detectVisibleVintedChallenge(): boolean {
         ((host === 'geetest.com' || host.endsWith('.geetest.com')) &&
           /captcha|challenge/i.test(source.pathname))
       )
-        return true;
+        detected = 'challenge_frame';
     } catch {
       // Eine ungültige Frame-Adresse ist kein Nachweis für eine Prüfung.
     }
   }
   const humanCheck =
-    /(?:bist du|sind sie) ein mensch|(?:bestätige|bestätigen sie|überprüfe|überprüfen sie).{0,80}(?:mensch|kein roboter)|ich bin kein roboter|are you (?:a )?human|verify (?:that )?you(?:'re| are) (?:a )?human|i(?:'m| am) not a robot|slide.{0,60}(?:verify|puzzle)|(?:schiebe|ziehe).{0,80}(?:regler|schieberegler|puzzle)|(?:deine|ihre) sitzung wurde blockiert|your session (?:has been|was) blocked/i;
+    /(?:bist du|sind sie) ein mensch|(?:bestätige|bestätigen sie|überprüfe|überprüfen sie).{0,80}(?:mensch|kein roboter)|ich bin kein roboter|are you (?:a )?human|verify (?:that )?you(?:'re| are) (?:a )?human|i(?:'m| am) not a robot|slide.{0,60}(?:verify|puzzle)|(?:schiebe|ziehe).{0,80}(?:regler|schieberegler|puzzle)/i;
   const messages = document.querySelectorAll(
     'h1, h2, h3, p, label, button, [role="alert"], [role="dialog"], [role="slider"], [aria-label]',
   );
-  for (const element of Array.from(messages).slice(0, 200)) {
+  // Einfache Textblöcke dürfen die bisherigen Dialoge und Warnungen nicht verdrängen.
+  const blocks = document.querySelectorAll('div:not(:has(*)):not(:empty)');
+  for (const element of [
+    ...Array.from(messages).slice(0, 200),
+    ...Array.from(blocks).slice(0, 200),
+  ]) {
     if (!isVisible(element)) continue;
     const text = element instanceof HTMLElement ? element.innerText : '';
+    const message = (
+      text.slice(0, 2000) +
+      ' ' +
+      (element.getAttribute('aria-label') ?? '')
+    ).replace(/\s+/g, ' ');
     if (
-      humanCheck.test(text.slice(0, 2000)) ||
-      humanCheck.test(element.getAttribute('aria-label') ?? '')
+      /(?:deine|ihre) sitzung wurde (?:blockiert|gesperrt)|your session (?:has been|was) blocked/i.test(
+        message,
+      )
     )
-      return true;
+      return 'blocked';
+    if (/(?:vpn\s*\/\s*bot|vpn oder (?:einen )?bot) deaktivieren/i.test(message))
+      detected = 'vpn_notice';
+    if (detected === 'vpn_notice') continue;
+    if (
+      /(?:das |dein |ihr )?gerät wird (?:gerade )?(?:überprüft|geprüft)|(?:checking|verifying) your device|your device is being (?:checked|verified)/i.test(
+        message,
+      )
+    )
+      detected = 'device_check';
+    else if (detected !== 'device_check' && humanCheck.test(message)) detected = 'human_check';
   }
-  return false;
+  return detected;
 }
 
 export async function hasVisibleVintedChallenge(page: Pick<Page, 'evaluate'>): Promise<boolean> {
-  return (await page.evaluate(detectVisibleVintedChallenge)) === true;
+  const result: unknown = await page.evaluate(detectVisibleVintedChallenge);
+  return result === true || vintedChallengeKinds.some((kind) => kind === result);
 }

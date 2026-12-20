@@ -17,6 +17,7 @@ import { ChromiumBoundProfileStore } from './chromium-bound-profile-store.ts';
 import { ChromiumBrokerClient } from './chromium-broker-client.ts';
 import { ChromiumNetworkProfiles } from './chromium-network-profiles.ts';
 import { IsolatedChromiumBrowser } from './isolated-chromium-browser.ts';
+import { inspectLoginNetwork } from './vinted-login-network.ts';
 import { SupabaseVintedRequestRuns } from './supabase-vinted-request-runs.ts';
 import { ChromiumProfileProvisioner } from './chromium-profile-provisioner.ts';
 import { ChromiumProfileStore } from './chromium-profile-store.ts';
@@ -142,6 +143,7 @@ async function main(): Promise<void> {
       serviceRoleKey: config.serviceRoleKey,
     });
     const chromium = new IsolatedChromiumBrowser({
+      inspectLoginNetwork: (network) => inspectLoginNetwork(network, config),
       onReadAttempts: (connectionId, attempts, purpose) => {
         void requestRuns.record(connectionId, attempts, purpose).catch(() => {
           process.stderr.write('Messwerte des Vinted-Abgleichs wurden nicht gespeichert!\n');
@@ -345,6 +347,9 @@ async function main(): Promise<void> {
     browser,
   );
   const broker = new MarketplaceBrowserSessionBroker({
+    onLoginTrace: isCloud
+      ? (event) => process.stderr.write(`${JSON.stringify(event)}\n`)
+      : undefined,
     onStartFailure: (stage, detail) => {
       process.stderr.write(
         `${JSON.stringify({ event: 'marketplace_browser_start_failed', stage, ...(detail ? { detail } : {}) })}\n`,

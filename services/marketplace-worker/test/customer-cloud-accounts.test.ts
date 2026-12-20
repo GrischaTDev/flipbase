@@ -11,6 +11,7 @@ const connection = (name: string, banned = false) => ({
   marketplace_connections: { display_name: name, account_banned: banned },
 });
 const row = {
+  id: 42,
   slot_owner_id: owner,
   enabled: true,
   retired_after_ban_at: null,
@@ -68,11 +69,13 @@ test('Zwei Konten auf einer Adresse zählen einmal, ohne die IP in die Kundenlis
   assert.match(query.get('expires_at') ?? '', /^gt\./);
   assert.equal(query.get('marketplace_cloud_setups.state'), 'neq.cancelled');
   const details = await customerCloudAccounts(f.options, owner);
+  assert.ok(f.urls[1]!.searchParams.get('select')?.split(',').includes('id'));
   assert.equal(f.urls[1]!.searchParams.get('slot_owner_id'), 'eq.' + owner);
   assert.deepEqual(details, {
     ...totals,
     addresses: [
       {
+        cloudIpId: 42,
         ip: address,
         status: 'active',
         accounts: [
@@ -80,8 +83,13 @@ test('Zwei Konten auf einer Adresse zählen einmal, ohne die IP in die Kundenlis
           { name: 'Store B', status: 'connected' },
         ],
       },
-      { ip: address, status: 'retired', accounts: [{ name: 'Old', status: 'banned' }] },
-      { ip: address, status: 'free', accounts: [] },
+      {
+        cloudIpId: 42,
+        ip: address,
+        status: 'retired',
+        accounts: [{ name: 'Old', status: 'banned' }],
+      },
+      { cloudIpId: 42, ip: address, status: 'free', accounts: [] },
     ],
   });
 });
@@ -94,6 +102,7 @@ test('Fehlende oder falsche IP-Bindung gibt weder Zugangsdaten noch eine andere 
     totalIps: 1,
     addresses: [
       {
+        cloudIpId: 42,
         ip: null,
         status: 'active',
         accounts: [

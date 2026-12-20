@@ -33,7 +33,7 @@ function verifiedAddress(options: Options, row: Record<string, unknown>): string
 export async function customerCloudAccounts(options: Options, accountId?: string) {
   const url = new URL('/rest/v1/marketplace_cloud_ips', options.url);
   const columns = ['slot_owner_id', 'enabled', 'retired_after_ban_at'];
-  if (accountId) columns.push('network_id', 'exit_ip_fingerprint', 'verified_at');
+  if (accountId) columns.push('id', 'network_id', 'exit_ip_fingerprint', 'verified_at');
   columns.push(
     'marketplace_cloud_setups(requested_by,state,marketplace_connections(account_banned' +
       (accountId ? ',display_name' : '') +
@@ -101,6 +101,7 @@ export async function customerCloudAccounts(options: Options, accountId?: string
     customers.set(owner, totals);
     if (accountId)
       addresses.push({
+        cloudIpId: Number.isSafeInteger(row['id']) ? row['id'] : null,
         ip: verifiedAddress(options, row),
         status: retired
           ? 'retired'
