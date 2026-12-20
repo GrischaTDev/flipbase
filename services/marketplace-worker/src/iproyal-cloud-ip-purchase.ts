@@ -49,41 +49,9 @@ export class IpRoyalCloudIpPurchase {
       )
         return current.status as PurchaseResult;
       if (current.status !== 'missing') throw unavailable();
-      const maxPriceCents = this.options.maxPriceCents ?? 800;
-      if (!Number.isSafeInteger(maxPriceCents) || maxPriceCents < 1 || maxPriceCents > 800)
-        throw unavailable();
-      if (!positiveId(this.options.paymentMethodId)) return 'purchase_failed';
-      const selection = await this.selection();
-      if (!selection) return 'no_capacity';
-      const quote = await this.get('orders/calculate-pricing', {
-        product_id: String(selection.productId),
-        product_plan_id: String(selection.planId),
-        product_location_id: String(selection.locationId),
-        quantity: '1',
-      });
-      if (!record(quote) || typeof quote['price_with_vat'] !== 'number') throw unavailable();
-      const amount = quote['price_with_vat'];
-      const priceCents = Math.round(amount * 100);
-      if (
-        !Number.isFinite(amount) ||
-        amount < 0 ||
-        !Number.isSafeInteger(priceCents) ||
-        Math.abs(amount * 100 - priceCents) > 0.000001
-      )
-        throw unavailable();
-      if (priceCents > maxPriceCents) return 'price_limit_exceeded';
-      const methods = await this.get('cards');
-      if (!record(methods) || !Array.isArray(methods['data'])) throw unavailable();
-      const selected = methods['data'].filter(
-        (method: unknown) => record(method) && method['id'] === this.options.paymentMethodId,
-      );
-      if (
-        selected.length !== 1 ||
-        !record(selected[0]) ||
-        selected[0]['currency'] !== 'USD' ||
-        !['card', 'paypal'].includes(String(selected[0]['payment_method']))
-      )
-        return 'purchase_failed';
+      const quote = await this.quote();
+      if (typeof quote === 'string') return quote;
+      const { priceCents, selection } = quote;
       const attemptId = randomUUID();
       const claimed = await this.options.store.operation('claim', request, userId, {
         attemptId,
@@ -97,51 +65,92 @@ export class IpRoyalCloudIpPurchase {
       )
         return claimed.status as PurchaseResult;
       if (claimed.status !== 'submit') throw unavailable();
-      let response: Response;
-      try {
-        response = await (this.options.fetch ?? fetch)(
-          'https://apid.iproyal.com/v1/reseller/orders',
-          {
-            method: 'POST',
-            headers: this.headers(),
-            redirect: 'error',
-            signal: AbortSignal.timeout(20_000),
-            body: JSON.stringify({
-              product_id: selection.productId,
-              product_plan_id: selection.planId,
-              product_location_id: selection.locationId,
-              quantity: 1,
-              card_id: this.options.paymentMethodId,
-              // Eine gekaufte IP gehört zu einem Konto und verlängert sich, bis sie freigegeben wird.
-              auto_extend: true,
-              product_question_answers: {},
-            }),
-          },
-        );
-      } catch {
-        // Ein verlorenes Anbieter-ACK kann bereits bezahlt sein. Niemals erneut senden.
-        return 'purchase_pending';
+      const result = await this.submit(selection, true);
+      if (result === 'purchase_failed') {
+        await this.options.store.operation('failed', request, userId, { attemptId });
+        return result;
       }
-      if (!response.ok) {
-        if ([400, 401, 402, 403, 404, 422].includes(response.status)) {
-          await this.options.store.operation('failed', request, userId, { attemptId });
-          return 'purchase_failed';
-        }
-        return 'purchase_pending';
-      }
-      let order: unknown;
-      try {
-        order = await response.json();
-      } catch {
-        return 'purchase_pending';
-      }
-      if (!record(order) || !positiveId(order['id'])) return 'purchase_pending';
-      const orderId = String(order['id']);
+      if (result === 'purchase_pending') return result;
+      const { orderId } = result;
       await this.options.store.operation('ordered', request, userId, { attemptId, orderId });
       return await this.checkOrder(orderId);
     } catch {
       // Anbieterfehler können Zugangsdaten enthalten und werden nicht weitergegeben.
       throw unavailable();
+    }
+  }
+  async quote() {
+    const maxPriceCents = this.options.maxPriceCents ?? 800;
+    if (!Number.isSafeInteger(maxPriceCents) || maxPriceCents < 1 || maxPriceCents > 800)
+      throw unavailable();
+    if (!positiveId(this.options.paymentMethodId)) return 'purchase_failed' as const;
+    const selection = await this.selection();
+    if (!selection) return 'no_capacity' as const;
+    const quote = await this.get('orders/calculate-pricing', {
+      product_id: String(selection.productId),
+      product_plan_id: String(selection.planId),
+      product_location_id: String(selection.locationId),
+      quantity: '1',
+    });
+    if (!record(quote) || typeof quote['price_with_vat'] !== 'number') throw unavailable();
+    const amount = quote['price_with_vat'];
+    const priceCents = Math.round(amount * 100);
+    if (
+      !Number.isFinite(amount) ||
+      amount < 0 ||
+      !Number.isSafeInteger(priceCents) ||
+      Math.abs(amount * 100 - priceCents) > 0.000001
+    )
+      throw unavailable();
+    if (priceCents > maxPriceCents) return 'price_limit_exceeded' as const;
+    const methods = await this.get('cards');
+    if (!record(methods) || !Array.isArray(methods['data'])) throw unavailable();
+    const selected = methods['data'].filter(
+      (method: unknown) => record(method) && method['id'] === this.options.paymentMethodId,
+    );
+    if (
+      selected.length !== 1 ||
+      !record(selected[0]) ||
+      selected[0]['currency'] !== 'USD' ||
+      !['card', 'paypal'].includes(String(selected[0]['payment_method']))
+    )
+      return 'purchase_failed' as const;
+    return { selection, priceCents };
+  }
+  async submit(
+    selection: { productId: number; planId: number; locationId: number },
+    autoExtend: boolean,
+  ) {
+    try {
+      const response = await (this.options.fetch ?? fetch)(
+        'https://apid.iproyal.com/v1/reseller/orders',
+        {
+          method: 'POST',
+          headers: this.headers(),
+          redirect: 'error',
+          signal: AbortSignal.timeout(20_000),
+          body: JSON.stringify({
+            product_id: selection.productId,
+            product_plan_id: selection.planId,
+            product_location_id: selection.locationId,
+            quantity: 1,
+            card_id: this.options.paymentMethodId,
+            auto_extend: autoExtend,
+            product_question_answers: {},
+          }),
+        },
+      );
+      if (!response.ok) {
+        if ([400, 401, 402, 403, 404, 422].includes(response.status))
+          return 'purchase_failed' as const;
+        return 'purchase_pending' as const;
+      }
+      const order: unknown = await response.json();
+      if (!record(order) || !positiveId(order['id'])) return 'purchase_pending' as const;
+      return { orderId: String(order['id']) };
+    } catch {
+      // Ein verlorenes Anbieter-ACK kann bereits bezahlt sein. Niemals erneut senden.
+      return 'purchase_pending' as const;
     }
   }
   private headers(): Record<string, string> {

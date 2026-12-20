@@ -344,8 +344,11 @@
             </div>
           }
           <section aria-label="Proxy-IPs" class="space-y-2">
-            <div class="flex min-h-11 items-center justify-between gap-2">
+            <div class="flex min-h-11 flex-wrap items-center justify-between gap-2">
               <h3 class="font-semibold">Proxy-IPs</h3>
+              <app-button size="slim" link="/admin/proxy-ips" [queryParams]="{ customer: p.id }"
+                >IPs verwalten</app-button
+              >
               @if (cloudDetails.error()) {
                 <span role="alert" class="text-xs">Ladefehler</span>
                 <app-button variant="plain" size="slim" (clicked)="cloudDetails.reload()"

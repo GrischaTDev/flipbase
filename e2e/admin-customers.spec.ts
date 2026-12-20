@@ -60,6 +60,7 @@ async function mockAdministration(page: Page) {
   });
   const user = {
     user_id: 'u1',
+    workspace_id: 'space-1',
     full_name: 'Lena Hoffmann',
     email: 'lena@example.test',
     registered_at: '2026-09-10',
@@ -198,6 +199,103 @@ async function checkAccessibility(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 }
 
+test('Proxy-IPs bleiben in beiden Designs kundengefiltert und buchen nur nach Bestätigung', async ({
+  page,
+}, testInfo) => {
+  const online = await mockAdministration(page);
+  online(true);
+  const writes: string[] = [];
+  const ip = {
+    owner: 'u3',
+    capacity: 3,
+    created: '2026-12-01',
+    expires: '2099-12-31',
+    enabled: true,
+    managed: true,
+    retired: false,
+    busy: false,
+    renewal: false,
+    accounts: [],
+  };
+  await page.route('**/marketplace-browser/admin/proxy-ips', (route) => {
+    const body = route.request().postDataJSON();
+    if (body.action === 'list')
+      return route.fulfill({
+        json: {
+          canBuy: true,
+          canManage: true,
+          history: [],
+          ips: [
+            { ...ip, id: 4, address: '192.0.2.4' },
+            {
+              ...ip,
+              id: 3,
+              address: '192.0.2.3',
+              accounts: [
+                { id: 'one', name: 'Store A', status: 'connected', movable: true },
+                { id: 'two', name: 'Store B', status: 'banned', movable: false },
+              ],
+            },
+            { ...ip, id: 2, address: '192.0.2.2', owner: 'u2' },
+          ],
+        },
+      });
+    if (body.action === 'quote') return route.fulfill({ json: { price: 490 } });
+    writes.push([body.action, body.owner, body.source, body.price].join('/'));
+    return route.fulfill({ json: { pending: true } });
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/admin/users/profile/u3');
+  await page.getByRole('link', { name: 'IPs verwalten' }).click();
+  await expect(page.getByText('2 von 3 IPs')).toBeVisible();
+  await checkAccessibility(page);
+  await page.screenshot({ path: testInfo.outputPath('classic.png'), fullPage: true });
+  await page.locator('[data-header-action="design"] button').click();
+  await expect(page.getByText('2 von 3 IPs')).toBeVisible();
+  await page.getByRole('button', { name: /IP #3/ }).click();
+  await expect(page.getByRole('button', { name: 'Store B verschieben' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'IP austauschen' })).toBeDisabled();
+  await page.screenshot({ path: testInfo.outputPath('new.png'), fullPage: true });
+  await checkAccessibility(page);
+  await page.getByRole('button', { name: 'Store A verschieben' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', { name: 'Konto verschieben' })).toBeDisabled();
+  await dialog.getByRole('combobox', { name: 'Ziel-IP' }).click();
+  await expect(page.getByRole('option', { name: /IP #2/ })).toHaveCount(0);
+  await page.getByRole('option', { name: /IP #4/ }).click();
+  await dialog.getByText('Ich bestätige die Änderung.').click();
+  await expect(dialog.getByRole('button', { name: 'Konto verschieben' })).toBeEnabled();
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  await page.getByRole('button', { name: /IP #4/ }).click();
+  await page.getByRole('button', { name: 'IP austauschen' }).click();
+  await expect(dialog.getByText('4,90 USD')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('replace.png'), animations: 'disabled' });
+  const submit = dialog.getByRole('button', { name: 'IP austauschen' });
+  await expect(submit).toBeDisabled();
+  await dialog.getByText('Ich bestätige die kostenpflichtige Buchung.').click();
+  await expect(submit).toBeEnabled();
+  expect(writes).toEqual([]);
+  await submit.click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toEqual(['replace/u3/4/490']);
+  await page.getByRole('button', { name: 'Dunkles Design aktivieren' }).click();
+  await expect(page.getByRole('button', { name: 'Helles Design aktivieren' })).toBeVisible();
+  await page.evaluate(async () => {
+    await Promise.allSettled(
+      document
+        .getAnimations()
+        .filter((a) => a instanceof CSSTransition)
+        .map((a) => a.finished),
+    );
+  });
+  await checkAccessibility(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Filter zurücksetzen' }).click();
+  await expect(page.getByText('3 von 3 IPs')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('mobile.png'), fullPage: true });
+  await checkAccessibility(page);
+});
+
 for (const width of [1440, 1024, 390]) {
   test.describe('Kundenverwaltung ' + width + 'px', () => {
     test.use({
@@ -281,7 +379,11 @@ for (const width of [1440, 1024, 390]) {
         );
         await expect(
           nav.getByRole('group', { name: 'Server & System' }).getByRole('link'),
-        ).toHaveCount(4);
+        ).toHaveCount(5);
+        await expect(nav.getByRole('link', { name: 'Proxy-IPs' })).toHaveAttribute(
+          'href',
+          '/admin/proxy-ips',
+        );
         await expect(nav.getByRole('link', { name: 'Schnittstellen' })).toHaveAttribute(
           'href',
           '/admin/interfaces',

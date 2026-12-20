@@ -72,6 +72,7 @@ function order(id: number, isEnabled: boolean, overrides: Record<string, unknown
     status: 'confirmed',
     is_test: false,
     product_name: 'ISP Dedicated',
+    expire_date: '2027-01-03 14:30:00',
     plan_name: '30 Days',
     quantity: 1,
     auto_extend_settings: { is_enabled: isEnabled, payment_type: 'card', card_id: 42 },
@@ -97,6 +98,7 @@ test('a released IP stops renewing and a reused IP renews again', async () => {
     },
   );
   assert.deepEqual(await renewal.reconcile(), { enabled: 1, disabled: 1, failed: 0 });
+  assert.deepEqual(renewal.status('101'), { renewal: false, paidUntil: '2027-01-03' });
   assert.deepEqual(toggles, [
     { order_id: 101, is_enabled: false },
     { order_id: 102, is_enabled: true, payment_type: 'card', card_id: 42 },

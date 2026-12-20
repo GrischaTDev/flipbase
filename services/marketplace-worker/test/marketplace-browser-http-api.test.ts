@@ -313,6 +313,10 @@ test('nur Betreiber dürfen Cloud-Zuordnungen und Adressen lesen', async () => {
   const api = await setup();
   const path = '/marketplace-browser/admin/cloud-accounts';
   try {
+    const proxies = '/marketplace-browser/admin/proxy-ips';
+    assert.equal((await api.request(proxies, { action: 'list' }, 'invalid')).status, 401);
+    assert.equal((await api.request(proxies, { action: 'buy' }, 'token-member')).status, 403);
+    assert.equal((await api.request(proxies, { action: 'list' })).status, 503);
     assert.equal((await api.request(path, {}, 'invalid')).status, 401);
     for (const body of [{}, { accountId: accountA }]) {
       const forbidden = await api.request(path, body, 'token-member');

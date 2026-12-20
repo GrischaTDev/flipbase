@@ -145,6 +145,48 @@ select public.marketplace_cloud_move(:'worker_id',:worker_epoch,(:'move'::jsonb-
 reset role;
 select is((select count(distinct cloud_ip_id) from public.marketplace_cloud_setups where state='completed'),1::bigint,'Eine gemeinsame IP nach Abschluss');
 select is((select provider_profile_id from public.marketplace_cloud_setups where addon_change_id=:'extra_id'),:'move'::jsonb->>'profileId','Profil und Zusatzbuchung bleiben unverändert');
+select ok(not has_function_privilege('authenticated','public.marketplace_proxy_admin(uuid,text,jsonb)','execute'),'Kein direkter Zugriff auf die IP-Verwaltung');
+select throws_ok(format('select public.marketplace_proxy_admin(%L,''list'',''{}'')',:'other'),'42501','Nur Betreiber','Nichtbetreiber abgewiesen');
+savepoint proxy_admin;
+insert into public.platform_operators(user_id) values(:'other');
+select id as source from public.marketplace_cloud_ips where order_reference='61001' \gset
+select id as target from public.marketplace_cloud_ips where order_reference='61004' \gset
+set local role service_role;
+select ok(jsonb_array_length(public.marketplace_proxy_admin(:'other','list','{}')->'ips')>=2,'Betreiber sieht den Bestand');
+select public.marketplace_proxy_admin(:'other','disable',jsonb_build_object('owner',:'payer','source',:target,'requestId',gen_random_uuid()));
+select ok((select not enabled and slot_owner_id=:'payer' from public.marketplace_cloud_ips where id=:target),'Deaktivierung erhält die Kundenbindung');
+select public.marketplace_proxy_admin(:'other','enable',jsonb_build_object('owner',:'payer','source',:target,'requestId',gen_random_uuid()));
+insert into public.marketplace_cloud_ips(network_id,exit_ip_fingerprint,order_reference,country_code,expires_at,enabled,verified_at,slot_owner_id)
+  values('other-customer',repeat('e',64),'61998','DE',now()+interval '30 days',true,now(),:'other') returning id as foreign_ip \gset
+select throws_ok(format('select public.marketplace_proxy_admin(%L,''move'',%L)',:'other',
+  jsonb_build_object('owner',:'payer','source',:source,'target',:foreign_ip,'setup',:'move'::jsonb->>'setupId',
+    'requestId',gen_random_uuid())),'P0001','Kein freier Platz','Keine Zuordnung zwischen Kunden');
+select public.marketplace_proxy_admin(:'other','retire',jsonb_build_object('owner',:'other','source',:foreign_ip,'requestId',gen_random_uuid()));
+select throws_ok(format('select public.marketplace_proxy_admin(%L,''enable'',%L)',:'other',
+  jsonb_build_object('owner',:'other','source',:foreign_ip,'requestId',gen_random_uuid())),'P0001','IP nicht verfügbar','Keine Reaktivierung ausgemusterter IPs');
+select throws_ok(format('select public.marketplace_proxy_admin(%L,''retire'',%L)',:'other',
+  jsonb_build_object('owner',:'payer','source',:source,'requestId',gen_random_uuid())),'P0001','IP noch belegt','Keine Kündigung belegter IPs');
+select public.marketplace_proxy_admin(:'other','move',jsonb_build_object('owner',:'payer','source',:source,'target',:target,
+  'setup',:'move'::jsonb->>'setupId','requestId',gen_random_uuid()));
+select public.marketplace_cloud_move(:'worker_id',:worker_epoch,null,null,null) as manual \gset
+select is(:'manual'::jsonb->>'toNetwork','demand-61004','Betreiber wählt die freie IP');
+select public.marketplace_cloud_move(:'worker_id',:worker_epoch,(:'manual'::jsonb->>'setupId')::uuid,:'manual'::jsonb->>'profileId',:'manual'::jsonb->>'toNetwork');
+select ok(public.marketplace_cloud_move(:'worker_id',:worker_epoch,null,null,null) is null,'Manuelle Zuordnung bleibt bestehen');
+select gen_random_uuid() as booking \gset
+select public.marketplace_proxy_admin(:'other','replace',jsonb_build_object('owner',:'payer','source',:target,
+  'setups',jsonb_build_array(:'manual'::jsonb->>'setupId'),'requestId',:'booking','price',460));
+select throws_ok(format('select public.marketplace_proxy_admin(%L,''buy'',%L)',:'other',
+  jsonb_build_object('owner',:'payer','price',460,'requestId',gen_random_uuid())),'P0001','Bestellung nicht möglich','Keine Doppelbuchung bei offener Zahlung');
+select public.marketplace_proxy_admin(:'other','ordered',jsonb_build_object('requestId',:'booking','orderId','61999'));
+insert into public.marketplace_cloud_ips(network_id,exit_ip_fingerprint,order_reference,country_code,expires_at,enabled,verified_at)
+  values('replacement',repeat('d',64),'61999','DE',now()+interval '30 days',true,now());
+select is((select slot_owner_id from public.marketplace_cloud_ips where order_reference='61999'),:'payer'::uuid,'Ersatz sofort kundengebunden');
+select public.marketplace_cloud_move(:'worker_id',:worker_epoch,null,null,null) as replacement \gset
+select ok((select enabled from public.marketplace_cloud_ips where id=:target),'Alte IP bleibt bis zur Bestätigung aktiv');
+select public.marketplace_cloud_move(:'worker_id',:worker_epoch,(:'replacement'::jsonb->>'setupId')::uuid,:'replacement'::jsonb->>'profileId',:'replacement'::jsonb->>'toNetwork');
+select public.marketplace_proxy_progress();
+select ok((select not enabled and admin_retired_at is not null from public.marketplace_cloud_ips where id=:target),'Alte IP nach bestätigtem Umzug ausgemustert');
+rollback to proxy_admin;
 update public.account_subscription_changes set addon_status='canceled' where id=:'extra_id';
 select public.cloud_beta_release_expired();
 select is((select subscription_slot_type from public.marketplace_cloud_setups where public_id=(:'move'::jsonb->>'setupId')::uuid and state='completed'),'included','Erst nach Ende des Zusatzpakets übernimmt der freie Inklusivplatz');

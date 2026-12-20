@@ -4,6 +4,10 @@
 
 Vinted forderte beim betroffenen Konto zur erstmaligen Angabe einer Adresse auf. Flipbase meldete dafür bisher dieselbe Ursache wie bei einer mehrdeutigen Auswahl. Der Worker erkennt jetzt eine leere Adressliste gesondert und bricht vor der Bestellung ab. Im Chat und unter Verkäufe nennt die Warnung das betroffene Konto und den Weg zur Adresse. Der Hinweis bleibt im Aktionsverlauf lesbar. Keine zusätzliche Abfrage, keine Kontodaten geändert und keinen Versandschein angefordert.
 
+## 2026-12-20 - Juna - Proxy-IPs unter Server & System verwalten
+
+Betreiber sehen in beiden Designs die Kundenbindung, Belegung und Vertragsdaten der IPRoyal-IPs. Die Kundenverwaltung öffnet den gefilterten Bestand. Kostenpflichtige Buchungen und Ersatzbestellungen erfordern einen aktuellen Preis und eine Bestätigung. Beim Wechsel bleiben die bisherige IP und die Profilbindung bis zur Bestätigung durch den Worker erhalten. Gesperrte Konten können nicht verschoben werden. Die Prüfung verwendet simulierte Anbieterantworten und eine isolierte lokale Datenbank.
+
 ## 2026-12-20 - Juna - Stammdaten in die Einstellungen verschieben
 
 Im neuen Design stehen die Stammdaten unter „Einstellungen → Daten & Rechtliches“. Der eigene Eintrag in der Bereichsleiste entfällt. Auch beim direkten Aufruf einer Stammdatenseite bleibt das Einstellungsmenü aktiv. Die Menüsuche und die mobile Auswahl verwenden dieselben Ziele. Die klassische Navigation und die Zugriffsrechte bleiben unverändert.

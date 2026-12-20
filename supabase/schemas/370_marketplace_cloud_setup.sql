@@ -12,6 +12,7 @@ create table public.marketplace_cloud_ips (
   enabled boolean not null default false,
   verified_at timestamptz,
   retired_after_ban_at timestamptz,
+  admin_retired_at timestamptz,
   slot_owner_id uuid,
   created_at timestamptz not null default now()
 );
@@ -41,6 +42,7 @@ create table public.marketplace_cloud_setups (
   cloud_ip_id bigint not null references public.marketplace_cloud_ips(id),
   cloud_ip_slot smallint check (cloud_ip_slot between 1 and 10),
   move_target_id bigint check (move_target_id <> cloud_ip_id),
+  admin_pinned boolean not null default false,
   state text not null default 'reserved' check (state in ('reserved','login','verified','finalizing','completed','cleanup_pending','cancelled')),
   expected_external_account_id text,
   expected_grant_generation bigint,
@@ -112,6 +114,10 @@ grant execute on function public.marketplace_cloud_ip_capacity(uuid) to service_
 create function public.marketplace_cloud_ip_load(p_ip_id bigint,p_owner uuid)
 returns integer language plpgsql stable security invoker set search_path='' as $$
 begin
+  if exists(select from public.marketplace_proxy_changes where source_id=p_ip_id and action='replace'
+    and state in ('submitting','ordered','moving')) then return public.marketplace_cloud_ip_capacity(p_owner); end if;
+  if exists(select from public.marketplace_proxy_changes r join public.marketplace_cloud_ips i on i.order_reference=r.order_id
+    where i.id=p_ip_id and r.action='replace' and r.state='ordered') then return public.marketplace_cloud_ip_capacity(p_owner); end if;
   return (select case when bool_or(s.requested_by<>p_owner or s.move_target_id is not null
       or (s.cloud_ip_slot is null and s.cloud_subscription_id is not null)
       or s.state='cleanup_pending') then public.marketplace_cloud_ip_capacity(p_owner) else count(*)::integer end
@@ -138,6 +144,9 @@ begin
     and worker_epoch=p_worker_epoch and expires_at>clock_timestamp() for update;
   if not found then raise exception 'Workerfreigabe abgelaufen' using errcode='42501'; end if;
 
+  if p_setup_id is null and exists(select from public.marketplace_proxy_changes where state in ('ordered','moving')) then
+    perform public.marketplace_proxy_progress();
+  end if;
   select * into moving from public.marketplace_cloud_setups
     where move_target_id is not null and (p_setup_id is null or public_id=p_setup_id)
     order by updated_at,id limit 1 for update;
@@ -154,11 +163,14 @@ begin
       join public.marketplace_connections c on c.id=s.connection_id and c.workspace_id=s.workspace_id
       join inventory origin on origin.id=s.cloud_ip_id and origin.slot_owner_id=s.requested_by
       join inventory target on target.slot_owner_id=origin.slot_owner_id and target.id<>origin.id
-      where s.state='completed' and s.provider_profile_id is not null
+      where s.state='completed' and s.provider_profile_id is not null and not s.admin_pinned
+        and not exists(select from public.marketplace_proxy_changes r where r.source_id=origin.id
+          and r.state in ('submitting','ordered','moving'))
         and exists(select from public.marketplace_browser_profiles b where b.workspace_id=s.workspace_id
           and b.connection_id=s.connection_id and b.provider_profile_id=s.provider_profile_id)
         and (s.cloud_ip_slot is not null or s.cloud_subscription_id is null)
         and c.execution_mode='cloud' and not c.account_banned
+        and c.status not in ('paused','blocked') and (c.account_ban_until is null or c.account_ban_until<=now())
         and target.enabled and target.is_dedicated_isp and target.country_code='DE'
         and target.retired_after_ban_at is null and target.verified_at is not null
         and target.expires_at>clock_timestamp() and target.occupied<public.marketplace_cloud_ip_capacity(target.slot_owner_id)
@@ -182,19 +194,24 @@ begin
   select network_id into strict source_network from public.marketplace_cloud_ips
     where id=moving.cloud_ip_id and slot_owner_id=moving.requested_by;
   can_finish:=moving.state='completed' and destination.slot_owner_id is not distinct from moving.requested_by and destination.enabled
-    and public.marketplace_cloud_ip_capacity(moving.requested_by)>1
+    and (public.marketplace_cloud_ip_capacity(moving.requested_by)>1 or exists(
+      select from public.marketplace_proxy_changes r where r.state='moving' and r.source_id=moving.cloud_ip_id
+        and r.target_id=destination.id and moving.public_id=any(r.setups) and r.capacity=1))
     and (select count(*) from public.marketplace_cloud_setups s
       where s.cloud_ip_id=destination.id and s.state<>'cancelled')<public.marketplace_cloud_ip_capacity(moving.requested_by)
     and destination.retired_after_ban_at is null and destination.expires_at>clock_timestamp()
     and destination.verified_at is not null and destination.is_dedicated_isp and destination.country_code='DE'
     and exists(select from public.marketplace_connections c where c.id=moving.connection_id
-      and c.workspace_id=moving.workspace_id and not c.account_banned and c.execution_mode='cloud');
+      and c.workspace_id=moving.workspace_id and not c.account_banned and c.execution_mode='cloud'
+      and c.status not in ('paused','blocked') and (c.account_ban_until is null or c.account_ban_until<=now()));
   if p_setup_id is not null then
     if moving.provider_profile_id is distinct from p_profile_id or
       p_network_id is distinct from (case when can_finish then destination.network_id else source_network end)
     then raise exception 'Profilwechsel muss erneut geprüft werden' using errcode='55000'; end if;
     if can_finish then
-      update public.marketplace_cloud_setups set cloud_ip_id=destination.id,move_target_id=null,updated_at=clock_timestamp()
+      update public.marketplace_cloud_setups set cloud_ip_id=destination.id,move_target_id=null,updated_at=clock_timestamp(),
+        admin_pinned=exists(select from public.marketplace_proxy_changes r where r.state='moving'
+          and r.source_id=moving.cloud_ip_id and r.target_id=destination.id and moving.public_id=any(r.setups))
         where id=moving.id;
     else
       update public.marketplace_cloud_setups set move_target_id=null,updated_at=clock_timestamp() where id=moving.id;

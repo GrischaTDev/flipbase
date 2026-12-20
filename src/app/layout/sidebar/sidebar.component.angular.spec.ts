@@ -190,6 +190,7 @@ describe('SidebarComponent', () => {
       'Schnittstellen',
       'Vinted-Abrufe',
       'Server-Speicher',
+      'Proxy-IPs',
       'Kundenverwaltung',
       'Partner & Rabatte',
       'Community & Support',
@@ -215,6 +216,7 @@ describe('SidebarComponent', () => {
         '/admin/interfaces',
         '/admin/vinted-requests',
         '/admin/server-storage',
+        '/admin/proxy-ips',
       ],
       [
         'Kunden & Vertrieb',

@@ -116,6 +116,8 @@ begin
   end if;
   if public.marketplace_cloud_actor_limit_reached(p_workspace_id,p_user_id) then return jsonb_build_object('status','limit_reached'); end if;
   if exists(select 1 from public.marketplace_cloud_ip_purchases where state in ('submitting','ordered')) then return jsonb_build_object('status','purchase_pending'); end if;
+  if exists(select from public.marketplace_proxy_changes where owner_id=p_user_id and state in ('submitting','ordered')) then
+    return jsonb_build_object('status','purchase_pending'); end if;
   if exists(select 1 from public.marketplace_cloud_ips ip where (ip.slot_owner_id is null or ip.slot_owner_id=p_user_id)
     and ip.enabled and ip.retired_after_ban_at is null and ip.country_code='DE' and ip.is_dedicated_isp and ip.verified_at is not null and ip.expires_at>clock_timestamp()
     and public.marketplace_cloud_ip_load(ip.id,p_user_id)<public.marketplace_cloud_ip_capacity(p_user_id)) then return jsonb_build_object('status','available'); end if;

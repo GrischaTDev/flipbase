@@ -26,6 +26,10 @@ const orderPattern = /^[1-9][0-9]{0,15}$/;
  * bezahlten Zeit aus. Maßgeblich ist der Stand beim Anbieter, nicht eine eigene Kopie.
  */
 export class IpRoyalCloudIpRenewal {
+  private readonly observed = new Map<string, { renewal: boolean; paidUntil: string | null }>();
+  status(order: string) {
+    return this.observed.get(order) ?? null;
+  }
   private pending?: Promise<CloudIpRenewalResult>;
   private readonly options: RenewalOptions;
   constructor(options: RenewalOptions) {
@@ -101,6 +105,7 @@ export class IpRoyalCloudIpRenewal {
       )
         throw unavailable();
       const reference = row['order_reference'];
+      this.observed.delete(reference);
       // Von Hand eingetragene Bestellungen ohne Anbieterkennung bleiben unberührt.
       if (!orderPattern.test(reference) || !Number.isSafeInteger(Number(reference))) continue;
       const used =
@@ -156,11 +161,20 @@ export class IpRoyalCloudIpRenewal {
             fail(response.status);
             return undefined;
           }
+          const expiry = order['expire_date'];
+          this.observed.set(reference, {
+            renewal: settings['is_enabled'],
+            paidUntil:
+              typeof expiry === 'string' && /^\d{4}-\d{2}-\d{2} /.test(expiry)
+                ? expiry.slice(0, 10)
+                : null,
+          });
           return settings['is_enabled'];
         };
         const current = await read();
         if (current === undefined || current === used) continue;
         action = used ? 'enable' : 'disable';
+        this.observed.delete(reference);
         const changed = await this.provider('orders/toggle-auto-extend', {
           order_id: Number(reference),
           is_enabled: used,
