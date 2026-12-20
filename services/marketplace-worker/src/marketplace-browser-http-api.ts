@@ -821,6 +821,7 @@ export class MarketplaceBrowserHttpApi {
         scope = await this.cloudSetups.authorize(scope, setupId);
         const setup = await this.cloudSetups.read(scope, setupId);
         if (!setup.sessionId) throw new RequestError(410);
+        if (action === 'input' && setup.state !== 'login') throw new RequestError(403);
         const cloudSetups = this.cloudSetups;
         accounts = {
           confirm: (accountScope, _sessionId, identity) =>
@@ -2091,20 +2092,7 @@ export class MarketplaceBrowserHttpApi {
             scope,
             sessionId,
             async (browser, trace) => {
-              if (scope.cloudSetup) {
-                if (!browser.identify) return false;
-                try {
-                  if (await browser.identify()) return false;
-                } catch (failure) {
-                  if (!(
-                    failure instanceof VintedLoginPendingError ||
-                    failure instanceof VintedLoginRejectedError ||
-                    failure instanceof VintedVerificationRequiredError ||
-                    failure instanceof VintedInteractionRequiredError
-                  ))
-                    throw failure;
-                }
-              }
+              if (scope.cloudSetup && (await browser.canEnterSetupInput?.()) !== true) return false;
               this.assertSetupPresence(scope, sessionId);
               if (input.kind === 'click' && browser.click) await browser.click(input.x, input.y);
               else if (input.kind === 'drag' && browser.drag) await browser.drag(input.points);

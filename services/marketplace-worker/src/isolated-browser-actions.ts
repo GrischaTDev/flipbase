@@ -277,6 +277,7 @@ export async function executeBrowserAction(
   const counts: Record<string, number[]> = {
     initialize: [0],
     loginObservation: [0],
+    canEnterSetupInput: [0],
     openWalletPayout: [0],
     openUsernameChange: [1],
     capture: [0],
@@ -544,6 +545,8 @@ export async function executeBrowserAction(
       return null;
     case 'loginObservation':
       return parseLoginObservation(await required(browser.loginObservation)());
+    case 'canEnterSetupInput':
+      return (await required(browser.canEnterSetupInput)()) === true;
     case 'openUsernameChange':
       await required(browser.openUsernameChange)(identifier(argumentsList[0]));
       return null;
@@ -1210,6 +1213,7 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
   return {
     version: () => 'isolated-session-v1',
     loginObservation: async () => parseLoginObservation(await run('loginObservation', [])),
+    canEnterSetupInput: async () => (await run('canEnterSetupInput', [])) === true,
     submitListing: async (
       account,
       action,
@@ -1450,6 +1454,7 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
 /** Auch ein vollständig übernommener Auswerter darf keine Schreibziele bestimmen. */
 export function validateBrowserResult(name: BrowserActionName, input: unknown): unknown {
   if (name === 'loginObservation') return parseLoginObservation(input);
+  if (name === 'canEnterSetupInput') return input === true;
   if (name === 'readListingPresence') {
     if (!['present', 'absent', 'unknown'].includes(String(input)))
       throw new Error('Ungültige Inseratprüfung');

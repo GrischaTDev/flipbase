@@ -202,6 +202,20 @@ geändertem Formular, Weiterleitung oder Sicherheitsprüfung die Bedienung an de
 Nutzer zurück. Passwörter werden nicht gespeichert oder zurückgegeben. Ein
 gesendeter Login wird bei unklarem Ergebnis nicht automatisch wiederholt.
 
+#### Manuelle Eingaben bei der Cloud-Einrichtung
+
+Die Berechtigung und die aktive Einrichtung werden für jede Eingabe geprüft.
+Eine bestätigte Gastantwort (HTTP 401) kann auf derselben Start- oder Anmeldeseite
+für weitere Eingaben gelten. Diese Freigabe bleibt im Browserprozess. Sie verfällt
+bei Klick, Ziehen, Enter, Kontoprüfung, Navigation, weiteren Tabs oder Netzverkehr
+des Browserkontexts. Bei vorhandenen Anmeldecookies wird erneut geprüft.
+Bildabrufe allein erfordern keine Kontoabfrage.
+
+Eine sichtbare Sitzungssperre, mehrere offene Seiten, eine unklare Kontoantwort
+oder eine abgeschlossene Identitätsprüfung sperren die Eingabe. SMS- und
+interaktive Prüfschritte bleiben bedienbar. Beim Verbinden und beim Abschluss
+wird die Identität unabhängig von der Gastfreigabe geprüft.
+
 #### Anmeldediagnose im Worker
 
 Der Antwortheader `X-Flipbase-Login-Trace` von `login` und `frame` enthält eine

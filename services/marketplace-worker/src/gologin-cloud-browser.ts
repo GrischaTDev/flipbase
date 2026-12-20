@@ -115,6 +115,7 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
   ): Promise<import('./vinted-browser-shipping-label.ts').VintedShippingLabelResult>;
   initialize?(): Promise<void>;
   loginObservation?(): Promise<import('./vinted-login-observation.ts').LoginObservation>;
+  canEnterSetupInput?(): Promise<boolean>;
   /** Öffnet in der sichtbaren Kontositzung Vinteds eigene Auszahlseite; sendet nichts ab. */
   openWalletPayout?(): Promise<void>;
   /** Öffnet Vinteds Namensdialog für das identifizierte Konto. Das Mitglied bedient ihn selbst. */

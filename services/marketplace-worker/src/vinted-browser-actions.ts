@@ -19,6 +19,7 @@ import { waitForOpenVintedSessionRenewals } from './vinted-session-renewal.ts';
 import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
 import { submitVintedLogin } from './vinted-browser-login.ts';
 import { observeLoginPage } from './vinted-login-observation.ts';
+import { createSetupInputGuard } from './vinted-setup-input.ts';
 import { withBrowserStepLimit } from './browser-step-limit.ts';
 import { submitVintedRegistration } from './vinted-browser-registration.ts';
 import { submitVintedVerificationCode } from './vinted-browser-verification.ts';
@@ -105,6 +106,7 @@ export function vintedBrowserActions(
   desktop?: BrowserDesktop,
 ): BrowserInfo {
   const currentPage = () => currentVintedPage(connection);
+  const setupInput = createSetupInputGuard(connection);
   // Jede Aktion beginnt erst, wenn Vinteds eigene Erneuerung der Anmeldung beendet ist.
   const afterSessionRenewal =
     <Arguments extends unknown[], Result>(
@@ -276,6 +278,7 @@ export function vintedBrowserActions(
       sendVintedMessage(currentPage(), accountId, command, authorize),
     ),
     version: () => connection.version(),
+    canEnterSetupInput: setupInput.allow,
     loginObservation: () =>
       withBrowserStepLimit(observeLoginPage(currentPage(), connection.version()), 800),
     initialize: async () => {
@@ -314,6 +317,8 @@ export function vintedBrowserActions(
         timeout: 5_000,
       }),
     click: async (xRatio, yRatio) => {
+      // Ein Klick kann die Anmeldung abschließen, auch wenn das alte Formular sichtbar bleibt.
+      setupInput.revoke();
       if (desktop) return desktop.click(xRatio, yRatio);
       const page = currentPage();
       const size =
@@ -322,10 +327,19 @@ export function vintedBrowserActions(
       if (size.width <= 0 || size.height <= 0) throw new Error('Browserfenster fehlt');
       await page.mouse.click(Math.floor(xRatio * size.width), Math.floor(yRatio * size.height));
     },
-    drag: (points) => desktop?.drag(points) ?? replayBrowserDrag(currentPage(), points),
+    drag: (points) => {
+      setupInput.revoke();
+      return desktop?.drag(points) ?? replayBrowserDrag(currentPage(), points);
+    },
     type: (value) => desktop?.type(value) ?? currentPage().keyboard.insertText(value),
-    press: (key) => desktop?.press(key) ?? currentPage().keyboard.press(key),
-    identify: () => readVintedAccountIdentity(currentPage()),
+    press: (key) => {
+      if (key === 'Enter') setupInput.revoke();
+      return desktop?.press(key) ?? currentPage().keyboard.press(key);
+    },
+    identify: () => {
+      setupInput.revoke();
+      return readVintedAccountIdentity(currentPage());
+    },
     importAccount: async (
       authorize,
       onStage,
