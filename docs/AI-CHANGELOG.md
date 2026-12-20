@@ -8,6 +8,12 @@ Beim Vinted-Abgleich konnte selbst eine leere Antwort alle Meldungen eines Zeitr
 
 Mit abgefangenen Backend-Antworten und einem Test-Push an Chromium geprüft. Vor der Korrektur erschien der Schneeanzug in der Systemmeldung, der Glockenzähler blieb leer. Danach erschien die Meldung im offenen Tab ohne Neuladen und der Zähler stieg auf eins. Die lokale Datenbankprüfung umfasst leere Antworten, teilweise und verspätet gelieferte Einzelmeldungen sowie einen späteren Anstieg beim selben Artikel.
 
+## 2026-12-20 - Juna - Wechsel von der Registrierung zur Anmeldung ermöglichen
+
+Nach dem Cookie-Dialog wechselte die manuelle Cloud-Einrichtung auf `/member/register/select_type`. Dort zeigte Vinted „Einloggen“ als Schaltfläche an. Bei HTTP 403 auf die private Kontoabfrage verwarf Flipbase den Klick. Der Worker erkennt nun auf den beiden Auswahlseiten die jeweils passenden sichtbaren Schaltflächen für den Wechsel und die E-Mail-Option. Die Prüfung der Berechtigung und die separate Bestätigung der Identität bleiben bestehen.
+
+Den abgewiesenen Klick in Chromium nachgestellt und mit lokalen Testantworten über die Eingabeschnittstelle bis zum E-Mail-Formular geprüft. Die Registrierungsauswahl wurde in der laufenden Sitzung nur lesend geprüft. Der folgende Anmeldeschritt wurde simuliert.
+
 ## 2026-12-20 - Juna - Ersten Klick bei der manuellen Cloud-Anmeldung reparieren
 
 Auf der öffentlichen Vinted-Startseite war der Anmeldelink sichtbar, während die private Kontoabfrage HTTP 403 lieferte. Dadurch verwarf der Worker bereits den Klick auf den nachträglich eingeblendeten Cookie-Banner. Für die manuelle Einrichtung unterscheidet der Worker diese Antwort jetzt von einer Störung. Eine Bedienung erfordert in diesem Fall eine bekannte öffentliche Seite mit sichtbaren Anmeldeelementen. Ein Cookie-Banner allein reicht nicht aus. Die Kontoauskunft bleibt verweigert und bestätigt keine Identität.
