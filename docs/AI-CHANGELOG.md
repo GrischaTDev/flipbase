@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-20 - Juna - Ersten Klick bei der manuellen Cloud-Anmeldung reparieren
+
+Auf der öffentlichen Vinted-Startseite war der Anmeldelink sichtbar, während die private Kontoabfrage HTTP 403 lieferte. Dadurch verwarf der Worker bereits den Klick auf den nachträglich eingeblendeten Cookie-Banner. Für die manuelle Einrichtung unterscheidet der Worker diese Antwort jetzt von einer Störung. Eine Bedienung erfordert in diesem Fall eine bekannte öffentliche Seite mit sichtbaren Anmeldeelementen. Ein Cookie-Banner allein reicht nicht aus. Die Kontoauskunft bleibt verweigert und bestätigt keine Identität.
+
+Mit abgefangenen Antworten und Chromium den Fehler vor der Korrektur reproduziert. Danach ließen sich Banner und Anmeldung über die Eingabeschnittstelle bedienen. Bei bestätigter Anmeldung, sichtbarer Sperre und Serverfehlern wurden die Testeingaben abgewiesen. Die Produktionssitzung wurde nur lesend geprüft. Keine echte Anmeldung oder Eingabe ausgelöst.
+
 ## 2026-12-20 - Juna - Neue Vinted-Inserate im Kleiderschrank verfolgen
 
 Sofortaufträge führten erst zu den Entwürfen. Während Vinteds Prüfung landete die Karte am Ende des Kleiderschranks. Danach ersetzte der Veröffentlichungsstatus den Artikelzustand und beide Zähler blieben leer.

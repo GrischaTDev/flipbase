@@ -63,6 +63,14 @@ export function parseVintedAccountIdentity(value: unknown): VintedAccountIdentit
 export async function readVintedAccountIdentity(
   page: Pick<Page, 'url' | 'evaluate'>,
 ): Promise<VintedAccountIdentity | null> {
+  const result = await readVintedIdentityStatus(page);
+  return result === 'forbidden' ? null : result;
+}
+
+/** Nur die manuelle Einrichtung unterscheidet eine verweigerte Kontoauskunft von einem Lesefehler. */
+export async function readVintedIdentityStatus(
+  page: Pick<Page, 'url' | 'evaluate'>,
+): Promise<VintedAccountIdentity | 'forbidden' | null> {
   try {
     const address = new URL(page.url());
     if (address.origin !== 'https://www.vinted.de') return null;
@@ -92,6 +100,7 @@ export async function readVintedAccountIdentity(
         signal: AbortSignal.timeout(8_000),
       });
       if (new URL(result.url).origin !== 'https://www.vinted.de') return null;
+      if (result.status === 403 && !result.redirected) return 'forbidden';
       if (result.status === 401) {
         // Ein alter Login-Tab kann trotz gültiger Anmeldung in einem anderen Tab
         // sein Formular behalten. Nur eine abgelehnte Kontoprüfung wertet es aus.
@@ -119,6 +128,7 @@ export async function readVintedAccountIdentity(
   } catch {
     return null;
   }
+  if (response === 'forbidden') return response;
   if (isRecord(response) && response['loginRejected'] === true)
     throw new VintedLoginRejectedError();
   if (isRecord(response) && response['loginPending'] === true) throw new VintedLoginPendingError();
