@@ -52,6 +52,7 @@ import {
 } from './vinted-shipping-label-contracts.ts';
 import {
   isVintedConversationSaleTransaction,
+  isVintedSellerOrder,
   vintedConversationSaleRead,
 } from './vinted-conversation-sale-read.ts';
 import {
@@ -1092,6 +1093,12 @@ export function parseVintedAccountImport(
         ...sale,
         body: {
           ...sale.body,
+          imageUrl:
+            sale.body.imageUrl ??
+            (sale.body.itemIds.length === 1 &&
+            sale.body.itemIds[0] === conversationEntry?.body['itemId']
+              ? (conversationEntry?.body['itemImageUrl'] ?? null)
+              : null),
           ...(shippingCarrier ? { shippingCarrierName: shippingCarrier.name } : {}),
           brand: publication?.body['brand'] ?? null,
           size: publication?.body['size'] ?? null,
@@ -2015,8 +2022,8 @@ export async function readVintedAccountImport(
       const salePreview = isSalePreview(conversation?.['description']);
       const needsSaleRecheck =
         previous?.saleTrackingVersion === 2 &&
-        previous.saleSellerId === identity.id &&
-        !!previous.saleTransactionId &&
+        ((previous.saleSellerId === identity.id && !!previous.saleTransactionId) ||
+          (previous.messagingId && !previous.saleTransactionId)) &&
         (salePreview || isSalePreview(previous.text));
       const freshlyChecked =
         sameSource &&
@@ -2154,12 +2161,19 @@ export async function readVintedAccountImport(
         ? { transactionId: previous.saleTransactionId, sellerId: previous.saleSellerId }
         : undefined;
     const saleRead = vintedConversationSaleRead(relation, identity.id, observedAt, previousSale);
-    const transactionId = saleRead.transactionId;
+    const escrowOrderId = messagingIds.has(id) ? identifier(relation?.['escrowOrderId']) : null;
+    const orderSale =
+      !!escrowOrderId &&
+      (previousSale
+        ? previousSale.transactionId === escrowOrderId && previousSale.sellerId === identity.id
+        : batch.events.some((event) => event.notificationKind === 'sale_sold'));
+    const transactionId = orderSale ? escrowOrderId : saleRead.transactionId;
     let transaction: unknown = null;
     if (
       transactionId &&
       canReadDetail() &&
       (!requestedConversation ||
+        orderSale ||
         previousSale?.sellerId === identity.id ||
         readVintedSale(relation, null, identity.id, observedAt) !== null)
     ) {
@@ -2167,16 +2181,26 @@ export async function readVintedAccountImport(
       if (canReadDetail())
         try {
           const response = await vintedJson(page, `/api/v2/transactions/${transactionId}`, reads);
-          if (
-            !isVintedConversationSaleTransaction(
-              record(response)?.['transaction'],
-              transactionId,
-              identity.id,
-            )
-          ) {
+          const current = record(record(response)?.['transaction']);
+          const buyerId = identifier(current?.['buyer_id']);
+          const valid = orderSale
+            ? isVintedSellerOrder(current, transactionId, identity.id, id) &&
+              current?.['user_msg_thread_id'] === messagingIds.get(id) &&
+              buyerId !== null &&
+              buyerId === identifier(record(relation?.['opposite_user'])?.['id'])
+            : isVintedConversationSaleTransaction(current, transactionId, identity.id);
+          if (!valid) {
             if (reads.sourceFailures.length < 8)
               reads.sourceFailures.push({ area: 'sales', issue: 'transaction_shape' });
             throw new VintedImportRequestError('invalid_response');
+          }
+          if (orderSale && relation && current) {
+            relation['transaction'] = {
+              id: transactionId,
+              seller_id: current['seller_id'],
+              shipment_id: record(current['shipment'])?.['id'],
+              available_actions: current['available_actions'],
+            };
           }
           transaction = response;
         } catch (error) {

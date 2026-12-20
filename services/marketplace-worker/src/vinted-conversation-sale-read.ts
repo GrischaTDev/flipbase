@@ -1,6 +1,23 @@
 import { negotiationId } from './vinted-negotiation-contracts.ts';
 import { readVintedSale } from './vinted-sales.ts';
 
+/** Vinted nennt im Bestellchat nur die Zahlungsreferenz. Die Bestellung bestätigt die Gesprächsnummer. */
+export function isVintedSellerOrder(
+  transaction: Record<string, unknown> | null,
+  transactionId: string,
+  accountId: string,
+  conversationId: string,
+): boolean {
+  const order = record(transaction?.['order']);
+  return (
+    isVintedConversationSaleTransaction(transaction, transactionId, accountId) &&
+    negotiationId(transaction?.['seller_id']) === accountId &&
+    transaction?.['user_side'] === 'seller' &&
+    negotiationId(order?.['transaction_id']) === transactionId &&
+    negotiationId(order?.['user_msg_thread_id']) === conversationId
+  );
+}
+
 export interface VintedPreviousConversationSale {
   transactionId: string;
   sellerId: string;

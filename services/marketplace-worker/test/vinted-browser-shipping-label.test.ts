@@ -14,7 +14,7 @@ test('lesende Wiederherstellung bestellt auch bei verfügbarem Bestellknopf kein
   const { adapter, calls } = vinted();
   const result = await executeVintedShippingLabel(
     adapter,
-    '46984021',
+    '1',
     '500969788562',
     '24052549356',
     true,
@@ -27,7 +27,7 @@ test('lesende Wiederherstellung bestellt auch bei verfügbarem Bestellknopf kein
   );
 });
 
-// Gemessene Antwortformen der Carhartt-Jacke vom 08.11.2026, persönliche Angaben ersetzt.
+// Transaktion eines Bestellchats vom 20.12.2026, persönliche Angaben ersetzt.
 function vinted(
   overrides: {
     actions?: readonly string[];
@@ -43,17 +43,16 @@ function vinted(
   const adapter: VintedShippingLabelAdapter = {
     async read(path) {
       calls.push({ path, method: 'GET' });
-      if (path === '/api/v2/conversations/500969788562')
+      if (path === '/api/v2/transactions/24052549356')
         return {
-          conversation: {
-            id: 500969788562,
-            transaction: {
-              id: 24052549356,
-              current_user_side: 'seller',
-              available_actions: overrides.actions ?? ['order_shipping_label', 'use_payments'],
-              shipment_id: 51458635363,
-              ...overrides.relation,
-            },
+          transaction: {
+            id: 24052549356,
+            user_side: 'seller',
+            seller_id: 1,
+            order: { transaction_id: 24052549356, user_msg_thread_id: 500969788562 },
+            available_actions: overrides.actions ?? ['order_shipping_label', 'use_payments'],
+            shipment: { id: 51458635363 },
+            ...overrides.relation,
           },
         };
       if (path === '/api/v2/shipments/51458635363/label_options')
@@ -89,12 +88,7 @@ function vinted(
 
 test('fordert den druckfertigen Versandschein an und liefert den Vinted-Dateilink', async () => {
   const { adapter, calls, authorized } = vinted();
-  const result = await executeVintedShippingLabel(
-    adapter,
-    '46984021',
-    '500969788562',
-    '24052549356',
-  );
+  const result = await executeVintedShippingLabel(adapter, '1', '500969788562', '24052549356');
   assert.deepEqual(result, {
     outcome: 'ready',
     transactionId: '24052549356',
@@ -129,12 +123,7 @@ test('wählt für den vorgegebenen DPD-Dienst den Druckschein vor dem digitalen 
     },
     labelUrls: [null, labelUrl],
   });
-  const result = await executeVintedShippingLabel(
-    adapter,
-    '46984021',
-    '500969788562',
-    '24052549356',
-  );
+  const result = await executeVintedShippingLabel(adapter, '1', '500969788562', '24052549356');
   assert.equal(result.outcome, 'ready');
   assert.equal(result.carrierName, 'DPD Classic');
   assert.equal(result.labelType, 'printable');
@@ -159,12 +148,7 @@ test('nimmt den digitalen Schein nur, wenn Vinted keinen druckfertigen anbietet'
       drop_offs: [{ options: [{ label_types: ['digital'] }] }],
     },
   });
-  const result = await executeVintedShippingLabel(
-    adapter,
-    '46984021',
-    '500969788562',
-    '24052549356',
-  );
+  const result = await executeVintedShippingLabel(adapter, '1', '500969788562', '24052549356');
   assert.equal(result.labelType, 'digital');
   assert.equal(
     (calls.find((call) => call.method === 'PUT')?.body as Record<string, unknown>)['label_type'],
@@ -197,12 +181,7 @@ test('fordert bei DHL den QR-Schein an, obwohl Vinted mehrere Abgabeorte nennt',
       ],
     },
   });
-  const result = await executeVintedShippingLabel(
-    adapter,
-    '46984021',
-    '500969788562',
-    '24052549356',
-  );
+  const result = await executeVintedShippingLabel(adapter, '1', '500969788562', '24052549356');
   assert.equal(result.outcome, 'ready');
   assert.equal(result.labelType, 'digital');
   assert.equal(result.carrierName, 'DHL DE');
@@ -232,12 +211,7 @@ test('holt einen bereits angeforderten Schein ohne erneute Anforderung', async (
   const { adapter, calls, authorized } = vinted({
     actions: ['send_shipping_label', 'track_shipment'],
   });
-  const result = await executeVintedShippingLabel(
-    adapter,
-    '46984021',
-    '500969788562',
-    '24052549356',
-  );
+  const result = await executeVintedShippingLabel(adapter, '1', '500969788562', '24052549356');
   assert.equal(result.outcome, 'ready');
   assert.equal(result.requested, false);
   assert.equal(result.carrierName, 'DPD Shop2Shop');
@@ -310,6 +284,13 @@ test('fordert nichts an, wenn Auswahl, Adresse oder Telefonnummer unklar sind', 
     ],
     [{ actions: ['use_payments'] }, 'not_available'],
     [{ relation: { current_user_side: 'buyer' } }, 'not_seller'],
+    [{ relation: { user_side: 'buyer' } }, 'not_seller'],
+    [{ relation: { seller_id: 2 } }, 'not_seller'],
+    [{ relation: { order: { transaction_id: 24052549356, user_msg_thread_id: 5 } } }, 'not_seller'],
+    [
+      { relation: { order: { transaction_id: 5, user_msg_thread_id: 500969788562 } } },
+      'not_seller',
+    ],
     [{ relation: { id: 1 } }, 'not_seller'],
   ] as const) {
     const { adapter, calls } = vinted(overrides);

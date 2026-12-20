@@ -9,7 +9,10 @@ import type {
   MessageNotificationSettings,
   VintedNotificationCategory,
 } from '../models/marketplace-message-notifications';
-import type { VintedNotificationScope } from '../models/marketplace-favorite-notifications';
+import {
+  favoriteListingImageUrl,
+  type VintedNotificationScope,
+} from '../models/marketplace-favorite-notifications';
 import { MarketplaceResponseError } from '../models/marketplace-response';
 export class MessageNotificationApiError extends Error {
   constructor(readonly code: 'forbidden' | 'unavailable' | 'conflict' | 'request_failed') {
@@ -98,7 +101,7 @@ export class MarketplaceMessageNotificationApiService {
     );
   }
   async read(workspaceId: string): Promise<MessageNotificationFeed> {
-    return parseMessageNotificationFeed(
+    const feed = parseMessageNotificationFeed(
       response(
         await this.client.rpc('marketplace_read_message_notifications', {
           p_workspace_id: workspaceId,
@@ -106,6 +109,33 @@ export class MarketplaceMessageNotificationApiService {
       ),
       workspaceId,
     );
+    const sales = feed.items.filter((item) => item.notificationKind === 'sale_sold');
+    if (!sales.length) return feed;
+    try {
+      const { data, error } = await this.client
+        .from('marketplace_account_entries')
+        .select('id,connection_id,image_url:body->>itemImageUrl')
+        .eq('workspace_id', workspaceId)
+        .eq('kind', 'conversation')
+        .in(
+          'id',
+          sales.map((item) => item.conversationId),
+        );
+      if (error || !data?.length) return feed;
+      const chats = new Map(data.map((row) => [row.id, row]));
+      return {
+        ...feed,
+        items: feed.items.map((item) => {
+          if (item.notificationKind !== 'sale_sold') return item;
+          const chat = chats.get(item.conversationId);
+          const itemImageUrl =
+            chat?.connection_id === item.connectionId && favoriteListingImageUrl(chat.image_url);
+          return itemImageUrl ? { ...item, itemImageUrl } : item;
+        }),
+      };
+    } catch {
+      return feed;
+    }
   }
   async mark(workspaceId: string, notificationId: string | null, clear: boolean): Promise<void> {
     const result = response(

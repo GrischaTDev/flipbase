@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-20 - Juna - Vinted-Verkäufe aus Bestellchats wieder zuordnen
+
+Vinted liefert in Bestellchats eine Zahlungsreferenz statt der bisherigen Transaktionsnummer. Der Cloud-Abgleich prüft die Transaktion gegen Verkäufer, Käufer und beide Gesprächskennungen. Er prüft auch bereits gelesene Verkaufsvorschauen erneut, wenn der Verkauf bisher fehlte. Die Versandaktion prüft die aktuelle Transaktion und die zugehörige Bestellung vor dem Anfordern und Abholen. Die Glocke übernimmt das Artikelfoto aus dem zugehörigen Chat.
+
+Die lesende Prüfung bestätigte einen bezahlten Verkauf mit digitalem und druckbarem Versandschein. Es wurde kein Schein angefordert. Lokale Testfälle decken Abgleich, Chatöffnung, widersprüchliche Zuordnungen und fehlende Bilder ab.
+
 ## 2026-12-20 - Juna - Menüs, Ticketfilter und mobile Kopfzeile angleichen
 
 Die Menüsuche findet Einstellungen, Community und Shop auch von anderen Seiten aus und berücksichtigt die jeweilige Rolle. Stammdaten sind direkt in der Bereichsleiste erreichbar. Bei deaktiviertem Shop führt das Symbol zur Demo. Bestand bleibt ausgeblendet.
