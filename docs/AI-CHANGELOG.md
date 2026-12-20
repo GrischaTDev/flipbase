@@ -1,5 +1,41 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-20 - Juna - Vinted-Anmeldungen in der Cloud nachvollziehen
+
+Manuelle und automatische Anmeldungen erhalten eine gemeinsame Kennung je Browsersitzung. Der Worker erfasst Browseranbieter, Version, Anmeldeweg und die sichtbaren Prüfzustände getrennt. Bei Chromium vergleicht eine asynchrone Stichprobe über den verwendeten Proxy den Ausgang mit der konfigurierten IP. Nur der Betreiber kann die Bestandskennungen in der Kundeneinzelabfrage den Adressen zuordnen. Die Messung belegt weder die von Vinted gesehene Adresse noch den Sperrgrund.
+
+Offline mit synthetischen Konten, abgefangenen Browserseiten und nachgestellten IP-Antworten geprüft. Die Prüfung umfasst die manuelle Geräteprüfung mit anschließender Sperre, einen automatischen Vorabstopp und die Sperre nach einmaligem Absenden. Keine echten Anmeldungen oder IP-Käufe ausgelöst.
+
+## 2026-12-20 - Juna - IP-Zuordnung beim vierten Cloud-Konto nachvollzogen
+
+Im passenden Bestand war die erste aktive IP voll und die zweite die einzige verfügbare eigene IP. Beim manuellen Versuch gab es keinen Nachkauf. Die Belegung vor der Umstellung auf mehrere Plätze je IP spricht für eine frühere Nutzung der heute freien IP. Nach der Bereinigung fehlt die direkte Verknüpfung zum abgebrochenen Versuch. Weder der tatsächliche Netzwerkausgang noch der Grund der Sperre sind damit nachgewiesen.
+
+Das zusätzliche Tagesarchiv des Workers enthält für die vermutete Vergleichssitzung am 15.12. Start und Ende, aber keinen automatischen Absendeversuch. Beide Fälle lassen sich daher nicht als gesicherter Vergleich zwischen manueller und automatischer Anmeldung verwenden. Geprüft wurden Buchungen, Zuordnungsregeln und technische Ereignisse. Keine Konten, Netzwerke oder Dienste geändert.
+
+## 2026-12-20 - Juna - Manuelle Sperre mit abgeschlossener Cloud-Einrichtung verglichen
+
+Eine abgeschlossene Einrichtung vom 15.12. passt zur ungefähren Kontobezeichnung. Die Zuordnung zum Kollegen bleibt unbestätigt. Beide Sitzungen verwendeten den eigenen Chromium-Betrieb. Der produktive Dienst verlangt für diese Einrichtungen eine geprüfte deutsche Dedicated-ISP-IP. Die konkrete Zuordnung der abgebrochenen Einrichtung ist nicht mehr gespeichert. Der manuelle Versuch endete nach rund 111 Sekunden mit regulärem Browserstopp.
+
+Der Vergleichsfall liegt vor den Änderungen an der automatischen Eingabe vom 15. und 19.12. Die damalige Eingabeart ist nicht mehr nachweisbar. Zwei spätere Einrichtungen ab dem 16.12. wurden ebenfalls abgeschlossen. Für den aktuellen Worker-Stand fehlt in den erhaltenen Daten ein erfolgreicher Vergleichsfall. Produktionsdaten lesend und ohne Browserinhalte geprüft. Der Sperrgrund bleibt offen.
+
+## 2026-12-20 - Juna - Manuelle Anmeldung in der Flipbase-Cloud abgeglichen
+
+Für die um 01:50:43 Uhr MEZ geöffnete Sitzung bestätigte die aktive Profilzuordnung direkt den eigenen Chrome-Container. Bis 01:52:27 Uhr protokollierte der Worker keinen automatischen Anmeldeversuch. Der Nutzer sah nach seinem manuellen Klick auf „Anmelden“ zuerst die Geräteprüfung und danach „Deine Sitzung wurde blockiert“. Diese Reihenfolge stammt aus seiner Beobachtung. Die automatische Formulareingabe ist damit keine notwendige Voraussetzung für die Sperre. Ursache und Bezug zum früheren Profil bleiben offen.
+
+## 2026-12-20 - Juna - Aktuelle Vinted-Anmeldediagnose im laufenden Worker geprüft
+
+Seit dem Containerstart am 19.12. um 20:37 Uhr MEZ bis zur Prüfung am 20.12. um 01:41 Uhr gab es einen protokollierten Anmeldeversuch. Am 20.12. um 00:02:03,835 Uhr begann der einzige Absendeversuch. Um 00:02:04,954 Uhr meldete die Formularprüfung erstmals eine sichtbare Prüfung oder Sperre. Die spätere Kontoprüfung bestätigte diesen Zustand. Der konkrete Typ und der Empfang der Anfrage bei Vinted bleiben offen.
+
+Die einzige aktive Browsersitzung beim Absenden, der zeitgleiche Cloud-Einrichtungsdialog und die produktive Profilzuordnung sprechen für den eigenen Chrome-Container. Der Sitzungseintrag fehlt im aktuellen Datenbestand. Die Diagnose enthält weder Anbieter noch Sitzungsreferenz. Die Zuordnung ist daher indirekt. Worker-, System- und Proxyprotokolle, laufenden Programmstand und Sitzungsdaten nur lesend geprüft. Keine neue Anmeldung ausgelöst.
+
+Der Abgleich mit der Oberfläche erklärt die Reihenfolge. Beim automatischen Login startet der Browser im Hintergrund. Bei einer sichtbaren Prüfung lädt Flipbase das erste Browserbild. Der berichtete Wechsel von der Prüfung zur Blockmeldung innerhalb der Vorschau ist im Protokoll nicht getrennt erfasst.
+
+## 2026-12-20 - Juna - Empfehlungen zu Vinted-Anmeldesperren geprüft
+
+Im Chromium-Betrieb nutzen neue Cloudkonten eigene Chrome-Profile mit einer zugeordneten Cloud-IP. Die GoLogin-Vorgaben für neue Profile gelten dort nicht. Beide Browserwege laden die Vinted-Startseite vor der Anmeldung. Die früher dokumentierte Prüfung nach dem Absenden erklärt keine Sperre beim ersten Seitenaufruf.
+
+94 gezielte Tests bestanden. Ein zusätzlicher Offline-Versuch mit drei Überschriften zeigte, dass der Worker „VPN/Bot deaktivieren“ allein nicht erkennt und eine blockierte Sitzung und eine lösbare Prüfung gleich meldet. Der vollständige Seiteninhalt und der Browserweg der aktuell gemeldeten Fälle bleiben offen. Keine Änderung am Worker und kein Zugriff auf Kundenkonten oder laufende Systeme.
+
 ## 2026-12-19 - Juna - Neue Vinted-Inserate sofort im Kleiderschrank bestätigen
 
 Nach dem Absenden öffnete der Worker weitere Vinted-Seiten, um das Inserat zu bestätigen. Fehlte die Speicherantwort, wartete er bis zum Zeitlimit und überließ die Klärung dem gesamten Kontoabgleich. Beim Relist 195 stand das neue Inserat aber schon zwei Sekunden nach Auftragsende im Kleiderschrank.

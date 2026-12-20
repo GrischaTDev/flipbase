@@ -35,6 +35,7 @@ import {
   parseVintedLoginDiagnosticContext,
   vintedLoginDiagnosticLimit,
 } from './vinted-login-diagnostics.ts';
+import { parseLoginObservation } from './vinted-login-observation.ts';
 import { beforeVintedWrite } from './vinted-write-authorization.ts';
 import { parseVintedListingCatalogRead } from './vinted-listing-catalog.ts';
 import {
@@ -275,6 +276,7 @@ export async function executeBrowserAction(
   const argumentsList = action.arguments;
   const counts: Record<string, number[]> = {
     initialize: [0],
+    loginObservation: [0],
     openWalletPayout: [0],
     openUsernameChange: [1],
     capture: [0],
@@ -540,6 +542,8 @@ export async function executeBrowserAction(
     case 'initialize':
       await required(browser.initialize)();
       return null;
+    case 'loginObservation':
+      return parseLoginObservation(await required(browser.loginObservation)());
     case 'openUsernameChange':
       await required(browser.openUsernameChange)(identifier(argumentsList[0]));
       return null;
@@ -1205,6 +1209,7 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
   }
   return {
     version: () => 'isolated-session-v1',
+    loginObservation: async () => parseLoginObservation(await run('loginObservation', [])),
     submitListing: async (
       account,
       action,
@@ -1444,6 +1449,7 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
 
 /** Auch ein vollständig übernommener Auswerter darf keine Schreibziele bestimmen. */
 export function validateBrowserResult(name: BrowserActionName, input: unknown): unknown {
+  if (name === 'loginObservation') return parseLoginObservation(input);
   if (name === 'readListingPresence') {
     if (!['present', 'absent', 'unknown'].includes(String(input)))
       throw new Error('Ungültige Inseratprüfung');

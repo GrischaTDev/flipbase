@@ -18,6 +18,8 @@ import { syncVintedListingDetails } from './vinted-listing-detail-sync.ts';
 import { waitForOpenVintedSessionRenewals } from './vinted-session-renewal.ts';
 import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
 import { submitVintedLogin } from './vinted-browser-login.ts';
+import { observeLoginPage } from './vinted-login-observation.ts';
+import { withBrowserStepLimit } from './browser-step-limit.ts';
 import { submitVintedRegistration } from './vinted-browser-registration.ts';
 import { submitVintedVerificationCode } from './vinted-browser-verification.ts';
 import { submitVintedRegistrationStep } from './vinted-browser-registration-steps.ts';
@@ -274,6 +276,8 @@ export function vintedBrowserActions(
       sendVintedMessage(currentPage(), accountId, command, authorize),
     ),
     version: () => connection.version(),
+    loginObservation: () =>
+      withBrowserStepLimit(observeLoginPage(currentPage(), connection.version()), 800),
     initialize: async () => {
       try {
         await currentPage().goto('https://www.vinted.de/', {

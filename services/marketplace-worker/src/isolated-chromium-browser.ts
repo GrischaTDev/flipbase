@@ -23,6 +23,9 @@ interface IsolatedChromiumOptions {
   launcher: Pick<ChromiumBrokerClient, 'launch' | 'recover'> &
     Partial<Pick<ChromiumBrokerClient, 'openDirectRead'>>;
   network: { resolve(profileId: string): Promise<ChromiumProfileNetwork> };
+  inspectLoginNetwork?: (
+    network: ChromiumProfileNetwork,
+  ) => Promise<import('./vinted-login-network.ts').LoginNetwork>;
   /** Messwerte eines Abgleichs, der ohne Browser beginnen durfte. */
   onReadAttempts?: (
     connectionId: string,
@@ -88,8 +91,9 @@ export class IsolatedChromiumBrowser {
   private async start(profileId: string, lease: ChromiumProfileLease): Promise<CloudBrowserHandle> {
     let handle: CloudBrowserHandle;
     let phase: ChromiumStartError['phase'] = 'network';
+    let network: ChromiumProfileNetwork;
     try {
-      const network = await this.options.network.resolve(profileId);
+      network = await this.options.network.resolve(profileId);
       phase = 'launch';
       handle = await this.options.launcher.launch(lease.directory, {
         headless: false,
@@ -142,7 +146,9 @@ export class IsolatedChromiumBrowser {
       );
     }
     let stopped = false;
+    const inspect = this.options.inspectLoginNetwork;
     return {
+      loginNetwork: inspect ? () => inspect(network) : undefined,
       run: (operation) => handle.run(operation),
       close: async () => {
         if (stopped) return;

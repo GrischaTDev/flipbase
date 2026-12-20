@@ -202,6 +202,39 @@ geändertem Formular, Weiterleitung oder Sicherheitsprüfung die Bedienung an de
 Nutzer zurück. Passwörter werden nicht gespeichert oder zurückgegeben. Ein
 gesendeter Login wird bei unklarem Ergebnis nicht automatisch wiederholt.
 
+#### Anmeldediagnose im Worker
+
+Der Antwortheader `X-Flipbase-Login-Trace` von `login` und `frame` enthält eine
+zufällige Kennung je Browsersitzung. Im privaten Tagesarchiv `worker-logs` (UTC)
+verbindet `traceId` die Sitzungsereignisse mit `marketplace_login_trace`.
+Bei automatischer Eingabe verweist `attemptId` auf die bisherigen Ereignisse
+`marketplace_login_diagnostic`. `submit_started` bezeichnet den Beginn des Klicks.
+Ob Vinted die Daten angenommen hat, lässt sich daraus nicht ableiten.
+
+Der Worker protokolliert Anbieter, Browserversion aus der Sitzung und Änderungen
+der sichtbaren Seite bei Vorprüfung, Formularrückkehr, Eingabe, Browserbild,
+Code- und Kontoprüfung. `device_check`, `human_check`, `challenge_frame` und
+`vpn_notice` sind von einer ausdrücklichen Sperrmeldung (`blocked`) getrennt.
+`view=verification` kennzeichnet die Code-Seite. Manuelle Eingaben ergeben
+keinen Beleg für einen Formularversand. Zwischen den Beobachtungen können
+kurze Übergänge fehlen. `unknown` bedeutet, dass die Beobachtung fehlgeschlagen ist.
+
+Bei Chromium prüft der Worker einmal je interaktiver Sitzung über denselben
+konfigurierten Proxy den Ausgang bei `ipwho.is` ohne Browser-Cookies. Die
+asynchrone Stichprobe kann nach der letzten Browseraktion eintreffen. Sie zeigt
+den Ausgang zum Prüfdienst, die von Vinted beobachtete Adresse bleibt unbekannt.
+`network.cloudIpId` bezeichnet den konfigurierten Eintrag, `exitIpId` den
+gemessenen Eintrag. Der Status `probe` unterscheidet Übereinstimmung, Abweichung,
+fehlende Messung und direkten Betrieb. Eine unbekannte Bestandskennung bleibt
+`null`. GoLogin liefert keine solche Messung.
+
+Die Adressen lassen sich über `addresses[].cloudIpId` in der bestehenden
+Betreiber-Einzelabfrage `/marketplace-browser/admin/cloud-accounts` zuordnen.
+Im Protokoll stehen weder IP-Adressen noch Profil- oder Kontokennungen,
+Seiteninhalte, Eingabewerte oder Zugangsdaten.
+
+#### GoLogin
+
 Neue Profile erhalten über GoLogin `/users-proxies/mobile-proxy` einen deutschen
 Residential-Proxy aus vorhandenem Kontingent. Es werden keine Kontingente gekauft.
 Der Worker überprüft `proxyEnabled`, Modus, Host und Port vor der Nutzung; bei

@@ -1,4 +1,5 @@
 import type { VintedReadPurpose } from './vinted-sync-direct-or-chrome.ts';
+import { VintedLoginTrace, type LoginTraceEvent } from './vinted-login-trace.ts';
 import {
   ChromiumStartError,
   CloudBrowserStopUncertainError,
@@ -192,6 +193,7 @@ export type BrowserSessionWorkKind =
   | 'interactive';
 
 export interface BrowserSessionTelemetryEvent {
+  traceId?: string;
   event: 'marketplace_browser_session_telemetry';
   phase: 'opened' | 'reused' | 'closed';
   kind: BrowserSessionWorkKind;
@@ -215,9 +217,11 @@ interface BrowserSessionBrokerOptions {
   chromeSlotRetryDelayMs?: number;
   onStartFailure?: (stage: BrowserStartStage, detail?: string) => void;
   onSessionEvent?: (event: BrowserSessionTelemetryEvent) => void;
+  onLoginTrace?: (event: LoginTraceEvent) => void;
 }
 
 interface ActiveBrowserSession {
+  loginTrace?: VintedLoginTrace;
   lease: BrowserLease;
   profileId: string;
   browser?: CloudBrowserHandle;
@@ -537,7 +541,21 @@ export class MarketplaceBrowserSessionBroker {
         }
         const startedAt = this.options.now?.() ?? Date.now();
         const kind = sessionWorkKind(scope);
+        const interactive =
+          scope.accountAction?.setupId ||
+          scope.accountAction?.dialogId ||
+          scope.cloudSetup ||
+          kind === 'interactive';
+        const loginTrace =
+          interactive && this.options.onLoginTrace
+            ? new VintedLoginTrace(
+                browser,
+                profileId.startsWith('chromium_') ? 'chromium' : 'gologin',
+                this.options.onLoginTrace,
+              )
+            : undefined;
         const createdSession: ActiveBrowserSession = {
+          loginTrace,
           lease,
           profileId,
           browser,
@@ -552,6 +570,7 @@ export class MarketplaceBrowserSessionBroker {
         this.emitSessionEvent({
           event: 'marketplace_browser_session_telemetry',
           phase: 'opened',
+          ...(loginTrace ? { traceId: loginTrace.traceId } : {}),
           kind,
           activeSessions,
           peakConcurrentSessions: createdSession.peakConcurrentSessions,
@@ -647,7 +666,7 @@ export class MarketplaceBrowserSessionBroker {
   async run<T>(
     scope: BrowserSessionScope,
     sessionId: string,
-    operation: (browser: BrowserInfo) => Promise<T>,
+    operation: (browser: BrowserInfo, trace?: VintedLoginTrace) => Promise<T>,
   ): Promise<T> {
     if (!(await this.runtimeAuthorized()))
       throw new MarketplaceBrowserSessionEndedError('interrupted');
@@ -664,7 +683,7 @@ export class MarketplaceBrowserSessionBroker {
     }
     try {
       if (!session.browser) throw new Error('Browser fehlt');
-      return await session.browser.run(operation);
+      return await session.browser.run((browser) => operation(browser, session.loginTrace));
     } catch (error) {
       await this.terminate(sessionId, session);
       // Erst nach bestätigtem Browserstopp und Freigabe der Lease ist keine zweite Bereinigung nötig.
@@ -795,10 +814,12 @@ export class MarketplaceBrowserSessionBroker {
         await this.options.leases.release(session.lease);
         this.sessions.delete(sessionId);
         if (session.browser) {
+          session.loginTrace?.close();
           const closedAt = this.options.now?.() ?? Date.now();
           this.emitSessionEvent({
             event: 'marketplace_browser_session_telemetry',
             phase: 'closed',
+            ...(session.loginTrace ? { traceId: session.loginTrace.traceId } : {}),
             kind: session.kind,
             activeSessions: this.activeSessionCount(),
             peakConcurrentSessions: session.peakConcurrentSessions,
