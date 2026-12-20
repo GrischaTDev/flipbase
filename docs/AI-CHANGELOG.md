@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-21 - Juna - Proxy-Zuordnung bei GoLogin absichern
+
+- Der Worker prüft bei eigenen Proxys den bestätigten Host, Port und Proxy-Typ. Die Netzwerkkonfiguration lehnt HTTP-Weiterleitungen ab, damit Zugangsdaten beim vorgesehenen Empfänger bleiben.
+
 ## 2026-12-20 - Juna - Vorschau der überarbeiteten Übersicht
 
 - Der neue Verlauf zeigt den Vergleichszeitraum mit Gesamtwert und beim Erkunden einzelne Datenpunkte. Der Filter enthält nur Plattformen mit Verkäufen im Konto.

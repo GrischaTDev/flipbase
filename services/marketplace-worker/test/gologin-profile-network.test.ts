@@ -6,6 +6,7 @@ import { GoLoginApiLimitError } from '../src/gologin-api-limit.ts';
 test('assigns a German residential proxy from existing traffic without purchasing or rotating', async () => {
   const calls: { path: string; body: unknown }[] = [];
   const network = new GoLoginProfileNetwork('synthetic', async (input, init) => {
+    assert.equal(init?.redirect, 'error');
     const path = new URL(String(input)).pathname;
     calls.push({ path, body: init?.body ? JSON.parse(String(init.body)) : null });
     if (path.endsWith('/traffic'))
@@ -73,6 +74,7 @@ test('never starts a saved profile without a confirmed proxy and never rotates a
 test('assigns a dedicated custom HTTP proxy via PATCH and confirms it', async () => {
   const calls: { method: string; path: string; body: unknown }[] = [];
   const network = new GoLoginProfileNetwork('synthetic', async (input, init) => {
+    assert.equal(init?.redirect, 'error');
     const path = new URL(String(input)).pathname;
     calls.push({
       method: init?.method ?? 'GET',
@@ -88,7 +90,7 @@ test('assigns a dedicated custom HTTP proxy via PATCH and confirms it', async ()
   });
   await network.configureCustomProxy('profile-custom', {
     mode: 'http',
-    host: '203.0.113.10',
+    host: ' 203.0.113.10 ',
     port: 12321,
     username: 'user-a',
     password: 'secret',
@@ -105,4 +107,17 @@ test('assigns a dedicated custom HTTP proxy via PATCH and confirms it', async ()
     },
   });
   assert.equal(calls.length, 2);
+});
+
+test('rejects a different proxy endpoint or mode after a successful update', async () => {
+  const expected = { mode: 'http', host: 'proxy.example', port: 8080 } as const;
+  for (const mismatch of [{ host: 'other.example' }, { port: 8081 }, { mode: 'socks5' }]) {
+    const network = new GoLoginProfileNetwork('synthetic', async (_input, init) => {
+      if (init?.method === 'PATCH') return new Response(null, { status: 204 });
+      return Response.json({ proxyEnabled: true, proxy: { ...expected, ...mismatch } });
+    });
+    await assert.rejects(network.configureCustomProxy('profile-custom', expected), {
+      message: 'GoLogin hat die angeforderte Proxy-Zuordnung nicht bestätigt',
+    });
+  }
 });
