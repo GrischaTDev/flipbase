@@ -9,6 +9,7 @@ const errorCodes: readonly VintedShippingLabelErrorCode[] = [
   'not_seller',
   'not_available',
   'label_choice_required',
+  'address_missing',
   'address_choice_required',
   'phone_required',
   'login_required',

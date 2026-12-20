@@ -14,6 +14,7 @@ import { VintedShippingLabelStore } from '../../services/vinted-shipping-label.s
 })
 export class VintedShippingLabelActionsComponent {
   readonly sale = input.required<MarketplaceEntry>();
+  readonly accountName = input<string>();
   readonly iconOnly = input(false);
   readonly labels = inject(VintedShippingLabelStore);
   readonly openIcon = FileText;
@@ -40,6 +41,6 @@ export class VintedShippingLabelActionsComponent {
   });
 
   request(): void {
-    void this.labels.request(this.sale());
+    void this.labels.request(this.sale(), this.accountName());
   }
 }

@@ -122,7 +122,7 @@ export class VintedShippingLabelStore {
   }
 
   /** Fordert den Versandschein an (oder holt den vorhandenen) und lädt danach die Liste neu. */
-  async request(sale: MarketplaceEntry): Promise<void> {
+  async request(sale: MarketplaceEntry, accountName?: string): Promise<void> {
     if (this.requesting().has(sale.id)) return;
     const scope = { workspaceId: sale.workspaceId, connectionId: sale.connectionId };
     this.requesting.update((ids) => new Set(ids).add(sale.id));
@@ -130,9 +130,15 @@ export class VintedShippingLabelStore {
       const token = this.auth.session()?.access_token;
       if (!token) throw new Error('Bitte melde Dich erneut an.');
       const result = await this.api.requestShippingLabel(scope, sale.id, token);
-      if (result.outcome === 'failed')
-        this.toast.error(vintedShippingLabelErrorMessage(result.errorCode));
-      else if (result.outcome === 'pending')
+      if (result.outcome === 'failed') {
+        const message = vintedShippingLabelErrorMessage(result.errorCode);
+        if (result.errorCode === 'address_missing')
+          this.toast.warning(
+            accountName ? `Vinted-Konto „${accountName}“` : 'Versandschein nicht angefordert',
+            message,
+          );
+        else this.toast.error(message);
+      } else if (result.outcome === 'pending')
         this.toast.info('Vinted erstellt den Versandschein noch. Hol ihn gleich noch einmal ab.');
       const current = this.scope();
       if (

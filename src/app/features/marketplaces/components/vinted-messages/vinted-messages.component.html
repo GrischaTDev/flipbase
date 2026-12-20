@@ -336,6 +336,7 @@
                 data-conversation-shipping-label
                 class="shrink-0 border-b border-fb-line px-3 py-2"
                 [sale]="sale"
+                [accountName]="accountList.labels().get(sale.connectionId)"
               />
             }
             <div

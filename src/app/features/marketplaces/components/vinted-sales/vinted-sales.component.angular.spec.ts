@@ -156,7 +156,7 @@ beforeEach(async () => {
 });
 
 it('lädt und fokussiert einen verlinkten Verkauf außerhalb der ersten Seite gezielt', async () => {
-  const account = { ...scope, executionMode: 'cloud' };
+  const account = { ...scope, executionMode: 'cloud', displayName: 'Konto A' };
   selected.set(account);
   connections.set([account]);
   current.set(makeSnapshot([{ title: 'Jüngerer Verkauf', saleState: 'sold' }], 'next'));
@@ -192,7 +192,7 @@ it('lädt und fokussiert einen verlinkten Verkauf außerhalb der ersten Seite ge
 });
 
 it('wendet Verkaufslinks mit einem fremden Workspace oder Konto nicht auf die aktuelle Liste an', async () => {
-  const account = { ...scope, executionMode: 'local' };
+  const account = { ...scope, executionMode: 'local', displayName: 'Konto A' };
   selected.set(account);
   connections.set([account]);
   current.set(makeSnapshot([{ title: 'Eigener Verkauf', saleState: 'sold' }]));
@@ -213,9 +213,9 @@ it('wendet Verkaufslinks mit einem fremden Workspace oder Konto nicht auf die ak
 });
 
 it('öffnet einen schon geladenen Verkauf im verlinkten Vinted-Konto', async () => {
-  const account = { ...scope, executionMode: 'cloud' };
+  const account = { ...scope, executionMode: 'cloud', displayName: 'Konto A' };
   const otherScope = { ...scope, connectionId: 'connection-2' };
-  const otherAccount = { ...otherScope, executionMode: 'cloud' };
+  const otherAccount = { ...otherScope, executionMode: 'cloud', displayName: 'Konto B' };
   selected.set(account);
   connections.set([account, otherAccount]);
   current.set(makeSnapshot([{ title: 'Verkauf von Konto A', saleState: 'sold' }]));
@@ -371,7 +371,9 @@ it('verwendet die Kleiderschrankstruktur mit gekürztem Titel und kompakter Fuß
 });
 
 it('bietet bei einem frischen Verkauf das Anfordern des Versandscheins mit Frist an', () => {
-  selected.set({ ...scope, executionMode: 'cloud' });
+  const account = { ...scope, executionMode: 'cloud', displayName: 'Konto A' };
+  selected.set(account);
+  connections.set([account]);
   current.set(
     makeSnapshot([
       {
@@ -395,7 +397,7 @@ it('bietet bei einem frischen Verkauf das Anfordern des Versandscheins mit Frist
   expect(button?.title).toContain('Verschicken bis 16 Nov. 10:00');
   expect(button?.closest('[data-sale-footer]')).not.toBeNull();
   button?.click();
-  expect(requestLabel).toHaveBeenCalledWith(expect.objectContaining({ id: 'sale-0' }));
+  expect(requestLabel).toHaveBeenCalledWith(expect.objectContaining({ id: 'sale-0' }), 'Konto A');
 });
 
 it('verlinkt den gespeicherten Versandschein als erste, gelbe Aktion in der Kartenleiste', () => {

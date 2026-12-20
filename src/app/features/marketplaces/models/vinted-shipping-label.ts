@@ -94,6 +94,8 @@ export function vintedShippingLabelErrorMessage(errorCode: string): string {
   switch (errorCode) {
     case 'label_choice_required':
       return 'Bestätige die Versandangaben im Vinted-Verkaufschat. Danach kannst Du den Versandschein hier abholen.';
+    case 'address_missing':
+      return 'Im Vinted-Profil fehlt die Absenderadresse. Ergänze sie bei Vinted unter „Meine Einstellungen“ → „Versand“ → „Deine Adresse“ und fordere den Versandschein erneut an.';
     case 'address_choice_required':
       return 'Im Vinted-Konto ist keine eindeutige Absenderadresse hinterlegt. Fordere den Versandschein bitte direkt bei Vinted an.';
     case 'phone_required':

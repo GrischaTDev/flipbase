@@ -176,6 +176,27 @@ describe('Vinted-Versandscheine', () => {
     expect(toast.toasts()).toEqual([]);
   });
 
+  it('warnt beim betroffenen Konto nur bei bestätigter leerer Adressliste', async () => {
+    requestShippingLabel.mockResolvedValue({
+      outcome: 'failed',
+      requested: false,
+      errorCode: 'address_missing',
+    });
+    await store.request(sale, 'Konto A');
+    expect(toast.toasts().at(-1)).toMatchObject({
+      type: 'warning',
+      title: expect.stringContaining('Konto A'),
+      description: expect.stringContaining('„Meine Einstellungen“ → „Versand“ → „Deine Adresse“'),
+    });
+    requestShippingLabel.mockResolvedValue({
+      outcome: 'failed',
+      requested: false,
+      errorCode: 'address_choice_required',
+    });
+    await store.request(sale, 'Konto A');
+    expect(toast.toasts().at(-1)?.title).toContain('keine eindeutige Absenderadresse');
+  });
+
   it('zeigt Ablehnungen von Vinted als verständliche Meldung', async () => {
     requestShippingLabel.mockResolvedValue({
       outcome: 'failed',

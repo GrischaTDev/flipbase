@@ -19,6 +19,7 @@ export type VintedShippingLabelErrorCode =
   | 'not_seller'
   | 'not_available'
   | 'label_choice_required'
+  | 'address_missing'
   | 'address_choice_required'
   | 'phone_required'
   | 'login_required'
@@ -128,12 +129,15 @@ export async function executeVintedShippingLabel(
         return result('failed', { errorCode: 'phone_required' });
       carrierName = vintedShippingCarrierName(optionsResponse);
       const addresses = record(await adapter.read('/api/v2/user_addresses'))['user_addresses'];
-      const list = Array.isArray(addresses) ? addresses.map(record) : [];
+      if (!Array.isArray(addresses)) return result('failed', { errorCode: 'provider_unavailable' });
+      if (!addresses.length) return result('failed', { errorCode: 'address_missing' });
+      const list = addresses.map(record);
       const shipping = list.filter((address) => address['entry_type'] === 2);
       const address = list.length === 1 ? list[0] : shipping.length === 1 ? shipping[0] : null;
-      const addressId = Number(identifier(address?.['id']));
+      if (!address) return result('failed', { errorCode: 'address_choice_required' });
+      const addressId = Number(identifier(address['id']));
       if (!Number.isSafeInteger(addressId) || addressId <= 0)
-        return result('failed', { errorCode: 'address_choice_required' });
+        return result('failed', { errorCode: 'provider_unavailable' });
       await adapter.authorize();
       await adapter.write(`/api/v2/transactions/${transactionId}/shipment/order`, 'PUT', {
         seller_address_id: addressId,
