@@ -1851,6 +1851,7 @@ export class MarketplaceBrowserHttpApi {
           credentials['username'] = '';
           credentials['password'] = '';
           let activeAttempt: ActiveLoginAttempt | undefined;
+          let loginTrace: VintedLoginTrace | undefined;
           let failedPhase: 'precheck' | 'form_login' = 'precheck';
           try {
             const result = await this.runBrowserWithPresence(
@@ -1865,6 +1866,7 @@ export class MarketplaceBrowserHttpApi {
                   submissionStarted: false,
                 };
                 activeAttempt = attempt;
+                loginTrace = trace;
                 this.loginAttempts.set(sessionId, attempt);
                 if (trace) response.setHeader('X-Flipbase-Login-Trace', trace.traceId);
                 await trace?.observe(browser, 'precheck', undefined, attempt.attemptId);
@@ -1935,8 +1937,10 @@ export class MarketplaceBrowserHttpApi {
             login.password = '';
             if (result.status === 'verification_required')
               await this.markVerificationRequired(scope, sessionId);
-            if (result.status === 'already_authenticated' && accounts)
+            if (result.status === 'already_authenticated' && accounts) {
               await accounts.confirm(scope, sessionId, result.identity);
+              loginTrace?.confirm('already_authenticated');
+            }
             if (activeAttempt && this.loginAttempts.get(sessionId) === activeAttempt) {
               const diagnosticOutcome: VintedLoginDiagnosticOutcome =
                 result.status === 'submission_unconfirmed' ? 'unknown' : result.status;
@@ -2092,7 +2096,10 @@ export class MarketplaceBrowserHttpApi {
             scope,
             sessionId,
             async (browser, trace) => {
-              if (scope.cloudSetup && (await browser.canEnterSetupInput?.()) !== true) return false;
+              if (scope.cloudSetup && (await browser.canEnterSetupInput?.()) !== true) {
+                trace?.inputDenied();
+                return false;
+              }
               this.assertSetupPresence(scope, sessionId);
               if (input.kind === 'click' && browser.click) await browser.click(input.x, input.y);
               else if (input.kind === 'drag' && browser.drag) await browser.drag(input.points);
@@ -2111,6 +2118,7 @@ export class MarketplaceBrowserHttpApi {
           if (this.readOnly) throw new RequestError(403);
           if (!accounts) throw new RequestError(503);
           const activeAttempt = this.loginAttempts.get(sessionId);
+          let loginTrace: VintedLoginTrace | undefined;
           let identity:
             | VintedAccountIdentity
             | 'login_rejected'
@@ -2124,6 +2132,7 @@ export class MarketplaceBrowserHttpApi {
               sessionId,
               async (browser, trace) => {
                 if (!browser.identify) return null;
+                loginTrace = trace;
                 let result: typeof identity;
                 try {
                   result = await browser.identify();
@@ -2189,6 +2198,7 @@ export class MarketplaceBrowserHttpApi {
           if (identity === 'interaction_required') throw new VintedInteractionRequiredError();
           if (!identity) throw new RequestError(422);
           await accounts.confirm(scope, sessionId, identity);
+          loginTrace?.confirm('confirmed');
           this.loginAttempts.delete(sessionId);
           json(response, 200, {
             workspaceId: scope.workspaceId,

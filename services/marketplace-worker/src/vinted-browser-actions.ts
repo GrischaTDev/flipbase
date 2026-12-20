@@ -18,7 +18,7 @@ import { syncVintedListingDetails } from './vinted-listing-detail-sync.ts';
 import { waitForOpenVintedSessionRenewals } from './vinted-session-renewal.ts';
 import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
 import { submitVintedLogin } from './vinted-browser-login.ts';
-import { observeLoginPage } from './vinted-login-observation.ts';
+import { createLoginFailureMonitor, observeLoginPage } from './vinted-login-observation.ts';
 import { createSetupInputGuard } from './vinted-setup-input.ts';
 import { withBrowserStepLimit } from './browser-step-limit.ts';
 import { submitVintedRegistration } from './vinted-browser-registration.ts';
@@ -107,6 +107,7 @@ export function vintedBrowserActions(
 ): BrowserInfo {
   const currentPage = () => currentVintedPage(connection);
   const setupInput = createSetupInputGuard(connection);
+  const loginFailures = createLoginFailureMonitor();
   // Jede Aktion beginnt erst, wenn Vinteds eigene Erneuerung der Anmeldung beendet ist.
   const afterSessionRenewal =
     <Arguments extends unknown[], Result>(
@@ -279,8 +280,15 @@ export function vintedBrowserActions(
     ),
     version: () => connection.version(),
     canEnterSetupInput: setupInput.allow,
-    loginObservation: () =>
-      withBrowserStepLimit(observeLoginPage(currentPage(), connection.version()), 800),
+    loginObservation: async () => {
+      const page = currentPage();
+      const failures = loginFailures(page);
+      const observation = await withBrowserStepLimit(
+        observeLoginPage(page, connection.version()),
+        800,
+      );
+      return { ...observation, failures };
+    },
     initialize: async () => {
       try {
         await currentPage().goto('https://www.vinted.de/', {

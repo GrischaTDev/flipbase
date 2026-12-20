@@ -13,6 +13,36 @@ import {
 import { startPageFailure } from '../src/vinted-browser-actions.ts';
 import { BrowserActionFailedError, plainFailureMessage } from '../src/vinted-listing-read-error.ts';
 
+test('Diagnose unterscheidet leere und vorhandene Profile vor dem Browserstart ohne Profildaten', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'flipbase-login-profile-'));
+  try {
+    const digest = 'sha256:' + 'b'.repeat(64);
+    const provider = new IsolatedChromiumBrowser({
+      profiles: new ChromiumProfileStore({ root, inspectProfileProcesses: async () => [] }),
+      network: { resolve: async () => ({ kind: 'direct' }) },
+      sessionImage: 'ghcr.io/grischatdev/flipbase-chromium-session@' + digest,
+      inspectLoginNetwork: async () => assert.fail('Keine Messung beim Start'),
+      launcher: {
+        launch: async (directory) => {
+          await writeFile(join(directory, 'Local State'), 'secret');
+          return {
+            run: async (operation) => operation({ version: () => 'fixture' }),
+            close: async () => undefined,
+          };
+        },
+        recover: async () => undefined,
+      },
+    });
+    for (const profile of ['empty', 'existing']) {
+      const handle = await provider.open('account-a');
+      assert.deepEqual(handle.loginEnvironment, { profile, sessionImage: digest });
+      await handle.close();
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 for (const uncertain of [false, true]) {
   test(`isolated startup failure confirms physical stop before releasing its profile: ${uncertain}`, async () => {
     const events: string[] = [];

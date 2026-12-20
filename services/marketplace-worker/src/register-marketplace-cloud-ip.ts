@@ -75,7 +75,8 @@ function matches(row: unknown, registration: Registration, exitFingerprint: stri
 export async function probeGermanExit(
   network: Extract<ChromiumNetwork, { kind: 'proxy' }>,
   timeout = 30_000,
-): Promise<{ ip: string; countryCode: string }> {
+  includeAsn = false,
+): Promise<{ ip: string; countryCode: string; asn?: number }> {
   const { request } = await import('playwright');
   const context = await request.newContext({
     proxy: { server: network.server, username: network.username, password: network.password },
@@ -83,7 +84,10 @@ export async function probeGermanExit(
     ignoreHTTPSErrors: false,
   });
   try {
-    const response = await context.get('https://ipwho.is/?fields=success,ip,country_code', {
+    const fields = includeAsn
+      ? 'success,ip,country_code,connection.asn'
+      : 'success,ip,country_code';
+    const response = await context.get('https://ipwho.is/?fields=' + fields, {
       maxRedirects: 0,
     });
     if (!response.ok()) throw safeError();
@@ -95,7 +99,13 @@ export async function probeGermanExit(
       typeof body['country_code'] !== 'string'
     )
       throw safeError();
-    return { ip: body['ip'], countryCode: body['country_code'] };
+    const connection = body['connection'];
+    const asn = includeAsn && record(connection) ? connection['asn'] : undefined;
+    return {
+      ip: body['ip'],
+      countryCode: body['country_code'],
+      ...(typeof asn === 'number' ? { asn } : {}),
+    };
   } finally {
     await context.dispose();
   }

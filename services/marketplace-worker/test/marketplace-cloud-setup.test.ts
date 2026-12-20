@@ -4,6 +4,7 @@ import { createServer, type ServerResponse } from 'node:http';
 import { EventEmitter, once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { MarketplaceCloudSetup } from '../src/marketplace-cloud-setup.ts';
+import { VintedLoginTrace, type LoginTraceEvent } from '../src/vinted-login-trace.ts';
 import type { CloudSetupView } from '../src/marketplace-cloud-setup-contracts.d.ts';
 import type { PrivateCloudSetup } from '../src/supabase-marketplace-cloud-setup-store.ts';
 import type { AccountActionClaim } from '../src/supabase-marketplace-account-action-store.ts';
@@ -210,6 +211,12 @@ function fixture(
   };
   const events: string[] = [];
   let savedStartState: 'queued' | 'succeeded' | 'failed' | 'outcome_unknown' = 'queued';
+  const traces: LoginTraceEvent[] = [];
+  const trace = new VintedLoginTrace(
+    { run: async () => assert.fail(), close: async () => undefined },
+    'chromium',
+    (event) => traces.push(event),
+  );
   const recoveryRows: unknown[] = [];
   let leaseExpiresAt = Date.parse('2099-01-01T00:00:00Z');
   let setupExpiresAt = '2099-01-01T00:00:00Z';
@@ -326,17 +333,21 @@ function fixture(
       },
       run: async (sessionScope, _id, operation) => {
         assert.equal(sessionScope.cloudSetup?.setupId, setupId);
-        return operation({
-          version: () => 'fixture',
-          identify: async () => {
-            events.push('verify-identity');
-            return { id: '123', username: 'seller' };
+        return operation(
+          {
+            version: () => 'fixture',
+            identify: async () => {
+              events.push('verify-identity');
+              return { id: '123', username: 'seller' };
+            },
           },
-        });
+          trace,
+        );
       },
       close: async () => {
         events.push('stop-browser');
         if (uncertainStop) throw new Error('uncertain');
+        trace.close();
         view = { ...view, sessionId: null };
       },
       handoffCloudSetup: async (_scope, id, transferredSetupId, token) => {
@@ -353,6 +364,7 @@ function fixture(
   return {
     service,
     events,
+    traces,
     recoveryRows,
     setView: (update: Partial<CloudSetupView>) => {
       view = { ...view, ...update };
@@ -849,6 +861,12 @@ test('completion verifies identity, finalizes, stops browser and only then commi
   ]);
   await fixtureState.service.complete(scope, setupId);
   assert.equal(fixtureState.events.filter((event) => event === 'complete').length, 1);
+  assert.deepEqual(
+    fixtureState.traces.map((event) => event.phase),
+    ['identify', 'confirmed', 'closed', 'completed'],
+  );
+  assert.equal(new Set(fixtureState.traces.map((event) => event.traceId)).size, 1);
+  assert.doesNotMatch(JSON.stringify(fixtureState.traces), /seller|iproyal-test-a/);
   await fixtureState.service.cancel(scope, setupId);
   assert.equal(fixtureState.events.includes('purge'), false);
 });
@@ -861,6 +879,7 @@ test('uncertain stop retains finalization and never releases IP', async (context
   });
   await assert.rejects(fixtureState.service.complete(scope, setupId));
   assert.equal(fixtureState.view().state, 'finalizing');
+  assert.equal(fixtureState.traces.at(-1)?.phase, 'confirmed');
   assert.equal(fixtureState.events.includes('complete'), false);
   assert.equal(fixtureState.events.includes('cleanup'), false);
 });
@@ -872,6 +891,7 @@ test('lost completion reply reconciles committed state without cancelling', asyn
     await flushPresence();
   });
   assert.equal((await fixtureState.service.complete(scope, setupId)).state, 'completed');
+  assert.equal(fixtureState.traces.at(-1)?.phase, 'completed');
   assert.equal((await fixtureState.service.cancel(scope, setupId)).state, 'completed');
   assert.equal(fixtureState.events.includes('cleanup'), false);
 });

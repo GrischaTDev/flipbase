@@ -259,6 +259,10 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
 }
 
 export interface CloudBrowserHandle {
+  loginEnvironment?: {
+    profile: 'empty' | 'existing' | 'unknown';
+    sessionImage: string | null;
+  };
   loginNetwork?(): Promise<import('./vinted-login-network.ts').LoginNetwork>;
   close(): Promise<void>;
   run<T>(operation: (browser: BrowserInfo) => Promise<T>): Promise<T>;

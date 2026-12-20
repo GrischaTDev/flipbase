@@ -1,4 +1,5 @@
 import type { CloudBrowserHandle } from './gologin-cloud-browser.ts';
+import { readdir } from 'node:fs/promises';
 import { setTimeout as wait } from 'node:timers/promises';
 import {
   ChromiumStartError,
@@ -17,6 +18,7 @@ import {
 import { VintedDirectBlockPause } from './vinted-direct-block-pause.ts';
 
 interface IsolatedChromiumOptions {
+  sessionImage?: string;
   /** Pause vor dem zweiten Ladeversuch der Startseite; nur Tests verkürzen sie. */
   initializeRetryDelayMs?: number;
   profiles: Pick<ChromiumProfileStore, 'acquire' | 'prepareStopped' | 'recoverStopped'>;
@@ -32,6 +34,18 @@ interface IsolatedChromiumOptions {
     attempts: readonly VintedReadAttempt[],
     purpose: VintedReadPurpose,
   ) => void;
+}
+
+async function readLoginEnvironment(
+  directory: string,
+  image?: string,
+): Promise<NonNullable<CloudBrowserHandle['loginEnvironment']>> {
+  const entries = await readdir(directory, { withFileTypes: true }).catch(() => undefined);
+  const existing = entries?.some((entry) => entry.name === 'Local State' && entry.isFile());
+  return {
+    profile: entries?.length === 0 ? 'empty' : existing ? 'existing' : 'unknown',
+    sessionImage: image?.match(/(?:@|:)(sha256:[a-f0-9]{64}|sha-[a-f0-9]{40})$/)?.[1] ?? null,
+  };
 }
 
 /** Der Controller verwaltet Profile und Reservierungen, aber keine Playwright-Verbindung. */
@@ -92,6 +106,10 @@ export class IsolatedChromiumBrowser {
     let handle: CloudBrowserHandle;
     let phase: ChromiumStartError['phase'] = 'network';
     let network: ChromiumProfileNetwork;
+    // Nach dem Start wäre auch ein neues Profil bereits gefüllt.
+    const loginEnvironment = this.options.inspectLoginNetwork
+      ? await readLoginEnvironment(lease.directory, this.options.sessionImage)
+      : undefined;
     try {
       network = await this.options.network.resolve(profileId);
       phase = 'launch';
@@ -148,6 +166,7 @@ export class IsolatedChromiumBrowser {
     let stopped = false;
     const inspect = this.options.inspectLoginNetwork;
     return {
+      loginEnvironment,
       loginNetwork: inspect ? () => inspect(network) : undefined,
       run: (operation) => handle.run(operation),
       close: async () => {

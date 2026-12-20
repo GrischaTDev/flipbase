@@ -75,6 +75,7 @@ test('Manuelle Cloud-Einrichtung erlaubt Cookie-Dialog und Wechsel von der Regis
     await page.setContent('<a href="/member/login/email">Mit E-Mail einloggen</a>');
     assert.equal(await allow(), true);
     await page.goto(home + 'member/register/select_type');
+    assert.equal((await remote.loginObservation!()).view, 'register_choice');
     assert.equal(await allow(), false, 'Der Header allein belegt keine Registrierungsauswahl');
     await page.setContent(`
       <header><a data-testid="header--login-button" href="/member/signup/select_type">Anmelden</a></header>
@@ -89,10 +90,12 @@ test('Manuelle Cloud-Einrichtung erlaubt Cookie-Dialog und Wechsel von der Regis
       await page.waitForURL(home + destination, { timeout: 3000 });
     };
     await clickChoice('Einloggen', 'member/login/select_type');
+    assert.equal((await remote.loginObservation!()).view, 'login_choice');
     await page.setContent(`
       <span role="button" data-testid="auth-select-type--login-email"
         onclick="location.href='/member/login/email'">Mit E-Mail einloggen</span>`);
     await clickChoice('Mit E-Mail einloggen', 'member/login/email');
+    assert.equal((await remote.loginObservation!()).view, 'login');
     await page.setContent(
       '<form><input name="username"><input name="password" type="password"><button type="submit">Anmelden</button></form>',
     );
@@ -240,7 +243,7 @@ test('manuelle Geräteprüfung und Sperre sowie automatischer Vorabstopp bleiben
   const scope = { workspaceId: randomUUID(), connectionId: randomUUID() };
   const session = randomUUID();
   const profile = 'chromium_' + randomUUID();
-  const runtime = new BrowserSessionCommands(vintedBrowserActions(chrome));
+  let runtime = new BrowserSessionCommands(vintedBrowserActions(chrome));
   const remote = isolatedBrowserActions({
     request: async (input) =>
       JSON.parse(JSON.stringify(await runtime.request(JSON.parse(JSON.stringify(input))))),
@@ -261,9 +264,10 @@ test('manuelle Geräteprüfung und Sperre sowie automatischer Vorabstopp bleiben
     profiles: { resolve: async () => profile },
     browsers: {
       open: async () => ({
+        loginEnvironment: { profile: 'existing', sessionImage: 'sha256:' + 'a'.repeat(64) },
         loginNetwork: async () => {
           probes++;
-          return { cloudIpId: 42, exitIpId: 42, probe: 'matched' };
+          return { cloudIpId: 42, exitIpId: 42, probe: 'matched', exitAsn: 64500 };
         },
         run: async (operation) => operation(remote),
         close: async () => undefined,
@@ -273,10 +277,15 @@ test('manuelle Geräteprüfung und Sperre sowie automatischer Vorabstopp bleiben
     onLoginTrace: (event) => events.push(event),
   });
   const userId = randomUUID();
+  let confirmAccount = false;
   const api = new MarketplaceBrowserHttpApi({
     broker,
     users: { userId: async () => userId },
-    accounts: { confirm: async () => assert.fail('unexpected confirmation') },
+    accounts: {
+      confirm: async () => {
+        if (!confirmAccount) throw new Error('secret-confirmation');
+      },
+    },
     onLoginDiagnostic: (event) => automatic.push(event),
   });
   const server = api.createServer();
@@ -326,6 +335,9 @@ test('manuelle Geräteprüfung und Sperre sowie automatischer Vorabstopp bleiben
     );
     assert.equal(events.find((e) => e.observation)?.observation?.version, chrome.version());
     assert.equal(events.at(-1)?.phase, 'closed');
+    assert.equal(events.at(-1)?.summary?.result, 'blocked');
+    assert.equal(events.at(-1)?.summary?.deviceCheck, true);
+    assert.equal(events.at(-1)?.summary?.blocked, true);
     assert.equal(new Set(events.map((e) => e.traceId)).size, 1);
     assert.equal(automatic.length, 0);
 
@@ -370,6 +382,55 @@ test('manuelle Geräteprüfung und Sperre sowie automatischer Vorabstopp bleiben
       ],
     );
     assert.equal(probes, 3);
+    runtime = new BrowserSessionCommands(vintedBrowserActions(chrome));
+    await page.setContent('<button style="width:100vw;height:100vh">Einloggen</button>');
+    await page.route('**/api/v2/users/current', (route) =>
+      route.fulfill({ json: { user: { id: 123, login: 'secret-user' } } }),
+    );
+    assert.equal((await post('')).status, 201);
+    assert.equal((await post('frame')).status, 200);
+    await page.route('**/failed?*', (route) => route.abort('connectionfailed'));
+    await page.route('**/server', (route) => route.fulfill({ status: 503 }));
+    await page.route('**/missing', (route) => route.fulfill({ status: 404 }));
+    await page.route('**/api/v2/users/current', (route) => route.fulfill({ status: 403 }), {
+      times: 1,
+    });
+    await page.evaluate(async () => {
+      for (const path of ['/failed?secret-query', '/server', '/missing', '/api/v2/users/current'])
+        await fetch(path).catch(() => undefined);
+    });
+    assert.equal((await post('input', { input: { kind: 'click', x: 0.5, y: 0.5 } })).status, 200);
+    assert.ok(!(await post('identify')).ok);
+    assert.ok(!events.some((event) => event.phase === 'confirmed'));
+    confirmAccount = true;
+    assert.equal((await post('identify')).status, 200);
+    const confirmed = events.at(-1)!;
+    assert.equal(confirmed.phase, 'confirmed');
+    assert.equal(confirmed.mode, 'manual');
+    assert.equal(confirmed.summary?.result, 'confirmed');
+    assert.equal(confirmed.summary?.network?.exitAsn, 64500);
+    assert.equal(confirmed.summary?.environment?.profile, 'existing');
+    assert.equal(confirmed.summary?.version, chrome.version());
+    assert.deepEqual(confirmed.summary?.failures, {
+      transport: 1,
+      http4xx: 1,
+      http5xx: 1,
+      accountForbidden: true,
+    });
+    assert.equal((await post('close')).status, 204);
+    assert.deepEqual(events.at(-1)?.summary, confirmed.summary);
+
+    assert.equal((await post('')).status, 201);
+    assert.deepEqual(
+      await (
+        await post('login', {
+          credentials: { username: 'secret-user', password: 'secret-password' },
+        })
+      ).json(),
+      { status: 'already_authenticated' },
+    );
+    assert.equal(events.at(-1)?.summary?.result, 'already_authenticated');
+    assert.equal((await post('close')).status, 204);
     for (const value of [session, profile, userId, scope.connectionId, 'secret-', 'vinted.de'])
       assert.ok(!JSON.stringify(events).includes(value));
   } finally {

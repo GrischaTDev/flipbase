@@ -5,16 +5,32 @@ import { parseLoginObservation, type LoginObservation } from './vinted-login-obs
 import type { LoginNetwork } from './vinted-login-network.ts';
 
 type LoginStep = 'precheck' | 'after_login' | 'preview' | 'input' | 'verify' | 'identify';
+type Confirmation = 'confirmed' | 'already_authenticated';
+interface LoginSummary {
+  result: Confirmation | 'blocked' | 'unconfirmed';
+  environment: CloudBrowserHandle['loginEnvironment'] | null;
+  network: LoginNetwork | null;
+  version: string | null;
+  failures: LoginObservation['failures'] | null;
+  lastView: LoginObservation['view'];
+  lastCheck: LoginObservation['check'];
+  deviceCheck: boolean;
+  verification: boolean;
+  blocked: boolean;
+  inputDenied: boolean;
+}
+
 export interface LoginTraceEvent {
   event: 'marketplace_login_trace';
   traceId: string;
   attemptId?: string;
   elapsedMs: number;
   provider: 'chromium' | 'gologin';
-  phase: LoginStep | 'network' | 'closed';
+  phase: LoginStep | 'network' | 'confirmed' | 'closed' | 'completed';
   mode: 'preview' | 'manual' | 'automatic' | 'assisted';
   observation?: LoginObservation;
   network?: LoginNetwork;
+  summary?: LoginSummary;
   outcome?:
     | 'authenticated'
     | 'login_pending'
@@ -34,6 +50,7 @@ export class VintedLoginTrace {
   private attemptId?: string;
   private mode: LoginTraceEvent['mode'] = 'preview';
   private previous?: string;
+  private readonly summary: LoginSummary;
 
   constructor(
     handle: CloudBrowserHandle,
@@ -43,11 +60,24 @@ export class VintedLoginTrace {
     this.provider = provider;
     this.sink = sink;
     this.inspect = handle.loginNetwork;
+    this.summary = {
+      result: 'unconfirmed',
+      environment: handle.loginEnvironment ?? null,
+      network: null,
+      version: null,
+      failures: null,
+      lastView: 'unknown',
+      lastCheck: 'unknown',
+      deviceCheck: false,
+      verification: false,
+      blocked: false,
+      inputDenied: false,
+    };
   }
 
   private emit(
     phase: LoginTraceEvent['phase'],
-    data: Pick<LoginTraceEvent, 'observation' | 'network' | 'outcome'> = {},
+    data: Pick<LoginTraceEvent, 'observation' | 'network' | 'outcome' | 'summary'> = {},
   ) {
     try {
       this.sink({
@@ -81,12 +111,11 @@ export class VintedLoginTrace {
       this.inspect = undefined;
       void Promise.resolve()
         .then(inspect)
-        .then((network) => this.emit('network', { network }))
-        .catch(() =>
-          this.emit('network', {
-            network: { cloudIpId: null, exitIpId: null, probe: 'unavailable' },
-          }),
-        );
+        .catch((): LoginNetwork => ({ cloudIpId: null, exitIpId: null, probe: 'unavailable' }))
+        .then((network) => {
+          this.summary.network = network;
+          this.emit('network', { network });
+        });
     }
     let observation: LoginObservation;
     try {
@@ -98,14 +127,45 @@ export class VintedLoginTrace {
     } catch {
       observation = { version: null, view: 'unknown', check: 'unknown' };
     }
-    // Wiederholte Bilder und Tastatureingaben ergeben keine Eingabechronik.
-    const key = JSON.stringify([this.attemptId, this.mode, observation, outcome]);
+    this.summary.version = observation.version ?? this.summary.version;
+    this.summary.failures = observation.failures ?? this.summary.failures;
+    this.summary.lastView = observation.view;
+    this.summary.lastCheck = observation.check;
+    this.summary.deviceCheck ||= observation.check === 'device_check';
+    this.summary.verification ||=
+      observation.view === 'verification' || outcome === 'verification_required';
+    if (observation.check === 'blocked') {
+      this.summary.blocked = true;
+      if (this.summary.result === 'unconfirmed') this.summary.result = 'blocked';
+    }
+    // Änderungen der Zähler allein dürfen keine Eingabechronik erzeugen.
+    const { version, view, check } = observation;
+    const key = JSON.stringify([this.attemptId, this.mode, version, view, check, outcome]);
     if (key !== this.previous || phase === 'after_login' || phase === 'verify')
-      this.emit(phase, { observation, outcome });
+      this.emit(phase, {
+        observation: { version, view, check },
+        outcome,
+        ...(check === 'blocked' ? { summary: { ...this.summary } } : {}),
+      });
     this.previous = key;
   }
 
+  inputDenied() {
+    this.summary.inputDenied = true;
+  }
+
+  confirm(result: Confirmation) {
+    if (this.summary.result === 'already_authenticated' || this.summary.result === result) return;
+    this.summary.result = result;
+    this.emit('confirmed', { summary: { ...this.summary } });
+  }
+
+  completed() {
+    this.emit('completed', { summary: { ...this.summary } });
+  }
+
   close() {
-    if (this.previous) this.emit('closed');
+    if (this.previous || this.summary.inputDenied)
+      this.emit('closed', { summary: { ...this.summary } });
   }
 }

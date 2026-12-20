@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-20 - Juna - Cloud-Anmeldungen im Worker vergleichen
+
+Die private Anmeldediagnose fasst Browser, Sitzungsimage, Profilzustand vor dem Start, vorhandene IP-Kennungen, Anbieter und Netznummer je Sitzung zusammen. Sie trennt die Auswahlseiten, Geräteprüfung, abgewiesene Eingaben und sichtbare Sperren. Die Bestätigung der Identität, eine bereits bestehende Anmeldung und der gespeicherte Abschluss der Cloud-Einrichtung bleiben unterscheidbar.
+
+Chromium-Tests mit lokalen Antworten prüfen den Vergleich über die Prozessgrenze, einschließlich fehlgeschlagener Kontoübernahme, Netzwerkfehlern und geschützter Protokollausgabe. Fehlende Messungen werden nicht als fehlerfreier Verlauf gewertet. Keine echten Anmeldungen ausgelöst.
+
 ## 2026-12-20 - Juna - Anzeige von Favoritenmeldungen im Browsertest prüfen
 
 Zweimal lieferte Chromium in der CI eine leere Liste offener Systemmeldungen. Der Favoritentest prüft nun wie der Aktualisierungstest das tatsächliche Anzeigeereignis mit Ursprung und Ereignis-ID. Er vergleicht Titel und Artikeltext und prüft weiterhin die Glocke und den Lesestatus. Das Verhalten der App bleibt unverändert. Die drei betroffenen Browserfälle für Desktop und emuliertes Android bestanden lokal.
