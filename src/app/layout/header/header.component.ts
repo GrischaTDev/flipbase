@@ -6,6 +6,7 @@ import { ButtonComponent } from '../../shared/components/button/button.component
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   computed,
   inject,
@@ -437,6 +438,27 @@ export class HeaderComponent {
     // Kontorollen allein verleihen keinen Zugriff auf /admin und zeigen
     // deshalb auch keinen Plattform-Admin-Badge.
     void this.operatorService.isOperator();
+
+    const worker = typeof navigator === 'undefined' ? undefined : navigator.serviceWorker;
+    if (worker) {
+      const receive = (event: MessageEvent) => {
+        if (
+          this.accountOnly() ||
+          !worker.controller ||
+          event.source !== worker.controller ||
+          event.data?.type !== 'PWA_FAVORITES_CHANGED'
+        )
+          return;
+        const workspaceId: unknown = event.data.workspaceId;
+        if (typeof workspaceId !== 'string') return;
+        if (!this.personalOnly() && workspaceId === this.workspace.currentWorkspace()?.id)
+          void this.favoriteNotifications.reload();
+        else if (this.accounts().some((account) => account.value === workspaceId))
+          this.teamFeed.reload();
+      };
+      worker.addEventListener('message', receive);
+      inject(DestroyRef).onDestroy(() => worker.removeEventListener('message', receive));
+    }
   }
 
   toggleUserDropdown(): void {

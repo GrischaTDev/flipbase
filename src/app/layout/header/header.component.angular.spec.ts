@@ -354,6 +354,46 @@ describe('HeaderComponent', () => {
     );
   });
 
+  it('aktualisiert bei einem Favoriten-Push nur das eigene oder ein zugängliches Teamkonto', async () => {
+    const controller = {};
+    const worker = Object.assign(new EventTarget(), { controller });
+    const previousWorker = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: worker });
+    try {
+      const fixture = await renderHeader([], 0, [], [], 0, [], 0, true);
+      await fixture.whenStable();
+      const listTeam = vi.mocked(TestBed.inject(WorkspaceService).listTeamNotifications);
+      listTeam.mockClear();
+      const favorites = TestBed.inject(MarketplaceFavoriteNotificationStore);
+      const send = (workspaceId: string, source = controller) => {
+        const event = new MessageEvent('message', {
+          data: { type: 'PWA_FAVORITES_CHANGED', workspaceId },
+        });
+        Object.defineProperty(event, 'source', { value: source });
+        worker.dispatchEvent(event);
+      };
+
+      send('workspace-1', {});
+      send('anderes-konto');
+      await fixture.whenStable();
+      expect(favorites.reload).not.toHaveBeenCalled();
+      expect(listTeam).not.toHaveBeenCalled();
+
+      send('workspace-1');
+      send('workspace-2');
+      await fixture.whenStable();
+      expect(favorites.reload).toHaveBeenCalledOnce();
+      expect(listTeam).toHaveBeenCalledOnce();
+
+      fixture.destroy();
+      send('workspace-1');
+      expect(favorites.reload).toHaveBeenCalledOnce();
+    } finally {
+      if (previousWorker) Object.defineProperty(navigator, 'serviceWorker', previousWorker);
+      else Reflect.deleteProperty(navigator, 'serviceWorker');
+    }
+  });
+
   it('hält Meldungen und Einladungen sichtbar, während die Zugänge neu bestätigt werden', async () => {
     const fixture = await renderHeader([], 0, [generalNotification], [], 0, [], 0, true);
     const header = fixture.componentInstance;

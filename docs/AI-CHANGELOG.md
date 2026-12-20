@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-20 - Juna - Vinted-Favoriten beim Push sofort in der Glocke aktualisieren
+
+Ein offener Flipbase-Tab erhielt beim Anzeigen einer Systemmeldung keinen eigenen Hinweis. Wenn der Echtzeitabruf ausblieb, erschien die bereits gespeicherte Favoritenmeldung erst beim nächsten Abruf. Der Service Worker meldet den Favoriten-Push jetzt mit der Konto-ID an offene Tabs. Die Glocke lädt die gespeicherten Meldungen für das aktuelle oder ein zugängliches Teamkonto neu.
+
+Beim Vinted-Abgleich konnte selbst eine leere Antwort alle Meldungen eines Zeitraums ausblenden. Jetzt ersetzt eine Einzelmeldung nur den zugehörigen Artikel aus dem passenden Beobachtungszeitraum. Der Abgleich berücksichtigt die letzten 30 Minuten und übernimmt den Lesestatus. Ungelesene Einträge sind in beiden Designs zusätzlich zum Punkt hellblau hinterlegt.
+
+Mit abgefangenen Backend-Antworten und einem Test-Push an Chromium geprüft. Vor der Korrektur erschien der Schneeanzug in der Systemmeldung, der Glockenzähler blieb leer. Danach erschien die Meldung im offenen Tab ohne Neuladen und der Zähler stieg auf eins. Die lokale Datenbankprüfung umfasst leere Antworten, teilweise und verspätet gelieferte Einzelmeldungen sowie einen späteren Anstieg beim selben Artikel.
+
 ## 2026-12-20 - Juna - Ersten Klick bei der manuellen Cloud-Anmeldung reparieren
 
 Auf der öffentlichen Vinted-Startseite war der Anmeldelink sichtbar, während die private Kontoabfrage HTTP 403 lieferte. Dadurch verwarf der Worker bereits den Klick auf den nachträglich eingeblendeten Cookie-Banner. Für die manuelle Einrichtung unterscheidet der Worker diese Antwort jetzt von einer Störung. Eine Bedienung erfordert in diesem Fall eine bekannte öffentliche Seite mit sichtbaren Anmeldeelementen. Ein Cookie-Banner allein reicht nicht aus. Die Kontoauskunft bleibt verweigert und bestätigt keine Identität.

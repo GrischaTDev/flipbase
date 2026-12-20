@@ -41,6 +41,8 @@ create table public.marketplace_favorite_notification_events (
   title text not null,
   previous_favorites bigint not null check (previous_favorites >= 0 and previous_favorites <= 9007199254740991),
   favorites bigint not null check (favorites > previous_favorites and favorites <= 9007199254740991),
+  previous_observed_at timestamptz,
+  native_shadowed boolean not null default false,
   observed_at timestamptz not null check (isfinite(observed_at)),
   setting_version bigint not null check (setting_version > 0),
   unique (workspace_id, connection_id, external_listing_id, observed_at),
@@ -199,8 +201,8 @@ begin
     select id into v_notification_id from public.marketplace_favorite_notifications
       where workspace_id = new.workspace_id and connection_id = new.connection_id and observed_at = new.observed_at;
   end if;
-  insert into public.marketplace_favorite_notification_events(workspace_id,connection_id,notification_id,entry_id,external_listing_id,title,previous_favorites,favorites,observed_at,setting_version)
-    values(new.workspace_id,new.connection_id,v_notification_id,new.id,new.external_id,coalesce(new.body->>'title','Inserat'),v_previous,v_favorites,new.observed_at,v_setting.version)
+  insert into public.marketplace_favorite_notification_events(workspace_id,connection_id,notification_id,entry_id,external_listing_id,title,previous_favorites,favorites,previous_observed_at,observed_at,setting_version)
+    values(new.workspace_id,new.connection_id,v_notification_id,new.id,new.external_id,coalesce(new.body->>'title','Inserat'),v_previous,v_favorites,old.observed_at,new.observed_at,v_setting.version)
     on conflict (workspace_id,connection_id,external_listing_id,observed_at) do nothing;
   return new;
 end;
@@ -325,15 +327,41 @@ begin
   -- Gelöschte Ereignisse innerhalb des Importfensters bleiben als Deduplizierbeleg bestehen.
   delete from public.marketplace_native_favorite_notifications where (workspace_id,connection_id)=(p_workspace_id,p_connection_id)
     and cleared and event_at<=v_now-interval '30 days';
-  -- Nach einem frischen, erfolgreichen nativen Abruf gilt für dieses Zeitfenster
-  -- genau eine Quelle in der Glocke. Nettozähler bleiben für Push und Ausfälle erhalten.
-  if jsonb_array_length(p_events)<200 then
-    update public.marketplace_favorite_notifications set native_shadowed=true
-    where (workspace_id,connection_id)=(p_workspace_id,p_connection_id) and not native_shadowed
-      and observed_at>greatest(v_settings.native_baseline_at,coalesce(v_settings.native_last_checked_at,v_settings.native_baseline_at),v_now-interval '30 minutes')
-      and observed_at<=v_now;
-    get diagnostics v_rowcount = row_count;
+  -- Eine verspätete Einzelmeldung ersetzt nur den passenden Artikel im Beobachtungszeitraum.
+  -- Die ursprüngliche Sammelmeldung bleibt für den Push vollständig erhalten.
+  with matches as (
+    select e.id as event_id, f.id as native_id, n.read
+    from public.marketplace_favorite_notifications n
+    join public.marketplace_favorite_notification_events e
+      on (e.workspace_id,e.connection_id,e.notification_id)=(n.workspace_id,n.connection_id,n.id)
+    join public.marketplace_native_favorite_notifications f
+      on (f.workspace_id,f.connection_id,f.owner_account_id,f.item_id)=
+         (e.workspace_id,e.connection_id,p_external_account_id,e.external_listing_id)
+      and f.event_at>greatest(v_settings.native_baseline_at,e.previous_observed_at,v_now-interval '30 minutes')
+      and f.event_at<=e.observed_at
+    where (n.workspace_id,n.connection_id)=(p_workspace_id,p_connection_id) and not n.native_shadowed
+      and not e.native_shadowed
+      and e.setting_version=v_settings.version
+      and n.observed_at>greatest(v_settings.native_baseline_at,v_now-interval '30 minutes')
+      and n.observed_at<=v_now
+  ), keep_read as (
+    update public.marketplace_native_favorite_notifications f set read=true
+    from matches m where f.id=m.native_id and m.read and not f.read
+  )
+  update public.marketplace_favorite_notification_events e set native_shadowed=true
+    from matches m where e.id=m.event_id;
+  get diagnostics v_rowcount = row_count;
+  if v_rowcount>0 then
     v_inserted:=v_inserted+v_rowcount;
+    update public.marketplace_favorite_notifications n set native_shadowed=true
+    where (n.workspace_id,n.connection_id)=(p_workspace_id,p_connection_id) and not n.native_shadowed
+      and n.observed_at>greatest(v_settings.native_baseline_at,v_now-interval '30 minutes')
+      and n.observed_at<=v_now
+      and not exists (
+        select 1 from public.marketplace_favorite_notification_events e
+        where (e.workspace_id,e.connection_id,e.notification_id)=(n.workspace_id,n.connection_id,n.id)
+          and not e.native_shadowed
+      );
   end if;
   update public.marketplace_favorite_notification_settings set native_last_checked_at=v_now where id=v_settings.id;
   if v_inserted>0 then perform realtime.send('{}'::jsonb,'favorite_notifications_changed','workspace:' || p_workspace_id::text || ':marketplace_notifications',true); end if;
@@ -369,7 +397,7 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object('id',n.id,'connectionId',n.connection_id,'accountName',n.display_name,'observedAt',n.observed_at,'read',n.read,
     'listings',case when f.id is not null then jsonb_build_array(jsonb_build_object('entryId',f.entry_id,'title',f.title,'previousFavorites',0,'favorites',1))
       else coalesce((select jsonb_agg(jsonb_build_object('entryId',e.entry_id,'title',e.title,'previousFavorites',e.previous_favorites,'favorites',e.favorites) order by e.id)
-        from public.marketplace_favorite_notification_events e where (e.workspace_id,e.connection_id,e.notification_id)=(n.workspace_id,n.connection_id,n.legacy_id)),'[]'::jsonb) end,
+        from public.marketplace_favorite_notification_events e where (e.workspace_id,e.connection_id,e.notification_id)=(n.workspace_id,n.connection_id,n.legacy_id) and not e.native_shadowed),'[]'::jsonb) end,
     'nativeFavorite',case when f.id is not null and not f.evidence_conflict and n.status='connected' and exists (
       select 1 from public.marketplace_account_entries p where (p.workspace_id,p.connection_id,p.id)=(n.workspace_id,n.connection_id,f.entry_id)
         and p.kind='publication' and p.external_id=f.item_id

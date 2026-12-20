@@ -44,6 +44,7 @@
   --color-fb-border-subtle: var(--fb-border-subtle);
   --color-fb-border-hover: var(--fb-border-hover);
   --color-fb-line: var(--fb-line);
+  --color-fb-unread: var(--fb-control-focus);
 
   --color-fb-text-primary: var(--fb-text-primary);
   --color-fb-text-secondary: var(--fb-text-secondary);

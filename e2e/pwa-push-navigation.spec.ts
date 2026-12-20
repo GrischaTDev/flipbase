@@ -1,5 +1,5 @@
 import { chromium, devices, expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { mockMarketplace, workspaceId } from './support/marketplace-account-fixture';
+import { accountIds, mockMarketplace, workspaceId } from './support/marketplace-account-fixture';
 
 const userId = '25000000-0000-4000-8000-000000000001';
 const payload = {
@@ -98,6 +98,94 @@ const pushTest = test.extend<{ pushContext: BrowserContext }>({
     }
   },
 });
+
+pushTest(
+  'a favorite push updates the bell in an open tab without a click @worker',
+  async ({ pushContext: context, baseURL }) => {
+    const page = context.pages()[0]!;
+    await backend(page);
+    const favorite = {
+      ...payload,
+      category: 'favorite',
+      title: 'Artikel wurde favorisiert · Vinted-Testkonto',
+      body: 'Schneeanzug',
+      target: { kind: 'vinted_favorites', connectionId: accountIds[0] },
+    };
+    const listing = {
+      id: '7',
+      connectionId: accountIds[0],
+      accountName: 'Vinted-Testkonto',
+      observedAt: new Date().toISOString(),
+      read: false,
+      listings: [
+        { entryId: payload.eventId, title: 'Schneeanzug', previousFavorites: 0, favorites: 1 },
+      ],
+    };
+    const items = [
+      {
+        ...listing,
+        id: '6',
+        read: true,
+        listings: [{ ...listing.listings[0], entryId: accountIds[1], title: 'Schal' }],
+      },
+    ];
+    await page.route('**/rpc/marketplace_read_favorite_notifications', (route) =>
+      route.fulfill({
+        json: { workspaceId, items, unreadCount: items.filter((item) => !item.read).length },
+      }),
+    );
+    await page.route('**/rpc/marketplace_mark_favorite_notifications', (route) => {
+      listing.read = true;
+      return route.fulfill({ json: { ok: true } });
+    });
+    const initialFeed = page.waitForResponse('**/rpc/marketplace_read_favorite_notifications');
+    const origin = new URL(baseURL!).origin;
+    const cdp = await context.newCDPSession(page);
+    let registrationId: string | undefined;
+    cdp.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => {
+      const registration = registrations.find((entry) => entry.scopeURL === `${origin}/`);
+      if (registration) registrationId = registration.registrationId;
+    });
+    await cdp.send('ServiceWorker.enable');
+    await page.goto('/dashboard');
+    await initialFeed;
+    const bell = page.getByRole('button', { name: 'Benachrichtigungen', exact: true });
+    await expect(bell).toBeVisible();
+    await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+    await expect.poll(() => registrationId).toBeTruthy();
+
+    items.unshift(listing);
+    await cdp.send('ServiceWorker.deliverPushMessage', {
+      origin,
+      registrationId: registrationId!,
+      data: JSON.stringify(favorite),
+    });
+    await expect
+      .poll(() =>
+        page.evaluate(async () =>
+          (await (await navigator.serviceWorker.ready).getNotifications()).map(({ body }) => body),
+        ),
+      )
+      .toContain('Schneeanzug');
+    await expect(page.locator('[data-notification-bell]')).toHaveText('1', { timeout: 5000 });
+    await bell.click();
+    const menu = page.locator('#header-notification-menu');
+    const incoming = menu.getByRole('link').filter({ hasText: 'Schneeanzug' });
+    const read = menu.getByRole('link').filter({ hasText: 'Schal' });
+    await expect(incoming).toBeVisible();
+    for (const dark of [false, true]) {
+      await page.evaluate((dark) => document.documentElement.classList.toggle('dark', dark), dark);
+      await expect(incoming).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      await expect(read).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    }
+    await menu.getByRole('button', { name: 'Gelesen', exact: true }).click();
+    await expect(menu).toBeHidden();
+    await expect(page.locator('[data-notification-bell]')).toHaveText('');
+    await bell.click();
+    await expect(incoming).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(page).toHaveURL(/\/dashboard$/);
+  },
+);
 
 pushTest(
   'a real second build receives push while waiting and after the last app window closes @worker',
