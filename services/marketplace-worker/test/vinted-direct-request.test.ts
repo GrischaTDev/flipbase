@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { createCipheriv, pbkdf2Sync } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
-import { createServer } from 'node:http';
+import { createServer, type RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { Impit } from 'impit';
 import type { ChromiumContainerLauncher } from '../src/chromium-container-launcher.ts';
 import {
   VintedDirectRequests,
@@ -153,6 +154,104 @@ test('only the known reading addresses are allowed', () => {
     undefined,
   ])
     assert.equal(isVintedDirectReadPath(path), false, String(path));
+});
+
+// Sowohl das Ziel als auch der Testproxy sind derselbe lokale HTTP-Server.
+async function localResponse(handler: RequestListener) {
+  const server = createServer(handler);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    return await requestThroughProxy(url + '/read', {}, { server: url });
+  } finally {
+    server.close();
+    server.closeAllConnections();
+  }
+}
+
+const failedRead = {
+  status: 0,
+  isJson: false,
+  isChallenge: false,
+  retryAfter: null,
+  failure: 'network',
+  body: '',
+};
+
+test('invalid proxy setup returns a sanitized error before issuing a request', async () => {
+  assert.deepEqual(
+    await requestThroughProxy(
+      'http://127.0.0.1/',
+      {},
+      {
+        server: 'invalid secret address',
+        password: 'private',
+      },
+    ),
+    failedRead,
+  );
+});
+
+for (const name of ['TimeoutError', 'ReadTimeout']) {
+  test(name + ' discloses no exception details', async (t) => {
+    t.mock.method(Impit.prototype, 'fetch', async () => {
+      throw Object.assign(new Error('private'), { name });
+    });
+    const url = 'http://127.0.0.1:8080';
+    assert.deepEqual(await requestThroughProxy(url, {}, { server: url }), {
+      ...failedRead,
+      failure: 'timeout',
+    });
+  });
+}
+
+test('discards partial data after a broken transfer', async () => {
+  const response = await localResponse((_, res) => {
+    res.writeHead(200, { 'content-length': '100', connection: 'close' });
+    res.end('partial response');
+  });
+  assert.deepEqual(response, failedRead);
+});
+
+test('invalid UTF-8 is rejected without returning a partial message', async () => {
+  const response = await localResponse((_, res) => res.end(Buffer.from([65, 0xc3])));
+  assert.deepEqual(response, failedRead);
+});
+
+test('reads exactly 3 MiB of UTF-8 through the real client', async () => {
+  const body = JSON.stringify('ä'.repeat((3 * 1024 * 1024 - 2) / 2));
+  const response = await localResponse((_, res) => {
+    res.setHeader('content-type', 'application/json');
+    res.end(body);
+  });
+  assert.equal(response.failure, null);
+  assert.equal(response.status, 200);
+  assert.equal(response.isJson, true);
+  assert.ok(response.body === body);
+});
+
+test(
+  'rejects a chunked body one byte over the limit before the server ends it',
+  { timeout: 5000 },
+  async () => {
+    const response = await localResponse((_, res) => {
+      res.write(Buffer.alloc(3 * 1024 * 1024, 65));
+      res.write('!');
+    });
+    assert.deepEqual(response, failedRead);
+  },
+);
+
+test('returns a redirect without requesting its destination', async () => {
+  let requests = 0;
+  const response = await localResponse((_, res) => {
+    requests++;
+    res.writeHead(302, { Location: '/other' });
+    res.end();
+  });
+  assert.equal(requests, 1);
+  assert.equal(response.status, 302);
+  assert.equal(response.body, '');
 });
 
 test('direct requests leave only through the account proxy', async () => {

@@ -90,12 +90,11 @@ function proxyUrl(proxy: DirectReadProxy): string {
 
 /** Ein GET über die feste IP des Kontos mit echtem Chrome-TLS-Fingerabdruck. Weiterleitungen werden nicht verfolgt. */
 export const requestThroughProxy: DirectRequest = async (url, headers, proxy) => {
-  const impit = new Impit({
-    browser: 'chrome',
-    proxyUrl: proxyUrl(proxy),
-  });
-
   try {
+    const impit = new Impit({
+      browser: 'chrome',
+      proxyUrl: proxyUrl(proxy),
+    });
     const response = await impit.fetch(url, {
       method: 'GET',
       headers,
@@ -103,17 +102,15 @@ export const requestThroughProxy: DirectRequest = async (url, headers, proxy) =>
       timeout: requestTimeoutMs,
     });
 
-    const body = await response.text();
-    if (Buffer.byteLength(body, 'utf8') > maxBodyBytes) {
-      return {
-        status: 0,
-        isJson: false,
-        isChallenge: false,
-        retryAfter: null,
-        failure: 'network',
-        body: '',
-      };
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    let length = 0;
+    let body = '';
+    for await (const chunk of response.body) {
+      length += chunk.byteLength;
+      if (length > maxBodyBytes) throw new Error('Antwort zu groß');
+      body += decoder.decode(chunk, { stream: true });
     }
+    body += decoder.decode();
 
     const contentType = response.headers.get('content-type') ?? '';
     const retryAfter = response.headers.get('retry-after');
@@ -129,7 +126,9 @@ export const requestThroughProxy: DirectRequest = async (url, headers, proxy) =>
   } catch (error) {
     const isTimeout =
       error instanceof Error &&
-      (error.name === 'TimeoutError' || error.message.toLowerCase().includes('timeout'));
+      (error.name === 'TimeoutError' ||
+        error.name.endsWith('Timeout') ||
+        error.message.toLowerCase().includes('timeout'));
 
     return {
       status: 0,
