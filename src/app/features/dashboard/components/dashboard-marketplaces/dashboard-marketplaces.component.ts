@@ -62,7 +62,7 @@ const connections: Record<MarketplaceId, string> = {
 
   templateUrl: './dashboard-marketplaces.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'min-w-0', '[class.hidden]': '!enabled().length' },
+  host: { class: 'flex flex-1 min-w-0', '[class.hidden]': '!enabled().length' },
 })
 export class DashboardMarketplacesComponent {
   private readonly injector = inject(Injector);

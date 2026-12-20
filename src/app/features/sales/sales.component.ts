@@ -49,7 +49,8 @@ import { ProductThumbnailComponent } from '../../shared/components/product-thumb
 import { InvoiceService } from '../../core/services/invoice.service';
 import { ReturnService } from './services/return.service';
 import { InvoiceModalComponent } from './components/invoice-modal/invoice-modal.component';
-import { CatalogProductSaleMedia, Sale, SaleLine } from '../../core/models/flipbase.models';
+import { saleImagePath, firstSaleImagePath } from '../../core/utils/sale-image';
+import { Sale } from '../../core/models/flipbase.models';
 import { Invoice } from '../../core/models/invoice.models';
 import { CompanyDocumentError } from '../../core/models/company-document.models';
 import { ReturnRecord } from '../../core/models/return.models';
@@ -521,44 +522,8 @@ export class SalesComponent {
     return this.salesService.metricsForSale(sale);
   }
 
-  saleImagePath(sale: Sale, line: SaleLine | undefined): string | null {
-    const item =
-      line?.inventory_item ??
-      (!line || line.inventory_item_id === sale.inventory_item_id
-        ? sale.inventory_item
-        : undefined);
-    const images = (item?.media ?? []).filter(
-      (media) => !media.mime_type || media.mime_type.startsWith('image/'),
-    );
-    return (
-      images.find((media) => media.is_primary)?.storage_path ??
-      images.sort((left, right) => (left.sort_order ?? 0) - (right.sort_order ?? 0))[0]
-        ?.storage_path ??
-      this.catalogSaleImagePath(line?.catalog_product) ??
-      this.catalogSaleImagePath(item?.purchase_line?.catalog_product) ??
-      null
-    );
-  }
-
-  private catalogSaleImagePath(product: CatalogProductSaleMedia | null | undefined): string | null {
-    const media = [...(product?.catalog_product_media ?? [])].sort(
-      (left, right) =>
-        Number(right.is_primary) - Number(left.is_primary) ||
-        left.sort_order - right.sort_order ||
-        (left.created_at ?? '').localeCompare(right.created_at ?? '') ||
-        left.id.localeCompare(right.id),
-    );
-    return media[0]?.storage_path ?? null;
-  }
-
-  firstSaleImagePath(sale: Sale): string | null {
-    for (const line of sale.lines ?? []) {
-      const path = this.saleImagePath(sale, line);
-      if (path) return path;
-    }
-    return this.saleImagePath(sale, undefined);
-  }
-
+  readonly saleImagePath = saleImagePath;
+  readonly firstSaleImagePath = firstSaleImagePath;
   saleThumbnail(path: string): string | null {
     return this.media.getProductThumbnailUrl(path) || null;
   }
