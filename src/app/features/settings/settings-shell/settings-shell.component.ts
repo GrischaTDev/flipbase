@@ -21,7 +21,12 @@ import {
 } from '../../../shared/components/custom-select/custom-select.component';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import { isWorkspaceShopActive } from '../../../core/models/workspace-shop.models';
-import { SETTINGS_GROUPS, settingsGroups } from '../../../core/config/settings-navigation';
+import {
+  SETTINGS_GROUPS,
+  settingsGroups,
+  settingsSectionMenu,
+  settingsUrl,
+} from '../../../core/config/settings-navigation';
 
 const CLASSIC_ORDER: readonly string[] = [
   'account',
@@ -94,23 +99,7 @@ export class SettingsShellComponent {
 
   constructor() {
     this.layout.setViewportLocked(!this.printView());
-    const groups = computed(() =>
-      this.groups().map((group) => ({
-        ...group,
-        items: group.items.map((item) => ({
-          ...item,
-          id: item.path,
-          path: '/settings/' + item.path,
-        })),
-      })),
-    );
-    this.layout.sectionMenu.set({
-      title: 'Einstellungen',
-      label: 'Einstellungsbereiche',
-      groups,
-      items: computed(() => groups().flatMap((group) => group.items)),
-      activeId: this.currentPath,
-    });
+    this.layout.sectionMenu.set(settingsSectionMenu(this.groups, this.currentPath));
     this.destroyRef.onDestroy(() => {
       this.layout.sectionMenu.set(null);
       this.layout.setViewportLocked(false);
@@ -136,7 +125,7 @@ export class SettingsShellComponent {
 
   async onMobileSectionChange(path: string | null): Promise<void> {
     if (!path || !this.navigation().some((item) => item.path === path)) return;
-    await this.router.navigate(['/settings', path]);
+    await this.router.navigateByUrl(settingsUrl(path));
   }
 
   private pathFromUrl(url: string): string {

@@ -162,7 +162,7 @@ describe('Arbeitsnavigation und Ideen in der Sidebar', () => {
     expect(element.querySelector('#sidebar-group-tools')?.getAttribute('aria-expanded')).toBe(
       'false',
     );
-    expect(element.querySelector('nav[aria-label=Bereiche] a[href="/master-data"]')).not.toBeNull();
+    expect(element.querySelector('nav[aria-label=Bereiche] a[href="/master-data"]')).toBeNull();
     expect(names).toEqual(['Warenwirtschaft', 'Finanzen', 'Tools']);
     expect(links).toEqual([
       ['/purchases', '/sales', '/catalog'],

@@ -1,4 +1,8 @@
-import { settingsGroups } from '../../core/config/settings-navigation';
+import {
+  settingsGroups,
+  settingsSectionMenu,
+  settingsUrl,
+} from '../../core/config/settings-navigation';
 import { communityLinks } from '../../core/config/community-navigation';
 import { PageLayoutService } from '../../core/services/page-layout.service';
 import {
@@ -224,9 +228,18 @@ export class SidebarComponent {
   private readonly workspace = inject(WorkspaceService);
 
   private readonly layout = inject(PageLayoutService);
-  readonly sectionMenu = computed(() =>
-    isShopWorkspaceRoute(this.currentUrl()) ? null : this.layout.sectionMenu(),
+  private readonly settingsGroups = computed(() =>
+    settingsGroups(this.workspace.currentRole(), !this.demoOnly(), true),
   );
+  private readonly masterDataMenu = settingsSectionMenu(
+    this.settingsGroups,
+    signal(MASTER_DATA_NAVIGATION.path),
+  );
+  readonly sectionMenu = computed(() => {
+    if (isShopWorkspaceRoute(this.currentUrl())) return null;
+    if (this.active(MASTER_DATA_NAVIGATION)) return this.masterDataMenu;
+    return this.layout.sectionMenu();
+  });
   readonly isOpen = input(false);
   readonly closed = output<void>();
   private readonly tabletViewport =
@@ -256,8 +269,6 @@ export class SidebarComponent {
   readonly inSupport = computed(() =>
     isNavigationItemActive(this.supportLink(), this.currentUrl()),
   );
-  readonly masterData = MASTER_DATA_NAVIGATION;
-  readonly inMasterData = computed(() => this.active(this.masterData));
   readonly demoOnly = computed(
     () => !this.shop.active() && !isShopWorkspaceRoute(this.currentUrl()),
   );
@@ -277,7 +288,9 @@ export class SidebarComponent {
     () => !this.inSupport() && isNavigationItemActive(this.communityLink(), this.currentUrl()),
   );
   readonly inSettings = computed(
-    () => !isShopWorkspaceRoute(this.currentUrl()) && this.active(this.settings),
+    () =>
+      !isShopWorkspaceRoute(this.currentUrl()) &&
+      (this.active(this.settings) || this.active(MASTER_DATA_NAVIGATION)),
   );
   readonly closeIcon = X;
   readonly plansIcon = LucideArrowUpRight;
@@ -459,19 +472,15 @@ export class SidebarComponent {
         }
       }
     }
-    for (const group of settingsGroups(this.workspace.currentRole(), !this.demoOnly(), true)) {
+    for (const group of this.settingsGroups()) {
       for (const item of group.items) {
-        add(
-          { label: item.label, path: '/settings/' + item.path },
-          'Einstellungen › ' + group.label,
-        );
+        add({ label: item.label, path: settingsUrl(item.path) }, 'Einstellungen › ' + group.label);
       }
     }
     for (const item of communityLinks(this.unrestricted() ? '/community' : '/support')) {
       add(item, 'Community');
     }
     if (this.unrestricted()) {
-      add(this.masterData, 'Flipbase');
       add(this.communityLink(), 'Flipbase');
     }
     if (this.showPlans()) add(this.plans, 'Flipbase');

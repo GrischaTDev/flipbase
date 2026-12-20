@@ -50,17 +50,13 @@
             [attr.data-area]="entry.id"
             [attr.aria-label]="
               entry.id === 'home'
-                ? !section && !inMasterData() && current.id === 'home'
+                ? !section && current.id === 'home'
                   ? 'Flipbase – Zur Übersicht'
                   : 'Zurück zu Flipbase'
                 : null
             "
             [attr.aria-current]="
-              !inMasterData() &&
-              !inSettings() &&
-              !inSupport() &&
-              !inCommunity() &&
-              current.id === entry.id
+              !inSettings() && !inSupport() && !inCommunity() && current.id === entry.id
                 ? 'true'
                 : null
             "
@@ -132,20 +128,6 @@
           <svg [lucideIcon]="supportIcon" class="size-6" aria-hidden="true"></svg>
           Support
         </a>
-        @if (unrestricted()) {
-          <a
-            [class]="railClass"
-            class="rail-link flex"
-            data-area="master-data"
-            [routerLink]="masterData.path"
-            [title]="label(masterData)"
-            [attr.aria-current]="inMasterData() ? 'page' : null"
-            (click)="selectPage()"
-          >
-            <svg [lucideIcon]="iconFor(masterData)" class="size-6" aria-hidden="true"></svg>
-            {{ label(masterData) }}
-          </a>
-        }
         <a
           [class]="railClass"
           class="rail-link flex"

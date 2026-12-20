@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-20 - Juna - Stammdaten in die Einstellungen verschieben
+
+Im neuen Design stehen die Stammdaten unter „Einstellungen → Daten & Rechtliches“. Der eigene Eintrag in der Bereichsleiste entfällt. Auch beim direkten Aufruf einer Stammdatenseite bleibt das Einstellungsmenü aktiv. Die Menüsuche und die mobile Auswahl verwenden dieselben Ziele. Die klassische Navigation und die Zugriffsrechte bleiben unverändert.
+
 ## 2026-12-20 - Juna - Vinted-Verkäufe aus Bestellchats wieder zuordnen
 
 Vinted liefert in Bestellchats eine Zahlungsreferenz statt der bisherigen Transaktionsnummer. Der Cloud-Abgleich prüft die Transaktion gegen Verkäufer, Käufer und beide Gesprächskennungen. Er prüft auch bereits gelesene Verkaufsvorschauen erneut, wenn der Verkauf bisher fehlte. Die Versandaktion prüft die aktuelle Transaktion und die zugehörige Bestellung vor dem Anfordern und Abholen. Die Glocke übernimmt das Artikelfoto aus dem zugehörigen Chat.
