@@ -82,56 +82,13 @@ for (const width of [1440, 390]) {
     await page.getByRole('button', { name: 'Testkonto A einstellen', exact: true }).click();
     await expect(
       page.getByRole('dialog').getByRole('switch', { name: 'Neue Favoriten', exact: true }),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await expect(
       page.getByRole('dialog').getByRole('switch', { name: 'Neue Nachrichten', exact: true }),
-    ).toBeVisible();
-    if (width === 1440) {
-      const messageSwitch = page.getByRole('dialog').getByRole('switch', {
-        name: 'Neue Nachrichten',
-        exact: true,
-      });
-      const paymentSwitch = page.getByRole('dialog').getByRole('switch', {
-        name: 'Zahlungen und Rückerstattungen',
-        exact: true,
-      });
-      await expect(paymentSwitch).toHaveAttribute('aria-checked', 'true');
-      await paymentSwitch.click();
-      await expect(paymentSwitch).toHaveAttribute('aria-checked', 'false');
-      await expect(messageSwitch).toBeEnabled();
-      await expect(messageSwitch).toHaveAttribute('aria-checked', 'true');
-      await messageSwitch.click();
-      await expect(messageSwitch).toHaveAttribute('aria-checked', 'false');
-      await expect(messageSwitch).toBeEnabled();
-      expect(
-        calls.filter((call) => call.name === 'marketplace_set_notification_category_settings'),
-      ).toEqual([
-        {
-          name: 'marketplace_set_notification_category_settings',
-          body: {
-            p_workspace_id: workspaceId,
-            p_connection_id: accountIds[0],
-            p_category: 'payments',
-            p_enabled: false,
-            p_expected_version: 0,
-          },
-        },
-        {
-          name: 'marketplace_set_notification_category_settings',
-          body: {
-            p_workspace_id: workspaceId,
-            p_connection_id: accountIds[0],
-            p_category: 'messages',
-            p_enabled: false,
-            p_expected_version: 1,
-          },
-        },
-      ]);
-      await page.getByRole('button', { name: 'Dialog schließen', exact: true }).click();
-      await page.getByRole('button', { name: 'Testkonto A einstellen', exact: true }).click();
-      await expect(paymentSwitch).toHaveAttribute('aria-checked', 'false');
-      await expect(messageSwitch).toHaveAttribute('aria-checked', 'false');
-    }
+    ).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toContainText('Anmeldung & Verbindung');
+    await expect(page.getByRole('dialog')).toContainText('Betrieb');
+    await expect(page.getByRole('dialog')).toContainText('Zu Vinted-Einstellungen');
     await expect(page.getByRole('button', { name: 'Konto entfernen', exact: true })).toBeVisible();
     await page.addScriptTag({ content: axe.source });
     expect(
