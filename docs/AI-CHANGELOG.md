@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-21 - Juna - Vinted-Anmeldeprozess, Kontoeinstellungen und Camoucat-Vollbild überarbeiten
+
+- Das Camoucat-Sitzungsfenster startet jetzt mit eigener Openbox-Konfiguration (`decor=no`, `position=(0,0)`, `maximized=yes`) und `viewport: null` randlos im Vollbild ohne schwarzen Versatz und ohne verschiebbaren Fensterrahmen.
+- Der Vinted-Anmeldeprozess läuft jetzt als durchgängiges Split-Sheet in einem einzigen Modal (Flipbase-Gelb statt altem Dropdown, feste Cloud-/Lokal-Karten ohne verzögertes Nachspringen, animierte Cloud-Vorbereitung, Theater-Browser mit leisem Hintergrund-Auto-Refresh, integrierter Datenabgleich ohne zweites Modal und Abschlussbildschirm mit grünem Haken und „Jetzt loslegen“).
+- Das Kontoeinstellungen-Modal hinter den drei Punkten (`⋮`) wurde neu strukturiert und zeigt nur noch die Verwaltung des jeweiligen Kontos (Anmeldung & Verbindung, Betrieb, Gefahrenzone); die globalen Benachrichtigungen wurden dort entfernt und verweisen dezent auf die gemeinsamen Vinted-Einstellungen.
+
 ## 2026-12-21 - Juna - Camoucat als lizenzfreien Anti-Detect-Browser im Sitzungsimage ergänzen
 
 - Das isolierte Browser-Sitzungsimage enthält jetzt zusätzlich zum bestehenden Chrome das per SHA-256 geprüfte Open-Source-Camoucat-Binary (`v159.0-beta.48`, `camoucat@0.5.12`) mit fester Windows-Geräteidentität je Profil (`/profile/camoucat-identity.json`).

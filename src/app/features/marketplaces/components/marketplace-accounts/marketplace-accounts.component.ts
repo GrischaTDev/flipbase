@@ -1,4 +1,4 @@
-import { MarketplaceAccountHeaderComponent } from '../marketplace-account-header/marketplace-account-header.component';
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -12,7 +12,6 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
-import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { AuthService } from '../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
@@ -26,14 +25,15 @@ import { MarketplaceAccountStore } from '../../services/marketplace-account.stor
 import { CLOUD_PURCHASE_PENDING_MESSAGE } from '../../services/marketplace-cloud-setup-api.service';
 import { MarketplaceCloudSetupStore } from '../../services/marketplace-cloud-setup.store';
 import { VintedLocalExtensionBridge } from '../../services/vinted-local-extension-bridge';
-import { LucideLink2 } from '@lucide/angular';
+import { LucideCloud, LucideDynamicIcon, LucideLaptop, LucideLink2 } from '@lucide/angular';
 import { VintedLocalConnectComponent } from '../vinted-local-connect/vinted-local-connect.component';
 import { MarketplaceBrowserTestComponent } from '../marketplace-browser-test/marketplace-browser-test.component';
 
 @Component({
   selector: 'app-marketplace-accounts',
   imports: [
-    MarketplaceAccountHeaderComponent,
+    NgTemplateOutlet,
+    LucideDynamicIcon,
     VintedLocalConnectComponent,
     ReactiveFormsModule,
     ButtonComponent,
@@ -41,7 +41,6 @@ import { MarketplaceBrowserTestComponent } from '../marketplace-browser-test/mar
     ModalShellComponent,
     NoticeBannerComponent,
     TextFieldComponent,
-    CustomSelectComponent,
     MarketplaceBrowserTestComponent,
   ],
   templateUrl: './marketplace-accounts.component.html',
@@ -55,7 +54,16 @@ export class MarketplaceAccountsComponent {
   readonly cloud = inject(MarketplaceCloudSetupStore);
   readonly extension = inject(VintedLocalExtensionBridge);
   readonly loginPreviewActive = signal(false);
+  readonly loginWizardStep = signal<2 | 3 | 4>(2);
   protected readonly loginIcon = LucideLink2;
+  protected readonly cloudIcon = LucideCloud;
+  protected readonly localIcon = LucideLaptop;
+  readonly wizardSteps = [
+    { n: 1 as const, title: 'Konto', sub: 'Name & Verbindung' },
+    { n: 2 as const, title: 'Anmeldung', sub: 'Bei Vinted einloggen' },
+    { n: 3 as const, title: 'Abgleich', sub: 'Daten übernehmen' },
+    { n: 4 as const, title: 'Fertig', sub: 'Sofort einsatzbereit' },
+  ];
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private cloudToastId: number | null = null;
@@ -110,8 +118,31 @@ export class MarketplaceAccountsComponent {
     ],
   });
   readonly connectionMethod = new FormControl<'local' | 'cloud'>('local', { nonNullable: true });
-  private readonly selectedMethod = toSignal(this.connectionMethod.valueChanges, {
+  readonly selectedMethod = toSignal(this.connectionMethod.valueChanges, {
     initialValue: this.connectionMethod.value,
+  });
+  private readonly enteredName = toSignal(this.name.valueChanges, {
+    initialValue: this.name.value,
+  });
+  readonly liveAccountName = computed(
+    () => this.dialogConnection()?.displayName || this.enteredName().trim() || 'Neues Konto',
+  );
+  readonly activeWizardStep = computed<1 | 2 | 3 | 4>(() => {
+    if (this.checkingCloud()) return 2;
+    const current = this.dialog();
+    if (!current || current.mode === 'create') return 1;
+    if (current.mode === 'local_login') return 2;
+    if (current.mode === 'login') return this.loginWizardStep();
+    return 1;
+  });
+  readonly showWizardRail = computed(() => {
+    if (this.loginPreviewActive()) return false;
+    if (this.checkingCloud()) return true;
+    const current = this.dialog();
+    return (
+      current !== null &&
+      (current.mode === 'create' || current.mode === 'login' || current.mode === 'local_login')
+    );
   });
   readonly form = new FormGroup({ name: this.name, connectionMethod: this.connectionMethod });
   readonly submitted = signal(false);
@@ -280,10 +311,22 @@ export class MarketplaceAccountsComponent {
     this.resetDialog();
   }
 
+  selectConnectionMethod(method: 'local' | 'cloud'): void {
+    if (this.controlsDisabled()) return;
+    if (method === 'cloud' && !this.cloud.canSetup()) return;
+    this.connectionMethod.setValue(method);
+    if (method === 'local') this.extension.checkInstallation();
+  }
+
+  finishOnboarding(): void {
+    this.resetDialog();
+  }
+
   private resetDialog(): void {
     this.dialogRevision++;
     this.checkingContext.set(null);
     this.loginPreviewActive.set(false);
+    this.loginWizardStep.set(2);
     this.dialogState.set(null);
     this.name.reset();
     this.submitted.set(false);

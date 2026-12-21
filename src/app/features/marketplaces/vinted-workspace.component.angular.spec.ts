@@ -1414,7 +1414,8 @@ describe('Vinted-Bereich in Flipbase', () => {
     harness.detectChanges();
     await harness.fixture.whenStable();
     harness.detectChanges();
-    expect(element.querySelector('[role="dialog"]')?.textContent).toContain('Neue Favoriten');
+    expect(element.querySelector('[role="dialog"]')?.textContent).not.toContain('Neue Favoriten');
+    expect(element.querySelector('[role="dialog"]')?.textContent).toContain('Konto pausieren');
     expect(element.querySelector('[role="dialog"]')?.textContent).toContain('Konto entfernen');
   });
   it('behält Kontoeinstellungen beim Neuladen und schließt bei bestätigtem Rechteentzug', async () => {
@@ -1438,7 +1439,10 @@ describe('Vinted-Bereich in Flipbase', () => {
     for (let index = 0; index < 8; index++) await Promise.resolve();
     harness.detectChanges();
     expect(element.querySelector('[role="dialog"]')).not.toBeNull();
-    expect(element.querySelector<HTMLFieldSetElement>('fieldset')?.disabled).toBe(true);
+    const pauseButton = [
+      ...element.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    ].find((button) => button.textContent?.includes('Pausieren'));
+    expect(pauseButton?.disabled).toBe(true);
     finish?.({
       canManage: true,
       connections: fixtureConnections.map((account, index) => ({

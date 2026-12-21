@@ -79,9 +79,8 @@ for (const [width, theme] of [
       if (width < 640) await add.tap();
       else await add.click();
       const dialog = page.getByRole('dialog', { name: 'Vinted-Konto hinzufügen', exact: true });
-      await dialog.getByRole('combobox', { name: 'Verbindung', exact: true }).click();
-      await expect(page.getByRole('option', { name: 'Cloudbrowser', exact: true })).toHaveCount(0);
-      await page.getByRole('option', { name: 'Lokale Erweiterung', exact: true }).click();
+      await expect(dialog.getByRole('radio', { name: /Cloudbrowser/ })).toBeDisabled();
+      await dialog.getByRole('radio', { name: /Lokale Erweiterung/ }).click();
       await dialog.getByRole('textbox', { name: 'Interner Name in Flipbase' }).fill('Beta lokal');
       await dialog
         .getByRole('button', { name: 'Weiter zur lokalen Verbindung', exact: true })

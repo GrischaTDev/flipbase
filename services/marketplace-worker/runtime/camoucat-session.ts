@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { lstat, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -59,6 +60,107 @@ export interface CamoucatSessionHandle {
   close(): Promise<void>;
 }
 
+export const camoucatOpenboxConfig = `<?xml version="1.0" encoding="UTF-8"?>
+<openbox_config xmlns="http://openbox.org/3.4/rc">
+  <resistance>
+    <strength>0</strength>
+    <screen_edge_strength>0</screen_edge_strength>
+  </resistance>
+  <focus>
+    <focusNew>yes</focusNew>
+    <followMouse>no</followMouse>
+  </focus>
+  <placement>
+    <policy>Smart</policy>
+    <center>no</center>
+  </placement>
+  <theme>
+    <keepBorder>no</keepBorder>
+  </theme>
+  <desktops>
+    <number>1</number>
+    <firstdesk>1</firstdesk>
+  </desktops>
+  <mouse>
+    <context name="Client">
+      <mousebind button="Left" action="Press">
+        <action name="Focus"/>
+        <action name="Raise"/>
+      </mousebind>
+      <mousebind button="Middle" action="Press">
+        <action name="Focus"/>
+        <action name="Raise"/>
+      </mousebind>
+      <mousebind button="Right" action="Press">
+        <action name="Focus"/>
+        <action name="Raise"/>
+      </mousebind>
+    </context>
+  </mouse>
+  <applications>
+    <application class="*">
+      <decor>no</decor>
+      <position force="yes">
+        <x>0</x>
+        <y>0</y>
+      </position>
+      <maximized>yes</maximized>
+    </application>
+  </applications>
+</openbox_config>
+`;
+
+async function runX11Command(command: string, args: string[]): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile(command, args, { timeout: 3_000 }, (error, stdout) => {
+      resolve(error ? null : stdout);
+    });
+  });
+}
+
+/** Stellt sicher, dass das Camoucat-Fenster ohne Rand exakt das gesamte Xvfb-Display ausfüllt. */
+async function maximizeCamoucatWindow(width: number, height: number): Promise<void> {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const output = await runX11Command('wmctrl', ['-l']);
+    const lines = (output ?? '')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+    if (lines.length > 0) {
+      for (const line of lines) {
+        const windowId = line.split(/\s+/u)[0];
+        if (!windowId) continue;
+        await runX11Command('wmctrl', [
+          '-i',
+          '-r',
+          windowId,
+          '-b',
+          'remove,maximized_vert,maximized_horz',
+        ]);
+        await runX11Command('wmctrl', ['-i', '-r', windowId, '-e', `0,0,0,${width},${height}`]);
+        await runX11Command('wmctrl', [
+          '-i',
+          '-r',
+          windowId,
+          '-b',
+          'add,maximized_vert,maximized_horz',
+        ]);
+        await runX11Command('wmctrl', ['-i', '-a', windowId]);
+      }
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+export async function waitForWindowManager(): Promise<void> {
+  for (let attempt = 0; attempt < 25; attempt++) {
+    const output = await runX11Command('wmctrl', ['-m']);
+    if (output && output.includes('Openbox')) return;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
 export async function launchCamoucatSession(options: {
   width: number;
   height: number;
@@ -112,7 +214,7 @@ export async function launchCamoucatSession(options: {
     acceptDownloads: false,
     locale: 'de-DE',
     timezoneId: 'Europe/Berlin',
-    viewport: { width: options.width, height: options.height },
+    viewport: null,
     ...(options.hasProxy ? { proxy: { server: 'http://127.0.0.1:3128' } } : {}),
     timeout: 60_000,
   });
@@ -122,6 +224,7 @@ export async function launchCamoucatSession(options: {
     await context.close().catch(() => undefined);
     throw new Error('Browserseite fehlt');
   }
+  await maximizeCamoucatWindow(options.width, options.height);
 
   const version = context.browser()?.version() ?? '159.0';
   let closed = false;

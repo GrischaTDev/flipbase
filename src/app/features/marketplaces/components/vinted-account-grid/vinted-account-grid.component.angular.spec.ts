@@ -1,4 +1,3 @@
-import { MarketplaceAccountHeaderComponent } from '../marketplace-account-header/marketplace-account-header.component';
 import '@angular/compiler';
 import { Component, computed, forwardRef, signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -34,8 +33,6 @@ import { VintedLocalRuntimeStore } from '../../services/vinted-local-runtime.sto
 import { createMarketplaceFixtures } from '../../testing/marketplace-fixtures';
 import { MarketplaceAccountsComponent } from '../marketplace-accounts/marketplace-accounts.component';
 import { MarketplaceSyncProgressComponent } from '../marketplace-sync-progress/marketplace-sync-progress.component';
-import { VintedFavoriteSettingsComponent } from '../vinted-favorite-settings/vinted-favorite-settings.component';
-import { VintedMessageSettingsComponent } from '../vinted-message-settings/vinted-message-settings.component';
 import { VintedAccountGridComponent } from './vinted-account-grid.component';
 
 class AccountManagementStub {
@@ -53,19 +50,6 @@ Component({
     { provide: MarketplaceAccountsComponent, useExisting: forwardRef(() => AccountManagementStub) },
   ],
 })(AccountManagementStub);
-class FavoriteSettingsStub {}
-Component({
-  selector: 'app-vinted-favorite-settings',
-  template: '',
-  inputs: ['account'],
-})(FavoriteSettingsStub);
-
-class MessageSettingsStub {}
-Component({
-  selector: 'app-vinted-message-settings',
-  template: '',
-  inputs: ['account'],
-})(MessageSettingsStub);
 
 const account = { ...createMarketplaceFixtures().connections[0], executionMode: 'local' as const };
 const accountList = signal<readonly MarketplaceConnection[]>([account]);
@@ -121,10 +105,6 @@ beforeAll(async () => {
     return Promise.resolve(readFileSync(path, 'utf8'));
   });
   restore = await prepareMarketplaceRendering([
-    {
-      type: MarketplaceAccountHeaderComponent,
-      path: 'src/app/features/marketplaces/components/marketplace-account-header/marketplace-account-header.component.ts',
-    },
     {
       type: VintedAccountGridComponent,
       path: 'src/app/features/marketplaces/components/vinted-account-grid/vinted-account-grid.component.ts',
@@ -189,14 +169,10 @@ beforeEach(() => {
   });
   TestBed.overrideComponent(VintedAccountGridComponent, {
     remove: {
-      imports: [
-        MarketplaceAccountsComponent,
-        VintedFavoriteSettingsComponent,
-        VintedMessageSettingsComponent,
-      ],
+      imports: [MarketplaceAccountsComponent],
     },
     add: {
-      imports: [AccountManagementStub, FavoriteSettingsStub, MessageSettingsStub],
+      imports: [AccountManagementStub],
     },
   });
   TestBed.overrideComponent(VintedAccountGridComponent, {
@@ -490,13 +466,10 @@ describe('Kompakte Vinted-Konten', () => {
     const dialog = element.querySelector('[role="dialog"]');
     expect(
       [...(dialog?.querySelectorAll('h3') ?? [])].map((heading) => heading.textContent?.trim()),
-    ).toEqual([
-      'Testkonto A',
-      'Verbindung',
-      'Benachrichtigungen für alle Vinted-Konten',
-      'Kontoverwaltung',
-      'Trennen und entfernen',
-    ]);
+    ).toEqual(['Anmeldung & Verbindung', 'Betrieb']);
+    expect(dialog?.textContent).toContain('Testkonto A');
+    expect(dialog?.textContent).not.toContain('Benachrichtigungen für alle Vinted-Konten');
+    expect(dialog?.textContent).toContain('Zu Vinted-Einstellungen');
     expect(dialog?.textContent).toContain('Verbindung prüfen');
     expect(dialog?.textContent).toContain('Konto entfernen');
     expect(dialog?.textContent).toContain('gespeicherten Daten bleiben erhalten');

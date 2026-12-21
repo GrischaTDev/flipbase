@@ -1,4 +1,3 @@
-import { MarketplaceAccountHeaderComponent } from '../marketplace-account-header/marketplace-account-header.component';
 import {
   CdkDrag,
   CdkDragPlaceholder,
@@ -32,6 +31,7 @@ import {
   LucideGripVertical,
   LucideInfo,
   LucideEllipsis,
+  LucidePencil,
   LucidePlus,
   LucideTrash2,
 } from '@lucide/angular';
@@ -63,8 +63,6 @@ import { VintedAccountPreviewsStore } from '../../services/vinted-account-previe
 import { VintedWorkspaceCacheService } from '../../services/vinted-workspace-cache.service';
 import { MarketplaceAccountsComponent } from '../marketplace-accounts/marketplace-accounts.component';
 import { MarketplaceSyncProgressComponent } from '../marketplace-sync-progress/marketplace-sync-progress.component';
-import { VintedMessageSettingsComponent } from '../vinted-message-settings/vinted-message-settings.component';
-import { VintedFavoriteSettingsComponent } from '../vinted-favorite-settings/vinted-favorite-settings.component';
 import { VintedSetupComponent } from '../vinted-setup/vinted-setup.component';
 import { LockedFeatureBadgeComponent } from '../../../../shared/components/locked-feature-badge/locked-feature-badge.component';
 
@@ -72,7 +70,6 @@ import { LockedFeatureBadgeComponent } from '../../../../shared/components/locke
   selector: 'app-vinted-account-grid',
   imports: [
     LockedFeatureBadgeComponent,
-    MarketplaceAccountHeaderComponent,
     NgTemplateOutlet,
     RouterLink,
     LucideClock3,
@@ -92,8 +89,6 @@ import { LockedFeatureBadgeComponent } from '../../../../shared/components/locke
     VintedSetupComponent,
     MarketplaceAccountsComponent,
     MarketplaceSyncProgressComponent,
-    VintedFavoriteSettingsComponent,
-    VintedMessageSettingsComponent,
   ],
   templateUrl: './vinted-account-grid.component.html',
   styleUrl: './vinted-account-grid.component.scss',
@@ -295,6 +290,7 @@ export class VintedAccountGridComponent {
   }
 
   readonly addIcon = LucidePlus;
+  readonly renameIcon = LucidePencil;
   readonly deleteIcon = LucideTrash2;
 
   constructor() {

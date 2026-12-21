@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { LoadingIndicatorComponent } from '../../../../shared/components/loading-indicator/loading-indicator.component';
@@ -103,12 +104,19 @@ export interface SyncDiagnosticInfo {
 
 @Component({
   selector: 'app-marketplace-sync-progress',
-  imports: [ModalShellComponent, ButtonComponent, LoadingIndicatorComponent, NoticeBannerComponent],
+  imports: [
+    NgTemplateOutlet,
+    ModalShellComponent,
+    ButtonComponent,
+    LoadingIndicatorComponent,
+    NoticeBannerComponent,
+  ],
   templateUrl: './marketplace-sync-progress.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'contents' },
 })
 export class MarketplaceSyncProgressComponent {
+  readonly inline = input(false);
   readonly progress = input<MarketplaceSyncProgress | null>(null);
   readonly error = input<string | null>(null);
   readonly reconnectLink = input<string | null>(null);
@@ -140,6 +148,14 @@ export class MarketplaceSyncProgressComponent {
       0,
       steps.findIndex((step) => step.id === stage),
     );
+  });
+
+  readonly progressPercent = computed(() => {
+    const state = this.progress()?.state;
+    if (state === 'succeeded') return 100;
+    if (!state || state === 'queued') return 12;
+    const completed = this.stepResults().filter((step) => step.status === 'complete').length;
+    return Math.min(95, Math.max(18, Math.round(((completed + 0.5) / steps.length) * 100)));
   });
 
   readonly stepResults = computed(() => {
