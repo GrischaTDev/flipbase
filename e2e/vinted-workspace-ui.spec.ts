@@ -434,7 +434,7 @@ for (const width of [1440, 390, 320]) {
       await inbox.getByRole('link', { name: /2 Artikel wurden favorisiert · Testkonto B/ }).click();
       const account = page.getByRole('combobox', { name: 'Vinted-Konto auswählen' });
       await expect(account).toContainText('Testkonto B');
-      await expect(page).toHaveURL(/\/marketplaces\/vinted\/listings$/);
+      await expect(page).toHaveURL(/\/marketplaces\/vinted\/messages$/);
       await account.click();
       await page.getByRole('option', { name: /Testkonto A/ }).click();
       await expect(account).toContainText('Testkonto A');
