@@ -58,17 +58,13 @@ export class AnalyticsService {
   filterSalesByTimeRange(sales: Sale[], range: AnalyticsTimeRange): Sale[] {
     if (range === 'all') return sales;
 
-    const now = new Date().getTime();
-    let maxDays = 30;
-    if (range === '7d') maxDays = 7;
-    else if (range === '30d') maxDays = 30;
-    else if (range === '1y') maxDays = 365;
-
-    const cutoffMs = now - maxDays * 24 * 60 * 60 * 1000;
-
+    const today = new Date();
+    const days = range === '7d' ? 7 : range === '30d' ? 30 : 365;
+    const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - days + 1);
+    const end = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
     return sales.filter((s) => {
-      const saleDateMs = new Date(s.sale_date).getTime();
-      return saleDateMs >= cutoffMs;
+      const date = new Date(s.sale_date.slice(0, 10) + 'T00:00:00');
+      return date >= start && date < end;
     });
   }
 
@@ -440,6 +436,7 @@ export class AnalyticsService {
         platformFees: number;
         netProfit: number | null;
         totalHoldingDays: number;
+        measuredSales: number;
       }
     >();
 
@@ -451,13 +448,17 @@ export class AnalyticsService {
         platformFees: 0,
         netProfit: 0,
         totalHoldingDays: 0,
+        measuredSales: 0,
       };
 
       entry.salesCount += 1;
       entry.grossRevenue += s.sale_price;
       entry.platformFees += s.platform_fee || 0;
       entry.netProfit = this.addKnown(entry.netProfit, this.saleProfit(s));
-      entry.totalHoldingDays += s.holding_duration_days || 0;
+      if (s.holding_duration_days != null) {
+        entry.totalHoldingDays += s.holding_duration_days;
+        entry.measuredSales++;
+      }
 
       map.set(p, entry);
     }
@@ -480,8 +481,9 @@ export class AnalyticsService {
           : val.grossRevenue > 0
             ? this.rounded((val.netProfit / val.grossRevenue) * 100, 1)
             : 0;
-      const avgHoldingDays =
-        val.salesCount > 0 ? Number((val.totalHoldingDays / val.salesCount).toFixed(1)) : 0;
+      const avgHoldingDays = val.measuredSales
+        ? Number((val.totalHoldingDays / val.measuredSales).toFixed(1))
+        : null;
 
       results.push({
         platform: key,
@@ -502,13 +504,17 @@ export class AnalyticsService {
   /**
    * Analyzes holding duration and speed buckets.
    */
-  computeHoldingDurationAnalysis(sales: Sale[]): HoldingDurationAnalysis {
+  computeHoldingDurationAnalysis(records: Sale[]): HoldingDurationAnalysis {
+    const sales = records.filter(
+      (s): s is Sale & { holding_duration_days: number } =>
+        s.holding_duration_days != null && Number.isFinite(s.holding_duration_days),
+    );
     if (sales.length === 0) {
       return {
-        avgOverallDays: 0,
-        fastestSaleDays: 0,
-        slowestSaleDays: 0,
-        capitalTurnoverRate: 0,
+        avgOverallDays: null,
+        fastestSaleDays: null,
+        slowestSaleDays: null,
+        capitalTurnoverRate: null,
         buckets: [],
       };
     }
@@ -539,7 +545,7 @@ export class AnalyticsService {
     }; // > 60 days
 
     for (const s of sales) {
-      const days = s.holding_duration_days || 1;
+      const days = s.holding_duration_days;
       totalDays += days;
       if (days < fastest) fastest = days;
       if (days > slowest) slowest = days;
@@ -568,7 +574,7 @@ export class AnalyticsService {
 
     const n = sales.length;
     const avgDays = Number((totalDays / n).toFixed(1));
-    const turnoverRate = avgDays > 0 ? Number((365 / avgDays).toFixed(1)) : 0;
+    const turnoverRate = totalDays > 0 ? Number(((365 * n) / totalDays).toFixed(1)) : null;
 
     const buckets: HoldingDurationBucket[] = [
       {
@@ -730,7 +736,7 @@ export class AnalyticsService {
     }));
 
     for (const s of sales) {
-      const d = new Date(s.sale_date);
+      const d = new Date(s.sale_date.slice(0, 10) + 'T00:00:00');
       const dayIndex = d.getDay();
 
       const entry = heatmap[dayIndex];

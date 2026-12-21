@@ -140,6 +140,18 @@ function cardText(host: HTMLElement, label: string): string {
 }
 
 describe('Analytics: offene Kosten bis zur sichtbaren Auswertung', () => {
+  it('sortiert nach Gewinn und berücksichtigt Teilerstattungen auch in den Wochentagen', () => {
+    const { fixture, sales } = setup();
+    sales.set([
+      { ...known, id: 'small', net_profit: 5, sale_price: 40, refund_amount: 10 },
+      known,
+      { ...known, id: 'void', voided_at: '2026-03-20' },
+    ]);
+    const component = fixture.componentInstance;
+    expect(component.topSales().map((row) => row.id)).toEqual([known.id, 'small']);
+    expect(component.totalRevenue()).toBe(110);
+    expect(component.salesHeatmap().reduce((sum, d) => sum + d.totalRevenue, 0)).toBe(110);
+  });
   it('zeigt gemischte Kennzahlen und Einzelgewinne offen, erhält Umsatz und echte Nullwerte', () => {
     const { fixture, sales, host } = setup();
     expect(fixture.componentInstance.totalRevenue()).toBe(130);

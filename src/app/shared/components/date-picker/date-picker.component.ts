@@ -400,11 +400,14 @@ export class DatePickerComponent implements ControlValueAccessor {
       let month = parts[1];
       let year = parts[2];
       if (day.length === 4) {
+        if (year.length < 2 && event.type !== 'blur') return;
         const tmp = day;
         day = year;
         year = tmp;
       }
-      if (year.length === 2) year = '20' + year;
+      // Erst beim Verlassen ist ein zweistelliges Jahr eindeutig.
+      if (year.length === 2 && event.type === 'blur') year = '20' + year;
+      if (!/^\d{4}$/.test(year) || !/^\d{1,2}$/.test(month) || !/^\d{1,2}$/.test(day)) return;
       day = day.padStart(2, '0');
       month = month.padStart(2, '0');
       const iso = `${year}-${month}-${day}`;
@@ -419,6 +422,7 @@ export class DatePickerComponent implements ControlValueAccessor {
 
   onBlur(event: Event): void {
     this.onInput(event);
+    (event.target as HTMLInputElement).value = this.displayValue();
     this.onTouched();
   }
 

@@ -380,7 +380,7 @@ describe('SidebarComponent', () => {
     expect(links[1].getAttribute('aria-current')).toBeNull();
   });
 
-  it('öffnet die Marktplatzübersicht direkt in Flipbase und behält die übrigen Gruppen', async () => {
+  it('markiert Inserate nur in der Warenwirtschaft', async () => {
     const { element, fixture } = await renderAt('/marketplaces/overview', false);
     expect(element.querySelector('[data-area=marketplaces]')).toBeNull();
     expect(element.querySelector('[data-area=home]')?.getAttribute('aria-current')).toBe('true');
@@ -388,7 +388,9 @@ describe('SidebarComponent', () => {
     expect(active).toHaveLength(1);
     expect(active[0].getAttribute('href')).toBe('/marketplaces/overview');
     expect(element.querySelector('#sidebar-finances')).not.toBeNull();
-    expect(element.querySelector('#sidebar-merchandise')).not.toBeNull();
+    expect(active[0].closest('#sidebar-merchandise')).not.toBeNull();
+    expect(active[0].textContent?.trim()).toBe('Inserate');
+    expect(element.querySelectorAll('.menu a[href="/marketplaces/overview"]')).toHaveLength(1);
     expect(element.querySelector('#sidebar-connections')).toBeNull();
     expect(
       fixture.componentInstance.results().filter((item) => item.path === '/marketplaces/overview'),

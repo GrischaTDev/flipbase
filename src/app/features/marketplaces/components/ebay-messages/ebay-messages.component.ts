@@ -1,3 +1,4 @@
+import { ActivatedRoute } from '@angular/router';
 import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -49,6 +50,8 @@ type InboxFilter = 'members' | 'unread' | 'ebay';
 })
 export class EbayMessagesComponent {
   readonly store = inject(EbayInboxStore);
+  private readonly unreadEntry =
+    inject(ActivatedRoute, { optional: true })?.snapshot?.queryParamMap?.get('filter') === 'unread';
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
   private readonly dialog = inject(ConfirmDialogService);
@@ -96,9 +99,9 @@ export class EbayMessagesComponent {
         this.reply.reset();
         this.drafts.clear();
         this.search.set('');
-        this.filter.set('members');
+        this.filter.set(this.unreadEntry ? 'unread' : 'members');
         if (user && workspace && !workspace.archived_at)
-          void this.store.activate(user.id, workspace.id);
+          void this.store.activate(user.id, workspace.id, this.unreadEntry);
         else this.store.clear();
       });
     });

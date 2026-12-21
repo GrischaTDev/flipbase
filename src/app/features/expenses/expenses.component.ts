@@ -1,3 +1,9 @@
+import { LucideClock, LucideCalendarClock, LucideReceipt, LucideRepeat } from '@lucide/angular';
+import { PageLayoutService } from '../../core/services/page-layout.service';
+import {
+  MerchandiseSummaryComponent,
+  type MerchandiseMetric,
+} from '../../shared/components/merchandise-summary/merchandise-summary.component';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -50,7 +56,7 @@ import { ExpenseDocumentsComponent } from './components/expense-documents/expens
 import { RecurringExpenseDialogComponent } from './components/recurring-expense-dialog/recurring-expense-dialog.component';
 
 type ExpenseTab = 'expenses' | 'recurring';
-type ExpenseStatusFilter = 'all' | ExpenseStatus;
+type ExpenseStatusFilter = 'all' | 'overdue' | ExpenseStatus;
 type ExpensePeriod = string | null;
 
 function localDateKey(date = new Date()): string {
@@ -73,6 +79,7 @@ function shiftMonthKey(monthKey: string, offset: number): string {
 @Component({
   selector: 'app-expenses',
   imports: [
+    MerchandiseSummaryComponent,
     CurrencyPipe,
     DatePipe,
     PageHeaderComponent,
@@ -93,6 +100,7 @@ function shiftMonthKey(monthKey: string, offset: number): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ExpensesComponent {
+  readonly newDesign = inject(PageLayoutService).newDesign;
   readonly expenseService = inject(ExpenseService);
   readonly categoryService = inject(ExpenseCategoryService);
   readonly recurringService = inject(ExpenseRecurringService);
@@ -115,6 +123,8 @@ export class ExpensesComponent {
   readonly documentExpense = signal<Expense | null>(null);
   readonly isInitializing = signal(true);
 
+  readonly receiptIcon = LucideReceipt;
+  readonly repeatIcon = LucideRepeat;
   readonly pageIcon = CircleDollarSign;
   readonly addIcon = Plus;
   readonly settingsIcon = Settings2;
@@ -145,6 +155,7 @@ export class ExpensesComponent {
     { value: 'all', label: 'Alle Status' },
     { value: 'paid', label: 'Bezahlt' },
     { value: 'open', label: 'Offen' },
+    { value: 'overdue', label: 'Überfällig' },
   ];
 
   readonly categoryOptions = computed<readonly SelectOption<string>[]>(() => [
@@ -199,7 +210,11 @@ export class ExpensesComponent {
       .expenses()
       .filter((expense) => expense.deleted_at === null)
       .filter((expense) => period === null || expense.expense_date.startsWith(`${period}-`))
-      .filter((expense) => status === 'all' || expense.status === status)
+      .filter((expense) =>
+        status === 'overdue'
+          ? this.isOverdue(expense)
+          : status === 'all' || expense.status === status,
+      )
       .filter((expense) => category === 'all' || expense.category_id === category)
       .filter((expense) => {
         if (!query) return true;
@@ -231,6 +246,23 @@ export class ExpensesComponent {
       tableStateDiffersFromDefaults(this.tablePrefs(), this.expensesTableConfig),
   );
 
+  isOverdue(expense: Expense): boolean {
+    return expense.status === 'open' && !!expense.due_date && expense.due_date < localDateKey();
+  }
+
+  readonly metrics = computed<MerchandiseMetric[]>(() => [
+    { label: 'Gesamt', value: this.summary().total, currency: true, icon: this.pageIcon },
+    { label: 'Bezahlt', value: this.summary().paid, currency: true, icon: this.paidIcon },
+    { label: 'Offen', value: this.summary().open, currency: true, icon: LucideClock },
+    {
+      label: 'Davon überfällig',
+      value: this.visibleExpenses()
+        .filter((row) => this.isOverdue(row))
+        .reduce((sum, row) => sum + Number(row.gross_amount), 0),
+      currency: true,
+      icon: LucideCalendarClock,
+    },
+  ]);
   readonly summary = computed(() => {
     const expenses = this.visibleExpenses();
     const total = expenses.reduce((sum, expense) => sum + Number(expense.gross_amount), 0);
@@ -339,7 +371,9 @@ export class ExpensesComponent {
   }
 
   setStatus(value: string | null): void {
-    this.statusFilter.set(value === 'open' || value === 'paid' ? value : 'all');
+    this.statusFilter.set(
+      value === 'overdue' || value === 'open' || value === 'paid' ? value : 'all',
+    );
   }
 
   setCategory(value: string | null): void {

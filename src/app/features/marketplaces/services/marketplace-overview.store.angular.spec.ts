@@ -78,6 +78,27 @@ describe('Kontextgetrennte Marktplatzübersicht', () => {
     });
   });
   afterEach(() => TestBed.resetTestingModule());
+  it('liest alle Seiten einmal und entfernt doppelte Inserate', async () => {
+    const store = TestBed.inject(MarketplaceOverviewStore);
+    await store.load('ws-a');
+    const other = { ...page.items[0], reference: { ...page.items[0].reference, externalId: '8' } };
+    api.loadListings
+      .mockResolvedValueOnce(page)
+      .mockResolvedValueOnce({ ...page, items: [...page.items, other], nextCursor: null });
+    await store.expand(account, true);
+    expect(api.loadListings).toHaveBeenLastCalledWith(
+      account,
+      expect.objectContaining({ cursor: 'next' }),
+    );
+    expect(store.section(account)?.page?.items).toEqual([...page.items, other]);
+  });
+  it('bricht wiederholte Seiten ab und meldet eine unvollständige Suche', async () => {
+    const store = TestBed.inject(MarketplaceOverviewStore);
+    await store.load('ws-a');
+    await store.expand(account, true);
+    expect(api.loadListings).toHaveBeenCalledTimes(2);
+    expect(store.section(account)?.error).toBeTruthy();
+  });
   it('aktiviert den Kontext auch nach einem ersten leeren Rendering', async () => {
     const store = TestBed.inject(MarketplaceOverviewStore);
     expect(store.platforms()).toEqual([]);

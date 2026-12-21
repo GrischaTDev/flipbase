@@ -31,6 +31,7 @@ import {
   type LucideIconInput,
 } from '@lucide/angular';
 import type { DashboardRange } from '../../core/models/flipbase.models';
+import { dashboardRanges } from '../../core/models/sale-period';
 import { DashboardReportService } from './services/dashboard-report.service';
 import { ExpenseService } from '../../core/services/expense.service';
 import { InventoryService } from '../../core/services/inventory.service';
@@ -120,12 +121,7 @@ export class DashboardComponent {
     return this.newDesign() && !this.soldPlatforms().has(selected) ? 'all' : selected;
   });
   readonly saveError = this.preferences.saveError;
-  readonly rangeOptions: readonly { value: DashboardRange; label: string }[] = [
-    { value: 'today', label: 'Heute' },
-    { value: 'last_7_days', label: '7 Tage' },
-    { value: 'month', label: 'Dieser Monat' },
-    { value: 'year', label: 'Dieses Jahr' },
-  ];
+  readonly rangeOptions = dashboardRanges;
   readonly platformSelectOptions = computed(() => {
     const options = this.salePlatforms
       .options()
@@ -257,7 +253,7 @@ export class DashboardComponent {
       ),
       metric(
         'gross-profit',
-        'Gewinn',
+        this.newDesign() ? 'Verkaufsgewinn' : 'Gewinn',
         LucideChartNoAxesCombined,
         report.grossProfit === null ? 'Offen' : euro.format(report.grossProfit),
         'Umsatz abzüglich Wareneinsatz und direkter Verkaufskosten, vor Betriebsausgaben und Steuern.',

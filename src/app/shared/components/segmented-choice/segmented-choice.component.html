@@ -1,5 +1,7 @@
 <div
   role="group"
+  [class.fb-page-tabs]="appearance() === 'navigation'"
+  [class.fb-filter-tabs]="appearance() === 'filter'"
   [attr.aria-label]="labelledBy() ? null : label() || null"
   [attr.aria-labelledby]="labelledBy() || null"
   class="max-w-full rounded-xl border border-fb-line bg-fb-subtle/70 p-1"

@@ -491,6 +491,16 @@ describe('ExpensesComponent', () => {
     expect(host.textContent).toContain('Rechnungs- bzw. Ausgabedatum');
   });
 
+  it('zeigt nur offene Ausgaben mit überschrittener Fälligkeit', async () => {
+    const { fixture } = await render();
+    const component = fixture.componentInstance;
+    component.setStatus('overdue');
+    expect(component.visibleExpenses().map((e) => e.title)).toEqual(['Server']);
+    const overdue = component.visibleExpenses()[0];
+    expect(component.isOverdue({ ...overdue, due_date: '2026-09-19' })).toBe(false);
+    expect(component.isOverdue({ ...overdue, status: 'paid' })).toBe(false);
+    expect(component.isOverdue({ ...overdue, due_date: null })).toBe(false);
+  });
   it('filtert die konkrete Tabelle nach Status', async () => {
     const { fixture } = await render();
     fixture.componentInstance.setStatus('open');

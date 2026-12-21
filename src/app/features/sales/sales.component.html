@@ -8,11 +8,21 @@
   <div data-sales-master class="min-w-0 space-y-4">
     <!-- Page Header -->
     <app-page-header
+      [appearance]="newDesign() ? 'overview' : 'default'"
       [title]="('NAV.SALES' | translate) + ' & Retouren'"
       [icon]="trendingIcon"
       subtitle="Verkaufsbetrag, Gewinn und Marge im Überblick."
     >
-      <div header-actions class="flex items-center gap-2">
+      <div header-actions class="flex flex-wrap items-center gap-2">
+        @if (range(); as period) {
+          <app-button
+            size="md"
+            [icon]="closeIcon"
+            (clicked)="range.set(undefined)"
+            [ariaLabel]="'Zeitraum entfernen – ' + period.label"
+            >{{ period.label }}</app-button
+          >
+        }
         <app-button variant="primary" size="md" [icon]="plusIcon" (clicked)="openCreatePage()">
           Verkauf erfassen
         </app-button>
@@ -35,37 +45,46 @@
         >
       </div>
     }
-    <section aria-label="Kennzahlen">
-      <app-card variant="overview" padding="none">
-        <div class="grid grid-cols-2 divide-x divide-fb-line">
-          <app-summary-metric
-            data-testid="sales-result-kpi"
-            [label]="salesLabels.profit"
-            [icon]="profitIcon"
-            [title]="salesHelp.profit"
-            [value]="
-              totalRealizedProfit() === null
-                ? 'Kosten noch offen'
-                : ((totalRealizedProfit() | currency: 'EUR' : 'symbol' : '1.2-2' : 'de') ?? '')
-            "
-            [negative]="(totalRealizedProfit() ?? 0) < 0"
-          />
-          <app-summary-metric
-            label="Verkäufe"
-            [icon]="salesIcon"
-            [value]="filteredSales().length.toString()"
-          />
-        </div>
-      </app-card>
-    </section>
+    @if (newDesign()) {
+      <app-merchandise-summary
+        [metrics]="metrics()"
+        [pending]="!!salesService.loadError() || salesService.loadedWorkspaceId() !== workspaceId()"
+      />
+    } @else {
+      <section aria-label="Kennzahlen">
+        <app-card variant="overview" padding="none">
+          <div class="grid grid-cols-2 divide-x divide-fb-line">
+            <app-summary-metric
+              data-testid="sales-result-kpi"
+              [label]="salesLabels.profit"
+              [icon]="profitIcon"
+              [title]="salesHelp.profit"
+              [value]="
+                totalRealizedProfit() === null
+                  ? 'Kosten noch offen'
+                  : ((totalRealizedProfit() | currency: 'EUR' : 'symbol' : '1.2-2' : 'de') ?? '')
+              "
+              [negative]="(totalRealizedProfit() ?? 0) < 0"
+            />
+            <app-summary-metric
+              label="Verkäufe"
+              [icon]="salesIcon"
+              [value]="filteredSales().length.toString()"
+            />
+          </div>
+        </app-card>
+      </section>
+    }
 
     <app-sale-draft-list />
 
     <app-ebay-sale-drafts />
 
     <app-data-table
+      [class.merchandise-table]="newDesign()"
       ariaLabel="Verkäufe"
       [searchValue]="searchQuery()"
+      [searchPlaceholder]="newDesign() ? 'Artikel, Verkaufsnummer oder Plattform' : 'Suchen …'"
       searchAriaLabel="Verkäufe durchsuchen"
       [columns]="tablePrefs().columns"
       [sortOptions]="salesTableConfig.sortOptions"
@@ -244,7 +263,10 @@
                       </td>
                     }
                     @case ('title') {
-                      <td class="w-60 max-w-60 px-4 py-3 font-semibold text-fb-text-primary">
+                      <td
+                        [class.w-60]="!newDesign()"
+                        class="max-w-60 px-4 py-3 font-semibold text-fb-text-primary"
+                      >
                         <div class="flex items-start gap-2">
                           <div class="min-w-0 flex-1 space-y-0.5">
                             @if (sale.lines?.length) {

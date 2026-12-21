@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import type { MarketplaceId } from '../../../core/services/marketplace-settings.service';
@@ -30,6 +30,7 @@ export interface MarketplaceOverviewSection {
   readonly query: MarketplaceListingQuery;
   readonly page: MarketplaceOverviewPage | null;
   readonly expanded: boolean;
+  readonly allPages?: boolean;
   readonly loading: boolean;
   readonly error: string | null;
   readonly selection: readonly MarketplaceListingReference[];
@@ -37,6 +38,7 @@ export interface MarketplaceOverviewSection {
 }
 @Injectable()
 export class MarketplaceOverviewStore {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(MarketplaceOverviewService);
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
@@ -183,11 +185,11 @@ export class MarketplaceOverviewStore {
     if (!this.section(first)?.expanded) void this.expand(first);
   }
 
-  async expand(account: MarketplaceOverviewAccount): Promise<void> {
+  async expand(account: MarketplaceOverviewAccount, allPages = false): Promise<void> {
     const key = overviewAccountKey(account);
     const section = this.section(account);
     if (!section) return;
-    this.update(key, { expanded: !section.expanded, selection: [] });
+    this.update(key, { expanded: !section.expanded, allPages, selection: [] });
     if (!section.expanded && !section.page && !section.loading)
       await this.fetch(key, section.query, section.history);
   }
@@ -260,7 +262,27 @@ export class MarketplaceOverviewStore {
     const selection = preserveSelection ? section.selection : [];
     this.update(key, { query, history, loading: true, error: null, selection });
     try {
-      const page = await this.api.loadListings(section.account, query);
+      let page = await this.api.loadListings(section.account, query);
+      if (section.allPages && page.nextCursor) {
+        const items = new Map(page.items.map((item) => [overviewListingKey(item.reference), item]));
+        const seen = new Set<string>();
+        while (page.nextCursor) {
+          if (
+            this.destroyRef.destroyed ||
+            !this.isCurrent(generation) ||
+            this.requests.get(key) !== version
+          )
+            return;
+          if (seen.has(page.nextCursor)) throw new Error('Wiederholte Inseratseite');
+          seen.add(page.nextCursor);
+          page = await this.api.loadListings(section.account, {
+            ...query,
+            cursor: page.nextCursor,
+          });
+          for (const item of page.items) items.set(overviewListingKey(item.reference), item);
+        }
+        page = { ...page, items: Array.from(items.values()) };
+      }
       if (this.isCurrent(generation) && this.requests.get(key) === version) {
         const visible = new Set(page.items.map((item) => overviewListingKey(item.reference)));
         this.update(key, {

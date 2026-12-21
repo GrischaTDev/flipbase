@@ -1,3 +1,10 @@
+import {
+  MerchandiseSummaryComponent,
+  type MerchandiseMetric,
+} from '../../shared/components/merchandise-summary/merchandise-summary.component';
+import { PageLayoutService } from '../../core/services/page-layout.service';
+import { BadgeComponent } from '../../shared/components/badge/badge.component';
+import { LucideBoxes, LucideBookmark, LucideWallet } from '@lucide/angular';
 import { TablePreferencesService } from '../../core/services/table-preferences.service';
 import { CatalogColumnId, CatalogSortField } from '../../core/config/table-defaults.config';
 import { TableSortHeaderComponent } from '../../shared/components/table-sort-header/table-sort-header.component';
@@ -71,6 +78,8 @@ interface CatalogImportRow {
 @Component({
   selector: 'app-catalog',
   imports: [
+    MerchandiseSummaryComponent,
+    BadgeComponent,
     RouterLink,
     DataTableComponent,
     TableSortHeaderComponent,
@@ -89,6 +98,25 @@ interface CatalogImportRow {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CatalogComponent {
+  readonly newDesign = inject(PageLayoutService).newDesign;
+  readonly metrics = computed<MerchandiseMetric[]>(() => {
+    const rows = this.filteredProducts();
+    const sum = (key: 'onHand' | 'reserved' | 'inventoryValue') => {
+      let total = 0;
+      for (const row of rows) {
+        const value = row[key];
+        if (value === null) return null;
+        total += value;
+      }
+      return total;
+    };
+    return [
+      { label: 'Artikel', value: rows.length, icon: this.packageIcon },
+      { label: 'Auf Lager', value: sum('onHand'), icon: LucideBoxes },
+      { label: 'Reserviert', value: sum('reserved'), icon: LucideBookmark },
+      { label: 'Bestandswert', value: sum('inventoryValue'), icon: LucideWallet, currency: true },
+    ];
+  });
   readonly tablePreferences = inject(TablePreferencesService);
   readonly catalogService = inject(CatalogService);
   readonly stockService = inject(StockService);

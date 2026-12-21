@@ -6,7 +6,11 @@
   <app-page-header
     class="shrink-0"
     title="Übersicht"
-    subtitle="Dein Geschäft auf einen Blick."
+    [subtitle]="
+      newDesign() && ready()
+        ? 'Umsatz · ' + (report().revenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de')
+        : 'Dein Geschäft auf einen Blick.'
+    "
     [icon]="overviewIcon"
     appearance="overview"
   >
@@ -93,13 +97,22 @@
     </div>
   }
   @if (newDesign()) {
-    <div class="grid min-w-0 items-stretch gap-4 @4xl/dashboard:grid-cols-3">
-      <app-card
-        variant="overview"
-        padding="none"
-        class="min-w-0 @4xl/dashboard:col-span-2"
-        contentLayout="fill"
+    <div class="grid min-w-0 items-stretch gap-5">
+      <div
+        class="grid min-w-0 items-stretch gap-4"
+        [class]="hasMarkets() ? '@3xl/dashboard:grid-cols-2' : ''"
       >
+        <app-dashboard-focus class="min-w-0" />
+        @if (hasMarkets()) {
+          <app-card variant="overview" padding="lg" class="min-w-0" contentLayout="fill"
+            ><app-dashboard-marketplaces
+              [rows]="ready() ? report().rows : null"
+              [range]="range()"
+              [filter]="platform()"
+          /></app-card>
+        }
+      </div>
+      <app-card variant="overview" padding="none" class="min-w-0" contentLayout="fill">
         @let trend = report().trend;
         @if (ready() && trend) {
           <app-dashboard-trend
@@ -114,7 +127,6 @@
           </p>
         }
       </app-card>
-      <app-dashboard-focus class="min-w-0" />
     </div>
   } @else {
     <section aria-label="Kennzahlen" [attr.aria-busy]="!ready() && !loadError()">
@@ -194,21 +206,9 @@
     class="bottom-grid grid min-w-0"
     [class.gap-4]="newDesign()"
     [class.gap-5]="!newDesign()"
-    [class]="
-      newDesign()
-        ? hasMarkets()
-          ? '@4xl/dashboard:grid-cols-3'
-          : ''
-        : shopActive()
-          ? 'xl:grid-cols-[1.1fr_1fr]'
-          : ''
-    "
+    [class]="!newDesign() && shopActive() ? 'xl:grid-cols-[1.1fr_1fr]' : ''"
   >
-    <section
-      class="recent min-w-0"
-      [class]="newDesign() && hasMarkets() ? '@4xl/dashboard:col-span-2' : ''"
-      aria-labelledby="sales-table-heading"
-    >
+    <section class="recent min-w-0" aria-labelledby="sales-table-heading">
       <app-card variant="overview" padding="lg" contentLayout="fill" class="h-full min-h-0 flex-1">
         <div
           class="overview-header mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2"
@@ -341,17 +341,8 @@
         }
       </app-card>
     </section>
-    @if (newDesign() && hasMarkets()) {
-      <app-card variant="overview" padding="lg" class="min-w-0" contentLayout="fill"
-        ><app-dashboard-marketplaces [rows]="ready() ? report().rows : []"
-      /></app-card>
-    }
-    @if (shopActive()) {
-      <section
-        [class.col-span-full]="newDesign()"
-        aria-labelledby="inventory-overview-heading"
-        class="min-w-0"
-      >
+    @if (!newDesign() && shopActive()) {
+      <section aria-labelledby="inventory-overview-heading" class="min-w-0">
         <app-card variant="overview" padding="lg" contentLayout="fill" class="h-full">
           <div class="overview-header flex items-center justify-between gap-2">
             <h2 id="inventory-overview-heading" class="text-lg font-semibold">Bestand im Blick</h2>

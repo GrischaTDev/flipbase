@@ -28,6 +28,7 @@ export interface SegmentedChoiceOption<T extends string> {
   },
 })
 export class SegmentedChoiceComponent<T extends string = string> {
+  readonly appearance = input<'default' | 'navigation' | 'filter'>('default');
   readonly options = input.required<readonly SegmentedChoiceOption<T>[]>();
   /** Gewählte Möglichkeit; `null`, wenn gerade keine gilt (z. B. Widescreen statt Breite). */
   readonly value = model<T | null>(null);

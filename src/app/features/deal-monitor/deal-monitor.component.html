@@ -45,7 +45,7 @@
         role="tablist"
         aria-label="Persönliche Feeds"
         [attr.aria-multiselectable]="slotCount() > 1"
-        class="-mx-1 flex shrink-0 items-center gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none]"
+        class="fb-page-tabs -mx-1 flex shrink-0 items-center gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none]"
       >
         @for (item of feeds(); track item.id) {
           @let isSelected = isShown(item);

@@ -456,7 +456,7 @@ describe('TaxEngineService (§ 25a Differenzbesteuerung & DATEV)', () => {
     );
   });
 
-  it('nutzt sichere Datums- und Titel-Fallbacks für unvollständige Altverkäufe', () => {
+  it('verhindert erfundene Buchungsdaten und schützt Titel unvollständiger Altverkäufe', () => {
     const fallbackResult: TaxCalculationResult = {
       ...service.calculateSaleTax(
         { ...dummySale, id: 'abc', inventory_item_id: undefined, sale_date: 'ungueltig' },
@@ -465,9 +465,7 @@ describe('TaxEngineService (§ 25a Differenzbesteuerung & DATEV)', () => {
       item_title: '@Altbestand',
     };
 
-    const [, , booking] = service.generateDatevCsv([fallbackResult]).split('\r\n');
-
-    expect(booking.split(';')[service.datevSpalten.indexOf('Belegdatum')]).toBe('0101');
+    expect(() => service.generateDatevCsv([fallbackResult])).toThrow('Verkaufsdatum');
     expect(service.generateDatevCsv([]).split('\r\n')).toHaveLength(2);
     expect(service.generateEurCsv([fallbackResult])).toContain('"\'@Altbestand"');
   });
