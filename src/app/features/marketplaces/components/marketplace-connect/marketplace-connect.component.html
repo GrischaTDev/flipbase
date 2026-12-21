@@ -41,6 +41,7 @@
       [completeCloudAutomatically]="cloud.resuming()"
       (previewActive)="previewActive.set($event)"
       (cloudSetupSynced)="finishCloudDialog($event)"
+      (onboardingFinished)="close()"
     />
   } @else if (cloud.busy() && requestedConnection()?.executionMode === 'cloud') {
     <p role="status" class="text-sm text-fb-text-secondary">Cloud-Verbindung wird geprüft …</p>
@@ -123,6 +124,7 @@
         [accountPage]="payoutRequested() ? 'wallet_payout' : null"
         (previewActive)="previewActive.set($event)"
         (accountPageFinished)="close()"
+        (onboardingFinished)="close()"
       />
     </div>
   }
