@@ -161,23 +161,16 @@ for (const width of [1440, 390]) {
       timeout: 15_000,
     });
     await page.getByRole('button', { name: 'Cloud aktivieren', exact: true }).click();
-    const progress = page.getByRole('dialog', { name: 'Kontodaten aktualisieren', exact: true });
-    await expect(progress).toBeVisible();
-    await expect(progress).toContainText('Die Kontodaten wurden aktualisiert.');
+    const loginDialog = page.getByRole('dialog', {
+      name: 'Vinted-Anmeldung – Testkonto A',
+      exact: true,
+    });
+    await expect(loginDialog).toContainText('Konto erfolgreich verbunden!', { timeout: 15_000 });
+    await expect(loginDialog).toContainText('Die Kontodaten wurden aktualisiert.');
+    await expect(loginDialog).toContainText('Cloud aktiv');
     expect(calls.filter((call) => call.name === 'browser_sync_start')).toEqual([
       { name: 'browser_sync_start', body: { workspaceId, connectionId: accountIds[0] } },
     ]);
-    await progress.getByRole('button', { name: 'Dialog schließen', exact: true }).click();
-    await expect(progress).not.toBeVisible();
-    // Nach dem verschachtelten Dialog die Einblendung vor der Kontrastprüfung beenden.
-    await page.getByRole('dialog').evaluate(async (element) => {
-      await Promise.allSettled(
-        element.getAnimations({ subtree: true }).map((animation) => animation.finished),
-      );
-    });
-    await expect(
-      page.getByText('Cloud aktiv. Dein Konto ist verbunden.', { exact: true }),
-    ).toBeVisible();
     expect(
       calls.filter((call) => call.name === 'browser_cloud_setup_complete').map((call) => call.body),
     ).toEqual([{ workspaceId, connectionId: accountIds[0] }]);
