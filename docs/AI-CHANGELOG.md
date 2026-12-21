@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-21 - Juna - Plattformwahl im Vinted-Betatest
+
+- Der Browserfall für lokale Vinted-Konten wählt in „Alle Inserate“ zuerst die Plattform aus. Die Prüfungen für Kontoauswahl, Rückweg und gesperrte Cloud-Einrichtung bleiben erhalten. Den bisherigen Fehler auf dem Telefon und dem Desktop lokal nachvollzogen.
+
 ## 2026-12-21 - Juna - Aufgaben und Verkaufszahlen in Flipbase
 
 - Die Übersicht berücksichtigt offene Verkäufe, Einkäufe und Vinted-Inserate. Nachrichten, Verhandlungen und Marktplatzumsätze führen zu den passenden Filtern. Der Verkaufsgewinn ist als solcher benannt.

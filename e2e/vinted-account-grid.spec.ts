@@ -32,6 +32,7 @@ for (const [width, theme] of [
         .getByRole('button', { name: 'Inserat erstellen', exact: true })
         .click();
       const platformPicker = page.getByRole('dialog', { name: 'Inserat erstellen', exact: true });
+      await platformPicker.getByRole('button', { name: 'Vinted', exact: true }).click();
       await expect(
         platformPicker.getByRole('heading', { name: 'Vinted – Konto wählen' }),
       ).toBeVisible();
