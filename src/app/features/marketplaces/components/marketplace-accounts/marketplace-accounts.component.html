@@ -137,18 +137,42 @@
         <ol
           class="mt-6 w-full max-w-xs divide-y divide-fb-line rounded-xl border border-fb-line bg-fb-subtle text-left text-xs"
         >
-          <li class="flex items-center justify-between px-3.5 py-2.5">
-            <span class="font-medium text-fb-text-primary">Cloud-Platz prüfen</span>
-            <span class="text-caption text-fb-text-secondary">Läuft …</span>
-          </li>
-          <li class="flex items-center justify-between px-3.5 py-2.5 text-fb-text-muted">
-            <span>Geschütztes Browserprofil starten</span>
-            <span class="text-caption">Gleich</span>
-          </li>
-          <li class="flex items-center justify-between px-3.5 py-2.5 text-fb-text-muted">
-            <span>Vinted-Anmeldung öffnen</span>
-            <span class="text-caption">Gleich</span>
-          </li>
+          @for (step of cloudPrepareSteps; track step.n) {
+            @let stepDone = step.n < cloudPrepareStep();
+            @let stepActive = step.n === cloudPrepareStep();
+            <li class="flex items-center justify-between gap-2 px-3.5 py-2.5">
+              <span
+                class="flex items-center gap-2"
+                [class.font-medium]="stepActive || stepDone"
+                [class.text-fb-text-primary]="stepActive || stepDone"
+                [class.text-fb-text-muted]="!stepActive && !stepDone"
+              >
+                <span
+                  class="flex size-4 shrink-0 items-center justify-center rounded-full border text-caption font-bold"
+                  [class.border-fb-success-border]="stepDone"
+                  [class.bg-fb-success-surface]="stepDone"
+                  [class.text-fb-success]="stepDone"
+                  [class.border-fb-brand-strong]="stepActive"
+                  [class.bg-fb-brand-strong]="stepActive"
+                  [class.text-fb-on-accent]="stepActive"
+                  [class.border-fb-border]="!stepDone && !stepActive"
+                  [class.text-fb-text-muted]="!stepDone && !stepActive"
+                  aria-hidden="true"
+                >
+                  {{ stepDone ? '✓' : step.n }}
+                </span>
+                <span>{{ step.label }}</span>
+              </span>
+              <span
+                class="shrink-0 text-caption font-medium"
+                [class.text-fb-success]="stepDone"
+                [class.text-fb-text-secondary]="stepActive"
+                [class.text-fb-text-muted]="!stepDone && !stepActive"
+              >
+                {{ stepDone ? 'Fertig' : stepActive ? 'Läuft …' : 'Gleich' }}
+              </span>
+            </li>
+          }
         </ol>
       </div>
     </div>

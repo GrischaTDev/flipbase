@@ -55,8 +55,14 @@ export class MarketplaceAccountsComponent {
   readonly extension = inject(VintedLocalExtensionBridge);
   readonly loginPreviewActive = signal(false);
   readonly loginWizardStep = signal<2 | 3 | 4>(2);
+  readonly cloudPrepareStep = signal<1 | 2 | 3 | 4>(1);
   protected readonly cloudIcon = LucideCloud;
   protected readonly localIcon = LucideLaptop;
+  readonly cloudPrepareSteps = [
+    { n: 1 as const, label: 'Cloud-Platz prüfen' },
+    { n: 2 as const, label: 'Geschütztes Browserprofil starten' },
+    { n: 3 as const, label: 'Vinted-Anmeldung öffnen' },
+  ];
   readonly wizardSteps = [
     { n: 1 as const, title: 'Konto', sub: 'Name & Verbindung' },
     { n: 2 as const, title: 'Anmeldung', sub: 'Bei Vinted einloggen' },
@@ -245,6 +251,7 @@ export class MarketplaceAccountsComponent {
       this.store.selectedConnection()?.connectionId !== connection.connectionId
     )
       return;
+    this.cloudPrepareStep.set(1);
     this.checkingContext.set(context);
     try {
       const prepared = await this.cloud.prepareLogin(connection.connectionId);
@@ -262,6 +269,8 @@ export class MarketplaceAccountsComponent {
         }
         return;
       }
+      if (!(await this.finishCloudPrepareSteps(context, revision))) return;
+      if (this.store.selectedConnection()?.connectionId !== connection.connectionId) return;
       this.dialogState.set({
         context,
         connectionId: connection.connectionId,
@@ -272,7 +281,10 @@ export class MarketplaceAccountsComponent {
           : {}),
       });
     } finally {
-      if (!this.destroyed && revision === this.dialogRevision) this.checkingContext.set(null);
+      if (!this.destroyed && revision === this.dialogRevision) {
+        this.checkingContext.set(null);
+        this.cloudPrepareStep.set(1);
+      }
     }
   }
   openDelete(connection: MarketplaceConnection): void {
@@ -401,6 +413,7 @@ export class MarketplaceAccountsComponent {
     if (this.controlsDisabled()) return;
     const context = this.context();
     const revision = ++this.dialogRevision;
+    this.cloudPrepareStep.set(1);
     this.checkingContext.set(context);
     try {
       const setup = await this.cloud.begin(target);
@@ -422,16 +435,41 @@ export class MarketplaceAccountsComponent {
         if (!this.embedded()) await this.router.navigate(['/marketplaces/vinted/overview']);
         return;
       }
-      if (setup)
+      if (setup) {
+        if (!(await this.finishCloudPrepareSteps(context, revision))) return;
         this.dialogState.set({
           ...dialog,
           connectionId: setup.connectionId,
           mode: 'login',
           cloudSetupId: setup.setupId,
         });
+      }
     } finally {
-      if (!this.destroyed && revision === this.dialogRevision) this.checkingContext.set(null);
+      if (!this.destroyed && revision === this.dialogRevision) {
+        this.checkingContext.set(null);
+        this.cloudPrepareStep.set(1);
+      }
     }
+  }
+  /** Lässt die drei Vorbereitungsschritte kurz nacheinander sichtbar abschließen, statt abrupt zu springen. */
+  private async finishCloudPrepareSteps(context: string, revision: number): Promise<boolean> {
+    const reducedMotion =
+      typeof window === 'undefined' ||
+      typeof window.matchMedia !== 'function' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const stepDelaysMs: readonly { step: 2 | 3 | 4; delayMs: number }[] = reducedMotion
+      ? [{ step: 4, delayMs: 0 }]
+      : [
+          { step: 2, delayMs: 240 },
+          { step: 3, delayMs: 260 },
+          { step: 4, delayMs: 220 },
+        ];
+    for (const { step, delayMs } of stepDelaysMs) {
+      this.cloudPrepareStep.set(step);
+      if (delayMs > 0) await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
+      if (!this.isCurrent(context, revision)) return false;
+    }
+    return true;
   }
   private isCurrent(context: string, revision: number): boolean {
     return (

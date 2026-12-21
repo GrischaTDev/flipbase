@@ -199,25 +199,26 @@ export function createVintedDesktopInput(
       const scaleY = (secondClient.y - firstClient.y) / (second.y - first.y);
       if (!Number.isFinite(scaleX) || !Number.isFinite(scaleY) || scaleX <= 0 || scaleY <= 0)
         throw new Error('Browserposition konnte nicht zugeordnet werden');
-      const box = await control.boundingBox({ timeout });
-      if (!box || box.width <= 0 || box.height <= 0)
-        throw new Error('Anmeldefeld ist nicht erreichbar');
-      const target = {
-        x: Math.round(first.x + (box.x + box.width / 2 - firstClient.x) / scaleX),
-        y: Math.round(first.y + (box.y + box.height / 2 - firstClient.y) / scaleY),
+      const aimAtControl = async () => {
+        const box = await control.boundingBox({ timeout });
+        if (!box || box.width <= 0 || box.height <= 0)
+          throw new Error('Anmeldefeld ist nicht erreichbar');
+        const nextTarget = {
+          x: Math.round(first.x + (box.x + box.width / 2 - firstClient.x) / scaleX),
+          y: Math.round(first.y + (box.y + box.height / 2 - firstClient.y) / scaleY),
+        };
+        const currentPointer = await native((signal) => desktop.pointerPosition(signal));
+        if (nextTarget.x !== currentPointer.x || nextTarget.y !== currentPointer.y)
+          await move(nextTarget);
+        return nextTarget;
       };
-      if (target.x !== second.x || target.y !== second.y) await move(target);
-      await native(async (signal) => {
-        const pointer = await desktop.pointerPosition(signal);
-        if (pointer.x !== target.x || pointer.y !== target.y)
-          throw new Error('Mausposition wurde verändert');
-        const point = await observation.evaluate((state) => state.read());
-        const hit =
+      const checkHit = async (point: { x: number; y: number } | null) =>
+        Boolean(
           point &&
           (await control.evaluate(
             (element, position) => {
               const rectangle = element.getBoundingClientRect();
-              const target = document.elementFromPoint(position.x, position.y);
+              const hitElement = document.elementFromPoint(position.x, position.y);
               return (
                 document.visibilityState === 'visible' &&
                 document.hasFocus() &&
@@ -226,16 +227,35 @@ export function createVintedDesktopInput(
                 position.x < rectangle.right &&
                 position.y >= rectangle.top &&
                 position.y < rectangle.bottom &&
-                target !== null &&
-                (target === element || element.contains(target))
+                hitElement !== null &&
+                (hitElement === element || element.contains(hitElement))
               );
             },
             point,
             { timeout },
-          ));
-        signal.throwIfAborted();
-        if (!hit) throw new Error('Anmeldefeld wurde nicht mit der Maus erreicht');
-        await desktop.clickPointer(signal);
+          )),
+        );
+      let target = await aimAtControl();
+      await native(async (signal) => {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const pointer = await desktop.pointerPosition(signal);
+          if (pointer.x !== target.x || pointer.y !== target.y)
+            throw new Error('Mausposition wurde verändert');
+          const point = await observation.evaluate((state) => state.read());
+          const hit = await checkHit(point);
+          signal.throwIfAborted();
+          if (hit) {
+            await desktop.clickPointer(signal);
+            return;
+          }
+          // Ein kleiner Layout-Versatz nach dem Scrollen wird einmalig neu angefahren.
+          if (attempt === 0) {
+            await ready(control);
+            target = await aimAtControl();
+            continue;
+          }
+          throw new Error('Anmeldefeld wurde nicht mit der Maus erreicht');
+        }
       });
     } finally {
       await observation.evaluate((state) => state.dispose()).catch(() => undefined);
