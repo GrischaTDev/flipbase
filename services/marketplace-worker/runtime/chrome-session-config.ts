@@ -9,9 +9,12 @@ function record(configuration: unknown): Record<string, unknown> {
   return configuration as Record<string, unknown>;
 }
 
+export type SessionBrowserEngine = 'chrome' | 'camoucat';
+
 export function parseChromeSessionConfiguration(configuration: unknown): {
   width: number;
   height: number;
+  engine: SessionBrowserEngine;
   argumentsList: string[];
   proxy?: ProxyForwarderOptions;
 } {
@@ -19,9 +22,13 @@ export function parseChromeSessionConfiguration(configuration: unknown): {
   const dimensions = record(settings.viewport);
   const width = dimensions.width;
   const height = dimensions.height;
+  const rawEngine = settings.engine;
+  if (rawEngine !== undefined && rawEngine !== 'chrome' && rawEngine !== 'camoucat')
+    throw new Error('Ungültige Chrome-Sitzungskonfiguration');
+  const engine: SessionBrowserEngine = rawEngine ?? 'chrome';
   if (
     Object.keys(settings).some(
-      (key) => !['headless', 'locale', 'viewport', 'proxy'].includes(key),
+      (key) => !['headless', 'locale', 'viewport', 'proxy', 'engine'].includes(key),
     ) ||
     settings.headless !== false ||
     settings.locale !== 'de-DE' ||
@@ -68,6 +75,7 @@ export function parseChromeSessionConfiguration(configuration: unknown): {
   return {
     width,
     height,
+    engine,
     ...(proxy ? { proxy } : {}),
     argumentsList: [
       '--user-data-dir=/profile',

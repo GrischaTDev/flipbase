@@ -11,6 +11,7 @@ import { Impit } from 'impit';
 import type { ChromiumContainerLauncher } from '../src/chromium-container-launcher.ts';
 import {
   VintedDirectRequests,
+  detectVintedProfileBrowser,
   readVintedProfileCookies,
   requestThroughProxy,
 } from '../src/vinted-direct-request.ts';
@@ -71,9 +72,49 @@ async function profileRoot(expiresAt: number): Promise<string> {
 test('direct sessions never read the refresh token, browser check proofs or foreign cookies', async () => {
   const root = await profileRoot(1_900_000_000_000);
   try {
+    assert.equal(detectVintedProfileBrowser(join(root, profileId)), 'chrome');
     const cookies = readVintedProfileCookies(join(root, profileId));
     assert.deepEqual(cookies.map((cookie) => cookie.name).sort(), ['access_token_web', 'anon_id']);
     assert.deepEqual(await readdir(join(root, profileId, 'Default')), ['Cookies']);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('direct sessions read Camoucat Firefox cookies and select firefox TLS impersonation', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'flipbase-direct-camoucat-'));
+  const profileDir = join(root, profileId);
+  const firefoxDir = join(profileDir, 'camoucat');
+  await mkdir(firefoxDir, { recursive: true });
+  const database = new DatabaseSync(join(firefoxDir, 'cookies.sqlite'));
+  database.exec('create table moz_cookies (host text, name text, value text)');
+  const insert = database.prepare('insert into moz_cookies values (?, ?, ?)');
+  const expiresAt = 1_900_000_000_000;
+  const token = `h.${Buffer.from(JSON.stringify({ exp: expiresAt / 1000 })).toString('base64url')}.s`;
+  for (const [host, name, value] of [
+    ['.vinted.de', 'access_token_web', token],
+    ['.vinted.de', 'refresh_token_web', 'refresh-secret'],
+    ['.vinted.de', 'datadome', 'datadome-secret'],
+    ['.vinted.de', 'cf_clearance', 'clearance-secret'],
+    ['.www.vinted.de', '__cf_bm', 'bm-secret'],
+    ['www.vinted.de', 'anon_id', 'ff-abc'],
+    ['.example.com', 'foreign', 'foreign-secret'],
+  ] as const)
+    insert.run(host, name, value);
+  database.close();
+  try {
+    assert.equal(detectVintedProfileBrowser(profileDir), 'firefox');
+    const cookies = readVintedProfileCookies(profileDir);
+    assert.deepEqual(cookies.map((cookie) => cookie.name).sort(), ['access_token_web', 'anon_id']);
+    const browsers: (string | undefined)[] = [];
+    const direct = new VintedDirectRequests(async (_url, _headers, _proxy, browser) => {
+      browsers.push(browser);
+      return answer;
+    });
+    const opened = direct.open(profileId, profileDir, proxy);
+    assert.equal(opened.accessExpiresAt, expiresAt);
+    await direct.read(profileId, opened.session, '/api/v2/users/current');
+    assert.deepEqual(browsers, ['firefox']);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

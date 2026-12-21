@@ -10,6 +10,17 @@ RUN apt-get update \
     && make -C xdotool-3.20211022.1 static \
     && test "$(./xdotool-3.20211022.1/xdotool.static --version)" = 'xdotool version 3.20211022.1'
 
+FROM node:24.24.0-bookworm-slim AS camoucat-build
+WORKDIR /build
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl unzip \
+    && curl -fsSL https://github.com/daijro/camoucat/releases/download/v159.0-beta.48/camoucat-159.0-beta.48-lin.x86_64.zip -o camoucat.zip \
+    && printf '%s\n' '712e6b1c7485e040ac12b37444730c59623b79276260b99bb7c77295ac6d170b  camoucat.zip' | sha256sum -c - \
+    && mkdir -p /opt/camoucat \
+    && unzip -q camoucat.zip -d /opt/camoucat \
+    && rm -f camoucat.zip \
+    && chmod 0755 /opt/camoucat/camoucat
+
 FROM node:24.24.0-bookworm-slim
 LABEL de.flipbase.chromium.runtime="isolated-actions-v1"
 WORKDIR /app
@@ -21,13 +32,17 @@ RUN npm install --global "$(node -p "require('./package.json').packageManager")"
     && curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /usr/share/keyrings/google-chrome.gpg \
     && echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] https://dl.google.com/linux/chrome/deb/ stable main' > /etc/apt/sources.list.d/google-chrome.list \
     && apt-get update \
-    && apt-get install -y --no-install-recommends google-chrome-stable xvfb x11-xkb-utils openbox wmctrl imagemagick fonts-liberation locales libx11-6 libxi6 libxtst6 libxinerama1 libxkbcommon0 \
+    && apt-get install -y --no-install-recommends google-chrome-stable xvfb x11-xkb-utils openbox wmctrl imagemagick fonts-liberation fonts-dejavu-core locales libx11-6 libxi6 libxtst6 libxinerama1 libxkbcommon0 libgtk-3-0 libdbus-glib-1-2 libxt6 libasound2 libpci3 libegl1 libgl1 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libpango-1.0-0 libcairo2 \
     && localedef -i de_DE -f UTF-8 de_DE.UTF-8 \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /etc/opt/chrome/policies/managed \
     && printf '%s\n' '{"ForcedLanguages":["de-DE","de","en-US","en"]}' > /etc/opt/chrome/policies/managed/flipbase-languages.json \
+    && mkdir -p /opt/camoucat-fpgen \
+    && CAMOUCAT_FPGEN_DATA=/opt/camoucat-fpgen node --input-type=module -e "await import('camoucat'); const { ensureModel } = await import('fpgen-js'); await ensureModel();" \
+    && chmod -R a+rX /opt/camoucat-fpgen \
     && mkdir -p /profile \
     && chown node:node /profile
+COPY --from=camoucat-build /opt/camoucat /opt/camoucat
 COPY --from=xdotool-build /build/xdotool-3.20211022.1/xdotool.static /usr/local/bin/xdotool
 COPY --from=xdotool-build /build/xdotool-3.20211022.1/COPYRIGHT /usr/local/share/doc/xdotool/COPYRIGHT
 RUN test "$(xdotool --version)" = 'xdotool version 3.20211022.1'
@@ -40,6 +55,7 @@ COPY --from=shared marketplace-inbox-notification-kinds.mjs /supabase/functions/
 COPY --from=shared vinted-selling-tree.mjs /supabase/functions/_shared/
 COPY --from=extension vinted-listing-runtime.js /tools/flipbase-extension/
 COPY --from=shared vinted-listing-photo-renderer.mts kleinanzeigen-listing-validation.mts /supabase/functions/_shared/
+ENV CAMOUCAT_FPGEN_DATA=/opt/camoucat-fpgen
 ENV DISPLAY=:99 HOME=/home/node TZ=Europe/Berlin LANG=de_DE.UTF-8 LANGUAGE=de_DE:de
 USER node
 CMD ["node", "--experimental-strip-types", "runtime/chromium-session.ts"]
