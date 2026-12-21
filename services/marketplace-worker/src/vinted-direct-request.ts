@@ -157,6 +157,7 @@ export const requestThroughProxy: DirectRequest = async (
     return {
       status: response.status,
       isJson: contentType.includes('json'),
+      ...(contentType.includes('text/html') ? { isHtml: true } : {}),
       isChallenge: response.headers.get('cf-mitigated') !== null,
       retryAfter: retryAfter ? retryAfter.slice(0, 100) : null,
       failure: null,
@@ -223,16 +224,19 @@ export class VintedDirectRequests {
     }
     if (!isVintedDirectReadPath(path)) throw new Error('Nicht erlaubte Leseadresse');
     const isMessaging = path.startsWith('https://');
+    const isItemPage = path.startsWith('/items/');
     const cookies = isMessaging
       ? session.cookies.filter((cookie) => cookie.host === '.vinted.de')
       : session.cookies;
     return this.request(
       isMessaging ? path : `https://www.vinted.de${path}`,
       {
-        Accept: 'application/json, text/plain, */*',
+        Accept: isItemPage
+          ? 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+          : 'application/json, text/plain, */*',
         'Accept-Language': 'de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7',
-        'Sec-Fetch-Dest': 'empty',
-        'Sec-Fetch-Mode': 'cors',
+        'Sec-Fetch-Dest': isItemPage ? 'document' : 'empty',
+        'Sec-Fetch-Mode': isItemPage ? 'navigate' : 'cors',
         'Sec-Fetch-Site': isMessaging ? 'same-site' : 'same-origin',
         Referer: 'https://www.vinted.de/',
         Cookie: cookies.map((cookie) => `${cookie.name}=${cookie.value}`).join('; '),

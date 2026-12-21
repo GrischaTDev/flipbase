@@ -28,6 +28,7 @@ function stepLabel(path: string): string {
   if (path.startsWith('/api/v2/users/')) return 'nutzer';
   if (path.startsWith('/api/v2/wardrobe/')) return 'schrank' + page;
   if (path.startsWith('/api/v2/item_upload/')) return 'inserat';
+  if (path.startsWith('/items/')) return 'alter';
   if (path.includes('/messaging/main/inbox')) return 'chats';
   if (path.includes('/conversations/')) return 'chat';
   if (path.startsWith('/api/v2/transactions/')) return 'verkauf';

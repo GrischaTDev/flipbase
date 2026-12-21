@@ -153,11 +153,16 @@ test('the browser service reads directly without starting a container or returni
       session,
       path: 'https://api.vinted.de/messaging/main/inbox?page=1&per_page=20',
     });
+    await command({ action: 'directRead', session, path: '/items/41-jacke' });
     assert.equal(requests[0]?.url, 'https://www.vinted.de/api/v2/users/current');
     assert.equal(requests[0]?.headers['User-Agent'], undefined);
     assert.equal(requests[0]?.headers['Referer'], 'https://www.vinted.de/');
     assert.equal(requests[0]?.headers['Sec-Fetch-Site'], 'same-origin');
     assert.equal(requests[1]?.headers['Sec-Fetch-Site'], 'same-site');
+    assert.equal(requests[2]?.url, 'https://www.vinted.de/items/41-jacke');
+    assert.match(requests[2]?.headers['Accept'] ?? '', /text\/html/);
+    assert.equal(requests[2]?.headers['Sec-Fetch-Dest'], 'document');
+    assert.equal(requests[2]?.headers['Sec-Fetch-Mode'], 'navigate');
     assert.match(requests[0]?.headers['Cookie'] ?? '', /anon_id=abc/);
     assert.doesNotMatch(requests[1]?.headers['Cookie'] ?? '', /anon_id/);
     assert.doesNotMatch(JSON.stringify(requests), /-secret/);
@@ -184,12 +189,16 @@ test('only the known reading addresses are allowed', () => {
   for (const path of [
     '/api/v2/users/456',
     '/api/v2/wardrobe/123/items?page=1&per_page=96',
+    '/items/41-jacke-schwarz',
+    '/items/41',
     '/web/api/notifications/notifications?page=1&per_page=100&mark_as_read=false',
     'https://api.vinted.de/messaging/main/conversations/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   ])
     assert.equal(isVintedDirectReadPath(path), true, path);
   for (const path of [
-    '/items/41',
+    '/items/41/edit',
+    '/items/41-jacke?redirect=/login',
+    '/items/0-jacke',
     'https://api.vinted.de.example.com/messaging/main/inbox',
     '/api/v2/users/current\n',
     'https://api.vinted.de/messaging/main/inquiries',

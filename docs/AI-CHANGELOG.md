@@ -1,5 +1,10 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-21 - Juna - Vinted-Inseratsalter auch beim direkten Abruf von der Artikelseite lesen
+
+- Der direkte Vinted-Abruf (`VintedDirectReader` / `VintedDirectRequests`) darf jetzt rein lesend die eigene Artikelseite (`/items/<id>-<slug>` direkt aus dem Kleiderschrank-Pfad ohne Weiterleitung, mit HTML-Anfrageköpfen) abrufen und liest Vinteds offizielles `upload_date`-Feld (`parseVintedItemPagePublicationAgeLabel` mit strenger `canonical`-Prüfung) auch ohne Browser aus.
+- Bestehende Inserate ohne Flipbase-Startzeit zeigen dadurch statt „Alter unbekannt“ ihr gerundetes Vinted-Alter in Tagen; sobald Flipbase selbst veröffentlicht oder neu einstellt, ersetzt der genaue Flipbase-Zeitpunkt die Angabe automatisch. Maximal 30 fehlende Artikel pro Abruf, strikt optional bei 403/429 ohne Browserstart.
+
 ## 2026-12-21 - Juna - CI- und Marketplace-Release-Laufzeiten drastisch verkürzen
 
 - Die nativen Marketplace-Worker-Browsertests laufen im PR-CI jetzt gewichtet auf bis zu 4 parallelen Shards (`worker_browser_matrix`) mit Parallelität `2` und gecachtem Playwright-Chromium statt sequentiell in einem einzelnen 12-Minuten-Job; im manuellen Publisher ersetzt `install-ci-browsers.mjs` das langsame `playwright install --with-deps` und nutzt Browser-Cache sowie Parallelität `3`.

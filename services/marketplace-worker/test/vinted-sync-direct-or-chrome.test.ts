@@ -31,9 +31,28 @@ function vinted(path: string): VintedDirectResponse {
   if (path === '/api/v2/users/current') return response({ user: { id: 123, login: 'testkonto' } });
   if (path.startsWith('/api/v2/wardrobe/'))
     return response({
-      items: [{ id: 41, user_id: 123, title: 'Jacke', description: 'Warm', is_visible: true }],
+      items: [
+        {
+          id: 41,
+          user_id: 123,
+          title: 'Jacke',
+          description: 'Warm',
+          path: '/items/41-jacke',
+          is_visible: true,
+        },
+      ],
       pagination,
     });
+  if (path === '/items/41-jacke')
+    return {
+      status: 200,
+      isJson: false,
+      isHtml: true,
+      isChallenge: false,
+      retryAfter: null,
+      failure: null,
+      body: '<link rel="canonical" href="https://www.vinted.de/items/41-jacke"/><div data-testid="item-attributes-upload_date"><div class="details-list__item-value"><span>Hochgeladen</span></div><div class="details-list__item-value" itemProp="upload_date"><span>4 Tagen</span></div></div>',
+    };
   if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
     return response({ conversations: [], pagination: { total_pages: 0 } });
   if (path.startsWith('/api/v2/feedbacks')) return response({ user_feedbacks: [], pagination });
@@ -221,18 +240,20 @@ test('uses the browser for the same listing check if the session must be renewed
   ]);
 });
 
-test('a successful sync needs no Chrome and keeps the stored listing details', async () => {
+test('a successful sync needs no Chrome, reads missing publication age directly and keeps stored details', async () => {
   const { handle, sync, events, paths, attempts } = setup();
   const snapshot = await sync();
   const listing = snapshot.entries.find((entry) => entry.kind === 'publication');
   assert.equal(snapshot.identity.id, '123');
   assert.deepEqual(listing?.body['listingContent'], listingContent);
   assert.equal(listing?.body['listingDetailsAttemptedAt'], '2026-12-18T10:00:00.000Z');
-  assert.equal(listing?.body['publicationAgeCheckedAt'], null);
-  assert.equal(
-    paths.some((path) => path.startsWith('/items/')),
-    false,
-  );
+  assert.equal(listing?.body['publicationAgeCheckedAt'], snapshot.observedAt);
+  assert.deepEqual(listing?.body['publicationAge'], {
+    value: 4,
+    unit: 'day',
+    observedAt: snapshot.observedAt,
+  });
+  assert.ok(paths.includes('/items/41-jacke'));
   assert.deepEqual(
     await handle.run((browser) => browser.readFavoriteEvents!('123', async () => undefined)),
     [],
@@ -244,6 +265,31 @@ test('a successful sync needs no Chrome and keeps the stored listing details', a
     attempts.map(({ method, result }) => [method, result]),
     [['direct', 'ok']],
   );
+});
+
+test('a 403 or mismatched canonical on the optional direct item page never fails the sync or starts Chrome', async () => {
+  for (const itemResponse of [
+    response({}, { status: 403, isJson: false }),
+    {
+      status: 200,
+      isJson: false,
+      isHtml: true,
+      isChallenge: false,
+      retryAfter: null,
+      failure: null,
+      body: '<link rel="canonical" href="https://www.vinted.de/items/99-andere"/><div data-testid="item-attributes-upload_date"><div itemProp="upload_date"><span>2 Tagen</span></div></div>',
+    },
+  ]) {
+    const { handle, sync, events } = setup({
+      answer: (path) => (path === '/items/41-jacke' ? itemResponse : vinted(path)),
+    });
+    const snapshot = await sync();
+    const listing = snapshot.entries.find((entry) => entry.kind === 'publication');
+    assert.equal(listing?.body['publicationAge'], null);
+    assert.equal(listing?.body['publicationAgeCheckedAt'], snapshot.observedAt);
+    await handle.close();
+    assert.deepEqual(events, ['direct:open', 'direct:close', 'release']);
+  }
 });
 
 for (const [name, changes, result] of [
