@@ -1,5 +1,24 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-21 - Juna - GoLogin für die Cloud-Kontoeinrichtung anbinden
+
+- Der Worker reicht `MARKETPLACE_CLOUD_SETUP_PROVIDER` aus der Konfiguration an die Profileinrichtung weiter, sodass neue Cloud-Vinted-Konten wahlweise mit GoLogin-Windows-Profilen und reservierter IPRoyal-IP eingerichtet werden können.
+- Bereits über GoLogin eingerichtete Cloud-Konten lassen sich ohne lokale Chromium-Registry wieder öffnen und beim Löschen sauber über die Cloud-Setup-Bereinigung inklusive IP-Freigabe entfernen.
+- Datenbank-Constraint und `marketplace_cloud_setup_update` erlauben jetzt neben streng geprüften Chromium-UUIDs auch externe GoLogin-Profil-IDs; der automatische und administrative IP-Umzug bleibt vorerst auf lokale Chromium-Profile begrenzt.
+
+## 2026-12-21 - Juna - Chromium-Profil-IDs in der Datenbank prüfen
+
+- Die Cloud-Einrichtung prüft die Gruppierung der Chromium-Profil-ID in der Tabelle und bei der Zuordnung nach demselben Muster wie der Worker. Fehlerhafte Bestandswerte werden weder umgeschrieben noch gelöscht.
+
+## 2026-12-21 - Juna - Bestehende Browserprofile und Proxy-Zugangsdaten schützen
+
+- Die externe Profileinrichtung lehnt eine Herabstufung von HTTPS auf HTTP ab und lässt bestehende Profilzuordnungen unangetastet.
+- Bei widersprüchlicher Zuordnung bleibt ein möglicherweise gebundenes Profil erhalten. Fehlgeschlagene Löschungen melden einen Bereinigungsfehler ohne vertrauliche Anbieterdetails.
+
+## 2026-12-21 - Juna - Proxy-Zuordnung bei GoLogin absichern
+
+- Der Worker prüft bei eigenen Proxys den bestätigten Host, Port und Proxy-Typ. Die Netzwerkkonfiguration lehnt HTTP-Weiterleitungen ab, damit Zugangsdaten beim vorgesehenen Empfänger bleiben.
+
 ## 2026-12-20 - Juna - Vorschau der überarbeiteten Übersicht
 
 - Der neue Verlauf zeigt den Vergleichszeitraum mit Gesamtwert und beim Erkunden einzelne Datenpunkte. Der Filter enthält nur Plattformen mit Verkäufen im Konto.

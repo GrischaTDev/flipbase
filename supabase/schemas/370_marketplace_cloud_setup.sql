@@ -49,7 +49,10 @@ create table public.marketplace_cloud_setups (
   expected_grant_revoked_at timestamptz,
   verified_external_account_id text,
   verified_username text,
-  provider_profile_id text check (provider_profile_id ~ '^chromium_[0-9a-f-]{36}$'),
+  provider_profile_id text check (
+    provider_profile_id ~ '^chromium_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    or (provider_profile_id !~* '^chromium_' and provider_profile_id ~ '^[a-zA-Z0-9_-]{1,128}$')
+  ),
   previous_provider_profile_id text check (previous_provider_profile_id ~ '^[a-zA-Z0-9_-]{1,128}$'),
   worker_id uuid,
   worker_epoch bigint,
@@ -163,7 +166,9 @@ begin
       join public.marketplace_connections c on c.id=s.connection_id and c.workspace_id=s.workspace_id
       join inventory origin on origin.id=s.cloud_ip_id and origin.slot_owner_id=s.requested_by
       join inventory target on target.slot_owner_id=origin.slot_owner_id and target.id<>origin.id
-      where s.state='completed' and s.provider_profile_id is not null and not s.admin_pinned
+      where s.state='completed'
+        and s.provider_profile_id ~ '^chromium_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        and not s.admin_pinned
         and not exists(select from public.marketplace_proxy_changes r where r.source_id=origin.id
           and r.state in ('submitting','ordered','moving'))
         and exists(select from public.marketplace_browser_profiles b where b.workspace_id=s.workspace_id
@@ -193,7 +198,9 @@ begin
   select * into strict destination from public.marketplace_cloud_ips where id=moving.move_target_id for update;
   select network_id into strict source_network from public.marketplace_cloud_ips
     where id=moving.cloud_ip_id and slot_owner_id=moving.requested_by;
-  can_finish:=moving.state='completed' and destination.slot_owner_id is not distinct from moving.requested_by and destination.enabled
+  can_finish:=moving.state='completed'
+    and moving.provider_profile_id ~ '^chromium_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    and destination.slot_owner_id is not distinct from moving.requested_by and destination.enabled
     and (public.marketplace_cloud_ip_capacity(moving.requested_by)>1 or exists(
       select from public.marketplace_proxy_changes r where r.state='moving' and r.source_id=moving.cloud_ip_id
         and r.target_id=destination.id and moving.public_id=any(r.setups) and r.capacity=1))
@@ -557,7 +564,11 @@ begin
       if exists(select 1 from public.marketplace_browser_profiles where workspace_id=p_workspace_id and connection_id=v_connection.id) then
         raise exception 'Profilzuordnung wurde geändert' using errcode='42501'; end if;
     elsif p_action='bind' then
-      if v_setup.state not in ('reserved','login') or p_profile_id is null or p_profile_id !~ '^chromium_[0-9a-f-]{36}$'
+      if v_setup.state not in ('reserved','login') or p_profile_id is null
+        or not (
+          p_profile_id ~ '^chromium_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          or (p_profile_id !~* '^chromium_' and p_profile_id ~ '^[a-zA-Z0-9_-]{1,128}$')
+        )
         or (v_setup.provider_profile_id is not null and v_setup.provider_profile_id<>p_profile_id) then raise exception 'Profilzuordnung ungültig' using errcode='42501'; end if;
       insert into public.marketplace_browser_profiles(workspace_id,connection_id,provider_profile_id)
         values(p_workspace_id,v_connection.id,p_profile_id) on conflict(workspace_id,connection_id) do nothing;

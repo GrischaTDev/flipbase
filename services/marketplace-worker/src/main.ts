@@ -172,6 +172,7 @@ async function main(): Promise<void> {
       serviceRoleKey: config.serviceRoleKey,
       registry: chromiumRegistry,
       legacy: legacyProfiles,
+      cloudSetupProvider: config.cloudSetupProvider,
       stopProfile: (profileId) => browser.stop(profileId),
       cleanupCloudConnection: (scope) => cloudSetups?.releaseConnection(scope) ?? Promise.resolve(),
     };

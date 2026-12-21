@@ -292,4 +292,36 @@ test('chromium scheduling needs deliberate activation and legacy cloud remains c
   });
   assert.equal(result.scheduledSyncEnabled, true);
   assert.equal(result.goLoginToken, 'legacy-only-test-token');
+  assert.equal(result.cloudSetupProvider, undefined);
+});
+
+test('cloud setup provider accepts gologin only with token and rejects invalid values', () => {
+  assert.equal(
+    marketplaceBrowserServerConfig({
+      ...chromiumPilot,
+      MARKETPLACE_CLOUD_SETUP_PROVIDER: 'chromium',
+    }).cloudSetupProvider,
+    undefined,
+  );
+  assert.equal(
+    marketplaceBrowserServerConfig({
+      ...chromiumPilot,
+      GOLOGIN_API_TOKEN: 'gologin-setup-token',
+      MARKETPLACE_CLOUD_SETUP_PROVIDER: 'gologin',
+    }).cloudSetupProvider,
+    'gologin',
+  );
+  assert.throws(() =>
+    marketplaceBrowserServerConfig({
+      ...chromiumPilot,
+      MARKETPLACE_CLOUD_SETUP_PROVIDER: 'gologin',
+    }),
+  );
+  assert.throws(() =>
+    marketplaceBrowserServerConfig({
+      ...chromiumPilot,
+      GOLOGIN_API_TOKEN: 'gologin-setup-token',
+      MARKETPLACE_CLOUD_SETUP_PROVIDER: 'invalid',
+    }),
+  );
 });

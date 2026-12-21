@@ -149,6 +149,52 @@ test('deletes a new provider profile when permission is revoked during creation'
   });
 });
 
+test('reports an unconfirmed deletion after access is revoked', async () => {
+  const f = fixture({ revokeAfterCreate: true, uncertainDelete: true });
+  await assert.rejects(f.provisioner.prepare(scope), /Browserprofil konnte nicht bereinigt werden/);
+  assert.equal(f.counts().deleted, 1);
+  assert.equal(f.counts().stored, null);
+});
+
+test('keeps provider secrets out of configuration and cleanup errors', async () => {
+  for (const failedDelete of [false, true]) {
+    let deletions = 0;
+    const provisioner = new GoLoginProfileProvisioner({
+      supabaseUrl: 'https://database.example.test',
+      publishableKey: 'public-key',
+      serviceRoleKey: 'server-key',
+      goLoginToken: 'provider-token',
+      fetch: async (_input, init) => {
+        if (init?.method === 'POST') return json({ id: profileId }, 201);
+        if (init?.method === 'DELETE') {
+          deletions++;
+          if (!failedDelete) return new Response(null, { status: 204 });
+        }
+        throw new Error('private-provider-token');
+      },
+    });
+    await assert.rejects(
+      provisioner.createWindowsProfileWithProxy(scope.connectionId, {
+        mode: 'http',
+        host: 'proxy.example',
+        port: 8080,
+      }),
+      (error: unknown) => {
+        assert.ok(error instanceof Error);
+        assert.equal(error.cause, undefined);
+        assert.equal(
+          error.message,
+          failedDelete
+            ? 'Browserprofil konnte nicht bereinigt werden'
+            : 'Eigener Proxy konnte dem GoLogin-Profil nicht zugeordnet werden',
+        );
+        return true;
+      },
+    );
+    assert.equal(deletions, 1);
+  }
+});
+
 test('keeps a committed profile after a lost database acknowledgement', async () => {
   const f = fixture({ loseInsertAck: true });
   await f.provisioner.prepare(scope);
@@ -256,4 +302,69 @@ test('local accounts cannot provision or contact GoLogin', async () => {
   const context = fixture({ local: true });
   await assert.rejects(context.provisioner.prepare(scope));
   assert.equal(context.counts().created, 0);
+});
+
+test('creates new GoLogin profiles with Windows OS and optional custom proxy', async () => {
+  const bodies: Record<string, unknown> = {};
+  const provisioner = new GoLoginProfileProvisioner({
+    supabaseUrl: 'https://supabase.example.test',
+    publishableKey: 'pub-key',
+    serviceRoleKey: 'srv-key',
+    goLoginToken: 'gologin-token',
+    resolveProxy: async () => ({
+      mode: 'http',
+      host: '203.0.113.10',
+      port: 12321,
+      username: 'isp-user',
+      password: 'isp-password',
+    }),
+    fetch: async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/rest/v1/rpc/marketplace_list_connections'))
+        return json({
+          connections: [
+            {
+              workspaceId: scope.workspaceId,
+              connectionId: scope.connectionId,
+              marketplace: 'vinted',
+              executionMode: 'cloud',
+              status: 'needs_login',
+            },
+          ],
+        });
+      if (
+        url.includes('/rest/v1/marketplace_browser_profiles') &&
+        (init?.method ?? 'GET') === 'GET'
+      )
+        return json([]);
+      if (url.endsWith('/browser/quick')) {
+        bodies['quick'] = JSON.parse(String(init?.body));
+        return json({ id: profileId }, 201);
+      }
+      if (url.endsWith(`/browser/${profileId}/proxy`) && init?.method === 'PATCH') {
+        bodies['proxy'] = JSON.parse(String(init?.body));
+        return new Response(null, { status: 204 });
+      }
+      if (url.endsWith(`/browser/${profileId}`))
+        return json({
+          proxyEnabled: true,
+          proxy: { mode: 'http', host: '203.0.113.10', port: 12321 },
+        });
+      if (url.endsWith('/rest/v1/marketplace_browser_profiles') && init?.method === 'POST')
+        return new Response(null, { status: 201 });
+      throw new Error(`Unexpected URL: ${url}`);
+    },
+  });
+  await provisioner.prepare(scope);
+  assert.deepEqual(bodies['quick'], {
+    name: `Flipbase Vinted ${scope.connectionId}`,
+    os: 'win',
+  });
+  assert.deepEqual(bodies['proxy'], {
+    mode: 'http',
+    host: '203.0.113.10',
+    port: 12321,
+    username: 'isp-user',
+    password: 'isp-password',
+  });
 });
