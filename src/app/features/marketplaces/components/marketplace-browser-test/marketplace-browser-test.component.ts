@@ -17,6 +17,7 @@ import {
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import {
   LucideArrowRight,
+  LucideCheck,
   LucideExternalLink,
   LucideLock,
   LucideMonitor,
@@ -24,6 +25,7 @@ import {
 } from '@lucide/angular';
 import { ActionStatusIndicatorComponent } from '../action-status-indicator/action-status-indicator.component';
 import { MarketplaceSyncProgressComponent } from '../marketplace-sync-progress/marketplace-sync-progress.component';
+import { marketplaceSyncWarningSources } from '../../models/marketplace-sync-results';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
@@ -114,24 +116,65 @@ export class MarketplaceBrowserTestComponent {
   readonly registration = input(false);
   readonly connectionCreated = output<string>();
   readonly cloudSetupSynced = output<string>();
+  readonly onboardingFinished = output<void>();
   readonly accountPageFinished = output<void>();
+  readonly wizardStep = output<2 | 3 | 4>();
   readonly activeTab = signal<'credentials' | 'browser'>('credentials');
   readonly loginIcon = LucideArrowRight;
+  readonly checkIcon = LucideCheck;
   readonly browserIcon = LucideExternalLink;
   readonly reconnectIcon = LucideRefreshCw;
   readonly credentialsIcon = LucideLock;
   readonly monitorIcon = LucideMonitor;
   readonly previewActive = output<boolean>();
-  readonly isPreviewActive = computed(
+  readonly syncSucceeded = computed(() => {
+    const syncOpen =
+      typeof this.store.synchronizationOpen === 'function' && this.store.synchronizationOpen();
+    const progress =
+      typeof this.accounts.syncProgress === 'function' ? this.accounts.syncProgress() : null;
+    const mutationError =
+      typeof this.accounts.mutationError === 'function' ? this.accounts.mutationError() : null;
+    return (
+      syncOpen &&
+      progress?.state === 'succeeded' &&
+      progress.errorCode !== 'cleanup' &&
+      !this.store.error() &&
+      !mutationError &&
+      marketplaceSyncWarningSources(progress.sourceResults).length === 0
+    );
+  });
+  readonly inlineSyncActive = computed(
     () =>
       this.compact() &&
+      typeof this.store.synchronizationOpen === 'function' &&
+      this.store.synchronizationOpen(),
+  );
+  readonly currentWizardStep = computed<2 | 3 | 4>(() => {
+    const syncOpen =
+      typeof this.store.synchronizationOpen === 'function' && this.store.synchronizationOpen();
+    const cloudCompleted =
+      typeof this.store.cloudCompleted === 'function' && this.store.cloudCompleted();
+    if (this.syncSucceeded() || (cloudCompleted && !syncOpen)) return 4;
+    if (syncOpen) return 3;
+    return 2;
+  });
+  readonly isPreviewActive = computed(() => {
+    const syncOpen =
+      typeof this.store.synchronizationOpen === 'function' && this.store.synchronizationOpen();
+    const cloudCompleted =
+      typeof this.store.cloudCompleted === 'function' && this.store.cloudCompleted();
+    return (
+      this.compact() &&
+      !syncOpen &&
+      !cloudCompleted &&
       Boolean(
         this.store.session()?.frameUrl ||
         this.store.manualLogin() ||
         this.store.accountPage() ||
         this.store.interactionRequired(),
-      ),
-  );
+      )
+    );
+  });
   readonly submitting = signal(false);
   readonly reconnectRequested = signal(false);
   readonly canSubmitLogin = computed(() =>
@@ -181,6 +224,9 @@ export class MarketplaceBrowserTestComponent {
   constructor() {
     effect(() => {
       this.previewActive.emit(this.isPreviewActive());
+    });
+    effect(() => {
+      this.wizardStep.emit(this.currentWizardStep());
     });
     effect(() =>
       this.store.configureCloudSetup(this.cloudSetupId(), this.completeCloudAutomatically()),
@@ -337,6 +383,20 @@ export class MarketplaceBrowserTestComponent {
       this.accounts.syncProgress()?.state === 'succeeded';
     this.store.closeSynchronization();
     if (finished && setupId) this.cloudSetupSynced.emit(setupId);
+    else if (this.compact()) this.onboardingFinished.emit();
+  }
+
+  finishOnboarding(): void {
+    if (this.store.synchronizationOpen()) {
+      this.closeSynchronization();
+      return;
+    }
+    const setupId = this.cloudSetupId();
+    if (this.completeCloudAutomatically() && this.store.cloudCompleted() && setupId) {
+      this.cloudSetupSynced.emit(setupId);
+      return;
+    }
+    this.onboardingFinished.emit();
   }
 
   private finishReauthentication(): void {

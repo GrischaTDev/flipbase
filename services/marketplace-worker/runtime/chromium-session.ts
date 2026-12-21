@@ -17,8 +17,10 @@ import {
   type SessionBrowserEngine,
 } from './chrome-session-config.ts';
 import {
+  camoucatOpenboxConfig,
   camoucatProfileDirectory,
   launchCamoucatSession,
+  waitForWindowManager,
   type CamoucatSessionHandle,
 } from './camoucat-session.ts';
 import {
@@ -223,13 +225,20 @@ async function startup(): Promise<void> {
   await useGermanKeyboardLayout();
   if (finishing) return;
   await markStartupStep('window_manager');
-  windowManager = spawn('openbox', [], { stdio: 'ignore' });
+  const openboxArgs: string[] = [];
+  if (engine === 'camoucat') {
+    const configPath = '/tmp/openbox-camoucat.xml';
+    await writeFile(configPath, camoucatOpenboxConfig, { mode: 0o600 });
+    openboxArgs.push('--config-file', configPath);
+  }
+  windowManager = spawn('openbox', openboxArgs, { stdio: 'ignore' });
   windowManager.on('error', () => {
     void finish(isReady ? 1 : 78);
   });
   windowManager.on('exit', () => {
     if (!finishing) void finish(isReady ? 1 : 78);
   });
+  if (engine === 'camoucat') await waitForWindowManager();
   const desktop = new ChromiumDesktopControls({
     width: settings.width,
     height: settings.height,

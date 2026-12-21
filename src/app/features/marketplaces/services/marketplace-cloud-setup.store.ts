@@ -46,6 +46,7 @@ export class MarketplaceCloudSetupStore {
   private pendingResumeRequest: { context: string; payload: CloudSetupResumeRequest } | null = null;
   private revision = 0;
   private destroyed = false;
+  readonly availabilityChecked = computed(() => this.availability()?.context === this.context());
   readonly canSetup = computed(
     () =>
       this.accounts.canManage() &&

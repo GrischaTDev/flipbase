@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseChromeSessionConfiguration } from '../runtime/chrome-session-config.ts';
-import { loadOrCreateCamoucatIdentity } from '../runtime/camoucat-session.ts';
+import {
+  camoucatOpenboxConfig,
+  loadOrCreateCamoucatIdentity,
+} from '../runtime/camoucat-session.ts';
 
 const configuration = { headless: false, locale: 'de-DE', viewport: { width: 1280, height: 900 } };
 
@@ -83,6 +86,12 @@ test('accepts optional camoucat session engine and persists one Windows identity
     const second = await loadOrCreateCamoucatIdentity(file);
     assert.equal(first.os, 'windows');
     assert.deepEqual(second, first);
+    assert.match(camoucatOpenboxConfig, /<decor>no<\/decor>/u);
+    assert.match(
+      camoucatOpenboxConfig,
+      /<position force="yes">\s*<x>0<\/x>\s*<y>0<\/y>\s*<\/position>/u,
+    );
+    assert.match(camoucatOpenboxConfig, /<maximized>yes<\/maximized>/u);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

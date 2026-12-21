@@ -20,8 +20,8 @@ import {
   type BrowserSessionTarget,
 } from './marketplace-browser-test-api.service';
 
-/** Nachladezeitpunkte des Browserbilds nach einer bestätigten Eingabe. */
-export const frameReloadDelaysAfterInputMs = [700, 2000] as const;
+/** Nachladezeitpunkte des Browserbilds nach einer bestätigten Eingabe (inkl. verzögerter Prüf-/Ladewechsel). */
+export const frameReloadDelaysAfterInputMs = [700, 2000, 4500, 8000] as const;
 
 class BrowserDialogDisconnectedError extends Error {}
 

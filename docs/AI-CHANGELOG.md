@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-21 - Juna - Vinted-Anmeldeprozess, Kontoeinstellungen und Camoucat-Vollbild überarbeiten
+
+- Das Camoucat-Sitzungsfenster startet jetzt mit eigener Openbox-Konfiguration (`decor=no`, `position=(0,0)`, `maximized=yes`) und `viewport: null` randlos im Vollbild ohne schwarzen Versatz und ohne verschiebbaren Fensterrahmen.
+- Der Vinted-Anmeldeprozess läuft jetzt als durchgängiges Split-Sheet in einem einzigen Modal (Flipbase-Gelb statt altem Dropdown, feste Cloud-/Lokal-Karten ohne verzögertes Nachspringen, animierte Cloud-Vorbereitung, Theater-Browser mit leisem Hintergrund-Auto-Refresh, integrierter Datenabgleich ohne zweites Modal und Abschlussbildschirm mit grünem Haken und „Jetzt loslegen“).
+- Das Kontoeinstellungen-Modal hinter den drei Punkten (`⋮`) wurde neu strukturiert und zeigt nur noch die Verwaltung des jeweiligen Kontos (Anmeldung & Verbindung, Betrieb, Gefahrenzone); die globalen Benachrichtigungen wurden dort entfernt und verweisen dezent auf die gemeinsamen Vinted-Einstellungen.
+
 ## 2026-12-21 - Juna - Plattformwahl im Vinted-Betatest
 
 - Der Browserfall für lokale Vinted-Konten wählt in „Alle Inserate“ zuerst die Plattform aus. Die Prüfungen für Kontoauswahl, Rückweg und gesperrte Cloud-Einrichtung bleiben erhalten. Den bisherigen Fehler auf dem Telefon und dem Desktop lokal nachvollzogen.

@@ -44,7 +44,7 @@ export class MarketplaceConnectComponent {
   readonly cloud = inject(MarketplaceCloudSetupStore);
   readonly previewActive = signal(false);
   readonly browserConnectionId = signal<string | null>(null);
-  readonly modalSize = computed<ModalSize>(() => (this.previewActive() ? 'xl' : 'lg'));
+  readonly modalSize = computed<ModalSize>(() => (this.previewActive() ? '2xl' : 'lg'));
   protected readonly loginIcon = LucideLink2;
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);

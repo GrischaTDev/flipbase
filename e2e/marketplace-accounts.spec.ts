@@ -82,56 +82,13 @@ for (const width of [1440, 390]) {
     await page.getByRole('button', { name: 'Testkonto A einstellen', exact: true }).click();
     await expect(
       page.getByRole('dialog').getByRole('switch', { name: 'Neue Favoriten', exact: true }),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await expect(
       page.getByRole('dialog').getByRole('switch', { name: 'Neue Nachrichten', exact: true }),
-    ).toBeVisible();
-    if (width === 1440) {
-      const messageSwitch = page.getByRole('dialog').getByRole('switch', {
-        name: 'Neue Nachrichten',
-        exact: true,
-      });
-      const paymentSwitch = page.getByRole('dialog').getByRole('switch', {
-        name: 'Zahlungen und Rückerstattungen',
-        exact: true,
-      });
-      await expect(paymentSwitch).toHaveAttribute('aria-checked', 'true');
-      await paymentSwitch.click();
-      await expect(paymentSwitch).toHaveAttribute('aria-checked', 'false');
-      await expect(messageSwitch).toBeEnabled();
-      await expect(messageSwitch).toHaveAttribute('aria-checked', 'true');
-      await messageSwitch.click();
-      await expect(messageSwitch).toHaveAttribute('aria-checked', 'false');
-      await expect(messageSwitch).toBeEnabled();
-      expect(
-        calls.filter((call) => call.name === 'marketplace_set_notification_category_settings'),
-      ).toEqual([
-        {
-          name: 'marketplace_set_notification_category_settings',
-          body: {
-            p_workspace_id: workspaceId,
-            p_connection_id: accountIds[0],
-            p_category: 'payments',
-            p_enabled: false,
-            p_expected_version: 0,
-          },
-        },
-        {
-          name: 'marketplace_set_notification_category_settings',
-          body: {
-            p_workspace_id: workspaceId,
-            p_connection_id: accountIds[0],
-            p_category: 'messages',
-            p_enabled: false,
-            p_expected_version: 1,
-          },
-        },
-      ]);
-      await page.getByRole('button', { name: 'Dialog schließen', exact: true }).click();
-      await page.getByRole('button', { name: 'Testkonto A einstellen', exact: true }).click();
-      await expect(paymentSwitch).toHaveAttribute('aria-checked', 'false');
-      await expect(messageSwitch).toHaveAttribute('aria-checked', 'false');
-    }
+    ).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toContainText('Anmeldung & Verbindung');
+    await expect(page.getByRole('dialog')).toContainText('Betrieb');
+    await expect(page.getByRole('dialog')).toContainText('Zu Vinted-Einstellungen');
     await expect(page.getByRole('button', { name: 'Konto entfernen', exact: true })).toBeVisible();
     await page.addScriptTag({ content: axe.source });
     expect(
@@ -158,8 +115,7 @@ for (const width of [1440, 390]) {
 }
 
 async function chooseCloudConnection(page: Page): Promise<void> {
-  await page.getByRole('combobox', { name: 'Verbindung', exact: true }).click();
-  await page.getByRole('option', { name: 'Cloudbrowser', exact: true }).click();
+  await page.getByRole('radio', { name: /Cloudbrowser/ }).click();
   await page.getByRole('button', { name: 'Weiter zur Cloud-Anmeldung', exact: true }).click();
 }
 
@@ -225,8 +181,7 @@ for (const width of [1440, 390]) {
       true,
     );
     await evidence(page, `vinted-cloud-no-capacity-${width}`);
-    await page.getByRole('combobox', { name: 'Verbindung', exact: true }).click();
-    await page.getByRole('option', { name: 'Lokale Erweiterung', exact: true }).click();
+    await page.getByRole('radio', { name: /Lokale Erweiterung/ }).click();
     await page.getByRole('button', { name: 'Weiter zur lokalen Verbindung', exact: true }).click();
     await expect(page).toHaveURL(/\/local-connect\//);
   });
@@ -339,8 +294,9 @@ for (const width of [1440, 390]) {
           ).violations,
       ),
     ).toEqual([]);
-    await expect(page.getByRole('combobox', { name: 'Verbindung', exact: true })).toContainText(
-      'Lokale Erweiterung',
+    await expect(page.getByRole('radio', { name: /Lokale Erweiterung/ })).toHaveAttribute(
+      'aria-checked',
+      'true',
     );
     await page.getByRole('button', { name: 'Weiter zur lokalen Verbindung', exact: true }).click();
     await expect(page).toHaveURL(/\/marketplaces\/vinted\/local-connect\//);
@@ -1749,21 +1705,20 @@ for (const width of [1440, 390]) {
     await expect(page.getByRole('button', { name: 'Bild aktualisieren' })).toHaveCount(0);
     await evidence(page, `vinted-background-login-${width}`);
     // Die Anmeldung prüft die Bestätigung alle drei Sekunden; die Fixture wartet einmal bewusst.
-    const progress = page.getByRole('dialog', { name: 'Kontodaten aktualisieren', exact: true });
-    await expect(progress).toBeVisible({ timeout: 15_000 });
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Konto erfolgreich verbunden!', { timeout: 15_000 });
     await expect(page.getByRole('button', { name: 'Cloud aktivieren', exact: true })).toHaveCount(
       0,
     );
     expect(calls.filter((call) => call.name === 'browser_cloud_setup_complete')).toHaveLength(1);
-    await expect(progress).toContainText('Die Kontodaten wurden aktualisiert.');
+    await expect(dialog).toContainText('Die Kontodaten wurden aktualisiert.');
     expect(calls.filter((call) => call.name === 'browser_sync_start')).toEqual([
       {
         name: 'browser_sync_start',
         body: { workspaceId, connectionId: '25000000-0000-4000-8000-000000000024' },
       },
     ]);
-    await progress.getByRole('button', { name: 'Dialog schließen', exact: true }).click();
-    await expect(progress).not.toBeVisible();
+    await dialog.getByRole('button', { name: 'Jetzt loslegen', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Konto hinzufügen', exact: true })).toBeVisible();
     expect(calls.filter((call) => call.name === 'unexpected_frame')).toHaveLength(0);
@@ -1807,7 +1762,7 @@ for (const width of [1440, 390]) {
     await page.getByRole('button', { name: 'Neues Konto registrieren', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Neues Vinted-Konto registrieren' });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole('combobox', { name: 'Verbindung' })).toHaveCount(0);
+    await expect(dialog.getByRole('radiogroup', { name: 'Verbindung' })).toHaveCount(0);
     await dialog
       .getByRole('textbox', { name: 'Interner Name in Flipbase', exact: true })
       .fill('Konto Mama');
@@ -1841,9 +1796,8 @@ for (const width of [1440, 390]) {
     });
     await expect(page.getByText('Schließe die Registrierung hier im Browser ab.')).toBeVisible();
     await evidence(page, `vinted-registration-browser-${width}`);
-    const progress = page.getByRole('dialog', { name: 'Kontodaten aktualisieren', exact: true });
-    await expect(progress).toBeVisible({ timeout: 15_000 });
-    await expect(progress).toContainText('Die Kontodaten wurden aktualisiert.');
+    await expect(dialog).toContainText('Konto erfolgreich verbunden!', { timeout: 15_000 });
+    await expect(dialog).toContainText('Die Kontodaten wurden aktualisiert.');
     const registrations = calls.filter((call) => call.name === 'browser_register');
     expect(registrations).toHaveLength(1);
     expect(registrations[0].body).toEqual({
@@ -1904,9 +1858,10 @@ test('schließt nach manueller Cloud-Anmeldung mit erfolgreichem Abruf beide Dia
   await page.getByRole('button', { name: 'Direkt im Browser', exact: true }).click();
   await page.getByRole('button', { name: 'Browser-Sitzung starten', exact: true }).click();
   await page.getByRole('button', { name: 'Anmeldung prüfen & verbinden' }).click();
-  const progress = page.getByRole('dialog', { name: 'Kontodaten aktualisieren' });
-  await expect(progress).toContainText('Die Kontodaten wurden aktualisiert.');
-  await progress.getByRole('button', { name: 'Dialog schließen' }).click();
+  const doneDialog = page.getByRole('dialog');
+  await expect(doneDialog).toContainText('Konto erfolgreich verbunden!', { timeout: 15_000 });
+  await expect(doneDialog).toContainText('Die Kontodaten wurden aktualisiert.');
+  await doneDialog.getByRole('button', { name: 'Jetzt loslegen', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Konto hinzufügen', exact: true })).toBeVisible();
   expect(calls.filter((call) => call.name === 'browser_login')).toHaveLength(0);
@@ -1955,9 +1910,9 @@ test('new Cloud account returns from a human check to SMS and completes automati
   await expect(page.locator('app-marketplace-browser-test img')).toHaveCount(0);
   await page.getByLabel('Vinted-Bestätigungscode').fill('123456');
   await page.getByRole('button', { name: 'Code bestätigen', exact: true }).click();
-  const progress = page.getByRole('dialog', { name: 'Kontodaten aktualisieren', exact: true });
-  await expect(progress).toBeVisible({ timeout: 15_000 });
-  await expect(progress).toContainText('Die Kontodaten wurden aktualisiert.');
+  const doneDialog = page.getByRole('dialog');
+  await expect(doneDialog).toContainText('Konto erfolgreich verbunden!', { timeout: 15_000 });
+  await expect(doneDialog).toContainText('Die Kontodaten wurden aktualisiert.');
   expect(calls.filter((call) => call.name === 'browser_login')).toHaveLength(1);
   expect(calls.filter((call) => call.name === 'browser_verify')).toHaveLength(1);
   expect(calls.filter((call) => call.name === 'browser_cloud_setup_complete')).toHaveLength(1);
@@ -2019,10 +1974,9 @@ test('nimmt eine abgebrochene Cloud-Einrichtung nach SMS-Appwechsel bei 390px oh
   expect(presences).toHaveLength(2);
   expect(presences[1].body).toEqual(presences[0].body);
   await submit.click();
-  const progress = page.getByRole('dialog', { name: 'Kontodaten aktualisieren', exact: true });
-  await expect(progress).toBeVisible({ timeout: 15_000 });
-  await expect(progress).toContainText('Die Kontodaten wurden aktualisiert.');
-  await progress.getByRole('button', { name: 'Dialog schließen', exact: true }).click();
+  await expect(dialog).toContainText('Konto erfolgreich verbunden!', { timeout: 15_000 });
+  await expect(dialog).toContainText('Die Kontodaten wurden aktualisiert.');
+  await dialog.getByRole('button', { name: 'Jetzt loslegen', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('app-vinted-account-grid .account-row')).toHaveCount(2);
   for (const name of [
@@ -2120,25 +2074,15 @@ for (const width of [1440, 390]) {
       .fill('synthetic-user');
     await page.getByLabel('Vinted-Passwort').fill('synthetic-corrected');
     await page.getByRole('button', { name: 'Anmelden und Konto verbinden', exact: true }).click();
-    const progress = page.getByRole('dialog', { name: 'Kontodaten aktualisieren', exact: true });
-    await expect(progress).toBeVisible({ timeout: 15_000 });
-    await expect(progress).toContainText('Die Kontodaten wurden aktualisiert.');
+    const loginDialog = page.getByRole('dialog');
+    await expect(loginDialog).toContainText('Konto erfolgreich verbunden!', { timeout: 15_000 });
+    await expect(loginDialog).toContainText('Die Kontodaten wurden aktualisiert.');
     expect(calls.filter((call) => call.name === 'browser_sync_start')).toEqual([
       { name: 'browser_sync_start', body: { workspaceId, connectionId: accountIds[0] } },
     ]);
-    await progress.getByRole('button', { name: 'Dialog schließen', exact: true }).click();
-    await expect(progress).not.toBeVisible();
-    // Nach dem verschachtelten Dialog die Einblendung vor der Kontrastprüfung beenden.
-    await page.getByRole('dialog').evaluate(async (element) => {
-      await Promise.allSettled(
-        element.getAnimations({ subtree: true }).map((animation) => animation.finished),
-      );
-    });
-    await expect(
-      page.getByText('Dein Konto ist mit Vinted verknüpft', { exact: true }),
-    ).toBeVisible();
+    await loginDialog.getByRole('button', { name: 'Jetzt loslegen', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.locator('app-vinted-account-grid .account-row')).toHaveCount(2);
-    await expect(page.getByRole('dialog').getByText('Konto:', { exact: true })).toHaveCount(0);
     expect(calls.filter((call) => call.name === 'browser_login')).toHaveLength(2);
   });
 }
@@ -2166,26 +2110,9 @@ test('zeigt den SMS-Code im Kontodialog und bindet ihn an das gewählte Konto @m
   await evidence(page, 'vinted-code-390');
   await dialog.getByLabel('Vinted-Bestätigungscode').fill('123456');
   await dialog.getByRole('button', { name: 'Code bestätigen' }).click();
-  const progress = page.getByRole('dialog', { name: 'Kontodaten aktualisieren', exact: true });
-  await expect(progress).toBeVisible({ timeout: 15_000 });
-  await expect(progress).toContainText('Die Kontodaten wurden aktualisiert.');
+  await expect(dialog).toContainText('Konto erfolgreich verbunden!', { timeout: 15_000 });
+  await expect(dialog).toContainText('Die Kontodaten wurden aktualisiert.');
   expect(calls.filter((call) => call.name === 'browser_sync_start')).toHaveLength(1);
-  await progress.getByRole('button', { name: 'Dialog schließen', exact: true }).click();
-  await expect(progress).not.toBeVisible();
-  // Nach dem verschachtelten Dialog die Einblendung vor der Kontrastprüfung beenden.
-  await page.getByRole('dialog').evaluate(async (element) => {
-    await Promise.allSettled(
-      element.getAnimations({ subtree: true }).map((animation) => animation.finished),
-    );
-  });
-  await expect(dialog.getByText('Dein Konto ist mit Vinted verknüpft')).toBeVisible();
-  expect(calls.filter((call) => call.name === 'browser_verify')).toEqual([
-    {
-      name: 'browser_verify',
-      body: { workspaceId, connectionId: accountIds[0], code: '123456' },
-    },
-  ]);
-  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('123456');
   await page.addScriptTag({ content: axe.source });
   const violations = await page.evaluate(
     async () =>
@@ -2196,6 +2123,15 @@ test('zeigt den SMS-Code im Kontodialog und bindet ihn an das gewählte Konto @m
       ).violations,
   );
   expect(violations).toEqual([]);
+  await dialog.getByRole('button', { name: 'Jetzt loslegen', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(calls.filter((call) => call.name === 'browser_verify')).toEqual([
+    {
+      name: 'browser_verify',
+      body: { workspaceId, connectionId: accountIds[0], code: '123456' },
+    },
+  ]);
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('123456');
 });
 
 test('speichert Favoriten- und Nachrichtenmeldungen ohne zusätzlichen Versandblock in den Kontoeinstellungen @marketplace-preview', async ({

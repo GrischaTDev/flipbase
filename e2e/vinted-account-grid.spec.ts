@@ -80,9 +80,8 @@ for (const [width, theme] of [
       if (width < 640) await add.tap();
       else await add.click();
       const dialog = page.getByRole('dialog', { name: 'Vinted-Konto hinzufügen', exact: true });
-      await dialog.getByRole('combobox', { name: 'Verbindung', exact: true }).click();
-      await expect(page.getByRole('option', { name: 'Cloudbrowser', exact: true })).toHaveCount(0);
-      await page.getByRole('option', { name: 'Lokale Erweiterung', exact: true }).click();
+      await expect(dialog.getByRole('radio', { name: /Cloudbrowser/ })).toBeDisabled();
+      await dialog.getByRole('radio', { name: /Lokale Erweiterung/ }).click();
       await dialog.getByRole('textbox', { name: 'Interner Name in Flipbase' }).fill('Beta lokal');
       await dialog
         .getByRole('button', { name: 'Weiter zur lokalen Verbindung', exact: true })
@@ -162,23 +161,16 @@ for (const width of [1440, 390]) {
       timeout: 15_000,
     });
     await page.getByRole('button', { name: 'Cloud aktivieren', exact: true }).click();
-    const progress = page.getByRole('dialog', { name: 'Kontodaten aktualisieren', exact: true });
-    await expect(progress).toBeVisible();
-    await expect(progress).toContainText('Die Kontodaten wurden aktualisiert.');
+    const loginDialog = page.getByRole('dialog', {
+      name: 'Vinted-Anmeldung – Testkonto A',
+      exact: true,
+    });
+    await expect(loginDialog).toContainText('Konto erfolgreich verbunden!', { timeout: 15_000 });
+    await expect(loginDialog).toContainText('Die Kontodaten wurden aktualisiert.');
+    await expect(loginDialog).toContainText('Cloud aktiv');
     expect(calls.filter((call) => call.name === 'browser_sync_start')).toEqual([
       { name: 'browser_sync_start', body: { workspaceId, connectionId: accountIds[0] } },
     ]);
-    await progress.getByRole('button', { name: 'Dialog schließen', exact: true }).click();
-    await expect(progress).not.toBeVisible();
-    // Nach dem verschachtelten Dialog die Einblendung vor der Kontrastprüfung beenden.
-    await page.getByRole('dialog').evaluate(async (element) => {
-      await Promise.allSettled(
-        element.getAnimations({ subtree: true }).map((animation) => animation.finished),
-      );
-    });
-    await expect(
-      page.getByText('Cloud aktiv. Dein Konto ist verbunden.', { exact: true }),
-    ).toBeVisible();
     expect(
       calls.filter((call) => call.name === 'browser_cloud_setup_complete').map((call) => call.body),
     ).toEqual([{ workspaceId, connectionId: accountIds[0] }]);
