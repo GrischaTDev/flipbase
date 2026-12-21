@@ -14,16 +14,24 @@
   >
     <div>
       <div class="flex items-center gap-2 border-b border-fb-line pb-3.5">
-        <span
-          class="flex size-7 items-center justify-center rounded-lg bg-fb-brand-strong text-xs font-black text-fb-on-accent"
-          aria-hidden="true"
-          >FB</span
-        >
-        <span class="text-xs text-fb-text-muted" aria-hidden="true">×</span>
-        <span
-          class="rounded-lg bg-fb-surface px-2 py-1 text-xs font-bold tracking-tight text-fb-text-primary border border-fb-line"
-          >Vinted</span
-        >
+        <img
+          src="/images/logo-mark.png"
+          alt="Flipbase"
+          width="28"
+          height="28"
+          class="fb-logo-mark size-7 shrink-0"
+        />
+        <span class="text-xs font-medium text-fb-text-muted" aria-hidden="true">×</span>
+        <div class="flex min-w-0 items-center gap-1.5">
+          <img
+            src="/images/platforms/vinted.svg"
+            alt="Vinted"
+            width="28"
+            height="28"
+            class="size-7 shrink-0 rounded-md"
+          />
+          <span class="truncate text-xs font-bold tracking-tight text-fb-text-primary">Vinted</span>
+        </div>
       </div>
       <ol class="mt-4 space-y-3.5">
         @for (step of wizardSteps; track step.n) {
@@ -67,7 +75,7 @@
           {{ dialog()?.newAccount === false ? 'Konto' : 'Neues Konto' }}
         </span>
         <span
-          class="rounded-md bg-fb-brand-surface px-1.5 py-0.5 text-caption font-semibold text-fb-text-primary"
+          class="rounded-md border border-fb-brand-border bg-fb-brand-surface px-1.5 py-0.5 text-caption font-semibold text-fb-brand"
         >
           {{
             checkingCloud() ||
@@ -94,25 +102,31 @@
     [hasFooter]="false"
     (closed)="closeDialog()"
   >
-    <div class="flex flex-col gap-5 md:flex-row">
+    <div class="flex flex-col gap-5 md:flex-row md:items-stretch">
       <ng-container *ngTemplateOutlet="wizardRail" />
       <div
         class="flex min-w-0 flex-1 flex-col items-center justify-center py-6 text-center"
         role="status"
         aria-live="polite"
       >
-        <div class="flex items-center gap-3">
-          <span
-            class="flex size-12 items-center justify-center rounded-2xl bg-fb-brand-strong text-sm font-black text-fb-on-accent"
+        <div class="flex items-center gap-3.5">
+          <img
+            src="/images/logo-mark.png"
+            alt=""
+            width="44"
+            height="44"
+            class="fb-logo-mark size-11 shrink-0 rounded-xl shadow-xs"
             aria-hidden="true"
-            >FB</span
-          >
+          />
           <app-loading-indicator size="md" />
-          <span
-            class="flex h-12 items-center rounded-2xl border border-fb-line bg-fb-surface px-3.5 text-sm font-bold text-fb-text-primary"
+          <img
+            src="/images/platforms/vinted.svg"
+            alt=""
+            width="44"
+            height="44"
+            class="size-11 shrink-0 rounded-xl shadow-xs"
             aria-hidden="true"
-            >Vinted</span
-          >
+          />
         </div>
         <h3 class="mt-5 text-base font-bold tracking-tight text-fb-text-primary">
           Dein Cloud-Browser wird vorbereitet
@@ -163,8 +177,6 @@
           : 'Melde Dich an, um Dein Vinted-Konto zu verbinden'
         : ''
     "
-    [icon]="currentDialog.mode === 'login' && !loginPreviewActive() ? loginIcon : null"
-    [iconTone]="currentDialog.mode === 'login' ? 'brand' : 'info'"
     presentation="center"
     [size]="
       currentDialog.mode === 'login'
@@ -192,12 +204,12 @@
       </div>
     }
 
-    <div [class]="showWizardRail() ? 'flex flex-col gap-5 md:flex-row' : ''">
+    <div [class]="showWizardRail() ? 'flex flex-col gap-5 md:flex-row md:items-stretch' : ''">
       @if (showWizardRail()) {
         <ng-container *ngTemplateOutlet="wizardRail" />
       }
 
-      <div class="min-w-0 flex-1">
+      <div [class]="showWizardRail() ? 'flex min-w-0 flex-1 flex-col' : 'min-w-0 flex-1'">
         @if (currentDialog.mode === 'local_login') {
           <app-vinted-local-connect [connectionId]="currentDialog.connectionId" />
         } @else if (currentDialog.mode === 'login') {
@@ -298,18 +310,18 @@
                     [attr.aria-checked]="selectedMethod() === 'cloud'"
                     [disabled]="!cloud.canSetup() || controlsDisabled()"
                     (click)="selectConnectionMethod('cloud')"
-                    class="flex flex-col rounded-xl border p-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary disabled:cursor-not-allowed disabled:opacity-60"
+                    class="flex flex-col rounded-xl border p-3.5 text-left transition-colors hover:border-fb-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary disabled:cursor-not-allowed disabled:opacity-60"
                     [class.border-fb-brand-strong]="selectedMethod() === 'cloud'"
                     [class.bg-fb-brand-surface]="selectedMethod() === 'cloud'"
                     [class.border-fb-line]="selectedMethod() !== 'cloud'"
-                    [class.bg-fb-subtle]="selectedMethod() !== 'cloud'"
+                    [class.bg-fb-surface]="selectedMethod() !== 'cloud'"
                   >
                     <div class="flex w-full items-center justify-between gap-2">
                       <span
                         class="flex size-8 items-center justify-center rounded-lg"
                         [class.bg-fb-brand-strong]="selectedMethod() === 'cloud'"
                         [class.text-fb-on-accent]="selectedMethod() === 'cloud'"
-                        [class.bg-fb-surface]="selectedMethod() !== 'cloud'"
+                        [class.bg-fb-subtle]="selectedMethod() !== 'cloud'"
                         [class.text-fb-text-primary]="selectedMethod() !== 'cloud'"
                       >
                         <svg [lucideIcon]="cloudIcon" class="size-4" aria-hidden="true"></svg>
@@ -346,18 +358,18 @@
                     [attr.aria-checked]="selectedMethod() === 'local'"
                     [disabled]="controlsDisabled()"
                     (click)="selectConnectionMethod('local')"
-                    class="flex flex-col rounded-xl border p-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary disabled:cursor-not-allowed disabled:opacity-60"
+                    class="flex flex-col rounded-xl border p-3.5 text-left transition-colors hover:border-fb-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-primary disabled:cursor-not-allowed disabled:opacity-60"
                     [class.border-fb-brand-strong]="selectedMethod() === 'local'"
                     [class.bg-fb-brand-surface]="selectedMethod() === 'local'"
                     [class.border-fb-line]="selectedMethod() !== 'local'"
-                    [class.bg-fb-subtle]="selectedMethod() !== 'local'"
+                    [class.bg-fb-surface]="selectedMethod() !== 'local'"
                   >
                     <div class="flex w-full items-center justify-between gap-2">
                       <span
                         class="flex size-8 items-center justify-center rounded-lg"
                         [class.bg-fb-brand-strong]="selectedMethod() === 'local'"
                         [class.text-fb-on-accent]="selectedMethod() === 'local'"
-                        [class.bg-fb-surface]="selectedMethod() !== 'local'"
+                        [class.bg-fb-subtle]="selectedMethod() !== 'local'"
                         [class.text-fb-text-primary]="selectedMethod() !== 'local'"
                       >
                         <svg [lucideIcon]="localIcon" class="size-4" aria-hidden="true"></svg>

@@ -1,5 +1,6 @@
 @if (!compact()) {
   <app-card
+    class="block w-full"
     [title]="store.readOnly() ? 'Öffentlicher Browser-Test' : 'Vinted-Anmeldung'"
     [subtitle]="store.readOnly() ? '' : 'Melde Dich mit Deinem Vinted-Konto an.'"
     variant="surface"
@@ -7,7 +8,7 @@
     <ng-container *ngTemplateOutlet="browserContent" />
   </app-card>
 } @else {
-  <div class="space-y-4">
+  <div class="flex flex-1 flex-col space-y-4">
     <ng-container *ngTemplateOutlet="browserContent" />
   </div>
 }
@@ -26,7 +27,11 @@
   @if (inlineSyncActive()) {
     @if (syncSucceeded()) {
       <!-- Schritt 4: Abschluss im selben Modal mit großem grünem Haken -->
-      <div class="flex flex-col items-center py-6 text-center" role="status" aria-live="polite">
+      <div
+        class="flex flex-1 flex-col items-center justify-center py-6 text-center"
+        role="status"
+        aria-live="polite"
+      >
         <div
           class="flex size-20 items-center justify-center rounded-full border-2 border-fb-success-border bg-fb-success-surface text-fb-success"
         >
@@ -158,7 +163,11 @@
         anschließend erneut beginnen.
       </app-notice-banner>
     } @else if (store.cloudCompleted()) {
-      <div class="flex flex-col items-center py-6 text-center" role="status" aria-live="polite">
+      <div
+        class="flex flex-1 flex-col items-center justify-center py-6 text-center"
+        role="status"
+        aria-live="polite"
+      >
         <div
           class="flex size-20 items-center justify-center rounded-full border-2 border-fb-success-border bg-fb-success-surface text-fb-success"
         >
@@ -338,7 +347,7 @@
           !store.interactionRequired()
         ) {
           @if (compact() || registration()) {
-            <div class="space-y-4">
+            <div class="flex flex-1 flex-col gap-5">
               <app-segmented-choice
                 label="Anmeldeweg"
                 [fullWidth]="true"
@@ -364,55 +373,64 @@
                   />
                 } @else {
                   <form
-                    class="space-y-4"
+                    class="flex flex-1 flex-col justify-between gap-5"
                     autocomplete="off"
                     [formGroup]="loginForm"
                     (ngSubmit)="login()"
                   >
-                    <div class="grid gap-3 sm:grid-cols-2">
-                      <app-text-field
-                        class="min-w-0"
-                        label="Vinted-Mitgliedsname oder E-Mail"
-                        autocomplete="off"
-                        [formControl]="loginForm.controls.username"
-                        [required]="true"
-                        [maxLength]="256"
-                      />
-                      <app-text-field
-                        class="min-w-0"
-                        label="Vinted-Passwort"
-                        type="password"
-                        autocomplete="new-password"
-                        [revealable]="true"
-                        [formControl]="loginForm.controls.password"
-                        [required]="true"
-                        [maxLength]="256"
-                      />
-                    </div>
+                    <div class="space-y-4">
+                      <div class="grid gap-3.5 sm:grid-cols-2">
+                        <app-text-field
+                          class="min-w-0"
+                          label="Vinted-Mitgliedsname oder E-Mail"
+                          autocomplete="off"
+                          [formControl]="loginForm.controls.username"
+                          [required]="true"
+                          [maxLength]="256"
+                        />
+                        <app-text-field
+                          class="min-w-0"
+                          label="Vinted-Passwort"
+                          type="password"
+                          autocomplete="new-password"
+                          [revealable]="true"
+                          [formControl]="loginForm.controls.password"
+                          [required]="true"
+                          [maxLength]="256"
+                        />
+                      </div>
 
-                    <div
-                      class="flex items-start gap-2.5 rounded-xl border border-fb-line bg-fb-subtle p-3 text-xs text-fb-text-secondary"
-                    >
-                      <svg
-                        class="mt-0.5 size-4 shrink-0 text-fb-text-primary"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        aria-hidden="true"
+                      <div
+                        class="flex items-start gap-3 rounded-xl border border-fb-success-border bg-fb-success-surface p-3.5"
                       >
-                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                      </svg>
-                      <div class="leading-relaxed">
-                        <strong class="font-medium text-fb-text-primary"
-                          >Sichere Verbindung:</strong
+                        <span
+                          class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-fb-success-border bg-fb-surface text-fb-success shadow-2xs"
+                          aria-hidden="true"
                         >
-                        Die Anmeldung läuft direkt im geschützten Cloud-Profil dieses Kontos.
-                        Flipbase speichert Dein Passwort nicht.
+                          <svg
+                            class="size-5"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          >
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                            <path d="m9 12 2 2 4-4"></path>
+                          </svg>
+                        </span>
+                        <div class="min-w-0 text-xs leading-relaxed text-fb-text-secondary">
+                          <div class="font-semibold text-fb-success">Sichere Verbindung</div>
+                          <p class="mt-0.5">
+                            Die Anmeldung läuft direkt im geschützten Cloud-Profil dieses Kontos.
+                            Flipbase speichert Dein Passwort nicht.
+                          </p>
+                        </div>
                       </div>
                     </div>
 
-                    <div class="pt-1">
+                    <div class="space-y-3 border-t border-fb-line pt-4">
                       <app-button
                         [fullWidth]="true"
                         size="comfortable"
@@ -424,26 +442,26 @@
                       >
                         Anmelden und Konto verbinden
                       </app-button>
-                    </div>
 
-                    <div class="pt-1 text-center">
-                      <app-button
-                        variant="plain"
-                        size="slim"
-                        [wrapLabel]="true"
-                        (clicked)="openManualBrowser()"
-                      >
-                        Nutzt Du Google-/Apple-Login? Direkt im Browser anmelden →
-                      </app-button>
+                      <div class="text-center">
+                        <app-button
+                          variant="plain"
+                          size="slim"
+                          [wrapLabel]="true"
+                          (clicked)="openManualBrowser()"
+                        >
+                          Nutzt Du Google-/Apple-Login? Direkt im Browser anmelden →
+                        </app-button>
+                      </div>
                     </div>
                   </form>
                 }
               } @else {
                 <div
-                  class="space-y-4 rounded-xl border border-fb-line bg-fb-subtle p-5 text-center"
+                  class="flex flex-1 flex-col items-center justify-center space-y-4 rounded-xl border border-fb-line bg-fb-subtle p-6 text-center"
                 >
                   <div
-                    class="mx-auto flex size-12 items-center justify-center rounded-xl border border-fb-line bg-fb-surface text-fb-text-primary"
+                    class="mx-auto flex size-12 items-center justify-center rounded-xl border border-fb-line bg-fb-surface text-fb-text-primary shadow-2xs"
                   >
                     <svg
                       class="size-6"
@@ -553,25 +571,31 @@
         }
         @if (showProgress()) {
           <div
-            class="flex min-h-44 flex-col items-center justify-center gap-4 py-8 text-center"
+            class="flex min-h-44 flex-1 flex-col items-center justify-center gap-4 py-8 text-center"
             role="status"
             aria-live="polite"
           >
-            <div class="flex items-center gap-3">
-              <span
-                class="flex size-11 items-center justify-center rounded-xl bg-fb-brand-strong text-xs font-black text-fb-on-accent"
+            <div class="flex items-center gap-3.5">
+              <img
+                src="/images/logo-mark.png"
+                alt=""
+                width="44"
+                height="44"
+                class="fb-logo-mark size-11 shrink-0 rounded-xl shadow-xs"
                 aria-hidden="true"
-                >FB</span
-              >
+              />
               <span
                 class="size-7 animate-spin rounded-full border-3 border-fb-line border-t-fb-brand-strong"
                 aria-hidden="true"
               ></span>
-              <span
-                class="flex h-11 items-center rounded-xl border border-fb-line bg-fb-surface px-3 text-xs font-bold text-fb-text-primary"
+              <img
+                src="/images/platforms/vinted.svg"
+                alt=""
+                width="44"
+                height="44"
+                class="size-11 shrink-0 rounded-xl shadow-xs"
                 aria-hidden="true"
-                >Vinted</span
-              >
+              />
             </div>
             <div>
               <h3 class="text-base font-semibold text-fb-text-primary">Browser wird gestartet …</h3>

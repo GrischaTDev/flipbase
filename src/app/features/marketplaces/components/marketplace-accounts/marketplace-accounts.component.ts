@@ -25,7 +25,7 @@ import { MarketplaceAccountStore } from '../../services/marketplace-account.stor
 import { CLOUD_PURCHASE_PENDING_MESSAGE } from '../../services/marketplace-cloud-setup-api.service';
 import { MarketplaceCloudSetupStore } from '../../services/marketplace-cloud-setup.store';
 import { VintedLocalExtensionBridge } from '../../services/vinted-local-extension-bridge';
-import { LucideCloud, LucideDynamicIcon, LucideLaptop, LucideLink2 } from '@lucide/angular';
+import { LucideCloud, LucideDynamicIcon, LucideLaptop } from '@lucide/angular';
 import { VintedLocalConnectComponent } from '../vinted-local-connect/vinted-local-connect.component';
 import { MarketplaceBrowserTestComponent } from '../marketplace-browser-test/marketplace-browser-test.component';
 
@@ -55,7 +55,6 @@ export class MarketplaceAccountsComponent {
   readonly extension = inject(VintedLocalExtensionBridge);
   readonly loginPreviewActive = signal(false);
   readonly loginWizardStep = signal<2 | 3 | 4>(2);
-  protected readonly loginIcon = LucideLink2;
   protected readonly cloudIcon = LucideCloud;
   protected readonly localIcon = LucideLaptop;
   readonly wizardSteps = [

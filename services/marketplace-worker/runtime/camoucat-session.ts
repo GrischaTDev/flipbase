@@ -161,6 +161,64 @@ export async function waitForWindowManager(): Promise<void> {
   }
 }
 
+export interface CamoucatScreenConfig {
+  width: number;
+  height: number;
+  availWidth: number;
+  availHeight: number;
+}
+
+const WINDOWS_TASKBAR_HEIGHT = 48;
+const FALLBACK_DESKTOP_WIDTH = 1920;
+const FALLBACK_DESKTOP_HEIGHT = 1080;
+
+/**
+ * Liefert eine zum Fenster passende Windows-Bildschirmgeometrie.
+ * Kleinere Presets (z. B. 1280×720) würden sonst unterhalb unseres 1280×900-Fensters liegen
+ * oder ein Fenster außerhalb von (0, 0) platzieren.
+ */
+export function resolveCamoucatScreenConfig(
+  preset: Record<string, unknown>,
+  windowWidth: number,
+  windowHeight: number,
+): CamoucatScreenConfig {
+  const rawScreen = isRecord(preset.screen) ? preset.screen : null;
+  const presetWidth =
+    rawScreen && typeof rawScreen.width === 'number' && Number.isFinite(rawScreen.width)
+      ? Math.trunc(rawScreen.width)
+      : 0;
+  const presetHeight =
+    rawScreen && typeof rawScreen.height === 'number' && Number.isFinite(rawScreen.height)
+      ? Math.trunc(rawScreen.height)
+      : 0;
+  const presetAvailHeight =
+    rawScreen && typeof rawScreen.availHeight === 'number' && Number.isFinite(rawScreen.availHeight)
+      ? Math.trunc(rawScreen.availHeight)
+      : presetHeight - WINDOWS_TASKBAR_HEIGHT;
+
+  if (
+    presetWidth >= windowWidth &&
+    presetHeight >= windowHeight &&
+    presetAvailHeight >= windowHeight
+  ) {
+    return {
+      width: presetWidth,
+      height: presetHeight,
+      availWidth: presetWidth,
+      availHeight: Math.min(presetHeight, presetAvailHeight),
+    };
+  }
+
+  const width = Math.max(FALLBACK_DESKTOP_WIDTH, windowWidth);
+  const height = Math.max(FALLBACK_DESKTOP_HEIGHT, windowHeight + WINDOWS_TASKBAR_HEIGHT);
+  return {
+    width,
+    height,
+    availWidth: width,
+    availHeight: height - WINDOWS_TASKBAR_HEIGHT,
+  };
+}
+
 export async function launchCamoucatSession(options: {
   width: number;
   height: number;
@@ -179,6 +237,7 @@ export async function launchCamoucatSession(options: {
     if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
   });
   const identity = await loadOrCreateCamoucatIdentity(options.identityFile);
+  const screen = resolveCamoucatScreenConfig(identity.preset, options.width, options.height);
 
   const built = await launchOptions({
     os: 'windows',
@@ -186,10 +245,20 @@ export async function launchCamoucatSession(options: {
     headless: false,
     geoip: false,
     i_know_what_im_doing: true,
-    preset: identity.preset as NonNullable<Parameters<typeof launchOptions>[0]>['preset'],
+    fingerprint_preset: identity.preset,
     window: [options.width, options.height],
     ...(options.hasProxy ? { proxy: { server: 'http://127.0.0.1:3128' } } : {}),
-    config: { timezone: 'Europe/Berlin' },
+    config: {
+      timezone: 'Europe/Berlin',
+      // Sperrt das GTK-/X11-Fenster auf (0, 0), damit Camoucat es nach dem Start
+      // nicht relativ zu einem größeren Monitor versetzt und native Klicks danebenliegen.
+      'window.screenX': 0,
+      'window.screenY': 0,
+      'screen.width': screen.width,
+      'screen.height': screen.height,
+      'screen.availWidth': screen.availWidth,
+      'screen.availHeight': screen.availHeight,
+    },
     executable_path: executablePath,
     enable_cache: true,
     exclude_addons: ['UBO'],

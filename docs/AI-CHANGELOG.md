@@ -1,5 +1,10 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-21 - Juna - Camoucat-Fensterversatz beheben und Vinted-Onboarding verfeinern
+
+- In `camoucat-session.ts` wurde der bisher ignorierte Optionsname `preset` auf `fingerprint_preset` korrigiert sowie die Fensterposition fest auf `(0, 0)` und eine zum 1280×900-Fenster passende Windows-Bildschirmgeometrie gesetzt. Dadurch verschiebt Camoucat das Fenster nach dem Start nicht mehr in einen schwarzen Rand, und die native Maus-/Tastatureingabe der automatischen Vinted-Anmeldung trifft Cookie-Banner und Felder wieder zuverlässig.
+- Im Vinted-Onboarding ersetzen jetzt die echten Flipbase- und Vinted-Logos die bisherigen Text-Badges; die Sicherheitsbox „Sichere Verbindung“ ist als hervorgehobene grüne Schild-Karte gestaltet, und Schritt 2 verteilt Eingaben und Aktionsbereich ausgewogen über die volle Höhe des Split-Sheets.
+
 ## 2026-12-21 - Juna - Vinted-Anmeldeprozess, Kontoeinstellungen und Camoucat-Vollbild überarbeiten
 
 - Das Camoucat-Sitzungsfenster startet jetzt mit eigener Openbox-Konfiguration (`decor=no`, `position=(0,0)`, `maximized=yes`) und `viewport: null` randlos im Vollbild ohne schwarzen Versatz und ohne verschiebbaren Fensterrahmen.
