@@ -1410,7 +1410,7 @@ test('zeigt unbekannte Bewertungen und gespeicherte Teilfehler zugänglich @mark
   }
 });
 
-test('erklärt eine volle GoLogin-Profilliste ohne Vinted-Anmeldeversuch @marketplace-preview', async ({
+test('erklärt eine fehlende Cloud-Verbindung ohne Vinted-Anmeldeversuch @marketplace-preview', async ({
   page,
 }) => {
   const calls = await mockMarketplace(page, true, false, false, true);
@@ -1427,7 +1427,7 @@ test('erklärt eine volle GoLogin-Profilliste ohne Vinted-Anmeldeversuch @market
   );
   await page.getByRole('button', { name: 'Anmelden und Konto verbinden' }).click();
   const body = (await opening).postDataJSON() as Record<string, unknown>;
-  await expect(page.getByText(/maximale Zahl Deiner GoLogin-Profile/)).toBeVisible();
+  await expect(page.getByText(/Cloud-Verbindung dieses Kontos ist nicht verfügbar/)).toBeVisible();
   expect(body['dialogId']).toEqual(expect.any(String));
   expect(body['requestId']).toBe(body['dialogId']);
   expect(calls.filter((call) => call.name === 'browser_session_presence')).toHaveLength(1);

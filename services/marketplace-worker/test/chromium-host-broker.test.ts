@@ -8,7 +8,7 @@ import {
   type ChromiumHostOperations,
 } from '../src/chromium-host-broker.ts';
 import { ChromiumDesktopControls } from '../src/chromium-desktop-controls.ts';
-import { CloudBrowserStoppedUncleanlyError } from '../src/gologin-cloud-browser.ts';
+import { CloudBrowserStoppedUncleanlyError } from '../src/cloud-browser-contracts.ts';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -149,7 +149,7 @@ test('starting browsers consume capacity before profile preparation yields', asy
     launch: async () => gate,
     recover: async () => undefined,
   } as unknown as ChromiumContainerLauncher;
-  const operations = chromiumHostOperations(launcher, root, undefined, 1);
+  const operations = chromiumHostOperations(launcher, root, 1);
   const first = operations.launch(profileId, {});
   try {
     await assert.rejects(

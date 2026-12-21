@@ -5,7 +5,7 @@ import {
   MarketplaceBrowserHttpApi,
   SupabaseBrowserUserVerifier,
 } from '../src/marketplace-browser-http-api.ts';
-import type { BrowserInfo } from '../src/gologin-cloud-browser.ts';
+import type { BrowserInfo } from '../src/cloud-browser-contracts.ts';
 import type { MarketplaceSyncRunner } from '../src/marketplace-sync-runner.ts';
 import type { SupabaseVintedListingCache } from '../src/supabase-vinted-listing-cache.ts';
 import type { SupabaseVintedProfileCache } from '../src/supabase-vinted-profile-cache.ts';
@@ -16,7 +16,6 @@ import {
   type VintedConversationVersion,
   parseVintedAccountImport,
 } from '../src/vinted-account-import.ts';
-import { GoLoginApiLimitError, GoLoginProfileLimitError } from '../src/gologin-api-limit.ts';
 import { CloudNetworkUnavailableError } from '../src/supabase-marketplace-cloud-setup-store.ts';
 import {
   VintedInteractionRequiredError,
@@ -1116,41 +1115,6 @@ test('unavailable cloud network returns only a fixed code before opening a brows
     assert.equal(response.status, 409);
     assert.deepEqual(await response.json(), { code: 'cloud_network_unavailable' });
     assert.equal(api.opens(), 0);
-  } finally {
-    await api.close();
-  }
-});
-
-test('returns only a fixed code when the provider API limit is reached', async () => {
-  const api = await setup(undefined, undefined, false, undefined, async () => {
-    throw new GoLoginApiLimitError();
-  });
-  try {
-    const response = await api.request('/marketplace-browser/sessions', {
-      workspaceId: workspaceA,
-      connectionId: accountA,
-    });
-    assert.equal(response.status, 503);
-    assert.deepEqual(await response.json(), {
-      code: 'gologin_api_limit_reached',
-      error: 'GoLogin-API-Limit erreicht',
-    });
-  } finally {
-    await api.close();
-  }
-});
-
-test('returns only a fixed code when the GoLogin profile quota is full', async () => {
-  const api = await setup(undefined, undefined, false, undefined, async () => {
-    throw new GoLoginProfileLimitError();
-  });
-  try {
-    const response = await api.request('/marketplace-browser/sessions', {
-      workspaceId: workspaceA,
-      connectionId: accountA,
-    });
-    assert.equal(response.status, 503);
-    assert.deepEqual(await response.json(), { code: 'gologin_profile_limit_reached' });
   } finally {
     await api.close();
   }

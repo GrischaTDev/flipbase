@@ -13,8 +13,6 @@ import {
   BrowserTestSessionEndedError,
   BrowserPresenceUnavailableError,
   CloudNetworkUnavailableError,
-  GoLoginApiLimitError,
-  GoLoginProfileLimitError,
   MarketplaceBrowserTestApiService,
   type BrowserTestInput,
   type BrowserTestScope,
@@ -730,9 +728,7 @@ export class MarketplaceBrowserSession {
       key,
       message:
         error instanceof BrowserTestSessionBusyError ||
-        error instanceof CloudNetworkUnavailableError ||
-        error instanceof GoLoginApiLimitError ||
-        error instanceof GoLoginProfileLimitError
+        error instanceof CloudNetworkUnavailableError
           ? error.message
           : fallback,
     });

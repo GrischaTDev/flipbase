@@ -13,7 +13,7 @@ const registry = {
   }),
 };
 
-test('immutable session profile ID determines open and recovery stop provider', async () => {
+test('only valid chromium profile IDs can open or stop via MarketplaceProfileBrowser', async () => {
   const events: string[] = [];
   const provider = (name: string) => ({
     open: async (id: string) => {
@@ -31,31 +31,18 @@ test('immutable session profile ID determines open and recovery stop provider', 
   });
   const router = new MarketplaceProfileBrowser({
     chromium: provider('chromium'),
-    goLogin: provider('gologin'),
     chromiumRegistry: registry,
   });
   const chromiumId = 'chromium_00000000-0000-4000-8000-000000000001';
-  await router.stop('legacy-profile');
   await router.stop(chromiumId);
-  assert.deepEqual(events, ['gologin:stop:legacy-profile', `chromium:stop:${chromiumId}`]);
-  await assert.rejects(router.stop('chromium_bad'));
-  await assert.rejects(router.stop('chromium_00000000-0000-4000-8000-00000000000A'));
-  assert.equal(events.length, 2);
-});
-
-test('missing legacy provider blocks cleanup and never falls back to Chromium', async () => {
-  const router = new MarketplaceProfileBrowser({
-    chromiumRegistry: registry,
-    chromium: {
-      open: async () => {
-        throw new Error('must not open');
-      },
-      stop: async () => {
-        throw new Error('must not stop');
-      },
-    },
-  });
-  await assert.rejects(router.stop('legacy-profile'), /GoLogin/);
+  assert.deepEqual(events, [`chromium:stop:${chromiumId}`]);
+  await assert.rejects(router.stop('legacy-profile'), /Chromiumprofilreferenz/);
+  await assert.rejects(router.stop('chromium_bad'), /Chromiumprofilreferenz/);
+  await assert.rejects(
+    router.stop('chromium_00000000-0000-4000-8000-00000000000A'),
+    /Chromiumprofilreferenz/,
+  );
+  assert.equal(events.length, 1);
 });
 
 test('recovery never releases an unknown or foreign-host Chromium profile', async () => {

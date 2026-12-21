@@ -3,7 +3,6 @@ import { lstat, readFile, unlink, writeFile } from 'node:fs/promises';
 import { type Server } from 'node:http';
 import { execFile } from 'node:child_process';
 import { chromium, type Browser } from 'playwright';
-let remoteConnection: Browser | undefined;
 let localConnection: Browser | undefined;
 import { vintedBrowserActions } from '../src/vinted-browser-actions.ts';
 import { ChromiumDesktopControls } from '../src/chromium-desktop-controls.ts';
@@ -66,10 +65,6 @@ async function finish(exitCode: 0 | 1 | 78): Promise<void> {
     }
   }
   commandServer?.close();
-  if (remoteConnection)
-    await remoteConnection.close().catch(() => {
-      process.exitCode = 75;
-    });
   proxy?.closeAllConnections();
   proxy?.close();
   windowManager?.kill('SIGTERM');
@@ -156,25 +151,6 @@ async function startup(): Promise<void> {
     throw new Error('Private Sitzungskonfiguration erforderlich');
   await unlink('/tmp/startup.json');
   const configuration = commandRecord(JSON.parse(serialized));
-  if (configuration.remoteEndpoint !== undefined) {
-    if (
-      typeof configuration.remoteEndpoint !== 'string' ||
-      !/^ws:\/\/172\.30\.88\.3:4181\/session\/[0-9a-f-]{36}$/.test(configuration.remoteEndpoint)
-    )
-      throw new Error('Ungültiger GoLogin-Sitzungskanal');
-    await markStartupStep('devtools_socket');
-    const connection = await chromium.connectOverCDP(configuration.remoteEndpoint, {
-      timeout: 30000,
-    });
-    remoteConnection = connection;
-    await markStartupStep('devtools_connected');
-    const page = connection.contexts()[0]?.pages()[0];
-    if (!page) throw new Error('Browserseite fehlt');
-    await markStartupStep('commands');
-    commandServer = await startSessionCommands(vintedBrowserActions(connection));
-    isReady = true;
-    return;
-  }
   const settings = parseChromeSessionConfiguration(configuration);
   const engine = await resolveSessionEngine(settings.engine);
   if (engine === 'chrome') {

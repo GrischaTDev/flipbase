@@ -27,8 +27,8 @@ export const marketplaceImageChecks = [
   },
   {
     kind: 'worker',
-    name: 'Check GoLogin queue flags and existing memory budgets',
-    id: 'gologin-budgets',
+    name: 'Check worker queue flags and existing memory budgets',
+    id: 'worker-budgets',
   },
   {
     kind: 'worker',

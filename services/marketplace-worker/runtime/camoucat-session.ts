@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { firefox, type BrowserContext } from 'playwright';
 import { getRandomPreset, launchOptions } from 'camoucat';
-import type { BrowserConnection } from '../src/gologin-cloud-browser.ts';
+import type { BrowserConnection } from '../src/cloud-browser-contracts.ts';
 
 export const camoucatExecutablePath = '/opt/camoucat/camoucat';
 export const camoucatProfileDirectory = '/profile/camoucat';

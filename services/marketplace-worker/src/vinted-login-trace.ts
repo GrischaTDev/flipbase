@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { withBrowserStepLimit } from './browser-step-limit.ts';
-import type { BrowserInfo, CloudBrowserHandle } from './gologin-cloud-browser.ts';
+import type { BrowserInfo, CloudBrowserHandle } from './cloud-browser-contracts.ts';
 import { parseLoginObservation, type LoginObservation } from './vinted-login-observation.ts';
 import type { LoginNetwork } from './vinted-login-network.ts';
 
@@ -25,7 +25,7 @@ export interface LoginTraceEvent {
   traceId: string;
   attemptId?: string;
   elapsedMs: number;
-  provider: 'chromium' | 'gologin';
+  provider: 'chromium';
   phase: LoginStep | 'network' | 'confirmed' | 'closed' | 'completed';
   mode: 'preview' | 'manual' | 'automatic' | 'assisted';
   observation?: LoginObservation;

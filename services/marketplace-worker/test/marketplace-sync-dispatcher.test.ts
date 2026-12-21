@@ -15,7 +15,7 @@ import { MarketplaceSyncRunner } from '../src/marketplace-sync-runner.ts';
 import {
   CloudBrowserStoppedUncleanlyError,
   type BrowserInfo,
-} from '../src/gologin-cloud-browser.ts';
+} from '../src/cloud-browser-contracts.ts';
 import { SupabaseMarketplaceOperationStore } from '../src/supabase-marketplace-operation-store.ts';
 import { VintedImportReadError, VintedImportRequestError } from '../src/vinted-account-import.ts';
 import type {

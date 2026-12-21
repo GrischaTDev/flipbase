@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { BrowserInfo } from '../src/gologin-cloud-browser.ts';
+import type { BrowserInfo } from '../src/cloud-browser-contracts.ts';
 import type { BrowserSessionScope } from '../src/marketplace-browser-session-broker.ts';
 import {
   MarketplaceBrowserSessionBroker,
   MarketplaceBrowserStartFailedError,
 } from '../src/marketplace-browser-session-broker.ts';
-import { CloudBrowserStoppedUncleanlyError } from '../src/gologin-cloud-browser.ts';
+import { CloudBrowserStoppedUncleanlyError } from '../src/cloud-browser-contracts.ts';
 import type { MarketplaceNegotiationResult } from '../../../supabase/functions/_shared/marketplace-negotiation-contracts.d.ts';
 import {
   MarketplaceNegotiationRunner,

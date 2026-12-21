@@ -33,8 +33,6 @@ import {
   CloudSetupPresenceRequiredError,
   BrowserTestSessionBusyError,
   CloudNetworkUnavailableError,
-  GoLoginApiLimitError,
-  GoLoginProfileLimitError,
   VintedLoginRejectedError,
   VintedLoginPendingError,
   VintedVerificationRequiredError,
@@ -271,23 +269,6 @@ export class MarketplaceBrowserTestApiService {
           body.code === 'cloud_network_unavailable'
         )
           throw new CloudNetworkUnavailableError();
-      }
-      if (response.status === 503) {
-        const body: unknown = await response.json().catch(() => null);
-        if (
-          typeof body === 'object' &&
-          body !== null &&
-          'code' in body &&
-          body.code === 'gologin_api_limit_reached'
-        )
-          throw new GoLoginApiLimitError();
-        if (
-          typeof body === 'object' &&
-          body !== null &&
-          'code' in body &&
-          body.code === 'gologin_profile_limit_reached'
-        )
-          throw new GoLoginProfileLimitError();
       }
       throw new Error('Browsersitzung nicht verfügbar');
     }

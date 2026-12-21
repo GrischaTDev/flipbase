@@ -131,7 +131,6 @@ test('the browser service reads directly without starting a container or returni
   const operations = chromiumHostOperations(
     launcher,
     root,
-    undefined,
     1,
     new VintedDirectRequests(async (url, headers) => {
       requests.push({ url, headers });

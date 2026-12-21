@@ -39,7 +39,7 @@ Nach geprüftem PR und ausdrücklicher Freigabe für die Servereinrichtung:
    vollständigen `sha-<40-stellige Commit-SHA>`-Tag setzen.
 2. Die Compose-Vorlage nach `/opt/flipbase-marketplace/` kopieren und dort eine
    nur für den Serverbetreiber lesbare `marketplace-worker.env` nach
-   [dieser Vorlage](marketplace-worker.env.example) anlegen. Der GoLogin-Token,
+   [dieser Vorlage](marketplace-worker.env.example) anlegen. Der
    Service-Role-Schlüssel und der Supabase-Anon-Schlüssel gehören nur dorthin.
    Der lokal per Windows geschützte Testtoken kann nicht unverändert in einem
    Linux-Container genutzt werden. Keine Werte in CI-Logs oder das Repository

@@ -1,5 +1,5 @@
 import type { VintedReadPurpose } from './vinted-sync-direct-or-chrome.ts';
-import type { CloudBrowserHandle } from './gologin-cloud-browser.ts';
+import type { CloudBrowserHandle } from './cloud-browser-contracts.ts';
 import {
   chromiumAccountProfileIdPattern,
   type ChromiumAccountProfileRegistry,
@@ -20,7 +20,6 @@ interface BrowserProviders {
     ): Promise<CloudBrowserHandle>;
   };
   chromiumRegistry: Pick<ChromiumAccountProfileRegistry, 'resolve'>;
-  goLogin?: BrowserProvider;
 }
 
 /** Auch Recovery verwendet die kopierte Sitzungsreferenz statt der aktuellen Kontokonfiguration. */
@@ -51,17 +50,10 @@ export class MarketplaceProfileBrowser {
     return (await this.resolveProvider(profileId)).stop(profileId);
   }
   private async resolveProvider(profileId: string): Promise<BrowserProvider> {
-    if (profileId.toLowerCase().startsWith('chromium_')) {
-      if (!chromiumAccountProfileIdPattern.test(profileId))
-        throw new Error('Ungültige Chromiumprofilreferenz');
-      // Ohne Hostnachweis darf Recovery eine fremde Sitzung nicht freigeben.
-      await this.providers.chromiumRegistry.resolve(profileId);
-      return this.providers.chromium;
-    }
-    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(profileId))
-      throw new Error('Ungültige Browserprofilreferenz');
-    if (!this.providers.goLogin)
-      throw new Error('GoLogin für bestehende Sitzungen nicht konfiguriert');
-    return this.providers.goLogin;
+    if (!chromiumAccountProfileIdPattern.test(profileId))
+      throw new Error('Ungültige Chromiumprofilreferenz');
+    // Ohne Hostnachweis darf Recovery eine fremde Sitzung nicht freigeben.
+    await this.providers.chromiumRegistry.resolve(profileId);
+    return this.providers.chromium;
   }
 }

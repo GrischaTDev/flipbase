@@ -3,7 +3,7 @@ import {
   CloudBrowserStopUncertainError,
   type BrowserInfo,
   type CloudBrowserHandle,
-} from './gologin-cloud-browser.ts';
+} from './cloud-browser-contracts.ts';
 import { allowedPublicRequest } from './local-playwright-request-policy.ts';
 
 const profileIdPattern = /^[a-zA-Z0-9_-]{1,128}$/;

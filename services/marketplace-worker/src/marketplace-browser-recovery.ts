@@ -1,4 +1,4 @@
-import { CloudBrowserStoppedUncleanlyError } from './gologin-cloud-browser.ts';
+import { CloudBrowserStoppedUncleanlyError } from './cloud-browser-contracts.ts';
 
 interface UnresolvedBrowserSession {
   id: string;

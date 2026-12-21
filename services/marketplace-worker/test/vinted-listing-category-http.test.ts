@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { AddressInfo } from 'node:net';
 import { MarketplaceBrowserHttpApi } from '../src/marketplace-browser-http-api.ts';
-import type { BrowserInfo } from '../src/gologin-cloud-browser.ts';
+import type { BrowserInfo } from '../src/cloud-browser-contracts.ts';
 import type { BrowserSessionScope } from '../src/marketplace-browser-session-broker.ts';
 import { MarketplaceBrowserSessionEndedError } from '../src/marketplace-browser-session-broker.ts';
 import { VintedListingReadError } from '../src/vinted-listing-read-error.ts';

@@ -6,12 +6,12 @@ import {
 } from '../src/vinted-listing-read-error.ts';
 import { MarketplaceOriginalPhotoReadError } from '../src/marketplace-listing-photo.ts';
 import { MarketplaceBrowserSessionBroker } from '../src/marketplace-browser-session-broker.ts';
-import { CloudBrowserStopUncertainError } from '../src/gologin-cloud-browser.ts';
+import { CloudBrowserStopUncertainError } from '../src/cloud-browser-contracts.ts';
 import {
   MarketplaceListingRunner,
   type CloudListingClaim,
 } from '../src/marketplace-listing-runner.ts';
-import type { BrowserInfo } from '../src/gologin-cloud-browser.ts';
+import type { BrowserInfo } from '../src/cloud-browser-contracts.ts';
 import type { MarketplaceListingResult } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
 
 import { listingClaimFixture as claim } from './fixtures/marketplace-listing-claim.ts';

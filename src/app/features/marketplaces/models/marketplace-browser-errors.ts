@@ -107,22 +107,6 @@ export class CloudNetworkUnavailableError extends Error {
   }
 }
 
-export class GoLoginApiLimitError extends Error {
-  constructor() {
-    super(
-      'GoLogin meldet: Das kostenlose API-Anfragelimit dieses Schlüssels ist erreicht. Prüfe im GoLogin-Bereich „API & MCP“, welche API-Nutzung Dein Testzugang erlaubt. Die Vinted-Anmeldung wurde nicht gestartet.',
-    );
-  }
-}
-
-export class GoLoginProfileLimitError extends Error {
-  constructor() {
-    super(
-      'Die maximale Zahl Deiner GoLogin-Profile ist erreicht. Lösche zuerst ein nicht mehr benötigtes Konto oder prüfe Dein Profilkontingent bei GoLogin. Die Vinted-Anmeldung wurde nicht gestartet.',
-    );
-  }
-}
-
 export class VintedLoginRejectedError extends Error {
   constructor() {
     super(

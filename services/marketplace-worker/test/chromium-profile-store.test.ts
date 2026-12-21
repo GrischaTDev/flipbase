@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ChromiumProfileStore } from '../src/chromium-profile-store.ts';
-import { CloudBrowserStopUncertainError } from '../src/gologin-cloud-browser.ts';
+import { CloudBrowserStopUncertainError } from '../src/cloud-browser-contracts.ts';
 
 test(
   'removes only stale Chromium singleton links after confirming the profile is stopped',

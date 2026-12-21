@@ -1,7 +1,10 @@
 import type { VintedPublicationVersion } from './vinted-publication-age.ts';
 import { randomUUID } from 'node:crypto';
-import type { BrowserInfo } from './gologin-cloud-browser.ts';
-import { ChromiumStartError, CloudBrowserStoppedUncleanlyError } from './gologin-cloud-browser.ts';
+import type { BrowserInfo } from './cloud-browser-contracts.ts';
+import {
+  ChromiumStartError,
+  CloudBrowserStoppedUncleanlyError,
+} from './cloud-browser-contracts.ts';
 import {
   isReleasedBrowserStartFailure,
   MarketplaceBrowserSessionEndedError,

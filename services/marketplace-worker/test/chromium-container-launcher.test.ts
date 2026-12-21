@@ -5,7 +5,7 @@ import { Writable } from 'node:stream';
 import { test, type TestContext } from 'node:test';
 import type { Browser, BrowserContext } from 'playwright';
 import { ChromiumContainerLauncher } from '../src/chromium-container-launcher.ts';
-import { CloudBrowserStoppedUncleanlyError } from '../src/gologin-cloud-browser.ts';
+import { CloudBrowserStoppedUncleanlyError } from '../src/cloud-browser-contracts.ts';
 
 const containerId = 'a'.repeat(64);
 function fixture(

@@ -2,7 +2,7 @@ import type {
   MarketplaceListingResult,
   MarketplaceListingSnapshot,
 } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
-import type { BrowserInfo } from './gologin-cloud-browser.ts';
+import type { BrowserInfo } from './cloud-browser-contracts.ts';
 import {
   isReleasedBrowserStartFailure,
   MarketplaceBrowserSessionEndedError,

@@ -7,7 +7,7 @@ import {
   SupabaseMarketplaceAccountActionStore,
 } from '../src/supabase-marketplace-account-action-store.ts';
 import { beforeVintedWrite } from '../src/vinted-write-authorization.ts';
-import type { BrowserInfo } from '../src/gologin-cloud-browser.ts';
+import type { BrowserInfo } from '../src/cloud-browser-contracts.ts';
 import { MarketplaceBrowserHttpApi } from '../src/marketplace-browser-http-api.ts';
 import { BrowserSessionCommands } from '../src/browser-session-commands.ts';
 import { isolatedBrowserActions, validateBrowserResult } from '../src/isolated-browser-actions.ts';

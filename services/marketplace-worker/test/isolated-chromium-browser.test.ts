@@ -9,7 +9,7 @@ import {
   ChromiumStartError,
   CloudBrowserStopUncertainError,
   CloudBrowserStoppedUncleanlyError,
-} from '../src/gologin-cloud-browser.ts';
+} from '../src/cloud-browser-contracts.ts';
 import { startPageFailure } from '../src/vinted-browser-actions.ts';
 import { BrowserActionFailedError, plainFailureMessage } from '../src/vinted-listing-read-error.ts';
 

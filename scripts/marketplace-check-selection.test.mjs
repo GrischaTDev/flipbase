@@ -155,7 +155,7 @@ test('Imagebefehl baut Session und Import-Smoke bei beiden Images genau einmal',
     !onlySession.commands.some(
       ([command, args]) =>
         command === 'bash' &&
-        ['worker-separation', 'gologin-budgets', 'broker-sandbox', 'broker-isolation'].includes(
+        ['worker-separation', 'worker-budgets', 'broker-sandbox', 'broker-isolation'].includes(
           args[1],
         ),
     ),

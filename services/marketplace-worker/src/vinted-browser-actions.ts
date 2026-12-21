@@ -12,7 +12,7 @@ import type {
   BrowserConnection,
   BrowserDragPoint,
   BrowserDesktop,
-} from './gologin-cloud-browser.ts';
+} from './cloud-browser-contracts.ts';
 import { readVintedAccountImport } from './vinted-account-import.ts';
 import { syncVintedListingDetails } from './vinted-listing-detail-sync.ts';
 import { waitForOpenVintedSessionRenewals } from './vinted-session-renewal.ts';

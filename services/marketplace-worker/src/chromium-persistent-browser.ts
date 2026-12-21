@@ -4,7 +4,7 @@ import {
   type BrowserConnection,
   type CloudBrowserHandle,
   type BrowserDesktop,
-} from './gologin-cloud-browser.ts';
+} from './cloud-browser-contracts.ts';
 import { ChromiumProfileStore, type ChromiumProfileLease } from './chromium-profile-store.ts';
 import { vintedBrowserActions } from './vinted-browser-actions.ts';
 

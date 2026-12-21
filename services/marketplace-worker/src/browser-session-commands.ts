@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { BrowserInfo } from './gologin-cloud-browser.ts';
+import type { BrowserInfo } from './cloud-browser-contracts.ts';
 import type { MarketplaceSyncStageProgress } from './supabase-marketplace-operation-store.ts';
 import type { ListingPhotoAsset } from './vinted-listing-photo-transfer.ts';
 import type { VintedListingSaveDiagnostic } from './vinted-browser-listing-save.ts';

@@ -8,7 +8,6 @@ import type {
   PrivateCloudSetup,
 } from './supabase-marketplace-cloud-setup-store.ts';
 import type { ChromiumNetwork } from './chromium-network-profiles.ts';
-import type { GoLoginCustomProxy } from './gologin-profile-network.ts';
 
 interface ProvisionerOptions {
   supabaseUrl: string;
@@ -23,41 +22,13 @@ interface ProvisionerOptions {
   >;
   networks?: { resolve(networkId: string): ChromiumNetwork };
   cleanupCloudConnection?: (scope: BrowserSessionScope) => Promise<void>;
-  cloudSetupProvider?: 'chromium' | 'gologin';
-  legacy?: {
-    prepare(scope: BrowserSessionScope): Promise<void>;
-    remove?(scope: BrowserSessionScope, stopSessions: () => Promise<void>): Promise<void>;
-    createWindowsProfileWithProxy?(
-      connectionId: string,
-      proxy: GoLoginCustomProxy,
-    ): Promise<string>;
-    deleteProfileById?(profileId: string): Promise<void>;
-  };
-}
-
-function toGoLoginProxy(network: ChromiumNetwork): GoLoginCustomProxy {
-  if (network.kind !== 'proxy') throw new Error('Reserviertes Proxy-Netzwerk fehlt');
-  const parsed = new URL(network.server);
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'socks5:')
-    throw new Error('Proxy-Protokoll wird nicht unterstützt');
-  const mode: GoLoginCustomProxy['mode'] = parsed.protocol === 'socks5:' ? 'socks5' : 'http';
-  const port = Number(parsed.port);
-  if (!parsed.hostname || !Number.isInteger(port) || port <= 0 || port > 65535)
-    throw new Error('Ungültige Proxy-Adresse für GoLogin');
-  return {
-    mode,
-    host: parsed.hostname,
-    port,
-    ...(network.username ? { username: network.username } : {}),
-    ...(network.password ? { password: network.password } : {}),
-  };
 }
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Neue Konten erhalten Chromium; bestehende Anbieterprofile werden ausschließlich explizit migriert. */
+/** Verwaltet private Chromium-Profile und ihre Cloud-Einrichtungen. */
 export class ChromiumProfileProvisioner {
   private readonly options: ProvisionerOptions;
   private readonly request: typeof fetch;
@@ -107,11 +78,7 @@ export class ChromiumProfileProvisioner {
     )
       throw new Error('Einrichtung nicht verfügbar');
     if (setup.profileId) {
-      if (!this.chromium(setup.profileId)) {
-        if ((await this.mapping(scope)) !== setup.profileId)
-          throw new Error('Reservierte Profilzuordnung wurde geändert');
-        return;
-      }
+      this.assertChromium(setup.profileId);
       const bound = await this.options.registry.resolve(setup.profileId);
       if (
         bound.workspaceId !== scope.workspaceId ||
@@ -122,25 +89,18 @@ export class ChromiumProfileProvisioner {
         throw new Error('Reservierte Profilzuordnung wurde geändert');
       return;
     }
-    // Vor dem Stoppen eines vorhandenen Profils unsichere Konfigurationen ablehnen.
-    const customProxy =
-      this.options.cloudSetupProvider === 'gologin' ? toGoLoginProxy(network) : null;
-    if (customProxy && !this.options.legacy?.deleteProfileById)
-      throw new Error('Externe Profilbereinigung fehlt');
     const oldMapping = await this.mapping(scope);
     if (oldMapping) {
-      if (customProxy) throw new Error('Bestehende Profilzuordnung muss erhalten bleiben');
-      if (this.chromium(oldMapping)) await this.assertBinding(scope, oldMapping);
+      this.assertChromium(oldMapping);
+      await this.assertBinding(scope, oldMapping);
       await this.options.stopProfile(oldMapping);
       await this.assertStopped(scope);
       setup = await store.step(scope, setupId, 'unmap', { profileId: oldMapping });
       if ((await this.mapping(scope)) !== null)
         throw new Error('Alte Profilzuordnung besteht weiterhin');
-      if (this.chromium(oldMapping)) await this.options.registry.archive(oldMapping);
+      await this.options.registry.archive(oldMapping);
     }
     let remembered = await this.options.registry.find(scope.workspaceId, scope.connectionId);
-    if (customProxy && remembered)
-      throw new Error('Bestehende Profilzuordnung muss erhalten bleiben');
     if (remembered && remembered.networkId !== setup.networkId) {
       // Ein unterbrochenes Archivieren darf nur bei der dokumentierten alten Referenz fortgesetzt werden.
       if (remembered.profileId !== setup.previousProfileId)
@@ -151,37 +111,12 @@ export class ChromiumProfileProvisioner {
       await this.options.registry.archive(remembered.profileId);
       remembered = null;
     }
-    if (customProxy) {
-      if (!this.options.legacy?.createWindowsProfileWithProxy)
-        throw new Error('GoLogin-Profilanlage fehlt');
-      const profileId = await this.options.legacy.createWindowsProfileWithProxy(
-        scope.connectionId,
-        customProxy,
-      );
-      try {
-        await store.step(scope, setupId, 'bind', { profileId });
-      } catch {
-        const committed = await store.readAuthorized(scope, setupId);
-        if (committed.profileId !== profileId || committed.networkId !== setup.networkId) {
-          // Bei widersprüchlicher Zuordnung kein eventuell verwendetes Profil löschen.
-          if (committed.profileId !== profileId && (await this.mapping(scope)) !== profileId)
-            await this.deleteExternalProfile(profileId);
-          throw new Error('Cloudprofilzuordnung muss geprüft werden');
-        }
-      }
-      if ((await this.mapping(scope)) !== profileId)
-        throw new Error('Cloudprofilzuordnung konnte nicht bestätigt werden');
-      return;
-    }
     const profile =
       remembered ??
       (await this.options.registry.create({
         workspaceId: scope.workspaceId,
         connectionId: scope.connectionId,
         networkId: setup.networkId,
-        ...(setup.previousProfileId && !this.chromium(setup.previousProfileId)
-          ? { previousGoLoginProfileId: setup.previousProfileId }
-          : {}),
       }));
     try {
       await store.step(scope, setupId, 'bind', { profileId: profile.profileId });
@@ -192,15 +127,6 @@ export class ChromiumProfileProvisioner {
     }
     if ((await this.mapping(scope)) !== profile.profileId)
       throw new Error('Cloudprofilzuordnung konnte nicht bestätigt werden');
-  }
-
-  private async deleteExternalProfile(profileId: string): Promise<void> {
-    if (!this.options.legacy?.deleteProfileById) throw new Error('Externe Profilbereinigung fehlt');
-    try {
-      await this.options.legacy.deleteProfileById(profileId);
-    } catch {
-      throw new Error('Browserprofil konnte nicht bereinigt werden');
-    }
   }
 
   private async assertStopped(scope: BrowserSessionScope): Promise<void> {
@@ -221,17 +147,7 @@ export class ChromiumProfileProvisioner {
     const profileId =
       setup.profileId ?? (remembered?.networkId === setup.networkId ? remembered.profileId : null);
     if (profileId) {
-      if (!this.chromium(profileId)) {
-        if (!this.options.legacy?.deleteProfileById)
-          throw new Error('Externe Profilbereinigung fehlt');
-        await this.options.stopProfile(profileId);
-        await this.assertStopped(scope);
-        if (setup.profileId) await store.step(scope, setup.setup.setupId, 'detach', { profileId });
-        else if ((await this.mapping(scope)) !== null)
-          throw new Error('Ungebundenes Cloudprofil ist weiterhin zugeordnet');
-        await this.deleteExternalProfile(profileId);
-        return;
-      }
+      this.assertChromium(profileId);
       if (remembered) {
         if (remembered.profileId !== profileId || remembered.networkId !== setup.networkId)
           throw new Error('Ungeklärte private Profilzuordnung');
@@ -252,22 +168,7 @@ export class ChromiumProfileProvisioner {
   async remove(scope: BrowserSessionScope, stopSessions: () => Promise<void>): Promise<void> {
     const status = await this.authorize(scope, true);
     const profileId = await this.mapping(scope);
-    if (profileId && !this.chromium(profileId)) {
-      const hasCloudSetup =
-        this.options.cloudSetups !== undefined &&
-        (
-          await this.rows('marketplace_cloud_setups', {
-            select: 'id',
-            workspace_id: `eq.${scope.workspaceId}`,
-            connection_id: `eq.${scope.connectionId}`,
-            state: 'neq.cancelled',
-          })
-        ).length > 0;
-      if (!hasCloudSetup) {
-        if (!this.options.legacy?.remove) throw new Error('Bestehender Browseranbieter fehlt');
-        return this.options.legacy.remove(scope, stopSessions);
-      }
-    }
+    if (profileId) this.assertChromium(profileId);
     if (status !== 'blocked')
       await this.userRpc(scope, 'marketplace_set_paused', {
         p_workspace_id: scope.workspaceId,
@@ -286,7 +187,7 @@ export class ChromiumProfileProvisioner {
     if ((await this.mapping(scope)) !== profileId)
       throw new Error('Browserprofilzuordnung wurde geändert');
     if (profileId) {
-      if (this.chromium(profileId)) await this.assertBinding(scope, profileId);
+      await this.assertBinding(scope, profileId);
       if (!this.options.stopProfile) throw new Error('Privater Browserstopp fehlt');
       await this.options.stopProfile(profileId);
       const remaining = await this.rows('marketplace_browser_sessions', {
@@ -309,7 +210,6 @@ export class ChromiumProfileProvisioner {
     // Nur alte Profile ohne Cloud-Setup haben noch einen privaten Rückweg.
     if (
       profileId &&
-      this.chromium(profileId) &&
       (await this.options.registry.find(scope.workspaceId, scope.connectionId))?.profileId ===
         profileId
     )
@@ -319,7 +219,7 @@ export class ChromiumProfileProvisioner {
   private async prepareAccount(scope: BrowserSessionScope): Promise<void> {
     const existing = await this.mapping(scope);
     const network = await this.options.cloudSetups?.assertNetwork(scope);
-    if (this.options.cloudSetups && !network && (!existing || this.chromium(existing)))
+    if (this.options.cloudSetups && !network)
       throw new Error('Cloud-IP muss zuerst über die Kontoeinstellungen eingerichtet werden');
     if (network) {
       if (
@@ -328,23 +228,17 @@ export class ChromiumProfileProvisioner {
         this.options.networks.resolve(network.networkId).kind !== 'proxy'
       )
         throw new Error('Cloudnetzwerkzuordnung wurde geändert');
-      if (this.chromium(network.profileId)) {
-        const bound = await this.options.registry.resolve(network.profileId);
-        if (bound.networkId !== network.networkId)
-          throw new Error('Cloudnetzwerkzuordnung wurde geändert');
-      }
+      this.assertChromium(network.profileId);
+      const bound = await this.options.registry.resolve(network.profileId);
+      if (bound.networkId !== network.networkId)
+        throw new Error('Cloudnetzwerkzuordnung wurde geändert');
     }
     if (existing) {
-      if (this.chromium(existing)) await this.assertBinding(scope, existing);
-      else {
-        if (!this.options.legacy) throw new Error('Bestehender Browseranbieter fehlt');
-        await this.options.legacy.prepare(scope);
-      }
+      this.assertChromium(existing);
+      await this.assertBinding(scope, existing);
       return;
     }
     const remembered = await this.options.registry.find(scope.workspaceId, scope.connectionId);
-    if (remembered?.previousGoLoginProfileId)
-      throw new Error('Ausstehende Browsermigration muss geprüft werden');
     const profile =
       remembered ??
       (await this.options.registry.create({
@@ -380,11 +274,9 @@ export class ChromiumProfileProvisioner {
       throw new Error('Browserprofilzuordnung konnte nicht bestätigt werden');
   }
 
-  private chromium(profileId: string): boolean {
-    if (!profileId.toLowerCase().startsWith('chromium_')) return false;
+  private assertChromium(profileId: string): void {
     if (!chromiumAccountProfileIdPattern.test(profileId))
       throw new Error('Ungültige Chromiumprofilreferenz');
-    return true;
   }
 
   private async assertBinding(scope: BrowserSessionScope, profileId: string): Promise<void> {

@@ -5,7 +5,7 @@ import type {
   CloudSetupResumeResult,
   CloudSetupView,
 } from './marketplace-cloud-setup-contracts.d.ts';
-import type { BrowserInfo } from './gologin-cloud-browser.ts';
+import type { BrowserInfo } from './cloud-browser-contracts.ts';
 import type { VintedLoginTrace } from './vinted-login-trace.ts';
 import type { BrowserSessionScope } from './marketplace-browser-session-broker.ts';
 import type {
