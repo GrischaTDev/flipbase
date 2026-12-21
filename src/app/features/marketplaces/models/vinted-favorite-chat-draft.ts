@@ -39,6 +39,11 @@ export interface FavoriteChatDraft {
   readonly accountName: string;
   readonly itemId: string;
   readonly actorId: string;
+  readonly actorName: string | null;
+  readonly actorAvatarUrl: string | null;
+  readonly actorLastActiveAt: string | null;
+  readonly actorFeedbackCount: number | null;
+  readonly actorFeedbackReputation: number | null;
   readonly favoritedAt: string;
   readonly entryId: string;
   readonly title: string;
@@ -173,11 +178,39 @@ export function parseFavoriteChatDraft(
   if (price !== null && price !== undefined && (typeof price !== 'number' || price < 0))
     throw new MarketplaceResponseError();
   const currency = optionalText(draft['currency']);
+  const rawActorName = optionalText(draft['actorName'])?.trim() ?? null;
+  const actorName =
+    rawActorName && rawActorName.length <= 120 && !/\p{Cc}/u.test(rawActorName)
+      ? rawActorName
+      : null;
+  const rawLastActive = optionalText(draft['actorLastActiveAt']);
+  const actorLastActiveAt =
+    rawLastActive && Number.isFinite(Date.parse(rawLastActive)) ? rawLastActive : null;
+  const rawFeedbackCount = draft['actorFeedbackCount'];
+  const actorFeedbackCount =
+    typeof rawFeedbackCount === 'number' &&
+    Number.isSafeInteger(rawFeedbackCount) &&
+    rawFeedbackCount >= 0
+      ? rawFeedbackCount
+      : null;
+  const rawReputation = draft['actorFeedbackReputation'];
+  const actorFeedbackReputation =
+    typeof rawReputation === 'number' &&
+    Number.isFinite(rawReputation) &&
+    rawReputation >= 0 &&
+    rawReputation <= 1
+      ? rawReputation
+      : null;
   return {
     ...scope,
     accountName: text(draft['accountName']),
     itemId,
     actorId,
+    actorName,
+    actorAvatarUrl: httpsUrl(draft['actorAvatarUrl']),
+    actorLastActiveAt,
+    actorFeedbackCount,
+    actorFeedbackReputation,
     favoritedAt: timestamp(draft['favoritedAt']),
     entryId,
     title: text(draft['title']),

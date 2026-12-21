@@ -231,6 +231,28 @@ select array_agg(title order by title) as listing_titles from public.list_team_n
   where workspace_id=:'team' and category='listings' \gset
 rollback to listing_notifications;
 select is(:'listing_titles'::text[],array['Inserat fehlgeschlagen'],'Von den Inseraten meldet die Glocke nur Fehler');
+-- Stille Verlaufsimporte und zählerbasierte Favoriten dürfen beim Mitarbeiter keine Falschmeldungen erzeugen.
+savepoint team_notification_noise;
+reset role;
+delete from public.team_notification_preferences where member_id=:'employee';
+insert into public.marketplace_account_entries(id,workspace_id,connection_id,kind,external_id,body,sort_at)
+  values ('70000000-0000-4000-8000-000000000099',:'team',:'connection','conversation','888','{"title":"Käufer","partnerId":"555"}',now());
+insert into public.marketplace_message_notifications(workspace_id,connection_id,external_account_id,external_conversation_id,external_event_id,notification_kind,conversation_id,occurred_at,observed_at,notified_at)
+  values
+    (:'team',:'connection','6601','888','message:1','message','70000000-0000-4000-8000-000000000099',now()-interval '5 minutes',now(),null),
+    (:'team',:'connection','6601','888','message:2','message',null,now()-interval '1 minute',now(),now()),
+    (:'team',:'connection','6601','888','offer_request_message:3','offer_received','70000000-0000-4000-8000-000000000099',now()-interval '1 minute',now(),now());
+insert into public.marketplace_favorite_notifications(workspace_id,connection_id,observed_at)
+  values (:'team',:'connection',now());
+set local role authenticated;
+select set_config('request.jwt.claim.sub',:'existing',true);
+select array_agg(title order by title) as team_msg_titles from public.list_team_notifications()
+  where workspace_id=:'team' and category='messages' \gset
+select count(*) as team_legacy_fav_count from public.list_team_notifications()
+  where workspace_id=:'team' and category='favorites' \gset
+rollback to team_notification_noise;
+select is(:'team_msg_titles'::text[],array['Neuer Preisvorschlag'],'Nur echte aufgelöste Meldungen erscheinen beim Mitarbeiter mit ihrem konkreten Titel');
+select is(:team_legacy_fav_count,0,'Zählerbasierte Favoriten erzeugen keine doppelte Mitarbeiter-Benachrichtigung');
 update public.team_notifications set read=true where member_id=:'employee';
 select set_config('request.jwt.claim.sub',:'owner',true);
 select is((select count(*) from public.list_team_notifications() where workspace_id=:'team' and not read),1::bigint,'Gelesen gilt nur für die eigene Glocke');

@@ -17,6 +17,11 @@ const draft: FavoriteChatDraft = {
   accountName: 'Konto A',
   itemId: '456',
   actorId: '789',
+  actorName: 'anna_vintage',
+  actorAvatarUrl: 'https://images.example.test/anna.jpg',
+  actorLastActiveAt: '2026-12-09T09:55:00Z',
+  actorFeedbackCount: 14,
+  actorFeedbackReputation: 0.96,
   favoritedAt: '2026-12-09T10:00:00Z',
   entryId: 'c43bc2e8-f2d5-4f2d-97d7-e0c82166d3a8',
   title: 'Boots',
@@ -78,14 +83,20 @@ async function render() {
 }
 
 describe('Chat-Entwurf zu einem Favoriten', () => {
-  it('zeigt Favoritenhinweis und Angebotsknopf, ohne auf vinted.de zu verlinken', async () => {
+  it('zeigt Nutzerdaten, Favoritenhinweis und Angebotsknopf direkt im Chat-Entwurf', async () => {
     const { element } = await render();
     expect(api.read).toHaveBeenCalledWith(scope);
+    expect(element.querySelector('[data-conversation-heading]')?.textContent).toContain(
+      'anna_vintage',
+    );
+    expect(element.querySelector('[data-partner-activity]')?.textContent).toContain(
+      '14 Bewertungen',
+    );
     expect(element.textContent).toContain('Hat deinen Artikel favorisiert');
     expect(element.querySelector('[data-favorite-offer-open]')?.textContent).toContain(
       'Angebot senden',
     );
-    expect(element.querySelector('a[href*="vinted"]')).toBeNull();
+    expect(element.querySelector('a[href="https://www.vinted.de/member/789"]')).not.toBeNull();
   });
   it('sendet die erste Nachricht erst als Auftrag und zeigt sie als laufend', async () => {
     api.start.mockResolvedValue(queued(null, 'Hallo!'));

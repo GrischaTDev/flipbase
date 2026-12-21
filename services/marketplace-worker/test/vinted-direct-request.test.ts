@@ -182,6 +182,7 @@ test('the browser service reads directly without starting a container or returni
 
 test('only the known reading addresses are allowed', () => {
   for (const path of [
+    '/api/v2/users/456',
     '/api/v2/wardrobe/123/items?page=1&per_page=96',
     '/web/api/notifications/notifications?page=1&per_page=100&mark_as_read=false',
     'https://api.vinted.de/messaging/main/conversations/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',

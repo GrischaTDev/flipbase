@@ -21,6 +21,8 @@ export interface FavoriteNotification {
 interface NativeFavoriteTarget {
   readonly itemId: string;
   readonly actorId: string;
+  readonly actorName?: string;
+  readonly actorAvatarUrl?: string;
   readonly conversationId?: string;
 }
 const uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
@@ -113,7 +115,7 @@ export function parseFavoriteNotificationFeed(
       typeof target === 'object' &&
       !Array.isArray(target)
     ) {
-      const { itemId, actorId, conversationId } = record(target);
+      const { itemId, actorId, actorName, actorAvatarUrl, conversationId } = record(target);
       if (
         typeof itemId === 'string' &&
         externalId.test(itemId) &&
@@ -121,12 +123,23 @@ export function parseFavoriteNotificationFeed(
         externalId.test(actorId) &&
         (conversationId == null ||
           (typeof conversationId === 'string' && conversationIdPattern.test(conversationId)))
-      )
+      ) {
+        const parsedName =
+          typeof actorName === 'string' &&
+          actorName.trim() &&
+          actorName.length <= 120 &&
+          !/\p{Cc}/u.test(actorName)
+            ? actorName.trim()
+            : undefined;
+        const parsedAvatar = favoriteListingImageUrl(actorAvatarUrl);
         nativeFavorite = {
           itemId,
           actorId,
+          ...(parsedName ? { actorName: parsedName } : {}),
+          ...(parsedAvatar ? { actorAvatarUrl: parsedAvatar } : {}),
           ...(typeof conversationId === 'string' ? { conversationId } : {}),
         };
+      }
     }
     return {
       id,
@@ -162,9 +175,7 @@ export function favoriteNotificationToInbox(item: FavoriteNotification): AppNoti
   const listing = item.listings[0];
   const isSingle = item.listings.length === 1;
   const target = isSingle && nativeEventId.test(item.id) ? item.nativeFavorite : undefined;
-  const listingLink = isSingle
-    ? `/marketplaces/vinted/listings/${encodeURIComponent(item.connectionId)}/${encodeURIComponent(listing.entryId)}`
-    : `/marketplaces/vinted/listings?connectionId=${encodeURIComponent(item.connectionId)}`;
+  const fallbackInboxLink = `/marketplaces/vinted/messages?connectionId=${encodeURIComponent(item.connectionId)}`;
   return {
     id: `marketplace:${item.id}`,
     type: 'alert',
@@ -181,9 +192,9 @@ export function favoriteNotificationToInbox(item: FavoriteNotification): AppNoti
         }
       : target
         ? {
-            // Öffnet den Entwurf in Flipbase; vinted.de würde auf Mobilgeräten die Vinted-App starten.
+            // Öffnet den Chat-Entwurf in Flipbase; vinted.de würde auf Mobilgeräten die Vinted-App starten.
             link: `/marketplaces/vinted/messages?connectionId=${encodeURIComponent(item.connectionId)}&favoriteId=${encodeURIComponent(item.id.slice('native:'.length))}`,
           }
-        : { link: listingLink }),
+        : { link: fallbackInboxLink }),
   };
 }

@@ -81,8 +81,18 @@ begin
         when 'shipped' then 'Artikel verschickt' else 'Verkauf storniert' end;
       event:=event||':'||new.sale_state;
     when 'ebay_sale_notifications' then market:='ebay';area:='sales';label:='Neuer Verkauf';
-    when 'marketplace_message_notifications' then area:='messages';label:='Neue Nachricht';
-    when 'marketplace_favorite_notifications','marketplace_native_favorite_notifications' then area:='favorites';label:='Neuer Favorit';
+    when 'marketplace_message_notifications' then
+      -- Nur tatsächlich freigegebene, aufgelöste Meldungen weitergeben; stille Verlaufsimporte bleiben verborgen.
+      if new.notified_at is null or new.conversation_id is null or new.cleared_at is not null then return new; end if;
+      if tg_op='UPDATE' and old.notified_at is not null and old.conversation_id is not null then return new; end if;
+      if not exists(select 1 from public.marketplace_connections c
+        where c.id=new.connection_id and c.workspace_id=new.workspace_id
+          and c.external_account_id=new.external_account_id) then return new; end if;
+      area:='messages';
+      label:=public.marketplace_notification_title(coalesce(new.notification_kind,'message'));
+    when 'marketplace_native_favorite_notifications' then
+      if new.cleared or new.evidence_conflict then return new; end if;
+      area:='favorites';label:='Neuer Favorit';
     when 'marketplace_feedback_notifications' then area:='feedback';label:='Neue Bewertung';
   end case;
   insert into public.team_notifications(member_id,marketplace,category,event_key,title)
@@ -98,10 +108,13 @@ do $$
 declare t text;
 begin
   foreach t in array array['marketplace_listing_jobs','kleinanzeigen_publication_jobs','vinted_sale_draft_sources',
-    'ebay_sale_notifications','marketplace_message_notifications','marketplace_favorite_notifications',
+    'ebay_sale_notifications','marketplace_message_notifications',
     'marketplace_native_favorite_notifications','marketplace_feedback_notifications'] loop
     execute format('create trigger notify_team_sale_activity after insert%s on public.%I for each row execute function public.notify_team_sale_activity()',
-      case when t='vinted_sale_draft_sources' then ' or update of sale_state' when t like '%jobs' then ' or update of state' else '' end,t);
+      case when t='vinted_sale_draft_sources' then ' or update of sale_state'
+        when t like '%jobs' then ' or update of state'
+        when t='marketplace_message_notifications' then ' or update of notified_at, conversation_id'
+        else '' end,t);
   end loop;
 end;
 $$;

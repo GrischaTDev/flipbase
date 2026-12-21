@@ -244,6 +244,8 @@ CREATE OR REPLACE FUNCTION public.marketplace_read_favorite_chat_draft (
   AS $function$
 declare v_native public.marketplace_native_favorite_notifications; v_connection public.marketplace_connections; v_publication public.marketplace_account_entries;
   v_event public.marketplace_favorite_message_events; v_conversation_id uuid; v_can_send boolean; v_available boolean; v_state text; v_offer_state text;
+  v_actor_name text; v_actor_avatar_url text; v_actor_last_active_at timestamptz;
+  v_fallback_name text; v_fallback_avatar_url text; v_fallback_last_active_at timestamptz;
 begin
   if not public.team_can_sell(p_workspace_id) then raise exception 'Kontozugriff verweigert' using errcode='42501'; end if;
   select * into v_native from public.marketplace_native_favorite_notifications
@@ -265,6 +267,26 @@ begin
     select id into v_conversation_id from public.marketplace_account_entries
       where workspace_id=p_workspace_id and connection_id=v_native.connection_id and kind='conversation' and external_id=v_event.external_conversation_id;
   end if;
+  v_actor_name := v_native.actor_name;
+  v_actor_avatar_url := v_native.actor_avatar_url;
+  v_actor_last_active_at := v_native.actor_last_active_at;
+  if v_actor_name is null or v_actor_avatar_url is null or v_actor_last_active_at is null then
+    select
+      nullif(nullif(btrim(chat.body->>'title'), ''), 'Gespräch'),
+      nullif(chat.body->>'imageUrl', ''),
+      case when chat.body->>'lastActiveAt' ~ '^\d{4}-\d{2}-\d{2}T' then (chat.body->>'lastActiveAt')::timestamptz end
+    into v_fallback_name, v_fallback_avatar_url, v_fallback_last_active_at
+    from public.marketplace_account_entries chat
+    where chat.workspace_id=p_workspace_id and chat.connection_id=v_native.connection_id
+      and chat.kind='conversation' and chat.body->>'partnerId'=v_native.actor_id
+    order by chat.sort_at desc, chat.id desc
+    limit 1;
+    if found then
+      v_actor_name := coalesce(v_actor_name, v_fallback_name);
+      v_actor_avatar_url := coalesce(v_actor_avatar_url, v_fallback_avatar_url);
+      v_actor_last_active_at := coalesce(v_actor_last_active_at, v_fallback_last_active_at);
+    end if;
+  end if;
   v_available:=v_publication.body->'isClosed'='false'::jsonb and v_publication.body->'isReserved' is distinct from 'true'::jsonb;
   v_can_send:=v_connection.status='connected' and not v_connection.account_banned and case v_connection.execution_mode
     when 'local' then exists(select 1 from public.marketplace_local_extension_grants grant_row where grant_row.workspace_id=p_workspace_id and grant_row.connection_id=v_connection.id
@@ -275,7 +297,9 @@ begin
   v_state:=case when v_event.state='sending' and v_event.lease_expires_at<=clock_timestamp() then 'outcome_unknown' else v_event.state end;
   v_offer_state:=case when v_event.offer_state='sending' and v_event.lease_expires_at<=clock_timestamp() then 'outcome_unknown' else v_event.offer_state end;
   return jsonb_build_object('workspaceId',p_workspace_id,'connectionId',v_connection.id,'notificationId',v_native.id,'accountName',v_connection.display_name,
-    'itemId',v_native.item_id,'actorId',v_native.actor_id,'favoritedAt',v_native.event_at,'entryId',v_publication.id,
+    'itemId',v_native.item_id,'actorId',v_native.actor_id,'actorName',v_actor_name,'actorAvatarUrl',v_actor_avatar_url,
+    'actorLastActiveAt',v_actor_last_active_at,'actorFeedbackCount',v_native.actor_feedback_count,'actorFeedbackReputation',v_native.actor_feedback_reputation,
+    'favoritedAt',v_native.event_at,'entryId',v_publication.id,
     'title',coalesce(nullif(v_publication.body->>'title',''),v_native.title),'imageUrl',nullif(v_publication.body->>'imageUrl',''),
     'price',case when jsonb_typeof(v_publication.body->'price')='number' then v_publication.body->'price' end,
     'currency',case when v_publication.body->>'currency' ~ '^[A-Z]{3}$' then v_publication.body->>'currency' end,

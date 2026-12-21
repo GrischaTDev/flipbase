@@ -734,7 +734,7 @@ self.addEventListener('push', (event) =>
         favorite: {
           title: 'Neue Favoriten auf Vinted',
           body: 'Deine Inserate haben neue Favoriten.',
-          action: 'Inserate öffnen',
+          action: 'Chat öffnen',
         },
         connection: {
           title: 'Kontoverbindung prüfen',

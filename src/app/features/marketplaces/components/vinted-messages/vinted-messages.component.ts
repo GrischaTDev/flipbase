@@ -390,6 +390,15 @@ export class VintedMessagesComponent {
     shouldFocus = false,
   ): Promise<void> {
     this.favoriteDraftOpen.set(false);
+    if (this.query().has('favoriteId')) {
+      this.favoriteQuery = null;
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { favoriteId: null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+    }
     const revision = ++this.openRevision;
     if (
       this.accountList.showAllAccounts() &&

@@ -263,7 +263,7 @@ export class HeaderComponent {
           ? 'orders'
           : entry.marketplace === 'kleinanzeigen'
             ? 'listings'
-            : entry.category === 'messages'
+            : entry.category === 'messages' || entry.category === 'favorites'
               ? 'messages'
               : entry.category === 'sales'
                 ? 'sales'

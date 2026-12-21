@@ -8,14 +8,14 @@
         ariaLabel="Zur Gesprächsliste"
         (clicked)="back.emit()"
       />
-      <app-product-thumbnail [src]="null" alt="" size="avatar" />
+      <app-product-thumbnail [src]="draft()?.actorAvatarUrl ?? null" alt="" size="avatar" />
       <div class="min-w-0 flex-1">
         <h2
           data-conversation-heading
           tabindex="-1"
           class="truncate text-body font-semibold text-fb-text-primary"
         >
-          Neues Gespräch
+          {{ partnerName() }}
         </h2>
         @if (accountLabel() || accountBanned()) {
           <div class="mt-1 flex flex-wrap items-center gap-1.5">
@@ -29,7 +29,28 @@
             }
           </div>
         }
+        @if (partnerSubtitle(); as subtitle) {
+          <p
+            data-partner-activity
+            class="mt-0.5 truncate text-xs text-fb-text-secondary"
+            [attr.title]="draft()?.actorLastActiveAt | date: 'dd.MM.yyyy, HH:mm'"
+          >
+            {{ subtitle }}
+          </p>
+        }
       </div>
+      @if (partnerProfileUrl(); as profileUrl) {
+        <app-button
+          variant="secondary"
+          size="slim"
+          [href]="profileUrl"
+          target="_blank"
+          [icon]="userIcon"
+          [ariaLabel]="'Profil von ' + partnerName() + ' auf Vinted ansehen'"
+        >
+          Profil
+        </app-button>
+      }
     </div>
   </ng-container>
   @if (loading()) {

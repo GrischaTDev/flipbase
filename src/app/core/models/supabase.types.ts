@@ -7056,7 +7056,12 @@ export type Database = {
       }
       marketplace_native_favorite_notifications: {
         Row: {
+          actor_avatar_url: string | null
+          actor_feedback_count: number | null
+          actor_feedback_reputation: number | null
           actor_id: string | null
+          actor_last_active_at: string | null
+          actor_name: string | null
           cleared: boolean
           connection_id: string
           entry_id: string
@@ -7072,7 +7077,12 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          actor_avatar_url?: string | null
+          actor_feedback_count?: number | null
+          actor_feedback_reputation?: number | null
           actor_id?: string | null
+          actor_last_active_at?: string | null
+          actor_name?: string | null
           cleared?: boolean
           connection_id: string
           entry_id: string
@@ -7087,7 +7097,12 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          actor_avatar_url?: string | null
+          actor_feedback_count?: number | null
+          actor_feedback_reputation?: number | null
           actor_id?: string | null
+          actor_last_active_at?: string | null
+          actor_name?: string | null
           cleared?: boolean
           connection_id?: string
           entry_id?: string

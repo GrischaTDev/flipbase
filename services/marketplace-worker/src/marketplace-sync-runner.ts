@@ -42,6 +42,7 @@ interface SyncBroker {
 interface ImportWriter {
   favoriteSettingsActive?(scope: BrowserSessionScope, sessionId: string): Promise<boolean>;
   favoriteNotificationReadEnabled?(scope: BrowserSessionScope, sessionId: string): Promise<boolean>;
+  knownFavoriteActorIds?(scope: BrowserSessionScope, sessionId: string): Promise<string[]>;
   freshSellingTreeAccountId?(scope: BrowserSessionScope, sessionId: string): Promise<string | null>;
   publicationVersions?(
     scope: BrowserSessionScope,
@@ -229,12 +230,16 @@ export class MarketplaceSyncRunner {
         !favoriteAutomationActive &&
         (await this.imports.favoriteNotificationReadEnabled?.(scope, currentSessionId));
       if (favoriteAutomationActive || favoriteNotificationReadEnabled) {
+        const knownActorIds =
+          (await this.imports.knownFavoriteActorIds?.(scope, currentSessionId)) ?? [];
         const favoriteRead = await this.broker.run(scope, currentSessionId, async (browser) => {
           try {
             if (!browser.readFavoriteEvents) throw new VintedImportRequestError('invalid_response');
             return {
-              events: await browser.readFavoriteEvents(snapshot.identity.id, () =>
-                this.broker.run(scope, currentSessionId, async () => undefined),
+              events: await browser.readFavoriteEvents(
+                snapshot.identity.id,
+                () => this.broker.run(scope, currentSessionId, async () => undefined),
+                knownActorIds.length ? { knownActorIds } : undefined,
               ),
             };
           } catch (error) {

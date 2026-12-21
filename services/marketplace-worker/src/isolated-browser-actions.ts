@@ -310,7 +310,7 @@ export async function executeBrowserAction(
     sendNegotiation: [4],
     sendMessage: [2],
     requestShippingLabel: [3, 4],
-    readFavoriteEvents: [1],
+    readFavoriteEvents: [1, 2],
     readListingCatalog: [2],
     sendFavoriteMessage: [2],
     sendFavoriteOffer: [2],
@@ -494,8 +494,28 @@ export async function executeBrowserAction(
         authorize,
         argumentsList[3] === true,
       );
-    case 'readFavoriteEvents':
-      return required(browser.readFavoriteEvents)(identifier(argumentsList[0]), authorize);
+    case 'readFavoriteEvents': {
+      let readOptions: { readonly knownActorIds?: readonly string[] } | undefined;
+      if (argumentsList.length === 2 && argumentsList[1] !== undefined) {
+        const rawOptions = commandRecord(argumentsList[1]);
+        if (
+          Object.keys(rawOptions).some((key) => key !== 'knownActorIds') ||
+          (rawOptions.knownActorIds !== undefined &&
+            (!Array.isArray(rawOptions.knownActorIds) || rawOptions.knownActorIds.length > 500))
+        )
+          throw new Error('Ungültige Favoritenabrufoptionen');
+        if (Array.isArray(rawOptions.knownActorIds)) {
+          readOptions = {
+            knownActorIds: rawOptions.knownActorIds.map((entry) => identifier(entry)),
+          };
+        }
+      }
+      return required(browser.readFavoriteEvents)(
+        identifier(argumentsList[0]),
+        authorize,
+        readOptions,
+      );
+    }
     case 'readListingCatalog': {
       const request = commandRecord(argumentsList[1]);
       const categoryIds = request.categoryIds;
@@ -1278,10 +1298,12 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
       (await run('sendMessage', [account, command], authorize)) as Awaited<
         ReturnType<NonNullable<BrowserInfo['sendMessage']>>
       >,
-    readFavoriteEvents: async (account, authorize) =>
-      (await run('readFavoriteEvents', [account], authorize)) as Awaited<
-        ReturnType<NonNullable<BrowserInfo['readFavoriteEvents']>>
-      >,
+    readFavoriteEvents: async (account, authorize, readOptions) =>
+      (await run(
+        'readFavoriteEvents',
+        readOptions ? [account, readOptions] : [account],
+        authorize,
+      )) as Awaited<ReturnType<NonNullable<BrowserInfo['readFavoriteEvents']>>>,
     readListingCatalog: async (account, request, authorize) =>
       (await run('readListingCatalog', [account, request], authorize)) as Awaited<
         ReturnType<NonNullable<BrowserInfo['readListingCatalog']>>
@@ -1485,10 +1507,21 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
   if (name === 'readFavoriteEvents') {
     if (!Array.isArray(input) || input.length > 200)
       throw new Error('Ungültige Favoritenereignisse');
+    const allowedKeys = new Set([
+      'externalId',
+      'actorId',
+      'itemId',
+      'eventAt',
+      'actorName',
+      'actorAvatarUrl',
+      'actorLastActiveAt',
+      'actorFeedbackCount',
+      'actorFeedbackReputation',
+    ]);
     for (const entry of input) {
       const event = commandRecord(entry);
       if (
-        Object.keys(event).length !== 4 ||
+        Object.keys(event).some((key) => !allowedKeys.has(key)) ||
         typeof event.externalId !== 'string' ||
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(event.externalId) ||
         !Number.isFinite(Date.parse(text(event.eventAt, 64)))
@@ -1496,6 +1529,42 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
         throw new Error('Ungültiges Favoritenereignis');
       identifier(event.actorId);
       identifier(event.itemId);
+      if (
+        event.actorName !== undefined &&
+        (typeof event.actorName !== 'string' ||
+          !event.actorName.trim() ||
+          event.actorName.length > 120 ||
+          hasControlCharacters(event.actorName))
+      )
+        throw new Error('Ungültiges Favoritenereignis');
+      if (
+        event.actorAvatarUrl !== undefined &&
+        (typeof event.actorAvatarUrl !== 'string' ||
+          event.actorAvatarUrl.length > 2048 ||
+          !/^https:\/\//.test(event.actorAvatarUrl))
+      )
+        throw new Error('Ungültiges Favoritenereignis');
+      if (
+        event.actorLastActiveAt !== undefined &&
+        (typeof event.actorLastActiveAt !== 'string' ||
+          !Number.isFinite(Date.parse(event.actorLastActiveAt)))
+      )
+        throw new Error('Ungültiges Favoritenereignis');
+      if (
+        event.actorFeedbackCount !== undefined &&
+        (typeof event.actorFeedbackCount !== 'number' ||
+          !Number.isSafeInteger(event.actorFeedbackCount) ||
+          event.actorFeedbackCount < 0)
+      )
+        throw new Error('Ungültiges Favoritenereignis');
+      if (
+        event.actorFeedbackReputation !== undefined &&
+        (typeof event.actorFeedbackReputation !== 'number' ||
+          !Number.isFinite(event.actorFeedbackReputation) ||
+          event.actorFeedbackReputation < 0 ||
+          event.actorFeedbackReputation > 1)
+      )
+        throw new Error('Ungültiges Favoritenereignis');
     }
     return input;
   }
@@ -1872,4 +1941,12 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
   )
     throw new Error('Ungültige Anbieterdiagnose');
   return snapshot;
+}
+
+function hasControlCharacters(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
 }

@@ -18,8 +18,8 @@ insert into public.marketplace_account_entries(id,workspace_id,connection_id,kin
  ('33100000-0000-4000-8000-000000000041','33100000-0000-4000-8000-000000000011','33100000-0000-4000-8000-000000000021','conversation','51','{"itemId":"42","partnerId":"73"}'),
  ('33100000-0000-4000-8000-000000000042','33100000-0000-4000-8000-000000000011','33100000-0000-4000-8000-000000000022','conversation','52','{"itemId":"42","partnerId":"74"}');
 
-create function pg_temp.favorite(p_id text, p_actor text) returns jsonb language sql as $$
-  select jsonb_build_object('externalId',p_id,'actorId',p_actor,'itemId','42','eventAt',now()-interval '2 minutes');
+create function pg_temp.favorite(p_id text, p_actor text, p_extra jsonb default '{}'::jsonb) returns jsonb language sql as $$
+  select jsonb_build_object('externalId',p_id,'actorId',p_actor,'itemId','42','eventAt',now()-interval '2 minutes') || p_extra;
 $$;
 create function pg_temp.import_native(p_events jsonb) returns void language sql as $$
   select public.marketplace_record_native_favorite_notifications('33100000-0000-4000-8000-000000000011','33100000-0000-4000-8000-000000000021','100',p_events);
@@ -40,25 +40,20 @@ insert into public.marketplace_favorite_notification_events(workspace_id,connect
 select workspace_id,connection_id,id,'33100000-0000-4000-8000-000000000031','42','Schal',0,1,observed_at,1
 from public.marketplace_favorite_notifications where workspace_id='33100000-0000-4000-8000-000000000011';
 select set_config('request.jwt.claims','{"sub":"33100000-0000-4000-8000-000000000001","role":"authenticated"}',true);
-select pg_temp.import_native('[]'::jsonb);
-select is(pg_temp.feed()#>>'{items,0,listings,0,title}','Schal','Leere Vinted-Antwort lässt die bereits gemeldete Favorisierung in der Glocke');
-insert into public.marketplace_favorite_notification_events(workspace_id,connection_id,notification_id,entry_id,external_listing_id,title,previous_favorites,favorites,observed_at,setting_version)
-select workspace_id,connection_id,id,'33100000-0000-4000-8000-000000000032','43','Schneeanzug',0,1,observed_at,1
-from public.marketplace_favorite_notifications where workspace_id='33100000-0000-4000-8000-000000000011';
-select pg_temp.import_native(jsonb_build_array(pg_temp.favorite('33100000-0000-4000-8000-000000000061','73')));
-select is(pg_temp.feed()->>'unreadCount','2','Beim Teiltreffer bleiben beide Artikel in der Glocke');
-select is(pg_temp.feed()#>'{items,0,listings}',jsonb_build_array(jsonb_build_object('entryId','33100000-0000-4000-8000-000000000032','title','Schneeanzug','previousFavorites',0,'favorites',1)),'Die Sammelmeldung enthält nur den Artikel ohne Vinted-Einzelmeldung');
-select public.marketplace_mark_favorite_notifications('33100000-0000-4000-8000-000000000011', pg_temp.feed()#>>'{items,0,id}', false);
-select pg_temp.import_native(jsonb_build_array(pg_temp.favorite('33100000-0000-4000-8000-000000000063','75') || '{"itemId":"43"}'::jsonb));
-select is(pg_temp.feed()->>'unreadCount','1','Eine nachgelieferte Einzelmeldung übernimmt den Lesestatus');
-select is(pg_temp.actor_event('75')#>>'{listings,0,title}','Schneeanzug','Der Schneeanzug ist jetzt als Einzelmeldung sichtbar');
+select is(pg_temp.feed()->>'unreadCount','0','Bei aktiver nativer Quelle erscheint kein zählerbasierter Legacy-Eintrag mehr in der Glocke');
+select pg_temp.import_native(jsonb_build_array(pg_temp.favorite('33100000-0000-4000-8000-000000000061','73','{"actorName":"anna_vintage","actorAvatarUrl":"https://images.vinted.net/anna.jpg","actorFeedbackCount":9,"actorFeedbackReputation":0.95}'::jsonb)));
+select is(pg_temp.feed()->>'unreadCount','1','Genau eine native Benachrichtigung für den Favoriten');
+select is(pg_temp.actor_event('73')#>>'{nativeFavorite,actorName}','anna_vintage','Nutzername wird am nativen Favoriten gespeichert und im Feed bereitgestellt');
+select is((select count(*)::int from public.web_push_events where category='favorite' and source_key like 'vinted-native-favorite:%'),1,'Neuer nativer Favorit erzeugt genau ein Push-Ereignis');
+select pg_temp.import_native(jsonb_build_array(pg_temp.favorite('33100000-0000-4000-8000-000000000063','75','{"itemId":"43"}'::jsonb)));
+select is(pg_temp.actor_event('75')#>>'{listings,0,title}','Schneeanzug','Der Schneeanzug ist als native Einzelmeldung sichtbar');
 select public.marketplace_mark_favorite_notifications('33100000-0000-4000-8000-000000000011', pg_temp.actor_event('75')->>'id', true);
 select pg_temp.import_native(jsonb_build_array(pg_temp.favorite('33100000-0000-4000-8000-000000000061','73')));
 select pg_temp.import_native(jsonb_build_array(pg_temp.favorite('33100000-0000-4000-8000-000000000062','74')));
 
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"33100000-0000-4000-8000-000000000001","role":"authenticated"}',true);
-select is(pg_temp.feed()->>'unreadCount','2','Zwei native Meldungen trotz eines Nettoanstiegs, aber keine Dublette in der Glocke');
+select is(pg_temp.feed()->>'unreadCount','2','Zwei native Meldungen ohne zählerbasierte Dublette in der Glocke');
 select is(pg_temp.actor_event('73')#>>'{nativeFavorite,conversationId}','33100000-0000-4000-8000-000000000041','Chat wird anhand Konto, Artikel und Person bestimmt');
 select is(pg_temp.actor_event('74')#>'{nativeFavorite,conversationId}','null'::jsonb,'Ein Gespräch des anderen Kontos wird nicht übernommen');
 select throws_ok($$ select public.marketplace_read_favorite_notifications('33100000-0000-4000-8000-000000000012') $$,'42501',null,'Fremder Workspace bleibt gesperrt');
@@ -68,18 +63,19 @@ reset role;
 
 select pg_temp.import_native(jsonb_build_array(pg_temp.favorite('33100000-0000-4000-8000-000000000061','73'),pg_temp.favorite('33100000-0000-4000-8000-000000000062','98')));
 select is((select count(*)::int from public.marketplace_native_favorite_notifications where not cleared),1,'Wiederholung stellt entfernten Favoriten nicht wieder her');
-select is((select count(*)::int from public.marketplace_native_favorite_notifications where cleared and actor_id is not null),0,'Entfernen löscht die Person aus dem Wiederholschutz');
+select is((select count(*)::int from public.marketplace_native_favorite_notifications where cleared and (actor_id is not null or actor_name is not null or actor_avatar_url is not null)),0,'Entfernen löscht Person und Nutzerdaten aus dem Wiederholschutz');
 select ok((select evidence_conflict from public.marketplace_native_favorite_notifications where not cleared),'Widersprüchliche Ereigniskennung sperrt die Chatzuordnung');
-select is((select count(*)::int from public.marketplace_favorite_notifications where native_shadowed),1,'Zählerbasierter Datensatz bleibt für bestehende Push-Verarbeitung erhalten');
+select is((select count(*)::int from public.marketplace_favorite_notifications where native_shadowed),1,'Zählerbasierter Datensatz bleibt geshadowed');
 select is((select count(*)::int from public.marketplace_favorite_message_events where workspace_id='33100000-0000-4000-8000-000000000011'),0,'Nur-Lese-Abruf hat keinen Versandauftrag erzeugt');
 
+-- Verzögerter Zähleranstieg (z. B. 13:20 nativ, 13:21 Zähler) darf keine zweite Meldung in der Glocke erzeugen.
 insert into public.marketplace_favorite_notifications(workspace_id,connection_id,observed_at) values
  ('33100000-0000-4000-8000-000000000011','33100000-0000-4000-8000-000000000021',now());
 insert into public.marketplace_favorite_notification_events(workspace_id,connection_id,notification_id,entry_id,external_listing_id,title,previous_favorites,favorites,previous_observed_at,observed_at,setting_version)
 select workspace_id,connection_id,id,'33100000-0000-4000-8000-000000000031','42','Schal',1,2,now()-interval '1 minute',observed_at,1
 from public.marketplace_favorite_notifications where workspace_id='33100000-0000-4000-8000-000000000011' and observed_at=now();
 select pg_temp.import_native('[]'::jsonb);
-select is(pg_temp.feed()->>'unreadCount','2','Ein älterer Favorit desselben Artikels verdeckt keinen neuen Anstieg');
+select is(pg_temp.feed()->>'unreadCount','1','Verzögerter Zähleranstieg erzeugt bei aktiver nativer Quelle keine zweite Benachrichtigung');
 
 select * from finish();
 rollback;

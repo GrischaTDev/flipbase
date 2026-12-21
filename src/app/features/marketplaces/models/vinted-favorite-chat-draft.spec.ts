@@ -30,11 +30,26 @@ const draft = {
 };
 
 describe('Favoriten-Chat-Entwurf', () => {
-  it('liest Artikel, Preis in Cent und Startfreigabe', () => {
-    const result = parseFavoriteChatDraft(draft, scope);
+  it('liest Artikel, Preis in Cent, Nutzerdaten und Startfreigabe', () => {
+    const result = parseFavoriteChatDraft(
+      {
+        ...draft,
+        actorName: 'anna_vintage',
+        actorAvatarUrl: 'https://images.example.test/anna.jpg',
+        actorLastActiveAt: '2026-12-09T09:50:00Z',
+        actorFeedbackCount: 12,
+        actorFeedbackReputation: 0.98,
+      },
+      scope,
+    );
     expect(result.priceCents).toBe(2000);
     expect(result.canStart).toBe(true);
     expect(result.request).toBeNull();
+    expect(result.actorName).toBe('anna_vintage');
+    expect(result.actorAvatarUrl).toBe('https://images.example.test/anna.jpg');
+    expect(result.actorLastActiveAt).toBe('2026-12-09T09:50:00Z');
+    expect(result.actorFeedbackCount).toBe(12);
+    expect(result.actorFeedbackReputation).toBe(0.98);
   });
   it('lehnt Antworten eines anderen Kontos oder Favoriten ab', () => {
     expect(() => parseFavoriteChatDraft({ ...draft, connectionId: 'account-b' }, scope)).toThrow();

@@ -4,6 +4,9 @@ returns trigger language plpgsql volatile security invoker set search_path='' as
 declare
   v_chat public.marketplace_account_entries;
   v_publication jsonb;
+  v_actor_name text;
+  v_actor_avatar_url text;
+  v_actor_last_active_at timestamptz;
   v_published boolean:=false;
 begin
   if new.state<>'sent' or old.state='sent'
@@ -22,12 +25,20 @@ begin
     select body into v_publication from public.marketplace_account_entries
       where workspace_id=new.workspace_id and connection_id=new.connection_id
         and kind='publication' and external_id=new.item_id;
+    select f.actor_name, f.actor_avatar_url, f.actor_last_active_at
+      into v_actor_name, v_actor_avatar_url, v_actor_last_active_at
+      from public.marketplace_native_favorite_notifications f
+      where f.workspace_id=new.workspace_id and f.connection_id=new.connection_id
+        and f.actor_id=new.actor_id and not f.cleared and not f.evidence_conflict
+      order by (f.actor_name is not null) desc, f.event_at desc
+      limit 1;
     insert into public.marketplace_account_entries(workspace_id,connection_id,kind,external_id,body,sort_at,observed_at)
       values(new.workspace_id,new.connection_id,'conversation',new.external_conversation_id,
-        jsonb_build_object('partnerId',new.actor_id,'title','Gespräch',
+        jsonb_strip_nulls(jsonb_build_object('partnerId',new.actor_id,'title',coalesce(v_actor_name,'Gespräch'),
+          'imageUrl',v_actor_avatar_url,'lastActiveAt',v_actor_last_active_at,
           'itemId',new.item_id,'itemTitle',new.title,'itemImageUrl',v_publication->'imageUrl',
           'itemPrice',v_publication->'price','itemCurrency',v_publication->'currency',
-          'text',new.message_text,'occurredAt',new.updated_at,'unread',false,'favoriteReceiptPending',true),
+          'text',new.message_text,'occurredAt',new.updated_at,'unread',false,'favoriteReceiptPending',true)),
         new.updated_at,new.updated_at)
       on conflict (workspace_id,connection_id,kind,external_id) do nothing
       returning * into v_chat;

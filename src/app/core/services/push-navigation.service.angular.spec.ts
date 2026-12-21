@@ -24,6 +24,7 @@ const payload = {
 function setup(
   connection: { id: string; marketplace: string } | null = null,
   currentWorkspaceId = workspaceId,
+  latestFavorite: { id: string } | null = null,
 ) {
   const currentUser = signal<{ id: string } | null>({ id: userId });
   const selectAccount = vi.fn(async () => undefined);
@@ -32,12 +33,21 @@ function setup(
   const navigateByUrl = vi.fn(async () => true);
   const navigate = vi.fn(async () => true);
   const refresh = vi.fn(async () => [{ workspace_id: workspaceId, access_status: 'active' }]);
-  const query = {
-    select: vi.fn(() => query),
-    eq: vi.fn(() => query),
-    maybeSingle: vi.fn(async () => ({ data: connection, error: null })),
+  const makeQuery = (data: unknown) => {
+    const q = {
+      select: vi.fn(() => q),
+      eq: vi.fn(() => q),
+      order: vi.fn(() => q),
+      limit: vi.fn(() => q),
+      maybeSingle: vi.fn(async () => ({ data, error: null })),
+    };
+    return q;
   };
-  const from = vi.fn(() => query);
+  const query = makeQuery(connection);
+  const favoriteQuery = makeQuery(latestFavorite);
+  const from = vi.fn((table: string) =>
+    table === 'marketplace_native_favorite_notifications' ? favoriteQuery : query,
+  );
   TestBed.configureTestingModule({
     providers: [
       PushNavigationService,
@@ -68,9 +78,14 @@ function setup(
 beforeEach(() => sessionStorage.clear());
 afterEach(() => TestBed.resetTestingModule());
 describe('Authorized push navigation', () => {
-  it('opens favorites only after rechecking the Vinted connection in the authorized workspace', async () => {
+  it('opens favorite chat draft after rechecking the Vinted connection in the authorized workspace', async () => {
     const connectionId = '55555555-5555-4555-8555-555555555555';
-    const { service, query, navigateByUrl } = setup({ id: connectionId, marketplace: 'vinted' });
+    const favoriteId = '77777777-7777-4777-8777-777777777777';
+    const { service, query, navigateByUrl } = setup(
+      { id: connectionId, marketplace: 'vinted' },
+      workspaceId,
+      { id: favoriteId },
+    );
     service.enqueue({
       ...payload,
       category: 'favorite',
@@ -80,7 +95,20 @@ describe('Authorized push navigation', () => {
     expect(query.eq).toHaveBeenCalledWith('workspace_id', workspaceId);
     expect(query.eq).toHaveBeenCalledWith('id', connectionId);
     expect(navigateByUrl).toHaveBeenCalledWith(
-      `/marketplaces/vinted/listings?connectionId=${connectionId}`,
+      `/marketplaces/vinted/messages?connectionId=${connectionId}&favoriteId=${favoriteId}`,
+    );
+  });
+  it('falls back to the Vinted inbox instead of listings when no native favorite exists', async () => {
+    const connectionId = '55555555-5555-4555-8555-555555555555';
+    const { service, navigateByUrl } = setup({ id: connectionId, marketplace: 'vinted' });
+    service.enqueue({
+      ...payload,
+      category: 'favorite',
+      target: { kind: 'vinted_favorites', connectionId },
+    });
+    expect(await service.openPending()).toBe(true);
+    expect(navigateByUrl).toHaveBeenCalledWith(
+      `/marketplaces/vinted/messages?connectionId=${connectionId}`,
     );
   });
   it('keeps favorites pending after connection access is revoked', async () => {

@@ -13,7 +13,8 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
-import { LucideArrowLeft, LucideSend, LucideTag } from '@lucide/angular';
+import { LucideArrowLeft, LucideSend, LucideTag, LucideUser } from '@lucide/angular';
+import { formatConversationTime } from '../vinted-messages/vinted-message-time';
 import {
   BadgeComponent,
   type BadgeTone,
@@ -87,6 +88,7 @@ export class VintedFavoriteDraftChatComponent {
   readonly backIcon = LucideArrowLeft;
   readonly sendIcon = LucideSend;
   readonly offerIcon = LucideTag;
+  readonly userIcon = LucideUser;
 
   readonly draft = signal<FavoriteChatDraft | null>(null);
   readonly loading = signal(false);
@@ -104,6 +106,29 @@ export class VintedFavoriteDraftChatComponent {
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly request = computed(() => this.draft()?.request ?? null);
+  readonly partnerName = computed(() => this.draft()?.actorName ?? 'Neues Gespräch');
+  readonly partnerProfileUrl = computed(() => {
+    const actorId = this.draft()?.actorId;
+    return actorId ? `https://www.vinted.de/member/${actorId}` : null;
+  });
+  readonly partnerSubtitle = computed(() => {
+    const draft = this.draft();
+    if (!draft) return null;
+    const parts: string[] = [];
+    if (draft.actorLastActiveAt) {
+      parts.push(`Zuletzt aktiv ${formatConversationTime(draft.actorLastActiveAt, Date.now())}`);
+    }
+    if (draft.actorFeedbackCount !== null && draft.actorFeedbackCount > 0) {
+      const rating =
+        draft.actorFeedbackReputation !== null
+          ? `${(draft.actorFeedbackReputation * 5).toFixed(1).replace('.', ',')} ★ · `
+          : '';
+      parts.push(
+        `${rating}${draft.actorFeedbackCount} ${draft.actorFeedbackCount === 1 ? 'Bewertung' : 'Bewertungen'}`,
+      );
+    }
+    return parts.length ? parts.join(' · ') : null;
+  });
   readonly canOffer = computed(() => {
     const draft = this.draft();
     return !!draft && draft.priceCents !== null && draft.currency === 'EUR';
