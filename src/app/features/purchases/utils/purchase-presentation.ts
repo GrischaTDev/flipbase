@@ -162,7 +162,7 @@ function getLotSoldUnits(lots: readonly StockLot[], movements: readonly StockMov
   return Math.max(0, sold);
 }
 
-function totalPurchaseCost(purchase: Purchase): number | null {
+export function totalPurchaseCost(purchase: Purchase): number | null {
   if (purchase.total_purchase_cost !== undefined) return purchase.total_purchase_cost;
   if (purchase.purchase_price === null || !Number.isFinite(purchase.purchase_price)) return null;
   return Number(

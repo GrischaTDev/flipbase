@@ -1,53 +1,90 @@
 <app-card variant="overview" padding="lg" class="h-full min-w-0" contentLayout="fill">
-  <div class="mb-2 flex items-center justify-between gap-2">
+  <div class="mb-2 flex min-h-7 items-center justify-between gap-2">
     <h2 class="text-lg font-semibold">Heute im Fokus</h2>
-    @if (tasks().length) {
-      <span class="rounded-full bg-fb-subtle px-2 py-1 text-xs font-medium text-fb-text-secondary"
-        >{{ total() }}{{ draftCount.hasValue() && draftCount.value().more ? '+' : '' }} offen</span
-      >
-    }
-  </div>
-  <div class="grid min-w-0 flex-1 items-center auto-rows-fr divide-y divide-fb-line">
-    @for (row of tasks(); track row.label) {
-      <app-button
-        [fullWidth]="true"
-        [wrapLabel]="true"
-        contentAlign="start"
-        variant="list-row"
-        [icon]="arrow"
-        iconPosition="end"
-        [link]="row.link"
-        [queryParams]="
-          row.link?.startsWith('/marketplaces/vinted/') ? { accountView: 'all-accounts' } : null
-        "
-        (clicked)="!row.link && choice.set(row.label)"
-      >
-        <span class="flex w-full min-w-0 items-center gap-2.5 py-2">
-          <span
-            class="grid size-9 shrink-0 place-items-center rounded-xl bg-current/10"
-            [style.color]="'var(--fb-nav-' + row.color + ')'"
-            ><svg [lucideIcon]="row.icon" class="size-4.5" aria-hidden="true"></svg
-          ></span>
-          <span class="min-w-0 flex-1 text-left"
-            ><strong class="block text-sm font-semibold">{{ row.label }}</strong
-            ><span class="text-xs text-fb-text-muted">{{ row.subtitle }}</span></span
-          >
-          <strong class="tabular-nums">{{ row.count }}{{ row.more ? '+' : '' }}</strong>
-        </span></app-button
-      >
-    } @empty {
-      @if (!incomplete()) {
-        <p role="status" class="self-center text-sm text-fb-text-muted">
-          {{ loading() ? 'Aufgaben werden geladen …' : 'Keine offenen Aufgaben.' }}
-        </p>
+    <span
+      role="status"
+      class="rounded-full bg-fb-subtle px-2 py-1 text-xs font-medium text-fb-text-secondary"
+    >
+      @if (total()) {
+        {{ total() }}{{ draftCount.hasValue() && draftCount.value().more ? '+' : '' }} offen
+      } @else if (complete()) {
+        Nichts offen
+      } @else if (loading()) {
+        Wird geladen …
+      } @else {
+        Unvollständig
       }
+    </span>
+  </div>
+  <div class="grid min-w-0 flex-1 grid-cols-1 auto-rows-fr divide-y divide-fb-line">
+    @for (row of tasks(); track row.label) {
+      <div class="flex min-w-0 items-center">
+        <ng-template #task>
+          <span class="flex w-full min-w-0 items-center gap-3 py-2 text-sm text-left">
+            <span
+              class="grid size-9 shrink-0 place-items-center rounded-xl bg-current/10"
+              [style.color]="'var(--fb-nav-' + row.color + ')'"
+            >
+              <svg [lucideIcon]="row.icon" class="size-4.5" aria-hidden="true"></svg
+            ></span>
+            <span class="min-w-0 flex-1">
+              <strong class="block font-semibold text-fb-text-primary">{{ row.label }}</strong>
+              <span class="block text-xs text-fb-text-muted">{{
+                row.count ? row.subtitle : row.hint
+              }}</span>
+            </span>
+            @if (row.count) {
+              <strong
+                class="min-w-6 rounded-lg bg-fb-subtle px-1.5 py-0.5 text-center text-sm tabular-nums"
+                >{{ row.count }}{{ row.more ? '+' : '' }}</strong
+              >
+              @if (row.state !== 'ready') {
+                <span [title]="row.hint"
+                  ><svg
+                    [lucideIcon]="warningIcon"
+                    class="size-4 text-fb-text-secondary"
+                    aria-hidden="true"
+                  ></svg
+                  ><span class="sr-only">{{ row.hint }}</span></span
+                >
+              }
+            } @else if (row.state === 'ready') {
+              <svg
+                [lucideIcon]="doneIcon"
+                class="size-5 shrink-0 text-fb-success"
+                aria-hidden="true"
+              ></svg>
+            } @else {
+              <svg
+                [lucideIcon]="
+                  row.state === 'error' || row.state === 'partial' ? warningIcon : emptyIcon
+                "
+                class="size-5 text-fb-text-muted"
+                aria-hidden="true"
+              ></svg>
+            }
+          </span>
+        </ng-template>
+        @if (row.count) {
+          <app-button
+            class="min-w-0 flex-1"
+            [fullWidth]="true"
+            [wrapLabel]="true"
+            contentAlign="start"
+            variant="list-row"
+            [icon]="arrow"
+            iconPosition="end"
+            [link]="row.link"
+            [queryParams]="row.params ?? null"
+            (clicked)="!row.link && choice.set(row.label)"
+            ><ng-container [ngTemplateOutlet]="task"
+          /></app-button>
+        } @else {
+          <div class="w-full min-w-0 px-3"><ng-container [ngTemplateOutlet]="task" /></div>
+        }
+      </div>
     }
   </div>
-  @if (incomplete()) {
-    <p role="status" class="text-xs text-fb-text-muted">
-      Einige Aufgaben konnten nicht geladen werden.
-    </p>
-  }
 </app-card>
 @if (chosen(); as row) {
   <app-modal-shell [title]="row.label" [hasFooter]="false" size="sm" (closed)="choice.set(null)">
@@ -69,13 +106,11 @@
           [fullWidth]="true"
           contentAlign="start"
           [link]="target.link === '/fulfillment' ? null : target.link"
-          [queryParams]="
-            target.link.startsWith('/marketplaces/vinted/') ? { accountView: 'all-accounts' } : null
-          "
+          [queryParams]="target.params ?? null"
           (clicked)="target.link === '/fulfillment' && packChannel.set(target.label)"
           [icon]="arrow"
           iconPosition="end"
-          >{{ target.label }} ({{ target.count }})</app-button
+          >{{ target.label }} ({{ target.count }}{{ target.more ? '+' : '' }})</app-button
         >
       }
     }

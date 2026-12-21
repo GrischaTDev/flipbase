@@ -134,6 +134,112 @@ html.dark :is(app-shell.fb-admin.new-design, app-account-shell.new-design) {
   opacity: 1;
 }
 
+/* Seitenwechsel und Filter behalten ihre eigenen Link-, Tab- und Schalterfunktionen. */
+.fb-admin.new-design :is(.fb-page-tabs, .fb-filter-tabs) {
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  gap: 3px;
+  padding: 4px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--fb-sidebar-current);
+  box-shadow: none;
+
+  &.fb-filter-tabs {
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--fb-border);
+    border-radius: 11px;
+    background: var(--fb-bg-surface);
+  }
+
+  & > :is(a, button),
+  & > app-button > .fb-button {
+    justify-content: center;
+    gap: 8px;
+    min-height: var(--fb-touch-target, 38px);
+    height: auto;
+    padding: 8px 15px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--fb-text-secondary);
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 500;
+    outline-offset: -2px;
+
+    &:hover:where(:not(:disabled)) {
+      background: color-mix(in srgb, var(--fb-bg-surface) 57%, transparent);
+      color: var(--fb-text-primary);
+    }
+
+    &:is([aria-current='page'], [aria-selected='true'], [aria-pressed='true']) {
+      background: var(--fb-bg-surface);
+      color: var(--fb-text-primary);
+      font-weight: 600;
+      box-shadow:
+        0 1px 4px #0f17361c,
+        0 0 0 1px #0f173608;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--fb-nav-0);
+    }
+    & > svg {
+      width: 16px;
+      height: 16px;
+    }
+  }
+
+  &.fb-filter-tabs > app-button > .fb-button {
+    min-height: var(--fb-touch-target, 30px);
+    padding: 5px 11px;
+    border-radius: 7px;
+    font-size: 13px;
+
+    &[aria-pressed='true'] {
+      background: var(--fb-sidebar-current);
+      box-shadow: none;
+    }
+  }
+
+  @media (max-width: 700px) {
+    & > :is(a, button),
+    & > app-button > .fb-button {
+      gap: 6px;
+      min-height: var(--fb-touch-target, 40px);
+      padding: 7px 10px;
+      font-size: 13px;
+    }
+    &.fb-filter-tabs > app-button > .fb-button {
+      min-height: var(--fb-touch-target, 36px);
+      padding: 5px 9px;
+    }
+    &.fb-tabs-fill {
+      width: 100%;
+      margin-inline: 0;
+      & > app-button {
+        flex: 1 0 auto;
+      }
+      & > app-button > .fb-button {
+        width: 100%;
+      }
+    }
+  }
+  @media (max-width: 359px) {
+    &.fb-page-tabs > app-button > .fb-button {
+      padding-inline: 5px;
+      gap: 4px;
+    }
+  }
+  @media (pointer: coarse) {
+    --fb-touch-target: 44px;
+  }
+}
+
 app-shell.fb-admin app-header > header {
   min-height: calc(4rem + var(--fb-safe-top, 0px));
   background: var(--fb-bg-header);

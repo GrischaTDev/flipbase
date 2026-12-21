@@ -1,6 +1,6 @@
 <div class="min-w-0 space-y-5 animate-fade-in">
   <app-page-header
-    appearance="content"
+    [appearance]="newDesign() ? 'overview' : 'content'"
     title="Ausgaben"
     subtitle="Betriebsausgaben, laufende Kosten und Belege im Blick behalten."
     [icon]="pageIcon"
@@ -16,13 +16,14 @@
   </app-page-header>
 
   <div
-    class="inline-flex max-w-full flex-wrap gap-1 rounded-lg bg-fb-subtle p-1"
+    class="fb-page-tabs inline-flex max-w-full flex-wrap gap-1 rounded-lg bg-fb-subtle p-1"
     role="group"
     aria-label="Ausgabenansicht"
   >
     <app-button
       size="slim"
       variant="segment"
+      [icon]="newDesign() ? receiptIcon : null"
       [ariaPressed]="activeTab() === 'expenses'"
       (clicked)="setTab('expenses')"
     >
@@ -31,6 +32,7 @@
     <app-button
       size="slim"
       variant="segment"
+      [icon]="newDesign() ? repeatIcon : null"
       [ariaPressed]="activeTab() === 'recurring'"
       (clicked)="setTab('recurring')"
     >
@@ -40,28 +42,35 @@
 
   @if (activeTab() === 'expenses') {
     <section aria-label="Ausgabensummen">
-      <app-card variant="section" padding="none"
-        ><div class="grid grid-cols-1 gap-px bg-fb-border-subtle sm:grid-cols-3">
-          <div data-finance-metric class="min-w-0 bg-fb-surface p-5">
-            <p class="text-xs font-medium text-fb-text-muted">Gesamt</p>
-            <p class="mt-1 tabular-nums text-2xl font-semibold text-fb-text-primary">
-              {{ summary().total | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-            </p>
-          </div>
-          <div data-finance-metric class="min-w-0 bg-fb-surface p-5">
-            <p class="text-xs font-medium text-fb-text-muted">Bezahlt</p>
-            <p class="mt-1 tabular-nums text-2xl font-semibold text-fb-success">
-              {{ summary().paid | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-            </p>
-          </div>
-          <div data-finance-metric class="min-w-0 bg-fb-surface p-5">
-            <p class="text-xs font-medium text-fb-text-muted">Offen</p>
-            <p class="mt-1 tabular-nums text-2xl font-semibold text-fb-text-primary">
-              {{ summary().open | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-            </p>
-          </div>
-        </div></app-card
-      >
+      @if (newDesign()) {
+        <app-merchandise-summary
+          [metrics]="metrics()"
+          [pending]="isInitializing() || expenseService.isLoading() || !!expenseService.loadError()"
+        />
+      } @else {
+        <app-card variant="section" padding="none"
+          ><div class="grid grid-cols-1 gap-px bg-fb-border-subtle sm:grid-cols-3">
+            <div data-finance-metric class="min-w-0 bg-fb-surface p-5">
+              <p class="text-xs font-medium text-fb-text-muted">Gesamt</p>
+              <p class="mt-1 tabular-nums text-2xl font-semibold text-fb-text-primary">
+                {{ summary().total | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
+              </p>
+            </div>
+            <div data-finance-metric class="min-w-0 bg-fb-surface p-5">
+              <p class="text-xs font-medium text-fb-text-muted">Bezahlt</p>
+              <p class="mt-1 tabular-nums text-2xl font-semibold text-fb-success">
+                {{ summary().paid | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
+              </p>
+            </div>
+            <div data-finance-metric class="min-w-0 bg-fb-surface p-5">
+              <p class="text-xs font-medium text-fb-text-muted">Offen</p>
+              <p class="mt-1 tabular-nums text-2xl font-semibold text-fb-text-primary">
+                {{ summary().open | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
+              </p>
+            </div>
+          </div></app-card
+        >
+      }
     </section>
 
     <p class="text-xs text-fb-text-muted">
@@ -69,6 +78,7 @@
     </p>
 
     <app-data-table
+      [class.merchandise-table]="newDesign()"
       ariaLabel="Ausgaben"
       [searchValue]="search()"
       searchPlaceholder="Ausgabe, Anbieter …"
@@ -147,7 +157,7 @@
         role="region"
         aria-label="Ausgaben-Tabelle"
       >
-        <table class="linear-table w-full min-w-[1120px] text-body tabular-nums">
+        <table data-finance-table class="linear-table w-full md:min-w-240 text-body tabular-nums">
           <thead>
             <tr>
               @for (column of orderedVisibleColumns(); track column.id) {
@@ -227,47 +237,69 @@
                 @for (column of orderedVisibleColumns(); track column.id) {
                   @switch (column.id) {
                     @case ('expense_date') {
-                      <td class="text-fb-text-secondary">
+                      <td [attr.data-caption]="column.label" class="text-fb-text-secondary">
                         {{ expense.expense_date | date: 'dd.MM.yyyy' }}
                       </td>
                     }
                     @case ('title') {
-                      <td class="font-semibold text-fb-text-primary">{{ expense.title }}</td>
+                      <td
+                        [attr.data-caption]="column.label"
+                        class="font-semibold text-fb-text-primary"
+                      >
+                        {{ expense.title }}
+                      </td>
                     }
                     @case ('vendor') {
-                      <td class="text-fb-text-secondary">{{ expense.vendor_name || '–' }}</td>
+                      <td [attr.data-caption]="column.label" class="text-fb-text-secondary">
+                        {{ expense.vendor_name || '–' }}
+                      </td>
                     }
                     @case ('category') {
-                      <td class="text-fb-text-secondary">
+                      <td [attr.data-caption]="column.label" class="text-fb-text-secondary">
                         {{ categoryName(expense.category_id) }}
                       </td>
                     }
                     @case ('quantity') {
-                      <td class="text-right tabular-nums text-fb-text-secondary">
+                      <td
+                        [attr.data-caption]="column.label"
+                        class="text-right tabular-nums text-fb-text-secondary"
+                      >
                         {{ expense.quantity }}
                       </td>
                     }
                     @case ('gross_amount') {
-                      <td class="text-right tabular-nums text-fb-text-primary">
+                      <td
+                        [attr.data-caption]="column.label"
+                        class="text-right tabular-nums text-fb-text-primary"
+                      >
                         {{ expense.gross_amount | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
                       </td>
                     }
                     @case ('vat_rate') {
-                      <td class="text-right tabular-nums text-fb-text-secondary">
+                      <td
+                        [attr.data-caption]="column.label"
+                        class="text-right tabular-nums text-fb-text-secondary"
+                      >
                         {{
                           expense.vat_rate === null ? 'Nicht ausgewiesen' : expense.vat_rate + ' %'
                         }}
                       </td>
                     }
                     @case ('status') {
-                      <td>
+                      <td [attr.data-caption]="column.label">
                         <app-badge [tone]="statusTone(expense.status)">
-                          {{ expense.status === 'paid' ? 'Bezahlt' : 'Offen' }}
+                          {{
+                            expense.status === 'paid'
+                              ? 'Bezahlt'
+                              : isOverdue(expense)
+                                ? 'Überfällig'
+                                : 'Offen'
+                          }}
                         </app-badge>
                       </td>
                     }
                     @case ('due_or_paid') {
-                      <td class="text-fb-text-secondary">
+                      <td [attr.data-caption]="column.label" class="text-fb-text-secondary">
                         @if (expense.status === 'paid' && expense.payment_date) {
                           {{ expense.payment_date | date: 'dd.MM.yyyy' }}
                         } @else if (expense.due_date) {
@@ -278,12 +310,12 @@
                       </td>
                     }
                     @case ('recurring') {
-                      <td class="text-fb-text-secondary">
+                      <td [attr.data-caption]="column.label" class="text-fb-text-secondary">
                         {{ expense.recurring_rule_id ? 'Ja' : '–' }}
                       </td>
                     }
                     @case ('documents') {
-                      <td>
+                      <td [attr.data-caption]="column.label">
                         @if (documentService.hasDocuments(expense.id)) {
                           <app-table-action-button
                             [icon]="viewDocumentIcon"
@@ -300,7 +332,7 @@
                       </td>
                     }
                     @case ('actions') {
-                      <td class="text-right">
+                      <td [attr.data-caption]="column.label" class="text-right">
                         <div class="flex justify-end gap-1">
                           @if (expense.status === 'open') {
                             <app-table-action-button
@@ -349,6 +381,7 @@
       </div>
 
       <app-data-table
+        [class.merchandise-table]="newDesign()"
         ariaLabel="Wiederkehrende Ausgaben"
         [toolbarVisible]="false"
         [searchEnabled]="false"
@@ -356,7 +389,7 @@
         emptyTitle="Noch keine wiederkehrenden Ausgaben"
       >
         <div table-content class="overflow-x-auto">
-          <table class="linear-table w-full min-w-[880px] text-body">
+          <table data-finance-table class="linear-table w-full min-w-[880px] text-body">
             <thead>
               <tr>
                 <th scope="col">Bezeichnung</th>
@@ -373,29 +406,40 @@
             <tbody>
               @for (rule of recurringService.rules(); track rule.id) {
                 <tr>
-                  <td class="font-semibold text-fb-text-primary">{{ rule.title }}</td>
-                  <td class="text-fb-text-secondary">{{ rule.vendor_name || '–' }}</td>
-                  <td class="text-fb-text-secondary">{{ categoryName(rule.category_id) }}</td>
-                  <td class="text-right tabular-nums text-fb-text-secondary">
+                  <td data-caption="Ausgabe" class="font-semibold text-fb-text-primary">
+                    {{ rule.title }}
+                  </td>
+                  <td data-caption="Anbieter" class="text-fb-text-secondary">
+                    {{ rule.vendor_name || '–' }}
+                  </td>
+                  <td data-caption="Kategorie" class="text-fb-text-secondary">
+                    {{ categoryName(rule.category_id) }}
+                  </td>
+                  <td data-caption="Menge" class="text-right tabular-nums text-fb-text-secondary">
                     {{ rule.quantity }}
                   </td>
-                  <td class="text-fb-text-secondary">{{ frequencyLabel(rule.frequency) }}</td>
-                  <td class="text-right tabular-nums text-fb-text-primary">
+                  <td data-caption="Rhythmus" class="text-fb-text-secondary">
+                    {{ frequencyLabel(rule.frequency) }}
+                  </td>
+                  <td
+                    data-caption="Gesamtbetrag"
+                    class="text-right tabular-nums text-fb-text-primary"
+                  >
                     {{ rule.gross_amount | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
                   </td>
-                  <td class="text-fb-text-secondary">
+                  <td data-caption="Nächste Fälligkeit" class="text-fb-text-secondary">
                     @if (nextOccurrence(rule.id); as occurrence) {
                       {{ occurrence | date: 'dd.MM.yyyy' }}
                     } @else {
                       –
                     }
                   </td>
-                  <td>
+                  <td data-caption="Status">
                     <app-badge [tone]="rule.is_active ? 'success' : 'neutral'">
                       {{ rule.is_active ? 'Aktiv' : 'Inaktiv' }}
                     </app-badge>
                   </td>
-                  <td class="text-right">
+                  <td data-caption="Aktionen" class="text-right">
                     <app-table-action-button
                       [icon]="editIcon"
                       label="Wiederkehrende Ausgabe bearbeiten"

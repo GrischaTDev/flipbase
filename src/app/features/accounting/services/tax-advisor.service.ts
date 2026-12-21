@@ -137,39 +137,34 @@ export class TaxAdvisorService {
     }
   }
 
-  updateAdvisorConfig(updates: Partial<TaxAdvisorConfig>): void {
+  async updateAdvisorConfig(updates: Partial<TaxAdvisorConfig>): Promise<void> {
     const context = this.captureContext();
     this.loadRequestId++;
     const updated = { ...this.advisorConfig(), ...updates };
-    this.advisorConfig.set(updated);
-    const ws = this.workspaceService?.currentWorkspace();
-    if (this.supabase && ws) {
-      this.supabase.client
-        .from('tax_advisor_configs')
-        .upsert(
-          {
-            workspace_id: ws.id,
-            firm_name: updated.firmName,
-            advisor_email: updated.advisorEmail,
-            client_number: updated.clientNumber,
-            consultant_number: updated.consultantNumber,
-            skr_standard: updated.skrStandard,
-            auto_send_on_first_of_month: updated.autoSendOnFirstOfMonth,
-            include_diff_tax_journal: updated.includeDiffTaxJournal,
-            include_datev_booking_stack: updated.includeDatevBookingStack,
-            include_pdf_report: updated.includePdfReport,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'workspace_id' },
-        )
-        .then(({ error }) => {
-          if (!this.isCurrentContext(context)) return;
-          this.loadRequestId++;
-          if (error) {
-            this.syncStatus?.melde('Speichern der Steuerberaterkonfiguration', error);
-          }
-        });
+    if (this.supabase) {
+      if (!context.workspaceId) throw new Error('Arbeitsbereich fehlt.');
+      const { error } = await this.supabase.client.from('tax_advisor_configs').upsert(
+        {
+          workspace_id: context.workspaceId,
+          firm_name: updated.firmName,
+          advisor_email: updated.advisorEmail,
+          client_number: updated.clientNumber,
+          consultant_number: updated.consultantNumber,
+          skr_standard: updated.skrStandard,
+          auto_send_on_first_of_month: updated.autoSendOnFirstOfMonth,
+          include_diff_tax_journal: updated.includeDiffTaxJournal,
+          include_datev_booking_stack: updated.includeDatevBookingStack,
+          include_pdf_report: updated.includePdfReport,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'workspace_id' },
+      );
+      if (!this.isCurrentContext(context)) throw new Error('Arbeitsbereich wurde gewechselt.');
+      if (error)
+        throw this.syncStatus?.melde('Speichern der Steuerberaterkonfiguration', error) ?? error;
+      this.loadRequestId++;
     }
+    this.advisorConfig.set(updated);
   }
 
   /**
@@ -192,7 +187,8 @@ export class TaxAdvisorService {
     const saleIds = new Set(taxResults.map((result) => result.sale_id));
     const periodSales = sales.filter((sale) => saleIds.has(sale.id));
     const periodPurchases = purchases.filter((purchase) => {
-      const date = new Date(purchase.purchase_date);
+      if (purchase.entry_status && purchase.entry_status !== 'finalized') return false;
+      const date = new Date(purchase.purchase_date.slice(0, 10) + 'T00:00:00');
       if (date.getFullYear() !== year) return false;
       const month = date.getMonth() + 1;
       if (period === 'all') return true;
@@ -371,14 +367,24 @@ export class TaxAdvisorService {
   generateDatevExtfCsv(report: MonthlyTaxReport, results: TaxCalculationResult[]): string {
     this.assertReportComplete(report);
     this.assertResultsComplete(results);
+    return this.taxEngine.generateDatevCsv(results, this.exportOptions(report.periodLabel));
+  }
+  exportOptions(label: string) {
     const cfg = this.advisorConfig();
-
-    return this.taxEngine.generateDatevCsv(results, {
-      skrStandard: cfg.skrStandard === 'SKR04' ? 'SKR04' : 'SKR03',
+    if (
+      !/^\d{4,7}$/.test(cfg.consultantNumber) ||
+      Number(cfg.consultantNumber) < 1001 ||
+      !/^\d{1,5}$/.test(cfg.clientNumber) ||
+      Number(cfg.clientNumber) < 1
+    ) {
+      throw new Error('Bitte Berater- und Mandantennummer im Berichtspaket prüfen.');
+    }
+    return {
+      skrStandard: cfg.skrStandard,
       beraternummer: cfg.consultantNumber,
       mandantennummer: cfg.clientNumber,
-      bezeichnung: report.periodLabel,
-    });
+      bezeichnung: label,
+    };
   }
 
   /**

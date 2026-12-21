@@ -3089,6 +3089,45 @@ export type Database = {
           },
         ]
       }
+      financial_close_reviews: {
+        Row: {
+          accounts: NonNullable<Json>
+          decisions: NonNullable<Json>
+          id: number
+          revision: number
+          updated_at: string
+          updated_by: string
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          accounts?: NonNullable<Json>
+          decisions?: NonNullable<Json>
+          id?: never
+          revision: number
+          updated_at?: string
+          updated_by?: string
+          workspace_id: string
+        }
+        Update: {
+          accounts?: NonNullable<Json>
+          decisions?: NonNullable<Json>
+          id?: never
+          revision?: number
+          updated_at?: string
+          updated_by?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "financial_close_reviews_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: true
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       inventory_items: {
         Row: {
           allocated_purchase_cost: number | null

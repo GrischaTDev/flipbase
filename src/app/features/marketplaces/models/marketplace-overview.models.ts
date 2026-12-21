@@ -28,6 +28,7 @@ export interface MarketplaceOverviewAccount {
   readonly completeness: 'complete' | 'partial' | 'unknown';
   readonly supportsSearch: boolean;
   readonly supportsStatus: boolean;
+  readonly canCreate?: boolean;
   readonly canEdit: boolean;
   readonly error: string | null;
 }

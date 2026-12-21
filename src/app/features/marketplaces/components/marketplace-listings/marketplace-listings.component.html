@@ -1,0 +1,209 @@
+<app-card variant="overview" padding="none">
+  <div class="flex flex-wrap items-center justify-between gap-3 p-4 @2xl:p-5">
+    <div class="flex flex-wrap items-center gap-2">
+      <h2 class="text-lg font-semibold">Inserate</h2>
+      <app-badge tone="neutral">{{ results().length }}</app-badge>
+      <span role="status" class="min-h-5 text-xs text-fb-text-muted">{{
+        loading() ? 'Wird geladen …' : incomplete() ? 'Unvollständig' : ''
+      }}</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <app-button [disabled]="!filtered()" size="slim" (clicked)="reset()">Zurücksetzen</app-button>
+    </div>
+  </div>
+  <div class="grid min-w-0 grid-cols-2 gap-2 px-4 pb-4 @2xl:px-5 @4xl:grid-cols-6">
+    <app-custom-search-input
+      size="sm"
+      class="col-span-2 min-w-0"
+      variant="toolbar"
+      placeholder="Titel, Marke oder Artikelnummer"
+      ariaLabel="Inserate durchsuchen"
+      [(value)]="search"
+      [maxLength]="200"
+    />
+    <app-custom-select
+      class="min-w-0"
+      widthClass="w-full"
+      variant="toolbar"
+      ariaLabel="Marktplatz"
+      [options]="platforms()"
+      [value]="platform()"
+      (valueChange)="selected.set($event ?? 'all')"
+    />
+    <app-custom-select
+      class="min-w-0"
+      widthClass="w-full"
+      variant="toolbar"
+      ariaLabel="Konto"
+      [options]="accountOptions()"
+      [value]="account()"
+      (valueChange)="account.set($event ?? 'all')"
+    />
+    <app-custom-select
+      class="min-w-0"
+      widthClass="w-full"
+      variant="toolbar"
+      ariaLabel="Status"
+      [options]="filters()"
+      [value]="state()"
+      (valueChange)="state.set($event ?? 'all')"
+    />
+    <app-custom-select
+      variant="toolbar"
+      class="min-w-0"
+      widthClass="w-full"
+      ariaLabel="Sortierung"
+      [options]="sorts"
+      [value]="sort()"
+      (valueChange)="sort.set($event ?? 'mixed')"
+    />
+  </div>
+  @for (group of groups(); track group.platform) {
+    @if (group.error) {
+      <div class="flex flex-wrap items-center gap-2 px-5 py-2 text-sm" role="alert">
+        {{ platformLabel(group.platform) }} · {{ group.error
+        }}<app-button size="slim" (clicked)="store.retryPlatform(group.platform)"
+          >Erneut versuchen</app-button
+        >
+      </div>
+    }
+  }
+  @for (section of sections(); track accountKey(section.account)) {
+    @if (section.error) {
+      <div role="alert" class="flex flex-wrap items-center gap-2 px-5 py-2 text-sm">
+        {{ section.account.displayName }} · {{ section.error
+        }}<app-button size="slim" (clicked)="store.retry(section.account)"
+          >Erneut versuchen</app-button
+        >
+      </div>
+    }
+  }
+  <div
+    class="hidden items-center gap-4 border-y border-fb-line bg-fb-subtle px-5 py-2.5 text-xs font-medium text-fb-text-secondary @4xl:flex"
+    aria-hidden="true"
+  >
+    <span class="flex-1">Artikel</span><span class="w-40">Marktplatz & Konto</span
+    ><span class="w-28">Status</span><span class="w-24 text-right">Preis</span
+    ><span class="w-20"></span>
+  </div>
+  <ul class="divide-y divide-fb-line">
+    @for (row of results().slice(0, limit()); track listingKey(row.item.reference)) {
+      @let item = row.item;
+      <li
+        class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 hover:bg-fb-surface-hover @4xl:flex-nowrap @4xl:gap-4 @4xl:px-5"
+      >
+        <div class="flex w-full min-w-0 items-center gap-3 @4xl:flex-1">
+          <app-product-thumbnail
+            class="shrink-0"
+            [src]="item.imageUrl"
+            [alt]="''"
+            size="md"
+            [neutralPlaceholder]="true"
+            fit="cover"
+          />
+          <div class="min-w-0 flex-1">
+            <strong class="block truncate text-sm font-semibold" [title]="item.title">{{
+              item.title
+            }}</strong>
+            <div
+              class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fb-text-secondary"
+            >
+              @if (item.brand) {
+                <span>{{ item.brand }}</span>
+              }
+              @if (item.size) {
+                <span>Gr. {{ item.size }}</span>
+              }
+              @if (item.views !== null && item.views !== undefined) {
+                <span>{{ item.views }} {{ item.views === 1 ? 'Aufruf' : 'Aufrufe' }}</span>
+              }
+              @if ((item.favorites ?? item.watchers ?? null) !== null) {
+                <span
+                  >{{ item.favorites ?? item.watchers }}
+                  {{
+                    (item.favorites ?? null) !== null
+                      ? item.favorites === 1
+                        ? 'Favorit'
+                        : 'Favoriten'
+                      : 'Beobachter'
+                  }}</span
+                >
+              }
+            </div>
+          </div>
+        </div>
+        <div class="min-w-0 flex-1 @4xl:w-40 @4xl:flex-none">
+          <app-marketplace-platform-identity [platform]="row.account.platform" /><span
+            class="block truncate text-xs text-fb-text-secondary"
+            >{{ row.account.displayName }}</span
+          >
+        </div>
+        <span class="@4xl:w-28"
+          ><app-badge
+            [tone]="
+              item.state === 'active' ? 'success' : item.state === 'reserved' ? 'info' : 'neutral'
+            "
+            >{{ states[item.state] }}</app-badge
+          ></span
+        >
+        <strong class="text-right text-sm tabular-nums @4xl:w-24">{{
+          item.priceCents === null
+            ? '–'
+            : (item.priceCents / 100 | currency: item.currency || 'EUR' : 'symbol' : '1.2-2' : 'de')
+        }}</strong>
+        <div class="flex items-center justify-end gap-1 @4xl:w-20">
+          @if (row.account.platform === 'vinted') {
+            <app-listing-transfer-action
+              [source]="item.reference"
+              [title]="item.title"
+              [compact]="true"
+              (published)="store.refreshPlatform('kleinanzeigen')"
+            />
+          }
+          @if (item.editLink) {
+            <app-button
+              variant="table-action"
+              size="slim"
+              [iconOnly]="true"
+              [icon]="edit"
+              [ariaLabel]="item.title + ' bearbeiten'"
+              [link]="item.editLink.join('/')"
+              [queryParams]="{ connection: item.reference.connectionId }"
+              >Bearbeiten</app-button
+            >
+          }
+          @if (item.detailLink || item.externalUrl) {
+            <app-button
+              variant="table-action"
+              size="slim"
+              [iconOnly]="true"
+              [icon]="item.detailLink ? view : external"
+              [ariaLabel]="item.title + ' ansehen'"
+              [link]="item.detailLink?.join('/') ?? null"
+              [href]="item.externalUrl"
+              [target]="item.externalUrl ? '_blank' : '_self'"
+              >Ansehen</app-button
+            >
+          }
+        </div>
+      </li>
+    } @empty {
+      <li class="p-8 text-center text-sm text-fb-text-secondary">
+        {{
+          loading()
+            ? 'Inserate werden geladen …'
+            : !accounts().length
+              ? 'Keine verbundenen Konten in dieser Auswahl.'
+              : incomplete()
+                ? 'Suche unvollständig. Bitte versuche es erneut.'
+                : 'Keine passenden Inserate gefunden.'
+        }}
+      </li>
+    }
+  </ul>
+  @if (results().length > limit()) {
+    <div class="flex justify-center border-t border-fb-line p-4">
+      <app-button (clicked)="showMore()">Weitere Inserate anzeigen</app-button>
+    </div>
+  }
+</app-card>

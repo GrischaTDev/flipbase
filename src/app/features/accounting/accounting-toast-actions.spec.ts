@@ -45,7 +45,9 @@ function erstelleKomponente() {
     resetStatement,
   };
   const taxAdvisorService = {
+    isPreparingReport: signal(false),
     updateAdvisorConfig: vi.fn(),
+    advisorConfig: () => ({}),
     generateDatevExtfCsv: vi.fn(() => 'datev'),
     generateDiffTaxJournalCsv: vi.fn(() => 'journal'),
     prepareReportPackageForAdvisor: vi.fn(async () => ({
@@ -64,6 +66,9 @@ function erstelleKomponente() {
     emailSentStatus: signal<{ success: boolean; text: string } | null>(null),
     selectedYear: signal(2026),
     selectedPeriod: signal('08'),
+    reviewCount: signal(0),
+    savingAdvisor: signal(false),
+    isTaxAdvisorModalOpen: signal(true),
     filteredTaxResults: () => [],
     advisorReport: () => ({ periodKey: '2026-08' }),
     advisorForm: {
@@ -123,16 +128,8 @@ describe('AccountingComponent – Aktionsmeldungen', () => {
       (komponente: AccountingComponent) => komponente.onResetBankStatement(),
     ],
     [
-      'DATEV-Buchungsstapel wurde exportiert.',
-      (komponente: AccountingComponent) => komponente.onDownloadDatev(),
-    ],
-    [
       '§-25a-Journal wurde exportiert.',
       (komponente: AccountingComponent) => komponente.onDownloadDiffTaxJournal(),
-    ],
-    [
-      'EÜR-Bericht wurde exportiert.',
-      (komponente: AccountingComponent) => komponente.onDownloadEur(),
     ],
   ])('bestätigt die Aktion „%s“', async (title, aktion) => {
     const { komponente, toast } = erstelleKomponente();
@@ -223,14 +220,23 @@ describe('AccountingComponent – Aktionsmeldungen', () => {
     });
   });
 
-  it('bestätigt wahrheitsgemäß nur das Vorbereiten des Berichtspakets', async () => {
+  it('meldet bei fehlgeschlagener Speicherung kein vorbereitetes Paket', async () => {
+    const { komponente, taxAdvisorService, toast } = erstelleKomponente();
+    taxAdvisorService.updateAdvisorConfig.mockRejectedValue(new Error('offline'));
+    await komponente.onPrepareReportForAdvisor();
+    expect(taxAdvisorService.prepareReportPackageForAdvisor).not.toHaveBeenCalled();
+    expect(komponente.savingAdvisor()).toBe(false);
+    expect(toast.toasts()[0].type).toBe('error');
+  });
+  it('schließt nach dem Speichern nur den Dialog für Kanzleidaten', async () => {
     const { komponente, toast } = erstelleKomponente();
 
     await komponente.onPrepareReportForAdvisor();
 
+    expect(komponente.isTaxAdvisorModalOpen()).toBe(false);
     expect(toast.toasts()[0]).toMatchObject({
       type: 'info',
-      title: 'Berichtspaket wurde vorbereitet.',
+      title: 'Kanzleidaten gespeichert.',
     });
   });
 

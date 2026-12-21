@@ -125,6 +125,20 @@ describe('TaxAdvisorService & DATEV Export Engine (Chapter 24)', () => {
     expect(report.operatingExpenses).toBe(12.89);
   });
 
+  it('verhindert den Export mit fehlenden oder ungültigen Kanzleinummern', () => {
+    const report = service.buildMonthlyReport(2026, '08', sampleTaxResults, [], []);
+    for (const [consultantNumber, clientNumber] of [
+      ['', '1'],
+      ['1000', '1'],
+      ['1001', '0'],
+      ['1001', '123;4'],
+    ]) {
+      service.advisorConfig.update((cfg) => ({ ...cfg, consultantNumber, clientNumber }));
+      expect(() => service.generateDatevExtfCsv(report, sampleTaxResults)).toThrow(
+        'Mandantennummer',
+      );
+    }
+  });
   it('should generate valid DATEV EXTF Buchungsstapel CSV', () => {
     const report = service.buildMonthlyReport(2026, '08', sampleTaxResults, [], []);
     const csv = service.generateDatevExtfCsv(report, sampleTaxResults);

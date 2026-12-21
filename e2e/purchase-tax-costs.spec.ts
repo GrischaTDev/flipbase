@@ -112,7 +112,8 @@ test('keeps per-item tax visible in the tax journal @pr-smoke', async ({ page, w
   const journal = page.getByRole('table', { name: 'Steuerjournal' });
   await expect(journal.getByRole('row').filter({ hasText: 'Steuerstück A' })).toContainText('3,19');
   await expect(journal.getByRole('row').filter({ hasText: 'Steuerstück B' })).toContainText('0,00');
-  await expect(page.getByRole('button', { name: 'DATEV EXTF CSV' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '§ 25a Journal' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'DATEV-Export' })).toBeVisible();
   await page.addScriptTag({ content: axe.source });
   const journalViolations = await page.evaluate(
     async () =>
@@ -123,15 +124,17 @@ test('keeps per-item tax visible in the tax journal @pr-smoke', async ({ page, w
       ).violations,
   );
   expect(journalViolations).toEqual([]);
-  await expect(
-    page.getByText(
-      'Vorläufige Steuerübersicht. Vorsteuer wird noch nicht automatisch berücksichtigt.',
-    ),
-  ).toBeVisible();
+  await expect(page.getByText('Ohne Vorsteuer und nachträgliche Korrekturen')).toBeVisible();
   if (process.env['TAX_QA_SCREENSHOTS'])
     await page.screenshot({
       path: `${process.env['TAX_QA_SCREENSHOTS']}/tax-journal.png`,
       fullPage: true,
     });
+  await page.getByRole('button', { name: 'DATEV-Export' }).click();
+  await expect(journal).toBeHidden();
+  await page.getByText('DATEV & Kanzleipaket', { exact: false }).click();
+  await expect(page.getByRole('button', { name: 'DATEV EXTF CSV' })).toBeDisabled();
+  await page.goBack();
+  await expect(journal).toBeVisible();
   expect(errors).toEqual([]);
 });

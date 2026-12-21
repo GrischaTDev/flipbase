@@ -1,12 +1,17 @@
 <div class="space-y-6 animate-fade-in">
   <app-page-header
+    [appearance]="newDesign() ? 'overview' : 'default'"
     title="Bestand"
     [icon]="packageIcon"
     subtitle="Deine Artikel, Varianten und Bestände."
   >
     <div header-actions class="flex flex-wrap gap-2">
-      <app-button variant="ghost" link="/catalog/brands">Marken verwalten</app-button>
-      <app-button variant="ghost" (clicked)="csvInput.click()">CSV importieren</app-button>
+      <app-button [variant]="newDesign() ? 'secondary' : 'ghost'" link="/catalog/brands"
+        >Marken verwalten</app-button
+      >
+      <app-button [variant]="newDesign() ? 'secondary' : 'ghost'" (clicked)="csvInput.click()"
+        >CSV importieren</app-button
+      >
       <!-- Der Browser-Dateidialog benötigt ein verborgenes natives Dateifeld. -->
       <input
         #csvInput
@@ -107,7 +112,11 @@
       </div>
     </section>
   }
+  @if (newDesign()) {
+    <app-merchandise-summary [metrics]="metrics()" [pending]="isLoading() || !!loadError()" />
+  }
   <app-data-table
+    [class.merchandise-table]="newDesign()"
     ariaLabel="Artikelübersicht"
     [searchValue]="searchQuery()"
     searchPlaceholder="Titel, EAN, Marke oder Modell suchen …"
@@ -253,7 +262,10 @@
                     </td>
                   }
                   @case ('on_hand') {
-                    <td class="px-3 py-3 text-right font-mono text-fb-text-primary">
+                    <td
+                      class="px-3 py-3 text-right font-mono text-fb-text-primary"
+                      [class.font-semibold]="newDesign()"
+                    >
                       {{ product.onHand === null ? 'Zu prüfen' : product.onHand + ' Stück' }}
                     </td>
                   }
@@ -268,7 +280,24 @@
                     </td>
                   }
                   @case ('status') {
-                    <td class="px-3 py-3 text-fb-text-secondary">{{ statusLabel(product) }}</td>
+                    <td class="px-3 py-3 text-fb-text-secondary">
+                      @if (newDesign()) {
+                        <app-badge
+                          [tone]="
+                            product.archivedAt || product.quantityState === 'review_required'
+                              ? 'neutral'
+                              : product.reserved
+                                ? 'info'
+                                : product.available
+                                  ? 'success'
+                                  : 'neutral'
+                          "
+                          >{{ statusLabel(product) }}</app-badge
+                        >
+                      } @else {
+                        {{ statusLabel(product) }}
+                      }
+                    </td>
                   }
                   @case ('actions') {
                     <td class="px-3 py-3 text-right">
@@ -335,7 +364,24 @@
                 {{ product.reserved === null ? 'Zu prüfen' : product.reserved + ' Stück' }}</span
               >
             }
-            <span>{{ statusLabel(product) }}</span>
+            <span>
+              @if (newDesign()) {
+                <app-badge
+                  [tone]="
+                    product.archivedAt || product.quantityState === 'review_required'
+                      ? 'neutral'
+                      : product.reserved
+                        ? 'info'
+                        : product.available
+                          ? 'success'
+                          : 'neutral'
+                  "
+                  >{{ statusLabel(product) }}</app-badge
+                >
+              } @else {
+                {{ statusLabel(product) }}
+              }
+            </span>
           </div>
           <div class="mt-2 flex justify-end">
             <ng-container

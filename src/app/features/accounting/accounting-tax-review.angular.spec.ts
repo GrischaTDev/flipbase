@@ -1,3 +1,5 @@
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
 import { TaxPeriodSummaryComponent } from './components/tax-period-summary/tax-period-summary.component';
 import '@angular/compiler';
 import { registerLocaleData } from '@angular/common';
@@ -50,7 +52,7 @@ beforeAll(async () => {
   registerLocaleData(localeDe);
   await ɵresolveComponentResources(readTestComponentResource);
   registerInputs(TaxPeriodSummaryComponent, ['summary', 'salesCount', 'reviewCount']);
-  registerInputs(PageHeaderComponent, ['title', 'subtitle', 'icon']);
+  registerInputs(PageHeaderComponent, ['appearance', 'title', 'subtitle', 'icon']);
   registerInputs(CardComponent, ['padding', 'rounded', 'variant']);
   registerInputs(DataTableComponent, [
     'ariaLabel',
@@ -71,6 +73,8 @@ beforeAll(async () => {
     'emptyText',
   ]);
   registerInputs(ButtonComponent, [
+    'link',
+    'queryParams',
     'variant',
     'tone',
     'size',
@@ -146,17 +150,22 @@ const complete: TaxCalculationResult = {
 };
 
 describe('Steuerjournal – ungeklärte Kosten', () => {
+  const params = new BehaviorSubject(convertToParamMap({}));
+  const navigate = (bereich: string) => params.next(convertToParamMap({ bereich }));
   const results = signal<TaxCalculationResult[]>([]);
   const transactions = signal<BankTransaction[]>([]);
   const role = signal<string | null>('owner');
   beforeEach(() => {
     TestBed.resetTestingModule();
+    params.next(convertToParamMap({}));
     results.set([]);
     transactions.set([]);
     role.set('owner');
     TestBed.configureTestingModule({
       imports: [AccountingComponent],
       providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { queryParamMap: params } },
         {
           provide: TaxEngineService,
           useValue: {
@@ -187,7 +196,15 @@ describe('Steuerjournal – ungeklärte Kosten', () => {
           useValue: { currentWorkspace: signal({ id: 'w', name: 'Test' }), currentRole: role },
         },
         { provide: PurchaseService, useValue: { purchases: signal([]) } },
-        { provide: SalesService, useValue: { sales: signal([]) } },
+        {
+          provide: SalesService,
+          useValue: {
+            sales: signal([]),
+            loadedWorkspaceId: signal('w'),
+            isLoading: signal(false),
+            loadError: signal(null),
+          },
+        },
         {
           provide: BankReconciliationService,
           useValue: {
@@ -218,6 +235,41 @@ describe('Steuerjournal – ungeklärte Kosten', () => {
     });
   });
 
+  it('öffnet bei Kleinunternehmern das Jahr und lässt die Fachansicht erreichbar', () => {
+    const currentWorkspace = signal({ id: 'k', tax_mode: 'kleinunternehmer_19' });
+    TestBed.overrideProvider(WorkspaceService, {
+      useValue: { currentWorkspace, currentRole: role },
+    });
+    const page = TestBed.createComponent(AccountingComponent).componentInstance;
+    expect(page.annual()).toBe(true);
+    const today = new Date();
+    expect(page.selectedYear()).toBe(today.getFullYear() - (today.getMonth() === 0 ? 1 : 0));
+    expect(page.selectedPeriod()).toBe('all');
+    expect(page.activeTab()).toBe('jahr');
+    for (const section of ['journal', 'datev', 'bank']) {
+      navigate(section);
+      expect(page.activeTab()).toBe(section);
+      expect(page.annual()).toBe(false);
+    }
+    navigate('jahr');
+    expect(page.annual()).toBe(true);
+    currentWorkspace.set({ id: 'r', tax_mode: 'regular_19' });
+    expect(page.annual()).toBe(false);
+    currentWorkspace.set({ id: 'd', tax_mode: 'diff_25a' });
+    expect(page.annual()).toBe(false);
+  });
+
+  it('öffnet ohne Bankzugriff keine leere Bankseite und fängt unbekannte Bereiche ab', () => {
+    role.set('accountant');
+    const page = TestBed.createComponent(AccountingComponent).componentInstance;
+    for (const section of ['bank', 'unbekannt', 'jahr']) {
+      navigate(section);
+      expect(page.activeTab()).toBe('journal');
+    }
+    navigate('datev');
+    expect(page.activeTab()).toBe('datev');
+  });
+
   it('zeigt Prüfen statt unbekannter Nullbeträge und sperrt Export und Druck', () => {
     results.set([
       {
@@ -232,10 +284,12 @@ describe('Steuerjournal – ungeklärte Kosten', () => {
       },
     ]);
     const fixture = TestBed.createComponent(AccountingComponent);
+    fixture.componentInstance.selectedYear.set(2026);
+    fixture.componentInstance.selectedPeriod.set('08');
     fixture.detectChanges();
     const element: HTMLElement = fixture.nativeElement;
     expect(element.querySelector('[role="status"]')?.textContent).toContain('1 Position prüfen');
-    expect(element.textContent).toContain('Vorsteuer wird noch nicht automatisch berücksichtigt.');
+    expect(element.textContent).toContain('Export gesperrt');
     const cells = Array.from(element.querySelectorAll('tbody td')).map((cell) =>
       cell.textContent?.trim(),
     );
@@ -247,9 +301,9 @@ describe('Steuerjournal – ungeklärte Kosten', () => {
       true,
     );
     const actions = Array.from(element.querySelectorAll('button')).filter((button) =>
-      /DATEV EXTF CSV|§ 25a Journal|Berichtspaket vorbereiten/.test(button.textContent ?? ''),
+      /DATEV EXTF CSV|§ 25a Journal|Kanzleidaten/.test(button.textContent ?? ''),
     );
-    expect(actions).toHaveLength(3);
+    expect(actions.map((button) => button.textContent?.trim())).toEqual(['§ 25a Journal']);
     expect(actions.every((button) => button.disabled)).toBe(true);
     expect(element.querySelectorAll('[data-finance-value]')).toHaveLength(4);
     expect(
@@ -277,6 +331,8 @@ describe('Steuerjournal – ungeklärte Kosten', () => {
       },
     ]);
     const fixture = TestBed.createComponent(AccountingComponent);
+    fixture.componentInstance.selectedYear.set(2026);
+    fixture.componentInstance.selectedPeriod.set('08');
     fixture.detectChanges();
     const element: HTMLElement = fixture.nativeElement;
     expect(fixture.componentInstance.salesCount()).toBe(1);
@@ -294,12 +350,12 @@ describe('Steuerjournal – ungeklärte Kosten', () => {
       true,
     );
     expect(rows[1].querySelectorAll('td')[5].classList.contains('text-fb-success')).toBe(false);
-    expect(element.querySelector('[role="status"]')?.textContent).not.toContain(
-      'Positionen prüfen',
+    expect(element.querySelector('[role="status"]')?.textContent).toContain(
+      'Ohne Vorsteuer und nachträgliche Korrekturen',
     );
     expect(
       Array.from(element.querySelectorAll('button')).find((button) =>
-        button.textContent?.includes('DATEV EXTF CSV'),
+        button.textContent?.includes('§ 25a Journal'),
       )?.disabled,
     ).toBe(false);
   });
@@ -317,7 +373,7 @@ describe('Steuerjournal – ungeklärte Kosten', () => {
       })),
     );
     const fixture = TestBed.createComponent(AccountingComponent);
-    fixture.componentInstance.activeTab.set('bank_reconciliation');
+    navigate('bank');
     fixture.detectChanges();
     const element: HTMLElement = fixture.nativeElement;
     const table = [...element.querySelectorAll('table')].find(
@@ -352,7 +408,7 @@ describe('Steuerjournal – ungeklärte Kosten', () => {
       );
 
     const owner = TestBed.createComponent(AccountingComponent);
-    owner.componentInstance.activeTab.set('bank_reconciliation');
+    navigate('bank');
     owner.detectChanges();
     expect(labels(owner)).toEqual(
       expect.arrayContaining(['Datei auswählen', 'Transaktion zuweisen', 'Transaktion ignorieren']),
@@ -361,9 +417,7 @@ describe('Steuerjournal – ungeklärte Kosten', () => {
     role.set('accountant');
     const accountant = TestBed.createComponent(AccountingComponent);
     accountant.detectChanges();
-    expect(labels(accountant).join('|')).not.toContain('Berichtspaket vorbereiten');
-    accountant.componentInstance.activeTab.set('bank_reconciliation');
-    accountant.detectChanges();
+    expect(accountant.componentInstance.canEdit()).toBe(false);
     const shown = labels(accountant).join('|');
     expect(accountant.nativeElement.textContent).toContain('Testbuchung');
     for (const hidden of [
@@ -380,6 +434,8 @@ describe('Steuerjournal – ungeklärte Kosten', () => {
     Reflect.deleteProperty(legacyResult, 'calculation_status');
     results.set([legacyResult]);
     const fixture = TestBed.createComponent(AccountingComponent);
+    fixture.componentInstance.selectedYear.set(2026);
+    fixture.componentInstance.selectedPeriod.set('08');
     fixture.detectChanges();
     const element: HTMLElement = fixture.nativeElement;
     expect(fixture.componentInstance.reviewCount()).toBe(1);
@@ -389,7 +445,7 @@ describe('Steuerjournal – ungeklärte Kosten', () => {
     expect(cells.slice(6, 8)).toEqual(['Prüfen', 'Prüfen']);
     expect(
       Array.from(element.querySelectorAll('button')).find((button) =>
-        button.textContent?.includes('DATEV EXTF CSV'),
+        button.textContent?.includes('§ 25a Journal'),
       )?.disabled,
     ).toBe(true);
   });
@@ -399,6 +455,8 @@ describe('Steuerjournal – ungeklärte Kosten', () => {
       { ...complete, item_title: 'Artikel B', calculation_status: 'needs_review' },
     ]);
     const fixture = TestBed.createComponent(AccountingComponent);
+    fixture.componentInstance.selectedYear.set(2026);
+    fixture.componentInstance.selectedPeriod.set('08');
     fixture.detectChanges();
     const element: HTMLElement = fixture.nativeElement;
     expect(element.querySelector('[role="status"]')?.textContent).toContain('2 Positionen prüfen');

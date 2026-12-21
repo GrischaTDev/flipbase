@@ -1,4 +1,4 @@
-import { CurrencyPipe, DatePipe } from '@angular/common';
+import { CurrencyPipe, DatePipe, NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -8,7 +8,8 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { LucidePencil, LucideTrash2 } from '@lucide/angular';
+import { LucideChevronDown, LucideDynamicIcon, LucidePencil, LucideTrash2 } from '@lucide/angular';
+import { PageLayoutService } from '../../../../core/services/page-layout.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
@@ -25,6 +26,8 @@ import { MarketplacePlatformIdentityComponent } from '../../../../shared/compone
 @Component({
   selector: 'app-sale-draft-list',
   imports: [
+    NgTemplateOutlet,
+    LucideDynamicIcon,
     CurrencyPipe,
     DatePipe,
     CardComponent,
@@ -44,6 +47,13 @@ export class SaleDraftListComponent {
   private readonly dialog = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   readonly deletingId = signal<string | null>(null);
+  readonly newDesign = inject(PageLayoutService).newDesign;
+  readonly chevron = LucideChevronDown;
+  readonly pending = computed(
+    () =>
+      this.ebay.loading() ||
+      this.drafts.loadedWorkspaceId() !== this.workspace.currentWorkspace()?.id,
+  );
   readonly editIcon = LucidePencil;
   readonly deleteIcon = LucideTrash2;
 

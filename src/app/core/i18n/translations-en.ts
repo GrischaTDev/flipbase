@@ -50,6 +50,7 @@ export const TRANSLATIONS_EN = {
     GROUP_TOOLS: 'Tools',
     REFERENCE_LIBRARY: TRANSLATIONS_DE.NAV.REFERENCE_LIBRARY,
     GROUP_SELLING: 'Selling',
+    ALL_LISTINGS: 'Listings',
     GROUP_MARKETPLACES: 'Marketplaces',
     GROUP_FINANCES: 'Finances',
     IDEAS: 'Ideas',

@@ -227,12 +227,27 @@ beforeEach(() => {
 });
 
 describe('SalesComponent – verlinkter Verkauf', () => {
+  it('zeigt Entwürfe im neuen Design auch ohne offene Verkäufe', () => {
+    TestBed.overrideProvider(PageLayoutService, {
+      useValue: { widescreen: signal(false), newDesign: signal(true) },
+    });
+    TestBed.inject(SaleDraftService).loadedWorkspaceId.set(workspace.id);
+    const fixture = TestBed.createComponent(SalesComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const summary = host.querySelector('app-sale-draft-list summary');
+    expect(summary?.textContent?.trim()).toMatch(/^Entwürfe\s*0$/);
+    expect(host.querySelector('app-sale-draft-list details[open]')).toBeNull();
+  });
+
   it('wechselt Kennzahlen und Positionen mit der ausgewählten Tabellenzeile', () => {
     const list = vi
       .fn<RecordTimelineService['list']>()
       .mockResolvedValue({ entries: [], nextCursor: null });
     TestBed.overrideProvider(RecordTimelineService, { useValue: { list } });
-    TestBed.overrideProvider(PageLayoutService, { useValue: { widescreen: signal(true) } });
+    TestBed.overrideProvider(PageLayoutService, {
+      useValue: { widescreen: signal(true), newDesign: signal(true) },
+    });
     sales.set([
       linkedSale,
       {
@@ -266,6 +281,15 @@ describe('SalesComponent – verlinkter Verkauf', () => {
     expect(second).toContain('Teller');
     expect(second).toContain('66,00');
     expect(second).toContain('2 Stk. · 7 Tage');
+    const count = () =>
+      host.querySelector('app-merchandise-summary .metric-value')?.textContent?.trim();
+    expect(count()).toBe('–');
+    loadedWorkspaceId.set(workspace.id);
+    fixture.detectChanges();
+    expect(count()).toBe('2');
+    fixture.componentInstance.searchQuery.set('Teller');
+    fixture.detectChanges();
+    expect(count()).toBe('1');
     expect(list.mock.calls.map(([, kind, id]) => [kind, id])).toEqual([
       ['sale', 'sale-1'],
       ['sale', 'sale-2'],

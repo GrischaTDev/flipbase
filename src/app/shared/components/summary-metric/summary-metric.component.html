@@ -1,4 +1,23 @@
-@if (compact()) {
+@if (accent() !== null) {
+  <div class="flex items-center gap-2.5 @2xl:gap-3">
+    <span
+      class="hidden size-9 shrink-0 items-center justify-center rounded-xl @sm:flex"
+      [style.color]="'var(--fb-nav-' + accent() + ')'"
+      style="background: color-mix(in srgb, currentColor 11%, transparent)"
+    >
+      <svg [lucideIcon]="icon()" class="size-5" aria-hidden="true"></svg>
+    </span>
+    <div class="min-w-0">
+      <h2 class="text-xs font-medium text-fb-text-secondary">{{ label() }}</h2>
+      <p
+        class="metric-value mt-1 break-words text-lg font-semibold leading-tight tracking-tight tabular-nums text-fb-text-primary @4xl:text-xl"
+        [class.text-fb-critical]="negative()"
+      >
+        {{ value() }}
+      </p>
+    </div>
+  </div>
+} @else if (compact()) {
   <div class="flex items-center justify-between gap-1">
     <div class="min-w-0">
       <h2 class="break-words text-xs font-medium text-fb-text-secondary @lg:text-body">

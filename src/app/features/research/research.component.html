@@ -22,6 +22,7 @@
 
     <!-- Main Tabs -->
     <app-segmented-choice
+      appearance="navigation"
       class="self-start md:self-auto"
       label="Bereich"
       [options]="[
@@ -250,6 +251,7 @@
           </div>
 
           <app-segmented-choice
+            appearance="filter"
             label="Plattform filtern"
             [options]="[
               { value: 'all', label: 'Alle' },

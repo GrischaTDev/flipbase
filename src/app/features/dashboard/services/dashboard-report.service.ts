@@ -1,3 +1,11 @@
+import {
+  type DateWindow,
+  saleInWindow,
+  windowFor,
+  isInWindow,
+  calendarDate,
+  dateKey,
+} from '../../../core/models/sale-period';
 import { Injectable, inject } from '@angular/core';
 import { Expense } from '../../../core/models/expense.models';
 import {
@@ -30,6 +38,7 @@ import { lotCostResult } from '../../../core/utils/lot-cost';
 export type DashboardPlatform = 'all' | string;
 
 export interface DashboardTrendPoint {
+  weekday: string;
   label: string;
   revenue: number;
   'gross-profit': number | null;
@@ -45,12 +54,6 @@ interface ReportRecords {
   readonly inventoryItems: readonly InventoryItem[];
   readonly stockLots: readonly StockLot[];
   readonly expenses?: readonly Expense[];
-}
-
-interface DateWindow {
-  readonly start: Date;
-  readonly end: Date;
-  readonly bucket: 'day' | 'month';
 }
 
 interface DatedPurchase {
@@ -142,7 +145,7 @@ export class DashboardReportService {
     now = new Date(),
     withTrend = false,
   ): OverviewReport {
-    const window = this.windowFor(range, now);
+    const window = windowFor(range, now);
     const previousWindow = this.previousWindowFor(range, window);
     const current = this.periodFigures(window, platform, records);
     const previous = this.periodFigures(previousWindow, platform, records);
@@ -211,10 +214,15 @@ export class DashboardReportService {
       const key = this.bucketKey(date, window);
       sales.set(key, (sales.get(key) ?? 0) + 1);
     }
+    const weekday = new Intl.DateTimeFormat('de-DE', { weekday: 'short' });
     const end = this.bucketKey(window.end, window);
     return points
       .filter((point) => point.date <= end)
       .map(({ date, label, revenue, resultAfterDirectCosts: profit }) => ({
+        weekday:
+          window.bucket === 'month'
+            ? ''
+            : weekday.format(new Date(date + 'T12:00:00')).replace('.', ''),
         label,
         revenue,
         'gross-profit': profit,
@@ -222,6 +230,7 @@ export class DashboardReportService {
         sales: sales.get(date) ?? 0,
       }));
   }
+
   private periodFigures(
     window: DateWindow,
     platform: DashboardPlatform,
@@ -232,8 +241,8 @@ export class DashboardReportService {
     let purchaseCount = 0;
     if (platform === 'all') {
       for (const purchase of records.purchases) {
-        const date = this.calendarDate(purchase.purchase_date);
-        if (!date || !this.isInWindow(date, window)) continue;
+        const date = calendarDate(purchase.purchase_date);
+        if (!date || !isInWindow(date, window)) continue;
         const amount = purchaseIsFinalized(purchase) ? this.purchaseAmount(purchase) : null;
         purchases.push({ purchase, date, amount });
         purchaseSpend += amount ?? 0;
@@ -254,17 +263,10 @@ export class DashboardReportService {
     let sellingCosts = 0;
     let soldItems = 0;
     for (const stored of records.sales) {
-      const date = this.calendarDate(stored.sale_date);
-      if (
-        !date ||
-        !this.isInWindow(date, window) ||
-        (platform !== 'all' && stored.platform !== platform)
-      ) {
-        continue;
-      }
-
-      const sale = this.saleAtPeriodEnd(stored, window.end);
-      if (!sale) continue;
+      if (platform !== 'all' && stored.platform !== platform) continue;
+      const match = saleInWindow(stored, window);
+      if (!match) continue;
+      const { sale, date } = match;
       const row = this.saleRow(sale, records);
       sales.push({ sale, date, row });
       revenue += row.revenue;
@@ -524,22 +526,14 @@ export class DashboardReportService {
       );
   }
 
-  private saleRevenue(sale: Sale, lines: readonly SaleLine[]): number {
-    const persistedRevenue = lines.reduce((sum, line) => sum + this.number(line.line_total), 0);
-    if (persistedRevenue > 0) {
-      return persistedRevenue + this.number(sale.shipping_revenue);
-    }
-    return this.number(sale.sale_price_total ?? sale.sale_price);
-  }
-
   private paidOperatingExpenses(
     window: DateWindow,
     expenses: readonly Expense[],
   ): DatedOperatingExpense[] {
     return expenses.flatMap((expense) => {
       if (expense.deleted_at !== null || expense.status !== 'paid') return [];
-      const date = this.calendarDate(expense.payment_date);
-      return date && this.isInWindow(date, window)
+      const date = calendarDate(expense.payment_date);
+      return date && isInWindow(date, window)
         ? [{ date, amount: this.number(expense.gross_amount) }]
         : [];
     });
@@ -556,20 +550,6 @@ export class DashboardReportService {
       this.number(purchase.other_costs) +
       (purchase.costs ?? []).reduce((sum, cost) => sum + this.number(cost.amount), 0)
     );
-  }
-
-  private windowFor(range: DashboardRange, now: Date): DateWindow {
-    const end = this.startOfDay(now);
-    if (range === 'today') return { start: end, end, bucket: 'day' };
-    if (range === 'last_7_days') {
-      const start = new Date(end);
-      start.setDate(start.getDate() - 6);
-      return { start, end, bucket: 'day' };
-    }
-    if (range === 'month') {
-      return { start: new Date(end.getFullYear(), end.getMonth(), 1), end, bucket: 'day' };
-    }
-    return { start: new Date(end.getFullYear(), 0, 1), end, bucket: 'month' };
   }
 
   /** Vollständige Kalenderachse; die Kennzahlen bleiben auf den bisherigen Buchungszeitraum begrenzt. */
@@ -625,7 +605,7 @@ export class DashboardReportService {
     const cursor = new Date(window.start);
     while (cursor <= window.end) {
       points.push({
-        date: this.dateKey(cursor),
+        date: dateKey(cursor),
         label:
           window.bucket === 'month'
             ? new Intl.DateTimeFormat('de-DE', { month: 'short' }).format(cursor)
@@ -677,65 +657,15 @@ export class DashboardReportService {
     point.realizedProfit = point.resultAfterDirectCosts;
   }
 
-  private saleAtPeriodEnd(sale: Sale, end: Date): Sale | null {
-    if (sale.voided_at) return null;
-    if (sale.refunds?.length) {
-      const cutoff = this.dateKey(end);
-      let refunded = 0;
-      let laterRefunds = 0;
-      for (const refund of sale.refunds) {
-        if (refund.return_date > cutoff) {
-          laterRefunds += refund.refund_amount;
-        } else {
-          if (refund.is_full_refund) return null;
-          refunded += refund.refund_amount;
-        }
-      }
-      // Ältere Teilgutschriften können nur im gespeicherten Gesamtbetrag enthalten sein.
-      const balance = Math.max(refunded, this.number(sale.refund_amount) - laterRefunds);
-      return { ...sale, refund_amount: this.money(balance) };
-    }
-
-    // Bei Altverkäufen ohne Einzelgutschriften ist nur der Retourenzeitpunkt bekannt.
-    const returnedAt = sale.returned_at ? this.calendarDate(sale.returned_at) : null;
-    if (!returnedAt) return sale;
-    if (returnedAt > end) return { ...sale, refund_amount: 0 };
-    const refund = this.number(sale.refund_amount);
-    return refund > 0 && refund < this.saleRevenue(sale, sale.lines ?? []) ? sale : null;
-  }
-
-  private isInWindow(date: Date, window: DateWindow): boolean {
-    return date >= window.start && date <= window.end;
-  }
-
-  private calendarDate(value: string | null | undefined): Date | null {
-    if (!value) return null;
-    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-    if (!match) return null;
-    const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-    return Number.isNaN(date.getTime()) ? null : date;
-  }
-
-  private startOfDay(value: Date): Date {
-    return new Date(value.getFullYear(), value.getMonth(), value.getDate());
-  }
-
-  private dateKey(date: Date): string {
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    return `${date.getFullYear()}-${month}-${day}`;
-  }
-
   private bucketKey(date: Date, window: DateWindow): string {
     return window.bucket === 'month'
-      ? this.dateKey(new Date(date.getFullYear(), date.getMonth(), 1))
-      : this.dateKey(date);
+      ? dateKey(new Date(date.getFullYear(), date.getMonth(), 1))
+      : dateKey(date);
   }
 
   private number(value: number | null | undefined): number {
     return Number.isFinite(Number(value)) ? Number(value) : 0;
   }
-
   private money(value: number): number {
     return Number(value.toFixed(2));
   }

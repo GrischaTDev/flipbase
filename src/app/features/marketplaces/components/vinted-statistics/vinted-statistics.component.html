@@ -6,7 +6,7 @@
   <div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
     @if (statistics.canCombineAccounts()) {
       <div
-        class="inline-flex max-w-full flex-wrap gap-1 rounded-lg border border-fb-line bg-fb-surface p-1"
+        class="fb-filter-tabs fb-tabs-fill inline-flex max-w-full flex-wrap gap-1 rounded-lg border border-fb-line bg-fb-surface p-1"
         role="group"
         aria-label="Konten für die Statistik"
       >
@@ -22,7 +22,7 @@
       </div>
     }
     <div
-      class="ml-auto inline-flex max-w-full flex-wrap gap-1 rounded-lg border border-fb-line bg-fb-surface p-1"
+      class="fb-filter-tabs fb-tabs-fill ml-auto inline-flex max-w-full flex-wrap gap-1 rounded-lg border border-fb-line bg-fb-surface p-1"
       role="group"
       aria-label="Zeitraum der Statistik"
     >
@@ -64,7 +64,11 @@
     <app-card class="min-w-0">
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-sm font-semibold text-fb-text-primary">Verlauf</h2>
-        <div class="inline-flex gap-1" role="group" aria-label="Kennzahl im Diagramm">
+        <div
+          class="fb-filter-tabs inline-flex gap-1"
+          role="group"
+          aria-label="Kennzahl im Diagramm"
+        >
           @for (metric of metrics; track metric.value) {
             <app-button
               [attr.data-chart-metric]="metric.value"

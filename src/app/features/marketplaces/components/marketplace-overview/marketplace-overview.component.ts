@@ -1,3 +1,5 @@
+import { PageLayoutService } from '../../../../core/services/page-layout.service';
+import { MarketplaceListingsComponent } from '../marketplace-listings/marketplace-listings.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -44,6 +46,7 @@ import { ListingTransferDialogComponent } from '../listing-transfer-dialog/listi
   selector: 'app-marketplace-overview',
   imports: [
     NgTemplateOutlet,
+    MarketplaceListingsComponent,
     SegmentedTabsComponent,
     MarketplacePlatformPickerComponent,
     VintedAccountManagementComponent,
@@ -65,6 +68,7 @@ import { ListingTransferDialogComponent } from '../listing-transfer-dialog/listi
 export class MarketplaceOverviewComponent {
   readonly kleinanzeigenAccount = viewChild(KleinanzeigenAccountsComponent);
   readonly ebayAccount = viewChild(EbayAccountComponent);
+  readonly unified = inject(PageLayoutService).newDesign;
   readonly store = inject(MarketplaceOverviewStore);
   readonly settings = inject(MarketplaceSettingsService);
   readonly viewMode = signal<'list' | 'grid'>('list');
@@ -164,6 +168,7 @@ export class MarketplaceOverviewComponent {
   });
   constructor() {
     effect(() => {
+      if (this.unified()) return;
       const group = this.activeGroup();
       if (group?.accounts.length && this.settings.ready())
         untracked(() => this.store.openFirstAccount(group.platform));
@@ -209,6 +214,7 @@ export class MarketplaceOverviewComponent {
     effect(() => {
       const userId = this.auth.currentUser()?.id,
         workspace = this.workspace.currentWorkspace();
+      this.unified();
       const ready = this.settings.ready(),
         enabled = this.enabledPlatforms();
       if (userId && workspace && !workspace.archived_at && ready)
@@ -256,7 +262,7 @@ export class MarketplaceOverviewComponent {
       this.workspace.currentWorkspace()?.archived_at
     )
       return;
-    this.createPlatform.set(this.activeGroup()?.platform ?? null);
+    this.createPlatform.set(this.unified() ? null : (this.activeGroup()?.platform ?? null));
     this.createOpen.set(true);
   }
   openAdd(platform: MarketplaceId | null = null): void {
@@ -287,7 +293,11 @@ export class MarketplaceOverviewComponent {
       !this.createTargets().some((row) => overviewAccountKey(row) === overviewAccountKey(account))
     )
       return;
-    if (account.platform === 'ebay') return;
+    if (account.platform === 'ebay') {
+      if (this.unified() && account.canCreate)
+        await this.router.navigate(['/marketplaces/ebay/listings/new']);
+      return;
+    }
     await this.router.navigate(
       [account.platform === 'vinted' ? '/marketplaces/vinted/listings/new' : '/listings/new'],
       {

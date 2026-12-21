@@ -391,6 +391,69 @@ export class TaxEngineService {
     'Belegfeld 2',
     'Skonto',
     'Buchungstext',
+    'Postensperre',
+    'Diverse Adressnummer',
+    'Geschäftspartnerbank',
+    'Sachverhalt',
+    'Zinssperre',
+    'Beleglink',
+    ...Array.from({ length: 8 }, (_, i) => [
+      'Beleginfo - Art ' + (i + 1),
+      'Beleginfo - Inhalt ' + (i + 1),
+    ]).flat(),
+    'KOST1 - Kostenstelle',
+    'KOST2 - Kostenstelle',
+    'Kost-Menge',
+    'EU-Land u. UStID (Bestimmung)',
+    'EU-Steuersatz (Bestimmung)',
+    'Abw. Versteuerungsart',
+    'Sachverhalt L+L',
+    'Funktionsergänzung L+L',
+    'BU 49 Hauptfunktionstyp',
+    'BU 49 Hauptfunktionsnummer',
+    'BU 49 Funktionsergänzung',
+    ...Array.from({ length: 20 }, (_, i) => [
+      'Zusatzinformation - Art ' + (i + 1),
+      'Zusatzinformation- Inhalt ' + (i + 1),
+    ]).flat(),
+    'Stück',
+    'Gewicht',
+    'Zahlweise',
+    'Forderungsart',
+    'Veranlagungsjahr',
+    'Zugeordnete Fälligkeit',
+    'Skontotyp',
+    'Auftragsnummer',
+    'Buchungstyp',
+    'USt-Schlüssel (Anzahlungen)',
+    'EU-Land (Anzahlungen)',
+    'Sachverhalt L+L (Anzahlungen)',
+    'EU-Steuersatz (Anzahlungen)',
+    'Erlöskonto (Anzahlungen)',
+    'Herkunft-Kz',
+    'Buchungs GUID',
+    'KOST-Datum',
+    'SEPA-Mandatsreferenz',
+    'Skontosperre',
+    'Gesellschaftername',
+    'Beteiligtennummer',
+    'Identifikationsnummer',
+    'Zeichnernummer',
+    'Postensperre bis',
+    'Bezeichnung SoBil-Sachverhalt',
+    'Kennzeichen SoBil-Buchung',
+    'Festschreibung',
+    'Leistungsdatum',
+    'Datum Zuord. Steuerperiode',
+    'Fälligkeit',
+    'Generalumkehr (GU)',
+    'Steuersatz',
+    'Land',
+    'Abrechnungsreferenz',
+    'BVV-Position',
+    'EU-Land u. UStID (Ursprung)',
+    'EU-Steuersatz (Ursprung)',
+    'Abw. Skontokonto',
   ];
 
   /**
@@ -405,7 +468,13 @@ export class TaxEngineService {
   /** Formatiert ein ISO-Datum als TTMM – so erwartet DATEV das Belegdatum. */
   private alsBelegdatum(isoDatum: string): string {
     const treffer = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDatum ?? '');
-    if (!treffer) return '0101';
+    if (
+      !treffer ||
+      !Number.isFinite(Date.parse(treffer[0])) ||
+      new Date(treffer[0]).toISOString().slice(0, 10) !== treffer[0]
+    ) {
+      throw new Error('Das Verkaufsdatum für DATEV ist ungültig.');
+    }
     return `${treffer[3]}${treffer[2]}`;
   }
 
@@ -421,7 +490,10 @@ export class TaxEngineService {
    * Zuvor standen dort nur 10 Felder – DATEV konnte die Datei damit nicht
    * einlesen. Feldzahl und Reihenfolge gibt das Format vor.
    */
-  private baueExtfKopf(taxResults: TaxCalculationResult[], optionen: DatevOptionen = {}): string {
+  private baueExtfKopf(
+    taxResults: Pick<TaxCalculationResult, 'sale_date'>[],
+    optionen: DatevOptionen = {},
+  ): string {
     const daten = taxResults
       .map((r) => this.alsKopfDatum(r.sale_date))
       .filter((d) => d.length === 8)
@@ -429,7 +501,7 @@ export class TaxEngineService {
     const von = daten[0] ?? this.alsKopfDatum(new Date().toISOString());
     const bis = daten[daten.length - 1] ?? von;
     const wirtschaftsjahr = `${von.substring(0, 4)}0101`;
-    const erzeugt = new Date().toISOString().replace(/[-:T]/g, '').replace(/\..*$/, '');
+    const erzeugt = new Date().toISOString().replace(/\D/g, '');
 
     return [
       '"EXTF"', // 1  Kennzeichen
@@ -441,28 +513,28 @@ export class TaxEngineService {
       '', // 7  importiert (bleibt leer)
       '"RE"', // 8  Herkunft
       '"Flipbase"', // 9  Exportiert von
-      '', // 10 Importiert von
+      '""', // 10 Importiert von
       optionen.beraternummer || '0', // 11 Beraternummer
       optionen.mandantennummer || '0', // 12 Mandantennummer
       wirtschaftsjahr, // 13 Wirtschaftsjahresbeginn
       '4', // 14 Sachkontenlänge
       von, // 15 Datum von
       bis, // 16 Datum bis
-      `"${(optionen.bezeichnung || '').replace(/"/g, '')}"`, // 17 Bezeichnung
+      `"${(optionen.bezeichnung || '').replace(/[^\w./ -]/g, ' ').slice(0, 30)}"`, // 17 Bezeichnung
       '""', // 18 Diktatkürzel
       '1', // 19 Buchungstyp: Finanzbuchführung
-      '"EUR"', // 20 Währungskennzeichen
-      '', // 21 reserviert
-      '', // 22 Derivatskennzeichen
-      '', // 23 reserviert
-      '', // 24 reserviert
-      '', // 25 SKR
-      '', // 26 Branchenlösung-Id
-      '', // 27 reserviert
-      '', // 28 reserviert
-      '""', // 29 Anwendungsinformation
-      '', // 30 reserviert
-      '', // 31 reserviert
+      '0', // 20 Rechnungslegungszweck
+      '1', // 21 DATEV-Standard für Festschreibung
+      '"EUR"', // 22 Währung
+      '',
+      '""',
+      '',
+      '',
+      optionen.skrStandard === 'SKR04' ? '"04"' : '"03"',
+      '',
+      '',
+      '""',
+      '"Flipbase"', // 31 Anwendungsinformation
     ].join(';');
   }
 
@@ -483,12 +555,24 @@ export class TaxEngineService {
     const bankkonto = skr04 ? '1800' : '1200';
 
     const zeilen = taxResults.flatMap((r) => {
+      if (!/^[a-zA-Z0-9][\w-]{0,35}$/.test(r.sale_id)) {
+        throw new Error('Die Verkaufs-ID ist als DATEV-Belegreferenz ungültig.');
+      }
+      if (
+        !Number.isFinite(r.shipping_revenue) ||
+        !Number.isFinite(r.shipping_cost) ||
+        r.shipping_cost < 0 ||
+        r.shipping_revenue < 0 ||
+        r.shipping_revenue > r.gross_revenue
+      ) {
+        throw new Error('Versandbeträge vor dem DATEV-Export prüfen.');
+      }
       // Erlöskonten nach SKR03 bzw. SKR04
       let erloeskonto = skr04 ? '4200' : '8200'; // § 25a Differenzbesteuerung
       if (r.tax_mode === 'kleinunternehmer_19') erloeskonto = skr04 ? '4185' : '8195';
       if (r.tax_mode === 'regular_19') erloeskonto = skr04 ? '4400' : '8400';
 
-      const artikel = r.item_title.replace(/[;"\r\n]/g, ' ');
+      const artikel = r.item_title.replace(/[;"\p{Cc}]/gu, ' ');
       const warenumsatz = Number((r.gross_revenue - r.shipping_revenue).toFixed(2));
       const ausgangsfrachtkonto = skr04 ? '6740' : '4730';
       const buchungen: string[] = [];
@@ -524,20 +608,59 @@ export class TaxEngineService {
       return buchungen;
     });
 
-    return [this.baueExtfKopf(taxResults), this.datevSpalten.join(';'), ...zeilen].join('\r\n');
+    return [this.baueExtfKopf(taxResults, optionen), this.datevSpalten.join(';'), ...zeilen].join(
+      '\r\n',
+    );
+  }
+
+  closeCsv(
+    entries: {
+      date: string;
+      id: string;
+      amount: number;
+      debit: string;
+      credit: string;
+      text: string;
+    }[],
+    options: DatevOptionen,
+  ): string {
+    if (!entries.length) throw new Error('Keine Buchungen im Zeitraum.');
+    const dates = entries.map((e) => ({ sale_date: e.date }));
+    const rows = entries.map((e) => {
+      if (
+        !/^[a-zA-Z0-9][\w-]{0,35}$/.test(e.id) ||
+        !Number.isSafeInteger(e.amount) ||
+        e.amount <= 0 ||
+        e.amount > 999999999999 ||
+        !/^[1-9]\d{3}$/.test(e.debit) ||
+        !/^[1-9]\d{3}$/.test(e.credit) ||
+        e.debit === e.credit
+      )
+        throw new Error('Buchungsbetrag, Beleg oder Konto prüfen.');
+      return this.datevBuchungszeile(
+        e.amount / 100,
+        e.debit,
+        e.credit,
+        { sale_id: e.id, sale_date: e.date },
+        e.text.replace(/[;"\p{Cc}]/gu, ' '),
+      );
+    });
+    return [this.baueExtfKopf(dates, options), this.datevSpalten.join(';'), ...rows, ''].join(
+      '\r\n',
+    );
   }
 
   private datevBuchungszeile(
     amount: number,
     konto: string,
     gegenkonto: string,
-    result: TaxCalculationResult,
+    result: Pick<TaxCalculationResult, 'sale_date' | 'sale_id'>,
     text: string,
   ): string {
-    return [
+    const fields = [
       Math.abs(amount).toFixed(2).replace('.', ','),
-      'S',
-      'EUR',
+      '"S"',
+      '"EUR"',
       '',
       '',
       '',
@@ -545,11 +668,13 @@ export class TaxEngineService {
       gegenkonto,
       '',
       this.alsBelegdatum(result.sale_date),
-      result.sale_id.substring(0, 12),
+      `"${result.sale_id}"`,
       '',
       '',
-      this.schuetzeVorFormel(text.substring(0, 60)),
-    ].join(';');
+      `"${this.schuetzeVorFormel(text.substring(0, 60))}"`,
+    ];
+    // Unbelegte optionale Felder bleiben auch am Zeilenende erhalten.
+    return fields.join(';') + ';'.repeat(this.datevSpalten.length - fields.length);
   }
 
   /**

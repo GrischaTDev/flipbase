@@ -42,7 +42,8 @@
         }
       </div>
       <div
-        class="relative h-48 @lg:h-60 min-w-0 flex-1 cursor-crosshair touch-pan-y rounded focus-visible:outline-2 focus-visible:outline-fb-text-primary"
+        class="relative mr-2 h-48 @lg:h-60 min-w-0 flex-1 cursor-crosshair touch-pan-y rounded focus-visible:outline-2 focus-visible:outline-fb-text-primary"
+        #plotArea
         role="slider"
         tabindex="0"
         [attr.aria-label]="metric().label + ' im Verlauf'"
@@ -109,24 +110,60 @@
             }
           }
         }
-        <div
-          class="mt-1 flex"
-          [class]="plot.labels.length === 1 ? 'justify-center' : 'justify-between'"
-        >
-          @for (label of plot.labels; track $index) {
-            <span>{{ label.text }}</span>
+        @if (inspecting()) {
+          <div
+            aria-hidden="true"
+            class="pointer-events-none absolute inset-y-0 border-l border-dashed border-fb-text-muted"
+            [style.left.%]="position()"
+          ></div>
+          <div
+            role="tooltip"
+            class="pointer-events-none absolute bottom-full mb-1 @lg:bottom-auto @lg:top-2 z-10 w-max max-w-full @lg:max-w-60 rounded-xl border border-fb-line bg-fb-surface px-2 py-2 @lg:px-4 @lg:py-3 text-sm text-fb-text-primary shadow-lg tabular-nums"
+            [style.left]="
+              position() <= 50 ? 'min(' + position() + '%, max(0px, 100% - 16rem))' : null
+            "
+            [style.right]="
+              position() > 50 ? 'min(' + (100 - position()) + '%, max(0px, 100% - 16rem))' : null
+            "
+            [class]="position() <= 50 ? '@lg:translate-x-3' : '@lg:-translate-x-3'"
+          >
+            <div class="mb-1 text-xs font-medium text-fb-text-muted">{{ metric().label }}</div>
+            <strong class="flex items-center gap-2 @lg:text-base"
+              ><i class="w-4 border-t-2 border-(--fb-nav-0)"></i>{{ summary().current }}</strong
+            >
+            <div class="mt-2 text-xs text-fb-text-muted">Vorzeitraum</div>
+            <span class="flex items-center gap-2 font-medium"
+              ><i class="w-4 border-t-2 border-dashed border-fb-text-muted"></i
+              >{{ summary().previous }}</span
+            >
+          </div>
+        }
+        <div aria-hidden="true" class="relative mt-2">
+          @for (label of labels(); track $index) {
+            <span
+              class="absolute flex -translate-x-1/2 flex-col items-center tabular-nums"
+              [style.left.%]="label.x"
+            >
+              @if (label.weekday) {
+                <span class="font-medium text-fb-text-secondary">{{ label.weekday }}</span>
+              }
+              {{ label.label }}</span
+            >
           }
         </div>
       </div>
     </div>
-    @let legend = inspecting() ? summary() : totals();
-    <div class="mt-8 flex flex-wrap justify-center gap-x-5 gap-y-1 tabular-nums">
+    @let legend = totals();
+    <div
+      [class.mt-14]="labels()[0]?.weekday"
+      [class.mt-8]="!labels()[0]?.weekday"
+      class="flex flex-wrap justify-center gap-x-5 gap-y-1 tabular-nums"
+    >
       <span class="flex items-center gap-2"
         ><i class="w-4 border-t-2 border-(--fb-nav-0)"></i>{{ legend.current }}</span
       >
       <span class="flex items-center gap-2"
-        ><i class="w-4 border-t-2 border-dashed"></i
-        >{{ inspecting() ? 'Vergleich' : 'Vorzeitraum' }} {{ legend.previous }}</span
+        ><i class="w-4 border-t-2 border-dashed"></i>Vorzeitraum {{ legend.previous }}</span
       >
     </div>
   </div>
