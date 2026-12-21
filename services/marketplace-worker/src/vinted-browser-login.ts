@@ -28,9 +28,9 @@ const loginPath = '/member/login/email';
 const verificationPath = '/member/login/2fa';
 const refreshPath = '/session-refresh';
 const maxCredentialRetypes = 3;
-const postSubmitChallengeWindowMs = 1_000;
+const postSubmitChallengeWindowMs = 2_000;
 const postSubmitChallengePollMs = 100;
-const postSubmitDeviceCheckWindowMs = 10_000;
+const postSubmitDeviceCheckWindowMs = 15_000;
 const postSubmitDeviceCheckPollMs = 250;
 
 function isVintedPage(page: Page, pathname: string): boolean {
