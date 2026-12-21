@@ -220,6 +220,18 @@ export class MarketplaceBrowserTestStore {
         return;
       }
       this.loginDeadline = Date.now() + 60_000;
+      if (result === 'submission_unconfirmed') {
+        await this.browser
+          .loadFrame(key, revision, active.scope, active.id, this.browser.currentToken())
+          .catch(() => undefined);
+        if (!this.browser.isCurrent(key, revision)) return;
+        this.browser.progressState.set({
+          key,
+          message:
+            'Das Absenden bei Vinted wurde nicht eindeutig bestätigt. Prüfe das Browserbild unten oder schließe die Anmeldung dort ab.',
+        });
+        return;
+      }
       this.browser.progressState.set({
         key,
         message: active.frameUrl

@@ -1596,9 +1596,12 @@ describe('Vinted-Bereich in Flipbase', () => {
     harness.detectChanges();
     expect(api.createConnection).not.toHaveBeenCalled();
     expect(harness.routeNativeElement?.textContent).toContain('Mein Konto');
-    expect(
-      harness.routeNativeElement?.querySelector('app-marketplace-browser-test'),
-    ).not.toBeNull();
+    await vi.waitFor(() => {
+      harness.detectChanges();
+      expect(
+        harness.routeNativeElement?.querySelector('app-marketplace-browser-test'),
+      ).not.toBeNull();
+    });
     expect(harness.routeNativeElement?.querySelector('[role="dialog"]')).not.toBeNull();
   });
   it('behält den Namen bei, wenn das lokale Anlegen vom Server abgelehnt wird', async () => {

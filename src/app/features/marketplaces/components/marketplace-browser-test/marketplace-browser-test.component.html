@@ -606,6 +606,13 @@
                 }}
               </p>
             </div>
+            @if (store.session() && !store.accountPage()) {
+              <div class="pt-1">
+                <app-button variant="ghost" size="slim" (clicked)="store.close()">
+                  Anmeldung beenden
+                </app-button>
+              </div>
+            }
           </div>
         }
         @if (store.awaitingVerification()) {
@@ -860,7 +867,7 @@
           </div>
         </div>
       </div>
-    } @else {
+    } @else if (!showProgress()) {
       <div class="mt-4 flex flex-wrap gap-2">
         <app-button [disabled]="!store.canAct()" (clicked)="store.refresh()">
           Bild laden

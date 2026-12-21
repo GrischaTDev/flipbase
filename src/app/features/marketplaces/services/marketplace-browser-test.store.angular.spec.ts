@@ -1398,6 +1398,7 @@ it('meldet im Hintergrund an, auch wenn keine Browserbilder verfügbar sind', as
 it('prüft nach unklarem Absenden nur das Ergebnis und sendet keine Zugangsdaten erneut', async () => {
   api.login.mockResolvedValue('submission_unconfirmed');
   await store.login({ username: 'synthetic', password: 'synthetic' });
+  expect(api.frame).toHaveBeenCalledOnce();
   await store.login({ username: 'duplicate', password: 'duplicate' });
   await store.checkLogin();
   expect(api.login).toHaveBeenCalledOnce();

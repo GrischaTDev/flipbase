@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-21 - Juna - Vinted-Vorbereitung animieren, Button-Flackern und unbestätigten Submit-Klick beheben
+
+- In `vinted-desktop-input.ts` fährt `click()` den Zielbutton nach einem kleinen Layout-Versatz einmalig neu an, bevor abgebrochen wird. Bei einem trotzdem unbestätigten Absenden (`submission_unconfirmed`) lädt das Frontend jetzt sofort das Browserbild, statt 60 Sekunden blind vor dem Lade-Spinner zu warten.
+- Während `showProgress()` aktiv ist, wird die alte „Bild laden / Anmeldung beenden“-Leiste unter dem Spinner ausgeblendet, sodass nichts mehr im 3-Sekunden-Takt flackert; unter dem Spinner steht stattdessen ein ruhiger „Anmeldung beenden“-Button.
+- Die drei Schritte der Cloud-Vorbereitung („Cloud-Platz prüfen“, „Geschütztes Browserprofil starten“, „Vinted-Anmeldung öffnen“) laufen jetzt sichtbar nacheinander mit grünem Haken durch (bei `prefers-reduced-motion` ohne Verzögerung), bevor das Anmeldefenster erscheint.
+
 ## 2026-12-21 - Juna - Fehlende Vinted-Versandscheine nachholen
 
 - Ein bestätigter Verkauf konnte ohne Versandschein bleiben, wenn der Kontoabgleich einen unveränderten Chat übersprang. Bei einem neuen erfolgreichen Abgleich prüft Flipbase auch bestehende offene Verkäufe des verbundenen Cloud-Kontos auf verfügbare Scheine. Die bestehende Warteschlange berücksichtigt die Abrufeinstellung und verhindert doppelte Aufträge. Die Nachprüfung bestellt keine neuen Scheine.
