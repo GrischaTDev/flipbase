@@ -3,6 +3,7 @@ export interface VintedDirectResponse {
   /** 0, wenn keine Antwort ankam. */
   readonly status: number;
   readonly isJson: boolean;
+  readonly isHtml?: boolean;
   /** Vinteds Schutz verlangt eine Browserprüfung; nur Chrome darf dann weitermachen. */
   readonly isChallenge: boolean;
   readonly retryAfter: string | null;
@@ -11,6 +12,7 @@ export interface VintedDirectResponse {
 }
 
 const id = '[1-9][0-9]{0,31}';
+const itemSlug = '(?:-[A-Za-z0-9._~%-]{1,200})?';
 const messagingId = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const query = '(?:\\?[A-Za-z0-9_=&.%-]{1,300})?';
 
@@ -20,6 +22,7 @@ const allowedPaths = [
   `/api/v2/users/${id}`,
   `/api/v2/wardrobe/${id}/items${query}`,
   `/api/v2/item_upload/items/${id}`,
+  `/items/${id}${itemSlug}`,
   `/api/v2/conversations/${id}`,
   `/api/v2/transactions/${id}`,
   `/api/v2/shipments/${id}/label_options`,
@@ -39,18 +42,27 @@ export function parseVintedDirectResponse(value: unknown): VintedDirectResponse 
     value && typeof value === 'object' && !Array.isArray(value)
       ? (value as Record<string, unknown>)
       : {};
-  const { status, isJson, isChallenge, retryAfter, failure, body } = response;
+  const { status, isJson, isHtml, isChallenge, retryAfter, failure, body } = response;
   if (
     typeof status !== 'number' ||
     !Number.isInteger(status) ||
     status < 0 ||
     status > 599 ||
     typeof isJson !== 'boolean' ||
+    (isHtml !== undefined && typeof isHtml !== 'boolean') ||
     typeof isChallenge !== 'boolean' ||
     (retryAfter !== null && typeof retryAfter !== 'string') ||
     (failure !== null && failure !== 'timeout' && failure !== 'network') ||
     typeof body !== 'string'
   )
     throw new Error('Ungültige Antwort des direkten Abrufs');
-  return { status, isJson, isChallenge, retryAfter, failure, body };
+  return {
+    status,
+    isJson,
+    ...(isHtml === true ? { isHtml: true } : {}),
+    isChallenge,
+    retryAfter,
+    failure,
+    body,
+  };
 }

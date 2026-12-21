@@ -10,6 +10,7 @@ import {
 import type { Page } from 'playwright';
 import { VintedDirectReadRejectedError, VintedDirectReader } from './vinted-direct-reader.ts';
 import {
+  parseVintedItemPagePublicationAgeLabel,
   parseVintedPublicationAge,
   vintedPublicationAgeLabel,
   type VintedPublicationAge,
@@ -1152,6 +1153,41 @@ interface SourceReadContext {
 /** Angemeldete Vinted-Seite im Browser oder direkter Abruf ohne Browser. */
 export type VintedReadSource = Page | VintedDirectReader;
 
+function directItemPagePath(item: Record<string, unknown>, id: string): string {
+  const validPath = new RegExp(`^/items/${id}(?:-[A-Za-z0-9._~%-]{1,200})?$`, 'i');
+  const rawPath = item['path'];
+  if (typeof rawPath === 'string' && validPath.test(rawPath)) return rawPath;
+  const rawUrl = item['url'];
+  if (typeof rawUrl === 'string') {
+    try {
+      const address = new URL(rawUrl);
+      if (address.origin === 'https://www.vinted.de' && validPath.test(address.pathname))
+        return address.pathname;
+    } catch {
+      // Ungültige Adressen fallen auf die numerische Artikelkennung zurück.
+    }
+  }
+  return `/items/${id}`;
+}
+
+async function readDirectPublicationAge(
+  source: VintedDirectReader,
+  path: string,
+  expectedId: string,
+  context?: SourceReadContext,
+): Promise<{ publicationAgeLabel: string | null; stop: boolean }> {
+  if (context) context.count++;
+  const response = await source.read(path, { optional: true });
+  if (response.status === 429 || response.status === 403 || response.failure)
+    return { publicationAgeLabel: null, stop: response.status === 429 || response.status === 403 };
+  if (response.status !== 200 || response.isHtml !== true)
+    return { publicationAgeLabel: null, stop: false };
+  return {
+    publicationAgeLabel: parseVintedItemPagePublicationAgeLabel(response.body, expectedId),
+    stop: false,
+  };
+}
+
 /** Übersetzt eine direkte Antwort in dieselbe Fehlerform wie der Abruf in der Vinted-Seite. */
 async function readDirectJson(source: VintedDirectReader, path: string): Promise<unknown> {
   const response = await source.read(path);
@@ -1734,7 +1770,13 @@ export async function readVintedAccountImport(
       // Die Erstellung eines Entwurfs belegt keine Veröffentlichung; das Anbieter-Alter ergänzen.
       return unpublished || occurredAt || publicationAge
         ? []
-        : [{ id, checkedAt: Date.parse(checkedAt ?? '') || 0 }];
+        : [
+            {
+              id,
+              itemPath: directItemPagePath(item, id),
+              checkedAt: Date.parse(checkedAt ?? '') || 0,
+            },
+          ];
     })
     .sort((left, right) => left.checkedAt - right.checkedAt);
   // Fehlende Altersangaben je Lauf begrenzen, damit große Konten (>400 Artikel) nicht in Vinteds
@@ -1742,17 +1784,35 @@ export async function readVintedAccountImport(
   const publicationAgeRetryInterval = 60 * 60 * 1000;
   for (const candidate of candidatesForAge
     .filter((entry) => Date.parse(observedAt) - entry.checkedAt >= publicationAgeRetryInterval)
-    // Das Alter steht nur auf der Artikelseite; der direkte Weg überlässt sie Chrome.
-    .slice(0, page instanceof VintedDirectReader ? 0 : maxPublicationAgeReadsPerSync)) {
+    .slice(0, maxPublicationAgeReadsPerSync)) {
+    if (
+      reads.blocked ||
+      (page instanceof VintedDirectReader && (page.rejection || page.isRateLimited))
+    )
+      break;
     await atImportStage('publications', authorize);
     const cached = publicationAges.get(candidate.id)!;
     cached.publicationAgeCheckedAt = observedAt;
     try {
-      const detail = record(await vintedJson(page, `/items/${candidate.id}`, reads));
-      cached.publicationAge =
-        vintedPublicationAgeLabel(detail?.['publicationAgeLabel'], observedAt) ??
-        cached.publicationAge;
+      if (page instanceof VintedDirectReader) {
+        const directAge = await readDirectPublicationAge(
+          page,
+          candidate.itemPath,
+          candidate.id,
+          reads,
+        );
+        cached.publicationAge =
+          vintedPublicationAgeLabel(directAge.publicationAgeLabel, observedAt) ??
+          cached.publicationAge;
+        if (directAge.stop) break;
+      } else {
+        const detail = record(await vintedJson(page, `/items/${candidate.id}`, reads));
+        cached.publicationAge =
+          vintedPublicationAgeLabel(detail?.['publicationAgeLabel'], observedAt) ??
+          cached.publicationAge;
+      }
     } catch (error) {
+      if (error instanceof VintedDirectReadRejectedError) throw error;
       if (!(error instanceof VintedImportRequestError) || error.reason === 'unauthorized')
         throw new VintedImportReadError('publications', error);
       // Ein fehlendes Zusatzfeld macht die vollständige Kleiderschrankliste nicht unvollständig.
