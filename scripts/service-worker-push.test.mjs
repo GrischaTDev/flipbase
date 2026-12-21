@@ -198,7 +198,7 @@ test('validated categories have clear generic headings and opening actions', asy
       'favorite',
       { kind: 'vinted_favorites', connectionId: payload.workspaceId },
       'Neue Favoriten auf Vinted',
-      'Inserate öffnen',
+      'Chat öffnen',
     ],
     [
       'connection',

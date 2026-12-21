@@ -78,6 +78,7 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
   readFavoriteEvents?(
     accountId: string,
     authorize: () => Promise<void>,
+    options?: import('./vinted-browser-favorites.ts').VintedFavoriteReadOptions,
   ): Promise<VintedFavoriteEvent[]>;
   /** Liest Teile des lokalen Vinted-Katalogs; speichert und veröffentlicht nichts. */
   readListingCatalog?(

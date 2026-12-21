@@ -135,6 +135,34 @@ export class SupabaseVintedImportWriter {
   ): Promise<boolean> {
     return this.readFavoriteSetting(scope, sessionId, 'marketplace_native_favorites_read_enabled');
   }
+  async knownFavoriteActorIds(scope: BrowserSessionScope, sessionId: string): Promise<string[]> {
+    await this.assertActive(scope, sessionId);
+    try {
+      const url = new URL('/rest/v1/marketplace_native_favorite_notifications', this.baseUrl);
+      url.searchParams.set('select', 'actor_id');
+      url.searchParams.set('workspace_id', `eq.${scope.workspaceId}`);
+      url.searchParams.set('connection_id', `eq.${scope.connectionId}`);
+      url.searchParams.set('cleared', 'eq.false');
+      url.searchParams.set('actor_name', 'not.is.null');
+      url.searchParams.set('order', 'event_at.desc');
+      url.searchParams.set('limit', '200');
+      const value: unknown = await this.json(
+        await this.request(url, {
+          headers: this.serverHeaders(),
+          signal: AbortSignal.timeout(5_000),
+        }),
+      );
+      if (!Array.isArray(value)) return [];
+      const seen = new Set<string>();
+      for (const raw of value) {
+        const actorId = record(raw)?.['actor_id'];
+        if (typeof actorId === 'string' && /^[1-9][0-9]{0,31}$/.test(actorId)) seen.add(actorId);
+      }
+      return [...seen];
+    } catch {
+      return [];
+    }
+  }
   private async readFavoriteSetting(
     scope: BrowserSessionScope,
     sessionId: string,

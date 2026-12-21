@@ -17,6 +17,7 @@ const query = '(?:\\?[A-Za-z0-9_=&.%-]{1,300})?';
 /** Nur diese lesenden Adressen sind ohne Browser erlaubt; alles andere lehnt der Browserdienst ab. */
 const allowedPaths = [
   '/api/v2/users/current',
+  `/api/v2/users/${id}`,
   `/api/v2/wardrobe/${id}/items${query}`,
   `/api/v2/item_upload/items/${id}`,
   `/api/v2/conversations/${id}`,

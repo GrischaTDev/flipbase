@@ -25,6 +25,7 @@ export interface VintedDirectReadStep {
 function stepLabel(path: string): string {
   const page = /[?&]page=(\d+)/.exec(path)?.[1] ?? '1';
   if (path === '/api/v2/users/current') return 'konto';
+  if (path.startsWith('/api/v2/users/')) return 'nutzer';
   if (path.startsWith('/api/v2/wardrobe/')) return 'schrank' + page;
   if (path.startsWith('/api/v2/item_upload/')) return 'inserat';
   if (path.includes('/messaging/main/inbox')) return 'chats';
@@ -56,13 +57,25 @@ export class VintedDirectReader {
     return this.limited;
   }
 
-  async read(path: string): Promise<VintedDirectResponse> {
+  async read(
+    path: string,
+    options?: { readonly optional?: boolean },
+  ): Promise<VintedDirectResponse> {
     if (this.rejected) throw this.rejected;
     const startedAt = performance.now();
     let response: VintedDirectResponse;
     try {
       response = await this.session.read(path);
     } catch {
+      if (options?.optional)
+        return {
+          status: 0,
+          isJson: false,
+          isChallenge: false,
+          retryAfter: null,
+          failure: 'network',
+          body: '',
+        };
       throw this.reject('profile_unavailable');
     }
     if (this.steps.length < 80)
@@ -74,7 +87,7 @@ export class VintedDirectReader {
       });
     if (response.isChallenge) throw this.reject('blocked');
     if (response.status === 401) throw this.reject('unauthorized');
-    if (response.status === 403) throw this.reject('forbidden');
+    if (response.status === 403 && !options?.optional) throw this.reject('forbidden');
     // Ohne bestätigtes Konto sagt ein Verbindungsfehler nichts über die übrigen Daten.
     if (response.failure && path === '/api/v2/users/current') throw this.reject('network');
     if (response.status === 429) this.limited = true;

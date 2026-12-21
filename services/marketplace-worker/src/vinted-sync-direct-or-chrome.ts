@@ -204,11 +204,11 @@ export function openVintedSyncDirectOrChrome(options: DirectFirstOptions): Cloud
           return started.readListingPublicationState(accountId, externalId, title, authorize);
         },
       ),
-    readFavoriteEvents: async (accountId, authorize) => {
+    readFavoriteEvents: async (accountId, authorize, readOptions) => {
       const direct = source;
       if (direct) {
         try {
-          const events = await readVintedFavoriteEvents(direct, accountId, authorize);
+          const events = await readVintedFavoriteEvents(direct, accountId, authorize, readOptions);
           if (!direct.rejection) return events;
         } catch (error) {
           if (!direct.rejection) throw error;
@@ -222,7 +222,7 @@ export function openVintedSyncDirectOrChrome(options: DirectFirstOptions): Cloud
       }
       return withChrome(async (started) => {
         if (!started.readFavoriteEvents) throw new Error('Favoritenabruf fehlt');
-        return started.readFavoriteEvents(accountId, authorize);
+        return started.readFavoriteEvents(accountId, authorize, readOptions);
       });
     },
     // Der Katalog braucht eine echte Verkaufsseite; dafür allein startet kein Chrome.

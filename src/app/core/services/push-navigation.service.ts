@@ -174,7 +174,24 @@ export class PushNavigationService {
     if (target.kind === 'vinted_favorites') {
       if (connectionError || connection?.marketplace !== 'vinted')
         throw new Error('Dieses Vinted-Konto ist für dich nicht verfügbar.');
-      return `/marketplaces/vinted/listings?connectionId=${target.connectionId}`;
+      try {
+        const { data: latestFavorite } = await this.supabase.client
+          .from('marketplace_native_favorite_notifications')
+          .select('id')
+          .eq('workspace_id', workspaceId)
+          .eq('connection_id', target.connectionId)
+          .eq('cleared', false)
+          .eq('evidence_conflict', false)
+          .order('event_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (latestFavorite?.id) {
+          return `/marketplaces/vinted/messages?connectionId=${target.connectionId}&favoriteId=${latestFavorite.id}`;
+        }
+      } catch {
+        // Fallback ins Postfach dieses Kontos.
+      }
+      return `/marketplaces/vinted/messages?connectionId=${target.connectionId}`;
     }
     if (target.kind === 'vinted_message') {
       if (connectionError || connection?.marketplace !== 'vinted')

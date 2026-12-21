@@ -254,6 +254,7 @@ export class VintedMessagesComponent {
       : undefined,
   );
   private handledQuery: string | null = null;
+  private handledConnectionId: string | null = null;
   private selectingFavorite = false;
   private clearedForFavorite = false;
   private selectingQuery: string | null = null;
@@ -379,6 +380,25 @@ export class VintedMessagesComponent {
         });
       }
     });
+    effect(() => {
+      const query = this.query();
+      const accountId = query.get('connectionId');
+      const hasTarget = Boolean(query.get('conversationId') || query.get('favoriteId'));
+      const accounts = this.store.connections();
+      const loading = this.store.loading();
+      const canManage = this.store.canManage();
+      untracked(() => {
+        if (!accountId || hasTarget) {
+          this.handledConnectionId = null;
+          return;
+        }
+        if (this.handledConnectionId === accountId || loading || !canManage || !accounts.length)
+          return;
+        this.handledConnectionId = accountId;
+        const account = accounts.find((item) => item.connectionId === accountId);
+        if (account) void this.selectLinkedConnection(accountId, account.workspaceId);
+      });
+    });
     afterEveryRender(() => {
       this.restoreReadingPosition();
     });
@@ -390,6 +410,15 @@ export class VintedMessagesComponent {
     shouldFocus = false,
   ): Promise<void> {
     this.favoriteDraftOpen.set(false);
+    if (this.query().has('favoriteId')) {
+      this.favoriteQuery = null;
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { favoriteId: null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+    }
     const revision = ++this.openRevision;
     if (
       this.accountList.showAllAccounts() &&
@@ -665,5 +694,26 @@ export class VintedMessagesComponent {
       log.scrollTop = this.reading.atBottom ? log.scrollHeight : this.reading.top;
     }
     this.captureReadingPosition();
+  }
+
+  private async selectLinkedConnection(connectionId: string, workspaceId: string): Promise<void> {
+    const selection = this.store.selectionVersion();
+    await this.router
+      .navigate([], {
+        relativeTo: this.route,
+        queryParams: { connectionId: null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      })
+      .catch(() => false);
+    if (
+      !this.store
+        .connections()
+        .some((item) => item.connectionId === connectionId && item.workspaceId === workspaceId) ||
+      selection !== this.store.selectionVersion()
+    )
+      return;
+    if (this.store.selectedConnection()?.connectionId !== connectionId)
+      await this.store.selectConnection(connectionId);
   }
 }

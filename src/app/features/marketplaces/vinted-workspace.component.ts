@@ -481,12 +481,14 @@ export class VintedWorkspaceComponent {
     }
     if (
       (path === '/marketplaces/vinted/sales' && params.has('saleId')) ||
-      (path === '/marketplaces/vinted/messages' && params.has('conversationId')) ||
+      (path === '/marketplaces/vinted/messages' &&
+        (params.has('conversationId') || params.has('favoriteId'))) ||
       (path === '/marketplaces/vinted/profile' && params.has('connectionId'))
     ) {
       const destination = this.router.parseUrl(currentUrl);
       delete destination.queryParams['saleId'];
       delete destination.queryParams['conversationId'];
+      delete destination.queryParams['favoriteId'];
       delete destination.queryParams['connectionId'];
       delete destination.queryParams['workspaceId'];
       if (!(await this.router.navigateByUrl(destination, { replaceUrl: true }))) return;

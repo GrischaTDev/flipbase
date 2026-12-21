@@ -9,6 +9,7 @@ import {
   readVintedFavoriteEvents,
 } from '../src/vinted-browser-favorites.ts';
 import { VintedImportRequestError } from '../src/vinted-account-import.ts';
+import { VintedDirectReader } from '../src/vinted-direct-reader.ts';
 import { BrowserSessionCommands } from '../src/browser-session-commands.ts';
 import { isolatedBrowserActions } from '../src/isolated-browser-actions.ts';
 
@@ -65,6 +66,127 @@ test('reads concrete favorites without marking notifications read', async () => 
   assert.ok(requests.every((request) => request.method === 'GET'));
   assert.ok(requests.some((request) => request.path.includes('mark_as_read=false')));
   assert.equal(requests.filter((request) => request.path === '/api/v2/users/current').length, 2);
+});
+test('enriches recent favorite events with direct user profile data without failing on 403/404', async () => {
+  const recentAt = new Date(Date.now() - 60_000).toISOString();
+  const seenPaths: string[] = [];
+  const reader = new VintedDirectReader({
+    read: async (path) => {
+      seenPaths.push(path);
+      if (path === '/api/v2/users/current') {
+        return {
+          status: 200,
+          isJson: true,
+          isChallenge: false,
+          retryAfter: null,
+          failure: null,
+          body: JSON.stringify({ user: { id: 123 } }),
+        };
+      }
+      if (path.startsWith('/web/api/notifications/notifications')) {
+        return {
+          status: 200,
+          isJson: true,
+          isChallenge: false,
+          retryAfter: null,
+          failure: null,
+          body: JSON.stringify({
+            notifications: [
+              {
+                entry_type: 20,
+                id: '38500000-0000-4000-8000-000000000041',
+                subject_id: 789,
+                link: '/want_it?offering_id=456',
+                updated_at: recentAt,
+              },
+              {
+                entry_type: 20,
+                id: '38500000-0000-4000-8000-000000000042',
+                subject_id: 789,
+                link: '/want_it?offering_id=457',
+                updated_at: recentAt,
+              },
+              {
+                entry_type: 20,
+                id: '38500000-0000-4000-8000-000000000043',
+                subject_id: 789,
+                link: '/want_it?offering_id=458',
+                updated_at: recentAt,
+              },
+            ],
+            pagination: { total_pages: 1 },
+          }),
+        };
+      }
+      if (path === '/api/v2/users/456') {
+        return {
+          status: 200,
+          isJson: true,
+          isChallenge: false,
+          retryAfter: null,
+          failure: null,
+          body: JSON.stringify({
+            user: {
+              id: 456,
+              login: 'anna_vintage',
+              photo: { url: 'https://images.vinted.net/anna.jpg' },
+              last_loged_on_ts: '2026-12-21T13:15:00Z',
+              feedback_count: 18,
+              feedback_reputation: 0.99,
+            },
+          }),
+        };
+      }
+      if (path === '/api/v2/users/457') {
+        return {
+          status: 403,
+          isJson: false,
+          isChallenge: false,
+          retryAfter: null,
+          failure: null,
+          body: '',
+        };
+      }
+      return {
+        status: 404,
+        isJson: false,
+        isChallenge: false,
+        retryAfter: null,
+        failure: null,
+        body: '',
+      };
+    },
+  });
+  const events = await readVintedFavoriteEvents(reader, '123', async () => undefined, {
+    knownActorIds: ['458'],
+  });
+  assert.equal(reader.rejection, undefined);
+  assert.equal(seenPaths.includes('/api/v2/users/458'), false);
+  assert.deepEqual(events, [
+    {
+      externalId: '38500000-0000-4000-8000-000000000041',
+      actorId: '456',
+      itemId: '789',
+      eventAt: recentAt,
+      actorName: 'anna_vintage',
+      actorAvatarUrl: 'https://images.vinted.net/anna.jpg',
+      actorLastActiveAt: '2026-12-21T13:15:00.000Z',
+      actorFeedbackCount: 18,
+      actorFeedbackReputation: 0.99,
+    },
+    {
+      externalId: '38500000-0000-4000-8000-000000000042',
+      actorId: '457',
+      itemId: '789',
+      eventAt: recentAt,
+    },
+    {
+      externalId: '38500000-0000-4000-8000-000000000043',
+      actorId: '458',
+      itemId: '789',
+      eventAt: recentAt,
+    },
+  ]);
 });
 test('rejects malformed favorite events and revoked read access', async () => {
   const { page } = browser({

@@ -2501,4 +2501,11 @@ describe('Kompakter gespeicherter Vinted-Gesprächsbereich', () => {
     expect(profileLink?.getAttribute('target')).toBe('_blank');
     expect(profileLink?.textContent).toContain('Profil');
   });
+
+  it('wählt bei einem direkten Postfachlink mit connectionId das verlinkte Konto aus', async () => {
+    params.next(convertToParamMap({ connectionId: accounts[1].connectionId }));
+    const fixture = await render();
+    await settle(fixture);
+    expect(store.selectedConnection()?.connectionId).toBe(accounts[1].connectionId);
+  });
 });

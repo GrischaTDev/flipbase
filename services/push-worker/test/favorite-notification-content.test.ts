@@ -67,6 +67,37 @@ test('favorite content uses the verified notification and scopes both reads to i
   assert.equal(requests[1].searchParams.get('id'), 'eq.42');
 });
 
+test('native favorite push events resolve title and account name from marketplace_native_favorite_notifications', async (context) => {
+  const nativeId = 'a7000000-0000-4000-8000-000000000099';
+  const requests: URL[] = [];
+  context.mock.method(globalThis, 'fetch', async (input: Parameters<typeof fetch>[0]) => {
+    const url = new URL(String(input));
+    requests.push(url);
+    return Response.json(
+      url.pathname.endsWith('web_push_events')
+        ? [{ ...source, source_key: `vinted-native-favorite:${nativeId}` }]
+        : [
+            {
+              id: nativeId,
+              workspace_id: payload.workspaceId,
+              connection_id: payload.target.connectionId,
+              title: 'Kaschmirschal',
+              marketplace_connections: { display_name: 'Maike Vintage' },
+            },
+          ],
+    );
+  });
+  assert.deepEqual(await readFavoriteNotificationContent(config, payload), {
+    title: 'Artikel wurde favorisiert · Maike Vintage',
+    body: 'Kaschmirschal',
+  });
+  assert.equal(requests.length, 2);
+  const nativeRequest = requests[1];
+  assert.ok(nativeRequest);
+  assert.ok(nativeRequest.pathname.endsWith('/marketplace_native_favorite_notifications'));
+  assert.equal(nativeRequest.searchParams.get('id'), `eq.${nativeId}`);
+});
+
 test('multiple favorites show their article titles and keep Unicode within browser limits', async (context) => {
   context.mock.method(globalThis, 'fetch', async (input: Parameters<typeof fetch>[0]) =>
     Response.json(

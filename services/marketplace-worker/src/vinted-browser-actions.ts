@@ -260,8 +260,8 @@ export function vintedBrowserActions(
           readOnly,
         ),
     ),
-    readFavoriteEvents: afterSessionRenewal((accountId, authorize) =>
-      readVintedFavoriteEvents(currentPage(), accountId, authorize),
+    readFavoriteEvents: afterSessionRenewal((accountId, authorize, options) =>
+      readVintedFavoriteEvents(currentPage(), accountId, authorize, options),
     ),
     readListingCatalog: afterSessionRenewal(async (accountId, request, authorize) => {
       await authorize();

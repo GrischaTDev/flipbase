@@ -334,9 +334,10 @@ declare v_settings public.marketplace_favorite_message_settings; v_event jsonb; 
 begin
   select * into v_settings from public.marketplace_favorite_message_settings where workspace_id=p_workspace_id and connection_id=p_connection_id;
   if not coalesce(v_settings.enabled,false) or v_settings.execution_mode is distinct from p_execution_mode or v_settings.external_account_id is distinct from p_external_account_id then return jsonb_build_object('ok',true,'skipped',true); end if;
-  if jsonb_typeof(p_events) is distinct from 'array' or jsonb_array_length(p_events)>200 or octet_length(p_events::text)>131072 then raise exception 'Ungültige Favoriten' using errcode='22023'; end if;
+  if jsonb_typeof(p_events) is distinct from 'array' or jsonb_array_length(p_events)>200 or octet_length(p_events::text)>262144 then raise exception 'Ungültige Favoriten' using errcode='22023'; end if;
   for v_event in select value from jsonb_array_elements(p_events) loop
-    if jsonb_typeof(v_event) is distinct from 'object' or (select count(*) from jsonb_object_keys(v_event))<>4
+    if jsonb_typeof(v_event) is distinct from 'object'
+      or exists(select 1 from jsonb_object_keys(v_event) key where key not in ('externalId','actorId','itemId','eventAt','actorName','actorAvatarUrl','actorLastActiveAt','actorFeedbackCount','actorFeedbackReputation'))
       or not v_event ?& array['externalId','actorId','itemId','eventAt']
       or jsonb_typeof(v_event->'externalId') is distinct from 'string' or jsonb_typeof(v_event->'eventAt') is distinct from 'string'
       or jsonb_typeof(v_event->'actorId') is distinct from 'string' or jsonb_typeof(v_event->'itemId') is distinct from 'string'

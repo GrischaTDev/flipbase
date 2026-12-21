@@ -21,9 +21,9 @@ insert into public.marketplace_browser_profiles(workspace_id,connection_id,provi
 insert into public.marketplace_account_entries(id,workspace_id,connection_id,kind,external_id,body,sort_at) values
  ('38800000-0000-4000-8000-000000000031','38800000-0000-4000-8000-000000000011','38800000-0000-4000-8000-000000000021','publication','456','{"title":"Boots","price":20,"currency":"EUR","imageUrl":"https://images.example.test/boots.jpg","isClosed":false,"isReserved":false}',clock_timestamp()),
  ('38800000-0000-4000-8000-000000000032','38800000-0000-4000-8000-000000000011','38800000-0000-4000-8000-000000000022','publication','457','{"title":"Mantel","price":40,"currency":"EUR","isClosed":false,"isReserved":false}',clock_timestamp());
-insert into public.marketplace_native_favorite_notifications(id,workspace_id,connection_id,external_event_id,owner_account_id,entry_id,item_id,actor_id,title,event_at) values
- ('38800000-0000-4000-8000-000000000041','38800000-0000-4000-8000-000000000011','38800000-0000-4000-8000-000000000021','38800000-0000-4000-8000-000000000051','123','38800000-0000-4000-8000-000000000031','456','789','Boots',clock_timestamp()-interval '5 minutes'),
- ('38800000-0000-4000-8000-000000000042','38800000-0000-4000-8000-000000000011','38800000-0000-4000-8000-000000000022','38800000-0000-4000-8000-000000000052','124','38800000-0000-4000-8000-000000000032','457','790','Mantel',clock_timestamp()-interval '5 minutes');
+insert into public.marketplace_native_favorite_notifications(id,workspace_id,connection_id,external_event_id,owner_account_id,entry_id,item_id,actor_id,actor_name,actor_avatar_url,actor_feedback_count,actor_feedback_reputation,title,event_at) values
+ ('38800000-0000-4000-8000-000000000041','38800000-0000-4000-8000-000000000011','38800000-0000-4000-8000-000000000021','38800000-0000-4000-8000-000000000051','123','38800000-0000-4000-8000-000000000031','456','789','anna_vintage','https://images.example.test/anna.jpg',15,0.98,'Boots',clock_timestamp()-interval '5 minutes'),
+ ('38800000-0000-4000-8000-000000000042','38800000-0000-4000-8000-000000000011','38800000-0000-4000-8000-000000000022','38800000-0000-4000-8000-000000000052','124','38800000-0000-4000-8000-000000000032','457','790',null,null,null,null,'Mantel',clock_timestamp()-interval '5 minutes');
 
 create function pg_temp.draft(p_id uuid default '38800000-0000-4000-8000-000000000041') returns jsonb language sql as $$
   select public.marketplace_read_favorite_chat_draft('38800000-0000-4000-8000-000000000011',p_id);
@@ -48,6 +48,8 @@ reset role;
 select set_config('request.jwt.claim.sub','38800000-0000-4000-8000-000000000001',true);
 set local role authenticated;
 select is(pg_temp.draft()->>'canStart','true','Ein Favorit ohne Gespräch kann mit lokaler Freigabe starten');
+select is(pg_temp.draft()->>'actorName','anna_vintage','Der Entwurf liefert den Benutzernamen des Interessenten direkt mit');
+select is(pg_temp.draft()->>'actorAvatarUrl','https://images.example.test/anna.jpg','Der Entwurf liefert das Profilbild des Interessenten direkt mit');
 select is(pg_temp.draft()->>'imageUrl','https://images.example.test/boots.jpg','Der Entwurf zeigt das Artikelbild');
 select is(pg_temp.draft()->'request','null'::jsonb,'Noch kein Auftrag vorhanden');
 select throws_ok($$select pg_temp.start('38800000-0000-4000-8000-000000000061','Hallo',999)$$,'22023',null,'Angebot unter dem halben Preis wird abgelehnt');
@@ -67,6 +69,7 @@ insert into draft_context select pg_temp.local_claim()->'command';
 select is((select body->>'stage'||':'||(body->>'actorId')||':'||(body->>'text') from draft_context),'message:789:Hallo, ich habe dir ein Angebot gemacht.','Die Erweiterung erhält den Text aus dem Entwurf');
 select lives_ok($$select public.marketplace_local_favorite_start('38800000-0000-4000-8000-000000000011','38800000-0000-4000-8000-000000000021',repeat('d',64),(body->>'id')::uuid,(body->>'claimToken')::uuid) from draft_context$$,'Manueller Auftrag startet ohne Automatik');
 select lives_ok($$select public.marketplace_local_favorite_message_sent('38800000-0000-4000-8000-000000000011','38800000-0000-4000-8000-000000000021',repeat('d',64),(body->>'id')::uuid,(body->>'claimToken')::uuid,'901','902','903') from draft_context$$,'Nachrichtenbeleg wird gespeichert');
+select is((select body->>'title' from public.marketplace_account_entries where workspace_id='38800000-0000-4000-8000-000000000011' and kind='conversation' and external_id='902'),'anna_vintage','Sofort angelegter Favoritenchat übernimmt den gespeicherten Benutzernamen statt Gespräch');
 select is((select offer_state from public.marketplace_favorite_message_events where actor_id='789'),'pending','Das Angebot folgt nach dem bestätigten Text');
 delete from draft_context;
 insert into draft_context select pg_temp.local_claim()->'command';

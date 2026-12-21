@@ -18,14 +18,23 @@ export interface VintedFavoriteEvent {
   readonly actorId: string;
   readonly itemId: string;
   readonly eventAt: string;
+  readonly actorName?: string;
+  readonly actorAvatarUrl?: string;
+  readonly actorLastActiveAt?: string;
+  readonly actorFeedbackCount?: number;
+  readonly actorFeedbackReputation?: number;
+}
+export interface VintedFavoriteReadOptions {
+  readonly knownActorIds?: readonly string[];
 }
 export async function readVintedFavoriteEvents(
   page: VintedReadSource,
   accountId: string,
   authorize: () => Promise<void>,
+  options?: VintedFavoriteReadOptions,
 ): Promise<VintedFavoriteEvent[]> {
   try {
-    return await readFavoriteEvents(page, accountId, authorize);
+    return await readFavoriteEvents(page, accountId, authorize, options);
   } catch (error) {
     if (!(error instanceof FavoriteRequestError)) throw error;
     const reason =
@@ -46,10 +55,98 @@ export async function readVintedFavoriteEvents(
   }
 }
 
+interface FavoriteActorProfile {
+  readonly actorName?: string;
+  readonly actorAvatarUrl?: string;
+  readonly actorLastActiveAt?: string;
+  readonly actorFeedbackCount?: number;
+  readonly actorFeedbackReputation?: number;
+}
+
+const maxFavoriteProfilesPerSync = 8;
+const maxFavoriteProfileAgeMs = 30 * 24 * 60 * 60 * 1000;
+
+function hasControlCharacters(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function parseActorName(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 120 || hasControlCharacters(trimmed)) return undefined;
+  return trimmed;
+}
+
+function parseActorAvatarUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length > 2048 || hasControlCharacters(value))
+    return undefined;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:' && !parsed.username && !parsed.password
+      ? parsed.href
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function parseActorTimestamp(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(value)) return undefined;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : undefined;
+}
+
+function parseActorProfile(
+  actorId: string,
+  payload: Record<string, unknown>,
+): FavoriteActorProfile | null {
+  const user = record(payload['user']);
+  if (identifier(user['id']) !== actorId) return null;
+  const actorName = parseActorName(user['login']);
+  const actorAvatarUrl = parseActorAvatarUrl(record(user['photo'])['url']);
+  const actorLastActiveAt = parseActorTimestamp(user['last_loged_on_ts']);
+  const rawCount = user['feedback_count'];
+  const actorFeedbackCount =
+    typeof rawCount === 'number' &&
+    Number.isSafeInteger(rawCount) &&
+    rawCount >= 0 &&
+    rawCount <= 10_000_000
+      ? rawCount
+      : undefined;
+  const rawReputation = user['feedback_reputation'];
+  const actorFeedbackReputation =
+    typeof rawReputation === 'number' &&
+    Number.isFinite(rawReputation) &&
+    rawReputation >= 0 &&
+    rawReputation <= 1
+      ? Math.round(rawReputation * 10000) / 10000
+      : undefined;
+  if (
+    actorName === undefined &&
+    actorAvatarUrl === undefined &&
+    actorLastActiveAt === undefined &&
+    actorFeedbackCount === undefined &&
+    actorFeedbackReputation === undefined
+  )
+    return null;
+  return {
+    ...(actorName !== undefined ? { actorName } : {}),
+    ...(actorAvatarUrl !== undefined ? { actorAvatarUrl } : {}),
+    ...(actorLastActiveAt !== undefined ? { actorLastActiveAt } : {}),
+    ...(actorFeedbackCount !== undefined ? { actorFeedbackCount } : {}),
+    ...(actorFeedbackReputation !== undefined ? { actorFeedbackReputation } : {}),
+  };
+}
+
 async function readFavoriteEvents(
   page: VintedReadSource,
   accountId: string,
   authorize: () => Promise<void>,
+  options?: VintedFavoriteReadOptions,
 ): Promise<VintedFavoriteEvent[]> {
   const source = requestsFor(page, accountId, authorize);
   await source.identify();
@@ -96,7 +193,54 @@ async function readFavoriteEvents(
       break;
   }
   await source.identify();
-  return [...events.values()].sort((left, right) => left.eventAt.localeCompare(right.eventAt));
+  const sorted = [...events.values()].sort((left, right) =>
+    left.eventAt.localeCompare(right.eventAt),
+  );
+  // Nutzerdaten der neuesten, noch unbekannten Favoriten direkt mitlesen; einzelne Profilfehler brechen den Abruf nicht ab.
+  const knownActors = new Set(options?.knownActorIds ?? []);
+  const cutoffMs = Date.now() - maxFavoriteProfileAgeMs;
+  const targetActorIds: string[] = [];
+  const seenActors = new Set<string>();
+  for (
+    let index = sorted.length - 1;
+    index >= 0 && targetActorIds.length < maxFavoriteProfilesPerSync;
+    index--
+  ) {
+    const candidate = sorted[index];
+    if (
+      !candidate ||
+      knownActors.has(candidate.actorId) ||
+      seenActors.has(candidate.actorId) ||
+      Date.parse(candidate.eventAt) < cutoffMs
+    )
+      continue;
+    seenActors.add(candidate.actorId);
+    targetActorIds.push(candidate.actorId);
+  }
+  if (!targetActorIds.length) return sorted;
+  const profiles = new Map<string, FavoriteActorProfile>();
+  for (const actorId of targetActorIds) {
+    if (page instanceof VintedDirectReader && (page.rejection || page.isRateLimited)) break;
+    try {
+      const payload = await source.readOptional(`/api/v2/users/${actorId}`);
+      if (!payload) continue;
+      const profile = parseActorProfile(actorId, payload);
+      if (profile) profiles.set(actorId, profile);
+    } catch (error) {
+      if (
+        error instanceof FavoriteRequestError &&
+        ['rate_limited', 'authorization_expired', 'login_required', 'challenge_required'].includes(
+          error.code,
+        )
+      )
+        break;
+    }
+  }
+  if (!profiles.size) return sorted;
+  return sorted.map((event) => {
+    const profile = profiles.get(event.actorId);
+    return profile ? { ...event, ...profile } : event;
+  });
 }
 
 function record(input: unknown): Record<string, unknown> {
@@ -154,8 +298,9 @@ function validCommand(accountId: string, command: MarketplaceFavoriteMessageComm
 async function directPayload(
   source: VintedDirectReader,
   path: string,
+  optional = false,
 ): Promise<Record<string, unknown>> {
-  const response = await source.read(path);
+  const response = await source.read(path, optional ? { optional: true } : undefined);
   if (response.failure)
     throw new FavoriteRequestError(
       response.failure === 'timeout' ? 'timeout' : 'provider_unavailable',
@@ -291,6 +436,13 @@ function requestsFor(page: VintedReadSource, accountId: string, authorize: () =>
   ) {
     return (await requestWithMeta(path, body, token, readToken, options)).payload;
   }
+  async function readOptional(path: string): Promise<Record<string, unknown> | null> {
+    await assertAuthorized();
+    if (page instanceof VintedDirectReader) {
+      return await directPayload(page, path, true);
+    }
+    return (await requestWithMeta(path)).payload;
+  }
   async function identify() {
     if (identifier(record((await request('/api/v2/users/current'))['user'])['id']) !== accountId)
       throw new FavoriteRequestError('identity_changed');
@@ -359,7 +511,7 @@ function requestsFor(page: VintedReadSource, accountId: string, authorize: () =>
     }
     throw new FavoriteRequestError('source_partial');
   }
-  return { csrf, request, requestWithMeta, identify, item, hasConversation };
+  return { csrf, request, requestWithMeta, readOptional, identify, item, hasConversation };
 }
 export async function sendVintedFavoriteMessage(
   page: Page,

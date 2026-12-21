@@ -68,7 +68,41 @@ export async function readFavoriteNotificationContent(
     )
       return null;
     const source = sourceEvent['source_key'];
-    if (typeof source !== 'string' || !/^vinted-favorites:[1-9]\d*$/u.test(source)) return null;
+    if (typeof source !== 'string') return null;
+    if (/^vinted-native-favorite:[a-f0-9-]{36}$/iu.test(source)) {
+      const nativeId = source.slice('vinted-native-favorite:'.length);
+      if (!uuid.test(nativeId)) return null;
+      const notifications = await read('marketplace_native_favorite_notifications', {
+        select: 'id,workspace_id,connection_id,title,marketplace_connections!inner(display_name)',
+        id: `eq.${nativeId}`,
+        workspace_id: `eq.${workspaceId}`,
+        connection_id: `eq.${connectionId}`,
+        cleared: 'eq.false',
+        limit: '1',
+      });
+      if (!Array.isArray(notifications) || notifications.length !== 1) return null;
+      const notification = record(notifications[0]);
+      if (
+        notification?.['id'] !== nativeId ||
+        notification?.['workspace_id'] !== workspaceId ||
+        notification['connection_id'] !== connectionId
+      )
+        return null;
+      const accountName = record(notification?.['marketplace_connections'])?.['display_name'];
+      const title = notification?.['title'];
+      if (
+        typeof accountName !== 'string' ||
+        !accountName.trim() ||
+        typeof title !== 'string' ||
+        !title.trim()
+      )
+        return null;
+      return {
+        title: displayText(`Artikel wurde favorisiert · ${accountName}`, 80),
+        body: displayText(title, 160),
+      };
+    }
+    if (!/^vinted-favorites:[1-9]\d*$/u.test(source)) return null;
     const notifications = await read('marketplace_favorite_notifications', {
       select:
         'id,workspace_id,connection_id,marketplace_connections!inner(display_name),marketplace_favorite_notification_events(id,title)',

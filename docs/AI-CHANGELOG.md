@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-21 - Juna - Doppelte Favoritenmeldungen, Mitarbeiter-Spam und Favoriten-Chat-Nutzerdaten beheben
+
+- `notify_team_sale_activity()` leitet für Mitarbeiter jetzt nur noch tatsächlich freigegebene und aufgelöste `marketplace_message_notifications` (`notified_at IS NOT NULL`, `conversation_id IS NOT NULL`, `cleared_at IS NULL`) mit ihrem konkreten Titel (`marketplace_notification_title`) weiter statt stille Verlaufsimporte als „Neue Nachricht“-Serie einzutragen; zählerbasierte `marketplace_favorite_notifications` lösen keine doppelte Mitarbeiter-Benachrichtigung mehr aus.
+- Bei Konten mit aktiver nativer Favoritenquelle erzeugt und zeigt Flipbase keine zweite zählerbasierte Favoriten-Benachrichtigung mehr an; neue native Favoriten lösen stattdessen direkt das Push-Ereignis (`vinted-native-favorite:<id>`) aus, und weder Glocken- noch Push-Klicks führen jemals in „Inserat bearbeiten“, sondern immer direkt in den Chat bzw. Chat-Entwurf.
+- Der direkte lesende Vinted-Abruf (`VintedDirectReader` / `impit`) erlaubt jetzt `GET /api/v2/users/<id>` und reichert neue Favoriten fehlertolerant mit Benutzername, Profilbild, letzter Aktivität und Bewertungen an; der Favoriten-Chat-Entwurf und sofort angelegte Favoritenchats zeigen diese Nutzerdaten samt Profil-Link und „Angebot senden“ direkt im Kopf an.
+
 ## 2026-12-21 - Juna - Automatische Vinted-Anmeldung mit Camoucat glätten
 
 - Nach dem Absenden der Zugangsdaten wartet `submitVintedLogin` eine kurzzeitige automatische Geräteprüfung (`device_check`) bis zu 10 Sekunden ab, statt sofort in das manuelle Browserfenster zu springen; echte Prüfungen (`human_check`, `challenge_frame`, Sperre) brechen weiterhin sofort ab.

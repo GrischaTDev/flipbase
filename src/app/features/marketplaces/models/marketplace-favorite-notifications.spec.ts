@@ -45,12 +45,12 @@ describe('Gespeicherte Favoritenmeldungen', () => {
       ).toThrow();
     },
   );
-  it('erstellt einen kontogebundenen Inseratlink und keinen externen Link', () => {
+  it('verlinkt ohne Einzelfavorit ins Postfach des Kontos und niemals ins Inserat bearbeiten', () => {
     expect(favoriteNotificationToInbox(item)).toMatchObject({
       id: 'marketplace:7',
       title: 'Artikel wurde favorisiert · Mein Konto',
       message: 'Schal',
-      link: '/marketplaces/vinted/listings/account-a/listing-a',
+      link: '/marketplaces/vinted/messages?connectionId=account-a',
     });
   });
   it('zeigt bei einer Einzelmeldung das Artikelbild statt des Vinted-Logos', () => {
@@ -70,14 +70,14 @@ describe('Gespeicherte Favoritenmeldungen', () => {
     );
     expect(favoriteNotificationToInbox(feed.items[0]).thumbnailUrl).toBeUndefined();
   });
-  it('fasst mehrere Inserate in einer Kontoansicht zusammen', () => {
+  it('fasst mehrere Inserate zusammen und führt ins Postfach statt in die Inserate', () => {
     const inbox = favoriteNotificationToInbox({
       ...item,
       listings: [item.listings[0], { ...item.listings[0], entryId: 'listing-b', title: 'Hose' }],
     });
     expect(inbox.title).toBe('2 Artikel wurden favorisiert · Mein Konto');
     expect(inbox.message).toContain('2 Inserate');
-    expect(inbox.link).toBe('/marketplaces/vinted/listings?connectionId=account-a');
+    expect(inbox.link).toBe('/marketplaces/vinted/messages?connectionId=account-a');
   });
   it('öffnet bei einem belegten Einzelfavoriten das passende importierte Gespräch', () => {
     const inbox = favoriteNotificationToInbox(
@@ -126,7 +126,34 @@ describe('Gespeicherte Favoritenmeldungen', () => {
     );
     expect(JSON.stringify(inbox)).not.toContain('vinted.de');
   });
-  it('springt bei ungültigen Favoritendetails nicht zu fremden Links', () => {
+  it('übernimmt optionale Nutzerdaten eines Einzelfavoriten', () => {
+    const feed = parseFavoriteNotificationFeed(
+      {
+        workspaceId: 'workspace-a',
+        unreadCount: 1,
+        items: [
+          {
+            ...item,
+            id: 'native:a43bc2e8-f2d5-4f2d-97d7-e0c82166d3a7',
+            nativeFavorite: {
+              itemId: '42',
+              actorId: '73',
+              actorName: 'anna_vintage',
+              actorAvatarUrl: 'https://images.vinted.net/anna.jpg',
+            },
+          },
+        ],
+      },
+      'workspace-a',
+    );
+    expect(feed.items[0].nativeFavorite).toEqual({
+      itemId: '42',
+      actorId: '73',
+      actorName: 'anna_vintage',
+      actorAvatarUrl: 'https://images.vinted.net/anna.jpg',
+    });
+  });
+  it('springt bei ungültigen Favoritendetails nicht zu fremden Links oder Inserat bearbeiten', () => {
     const inbox = favoriteNotificationToInbox(
       parseFavoriteNotificationFeed(
         {
@@ -147,7 +174,7 @@ describe('Gespeicherte Favoritenmeldungen', () => {
         'workspace-a',
       ).items[0],
     );
-    expect(inbox.link).toBe('/marketplaces/vinted/listings/account-a/listing-a');
+    expect(inbox.link).toBe('/marketplaces/vinted/messages?connectionId=account-a');
   });
   it('prüft Kontozuordnung und Einstellungsfassung', () => {
     const scope = { workspaceId: 'workspace-a', connectionId: 'account-a' };
