@@ -71,6 +71,14 @@ export class BrowserTestSessionEndedError extends Error {
   }
 }
 
+export class BrowserTestInputDeniedError extends Error {
+  constructor() {
+    super(
+      'Eingaben im Browserfenster sind gerade gesperrt. Falls Du bereits bei Vinted angemeldet bist, klicke unten auf „Anmeldung prüfen & verbinden“.',
+    );
+  }
+}
+
 export class BrowserPresenceUnavailableError extends Error {
   constructor() {
     super('Die Anmeldung kann nicht wiederaufgenommen werden. Öffne den Dialog erneut.');

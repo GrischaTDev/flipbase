@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-21 - Juna - Automatische Vinted-Anmeldung mit Camoucat glätten
+
+- Nach dem Absenden der Zugangsdaten wartet `submitVintedLogin` eine kurzzeitige automatische Geräteprüfung (`device_check`) bis zu 10 Sekunden ab, statt sofort in das manuelle Browserfenster zu springen; echte Prüfungen (`human_check`, `challenge_frame`, Sperre) brechen weiterhin sofort ab.
+- `camoucat-session.ts` deaktiviert Playwrights eigene Signal-Handler (`handleSIGTERM/SIGINT/SIGHUP: false`) und behandelt einen bereits geschlossenen Kontext beim Beenden sauber, sodass `docker stop` mit Exit-Code `0` statt fälschlichem `75` (`uncleanStop`) abschließt und `cookies.sqlite` zuverlässig ge-checkpointet wird.
+- Lehnt der Server eine manuelle Browser-Eingabe per HTTP `403` ab (z. B. wenn das Konto bereits eingeloggt ist), zeigt das Frontend eine verständliche Meldung mit Hinweis auf „Anmeldung prüfen & verbinden“ und lädt das Browserbild automatisch nach.
+
 ## 2026-12-21 - Juna - Vinted-Versand in der Warenwirtschaft
 
 - „Versand“ ersetzt die Vorschau. Die Seite zeigt bestätigte Vinted-Verkäufe aus dem Kontoabgleich, Fristen, Probleme und private Versandscheine. Sie bietet Einzelabruf, Sammel-PDF und Druckansicht. Der bisherige Packtisch bleibt erreichbar. „Heute im Fokus“ verlinkt auf die offenen Sendungen.
