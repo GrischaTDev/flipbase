@@ -1,3 +1,4 @@
+import { VintedShippingService } from '../fulfillment/vinted-shipping.service';
 import { VintedShippingSettingsComponent } from './components/vinted-settings/vinted-shipping-settings.component';
 import { VintedCategoryFieldStore } from './services/vinted-category-field.store';
 import { vintedProfileEditorRendering } from '../../../../e2e/support/vinted-profile-editor-rendering';
@@ -387,6 +388,7 @@ beforeEach(() => {
   };
   TestBed.configureTestingModule({
     providers: [
+      { provide: VintedShippingService, useValue: { accounts: vi.fn().mockResolvedValue([]) } },
       {
         provide: VintedCategoryFieldStore,
         useValue: {
@@ -560,6 +562,9 @@ describe('Vinted-Bereich in Flipbase', () => {
 
     expect(element.querySelector('h1')?.textContent).toContain('Vinted-Einstellungen');
     const settings = element.querySelector('app-vinted-settings');
+    expect(settings?.querySelector('app-vinted-shipping-settings')?.textContent).toContain(
+      'verbundenes Vinted-Cloud-Konto',
+    );
     expect(settings?.querySelector('[role="combobox"]')).toBeNull();
     expect(settings?.querySelectorAll('[role="switch"]').length).toBe(8);
     expect(

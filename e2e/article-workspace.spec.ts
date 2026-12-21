@@ -231,6 +231,7 @@ test.describe('Artikelgestaltung auf vorhandenen Seiten', () => {
           'Einkäufe',
           'Verkäufe',
           'Bestand',
+          'Versand',
         ]);
         if (width < 768) {
           await expect(page.locator('app-bottom-nav a')).toHaveText([
