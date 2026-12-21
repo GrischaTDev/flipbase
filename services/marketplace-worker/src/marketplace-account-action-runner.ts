@@ -38,7 +38,7 @@ import { SupabaseVintedListingCache } from './supabase-vinted-listing-cache.ts';
 import { SupabaseVintedProfileCache } from './supabase-vinted-profile-cache.ts';
 import { SupabaseVintedImportWriter } from './supabase-vinted-import-writer.ts';
 import { SupabaseShippingLabelStore } from './supabase-shipping-label-store.ts';
-import { shippingCarrierFromSale } from './vinted-shipping-label-contracts.ts';
+import { shippingCarrierFromSale, parseShippingPlan } from './vinted-shipping-label-contracts.ts';
 import { loadMarketplaceListingCategoryPath } from './marketplace-listing-category.ts';
 import {
   resolveVintedListingEditIntent,
@@ -727,12 +727,45 @@ export class MarketplaceAccountActionRunner {
       case 'shipping_label_request': {
         const conversation = text(target.body?.externalConversationId, 32);
         if (!/^[1-9][0-9]{0,31}$/.test(conversation)) throw new Error('Verkauf nicht bestätigt');
+        const readPlan = async () => {
+          const plan = await this.options.store.rpc('vinted_shipping_plan', {
+            p_action_id: claim.actionId,
+          });
+          if (!plan) throw new AccountActionAuthorizationError('Versandfreigabe widerrufen');
+          return parseShippingPlan(plan);
+        };
+        const plan = await readPlan();
+        if (
+          p.saleId !== target.entryId ||
+          (p.automation && p.shipmentId !== plan.shipmentId) ||
+          ((p.automation === 'fetch' || p.automation === 'retry') && plan.mode !== 'read')
+        )
+          throw new AccountActionAuthorizationError('Versandfreigabe geändert');
+        const guard = Object.assign(async () => authorize(), {
+          beforeWrite: async () => {
+            const latest = await readPlan();
+            if (
+              latest.mode === 'read' ||
+              latest.mode !== plan.mode ||
+              latest.shipmentId !== plan.shipmentId
+            )
+              throw new AccountActionAuthorizationError('Versandfreigabe geändert');
+            await authorize.beforeWrite();
+          },
+        });
         const result = await required(browser.requestShippingLabel)(
           account,
           conversation,
           external,
-          authorize,
+          guard,
+          plan,
         );
+        if (
+          result.outcome === 'pending' &&
+          !result.requested &&
+          (!p.automation || p.automation === 'order')
+        )
+          return { outcome: 'failed', errorCode: 'not_available', requested: false };
         if (result.outcome !== 'ready')
           return {
             outcome: result.outcome,

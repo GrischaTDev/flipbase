@@ -8,6 +8,7 @@ import { WorkspaceService } from '../../../core/services/workspace.service';
 import { createMarketplaceFixtures } from '../testing/marketplace-fixtures';
 import { MarketplaceAccountStore } from './marketplace-account.store';
 import {
+  BrowserTestInputDeniedError,
   BrowserTestSessionEndedError,
   BrowserPresenceUnavailableError,
   CloudSetupPresenceRequiredError,
@@ -1250,6 +1251,15 @@ describe('Kontogebundener Browser-Testbereich', () => {
     expect(api.input).toHaveBeenCalledTimes(1);
     expect(api.frame).toHaveBeenCalledTimes(1);
     expect(store.error()).toContain('nicht sicher bestätigt');
+  });
+
+  it('erklärt gesperrte Browser-Eingaben klar und lädt das Browserbild nach', async () => {
+    await store.start();
+    api.input.mockRejectedValueOnce(new BrowserTestInputDeniedError());
+    await store.input({ kind: 'click', x: 0.5, y: 0.5 });
+    expect(api.input).toHaveBeenCalledTimes(1);
+    expect(api.frame).toHaveBeenCalledTimes(2);
+    expect(store.error()).toContain('Anmeldung prüfen');
   });
 
   it('sperrt Eingaben im lesenden Testmodus auch bei direktem Store-Aufruf', async () => {

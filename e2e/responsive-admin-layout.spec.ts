@@ -754,6 +754,7 @@ test.describe('Gemeinsame Warnfarben erhalten lesbare Versandfilter', () => {
       await page.addInitScript((theme) => localStorage.setItem('flipbase_theme', theme), theme);
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
       await page.goto('/fulfillment');
+      await page.getByRole('button', { name: 'Packtisch', exact: true }).click();
       const active = page.getByRole('button', { name: /^Zu verpacken \(/ });
       await expect(active).toBeVisible();
       await active.evaluate((el) => el.setAttribute('data-palette-regression-target', ''));

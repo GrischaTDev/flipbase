@@ -411,6 +411,10 @@ test('liest Versandschein-Schritt, Versandnummer und Frist aus dem gemessenen Vi
       actions: [{ action: 'get_shipping_label', title: 'Versandschein anfordern', primary: true }],
     },
   };
+  const fromTransaction = snapshot([requestable], { shipment: { id: 51458635363 } }).entries.find(
+    (entry) => entry.kind === 'sale',
+  );
+  assert.equal(fromTransaction?.body['shipmentId'], '51458635363');
   const before = snapshot(
     [requestable],
     {},
@@ -467,4 +471,23 @@ test('bietet für stornierte Verkäufe und unbekannte Aktionen keinen Versandsch
   ).entries.find((entry) => entry.kind === 'sale');
   assert.equal(unknown?.body['shippingLabelAction'], null);
   assert.equal(unknown?.body['shipmentId'], null);
+});
+
+test('unterscheidet Abholstation, Zustellung und Transaktionsabschluss', () => {
+  const sold = system('sale', 'success', 'Verkauft');
+  const held = system('shipment', 'held_at_post_office', 'Abholbereit', '2026-10-22T11:00:00Z');
+  const delivered = system('delivery', 'delivered', 'Sendung zugestellt', '2026-10-22T12:00:00Z');
+  const sale = (messages: unknown[]) =>
+    snapshot(messages).entries.find((entry) => entry.kind === 'sale')?.body;
+  assert.equal(sale([sold, held])?.shipmentStatus, 'Abholbereit');
+  assert.equal(sale([sold, delivered, held])?.shipmentStatus, 'Zugestellt');
+  assert.equal(sale([sold, delivered])?.saleState, 'shipped');
+  assert.equal(
+    sale([
+      sold,
+      delivered,
+      system('completion', 'completed', 'Abgeschlossen', '2026-10-22T13:00:00Z'),
+    ])?.saleState,
+    'completed',
+  );
 });

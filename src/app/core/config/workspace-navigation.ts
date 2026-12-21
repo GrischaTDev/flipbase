@@ -66,6 +66,7 @@ export const WORKSPACE_NAVIGATION_GROUPS: readonly WorkspaceNavigationGroup[] = 
         label: 'Bestand',
         icon: 'package',
       },
+      { path: '/fulfillment', labelKey: 'NAV.FULFILLMENT', label: 'Versand', icon: 'truck' },
     ],
   },
   {
@@ -160,12 +161,6 @@ export const IDEAS_NAVIGATION: WorkspaceNavigationGroup = {
   label: 'Ideen',
   items: [
     { path: '/research', labelKey: 'NAV.PRICE_RESEARCH', label: 'Preisrecherche', icon: 'search' },
-    {
-      path: '/fulfillment',
-      labelKey: 'NAV.FULFILLMENT',
-      label: 'Packtisch & Versand',
-      icon: 'truck',
-    },
   ],
 };
 

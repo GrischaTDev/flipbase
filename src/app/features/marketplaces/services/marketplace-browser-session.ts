@@ -8,6 +8,7 @@ import {
   type VintedAccountAction,
 } from '../models/vinted-account-action';
 import {
+  BrowserTestInputDeniedError,
   BrowserTestSessionBusyError,
   BrowserTestSessionEndedError,
   BrowserPresenceUnavailableError,
@@ -643,11 +644,26 @@ export class MarketplaceBrowserSession {
       await this.loadFrame(active.key, revision, active.scope, active.id, token);
       this.reloadFrameAfterInput(active, revision, token);
     } catch (error) {
-      if (this.isCurrent(active.key, revision) && !this.handleConfirmedEnd(error, active.key))
-        this.errorState.set({
-          key: active.key,
-          message: 'Die Eingabe ist nicht sicher bestätigt. Prüfe zuerst das Browserbild.',
-        });
+      if (this.isCurrent(active.key, revision) && !this.handleConfirmedEnd(error, active.key)) {
+        if (error instanceof BrowserTestInputDeniedError) {
+          void this.loadFrame(
+            active.key,
+            revision,
+            active.scope,
+            active.id,
+            this.currentToken(),
+          ).catch(() => undefined);
+          this.errorState.set({
+            key: active.key,
+            message: error.message,
+          });
+        } else {
+          this.errorState.set({
+            key: active.key,
+            message: 'Die Eingabe ist nicht sicher bestätigt. Prüfe zuerst das Browserbild.',
+          });
+        }
+      }
     } finally {
       this.finishAction(active.key, revision);
     }

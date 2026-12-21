@@ -695,3 +695,66 @@ test('emits privacy-preserving phase diagnostics distinguishing pre-submit block
   assert.equal(serialized.includes('vinted.de'), false);
   assert.equal(serialized.includes('http'), false);
 });
+
+test('waits briefly for a transient device_check after submit and continues once Vinted completes login', async () => {
+  const { page } = pageFixture();
+  let address = loginUrl;
+  let postSubmitChecks = 0;
+  let submitted = false;
+  page.url = () => address;
+  const locate = page.locator.bind(page);
+  page.locator = ((selector: string) => {
+    const control = locate(selector);
+    if (selector !== submitSelector) return control;
+    return {
+      ...control,
+      click: async () => {
+        submitted = true;
+        await control.click();
+      },
+    };
+  }) as Page['locator'];
+  page.evaluate = (async () => {
+    if (!submitted) return false;
+    postSubmitChecks++;
+    if (postSubmitChecks < 3) return 'device_check';
+    address = 'https://www.vinted.de/';
+    return false;
+  }) as unknown as Page['evaluate'];
+
+  assert.equal(
+    await submitVintedLogin(page, { username: 'own-test', password: 'synthetic' }),
+    'submitted',
+  );
+  assert.ok(postSubmitChecks >= 3);
+});
+
+test('stops waiting immediately when device_check escalates to a human_check challenge', async () => {
+  const { page } = pageFixture();
+  let postSubmitChecks = 0;
+  let submitted = false;
+  page.url = () => loginUrl;
+  const locate = page.locator.bind(page);
+  page.locator = ((selector: string) => {
+    const control = locate(selector);
+    if (selector !== submitSelector) return control;
+    return {
+      ...control,
+      click: async () => {
+        submitted = true;
+        await control.click();
+      },
+    };
+  }) as Page['locator'];
+  page.evaluate = (async () => {
+    if (!submitted) return false;
+    postSubmitChecks++;
+    return postSubmitChecks === 1 ? 'device_check' : 'human_check';
+  }) as unknown as Page['evaluate'];
+
+  assert.equal(
+    await submitVintedLogin(page, { username: 'own-test', password: 'synthetic' }),
+    'interaction_required',
+  );
+  assert.equal(postSubmitChecks, 2);
+});

@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { errors, type Locator, type Page } from 'playwright';
-import { hasVisibleVintedChallenge } from './vinted-browser-challenge.ts';
+import {
+  hasVisibleVintedChallenge,
+  readVisibleVintedChallenge,
+} from './vinted-browser-challenge.ts';
 import { createVintedDesktopInput, type VintedLoginDesktop } from './vinted-desktop-input.ts';
 import {
   VintedInteractionRequiredError,
@@ -27,6 +30,8 @@ const refreshPath = '/session-refresh';
 const maxCredentialRetypes = 3;
 const postSubmitChallengeWindowMs = 1_000;
 const postSubmitChallengePollMs = 100;
+const postSubmitDeviceCheckWindowMs = 10_000;
+const postSubmitDeviceCheckPollMs = 250;
 
 function isVintedPage(page: Page, pathname: string): boolean {
   try {
@@ -398,18 +403,41 @@ async function submitVintedLoginOnce(
     // Der native Klick erreicht die Seite asynchron. Eine sofort angezeigte Sperre deshalb
     // kurz nachprüfen, solange das Formular noch offen ist. Es wird nichts erneut gesendet.
     const challengeDeadline = performance.now() + postSubmitChallengeWindowMs;
-    let challengeVisible = await hasVisibleVintedChallenge(page);
+    let detectedChallenge = await readVisibleVintedChallenge(page);
     while (
-      !challengeVisible &&
+      !detectedChallenge &&
       performance.now() < challengeDeadline &&
       isVintedPage(page, loginPath)
     ) {
       await new Promise((resolve) => setTimeout(resolve, postSubmitChallengePollMs));
       // Eine Navigation während der Nachprüfung bleibt ein normaler Versand.
-      challengeVisible = await hasVisibleVintedChallenge(page).catch(() => false);
+      detectedChallenge = await readVisibleVintedChallenge(page).catch(() => false as const);
       if (!isVintedPage(page, loginPath)) break;
     }
-    if (challengeVisible) {
+    // Vinteds automatische Geräteprüfung („Das Gerät wird überprüft“) läuft oft nach wenigen
+    // Sekunden von selbst durch. Kurz abwarten, statt sofort in die manuelle Ansicht zu springen.
+    if (detectedChallenge === 'device_check' && isVintedPage(page, loginPath)) {
+      const deviceCheckDeadline = performance.now() + postSubmitDeviceCheckWindowMs;
+      while (
+        detectedChallenge === 'device_check' &&
+        performance.now() < deviceCheckDeadline &&
+        isVintedPage(page, loginPath) &&
+        !signal.aborted
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, postSubmitDeviceCheckPollMs));
+        if (!isVintedPage(page, loginPath)) {
+          detectedChallenge = false;
+          break;
+        }
+        try {
+          await authorize();
+        } catch {
+          break;
+        }
+        detectedChallenge = await readVisibleVintedChallenge(page).catch(() => false as const);
+      }
+    }
+    if (detectedChallenge) {
       emitDiagnostic('interaction_required', {
         responseConfirmed: true,
         challengeDetected: true,

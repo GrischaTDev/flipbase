@@ -90,6 +90,7 @@ import {
 import {
   parseVintedShippingCarrier,
   parseVintedShippingLabelResult,
+  parseShippingPlan,
 } from './vinted-shipping-label-contracts.ts';
 
 import {
@@ -485,14 +486,16 @@ export async function executeBrowserAction(
         authorize,
       );
     case 'requestShippingLabel':
-      if (argumentsList.length === 4 && argumentsList[3] !== true)
-        throw new Error('Ungültige lesende Versandscheinprüfung');
       return required(browser.requestShippingLabel)(
         identifier(argumentsList[0]),
         identifier(argumentsList[1]),
         identifier(argumentsList[2]),
         authorize,
-        argumentsList[3] === true,
+        argumentsList.length === 3
+          ? false
+          : argumentsList[3] === true
+            ? true
+            : parseShippingPlan(argumentsList[3]),
       );
     case 'readFavoriteEvents': {
       let readOptions: { readonly knownActorIds?: readonly string[] } | undefined;
@@ -1290,7 +1293,7 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
       (await run(
         'requestShippingLabel',
         readOnly
-          ? [account, conversationId, transactionId, true]
+          ? [account, conversationId, transactionId, readOnly]
           : [account, conversationId, transactionId],
         authorize,
       )) as Awaited<ReturnType<NonNullable<BrowserInfo['requestShippingLabel']>>>,

@@ -353,7 +353,11 @@ export class SidebarComponent {
     if (this.unrestricted()) {
       const listings = markets.items.find((item) => item.path === '/marketplaces/overview');
       if (listings)
-        merchandise.items.push({ ...listings, label: 'Inserate', labelKey: 'NAV.ALL_LISTINGS' });
+        merchandise.items.splice(
+          merchandise.items.findIndex((item) => item.path === '/fulfillment'),
+          0,
+          { ...listings, label: 'Inserate', labelKey: 'NAV.ALL_LISTINGS' },
+        );
       const tools = groups.find((group) => group.id === 'tools')!;
       const ideas = IDEAS_NAVIGATION.items.map((item) => ({ ...item, idea: true }));
       homeGroups.push({ ...tools, items: [...tools.items, ...ideas] });

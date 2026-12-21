@@ -542,7 +542,7 @@ describe('SidebarComponent', () => {
     expect(hits).not.toContain('/shop');
     expect(hits).not.toContain('/master-data');
     expect(element.querySelector('a[aria-label="Zurück zu Flipbase"]')?.getAttribute('href')).toBe(
-      '/settings/notifications',
+      '/fulfillment',
     );
     for (const path of [
       '/marketplaces/vinted/listings',

@@ -28,7 +28,7 @@ describe('Arbeitsnavigation', () => {
     assert.deepEqual(
       WORKSPACE_NAVIGATION_GROUPS.map((group) => group.items.map((item) => item.path)),
       [
-        ['/purchases', '/sales', '/catalog'],
+        ['/purchases', '/sales', '/catalog', '/fulfillment'],
         [
           '/marketplaces/overview',
           '/marketplaces/vinted',
@@ -48,14 +48,11 @@ describe('Arbeitsnavigation', () => {
       ['/tools/brand-labels', '/image-optimizer', '/deal-calculator'],
     );
   });
-  it('hält Preisrecherche sowie Packtisch & Versand unter Ideen erreichbar', () => {
+  it('hält Preisrecherche unter Ideen erreichbar', () => {
     assert.equal(IDEAS_NAVIGATION.label, 'Ideen');
     assert.deepEqual(
       IDEAS_NAVIGATION.items.map((item) => [item.path, item.label]),
-      [
-        ['/research', 'Preisrecherche'],
-        ['/fulfillment', 'Packtisch & Versand'],
-      ],
+      [['/research', 'Preisrecherche']],
     );
   });
 

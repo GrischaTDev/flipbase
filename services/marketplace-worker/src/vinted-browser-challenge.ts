@@ -7,7 +7,7 @@ export const vintedChallengeKinds = [
   'human_check',
   'challenge_frame',
 ] as const;
-type VintedChallenge = (typeof vintedChallengeKinds)[number];
+export type VintedChallenge = (typeof vintedChallengeKinds)[number];
 
 /** Nur sichtbare Prüfungen zählen; normale Schutzskripte sind kein Eingabezustand. */
 export function detectVisibleVintedChallenge(): VintedChallenge | false {
@@ -88,7 +88,14 @@ export function detectVisibleVintedChallenge(): VintedChallenge | false {
   return detected;
 }
 
-export async function hasVisibleVintedChallenge(page: Pick<Page, 'evaluate'>): Promise<boolean> {
+export async function readVisibleVintedChallenge(
+  page: Pick<Page, 'evaluate'>,
+): Promise<VintedChallenge | false> {
   const result: unknown = await page.evaluate(detectVisibleVintedChallenge);
-  return result === true || vintedChallengeKinds.some((kind) => kind === result);
+  if (result === true) return 'human_check';
+  return vintedChallengeKinds.find((kind) => kind === result) ?? false;
+}
+
+export async function hasVisibleVintedChallenge(page: Pick<Page, 'evaluate'>): Promise<boolean> {
+  return (await readVisibleVintedChallenge(page)) !== false;
 }

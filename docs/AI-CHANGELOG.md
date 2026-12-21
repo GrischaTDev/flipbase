@@ -6,6 +6,23 @@
 - Bei Konten mit aktiver nativer Favoritenquelle erzeugt und zeigt Flipbase keine zweite zählerbasierte Favoriten-Benachrichtigung mehr an; neue native Favoriten lösen stattdessen direkt das Push-Ereignis (`vinted-native-favorite:<id>`) aus, und weder Glocken- noch Push-Klicks führen jemals in „Inserat bearbeiten“, sondern immer direkt in den Chat bzw. Chat-Entwurf.
 - Der direkte lesende Vinted-Abruf (`VintedDirectReader` / `impit`) erlaubt jetzt `GET /api/v2/users/<id>` und reichert neue Favoriten fehlertolerant mit Benutzername, Profilbild, letzter Aktivität und Bewertungen an; der Favoriten-Chat-Entwurf und sofort angelegte Favoritenchats zeigen diese Nutzerdaten samt Profil-Link und „Angebot senden“ direkt im Kopf an.
 
+## 2026-12-21 - Juna - Automatische Vinted-Anmeldung mit Camoucat glätten
+
+- Nach dem Absenden der Zugangsdaten wartet `submitVintedLogin` eine kurzzeitige automatische Geräteprüfung (`device_check`) bis zu 10 Sekunden ab, statt sofort in das manuelle Browserfenster zu springen; echte Prüfungen (`human_check`, `challenge_frame`, Sperre) brechen weiterhin sofort ab.
+- `camoucat-session.ts` deaktiviert Playwrights eigene Signal-Handler (`handleSIGTERM/SIGINT/SIGHUP: false`) und behandelt einen bereits geschlossenen Kontext beim Beenden sauber, sodass `docker stop` mit Exit-Code `0` statt fälschlichem `75` (`uncleanStop`) abschließt und `cookies.sqlite` zuverlässig ge-checkpointet wird.
+- Lehnt der Server eine manuelle Browser-Eingabe per HTTP `403` ab (z. B. wenn das Konto bereits eingeloggt ist), zeigt das Frontend eine verständliche Meldung mit Hinweis auf „Anmeldung prüfen & verbinden“ und lädt das Browserbild automatisch nach.
+
+## 2026-12-21 - Juna - Vinted-Versand in der Warenwirtschaft
+
+- „Versand“ ersetzt die Vorschau. Die Seite zeigt bestätigte Vinted-Verkäufe aus dem Kontoabgleich, Fristen, Probleme und private Versandscheine. Sie bietet Einzelabruf, Sammel-PDF und Druckansicht. Der bisherige Packtisch bleibt erreichbar. „Heute im Fokus“ verlinkt auf die offenen Sendungen.
+- Pro Cloud-Konto lassen sich Abruf, Anforderung, PDF-Vorrang, QR-Code, Statusübernahme und Hinweise in Flipbase einstellen. Die automatische Anforderung ist zunächst aus. Bei Aktivierung gilt sie auch für offene Verkäufe. Nach unklarem Ausgang erfolgt keine erneute automatische Anforderung. Stornos werden auch bei pausierter Statusübernahme berücksichtigt.
+- Migration und 7.617 Datenbanktests lokal bestanden. 180 ausgewählte Frontendtests und 1.287 Worker-Tests bestanden. Acht umgebungsabhängige Worker-Tests übersprungen. Typprüfung, ESLint, Shared-UI-Prüfung und Angular-Build bestanden. Warnungen zu Startpaket und `pako`. Desktop und Mobilansicht, Speichern mit Neuladen, Einzel- und Sammeldownload sowie Druckansicht mit lokalen Testdaten geprüft. Kein Live-Abruf bei Vinted.
+
+## 2026-12-21 - Juna - Lokale Versandvorschau
+
+- Unter „Warenwirtschaft → Versand“ und über „Heute im Fokus“ lassen sich zwölf Beispielbestellungen von Vinted, eBay, Kleinanzeigen und dem Online-Shop bearbeiten. Die Vorschau benötigt im Entwicklungsmodus das HTML-Attribut `data-shipping-preview`. Beim Neuladen verfallen Änderungen. Es gibt keinen Portokauf und keine Übertragung an Marktplätze.
+- In Chromium auf Desktop und Mobilgeräten mit simulierten Bildschirmgrößen geprüft. Filter, Adresskorrektur, Mustererstellung, manuelle Sendungsnummer, Statuswechsel, Abholung und Mehrfachdruck als PDF getestet. ESLint, Shared-UI-Prüfung und Angular-Build bestanden. Der Build warnt vor der Größe des Startpakets und dem CommonJS-Modul `pako`.
+
 ## 2026-12-21 - Juna - Camoucat-Fensterversatz beheben und Vinted-Onboarding verfeinern
 
 - In `camoucat-session.ts` wurde der bisher ignorierte Optionsname `preset` auf `fingerprint_preset` korrigiert sowie die Fensterposition fest auf `(0, 0)` und eine zum 1280×900-Fenster passende Windows-Bildschirmgeometrie gesetzt. Dadurch verschiebt Camoucat das Fenster nach dem Start nicht mehr in einen schwarzen Rand, und die native Maus-/Tastatureingabe der automatischen Vinted-Anmeldung trifft Cookie-Banner und Felder wieder zuverlässig.
