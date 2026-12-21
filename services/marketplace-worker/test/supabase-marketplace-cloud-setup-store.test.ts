@@ -250,3 +250,49 @@ test('expired cloud IP refuses browser access with a safe actionable error', asy
     message: 'Die Cloud-Verbindung dieses Kontos ist nicht verfügbar.',
   });
 });
+
+test('accepts valid GoLogin profile IDs in cloud setup but still rejects malformed chromium_ IDs', async () => {
+  const future = new Date(Date.now() + 86_400_000).toISOString();
+  const validStore = new SupabaseMarketplaceCloudSetupStore({
+    ...options,
+    fetch: async () =>
+      Response.json([
+        {
+          state: 'completed',
+          provider_profile_id: 'gologin-profile-123',
+          marketplace_cloud_ips: {
+            network_id: 'iproyal-private-network',
+            enabled: true,
+            country_code: 'DE',
+            is_dedicated_isp: true,
+            verified_at: '2026-10-01T00:00:00Z',
+            expires_at: future,
+          },
+        },
+      ]),
+  });
+  assert.deepEqual(await validStore.assertNetwork(scope), {
+    profileId: 'gologin-profile-123',
+    networkId: 'iproyal-private-network',
+  });
+
+  const malformedStore = new SupabaseMarketplaceCloudSetupStore({
+    ...options,
+    fetch: async () =>
+      Response.json([
+        {
+          state: 'completed',
+          provider_profile_id: 'chromium_bad',
+          marketplace_cloud_ips: {
+            network_id: 'iproyal-private-network',
+            enabled: true,
+            country_code: 'DE',
+            is_dedicated_isp: true,
+            verified_at: '2026-10-01T00:00:00Z',
+            expires_at: future,
+          },
+        },
+      ]),
+  });
+  await assert.rejects(malformedStore.assertNetwork(scope), /nicht bestätigt/);
+});

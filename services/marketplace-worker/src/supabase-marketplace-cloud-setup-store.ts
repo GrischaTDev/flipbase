@@ -43,6 +43,12 @@ export type CloudSetupAction =
 function record(candidate: unknown): candidate is Record<string, unknown> {
   return typeof candidate === 'object' && candidate !== null && !Array.isArray(candidate);
 }
+function isValidCloudSetupProfileId(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  if (value.toLowerCase().startsWith('chromium_'))
+    return chromiumAccountProfileIdPattern.test(value);
+  return /^[a-zA-Z0-9_-]{1,128}$/.test(value);
+}
 function invalid(): Error {
   return new Error('Cloud-Einrichtung konnte nicht bestätigt werden');
 }
@@ -188,9 +194,7 @@ export class SupabaseMarketplaceCloudSetupStore {
       typeof result['networkId'] !== 'string' ||
       !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(result['networkId']) ||
       result['networkId'] === 'direct' ||
-      (result['profileId'] !== null &&
-        (typeof result['profileId'] !== 'string' ||
-          !chromiumAccountProfileIdPattern.test(result['profileId']))) ||
+      (result['profileId'] !== null && !isValidCloudSetupProfileId(result['profileId'])) ||
       (result['previousProfileId'] !== null &&
         (typeof result['previousProfileId'] !== 'string' ||
           !/^[a-zA-Z0-9_-]{1,128}$/.test(result['previousProfileId']))) ||
@@ -293,8 +297,7 @@ export class SupabaseMarketplaceCloudSetupStore {
       !record(row) ||
       row['state'] !== 'completed' ||
       row['move_target_id'] != null ||
-      typeof row['provider_profile_id'] !== 'string' ||
-      !chromiumAccountProfileIdPattern.test(row['provider_profile_id'])
+      !isValidCloudSetupProfileId(row['provider_profile_id'])
     )
       throw invalid();
     const ip = row['marketplace_cloud_ips'];

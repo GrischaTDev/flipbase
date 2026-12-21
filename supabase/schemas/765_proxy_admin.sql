@@ -50,6 +50,7 @@ create trigger marketplace_proxy_bind_order before insert on public.marketplace_
 create function public.marketplace_proxy_movable(p_setup public.marketplace_cloud_setups)
 returns boolean language sql stable security invoker set search_path='' as $$
   select p_setup.state='completed' and p_setup.move_target_id is null
+    and p_setup.provider_profile_id ~ '^chromium_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
     and (p_setup.cloud_ip_slot is not null or p_setup.cloud_subscription_id is null)
     and exists(select from public.marketplace_connections c
       join public.marketplace_browser_profiles b on b.workspace_id=c.workspace_id and b.connection_id=c.id

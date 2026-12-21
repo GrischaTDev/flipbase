@@ -6,6 +6,7 @@ export interface MarketplaceBrowserServerConfig {
   publishableKey: string;
   serviceRoleKey: string;
   provider: 'local' | 'gologin' | 'chromium';
+  cloudSetupProvider?: 'chromium' | 'gologin';
   goLoginToken?: string;
   publicTestUrl?: string;
   host: string;
@@ -204,11 +205,24 @@ export function marketplaceBrowserServerConfig(
       throw new Error('Browser-Testdienst hat eine ungültige öffentliche Testseite');
     }
   }
+  const rawCloudSetupProvider = environment['MARKETPLACE_CLOUD_SETUP_PROVIDER'];
+  const cloudSetupProvider: 'chromium' | 'gologin' =
+    rawCloudSetupProvider === 'gologin' ? 'gologin' : 'chromium';
+  if (
+    rawCloudSetupProvider !== undefined &&
+    rawCloudSetupProvider !== '' &&
+    rawCloudSetupProvider !== 'chromium' &&
+    rawCloudSetupProvider !== 'gologin'
+  )
+    throw new Error('Ungültiger Cloud-Setup-Anbieter');
+  if (cloudSetupProvider === 'gologin' && !goLoginToken)
+    throw new Error('GoLogin-Zugang für Cloud-Einrichtung fehlt');
   return {
     supabaseUrl,
     publishableKey,
     serviceRoleKey,
     provider,
+    ...(cloudSetupProvider === 'gologin' ? { cloudSetupProvider } : {}),
     goLoginToken,
     publicTestUrl,
     host: environment['MARKETPLACE_BROWSER_HOST'] ?? '127.0.0.1',

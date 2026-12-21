@@ -209,12 +209,7 @@ export class GoLoginProfileProvisioner {
         throw new Error('Browserprofil muss geprüft werden');
       }
       if (stored === profileId) return;
-      await this.deleteProfile(profileId).catch(() => undefined);
-      if (error instanceof GoLoginApiLimitError || error instanceof GoLoginProfileLimitError)
-        throw error;
-      // Unbekannte Anbieterfehler können Token enthalten und bleiben privat.
-      // eslint-disable-next-line preserve-caught-error
-      throw new Error('Browserprofil konnte nicht zugeordnet werden');
+      return this.rollbackProfile(profileId, error, 'Browserprofil konnte nicht zugeordnet werden');
     }
   }
 
@@ -235,6 +230,61 @@ export class GoLoginProfileProvisioner {
     if (!isRecord(row) || typeof row['provider_profile_id'] !== 'string')
       throw new Error('Ungültige Profilzuordnung');
     return row['provider_profile_id'];
+  }
+
+  async createWindowsProfileWithProxy(
+    connectionId: string,
+    proxy: GoLoginCustomProxy,
+  ): Promise<string> {
+    const response = await this.request('https://api.gologin.com/browser/quick', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.goLoginToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ name: `Flipbase Vinted ${connectionId}`, os: 'win' }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    await assertGoLoginApiAvailable(response);
+    if (response.status !== 201) throw new Error('Browserprofil konnte nicht erstellt werden');
+    const created: unknown = await response.json();
+    if (
+      !isRecord(created) ||
+      typeof created['id'] !== 'string' ||
+      !profileIdPattern.test(created['id'])
+    )
+      throw new Error('Browserprofil konnte nicht bestätigt werden');
+    const profileId = created['id'];
+    try {
+      await this.network.configureCustomProxy(profileId, proxy);
+      return profileId;
+    } catch (error) {
+      return this.rollbackProfile(
+        profileId,
+        error,
+        'Eigener Proxy konnte dem GoLogin-Profil nicht zugeordnet werden',
+      );
+    }
+  }
+
+  private async rollbackProfile(
+    profileId: string,
+    error: unknown,
+    message: string,
+  ): Promise<never> {
+    await this.deleteProfileById(profileId);
+    if (error instanceof GoLoginApiLimitError || error instanceof GoLoginProfileLimitError)
+      throw error;
+    // Unbekannte Anbieterfehler können Zugangsdaten enthalten, auch in der Fehlerursache.
+    throw new Error(message);
+  }
+
+  async deleteProfileById(profileId: string): Promise<void> {
+    try {
+      await this.deleteProfile(profileId);
+    } catch {
+      throw new Error('Browserprofil konnte nicht bereinigt werden');
+    }
   }
 
   private async deleteProfile(profileId: string): Promise<void> {

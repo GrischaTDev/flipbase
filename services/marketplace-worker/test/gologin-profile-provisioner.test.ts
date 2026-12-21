@@ -149,6 +149,52 @@ test('deletes a new provider profile when permission is revoked during creation'
   });
 });
 
+test('reports an unconfirmed deletion after access is revoked', async () => {
+  const f = fixture({ revokeAfterCreate: true, uncertainDelete: true });
+  await assert.rejects(f.provisioner.prepare(scope), /Browserprofil konnte nicht bereinigt werden/);
+  assert.equal(f.counts().deleted, 1);
+  assert.equal(f.counts().stored, null);
+});
+
+test('keeps provider secrets out of configuration and cleanup errors', async () => {
+  for (const failedDelete of [false, true]) {
+    let deletions = 0;
+    const provisioner = new GoLoginProfileProvisioner({
+      supabaseUrl: 'https://database.example.test',
+      publishableKey: 'public-key',
+      serviceRoleKey: 'server-key',
+      goLoginToken: 'provider-token',
+      fetch: async (_input, init) => {
+        if (init?.method === 'POST') return json({ id: profileId }, 201);
+        if (init?.method === 'DELETE') {
+          deletions++;
+          if (!failedDelete) return new Response(null, { status: 204 });
+        }
+        throw new Error('private-provider-token');
+      },
+    });
+    await assert.rejects(
+      provisioner.createWindowsProfileWithProxy(scope.connectionId, {
+        mode: 'http',
+        host: 'proxy.example',
+        port: 8080,
+      }),
+      (error: unknown) => {
+        assert.ok(error instanceof Error);
+        assert.equal(error.cause, undefined);
+        assert.equal(
+          error.message,
+          failedDelete
+            ? 'Browserprofil konnte nicht bereinigt werden'
+            : 'Eigener Proxy konnte dem GoLogin-Profil nicht zugeordnet werden',
+        );
+        return true;
+      },
+    );
+    assert.equal(deletions, 1);
+  }
+});
+
 test('keeps a committed profile after a lost database acknowledgement', async () => {
   const f = fixture({ loseInsertAck: true });
   await f.provisioner.prepare(scope);
