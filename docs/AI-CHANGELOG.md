@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-21 - Juna - CI- und Marketplace-Release-Laufzeiten drastisch verkürzen
+
+- Die nativen Marketplace-Worker-Browsertests laufen im PR-CI jetzt gewichtet auf bis zu 4 parallelen Shards (`worker_browser_matrix`) mit Parallelität `2` und gecachtem Playwright-Chromium statt sequentiell in einem einzelnen 12-Minuten-Job; im manuellen Publisher ersetzt `install-ci-browsers.mjs` das langsame `playwright install --with-deps` und nutzt Browser-Cache sowie Parallelität `3`.
+- Der Docker-Bau der drei Marketplace-Images (`worker`, `chromium-broker`, `chromium-session`) nutzt jetzt getrennte BuildKit-GHA-Cache-Scopes (`MARKETPLACE_IMAGE_CACHE=gha`), und der Publisher lädt alle drei Images parallel zu GHCR hoch, während die Push-Logs weiterhin getrennt und vollständig für `publicationReceipt` ausgegeben werden.
+- `deploy-existing` in `scripts/marketplace-release.mjs` akzeptiert jetzt auch bereits geprüfte und veröffentlichte Hauptzweig-Images aus einem `ci.yml`-Lauf, bei dem `Required checks` und `Publish verified Marketplace images` bestanden haben und ausschließlich der finale `Deploy Marketplace to production`-Schritt durch einen neueren `master`-Commit überholt wurde.
+
 ## 2026-12-21 - Juna - Vinted-Geräteprüfung im DataDome-Iframe bei automatischer Anmeldung sauber abwarten
 
 - `readVisibleVintedChallenge` prüft bei einem erkannten `challenge_frame` jetzt auch sichtbare `captcha-delivery.com`-Unterframes (analog zu `observeLoginPage`) und ordnet sowohl erkannten `device_check`-Text im Iframe als auch noch ladende `/interstitial/`-Frames korrekt als `device_check` statt `challenge_frame` ein; interaktive `/captcha/`-Frames bleiben sofort `interaction_required`.

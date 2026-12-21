@@ -133,6 +133,20 @@ jobs:
       - name: Set up Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      - name: Cache Playwright browsers for manual publication
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-${{ runner.arch }}-playwright-chromium-${{ hashFiles('package-lock.json') }}
+
+      - name: Cache worker Chromium browser for manual publication
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/flipbase-worker-browsers
+          key: ${{ runner.os }}-${{ runner.arch }}-worker-chromium-${{ hashFiles('services/marketplace-worker/package-lock.json') }}
+
       # Bei übernommenem PR-Nachweis liefen Erweiterung und native Workerbrowser
       # bereits für denselben Dateibaum und dieselbe Auswahl. Manuelle Läufe und
       # Pushes ohne passenden Nachweis prüfen weiterhin vollständig.
@@ -147,17 +161,18 @@ jobs:
           fi
           npm ci --ignore-scripts
           npm ci --prefix services/marketplace-worker --ignore-scripts
-          npx playwright install --with-deps chromium
-          (cd services/marketplace-worker && PLAYWRIGHT_BROWSERS_PATH="$FLIPBASE_WORKER_BROWSERS_PATH" npx playwright install --with-deps chromium)
+          node scripts/install-ci-browsers.mjs chromium
+          (cd services/marketplace-worker && PLAYWRIGHT_BROWSERS_PATH="$FLIPBASE_WORKER_BROWSERS_PATH" node ../../scripts/install-ci-browsers.mjs chromium)
           MARKETPLACE_CHECK_PLAN="$(node --input-type=module -e 'import {selectMarketplaceChecks} from "./scripts/marketplace-check-selection.mjs"; console.log(JSON.stringify(await selectMarketplaceChecks(null)));')"
           export MARKETPLACE_CHECK_PLAN
           node scripts/run-marketplace-checks.mjs extension
           PLAYWRIGHT_BROWSERS_PATH="$FLIPBASE_WORKER_BROWSERS_PATH" node scripts/configure-worker-browser-sandbox.mjs
-          PLAYWRIGHT_BROWSERS_PATH="$FLIPBASE_WORKER_BROWSERS_PATH" node scripts/run-marketplace-checks.mjs worker-browser
+          PLAYWRIGHT_BROWSERS_PATH="$FLIPBASE_WORKER_BROWSERS_PATH" WORKER_BROWSER_CONCURRENCY=3 node scripts/run-marketplace-checks.mjs worker-browser
 
       - name: Build and check selected marketplace images
         env:
           MARKETPLACE_CHECK_PLAN: '{"extensionRequired":true,"workerBrowserTests":[],"workerImageRequired":true,"sessionImageRequired":true}'
+          MARKETPLACE_IMAGE_CACHE: gha
         run: node scripts/run-marketplace-checks.mjs images
 
       - name: Log in to container registry
@@ -169,24 +184,41 @@ jobs:
 
       - name: Publish verified marketplace images
         run: |
-          for attempt in 1 2 3; do
-            docker push "ghcr.io/grischatdev/flipbase-marketplace-worker:sha-$GITHUB_SHA" && break
-            [ "$attempt" -lt 3 ] || exit 1
-            echo "GHCR-Push für flipbase-marketplace-worker fehlgeschlagen (Versuch $attempt/3), erneuter Versuch in 10s..."
-            sleep 10
-          done
-          for attempt in 1 2 3; do
-            docker push "ghcr.io/grischatdev/flipbase-chromium-broker:sha-$GITHUB_SHA" && break
-            [ "$attempt" -lt 3 ] || exit 1
-            echo "GHCR-Push für flipbase-chromium-broker fehlgeschlagen (Versuch $attempt/3), erneuter Versuch in 10s..."
-            sleep 10
-          done
-          for attempt in 1 2 3; do
-            docker push "ghcr.io/grischatdev/flipbase-chromium-session:sha-$GITHUB_SHA" && break
-            [ "$attempt" -lt 3 ] || exit 1
-            echo "GHCR-Push für flipbase-chromium-session fehlgeschlagen (Versuch $attempt/3), erneuter Versuch in 10s..."
-            sleep 10
-          done
+          push_dir="$(mktemp -d "$RUNNER_TEMP/marketplace-push.XXXXXX")"
+          trap 'rm -rf "$push_dir"' EXIT
+          (
+            for attempt in 1 2 3; do
+              docker push "ghcr.io/grischatdev/flipbase-marketplace-worker:sha-$GITHUB_SHA" >"$push_dir/worker.log" 2>&1 && exit 0
+              [ "$attempt" -lt 3 ] || exit 1
+              echo "GHCR-Push für flipbase-marketplace-worker fehlgeschlagen (Versuch $attempt/3), erneuter Versuch in 10s..." >&2
+              sleep 10
+            done
+          ) &
+          pid_worker=$!
+          (
+            for attempt in 1 2 3; do
+              docker push "ghcr.io/grischatdev/flipbase-chromium-broker:sha-$GITHUB_SHA" >"$push_dir/broker.log" 2>&1 && exit 0
+              [ "$attempt" -lt 3 ] || exit 1
+              echo "GHCR-Push für flipbase-chromium-broker fehlgeschlagen (Versuch $attempt/3), erneuter Versuch in 10s..." >&2
+              sleep 10
+            done
+          ) &
+          pid_broker=$!
+          (
+            for attempt in 1 2 3; do
+              docker push "ghcr.io/grischatdev/flipbase-chromium-session:sha-$GITHUB_SHA" >"$push_dir/session.log" 2>&1 && exit 0
+              [ "$attempt" -lt 3 ] || exit 1
+              echo "GHCR-Push für flipbase-chromium-session fehlgeschlagen (Versuch $attempt/3), erneuter Versuch in 10s..." >&2
+              sleep 10
+            done
+          ) &
+          pid_session=$!
+          status=0
+          wait "$pid_worker" || status=1
+          wait "$pid_broker" || status=1
+          wait "$pid_session" || status=1
+          cat "$push_dir/worker.log" "$push_dir/broker.log" "$push_dir/session.log"
+          exit "$status"
 
       - name: Bind public digests to the tested images and runtime
         id: manifest

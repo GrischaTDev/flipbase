@@ -58,4 +58,5 @@ jobs:
       - name: Build and check selected marketplace images
         env:
           MARKETPLACE_CHECK_PLAN: ${{ inputs.check_plan }}
+          MARKETPLACE_IMAGE_CACHE: gha
         run: node scripts/run-marketplace-checks.mjs images

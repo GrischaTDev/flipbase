@@ -15,9 +15,11 @@ import {
   selectMarketplaceChecksFromFiles,
 } from './marketplace-check-selection.mjs';
 import {
+  buildWorkerBrowserMatrix,
   marketplaceCheckCommands,
   marketplaceImageCommands,
   runMarketplaceChecks,
+  selectWorkerBrowserShard,
 } from './run-marketplace-checks.mjs';
 
 const select = (paths, files = {}) => selectMarketplaceChecksFromFiles(paths, files);
@@ -606,4 +608,65 @@ test('gemeinsamer Fotorenderer wählt Uploadbrowser und beide Images aus', () =>
   assert.deepEqual(plan.workerBrowserTests, [browserTest]);
   assert.equal(plan.workerImageRequired, true);
   assert.equal(plan.sessionImageRequired, true);
+});
+
+test('Worker-Browser-Sharding verteilt Dateien vollständig, eindeutig und ausgewogen', () => {
+  const manyTests = [
+    'services/marketplace-worker/test/browser/vinted-listing-submit.browser.test.ts',
+    'services/marketplace-worker/test/browser/vinted-listing-choices.browser.test.ts',
+    'services/marketplace-worker/test/browser/vinted-listing-fields.browser.test.ts',
+    'services/marketplace-worker/test/browser/vinted-listing-photos.browser.test.ts',
+    'services/marketplace-worker/test/browser/vinted-login.browser.test.ts',
+    'services/marketplace-worker/test/browser/vinted-listing-update.browser.test.ts',
+    'services/marketplace-worker/test/browser/vinted-listing-price.browser.test.ts',
+    'services/marketplace-worker/test/browser/vinted-challenge.browser.test.ts',
+    'services/marketplace-worker/test/browser/browser-drag.browser.test.ts',
+  ];
+  assert.deepEqual(buildWorkerBrowserMatrix([]), []);
+  assert.deepEqual(buildWorkerBrowserMatrix(manyTests.slice(0, 2)), [{ shard: '1/1' }]);
+  assert.deepEqual(buildWorkerBrowserMatrix(manyTests.slice(0, 5)), [
+    { shard: '1/2' },
+    { shard: '2/2' },
+  ]);
+  const matrix = buildWorkerBrowserMatrix(manyTests);
+  assert.deepEqual(matrix, [
+    { shard: '1/4' },
+    { shard: '2/4' },
+    { shard: '3/4' },
+    { shard: '4/4' },
+  ]);
+  const plan = { extensionRequired: false, workerBrowserTests: manyTests };
+  const combined = matrix.flatMap(({ shard }) => {
+    const commands = marketplaceCheckCommands('worker-browser', plan, { shard, concurrency: 2 });
+    assert.equal(commands.length, 1);
+    assert.equal(commands[0][2], '--test-concurrency=2');
+    return commands[0].slice(3);
+  });
+  assert.deepEqual([...combined].sort(), [...manyTests].sort());
+  // Die vier schwersten Dateien landen auf vier verschiedenen Shards.
+  const heavy = manyTests.slice(0, 4);
+  for (const { shard } of matrix) {
+    const filesInShard = selectWorkerBrowserShard(manyTests, shard);
+    assert.equal(filesInShard.filter((file) => heavy.includes(file)).length, 1);
+  }
+  for (const invalidShard of ['0/4', '5/4', '1/0', 'bad'])
+    assert.throws(() => marketplaceCheckCommands('worker-browser', plan, { shard: invalidShard }));
+  for (const invalidConcurrency of ['0', '5', 'abc'])
+    assert.throws(() =>
+      marketplaceCheckCommands('worker-browser', plan, { concurrency: invalidConcurrency }),
+    );
+});
+
+test('Marketplace-Imagebau aktiviert optional getrennte BuildKit-GHA-Scopes', () => {
+  const { commands } = marketplaceImageCommands(select(null), 'sha-test', { cache: 'gha' });
+  const dockerCalls = commands.filter(([command]) => command === 'docker').map(([, args]) => args);
+  assert.equal(dockerCalls.length, 3);
+  assert.ok(dockerCalls[0].includes('type=gha,scope=marketplace-worker'));
+  assert.ok(dockerCalls[0].includes('type=gha,scope=marketplace-worker,mode=max'));
+  assert.ok(dockerCalls[1].includes('type=gha,scope=marketplace-worker'));
+  assert.ok(dockerCalls[1].includes('type=gha,scope=marketplace-broker'));
+  assert.ok(dockerCalls[1].includes('type=gha,scope=marketplace-broker,mode=max'));
+  assert.ok(dockerCalls[2].includes('type=gha,scope=marketplace-session'));
+  assert.ok(dockerCalls[2].includes('type=gha,scope=marketplace-session,mode=max'));
+  assert.throws(() => marketplaceImageCommands(select(null), 'sha-test', { cache: 'invalid' }));
 });
