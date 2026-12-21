@@ -659,8 +659,9 @@
           </app-notice-banner>
         } @else if (store.interactionRequired() && !store.accountPage()) {
           <app-notice-banner announcement="status">
-            Prüfe die Meldung von Vinted im Browserfenster und klicke danach auf „Anmeldung prüfen
-            &amp; verbinden“.
+            Prüfe die Meldung von Vinted. Wenn Deine Sitzung blockiert ist, beende die Anmeldung.
+            Falls Vinted eine Prüfung anzeigt, schließe sie ab und klicke unten rechts auf
+            „Anmeldung prüfen &amp; verbinden“.
           </app-notice-banner>
         }
         @if (registration() && !store.readOnly()) {

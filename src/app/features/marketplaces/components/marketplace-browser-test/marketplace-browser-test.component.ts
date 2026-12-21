@@ -247,18 +247,8 @@ export class MarketplaceBrowserTestComponent {
         });
       }
     }, 3000);
-    const frameRefreshInterval = setInterval(() => {
-      if (
-        document.visibilityState === 'visible' &&
-        this.store.session()?.frameUrl &&
-        !this.pointerGesture &&
-        !this.store.busy()
-      )
-        void this.store.refreshFrameQuietly?.();
-    }, 2500);
     inject(DestroyRef).onDestroy(() => {
       clearInterval(interval);
-      clearInterval(frameRefreshInterval);
       this.resetPointer();
       this.loginForm.reset();
       this.registrationForm.reset();

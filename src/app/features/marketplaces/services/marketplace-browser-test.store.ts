@@ -67,7 +67,6 @@ export class MarketplaceBrowserTestStore {
   readonly startManualLogin = this.browser.startManualLogin.bind(this.browser);
   readonly startAccountPage = this.browser.startAccountPage.bind(this.browser);
   readonly refresh = this.browser.refresh.bind(this.browser);
-  readonly refreshFrameQuietly = this.browser.refreshFrameQuietly.bind(this.browser);
 
   async input(input: BrowserTestInput): Promise<void> {
     this.interactionPollPausedKey.set(null);

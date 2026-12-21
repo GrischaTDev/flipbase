@@ -20,8 +20,8 @@ import {
   type BrowserSessionTarget,
 } from './marketplace-browser-test-api.service';
 
-/** Nachladezeitpunkte des Browserbilds nach einer bestätigten Eingabe. */
-export const frameReloadDelaysAfterInputMs = [700, 2000] as const;
+/** Nachladezeitpunkte des Browserbilds nach einer bestätigten Eingabe (inkl. verzögerter Prüf-/Ladewechsel). */
+export const frameReloadDelaysAfterInputMs = [700, 2000, 4500, 8000] as const;
 
 class BrowserDialogDisconnectedError extends Error {}
 
@@ -602,27 +602,6 @@ export class MarketplaceBrowserSession {
     )
       return;
     await this.start(true, target);
-  }
-
-  /** Lädt das Browserbild still im Hintergrund nach, ohne Eingaben zu sperren. */
-  async refreshFrameQuietly(): Promise<void> {
-    const active = this.session();
-    if (
-      !active ||
-      this.busy() ||
-      this.presenceLost() ||
-      this.cloudVerified() ||
-      this.cloudCompleted() ||
-      this.destroyed
-    )
-      return;
-    const revision = this.revision;
-    try {
-      const token = this.currentToken();
-      await this.loadFrame(active.key, revision, active.scope, active.id, token);
-    } catch {
-      // Stille Aktualisierung unterbricht keine laufende Eingabe.
-    }
   }
 
   async refresh(): Promise<void> {
