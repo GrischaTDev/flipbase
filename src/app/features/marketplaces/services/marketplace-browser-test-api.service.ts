@@ -28,6 +28,7 @@ import type {
 import {
   MarketplaceCloudAccountBusyError,
   BrowserTestSessionEndedError,
+  BrowserTestInputDeniedError,
   BrowserPresenceUnavailableError,
   CloudSetupPresenceRequiredError,
   BrowserTestSessionBusyError,
@@ -516,6 +517,7 @@ export class MarketplaceBrowserTestApiService {
       accessToken,
     );
     if (response.status === 410) throw new BrowserTestSessionEndedError();
+    if (response.status === 403) throw new BrowserTestInputDeniedError();
     if (!response.ok) throw new Error('Eingabe konnte nicht bestätigt werden');
   }
 

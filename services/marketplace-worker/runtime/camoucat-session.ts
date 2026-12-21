@@ -280,6 +280,11 @@ export async function launchCamoucatSession(options: {
     env,
     firefoxUserPrefs: built.firefoxUserPrefs,
     headless: false,
+    // chromium-session.ts übernimmt SIGTERM/SIGINT selbst, damit context.close() nicht
+    // mit Playwrights eingebautem Signal-Beender kollidiert und fälschlich Exit 75 auslöst.
+    handleSIGTERM: false,
+    handleSIGINT: false,
+    handleSIGHUP: false,
     acceptDownloads: false,
     locale: 'de-DE',
     timezoneId: 'Europe/Berlin',
@@ -297,33 +302,49 @@ export async function launchCamoucatSession(options: {
 
   const version = context.browser()?.version() ?? '159.0';
   let closed = false;
+  let contextClosed = false;
+  context.on('close', () => {
+    contextClosed = true;
+  });
   const close = async (): Promise<void> => {
     if (closed) return;
     closed = true;
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
-      await Promise.race([
-        context.close(),
-        new Promise<never>((_, reject) => {
-          timeout = setTimeout(() => reject(new Error('Camoucat-Stopp unbestätigt')), 30_000);
-        }),
-      ]);
+      if (!contextClosed) {
+        await Promise.race([
+          context.close().catch((error: unknown) => {
+            if (
+              contextClosed ||
+              (error instanceof Error &&
+                /Target page, context or browser has been closed|Browser has been closed/i.test(
+                  error.message,
+                ))
+            )
+              return;
+            throw error;
+          }),
+          new Promise<never>((_, reject) => {
+            timeout = setTimeout(() => reject(new Error('Camoucat-Stopp unbestätigt')), 30_000);
+          }),
+        ]);
+      }
     } finally {
       clearTimeout(timeout);
-    }
-    // Stellt sicher, dass alle Sitzungscookies vor dem Containerende in cookies.sqlite
-    // zusammengeführt sind, damit rein lesende Direktabrufe (?immutable=1) sie sofort sehen.
-    const cookieFile = join(profileDir, 'cookies.sqlite');
-    if (existsSync(cookieFile)) {
-      try {
-        const database = new DatabaseSync(cookieFile);
+      // Stellt sicher, dass alle Sitzungscookies vor dem Containerende in cookies.sqlite
+      // zusammengeführt sind, damit rein lesende Direktabrufe (?immutable=1) sie sofort sehen.
+      const cookieFile = join(profileDir, 'cookies.sqlite');
+      if (existsSync(cookieFile)) {
         try {
-          database.exec('PRAGMA wal_checkpoint(TRUNCATE)');
-        } finally {
-          database.close();
+          const database = new DatabaseSync(cookieFile);
+          try {
+            database.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+          } finally {
+            database.close();
+          }
+        } catch {
+          // Fehlende oder leere Cookie-Datenbank darf den bestätigten Stopp nicht entwerten.
         }
-      } catch {
-        // Fehlende oder leere Cookie-Datenbank darf den bestätigten Stopp nicht entwerten.
       }
     }
   };
