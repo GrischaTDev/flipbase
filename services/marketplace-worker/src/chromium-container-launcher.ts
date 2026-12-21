@@ -46,6 +46,7 @@ export interface ChromiumContainerLauncherOptions {
   ) => void;
   onUncleanStop?: (exitCode: number, oomKilled: boolean) => void;
   stopResults?: ChromiumStopResultStore;
+  defaultEngine?: 'chrome' | 'camoucat';
 }
 
 async function executeDocker(argumentsList: string[], input?: string): Promise<string> {
@@ -371,6 +372,8 @@ export class ChromiumContainerLauncher {
         if (!/^ws:\/\/172\.30\.88\.3:4181\/session\/[0-9a-f-]{36}$/.test(remoteEndpoint))
           throw new Error('Ungültiger GoLogin-Sitzungskanal');
         launchOptions.remoteEndpoint = remoteEndpoint;
+      } else if (this.options.defaultEngine === 'camoucat') {
+        launchOptions.engine = 'camoucat';
       }
       stage = 'network_verification';
       await this.verifyNetwork();

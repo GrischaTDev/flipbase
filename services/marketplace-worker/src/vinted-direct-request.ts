@@ -1,4 +1,5 @@
 import { createDecipheriv, pbkdf2Sync, randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
@@ -20,10 +21,13 @@ export interface DirectReadCookie {
   value: string;
 }
 
+export type DirectReadBrowser = 'chrome' | 'firefox';
+
 export type DirectRequest = (
   url: string,
   headers: Record<string, string>,
   proxy: DirectReadProxy,
+  browser?: DirectReadBrowser,
 ) => Promise<VintedDirectResponse>;
 
 const sessionLifetimeMs = 5 * 60_000;
@@ -33,8 +37,38 @@ const maxBodyBytes = 3 * 1024 * 1024;
 // ebenso: Die Anmeldung erneuert ausschließlich Chrome.
 const browserOnlyCookies = new Set(['cf_clearance', '__cf_bm', 'datadome', 'refresh_token_web']);
 
-/** Liest die Vinted-Anmeldung eines beendeten Chrome-Profils; schreibt nichts. */
+/** Erkennt anhand der vorhandenen Cookie-Datenbank, ob das Profil Firefox/Camoucat oder Chrome nutzt. */
+export function detectVintedProfileBrowser(profileDirectory: string): DirectReadBrowser {
+  return existsSync(join(profileDirectory, 'camoucat', 'cookies.sqlite')) ? 'firefox' : 'chrome';
+}
+
+function readFirefoxProfileCookies(cookieFile: string): DirectReadCookie[] {
+  const location = pathToFileURL(cookieFile);
+  // Unveränderlich geöffnet: keine Sperr- oder Journaldateien im Profil.
+  location.search = '?immutable=1';
+  const database = new DatabaseSync(location, { readOnly: true });
+  try {
+    const cookies: DirectReadCookie[] = [];
+    for (const row of database
+      .prepare(
+        "select host, name, value from moz_cookies where host in ('.vinted.de', '.www.vinted.de', 'www.vinted.de')",
+      )
+      .all()) {
+      const name = String(row['name']);
+      const value = String(row['value']);
+      if (browserOnlyCookies.has(name) || !/^[\x20-\x7e]*$/.test(value)) continue;
+      cookies.push({ host: String(row['host']), name, value });
+    }
+    return cookies;
+  } finally {
+    database.close();
+  }
+}
+
+/** Liest die Vinted-Anmeldung eines beendeten Chrome- oder Camoucat-Profils; schreibt nichts. */
 export function readVintedProfileCookies(profileDirectory: string): DirectReadCookie[] {
+  const firefoxCookies = join(profileDirectory, 'camoucat', 'cookies.sqlite');
+  if (existsSync(firefoxCookies)) return readFirefoxProfileCookies(firefoxCookies);
   const location = pathToFileURL(join(profileDirectory, 'Default', 'Cookies'));
   // Unveränderlich geöffnet: keine Sperr- oder Journaldateien im Chrome-Profil.
   location.search = '?immutable=1';
@@ -88,11 +122,16 @@ function proxyUrl(proxy: DirectReadProxy): string {
   return address.href;
 }
 
-/** Ein GET über die feste IP des Kontos mit echtem Chrome-TLS-Fingerabdruck. Weiterleitungen werden nicht verfolgt. */
-export const requestThroughProxy: DirectRequest = async (url, headers, proxy) => {
+/** Ein GET über die feste IP des Kontos mit passendem Browser-TLS-Fingerabdruck. Weiterleitungen werden nicht verfolgt. */
+export const requestThroughProxy: DirectRequest = async (
+  url,
+  headers,
+  proxy,
+  browser = 'chrome',
+) => {
   try {
     const impit = new Impit({
-      browser: 'chrome',
+      browser,
       proxyUrl: proxyUrl(proxy),
     });
     const response = await impit.fetch(url, {
@@ -146,6 +185,7 @@ interface DirectReadSession {
   expiresAt: number;
   cookies: DirectReadCookie[];
   proxy: DirectReadProxy;
+  browser: DirectReadBrowser;
 }
 
 /** Kurzlebige Lesesitzungen im Browserdienst. Anmeldedaten verlassen diesen Dienst nicht. */
@@ -162,6 +202,7 @@ export class VintedDirectRequests {
     profileDirectory: string,
     proxy: DirectReadProxy,
   ): { session: string; accessExpiresAt: number | null } {
+    const browser = detectVintedProfileBrowser(profileDirectory);
     const cookies = readVintedProfileCookies(profileDirectory);
     const id = randomUUID();
     this.sessions.set(profileId, {
@@ -169,6 +210,7 @@ export class VintedDirectRequests {
       expiresAt: Date.now() + sessionLifetimeMs,
       cookies,
       proxy,
+      browser,
     });
     return { session: id, accessExpiresAt: vintedAccessExpiresAt(cookies) };
   }
@@ -196,6 +238,7 @@ export class VintedDirectRequests {
         Cookie: cookies.map((cookie) => `${cookie.name}=${cookie.value}`).join('; '),
       },
       session.proxy,
+      session.browser,
     );
   }
 

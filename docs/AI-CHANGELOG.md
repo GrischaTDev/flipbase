@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-21 - Juna - Camoucat als lizenzfreien Anti-Detect-Browser im Sitzungsimage ergänzen
+
+- Das isolierte Browser-Sitzungsimage enthält jetzt zusätzlich zum bestehenden Chrome das per SHA-256 geprüfte Open-Source-Camoucat-Binary (`v159.0-beta.48`, `camoucat@0.5.12`) mit fester Windows-Geräteidentität je Profil (`/profile/camoucat-identity.json`).
+- Bestehende Chrome-Profile (`/profile/Default`) laufen unverändert weiter auf Chrome; neue Profile starten bei `MARKETPLACE_SESSION_ENGINE=camoucat` automatisch mit Camoucat.
+- Direkte lesende Vinted-Abrufe über `impit` erkennen jetzt auch Camoucat-/Firefox-Cookie-Datenbanken (`camoucat/cookies.sqlite`) und verwenden dafür den passenden Firefox-TLS-Fingerabdruck.
+
 ## 2026-12-21 - Juna - GoLogin für die Cloud-Kontoeinrichtung anbinden
 
 - Der Worker reicht `MARKETPLACE_CLOUD_SETUP_PROVIDER` aus der Konfiguration an die Profileinrichtung weiter, sodass neue Cloud-Vinted-Konten wahlweise mit GoLogin-Windows-Profilen und reservierter IPRoyal-IP eingerichtet werden können.

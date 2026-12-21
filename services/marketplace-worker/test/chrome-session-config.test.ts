@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseChromeSessionConfiguration } from '../runtime/chrome-session-config.ts';
+import { loadOrCreateCamoucatIdentity } from '../runtime/camoucat-session.ts';
 
 const configuration = { headless: false, locale: 'de-DE', viewport: { width: 1280, height: 900 } };
 
@@ -40,6 +43,7 @@ test('keeps authenticated upstream credentials out of browser arguments', () => 
 test('rejects unknown settings, invalid dimensions, headless mode and unsafe proxy addresses', () => {
   for (const invalid of [
     { ...configuration, args: ['--no-sandbox'] },
+    { ...configuration, engine: 'webkit' },
     { ...configuration, headless: true },
     { ...configuration, locale: '--no-sandbox' },
     { ...configuration, viewport: { width: -1, height: 900 } },
@@ -64,4 +68,22 @@ test('keeps the cloud Chrome in German for new and existing profiles', async () 
     dockerfile,
     /'\{"ForcedLanguages":\["de-DE","de","en-US","en"\]\}' > \/etc\/opt\/chrome\/policies\/managed\/flipbase-languages\.json/u,
   );
+});
+
+test('accepts optional camoucat session engine and persists one Windows identity per profile', async () => {
+  assert.equal(parseChromeSessionConfiguration(configuration).engine, 'chrome');
+  assert.equal(
+    parseChromeSessionConfiguration({ ...configuration, engine: 'camoucat' }).engine,
+    'camoucat',
+  );
+  const root = await mkdtemp(join(tmpdir(), 'flipbase-camoucat-id-'));
+  try {
+    const file = join(root, 'camoucat-identity.json');
+    const first = await loadOrCreateCamoucatIdentity(file);
+    const second = await loadOrCreateCamoucatIdentity(file);
+    assert.equal(first.os, 'windows');
+    assert.deepEqual(second, first);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
