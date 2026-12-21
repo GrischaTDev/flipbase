@@ -153,6 +153,35 @@ create trigger vinted_sync_shipment after insert or update of body,observed_at o
 for each row when (new.kind='sale' and new.body->>'saleState' in ('sold','shipped','cancelled','relisted','completed'))
 execute function public.vinted_sync_shipment();
 
+-- Ein unveränderter Chat bleibt beim Import im Cache. Bereits verfügbare Scheine
+-- deshalb auch nach einem erfolgreichen Kontoabgleich rein lesend nachholen.
+create function public.vinted_catch_up_labels()
+returns trigger language plpgsql security invoker set search_path='' as $$
+declare v_sale uuid;
+begin
+  for v_sale in
+    select e.id from public.marketplace_account_entries e
+    where e.workspace_id=new.workspace_id and e.connection_id=new.id and e.kind='sale'
+      and e.body->>'sellerId'=new.external_account_id and e.body->>'saleState'='sold'
+      and e.body->>'shippingLabelAction'='available'
+      and not exists (select from public.marketplace_shipping_labels l
+        where l.workspace_id=e.workspace_id and l.connection_id=e.connection_id
+          and l.external_transaction_id=e.external_id and l.external_shipment_id=e.body->>'shipmentId')
+    order by e.sort_at desc
+    for update of e skip locked
+  loop
+    perform public.vinted_schedule_label(v_sale);
+  end loop;
+  return new;
+end;
+$$;
+revoke all on function public.vinted_catch_up_labels() from public,anon,authenticated;
+create trigger vinted_catch_up_labels after update of last_synced_at on public.marketplace_connections
+for each row when (new.marketplace='vinted' and new.execution_mode='cloud' and new.status='connected'
+  and not new.account_banned and new.last_synced_at is not null
+  and (old.last_synced_at is null or new.last_synced_at>old.last_synced_at))
+execute function public.vinted_catch_up_labels();
+
 create function public.vinted_refresh_shipments(p_workspace_id uuid,p_connection_id uuid)
 returns void language plpgsql security definer set search_path='' as $$
 begin

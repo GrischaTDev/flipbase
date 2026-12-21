@@ -58,5 +58,28 @@ select set_config('request.jwt.claims','{"sub":"46800000-0000-4000-8000-00000000
 select is((select count(*)::int from public.vinted_shipments),0,'Fremde Sendungen sind verborgen');
 select is((select count(*)::int from public.vinted_shipping_settings),0,'Fremde Versandoptionen sind verborgen');
 reset role;
+
+-- Bestandsverkäufe mit unverändertem Chat werden beim Kontoabgleich nicht erneut geschrieben.
+update public.vinted_shipping_settings set auto_fetch=false where seller_id='468';
+insert into public.marketplace_account_entries (workspace_id,connection_id,kind,external_id,body,observed_at)
+select workspace_id,connection_id,'sale',n::text,
+  body || jsonb_build_object('shipmentId',(n+100)::text,'shippingLabelAction',case when n=5 then 'order' else 'available' end,
+    'saleState',case when n=6 then 'cancelled' else 'sold' end), now()-interval '1 day'
+from public.marketplace_account_entries cross join generate_series(3,6) n
+where connection_id='46800000-0000-4000-8000-000000000021' and kind='sale' and external_id='1';
+insert into public.marketplace_shipping_labels(workspace_id,connection_id,external_transaction_id,external_shipment_id,title,storage_path,mime_type,byte_size)
+values ('46800000-0000-4000-8000-000000000011','46800000-0000-4000-8000-000000000021','4','104','Vorhanden',
+  '46800000-0000-4000-8000-000000000011/46800000-0000-4000-8000-000000000021/4.pdf','application/pdf',1234);
+update public.marketplace_connections set last_synced_at=now()-interval '5 minutes' where external_account_id='468';
+select is((select count(*) from public.marketplace_account_actions where external_account_id='468' and external_id in ('3','4','5','6')),0::bigint,'Abgeschalteter Abruf bleibt aus');
+-- Ohne Einstellungszeile gilt wie bei der Migration der Standardabruf.
+delete from public.vinted_shipping_settings where seller_id='468';
+set local role service_role;
+update public.marketplace_connections set last_synced_at=now() where external_account_id='468';
+update public.marketplace_connections set last_synced_at=now()+interval '5 minutes' where external_account_id='468';
+reset role;
+select results_eq($$select external_id,is_write,payload->>'automation' from public.marketplace_account_actions
+  where external_account_id='468' and external_id in ('3','4','5','6')$$,
+  $$values ('3'::text,false,'fetch'::text)$$,'Zwei Kontoabgleiche holen nur den fehlenden verfügbaren Schein einmal lesend nach');
 select * from finish();
 rollback;

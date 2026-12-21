@@ -6,6 +6,11 @@
 - Während `showProgress()` aktiv ist, wird die alte „Bild laden / Anmeldung beenden“-Leiste unter dem Spinner ausgeblendet, sodass nichts mehr im 3-Sekunden-Takt flackert; unter dem Spinner steht stattdessen ein ruhiger „Anmeldung beenden“-Button.
 - Die drei Schritte der Cloud-Vorbereitung („Cloud-Platz prüfen“, „Geschütztes Browserprofil starten“, „Vinted-Anmeldung öffnen“) laufen jetzt sichtbar nacheinander mit grünem Haken durch (bei `prefers-reduced-motion` ohne Verzögerung), bevor das Anmeldefenster erscheint.
 
+## 2026-12-21 - Juna - Fehlende Vinted-Versandscheine nachholen
+
+- Ein bestätigter Verkauf konnte ohne Versandschein bleiben, wenn der Kontoabgleich einen unveränderten Chat übersprang. Bei einem neuen erfolgreichen Abgleich prüft Flipbase auch bestehende offene Verkäufe des verbundenen Cloud-Kontos auf verfügbare Scheine. Die bestehende Warteschlange berücksichtigt die Abrufeinstellung und verhindert doppelte Aufträge. Die Nachprüfung bestellt keine neuen Scheine.
+- Den Fehler in der isolierten Datenbank mit einem Verkauf vom Vortag reproduziert. Nach der Korrektur bestehen die 18 Versandprüfungen einschließlich zweier Abgleiche mit der Worker-Rolle, deaktiviertem Abruf, bereits gespeicherter Datei und Stornierung.
+
 ## 2026-12-21 - Juna - Doppelte Favoritenmeldungen, Mitarbeiter-Spam und Favoriten-Chat-Nutzerdaten beheben
 
 - `notify_team_sale_activity()` leitet für Mitarbeiter jetzt nur noch tatsächlich freigegebene und aufgelöste `marketplace_message_notifications` (`notified_at IS NOT NULL`, `conversation_id IS NOT NULL`, `cleared_at IS NULL`) mit ihrem konkreten Titel (`marketplace_notification_title`) weiter statt stille Verlaufsimporte als „Neue Nachricht“-Serie einzutragen; zählerbasierte `marketplace_favorite_notifications` lösen keine doppelte Mitarbeiter-Benachrichtigung mehr aus.
