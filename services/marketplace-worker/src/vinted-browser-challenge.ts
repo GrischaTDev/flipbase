@@ -89,13 +89,56 @@ export function detectVisibleVintedChallenge(): VintedChallenge | false {
 }
 
 export async function readVisibleVintedChallenge(
-  page: Pick<Page, 'evaluate'>,
+  page: Pick<Page, 'evaluate'> & Partial<Pick<Page, 'mainFrame'>>,
 ): Promise<VintedChallenge | false> {
   const result: unknown = await page.evaluate(detectVisibleVintedChallenge);
   if (result === true) return 'human_check';
-  return vintedChallengeKinds.find((kind) => kind === result) ?? false;
+  let detected: VintedChallenge | false =
+    vintedChallengeKinds.find((kind) => kind === result) ?? false;
+  if (detected === 'challenge_frame' && typeof page.mainFrame === 'function') {
+    for (const frame of page.mainFrame().childFrames().slice(0, 32)) {
+      let frameUrl: URL;
+      try {
+        frameUrl = new URL(frame.url());
+      } catch {
+        continue;
+      }
+      if (
+        frameUrl.protocol !== 'https:' ||
+        !(
+          frameUrl.hostname === 'captcha-delivery.com' ||
+          frameUrl.hostname.endsWith('.captcha-delivery.com')
+        )
+      )
+        continue;
+      let element: Awaited<ReturnType<typeof frame.frameElement>>;
+      try {
+        element = await frame.frameElement();
+      } catch {
+        continue;
+      }
+      try {
+        if (!(await element.isVisible())) continue;
+        const inner: unknown = await frame.evaluate(detectVisibleVintedChallenge);
+        const refined: VintedChallenge | false =
+          inner === true
+            ? 'human_check'
+            : (vintedChallengeKinds.find((kind) => kind === inner) ?? false);
+        if (refined) detected = refined;
+        else if (/^\/interstitial(?:\/|$)/i.test(frameUrl.pathname)) detected = 'device_check';
+        if (detected === 'blocked') break;
+      } catch {
+        // Ein Frame-Wechsel während der Prüfung darf die Auswertung nicht abbrechen.
+      } finally {
+        await element.dispose().catch(() => undefined);
+      }
+    }
+  }
+  return detected;
 }
 
-export async function hasVisibleVintedChallenge(page: Pick<Page, 'evaluate'>): Promise<boolean> {
+export async function hasVisibleVintedChallenge(
+  page: Pick<Page, 'evaluate'> & Partial<Pick<Page, 'mainFrame'>>,
+): Promise<boolean> {
   return (await readVisibleVintedChallenge(page)) !== false;
 }

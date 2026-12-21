@@ -1,5 +1,10 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-21 - Juna - Vinted-Geräteprüfung im DataDome-Iframe bei automatischer Anmeldung sauber abwarten
+
+- `readVisibleVintedChallenge` prüft bei einem erkannten `challenge_frame` jetzt auch sichtbare `captcha-delivery.com`-Unterframes (analog zu `observeLoginPage`) und ordnet sowohl erkannten `device_check`-Text im Iframe als auch noch ladende `/interstitial/`-Frames korrekt als `device_check` statt `challenge_frame` ein; interaktive `/captcha/`-Frames bleiben sofort `interaction_required`.
+- Dadurch greift das automatische Abwarten der Geräteprüfung nach dem Absenden in `submitVintedLogin` (Nachprüffenster 2 s, Geräteprüfungsfenster 15 s) endlich zuverlässig, ohne im automatischen Modus kurz das manuelle Browserfenster aufzublitzen.
+
 ## 2026-12-21 - Juna - Cloud-Browser-Pool und Live-Leistungsmessung im Admin-Systemzustand
 
 - Der Host-Broker (`chromium-host-broker`) stellt Betreibern über `GET /metrics` bzw. den Worker-Endpunkt `POST /marketplace-browser/admin/browser-pool` datensparsame Live-Leistungsdaten bereit: Anzahl aktiver Browser, CPU- und RAM-Verbrauch pro laufendem Sitzungs-Container (`docker stats --no-stream`) sowie Host-RAM, CPU-Kerne und 1-Minuten-Last – ohne Profil-IDs oder Kontodaten.
