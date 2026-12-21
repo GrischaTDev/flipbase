@@ -14,9 +14,20 @@ import {
   type CloudBrowserHandle,
 } from './cloud-browser-contracts.ts';
 
+export interface ShippingTarget {
+  transactionId: string;
+  readOnly: boolean;
+}
+export interface ShippingOrder {
+  seller_address_id: number;
+  drop_off_type: null;
+  label_type: 'digital' | 'printable';
+}
+
 export interface VintedDirectReadSession {
   readonly accessExpiresAt: number | null;
   read(path: string): Promise<VintedDirectResponse>;
+  orderShippingLabel?(order: ShippingOrder): Promise<VintedDirectResponse>;
   close(): Promise<void>;
 }
 
@@ -170,13 +181,17 @@ export class ChromiumBrokerClient {
       throw new Error('Chromium-Start fehlgeschlagen');
     }
   }
-  /** Öffnet eine Lesesitzung ohne Chrome. Die Anmeldedaten bleiben im Browserdienst. */
+  /** Die Anmeldung bleibt im Hostdienst. Nur ein expliziter Versandauftrag erhält die Bestellfunktion. */
   async openDirectRead(
     directory: string,
     proxy: { server: string; username?: string; password?: string },
+    shipping?: ShippingTarget,
   ): Promise<VintedDirectReadSession> {
     const profileId = this.profileId(directory);
-    const { session, accessExpiresAt } = await this.command(profileId, 'openDirectRead', { proxy });
+    const { session, accessExpiresAt } = await this.command(profileId, 'openDirectRead', {
+      proxy,
+      shipping,
+    });
     if (
       typeof session !== 'string' ||
       !/^[0-9a-f-]{36}$/.test(session) ||
@@ -185,6 +200,14 @@ export class ChromiumBrokerClient {
       throw new Error('Ungültige Lesesitzung');
     return {
       accessExpiresAt,
+      ...(shipping && !shipping.readOnly
+        ? {
+            orderShippingLabel: async (order: ShippingOrder) =>
+              parseVintedDirectResponse(
+                await this.command(profileId, 'orderShippingLabel', { session, order }),
+              ),
+          }
+        : {}),
       read: async (path) =>
         parseVintedDirectResponse(await this.command(profileId, 'directRead', { session, path })),
       close: async () => {

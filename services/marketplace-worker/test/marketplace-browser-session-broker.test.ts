@@ -1222,3 +1222,33 @@ for (const [name, answers, outcome] of [
     assert.deepEqual(remaining, []);
     assert.ok(heartbeats >= 2);
   });
+
+test('Versand fällt auch bei fehlendem Direktzugriff nie auf einen Browser zurück', async () => {
+  let launches = 0;
+  let releases = 0;
+  const broker = createTestBroker({
+    leases: {
+      acquire: async (scope) => ({
+        id: 'lease',
+        scope,
+        expiresAt: Date.now() + 60000,
+        active: true,
+      }),
+      assertActive: async () => true,
+      release: async () => {
+        releases++;
+      },
+    },
+    profiles: { resolve: async () => 'profile' },
+    browsers: {
+      open: async () => {
+        launches++;
+        throw new Error('Unerwarteter Start');
+      },
+      stop: async () => undefined,
+    },
+  });
+  await assert.rejects(broker.open(scopeA, 'shipping'));
+  assert.equal(launches, 0);
+  assert.equal(releases, 1);
+});

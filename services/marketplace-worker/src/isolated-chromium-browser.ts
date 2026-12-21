@@ -15,6 +15,7 @@ import {
   type VintedReadAttempt,
   type VintedReadPurpose,
 } from './vinted-sync-direct-or-chrome.ts';
+import { requestVintedShippingLabel } from './vinted-browser-shipping-label.ts';
 import { VintedDirectBlockPause } from './vinted-direct-block-pause.ts';
 
 interface IsolatedChromiumOptions {
@@ -32,7 +33,7 @@ interface IsolatedChromiumOptions {
   onReadAttempts?: (
     connectionId: string,
     attempts: readonly VintedReadAttempt[],
-    purpose: VintedReadPurpose,
+    purpose: VintedReadPurpose | 'shipping',
   ) => void;
 }
 
@@ -53,8 +54,73 @@ export class IsolatedChromiumBrowser {
   private readonly options: IsolatedChromiumOptions;
   private readonly leases = new Map<string, ChromiumProfileLease>();
   private readonly directReads = new VintedDirectBlockPause();
+  // Ein abgelehnter Schein darf den nächsten regulären Kontoabgleich nicht zu Chrome umleiten.
+  private readonly shippingBlocks = new VintedDirectBlockPause();
   constructor(options: IsolatedChromiumOptions) {
     this.options = options;
+  }
+  async openShipping(profileId: string, connectionId: string): Promise<CloudBrowserHandle> {
+    const { launcher, network } = this.options;
+    const lease = await this.options.profiles.acquire(profileId);
+    this.leases.set(profileId, lease);
+    return {
+      run: async (operation) =>
+        operation({
+          version: () => 'direct',
+          requestShippingLabel: async (...args) => {
+            const startedAt = Date.now();
+            const steps: import('./vinted-direct-reader.ts').VintedDirectReadStep[] = [];
+            const result = await requestVintedShippingLabel(
+              async (target) => {
+                const route = await network.resolve(profileId);
+                if (
+                  !launcher.openDirectRead ||
+                  route.kind !== 'proxy' ||
+                  !route.server.startsWith('http:') ||
+                  !this.shippingBlocks.mayReadDirectly(profileId)
+                )
+                  throw new Error('Direkter Versandzugriff nicht verfügbar');
+                const { server, username, password } = route;
+                return launcher.openDirectRead(
+                  lease.directory,
+                  { server, username, password },
+                  target,
+                );
+              },
+              () => this.shippingBlocks.blocked(profileId),
+              steps,
+              ...args,
+            );
+            if (steps.length)
+              this.options.onReadAttempts?.(
+                connectionId,
+                [
+                  {
+                    method: 'direct',
+                    startedAt,
+                    durationMs: Date.now() - startedAt,
+                    steps,
+                    result:
+                      result.outcome === 'ready'
+                        ? 'ok'
+                        : result.errorCode === 'challenge_required'
+                          ? 'blocked'
+                          : result.errorCode === 'login_required'
+                            ? 'unauthorized'
+                            : (result.errorCode ?? result.outcome),
+                  },
+                ],
+                'shipping',
+              );
+            if (result.outcome !== 'failed') this.shippingBlocks.succeeded(profileId);
+            return result;
+          },
+        }),
+      close: async () => {
+        await lease.confirmStopped();
+        this.leases.delete(profileId);
+      },
+    };
   }
   async open(profileId: string): Promise<CloudBrowserHandle> {
     const lease = await this.options.profiles.acquire(profileId);

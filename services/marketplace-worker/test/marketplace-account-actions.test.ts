@@ -1524,7 +1524,10 @@ test('Versandauftrag liest nur oder bricht nach widerrufener Freigabe vor dem Sc
       publishableKey: 'public',
       store,
       broker: {
-        open: async () => sessionId,
+        open: async (_scope, mode) => {
+          assert.equal(mode, 'shipping');
+          return sessionId;
+        },
         close: async () => undefined,
         discardUnstartedAction: async () => undefined,
         run: async (_scope, _id, operation) =>
@@ -1562,4 +1565,55 @@ test('Versandauftrag liest nur oder bricht nach widerrufener Freigabe vor dem Sc
     );
     assert.equal(calls.at(-1)?.body.p_state, automation === 'fetch' ? 'succeeded' : 'failed');
   }
+});
+
+test('Ein unklarer Versandauftrag wird ausschließlich direkt und lesend nachgeprüft', async () => {
+  const { claim, store, calls } = fixture('outcome_reconcile', { actionId: entryId });
+  claim.reconciliationContext = {
+    actionId: entryId,
+    kind: 'shipping_label_request',
+    payload: { saleId: entryId },
+    target: { ...claim.target, entryKind: 'sale', body: { externalConversationId: '789' } },
+  };
+  let checked = false;
+  const runner = new MarketplaceAccountActionRunner({
+    url: 'https://db.example',
+    serviceRoleKey: 'server',
+    publishableKey: 'public',
+    store,
+    broker: {
+      open: async (_scope, mode) => {
+        assert.equal(mode, 'shipping');
+        return sessionId;
+      },
+      run: async (_scope, _id, operation) =>
+        operation({
+          version: () => 'direct',
+          requestShippingLabel: async (
+            _account,
+            _conversation,
+            transactionId,
+            _authorize,
+            plan,
+          ) => {
+            assert.equal(plan, true);
+            checked = true;
+            return {
+              outcome: 'pending',
+              transactionId,
+              shipmentId: '78',
+              labelType: null,
+              carrierName: null,
+              labelUrl: null,
+              requested: false,
+            };
+          },
+        }),
+      close: async () => undefined,
+      discardUnstartedAction: async () => undefined,
+    },
+  });
+  await runner.run(claim);
+  assert.ok(checked);
+  assert.ok(!calls.some((c) => c.name === 'marketplace_account_action_begin_write'));
 });

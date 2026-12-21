@@ -22,7 +22,7 @@ export class SupabaseVintedRequestRuns {
   async record(
     connectionId: string,
     attempts: readonly VintedReadAttempt[],
-    purpose: VintedReadPurpose = 'sync',
+    purpose: VintedReadPurpose | 'shipping' = 'sync',
   ): Promise<void> {
     const label = await this.accountLabel(connectionId);
     const response = await this.request(`${this.baseUrl}/rest/v1/rpc/vinted_request_runs_record`, {
@@ -42,7 +42,12 @@ export class SupabaseVintedRequestRuns {
             ? {}
             : {
                 detail: {
-                  anlass: purpose === 'conversation' ? 'Chat geöffnet' : 'Inserat geprüft',
+                  anlass:
+                    purpose === 'shipping'
+                      ? 'Versandschein'
+                      : purpose === 'conversation'
+                        ? 'Chat geöffnet'
+                        : 'Inserat geprüft',
                 },
               }),
         })),
