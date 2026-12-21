@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BrowserSessionCommands } from '../src/browser-session-commands.ts';
 import { isolatedBrowserActions } from '../src/isolated-browser-actions.ts';
-import type { BrowserInfo } from '../src/gologin-cloud-browser.ts';
+import type { BrowserInfo } from '../src/cloud-browser-contracts.ts';
 import { listingClaimFixture } from './fixtures/marketplace-listing-claim.ts';
 
 const proof = {

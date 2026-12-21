@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
 import { MarketplaceListingRunner } from '../src/marketplace-listing-runner.ts';
-import type { BrowserInfo } from '../src/gologin-cloud-browser.ts';
+import type { BrowserInfo } from '../src/cloud-browser-contracts.ts';
 import { SupabaseMarketplaceListingStore } from '../src/supabase-marketplace-listing-store.ts';
 import { listingClaimFixture } from './fixtures/marketplace-listing-claim.ts';
 

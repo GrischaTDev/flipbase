@@ -13,7 +13,6 @@ export interface ChromiumAccountProfile {
   connectionId: string;
   hostId: string;
   networkId: string;
-  previousGoLoginProfileId?: string;
 }
 
 interface RegistryOptions {
@@ -27,7 +26,6 @@ interface NewAccountProfile {
   workspaceId: string;
   connectionId: string;
   networkId?: string;
-  previousGoLoginProfileId?: string;
 }
 
 function error(): Error {
@@ -71,10 +69,7 @@ export class ChromiumAccountProfileRegistry {
       if (
         !bindingPattern.test(account.workspaceId) ||
         !bindingPattern.test(account.connectionId) ||
-        (account.networkId !== undefined && !bindingPattern.test(account.networkId)) ||
-        (account.previousGoLoginProfileId !== undefined &&
-          (!bindingPattern.test(account.previousGoLoginProfileId) ||
-            account.previousGoLoginProfileId.startsWith('chromium_')))
+        (account.networkId !== undefined && !bindingPattern.test(account.networkId))
       )
         throw error();
       const directory = join(this.root, 'registry');
@@ -94,9 +89,6 @@ export class ChromiumAccountProfileRegistry {
         connectionId: account.connectionId,
         hostId: this.hostId,
         networkId: account.networkId ?? this.networkId,
-        ...(account.previousGoLoginProfileId
-          ? { previousGoLoginProfileId: account.previousGoLoginProfileId }
-          : {}),
       };
       const destination = join(directory, `${profile.profileId}.json`);
       const temporary = join(directory, `.${randomUUID()}.tmp`);
@@ -182,25 +174,14 @@ export class ChromiumAccountProfileRegistry {
     }
     if (!profile || typeof profile !== 'object' || Array.isArray(profile)) throw error();
     const fields = profile as Record<string, unknown>;
-    const allowed = [
-      'profileId',
-      'workspaceId',
-      'connectionId',
-      'hostId',
-      'networkId',
-      'previousGoLoginProfileId',
-    ];
+    const allowed = ['profileId', 'workspaceId', 'connectionId', 'hostId', 'networkId'];
     if (
       Object.keys(fields).some((name) => !allowed.includes(name)) ||
       fields['profileId'] !== profileId ||
       fields['hostId'] !== this.hostId ||
       !['workspaceId', 'connectionId', 'hostId', 'networkId'].every(
         (name) => typeof fields[name] === 'string' && bindingPattern.test(fields[name]),
-      ) ||
-      (fields['previousGoLoginProfileId'] !== undefined &&
-        (typeof fields['previousGoLoginProfileId'] !== 'string' ||
-          !bindingPattern.test(fields['previousGoLoginProfileId']) ||
-          fields['previousGoLoginProfileId'].startsWith('chromium_')))
+      )
     )
       throw error();
     return Object.freeze(fields as unknown as ChromiumAccountProfile);

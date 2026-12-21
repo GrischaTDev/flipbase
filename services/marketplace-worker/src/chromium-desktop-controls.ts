@@ -1,4 +1,4 @@
-import type { BrowserDragPoint } from './gologin-cloud-browser.ts';
+import type { BrowserDragPoint } from './cloud-browser-contracts.ts';
 
 interface DesktopControlOptions {
   width: number;

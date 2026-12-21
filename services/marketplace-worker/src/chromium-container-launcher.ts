@@ -7,7 +7,7 @@ import { browserCommandLimit, commandRecord } from './isolated-browser-actions.t
 import {
   CloudBrowserStopUncertainError,
   CloudBrowserStoppedUncleanlyError,
-} from './gologin-cloud-browser.ts';
+} from './cloud-browser-contracts.ts';
 import { DockerSessionChannel } from './docker-session-channel.ts';
 import { ChromiumDesktopControls } from './chromium-desktop-controls.ts';
 import { ChromiumStopResults, type ChromiumStopResultStore } from './chromium-stop-results.ts';
@@ -363,21 +363,13 @@ export class ChromiumContainerLauncher {
     if (!clean) throw new CloudBrowserStoppedUncleanlyError();
   }
 
-  async launch(
-    directory: string,
-    options: LaunchOptions = {},
-    remoteEndpoint?: string,
-  ): Promise<void> {
+  async launch(directory: string, options: LaunchOptions = {}): Promise<void> {
     let stage: ChromiumStartStage = 'launch_options';
     let startupStep: ChromiumStartupStep | 'unknown' | 'unavailable' | undefined;
     try {
       const profileId = this.profileId(directory);
       const launchOptions = this.safeLaunchOptions(options);
-      if (remoteEndpoint !== undefined) {
-        if (!/^ws:\/\/172\.30\.88\.3:4181\/session\/[0-9a-f-]{36}$/.test(remoteEndpoint))
-          throw new Error('Ungültiger GoLogin-Sitzungskanal');
-        launchOptions.remoteEndpoint = remoteEndpoint;
-      } else if (this.options.defaultEngine === 'camoucat') {
+      if (this.options.defaultEngine === 'camoucat') {
         launchOptions.engine = 'camoucat';
       }
       stage = 'network_verification';

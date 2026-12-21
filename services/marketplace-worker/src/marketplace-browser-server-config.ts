@@ -5,9 +5,7 @@ export interface MarketplaceBrowserServerConfig {
   supabaseUrl: string;
   publishableKey: string;
   serviceRoleKey: string;
-  provider: 'local' | 'gologin' | 'chromium';
-  cloudSetupProvider?: 'chromium' | 'gologin';
-  goLoginToken?: string;
+  provider: 'local' | 'chromium';
   publicTestUrl?: string;
   host: string;
   port: number;
@@ -92,10 +90,8 @@ export function marketplaceBrowserServerConfig(
   const supabaseUrl = environment['SUPABASE_URL'];
   const publishableKey = environment['SUPABASE_ANON_KEY'];
   const serviceRoleKey = environment['SUPABASE_SERVICE_ROLE_KEY'];
-  const goLoginToken = environment['GOLOGIN_API_TOKEN'];
   const provider = environment['MARKETPLACE_BROWSER_PROVIDER'] ?? 'local';
-  const scheduledFlag =
-    environment['MARKETPLACE_SCHEDULED_SYNC_ENABLED'] ?? (provider === 'gologin' ? '1' : '0');
+  const scheduledFlag = environment['MARKETPLACE_SCHEDULED_SYNC_ENABLED'] ?? '0';
   if (scheduledFlag !== '0' && scheduledFlag !== '1')
     throw new Error('Automatische Aktualisierung ist ungültig konfiguriert');
   if (scheduledFlag === '1' && provider === 'local')
@@ -106,8 +102,7 @@ export function marketplaceBrowserServerConfig(
     !supabaseUrl ||
     !publishableKey ||
     !serviceRoleKey ||
-    (provider !== 'local' && provider !== 'gologin' && provider !== 'chromium') ||
-    (provider === 'gologin' && !goLoginToken) ||
+    (provider !== 'local' && provider !== 'chromium') ||
     (provider === 'local' && !publicTestUrl) ||
     !Number.isInteger(port) ||
     port < 1 ||
@@ -205,25 +200,11 @@ export function marketplaceBrowserServerConfig(
       throw new Error('Browser-Testdienst hat eine ungültige öffentliche Testseite');
     }
   }
-  const rawCloudSetupProvider = environment['MARKETPLACE_CLOUD_SETUP_PROVIDER'];
-  const cloudSetupProvider: 'chromium' | 'gologin' =
-    rawCloudSetupProvider === 'gologin' ? 'gologin' : 'chromium';
-  if (
-    rawCloudSetupProvider !== undefined &&
-    rawCloudSetupProvider !== '' &&
-    rawCloudSetupProvider !== 'chromium' &&
-    rawCloudSetupProvider !== 'gologin'
-  )
-    throw new Error('Ungültiger Cloud-Setup-Anbieter');
-  if (cloudSetupProvider === 'gologin' && !goLoginToken)
-    throw new Error('GoLogin-Zugang für Cloud-Einrichtung fehlt');
   return {
     supabaseUrl,
     publishableKey,
     serviceRoleKey,
     provider,
-    ...(cloudSetupProvider === 'gologin' ? { cloudSetupProvider } : {}),
-    goLoginToken,
     publicTestUrl,
     host: environment['MARKETPLACE_BROWSER_HOST'] ?? '127.0.0.1',
     port,

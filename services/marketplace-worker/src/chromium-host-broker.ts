@@ -3,17 +3,16 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { chmod, lstat, mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { browserCommandLimit } from './isolated-browser-actions.ts';
-import type { BrowserDesktop, BrowserDragPoint } from './gologin-cloud-browser.ts';
+import type { BrowserDesktop, BrowserDragPoint } from './cloud-browser-contracts.ts';
 import { ChromiumContainerLauncher } from './chromium-container-launcher.ts';
 import type { ChromiumPoolMetrics } from './chromium-pool-metrics.ts';
-import { GoLoginSessionProxy } from './gologin-session-proxy.ts';
 import { ChromiumProfileStore } from './chromium-profile-store.ts';
 import { VintedDirectRequests, type DirectReadProxy } from './vinted-direct-request.ts';
 import type { VintedDirectResponse } from './vinted-direct-allowed-addresses.ts';
 import {
   CloudBrowserStoppedUncleanlyError,
   CloudBrowserStopUncertainError,
-} from './gologin-cloud-browser.ts';
+} from './cloud-browser-contracts.ts';
 
 type LaunchOptions = Parameters<ChromiumContainerLauncher['launch']>[1];
 export interface ChromiumHostOperations {
@@ -25,7 +24,6 @@ export interface ChromiumHostOperations {
   archive(profileId: string): Promise<void>;
   purge(profileId: string): Promise<void>;
   desktop(profileId: string): BrowserDesktop;
-  launchGoLogin?(profileId: string, token: string): Promise<string>;
   invoke?(profileId: string, session: string, command: unknown): Promise<unknown>;
   /** Lesesitzung ohne Chrome; nur bei beendetem Browserprofil. */
   openDirectRead?(
@@ -39,7 +37,6 @@ export interface ChromiumHostOperations {
 export function chromiumHostOperations(
   launcher: ChromiumContainerLauncher,
   profileRoot: string,
-  goLoginProxy?: GoLoginSessionProxy,
   capacity = 1,
   directReads = new VintedDirectRequests(),
 ): ChromiumHostOperations {
@@ -49,7 +46,7 @@ export function chromiumHostOperations(
     root: profileRoot,
     inspectProfileProcesses: (directory) => launcher.inspectProfileProcesses(directory),
   });
-  const contexts = new Map<string, { id: string; expiresAt: number; closeProxy?: () => void }>();
+  const contexts = new Map<string, { id: string; expiresAt: number }>();
   return {
     capacity: () => capacity,
     metrics: () => launcher.browserMetrics(capacity),
@@ -77,37 +74,6 @@ export function chromiumHostOperations(
         throw error;
       }
     },
-    launchGoLogin: async (profileId, token) => {
-      if (
-        !goLoginProxy ||
-        contexts.size >= capacity ||
-        contexts.has(profileId) ||
-        profileId.startsWith('chromium_')
-      )
-        throw new Error('GoLogin-Sitzung nicht verfügbar');
-      contexts.set(profileId, { id: randomUUID(), expiresAt: Date.now() + 12 * 60_000 });
-      let channel: ReturnType<GoLoginSessionProxy['open']> | undefined;
-      try {
-        channel = goLoginProxy.open(profileId, token);
-        const directory = await profiles.prepareStopped(profileId);
-        await launcher.launch(
-          directory,
-          { headless: false, locale: 'de-DE', viewport: { width: 1280, height: 900 } },
-          channel.endpoint,
-        );
-        const session = {
-          id: randomUUID(),
-          expiresAt: Date.now() + 12 * 60_000,
-          closeProxy: channel.close,
-        };
-        contexts.set(profileId, session);
-        return session.id;
-      } catch (error) {
-        channel?.close();
-        if (!(error instanceof CloudBrowserStopUncertainError)) contexts.delete(profileId);
-        throw error;
-      }
-    },
     recover: async (profileId) => {
       directReads.close(profileId);
       let warning: CloudBrowserStoppedUncleanlyError | undefined;
@@ -117,7 +83,6 @@ export function chromiumHostOperations(
         if (!(error instanceof CloudBrowserStoppedUncleanlyError)) throw error;
         warning = error;
       }
-      contexts.get(profileId)?.closeProxy?.();
       contexts.delete(profileId);
       if (warning) throw warning;
     },
@@ -280,7 +245,6 @@ export async function dispatchChromiumHostCommand(
   const keys: Record<string, string[]> = {
     launch: ['settings'],
     invoke: ['session', 'command'],
-    launchGoLogin: ['token'],
     openDirectRead: ['proxy'],
     directRead: ['session', 'path'],
     closeDirectRead: [],
@@ -303,15 +267,6 @@ export async function dispatchChromiumHostCommand(
     )
   )
     throw new Error('Nicht erlaubter Brokerauftrag');
-  if (action === 'launchGoLogin') {
-    if (
-      !operations.launchGoLogin ||
-      typeof request.token !== 'string' ||
-      request.token.length > 4096
-    )
-      throw new Error('GoLogin-Zugang fehlt');
-    return { session: await operations.launchGoLogin(profileId, request.token) };
-  }
   if (action === 'launch')
     return { session: await operations.launch(profileId, launchSettings(request.settings)) };
   if (action === 'invoke') {

@@ -96,7 +96,7 @@ await assert.rejects(
 );
 await inside(
   id,
-  `import assert from 'node:assert/strict';import{access,readFile}from'node:fs/promises';for(const path of ['/var/run/docker.sock','/run/secrets/chromium-broker-token','/var/lib/flipbase-chromium','/var/lib/flipbase-marketplace','/profile/../${second}'])await assert.rejects(access(path));assert.equal(Object.keys(process.env).some(key=>/SUPABASE|SERVICE_ROLE|GOLOGIN|BROKER_TOKEN/i.test(key)),false);const{chromium}=await import('playwright');const browser=await chromium.connectOverCDP('http://127.0.0.1:9223',{noDefaults:true});await browser.contexts()[0].addCookies([{name:'fixture_marker',value:'persistent',domain:'fixture.invalid',path:'/',expires:Date.now()/1000+3600}]);assert.equal(await browser.contexts()[0].pages()[0].evaluate(()=>navigator.webdriver),false);process.exit(0);`,
+  `import assert from 'node:assert/strict';import{access,readFile}from'node:fs/promises';for(const path of ['/var/run/docker.sock','/run/secrets/chromium-broker-token','/var/lib/flipbase-chromium','/var/lib/flipbase-marketplace','/profile/../${second}'])await assert.rejects(access(path));assert.equal(Object.keys(process.env).some(key=>/SUPABASE|SERVICE_ROLE|BROKER_TOKEN/i.test(key)),false);const{chromium}=await import('playwright');const browser=await chromium.connectOverCDP('http://127.0.0.1:9223',{noDefaults:true});await browser.contexts()[0].addCookies([{name:'fixture_marker',value:'persistent',domain:'fixture.invalid',path:'/',expires:Date.now()/1000+3600}]);assert.equal(await browser.contexts()[0].pages()[0].evaluate(()=>navigator.webdriver),false);process.exit(0);`,
 );
 for (let index = 0; index < 3; index++) {
   const before = performance.now();

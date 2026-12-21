@@ -391,7 +391,13 @@ test('öffnet den Online-Shop als eigenen Bereich mit Verwaltung und Demo', asyn
   await page.setViewportSize({ width: 1440, height: 940 });
   await openDashboard(page);
   const merchandise = page.locator('#sidebar-merchandise');
-  await expect(merchandise.locator('a')).toHaveText(['Einkäufe', 'Verkäufe', 'Bestand']);
+  await expect(merchandise.locator('a')).toHaveText([
+    'Einkäufe',
+    'Verkäufe',
+    'Bestand',
+    'Inserate',
+    'Versand',
+  ]);
   const shop = page.locator('[data-area=shop]');
   await expect(shop).toHaveAttribute('href', '/store/overview');
   await shop.click();

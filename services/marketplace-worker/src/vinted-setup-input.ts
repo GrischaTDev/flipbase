@@ -1,5 +1,5 @@
 import type { Page } from 'playwright';
-import type { BrowserConnection } from './gologin-cloud-browser.ts';
+import type { BrowserConnection } from './cloud-browser-contracts.ts';
 import {
   readVintedIdentityStatus,
   VintedLoginPendingError,

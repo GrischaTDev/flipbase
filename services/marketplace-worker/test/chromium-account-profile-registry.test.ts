@@ -54,7 +54,6 @@ test('registry persists immutable account and host binding across restart', asyn
     const profile = await registry.create({
       workspaceId: 'workspace-a',
       connectionId: 'account-a',
-      previousGoLoginProfileId: 'legacy-profile',
     });
     assert.match(profile.profileId, /^chromium_[0-9a-f-]{36}$/);
     assert.deepEqual(
@@ -75,7 +74,7 @@ test('registry persists immutable account and host binding across restart', asyn
     );
     assert.ok(
       (await readFile(join(root, 'registry', `${profile.profileId}.json`), 'utf8')).includes(
-        'legacy-profile',
+        'account-a',
       ),
     );
   } finally {

@@ -5,7 +5,7 @@ import {
   type CloudFavoriteClaim,
   type FavoriteWriteResult,
 } from '../src/marketplace-favorite-message-runner.ts';
-import type { BrowserInfo } from '../src/gologin-cloud-browser.ts';
+import type { BrowserInfo } from '../src/cloud-browser-contracts.ts';
 const scope = {
   workspaceId: 'w',
   connectionId: 'c',

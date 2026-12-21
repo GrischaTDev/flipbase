@@ -12,7 +12,6 @@ import {
   BrowserTestSessionEndedError,
   BrowserPresenceUnavailableError,
   CloudSetupPresenceRequiredError,
-  GoLoginApiLimitError,
   MarketplaceBrowserTestApiService,
   VintedLoginPendingError,
   VintedInteractionRequiredError,
@@ -1188,13 +1187,6 @@ describe('Kontogebundener Browser-Testbereich', () => {
     } finally {
       clock.mockRestore();
     }
-  });
-  it('zeigt das GoLogin-Limit vor dem Senden der Zugangsdaten an', async () => {
-    api.open.mockRejectedValueOnce(new GoLoginApiLimitError());
-    await store.login({ username: 'synthetic', password: 'synthetic' });
-    expect(store.error()).toContain('GoLogin meldet');
-    expect(store.error()).toContain('API & MCP');
-    expect(api.login).not.toHaveBeenCalled();
   });
   it('behält die Sitzung nach Token-Erneuerung und prüft mit dem neuen Token', async () => {
     await store.start();

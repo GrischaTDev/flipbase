@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Page } from 'playwright';
-import type { BrowserConnection } from '../src/gologin-cloud-browser.ts';
+import type { BrowserConnection } from '../src/cloud-browser-contracts.ts';
 import { vintedBrowserActions } from '../src/vinted-browser-actions.ts';
 import { waitForVintedSessionRenewal } from '../src/vinted-session-renewal.ts';
 

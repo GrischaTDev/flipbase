@@ -8,8 +8,6 @@ import {
 import { SupabaseShippingLabelStore } from './supabase-shipping-label-store.ts';
 import { MarketplaceNegotiationRunner } from './marketplace-negotiation-runner.ts';
 import { SupabaseMarketplaceNegotiationStore } from './supabase-marketplace-negotiation-store.ts';
-import { GoLoginCloudBrowser } from './gologin-cloud-browser.ts';
-import { GoLoginProfileProvisioner } from './gologin-profile-provisioner.ts';
 import { join } from 'node:path';
 import { installWorkerLogArchive } from './worker-log-archive.ts';
 import { ChromiumAccountProfileRegistry } from './chromium-account-profile-registry.ts';
@@ -79,30 +77,8 @@ async function main(): Promise<void> {
           join(config.serverProfileRoot ?? '/var/lib/flipbase-marketplace', 'profiles'),
         )
       : undefined;
-  const goLogin = config.goLoginToken
-    ? new GoLoginCloudBrowser({
-        token: config.goLoginToken,
-        startUrl: 'https://www.vinted.de/',
-        ...(isolatedLauncher
-          ? {
-              isolated: {
-                open: (profileId, token) => isolatedLauncher.launchGoLogin(profileId, token),
-                stop: (profileId) => isolatedLauncher.recover(profileId),
-              },
-            }
-          : {}),
-      })
-    : undefined;
-  const legacyProfiles = config.goLoginToken
-    ? new GoLoginProfileProvisioner({
-        supabaseUrl: config.supabaseUrl,
-        publishableKey: config.publishableKey,
-        serviceRoleKey: config.serviceRoleKey,
-        goLoginToken: config.goLoginToken,
-      })
-    : undefined;
-  let browser: LocalPlaywrightBrowser | GoLoginCloudBrowser | MarketplaceProfileBrowser;
-  let profiles: GoLoginProfileProvisioner | ChromiumProfileProvisioner | undefined;
+  let browser: LocalPlaywrightBrowser | MarketplaceProfileBrowser;
+  let profiles: ChromiumProfileProvisioner | undefined;
   let registry: ChromiumAccountProfileRegistry | undefined;
   let cloudSetups: MarketplaceCloudSetup | undefined;
   let networks: ChromiumNetworkProfiles | undefined;
@@ -111,10 +87,6 @@ async function main(): Promise<void> {
   if (config.provider === 'local') {
     if (!config.publicTestUrl) throw new Error('Öffentliche Testseite fehlt');
     browser = new LocalPlaywrightBrowser(config.publicTestUrl);
-  } else if (config.provider === 'gologin') {
-    if (!goLogin || !legacyProfiles) throw new Error('GoLogin-Zugang fehlt');
-    browser = goLogin;
-    profiles = legacyProfiles;
   } else {
     if (
       !config.serverProfileRoot ||
@@ -163,7 +135,6 @@ async function main(): Promise<void> {
     });
     browser = new MarketplaceProfileBrowser({
       chromium,
-      goLogin,
       chromiumRegistry,
     });
     chromiumProfileOptions = {
@@ -171,8 +142,6 @@ async function main(): Promise<void> {
       publishableKey: config.publishableKey,
       serviceRoleKey: config.serviceRoleKey,
       registry: chromiumRegistry,
-      legacy: legacyProfiles,
-      cloudSetupProvider: config.cloudSetupProvider,
       stopProfile: (profileId) => browser.stop(profileId),
       cleanupCloudConnection: (scope) => cloudSetups?.releaseConnection(scope) ?? Promise.resolve(),
     };
@@ -583,13 +552,12 @@ async function main(): Promise<void> {
     listingReadAccess: isCloud
       ? new VintedEditAccess({ url: config.supabaseUrl, publishableKey: config.publishableKey })
       : undefined,
-    edits:
-      config.provider === 'gologin' || config.chromiumWritesEnabled
-        ? new VintedEditAccess({
-            url: config.supabaseUrl,
-            publishableKey: config.publishableKey,
-          })
-        : undefined,
+    edits: config.chromiumWritesEnabled
+      ? new VintedEditAccess({
+          url: config.supabaseUrl,
+          publishableKey: config.publishableKey,
+        })
+      : undefined,
     conversationAccess: isCloud
       ? new VintedEditAccess({
           url: config.supabaseUrl,
@@ -597,7 +565,7 @@ async function main(): Promise<void> {
         })
       : undefined,
     shippingLabels:
-      isCloud && (config.provider === 'gologin' || config.chromiumWritesEnabled)
+      isCloud && config.chromiumWritesEnabled
         ? new SupabaseShippingLabelStore({
             url: config.supabaseUrl,
             publishableKey: config.publishableKey,

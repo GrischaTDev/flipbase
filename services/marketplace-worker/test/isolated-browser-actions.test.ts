@@ -568,7 +568,7 @@ test('category read action rejects malformed IDs and category paths before invok
       reads++;
       return Promise.resolve(listingCategory);
     },
-  } as unknown as import('../src/gologin-cloud-browser.ts').BrowserInfo;
+  } as unknown as import('../src/cloud-browser-contracts.ts').BrowserInfo;
   for (const argumentsList of [
     ['123', '1223', [5]],
     ['123', 1223, [5, 5]],
@@ -630,7 +630,7 @@ test('content read action rejects malformed IDs before invoking the browser', as
       reads++;
       return Promise.resolve(listingCurrentContentFixture());
     },
-  } as unknown as import('../src/gologin-cloud-browser.ts').BrowserInfo;
+  } as unknown as import('../src/cloud-browser-contracts.ts').BrowserInfo;
   for (const argumentsList of [
     ['123', 98765],
     ['123', '98765/edit'],
@@ -678,7 +678,7 @@ test('content update action passes only complete listing content and a fixed res
       calls.push(input.slice(0, 4));
       return Promise.resolve('confirmed');
     },
-  } as unknown as import('../src/gologin-cloud-browser.ts').BrowserInfo;
+  } as unknown as import('../src/cloud-browser-contracts.ts').BrowserInfo;
   const run = (argumentsList: unknown[]) =>
     executeBrowserAction(
       browser,
@@ -1094,7 +1094,7 @@ test('registration action crosses the transport only with accepted terms and fix
       registrations.push(details);
       return 'submitted';
     },
-  } as unknown as import('../src/gologin-cloud-browser.ts').BrowserInfo;
+  } as unknown as import('../src/cloud-browser-contracts.ts').BrowserInfo;
   const details = {
     username: 'synthetic1',
     email: 'synthetic@example.com',

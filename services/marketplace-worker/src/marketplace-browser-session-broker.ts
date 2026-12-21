@@ -6,7 +6,7 @@ import {
   CloudBrowserStoppedUncleanlyError,
   type CloudBrowserHandle,
   type BrowserInfo,
-} from './gologin-cloud-browser.ts';
+} from './cloud-browser-contracts.ts';
 import {
   VintedListingReadError,
   vintedListingReadSteps,
@@ -544,11 +544,7 @@ export class MarketplaceBrowserSessionBroker {
           kind === 'interactive';
         const loginTrace =
           interactive && this.options.onLoginTrace
-            ? new VintedLoginTrace(
-                browser,
-                profileId.startsWith('chromium_') ? 'chromium' : 'gologin',
-                this.options.onLoginTrace,
-              )
+            ? new VintedLoginTrace(browser, 'chromium', this.options.onLoginTrace)
             : undefined;
         const createdSession: ActiveBrowserSession = {
           loginTrace,

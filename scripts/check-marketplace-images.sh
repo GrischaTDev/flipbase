@@ -6,9 +6,9 @@ case "${1:-}" in
   worker-separation)
 docker run --rm --entrypoint sh "$WORKER_IMAGE" -c '! command -v docker && test ! -e /var/run/docker.sock'
 docker run --rm --entrypoint docker "$BROKER_IMAGE" --version
-docker run --rm --entrypoint node "$WORKER_IMAGE" --input-type=module -e "await import('./dist/chromium-broker-client.js'); await import('./dist/chromium-profile-provisioner.js'); await import('./dist/migrate-chromium-profiles.js'); await import('./dist/vinted-transfer-source.js')"
+docker run --rm --entrypoint node "$WORKER_IMAGE" --input-type=module -e "await import('./dist/chromium-broker-client.js'); await import('./dist/chromium-profile-provisioner.js'); await import('./dist/vinted-transfer-source.js')"
     ;;
-  gologin-budgets)
+  worker-budgets)
 set -euo pipefail
 MARKETPLACE_DOCKER_GROUP_ID="$(stat -c %g /var/run/docker.sock)"
 MARKETPLACE_ENV_FILE="$(mktemp)"
@@ -21,7 +21,7 @@ import json,sys
 config=json.load(sys.stdin)
 worker=config["services"]["marketplace-worker"]
 assert config["name"]=="flipbase-marketplace"
-assert worker["environment"]["MARKETPLACE_BROWSER_PROVIDER"]=="gologin"
+assert worker["environment"]["MARKETPLACE_BROWSER_PROVIDER"]=="chromium"
 assert worker["environment"]["MARKETPLACE_SCHEDULED_SYNC_ENABLED"]==sys.argv[1]
 assert "flipbase-browser" not in worker["networks"]
 assert int(worker["mem_limit"])==512*1024*1024

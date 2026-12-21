@@ -11,7 +11,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { isAbsolute, join, parse, resolve } from 'node:path';
-import { CloudBrowserStopUncertainError } from './gologin-cloud-browser.ts';
+import { CloudBrowserStopUncertainError } from './cloud-browser-contracts.ts';
 
 interface ChromiumProfileStoreOptions {
   root: string;

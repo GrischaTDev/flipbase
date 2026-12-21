@@ -6,7 +6,6 @@ import {
   BrowserTestSessionEndedError,
   CloudNetworkUnavailableError,
   CloudSetupPresenceRequiredError,
-  GoLoginApiLimitError,
   MarketplaceBrowserTestApiService,
   MarketplaceCloudAccountBusyError,
   VintedAccountBusyError,
@@ -766,15 +765,6 @@ describe('Browser-Test-API', () => {
     expect(JSON.parse(String(options.body))).toEqual(scope);
   });
 
-  it('erkennt den festen Code für das erreichte GoLogin-API-Limit', async () => {
-    mockWorkerFetch(
-      vi
-        .fn()
-        .mockResolvedValue(Response.json({ code: 'gologin_api_limit_reached' }, { status: 503 })),
-    );
-    await expect(api.open(scope, 'user-test-token')).rejects.toBeInstanceOf(GoLoginApiLimitError);
-  });
-
   it.each([
     ['browser_session_busy', BrowserTestSessionBusyError],
     ['cloud_network_unavailable', CloudNetworkUnavailableError],
@@ -798,17 +788,6 @@ describe('Browser-Test-API', () => {
     await expect(api.open(scope, 'user-test-token')).rejects.toThrow(
       'Browsersitzung nicht verfügbar',
     );
-  });
-
-  it('nennt die erreichte GoLogin-Profilgrenze beim Browserstart', async () => {
-    mockWorkerFetch(
-      vi
-        .fn()
-        .mockResolvedValue(
-          Response.json({ code: 'gologin_profile_limit_reached' }, { status: 503 }),
-        ),
-    );
-    await expect(api.open(scope, 'user-test-token')).rejects.toThrow('GoLogin-Profile');
   });
 
   it('verwirft eine übergroße Bildantwort', async () => {

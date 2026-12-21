@@ -6,7 +6,7 @@ import {
   validateBrowserResult,
 } from '../src/isolated-browser-actions.ts';
 import { vintedListingStillProcessing } from '../src/vinted-browser-listing-state.ts';
-import type { BrowserInfo } from '../src/gologin-cloud-browser.ts';
+import type { BrowserInfo } from '../src/cloud-browser-contracts.ts';
 
 test('only Vinted review alerts on the own listing keep a publication in review', () => {
   const item = { id: 98765, user_id: 123 };

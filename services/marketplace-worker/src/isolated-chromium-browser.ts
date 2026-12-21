@@ -1,11 +1,11 @@
-import type { CloudBrowserHandle } from './gologin-cloud-browser.ts';
+import type { CloudBrowserHandle } from './cloud-browser-contracts.ts';
 import { readdir } from 'node:fs/promises';
 import { setTimeout as wait } from 'node:timers/promises';
 import {
   ChromiumStartError,
   CloudBrowserStopUncertainError,
   CloudBrowserStoppedUncleanlyError,
-} from './gologin-cloud-browser.ts';
+} from './cloud-browser-contracts.ts';
 import { BrowserActionFailedError, unexpectedFailureDetail } from './vinted-listing-read-error.ts';
 import type { ChromiumProfileStore, ChromiumProfileLease } from './chromium-profile-store.ts';
 import type { ChromiumBrokerClient } from './chromium-broker-client.ts';

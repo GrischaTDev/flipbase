@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-21 - Juna - Veraltete GoLogin-Reste vollständig aus Worker, Frontend, Deploy und Tests entfernen
+
+- Alle ungenutzten GoLogin-Module (`gologin-api-limit.ts`, `gologin-cloud-browser.ts`, `gologin-profile-network.ts`, `gologin-profile-provisioner.ts`, `gologin-session-proxy.ts`, `migrate-chromium-profiles.ts` samt zugehörigen Tests und `deploy/docker-compose.marketplace-gologin-override.yml`) wurden entfernt und die gemeinsam genutzten Browser-Verträge sauber nach `services/marketplace-worker/src/cloud-browser-contracts.ts` ausgelagert.
+- `chromium-host-broker` (inkl. Port-4181-Firewall-Bereinigung in `deploy/bootstrap-marketplace-chromium-pilot.sh`), `chromium-session.ts`, `chromium-container-launcher.ts`, `chromium-profile-provisioner.ts`, `chromium-account-profile-registry.ts`, `marketplace-profile-browser.ts`, `marketplace-browser-server-config.ts`, `main.ts` und `marketplace-browser-http-api.ts` akzeptieren bzw. verwalten nur noch private `chromium_`-Profile und lokale Testmodi ohne GoLogin-Codepfade oder `GOLOGIN_API_TOKEN`.
+- Im Frontend (`marketplace-browser-errors.ts`, `marketplace-browser-test-api.service.ts`, `marketplace-browser-session.ts`), in `e2e/marketplace-accounts.spec.ts` sowie in `deploy/docker-compose.marketplace-worker.yml` und den Marketplace-Image-Prüfungen (`worker-budgets`) wurden die GoLogin-Fehlerklassen, -Texte und -Prüfungen bereinigt.
+
 ## 2026-12-21 - Juna - Automatische Vinted-Anmeldung, Favoriten-Chatabruf, PWA-Update und Onboarding-UI korrigieren
 
 - **Automatische Vinted-Anmeldung (`vinted-browser-login.ts`):** Ein frisch eingeblendeter DataDome-Prüfrahmen (`challenge_frame`) erhält nach dem Absenden ein kurzes Einschwingfenster (3 s), damit der Unterframe seinen `device_check`-Text rendern kann, bevor abgebrochen wird; das `device_check`-Wartefenster wurde auf 20 s erweitert.

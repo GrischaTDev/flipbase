@@ -1,6 +1,6 @@
 import type { MarketplaceNegotiationOffer } from '../../../supabase/functions/_shared/marketplace-negotiation-contracts.d.ts';
 import type { ConfirmedNegotiationOffer } from './vinted-negotiation-contracts.ts';
-import type { BrowserInfo } from './gologin-cloud-browser.ts';
+import type { BrowserInfo } from './cloud-browser-contracts.ts';
 import {
   isReleasedBrowserStartFailure,
   type BrowserSessionScope,

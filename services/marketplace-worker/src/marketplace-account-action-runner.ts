@@ -1,5 +1,5 @@
 import { parseVintedTransferSource } from '../../../supabase/functions/_shared/kleinanzeigen-listing-validation.mts';
-import type { BrowserInfo } from './gologin-cloud-browser.ts';
+import type { BrowserInfo } from './cloud-browser-contracts.ts';
 import type { MarketplaceBrowserSessionBroker } from './marketplace-browser-session-broker.ts';
 import { MarketplaceBrowserSessionEndedError } from './marketplace-browser-session-broker.ts';
 import {

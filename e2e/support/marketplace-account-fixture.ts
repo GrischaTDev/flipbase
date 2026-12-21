@@ -15,7 +15,7 @@ export async function mockMarketplace(
   browserLogin = false,
   rejectFirstLogin = false,
   verificationRequired = false,
-  profileLimit = false,
+  networkUnavailable = false,
   importedFeedbacks?: readonly Record<string, unknown>[],
   importedOverview?: {
     publicationsTotal: number;
@@ -495,10 +495,10 @@ export async function mockMarketplace(
       const body = route.request().postDataJSON() as Record<string, unknown>;
       if (body['workspaceId'] !== workspaceId) return route.fulfill({ status: 403 });
       if (path.endsWith('/sessions')) {
-        if (profileLimit)
+        if (networkUnavailable)
           return route.fulfill({
-            status: 503,
-            json: { code: 'gologin_profile_limit_reached' },
+            status: 409,
+            json: { code: 'cloud_network_unavailable' },
           });
         connectionId = String(body['connectionId']);
         return route.fulfill({

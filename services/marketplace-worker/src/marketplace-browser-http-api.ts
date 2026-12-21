@@ -27,7 +27,7 @@ import type { VintedListingPhotoSource } from './vinted-listing-photo-source.ts'
 import type { VintedPublicationVersion } from './vinted-publication-age.ts';
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { BrowserDragPoint, BrowserInfo } from './gologin-cloud-browser.ts';
+import type { BrowserDragPoint, BrowserInfo } from './cloud-browser-contracts.ts';
 import {
   writeVintedLoginDiagnostic,
   type VintedLoginAbortKind,
@@ -56,7 +56,6 @@ import {
   VintedVerificationRequiredError,
   type VintedAccountIdentity,
 } from './vinted-browser-reader.ts';
-import { GoLoginApiLimitError, GoLoginProfileLimitError } from './gologin-api-limit.ts';
 import { VintedRelistingEntryLockedError, type VintedEditAccess } from './vinted-edit-access.ts';
 import type { VintedListingEditFields } from './vinted-browser-listing-edit.ts';
 import type { MarketplaceSyncRunner } from './marketplace-sync-runner.ts';
@@ -2338,17 +2337,6 @@ export class MarketplaceBrowserHttpApi {
       }
       if (error instanceof VintedInteractionRequiredError) {
         json(response, 422, { code: 'vinted_interaction_required' });
-        return;
-      }
-      if (error instanceof GoLoginApiLimitError) {
-        json(response, 503, {
-          code: 'gologin_api_limit_reached',
-          error: 'GoLogin-API-Limit erreicht',
-        });
-        return;
-      }
-      if (error instanceof GoLoginProfileLimitError) {
-        json(response, 503, { code: 'gologin_profile_limit_reached' });
         return;
       }
       if (error instanceof MarketplaceBrowserSessionBusyError) {

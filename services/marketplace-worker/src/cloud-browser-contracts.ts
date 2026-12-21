@@ -1,12 +1,11 @@
+import type { Browser } from 'playwright';
 import type { VintedPublicationVersion } from './vinted-publication-age.ts';
-import { chromium, type Browser } from 'playwright';
-import { currentVintedPage, vintedBrowserActions } from './vinted-browser-actions.ts';
-import {
-  type VintedAccountImport,
-  type VintedConversationVersion,
-  type VintedConversationReadTarget,
+import type {
+  VintedAccountImport,
+  VintedConversationVersion,
+  VintedConversationReadTarget,
 } from './vinted-account-import.ts';
-import { type VintedAccountIdentity } from './vinted-browser-reader.ts';
+import type { VintedAccountIdentity } from './vinted-browser-reader.ts';
 import type {
   VintedLoginCredentials,
   VintedLoginDiagnosticContext,
@@ -18,15 +17,12 @@ import type {
   VintedRegistrationDetails,
   VintedRegistrationResult,
 } from './vinted-browser-registration.ts';
-import { type VintedVerificationResult } from './vinted-browser-verification.ts';
+import type { VintedVerificationResult } from './vinted-browser-verification.ts';
 import type {
   VintedRegistrationStep,
   VintedRegistrationStepResult,
 } from './vinted-browser-registration-steps.ts';
-import {
-  type VintedListingEditFields,
-  type VintedEditResult,
-} from './vinted-browser-listing-edit.ts';
+import type { VintedListingEditFields, VintedEditResult } from './vinted-browser-listing-edit.ts';
 import type {
   MarketplaceMessageCommand,
   MarketplaceMessageResult,
@@ -47,6 +43,7 @@ import type { MarketplaceListingPhoto } from './marketplace-listing-photo.ts';
 
 export type BrowserConnection = Pick<Browser, 'close' | 'version'> &
   Partial<Pick<Browser, 'contexts' | 'newBrowserCDPSession'>>;
+
 export interface BrowserDragPoint {
   x: number;
   y: number;
@@ -274,21 +271,6 @@ export type BrowserDesktop = Required<
 > &
   Partial<VintedLoginDesktop>;
 
-interface GoLoginCloudBrowserOptions {
-  token: string;
-  startUrl?: 'https://www.vinted.de/';
-  fetch?: typeof fetch;
-  isolated?: {
-    open(profileId: string, token: string): Promise<CloudBrowserHandle>;
-    stop(profileId: string): Promise<void>;
-  };
-  connect?: (url: string) => Promise<BrowserConnection>;
-}
-
-const apiBaseUrl = 'https://api.gologin.com';
-const cloudBrowserUrl = 'wss://cloudbrowser.gologin.com/connect';
-const profileIdPattern = /^[a-zA-Z0-9_-]{1,128}$/;
-
 /**
  * Gescheiterter Start mit bestätigt beendetem Browser. Trägt nur den festen Abschnitt und eine
  * geprüfte Kurzbeschreibung, nie Anbieterantworten oder Zugangsdaten.
@@ -313,155 +295,5 @@ export class CloudBrowserStopUncertainError extends Error {
 export class CloudBrowserStoppedUncleanlyError extends Error {
   constructor() {
     super('Browser beendet, Profilabschluss muss geprüft werden');
-  }
-}
-
-export class GoLoginCloudBrowser {
-  private readonly token: string;
-  private readonly request: typeof fetch;
-  private readonly connect: (url: string) => Promise<BrowserConnection>;
-  private readonly isolated?: GoLoginCloudBrowserOptions['isolated'];
-  private readonly startUrl?: 'https://www.vinted.de/';
-
-  constructor(options: GoLoginCloudBrowserOptions) {
-    if (!options.token.trim()) throw new Error('GoLogin-Zugang fehlt');
-    this.token = options.token;
-    this.request = options.fetch ?? fetch;
-    this.connect = options.connect ?? ((url) => chromium.connectOverCDP(url, { timeout: 30_000 }));
-    this.startUrl = options.startUrl;
-    this.isolated = options.isolated;
-  }
-
-  async open(profileId: string): Promise<CloudBrowserHandle> {
-    if (!profileIdPattern.test(profileId)) throw new Error('Ungültige Browserprofil-ID');
-    if (this.isolated) {
-      let handle: CloudBrowserHandle;
-      try {
-        handle = await this.isolated.open(profileId, this.token);
-        await handle.run(async (browser) => browser.initialize?.());
-      } catch (error) {
-        let unclean = error instanceof CloudBrowserStoppedUncleanlyError;
-        try {
-          await this.stop(profileId);
-        } catch (stopError) {
-          if (!(stopError instanceof CloudBrowserStoppedUncleanlyError))
-            throw new CloudBrowserStopUncertainError();
-          unclean = true;
-        }
-        if (unclean) throw new CloudBrowserStoppedUncleanlyError();
-        // Anbieterfehler können Zugangsdaten enthalten; nur die feste Kategorie weitergeben.
-        // eslint-disable-next-line preserve-caught-error
-        throw new Error('Browser-Verbindung fehlgeschlagen');
-      }
-      let stopped = false;
-      let closing: Promise<void> | undefined;
-      return {
-        run: (operation) => {
-          if (stopped || closing) return Promise.reject(new Error('Browsersitzung beendet'));
-          return handle.run(operation);
-        },
-        close: () => {
-          if (stopped) return Promise.resolve();
-          closing ??= (async () => {
-            let unclean = false;
-            try {
-              await handle.close();
-            } catch (error) {
-              if (!(error instanceof CloudBrowserStoppedUncleanlyError)) throw error;
-              unclean = true;
-            }
-            await this.stop(profileId);
-            stopped = true;
-            if (unclean) throw new CloudBrowserStoppedUncleanlyError();
-          })().catch((error: unknown) => {
-            closing = undefined;
-            throw error;
-          });
-          return closing;
-        },
-      };
-    }
-    let connection: BrowserConnection;
-    try {
-      const endpoint = new URL(cloudBrowserUrl);
-      endpoint.searchParams.set('token', this.token);
-      endpoint.searchParams.set('profile', profileId);
-      connection = await this.connect(endpoint.toString());
-    } catch {
-      try {
-        await this.stop(profileId);
-      } catch {
-        throw new CloudBrowserStopUncertainError();
-      }
-      throw new Error('Browser-Verbindung fehlgeschlagen');
-    }
-
-    let connectionClosed = false;
-    let providerStopped = false;
-    let stopPromise: Promise<void> | undefined;
-    const browserInfo = vintedBrowserActions(connection);
-    const handle: CloudBrowserHandle = {
-      run: (operation) => operation(browserInfo),
-      close: async () => {
-        if (providerStopped) return;
-        if (stopPromise) return stopPromise;
-        stopPromise = (async () => {
-          if (!connectionClosed) {
-            try {
-              await connection.close();
-            } catch {
-              // Der Anbieter-Stopp ist für die Freigabe maßgeblich.
-            }
-            connectionClosed = true;
-          }
-          await this.stop(profileId);
-          providerStopped = true;
-        })();
-        try {
-          await stopPromise;
-        } finally {
-          stopPromise = undefined;
-        }
-      },
-    };
-    if (this.startUrl) {
-      try {
-        await currentVintedPage(connection).goto(this.startUrl, {
-          waitUntil: 'domcontentloaded',
-          timeout: 20_000,
-        });
-      } catch {
-        try {
-          await handle.close();
-        } catch {
-          throw new CloudBrowserStopUncertainError();
-        }
-        throw new Error('Vinted-Startseite konnte nicht geöffnet werden');
-      }
-    }
-    return handle;
-  }
-
-  async stop(profileId: string): Promise<void> {
-    if (!profileIdPattern.test(profileId)) throw new Error('Ungültige Browserprofil-ID');
-    let unclean = false;
-    try {
-      await this.isolated?.stop(profileId);
-    } catch (error) {
-      if (!(error instanceof CloudBrowserStoppedUncleanlyError)) throw error;
-      unclean = true;
-    }
-    let response: Response;
-    try {
-      response = await this.request(`${apiBaseUrl}/browser/${profileId}/web`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${this.token}` },
-        signal: AbortSignal.timeout(15_000),
-      });
-    } catch {
-      throw new Error('Browseranbieter nicht erreichbar');
-    }
-    if (!response.ok) throw new Error(`Browseranbieter antwortete mit HTTP ${response.status}`);
-    if (unclean) throw new CloudBrowserStoppedUncleanlyError();
   }
 }

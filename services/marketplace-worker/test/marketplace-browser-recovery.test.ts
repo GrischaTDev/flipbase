@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CloudBrowserStoppedUncleanlyError } from '../src/gologin-cloud-browser.ts';
+import { CloudBrowserStoppedUncleanlyError } from '../src/cloud-browser-contracts.ts';
 import { ChromiumStopResults } from '../src/chromium-stop-results.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

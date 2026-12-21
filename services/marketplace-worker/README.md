@@ -10,9 +10,7 @@ Chromium-Sitzungsimage. Jeder aktive Browser läuft in einem eigenen Container;
 nur der vertrauenswürdige Controller besitzt Docker-Zugriff. Das feste Netz
 `flipbase-browser` und ein aktueller Host-Firewallnachweis sind erforderlich.
 
-Neue Konten erhalten `chromium_<uuid>`-Referenzen. Bestehende GoLogin-Referenzen
-werden weiter über den bisherigen Cloudadapter ausgeführt, solange
-`GOLOGIN_API_TOKEN` konfiguriert bleibt. Ein fehlendes oder fremdes privates
+Neue Konten erhalten `chromium_<uuid>`-Referenzen. Ein fehlendes oder fremdes privates
 Kontomanifest wird nicht automatisch neu erzeugt. Die vorhandenen Konto-
 und Sitzungsverträge bleiben bestehen; eine neue Datenbankmigration ist nicht nötig.
 
@@ -96,10 +94,10 @@ Kapazität werden im CI beziehungsweise im realen Pilot geprüft.
 
 ## Geplante Vinted-Leseabrufe
 
-Im GoLogin-Betrieb übernimmt ein gemeinsamer Dispatcher neue manuelle
+Im Cloudbetrieb übernimmt ein gemeinsamer Dispatcher neue manuelle
 und freigegebene automatische Abrufe. `MARKETPLACE_SCHEDULED_SYNC_ENABLED`
-ist im GoLogin-Betrieb standardmäßig `1`; ein ausdrücklich gesetztes `0`
-pausiert den automatischen Dispatcher. Nach bestätigter Anmeldung entsteht
+ist standardmäßig `0`; ein ausdrücklich gesetztes `1`
+aktiviert den automatischen Dispatcher. Nach bestätigter Anmeldung entsteht
 ein Zeitplan mit 15 Minuten. Bestehende verbundene Konten ohne Zeitplan
 werden beim Öffnen durch einen berechtigten Nutzer aktiviert, sobald der
 Dienst seine Bereitschaft bestätigt. Gespeicherte Pausen bleiben erhalten. Die Planung
@@ -168,29 +166,6 @@ Prozess einen alten lokalen Browser nicht sicher identifizieren. Die
 Datenbanksperre bleibt deshalb bestehen und verlangt eine geprüfte manuelle
 Bereinigung. Dieser Stand ist ausschließlich für lokale Tests gedacht.
 
-Für den vorhandenen GoLogin-Adapter kann weiterhin
-`MARKETPLACE_BROWSER_PROVIDER=gologin` zusammen mit `GOLOGIN_API_TOKEN` gesetzt
-werden. Im Admin-Pilot erstellt der Worker beim ersten Browserstart für eine
-freigegebene Flipbase-Verbindung ein dauerhaftes Linux-Profil über die GoLogin-
-API und speichert nur dessen ID in der serverseitigen Zuordnung. Er prüft die
-Plattformbetreiberrolle und die Berechtigung für das Flipbase-Konto vor der Erstellung und
-erneut vor dem Speichern. Ein erneuter Start verwendet dasselbe Profil.
-Danach öffnet der Cloud-Browser die feste Vinted-Startseite. Der Nutzer führt
-die Anmeldung selbst aus; Flipbase speichert weder Passwort noch Cookies.
-Nach der Anmeldung kann der Worker über die feste Vinted-Domain ausschließlich
-die angemeldete Konto-ID und den Nutzernamen lesen. Die neue Bestätigungsaktion
-setzt eine Flipbase-Verbindung nur dann auf `connected`, wenn die aktive
-Browsersitzung weiterhin an dasselbe Flipbase-Konto, dasselbe Vinted-Konto und denselben Nutzer gebunden ist.
-Als Datenstand entsteht zunächst nur eine Profilkopie. Die verwendete private
-Vinted-Identitätsroute `/api/v2/users/current` ist mit künstlichen Antworten
-geprüft und muss an einem ausdrücklich freigegebenen eigenen Konto live
-bestätigt werden. Bei fehlender Antwort bleibt die Verbindung unbestätigt;
-Inserate, Nachrichten und Verkäufe werden noch nicht importiert.
-Eine Bedienung gilt zehn Minuten. Ablauf, Pause oder Widerruf stoppen die
-Cloud-Sitzung ausdrücklich. Bei unklarer Datenbankantwort während der
-Profilerstellung bleibt ein mögliches Anbieterprofil zur manuellen Prüfung
-erhalten, damit kein bereits zugeordnetes Profil versehentlich gelöscht wird.
-
 ### Direkte Anmeldung und Proxyzuordnung
 
 `POST /marketplace-browser/sessions/:id/login` akzeptiert ausschließlich den
@@ -249,7 +224,7 @@ den Ausgang zum Prüfdienst, die von Vinted beobachtete Adresse bleibt unbekannt
 `network.cloudIpId` bezeichnet den konfigurierten Eintrag, `exitIpId` den
 gemessenen Eintrag. Der Status `probe` unterscheidet Übereinstimmung, Abweichung,
 fehlende Messung und direkten Betrieb. Eine unbekannte Bestandskennung bleibt
-`null`. GoLogin liefert keine solche Messung.
+`null`.
 
 Für den Vergleich zweier freigegebener Sitzungen im Tagesarchiv nur
 `marketplace_login_trace` nach `traceId` gruppieren. Zeitfenster und
@@ -290,36 +265,13 @@ Betreiber-Einzelabfrage `/marketplace-browser/admin/cloud-accounts` zuordnen.
 Im Protokoll stehen weder IP-Adressen noch Profil- oder Kontokennungen,
 Seiteninhalte, Eingabewerte oder Zugangsdaten.
 
-#### GoLogin
-
-Neue Profile erhalten über GoLogin `/users-proxies/mobile-proxy` einen deutschen
-Residential-Proxy aus vorhandenem Kontingent. Es werden keine Kontingente gekauft.
-Der Worker überprüft `proxyEnabled`, Modus, Host und Port vor der Nutzung; bei
-gespeicherten Profilen wird die vorhandene Konfiguration nur gelesen. Alte Profile
-ohne Proxy müssen vor dem Start bewusst beim Anbieter eingerichtet werden. Der
-Adapter ändert weder bestehende Proxys noch Browsermerkmale bei jedem Start.
-Diese Konfigurationsprüfung beweist keine exklusiven oder unveränderlichen
-Ausgangs-IP-Adressen und keine Sperrfreiheit bei Vinted.
-
-Anbieterprobe am 27.09.2026: vorhandenes Residential-Kontingent 524288000 Bytes,
-damals ungenutzt; temporäres Profil erstellt, Proxy zugeordnet, mit dem neuen
-Adapter erneut geprüft und gelöscht. Tatsächlicher Proxy-Modus: `geolocation`.
-Quelle: [offizielles GoLogin-SDK](https://github.com/gologinapp/gologin/blob/master/src/gologin-api.js).
-
 `npm run test:browser` prüft die echte Formulareingabe in zwei isolierten
 Browserkontexten gegen `test/fixtures/vinted-login.html`. Sämtliche URLs werden
 abgefangen; kein Netzwerkzugriff auf Vinted und keine echten Zugangsdaten.
 
-Die Anbieter-API, CDP-Verbindung, zwei gleichzeitige isolierte Testprofile und
-der ausdrückliche Stopp wurden am 27.09.2026 nur mit `example.com` geprüft.
-Die vollständige Admin-Oberfläche mit einem Vinted-Login ist damit noch nicht
-live bestätigt. Ein GoLogin-Profil allein garantiert keine eigene IP-Adresse;
-vor mehreren echten Konten müssen Proxy und zulässige Kontonutzung pro Profil
-geprüft werden.
-
-Dieses Paket enthält den noch nicht gestarteten Dienstkern für kontogebundene
-Cloud-Browser. `GoLoginCloudBrowser` verbindet Playwright über CDP mit einem
-serverseitig bekannten Profil. `MarketplaceBrowserSessionBroker` prüft die
+Dieses Paket enthält den Dienstkern für kontogebundene
+Cloud-Browser. `IsolatedChromiumBrowser` steuert kontogebundene Sitzungen über den
+privaten Broker. `MarketplaceBrowserSessionBroker` prüft die
 Sperre vor jeder internen Aktion. `SupabaseBrowserSessionStore` verwendet die
 anfragende Benutzeranmeldung für Reservierung und Prüfung. Die Profil-ID liest
 der Server aus der bei der Reservierung festgehaltenen Sitzung. Sie kommt nicht

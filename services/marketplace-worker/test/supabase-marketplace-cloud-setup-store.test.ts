@@ -251,7 +251,7 @@ test('expired cloud IP refuses browser access with a safe actionable error', asy
   });
 });
 
-test('accepts valid GoLogin profile IDs in cloud setup but still rejects malformed chromium_ IDs', async () => {
+test('accepts valid legacy profile IDs in cloud setup but still rejects malformed chromium_ IDs', async () => {
   const future = new Date(Date.now() + 86_400_000).toISOString();
   const validStore = new SupabaseMarketplaceCloudSetupStore({
     ...options,
@@ -259,7 +259,7 @@ test('accepts valid GoLogin profile IDs in cloud setup but still rejects malform
       Response.json([
         {
           state: 'completed',
-          provider_profile_id: 'gologin-profile-123',
+          provider_profile_id: 'legacy-profile-123',
           marketplace_cloud_ips: {
             network_id: 'iproyal-private-network',
             enabled: true,
@@ -272,7 +272,7 @@ test('accepts valid GoLogin profile IDs in cloud setup but still rejects malform
       ]),
   });
   assert.deepEqual(await validStore.assertNetwork(scope), {
-    profileId: 'gologin-profile-123',
+    profileId: 'legacy-profile-123',
     networkId: 'iproyal-private-network',
   });
 

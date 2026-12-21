@@ -1,4 +1,4 @@
-import type { BrowserInfo } from './gologin-cloud-browser.ts';
+import type { BrowserInfo } from './cloud-browser-contracts.ts';
 import {
   isReleasedBrowserStartFailure,
   type BrowserSessionScope,

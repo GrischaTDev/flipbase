@@ -11,7 +11,7 @@ import {
   ChromiumStartError,
   CloudBrowserStopUncertainError,
   CloudBrowserStoppedUncleanlyError,
-} from '../src/gologin-cloud-browser.ts';
+} from '../src/cloud-browser-contracts.ts';
 import { SupabaseBrowserSessionStore } from '../src/supabase-browser-session-store.ts';
 import { ChromiumBoundProfileStore } from '../src/chromium-bound-profile-store.ts';
 

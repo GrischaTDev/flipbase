@@ -12,7 +12,7 @@ import {
   CloudBrowserStoppedUncleanlyError,
   type BrowserDesktop,
   type CloudBrowserHandle,
-} from './gologin-cloud-browser.ts';
+} from './cloud-browser-contracts.ts';
 
 export interface VintedDirectReadSession {
   readonly accessExpiresAt: number | null;
@@ -191,15 +191,6 @@ export class ChromiumBrokerClient {
         await this.command(profileId, 'closeDirectRead');
       },
     };
-  }
-  async launchGoLogin(profileId: string, token: string): Promise<CloudBrowserHandle> {
-    const { session } = await this.command(profileId, 'launchGoLogin', { token });
-    if (typeof session !== 'string' || !/^[0-9a-f-]{36}$/.test(session))
-      throw new Error('Ungültige Sitzungsberechtigung');
-    const browser = isolatedBrowserActions({
-      request: (command) => this.command(profileId, 'invoke', { session, command }),
-    });
-    return { run: (operation) => operation(browser), close: () => this.recover(profileId) };
   }
   desktop(directory: string): BrowserDesktop {
     const profileId = this.profileId(directory);

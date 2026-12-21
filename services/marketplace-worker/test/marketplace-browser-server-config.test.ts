@@ -71,7 +71,7 @@ test('requires deliberate activation and server-only keys before listening', () 
   );
   assert.throws(
     () =>
-      marketplaceBrowserServerConfig({ ...configured, MARKETPLACE_BROWSER_PROVIDER: 'gologin' }),
+      marketplaceBrowserServerConfig({ ...configured, MARKETPLACE_BROWSER_PROVIDER: 'unknown' }),
     /unvollständig/,
   );
   assert.throws(
@@ -83,7 +83,6 @@ test('requires deliberate activation and server-only keys before listening', () 
     publishableKey: 'public-test-key',
     serviceRoleKey: 'server-test-key',
     provider: 'local',
-    goLoginToken: undefined,
     publicTestUrl: 'https://www.vinted.de/member/123-test',
     host: '127.0.0.1',
     port: 4179,
@@ -92,20 +91,15 @@ test('requires deliberate activation and server-only keys before listening', () 
   });
 });
 
-test('scheduled cloud reads default to enabled and support an explicit pause flag', () => {
-  const cloud = {
-    ...configured,
-    MARKETPLACE_BROWSER_PROVIDER: 'gologin',
-    GOLOGIN_API_TOKEN: 'test-provider-token',
-  };
-  assert.equal(marketplaceBrowserServerConfig(cloud).scheduledSyncEnabled, true);
+test('scheduled cloud reads require cloud provider and support an explicit flag', () => {
+  assert.equal(marketplaceBrowserServerConfig(chromiumPilot).scheduledSyncEnabled, false);
   assert.equal(
-    marketplaceBrowserServerConfig({ ...cloud, MARKETPLACE_SCHEDULED_SYNC_ENABLED: '0' })
+    marketplaceBrowserServerConfig({ ...chromiumPilot, MARKETPLACE_SCHEDULED_SYNC_ENABLED: '0' })
       .scheduledSyncEnabled,
     false,
   );
   assert.equal(
-    marketplaceBrowserServerConfig({ ...cloud, MARKETPLACE_SCHEDULED_SYNC_ENABLED: '1' })
+    marketplaceBrowserServerConfig({ ...chromiumPilot, MARKETPLACE_SCHEDULED_SYNC_ENABLED: '1' })
       .scheduledSyncEnabled,
     true,
   );
@@ -115,7 +109,11 @@ test('scheduled cloud reads default to enabled and support an explicit pause fla
     /Cloudbetrieb/,
   );
   assert.throws(
-    () => marketplaceBrowserServerConfig({ ...cloud, MARKETPLACE_SCHEDULED_SYNC_ENABLED: 'true' }),
+    () =>
+      marketplaceBrowserServerConfig({
+        ...chromiumPilot,
+        MARKETPLACE_SCHEDULED_SYNC_ENABLED: 'true',
+      }),
     /Aktualisierung/,
   );
 });
@@ -219,10 +217,9 @@ test('provider inventory credentials stay server-only and require a private netw
   );
 });
 
-test('chromium pilot works without GoLogin credentials and starts with scheduling paused', () => {
+test('chromium pilot starts with scheduling paused', () => {
   const result = marketplaceBrowserServerConfig(chromiumPilot);
   assert.equal(result.provider, 'chromium');
-  assert.equal(result.goLoginToken, undefined);
   assert.equal(result.scheduledSyncEnabled, false);
   assert.equal(result.serverProfileRoot, '/var/lib/flipbase-marketplace');
   assert.equal(result.chromiumHostId, 'pilot-01');
@@ -284,44 +281,10 @@ test('listing publication stays disabled until its own activation and Chromium w
     assert.throws(() => marketplaceBrowserServerConfig({ ...chromiumPilot, ...overrides }));
 });
 
-test('chromium scheduling needs deliberate activation and legacy cloud remains configurable', () => {
+test('chromium scheduling needs deliberate activation', () => {
   const result = marketplaceBrowserServerConfig({
     ...chromiumPilot,
-    GOLOGIN_API_TOKEN: 'legacy-only-test-token',
     MARKETPLACE_SCHEDULED_SYNC_ENABLED: '1',
   });
   assert.equal(result.scheduledSyncEnabled, true);
-  assert.equal(result.goLoginToken, 'legacy-only-test-token');
-  assert.equal(result.cloudSetupProvider, undefined);
-});
-
-test('cloud setup provider accepts gologin only with token and rejects invalid values', () => {
-  assert.equal(
-    marketplaceBrowserServerConfig({
-      ...chromiumPilot,
-      MARKETPLACE_CLOUD_SETUP_PROVIDER: 'chromium',
-    }).cloudSetupProvider,
-    undefined,
-  );
-  assert.equal(
-    marketplaceBrowserServerConfig({
-      ...chromiumPilot,
-      GOLOGIN_API_TOKEN: 'gologin-setup-token',
-      MARKETPLACE_CLOUD_SETUP_PROVIDER: 'gologin',
-    }).cloudSetupProvider,
-    'gologin',
-  );
-  assert.throws(() =>
-    marketplaceBrowserServerConfig({
-      ...chromiumPilot,
-      MARKETPLACE_CLOUD_SETUP_PROVIDER: 'gologin',
-    }),
-  );
-  assert.throws(() =>
-    marketplaceBrowserServerConfig({
-      ...chromiumPilot,
-      GOLOGIN_API_TOKEN: 'gologin-setup-token',
-      MARKETPLACE_CLOUD_SETUP_PROVIDER: 'invalid',
-    }),
-  );
 });

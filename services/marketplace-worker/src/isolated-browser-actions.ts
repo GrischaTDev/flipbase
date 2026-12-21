@@ -22,7 +22,7 @@ import {
   isVintedNegotiationResult,
   isVintedNegotiationEvent,
 } from './vinted-negotiation-contracts.ts';
-import type { BrowserInfo, BrowserDragPoint } from './gologin-cloud-browser.ts';
+import type { BrowserInfo, BrowserDragPoint } from './cloud-browser-contracts.ts';
 import type { MarketplaceSyncStageProgress } from './supabase-marketplace-operation-store.ts';
 
 import {

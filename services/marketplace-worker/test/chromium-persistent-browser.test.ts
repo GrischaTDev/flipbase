@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import type { BrowserContext } from 'playwright';
 import { ChromiumPersistentBrowser } from '../src/chromium-persistent-browser.ts';
 import { ChromiumProfileStore } from '../src/chromium-profile-store.ts';
-import { CloudBrowserStopUncertainError } from '../src/gologin-cloud-browser.ts';
+import { CloudBrowserStopUncertainError } from '../src/cloud-browser-contracts.ts';
 
 test('binds native desktop controls to the opened profile and blocks them after closing', async () => {
   const root = await mkdtemp(join(tmpdir(), 'flipbase-chromium-'));

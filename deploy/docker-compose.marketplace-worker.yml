@@ -1,6 +1,5 @@
-# GoLogin verwendet dieselbe isolierte Browsersteuerung und dieselben Speichergrenzen.
+# Isolierte Browsersteuerung mit festen Speichergrenzen.
 name: flipbase-marketplace
 include:
   - path:
       - docker-compose.marketplace-chromium-pilot.yml
-      - docker-compose.marketplace-gologin-override.yml

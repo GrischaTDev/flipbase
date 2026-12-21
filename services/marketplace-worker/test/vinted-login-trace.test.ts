@@ -133,7 +133,7 @@ test('Geänderte Fehlerzähler allein erzeugen keine Eingabechronik', async () =
   const events: LoginTraceEvent[] = [];
   const trace = new VintedLoginTrace(
     { run: async () => assert.fail(), close: async () => undefined },
-    'gologin',
+    'chromium',
     (event) => events.push(event),
   );
   for (const transport of [0, 1, 2]) {

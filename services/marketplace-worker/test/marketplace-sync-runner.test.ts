@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MarketplaceSyncRunner } from '../src/marketplace-sync-runner.ts';
-import type { BrowserInfo } from '../src/gologin-cloud-browser.ts';
+import type { BrowserInfo } from '../src/cloud-browser-contracts.ts';
 import {
   CloudBrowserStoppedUncleanlyError,
   CloudBrowserStopUncertainError,
-} from '../src/gologin-cloud-browser.ts';
+} from '../src/cloud-browser-contracts.ts';
 import {
   MarketplaceBrowserSessionBroker,
   MarketplaceBrowserSessionEndedError,

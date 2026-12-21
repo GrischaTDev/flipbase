@@ -5,7 +5,7 @@ import {
   listingFailureContext,
   MarketplaceBrowserHttpApi,
 } from '../src/marketplace-browser-http-api.ts';
-import type { BrowserInfo } from '../src/gologin-cloud-browser.ts';
+import type { BrowserInfo } from '../src/cloud-browser-contracts.ts';
 import type { BrowserSessionScope } from '../src/marketplace-browser-session-broker.ts';
 import { listingCurrentContentFixture } from './fixtures/vinted-listing-current-content.ts';
 import { SupabaseVintedListingCache } from '../src/supabase-vinted-listing-cache.ts';

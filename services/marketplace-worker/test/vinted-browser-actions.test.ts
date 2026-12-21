@@ -20,7 +20,7 @@ test('direct and isolated login actions preserve the helper attempt and relative
       version: () => 'fixture',
       close: async () => undefined,
       contexts: () => [{ pages: () => [page] }],
-    } as unknown as import('../src/gologin-cloud-browser.ts').BrowserConnection);
+    } as unknown as import('../src/cloud-browser-contracts.ts').BrowserConnection);
     const browser = isolated
       ? isolatedBrowserActions(new BrowserSessionCommands(actions))
       : actions;
@@ -66,7 +66,7 @@ test('login actions keep a supplied desktop mandatory instead of silently using 
       version: () => 'fixture',
       close: async () => undefined,
       contexts: () => [{ pages: () => [page] }],
-    } as unknown as import('../src/gologin-cloud-browser.ts').BrowserConnection,
+    } as unknown as import('../src/cloud-browser-contracts.ts').BrowserConnection,
     desktop,
   );
   assert.equal(
@@ -95,7 +95,7 @@ test('reading new category choices requires one context and authority before res
     version: () => 'fixture',
     close: () => Promise.resolve(),
     contexts: () => [context],
-  } as unknown as import('../src/gologin-cloud-browser.ts').BrowserConnection);
+  } as unknown as import('../src/cloud-browser-contracts.ts').BrowserConnection);
   const stoppedAt = (step: string) => (error: unknown) =>
     error instanceof VintedListingReadError && error.step === step;
   await assert.rejects(
@@ -107,7 +107,7 @@ test('reading new category choices requires one context and authority before res
     version: () => 'fixture',
     close: () => Promise.resolve(),
     contexts: () => [context, context],
-  } as unknown as import('../src/gologin-cloud-browser.ts').BrowserConnection);
+  } as unknown as import('../src/cloud-browser-contracts.ts').BrowserConnection);
   await assert.rejects(
     ambiguous.readListingCategory!('123', 1223, [5], () => Promise.resolve()),
     stoppedAt('reserve'),
@@ -134,7 +134,7 @@ test('reading an existing listing requires one context and authority before rese
       version: () => 'fixture',
       close: () => Promise.resolve(),
       contexts: () => contexts,
-    }) as unknown as import('../src/gologin-cloud-browser.ts').BrowserConnection;
+    }) as unknown as import('../src/cloud-browser-contracts.ts').BrowserConnection;
   const actions = vintedBrowserActions(connection([context]));
   const stoppedAt = (step: string) => (error: unknown) =>
     error instanceof VintedListingReadError && error.step === step;

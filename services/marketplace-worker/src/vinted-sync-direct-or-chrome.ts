@@ -3,7 +3,7 @@ import {
   CloudBrowserStoppedUncleanlyError,
   type BrowserInfo,
   type CloudBrowserHandle,
-} from './gologin-cloud-browser.ts';
+} from './cloud-browser-contracts.ts';
 import type { VintedDirectReadSession } from './chromium-broker-client.ts';
 import type { VintedDirectBlockPause } from './vinted-direct-block-pause.ts';
 import {
