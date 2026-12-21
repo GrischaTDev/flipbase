@@ -7,6 +7,7 @@ import { parseChromeSessionConfiguration } from '../runtime/chrome-session-confi
 import {
   camoucatOpenboxConfig,
   loadOrCreateCamoucatIdentity,
+  resolveCamoucatScreenConfig,
 } from '../runtime/camoucat-session.ts';
 
 const configuration = { headless: false, locale: 'de-DE', viewport: { width: 1280, height: 900 } };
@@ -92,6 +93,22 @@ test('accepts optional camoucat session engine and persists one Windows identity
       /<position force="yes">\s*<x>0<\/x>\s*<y>0<\/y>\s*<\/position>/u,
     );
     assert.match(camoucatOpenboxConfig, /<maximized>yes<\/maximized>/u);
+    assert.deepEqual(
+      resolveCamoucatScreenConfig(
+        { screen: { width: 1280, height: 720, availHeight: 672 } },
+        1280,
+        900,
+      ),
+      { width: 1920, height: 1080, availWidth: 1920, availHeight: 1032 },
+    );
+    assert.deepEqual(
+      resolveCamoucatScreenConfig(
+        { screen: { width: 2560, height: 1440, availHeight: 1392 } },
+        1280,
+        900,
+      ),
+      { width: 2560, height: 1440, availWidth: 2560, availHeight: 1392 },
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

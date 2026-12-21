@@ -72,7 +72,7 @@ interface BrowserPointerGesture {
   providers: [MarketplaceBrowserTestStore],
   templateUrl: './marketplace-browser-test.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block min-w-0' },
+  host: { class: 'flex min-w-0 flex-1 flex-col' },
 })
 export class MarketplaceBrowserTestComponent {
   private credentialsConnectionId: string | undefined;
