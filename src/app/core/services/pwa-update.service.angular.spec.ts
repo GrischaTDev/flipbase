@@ -925,3 +925,57 @@ it('does not offer the older controller build during a same-document worker hand
   );
   expect(service.updateAvailable()).toBe(false);
 });
+
+it('completes handover after applied activation even when mobile controllerchange does not fire', async () => {
+  vi.useFakeTimers();
+  const reload = vi.fn();
+  vi.stubGlobal('window', { location: { reload } });
+  try {
+    receive('PWA_WAITING_STATUS');
+    const pending = service.applyUpdate();
+    await service.checkForUpdate();
+    const attempt = waiting.postMessage.mock.calls.find(
+      ([message]) => message.type === 'ACTIVATE_UPDATE',
+    )?.[0];
+    receive('PWA_PREPARE_UPDATE', { attemptId: attempt.attemptId });
+    receive('PWA_UPDATE_RESULT', { attemptId: attempt.attemptId, result: 'applied' });
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(await pending).toBe('applied');
+    expect(reload).toHaveBeenCalledOnce();
+    expect(service.message()).not.toContain('nicht geantwortet');
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});
+
+it('retries an unanswered activation request after 2.5 s automatically', async () => {
+  vi.useFakeTimers();
+  const reload = vi.fn();
+  vi.stubGlobal('window', { location: { reload } });
+  try {
+    receive('PWA_WAITING_STATUS');
+    const pending = service.applyUpdate();
+    await service.checkForUpdate();
+    const firstCalls = waiting.postMessage.mock.calls.filter(
+      ([message]) => message.type === 'ACTIVATE_UPDATE',
+    );
+    expect(firstCalls).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(2500);
+    const retryCalls = waiting.postMessage.mock.calls.filter(
+      ([message]) => message.type === 'ACTIVATE_UPDATE',
+    );
+    expect(retryCalls).toHaveLength(2);
+    const retryAttemptId = retryCalls[1]?.[0]?.attemptId as string;
+    expect(retryAttemptId).not.toBe(firstCalls[0]?.[0]?.attemptId);
+    receive('PWA_PREPARE_UPDATE', { attemptId: retryAttemptId });
+    receive('PWA_COMMIT_UPDATE', { attemptId: retryAttemptId });
+    receive('PWA_UPDATE_RESULT', { attemptId: retryAttemptId, result: 'applied' });
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(await pending).toBe('applied');
+    expect(reload).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});

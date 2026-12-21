@@ -60,7 +60,7 @@ export class MarketplaceAccountsComponent {
   protected readonly localIcon = LucideLaptop;
   readonly cloudPrepareSteps = [
     { n: 1 as const, label: 'Cloud-Platz prüfen' },
-    { n: 2 as const, label: 'Geschütztes Browserprofil starten' },
+    { n: 2 as const, label: 'Sichere Verbindung einrichten' },
     { n: 3 as const, label: 'Vinted-Anmeldung öffnen' },
   ];
   readonly wizardSteps = [
@@ -126,12 +126,6 @@ export class MarketplaceAccountsComponent {
   readonly selectedMethod = toSignal(this.connectionMethod.valueChanges, {
     initialValue: this.connectionMethod.value,
   });
-  private readonly enteredName = toSignal(this.name.valueChanges, {
-    initialValue: this.name.value,
-  });
-  readonly liveAccountName = computed(
-    () => this.dialogConnection()?.displayName || this.enteredName().trim() || 'Neues Konto',
-  );
   readonly activeWizardStep = computed<1 | 2 | 3 | 4>(() => {
     if (this.checkingCloud()) return 2;
     const current = this.dialog();

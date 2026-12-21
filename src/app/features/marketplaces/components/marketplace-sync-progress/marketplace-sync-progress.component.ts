@@ -61,7 +61,7 @@ const ERROR_EXPLANATIONS: Record<string, { summary: string; detail: string }> = 
   browser: {
     summary: 'Browser-Start fehlgeschlagen',
     detail:
-      'Der Cloudbrowser konnte nicht gestartet werden. Mögliche Ursachen: Verbindungsabbruch oder GoLogin-Kapazitätsgrenze.',
+      'Die Cloud-Verbindung konnte nicht gestartet werden. Mögliche Ursachen: Verbindungsabbruch oder ausgelastete Browserplätze.',
   },
   profile: {
     summary: 'Profilabruf verweigert',
@@ -219,7 +219,6 @@ export class MarketplaceSyncProgressComponent {
     const sources = stepSources[step.id]?.map((source) => results?.[source]);
     if (sources?.some((result) => result?.status === 'failed' || result?.failure))
       return 'incomplete';
-    if (sources?.some((result) => result?.status === 'partial')) return 'partial';
     return 'complete';
   }
 

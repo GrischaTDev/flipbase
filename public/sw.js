@@ -158,9 +158,19 @@ self.addEventListener('install', (event) => event.waitUntil(installBuild()));
 self.addEventListener('activate', (event) =>
   event.waitUntil(
     (async () => {
+      // Zuerst die Kontrolle übernehmen und offenen Fenstern sofort den neuen Bau melden,
+      // bevor langsame mobile Cache-Bereinigungen laufen. Zuordnungen wurden vor skipWaiting gesichert.
+      await self.clients.claim();
+      const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const client of clients) {
+        try {
+          client.postMessage({ type: 'PWA_ACTIVE_STATUS', buildId: BUILD_ID, version: VERSION });
+        } catch {
+          /* Ein inzwischen geschlossenes Fenster ist kein Aktivierungsfehler. */
+        }
+      }
       // Alte Chunks bleiben für noch laufende Ansichten verfügbar. Fremde Caches nie löschen.
       await caches.delete('flipbase-os-v4');
-      const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       const clientCache = await caches.open(CLIENT_CACHE);
       const referenced = new Set([CACHE_NAME]);
       for (const client of clients) {
@@ -182,11 +192,14 @@ self.addEventListener('activate', (event) =>
       const previous = ownCaches.filter((name) => name !== CACHE_NAME).at(-1);
       if (previous) referenced.add(previous);
       for (const name of ownCaches) if (!referenced.has(name)) await caches.delete(name);
+      const currentClients = await self.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true,
+      });
       for (const request of await clientCache.keys()) {
         const id = decodeURIComponent(new URL(request.url).pathname.split('/').at(-1));
-        if (!clients.some((client) => client.id === id)) await clientCache.delete(request);
+        if (!currentClients.some((client) => client.id === id)) await clientCache.delete(request);
       }
-      await self.clients.claim();
       for (const client of clients) {
         try {
           await reportAssets(client);

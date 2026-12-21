@@ -68,7 +68,8 @@ app-account-shell.new-design {
   --rail-width: 94px;
   --menu-width: 274px;
 }
-html:not(.dark) :is(app-shell.fb-admin.new-design, app-account-shell.new-design) {
+html:not(.dark)
+  :is(app-shell.fb-admin.new-design, app-account-shell.new-design, app-pwa-update-notice) {
   --fb-nav-0: #3465da;
   --fb-nav-1: #007c72;
   --fb-nav-2: #7651c7;
@@ -95,7 +96,7 @@ html:not(.dark) :is(app-shell.fb-admin.new-design, app-account-shell.new-design)
   --fb-field-border: #818da0;
   --fb-dialog-overlay: rgb(17 24 39 / 32%);
 }
-html.dark :is(app-shell.fb-admin.new-design, app-account-shell.new-design) {
+html.dark :is(app-shell.fb-admin.new-design, app-account-shell.new-design, app-pwa-update-notice) {
   --fb-nav-0: #89acff;
   --fb-nav-1: #61d6c3;
   --fb-nav-2: #be9aff;

@@ -41,6 +41,8 @@ export class PwaUpdateService {
   private targetWorker: ServiceWorker | null = null;
   private readonly synchronizedWorkers = new WeakSet<ServiceWorker>();
   private activationAttemptId = '';
+  private activationWorker: ServiceWorker | null = null;
+  private activationConfirmed = false;
   private barrier: UpdateBarrier | null = null;
   private completion: ((result: UpdateResult) => void) | null = null;
   private initiator = false;
@@ -54,6 +56,7 @@ export class PwaUpdateService {
   private readonly entryRevision = signal(0);
   private lastSynchronizationProbe = 0;
   private releaseTimer: ReturnType<typeof setTimeout> | null = null;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly editedControls = new Map<HTMLElement, string>();
 
   constructor() {
@@ -82,7 +85,7 @@ export class PwaUpdateService {
       const changed = () => {
         this.activeBuild = '';
         this.activeStatusKnown = false;
-        if (this.initiator && this.barrier) {
+        if (this.initiator && (this.barrier || this.activationWorker)) {
           this.queryWorker(navigator.serviceWorker.controller, 'PWA_ACTIVE_QUERY');
         } else {
           // Ein anderes Fenster kann während unserer letzten Prüfung wechseln.
@@ -618,24 +621,59 @@ export class PwaUpdateService {
     if (!waiting || waiting !== this.targetWorker || !/^[a-f0-9]{64}$/.test(this.targetBuild))
       return this.updateNotReady();
     this.initiator = true;
+    this.activationWorker = waiting;
     this.activationAttemptId = crypto.randomUUID();
     this.isApplying.set(true);
     this.message.set('Deine neue Version wird geöffnet …');
     if (this.startupTimer) clearTimeout(this.startupTimer);
     return new Promise((resolve) => {
       this.completion = resolve;
+      const sendActivation = () => {
+        waiting.postMessage({
+          type: 'ACTIVATE_UPDATE',
+          buildId: this.targetBuild,
+          attemptId: this.activationAttemptId,
+        });
+      };
+      this.retryTimer = setTimeout(() => {
+        this.retryTimer = null;
+        if (!this.initiator || this.barrier || this.reloading) return;
+        if (
+          this.registration?.active === waiting ||
+          navigator.serviceWorker.controller === waiting
+        ) {
+          this.queryWorker(navigator.serviceWorker.controller ?? waiting, 'PWA_ACTIVE_QUERY');
+          return;
+        }
+        if (this.registration?.waiting === waiting) {
+          this.activationAttemptId = crypto.randomUUID();
+          try {
+            sendActivation();
+          } catch {
+            /* Der reguläre 8-Sekunden-Ablauf meldet einen abgebrochenen Worker. */
+          }
+        }
+      }, 2500);
       this.releaseTimer = setTimeout(() => {
+        const activeTarget = this.barrier?.worker ?? this.activationWorker;
+        if (
+          this.initiator &&
+          activeTarget &&
+          (this.activationConfirmed ||
+            this.registration?.active === activeTarget ||
+            navigator.serviceWorker.controller === activeTarget) &&
+          this.isSafe()
+        ) {
+          this.finishHandover();
+          return;
+        }
         this.revokeBarrier();
         this.message.set('Die Aktualisierung hat nicht geantwortet. Bitte versuche es erneut.');
         this.complete('failed');
         this.releaseBarrier();
       }, 8000);
       try {
-        waiting.postMessage({
-          type: 'ACTIVATE_UPDATE',
-          buildId: this.targetBuild,
-          attemptId: this.activationAttemptId,
-        });
+        sendActivation();
       } catch {
         this.message.set('Der Update-Dienst wurde unterbrochen. Bitte versuche es erneut.');
         this.complete('failed');
@@ -660,7 +698,9 @@ export class PwaUpdateService {
       this.activeBuild = message['buildId'];
       this.activeStatusKnown = true;
       this.activeVersion = this.readVersion(message['version']);
-      if (this.initiator && this.barrier && this.activeBuild === this.barrier.buildId) {
+      const expectedBuild =
+        this.barrier?.buildId ?? (this.activationWorker ? this.targetBuild : '');
+      if (this.initiator && expectedBuild && this.activeBuild === expectedBuild) {
         if (this.isSafe()) this.finishHandover();
         else {
           this.complete('blocked');
@@ -673,7 +713,7 @@ export class PwaUpdateService {
       this.settleStartup();
       return;
     }
-    const worker = this.barrier?.worker ?? this.registration?.waiting;
+    const worker = this.barrier?.worker ?? this.activationWorker ?? this.registration?.waiting;
     if (!worker || event.source !== worker || typeof message['buildId'] !== 'string') return;
     if (message['type'] === 'PWA_WAITING_STATUS') {
       if (!/^[a-f0-9]{64}$/.test(message['buildId'])) return;
@@ -716,6 +756,10 @@ export class PwaUpdateService {
       }
       const clientBuildId = document.documentElement.dataset['flipbaseBuild'] ?? '';
       const safe = this.isSafe() && /^[a-f0-9]{64}$/.test(clientBuildId);
+      if (this.retryTimer) {
+        clearTimeout(this.retryTimer);
+        this.retryTimer = null;
+      }
       if (safe) {
         this.barrier = { attemptId, buildId, worker };
         this.isApplying.set(true);
@@ -736,6 +780,39 @@ export class PwaUpdateService {
           clientBuildId: document.documentElement.dataset['flipbaseBuild'],
           safe: this.isSafe(),
         });
+      if (message['type'] === 'PWA_UPDATE_RESULT' && message['result'] === 'applied') {
+        this.activationConfirmed = true;
+        if (navigator.serviceWorker.controller === this.barrier.worker) {
+          this.queryWorker(navigator.serviceWorker.controller, 'PWA_ACTIVE_QUERY');
+        } else if (typeof this.barrier.worker.addEventListener === 'function') {
+          const appliedWorker = this.barrier.worker;
+          const onStateChange = () => {
+            if (appliedWorker.state !== 'activated') return;
+            appliedWorker.removeEventListener('statechange', onStateChange);
+            if (!this.reloading && this.initiator && this.barrier?.worker === appliedWorker) {
+              this.queryWorker(
+                navigator.serviceWorker.controller ?? appliedWorker,
+                'PWA_ACTIVE_QUERY',
+              );
+            }
+          };
+          appliedWorker.addEventListener('statechange', onStateChange);
+        }
+        // Nach bestätigtem skipWaiting den Fallback straffen, falls ein mobiler Browser
+        // controllerchange verzögert oder verschluckt.
+        if (this.releaseTimer) clearTimeout(this.releaseTimer);
+        this.releaseTimer = setTimeout(() => {
+          if (!this.reloading && this.initiator && this.barrier && this.isSafe()) {
+            this.finishHandover();
+          } else {
+            this.revokeBarrier();
+            this.message.set('Die Aktualisierung hat nicht geantwortet. Bitte versuche es erneut.');
+            this.complete('failed');
+            this.releaseBarrier();
+          }
+        }, 4000);
+        return;
+      }
       if (message['type'] === 'PWA_UPDATE_RESULT' && message['result'] !== 'applied') {
         this.message.set(
           message['reason'] === 'storage'
@@ -780,10 +857,14 @@ export class PwaUpdateService {
   }
   private releaseBarrier(keepApplying = false): void {
     if (this.releaseTimer) clearTimeout(this.releaseTimer);
+    if (this.retryTimer) clearTimeout(this.retryTimer);
     this.releaseTimer = null;
+    this.retryTimer = null;
     this.barrier = null;
     this.initiator = false;
     this.activationAttemptId = '';
+    this.activationWorker = null;
+    this.activationConfirmed = false;
     this.isApplying.set(keepApplying);
   }
 }

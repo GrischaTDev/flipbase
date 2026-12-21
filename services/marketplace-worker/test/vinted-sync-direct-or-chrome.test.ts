@@ -438,3 +438,62 @@ test('without a Chrome slot the profile is released and Chrome never starts', as
   await handle.close();
   assert.deepEqual(events, ['direct:open', 'direct:close', 'release']);
 });
+
+test('targeted conversation read resolves an unmapped messaging UUID for a newly created chat', async () => {
+  const messagingUuid = '01a29a7c-1fa7-74ea-a1d7-08599527477b';
+  const { handle, events } = setup({
+    answer: (path) => {
+      if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
+        return response({
+          conversations: [
+            {
+              id: messagingUuid,
+              is_unread_by_current_user: false,
+              created_at: '2026-12-21T21:22:36Z',
+              opposite_users: [{ data: { id: 999, login_name: 'marylule' } }],
+              last_message: {
+                conversation_id: messagingUuid,
+                created_at: '2026-12-21T21:22:46Z',
+                data: { content: 'Angebot gesendet' },
+              },
+            },
+          ],
+          pagination: { has_next: false },
+        });
+      if (path === `https://api.vinted.de/messaging/main/conversations/${messagingUuid}`)
+        return response({
+          id: messagingUuid,
+          core_id_deprecated: 502428291743,
+          is_unread_by_current_user: false,
+          opposite_users: [{ data: { id: 999, login_name: 'marylule' } }],
+          messages: [
+            {
+              conversation_id: messagingUuid,
+              data: {
+                entity_type: 'message',
+                created_at_ts: '2026-12-21T21:22:36Z',
+                entity: { id: 78719606613, user_id: 123, body: 'Hallo!' },
+              },
+            },
+          ],
+        });
+      return vinted(path);
+    },
+  });
+  const snapshot = await handle.run((browser) =>
+    browser.importAccount!(
+      async () => undefined,
+      undefined,
+      [],
+      { accountId: '123', externalId: '502428291743' },
+      [],
+    ),
+  );
+  await handle.close();
+  assert.deepEqual(events, ['direct:open', 'direct:close', 'release']);
+  const conversation = snapshot.entries.find(
+    (entry) => entry.kind === 'conversation' && entry.externalId === '502428291743',
+  );
+  assert.equal(conversation?.body['messagingId'], messagingUuid);
+  assert.equal(conversation?.body['detailCheckedAt'], snapshot.observedAt);
+});

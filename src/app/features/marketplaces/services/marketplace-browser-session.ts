@@ -372,8 +372,8 @@ export class MarketplaceBrowserSession {
               : setup.waitReason === 'pool_busy'
                 ? 'Wartet · Alle Browserplätze sind belegt'
                 : setup.startState === 'starting'
-                  ? 'Cloud-Browser wird gestartet …'
-                  : 'Cloud-Einrichtung wird vorbereitet …',
+                  ? 'Sichere Verbindung zu Vinted wird eingerichtet …'
+                  : 'Verbindung wird vorbereitet …',
         });
     };
     void this.api.listenCloudSetup(scope, dialogId, token, changed, presence.signal).catch(() => {

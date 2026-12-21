@@ -30,7 +30,8 @@ const refreshPath = '/session-refresh';
 const maxCredentialRetypes = 3;
 const postSubmitChallengeWindowMs = 2_000;
 const postSubmitChallengePollMs = 100;
-const postSubmitDeviceCheckWindowMs = 15_000;
+const postSubmitChallengeFrameSettleMs = 3_000;
+const postSubmitDeviceCheckWindowMs = 20_000;
 const postSubmitDeviceCheckPollMs = 250;
 
 function isVintedPage(page: Page, pathname: string): boolean {
@@ -413,6 +414,30 @@ async function submitVintedLoginOnce(
       // Eine Navigation während der Nachprüfung bleibt ein normaler Versand.
       detectedChallenge = await readVisibleVintedChallenge(page).catch(() => false as const);
       if (!isVintedPage(page, loginPath)) break;
+    }
+    // Ein frisch eingeblendeter DataDome-Prüfrahmen (captcha-delivery.com) ist in den ersten
+    // Millisekunden noch leer, bevor er „Das Gerät wird überprüft“ (device_check) rendert.
+    // Kurz abwarten, bis der Rahmen seinen Inhalt zeigt, bevor sofort abgebrochen wird.
+    if (detectedChallenge === 'challenge_frame' && isVintedPage(page, loginPath)) {
+      const frameSettleDeadline = performance.now() + postSubmitChallengeFrameSettleMs;
+      while (
+        detectedChallenge === 'challenge_frame' &&
+        performance.now() < frameSettleDeadline &&
+        isVintedPage(page, loginPath) &&
+        !signal.aborted
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, postSubmitDeviceCheckPollMs));
+        if (!isVintedPage(page, loginPath)) {
+          detectedChallenge = false;
+          break;
+        }
+        try {
+          await authorize();
+        } catch {
+          break;
+        }
+        detectedChallenge = await readVisibleVintedChallenge(page).catch(() => false as const);
+      }
     }
     // Vinteds automatische Geräteprüfung („Das Gerät wird überprüft“) läuft oft nach wenigen
     // Sekunden von selbst durch. Kurz abwarten, statt sofort in die manuelle Ansicht zu springen.
