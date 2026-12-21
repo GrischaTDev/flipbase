@@ -535,6 +535,9 @@ async function main(): Promise<void> {
             accountId,
           )
       : undefined,
+    browserPoolMetrics: isolatedLauncher
+      ? async () => ({ ...(await isolatedLauncher.metrics()) })
+      : undefined,
     accountActions,
     wakeAccountActions: async () => {
       await dispatcher?.wake();

@@ -16,6 +16,7 @@ import { parsePlatformSystemHealth } from '../../models/platform-system-health';
 import type { SniperBrowserStatus } from '../../models/sniper-browser.model';
 import { PlatformSystemService } from '../../services/platform-system.service';
 import { parseVintedFeedCapacity } from '../../models/vinted-feed-sources';
+import { BrowserPoolService } from '../../services/browser-pool.service';
 import { VintedFeedSourcesService } from '../../services/vinted-feed-sources.service';
 import { SniperBrowserService } from '../../services/sniper-browser.service';
 import { PlatformSystemComponent } from './platform-system.component';
@@ -94,6 +95,33 @@ describe('PlatformSystemComponent', () => {
                 cloudIps: { enabled: 1, expiringSoon: 0, expired: 0 },
               }),
             ),
+          },
+        },
+        {
+          provide: BrowserPoolService,
+          useValue: {
+            readPoolLimit: vi.fn(async () => 2),
+            setPoolLimit: vi.fn(async (value: number) => value),
+            readMetrics: vi.fn(async () => ({
+              measuredAt: recent,
+              hostCapacity: 4,
+              activeBrowsers: 1,
+              totalBrowserCpuPercent: 12.4,
+              totalBrowserMemoryBytes: 420 * 1024 * 1024,
+              hostCpuCores: 4,
+              hostLoad1m: 0.55,
+              hostMemoryTotalBytes: 8 * 1024 ** 3,
+              hostMemoryAvailableBytes: 3.5 * 1024 ** 3,
+              browsers: [
+                {
+                  index: 1,
+                  cpuPercent: 12.4,
+                  memoryBytes: 420 * 1024 * 1024,
+                  memoryLimitBytes: 2 * 1024 ** 3,
+                  pids: 46,
+                },
+              ],
+            })),
           },
         },
         {

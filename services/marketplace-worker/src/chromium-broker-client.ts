@@ -6,6 +6,7 @@ import {
   type VintedDirectResponse,
 } from './vinted-direct-allowed-addresses.ts';
 import { browserCommandLimit, isolatedBrowserActions } from './isolated-browser-actions.ts';
+import { parseChromiumPoolMetrics, type ChromiumPoolMetrics } from './chromium-pool-metrics.ts';
 import {
   CloudBrowserStopUncertainError,
   CloudBrowserStoppedUncleanlyError,
@@ -50,6 +51,15 @@ export class ChromiumBrokerClient {
     )
       throw new Error('Ungültige Browserkapazität');
     return result.capacity;
+  }
+  async metrics(): Promise<ChromiumPoolMetrics> {
+    const response = await fetch('http://chromium-host-control:4180/metrics', {
+      headers: { Authorization: `Bearer ${this.token}` },
+      redirect: 'error',
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new Error('Browser-Leistungsdaten nicht verfügbar');
+    return parseChromiumPoolMetrics(await response.json());
   }
   private profileId(directory: string): string {
     const profileId = posix.relative(this.profileRoot, directory);

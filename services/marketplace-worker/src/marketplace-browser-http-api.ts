@@ -177,6 +177,7 @@ interface BrowserApiOptions {
   readOnly?: boolean;
   listingPublishingEnabled?: boolean;
   customerCloudAccounts?: (accountId?: string) => Promise<Record<string, unknown>>;
+  browserPoolMetrics?: () => Promise<Record<string, unknown>>;
   proxyAdmin?: (actor: string, body: Record<string, unknown>) => Promise<Record<string, unknown>>;
   cloudSetups?: Pick<
     MarketplaceCloudSetup,
@@ -404,6 +405,7 @@ export class MarketplaceBrowserHttpApi {
   private readonly listingPublishingEnabled?: boolean;
   private readonly cloudSetups?: BrowserApiOptions['cloudSetups'];
   private readonly customerCloudAccounts?: BrowserApiOptions['customerCloudAccounts'];
+  private readonly browserPoolMetrics?: BrowserApiOptions['browserPoolMetrics'];
   private readonly proxyAdmin?: BrowserApiOptions['proxyAdmin'];
   private readonly scheduledSync?: BrowserApiOptions['scheduledSync'];
   private readonly onLoginDiagnostic?: VintedLoginDiagnosticSink;
@@ -439,6 +441,7 @@ export class MarketplaceBrowserHttpApi {
     this.listingPublishingEnabled = options.listingPublishingEnabled;
     this.cloudSetups = options.cloudSetups;
     this.customerCloudAccounts = options.customerCloudAccounts;
+    this.browserPoolMetrics = options.browserPoolMetrics;
     this.proxyAdmin = options.proxyAdmin;
   }
 
@@ -632,6 +635,17 @@ export class MarketplaceBrowserHttpApi {
         if (!this.proxyAdmin || this.readOnly) throw new RequestError(503);
         try {
           json(response, 200, await this.proxyAdmin(userId, body));
+        } catch {
+          throw new RequestError(503);
+        }
+        return;
+      }
+      if (path === '/marketplace-browser/admin/browser-pool') {
+        if (!(await this.users.isOperator?.(token))) throw new RequestError(403);
+        if (Object.keys(body).length > 0) throw new RequestError(400);
+        if (!this.browserPoolMetrics) throw new RequestError(503);
+        try {
+          json(response, 200, await this.browserPoolMetrics());
         } catch {
           throw new RequestError(503);
         }

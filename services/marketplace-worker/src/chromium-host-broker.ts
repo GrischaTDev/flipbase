@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { browserCommandLimit } from './isolated-browser-actions.ts';
 import type { BrowserDesktop, BrowserDragPoint } from './gologin-cloud-browser.ts';
 import { ChromiumContainerLauncher } from './chromium-container-launcher.ts';
+import type { ChromiumPoolMetrics } from './chromium-pool-metrics.ts';
 import { GoLoginSessionProxy } from './gologin-session-proxy.ts';
 import { ChromiumProfileStore } from './chromium-profile-store.ts';
 import { VintedDirectRequests, type DirectReadProxy } from './vinted-direct-request.ts';
@@ -17,6 +18,7 @@ import {
 type LaunchOptions = Parameters<ChromiumContainerLauncher['launch']>[1];
 export interface ChromiumHostOperations {
   capacity?(): number;
+  metrics?(): Promise<ChromiumPoolMetrics>;
   launch(profileId: string, settings: LaunchOptions): Promise<string>;
   recover(profileId: string): Promise<void>;
   inspect(profileId: string): Promise<number[]>;
@@ -50,6 +52,7 @@ export function chromiumHostOperations(
   const contexts = new Map<string, { id: string; expiresAt: number; closeProxy?: () => void }>();
   return {
     capacity: () => capacity,
+    metrics: () => launcher.browserMetrics(capacity),
     launch: async (profileId, settings) => {
       if (contexts.size >= capacity || contexts.has(profileId))
         throw new Error('Browserlimit erreicht');
@@ -400,6 +403,21 @@ export function chromiumHostHandler(token: string, operations: ChromiumHostOpera
       response
         .writeHead(200, { 'Content-Type': 'application/json' })
         .end(JSON.stringify({ capacity: operations.capacity?.() ?? 1 }));
+      return;
+    }
+    if (request.method === 'GET' && request.url === '/metrics') {
+      if (!operations.metrics) {
+        response.writeHead(503).end();
+        return;
+      }
+      try {
+        const metrics = await operations.metrics();
+        response
+          .writeHead(200, { 'Content-Type': 'application/json' })
+          .end(JSON.stringify(metrics));
+      } catch {
+        response.writeHead(503).end('{"error":"Browser-Leistungsdaten nicht verfügbar"}');
+      }
       return;
     }
     if (request.method !== 'POST' || request.url !== '/command') {
