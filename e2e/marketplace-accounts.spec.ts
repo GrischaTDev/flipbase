@@ -2113,15 +2113,6 @@ test('zeigt den SMS-Code im Kontodialog und bindet ihn an das gewählte Konto @m
   await expect(dialog).toContainText('Konto erfolgreich verbunden!', { timeout: 15_000 });
   await expect(dialog).toContainText('Die Kontodaten wurden aktualisiert.');
   expect(calls.filter((call) => call.name === 'browser_sync_start')).toHaveLength(1);
-  await dialog.getByRole('button', { name: 'Jetzt loslegen', exact: true }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  expect(calls.filter((call) => call.name === 'browser_verify')).toEqual([
-    {
-      name: 'browser_verify',
-      body: { workspaceId, connectionId: accountIds[0], code: '123456' },
-    },
-  ]);
-  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('123456');
   await page.addScriptTag({ content: axe.source });
   const violations = await page.evaluate(
     async () =>
@@ -2132,6 +2123,15 @@ test('zeigt den SMS-Code im Kontodialog und bindet ihn an das gewählte Konto @m
       ).violations,
   );
   expect(violations).toEqual([]);
+  await dialog.getByRole('button', { name: 'Jetzt loslegen', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(calls.filter((call) => call.name === 'browser_verify')).toEqual([
+    {
+      name: 'browser_verify',
+      body: { workspaceId, connectionId: accountIds[0], code: '123456' },
+    },
+  ]);
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('123456');
 });
 
 test('speichert Favoriten- und Nachrichtenmeldungen ohne zusätzlichen Versandblock in den Kontoeinstellungen @marketplace-preview', async ({
