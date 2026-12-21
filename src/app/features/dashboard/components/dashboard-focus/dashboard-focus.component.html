@@ -97,7 +97,12 @@
       }
       <div class="mt-4 flex justify-end gap-2">
         <app-button (clicked)="packChannel.set(null)">Zurück</app-button
-        ><app-button variant="primary" link="/fulfillment">Packtisch öffnen</app-button>
+        ><app-button
+          variant="primary"
+          link="/fulfillment"
+          [queryParams]="shippingChannel() ? { platform: shippingChannel() } : null"
+          >Versand öffnen</app-button
+        >
       </div>
     } @else {
       @for (target of row.targets; track target.label) {

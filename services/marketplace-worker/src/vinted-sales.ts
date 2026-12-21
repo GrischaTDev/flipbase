@@ -1,3 +1,4 @@
+import { vintedNotificationKind } from './vinted-inbox-events.ts';
 import {
   negotiationId as id,
   negotiationProviderTime as time,
@@ -93,6 +94,7 @@ export function readVintedSale(
   )
     return null;
 
+  const shippingEvents: { at: string; title: string }[] = [];
   const events: { state: SaleState; at: string; sellerProof: boolean }[] = [];
   for (const raw of Array.isArray(conversation['messages']) ? conversation['messages'] : []) {
     const message = record(raw),
@@ -127,6 +129,26 @@ export function readVintedSale(
       ].includes(title)
     )
       state = 'cancelled';
+    const kind = vintedNotificationKind(message, entity);
+    const shippingTitle =
+      kind === 'delivered'
+        ? 'Zugestellt'
+        : kind === 'ready_for_pickup'
+          ? 'Abholbereit'
+          : kind === 'return_shipped'
+            ? 'Rücksendung unterwegs'
+            : kind === 'order_suspended'
+              ? 'Problem gemeldet'
+              : null;
+    if (shippingTitle) shippingEvents.push({ at, title: shippingTitle });
+    if (
+      !state &&
+      (kind === 'shipment_sent' ||
+        kind === 'delivered' ||
+        kind === 'ready_for_pickup' ||
+        kind === 'return_shipped')
+    )
+      state = 'shipped';
     if (state) events.push({ state, at, sellerProof: sold });
   }
   const previouslyConfirmed =
@@ -250,8 +272,11 @@ export function readVintedSale(
       price: Number.isFinite(amount) && amount >= 0 ? amount : null,
       currency: currency ?? 'EUR',
       currencyConfirmed: currency !== null,
-      shipmentStatus,
-      shipmentId: id(relation['shipment_id']),
+      shipmentStatus:
+        state === 'shipped'
+          ? (shippingEvents.sort((a, b) => b.at.localeCompare(a.at))[0]?.title ?? shipmentStatus)
+          : shipmentStatus,
+      shipmentId: id(relation['shipment_id']) ?? id(shipment['id']),
       ...(() => {
         const label = readVintedShippingLabelState(relation, conversation['messages']);
         return {

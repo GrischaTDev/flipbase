@@ -12862,6 +12862,109 @@ export type Database = {
           },
         ]
       }
+      vinted_shipments: {
+        Row: {
+          connection_id: string
+          id: number
+          issue: string | null
+          label_pending: boolean
+          observed_at: string
+          sale_id: string
+          sale_state: string
+          seller_id: string
+          shipment_status: string | null
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          connection_id: string
+          id?: never
+          issue?: string | null
+          label_pending?: boolean
+          observed_at: string
+          sale_id: string
+          sale_state: string
+          seller_id: string
+          shipment_status?: string | null
+          workspace_id: string
+        }
+        Update: {
+          connection_id?: string
+          id?: never
+          issue?: string | null
+          label_pending?: boolean
+          observed_at?: string
+          sale_id?: string
+          sale_state?: string
+          seller_id?: string
+          shipment_status?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vinted_shipments_workspace_id_connection_id_sale_id_fkey"
+            columns: ["workspace_id", "connection_id", "sale_id"]
+            isOneToOne: false
+            referencedRelation: "marketplace_account_entries"
+            referencedColumns: ["workspace_id", "connection_id", "id"]
+          },
+          {
+            foreignKeyName: "vinted_shipments_workspace_id_connection_id_sale_id_fkey"
+            columns: ["workspace_id", "connection_id", "sale_id"]
+            isOneToOne: false
+            referencedRelation: "marketplace_visible_account_entries"
+            referencedColumns: ["workspace_id", "connection_id", "id"]
+          },
+        ]
+      }
+      vinted_shipping_settings: {
+        Row: {
+          allow_qr: boolean
+          auto_fetch: boolean
+          auto_request: boolean
+          connection_id: string
+          id: number
+          notify_issues: boolean
+          prefer_print: boolean
+          seller_id: string
+          sync_status: boolean
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          allow_qr?: boolean
+          auto_fetch?: boolean
+          auto_request?: boolean
+          connection_id: string
+          id?: never
+          notify_issues?: boolean
+          prefer_print?: boolean
+          seller_id: string
+          sync_status?: boolean
+          workspace_id: string
+        }
+        Update: {
+          allow_qr?: boolean
+          auto_fetch?: boolean
+          auto_request?: boolean
+          connection_id?: string
+          id?: never
+          notify_issues?: boolean
+          prefer_print?: boolean
+          seller_id?: string
+          sync_status?: boolean
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vinted_shipping_settings_workspace_id_connection_id_fkey"
+            columns: ["workspace_id", "connection_id"]
+            isOneToOne: false
+            referencedRelation: "marketplace_connections"
+            referencedColumns: ["workspace_id", "id"]
+          },
+        ]
+      }
       web_push_connection_incidents: {
         Row: {
           connection_id: string
@@ -20117,12 +20220,18 @@ export type Database = {
         Args: { p_workspace_id: string }
         Returns: Json
       }
+      vinted_refresh_shipments: {
+        Args: { p_connection_id: string; p_workspace_id: string }
+        Returns: undefined
+      }
       vinted_request_accounts: {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
       vinted_request_runs_record: { Args: { p_runs: Json }; Returns: number }
       vinted_request_runs_summary: { Args: { p_hours?: number }; Returns: Json }
+      vinted_schedule_label: { Args: { p_retry?: boolean; p_sale: string }; Returns: undefined }
+      vinted_shipping_plan: { Args: { p_action_id: string }; Returns: Json }
       web_push_allowed_categories: {
         Args: { p_user_id: string; p_workspace_id: string }
         Returns: string[]

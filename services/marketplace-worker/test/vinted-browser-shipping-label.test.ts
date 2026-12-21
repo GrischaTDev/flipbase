@@ -332,3 +332,40 @@ test('lädt ausschließlich Dateien aus Vinteds Versandschein-Ablage', () => {
   ])
     assert.equal(isVintedShippingLabelUrl(url), false, String(url));
 });
+
+test('Automatische Abholung bestellt nie und prüft die Versand-ID', async () => {
+  for (const [shipmentId, outcome] of [
+    ['51458635363', 'pending'],
+    ['999', 'failed'],
+  ] as const) {
+    const { adapter, calls } = vinted();
+    const result = await executeVintedShippingLabel(adapter, '1', '500969788562', '24052549356', {
+      mode: 'read',
+      shipmentId,
+    });
+    assert.equal(result.outcome, outcome);
+    assert.ok(calls.every((call) => call.method === 'GET'));
+  }
+});
+test('Versandoptionen bevorzugen QR oder verlangen Druck ohne Ersatz', async () => {
+  for (const mode of ['digital', 'printOnly'] as const) {
+    const { adapter, calls } = vinted({
+      options: {
+        drop_offs: [
+          {
+            options: [{ label_types: mode === 'digital' ? ['printable', 'digital'] : ['digital'] }],
+          },
+        ],
+      },
+    });
+    const result = await executeVintedShippingLabel(adapter, '1', '500969788562', '24052549356', {
+      mode,
+      shipmentId: '51458635363',
+    });
+    assert.equal(result.labelType, mode === 'digital' ? 'digital' : null);
+    assert.equal(
+      calls.some((c) => c.method === 'PUT'),
+      mode === 'digital',
+    );
+  }
+});

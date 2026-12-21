@@ -111,7 +111,7 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
     externalConversationId: string,
     transactionId: string,
     authorize: () => Promise<void>,
-    readOnly?: boolean,
+    readOnly?: boolean | import('./vinted-shipping-label-contracts.ts').ShippingPlan,
   ): Promise<import('./vinted-browser-shipping-label.ts').VintedShippingLabelResult>;
   initialize?(): Promise<void>;
   loginObservation?(): Promise<import('./vinted-login-observation.ts').LoginObservation>;

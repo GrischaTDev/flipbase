@@ -91,3 +91,19 @@ export function parseVintedShippingLabelResult(input: unknown): VintedShippingLa
     throw new Error('Ungültiges Versandschein-Ergebnis');
   return value as unknown as VintedShippingLabelResult;
 }
+
+export interface ShippingPlan {
+  shipmentId: string | null;
+  mode: 'read' | 'printOnly' | 'digital' | 'print';
+}
+
+export function parseShippingPlan(value: unknown): ShippingPlan {
+  const { shipmentId, mode } = record(value);
+  if (
+    (shipmentId !== null &&
+      (typeof shipmentId !== 'string' || !identifierPattern.test(shipmentId))) ||
+    (mode !== 'read' && mode !== 'printOnly' && mode !== 'digital' && mode !== 'print')
+  )
+    throw new Error('Ungültige Versandfreigabe');
+  return { shipmentId, mode };
+}

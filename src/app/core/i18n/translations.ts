@@ -75,7 +75,7 @@ export const TRANSLATIONS_DE = {
     DEAL_MONITOR: 'Vinted Bot',
     VINTED_FEED: 'Vinted Feed',
     SALES: 'Verkäufe',
-    FULFILLMENT: 'Packtisch & Versand',
+    FULFILLMENT: 'Versand',
     EXPENSES: 'Ausgaben',
     ACCOUNTING: 'Steuern & DATEV',
     SELLERS: 'Verkäufer',

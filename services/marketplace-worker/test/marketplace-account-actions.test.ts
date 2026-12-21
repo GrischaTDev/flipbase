@@ -1498,3 +1498,68 @@ test('chat and listing checks may begin without Chrome, price changes cannot', (
   assert.equal(listing.claim.scope.accountAction?.readPurpose, 'listing');
   assert.equal(price.claim.scope.accountAction?.readPurpose, undefined);
 });
+
+test('Versandauftrag liest nur oder bricht nach widerrufener Freigabe vor dem Schreiben ab', async () => {
+  for (const scenario of ['fetch', 'order', 'noWrite']) {
+    const automation = scenario === 'noWrite' ? 'order' : scenario;
+    const { claim, store, calls } = fixture('shipping_label_request', {
+      saleId: entryId,
+      shipmentId: '78',
+      automation,
+    });
+    claim.target.entryKind = 'sale';
+    claim.target.body = { externalConversationId: '789' };
+    const rpc = store.rpc.bind(store);
+    let plans = 0;
+    let opened = false;
+    store.rpc = async (name, ...args) =>
+      name === 'vinted_shipping_plan'
+        ? ++plans === 1
+          ? { shipmentId: '78', mode: automation === 'fetch' ? 'read' : 'print' }
+          : null
+        : rpc(name, ...args);
+    const runner = new MarketplaceAccountActionRunner({
+      url: 'https://db.example',
+      serviceRoleKey: 'server',
+      publishableKey: 'public',
+      store,
+      broker: {
+        open: async () => sessionId,
+        close: async () => undefined,
+        discardUnstartedAction: async () => undefined,
+        run: async (_scope, _id, operation) =>
+          operation({
+            version: () => '',
+            requestShippingLabel: async (_a, _c, transactionId, authorize, plan) => {
+              opened = true;
+              if (scenario === 'order')
+                await (
+                  authorize as { beforeWrite: () => Promise<void> } & typeof authorize
+                ).beforeWrite();
+              assert.deepEqual(plan, {
+                shipmentId: '78',
+                mode: automation === 'fetch' ? 'read' : 'print',
+              });
+              return {
+                outcome: 'pending',
+                transactionId,
+                shipmentId: '78',
+                labelType: null,
+                carrierName: null,
+                labelUrl: null,
+                requested: false,
+              };
+            },
+          }),
+      },
+    });
+    await runner.run(claim);
+    assert.equal(opened, true);
+    assert.equal(plans, scenario === 'order' ? 2 : 1);
+    assert.equal(
+      calls.some((c) => c.name === 'marketplace_account_action_begin_write'),
+      false,
+    );
+    assert.equal(calls.at(-1)?.body.p_state, automation === 'fetch' ? 'succeeded' : 'failed');
+  }
+});

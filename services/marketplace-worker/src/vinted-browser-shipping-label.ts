@@ -1,3 +1,4 @@
+import type { ShippingPlan } from './vinted-shipping-label-contracts.ts';
 import { beforeVintedWrite } from './vinted-write-authorization.ts';
 import { isVintedSellerOrder } from './vinted-conversation-sale-read.ts';
 import type { Page } from 'playwright';
@@ -68,7 +69,7 @@ export async function executeVintedShippingLabel(
   accountId: string,
   externalConversationId: string,
   transactionId: string,
-  readOnly = false,
+  readOnly: boolean | ShippingPlan = false,
 ): Promise<VintedShippingLabelResult> {
   const result = (
     outcome: VintedShippingLabelResult['outcome'],
@@ -92,7 +93,9 @@ export async function executeVintedShippingLabel(
     if (!isVintedSellerOrder(relation, transactionId, accountId, externalConversationId))
       return result('failed', { errorCode: 'not_seller' });
     const shipmentId = identifier(record(relation['shipment'])['id']);
-    if (!shipmentId) return result('failed', { errorCode: 'not_available' });
+    const plan = typeof readOnly === 'object' ? readOnly : null;
+    if (!shipmentId || (plan?.shipmentId && plan.shipmentId !== shipmentId))
+      return result('failed', { errorCode: 'not_available' });
     const actions = new Set(
       (Array.isArray(relation['available_actions']) ? relation['available_actions'] : []).filter(
         (action): action is string => typeof action === 'string',
@@ -102,7 +105,7 @@ export async function executeVintedShippingLabel(
     let labelType: VintedShippingLabelResult['labelType'] = null;
     let carrierName: string | null = null;
     if (actions.has('order_shipping_label')) {
-      if (readOnly) return result('pending', { shipmentId });
+      if (readOnly === true || plan?.mode === 'read') return result('pending', { shipmentId });
       const optionsResponse = await adapter.read(`/api/v2/shipments/${shipmentId}/label_options`);
       const options = record(record(optionsResponse)['label_options']);
       const dropOffs = Array.isArray(options['drop_offs']) ? options['drop_offs'].map(record) : [];
@@ -118,11 +121,13 @@ export async function executeVintedShippingLabel(
         Array.isArray(choice['label_types']) ? (choice['label_types'] as unknown[]) : [],
       );
       // Gewünscht: wann immer möglich den druckfertigen Schein, sonst den digitalen QR-Code.
-      labelType = types.includes('printable')
-        ? 'printable'
-        : types.includes('digital')
-          ? 'digital'
-          : null;
+      const formats =
+        plan?.mode === 'digital'
+          ? (['digital', 'printable'] as const)
+          : plan?.mode === 'printOnly'
+            ? (['printable'] as const)
+            : (['printable', 'digital'] as const);
+      labelType = formats.find((format) => types.includes(format)) ?? null;
       if (!labelType) return result('failed', { errorCode: 'label_choice_required' });
       const sender = record(options['sender']);
       if (sender['phone_number_requirement'] === 'mandatory' && !text(sender['phone_number']))
@@ -176,7 +181,7 @@ export async function requestVintedShippingLabel(
   externalConversationId: string,
   transactionId: string,
   authorize: () => Promise<void>,
-  readOnly = false,
+  readOnly: boolean | ShippingPlan = false,
 ): Promise<VintedShippingLabelResult> {
   async function request(path: string, method: 'GET' | 'PUT', body?: Record<string, unknown>) {
     await authorize();
