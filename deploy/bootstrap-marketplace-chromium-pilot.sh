@@ -121,7 +121,7 @@ for parent in FORWARD INPUT; do
   [[ "$(ip6tables -w -S "$parent" | sed -n '2p')" == "-A $parent -i $bridge -j DROP" ]] || exit 1
 done
 # Alle geprüften Regeln sind geordnet; zusätzliche frühere Regeln verhindern Freigabe.
-[[ "$(iptables -w -S "$chain" | wc -l)" == 14 ]] || exit 1
+[[ "$(iptables -w -S "$chain" | wc -l)" == 12 ]] || exit 1
 [[ "$(iptables -w -S "$host_chain" | wc -l)" == 3 ]] || exit 1
 [[ "$(iptables -w -S "$chain" | tail -n 1)" == "-A $chain -j RETURN" ]] || exit 1
 [[ "$(iptables -w -S "$host_chain" | tail -n 1)" == "-A $host_chain -j DROP" ]] || exit 1
