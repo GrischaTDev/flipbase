@@ -1,5 +1,10 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-21 - Juna - Cloud-Browser-Pool und Live-Leistungsmessung im Admin-Systemzustand
+
+- Der Host-Broker (`chromium-host-broker`) stellt Betreibern über `GET /metrics` bzw. den Worker-Endpunkt `POST /marketplace-browser/admin/browser-pool` datensparsame Live-Leistungsdaten bereit: Anzahl aktiver Browser, CPU- und RAM-Verbrauch pro laufendem Sitzungs-Container (`docker stats --no-stream`) sowie Host-RAM, CPU-Kerne und 1-Minuten-Last – ohne Profil-IDs oder Kontodaten.
+- Unter „Administration → Systemzustand“ zeigt die neue Karte „Cloud-Browser-Pool & Leistung“ Auslastung, laufende Browser-Instanzen und Host-Ressourcen und erlaubt Betreibern, die aktiven Browserplätze live über `marketplace_set_browser_pool_size` (1 bis zur bestätigten Server-Kapazität) ohne Server-Neustart anzupassen.
+
 ## 2026-12-21 - Juna - Vinted-Vorbereitung animieren, Button-Flackern und unbestätigten Submit-Klick beheben
 
 - In `vinted-desktop-input.ts` fährt `click()` den Zielbutton nach einem kleinen Layout-Versatz einmalig neu an, bevor abgebrochen wird. Bei einem trotzdem unbestätigten Absenden (`submission_unconfirmed`) lädt das Frontend jetzt sofort das Browserbild, statt 60 Sekunden blind vor dem Lade-Spinner zu warten.

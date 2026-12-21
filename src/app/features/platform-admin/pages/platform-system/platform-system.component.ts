@@ -26,6 +26,7 @@ import { PlatformHealthMonitor } from '../../services/platform-health-monitor.se
 import { PlatformErrorAreasComponent } from '../../components/platform-dashboard/platform-error-areas.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import { SniperBrowserConnectComponent } from '../../components/sniper-browser-connect/sniper-browser-connect.component';
+import { BrowserPoolCardComponent } from '../../components/browser-pool-card/browser-pool-card.component';
 import { VintedFeedSourcesCardComponent } from '../../components/vinted-feed-sources-card/vinted-feed-sources-card.component';
 import type { SniperBrowserStatus } from '../../models/sniper-browser.model';
 
@@ -45,6 +46,7 @@ const REFRESH_INTERVAL_MS = 30_000;
     PlatformDashboardHeaderComponent,
     PlatformErrorAreasComponent,
     SniperBrowserConnectComponent,
+    BrowserPoolCardComponent,
     TextFieldComponent,
     VintedFeedSourcesCardComponent,
   ],
@@ -59,6 +61,7 @@ export class PlatformSystemComponent implements OnInit {
   private readonly browser = inject(SniperBrowserService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly sourcesCard = viewChild(VintedFeedSourcesCardComponent);
+  private readonly browserPoolCard = viewChild(BrowserPoolCardComponent);
   private browserStatusRequest: Promise<SniperBrowserStatus | null> | null = null;
 
   readonly systemIcon = Activity;
@@ -95,6 +98,7 @@ export class PlatformSystemComponent implements OnInit {
   refresh(): void {
     void this.monitor.load();
     void this.load();
+    void this.browserPoolCard()?.load();
     void this.sourcesCard()?.load();
   }
 

@@ -1,0 +1,159 @@
+<app-card variant="section" title="Cloud-Browser-Pool &amp; Leistung" data-browser-pool-card>
+  <div class="space-y-5 text-sm text-fb-text-secondary">
+    @if (loadError(); as message) {
+      <app-notice-banner announcement="alert">{{ message }}</app-notice-banner>
+    }
+    @if (metricsError(); as message) {
+      <app-notice-banner announcement="status">{{ message }}</app-notice-banner>
+    }
+
+    <div class="grid gap-3 md:grid-cols-3" data-browser-pool-metrics>
+      <div class="rounded-xl border border-fb-line bg-fb-subtle p-3.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-medium text-fb-text-muted">Aktive Browserplätze</span>
+          @if (metrics(); as current) {
+            <app-badge [tone]="current.activeBrowsers > 0 ? 'brand' : 'neutral'" size="sm">
+              Host max. {{ current.hostCapacity }}
+            </app-badge>
+          }
+        </div>
+        <div
+          class="mt-1.5 text-lg font-semibold text-fb-text-primary tabular-nums"
+          data-metric="active-browsers"
+        >
+          {{ metrics()?.activeBrowsers ?? '—' }} / {{ effectiveLimit() ?? '—' }}
+        </div>
+        <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-fb-line">
+          <div
+            class="h-full rounded-full bg-fb-brand-strong transition-all"
+            [style.width.%]="poolUsagePercent()"
+          ></div>
+        </div>
+      </div>
+
+      <div class="rounded-xl border border-fb-line bg-fb-subtle p-3.5">
+        <span class="text-xs font-medium text-fb-text-muted">Browser-Verbrauch (live)</span>
+        <div
+          class="mt-1.5 text-lg font-semibold text-fb-text-primary tabular-nums"
+          data-metric="browser-usage"
+        >
+          @if (metrics(); as current) {
+            {{ formatMemory(current.totalBrowserMemoryBytes) }} ·
+            {{ formatDecimal(current.totalBrowserCpuPercent) }} % CPU
+          } @else {
+            —
+          }
+        </div>
+        <p class="mt-1.5 text-xs text-fb-text-muted tabular-nums">
+          @if (metrics(); as current) {
+            Gemessen {{ current.measuredAt | date: 'HH:mm:ss' }}
+          } @else {
+            Noch keine Messung
+          }
+        </p>
+      </div>
+
+      <div class="rounded-xl border border-fb-line bg-fb-subtle p-3.5">
+        <span class="text-xs font-medium text-fb-text-muted">Server-Auslastung (Host)</span>
+        <div
+          class="mt-1.5 text-lg font-semibold text-fb-text-primary tabular-nums"
+          data-metric="host-usage"
+        >
+          @if (metrics(); as current) {
+            {{ formatMemory(hostRamUsedBytes()) }} /
+            {{ formatMemory(current.hostMemoryTotalBytes) }}
+          } @else {
+            —
+          }
+        </div>
+        <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-fb-line">
+          <div
+            class="h-full rounded-full"
+            [class.bg-fb-critical]="hostRamPercent() >= 85"
+            [class.bg-fb-brand-strong]="hostRamPercent() >= 65 && hostRamPercent() < 85"
+            [class.bg-fb-success-strong]="hostRamPercent() < 65"
+            [style.width.%]="hostRamPercent()"
+          ></div>
+        </div>
+        @if (metrics(); as current) {
+          <p class="mt-1.5 text-xs text-fb-text-muted tabular-nums">
+            {{ formatMemory(current.hostMemoryAvailableBytes) }} frei · Last
+            {{ formatDecimal(current.hostLoad1m, 2) }} ({{ current.hostCpuCores }} Kerne)
+          </p>
+        }
+      </div>
+    </div>
+
+    @if (metrics(); as current) {
+      @if (current.browsers.length > 0) {
+        <div class="rounded-xl border border-fb-line bg-fb-surface">
+          <div
+            class="border-b border-fb-line px-3.5 py-2 text-xs font-semibold text-fb-text-primary"
+          >
+            Laufende Browser-Instanzen
+          </div>
+          <ul class="divide-y divide-fb-line text-xs tabular-nums" data-browser-pool-instances>
+            @for (browser of current.browsers; track browser.index) {
+              <li class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
+                <span class="font-medium text-fb-text-primary">Browser #{{ browser.index }}</span>
+                <span class="text-fb-text-secondary">
+                  {{ formatMemory(browser.memoryBytes) }} /
+                  {{ formatMemory(browser.memoryLimitBytes) }} RAM ·
+                  {{ formatDecimal(browser.cpuPercent) }} % CPU · {{ browser.pids }} Prozesse
+                </span>
+              </li>
+            }
+          </ul>
+        </div>
+      } @else {
+        <p class="text-xs text-fb-text-muted">
+          Aktuell läuft kein Cloud-Browser. Sobald eine Anmeldung oder Synchronisation startet,
+          erscheint hier der Live-Verbrauch je Instanz.
+        </p>
+      }
+    }
+
+    <form
+      [formGroup]="settingsForm"
+      (ngSubmit)="saveLimit()"
+      aria-label="Aktive Browserplätze einstellen"
+      class="flex flex-wrap items-end gap-3 border-t border-fb-line pt-4"
+      data-browser-pool-form
+    >
+      <app-number-input
+        class="w-48"
+        label="Aktive Browserplätze"
+        formControlName="maxBrowsers"
+        [min]="limits.min"
+        [max]="maxSelectableLimit()"
+        [step]="1"
+        [error]="saveError()"
+      />
+      <app-button
+        type="submit"
+        variant="primary"
+        [loading]="saving()"
+        [disabled]="saving() || configuredLimit() === null"
+      >
+        Plätze speichern
+      </app-button>
+      <app-button
+        type="button"
+        variant="secondary"
+        [loading]="loading()"
+        [disabled]="loading()"
+        (clicked)="load()"
+      >
+        Jetzt messen
+      </app-button>
+      <p class="min-w-56 flex-1 text-xs text-fb-text-muted">
+        Wirkt sofort ohne Server-Neustart (erlaubt: {{ limits.min }} bis
+        {{ maxSelectableLimit() }} Plätze gemäß aktueller Server-Kapazität).
+      </p>
+    </form>
+
+    @if (saveSuccess(); as message) {
+      <p role="status" class="text-xs font-medium text-fb-success">{{ message }}</p>
+    }
+  </div>
+</app-card>

@@ -12,6 +12,11 @@ import { DockerSessionChannel } from './docker-session-channel.ts';
 import { ChromiumDesktopControls } from './chromium-desktop-controls.ts';
 import { ChromiumStopResults, type ChromiumStopResultStore } from './chromium-stop-results.ts';
 import {
+  parseDockerStatsOutput,
+  readHostResources,
+  type ChromiumPoolMetrics,
+} from './chromium-pool-metrics.ts';
+import {
   chromiumStartupStepFile,
   parseChromiumStartupStep,
   type ChromiumStartupStep,
@@ -581,5 +586,48 @@ export class ChromiumContainerLauncher {
     );
     if (Buffer.byteLength(output) > browserCommandLimit) throw new Error('Browserantwort zu groß');
     return JSON.parse(output);
+  }
+
+  /** Liest aktuelle Ressourcenwerte des Hosts und aller laufenden Sitzungs-Container. */
+  async browserMetrics(hostCapacity: number): Promise<ChromiumPoolMetrics> {
+    const [host, runningRaw] = await Promise.all([
+      readHostResources(),
+      this.execute([
+        'ps',
+        '--quiet',
+        '--no-trunc',
+        '--filter',
+        'label=de.flipbase.chromium.role=session',
+        '--filter',
+        `label=de.flipbase.chromium.host=${this.options.hostId}`,
+      ]),
+    ]);
+    const containerIds = runningRaw
+      .trim()
+      .split(/\s+/)
+      .filter((entry) => /^[a-f0-9]{64}$/.test(entry));
+    let browsers: ChromiumPoolMetrics['browsers'] = [];
+    if (containerIds.length > 0) {
+      const statsOutput = await this.execute([
+        'stats',
+        '--no-stream',
+        '--format',
+        '{{.CPUPerc}}\t{{.MemUsage}}\t{{.PIDs}}',
+        ...containerIds,
+      ]);
+      browsers = parseDockerStatsOutput(statsOutput);
+    }
+    const totalBrowserCpuPercent =
+      Math.round(browsers.reduce((sum, item) => sum + item.cpuPercent, 0) * 10) / 10;
+    const totalBrowserMemoryBytes = browsers.reduce((sum, item) => sum + item.memoryBytes, 0);
+    return {
+      measuredAt: new Date().toISOString(),
+      hostCapacity,
+      activeBrowsers: containerIds.length,
+      totalBrowserCpuPercent,
+      totalBrowserMemoryBytes,
+      ...host,
+      browsers,
+    };
   }
 }
