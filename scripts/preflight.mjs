@@ -18,7 +18,7 @@ import {
   pathsSelectPush,
 } from './detect-supabase-changes.mjs';
 import { selectMarketplaceChecks } from './marketplace-check-selection.mjs';
-import { runMarketplaceChecks } from './run-marketplace-checks.mjs';
+import { buildWorkerBrowserMatrix, runMarketplaceChecks } from './run-marketplace-checks.mjs';
 import { assertMarketplaceImageRunner } from './marketplace-image-checks.mjs';
 import { executeCheckCommand, runCiCheck } from './ci-checks.mjs';
 import { checkLocalMigrations } from './check-local-migrations.mjs';
@@ -273,6 +273,7 @@ export async function createPreflightPlan({
 export function githubPreflightOutputs(plan) {
   const units = buildUnitMatrix(plan.application);
   const browsers = buildBrowserMatrix(plan.application);
+  const workerBrowsers = buildWorkerBrowserMatrix(plan.marketplace.workerBrowserTests);
   return {
     ...plan.changes,
     test_plan: JSON.stringify(plan.application),
@@ -292,7 +293,10 @@ export function githubPreflightOutputs(plan) {
     workflow_script_tests: JSON.stringify(plan.workflowScriptTests ?? null),
     marketplace_check_plan: JSON.stringify(plan.marketplace),
     extension_required: plan.marketplace.extensionRequired,
-    worker_browser_required: plan.marketplace.workerBrowserTests.length > 0,
+    worker_browser_required: workerBrowsers.length > 0,
+    worker_browser_matrix: JSON.stringify({
+      include: workerBrowsers.length ? workerBrowsers : [{ shard: '1/1' }],
+    }),
     worker_image_required: plan.marketplace.workerImageRequired,
     session_image_required: plan.marketplace.sessionImageRequired,
   };

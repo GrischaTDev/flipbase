@@ -157,17 +157,39 @@ export function publicationReceipt(commit, job, logs) {
   return receipt;
 }
 
-async function successfulRuns(sha, workflow, event, api) {
+function successfulChecksIgnoringSupersededDeploy(jobs) {
+  return (
+    jobs.some(
+      (job) =>
+        job.name === 'Required checks' &&
+        job.status === 'completed' &&
+        job.conclusion === 'success',
+    ) &&
+    publicationJobs(jobs).length > 0 &&
+    jobs.every(
+      (job) =>
+        job.status !== 'completed' ||
+        ['success', 'skipped'].includes(job.conclusion) ||
+        job.name === 'Marketplace release / Deploy Marketplace to production',
+    )
+  );
+}
+
+async function completedRuns(sha, workflow, event, status, api) {
   const response = await api(
-    `actions/workflows/${workflow}/runs?event=${event}&status=success&head_sha=${sha}&per_page=100`,
+    `actions/workflows/${workflow}/runs?event=${event}&status=${status}&head_sha=${sha}&per_page=100`,
   );
   assertRelease(Array.isArray(response.workflow_runs), 'GitHub lieferte keine Workflowliste.');
   return response.workflow_runs.filter(
     (run) =>
       validRun(run, sha, workflow, event) &&
       run.status === 'completed' &&
-      run.conclusion === 'success',
+      run.conclusion === status,
   );
+}
+
+async function successfulRuns(sha, workflow, event, api) {
+  return completedRuns(sha, workflow, event, 'success', api);
 }
 
 /** Keine PR-Artefakte, fremden Repositories oder nur ähnlich benannten Checks akzeptieren. */
@@ -342,6 +364,18 @@ export async function planMarketplaceRelease(
     if (successfulChecks(jobs)) {
       ciPassed = true;
       publishers.push(...publicationJobs(jobs));
+    }
+  }
+  // Wurde nur der abschließende Marketplace-Deploy durch einen neueren master überholt,
+  // bleiben die bereits geprüften und veröffentlichten Images per deploy-existing ausrollbar.
+  if (!ciPassed && operation === 'deploy-existing') {
+    const failedCiRuns = await completedRuns(commit, 'ci.yml', 'push', 'failure', api);
+    for (const run of failedCiRuns) {
+      const jobs = await runJobs(run.id, api);
+      if (successfulChecksIgnoringSupersededDeploy(jobs)) {
+        ciPassed = true;
+        publishers.push(...publicationJobs(jobs));
+      }
     }
   }
   assertRelease(

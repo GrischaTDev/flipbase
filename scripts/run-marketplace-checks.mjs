@@ -1,4 +1,4 @@
-import { delimiter, dirname } from 'node:path';
+import { delimiter, dirname, posix } from 'node:path';
 import {
   assertMarketplaceImageRunner,
   marketplaceImageChecks,
@@ -7,8 +7,65 @@ import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+// Gewichtete Richtwerte (Sekunden) fuer gleichmaessiges Sharding schwerer Browserdateien.
+const workerBrowserWeights = new Map([
+  ['vinted-listing-submit.browser.test.ts', 220],
+  ['vinted-listing-choices.browser.test.ts', 160],
+  ['vinted-listing-fields.browser.test.ts', 130],
+  ['vinted-listing-photos.browser.test.ts', 110],
+  ['vinted-login.browser.test.ts', 90],
+  ['vinted-listing-update.browser.test.ts', 90],
+  ['vinted-login-trace.browser.test.ts', 60],
+  ['vinted-listing-content.browser.test.ts', 50],
+  ['vinted-listing-accessories.browser.test.ts', 50],
+  ['vinted-listing-price.browser.test.ts', 40],
+]);
+
+export function parseWorkerBrowserShard(shard) {
+  if (shard === undefined || shard === null || shard === '') return null;
+  if (typeof shard !== 'string' || !/^[1-9][0-9]*\/[1-9][0-9]*$/u.test(shard))
+    throw new Error(`Ungültiger Worker-Browser-Shard: ${shard}`);
+  const [index, total] = shard.split('/').map(Number);
+  if (!Number.isSafeInteger(index) || !Number.isSafeInteger(total) || index < 1 || index > total)
+    throw new Error(`Ungültiger Worker-Browser-Shard: ${shard}`);
+  return { index, total };
+}
+
+export function parseWorkerBrowserConcurrency(concurrency) {
+  if (concurrency === undefined || concurrency === null || concurrency === '') return 1;
+  const text = String(concurrency).trim();
+  if (!/^[1-4]$/u.test(text))
+    throw new Error(`Ungültige Worker-Browser-Parallelität: ${concurrency}`);
+  return Number(text);
+}
+
+/** Verteilt native Browsertests deterministisch nach Gewicht auf N Shards (ohne Verlust/Duplikat). */
+export function selectWorkerBrowserShard(tests, shard) {
+  const parsed = parseWorkerBrowserShard(shard);
+  if (!parsed || parsed.total === 1) return [...tests];
+  const buckets = Array.from({ length: parsed.total }, () => ({ weight: 0, files: [] }));
+  const weighted = [...tests].sort((left, right) => {
+    const leftWeight = workerBrowserWeights.get(posix.basename(left)) ?? 20;
+    const rightWeight = workerBrowserWeights.get(posix.basename(right)) ?? 20;
+    return rightWeight - leftWeight || left.localeCompare(right);
+  });
+  for (const file of weighted) {
+    let target = buckets[0];
+    for (const bucket of buckets) if (bucket.weight < target.weight) target = bucket;
+    target.files.push(file);
+    target.weight += workerBrowserWeights.get(posix.basename(file)) ?? 20;
+  }
+  return buckets[parsed.index - 1].files.sort();
+}
+
+export function buildWorkerBrowserMatrix(workerBrowserTests) {
+  if (!Array.isArray(workerBrowserTests) || workerBrowserTests.length === 0) return [];
+  const total = workerBrowserTests.length >= 8 ? 4 : workerBrowserTests.length >= 4 ? 2 : 1;
+  return Array.from({ length: total }, (_, index) => ({ shard: `${index + 1}/${total}` }));
+}
+
 /** Dieselben konkreten Befehle werden lokal und in CI verwendet. */
-export function marketplaceCheckCommands(kind, plan) {
+export function marketplaceCheckCommands(kind, plan, { shard, concurrency } = {}) {
   if (
     !plan ||
     typeof plan.extensionRequired !== 'boolean' ||
@@ -24,7 +81,7 @@ export function marketplaceCheckCommands(kind, plan) {
       : [];
   }
   if (kind !== 'worker-browser') throw new Error(`Unbekannte Marketplace-Prüfung: ${kind}`);
-  const tests = [...new Set(plan.workerBrowserTests)];
+  const tests = [...new Set(plan.workerBrowserTests)].sort();
   if (
     tests.some(
       (path) =>
@@ -36,13 +93,15 @@ export function marketplaceCheckCommands(kind, plan) {
     )
   )
     throw new Error('Ungültige native Worker-Browserauswahl.');
-  return tests.length
-    ? [['--experimental-strip-types', '--test', '--test-concurrency=1', ...tests]]
+  const limit = parseWorkerBrowserConcurrency(concurrency);
+  const selected = selectWorkerBrowserShard(tests, shard);
+  return selected.length
+    ? [['--experimental-strip-types', '--test', `--test-concurrency=${limit}`, ...selected]]
     : [];
 }
 
 /** Auswahl und Bau der tatsächlich geprüften Images bleiben ein gemeinsamer Befehl. */
-export function marketplaceImageCommands(plan, imageTag = 'ci') {
+export function marketplaceImageCommands(plan, imageTag = 'ci', { cache } = {}) {
   if (
     typeof plan?.workerImageRequired !== 'boolean' ||
     typeof plan?.sessionImageRequired !== 'boolean' ||
@@ -50,6 +109,19 @@ export function marketplaceImageCommands(plan, imageTag = 'ci') {
   )
     throw new Error('Ungültige Imageauswahl.');
   if (!/^[a-zA-Z0-9_.-]+$/u.test(imageTag)) throw new Error('Ungültiger Imagetag.');
+  if (cache !== undefined && cache !== null && cache !== '' && cache !== 'gha')
+    throw new Error(`Ungültiger Imagecache: ${cache}`);
+  const useGhaCache = cache === 'gha';
+  const cacheArgs = (scope, extraFrom = []) =>
+    useGhaCache
+      ? [
+          ...extraFrom.flatMap((source) => ['--cache-from', `type=gha,scope=${source}`]),
+          '--cache-from',
+          `type=gha,scope=${scope}`,
+          '--cache-to',
+          `type=gha,scope=${scope},mode=max`,
+        ]
+      : [];
   const workerImage = `ghcr.io/grischatdev/flipbase-marketplace-worker:${imageTag}`;
   const brokerImage = `ghcr.io/grischatdev/flipbase-chromium-broker:${imageTag}`;
   const sessionImage = `ghcr.io/grischatdev/flipbase-chromium-session:${imageTag}`;
@@ -61,6 +133,7 @@ export function marketplaceImageCommands(plan, imageTag = 'ci') {
         'buildx',
         'build',
         '--load',
+        ...cacheArgs('marketplace-worker'),
         '--file',
         'services/marketplace-worker/Dockerfile',
         '--tag',
@@ -74,6 +147,7 @@ export function marketplaceImageCommands(plan, imageTag = 'ci') {
         'buildx',
         'build',
         '--load',
+        ...cacheArgs('marketplace-broker', ['marketplace-worker']),
         '--file',
         'services/marketplace-worker/Dockerfile',
         '--target',
@@ -91,6 +165,7 @@ export function marketplaceImageCommands(plan, imageTag = 'ci') {
         'buildx',
         'build',
         '--load',
+        ...cacheArgs('marketplace-session'),
         '--file',
         'services/marketplace-worker/Dockerfile.chromium-session',
         '--build-context',
@@ -134,11 +209,15 @@ export async function runMarketplaceChecks(
       ? marketplaceImageCommands(
           plan,
           environment.GITHUB_SHA ? `sha-${environment.GITHUB_SHA}` : 'ci',
+          { cache: environment.MARKETPLACE_IMAGE_CACHE || undefined },
         )
       : null;
   const commands =
     imagePlan?.commands ??
-    marketplaceCheckCommands(kind, plan).map((args) => [process.execPath, args]);
+    marketplaceCheckCommands(kind, plan, {
+      shard: environment.WORKER_BROWSER_SHARD || undefined,
+      concurrency: environment.WORKER_BROWSER_CONCURRENCY || undefined,
+    }).map((args) => [process.execPath, args]);
   if (imagePlan && commands.length) assertMarketplaceImageRunner(environment);
   const env = {
     ...environment,

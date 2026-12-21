@@ -466,6 +466,11 @@ function releaseApi({
       return { workflow_runs: [runFixture(releaseSha)] };
     if (
       path ===
+      `actions/workflows/ci.yml/runs?event=push&status=failure&head_sha=${releaseSha}&per_page=100`
+    )
+      return { workflow_runs: [] };
+    if (
+      path ===
       `actions/workflows/ci.yml/runs?event=push&status=success&head_sha=${currentSha}&per_page=100`
     )
       return { workflow_runs: [run] };
@@ -997,6 +1002,56 @@ test('wiederverwendeter Publisher im erfolgreichen Hauptlauf zählt als tatsäch
   assert.ok(
     !requests.some((path) => path.includes('workflows/marketplace-image-publish.yml/runs')),
   );
+});
+
+test('deploy-existing erlaubt bereits veröffentlichte Images, wenn nur der alte Marketplace-Deploy überholt wurde', async () => {
+  const supersededDeploy = {
+    name: 'Marketplace release / Deploy Marketplace to production',
+    status: 'completed',
+    conclusion: 'failure',
+  };
+  const failedRun = runFixture(releaseSha, { id: 321, conclusion: 'failure' });
+  const baseOverrides = {
+    [`actions/workflows/ci.yml/runs?event=push&status=success&head_sha=${releaseSha}&per_page=100`]:
+      { workflow_runs: [] },
+    [`actions/workflows/ci.yml/runs?event=push&status=failure&head_sha=${releaseSha}&per_page=100`]:
+      { workflow_runs: [failedRun] },
+  };
+  const plan = await planMarketplaceRelease(existingEnvironment, {
+    logs: publicationLogs,
+    api: releaseApi({
+      overrides: {
+        ...baseOverrides,
+        'actions/runs/321/jobs?filter=latest&per_page=100&page=1': {
+          jobs: [checkedJob, publicationJob, supersededDeploy],
+        },
+      },
+    }),
+  });
+  assert.deepEqual(plan, {
+    operation: 'deploy-existing',
+    commit: releaseSha,
+    receipts: [receiptFixture],
+  });
+  // Scheiterte eine echte Prüfung oder die Veröffentlichung, bleibt deploy-existing gesperrt.
+  for (const jobs of [
+    [checkedJob, publicationJob, { name: 'Quality', status: 'completed', conclusion: 'failure' }],
+    [checkedJob, { ...publicationJob, conclusion: 'failure' }, supersededDeploy],
+    [{ ...checkedJob, conclusion: 'failure' }, publicationJob, supersededDeploy],
+  ]) {
+    await assert.rejects(
+      planMarketplaceRelease(existingEnvironment, {
+        logs: publicationLogs,
+        api: releaseApi({
+          overrides: {
+            ...baseOverrides,
+            'actions/runs/321/jobs?filter=latest&per_page=100&page=1': { jobs },
+          },
+        }),
+      }),
+      /Hauptzweig-CI-Lauf/u,
+    );
+  }
 });
 
 test('historischer Pushbeleg bindet drei Rollen an einen vollständigen erfolgreichen Job und exakten Release', () => {

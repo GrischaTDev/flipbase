@@ -68,6 +68,7 @@ jobs:
       marketplace_check_plan: ${{ steps.preflight.outputs.marketplace_check_plan }}
       extension_required: ${{ steps.preflight.outputs.extension_required }}
       worker_browser_required: ${{ steps.preflight.outputs.worker_browser_required }}
+      worker_browser_matrix: ${{ steps.preflight.outputs.worker_browser_matrix }}
       worker_image_required: ${{ steps.preflight.outputs.worker_image_required }}
       session_image_required: ${{ steps.preflight.outputs.session_image_required }}
     steps:
@@ -579,6 +580,12 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-npm-${{ steps.project-npm.outputs.version }}-
 
+      - name: Cache Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-${{ runner.arch }}-playwright-chromium-${{ hashFiles('package-lock.json') }}
+
       - run: npm ci --ignore-scripts
       - run: node scripts/install-ci-browsers.mjs chromium
       - name: Run isolated extension restart and publication fixtures once
@@ -587,11 +594,14 @@ jobs:
         run: node scripts/run-marketplace-checks.mjs extension
 
   worker-browser:
-    name: Native marketplace worker browser
+    name: Native marketplace worker browser ${{ matrix.shard }}
     needs: changes
     if: ${{ needs.changes.outputs.worker_browser_required == 'true' && needs.changes.outputs.tests_reused != 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.changes.outputs.worker_browser_matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -618,6 +628,12 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-npm-${{ steps.project-npm.outputs.version }}-
 
+      - name: Cache worker Chromium browser
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/flipbase-worker-browsers
+          key: ${{ runner.os }}-${{ runner.arch }}-worker-chromium-${{ hashFiles('services/marketplace-worker/package-lock.json') }}
+
       - run: npm ci --prefix services/marketplace-worker --ignore-scripts
       - name: Install matching worker Chromium
         working-directory: services/marketplace-worker
@@ -631,6 +647,8 @@ jobs:
       - name: Run selected local marketplace forms
         env:
           MARKETPLACE_CHECK_PLAN: ${{ needs.changes.outputs.marketplace_check_plan }}
+          WORKER_BROWSER_SHARD: ${{ matrix.shard }}
+          WORKER_BROWSER_CONCURRENCY: '2'
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/flipbase-worker-browsers
         run: node scripts/run-marketplace-checks.mjs worker-browser
 
