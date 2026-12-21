@@ -1,5 +1,10 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-21 - Juna - Fehlende Vinted-Versandscheine nachholen
+
+- Ein bestätigter Verkauf konnte ohne Versandschein bleiben, wenn der Kontoabgleich einen unveränderten Chat übersprang. Bei einem neuen erfolgreichen Abgleich prüft Flipbase auch bestehende offene Verkäufe des verbundenen Cloud-Kontos auf verfügbare Scheine. Die bestehende Warteschlange berücksichtigt die Abrufeinstellung und verhindert doppelte Aufträge. Die Nachprüfung bestellt keine neuen Scheine.
+- Den Fehler in der isolierten Datenbank mit einem Verkauf vom Vortag reproduziert. Nach der Korrektur bestehen die 18 Versandprüfungen einschließlich zweier Abgleiche mit der Worker-Rolle, deaktiviertem Abruf, bereits gespeicherter Datei und Stornierung.
+
 ## 2026-12-21 - Juna - Doppelte Favoritenmeldungen, Mitarbeiter-Spam und Favoriten-Chat-Nutzerdaten beheben
 
 - `notify_team_sale_activity()` leitet für Mitarbeiter jetzt nur noch tatsächlich freigegebene und aufgelöste `marketplace_message_notifications` (`notified_at IS NOT NULL`, `conversation_id IS NOT NULL`, `cleared_at IS NULL`) mit ihrem konkreten Titel (`marketplace_notification_title`) weiter statt stille Verlaufsimporte als „Neue Nachricht“-Serie einzutragen; zählerbasierte `marketplace_favorite_notifications` lösen keine doppelte Mitarbeiter-Benachrichtigung mehr aus.
