@@ -192,9 +192,13 @@ self.addEventListener('activate', (event) =>
       const previous = ownCaches.filter((name) => name !== CACHE_NAME).at(-1);
       if (previous) referenced.add(previous);
       for (const name of ownCaches) if (!referenced.has(name)) await caches.delete(name);
+      const currentClients = await self.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true,
+      });
       for (const request of await clientCache.keys()) {
         const id = decodeURIComponent(new URL(request.url).pathname.split('/').at(-1));
-        if (!clients.some((client) => client.id === id)) await clientCache.delete(request);
+        if (!currentClients.some((client) => client.id === id)) await clientCache.delete(request);
       }
       for (const client of clients) {
         try {
