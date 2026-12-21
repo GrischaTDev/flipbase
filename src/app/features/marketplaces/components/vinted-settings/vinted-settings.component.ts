@@ -1,3 +1,4 @@
+import { VintedShippingSettingsComponent } from './vinted-shipping-settings.component';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
@@ -7,7 +8,12 @@ import { VintedMessageSettingsComponent } from '../vinted-message-settings/vinte
 
 @Component({
   selector: 'app-vinted-settings',
-  imports: [CardComponent, VintedFavoriteSettingsComponent, VintedMessageSettingsComponent],
+  imports: [
+    VintedShippingSettingsComponent,
+    CardComponent,
+    VintedFavoriteSettingsComponent,
+    VintedMessageSettingsComponent,
+  ],
   templateUrl: './vinted-settings.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block w-full max-w-2xl' },

@@ -26,6 +26,7 @@ const inboxRuntime = (
   }
 ).FlipbaseVintedInboxEvents;
 
+export const vintedNotificationKind = inboxRuntime.notificationKind;
 export const createInboxReader = inboxRuntime.createInboxReader;
 export const isMessagingId = inboxRuntime.messagingId;
 export const readMessagingConversation = inboxRuntime.readMessagingConversation;

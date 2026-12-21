@@ -165,9 +165,9 @@ describe('Arbeitsnavigation und Ideen in der Sidebar', () => {
     expect(element.querySelector('nav[aria-label=Bereiche] a[href="/master-data"]')).toBeNull();
     expect(names).toEqual(['Warenwirtschaft', 'Finanzen', 'Tools']);
     expect(links).toEqual([
-      ['/purchases', '/sales', '/catalog', '/marketplaces/overview'],
+      ['/purchases', '/sales', '/catalog', '/marketplaces/overview', '/fulfillment'],
       ['/expenses', '/accounting', '/analytics'],
-      ['/tools/brand-labels', '/image-optimizer', '/deal-calculator', '/research', '/fulfillment'],
+      ['/tools/brand-labels', '/image-optimizer', '/deal-calculator', '/research'],
     ]);
   });
   it('öffnet Finanzen unter Flipbase und hält die Warenwirtschaft sichtbar', async () => {
@@ -209,7 +209,6 @@ describe('Arbeitsnavigation und Ideen in der Sidebar', () => {
       '/image-optimizer',
       '/deal-calculator',
       '/research',
-      '/fulfillment',
     ]);
     expect(element.querySelector('a[href="/ideas"]')).toBeNull();
     expect(list.querySelector('a[href="/shop"]')).toBeNull();
@@ -273,8 +272,9 @@ describe('Arbeitsnavigation und Ideen in der Sidebar', () => {
     await router.navigateByUrl('/fulfillment');
     await fixture.whenStable();
     fixture.detectChanges();
-    const shipping = element.querySelector('a[href="/fulfillment"]');
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    const shipping = element.querySelector('#sidebar-merchandise a[href="/fulfillment"]');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(shipping?.textContent?.trim()).toBe('Versand');
     expect(shipping?.getAttribute('aria-current')).toBe('page');
   });
 

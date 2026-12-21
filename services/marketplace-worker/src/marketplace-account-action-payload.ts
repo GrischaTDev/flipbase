@@ -72,7 +72,7 @@ export function validateAccountActionPayload(
     listing_edit_intent: ['entryId', 'intent'],
     listing_category_read: ['categoryId', 'categoryLabel'],
     conversations_read: ['conversationId'],
-    shipping_label_request: ['saleId'],
+    shipping_label_request: ['saleId', 'automation', 'shipmentId'],
     profile_details_read: [],
     profile_edit_read: [],
     profile_details_save: ['changes', 'expected'],
@@ -91,7 +91,15 @@ export function validateAccountActionPayload(
   )
     throw new Error('Ungültiger Verkaufsartikel');
   if (kind === 'conversations_read') actionUuid(payload.conversationId);
-  if (kind === 'shipping_label_request') actionUuid(payload.saleId);
+  if (kind === 'shipping_label_request') {
+    actionUuid(payload.saleId);
+    if (
+      ('automation' in payload || 'shipmentId' in payload) &&
+      (!['fetch', 'order', 'retry'].includes(text(payload.automation, 10)) ||
+        !/^[1-9][0-9]{0,31}$/.test(text(payload.shipmentId, 32)))
+    )
+      throw new Error('Ungültiger Versandauftrag');
+  }
   if (kind === 'price_save') {
     price(payload.expectedPriceCents);
     price(payload.priceCents);

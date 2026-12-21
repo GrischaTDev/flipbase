@@ -1,0 +1,67 @@
+<app-card title="Versand" variant="section" [overflowVisible]="true">
+  @if (accounts.error()) {
+    <app-button (clicked)="accounts.reload()">Versandoptionen erneut laden</app-button>
+  } @else if (current(); as account) {
+    <div class="space-y-4">
+      <app-custom-select
+        label="Vinted-Konto"
+        ariaLabel="Vinted-Konto"
+        [value]="selected()"
+        [options]="options()"
+        [disabled]="saving() || dirty()"
+        (valueChange)="selected.set($event ?? '')"
+      />
+      <p class="text-sm text-fb-text-muted">
+        Der Kontoabgleich liefert Verkäufe und Versandstatus. Für regelmäßige Abrufe aktiviere den
+        Zeitplan des Cloud-Kontos.
+      </p>
+      <div class="divide-y divide-fb-line">
+        @for (item of switches; track item.key) {
+          <div class="py-3">
+            <app-custom-checkbox
+              presentation="switch"
+              [label]="item.label"
+              [checked]="draft()[item.key]"
+              [disabled]="saving() || (item.key === 'prefer_print' && !draft().allow_qr)"
+              (checkedChange)="change(item.key, $event)"
+            />
+            @if (item.key === 'auto_request') {
+              <p class="mt-1 text-xs text-fb-text-muted">
+                Gilt auch für offene Verkäufe. Flipbase fordert den Schein bei Vinted nur mit
+                eindeutiger Absenderadresse und Abgabeart an.
+              </p>
+            }
+            @if (item.key === 'allow_qr') {
+              <p class="mt-1 text-xs text-fb-text-muted">
+                Bei neuen Anforderungen wird ohne QR-Code nur ein Druckschein akzeptiert. Vorhandene
+                Scheine bleiben abrufbar.
+              </p>
+            }
+            @if (item.key === 'sync_status') {
+              <p class="mt-1 text-xs text-fb-text-muted">
+                Bei Pause kannst Du den letzten Kontostand im Versand übernehmen. Stornierungen
+                werden immer berücksichtigt.
+              </p>
+            }
+          </div>
+        }
+      </div>
+      <div class="flex justify-end gap-2">
+        <app-button [disabled]="!dirty() || saving()" (clicked)="draft.set(account.options)"
+          >Verwerfen</app-button
+        >
+        <app-button
+          variant="primary"
+          [loading]="saving()"
+          [disabled]="!dirty() || saving()"
+          (clicked)="save()"
+          >Speichern</app-button
+        >
+      </div>
+    </div>
+  } @else if (!accounts.isLoading()) {
+    <p class="text-sm text-fb-text-muted">
+      Automatische Versandscheine benötigen ein verbundenes Vinted-Cloud-Konto.
+    </p>
+  }
+</app-card>

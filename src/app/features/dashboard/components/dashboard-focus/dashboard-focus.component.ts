@@ -1,3 +1,4 @@
+import { VintedShippingService } from '../../../fulfillment/vinted-shipping.service';
 import { PurchaseService } from '../../../../core/services/purchase.service';
 import { SaleDraftService } from '../../../sales/services/sale-draft.service';
 import { EbaySaleActivityStore } from '../../../sales/services/ebay-sale-activity.store';
@@ -147,16 +148,32 @@ export class DashboardFocusComponent {
     if (value === undefined) return 'loading';
     return 'ready';
   }
+  private readonly shippingService = inject(VintedShippingService);
+  private readonly vintedParcels = resource({
+    params: this.vintedId,
+    loader: ({ params }) => this.shippingService.list(params, true),
+  });
   readonly packages = computed(() => {
     const id = this.workspaceId();
-    if (!id || this.orders.loadedWorkspaceId() !== id) return [];
-    return this.orders
-      .orders()
-      .filter(
-        (order) =>
-          order.workspace_id === id &&
-          (order.status === 'ready_to_pack' || order.status === 'label_printed'),
-      );
+    const legacy =
+      id && this.orders.loadedWorkspaceId() === id
+        ? this.orders
+            .orders()
+            .filter(
+              (order) =>
+                order.workspace_id === id &&
+                (order.status === 'ready_to_pack' || order.status === 'label_printed'),
+            )
+        : [];
+    const vinted = this.vintedParcels.hasValue()
+      ? this.vintedParcels.value().items.map((o) => ({
+          id: o.id,
+          platform: o.platform,
+          order_number: o.number,
+          item_title: o.title,
+        }))
+      : [];
+    return [...legacy, ...vinted];
   });
   readonly tasks = computed(() => {
     const counts = this.conversations.hasValue() ? this.conversations.value() : {};
@@ -194,9 +211,11 @@ export class DashboardFocusComponent {
         label: 'Pakete versenden',
         empty: 'Keine Pakete offen',
         sources: [
-          this.orders.loadError()
+          this.orders.loadError() || this.vintedParcels.error()
             ? 'error'
-            : this.workspaceId() && this.orders.loadedWorkspaceId() === this.workspaceId()
+            : !this.vintedParcels.isLoading() &&
+                this.workspaceId() &&
+                this.orders.loadedWorkspaceId() === this.workspaceId()
               ? 'ready'
               : 'loading',
         ],
@@ -327,6 +346,11 @@ export class DashboardFocusComponent {
     this.chosen();
     return null;
   });
+  readonly shippingChannel = computed(
+    () =>
+      this.packages().find((o) => marketplacePlatformLabel(o.platform) === this.packChannel())
+        ?.platform,
+  );
   readonly filteredPackages = computed(() =>
     this.packages().filter(
       (order) => marketplacePlatformLabel(order.platform) === this.packChannel(),

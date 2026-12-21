@@ -1,5 +1,16 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-21 - Juna - Vinted-Versand in der Warenwirtschaft
+
+- „Versand“ ersetzt die Vorschau. Die Seite zeigt bestätigte Vinted-Verkäufe aus dem Kontoabgleich, Fristen, Probleme und private Versandscheine. Sie bietet Einzelabruf, Sammel-PDF und Druckansicht. Der bisherige Packtisch bleibt erreichbar. „Heute im Fokus“ verlinkt auf die offenen Sendungen.
+- Pro Cloud-Konto lassen sich Abruf, Anforderung, PDF-Vorrang, QR-Code, Statusübernahme und Hinweise in Flipbase einstellen. Die automatische Anforderung ist zunächst aus. Bei Aktivierung gilt sie auch für offene Verkäufe. Nach unklarem Ausgang erfolgt keine erneute automatische Anforderung. Stornos werden auch bei pausierter Statusübernahme berücksichtigt.
+- Migration und 7.617 Datenbanktests lokal bestanden. 180 ausgewählte Frontendtests und 1.287 Worker-Tests bestanden. Acht umgebungsabhängige Worker-Tests übersprungen. Typprüfung, ESLint, Shared-UI-Prüfung und Angular-Build bestanden. Warnungen zu Startpaket und `pako`. Desktop und Mobilansicht, Speichern mit Neuladen, Einzel- und Sammeldownload sowie Druckansicht mit lokalen Testdaten geprüft. Kein Live-Abruf bei Vinted.
+
+## 2026-12-21 - Juna - Lokale Versandvorschau
+
+- Unter „Warenwirtschaft → Versand“ und über „Heute im Fokus“ lassen sich zwölf Beispielbestellungen von Vinted, eBay, Kleinanzeigen und dem Online-Shop bearbeiten. Die Vorschau benötigt im Entwicklungsmodus das HTML-Attribut `data-shipping-preview`. Beim Neuladen verfallen Änderungen. Es gibt keinen Portokauf und keine Übertragung an Marktplätze.
+- In Chromium auf Desktop und Mobilgeräten mit simulierten Bildschirmgrößen geprüft. Filter, Adresskorrektur, Mustererstellung, manuelle Sendungsnummer, Statuswechsel, Abholung und Mehrfachdruck als PDF getestet. ESLint, Shared-UI-Prüfung und Angular-Build bestanden. Der Build warnt vor der Größe des Startpakets und dem CommonJS-Modul `pako`.
+
 ## 2026-12-21 - Juna - Camoucat-Fensterversatz beheben und Vinted-Onboarding verfeinern
 
 - In `camoucat-session.ts` wurde der bisher ignorierte Optionsname `preset` auf `fingerprint_preset` korrigiert sowie die Fensterposition fest auf `(0, 0)` und eine zum 1280×900-Fenster passende Windows-Bildschirmgeometrie gesetzt. Dadurch verschiebt Camoucat das Fenster nach dem Start nicht mehr in einen schwarzen Rand, und die native Maus-/Tastatureingabe der automatischen Vinted-Anmeldung trifft Cookie-Banner und Felder wieder zuverlässig.

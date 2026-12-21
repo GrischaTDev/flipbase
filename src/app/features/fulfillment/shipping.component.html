@@ -1,0 +1,376 @@
+@if (pack()) {
+  <app-button class="mb-4" (clicked)="pack.set(false)">Zurück zum Versand</app-button>
+  @defer (on immediate) {
+    <app-fulfillment />
+  }
+} @else {
+  <div class="space-y-5 text-fb-text-primary">
+    <app-page-header
+      title="Versand"
+      appearance="overview"
+      [icon]="icons.truck"
+      subtitle="Sendungen und Abholungen aller Marktplätze"
+    >
+      <div header-actions class="flex flex-wrap gap-2">
+        <app-button
+          [icon]="icons.refresh"
+          [iconOnly]="true"
+          [disabled]="busy() || data.isLoading()"
+          ariaLabel="Letzten Kontostand übernehmen"
+          title="Letzten Kontostand übernehmen, auch bei pausierter Statusübernahme"
+          (clicked)="refresh()"
+        />
+        @if (workspace.canManageMarketplaceAccounts()) {
+          <app-button
+            [icon]="icons.settings"
+            [iconOnly]="true"
+            ariaLabel="Vinted-Versandeinstellungen"
+            title="Vinted-Versandeinstellungen"
+            link="/marketplaces/vinted/settings"
+          />
+        }
+        <app-button (clicked)="pack.set(true)">Packtisch</app-button>
+        <app-button
+          variant="primary"
+          [icon]="icons.printer"
+          [disabled]="!printable().length"
+          (clicked)="startBatch()"
+          >Versandscheine drucken</app-button
+        >
+      </div></app-page-header
+    >
+    <app-merchandise-summary [metrics]="metrics()" />
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <app-segmented-tabs
+        class="w-full sm:w-auto"
+        label="Sendungsstatus"
+        idPrefix="shipping"
+        [tabs]="tabs"
+        [value]="tab()"
+        (valueChange)="tab.set($event); filter.set('all')"
+      />
+      <span class="hidden sm:block text-sm text-fb-text-muted" aria-live="polite"
+        >{{ amount() }} {{ amount() === 1 ? 'Bestellung' : 'Bestellungen' }}</span
+      >
+    </div>
+    <section
+      role="tabpanel"
+      [id]="'shipping-panel-' + tab()"
+      [attr.aria-labelledby]="'shipping-tab-' + tab()"
+    >
+      <app-data-table
+        class="merchandise-table"
+        ariaLabel="Versandaufträge"
+        [searchValue]="search()"
+        searchAriaLabel="Sendungen durchsuchen"
+        searchPlaceholder="Suchen …"
+        (searchValueChange)="search.set($event)"
+        [hasRows]="!!amount()"
+        [totalItems]="amount()"
+        [pageSize]="25"
+        [(page)]="page"
+        [loading]="data.isLoading() && !data.hasValue()"
+        [errorMessage]="data.error() ? 'Vinted-Sendungen konnten nicht geladen werden.' : null"
+        [viewModified]="modified()"
+        (viewResetRequested)="resetFilters()"
+        emptyTitle="Keine passenden Bestellungen"
+        emptyText="In dieser Ansicht gibt es keine Sendungen."
+      >
+        <app-button table-error-action (clicked)="data.reload()">Erneut versuchen</app-button
+        ><app-custom-select
+          table-view
+          variant="toolbar"
+          widthClass="w-auto"
+          ariaLabel="Marktplatz"
+          [options]="channels()"
+          [value]="channel()"
+          (valueChange)="channel.set($event ?? 'all'); account.set('all')" />
+        @if (channel() === 'vinted') {
+          <app-custom-select
+            table-filters
+            variant="toolbar"
+            ariaLabel="Vinted-Konto"
+            [options]="accounts()"
+            [value]="account()"
+            (valueChange)="account.set($event ?? 'all')"
+          />
+        }
+        <app-custom-select
+          table-filters
+          variant="toolbar"
+          ariaLabel="Versandart"
+          [options]="methods"
+          [value]="method()"
+          (valueChange)="method.set($event ?? 'all')" />
+        @if (tab() === 'open') {
+          <app-custom-select
+            table-filters
+            variant="toolbar"
+            ariaLabel="Aufgaben"
+            [options]="filters"
+            [value]="filter()"
+            (valueChange)="filter.set($event ?? 'all')"
+          />
+        }
+        @if (modified()) {
+          <app-button
+            table-actions
+            [iconOnly]="true"
+            variant="ghost"
+            [icon]="icons.reset"
+            ariaLabel="Filter zurücksetzen"
+            title="Filter zurücksetzen"
+            (clicked)="resetFilters()"
+          />
+        }
+        <div table-content class="shipment-list">
+          <div
+            class="shipment-grid heading text-xs font-medium text-fb-text-muted"
+            aria-hidden="true"
+          >
+            <span>Bestellung</span><span>Marktplatz</span><span>Versandart</span
+            ><span>{{ tab() === 'open' ? 'Versandfrist' : 'Status' }}</span
+            ><span class="text-right">Aktion</span>
+          </div>
+
+          @for (o of visible(); track o.id) {
+            <div class="shipment-grid order text-sm relative isolate">
+              <div class="article flex min-w-0 items-center gap-3">
+                <app-product-thumbnail [src]="o.image" [alt]="o.title" size="md" />
+                <div class="min-w-0">
+                  <span class="flex min-w-0 items-center gap-1"
+                    ><strong class="truncate font-semibold">{{ o.title }}</strong>
+                    @if (o.count > 1) {
+                      <app-badge tone="neutral">+{{ o.count - 1 }}</app-badge>
+                    }
+                  </span>
+                  <div class="truncate text-xs text-fb-text-muted mt-1">
+                    {{ o.number }} · {{ o.date | date: 'dd.MM.yyyy' }}
+                  </div>
+                </div>
+              </div>
+              <div class="channel flex items-center gap-2 min-w-0">
+                <app-marketplace-platform-identity [platform]="o.platform" [iconOnly]="true" />
+                <div class="min-w-0">
+                  <div class="font-medium">{{ platform(o.platform) }}</div>
+                  <div class="text-xs text-fb-text-muted mt-0.5 truncate">{{ o.account }}</div>
+                </div>
+              </div>
+              <div class="carrier min-w-0">
+                <div class="truncate">{{ o.carrier }}</div>
+                <div class="truncate text-xs text-fb-text-muted mt-0.5">
+                  {{
+                    o.method === 'pickup'
+                      ? 'Vor Ort'
+                      : o.method === 'platform'
+                        ? 'Über Vinted'
+                        : 'Eigener Versand'
+                  }}
+                </div>
+              </div>
+              <div class="due min-w-0">
+                @if (o.stage === 'open' && o.deadline) {
+                  <div
+                    class="truncate"
+                    [class.text-fb-critical]="o.due !== null && o.due < now()"
+                    [class.font-semibold]="today(o)"
+                    [title]="o.deadline"
+                  >
+                    {{ today(o) ? 'Heute' : o.due ? (o.due | date: 'dd.MM.') : o.deadline }}
+                  </div>
+                  <div
+                    class="truncate text-xs text-fb-text-muted"
+                    [class.text-fb-critical]="!!o.issue"
+                  >
+                    {{ o.status }}
+                  </div>
+                } @else {
+                  <app-badge
+                    [tone]="
+                      o.issue
+                        ? 'critical'
+                        : o.stage === 'cancelled'
+                          ? 'neutral'
+                          : (o.stage === 'open' && !o.label) || o.stage === 'transit'
+                            ? 'info'
+                            : 'success'
+                    "
+                    >{{ o.status }}</app-badge
+                  >
+                }
+                <div class="compact-method text-xs text-fb-text-muted truncate">
+                  {{ o.carrier }}
+                </div>
+              </div>
+              <div class="actions flex items-center justify-end gap-1">
+                <app-button
+                  class="relative z-10"
+                  size="slim"
+                  [icon]="
+                    o.pending
+                      ? icons.clock
+                      : o.label && labelType(o.label) === 'QR-Code'
+                        ? icons.qr
+                        : icons.document
+                  "
+                  [ariaLabel]="action(o) + ' · ' + o.number"
+                  [disabled]="!!o.pending || labels.requesting().has(o.id)"
+                  (clicked)="perform(o)"
+                  >{{ action(o) }}</app-button
+                >
+                <button
+                  type="button"
+                  data-shared-ui-exception="card-action"
+                  class="grid size-7 place-items-center cursor-pointer after:absolute after:inset-0 focus-visible:after:outline-2"
+                  [attr.aria-label]="'Details zu ' + o.number"
+                  (click)="active.set(o.id)"
+                >
+                  <svg
+                    [lucideIcon]="icons.chevron"
+                    class="size-4 text-fb-text-muted"
+                    aria-hidden="true"
+                  ></svg>
+                </button>
+              </div>
+            </div>
+          }</div
+      ></app-data-table>
+    </section>
+  </div>
+
+  @if (current(); as o) {
+    <app-modal-shell
+      [title]="'Bestellung ' + o.number"
+      [subtitle]="platform(o.platform) + ' · ' + o.account"
+      presentation="drawer"
+      (closed)="active.set('')"
+    >
+      <div class="space-y-5 text-sm">
+        <div class="flex items-center gap-3">
+          <app-product-thumbnail [src]="o.image" [alt]="o.title" size="md" />
+          <div class="min-w-0">
+            <div class="font-semibold">{{ o.title }}</div>
+            <div class="text-fb-text-muted">
+              {{ o.count }} Artikel · {{ o.date | date: 'dd.MM.yyyy' }}
+            </div>
+          </div>
+        </div>
+        <div class="space-y-3 border-y border-fb-line py-5">
+          <div class="flex flex-wrap justify-between gap-2">
+            Status <app-badge [tone]="o.issue ? 'critical' : 'info'">{{ o.status }}</app-badge>
+          </div>
+          @if (o.providerStatus) {
+            <p class="text-fb-text-muted">Vinted · {{ o.providerStatus }}</p>
+          }
+          @if (o.issue) {
+            <p class="text-fb-critical">{{ o.issue }}</p>
+          }
+          <div class="flex flex-wrap justify-between gap-2">
+            Versanddienst <strong>{{ o.carrier }}</strong>
+          </div>
+          @if (o.deadline) {
+            <div class="flex flex-wrap justify-between gap-2">
+              Verschicken vor <strong>{{ o.deadline }}</strong>
+            </div>
+          }
+          @if (o.recipient) {
+            <div>{{ o.recipient }}</div>
+          }
+          @if (o.tracking) {
+            <div>Sendungsnummer · {{ o.tracking }}</div>
+          }
+          @if (o.label; as file) {
+            <div class="flex flex-wrap justify-between gap-2">
+              Versandschein <strong>{{ labelType(file) }}</strong>
+            </div>
+            <app-button [icon]="icons.download" (clicked)="open(file, true)"
+              >Herunterladen</app-button
+            >
+          }
+        </div>
+        @if (o.lastUpdate) {
+          <div class="space-y-2 text-fb-text-muted">
+            <p>Stand vom {{ o.lastUpdate | date: 'dd.MM.yyyy, HH:mm' }} Uhr</p>
+            <p>
+              {{
+                o.paused
+                  ? 'Die automatische Statusübernahme ist pausiert.'
+                  : 'Flipbase übernimmt den Versandstatus beim Kontoabgleich mit Vinted.'
+              }}
+            </p>
+            @if (o.conversation) {
+              <app-button (clicked)="chat(o)">Verkaufschat öffnen</app-button>
+            }
+            @if (o.paused) {
+              <app-button [disabled]="busy()" (clicked)="refresh(o.source?.connectionId)"
+                >Letzten Kontostand übernehmen</app-button
+              >
+            }
+          </div>
+        }
+      </div>
+      <div modal-footer class="flex flex-wrap gap-2 justify-end">
+        <app-button (clicked)="active.set('')">Schließen</app-button>
+        @if (o.source && !o.action && !o.label) {
+          <app-button link="/marketplaces/vinted/sales">Vinted-Verkäufe</app-button>
+        } @else {
+          <app-button
+            variant="primary"
+            [disabled]="!!o.pending || labels.requesting().has(o.id)"
+            (clicked)="perform(o)"
+            >{{ action(o) }}</app-button
+          >
+        }
+      </div></app-modal-shell
+    >
+  }
+  @if (batch()) {
+    <app-modal-shell
+      title="Versandscheine drucken"
+      subtitle="Druckfertige PDF-Dateien der aktuellen Auswahl"
+      size="md"
+      (closed)="batch.set(false)"
+    >
+      <p class="text-sm text-fb-text-muted">
+        Öffne die gemeinsame PDF zum Drucken. Digitale QR-Codes bleiben bei der jeweiligen
+        Bestellung.
+      </p>
+      <div class="divide-y divide-fb-line">
+        @for (o of printable(); track o.id) {
+          <div class="flex gap-3 items-center py-3">
+            <app-custom-checkbox
+              [ariaLabel]="o.number + ' auswählen'"
+              [checked]="chosen().includes(o.id)"
+              [disabled]="busy()"
+              (checkedChange)="toggle(o.id, $event)"
+            />
+            <app-product-thumbnail [src]="o.image" [alt]="o.title" size="md" />
+            <div class="min-w-0 flex-1 text-sm">
+              <div class="font-semibold truncate">{{ o.title }}</div>
+              <div class="text-xs text-fb-text-muted">
+                {{ o.number }} · {{ o.carrier }} · {{ o.account }}
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+      <div modal-footer class="flex flex-wrap justify-end gap-2">
+        <app-button (clicked)="batch.set(false)">Abbrechen</app-button>
+        <app-button
+          [icon]="icons.download"
+          [loading]="busy()"
+          [disabled]="busy() || !documents().length"
+          (clicked)="pdf()"
+          >PDF ({{ documents().length }})</app-button
+        >
+        <app-button
+          variant="primary"
+          [icon]="icons.printer"
+          [disabled]="busy() || !documents().length"
+          (clicked)="pdf(true)"
+          >Drucken</app-button
+        >
+      </div>
+    </app-modal-shell>
+  }
+}

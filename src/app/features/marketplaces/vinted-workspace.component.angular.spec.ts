@@ -1,3 +1,4 @@
+import { VintedShippingSettingsComponent } from './components/vinted-settings/vinted-shipping-settings.component';
 import { VintedCategoryFieldStore } from './services/vinted-category-field.store';
 import { vintedProfileEditorRendering } from '../../../../e2e/support/vinted-profile-editor-rendering';
 import { SummaryMetricComponent } from '../../shared/components/summary-metric/summary-metric.component';
@@ -223,6 +224,10 @@ beforeAll(async () => {
     {
       type: VintedMessageSettingsComponent,
       path: 'src/app/features/marketplaces/components/vinted-message-settings/vinted-message-settings.component.ts',
+    },
+    {
+      type: VintedShippingSettingsComponent,
+      path: 'src/app/features/marketplaces/components/vinted-settings/vinted-shipping-settings.component.ts',
     },
     {
       type: VintedSettingsComponent,

@@ -122,7 +122,10 @@ export class VintedShippingLabelStore {
   }
 
   /** Fordert den Versandschein an (oder holt den vorhandenen) und lädt danach die Liste neu. */
-  async request(sale: MarketplaceEntry, accountName?: string): Promise<void> {
+  async request(
+    sale: Pick<MarketplaceEntry, 'id' | 'workspaceId' | 'connectionId'>,
+    accountName?: string,
+  ): Promise<void> {
     if (this.requesting().has(sale.id)) return;
     const scope = { workspaceId: sale.workspaceId, connectionId: sale.connectionId };
     this.requesting.update((ids) => new Set(ids).add(sale.id));

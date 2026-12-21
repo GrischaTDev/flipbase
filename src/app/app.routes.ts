@@ -440,9 +440,7 @@ export const routes: Routes = [
       {
         path: 'fulfillment',
         loadComponent: () =>
-          import('./features/fulfillment/fulfillment.component').then(
-            (m) => m.FulfillmentComponent,
-          ),
+          import('./features/fulfillment/shipping.component').then((m) => m.ShippingComponent),
       },
       {
         path: 'master-data',

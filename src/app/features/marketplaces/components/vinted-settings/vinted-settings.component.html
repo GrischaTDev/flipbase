@@ -1,3 +1,6 @@
+@if (scope(); as accountScope) {
+  <app-vinted-shipping-settings class="block mb-5" [workspaceId]="accountScope.workspaceId" />
+}
 <app-card
   title="Benachrichtigungen für alle Vinted-Konten"
   variant="section"

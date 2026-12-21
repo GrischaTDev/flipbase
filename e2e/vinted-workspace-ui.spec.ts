@@ -120,6 +120,19 @@ for (const width of [1440, 390, 320]) {
         ],
       };
       const calls = await mockMarketplace(page, true, false, false, false, [], imported);
+      await page.route('**/rest/v1/marketplace_connections?**', (route) =>
+        route.fulfill({
+          json: accountIds.map((id, index) => ({
+            id,
+            workspace_id: workspaceId,
+            execution_mode: 'cloud',
+            external_account_id: String(100 + index),
+            display_name: 'Testkonto ' + (index + 1),
+            status: 'connected',
+            account_banned: false,
+          })),
+        }),
+      );
       const comparison = {
         entryId: 'publication-1',
         observedAt: imported.observedAt,
@@ -460,7 +473,19 @@ for (const width of [1440, 390, 320]) {
       await expect(nav.getByText('Automatisierungen', { exact: true })).toBeVisible();
       await nav.getByRole('link', { name: 'Vinted-Einstellungen', exact: true }).click();
       const vintedSettings = page.locator('app-vinted-settings');
-      await expect(vintedSettings.getByRole('combobox')).toHaveCount(0);
+      const shipping = vintedSettings.locator('app-vinted-shipping-settings');
+      await expect(vintedSettings.getByRole('combobox')).toHaveCount(1);
+      await expect(shipping.getByRole('combobox', { name: 'Vinted-Konto' })).toBeVisible();
+      const request = shipping.getByRole('switch', {
+        name: 'Neue Versandscheine automatisch anfordern',
+      });
+      const save = shipping.getByRole('button', { name: 'Speichern' });
+      await expect(request).not.toBeChecked();
+      await expect(save).toBeDisabled();
+      await request.click();
+      await expect(save).toBeEnabled();
+      await request.click();
+      await expect(save).toBeDisabled();
       const settingsMessageSwitch = vintedSettings.getByRole('switch', {
         name: 'Neue Nachrichten',
         exact: true,
