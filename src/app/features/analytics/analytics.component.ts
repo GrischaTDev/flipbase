@@ -1,3 +1,11 @@
+import { marketplacePlatformAppearance } from '../../shared/models/marketplace-platform';
+import { MarketplacePlatformIdentityComponent } from '../../shared/components/marketplace-platform-identity/marketplace-platform-identity.component';
+import { calculateStoredSaleMetrics } from '../../core/utils/sale-metrics';
+import { PageLayoutService } from '../../core/services/page-layout.service';
+import {
+  MerchandiseSummaryComponent,
+  type MerchandiseMetric,
+} from '../../shared/components/merchandise-summary/merchandise-summary.component';
 import {
   CustomSelectComponent,
   SelectOption,
@@ -69,6 +77,8 @@ type AnalyticsSection =
 @Component({
   selector: 'app-analytics',
   imports: [
+    MarketplacePlatformIdentityComponent,
+    MerchandiseSummaryComponent,
     CurrencyPipe,
     CustomSelectComponent,
     LucideDynamicIcon,
@@ -82,6 +92,7 @@ type AnalyticsSection =
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AnalyticsComponent {
+  readonly newDesign = inject(PageLayoutService).newDesign;
   readonly rangeOptions: readonly { value: AnalyticsTimeRange; label: string }[] = [
     { value: '7d', label: '7 Tage' },
     { value: '30d', label: '30 Tage' },
@@ -131,19 +142,40 @@ export class AnalyticsComponent {
   readonly timeRange = signal<AnalyticsTimeRange>('30d');
   readonly activeSection = signal<AnalyticsSection>('overview');
 
-  readonly currentSales = computed(() => {
-    // Zurueckgegebene Verkaeufe fliessen in keine Auswertung ein - der Artikel
-    // ist wieder im Lager, der Gewinn also nicht realisiert.
-    const list = this.salesService.sales().filter((s) => !s.returned_at && !s.voided_at);
-    const range = this.timeRange();
-    if (range === 'all') return list;
-
-    const now = new Date();
-    const days = range === '7d' ? 7 : range === '30d' ? 30 : 365;
-    const cutoff = new Date(now.getTime() - days * 86400000);
-
-    return list.filter((s) => new Date(s.sale_date) >= cutoff);
-  });
+  readonly platformAppearance = marketplacePlatformAppearance;
+  readonly completedSales = computed(() =>
+    this.salesService
+      .sales()
+      .filter((s) => !s.returned_at && !s.voided_at)
+      .map((s) =>
+        s.refund_amount ? { ...s, sale_price: calculateStoredSaleMetrics(s).revenue } : s,
+      ),
+  );
+  readonly currentSales = computed(() =>
+    this.analyticsService.filterSalesByTimeRange(this.completedSales(), this.timeRange()),
+  );
+  readonly topSales = computed(() =>
+    [...this.currentSales()]
+      .sort((a, b) => (reportedSaleProfit(b) ?? -Infinity) - (reportedSaleProfit(a) ?? -Infinity))
+      .slice(0, 5),
+  );
+  readonly metrics = computed<MerchandiseMetric[]>(() => [
+    { label: 'Bruttoumsatz', value: this.totalRevenue(), currency: true, icon: this.trendingIcon },
+    {
+      label: 'Verkaufsgewinn',
+      value: this.totalNetProfit(),
+      currency: true,
+      icon: this.coinsIcon,
+      help: 'Vor allgemeinen Betriebsausgaben und Steuern',
+    },
+    { label: 'Ø Rendite', value: this.avgRoi(), suffix: ' %', icon: this.percentIcon },
+    {
+      label: 'Ø Haltedauer',
+      value: this.avgHoldingDays(),
+      suffix: this.avgHoldingDays() === 1 ? ' Tag' : ' Tage',
+      icon: this.clockIcon,
+    },
+  ]);
 
   // KPI Computations
   readonly totalSalesVolume = computed<number>(() => {
@@ -165,14 +197,11 @@ export class AnalyticsComponent {
   );
   readonly avgRoi = computed(() => this.averageRoi());
 
-  readonly averageHoldingDays = computed<number>(() => {
-    const list = this.currentSales();
-    if (list.length === 0) return 0;
-    const sum = list.reduce((acc, s) => acc + (s.holding_duration_days || 0), 0);
-    return Number((sum / list.length).toFixed(1));
-  });
-
-  readonly avgHoldingDays = computed<number>(() => this.averageHoldingDays());
+  readonly averageHoldingDays = computed(() => this.holdingDurationAnalysis().avgOverallDays);
+  readonly avgHoldingDays = this.averageHoldingDays;
+  formatDays(days: number | null | undefined): string {
+    return days == null ? '–' : days.toLocaleString('de-DE') + (days === 1 ? ' Tag' : ' Tage');
+  }
 
   // 1. Platform Performance
   readonly platformPerformance = computed<PlatformPerformance[]>(() =>
@@ -187,14 +216,16 @@ export class AnalyticsComponent {
   // 3. Monthly Cohorts
   readonly monthlyCohorts = computed<MonthlyCohortStats[]>(() =>
     this.analyticsService.computeMonthlyCohorts(
-      this.purchaseService.purchases(),
-      this.salesService.sales(),
+      this.purchaseService
+        .purchases()
+        .filter((p) => !p.entry_status || p.entry_status === 'finalized'),
+      this.completedSales(),
     ),
   );
 
   // 4. Sales Heatmap
   readonly salesHeatmap = computed<DayHeatmap[]>(() =>
-    this.analyticsService.computeSalesHeatmap(this.salesService.sales()),
+    this.analyticsService.computeSalesHeatmap(this.currentSales()),
   );
 
   // 5. Category Rankings
@@ -208,7 +239,9 @@ export class AnalyticsComponent {
   // 6. Source Performance
   readonly sourcePerformance = computed<SourcePerformance[]>(() =>
     this.analyticsService.computeSourcePerformance(
-      this.purchaseService.purchases(),
+      this.purchaseService
+        .purchases()
+        .filter((p) => !p.entry_status || p.entry_status === 'finalized'),
       this.currentSales(),
     ),
   );

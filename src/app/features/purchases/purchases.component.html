@@ -8,13 +8,16 @@
   <div data-purchases-master class="min-w-0 space-y-5">
     <!-- Header & Actions -->
     <app-page-header
+      [appearance]="newDesign() ? 'overview' : 'default'"
       [title]="'PURCHASES.TITLE' | translate"
       [icon]="bagIcon"
       subtitle="Einkäufe und enthaltene Artikel verwalten."
     >
-      <app-badge header-badge tone="neutral" [mono]="true">
-        {{ filteredPurchases().length }} Einkäufe
-      </app-badge>
+      @if (!newDesign()) {
+        <app-badge header-badge tone="neutral" [mono]="true">
+          {{ filteredPurchases().length }} Einkäufe
+        </app-badge>
+      }
 
       <div header-actions class="flex min-w-0 flex-wrap items-center gap-2">
         <!-- Standard Einkauf erfassen -->
@@ -50,10 +53,18 @@
       </div>
     }
 
+    @if (newDesign()) {
+      <app-merchandise-summary
+        [metrics]="metrics()"
+        [pending]="isPurchaseListLoading() || !!purchaseService.loadError()"
+      />
+    }
     <app-data-table
+      [class.merchandise-table]="newDesign()"
       data-purchase-list
       ariaLabel="Einkäufe"
       [searchValue]="searchQuery()"
+      [searchPlaceholder]="newDesign() ? 'Nummer, Beschreibung oder Verkäufer' : 'Suchen …'"
       searchAriaLabel="Einkäufe durchsuchen"
       [columns]="tablePrefs().columns"
       [sortOptions]="purchasesTableConfig.sortOptions"
@@ -247,7 +258,7 @@
                 @for (column of orderedVisibleColumns(); track column.id) {
                   @switch (column.id) {
                     @case ('title') {
-                      <td>
+                      <td [attr.data-column]="column.id" [attr.data-caption]="column.label">
                         <a
                           [routerLink]="['/purchases', row.id]"
                           data-purchase-row
@@ -257,39 +268,58 @@
                         >
                           {{ row.reference }}
                         </a>
+                        @if (newDesign()) {
+                          <span class="mt-1 block text-xs text-fb-text-muted"
+                            >{{ row.typeLabel }}
+                            @if (row.totalUnits) {
+                              · {{ row.totalUnits }} Stk.
+                            }
+                          </span>
+                        }
                       </td>
                     }
                     @case ('description') {
-                      <td data-purchase-description class="max-w-72">
+                      <td
+                        [attr.data-column]="column.id"
+                        [attr.data-caption]="column.label"
+                        data-purchase-description
+                        class="max-w-72"
+                      >
                         <span class="block max-w-72 truncate" [title]="row.title">{{
                           row.title || '—'
                         }}</span>
                       </td>
                     }
                     @case ('seller') {
-                      <td>{{ row.supplierLabel }}</td>
+                      <td [attr.data-column]="column.id" [attr.data-caption]="column.label">
+                        {{ row.supplierLabel }}
+                      </td>
                     }
                     @case ('purchase_date') {
-                      <td>
+                      <td [attr.data-column]="column.id" [attr.data-caption]="column.label">
                         <time [attr.datetime]="row.purchaseDate">{{
                           row.purchaseDate | date: 'dd.MM.yyyy'
                         }}</time>
                       </td>
                     }
                     @case ('status') {
-                      <td>
+                      <td [attr.data-column]="column.id" [attr.data-caption]="column.label">
                         <app-badge [tone]="row.purchaseStatusTone">{{
                           row.purchaseStatus
                         }}</app-badge>
                       </td>
                     }
                     @case ('total_cost') {
-                      <td class="min-w-28 text-right font-mono font-semibold tabular-nums">
+                      <td
+                        [attr.data-column]="column.id"
+                        [attr.data-caption]="column.label"
+                        class="min-w-28 text-right font-mono font-semibold tabular-nums"
+                      >
                         <app-cost-state [state]="row.totalCost" />
                       </td>
                     }
                     @case ('receipt') {
-                      <td>
+                      <td [attr.data-column]="column.id" [attr.data-caption]="column.label">
                         <app-purchase-receipt-preview
                           [purchaseId]="row.id"
                           [receipt]="row.receipt"
@@ -297,7 +327,11 @@
                       </td>
                     }
                     @case ('sold_units') {
-                      <td data-purchase-sales-progress>
+                      <td
+                        [attr.data-column]="column.id"
+                        [attr.data-caption]="column.label"
+                        data-purchase-sales-progress
+                      >
                         @if (row.profitability?.state === 'review') {
                           <span class="text-fb-text-muted">Noch prüfen</span>
                         } @else if (row.quantityState === 'loaded' && row.soldUnits !== null) {
@@ -313,7 +347,12 @@
                       </td>
                     }
                     @case ('revenue') {
-                      <td data-purchase-revenue class="text-right tabular-nums">
+                      <td
+                        [attr.data-column]="column.id"
+                        [attr.data-caption]="column.label"
+                        data-purchase-revenue
+                        class="text-right tabular-nums"
+                      >
                         @if (
                           row.profitability?.revenue !== null &&
                           row.profitability?.revenue !== undefined
@@ -331,7 +370,12 @@
                       </td>
                     }
                     @case ('result') {
-                      <td data-purchase-result class="text-right tabular-nums">
+                      <td
+                        [attr.data-column]="column.id"
+                        [attr.data-caption]="column.label"
+                        data-purchase-result
+                        class="text-right tabular-nums"
+                      >
                         @if (row.profitability; as profitability) {
                           @if (profitability.state !== 'loaded') {
                             <span class="text-fb-text-muted">{{

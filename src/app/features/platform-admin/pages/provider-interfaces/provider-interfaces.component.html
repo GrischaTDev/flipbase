@@ -150,6 +150,7 @@
     (searchValueChange)="searchQuery.set($event); page.set(1)"
   >
     <app-segmented-choice
+      appearance="filter"
       table-view
       label="Statusfilter"
       [options]="statusOptions()"
@@ -158,6 +159,7 @@
     />
 
     <app-segmented-choice
+      appearance="filter"
       table-filters
       label="Plattform"
       [options]="platformOptions"

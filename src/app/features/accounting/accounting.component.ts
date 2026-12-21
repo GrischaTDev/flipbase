@@ -1,6 +1,21 @@
+import { FinancialCloseComponent } from './components/financial-close/financial-close.component';
+import {
+  MerchandiseSummaryComponent,
+  type MerchandiseMetric,
+} from '../../shared/components/merchandise-summary/merchandise-summary.component';
+import { PageLayoutService } from '../../core/services/page-layout.service';
 import { TaxPeriodSummaryComponent } from './components/tax-period-summary/tax-period-summary.component';
 import { BankAssignmentDialogComponent } from './components/bank-assignment-dialog/bank-assignment-dialog.component';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  linkedSignal,
+  signal,
+} from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import {
@@ -26,7 +41,6 @@ import {
   LucideArrowUpRight as ArrowUpRight,
   LucideArrowDownLeft as ArrowDownLeft,
   LucideRefreshCw as RefreshCw,
-  LucideSlidersHorizontal as SlidersHorizontal,
   LucideLayers as Layers,
   LucideCreditCard as CreditCard,
   LucideAlertTriangle as AlertTriangle,
@@ -37,11 +51,9 @@ import {
 import { TaxEngineService } from './services/tax-engine.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { TaxAdvisorService } from './services/tax-advisor.service';
-import { PurchaseService } from '../../core/services/purchase.service';
 import { SalesService } from '../../core/services/sales.service';
 import { BankReconciliationService } from './services/bank-reconciliation.service';
 import { TaxCalculationResult, TaxMode } from '../../core/models/flipbase.models';
-import { MonthlyTaxReport } from '../../core/models/accounting.models';
 import { BankTransaction } from '../../core/models/bank-reconciliation.models';
 import { SyncStatusService } from '../../core/services/sync-status.service';
 import { ToastService } from '../../shared/components/toast/toast.service';
@@ -66,12 +78,14 @@ import {
   TableSortState,
 } from '../../core/models/table-preferences.models';
 
-export type AccountingTab = 'tax_journal' | 'bank_reconciliation';
+export type AccountingTab = 'jahr' | 'journal' | 'datev' | 'bank';
 export type BankTxFilter = 'all' | 'matched' | 'pending' | 'booked' | 'ignored';
 
 @Component({
   selector: 'app-accounting',
   imports: [
+    FinancialCloseComponent,
+    MerchandiseSummaryComponent,
     BankAssignmentDialogComponent,
     TaxPeriodSummaryComponent,
     PageHeaderComponent,
@@ -94,6 +108,7 @@ export type BankTxFilter = 'all' | 'matched' | 'pending' | 'booked' | 'ignored';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AccountingComponent {
+  readonly newDesign = inject(PageLayoutService).newDesign;
   private readonly tablePreferencesService = inject(TablePreferencesService);
   /**
    * Vorgaben fuer die eigenen Auswahlfelder.
@@ -102,11 +117,15 @@ export class AccountingComponent {
    * zeichnet - hell, mit fremder Schrift. Deshalb uebernimmt
    * `app-custom-select`, und die Eintraege stehen hier.
    */
-  readonly jahresOptionen: SelectOption<number>[] = [
-    { value: 2026, label: '2026' },
-    { value: 2025, label: '2025' },
-    { value: 2024, label: '2024' },
-  ];
+  private readonly today = new Date();
+  readonly jahresOptionen = computed<SelectOption<number>[]>(() => {
+    const year = this.today.getFullYear();
+    const years = new Set([year, year - 1, year - 2]);
+    for (const row of this.taxEngine.allTaxCalculations()) {
+      if (/^20\d{2}-/.test(row.sale_date)) years.add(Number(row.sale_date.slice(0, 4)));
+    }
+    return [...years].sort((a, b) => b - a).map((value) => ({ value, label: String(value) }));
+  });
 
   readonly zeitraumOptionen: SelectOption<string>[] = [
     { value: 'all', label: 'Ganzes Jahr' },
@@ -136,13 +155,14 @@ export class AccountingComponent {
   readonly taxEngine = inject(TaxEngineService);
   readonly workspaceService = inject(WorkspaceService);
   readonly taxAdvisorService = inject(TaxAdvisorService);
-  readonly purchaseService = inject(PurchaseService);
+
   readonly salesService = inject(SalesService);
   readonly bankService = inject(BankReconciliationService);
   private readonly syncStatus = inject(SyncStatusService);
   private readonly toast = inject(ToastService);
-  // Tab State
-  readonly activeTab = signal<AccountingTab>('tax_journal');
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
   /** Steuerberater lesen nur; Import, Buchen und Versand bleiben ihnen verborgen. */
   readonly canEdit = computed(() => this.workspaceService.currentRole() !== 'accountant');
 
@@ -170,22 +190,74 @@ export class AccountingComponent {
   readonly incomeIcon = ArrowDownLeft;
   readonly expenseIcon = ArrowUpRight;
   readonly refreshIcon = RefreshCw;
-  readonly slidersIcon = SlidersHorizontal;
   readonly layersIcon = Layers;
   readonly cardIcon = CreditCard;
   readonly alertTriangleIcon = AlertTriangle;
   readonly trashIcon = Trash2;
 
   // Tax Journal State
-  readonly selectedYear = signal<number>(2026);
-  readonly selectedPeriod = signal<string>('08'); // 'all', 'Q1'..'Q4', or '01'..'12'
-  readonly selectedTaxMode = signal<TaxMode>('diff_25a');
+  readonly smallBusiness = computed(
+    () => this.workspaceService.currentWorkspace()?.tax_mode === 'kleinunternehmer_19',
+  );
+  readonly hasBank = computed(() => this.canEdit() || this.bankService.transactions().length > 0);
+  readonly activeTab = computed<AccountingTab>(() => {
+    const section = this.params().get('bereich');
+    if (section === 'bank' && this.hasBank()) return 'bank';
+    if (section === 'datev' || section === 'journal') return section;
+    return this.smallBusiness() ? 'jahr' : 'journal';
+  });
+  readonly annual = computed(() => this.activeTab() === 'jahr');
+  readonly selectedYear = linkedSignal(
+    () => this.today.getFullYear() - (this.smallBusiness() && this.today.getMonth() === 0 ? 1 : 0),
+  );
+  readonly selectedPeriod = linkedSignal(() =>
+    this.smallBusiness() ? 'all' : String(this.today.getMonth() + 1).padStart(2, '0'),
+  );
 
-  readonly invoiceModalItem = signal<TaxCalculationResult | null>(null);
+  selectSection(bereich: AccountingTab) {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { bereich },
+      queryParamsHandling: 'merge',
+    });
+  }
+
+  readonly selectedTaxMode = computed<TaxMode>(
+    () => this.workspaceService.currentWorkspace()?.tax_mode ?? 'diff_25a',
+  );
+
+  readonly saleNumbers = computed(
+    () => new Map(this.salesService.sales().map((s) => [s.id, s.record_number])),
+  );
   readonly isTaxAdvisorModalOpen = signal<boolean>(false);
 
   // Bank Reconciliation State
   readonly bankTxFilter = signal<BankTxFilter>('all');
+  readonly bankMetrics = computed<MerchandiseMetric[]>(() => {
+    const sum = this.bankService.summary();
+    return [
+      {
+        label: 'Kontoumsätze',
+        value: sum.totalCount,
+        icon: this.cardIcon,
+        help: sum.bookedCount + ' gebucht · ' + sum.openCount + ' offen',
+      },
+      { label: 'Gutschriften', value: sum.totalIncome, currency: true, icon: this.incomeIcon },
+      {
+        label: 'Lastschriften',
+        value: -sum.totalExpense || 0,
+        currency: true,
+        icon: this.expenseIcon,
+      },
+      {
+        label: 'Automatisch zugeordnet',
+        value: sum.autoMatchRate,
+        icon: this.assignIcon,
+        suffix: ' %',
+        help: sum.matchedCount + ' bereit zum Buchen',
+      },
+    ];
+  });
   readonly bankStatusOptions = computed(() => {
     const summary = this.bankService.summary();
     return [
@@ -203,6 +275,7 @@ export class AccountingComponent {
   readonly isDraggingFile = signal<boolean>(false);
   readonly manualAssignTx = signal<BankTransaction | null>(null);
 
+  readonly savingAdvisor = signal(false);
   readonly advisorForm = new FormGroup({
     firmName: new FormControl(this.taxAdvisorService.advisorConfig().firmName, {
       nonNullable: true,
@@ -213,9 +286,11 @@ export class AccountingComponent {
     }),
     clientNumber: new FormControl(this.taxAdvisorService.advisorConfig().clientNumber, {
       nonNullable: true,
+      validators: [Validators.required, Validators.pattern(/^\d{1,5}$/), Validators.min(1)],
     }),
     consultantNumber: new FormControl(this.taxAdvisorService.advisorConfig().consultantNumber, {
       nonNullable: true,
+      validators: [Validators.required, Validators.pattern(/^\d{4,7}$/), Validators.min(1001)],
     }),
     skrStandard: new FormControl<'SKR03' | 'SKR04'>(
       this.taxAdvisorService.advisorConfig().skrStandard,
@@ -231,7 +306,7 @@ export class AccountingComponent {
 
     return results.filter((r) => {
       if (!r.sale_date) return true;
-      const date = new Date(r.sale_date);
+      const date = new Date(r.sale_date.slice(0, 10) + 'T00:00:00');
       if (date.getFullYear() !== year) return false;
 
       const month = date.getMonth() + 1;
@@ -245,9 +320,26 @@ export class AccountingComponent {
     });
   });
 
+  readonly salesPending = computed(
+    () =>
+      !!this.salesService.loadError() ||
+      this.salesService.loadedWorkspaceId() !== this.workspaceId() ||
+      this.salesService.isLoading(),
+  );
   readonly reviewCount = computed(
     () =>
       this.filteredTaxResults().filter((result) => result.calculation_status !== 'complete').length,
+  );
+  readonly showDiffJournal = computed(
+    () =>
+      this.selectedTaxMode() === 'diff_25a' ||
+      this.filteredTaxResults().some((row) => row.tax_mode === 'diff_25a'),
+  );
+  readonly reviewOnly = signal(false);
+  readonly journalRows = computed(() =>
+    this.reviewOnly() && this.reviewCount()
+      ? this.filteredTaxResults().filter((r) => r.calculation_status !== 'complete')
+      : this.filteredTaxResults(),
   );
   readonly salesCount = computed(
     () => new Set(this.filteredTaxResults().map((result) => result.sale_id)).size,
@@ -262,15 +354,30 @@ export class AccountingComponent {
     return this.taxEngine.summarizePeriod(results, label, this.selectedTaxMode());
   });
 
-  readonly advisorReport = computed<MonthlyTaxReport>(() => {
-    return this.taxAdvisorService.buildMonthlyReport(
-      this.selectedYear(),
-      this.selectedPeriod(),
-      this.filteredTaxResults(),
-      this.purchaseService.purchases(),
-      this.salesService.sales(),
-      this.workspaceService.currentWorkspace()?.name || 'Flipbase HQ',
-    );
+  readonly taxMetrics = computed<MerchandiseMetric[]>(() => {
+    const sum = this.periodSummary();
+    const open = this.reviewCount() > 0;
+    return [
+      { label: 'Bruttoumsatz', value: sum.gross_revenue, currency: true, icon: this.incomeIcon },
+      {
+        label: 'Wareneinsatz',
+        value: open ? null : sum.total_cost_of_goods_sold,
+        currency: true,
+        icon: this.layersIcon,
+      },
+      {
+        label: 'Rohertrag',
+        value: open ? null : sum.total_gross_margin,
+        currency: true,
+        icon: this.cardIcon,
+      },
+      {
+        label: 'Umsatzsteuer',
+        value: open ? null : sum.total_vat_due,
+        currency: true,
+        icon: this.receiptIcon,
+      },
+    ];
   });
 
   readonly workspaceId = computed(() => this.workspaceService.currentWorkspace()?.id ?? 'default');
@@ -494,21 +601,6 @@ export class AccountingComponent {
 
   // --- Tax Advisor / Export Methods ---
 
-  onDownloadDatev(): void {
-    try {
-      const report = this.advisorReport();
-      const csv = this.taxAdvisorService.generateDatevExtfCsv(report, this.filteredTaxResults());
-      this.downloadFile(
-        csv,
-        `DATEV_Buchungsstapel_${this.selectedYear()}_${this.selectedPeriod()}.csv`,
-        'text/csv;charset=utf-8;',
-      );
-      this.toast.success('DATEV-Buchungsstapel wurde exportiert.');
-    } catch (error: unknown) {
-      this.meldeLokalenFehler('DATEV-Buchungsstapel konnte nicht exportiert werden.', error);
-    }
-  }
-
   onDownloadDiffTaxJournal(): void {
     try {
       const csv = this.taxAdvisorService.generateDiffTaxJournalCsv(this.filteredTaxResults());
@@ -523,33 +615,34 @@ export class AccountingComponent {
     }
   }
 
-  onDownloadEur(): void {
-    try {
-      const csv = this.taxEngine.generateEurCsv(this.filteredTaxResults());
-      this.downloadFile(
-        csv,
-        `EUER_Bericht_${this.selectedYear()}_${this.selectedPeriod()}.csv`,
-        'text/csv;charset=utf-8;',
-      );
-      this.toast.success('EÜR-Bericht wurde exportiert.');
-    } catch (error: unknown) {
-      this.meldeLokalenFehler('EÜR-Bericht konnte nicht exportiert werden.', error);
-    }
+  advisorChanged(): boolean {
+    const before = this.taxAdvisorService.advisorConfig();
+    const values = this.advisorForm.getRawValue();
+    return (Object.keys(values) as (keyof typeof values)[]).some((k) => values[k] !== before[k]);
   }
 
   async onPrepareReportForAdvisor(): Promise<void> {
+    if (
+      this.savingAdvisor() ||
+      this.advisorForm.invalid ||
+      !this.advisorChanged() ||
+      this.reviewCount() ||
+      this.taxAdvisorService.isPreparingReport()
+    )
+      return;
     try {
+      this.savingAdvisor.set(true);
       const val = this.advisorForm.getRawValue();
-      this.taxAdvisorService.updateAdvisorConfig(val);
-
-      const report = this.advisorReport();
-      const res = await this.taxAdvisorService.prepareReportPackageForAdvisor(
-        report,
-        val.advisorEmail,
+      await this.taxAdvisorService.updateAdvisorConfig(val);
+      this.isTaxAdvisorModalOpen.set(false);
+      this.toast.info(
+        'Kanzleidaten gespeichert.',
+        'Prüfe die Kontierung und lade das Kanzleipaket im Abschluss herunter.',
       );
-      this.toast.info('Berichtspaket wurde vorbereitet.', res.message);
     } catch (error: unknown) {
-      this.meldeLokalenFehler('Berichtspaket konnte nicht vorbereitet werden.', error);
+      this.meldeLokalenFehler('Kanzleidaten konnten nicht gespeichert werden.', error);
+    } finally {
+      this.savingAdvisor.set(false);
     }
   }
 
@@ -571,19 +664,12 @@ export class AccountingComponent {
   }
 
   openTaxAdvisorModal(): void {
+    this.advisorForm.reset(this.taxAdvisorService.advisorConfig());
     this.isTaxAdvisorModalOpen.set(true);
   }
 
   closeTaxAdvisorModal(): void {
     this.isTaxAdvisorModalOpen.set(false);
-  }
-
-  openInvoiceModal(item: TaxCalculationResult): void {
-    this.invoiceModalItem.set(item);
-  }
-
-  closeInvoiceModal(): void {
-    this.invoiceModalItem.set(null);
   }
 
   printInvoice(): void {

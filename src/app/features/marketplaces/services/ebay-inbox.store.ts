@@ -60,10 +60,10 @@ export class EbayInboxStore {
     this.nextOffset.set(null);
     this.nextMessageOffset.set(null);
   }
-  async activate(userId: string, workspaceId: string): Promise<void> {
+  async activate(userId: string, workspaceId: string, unreadOnly = false): Promise<void> {
     this.clear();
     this.type.set('FROM_MEMBERS');
-    this.unreadOnly.set(false);
+    this.unreadOnly.set(unreadOnly);
     this.userId = userId;
     const revision = this.revision;
     this.loading.set(true);

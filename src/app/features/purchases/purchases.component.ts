@@ -1,3 +1,8 @@
+import {
+  MerchandiseSummaryComponent,
+  type MerchandiseMetric,
+} from '../../shared/components/merchandise-summary/merchandise-summary.component';
+import { LucidePackage, LucideFilePenLine, LucideWallet } from '@lucide/angular';
 import { isWorkspaceShopActive } from '../../core/models/workspace-shop.models';
 import {
   ChangeDetectionStrategy,
@@ -10,7 +15,7 @@ import {
   type Type,
   untracked,
 } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CurrencyPipe, DatePipe, NgComponentOutlet } from '@angular/common';
 import { TranslatePipe } from '@ngx-translate/core';
 import { LucideShoppingBag as ShoppingBag, LucidePlus as Plus } from '@lucide/angular';
@@ -53,6 +58,7 @@ import { PurchaseReceiptPreviewStateService } from './services/purchase-receipt-
 @Component({
   selector: 'app-purchases',
   imports: [
+    MerchandiseSummaryComponent,
     RouterLink,
     DatePipe,
     CurrencyPipe,
@@ -73,6 +79,33 @@ import { PurchaseReceiptPreviewStateService } from './services/purchase-receipt-
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PurchasesComponent {
+  readonly newDesign = inject(PageLayoutService).newDesign;
+  readonly metrics = computed<MerchandiseMetric[]>(() => {
+    const rows = this.purchaseRows();
+    let cost = 0,
+      open = 0,
+      units = 0;
+    for (const row of rows) {
+      if (row.totalCost.kind === 'known') cost += Math.round(row.totalCost.amount * 100);
+      else open++;
+      units += row.totalUnits;
+    }
+    return [
+      { label: 'Einkäufe', value: rows.length, icon: this.bagIcon },
+      {
+        label: 'Gesamtkosten',
+        value: open ? null : cost / 100,
+        icon: LucideWallet,
+        currency: true,
+      },
+      { label: 'Stückzahl', value: units, icon: LucidePackage },
+      {
+        label: 'Entwürfe',
+        value: rows.filter((r) => r.entryStatus === 'draft').length,
+        icon: LucideFilePenLine,
+      },
+    ];
+  });
   readonly purchaseService = inject(PurchaseService);
   readonly recovery = inject(LegacyPurchaseRecoveryService);
   readonly widescreen = inject(PageLayoutService).widescreen;
@@ -113,6 +146,8 @@ export class PurchasesComponent {
 
   readonly bagIcon = ShoppingBag;
   readonly plusIcon = Plus;
+  private readonly draftEntry =
+    inject(ActivatedRoute, { optional: true })?.snapshot?.queryParamMap?.get('status') === 'draft';
   readonly activeStatus = signal('all');
   readonly sellerId = signal('');
   readonly statusOptions: readonly SelectOption<string>[] = [
@@ -243,7 +278,11 @@ export class PurchasesComponent {
       if (status === 'archived') return archived && this.matchesSeller(purchase);
       if (archived || !this.matchesSeller(purchase)) return false;
       if (status === 'all') return true;
-      if (status === 'draft' && purchase.entry_status === 'finalized') return false;
+      if (status === 'draft')
+        return (
+          purchase.entry_status === 'draft' ||
+          (!purchase.entry_status && (purchase.receiving_status ?? 'draft') === 'draft')
+        );
       if (status === 'received')
         return (
           purchase.receiving_status === 'received' ||
@@ -294,6 +333,7 @@ export class PurchasesComponent {
       const row = mapPurchaseListRow(purchase, context);
       return {
         ...row,
+        entryStatus: purchase.entry_status,
         profitability:
           this.activeView() === 'profitability'
             ? summarizePurchaseProfitability(
@@ -398,6 +438,10 @@ export class PurchasesComponent {
         this.activeStatus.set('all');
         this.searchQuery.set('');
         this.sellerId.set('');
+        if (this.draftEntry) {
+          this.activeStatus.set('draft');
+          return;
+        }
         try {
           const stored: unknown = JSON.parse(
             localStorage.getItem(`flipbase_purchase_filters_v2_${workspaceId}`) ?? 'null',
@@ -418,6 +462,13 @@ export class PurchasesComponent {
       });
     });
     effect(() => {
+      if (
+        this.draftEntry &&
+        this.activeStatus() === 'draft' &&
+        !this.searchQuery() &&
+        !this.sellerId()
+      )
+        return;
       const key = `flipbase_purchase_filters_v2_${this.workspaceId()}`;
       const value = JSON.stringify({
         status: this.activeStatus(),

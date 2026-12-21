@@ -1,0 +1,431 @@
+<app-merchandise-summary
+  class="mb-5"
+  [metrics]="metrics()"
+  [pending]="!close() && !snapshot()?.error"
+/>
+<section
+  class="space-y-4 rounded-2xl bg-fb-surface p-4 shadow-sm sm:p-5"
+  aria-label="Finanzabschluss"
+>
+  <ng-template #actions>
+    <div
+      class="review-actions sticky z-10 flex flex-wrap items-center justify-between gap-3 bg-fb-surface py-2"
+    >
+      <div>
+        <h2 class="text-title font-semibold">
+          {{ annual() ? 'Zahlungen prüfen' : 'Abschluss vorbereiten' }}
+        </h2>
+        @if (!annual()) {
+          <p class="text-sm text-fb-text-secondary">
+            Prüfe die Zahlungen und lade das Paket für deine Steuerkanzlei herunter.
+          </p>
+        }
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        @if (!annual() && canEdit()) {
+          <app-button size="slim" [disabled]="saving()" (clicked)="editAdvisor.emit()"
+            >Kanzleidaten</app-button
+          >
+        }
+        <span class="w-32 text-xs text-fb-text-secondary" role="status">{{ reviewStatus() }}</span>
+        @if (writable()) {
+          <app-button
+            size="slim"
+            variant="primary"
+            [disabled]="!canSave()"
+            [loading]="saving()"
+            (clicked)="save()"
+            >Prüfung speichern</app-button
+          >
+        }
+      </div>
+    </div>
+  </ng-template>
+  @if (!annual()) {
+    <ng-container [ngTemplateOutlet]="actions" />
+  }
+  @if (snapshot()?.error; as message) {
+    <div class="flex items-center gap-3">
+      <span role="alert">{{ message }}</span><app-button (clicked)="reload.set(reload() + 1)"
+        >Erneut laden</app-button
+      >
+    </div>
+  } @else if (close(); as report) {
+    @if (annual()) {
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-title font-semibold">Einnahmenüberschussrechnung {{ year() }}</h2>
+          <p class="mt-1 text-sm text-fb-text-secondary">
+            Prüfe deine Zahlungen und lade die Übersicht für die Anlage EÜR herunter.
+          </p>
+        </div>
+        <app-button
+          variant="primary"
+          [icon]="downloadIcon"
+          [disabled]="!annualReady()"
+          [loading]="busy()"
+          (clicked)="download('annual')"
+          >PDF herunterladen</app-button
+        >
+      </div>
+    } @else {
+      <div class="flex flex-wrap gap-x-5 gap-y-1 text-sm text-fb-text-secondary">
+        <span>{{ report.cash.length }} Zahlungen</span
+        ><span>{{ report.journal.length }} Belegpositionen</span>
+        @if (!report.issues.length) {
+          <span>USt {{ report.output / 100 | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}</span>
+          <span
+            >Vorsteuer {{ report.input / 100 | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}</span
+          >
+        }
+      </div>
+      <p class="text-xs text-fb-text-secondary">
+        Enthalten sind Zahlungen mit Datum und bestätigte Vorsteuer.
+      </p>
+      @if (report.issues.length) {
+        <p class="text-fb-critical">
+          {{ report.issues.length }} ungeklärte Positionen. Export gesperrt.
+          {{ report.issues[0].reference }} · {{ report.issues[0].issue }}
+        </p>
+      }
+    }
+    <details class="group rounded-xl border border-fb-line" (toggle)="onReviewToggle($event)">
+      <summary [class.list-none]="annual()" class="cursor-pointer p-4 text-sm font-semibold">
+        @if (annual()) {
+          <span class="flex items-center gap-3">
+            <svg
+              [lucideIcon]="
+                report.issues.length || report.missing.length ? calendarIcon : checkedIcon
+              "
+              class="size-5 shrink-0"
+              [class.text-fb-success]="!report.issues.length && !report.missing.length"
+              aria-hidden="true"
+            ></svg>
+            <span class="min-w-0 flex-1">
+              @if (report.issues.length) {
+                {{ report.issues.length }}
+                {{ report.issues.length === 1 ? 'Vorgang benötigt' : 'Vorgänge benötigen' }} deine
+                Prüfung
+                <span class="mt-1 block font-normal text-fb-text-secondary"
+                  >Klär die markierten Vorgänge vor dem Download. Die Summen sind vorläufig.</span
+                >
+              } @else if (nextReview() !== saved()) {
+                {{ nextReview() ? 'Änderungen vor dem Download speichern' : 'Eingaben prüfen' }}
+              } @else if (report.missing.length) {
+                {{ report.missing.length }}
+                {{ report.missing.length === 1 ? 'Vorgang' : 'Vorgänge' }} ohne Zahlungstag
+                <span class="mt-1 block font-normal text-fb-text-secondary"
+                  >Ergänze fehlende Zahlungstage. Unbezahlte Posten stehen separat in der PDF.</span
+                >
+              } @else {
+                {{ report.cash.length ? 'Erfasste Zahlungen ansehen' : 'Zahlungen ansehen' }}
+              }
+            </span>
+            @if (report.missing.length || report.issues.length) {
+              <span class="hidden sm:inline">Prüfen</span>
+            }
+            <svg
+              [lucideIcon]="expandIcon"
+              class="size-4 shrink-0 group-open:rotate-180"
+              aria-hidden="true"
+            ></svg>
+          </span>
+        } @else {
+          Zahlungen &amp; Vorsteuer prüfen · {{ report.missing.length }} ohne Zahlungstag
+        }
+      </summary>
+      <div class="space-y-3 px-4 pb-4">
+        @if (annual()) {
+          <ng-container [ngTemplateOutlet]="actions" />
+          <p class="text-sm text-fb-text-secondary">
+            Trage ein, wann das Geld eingegangen ist oder du bezahlt hast. Für unbezahlte Posten
+            bleibt das Datum frei. Auch Belege aus einem anderen Jahr können dazugehören.
+          </p>
+        } @else {
+          <p class="text-sm text-fb-text-secondary">
+            Nur Zahlungen mit Datum zählen für die EÜR. Prüfe auch Belege aus anderen Zeiträumen.
+            Für die Vorsteuer werden Leistung am Belegtag und voller betrieblicher Abzug
+            vorausgesetzt. Bei Abweichungen die Kanzlei einbeziehen.
+          </p>
+        }
+
+        <div class="flex flex-wrap items-center gap-3">
+          <app-text-field
+            class="min-w-0 flex-1"
+            label="Vorgang suchen"
+            [labelHidden]="true"
+            placeholder="Beleg, Artikel oder Vorgang"
+            [value]="query()"
+            (valueChange)="query.set($event); limit.set(30)"
+          />
+          <app-custom-checkbox
+            label="Nur offene Prüfpunkte"
+            [checked]="openOnly()"
+            (checkedChange)="openOnly.set($event); limit.set(30)"
+          />
+          <app-custom-checkbox
+            label="Alle Belegzeiträume"
+            [checked]="allDates()"
+            (checkedChange)="allDates.set($event); limit.set(30)"
+          />
+        </div>
+        @for (row of selected().slice(0, limit()); track row.key) {
+          <div
+            class="grid min-w-0 items-center gap-3 border-t border-fb-line py-3 text-sm lg:grid-cols-3"
+          >
+            <div class="min-w-0">
+              <p class="text-xs text-fb-text-secondary">
+                {{ row.date | date: 'dd.MM.yyyy' }} · {{ names[row.kind] }}
+              </p>
+              <p class="break-words font-medium">{{ row.title }}</p>
+              <p class="truncate text-xs text-fb-text-secondary" [title]="row.reference">
+                {{ row.reference }}
+              </p>
+              <strong class="tabular-nums">{{
+                row.gross / 100 | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
+              }}</strong>
+              @if (row.issue) {
+                <p class="text-fb-critical">{{ row.issue }} {{ row.conflictDates?.join(', ') }}</p>
+              }
+            </div>
+            <div class="min-w-0 space-y-1">
+              <app-date-picker
+                [disabled]="locked()"
+                [id]="'paid-' + row.key"
+                label="Zahlungstag"
+                [ariaLabel]="'Zahlungstag ' + row.reference"
+                [value]="row.paid || null"
+                (valueChange)="change(row, { paid: $event ?? '' })"
+              />
+              <p class="truncate text-xs text-fb-text-secondary" [title]="row.evidence">
+                {{ row.evidence }}
+              </p>
+            </div>
+            <div class="min-w-0 space-y-2">
+              @if (row.kind === 'credit' || row.kind === 'sale') {
+                @if (!annual()) {
+                  <span>USt {{ row.vat / 100 | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}</span>
+                }
+              } @else {
+                <app-custom-checkbox
+                  [disabled]="locked()"
+                  label="Bereits anderweitig erfasst"
+                  [checked]="row.exclude"
+                  (checkedChange)="change(row, { exclude: $event })"
+                />
+                @if (row.inputRate && !row.exclude) {
+                  @if (row.invoiceId) {
+                    <app-custom-checkbox
+                      [disabled]="locked()"
+                      [label]="'Voller Vorsteuerabzug geprüft · ' + row.inputRate + ' %'"
+                      [checked]="!!decisions().get(row.key)?.deductible"
+                      (checkedChange)="change(row, { deductible: $event })"
+                    />
+                    @if (decisions().get(row.key)?.deductible) {
+                      <app-date-picker
+                        [disabled]="locked()"
+                        [id]="'invoice-' + row.key"
+                        label="Rechnungseingang"
+                        [ariaLabel]="'Rechnungseingang ' + row.reference"
+                        [value]="decisions().get(row.key)?.invoiceDate || null"
+                        (valueChange)="change(row, { invoiceDate: $event ?? '' })"
+                      />
+                      <p>
+                        Vorsteuer
+                        {{ row.input / 100 | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
+                      </p>
+                    }
+                  } @else {
+                    <p class="text-xs text-fb-text-secondary">
+                      Rechnung oder Quittung unter Ausgaben hinterlegen.
+                    </p>
+                  }
+                }
+              }
+              <app-button
+                size="slim"
+                variant="ghost"
+                [disabled]="locked() || !decisions().has(row.key)"
+                (clicked)="reset(row)"
+                >Zurücksetzen</app-button
+              >
+            </div>
+          </div>
+        } @empty {
+          <p>Keine passenden Belege.</p>
+        }
+        @if (selected().length > limit()) {
+          <app-button (clicked)="limit.set(limit() + 30)">Weitere anzeigen</app-button>
+        }
+      </div>
+    </details>
+    @if (annual()) {
+      @if (report.cash.length) {
+        <div class="space-y-3 pt-2">
+          <h3 class="font-semibold">Monate mit Zahlungen</h3>
+          <app-data-table
+            [embedded]="true"
+            [toolbarVisible]="false"
+            ariaLabel="Jahresübersicht nach Monaten"
+            ><div table-content class="overflow-x-auto">
+              <table class="w-full text-right text-sm tabular-nums">
+                <caption class="sr-only">
+                  Eingänge und Ausgaben nach Zahlungstag im Jahr
+                  {{
+                    year()
+                  }}
+                </caption>
+                <thead class="text-xs text-fb-text-secondary">
+                  <tr>
+                    <th scope="col" class="pb-3 text-left font-medium">Monat</th>
+                    <th scope="col" class="hidden w-1/4 md:table-cell">
+                      <span class="sr-only">Vergleich</span>
+                    </th>
+                    <th scope="col" class="pb-3 font-medium">Einnahmen</th>
+                    <th scope="col" class="pb-3 font-medium">Ausgaben</th>
+                    <th scope="col" class="hidden pb-3 font-medium sm:table-cell">Ergebnis</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (month of months(); track month.name) {
+                    <tr class="border-t border-fb-line">
+                      <th scope="row" class="py-3 text-left font-medium">
+                        <span class="hidden sm:inline">{{ month.name }}</span><span
+                          class="sm:hidden"
+                          >{{ month.name.slice(0, 3) }}</span
+                        >
+                      </th>
+                      <td class="hidden px-3 md:table-cell">
+                        <div class="space-y-1" aria-hidden="true">
+                          <div
+                            class="h-1.5 rounded-full bg-fb-success"
+                            [style.width.%]="(100 * month.income) / scale()"
+                          ></div>
+                          <div
+                            class="h-1.5 rounded-full bg-fb-info"
+                            [style.width.%]="(100 * month.spending) / scale()"
+                          ></div>
+                        </div>
+                      </td>
+                      <td class="whitespace-nowrap pl-1 text-right">
+                        {{ month.income / 100 | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
+                      </td>
+                      <td class="whitespace-nowrap pl-1 text-right">
+                        {{ month.spending / 100 | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
+                      </td>
+                      <td class="hidden whitespace-nowrap font-medium sm:table-cell">
+                        {{
+                          (month.income - month.spending) / 100
+                            | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
+                        }}
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div></app-data-table
+          >
+        </div>
+      } @else if (!report.issues.length) {
+        <p class="py-3 text-sm text-fb-text-secondary">
+          Für {{ year() }} sind noch keine Zahlungen erfasst. Wähle ein anderes Jahr oder ergänze
+          die Zahlungstage.
+        </p>
+      }
+      <details class="border-t border-fb-line pt-4 text-sm">
+        <summary class="cursor-pointer font-medium">Was mache ich mit der PDF?</summary>
+        <p class="mt-3 max-w-prose leading-relaxed text-fb-text-secondary">
+          Vergleiche die Zahlungen mit deinen Belegen und ergänze fehlende Einnahmen und Ausgaben.
+          Die PDF hilft dir beim Ausfüllen der
+          <a
+            class="font-medium underline"
+            href="https://www.elster.de/eportal/formulare-leistungen/alleformulare/euer"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Anlage EÜR in ELSTER</a
+          >. Die PDF selbst ist keine Steuererklärung. Flipbase sendet nichts ans Finanzamt.
+        </p>
+      </details>
+    } @else {
+      @if (
+        !report.issues.length &&
+        (report.journal.length || report.cash.length || report.inputRows.length)
+      ) {
+        <details class="rounded-xl border border-fb-line">
+          <summary class="cursor-pointer p-4 text-sm font-semibold">
+            DATEV &amp; Kanzleipaket · {{ advisor.advisorConfig().skrStandard }}
+          </summary>
+          <div class="space-y-4 px-4 pb-4">
+            @if (accountKeys().length) {
+              <p class="text-sm text-fb-text-secondary">
+                Unterschiedliche vierstellige Konten ohne Steuerautomatik verwenden. Umsatzsteuer
+                und Vorsteuer werden getrennt gebucht. Der Stapel bucht Belege gegen ein
+                Verrechnungskonto. Der Bankausgleich erfolgt separat. Festschreibung ist aktiviert.
+              </p>
+              @if (configError()) {
+                <p>{{ configError() }}</p>
+              }
+              <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                @for (key of accountKeys(); track key) {
+                  <app-text-field
+                    [id]="'account-' + key"
+                    [label]="accountLabels[key]"
+                    [disabled]="locked()"
+                    [maxLength]="4"
+                    [value]="accounts()[key] ?? ''"
+                    (valueChange)="setAccount(key, $event)"
+                  />
+                }
+              </div>
+            }
+            <app-custom-checkbox
+              [checked]="verified()"
+              (checkedChange)="verified.set($event)"
+              label="Konten, Steuerarten, Zahlungen und offene Posten geprüft. Doppelerfassungen ausgeschlossen."
+            />
+            <div class="flex flex-wrap gap-2">
+              <app-button
+                variant="primary"
+                [disabled]="!canExport()"
+                [loading]="busy()"
+                (clicked)="download('zip')"
+                >Kanzleipaket herunterladen</app-button
+              >
+              <app-button
+                [disabled]="!canExport() || !accountKeys().length"
+                (clicked)="download('datev')"
+                >DATEV EXTF CSV</app-button
+              >
+            </div>
+            <p class="text-xs text-fb-text-secondary">
+              ZIP mit PDF, Zahlungsübersicht, Steuerjournal, § 25a, Abstimmung, Konten und bei
+              Buchungen dem DATEV-Stapel. Kein automatischer Versand. Keine Belegdateien. Vorläufige
+              Auswertung für die Steuerberatung.
+            </p>
+          </div>
+        </details>
+      }
+      <details class="rounded-xl border border-fb-line">
+        <summary class="cursor-pointer p-4 text-sm font-semibold">
+          CSV für EÜR und Steuerjournal
+        </summary>
+        <div class="flex flex-wrap items-center gap-2 px-4 pb-4">
+          <app-button
+            size="slim"
+            (clicked)="download('cash')"
+            [disabled]="busy() || !!report.issues.length || !report.cash.length"
+            >EÜR als CSV</app-button
+          >
+          <app-button
+            size="slim"
+            (clicked)="download('tax')"
+            [disabled]="busy() || !!report.issues.length"
+            >Steuerjournal inkl. Korrekturen</app-button
+          >
+        </div>
+      </details>
+    }
+  } @else {
+    <p role="status">Finanzdaten werden geprüft …</p>
+  }
+</section>

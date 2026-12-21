@@ -1,3 +1,4 @@
+import { useNewDesign } from './support/new-design';
 import { mockBankAssignment } from './support/bank-assignment-fixture';
 import { mockFinanceArea } from './support/finance-design-fixture';
 import { expect, test, type Page } from '@playwright/test';
@@ -420,6 +421,55 @@ test('große Bestandswerte bleiben im Dashboard vollständig lesbar @core-smoke'
   await expect(articleLink).toBeFocused();
 });
 
+test('Kleinunternehmer wechseln zwischen Jahresübersicht und getrennten Finanzbereichen', async ({
+  page,
+}) => {
+  await useNewDesign({ page });
+  await mockFinanceArea(page);
+  await page.route('**/rest/v1/workspaces?*', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: workspaceId,
+          name: 'Test-Workspace',
+          currency: 'EUR',
+          tax_mode: 'kleinunternehmer_19',
+          setup_completed_at: '2026-09-26T00:00:00Z',
+          archived_at: null,
+        },
+      ],
+    }),
+  );
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto('/accounting');
+  const menu = page.getByRole('group', { name: 'Finanzansicht' });
+  const year = menu.getByRole('button', { name: 'Jahresübersicht' });
+  const items = menu.getByRole('button');
+  await expect(year).toHaveAttribute('aria-pressed', 'true');
+  await expect(items).toHaveCount(4);
+  const rows = () =>
+    items.evaluateAll((buttons) => new Set(buttons.map((b) => b.getBoundingClientRect().top)).size);
+  expect(await rows()).toBe(1);
+  const journal = page.getByRole('table', { name: 'Steuerjournal', exact: true });
+  await menu.getByRole('button', { name: 'Steuerjournal' }).click();
+  await expect(journal).toBeVisible();
+  await expect(page.locator('app-financial-close')).toBeHidden();
+  await menu.getByRole('button', { name: 'DATEV-Export' }).click();
+  await expect(page.getByRole('heading', { name: 'Abschluss vorbereiten' })).toBeVisible();
+  await expect(journal).toBeHidden();
+  await page.goBack();
+  await expect(journal).toBeVisible();
+  await year.click();
+  await expect(year).toHaveAttribute('aria-pressed', 'true');
+  await page.setViewportSize({ width: 320, height: 780 });
+  await expect.poll(rows).toBe(2);
+  expect(
+    await items
+      .locator(':scope > span')
+      .evaluateAll((labels) => labels.every((l) => l.scrollWidth <= l.clientWidth + 1)),
+  ).toBe(true);
+});
+
 test.describe('Finanzen behalten ihre Abläufe mit gemeinsamen Controls', () => {
   // Telefon und Desktop haben unterschiedliche Auswahlwege in der Auswertung.
   for (const [width, theme] of [
@@ -551,11 +601,13 @@ test.describe('Finanzen behalten ihre Abläufe mit gemeinsamen Controls', () => 
             });
           expect(clipped, name + ' bleibt vollständig lesbar').toBe(false);
         }
-        await expect(page.getByRole('cell', { name: /Leinenhemd · Salbeigrün/ })).toBeVisible();
+        await expect(page.getByRole('cell', { name: /^Leinenhemd · Salbeigrün/ })).toBeVisible();
         await audit('app-accounting');
-        await page.getByRole('button', { name: 'Berichtspaket vorbereiten', exact: true }).click();
+        await page.getByRole('button', { name: 'DATEV-Export', exact: true }).click();
+        await expect(page.getByRole('table', { name: 'Steuerjournal' })).toBeHidden();
+        await page.getByRole('button', { name: 'Kanzleidaten', exact: true }).click();
         const report = page.getByRole('dialog', {
-          name: 'Monatsabschluss für die Steuerberatung vorbereiten',
+          name: 'Kanzleidaten für DATEV',
           exact: true,
         });
         await expect(
@@ -632,7 +684,9 @@ test.describe('Finanzen behalten ihre Abläufe mit gemeinsamen Controls', () => 
             ),
         ).toBe(true);
 
-        await expect(page.getByRole('heading', { name: 'Auswertung', exact: true })).toBeVisible();
+        await expect(
+          page.getByRole('heading', { name: 'Auswertungen', exact: true }),
+        ).toBeVisible();
         await page.getByRole('button', { name: 'Gesamt', exact: true }).click();
         await expect(page.getByRole('button', { name: 'Gesamt', exact: true })).toHaveAttribute(
           'aria-pressed',
@@ -667,7 +721,7 @@ test.describe('Finanzen behalten ihre Abläufe mit gemeinsamen Controls', () => 
               .locator('app-card')
               .filter({
                 has: page.getByRole('heading', {
-                  name: 'Top-Gewinnbringer im Zeitraum',
+                  name: 'Top 5 nach Verkaufsgewinn',
                   exact: true,
                 }),
               })

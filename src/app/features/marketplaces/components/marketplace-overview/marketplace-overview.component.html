@@ -1,7 +1,12 @@
 <div class="mx-auto min-w-0 space-y-5">
   <app-page-header
-    title="Marktplatzübersicht"
-    subtitle="Deine Accounts und Inserate an einem Ort."
+    [title]="unified() ? 'Alle Inserate' : 'Marktplatzübersicht'"
+    [subtitle]="
+      unified()
+        ? 'Durchsuche deine Inserate auf allen verbundenen Marktplätzen.'
+        : 'Deine Accounts und Inserate an einem Ort.'
+    "
+    [appearance]="unified() ? 'overview' : 'default'"
     [icon]="storeIcon"
   >
     <div header-actions class="flex min-w-0 flex-wrap gap-2">
@@ -12,13 +17,15 @@
         (clicked)="openCreate()"
         >Inserat erstellen</app-button
       >
-      <app-button
-        variant="secondary"
-        [icon]="plusIcon"
-        [disabled]="!settings.ready()"
-        (clicked)="openAdd()"
-        >Konto hinzufügen</app-button
-      >
+      @if (!unified()) {
+        <app-button
+          variant="secondary"
+          [icon]="plusIcon"
+          [disabled]="!settings.ready()"
+          (clicked)="openAdd()"
+          >Konto hinzufügen</app-button
+        >
+      }
       <app-button variant="secondary" [icon]="settingsIcon" (clicked)="manageOpen.set(true)"
         >Marktplätze verwalten</app-button
       >
@@ -40,145 +47,151 @@
   @if (settings.loading()) {
     <p class="text-sm text-fb-text-secondary" role="status">Deine Marktplätze werden geladen …</p>
   } @else if (settings.ready()) {
-    @if (activeGroup(); as active) {
-      <app-segmented-tabs
-        (dragover)="onTabDrag($event)"
-        (drop)="onTabDrag($event, true)"
-        appearance="underline"
-        label="Marktplatz"
-        idPrefix="overview-marketplace"
-        [tabs]="tabs()"
-        [value]="active.platform"
-        (valueChange)="selectedPlatform.set($event)"
-      />
-    }
-    <div class="space-y-4">
-      @for (group of store.platforms(); track group.platform) {
-        <div
-          role="tabpanel"
-          [id]="'overview-marketplace-panel-' + group.platform"
-          [attr.aria-labelledby]="'overview-marketplace-tab-' + group.platform"
-          [hidden]="
-            activeGroup()?.platform !== group.platform && !canAcceptListingDrop(group.platform)
-          "
-        >
-          @if (activeGroup()?.platform === group.platform || canAcceptListingDrop(group.platform)) {
-            <section
-              class="min-w-0 space-y-3 rounded-2xl transition"
-              [class.ring-2]="dragOverPlatform() === group.platform && !dragOverAccountKey()"
-              [class.ring-fb-primary]="
-                dragOverPlatform() === group.platform && !dragOverAccountKey()
-              "
-              [attr.aria-label]="platformLabel(group.platform)"
-              [attr.data-marketplace-drop-zone]="group.platform"
-              (dragover)="onPlatformDragOver($event, group.platform)"
-              (dragleave)="onPlatformDragLeave($event, group.platform)"
-              (drop)="onDropOnPlatform($event, group.platform)"
-            >
-              <div class="flex min-w-0 flex-wrap items-center justify-between gap-3">
-                <div class="flex min-w-0 items-center gap-3">
-                  <h2
-                    [id]="'marketplace-heading-' + group.platform"
-                    class="text-base font-semibold text-fb-text-primary"
-                  >
-                    Konten
-                    <span class="ml-1 text-sm font-normal text-fb-text-secondary">{{
-                      group.accounts.length
-                    }}</span>
-                  </h2>
+    @if (unified() && enabledPlatforms().length) {
+      <app-marketplace-listings />
+    } @else {
+      @if (activeGroup(); as active) {
+        <app-segmented-tabs
+          (dragover)="onTabDrag($event)"
+          (drop)="onTabDrag($event, true)"
+          appearance="underline"
+          label="Marktplatz"
+          idPrefix="overview-marketplace"
+          [tabs]="tabs()"
+          [value]="active.platform"
+          (valueChange)="selectedPlatform.set($event)"
+        />
+      }
+      <div class="space-y-4">
+        @for (group of store.platforms(); track group.platform) {
+          <div
+            role="tabpanel"
+            [id]="'overview-marketplace-panel-' + group.platform"
+            [attr.aria-labelledby]="'overview-marketplace-tab-' + group.platform"
+            [hidden]="
+              activeGroup()?.platform !== group.platform && !canAcceptListingDrop(group.platform)
+            "
+          >
+            @if (
+              activeGroup()?.platform === group.platform || canAcceptListingDrop(group.platform)
+            ) {
+              <section
+                class="min-w-0 space-y-3 rounded-2xl transition"
+                [class.ring-2]="dragOverPlatform() === group.platform && !dragOverAccountKey()"
+                [class.ring-fb-primary]="
+                  dragOverPlatform() === group.platform && !dragOverAccountKey()
+                "
+                [attr.aria-label]="platformLabel(group.platform)"
+                [attr.data-marketplace-drop-zone]="group.platform"
+                (dragover)="onPlatformDragOver($event, group.platform)"
+                (dragleave)="onPlatformDragLeave($event, group.platform)"
+                (drop)="onDropOnPlatform($event, group.platform)"
+              >
+                <div class="flex min-w-0 flex-wrap items-center justify-between gap-3">
+                  <div class="flex min-w-0 items-center gap-3">
+                    <h2
+                      [id]="'marketplace-heading-' + group.platform"
+                      class="text-base font-semibold text-fb-text-primary"
+                    >
+                      Konten
+                      <span class="ml-1 text-sm font-normal text-fb-text-secondary">{{
+                        group.accounts.length
+                      }}</span>
+                    </h2>
+                  </div>
+                  @if (group.platform === activeGroup()?.platform && activeAccounts().length > 1) {
+                    <app-button
+                      size="slim"
+                      variant="secondary"
+                      [ariaPressed]="allActiveExpanded()"
+                      (clicked)="toggleActiveAccounts()"
+                      >Alle aktiven Inserate</app-button
+                    >
+                  }
                 </div>
-                @if (group.platform === activeGroup()?.platform && activeAccounts().length > 1) {
-                  <app-button
-                    size="slim"
-                    variant="secondary"
-                    [ariaPressed]="allActiveExpanded()"
-                    (clicked)="toggleActiveAccounts()"
-                    >Alle aktiven Inserate</app-button
+                @if (group.loading) {
+                  <app-card padding="md"
+                    ><p class="text-sm text-fb-text-secondary" role="status">
+                      Konten werden geladen …
+                    </p></app-card
                   >
-                }
-              </div>
-              @if (group.loading) {
-                <app-card padding="md"
-                  ><p class="text-sm text-fb-text-secondary" role="status">
-                    Konten werden geladen …
-                  </p></app-card
-                >
-              } @else if (group.error) {
-                <app-card padding="md"
-                  ><div class="space-y-3">
-                    <p class="text-sm text-fb-critical" role="alert">{{ group.error }}</p>
-                    <app-button
-                      variant="secondary"
-                      [icon]="retryIcon"
-                      (clicked)="store.retryPlatform(group.platform)"
-                      >Erneut versuchen</app-button
-                    >
-                  </div></app-card
-                >
-              } @else if (!group.accounts.length) {
-                <app-card padding="lg"
-                  ><div class="flex flex-col items-center space-y-3 text-center">
-                    <h3 class="text-sm font-semibold text-fb-text-primary">
-                      Noch kein Konto verbunden
-                    </h3>
-                    <p class="text-sm text-fb-text-secondary">
-                      Verbinde Dein Konto, um seine Inserate hier zu sehen.
-                    </p>
-                    <app-button
-                      variant="secondary"
-                      [icon]="plusIcon"
-                      (clicked)="openAdd(group.platform)"
-                      >Konto hinzufügen</app-button
-                    >
-                  </div></app-card
-                >
-              } @else {
-                @for (account of group.accounts; track accountKey(account)) {
-                  @if (store.section(account); as section) {
-                    <app-marketplace-listing-section
-                      class="block min-w-0 rounded-2xl transition"
-                      [class.ring-2]="dragOverAccountKey() === accountKey(account)"
-                      [class.ring-fb-primary]="dragOverAccountKey() === accountKey(account)"
-                      [attr.data-account-drop-zone]="accountKey(account)"
-                      (dragover)="onAccountDragOver($event, account)"
-                      (dragleave)="onAccountDragLeave($event, account)"
-                      (drop)="onDropOnAccount($event, account)"
-                      [viewMode]="viewMode()"
-                      (viewModeChange)="viewMode.set($event)"
-                      [showAccountManagement]="true"
-                      (accountManagementRequested)="manageAccount(account)"
-                      (transferPublished)="store.refreshPlatform('kleinanzeigen')"
-                      (listingDragStarted)="onListingDragStart($event)"
-                      (listingDragEnded)="onListingDragEnd()"
-                      [section]="section"
-                      (toggled)="store.expand(account)"
-                      (retried)="store.retry(account)"
-                      (queryChanged)="store.setQuery(accountKey(account), $event)"
-                      (selectionChanged)="store.toggleSelection($event.reference, $event.checked)"
-                      (allSelected)="store.selectAll(account, $event)"
-                      (nextRequested)="store.next(account)"
-                      (previousRequested)="store.previous(account)"
-                    />
+                } @else if (group.error) {
+                  <app-card padding="md"
+                    ><div class="space-y-3">
+                      <p class="text-sm text-fb-critical" role="alert">{{ group.error }}</p>
+                      <app-button
+                        variant="secondary"
+                        [icon]="retryIcon"
+                        (clicked)="store.retryPlatform(group.platform)"
+                        >Erneut versuchen</app-button
+                      >
+                    </div></app-card
+                  >
+                } @else if (!group.accounts.length) {
+                  <app-card padding="lg"
+                    ><div class="flex flex-col items-center space-y-3 text-center">
+                      <h3 class="text-sm font-semibold text-fb-text-primary">
+                        Noch kein Konto verbunden
+                      </h3>
+                      <p class="text-sm text-fb-text-secondary">
+                        Verbinde Dein Konto, um seine Inserate hier zu sehen.
+                      </p>
+                      <app-button
+                        variant="secondary"
+                        [icon]="plusIcon"
+                        (clicked)="openAdd(group.platform)"
+                        >Konto hinzufügen</app-button
+                      >
+                    </div></app-card
+                  >
+                } @else {
+                  @for (account of group.accounts; track accountKey(account)) {
+                    @if (store.section(account); as section) {
+                      <app-marketplace-listing-section
+                        class="block min-w-0 rounded-2xl transition"
+                        [class.ring-2]="dragOverAccountKey() === accountKey(account)"
+                        [class.ring-fb-primary]="dragOverAccountKey() === accountKey(account)"
+                        [attr.data-account-drop-zone]="accountKey(account)"
+                        (dragover)="onAccountDragOver($event, account)"
+                        (dragleave)="onAccountDragLeave($event, account)"
+                        (drop)="onDropOnAccount($event, account)"
+                        [viewMode]="viewMode()"
+                        (viewModeChange)="viewMode.set($event)"
+                        [showAccountManagement]="true"
+                        (accountManagementRequested)="manageAccount(account)"
+                        (transferPublished)="store.refreshPlatform('kleinanzeigen')"
+                        (listingDragStarted)="onListingDragStart($event)"
+                        (listingDragEnded)="onListingDragEnd()"
+                        [section]="section"
+                        (toggled)="store.expand(account)"
+                        (retried)="store.retry(account)"
+                        (queryChanged)="store.setQuery(accountKey(account), $event)"
+                        (selectionChanged)="store.toggleSelection($event.reference, $event.checked)"
+                        (allSelected)="store.selectAll(account, $event)"
+                        (nextRequested)="store.next(account)"
+                        (previousRequested)="store.previous(account)"
+                      />
+                    }
                   }
                 }
-              }
-            </section>
-          }
-        </div>
-      } @empty {
-        <app-card padding="lg" class="col-span-full"
-          ><div class="space-y-3">
-            <h2 class="text-base font-semibold text-fb-text-primary">Wähle deine Marktplätze</h2>
-            <p class="text-sm text-fb-text-secondary">
-              Blende die Verkaufskanäle ein, die du verwenden möchtest.
-            </p>
-            <app-button [icon]="settingsIcon" (clicked)="manageOpen.set(true)"
-              >Marktplätze auswählen</app-button
-            >
-          </div></app-card
-        >
-      }
-    </div>
+              </section>
+            }
+          </div>
+        } @empty {
+          <app-card padding="lg" class="col-span-full"
+            ><div class="space-y-3">
+              <h2 class="text-base font-semibold text-fb-text-primary">Wähle deine Marktplätze</h2>
+              <p class="text-sm text-fb-text-secondary">
+                Blende die Verkaufskanäle ein, die du verwenden möchtest.
+              </p>
+              <app-button [icon]="settingsIcon" (clicked)="manageOpen.set(true)"
+                >Marktplätze auswählen</app-button
+              >
+            </div></app-card
+          >
+        }
+      </div>
+    }
   }
 </div>
 @if (manageOpen()) {
@@ -208,7 +221,7 @@
         <h3 class="text-base font-semibold text-fb-text-primary">
           {{ platformLabel(group.platform) }} – Konto wählen
         </h3>
-        @if (group.platform === 'ebay') {
+        @if (group.platform === 'ebay' && !unified()) {
           <p class="text-sm text-fb-text-secondary">
             Neue eBay-Inserate kannst Du hier noch nicht erstellen.
           </p>
@@ -217,6 +230,10 @@
         } @else if (group.error) {
           <p role="alert" class="text-sm text-fb-critical">{{ group.error }}</p>
           <app-button (clicked)="store.retryPlatform(group.platform)">Erneut versuchen</app-button>
+        } @else if (
+          group.platform === 'ebay' && createTargets().length && !createTargets()[0].canCreate
+        ) {
+          <p>Die Inseraterstellung ist für dieses eBay-Konto noch nicht freigeschaltet.</p>
         } @else {
           <div class="flex flex-col gap-3">
             @for (account of createTargets(); track accountKey(account)) {
@@ -226,9 +243,13 @@
             } @empty {
               <div class="space-y-3 text-center">
                 <p class="text-sm text-fb-text-secondary">Kein verwendbares Zielkonto vorhanden.</p>
-                <app-button (clicked)="createOpen.set(false); openAdd(group.platform)"
-                  >Konto hinzufügen</app-button
-                >
+                @if (unified()) {
+                  <app-button [link]="manageLink(group.platform)">Zum Marktplatz</app-button>
+                } @else {
+                  <app-button (clicked)="createOpen.set(false); openAdd(group.platform)"
+                    >Konto hinzufügen</app-button
+                  >
+                }
               </div>
             }
           </div>

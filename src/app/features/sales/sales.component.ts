@@ -1,3 +1,8 @@
+import { dashboardRanges, salesForRange } from '../../core/models/sale-period';
+import {
+  MerchandiseSummaryComponent,
+  type MerchandiseMetric,
+} from '../../shared/components/merchandise-summary/merchandise-summary.component';
 import { EbaySaleDraftsComponent } from './components/ebay-sale-drafts/ebay-sale-drafts.component';
 import { SaleDraftListComponent } from './components/sale-draft-list/sale-draft-list.component';
 import { CardComponent } from '../../shared/components/card/card.component';
@@ -5,6 +10,7 @@ import { SummaryMetricComponent } from '../../shared/components/summary-metric/s
 import { SalePlatformsService } from '../../core/services/sale-platforms.service';
 import { SALES_LABELS, SALES_HELP } from '../../core/config/sales-table.config';
 import {
+  afterNextRender,
   afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
@@ -12,6 +18,7 @@ import {
   effect,
   ElementRef,
   inject,
+  linkedSignal,
   signal,
   type Type,
   untracked,
@@ -97,6 +104,7 @@ function validatedSaleTargetId(value: string | null): string | null {
 @Component({
   selector: 'app-sales',
   imports: [
+    MerchandiseSummaryComponent,
     SaleReturnModalComponent,
     SaleDetailSummaryComponent,
     SaleDraftListComponent,
@@ -128,6 +136,29 @@ function validatedSaleTargetId(value: string | null): string | null {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SalesComponent {
+  readonly newDesign = inject(PageLayoutService).newDesign;
+  readonly metrics = computed<MerchandiseMetric[]>(() => {
+    const rows = this.filteredSales();
+    const returns = new Set(this.returnService.returns().map((r) => r.sale_id));
+    return [
+      { label: 'Verkäufe', value: rows.length, icon: this.salesIcon },
+      { label: 'Umsatz', value: this.totalRevenue(), icon: this.trendingIcon, currency: true },
+      {
+        label: 'Verkaufsgewinn',
+        value: this.totalRealizedProfit(),
+        icon: this.profitIcon,
+        currency: true,
+        testId: 'sales-result-kpi',
+        help: this.salesHelp.profit,
+      },
+      {
+        label: 'Mit Retoure',
+        value: rows.filter((r) => r.returned_at || returns.has(r.id)).length,
+        icon: this.returnIcon,
+        help: 'Verkäufe mit Retoure oder Teilerstattung',
+      },
+    ];
+  });
   private readonly media = inject(MediaService);
   readonly salePlatformAppearance = marketplacePlatformAppearance;
   readonly salesLabels = SALES_LABELS;
@@ -167,7 +198,15 @@ export class SalesComponent {
   readonly checkIcon = CheckCircle2;
   readonly historyIcon = History;
 
-  readonly selectedPlatform = signal<string>('all');
+  readonly range = linkedSignal(() =>
+    dashboardRanges.find((r) => r.value === this.queryParams().get('range')),
+  );
+  private readonly channels = computed(() => this.queryParams().getAll('channels'));
+  readonly selectedPlatform = linkedSignal<string>(() => {
+    const platform = this.queryParams().get('platform');
+    if (this.channels().length) return 'dashboard-group';
+    return platform && ['vinted', 'ebay', 'kleinanzeigen'].includes(platform) ? platform : 'all';
+  });
   readonly searchQuery = signal<string>('');
   readonly activeInvoice = signal<Invoice | null>(null);
   readonly isCreatingInvoice = signal(false);
@@ -198,6 +237,7 @@ export class SalesComponent {
   );
   readonly viewModified = computed(
     () =>
+      !!this.range() ||
       this.selectedPlatform() !== 'all' ||
       this.searchQuery().trim() !== '' ||
       tableStateDiffersFromDefaults(this.tablePrefs(), this.salesTableConfig),
@@ -238,6 +278,7 @@ export class SalesComponent {
   }
 
   resetView(): void {
+    this.range.set(undefined);
     this.selectedPlatform.set('all');
     this.searchQuery.set('');
     this.resetTablePreferences();
@@ -278,12 +319,17 @@ export class SalesComponent {
   readonly returnForm = createSaleReturnForm();
 
   readonly filteredSales = computed(() => {
-    const list = this.salesService.sales();
+    const range = this.range();
+    const list = range
+      ? salesForRange(this.salesService.sales(), range.value)
+      : this.salesService.sales();
     const plat = this.selectedPlatform();
     let result: Sale[];
 
     if (plat === 'all') {
       result = [...list];
+    } else if (plat === 'dashboard-group') {
+      result = list.filter((s) => this.channels().includes(s.platform.toLowerCase()));
     } else if (plat === 'returned') {
       const returnSaleIds = new Set(this.returnService.returns().map((r) => r.sale_id));
       result = list.filter(
@@ -372,8 +418,9 @@ export class SalesComponent {
 
   readonly salePlatforms = inject(SalePlatformsService);
   readonly platformFilterOptions = computed<SelectOption<string>[]>(() => [
-    { value: 'all', label: 'Alle' },
+    { value: 'all', label: this.newDesign() ? 'Alle Plattformen' : 'Alle' },
     { value: 'returned', label: 'Retouren' },
+    ...(this.channels().length ? [{ value: 'dashboard-group', label: 'Weitere Verkäufe' }] : []),
     ...this.salePlatforms.options(),
   ]);
 
@@ -388,6 +435,13 @@ export class SalesComponent {
   });
 
   constructor() {
+    // Auf dem Handy liegt die Umsatzzeile unterhalb des ersten Bildschirms.
+    if (this.range() && !this.requestedSaleId()) {
+      afterNextRender(() => {
+        const scroller = this.host.nativeElement.ownerDocument.scrollingElement;
+        if (scroller) scroller.scrollTop = 0;
+      });
+    }
     const state = (this.router.getCurrentNavigation()?.extras.state ??
       globalThis.history?.state ??
       {}) as Partial<SaleTargetRouteState>;

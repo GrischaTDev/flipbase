@@ -1,6 +1,9 @@
 import type { DashboardComparison } from '../../../../core/models/flipbase.models';
 import {
   ChangeDetectionStrategy,
+  ElementRef,
+  viewChild,
+  afterRenderEffect,
   Component,
   computed,
   input,
@@ -35,6 +38,27 @@ export class DashboardTrendComponent {
   readonly key = signal<OverviewMetric['key']>('revenue');
   readonly metric = computed(() => this.metrics().find((item) => item.key === this.key())!);
   readonly index = linkedSignal(() => this.series().current.length - 1);
+  private readonly plot = viewChild.required<ElementRef<HTMLElement>>('plotArea');
+  private readonly width = signal(0);
+  constructor() {
+    afterRenderEffect((cleanup) => {
+      const observer = new ResizeObserver(([entry]) => this.width.set(entry.contentRect.width));
+      observer.observe(this.plot().nativeElement);
+      cleanup(() => observer.disconnect());
+    });
+  }
+  readonly labels = computed(() => {
+    const points = this.series().current;
+    const last = points.length - 1;
+    const capacity = Math.max(1, Math.floor(this.width() / 52));
+    const stride = Math.max(1, Math.ceil(last / capacity));
+    const intervals = Math.max(0, Math.floor(last / stride));
+    return Array.from({ length: intervals + 1 }, (_, n) => {
+      const i = intervals ? Math.round((n * last) / intervals) : 0;
+      return { ...points[i], x: this.graph().x(i) / 6 };
+    });
+  });
+  readonly position = computed(() => this.graph().x(this.index()) / 6);
   readonly graph = computed(() => {
     const { current, previous } = this.series(),
       key = this.key();
@@ -78,14 +102,7 @@ export class DashboardTrendComponent {
       current: line(current),
       previous: line(this.hasPrevious() ? previous : []),
       ticks: [3, 2, 1, 0].map((i) => this.format(low + i * step)),
-      labels: current
-        .map((v, i) => ({ text: v.label, x: x(i) }))
-        .filter(
-          (v, i) =>
-            i === 0 ||
-            i === current.length - 1 ||
-            (current.length > 4 && i === Math.floor(current.length / 2)),
-        ),
+      x,
     };
   });
   readonly totals = computed(() => {
@@ -107,7 +124,9 @@ export class DashboardTrendComponent {
       i = this.index(),
       key = this.key();
     const describe = (point?: DashboardTrendPoint) =>
-      point ? point.label + ' · ' + this.format(point[key]) : '–';
+      point
+        ? (point.weekday ? point.weekday + ' ' : '') + point.label + ' · ' + this.format(point[key])
+        : '–';
     return {
       current: describe(current[i]),
       previous: this.hasPrevious() ? describe(previous[i]) : 'Keine Verkäufe',
@@ -129,6 +148,9 @@ export class DashboardTrendComponent {
   step(event: KeyboardEvent) {
     const last = this.series().current.length - 1;
     switch (event.key) {
+      case 'Escape':
+        this.inspecting.set(false);
+        return;
       case 'ArrowRight':
       case 'ArrowUp':
         this.index.update((i) => Math.min(last, i + 1));

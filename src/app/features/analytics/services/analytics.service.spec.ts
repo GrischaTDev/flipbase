@@ -1,5 +1,5 @@
 import '@angular/compiler';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AnalyticsService } from './analytics.service';
 import { Purchase, Sale, InventoryItem } from '../../../core/models/flipbase.models';
 
@@ -10,6 +10,18 @@ describe('Analytics & Break-Even Engine (Phase 5)', () => {
     analyticsService = new AnalyticsService();
   });
 
+  it('begrenzt sieben Kalendertage über den Monatswechsel einschließlich heute', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 3, 2, 12));
+      const sales = ['2026-03-26', '2026-03-27', '2026-04-02', '2026-04-03'].map(
+        (sale_date) => ({ sale_date }) as Sale,
+      );
+      expect(analyticsService.filterSalesByTimeRange(sales, '7d')).toEqual(sales.slice(1, 3));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('should calculate sell-through rate accurately', () => {
     const rate = analyticsService.calculateSellThroughRate(50, 35);
     expect(rate).toBe(70.0);
@@ -100,6 +112,15 @@ describe('Analytics & Break-Even Engine (Phase 5)', () => {
 
     const analysis = analyticsService.computeHoldingDurationAnalysis(sampleSales);
     expect(analysis.avgOverallDays).toBe(11.5);
+    const sameDay = analyticsService.computeHoldingDurationAnalysis([
+      { holding_duration_days: 0 } as Sale,
+      {} as Sale,
+    ]);
+    expect(sameDay.avgOverallDays).toBe(0);
+    expect(sameDay.fastestSaleDays).toBe(0);
+    expect(sameDay.capitalTurnoverRate).toBeNull();
+    expect(sameDay.buckets[0].count).toBe(1);
+    expect(analyticsService.computeHoldingDurationAnalysis([{} as Sale]).avgOverallDays).toBeNull();
     expect(analysis.fastestSaleDays).toBe(3);
     expect(analysis.capitalTurnoverRate).toBeGreaterThan(10);
     expect(analysis.buckets.length).toBe(4);

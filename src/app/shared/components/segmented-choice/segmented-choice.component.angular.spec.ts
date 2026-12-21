@@ -20,10 +20,12 @@ describe('SegmentedChoiceComponent', () => {
   let fixture: ComponentFixture<SegmentedChoiceComponent<'de' | 'en'>>;
   const value = signal<'de' | 'en' | null>('de');
   const disabled = signal(false);
+  const appearance = signal<'default' | 'navigation' | 'filter'>('default');
 
   beforeEach(() => {
     value.set('de');
     disabled.set(false);
+    appearance.set('default');
     fixture = TestBed.createComponent(SegmentedChoiceComponent<'de' | 'en'>, {
       bindings: [
         inputBinding('options', () => [
@@ -32,6 +34,7 @@ describe('SegmentedChoiceComponent', () => {
         ]),
         inputBinding('label', () => 'Sprache'),
         inputBinding('disabled', disabled),
+        inputBinding('appearance', appearance),
         twoWayBinding('value', value),
       ],
     });
@@ -50,6 +53,18 @@ describe('SegmentedChoiceComponent', () => {
       'true',
       'false',
     ]);
+  });
+
+  it('unterscheidet Seitenmenüs und Filter ohne die Auswahl zu verändern', () => {
+    const group = host().querySelector('[role="group"]')!;
+    expect(group.matches('.fb-page-tabs, .fb-filter-tabs')).toBe(false);
+    appearance.set('navigation');
+    fixture.detectChanges();
+    expect(group.matches('.fb-page-tabs:not(.fb-filter-tabs)')).toBe(true);
+    appearance.set('filter');
+    fixture.detectChanges();
+    expect(group.matches('.fb-filter-tabs:not(.fb-page-tabs)')).toBe(true);
+    expect(buttons()[0].getAttribute('aria-pressed')).toBe('true');
   });
 
   it('wechselt die Auswahl per Klick und bleibt gesperrt, wenn disabled', () => {

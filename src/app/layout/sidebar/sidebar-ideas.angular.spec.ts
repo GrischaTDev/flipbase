@@ -165,7 +165,7 @@ describe('Arbeitsnavigation und Ideen in der Sidebar', () => {
     expect(element.querySelector('nav[aria-label=Bereiche] a[href="/master-data"]')).toBeNull();
     expect(names).toEqual(['Warenwirtschaft', 'Finanzen', 'Tools']);
     expect(links).toEqual([
-      ['/purchases', '/sales', '/catalog'],
+      ['/purchases', '/sales', '/catalog', '/marketplaces/overview'],
       ['/expenses', '/accounting', '/analytics'],
       ['/tools/brand-labels', '/image-optimizer', '/deal-calculator', '/research', '/fulfillment'],
     ]);
@@ -320,7 +320,7 @@ describe('Arbeitsnavigation und Ideen in der Sidebar', () => {
 
     expect(
       element.querySelector('.menu a[href="/marketplaces/overview"]')?.textContent?.trim(),
-    ).toBe('Marketplaces');
+    ).toBe('Listings');
     expect(names).toEqual(['Merchandise Management', 'Finances', 'Tools']);
     expect(toggle.textContent?.trim()).toBe('Tools');
     expect(element.querySelector('#sidebar-tools')?.textContent).toContain('Ideas');

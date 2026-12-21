@@ -3,8 +3,8 @@
   idPrefix="team"
   label="Team und Rollen"
   [tabs]="[
-    { value: 'members', label: 'Mitglieder' },
-    { value: 'roles', label: 'Rollen' },
+    { value: 'members', label: 'Mitglieder', icon: newDesign() ? usersIcon : undefined },
+    { value: 'roles', label: 'Rollen', icon: newDesign() ? roleIcon : undefined },
   ]"
   [(value)]="tab"
 />

@@ -121,8 +121,13 @@ export class VintedMessagesComponent {
   readonly messaging = inject(VintedMessagingStore);
   readonly actionOverview = inject(VintedActionOverviewStore);
 
+  private readonly route = inject(ActivatedRoute);
+  private initialFilter(): ConversationFilter {
+    const value = this.route.snapshot.queryParamMap.get('filter');
+    return value === 'unread' || value === 'negotiating' ? value : 'all';
+  }
   readonly search = signal('');
-  readonly conversationFilter = signal<ConversationFilter | null>('all');
+  readonly conversationFilter = signal<ConversationFilter | null>(this.initialFilter());
   readonly conversationSort = signal<'latest' | 'oldest' | null>('latest');
   private readonly accountSearch = signal('');
   private readonly inbox = inject(VintedInboxUnreadCountStore);
@@ -196,7 +201,6 @@ export class VintedMessagesComponent {
 
   private readonly dialog = inject(ConfirmDialogService);
 
-  private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly query = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,

@@ -103,7 +103,7 @@ describe('DATEV-Buchungsstapel & Steuerberechnung', () => {
 
       expect(felder[engine.datevSpalten.indexOf('Konto')]).toBe('1200');
       expect(felder[engine.datevSpalten.indexOf('Gegenkonto (ohne BU-Schlüssel)')]).toBe('8200');
-      expect(felder[engine.datevSpalten.indexOf('Soll/Haben-Kennzeichen')]).toBe('S');
+      expect(felder[engine.datevSpalten.indexOf('Soll/Haben-Kennzeichen')]).toBe('"S"');
     });
 
     it('nutzt je Steuermodus das richtige Erlöskonto', () => {
@@ -148,9 +148,25 @@ describe('DATEV-Buchungsstapel & Steuerberechnung', () => {
       expect(kopf[15]).toBe('20260817'); // Datum bis
     });
 
-    it('gibt die Währung an', () => {
-      const { kopf } = zerlege(engine.generateDatevCsv([ergebnis()]));
-      expect(kopf[19]).toBe('"EUR"');
+    it('übernimmt Kanzleidaten und schreibt die EXTF-Felder der Version 13', () => {
+      const { kopf } = zerlege(
+        engine.generateDatevCsv([ergebnis()], {
+          beraternummer: '20941',
+          mandantennummer: '10854',
+          skrStandard: 'SKR04',
+          bezeichnung: 'Juni 2026',
+        }),
+      );
+      expect(kopf[5]).toMatch(/^\d{17}$/);
+      expect(kopf.slice(10, 12)).toEqual(['20941', '10854']);
+      expect(kopf[16]).toBe('"Juni 2026"');
+      expect(kopf.slice(19, 22)).toEqual(['0', '1', '"EUR"']);
+      expect(kopf[26]).toBe('"04"');
+    });
+    it('ersetzt ungültige Daten nicht durch den Jahresanfang', () => {
+      expect(() => engine.generateDatevCsv([ergebnis({ sale_date: '2026-02-30' })])).toThrow(
+        'Verkaufsdatum',
+      );
     });
 
     it('kommt ohne Buchungen zurecht', () => {
@@ -162,6 +178,34 @@ describe('DATEV-Buchungsstapel & Steuerberechnung', () => {
     });
   });
 
+  it('schreibt im Abschluss das gesamte Schema und erhält Belegreferenz und Umlaute', () => {
+    const row = {
+      date: '2026-03-15',
+      id: 'gs-25',
+      amount: 125,
+      debit: '5100',
+      credit: '1900',
+      text: 'Rückgabe; März',
+    };
+    const options = {
+      beraternummer: '12345',
+      mandantennummer: '12',
+      skrStandard: 'SKR04' as const,
+    };
+    const [head, names, posting] = engine.closeCsv([row], options).split('\r\n');
+    expect(head.split(';')[26]).toBe('"04"');
+    expect(names.split(';')).toHaveLength(125);
+    expect(names.split(';')[113]).toBe('Festschreibung');
+    expect(posting.split(';')).toHaveLength(125);
+    expect(posting.split(';').slice(9, 14)).toEqual([
+      '1503',
+      '"gs-25"',
+      '',
+      '',
+      '"Rückgabe  März"',
+    ]);
+    expect(() => engine.closeCsv([{ ...row, credit: row.debit }], options)).toThrow('Konto');
+  });
   describe('Spaltenüberschriften', () => {
     it('führt die Pflichtspalten in der von DATEV erwarteten Reihenfolge', () => {
       const { spalten } = zerlege(engine.generateDatevCsv([ergebnis()]));
@@ -182,6 +226,11 @@ describe('DATEV-Buchungsstapel & Steuerberechnung', () => {
       expect(felder[0]).toBe('1234,50');
     });
 
+    it('stoppt widersprüchliche Versandbeträge vor der Sollbuchung', () => {
+      expect(() =>
+        engine.generateDatevCsv([ergebnis({ gross_revenue: 5, shipping_revenue: 10 })]),
+      ).toThrow('Versandbeträge');
+    });
     it('bucht den Brutto-Verkaufserlös einschließlich Käufer-Versand', () => {
       const { buchungen } = zerlege(engine.generateDatevCsv([ergebnis({ gross_revenue: 42.98 })]));
 
@@ -222,13 +271,15 @@ describe('DATEV-Buchungsstapel & Steuerberechnung', () => {
         expect(rows.map((row) => row[0])).toEqual(['39,99', '2,99', '5,19']);
         expect(rows.map((row) => row[konto])).toEqual([bankkonto, bankkonto, frachtkonto]);
         expect(rows.map((row) => row[gegenkonto])).toEqual([erloeskonto, erloeskonto, bankkonto]);
-        expect(rows.map((row) => row[sollHaben])).toEqual(['S', 'S', 'S']);
+        expect(rows.map((row) => row[sollHaben])).toEqual(['"S"', '"S"', '"S"']);
         expect(rows.map((row) => row[datum])).toEqual(['1708', '1708', '1708']);
-        expect(new Set(rows.map((row) => row[beleg]))).toEqual(new Set(['a1b2c3d4-e5f']));
+        expect(new Set(rows.map((row) => row[beleg]))).toEqual(
+          new Set(['"a1b2c3d4-e5f6-0000-0000-000000000001"']),
+        );
         expect(rows.map((row) => row[text])).toEqual([
-          'Verkauf Sony PlayStation 5',
-          'Käufer-Versand Sony PlayStation 5',
-          'Ausgangsfracht Sony PlayStation 5',
+          '"Verkauf Sony PlayStation 5"',
+          '"Käufer-Versand Sony PlayStation 5"',
+          '"Ausgangsfracht Sony PlayStation 5"',
         ]);
       },
     );

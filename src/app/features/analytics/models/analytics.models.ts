@@ -65,7 +65,7 @@ export interface PlatformPerformance {
   effectiveFeePercent: number;
   netProfit: number | null;
   profitMargin: number | null;
-  avgHoldingDays: number;
+  avgHoldingDays: number | null;
 }
 
 export interface HoldingDurationBucket {
@@ -78,10 +78,10 @@ export interface HoldingDurationBucket {
 }
 
 export interface HoldingDurationAnalysis {
-  avgOverallDays: number;
-  fastestSaleDays: number;
-  slowestSaleDays: number;
-  capitalTurnoverRate: number;
+  avgOverallDays: number | null;
+  fastestSaleDays: number | null;
+  slowestSaleDays: number | null;
+  capitalTurnoverRate: number | null;
   buckets: HoldingDurationBucket[];
 }
 

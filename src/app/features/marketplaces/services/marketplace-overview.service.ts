@@ -54,6 +54,7 @@ export class MarketplaceOverviewService {
           completeness: 'unknown',
           supportsSearch: false,
           supportsStatus: false,
+          canCreate: status.listingCreationAvailable === true,
           canEdit: status.listingManagementAvailable === true,
           error: null,
         },

@@ -124,6 +124,23 @@ describe('DatePickerComponent', () => {
     expect(event.defaultPrevented).toBe(true);
   });
 
+  it('wartet bei Tastatureingabe auf das vollständige Jahr und akzeptiert Kurzjahre beim Verlassen', () => {
+    const input = fixture.nativeElement.querySelector('input') as HTMLInputElement;
+    for (const key of '21.12.2026') {
+      input.value += key;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    }
+    expect(input.value).toBe('21.12.2026');
+    expect(component.value()).toBe('2026-12-21');
+    input.value = '02.01.27';
+    input.dispatchEvent(new Event('blur'));
+    expect(component.value()).toBe('2027-01-02');
+    input.value = '31.02.2027';
+    input.dispatchEvent(new Event('blur'));
+    expect(input.value).toBe('02.01.2027');
+  });
+
   it('rejects impossible calendar dates while parsing input', () => {
     component.writeValue('2026-09-05');
     const input = fixture.nativeElement.querySelector('input') as HTMLInputElement;

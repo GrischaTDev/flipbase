@@ -351,6 +351,9 @@ export class SidebarComponent {
     const finances = groups.find((g) => g.id === 'finances')!;
     const homeGroups: MenuGroup[] = [merchandise, finances];
     if (this.unrestricted()) {
+      const listings = markets.items.find((item) => item.path === '/marketplaces/overview');
+      if (listings)
+        merchandise.items.push({ ...listings, label: 'Inserate', labelKey: 'NAV.ALL_LISTINGS' });
       const tools = groups.find((group) => group.id === 'tools')!;
       const ideas = IDEAS_NAVIGATION.items.map((item) => ({ ...item, idea: true }));
       homeGroups.push({ ...tools, items: [...tools.items, ...ideas] });
@@ -365,9 +368,7 @@ export class SidebarComponent {
             ? ACCOUNTANT_HOME
             : (merchandise.items[0]?.path ?? finances.items[0]?.path ?? '/settings/notifications'),
         icon: House,
-        direct: this.unrestricted()
-          ? [DASHBOARD_NAVIGATION, ...markets.items.filter((item) => !item.platform)]
-          : [],
+        direct: this.unrestricted() ? [DASHBOARD_NAVIGATION] : [],
         groups: homeGroups.filter((g) => g.items.length),
       },
     ];

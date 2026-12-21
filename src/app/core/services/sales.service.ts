@@ -253,9 +253,14 @@ export class SalesService {
     const metrics = this.metricsForSale(raw);
     const grossRevenue = Number((metrics.revenue + Number(raw.refund_amount ?? 0)).toFixed(2));
 
-    let holdingDays = 0;
+    let holdingDays: number | undefined;
     const purchaseDate = item?.purchase?.purchase_date || item?.created_at;
-    if (purchaseDate && raw.sale_date) {
+    if (
+      purchaseDate &&
+      raw.sale_date &&
+      Number.isFinite(Date.parse(purchaseDate)) &&
+      Number.isFinite(Date.parse(raw.sale_date))
+    ) {
       holdingDays = this.profitEngine.calculateHoldingDurationDays(purchaseDate, raw.sale_date);
     }
 

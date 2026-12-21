@@ -1,5 +1,63 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-21 - Juna - Plattformwahl im Vinted-Betatest
+
+- Der Browserfall für lokale Vinted-Konten wählt in „Alle Inserate“ zuerst die Plattform aus. Die Prüfungen für Kontoauswahl, Rückweg und gesperrte Cloud-Einrichtung bleiben erhalten. Den bisherigen Fehler auf dem Telefon und dem Desktop lokal nachvollzogen.
+
+## 2026-12-21 - Juna - Aufgaben und Verkaufszahlen in Flipbase
+
+- Die Übersicht berücksichtigt offene Verkäufe, Einkäufe und Vinted-Inserate. Nachrichten, Verhandlungen und Marktplatzumsätze führen zu den passenden Filtern. Der Verkaufsgewinn ist als solcher benannt.
+- Die Haltedauer unterscheidet den Verkauf am Einkaufstag von unbekannten Zeitangaben. Fehlt die Grundlage für den Kapitalumschlag, entfällt die Hochrechnung.
+- Die [Produktrichtung](product/multichannel.md) beschreibt den nächsten Versandausbau, freiwillige Bestandsführung, Cross-Listing und Auszahlungen.
+- Geprüft wurden die Dashboard-Wege im Browser, die Berechnungen und die vollständig migrierte, isolierte Datenbank.
+
+## 2026-12-21 - Juna - Prüfung der Flipbase-Hauptanwendung
+
+- Übersicht, Warenwirtschaft, Finanzen und Packtisch mit lokalen Beispieldaten auf Desktop und Mobilgeräten geprüft. Die Wege zu Inseraten, Gesprächen und Verkaufsentwürfen sowie die abweichenden Haltedauern bei Verkauf am Einkaufstag wurden nachvollzogen.
+- Empfehlungen für die Hauptnavigation und die Verbindung von Bestand, Inseraten und Auszahlungen dokumentiert. Keine Änderung der Anwendungslogik.
+
+## 2026-12-21 - Juna - Getrennte Finanzansichten
+
+- Die Jahresübersicht bleibt bei Kleinunternehmern der Einstieg. Steuerjournal, DATEV-Export und Bankabgleich sind getrennt über die feste Navigation und eigene Adressen erreichbar. Der Bereichswechsel erhält offene Prüfentscheidungen.
+- Das Steuerjournal enthält die Verkaufspositionen. Kanzleidaten, Zahlungen und Exportdateien sind im DATEV-Bereich gebündelt. Die Berechnungen und die Berechtigungen bleiben unverändert.
+- Geprüft wurden die Navigation einschließlich Browser-Zurück, schmale und breite Ansichten sowie der Journal- und DATEV-Ablauf mit einer isolierten lokalen Datenbank.
+
+## 2026-12-21 - Juna - Kompakte Seitenmenüs
+
+- Im neuen Design nutzen Seitenreiter, verlinkte Bereiche und entsprechende Schaltergruppen eine gemeinsame kompakte Darstellung. Filter für Konten, Zeiträume und andere Auswahlkriterien sind kleiner. Das klassische Design bleibt erhalten.
+- Die lokale Vorschau läuft ohne Variantenwahl. Geprüft wurden unter anderem Ausgaben, Auswertungen, Teamrollen, Stammdaten, Verwaltung und Vinted einschließlich schmaler Touch-Ansichten.
+
+## 2026-12-21 - Juna - Einheitliche Kennzahlen und Menüvorschau
+
+- Die Jahresübersicht zeigt Einnahmen, Ausgaben und Überschuss oder Fehlbetrag in derselben Kennzahlenkarte wie die Warenwirtschaft. Auf kleinen Bildschirmen erhält das Ergebnis eine eigene Zeile.
+- Die lokale Vorschau vergleicht kompakte Seitenmenüs und eine durchgehende Leiste mit dem bisherigen Stand. Konto- und Zeitraumfilter bleiben kleiner. Der Vergleichsschalter gehört nur zur Vorschau.
+
+## 2026-12-21 - Juna - Jahresübersicht für Kleinunternehmer
+
+- Bei aktiver Kleinunternehmerregelung öffnet sich die Jahresansicht mit Einnahmen, Ausgaben, Ergebnis und der Prüfung fehlender Zahlungstage. Im Januar ist das Vorjahr ausgewählt. Steuerjournal, Bankabgleich und DATEV sind über „Weitere Funktionen“ erreichbar.
+- Eine PDF bündelt Monats- und Jahressummen, Zahlungsdetails und separat die Vorgänge ohne Zahlungstag. Sie dient der Vorbereitung der Anlage EÜR. Ungespeicherte Eingaben oder ungeklärte Buchungen sperren den Download.
+
+## 2026-12-21 - Juna - Finanzabschluss und Kanzleipaket
+
+- Der lokale Abschluss trennt Zahlungstag, Verkaufsdatum, Rechnungseingang und Retouren. Er prüft Bankzuordnungen und berücksichtigt bestätigte Vorsteuer sowie Betriebsausgaben.
+- Der Download enthält PDF, Zahlungsübersicht, Steuerjournal, Abstimmung, Kontierung, §-25a-Journal und bei Belegbuchungen den vollständigen Spaltenaufbau des DATEV-Stapels. Prüfentscheidungen und Kontierung werden über „Prüfung speichern“ pro Arbeitsbereich mit Versionsprüfung gesichert. Änderungen der Beleggrundlage erfordern eine erneute Prüfung. Die Exportbestätigung bleibt separat. Testimport und steuerliche Abnahme stehen aus. Siehe [Prüfbericht](audit/2026-12-21-finanzbereich.md).
+
+## 2026-12-21 - Juna - Lokale Finanzvorschau
+
+- Ausgaben lassen sich nach überfälligen Zahlungen filtern. Auswertungen trennen Verkaufsgewinn und Umsatz, sortieren die Top-Verkäufe und berücksichtigen Erstattungen. Das Steuerjournal startet im aktuellen Monat und verlinkt Prüffälle mit dem Verkauf.
+- Der DATEV-Kopf übernimmt Kanzleidaten, Zeitstempel und Kontenrahmen. Ungültige Belegdaten und fehlende Kanzleinummern stoppen den Export. Die Berichtsvorbereitung wartet auf die Speicherung. Kein DATEV-Importnachweis und keine steuerliche Freigabe.
+
+## 2026-12-21 - Juna - Vorschau für die Warenwirtschaft
+
+- Einkäufe, Verkäufe und Bestand zeigen im neuen Design einheitliche Tabellen und Kennzahlen passend zur Suche und den Filtern. Auf kleinen Bildschirmen sind Einkäufe als Karten lesbar. Unter Verkäufe bleibt der aufklappbare Bereich „Entwürfe“ mit Anzahl auch ohne Einträge sichtbar.
+
+## 2026-12-20 - Juna - Lokale Vorschau für den Tagesstart
+
+- Fokus und Marktplätze stehen fest über dem Diagramm und den Verkäufen auf voller Breite. Die Zeitachse passt sich dem Platz an und zeigt beim Erkunden Tageswerte mit Vergleich. Die Bestandskarte entfällt im neuen Design.
+- „Inserate“ steht unter „Warenwirtschaft“ und lädt für Suche, Filter und Sortierung automatisch alle Seiten der verbundenen Konten. Suche und Auswahlfelder sind gleich hoch. Zur Erstellung wählst du Plattform und Konto, die Kontoeinrichtung bleibt beim Marktplatz.
+- „Heute im Fokus“ zeigt alle vier Aufgaben und kennzeichnet zuverlässig leere Bereiche mit einem grünen Haken.
+- Die Marktplatzkarte trennt Umsatz und Verkaufszahl im gewählten Zeitraum von Kontohinweisen und führt direkt zur passenden Übersicht.
+
 ## 2026-12-21 - Juna - Camoucat als lizenzfreien Anti-Detect-Browser im Sitzungsimage ergänzen
 
 - Das isolierte Browser-Sitzungsimage enthält jetzt zusätzlich zum bestehenden Chrome das per SHA-256 geprüfte Open-Source-Camoucat-Binary (`v159.0-beta.48`, `camoucat@0.5.12`) mit fester Windows-Geräteidentität je Profil (`/profile/camoucat-identity.json`).

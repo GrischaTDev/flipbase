@@ -51,6 +51,7 @@ export const TRANSLATIONS_DE = {
     GROUP_TOOLS: 'Tools',
     REFERENCE_LIBRARY: 'Marken & Größen',
     GROUP_SELLING: 'Verkauf',
+    ALL_LISTINGS: 'Inserate',
     GROUP_MARKETPLACES: 'Marktplätze',
     GROUP_FINANCES: 'Finanzen',
     IDEAS: 'Ideen',
