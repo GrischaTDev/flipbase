@@ -41,6 +41,7 @@ export class PwaUpdateService {
   private targetWorker: ServiceWorker | null = null;
   private readonly synchronizedWorkers = new WeakSet<ServiceWorker>();
   private activationAttemptId = '';
+  private activationConfirmed = false;
   private barrier: UpdateBarrier | null = null;
   private completion: ((result: UpdateResult) => void) | null = null;
   private initiator = false;
@@ -625,6 +626,15 @@ export class PwaUpdateService {
     return new Promise((resolve) => {
       this.completion = resolve;
       this.releaseTimer = setTimeout(() => {
+        if (
+          this.initiator &&
+          this.barrier &&
+          (this.activationConfirmed || this.registration?.active === this.barrier.worker) &&
+          this.isSafe()
+        ) {
+          this.finishHandover();
+          return;
+        }
         this.revokeBarrier();
         this.message.set('Die Aktualisierung hat nicht geantwortet. Bitte versuche es erneut.');
         this.complete('failed');
@@ -736,6 +746,39 @@ export class PwaUpdateService {
           clientBuildId: document.documentElement.dataset['flipbaseBuild'],
           safe: this.isSafe(),
         });
+      if (message['type'] === 'PWA_UPDATE_RESULT' && message['result'] === 'applied') {
+        this.activationConfirmed = true;
+        if (navigator.serviceWorker.controller === this.barrier.worker) {
+          this.queryWorker(navigator.serviceWorker.controller, 'PWA_ACTIVE_QUERY');
+        } else if (typeof this.barrier.worker.addEventListener === 'function') {
+          const appliedWorker = this.barrier.worker;
+          const onStateChange = () => {
+            if (appliedWorker.state !== 'activated') return;
+            appliedWorker.removeEventListener('statechange', onStateChange);
+            if (!this.reloading && this.initiator && this.barrier?.worker === appliedWorker) {
+              this.queryWorker(
+                navigator.serviceWorker.controller ?? appliedWorker,
+                'PWA_ACTIVE_QUERY',
+              );
+            }
+          };
+          appliedWorker.addEventListener('statechange', onStateChange);
+        }
+        // Nach bestätigtem skipWaiting den Fallback straffen, falls ein mobiler Browser
+        // controllerchange verzögert oder verschluckt.
+        if (this.releaseTimer) clearTimeout(this.releaseTimer);
+        this.releaseTimer = setTimeout(() => {
+          if (!this.reloading && this.initiator && this.barrier && this.isSafe()) {
+            this.finishHandover();
+          } else {
+            this.revokeBarrier();
+            this.message.set('Die Aktualisierung hat nicht geantwortet. Bitte versuche es erneut.');
+            this.complete('failed');
+            this.releaseBarrier();
+          }
+        }, 4000);
+        return;
+      }
       if (message['type'] === 'PWA_UPDATE_RESULT' && message['result'] !== 'applied') {
         this.message.set(
           message['reason'] === 'storage'
@@ -784,6 +827,7 @@ export class PwaUpdateService {
     this.barrier = null;
     this.initiator = false;
     this.activationAttemptId = '';
+    this.activationConfirmed = false;
     this.isApplying.set(keepApplying);
   }
 }

@@ -843,5 +843,50 @@ test('aborts immediately for an interactive captcha-delivery.com /captcha/ child
     await submitVintedLogin(page, { username: 'own-test', password: 'synthetic' }),
     'interaction_required',
   );
-  assert.equal(postSubmitChecks, 1);
+  assert.ok(postSubmitChecks >= 1);
+});
+
+test('waits briefly while a newly mounted captcha-delivery.com frame settles into device_check', async () => {
+  const { page } = pageFixture();
+  let address = loginUrl;
+  let postSubmitChecks = 0;
+  let submitted = false;
+  page.url = () => address;
+  const locate = page.locator.bind(page);
+  page.locator = ((selector: string) => {
+    const control = locate(selector);
+    if (selector !== submitSelector) return control;
+    return {
+      ...control,
+      click: async () => {
+        submitted = true;
+        await control.click();
+      },
+    };
+  }) as Page['locator'];
+  page.evaluate = (async () => {
+    if (!submitted) return false;
+    postSubmitChecks++;
+    if (postSubmitChecks < 5) return 'challenge_frame';
+    address = 'https://www.vinted.de/';
+    return false;
+  }) as unknown as Page['evaluate'];
+  page.mainFrame = (() => ({
+    childFrames: () => [
+      {
+        url: () => 'https://geo.captcha-delivery.com/captcha/?initialCid=test',
+        frameElement: async () => ({
+          isVisible: async () => true,
+          dispose: async () => undefined,
+        }),
+        evaluate: async () => (postSubmitChecks <= 2 ? false : 'device_check'),
+      },
+    ],
+  })) as unknown as Page['mainFrame'];
+
+  assert.equal(
+    await submitVintedLogin(page, { username: 'own-test', password: 'synthetic' }),
+    'submitted',
+  );
+  assert.ok(postSubmitChecks >= 5);
 });

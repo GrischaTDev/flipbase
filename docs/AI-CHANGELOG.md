@@ -1,5 +1,12 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-21 - Juna - Automatische Vinted-Anmeldung, Favoriten-Chatabruf, PWA-Update und Onboarding-UI korrigieren
+
+- **Automatische Vinted-Anmeldung (`vinted-browser-login.ts`):** Ein frisch eingeblendeter DataDome-Prüfrahmen (`challenge_frame`) erhält nach dem Absenden ein kurzes Einschwingfenster (3 s), damit der Unterframe seinen `device_check`-Text rendern kann, bevor abgebrochen wird; das `device_check`-Wartefenster wurde auf 20 s erweitert.
+- **Favoriten-Chat mit gesendetem Angebot (`vinted-account-import.ts`):** Beim gezielten Gesprächsabruf (`conversations_read`) ohne zwischengespeicherte `messagingId` löst der Import jetzt neue Postfach-UUIDs (max. 5 Seiten / 10 Einträge, Abbruch sofort bei Treffer) auf, statt direkt mit `invalid_response` abzubrechen und den Chat auf „Wird aktualisiert“ hängen zu lassen.
+- **PWA-Update (`sw.js`, `pwa-update.service.ts`, `flipbase-shell.css`):** Der Update-Screen nutzt jetzt die bläulichen Dunkel-Design-Tokens (`app-pwa-update-notice`); im Service Worker ruft `activate` `clients.claim()` und `PWA_ACTIVE_STATUS` vor der Cache-Bereinigung auf, und `PwaUpdateService` schließt die Übergabe nach bestätigtem `PWA_UPDATE_RESULT (applied)` auch bei ausbleibendem mobilem `controllerchange` sauber per Reload ab.
+- **Sync-Status & Onboarding-UI:** Abgeschlossene Sync-Schritte zeigen grüne Haken (`bg-fb-success-surface text-fb-success`) und fehlerfrei geprüfte Bereiche wie Nachrichten/Verkäufe stehen auf „Abgeschlossen“ statt „Teilweise“; die überflüssige „Neues Konto“-Vorschaukarte links unten im Einrichtungsdialog wurde entfernt und die 4 Schritte über die Höhe verteilt; technische Hinweise wie „Browser wird gestartet …“ wurden kundenfreundlich durch „Verbindung wird hergestellt …“ / „Sichere Verbindung zu Vinted wird eingerichtet …“ ersetzt.
+
 ## 2026-12-21 - Juna - Vinted-Inseratsalter auch beim direkten Abruf von der Artikelseite lesen
 
 - Der direkte Vinted-Abruf (`VintedDirectReader` / `VintedDirectRequests`) darf jetzt rein lesend die eigene Artikelseite (`/items/<id>-<slug>` direkt aus dem Kleiderschrank-Pfad ohne Weiterleitung, mit HTML-Anfrageköpfen) abrufen und liest Vinteds offizielles `upload_date`-Feld (`parseVintedItemPagePublicationAgeLabel` mit strenger `canonical`-Prüfung) auch ohne Browser aus.

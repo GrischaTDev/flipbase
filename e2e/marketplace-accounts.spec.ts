@@ -1348,7 +1348,7 @@ test('zeigt unbekannte Bewertungen und gespeicherte Teilfehler zugänglich @mark
         .getByRole('listitem');
       await expect(rows).toHaveCount(7);
       await expect(rows.nth(1)).toContainText('Abgeschlossen');
-      await expect(rows.nth(3)).toContainText('Teilweise');
+      await expect(rows.nth(3)).toContainText('Abgeschlossen');
       await expect(rows.nth(4)).toContainText('Nicht vollständig');
       await expect(rows.nth(5)).toContainText('Abgeschlossen');
       await expect(dialog.getByRole('img', { name: 'Läuft', exact: true })).toHaveCount(0);

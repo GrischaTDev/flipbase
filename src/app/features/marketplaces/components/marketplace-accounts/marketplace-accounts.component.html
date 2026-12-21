@@ -10,87 +10,62 @@
 <ng-template #wizardRail>
   <aside
     aria-label="Fortschritt der Einrichtung"
-    class="hidden w-52 shrink-0 flex-col justify-between rounded-xl border border-fb-line bg-fb-subtle p-4 md:flex"
+    class="hidden w-52 shrink-0 flex-col rounded-xl border border-fb-line bg-fb-subtle p-4 md:flex"
   >
-    <div>
-      <div class="flex items-center gap-2 border-b border-fb-line pb-3.5">
+    <div class="flex items-center gap-2 border-b border-fb-line pb-3.5">
+      <img
+        src="/images/logo-mark.png"
+        alt="Flipbase"
+        width="28"
+        height="28"
+        class="fb-logo-mark size-7 shrink-0"
+      />
+      <span class="text-xs font-medium text-fb-text-muted" aria-hidden="true">×</span>
+      <div class="flex min-w-0 items-center gap-1.5">
         <img
-          src="/images/logo-mark.png"
-          alt="Flipbase"
+          src="/images/platforms/vinted.svg"
+          alt="Vinted"
           width="28"
           height="28"
-          class="fb-logo-mark size-7 shrink-0"
+          class="size-7 shrink-0 rounded-md"
         />
-        <span class="text-xs font-medium text-fb-text-muted" aria-hidden="true">×</span>
-        <div class="flex min-w-0 items-center gap-1.5">
-          <img
-            src="/images/platforms/vinted.svg"
-            alt="Vinted"
-            width="28"
-            height="28"
-            class="size-7 shrink-0 rounded-md"
-          />
-          <span class="truncate text-xs font-bold tracking-tight text-fb-text-primary">Vinted</span>
-        </div>
+        <span class="truncate text-xs font-bold tracking-tight text-fb-text-primary">Vinted</span>
       </div>
-      <ol class="mt-4 space-y-3.5">
-        @for (step of wizardSteps; track step.n) {
-          @let done = step.n < activeWizardStep();
-          @let active = step.n === activeWizardStep();
-          <li class="flex items-start gap-2.5" [attr.aria-current]="active ? 'step' : null">
-            <span
-              class="flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold"
-              [class.border-fb-text-primary]="done"
-              [class.bg-fb-text-primary]="done"
-              [class.text-fb-surface]="done"
-              [class.border-fb-brand-strong]="active"
-              [class.bg-fb-brand-strong]="active"
-              [class.text-fb-on-accent]="active"
-              [class.border-fb-border]="!done && !active"
-              [class.text-fb-text-muted]="!done && !active"
-              >{{ done ? '✓' : step.n }}</span
+    </div>
+    <ol class="mt-5 flex flex-1 flex-col justify-between gap-4 py-1">
+      @for (step of wizardSteps; track step.n) {
+        @let done = step.n < activeWizardStep();
+        @let active = step.n === activeWizardStep();
+        <li class="flex items-start gap-2.5" [attr.aria-current]="active ? 'step' : null">
+          <span
+            class="flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold"
+            [class.border-fb-success-border]="done"
+            [class.bg-fb-success-surface]="done"
+            [class.text-fb-success]="done"
+            [class.border-fb-brand-strong]="active"
+            [class.bg-fb-brand-strong]="active"
+            [class.text-fb-on-accent]="active"
+            [class.border-fb-border]="!done && !active"
+            [class.text-fb-text-muted]="!done && !active"
+            >{{ done ? '✓' : step.n }}</span
+          >
+          <div class="min-w-0 pt-0.5">
+            <div
+              class="text-xs leading-tight"
+              [class.font-bold]="active"
+              [class.font-semibold]="done"
+              [class.text-fb-text-primary]="active || done"
+              [class.text-fb-text-muted]="!active && !done"
             >
-            <div class="min-w-0 pt-0.5">
-              <div
-                class="text-xs leading-tight"
-                [class.font-bold]="active"
-                [class.font-semibold]="done"
-                [class.text-fb-text-primary]="active || done"
-                [class.text-fb-text-muted]="!active && !done"
-              >
-                {{ step.n === 2 && dialog()?.registration ? 'Registrierung' : step.title }}
-              </div>
-              <div class="mt-0.5 text-caption text-fb-text-muted">
-                {{ step.n === 1 && dialog()?.registration ? 'Kontoname' : step.sub }}
-              </div>
+              {{ step.n === 2 && dialog()?.registration ? 'Registrierung' : step.title }}
             </div>
-          </li>
-        }
-      </ol>
-    </div>
-
-    <div class="mt-5 rounded-xl border border-fb-line bg-fb-surface p-3 text-xs">
-      <div class="flex items-center justify-between gap-2">
-        <span class="text-caption font-medium text-fb-text-muted">
-          {{ dialog()?.newAccount === false ? 'Konto' : 'Neues Konto' }}
-        </span>
-        <span
-          class="rounded-md border border-fb-brand-border bg-fb-brand-surface px-1.5 py-0.5 text-caption font-semibold text-fb-brand"
-        >
-          {{
-            checkingCloud() ||
-            dialog()?.registration ||
-            dialog()?.mode === 'login' ||
-            selectedMethod() === 'cloud'
-              ? 'Cloud'
-              : 'Lokal'
-          }}
-        </span>
-      </div>
-      <div class="mt-1 truncate font-semibold text-fb-text-primary">
-        {{ liveAccountName() }}
-      </div>
-    </div>
+            <div class="mt-0.5 text-caption text-fb-text-muted">
+              {{ step.n === 1 && dialog()?.registration ? 'Kontoname' : step.sub }}
+            </div>
+          </div>
+        </li>
+      }
+    </ol>
   </aside>
 </ng-template>
 
@@ -129,10 +104,10 @@
           />
         </div>
         <h3 class="mt-5 text-base font-bold tracking-tight text-fb-text-primary">
-          Dein Cloud-Browser wird vorbereitet
+          Verbindung zu Vinted wird vorbereitet
         </h3>
         <p class="mt-1.5 max-w-sm text-xs leading-relaxed text-fb-text-secondary">
-          Deine Cloud-Verbindung wird geprüft. Danach geht es direkt zur Anmeldung.
+          Deine sichere Cloud-Verbindung wird eingerichtet. Danach geht es direkt zur Anmeldung.
         </p>
         <ol
           class="mt-6 w-full max-w-xs divide-y divide-fb-line rounded-xl border border-fb-line bg-fb-subtle text-left text-xs"

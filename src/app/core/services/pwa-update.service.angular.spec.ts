@@ -925,3 +925,26 @@ it('does not offer the older controller build during a same-document worker hand
   );
   expect(service.updateAvailable()).toBe(false);
 });
+
+it('completes handover after applied activation even when mobile controllerchange does not fire', async () => {
+  vi.useFakeTimers();
+  const reload = vi.fn();
+  vi.stubGlobal('window', { location: { reload } });
+  try {
+    receive('PWA_WAITING_STATUS');
+    const pending = service.applyUpdate();
+    await service.checkForUpdate();
+    const attempt = waiting.postMessage.mock.calls.find(
+      ([message]) => message.type === 'ACTIVATE_UPDATE',
+    )?.[0];
+    receive('PWA_PREPARE_UPDATE', { attemptId: attempt.attemptId });
+    receive('PWA_UPDATE_RESULT', { attemptId: attempt.attemptId, result: 'applied' });
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(await pending).toBe('applied');
+    expect(reload).toHaveBeenCalledOnce();
+    expect(service.message()).not.toContain('nicht geantwortet');
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});

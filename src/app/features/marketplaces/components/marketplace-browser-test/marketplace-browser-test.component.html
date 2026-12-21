@@ -212,7 +212,7 @@
               Die Cloud-Einrichtung wird abgeschlossen …
             </h3>
             <p class="mt-1 text-xs text-fb-text-secondary">
-              Dein Browserprofil wird gesichert und der erste Datenabgleich gestartet.
+              Deine Verbindung wird gesichert und der erste Datenabgleich gestartet.
             </p>
           </div>
         } @else {
@@ -598,12 +598,11 @@
               />
             </div>
             <div>
-              <h3 class="text-base font-semibold text-fb-text-primary">Browser wird gestartet …</h3>
+              <h3 class="text-base font-semibold text-fb-text-primary">
+                Verbindung wird hergestellt …
+              </h3>
               <p class="mt-1 max-w-sm text-xs leading-relaxed text-fb-text-secondary">
-                {{
-                  store.progress() ||
-                    'Dein geschütztes Cloud-Profil wird gestartet und Vinted geöffnet.'
-                }}
+                {{ store.progress() || 'Sichere Verbindung zu Vinted wird eingerichtet.' }}
               </p>
             </div>
             @if (store.session() && !store.accountPage()) {

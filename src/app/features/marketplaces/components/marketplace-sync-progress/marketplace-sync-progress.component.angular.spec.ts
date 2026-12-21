@@ -97,15 +97,15 @@ describe('MarketplaceSyncProgressComponent', () => {
     expect(warning?.textContent).toContain('Inserate');
     expect(warning?.textContent).not.toContain('Nachrichten');
     expect(component.completed(2)).toBe(false);
-    expect(component.completed(3)).toBe(false);
+    expect(component.completed(3)).toBe(true);
     expect(component.completed(4)).toBe(true);
     const rows = element.querySelectorAll('ol > li');
     expect(rows[2].textContent).toContain('Nicht vollständig');
-    expect(rows[3].textContent).toContain('Teilweise');
+    expect(rows[3].textContent).toContain('Abgeschlossen');
     expect(rows[4].textContent).toContain('Abgeschlossen');
   });
 
-  it('behandelt ungelesene Nachrichten als unvollständig ohne Abruffehler zu behaupten', () => {
+  it('zeigt fehlerfrei geprüfte Teilbereiche als abgeschlossen ohne Abruffehler zu behaupten', () => {
     fixture.componentRef.setInput('progress', {
       id: 'op-unread',
       state: 'succeeded',
@@ -125,9 +125,9 @@ describe('MarketplaceSyncProgressComponent', () => {
     const element = fixture.nativeElement as HTMLElement;
     expect(element.querySelector('app-notice-banner')).toBeNull();
     expect(element.textContent).not.toContain('nicht vollständig aktualisiert');
-    expect(component.completed(3)).toBe(false);
+    expect(component.completed(3)).toBe(true);
     expect(component.completed(4)).toBe(true);
-    expect(element.querySelectorAll('ol > li')[3].textContent).toContain('Teilweise');
+    expect(element.querySelectorAll('ol > li')[3].textContent).toContain('Abgeschlossen');
   });
 
   it('behält bestätigte Schritte bei einem späteren Abbruch und kennzeichnet ausstehende Schritte', () => {
@@ -172,7 +172,7 @@ describe('MarketplaceSyncProgressComponent', () => {
     expect(rows[6].textContent).toContain('Noch offen');
   });
 
-  it('zeigt nach laufenden Schritten den dauerhaften Teilstatus für Nachrichten und Verkäufe', () => {
+  it('zeigt nach laufenden Schritten fehlerfreie Nachrichten und Verkäufe als abgeschlossen', () => {
     const progress = {
       id: 'op-transition',
       state: 'running',
@@ -200,8 +200,8 @@ describe('MarketplaceSyncProgressComponent', () => {
     });
     fixture.detectChanges();
     const rows = element.querySelectorAll('ol > li');
-    expect(rows[3].textContent).toContain('Teilweise');
-    expect(rows[4].textContent).toContain('Teilweise');
+    expect(rows[3].textContent).toContain('Abgeschlossen');
+    expect(rows[4].textContent).toContain('Abgeschlossen');
     expect(element.querySelector('[aria-label="Läuft"]')).toBeNull();
     expect(element.querySelector('app-notice-banner')).toBeNull();
   });

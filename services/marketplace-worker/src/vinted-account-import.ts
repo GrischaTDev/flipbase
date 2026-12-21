@@ -1930,6 +1930,8 @@ export async function readVintedAccountImport(
   );
   const messagingIds = new Map<string, string>();
   const preparedDetails = new Map<string, unknown>();
+  const needsRequestedMapping =
+    !!requestedConversation && !previousById.get(requestedConversation.externalId)?.messagingId;
   const conversations = await pages(
     page,
     async (number) => {
@@ -1958,7 +1960,9 @@ export async function readVintedAccountImport(
       // übernehmen, damit Vinteds 429-Limit nicht ausgelöst wird.
       ...(previousConversations.length === 0 && !requestedConversation
         ? { maxPages: maxInitialConversationPages, treatLimitAsPartial: true }
-        : {}),
+        : needsRequestedMapping
+          ? { maxPages: 5 }
+          : {}),
       onProgress: (progress) => onStage?.('conversations', progress) ?? Promise.resolve(),
     },
   );
@@ -1978,9 +1982,11 @@ export async function readVintedAccountImport(
     let id = mappedIds.get(key);
     if (
       !id &&
-      !requestedConversation &&
+      (!requestedConversation || needsRequestedMapping) &&
       !reads.blocked &&
-      (row?.['unread'] === false || identifier(record(row?.['opposite_user'])?.['id'])) &&
+      (needsRequestedMapping ||
+        row?.['unread'] === false ||
+        identifier(record(row?.['opposite_user'])?.['id'])) &&
       newLookups < 10 &&
       Date.now() - mappingStarted < 45_000
     ) {
@@ -2020,6 +2026,7 @@ export async function readVintedAccountImport(
     messagingIds.set(id, key);
     inboxPages.set(id, inboxPages.get(key) ?? 1);
     resolved.push({ ...row, id, messagingId: key });
+    if (needsRequestedMapping && id === requestedConversation!.externalId) break;
   }
   conversations.values = resolved;
   const areas: VintedImportAreas = {
