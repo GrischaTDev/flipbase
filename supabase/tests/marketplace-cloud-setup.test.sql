@@ -81,9 +81,6 @@ select throws_ok($$select pg_temp.step('bind',null,'chromium_' || repeat('a',36)
 select throws_ok($$select pg_temp.step('bind',null,'CHROMIUM_invalid')$$,'42501','Profilzuordnung ungültig','Die Zuordnung lehnt großgeschriebene Chromium-Präfixe ab');
 select throws_ok($$update public.marketplace_cloud_setups set provider_profile_id='chromium_3710000-00000-4000-8000-000000000051' where request_id='37100000-0000-4000-8000-000000000031'$$,'23514',null,'Auch direkte Schreibzugriffe müssen die Chromium-ID korrekt gruppieren');
 select throws_ok($$update public.marketplace_cloud_setups set provider_profile_id='gologin invalid!' where request_id='37100000-0000-4000-8000-000000000031'$$,'23514',null,'Direkte Schreibzugriffe lehnen ungültige externe Profil-IDs ab');
-savepoint gologin_bind_check;
-select is(pg_temp.step('bind',null,'67a1b2c3d4e5f60718293a4b')->'setup'->>'state','login','Die Zuordnung erlaubt externe GoLogin-Profil-IDs');
-rollback to gologin_bind_check;
 select is(pg_temp.step('bind',null,'chromium_37100000-0000-4000-8000-000000000051')->'setup'->>'state','login','Reserved profile permits setup login');
 reset role;
 set local role authenticated;
@@ -242,15 +239,15 @@ reset role;
 select is((select external_account_id from public.marketplace_connections where id='37100000-0000-4000-8000-000000000024'),'778','Cancellation keeps the legacy connection');
 select is((select provider_profile_id from public.marketplace_browser_profiles where connection_id='37100000-0000-4000-8000-000000000024'),'chromium_37100000-0000-4000-8000-000000000073','Cancellation before browser opening retains the old profile mapping');
 select ok((select not enabled from public.marketplace_sync_schedules where connection_id='37100000-0000-4000-8000-000000000024'),'Cancellation does not restart the old schedule');
-savepoint gologin_move_guard;
-insert into public.marketplace_connections(id,workspace_id,display_name,external_account_id,execution_mode,status) values
- ('37100000-0000-4000-8000-000000000025','37100000-0000-4000-8000-000000000011','GoLogin Cloud','779','cloud','connected');
-insert into public.marketplace_browser_profiles(workspace_id,connection_id,provider_profile_id) values
- ('37100000-0000-4000-8000-000000000011','37100000-0000-4000-8000-000000000025','67a1b2c3d4e5f60718293a4b');
-insert into public.marketplace_cloud_setups(workspace_id,connection_id,requested_by,request_id,is_new_connection,cloud_ip_id,state,provider_profile_id,verified_external_account_id,verified_username)
- select '37100000-0000-4000-8000-000000000011','37100000-0000-4000-8000-000000000025','37100000-0000-4000-8000-000000000001','37100000-0000-4000-8000-000000000038',true,id,'completed','67a1b2c3d4e5f60718293a4b','779','gologin-seller'
- from public.marketplace_cloud_ips where network_id='iproyal-test-b';
+set local role authenticated;
+select is(pg_temp.begin_setup(null,'37100000-0000-4000-8000-000000000038','GoLogin Cloud')->>'status','ready','Neue Verbindung reserviert freie IP für GoLogin-Einrichtung');
+reset role;
+set local role service_role;
+select lives_ok($$select public.marketplace_cloud_setup_update('37100000-0000-4000-8000-000000000011',(select public_id from public.marketplace_cloud_setups where request_id='37100000-0000-4000-8000-000000000038'),'37100000-0000-4000-8000-000000000001','37100000-0000-4000-8000-000000000041',1,'claim')$$,'Worker übernimmt die GoLogin-Reservierung');
+select is(public.marketplace_cloud_setup_update('37100000-0000-4000-8000-000000000011',(select public_id from public.marketplace_cloud_setups where request_id='37100000-0000-4000-8000-000000000038'),'37100000-0000-4000-8000-000000000001','37100000-0000-4000-8000-000000000041',1,'bind','67a1b2c3d4e5f60718293a4b')->'setup'->>'state','login','Die Zuordnung erlaubt externe GoLogin-Profil-IDs');
+reset role;
+update public.marketplace_cloud_setups set state='completed',verified_external_account_id='779',verified_username='gologin-seller' where request_id='37100000-0000-4000-8000-000000000038';
+update public.marketplace_connections set execution_mode='cloud',external_account_id='779',status='connected' where id=(select connection_id from public.marketplace_cloud_setups where request_id='37100000-0000-4000-8000-000000000038');
 select is((select public.marketplace_proxy_movable(s) from public.marketplace_cloud_setups s where s.request_id='37100000-0000-4000-8000-000000000038'),false,'GoLogin-Cloud-Profile werden beim IP-Umzug vorerst ausgeschlossen');
-rollback to gologin_move_guard;
 select * from finish();
 rollback;
