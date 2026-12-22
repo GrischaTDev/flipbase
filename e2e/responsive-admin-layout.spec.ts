@@ -910,12 +910,15 @@ test.describe('Manuelle Bankzuordnung bei Fehlern', () => {
         const fixture = await mockBankAssignment(page);
         await page.addInitScript((theme) => localStorage.setItem('flipbase_theme', theme), theme);
         await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+        const initialSales = page.waitForResponse('**/rest/v1/sales?**');
         await page.goto('/accounting');
         await page.getByRole('button', { name: bankTabName }).click();
         const incoming = page
           .getByRole('row')
           .filter({ has: page.getByRole('cell', { name: 'Vinted Auszahlung', exact: true }) });
         await expect(incoming).toBeVisible();
+        // Der Fehler gehört zum erneuten Abruf im Dialog, nicht zum geteilten Erstabruf.
+        await (await initialSales).finished();
         fixture.state.failSalesLoad = true;
         await incoming.getByRole('button', { name: 'Transaktion zuweisen', exact: true }).click();
         const dialog = page.getByRole('dialog', { name: 'Bankbewegung zuordnen', exact: true });

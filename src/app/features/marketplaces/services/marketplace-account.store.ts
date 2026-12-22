@@ -18,6 +18,7 @@ import { MarketplaceAccountInbox } from './marketplace-account-inbox';
 import { MarketplaceAccountListings } from './marketplace-account-listings';
 import { MarketplaceAccountImportWatcher } from './marketplace-account-import-watcher';
 import { VintedWorkspaceCacheService } from './vinted-workspace-cache.service';
+import { MarketplaceSignedUrlCacheService } from './marketplace-signed-url-cache.service';
 
 const snapshotPages = {
   publication: 'publications',
@@ -43,6 +44,7 @@ export class MarketplaceAccountStore {
   private readonly workspace = inject(WorkspaceService);
   private readonly auth = inject(AuthService);
   private readonly workspaceCache = inject(VintedWorkspaceCacheService);
+  private readonly signedUrls = inject(MarketplaceSignedUrlCacheService);
   private readonly selection = new MarketplaceAccountSelection();
   private readonly listings = new MarketplaceAccountListings(this.selection, (error) =>
     this.handleError(error),
@@ -136,12 +138,18 @@ export class MarketplaceAccountStore {
   constructor() {
     effect(() => {
       const key = this.selection.contextKey();
+      const access = this.workspace.readContext?.();
       untracked(() => {
+        if (this.workspaceCache.bindReadContext(access ?? null)) {
+          this.signedUrls.clear();
+          this.vintedListFirstPages.clear();
+        }
         this.connectionsRevision++;
         this.selection.revision++;
         this.mutationRevision++;
         this.reset();
         this.selection.loadedContext.set(key);
+        this.selection.loadedAccess.set(access);
         if (key) void this.reloadConnections(undefined, true);
       });
     });
@@ -230,13 +238,7 @@ export class MarketplaceAccountStore {
       this.selection.access.set(result.canManage);
       this.fetching.set(false);
       if (!result.canManage) {
-        this.workspaceCache.clearContext(key);
-        this.selection.activeId.set(null);
-        this.selection.accountSnapshot.set(null);
-        this.listings.clearListingMetrics();
-        this.selection.loadError.set(
-          'Du hast keinen Verwaltungszugriff auf diese Marktplatzkonten.',
-        );
+        this.revokeAccess();
         return;
       }
       this.workspaceCache.setConnections(key, result);
@@ -252,6 +254,9 @@ export class MarketplaceAccountStore {
         const alreadyFresh =
           hydratedFromCache &&
           hydratedSelectionId === selected.connectionId &&
+          cachedConnections?.connections.find(
+            (account) => account.connectionId === selected.connectionId,
+          )?.externalAccountId === selected.externalAccountId &&
           this.selection.snapshot() !== null &&
           hydratedLastSyncedAt === selected.lastSyncedAt;
         if (!alreadyFresh) await this.selectConnection(selected.connectionId, false);
@@ -705,6 +710,7 @@ export class MarketplaceAccountStore {
       )
         return undefined;
       const revision = ++this.connectionsRevision;
+      this.workspaceCache.invalidateRead(['connections', workspaceId]);
       const result = await this.api.listConnections(workspaceId);
       if (!this.selection.isCurrent(key) || revision !== this.connectionsRevision) return undefined;
       if (!result.canManage) throw new MarketplaceApiError('forbidden');
@@ -818,6 +824,7 @@ export class MarketplaceAccountStore {
     try {
       const selectedId = await operation();
       if (!this.selection.isCurrent(key) || revision !== this.mutationRevision) return false;
+      this.workspaceCache.invalidateRead(['connections', this.workspace.currentWorkspace()?.id]);
       if (reload) await this.reloadConnections(selectedId);
       return this.selection.isCurrent(key) && revision === this.mutationRevision;
     } catch (error) {
@@ -843,6 +850,10 @@ export class MarketplaceAccountStore {
     return true;
   }
 
+  revokeAccess(): void {
+    this.handleError(new MarketplaceApiError('forbidden'));
+  }
+
   private handleError(error: unknown): void {
     if (error instanceof MarketplaceApiError && error.code === 'forbidden') {
       const key = this.selection.contextKey();
@@ -851,6 +862,7 @@ export class MarketplaceAccountStore {
       this.selection.revision++;
       this.selection.epoch.update((value) => value + 1);
       this.vintedListFirstPages.clear();
+      this.signedUrls.clear();
       this.reset();
     }
     this.selection.loadError.set(errorMessage(error));

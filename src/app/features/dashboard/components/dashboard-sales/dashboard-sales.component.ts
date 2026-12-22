@@ -33,6 +33,7 @@ const shippingLabels = {
 })
 export class DashboardSalesComponent {
   readonly rows = input.required<readonly DashboardSaleRow[]>();
+  readonly costsReady = input.required<boolean>();
   private readonly sales = inject(SalesService);
   private readonly fulfillment = inject(FulfillmentService);
   readonly media = inject(MediaService);

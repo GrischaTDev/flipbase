@@ -1,4 +1,5 @@
-import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { PendingRead, readContext, workspaceValue } from './pending-read';
+import { Injectable, untracked, computed, effect, inject, signal } from '@angular/core';
 import { InventoryItem, ItemCost, ItemStatus, ActivityLog } from '../models/flipbase.models';
 import {
   inventoryItemInsert,
@@ -44,7 +45,7 @@ export class InventoryService {
     return this.supabase.client as unknown as InventoryIntegrityClient;
   }
 
-  readonly items = signal<InventoryItem[]>([]);
+  readonly items = workspaceValue<InventoryItem[]>(this.workspaceService, []);
   readonly selectedItem = signal<InventoryItem | null>(null);
 
   applyArchiveMetadata(
@@ -63,8 +64,8 @@ export class InventoryService {
   readonly itemCosts = signal<ItemCost[]>([]);
   readonly activityLogs = signal<ActivityLog[]>([]);
   readonly isLoading = signal<boolean>(false);
-  readonly loadError = signal<Error | null>(null);
-  readonly loadedWorkspaceId = signal<string | null>(null);
+  readonly loadError = workspaceValue<Error | null>(this.workspaceService, null);
+  readonly loadedWorkspaceId = workspaceValue<string | null>(this.workspaceService, null);
   private loadRequestId = 0;
   private detailLoadRequestId = 0;
 
@@ -108,10 +109,11 @@ export class InventoryService {
     // fehl. Danach ersatzlos entfernen.
     try {
       effect(() => {
+        readContext(this.workspaceService);
         const ws = this.workspaceService.currentWorkspace();
         this.resetItemDetail();
         if (ws) {
-          this.loadInventory(ws.id);
+          untracked(() => void this.loadInventory(ws.id));
         } else {
           this.loadRequestId += 1;
           this.isLoading.set(false);
@@ -125,12 +127,20 @@ export class InventoryService {
     }
   }
 
-  async loadInventory(workspaceId: string, retainExisting = false): Promise<void> {
-    // Ein verspäteter Mutations-Refresh für Workspace A darf den bereits
-    // geladenen Bestand des inzwischen aktiven Workspace B nicht einmal kurz
-    // leeren. Die nachgelagerten Request-IDs schützen Antworten; diese Prüfung
-    // schützt zusätzlich schon den Start eines veralteten Requests.
-    if (this.workspaceService.currentWorkspace()?.id !== workspaceId) return;
+  private pendingList?: PendingRead<void>;
+
+  loadInventory(workspaceId: string, afterMutation = false): Promise<void> {
+    const context = readContext(this.workspaceService);
+    if (this.workspaceService.currentWorkspace()?.id !== workspaceId) return Promise.resolve();
+    this.pendingList ??= new PendingRead<void>();
+    if (afterMutation) this.pendingList.invalidate();
+    return this.pendingList.run(context, () => this.fetchInventory(workspaceId, context));
+  }
+
+  private async fetchInventory(
+    workspaceId: string,
+    context: ReturnType<typeof readContext>,
+  ): Promise<void> {
     const requestId = ++this.loadRequestId;
     if (!isWorkspaceShopActive(this.workspaceService.currentWorkspace())) {
       this.items.set([]);
@@ -141,7 +151,7 @@ export class InventoryService {
     }
     this.isLoading.set(true);
     this.loadError.set(null);
-    if (!retainExisting || this.loadedWorkspaceId() !== workspaceId) {
+    if (this.loadedWorkspaceId() !== workspaceId) {
       this.loadedWorkspaceId.set(null);
       this.items.set([]);
     }
@@ -159,7 +169,11 @@ export class InventoryService {
         .eq('workspace_id', workspaceId)
         .order('created_at', { ascending: false });
 
-      if (!this.isCurrentLoad(requestId, workspaceId)) return;
+      if (
+        context !== readContext(this.workspaceService) ||
+        !this.isCurrentLoad(requestId, workspaceId)
+      )
+        return;
 
       if (error) {
         this.loadError.set(this.syncStatus.melde('Laden des Inventars', error));
@@ -169,7 +183,11 @@ export class InventoryService {
           .select('inventory_item_id, workspace_id, sale_state, active_sale_count, active_sale_id')
           .eq('workspace_id', workspaceId);
 
-        if (!this.isCurrentLoad(requestId, workspaceId)) return;
+        if (
+          context !== readContext(this.workspaceService) ||
+          !this.isCurrentLoad(requestId, workspaceId)
+        )
+          return;
 
         if (saleStateError) {
           this.loadError.set(
@@ -189,7 +207,11 @@ export class InventoryService {
         this.loadedWorkspaceId.set(workspaceId);
       }
     } catch (err: unknown) {
-      if (!this.isCurrentLoad(requestId, workspaceId)) return;
+      if (
+        context !== readContext(this.workspaceService) ||
+        !this.isCurrentLoad(requestId, workspaceId)
+      )
+        return;
       this.loadError.set(this.syncStatus.melde('Laden des Inventars', err));
     } finally {
       if (requestId === this.loadRequestId) this.isLoading.set(false);

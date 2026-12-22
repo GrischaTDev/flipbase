@@ -1,6 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { MarketplaceSignedUrlCacheService } from './marketplace-signed-url-cache.service';
+import { VintedWorkspaceCacheService } from './vinted-workspace-cache.service';
+import { MarketplaceApiError } from './marketplace-api.service';
 import {
   EMPTY_VINTED_MEDIA_USAGE,
   VINTED_MEDIA_LIBRARY_LIMIT_BYTES,
@@ -178,19 +180,36 @@ function isQuotaError(error: { code?: string; message?: string } | null | undefi
 export class VintedMediaLibraryService {
   private readonly client = inject(SupabaseService).client;
   private readonly signedUrlCache = inject(MarketplaceSignedUrlCacheService);
-  private stagedAssets: readonly VintedMediaAsset[] = [];
+  private readonly workspaceCache = inject(VintedWorkspaceCacheService);
 
   stageForNewListing(assets: readonly VintedMediaAsset[]): void {
-    this.stagedAssets = assets;
+    this.workspaceCache.stagedMedia = assets;
   }
 
   consumeStagedForNewListing(): readonly VintedMediaAsset[] {
-    const assets = this.stagedAssets;
-    this.stagedAssets = [];
+    const assets = this.workspaceCache.stagedMedia;
+    this.workspaceCache.stagedMedia = [];
     return assets;
   }
 
-  async load(workspaceId: string): Promise<VintedMediaLibrarySnapshot> {
+  load(workspaceId: string): Promise<VintedMediaLibrarySnapshot> {
+    return this.workspaceCache.readOnce(['media', workspaceId], () =>
+      this.loadMetadata(workspaceId),
+    );
+  }
+
+  cachedItems(items: readonly VintedMediaAsset[]): readonly VintedMediaAsset[] {
+    return items.map((item) => ({
+      ...item,
+      previewUrl: this.signedUrlCache.cachedUrl(BUCKET, item.storagePath) ?? '',
+    }));
+  }
+
+  previewUrls(paths: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    return this.signedUrlCache.signPaths(BUCKET, paths, { ignoreErrors: true });
+  }
+
+  private async loadMetadata(workspaceId: string): Promise<VintedMediaLibrarySnapshot> {
     const [rowsResult, foldersResult, usageResult] = await Promise.all([
       this.client
         .from('vinted_media_library')
@@ -208,13 +227,25 @@ export class VintedMediaLibraryService {
       this.client.rpc('vinted_media_library_usage', { p_workspace_id: workspaceId }),
     ]);
 
+    if (
+      [rowsResult.error, foldersResult.error, usageResult.error].some(
+        (error) => error?.code === '42501' || error?.code === 'PGRST301',
+      )
+    )
+      throw new MarketplaceApiError('forbidden');
     if (rowsResult.error || foldersResult.error) {
       throw new Error('Die Vinted-Mediathek konnte nicht geladen werden.');
     }
 
     const rows = rowsResult.data ?? [];
-    const paths = rows.map((row) => row.storage_path);
-    const signedUrls = await this.signedUrlCache.signPaths(BUCKET, paths, { ignoreErrors: true });
+    if (
+      rows.some(
+        (row) =>
+          row.workspace_id !== workspaceId || !row.storage_path.startsWith(workspaceId + '/'),
+      ) ||
+      foldersResult.data?.some((row) => row.workspace_id !== workspaceId)
+    )
+      throw new Error('Die Bilder konnten nicht zugeordnet werden.');
 
     const folders: VintedMediaFolder[] = (foldersResult.data ?? []).map(mapFolderRow);
 
@@ -230,7 +261,7 @@ export class VintedMediaLibraryService {
       width: row.width,
       height: row.height,
       createdAt: row.created_at,
-      previewUrl: signedUrls.get(row.storage_path) ?? '',
+      previewUrl: this.signedUrlCache.cachedUrl(BUCKET, row.storage_path) ?? '',
     }));
 
     const usage = usageResult.error

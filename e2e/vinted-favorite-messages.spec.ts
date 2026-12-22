@@ -7,6 +7,8 @@ test('Kleiderschrank zeigt den Artikelrabatt mit Preisvorschau nur bei aktiven F
   page,
 }) => {
   const itemId = '91842';
+  let releaseSettings!: () => void;
+  const settingsReady = new Promise<void>((resolve) => (releaseSettings = resolve));
   let enabled = true;
   let discountPercent: number | null = null;
   await mockMarketplace(page, true, false, false, false, [], {
@@ -33,7 +35,8 @@ test('Kleiderschrank zeigt den Artikelrabatt mit Preisvorschau nur bei aktiven F
       json: { items, total: items.length, nextCursor: null, filterCounts: {} },
     });
   });
-  await page.route('**/rest/v1/rpc/marketplace_read_vinted_automation', (route) => {
+  await page.route('**/rest/v1/rpc/marketplace_read_vinted_automation', async (route) => {
+    await settingsReady;
     expect(route.request().postDataJSON()).toEqual({
       p_workspace_id: workspaceId,
       p_automation: 'favorite_messages',
@@ -72,6 +75,16 @@ test('Kleiderschrank zeigt den Artikelrabatt mit Preisvorschau nur bei aktiven F
   });
 
   await page.goto('/marketplaces/vinted/listings');
+  const remove = page.getByRole('button', { name: /Testartikel löschen/ }).first();
+  await expect(remove).toBeVisible();
+  const before = await remove.boundingBox();
+  const discount = page.getByRole('button', { name: /Rabatt anpassen für/ }).first();
+  await expect(discount).toHaveCount(0);
+  releaseSettings();
+  await expect(discount).toBeEnabled();
+  const after = await remove.boundingBox();
+  expect(Math.abs(after!.x - before!.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(after!.y - before!.y)).toBeLessThanOrEqual(1);
   const accountView = page.getByRole('combobox', { name: 'Vinted-Konto auswählen' });
   for (const accountName of ['Testkonto A', 'Testkonto B']) {
     await accountView.click();

@@ -122,7 +122,7 @@
   }
 </div>
 @if (accountList.error(); as error) {
-  <app-notice-banner announcement="alert" class="mb-4">
+  <app-notice-banner announcement="alert" class="fixed z-50 inset-x-4 bottom-20 mx-auto max-w-md">
     {{ error }}
     <app-button (clicked)="accountList.refresh()">Erneut versuchen</app-button>
   </app-notice-banner>
@@ -384,8 +384,10 @@
         >Preis ändern</app-button
       >
     }
-    @if (favoriteDiscountActionVisible(entry)) {
+    @if (favoriteDiscountSlot(entry)) {
       <app-button
+        [class.invisible]="!favoriteDiscountActionVisible(entry)"
+        [disabled]="!discountConfirmed() || !favoriteDiscountActionVisible(entry)"
         [variant]="sheet ? 'list-row' : 'table-action'"
         tone="neutral"
         [size]="sheet ? 'md' : 'slim'"

@@ -1,6 +1,7 @@
 import '@angular/compiler';
 import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
+import { PendingRead } from './pending-read';
 import { SalePlatformsService } from './sale-platforms.service';
 
 function fixture() {
@@ -12,6 +13,7 @@ function fixture() {
   const savedPlatforms = signal([{ value: 'old', label: 'Alter Stand' }]);
   Object.assign(service, {
     workspace: { currentWorkspace },
+    pending: new PendingRead<void>(),
     supabase: {
       client: {
         from: () => ({ select: () => ({ eq: () => ({ maybeSingle: read }) }) }),

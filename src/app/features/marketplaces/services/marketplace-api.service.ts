@@ -1,4 +1,5 @@
 import { VintedListingOriginalPhotoService } from './vinted-listing-original-photo.service';
+import { VintedWorkspaceCacheService } from './vinted-workspace-cache.service';
 import type {
   MarketplaceListingQuery,
   MarketplaceOverviewPage,
@@ -90,6 +91,7 @@ function confirmWrite(result: RpcResult): void {
 /** Kontodaten und private Aktualisierungsmeldungen mit serverseitig geprüftem Zugriff. */
 @Injectable({ providedIn: 'root' })
 export class MarketplaceApiService {
+  private readonly workspaceCache = inject(VintedWorkspaceCacheService);
   private readonly originals = inject(VintedListingOriginalPhotoService);
   private readonly client = inject(SupabaseService).client;
 
@@ -194,10 +196,12 @@ export class MarketplaceApiService {
     );
   }
 
-  async canManage(workspaceId: string): Promise<boolean> {
-    return (
-      dataOf(await this.client.rpc('marketplace_can_manage', { p_workspace_id: workspaceId })) ===
-      true
+  canManage(workspaceId: string): Promise<boolean> {
+    return this.workspaceCache.readOnce(
+      ['canManage', workspaceId],
+      async () =>
+        dataOf(await this.client.rpc('marketplace_can_manage', { p_workspace_id: workspaceId })) ===
+        true,
     );
   }
   async readCloudAccountCapacity(workspaceId: string): Promise<{ used: number; free: number }> {
@@ -218,12 +222,14 @@ export class MarketplaceApiService {
     return { used: data.used_slots, free: data.free_slots };
   }
 
-  async listConnections(workspaceId: string): Promise<MarketplaceConnectionList> {
-    return parseMarketplaceConnections(
-      dataOf(
-        await this.client.rpc('marketplace_list_connections', { p_workspace_id: workspaceId }),
+  listConnections(workspaceId: string): Promise<MarketplaceConnectionList> {
+    return this.workspaceCache.readOnce(['connections', workspaceId], async () =>
+      parseMarketplaceConnections(
+        dataOf(
+          await this.client.rpc('marketplace_list_connections', { p_workspace_id: workspaceId }),
+        ),
+        workspaceId,
       ),
-      workspaceId,
     );
   }
   async createConnection(workspaceId: string, displayName: string): Promise<MarketplaceConnection> {
@@ -526,7 +532,24 @@ export class MarketplaceApiService {
   }
 
   /** Kontenübergreifende Vinted-Lesekopie mit einem gemeinsamen Seitencursor. */
-  async readVintedList(request: VintedAccountListRequest): Promise<VintedAccountListPage> {
+  readVintedList(request: VintedAccountListRequest): Promise<VintedAccountListPage> {
+    return this.workspaceCache.readOnce(
+      [
+        'list',
+        request.workspaceId,
+        request.kind,
+        request.cursor,
+        request.query,
+        request.filter,
+        request.oldestFirst,
+        request.connectionId,
+        request.entryId,
+        request.includeBanned,
+      ],
+      () => this.fetchVintedList(request),
+    );
+  }
+  private async fetchVintedList(request: VintedAccountListRequest): Promise<VintedAccountListPage> {
     const page = parseVintedAccountListPage(
       dataOf(
         await this.client.rpc('marketplace_read_vinted_list', {
@@ -568,7 +591,24 @@ export class MarketplaceApiService {
   }
 
   /** Eigene Inserate mit vollständiger Kennung und Filtern über die ganze Lesekopie. */
-  async readOverviewPublications(
+  readOverviewPublications(
+    scope: AccountScope,
+    query: MarketplaceListingQuery,
+  ): Promise<MarketplaceOverviewPage> {
+    return this.workspaceCache.readOnce(
+      [
+        'overview',
+        scope.workspaceId,
+        scope.connectionId,
+        query.state,
+        query.search,
+        query.limit,
+        query.cursor,
+      ],
+      () => this.fetchOverviewPublications(scope, query),
+    );
+  }
+  private async fetchOverviewPublications(
     scope: AccountScope,
     query: MarketplaceListingQuery,
   ): Promise<MarketplaceOverviewPage> {
@@ -615,6 +655,12 @@ export class MarketplaceApiService {
         'sort_at.lt.' + at + ',and(sort_at.eq.' + at + ',id.lt.' + id + ')',
       );
     const [page, count] = await Promise.all([pageRequest, filtered(true)]);
+    if (
+      [page.error, count.error].some(
+        (error) => error?.code === '42501' || error?.code === 'PGRST301',
+      )
+    )
+      throw new MarketplaceApiError('forbidden');
     if (page.error || count.error || count.count === null || !Array.isArray(page.data))
       throw new MarketplaceApiError('request_failed');
     const rows = page.data.slice(0, query.limit).map((row) => {

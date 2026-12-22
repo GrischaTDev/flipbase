@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { WorkspaceService } from '../../../core/services/workspace.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { ToastService } from '../../../shared/components/toast/toast.service';
@@ -34,6 +35,7 @@ const sale = {
 } as MarketplaceEntry;
 
 describe('Vinted-Versandscheine', () => {
+  const access = signal({});
   let rows: unknown[];
   let labelQuery: {
     eq: ReturnType<typeof vi.fn>;
@@ -76,6 +78,10 @@ describe('Vinted-Versandscheine', () => {
             },
           },
         },
+        {
+          provide: WorkspaceService,
+          useValue: { currentWorkspace: signal({ id: scope.workspaceId }), readContext: access },
+        },
         { provide: AuthService, useValue: { session: signal({ access_token: 'token' }) } },
         { provide: MarketplaceBrowserTestApiService, useValue: { requestShippingLabel } },
       ],
@@ -86,6 +92,27 @@ describe('Vinted-Versandscheine', () => {
   afterEach(() => {
     toast.toasts().forEach(({ id }) => toast.dismiss(id));
     vi.useRealTimers();
+  });
+
+  it('teilt parallele Abrufe, behält bestätigte Scheine und verwirft verspätete Daten nach Rechtewechsel', async () => {
+    await Promise.all([store.load(scope), store.load({ ...scope })]);
+    expect(labelQuery.limit).toHaveBeenCalledTimes(1);
+    labelQuery.limit.mockRejectedValueOnce(new Error('offline'));
+    await store.load(scope);
+    expect(store.loadError()).toBeTruthy();
+    expect(store.labels()).toHaveLength(1);
+    const pending = store.load(scope);
+    access.set({});
+    expect(store.labels()).toEqual([]);
+    await pending;
+    expect(store.confirmed()).toBe(false);
+    expect(store.labels()).toEqual([]);
+    rows = [];
+    await store.load(scope);
+    expect(store.confirmed()).toBe(true);
+    labelQuery.limit.mockResolvedValueOnce({ data: null, error: { code: '42501' } });
+    await store.load(scope);
+    expect(store.confirmed()).toBe(false);
   });
 
   it('lädt die Versandscheine des Kontos und ordnet sie dem Verkauf zu', async () => {

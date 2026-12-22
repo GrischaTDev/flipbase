@@ -45,7 +45,7 @@
       @if (newDesign()) {
         <app-merchandise-summary
           [metrics]="metrics()"
-          [pending]="isInitializing() || expenseService.isLoading() || !!expenseService.loadError()"
+          [pending]="expenseService.loadedWorkspaceId() !== workspaceId()"
         />
       } @else {
         <app-card variant="section" padding="none"
@@ -89,6 +89,7 @@
       [viewModified]="viewModified()"
       [loading]="isInitializing() || expenseService.isLoading()"
       [errorMessage]="dataLoadError()"
+      [confirmed]="expenseService.loadedWorkspaceId() === workspaceId()"
       [hasRows]="visibleExpenses().length > 0"
       loadingText="Ausgaben werden geladen …"
       emptyTitle="Keine Ausgaben gefunden"

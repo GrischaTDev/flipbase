@@ -230,6 +230,17 @@ describe('WorkspaceAccessService', () => {
     expect(navigate).toHaveBeenCalledExactlyOnceWith(['/dashboard']);
   });
 
+  it('teilt die laufende Zugangsprüfung beim Seitenwechsel', async () => {
+    const { service, rpc } = setupService();
+    await service.refresh();
+    rpc.mockClear();
+    const results = await Promise.all([service.refresh(), service.refresh('navigation')]);
+    expect(results[0]).toEqual(results[1]);
+    expect(rpc).toHaveBeenCalledOnce();
+    await service.refresh('navigation');
+    expect(rpc).toHaveBeenCalledTimes(2);
+  });
+
   it('verwirft einen verspäteten Prüfungsfehler nach dem Abmelden', async () => {
     const { service, rpc, navigate, currentUser } = setupService();
     await service.refresh();

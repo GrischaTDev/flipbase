@@ -55,6 +55,11 @@ export function plannedListingEntry(
         ? null
         : content.priceCents / 100,
     imageUrl: imported?.imageUrl ?? plan.imageUrl ?? previous?.imageUrl ?? null,
+    originalCoverPath: imported?.imageUrl
+      ? imported.originalCoverPath
+      : plan.imageUrl
+        ? undefined
+        : previous?.originalCoverPath,
     metrics: !plan.job.relistExternalId
       ? { views: 0, favorites: 0, observedAt: null }
       : confirmed

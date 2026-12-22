@@ -1,5 +1,6 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { AuthService } from '../../../core/services/auth.service';
+import { PendingRead, readContext } from '../../../core/services/pending-read';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import type { MarketplaceId } from '../../../core/services/marketplace-settings.service';
 import {
@@ -18,6 +19,22 @@ import {
   toggleListingSelection,
 } from '../models/marketplace-listing-selection';
 import { MarketplaceOverviewService } from './marketplace-overview.service';
+
+function accessDenied(error: unknown): boolean {
+  return (
+    !!error &&
+    typeof error === 'object' &&
+    'code' in error &&
+    [
+      'forbidden',
+      'unauthorized',
+      'needs_login',
+      'connection_changed',
+      '42501',
+      'PGRST301',
+    ].includes(String(error.code))
+  );
+}
 
 export interface MarketplaceOverviewPlatformState {
   readonly platform: MarketplaceId;
@@ -44,7 +61,13 @@ export class MarketplaceOverviewStore {
   private readonly workspace = inject(WorkspaceService);
   private generation = 0;
   private readonly openedPlatforms = new Set<MarketplaceId>();
-  private readonly owner = signal<{ userId: string; workspaceId: string } | null>(null);
+  private readonly owner = signal<{
+    userId: string;
+    workspaceId: string;
+    access: ReturnType<typeof readContext>;
+    enabled: string;
+  } | null>(null);
+  private readonly pending = new PendingRead<void>();
   private readonly requests = new Map<string, number>();
   private readonly platformRequests = new Map<MarketplaceId, number>();
   private readonly platformState = signal<readonly MarketplaceOverviewPlatformState[]>([]);
@@ -54,6 +77,8 @@ export class MarketplaceOverviewStore {
     const owner = this.owner();
     return (
       !!owner &&
+      !!owner.access &&
+      owner.access === readContext(this.workspace) &&
       this.auth.currentUser()?.id === owner.userId &&
       workspace?.id === owner.workspaceId &&
       !workspace.archived_at
@@ -66,9 +91,19 @@ export class MarketplaceOverviewStore {
     workspaceId: string,
     enabled: readonly MarketplaceId[] = ['vinted', 'ebay', 'kleinanzeigen'],
   ): Promise<void> {
-    const generation = ++this.generation;
     const userId = this.auth.currentUser()?.id;
-    this.owner.set(userId ? { userId, workspaceId } : null);
+    const owner = this.owner();
+    if (owner?.workspaceId === workspaceId && this.current() && owner.enabled === enabled.join()) {
+      return this.pending.run(owner, async () => {
+        await Promise.all(enabled.map((platform) => this.refreshPlatform(platform)));
+      });
+    }
+    const generation = ++this.generation;
+    this.owner.set(
+      userId
+        ? { userId, workspaceId, access: readContext(this.workspace), enabled: enabled.join() }
+        : null,
+    );
     this.sectionState.set({});
     this.requests.clear();
     this.openedPlatforms.clear();
@@ -76,9 +111,11 @@ export class MarketplaceOverviewStore {
       enabled.map((platform) => ({ platform, accounts: [], loading: true, error: null })),
     );
     if (!userId || !this.current()) return;
-    await Promise.all(
-      enabled.map((platform) => this.fetchPlatform(workspaceId, platform, generation)),
-    );
+    return this.pending.run(this.owner(), async () => {
+      await Promise.all(
+        enabled.map((platform) => this.fetchPlatform(workspaceId, platform, generation)),
+      );
+    });
   }
 
   async retryPlatform(platform: MarketplaceId): Promise<void> {
@@ -127,7 +164,17 @@ export class MarketplaceOverviewStore {
         }
         for (const account of accounts) {
           const key = overviewAccountKey(account);
-          const previous = preserveSections ? sections[key] : undefined;
+          let previous = preserveSections ? sections[key] : undefined;
+          if (
+            previous &&
+            (previous.account.externalAccountId !== account.externalAccountId ||
+              previous.account.authorizationVersion !== account.authorizationVersion ||
+              previous.account.status !== account.status ||
+              !!previous.account.accountBanned !== !!account.accountBanned)
+          ) {
+            this.requests.set(key, (this.requests.get(key) ?? 0) + 1);
+            previous = undefined;
+          }
           next[key] = previous
             ? {
                 ...previous,
@@ -155,19 +202,33 @@ export class MarketplaceOverviewStore {
               await this.fetch(overviewAccountKey(account), section.query, section.history, true);
           }),
         );
-    } catch {
-      if (this.isCurrent(generation) && this.platformRequests.get(platform) === version)
-        this.platformState.update((items) =>
-          items.map((item) =>
-            item.platform === platform
-              ? {
-                  ...item,
-                  loading: false,
-                  error: 'Die Konten konnten nicht geladen werden. Versuche es erneut.',
-                }
-              : item,
-          ),
-        );
+    } catch (error) {
+      if (!this.isCurrent(generation) || this.platformRequests.get(platform) !== version) return;
+      const denied = accessDenied(error);
+      if (denied) {
+        this.sectionState.update((sections) => {
+          const next = { ...sections };
+          for (const [key, section] of Object.entries(sections)) {
+            if (section.account.platform !== platform) continue;
+            this.requests.set(key, (this.requests.get(key) ?? 0) + 1);
+            delete next[key];
+          }
+          return next;
+        });
+        this.openedPlatforms.delete(platform);
+      }
+      this.platformState.update((items) =>
+        items.map((item) =>
+          item.platform === platform
+            ? {
+                ...item,
+                accounts: denied ? [] : item.accounts,
+                loading: false,
+                error: 'Die Konten konnten nicht geladen werden. Versuche es erneut.',
+              }
+            : item,
+        ),
+      );
     }
   }
 
@@ -260,7 +321,14 @@ export class MarketplaceOverviewStore {
       version = (this.requests.get(key) ?? 0) + 1;
     this.requests.set(key, version);
     const selection = preserveSelection ? section.selection : [];
-    this.update(key, { query, history, loading: true, error: null, selection });
+    this.update(key, {
+      query,
+      history,
+      loading: true,
+      error: null,
+      selection,
+      page: section.query === query ? section.page : null,
+    });
     try {
       let page = await this.api.loadListings(section.account, query);
       if (section.allPages && page.nextCursor) {
@@ -307,9 +375,10 @@ export class MarketplaceOverviewStore {
             })),
           );
       }
-    } catch {
+    } catch (error) {
       if (this.isCurrent(generation) && this.requests.get(key) === version)
         this.update(key, {
+          ...(accessDenied(error) ? { page: null } : {}),
           loading: false,
           error: 'Die Inserate konnten nicht geladen werden. Versuche es erneut.',
           selection: [],

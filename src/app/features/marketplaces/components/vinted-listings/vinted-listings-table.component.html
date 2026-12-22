@@ -36,7 +36,7 @@
         </tr>
       </thead>
       <tbody class="bg-fb-surface">
-        @for (row of rows(); track entryKey(row.entry)) {
+        @for (row of rows(); track entryKey(row.entry); let index = $index) {
           @let entry = row.entry;
           <tr
             [attr.data-listing-row]="row.plan ? null : ''"
@@ -64,7 +64,13 @@
                 [attr.tabindex]="row.plan || row.running || row.accountBanned ? -1 : null"
                 class="flex min-w-0 items-center gap-3 rounded-md focus-visible:outline-2 focus-visible:outline-fb-primary"
                 [class.cursor-default]="row.accountBanned"
-                ><app-product-thumbnail [src]="entry.imageUrl" alt="" size="sm" fit="cover" />
+                ><app-product-thumbnail
+                  [src]="entry.imageUrl"
+                  [priority]="index < 12"
+                  alt=""
+                  size="sm"
+                  fit="cover"
+                />
                 <div class="min-w-0 flex-1">
                   <span class="sr-only">Inserat </span>
                   <h2

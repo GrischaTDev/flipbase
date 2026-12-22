@@ -149,11 +149,14 @@ export class BankReconciliationService {
     };
   });
 
+  private access?: ReturnType<WorkspaceService['readContext']>;
   private captureContext(): BankContext {
     const workspaceId = this.workspaceService?.currentWorkspace()?.id ?? null;
     const userId = this.auth?.currentUser()?.id ?? null;
     const key = JSON.stringify([workspaceId, userId]);
-    if (this.supabase && key !== this.contextKey) {
+    const access = this.workspaceService?.readContext?.();
+    if (this.supabase && (key !== this.contextKey || this.access !== access)) {
+      this.access = access;
       this.contextKey = key;
       this.contextRevision++;
       this.loadRequestId++;
@@ -165,6 +168,7 @@ export class BankReconciliationService {
 
   private isCurrentContext(context: BankContext): boolean {
     return (
+      this.access === this.workspaceService?.readContext?.() &&
       context.revision === this.contextRevision &&
       context.workspaceId === (this.workspaceService?.currentWorkspace()?.id ?? null) &&
       context.userId === (this.auth?.currentUser()?.id ?? null)

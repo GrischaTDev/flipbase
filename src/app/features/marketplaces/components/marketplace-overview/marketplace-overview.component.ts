@@ -16,6 +16,7 @@ import { LucidePlus, LucideRefreshCw, LucideSettings, LucideStore } from '@lucid
 import { AuthService } from '../../../../core/services/auth.service';
 import { SegmentedTabsComponent } from '../../../../shared/components/segmented-tabs/segmented-tabs.component';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
+import { readContext } from '../../../../core/services/pending-read';
 import {
   MarketplaceSettingsService,
   type MarketplaceId,
@@ -178,7 +179,7 @@ export class MarketplaceOverviewComponent {
       const workspace = this.workspace.currentWorkspace();
       const context =
         userId && workspace && !workspace.archived_at
-          ? JSON.stringify([userId, workspace.id])
+          ? JSON.stringify([userId, workspace.id, readContext(this.workspace)])
           : null;
       if (context !== this.dialogContext) {
         this.dialogContext = context;
@@ -215,6 +216,7 @@ export class MarketplaceOverviewComponent {
       const userId = this.auth.currentUser()?.id,
         workspace = this.workspace.currentWorkspace();
       this.unified();
+      readContext(this.workspace);
       const ready = this.settings.ready(),
         enabled = this.enabledPlatforms();
       if (userId && workspace && !workspace.archived_at && ready)

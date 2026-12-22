@@ -30,6 +30,7 @@ export function readDraggedMediaAssetIds(dataTransfer: DataTransfer | null): rea
 export class VintedMediaFolderCardComponent {
   readonly folder = input.required<VintedMediaFolder>();
   readonly items = input.required<readonly VintedMediaAsset[]>();
+  readonly priority = input(false);
   readonly canManage = input(false);
   readonly droppable = input(false);
   readonly showSelectAction = input(true);

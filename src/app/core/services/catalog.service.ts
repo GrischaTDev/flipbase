@@ -1,3 +1,4 @@
+import { PendingRead, readContext, workspaceValue } from './pending-read';
 import { isWorkspaceShopActive } from '../models/workspace-shop.models';
 import { Injectable, inject, signal } from '@angular/core';
 import {
@@ -109,14 +110,27 @@ export class CatalogService {
     if (path) this.media.reportProductThumbnailFailure(path);
   }
 
-  readonly products = signal<CatalogProduct[]>([]);
+  readonly products = workspaceValue<CatalogProduct[]>(this.workspace, []);
   readonly isLoading = signal(false);
-  readonly loadError = signal<Error | null>(null);
-  readonly loadedWorkspaceId = signal<string | null>(null);
+  readonly loadError = workspaceValue<Error | null>(this.workspace, null);
+  readonly loadedWorkspaceId = workspaceValue<string | null>(this.workspace, null);
   private loadRequestId = 0;
   private requestedWorkspaceId: string | null = null;
 
-  async loadProducts(workspaceId: string): Promise<void> {
+  private pendingList?: PendingRead<void>;
+
+  loadProducts(workspaceId: string, afterMutation = false): Promise<void> {
+    const context = readContext(this.workspace);
+    if (this.workspace.currentWorkspace()?.id !== workspaceId) return Promise.resolve();
+    this.pendingList ??= new PendingRead<void>();
+    if (afterMutation) this.pendingList.invalidate();
+    return this.pendingList.run(context, () => this.fetchProducts(workspaceId, context));
+  }
+
+  private async fetchProducts(
+    workspaceId: string,
+    context: ReturnType<typeof readContext>,
+  ): Promise<void> {
     const requestId = ++this.loadRequestId;
     this.requestedWorkspaceId = workspaceId;
     if (!isWorkspaceShopActive(this.workspace.currentWorkspace())) {
@@ -139,6 +153,7 @@ export class CatalogService {
         .eq('workspace_id', workspaceId)
         .order('title', { ascending: true });
       if (
+        context !== readContext(this.workspace) ||
         requestId !== this.loadRequestId ||
         !isWorkspaceShopActive(this.workspace.currentWorkspace())
       )
@@ -174,7 +189,7 @@ export class CatalogService {
       );
       this.loadedWorkspaceId.set(workspaceId);
     } catch (error: unknown) {
-      if (requestId !== this.loadRequestId) return;
+      if (context !== readContext(this.workspace) || requestId !== this.loadRequestId) return;
       this.loadError.set(this.syncStatus.melde('Laden der Artikelstammdaten', error));
     } finally {
       if (requestId === this.loadRequestId) this.isLoading.set(false);

@@ -74,12 +74,16 @@ import { VintedListingPriceDialogComponent } from '../vinted-listing-price-dialo
 import { VintedListingOperationStore } from '../../services/vinted-listing-operation.store';
 import { VintedPhotoStatusComponent } from '../vinted-photo-status/vinted-photo-status.component';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
-import type { FavoriteMessageSettings } from '../../models/vinted-favorite-messages';
+import {
+  VintedWorkspaceCacheService,
+  type CachedDiscountSettings,
+} from '../../services/vinted-workspace-cache.service';
 import { VintedFavoriteMessageApiService } from '../../services/vinted-favorite-message-api.service';
 import { VintedAccountViewService } from '../../services/vinted-account-view.service';
 import { VintedListingFavoriteDiscountDialogComponent } from './vinted-listing-favorite-discount-dialog.component';
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
 import { VintedListingClockService } from '../../services/vinted-listing-clock.service';
+import { withVintedCoverUrls } from '../../services/vinted-listing-original-photo.service';
 import {
   formatVintedSyncAge,
   readVintedWardrobeHeaderData,
@@ -233,25 +237,30 @@ export class VintedListingsComponent {
       entry.publicationState !== 'processing'
     );
   }
-  favoriteDiscountActionVisible(entry: MarketplaceEntry): boolean {
-    const settings = this.favoriteDiscountSettings();
+  favoriteDiscountSlot(entry: MarketplaceEntry): boolean {
     const account = this.accountList.showAllAccounts()
       ? this.store.connections().find((candidate) => candidate.connectionId === entry.connectionId)
       : this.store.selectedConnection();
     return (
-      !!settings &&
-      settings.workspaceId === this.favoriteDiscountWorkspace() &&
-      entry.workspaceId === settings.workspaceId &&
+      entry.workspaceId === this.favoriteDiscountWorkspace() &&
       entry.connectionId === account?.connectionId &&
       entry.workspaceId === account.workspaceId &&
       !account.accountBanned &&
       !!account.externalAccountId &&
-      (settings.legacy
-        ? settings.legacyEnabledConnectionIds.includes(entry.connectionId)
-        : settings.enabled) &&
       !!entry.externalId &&
       entry.publicationState !== 'draft' &&
       entry.publicationState !== 'processing'
+    );
+  }
+  favoriteDiscountActionVisible(entry: MarketplaceEntry): boolean {
+    const settings = this.favoriteDiscountSettings();
+    return (
+      !!settings &&
+      this.favoriteDiscountSlot(entry) &&
+      settings.workspaceId === entry.workspaceId &&
+      (settings.legacy
+        ? settings.legacyEnabledConnectionIds.includes(entry.connectionId)
+        : settings.enabled)
     );
   }
   actionsBlocked(entry: MarketplaceEntry): boolean {
@@ -326,6 +335,7 @@ export class VintedListingsComponent {
       ? this.accountList.page()
       : (this.store.snapshot()?.publications ?? null),
   );
+  private readonly publications = withVintedCoverUrls(() => this.page()?.items ?? []);
   readonly loadMore = () =>
     this.accountList.showAllAccounts()
       ? this.accountList.loadMore()
@@ -431,14 +441,18 @@ export class VintedListingsComponent {
   readonly priceEntry = signal<MarketplaceEntry | null>(null);
   readonly savingPrice = signal(false);
   private readonly openedFavoriteDiscount = signal<MarketplaceEntry | null>(null);
-  private readonly favoriteDiscountSettings = signal<FavoriteMessageSettings | null>(null);
+  private readonly discountCache = inject(VintedWorkspaceCacheService).discountSettings;
+  private readonly favoriteDiscountSettings = signal<CachedDiscountSettings | null>(null);
+  readonly discountConfirmed = signal(false);
   private readonly favoriteDiscountWorkspace = computed(() => {
     const workspace = this.workspace.currentWorkspace();
     return this.store.canManage() && workspace && !workspace.archived_at ? workspace.id : null;
   });
   readonly favoriteDiscountEntry = computed(() => {
     const entry = this.openedFavoriteDiscount();
-    return entry && this.favoriteDiscountActionVisible(entry) ? entry : null;
+    return entry && this.discountConfirmed() && this.favoriteDiscountActionVisible(entry)
+      ? entry
+      : null;
   });
   private readonly injector = inject(Injector);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
@@ -534,19 +548,40 @@ export class VintedListingsComponent {
     });
     effect((onCleanup) => {
       const workspaceId = this.favoriteDiscountWorkspace();
+      const userId = this.auth.currentUser()?.id;
       untracked(() => {
         this.closeFavoriteDiscount();
-        this.favoriteDiscountSettings.set(null);
-        if (!workspaceId) return;
+        this.discountConfirmed.set(false);
+        const key = JSON.stringify([userId, workspaceId]);
+        this.favoriteDiscountSettings.set(this.discountCache.get(key) ?? null);
+        if (!workspaceId || !userId) return;
         let current = true;
+        const active = () =>
+          current &&
+          this.favoriteDiscountWorkspace() === workspaceId &&
+          this.auth.currentUser()?.id === userId;
         onCleanup(() => (current = false));
         void this.favoriteMessages
           .read(workspaceId, false)
           .then((settings) => {
-            if (current && this.favoriteDiscountWorkspace() === workspaceId)
-              this.favoriteDiscountSettings.set(settings);
+            if (!active() || settings.workspaceId !== workspaceId) return;
+            const { enabled, legacy, legacyEnabledConnectionIds } = settings;
+            const visibility = { workspaceId, enabled, legacy, legacyEnabledConnectionIds };
+            this.discountCache.set(key, visibility);
+            this.favoriteDiscountSettings.set(visibility);
+            this.discountConfirmed.set(true);
           })
-          .catch(() => undefined);
+          .catch((error: unknown) => {
+            if (
+              active() &&
+              error instanceof Error &&
+              'code' in error &&
+              error.code === 'forbidden'
+            ) {
+              this.discountCache.delete(key);
+              this.favoriteDiscountSettings.set(null);
+            }
+          });
       });
     });
     effect(() => {
@@ -561,7 +596,7 @@ export class VintedListingsComponent {
         : account
           ? JSON.stringify([account.workspaceId, account.connectionId, account.externalAccountId])
           : null;
-      const entries = (this.page()?.items ?? []).filter(
+      const entries = this.publications().filter(
         (entry) =>
           allAccounts ||
           (entry.workspaceId === account?.workspaceId &&
@@ -765,7 +800,8 @@ export class VintedListingsComponent {
   }
 
   openFavoriteDiscount(entry: MarketplaceEntry): void {
-    if (this.favoriteDiscountActionVisible(entry)) this.openedFavoriteDiscount.set(entry);
+    if (this.discountConfirmed() && this.favoriteDiscountActionVisible(entry))
+      this.openedFavoriteDiscount.set(entry);
   }
 
   closeFavoriteDiscount(): void {

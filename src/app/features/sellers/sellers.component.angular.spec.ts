@@ -173,6 +173,8 @@ function render(initialSellers: Supplier[] = sellers) {
   const suppliersService = {
     suppliers: signal(initialSellers),
     isLoading: signal(false),
+    loadError: signal(null),
+    confirmed: signal(true),
     zeigeArchivierte: signal(false),
     neuLaden: vi.fn().mockResolvedValue(undefined),
     setSupplierArchiviert: vi.fn().mockResolvedValue({ error: null }),

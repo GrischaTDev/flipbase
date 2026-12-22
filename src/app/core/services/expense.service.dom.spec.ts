@@ -161,6 +161,29 @@ describe('ExpenseService', () => {
     }
   });
 
+  it('bündelt gleichzeitige Abrufe und behält die bestätigte Liste beim Lesefehler', async () => {
+    const next = deferred<QueryResult>();
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce({ data: [workspaceExpense('workspace-a')], error: null })
+      .mockReturnValue(next.promise);
+    const delayed = createWorkspaceHarness(read);
+    try {
+      await delayed.service.load();
+      const first = delayed.service.load();
+      const second = delayed.service.load();
+      expect(delayed.service.expenses()).toHaveLength(1);
+      expect(read).toHaveBeenCalledTimes(2);
+      next.resolve({ data: null, error: new Error('offline') });
+      expect(await Promise.all([first, second])).toEqual([false, false]);
+      expect(delayed.service.loadError()).toBeTruthy();
+      expect(delayed.service.loadedWorkspaceId()).toBe('workspace-a');
+      expect(delayed.service.expenses()).toHaveLength(1);
+    } finally {
+      delayed.injector.destroy();
+    }
+  });
+
   it('ordnet Ausgabenseiten stabil nach Datum und ID', async () => {
     const harness = createWorkspaceHarness(async () => ({ data: [], error: null }));
 

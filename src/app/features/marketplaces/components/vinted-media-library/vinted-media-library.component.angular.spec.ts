@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { prepareMarketplaceRendering } from '../../../../../../e2e/support/marketplace-rendering';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
+import { AuthService } from '../../../../core/services/auth.service';
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import {
@@ -36,6 +37,10 @@ afterAll(() => restore?.());
 afterEach(() => TestBed.resetTestingModule());
 
 describe('VintedMediaLibraryComponent', () => {
+  const previewApi = {
+    previewUrls: async () => new Map(),
+    cachedItems: (items: readonly VintedMediaAsset[]) => items,
+  };
   const sampleFolders: readonly VintedMediaFolder[] = [
     {
       id: 'folder-ai-1',
@@ -86,6 +91,60 @@ describe('VintedMediaLibraryComponent', () => {
     },
   ];
 
+  it('zeigt die erste Reihe vor den übrigen Signaturen und verwirft verspätete Daten nach Rechteentzug', async () => {
+    const items = Array.from({ length: 50 }, (_, index) => ({
+      ...sampleItems[1],
+      id: String(index),
+      previewUrl: '',
+      storagePath: 'ws-1/' + index + '.webp',
+      folderId: null,
+    }));
+    const canManage = signal(true);
+    const load = vi.fn().mockResolvedValue({
+      folders: [],
+      items,
+      usage: { usedBytes: 1, limitBytes: 2, totalCount: 50, aiCount: 0, uploadCount: 50 },
+    });
+    let finish!: (urls: Map<string, string>) => void;
+    const previewUrls = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Map(
+          items.slice(0, 12).map((item) => [item.storagePath, 'https://cdn.test/' + item.id]),
+        ),
+      )
+      .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    TestBed.configureTestingModule({
+      imports: [VintedMediaLibraryComponent],
+      providers: [
+        { provide: AuthService, useValue: { currentUser: signal({ id: 'user-1' }) } },
+        { provide: WorkspaceService, useValue: { currentWorkspace: signal({ id: 'ws-1' }) } },
+        { provide: MarketplaceAccountStore, useValue: { canManage } },
+        { provide: VintedMediaLibraryService, useValue: { ...previewApi, load, previewUrls } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+      ],
+    });
+    const fixture = TestBed.createComponent(VintedMediaLibraryComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(previewUrls.mock.calls[0][0]).toHaveLength(12);
+    await previewUrls.mock.results[0].value;
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelectorAll('app-vinted-media-preview img')).toHaveLength(12);
+    expect(root.querySelector('app-vinted-media-preview img')?.getAttribute('fetchpriority')).toBe(
+      'high',
+    );
+    canManage.set(false);
+    fixture.detectChanges();
+    finish(new Map([[items[12].storagePath, 'https://cdn.test/late']]));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelectorAll('app-vinted-media-preview')).toHaveLength(0);
+  });
+
   it('filtert zwischen KI-Bildern und eigenen Uploads und startet ein neues Inserat mit der Auswahl', async () => {
     const load = vi.fn().mockResolvedValue({
       folders: [],
@@ -104,11 +163,12 @@ describe('VintedMediaLibraryComponent', () => {
     TestBed.configureTestingModule({
       imports: [VintedMediaLibraryComponent],
       providers: [
+        { provide: AuthService, useValue: { currentUser: signal({ id: 'user-1' }) } },
         { provide: WorkspaceService, useValue: { currentWorkspace: signal({ id: 'ws-1' }) } },
         { provide: MarketplaceAccountStore, useValue: { canManage: signal(true) } },
         {
           provide: VintedMediaLibraryService,
-          useValue: { load, stageForNewListing, save: vi.fn(), removeMany: vi.fn() },
+          useValue: { ...previewApi, load, stageForNewListing, save: vi.fn(), removeMany: vi.fn() },
         },
         { provide: ConfirmDialogService, useValue: { frage: vi.fn().mockResolvedValue(true) } },
         { provide: ToastService, useValue: { success: vi.fn(), info: vi.fn(), error: vi.fn() } },
@@ -184,11 +244,13 @@ describe('VintedMediaLibraryComponent', () => {
     TestBed.configureTestingModule({
       imports: [VintedMediaLibraryComponent],
       providers: [
+        { provide: AuthService, useValue: { currentUser: signal({ id: 'user-1' }) } },
         { provide: WorkspaceService, useValue: { currentWorkspace: signal({ id: 'ws-1' }) } },
         { provide: MarketplaceAccountStore, useValue: { canManage: signal(true) } },
         {
           provide: VintedMediaLibraryService,
           useValue: {
+            ...previewApi,
             load,
             stageForNewListing: vi.fn(),
             save: vi.fn(),
@@ -284,7 +346,7 @@ describe('VintedMediaLibraryComponent', () => {
     });
     TestBed.configureTestingModule({
       imports: [VintedMediaPickerModalComponent],
-      providers: [{ provide: VintedMediaLibraryService, useValue: { load } }],
+      providers: [{ provide: VintedMediaLibraryService, useValue: { ...previewApi, load } }],
     });
     const fixture = TestBed.createComponent(VintedMediaPickerModalComponent);
     fixture.componentRef.setInput('workspaceId', 'ws-1');
@@ -330,7 +392,7 @@ describe('VintedMediaLibraryComponent', () => {
     });
     TestBed.configureTestingModule({
       imports: [VintedMediaPickerModalComponent],
-      providers: [{ provide: VintedMediaLibraryService, useValue: { load } }],
+      providers: [{ provide: VintedMediaLibraryService, useValue: { ...previewApi, load } }],
     });
     const fixture = TestBed.createComponent(VintedMediaPickerModalComponent);
     fixture.componentRef.setInput('workspaceId', 'ws-1');
@@ -386,11 +448,13 @@ describe('VintedMediaLibraryComponent', () => {
     TestBed.configureTestingModule({
       imports: [VintedMediaLibraryComponent],
       providers: [
+        { provide: AuthService, useValue: { currentUser: signal({ id: 'user-1' }) } },
         { provide: WorkspaceService, useValue: { currentWorkspace: signal({ id: 'ws-1' }) } },
         { provide: MarketplaceAccountStore, useValue: { canManage: signal(true) } },
         {
           provide: VintedMediaLibraryService,
           useValue: {
+            ...previewApi,
             load,
             stageForNewListing: vi.fn(),
             save: vi.fn(),
@@ -427,10 +491,12 @@ describe('VintedMediaLibraryComponent', () => {
     expect(form).not.toBeNull();
     expect(nameInput).not.toBeNull();
     expect(submitBtn).not.toBeNull();
+    expect(submitBtn!.disabled).toBe(true);
 
     nameInput!.value = 'Flohmarkt Sonntag';
     nameInput!.dispatchEvent(new Event('input', { bubbles: true }));
     fixture.detectChanges();
+    expect(submitBtn!.disabled).toBe(false);
 
     const submitEvent = new Event('submit', { bubbles: true, cancelable: true });
     form!.dispatchEvent(submitEvent);

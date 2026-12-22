@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
+import { VintedWorkspaceCacheService } from './vinted-workspace-cache.service';
 import type { Json } from '../../../core/models/supabase.types';
 import type { VintedListingContent } from '../models/vinted-listing-content';
 import {
@@ -34,7 +35,18 @@ function serializeDraftContent(
 @Injectable({ providedIn: 'root' })
 export class VintedListingDraftService {
   private readonly client = inject(SupabaseService).client;
-  async list(
+  private readonly workspaceCache = inject(VintedWorkspaceCacheService);
+  list(
+    workspaceId: string,
+    query = '',
+    cursor?: VintedListingDraftCursor,
+    connectionId?: string,
+  ): Promise<VintedListingDraftPage> {
+    return this.workspaceCache.readOnce(['drafts', workspaceId, query, cursor, connectionId], () =>
+      this.fetchPage(workspaceId, query, cursor, connectionId),
+    );
+  }
+  private async fetchPage(
     workspaceId: string,
     query = '',
     cursor?: VintedListingDraftCursor,

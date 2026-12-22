@@ -212,6 +212,7 @@ describe('ListingOverviewComponent', () => {
           useValue: {
             rows,
             loading: signal(false),
+            loadedWorkspaceId: signal('workspace-a'),
             error: signal<string | null>(null),
             load: vi.fn(async () => undefined),
             clear: vi.fn(),

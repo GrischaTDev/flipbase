@@ -5,12 +5,12 @@ import localeDe from '@angular/common/locales/de';
 import { EventEmitter, signal, ɵresolveComponentResources } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { provideRouter } from '@angular/router';
+import { NavigationEnd, Router, provideRouter } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import axe from 'axe-core';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DashboardReport, InventoryItem, Sale, StockLot } from '../../core/models/flipbase.models';
 import { SalePlatformsService } from '../../core/services/sale-platforms.service';
@@ -35,6 +35,14 @@ import { ButtonComponent } from '../../shared/components/button/button.component
 import { CardComponent } from '../../shared/components/card/card.component';
 import { BetaDiscordService } from '../beta-discord/services/beta-discord.service';
 import { DashboardComponent } from './dashboard.component';
+import { DashboardFocusStore } from './services/dashboard-focus.store';
+import { DashboardViewState } from './services/dashboard-view-state';
+import { VintedShippingService } from '../fulfillment/vinted-shipping.service';
+import { SaleDraftService } from '../sales/services/sale-draft.service';
+import { EbayAccountApiService } from '../marketplaces/services/ebay-account-api.service';
+import { MarketplaceApiService } from '../marketplaces/services/marketplace-api.service';
+import { VintedListingDraftService } from '../marketplaces/services/vinted-listing-draft.service';
+import { VintedWorkspaceCacheService } from '../marketplaces/services/vinted-workspace-cache.service';
 import { DashboardPreferences } from './models/dashboard-preferences';
 import { DashboardPreferencesService } from './services/dashboard-preferences.service';
 import { TablePagerComponent } from '../../shared/components/table-pager/table-pager.component';
@@ -123,7 +131,7 @@ const sales = signal<Sale[]>([]);
 const inventoryItems = signal<InventoryItem[]>([]);
 const stockLots = signal<StockLot[]>([]);
 const currentWorkspace = signal<{ id: string; shop_enabled?: boolean }>({ id: 'workspace-1' });
-const loadedWorkspaceId = signal('workspace-1');
+const loadedWorkspaceId = signal<string | null>('workspace-1');
 const sourceLoading = signal(false);
 const sourceError = signal<Error | null>(null);
 const loadPositions = vi.fn(async () => undefined);
@@ -394,6 +402,112 @@ function createDashboard() {
 }
 
 describe('DashboardComponent', () => {
+  it('bewahrt bestätigte Fokuswerte bis zur Aktualisierung und verwirft verspätete Antworten bei Rechtewechsel', async () => {
+    const access = signal<{ workspaceId: string; scope: { userId: string }; role: string } | null>({
+      workspaceId: 'workspace-1',
+      scope: { userId: 'dashboard-test' },
+      role: 'owner',
+    });
+    const account = { workspaceId: 'workspace-1', connectionId: 'seller', status: 'connected' };
+    const accounts = vi.fn(async () => [account]);
+    const readVintedList = vi
+      .fn()
+      .mockResolvedValue({ filterCounts: { unread: 2, negotiating: 1 } });
+    const shipments = vi.fn().mockResolvedValue({ items: [] });
+    const revision = signal(0);
+    const connections = vi
+      .fn()
+      .mockReturnValue({ canManage: true, connections: [{ ...account, marketplace: 'vinted' }] });
+    TestBed.overrideProvider(WorkspaceService, {
+      useValue: { currentWorkspace, readContext: access },
+    });
+    TestBed.overrideProvider(MarketplaceSettingsService, {
+      useValue: {
+        ready: signal(true),
+        isMarketplaceEnabled: (platform: string) => platform === 'vinted',
+      },
+    });
+    TestBed.overrideProvider(MarketplaceOverviewService, { useValue: { loadAccounts: accounts } });
+    TestBed.overrideProvider(MarketplaceApiService, { useValue: { readVintedList } });
+    TestBed.overrideProvider(VintedWorkspaceCacheService, {
+      useValue: { connectionRevision: revision, getConnections: connections },
+    });
+    TestBed.overrideProvider(VintedShippingService, { useValue: { list: shipments } });
+    const events = new Subject<NavigationEnd>();
+    TestBed.overrideProvider(Router, { useValue: { events } });
+    TestBed.overrideProvider(SaleDraftService, {
+      useValue: { load: vi.fn(), loadError: signal(null) },
+    });
+    TestBed.overrideProvider(EbayAccountApiService, { useValue: { connectionKey: signal(null) } });
+    TestBed.overrideProvider(VintedListingDraftService, {
+      useValue: { list: async () => ({ items: [], nextCursor: null }) },
+    });
+    const store = TestBed.inject(DashboardFocusStore);
+    const view = TestBed.inject(DashboardViewState);
+    view.metric.set('sales');
+    const today = new Date();
+    store.refresh(today);
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(store.conversations.value()?.unread).toBe(2);
+      expect(store.vintedParcels.value()).toEqual([]);
+    });
+    expect(accounts).toHaveBeenCalledWith('workspace-1', 'vinted', false);
+    let finish!: (response: { filterCounts: { unread: number } }) => void;
+    const pending = new Promise((resolve) => {
+      finish = resolve;
+    });
+    readVintedList.mockReturnValueOnce(pending);
+    revision.set(1);
+    events.next(new NavigationEnd(1, '/catalog', '/catalog'));
+    store.refresh(today);
+    TestBed.tick();
+    expect(accounts).toHaveBeenCalledOnce();
+    expect(shipments).toHaveBeenCalledOnce();
+    expect(readVintedList).toHaveBeenCalledOnce();
+    events.next(
+      new NavigationEnd(2, '/marketplaces/vinted/messages', '/marketplaces/vinted/messages'),
+    );
+    store.refresh(today);
+    TestBed.tick();
+    events.next(
+      new NavigationEnd(3, '/marketplaces/vinted/messages', '/marketplaces/vinted/messages'),
+    );
+    store.refresh(today);
+    TestBed.tick();
+    expect(readVintedList).toHaveBeenCalledTimes(2);
+    expect(store.conversations.value()?.unread).toBe(2);
+    expect(store.vintedParcels.value()).toEqual([]);
+    expect(store.draftCount.value()?.count).toBe(0);
+    expect(view.metric()).toBe('sales');
+    connections.mockReturnValue(null);
+    revision.set(2);
+    expect(store.conversations.hasValue()).toBe(false);
+    access.set({ ...access()!, role: 'member' });
+    expect(view.metric()).toBe('revenue');
+    expect(store.workspaceId()).toBeUndefined();
+    finish({ filterCounts: { unread: 99 } });
+    await pending;
+    TestBed.tick();
+    expect(store.vintedParcels.hasValue()).toBe(false);
+    expect(store.conversations.hasValue()).toBe(false);
+    expect(store.platforms().flatMap((g) => g.accounts)).toEqual([]);
+  });
+
+  it('wechselt das Datum ohne erneuten Seitenaufruf', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 9, 15, 23, 59, 59));
+      const fixture = createDashboard();
+      createReport.mockClear();
+      vi.advanceTimersByTime(1001);
+      fixture.detectChanges();
+      expect(createReport).toHaveBeenCalledOnce();
+      fixture.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('zeigt Abschnittsüberschriften und Tabellenköpfe ohne dekorative Versalschrift', () => {
     const fixture = createDashboard();
     const headings = [...(fixture.nativeElement as HTMLElement).querySelectorAll('h2, thead')];
@@ -669,6 +783,7 @@ describe('DashboardComponent', () => {
   });
 
   it('zeigt bei Ladefehlern keine scheinbar vollständigen Bestands- oder Nullwerte', () => {
+    loadedWorkspaceId.set(null);
     sourceError.set(new Error('offline'));
     const fixture = createDashboard();
     const host = fixture.nativeElement as HTMLElement;
@@ -679,6 +794,60 @@ describe('DashboardComponent', () => {
       [...host.querySelectorAll('.metric-value')].map((node) => node.textContent?.trim()),
     ).toEqual(['–', '–', '–', '–']);
     expect(host.textContent).not.toContain('Keine offenen Kostenangaben.');
+  });
+
+  it('behält bestätigte leere Ergebnisse bei Aktualisierung und meldet den Fehler ohne Layoutwechsel', () => {
+    const fixture = createDashboard();
+    const host = fixture.nativeElement as HTMLElement;
+    const row = host.querySelector('.recent p');
+    expect(row?.textContent).toContain('Keine bestätigten Verkäufe');
+    sourceLoading.set(true);
+    fixture.detectChanges();
+    expect(host.querySelector('.recent p')).toBe(row);
+    expect(host.textContent).not.toContain('wird geladen');
+    sourceLoading.set(false);
+    sourceError.set(new Error('offline'));
+    fixture.detectChanges();
+    expect(host.querySelector('.recent p')).toBe(row);
+    expect(host.querySelector('[role=alert]')?.closest('.fixed')).not.toBeNull();
+  });
+
+  it('zeigt Verkauf und Umsatz vor dem Einkauf, aber noch keinen Gewinn oder Vergleich', () => {
+    const purchaseWorkspace = signal<string | null>(null);
+    TestBed.overrideProvider(PurchaseService, {
+      useValue: { ...sourceState, loadedWorkspaceId: purchaseWorkspace },
+    });
+    createReport.mockReturnValue({
+      ...emptyReport,
+      revenue: 17,
+      grossProfit: 12,
+      rows: [
+        {
+          saleId: 'purchase-pending',
+          date: '2026-09-23',
+          articles: 'Hoodie',
+          quantity: 1,
+          platform: 'vinted',
+          revenue: 17,
+          costOfGoodsSold: 5,
+          sellingCosts: 0,
+          resultAfterDirectCosts: 12,
+          marginPercent: 70.59,
+          profit: 12,
+        },
+      ],
+    });
+    const fixture = createDashboard();
+    const host = fixture.nativeElement as HTMLElement;
+    const row = host.querySelector('.sales-table tbody tr');
+    expect(row?.textContent).toContain('Hoodie');
+    expect(row?.textContent).not.toContain('12,00');
+    expect(host.querySelector('[data-kpi=revenue]')?.textContent).toContain('17,00');
+    expect(host.querySelector('[data-kpi=gross-profit]')?.textContent).not.toContain('12,00');
+    purchaseWorkspace.set('workspace-1');
+    fixture.detectChanges();
+    expect(host.querySelector('.sales-table tbody tr')).toBe(row);
+    expect(row?.textContent).toContain('12,00');
   });
 
   it('versteckt alte Workspace-Werte sofort und lädt die Bestandslose für den neuen Workspace', async () => {
@@ -786,9 +955,15 @@ describe('DashboardComponent', () => {
     expect(fixture.componentInstance.recentSalesPage()).toBe(2);
     expect(host.querySelector('.sales-table tbody tr')?.textContent).toContain('Artikel 10');
 
-    fixture.componentInstance.setRange('month');
-    fixture.detectChanges();
-    expect(fixture.componentInstance.recentSalesPage()).toBe(1);
+    fixture.destroy();
+    const returned = createDashboard();
+    expect(returned.componentInstance.recentSalesPage()).toBe(2);
+    expect(returned.nativeElement.querySelector('.sales-table tbody tr')?.textContent).toContain(
+      'Artikel 10',
+    );
+    returned.componentInstance.setRange('month');
+    returned.detectChanges();
+    expect(returned.componentInstance.recentSalesPage()).toBe(1);
   });
 
   it('zeigt Kennzahlenicons ohne Mini-Kurven und vier Lagergruppen', () => {

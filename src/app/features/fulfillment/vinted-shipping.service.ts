@@ -1,3 +1,4 @@
+import { PendingRead, readContext, workspaceValue } from '../../core/services/pending-read';
 import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '../../core/services/supabase.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
@@ -20,6 +21,12 @@ export class VintedShippingService {
   private readonly workspace = inject(WorkspaceService);
   private readonly toast = inject(ToastService);
   private readonly notified = new Set<string>();
+
+  readonly confirmed = workspaceValue<{ items: Shipment[]; accounts: ShippingAccount[] } | null>(
+    this.workspace,
+    null,
+  );
+  private readonly pendingAccounts = new PendingRead<ShippingAccount[]>();
 
   private async accounts(workspaceId: string): Promise<ShippingAccount[]> {
     const { data, error } = await this.db
@@ -53,8 +60,33 @@ export class VintedShippingService {
     if (error) throw error;
   }
 
-  async list(workspaceId: string, openOnly = false) {
-    const accounts = await this.accounts(workspaceId);
+  private readonly allShipments = new PendingRead<{
+    items: Shipment[];
+    accounts: ShippingAccount[];
+  }>();
+  private readonly openShipments = new PendingRead<{
+    items: Shipment[];
+    accounts: ShippingAccount[];
+  }>();
+  list(workspaceId: string, openOnly = false) {
+    const context = readContext(this.workspace);
+    const pending = openOnly ? this.openShipments : this.allShipments;
+    if (this.workspace.currentWorkspace()?.id !== workspaceId)
+      return Promise.reject(new Error('Konto gewechselt.'));
+    return pending.run(context, async () => {
+      const result = await this.fetchShipments(workspaceId, openOnly, context);
+      if (readContext(this.workspace) !== context) throw new Error('Konto gewechselt.');
+      if (!openOnly) this.confirmed.set(result);
+      return result;
+    });
+  }
+  private async fetchShipments(
+    workspaceId: string,
+    openOnly: boolean,
+    context: ReturnType<typeof readContext>,
+  ) {
+    const accounts = await this.pendingAccounts.run(context, () => this.accounts(workspaceId));
+    if (readContext(this.workspace) !== context) throw new Error('Konto gewechselt.');
     const items: Shipment[] = [];
     if (!accounts.length) return { accounts, items };
     const byId = new Map(accounts.map((a) => [a.id, a]));
@@ -98,7 +130,10 @@ export class VintedShippingService {
       }
       before = data.length === 150 ? data.at(-1)?.id : undefined;
     } while (before);
-    if (this.workspace.currentWorkspace()?.id === workspaceId) {
+    if (
+      readContext(this.workspace) === context &&
+      this.workspace.currentWorkspace()?.id === workspaceId
+    ) {
       const alerts = items.filter((o) => o.issue && o.source && !this.notified.has(o.id + o.issue));
       if (alerts.length) {
         for (const item of alerts) this.notified.add(item.id + item.issue);

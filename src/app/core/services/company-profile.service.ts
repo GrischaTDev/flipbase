@@ -1,4 +1,5 @@
-import { computed, effect, inject, Injectable, signal } from '@angular/core';
+import { PendingRead, readContext, workspaceValue } from './pending-read';
+import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { Json } from '../models/supabase.types';
 import { MutationResult } from '../models/mutation-result.model';
 import { TaxMode } from '../models/flipbase.models';
@@ -32,51 +33,73 @@ export class CompanyProfileService {
   private readonly syncStatus = inject(SyncStatusService);
   private readonly workspaceService = inject(WorkspaceService);
 
-  readonly profile = signal<WorkspaceCompanyProfile | null>(null);
-  readonly taxMode = signal<TaxMode | null>(null);
-  readonly canEdit = signal(false);
-  readonly loadedWorkspaceId = signal<string | null>(null);
+  readonly profile = workspaceValue<WorkspaceCompanyProfile | null>(this.workspaceService, null);
+  readonly taxMode = workspaceValue<TaxMode | null>(this.workspaceService, null);
+  readonly canEdit = workspaceValue(this.workspaceService, false);
+  readonly loadedWorkspaceId = workspaceValue<string | null>(this.workspaceService, null);
   readonly isLoading = signal(false);
-  readonly loadError = signal<Error | null>(null);
-  readonly logoUrl = signal<string | null>(null);
+  readonly loadError = workspaceValue<Error | null>(this.workspaceService, null);
+  readonly logoUrl = workspaceValue<string | null>(this.workspaceService, null);
   readonly readiness = computed(() => calculateCompanyReadiness(this.profile(), this.taxMode()));
 
   private loadVersion = 0;
   private logoVersion = 0;
+  private logoRefreshAt = 0;
 
   constructor() {
     try {
       effect(() => {
         const workspaceId = this.workspaceService.currentWorkspace()?.id ?? '';
-        void this.load(workspaceId);
+        readContext(this.workspaceService);
+        untracked(() => void this.load(workspaceId));
       });
     } catch {
       // Fokussierte Service-Tests ohne Angular-Scheduler steuern load() direkt.
     }
   }
 
-  async load(workspaceId: string): Promise<void> {
+  private pending?: PendingRead<void>;
+  load(workspaceId: string): Promise<void> {
+    const context = readContext(this.workspaceService);
+    this.pending ??= new PendingRead<void>();
+    return this.pending.run(context, () => this.fetchProfile(workspaceId, context));
+  }
+
+  private async fetchProfile(
+    workspaceId: string,
+    context: ReturnType<typeof readContext>,
+  ): Promise<void> {
     const requestedWorkspaceId = workspaceId.trim();
     const version = ++this.loadVersion;
-    this.resetVisibleState();
+    if (!requestedWorkspaceId || this.loadedWorkspaceId() !== requestedWorkspaceId)
+      this.resetVisibleState();
     if (!requestedWorkspaceId) return;
     if (!this.isCurrentWorkspace(requestedWorkspaceId)) return;
 
-    this.isLoading.set(true);
+    this.isLoading.set(!this.profile());
+    this.loadError.set(null);
     try {
       const { data, error } = await this.supabase.client.rpc('get_workspace_company_settings', {
         p_workspace_id: requestedWorkspaceId,
       });
-      if (!this.isCurrentLoad(requestedWorkspaceId, version)) return;
+      if (
+        context !== readContext(this.workspaceService) ||
+        !this.isCurrentLoad(requestedWorkspaceId, version)
+      )
+        return;
       if (error || !data) {
         throw error ?? new Error('Die Datenbank hat keine Unternehmensdaten zurückgegeben.');
       }
 
       const state = this.parseState(data);
       this.applyState(state, requestedWorkspaceId);
-      await this.refreshLogoUrl(requestedWorkspaceId, state.profile.logoPath, version);
+      void this.refreshLogoUrl(requestedWorkspaceId, state.profile.logoPath, version);
     } catch (cause: unknown) {
-      if (!this.isCurrentLoad(requestedWorkspaceId, version)) return;
+      if (
+        context !== readContext(this.workspaceService) ||
+        !this.isCurrentLoad(requestedWorkspaceId, version)
+      )
+        return;
       const error = this.asError('Laden der Unternehmensdaten', cause);
       this.loadError.set(error);
     } finally {
@@ -246,6 +269,7 @@ export class CompanyProfileService {
   }
 
   private applyState(state: CompanySettingsState, workspaceId: string): void {
+    if (this.profile()?.logoPath !== state.profile.logoPath) this.logoUrl.set(null);
     this.profile.set(state.profile);
     this.taxMode.set(state.taxMode);
     this.canEdit.set(state.canEdit);
@@ -386,8 +410,8 @@ export class CompanyProfileService {
     loadVersion: number,
   ): Promise<void> {
     const logoVersion = ++this.logoVersion;
-    this.logoUrl.set(null);
-    if (!path) return;
+    if (!path || (this.logoUrl() && Date.now() < this.logoRefreshAt)) return;
+    const context = readContext(this.workspaceService);
 
     try {
       const { data, error } = await this.supabase.client.storage
@@ -398,14 +422,20 @@ export class CompanyProfileService {
       }
       if (
         logoVersion === this.logoVersion &&
+        context === readContext(this.workspaceService) &&
         loadVersion === this.loadVersion &&
         this.isCurrentWorkspace(workspaceId) &&
         this.profile()?.logoPath === path
       ) {
+        this.logoRefreshAt = Date.now() + 55 * 60_000;
         this.logoUrl.set(data.signedUrl);
       }
     } catch (cause: unknown) {
-      if (logoVersion === this.logoVersion && this.isCurrentWorkspace(workspaceId)) {
+      if (
+        logoVersion === this.logoVersion &&
+        context === readContext(this.workspaceService) &&
+        this.isCurrentWorkspace(workspaceId)
+      ) {
         this.syncStatus.melde('Laden des Unternehmenslogos', cause);
       }
     }

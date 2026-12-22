@@ -2,6 +2,39 @@ import { devices, expect, test, type Page } from '@playwright/test';
 import axe from 'axe-core';
 import { launchPwaLifecycleBrowser } from './support/pwa-lifecycle-browser';
 
+test('public contract forms hydrate the visible HTML while private entry stays empty', async ({
+  page,
+}) => {
+  const shell = await page.request.get('/dashboard', { headers: { Accept: 'text/html' } });
+  expect(await shell.text()).toContain('<app-root></app-root>');
+  let release!: () => void;
+  const start = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/main-*.js', async (route) => {
+    await start;
+    await route.continue();
+  });
+  await page.goto('/kuendigen', { waitUntil: 'commit' });
+  const heading = page.locator('app-root h1');
+  await expect(heading).toBeVisible();
+  await expect(page.locator('#app-startup')).toBeHidden();
+  await expect(page.locator('app-root')).toHaveAttribute('inert', '');
+  const original = await heading.elementHandle();
+  const position = await heading.boundingBox();
+  release();
+  await expect(page.locator('#app-startup')).toHaveCount(0);
+  expect(await heading.evaluate((node, first) => node === first, original)).toBe(true);
+  const hydrated = await heading.boundingBox();
+  expect(Math.abs(hydrated!.y - position!.y)).toBeLessThanOrEqual(1);
+  const submit = page.getByRole('button', { name: 'jetzt kündigen' });
+  await expect(submit).toBeDisabled();
+  await page
+    .getByRole('textbox', { name: 'E-Mail-Adresse deines Flipbase-Kontos' })
+    .fill('kunde@example.test');
+  await expect(submit).toBeEnabled();
+  await page.getByRole('link', { name: 'Vertrag widerrufen' }).click();
+  await expect(page.getByRole('heading', { name: 'Vertrag widerrufen' })).toBeVisible();
+});
+
 test('a real second build keeps AI consent pinned during archive repair @worker', async ({
   page,
   context,

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { resolve, join, relative, sep } from 'node:path';
 
 const output = resolve(process.argv[2] ?? 'dist/flipbase/browser');
@@ -59,6 +60,11 @@ if (
     'PWA-Bau erwartet die unveränderte Worker-Vorlage. Erzeuge zuerst einen frischen Angular-Bau.',
   );
 }
+// Der Worker liefert bei Navigation immer die neutrale Angular-Hülle aus.
+const indexPath = join(output, 'index.html');
+const clientIndex = join(output, 'index.csr.html');
+const prerendered = existsSync(clientIndex);
+if (prerendered) await rename(clientIndex, indexPath);
 const assets = (await collect(output)).sort((left, right) =>
   left.url.localeCompare(right.url, 'en'),
 );
@@ -67,11 +73,14 @@ if (!assets.some((asset) => asset.url === '/index.html'))
 const buildId = sha256(JSON.stringify({ assets, template, versionLabel }));
 // Die Identität folgt den unveränderten Eingabedateien. Erst danach trägt die
 // HTML-Hülle sie für noch laufende Clients ein; der Inventarhash prüft die Ausgabe.
-const indexPath = join(output, 'index.html');
-await writeFile(
-  indexPath,
-  (await readFile(indexPath, 'utf8')).replace('<html', `<html data-flipbase-build="${buildId}"`),
-);
+const documents = prerendered
+  ? ['index.html', 'kuendigen.html', 'widerrufen.html']
+  : ['index.html'];
+for (const name of documents) {
+  const path = join(output, name);
+  const html = await readFile(path, 'utf8');
+  await writeFile(path, html.replace('<html', `<html data-flipbase-build="${buildId}"`));
+}
 const indexAsset = assets.find((asset) => asset.url === '/index.html');
 indexAsset.sha256 = sha256(await readFile(indexPath));
 const inventory = JSON.stringify({ version: 1, buildId, versionLabel, assets });

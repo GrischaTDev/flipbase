@@ -1,4 +1,5 @@
-import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { PendingRead, workspaceValue } from './pending-read';
+import { Injectable, computed, effect, inject, linkedSignal, untracked } from '@angular/core';
 import {
   getCompanyBankAccount,
   getCompanyStoreImprint,
@@ -96,15 +97,21 @@ export class StoreService {
   private readonly webPushService = inject(WebPushService, { optional: true });
   private readonly companyProfile = inject(CompanyProfileService, { optional: true });
   private storedPaymentFields: Record<string, Json | undefined> = {};
-  readonly storeSettings = signal<StoreSettings>(createDefaultStoreSettings());
-  readonly loadedWorkspaceId = signal<string | null>(null);
+  readonly storeSettings = workspaceValue<StoreSettings>(
+    this.workspaceService,
+    createDefaultStoreSettings(),
+  );
+  readonly loadedWorkspaceId = workspaceValue<string | null>(this.workspaceService, null);
   private readonly activeCompanyProfile = computed(() => {
     const profile = this.companyProfile?.profile() ?? null;
     return profile?.workspaceId === this.workspaceService?.currentWorkspace()?.id ? profile : null;
   });
   readonly companyBankAccount = computed(() => getCompanyBankAccount(this.activeCompanyProfile()));
   readonly companyImprint = computed(() => getCompanyStoreImprint(this.activeCompanyProfile()));
-  readonly legacyBankAccount = signal<ReturnType<typeof getLegacyStoreBankAccount>>(null);
+  readonly legacyBankAccount = workspaceValue<ReturnType<typeof getLegacyStoreBankAccount>>(
+    this.workspaceService,
+    null,
+  );
   readonly canUseBankTransfer = computed(
     () =>
       (!this.supabase ||
@@ -113,10 +120,31 @@ export class StoreService {
       this.companyBankAccount() !== null,
   );
   private loadVersion = 0;
-  readonly cart = signal<CartItem[]>([]);
-  readonly cartWarning = signal<string | null>(null);
-  readonly isCartOpen = signal<boolean>(false);
-  readonly orders = signal<StoreOrder[]>([]);
+  private readonly cartKey = computed(() => {
+    if (!this.supabase) return STORAGE_KEY_CART;
+    const context = this.workspaceService?.readContext?.();
+    if (!context?.shop) return null;
+    return JSON.stringify([
+      STORAGE_KEY_CART,
+      context.scope.userId,
+      context.workspaceId,
+      context.role,
+      context.permissions,
+    ]);
+  });
+  readonly cart = linkedSignal<CartItem[]>(() => {
+    const key = this.cartKey();
+    if (!key || typeof window === 'undefined') return [];
+    try {
+      const cart: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+      return Array.isArray(cart) ? cart : [];
+    } catch {
+      return [];
+    }
+  });
+  readonly cartWarning = workspaceValue<string | null>(this.workspaceService, null);
+  readonly isCartOpen = workspaceValue(this.workspaceService, false);
+  readonly orders = workspaceValue<StoreOrder[]>(this.workspaceService, []);
 
   // Computed public store inventory: active non-sold items
   readonly publicProducts = computed<SellableItemRef[]>(() => {
@@ -173,7 +201,8 @@ export class StoreService {
   });
 
   constructor() {
-    this.loadPersistedStoreData();
+    // Alte lokale Bestellungen und Einstellungen lassen sich keinem Konto sicher zuordnen.
+    if (!this.supabase) this.loadPersistedStoreData();
     // Hinweis: effect() benoetigt einen ChangeDetectionScheduler. Die
     // Service-Tests erzeugen die Dienste noch mit einem blanken Injector, in
     // dem dieser fehlt. Bis die Testumgebung auf TestBed mit jsdom
@@ -181,9 +210,10 @@ export class StoreService {
     // fehl. Danach ersatzlos entfernen.
     try {
       effect(() => {
+        this.workspaceService?.readContext?.();
         const ws = this.workspaceService?.currentWorkspace();
         const workspaceId = ws?.id ?? '';
-        void this.loadFromSupabase(workspaceId);
+        untracked(() => void this.loadFromSupabase(workspaceId));
         if (workspaceId && isWorkspaceShopActive(ws)) {
           void this.catalogService?.loadProducts(workspaceId);
           void this.stockService?.loadPositions(workspaceId);
@@ -207,11 +237,6 @@ export class StoreService {
         });
       }
 
-      const savedCart = localStorage.getItem(STORAGE_KEY_CART);
-      if (savedCart) {
-        this.cart.set(JSON.parse(savedCart));
-      }
-
       const savedOrders = localStorage.getItem(STORAGE_KEY_ORDERS);
       if (savedOrders) {
         this.orders.set(JSON.parse(savedOrders));
@@ -221,7 +246,21 @@ export class StoreService {
     }
   }
 
-  async loadFromSupabase(workspaceId: string): Promise<void> {
+  readonly loadError = workspaceValue(this.workspaceService, false);
+  private loadedContext?: ReturnType<WorkspaceService['readContext']>;
+  private pending?: PendingRead<void>;
+  loadFromSupabase(workspaceId: string): Promise<void> {
+    if (workspaceId && !this.isCurrentWorkspace(workspaceId)) return Promise.resolve();
+    const context = this.workspaceService?.readContext?.();
+    this.pending ??= new PendingRead<void>();
+    return this.pending.run(context ?? workspaceId, () =>
+      this.fetchWorkspace(workspaceId, context),
+    );
+  }
+  private async fetchWorkspace(
+    workspaceId: string,
+    context: ReturnType<WorkspaceService['readContext']> | undefined,
+  ): Promise<void> {
     const requestedWorkspaceId = workspaceId.trim();
     const loadVersion = (this.loadVersion ?? 0) + 1;
     this.loadVersion = loadVersion;
@@ -234,7 +273,10 @@ export class StoreService {
       this.loadedWorkspaceId.set(requestedWorkspaceId);
       return;
     }
-    this.resetWorkspaceData();
+    if (this.loadedContext !== context || this.loadedWorkspaceId() !== requestedWorkspaceId)
+      this.resetWorkspaceData();
+    this.loadedContext = context;
+    this.loadError.set(false);
 
     try {
       const [settingsRes, ordersRes] = await Promise.all([
@@ -275,13 +317,13 @@ export class StoreService {
           noticeText: d.notice_text || defaults.noticeText,
         };
         this.storeSettings.set(loadedSettings);
-        try {
-          if (typeof window !== 'undefined') {
-            localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(loadedSettings));
-          }
-        } catch {}
       }
 
+      if (!settingsRes.data) {
+        this.storeSettings.set(createDefaultStoreSettings());
+        this.storedPaymentFields = {};
+        this.legacyBankAccount.set(null);
+      }
       const mappedOrders: StoreOrder[] = ((ordersRes.data ?? []) as StoreOrderQueryRow[]).map(
         (o) => ({
           id: o.id,
@@ -308,10 +350,10 @@ export class StoreService {
         }),
       );
       this.orders.set(mappedOrders);
-      this.persistOrders();
       this.loadedWorkspaceId.set(requestedWorkspaceId);
     } catch (err) {
       if (this.isCurrentLoad(requestedWorkspaceId, loadVersion)) {
+        this.loadError.set(true);
         this.logger.error('Verbindungsfehler beim Laden der Store-Daten:', err);
       }
     }
@@ -330,7 +372,11 @@ export class StoreService {
   }
 
   private isCurrentLoad(workspaceId: string, loadVersion: number): boolean {
-    return this.loadVersion === loadVersion && this.isCurrentWorkspace(workspaceId);
+    return (
+      this.loadedContext === this.workspaceService?.readContext?.() &&
+      this.loadVersion === loadVersion &&
+      this.isCurrentWorkspace(workspaceId)
+    );
   }
 
   updateSettings(settings: Partial<StoreSettings>): void {
@@ -341,7 +387,7 @@ export class StoreService {
     };
     this.storeSettings.set(updated);
     try {
-      if (typeof window !== 'undefined') {
+      if (!this.supabase && typeof window !== 'undefined') {
         localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(updated));
       }
     } catch {}
@@ -377,6 +423,7 @@ export class StoreService {
     payments: Partial<PaymentGatewayConfig>,
   ): Promise<StoreConfigMutationResult<PaymentGatewayConfig>> {
     const workspaceId = this.workspaceService?.currentWorkspace()?.id ?? null;
+    const context = this.workspaceService?.readContext?.();
     const updatedPayments = { ...this.storeSettings().payments, ...payments };
     const updatedSettings = { ...this.storeSettings(), payments: updatedPayments };
     const persistent = Boolean(this.supabase);
@@ -412,7 +459,10 @@ export class StoreService {
       } catch (error: unknown) {
         return this.storeConfigFehler(error);
       }
-      if (!this.isCurrentWorkspace(workspaceId!)) {
+      if (
+        context !== this.workspaceService?.readContext?.() ||
+        !this.isCurrentWorkspace(workspaceId!)
+      ) {
         return {
           data: null,
           error: new Error('Das Konto wurde während des Speicherns gewechselt.'),
@@ -423,7 +473,7 @@ export class StoreService {
 
     this.storeSettings.set(updatedSettings);
     try {
-      if (typeof window !== 'undefined') {
+      if (!this.supabase && typeof window !== 'undefined') {
         localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(updatedSettings));
       }
     } catch {}
@@ -520,15 +570,16 @@ export class StoreService {
 
   private persistCart(): void {
     try {
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(STORAGE_KEY_CART, JSON.stringify(this.cart()));
+      const key = this.cartKey();
+      if (key && typeof window !== 'undefined') {
+        localStorage.setItem(key, JSON.stringify(this.cart()));
       }
     } catch {}
   }
 
   private persistOrders(): void {
     try {
-      if (typeof window !== 'undefined') {
+      if (!this.supabase && typeof window !== 'undefined') {
         localStorage.setItem(STORAGE_KEY_ORDERS, JSON.stringify(this.orders()));
       }
     } catch {}
@@ -567,6 +618,7 @@ export class StoreService {
     customer: CheckoutCustomerInfo,
     attempt: CheckoutAttempt,
   ): Promise<StoreOrderOutcome> {
+    const context = this.workspaceService?.readContext?.();
     const currentCart = this.cart();
     if (currentCart.length === 0) {
       return {
@@ -702,14 +754,18 @@ export class StoreService {
           status: data.status as StoreOrder['status'],
         };
         await Promise.all([
-          this.salesService?.loadSales(ws.id),
-          this.stockService?.loadPositions(ws.id),
+          this.salesService?.loadSales(ws.id, true),
+          this.stockService?.loadPositions(ws.id, true),
         ]);
       } catch (error: unknown) {
         return this.fehlgeschlageneBestellung(error);
       }
     }
 
+    // Die Bestellung ist bestätigt, darf aber den Warenkorb des neuen Kontos nicht ändern.
+    if (context !== this.workspaceService?.readContext?.()) {
+      return { status: 'success', order: bestaetigteBestellung, error: null, problems: [] };
+    }
     this.orders.update((orders) => {
       const ohneDuplikat = orders.filter((order) => order.id !== bestaetigteBestellung.id);
       return [bestaetigteBestellung, ...ohneDuplikat];

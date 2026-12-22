@@ -14,6 +14,7 @@ import {
 import { LucidePlus } from '@lucide/angular';
 import { AuthService } from '../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
+import { readContext } from '../../../../core/services/pending-read';
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
 import { MarketplacePlatformIdentityComponent } from '../../../../shared/components/marketplace-platform-identity/marketplace-platform-identity.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
@@ -60,6 +61,7 @@ export class KleinanzeigenWorkspaceComponent {
   readonly accounts = computed(() => this.store.platforms().flatMap((group) => group.accounts));
   constructor() {
     effect(() => {
+      readContext(this.workspace);
       const userId = this.auth.currentUser()?.id;
       const workspace = this.workspace.currentWorkspace();
       this.adding.set(false);
@@ -91,7 +93,8 @@ export class KleinanzeigenWorkspaceComponent {
     const workspace = this.workspace.currentWorkspace();
     const userId = this.auth.currentUser()?.id;
     if (!workspace || workspace.archived_at || !userId) return;
-    const context = JSON.stringify([userId, workspace.id]);
+    const access = readContext(this.workspace);
+    const context = JSON.stringify([userId, workspace.id, access]);
     if (this.refreshContext === context) return;
     this.refreshContext = context;
     try {
@@ -99,6 +102,7 @@ export class KleinanzeigenWorkspaceComponent {
       else await this.store.load(workspace.id, ['kleinanzeigen']);
       if (
         this.workspace.currentWorkspace()?.id !== workspace.id ||
+        access !== readContext(this.workspace) ||
         this.auth.currentUser()?.id !== userId
       )
         return;

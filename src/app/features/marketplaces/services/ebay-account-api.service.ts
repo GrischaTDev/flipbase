@@ -1,5 +1,7 @@
 import { Injectable, inject } from '@angular/core';
+import { PendingRead, workspaceValue } from '../../../core/services/pending-read';
 import { SupabaseService } from '../../../core/services/supabase.service';
+import { WorkspaceService } from '../../../core/services/workspace.service';
 import type { AccountScope } from '../models/marketplace.models';
 import { parseEbayOrderBooking } from '../models/ebay-order-import-response';
 import {
@@ -83,6 +85,11 @@ export class EbayAccountRequestError extends Error {
 @Injectable({ providedIn: 'root' })
 export class EbayAccountApiService {
   private readonly client = inject(SupabaseService).client;
+  private readonly workspace = inject(WorkspaceService);
+  private readonly pendingStatus = new PendingRead<ReturnType<typeof parseEbayStatus>>();
+  private readonly activeConnection = workspaceValue<string | null>(this.workspace, null);
+  readonly connectionKey = this.activeConnection.asReadonly();
+  private statusRevision = 0;
   private async request(body: Record<string, unknown> | FormData): Promise<unknown> {
     const { data, error } = await this.client.functions.invoke('ebay-account', { body });
     if (error) {
@@ -109,8 +116,47 @@ export class EbayAccountApiService {
     }
     return data;
   }
-  async loadStatus(workspaceId: string) {
-    return parseEbayStatus(await this.request({ action: 'status', workspaceId }), workspaceId);
+  loadStatus(workspaceId: string) {
+    const context = this.workspace.readContext();
+    if (context?.workspaceId !== workspaceId)
+      return Promise.reject(
+        new EbayAccountRequestError('connection_changed', ERROR_MESSAGES['connection_changed']),
+      );
+    return this.pendingStatus.run(context, async () => {
+      const revision = ++this.statusRevision;
+      const response = await this.request({ action: 'status', workspaceId }).catch(
+        (error: unknown) => {
+          if (
+            context === this.workspace.readContext() &&
+            revision === this.statusRevision &&
+            error instanceof EbayAccountRequestError &&
+            ['forbidden', 'unauthorized', 'needs_login', 'connection_changed'].includes(
+              error.code ?? '',
+            )
+          )
+            this.activeConnection.set(null);
+          throw error;
+        },
+      );
+      if (revision !== this.statusRevision || context !== this.workspace.readContext())
+        throw new EbayAccountRequestError(
+          'connection_changed',
+          ERROR_MESSAGES['connection_changed'],
+        );
+      const status = parseEbayStatus(response, workspaceId);
+      const account = status.connection;
+      this.activeConnection.set(
+        account
+          ? JSON.stringify([
+              workspaceId,
+              account.connectionId,
+              account.authorizationVersion,
+              account.status,
+            ])
+          : null,
+      );
+      return status;
+    });
   }
   async loadListingSettings(scope: AccountScope) {
     return parseEbayListingSettings(
@@ -227,9 +273,15 @@ export class EbayAccountApiService {
     return parseEbayAuthorization(await this.request({ action: 'connect', workspaceId }));
   }
   async disconnect(scope: AccountScope): Promise<void> {
+    const context = this.workspace.readContext();
     const result = await this.request({ action: 'disconnect', ...scope });
     if (!result || typeof result !== 'object' || !('ok' in result) || result.ok !== true)
       throw new Error('Die Trennung wurde nicht bestätigt. Lade den Status erneut.');
+    if (context === this.workspace.readContext()) {
+      this.statusRevision++;
+      this.pendingStatus.invalidate();
+      this.activeConnection.set(null);
+    }
   }
   async requestRefresh(scope: AccountScope, kind: 'listings' | 'orders'): Promise<void> {
     const result = await this.request({ action: 'refresh', ...scope, kind });

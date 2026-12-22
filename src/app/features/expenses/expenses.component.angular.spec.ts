@@ -103,6 +103,7 @@ beforeAll(async () => {
     'viewModified',
     'loading',
     'errorMessage',
+    'confirmed',
     'hasRows',
     'loadingText',
     'emptyTitle',
@@ -254,6 +255,7 @@ const rules: ExpenseRecurringRule[] = [
 function createFixture() {
   const expenseService = {
     expenses: signal(expenses),
+    loadedWorkspaceId: signal<string | null>(null),
     isLoading: signal(false),
     loadError: signal(null),
     load: vi.fn().mockResolvedValue(undefined),

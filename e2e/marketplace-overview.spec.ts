@@ -659,6 +659,26 @@ test('Dashboard zeigt alle Aufgaben und bestätigt nur vollständig geladene Dat
   const checks = focus.locator('svg.text-fb-success');
   await expect(focus).toContainText('Nichts offen');
   await expect(checks).toHaveCount(4);
+  await page.locator('app-dashboard .recent a[href="/sales"]').click();
+  await expect(page.locator('app-sales')).toBeVisible();
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => (release = resolve));
+  await page.route(
+    '**/rest/v1/sale_drafts?**',
+    async (route) => {
+      await pending;
+      await route.fulfill({ json: [] });
+    },
+    { times: 1 },
+  );
+  await page.goBack();
+  try {
+    await expect(focus).toContainText('Nichts offen');
+    await expect(checks).toHaveCount(4);
+    await expect(page.locator('app-dashboard-trend')).toBeVisible();
+  } finally {
+    release();
+  }
   await page.route(
     '**/rest/v1/sale_drafts?**',
     (r) =>

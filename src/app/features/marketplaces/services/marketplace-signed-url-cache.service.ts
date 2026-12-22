@@ -55,6 +55,11 @@ export class MarketplaceSignedUrlCacheService {
     this.storeEntry(this.entryKey(bucket, path), url, Date.now() + SIGNED_URL_CACHE_MS);
   }
 
+  cachedUrl(bucket: string, path: string): string | undefined {
+    const entry = this.signedUrls.get(this.entryKey(bucket, path));
+    return entry && entry.expiresAt > Date.now() ? entry.url : undefined;
+  }
+
   invalidate(bucket: string, paths: readonly string[]): void {
     for (const path of paths) {
       const key = this.entryKey(bucket, path);
@@ -107,11 +112,6 @@ export class MarketplaceSignedUrlCacheService {
             if (!image.error && image.path && image.signedUrl)
               resolved.set(image.path, image.signedUrl);
           }
-          if (generation === this.cacheGeneration) {
-            const expiresAt = Date.now() + SIGNED_URL_CACHE_MS;
-            for (const [path, url] of resolved)
-              this.storeEntry(this.entryKey(bucket, path), url, expiresAt);
-          }
           return resolved;
         })
         .catch((error: unknown) => {
@@ -121,7 +121,12 @@ export class MarketplaceSignedUrlCacheService {
 
       for (const path of batch) {
         const key = this.entryKey(bucket, path);
-        const entryPromise = batchPromise.then((resolved) => resolved.get(path));
+        const entryPromise: Promise<string | undefined> = batchPromise.then((resolved) => {
+          if (this.pendingUrls.get(key) !== entryPromise) return undefined;
+          const url = resolved.get(path);
+          if (url) this.storeEntry(key, url, now + SIGNED_URL_CACHE_MS);
+          return url;
+        });
         const cleanup = () => {
           if (this.pendingUrls.get(key) === entryPromise) this.pendingUrls.delete(key);
         };
@@ -139,7 +144,7 @@ export class MarketplaceSignedUrlCacheService {
         if (url) urls.set(path, url);
       }
     }
-    return urls;
+    return generation === this.cacheGeneration ? urls : new Map();
   }
 
   private entryKey(bucket: string, path: string): string {

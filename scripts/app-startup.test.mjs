@@ -6,8 +6,12 @@ import { JSDOM } from 'jsdom';
 const index = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
 const helperPath = new URL('../public/app-startup.js', import.meta.url);
 
-function start({ storedTheme = 'dark', storageBlocked = false } = {}) {
+function start({ storedTheme = 'dark', storageBlocked = false, prerendered = false } = {}) {
   const dom = new JSDOM(index, { url: 'https://app.flipbase.de/', runScripts: 'outside-only' });
+  if (prerendered) {
+    dom.window.document.documentElement.setAttribute('data-flipbase-prerender', '');
+    dom.window.document.querySelector('app-root').setAttribute('inert', '');
+  }
   const timers = new Map();
   let timerId = 0;
   dom.window.matchMedia = () => ({ matches: false });
@@ -46,6 +50,22 @@ test('startup is visible outside Angular and loads a CSP-compatible external hel
   assert.equal(window.document.querySelector('app-root #app-startup'), null);
   assert.ok(window.document.querySelector('script[src="app-startup.js"]'));
   assert.equal(window.document.querySelector('script:not([src])'), null);
+});
+
+test('prerendered forms stay visible but inert until hydration and update checks finish', () => {
+  const { window } = start({ prerendered: true });
+  const root = window.document.querySelector('app-root');
+  assert.equal(window.document.querySelector('#app-startup').hidden, true);
+  window.dispatchEvent(new window.Event('flipbase:startup-ready'));
+  assert.ok(root.hasAttribute('inert'));
+  window.dispatchEvent(new window.Event('flipbase:updates-ready'));
+  assert.equal(root.hasAttribute('inert'), false);
+  assert.equal(window.document.querySelector('#app-startup'), null);
+
+  const failed = start({ prerendered: true }).window;
+  failed.dispatchEvent(new failed.Event('flipbase:startup-failed'));
+  assert.equal(failed.document.querySelector('#app-startup').hidden, false);
+  assert.equal(failed.document.querySelector('#app-startup-retry').hidden, false);
 });
 
 test('startup respects stored theme and warns then offers retry without delaying success', () => {

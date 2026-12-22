@@ -3,10 +3,35 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { VintedWorkspaceCacheService } from './vinted-workspace-cache.service';
+import { createMarketplaceFixtures } from '../testing/marketplace-fixtures';
 
 afterEach(() => TestBed.resetTestingModule());
 
 describe('VintedWorkspaceCacheService', () => {
+  it('teilt nur laufende Abrufe desselben Kontexts und signalisiert tatsächliche Kontoänderungen', async () => {
+    const cache = TestBed.inject(VintedWorkspaceCacheService);
+    const access = {};
+    cache.bindReadContext(access);
+    const read = vi.fn(async () => 'ok');
+    const first = cache.readOnce(['test', 'a'], read);
+    expect(cache.readOnce(['test', 'a'], read)).toBe(first);
+    expect(cache.readOnce(['test', 'b'], read)).not.toBe(first);
+    const [account] = createMarketplaceFixtures().connections;
+    cache.setConnections('a', { canManage: true, connections: [account] });
+    const revision = cache.connectionRevision();
+    cache.setConnections('a', { canManage: true, connections: [{ ...account }] });
+    expect(cache.connectionRevision()).toBe(revision);
+    cache.setConnections('a', { canManage: true, connections: [] });
+    expect(cache.connectionRevision()).toBe(revision + 1);
+    cache.setListingDrafts('a', { rows: [], cursor: null, pages: 1 });
+    cache.bindReadContext(access);
+    expect(cache.getListingDrafts('a')?.rows).toEqual([]);
+    cache.bindReadContext({});
+    expect(cache.getListingDrafts('a')).toBeNull();
+    expect(cache.readOnce(['test', 'a'], read)).not.toBe(first);
+    await first;
+    expect(read).toHaveBeenCalledTimes(3);
+  });
   it('behält Ansichtsdaten bei Token-Erneuerung und leert sie bei Abmeldung oder Nutzerwechsel', () => {
     let notifyAuth:
       ((event: string, session: { user?: { id?: string } } | null) => void) | undefined;

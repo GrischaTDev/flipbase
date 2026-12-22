@@ -1,3 +1,4 @@
+import { PendingRead, readContext, workspaceValue } from './pending-read';
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { SupabaseService } from './supabase.service';
 import { WorkspaceService } from './workspace.service';
@@ -42,7 +43,7 @@ export class SuppliersService {
   private readonly syncStatus = inject(SyncStatusService);
   private readonly workspaceService = inject(WorkspaceService);
 
-  readonly suppliers = signal<Supplier[]>([]);
+  readonly suppliers = workspaceValue<Supplier[]>(this.workspaceService, []);
   readonly isLoading = signal<boolean>(false);
 
   constructor() {
@@ -53,6 +54,7 @@ export class SuppliersService {
     // fehl. Danach ersatzlos entfernen.
     try {
       effect(() => {
+        readContext(this.workspaceService);
         const currentWs = this.workspaceService.currentWorkspace();
         if (currentWs) {
           this.loadSuppliers(currentWs.id);
@@ -77,7 +79,24 @@ export class SuppliersService {
   /** Nur waehlbare Lieferanten - fuer Auswahllisten in Formularen. */
   readonly aktiveSuppliers = computed<Supplier[]>(() => nurAktive(this.suppliers()));
 
-  async loadSuppliers(workspaceId: string): Promise<void> {
+  readonly confirmed = workspaceValue(this.workspaceService, false);
+  readonly loadError = workspaceValue<Error | null>(this.workspaceService, null);
+  private readonly pending = [new PendingRead<void>(), new PendingRead<void>()];
+  private version = 0;
+  loadSuppliers(workspaceId: string): Promise<void> {
+    const context = readContext(this.workspaceService);
+    const archived = this.zeigeArchivierte();
+    return this.pending[Number(archived)].run(context, () =>
+      this.fetchSuppliers(workspaceId, archived),
+    );
+  }
+
+  private async fetchSuppliers(workspaceId: string, archived: boolean): Promise<void> {
+    const version = ++this.version;
+    const context = readContext(this.workspaceService);
+    const current = () =>
+      this.version === version && readContext(this.workspaceService) === context;
+    this.loadError.set(null);
     this.isLoading.set(true);
     try {
       let abfrage = this.supabase.client
@@ -85,23 +104,20 @@ export class SuppliersService {
         .select('*')
         .eq('workspace_id', workspaceId);
 
-      if (!this.zeigeArchivierte()) {
+      if (!archived) {
         abfrage = abfrage.eq('is_active', true);
       }
 
       const { data, error } = await abfrage.order('name', { ascending: true });
 
-      if (error) {
-        this.syncStatus.melde('Laden der Lieferanten', error);
-        this.suppliers.set([]);
-      } else if (data) {
-        this.suppliers.set(data as Supplier[]);
-      }
+      if (!current()) return;
+      if (error) throw error;
+      this.suppliers.set((data ?? []) as Supplier[]);
+      this.confirmed.set(true);
     } catch (err) {
-      this.syncStatus.melde('Laden der Lieferanten', err);
-      this.suppliers.set([]);
+      if (current()) this.loadError.set(this.syncStatus.melde('Laden der Lieferanten', err));
     } finally {
-      this.isLoading.set(false);
+      if (current()) this.isLoading.set(false);
     }
   }
 
@@ -360,6 +376,9 @@ export class SuppliersService {
    */
   async neuLaden(): Promise<void> {
     const ws = this.workspaceService.currentWorkspace();
-    if (ws) await this.loadSuppliers(ws.id);
+    if (ws) {
+      this.pending[Number(this.zeigeArchivierte())].invalidate();
+      await this.loadSuppliers(ws.id);
+    }
   }
 }

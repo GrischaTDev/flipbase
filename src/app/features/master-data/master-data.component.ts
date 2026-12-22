@@ -133,7 +133,16 @@ export class MasterDataComponent {
     { value: 'archived', label: 'Archivierte Quellen' },
     { value: 'all', label: 'Alle Quellen' },
   ];
-  readonly managedSources = signal<readonly Source[]>([]);
+  readonly managedSources = computed<readonly Source[]>(
+    () => this.sources.managementSources() ?? [],
+  );
+  readonly confirmed = computed(() =>
+    this.section === 'sources'
+      ? this.sources.managementSources() !== null
+      : this.section === 'brands'
+        ? this.brands.confirmed()
+        : this.salePlatforms.loadedWorkspaceId() === this.workspaceId(),
+  );
   readonly loading = signal(false);
   readonly loadError = signal<string | null>(null);
   readonly saving = signal(false);
@@ -237,9 +246,9 @@ export class MasterDataComponent {
 
   constructor() {
     effect(() => {
+      this.workspace.readContext();
       const workspaceId = this.workspaceId();
       untracked(() => {
-        this.managedSources.set([]);
         this.search.set('');
         this.status.set('active');
         this.dismissDialog();
@@ -273,9 +282,6 @@ export class MasterDataComponent {
       } else {
         const result = await this.sources.getManagementSources();
         if (result.error) throw result.error;
-        if (version === this.loadVersion && workspaceId === this.workspaceId()) {
-          this.managedSources.set(result.data);
-        }
       }
     } catch (error: unknown) {
       if (version === this.loadVersion && workspaceId === this.workspaceId()) {

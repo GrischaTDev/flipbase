@@ -65,6 +65,7 @@ export class PlatformUsersComponent implements OnInit {
   readonly durationIcon = Clock;
   readonly users = signal<readonly PlatformUser[]>([]);
   readonly loading = signal(false);
+  readonly confirmed = signal(false);
   readonly error = signal<string | null>(null);
   readonly searchQuery = signal('');
   readonly userFilters = PLATFORM_USER_FILTERS;
@@ -201,6 +202,7 @@ export class PlatformUsersComponent implements OnInit {
     this.error.set(null);
     try {
       this.users.set(await this.service.list());
+      this.confirmed.set(true);
     } catch (error) {
       this.error.set(error instanceof Error ? error.message : String(error));
     } finally {

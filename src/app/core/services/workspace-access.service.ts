@@ -91,7 +91,9 @@ export class WorkspaceAccessService {
       this.accountId = workspaceId;
   }
 
-  async refresh(): Promise<readonly WorkspaceAccess[]> {
+  private checking = false;
+
+  async refresh(reason?: 'navigation'): Promise<readonly WorkspaceAccess[]> {
     const userId = this.auth.currentUser()?.id ?? null;
     if (userId !== this.userId) {
       this.userId = userId;
@@ -99,9 +101,16 @@ export class WorkspaceAccessService {
       this.clear();
     }
     if (!userId) return [];
+    // Ein Broadcast oder eine Rechteänderung muss eine ältere Prüfung überholen können.
+    if (reason === 'navigation' && this.checking && this.latestRefresh) return this.latestRefresh;
     const request = this.checkAccess(userId, ++this.generation);
     this.latestRefresh = request;
-    return request;
+    this.checking = true;
+    try {
+      return await request;
+    } finally {
+      if (request === this.latestRefresh) this.checking = false;
+    }
   }
 
   private async checkAccess(
@@ -192,6 +201,7 @@ export class WorkspaceAccessService {
   }
 
   private clear(): void {
+    this.checking = false;
     this.latestRefresh = null;
     this.serverOffset.set(0);
     this.verifiedUserId.set(null);

@@ -1,3 +1,4 @@
+import { PendingRead, readContext, workspaceValue } from './pending-read';
 import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import {
   ExpenseRecurringRule,
@@ -26,20 +27,21 @@ export class ExpenseRecurringService {
   private readonly workspace = inject(WorkspaceService);
   private readonly syncStatus = inject(SyncStatusService);
   private readonly auth = inject(AuthService);
-  private workspaceContextId: string | null = null;
+  private context: ReturnType<typeof readContext> = null;
+  private readonly pending = new PendingRead<boolean>();
   private loadRequestSequence = 0;
 
-  private readonly rulesRaw = signal<readonly ExpenseRecurringRule[]>([]);
+  private readonly rulesRaw = workspaceValue<readonly ExpenseRecurringRule[]>(this.workspace, []);
   readonly rules = computed(() =>
     [...this.rulesRaw()].sort((a, b) => a.title.localeCompare(b.title, 'de-DE')),
   );
   readonly isLoading = signal(false);
-  readonly loadError = signal<Error | null>(null);
+  readonly loadError = workspaceValue<Error | null>(this.workspace, null);
 
   constructor() {
     try {
       effect(() => {
-        this.resetWorkspaceContext(this.workspace.currentWorkspace()?.id ?? null);
+        this.resetWorkspaceContext();
       });
     } catch {
       // Einige fokussierte Service-Tests haben keinen Angular-Scheduler.
@@ -48,10 +50,14 @@ export class ExpenseRecurringService {
 
   async load(): Promise<boolean> {
     const workspaceId = this.workspace.currentWorkspace()?.id;
-    this.resetWorkspaceContext(workspaceId ?? null);
+    this.resetWorkspaceContext();
     if (!workspaceId) {
       return false;
     }
+    return this.pending.run(this.context, () => this.fetchList(workspaceId));
+  }
+
+  private async fetchList(workspaceId: string): Promise<boolean> {
     const requestId = ++this.loadRequestSequence;
     this.isLoading.set(true);
     this.loadError.set(null);
@@ -69,7 +75,6 @@ export class ExpenseRecurringService {
       if (!this.isLatestRequest(workspaceId, requestId)) return false;
       const error = this.syncStatus.melde('Laden der wiederkehrenden Ausgaben', cause);
       this.loadError.set(error);
-      this.rulesRaw.set([]);
       return false;
     } finally {
       if (this.isLatestRequest(workspaceId, requestId)) {
@@ -82,7 +87,7 @@ export class ExpenseRecurringService {
     input: ExpenseRecurringRuleInput,
   ): Promise<{ readonly data: ExpenseRecurringRule | null; readonly error: Error | null }> {
     const workspaceId = this.workspace.currentWorkspace()?.id;
-    this.resetWorkspaceContext(workspaceId ?? null);
+    this.resetWorkspaceContext();
     if (!workspaceId) return { data: null, error: new Error('Kein aktives Konto.') };
     try {
       const { data, error } = await this.supabase.client
@@ -113,7 +118,7 @@ export class ExpenseRecurringService {
     input: Partial<ExpenseRecurringRuleInput>,
   ): Promise<{ readonly data: ExpenseRecurringRule | null; readonly error: Error | null }> {
     const workspaceId = this.workspace.currentWorkspace()?.id;
-    this.resetWorkspaceContext(workspaceId ?? null);
+    this.resetWorkspaceContext();
     if (!workspaceId) return { data: null, error: new Error('Kein aktives Konto.') };
     try {
       const { data, error } = await this.supabase.client
@@ -146,7 +151,7 @@ export class ExpenseRecurringService {
     throughDate: string,
   ): Promise<{ readonly count: number; readonly error: Error | null }> {
     const workspaceId = this.workspace.currentWorkspace()?.id;
-    this.resetWorkspaceContext(workspaceId ?? null);
+    this.resetWorkspaceContext();
     if (!workspaceId) return { count: 0, error: new Error('Kein aktives Konto.') };
     const candidates = this.rulesRaw()
       .filter((rule) => rule.workspace_id === workspaceId && rule.is_active)
@@ -211,9 +216,10 @@ export class ExpenseRecurringService {
     return upcoming.sort((a, b) => a.occurrenceDate.localeCompare(b.occurrenceDate));
   }
 
-  private resetWorkspaceContext(workspaceId: string | null): boolean {
-    if (this.workspaceContextId === workspaceId) return false;
-    this.workspaceContextId = workspaceId;
+  private resetWorkspaceContext(): boolean {
+    const context = readContext(this.workspace);
+    if (this.context === context) return false;
+    this.context = context;
     this.loadRequestSequence += 1;
     this.rulesRaw.set([]);
     this.loadError.set(null);
@@ -223,7 +229,7 @@ export class ExpenseRecurringService {
 
   private isCurrentWorkspace(workspaceId: string): boolean {
     return (
-      this.workspaceContextId === workspaceId &&
+      this.context === readContext(this.workspace) &&
       this.workspace.currentWorkspace()?.id === workspaceId
     );
   }

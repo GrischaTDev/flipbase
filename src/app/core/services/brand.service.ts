@@ -1,3 +1,4 @@
+import { readContext } from './pending-read';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Brand, brandNameKey } from '../models/product-category.models';
 import { SupabaseService } from './supabase.service';
@@ -7,7 +8,7 @@ const PAGE_SIZE = 1000;
 export const BRAND_NAME_MAX_LENGTH = 120;
 
 interface LoadedBrands {
-  readonly key: string;
+  readonly key: ReturnType<typeof readContext>;
   readonly brands: readonly Brand[];
 }
 
@@ -20,25 +21,21 @@ function sortBrands(brands: readonly Brand[]): Brand[] {
   return [...brands].sort((left, right) => left.name.localeCompare(right.name, 'de-DE'));
 }
 
-/**
- * Marken des aktuellen Workspace.
- *
- * Der Kontext besteht aus dem Workspace. Bewusst ohne AuthService: Der
- * Dienst steckt in Formularen, deren Tests sonst die ganze Anmeldekette brauchten.
- * Ein anderer Nutzer bedeutet in Flipbase auch einen anderen Workspace-Stand.
- */
 @Injectable({ providedIn: 'root' })
 export class BrandService {
   private readonly supabase = inject(SupabaseService);
   private readonly workspace = inject(WorkspaceService);
 
   private readonly loaded = signal<LoadedBrands | null>(null);
-  private pending: { readonly key: string; readonly promise: Promise<void> } | null = null;
+  private pending: {
+    readonly key: ReturnType<typeof readContext>;
+    readonly promise: Promise<void>;
+  } | null = null;
 
   readonly loading = signal(false);
   readonly loadError = signal<Error | null>(null);
 
-  private readonly contextKey = computed(() => this.workspace.currentWorkspace()?.id ?? null);
+  private readonly contextKey = computed(() => readContext(this.workspace));
 
   /** Nie Marken eines anderen Workspace oder Modus. */
   readonly brands = computed<readonly Brand[]>(() => {
@@ -46,10 +43,12 @@ export class BrandService {
     return state && state.key === this.contextKey() ? state.brands : [];
   });
 
-  ensureLoaded(): Promise<void> {
+  readonly confirmed = computed(() => !!this.loaded() && this.loaded()?.key === this.contextKey());
+
+  ensureLoaded(refresh = false): Promise<void> {
     const key = this.contextKey();
     const workspaceId = this.workspace.currentWorkspace()?.id;
-    if (!key || !workspaceId || this.loaded()?.key === key) return Promise.resolve();
+    if (!key || !workspaceId || (!refresh && this.loaded()?.key === key)) return Promise.resolve();
     if (this.pending?.key === key) return this.pending.promise;
     const promise = this.load(key, workspaceId).finally(() => {
       if (this.pending?.key === key) this.pending = null;
@@ -59,9 +58,7 @@ export class BrandService {
   }
 
   reload(): Promise<void> {
-    this.loaded.set(null);
-    this.pending = null;
-    return this.ensureLoaded();
+    return this.ensureLoaded(true);
   }
 
   search(term: string, limit = 50): readonly Brand[] {
@@ -218,7 +215,7 @@ export class BrandService {
     }
   }
 
-  private async load(key: string, workspaceId: string): Promise<void> {
+  private async load(key: ReturnType<typeof readContext>, workspaceId: string): Promise<void> {
     this.loading.set(true);
     this.loadError.set(null);
     try {
@@ -230,7 +227,7 @@ export class BrandService {
           error instanceof Error ? error : new Error('Marken konnten nicht geladen werden.'),
         );
     } finally {
-      this.loading.set(false);
+      if (this.contextKey() === key) this.loading.set(false);
     }
   }
 

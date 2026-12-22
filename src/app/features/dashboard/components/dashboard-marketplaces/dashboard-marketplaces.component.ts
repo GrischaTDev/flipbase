@@ -1,26 +1,12 @@
 import { CurrencyPipe } from '@angular/common';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  effect,
-  inject,
-  input,
-  untracked,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { LucideChevronRight, LucideSettings, LucideCircleAlert } from '@lucide/angular';
 import type { DashboardSaleRow, DashboardRange } from '../../../../core/models/flipbase.models';
-import { AuthService } from '../../../../core/services/auth.service';
-import {
-  MarketplaceSettingsService,
-  type MarketplaceId,
-} from '../../../../core/services/marketplace-settings.service';
-import { WorkspaceService } from '../../../../core/services/workspace.service';
+import type { MarketplaceId } from '../../../../core/services/marketplace-settings.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { MarketplacePlatformIdentityComponent } from '../../../../shared/components/marketplace-platform-identity/marketplace-platform-identity.component';
 import { marketplacePlatformLabel } from '../../../../shared/models/marketplace-platform';
-import { MarketplaceOverviewStore } from '../../../marketplaces/services/marketplace-overview.store';
-const platforms = ['vinted', 'ebay', 'kleinanzeigen'] as const;
+import { DashboardFocusStore } from '../../services/dashboard-focus.store';
 const connections: Record<MarketplaceId, string> = {
   vinted: '/marketplaces/vinted/accounts',
   ebay: '/marketplaces/ebay/connection',
@@ -35,26 +21,14 @@ const connections: Record<MarketplaceId, string> = {
   host: { class: 'flex flex-1 min-w-0' },
 })
 export class DashboardMarketplacesComponent {
-  private readonly auth = inject(AuthService);
-  private readonly workspace = inject(WorkspaceService);
-  private readonly settings = inject(MarketplaceSettingsService);
-  protected readonly store = inject(MarketplaceOverviewStore);
-  private readonly userId = computed(() => this.auth.currentUser()?.id);
-  private readonly workspaceId = computed(() => {
-    const current = this.workspace.currentWorkspace();
-    return current && !current.archived_at ? current.id : undefined;
-  });
-  protected readonly enabled = computed(() =>
-    this.settings.ready()
-      ? platforms.filter((platform) => this.settings.isMarketplaceEnabled(platform))
-      : [],
-  );
-
+  protected readonly store = inject(DashboardFocusStore);
+  protected readonly enabled = this.store.enabled;
+  readonly today = input.required<Date>();
   readonly rows = input.required<readonly DashboardSaleRow[] | null>();
   readonly range = input.required<DashboardRange>();
   readonly filter = input.required<string>();
   readonly period = computed(() => {
-    const today = new Date();
+    const today = this.today();
     return {
       today: 'Heute',
       last_7_days: 'Letzte 7 Tage',
@@ -150,12 +124,4 @@ export class DashboardMarketplacesComponent {
   readonly detailsIcon = LucideChevronRight;
   readonly settingsIcon = LucideSettings;
   readonly issueIcon = LucideCircleAlert;
-  constructor() {
-    effect(() => {
-      const workspaceId = this.workspaceId(),
-        platforms = this.enabled();
-      if (workspaceId && this.userId() && platforms.length)
-        untracked(() => void this.store.load(workspaceId, platforms));
-    });
-  }
 }

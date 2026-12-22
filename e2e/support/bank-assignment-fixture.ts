@@ -23,7 +23,12 @@ export async function mockBankAssignment(page: Page) {
   const state = { failNextSave: false, failSalesLoad: false, emptySales: false, bookingCalls: 0 };
   await page.route('**/rest/v1/sales?**', (route) =>
     state.failSalesLoad
-      ? route.fulfill({ status: 503, json: { message: 'Laden nicht erreichbar' } })
+      ? route.fulfill({
+          status: 503,
+          // PostgREST soll alle Wiederholungen innerhalb der Dialogprüfung ausführen.
+          headers: { 'Retry-After': '0', 'Access-Control-Expose-Headers': 'Retry-After' },
+          json: { message: 'Laden nicht erreichbar' },
+        })
       : state.emptySales
         ? route.fulfill({ json: [] })
         : route.fallback(),

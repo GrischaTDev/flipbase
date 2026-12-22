@@ -98,11 +98,12 @@ export class ShippingComponent {
   readonly platform = marketplacePlatformLabel;
   readonly labelType = vintedShippingLabelTypeLabel;
   readonly data = resource({
-    params: this.workspaceId,
-    loader: ({ params }) => this.shipping.list(params),
+    params: () => this.workspace.readContext() ?? undefined,
+    loader: ({ params }) => this.shipping.list(params.workspaceId),
   });
-  readonly items = computed(() => (this.data.hasValue() ? this.data.value().items : []));
-  readonly connections = computed(() => (this.data.hasValue() ? this.data.value().accounts : []));
+  readonly confirmed = this.shipping.confirmed;
+  readonly items = computed(() => this.confirmed()?.items ?? []);
+  readonly connections = computed(() => this.confirmed()?.accounts ?? []);
   readonly orders = computed(() => {
     const id = this.workspaceId();
     const packOrders =

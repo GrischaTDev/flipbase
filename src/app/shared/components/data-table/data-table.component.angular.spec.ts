@@ -47,6 +47,7 @@ beforeAll(async () => {
     'currentSort',
     'viewModified',
     'loading',
+    'confirmed',
     'errorMessage',
     'hasRows',
     'loadingText',
@@ -137,6 +138,30 @@ describe('DataTableComponent', () => {
     fixture.detectChanges();
 
     expect(changed).toHaveBeenCalledWith('Nike');
+  });
+
+  it('behält bestätigte Zeilen und leere Ergebnisse bei Aktualisierung und Fehlern', () => {
+    fixture.componentRef.setInput('confirmed', true);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const rows = host.querySelector('[data-data-table-content]');
+    expect(rows).toBeTruthy();
+    fixture.componentRef.setInput('loading', true);
+    fixture.detectChanges();
+    expect(host.querySelector('[data-data-table-loading]')).toBeNull();
+    expect(host.querySelector('[data-data-table-content]')).toBe(rows);
+    fixture.componentRef.setInput('loading', false);
+    fixture.componentRef.setInput('errorMessage', 'Offline');
+    fixture.detectChanges();
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('Offline');
+    expect(host.querySelector('[data-data-table-content]')).toBe(rows);
+    fixture.componentRef.setInput('hasRows', false);
+    fixture.componentRef.setInput('loading', true);
+    fixture.detectChanges();
+    expect(host.querySelector('[data-data-table-empty]')).toBeTruthy();
+    fixture.componentRef.setInput('confirmed', false);
+    fixture.detectChanges();
+    expect(host.querySelector('[data-data-table-empty]')).toBeNull();
   });
 
   it('renders loading, error and empty states exclusively', () => {

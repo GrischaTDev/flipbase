@@ -113,7 +113,7 @@
     </section>
   }
   @if (newDesign()) {
-    <app-merchandise-summary [metrics]="metrics()" [pending]="isLoading() || !!loadError()" />
+    <app-merchandise-summary [metrics]="metrics()" [pending]="!confirmed()" />
   }
   <app-data-table
     [class.merchandise-table]="newDesign()"
@@ -127,6 +127,7 @@
     [viewModified]="viewModified()"
     [loading]="isLoading()"
     [errorMessage]="loadError()?.message ?? null"
+    [confirmed]="confirmed()"
     [hasRows]="filteredProducts().length > 0"
     loadingText="Artikel werden geladen …"
     emptyTitle="Keine Artikel gefunden"

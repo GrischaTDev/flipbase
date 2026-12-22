@@ -1,4 +1,4 @@
-import { DestroyRef, Injectable, inject } from '@angular/core';
+import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import type { MarketplaceConnection } from '../models/marketplace.models';
 import type {
@@ -13,6 +13,13 @@ import type {
   VintedListingDraftOverview,
 } from './vinted-listing-draft.service';
 import type { VintedMediaLibrarySnapshot } from './vinted-media-library.service';
+import type { VintedMediaAsset } from '../models/vinted-media-library';
+import type { FavoriteMessageSettings } from '../models/vinted-favorite-messages';
+
+export type CachedDiscountSettings = Pick<
+  FavoriteMessageSettings,
+  'workspaceId' | 'legacy' | 'legacyEnabledConnectionIds' | 'enabled'
+>;
 
 export interface CachedVintedConnections {
   readonly connections: readonly MarketplaceConnection[];
@@ -37,12 +44,15 @@ export interface CachedVintedCloudCapacity {
 export interface CachedVintedListingDrafts {
   readonly rows: readonly VintedListingDraftOverview[];
   readonly cursor: VintedListingDraftCursor | null;
-  readonly thumbnails: ReadonlyMap<string, string>;
+  readonly pages: number;
+  readonly scrollY?: number;
+  readonly viewMode?: 'grid' | 'list';
 }
 
 export interface CachedVintedProviderDrafts {
   readonly rows: readonly MarketplaceOverviewListing[];
   readonly cursor: string | null;
+  readonly pages: number;
 }
 
 const MAX_CACHED_CONNECTIONS = 10;
@@ -80,6 +90,12 @@ function getLru<K, V>(map: Map<K, V>, key: K): V | null {
  */
 @Injectable({ providedIn: 'root' })
 export class VintedWorkspaceCacheService {
+  private readonly pending = new Map<string, Promise<unknown>>();
+  private readContext: object | null | undefined;
+  private readonly revision = signal(0);
+  readonly connectionRevision = this.revision.asReadonly();
+  readonly discountSettings = new Map<string, CachedDiscountSettings>();
+  stagedMedia: readonly VintedMediaAsset[] = [];
   private readonly client = inject(SupabaseService, { optional: true })?.client;
   private readonly connections = new Map<string, CachedVintedConnections>();
   private readonly snapshots = new Map<string, CachedVintedSnapshot>();
@@ -111,6 +127,10 @@ export class VintedWorkspaceCacheService {
   }
 
   clear(): void {
+    this.stagedMedia = [];
+    this.revision.update((value) => value + 1);
+    this.pending.clear();
+    this.discountSettings.clear();
     this.connections.clear();
     this.snapshots.clear();
     this.conversationPages.clear();
@@ -123,6 +143,16 @@ export class VintedWorkspaceCacheService {
   }
 
   clearContext(contextKey: string): void {
+    for (const account of this.connections.get(contextKey)?.connections ?? []) {
+      this.invalidateAccountPreview(account.workspaceId, account.connectionId);
+    }
+    this.stagedMedia = [];
+    this.revision.update((value) => value + 1);
+    this.pending.clear();
+    this.discountSettings.clear();
+    this.mediaLibraries.clear();
+    this.listingDrafts.clear();
+    this.providerDrafts.clear();
     this.connections.delete(contextKey);
     const prefix = `${contextKey}\0`;
     for (const key of [...this.snapshots.keys()]) {
@@ -139,7 +169,72 @@ export class VintedWorkspaceCacheService {
   }
 
   setConnections(contextKey: string, value: CachedVintedConnections): void {
+    const previous = this.connections.get(contextKey);
+    for (const account of previous?.connections ?? []) {
+      if (
+        !value.connections.some(
+          (next) =>
+            next.connectionId === account.connectionId &&
+            next.externalAccountId === account.externalAccountId,
+        )
+      ) {
+        this.deleteSnapshot(contextKey, account.connectionId);
+        this.clearConnectionConversations(contextKey, account.connectionId);
+        this.invalidateAccountPreview(account.workspaceId, account.connectionId);
+      }
+    }
     setLru(this.connections, contextKey, value, MAX_CACHED_CONNECTIONS);
+    if (
+      !previous ||
+      previous.canManage !== value.canManage ||
+      previous.connections.length !== value.connections.length ||
+      value.connections.some((item, index) => {
+        const old = previous.connections[index];
+        return (
+          old.connectionId !== item.connectionId ||
+          old.externalAccountId !== item.externalAccountId ||
+          old.lastSyncedAt !== item.lastSyncedAt ||
+          old.status !== item.status ||
+          old.accountBanned !== item.accountBanned
+        );
+      })
+    )
+      this.revision.update((version) => version + 1);
+  }
+
+  bindReadContext(context: object | null): boolean {
+    if (this.readContext === context) return false;
+    const changed = this.readContext !== undefined;
+    this.readContext = context;
+    if (changed) this.clear();
+    return changed;
+  }
+
+  readOnce<T>(key: readonly unknown[], read: () => Promise<T>): Promise<T> {
+    const id = JSON.stringify(key);
+    const running = this.pending.get(id);
+    if (running) return running as Promise<T>;
+    const request = read();
+    const done = () => {
+      if (this.pending.get(id) === request) this.pending.delete(id);
+    };
+    this.pending.set(id, request);
+    request.then(done, done);
+    return request;
+  }
+
+  invalidateRead(key: readonly unknown[]): void {
+    this.pending.delete(JSON.stringify(key));
+  }
+
+  forgetDraft(id: string): void {
+    for (const [key, cached] of this.listingDrafts) {
+      if (cached.rows.some((row) => row.id === id))
+        this.listingDrafts.set(key, {
+          ...cached,
+          rows: cached.rows.filter((row) => row.id !== id),
+        });
+    }
   }
 
   getSnapshot(contextKey: string, connectionId: string): CachedVintedSnapshot | null {

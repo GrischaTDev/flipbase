@@ -13,6 +13,8 @@ export interface MarketplaceOverviewAccount {
   readonly platform: MarketplaceId;
   readonly workspaceId: string;
   readonly connectionId: string;
+  readonly externalAccountId?: string | null;
+  readonly authorizationVersion?: number;
   readonly displayName: string;
   readonly status: string;
   readonly accountBanned?: boolean;
@@ -46,6 +48,7 @@ export interface MarketplaceOverviewListing {
   readonly priceCents: number | null;
   readonly currency: string | null;
   readonly imageUrl: string | null;
+  readonly originalCoverPath?: string;
   readonly publishedAt: string | null;
   readonly createdAt?: string | null;
   readonly publishedOn?: string | null;

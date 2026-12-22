@@ -17,7 +17,7 @@
     </span>
   </div>
   <div class="grid min-w-0 flex-1 grid-cols-1 auto-rows-fr divide-y divide-fb-line">
-    @for (row of tasks(); track row.label) {
+    @for (row of tasks(); track row.icon) {
       <div class="flex min-w-0 items-center">
         <ng-template #task>
           <span class="flex w-full min-w-0 items-center gap-3 py-2 text-sm text-left">

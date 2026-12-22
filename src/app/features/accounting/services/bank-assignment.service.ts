@@ -68,7 +68,7 @@ export class BankAssignmentService {
       if (!(await this.expenses.load())) throw new Error('Ausgaben konnten nicht geladen werden.');
     } else {
       await this.store.loadFromSupabase(workspaceId);
-      if (this.store.loadedWorkspaceId() !== workspaceId)
+      if (this.store.loadError() || this.store.loadedWorkspaceId() !== workspaceId)
         throw new Error('Shopbestellungen konnten nicht geladen werden.');
     }
     this.assertContext(context);

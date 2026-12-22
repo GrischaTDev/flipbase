@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, input, model, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  input,
+  linkedSignal,
+  model,
+  output,
+} from '@angular/core';
 import {
   ColumnDefinition,
   SortFieldOption,
@@ -6,11 +14,17 @@ import {
 } from '../../../core/models/table-preferences.models';
 import { CustomSearchInputComponent } from '../custom-search-input/custom-search-input.component';
 import { TableColumnMenuComponent } from '../table-column-menu/table-column-menu.component';
+import { ButtonComponent } from '../button/button.component';
 import { TablePagerComponent } from '../table-pager/table-pager.component';
 
 @Component({
   selector: 'app-data-table',
-  imports: [CustomSearchInputComponent, TableColumnMenuComponent, TablePagerComponent],
+  imports: [
+    ButtonComponent,
+    CustomSearchInputComponent,
+    TableColumnMenuComponent,
+    TablePagerComponent,
+  ],
   templateUrl: './data-table.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
@@ -31,7 +45,10 @@ export class DataTableComponent<
   readonly currentSort = input<TableSortState<TSortField> | null>(null);
   readonly viewModified = input(false);
   readonly loading = input(false);
+  /** Auch ein leeres Ergebnis kann für diesen Kontext bestätigt sein. */
+  readonly confirmed = input(false);
   readonly errorMessage = input<string | null>(null);
+  protected readonly visibleError = linkedSignal(() => this.errorMessage());
   readonly hasRows = input(true);
   readonly loadingText = input('Daten werden geladen …');
   readonly emptyTitle = input('Keine Einträge gefunden');

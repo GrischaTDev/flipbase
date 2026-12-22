@@ -62,6 +62,7 @@ export class BetaApplicationsComponent implements OnInit {
 
   readonly applications = signal<readonly BetaApplication[]>([]);
   readonly loading = signal(false);
+  readonly confirmed = signal(false);
   readonly error = signal<string | null>(null);
   readonly searchQuery = signal('');
   readonly statusFilter = signal<'all' | BetaApplication['status']>('all');
@@ -247,6 +248,7 @@ export class BetaApplicationsComponent implements OnInit {
     this.error.set(null);
     try {
       this.applications.set(await this.service.list());
+      this.confirmed.set(true);
     } catch (error) {
       this.error.set(error instanceof Error ? error.message : String(error));
     } finally {
@@ -417,6 +419,7 @@ export class BetaApplicationsComponent implements OnInit {
     const message = this.error();
     try {
       this.applications.set(await this.service.list());
+      this.confirmed.set(true);
     } catch {
       // Der Versandfehler ist fuer die Entscheidung hilfreicher als ein
       // nachgelagerter Ladefehler. Beim naechsten Laden wird erneut abgeglichen.

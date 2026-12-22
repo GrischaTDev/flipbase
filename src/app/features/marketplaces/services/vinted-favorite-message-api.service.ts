@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
+import { VintedWorkspaceCacheService } from './vinted-workspace-cache.service';
 import type { Json } from '../../../core/models/supabase.types';
 import type { AccountScope } from '../models/marketplace.models';
 import { FavoriteNotificationApiError } from './marketplace-favorite-notification-api.service';
@@ -14,14 +15,19 @@ import {
 @Injectable({ providedIn: 'root' })
 export class VintedFavoriteMessageApiService {
   private readonly client = inject(SupabaseService).client;
-  async read(workspaceId: string, includeHistory = true): Promise<FavoriteMessageSettings> {
-    return this.parse(
-      await this.client.rpc('marketplace_read_vinted_automation', {
-        p_workspace_id: workspaceId,
-        p_automation: 'favorite_messages',
-        p_include_history: includeHistory,
-      }),
-      workspaceId,
+  private readonly workspaceCache = inject(VintedWorkspaceCacheService);
+  read(workspaceId: string, includeHistory = true): Promise<FavoriteMessageSettings> {
+    return this.workspaceCache.readOnce(
+      ['favoriteSettings', workspaceId, includeHistory],
+      async () =>
+        this.parse(
+          await this.client.rpc('marketplace_read_vinted_automation', {
+            p_workspace_id: workspaceId,
+            p_automation: 'favorite_messages',
+            p_include_history: includeHistory,
+          }),
+          workspaceId,
+        ),
     );
   }
   async save(
@@ -29,7 +35,7 @@ export class VintedFavoriteMessageApiService {
     enabled: boolean,
     config: FavoriteMessageConfig,
   ): Promise<FavoriteMessageSettings> {
-    return this.parse(
+    const saved = this.parse(
       await this.client.rpc('marketplace_save_vinted_automation', {
         p_workspace_id: settings.workspaceId,
         p_automation: 'favorite_messages',
@@ -39,6 +45,10 @@ export class VintedFavoriteMessageApiService {
       }),
       settings.workspaceId,
     );
+    this.workspaceCache.discountSettings.clear();
+    this.workspaceCache.invalidateRead(['favoriteSettings', settings.workspaceId, false]);
+    this.workspaceCache.invalidateRead(['favoriteSettings', settings.workspaceId, true]);
+    return saved;
   }
   async readListingDiscount(
     scope: AccountScope,

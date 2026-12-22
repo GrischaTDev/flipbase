@@ -1,3 +1,4 @@
+import { PendingRead, readContext, workspaceValue } from './pending-read';
 import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { Expense, ExpenseCreateInput, ExpenseUpdateInput } from '../models/expense.models';
 import { AuthService } from './auth.service';
@@ -18,25 +19,27 @@ export class ExpenseService {
   private readonly auth = inject(AuthService);
   private readonly recurring = inject(ExpenseRecurringService, { optional: true });
 
-  private workspaceContextId: string | null = null;
+  private context: ReturnType<typeof readContext> = null;
   private lastSyncedContext: string | null = null;
   private readonly syncPromises = new Map<string, Promise<void>>();
+  private readonly pending = new PendingRead<boolean>();
   private loadRequestSequence = 0;
 
-  private readonly expensesRaw = signal<readonly Expense[]>([]);
+  private readonly expensesRaw = workspaceValue<readonly Expense[]>(this.workspace, []);
   readonly expenses = computed(() =>
     this.expensesRaw()
       .filter((expense) => expense.deleted_at === null)
       .sort((a, b) => b.expense_date.localeCompare(a.expense_date) || b.id.localeCompare(a.id)),
   );
+  readonly loadedWorkspaceId = workspaceValue<string | null>(this.workspace, null);
   readonly isLoading = signal(false);
-  readonly loadError = signal<Error | null>(null);
+  readonly loadError = workspaceValue<Error | null>(this.workspace, null);
 
   constructor() {
     try {
       effect(() => {
         const workspaceId = this.workspace.currentWorkspace()?.id ?? null;
-        const changed = this.resetWorkspaceContext(workspaceId);
+        const changed = this.resetWorkspaceContext();
         if (workspaceId && changed) void this.ensureCurrentWorkspaceLoaded();
       });
     } catch {
@@ -46,7 +49,7 @@ export class ExpenseService {
 
   async ensureCurrentWorkspaceLoaded(): Promise<void> {
     const workspaceId = this.workspace.currentWorkspace()?.id ?? null;
-    this.resetWorkspaceContext(workspaceId);
+    this.resetWorkspaceContext();
     if (!workspaceId) {
       return;
     }
@@ -56,7 +59,7 @@ export class ExpenseService {
     const existingSync = this.syncPromises.get(syncContext);
     if (existingSync) return existingSync;
 
-    const syncPromise = this.syncWorkspace(workspaceId, dateKey, syncContext);
+    const syncPromise = this.syncWorkspace(workspaceId, dateKey, syncContext, this.context);
     this.syncPromises.set(syncContext, syncPromise);
 
     try {
@@ -70,7 +73,7 @@ export class ExpenseService {
 
   async load(): Promise<boolean> {
     const workspaceId = this.workspace.currentWorkspace()?.id;
-    this.resetWorkspaceContext(workspaceId ?? null);
+    this.resetWorkspaceContext();
     if (!workspaceId) {
       return false;
     }
@@ -81,7 +84,7 @@ export class ExpenseService {
     input: ExpenseCreateInput,
   ): Promise<{ readonly data: Expense | null; readonly error: Error | null }> {
     const workspaceId = this.workspace.currentWorkspace()?.id;
-    this.resetWorkspaceContext(workspaceId ?? null);
+    this.resetWorkspaceContext();
     if (!workspaceId) return { data: null, error: new Error('Kein aktives Konto.') };
 
     try {
@@ -153,11 +156,12 @@ export class ExpenseService {
     workspaceId: string,
     dateKey: string,
     syncContext: string,
+    context: ReturnType<typeof readContext>,
   ): Promise<void> {
     let materializationError: Error | null = null;
     if (this.recurring) {
       const rulesLoaded = await this.recurring.load();
-      if (!this.isCurrentWorkspace(workspaceId)) return;
+      if (this.context !== context || !this.isCurrentWorkspace(workspaceId)) return;
       if (!rulesLoaded) {
         const error = this.recurring.loadError();
         if (error) this.loadError.set(error);
@@ -165,12 +169,13 @@ export class ExpenseService {
       }
 
       const materialized = await this.recurring.materializeDue(dateKey);
-      if (!this.isCurrentWorkspace(workspaceId)) return;
+      if (this.context !== context || !this.isCurrentWorkspace(workspaceId)) return;
       materializationError = materialized.error;
+      if (materialized.count) this.pending.invalidate();
     }
 
     const expensesLoaded = await this.loadWorkspace(workspaceId);
-    if (!this.isCurrentWorkspace(workspaceId)) return;
+    if (this.context !== context || !this.isCurrentWorkspace(workspaceId)) return;
     if (materializationError) {
       this.loadError.set(materializationError);
       return;
@@ -178,7 +183,11 @@ export class ExpenseService {
     if (expensesLoaded) this.lastSyncedContext = syncContext;
   }
 
-  private async loadWorkspace(workspaceId: string): Promise<boolean> {
+  private loadWorkspace(workspaceId: string): Promise<boolean> {
+    return this.pending.run(this.context, () => this.fetchExpenses(workspaceId));
+  }
+
+  private async fetchExpenses(workspaceId: string): Promise<boolean> {
     const requestId = ++this.loadRequestSequence;
 
     this.isLoading.set(true);
@@ -205,12 +214,12 @@ export class ExpenseService {
 
       if (!this.isLatestRequest(workspaceId, requestId)) return false;
       this.expensesRaw.set(expenses);
+      this.loadedWorkspaceId.set(workspaceId);
       return true;
     } catch (cause: unknown) {
       if (!this.isLatestRequest(workspaceId, requestId)) return false;
       const error = this.syncStatus.melde('Laden der Ausgaben', cause);
       this.loadError.set(error);
-      this.expensesRaw.set([]);
       return false;
     } finally {
       if (this.isLatestRequest(workspaceId, requestId)) {
@@ -232,7 +241,7 @@ export class ExpenseService {
     changes: ExpenseUpdateInput | { readonly deleted_at: string },
   ): Promise<{ readonly data: Expense | null; readonly error: Error | null }> {
     const workspaceId = this.workspace.currentWorkspace()?.id;
-    this.resetWorkspaceContext(workspaceId ?? null);
+    this.resetWorkspaceContext();
     if (!workspaceId) return { data: null, error: new Error('Kein aktives Konto.') };
     const existing = this.expensesRaw().find((expense) => expense.id === id);
 
@@ -258,9 +267,10 @@ export class ExpenseService {
     }
   }
 
-  private resetWorkspaceContext(workspaceId: string | null): boolean {
-    if (this.workspaceContextId === workspaceId) return false;
-    this.workspaceContextId = workspaceId;
+  private resetWorkspaceContext(): boolean {
+    const context = readContext(this.workspace);
+    if (this.context === context) return false;
+    this.context = context;
     this.lastSyncedContext = null;
     this.syncPromises.clear();
     this.loadRequestSequence += 1;
@@ -272,7 +282,7 @@ export class ExpenseService {
 
   private isCurrentWorkspace(workspaceId: string): boolean {
     return (
-      this.workspaceContextId === workspaceId &&
+      this.context === readContext(this.workspace) &&
       this.workspace.currentWorkspace()?.id === workspaceId
     );
   }

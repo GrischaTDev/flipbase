@@ -142,7 +142,7 @@ const server = createServer(async (request, response) => {
   }
   try {
     let selectedRoot = activeRoot;
-    let selectedPath = path;
+    let selectedPath = /^\/(kuendigen|widerrufen)$/.test(path) ? `${path}.html` : path;
     const archived = /^\/app-builds\/([a-f0-9]{64})(\/.*)$/.exec(path);
     if (archived) {
       const candidates = [root, secondRoot, legacyRoot].filter(Boolean);

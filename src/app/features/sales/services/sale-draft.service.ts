@@ -1,4 +1,6 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { PendingRead, readContext, workspaceValue } from '../../../core/services/pending-read';
+import { WorkspaceService } from '../../../core/services/workspace.service';
+import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import type { Json } from '../../../core/models/supabase.types';
 import {
@@ -30,12 +32,23 @@ const SALE_DRAFT_COLUMNS =
 @Injectable({ providedIn: 'root' })
 export class SaleDraftService {
   private readonly supabase = inject(SupabaseService);
-  readonly drafts = signal<readonly SaleDraft[]>([]);
-  readonly loadedWorkspaceId = signal<string | null>(null);
-  readonly loadError = signal<string | null>(null);
+  private readonly workspace = inject(WorkspaceService);
+  private readonly pending = new PendingRead<void>();
+  readonly drafts = workspaceValue<readonly SaleDraft[]>(this.workspace, []);
+  readonly loadedWorkspaceId = workspaceValue<string | null>(this.workspace, null);
+  readonly loadError = workspaceValue<string | null>(this.workspace, null);
   private loadRequestId = 0;
 
-  async load(workspaceId: string): Promise<void> {
+  load(workspaceId: string): Promise<void> {
+    if (this.workspace.currentWorkspace()?.id !== workspaceId) return Promise.resolve();
+    const context = readContext(this.workspace);
+    return this.pending.run(context, () => this.fetchDrafts(workspaceId, context));
+  }
+
+  private async fetchDrafts(
+    workspaceId: string,
+    context: ReturnType<typeof readContext>,
+  ): Promise<void> {
     const requestId = ++this.loadRequestId;
     this.loadError.set(null);
     const { data, error } = await this.supabase.client
@@ -43,7 +56,7 @@ export class SaleDraftService {
       .select(SALE_DRAFT_COLUMNS)
       .eq('workspace_id', workspaceId)
       .order('updated_at', { ascending: false });
-    if (requestId !== this.loadRequestId) return;
+    if (requestId !== this.loadRequestId || context !== readContext(this.workspace)) return;
     if (error) {
       this.loadError.set('Verkaufsentwürfe konnten nicht geladen werden.');
       return;
@@ -139,6 +152,11 @@ export class SaleDraftService {
       : this.supabase.client.from('sale_drafts').insert(values);
     const { data, error } = await query.select('id').single();
     if (error || !data) throw new Error('Der Verkaufsentwurf konnte nicht gespeichert werden.');
+    if (this.workspace.currentWorkspace()?.id === input.workspaceId) {
+      this.pending.invalidate();
+      this.loadRequestId++;
+      this.loadedWorkspaceId.set(null);
+    }
     return data.id;
   }
 
@@ -149,6 +167,9 @@ export class SaleDraftService {
       .eq('workspace_id', workspaceId)
       .eq('id', id);
     if (error) throw new Error('Der Verkaufsentwurf konnte nicht gelöscht werden.');
+    if (this.workspace.currentWorkspace()?.id !== workspaceId) return;
+    this.pending.invalidate();
+    this.loadRequestId++;
     this.drafts.update((drafts) => drafts.filter((draft) => draft.id !== id));
   }
 }

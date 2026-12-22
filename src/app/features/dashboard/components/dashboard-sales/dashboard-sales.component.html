@@ -62,10 +62,12 @@
           <strong
             class="text-right text-sm tabular-nums @xl:min-w-19"
             [title]="
-              row.resultAfterDirectCosts === null
-                ? 'Kosten noch offen'
-                : 'Gewinn ' +
-                  (row.resultAfterDirectCosts | currency: 'EUR' : 'symbol' : '1.2-2' : 'de')
+              !costsReady()
+                ? null
+                : row.resultAfterDirectCosts === null
+                  ? 'Kosten noch offen'
+                  : 'Gewinn ' +
+                    (row.resultAfterDirectCosts | currency: 'EUR' : 'symbol' : '1.2-2' : 'de')
             "
             >{{ row.revenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}</strong
           >
