@@ -221,7 +221,8 @@ async function setup(
     ...editBrowser,
   };
   const broker = {
-    open: async (scope: BrowserSessionScope) => {
+    open: async (scope: BrowserSessionScope, mode?: 'shipping') => {
+      if (shippingLabels) assert.equal(mode, 'shipping');
       opens++;
       owner = scope;
       return sessionId;
@@ -2066,7 +2067,7 @@ test('manueller Vollimport erhält Kaufbelege auch für den vierten nicht vertie
   }
 });
 
-test('shipping labels are requested in the account browser and stored after a confirmed result', async () => {
+test('Versandscheine werden direkt angefordert und erst nach Bestätigung gespeichert', async () => {
   const saleId = '25600000-0000-4000-8000-000000000051';
   const sale = {
     accountId: '123',

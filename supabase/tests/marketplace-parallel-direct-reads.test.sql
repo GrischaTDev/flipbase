@@ -63,6 +63,21 @@ select is(pg_temp.claim(),'6 direkt','Die Inseratprüfung liest über die Konto-
 select pg_temp.close(6);
 update public.marketplace_account_actions set state='succeeded',finished_at=clock_timestamp() where kind='listing_state_read';
 
+-- Versand liest und bestellt ohne Chrome, auch beim Nachprüfen einer unklaren Bestellung.
+select pg_temp.add(6,'shipping_label_request',false);
+select is(pg_temp.claim(),'6 direkt','Versandscheinabruf reserviert keinen Chrome-Platz');
+select pg_temp.close(6);
+update public.marketplace_account_actions set state='succeeded',finished_at=clock_timestamp() where kind='shipping_label_request';
+select pg_temp.add(6,'shipping_label_request',true);
+select is(pg_temp.claim(),'6 direkt','Auch die Anforderung belegt nur einen Direktplatz');
+select pg_temp.close(6);
+update public.marketplace_account_actions set state='succeeded',finished_at=clock_timestamp() where kind='shipping_label_request';
+insert into public.marketplace_account_actions(workspace_id,connection_id,requested_by,request_id,request_hash,kind,payload,provider_profile_id,external_account_id,is_write,reconciliation_action_id)
+  select workspace_id,connection_id,requested_by,gen_random_uuid(),repeat('a',64),'outcome_reconcile','{}',provider_profile_id,external_account_id,false,public_id
+  from public.marketplace_account_actions where kind='shipping_label_request' and is_write;
+select ok((select public.marketplace_browser_job_reads_directly('account_action',public_id::text,workspace_id,connection_id) from public.marketplace_account_actions where kind='outcome_reconcile'),'Nachprüfung eines Versandscheins reserviert keinen Chrome-Platz');
+update public.marketplace_account_actions set state='cancelled',finished_at=clock_timestamp() where kind='outcome_reconcile';
+
 -- Ein Chat überholt keine frühere Änderung am selben Konto.
 select pg_temp.add(6,'profile_details_save',true);
 select pg_temp.add(6,'conversations_read');

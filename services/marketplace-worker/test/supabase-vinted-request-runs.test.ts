@@ -54,4 +54,6 @@ test('an opened chat is marked so it does not distort the sync comparison', asyn
   await runs.record('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', [attempt], 'conversation');
   const { p_runs } = JSON.parse(body) as { p_runs: Record<string, unknown>[] };
   assert.deepEqual(p_runs[0]?.['detail'], { anlass: 'Chat geöffnet' });
+  await runs.record('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', [attempt], 'shipping');
+  assert.deepEqual(JSON.parse(body).p_runs[0].detail, { anlass: 'Versandschein' });
 });

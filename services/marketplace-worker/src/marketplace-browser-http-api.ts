@@ -102,7 +102,7 @@ import {
 } from './vinted-browser-listing-photo-order.ts';
 
 interface BrowserBroker {
-  open(scope: BrowserSessionScope): Promise<string>;
+  open(scope: BrowserSessionScope, mode?: 'shipping'): Promise<string>;
   run<T>(
     scope: BrowserSessionScope,
     sessionId: string,
@@ -1764,13 +1764,13 @@ export class MarketplaceBrowserHttpApi {
         } catch {
           throw new RequestError(403);
         }
-        // Teilt die Sperre mit der Synchronisierung: ein Konto, ein Browservorgang.
+        // Auch ohne Browser bleibt das Konto für parallele Abgleiche gesperrt.
         const key = `${scope.workspaceId}:${scope.connectionId}:sync`;
         if (this.inFlight.has(key)) throw new RequestError(429);
         this.inFlight.add(key);
         let sessionId: string | undefined;
         try {
-          sessionId = await (this.broker.openAction?.(scope) ?? this.broker.open(scope));
+          sessionId = await this.broker.open(scope, 'shipping');
           const currentSessionId = sessionId;
           const result = await this.broker.run(scope, currentSessionId, async (browser) => {
             if (!browser.requestShippingLabel) throw new RequestError(503);
@@ -1786,8 +1786,7 @@ export class MarketplaceBrowserHttpApi {
               },
             );
           });
-          await (this.broker.finishAction?.(scope, currentSessionId) ??
-            this.broker.close(scope, currentSessionId));
+          await this.broker.close(scope, currentSessionId);
           sessionId = undefined;
           if (result.outcome !== 'ready') {
             json(response, 200, {

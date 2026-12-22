@@ -7,6 +7,7 @@ import type { BrowserDesktop, BrowserDragPoint } from './cloud-browser-contracts
 import { ChromiumContainerLauncher } from './chromium-container-launcher.ts';
 import type { ChromiumPoolMetrics } from './chromium-pool-metrics.ts';
 import { ChromiumProfileStore } from './chromium-profile-store.ts';
+import type { ShippingTarget } from './chromium-broker-client.ts';
 import { VintedDirectRequests, type DirectReadProxy } from './vinted-direct-request.ts';
 import type { VintedDirectResponse } from './vinted-direct-allowed-addresses.ts';
 import {
@@ -25,11 +26,17 @@ export interface ChromiumHostOperations {
   purge(profileId: string): Promise<void>;
   desktop(profileId: string): BrowserDesktop;
   invoke?(profileId: string, session: string, command: unknown): Promise<unknown>;
-  /** Lesesitzung ohne Chrome; nur bei beendetem Browserprofil. */
+  /** Direktzugriff nur bei beendetem Browserprofil. Versandaufträge sind an eine Transaktion gebunden. */
   openDirectRead?(
     profileId: string,
     proxy: DirectReadProxy,
+    shipping?: ShippingTarget,
   ): Promise<{ session: string; accessExpiresAt: number | null }>;
+  orderShippingLabel?(
+    profileId: string,
+    session: string,
+    order: unknown,
+  ): Promise<VintedDirectResponse>;
   directRead?(profileId: string, session: string, path: unknown): Promise<VintedDirectResponse>;
   closeDirectRead?(profileId: string): void;
 }
@@ -134,11 +141,15 @@ export function chromiumHostOperations(
         throw new Error('Browsersitzung abgelaufen');
       return launcher.command(profileId, command);
     },
-    openDirectRead: async (profileId, proxy) => {
+    openDirectRead: async (profileId, proxy, shipping) => {
       if (contexts.has(profileId) || !profileId.startsWith('chromium_'))
         throw new Error('Browserprofil ist noch geöffnet');
       // Bestätigt auch nach einem Neustart, dass kein Browser dieses Profil noch verwendet.
-      return directReads.open(profileId, await profiles.prepareStopped(profileId), proxy);
+      return directReads.open(profileId, await profiles.prepareStopped(profileId), proxy, shipping);
+    },
+    orderShippingLabel: async (profileId, session, order) => {
+      if (contexts.has(profileId)) throw new Error('Browserprofil ist noch geöffnet');
+      return directReads.orderShippingLabel(profileId, session, order);
     },
     directRead: async (profileId, session, path) => {
       if (contexts.has(profileId)) throw new Error('Browserprofil ist noch geöffnet');
@@ -245,7 +256,8 @@ export async function dispatchChromiumHostCommand(
   const keys: Record<string, string[]> = {
     launch: ['settings'],
     invoke: ['session', 'command'],
-    openDirectRead: ['proxy'],
+    openDirectRead: ['proxy', 'shipping'],
+    orderShippingLabel: ['session', 'order'],
     directRead: ['session', 'path'],
     closeDirectRead: [],
     recover: [],
@@ -280,7 +292,27 @@ export async function dispatchChromiumHostCommand(
   }
   if (action === 'openDirectRead') {
     if (!operations.openDirectRead) throw new Error('Direkter Abruf nicht verfügbar');
-    return operations.openDirectRead(profileId, proxySettings(request.proxy));
+    let shipping: ShippingTarget | undefined;
+    if (request.shipping !== undefined) {
+      const { transactionId, readOnly } = record(request.shipping);
+      if (
+        typeof transactionId !== 'string' ||
+        !/^[1-9][0-9]{0,31}$/.test(transactionId) ||
+        typeof readOnly !== 'boolean'
+      )
+        throw new Error('Ungültiger Versandauftrag');
+      shipping = { transactionId, readOnly };
+    }
+    return operations.openDirectRead(profileId, proxySettings(request.proxy), shipping);
+  }
+  if (action === 'orderShippingLabel') {
+    if (
+      !operations.orderShippingLabel ||
+      typeof request.session !== 'string' ||
+      !/^[0-9a-f-]{36}$/.test(request.session)
+    )
+      throw new Error('Ungültige Versandfreigabe');
+    return operations.orderShippingLabel(profileId, request.session, request.order);
   }
   if (action === 'directRead') {
     if (

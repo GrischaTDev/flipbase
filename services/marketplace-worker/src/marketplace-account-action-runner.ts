@@ -333,7 +333,11 @@ export class MarketplaceAccountActionRunner {
       errorCode = 'authorization_revoked';
       await authorize();
       errorCode = 'browser_unavailable';
-      sessionId = await broker.open(scope);
+      const shipping =
+        claim.actionKind === 'shipping_label_request' ||
+        (claim.actionKind === 'outcome_reconcile' &&
+          claim.reconciliationContext?.kind === 'shipping_label_request');
+      sessionId = await broker.open(scope, shipping ? 'shipping' : undefined);
       if (sessionId !== scope.accountAction?.sessionId)
         throw new Error('Falsche Auftragsreservierung');
       result = await broker.run(scope, sessionId, async (browser) => {

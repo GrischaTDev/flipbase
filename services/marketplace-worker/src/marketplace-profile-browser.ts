@@ -12,6 +12,7 @@ interface BrowserProvider {
 
 interface BrowserProviders {
   chromium: BrowserProvider & {
+    openShipping?(profileId: string, connectionId: string): Promise<CloudBrowserHandle>;
     openDirectFirst?(
       profileId: string,
       connectionId: string,
@@ -30,6 +31,13 @@ export class MarketplaceProfileBrowser {
   }
   async open(profileId: string): Promise<CloudBrowserHandle> {
     return (await this.resolveProvider(profileId)).open(profileId);
+  }
+  async openShipping(profileId: string, connectionId: string): Promise<CloudBrowserHandle> {
+    await this.resolveProvider(profileId);
+    const { chromium } = this.providers;
+    if (!chromium.openShipping)
+      throw new Error('Direkter Versandzugriff für dieses Profil nicht verfügbar');
+    return chromium.openShipping(profileId, connectionId);
   }
   /** Abgleiche, geöffnete Chats und Inseratprüfungen lesen zuerst ohne Browser. */
   async openForRead(

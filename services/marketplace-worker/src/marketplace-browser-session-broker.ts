@@ -162,6 +162,7 @@ interface BrowserProfileStore {
 }
 
 interface CloudBrowserProvider {
+  openShipping?(profileId: string, connectionId: string): Promise<CloudBrowserHandle>;
   open(profileId: string): Promise<CloudBrowserHandle>;
   /** Nur für lesende Abgleiche; darf ohne Browser beginnen und wartet vor Chrome auf dessen Platz. */
   openForRead?(
@@ -484,7 +485,7 @@ export class MarketplaceBrowserSessionBroker {
         await this.terminate(id, session);
   }
 
-  async open(scope: BrowserSessionScope): Promise<string> {
+  async open(scope: BrowserSessionScope, mode?: 'shipping'): Promise<string> {
     let stage: BrowserStartStage = 'authorization';
     let startDetail: string | undefined;
     try {
@@ -521,12 +522,16 @@ export class MarketplaceBrowserSessionBroker {
         if (!(await this.runtimeAuthorized())) throw new Error('Worker-Zugriff unterbrochen');
         stage = 'browser_start';
         const readPurpose = scope.syncRead ? 'sync' : scope.accountAction?.readPurpose;
-        browser =
-          readPurpose && this.options.browsers.openForRead
-            ? await this.options.browsers.openForRead(profileId, readPurpose, () =>
-                this.waitForChrome(lease),
-              )
-            : await this.options.browsers.open(profileId);
+        if (mode === 'shipping') {
+          if (!this.options.browsers.openShipping) throw new Error('Direkter Versandzugriff fehlt');
+          browser = await this.options.browsers.openShipping(profileId, scope.connectionId);
+        } else
+          browser =
+            readPurpose && this.options.browsers.openForRead
+              ? await this.options.browsers.openForRead(profileId, readPurpose, () =>
+                  this.waitForChrome(lease),
+                )
+              : await this.options.browsers.open(profileId);
         stage = 'lease_confirm';
         if (
           lease.expiresAt <= Date.now() ||

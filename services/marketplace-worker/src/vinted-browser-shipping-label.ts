@@ -1,8 +1,15 @@
 import type { ShippingPlan } from './vinted-shipping-label-contracts.ts';
 import { beforeVintedWrite } from './vinted-write-authorization.ts';
 import { isVintedSellerOrder } from './vinted-conversation-sale-read.ts';
-import type { Page } from 'playwright';
-import { readVintedCsrfToken } from './vinted-browser-messages.ts';
+import { setTimeout as wait } from 'node:timers/promises';
+import type {
+  ShippingOrder,
+  ShippingTarget,
+  VintedDirectReadSession,
+} from './chromium-broker-client.ts';
+import type { VintedDirectResponse } from './vinted-direct-allowed-addresses.ts';
+import { parseVintedAccountIdentity } from './vinted-browser-reader.ts';
+import { parseVintedAccountBan } from './vinted-account-import.ts';
 import {
   isVintedShippingLabelUrl,
   vintedShippingCarrierName,
@@ -41,7 +48,7 @@ export interface VintedShippingLabelResult {
 
 export interface VintedShippingLabelAdapter {
   read(path: string): Promise<unknown>;
-  write(path: string, method: 'PUT', body: Record<string, unknown>): Promise<unknown>;
+  write(path: string, method: 'PUT', body: ShippingOrder): Promise<unknown>;
   authorize(): Promise<void>;
   wait(milliseconds: number): Promise<void>;
 }
@@ -174,69 +181,91 @@ export async function executeVintedShippingLabel(
   }
 }
 
-/** Führt den Ablauf in der angemeldeten Vinted-Seite des Cloud-Browsers aus. */
+/** Kein Start und keine Erneuerung einer Browsersitzung, auch bei einer abgelehnten Anfrage. */
 export async function requestVintedShippingLabel(
-  page: Page,
+  open: (target: ShippingTarget) => Promise<VintedDirectReadSession>,
+  blocked: () => void,
+  steps: import('./vinted-direct-reader.ts').VintedDirectReadStep[],
   accountId: string,
   externalConversationId: string,
   transactionId: string,
   authorize: () => Promise<void>,
-  readOnly: boolean | ShippingPlan = false,
+  plan: boolean | ShippingPlan = false,
 ): Promise<VintedShippingLabelResult> {
-  async function request(path: string, method: 'GET' | 'PUT', body?: Record<string, unknown>) {
-    await authorize();
-    if (new URL(page.url()).origin !== 'https://www.vinted.de')
-      throw new VintedShippingLabelError('login_required');
-    const token = method === 'GET' ? null : await readVintedCsrfToken(page);
-    if (method !== 'GET' && !token) throw new VintedShippingLabelError('login_required');
-    if (method !== 'GET') await beforeVintedWrite(authorize);
-    const response = await page.evaluate(
-      async ({ path, method, body, token }) => {
-        if (location.origin !== 'https://www.vinted.de') return { status: 401, payload: null };
-        const response = await fetch(path, {
-          method,
-          credentials: 'include',
-          redirect: 'error',
-          cache: 'no-store',
-          headers: {
-            Accept: 'application/json',
-            ...(token ? { 'X-CSRF-Token': token } : {}),
-            ...(body ? { 'Content-Type': 'application/json' } : {}),
-          },
-          ...(body ? { body: JSON.stringify(body) } : {}),
-          signal: AbortSignal.timeout(10000),
-        });
-        return {
-          status: response.status,
-          payload: response.headers.get('content-type')?.includes('application/json')
-            ? await response.json().catch(() => null)
-            : null,
-        };
-      },
-      { path, method, body, token },
-    );
-    if (response.status < 200 || response.status >= 300 || response.payload === null)
+  let session: VintedDirectReadSession | undefined;
+  async function responseData(
+    label: string,
+    request: Promise<VintedDirectResponse>,
+  ): Promise<unknown> {
+    const start = performance.now();
+    const response = await request;
+    steps.push({ label, status: response.status, ms: Math.round(performance.now() - start) });
+    if (response.isChallenge || response.status === 403) blocked();
+    if (
+      response.isChallenge ||
+      response.status < 200 ||
+      response.status >= 300 ||
+      !response.isJson ||
+      response.failure
+    ) {
       throw new VintedShippingLabelError(
-        response.status === 401
-          ? 'login_required'
-          : response.status === 403
-            ? 'challenge_required'
+        response.isChallenge || response.status === 403
+          ? 'challenge_required'
+          : response.status === 401
+            ? 'login_required'
             : response.status === 429
               ? 'rate_limited'
               : 'provider_unavailable',
       );
-    return response.payload as unknown;
+    }
+    const payload: unknown = JSON.parse(response.body);
+    if (payload === null) throw new VintedShippingLabelError('provider_unavailable');
+    return payload;
   }
-  return executeVintedShippingLabel(
-    {
-      read: (path) => request(path, 'GET'),
-      write: (path, method, body) => request(path, method, body),
-      authorize,
-      wait: (milliseconds) => page.waitForTimeout(milliseconds),
-    },
-    accountId,
-    externalConversationId,
-    transactionId,
-    readOnly,
-  );
+  try {
+    return await executeVintedShippingLabel(
+      {
+        authorize,
+        wait: (ms) => wait(ms),
+        read: async (path) => {
+          await authorize();
+          if (!session) {
+            session = await open({
+              transactionId,
+              readOnly: plan === true || (typeof plan === 'object' && plan.mode === 'read'),
+            });
+            if (!session.accessExpiresAt || session.accessExpiresAt <= Date.now())
+              throw new VintedShippingLabelError('login_required');
+            const profile = await responseData('konto', session.read('/api/v2/users/current'));
+            if (
+              parseVintedAccountIdentity(profile)?.id !== accountId ||
+              parseVintedAccountBan(profile)?.banned
+            )
+              throw new VintedShippingLabelError('not_seller');
+            await authorize();
+          }
+          return responseData(
+            path.endsWith('/label_url')
+              ? 'Versandschein abrufen'
+              : path.startsWith('/api/v2/transactions/')
+                ? 'verkauf'
+                : 'versand',
+            session.read(path),
+          );
+        },
+        write: async (_path, _method, order) => {
+          if (!session?.orderShippingLabel)
+            throw new VintedShippingLabelError('provider_unavailable');
+          await beforeVintedWrite(authorize);
+          return responseData('Versandschein anfordern', session.orderShippingLabel(order));
+        },
+      },
+      accountId,
+      externalConversationId,
+      transactionId,
+      plan,
+    );
+  } finally {
+    await session?.close();
+  }
 }

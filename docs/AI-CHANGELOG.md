@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-21 - Juna - Vinted-Versandscheine ohne Browserstart
+
+- Manuelle und automatische Abrufe, Anforderungen und die lesende Nachprüfung unklarer Bestellungen laufen jetzt ausschließlich direkt über das gebundene Konto. Die Warteschlange nutzt dafür einen Direktplatz und behält Konto- und IP-Sperren bei. Der bisherige Browserbefehl entfällt.
+- Ohne kompatibles Profil mit Konto-Proxy, gültige Anmeldung oder Vinted-Freigabe bricht der Auftrag ohne Browserstart ab. Der normale Kontoabgleich bleibt unverändert. Die Administration kennzeichnet direkte Versandscheinabrufe im bestehenden Abrufprotokoll ohne Adressen oder Dateilinks. Die Bestellung ist auf eine Transaktion, eine bestätigte Adresse und einen Schreibversuch begrenzt.
+- Mit simulierten Vinted-Antworten einschließlich Fehlern und Widerruf null Browserstarts gemessen. Alle 7.627 Datenbanktests bestanden. Für den Direktzugriff gibt es keine Freigabeliste für einzelne Konten. Typprüfung, Worker-Bau und Migrationsprüfungen erfolgreich. Kein echter Versandschein angefordert. Für den Livebetrieb müssen Worker und Hostdienst zusammen mit der Migration ausgerollt werden.
+
 ## 2026-12-21 - Juna - Veraltete GoLogin-Reste vollständig aus Worker, Frontend, Deploy und Tests entfernen
 
 - Alle ungenutzten GoLogin-Module (`gologin-api-limit.ts`, `gologin-cloud-browser.ts`, `gologin-profile-network.ts`, `gologin-profile-provisioner.ts`, `gologin-session-proxy.ts`, `migrate-chromium-profiles.ts` samt zugehörigen Tests und `deploy/docker-compose.marketplace-gologin-override.yml`) wurden entfernt und die gemeinsam genutzten Browser-Verträge sauber nach `services/marketplace-worker/src/cloud-browser-contracts.ts` ausgelagert.
