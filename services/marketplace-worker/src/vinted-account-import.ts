@@ -1581,6 +1581,28 @@ function isVintedPortalConversation(relation: Record<string, unknown> | null): b
   );
 }
 
+/**
+ * Prüft, ob im Browser nach einem HTTP-403-Fehler auf `/api/v2/users/current` gar keine
+ * angemeldete Nutzer-Sitzung mehr vorliegt (fehlendes `access_token_web` oder Gast-Token
+ * `scope: "public"` nach `/web/api/auth/expire-cookies`).
+ */
+async function hasLoggedOutVintedAccessCookie(page: Page): Promise<boolean> {
+  try {
+    if (typeof page.context !== 'function') return false;
+    const context = page.context();
+    if (!context || typeof context.cookies !== 'function') return false;
+    const cookies = await context.cookies('https://www.vinted.de/api/v2/users/current');
+    const token = cookies.find((cookie) => cookie.name === 'access_token_web')?.value;
+    if (!token) return true;
+    const payload = record(
+      JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8')),
+    );
+    return typeof payload?.['scope'] === 'string' && payload['scope'] !== 'user';
+  } catch {
+    return false;
+  }
+}
+
 /** Liest das angemeldete Konto im Browser und wartet eine laufende Sitzungserneuerung ab. */
 async function readBrowserProfile(
   page: Page,
@@ -1606,6 +1628,13 @@ async function readBrowserProfile(
   try {
     return await vintedJson(page, '/api/v2/users/current', reads);
   } catch (error) {
+    if (error instanceof VintedImportRequestError && error.reason === 'forbidden') {
+      // Vinted antwortet bei einer abgemeldeten Gast-Sitzung (`scope: "public"`) mit HTTP 403
+      // (`code: 106`) statt 401. Das ist eine abgelaufene Anmeldung, keine Kontosperre.
+      if (await hasLoggedOutVintedAccessCookie(page)) {
+        throw new VintedImportRequestError('unauthorized');
+      }
+    }
     if (!(error instanceof VintedImportRequestError) || error.reason !== 'unauthorized')
       throw error;
     // Die gespeicherte Anmeldung kann erst durch die Seiteninitialisierung
@@ -1652,6 +1681,12 @@ async function readBrowserProfile(
       try {
         return await vintedJson(page, '/api/v2/users/current', reads);
       } catch (retryError) {
+        if (
+          retryError instanceof VintedImportRequestError &&
+          retryError.reason === 'forbidden' &&
+          (await hasLoggedOutVintedAccessCookie(page))
+        )
+          throw new VintedImportRequestError('unauthorized');
         if (
           !(retryError instanceof VintedImportRequestError) ||
           retryError.reason !== 'unauthorized' ||

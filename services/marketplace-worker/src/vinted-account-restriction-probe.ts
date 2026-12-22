@@ -177,11 +177,14 @@ export class VintedRestrictionProbeLog {
 }
 
 /**
- * Kennungen, mit denen Vinted die Profilabfrage eines dauerhaft gesperrten Kontos ablehnt.
- * Belegt: `106` („access_denied“, 17.12.2026). Weitere Codes erst nach Beobachtung in der
- * internen Codeliste (`marketplace_vinted_account_signals`) ergänzen.
+ * Kennungen, mit denen Vinted die Profilabfrage eines dauerhaft gesperrten Kontos eindeutig
+ * ablehnt. `106` („access_denied“) ist bewusst NICHT enthalten: Am 22.12.2026 wurde belegt,
+ * dass Vinted genau denselben Code `106` auch bei jeder abgemeldeten Gast-Sitzung
+ * (`scope: "public"`, z. B. nach `/web/api/auth/expire-cookies`) liefert — selbst beim
+ * ursprünglichen Referenzkonto vom 17.12.2026 lagen Gast-Cookies vor. Neue Codes erst nach
+ * eindeutigem Nachweis bei nachweislich angemeldeter Sitzung ergänzen.
  */
-export const vintedPermanentBanCodes: ReadonlySet<number> = new Set([106]);
+export const vintedPermanentBanCodes: ReadonlySet<number> = new Set();
 
 /** Flaches Rohsignal für die interne Codeliste; `source` nennt die Herkunft. */
 export type VintedAccountBanSignal = Readonly<Record<string, VintedRestrictionValue>>;

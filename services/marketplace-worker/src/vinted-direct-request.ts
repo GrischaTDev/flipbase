@@ -137,14 +137,16 @@ export function readVintedProfileCookies(profileDirectory: string): DirectReadCo
   }
 }
 
-/** Ablauf der Anmeldung in Millisekunden oder null, wenn keine lesbare Anmeldung vorliegt. */
+/** Ablauf der angemeldeten Sitzung in Millisekunden oder null (auch bei Gast-Tokens `scope: "public"`). */
 export function vintedAccessExpiresAt(cookies: readonly DirectReadCookie[]): number | null {
   try {
     const token = cookies.find((cookie) => cookie.name === 'access_token_web')?.value;
     const payload: unknown = JSON.parse(
       Buffer.from(token?.split('.')[1] ?? '', 'base64url').toString('utf8'),
     );
-    const expiry = (payload as { exp?: unknown } | null)?.exp;
+    const claims = payload as { exp?: unknown; scope?: unknown } | null;
+    if (typeof claims?.scope === 'string' && claims.scope !== 'user') return null;
+    const expiry = claims?.exp;
     return typeof expiry === 'number' && Number.isFinite(expiry) ? expiry * 1000 : null;
   } catch {
     return null;

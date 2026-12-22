@@ -53,3 +53,44 @@ test('ohne Erneuerungsseite wird nicht gewartet', async () => {
   assert.ok(Date.now() - startedAt < 200);
   assert.deepEqual(events, []);
 });
+
+test('protokolliert fehlgeschlagene Token-Erneuerung und expire-cookies datenfrei und entfernt Listener', async () => {
+  let polls = 0;
+  const listeners = new Set<(response: { url(): string; status(): number }) => void>();
+  const page = {
+    url: () => (polls++ < 1 ? renewalUrl : 'https://www.vinted.de/'),
+    on: (event: string, listener: (response: { url(): string; status(): number }) => void) => {
+      if (event === 'response') {
+        listeners.add(listener);
+        listener({ url: () => 'https://www.vinted.de/web/api/auth/refresh', status: () => 401 });
+        listener({
+          url: () => 'https://www.vinted.de/web/api/auth/expire-cookies',
+          status: () => 302,
+        });
+      }
+    },
+    off: (event: string, listener: (response: { url(): string; status(): number }) => void) => {
+      if (event === 'response') listeners.delete(listener);
+    },
+    waitForLoadState: async () => undefined,
+  } as unknown as Page;
+
+  const lines: string[] = [];
+  const originalWrite = process.stderr.write;
+  process.stderr.write = ((chunk: string | Uint8Array) => {
+    lines.push(String(chunk));
+    return true;
+  }) as typeof process.stderr.write;
+  try {
+    assert.equal(await waitForVintedSessionRenewal(page, async () => undefined, 2_000), true);
+  } finally {
+    process.stderr.write = originalWrite;
+  }
+  assert.equal(listeners.size, 0);
+  assert.equal(lines.length, 1);
+  const logged = JSON.parse(lines[0]!);
+  assert.equal(logged.event, 'vinted_session_refresh_outcome');
+  assert.deepEqual(logged.refreshStatuses, [401]);
+  assert.equal(logged.expiredCookies, true);
+  assert.equal(typeof logged.elapsedMs, 'number');
+});

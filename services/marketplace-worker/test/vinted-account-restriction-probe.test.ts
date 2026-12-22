@@ -220,15 +220,15 @@ test('a successful profile read adds the restriction probe to the account import
   assert.deepEqual(snapshot.accountRestrictionProbe?.fields, { is_account_banned: false });
 });
 
-test('deutet abgelehnte Profilabfragen nur mit bekanntem Code als dauerhafte Sperre', () => {
+test('stuft HTTP 403 mit code 106 nicht als dauerhafte Sperre ein, protokolliert aber das Rohsignal', () => {
   const json = (code: number) =>
     readVintedForbiddenProfileResponse(
       'application/json; charset=utf-8',
       JSON.stringify({ code, message: 'Zugang verweigert', message_code: 'access_denied' }),
     );
-  // Gemessen am 17.12.2026 bei einer dauerhaften Sperre.
+  // Belegt am 22.12.2026: code 106 kommt auch bei abgemeldeten Gast-Tokens (scope: "public").
   assert.deepEqual(readVintedForbiddenAccountBan(json(106)), {
-    banned: true,
+    banned: false,
     signal: {
       source: 'forbidden',
       status: 403,
@@ -247,6 +247,65 @@ test('deutet abgelehnte Profilabfragen nur mit bekanntem Code als dauerhafte Spe
     null,
   );
   assert.equal(readVintedForbiddenAccountBan({ source: 'profile', fields: { code: 106 } }), null);
+});
+
+test('wandelt HTTP 403 auf /api/v2/users/current bei Gast-Token (scope: public) in unauthorized um', async (t) => {
+  const fetchMock = mock.method(globalThis, 'fetch', async () =>
+    Response.json(
+      { code: 106, message: 'Zugang verweigert', message_code: 'access_denied' },
+      { status: 403 },
+    ),
+  );
+  t.after(() => fetchMock.mock.restore());
+  const makeJwt = (payload: Record<string, unknown>) =>
+    `h.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.s`;
+  const pageWithCookie = (token: string | null): Page =>
+    ({
+      url: () => 'https://www.vinted.de/',
+      isClosed: () => false,
+      context: () => ({
+        cookies: async () => (token ? [{ name: 'access_token_web', value: token }] : []),
+      }),
+      evaluate: async (script: (path: string) => Promise<unknown>, path: string) => script(path),
+    }) as unknown as Page;
+
+  // Gast-Token nach /web/api/auth/expire-cookies -> abgemeldet (needs_login), kein Sperrsignal.
+  await assert.rejects(
+    readVintedAccountImport(
+      pageWithCookie(makeJwt({ scope: 'public', exp: 1_900_000_000 })),
+      async () => undefined,
+    ),
+    (error) =>
+      error instanceof VintedImportReadError &&
+      error.stage === 'profile' &&
+      error.cause instanceof VintedImportRequestError &&
+      error.cause.reason === 'unauthorized' &&
+      error.cause.restrictionProbe === undefined,
+  );
+
+  // Fehlendes access_token_web -> ebenfalls abgemeldet.
+  await assert.rejects(
+    readVintedAccountImport(pageWithCookie(null), async () => undefined),
+    (error) =>
+      error instanceof VintedImportReadError &&
+      error.stage === 'profile' &&
+      error.cause instanceof VintedImportRequestError &&
+      error.cause.reason === 'unauthorized',
+  );
+
+  // Angemeldetes Nutzer-Token (scope: "user") mit HTTP 403 bleibt forbidden mit Signal für die Codeliste.
+  await assert.rejects(
+    readVintedAccountImport(
+      pageWithCookie(makeJwt({ scope: 'user', sub: '123', exp: 1_900_000_000 })),
+      async () => undefined,
+    ),
+    (error) =>
+      error instanceof VintedImportReadError &&
+      error.stage === 'profile' &&
+      error.cause instanceof VintedImportRequestError &&
+      error.cause.reason === 'forbidden' &&
+      error.cause.restrictionProbe?.fields['code'] === 106,
+  );
 });
 
 test('kürzt Rohsignale auf flache, kurze Werte für die Codeliste', () => {
