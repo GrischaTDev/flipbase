@@ -488,6 +488,7 @@ describe('QueryScheduler', () => {
         newListings: 0,
         seeded: 0,
         failed: 1,
+        failureKinds: { due_queries: 1 },
         updatedQueryIds: [],
       });
       expect(collector.collect).not.toHaveBeenCalled();

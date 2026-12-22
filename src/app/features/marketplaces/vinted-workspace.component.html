@@ -272,7 +272,7 @@
       }
     }
     @if (account.accountBanned && account.status !== 'disconnected') {
-      <app-notice-banner announcement="alert">
+      <app-notice-banner>
         {{ banNotice(account.accountBanUntil) }}
         @if (account.executionMode === 'cloud') {
           {{ cloudPlaceNotice(account.accountBanUntil) }}
@@ -284,7 +284,7 @@
         >Diese Kontoverbindung ist pausiert. Gespeicherte Daten bleiben lesbar.</app-notice-banner
       >
     } @else if (account.status === 'blocked') {
-      <app-notice-banner announcement="alert"
+      <app-notice-banner
         >Diese Kontoverbindung erfordert eine Prüfung. Öffne die
         Kontoeinstellungen.</app-notice-banner
       >

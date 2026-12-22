@@ -95,6 +95,7 @@ const CODE_LABELS: Readonly<Record<string, string>> = {
   cleanup: 'Browsersitzung noch nicht beendet',
   configuration_error: 'Push falsch eingerichtet',
   cycle_error: 'Suchzyklus fehlgeschlagen',
+  listing_retention_failed: 'Artikelbereinigung fehlgeschlagen',
   expired: 'Zeit abgelaufen',
   forbidden: 'Zugriff verweigert',
   identity: 'Konto stimmt nicht überein',

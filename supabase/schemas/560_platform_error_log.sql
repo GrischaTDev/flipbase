@@ -185,7 +185,12 @@ begin
     end if;
   end if;
   if new.last_cycle_error is not null and (tg_op = 'INSERT' or old.last_cycle_error is distinct from new.last_cycle_error) then
-    perform public.platform_record_error('feed_bot','error',tg_table_name,'cycle_error',new.last_cycle_error,null,null,null,null,'{}'::jsonb);
+    perform public.platform_record_error('feed_bot','error',tg_table_name,
+      case
+        when new.last_cycle_error like 'Alte Artikel konnten nicht bereinigt werden%' then 'listing_retention_failed'
+        else 'cycle_error'
+      end,
+      new.last_cycle_error,null,null,null,null,'{}'::jsonb);
   end if;
   return null;
 end;
@@ -200,6 +205,12 @@ returns boolean language plpgsql volatile security definer set search_path = '' 
 declare v_user uuid := (select auth.uid()); v_code text := left(btrim(coalesce(p_code,'')),120); v_message text := left(btrim(coalesce(p_message,'')),500);
 begin
   if v_user is null or v_code = '' or v_code ~ '[[:cntrl:]]' then return false; end if;
+  -- Reine Kundenhinweise zu Vinted-Kontosperren sind keine Systemfehler (auch für ältere PWA-Stände).
+  if v_code = 'visible_error' and (
+    v_message like 'Dieses Vinted-Konto ist bei Vinted dauerhaft gesperrt.%'
+    or v_message like 'Die befristete Sperre dieses Vinted-Kontos ist abgelaufen.%'
+    or v_message like 'Dieses Vinted-Konto ist bei Vinted noch % gesperrt%'
+  ) then return false; end if;
   -- Gleiche Meldung höchstens alle fünf Minuten, insgesamt höchstens 60 pro Stunde.
   if exists(select 1 from public.platform_error_events where user_id = v_user and area = 'app' and code = v_code
       and message is not distinct from nullif(v_message,'') and occurred_at > clock_timestamp() - interval '5 minutes') then return false; end if;

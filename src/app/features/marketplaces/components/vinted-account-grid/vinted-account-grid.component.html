@@ -498,7 +498,7 @@
       </div>
 
       @if (account.accountBanned && account.status !== 'disconnected') {
-        <app-notice-banner announcement="alert">
+        <app-notice-banner>
           {{ banNotice(account.accountBanUntil) }}
           @if (account.executionMode === 'cloud') {
             {{ cloudPlaceNotice(account.accountBanUntil) }}

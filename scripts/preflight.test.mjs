@@ -23,6 +23,7 @@ import {
   formatPreflightPlan,
   githubPreflightOutputs,
   localChangedPaths,
+  localQualityCommands,
   preflightChecks,
   preflightSelectionHash,
   runPreflight,
@@ -728,5 +729,86 @@ test('ci.yml erhält seine statischen Sicherheitsverträge ohne unveränderte Ho
   assert.deepEqual(
     preflightChecks(plan, { profile: 'ci' }).find(({ id }) => id === 'workflow').tools,
     ['docker', 'pwsh'],
+  );
+});
+
+test('Beispielpfade in Testdateien und Test-zu-Test-Verweise lösen keine fachfremden Skriptverträge aus', async (t) => {
+  const { repository, write } = await fixture(t);
+  await write('services/sniper/src/runtime/scheduler.ts', 'export const ok = true;\n');
+  await write(
+    'scripts/path-matrix.test.mjs',
+    `const sample = ['services/sniper/src/runtime/scheduler.ts'];\nexport { sample };\n`,
+  );
+  await write(
+    'scripts/meta.test.mjs',
+    `const ref = 'scripts/path-matrix.test.mjs';\nexport { ref };\n`,
+  );
+  await write(
+    'scripts/real-reader.test.mjs',
+    `import { readFile } from 'node:fs/promises';\nawait readFile('supabase/schemas/560_platform_error_log.sql', 'utf8');\n`,
+  );
+  await write('supabase/schemas/560_platform_error_log.sql', 'select 1;\n');
+  assert.deepEqual(
+    await selectLocalScriptTests(['services/sniper/src/runtime/scheduler.ts'], repository),
+    [],
+  );
+  assert.deepEqual(await selectLocalScriptTests(['scripts/path-matrix.test.mjs'], repository), [
+    'scripts/path-matrix.test.mjs',
+  ]);
+  assert.deepEqual(
+    await selectLocalScriptTests(['supabase/schemas/560_platform_error_log.sql'], repository),
+    ['scripts/real-reader.test.mjs'],
+  );
+});
+
+test('lokale Qualitätsprüfung beschränkt Format und Lint auf geänderte Dateien und fällt bei Konfigurationsänderungen auf Vollprüfung zurück', async (t) => {
+  const { repository, write } = await fixture(t);
+  await write('src/feature.ts', 'export const a = 1;\n');
+  await write('supabase/migrations/20261222_example.sql', 'select 1;\n');
+
+  const targeted = await localQualityCommands(
+    { paths: ['src/feature.ts', 'supabase/migrations/20261222_example.sql', 'src/deleted.ts'] },
+    repository,
+  );
+  assert.equal(
+    targeted.some(({ args }) => args.includes('lockfile:check')),
+    false,
+  );
+  assert.deepEqual(targeted.find(({ name }) => name.startsWith('Check formatting'))?.args, [
+    'exec',
+    '--no',
+    '--',
+    'prettier',
+    '--check',
+    '--ignore-unknown',
+    '--',
+    'src/feature.ts',
+    'supabase/migrations/20261222_example.sql',
+  ]);
+  assert.deepEqual(targeted.find(({ name }) => name.startsWith('Lint'))?.args, [
+    'exec',
+    '--no',
+    '--',
+    'eslint',
+    '--no-warn-ignored',
+    '--',
+    'src/feature.ts',
+  ]);
+
+  const configChanged = await localQualityCommands(
+    { paths: ['eslint.config.mjs', 'package.json'] },
+    repository,
+  );
+  assert.equal(
+    configChanged.some(({ args }) => args.join(' ') === 'run lockfile:check'),
+    true,
+  );
+  assert.equal(
+    configChanged.some(({ args }) => args.join(' ') === 'run format:check'),
+    true,
+  );
+  assert.equal(
+    configChanged.some(({ args }) => args.join(' ') === 'run lint'),
+    true,
   );
 });

@@ -27,17 +27,44 @@ describe('ListingRetention', () => {
     expect(log.info).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps a failure visible until retry succeeds without throwing or leaking backend errors', async () => {
+  it('logs transient failures without leaking backend errors and reports persistent failures after three attempts', async () => {
     let now = 0;
-    const purge = vi.fn().mockRejectedValueOnce(new Error('secret')).mockResolvedValue(0);
+    const timeoutError = Object.assign(new Error('secret backend detail'), { code: '57014' });
+    const purge = vi
+      .fn()
+      .mockRejectedValueOnce(timeoutError)
+      .mockRejectedValueOnce(timeoutError)
+      .mockRejectedValueOnce(timeoutError)
+      .mockResolvedValue(0);
     const log = { info: vi.fn(), error: vi.fn() };
     const retention = new ListingRetention(purge, log, () => now);
+
     await expect(retention.runIfDue()).resolves.toBeUndefined();
-    expect(retention.error).toContain('nicht bereinigt');
-    now = 59_999;
+    expect(retention.error).toBeNull();
+    expect(log.error).toHaveBeenLastCalledWith(
+      'listing_retention_failed',
+      expect.objectContaining({ consecutiveFailures: 1, code: '57014' }),
+    );
+
+    now += 60_000;
+    await retention.runIfDue();
+    expect(retention.error).toBeNull();
+    expect(log.error).toHaveBeenLastCalledWith(
+      'listing_retention_failed',
+      expect.objectContaining({ consecutiveFailures: 2, code: '57014' }),
+    );
+
+    now += 60_000;
+    await retention.runIfDue();
+    expect(retention.error).toBe(
+      'Alte Artikel konnten nicht bereinigt werden (code=57014). Der Dienst versucht es erneut.',
+    );
+    expect(JSON.stringify(log.error.mock.calls)).not.toContain('secret');
+
+    now += 59_999;
     await retention.runIfDue();
     expect(retention.error).not.toBeNull();
-    expect(JSON.stringify(log.error.mock.calls)).not.toContain('secret');
+
     now++;
     await retention.runIfDue();
     expect(retention.error).toBeNull();

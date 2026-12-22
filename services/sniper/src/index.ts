@@ -11,6 +11,7 @@ import { RequestBudget } from './runtime/budget.js';
 import { RequestStartGuard } from './runtime/request-start-guard.js';
 import { pacedVintedFetch } from './runtime/paced-vinted-fetch.js';
 import { ListingRetention } from './runtime/listing-retention.js';
+import { formatCycleFailureSummary } from './runtime/cycle-error-summary.js';
 import { QueryScheduler } from './runtime/scheduler.js';
 import { RequestMetrics } from './runtime/request-metrics.js';
 import { VintedConnectionState } from './runtime/vinted-connection-state.js';
@@ -179,7 +180,7 @@ log.info('started', {
 });
 
 while (!controller.signal.aborted) {
-  let cycleError: string | null = null;
+  let cycleError: string | null;
   let rateLimitedUntil: string | null = null;
   let polledInCycle = false;
   try {
@@ -224,8 +225,7 @@ while (!controller.signal.aborted) {
       !report.originPause &&
       report.failed === 0 &&
       report.skippedForBudget === 0;
-    if (report.failed > (report.rateLimitedFailures ?? 0))
-      cycleError = 'Der Sammeldurchlauf enthält Fehler. Bitte das Dienstprotokoll prüfen.';
+    cycleError = formatCycleFailureSummary(report);
     if (report.originPause?.reason === 'rate_limited') {
       rateLimitedUntil = report.originPause.until;
     } else if (report.originPause) {

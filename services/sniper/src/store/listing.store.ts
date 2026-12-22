@@ -136,7 +136,13 @@ export class ListingStore {
 
   async purgeExpired(): Promise<number> {
     const { data, error } = await this.client.rpc('sniper_purge_expired_listings');
-    if (error) throw new Error(`purging listings failed: ${error.message}`);
+    if (error) {
+      const failure = new Error(`purging listings failed: ${error.message}`) as Error & {
+        code?: string;
+      };
+      if (typeof error.code === 'string' && error.code) failure.code = error.code;
+      throw failure;
+    }
     if (typeof data !== 'number' || !Number.isInteger(data) || data < 0)
       throw new Error('purging listings returned an invalid count');
     return data;

@@ -184,11 +184,15 @@ unveränderter Teile nach den folgenden Regeln weiterverwenden.
    benötigen weiterhin den Bau. `-- --ci` beziehungsweise `-- --full` ist ein
    ausdrücklich gewählter Nachbau des vollständigen Plans, keine Routinepflicht.
 4. **Format und Lint müssen bei jedem PR erfolgreich geprüft sein:**
-   `npm run format:check` und `npm run lint`. Hat der Preflight diese identischen
-   Befehle für den unveränderten Stand bereits erfolgreich ausgeführt, zählt das
-   Ergebnis; nicht doppelt ausführen. Bei reinen Dokumentationsänderungen oder
-   wenn der Preflight einen dieser Befehle noch nicht erfolgreich ausgeführt hat,
-   die fehlenden Prüfungen gesondert ausführen.
+   Im lokalen `npm run preflight` prüft `quality-light` gezielt alle geänderten
+   Dateien mit Prettier und ESLint (bei Änderungen an globaler Format-, Lint- oder
+   Paketkonfiguration automatisch das gesamte Repository); die vollständige
+   Repository-Prüfung (`npm run format:check` und `npm run lint`) bleibt
+   verbindlich in der CI. Hat der Preflight diese Prüfungen für den unveränderten
+   Stand bereits erfolgreich ausgeführt, zählt das Ergebnis; nicht doppelt
+   ausführen. Bei reinen Dokumentationsänderungen oder wenn der Preflight einen
+   dieser Schritte noch nicht erfolgreich ausgeführt hat, die fehlende Prüfung
+   gesondert ausführen.
 5. **Fehler vor dem PR beheben.** Nach Korrekturen und Konfliktauflösungen die
    geänderten Dateien formatieren, den Plan aktualisieren und die betroffenen
    Prüfungen am endgültigen Stand nachweisen. Bestandene Prüfungen unveränderter
