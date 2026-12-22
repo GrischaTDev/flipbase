@@ -157,6 +157,13 @@ describe('Zentrale Marktplatzdaten', () => {
       ],
     });
     api.readAccountPreview.mockRejectedValue(new Error('offline'));
+    const dashboard = await TestBed.inject(MarketplaceOverviewService).loadAccounts(
+      'ws-a',
+      'vinted',
+      false,
+    );
+    expect(dashboard[0].error).toBeNull();
+    expect(api.readAccountPreview).not.toHaveBeenCalled();
     const accounts = await TestBed.inject(MarketplaceOverviewService).loadAccounts(
       'ws-a',
       'vinted',

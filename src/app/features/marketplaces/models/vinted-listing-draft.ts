@@ -207,7 +207,7 @@ export function listingResponse(result: {
     throw new VintedListingStorageError(
       result.error.code === '40001'
         ? 'conflict'
-        : result.error.code === '42501'
+        : result.error.code === '42501' || result.error.code === 'PGRST301'
           ? 'forbidden'
           : result.error.code === 'PGRST202'
             ? 'unavailable'

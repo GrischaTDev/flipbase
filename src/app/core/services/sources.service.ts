@@ -1,3 +1,4 @@
+import { PendingRead, readContext, workspaceValue } from './pending-read';
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { SupabaseService } from './supabase.service';
 import { WorkspaceService } from './workspace.service';
@@ -13,7 +14,7 @@ export class SourcesService {
   private readonly syncStatus = inject(SyncStatusService);
   private readonly workspaceService = inject(WorkspaceService);
 
-  readonly sources = signal<Source[]>([]);
+  readonly sources = workspaceValue<Source[]>(this.workspaceService, []);
   readonly isLoading = signal<boolean>(false);
   private sourceVersion = 0;
 
@@ -25,6 +26,7 @@ export class SourcesService {
     // fehl. Danach ersatzlos entfernen.
     try {
       effect(() => {
+        readContext(this.workspaceService);
         const currentWs = this.workspaceService.currentWorkspace();
         if (currentWs) {
           this.loadSources(currentWs.id);
@@ -69,7 +71,6 @@ export class SourcesService {
     } catch (error: unknown) {
       if (stillCurrent()) {
         this.syncStatus.melde('Laden der Quellen', error);
-        this.sources.set([]);
       }
     } finally {
       if (version === this.sourceVersion) this.isLoading.set(false);
@@ -158,7 +159,22 @@ export class SourcesService {
    * Separate Lesesicht der Verwaltung. Archivierte Einträge werden NICHT in
    * den globalen Auswahlcache geladen; Einkaufsformulare behalten aktive Quellen.
    */
-  async getManagementSources(): Promise<{ data: readonly Source[]; error: Error | null }> {
+  readonly managementSources = workspaceValue<readonly Source[] | null>(
+    this.workspaceService,
+    null,
+  );
+  private readonly pendingManagement = new PendingRead<{
+    data: readonly Source[];
+    error: Error | null;
+  }>();
+  getManagementSources() {
+    const context = readContext(this.workspaceService);
+    return this.pendingManagement.run(context, () => this.fetchManagementSources(context));
+  }
+
+  private async fetchManagementSources(
+    context: ReturnType<typeof readContext>,
+  ): Promise<{ data: readonly Source[]; error: Error | null }> {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
     if (!workspaceId) return { data: [], error: new Error('Kein aktives Konto geladen') };
     const pageSize = 1000;
@@ -177,7 +193,12 @@ export class SourcesService {
           throw new Error('Das Konto wurde während des Ladens gewechselt.');
         }
         const page = (data ?? []) as Source[];
-        if (page.length === 0) return { data: rows, error: null };
+        if (context !== readContext(this.workspaceService))
+          throw new Error('Das Konto wurde gewechselt.');
+        if (page.length === 0) {
+          this.managementSources.set(rows);
+          return { data: rows, error: null };
+        }
         if (page.some((source) => source.workspace_id !== workspaceId)) {
           throw new Error('Die Quellen gehören nicht zum aktiven Konto.');
         }

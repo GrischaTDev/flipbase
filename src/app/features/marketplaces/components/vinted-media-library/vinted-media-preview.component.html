@@ -3,7 +3,9 @@
   <img
     [src]="asset.previewUrl"
     [alt]="asset.label"
-    loading="lazy"
+    [attr.loading]="priority() ? 'eager' : 'lazy'"
+    [attr.fetchpriority]="priority() ? 'high' : null"
+    decoding="async"
     class="h-full w-full object-cover"
   />
 }

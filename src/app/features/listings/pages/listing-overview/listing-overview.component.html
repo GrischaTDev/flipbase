@@ -13,6 +13,7 @@
   ariaLabel="Gespeicherte Inserate"
   [searchValue]="search()"
   [loading]="listingService.loading()"
+  [confirmed]="!!listingService.loadedWorkspaceId()"
   [errorMessage]="listingService.error()"
   [hasRows]="filteredRows().length > 0"
   [emptyTitle]="listingService.rows().length ? 'Keine passenden Inserate' : 'Noch keine Inserate'"

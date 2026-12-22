@@ -1,3 +1,4 @@
+import { PendingRead, readContext, workspaceValue } from './pending-read';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import {
   mergeSalePlatforms,
@@ -19,7 +20,7 @@ export class SalePlatformsService {
   private readonly savedPlatforms = signal<readonly SalePlatform[]>([]);
   private version = 0;
   private loadRequest = 0;
-  readonly loadedWorkspaceId = signal<string | null>(null);
+  readonly loadedWorkspaceId = workspaceValue<string | null>(this.workspace, null);
   readonly loading = signal(false);
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
@@ -37,6 +38,7 @@ export class SalePlatformsService {
 
   constructor() {
     effect(() => {
+      readContext(this.workspace);
       const id = this.workspace.currentWorkspace()?.id ?? null;
       untracked(() => void this.reload(id));
     });
@@ -49,7 +51,16 @@ export class SalePlatformsService {
     );
   }
 
-  async reload(workspaceId = this.workspace.currentWorkspace()?.id ?? null): Promise<void> {
+  private readonly pending = new PendingRead<void>();
+  reload(workspaceId = this.workspace.currentWorkspace()?.id ?? null): Promise<void> {
+    const context = readContext(this.workspace);
+    return this.pending.run(context, () => this.fetchPlatforms(workspaceId, context));
+  }
+
+  private async fetchPlatforms(
+    workspaceId: string | null,
+    context: ReturnType<typeof readContext>,
+  ): Promise<void> {
     const request = ++this.loadRequest;
     if (this.loadedWorkspaceId() !== workspaceId) {
       this.savedPlatforms.set([]);
@@ -65,7 +76,11 @@ export class SalePlatformsService {
         .select('platforms, version')
         .eq('workspace_id', workspaceId)
         .maybeSingle();
-      if (request !== this.loadRequest || this.workspace.currentWorkspace()?.id !== workspaceId)
+      if (
+        context !== readContext(this.workspace) ||
+        request !== this.loadRequest ||
+        this.workspace.currentWorkspace()?.id !== workspaceId
+      )
         return;
       if (error) throw error;
       this.savedPlatforms.set(parseSalePlatforms(data?.platforms));

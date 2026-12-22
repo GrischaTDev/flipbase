@@ -51,6 +51,7 @@ describe('Workspace-isoliertes Laden der Konfigurationen', () => {
     const service = Object.create(StoreService.prototype) as StoreService;
     Object.assign(service, {
       legacyBankAccount: signal(null),
+      loadError: signal(false),
       storeSettings: signal({
         storeName: 'A',
         tagline: 'A',

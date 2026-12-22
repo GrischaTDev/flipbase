@@ -16,9 +16,14 @@ import { routes } from './app.routes';
 import { WebPushRevocationStoreService } from './core/services/web-push-revocation-store.service';
 import { PwaService } from './core/services/pwa.service';
 import { AppErrorReportService } from './core/services/app-error-report.service';
+import { publicPageHydration } from './public-page-hydration';
 
 export const appConfig: ApplicationConfig = {
   providers: [
+    ...(typeof document !== 'undefined' &&
+    document.documentElement.hasAttribute('data-flipbase-prerender')
+      ? [publicPageHydration]
+      : []),
     provideAppInitializer(() => {
       inject(PwaService);
       const store = inject(WebPushRevocationStoreService);

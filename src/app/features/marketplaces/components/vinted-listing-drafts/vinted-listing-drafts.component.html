@@ -14,8 +14,19 @@
       >Du hast keinen Zugriff auf die Inseratentwürfe dieses Kontos.</app-notice-banner
     >
   } @else {
-    @if (actionError(); as message) {
-      <app-notice-banner announcement="alert">{{ message }}</app-notice-banner>
+    @if (actionError() || moreError(); as message) {
+      <app-notice-banner
+        announcement="alert"
+        class="fixed z-50 inset-x-4 bottom-20 mx-auto max-w-md"
+      >
+        {{ message }}
+        <app-button
+          variant="secondary"
+          size="slim"
+          (clicked)="actionError.set(null); moreError.set(null)"
+          >Schließen</app-button
+        >
+      </app-notice-banner>
     }
     <app-vinted-provider-drafts [query]="query()" [viewMode]="viewMode()" />
     <section aria-label="Flipbase-Entwürfe" class="min-w-0 space-y-3">
@@ -324,9 +335,6 @@
             </article>
           }
         </div>
-      }
-      @if (moreError()) {
-        <app-notice-banner announcement="alert">{{ moreError() }}</app-notice-banner>
       }
       @if (nextCursor()) {
         <div class="flex justify-center">

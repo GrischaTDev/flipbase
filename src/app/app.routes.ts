@@ -1,4 +1,5 @@
 import { expiredSubscriptionGuard } from './features/subscriptions/expired-subscription.guard';
+import { publicContractRoutes } from './features/subscriptions/public-contract.routes';
 import { rememberReferral } from './features/subscriptions/models/referral-link';
 import { inject } from '@angular/core';
 import { workspaceShopGuard } from './core/guards/workspace-shop.guard';
@@ -93,23 +94,7 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/auth/beta-ended/beta-ended.component').then((m) => m.BetaEndedComponent),
   },
-  {
-    path: 'kuendigen',
-    title: 'Vertrag kündigen · Flipbase',
-    loadComponent: () =>
-      import('./features/subscriptions/public-contract-request.component').then(
-        (m) => m.PublicContractRequestComponent,
-      ),
-  },
-  {
-    path: 'widerrufen',
-    title: 'Vertrag widerrufen · Flipbase',
-    data: { action: 'withdraw' },
-    loadComponent: () =>
-      import('./features/subscriptions/public-contract-request.component').then(
-        (m) => m.PublicContractRequestComponent,
-      ),
-  },
+  ...publicContractRoutes,
   // Kundenansicht des Shops.
   //
   // Bewusst hinter der Anmeldung, obwohl es eine Ladenfront ist: Zahlungen sind

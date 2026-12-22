@@ -56,6 +56,15 @@ export class VintedListingImageService {
     return data;
   }
 
+  cachedThumbnails(drafts: readonly VintedListingDraft[]): ReadonlyMap<string, string> {
+    const urls = new Map<string, string>();
+    for (const draft of drafts) {
+      const cover = draft.images[0];
+      const url = cover && this.signedUrlCache.cachedUrl(this.bucket, cover.storagePath);
+      if (url) urls.set(draft.id, url);
+    }
+    return urls;
+  }
   async thumbnailUrls(drafts: readonly VintedListingDraft[]): Promise<ReadonlyMap<string, string>> {
     const covers = drafts.flatMap((draft) =>
       draft.images[0] ? [{ id: draft.id, path: draft.images[0].storagePath }] : [],

@@ -2,6 +2,7 @@ import '@angular/compiler';
 import { describe, it, expect, vi } from 'vitest';
 import { Injector, runInInjectionContext, signal } from '@angular/core';
 import { isMemberPage, memberHome } from '../config/member-pages';
+import { PendingRead, workspaceValue } from './pending-read';
 import { WorkspaceService } from './workspace.service';
 import { Workspace } from '../models/flipbase.models';
 import { WorkspaceAccessService } from './workspace-access.service';
@@ -293,6 +294,39 @@ describe('WorkspaceService', () => {
       access.set([]);
       expect(workspaceService.currentWorkspace()).toBeNull();
       expect(workspaceService.currentRole()).toBeNull();
+    });
+
+    it('trennt bestätigte Ergebnisse und laufende Anfragen nach Leserechten und Anmeldung', async () => {
+      const { workspaceService, access, currentUser } = setupWorkspaceLifecycle();
+      await workspaceService.ensureLoaded();
+      const grants = access().map((row) => ({ ...row, permissions: ['inventory', 'finance'] }));
+      access.set(grants);
+      const rows = workspaceValue<string[] | null>(workspaceService, null);
+      const context = workspaceService.readContext();
+      const pending = new PendingRead<void>();
+      let release!: () => void;
+      const response = new Promise<void>((resolve) => (release = resolve));
+      const load = vi.fn(async () => {
+        await response;
+        if (context === workspaceService.readContext()) rows.set(['alt']);
+      });
+      rows.set([]);
+      const first = pending.run(context, load);
+      access.set(grants.map((row) => ({ ...row, permissions: ['finance', 'inventory'] })));
+      expect(rows()).toEqual([]);
+      expect(pending.run(workspaceService.readContext(), load)).toBe(first);
+      expect(load).toHaveBeenCalledOnce();
+      access.set(grants.map((row) => ({ ...row, permissions: ['inventory'] })));
+      expect(rows()).toBeNull();
+      await pending.run(workspaceService.readContext(), async () => rows.set(['neu']));
+      release();
+      await first;
+      expect(rows()).toEqual(['neu']);
+      currentUser.set(null);
+      expect(rows()).toBeNull();
+      currentUser.set({ id: 'user-a' });
+      await workspaceService.ensureLoaded();
+      expect(rows()).toBeNull();
     });
 
     it('lädt die Rolle nach kurzzeitigem Entzug derselben Konto-ID erneut', async () => {

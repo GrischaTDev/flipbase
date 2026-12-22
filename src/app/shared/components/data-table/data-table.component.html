@@ -3,6 +3,7 @@
   class="relative overflow-visible"
   [class.linear-surface]="!embedded()"
   [class.rounded-xl]="!embedded()"
+  [attr.aria-busy]="loading()"
   [attr.aria-label]="ariaLabel()"
 >
   @if (toolbarVisible()) {
@@ -54,37 +55,55 @@
 
   <ng-content select="[table-filter-panel]" />
 
-  @if (loading()) {
+  @if (loading() && confirmed()) {
+    <span class="sr-only" role="status">{{ loadingText() }}</span>
+  }
+  @if (loading() && !confirmed()) {
     <div data-data-table-loading class="px-5 py-10 text-center" role="status">
       <p class="text-body text-fb-text-muted">{{ loadingText() }}</p>
     </div>
-  } @else if (errorMessage(); as message) {
-    <div data-data-table-error class="px-5 py-10 text-center" role="alert">
+  } @else if (visibleError(); as message) {
+    <div
+      data-data-table-error
+      [class]="
+        confirmed()
+          ? 'absolute inset-x-2 top-2 z-10 ml-auto flex max-w-md flex-wrap items-center gap-2 rounded-lg border border-fb-line bg-fb-surface p-2 shadow-lg'
+          : 'px-5 py-10 text-center'
+      "
+      role="alert"
+    >
       <p class="text-body text-fb-critical">{{ message }}</p>
       <ng-content select="[table-error-action]" />
-    </div>
-  } @else if (!hasRows()) {
-    <div data-data-table-empty class="px-5 py-10 text-center">
-      <p class="text-sm font-semibold text-fb-text-primary">{{ emptyTitle() }}</p>
-      @if (emptyText()) {
-        <p class="mx-auto mt-1 max-w-md text-xs text-fb-text-muted">{{ emptyText() }}</p>
+      @if (confirmed()) {
+        <app-button variant="secondary" (clicked)="visibleError.set(null)">Schließen</app-button>
       }
-      <ng-content select="[table-empty-action]" />
     </div>
-  } @else {
-    <div data-data-table-content>
-      <ng-content select="[table-content]" />
-    </div>
-    <div data-data-table-mobile>
-      <ng-content select="[table-mobile]" />
-    </div>
-    @if (pagerVisible()) {
-      <app-table-pager
-        class="border-t border-fb-line px-3 pb-3"
-        [totalItems]="totalItems() ?? 0"
-        [pageSize]="pageSize()"
-        [(page)]="page"
-      />
+  }
+
+  @if (confirmed() || (!loading() && !errorMessage())) {
+    @if (!hasRows()) {
+      <div data-data-table-empty class="px-5 py-10 text-center">
+        <p class="text-sm font-semibold text-fb-text-primary">{{ emptyTitle() }}</p>
+        @if (emptyText()) {
+          <p class="mx-auto mt-1 max-w-md text-xs text-fb-text-muted">{{ emptyText() }}</p>
+        }
+        <ng-content select="[table-empty-action]" />
+      </div>
+    } @else {
+      <div data-data-table-content>
+        <ng-content select="[table-content]" />
+      </div>
+      <div data-data-table-mobile>
+        <ng-content select="[table-mobile]" />
+      </div>
+      @if (pagerVisible()) {
+        <app-table-pager
+          class="border-t border-fb-line px-3 pb-3"
+          [totalItems]="totalItems() ?? 0"
+          [pageSize]="pageSize()"
+          [(page)]="page"
+        />
+      }
     }
   }
 </section>

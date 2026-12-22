@@ -1,3 +1,4 @@
+import { PendingRead, readContext, workspaceValue } from './pending-read';
 import { isWorkspaceShopActive } from '../models/workspace-shop.models';
 import { Injectable, inject, signal } from '@angular/core';
 import { PurchaseLine, StockLot, StockMovement, StockPosition } from '../models/flipbase.models';
@@ -25,23 +26,36 @@ export class StockService {
   private readonly syncStatus = inject(SyncStatusService);
   private readonly workspaceService = inject(WorkspaceService);
 
-  readonly positions = signal<StockPosition[]>([]);
+  readonly positions = workspaceValue<StockPosition[]>(this.workspaceService, []);
   /**
    * Lose bleiben bewusst Provenienzdaten. Die Bestandsansicht zeigt sie nur
    * auf Nachfrage unter der einen aggregierten Artikelposition.
    */
-  readonly lots = signal<StockLot[]>([]);
-  readonly movements = signal<StockMovement[]>([]);
+  readonly lots = workspaceValue<StockLot[]>(this.workspaceService, []);
+  readonly movements = workspaceValue<StockMovement[]>(this.workspaceService, []);
   readonly isLoading = signal(false);
-  readonly loadError = signal<Error | null>(null);
-  readonly loadedWorkspaceId = signal<string | null>(null);
+  readonly loadError = workspaceValue<Error | null>(this.workspaceService, null);
+  readonly loadedWorkspaceId = workspaceValue<string | null>(this.workspaceService, null);
   private loadRequestId = 0;
   private readonly pendingReceipts = new Map<
     string,
     { requestId: string; lines: readonly ReceivePurchaseLineInput[] }
   >();
 
-  async loadPositions(workspaceId: string): Promise<void> {
+  private pendingList?: PendingRead<void>;
+
+  loadPositions(workspaceId: string, afterMutation = false): Promise<void> {
+    const context = readContext(this.workspaceService);
+    if (this.workspaceService.currentWorkspace()?.id !== workspaceId) return Promise.resolve();
+    this.pendingList ??= new PendingRead<void>();
+    if (afterMutation) this.pendingList.invalidate();
+    return this.pendingList.run(context, () => this.fetchPositions(workspaceId, context));
+  }
+
+  private async fetchPositions(
+    workspaceId: string,
+    context: ReturnType<typeof readContext>,
+  ): Promise<void> {
     const requestId = ++this.loadRequestId;
     if (!isWorkspaceShopActive(this.workspaceService.currentWorkspace())) {
       this.positions.set([]);
@@ -70,7 +84,11 @@ export class StockService {
           .eq('workspace_id', workspaceId)
           .order('created_at', { ascending: false }),
       ]);
-      if (!this.isCurrentLoad(requestId, workspaceId)) return;
+      if (
+        context !== readContext(this.workspaceService) ||
+        !this.isCurrentLoad(requestId, workspaceId)
+      )
+        return;
       const error = lotResult.error ?? movementResult.error;
       if (error) {
         this.loadError.set(this.syncStatus.melde('Laden der Bestandspositionen', error));
@@ -82,7 +100,11 @@ export class StockService {
       this.positions.set(this.aggregateLots(lots));
       this.loadedWorkspaceId.set(workspaceId);
     } catch (error: unknown) {
-      if (!this.isCurrentLoad(requestId, workspaceId)) return;
+      if (
+        context !== readContext(this.workspaceService) ||
+        !this.isCurrentLoad(requestId, workspaceId)
+      )
+        return;
       this.loadError.set(this.syncStatus.melde('Laden der Bestandspositionen', error));
     } finally {
       if (requestId === this.loadRequestId) this.isLoading.set(false);
@@ -125,7 +147,7 @@ export class StockService {
       }
       const result = this.mapReceiveResult(data as Record<string, unknown>);
       this.pendingReceipts.delete(key);
-      await this.loadPositions(workspaceId);
+      await this.loadPositions(workspaceId, true);
       return { data: result, error: null, reportedBySyncStatus: false };
     } catch (error: unknown) {
       return this.failure('Wareneingang buchen', error);

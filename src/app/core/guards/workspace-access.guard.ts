@@ -21,7 +21,7 @@ export const workspaceAccessGuard: CanActivateFn = async (_route, state) => {
       return router.createUrlTree(['/auth/login'], {
         queryParams: state.url && state.url !== '/' ? { redirectTo: state.url } : {},
       });
-    const rows = await access.refresh();
+    const rows = await access.refresh('navigation');
     if (userId !== auth.currentUser()?.id) return false;
     await workspace.ensureLoaded();
     if (userId !== auth.currentUser()?.id) return false;

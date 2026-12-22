@@ -395,6 +395,15 @@ export class CatalogComponent {
     return sort.direction === 'asc' ? 'ascending' : 'descending';
   }
 
+  readonly confirmed = computed(() => {
+    const id = this.workspaceId();
+    return [
+      this.catalogService,
+      this.stockService,
+      this.inventoryService,
+      this.purchaseService,
+    ].every((source) => source.loadedWorkspaceId() === id);
+  });
   readonly isLoading = computed(
     () =>
       this.catalogService.isLoading() ||

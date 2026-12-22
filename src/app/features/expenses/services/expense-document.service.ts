@@ -1,3 +1,4 @@
+import { readContext, workspaceValue } from '../../../core/services/pending-read';
 import { effect, inject, Injectable, signal } from '@angular/core';
 import {
   EXPENSE_DOCUMENT_BUCKET,
@@ -18,20 +19,26 @@ export class ExpenseDocumentService {
   private readonly syncStatus = inject(SyncStatusService);
   private readonly workspaceService = inject(WorkspaceService);
   private readonly auth = inject(AuthService, { optional: true });
-  private workspaceContextId: string | null = null;
+  private context: ReturnType<typeof readContext> = null;
   private documentRequestSequence = 0;
   private summaryRequestSequence = 0;
 
-  private readonly documentsRaw = signal<readonly ExpenseDocument[]>([]);
-  private readonly documentCounts = signal<ReadonlyMap<string, number>>(new Map());
+  private readonly documentsRaw = workspaceValue<readonly ExpenseDocument[]>(
+    this.workspaceService,
+    [],
+  );
+  private readonly documentCounts = workspaceValue<ReadonlyMap<string, number>>(
+    this.workspaceService,
+    new Map(),
+  );
   readonly documents = this.documentsRaw.asReadonly();
   readonly isLoading = signal(false);
-  readonly loadError = signal<string | null>(null);
+  readonly loadError = workspaceValue<string | null>(this.workspaceService, null);
 
   constructor() {
     try {
       effect(() => {
-        this.resetWorkspaceContext(this.workspaceService.currentWorkspace()?.id ?? null);
+        this.resetWorkspaceContext();
       });
     } catch {
       // Einige fokussierte Service-Tests haben keinen Angular-Scheduler.
@@ -44,16 +51,15 @@ export class ExpenseDocumentService {
 
   async loadSummaryForExpenses(expenseIds: readonly string[]): Promise<boolean> {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
-    this.resetWorkspaceContext(workspaceId ?? null);
+    this.resetWorkspaceContext();
     if (!workspaceId) return false;
 
+    const requestId = ++this.summaryRequestSequence;
     const uniqueIds = [...new Set(expenseIds.filter(Boolean))];
     if (uniqueIds.length === 0) {
       this.documentCounts.set(new Map());
       return true;
     }
-
-    const requestId = ++this.summaryRequestSequence;
 
     try {
       const counts = new Map<string, number>();
@@ -90,18 +96,13 @@ export class ExpenseDocumentService {
     } catch (cause: unknown) {
       if (!this.isLatestSummaryRequest(workspaceId, requestId)) return false;
       this.syncStatus.melde('Laden des Ausgabenbelegstatus', cause);
-      this.documentCounts.update((current) => {
-        const next = new Map(current);
-        uniqueIds.forEach((id) => next.delete(id));
-        return next;
-      });
       return false;
     }
   }
 
   async loadForExpense(expenseId: string): Promise<boolean> {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
-    this.resetWorkspaceContext(workspaceId ?? null);
+    this.resetWorkspaceContext();
     if (!workspaceId) return false;
 
     this.loadError.set(null);
@@ -146,7 +147,7 @@ export class ExpenseDocumentService {
     const invalid = validateExpenseDocumentFile(file);
     if (invalid) return { data: null, error: invalid };
     const workspace = this.workspaceService.currentWorkspace();
-    this.resetWorkspaceContext(workspace?.id ?? null);
+    this.resetWorkspaceContext();
     if (!workspace) return { data: null, error: new Error('Kein aktives Konto') };
 
     const extension = expenseDocumentExtension(file);
@@ -210,7 +211,7 @@ export class ExpenseDocumentService {
 
   async download(document: ExpenseDocument): Promise<{ data: Blob | null; error: Error | null }> {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
-    this.resetWorkspaceContext(workspaceId ?? null);
+    this.resetWorkspaceContext();
     if (!workspaceId || document.workspace_id !== workspaceId) {
       return { data: null, error: new Error('Der Beleg gehört nicht zum aktiven Konto.') };
     }
@@ -227,7 +228,7 @@ export class ExpenseDocumentService {
 
   async remove(document: ExpenseDocument): Promise<{ error: Error | null }> {
     const workspaceId = this.workspaceService.currentWorkspace()?.id;
-    this.resetWorkspaceContext(workspaceId ?? null);
+    this.resetWorkspaceContext();
     if (!workspaceId || document.workspace_id !== workspaceId) {
       return { error: new Error('Der Beleg gehört nicht zum aktiven Konto.') };
     }
@@ -271,9 +272,10 @@ export class ExpenseDocumentService {
     }
   }
 
-  private resetWorkspaceContext(workspaceId: string | null): boolean {
-    if (this.workspaceContextId === workspaceId) return false;
-    this.workspaceContextId = workspaceId;
+  private resetWorkspaceContext(): boolean {
+    const context = readContext(this.workspaceService);
+    if (this.context === context) return false;
+    this.context = context;
     this.documentRequestSequence += 1;
     this.summaryRequestSequence += 1;
     this.documentsRaw.set([]);
@@ -285,7 +287,7 @@ export class ExpenseDocumentService {
 
   private isCurrentWorkspace(workspaceId: string): boolean {
     return (
-      this.workspaceContextId === workspaceId &&
+      this.context === readContext(this.workspaceService) &&
       this.workspaceService.currentWorkspace()?.id === workspaceId
     );
   }

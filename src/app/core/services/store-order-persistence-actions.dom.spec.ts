@@ -60,6 +60,11 @@ interface RpcAntwort {
 }
 
 function erstelleService(rpcAntwort: RpcAntwort) {
+  const readContext = signal({
+    workspaceId: dbBestellung.workspace_id,
+    scope: { userId: 'owner' },
+    shop: true,
+  });
   const rpc = vi.fn(async () => rpcAntwort);
   const client = {
     rpc,
@@ -97,7 +102,7 @@ function erstelleService(rpcAntwort: RpcAntwort) {
       },
       {
         provide: WorkspaceService,
-        useValue: { currentWorkspace: () => ({ id: dbBestellung.workspace_id }) },
+        useValue: { readContext, currentWorkspace: () => ({ id: dbBestellung.workspace_id }) },
       },
       { provide: SalesService, useValue: { sales, loadSales } },
       { provide: StockService, useValue: { positions, loadPositions } },
@@ -107,10 +112,58 @@ function erstelleService(rpcAntwort: RpcAntwort) {
   service.loadedWorkspaceId.set(dbBestellung.workspace_id);
   service.cart.set([cartLine]);
 
-  return { loadPositions, loadSales, positions, rpc, sales, service, syncStatus };
+  return { readContext, loadPositions, loadSales, positions, rpc, sales, service, syncStatus };
 }
 
 describe('StoreService – bestätigte Bestellpersistenz', () => {
+  it('trennt Warenkörbe und liest keine Bestellungen ohne Kontozuordnung ein', () => {
+    const current = {
+      scope: { userId: 'owner' },
+      workspaceId: 'shop',
+      role: 'owner',
+      permissions: '[]',
+      shop: true,
+    };
+    const readContext = signal<typeof current | null>(current);
+    const injector = Injector.create({
+      providers: [
+        { provide: SupabaseService, useValue: {} },
+        { provide: WorkspaceService, useValue: { readContext } },
+      ],
+    });
+    localStorage.setItem('flipbase_store_orders', JSON.stringify([dbBestellung]));
+    localStorage.setItem('flipbase_store_cart', JSON.stringify([cartLine]));
+    try {
+      const service = runInInjectionContext(injector, () => new StoreService());
+      expect(service.orders()).toEqual([]);
+      expect(service.cart()).toEqual([]);
+      service.cart.set([cartLine]);
+      service.updateQuantity(cartLine.item.id, 1);
+      readContext.set({ ...current, scope: { userId: 'other' } });
+      expect(service.cart()).toEqual([]);
+      readContext.set({ ...current, permissions: '["sales"]' });
+      expect(service.cart()).toEqual([]);
+      readContext.set(current);
+      expect(service.cart()).toHaveLength(1);
+      service.clearCart();
+      readContext.set(null);
+      expect(service.cart()).toEqual([]);
+    } finally {
+      localStorage.removeItem('flipbase_store_orders');
+      localStorage.removeItem('flipbase_store_cart');
+    }
+  });
+
+  it('übernimmt eine verspätet bestätigte Bestellung nicht in das neue Konto', async () => {
+    const { service, readContext } = erstelleService({ data: dbBestellung, error: null });
+    const pending = service.placeOrder(kunde, versuch);
+    readContext.set({ ...readContext(), scope: { userId: 'other' } });
+    service.cart.set([{ ...cartLine, quantity: 1 }]);
+    expect((await pending).status).toBe('success');
+    expect(service.cart()[0]?.quantity).toBe(1);
+    expect(service.orders()).toEqual([]);
+  });
+
   it('bucht Mengenartikel atomar als custom_store-Verkaufsposition und leert erst nach Bestätigung', async () => {
     const { loadPositions, loadSales, positions, rpc, sales, service } = erstelleService({
       data: dbBestellung,
@@ -136,8 +189,8 @@ describe('StoreService – bestätigte Bestellpersistenz', () => {
     );
     expect(service.orders()).toHaveLength(1);
     expect(service.cart()).toEqual([]);
-    expect(loadSales).toHaveBeenCalledWith(dbBestellung.workspace_id);
-    expect(loadPositions).toHaveBeenCalledWith(dbBestellung.workspace_id);
+    expect(loadSales).toHaveBeenCalledWith(dbBestellung.workspace_id, true);
+    expect(loadPositions).toHaveBeenCalledWith(dbBestellung.workspace_id, true);
     expect(sales()).toEqual([{ id: 'shop-verkauf' }]);
     expect(positions()).toEqual([{ catalog_product_id: ledLampId, available_quantity: 3 }]);
   });

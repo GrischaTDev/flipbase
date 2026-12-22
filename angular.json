@@ -80,6 +80,9 @@
               ]
             },
             "production": {
+              "server": "src/main.server.ts",
+              "outputMode": "static",
+              "prerender": { "format": "file" },
               "optimization": {
                 "scripts": true,
                 "fonts": true,

@@ -8,7 +8,6 @@ import { StoreOrderListService } from '../../services/store-order-list.service';
 @Component({
   selector: 'app-store-orders',
   imports: [DataTableComponent, ButtonComponent, CurrencyPipe, DatePipe],
-  providers: [StoreOrderListService],
   templateUrl: './store-orders.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },

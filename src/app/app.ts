@@ -1,5 +1,6 @@
 import { MarketplaceSettingsContextService } from './core/services/marketplace-settings-context.service';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import { ChangeDetectionStrategy, Component, inject, PLATFORM_ID, signal } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { TRANSLATIONS_DE } from './core/i18n/translations';
@@ -27,18 +28,20 @@ import { PurchaseBufferService } from './features/purchases/services/purchase-bu
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class App {
-  protected readonly startup = inject(AppStartupService);
-  protected readonly pwa = inject(PwaService);
-  protected readonly pushNavigation = inject(PushNavigationService);
-  private readonly translate = inject(TranslateService);
-  private readonly toastSyncBridge = inject(ToastSyncBridgeService);
-  private readonly offlinePurchaseContext = inject(OfflinePurchaseContextService);
-  private readonly purchaseBuffer = inject(PurchaseBufferService);
+  private readonly browser = isPlatformBrowser(inject(PLATFORM_ID));
+  protected readonly startup = this.browser ? inject(AppStartupService) : null;
+  protected readonly pwa = this.browser ? inject(PwaService) : null;
+  protected readonly pushNavigation = this.browser ? inject(PushNavigationService) : null;
   protected readonly title = signal('flipbase');
 
   constructor() {
+    if (!this.browser) return;
+    inject(ToastSyncBridgeService);
+    inject(OfflinePurchaseContextService);
+    inject(PurchaseBufferService);
     inject(MarketplaceSettingsContextService);
-    this.translate.setTranslation('de', TRANSLATIONS_DE, true);
-    this.translate.use('de');
+    const translate = inject(TranslateService);
+    translate.setTranslation('de', TRANSLATIONS_DE, true);
+    translate.use('de');
   }
 }

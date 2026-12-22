@@ -101,6 +101,19 @@ describe('MarketplaceSignedUrlCacheService', () => {
     expect(f.createSignedUrls).toHaveBeenCalledTimes(5);
   });
 
+  it('verwirft Antworten nach dem Löschen eines Bilds oder der Abmeldung', async () => {
+    const f = setup();
+    const first = f.service.signPaths('library', ['a', 'b']);
+    f.service.invalidate('library', ['a']);
+    expect((await first).has('a')).toBe(false);
+    expect(f.service.cachedUrl('library', 'a')).toBeUndefined();
+    expect(f.service.cachedUrl('library', 'b')).toBeTruthy();
+    const second = f.service.signPaths('library', ['b', 'c']);
+    f.notifyAuth('SIGNED_OUT', null);
+    expect((await second).size).toBe(0);
+    expect(f.service.cachedUrl('library', 'c')).toBeUndefined();
+  });
+
   it('unterstützt remember und invalidate für hochgeladene und gelöschte Dateien', async () => {
     const f = setup();
     f.service.remember('vinted-media-library', 'ws-1/img.webp', 'https://cached.example/img.webp');

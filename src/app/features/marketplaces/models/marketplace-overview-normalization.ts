@@ -50,6 +50,7 @@ export function normalizeVintedPublication(
     priceCents: cents(entry.price),
     currency: entry.currency,
     imageUrl: entry.imageUrl,
+    originalCoverPath: entry.originalCoverPath,
     publishedAt: vintedPublicationIsOnline(entry.publicationState)
       ? (entry.publishedAt ?? null)
       : null,

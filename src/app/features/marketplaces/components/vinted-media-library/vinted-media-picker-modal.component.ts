@@ -2,6 +2,7 @@ import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   effect,
   inject,
@@ -31,7 +32,7 @@ import {
 } from '../../models/vinted-media-library';
 import { VintedMediaLibraryService } from '../../services/vinted-media-library.service';
 import { VintedMediaFolderCardComponent } from './vinted-media-folder-card.component';
-import { VintedMediaPreviewComponent } from './vinted-media-preview.component';
+import { VintedMediaPreviewComponent, watchMediaPreviews } from './vinted-media-preview.component';
 
 export interface VintedMediaPickerResult {
   readonly files: readonly File[];
@@ -64,6 +65,8 @@ export class VintedMediaPickerModalComponent {
   readonly dismissed = output<void>();
 
   private readonly api = inject(VintedMediaLibraryService);
+  private readonly destroyRef = inject(DestroyRef);
+  private loadGeneration = 0;
 
   protected readonly checkIcon = LucideCheck;
   protected readonly backIcon = LucideArrowLeft;
@@ -119,31 +122,46 @@ export class VintedMediaPickerModalComponent {
   );
 
   constructor() {
+    watchMediaPreviews(this.items, () => [
+      ...this.visibleFolders().flatMap((folder) => this.itemsForFolder(folder.id).slice(0, 4)),
+      ...this.visibleItems(),
+    ]);
     effect(() => {
       const workspaceId = this.workspaceId();
       const initial = this.initialFilter();
       untracked(() => {
         this.filter.set(initial);
         this.currentFolderId.set(null);
+        this.items.set([]);
+        this.folders.set([]);
+        this.selectedOrder.set([]);
+        this.usage.set(EMPTY_VINTED_MEDIA_USAGE);
         void this.load(workspaceId);
       });
     });
   }
 
   protected async load(workspaceId: string): Promise<void> {
+    const generation = ++this.loadGeneration;
+    const current = () =>
+      generation === this.loadGeneration &&
+      !this.destroyRef.destroyed &&
+      this.workspaceId() === workspaceId;
     this.loading.set(true);
     this.error.set(null);
     try {
       const snapshot = await this.api.load(workspaceId);
+      if (!current()) return;
       this.folders.set(snapshot.folders ?? []);
       this.items.set(snapshot.items);
       this.usage.set(snapshot.usage);
     } catch (error) {
+      if (!current()) return;
       this.error.set(
         error instanceof Error ? error.message : 'Die Mediathek konnte nicht geladen werden.',
       );
     } finally {
-      this.loading.set(false);
+      if (current()) this.loading.set(false);
     }
   }
 
@@ -204,6 +222,7 @@ export class VintedMediaPickerModalComponent {
 
   protected async confirm(): Promise<void> {
     const assets = this.selectedAssets();
+    const generation = this.loadGeneration;
     if (!assets.length || this.applying()) return;
     this.applying.set(true);
     this.error.set(null);
@@ -211,6 +230,12 @@ export class VintedMediaPickerModalComponent {
       const files: File[] = [];
       for (const asset of assets) {
         files.push(await this.api.downloadAsFile(asset));
+        if (
+          this.destroyRef.destroyed ||
+          generation !== this.loadGeneration ||
+          asset.workspaceId !== this.workspaceId()
+        )
+          return;
       }
       this.confirmed.emit({
         files,

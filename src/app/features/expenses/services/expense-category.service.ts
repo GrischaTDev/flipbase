@@ -1,3 +1,4 @@
+import { PendingRead, readContext, workspaceValue } from '../../../core/services/pending-read';
 import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { ExpenseCategory } from '../../../core/models/expense.models';
 import { AuthService } from '../../../core/services/auth.service';
@@ -18,21 +19,22 @@ export class ExpenseCategoryService {
   private readonly workspace = inject(WorkspaceService);
   private readonly syncStatus = inject(SyncStatusService);
   private readonly auth = inject(AuthService);
-  private workspaceContextId: string | null = null;
+  private context: ReturnType<typeof readContext> = null;
+  private readonly pending = new PendingRead<boolean>();
   private loadRequestSequence = 0;
 
-  private readonly categoriesRaw = signal<readonly ExpenseCategory[]>([]);
+  private readonly categoriesRaw = workspaceValue<readonly ExpenseCategory[]>(this.workspace, []);
   readonly categories = computed(() =>
     sortCategories(this.categoriesRaw().filter((category) => !category.is_archived)),
   );
   readonly allCategories = computed(() => sortCategories(this.categoriesRaw()));
   readonly isLoading = signal(false);
-  readonly loadError = signal<Error | null>(null);
+  readonly loadError = workspaceValue<Error | null>(this.workspace, null);
 
   constructor() {
     try {
       effect(() => {
-        this.resetWorkspaceContext(this.workspace.currentWorkspace()?.id ?? null);
+        this.resetWorkspaceContext();
       });
     } catch {
       // Einige fokussierte Service-Tests haben keinen Angular-Scheduler.
@@ -41,11 +43,15 @@ export class ExpenseCategoryService {
 
   async load(): Promise<boolean> {
     const workspaceId = this.workspace.currentWorkspace()?.id;
-    this.resetWorkspaceContext(workspaceId ?? null);
+    this.resetWorkspaceContext();
     if (!workspaceId) {
       return false;
     }
 
+    return this.pending.run(this.context, () => this.fetchList(workspaceId));
+  }
+
+  private async fetchList(workspaceId: string): Promise<boolean> {
     const requestId = ++this.loadRequestSequence;
     this.isLoading.set(true);
     this.loadError.set(null);
@@ -63,7 +69,6 @@ export class ExpenseCategoryService {
       if (!this.isLatestRequest(workspaceId, requestId)) return false;
       const error = this.syncStatus.melde('Laden der Ausgabenkategorien', cause);
       this.loadError.set(error);
-      this.categoriesRaw.set([]);
       return false;
     } finally {
       if (this.isLatestRequest(workspaceId, requestId)) {
@@ -81,7 +86,7 @@ export class ExpenseCategoryService {
       return { data: null, error: new Error('Der Kategoriename darf höchstens 80 Zeichen haben.') };
 
     const workspaceId = this.workspace.currentWorkspace()?.id;
-    this.resetWorkspaceContext(workspaceId ?? null);
+    this.resetWorkspaceContext();
     if (!workspaceId) return { data: null, error: new Error('Kein aktives Konto.') };
 
     try {
@@ -136,7 +141,7 @@ export class ExpenseCategoryService {
       return { data: null, error: new Error('Bitte einen Kategorienamen eingeben.') };
 
     const workspaceId = this.workspace.currentWorkspace()?.id;
-    this.resetWorkspaceContext(workspaceId ?? null);
+    this.resetWorkspaceContext();
     if (!workspaceId) return { data: null, error: new Error('Kein aktives Konto.') };
 
     try {
@@ -163,9 +168,10 @@ export class ExpenseCategoryService {
     }
   }
 
-  private resetWorkspaceContext(workspaceId: string | null): boolean {
-    if (this.workspaceContextId === workspaceId) return false;
-    this.workspaceContextId = workspaceId;
+  private resetWorkspaceContext(): boolean {
+    const context = readContext(this.workspace);
+    if (this.context === context) return false;
+    this.context = context;
     this.loadRequestSequence += 1;
     this.categoriesRaw.set([]);
     this.loadError.set(null);
@@ -175,7 +181,7 @@ export class ExpenseCategoryService {
 
   private isCurrentWorkspace(workspaceId: string): boolean {
     return (
-      this.workspaceContextId === workspaceId &&
+      this.context === readContext(this.workspace) &&
       this.workspace.currentWorkspace()?.id === workspaceId
     );
   }

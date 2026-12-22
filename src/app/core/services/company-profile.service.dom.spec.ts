@@ -311,6 +311,26 @@ describe('CompanyProfileService', () => {
     expect(service.readiness()).toEqual({ complete: true, missingFields: [] });
   });
 
+  it('gibt das bestätigte Formular vor dem Logo frei und teilt den Abruf', async () => {
+    const { service, rpc, createSignedUrl } = createService();
+    const path = workspaceA + '/logos/test.webp';
+    rpc.mockResolvedValueOnce({ data: state(workspaceA, { logo_path: path }), error: null });
+    let resolve!: (value: { data: { signedUrl: string }; error: null }) => void;
+    createSignedUrl.mockReturnValueOnce(new Promise((done) => (resolve = done)));
+    await Promise.all([service.load(workspaceA), service.load(workspaceA)]);
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(service.isLoading()).toBe(false);
+    expect(service.profile()?.logoPath).toBe(path);
+    expect(service.logoUrl()).toBeNull();
+    resolve({ data: { signedUrl: 'https://signed.example/logo' }, error: null });
+    await Promise.resolve();
+    expect(service.logoUrl()).toBe('https://signed.example/logo');
+    rpc.mockResolvedValueOnce({ data: state(workspaceA, { logo_path: path }), error: null });
+    await service.load(workspaceA);
+    expect(createSignedUrl).toHaveBeenCalledTimes(1);
+    expect(service.logoUrl()).toBe('https://signed.example/logo');
+  });
+
   it('lädt eine signierte Vorschau nur für den bestätigten Logo-Pfad des Workspace', async () => {
     const { service, rpc, createSignedUrl } = createService();
     const logoPath = `${workspaceA}/logos/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.webp`;

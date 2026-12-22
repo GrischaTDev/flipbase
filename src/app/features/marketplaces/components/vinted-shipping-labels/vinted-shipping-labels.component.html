@@ -6,6 +6,7 @@
     [searchValue]="search()"
     (searchValueChange)="search.set($event)"
     [loading]="store.loading() || labels.loading()"
+    [confirmed]="store.canManage() && labels.confirmed()"
     [errorMessage]="labels.loadError()"
     [hasRows]="rows().length > 0"
     loadingText="Versandscheine werden geladen …"

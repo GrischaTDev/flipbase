@@ -494,7 +494,10 @@
   @if (activeTab() === 'journal') {
     <div class="min-w-0 space-y-5">
       @if (newDesign()) {
-        <app-merchandise-summary [metrics]="taxMetrics()" [pending]="salesPending()" />
+        <app-merchandise-summary
+          [metrics]="taxMetrics()"
+          [pending]="salesService.loadedWorkspaceId() !== workspaceId()"
+        />
       } @else {
         <app-tax-period-summary
           [summary]="periodSummary()"

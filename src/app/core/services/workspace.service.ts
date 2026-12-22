@@ -1,3 +1,4 @@
+import { PendingRead } from './pending-read';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { SupabaseService } from './supabase.service';
 import { AuthService } from './auth.service';
@@ -5,7 +6,7 @@ import { SyncStatusService } from './sync-status.service';
 import { WorkspaceAccessService } from './workspace-access.service';
 import { isCompanyTaxMode } from '../models/company-profile.models';
 import { Workspace, WorkspaceRole } from '../models/flipbase.models';
-import { WorkspaceShopState } from '../models/workspace-shop.models';
+import { isWorkspaceShopActive, WorkspaceShopState } from '../models/workspace-shop.models';
 
 interface AccountAccess {
   userId: string;
@@ -101,6 +102,31 @@ export class WorkspaceService {
         ?.permissions ?? [],
   );
   readonly currentRole = computed(() => this.current()?.role ?? null);
+  // Unveränderte Rechte behalten ihre Identität, ein erneuter Login bekommt eine neue.
+  readonly readContext = computed(
+    () => {
+      const current = this.current();
+      if (!current) return null;
+      return {
+        scope: current.scope,
+        workspaceId: current.workspace.id,
+        role: current.role,
+        permissions: JSON.stringify([...this.permissions()].sort()),
+        shop: isWorkspaceShopActive(current.workspace),
+      };
+    },
+    {
+      equal: (a, b) =>
+        a === b ||
+        (!!a &&
+          !!b &&
+          a.scope === b.scope &&
+          a.workspaceId === b.workspaceId &&
+          a.role === b.role &&
+          a.permissions === b.permissions &&
+          a.shop === b.shop),
+    },
+  );
   readonly canManageMarketplaceAccounts = computed(
     () => this.currentRole() === 'owner' || this.currentRole() === 'admin',
   );
@@ -121,7 +147,7 @@ export class WorkspaceService {
   async ensureLoaded(): Promise<void> {
     const userId = this.auth.currentUser()?.id;
     if (userId && this.access.verifiedUserId() !== userId) {
-      await this.access.refresh();
+      await this.access.refresh('navigation');
       if (this.auth.currentUser()?.id !== userId) return;
     }
     await this.loadAccount(this.scope());
@@ -168,7 +194,14 @@ export class WorkspaceService {
     }
   }
 
-  async listInvitations() {
+  private readonly listInvitationsRequest = new PendingRead<
+    Awaited<ReturnType<WorkspaceService['fetchInvitations']>>
+  >();
+  listInvitations() {
+    return this.listInvitationsRequest.run(this.scope(), () => this.fetchInvitations());
+  }
+
+  private async fetchInvitations() {
     const { data, error } = await this.supabase.client.rpc('my_team_invitations');
     if (error) throw error;
     return data;
@@ -180,10 +213,18 @@ export class WorkspaceService {
       p_accept: accept,
     });
     if (error) throw error;
+    this.listInvitationsRequest.invalidate();
     if (accept) await this.access.refresh();
   }
 
-  async listTeamNotifications() {
+  private readonly listTeamNotificationsRequest = new PendingRead<
+    Awaited<ReturnType<WorkspaceService['fetchTeamNotifications']>>
+  >();
+  listTeamNotifications() {
+    return this.listTeamNotificationsRequest.run(this.scope(), () => this.fetchTeamNotifications());
+  }
+
+  private async fetchTeamNotifications() {
     const { data, error } = await this.supabase.client.rpc('list_team_notifications');
     if (error) throw error;
     return data;
@@ -191,6 +232,7 @@ export class WorkspaceService {
 
   async markTeamNotifications(ids: number[], clear = false): Promise<void> {
     if (!ids.length) return;
+    this.listTeamNotificationsRequest.invalidate();
     const table = this.supabase.client.from('team_notifications');
     const { error } = await (clear ? table.delete() : table.update({ read: true })).in('id', ids);
     if (error) throw error;

@@ -18,16 +18,20 @@
   const status = document.getElementById('app-startup-status');
   const retry = document.getElementById('app-startup-retry');
   if (!screen || !status || !retry) return;
+  const prerendered = document.documentElement.hasAttribute('data-flipbase-prerender');
+  if (prerendered) screen.hidden = true;
   let routeReady = false;
   let updatesReady = false;
 
   const warnTimer = window.setTimeout(() => {
     if (!retry.hidden) return;
+    screen.hidden = false;
     status.textContent = 'Der Start dauert länger. Bitte prüfe deine Verbindung.';
   }, 10_000);
   const failTimer = window.setTimeout(fail, 30_000);
 
   function fail() {
+    screen.hidden = false;
     window.clearTimeout(warnTimer);
     window.clearTimeout(failTimer);
     status.textContent = 'Flipbase konnte noch nicht gestartet werden. Bitte versuche es erneut.';
@@ -37,6 +41,7 @@
 
   function ready() {
     if (!routeReady || !updatesReady) return;
+    if (prerendered) document.querySelector('app-root')?.removeAttribute('inert');
     window.clearTimeout(warnTimer);
     window.clearTimeout(failTimer);
     window.removeEventListener('flipbase:startup-ready', routeFinished);
@@ -56,6 +61,7 @@
     ready();
   }
   function updating() {
+    screen.hidden = false;
     status.textContent = 'Flipbase wird aktualisiert …';
   }
 

@@ -110,7 +110,7 @@ describe('SalesService', () => {
     expect(loadSales).not.toHaveBeenCalled();
     await service.refreshAfterExternalSale('workspace-1');
     for (const load of [loadSales, loadPositions, loadInventory])
-      expect(load).toHaveBeenCalledWith('workspace-1');
+      expect(load).toHaveBeenCalledWith('workspace-1', true);
     error.set(new Error('offline'));
     await expect(service.refreshAfterExternalSale('workspace-1')).rejects.toThrow('offline');
   });
@@ -247,7 +247,7 @@ describe('SalesService', () => {
     expect(payload.saleDate).toBe('2026-08-26');
     expect(result.error).toBeNull();
     expect(service.sales()[0].lines?.[0].quantity).toBe(2);
-    expect(stockService.loadPositions).toHaveBeenCalledWith('workspace-1');
+    expect(stockService.loadPositions).toHaveBeenCalledWith('workspace-1', true);
     expect(rpc).toHaveBeenCalledWith(
       'record_sale',
       expect.objectContaining({

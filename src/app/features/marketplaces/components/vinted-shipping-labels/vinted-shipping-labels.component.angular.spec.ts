@@ -95,6 +95,7 @@ beforeEach(async () => {
         provide: VintedShippingLabelStore,
         useValue: {
           labels,
+          confirmed: signal(true),
           loading: signal(false),
           loadError: signal(null),
           load,

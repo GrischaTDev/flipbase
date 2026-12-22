@@ -184,6 +184,7 @@ function createSupabaseMock() {
 
   return {
     client,
+    createSignedUrls,
     upload,
     remove,
     insertSingle,
@@ -205,14 +206,19 @@ describe('VintedMediaLibraryService', () => {
     vi.restoreAllMocks();
   });
 
-  it('lädt Mediathekeinträge samt signierter Vorschau-URL und Speicherverbrauch', async () => {
+  it('bündelt Metadatenabrufe, liefert sie vor der Signatur und verwendet gültige Vorschauen erneut', async () => {
     const mock = createSupabaseMock();
     TestBed.configureTestingModule({
       providers: [{ provide: SupabaseService, useValue: { client: mock.client } }],
     });
     const service = TestBed.inject(VintedMediaLibraryService);
 
-    const snapshot = await service.load('ws-1');
+    const [snapshot, second] = await Promise.all([service.load('ws-1'), service.load('ws-1')]);
+    expect(second).toBe(snapshot);
+    expect(mock.rpc).toHaveBeenCalledOnce();
+    expect(mock.createSignedUrls).not.toHaveBeenCalled();
+    expect(snapshot.items[0].previewUrl).toBe('');
+    await service.previewUrls([snapshot.items[0].storagePath]);
     expect(snapshot.folders).toHaveLength(1);
     expect(snapshot.folders[0]).toMatchObject({
       id: 'folder-1',
@@ -220,7 +226,7 @@ describe('VintedMediaLibraryService', () => {
       name: 'Carhartt Jacket M',
     });
     expect(snapshot.items).toHaveLength(1);
-    expect(snapshot.items[0]).toMatchObject({
+    expect(service.cachedItems(snapshot.items)[0]).toMatchObject({
       id: 'asset-1',
       folderId: 'folder-1',
       source: 'ai_background',
@@ -228,6 +234,8 @@ describe('VintedMediaLibraryService', () => {
     });
     expect(snapshot.usage.usedBytes).toBe(204800);
     expect(snapshot.usage.aiCount).toBe(1);
+    expect((await service.load('ws-1')).items[0].previewUrl).toBe('https://cdn.test/asset-1.webp');
+    expect(mock.createSignedUrls).toHaveBeenCalledOnce();
   });
 
   it('legt Ordner an, benennt sie um, verschiebt Bilder hinein und entfernt Ordner', async () => {

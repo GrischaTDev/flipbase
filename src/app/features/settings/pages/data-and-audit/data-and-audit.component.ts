@@ -192,6 +192,8 @@ export class DataAndAuditComponent {
   readonly events = signal<readonly BusinessEvent[]>([]);
   readonly nextCursor = signal<string | null>(null);
   readonly isLoading = signal(false);
+  readonly confirmed = signal(false);
+  private lastFilter?: string;
   readonly isLoadingMore = signal(false);
   readonly filtersExpanded = signal(false);
   readonly additionalExportsExpanded = signal(false);
@@ -219,6 +221,7 @@ export class DataAndAuditComponent {
       if (!workspaceId) {
         this.loadedAccessContext = null;
         this.requestSequence++;
+        this.confirmed.set(false);
         this.events.set([]);
         this.nextCursor.set(null);
         this.error.set(null);
@@ -229,6 +232,7 @@ export class DataAndAuditComponent {
       if (accessContext === this.loadedAccessContext) return;
       this.loadedAccessContext = accessContext;
       this.requestSequence++;
+      this.confirmed.set(false);
       this.events.set([]);
       this.nextCursor.set(null);
       this.isLoading.set(false);
@@ -367,6 +371,7 @@ export class DataAndAuditComponent {
       return;
     }
     if (!this.isAuthorized()) {
+      this.confirmed.set(false);
       this.events.set([]);
       this.nextCursor.set(null);
       this.error.set(
@@ -375,6 +380,12 @@ export class DataAndAuditComponent {
       return;
     }
     const sequence = ++this.requestSequence;
+    const filter = JSON.stringify([workspaceId, this.filters.getRawValue()]);
+    if (reset && filter !== this.lastFilter) {
+      this.confirmed.set(false);
+      this.events.set([]);
+      this.nextCursor.set(null);
+    }
     if (reset) this.isLoading.set(true);
     else this.isLoadingMore.set(true);
     this.error.set(null);
@@ -393,13 +404,14 @@ export class DataAndAuditComponent {
         return;
       }
       this.events.update((current) => (reset ? page.events : [...current, ...page.events]));
+      this.lastFilter = filter;
+      this.confirmed.set(true);
       this.nextCursor.set(page.nextCursor);
     } catch (error) {
       if (sequence !== this.requestSequence) return;
       this.error.set(
         error instanceof Error ? error.message : 'Das Prüfprotokoll konnte nicht geladen werden.',
       );
-      if (reset) this.events.set([]);
     } finally {
       if (sequence === this.requestSequence) {
         this.isLoading.set(false);

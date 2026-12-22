@@ -8,6 +8,7 @@
     ariaLabel="Shop-Bestellungen"
     [toolbarVisible]="false"
     [loading]="orders.isLoading()"
+    [confirmed]="orders.confirmed()"
     [errorMessage]="orders.error() || null"
     [hasRows]="orders.orders().length > 0"
     emptyTitle="Noch keine Shop-Bestellungen"

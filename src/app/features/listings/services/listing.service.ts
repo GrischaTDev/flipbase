@@ -1,3 +1,4 @@
+import { PendingRead, readContext, workspaceValue } from '../../../core/services/pending-read';
 import { Injectable, inject, signal } from '@angular/core';
 import type { ItemMedia } from '../../../core/models/flipbase.models';
 import type { Tables } from '../../../core/models/supabase.types';
@@ -159,26 +160,31 @@ export class ListingService {
   private readonly listingImages = inject(ListingImagesService);
   private loadGeneration = 0;
 
-  readonly rows = signal<readonly ListingRow[]>([]);
-  readonly items = signal<readonly ListingEditorItem[]>([]);
+  readonly rows = workspaceValue<readonly ListingRow[]>(this.workspaceService, []);
+  readonly items = workspaceValue<readonly ListingEditorItem[]>(this.workspaceService, []);
   readonly loading = signal(false);
-  readonly error = signal<string | null>(null);
-  readonly loadedWorkspaceId = signal<string | null>(null);
+  readonly error = workspaceValue<string | null>(this.workspaceService, null);
+  readonly loadedWorkspaceId = workspaceValue<string | null>(this.workspaceService, null);
 
   private get client(): ListingDatabaseClient {
     return this.supabase.client as unknown as ListingDatabaseClient;
   }
 
-  async load(workspaceId: string): Promise<void> {
-    if (this.workspaceService.currentWorkspace()?.id !== workspaceId) return;
+  private pending?: PendingRead<void>;
+  load(workspaceId: string): Promise<void> {
+    if (this.workspaceService.currentWorkspace()?.id !== workspaceId) return Promise.resolve();
+    const context = readContext(this.workspaceService);
+    this.pending ??= new PendingRead<void>();
+    return this.pending.run(context, () => this.fetchList(workspaceId, context));
+  }
 
+  private async fetchList(
+    workspaceId: string,
+    context: ReturnType<typeof readContext>,
+  ): Promise<void> {
     const generation = ++this.loadGeneration;
-    this.rows.set([]);
-    this.items.set([]);
     this.error.set(null);
     this.loading.set(true);
-    this.loadedWorkspaceId.set(null);
-
     try {
       const [listingsResult, itemsResult, productsResult, stockLotsResult, imagesResult] =
         await Promise.all([
@@ -210,7 +216,11 @@ export class ListingService {
             .order('sort_order', { ascending: true }),
         ]);
 
-      if (!this.isCurrentLoad(generation, workspaceId)) return;
+      if (
+        readContext(this.workspaceService) !== context ||
+        !this.isCurrentLoad(generation, workspaceId)
+      )
+        return;
 
       if (
         listingsResult.error ||
@@ -280,7 +290,10 @@ export class ListingService {
       );
       this.loadedWorkspaceId.set(workspaceId);
     } catch (error: unknown) {
-      if (this.isCurrentLoad(generation, workspaceId)) {
+      if (
+        readContext(this.workspaceService) === context &&
+        this.isCurrentLoad(generation, workspaceId)
+      ) {
         this.error.set(this.toError(error).message);
       }
     } finally {
@@ -405,6 +418,7 @@ export class ListingService {
   }
 
   clear(): void {
+    this.pending?.invalidate();
     this.loadGeneration += 1;
     this.rows.set([]);
     this.items.set([]);
@@ -439,7 +453,10 @@ export class ListingService {
     if (error) return { data: null, error: this.toError(error) };
     if (!data) return { data: null, error: new Error('Das Inserat wurde nicht gefunden.') };
 
-    if (this.activeWorkspaceId() === workspaceId) await this.load(workspaceId);
+    if (this.activeWorkspaceId() === workspaceId) {
+      this.pending?.invalidate();
+      await this.load(workspaceId);
+    }
     return { data: this.mapListing(data), error: null };
   }
 

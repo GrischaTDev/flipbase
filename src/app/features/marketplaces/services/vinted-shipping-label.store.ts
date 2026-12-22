@@ -1,4 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
+import { PendingRead, workspaceValue } from '../../../core/services/pending-read';
+import { WorkspaceService } from '../../../core/services/workspace.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { ToastService } from '../../../shared/components/toast/toast.service';
@@ -25,7 +27,9 @@ export class VintedShippingLabelStore {
   private readonly auth = inject(AuthService);
   private readonly api = inject(MarketplaceBrowserTestApiService);
   private readonly toast = inject(ToastService);
-  private readonly scope = signal<ShippingLabelScope | null>(null);
+  private readonly workspace = inject(WorkspaceService);
+  private readonly pending = new PendingRead<void>();
+  private readonly scope = workspaceValue<ShippingLabelScope | null>(this.workspace, null);
   private revision = 0;
   private readonly pdfChecks = new Map<string, Promise<boolean>>();
 
@@ -51,9 +55,10 @@ export class VintedShippingLabelStore {
     return hasShippingQrCode(await data.arrayBuffer());
   }
 
-  readonly labels = signal<readonly VintedShippingLabel[]>([]);
-  readonly loading = signal(false);
-  readonly loadError = signal<string | null>(null);
+  readonly labels = workspaceValue<readonly VintedShippingLabel[]>(this.workspace, []);
+  readonly confirmed = workspaceValue(this.workspace, false);
+  readonly loading = workspaceValue(this.workspace, false);
+  readonly loadError = workspaceValue<string | null>(this.workspace, null);
   /** Verkäufe (Eintrags-ID), deren Versandschein gerade angefordert wird. */
   readonly requesting = signal<ReadonlySet<string>>(new Set());
   findForSale(sale: MarketplaceEntry): VintedShippingLabel | null {
@@ -70,18 +75,44 @@ export class VintedShippingLabelStore {
     return matches.length === 1 ? (matches[0] ?? null) : null;
   }
 
-  async load(scope: ShippingLabelScope): Promise<void> {
+  load(scope: ShippingLabelScope): Promise<void> {
+    if (this.workspace.currentWorkspace()?.id !== scope.workspaceId) return Promise.resolve();
+    const previous = this.scope();
+    if (
+      previous?.workspaceId !== scope.workspaceId ||
+      previous.connectionId !== scope.connectionId
+    ) {
+      this.scope.set({ ...scope });
+      this.labels.set([]);
+      this.confirmed.set(false);
+    }
+    const current = this.scope()!;
+    return this.pending.run(current, () => this.fetchLabels(current));
+  }
+
+  private async fetchLabels(scope: ShippingLabelScope): Promise<void> {
     const revision = ++this.revision;
-    this.scope.set(scope);
+    const current = () => revision === this.revision && this.scope() === scope;
     this.loading.set(true);
     this.loadError.set(null);
     try {
       const labels: VintedShippingLabel[] = [];
       let beforeId: number | null = null;
       do {
-        const { data, error } = await this.readPage(scope, beforeId);
-        if (revision !== this.revision) return;
-        if (error) throw error;
+        const { data, error, status } = await this.readPage(scope, beforeId);
+        if (!current()) return;
+        if (error) {
+          if (
+            status === 401 ||
+            status === 403 ||
+            error.code === '42501' ||
+            error.code?.startsWith('PGRST3')
+          ) {
+            this.labels.set([]);
+            this.confirmed.set(false);
+          }
+          throw error;
+        }
         const page = (data ?? []).flatMap((row) => {
           const label = parseVintedShippingLabelRow(row);
           return label ? [label] : [];
@@ -89,20 +120,20 @@ export class VintedShippingLabelStore {
         labels.push(
           ...(scope.connectionId ? page : await this.withSalePhotos(scope.workspaceId, page)),
         );
-        if (revision !== this.revision) return;
+        if (!current()) return;
         beforeId =
           !scope.connectionId && data?.length === workspacePageSize
             ? (data.at(-1)?.id ?? null)
             : null;
       } while (beforeId !== null);
       this.labels.set(labels.sort((a, b) => Date.parse(b.fetchedAt) - Date.parse(a.fetchedAt)));
+      this.confirmed.set(true);
     } catch {
-      if (revision === this.revision) {
-        this.labels.set([]);
+      if (current()) {
         this.loadError.set('Die Versandscheine konnten nicht geladen werden.');
       }
     } finally {
-      if (revision === this.revision) this.loading.set(false);
+      if (current()) this.loading.set(false);
     }
   }
 
@@ -170,8 +201,10 @@ export class VintedShippingLabelStore {
       if (
         current?.workspaceId === scope.workspaceId &&
         (!current.connectionId || current.connectionId === scope.connectionId)
-      )
+      ) {
+        this.pending.invalidate();
         await this.load(current);
+      }
     } catch (error) {
       this.toast.error(
         error instanceof Error && error.message

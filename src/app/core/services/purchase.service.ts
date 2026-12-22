@@ -1,3 +1,4 @@
+import { PendingRead, readContext, workspaceValue } from './pending-read';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import {
   Purchase,
@@ -99,7 +100,7 @@ export class PurchaseService {
   private readonly suppliersService = inject(SuppliersService);
 
   /** Die Einkaeufe, wie sie aus Datenbank oder lokalem Spiegel kommen. */
-  private readonly purchasesRaw = signal<Purchase[]>([]);
+  private readonly purchasesRaw = workspaceValue<Purchase[]>(this.workspaceService, []);
   private readonly selectedPurchaseRaw = signal<Purchase | null>(null);
   /** Artikel aus der Detailabfrage - nur Rueckfallebene, solange das Inventar laedt. */
   private readonly purchaseItemsFallback = signal<InventoryItem[]>([]);
@@ -109,8 +110,8 @@ export class PurchaseService {
   private saleHistoryLoadRequestId = 0;
   private loadRequestId = 0;
   readonly isLoading = signal<boolean>(false);
-  readonly loadError = signal<Error | null>(null);
-  readonly loadedWorkspaceId = signal<string | null>(null);
+  readonly loadError = workspaceValue<Error | null>(this.workspaceService, null);
+  readonly loadedWorkspaceId = workspaceValue<string | null>(this.workspaceService, null);
   readonly purchaseSaleHistoryState = signal<PurchaseSaleHistoryState>('idle');
   readonly purchaseSaleReviewInventoryItemId = signal<string | null>(null);
 
@@ -160,6 +161,7 @@ export class PurchaseService {
     // fehl. Danach ersatzlos entfernen.
     try {
       effect(() => {
+        readContext(this.workspaceService);
         const ws = this.workspaceService.currentWorkspace();
         // Beim Direkteinstieg kann die Druckansicht schon vor diesem Effekt laden.
         if (!ws || this.detailWorkspaceId !== ws.id) this.resetPurchaseDetail();
@@ -178,7 +180,20 @@ export class PurchaseService {
     }
   }
 
-  async loadPurchases(workspaceId: string): Promise<void> {
+  private pendingList?: PendingRead<void>;
+
+  loadPurchases(workspaceId: string, afterMutation = false): Promise<void> {
+    const context = readContext(this.workspaceService);
+    if (this.workspaceService.currentWorkspace()?.id !== workspaceId) return Promise.resolve();
+    this.pendingList ??= new PendingRead<void>();
+    if (afterMutation) this.pendingList.invalidate();
+    return this.pendingList.run(context, () => this.fetchPurchases(workspaceId, context));
+  }
+
+  private async fetchPurchases(
+    workspaceId: string,
+    context: ReturnType<typeof readContext>,
+  ): Promise<void> {
     const requestId = ++this.loadRequestId;
     const keepConfirmedList = this.loadedWorkspaceId() === workspaceId;
     this.isLoading.set(true);
@@ -190,7 +205,11 @@ export class PurchaseService {
     try {
       const { data, error } = await fetchPurchaseList(this.supabase, workspaceId);
 
-      if (!this.isCurrentListLoad(requestId, workspaceId)) return;
+      if (
+        context !== readContext(this.workspaceService) ||
+        !this.isCurrentListLoad(requestId, workspaceId)
+      )
+        return;
 
       if (error) {
         this.loadError.set(this.syncStatus.melde('Laden der Einkäufe', error));
@@ -199,7 +218,11 @@ export class PurchaseService {
         this.loadedWorkspaceId.set(workspaceId);
       }
     } catch (err: unknown) {
-      if (!this.isCurrentListLoad(requestId, workspaceId)) return;
+      if (
+        context !== readContext(this.workspaceService) ||
+        !this.isCurrentListLoad(requestId, workspaceId)
+      )
+        return;
       this.loadError.set(this.syncStatus.melde('Laden der Einkäufe', err));
     } finally {
       if (requestId === this.loadRequestId) this.isLoading.set(false);
@@ -596,7 +619,7 @@ export class PurchaseService {
 
   private async refreshInventoryAfterMutation(workspaceId: string): Promise<void> {
     if (this.workspaceService.currentWorkspace()?.id !== workspaceId) return;
-    await this.inventory.loadInventory(workspaceId);
+    await this.inventory.loadInventory(workspaceId, true);
   }
 
   /**
@@ -629,9 +652,9 @@ export class PurchaseService {
       }
     }
     await Promise.all([
-      this.loadPurchases(workspaceId),
-      this.stockService.loadPositions(workspaceId),
-      this.inventory.loadInventory(workspaceId),
+      this.loadPurchases(workspaceId, true),
+      this.stockService.loadPositions(workspaceId, true),
+      this.inventory.loadInventory(workspaceId, true),
     ]);
     if (this.workspaceService.currentWorkspace()?.id !== workspaceId) return null;
 

@@ -49,6 +49,7 @@
       (sortChanged)="changeSort($event)"
       (viewResetRequested)="resetView()"
       [loading]="loading()"
+      [confirmed]="confirmed()"
       [errorMessage]="loadError()"
       [hasRows]="rows().length > 0"
       emptyTitle="Keine Einträge gefunden"
@@ -186,11 +187,10 @@
           </tbody>
         </table>
       </div>
+      <app-button table-error-action variant="secondary" (clicked)="reload()"
+        >Erneut laden</app-button
+      >
     </app-data-table>
-
-    @if (loadError()) {
-      <app-button variant="secondary" (clicked)="reload()">Erneut laden</app-button>
-    }
 
     @if (section === 'sources') {
       <p class="text-sm text-fb-text-muted">

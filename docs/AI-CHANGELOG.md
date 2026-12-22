@@ -1,5 +1,9 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-22 - Juna - Ladeoptimierungen mit dem neuen Versandablauf zusammenführen
+
+- Die Versandliste teilt laufende Kontoabfragen mit der Übersicht und verwirft verspätete Ergebnisse bei einem Wechsel des Arbeitsbereichs. Die neuen gemeinsamen Versandeinstellungen und die Meldungen zu Versandproblemen bleiben erhalten.
+
 ## 2026-12-22 - Juna - Vinted-Fotoupload und Kontoprüfung bei Inseraten unterscheiden
 
 - Die erste fehlende Fotobestätigung trat schon vor der Korrektur abgelaufener Vorschaulinks auf. Gleiche Originale und Zuschnitte blieben über die Versuche erhalten. Die Ursache des konkreten Uploadabbruchs lässt sich aus dem alten Protokoll nicht bestimmen.
@@ -92,6 +96,14 @@
 - **Durchgehendes Modal (`marketplace-accounts.component.ts`, `marketplace-accounts.component.html`):** Vorbereitung (`checkingCloud()`) und die eigentlichen Einrichtungsschritte (`create`, `login`, `local_login`) teilen sich jetzt eine einzige `<app-modal-shell>`-Instanz statt beim Schrittwechsel zerstört und neu eingeblendet zu werden.
 - **Zentrierter Logo-Kopf & animierte Schritt-Leiste (`marketplace-accounts.component.html`, `flipbase-motion.css`, `marketplace-browser-test.component.html`):** In der linken Schritt-Leiste stehen Flipbase- und Vinted-Logo jetzt zentriert mit einem Verbindungs-Icon (`LucideLink2`) statt `×` und ohne überflüssigen „Vinted“-Text. Erledigte Schritte blenden ein animiertes SVG-Häkchen ein, füllen die vertikale Verbindungslinie nach unten zum nächsten Schritt auf, heben den aktiven Schritt mit einem sanften Brand-Ring hervor und blenden die jeweiligen Inhaltsflächen weich ein (vollständig respektiert unter `prefers-reduced-motion: reduce`).
 - **Kontoeinstellungen-Dialog (`vinted-account-grid.component.html`):** Der überflüssige Hinweis „Benachrichtigungen gelten für alle Vinted-Konten gemeinsam“ samt Link wurde entfernt; die Gruppenboxen („Anmeldung & Verbindung“, „Betrieb“) nutzen jetzt `bg-fb-surface`, damit die Sekundär-Buttons sich kontrastreich von den Kacheln abheben.
+
+## 2026-12-22 - Juna - Bestätigte Seiteninhalte bei der Rückkehr erhalten
+
+- Tabellen und Datenquellen unterscheiden den Erstabruf von einer Aktualisierung. Laufende Lesezugriffe werden im selben Kontext geteilt. Ein Wechsel von Benutzer, Arbeitsbereich oder Rechten verwirft die betroffenen Ergebnisse.
+- Die Übersicht behält Fokus, Marktplätze, Auswahl und Tabellenposition. Kennzahlen, Diagramm und letzte Verkäufe warten nur auf ihre fachlichen Voraussetzungen.
+- Die Versandscheinliste behält bestätigte Zeilen bei Verbindungsfehlern. Der Shop trennt Warenkörbe nach Zugang und liest bei verbundenen Konten keine alten Bestellungen oder Warenkörbe ohne Kontozuordnung ein. Bestehende lokale Daten werden nicht gelöscht.
+- Kleiderschrank, Entwürfe und Mediathek verwenden gültige Bildlinks erneut. Die Rabattaktion erhält einen festen Platz, während die Einstellungen geladen werden.
+- Angular rendert die beiden öffentlichen Vertragsformulare beim Bau vor. Geschützte Bereiche und Offline-Navigation verwenden weiter die neutrale Anwendungshülle. Messungen und Betriebsgrenzen stehen in [Angular-Erstaufruf und Hydration](testing/hybrid-rendering.md).
 
 ## 2026-12-22 - Juna - Vinted-Sperrhinweise aus Systemzustand entfernen und Feedbot-Fehlerdiagnose präzisieren
 

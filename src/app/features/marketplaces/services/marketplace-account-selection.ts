@@ -16,8 +16,12 @@ export class MarketplaceAccountSelection {
       : null;
   });
   readonly loadedContext = signal<string | null>(null);
+  readonly loadedAccess = signal<object | null | undefined>(undefined);
   readonly current = computed(
-    () => this.contextKey() !== null && this.loadedContext() === this.contextKey(),
+    () =>
+      this.contextKey() !== null &&
+      this.loadedContext() === this.contextKey() &&
+      this.loadedAccess() === this.workspace.readContext?.(),
   );
   readonly accountList = signal<readonly MarketplaceConnection[]>([]);
   readonly activeId = signal<string | null>(null);

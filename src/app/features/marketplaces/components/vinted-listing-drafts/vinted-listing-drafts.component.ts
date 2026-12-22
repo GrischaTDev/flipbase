@@ -126,7 +126,18 @@ export class VintedListingDraftsComponent {
   }
   private readonly context = computed(() => {
     const scope = this.scope();
-    return scope ? JSON.stringify([scope, this.query(), this.draftConnectionId()]) : null;
+    const connection = this.draftConnectionId();
+    return scope
+      ? JSON.stringify([
+          scope,
+          this.query(),
+          connection,
+          this.store
+            .connections()
+            .filter((account) => !connection || account.connectionId === connection)
+            .map((account) => [account.connectionId, account.externalAccountId]),
+        ])
+      : null;
   });
   private readonly loaded = signal<string | null>(null);
   private readonly rows = signal<readonly VintedListingDraftOverview[]>([]);
@@ -149,6 +160,7 @@ export class VintedListingDraftsComponent {
   private activeDelete: { readonly scope: string } | null = null;
   private loadedScope: string | null = null;
   private generation = 0;
+  private pages = 0;
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly refreshRound = signal(0);
@@ -171,7 +183,16 @@ export class VintedListingDraftsComponent {
           : null;
       });
     });
+    let scrollY = 0;
+    const rememberScroll = () => (scrollY = window.scrollY);
+    if (typeof window !== 'undefined')
+      window.addEventListener('scroll', rememberScroll, { passive: true });
     this.destroyRef.onDestroy(() => {
+      if (typeof window !== 'undefined') window.removeEventListener('scroll', rememberScroll);
+      const context = this.context();
+      if (context && context === this.loaded() && this.workspaceCache.getListingDrafts(context)) {
+        this.saveCache(context, scrollY);
+      }
       this.generation++;
       if (this.searchTimer) clearTimeout(this.searchTimer);
       if (this.refreshTimer) clearTimeout(this.refreshTimer);
@@ -267,6 +288,7 @@ export class VintedListingDraftsComponent {
       await this.jobs.confirmExistingPublication(job, match.externalId);
       if (!this.current(generation, context)) return;
       this.deletedIds.add(draft.id);
+      this.workspaceCache.forgetDraft(draft.id);
       this.rows.update((rows) => rows.filter((row) => row.id !== draft.id));
       this.thumbnails.update((urls) => new Map([...urls].filter(([id]) => id !== draft.id)));
       this.saveCache(context);
@@ -423,13 +445,15 @@ export class VintedListingDraftsComponent {
       deleted = true;
       const removedIndex = this.rows().findIndex((row) => row.id === draft.id);
       this.deletedIds.add(draft.id);
+      this.workspaceCache.forgetDraft(draft.id);
       this.rows.update((rows) => rows.filter((row) => row.id !== draft.id));
       this.thumbnails.update((urls) => {
         const remaining = new Map(urls);
         remaining.delete(draft.id);
         return remaining;
       });
-      this.saveCache(context);
+      const currentContext = this.context();
+      if (currentContext && currentContext === this.loaded()) this.saveCache(currentContext);
       this.announcement.set('Entwurf gelöscht.');
       if (!this.rows().length && this.nextCursor()) await this.loadMore();
       afterNextRender(
@@ -486,9 +510,16 @@ export class VintedListingDraftsComponent {
         ).values(),
       ]);
       this.cursor.set(page.nextCursor);
+      this.pages++;
       this.saveCache(context);
-      void this.loadThumbnails(page.items, generation, context);
+      this.updateThumbnails(generation, context);
     } catch (error) {
+      if (
+        this.current(generation, context) &&
+        error instanceof VintedListingStorageError &&
+        error.code === 'forbidden'
+      )
+        this.store.revokeAccess();
       if (this.current(generation, context))
         this.moreError.set(
           error instanceof Error ? error.message : 'Weitere Entwürfe konnten nicht geladen werden.',
@@ -534,11 +565,19 @@ export class VintedListingDraftsComponent {
           return [row];
         }),
       );
+      this.saveCache(context);
+      this.updateThumbnails(generation, context);
       if (published)
         this.announcement.set(
           published === 1 ? 'Ein Entwurf wurde veröffentlicht.' : 'Entwürfe wurden veröffentlicht.',
         );
-    } catch {
+    } catch (error) {
+      if (
+        this.current(generation, context) &&
+        error instanceof VintedListingStorageError &&
+        error.code === 'forbidden'
+      )
+        this.store.revokeAccess();
       // Ein einzelner fehlgeschlagener Abruf ändert nichts; der nächste Durchlauf versucht es erneut.
     } finally {
       if (this.current(generation, context)) this.refreshRound.update((round) => round + 1);
@@ -556,6 +595,13 @@ export class VintedListingDraftsComponent {
       this.scope() === operation.scope
     );
   }
+  private updateThumbnails(generation: number, context: string): void {
+    const drafts = this.rows();
+    const valid = this.images.cachedThumbnails(drafts);
+    this.thumbnails.set(valid);
+    const missing = drafts.filter((draft) => !valid.has(draft.id));
+    if (missing.length) void this.loadThumbnails(missing, generation, context);
+  }
   private async loadThumbnails(
     drafts: readonly VintedListingDraft[],
     generation: number,
@@ -564,20 +610,27 @@ export class VintedListingDraftsComponent {
     try {
       const urls = await this.images.thumbnailUrls(drafts);
       if (!this.current(generation, context)) return;
-      const visibleIds = new Set(this.rows().map((row) => row.id));
-      this.thumbnails.update(
-        (current) => new Map([...current, ...urls].filter(([id]) => visibleIds.has(id))),
-      );
-      this.saveCache(context);
+      const covers = new Map(this.rows().map((row) => [row.id, row.images[0]?.storagePath]));
+      this.thumbnails.update((current) => {
+        const next = new Map(current);
+        for (const draft of drafts) {
+          const url = urls.get(draft.id);
+          if (url && covers.has(draft.id) && covers.get(draft.id) === draft.images[0]?.storagePath)
+            next.set(draft.id, url);
+        }
+        return next;
+      });
     } catch {
       // Ohne Vorschaubild bleibt der gemeinsame Kleidungsplatzhalter sichtbar.
     }
   }
-  private saveCache(context: string): void {
+  private saveCache(context: string, scrollY?: number): void {
     this.workspaceCache.setListingDrafts(context, {
       rows: this.rows(),
       cursor: this.cursor(),
-      thumbnails: this.thumbnails(),
+      pages: this.pages,
+      viewMode: this.viewMode(),
+      scrollY,
     });
   }
   private async load(context: string | null): Promise<void> {
@@ -585,6 +638,7 @@ export class VintedListingDraftsComponent {
     const scope = this.scope();
     this.loaded.set(context);
     const cached = context ? this.workspaceCache.getListingDrafts(context) : null;
+    this.pages = cached?.pages ?? 0;
     if (this.loadedScope !== scope) {
       this.loadedScope = scope;
       this.deletedIds.clear();
@@ -596,12 +650,21 @@ export class VintedListingDraftsComponent {
     this.failure.set(null);
     this.moreError.set(null);
     this.loadingMore.set(false);
-    if (cached) {
+    if (cached && context) {
       const visibleRows = cached.rows.filter((row) => !this.deletedIds.has(row.id));
-      const visibleIds = new Set(visibleRows.map((row) => row.id));
       this.rows.set(visibleRows);
       this.cursor.set(cached.cursor);
-      this.thumbnails.set(new Map([...cached.thumbnails].filter(([id]) => visibleIds.has(id))));
+      this.updateThumbnails(generation, context);
+      if (cached.viewMode) this.viewMode.set(cached.viewMode);
+      const scrollY = cached.scrollY;
+      if (scrollY)
+        afterNextRender(
+          () => {
+            if (this.current(generation, context))
+              window.scrollTo({ top: scrollY, behavior: 'instant' });
+          },
+          { injector: this.injector },
+        );
     } else {
       this.rows.set([]);
       this.cursor.set(null);
@@ -614,28 +677,41 @@ export class VintedListingDraftsComponent {
     }
     this.fetching.set(!cached);
     try {
-      const page = await this.api.list(
-        workspace.id,
-        this.query(),
-        undefined,
-        this.draftConnectionId(),
-      );
-      if (this.current(generation, context)) {
-        const nextRows = page.items.filter((row) => !this.deletedIds.has(row.id));
-        const visibleIds = new Set(nextRows.map((row) => row.id));
-        this.rows.set(nextRows);
-        this.cursor.set(page.nextCursor);
-        this.thumbnails.update(
-          (current) => new Map([...current].filter(([id]) => visibleIds.has(id))),
+      const previousPages = this.pages;
+      let cursor: VintedListingDraftCursor | null = null;
+      let pages = 0;
+      const rows = new Map<string, VintedListingDraftOverview>();
+      do {
+        const page = await this.api.list(
+          workspace.id,
+          this.query(),
+          cursor ?? undefined,
+          this.draftConnectionId(),
         );
-        this.saveCache(context);
-        void this.loadThumbnails(nextRows, generation, context);
-      }
+        if (
+          !this.current(generation, context) ||
+          this.loadingMore() ||
+          this.pages !== previousPages
+        )
+          return;
+        for (const row of page.items) rows.set(row.id, row);
+        cursor = page.nextCursor;
+        pages++;
+      } while (cursor && pages < previousPages);
+      this.pages = pages;
+      this.rows.set([...rows.values()].filter((row) => !this.deletedIds.has(row.id)));
+      this.cursor.set(cursor);
+      this.saveCache(context);
+      this.updateThumbnails(generation, context);
     } catch (error) {
-      if (this.current(generation, context) && !cached)
+      if (!this.current(generation, context)) return;
+      if (error instanceof VintedListingStorageError && error.code === 'forbidden')
+        this.store.revokeAccess();
+      else if (!cached)
         this.failure.set(
           error instanceof Error ? error.message : 'Die Entwürfe konnten nicht geladen werden.',
         );
+      else this.toast.error('Entwürfe konnten nicht aktualisiert werden.');
     } finally {
       if (this.current(generation, context)) this.fetching.set(false);
     }

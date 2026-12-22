@@ -2,6 +2,7 @@ import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   effect,
   inject,
@@ -50,6 +51,7 @@ import {
   type VintedMediaUsage,
 } from '../../models/vinted-media-library';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
+import { MarketplaceApiError } from '../../services/marketplace-api.service';
 import { VintedMediaLibraryService } from '../../services/vinted-media-library.service';
 import { VintedWorkspaceCacheService } from '../../services/vinted-workspace-cache.service';
 import {
@@ -57,7 +59,7 @@ import {
   VintedMediaFolderCardComponent,
   readDraggedMediaAssetIds,
 } from './vinted-media-folder-card.component';
-import { VintedMediaPreviewComponent } from './vinted-media-preview.component';
+import { VintedMediaPreviewComponent, watchMediaPreviews } from './vinted-media-preview.component';
 
 const MAX_LISTING_PHOTOS = 20;
 
@@ -83,7 +85,9 @@ const MAX_LISTING_PHOTOS = 20;
   host: { class: 'block min-w-0 space-y-4' },
 })
 export class VintedMediaLibraryComponent {
-  private readonly auth = inject(AuthService, { optional: true });
+  private readonly auth = inject(AuthService);
+  private readonly userId = computed(() => this.auth.currentUser()?.id);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly workspace = inject(WorkspaceService);
   private readonly store = inject(MarketplaceAccountStore);
   private readonly api = inject(VintedMediaLibraryService);
@@ -107,7 +111,10 @@ export class VintedMediaLibraryComponent {
   };
 
   protected readonly maxFolderNameLength = VINTED_MEDIA_FOLDER_NAME_MAX_LENGTH;
-  protected readonly workspaceId = computed(() => this.workspace.currentWorkspace()?.id ?? null);
+  protected readonly workspaceId = computed(() => {
+    const workspace = this.workspace.currentWorkspace();
+    return this.canManage() && workspace && !workspace.archived_at ? workspace.id : null;
+  });
   protected readonly canManage = computed(() => this.store.canManage());
   protected readonly loading = signal(false);
   protected readonly uploading = signal(false);
@@ -205,39 +212,61 @@ export class VintedMediaLibraryComponent {
   private loadGeneration = 0;
 
   constructor() {
+    watchMediaPreviews(this.items, () => [
+      ...this.visibleFolders().flatMap((folder) => this.itemsForFolder(folder.id).slice(0, 4)),
+      ...this.visibleItems(),
+    ]);
     effect(() => {
       const workspaceId = this.workspaceId();
+      this.userId();
+      this.workspace.readContext?.();
       untracked(() => {
         this.currentFolderId.set(null);
+        this.folderModalMode.set(null);
+        this.selectedIds.set(new Set());
+        this.moveModalOpen.set(false);
         void this.reload(workspaceId);
       });
     });
   }
 
   protected async reload(workspaceId = this.workspaceId()): Promise<void> {
+    if (this.destroyRef.destroyed || workspaceId !== this.workspaceId()) return;
     const generation = ++this.loadGeneration;
+    const userId = this.userId();
+    const access = this.workspace.readContext?.();
+    const current = () =>
+      !this.destroyRef.destroyed &&
+      generation === this.loadGeneration &&
+      workspaceId === this.workspaceId() &&
+      userId === this.userId() &&
+      access === this.workspace.readContext?.();
     this.error.set(null);
-    if (!workspaceId) {
+    if (!workspaceId || !userId) {
       this.folders.set([]);
       this.items.set([]);
       this.usage.set(EMPTY_VINTED_MEDIA_USAGE);
       this.selectedIds.set(new Set());
       this.currentFolderId.set(null);
+      this.loading.set(false);
       return;
     }
-    const userId = this.auth?.currentUser?.()?.id ?? '__anonymous__';
     const cached = this.workspaceCache.getMediaLibrary(userId, workspaceId);
     if (cached) {
       this.folders.set(cached.folders ?? []);
-      this.items.set(cached.items);
+      this.items.set(this.api.cachedItems(cached.items));
       this.usage.set(cached.usage);
       this.loading.set(false);
     } else {
+      this.folders.set([]);
+      this.items.set([]);
+      this.usage.set(EMPTY_VINTED_MEDIA_USAGE);
       this.loading.set(true);
     }
     try {
+      if (this.busy()) this.workspaceCache.invalidateRead(['media', workspaceId]);
       const snapshot = await this.api.load(workspaceId);
-      if (generation !== this.loadGeneration) return;
+      if (!current()) return;
       const folders = snapshot.folders ?? [];
       this.workspaceCache.setMediaLibrary(userId, workspaceId, { ...snapshot, folders });
       this.folders.set(folders);
@@ -252,13 +281,16 @@ export class VintedMediaLibraryComponent {
         (current) => new Set([...current].filter((id) => existingIds.has(id))),
       );
     } catch (error) {
-      if (generation === this.loadGeneration && !cached) {
+      if (!current()) return;
+      if (error instanceof MarketplaceApiError && error.code === 'forbidden')
+        this.store.revokeAccess();
+      else if (cached) this.toast.error('Mediathek konnte nicht aktualisiert werden.');
+      else
         this.error.set(
           error instanceof Error ? error.message : 'Die Mediathek konnte nicht geladen werden.',
         );
-      }
     } finally {
-      if (generation === this.loadGeneration) this.loading.set(false);
+      if (current()) this.loading.set(false);
     }
   }
 
@@ -445,16 +477,27 @@ export class VintedMediaLibraryComponent {
     this.folderNameError.set(null);
   }
 
+  protected canSaveFolder(): boolean {
+    const name = normalizeMediaFolderName(this.folderNameControl.value);
+    return (
+      !!name &&
+      this.folderForm.valid &&
+      !this.savingFolder() &&
+      this.canManage() &&
+      (this.folderModalMode() === 'create' ||
+        this.folders().some(
+          (folder) =>
+            folder.id === this.editingFolderId() && normalizeMediaFolderName(folder.name) !== name,
+        ))
+    );
+  }
+
   protected async submitFolderModal(): Promise<void> {
     const workspaceId = this.workspaceId();
     const mode = this.folderModalMode();
-    if (!workspaceId || !mode || this.savingFolder() || !this.canManage()) return;
+    if (!workspaceId || !mode || !this.canSaveFolder()) return;
 
     const normalized = normalizeMediaFolderName(this.folderNameControl.value);
-    if (!normalized) {
-      this.folderNameError.set('Bitte gib einen Ordnernamen ein.');
-      return;
-    }
 
     this.savingFolder.set(true);
     this.folderNameError.set(null);

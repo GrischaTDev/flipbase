@@ -316,7 +316,7 @@ export class PurchasesComponent {
     const salesService = this.salesService();
     const salesState = salesService?.loadError()
       ? ('error' as const)
-      : salesService?.loadedWorkspaceId() === workspaceId && !salesService?.isLoading()
+      : salesService?.loadedWorkspaceId() === workspaceId
         ? ('loaded' as const)
         : ('loading' as const);
     const context = {

@@ -32,6 +32,7 @@ export interface MarketplaceEntry extends AccountScope {
   readonly currency: string;
   readonly status: string | null;
   readonly imageUrl: string | null;
+  readonly originalCoverPath?: string;
   readonly imageUrls?: readonly string[];
   /** Gespeicherte Anbieterfotos vor dem Ersetzen der Vorschau durch private Originale. */
   readonly providerImageUrls?: readonly string[];

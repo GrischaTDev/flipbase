@@ -36,6 +36,8 @@
     (sortChanged)="changeSort($event)"
     (viewResetRequested)="resetView()"
     [loading]="suppliersService.isLoading()"
+    [confirmed]="suppliersService.confirmed()"
+    [errorMessage]="suppliersService.loadError()?.message ?? null"
     [hasRows]="filteredSellers().length > 0"
     [emptyTitle]="
       suppliersService.suppliers().length === 0

@@ -4,12 +4,13 @@ import {
   Component,
   ElementRef,
   inject,
+  PLATFORM_ID,
   effect,
   signal,
   viewChild,
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { DatePipe, NgOptimizedImage } from '@angular/common';
+import { DatePipe, isPlatformBrowser, NgOptimizedImage } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../core/services/auth.service';
 import { flipbaseLegalDocuments } from '../../core/models/flipbase-legal-documents';
@@ -62,11 +63,12 @@ export class PublicContractRequestComponent {
       .currentNavigation()
       ?.previousNavigation?.finalUrl?.toString()
       .split(/[?#]/u, 1)[0] === '/settings/legal';
-  private readonly auth = inject(AuthService);
-  readonly inApp = computed(() => this.fromSettings && this.auth.canAccessApp());
+  private readonly auth = isPlatformBrowser(inject(PLATFORM_ID)) ? inject(AuthService) : null;
+  readonly inApp = computed(() => this.fromSettings && this.auth?.canAccessApp());
   constructor() {
-    inject(ThemeService);
     const auth = this.auth;
+    if (!auth) return;
+    inject(ThemeService);
     effect(() => {
       const { email, fullName } = this.form.controls;
       if (this.pending() || this.receipt()) return;

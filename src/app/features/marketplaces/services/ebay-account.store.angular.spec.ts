@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
+import { SupabaseService } from '../../../core/services/supabase.service';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EbayAccountApiService, EbayAccountRequestError } from './ebay-account-api.service';
@@ -37,6 +38,32 @@ const listing: EbayListing = {
   listingType: 'Chinese',
   url: 'https://www.ebay.de/itm/123',
 };
+it('bündelt gleichzeitige eBay-Statusabfragen und verwirft die Antwort nach dem Rechteentzug', async () => {
+  const readContext = signal<{ workspaceId: string } | null>({
+    workspaceId: connection.workspaceId,
+  });
+  const invoke = vi.fn(async () => ({ data: { configured: true, connection }, error: null }));
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: WorkspaceService, useValue: { readContext } },
+      { provide: SupabaseService, useValue: { client: { functions: { invoke } } } },
+    ],
+  });
+  try {
+    const api = TestBed.inject(EbayAccountApiService);
+    const first = api.loadStatus(connection.workspaceId);
+    expect(api.loadStatus(connection.workspaceId)).toBe(first);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    await first;
+    expect(api.connectionKey()).toContain(connection.connectionId);
+    const pending = api.loadStatus(connection.workspaceId);
+    readContext.set(null);
+    expect(api.connectionKey()).toBeNull();
+    await expect(pending).rejects.toMatchObject({ code: 'connection_changed' });
+  } finally {
+    TestBed.resetTestingModule();
+  }
+});
 describe('Persönlicher eBay-Zustand', () => {
   let store: EbayAccountStore;
   let api: {

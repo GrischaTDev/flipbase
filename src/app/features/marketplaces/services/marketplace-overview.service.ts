@@ -12,7 +12,7 @@ import type {
 } from '../models/marketplace-overview.models';
 import { normalizeEbayListing } from '../models/marketplace-overview-normalization';
 import { createOverviewCursor, readOverviewCursor } from '../models/marketplace-overview-cursor';
-import { MarketplaceApiService } from './marketplace-api.service';
+import { MarketplaceApiError, MarketplaceApiService } from './marketplace-api.service';
 import { EbayAccountApiService } from './ebay-account-api.service';
 
 @Injectable({ providedIn: 'root' })
@@ -24,6 +24,7 @@ export class MarketplaceOverviewService {
   async loadAccounts(
     workspaceId: string,
     platform: MarketplaceId,
+    includeListingCounts = true,
   ): Promise<readonly MarketplaceOverviewAccount[]> {
     if (platform === 'kleinanzeigen') {
       const result = await this.kleinanzeigen.readAccounts(workspaceId);
@@ -79,6 +80,7 @@ export class MarketplaceOverviewService {
             canEdit: false,
             error: null,
           };
+          if (!includeListingCounts) return base;
           try {
             const preview = await this.vinted.readAccountPreview(connection);
             return {
@@ -86,7 +88,8 @@ export class MarketplaceOverviewService {
               listingCount: connection.lastSyncedAt ? preview.publicationCount : null,
               completeness: connection.lastSyncedAt ? 'partial' : 'unknown',
             };
-          } catch {
+          } catch (error) {
+            if (error instanceof MarketplaceApiError && error.code === 'forbidden') throw error;
             return {
               ...base,
               error: 'Die gespeicherten Inseratzahlen konnten nicht geladen werden.',

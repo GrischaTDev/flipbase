@@ -25,9 +25,11 @@ import {
 } from '../../models/marketplace-overview-normalization';
 import { vintedAccountLabels } from '../../models/vinted-account-labels';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
-import { MarketplaceApiService } from '../../services/marketplace-api.service';
+import { MarketplaceApiError, MarketplaceApiService } from '../../services/marketplace-api.service';
+import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { VintedAccountViewService } from '../../services/vinted-account-view.service';
 import { VintedWorkspaceCacheService } from '../../services/vinted-workspace-cache.service';
+import { withVintedCoverUrls } from '../../services/vinted-listing-original-photo.service';
 
 @Component({
   selector: 'app-vinted-provider-drafts',
@@ -47,6 +49,7 @@ import { VintedWorkspaceCacheService } from '../../services/vinted-workspace-cac
 export class VintedProviderDraftsComponent {
   private readonly store = inject(MarketplaceAccountStore);
   private readonly api = inject(MarketplaceApiService);
+  private readonly toast = inject(ToastService);
   private readonly workspace = inject(WorkspaceService);
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
@@ -84,20 +87,30 @@ export class VintedProviderDraftsComponent {
           this.store
             .connections()
             .filter((account) => showAllAccounts || account.connectionId === connectionId)
-            .map((account) => [account.connectionId, account.lastSyncedAt]),
+            .map((account) => [account.connectionId, account.externalAccountId]),
         ])
       : null;
   });
   private readonly loaded = signal<string | null>(null);
+  private readonly freshness = computed(() =>
+    JSON.stringify(
+      this.store
+        .connections()
+        .filter((account) => !this.connectionId() || account.connectionId === this.connectionId())
+        .map((account) => account.lastSyncedAt),
+    ),
+  );
   private readonly rows = signal<readonly MarketplaceOverviewListing[]>([]);
-  readonly items = computed(() => (this.loaded() === this.context() ? this.rows() : []));
+  readonly items = withVintedCoverUrls(() => (this.loaded() === this.context() ? this.rows() : []));
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   readonly cursor = signal<string | null>(null);
   private generation = 0;
+  private pages = 0;
   constructor() {
     effect(() => {
       const context = this.context();
+      this.freshness();
       untracked(() => void this.load(false, context));
     });
     this.destroyRef.onDestroy(() => this.generation++);
@@ -106,11 +119,12 @@ export class VintedProviderDraftsComponent {
     if (more && (this.loading() || !this.cursor())) return;
     const generation = ++this.generation,
       workspace = this.workspace.currentWorkspace(),
-      connectionId = this.connectionId(),
-      cursor = more ? this.cursor() : null;
+      connectionId = this.connectionId();
+    let cursor = more ? this.cursor() : null;
     const cached = !more && context ? this.workspaceCache.getProviderDrafts(context) : null;
     if (!more) {
       this.rows.set(cached?.rows ?? []);
+      this.pages = cached?.pages ?? 0;
       this.cursor.set(cached?.cursor ?? null);
       this.loaded.set(context);
     }
@@ -121,39 +135,47 @@ export class VintedProviderDraftsComponent {
     }
     this.loading.set(!cached);
     try {
-      const paging = cursor ? { cursor } : {};
-      const page = connectionId
-        ? await this.api.readOverviewPublications(
-            { workspaceId: workspace.id, connectionId },
-            { state: 'draft', search: this.query(), limit: 25, ...paging },
-          )
-        : await this.api
-            .readVintedList({
-              workspaceId: workspace.id,
-              kind: 'provider_draft',
-              query: this.query(),
-              ...paging,
-            })
-            .then(({ items, nextCursor }) => ({
-              items: items.map(normalizeVintedPublication),
-              nextCursor,
-            }));
-      if (!this.current(generation, context)) return;
-      this.rows.update((rows) => [
-        ...new Map(
-          [...(more ? rows : []), ...page.items].map((row) => [
-            this.listingKey(row.reference),
-            row,
-          ]),
-        ).values(),
-      ]);
-      this.cursor.set(page.nextCursor);
+      const rows = new Map(
+        (more ? this.rows() : []).map((row) => [this.listingKey(row.reference), row]),
+      );
+      let pages = more ? this.pages : 0;
+      do {
+        const paging = cursor ? { cursor } : {};
+        const page = connectionId
+          ? await this.api.readOverviewPublications(
+              { workspaceId: workspace.id, connectionId },
+              { state: 'draft', search: this.query(), limit: 25, ...paging },
+            )
+          : await this.api
+              .readVintedList({
+                workspaceId: workspace.id,
+                kind: 'provider_draft',
+                query: this.query(),
+                ...paging,
+              })
+              .then(({ items, nextCursor }) => ({
+                items: items.map(normalizeVintedPublication),
+                nextCursor,
+              }));
+        if (!this.current(generation, context)) return;
+        for (const row of page.items) rows.set(this.listingKey(row.reference), row);
+        cursor = page.nextCursor;
+        pages++;
+      } while (!more && cursor && pages < this.pages);
+      this.pages = pages;
+      this.rows.set([...rows.values()]);
+      this.cursor.set(cursor);
       this.workspaceCache.setProviderDrafts(context, {
         rows: this.rows(),
         cursor: this.cursor(),
+        pages,
       });
     } catch (error) {
-      if (this.current(generation, context) && !cached)
+      if (!this.current(generation, context)) return;
+      if (error instanceof MarketplaceApiError && error.code === 'forbidden')
+        this.store.revokeAccess();
+      else if (cached) this.toast.error('Vinted-Entwürfe konnten nicht aktualisiert werden.');
+      else
         this.error.set(
           error instanceof Error ? error.message : 'Vinted-Entwürfe konnten nicht geladen werden.',
         );

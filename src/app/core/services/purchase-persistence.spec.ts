@@ -410,7 +410,7 @@ describe('PurchaseService – autoritativer Einzelartikel-Wareneingang', () => {
     });
 
     expect(result.error).toBeNull();
-    expect(loadInventory).toHaveBeenCalledWith(einkauf.workspace_id);
+    expect(loadInventory).toHaveBeenCalledWith(einkauf.workspace_id, true);
     expect(unsafeUpsert).not.toHaveBeenCalled();
     expect(items()).toMatchObject([
       { id: 'item-1', sale_state: 'no_active_sale', active_sale_count: 0 },
@@ -533,9 +533,9 @@ describe('PurchaseService – konsistenter Stand nach der Finalisierung', () => 
 
     await service.refreshAfterCostingChange(einkauf.workspace_id, einkauf.id);
 
-    expect(loadPurchases).toHaveBeenCalledWith(einkauf.workspace_id);
-    expect(loadPositions).toHaveBeenCalledWith(einkauf.workspace_id);
-    expect(loadInventory).toHaveBeenCalledWith(einkauf.workspace_id);
+    expect(loadPurchases).toHaveBeenCalledWith(einkauf.workspace_id, true);
+    expect(loadPositions).toHaveBeenCalledWith(einkauf.workspace_id, true);
+    expect(loadInventory).toHaveBeenCalledWith(einkauf.workspace_id, true);
     expect(selectedPurchaseRaw()).toMatchObject({ entry_status: 'finalized' });
     expect(inventoryItems()).toMatchObject([{ allocated_purchase_cost: 31.98 }]);
   });

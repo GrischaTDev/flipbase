@@ -1,5 +1,8 @@
 import { parseMarketplacePage } from '../models/marketplace-response';
-import { VintedListingOriginalPhotoService } from './vinted-listing-original-photo.service';
+import {
+  VintedListingOriginalPhotoService,
+  withVintedCoverUrls,
+} from './vinted-listing-original-photo.service';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SupabaseService } from '../../../core/services/supabase.service';
@@ -408,6 +411,7 @@ describe('Gesicherte Inseratoriginale', () => {
         error: null,
       });
       const [firstEntries, secondEntries] = await Promise.all([firstCall, secondCall]);
+      expect(f.rpc).toHaveBeenCalledOnce();
       expect(firstEntries[0].imageUrl).toBe('https://private.example.test/original?token=first');
       expect(secondEntries[0].imageUrl).toBe('https://private.example.test/original?token=first');
 
@@ -424,8 +428,14 @@ describe('Gesicherte Inseratoriginale', () => {
       expect(sameUserEntries[0].imageUrl).toBe('https://private.example.test/original?token=first');
       expect(f.createSignedUrls).toHaveBeenCalledTimes(1);
 
-      // Nach Ablauf des Cache-Fensters werden frische signierte URLs geholt.
+      // Nach Ablauf erneuert die zurückgekehrte Ansicht nur den gespeicherten Titelpfad.
       vi.advanceTimersByTime(36 * 60_000);
+      const covers = TestBed.runInInjectionContext(() => withVintedCoverUrls(() => firstEntries));
+      expect(covers()[0].imageUrl).toBeNull();
+      TestBed.tick();
+      for (let i = 0; i < 12; i++) await Promise.resolve();
+      expect(covers()[0].imageUrl).toBe('https://private.example.test/original?token=1');
+      expect(f.createSignedUrls).toHaveBeenLastCalledWith([f.image.storagePath], 3600);
       const refreshedEntries = await f.service.entries(scope, page.items);
       expect(refreshedEntries[0].imageUrl).toBe('https://private.example.test/original?token=1');
       expect(f.createSignedUrls).toHaveBeenCalledTimes(2);

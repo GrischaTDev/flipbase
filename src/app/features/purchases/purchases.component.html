@@ -56,7 +56,7 @@
     @if (newDesign()) {
       <app-merchandise-summary
         [metrics]="metrics()"
-        [pending]="isPurchaseListLoading() || !!purchaseService.loadError()"
+        [pending]="purchaseService.loadedWorkspaceId() !== workspaceId()"
       />
     }
     <app-data-table
@@ -73,6 +73,7 @@
       [loading]="isPurchaseListLoading()"
       [errorMessage]="purchaseService.loadError()?.message ?? null"
       loadingText="Einkäufe werden geladen …"
+      [confirmed]="purchaseService.loadedWorkspaceId() === workspaceId()"
       [hasRows]="purchaseRows().length > 0"
       [emptyTitle]="emptyTitle()"
       [emptyText]="emptyText()"

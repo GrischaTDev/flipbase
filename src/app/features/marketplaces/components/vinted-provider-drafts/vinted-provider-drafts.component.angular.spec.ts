@@ -177,3 +177,26 @@ it('verwirft eine verspätete Entwurfsseite nach Workspacewechsel', async () => 
     true,
   );
 });
+it('behält native Folgeseiten, bis deren Aktualisierung vollständig ist', async () => {
+  const f = setup();
+  await settle();
+  const second = {
+    ...draft,
+    title: 'Zweiter',
+    reference: { ...draft.reference, externalId: '100' },
+  };
+  f.read.mockResolvedValueOnce({ items: [second], nextCursor: null });
+  await f.component.load(true);
+  let finish!: (value: unknown) => void;
+  f.read
+    .mockResolvedValueOnce({ items: [draft], nextCursor: 'next' })
+    .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+  const refresh = f.component.load();
+  await settle();
+  expect(f.component.items()).toEqual([draft, second]);
+  expect(f.component.loading()).toBe(false);
+  finish({ items: [second], nextCursor: null });
+  await refresh;
+  expect(f.component.items()).toEqual([draft, second]);
+  expect(f.component.cursor()).toBeNull();
+});

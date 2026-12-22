@@ -50,6 +50,8 @@ export class VintedListingFavoriteDiscountDialogComponent implements OnInit {
   readonly canSave = computed(() => {
     const percent = this.discountPercent();
     return (
+      !this.saving() &&
+      !this.loading() &&
       this.hasChanges() &&
       (percent === null || validateFavoriteOffer({ type: 'percentage', value: percent }))
     );

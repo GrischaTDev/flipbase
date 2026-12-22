@@ -19,7 +19,7 @@
       </p>
     }
 
-    @if (error()) {
+    @if (error() && !isAuthorized()) {
       <div
         role="alert"
         class="rounded-xl border border-fb-critical-border bg-fb-critical-surface p-3 text-sm text-fb-critical"
@@ -34,6 +34,8 @@
           ariaLabel="Prüfprotokoll"
           [searchEnabled]="false"
           [loading]="isLoading()"
+          [confirmed]="confirmed()"
+          [errorMessage]="error()"
           [hasRows]="events().length > 0"
           loadingText="Prüfprotokoll wird geladen …"
           emptyTitle="Keine protokollierten Vorgänge gefunden"

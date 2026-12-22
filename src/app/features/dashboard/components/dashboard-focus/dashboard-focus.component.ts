@@ -1,4 +1,3 @@
-import { VintedShippingService } from '../../../fulfillment/vinted-shipping.service';
 import { PurchaseService } from '../../../../core/services/purchase.service';
 import { SaleDraftService } from '../../../sales/services/sale-draft.service';
 import { EbaySaleActivityStore } from '../../../sales/services/ebay-sale-activity.store';
@@ -9,7 +8,9 @@ import {
   computed,
   inject,
   linkedSignal,
-  resource,
+  effect,
+  untracked,
+  input,
 } from '@angular/core';
 import {
   LucideChevronRight,
@@ -22,7 +23,6 @@ import {
   LucideHandshake,
   LucideFilePenLine,
 } from '@lucide/angular';
-import { WorkspaceService } from '../../../../core/services/workspace.service';
 import {
   MarketplaceSettingsService,
   type MarketplaceId,
@@ -32,10 +32,9 @@ import { ButtonComponent } from '../../../../shared/components/button/button.com
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
 import { marketplacePlatformLabel } from '../../../../shared/models/marketplace-platform';
-import { MarketplaceOverviewStore } from '../../../marketplaces/services/marketplace-overview.store';
-import { MarketplaceApiService } from '../../../marketplaces/services/marketplace-api.service';
-import { EbayAccountApiService } from '../../../marketplaces/services/ebay-account-api.service';
-import { VintedListingDraftService } from '../../../marketplaces/services/vinted-listing-draft.service';
+
+import { DashboardFocusStore } from '../../services/dashboard-focus.store';
+import { VintedInboxUnreadCountStore } from '../../../marketplaces/services/vinted-inbox-unread-count.store';
 
 interface Target {
   label: string;
@@ -58,76 +57,31 @@ interface Target {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DashboardFocusComponent {
-  private readonly workspace = inject(WorkspaceService);
+  readonly today = input.required<Date>();
   private readonly settings = inject(MarketplaceSettingsService);
   private readonly orders = inject(FulfillmentService);
-  private readonly overview = inject(MarketplaceOverviewStore);
-  private readonly vinted = inject(MarketplaceApiService);
-  private readonly ebay = inject(EbayAccountApiService);
-  private readonly drafts = inject(VintedListingDraftService);
+  private readonly overview = inject(DashboardFocusStore);
+  private readonly workspaceId = this.overview.workspaceId;
+  private readonly conversations = this.overview.conversations;
+  private readonly messages = this.overview.messages;
+  private readonly vintedParcels = this.overview.vintedParcels;
+  readonly draftCount = this.overview.draftCount;
+  private readonly purchases = inject(PurchaseService);
+  private readonly sales = inject(SaleDraftService);
+  private readonly ebaySales = inject(EbaySaleActivityStore);
   readonly doneIcon = LucideCircleCheck;
   readonly warningIcon = LucideCircleAlert;
   readonly emptyIcon = LucideMinus;
   readonly arrow = LucideChevronRight;
-  private readonly workspaceId = computed(() => {
-    const ws = this.workspace.currentWorkspace();
-    return ws && !ws.archived_at && this.settings.ready() ? ws.id : undefined;
-  });
-  private connected(platform: MarketplaceId) {
-    const workspaceId = this.workspaceId();
-    if (!workspaceId || !this.settings.isMarketplaceEnabled(platform)) return;
-    return this.overview
-      .platforms()
-      .find((g) => g.platform === platform)
-      ?.accounts.find(
-        (a) =>
-          a.workspaceId === workspaceId &&
-          a.status === 'connected' &&
-          !a.accountBanned &&
-          a.connectionStatus?.tone !== 'caution',
-      );
+  constructor() {
+    effect(() => {
+      const today = this.today();
+      this.overview.context();
+      untracked(() => this.overview.refresh(today));
+    });
+    inject(VintedInboxUnreadCountStore).onRefresh(() => this.conversations.reload());
+    effect(() => this.overview.refreshChangedAccounts());
   }
-  private readonly vintedId = computed(() => this.connected('vinted')?.workspaceId);
-  private readonly ebayAccount = computed(() => this.connected('ebay'));
-  readonly conversations = resource({
-    params: this.vintedId,
-    loader: async ({ params }) =>
-      (
-        await this.vinted.readVintedList({
-          workspaceId: params,
-          kind: 'conversation',
-          filter: 'unread',
-        })
-      ).filterCounts,
-  });
-  readonly messages = resource({
-    params: this.ebayAccount,
-    loader: async ({ params }) =>
-      (
-        await this.ebay.loadInbox(
-          { workspaceId: params.workspaceId, connectionId: params.connectionId },
-          'FROM_MEMBERS',
-          true,
-        )
-      ).total,
-  });
-  private readonly purchases = inject(PurchaseService);
-  private readonly sales = inject(SaleDraftService);
-  private readonly ebaySales = inject(EbaySaleActivityStore);
-  private readonly saleRequest = resource({
-    params: this.workspaceId,
-    loader: async ({ params }) => {
-      await this.sales.load(params);
-      return params;
-    },
-  });
-  readonly draftCount = resource({
-    params: this.vintedId,
-    loader: async ({ params }) => {
-      const page = await this.drafts.list(params);
-      return { count: page.items.length, more: !!page.nextCursor };
-    },
-  });
   private source(platform: MarketplaceId, value: number | undefined, failed: boolean) {
     if (!this.workspaceId()) return 'loading';
     if (!this.settings.isMarketplaceEnabled(platform)) return 'inactive';
@@ -148,11 +102,6 @@ export class DashboardFocusComponent {
     if (value === undefined) return 'loading';
     return 'ready';
   }
-  private readonly shippingService = inject(VintedShippingService);
-  private readonly vintedParcels = resource({
-    params: this.vintedId,
-    loader: ({ params }) => this.shippingService.list(params, true),
-  });
   readonly packages = computed(() => {
     const id = this.workspaceId();
     const legacy =
@@ -165,14 +114,7 @@ export class DashboardFocusComponent {
                 (order.status === 'ready_to_pack' || order.status === 'label_printed'),
             )
         : [];
-    const vinted = this.vintedParcels.hasValue()
-      ? this.vintedParcels.value().items.map((o) => ({
-          id: o.id,
-          platform: o.platform,
-          order_number: o.number,
-          item_title: o.title,
-        }))
-      : [];
+    const vinted = this.vintedParcels.hasValue() ? this.vintedParcels.value() : [];
     return [...legacy, ...vinted];
   });
   readonly tasks = computed(() => {
@@ -192,6 +134,9 @@ export class DashboardFocusComponent {
         !!this.conversations.error() || (this.conversations.hasValue() && count === undefined),
       );
     const id = this.workspaceId();
+    const shippingGroup = this.settings.isMarketplaceEnabled('vinted')
+      ? this.overview.platforms().find((group) => group.platform === 'vinted')
+      : undefined;
     const salesReady = !!id && this.sales.loadedWorkspaceId() === id;
     const purchasesReady = !!id && this.purchases.loadedWorkspaceId() === id;
     const saleCount =
@@ -211,11 +156,12 @@ export class DashboardFocusComponent {
         label: 'Pakete versenden',
         empty: 'Keine Pakete offen',
         sources: [
-          this.orders.loadError() || this.vintedParcels.error()
+          this.orders.loadError() || shippingGroup?.error || this.vintedParcels.error()
             ? 'error'
-            : !this.vintedParcels.isLoading() &&
-                this.workspaceId() &&
-                this.orders.loadedWorkspaceId() === this.workspaceId()
+            : !shippingGroup?.loading &&
+                (!this.vintedParcels.isLoading() || this.vintedParcels.hasValue()) &&
+                id &&
+                this.orders.loadedWorkspaceId() === id
               ? 'ready'
               : 'loading',
         ],
@@ -268,9 +214,9 @@ export class DashboardFocusComponent {
         empty: 'Keine Entwürfe',
         sources: [
           this.source('vinted', draft?.count, !!this.draftCount.error()),
-          this.sales.loadError() || this.saleRequest.error() || this.ebaySales.error()
+          this.sales.loadError() || this.overview.saleRequest.error() || this.ebaySales.error()
             ? 'error'
-            : !salesReady || this.saleRequest.isLoading() || this.ebaySales.loading()
+            : !salesReady || (this.ebaySales.loading() && !this.ebaySales.connection())
               ? 'loading'
               : 'ready',
           this.purchases.loadError() ? 'error' : purchasesReady ? 'ready' : 'loading',

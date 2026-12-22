@@ -304,6 +304,7 @@ export class ExpensesComponent {
         this.expenseService.ensureCurrentWorkspaceLoaded(),
       ]);
       if (!this.isCurrentInitialization(workspaceId, sequence)) return;
+      this.isInitializing.set(false);
       await this.loadDocumentSummary();
     } finally {
       if (this.isCurrentInitialization(workspaceId, sequence)) {

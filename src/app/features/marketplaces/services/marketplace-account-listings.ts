@@ -440,6 +440,7 @@ export class MarketplaceAccountListings {
                   ...(photos
                     ? {
                         providerImageUrls: [...photos.desired],
+                        originalCoverPath: undefined,
                         imageUrl: photos.desired[0] ?? null,
                         imageUrls: [...photos.desired],
                       }

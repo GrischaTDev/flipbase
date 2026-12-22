@@ -1,4 +1,5 @@
-import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { PendingRead } from './pending-read';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import {
   getCarrierSenderAddress,
   getCompanyShippingAddress,
@@ -92,15 +93,29 @@ export class FulfillmentService {
     // fehl. Danach ersatzlos entfernen.
     try {
       effect(() => {
+        this.workspaceService?.readContext?.();
         const ws = this.workspaceService?.currentWorkspace();
-        void this.loadFromSupabase(ws?.id ?? '');
+        untracked(() => void this.loadFromSupabase(ws?.id ?? ''));
       });
     } catch {
       // nur Testumgebung ohne Scheduler
     }
   }
 
-  async loadFromSupabase(workspaceId: string): Promise<void> {
+  private loadedContext?: ReturnType<WorkspaceService['readContext']>;
+  private pending?: PendingRead<void>;
+  loadFromSupabase(workspaceId: string): Promise<void> {
+    if (workspaceId && !this.isCurrentWorkspace(workspaceId)) return Promise.resolve();
+    const context = this.workspaceService?.readContext?.();
+    this.pending ??= new PendingRead<void>();
+    return this.pending.run(context ?? workspaceId, () =>
+      this.fetchWorkspace(workspaceId, context),
+    );
+  }
+  private async fetchWorkspace(
+    workspaceId: string,
+    context: ReturnType<WorkspaceService['readContext']> | undefined,
+  ): Promise<void> {
     const requestedWorkspaceId = workspaceId.trim();
     const loadVersion = (this.loadVersion ?? 0) + 1;
     this.loadVersion = loadVersion;
@@ -113,7 +128,9 @@ export class FulfillmentService {
       this.loadedWorkspaceId.set(requestedWorkspaceId);
       return;
     }
-    this.resetWorkspaceData();
+    if (this.loadedContext !== context || this.loadedWorkspaceId() !== requestedWorkspaceId)
+      this.resetWorkspaceData();
+    this.loadedContext = context;
     this.loadError.set(null);
 
     try {
@@ -184,7 +201,7 @@ export class FulfillmentService {
         };
         cfg.useCompanyAddress = resolveCompanyAddressChoice(cfgRes.data.use_company_address, cfg);
         this.carrierConfig.set(cfg);
-      }
+      } else this.carrierConfig.set(createDefaultCarrierConfig());
       this.loadedWorkspaceId.set(requestedWorkspaceId);
     } catch (err) {
       if (this.isCurrentLoad(requestedWorkspaceId, loadVersion)) {
@@ -212,7 +229,11 @@ export class FulfillmentService {
   }
 
   private isCurrentLoad(workspaceId: string, loadVersion: number): boolean {
-    return this.loadVersion === loadVersion && this.isCurrentWorkspace(workspaceId);
+    return (
+      this.loadedContext === this.workspaceService?.readContext?.() &&
+      this.loadVersion === loadVersion &&
+      this.isCurrentWorkspace(workspaceId)
+    );
   }
 
   async updateCarrierConfig(cfg: Partial<CarrierConfig>): Promise<CarrierConfigMutationResult> {

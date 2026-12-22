@@ -27,29 +27,23 @@
           error() ??
             (settings() && !settings()?.enabled ? 'Favoritennachrichten sind deaktiviert.' : '')
         }}
+        @if (error() && !settings()) {
+          <app-button type="button" [disabled]="loading()" (clicked)="load()"
+            >Erneut laden</app-button
+          >
+        }
       </p>
     </div>
   </form>
   <div modal-footer class="flex justify-end gap-2">
     <app-button [disabled]="saving()" (clicked)="close()">Abbrechen</app-button>
-    <div class="grid">
-      <app-button
-        class="col-start-1 row-start-1"
-        [class.invisible]="!error() || !!settings()"
-        [disabled]="loading()"
-        (clicked)="load()"
-        >Erneut laden</app-button
-      >
-      <app-button
-        class="col-start-1 row-start-1"
-        variant="primary"
-        type="submit"
-        formId="vinted-listing-favorite-discount"
-        [class.invisible]="!hasChanges() && !saving()"
-        [disabled]="!canSave()"
-        [loading]="saving()"
-        >Rabatt speichern</app-button
-      >
-    </div>
+    <app-button
+      variant="primary"
+      type="submit"
+      formId="vinted-listing-favorite-discount"
+      [disabled]="!canSave()"
+      [loading]="saving()"
+      >Rabatt speichern</app-button
+    >
   </div>
 </app-modal-shell>

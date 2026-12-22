@@ -74,7 +74,10 @@ function setup() {
         provide: VintedListingJobService,
         useValue: { existingPublicationCandidate, confirmExistingPublication },
       },
-      { provide: VintedListingImageService, useValue: { thumbnailUrls } },
+      {
+        provide: VintedListingImageService,
+        useValue: { thumbnailUrls, cachedThumbnails: () => new Map() },
+      },
       { provide: ConfirmDialogService, useValue: { frage } },
     ],
   });
@@ -212,6 +215,46 @@ describe('Vinted-Entwurfsübersicht', () => {
     component.viewMode.set('grid');
     expect(component.drafts()).toEqual([row, olderRow]);
   });
+  it('behält beim Aktualisieren beide Seiten und wechselt erst nach der letzten Antwort', async () => {
+    const { component, list } = setup();
+    const first = { items: [row], nextCursor: { id: row.id, createdAt: row.createdAt } };
+    const last = { items: [olderRow], nextCursor: null };
+    list.mockResolvedValueOnce(first).mockResolvedValueOnce(last);
+    await settle();
+    await component.loadMore();
+    let finish!: (value: unknown) => void;
+    list
+      .mockResolvedValueOnce(first)
+      .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    const reloading = component.reload();
+    await settle();
+    expect(component.loading()).toBe(false);
+    expect(component.drafts()).toEqual([row, olderRow]);
+    expect(component.nextCursor()).toBeNull();
+    const edited = { ...olderRow, revision: olderRow.revision + 1 };
+    finish({ items: [edited], nextCursor: null });
+    await reloading;
+    expect(component.drafts()).toEqual([row, edited]);
+  });
+
+  it('übernimmt bei gleicher Entwurfs-ID kein verspätetes Vorschaubild des alten Fotos', async () => {
+    const { component, list, thumbnailUrls } = setup();
+    const photo = (path: string) => ({ ...row, images: [{ storagePath: path }] });
+    list.mockResolvedValueOnce({ items: [photo('a')], nextCursor: null });
+    let finish!: (value: Map<string, string>) => void;
+    thumbnailUrls
+      .mockResolvedValueOnce(new Map([[row.id, 'a']]))
+      .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+      .mockResolvedValueOnce(new Map([[row.id, 'b']]));
+    await settle();
+    list.mockResolvedValueOnce({ items: [photo('b')], nextCursor: null });
+    await component.reload();
+    await settle();
+    finish(new Map([[row.id, 'alt']]));
+    await settle();
+    expect(component.thumbnails().get(row.id)).toBe('b');
+  });
+
   it('keeps drafts usable when preview images cannot be loaded', async () => {
     const { component, thumbnailUrls } = setup();
     thumbnailUrls.mockRejectedValueOnce(new Error('Storage unavailable'));

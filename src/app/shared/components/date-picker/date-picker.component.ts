@@ -164,6 +164,7 @@ export class DatePickerComponent implements ControlValueAccessor {
   private onTouched: () => void = () => undefined;
 
   constructor() {
+    if (typeof window === 'undefined') return;
     // Scrollen im Kalender bleibt möglich; bei bewegtem Anker wird er geschlossen.
     const onScroll = (event: Event) => {
       if (this.calendar()?.nativeElement.contains(event.target as Node)) return;

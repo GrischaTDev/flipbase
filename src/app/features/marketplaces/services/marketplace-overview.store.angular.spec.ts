@@ -92,12 +92,40 @@ describe('Kontextgetrennte Marktplatzübersicht', () => {
     );
     expect(store.section(account)?.page?.items).toEqual([...page.items, other]);
   });
+  it('teilt parallele Abrufe, bewahrt offene Seiten und entfernt sie bei einer neuen Kontobindung', async () => {
+    const store = TestBed.inject(MarketplaceOverviewStore);
+    await Promise.all([store.load('ws-a', ['vinted']), store.load('ws-a', ['vinted'])]);
+    expect(api.loadAccounts).toHaveBeenCalledOnce();
+    await store.expand(account);
+    const loading = store.load('ws-a', ['vinted']);
+    expect(store.section(account)?.page).toBe(page);
+    expect(store.platforms()[0].loading).toBe(false);
+    await loading;
+    expect(store.section(account)?.expanded).toBe(true);
+    api.loadAccounts.mockResolvedValueOnce([{ ...account, externalAccountId: 'another' }]);
+    await store.refreshPlatform('vinted');
+    expect(store.section(account)?.page).toBeNull();
+    expect(store.section(account)?.expanded).toBe(false);
+  });
   it('bricht wiederholte Seiten ab und meldet eine unvollständige Suche', async () => {
     const store = TestBed.inject(MarketplaceOverviewStore);
     await store.load('ws-a');
     await store.expand(account, true);
     expect(api.loadListings).toHaveBeenCalledTimes(2);
     expect(store.section(account)?.error).toBeTruthy();
+  });
+  it('unterscheidet einen Netzfehler vom Widerruf des Kontozugriffs', async () => {
+    const store = TestBed.inject(MarketplaceOverviewStore);
+    await store.load('ws-a', ['vinted']);
+    await store.expand(account);
+    api.loadAccounts.mockRejectedValueOnce(new Error('offline'));
+    await store.refreshPlatform('vinted');
+    expect(store.section(account)?.page).toBe(page);
+    expect(store.platforms()[0].error).toBeTruthy();
+    api.loadAccounts.mockRejectedValueOnce({ code: 'forbidden' });
+    await store.refreshPlatform('vinted');
+    expect(store.section(account)).toBeUndefined();
+    expect(store.platforms()[0].accounts).toEqual([]);
   });
   it('aktiviert den Kontext auch nach einem ersten leeren Rendering', async () => {
     const store = TestBed.inject(MarketplaceOverviewStore);

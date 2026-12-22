@@ -61,7 +61,9 @@
       }
     } @else if (!showingAccounts() && !showingSettings() && store.selectedConnection()) {
       <ng-container header-actions [ngTemplateOutlet]="accountControls" />
-    } @else if (!showingAccounts() && !showingShippingLabels() && !showingSettings()) {
+    } @else if (
+      !showingAccounts() && !showingShippingLabels() && !showingSettings() && !store.loading()
+    ) {
       @if (!teamSeller()) {
         <app-button header-actions link="/marketplaces/vinted/accounts">Alle Konten</app-button>
       }
@@ -76,13 +78,15 @@
   class="space-y-4"
   [class.mt-4]="!showingDraftWorkspace() && !showingAccounts() && !wardrobeOwnsHeader()"
 >
-  @if (accountTab()) {
+  @if (accountTab() || showingMedia() || showingDraftList() || showingListings()) {
     <aside
       class="pointer-events-none fixed bottom-20 right-4 z-40 max-w-[min(30rem,calc(100%-2rem))]"
     >
       <details
         [open]="
           !!(
+            store.loading() ||
+            store.loadingSnapshot() ||
             store.error() ||
             store.mutationError() ||
             scheduleNotice()?.alert ||
@@ -107,7 +111,11 @@
   } @else {
     <ng-container [ngTemplateOutlet]="accountNotices" />
   }
-  @if (accountIndependentPage() || viewingAllAccounts() || store.selectedConnection()) {
+  @if (
+    showingMedia() || showingDraftList()
+      ? store.canManage()
+      : accountIndependentPage() || viewingAllAccounts() || store.selectedConnection()
+  ) {
     <router-outlet
       [routerOutletData]="{
         accountChips: wardrobeAccountChips,

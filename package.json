@@ -106,6 +106,8 @@
     "@angular/build": "^22.3.2",
     "@angular/cli": "^22.3.2",
     "@angular/compiler-cli": "^22.3.4",
+    "@angular/platform-server": "22.3.4",
+    "@angular/ssr": "22.3.2",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "1.65.0",
     "@tailwindcss/postcss": "^4.3.5",

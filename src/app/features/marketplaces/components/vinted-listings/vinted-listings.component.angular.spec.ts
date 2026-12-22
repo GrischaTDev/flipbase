@@ -182,6 +182,32 @@ it('übernimmt Kontochips und Aktualisierungsalter aus der Vinted-Seite', () => 
   expect(component.syncAge()).toBe('vor 3 Min');
 });
 
+it('reserviert den Rabattplatz sofort und lässt die bestätigte Aktion bei Rückkehr bis zur Rechteprüfung gesperrt', async () => {
+  const { component, favoriteMessages } = setup('');
+  const entry = parseMarketplacePage(
+    {
+      items: [{ ...accountA, id: 'listing', externalId: '123', publicationState: 'active' }],
+      total: 1,
+      nextCursor: null,
+    },
+    accountA,
+  ).items[0];
+  favoriteMessages.read.mockResolvedValueOnce(favoriteSettings(true));
+  TestBed.tick();
+  expect(component.favoriteDiscountSlot(entry)).toBe(true);
+  expect(component.discountConfirmed()).toBe(false);
+  await Promise.resolve();
+  const second = TestBed.runInInjectionContext(() => new VintedListingsComponent());
+  TestBed.tick();
+  expect(second.favoriteDiscountActionVisible(entry)).toBe(true);
+  expect(second.discountConfirmed()).toBe(false);
+  second.openFavoriteDiscount(entry);
+  expect(second.favoriteDiscountEntry()).toBeNull();
+  await Promise.resolve();
+  expect(second.favoriteDiscountActionVisible(entry)).toBe(false);
+  expect(second.favoriteDiscountSlot(entry)).toBe(true);
+});
+
 it('zeigt den Rabatt in Alle Konten und öffnet den Dialog für das Konto des Inserats', async () => {
   const { component, store, favoriteMessages } = setup('');
   store.connections.set([accountA, accountB]);

@@ -198,6 +198,7 @@ describe('CatalogService', () => {
   it('fügt die verspätete Anlage aus A nicht in den geladenen Workspace B ein', async () => {
     let complete: ((value: { data: CatalogProduct; error: null }) => void) | undefined;
     const second = { ...product, id: 'product-2', workspace_id: 'workspace-2' };
+    let activeId = product.workspace_id;
     const service = Object.create(CatalogService.prototype) as CatalogService;
     Object.assign(service, {
       products: signal<CatalogProduct[]>([product]),
@@ -207,7 +208,7 @@ describe('CatalogService', () => {
       loadRequestId: 0,
       workspace: {
         currentWorkspace: () => ({
-          id: product.workspace_id,
+          id: activeId,
           shop_enabled: true,
           shop_entitled: true,
         }),
@@ -235,6 +236,7 @@ describe('CatalogService', () => {
       workspaceId: product.workspace_id,
       title: product.title,
     });
+    activeId = 'workspace-2';
     await service.loadProducts('workspace-2');
     complete?.({ data: product, error: null });
     expect((await creation).data).toEqual(product);
@@ -424,6 +426,7 @@ describe('CatalogService', () => {
       string,
       (result: { data: CatalogProduct[]; error: Error | null }) => void
     >();
+    let activeId = product.workspace_id;
     const service = Object.create(CatalogService.prototype) as CatalogService;
     Object.assign(service, {
       products,
@@ -433,7 +436,7 @@ describe('CatalogService', () => {
       loadRequestId: 0,
       workspace: {
         currentWorkspace: () => ({
-          id: product.workspace_id,
+          id: activeId,
           shop_enabled: true,
           shop_entitled: true,
         }),
@@ -455,6 +458,7 @@ describe('CatalogService', () => {
       },
     });
     const firstLoad = service.loadProducts('workspace-1');
+    activeId = 'workspace-2';
     const secondLoad = service.loadProducts('workspace-2');
     expect(products()).toEqual([]);
     expect(loadedWorkspaceId()).toBeNull();

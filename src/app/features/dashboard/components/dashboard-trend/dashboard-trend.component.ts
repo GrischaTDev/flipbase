@@ -6,12 +6,14 @@ import {
   afterRenderEffect,
   Component,
   computed,
+  inject,
   input,
   linkedSignal,
   signal,
 } from '@angular/core';
 import type { OverviewMetric } from '../../dashboard.component';
 import type { DashboardTrendPoint } from '../../services/dashboard-report.service';
+import { DashboardViewState } from '../../services/dashboard-view-state';
 
 const number = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
 const money = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
@@ -35,7 +37,7 @@ export class DashboardTrendComponent {
   });
   readonly hasPrevious = computed(() => this.series().previous.some((point) => point.sales > 0));
   readonly comparison = input.required<string>();
-  readonly key = signal<OverviewMetric['key']>('revenue');
+  readonly key = inject(DashboardViewState).metric;
   readonly metric = computed(() => this.metrics().find((item) => item.key === this.key())!);
   readonly index = linkedSignal(() => this.series().current.length - 1);
   private readonly plot = viewChild.required<ElementRef<HTMLElement>>('plotArea');

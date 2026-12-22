@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, effect, computed, signal } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import {
   listingResponse,
@@ -8,6 +8,7 @@ import {
 import type { MarketplaceEntry } from '../models/marketplace-read.models';
 import { MarketplaceSignedUrlCacheService } from './marketplace-signed-url-cache.service';
 import { VintedListingImageService } from './vinted-listing-image.service';
+import { VintedWorkspaceCacheService } from './vinted-workspace-cache.service';
 import type { ListingImageDraft } from '../../../shared/components/listing-image-editor/listing-image-draft';
 interface PhotoScope {
   readonly workspaceId: string;
@@ -16,6 +17,7 @@ interface PhotoScope {
 
 @Injectable({ providedIn: 'root' })
 export class VintedListingOriginalPhotoService {
+  private readonly workspaceCache = inject(VintedWorkspaceCacheService);
   private readonly client = inject(SupabaseService).client;
   private readonly images = inject(VintedListingImageService);
   private readonly signedUrlCache = inject(MarketplaceSignedUrlCacheService);
@@ -26,7 +28,7 @@ export class VintedListingOriginalPhotoService {
       errorMessage: 'Die Originalfotos konnten nicht geladen werden.',
     });
   }
-  private async sources(
+  private sources(
     scope: PhotoScope,
     externalIds: readonly string[],
   ): Promise<ReadonlyMap<string, VintedListingDraft>> {
@@ -35,14 +37,23 @@ export class VintedListingOriginalPhotoService {
       const groups = [];
       for (let index = 0; index < unique.length; index += 50)
         groups.push(this.sources(scope, unique.slice(index, index + 50)));
-      return new Map((await Promise.all(groups)).flatMap((group) => [...group]));
+      return Promise.all(groups).then((results) => new Map(results.flatMap((group) => [...group])));
     }
-    if (!unique.length) return new Map();
+    if (!unique.length) return Promise.resolve(new Map());
+    return this.workspaceCache.readOnce(
+      ['originals', scope.workspaceId, scope.connectionId, unique],
+      () => this.loadSources(scope, unique),
+    );
+  }
+  private async loadSources(
+    scope: PhotoScope,
+    externalIds: readonly string[],
+  ): Promise<ReadonlyMap<string, VintedListingDraft>> {
     const result = listingResponse(
       await this.client.rpc('marketplace_read_listing_photo_sources', {
         p_workspace_id: scope.workspaceId,
         p_connection_id: scope.connectionId,
-        p_external_ids: [...new Set(externalIds)],
+        p_external_ids: [...externalIds],
       }),
     );
     if (
@@ -119,8 +130,37 @@ export class VintedListingOriginalPhotoService {
           (entry.imageUrls?.length ? entry.imageUrls : entry.imageUrl ? [entry.imageUrl] : []),
         listingContent: entry.listingContent ?? draft.content,
         imageUrl: imageUrls[0] ?? null,
+        originalCoverPath: draft.images[0].storagePath,
         imageUrls,
       };
     });
   }
+}
+
+/** Eine ältere Lesekopie darf nur noch gültige Signaturen für ihre gespeicherten Titelbilder verwenden. */
+export function withVintedCoverUrls<
+  T extends { imageUrl: string | null; originalCoverPath?: string },
+>(rows: () => readonly T[]) {
+  const cache = inject(MarketplaceSignedUrlCacheService);
+  const bucket = 'marketplace-listing-media';
+  const revision = signal(0);
+  effect((onCleanup) => {
+    const missing = rows().flatMap(({ originalCoverPath: path }) =>
+      path && !cache.cachedUrl(bucket, path) ? [path] : [],
+    );
+    if (!missing.length) return;
+    let active = true;
+    onCleanup(() => (active = false));
+    void cache.signPaths(bucket, missing, { ignoreErrors: true }).then((urls) => {
+      if (active && urls.size) revision.update((value) => value + 1);
+    });
+  });
+  return computed(() => {
+    revision();
+    return rows().map((row) => {
+      if (!row.originalCoverPath) return row;
+      const imageUrl = cache.cachedUrl(bucket, row.originalCoverPath) ?? null;
+      return row.imageUrl === imageUrl ? row : { ...row, imageUrl };
+    });
+  });
 }

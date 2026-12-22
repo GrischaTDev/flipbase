@@ -11,6 +11,7 @@
     searchPlaceholder="Name, E-Mail oder Zugangsstatus suchen …"
     searchAriaLabel="Nutzer durchsuchen"
     [loading]="loading()"
+    [confirmed]="confirmed()"
     [errorMessage]="error()"
     [hasRows]="filteredUsers().length > 0"
     loadingText="Nutzer werden geladen …"

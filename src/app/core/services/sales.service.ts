@@ -1,4 +1,5 @@
-import { Injectable, effect, inject, signal } from '@angular/core';
+import { PendingRead, readContext, workspaceValue } from './pending-read';
+import { Injectable, untracked, effect, inject, signal } from '@angular/core';
 import { SupabaseService } from './supabase.service';
 import { WorkspaceService } from './workspace.service';
 import { ProfitEngineService } from './profit-engine.service';
@@ -133,10 +134,10 @@ export class SalesService {
   }
   private readonly stockService = inject(StockService);
 
-  readonly sales = signal<Sale[]>([]);
+  readonly sales = workspaceValue<Sale[]>(this.workspaceService, []);
   readonly isLoading = signal<boolean>(false);
-  readonly loadError = signal<Error | null>(null);
-  readonly loadedWorkspaceId = signal<string | null>(null);
+  readonly loadError = workspaceValue<Error | null>(this.workspaceService, null);
+  readonly loadedWorkspaceId = workspaceValue<string | null>(this.workspaceService, null);
   private loadRequestId = 0;
 
   constructor() {
@@ -147,9 +148,10 @@ export class SalesService {
     // fehl. Danach ersatzlos entfernen.
     try {
       effect(() => {
+        readContext(this.workspaceService);
         const ws = this.workspaceService.currentWorkspace();
         if (ws) {
-          this.loadSales(ws.id);
+          untracked(() => void this.loadSales(ws.id));
         } else {
           this.loadRequestId += 1;
           this.isLoading.set(false);
@@ -163,12 +165,27 @@ export class SalesService {
     }
   }
 
-  async loadSales(workspaceId: string): Promise<void> {
+  private pendingList?: PendingRead<void>;
+
+  loadSales(workspaceId: string, afterMutation = false): Promise<void> {
+    const context = readContext(this.workspaceService);
+    if (this.workspaceService.currentWorkspace()?.id !== workspaceId) return Promise.resolve();
+    this.pendingList ??= new PendingRead<void>();
+    if (afterMutation) this.pendingList.invalidate();
+    return this.pendingList.run(context, () => this.fetchSales(workspaceId, context));
+  }
+
+  private async fetchSales(
+    workspaceId: string,
+    context: ReturnType<typeof readContext>,
+  ): Promise<void> {
     const requestId = ++this.loadRequestId;
     this.isLoading.set(true);
     this.loadError.set(null);
-    this.loadedWorkspaceId.set(null);
-    this.sales.set([]);
+    if (this.loadedWorkspaceId() !== workspaceId) {
+      this.loadedWorkspaceId.set(null);
+      this.sales.set([]);
+    }
     try {
       const { data, error } = await this.supabase.client
         .from('sales')
@@ -213,7 +230,11 @@ export class SalesService {
         .order('sale_date', { ascending: false })
         .order('created_at', { ascending: false });
 
-      if (!this.isCurrentLoad(requestId, workspaceId)) return;
+      if (
+        context !== readContext(this.workspaceService) ||
+        !this.isCurrentLoad(requestId, workspaceId)
+      )
+        return;
 
       if (error) {
         this.loadError.set(this.syncStatus.melde('Laden der Verkäufe', error));
@@ -223,7 +244,11 @@ export class SalesService {
         this.loadedWorkspaceId.set(workspaceId);
       }
     } catch (err: unknown) {
-      if (!this.isCurrentLoad(requestId, workspaceId)) return;
+      if (
+        context !== readContext(this.workspaceService) ||
+        !this.isCurrentLoad(requestId, workspaceId)
+      )
+        return;
       this.loadError.set(this.syncStatus.melde('Laden der Verkäufe', err));
     } finally {
       if (requestId === this.loadRequestId) this.isLoading.set(false);
@@ -385,7 +410,7 @@ export class SalesService {
       ]);
       if (input.lines.some((line) => line.positionKind !== 'free'))
         await this.refreshAffectedState(workspaceId);
-      if (input.correctionSaleId) await this.loadSales(workspaceId);
+      if (input.correctionSaleId) await this.loadSales(workspaceId, true);
       const refreshedResult = this.refreshRecordedSale(result);
       return { data: refreshedResult, error: null, reportedBySyncStatus: false };
     } catch (error: unknown) {
@@ -604,9 +629,9 @@ export class SalesService {
       throw new Error('Das aktive Konto hat sich geändert.');
     }
     await Promise.all([
-      this.loadSales(workspaceId),
-      this.stockService.loadPositions(workspaceId),
-      this.inventoryService.loadInventory(workspaceId),
+      this.loadSales(workspaceId, true),
+      this.stockService.loadPositions(workspaceId, true),
+      this.inventoryService.loadInventory(workspaceId, true),
     ]);
     for (const service of [this, this.stockService, this.inventoryService]) {
       const error = service.loadError();
@@ -622,8 +647,8 @@ export class SalesService {
 
   /** Aktualisiert erst nach erfolgreicher RPC-Antwort die betroffenen Ansichten. */
   private async refreshAffectedState(workspaceId: string): Promise<void> {
-    await this.stockService.loadPositions(workspaceId);
-    await this.inventoryService?.loadInventory(workspaceId);
+    await this.stockService.loadPositions(workspaceId, true);
+    await this.inventoryService?.loadInventory(workspaceId, true);
   }
 
   private mutationFailure<T>(operation: string, cause: unknown): MutationResult<T> {

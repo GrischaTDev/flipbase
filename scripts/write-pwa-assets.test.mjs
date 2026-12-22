@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -69,6 +69,30 @@ test('inventory contains all app chunks, content hashes and a baked worker ident
     await rm(root, { recursive: true, force: true });
   }
 });
+test('only the neutral client shell goes into the offline cache, all HTML shares its build', async () => {
+  const root = await fixture();
+  try {
+    await rename(join(root, 'index.html'), join(root, 'index.csr.html'));
+    for (const name of ['kuendigen', 'widerrufen']) {
+      await writeFile(join(root, name + '.html'), `<html><app-root>${name}</app-root></html>`);
+    }
+    build(root);
+    const inventory = JSON.parse(await readFile(join(root, 'pwa-assets.json'), 'utf8'));
+    assert.deepEqual(
+      inventory.assets.filter(({ url }) => url.endsWith('.html')).map(({ url }) => url),
+      ['/index.html'],
+    );
+    for (const name of ['index', 'kuendigen', 'widerrufen']) {
+      assert.equal(
+        await readFile(join(root, name + '.html'), 'utf8'),
+        `<html data-flipbase-build="${inventory.buildId}"><app-root>${name === 'index' ? '' : name}</app-root></html>`,
+      );
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('same input produces same identity; changed chunks, sounds or version produce a new build', async () => {
   const roots = await Promise.all([fixture(), fixture(), fixture(), fixture(), fixture()]);
   try {

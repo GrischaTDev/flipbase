@@ -48,7 +48,7 @@
     @if (newDesign()) {
       <app-merchandise-summary
         [metrics]="metrics()"
-        [pending]="!!salesService.loadError() || salesService.loadedWorkspaceId() !== workspaceId()"
+        [pending]="salesService.loadedWorkspaceId() !== workspaceId()"
       />
     } @else {
       <section aria-label="Kennzahlen">
@@ -90,6 +90,9 @@
       [sortOptions]="salesTableConfig.sortOptions"
       [currentSort]="tablePrefs().sort"
       [viewModified]="viewModified()"
+      [loading]="salesService.isLoading()"
+      [errorMessage]="salesService.loadError()?.message ?? null"
+      [confirmed]="salesService.loadedWorkspaceId() === workspaceId()"
       [hasRows]="filteredSales().length > 0"
       emptyTitle="Keine passenden Verkäufe gefunden"
       emptyText="Erfasse einen Verkauf oder passe Suche und Ansicht an."
