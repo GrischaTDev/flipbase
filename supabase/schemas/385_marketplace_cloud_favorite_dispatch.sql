@@ -177,13 +177,27 @@ begin
     if p_phase='offer' and v_state='skipped' and v_event.offer_error_code='price_changed' and p_outcome='outcome_unknown' and p_error_code='begin_unconfirmed' then return jsonb_build_object('ok',true); end if;
     if not(v_state='outcome_unknown' and p_outcome='sent') then raise exception 'Ergebnis bereits erfasst' using errcode='23505'; end if;
   elsif v_state<>'sending' and not(v_state='claimed' and p_outcome in ('failed','skipped','outcome_unknown')) then raise exception 'Versuch nicht gestartet' using errcode='42501'; end if;
+  -- Nur nach sicherem Abbruch vor dem ersten Schreibzugriff einmal neu einreihen.
+  -- Der nächste Claim prüft Konto, Regeln und Gespräch erneut. Keine alten Aufträge nachholen.
+  if v_event.origin='automation' and v_event.cloud_retry_at is null and p_outcome='failed'
+    and ((v_state='claimed' and p_error_code='provider_unavailable')
+      or p_error_code in ('favorite_preflight_unavailable','favorite_preflight_invalid_response')) then
+    update public.marketplace_favorite_message_events
+      set state=case when p_phase='message' then 'queued' else state end,
+        offer_state=case when p_phase='offer' then 'pending' else offer_state end,
+        cloud_retry_at=clock_timestamp()+interval '2 minutes',updated_at=clock_timestamp(),
+        claim_token=null,lease_expires_at=null,cloud_browser_session_id=null,
+        cloud_worker_id=null,cloud_worker_epoch=null,cloud_runner_id=null,cloud_phase=null
+      where id=p_event_id;
+    return jsonb_build_object('ok',true);
+  end if;
   if p_phase='message' then
     if p_outcome='sent' and v_event.offer_config is not null then
       if not public.marketplace_cloud_favorite_event_authorized(v_event) then v_offer_state:='skipped'; v_offer_error:='configuration_changed';
       elsif p_transaction_id is null then v_offer_state:='skipped'; v_offer_error:='missing_transaction';
       else v_offer_state:='pending'; end if;
     end if;
-    update public.marketplace_favorite_message_events set state=p_outcome,external_message_id=p_external_id,external_conversation_id=p_conversation_id,external_transaction_id=p_transaction_id,error_code=p_error_code,offer_state=v_offer_state,offer_error_code=v_offer_error,lease_expires_at=null,updated_at=clock_timestamp() where id=p_event_id;
+    update public.marketplace_favorite_message_events set state=p_outcome,cloud_retry_at=null,external_message_id=p_external_id,external_conversation_id=p_conversation_id,external_transaction_id=p_transaction_id,error_code=p_error_code,offer_state=v_offer_state,offer_error_code=v_offer_error,lease_expires_at=null,updated_at=clock_timestamp() where id=p_event_id;
   else
     if v_event.state<>'sent' then raise exception 'Nachricht nicht bestätigt' using errcode='42501'; end if;
     update public.marketplace_favorite_message_events set offer_state=p_outcome,external_offer_id=p_external_id,offer_error_code=p_error_code,lease_expires_at=null,updated_at=clock_timestamp() where id=p_event_id;

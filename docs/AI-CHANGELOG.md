@@ -6,6 +6,18 @@
 - Im ausgerollten Stand von #1027 verwirft der Browserdienst die Fehlerausgabe der Sitzungscontainer. Die Messung beginnt jetzt vor dem ersten Seitenaufruf. Der Browser übergibt ausschließlich geprüfte Statuswerte über den Sitzungskanal. Der Worker ordnet sie dem Abruf zu und protokolliert auch den numerischen Profilcode einer abgemeldeten Sitzung.
 - Den Weg bis ins Tagesprotokoll mit nachgestellter Abmeldung geprüft. In Chromium die Ablehnung, einen Netzfehler, eine Wiederholung und eine angemeldete Sitzung lokal simuliert. Keine Änderung der Sperrentscheidung oder der Kontodaten.
 
+## 2026-12-22 - Juna - Vinted-Meldungen zusammenführen und Favoritenversand absichern
+
+- Die Glocke bevorzugt je Verkaufsschritt eine tatsächlich gemeldete Chatnachricht. Ohne passenden Chat bleiben Verkaufs- und Versandhinweise sichtbar. Vinted-Statusvarianten bei Zustellung, Stornierung und Rückerstattung werden zusammengeführt.
+- Nach sicheren Verbindungs- und Lesefehlern wartet die Cloud-Automatik zwei Minuten und prüft die betroffene Phase einmal erneut. Unklare Schreibergebnisse, Anmeldeprobleme und manuelle Aufträge werden nicht automatisch wiederholt.
+- Fehlermeldungen, Gast-Sitzungserkennung und Tests für Postfach, Teamglocke, Favoritennachrichten und Angebote ergänzt. Keine historischen Nachrichten oder Angebote erneut versendet.
+
+## 2026-12-22 - Juna - Marketplace-Upload bei fehlenden Image-Layern erneut versuchen
+
+- Nach dem Merge von #1026 meldete GHCR beim dritten Upload des Chromium-Sitzungsimages `unknown blob`. Der Rollout von #1027 hat den enthaltenen Stand von #1026 bereits in Produktion bestätigt.
+- Bei dieser Meldung wartet der Publisher vor dem nächsten Versuch 10, 30 und 90 Sekunden. Erfolgreiche Images bleiben unberührt. Für andere Fehler bleibt es bei maximal drei Versuchen.
+- Den Abbruch im Linux-Shellschritt mit simuliertem Upload reproduziert. Geprüft sind die Erholung beim vierten Versuch, der vollständige Veröffentlichungsbeleg und der Abbruch bei anhaltenden Fehlern.
+
 ## 2026-12-22 - Juna - Falsche Vinted-Kontosperren bei abgemeldeten Gast-Sitzungen (Code 106) beheben
 
 - **Kein falscher Dauerbann bei `code: 106` (`vinted-account-restriction-probe.ts`, `vinted-account-restriction-codes.md`):** Am 22.12.2026 wurde belegt, dass Vinted nach einem fehlgeschlagenen `/session-refresh` (`/web/api/auth/expire-cookies`) Gast-Tokens (`scope: "public"`) setzt und `/api/v2/users/current` dann mit `HTTP 403 { code: 106, message_code: "access_denied" }` ablehnt — selbst bei gesunden Konten und beim ursprünglichen Referenzkonto vom 17.12.2026. `106` wurde deshalb aus `vintedPermanentBanCodes` entfernt und landet nur noch als Rohsignal in der Codeliste.

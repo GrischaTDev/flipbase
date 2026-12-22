@@ -1587,7 +1587,7 @@ function isVintedPortalConversation(relation: Record<string, unknown> | null): b
  * angemeldete Nutzer-Sitzung mehr vorliegt (fehlendes `access_token_web` oder Gast-Token
  * `scope: "public"` nach `/web/api/auth/expire-cookies`).
  */
-async function hasLoggedOutVintedAccessCookie(page: Page): Promise<boolean> {
+export async function hasLoggedOutVintedAccessCookie(page: Page): Promise<boolean> {
   try {
     if (typeof page.context !== 'function') return false;
     const context = page.context();

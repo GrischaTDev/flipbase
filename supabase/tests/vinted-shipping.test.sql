@@ -62,6 +62,23 @@ select set_config('request.jwt.claim.sub','46800000-0000-4000-8000-000000000002'
 select ok(not public.vinted_shipment_has_chat_alert(:shipped_id),'Auch im Team ist die Zuordnung eines anderen Empfängers privat');
 select is((select count(*)::int from public.list_team_notifications() where title='Artikel verschickt'),1,'Auch in der persönlichen Teamglocke bleibt nur der andere Verkauf');
 select set_config('request.jwt.claim.sub','46800000-0000-4000-8000-000000000001',true);
+savepoint more_stages;
+reset role;
+update public.marketplace_account_entries set body=body||'{"saleState":"completed","shipmentStatus":"Problem gemeldet"}'::jsonb
+  where connection_id='46800000-0000-4000-8000-000000000021' and kind='sale' and external_id='1';
+set local role authenticated;
+select is((select count(*)::int from public.list_team_notifications() where title='Neuer Verkauf'),2,'Versand verdrängt keinen Verkauf');
+select is((select count(*)::int from public.list_team_notifications() where title='Verkauf abgeschlossen'),1,'Abschluss ohne Chat bleibt sichtbar');
+select is((select count(*)::int from public.list_team_notifications() where category='shipping' and title='Problem gemeldet'),1,'Problem ohne Chat bleibt sichtbar');
+reset role;
+insert into public.marketplace_message_notifications(workspace_id,connection_id,external_account_id,external_conversation_id,external_event_id,notification_kind,conversation_id,occurred_at,observed_at,notified_at)
+  select '46800000-0000-4000-8000-000000000011','46800000-0000-4000-8000-000000000021','468','201','action_message:'||n,kind,'46800000-0000-4000-8000-000000000099',now(),now(),now()
+    from unnest(array['sale_sold','order_completed','issue_reported']) with ordinality as event(kind,n);
+set local role authenticated;
+select is((select count(*)::int from public.list_team_notifications() where title='Neuer Verkauf'),1,'Nur der andere Verkauf behält seine Meldung');
+select is((select count(*)::int from public.list_team_notifications() where title='Verkauf abgeschlossen'),0,'Abschluss mit Chat erscheint einmal');
+select is((select count(*)::int from public.list_team_notifications() where category='shipping' and title='Problem gemeldet'),0,'Problem mit Chat erzeugt keine zweite Warnung');
+rollback to more_stages;
 select public.marketplace_mark_message_notifications('46800000-0000-4000-8000-000000000011',null,true);
 select ok(not exists(select from public.list_team_notifications() where id=:shipped_id),'Weggeklickte Chatmeldung lässt die Dublette nicht wieder erscheinen');
 reset role;

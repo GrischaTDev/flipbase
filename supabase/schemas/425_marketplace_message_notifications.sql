@@ -141,17 +141,26 @@ begin
     select entry,coalesce(entry->>'notificationKind',case split_part(entry->>'externalId',':',1)
       when 'message' then 'message' when 'offer_request_message' then 'offer_received' else 'other_status' end) as kind
     from jsonb_array_elements(p_batch->'events') entry
+  ), stages as (
+    -- Abbruch und Stornierung beschreiben denselben Schritt. Wiederholbare Vorgänge
+    -- wie Teilerstattungen nur bei identischem Ereigniszeitpunkt zusammenführen.
+    select entry,kind,case when kind='transaction_cancelled' then 'order_cancelled' else kind end as stage,
+      case when kind in ('refund_accepted','issue_reported','order_suspended','support_closed')
+        then (entry->>'occurredAt')::timestamptz end as stage_time
+    from kinds
   ), canonical as (
     -- Vinted ersetzt Bestellmeldungen beim nächsten Schritt durch neue Meldungen ohne feste Kennung.
     -- Eine bereits gemeldete Bestellstation wird deshalb je Gespräch nicht erneut gemeldet;
     -- still gespeicherte Vorläufer (vor dem Bezugszeitpunkt oder bei abgeschalteter Kategorie) sperren nicht.
-    select entry,kind,kind in ('sale_sold','purchase_created','shipping_label_ready','shipment_sent','ready_for_pickup','delivered','order_completed','order_cancelled','transaction_cancelled','item_relisted','refund_started','refund_completed','return_shipped','feedback_received','feedback_sent')
-      and (row_number() over (partition by entry->>'externalConversationId',kind order by entry->>'occurredAt',entry->>'externalId')>1
+    select entry,kind,(stage_time is not null or kind in ('sale_sold','purchase_created','shipping_label_ready','shipment_sent','ready_for_pickup','delivered','order_completed','order_cancelled','transaction_cancelled','item_relisted','refund_started','refund_completed','return_shipped','feedback_received','feedback_sent'))
+      and (row_number() over (partition by entry->>'externalConversationId',stage,stage_time order by entry->>'occurredAt',entry->>'externalId')>1
         or exists(select 1 from public.marketplace_message_notifications earlier
           where earlier.workspace_id=p_workspace_id and earlier.connection_id=p_connection_id and earlier.external_account_id=p_external_account_id
-            and earlier.external_conversation_id=entry->>'externalConversationId' and earlier.notification_kind=kind
+            and earlier.external_conversation_id=entry->>'externalConversationId' and (earlier.notification_kind=stage
+              or (stage='order_cancelled' and earlier.notification_kind='transaction_cancelled'))
+            and (stage_time is null or earlier.occurred_at=stage_time)
             and earlier.external_event_id<>entry->>'externalId' and earlier.notified_at is not null)) as repeated_stage
-    from kinds
+    from stages
   ), added as (
     insert into public.marketplace_message_notifications(workspace_id,connection_id,external_account_id,external_conversation_id,external_event_id,notification_kind,conversation_id,occurred_at,observed_at,notified_at)
     select p_workspace_id,p_connection_id,p_external_account_id,entry->>'externalConversationId',entry->>'externalId',canonical.kind,c.id,(entry->>'occurredAt')::timestamptz,v_observed,

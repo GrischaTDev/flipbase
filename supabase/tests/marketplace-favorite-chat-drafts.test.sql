@@ -91,7 +91,10 @@ reset role;
 set local role service_role;
 select public.marketplace_worker_claim('38800000-0000-4000-8000-000000000081');
 select public.marketplace_browser_capacity_report(worker_id,worker_epoch,1) from public.marketplace_worker_runtime where id=1;
-select is(public.marketplace_browser_next_work()->>'kind','favorite_message','Cloud-Warteschlange übernimmt den Entwurf ohne Automatik und Abgleichsplan');
+-- Ein manueller Chat kann einen wartenden automatischen Auftrag für denselben Favoriten übernehmen.
+update public.marketplace_favorite_message_events set cloud_retry_at=now()+interval '2 minutes'
+  where origin='manual' and connection_id='38800000-0000-4000-8000-000000000022';
+select is(public.marketplace_browser_next_work()->>'kind','favorite_message','Manueller Entwurf wartet nicht auf eine frühere Automatik oder den Abgleichsplan');
 delete from draft_context;
 insert into draft_context select public.marketplace_cloud_favorite_claim('38800000-0000-4000-8000-000000000081',1,'38800000-0000-4000-8000-000000000082');
 select is((select body->>'userId' from draft_context),'38800000-0000-4000-8000-000000000001','Cloud-Sitzung läuft im Namen der anfragenden Person');
