@@ -6,7 +6,12 @@ import {
   submitVintedLogin,
   type VintedLoginDiagnosticEvent,
 } from '../../src/vinted-browser-login.ts';
-import { readVintedAccountIdentity } from '../../src/vinted-browser-reader.ts';
+import {
+  readVintedAccountIdentity,
+  readVintedIdentityStatus,
+  VintedLoginRejectedError,
+  VintedLoginPendingError,
+} from '../../src/vinted-browser-reader.ts';
 import { submitVintedVerificationCode } from '../../src/vinted-browser-verification.ts';
 
 test('detects visible human-check frames and text while ignoring hidden widgets and scripts', async () => {
@@ -110,6 +115,39 @@ for (const step of ['login', 'sms'] as const) {
     }
   });
 }
+
+test('erkennt nur sichtbare Ablehnungen im Anmeldeformular, auch bei einer Gastantwort', async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    let status = 401;
+    await page.route('**/*', (route) =>
+      new URL(route.request().url()).pathname === '/api/v2/users/current'
+        ? route.fulfill({ status, json: { code: 106, message_code: 'access_denied' } })
+        : route.fulfill({ contentType: 'text/html', body: '<main></main>' }),
+    );
+    await page.goto('https://www.vinted.de/member/login/email');
+    await page.setContent('<p hidden>Falsches Passwort</p><a>Passwort vergessen?</a>');
+    await assert.rejects(readVintedAccountIdentity(page), VintedLoginPendingError);
+    for (const notice of [
+      'Ungültiger Benutzername oder Passwort',
+      'E-Mail-Adresse oder Passwort ist falsch.',
+      'Invalid username or password',
+      'Mitgliedsname oder<br>Passwort ist falsch.',
+    ]) {
+      await page.setContent(`<p role="alert">${notice}</p>`);
+      await assert.rejects(readVintedAccountIdentity(page), VintedLoginRejectedError);
+    }
+    status = 403;
+    await page.setContent('<p>Bitte melde dich an.</p>');
+    assert.equal(await readVintedAccountIdentity(page), null);
+    await page.setContent('<p>Ungültiger Mitgliedsname oder Passwort</p>');
+    await assert.rejects(readVintedAccountIdentity(page), VintedLoginRejectedError);
+    assert.equal(await readVintedIdentityStatus(page), 'forbidden');
+  } finally {
+    await browser.close();
+  }
+});
 
 for (const scenario of ['authenticated', 'pending', 'rejected', 'invalid', 'forbidden'] as const) {
   test(`checks the account API before a remaining login form: ${scenario}`, async () => {

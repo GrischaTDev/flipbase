@@ -20,6 +20,28 @@ select ok(not has_table_privilege('authenticated','public.platform_error_events'
 select ok(not has_table_privilege('service_role','public.platform_error_events','insert'),'Auch Worker schreiben nur über Fehlerzustände');
 select ok(not has_function_privilege('authenticated','public.platform_record_error(text,text,text,text,text,uuid,text,uuid,text,jsonb)','execute'),'Interner Schreibweg bleibt verborgen');
 select ok(not has_function_privilege('anon','public.platform_report_app_error(text,text,text,text)','execute'),'Anonyme App-Meldungen gesperrt');
+select ok(not has_function_privilege('authenticated','public.platform_is_user_notice(text,text,text,text)','execute'),'Interne Meldeauswahl bleibt verborgen');
+
+select is(public.platform_is_user_notice(source,code,state,null),expected,source||' / '||code||' / '||state)
+from (values
+ ('marketplace_sync_schedules','challenge','challenge',true),
+ ('marketplace_sync_schedules','forbidden','forbidden',false),
+ ('marketplace_sync_schedules','access_revoked','access_revoked',true),
+ ('marketplace_local_message_outbox','login_required','failed',true),
+ ('marketplace_favorite_message_events','invalid_template','failed',true),
+ ('marketplace_negotiation_jobs','identity_changed','failed',true),
+ ('marketplace_listing_jobs','account_banned','failed',true),
+ ('marketplace_listing_jobs','account_banned','outcome_unknown',false),
+ ('kleinanzeigen_sync_runs','account_changed','failed',true),
+ ('kleinanzeigen_publication_jobs','quota_exhausted','needs_user_action',true),
+ ('kleinanzeigen_publication_jobs','schema_changed','needs_user_action',false),
+ ('web_push_deliveries','expired','expired',true),
+ ('web_push_deliveries','permission','expired',true),
+ ('web_push_deliveries','attempt_limit','expired',false),
+ ('web_push_deliveries','configuration_error','configuration_error',false),
+ ('marketplace_browser_sessions','expired','expired',false),
+ ('marketplace_operations',null,'failed',false)
+) checks(source,code,state,expected);
 
 -- Ein fehlgeschlagener Abruf wird mit Konto und Fehlercode protokolliert.
 insert into public.marketplace_operations(id,workspace_id,connection_id,requested_by,authorization_kind,authorization_version)
@@ -33,6 +55,15 @@ select is((select area||'|'||severity||'|'||code||'|'||account_label from public
 select is((select detail->>'authorization_kind' from public.platform_error_events where reference_id='56000000-0000-4000-8000-000000000031'),'scheduled_read','Technische Merkmale stehen in den Details');
 update public.marketplace_operations set stage='cleanup' where id='56000000-0000-4000-8000-000000000031';
 select is((select count(*) from public.platform_error_events where reference_id='56000000-0000-4000-8000-000000000031')::int,1,'Unveränderter Zustand wird nicht doppelt protokolliert');
+
+-- Der Abschluss setzt auch bei fehlender Anmeldung die Phase cleanup. Nur der Fehlercode entscheidet.
+update public.marketplace_connections set account_banned=true,account_banned_at=clock_timestamp()
+ where id='56000000-0000-4000-8000-000000000021';
+insert into public.marketplace_operations(workspace_id,connection_id,requested_by,authorization_kind,authorization_version,state,stage,error_code,finished_at)
+ select workspace_id,connection_id,requested_by,'manual_read',1,'failed','cleanup','identity',clock_timestamp()
+ from public.marketplace_operations where id='56000000-0000-4000-8000-000000000031';
+select is((select count(*) from public.platform_error_events where source='marketplace_operations' and code='identity'),0::bigint,
+ 'Manueller Abruf eines gesperrten Kontos bleibt im Kontoverlauf');
 
 -- Pausen der Automatik: endgültige als Fehler, vorübergehende als Hinweis.
 insert into public.marketplace_sync_schedules(workspace_id,connection_id,enabled,activated_by,interval_minutes)
@@ -74,13 +105,28 @@ select ok(not public.platform_report_app_error('forbidden','Du hast keinen Verwa
 select ok(not public.platform_report_app_error('visible_error','Dieses Vinted-Konto ist bei Vinted dauerhaft gesperrt. Automatische Abrufe, Favoritennachrichten und andere Automatisierungen sind angehalten.','/marketplaces/vinted/overview','desktop'),'Dauerhafter Vinted-Sperrhinweis wird nicht protokolliert');
 select ok(not public.platform_report_app_error('visible_error','Die befristete Sperre dieses Vinted-Kontos ist abgelaufen. Inserate, Chats und Automatisierungen bleiben deaktiviert, bis der nächste Abruf die Aufhebung bestätigt.','/marketplaces/vinted/overview','desktop'),'Abgelaufener Vinted-Sperrhinweis wird nicht protokolliert');
 select ok(not public.platform_report_app_error('visible_error','Dieses Vinted-Konto ist bei Vinted noch 3 Tage gesperrt (bis 25.12.2026). Abrufe laufen weiter.','/marketplaces/vinted/overview','desktop'),'Befristeter Vinted-Sperrhinweis wird nicht protokolliert');
+select ok(not public.platform_report_app_error('visible_error',notice,'/test','desktop'),'Nur für den Nutzer: '||notice)
+ from unnest(array[
+   'Das aktuelle Passwort ist nicht korrekt.',
+   'Vinted hat die Zugangsdaten abgelehnt. Prüfe Mitgliedsname oder E-Mail und Passwort und melde Dich erneut an.',
+   'Bitte gib einen Titel an.',
+   'Vinted bestätigt Deine Anmeldung nicht mehr. Öffne die Vinted-Anmeldung und melde Dich für dieses Konto erneut an.',
+   'Aktualisierung fehlgeschlagenWiehen Test',
+   'Aktualisierung fehlgeschlagen Anderes Konto',
+   'Im Browser ist ein anderes Kleinanzeigen-Konto angemeldet.'
+ ]) notice;
+select ok(public.platform_report_app_error('visible_error','Die Aktualisierung ist beim Beenden des Browsers fehlgeschlagen. Bitte versuche es später erneut.','/test','desktop'),
+ 'Technische Meldungen aus der Oberfläche bleiben sichtbar');
+select ok(public.platform_report_app_error('exception','Das aktuelle Passwort ist nicht korrekt.','/test','desktop'),
+ 'Eine Ausnahme wird niemals anhand ihres Textes ausgeblendet');
 select is((select count(*) from public.platform_error_events)::int,0,'Nicht-Betreiber sehen das Protokoll nicht');
 select throws_ok($$select public.platform_error_events_list('app')$$,'42501',null,'Nicht-Betreiber erhalten keine Liste');
 
 select set_config('request.jwt.claims','{"sub":"56000000-0000-4000-8000-000000000001","role":"authenticated"}',true);
 select is((select e->>'userEmail' from jsonb_array_elements(public.platform_error_events_list('app')) e limit 1),'log-member@example.test','Betreiber sehen, wem die Meldung gehört');
-select is((select e->>'workspaceName' from jsonb_array_elements(public.platform_error_events_list('vinted_sync')) e where e->>'source'='marketplace_operations'),'Protokolltest','Liste nennt den Workspace');
+select is((select e->>'workspaceName' from jsonb_array_elements(public.platform_error_events_list('vinted_sync')) e where e->>'code'='cleanup'),'Protokolltest','Liste nennt den Workspace');
 select ok((public.platform_error_events_summary()->'vinted_sync'->>'errorsLastDay')::int>=2,'Übersicht zählt Fehler je Bereich');
+select is(public.platform_system_health()#>>'{operationsLastHour,failed}','1','Die Stundenkarte zählt nur den echten Fehler beim Sitzungsabschluss');
 select ok(public.platform_error_events_summary() ?& array['openTickets','openApplications'],'Übersicht enthält die offenen Aufgaben');
 select ok(public.platform_error_events_list('all',null,1)->0 ? 'area','Gesamtprotokoll nennt den Bereich');
 select throws_ok($$select public.platform_error_events_list('unknown')$$,'22023',null,'Unbekannter Bereich wird abgelehnt');
@@ -107,8 +153,17 @@ select public.platform_error_mark_seen('{}');
 select is(public.platform_error_events_summary()->'unseenIds','[]'::jsonb,'Keine historischen Alarme');
 reset role;
 insert into public.platform_error_events(area,source,code,occurred_at) values
- ('app','app','first_live',clock_timestamp()),('app','app','second_live',clock_timestamp()+interval '1 millisecond'),
+ ('app','app','first_live',clock_timestamp()),('app','app','second_live',clock_timestamp()),
  ('app','app','older_live',clock_timestamp()-interval '3 days');
+-- Alte Einträge bleiben gespeichert, haben aber keinen Einfluss auf Seiten, Verlauf und Lesemarken.
+create temporary table before_notices as select public.platform_error_events_summary() as summary;
+insert into public.platform_error_events(area,source,code,message,occurred_at) values
+ ('app','app','visible_error','Aktualisierung fehlgeschlagenWiehen Test',clock_timestamp()+interval '1 second'),
+ ('app','app','visible_error','Das aktuelle Passwort ist nicht korrekt.',clock_timestamp()+interval '1 second'),
+ ('vinted_sync','marketplace_operations','identity',null,clock_timestamp()+interval '1 second');
+select is(public.platform_error_events_list('all',null,1)->0->>'code','second_live','Filter greift vor dem Seitenlimit');
+select is(public.platform_error_events_summary()-'checkedAt',(select summary-'checkedAt' from before_notices),
+ 'Alte Nutzerhinweise verändern weder Bereichszähler noch Verlauf, letzte Meldung oder ungelesene IDs');
 select is(public.platform_error_events_list('app',(select id from public.platform_error_events where code='first_live'),100)->-1->>'code','older_live','Cursor berücksichtigt die Zeit vor der ID');
 select ok(exists(select 1 from realtime.messages where topic='platform:errors:all' and event='errors_changed' and private and not payload ? 'code'),'Privater Hinweis ohne Diagnosedaten');
 set local role authenticated;

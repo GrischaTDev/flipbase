@@ -14,6 +14,7 @@ import {
   CloudSetupPresenceRequiredError,
   MarketplaceBrowserTestApiService,
   VintedLoginPendingError,
+  VintedLoginRejectedError,
   VintedInteractionRequiredError,
   VintedVerificationRequiredError,
 } from './marketplace-browser-test-api.service';
@@ -1448,6 +1449,8 @@ it('erklärt beim Zeitlimit ein weiterhin sichtbares Vinted-Anmeldeformular', as
     await store.checkLogin();
     expect(store.awaitingLogin()).toBe(false);
     expect(store.error()).toContain('Anmeldeformular');
+    expect(store.error()).toContain('Dein Passwort');
+    expect(store.error()).not.toContain('abgelehnt');
     expect(api.login).toHaveBeenCalledOnce();
     expect(reloadConnections).not.toHaveBeenCalled();
   } finally {
@@ -1534,22 +1537,28 @@ it('erlaubt Beenden während einer laufenden Anmeldung und verwirft deren späte
   expect(api.frame).toHaveBeenCalledTimes(1);
 });
 
-it('stoppt bei abgelehnten Zugangsdaten die Prüfung und erlaubt einen ausdrücklichen neuen Versuch', async () => {
-  const { VintedLoginRejectedError } = await import('./marketplace-browser-test-api.service');
-  api.identify.mockRejectedValue(new VintedLoginRejectedError());
-  await store.login({ username: 'synthetic', password: 'synthetic' });
-  await store.checkLogin();
-  expect(store.awaitingLogin()).toBe(false);
-  expect(store.error()).toContain('Zugangsdaten');
-  await store.checkLogin();
-  expect(api.identify).toHaveBeenCalledOnce();
-  expect(api.login).toHaveBeenCalledOnce();
-  await store.login({ username: 'corrected', password: 'synthetic-corrected' });
-  expect(api.open).toHaveBeenCalledOnce();
-  expect(api.login).toHaveBeenCalledTimes(2);
-  expect(store.awaitingLogin()).toBe(true);
-  expect(store.error()).toBeNull();
-});
+it.each(['login', 'identify', 'interaction'] as const)(
+  'erlaubt nach abgelehnten Zugangsdaten bei %s eine ausdrückliche Korrektur',
+  async (step) => {
+    if (step === 'interaction') api.login.mockResolvedValueOnce('interaction_required');
+    if (step === 'login') api.login.mockRejectedValueOnce(new VintedLoginRejectedError());
+    else api.identify.mockRejectedValueOnce(new VintedLoginRejectedError());
+    await store.login({ username: 'synthetic', password: 'synthetic' });
+    await store.checkLogin();
+    expect(store.awaitingLogin()).toBe(false);
+    expect(store.error()).toContain('Passwort passt nicht');
+    expect(store.interactionRequired()).toBe(false);
+    expect(store.canLogin()).toBe(true);
+    await store.checkLogin();
+    expect(api.identify).toHaveBeenCalledTimes(step === 'login' ? 0 : 1);
+    expect(api.login).toHaveBeenCalledOnce();
+    await store.login({ username: 'corrected', password: 'synthetic-corrected' });
+    expect(api.open).toHaveBeenCalledOnce();
+    expect(api.login).toHaveBeenCalledTimes(2);
+    expect(store.awaitingLogin()).toBe(true);
+    expect(store.error()).toBeNull();
+  },
+);
 
 it('pausiert Hintergrundabfragen bei unveränderter Sperr- oder Prüfseite bis zur nächsten Nutzereingabe', async () => {
   api.login.mockResolvedValueOnce('interaction_required');

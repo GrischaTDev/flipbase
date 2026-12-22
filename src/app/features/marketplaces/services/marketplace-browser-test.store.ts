@@ -239,8 +239,13 @@ export class MarketplaceBrowserTestStore {
           : 'Anmeldung wird geprüft. Dein Konto wird nach bestätigter Anmeldung automatisch verbunden …',
       });
     } catch (error) {
-      if (this.browser.isCurrent(key, revision)) this.loginKey.set(null);
-      if (this.browser.isCurrent(key, revision) && !this.browser.handleConfirmedEnd(error, key)) {
+      if (!this.browser.isCurrent(key, revision)) return;
+      this.loginKey.set(null);
+      if (!confirmedByWorker && error instanceof VintedLoginRejectedError) {
+        this.browser.errorState.set({ key, message: error.message });
+        return;
+      }
+      if (!this.browser.handleConfirmedEnd(error, key)) {
         this.loginNeedsClose.set(key);
         const message = confirmedByWorker
           ? 'Dein Vinted-Konto wurde bestätigt, aber die Browsersitzung konnte nicht sicher beendet werden. Beende den Versuch.'
@@ -361,7 +366,7 @@ export class MarketplaceBrowserTestStore {
             this.verificationKey() === key
               ? 'Der Bestätigungscode wurde nicht rechtzeitig eingegeben. Beende den Versuch und starte die Anmeldung erneut.'
               : this.loginPagePendingKey() === key
-                ? 'Vinted zeigt nach einer Minute weiterhin das Anmeldeformular. Die Anmeldung wurde dort nicht bestätigt. Dein Konto wurde nicht verbunden. Beende den Versuch, bevor Du Dich erneut anmeldest.'
+                ? 'Vinted zeigt weiterhin das Anmeldeformular. Dein Konto wurde nicht verbunden. Beende den Versuch und prüfe bei der nächsten Anmeldung Deinen Mitgliedsnamen oder Deine E-Mail-Adresse und Dein Passwort.'
                 : 'Die Anmeldung wurde innerhalb einer Minute nicht bestätigt. Vinted kann eine zusätzliche Bestätigung verlangen; auch der Kontodatenabruf kann fehlgeschlagen sein. Dein Konto wurde nicht als verbunden markiert. Beende den Versuch und melde Dich später erneut an.',
         });
       return;
@@ -598,7 +603,11 @@ export class MarketplaceBrowserTestStore {
         this.browser.isCurrent(active.key, revision) &&
         error instanceof VintedLoginRejectedError
       ) {
-        this.loginKey.set(null);
+        if (this.interactionRequired() && !this.registration() && !this.manualLogin()) {
+          this.interactionRequiredKey.set(null);
+          this.interactionPollPausedKey.set(null);
+          this.browser.clearFrame(active);
+        }
         this.browser.errorState.set({ key: active.key, message: error.message });
         return;
       }

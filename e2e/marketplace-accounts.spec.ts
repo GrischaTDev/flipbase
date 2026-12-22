@@ -1649,6 +1649,37 @@ for (const width of [1440, 390]) {
   });
 }
 
+test('Konto hinzufügen erklärt abgelehnte Anmeldedaten im Cloud-Dialog @marketplace-preview', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const calls = await mockMarketplace(page, true, true);
+  await page.goto('/marketplaces/vinted/accounts');
+  await page.getByRole('button', { name: 'Konto hinzufügen', exact: true }).click();
+  await page.getByLabel('Interner Name in Flipbase').fill('Testkonto');
+  await chooseCloudConnection(page);
+  const dialog = page.getByRole('dialog');
+  const password = dialog.getByLabel('Vinted-Passwort');
+  const submit = dialog.getByRole('button', { name: 'Anmelden und Konto verbinden' });
+  const username = dialog.getByLabel('Vinted-Mitgliedsname oder E-Mail');
+  await username.fill('synthetic-user');
+  await password.fill('synthetic-invalid');
+  await submit.click();
+  await expect(dialog.getByRole('alert')).toContainText(
+    'Das Passwort passt nicht zum Mitgliedsnamen oder zur E-Mail-Adresse.',
+  );
+  await expect(password).toHaveValue('');
+  await expect(submit).toBeDisabled();
+  expect(calls.filter((call) => call.name === 'browser_login')).toHaveLength(1);
+  await username.fill('synthetic-user');
+  await password.fill('synthetic-corrected');
+  await submit.click();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await expect(dialog).toContainText('Konto erfolgreich verbunden!');
+  expect(calls.filter((call) => call.name === 'browser_login')).toHaveLength(2);
+  expect(calls.filter((call) => call.name === 'browser_cloud_setup_complete')).toHaveLength(1);
+});
+
 for (const width of [1440, 390]) {
   test(`Konto hinzufügen reserviert eine IP und aktiviert Cloud automatisch bei ${width}px @marketplace-preview @core-smoke`, async ({
     page,
@@ -2053,7 +2084,9 @@ for (const width of [1440, 390]) {
       .fill('synthetic-user');
     await page.getByLabel('Vinted-Passwort').fill('synthetic-invalid');
     await page.getByRole('button', { name: 'Anmelden und Konto verbinden', exact: true }).click();
-    await expect(page.getByText(/Vinted hat die Zugangsdaten abgelehnt/)).toBeVisible();
+    await expect(
+      page.getByRole('alert').filter({ hasText: 'Vinted hat die Zugangsdaten abgelehnt' }),
+    ).toContainText('Das Passwort passt nicht zum Mitgliedsnamen oder zur E-Mail-Adresse.');
     await expect(page.getByText(/Anmeldung wird geprüft/)).toHaveCount(0);
     await expect(page.getByLabel('Vinted-Passwort')).toHaveValue('');
     await page.addScriptTag({ content: axe.source });

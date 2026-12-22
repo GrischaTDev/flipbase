@@ -1,5 +1,26 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-22 - Juna - Falsche Vinted-Anmeldedaten beim Hinzufügen eines Kontos erklären
+
+- Bei abgelehnter Anmeldung erklärt Flipbase, dass Passwort und Mitgliedsname oder E-Mail-Adresse nicht zusammenpassen. Nach einer Sicherheitsprüfung kann der Nutzer die Eingaben direkt korrigieren. Das Passwort wird weder gespeichert noch automatisch erneut gesendet.
+- Der Cloud-Browser erkennt weitere eindeutige deutsche und englische Hinweise auf der Anmeldeseite. Eine Gastantwort allein genügt dafür nicht. Bleibt die Anmeldung unbestätigt, fordert Flipbase zum Prüfen der Eingaben auf, ohne eine falsche Eingabe zu behaupten.
+- Der Nutzerhinweis bleibt durch die gemeinsame Auswahl aus dem Systemzustand ausgeschlossen. Die Freigabe für manuelle Browsereingaben bleibt unverändert.
+
+## 2026-12-22 - Juna - Nutzerhinweise aus dem Systemzustand herausfiltern
+
+- Ein abgelehnter Vinted-Abgleich konnte als Kontofehler, Anmeldepause und zusätzlicher App-Hinweis erscheinen. Die Administration prüft jetzt die Ursache. Der letzte Schritt „Sitzung abschließen“ allein sagt nichts über den Fehler aus. Nutzer sehen weiterhin die Rückmeldung und den Verlauf am Konto.
+- Dieselbe Auswahl gilt vor dem Protokollieren, für bisherige Einträge, Seitenzählung, ungelesene Meldungen, Stundenverlauf und die Abrufstatistik. Bestehende Daten bleiben bis zum regulären Ablauf erhalten.
+- Die Anmeldung mit falschem Passwort, der manuelle Abruf bei Kontosperre und die wiederholte Anmeldeablehnung der Automatik sind mit Testdaten abgedeckt. Die lokal neu aufgebaute Datenbank bestand 409 Prüfungen in sieben betroffenen Testdateien.
+
+| Bereich         | Entfällt im Systemzustand                                                                                               | Bleibt zum Beispiel sichtbar                                                                                                 |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Flipbase        | Bekannte Passwort-, Eingabe-, Berechtigungs- und Sperrhinweise sowie der zweite Hinweis „Aktualisierung fehlgeschlagen“ | Unerwartete Ausnahmen, technische Diagnosen und unbekannte Fehlermeldungen                                                   |
+| Vinted-Abrufe   | Fehlende oder abweichende Anmeldung, Anmeldepause, Sicherheitsprüfung und entzogene Freigabe                            | Browser- und Netzwerkfehler, unklare Ablehnung durch den Anbieter, Zeitüberschreitung und fehlgeschlagener Sitzungsabschluss |
+| Vinted-Aktionen | Eindeutige Konto- und Anmeldeprobleme, unzulässige Antworten und ungültige Vorlagen                                     | Unklarer Ausgang eines Schreibvorgangs, fehlgeschlagene Übertragung und technische Formularprobleme                          |
+| Kleinanzeigen   | Falsches Konto, fehlende Anmeldung, geänderte Freigabe oder Fassung, bestätigte Gebühren und ausgeschöpftes Kontingent  | Unbekanntes Antwortformat, unerreichbare Erweiterung und unbestätigte Veröffentlichung                                       |
+| Push            | Entzogene Berechtigung und abgelaufenes Geräteabo                                                                       | Konfigurationsfehler, Zustellwiederholungen und ausgeschöpfte Versuche                                                       |
+| Feed-Bot        | Keine Änderung                                                                                                          | Fehler im Suchzyklus, bei der Bereinigung und Anfragelimits                                                                  |
+
 ## 2026-12-22 - Juna - Vinted-Fotobestätigung und Freigabe von Entwürfen
 
 - Der Worker prüft die vom Browser angezeigte Bildquelle. Bleibt die Vorschau lokal, braucht er eine eindeutige erfolgreiche Vinted-Antwort mit Foto-ID und Bildadresse sowie übereinstimmende Datei- und Vorschaudaten. Vor dem Absenden prüft er die Reihenfolge erneut. Gemeinsamer Fotoleser in Erweiterung 1.14.21.

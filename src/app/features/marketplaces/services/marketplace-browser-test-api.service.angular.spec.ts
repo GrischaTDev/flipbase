@@ -885,6 +885,23 @@ it('zeigt abgelehnte Zugangsdaten statt eines endlosen Prüfstatus', async () =>
   await expect(api.identify(scope, id, 'synthetic', true)).rejects.toThrow('Zugangsdaten');
 });
 
+it('unterscheidet eine direkte Ablehnung beim Hinzufügen von einem technischen Fehler', async () => {
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ code: 'vinted_login_rejected' }, { status: 422 }))
+    .mockResolvedValueOnce(Response.json({}, { status: 422 }));
+  mockWorkerFetch(request);
+  const login = () =>
+    api.login(
+      { ...scope, cloudSetupId: id },
+      id,
+      { username: 'user', password: 'synthetic' },
+      'token',
+    );
+  await expect(login()).rejects.toThrow('Passwort passt nicht');
+  await expect(login()).rejects.toThrow('Anmeldung konnte nicht bestätigt werden');
+});
+
 it('meldet einen angeforderten Vinted-Code und sendet ihn an die gebundene Sitzung', async () => {
   const request = vi
     .fn()

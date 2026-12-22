@@ -63,13 +63,14 @@ export function parseVintedAccountIdentity(value: unknown): VintedAccountIdentit
 export async function readVintedAccountIdentity(
   page: Pick<Page, 'url' | 'evaluate'>,
 ): Promise<VintedAccountIdentity | null> {
-  const result = await readVintedIdentityStatus(page);
+  const result = await readVintedIdentityStatus(page, 'identify');
   return result === 'forbidden' ? null : result;
 }
 
 /** Nur die manuelle Einrichtung unterscheidet eine verweigerte Kontoauskunft von einem Lesefehler. */
 export async function readVintedIdentityStatus(
   page: Pick<Page, 'url' | 'evaluate'>,
+  purpose: 'setup_input' | 'identify' = 'setup_input',
 ): Promise<VintedAccountIdentity | 'forbidden' | null> {
   try {
     const address = new URL(page.url());
@@ -91,7 +92,7 @@ export async function readVintedIdentityStatus(
     throw new VintedVerificationRequiredError();
   let response: unknown;
   try {
-    response = await page.evaluate(async () => {
+    response = await page.evaluate(async (purpose) => {
       const result = await fetch('/api/v2/users/current', {
         method: 'GET',
         credentials: 'include',
@@ -100,16 +101,27 @@ export async function readVintedIdentityStatus(
         signal: AbortSignal.timeout(8_000),
       });
       if (new URL(result.url).origin !== 'https://www.vinted.de') return null;
-      if (result.status === 403 && !result.redirected) return 'forbidden';
-      if (result.status === 401) {
+      if (result.status === 401 || (result.status === 403 && !result.redirected)) {
         // Ein alter Login-Tab kann trotz gültiger Anmeldung in einem anderen Tab
         // sein Formular behalten. Nur eine abgelehnte Kontoprüfung wertet es aus.
-        if (
-          location.pathname === '/member/login/email' &&
-          document.body.innerText.includes('Ungültiger Mitgliedsname oder Passwort')
-        )
-          return { loginRejected: true };
-        return { loginPending: true };
+        const loginPage = /^\/member\/login(?:\/email)?\/?$/.test(location.pathname);
+        const text = loginPage ? document.body.innerText.replace(/\s+/g, ' ') : '';
+        const rejected =
+          /ungültiger (?:mitgliedsname|benutzername) oder passwort/i.test(text) ||
+          /(?:mitgliedsname|benutzername|e-mail(?:-adresse)?) oder passwort (?:ist |sind )?(?:falsch|ungültig|nicht korrekt)/i.test(
+            text,
+          ) ||
+          /(?:invalid|incorrect) (?:username|email) or password/i.test(text) ||
+          /\b(?:falsches passwort|incorrect password)\b(?!\?)/i.test(text);
+        if (result.status === 401)
+          return rejected ? { loginRejected: true } : { loginPending: true };
+        // Gastantworten dürfen die Eingabefreigabe nicht ändern. Code 106 allein belegt kein falsches Passwort.
+        if (purpose === 'identify' && rejected) {
+          const reason: unknown = await result.json().catch(() => null);
+          if (reason && typeof reason === 'object' && 'code' in reason && reason.code === 106)
+            return { loginRejected: true };
+        }
+        return 'forbidden';
       }
       if (!result.ok || !result.headers.get('content-type')?.includes('application/json'))
         return null;
@@ -124,7 +136,7 @@ export async function readVintedIdentityStatus(
           username: 'username' in user ? user.username : null,
         },
       };
-    });
+    }, purpose);
   } catch {
     return null;
   }

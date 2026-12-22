@@ -49,6 +49,12 @@ export * from '../models/marketplace-browser-errors';
 const basePath = '/marketplace-browser/sessions';
 const frameLimit = 512 * 1024;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function loginFailureCode(response: Response): Promise<unknown> {
+  const body: unknown = await response.json().catch(() => null);
+  return body && typeof body === 'object' && 'code' in body ? body.code : null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class MarketplaceBrowserTestApiService {
   private readonly supabase = inject(SupabaseService);
@@ -298,35 +304,11 @@ export class MarketplaceBrowserTestApiService {
     if (response.status === 410) throw new BrowserTestSessionEndedError();
     await this.assertCloudPresence(scope, response);
     if (response.status === 422) {
-      const body: unknown = await response.json().catch(() => null);
-      if (
-        typeof body === 'object' &&
-        body !== null &&
-        'code' in body &&
-        body.code === 'vinted_interaction_required'
-      )
-        throw new VintedInteractionRequiredError();
-      if (
-        typeof body === 'object' &&
-        body !== null &&
-        'code' in body &&
-        body.code === 'vinted_login_pending'
-      )
-        throw new VintedLoginPendingError();
-      if (
-        typeof body === 'object' &&
-        body !== null &&
-        'code' in body &&
-        body.code === 'vinted_login_rejected'
-      )
-        throw new VintedLoginRejectedError();
-      if (
-        typeof body === 'object' &&
-        body !== null &&
-        'code' in body &&
-        body.code === 'vinted_verification_required'
-      )
-        throw new VintedVerificationRequiredError();
+      const code = await loginFailureCode(response);
+      if (code === 'vinted_interaction_required') throw new VintedInteractionRequiredError();
+      if (code === 'vinted_login_pending') throw new VintedLoginPendingError();
+      if (code === 'vinted_login_rejected') throw new VintedLoginRejectedError();
+      if (code === 'vinted_verification_required') throw new VintedVerificationRequiredError();
       if (allowPending) return null;
     }
     if (!response.ok) throw new Error('Vinted-Anmeldung konnte nicht bestätigt werden');
@@ -362,6 +344,8 @@ export class MarketplaceBrowserTestApiService {
       accessToken,
     );
     if (response.status === 410) throw new BrowserTestSessionEndedError();
+    if (response.status === 422 && (await loginFailureCode(response)) === 'vinted_login_rejected')
+      throw new VintedLoginRejectedError();
     if (!response.ok) throw new Error('Anmeldung konnte nicht bestätigt werden');
     const body: unknown = await response.json();
     if (
