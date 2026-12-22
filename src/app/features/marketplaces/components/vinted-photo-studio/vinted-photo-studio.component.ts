@@ -71,6 +71,7 @@ export class VintedPhotoStudioComponent {
   readonly photoBorder = input<VintedListingPhotoBorder>('none');
   readonly activePhotoAdjustment = input.required<VintedListingPhotoAdjustment>();
   readonly activePhotoBackgroundReplacement = input<string | undefined>(undefined);
+  readonly replacedCount = input<number | null>(null);
   readonly hasPhotosWithoutBackgroundReplacement = input(true);
   readonly canAdjustSelectedPhoto = input(false);
   readonly canAdjustPhotoTarget = input(false);
@@ -169,13 +170,14 @@ export class VintedPhotoStudioComponent {
     () => !isNeutralVintedListingPhotoOptions(this.photoOptions()),
   );
 
-  protected readonly replacedCount = computed(
-    () => Object.keys(this.photoOptions().backgroundReplacements ?? {}).length,
+  protected readonly effectiveReplacedCount = computed(
+    () =>
+      this.replacedCount() ?? Object.keys(this.photoOptions().backgroundReplacements ?? {}).length,
   );
 
   protected readonly studioSummary = computed(() => {
     if (this.libraryOnly()) return 'Mediathek · Inserat bleibt unverändert';
-    const replaced = this.replacedCount();
+    const replaced = this.effectiveReplacedCount();
     if (replaced > 0) {
       return replaced === 1 ? '1 KI-Hintergrund aktiv' : `${replaced} KI-Hintergründe aktiv`;
     }

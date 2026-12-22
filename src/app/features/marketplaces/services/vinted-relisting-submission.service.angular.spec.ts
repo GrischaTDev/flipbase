@@ -719,4 +719,35 @@ describe('Appweiter Relist-Auftrag', () => {
     );
     expect(f.operations.acceptedRelistings()).toEqual([]);
   });
+
+  it('ersetzt Relisting-Fotos bei direkt übernommenen KI-Bildern ohne backgroundReplacements-Überlagerung', async () => {
+    vi.stubGlobal('crypto', webcrypto);
+    vi.stubGlobal('Blob', NodeBlob);
+    vi.stubGlobal('File', NodeFile);
+    try {
+      const f = setup();
+      const replaced = new NodeFile(['ki-ersetztes-foto'], 'photo-1.png', {
+        type: 'image/png',
+      }) as unknown as File;
+      await f.service.start({
+        ...f.input,
+        photoKeys: ['original-key'],
+        replacedPhotos: { 'original-key': replaced },
+        backgroundSourceDigests: { 'original-key': await vintedListingPhotoDigest(f.photo) },
+      });
+
+      expect(f.upload).toHaveBeenCalledOnce();
+      expect(await f.upload.mock.calls[0][1].text()).toBe('ki-ersetztes-foto');
+      expect(f.saveOptions).toHaveBeenCalledWith(expect.anything(), {
+        border: 'small',
+        crops: {},
+        filter: 'soft',
+        resize: 1200,
+      });
+      expect(f.saveOptions.mock.calls[0]?.[1].backgroundReplacements).toBeUndefined();
+      expect(f.jobs.enqueue).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

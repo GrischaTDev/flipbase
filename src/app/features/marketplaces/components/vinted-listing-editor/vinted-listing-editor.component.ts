@@ -318,14 +318,23 @@ export class VintedListingEditorComponent {
           return;
         }
         const currentOptions = this.photos.photoOptions();
+        const directOriginals = this.photos.directBackgroundOriginals();
+        const replacedPhotos = Object.fromEntries(
+          this.photos
+            .images()
+            .filter((image) => !!directOriginals[image.key] && (image.originalFile ?? image.file))
+            .map((image) => [image.key, (image.originalFile ?? image.file)!] as const),
+        );
+        const hasReplacedPhotos = Object.keys(replacedPhotos).length > 0;
         const hasPerPhotoOptions =
+          hasReplacedPhotos ||
           Object.keys(currentOptions.crops).length > 0 ||
           Object.keys(currentOptions.photoAdjustments ?? {}).length > 0 ||
           Object.keys(currentOptions.backgroundCalm ?? {}).length > 0 ||
           Object.keys(currentOptions.backgroundReplacements ?? {}).length > 0;
         const additionalPhotos = this.photos
           .images()
-          .filter((image) => image.file !== null)
+          .filter((image) => image.file !== null && !directOriginals[image.key])
           .map((image) => image.originalFile ?? image.file!);
         const pending = this.relistingSubmission.start({
           entry: source.entry,
@@ -338,7 +347,8 @@ export class VintedListingEditorComponent {
           ...(hasPerPhotoOptions
             ? { photoKeys: this.photos.images().map((image) => image.key) }
             : {}),
-          ...(currentOptions.backgroundReplacements
+          ...(hasReplacedPhotos ? { replacedPhotos } : {}),
+          ...(hasReplacedPhotos || currentOptions.backgroundReplacements
             ? { backgroundSourceDigests: Object.fromEntries(this.photos.backgroundSourceDigests) }
             : {}),
           ...(additionalPhotos.length ? { additionalPhotos } : {}),

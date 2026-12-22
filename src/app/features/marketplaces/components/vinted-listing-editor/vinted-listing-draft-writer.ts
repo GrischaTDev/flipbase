@@ -247,6 +247,7 @@ export class VintedListingDraftWriter {
                 : entry,
             ),
           );
+          this.photos.clearDirectBackgroundOriginal(image.key);
         }
         if (image.crop) crops[id] = image.crop;
         const perAdj = this.photos.perPhotoAdjustments()[image.key];

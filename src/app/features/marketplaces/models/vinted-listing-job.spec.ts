@@ -290,3 +290,26 @@ it('lässt nur sicher vor der Löschung gescheiterte Cloud-Relists verwerfen', (
     expect(canDiscardFailedRelisting({ ...failed, ...change })).toBe(false);
   }
 });
+
+it('benennt konkrete Diagnose-Schritte für fehlgeschlagene Vinted-Fotovorschauen verständlich', () => {
+  const base = {
+    ...parseVintedListingJob(job, job.workspaceId),
+    state: 'outcome_unknown' as const,
+    errorCode: 'provider_unavailable',
+  };
+  expect(vintedRelistingJobLabel({ ...base, stage: 'photo_preview_grid' }, 0)).toBe(
+    'Vinted-Fotobereich hat sich unerwartet verändert',
+  );
+  expect(vintedRelistingJobLabel({ ...base, stage: 'photo_preview_timeout_empty' }, 0)).toBe(
+    'Vinted hat das hochgeladene Foto nicht übernommen',
+  );
+  expect(vintedRelistingJobLabel({ ...base, stage: 'photo_preview_timeout_url' }, 0)).toBe(
+    'Vinted-Fotoupload wurde nicht abgeschlossen',
+  );
+  expect(vintedRelistingJobLabel({ ...base, stage: 'photo_preview_timeout_render' }, 0)).toBe(
+    'Vinted-Fotovorschau konnte nicht geladen werden',
+  );
+  expect(vintedRelistingJobLabel({ ...base, stage: 'photo_preview_confirm' }, 0)).toBe(
+    'Vinted-Fotovorschau nach dem Upload nicht bestätigt',
+  );
+});
