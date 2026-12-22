@@ -61,11 +61,51 @@ const materials = [
   'Polyamid',
   'Synthetik',
 ];
+const conditions = ['Neu mit Etikett', 'Neu ohne Etikett', 'Sehr gut', 'Gut', 'Zufriedenstellend'];
 type RealField = 'accessory_department' | 'size' | 'condition' | 'color' | 'material' | 'package';
 const range = (start: number, end: number, step = 1) =>
   Array.from({ length: Math.round((end - start) / step) + 1 }, (_, index) =>
     String(start + index * step).replace('.', ','),
   );
+
+/** Standard-Pflichtfelder, die bereits vor einer Kategoriewahl im Editor sichtbar bleiben. */
+export function flipbaseVintedStandardFields(
+  content?: Partial<Pick<VintedListingContent, 'conditionLabel' | 'colorLabels'>>,
+): VintedListingCategoryFields {
+  const buildField = (
+    name: 'condition' | 'color' | 'package',
+    known: readonly string[],
+    extras: readonly string[] = [],
+    required = false,
+  ): VintedListingChoiceSnapshot => ({
+    field: name,
+    sizeGroupId: null,
+    ...(required ? { required: true } : {}),
+    choices: [...known, ...extras.filter((label) => label.trim() && !known.includes(label))].map(
+      (label, index) => ({
+        id: index + 1,
+        label,
+        selected: false,
+        disabled: false,
+        sizeGroupId: null,
+      }),
+    ),
+  });
+  return {
+    categoryId: 0,
+    fields: [
+      buildField('condition', conditions, content?.conditionLabel ? [content.conditionLabel] : []),
+      buildField('color', colors, content?.colorLabels ?? [], true),
+      buildField('package', packages),
+    ],
+    unknownFields: [],
+    acceptedPhotoMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+    titleMaxLength: 100,
+    descriptionMaxLength: 2000,
+    aiPhoto: false,
+    bump: false,
+  };
+}
 
 /** Eigene Auswahlkennungen; sie sind ausdrücklich keine Vinted-Kennungen. */
 export function flipbaseVintedListingFields(

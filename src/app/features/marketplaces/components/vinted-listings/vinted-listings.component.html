@@ -289,18 +289,18 @@
               </div>
             </div>
           </a>
-          <div
-            class="border-t border-fb-border-subtle bg-fb-subtle/50 p-2"
-            [class.opacity-60]="row.running || !!row.plan"
-            data-listing-actions
-          >
-            <div class="hidden flex-wrap items-center gap-2 sm:flex">
-              <ng-container
-                [ngTemplateOutlet]="listingActions"
-                [ngTemplateOutletContext]="{ $implicit: entry, plan: row.plan }"
-              />
-            </div>
-            @if (hasListingActions(entry, row.plan)) {
+          @if (hasListingActions(entry, row.plan)) {
+            <div
+              class="border-t border-fb-border-subtle bg-fb-subtle/50 p-2"
+              [class.opacity-60]="row.running || !!row.plan"
+              data-listing-actions
+            >
+              <div class="hidden flex-wrap items-center gap-2 sm:flex">
+                <ng-container
+                  [ngTemplateOutlet]="listingActions"
+                  [ngTemplateOutletContext]="{ $implicit: entry, plan: row.plan }"
+                />
+              </div>
               <app-button
                 class="sm:hidden"
                 [fullWidth]="true"
@@ -310,8 +310,17 @@
                 (clicked)="openMobileActions(entry, row.plan, $event)"
                 >Aktionen</app-button
               >
-            }
-          </div>
+            </div>
+          } @else {
+            <!-- Reserviert die Höhe der Aktionsleiste unsichtbar, damit die Karte gleich hoch bleibt. -->
+            <div
+              aria-hidden="true"
+              class="border-t border-transparent p-2"
+              data-listing-actions-placeholder
+            >
+              <div class="h-7 pointer-coarse:min-h-11"></div>
+            </div>
+          }
         </article>
       } @empty {
         @if (!plans.plans().length) {

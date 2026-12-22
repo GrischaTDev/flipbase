@@ -70,7 +70,7 @@ export class VintedListingFieldsDialogComponent {
   readonly fieldErrors = input<Readonly<Record<string, string>>>({});
   readonly scopeKey = input.required<string>();
   readonly connectionId = input.required<string>();
-  readonly categoryId = input.required<number>();
+  readonly categoryId = input<number | null>(null);
   readonly content = input.required<VintedListingContent>();
   readonly disabled = input(false);
   readonly selected = output<VintedListingFieldSelection>();
@@ -189,7 +189,10 @@ export class VintedListingFieldsDialogComponent {
       const schema = this.fieldSchema();
       const categoryId = this.categoryId();
       if (inherited || schema) {
-        this.schema.set(schema?.categoryId === categoryId ? schema : null);
+        const matchesCategory =
+          schema &&
+          (categoryId === null ? schema.categoryId === 0 : schema.categoryId === categoryId);
+        this.schema.set(matchesCategory ? schema : null);
         // Eigene Angaben kommen beim Öffnen eines Entwurfs oft erst nach dem Start eines
         // Anbieterabrufs; ein noch laufender Abruf darf die Felder dann nicht weiter sperren.
         if (schema)
@@ -214,6 +217,7 @@ export class VintedListingFieldsDialogComponent {
       return;
     const generation = ++this.generation;
     const categoryId = this.categoryId();
+    if (categoryId === null) return;
     this.schema.set(null);
     this.error.set(null);
     this.loading.set(true);
@@ -343,11 +347,14 @@ export class VintedListingFieldsDialogComponent {
     )
       return;
     try {
-      const selection = buildVintedListingFieldSelection(schema, {
-        ...this.form.getRawValue(),
-        colorIds: this.colorIds(),
-        materialIds: this.materialIds(),
-      });
+      const selection =
+        schema.categoryId === 0
+          ? this.buildStandardSelection(schema)
+          : buildVintedListingFieldSelection(schema, {
+              ...this.form.getRawValue(),
+              colorIds: this.colorIds(),
+              materialIds: this.materialIds(),
+            });
       if (this.inline()) {
         const included = changedField
           ? [changedField]
@@ -375,6 +382,37 @@ export class VintedListingFieldsDialogComponent {
     this.schema.set(null);
     this.loading.set(false);
     this.closed.emit();
+  }
+  private buildStandardSelection(schema: VintedListingCategoryFields): VintedListingFieldSelection {
+    const raw = this.form.getRawValue();
+    const condition =
+      raw.conditionId === null
+        ? null
+        : (this.choices('condition').find((choice) => choice.id === raw.conditionId) ?? null);
+    const chosenColors = this.colorIds()
+      .map((id) => this.choices('color').find((choice) => choice.id === id))
+      .filter((choice): choice is VintedListingChoice => !!choice && choice.id !== null);
+    const parcel =
+      raw.packageSizeId === null
+        ? null
+        : (this.choices('package').find((choice) => choice.id === raw.packageSizeId) ?? null);
+    return {
+      categoryId: schema.categoryId,
+      fields: ['condition', 'color', 'package'],
+      values: {
+        attributes: {},
+        sizeId: null,
+        sizeLabel: '',
+        conditionId: condition?.id ?? null,
+        conditionLabel: condition?.label ?? '',
+        colorIds: chosenColors.map((choice) => choice.id!),
+        colorLabels: chosenColors.map((choice) => choice.label),
+        materialIds: [],
+        materialLabels: [],
+        packageSizeId: parcel?.id ?? null,
+      },
+      packageLabel: parcel?.label ?? '',
+    };
   }
   private current(generation: number, binding: string): boolean {
     return (

@@ -3391,3 +3391,111 @@ it('gruppiert mehrere mit KI ersetzte Inseratsbilder automatisch in einem KI-Ord
     expect.objectContaining({ source: 'ai_background', folderId: 'ai-folder-1' }),
   );
 });
+
+it('behält die Kategoriequelle bei Hintergrund-Syncs der Konten stabil bei', async () => {
+  const f = setup();
+  await settle();
+  const initialSource = f.component.fields.categorySource();
+  expect(initialSource).toBeTruthy();
+
+  f.connections.set([{ ...account }]);
+  await settle();
+
+  expect(f.component.fields.categorySource()).toBe(initialSource);
+});
+
+it('zeigt Standard-Artikeldetails und Rabatt bereits ohne Zielkonto und übernimmt sie nach Kategoriewahl', async () => {
+  const f = setup();
+  f.connections.set([account, { ...account, connectionId: 'account-b', displayName: 'Konto B' }]);
+  await settle();
+
+  expect(f.component.fields.form.controls.connectionId.value).toBeNull();
+  expect(f.component.fields.categories().length).toBeGreaterThan(0);
+  expect(f.component.discount.favoriteDiscountVisible()).toBe(true);
+  const standardFields = f.component.fields
+    .displayFieldSchema()
+    ?.fields.map((entry) => entry.field);
+  expect(standardFields).toEqual(['condition', 'color', 'package']);
+
+  f.component.fields.selectFields(
+    {
+      categoryId: 0,
+      fields: ['condition', 'color', 'package'],
+      values: {
+        attributes: {},
+        sizeId: null,
+        sizeLabel: '',
+        conditionId: 3,
+        conditionLabel: 'Sehr gut',
+        colorIds: [1],
+        colorLabels: ['Schwarz'],
+        materialIds: [],
+        materialLabels: [],
+        packageSizeId: 2,
+      },
+      packageLabel: 'Mittel',
+    },
+    true,
+  );
+  f.component.discount.changeFavoriteDiscount(12);
+  expect(f.component.fields.content()).toMatchObject({
+    categoryId: null,
+    conditionLabel: 'Sehr gut',
+    colorLabels: ['Schwarz'],
+    packageSizeId: 2,
+  });
+  expect(f.component.discount.favoriteDiscountPercent()).toBe(12);
+
+  await f.component.drafts.save();
+  expect(f.create).toHaveBeenLastCalledWith(
+    'workspace-a',
+    expect.objectContaining({
+      categoryId: null,
+      conditionLabel: 'Sehr gut',
+      colorLabels: ['Schwarz'],
+      packageSizeId: 2,
+    }),
+    null,
+    expect.any(String),
+    undefined,
+    12,
+  );
+
+  f.component.fields.form.controls.categoryId.setValue('1223');
+  await settle();
+  expect(f.component.fields.content()).toMatchObject({
+    categoryId: 1223,
+    conditionLabel: 'Sehr gut',
+    colorLabels: ['Schwarz'],
+    packageSizeId: 2,
+  });
+  expect(
+    f.component.fields.displayFieldSchema()?.fields.some((entry) => entry.field === 'size'),
+  ).toBe(true);
+});
+
+it('lädt abgelaufene signierte Entwurfsfotos beim Zuschneiden und im Fotostudio über Storage frisch nach', async () => {
+  const f = setup();
+  await settle();
+  const freshBlob = new Blob([new Uint8Array([9, 8, 7])], { type: 'image/jpeg' });
+  const downloadOriginal = vi.fn().mockResolvedValue(freshBlob);
+  Object.assign(f.imageApi, { downloadOriginal });
+  vi.spyOn(f.component.photos.photoSources, 'read').mockRejectedValue(
+    new Error('Das Originalfoto konnte nicht geladen werden. Versuche es erneut.'),
+  );
+  const storedPhoto = {
+    key: 'img-1',
+    storagePath: 'workspace-a/draft-1/photo.jpg',
+    file: null,
+    fileName: 'photo.jpg',
+    previewUrl: 'https://storage.example/expired-token',
+  };
+
+  const cropFile = await f.component.photos.readCropPhoto(storedPhoto);
+  expect(cropFile.name).toBe('photo.jpg');
+  expect(cropFile.size).toBe(3);
+
+  const studioBlob = await f.component.studio.readStudioOriginal(storedPhoto);
+  expect(studioBlob).toBe(freshBlob);
+  expect(downloadOriginal).toHaveBeenCalledWith('workspace-a/draft-1/photo.jpg');
+});

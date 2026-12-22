@@ -133,9 +133,9 @@
   </app-entry-page-layout>
 }
 <ng-template #favoriteDiscount>
-  @if (discount.favoriteDiscountAccount(); as account) {
+  @if (discount.favoriteDiscountVisible()) {
     <app-vinted-favorite-discount-field
-      [accountOffer]="account.defaultOffer"
+      [accountOffer]="discount.favoriteDiscountAccount()?.defaultOffer ?? null"
       [priceCents]="discount.favoriteDiscountPriceCents()"
       [discountPercent]="discount.favoriteDiscountPercent()"
       [disabled]="session.saving() || session.imageEditing()"
@@ -293,7 +293,7 @@
                 [previewOverrides]="photos.galleryPreviewOverrides()"
                 [disabled]="session.saving() || session.preparingTemplatePhotos()"
                 [attr.aria-busy]="session.preparingTemplatePhotos() ? 'true' : null"
-                [readCropFile]="session.copyingListing() ? photos.readTemplatePhoto : null"
+                [readCropFile]="photos.readCropPhoto"
                 (imagesChange)="studio.changeImages($event)"
                 (editingChange)="studio.setImageEditing($event)"
               />
@@ -480,11 +480,11 @@
                   formControlName="price"
                 />
                 <ng-container [ngTemplateOutlet]="favoriteDiscount" />
-                @if (fields.fieldSelection(); as selection) {
+                @if (fields.inlineFieldSelection(); as selection) {
                   <app-vinted-listing-fields-dialog
                     [inline]="true"
                     section="shipping"
-                    [fieldSchema]="fields.categorySchema()"
+                    [fieldSchema]="fields.displayFieldSchema()"
                     [scopeKey]="selection.scopeKey"
                     [connectionId]="selection.connectionId"
                     [categoryId]="selection.categoryId"
@@ -547,22 +547,16 @@
                   data-publication-field="category"
                   [attr.aria-busy]="fields.categoryLoading() ? true : null"
                 >
-                  @if (fields.categorySource(); as source) {
-                    <app-category-picker
-                      label="Kategorie"
-                      [requiredIndicator]="true"
-                      [error]="
-                        fields.categoryError() || checks.visibleFieldErrors()['category'] || null
-                      "
-                      [unavailableLabel]="fields.content().categoryLabel"
-                      [source]="source"
-                      formControlName="categoryId"
-                    />
-                  } @else {
-                    <p class="text-sm text-fb-text-secondary">
-                      Wähle zuerst ein Zielkonto, um eine Kategorie auszuwählen.
-                    </p>
-                  }
+                  <app-category-picker
+                    label="Kategorie"
+                    [requiredIndicator]="true"
+                    [error]="
+                      fields.categoryError() || checks.visibleFieldErrors()['category'] || null
+                    "
+                    [unavailableLabel]="fields.content().categoryLabel"
+                    [source]="fields.categorySource()"
+                    formControlName="categoryId"
+                  />
                   @if (fields.categoryError()) {
                     <app-button
                       variant="secondary"
@@ -596,12 +590,12 @@
                     />
                   </div>
                 }
-                @if (fields.fieldSelection(); as selection) {
+                @if (fields.inlineFieldSelection(); as selection) {
                   <app-vinted-listing-fields-dialog
                     [inline]="true"
                     section="details"
                     [colorSwatches]="fields.colorSwatches()"
-                    [fieldSchema]="fields.categorySchema()"
+                    [fieldSchema]="fields.displayFieldSchema()"
                     [scopeKey]="selection.scopeKey"
                     [connectionId]="selection.connectionId"
                     [categoryId]="selection.categoryId"

@@ -54,7 +54,7 @@ export class VintedCategoryFieldStore {
 
   /** Gespeicherte Werte oder `null`, solange für diese Kategorie nichts bekannt ist. */
   fields(connectionId: string | null | undefined, categoryId: number | null | undefined) {
-    const key = connectionId && categoryId ? this.key(connectionId, categoryId) : null;
+    const key = categoryId ? this.key(connectionId, categoryId) : null;
     return key ? (this.entries().get(key)?.fields ?? null) : null;
   }
 
@@ -62,14 +62,16 @@ export class VintedCategoryFieldStore {
     connectionId: string | null | undefined,
     categoryId: number | null | undefined,
   ): Promise<VintedListingCategoryFields | null> {
-    const key = connectionId && categoryId ? this.key(connectionId, categoryId) : null;
-    if (!key || !connectionId || !categoryId) return null;
+    const key = categoryId ? this.key(connectionId, categoryId) : null;
+    if (!key || !categoryId) return null;
     const known = this.entries().get(key);
     // Fehlende Werte nach kurzer Zeit erneut prüfen: der Worker kann sie inzwischen gespeichert haben.
     if (known && (known.fields || Date.now() - known.at < 60_000)) return known.fields;
     let request = this.requests.get(key);
     if (!request) {
-      request = this.read(key, connectionId, categoryId).finally(() => this.requests.delete(key));
+      request = this.read(key, connectionId ?? null, categoryId).finally(() =>
+        this.requests.delete(key),
+      );
       this.requests.set(key, request);
     }
     return request;
@@ -83,15 +85,23 @@ export class VintedCategoryFieldStore {
 
   private async read(
     key: string,
-    connectionId: string,
+    connectionId: string | null,
     categoryId: number,
   ): Promise<VintedListingCategoryFields | null> {
-    const [workspaceId, , externalAccountId] = JSON.parse(key) as [string, string, string];
+    const [workspaceId, , externalAccountId] = JSON.parse(key) as [
+      string,
+      string | null,
+      string | null,
+    ];
     // Ein nicht lesbarer Katalog wird wie ein fehlender behandelt.
     let fields = await this.readCatalog(categoryId).catch(() => null);
     if (fields) {
       if (this.key(connectionId, categoryId) === key) this.set(key, fields);
       return fields;
+    }
+    if (!connectionId || !externalAccountId) {
+      if (this.key(connectionId, categoryId) === key) this.set(key, null);
+      return null;
     }
     try {
       const { data, error } = await this.database.client
@@ -172,14 +182,17 @@ export class VintedCategoryFieldStore {
     });
   }
 
-  /** Bindet die Werte an Arbeitsbereich und Vinted-Konto; ein Kontowechsel liest neu. */
-  private key(connectionId: string, categoryId: number): string | null {
+  /** Bindet die Werte an Arbeitsbereich und optionales Vinted-Konto; ohne Konto gilt der zentrale Katalog. */
+  private key(connectionId: string | null | undefined, categoryId: number): string | null {
     const workspaceId = this.workspace.currentWorkspace()?.id;
+    if (!workspaceId) return null;
+    if (connectionId == null || connectionId === '') {
+      return JSON.stringify([workspaceId, null, null, categoryId]);
+    }
     const connection = this.accounts
       .connections()
       .find((entry) => entry.connectionId === connectionId);
-    if (!workspaceId || !connection?.externalAccountId || connection.workspaceId !== workspaceId)
-      return null;
+    if (!connection?.externalAccountId || connection.workspaceId !== workspaceId) return null;
     return JSON.stringify([workspaceId, connectionId, connection.externalAccountId, categoryId]);
   }
 }

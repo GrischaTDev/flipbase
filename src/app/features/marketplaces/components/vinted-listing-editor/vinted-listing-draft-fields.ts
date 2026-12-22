@@ -25,6 +25,7 @@ import {
 import { vintedListingAccountIssue } from '../../models/vinted-listing-editor-validation';
 import {
   flipbaseVintedListingFields,
+  flipbaseVintedStandardFields,
   prepareFlipbaseVintedListingContent,
   resolveScarfCategory,
   recommendedVintedPackageSizeId,
@@ -63,6 +64,7 @@ export class VintedListingDraftFields {
   private readonly selectedFields = signal<
     (VintedListingFieldSelection & { localIds: boolean }) | null
   >(null);
+  private readonly chosenPackageSizeId = signal<number | null | undefined>(undefined);
   private readonly selectedBrand = signal<
     (VintedListingBrandSelection & { categoryId: number | null }) | null
   >(null);
@@ -134,11 +136,11 @@ export class VintedListingDraftFields {
     this.session.changed();
     const categoryId = this.currentCategoryId();
     const account = this.selectedAccount();
-    return account && categoryId
+    return categoryId
       ? JSON.stringify([
           this.session.context(),
-          account.connectionId,
-          account.externalAccountId,
+          account?.connectionId ?? null,
+          account?.externalAccountId ?? null,
           categoryId,
         ])
       : null;
@@ -163,14 +165,12 @@ export class VintedListingDraftFields {
     vintedListingAccountIssue(this.selectedAccount(), this.session.workspaceId()),
   );
   readonly categorySource = computed(() =>
-    this.selectedAccount()
-      ? vintedListingCategorySource(
-          this.categories(),
-          this.categoryAccount() === this.loadedCategoryAccount()
-            ? this.publicationCategoryIds()
-            : new Set(),
-        )
-      : null,
+    vintedListingCategorySource(
+      this.categories(),
+      this.categoryAccount() === this.loadedCategoryAccount()
+        ? this.publicationCategoryIds()
+        : new Set(),
+    ),
   );
   readonly priceError = computed(() => {
     this.session.changed();
@@ -242,6 +242,23 @@ export class VintedListingDraftFields {
           content,
           this.categoryFields.fields(this.selectedAccount()?.connectionId, content.categoryId),
         );
+  });
+  /** Standardfelder bereits vor einer Kategoriewahl; mit Kategorie gilt das volle Kategorieschema. */
+  readonly displayFieldSchema = computed(() => {
+    if (this.session.context() !== this.session.loadedContext) return null;
+    return this.categorySchema() ?? flipbaseVintedStandardFields(this.content());
+  });
+  /** Immer sichtbare Auswahl für die Inline-Felder im Editor (auch vor einer Kategoriewahl). */
+  readonly inlineFieldSelection = computed(() => {
+    const selection = this.fieldSelection();
+    if (selection) return selection;
+    if (!this.canSelectBrand() || this.session.relisting()) return null;
+    return {
+      scopeKey: this.fieldSelectionScope(),
+      connectionId: this.form.controls.connectionId.value ?? '',
+      categoryId: null as number | null,
+      content: this.content(),
+    };
   });
   /** Zusatzfelder der Kategorie aus dem Vinted-Katalog, etwa Rocklänge oder Maße. */
   readonly extraFields = computed(() => {
@@ -324,9 +341,24 @@ export class VintedListingDraftFields {
   }
 
   selectFields(selection: VintedListingFieldSelection, keepOpen = false): void {
-    const opened = this.fieldSelection();
-    if (!opened || !this.canSelectFields() || opened.scopeKey !== this.fieldSelectionScope())
+    const opened = this.fieldSelection() ?? this.inlineFieldSelection();
+    if (!opened || opened.scopeKey !== this.fieldSelectionScope()) return;
+    if (selection.categoryId === 0) {
+      if (!this.canSelectBrand() || this.currentCategoryId() !== null) return;
+      if (selection.fields.includes('condition'))
+        this.form.controls.condition.setValue(selection.values.conditionLabel, {
+          emitEvent: false,
+        });
+      if (selection.fields.includes('color'))
+        this.form.controls.colors.setValue(selection.values.colorLabels.join(', '), {
+          emitEvent: false,
+        });
+      if (selection.fields.includes('package'))
+        this.chosenPackageSizeId.set(selection.values.packageSizeId);
+      this.markChanged();
       return;
+    }
+    if (!this.canSelectFields()) return;
     try {
       const content = applyVintedListingFieldSelection(this.content(), selection);
       if (selection.fields.includes('size'))
@@ -339,6 +371,7 @@ export class VintedListingDraftFields {
         this.form.controls.materials.setValue(content.materialLabels.join(', '), {
           emitEvent: false,
         });
+      if (selection.fields.includes('package')) this.chosenPackageSizeId.set(content.packageSizeId);
       const previous = this.selectedFields();
       const mergedFields: readonly VintedListingSelectionField[] = [
         ...new Set([
@@ -526,7 +559,6 @@ export class VintedListingDraftFields {
     this.publicationCategoryIds.set(new Set());
     this.loadedCategoryAccount.set(scope);
     try {
-      if (!connectionId) return;
       const snapshot = await this.liveCategoryApi.readPublicationSnapshot(connectionId);
       if (isCurrent()) {
         this.categories.set(snapshot.categories);
@@ -573,6 +605,7 @@ export class VintedListingDraftFields {
     const resolved = this.contentSnapshot(true, categoryId);
     this.categoryOrigin = resolved;
     this.selectedFields.set(null);
+    this.chosenPackageSizeId.set(undefined);
     this.extraValues.set({ categoryId, values: resolved.attributes });
     if (!resolved.brandLabel) {
       this.selectedBrand.set(null);
@@ -637,7 +670,10 @@ export class VintedListingDraftFields {
       materialIds: sameListingValue(materialLabels, previous.materialLabels)
         ? previous.materialIds
         : [],
-      packageSizeId: previous.packageSizeId,
+      packageSizeId:
+        this.chosenPackageSizeId() !== undefined
+          ? this.chosenPackageSizeId()!
+          : previous.packageSizeId,
       attributes: withVintedListingExtraValues(
         previous.attributes,
         this.extraValues()?.categoryId === categoryId ? (this.extraValues()?.values ?? {}) : {},
@@ -694,6 +730,7 @@ export class VintedListingDraftFields {
         : null,
     );
     this.selectedFields.set(null);
+    this.chosenPackageSizeId.set(undefined);
     this.form.reset(
       {
         aiPhoto: content.aiPhoto ?? false,

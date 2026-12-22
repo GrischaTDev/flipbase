@@ -165,3 +165,20 @@ it('behandelt fehlende, fremde oder unlesbare Werte als nicht vorhanden', async 
   expect(await unknown.store.load('account-b', schema.categoryId)).toBeNull();
   expect(unknown.read).not.toHaveBeenCalled();
 });
+
+it('lädt den zentralen Katalog auch ohne vorab gewähltes Zielkonto', async () => {
+  const f = setup({
+    vinted_listing_category_fields: [
+      { field_code: 'brand', position: 0, option_ids: null },
+      { field_code: 'size', position: 1, option_ids: null },
+      { field_code: 'condition', position: 2, option_ids: [2] },
+    ],
+    vinted_listing_category_size_groups: [{ size_group_id: 14, position: 0 }],
+    vinted_listing_sizes: [{ id: 208, size_group_id: 14, title: 'M', position: 0 }],
+    vinted_listing_options: [{ field_code: 'condition', id: 2, title: 'Sehr gut', position: 0 }],
+  });
+  const loaded = await f.store.load(null, 1819);
+  expect(loaded?.fields.map((field) => field.field)).toEqual(['brand', 'size', 'condition']);
+  expect(f.store.fields(null, 1819)).toEqual(loaded);
+  expect(snapshotReads(f.read)).toBe(0);
+});
