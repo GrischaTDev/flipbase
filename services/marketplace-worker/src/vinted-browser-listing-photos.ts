@@ -51,58 +51,83 @@ type PhotoReceipt =
   | 'photo_upload_network'
   | 'photo_upload_unverified';
 
+function unverified(
+  reason:
+    | 'response'
+    | 'json'
+    | 'code'
+    | 'content_type'
+    | 'multipart'
+    | 'file_count'
+    | 'photo_type'
+    | 'account'
+    | 'signature'
+    | 'image_id'
+    | 'photo_url'
+    | 'multiple_requests'
+    | 'read_error',
+): 'photo_upload_unverified' {
+  // Keine Antwortdaten, Kontokennungen, Dateinamen oder Signaturen protokollieren.
+  process.stderr.write(JSON.stringify({ event: 'vinted_photo_receipt_unverified', reason }) + '\n');
+  return 'photo_upload_unverified';
+}
+
 /** Je Auswahl zählt ein bestätigtes Inseratsfoto. Vinted darf die Datei und Vorschau umkodieren. */
-async function photoReceipt(
+export async function readVintedPhotoReceipt(
   request: Request,
   response: PlaywrightResponse | null,
   accountId: string,
+  direct: boolean,
 ): Promise<PhotoReceipt> {
   if (!response || response.status() >= 500) return 'photo_upload_network';
   if (response.status() >= 400) return 'photo_upload_rejected';
-  if (!response.ok() || response.fromServiceWorker()) return 'photo_upload_unverified';
-  const body: unknown = await response.json();
-  if (body && typeof body === 'object' && 'code' in body && body.code !== 0)
-    return 'photo_upload_unverified';
-  const direct = directUpload.test(request.url());
-  const data = request.postDataBuffer();
+  if (!response.ok() || response.fromServiceWorker()) return unverified('response');
+  const body: unknown = await response.json().catch(() => null);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return unverified('json');
+  if ('code' in body && body.code !== 0) return unverified('code');
   const type = request.headers()['content-type'];
-  if (!data || !type?.startsWith('multipart/form-data;')) return 'photo_upload_unverified';
-  const form = await new Response(new Uint8Array(data), {
-    headers: { 'content-type': type },
-  }).formData();
-  const fileFields = [...form.entries()].filter(([, value]) => typeof value !== 'string');
-  if (fileFields.length !== 1) return 'photo_upload_unverified';
-  if (direct) {
+  if (!type?.startsWith('multipart/form-data;')) return unverified('content_type');
+  // Chromium lässt bei normalen Datei-Uploads den Anfragekörper für Beobachter weg.
+  // Wenn Formulardaten vorliegen, schließen wir widersprüchliche Angaben weiterhin aus.
+  const data = request.postDataBuffer();
+  if (data) {
+    const form = await new Response(new Uint8Array(data), {
+      headers: { 'content-type': type },
+    })
+      .formData()
+      .catch(() => null);
+    if (!form) return unverified('multipart');
+    const fileFields = [...form.entries()].filter(([, value]) => typeof value !== 'string');
+    if (fileFields.length !== 1) return unverified('file_count');
     if (
-      fileFields[0]?.[0] !== 'stream' ||
-      form.getAll('photo_type').length !== 1 ||
-      form.get('photo_type') !== 'item'
+      direct &&
+      (fileFields[0]?.[0] !== 'stream' ||
+        form.getAll('photo_type').length !== 1 ||
+        form.get('photo_type') !== 'item')
     )
-      return 'photo_upload_unverified';
+      return unverified('photo_type');
+  }
+  if (direct) {
     // Die Signatur bleibt beim Formular. Nur die zum Konto gehörige Bildkennung übernehmen.
     if (
-      !body ||
-      typeof body !== 'object' ||
       !('user_id' in body) ||
       !(
         body.user_id === accountId ||
         (Number.isSafeInteger(body.user_id) && String(body.user_id) === accountId)
-      ) ||
-      !('signature' in body) ||
-      typeof body.signature !== 'string' ||
-      !body.signature.trim() ||
-      !('id' in body) ||
-      typeof body.id !== 'string' ||
-      !imageFolder.test(body.id)
+      )
     )
-      return 'photo_upload_unverified';
+      return unverified('account');
+    if (!('signature' in body) || typeof body.signature !== 'string' || !body.signature.trim())
+      return unverified('signature');
+    if (!('id' in body) || typeof body.id !== 'string' || !imageFolder.test(body.id))
+      return unverified('image_id');
     return { directImageId: body.id };
   }
-  const photo = body && typeof body === 'object' && 'photo' in body ? body.photo : body;
+  const photo = 'photo' in body ? body.photo : body;
   const url = parseVintedItemPhotos([photo])?.[0]?.urls.find((candidate) =>
     vintedListingPhotoAssetKey(candidate),
   );
-  return url ? { url } : 'photo_upload_unverified';
+  return url ? { url } : unverified('photo_url');
 }
 
 function invalid(): Error {
@@ -345,16 +370,16 @@ export async function uploadVintedListingPhotos(
       httpStatus = undefined;
       directRequest ||= direct;
       if (++requests > 1) {
-        receipt = 'photo_upload_unverified';
+        receipt = unverified('multiple_requests');
         return;
       }
       void request
         .response()
         .then((response) => {
           if (requests === 1) httpStatus = response?.status();
-          return photoReceipt(request, response, accountId);
+          return readVintedPhotoReceipt(request, response, accountId, direct);
         })
-        .catch(() => 'photo_upload_unverified' as const)
+        .catch(() => unverified('read_error'))
         .then((result) => {
           if (requests === 1) receipt = result;
         });
