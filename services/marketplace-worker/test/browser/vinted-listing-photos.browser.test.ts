@@ -47,6 +47,9 @@ async function fixture(
     | 'wrongFile'
     | 'wrongPreview'
     | 'foreign'
+    | 'noRequest'
+    | 'otherForm'
+    | 'pending'
     | 'duplicate'
     | 'rejected'
     | 'network' = 'normal',
@@ -59,8 +62,9 @@ async function fixture(
       return route.fulfill({ json: { user: { id: accountId, login: 'fixture' } } });
     if (url.hostname === 'images1.vinted.net')
       return route.fulfill({ body: imageBytes, contentType: 'image/png' });
-    if (url.pathname === '/api/v2/photos') {
+    if (url.pathname === '/api/v2/photos' || url.pathname === '/fixture/other') {
       calls.push('upload:photo');
+      if (mode === 'pending') return;
       if (mode === 'network') return route.abort();
       const id = calls.filter((entry) => entry === 'upload:photo').length;
       return route.fulfill({
@@ -87,6 +91,7 @@ async function fixture(
         const image = document.createElement('img'); image.alt='Hochgeladenes Foto ' + (index+1); image.src=URL.createObjectURL(file);
         wrapper.append(image); grid.append(wrapper);
         const mode = '${mode}';
+        if (mode === 'noRequest') return;
         if (mode === 'responsive') {
           image.srcset = 'https://images1.vinted.net/tc/asset'+index+'/f800/1788288106.webp 1x';
           return;
@@ -96,7 +101,8 @@ async function fixture(
           const changed = new Blob([file, 'x'], {type:file.type});
           if (mode === 'wrongPreview') image.src=URL.createObjectURL(changed);
           form.append('photo[file]',mode === 'wrongFile' ? changed : file,file.name);
-          const submit = () => fetch((mode === 'foreign' ? 'https://unrelated.test' : '')+'/api/v2/photos',{method:'POST',body:form}).catch(()=>{});
+          const path = mode === 'otherForm' ? '/fixture/other' : '/api/v2/photos';
+          const submit = () => fetch((mode === 'foreign' ? 'https://unrelated.test' : '')+path,{method:'POST',body:form}).catch(()=>{});
           if (mode === 'duplicate') void submit();
           await submit();
           return;
@@ -209,12 +215,15 @@ test('binds two local previews to their exact Vinted uploads and rechecks the or
 test('rejects mismatched, ambiguous or missing photo receipts without uploading a second photo', async () => {
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const [mode, step] of [
-      ['wrongFile', 'photo_upload_unverified'],
-      ['wrongPreview', 'photo_upload_unverified'],
+    for (const [mode, step, httpStatus] of [
+      ['wrongFile', 'photo_upload_unverified', 201],
+      ['wrongPreview', 'photo_upload_unverified', 201],
       ['duplicate', 'photo_upload_unverified'],
-      ['foreign', 'photo_preview_local'],
-      ['rejected', 'photo_upload_rejected'],
+      ['foreign', 'photo_upload_unseen'],
+      ['noRequest', 'photo_upload_unseen'],
+      ['pending', 'photo_upload_pending'],
+      ['otherForm', 'photo_upload_other_form', 201],
+      ['rejected', 'photo_upload_rejected', 422],
       ['network', 'photo_upload_network'],
     ] as const) {
       const page = await browser.newPage(),
@@ -223,10 +232,15 @@ test('rejects mismatched, ambiguous or missing photo receipts without uploading 
         uploadVintedListingPhotos(page, '789', originals, f.loadPhoto, f.beforeWrite, f.authorize, {
           uploadTimeoutMs: 500,
         }),
-        { step },
+        { step, httpStatus },
         mode,
       );
       assert.equal(f.calls.filter((call) => call.startsWith('load:')).length, 1);
+      if (mode === 'noRequest' || mode === 'pending' || mode === 'otherForm')
+        assert.equal(
+          f.calls.filter((call) => call === 'upload:photo').length,
+          mode === 'noRequest' ? 0 : 1,
+        );
       await page.close();
     }
   } finally {

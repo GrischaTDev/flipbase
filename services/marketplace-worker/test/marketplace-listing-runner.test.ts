@@ -164,17 +164,28 @@ test('the real session broker preserves a safe failure and confirms cleanup once
     return true;
   });
   try {
-    for (const mode of ['preflight', 'private', 'after_begin', 'uncertain_stop'] as const) {
+    for (const mode of [
+      'preflight',
+      'private',
+      'after_begin',
+      'upload',
+      'uncertain_stop',
+    ] as const) {
       output.length = 0;
       const listing = fixture(
         mode === 'after_begin'
           ? { providerThrows: true }
-          : {
-              preflightError:
-                mode === 'private'
-                  ? new Error('Private provider response 123')
-                  : new VintedListingReadError('category'),
-            },
+          : mode === 'upload'
+            ? {
+                readPhoto: true,
+                providerThrows: new VintedListingReadError('photo_upload_other_form', 201),
+              }
+            : {
+                preflightError:
+                  mode === 'private'
+                    ? new Error('Private provider response 123')
+                    : new VintedListingReadError('category'),
+              },
       );
       let stops = 0;
       let released = false;
@@ -221,11 +232,17 @@ test('the real session broker preserves a safe failure and confirms cleanup once
           [
             {
               event:
-                mode === 'after_begin'
+                mode === 'after_begin' || mode === 'upload'
                   ? 'marketplace_listing_write_failed'
                   : 'marketplace_listing_preflight_failed',
               jobId: claim.jobId,
-              stage: mode === 'preflight' ? 'category' : 'provider',
+              stage:
+                mode === 'preflight'
+                  ? 'category'
+                  : mode === 'upload'
+                    ? 'photo_upload_other_form'
+                    : 'provider',
+              ...(mode === 'upload' && { lastPhotoOrdinal: 1, httpStatus: 201 }),
             },
           ],
         );
@@ -322,6 +339,9 @@ test('known photo failures unlock a new draft without retrying or assuming a pub
   for (const providerThrows of [
     new VintedListingReadError('photo_preview_timeout_url'),
     new VintedListingReadError('photo_upload_rejected'),
+    new VintedListingReadError('photo_upload_unseen'),
+    new VintedListingReadError('photo_upload_pending'),
+    new VintedListingReadError('photo_upload_other_form'),
     new MarketplaceBrowserSessionEndedError('interrupted', {
       listingReadStep: 'photo_preview_local',
       isSessionClosed: true,

@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-22 - Juna - Vinted-Fotoupload und Kontoprüfung bei Inseraten unterscheiden
+
+- Die erste fehlende Fotobestätigung trat schon vor der Korrektur abgelaufener Vorschaulinks auf. Gleiche Originale und Zuschnitte blieben über die Versuche erhalten. Die Ursache des konkreten Uploadabbruchs lässt sich aus dem alten Protokoll nicht bestimmen.
+- Bei lokaler Fotovorschau unterscheidet Flipbase jetzt einen nicht erkannten Upload, eine ausstehende Bestätigung und eine andere Formularanfrage. Die Kontoprüfung trennt fehlende Anmeldung, verweigerte Auskunft und ein abweichendes Konto. Im Worker erscheinen nur die Position des zuletzt geladenen Fotos und der HTTP-Status, soweit bekannt.
+- Im lokalen Browser mit künstlichen Bildern und simulierten Antworten geprüft. Keine weiteren Uploads, Wiederholungen oder Änderungen an der Freigabe für Veröffentlichungen.
+
 ## 2026-12-22 - Juna - Falsche Vinted-Anmeldedaten beim Hinzufügen eines Kontos erklären
 
 - Bei abgelehnter Anmeldung erklärt Flipbase, dass Passwort und Mitgliedsname oder E-Mail-Adresse nicht zusammenpassen. Nach einer Sicherheitsprüfung kann der Nutzer die Eingaben direkt korrigieren. Das Passwort wird weder gespeichert noch automatisch erneut gesendet.

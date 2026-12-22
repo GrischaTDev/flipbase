@@ -79,6 +79,7 @@ export class MarketplaceListingRunner {
     let preflightStage:
       'browser' | 'authorization' | 'category_path' | 'photo_download' | 'provider' = 'browser';
     let failedStage: string | undefined;
+    let lastPhotoOrdinal: number | undefined;
     let result: MarketplaceListingResult = {
       outcome: 'failed',
       errorCode: 'authorization_expired',
@@ -123,6 +124,7 @@ export class MarketplaceListingRunner {
                 const previousStage = preflightStage;
                 preflightStage = 'photo_download';
                 const photo = await this.store.loadPhoto(claim, imageId);
+                lastPhotoOrdinal = ordinal;
                 await authorize();
                 preflightStage = previousStage;
                 return photo;
@@ -227,6 +229,11 @@ export class MarketplaceListingRunner {
               : 'marketplace_listing_preflight_failed',
             jobId: claim.jobId,
             stage: failedStage,
+            ...(failedStage.startsWith('photo_') && { lastPhotoOrdinal }),
+            ...((error instanceof VintedListingReadError ||
+              error instanceof MarketplaceBrowserSessionEndedError) && {
+              httpStatus: error.httpStatus,
+            }),
           }) + '\n',
         );
         // Begin schützt bereits den Fotoupload. Bei diesen Abbrüchen wurde kein Inserat abgesendet.

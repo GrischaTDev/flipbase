@@ -1,11 +1,11 @@
 import { createHash, randomInt } from 'node:crypto';
 import { exportVintedListingPhoto } from './vinted-browser-photo-export.ts';
 import { setTimeout } from 'node:timers/promises';
-import type { Page, Request } from 'playwright';
+import type { Page, Request, Response as PlaywrightResponse } from 'playwright';
 import { parseVintedItemPhotos } from './vinted-browser-listing-item.ts';
 import type { MarketplaceListingSnapshot } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
 import type { MarketplaceListingPhoto } from './marketplace-listing-photo.ts';
-import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
+import { assertVintedListingAccount } from './vinted-browser-listing-fields.ts';
 import {
   vintedListingFormSelector,
   vintedListingPhotoAssetKey,
@@ -37,8 +37,12 @@ export async function readVintedUploadGrid(
 type PhotoReceipt =
   { url: string } | 'photo_upload_rejected' | 'photo_upload_network' | 'photo_upload_unverified';
 
-async function photoReceipt(request: Request, name: string, bytes: Buffer): Promise<PhotoReceipt> {
-  const response = await request.response();
+async function photoReceipt(
+  request: Request,
+  response: PlaywrightResponse | null,
+  name: string,
+  bytes: Buffer,
+): Promise<PhotoReceipt> {
   if (!response || response.status() >= 500) return 'photo_upload_network';
   if (response.status() >= 400) return 'photo_upload_rejected';
   if (!response.ok() || response.fromServiceWorker()) return 'photo_upload_unverified';
@@ -177,7 +181,7 @@ export async function uploadVintedListingPhotos(
   const check = async () => {
     assertNewForm(page);
     await authorize();
-    if ((await readVintedAccountIdentity(page))?.id !== accountId) throw invalid();
+    await assertVintedListingAccount(page, accountId);
     assertNewForm(page);
   };
   await check();
@@ -247,23 +251,45 @@ export async function uploadVintedListingPhotos(
     );
     let receipt: PhotoReceipt | undefined;
     let requests = 0;
+    let otherForms = 0;
+    let httpStatus: number | undefined;
     // Nur den vom Formular gestarteten Upload beobachten, nie selbst eine zweite Datei senden.
     const observe = (request: Request) => {
       if (
         request.method() !== 'POST' ||
         request.redirectedFrom() ||
-        !/^https:\/\/www\.vinted\.de\/api\/v2\/(?:item_upload\/)?photos(?:\?|$)/.test(
-          request.url(),
-        ) ||
+        !request.url().startsWith('https://www.vinted.de/') ||
         request.serviceWorker() ||
         request.frame() !== page.mainFrame()
       )
         return;
+      // Fremde Formularwege liefern nur einen Diagnosehinweis, niemals einen Uploadbeleg.
+      if (
+        !/^https:\/\/www\.vinted\.de\/api\/v2\/(?:item_upload\/)?photos(?:\?|$)/.test(request.url())
+      ) {
+        if (requests || !request.headers()['content-type']?.startsWith('multipart/form-data;'))
+          return;
+        otherForms++;
+        httpStatus = undefined;
+        void request
+          .response()
+          .then((response) => {
+            if (!requests && otherForms === 1) httpStatus = response?.status();
+          })
+          .catch(() => undefined);
+        return;
+      }
+      httpStatus = undefined;
       if (++requests > 1) {
         receipt = 'photo_upload_unverified';
         return;
       }
-      void photoReceipt(request, uploadFileName, buffer)
+      void request
+        .response()
+        .then((response) => {
+          if (requests === 1) httpStatus = response?.status();
+          return photoReceipt(request, response, uploadFileName, buffer);
+        })
         .catch(() => 'photo_upload_unverified' as const)
         .then((result) => {
           if (requests === 1) receipt = result;
@@ -290,7 +316,8 @@ export async function uploadVintedListingPhotos(
         if (!matchesPrefix(current, accepted) || current.items.length > accepted.length + 1)
           throw new VintedListingReadError('photo_preview_grid');
         const last = current.items[accepted.length];
-        if (receipt === 'photo_upload_rejected') throw new VintedListingReadError(receipt);
+        if (receipt === 'photo_upload_rejected')
+          throw new VintedListingReadError(receipt, httpStatus);
         if (current.items.length === accepted.length + 1 && last?.ready && last.url) {
           uploaded = { sourceImageId: original.id, previewUrl: last.url };
           break;
@@ -310,12 +337,16 @@ export async function uploadVintedListingPhotos(
         await setTimeout(150);
       }
       if (!uploaded) {
+        if (typeof receipt === 'string') throw new VintedListingReadError(receipt, httpStatus);
+        if (lastState?.items[accepted.length]?.localUrl) {
+          if (receipt) throw new VintedListingReadError('photo_preview_timeout_render', httpStatus);
+          if (requests) throw new VintedListingReadError('photo_upload_pending', httpStatus);
+          if (otherForms) throw new VintedListingReadError('photo_upload_other_form', httpStatus);
+          throw new VintedListingReadError('photo_upload_unseen');
+        }
         throw new VintedListingReadError(
-          typeof receipt === 'string'
-            ? receipt
-            : lastState?.items[accepted.length]?.localUrl
-              ? 'photo_preview_local'
-              : classifyVintedPhotoPreviewTimeout(lastState, accepted.length),
+          classifyVintedPhotoPreviewTimeout(lastState, accepted.length),
+          httpStatus,
         );
       }
       await check();

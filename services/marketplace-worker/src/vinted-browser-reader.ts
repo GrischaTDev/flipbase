@@ -67,10 +67,11 @@ export async function readVintedAccountIdentity(
   return result === 'forbidden' ? null : result;
 }
 
-/** Nur die manuelle Einrichtung unterscheidet eine verweigerte Kontoauskunft von einem Lesefehler. */
+/** Bei Einrichtung und Inseraten eine verweigerte Kontoauskunft von einem Lesefehler unterscheiden. */
 export async function readVintedIdentityStatus(
   page: Pick<Page, 'url' | 'evaluate'>,
   purpose: 'setup_input' | 'identify' = 'setup_input',
+  onHttpError?: (status: number) => void,
 ): Promise<VintedAccountIdentity | 'forbidden' | null> {
   try {
     const address = new URL(page.url());
@@ -123,8 +124,8 @@ export async function readVintedIdentityStatus(
         }
         return 'forbidden';
       }
-      if (!result.ok || !result.headers.get('content-type')?.includes('application/json'))
-        return null;
+      if (!result.ok) return { httpError: result.status };
+      if (!result.headers.get('content-type')?.includes('application/json')) return null;
       const value: unknown = await result.json();
       if (typeof value !== 'object' || value === null || !('user' in value)) return null;
       const user = value.user;
@@ -141,6 +142,10 @@ export async function readVintedIdentityStatus(
     return null;
   }
   if (response === 'forbidden') return response;
+  if (isRecord(response) && typeof response['httpError'] === 'number') {
+    onHttpError?.(response['httpError']);
+    return null;
+  }
   if (isRecord(response) && response['loginRejected'] === true)
     throw new VintedLoginRejectedError();
   if (isRecord(response) && response['loginPending'] === true) throw new VintedLoginPendingError();

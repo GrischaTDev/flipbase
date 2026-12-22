@@ -18,6 +18,7 @@ import type {
 } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
 import type { MarketplaceListingPhoto } from './marketplace-listing-photo.ts';
 import {
+  assertVintedListingAccount,
   prepareVintedListingFields,
   selectVintedListingField,
 } from './vinted-browser-listing-fields.ts';
@@ -30,7 +31,6 @@ import {
   readVintedListingActiveState,
   verifyVintedListingSavedContent,
 } from './vinted-browser-listing-result.ts';
-import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
 import {
   VintedInteractionRequiredError,
   VintedVerificationRequiredError,
@@ -181,11 +181,9 @@ async function submitReservedVintedListing(
       step = 'authorize';
       await authorize();
       step = 'identity';
-      if (
-        page.url() !== 'https://www.vinted.de/items/new' ||
-        (await readVintedAccountIdentity(page))?.id !== accountId
-      )
-        throw new Error('Die Vinted-Neuanlage oder das Konto wurde geändert.');
+      if (page.url() !== 'https://www.vinted.de/items/new')
+        throw new VintedListingReadError('form');
+      await assertVintedListingAccount(page, accountId);
       step = 'authorize';
       await authorize();
       step = previousStep;

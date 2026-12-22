@@ -133,6 +133,7 @@ export type BrowserActionEvent =
       kind: 'error';
       code: string;
       stage?: string;
+      httpStatus?: number;
       reason?: string;
       retryAfter?: string;
       browserReadFailure?: string;
@@ -952,7 +953,12 @@ export function browserActionError(error: unknown): BrowserActionEvent {
         : {}),
     };
   if (error instanceof VintedListingReadError)
-    return { kind: 'error', code: 'listing_read', stage: error.step };
+    return {
+      kind: 'error',
+      code: 'listing_read',
+      stage: error.step,
+      ...(error.httpStatus && { httpStatus: error.httpStatus }),
+    };
   return { kind: 'error', code: 'failed', reason: unexpectedFailureDetail(error) };
 }
 function throwBrowserError(event: Record<string, unknown>): never {
@@ -962,7 +968,7 @@ function throwBrowserError(event: Record<string, unknown>): never {
   if (event.code === 'verification_required') throw new VintedVerificationRequiredError();
   if (event.code === 'listing_read') {
     const step = vintedListingReadSteps.find((step) => step === event.stage);
-    if (step) throw new VintedListingReadError(step);
+    if (step) throw new VintedListingReadError(step, event.httpStatus);
   }
   if (event.code === 'import' || event.code === 'request') {
     const stages = [

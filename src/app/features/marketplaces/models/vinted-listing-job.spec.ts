@@ -309,6 +309,19 @@ it('benennt konkrete Diagnose-Schritte für fehlgeschlagene Vinted-Fotovorschaue
   expect(
     vintedRelistingJobLabel({ ...base, state: 'failed', stage: 'photo_upload_rejected' }, 0),
   ).toBe('Vinted hat den Fotoupload abgelehnt');
+  for (const [stage, label] of [
+    ['identity_login', 'Vinted hat die Anmeldung bei der Kontoprüfung nicht bestätigt'],
+    ['identity_denied', 'Vinted hat die Kontoabfrage abgelehnt'],
+    ['identity_mismatch', 'Im Vinted-Browser ist ein anderes Konto angemeldet'],
+    ['photo_upload_unseen', 'Nur eine Vorschau sichtbar. Kein Vinted-Fotoupload erkannt'],
+    ['photo_upload_pending', 'Keine rechtzeitige Bestätigung für den Vinted-Fotoupload'],
+    [
+      'photo_upload_other_form',
+      'Die Anfrage des Vinted-Formulars ließ sich keinem Fotoupload zuordnen',
+    ],
+  ] as const) {
+    expect(vintedRelistingJobLabel({ ...base, state: 'failed', stage }, 0)).toBe(label);
+  }
   expect(vintedRelistingJobLabel({ ...base, stage: 'photo_preview_timeout_render' }, 0)).toBe(
     'Vinted-Fotovorschau konnte nicht geladen werden',
   );

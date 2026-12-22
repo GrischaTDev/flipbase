@@ -30,6 +30,9 @@ export const vintedPhotoSelectionFailures = [
   'photo_upload_rejected',
   'photo_upload_network',
   'photo_upload_unverified',
+  'photo_upload_unseen',
+  'photo_upload_pending',
+  'photo_upload_other_form',
   'photo_preview_local',
 ] as const;
 
@@ -40,6 +43,9 @@ export const vintedListingReadSteps = [
   'navigate',
   'form',
   'identity',
+  'identity_login',
+  'identity_denied',
+  'identity_mismatch',
   'values',
   'photos',
   'photo_download',
@@ -136,16 +142,24 @@ export class VintedListingNotSavedError extends Error {
   }
 }
 
-/** Nennt nur, an welchem festen Schritt das Lesen der Maske scheiterte. */
+/** Nur feste Schritte und ein optionaler HTTP-Status, keine Inhalte aus dem Browser. */
 export class VintedListingReadError extends Error {
   readonly step: VintedListingReadStep;
-  constructor(step: VintedListingReadStep) {
+  readonly httpStatus?: number;
+  constructor(step: VintedListingReadStep, httpStatus?: unknown) {
     super(
       step.startsWith('verify_') || step.startsWith('required_') || step === 'form_verify'
         ? 'Die Vinted-Inseratangaben konnten nicht übernommen werden.'
         : 'Das Vinted-Inserat konnte nicht gelesen werden.',
     );
     this.step = step;
+    if (
+      typeof httpStatus === 'number' &&
+      Number.isInteger(httpStatus) &&
+      httpStatus >= 100 &&
+      httpStatus <= 599
+    )
+      this.httpStatus = httpStatus;
   }
 }
 
