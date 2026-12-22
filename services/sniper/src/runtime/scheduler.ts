@@ -142,9 +142,16 @@ export interface CycleReport {
   seeded: number;
   failed: number;
   rateLimitedFailures?: number;
+  failureKinds?: Record<string, number>;
   /** Quellen mit neuen sichtbaren Treffern; nur deren Feeds bekommen einen Hinweis. */
   updatedQueryIds?: string[];
   originPause?: { reason: string; until: string | null };
+}
+
+function recordFailureKind(report: CycleReport, kind: string): void {
+  if (kind === 'rate_limited') return;
+  report.failureKinds ??= {};
+  report.failureKinds[kind] = (report.failureKinds[kind] ?? 0) + 1;
 }
 
 export interface SchedulerDeps {
@@ -298,6 +305,7 @@ export class QueryScheduler {
         await this.originStore.releaseProbe(origin, false);
       }
       report.failed += 1;
+      recordFailureKind(report, 'due_queries');
       this.deps.log.error('due_queries_failed', {
         reason: error instanceof Error ? error.message : String(error),
       });
@@ -418,6 +426,7 @@ export class QueryScheduler {
         cycleHalted = report.originPause !== undefined;
         if (report.failed === failedBefore) {
           report.failed += 1;
+          recordFailureKind(report, 'unhandled');
         }
         if (isProbeCycle) {
           await this.originStore.releaseProbe(origin, false);
@@ -527,6 +536,8 @@ export class QueryScheduler {
     const decision = evaluateFailure(error, query, now);
     if (decision.errorKind === 'rate_limited') {
       report.rateLimitedFailures = (report.rateLimitedFailures ?? 0) + 1;
+    } else {
+      recordFailureKind(report, decision.errorKind);
     }
 
     this.deps.log.error('query_failed', {
@@ -719,6 +730,7 @@ export class QueryScheduler {
     const completeRun = this.deps.listings.completeRun;
     if (!collectSource || !completeRun) {
       report.failed += plan.consumers.length;
+      recordFailureKind(report, 'storage_unavailable');
       if (isProbe) await this.originStore.releaseProbe(this.origin, false);
       this.deps.log.error('shared_search_storage_unavailable');
       return;

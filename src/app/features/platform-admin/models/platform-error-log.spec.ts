@@ -72,6 +72,9 @@ describe('Fehlerprotokoll', () => {
     expect(platformErrorCodeLabel('conversation_unconfirmed')).toContain('Gespräch');
     expect(platformErrorCodeLabel('page_timeout')).toContain('nicht rechtzeitig');
     expect(platformErrorCodeLabel('extension_unreachable')).toContain('Tab');
+    expect(platformErrorCodeLabel('listing_retention_failed')).toBe(
+      'Artikelbereinigung fehlgeschlagen',
+    );
     expect(platformErrorCodeLabel('neuer_code')).toBe('neuer_code');
     expect(platformErrorSourceLabel('marketplace_sync_schedules')).toBe('Automatik');
   });

@@ -272,7 +272,7 @@
                 </span>
               </div>
               @if (store.remainingSlots() === 0) {
-                <app-notice-banner announcement="alert">
+                <app-notice-banner>
                   Du kannst höchstens {{ store.accountLimit }} Vinted-Konten verknüpft haben.
                   Entferne zuerst eine nicht mehr benötigte Flipbase-Verknüpfung.
                 </app-notice-banner>
@@ -395,7 +395,7 @@
 
               @if (selectedMethod() === 'local') {
                 @if (extension.localAccount(); as binding) {
-                  <app-notice-banner announcement="alert">
+                  <app-notice-banner>
                     Dieses Browserprofil ist bereits mit
                     {{ binding.boundUsername ? '@' + binding.boundUsername : 'einem Vinted-Konto' }}
                     verknüpft. Auch eine abgelaufene oder pausierte Freigabe bleibt diesem Profil

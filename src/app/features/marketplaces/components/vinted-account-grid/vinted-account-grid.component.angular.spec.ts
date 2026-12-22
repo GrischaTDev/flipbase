@@ -569,6 +569,10 @@ describe('Kompakte Vinted-Konten', () => {
     const settingsDialog = element.querySelector('[role="dialog"]');
     expect(settingsDialog?.textContent).toContain('Er wird erst frei, wenn du das Konto entfernst');
     expect(settingsDialog?.textContent).not.toContain('Cloud-IP');
+    expect(settingsDialog?.querySelector('[role="status"]')?.textContent).toContain(
+      'dauerhaft gesperrt',
+    );
+    expect(settingsDialog?.querySelector('[role="alert"]')).toBeNull();
 
     // Gesperrte Cloud-Konten behalten ihren Cloud-Platz und können nicht auf Lokal wechseln.
     const localSwitch = [

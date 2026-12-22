@@ -244,11 +244,11 @@
         (page === 'username_change' &&
           (selectedConnection?.accountBanned || !selectedConnection?.externalAccountId))
       ) {
-        <app-notice-banner announcement="alert"
+        <app-notice-banner
           >Diese Aktion ist für das Konto derzeit nicht verfügbar.</app-notice-banner
         >
       } @else if (selectedConnection?.status !== 'connected') {
-        <app-notice-banner announcement="alert">
+        <app-notice-banner>
           Dieses Konto ist nicht verbunden. Melde Dich zuerst wieder bei Vinted an.
         </app-notice-banner>
       } @else if (store.session()) {

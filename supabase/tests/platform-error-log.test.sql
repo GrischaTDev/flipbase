@@ -61,6 +61,9 @@ select is((select count(*)::int from public.platform_error_events
 update public.sniper_runtime_status set last_cycle_error='Datenbankfehler';
 select is((select count(*)::int from public.platform_error_events where area='feed_bot'
   and code='cycle_error' and message='Datenbankfehler'),1,'Echte Fehler erscheinen auch während der Pause');
+update public.sniper_runtime_status set last_cycle_error='Alte Artikel konnten nicht bereinigt werden (code=57014). Der Dienst versucht es erneut.';
+select is((select count(*)::int from public.platform_error_events where area='feed_bot'
+  and code='listing_retention_failed'),1,'Artikelbereinigungsfehler erhalten einen eigenen Fehlercode');
 update public.sniper_runtime_status set vinted_rate_limited_until=null,last_cycle_error=null;
 
 -- App-Meldungen: nur angemeldet, gedrosselt.
@@ -68,6 +71,9 @@ set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"56000000-0000-4000-8000-000000000002","role":"authenticated"}',true);
 select ok(public.platform_report_app_error('forbidden','Du hast keinen Verwaltungszugriff auf diese Marktplatzkonten.','/vinted','mobile'),'App-Fehler wird angenommen');
 select ok(not public.platform_report_app_error('forbidden','Du hast keinen Verwaltungszugriff auf diese Marktplatzkonten.','/vinted','mobile'),'Gleiche Meldung wird gedrosselt');
+select ok(not public.platform_report_app_error('visible_error','Dieses Vinted-Konto ist bei Vinted dauerhaft gesperrt. Automatische Abrufe, Favoritennachrichten und andere Automatisierungen sind angehalten.','/marketplaces/vinted/overview','desktop'),'Dauerhafter Vinted-Sperrhinweis wird nicht protokolliert');
+select ok(not public.platform_report_app_error('visible_error','Die befristete Sperre dieses Vinted-Kontos ist abgelaufen. Inserate, Chats und Automatisierungen bleiben deaktiviert, bis der nächste Abruf die Aufhebung bestätigt.','/marketplaces/vinted/overview','desktop'),'Abgelaufener Vinted-Sperrhinweis wird nicht protokolliert');
+select ok(not public.platform_report_app_error('visible_error','Dieses Vinted-Konto ist bei Vinted noch 3 Tage gesperrt (bis 25.12.2026). Abrufe laufen weiter.','/marketplaces/vinted/overview','desktop'),'Befristeter Vinted-Sperrhinweis wird nicht protokolliert');
 select is((select count(*) from public.platform_error_events)::int,0,'Nicht-Betreiber sehen das Protokoll nicht');
 select throws_ok($$select public.platform_error_events_list('app')$$,'42501',null,'Nicht-Betreiber erhalten keine Liste');
 

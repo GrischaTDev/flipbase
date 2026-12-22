@@ -1,6 +1,6 @@
 /** Ein Prüfplan für lokale Vorbereitung und GitHub Actions. */
 import { execFile } from 'node:child_process';
-import { appendFile, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { access, appendFile, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, posix, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -70,6 +70,37 @@ const ciOnlyScriptTests = new Set([
   'scripts/marketplace-check-selection.test.mjs',
 ]);
 
+const fileReadCallNames = new Set([
+  'require',
+  'readFile',
+  'readFileSync',
+  'access',
+  'stat',
+  'join',
+  'resolve',
+  'readdir',
+  'readdirSync',
+  'fileURLToPath',
+]);
+
+function isScriptFileReference(node) {
+  if (node.text.startsWith('./') || node.text.startsWith('../')) return true;
+  const parent = node.parent;
+  if (!parent) return false;
+  if (ts.isImportDeclaration(parent) || ts.isExportDeclaration(parent)) return true;
+  if (ts.isNewExpression(parent)) {
+    const expr = parent.expression;
+    return ts.isIdentifier(expr) && expr.text === 'URL';
+  }
+  if (ts.isCallExpression(parent)) {
+    const expr = parent.expression;
+    if (expr.kind === ts.SyntaxKind.ImportKeyword) return true;
+    if (ts.isIdentifier(expr)) return fileReadCallNames.has(expr.text);
+    if (ts.isPropertyAccessExpression(expr)) return fileReadCallNames.has(expr.name.text);
+  }
+  return false;
+}
+
 /** Direkte Skriptänderungen prüfen ihre vorhandenen Regressionen ohne CI-Infrastruktur. */
 export async function selectLocalScriptTests(
   paths,
@@ -105,8 +136,8 @@ export async function selectLocalScriptTests(
   for (const [file, content] of files) {
     const source = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true);
     const visit = (node) => {
-      if (ts.isStringLiteralLike(node)) {
-        // Neben Imports zählen auch gelesene Workflowdateien und native Skriptfixtures.
+      if (ts.isStringLiteralLike(node) && isScriptFileReference(node)) {
+        // Nur echte Importe, relative Pfade und Dateizugriffe zaehlen – keine Beispielpfade in Testfaellen.
         const dependency = [
           node.text,
           posix.normalize(posix.join(posix.dirname(file), node.text)),
@@ -124,8 +155,10 @@ export async function selectLocalScriptTests(
   for (const path of paths)
     if (/^scripts\/.*\.mjs$/u.test(path))
       affected.add(path.replace(/(?<!\.test)\.mjs$/u, '.test.mjs'));
-  for (const path of affected)
+  for (const path of affected) {
+    if (path.endsWith('.test.mjs')) continue;
     for (const consumer of reverse.get(path) ?? []) affected.add(consumer);
+  }
   return sorted(
     [...affected].filter(
       (path) =>
@@ -508,6 +541,82 @@ export async function checkMigrationPackage({
   }
 }
 
+const globalFormatConfigPath =
+  /^(?:\.prettierrc(?:\.[^/]+)?|\.prettierignore|package(?:-lock)?\.json)$/u;
+const globalLintConfigPath =
+  /^(?:eslint\.config\.[^/]+|tsconfig[^/]*\.json|package(?:-lock)?\.json|angular\.json)$/u;
+const lockfileInputPath =
+  /(?:^|\/)package(?:-lock)?\.json$|^\.nvmrc$|^scripts\/update-package-lock\.mjs$/u;
+const lintableFilePath = /\.(?:[cm]?[jt]s|html)$/u;
+
+/** Lokales Qualitätsprofil: Format und Lint nur auf geänderten Dateien, solange globale Regeln unverändert sind. */
+export async function localQualityCommands(plan, repository = process.cwd()) {
+  const paths = plan.paths;
+  const commands = [];
+  if (paths === null || paths.some((path) => lockfileInputPath.test(path))) {
+    commands.push({
+      name: 'Check package lock reproducibility',
+      command: 'npm',
+      args: ['run', 'lockfile:check'],
+    });
+  }
+  let existingPaths = [];
+  if (Array.isArray(paths) && paths.length) {
+    const present = await Promise.all(
+      paths.map(async (path) => {
+        try {
+          await access(resolve(repository, path));
+          return path;
+        } catch {
+          return null;
+        }
+      }),
+    );
+    existingPaths = present.filter(Boolean);
+  }
+  if (paths === null || paths.some((path) => globalFormatConfigPath.test(path))) {
+    commands.push({ name: 'Check formatting', command: 'npm', args: ['run', 'format:check'] });
+  } else if (existingPaths.length) {
+    commands.push({
+      name: 'Check formatting (changed files)',
+      command: 'npm',
+      args: [
+        'exec',
+        '--no',
+        '--',
+        'prettier',
+        '--check',
+        '--ignore-unknown',
+        '--',
+        ...existingPaths,
+      ],
+    });
+  }
+  if (paths === null || paths.some((path) => globalLintConfigPath.test(path))) {
+    commands.push({ name: 'Lint', command: 'npm', args: ['run', 'lint'] });
+  } else {
+    const lintPaths = existingPaths.filter((path) => lintableFilePath.test(path));
+    if (lintPaths.length) {
+      commands.push({
+        name: 'Lint (changed files)',
+        command: 'npm',
+        args: ['exec', '--no', '--', 'eslint', '--no-warn-ignored', '--', ...lintPaths],
+      });
+    }
+  }
+  commands.push(
+    { name: 'Check types', command: 'npm', args: ['run', 'typecheck'] },
+    { name: 'Audit test suite classification', command: 'npm', args: ['run', 'test:audit'] },
+    { name: 'Check cleanup metrics', command: 'npm', args: ['run', 'cleanup:check'] },
+    {
+      name: 'Check shared UI components',
+      command: 'node',
+      args: ['scripts/check-admin-shared-ui.mjs'],
+    },
+  );
+  return commands;
+}
+
 export async function runPreflight(
   plan,
   { repository = process.cwd(), environment = process.env, profile = 'local', native = false } = {},
@@ -586,6 +695,12 @@ export async function runPreflight(
       );
     } else if (['extension', 'worker-browser', 'images'].includes(check.id)) {
       await runMarketplaceChecks(check.id, plan.marketplace, { repository, environment });
+    } else if (check.id === 'quality-light' && profile === 'local') {
+      const sanitizedEnvironment = Object.fromEntries(
+        Object.entries(environment).filter(([key]) => !/^PG/iu.test(key)),
+      );
+      for (const command of await localQualityCommands(plan, repository))
+        await executeCheckCommand(command, { ...options, environment: sanitizedEnvironment });
     } else await runCiCheck(check.id, { ...options, workflowTests: plan.workflowScriptTests });
   }
   console.log(
