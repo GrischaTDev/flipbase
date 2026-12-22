@@ -415,7 +415,7 @@
   <a
     [routerLink]="item.path"
     class="destination"
-    [class]="item.afterGroup ? 'monitor-link section bg-(--fb-nav-1)/7' : ''"
+    [class]="item.afterGroup ? 'section tracking-tight' : ''"
     [class.tariff-link]="item.path === '/plans'"
     [class.direct]="direct"
     [attr.aria-label]="item.ariaLabel ?? null"
@@ -424,12 +424,8 @@
   >
     @if (item.afterGroup) {
       <span
-        class="monitor-icon -ml-1.25 grid size-7.25 shrink-0 place-items-center rounded-lg"
-        [class]="
-          selectedPage
-            ? 'bg-fb-primary text-fb-on-accent'
-            : 'bg-(--fb-nav-1)/10 text-(color:--fb-nav-1)'
-        "
+        class="glyph -ml-0.75 md:-ml-1.25 grid size-7.25 flex-none place-items-center rounded-lg text-(color:--tone)"
+        style="--tone: var(--fb-nav-0)"
       >
         <svg [lucideIcon]="iconFor(item)" class="size-4.25" aria-hidden="true"></svg>
       </span>

@@ -308,7 +308,6 @@
     <a
       [routerLink]="item.path"
       [attr.aria-label]="item.ariaLabel ?? null"
-      [class.monitor-link]="item.path === vintedMonitor.path"
       [attr.aria-current]="!hasChildren && isMarketplaceItemActive(item.path) ? 'page' : null"
       [class.font-semibold]="isMarketplaceItemActive(item.path)"
       (click)="closed.emit()"

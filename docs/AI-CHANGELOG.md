@@ -1,5 +1,10 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-23 - Juna - Menü und Tageswerte im Vinted-Monitor korrigieren
+
+- In beiden Seitenleisten verwendet der Vinted-Monitor die normalen Hintergrundfarben für inaktive, aktive und mit der Maus berührte Einträge.
+- Die Tageswerte verwenden wie der Kleiderschrank einen abgerundeten Scrollbereich innerhalb der gemeinsamen Datentabelle. Der Browsertest prüft beide oberen Ecken und die Menüauswahl beim Seitenwechsel.
+
 ## 2026-12-22 - Juna - Vinted-Cloud auf Camoucat vereinheitlichen
 
 - Die bisherige Browserwahl anhand alter Profilordner entfällt. Alle Vinted-Kontositzungen starten Camoucat. Bestehende Camoucat-Profile und Kontozuordnungen bleiben erhalten. Frühere Chrome-Profile benötigen beim ersten regulären Start eine neue Anmeldung. Ihre alten Daten bleiben unangetastet.

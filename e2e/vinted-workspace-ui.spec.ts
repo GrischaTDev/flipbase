@@ -1452,18 +1452,20 @@ test('Vinted-Monitor zeigt EU-Zahlen ohne Rückmeldungen und trennt den Arbeitsb
   await expect(monitor).not.toContainText(
     /CSV|Moderation in der EU|Regeln & Hilfe|Störungs-Check|Rückmeldungen|Meistverkauft/,
   );
-  const link = page.locator(
-    'app-sidebar a[href="/marketplaces/vinted/monitor"][aria-current="page"]',
-  );
+  const link = page.locator('app-sidebar a[href="/marketplaces/vinted/monitor"]');
   await expect(link).toBeVisible();
-  expect(
-    await link.evaluate((a) => getComputedStyle(a.querySelector('.monitor-icon')!).backgroundColor),
-  ).toBe('rgb(252, 198, 1)');
+  await expect(link).toHaveAttribute('aria-current', 'page');
+  await expect(link).toHaveCSS('background-color', 'rgb(56, 62, 74)');
   await expect(monitor).toContainText('44.669');
   await expect(monitor).toContainText('26,9');
   await expect(monitor.getByRole('heading', { name: 'Häufigster Sperrgrund' })).toBeVisible();
   const table = monitor.getByRole('region', { name: 'Tageswerte', exact: true });
   await expect(table).toBeVisible();
+  const surface = monitor.getByRole('region', { name: 'EU-Tageswerte' });
+  const radius = await surface.evaluate((el) => getComputedStyle(el).borderTopLeftRadius);
+  expect(parseFloat(radius)).toBeGreaterThan(0);
+  await expect(table).toHaveCSS('border-top-left-radius', radius);
+  await expect(table).toHaveCSS('border-top-right-radius', radius);
   await expect(table.locator('tbody tr')).toHaveCount(21);
   const peaks = table.getByRole('cell').filter({ hasText: 'Spitze' });
   await expect(peaks).toHaveText(['182.357 Spitze', '96.140 Spitze']);
@@ -1501,6 +1503,7 @@ test('Vinted-Monitor zeigt EU-Zahlen ohne Rückmeldungen und trennt den Arbeitsb
   await page.goto('/marketplaces/vinted/statistics');
   const stats = page.locator('app-vinted-statistics');
   await expect(stats).toContainText('1.234');
+  await expect(link).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(stats.getByRole('combobox', { name: 'Vinted-Konto auswählen' })).toHaveCount(1);
   await expect(stats.locator('.apexcharts-canvas')).toBeVisible();
   await expect(page.getByText(/Kontodaten konnten nicht sicher zugeordnet/)).toHaveCount(0);
