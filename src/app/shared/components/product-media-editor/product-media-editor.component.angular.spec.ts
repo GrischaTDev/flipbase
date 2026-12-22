@@ -102,6 +102,42 @@ describe('ProductMediaEditorComponent', () => {
     ]);
   });
 
+  it('bereitet nur neue gültige Dateien der Reihe nach vor und behält die Auswahl bei einem Einzelfehler', async () => {
+    const first = new File(['a'], 'first.webp', { type: 'image/webp' });
+    const last = new File(['b'], 'last.webp', { type: 'image/webp' });
+    const prepare = vi
+      .fn()
+      .mockResolvedValueOnce(first)
+      .mockRejectedValueOnce(new Error())
+      .mockResolvedValueOnce(last);
+    Object.assign(component, { prepareFile: () => prepare });
+    const busy = vi.fn();
+    component.preparingChange.subscribe(busy);
+    images.set([saved('old')]);
+    const task = component.addFiles([
+      file,
+      new File(['text'], 'invalid.txt', { type: 'text/plain' }),
+      file,
+      file,
+    ]);
+    expect(busy).toHaveBeenLastCalledWith(true);
+    expect(prepare).toHaveBeenCalledOnce();
+    expect(output).not.toHaveBeenCalled();
+    await task;
+    expect(busy.mock.calls).toEqual([[true], [false]]);
+    expect(prepare).toHaveBeenCalledTimes(3);
+    expect(component.errors()).toHaveLength(2);
+    expect(component.drafts().map((image) => image.file?.name)).toEqual([
+      undefined,
+      'first.webp',
+      'last.webp',
+    ]);
+    expect(PreviewReader.instances[0].readAsDataURL).toHaveBeenCalledWith(first);
+    PreviewReader.instances[0].finish();
+    component.setPrimary('old');
+    expect(prepare).toHaveBeenCalledTimes(3);
+  });
+
   it('behält gültige Dateien bei gemischter Auswahl und zeigt verständliche Fehler', () => {
     component.addFiles([new File(['bad'], 'a.svg', { type: 'image/svg+xml' }), file]);
     expect(component.drafts()).toHaveLength(1);

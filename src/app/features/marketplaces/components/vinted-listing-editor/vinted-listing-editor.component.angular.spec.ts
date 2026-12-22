@@ -479,6 +479,53 @@ afterEach(() => {
   mockRenderVintedListingPhoto.mockImplementation(async () => btoa('rendered-preview'));
 });
 
+it('wartet beim Ablegen einer Kameradatei auf die Komprimierung und speichert nur die vorbereitete Datei', async () => {
+  const f = setup({ workspaceId: 'workspace-a', connectionId: 'account-a' }, undefined, false, {
+    render: true,
+  });
+  await settle();
+  await publicationInput(f);
+  f.component.photos.images.set([]);
+  f.fixture!.detectChanges();
+  let finishDecode!: (value: Partial<ImageBitmap>) => void;
+  const decode = new Promise<Partial<ImageBitmap>>((resolve) => (finishDecode = resolve));
+  vi.stubGlobal('createImageBitmap', () => decode);
+  const canvas = vi
+    .spyOn(HTMLCanvasElement.prototype, 'getContext')
+    .mockReturnValue({ drawImage: vi.fn() } as unknown as CanvasRenderingContext2D);
+  const encode = vi
+    .spyOn(HTMLCanvasElement.prototype, 'toBlob')
+    .mockImplementation((callback) => callback(new Blob(['prepared'], { type: 'image/webp' })));
+  try {
+    const raw = new File([new Uint8Array(9_000_001)], 'camera.jpg', { type: 'image/jpeg' });
+    const event = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: { files: [raw] } });
+    const media = f.fixture!.nativeElement.querySelector('app-vinted-listing-media');
+    media.querySelector('input[type=file]').dispatchEvent(event);
+    f.fixture!.detectChanges();
+    expect(media.querySelector('[role=status]')?.textContent).toContain('Fotos werden vorbereitet');
+    expect(f.component.checks.canSave()).toBe(false);
+    expect(f.component.checks.canStartPublication()).toBe(false);
+    expect(await f.component.canLeave()).toBe(false);
+    await f.component.drafts.save();
+    expect(f.create).not.toHaveBeenCalled();
+    finishDecode({ width: 4000, height: 3000, close: vi.fn() });
+    await settle();
+    expect(f.component.session.preparingPhotos()).toBe(false);
+    expect(f.component.checks.photoSizeError()).toBeNull();
+    await f.component.drafts.save();
+    expect(f.imageApi.upload).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({ name: 'camera.webp', type: 'image/webp', size: 8 }),
+      undefined,
+    );
+    expect(encode).toHaveBeenCalledOnce();
+  } finally {
+    canvas.mockRestore();
+    encode.mockRestore();
+  }
+});
+
 it('markiert ein zu großes Foto sofort, sperrt Publizieren und lässt Entwürfe speicherbar', async () => {
   const f = setup({ workspaceId: 'workspace-a', connectionId: 'account-a' }, undefined, false, {
     render: true,

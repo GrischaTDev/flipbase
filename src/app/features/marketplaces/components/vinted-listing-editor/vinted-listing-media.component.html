@@ -2,9 +2,12 @@
   [images]="media()"
   [invalidImageKeys]="invalidImageKeys()"
   [preserveOriginal]="true"
-  [disabled]="disabled()"
+  [disabled]="disabled() || preparing()"
+  [attr.aria-busy]="preparing() ? 'true' : null"
   [maximumImages]="20"
   [validateFile]="validateFile"
+  [prepareFile]="prepareFile"
+  (preparingChange)="preparing.set($event)"
   [readCropFile]="cropFileReader()"
   acceptedFormats="image/jpeg,image/png,image/webp"
   fileHelpText="JPG, PNG oder WebP · für Vinted höchstens 9 MB pro Foto"
@@ -16,3 +19,11 @@
   (imagesChange)="change($event)"
   (editingChange)="editingChange.emit($event)"
 />
+@if (preparing()) {
+  <span
+    role="status"
+    class="pointer-events-none absolute inset-x-0 top-2 mx-auto w-fit rounded-lg bg-fb-surface px-3 py-1 text-sm text-fb-text-primary shadow-sm"
+  >
+    Fotos werden vorbereitet …
+  </span>
+}

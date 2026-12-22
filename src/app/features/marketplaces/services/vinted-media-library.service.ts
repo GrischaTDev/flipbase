@@ -14,21 +14,10 @@ import {
   type VintedMediaSource,
   type VintedMediaUsage,
 } from '../models/vinted-media-library';
+import { compressForVintedMediaLibrary, extensionForMime } from './vinted-photo-compression';
 
 const BUCKET = 'vinted-media-library';
-const MAX_MEDIA_EDGE = 1600;
-const WEBP_QUALITY = 0.88;
-const JPEG_QUALITY = 0.9;
 const SIGNED_URL_TTL_SECONDS = 3600;
-const ALLOWED_MIME_TYPES = new Set(['image/webp', 'image/jpeg', 'image/png']);
-
-interface CompressedMediaPhoto {
-  readonly blob: Blob;
-  readonly mimeType: 'image/webp' | 'image/jpeg' | 'image/png';
-  readonly extension: 'webp' | 'jpg' | 'png';
-  readonly width: number | null;
-  readonly height: number | null;
-}
 
 export interface VintedMediaLibrarySnapshot {
   readonly folders: readonly VintedMediaFolder[];
@@ -40,97 +29,6 @@ export interface VintedMediaSaveOutcome {
   readonly saved: boolean;
   readonly asset?: VintedMediaAsset;
   readonly quotaExceeded?: boolean;
-}
-
-function extensionForMime(
-  mimeType: 'image/webp' | 'image/jpeg' | 'image/png',
-): 'webp' | 'jpg' | 'png' {
-  if (mimeType === 'image/webp') return 'webp';
-  if (mimeType === 'image/jpeg') return 'jpg';
-  return 'png';
-}
-
-function canvasToBlob(
-  canvas: HTMLCanvasElement,
-  mimeType: string,
-  quality: number,
-): Promise<Blob | null> {
-  return new Promise((resolve) => canvas.toBlob(resolve, mimeType, quality));
-}
-
-export async function compressForVintedMediaLibrary(input: Blob): Promise<CompressedMediaPhoto> {
-  const inputMime = ALLOWED_MIME_TYPES.has(input.type)
-    ? (input.type as 'image/webp' | 'image/jpeg' | 'image/png')
-    : 'image/jpeg';
-
-  if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') {
-    return {
-      blob: input,
-      mimeType: inputMime,
-      extension: extensionForMime(inputMime),
-      width: null,
-      height: null,
-    };
-  }
-
-  let bitmap: ImageBitmap | null = null;
-  try {
-    bitmap = await createImageBitmap(input, { imageOrientation: 'from-image' });
-    const longestEdge = Math.max(bitmap.width, bitmap.height);
-    const scale = longestEdge > MAX_MEDIA_EDGE ? MAX_MEDIA_EDGE / longestEdge : 1;
-    const width = Math.max(1, Math.round(bitmap.width * scale));
-    const height = Math.max(1, Math.round(bitmap.height * scale));
-
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const context = canvas.getContext('2d');
-    if (!context) {
-      return {
-        blob: input,
-        mimeType: inputMime,
-        extension: extensionForMime(inputMime),
-        width: bitmap.width,
-        height: bitmap.height,
-      };
-    }
-    context.imageSmoothingQuality = 'high';
-    context.drawImage(bitmap, 0, 0, width, height);
-
-    const webp = await canvasToBlob(canvas, 'image/webp', WEBP_QUALITY);
-    if (webp && webp.type === 'image/webp' && webp.size > 0) {
-      if (scale === 1 && inputMime === 'image/webp' && input.size <= webp.size) {
-        return { blob: input, mimeType: 'image/webp', extension: 'webp', width, height };
-      }
-      return { blob: webp, mimeType: 'image/webp', extension: 'webp', width, height };
-    }
-
-    const jpeg = await canvasToBlob(canvas, 'image/jpeg', JPEG_QUALITY);
-    if (jpeg && jpeg.type === 'image/jpeg' && jpeg.size > 0) {
-      if (scale === 1 && inputMime === 'image/jpeg' && input.size <= jpeg.size) {
-        return { blob: input, mimeType: 'image/jpeg', extension: 'jpg', width, height };
-      }
-      return { blob: jpeg, mimeType: 'image/jpeg', extension: 'jpg', width, height };
-    }
-
-    return {
-      blob: input,
-      mimeType: inputMime,
-      extension: extensionForMime(inputMime),
-      width: bitmap.width,
-      height: bitmap.height,
-    };
-  } catch {
-    return {
-      blob: input,
-      mimeType: inputMime,
-      extension: extensionForMime(inputMime),
-      width: null,
-      height: null,
-    };
-  } finally {
-    bitmap?.close();
-  }
 }
 
 function normalizeLabel(label: string, fallback: string): string {

@@ -1599,7 +1599,7 @@ for (const width of [1440, 390])
         { name: 'second.png', mimeType: 'image/png', buffer: state.pixel },
       ]);
       const cropFirst = editor.getByRole('button', {
-        name: 'blue.png zuschneiden',
+        name: 'blue.webp zuschneiden',
         exact: true,
       });
       await cropFirst.click();
@@ -1616,15 +1616,23 @@ for (const width of [1440, 390])
       await expect(dialog).not.toBeVisible();
       await saveDraft(page);
       await expect.poll(() => state.draft().images.length).toBe(2);
+      expect(state.draft().images.map(({ fileName }) => fileName)).toEqual([
+        'blue.webp',
+        'second.webp',
+      ]);
+      for (const photo of state.draft().images) {
+        expect(photo.mimeType).toBe('image/webp');
+        expect(photo.byteSize).toBeLessThan(state.pixel.length);
+      }
       await expect(editor.getByText('Entwurf gespeichert', { exact: true })).toBeVisible();
       const reorderSecond = editor.getByRole('button', {
-        name: 'Bild 2: second.png verschieben',
+        name: 'Bild 2: second.webp verschieben',
         exact: true,
       });
       await reorderSecond.focus();
       await page.keyboard.press('ArrowLeft');
       await saveDraft(page);
-      await expect.poll(() => state.draft().images[0]?.fileName).toBe('second.png');
+      await expect.poll(() => state.draft().images[0]?.fileName).toBe('second.webp');
       expect(state.uploads()).toBe(2);
       await editor.getByRole('combobox', { name: 'Inseratvorlage auswählen' }).click();
       await page.getByRole('option', { name: 'Meine Markenjacke', exact: true }).click();
@@ -1666,7 +1674,7 @@ for (const width of [1440, 390])
         '45,50',
       );
       await expect(
-        editor.getByRole('button', { name: 'Hauptbild: second.png verschieben', exact: true }),
+        editor.getByRole('button', { name: 'Hauptbild: second.webp verschieben', exact: true }),
       ).toBeAttached();
       const templateSelect = editor.getByRole('combobox', { name: 'Inseratvorlage auswählen' });
       const deleteTemplate = editor.getByRole('button', { name: 'Vorlage löschen', exact: true });
