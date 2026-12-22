@@ -6,7 +6,7 @@ import type {
   VintedListingChoiceField,
   VintedListingChoiceSnapshot,
 } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
-import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
+import { readVintedIdentityStatus, VintedLoginPendingError } from './vinted-browser-reader.ts';
 import {
   readVintedListingCategoryFields,
   openVintedListingChoices,
@@ -39,6 +39,22 @@ function assertNewForm(page: Page): void {
   const url = new URL(page.url());
   if (url.origin !== 'https://www.vinted.de' || url.pathname !== '/items/new') throw invalid();
 }
+
+/** Unterscheidet eine verweigerte Auskunft von einem nachweislich anderen Konto. */
+export async function assertVintedListingAccount(page: Page, accountId: string): Promise<void> {
+  let httpStatus: number | undefined;
+  const identity = await readVintedIdentityStatus(page, 'identify', (status) => {
+    httpStatus = status;
+  }).catch((error: unknown) => {
+    if (error instanceof VintedLoginPendingError)
+      throw new VintedListingReadError('identity_login', 401);
+    throw error;
+  });
+  if (identity === 'forbidden') throw new VintedListingReadError('identity_denied', 403);
+  if (!identity) throw new VintedListingReadError('identity', httpStatus);
+  if (identity.id !== accountId) throw new VintedListingReadError('identity_mismatch');
+}
+
 function wanted(
   content: VintedListingContent,
   field: VintedListingChoiceField,
@@ -284,7 +300,7 @@ export async function prepareVintedListingFields(
     reportPreparationStep('authorize');
     await authorize();
     reportPreparationStep('identity');
-    if ((await readVintedAccountIdentity(page))?.id !== accountId) throw invalid();
+    await assertVintedListingAccount(page, accountId);
     reportPreparationStep('form');
     assertNewForm(page);
     reportPreparationStep('category');

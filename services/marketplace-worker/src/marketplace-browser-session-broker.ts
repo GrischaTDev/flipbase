@@ -127,15 +127,21 @@ export class MarketplaceBrowserSessionEndedError extends Error {
   readonly reason: 'expired' | 'interrupted';
   readonly isSessionClosed: boolean;
   readonly listingReadStep?: VintedListingReadStep;
+  readonly httpStatus?: number;
 
   constructor(
     reason: 'expired' | 'interrupted' = 'expired',
-    options: { isSessionClosed?: boolean; listingReadStep?: VintedListingReadStep } = {},
+    options: {
+      isSessionClosed?: boolean;
+      listingReadStep?: VintedListingReadStep;
+      httpStatus?: number;
+    } = {},
   ) {
     super(reason === 'expired' ? 'Sitzung abgelaufen' : 'Browsersitzung unterbrochen');
     this.reason = reason;
     this.isSessionClosed = options.isSessionClosed === true;
     this.listingReadStep = vintedListingReadSteps.find((step) => step === options.listingReadStep);
+    if (this.listingReadStep) this.httpStatus = options.httpStatus;
   }
 }
 
@@ -686,6 +692,11 @@ export class MarketplaceBrowserSessionBroker {
       // Erst nach bestätigtem Browserstopp und Freigabe der Lease ist keine zweite Bereinigung nötig.
       throw new MarketplaceBrowserSessionEndedError('interrupted', {
         isSessionClosed: true,
+        httpStatus:
+          error instanceof VintedListingReadError ||
+          error instanceof MarketplaceBrowserSessionEndedError
+            ? error.httpStatus
+            : undefined,
         listingReadStep: scope.listingWrite
           ? error instanceof VintedListingReadError
             ? error.step

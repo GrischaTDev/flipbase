@@ -714,10 +714,20 @@ test('content update action passes only complete listing content and a fixed res
   assert.throws(() => validateBrowserResult('updateListingContent', 'saved'));
 });
 
-test('a failed listing read keeps only its fixed step across the isolated transport', async () => {
+test('a failed listing read keeps only a fixed step and valid HTTP status across the isolated transport', async () => {
   const event = browserActionError(new VintedListingReadError('photos'));
   assert.deepEqual(event, { kind: 'error', code: 'listing_read', stage: 'photos' });
-  for (const [stage, expected] of [
+  const rejected = browserActionError(new VintedListingReadError('photo_upload_rejected', 429));
+  assert.deepEqual(rejected, {
+    kind: 'error',
+    code: 'listing_read',
+    stage: 'photo_upload_rejected',
+    httpStatus: 429,
+  });
+  for (const [stage, expected, httpStatus] of [
+    ['photo_upload_rejected', 'photo_upload_rejected', 429],
+    ['photo_upload_other_form', 'photo_upload_other_form', 'private response'],
+    ['photo_upload_pending', 'photo_upload_pending', 600],
     ['photos', 'photos'],
     ['brand_open', 'brand_open'],
     ['brand_options', 'brand_options'],
@@ -739,7 +749,8 @@ test('a failed listing read keeps only its fixed step across the isolated transp
     const browser = isolatedBrowserActions({
       request: async (input) => {
         if (input.action === 'start') return { id: '00000000-0000-0000-0000-000000000001' };
-        if (input.action === 'poll') return { kind: 'error', code: 'listing_read', stage };
+        if (input.action === 'poll')
+          return { kind: 'error', code: 'listing_read', stage, httpStatus };
         return null;
       },
     });
@@ -747,7 +758,9 @@ test('a failed listing read keeps only its fixed step across the isolated transp
       browser.readListingContent!('123', '98765', () => Promise.resolve()),
       (error) =>
         expected
-          ? error instanceof VintedListingReadError && error.step === expected
+          ? error instanceof VintedListingReadError &&
+            error.step === expected &&
+            error.httpStatus === (httpStatus === 429 ? 429 : undefined)
           : !(error instanceof VintedListingReadError) &&
             !String((error as Error).message).includes('private'),
     );

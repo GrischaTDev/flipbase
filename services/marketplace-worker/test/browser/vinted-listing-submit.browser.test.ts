@@ -67,6 +67,48 @@ async function sweaterPhotoLoader(page: Page) {
   });
 }
 
+test('Relist distinguishes rejected, missing and mismatched account checks before any write', async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const [status, step] of [
+      [401, 'identity_login'],
+      [403, 'identity_denied'],
+      [200, 'identity_mismatch'],
+      [503, 'identity'],
+    ] as const) {
+      const page = await browser.newPage();
+      const f = await createVintedListingFormFixture(page);
+      await page.goto('about:blank');
+      await page.route('**/api/v2/users/current', (route) =>
+        route.fulfill({ status, json: { user: { id: '456', login: 'fixture' } } }),
+      );
+      let writes = 0;
+      await assert.rejects(
+        submitVintedListing(
+          page,
+          '123',
+          'publish',
+          sweaterSnapshot,
+          async () => {
+            writes++;
+          },
+          () => Promise.resolve(),
+          async () => {
+            writes++;
+            throw new Error('unexpected photo');
+          },
+          [5],
+        ),
+        { step, httpStatus: status === 200 ? undefined : status },
+      );
+      assert.equal(writes, 0);
+      assert.equal(f.writes(), 0);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test('Relisten veröffentlicht erst nach bestätigter Löschung; fremde und unklare Quellen stoppen', async () => {
   const browser = await chromium.launch();
   try {
