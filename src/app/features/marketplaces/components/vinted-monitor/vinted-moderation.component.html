@@ -1,8 +1,185 @@
 @let day = selected();
-@let trend = status();
-<app-card variant="section">
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <div class="flex items-center gap-2">
+@let status = trend();
+<div
+  class="grid min-w-0 grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4"
+  aria-live="polite"
+  aria-atomic="true"
+>
+  <span class="sr-only">{{ date(day.day) }}</span>
+  @for (s of series; track s.key) {
+    <app-card variant="section" padding="sm">
+      <h2 class="flex min-h-9 items-center gap-2 text-label font-medium text-fb-text-secondary">
+        <svg
+          [lucideIcon]="s.icon"
+          class="hidden size-4 shrink-0 sm:block"
+          [style.color]="s.color"
+          aria-hidden="true"
+        ></svg>
+        {{ s.key === 'bans' ? 'Dauerhafte Sperrmeldungen' : 'Löschmeldungen für Angebote' }}
+      </h2>
+      <p
+        class="my-1 text-page-title-compact font-semibold leading-tight tracking-tight tabular-nums"
+        [style.color]="s.color"
+      >
+        {{ number(day[s.key]) }}
+      </p>
+      <p class="text-caption sm:text-label text-fb-text-secondary tabular-nums">
+        @if (priorDay(); as prior) {
+          <strong class="font-medium text-fb-text-primary">{{
+            change(day[s.key], prior[s.key])
+          }}</strong>
+          zum Vortag
+        } @else {
+          Kein Vortag verfügbar
+        }
+      </p>
+    </app-card>
+  }
+  <app-card variant="section" padding="sm">
+    <h2 class="flex min-h-9 items-center gap-2 text-label font-medium text-fb-text-secondary">
+      <svg [lucideIcon]="bot" class="hidden size-4 shrink-0 sm:block" aria-hidden="true"></svg>
+      Vollautomatisch entschieden
+    </h2>
+    <p class="my-1 text-page-title-compact font-semibold leading-tight tracking-tight tabular-nums">
+      {{ percent(day.automated, day.total) }}
+    </p>
+    <p class="text-label text-fb-text-secondary">
+      {{ percent(day.automated_bans, day.bans) }} bei Sperren
+    </p>
+  </app-card>
+  <app-card variant="section" padding="sm">
+    <h2 class="flex min-h-9 items-center gap-2 text-label font-medium text-fb-text-secondary">
+      <svg [lucideIcon]="tag" class="hidden size-4 shrink-0 sm:block" aria-hidden="true"></svg>
+      Häufigster Sperrgrund
+    </h2>
+    <p class="my-1 min-h-8 flex items-center text-title font-semibold leading-tight tracking-tight">
+      <span class="min-w-0 break-words">{{ reason(day) }}</span>
+    </p>
+    <p class="text-label text-fb-text-secondary">
+      {{ percent(day.top_count, day.bans) }} der Sperren
+    </p>
+  </app-card>
+</div>
+
+<app-card variant="section" padding="md">
+  <div class="grid items-center gap-4 xl:grid-cols-5 xl:gap-8">
+    <div class="xl:col-span-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <h2 class="text-title font-semibold">Sperrtrend</h2>
+        @if (status) {
+          <span
+            class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-label font-semibold tabular-nums"
+            [style.color]="levelColors[status.level]"
+            style="background: color-mix(in srgb, currentColor 9%, transparent)"
+          >
+            <span class="size-1.5 rounded-full bg-current"></span>
+            {{ levels[status.level] }} · {{ change(day.bans, status.mean) }}
+          </span>
+        }
+      </div>
+      <p class="mt-2 text-body leading-relaxed text-fb-text-secondary">
+        Am {{ date(day.day) }} gab es
+        <strong class="font-medium text-fb-text-primary"
+          >{{ number(day.bans) }} Sperrmeldungen</strong
+        >.
+        @if (status) {
+          Der 21-Tage-Schnitt lag bei
+          <strong class="font-medium text-fb-text-primary">{{ number(status.mean) }}</strong>.
+        } @else {
+          Für diesen Tag ist kein 21-Tage-Vergleich verfügbar.
+        }
+      </p>
+    </div>
+    <div
+      class="grid grid-cols-4 gap-1.5 text-center text-caption sm:text-label xl:col-span-2"
+      aria-hidden="true"
+    >
+      @for (label of levels; track label) {
+        @let activeLevel = $index === status?.level;
+        <div
+          class="motion-safe:transition-colors"
+          [class.font-semibold]="activeLevel"
+          [style.color]="activeLevel ? levelColors[$index] : 'var(--fb-text-secondary)'"
+        >
+          <div
+            class="relative mb-2 h-1.5 rounded-full"
+            [style.background-color]="levelColors[$index]"
+            [class.opacity-60]="!activeLevel"
+          >
+            @if (activeLevel) {
+              <span
+                class="absolute left-1/2 top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-fb-surface bg-current ring-1 ring-current"
+              ></span>
+            }
+          </div>
+          {{ label }}
+        </div>
+      }
+    </div>
+  </div>
+</app-card>
+
+<app-card variant="section" padding="md">
+  <div class="flex flex-wrap items-center justify-between gap-2 max-sm:-mx-4">
+    <h2 class="text-title font-semibold max-sm:ml-4">Meldeverlauf</h2>
+    <app-segmented-choice
+      class="sm:ml-auto max-sm:mr-4"
+      label="Diagrammtyp"
+      [iconOnly]="true"
+      [options]="charts"
+      [value]="chart()"
+      (valueChange)="chart.set($event ?? 'area')"
+    />
+    @if (ranges().length) {
+      <app-segmented-choice
+        label="Zeitraum in Tagen"
+        class="max-sm:mx-auto"
+        [options]="ranges()"
+        [value]="range()"
+        (valueChange)="range.set($event ?? '21')"
+      />
+    }
+  </div>
+  <div class="my-3 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex flex-wrap items-center gap-x-1 sm:gap-3">
+      @for (s of series; track s.key) {
+        @let shown = filter() === 'both' || filter() === s.key;
+        <app-button
+          size="slim"
+          variant="ghost"
+          [ariaPressed]="shown"
+          [title]="
+            shown
+              ? filter() === s.key
+                ? 'Beide Datenreihen zeigen'
+                : s.label + ' ausblenden'
+              : s.label + ' einblenden'
+          "
+          (clicked)="filter.set(filter() === 'both' ? series[1 - $index].key : 'both')"
+        >
+          <span
+            class="inline-flex items-center gap-1.5 text-label tabular-nums"
+            [class.line-through]="!shown"
+          >
+            <span
+              class="size-2 rounded-full"
+              [style.background-color]="shown ? s.color : 'var(--fb-text-secondary)'"
+            ></span>
+            <span class="max-sm:hidden">{{ s.label }}</span><span class="sm:hidden">{{
+              s.key === 'bans' ? 'Sperren' : 'Löschungen'
+            }}</span
+            ><strong>{{ number(day[s.key]) }}</strong>
+          </span>
+        </app-button>
+      }
+      @if (filter() !== 'products') {
+        <span class="inline-flex items-center gap-1.5 px-2 text-label text-fb-text-secondary">
+          <span class="w-5 border-t-2 border-dashed" [style.border-color]="series[0].color"></span>Ø
+          Sperren (21 Tage) {{ status ? number(status.mean) : '–' }}
+        </span>
+      }
+    </div>
+    <div class="flex items-center gap-2 max-sm:mx-auto">
       <app-button
         size="slim"
         [icon]="left"
@@ -23,54 +200,6 @@
         (clicked)="active.set(active() + 1)"
       />
     </div>
-    @if (ranges().length) {
-      <app-segmented-choice
-        label="Zeitraum in Tagen"
-        [options]="ranges()"
-        [value]="range()"
-        (valueChange)="range.set($event ?? '7')"
-      />
-    }
-  </div>
-  <div
-    class="my-5 grid grid-cols-2 divide-x divide-fb-border-subtle"
-    aria-live="polite"
-    aria-atomic="true"
-  >
-    @for (s of series; track s.key) {
-      <div class="flex min-w-0 flex-col first:pr-2 last:pl-2 sm:last:pl-8">
-        <h3
-          class="flex items-center gap-1.5 text-label font-medium text-fb-text-secondary sm:gap-2 sm:text-body"
-        >
-          <span
-            class="size-2 shrink-0 rounded-full sm:size-2.5"
-            [style.background-color]="s.color"
-          ></span>
-          {{ s.label }}
-        </h3>
-        <div class="mt-1 flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 max-sm:contents">
-          <strong
-            class="mt-1 text-page-title-compact leading-tight sm:mt-0 font-semibold tracking-tight tabular-nums sm:text-page-title"
-            >{{ number(day[s.key]) }}</strong
-          >
-          @if (s.key === 'bans' && trend !== null) {
-            <span
-              class="inline-flex items-center gap-1.5 rounded-full max-sm:order-last max-sm:mt-2 max-sm:self-start px-2.5 py-1 text-label font-semibold"
-              [class]="statusClasses[trend]"
-            >
-              <span class="size-1.5 rounded-full bg-current"></span>{{ levels[trend] }}
-            </span>
-          }
-        </div>
-        <p class="mt-1 text-caption text-fb-text-secondary tabular-nums sm:text-label">
-          @if (priorDay(); as prior) {
-            {{ change(day[s.key], prior[s.key]) }} zum Vortag
-          } @else {
-            Kein Vortag verfügbar
-          }
-        </p>
-      </div>
-    }
   </div>
   <div class="flex h-44 gap-2 sm:h-56">
     <div
@@ -154,6 +283,18 @@
           }
         }
       }
+      @if (lines().meanY !== null) {
+        <line
+          x1="0"
+          x2="700"
+          [attr.y1]="lines().meanY"
+          [attr.y2]="lines().meanY"
+          [attr.stroke]="series[0].color"
+          stroke-width="1.5"
+          stroke-dasharray="6 5"
+          vector-effect="non-scaling-stroke"
+        />
+      }
       @for (day of visible(); track day.day) {
         <rect
           [attr.x]="$index * width()"
@@ -184,144 +325,76 @@
       >
     }
   </div>
-  <div
-    class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-fb-border-subtle pt-3 text-label"
-  >
-    <p class="text-fb-text-secondary">
-      EU-weit gemeldete Sperren und Angebotslöschungen. Ein Konto kann mehrere Meldungen auslösen.
-    </p>
-    <details class="min-w-0">
-      <summary class="cursor-pointer font-medium underline underline-offset-2">
-        Diagramm anpassen
-      </summary>
-      <div class="mt-2 flex flex-wrap gap-2">
-        <app-segmented-choice
-          label="Datenreihen"
-          [options]="[
-            { value: 'both', label: 'Beide' },
-            { value: 'bans', label: 'Sperren' },
-            { value: 'products', label: 'Löschungen' },
-          ]"
-          [value]="filter()"
-          (valueChange)="filter.set($event ?? 'both')"
-        />
-        <app-segmented-choice
-          label="Diagrammtyp"
-          [options]="[
-            { value: 'area', label: 'Linie' },
-            { value: 'bar', label: 'Balken' },
-          ]"
-          [value]="chart()"
-          (valueChange)="chart.set($event ?? 'area')"
-        />
-      </div>
-    </details>
-  </div>
-  <details class="mt-3 text-body">
-    <summary class="cursor-pointer font-medium">Details zum {{ date(day.day) }}</summary>
-    <dl class="my-4 grid gap-4 sm:grid-cols-2">
-      <div>
-        <dt class="text-label text-fb-text-secondary">Häufigster Sperrgrund</dt>
-        <dd class="mt-1 font-semibold">
-          {{ reason(day) }} · {{ percent(day.top_count, day.bans) }}
-        </dd>
-      </div>
-      <div>
-        <dt class="text-label text-fb-text-secondary">Vollautomatisch entschieden</dt>
-        <dd class="mt-1 font-semibold">
-          {{ percent(day.automated, day.total) }} aller Meldungen ·
-          {{ percent(day.automated_bans, day.bans) }} der Sperrmeldungen
-        </dd>
-      </div>
-    </dl>
-    <div class="space-y-2 text-label text-fb-text-secondary">
-      <p>
-        Von {{ number(day.total) }} Meldungen waren {{ number(day.automated) }} vollautomatisch,
-        {{ number(day.partial) }} teilweise und {{ number(day.unautomated) }} nicht automatisiert.
-        Bei {{ number(day.total - day.automated - day.partial - day.unautomated) }} fehlt die
-        Angabe.
-      </p>
-      <p>
-        Maßgeblich ist der Eingang bei der EU. Eine Meldung kann eine dauerhafte Kontosperre und
-        eine Angebotslöschung enthalten.
-      </p>
-      <p>
-        Flipbase vergleicht die Sperrmeldungen mit den sieben Tagen davor. Ab 20 % mehr gilt der
-        Wert als erhöht, ab 80 % mehr als Ausreißer. Mehr als 20 % unter dem Vergleichswert gilt als
-        ruhig.
-      </p>
-    </div>
-  </details>
+
+  <p class="mt-3 border-t border-fb-border-subtle pt-3 text-label text-fb-text-secondary">
+    EU-weite Meldungen nach Eingangstag. Ein Konto kann mehrere Meldungen auslösen.
+  </p>
 </app-card>
-<details>
-  <summary class="cursor-pointer py-1 text-body font-semibold">
-    Tageswerte · {{ range() }} {{ range() === '1' ? 'Tag' : 'Tage' }}
-  </summary>
-  <div class="mt-2">
-    <app-data-table
-      ariaLabel="EU-Tageswerte"
-      [toolbarVisible]="false"
-      [totalItems]="rows().length"
-      [pageSize]="7"
-      [(page)]="page"
+
+<section>
+  <h2 class="mb-3 text-title font-semibold">
+    Tageswerte
+    <span class="text-label font-normal text-fb-text-secondary"
+      >· {{ range() }} {{ range() === '1' ? 'Tag' : 'Tage' }}</span
     >
-      <div table-content class="overflow-x-auto" role="region" aria-label="Tageswerte" tabindex="0">
-        <table class="w-full min-w-max text-left text-body tabular-nums">
-          <thead class="text-label text-fb-text-secondary">
-            <tr>
-              @for (col of columns; track col.field) {
-                <th class="px-3 py-2">
-                  <app-table-sort-header
-                    [label]="col.label"
-                    [sortField]="col.field"
-                    [currentSort]="sort()"
-                    (sortChanged)="sort.set($event)"
-                  />
-                </th>
-              }
-              <th class="px-3 py-2">Vollautomatisch</th>
-              <th class="px-3 py-2">Häufigster Sperrgrund</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (d of pageRows(); track d.day) {
-              <tr
-                class="border-t border-fb-border-subtle hover:bg-fb-surface-hover"
-                [class.bg-fb-surface-alt]="d.day === selected().day"
-              >
-                <td class="px-3 py-1">
-                  <app-button
-                    size="slim"
-                    variant="ghost"
-                    [ariaPressed]="selected().day === d.day"
-                    (clicked)="active.set(visible().indexOf(d))"
-                    >{{ date(d.day) }}</app-button
-                  >
-                </td>
-                @for (s of series; track s.key) {
-                  <td class="px-3 py-2">
-                    <div class="flex items-center gap-2">
-                      <span class="inline-block w-16 text-right">{{ number(d[s.key]) }}</span>
-                      <span class="h-1 w-16 rounded-full bg-fb-border"
-                        ><span
-                          class="block h-full rounded-full"
-                          [style.background-color]="s.color"
-                          [style.width.%]="(100 * d[s.key]) / (max()[s.key] || 1)"
-                        ></span
-                      ></span>
-                      @if (d[s.key] && d[s.key] === max()[s.key]) {
-                        <strong class="text-caption" [style.color]="s.color">Spitze</strong>
-                      }
-                    </div>
-                  </td>
-                }
-                <td class="px-3">{{ percent(d.automated, d.total) }}</td>
-                <td class="px-3">{{ reason(d) }}</td>
-              </tr>
+  </h2>
+  <app-data-table ariaLabel="EU-Tageswerte" [toolbarVisible]="false">
+    <div table-content class="overflow-x-auto" role="region" aria-label="Tageswerte" tabindex="0">
+      <table class="w-full min-w-max text-left text-body tabular-nums">
+        <thead class="text-label text-fb-text-secondary">
+          <tr>
+            @for (col of columns; track col.field) {
+              <th class="px-1 sm:px-3 py-2">
+                <app-table-sort-header
+                  [label]="col.label"
+                  [sortField]="col.field"
+                  [currentSort]="sort()"
+                  (sortChanged)="sort.set($event)"
+                />
+              </th>
             }
-          </tbody>
-        </table>
-      </div>
-    </app-data-table>
-  </div>
-</details>
+            <th class="px-1 sm:px-3 py-2">Vollautomatisch</th>
+            <th class="px-1 sm:px-3 py-2">Häufigster Sperrgrund</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (d of rows(); track d.day) {
+            <tr
+              class="border-t border-fb-border-subtle hover:bg-fb-surface-hover"
+              [class.bg-fb-surface-alt]="d.day === selected().day"
+            >
+              <td class="px-1 sm:px-3 py-1">
+                <app-button
+                  size="slim"
+                  variant="ghost"
+                  [ariaPressed]="selected().day === d.day"
+                  (clicked)="active.set(visible().indexOf(d))"
+                  >{{ date(d.day) }}</app-button
+                >
+              </td>
+              @for (s of series; track s.key) {
+                <td class="px-1 sm:px-3 py-2">
+                  <div class="flex items-center gap-2">
+                    <span class="inline-block sm:w-16 text-right">{{ number(d[s.key]) }}</span>
+                    <span class="hidden sm:block h-1 w-16 rounded-full bg-fb-border"
+                      ><span
+                        class="block h-full rounded-full"
+                        [style.background-color]="s.color"
+                        [style.width.%]="(100 * d[s.key]) / (max()[s.key] || 1)"
+                      ></span
+                    ></span>
+                    @if (d[s.key] && d[s.key] === max()[s.key]) {
+                      <strong class="text-caption" [style.color]="s.color">Spitze</strong>
+                    }
+                  </div>
+                </td>
+              }
+              <td class="px-3">{{ percent(d.automated, d.total) }}</td>
+              <td class="px-3">{{ reason(d) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </app-data-table>
+</section>

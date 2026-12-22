@@ -13,22 +13,12 @@ export class VintedMonitorService {
     return data;
   }
 
-  async feedback(workspaceId: string, category?: string, signal?: AbortSignal) {
-    const query = this.client.rpc('vinted_monitor_feedback', {
-      p_workspace_id: workspaceId,
-      p_category: category,
-    });
-    const { data, error } = await (signal ? query.abortSignal(signal) : query);
-    if (error) throw error;
-    return data;
-  }
-
   async archive(signal: AbortSignal) {
     const { data, error } = await this.client
       .from('vinted_dsa_days')
       .select('*')
       .order('day', { ascending: false })
-      .limit(30)
+      .limit(50) // Für den ältesten der 30 sichtbaren Tage noch 20 Vergleichstage laden.
       .abortSignal(signal);
     if (error) throw error;
     return data;

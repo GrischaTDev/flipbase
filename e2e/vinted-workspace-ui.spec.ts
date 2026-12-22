@@ -1391,7 +1391,7 @@ async function mockStatistics(page: Page) {
   });
 }
 
-test('Vinted-Monitor trennt EU-Zahlen, Rückmeldungen und Arbeitsbereich @marketplace-preview', async ({
+test('Vinted-Monitor zeigt EU-Zahlen ohne Rückmeldungen und trennt den Arbeitsbereich @marketplace-preview', async ({
   page,
 }) => {
   await mockMarketplace(page, false, false, false, false, []);
@@ -1417,9 +1417,10 @@ test('Vinted-Monitor trennt EU-Zahlen, Rückmeldungen und Arbeitsbereich @market
   await mockStatistics(page);
   let marketRequests = 0;
   await page.route('**/rest/v1/vinted_dsa_days**', (route) => route.fulfill({ json: [] }));
+  let feedbackRequests = 0;
   await page.route('**/rest/v1/rpc/vinted_monitor_feedback', (route) => {
-    const category = route.request().postDataJSON().p_category;
-    return route.fulfill({ json: category ? [{ category, votes: 1, mine: true }] : [] });
+    feedbackRequests++;
+    return route.fulfill({ json: [] });
   });
   await page.route('**/rest/v1/rpc/vinted_monitor_market', (route) => {
     marketRequests++;
@@ -1449,7 +1450,7 @@ test('Vinted-Monitor trennt EU-Zahlen, Rückmeldungen und Arbeitsbereich @market
   await expect(monitor).toContainText('174.259');
   await expect(monitor).toContainText('Erhöht');
   await expect(monitor).not.toContainText(
-    /21-Tage|CSV|Moderation in der EU|Regeln & Hilfe|Störungs-Check/,
+    /CSV|Moderation in der EU|Regeln & Hilfe|Störungs-Check|Rückmeldungen|Meistverkauft/,
   );
   const link = page.locator(
     'app-sidebar a[href="/marketplaces/vinted/monitor"][aria-current="page"]',
@@ -1458,8 +1459,12 @@ test('Vinted-Monitor trennt EU-Zahlen, Rückmeldungen und Arbeitsbereich @market
   expect(
     await link.evaluate((a) => getComputedStyle(a.querySelector('.monitor-icon')!).backgroundColor),
   ).toBe('rgb(252, 198, 1)');
-  const feedback = monitor.getByRole('combobox', { name: 'Rückmeldung zu Vinted' });
-  expect((await feedback.boundingBox())!.width).toBeGreaterThan(200);
+  await expect(monitor).toContainText('44.669');
+  await expect(monitor).toContainText('26,9');
+  await expect(monitor.getByRole('heading', { name: 'Häufigster Sperrgrund' })).toBeVisible();
+  const table = monitor.getByRole('region', { name: 'Tageswerte', exact: true });
+  await expect(table).toBeVisible();
+  await expect(table.locator('tbody tr')).toHaveCount(21);
   await screenshot(page, 'monitor');
   await page.setViewportSize({ width: 390, height: 900 });
   await screenshot(page, 'monitor-mobil');
@@ -1470,23 +1475,25 @@ test('Vinted-Monitor trennt EU-Zahlen, Rückmeldungen und Arbeitsbereich @market
   await expect(monitor.getByRole('heading', { name: '20.12.2026' })).toBeVisible();
   await monitor.getByRole('button', { name: 'Nächster Tag' }).click();
   await expect(monitor).toContainText('145,3');
-  await monitor.getByText('Tageswerte · 30 Tage').click();
+  await expect(table.locator('tbody tr')).toHaveCount(30);
+  await monitor.getByRole('button', { name: 'Balken', exact: true }).click();
+  const bars = monitor.locator('svg[role="img"] rect[rx="2"]');
+  await expect(bars).toHaveCount(60);
+  await monitor.getByRole('button', { name: /^Löschmeldungen/ }).click();
+  await expect(bars).toHaveCount(30);
+  await monitor.getByRole('button', { name: /^Löschmeldungen/ }).click();
+  await monitor.getByRole('button', { name: 'Linie', exact: true }).click();
+  await expect(bars).toHaveCount(0);
   await monitor.getByRole('button', { name: '16.12.2026' }).click();
   await expect(monitor.getByRole('heading', { name: '16.12.2026' })).toBeVisible();
-  await monitor.getByText('Details zum 16.12.2026').click();
-  await expect(monitor.getByText('Häufigster Sperrgrund', { exact: true }).first()).toBeVisible();
-  const send = monitor.getByRole('button', { name: 'Melden', exact: true });
-  await expect(send).toBeDisabled();
-  await feedback.click();
-  await page.getByRole('option', { name: 'Läuft stabil' }).click();
-  await send.click();
-  await expect(monitor).toContainText('1 von 1');
-  await expect(send).toBeDisabled();
+  await expect(monitor.getByText('Ausreißer · +119 %', { exact: true })).toBeVisible();
+  await expect(monitor.locator('details')).toHaveCount(0);
+  expect(feedbackRequests).toBe(0);
   await checkSurface(page, 'app-vinted-monitor');
   expect(marketRequests).toBe(0);
   await page.setViewportSize({ width: 320, height: 800 });
   await checkSurface(page, 'app-vinted-monitor');
-  expect((await feedback.boundingBox())!.width).toBeGreaterThan(120);
+  await expect(table).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 1120 });
   await page.goto('/marketplaces/vinted/statistics');
   const stats = page.locator('app-vinted-statistics');

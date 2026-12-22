@@ -6,7 +6,17 @@ import {
   linkedSignal,
   signal,
 } from '@angular/core';
-import { LucideChevronLeft, LucideChevronRight } from '@lucide/angular';
+import {
+  LucideChevronLeft,
+  LucideChevronRight,
+  LucideChartColumn,
+  LucideChartLine,
+  LucideDynamicIcon,
+  LucideBan,
+  LucideTrash2,
+  LucideBot,
+  LucideTag,
+} from '@lucide/angular';
 import type { TableSortState } from '../../../../core/models/table-preferences.models';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
@@ -17,7 +27,7 @@ import {
   type DsaDay,
   change,
   date,
-  banLevel,
+  banTrend,
   levels,
   number,
   percent,
@@ -25,9 +35,15 @@ import {
 } from './vinted-monitor';
 
 const series = [
-  { key: 'bans', label: 'Sperrmeldungen', color: 'var(--fb-nav-0, var(--fb-chart-1))' },
+  {
+    key: 'bans',
+    label: 'Sperrmeldungen',
+    icon: LucideBan,
+    color: 'var(--fb-nav-0, var(--fb-chart-1))',
+  },
   {
     key: 'products',
+    icon: LucideTrash2,
     label: 'Löschmeldungen',
     color: 'var(--fb-nav-1, var(--fb-color-success-text))',
   },
@@ -42,6 +58,7 @@ type Field = Metric | 'day';
   imports: [
     ButtonComponent,
     CardComponent,
+    LucideDynamicIcon,
     SegmentedChoiceComponent,
     DataTableComponent,
     TableSortHeaderComponent,
@@ -66,26 +83,29 @@ export class VintedModerationComponent {
   ];
   readonly sort = signal<TableSortState<Field>>({ field: 'day', direction: 'desc' });
   readonly ranges = computed(() =>
-    [7, 14, 30]
+    [7, 14, 21, 30]
       .filter((n) => n <= this.days().length)
       .map((n) => ({ value: String(n), label: n + ' Tage' })),
   );
-  readonly range = linkedSignal(() => String(Math.min(this.days().length, 7)));
+  readonly range = linkedSignal(() =>
+    String([21, 14, 7].find((n) => n <= this.days().length) ?? this.days().length),
+  );
   readonly filter = signal('both');
   readonly chart = signal('area');
-  readonly status = computed(() => banLevel(this.days(), this.selected()));
-  readonly statusClasses = [
-    'bg-fb-surface-alt text-fb-text-primary',
-    'bg-fb-success-surface text-fb-success',
-    'bg-fb-primary text-fb-on-accent',
-    'bg-fb-critical-surface text-fb-critical',
+  readonly trend = computed(() => banTrend(this.days(), this.selected()));
+  readonly levelColors = [
+    'var(--fb-nav-1, var(--fb-color-success-text))',
+    'var(--fb-nav-0, var(--fb-chart-1))',
+    'var(--fb-chart-4)',
+    'var(--fb-nav-2, var(--fb-accent-purple))',
+  ];
+  readonly bot = LucideBot;
+  readonly tag = LucideTag;
+  readonly charts = [
+    { value: 'area', label: 'Linie', icon: LucideChartLine },
+    { value: 'bar', label: 'Balken', icon: LucideChartColumn },
   ];
   readonly visible = computed(() => this.days().slice(-Number(this.range())));
-  readonly page = linkedSignal(() => {
-    this.sort();
-    this.visible();
-    return 1;
-  });
   readonly rows = computed(() => {
     const { field, direction } = this.sort();
     return [...this.visible()].sort(
@@ -94,7 +114,6 @@ export class VintedModerationComponent {
         (field === 'day' ? a.day.localeCompare(b.day) : a[field] - b[field]),
     );
   });
-  readonly pageRows = computed(() => this.rows().slice((this.page() - 1) * 7, this.page() * 7));
   readonly max = computed(() => ({
     bans: Math.max(...this.visible().map((d) => d.bans)),
     products: Math.max(...this.visible().map((d) => d.products)),
@@ -116,7 +135,9 @@ export class VintedModerationComponent {
   readonly width = computed(() => 700 / this.visible().length);
   readonly lines = computed(() => {
     const keys = series.filter((s) => this.filter() === 'both' || this.filter() === s.key);
-    const upper = Math.ceil(Math.max(1, ...keys.map((k) => this.max()[k.key])) / 40000) * 40000;
+    const reference = this.filter() === 'products' ? 0 : (this.trend()?.mean ?? 0);
+    const upper =
+      Math.ceil(Math.max(1, reference, ...keys.map((k) => this.max()[k.key])) / 40000) * 40000;
     const y = (n: number) => 200 - (200 * n) / upper;
     const gap = this.width();
     const plots = keys.map((s, index) => {
@@ -129,6 +150,10 @@ export class VintedModerationComponent {
         offset: (index - keys.length / 2) * gap * 0.36,
       };
     });
-    return { plots, ticks: [upper, upper * 0.75, upper * 0.5, upper * 0.25, 0] };
+    return {
+      plots,
+      meanY: reference ? y(reference) : null,
+      ticks: [upper, upper * 0.75, upper * 0.5, upper * 0.25, 0],
+    };
   });
 }
