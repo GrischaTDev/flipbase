@@ -1,5 +1,10 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-22 - Juna - QR-Versandscheine im PDF erkennen
+
+- Das Vinted-Archiv und der Versand prüfen sichtbare PDFs ohne Typangabe auf einen großen QR-Code. Unklare Dateien bleiben einzeln als PDF verfügbar. Nur bestätigte Drucklabels gelangen in den Sammeldruck.
+- Der Hinweis zur Aktualisierung beschreibt den letzten Kontoabgleich. Den QR-Fall mit einer vorhandenen GLS-Datei lokal nachvollzogen, für die Tests nur synthetische Dateien verwendet.
+
 ## 2026-12-22 - Juna - Vinted-Versand für den gesamten Arbeitsbereich
 
 - Drei gemeinsame Optionen steuern automatische Erstellung, Abruf und die Präferenz für ein druckfertiges Label. Bietet Vinted nur ein Format an, akzeptiert der Worker dieses in beiden Richtungen. Die Prüfung von Verkäufer, Sendung und Freigabe bleibt bestehen.

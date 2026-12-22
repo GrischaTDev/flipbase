@@ -86,7 +86,7 @@ export function vintedShippingLabelFileName(label: VintedShippingLabel): string 
 
 export function vintedShippingLabelTypeLabel(label: VintedShippingLabel): string {
   if (label.labelType === 'digital' || label.mimeType !== 'application/pdf') return 'QR-Code';
-  return 'Druckfertig';
+  return label.labelType === 'printable' ? 'Druckfertig' : 'PDF';
 }
 
 /** Verständliche Meldungen zu den Fehlercodes des Workers. */

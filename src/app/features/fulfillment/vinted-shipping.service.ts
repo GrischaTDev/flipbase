@@ -137,7 +137,7 @@ export class VintedShippingService {
       if (
         file.workspaceId !== this.workspace.currentWorkspace()?.id ||
         file.mimeType !== 'application/pdf' ||
-        file.labelType === 'digital'
+        file.labelType !== 'printable'
       )
         throw new Error('Keine Druckdatei');
       const { data, error } = await this.db.storage

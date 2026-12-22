@@ -19,19 +19,23 @@ import { ButtonComponent } from '../../../../shared/components/button/button.com
 import { ProductThumbnailComponent } from '../../../../shared/components/product-thumbnail/product-thumbnail.component';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { DataTableComponent } from '../../../../shared/components/data-table/data-table.component';
-import {
-  vintedShippingLabelTypeLabel,
-  type VintedShippingLabel,
-} from '../../models/vinted-shipping-label';
+import { type VintedShippingLabel } from '../../models/vinted-shipping-label';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedAccountViewService } from '../../services/vinted-account-view.service';
 import { vintedAccountLabels } from '../../models/vinted-account-labels';
+import { ShippingLabelFormatDirective } from './shipping-label-format.directive';
 import { VintedShippingLabelStore } from '../../services/vinted-shipping-label.store';
 
 /** Gespeicherte Vinted-Versandscheine aus allen Konten des aktuellen Workspace. */
 @Component({
   selector: 'app-vinted-shipping-labels',
-  imports: [DatePipe, ButtonComponent, DataTableComponent, ProductThumbnailComponent],
+  imports: [
+    ShippingLabelFormatDirective,
+    DatePipe,
+    ButtonComponent,
+    DataTableComponent,
+    ProductThumbnailComponent,
+  ],
   templateUrl: './vinted-shipping-labels.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0' },
@@ -116,10 +120,6 @@ export class VintedShippingLabelsComponent {
         highlightTimer = setTimeout(() => this.activeHighlight.set(null), 4000);
       },
     });
-  }
-
-  typeLabel(label: VintedShippingLabel): string {
-    return vintedShippingLabelTypeLabel(label);
   }
 
   refresh(): void {

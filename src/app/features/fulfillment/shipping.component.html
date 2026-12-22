@@ -16,8 +16,8 @@
           [icon]="icons.refresh"
           [iconOnly]="true"
           [disabled]="busy() || data.isLoading()"
-          ariaLabel="Letzten Kontostand übernehmen"
-          title="Letzten Kontostand übernehmen, auch bei pausierter Statusübernahme"
+          ariaLabel="Versandstatus aktualisieren"
+          title="Versandstatus aus dem letzten Vinted-Kontoabgleich übernehmen"
           (clicked)="refresh()"
         />
         @if (workspace.canManageMarketplaceAccounts()) {
@@ -202,21 +202,25 @@
                   {{ o.carrier }}
                 </div>
               </div>
-              <div class="actions flex items-center justify-end gap-1">
+              <div
+                class="actions flex items-center justify-end gap-1"
+                [appShippingLabelFormat]="o.label"
+                #labelInfo="shippingLabelFormat"
+              >
                 <app-button
                   class="relative z-10"
                   size="slim"
                   [icon]="
                     o.pending
                       ? icons.clock
-                      : o.label && labelType(o.label) === 'QR-Code'
+                      : labelInfo.format() === 'QR-Code'
                         ? icons.qr
                         : icons.document
                   "
-                  [ariaLabel]="action(o) + ' · ' + o.number"
+                  [ariaLabel]="action(o, labelInfo.format()) + ' · ' + o.number"
                   [disabled]="!!o.pending || labels.requesting().has(o.id)"
                   (clicked)="perform(o)"
-                  >{{ action(o) }}</app-button
+                  >{{ action(o, labelInfo.format()) }}</app-button
                 >
                 <button
                   type="button"
@@ -245,7 +249,11 @@
       presentation="drawer"
       (closed)="active.set('')"
     >
-      <div class="space-y-5 text-sm">
+      <div
+        class="space-y-5 text-sm"
+        [appShippingLabelFormat]="o.label"
+        #labelInfo="shippingLabelFormat"
+      >
         <div class="flex items-center gap-3">
           <app-product-thumbnail [src]="o.image" [alt]="o.title" size="md" />
           <div class="min-w-0">
@@ -281,7 +289,7 @@
           }
           @if (o.label; as file) {
             <div class="flex flex-wrap justify-between gap-2">
-              Versandschein <strong>{{ labelType(file) }}</strong>
+              Versandschein <strong>{{ labelInfo.format() }}</strong>
             </div>
             <app-button [icon]="icons.download" (clicked)="open(file, true)"
               >Herunterladen</app-button
@@ -307,7 +315,7 @@
             variant="primary"
             [disabled]="!!o.pending || labels.requesting().has(o.id)"
             (clicked)="perform(o)"
-            >{{ action(o) }}</app-button
+            >{{ action(o, labelInfo.format()) }}</app-button
           >
         }
       </div></app-modal-shell
