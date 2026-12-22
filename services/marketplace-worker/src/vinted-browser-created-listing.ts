@@ -9,19 +9,20 @@ export interface VintedCreatedListing {
 }
 
 /** Vinted zeigt ein neues Inserat meist sofort; danach kurz nachfragen, dann den Gesamtabruf nutzen. */
-const retryDelaysMs = [0, 400, 800, 1_200, 1_600, 2_000];
+const retryDelaysMs = [0, 400];
 /** Die Reihenfolge der Liste ist nicht zugesichert; ab dem zweiten Versuch zählen weitere Seiten. */
 const maximumPages = 3;
 
 /**
  * Sucht das gerade abgesendete Inserat im eigenen Kleiderschrank, ohne die Seite zu verlassen.
  * Die von Vinted für diesen Versuch vergebenen Fotokennungen belegen die Neuanlage eindeutig.
- * Liest nur; `null` heißt ungeklärt und niemals „nicht veröffentlicht“.
+ * Nur ein vollständiger Abruf ohne Treffer ist „missing“. Das Inserat kann später erscheinen.
  */
 export async function findVintedCreatedListing(
   page: Page,
   expected: {
     readonly accountId: string;
+    readonly externalId?: string | null;
     readonly photoFolders: readonly string[];
     readonly title: string;
     readonly priceCents: number | null;
@@ -31,32 +32,43 @@ export async function findVintedCreatedListing(
   },
   authorize: () => Promise<void>,
   delaysMs: readonly number[] = retryDelaysMs,
-): Promise<VintedCreatedListing | null> {
+): Promise<VintedCreatedListing | 'missing' | 'unavailable' | 'mismatch'> {
   if (
     !/^[1-9][0-9]{0,31}$/.test(expected.accountId) ||
     expected.photoFolders.length === 0 ||
     expected.priceCents === null
   )
-    return null;
+    return 'unavailable';
+  let outcome: 'missing' | 'unavailable' = 'unavailable';
   for (const [attempt, delayMs] of delaysMs.entries()) {
     if (delayMs) await wait(delayMs);
     await authorize();
     let answer: Awaited<ReturnType<typeof readWardrobe>>;
     try {
       answer = await withBrowserStepLimit(
-        readWardrobe(page, expected.accountId, expected.photoFolders, attempt ? maximumPages : 1),
-        6_000,
+        readWardrobe(
+          page,
+          expected.accountId,
+          expected.photoFolders,
+          attempt ? maximumPages : 1,
+          expected.externalId,
+        ),
+        3_000,
       );
     } catch {
       // Die Weiterleitung nach dem Speichern kann das Dokument gerade wechseln.
+      outcome = 'unavailable';
       continue;
     }
-    // Eine Ablehnung oder Drosselung nicht durch weitere Abrufe verschärfen.
-    if (answer === 'unavailable') return null;
-    if (answer.length === 0) continue;
-    const [listing] = answer;
+    await authorize();
+    if (typeof answer === 'string') return answer;
+    if (answer.matches.length === 0) {
+      outcome = answer.complete ? 'missing' : 'unavailable';
+      continue;
+    }
+    const [listing] = answer.matches;
     if (
-      answer.length > 1 ||
+      answer.matches.length > 1 ||
       !listing ||
       !/^[1-9][0-9]{0,31}$/.test(listing.id) ||
       listing.id === expected.previousExternalId ||
@@ -64,10 +76,12 @@ export async function findVintedCreatedListing(
       Math.round(listing.amount * 100) !== expected.priceCents ||
       listing.currency !== expected.currency
     )
-      return null;
+      return 'mismatch';
+    if (listing.state === 'mismatch') return 'mismatch';
     if (listing.state) return { externalId: listing.id, providerState: listing.state };
+    return 'unavailable';
   }
-  return null;
+  return outcome;
 }
 
 function readWardrobe(
@@ -75,15 +89,18 @@ function readWardrobe(
   accountId: string,
   photoFolders: readonly string[],
   pageLimit: number,
+  externalId?: string | null,
 ) {
   return page.evaluate(
-    async ({ accountId, photoFolders, pageLimit, perPage }) => {
+    async ({ accountId, photoFolders, pageLimit, perPage, externalId }) => {
+      if (location.origin !== 'https://www.vinted.de') return 'unavailable';
+      const signal = AbortSignal.timeout(2_500);
       const matches: {
         id: string;
         title: unknown;
         amount: number;
         currency: unknown;
-        state: 'active' | 'processing' | null;
+        state: 'active' | 'processing' | 'mismatch' | null;
       }[] = [];
       for (let number = 1; number <= pageLimit; number++) {
         const path = '/api/v2/wardrobe/' + accountId + '/items';
@@ -91,7 +108,8 @@ function readWardrobe(
           credentials: 'include',
           cache: 'no-store',
           headers: { Accept: 'application/json' },
-          signal: AbortSignal.timeout(4_000),
+          signal,
+          redirect: 'error',
         });
         const url = new URL(response.url);
         if (
@@ -103,7 +121,8 @@ function readWardrobe(
           return 'unavailable';
         const body = await response.json().catch(() => null);
         const totalPages = body?.pagination?.total_pages;
-        if (!Array.isArray(body?.items) || !Number.isSafeInteger(totalPages)) return 'unavailable';
+        if (!Array.isArray(body?.items) || !Number.isSafeInteger(totalPages) || totalPages < 0)
+          return 'unavailable';
         for (const item of body.items) {
           const photos: unknown[] = Array.isArray(item?.photos) ? item.photos : [];
           if (
@@ -118,29 +137,47 @@ function readWardrobe(
                 )?.[1] === photoFolders[index]
               );
             })
-          )
+          ) {
+            if (
+              externalId &&
+              String(item?.id) === externalId &&
+              ((item?.user_id != null && String(item.user_id) !== accountId) ||
+                (String(item?.user_id) === accountId && Array.isArray(item?.photos)))
+            )
+              return 'mismatch';
             continue;
-          const isOpen = [item.is_draft, item.is_closed, item.is_reserved].every(
-            (flag) => flag === false,
-          );
+          }
+          const flags = [item.is_draft, item.is_closed, item.is_reserved];
+          const processing =
+            item.item_alert_type === 'delayed_publication' ||
+            item.item_alert?.item_alert_type === 'delayed_publication' ||
+            item.is_processing === true;
+          const contradicted =
+            flags.includes(true) ||
+            (!processing && (item.is_hidden === true || item.is_visible === false));
           matches.push({
             id: String(item.id),
             title: item.title,
             amount: Number(item.price?.amount),
             currency: item.price?.currency_code,
-            state: !isOpen
-              ? null
-              : item.item_alert_type === 'delayed_publication' || item.is_processing === true
-                ? 'processing'
-                : item.is_hidden === false && item.is_processing === false
-                  ? 'active'
-                  : null,
+            state: contradicted
+              ? 'mismatch'
+              : !flags.every((flag) => flag === false)
+                ? null
+                : processing
+                  ? 'processing'
+                  : item.is_hidden === false &&
+                      item.is_processing === false &&
+                      (item.is_visible === undefined || item.is_visible === true)
+                    ? 'active'
+                    : null,
           });
         }
-        if (matches.length || number >= totalPages) break;
+        if (matches.length || number >= totalPages)
+          return { matches, complete: number >= totalPages };
       }
-      return matches;
+      return { matches, complete: false };
     },
-    { accountId, photoFolders, pageLimit, perPage: vintedWardrobePageSize },
+    { accountId, photoFolders, pageLimit, perPage: vintedWardrobePageSize, externalId },
   );
 }

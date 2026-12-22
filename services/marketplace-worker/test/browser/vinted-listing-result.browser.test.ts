@@ -1,8 +1,166 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chromium, type Page } from 'playwright';
-import { readVintedListingActiveState } from '../../src/vinted-browser-listing-result.ts';
+import {
+  readVintedListingActiveState,
+  readVintedPublishedListing,
+} from '../../src/vinted-browser-listing-result.ts';
 import { hasVintedActiveListingEvidence } from '../../src/vinted-listing-contracts.ts';
+import { listingClaimFixture } from '../fixtures/marketplace-listing-claim.ts';
+
+test('Direktabruf bestätigt nur ein frisch gelesenes eigenes Inserat mit gleichem Inhalt und allen Fotos', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const source = listingClaimFixture.snapshot;
+    const snapshot = { ...source, images: [source.images[0]!, { ...source.images[0]!, id: '2' }] };
+    const uploaded = snapshot.images.map(({ id }, index) => ({
+      sourceImageId: id,
+      directImageId: 'a'.repeat(32) + index,
+      previewUrl: 'blob:preview-' + index,
+    }));
+    const full = {
+      id: 98765,
+      user_id: 123,
+      title: 'Jacke',
+      description: 'Gebraucht',
+      price: { amount: '12.00', currency_code: 'EUR' },
+      catalog_id: 1223,
+      package_size_id: 2,
+      item_attributes: [
+        { code: 'condition', ids: [2] },
+        { code: 'size', ids: [208] },
+      ],
+      photos: uploaded.map(({ directImageId }, index) => ({
+        id: index + 10,
+        url: 'https://images1.vinted.net/tc/' + directImageId + '/f800/1788288106.webp',
+      })),
+      is_draft: false,
+      is_closed: false,
+      is_reserved: false,
+      is_hidden: false,
+      is_processing: false,
+    };
+    let response: unknown = full;
+    let identity = 123;
+    let reads = 0;
+    let redirect = false;
+    const unexpected: string[] = [];
+    await page.route('**/*', (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (request.method() !== 'GET') unexpected.push(request.method());
+      if (path === '/items/new')
+        return route.fulfill({ contentType: 'text/html', body: '<main></main>' });
+      if (path === '/api/v2/users/current')
+        return route.fulfill({ json: { user: { id: identity, login: 'fixture' } } });
+      if (path === '/api/v2/item_upload/items/98765') {
+        reads++;
+        if (redirect) return route.fulfill({ status: 302, headers: { location: '/items/new' } });
+        return route.fulfill({ json: { item: response } });
+      }
+      unexpected.push(path);
+      return route.abort();
+    });
+    await page.goto('https://www.vinted.de/items/new');
+    const read = (createdItem: unknown = { id: 98765 }, input = snapshot) =>
+      readVintedPublishedListing(
+        page,
+        '123',
+        '98765',
+        input,
+        uploaded,
+        async () => undefined,
+        createdItem,
+      );
+    assert.equal(await read(), 'active');
+    assert.equal(reads, 1);
+    response = { ...full, item_alert: { item_alert_type: 'delayed_publication' } };
+    assert.equal(await read(), 'processing');
+    response = { id: full.id };
+    assert.equal(await read(full), null);
+    assert.equal(reads, 3);
+    response = { ...full, is_hidden: true, is_processing: true };
+    assert.equal(await read(), 'processing');
+    response = { ...full, user_id: undefined, is_processing: true };
+    assert.equal(await read(), 'content');
+    response = { id: full.id, photos: [...full.photos].reverse() };
+    assert.equal(await read(), 'mismatch');
+    for (const change of [
+      { title: 'Fremder Artikel' },
+      { description: 'Andere Beschreibung' },
+      { is_hidden: true },
+      { is_visible: false },
+      { user_id: 456 },
+      { photos: [full.photos[0], full.photos[0]] },
+    ]) {
+      response = { id: full.id, ...change };
+      assert.equal(await read(), 'mismatch');
+      assert.equal(await read(response, { ...snapshot, aiPhoto: true }), 'mismatch');
+    }
+    for (const change of [
+      { id: 98764 },
+      { user_id: 456 },
+      { title: 'Fremder Artikel' },
+      { is_reserved: true },
+      { is_draft: true },
+      { is_closed: true },
+      { is_hidden: true },
+      { is_visible: false },
+      { bump: true },
+      { ai_photo: true },
+      { user_id: undefined, price: { ...full.price, currency_code: 'USD' } },
+      { user_id: undefined, price: { ...full.price, amount: '11.00' } },
+      { user_id: undefined, photos: [...full.photos].reverse() },
+      { photos: [full.photos[0]] },
+      { photos: [...full.photos].reverse() },
+    ]) {
+      response = { ...full, ...change };
+      assert.equal(await read(), 'mismatch', JSON.stringify(change));
+    }
+    response = { ...full, is_processing: undefined };
+    assert.equal(await read(), 'content');
+    response = { ...full, user_id: undefined };
+    assert.equal(await read(), 'content');
+    response = full;
+    const previousReads = reads;
+    assert.equal(await read({ id: 98765, user_id: 456 }), 'mismatch');
+    assert.equal(await read({ ...full, photos: [...full.photos].reverse() }), 'mismatch');
+    assert.equal(await read(full, { ...snapshot, aiPhoto: true }), null);
+    assert.equal(
+      await read(full, {
+        ...snapshot,
+        content: { ...snapshot.content, attributes: { text_height: '61' } },
+      }),
+      null,
+    );
+    identity = 456;
+    assert.equal(await read(), 'mismatch');
+    assert.equal(reads, previousReads);
+    identity = 123;
+    await page.context().setOffline(true);
+    redirect = true;
+    assert.equal(await read(), null);
+    assert.equal(reads, previousReads + 1);
+    redirect = false;
+    let checks = 0;
+    assert.equal(
+      await readVintedPublishedListing(page, '123', '98765', snapshot, uploaded, async () => {
+        if (++checks === 3) await page.reload();
+      }),
+      null,
+    );
+    await assert.rejects(
+      readVintedPublishedListing(page, '123', '98765', snapshot, uploaded, async () => {
+        throw new Error('Zugriff widerrufen');
+      }),
+      /Zugriff widerrufen/,
+    );
+    assert.deepEqual(unexpected, []);
+  } finally {
+    await browser.close();
+  }
+});
 
 async function fixture(
   page: Page,

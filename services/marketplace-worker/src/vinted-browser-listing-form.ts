@@ -67,7 +67,7 @@ export function describeVintedClickBlocker(message: string): string {
  * Dialog außerhalb der Maske über seinen eigenen Schließen-Knopf, nie über eine
  * Aktion im Dialog.
  */
-async function dismissCoveringVintedDialog(page: Page): Promise<boolean> {
+export async function dismissCoveringVintedDialog(page: Page): Promise<boolean> {
   const dialogs = page
     .locator('[role="dialog"], [aria-modal="true"], dialog[open], [data-testid$="-modal"]')
     .filter({ visible: true })

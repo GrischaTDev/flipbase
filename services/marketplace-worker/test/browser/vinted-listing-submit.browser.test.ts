@@ -11,6 +11,202 @@ import { BrowserSessionCommands } from '../../src/browser-session-commands.ts';
 import { VintedListingReadError } from '../../src/vinted-listing-read-error.ts';
 import { collectVintedListingFormValues } from '../../src/vinted-listing-contracts.ts';
 
+test('Fünf Direktuploads und ein Speicherklick reichen auch ohne Weiterleitung zum Einzelabgleich', async () => {
+  const browser = await chromium.launch();
+  try {
+    const folders = ['a', 'b', 'c', 'd', 'e'].map((letter) => letter.repeat(33));
+    for (const mode of [
+      'active',
+      'dialog',
+      'reordered',
+      'blocked',
+      'lost',
+      'missing',
+      'partial',
+      'rejected',
+      'foreign',
+    ] as const) {
+      const page = await browser.newPage({ offline: true, serviceWorkers: 'block' });
+      const direct = mode === 'active' || mode === 'dialog' || mode === 'reordered';
+      const uploadedPhotoFolders = direct ? folders : folders.slice(0, 1);
+      const form = await createVintedListingFormFixture(page, {
+        publishing: true,
+        localPreview: true,
+        directUpload: true,
+        noSaveNavigation: true,
+        uploadedPhotoFolders,
+        lostSaveResponse: mode === 'lost',
+        saveResponse: mode === 'foreign' ? { item: { user_id: 999 } } : undefined,
+        saveStatus: mode === 'rejected' ? 422 : 200,
+      });
+      const jpeg = Buffer.from(
+        await page.evaluate(() => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 480;
+          canvas.height = 640;
+          return canvas.toDataURL('image/jpeg').split(',')[1]!;
+        }),
+        'base64',
+      );
+      await page.goto('about:blank');
+      await page.addInitScript((scenario) => {
+        document.addEventListener('DOMContentLoaded', () => {
+          const button = document.querySelector<HTMLButtonElement>(
+            '[data-testid="upload-form-save-button"]',
+          )!;
+          if (scenario === 'blocked') button.style.pointerEvents = 'none';
+          if (scenario === 'dialog') {
+            button.style.cssText = 'position:fixed;right:5px;bottom:5px';
+            const dialog = document.createElement('div');
+            dialog.role = 'dialog';
+            dialog.style.cssText =
+              'position:fixed;right:0;bottom:0;width:180px;height:80px;z-index:100';
+            const close = document.createElement('button');
+            close.textContent = 'Schließen';
+            close.onclick = () => dialog.remove();
+            dialog.append(close);
+            document.body.append(dialog);
+          }
+          if (scenario === 'missing' || scenario === 'partial')
+            button.addEventListener('click', (event) => event.stopImmediatePropagation(), true);
+          if (scenario === 'active') {
+            button.style.pointerEvents = 'none';
+            // Ein sichtbarer Button kann vorübergehend blockiert sein.
+            new IntersectionObserver(([entry], observer) => {
+              if (!entry?.isIntersecting) return;
+              observer.disconnect();
+              setTimeout(() => {
+                button.style.pointerEvents = 'auto';
+              }, 200);
+            }).observe(button);
+          }
+        });
+      }, mode);
+      const images = uploadedPhotoFolders.map((_, index) => ({
+        ...listingClaimFixture.snapshot.images[0]!,
+        id: String(index + 1),
+        byteSize: jpeg.length,
+        storagePath:
+          '20000000-0000-4000-8000-000000000001/12/20000000-0000-4000-8000-' +
+          String(index + 9).padStart(12, '0') +
+          '.jpg',
+      }));
+      const item = {
+        id: 456,
+        user_id: 123,
+        title: 'Jacke',
+        description: 'Gebraucht',
+        price: { amount: '12.00', currency_code: 'EUR' },
+        catalog_id: 1223,
+        package_size_id: 2,
+        item_attributes: [
+          { code: 'size', ids: [208] },
+          { code: 'condition', ids: [2] },
+        ],
+        photos: uploadedPhotoFolders.map((folder, index) => ({
+          id: 12345 + index,
+          url: 'https://images1.vinted.net/tc/' + folder + '/f800/1788288106.webp',
+        })),
+        is_draft: false,
+        is_closed: false,
+        is_reserved: false,
+        is_hidden: false,
+        is_processing: false,
+      };
+      let itemGets = 0,
+        wardrobeGets = 0,
+        editGets = 0;
+      page.on('request', (request) => {
+        if (request.method() === 'POST' && request.url().endsWith('/images/public/api/v2/images'))
+          request.postDataBuffer = () => null;
+        if (request.url().endsWith('/items/456/edit')) editGets++;
+      });
+      await page.route('**/api/v2/item_upload/items/456', (route) => {
+        itemGets++;
+        return route.fulfill({
+          json: {
+            item: mode === 'reordered' ? { ...item, photos: [...item.photos].reverse() } : item,
+          },
+        });
+      });
+      await page.route('**/api/v2/wardrobe/123/items**', (route) => {
+        wardrobeGets++;
+        return route.fulfill({
+          json: {
+            items: mode === 'missing' || mode === 'partial' ? [] : [item],
+            pagination: { total_pages: mode === 'partial' ? 4 : 1 },
+          },
+        });
+      });
+      const diagnostics: VintedListingSaveDiagnostic[] = [];
+      const submit = submitVintedListing(
+        page,
+        '123',
+        'publish',
+        { ...listingClaimFixture.snapshot, images },
+        async () => undefined,
+        async () => undefined,
+        async (id) => ({ id, fileName: 'jacke.jpg', mimeType: 'image/jpeg', bytes: jpeg }),
+        [5],
+        { saveTimeoutMs: 500, onSaveUnconfirmed: (value) => diagnostics.push(value) },
+      );
+      if (mode === 'blocked') await assert.rejects(submit, { step: 'save_button_blocked' });
+      else {
+        const result = await submit;
+        if (mode === 'active' || mode === 'dialog' || mode === 'lost') {
+          assert.equal(result.outcome, 'confirmed', JSON.stringify({ mode, result, diagnostics }));
+          assert.equal(result.externalId, '456');
+          assert.deepEqual(diagnostics, []);
+        } else {
+          assert.equal(result.outcome, 'outcome_unknown', mode);
+          const diagnostic = diagnostics[0]!;
+          assert.equal(
+            diagnostic.step,
+            mode === 'reordered' || mode === 'foreign'
+              ? 'save_item_mismatch'
+              : mode === 'rejected'
+                ? 'save_rejected'
+                : mode === 'partial'
+                  ? 'save_check_unavailable'
+                  : 'save_check_missing',
+            mode,
+          );
+          assert.equal(
+            diagnostic.requested,
+            mode === 'reordered' || mode === 'rejected' || mode === 'foreign',
+          );
+          assert.equal(diagnostic.clicked, true);
+          assert.deepEqual(
+            'uploadedPhotoFolders' in result ? result.uploadedPhotoFolders : undefined,
+            mode === 'missing' || mode === 'partial' ? uploadedPhotoFolders : undefined,
+          );
+        }
+      }
+      assert.equal(form.uploads(), uploadedPhotoFolders.length, mode);
+      assert.equal(
+        form.saves(),
+        direct || mode === 'lost' || mode === 'rejected' || mode === 'foreign' ? 1 : 0,
+        mode,
+      );
+      assert.equal(itemGets, direct || mode === 'lost' ? 1 : 0, mode);
+      assert.equal(editGets, 0, mode);
+      assert.equal(
+        wardrobeGets,
+        mode === 'lost' || mode === 'foreign'
+          ? 1
+          : mode === 'missing'
+            ? 2
+            : mode === 'partial'
+              ? 4
+              : 0,
+        mode,
+      );
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 const sweaterImages = [1, 2, 3].map((n) => ({
   ...listingClaimFixture.snapshot.images[0]!,
   id: String(n),
@@ -348,6 +544,7 @@ test('Bestätigt eingetragene Pullovermaße nur bei Übereinstimmung im gespeich
       const form = await createVintedListingFormFixture(page, {
         publishing: true,
         measuredSweater: true,
+        noSaveNavigation: !changed,
       });
       if (changed) {
         await page.addInitScript(() =>
@@ -602,8 +799,12 @@ test('Auftrag 97 übernimmt nur die frische Formularquittung mit passendem Konto
       } else {
         assert.deepEqual(result, {
           outcome: 'outcome_unknown',
-          errorCode: 'provider_unconfirmed_save_response',
-          ...(status === 422 ? {} : { uploadedPhotoFolders: folders, externalAccountId: '123' }),
+          errorCode: changeSavedPhoto
+            ? 'provider_unconfirmed_saved_item_mismatch'
+            : 'provider_unconfirmed_save_response',
+          ...(changeSavedPhoto || status === 422
+            ? {}
+            : { uploadedPhotoFolders: folders, externalAccountId: '123' }),
         });
       }
       assert.equal(form.saves(), 1);
@@ -664,9 +865,10 @@ test('Neues Inserat bestätigt direkt über frische Formularquittung oder Artike
       } else {
         assert.deepEqual(result, {
           outcome: 'outcome_unknown',
-          errorCode: 'provider_unconfirmed_save_response',
-          uploadedPhotoFolders: folders,
-          externalAccountId: '123',
+          errorCode: changeSavedPhoto
+            ? 'provider_unconfirmed_saved_item_mismatch'
+            : 'provider_unconfirmed_save_response',
+          ...(changeSavedPhoto ? {} : { uploadedPhotoFolders: folders, externalAccountId: '123' }),
         });
       }
       assert.equal(form.saves(), 1);
@@ -903,7 +1105,8 @@ test('a missing or invalid creation response and a foreign landing never confirm
         result,
         {
           outcome: 'outcome_unknown',
-          errorCode: 'provider_unconfirmed_' + code,
+          errorCode:
+            'provider_unconfirmed_' + (code === 'saved_url' ? 'saved_item_mismatch' : code),
           ...(['save_navigation', 'saved_url'].includes(code)
             ? { externalId: '456', externalAccountId: '123' }
             : {}),
@@ -915,9 +1118,22 @@ test('a missing or invalid creation response and a foreign landing never confirm
       assert.deepEqual(
         diagnostic,
         {
-          step: status === 422 ? 'invalid_color' : code,
+          step:
+            status === 422
+              ? 'invalid_color'
+              : response === 'failed'
+                ? 'save_response_lost'
+                : response === 'no_item_id'
+                  ? 'save_missing_id'
+                  : code === 'saved_url'
+                    ? 'save_item_mismatch'
+                    : 'save_check_unavailable',
           relist: false,
           clicked: true,
+          requested: true,
+          ...(response === 'item_id' && {
+            lookup: code === 'saved_url' ? 'mismatch' : 'unavailable',
+          }),
           response,
           status,
         },
@@ -1708,6 +1924,7 @@ test('confirms the captured new item from native saved values when its edit page
     for (const mode of [
       'matching',
       'eventual',
+      'late_foreign',
       'price',
       'size',
       'department',
@@ -1727,12 +1944,17 @@ test('confirms the captured new item from native saved values when its edit page
       });
       await page.route('**/api/v2/item_upload/items/456', async (route) => {
         itemReads++;
-        if (form.saves() !== 1 || (mode === 'eventual' && itemReads < 3))
+        if (
+          form.saves() !== 1 ||
+          (mode === 'eventual' && itemReads < 3) ||
+          (mode === 'late_foreign' && itemReads === 1)
+        )
           return route.fulfill({ status: 404, json: { code: 100 } });
         await route.fulfill({
           json: {
             item: {
               id: 456,
+              user_id: mode === 'late_foreign' ? 999 : undefined,
               title: 'Jacke',
               description: 'Gebraucht',
               price: { amount: mode === 'price' ? '11.00' : '12.00', currency_code: 'EUR' },
@@ -1784,6 +2006,8 @@ test('confirms the captured new item from native saved values when its edit page
         assert.equal(itemReads, mode === 'eventual' ? 3 : 1);
       } else {
         assert.equal(result.outcome, 'outcome_unknown');
+        if (mode === 'late_foreign')
+          assert.equal(result.errorCode, 'provider_unconfirmed_saved_item_mismatch');
       }
       assert.equal(page.isClosed(), true);
     }

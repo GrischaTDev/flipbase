@@ -287,6 +287,12 @@ test('isolated transport forwards only the fixed save diagnostic next to an unch
   };
   for (const [sent, expected] of [
     [valid, [valid]],
+    [
+      { ...valid, requested: true, lookup: 'unavailable' },
+      [{ ...valid, requested: true, lookup: 'unavailable' }],
+    ],
+    [{ ...valid, requested: 'true' }, []],
+    [{ ...valid, lookup: 'https://www.vinted.de' }, []],
     [{ ...valid, url: 'https://www.vinted.de/items/new' }, []],
     [{ ...valid, step: 'Speichern fehlgeschlagen' }, []],
     [{ ...valid, status: 1000 }, []],

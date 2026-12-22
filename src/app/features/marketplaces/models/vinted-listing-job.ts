@@ -1,4 +1,7 @@
-import { listingVerificationLabel } from '../../../core/config/listing-field-labels';
+import {
+  listingSubmissionLabel,
+  listingVerificationLabel,
+} from '../../../core/config/listing-field-labels';
 import { actionPreviewImageUrl, actionPreviewStoragePath } from './action-preview-image';
 import { listingIdentifier } from './vinted-listing-draft';
 import type { VintedListingLatePolicy } from './vinted-listing-schedule';
@@ -309,22 +312,6 @@ const listingFailureLabels: Record<string, string> = {
   identity_denied: 'Vinted hat die Kontoabfrage abgelehnt',
   identity_mismatch: 'Im Vinted-Browser ist ein anderes Konto angemeldet',
   photos: 'Fotoauswahl bei Vinted fehlgeschlagen',
-  photo_download: 'Originalfoto konnte nicht geladen werden',
-  photo_prepare: 'Foto konnte nicht vorbereitet werden',
-  photo_upload: 'Fotoupload zu Vinted fehlgeschlagen',
-  photo_preview: 'Vinted-Fotovorschau nicht bestätigt',
-  photo_preview_grid: 'Vinted-Fotobereich hat sich unerwartet verändert',
-  photo_preview_timeout_empty: 'Vinted hat das hochgeladene Foto nicht übernommen',
-  photo_preview_timeout_url: 'Die Bildadresse der Vinted-Vorschau konnte nicht bestätigt werden',
-  photo_preview_local: 'Nur eine lokale Fotovorschau sichtbar. Vinted-Upload unbestätigt',
-  photo_upload_unseen: 'Nur eine Vorschau sichtbar. Kein Vinted-Fotoupload erkannt',
-  photo_upload_pending: 'Keine rechtzeitige Bestätigung für den Vinted-Fotoupload',
-  photo_upload_other_form: 'Die Anfrage des Vinted-Formulars ließ sich keinem Fotoupload zuordnen',
-  photo_upload_rejected: 'Vinted hat den Fotoupload abgelehnt',
-  photo_upload_network: 'Übertragung des Fotos zu Vinted unterbrochen',
-  photo_upload_unverified: 'Die Vinted-Antwort konnte dem Foto nicht sicher zugeordnet werden',
-  photo_preview_timeout_render: 'Vinted-Fotovorschau konnte nicht geladen werden',
-  photo_preview_confirm: 'Vinted-Fotovorschau nach dem Upload nicht bestätigt',
   metadata: 'Vinted-Zusatzoptionen konnten nicht geprüft werden',
   form_verify: 'Vinted-Formularprüfung fehlgeschlagen',
   publish_button: 'Vinted-Schaltfläche zum Veröffentlichen nicht verfügbar',
@@ -342,8 +329,8 @@ const listingFailureLabels: Record<string, string> = {
 export function vintedListingFailureLabel(job: VintedListingJob): string | undefined {
   if ((job.state !== 'failed' && job.state !== 'outcome_unknown') || !job.stage) return undefined;
   const stage = job.stage;
-  const verification = listingVerificationLabel(stage);
-  if (verification) return verification;
+  const diagnosis = listingVerificationLabel(stage) ?? listingSubmissionLabel(stage);
+  if (diagnosis) return diagnosis;
   if (Object.hasOwn(listingFailureLabels, stage)) return listingFailureLabels[stage];
   if (/^category(?:_|$)/.test(stage)) return 'Vinted-Kategorieprüfung fehlgeschlagen';
   if (/^brand(?:_|$)/.test(stage)) return 'Vinted-Markenprüfung fehlgeschlagen';
@@ -372,7 +359,7 @@ export function vintedListingJobLabel(job: VintedListingJob, now = Date.now()): 
     case 'claimed':
       return 'Wird vorbereitet';
     case 'writing':
-      return 'Wird bei Vinted gespeichert';
+      return 'Inserat wird verarbeitet';
     case 'confirmed':
       return job.providerState === 'draft'
         ? 'Vinted-Entwurf angelegt'
