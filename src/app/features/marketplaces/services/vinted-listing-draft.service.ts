@@ -177,7 +177,11 @@ export class VintedListingDraftService {
     );
   }
   async releaseUncertain(draft: VintedListingDraftOverview, job: VintedListingJob): Promise<void> {
-    if (draft.id !== job.draftId || draft.workspaceId !== job.workspaceId)
+    if (
+      draft.id !== job.draftId ||
+      draft.workspaceId !== job.workspaceId ||
+      draft.connectionId !== job.connectionId
+    )
       throw new VintedListingStorageError(
         'request_failed',
         'Der Auftrag gehört nicht zum Entwurf.',
@@ -189,8 +193,16 @@ export class VintedListingDraftService {
       p_job_id: listingIdentifier(job.id),
       p_expected_job_version: job.version,
     });
-    if (result.error?.code === '55000')
-      throw new VintedListingStorageError('request_failed', result.error.message);
+    if (result.error?.code === '55000') {
+      // Dieselbe SQL-Kennung schützt auch vor einem bereits vorhandenen Inserat.
+      const stale =
+        result.error.message ===
+        'Gleiche deinen Vinted-Kleiderschrank vollständig ab und versuche es danach erneut.';
+      throw new VintedListingStorageError(
+        stale ? 'sync_required' : 'request_failed',
+        result.error.message,
+      );
+    }
     listingResponse(result);
   }
   async remove(draft: VintedListingDraft): Promise<void> {

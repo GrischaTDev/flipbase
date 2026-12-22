@@ -10,7 +10,10 @@ import { VintedListingJobService } from '../../services/vinted-listing-job.servi
 import { VintedListingImageService } from '../../services/vinted-listing-image.service';
 import { VintedAccountViewService } from '../../services/vinted-account-view.service';
 import { emptyVintedListingContent } from '../../models/vinted-listing-content';
-import type { VintedListingDraft } from '../../models/vinted-listing-draft';
+import {
+  VintedListingStorageError,
+  type VintedListingDraft,
+} from '../../models/vinted-listing-draft';
 import type { VintedListingJob } from '../../models/vinted-listing-job';
 import { VintedListingDraftsComponent } from './vinted-listing-drafts.component';
 const row: VintedListingDraft = {
@@ -43,6 +46,7 @@ function setup() {
   const remove = vi.fn().mockResolvedValue(undefined);
   const discardUncertain = vi.fn().mockResolvedValue(undefined);
   const releaseUncertain = vi.fn().mockResolvedValue(undefined);
+  const syncConnection = vi.fn().mockResolvedValue(true);
   const existingPublicationCandidate = vi.fn().mockResolvedValue(null);
   const confirmExistingPublication = vi.fn().mockResolvedValue(undefined);
   const frage = vi.fn().mockResolvedValue(true);
@@ -57,6 +61,8 @@ function setup() {
           canManage: signal(true),
           connections: signal([]),
           selectedConnection: account,
+          syncConnection,
+          mutationError: signal(null),
         },
       },
       { provide: VintedAccountViewService, useValue: { showAllAccounts } },
@@ -80,6 +86,7 @@ function setup() {
     remove,
     discardUncertain,
     releaseUncertain,
+    syncConnection,
     existingPublicationCandidate,
     confirmExistingPublication,
     frage,
@@ -294,6 +301,61 @@ describe('Vinted-Entwurfsübersicht', () => {
     expect(remove).not.toHaveBeenCalled();
     expect(discardUncertain).not.toHaveBeenCalled();
   });
+  it('startet bei abweichendem Entwurfskonto weder Abgleich noch Freigabe', async () => {
+    const { component, list, frage, syncConnection, releaseUncertain } = setup();
+    const pending = {
+      ...row,
+      connectionId: 'account-b',
+      publication: publication('outcome_unknown'),
+    };
+    list.mockResolvedValueOnce({ items: [pending], nextCursor: null });
+    await settle();
+    await component.releasePublication(pending);
+    expect(frage).not.toHaveBeenCalled();
+    expect(syncConnection).not.toHaveBeenCalled();
+    expect(releaseUncertain).not.toHaveBeenCalled();
+  });
+  it.each(['success', 'duplicate', 'partial', 'failed', 'switched'])(
+    'prüft bei der Freigabe nur das Konto des Auftrags (%s)',
+    async (mode) => {
+      const {
+        component,
+        list,
+        releaseUncertain,
+        syncConnection,
+        account,
+        showAllAccounts,
+        workspace,
+      } = setup();
+      showAllAccounts.set(true);
+      account.set({ connectionId: 'account-b' });
+      const job = publication('outcome_unknown');
+      const pending = { ...row, connectionId: 'account-a', publication: job };
+      list.mockResolvedValueOnce({ items: [pending], nextCursor: null });
+      await settle();
+      const stale = new VintedListingStorageError('sync_required');
+      releaseUncertain.mockRejectedValueOnce(
+        mode === 'duplicate' ? new VintedListingStorageError('request_failed') : stale,
+      );
+      if (mode === 'partial') releaseUncertain.mockRejectedValueOnce(stale);
+      if (mode === 'failed') syncConnection.mockResolvedValueOnce(false);
+      if (mode === 'switched')
+        syncConnection.mockImplementationOnce(async () => {
+          workspace.set({ id: 'workspace-b', archived_at: null });
+          return true;
+        });
+      await component.releasePublication(pending);
+      if (mode === 'duplicate') expect(syncConnection).not.toHaveBeenCalled();
+      else expect(syncConnection).toHaveBeenCalledExactlyOnceWith('account-a');
+      expect(releaseUncertain).toHaveBeenCalledTimes(
+        mode === 'success' || mode === 'partial' ? 2 : 1,
+      );
+      expect(releaseUncertain).toHaveBeenLastCalledWith(pending, job);
+      if (mode !== 'switched')
+        expect(component.drafts()[0]?.publication).toEqual(mode === 'success' ? null : job);
+      expect(component.releasingId()).toBeNull();
+    },
+  );
   it('leaves a draft untouched when deletion is cancelled', async () => {
     const { component, remove, frage } = setup();
     frage.mockResolvedValueOnce(false);

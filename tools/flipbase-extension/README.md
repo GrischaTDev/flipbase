@@ -1,6 +1,10 @@
 # Flipbase Listing-Assistent
 
-## Aktuelle Version 1.14.20
+## Aktuelle Version 1.14.21
+
+Die gemeinsame Fotoprüfung liest bei mehreren Bildquellen die vom Browser angezeigte Vorschau.
+
+## Version 1.14.20
 
 Der gemeinsame Postfachleser erkennt die Zahlungsreferenz in Vinted-Bestellchats.
 

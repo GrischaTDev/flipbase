@@ -39,7 +39,10 @@ import {
   type VintedListingDraftCursor,
   type VintedListingDraftOverview,
 } from '../../services/vinted-listing-draft.service';
-import type { VintedListingDraft } from '../../models/vinted-listing-draft';
+import {
+  VintedListingStorageError,
+  type VintedListingDraft,
+} from '../../models/vinted-listing-draft';
 import {
   isVintedListingConfirmationPending,
   vintedListingJobLabel,
@@ -286,7 +289,13 @@ export class VintedListingDraftsComponent {
   }
   canRelease(draft: VintedListingDraftOverview): boolean {
     const job = this.uncertainPublication(draft);
-    return job?.executionMode === 'cloud' && job.externalId === null;
+    return (
+      job?.executionMode === 'cloud' &&
+      !!job.connectionId &&
+      job.connectionId === draft.connectionId &&
+      !this.isAccountBanned(job.connectionId) &&
+      job.externalId === null
+    );
   }
   async releasePublication(draft: VintedListingDraftOverview): Promise<void> {
     const context = this.context(),
@@ -294,6 +303,7 @@ export class VintedListingDraftsComponent {
     const job = this.uncertainPublication(draft);
     if (
       !job ||
+      !job.connectionId ||
       !this.canRelease(draft) ||
       !context ||
       this.loading() ||
@@ -307,13 +317,32 @@ export class VintedListingDraftsComponent {
     try {
       const accepted = await this.dialog.frage({
         titel: 'Entwurf zum Inserieren freigeben?',
-        text: `Bestätige, dass du auf dem Vinted-Konto „${this.accountName(draft.connectionId)}“ nach „${draft.content.title || 'Unbenannter Entwurf'}“ gesucht hast und dort kein passendes Inserat aktiv, verborgen oder in Prüfung ist. Der alte Auftrag wird beendet. Der Entwurf mit seinen Fotos bleibt in Flipbase.`,
+        text: `Bestätige, dass du auf dem Vinted-Konto „${this.accountName(draft.connectionId)}“ nach „${draft.content.title || 'Unbenannter Entwurf'}“ gesucht hast und dort kein passendes Inserat aktiv, verborgen oder in Prüfung ist. Flipbase gleicht bei Bedarf diesen Kleiderschrank ab, bevor der alte Auftrag beendet wird. Der Entwurf mit seinen Fotos bleibt erhalten.`,
         bestaetigenText: 'Geprüft und freigeben',
       });
-      if (!accepted || !this.current(generation, context) || !this.currentPublication(draft, job))
-        return;
-      await this.api.releaseUncertain(draft, job);
-      if (!this.current(generation, context)) return;
+      const stillCurrent = () =>
+        this.current(generation, context) &&
+        this.currentPublication(draft, job) &&
+        this.canRelease(draft);
+      if (!accepted || !stillCurrent()) return;
+      try {
+        await this.api.releaseUncertain(draft, job);
+      } catch (error) {
+        if (!(error instanceof VintedListingStorageError) || error.code !== 'sync_required')
+          throw error;
+        if (!stillCurrent()) return;
+        this.announcement.set('Vinted-Kleiderschrank wird abgeglichen.');
+        const synced = await this.store.syncConnection(job.connectionId);
+        if (!stillCurrent()) return;
+        if (!synced)
+          throw new Error(
+            this.store.mutationError() ??
+              'Der Vinted-Abgleich ist nicht abgeschlossen. Der Entwurf bleibt gesperrt.',
+            { cause: error },
+          );
+        await this.api.releaseUncertain(draft, job);
+      }
+      if (!stillCurrent()) return;
       this.rows.update((rows) =>
         rows.map((row) =>
           row.id === draft.id && row.publication?.id === job.id
@@ -330,10 +359,16 @@ export class VintedListingDraftsComponent {
         { injector: this.injector },
       );
     } catch (error) {
-      if (this.current(generation, context))
+      if (this.current(generation, context)) {
+        this.announcement.set('');
         this.toast.error(
-          error instanceof Error ? error.message : 'Der Entwurf konnte nicht freigegeben werden.',
+          error instanceof VintedListingStorageError && error.code === 'sync_required'
+            ? 'Vinted hat den Kleiderschrank nur teilweise oder nicht rechtzeitig abgeglichen. Der Entwurf bleibt gesperrt.'
+            : error instanceof Error
+              ? error.message
+              : 'Der Entwurf konnte nicht freigegeben werden.',
         );
+      }
     } finally {
       this.releasingId.set(null);
     }
