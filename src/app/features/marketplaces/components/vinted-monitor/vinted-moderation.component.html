@@ -339,7 +339,13 @@
     >
   </h2>
   <app-data-table ariaLabel="EU-Tageswerte" [toolbarVisible]="false">
-    <div table-content class="overflow-x-auto" role="region" aria-label="Tageswerte" tabindex="0">
+    <div
+      table-content
+      class="max-w-full overflow-x-auto rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-primary"
+      role="region"
+      aria-label="Tageswerte"
+      tabindex="0"
+    >
       <table class="w-full min-w-max text-left text-body tabular-nums">
         <thead class="text-label text-fb-text-secondary">
           <tr>
