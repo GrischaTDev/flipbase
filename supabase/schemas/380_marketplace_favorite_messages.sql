@@ -188,6 +188,7 @@ create table public.marketplace_favorite_message_events (
   cloud_worker_id uuid,
   cloud_worker_epoch bigint,
   cloud_runner_id uuid,
+  cloud_retry_at timestamptz,
   cloud_phase text check(cloud_phase in ('message','offer')),
   state text not null default 'queued' check(state in ('queued','claimed','sending','sent','failed','outcome_unknown','skipped','cancelled')),
   message_text text,

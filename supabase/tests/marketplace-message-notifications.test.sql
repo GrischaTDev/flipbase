@@ -106,6 +106,20 @@ select is(pg_temp.apply(20,jsonb_build_array(
   pg_temp.event('status_message:event:'||repeat('1',64),'700','2026-09-30T12:20:00.000Z') || '{"notificationKind":"other_status"}',
   pg_temp.event('action_message:event:'||repeat('2',64),'700','2026-09-30T12:20:00.000Z') || '{"notificationKind":"other_status"}'
 )),3,'Repeated one-time stages in one snapshot notify once while other status messages stay separate');
+savepoint repeated_vinted_status;
+select is(pg_temp.apply(20,jsonb_build_array(
+  pg_temp.event('status_message:711','700','2026-09-30T12:19:00.000Z') || '{"notificationKind":"transaction_cancelled"}',
+  pg_temp.event('action_message:712','700','2026-09-30T12:19:02.000Z') || '{"notificationKind":"order_cancelled"}'
+)),1,'Stornierung und Transaktionsabbruch sind ein Schritt');
+select is(pg_temp.apply(20,jsonb_build_array(
+  pg_temp.event('status_message:713','700','2026-09-30T12:19:03.000Z') || '{"notificationKind":"order_cancelled"}',
+  pg_temp.event('status_message:714','700','2026-09-30T12:19:04.000Z') || '{"notificationKind":"refund_accepted"}'
+)),1,'Späterer Abbruch bleibt still, Erstattung wird gemeldet');
+select is(pg_temp.apply(20,jsonb_build_array(
+  pg_temp.event('action_message:715','700','2026-09-30T12:19:04.000Z') || '{"notificationKind":"refund_accepted"}',
+  pg_temp.event('action_message:716','700','2026-09-30T12:19:05.000Z') || '{"notificationKind":"refund_accepted"}'
+)),1,'Geänderte Kennung verdoppelt keine Erstattung, weitere Erstattungen bleiben sichtbar');
+rollback to repeated_vinted_status;
 select throws_ok($$select pg_temp.apply(17,jsonb_build_array(pg_temp.event('unknown_message:703')))$$,'22023',null,'Unverified provider event types stay excluded');
 create function pg_temp.capacity_batch(p_events int default 2000,p_covered int default 10) returns jsonb language sql as $$
  select jsonb_build_object('version',1,'observedAt','2026-09-30T12:20:00.000Z','complete',true,

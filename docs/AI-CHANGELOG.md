@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-22 - Juna - Vinted-Meldungen zusammenführen und Favoritenversand absichern
+
+- Die Glocke bevorzugt je Verkaufsschritt eine tatsächlich gemeldete Chatnachricht. Ohne passenden Chat bleiben Verkaufs- und Versandhinweise sichtbar. Vinted-Statusvarianten bei Zustellung, Stornierung und Rückerstattung werden zusammengeführt.
+- Nach sicheren Verbindungs- und Lesefehlern wartet die Cloud-Automatik zwei Minuten und prüft die betroffene Phase einmal erneut. Unklare Schreibergebnisse, Anmeldeprobleme und manuelle Aufträge werden nicht automatisch wiederholt.
+- Fehlermeldungen, Gast-Sitzungserkennung und Tests für Postfach, Teamglocke, Favoritennachrichten und Angebote ergänzt. Keine historischen Nachrichten oder Angebote erneut versendet.
+
 ## 2026-12-22 - Juna - Marketplace-Upload bei fehlenden Image-Layern erneut versuchen
 
 - Nach dem Merge von #1026 meldete GHCR beim dritten Upload des Chromium-Sitzungsimages `unknown blob`. Der Rollout von #1027 hat den enthaltenen Stand von #1026 bereits in Produktion bestätigt.

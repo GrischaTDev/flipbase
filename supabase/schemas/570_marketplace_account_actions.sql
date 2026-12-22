@@ -844,7 +844,8 @@ begin
   when 'favorite_message','favorite_offer' then return exists(select 1 from public.marketplace_favorite_message_events e left join public.marketplace_favorite_message_settings settings using(workspace_id,connection_id)
     left join public.marketplace_sync_schedules schedule using(workspace_id,connection_id)
     where e.id=p_job_id::uuid and e.execution_mode='cloud'
-      and (e.origin='manual' or (schedule.enabled and schedule.paused_reason is null and (schedule.retry_after is null or schedule.retry_after<=clock_timestamp())))
+      and (e.origin='manual' or ((e.cloud_retry_at is null or e.cloud_retry_at<=clock_timestamp())
+        and schedule.enabled and schedule.paused_reason is null and (schedule.retry_after is null or schedule.retry_after<=clock_timestamp())))
       and public.marketplace_cloud_write_available(e.workspace_id,e.connection_id) and public.marketplace_cloud_favorite_event_authorized(e)
       and ((p_kind='favorite_offer' and e.state='sent' and e.offer_state='pending') or (p_kind='favorite_message' and e.state='queued'
         and (e.origin='manual' or e.event_at+make_interval(mins=>(settings.config->>'delayMinutes')::integer)<=clock_timestamp()))));

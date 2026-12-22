@@ -5659,6 +5659,7 @@ export type Database = {
           cloud_authorization_version: number | null
           cloud_browser_session_id: string | null
           cloud_phase: string | null
+          cloud_retry_at: string | null
           cloud_runner_id: string | null
           cloud_worker_epoch: number | null
           cloud_worker_id: string | null
@@ -5703,6 +5704,7 @@ export type Database = {
           cloud_authorization_version?: number | null
           cloud_browser_session_id?: string | null
           cloud_phase?: string | null
+          cloud_retry_at?: string | null
           cloud_runner_id?: string | null
           cloud_worker_epoch?: number | null
           cloud_worker_id?: string | null
@@ -5742,6 +5744,7 @@ export type Database = {
           cloud_authorization_version?: number | null
           cloud_browser_session_id?: string | null
           cloud_phase?: string | null
+          cloud_retry_at?: string | null
           cloud_runner_id?: string | null
           cloud_worker_epoch?: number | null
           cloud_worker_id?: string | null

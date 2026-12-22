@@ -9,6 +9,8 @@
     const type = text(message.event_type);
     const title = text(entity.title) || text(entity.status_title) || text(entity.body);
     // Ausschließlich verifizierte Plattformmeldungen klassifizieren, niemals private Chattexte.
+    // Vinted ersetzt den Lieferhinweis später durch eine Statuszeile mit wechselnder Gruppierung.
+    if (['Geliefert', 'Sendung zugestellt'].includes(title)) return 'delivered';
     if (group === 'sale') {
       if (type === 'not_available') return 'item_unavailable';
       if (['success', 'success_preparing_shipment'].includes(type)) {
@@ -67,7 +69,6 @@
     }
     if (group === 'support_ticket' && type === 'ticket_closed') return 'support_closed';
     if (!group && !type) {
-      if (['Geliefert', 'Sendung zugestellt'].includes(title)) return 'delivered';
       if (title === 'Angekommen!') return 'ready_for_pickup';
       if (title === 'Sendung wurde an Käufer verschickt.') return 'shipment_sent';
     }

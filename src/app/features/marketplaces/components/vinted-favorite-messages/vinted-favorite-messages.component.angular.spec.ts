@@ -444,6 +444,22 @@ describe('Favorite message account and activation lifecycle', () => {
     expect(
       component.messageFailureReason({ ...baseEvent, errorCode: 'favorite_reply_rejected' }),
     ).toBe('Vinted hat das Senden der Nachricht abgelehnt.');
+    expect(
+      component.messageFailureReason({
+        ...baseEvent,
+        errorCode: 'favorite_preflight_invalid_response',
+      }),
+    ).toContain('vor dem Versand');
+    expect(
+      component.messageFailureReason({ ...baseEvent, errorCode: 'invalid_response' }),
+    ).toContain('Postfach');
+    expect(
+      component.messageFailureReason({
+        ...baseEvent,
+        state: 'outcome_unknown',
+        errorCode: 'invalid_response',
+      }),
+    ).toContain('nicht eindeutig bestätigt');
     expect(component.messageFailureReason({ ...baseEvent, errorCode: 'reply_not_allowed' })).toBe(
       'In diesem Gespräch erlaubt Vinted keine Antwort.',
     );

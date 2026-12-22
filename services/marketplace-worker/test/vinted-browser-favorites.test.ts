@@ -486,6 +486,55 @@ test('sends a favorite reply once and confirms the new own message', async () =>
     ],
   );
 });
+test('nur sichere Lesefehler vor der Gesprächserstellung erlauben einen neuen Versuch', async () => {
+  const { page, requests } = browser({ wrongOriginPath: '/api/v2/users/current' });
+  assert.deepEqual(await sendVintedFavoriteMessage(page, '123', command, async () => undefined), {
+    outcome: 'failed',
+    errorCode: 'favorite_preflight_invalid_response',
+  });
+  assert.equal(
+    requests.some((r) => r.path === inquiry),
+    false,
+  );
+  assert.deepEqual(
+    await sendVintedFavoriteOffer(
+      page,
+      '123',
+      offerCommand,
+      async () => undefined,
+      async () => true,
+    ),
+    { outcome: 'failed', errorCode: 'favorite_preflight_invalid_response' },
+  );
+  assert.equal(
+    requests.some((r) => r.path.endsWith('/offers')),
+    false,
+  );
+});
+test('eine laufende Verlängerung wird vor dem Versand abgewartet, Gastzugriff verlangt eine Anmeldung', async () => {
+  const { page, requests } = browser({
+    rejectedPath: '/api/v2/users/current',
+    rejectedStatus: 403,
+  });
+  const renewing = Object.assign(page, { url: () => 'https://www.vinted.de/session-refresh' });
+  assert.deepEqual(
+    await sendVintedFavoriteMessage(renewing, '123', command, async () => undefined),
+    { outcome: 'failed', errorCode: 'favorite_preflight_unavailable' },
+  );
+  assert.equal(requests.length, 0);
+  Object.assign(page, {
+    url: () => 'https://www.vinted.de/',
+    context: () => ({ cookies: async () => [] }),
+  });
+  assert.deepEqual(await sendVintedFavoriteMessage(page, '123', command, async () => undefined), {
+    outcome: 'failed',
+    errorCode: 'login_required',
+  });
+  assert.equal(
+    requests.some((r) => r.path === inquiry),
+    false,
+  );
+});
 for (const [rejectedPath, step] of [
   ['/api/v2/users/current', 'identity'],
   ['/api/v2/wardrobe/123/items?page=1&per_page=20', 'wardrobe'],

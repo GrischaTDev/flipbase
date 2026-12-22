@@ -59,7 +59,17 @@ import {
   type MessagePlaceholder,
 } from '../../models/message-placeholders';
 
+const favoriteCheckFailures = {
+  invalid_response: 'Die Antwort von Vinted konnte nicht verarbeitet werden. Prüfe Dein Postfach.',
+  favorite_preflight_invalid_response:
+    'Vinted hat bei der Prüfung vor dem Versand unerwartete Daten geliefert.',
+  favorite_preflight_unavailable: 'Die Verbindung zu Vinted ist vor dem Versand abgebrochen.',
+  challenge_required:
+    'Vinted verlangt eine zusätzliche Prüfung. Öffne Vinted im verknüpften Browserprofil.',
+};
+
 const offerFailureLabels: Readonly<Record<string, string>> = {
+  ...favoriteCheckFailures,
   missing_transaction: 'Für dieses Gespräch fehlt die Zuordnung zu einem Vinted-Angebot.',
   inactive_item: 'Der Artikel ist nicht mehr für ein Angebot verfügbar.',
   invalid_price: 'Der berechnete Angebotspreis liegt außerhalb unserer zulässigen Preisgrenzen.',
@@ -94,6 +104,7 @@ const offerFailureLabels: Readonly<Record<string, string>> = {
 };
 
 const messageFailureLabels: Readonly<Record<string, string>> = {
+  ...favoriteCheckFailures,
   discount_unavailable: 'Für den Artikel konnte kein gültiger Rabatt eingesetzt werden.',
   invalid_template: 'Der Text ist nach dem Einsetzen der Platzhalter zu lang.',
   source_partial:
