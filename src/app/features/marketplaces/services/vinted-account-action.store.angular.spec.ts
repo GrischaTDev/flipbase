@@ -199,6 +199,44 @@ it('meldet erfolgreiche Hintergrundschritte nicht als eigene Erfolge und erhält
   expect(store.entries()[0].action.state).toBe('outcome_unknown');
   expect(store.hasFailure()).toBe(true);
 });
+
+it('blendet für Cloud-Einrichtungs- und Sitzungsstarts keinen separaten Erfolgs-Toast ein', async () => {
+  const success = vi.spyOn(TestBed.inject(ToastService), 'success');
+  list.mockResolvedValue([
+    {
+      ...action,
+      id: '66666666-6666-4666-8666-666666666661',
+      kind: 'cloud_setup_open',
+      state: 'running',
+    },
+    {
+      ...action,
+      id: '66666666-6666-4666-8666-666666666662',
+      kind: 'cloud_session_open',
+      state: 'running',
+    },
+  ]);
+  const store = TestBed.inject(VintedAccountActionStore);
+  await settle();
+  list.mockResolvedValue([
+    {
+      ...action,
+      id: '66666666-6666-4666-8666-666666666661',
+      kind: 'cloud_setup_open',
+      state: 'succeeded',
+      version: 3,
+    },
+    {
+      ...action,
+      id: '66666666-6666-4666-8666-666666666662',
+      kind: 'cloud_session_open',
+      state: 'succeeded',
+      version: 3,
+    },
+  ]);
+  await store.refresh();
+  expect(success).not.toHaveBeenCalled();
+});
 it('übernimmt keine ältere Version und entfernt fremde Daten sofort beim Workspacewechsel', async () => {
   const store = TestBed.inject(VintedAccountActionStore);
   await settle();

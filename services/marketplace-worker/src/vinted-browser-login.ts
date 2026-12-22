@@ -73,6 +73,54 @@ export type VintedLoginDiagnosticOutcome =
 export type VintedLoginAbortKind =
   'none' | 'interaction_required' | 'user_close' | 'session_ended' | 'unexpected_page' | 'error';
 
+export type VintedLoginDiagnosticDetail =
+  | 'not_reachable'
+  | 'not_ready'
+  | 'scale_invalid'
+  | 'pointer_missed'
+  | 'pointer_moved'
+  | 'mouse_timeout'
+  | 'focus_lost'
+  | 'credentials_changed'
+  | 'desktop_unavailable'
+  | 'desktop_failed'
+  | 'timeout'
+  | 'other';
+
+function classifyLoginErrorDetail(error: unknown): VintedLoginDiagnosticDetail {
+  if (error instanceof errors.TimeoutError) return 'timeout';
+  if (!(error instanceof Error)) return 'other';
+  switch (error.message) {
+    case 'Anmeldefeld ist nicht erreichbar':
+      return 'not_reachable';
+    case 'Anmeldefeld wurde nicht rechtzeitig bereit':
+      return 'not_ready';
+    case 'Browserposition konnte nicht zugeordnet werden':
+      return 'scale_invalid';
+    case 'Anmeldefeld wurde nicht mit der Maus erreicht':
+      return 'pointer_missed';
+    case 'Mausposition wurde verändert':
+      return 'pointer_moved';
+    case 'Native Mausbewegung nicht bestätigt':
+      return 'mouse_timeout';
+    case 'Anmeldefeld hat den Fokus verloren':
+    case 'Anmeldefeld hat während der Eingabe den Fokus verloren':
+      return 'focus_lost';
+    case 'Anmeldefelder wurden während der Eingabe verändert':
+    case 'Anmeldefeld enthält nach der Eingabe einen anderen Wert':
+    case 'Anmeldefeld wurde vor der Eingabe verändert':
+      return 'credentials_changed';
+    case 'Native Anmeldebedienung ist nicht verfügbar':
+      return 'desktop_unavailable';
+    case 'Browserbedienung fehlgeschlagen':
+    case 'Ungültige Browserposition':
+    case 'Mausposition konnte nicht geprüft werden':
+      return 'desktop_failed';
+    default:
+      return 'other';
+  }
+}
+
 /**
  * Datensparsame Phasenmeldung für reguläre Anmeldevorgänge: enthält nur kurzlebige
  * Vorgangskennung, relative Zeit, feste Phase, Zähler und Ergebnis ohne URLs, IPs,
@@ -89,6 +137,7 @@ export interface VintedLoginDiagnosticEvent {
   challengeDetected: boolean;
   outcome: VintedLoginDiagnosticOutcome;
   abortKind: VintedLoginAbortKind;
+  detail?: VintedLoginDiagnosticDetail;
 }
 
 export type VintedLoginDiagnosticSink = (event: VintedLoginDiagnosticEvent) => void;
@@ -220,6 +269,7 @@ async function submitVintedLoginOnce(
       responseConfirmed: boolean;
       challengeDetected: boolean;
       abortKind: VintedLoginAbortKind;
+      detail?: VintedLoginDiagnosticDetail;
     },
   ) => {
     writeVintedLoginDiagnostic(
@@ -237,6 +287,7 @@ async function submitVintedLoginOnce(
         challengeDetected: options.challengeDetected,
         outcome,
         abortKind: options.abortKind,
+        ...(options.detail ? { detail: options.detail } : {}),
       },
       diagnostic.sink,
     );
@@ -510,14 +561,16 @@ async function submitVintedLoginOnce(
       : submissionStarted
         ? 'unknown'
         : 'form_unavailable';
+    const abortKind: VintedLoginAbortKind = challengeDetected
+      ? 'interaction_required'
+      : unexpectedPage
+        ? 'unexpected_page'
+        : 'error';
     emitDiagnostic(outcome, {
       responseConfirmed: challengeDetected,
       challengeDetected,
-      abortKind: challengeDetected
-        ? 'interaction_required'
-        : unexpectedPage
-          ? 'unexpected_page'
-          : 'error',
+      abortKind,
+      ...(abortKind === 'error' ? { detail: classifyLoginErrorDetail(failure) } : {}),
     });
     if (challengeDetected) return 'interaction_required';
     return submissionStarted ? 'submission_unconfirmed' : 'form_unavailable';

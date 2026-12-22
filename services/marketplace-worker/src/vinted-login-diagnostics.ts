@@ -48,6 +48,7 @@ export function parseVintedLoginDiagnostic(input: unknown): VintedLoginDiagnosti
           'challengeDetected',
           'outcome',
           'abortKind',
+          'detail',
         ].includes(key),
     ) ||
     value.event !== 'marketplace_login_diagnostic' ||
@@ -104,7 +105,26 @@ export function parseVintedLoginDiagnostic(input: unknown): VintedLoginDiagnosti
       'error',
     ] as const
   ).find((abortKind) => abortKind === value.abortKind);
-  if (!phase || !outcome || !abortKind) return undefined;
+  const detail =
+    value.detail === undefined
+      ? undefined
+      : (
+          [
+            'not_reachable',
+            'not_ready',
+            'scale_invalid',
+            'pointer_missed',
+            'pointer_moved',
+            'mouse_timeout',
+            'focus_lost',
+            'credentials_changed',
+            'desktop_unavailable',
+            'desktop_failed',
+            'timeout',
+            'other',
+          ] as const
+        ).find((candidate) => candidate === value.detail);
+  if (!phase || !outcome || !abortKind || (value.detail !== undefined && !detail)) return undefined;
   return {
     event: 'marketplace_login_diagnostic',
     attemptId: value.attemptId,
@@ -116,5 +136,6 @@ export function parseVintedLoginDiagnostic(input: unknown): VintedLoginDiagnosti
     challengeDetected: value.challengeDetected,
     outcome,
     abortKind,
+    ...(detail ? { detail } : {}),
   };
 }

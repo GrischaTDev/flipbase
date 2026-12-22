@@ -10,6 +10,19 @@
     padding: 0;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    /* Blendet den blinkenden Textcursor auf nicht bearbeitbaren Flächen aus (z. B. bei aktivem F7-Caret-Browsing). */
+    caret-color: transparent;
+  }
+
+  :where(
+    input:not([type='button']):not([type='submit']):not([type='reset']):not([type='checkbox']):not(
+        [type='radio']
+      ):not([type='file']):not([type='range']):not([type='color']):not([type='image']),
+    textarea,
+    [contenteditable='true'],
+    [contenteditable='']
+  ) {
+    caret-color: auto;
   }
 
   /* Tailwind Preflight setzt semantische Textcontainer sonst auf ui-monospace. */

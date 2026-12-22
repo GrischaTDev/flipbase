@@ -243,7 +243,7 @@ it('blockiert eine neue lokale Verbindung bei bekannter Browserprofilbindung', a
     expiresAt: '2026-10-07T10:00:00.000Z',
     state: 'expired',
   });
-  fixture.componentInstance.openDialog();
+  fixture.componentInstance.openDialog(undefined, 'local');
   fixture.componentInstance.name.setValue('Noch ein Konto');
   fixture.detectChanges();
   expect(fixture.nativeElement.textContent).toContain('@profilkonto');
@@ -256,7 +256,7 @@ it('blockiert eine neue lokale Verbindung bei bekannter Browserprofilbindung', a
 });
 it('erlaubt unbekannten Erweiterungsstatus mit Profilanleitung und freie lokale Verbindung', async () => {
   const fixture = await createFixture();
-  fixture.componentInstance.openDialog();
+  fixture.componentInstance.openDialog(undefined, 'local');
   fixture.componentInstance.name.setValue('Mein Konto');
   fixture.detectChanges();
   expect(fixture.nativeElement.textContent).toContain('Chrome oder Brave');
@@ -269,6 +269,19 @@ it('erlaubt unbekannten Erweiterungsstatus mit Profilanleitung und freie lokale 
     '/marketplaces/vinted/local-connect',
     'new-account',
   ]);
+});
+it('wählt beim Hinzufügen standardmäßig den Cloudbrowser aus, wenn Cloud verfügbar ist', async () => {
+  const fixture = await createFixture();
+  fixture.componentInstance.openDialog();
+  fixture.detectChanges();
+  expect(fixture.componentInstance.connectionMethod.value).toBe('cloud');
+});
+it('fällt beim Hinzufügen auf lokal zurück, wenn Cloud nicht verfügbar ist', async () => {
+  cloud.available.mockResolvedValueOnce(false);
+  const fixture = await createFixture();
+  fixture.componentInstance.openDialog();
+  fixture.detectChanges();
+  expect(fixture.componentInstance.connectionMethod.value).toBe('local');
 });
 it('beachtet die Kontogrenze auch nach Öffnen und erlaubt weiterhin Umbenennen', async () => {
   const fixture = await createFixture();

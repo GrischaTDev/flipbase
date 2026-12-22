@@ -151,9 +151,22 @@ test('login diagnostics reject private, malformed and mismatched fields without 
     { challengeDetected: 'false' },
     { outcome: 'private-password' },
     { abortKind: 'private-password' },
+    { detail: 'private-password' },
     { password: 'private-password' },
   ].map((fields) => ({ ...submittedLoginDiagnostic, ...fields }));
   for (const event of invalid) assert.equal(parseVintedLoginDiagnostic(event), undefined);
+  assert.deepEqual(
+    parseVintedLoginDiagnostic({
+      ...submittedLoginDiagnostic,
+      abortKind: 'error',
+      detail: 'pointer_missed',
+    }),
+    {
+      ...submittedLoginDiagnostic,
+      abortKind: 'error',
+      detail: 'pointer_missed',
+    },
+  );
   for (const context of [
     null,
     [],

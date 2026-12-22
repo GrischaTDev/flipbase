@@ -1514,6 +1514,7 @@ describe('Vinted-Bereich in Flipbase', () => {
     ).toEqual(['Testkonto B', 'Testkonto A']);
   });
   it('legt ein neues Konto lokal an, auch wenn der Cloudbrowser nicht verfügbar ist', async () => {
+    cloudApi.available.mockResolvedValue(false);
     const created = {
       ...fixtureConnections[1],
       displayName: 'Mein Konto',
@@ -1613,6 +1614,7 @@ describe('Vinted-Bereich in Flipbase', () => {
     harness.detectChanges();
     const component = harness.fixture.debugElement.query(By.directive(MarketplaceAccountsComponent))
       .componentInstance as MarketplaceAccountsComponent;
+    component.selectConnectionMethod('local');
     component.name.setValue('Mein Konto');
     await component.save();
     harness.detectChanges();
@@ -1636,6 +1638,7 @@ describe('Vinted-Bereich in Flipbase', () => {
     harness.detectChanges();
     const component = harness.fixture.debugElement.query(By.directive(MarketplaceAccountsComponent))
       .componentInstance as MarketplaceAccountsComponent;
+    component.selectConnectionMethod('local');
     component.name.setValue('Mein Konto');
     const saving = component.save();
     component.closeDialog();
