@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-22 - Juna - Direkten Bild-Upload im Vinted-Verkaufsformular erkennen
+
+- Ein Abbruch beim ersten Foto ließ sich lokal nachstellen. Vinteds Formular kann den Bilderdienst direkt verwenden und nach dessen Antwort eine lokale Vorschau behalten. Die bisherige Beobachtung erfasste nur den älteren Fotodienst.
+- Der Worker prüft die Antwort des Bilderdienstes, das Konto, die gesendete Datei und die lokale Vorschau. Kodiert das Formular größere Bilder neu, prüft er die erwartete Ausgabe im selben Browser. Vor dem Absenden prüft er die Reihenfolge, danach die gespeicherten Bildkennungen. Er startet keine zusätzlichen Uploads.
+- Die Bildverarbeitung wurde am ursprünglichen Foto offline überprüft. Die Browserfälle verwenden künstliche Bilder und simulierte Vinted-Antworten. Die reale Antwort des fehlgeschlagenen Versuchs ist nicht gespeichert. Kein echtes Inserat geändert.
+
 ## 2026-12-22 - Juna - Ladeoptimierungen mit dem neuen Versandablauf zusammenführen
 
 - Die Versandliste teilt laufende Kontoabfragen mit der Übersicht und verwirft verspätete Ergebnisse bei einem Wechsel des Arbeitsbereichs. Die neuen gemeinsamen Versandeinstellungen und die Meldungen zu Versandproblemen bleiben erhalten.

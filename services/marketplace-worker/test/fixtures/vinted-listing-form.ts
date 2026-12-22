@@ -8,6 +8,7 @@ export async function createVintedListingFormFixture(
     hiddenPackage?: boolean;
     publishing?: boolean;
     localPreview?: boolean;
+    directUpload?: boolean;
     savedPrice?: string;
     savedMain?: boolean;
     active?: boolean;
@@ -85,6 +86,18 @@ export async function createVintedListingFormFixture(
     if (savedBody && path === '/items/456/edit')
       return route.fulfill({ contentType: 'text/html; charset=utf-8', body: savedBody });
     if (route.request().method() !== 'GET') writes++;
+    if (path === '/images/public/api/v2/images') {
+      uploads++;
+      return route.fulfill({
+        headers: { 'Access-Control-Allow-Origin': 'https://www.vinted.de' },
+        json: {
+          id: options.uploadedPhotoFolders![uploads - 1],
+          user_id: account,
+          signature: 'test',
+          created_at: new Date().toISOString(),
+        },
+      });
+    }
     if (path === '/fixture/photo' || path === '/api/v2/photos') {
       uploads++;
       uploadedFileNames.push(new URL(route.request().url()).searchParams.get('name') ?? '');
@@ -269,6 +282,23 @@ export async function createVintedListingFormFixture(
         const wrapper=document.createElement('div');wrapper.dataset.testid='image-wrapper-'+grid.querySelectorAll('[data-testid^="image-wrapper-"]').length;
         const image=document.createElement('img');image.src=URL.createObjectURL(event.target.files[0]);wrapper.append(image);
         grid.append(wrapper);
+        if (${!!options.directUpload}) {
+          const file=event.target.files[0];
+          await image.decode();
+          const canvas=document.createElement('canvas');
+          const width=image.naturalWidth*1600/image.naturalHeight;
+          canvas.width=width;
+          canvas.height=1600;
+          canvas.getContext('2d').drawImage(image,0,0,width,1600);
+          const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.95));
+          const form = new FormData();
+          form.append('photo_type','item');
+          form.append('stream',blob,file.name);
+          const result=await (await fetch('https://api.vinted.de/images/public/api/v2/images',{method:'POST',body:form})).json();
+          image.dataset.upload='https://images1.vinted.net/tc/'+result.id+'/f800/1788288106.webp';
+          image.src=URL.createObjectURL(blob);
+          return;
+        }
         if (${!!options.localPreview}) {
           const form = new FormData();
           form.append('photo[file]',event.target.files[0]);

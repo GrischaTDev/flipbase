@@ -9,6 +9,7 @@ import { assertVintedListingAccount } from './vinted-browser-listing-fields.ts';
 import {
   vintedListingFormSelector,
   vintedListingPhotoAssetKey,
+  vintedListingPhotosMatch,
   collectVintedListingPhotoState as collectPhotoState,
   type VintedListingPhotoState as PhotoState,
 } from './vinted-listing-contracts.ts';
@@ -19,7 +20,15 @@ export interface VintedUploadedListingPhoto {
   /** Bestätigte Fotokachel, kein Beleg für ein gespeichertes Inserat. */
   readonly previewUrl: string;
   readonly localUrl?: string;
+  /** Beim direkten Upload vergibt Vinted die Bildkennung vor der öffentlichen CDN-Adresse. */
+  readonly directImageId?: string;
 }
+
+// Das native Formular entscheidet zwischen Fotodienst und direktem Bilderdienst.
+const directUpload =
+  /^https:\/\/(?:api\.vinted\.de|www\.vinted\.de\/web\/gateway)\/images\/public\/api\/v2\/images(?:\?|$)/;
+const photoUpload = /^https:\/\/www\.vinted\.de\/api\/v2\/(?:item_upload\/)?photos(?:\?|$)/;
+const imageFolder = /^[A-Za-z0-9_-]{33}$/;
 
 /** Nur dieselbe geprüfte lokale Vorschau an derselben Stelle darf den Uploadbeleg weiterverwenden. */
 export async function readVintedUploadGrid(
@@ -29,19 +38,64 @@ export async function readVintedUploadGrid(
   const state = await page.evaluate(collectPhotoState);
   for (const [index, photo] of accepted.entries()) {
     const item = state.items[index];
-    if (item && photo.localUrl && item.localUrl === photo.localUrl) item.url = photo.previewUrl;
+    if (item && !photo.directImageId && photo.localUrl && item.localUrl === photo.localUrl)
+      item.url = photo.previewUrl;
   }
   return state;
 }
 
 type PhotoReceipt =
-  { url: string } | 'photo_upload_rejected' | 'photo_upload_network' | 'photo_upload_unverified';
+  | { url: string; bytes: Buffer }
+  | { directImageId: string; bytes: Buffer }
+  | 'photo_upload_rejected'
+  | 'photo_upload_network'
+  | 'photo_upload_unverified';
+
+/**
+ * Vinteds Formular kodiert große Fotos vor der Übertragung erneut. Nur wenn die Bytes
+ * abweichen, die Ausgabe im selben Browser zum Vergleich nachbilden. Nichts erneut senden.
+ */
+export async function matchesVintedPhotoEncoding(
+  page: Page,
+  original: Buffer,
+  mimeType: string,
+  sent: Buffer,
+): Promise<boolean> {
+  if (original.equals(sent)) return true;
+  if (original.length < 1024 * 1024) return false;
+  const digest = await page.evaluate(
+    async ({ base64, mimeType }) => {
+      const image = new Image();
+      image.src = 'data:' + mimeType + ';base64,' + base64;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight));
+      canvas.width = image.naturalWidth * scale;
+      canvas.height = image.naturalHeight * scale;
+      const context = canvas.getContext('2d');
+      if (!context) return null;
+      context.drawImage(image, 0, 0, image.naturalWidth * scale, image.naturalHeight * scale);
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, mimeType, 0.95),
+      );
+      if (!blob) return null;
+      return Array.from(
+        new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())),
+      );
+    },
+    { base64: original.toString('base64'), mimeType },
+  );
+  return !!digest && createHash('sha256').update(sent).digest().equals(Buffer.from(digest));
+}
 
 async function photoReceipt(
+  page: Page,
   request: Request,
   response: PlaywrightResponse | null,
   name: string,
   bytes: Buffer,
+  mimeType: string,
+  accountId: string,
 ): Promise<PhotoReceipt> {
   if (!response || response.status() >= 500) return 'photo_upload_network';
   if (response.status() >= 400) return 'photo_upload_rejected';
@@ -49,17 +103,13 @@ async function photoReceipt(
   const body: unknown = await response.json();
   if (body && typeof body === 'object' && 'code' in body && body.code !== 0)
     return 'photo_upload_unverified';
-  const photo = body && typeof body === 'object' && 'photo' in body ? body.photo : body;
-  const url = parseVintedItemPhotos([photo])?.[0]?.urls.find((candidate) =>
-    vintedListingPhotoAssetKey(candidate),
-  );
+  const direct = directUpload.test(request.url());
   const data = request.postDataBuffer();
   const type = request.headers()['content-type'];
   if (
-    !url ||
     !data ||
     !type?.startsWith('multipart/form-data;') ||
-    data.length > bytes.length + 65536
+    data.length > Math.max(bytes.length, 9 * 1024 * 1024) + 65536
   )
     return 'photo_upload_unverified';
   const form = await new Response(new Uint8Array(data), {
@@ -71,11 +121,43 @@ async function photoReceipt(
     files.length !== 1 ||
     !file ||
     file.name !== name ||
-    file.size !== bytes.length ||
-    !bytes.equals(new Uint8Array(await file.arrayBuffer()))
+    file.type !== mimeType ||
+    !file.size ||
+    (direct &&
+      (form.get('stream') !== file ||
+        form.getAll('stream').length !== 1 ||
+        form.getAll('photo_type').length !== 1 ||
+        form.get('photo_type') !== 'item'))
   )
     return 'photo_upload_unverified';
-  return { url };
+  const sent = Buffer.from(await file.arrayBuffer());
+  if (!(await matchesVintedPhotoEncoding(page, bytes, mimeType, sent)))
+    return 'photo_upload_unverified';
+  if (direct) {
+    // Die Signatur bleibt beim Formular. Nur die zum Konto gehörige Bildkennung übernehmen.
+    if (
+      !body ||
+      typeof body !== 'object' ||
+      !('user_id' in body) ||
+      !(
+        body.user_id === accountId ||
+        (Number.isSafeInteger(body.user_id) && String(body.user_id) === accountId)
+      ) ||
+      !('signature' in body) ||
+      typeof body.signature !== 'string' ||
+      !body.signature.trim() ||
+      !('id' in body) ||
+      typeof body.id !== 'string' ||
+      !imageFolder.test(body.id)
+    )
+      return 'photo_upload_unverified';
+    return { directImageId: body.id, bytes: sent };
+  }
+  const photo = body && typeof body === 'object' && 'photo' in body ? body.photo : body;
+  const url = parseVintedItemPhotos([photo])?.[0]?.urls.find((candidate) =>
+    vintedListingPhotoAssetKey(candidate),
+  );
+  return url ? { url, bytes: sent } : 'photo_upload_unverified';
 }
 
 async function matchesLocalPreview(page: Page, url: string, bytes: Buffer): Promise<boolean> {
@@ -108,9 +190,61 @@ function matchesPrefix(
   return (
     state.valid &&
     state.items.length >= accepted.length &&
-    accepted.every(
-      (photo, index) => state.items[index]?.url === photo.previewUrl && state.items[index]?.ready,
+    accepted.every((photo, index) => {
+      const current = state.items[index];
+      return (
+        current?.ready &&
+        (photo.directImageId
+          ? !!photo.localUrl && current.localUrl === photo.localUrl
+          : current.url === photo.previewUrl)
+      );
+    })
+  );
+}
+
+/** Unmittelbar vor dem Absenden alle lokal gebliebenen Kacheln in ihrer gebundenen Reihenfolge prüfen. */
+export function vintedUploadGridMatches(
+  uploaded: readonly VintedUploadedListingPhoto[],
+  state: PhotoState,
+  originalIds: readonly string[],
+): boolean {
+  if (!uploaded.some((photo) => photo.directImageId))
+    return vintedListingPhotosMatch(uploaded, state, originalIds);
+  return (
+    uploaded.length === originalIds.length &&
+    uploaded.length === state.items.length &&
+    matchesPrefix(state, uploaded) &&
+    new Set(originalIds).size === uploaded.length &&
+    new Set(uploaded.map((photo) => photo.directImageId)).size === uploaded.length &&
+    new Set(uploaded.map((photo) => photo.localUrl)).size === uploaded.length &&
+    uploaded.every(
+      (photo, index) =>
+        !!photo.directImageId &&
+        imageFolder.test(photo.directImageId) &&
+        photo.sourceImageId === originalIds[index] &&
+        state.items[index]?.index === index,
     )
+  );
+}
+
+/** Beim Nachlesen gibt es keine Blob-URLs mehr. Die Bildkennung muss je Position eindeutig im CDN-Pfad stehen. */
+export function directPhotosMatchSaved(
+  uploaded: readonly VintedUploadedListingPhoto[],
+  originalIds: readonly string[],
+  saved: readonly (readonly string[])[],
+): boolean {
+  return (
+    uploaded.length > 0 &&
+    uploaded.length === originalIds.length &&
+    uploaded.length === saved.length &&
+    new Set(uploaded.map((photo) => photo.directImageId)).size === uploaded.length &&
+    uploaded.every((photo, index) => {
+      if (!photo.directImageId || photo.sourceImageId !== originalIds[index]) return false;
+      const folders = new Set(
+        saved[index]!.map((url) => vintedListingPhotoAssetKey(url)?.split('/')[0]).filter(Boolean),
+      );
+      return folders.size === 1 && folders.has(photo.directImageId);
+    })
   );
 }
 
@@ -251,22 +385,22 @@ export async function uploadVintedListingPhotos(
     );
     let receipt: PhotoReceipt | undefined;
     let requests = 0;
+    let directRequest = false;
     let otherForms = 0;
     let httpStatus: number | undefined;
     // Nur den vom Formular gestarteten Upload beobachten, nie selbst eine zweite Datei senden.
     const observe = (request: Request) => {
+      const direct = directUpload.test(request.url());
       if (
         request.method() !== 'POST' ||
         request.redirectedFrom() ||
-        !request.url().startsWith('https://www.vinted.de/') ||
+        (!request.url().startsWith('https://www.vinted.de/') && !direct) ||
         request.serviceWorker() ||
         request.frame() !== page.mainFrame()
       )
         return;
       // Fremde Formularwege liefern nur einen Diagnosehinweis, niemals einen Uploadbeleg.
-      if (
-        !/^https:\/\/www\.vinted\.de\/api\/v2\/(?:item_upload\/)?photos(?:\?|$)/.test(request.url())
-      ) {
+      if (!photoUpload.test(request.url()) && !direct) {
         if (requests || !request.headers()['content-type']?.startsWith('multipart/form-data;'))
           return;
         otherForms++;
@@ -280,6 +414,7 @@ export async function uploadVintedListingPhotos(
         return;
       }
       httpStatus = undefined;
+      directRequest ||= direct;
       if (++requests > 1) {
         receipt = 'photo_upload_unverified';
         return;
@@ -288,7 +423,15 @@ export async function uploadVintedListingPhotos(
         .response()
         .then((response) => {
           if (requests === 1) httpStatus = response?.status();
-          return photoReceipt(request, response, uploadFileName, buffer);
+          return photoReceipt(
+            page,
+            request,
+            response,
+            uploadFileName,
+            buffer,
+            upload.mimeType,
+            accountId,
+          );
         })
         .catch(() => 'photo_upload_unverified' as const)
         .then((result) => {
@@ -318,16 +461,23 @@ export async function uploadVintedListingPhotos(
         const last = current.items[accepted.length];
         if (receipt === 'photo_upload_rejected')
           throw new VintedListingReadError(receipt, httpStatus);
-        if (current.items.length === accepted.length + 1 && last?.ready && last.url) {
+        if (
+          !directRequest &&
+          current.items.length === accepted.length + 1 &&
+          last?.ready &&
+          last.url
+        ) {
           uploaded = { sourceImageId: original.id, previewUrl: last.url };
           break;
         }
         if (last?.ready && last.localUrl && typeof receipt === 'object') {
           const proof = receipt;
-          if ((await matchesLocalPreview(page, last.localUrl, buffer)) && receipt === proof) {
+          if ((await matchesLocalPreview(page, last.localUrl, proof.bytes)) && receipt === proof) {
             uploaded = {
               sourceImageId: original.id,
-              previewUrl: proof.url,
+              ...('url' in proof
+                ? { previewUrl: proof.url }
+                : { previewUrl: last.localUrl, directImageId: proof.directImageId }),
               localUrl: last.localUrl,
             };
             break;
@@ -354,6 +504,12 @@ export async function uploadVintedListingPhotos(
       const confirmed = await readVintedUploadGrid(page, expected);
       if (
         (uploaded.localUrl && requests !== 1) ||
+        (uploaded.directImageId &&
+          accepted.some(
+            (photo) =>
+              photo.directImageId === uploaded.directImageId ||
+              photo.localUrl === uploaded.localUrl,
+          )) ||
         !matchesPrefix(confirmed, expected) ||
         confirmed.items.length !== accepted.length + 1
       )
