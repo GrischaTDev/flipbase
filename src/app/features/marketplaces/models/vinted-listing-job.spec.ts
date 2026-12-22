@@ -304,8 +304,11 @@ it('benennt konkrete Diagnose-Schritte für fehlgeschlagene Vinted-Fotovorschaue
     'Vinted hat das hochgeladene Foto nicht übernommen',
   );
   expect(vintedRelistingJobLabel({ ...base, stage: 'photo_preview_timeout_url' }, 0)).toBe(
-    'Vinted-Fotoupload wurde nicht abgeschlossen',
+    'Die Bildadresse der Vinted-Vorschau konnte nicht bestätigt werden',
   );
+  expect(
+    vintedRelistingJobLabel({ ...base, state: 'failed', stage: 'photo_upload_rejected' }, 0),
+  ).toBe('Vinted hat den Fotoupload abgelehnt');
   expect(vintedRelistingJobLabel({ ...base, stage: 'photo_preview_timeout_render' }, 0)).toBe(
     'Vinted-Fotovorschau konnte nicht geladen werden',
   );

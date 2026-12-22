@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { VintedListingDraftService } from './vinted-listing-draft.service';
+import type { VintedListingJob } from '../models/vinted-listing-job';
 import { emptyVintedListingContent } from '../models/vinted-listing-content';
 const body = {
   id: '9007199254740999',
@@ -16,6 +17,44 @@ const body = {
 };
 afterEach(() => TestBed.resetTestingModule());
 describe('Vinted-Entwurfservice', () => {
+  it.each([
+    [
+      'Gleiche deinen Vinted-Kleiderschrank vollständig ab und versuche es danach erneut.',
+      'sync_required',
+    ],
+    [
+      'Im Vinted-Kleiderschrank könnte bereits ein passendes Inserat stehen. Prüfe den Auftrag erneut.',
+      'request_failed',
+    ],
+  ])('unterscheidet Freigabesperren mit gleichem SQL-Code (%s)', async (message, code) => {
+    const rpc = vi.fn().mockResolvedValue({ data: null, error: { code: '55000', message } });
+    TestBed.configureTestingModule({
+      providers: [{ provide: SupabaseService, useValue: { client: { rpc } } }],
+    });
+    const job = {
+      id: '30',
+      workspaceId: body.workspaceId,
+      draftId: body.id,
+      connectionId: 'account-a',
+      version: 2,
+    } as VintedListingJob;
+    const draft = {
+      ...body,
+      connectionId: 'account-a',
+      content: emptyVintedListingContent(),
+      publication: job,
+    };
+    await expect(
+      TestBed.inject(VintedListingDraftService).releaseUncertain(draft, job),
+    ).rejects.toMatchObject({ code, message });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('marketplace_release_uncertain_listing_draft', {
+      p_workspace_id: body.workspaceId,
+      p_id: body.id,
+      p_expected_revision: 1,
+      p_job_id: '30',
+      p_expected_job_version: 2,
+    });
+  });
   it('uses the creation date for stable pagination and keeps the server order', async () => {
     const nextCursor = { id: body.id, createdAt: body.createdAt };
     const newerDraft = {

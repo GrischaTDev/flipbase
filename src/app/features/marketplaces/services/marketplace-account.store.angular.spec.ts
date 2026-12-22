@@ -1339,6 +1339,17 @@ describe('Wiederholen eines bereits gewählten gespeicherten Gesprächs', () => 
 });
 
 describe('Kontogebundene Marktplatzansicht', () => {
+  it('gleicht das Entwurfskonto ab, ohne die Auswahl zu wechseln', async () => {
+    await settle();
+    expect(await store.syncConnection('missing')).toBe(false);
+    expect(await store.syncConnection(accountB.connectionId)).toBe(true);
+    expect(browserApi.syncConnection).toHaveBeenCalledExactlyOnceWith(
+      { workspaceId: accountB.workspaceId, connectionId: accountB.connectionId },
+      'token-a',
+      expect.any(Function),
+    );
+    expect(store.selectedConnection()?.connectionId).toBe(accountA.connectionId);
+  });
   it('startet für lokale Verbindungen weder Cloudsync noch Browserbearbeitung', async () => {
     api.listConnections.mockResolvedValue({
       canManage: true,

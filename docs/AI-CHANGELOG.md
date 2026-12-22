@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-22 - Juna - Vinted-Fotobestätigung und Freigabe von Entwürfen
+
+- Der Worker prüft die vom Browser angezeigte Bildquelle. Bleibt die Vorschau lokal, braucht er eine eindeutige erfolgreiche Vinted-Antwort mit Foto-ID und Bildadresse sowie übereinstimmende Datei- und Vorschaudaten. Vor dem Absenden prüft er die Reihenfolge erneut. Gemeinsamer Fotoleser in Erweiterung 1.14.21.
+- Eindeutige Fotoabbrüche vor dem Absenden einer Neuanlage sperren den Entwurf nicht mehr als möglicherweise veröffentlicht. Bei bestätigter Freigabe alter Aufträge kann Flipbase einmal das zugehörige Konto abgleichen. Der Server prüft danach erneut die Versionen und mögliche Doppelungen.
+- Mit simulierten Vinted-Antworten geprüft. Für die gemeldeten Fälle fehlt die echte Uploadantwort. Keine echten Inserate geändert.
+
 ## 2026-12-22 - Juna - Vinted-Meldungen zusammenführen und Favoritenversand absichern
 
 - Die Glocke bevorzugt je Verkaufsschritt eine tatsächlich gemeldete Chatnachricht. Ohne passenden Chat bleiben Verkaufs- und Versandhinweise sichtbar. Vinted-Statusvarianten bei Zustellung, Stornierung und Rückerstattung werden zusammengeführt.

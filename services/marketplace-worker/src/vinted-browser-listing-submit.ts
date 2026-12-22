@@ -22,7 +22,10 @@ import {
   selectVintedListingField,
 } from './vinted-browser-listing-fields.ts';
 import { readVintedListingCategoryFields } from './vinted-browser-listing-form.ts';
-import { uploadVintedListingPhotos } from './vinted-browser-listing-photos.ts';
+import {
+  readVintedUploadGrid,
+  uploadVintedListingPhotos,
+} from './vinted-browser-listing-photos.ts';
 import {
   readVintedListingActiveState,
   verifyVintedListingSavedContent,
@@ -42,7 +45,6 @@ import {
   vintedListingFormSelector,
   collectVintedListingFormValues,
   collectVintedListingFormMetadata,
-  collectVintedListingPhotoState,
   parseVintedListingSnapshot,
   vintedListingFormMismatch,
   vintedListingPhotosMatch,
@@ -352,7 +354,7 @@ async function submitReservedVintedListing(
     if (
       !vintedListingPhotosMatch(
         uploaded,
-        await page.evaluate(collectVintedListingPhotoState),
+        await readVintedUploadGrid(page, uploaded),
         snapshot.images.map((image) => image.id),
       )
     )

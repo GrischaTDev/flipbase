@@ -749,7 +749,12 @@ export class MarketplaceAccountStore {
   }
 
   async syncSelectedConnection(): Promise<boolean> {
-    const connection = this.selectedConnection();
+    const id = this.selectedConnection()?.connectionId;
+    return id ? this.syncConnection(id) : false;
+  }
+
+  async syncConnection(connectionId: string): Promise<boolean> {
+    const connection = this.connections().find((account) => account.connectionId === connectionId);
     const token = this.auth.session()?.access_token;
     if (
       !connection ||
