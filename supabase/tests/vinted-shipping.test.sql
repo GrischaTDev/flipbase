@@ -29,6 +29,49 @@ select is((select count(*)::int from public.marketplace_account_actions where ex
 select is((select is_write from public.marketplace_account_actions where external_account_id='468'),false,'Standard ist lesend');
 update public.marketplace_account_entries set observed_at=now() where kind='sale' and connection_id='46800000-0000-4000-8000-000000000021';
 select is((select count(*)::int from public.marketplace_account_actions where external_account_id='468'),1,'Wiederholter Import bleibt idempotent');
+-- Zwei Verkäufe derselben Minute, aber nur ein Versandereignis aus dem Chat.
+savepoint shipping_bell;
+update public.marketplace_account_entries set body=body||'{"saleState":"shipped"}'::jsonb
+  where connection_id='46800000-0000-4000-8000-000000000021' and kind='sale';
+select id as shipped_id from public.team_notifications
+  where event_key='vinted_sale_draft_sources:'||(select id from public.vinted_sale_draft_sources
+    where seller_account_id='468' and transaction_id='1')||':shipped'
+  and member_id=(select id from public.workspace_members where workspace_id='46800000-0000-4000-8000-000000000011'
+    and user_id='46800000-0000-4000-8000-000000000001') \gset
+set local role authenticated;
+select set_config('request.jwt.claim.sub','46800000-0000-4000-8000-000000000001',true);
+select is((select count(*)::int from public.list_team_notifications() where title='Artikel verschickt'),2,'Ohne Chatmeldung bleiben beide Versandmeldungen erhalten');
+reset role;
+insert into public.marketplace_account_entries(id,workspace_id,connection_id,kind,external_id,body) values
+ ('46800000-0000-4000-8000-000000000099','46800000-0000-4000-8000-000000000011','46800000-0000-4000-8000-000000000021','conversation','201','{"title":"Käufer","partnerId":"555"}');
+insert into public.marketplace_message_notifications(workspace_id,connection_id,external_account_id,external_conversation_id,external_event_id,notification_kind,conversation_id,occurred_at,observed_at,notified_at)
+  values ('46800000-0000-4000-8000-000000000011','46800000-0000-4000-8000-000000000021','468','201','status_message:1','shipment_sent','46800000-0000-4000-8000-000000000099',now(),now(),null);
+set local role authenticated;
+select ok(exists(select from public.list_team_notifications() where id=:shipped_id),'Stiller Import verdrängt keine Verkaufsmeldung');
+reset role;
+update public.marketplace_message_notifications set notified_at=now() where connection_id='46800000-0000-4000-8000-000000000021';
+set local role authenticated;
+select is((select count(*)::int from public.list_team_notifications() where title='Artikel verschickt'),1,'Nur der andere Verkauf behält seine allgemeine Versandmeldung');
+select ok(not exists(select from public.list_team_notifications() where id=:shipped_id),'Passende Chatmeldung verdrängt den doppelten Eintrag');
+select is((select count(*)::int from public.list_team_notifications() where title='Sendung verschickt' and not read),1,'Die Chatmeldung selbst bleibt erhalten');
+select is(public.marketplace_read_message_notifications('46800000-0000-4000-8000-000000000011')->'items'->0->>'accountName','Versandkonto','Die Kontozuordnung der Chatmeldung bleibt erhalten');
+select ok(not has_function_privilege('anon','public.vinted_shipment_has_chat_alert(bigint)','execute'),'Keine anonyme Zuordnung von Versandmeldungen');
+select set_config('request.jwt.claim.sub','46800000-0000-4000-8000-000000000003',true);
+select ok(not public.vinted_shipment_has_chat_alert(:shipped_id),'Fremde Mitglieder erfahren nichts über die Zuordnung');
+select set_config('request.jwt.claim.sub','46800000-0000-4000-8000-000000000002',true);
+select ok(not public.vinted_shipment_has_chat_alert(:shipped_id),'Auch im Team ist die Zuordnung eines anderen Empfängers privat');
+select is((select count(*)::int from public.list_team_notifications() where title='Artikel verschickt'),1,'Auch in der persönlichen Teamglocke bleibt nur der andere Verkauf');
+select set_config('request.jwt.claim.sub','46800000-0000-4000-8000-000000000001',true);
+select public.marketplace_mark_message_notifications('46800000-0000-4000-8000-000000000011',null,true);
+select ok(not exists(select from public.list_team_notifications() where id=:shipped_id),'Weggeklickte Chatmeldung lässt die Dublette nicht wieder erscheinen');
+reset role;
+update public.marketplace_account_entries set body=body||jsonb_build_object('occurredAt',to_char(now() at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+  where kind='sale' and external_id='1' and connection_id='46800000-0000-4000-8000-000000000021';
+update public.marketplace_message_notifications set occurred_at=now()-interval '2 days'
+  where connection_id='46800000-0000-4000-8000-000000000021';
+set local role authenticated;
+select ok(exists(select from public.list_team_notifications() where id=:shipped_id),'Ein alter Versand im selben Chat verdrängt keine spätere Bestellung');
+rollback to shipping_bell;
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"46800000-0000-4000-8000-000000000001","role":"authenticated"}',true);
 insert into public.vinted_workspace_shipping_settings(workspace_id,auto_request)

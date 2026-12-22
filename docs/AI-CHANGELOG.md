@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-22 - Juna - Doppelmeldungen beim Vinted-Versand vermeiden
+
+- Die Glocke bevorzugt „Sendung verschickt“ aus dem zugehörigen Chat. „Artikel verschickt“ bleibt als Ersatz sichtbar, wenn eine freigegebene Chatmeldung fehlt. Die Zuordnung prüft Arbeitsbereich, Verkäufer, Transaktion und Chat.
+- Die Auswahl erfolgt vor der Begrenzung auf 50 Einträge. Sie greift auch für bestehende Meldungen, ohne Daten zu löschen oder den Lesestatus zu ändern. Versandprobleme bleiben eigenständige Meldungen.
+- Mit zwei gleichzeitigen Verkäufen, einem stillen Import, nachträglich freigegebener Meldung, gelöschter Anzeige, früherem Versand im selben Chat und getrennten Zugriffsrechten geprüft.
+
 ## 2026-12-22 - Juna - QR-Versandscheine im PDF erkennen
 
 - Das Vinted-Archiv und der Versand prüfen sichtbare PDFs ohne Typangabe auf einen großen QR-Code. Unklare Dateien bleiben einzeln als PDF verfügbar. Nur bestätigte Drucklabels gelangen in den Sammeldruck.
