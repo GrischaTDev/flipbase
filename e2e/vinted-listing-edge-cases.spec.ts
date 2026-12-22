@@ -3650,7 +3650,7 @@ for (const [width, theme] of [
       await apply.click();
       await expect(apply).toBeDisabled();
       await expect(backgroundEditor).toBeVisible();
-      expect(uploadCount).toBe(1);
+      expect(uploadCount).toBe(0);
       const remove = editor.getByRole('button', { name: 'KI-Hintergrund entfernen', exact: true });
       const galleryPhoto = editor.getByRole('img', { name: /^Vorschau für / });
       await expect(remove).toBeEnabled();
@@ -3663,7 +3663,7 @@ for (const [width, theme] of [
           'Der Artikel konnte auf diesem Foto nicht sicher zugeordnet werden.',
         );
         await expect(apply).toBeDisabled();
-        expect(uploadCount).toBe(1);
+        expect(uploadCount).toBe(0);
       }
       await editor
         .getByRole('button', { name: `Foto ${photoIndex === 0 ? 2 : 1} auswählen`, exact: true })
@@ -4135,7 +4135,7 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   await expect(backgroundEditor.getByRole('status')).toHaveText(
     'KI-Hintergrund für alle 3 Fotos übernommen.',
   );
-  expect(saved.size).toBe(3);
+  expect(saved.size).toBe(0);
 
   const galleryPhoto = editor.getByRole('img', { name: /^Vorschau für / });
   const remove = editor.getByRole('button', { name: 'KI-Hintergrund entfernen', exact: true });
@@ -4159,14 +4159,14 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   scenes.length = 0;
   await generate.tap();
   await expect(apply).toBeEnabled();
-  expect(saved.size).toBe(3);
+  expect(saved.size).toBe(0);
   await apply.tap();
   await expect(apply).toBeDisabled();
   await expect(backgroundEditor.getByRole('status')).toHaveText(
     'KI-Hintergrund für 2 von 3 Fotos übernommen.',
   );
   expect(scenes.map(({ index }) => index)).toEqual([0, 1, 2]);
-  expect(saved.size).toBe(5);
+  expect(saved.size).toBe(0);
   for (const [index, photo] of fixtures.entries()) {
     await galleryButton(index).tap();
     await expect(galleryPhoto).toHaveAttribute('src', index === 1 ? photoUrls[index]! : /^blob:/);
@@ -4190,7 +4190,7 @@ test('KI-Hintergrundserie verwendet das Titelbild für weitere Fotos und wiederh
   expect(scenes.map(({ index }) => index)).toEqual([0, 2]);
   await apply.tap();
   await expect(backgroundEditor.getByRole('status')).toContainText('2 Fotos übernommen');
-  expect(saved.size).toBe(7);
+  expect(saved.size).toBe(0);
   await expect(galleryPhoto).toHaveAttribute('src', photoUrls[1]!);
   await checkPage(page, errors);
 });

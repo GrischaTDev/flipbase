@@ -50,6 +50,7 @@ export interface VintedRelistingSubmission {
   readonly aiPhoto: boolean;
   readonly photoOptions: VintedListingPhotoOptions;
   readonly photoKeys?: readonly string[];
+  readonly replacedPhotos?: Readonly<Record<string, File>>;
   readonly backgroundSourceDigests?: Readonly<Record<string, string>>;
   readonly additionalPhotos?: readonly File[];
   readonly schedule: VintedListingJobIntent['schedule'];
@@ -240,10 +241,16 @@ export class VintedRelistingSubmissionService {
       current();
       files.push(new File([blob], source.fileName, { type: blob.type }));
     }
-    const replacementKeys = Object.keys(options.backgroundReplacements ?? {});
+    const directReplacements = submission.replacedPhotos ?? {};
+    const replacementKeys = [
+      ...new Set([
+        ...Object.keys(options.backgroundReplacements ?? {}),
+        ...Object.keys(directReplacements),
+      ]),
+    ];
     if (replacementKeys.length) {
       // Ein geänderter Bilderbestand darf eine angenommene Ausgabe nicht einem anderen Original zuordnen.
-      const sourceKeys = submission.photoKeys ?? [];
+      const sourceKeys = (submission.photoKeys ?? []).slice(0, files.length);
       const changed = 'Die Originalfotos haben sich geändert. Öffne das Relisting erneut.';
       if (sourceKeys.length !== files.length) throw new Error(changed);
       const galleryUrls = entry.imageUrls?.length
@@ -258,29 +265,33 @@ export class VintedRelistingSubmissionService {
         if (!file || !expected) throw new Error(changed);
         const matches = (await vintedListingPhotoDigest(file)) === expected;
         current();
-        if (matches) continue;
-
-        // Vinted liefert für Galerie und Bearbeitungsmaske verschiedene Kodierungen desselben Fotos.
-        const galleryUrl = galleryUrls[index];
-        const editUrl = photoUrls[index];
-        if (savedOriginals || galleryUrls.length !== files.length || !galleryUrl || !editUrl)
-          throw new Error(changed);
-        const folder = matchingVintedListingPhotoAliasFolder(galleryUrl, editUrl);
-        if (
-          !folder ||
-          !hasUniqueVintedListingPhotoFolder(folder, galleryUrls) ||
-          !hasUniqueVintedListingPhotoFolder(folder, photoUrls)
-        )
-          throw new Error(changed);
-        const galleryPhoto = await this.photos.read(galleryUrl, {
-          workspaceId: entry.workspaceId,
-          connectionId: entry.connectionId,
-          entryId: entry.id,
-        });
-        current();
-        if ((await vintedListingPhotoDigest(galleryPhoto)) !== expected) throw new Error(changed);
-        current();
-        files[index] = new File([galleryPhoto], file.name, { type: galleryPhoto.type });
+        if (!matches) {
+          // Vinted liefert für Galerie und Bearbeitungsmaske verschiedene Kodierungen desselben Fotos.
+          const galleryUrl = galleryUrls[index];
+          const editUrl = photoUrls[index];
+          if (savedOriginals || galleryUrls.length !== files.length || !galleryUrl || !editUrl)
+            throw new Error(changed);
+          const folder = matchingVintedListingPhotoAliasFolder(galleryUrl, editUrl);
+          if (
+            !folder ||
+            !hasUniqueVintedListingPhotoFolder(folder, galleryUrls) ||
+            !hasUniqueVintedListingPhotoFolder(folder, photoUrls)
+          )
+            throw new Error(changed);
+          const galleryPhoto = await this.photos.read(galleryUrl, {
+            workspaceId: entry.workspaceId,
+            connectionId: entry.connectionId,
+            entryId: entry.id,
+          });
+          current();
+          if ((await vintedListingPhotoDigest(galleryPhoto)) !== expected) throw new Error(changed);
+          current();
+          files[index] = new File([galleryPhoto], file.name, { type: galleryPhoto.type });
+        }
+        const replacementFile = directReplacements[key];
+        if (replacementFile) {
+          files[index] = replacementFile;
+        }
       }
     }
     if (submission.additionalPhotos?.length) {

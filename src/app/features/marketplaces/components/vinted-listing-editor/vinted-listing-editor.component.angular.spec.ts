@@ -1264,7 +1264,7 @@ describe('Relisten aus der lokalen Lesekopie', () => {
     },
   );
 
-  it('behält das gewählte Titelbild und übernimmt die Serie nach einem Uploadfehler vollständig', async () => {
+  it('behält das gewählte Titelbild und ersetzt die Serienfotos direkt im Entwurf', async () => {
     const source = localRelisting();
     const imageUrls = ['titel', 'ruecken', 'etikett'].map(
       (name) => `https://images.example.test/${name}.jpg`,
@@ -1297,27 +1297,20 @@ describe('Relisten aus der lokalen Lesekopie', () => {
     expect(await Promise.all(details.map((detail) => detail.source.text()))).toEqual(
       imageUrls.slice(1),
     );
-    const upload = vi.mocked(f.imageApi.uploadBackgroundReplacement);
-    upload.mockResolvedValueOnce('back-id').mockRejectedValueOnce(new Error('Upload unterbrochen'));
-    await f.component.studio.acceptBackgroundSeries(details);
-    expect(f.component.studio.backgroundPhotoError()).toBe('Upload unterbrochen');
-    expect(f.component.studio.backgroundEditor()).toBe(dialog);
-    expect(f.component.photos.photoBackgroundReplacements()).toEqual(previous);
 
-    upload.mockResolvedValueOnce('label-id');
     await f.component.studio.acceptBackgroundSeries(details);
-    expect(upload.mock.calls.map(([, photo]) => photo)).toEqual([
-      details[0]!.file,
-      details[1]!.file,
-      details[1]!.file,
-    ]);
+    expect(f.imageApi.uploadBackgroundReplacement).not.toHaveBeenCalled();
     expect(f.component.photos.photoBackgroundReplacements()).toEqual({
       [titleKey!]: titleId,
-      [backKey!]: 'back-id',
-      [labelKey!]: 'label-id',
     });
+    expect(f.component.photos.images()[0]).toBe(originals[0]);
+    expect(f.component.photos.images()[1]?.key).toBe(backKey);
+    expect(f.component.photos.images()[2]?.key).toBe(labelKey);
+    expect(await f.component.photos.images()[1]?.file?.text()).toBe(backKey);
+    expect(await f.component.photos.images()[2]?.file?.text()).toBe(labelKey);
+    expect(f.component.photos.directBackgroundOriginals()[backKey!]).toBe(originals[1]);
+    expect(f.component.photos.directBackgroundOriginals()[labelKey!]).toBe(originals[2]);
     expect(f.component.studio.backgroundEditor()).toBeNull();
-    expect(f.component.photos.images()).toBe(originals);
   });
 
   it('schließt KI-Tragebilder aus Hintergrundserien aus', async () => {
@@ -3235,8 +3228,8 @@ it('erstellt nach zwei neuen Hintergründen ein Tragebild aus dem bereits gelade
     f.component.photos
       .images()
       .slice(0, 2)
-      .map((photo) => photo.previewUrl),
-  ).toEqual(imageUrls);
+      .every((photo) => photo.previewUrl.startsWith('blob:')),
+  ).toBe(true);
 });
 
 it('behält mehrere Farben und Materialien beim Kategoriewechsel und lässt Auswahlfelder bei Teilauswahl stabil sichtbar', async () => {
@@ -3305,7 +3298,11 @@ it('zeigt übernommene KI-Hintergründe sofort in der Galerie-Vorschau und über
   await f.component.studio.acceptBackgroundReplacement(new Blob(['ai-bg'], { type: 'image/png' }));
   await settle();
 
-  expect(f.component.photos.galleryPreviewOverrides()['photo-gallery-1']).toMatch(/^blob:/);
+  expect(f.component.photos.images()[0]?.previewUrl).toMatch(/^blob:/);
+  expect(await f.component.photos.images()[0]?.file?.text()).toBe('ai-bg');
+  expect(f.component.photos.canAdjustSelectedPhoto()).toBe(true);
+  expect(f.component.photos.photoOptions().backgroundReplacements).toBeUndefined();
+  expect(f.imageApi.uploadBackgroundReplacement).not.toHaveBeenCalled();
 
   const fromLibrary = new File([new Uint8Array([4, 5, 6])], 'ki-bild.webp', {
     type: 'image/webp',
@@ -3498,4 +3495,77 @@ it('lädt abgelaufene signierte Entwurfsfotos beim Zuschneiden und im Fotostudio
   const studioBlob = await f.component.studio.readStudioOriginal(storedPhoto);
   expect(studioBlob).toBe(freshBlob);
   expect(downloadOriginal).toHaveBeenCalledWith('workspace-a/draft-1/photo.jpg');
+});
+
+it('lässt direkt übernommene KI-Bilder zuschneiden und lädt sie beim Speichern als reguläres Entwurfsfoto hoch', async () => {
+  const f = setup();
+  await settle();
+  const original = new File([new Uint8Array([1, 2, 3])], 'jacke.jpg', { type: 'image/jpeg' });
+  f.component.photos.images.set([
+    {
+      key: 'photo-ai-crop',
+      storagePath: null,
+      file: original,
+      originalFile: original,
+      fileName: 'jacke.jpg',
+      previewUrl: 'blob:jacke-original',
+    },
+  ]);
+
+  await f.component.studio.openBackgroundEditor();
+  await f.component.studio.acceptBackgroundReplacement(new Blob(['ki-neu'], { type: 'image/png' }));
+  expect(f.component.photos.canAdjustSelectedPhoto()).toBe(true);
+
+  // Ein zweiter KI-Lauf in derselben Sitzung vor dem Speichern startet wieder vom Original, nicht vom KI-Ersatz.
+  const secondRun = await f.component.studio.openBackgroundEditor();
+  expect(await secondRun?.source.arrayBuffer()).toEqual(await original.arrayBuffer());
+  f.component.studio.closeBackgroundEditor();
+
+  await f.component.studio.openSelectedPhotoCropper();
+  expect(f.component.studio.croppingPhotoFile()).not.toBeNull();
+  f.component.studio.applySelectedPhotoCrop({
+    file: new File(['cropped'], 'jacke.jpg', { type: 'image/jpeg' }),
+    blob: new Blob(['cropped'], { type: 'image/jpeg' }),
+    dataUrl: 'data:image/jpeg;base64,AA==',
+    originalSize: 6,
+    compressedSize: 7,
+    crop: { x: 0.1, y: 0.1, width: 0.8, height: 0.8, rotation: 0 },
+  });
+  expect(f.component.photos.images()[0]?.crop).toEqual({
+    x: 0.1,
+    y: 0.1,
+    width: 0.8,
+    height: 0.8,
+    rotation: 0,
+  });
+
+  const uploadSpy = vi.mocked(f.imageApi.upload);
+  uploadSpy.mockImplementation(async (current, file) => ({
+    ...current,
+    revision: current.revision + 1,
+    images: [
+      ...current.images,
+      {
+        id: '9',
+        storagePath: 'workspace-a/1/9.png',
+        fileName: file.name,
+        mimeType: 'image/png',
+        byteSize: file.size,
+      },
+    ],
+  }));
+  const savePhotoOptionsSpy = vi.mocked(f.imageApi.savePhotoOptions);
+
+  await f.component.drafts.save();
+  expect(f.component.session.error()).toBeNull();
+  expect(f.imageApi.uploadBackgroundReplacement).not.toHaveBeenCalled();
+  expect(uploadSpy).toHaveBeenCalledOnce();
+  expect(await uploadSpy.mock.calls[0]?.[1].text()).toBe('ki-neu');
+  expect(savePhotoOptionsSpy).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({
+      crops: { '9': { x: 0.1, y: 0.1, width: 0.8, height: 0.8, rotation: 0 } },
+    }),
+  );
+  expect(savePhotoOptionsSpy.mock.calls[0]?.[1].backgroundReplacements).toBeUndefined();
 });

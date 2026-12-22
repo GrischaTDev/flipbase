@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
+import { classifyVintedPhotoPreviewTimeout } from '../src/vinted-browser-listing-photos.ts';
 import {
   VintedListingReadError,
   vintedListingReadSteps,
@@ -615,4 +616,33 @@ test('original photo diagnostics contain only the ordinal and fixed reason witho
   } finally {
     stderr.mock.restore();
   }
+});
+
+test('photo preview timeout classification distinguishes grid, missing tile, pending upload url and image render', () => {
+  assert.equal(classifyVintedPhotoPreviewTimeout(null, 0), 'photo_preview_grid');
+  assert.equal(
+    classifyVintedPhotoPreviewTimeout({ valid: false, items: [] }, 0),
+    'photo_preview_grid',
+  );
+  assert.equal(
+    classifyVintedPhotoPreviewTimeout({ valid: true, items: [] }, 0),
+    'photo_preview_timeout_empty',
+  );
+  assert.equal(
+    classifyVintedPhotoPreviewTimeout(
+      { valid: true, items: [{ index: 0, url: null, ready: true }] },
+      0,
+    ),
+    'photo_preview_timeout_url',
+  );
+  assert.equal(
+    classifyVintedPhotoPreviewTimeout(
+      {
+        valid: true,
+        items: [{ index: 0, url: 'https://images1.vinted.net/t/photo.jpeg', ready: false }],
+      },
+      0,
+    ),
+    'photo_preview_timeout_render',
+  );
 });

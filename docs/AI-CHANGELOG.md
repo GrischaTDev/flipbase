@@ -1,5 +1,10 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-22 - Juna - KI-Hintergründe direkt als Foto-Ersatz übernehmen und Vinted-Fotovorschau-Diagnose verfeinern
+
+- **Direkter KI-Foto-Ersatz (`vinted-listing-draft-photos.ts`, `vinted-listing-photo-studio.ts`, `vinted-listing-draft-writer.ts`, `vinted-listing-editor.component.ts`, `vinted-relisting-submission.service.ts`, `vinted-photo-studio.component.ts`):** Übernommene KI-Hintergründe ersetzen jetzt im Inserat-Editor und beim Relisting direkt die Foto-Datei im Entwurf (statt eine parallele Überlagerung im Bucket `marketplace-listing-backgrounds` anzulegen). Dadurch funktionieren Zuschneiden, Drehen, Filter, Rahmen und Ausgabegröße unmittelbar auch auf KI-Bildern; die Mediathek erhält weiterhin automatisch eine Kopie. Solange der Entwurf noch ungespeichert geöffnet ist, bleibt „KI-Hintergrund entfernen“ als lokales Rückgängig erhalten; bestehende Alt-Entwürfe mit `backgroundReplacements` bleiben abwärtskompatibel lesbar.
+- **Vinted-Fotovorschau im Worker (`vinted-browser-listing-photos.ts`, `vinted-listing-read-error.ts`, `vinted-listing-job.ts`):** Das Standard-Wartefenster pro Foto-Upload wurde von 20 s auf 45 s erhöht (maximal 60 s). Schlägt die Bestätigung dennoch fehl, unterscheidet der Worker nun feste, datenfreie Diagnose-Schritte (`photo_preview_grid`, `photo_preview_timeout_empty`, `photo_preview_timeout_url`, `photo_preview_timeout_render`, `photo_preview_confirm`) mit verständlichen Klartext-Meldungen im Verlauf und Admin-Bereich.
+
 ## 2026-12-22 - Juna - Doppelmeldungen beim Vinted-Versand vermeiden
 
 - Die Glocke bevorzugt „Sendung verschickt“ aus dem zugehörigen Chat. „Artikel verschickt“ bleibt als Ersatz sichtbar, wenn eine freigegebene Chatmeldung fehlt. Die Zuordnung prüft Arbeitsbereich, Verkäufer, Transaktion und Chat.

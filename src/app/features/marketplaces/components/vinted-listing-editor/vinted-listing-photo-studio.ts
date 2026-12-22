@@ -208,6 +208,8 @@ export class VintedListingPhotoStudio {
     photo: ListingImageDraft,
     scope = this.photos.photoScope(),
   ): Promise<Blob> => {
+    // Solange ein KI-Ersatz in derselben Sitzung noch ungespeichert ist, bleibt das Original für weitere KI-Läufe die Quelle.
+    const source = this.photos.directBackgroundOriginals()[photo.key] ?? photo;
     const originals = this.photoStudioOriginals;
     const generation = this.session.generation;
     const canReuse = () =>
@@ -215,11 +217,11 @@ export class VintedListingPhotoStudio {
       this.session.current(generation) &&
       this.photos.photoScope() === scope &&
       this.photoStudioOriginals === originals;
-    const cached = canReuse() ? originals.get(photo) : undefined;
+    const cached = canReuse() ? originals.get(source) : undefined;
     if (cached) return cached;
 
-    const original = await this.photos.readDraftPhoto(photo, scope);
-    if (canReuse()) originals.set(photo, original);
+    const original = await this.photos.readDraftPhoto(source, scope);
+    if (canReuse()) originals.set(source, original);
     return original;
   };
 
@@ -249,7 +251,7 @@ export class VintedListingPhotoStudio {
     try {
       const blob = await readOriginal(photo);
       if (this.session.current(generation, context) && this.photos.selectedPhoto() === selected) {
-        const titleId = this.photos.backgroundTitleReplacement();
+        const titleReplacement = this.photos.backgroundTitleReplacement();
         const photoLabel = (image: ListingImageDraft) => {
           const index = photos.indexOf(image);
           return index === 0 ? 'Titelbild' : `Foto ${index + 1}`;
@@ -266,8 +268,11 @@ export class VintedListingPhotoStudio {
           workspaceId,
           seriesPhotos,
           titlePhotoKey: eligible[0]?.key,
-          loadTitleReplacement: titleId
-            ? () => this.photos.imageApi.readBackgroundReplacement(workspaceId, titleId)
+          loadTitleReplacement: titleReplacement
+            ? titleReplacement.kind === 'file'
+              ? () => Promise.resolve(titleReplacement.file)
+              : () =>
+                  this.photos.imageApi.readBackgroundReplacement(workspaceId, titleReplacement.id)
             : undefined,
           uploadedFiles: new WeakMap(),
         });
@@ -337,28 +342,29 @@ export class VintedListingPhotoStudio {
         photos.length > 1 || editor.seriesPhotos.length > 1 || this.aiListingFolderId() !== null;
       const folderId = shouldGroup ? await this.ensureAiListingFolder(editor.workspaceId) : null;
       if (!active()) return;
-      const replacements: Record<string, string> = {};
-      const digests = new Map<string, string>();
+      const replacements: { key: string; file: Blob; digest?: string }[] = [];
       for (const { key, file, source } of photos) {
-        if (needsDigest) digests.set(key, await vintedListingPhotoDigest(source));
-        if (!active()) return;
-        let id = editor.uploadedFiles.get(file);
-        if (!id) {
-          id = await this.photos.imageApi.uploadBackgroundReplacement(editor.workspaceId, file);
-          if (!active()) return;
-          editor.uploadedFiles.set(file, id);
-          const title = this.fields.form.controls.title.value.trim();
-          void this.mediaLibrary.saveBestEffort(editor.workspaceId, file, {
-            source: 'ai_background',
-            label: title ? `KI-Hintergrund · ${title}` : 'KI-Hintergrund',
-            ...(folderId ? { folderId } : {}),
-          });
+        if (
+          !['image/png', 'image/jpeg', 'image/webp'].includes(file.type) ||
+          file.size < 1 ||
+          file.size > 15 * 1024 * 1024
+        ) {
+          throw new Error('Das bearbeitete Foto konnte nicht gespeichert werden.');
         }
-        this.photos.rememberBackgroundReplacementPreview(id, file);
-        replacements[key] = id;
+        const existingDigest = this.photos.backgroundSourceDigests.get(key);
+        const digest = needsDigest
+          ? (existingDigest ?? (await vintedListingPhotoDigest(source)))
+          : undefined;
+        if (!active()) return;
+        const title = this.fields.form.controls.title.value.trim();
+        void this.mediaLibrary.saveBestEffort(editor.workspaceId, file, {
+          source: 'ai_background',
+          label: title ? `KI-Hintergrund · ${title}` : 'KI-Hintergrund',
+          ...(folderId ? { folderId } : {}),
+        });
+        replacements.push({ key, file, ...(digest ? { digest } : {}) });
       }
-      for (const [key, digest] of digests) this.photos.backgroundSourceDigests.set(key, digest);
-      this.photos.photoBackgroundReplacements.update((map) => ({ ...map, ...replacements }));
+      this.photos.replaceWithAiBackgrounds(replacements);
       this.backgroundEditor.set(null);
       this.backgroundPhotoStatus.set(status);
       this.fields.markChanged();
@@ -382,8 +388,7 @@ export class VintedListingPhotoStudio {
 
   removeBackgroundReplacement(): void {
     const photo = this.photos.selectedPhoto();
-    if (!photo || !this.photos.photoBackgroundReplacements()[photo.key] || this.session.saving())
-      return;
+    if (!photo || !this.photos.activePhotoBackgroundReplacement() || this.session.saving()) return;
     this.photos.clearBackgroundReplacement(photo.key);
     this.backgroundPhotoStatus.set('KI-Hintergrund entfernt.');
     this.fields.markChanged();
@@ -603,6 +608,7 @@ export class VintedListingPhotoStudio {
     this.photos.photoAdjustments.set(emptyVintedListingPhotoAdjustment());
     this.photos.perPhotoAdjustments.set({});
     this.photos.photoBackgroundReplacements.set({});
+    this.photos.restoreAllDirectBackgroundOriginals();
     this.photos.backgroundSourceDigests.clear();
     this.photos.photoBackgroundCalm.set({});
     this.photos.images.update((list) =>

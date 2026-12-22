@@ -10,7 +10,7 @@ import {
   collectVintedListingPhotoState as collectPhotoState,
   type VintedListingPhotoState as PhotoState,
 } from './vinted-listing-contracts.ts';
-import type { VintedListingReadStep } from './vinted-listing-read-error.ts';
+import { VintedListingReadError, type VintedListingReadStep } from './vinted-listing-read-error.ts';
 
 export interface VintedUploadedListingPhoto {
   readonly sourceImageId: string;
@@ -36,6 +36,22 @@ function matchesPrefix(
       (photo, index) => state.items[index]?.url === photo.previewUrl && state.items[index]?.ready,
     )
   );
+}
+
+/** Ordnet eine ausgebliebene Vinted-Fotovorschau einem festen Diagnose-Schritt zu. */
+export function classifyVintedPhotoPreviewTimeout(
+  state: PhotoState | null,
+  expectedIndex: number,
+):
+  | 'photo_preview_grid'
+  | 'photo_preview_timeout_empty'
+  | 'photo_preview_timeout_url'
+  | 'photo_preview_timeout_render' {
+  if (!state || !state.valid) return 'photo_preview_grid';
+  if (state.items.length <= expectedIndex) return 'photo_preview_timeout_empty';
+  const last = state.items[expectedIndex];
+  if (!last?.url) return 'photo_preview_timeout_url';
+  return 'photo_preview_timeout_render';
 }
 
 /** Erzeugt pro Upload einen frischen, kryptischen Ziffern-Dateinamen passend zum Bildformat. */
@@ -64,7 +80,7 @@ export async function uploadVintedListingPhotos(
     onStep?: (step: VintedListingReadStep) => void;
   } = {},
 ): Promise<readonly VintedUploadedListingPhoto[]> {
-  const timeout = options.uploadTimeoutMs ?? 20_000;
+  const timeout = options.uploadTimeoutMs ?? 45_000;
   if (
     !/^[1-9][0-9]{0,31}$/.test(accountId) ||
     originals.length < 1 ||
@@ -72,7 +88,7 @@ export async function uploadVintedListingPhotos(
     new Set(originals.map((image) => image.id)).size !== originals.length ||
     !Number.isSafeInteger(timeout) ||
     timeout < 200 ||
-    timeout > 20_000 ||
+    timeout > 60_000 ||
     originals.some(
       (image) =>
         !Number.isSafeInteger(image.byteSize) ||
@@ -114,7 +130,8 @@ export async function uploadVintedListingPhotos(
     options.onStep?.('photo_preview');
     await check();
     const state = await page.evaluate(collectPhotoState);
-    if (!matchesPrefix(state, accepted) || state.items.length !== accepted.length) throw invalid();
+    if (!matchesPrefix(state, accepted) || state.items.length !== accepted.length)
+      throw new VintedListingReadError('photo_preview_grid');
     options.onStep?.('photo_download');
     const photo = await loadPhoto(original.id);
     const hasReplacement = !!options.photoOptions?.backgroundReplacements?.[original.id];
@@ -141,13 +158,13 @@ export async function uploadVintedListingPhotos(
     await check();
     const prepared = await page.evaluate(collectPhotoState);
     if (!matchesPrefix(prepared, accepted) || prepared.items.length !== accepted.length)
-      throw invalid();
+      throw new VintedListingReadError('photo_preview_grid');
     // Das Auswählen der ersten Datei kann bereits zu Vinted hochladen.
     if (accepted.length === 0) await beforeWrite();
     await check();
     const before = await page.evaluate(collectPhotoState);
     if (!matchesPrefix(before, accepted) || before.items.length !== accepted.length)
-      throw invalid();
+      throw new VintedListingReadError('photo_preview_grid');
     options.onStep?.('photo_upload');
     const uploadFileName = createRandomVintedUploadFileName(upload.mimeType, usedUploadNames);
     usedUploadNames.add(uploadFileName);
@@ -162,11 +179,13 @@ export async function uploadVintedListingPhotos(
     options.onStep?.('photo_preview');
     const deadline = Date.now() + timeout;
     let uploaded: VintedUploadedListingPhoto | undefined;
+    let lastState: PhotoState | null = null;
     while (Date.now() < deadline) {
       assertNewForm(page);
       const current = await page.evaluate(collectPhotoState);
+      lastState = current;
       if (!matchesPrefix(current, accepted) || current.items.length > accepted.length + 1)
-        throw invalid();
+        throw new VintedListingReadError('photo_preview_grid');
       const last = current.items[accepted.length];
       if (current.items.length === accepted.length + 1 && last?.ready && last.url) {
         uploaded = { sourceImageId: original.id, previewUrl: last.url };
@@ -174,14 +193,18 @@ export async function uploadVintedListingPhotos(
       }
       await setTimeout(150);
     }
-    if (!uploaded) throw invalid();
+    if (!uploaded) {
+      throw new VintedListingReadError(
+        classifyVintedPhotoPreviewTimeout(lastState, accepted.length),
+      );
+    }
     await check();
     const confirmed = await page.evaluate(collectPhotoState);
     if (
       !matchesPrefix(confirmed, [...accepted, uploaded]) ||
       confirmed.items.length !== accepted.length + 1
     )
-      throw invalid();
+      throw new VintedListingReadError('photo_preview_confirm');
     accepted.push(Object.freeze(uploaded));
   }
   return Object.freeze(accepted);
