@@ -468,8 +468,8 @@ describe('Kompakte Vinted-Konten', () => {
       [...(dialog?.querySelectorAll('h3') ?? [])].map((heading) => heading.textContent?.trim()),
     ).toEqual(['Anmeldung & Verbindung', 'Betrieb']);
     expect(dialog?.textContent).toContain('Testkonto A');
-    expect(dialog?.textContent).not.toContain('Benachrichtigungen für alle Vinted-Konten');
-    expect(dialog?.textContent).toContain('Zu Vinted-Einstellungen');
+    expect(dialog?.textContent).not.toContain('Benachrichtigungen');
+    expect(dialog?.textContent).not.toContain('Zu Vinted-Einstellungen');
     expect(dialog?.textContent).toContain('Verbindung prüfen');
     expect(dialog?.textContent).toContain('Konto entfernen');
     expect(dialog?.textContent).toContain('gespeicherten Daten bleiben erhalten');

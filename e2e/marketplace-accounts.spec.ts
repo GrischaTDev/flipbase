@@ -88,7 +88,8 @@ for (const width of [1440, 390]) {
     ).toHaveCount(0);
     await expect(page.getByRole('dialog')).toContainText('Anmeldung & Verbindung');
     await expect(page.getByRole('dialog')).toContainText('Betrieb');
-    await expect(page.getByRole('dialog')).toContainText('Zu Vinted-Einstellungen');
+    await expect(page.getByRole('dialog')).not.toContainText('Benachrichtigungen');
+    await expect(page.getByRole('dialog')).not.toContainText('Zu Vinted-Einstellungen');
     await expect(page.getByRole('button', { name: 'Konto entfernen', exact: true })).toBeVisible();
     await page.addScriptTag({ content: axe.source });
     expect(

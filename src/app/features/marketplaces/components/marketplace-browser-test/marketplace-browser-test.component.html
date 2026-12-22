@@ -28,12 +28,12 @@
     @if (syncSucceeded()) {
       <!-- Schritt 4: Abschluss im selben Modal mit großem grünem Haken -->
       <div
-        class="flex flex-1 flex-col items-center justify-center py-6 text-center"
+        class="fb-wizard-panel-enter flex flex-1 flex-col items-center justify-center py-6 text-center"
         role="status"
         aria-live="polite"
       >
         <div
-          class="flex size-20 items-center justify-center rounded-full border-2 border-fb-success-border bg-fb-success-surface text-fb-success"
+          class="animate-checkmark-pop flex size-20 items-center justify-center rounded-full border-2 border-fb-success-border bg-fb-success-surface text-fb-success"
         >
           <svg
             class="size-10"
@@ -45,7 +45,7 @@
             stroke-linejoin="round"
             aria-hidden="true"
           >
-            <path d="M20 6 9 17l-5-5"></path>
+            <path class="animate-checkmark-stroke" d="M20 6 9 17l-5-5"></path>
           </svg>
         </div>
         <h3 class="mt-5 text-xl font-bold tracking-tight text-fb-text-primary">
@@ -86,7 +86,7 @@
       </div>
     } @else {
       <!-- Schritt 3: Integrierter Datenabgleich im selben Modal (kein zweites Modal darüber) -->
-      <div class="space-y-4">
+      <div class="fb-wizard-panel-enter space-y-4">
         <div>
           <h3 class="text-lg font-bold tracking-tight text-fb-text-primary">
             Kontodaten werden übernommen

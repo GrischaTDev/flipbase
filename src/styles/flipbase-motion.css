@@ -77,6 +77,60 @@
   animation: checkmarkStroke 0.4s 0.2s ease-out forwards;
 }
 
+@keyframes fbWizardPanelIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fb-wizard-panel-enter {
+  animation: fbWizardPanelIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes fbStepCheckPop {
+  0% {
+    transform: scale(0.65);
+    opacity: 0.4;
+  }
+  65% {
+    transform: scale(1.14);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.fb-step-check-pop {
+  animation: fbStepCheckPop 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes fbStepActivate {
+  0% {
+    transform: scale(0.86);
+    box-shadow: 0 0 0 0 var(--fb-brand-surface);
+  }
+  60% {
+    transform: scale(1.08);
+    box-shadow: 0 0 0 6px var(--fb-brand-surface);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 4px var(--fb-brand-surface);
+  }
+}
+
+.fb-step-active-badge {
+  box-shadow: 0 0 0 4px var(--fb-brand-surface);
+  animation: fbStepActivate 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 /* Systemeinstellung "Bewegung reduzieren" respektieren (WCAG 2.3.3).
    Relevant fuer Menschen mit vestibulaeren Beschwerden. */
 @media (prefers-reduced-motion: reduce) {
@@ -93,7 +147,10 @@
     transform: none;
   }
 
-  .fb-popover-enter {
+  .fb-popover-enter,
+  .fb-wizard-panel-enter,
+  .fb-step-check-pop,
+  .fb-step-active-badge {
     animation: none;
   }
 }

@@ -512,7 +512,7 @@
           Anmeldung &amp; Verbindung
         </h3>
         <div
-          class="divide-y divide-fb-line overflow-hidden rounded-xl border border-fb-line bg-fb-subtle"
+          class="divide-y divide-fb-line overflow-hidden rounded-xl border border-fb-line bg-fb-surface"
         >
           @if (account.executionMode === 'local') {
             <div class="space-y-2.5 px-4 py-3.5">
@@ -659,7 +659,7 @@
           Betrieb
         </h3>
         <div
-          class="divide-y divide-fb-line overflow-hidden rounded-xl border border-fb-line bg-fb-subtle"
+          class="divide-y divide-fb-line overflow-hidden rounded-xl border border-fb-line bg-fb-surface"
         >
           <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
             <div class="min-w-0 flex-1">
@@ -726,21 +726,6 @@
           >Konto entfernen</app-button
         >
       </section>
-
-      <!-- Dezenter Verweis statt globalem Benachrichtigungsformular -->
-      <div
-        class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-fb-text-muted"
-      >
-        <span>Benachrichtigungen gelten für alle Vinted-Konten gemeinsam.</span>
-        <app-button
-          variant="plain"
-          size="slim"
-          link="/marketplaces/vinted/settings"
-          (clicked)="closeSettings()"
-        >
-          Zu Vinted-Einstellungen →
-        </app-button>
-      </div>
     </div>
   </ng-template>
   @if (managementOnly()) {
