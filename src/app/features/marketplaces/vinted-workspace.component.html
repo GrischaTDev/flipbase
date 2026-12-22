@@ -59,10 +59,16 @@
       @if (!teamSeller()) {
         <app-button header-actions link="/marketplaces/vinted/accounts">Vinted-Konten</app-button>
       }
-    } @else if (!showingAccounts() && !showingSettings() && store.selectedConnection()) {
+    } @else if (
+      !showingStatistics() && !showingAccounts() && !showingSettings() && store.selectedConnection()
+    ) {
       <ng-container header-actions [ngTemplateOutlet]="accountControls" />
     } @else if (
-      !showingAccounts() && !showingShippingLabels() && !showingSettings() && !store.loading()
+      !showingStatistics() &&
+      !showingAccounts() &&
+      !showingShippingLabels() &&
+      !showingSettings() &&
+      !store.loading()
     ) {
       @if (!teamSeller()) {
         <app-button header-actions link="/marketplaces/vinted/accounts">Alle Konten</app-button>
@@ -78,7 +84,9 @@
   class="space-y-4"
   [class.mt-4]="!showingDraftWorkspace() && !showingAccounts() && !wardrobeOwnsHeader()"
 >
-  @if (accountTab() || showingMedia() || showingDraftList() || showingListings()) {
+  @if (
+    accountTab() || showingMedia() || showingDraftList() || showingListings() || showingStatistics()
+  ) {
     <aside
       class="pointer-events-none fixed bottom-20 right-4 z-40 max-w-[min(30rem,calc(100%-2rem))]"
     >

@@ -1,4 +1,17 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ROUTER_OUTLET_DATA } from '@angular/router';
+import {
+  LucideDynamicIcon,
+  LucideEye,
+  LucideHeart,
+  LucideShirt,
+  LucideChartColumn,
+} from '@lucide/angular';
+import { SegmentedChoiceComponent } from '../../../../shared/components/segmented-choice/segmented-choice.component';
+import { SegmentedTabsComponent } from '../../../../shared/components/segmented-tabs/segmented-tabs.component';
+import { readVintedWardrobeHeaderData } from '../../models/vinted-wardrobe-header';
+import { VintedMarketComponent } from './vinted-market.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { NoticeBannerComponent } from '../../../../shared/components/notice-banner/notice-banner.component';
@@ -11,10 +24,7 @@ import {
   type VintedStatisticsMetric,
 } from '../../models/vinted-statistics-overview';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
-import {
-  VintedStatisticsStore,
-  type VintedStatisticsAccountScope,
-} from '../../services/vinted-statistics.store';
+import { VintedStatisticsStore } from '../../services/vinted-statistics.store';
 import { VintedReachChartComponent } from './vinted-reach-chart.component';
 import { VintedTopListingsComponent } from './vinted-top-listings.component';
 
@@ -29,6 +39,11 @@ const historyDateFormat = new Intl.DateTimeFormat('de-DE', {
 @Component({
   selector: 'app-vinted-statistics',
   imports: [
+    NgTemplateOutlet,
+    LucideDynamicIcon,
+    SegmentedChoiceComponent,
+    SegmentedTabsComponent,
+    VintedMarketComponent,
     ButtonComponent,
     CardComponent,
     NoticeBannerComponent,
@@ -44,13 +59,16 @@ export class VintedStatisticsComponent {
   readonly statistics = inject(VintedStatisticsStore);
   readonly account = inject(MarketplaceAccountStore);
   readonly ranges = VINTED_STATISTICS_RANGES;
-  readonly accountScopes: readonly {
-    readonly value: VintedStatisticsAccountScope;
-    readonly label: string;
-  }[] = [
-    { value: 'account', label: 'Dieses Konto' },
-    { value: 'all', label: 'Alle Konten' },
+  private readonly outletData = inject(ROUTER_OUTLET_DATA, { optional: true });
+  readonly accountChips = computed(
+    () => readVintedWardrobeHeaderData(this.outletData?.())?.accountChips,
+  );
+  readonly tabs = [
+    { value: 'reach', label: 'Reichweite' },
+    { value: 'sales', label: 'Verkaufsanalyse' },
   ];
+  readonly tab = signal('reach');
+  readonly emptyIcon = LucideChartColumn;
   readonly metrics: readonly { readonly value: VintedStatisticsMetric; readonly label: string }[] =
     [
       { value: 'views', label: 'Aufrufe' },
@@ -69,18 +87,21 @@ export class VintedStatisticsComponent {
     return [
       {
         id: 'views',
+        icon: LucideEye,
         label: 'Aufrufe',
         value: formatCount(overview.totals.views),
         note: describeChange(overview.totals.views, previous?.views ?? null, range),
       },
       {
         id: 'favorites',
+        icon: LucideHeart,
         label: 'Favoriten',
         value: formatCount(overview.totals.favorites),
         note: describeChange(overview.totals.favorites, previous?.favorites ?? null, range),
       },
       {
         id: 'active',
+        icon: LucideShirt,
         label: 'Aktive Inserate',
         value: formatCount(overview.activeCount),
         note: 'Aktuell im Kleiderschrank',
@@ -100,14 +121,8 @@ export class VintedStatisticsComponent {
   readonly historyNotice = computed(() => {
     const overview = this.statistics.overview();
     if (!overview) return null;
-    if (!overview.historyStartsAt)
-      return 'Noch keine Messwerte. Die Statistik füllt sich, sobald Dein Konto das nächste Mal aktualisiert wird.';
-    return overview.previousTotals
-      ? null
-      : `Die Messhistorie beginnt am ${historyDateFormat.format(new Date(overview.historyStartsAt))}. Ältere Werte kennt Flipbase nicht; ein Vergleich erscheint, sobald genug Messungen vorliegen.`;
+    return !overview.previousTotals && overview.historyStartsAt
+      ? 'Messwerte seit ' + historyDateFormat.format(new Date(overview.historyStartsAt))
+      : null;
   });
-
-  selectChartMetric(metric: VintedStatisticsMetric): void {
-    this.chartMetric.set(metric);
-  }
 }

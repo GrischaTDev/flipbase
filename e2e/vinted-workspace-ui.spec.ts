@@ -152,46 +152,7 @@ for (const width of [1440, 390, 320]) {
           },
         });
       });
-      await page.route('**/rest/v1/rpc/marketplace_read_listing_statistics_overview', (route) => {
-        const body = route.request().postDataJSON();
-        expect(body['p_workspace_id']).toBe(workspaceId);
-        const days = body['p_period'] === '24h' ? 24 : body['p_period'] === '7d' ? 7 : 30;
-        const step = body['p_period'] === '24h' ? 3_600_000 : 86_400_000;
-        const end = Date.parse('2026-10-01T22:00:00Z');
-        return route.fulfill({
-          json: {
-            workspaceId,
-            connectionId: body['p_connection_id'] ?? null,
-            period: body['p_period'],
-            historyStartsAt: '2026-08-01T10:00:00Z',
-            activeCount: 2,
-            totals: { views: 1234, favorites: 56 },
-            previousTotals: { views: 1000, favorites: 50 },
-            buckets: Array.from({ length: days }, (_, index) => ({
-              start: new Date(end - (days - 1 - index) * step).toISOString(),
-              views: index * 3,
-              favorites: index % 4,
-            })),
-            topItems: [
-              {
-                id: '1',
-                connectionId: body['p_connection_id'] ?? 'removed-account',
-                accountName: 'Testkonto A',
-                entryId: null,
-                title: 'Sehr langer Titel eines nicht mehr vorhandenen Testartikels '.repeat(4),
-                imageUrl: null,
-                price: null,
-                currency: null,
-                removedAt: '2026-09-30T08:00:00Z',
-                views: 500,
-                favorites: 20,
-                totalViews: 900,
-                totalFavorites: null,
-              },
-            ],
-          },
-        });
-      });
+      await mockStatistics(page);
       const longUrl = `https://example.test/${'measurements'.repeat(70)}`;
       const messages = [
         {
@@ -1372,17 +1333,98 @@ for (const [width, theme, hasTouch] of [
   });
 }
 
-test('Vinted-Monitor trennt EU-Zahlen, Rückmeldungen und Arbeitsbereich @marketplace-preview', async ({
+async function mockStatistics(page: Page) {
+  await page.route('**/rest/v1/rpc/marketplace_read_listing_statistics_overview', (route) => {
+    const body = route.request().postDataJSON();
+    expect(body['p_workspace_id']).toBe(workspaceId);
+    if (body['p_connection_id'] === accountIds[1]) {
+      return route.fulfill({
+        json: {
+          workspaceId,
+          connectionId: accountIds[1],
+          period: body['p_period'],
+          historyStartsAt: null,
+          activeCount: 0,
+          totals: { views: 0, favorites: 0 },
+          previousTotals: null,
+          buckets: [],
+          topItems: [],
+        },
+      });
+    }
+    const days = body['p_period'] === '24h' ? 24 : body['p_period'] === '7d' ? 7 : 30;
+    const step = body['p_period'] === '24h' ? 3_600_000 : 86_400_000;
+    const end = Date.parse('2026-10-01T22:00:00Z');
+    return route.fulfill({
+      json: {
+        workspaceId,
+        connectionId: body['p_connection_id'] ?? null,
+        period: body['p_period'],
+        historyStartsAt: '2026-08-01T10:00:00Z',
+        activeCount: 2,
+        totals: { views: 1234, favorites: 56 },
+        previousTotals: { views: 1000, favorites: 50 },
+        buckets: Array.from({ length: days }, (_, index) => ({
+          start: new Date(end - (days - 1 - index) * step).toISOString(),
+          views: index * 3,
+          favorites: index % 4,
+        })),
+        topItems: [
+          {
+            id: '1',
+            connectionId: body['p_connection_id'] ?? 'removed-account',
+            accountName: 'Testkonto A',
+            entryId: null,
+            title: 'Sehr langer Titel eines nicht mehr vorhandenen Testartikels '.repeat(4),
+            imageUrl: null,
+            price: null,
+            currency: null,
+            removedAt: '2026-09-30T08:00:00Z',
+            views: 500,
+            favorites: 20,
+            totalViews: 900,
+            totalFavorites: null,
+          },
+        ],
+      },
+    });
+  });
+}
+
+test('Vinted-Monitor zeigt EU-Zahlen ohne Rückmeldungen und trennt den Arbeitsbereich @marketplace-preview', async ({
   page,
 }) => {
   await mockMarketplace(page, false, false, false, false, []);
-  await page.route('**/rest/v1/vinted_dsa_days**', (route) => route.fulfill({ json: [] }));
-  await page.route('**/rest/v1/rpc/vinted_monitor_feedback', (route) => {
-    const category = route.request().postDataJSON().p_category;
-    return route.fulfill({ json: category ? [{ category, votes: 1, mine: true }] : [] });
-  });
-  await page.route('**/rest/v1/rpc/vinted_monitor_market', (route) =>
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => localStorage.setItem('flipbase_theme', 'dark'));
+  await page.route('**/rest/v1/rpc/marketplace_read_sync_schedule', (route) =>
     route.fulfill({
+      json: {
+        workspaceId,
+        connectionId: route.request().postDataJSON().p_connection_id,
+        enabled: true,
+        intervalMinutes: 15,
+        nextDueAt: '2026-10-01T12:15:00Z',
+        lastAttemptAt: null,
+        lastSuccessAt: null,
+        pausedReason: null,
+        retryAfter: null,
+        authorizationVersion: 1,
+      },
+    }),
+  );
+  await mockStatistics(page);
+  let marketRequests = 0;
+  await page.route('**/rest/v1/vinted_dsa_days**', (route) => route.fulfill({ json: [] }));
+  let feedbackRequests = 0;
+  await page.route('**/rest/v1/rpc/vinted_monitor_feedback', (route) => {
+    feedbackRequests++;
+    return route.fulfill({ json: [] });
+  });
+  await page.route('**/rest/v1/rpc/vinted_monitor_market', (route) => {
+    marketRequests++;
+    return route.fulfill({
       json: [
         {
           kind: 'brand',
@@ -1396,36 +1438,100 @@ test('Vinted-Monitor trennt EU-Zahlen, Rückmeldungen und Arbeitsbereich @market
           sold_fast: 3,
         },
         { kind: 'sale', label: '17', recent: 3 },
+        { kind: 'sale', label: '1', recent: 4 },
+        { kind: 'favorite', label: '18', recent: 12 },
       ],
-    }),
-  );
+    });
+  });
   await page.goto('/marketplaces/vinted/monitor');
   const monitor = page.locator('app-vinted-monitor');
   await expect(monitor.getByRole('heading', { name: 'Vinted-Monitor' })).toBeVisible();
   await expect(monitor).toContainText('70.411');
   await expect(monitor).toContainText('174.259');
-  await monitor.getByRole('button', { name: '30 T.', exact: true }).click();
+  await expect(monitor).toContainText('Erhöht');
+  await expect(monitor).not.toContainText(
+    /CSV|Moderation in der EU|Regeln & Hilfe|Störungs-Check|Rückmeldungen|Meistverkauft/,
+  );
+  const link = page.locator(
+    'app-sidebar a[href="/marketplaces/vinted/monitor"][aria-current="page"]',
+  );
+  await expect(link).toBeVisible();
+  expect(
+    await link.evaluate((a) => getComputedStyle(a.querySelector('.monitor-icon')!).backgroundColor),
+  ).toBe('rgb(252, 198, 1)');
+  await expect(monitor).toContainText('44.669');
+  await expect(monitor).toContainText('26,9');
+  await expect(monitor.getByRole('heading', { name: 'Häufigster Sperrgrund' })).toBeVisible();
+  const table = monitor.getByRole('region', { name: 'Tageswerte', exact: true });
+  await expect(table).toBeVisible();
+  await expect(table.locator('tbody tr')).toHaveCount(21);
+  const peaks = table.getByRole('cell').filter({ hasText: 'Spitze' });
+  await expect(peaks).toHaveText(['182.357 Spitze', '96.140 Spitze']);
+  await expect(peaks.first().getByText('Spitze')).toHaveClass(/bg-fb-badge-critical/);
+  await screenshot(page, 'monitor');
+  await page.setViewportSize({ width: 390, height: 900 });
+  await screenshot(page, 'monitor-mobil');
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await monitor.getByRole('button', { name: '30 Tage', exact: true }).click();
   await expect(monitor).toContainText('Tageswerte · 30 Tage');
   await monitor.getByRole('button', { name: 'Vorheriger Tag' }).click();
-  await expect(monitor.locator('aside')).toContainText('20.12.2026');
-  await monitor.getByRole('button', { name: 'Spitze', exact: true }).click();
-  await expect(monitor.locator('aside')).toContainText('16.12.2026');
-  await expect(monitor.locator('aside')).toContainText('100');
-  await monitor.getByRole('button', { name: 'Letzter Tag' }).click();
-  await expect(monitor.locator('aside')).toContainText('145,3');
-  const send = monitor.getByRole('button', { name: 'Melden', exact: true });
-  await expect(send).toBeDisabled();
-  await monitor.getByRole('combobox', { name: 'Rückmeldung zu Vinted' }).click();
-  await page.getByRole('option', { name: 'Läuft stabil' }).click();
-  await send.click();
-  await expect(monitor).toContainText('1 von 1');
-  await expect(send).toBeDisabled();
+  await expect(monitor.getByRole('heading', { name: '20.12.2026' })).toBeVisible();
+  await monitor.getByRole('button', { name: 'Nächster Tag' }).click();
+  await expect(monitor).toContainText('145,3');
+  await expect(table.locator('tbody tr')).toHaveCount(30);
+  await monitor.getByRole('button', { name: 'Balken', exact: true }).click();
+  const bars = monitor.locator('svg[role="img"] rect[rx="2"]');
+  await expect(bars).toHaveCount(60);
+  await monitor.getByRole('button', { name: /^Löschmeldungen/ }).click();
+  await expect(bars).toHaveCount(30);
+  await monitor.getByRole('button', { name: /^Löschmeldungen/ }).click();
+  await monitor.getByRole('button', { name: 'Linie', exact: true }).click();
+  await expect(bars).toHaveCount(0);
+  await monitor.getByRole('button', { name: '16.12.2026' }).click();
+  await expect(monitor.getByRole('heading', { name: '16.12.2026' })).toBeVisible();
+  await expect(monitor.getByText('Ausreißer · +119 %', { exact: true })).toBeVisible();
+  await expect(monitor.locator('details')).toHaveCount(0);
+  expect(feedbackRequests).toBe(0);
   await checkSurface(page, 'app-vinted-monitor');
-  await monitor.getByRole('tab', { name: 'Markt & Nachfrage' }).click();
-  await expect(monitor.locator('tbody')).toHaveCount(3);
-  await expect(monitor.locator('app-vinted-market')).toContainText('Beispielmarke');
+  expect(marketRequests).toBe(0);
   await page.setViewportSize({ width: 320, height: 800 });
   await checkSurface(page, 'app-vinted-monitor');
-  await monitor.getByRole('tab', { name: 'Plattform & Sicherheit' }).click();
-  await checkSurface(page, 'app-vinted-monitor');
+  await expect(table).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 1120 });
+  await page.goto('/marketplaces/vinted/statistics');
+  const stats = page.locator('app-vinted-statistics');
+  await expect(stats).toContainText('1.234');
+  await expect(stats.getByRole('combobox', { name: 'Vinted-Konto auswählen' })).toHaveCount(1);
+  await expect(stats.locator('.apexcharts-canvas')).toBeVisible();
+  await expect(page.getByText(/Kontodaten konnten nicht sicher zugeordnet/)).toHaveCount(0);
+  await screenshot(page, 'statistik');
+  const account = stats.getByRole('combobox', { name: 'Vinted-Konto auswählen' });
+  await account.click();
+  await page.getByRole('option', { name: /Testkonto B/ }).click();
+  await expect(stats).toContainText('Noch keine Messwerte');
+  await expect(stats).not.toContainText('1.234');
+  await stats.getByRole('button', { name: 'Alle Konten anzeigen' }).click();
+  await expect(account).toContainText('Alle Konten');
+  await expect(stats).toContainText('1.234');
+  expect(marketRequests).toBe(0);
+  await stats.getByRole('tab', { name: 'Verkaufsanalyse' }).click();
+  const sales = stats.locator('app-vinted-market');
+  await expect(sales).toContainText('Beispielmarke');
+  await expect(stats.getByRole('combobox', { name: 'Vinted-Konto auswählen' })).toHaveCount(0);
+  await expect(sales.locator('app-card dd').nth(1)).toHaveText('7');
+  await screenshot(page, 'verkaufsanalyse');
+  await page.setViewportSize({ width: 390, height: 900 });
+  await screenshot(page, 'verkaufsanalyse-mobil');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await sales.getByRole('combobox', { name: 'Wochentag' }).click();
+  await page.getByRole('option', { name: 'Mittwoch' }).click();
+  await expect(sales.locator('app-card dd').nth(1)).toHaveText('3');
+  await sales.getByRole('button', { name: 'Favoriten', exact: true }).click();
+  await expect(sales.locator('app-card dd').nth(2)).toHaveText('12');
+  await checkSurface(page, 'app-vinted-statistics');
+  await page.setViewportSize({ width: 320, height: 800 });
+  await checkSurface(page, 'app-vinted-statistics');
+  await stats.getByRole('tab', { name: 'Reichweite' }).click();
+  await expect(stats.locator('.apexcharts-canvas')).toBeVisible();
+  await checkSurface(page, 'app-vinted-statistics');
 });

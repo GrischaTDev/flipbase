@@ -5,27 +5,17 @@
   emptyTitle="Noch keine Bestenliste"
   [emptyText]="emptyText()"
 >
-  <div
-    table-view
-    class="fb-filter-tabs flex flex-wrap items-center gap-1"
-    role="group"
-    aria-label="Sortierung"
-  >
-    <span class="px-2 text-xs text-fb-text-secondary">Sortieren nach</span>
-    @for (option of sortOptions; track option.value) {
-      <app-button
-        [attr.data-sort]="option.value"
-        size="slim"
-        [variant]="sortMetric() === option.value ? 'secondary' : 'ghost'"
-        [ariaPressed]="sortMetric() === option.value"
-        (clicked)="selectSort(option.value)"
-        >{{ option.label }}</app-button
-      >
-    }
-  </div>
+  <h2 table-view class="text-title font-semibold text-fb-text-primary">Beliebteste Artikel</h2>
+  <app-segmented-choice
+    table-actions
+    label="Sortierung"
+    [options]="sortOptions"
+    [value]="sortMetric()"
+    (valueChange)="$event && sortMetric.set($event)"
+  />
   <div
     table-content
-    class="overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-primary"
+    class="hidden md:block overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fb-primary"
     role="region"
     aria-label="Tabelle der beliebtesten Artikel"
     tabindex="0"
@@ -41,8 +31,6 @@
           <th scope="col" class="px-4 py-3 text-right">Preis</th>
           <th scope="col" class="px-4 py-3 text-right">Aufrufe</th>
           <th scope="col" class="px-4 py-3 text-right">Favoriten</th>
-          <th scope="col" class="px-4 py-3 text-right">Aufrufe gesamt</th>
-          <th scope="col" class="px-4 py-3 text-right">Favoriten gesamt</th>
         </tr>
       </thead>
       <tbody class="divide-y divide-fb-line">
@@ -87,19 +75,71 @@
             </td>
             <td class="px-4 py-3 text-right font-semibold tabular-nums text-fb-text-primary">
               {{ row.views }}
+              <span class="block whitespace-nowrap text-label font-normal text-fb-text-secondary"
+                >{{ row.totalViews }} gesamt</span
+              >
             </td>
             <td class="px-4 py-3 text-right font-semibold tabular-nums text-fb-text-primary">
               {{ row.favorites }}
-            </td>
-            <td class="px-4 py-3 text-right tabular-nums text-fb-text-secondary">
-              {{ row.totalViews }}
-            </td>
-            <td class="px-4 py-3 text-right tabular-nums text-fb-text-secondary">
-              {{ row.totalFavorites }}
+              <span class="block whitespace-nowrap text-label font-normal text-fb-text-secondary"
+                >{{ row.totalFavorites }} gesamt</span
+              >
             </td>
           </tr>
         }
       </tbody>
     </table>
   </div>
+  <ol table-mobile class="divide-y divide-fb-border-subtle md:hidden">
+    @for (row of rows(); track row.id) {
+      <li class="p-3 text-body tabular-nums">
+        <div class="flex items-center gap-2">
+          <span class="text-label text-fb-text-secondary">{{ row.rank }}.</span>
+          <app-product-thumbnail
+            class="shrink-0"
+            [src]="row.imageUrl"
+            alt=""
+            size="sm"
+            fit="cover"
+          />
+          <div class="min-w-0">
+            @if (row.link; as link) {
+              <a [routerLink]="link" class="block truncate font-semibold hover:underline">{{
+                row.title
+              }}</a>
+            } @else {
+              <p class="truncate font-semibold">{{ row.title }}</p>
+            }
+            <p class="truncate text-label text-fb-text-secondary">
+              {{ row.price }}
+              @if (showAccount()) {
+                · {{ row.accountName }}
+              }
+            </p>
+            @if (row.removed) {
+              <app-badge tone="neutral">Nicht mehr online</app-badge>
+            }
+          </div>
+        </div>
+        <dl class="mt-3 grid grid-cols-2 gap-2">
+          <div>
+            <dt class="text-label text-fb-text-secondary">Aufrufe</dt>
+            <dd>
+              {{ row.views }}
+              <span class="text-label text-fb-text-secondary">· {{ row.totalViews }} gesamt</span>
+            </dd>
+          </div>
+          <div>
+            <dt class="text-label text-fb-text-secondary">Favoriten</dt>
+            <dd>
+              {{ row.favorites }}
+              <span class="text-label text-fb-text-secondary"
+                >· {{ row.totalFavorites }} gesamt</span
+              >
+            </dd>
+          </div>
+        </dl>
+      </li>
+    }
+  </ol>
 </app-data-table>

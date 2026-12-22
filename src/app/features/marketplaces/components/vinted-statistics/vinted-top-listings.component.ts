@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, model } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
-import { ButtonComponent } from '../../../../shared/components/button/button.component';
+import { SegmentedChoiceComponent } from '../../../../shared/components/segmented-choice/segmented-choice.component';
 import { DataTableComponent } from '../../../../shared/components/data-table/data-table.component';
 import { ProductThumbnailComponent } from '../../../../shared/components/product-thumbnail/product-thumbnail.component';
 import {
@@ -18,7 +18,7 @@ import {
   imports: [
     RouterLink,
     BadgeComponent,
-    ButtonComponent,
+    SegmentedChoiceComponent,
     DataTableComponent,
     ProductThumbnailComponent,
   ],
@@ -61,8 +61,4 @@ export class VintedTopListingsComponent {
       ? 'Im gewählten Zeitraum gab es dafür keinen Zuwachs. Wähle die andere Sortierung oder einen längeren Zeitraum.'
       : 'Sobald Deine Inserate im gewählten Zeitraum neue Aufrufe oder Favoriten bekommen, erscheinen sie hier.',
   );
-
-  selectSort(metric: VintedStatisticsMetric): void {
-    this.sortMetric.set(metric);
-  }
 }

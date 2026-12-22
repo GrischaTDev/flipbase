@@ -3,98 +3,140 @@
     >Für die Statistik brauchst Du Verwaltungsrechte für dieses Vinted-Konto.</app-notice-banner
   >
 } @else {
-  <div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
-    @if (statistics.canCombineAccounts()) {
-      <div
-        class="fb-filter-tabs fb-tabs-fill inline-flex max-w-full flex-wrap gap-1 rounded-lg border border-fb-line bg-fb-surface p-1"
-        role="group"
-        aria-label="Konten für die Statistik"
-      >
-        @for (option of accountScopes; track option.value) {
-          <app-button
-            size="slim"
-            [variant]="statistics.accountScope() === option.value ? 'secondary' : 'ghost'"
-            [ariaPressed]="statistics.accountScope() === option.value"
-            (clicked)="statistics.selectAccountScope(option.value)"
-            >{{ option.label }}</app-button
-          >
-        }
-      </div>
-    }
-    <div
-      class="fb-filter-tabs fb-tabs-fill ml-auto inline-flex max-w-full flex-wrap gap-1 rounded-lg border border-fb-line bg-fb-surface p-1"
-      role="group"
-      aria-label="Zeitraum der Statistik"
-    >
-      @for (option of ranges; track option.value) {
-        <app-button
-          size="slim"
-          [variant]="statistics.range() === option.value ? 'secondary' : 'ghost'"
-          [ariaPressed]="statistics.range() === option.value"
-          (clicked)="statistics.selectRange(option.value)"
-          >{{ option.label }}</app-button
-        >
-      }
-    </div>
-  </div>
-
-  @if (statistics.error(); as error) {
-    <app-notice-banner announcement="alert"
-      ><p>{{ error }}</p>
-      <app-button class="mt-2" (clicked)="statistics.reload()">Erneut versuchen</app-button>
-    </app-notice-banner>
-  }
-  @if (statistics.overview(); as overview) {
-    @if (historyNotice(); as notice) {
-      <app-notice-banner>{{ notice }}</app-notice-banner>
-    }
-
-    <div class="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3" role="group" aria-label="Kennzahlen">
-      @for (tile of tiles(); track tile.id) {
-        <app-card class="min-w-0">
-          <p class="text-xs font-medium text-fb-text-secondary">{{ tile.label }}</p>
-          <p class="mt-1 text-2xl font-semibold tabular-nums text-fb-text-primary">
-            {{ tile.value }}
-          </p>
-          <p class="mt-1 text-xs text-fb-text-secondary">{{ tile.note }}</p>
-        </app-card>
-      }
-    </div>
-
-    <app-card class="min-w-0">
-      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-sm font-semibold text-fb-text-primary">Verlauf</h2>
-        <div
-          class="fb-filter-tabs inline-flex gap-1"
-          role="group"
-          aria-label="Kennzahl im Diagramm"
-        >
-          @for (metric of metrics; track metric.value) {
-            <app-button
-              [attr.data-chart-metric]="metric.value"
-              size="slim"
-              [variant]="chartMetric() === metric.value ? 'secondary' : 'ghost'"
-              [ariaPressed]="chartMetric() === metric.value"
-              (clicked)="selectChartMetric(metric.value)"
-              >{{ metric.label }}</app-button
-            >
-          }
+  <app-segmented-tabs
+    appearance="underline"
+    idPrefix="vinted-stats"
+    label="Statistikbereiche"
+    [tabs]="tabs"
+    [(value)]="tab"
+  />
+  <section
+    id="vinted-stats-panel-reach"
+    role="tabpanel"
+    aria-labelledby="vinted-stats-tab-reach"
+    [hidden]="tab() !== 'reach'"
+    class="min-w-0 space-y-4"
+  >
+    @if (tab() === 'reach') {
+      <div class="flex min-w-0 flex-wrap items-center justify-between gap-3">
+        <div class="flex min-w-0 flex-wrap items-center gap-2">
+          <ng-container [ngTemplateOutlet]="accountChips() ?? null" />
         </div>
+        <app-segmented-choice
+          label="Zeitraum der Statistik"
+          [options]="ranges"
+          [value]="statistics.range()"
+          (valueChange)="$event && statistics.selectRange($event)"
+        />
       </div>
-      <app-vinted-reach-chart [points]="chartPoints()" [seriesName]="chartMetricLabel()" />
-    </app-card>
-
-    <section class="min-w-0 space-y-2" aria-labelledby="vinted-top-listings-heading">
-      <h2 id="vinted-top-listings-heading" class="text-sm font-semibold text-fb-text-primary">
-        Beliebteste Artikel
-      </h2>
-      <app-vinted-top-listings
-        [items]="overview.topItems"
-        [showAccount]="statistics.accountScope() === 'all'"
-        [(sortMetric)]="listSortMetric"
-      />
-    </section>
-  } @else if (statistics.loading()) {
-    <p role="status" class="text-body text-fb-text-secondary">Statistik wird geladen …</p>
-  }
+      @if (statistics.error(); as error) {
+        <div
+          [class]="
+            statistics.overview() ? 'fixed inset-x-4 bottom-20 z-40 ml-auto max-w-80' : 'min-h-56'
+          "
+        >
+          <app-notice-banner announcement="alert"
+            ><p>{{ error }}</p>
+            <app-button class="mt-2" (clicked)="statistics.reload()">Erneut versuchen</app-button>
+          </app-notice-banner>
+        </div>
+      }
+      @if (statistics.overview(); as overview) {
+        @if (
+          !overview.historyStartsAt &&
+          !overview.totals.views &&
+          !overview.totals.favorites &&
+          !overview.topItems.length
+        ) {
+          <app-card variant="section">
+            <div class="grid min-h-56 place-content-center justify-items-center gap-2 text-center">
+              <svg
+                [lucideIcon]="emptyIcon"
+                class="mb-1 size-8 text-fb-text-muted"
+                aria-hidden="true"
+              ></svg>
+              <h2 class="text-title font-semibold">
+                Noch keine Messwerte
+                {{ statistics.accountScope() === 'all' ? 'für Deine Konten' : 'für dieses Konto' }}
+              </h2>
+              <p class="text-body text-fb-text-secondary">
+                {{ overview.activeCount }}
+                {{ overview.activeCount === 1 ? 'aktives Inserat' : 'aktive Inserate' }}
+              </p>
+              @if (statistics.canCombineAccounts() && statistics.accountScope() === 'account') {
+                <app-button class="mt-2" (clicked)="statistics.selectAccountScope('all')"
+                  >Alle Konten anzeigen</app-button
+                >
+              }
+            </div>
+          </app-card>
+        } @else {
+          <app-card variant="section" padding="none">
+            <div
+              class="grid min-w-0 divide-y divide-fb-border-subtle sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+              role="group"
+              aria-label="Kennzahlen"
+            >
+              @for (tile of tiles(); track tile.id) {
+                <div
+                  class="grid grid-cols-12 items-center gap-x-3 gap-y-1 px-4 py-3 sm:block sm:p-5"
+                >
+                  <svg
+                    [lucideIcon]="tile.icon"
+                    class="row-span-2 size-5 text-fb-text-muted sm:float-right"
+                    aria-hidden="true"
+                  ></svg>
+                  <h2 class="col-span-8 text-body font-medium text-fb-text-secondary">
+                    {{ tile.label }}
+                  </h2>
+                  <p
+                    class="col-span-3 row-span-2 text-right sm:text-left text-dialog-title font-semibold tracking-tight tabular-nums sm:my-1 sm:text-page-title"
+                  >
+                    {{ tile.value }}
+                  </p>
+                  <p class="col-span-8 text-label text-fb-text-secondary">{{ tile.note }}</p>
+                </div>
+              }
+            </div>
+          </app-card>
+          <app-card variant="section">
+            <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-title font-semibold">Verlauf</h2>
+                @if (historyNotice(); as note) {
+                  <p class="text-label text-fb-text-secondary">{{ note }}</p>
+                }
+              </div>
+              <app-segmented-choice
+                label="Kennzahl im Diagramm"
+                [options]="metrics"
+                [value]="chartMetric()"
+                (valueChange)="$event && chartMetric.set($event)"
+              />
+            </div>
+            <app-vinted-reach-chart [points]="chartPoints()" [seriesName]="chartMetricLabel()" />
+          </app-card>
+          <app-vinted-top-listings
+            [items]="overview.topItems"
+            [showAccount]="statistics.accountScope() === 'all'"
+            [(sortMetric)]="listSortMetric"
+          />
+        }
+      } @else if (statistics.loading()) {
+        <p role="status" class="grid min-h-56 place-items-center text-body text-fb-text-secondary">
+          Statistik wird geladen …
+        </p>
+      }
+    }
+  </section>
+  <section
+    id="vinted-stats-panel-sales"
+    role="tabpanel"
+    aria-labelledby="vinted-stats-tab-sales"
+    [hidden]="tab() !== 'sales'"
+  >
+    @if (tab() === 'sales') {
+      <app-vinted-market />
+    }
+  </section>
 }

@@ -1,3 +1,6 @@
+import { SegmentedTabsComponent } from '../../../../shared/components/segmented-tabs/segmented-tabs.component';
+import { VintedMarketComponent } from './vinted-market.component';
+import { SegmentedChoiceComponent } from '../../../../shared/components/segmented-choice/segmented-choice.component';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -86,6 +89,15 @@ describe('VintedStatisticsComponent', () => {
       { type: CardComponent, path: `${shared}/card/card.component.ts` },
       { type: BadgeComponent, path: `${shared}/badge/badge.component.ts` },
       { type: NoticeBannerComponent, path: `${shared}/notice-banner/notice-banner.component.ts` },
+      {
+        type: SegmentedChoiceComponent,
+        path: shared + '/segmented-choice/segmented-choice.component.ts',
+      },
+      {
+        type: SegmentedTabsComponent,
+        path: shared + '/segmented-tabs/segmented-tabs.component.ts',
+      },
+      { type: VintedMarketComponent, path: feature + '/vinted-market.component.ts' },
       { type: DataTableComponent, path: `${shared}/data-table/data-table.component.ts` },
       {
         type: ProductThumbnailComponent,
@@ -144,26 +156,19 @@ describe('VintedStatisticsComponent', () => {
     expect(text()).toContain('Aktive Inserate');
   });
 
-  it('wechselt Konto-Umfang und Zeitraum über gedrückte Tasten', () => {
-    expect(button('Dieses Konto').getAttribute('aria-pressed')).toBe('true');
-    button('Alle Konten').click();
-    expect(statistics.selectAccountScope).toHaveBeenCalledWith('all');
+  it('zeigt die Reichweite getrennt von der Verkaufsanalyse und wechselt den Zeitraum', () => {
+    expect(button('Reichweite').getAttribute('aria-selected')).toBe('true');
+    expect(button('Verkaufsanalyse').getAttribute('aria-selected')).toBe('false');
+    expect(host().querySelector('app-vinted-market')).toBeNull();
     expect(button('7 Tage').getAttribute('aria-pressed')).toBe('true');
     button('30 Tage').click();
     expect(statistics.selectRange).toHaveBeenCalledWith('30d');
   });
 
-  it('blendet den Konto-Schalter bei nur einem Konto aus', () => {
-    statistics.canCombineAccounts.set(false);
-    fixture.detectChanges();
-    expect(button('Alle Konten')).toBeUndefined();
-    expect(button('7 Tage')).toBeDefined();
-  });
-
   it('wechselt das Diagramm zwischen Aufrufen und Favoriten', () => {
     const chart = () => host().querySelector('app-vinted-reach-chart [role="img"]');
     expect(chart()?.getAttribute('aria-label')).toBe('Aufrufe je Zeitabschnitt');
-    host().querySelector<HTMLButtonElement>('[data-chart-metric="favorites"] button')!.click();
+    button('Favoriten').click();
     fixture.detectChanges();
     expect(chart()?.getAttribute('aria-label')).toBe('Favoriten je Zeitabschnitt');
   });
@@ -183,7 +188,7 @@ describe('VintedStatisticsComponent', () => {
     });
     fixture.detectChanges();
     expect(text()).toContain('Noch kein Vergleich');
-    expect(text()).toContain('Die Messhistorie beginnt am 05.10.2026');
+    expect(text()).toContain('Messwerte seit 05.10.2026');
   });
 
   it('erklärt ein Konto ganz ohne Messungen ohne Beispielzahlen', () => {
@@ -197,7 +202,12 @@ describe('VintedStatisticsComponent', () => {
     });
     fixture.detectChanges();
     expect(text()).toContain('Noch keine Messwerte');
-    expect(text()).not.toContain('342');
+    expect(host().querySelector('app-vinted-reach-chart')).toBeNull();
+    button('Alle Konten anzeigen').click();
+    expect(statistics.selectAccountScope).toHaveBeenCalledWith('all');
+    statistics.canCombineAccounts.set(false);
+    fixture.detectChanges();
+    expect(button('Alle Konten anzeigen')).toBeUndefined();
   });
 
   it('zeigt Laden und Fehler mit erneutem Versuch', () => {
@@ -217,7 +227,9 @@ describe('VintedStatisticsComponent', () => {
 
   it('behält die Sortierung der Bestenliste über einen Zeitraumwechsel', () => {
     const favorites = () =>
-      host().querySelector<HTMLButtonElement>('[data-sort="favorites"] button')!;
+      [...host().querySelectorAll<HTMLButtonElement>('app-vinted-top-listings button')].find(
+        (b) => b.textContent?.trim() === 'Favoriten',
+      )!;
     favorites().click();
     fixture.detectChanges();
     statistics.overview.set(null);

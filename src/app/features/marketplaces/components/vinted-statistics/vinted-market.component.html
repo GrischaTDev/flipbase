@@ -1,0 +1,177 @@
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <h2 class="text-title font-semibold">Alle Vinted-Konten im Arbeitsbereich</h2>
+  </div>
+  <app-segmented-choice
+    label="Zeitraum der Verkaufsanalyse"
+    [options]="[
+      { value: '7', label: '7 Tage' },
+      { value: '30', label: '30 Tage' },
+    ]"
+    [value]="period()"
+    (valueChange)="period.set($event ?? '7')"
+  />
+</div>
+<app-data-table
+  ariaLabel="Verkäufe und Abverkauf"
+  [searchValue]="search()"
+  searchAriaLabel="Verkäufe filtern"
+  searchPlaceholder="Suchen …"
+  (searchValueChange)="search.set($event)"
+  [loading]="market.isLoading()"
+  [hasRows]="!!filtered().length"
+  [errorMessage]="market.error() ? 'Verkäufe konnten nicht geladen werden.' : null"
+  [pageSize]="10"
+  [totalItems]="filtered().length"
+  [(page)]="page"
+  [emptyTitle]="search() ? 'Keine Treffer' : 'Keine zugeordneten Artikel'"
+  emptyText="Für die Auswertung benötigen wir passende Vinted-Verkäufe oder bestätigte Veröffentlichungen."
+>
+  <app-segmented-choice
+    table-view
+    label="Gruppieren nach"
+    [options]="[
+      { value: 'brand', label: 'Marken' },
+      { value: 'category', label: 'Kategorien' },
+    ]"
+    [value]="dimension()"
+    (valueChange)="dimension.set($event ?? 'brand')"
+  />
+  <app-button table-error-action (clicked)="market.reload()">Erneut versuchen</app-button>
+  <div
+    table-content
+    role="region"
+    aria-label="Verkaufsanalyse"
+    tabindex="0"
+    class="hidden overflow-x-auto md:block"
+  >
+    <table class="w-full min-w-max text-left text-body tabular-nums">
+      <thead class="text-label text-fb-text-secondary">
+        <tr>
+          <th class="p-3">{{ dimension() === 'brand' ? 'Marke' : 'Kategorie' }}</th>
+          @for (col of columns; track col) {
+            <th scope="col" class="p-3 text-right">{{ col }}</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of visible(); track row.label) {
+          <tr class="border-t border-fb-border-subtle hover:bg-fb-surface-hover">
+            <th scope="row" class="p-3 font-medium">{{ row.label }}</th>
+            @for (cell of row.values; track $index) {
+              <td class="p-3 text-right" [class.font-semibold]="$first">
+                {{ cell.value }}
+                @if (cell.note) {
+                  <span class="block text-label font-normal text-fb-text-secondary">{{
+                    cell.note
+                  }}</span>
+                }
+              </td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <div table-mobile class="divide-y divide-fb-border-subtle md:hidden">
+    @for (row of visible(); track row.label) {
+      <article class="p-4">
+        <h3 class="text-body font-semibold wrap-anywhere">{{ row.label }}</h3>
+        <dl class="mt-3 grid grid-cols-2 gap-3 tabular-nums">
+          @for (cell of row.values; track $index) {
+            <div>
+              <dt class="text-label text-fb-text-secondary">{{ columns[$index] }}</dt>
+              <dd class="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 text-body font-medium">
+                {{ cell.value }}
+                @if (cell.note) {
+                  <span class="text-label font-normal text-fb-text-secondary">{{ cell.note }}</span>
+                }
+              </dd>
+            </div>
+          }
+        </dl>
+      </article>
+    }
+  </div>
+</app-data-table>
+<details class="text-label text-fb-text-secondary">
+  <summary class="cursor-pointer font-medium">Vergleich und Berechnung</summary>
+  <p class="mt-2">
+    Änderungen beziehen sich auf die {{ period() }} Tage davor. Preise berücksichtigen bestätigte
+    Einzelverkäufe in Euro. Stornos und fehlende Zuordnungen bleiben außen vor.
+  </p>
+  <p class="mt-1">
+    Für Kategorien und Verkaufsdauer zählt die erste bestätigte Veröffentlichung über Flipbase. Die
+    Verkaufsquote betrachtet den um sieben Tage versetzten Zeitraum, damit jedes Angebot volle
+    sieben Tage Zeit hatte.
+  </p>
+</details>
+<app-card variant="section" [overflowVisible]="true">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h3 class="text-title font-semibold">Aktivität nach Uhrzeit</h3>
+      <p class="mt-1 text-label text-fb-text-secondary">
+        Berliner Zeit ·
+        {{ mode() === 'sale' ? 'Verkäufe inklusive Paketen' : 'Erfasste Favoriten' }}
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <app-custom-select
+        ariaLabel="Wochentag"
+        widthClass="w-52"
+        [options]="weekdays"
+        [(value)]="weekday"
+      />
+      <app-segmented-choice
+        label="Aktivität"
+        [options]="[
+          { value: 'sale', label: 'Verkäufe' },
+          { value: 'favorite', label: 'Favoriten' },
+        ]"
+        [value]="mode()"
+        (valueChange)="mode.set($event ?? 'sale')"
+      />
+    </div>
+  </div>
+  @let distribution = activity();
+  @if (market.isLoading() || market.error() || !distribution.peak) {
+    <p class="grid min-h-60 place-items-center text-center text-body text-fb-text-secondary">
+      {{
+        market.isLoading()
+          ? 'Aktivität wird geladen …'
+          : market.error()
+            ? 'Aktivität nicht verfügbar.'
+            : 'Keine passenden Ereignisse in diesem Zeitraum.'
+      }}
+    </p>
+  } @else {
+    <dl
+      class="mt-5 grid gap-3 text-body tabular-nums"
+      aria-label="Aktivität in Drei-Stunden-Fenstern"
+    >
+      @for (slot of distribution.slots; track slot.label) {
+        <div class="flex items-center gap-3">
+          <dt class="text-fb-text-secondary">{{ slot.label }} Uhr</dt>
+          <dd class="flex min-w-0 flex-1 items-center gap-3">
+            <span class="h-2.5 flex-1 rounded-full bg-fb-surface-alt" aria-hidden="true">
+              <span
+                class="block h-full rounded-full motion-safe:transition-all motion-safe:duration-300"
+                [style.background-color]="
+                  mode() === 'sale'
+                    ? 'var(--fb-nav-1,var(--fb-color-success-text))'
+                    : 'var(--fb-nav-0,var(--fb-chart-1))'
+                "
+                [style.width.%]="(slot.count * 100) / distribution.peak"
+              ></span>
+            </span>
+            <span
+              class="w-12 text-right"
+              [class.font-semibold]="slot.count === distribution.peak"
+              >{{ number(slot.count) }}</span
+            >
+          </dd>
+        </div>
+      }
+    </dl>
+  }
+</app-card>

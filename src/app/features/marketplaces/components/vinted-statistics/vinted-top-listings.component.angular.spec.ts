@@ -1,3 +1,4 @@
+import { SegmentedChoiceComponent } from '../../../../shared/components/segmented-choice/segmented-choice.component';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -58,6 +59,10 @@ describe('VintedTopListingsComponent', () => {
         type: VintedTopListingsComponent,
         path: 'src/app/features/marketplaces/components/vinted-statistics/vinted-top-listings.component.ts',
       },
+      {
+        type: SegmentedChoiceComponent,
+        path: shared + '/segmented-choice/segmented-choice.component.ts',
+      },
       { type: DataTableComponent, path: `${shared}/data-table/data-table.component.ts` },
       { type: ButtonComponent, path: `${shared}/button/button.component.ts` },
       { type: BadgeComponent, path: `${shared}/badge/badge.component.ts` },
@@ -90,7 +95,9 @@ describe('VintedTopListingsComponent', () => {
 
   it('sortiert zuerst nach Aufrufen und auf Wunsch nach Favoriten', () => {
     expect(rows()[0].textContent).toContain('Jacke');
-    const favorites = host().querySelector<HTMLButtonElement>('[data-sort="favorites"] button')!;
+    const favorites = [...host().querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === 'Favoriten',
+    )!;
     expect(favorites.getAttribute('aria-pressed')).toBe('false');
     favorites.click();
     fixture.detectChanges();

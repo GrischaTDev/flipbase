@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-22 - Juna - Vinted-Monitor vereinfachen und Statistik neu ordnen
+
+- Der Menüpunkt unter „Automatisierungen“ hat in beiden Seitenleisten ein farbig hinterlegtes Symbol. Der Monitor zeigt vier kompakte Kennzahlen und den Sperrtrend mit einer vierfarbigen Skala. Die Bewertung bezieht sich auf 21 Tage einschließlich des gewählten Tages. Linien, Balken und die offene Tageswertetabelle teilen dieselbe Auswahl. Die Tabelle markiert die Höchstwerte für Sperren und Löschungen jeweils mit roter Zahl, rotem Balken und einem Pfeil neben „Spitze“. Rückmeldungen, CSV und Hilfelinks entfallen.
+- Die Statistik trennt die Reichweite des gewählten Kontos von der Verkaufsanalyse aller Vinted-Konten im eigenen Arbeitsbereich. Zeitbalken lassen sich nach Wochentag und Ereignis filtern.
+- Tests prüfen den Kontowechsel mit und ohne Messwerte, die Zuordnung der Zeitfenster und den getrennten Abruf der Verkaufsdaten.
+
 ## 2026-12-22 - Juna - Vinted-Fotos der Reihe nach übernehmen und Veröffentlichung direkt prüfen
 
 - Vor jedem Foto prüft der Cloud-Worker, ob das Formular die nächste Datei annehmen kann. Er wartet nur bei einer Sperre und übergibt jedes Foto einmal. Fehlende Kacheln, eine ausstehende Bestätigung und Hinweise im Fotobereich erhalten eigene Meldungen.
