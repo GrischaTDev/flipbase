@@ -241,7 +241,9 @@ export class MarketplaceListingRunner {
           beginConfirmed &&
           claim.action === 'publish' &&
           !claim.snapshot.relistExternalId &&
-          vintedPhotoSelectionFailures.some((step) => step === failedStage);
+          (vintedPhotoSelectionFailures.some((step) => step === failedStage) ||
+            failedStage === 'publish_button' ||
+            failedStage === 'save_button_blocked');
         result = {
           outcome: beginAttempted && !stoppedBeforeSubmit ? 'outcome_unknown' : 'failed',
           errorCode:

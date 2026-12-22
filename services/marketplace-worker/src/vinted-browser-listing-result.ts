@@ -1,4 +1,5 @@
-import type { Page } from 'playwright';
+import type { Frame, Page } from 'playwright';
+import { BrowserStepTimeoutError, withBrowserStepLimit } from './browser-step-limit.ts';
 import {
   vintedListingExtraAttributes,
   vintedListingExtrasMatch,
@@ -6,7 +7,11 @@ import {
 } from './vinted-browser-listing-extras.ts';
 import { setTimeout as wait } from 'node:timers/promises';
 import {
-  readVintedListingItemWithExtras,
+  fetchVintedListingItemRecord,
+  parseVintedListingItemRecord,
+  parseVintedListingItemPriceCents,
+  parseVintedListingItemPhotos,
+  type VintedListingItemPhoto,
   mapVintedListingPhotoIds,
 } from './vinted-browser-listing-item.ts';
 import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
@@ -31,6 +36,193 @@ import { VintedListingReadError, type VintedListingReadStep } from './vinted-lis
 type SavedReadStep =
   VintedListingReadStep | 'measurements' | 'navigation' | 'form_match' | 'photos_match';
 
+function matchesSavedItem(
+  saved: NonNullable<ReturnType<typeof parseVintedListingItemRecord>>,
+  snapshot: MarketplaceListingSnapshot,
+  uploaded: readonly VintedUploadedListingPhoto[],
+  onStep: (step: SavedReadStep) => void,
+): boolean {
+  const item = saved.item;
+  const content = snapshot.content;
+  const sameIds = (actual: readonly number[], expected: readonly number[]) =>
+    actual.length === expected.length && expected.every((id) => actual.includes(id));
+  onStep('form_match');
+  if (
+    item.title !== content.title ||
+    item.description !== content.description ||
+    item.priceCents !== content.priceCents ||
+    item.categoryId !== content.categoryId ||
+    item.brandId !== content.brandId ||
+    item.sizeId !== content.sizeId ||
+    item.conditionId !== content.conditionId ||
+    item.accessoryDepartmentId !==
+      (content.attributes.accessory_department
+        ? Number(content.attributes.accessory_department)
+        : null) ||
+    item.packageSizeId !== content.packageSizeId ||
+    !sameIds(item.colorIds, content.colorIds) ||
+    !sameIds(item.materialIds, content.materialIds) ||
+    !vintedListingExtrasMatch(content.attributes, saved.extraAttributes)
+  )
+    return false;
+  onStep('photos_match');
+  return matchesSavedPhotos(item.photos, snapshot, uploaded);
+}
+
+function matchesSavedPhotos(
+  photos: readonly VintedListingItemPhoto[],
+  snapshot: MarketplaceListingSnapshot,
+  uploaded: readonly VintedUploadedListingPhoto[],
+): boolean {
+  const uploadUrls = uploaded.map((photo) => photo.previewUrl);
+  return uploaded.some((photo) => photo.directImageId)
+    ? directPhotosMatchSaved(
+        uploaded,
+        snapshot.images.map((image) => image.id),
+        photos.map((photo) => photo.urls),
+      )
+    : uploaded.length === snapshot.images.length &&
+        uploaded.every((photo, index) => photo.sourceImageId === snapshot.images[index]?.id) &&
+        mapVintedListingPhotoIds(
+          uploadUrls,
+          photos,
+          snapshot.relistStage === 'publish' ? uploadUrls : undefined,
+        ) !== null;
+}
+
+/** Ohne Freitext, KI-Kennzeichnung oder Zusatzkauf kann die Einzelabfrage die Maske ersetzen. */
+export function canVerifyVintedListingByItem(snapshot: MarketplaceListingSnapshot): boolean {
+  return (
+    !snapshot.bump &&
+    !snapshot.aiPhoto &&
+    !Object.keys(vintedListingExtraAttributes(snapshot.content.attributes).texts).length &&
+    (snapshot.content.brandId !== null || snapshot.content.brandLabel === 'Keine Marke')
+  );
+}
+
+type PublicationEvidence = 'active' | 'processing' | 'content' | 'mismatch' | null;
+
+function publicationEvidence(
+  value: unknown,
+  accountId: string,
+  externalId: string,
+  snapshot: MarketplaceListingSnapshot,
+  uploaded: readonly VintedUploadedListingPhoto[],
+  onStep: (step: SavedReadStep) => void = () => undefined,
+): PublicationEvidence {
+  if (!value || typeof value !== 'object') return null;
+  const item = value as Record<string, unknown>;
+  const disagrees = (actual: unknown, expected: string) =>
+    actual != null &&
+    actual !== expected &&
+    !(Number.isSafeInteger(actual) && String(actual) === expected);
+  const price = item['price'];
+  const currency =
+    price && typeof price === 'object' && 'currency_code' in price
+      ? price.currency_code
+      : undefined;
+  const alert = item['item_alert'];
+  const processing =
+    item['is_processing'] === true ||
+    item['item_alert_type'] === 'delayed_publication' ||
+    (alert !== null &&
+      typeof alert === 'object' &&
+      'item_alert_type' in alert &&
+      alert.item_alert_type === 'delayed_publication');
+  const description = item['description'];
+  const openFlags = ['is_draft', 'is_closed', 'is_reserved'];
+  if (
+    disagrees(item['id'], externalId) ||
+    disagrees(item['user_id'], accountId) ||
+    (item['title'] != null && item['title'] !== snapshot.content.title) ||
+    (typeof description === 'string' &&
+      description.replace(/\r\n?/g, '\n') !== snapshot.content.description) ||
+    (!processing && (item['is_hidden'] === true || item['is_visible'] === false)) ||
+    openFlags.some((key) => item[key] != null && item[key] !== false) ||
+    (item['bump'] != null && item['bump'] !== snapshot.bump) ||
+    (item['ai_photo'] != null && item['ai_photo'] !== snapshot.aiPhoto) ||
+    (currency !== undefined && currency !== snapshot.content.currency)
+  )
+    return 'mismatch';
+
+  const saved = parseVintedListingItemRecord(item, externalId);
+  if (!saved || !canVerifyVintedListingByItem(snapshot)) {
+    // Auch ein unvollständiger Datensatz kann einem späteren schwächeren Treffer widersprechen.
+    const cents = parseVintedListingItemPriceCents(item, externalId);
+    const photos = parseVintedListingItemPhotos(item, externalId);
+    if (
+      (cents !== null && cents !== snapshot.content.priceCents) ||
+      (item['photos'] != null && (!photos || !matchesSavedPhotos(photos, snapshot, uploaded)))
+    )
+      return 'mismatch';
+    return null;
+  }
+  if (!matchesSavedItem(saved, snapshot, uploaded, onStep)) return 'mismatch';
+  if (!saved.ownerId || !currency || !openFlags.every((key) => item[key] === false))
+    return 'content';
+  if (processing) return 'processing';
+  return item['is_hidden'] === false &&
+    item['is_processing'] === false &&
+    (item['is_visible'] === undefined || item['is_visible'] === true)
+    ? 'active'
+    : 'content';
+}
+
+function unavailableOnTimeout(error: unknown): null {
+  if (error instanceof BrowserStepTimeoutError) return null;
+  throw error;
+}
+
+function readSavedItem(page: Page, externalId: string): Promise<unknown> {
+  return withBrowserStepLimit(fetchVintedListingItemRecord(page, externalId), 2_500).catch(
+    unavailableOnTimeout,
+  );
+}
+
+/** Nur ein frischer Abruf bestätigt das Inserat. Die Klickantwort kann Widersprüche liefern. */
+export async function readVintedPublishedListing(
+  page: Page,
+  accountId: string,
+  externalId: string,
+  snapshot: MarketplaceListingSnapshot,
+  uploaded: readonly VintedUploadedListingPhoto[],
+  authorize: () => Promise<void>,
+  createdItem?: unknown,
+): Promise<PublicationEvidence> {
+  if (
+    !/^[1-9][0-9]{0,31}$/.test(accountId) ||
+    !/^[1-9][0-9]{0,31}$/.test(externalId) ||
+    snapshot.relistExternalId === externalId ||
+    !snapshot.images.length
+  )
+    return 'mismatch';
+  if (publicationEvidence(createdItem, accountId, externalId, snapshot, uploaded) === 'mismatch')
+    return 'mismatch';
+  if (!canVerifyVintedListingByItem(snapshot)) return null;
+  let navigated = false;
+  const onNavigation = (frame: Frame) => {
+    if (frame === page.mainFrame()) navigated = true;
+  };
+  page.on('framenavigated', onNavigation);
+  try {
+    await authorize();
+    const identity = await withBrowserStepLimit(readVintedAccountIdentity(page), 2_000).catch(
+      unavailableOnTimeout,
+    );
+    if (navigated || !identity) return null;
+    if (identity.id !== accountId) return 'mismatch';
+    await authorize();
+    if (navigated) return null;
+    const record = await readSavedItem(page, externalId);
+    await authorize();
+    if (navigated || page.isClosed() || new URL(page.url()).origin !== 'https://www.vinted.de')
+      return null;
+    return publicationEvidence(record, accountId, externalId, snapshot, uploaded);
+  } finally {
+    page.off('framenavigated', onNavigation);
+  }
+}
+
 /** Öffnet eine bekannte ID frisch zur Inhaltsprüfung. Speichert nichts und beweist allein keine Neuanlage. */
 export async function verifyVintedListingSavedContent(
   page: Page,
@@ -42,6 +234,7 @@ export async function verifyVintedListingSavedContent(
   authorize: () => Promise<void>,
   onStep: (step: SavedReadStep) => void = () => undefined,
   onDelayedPublication?: () => void,
+  previousItemRead = false,
 ): Promise<boolean> {
   if (
     typeof accountId !== 'string' ||
@@ -67,65 +260,22 @@ export async function verifyVintedListingSavedContent(
   // Die Nummer aus der Formularquittung bleibt bis zur vollständigen Inhalts- und Fotoprüfung vorläufig.
   const hasTextExtras =
     Object.keys(vintedListingExtraAttributes(snapshot.content.attributes).texts).length > 0;
-  if (
-    !hasTextExtras &&
-    !snapshot.aiPhoto &&
-    !snapshot.bump &&
-    (snapshot.content.brandId !== null || snapshot.content.brandLabel === 'Keine Marke')
-  ) {
-    let saved: Awaited<ReturnType<typeof readVintedListingItemWithExtras>> = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      saved = await readVintedListingItemWithExtras(page, externalId);
+  if (canVerifyVintedListingByItem(snapshot)) {
+    for (let attempt = previousItemRead ? 1 : 0; attempt < 3; attempt++) {
+      if (attempt > 0) await wait(300);
+      const record = await readSavedItem(page, externalId);
       await check(false);
-      if (saved) break;
-      if (attempt < 2) await wait(300);
-    }
-    if (saved) {
-      const item = saved.item;
-      const content = snapshot.content;
-      const sameIds = (actual: readonly number[], expected: readonly number[]) =>
-        actual.length === expected.length && expected.every((id) => actual.includes(id));
-      onStep('form_match');
-      if (
-        item.title !== content.title ||
-        item.description !== content.description ||
-        item.priceCents !== content.priceCents ||
-        item.categoryId !== content.categoryId ||
-        item.brandId !== content.brandId ||
-        item.sizeId !== content.sizeId ||
-        item.conditionId !== content.conditionId ||
-        item.accessoryDepartmentId !==
-          (content.attributes.accessory_department
-            ? Number(content.attributes.accessory_department)
-            : null) ||
-        item.packageSizeId !== content.packageSizeId ||
-        !sameIds(item.colorIds, content.colorIds) ||
-        !sameIds(item.materialIds, content.materialIds) ||
-        !vintedListingExtrasMatch(content.attributes, saved.extraAttributes)
-      )
-        return false;
-      onStep('photos_match');
-      const uploadUrls = uploaded.map((photo) => photo.previewUrl);
-      const matched = uploaded.some((photo) => photo.directImageId)
-        ? directPhotosMatchSaved(
-            uploaded,
-            snapshot.images.map((image) => image.id),
-            item.photos.map((photo) => photo.urls),
-          )
-        : uploaded.length === snapshot.images.length &&
-          uploaded.every((photo, index) => photo.sourceImageId === snapshot.images[index]?.id) &&
-          mapVintedListingPhotoIds(
-            uploadUrls,
-            item.photos,
-            snapshot.relistStage === 'publish' ? uploadUrls : undefined,
-          ) !== null;
-      if (
-        matched &&
-        saved.delayedPublication &&
-        (saved.ownerId === null || saved.ownerId === accountId)
-      )
-        onDelayedPublication?.();
-      return matched;
+      const evidence = publicationEvidence(
+        record,
+        accountId,
+        externalId,
+        snapshot,
+        uploaded,
+        onStep,
+      );
+      if (evidence === null) continue;
+      if (evidence === 'processing') onDelayedPublication?.();
+      return evidence !== 'mismatch';
     }
   }
   onStep(hasTextExtras ? 'measurements' : 'navigation');

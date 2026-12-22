@@ -1,4 +1,4 @@
-import type { Page } from 'playwright';
+import type { Page, Request } from 'playwright';
 
 const origin = 'https://www.vinted.de';
 const createPath = '/api/v2/item_upload/items';
@@ -12,6 +12,8 @@ export interface VintedListingSaveDiagnostic {
   readonly step: string;
   readonly relist: boolean;
   readonly clicked: boolean;
+  readonly requested?: boolean;
+  readonly lookup?: 'item' | 'wardrobe' | 'missing' | 'unavailable' | 'mismatch';
   readonly response: VintedListingSaveResponse;
   readonly status: number | null;
   readonly destination: 'profile' | 'item' | 'other';
@@ -35,7 +37,10 @@ export function parseVintedListingSaveDiagnostic(
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   const value = input as Record<string, unknown>;
   const keys = ['step', 'relist', 'clicked', 'response', 'status', 'destination', 'invalidFields'];
-  if (Object.keys(value).length !== keys.length || keys.some((key) => !Object.hasOwn(value, key)))
+  if (
+    keys.some((key) => !Object.hasOwn(value, key)) ||
+    Object.keys(value).some((key) => !keys.includes(key) && key !== 'requested' && key !== 'lookup')
+  )
     return null;
   const count = (field: unknown, max: number) =>
     field === null || (Number.isSafeInteger(field) && Number(field) >= 0 && Number(field) <= max);
@@ -44,6 +49,10 @@ export function parseVintedListingSaveDiagnostic(
     !/^[a-z_]{1,80}$/.test(value['step']) ||
     typeof value['relist'] !== 'boolean' ||
     typeof value['clicked'] !== 'boolean' ||
+    ('requested' in value && typeof value['requested'] !== 'boolean') ||
+    ('lookup' in value &&
+      (typeof value['lookup'] !== 'string' ||
+        !['item', 'wardrobe', 'missing', 'unavailable', 'mismatch'].includes(value['lookup']))) ||
     !saveResponses.includes(value['response'] as VintedListingSaveResponse) ||
     !count(value['status'], 599) ||
     !['profile', 'item', 'other'].includes(String(value['destination'])) ||
@@ -98,12 +107,27 @@ export async function observeVintedListingCreation(
   observeFormReceipt: boolean,
 ) {
   const session = await page.context().newCDPSession(page);
-  let finish: (id: string | null) => void = () => undefined;
-  const result = new Promise<string | null>((resolve) => {
+  let finish: () => void = () => undefined;
+  const result = new Promise<void>((resolve) => {
     finish = resolve;
   });
   const receipt = new Map<string, string>();
   let ambiguousReceipt = false;
+  let requested = false;
+  let createdItem: unknown;
+  let itemId: string | null = null;
+  const onRequest = (request: Request) => {
+    if (request.method() !== 'POST' || request.redirectedFrom() || request.serviceWorker()) return;
+    const url = new URL(request.url());
+    if (
+      url.origin === origin &&
+      url.pathname === createPath &&
+      !url.hash &&
+      request.headers()['x-upload-form'] === 'true' &&
+      request.frame() === page.mainFrame()
+    )
+      requested = true;
+  };
   let rejected = false;
   let saveResponse: VintedListingSaveResponse = 'none';
   let responseStatus: number | null = null;
@@ -158,6 +182,7 @@ export async function observeVintedListingCreation(
       )
         rejected = true;
       if (matches) {
+        requested = true;
         const status = event.responseStatusCode;
         responseStatus = status && status >= 100 && status <= 599 ? status : null;
         saveResponse = event.responseErrorReason
@@ -172,7 +197,6 @@ export async function observeVintedListingCreation(
                   ? 'no_item_id'
                   : 'other';
       }
-      let id: string | null = null;
       try {
         if (
           matches &&
@@ -195,6 +219,7 @@ export async function observeVintedListingCreation(
           if (text.length <= 1_048_576) {
             const body: unknown = JSON.parse(text);
             const item = body && typeof body === 'object' && 'item' in body ? body.item : null;
+            createdItem = item;
             const value = item && typeof item === 'object' && 'id' in item ? item.id : null;
             const candidate =
               typeof value === 'string'
@@ -203,7 +228,7 @@ export async function observeVintedListingCreation(
                   ? String(value)
                   : '';
             if (/^[1-9][0-9]{0,31}$/.test(candidate)) {
-              id = candidate;
+              itemId = candidate;
               saveResponse = 'item_id';
             }
           }
@@ -217,15 +242,25 @@ export async function observeVintedListingCreation(
         } catch {
           // Eine bereits gelesene Erstellungsnummer übersteht den Dokumentwechsel.
         }
-        if (matches) finish(id);
+        if (matches) finish();
       }
     });
     await session.send('Fetch.enable', {
       patterns: [{ urlPattern: origin + createPath + '*', requestStage: 'Response' }],
     });
-    timer = setTimeout(() => finish(null), timeout);
+    page.on('request', onRequest);
+    timer = setTimeout(finish, timeout);
     return {
       result,
+      get requested() {
+        return requested;
+      },
+      get createdItem() {
+        return createdItem;
+      },
+      get itemId() {
+        return itemId;
+      },
       get formItemId() {
         return !ambiguousReceipt && receipt.has('upload_session_id')
           ? (receipt.get('uploaded_item_id') ?? null)
@@ -241,8 +276,9 @@ export async function observeVintedListingCreation(
         return responseStatus;
       },
       close: async () => {
+        page.off('request', onRequest);
         clearTimeout(timer);
-        finish(null);
+        finish();
         await session.send('Fetch.disable').catch(() => undefined);
         await session.detach().catch(() => undefined);
       },

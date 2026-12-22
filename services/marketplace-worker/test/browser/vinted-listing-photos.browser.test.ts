@@ -68,6 +68,7 @@ async function fixture(
     | 'duplicate'
     | 'rejected'
     | 'network' = 'normal',
+  images = originals,
 ) {
   const calls: string[] = [];
   let accountId = '789';
@@ -87,7 +88,7 @@ async function fixture(
           id:
             mode === 'directInvalidId'
               ? 'unknown'
-              : 'a'.repeat(32) + (mode === 'directSameId' ? 1 : count),
+              : 'a'.repeat(32) + (mode === 'directSameId' ? 1 : count).toString(36),
           user_id: mode === 'directWrongUser' ? 790 : Number(accountId),
           created_at: new Date().toISOString(),
           signature: mode === 'directUnsigned' ? null : 'fixture',
@@ -167,7 +168,7 @@ async function fixture(
     },
     loadPhoto: async (id: string) => {
       calls.push('load:' + id);
-      const image = originals.find((image) => image.id === id)!;
+      const image = images.find((image) => image.id === id)!;
       return {
         id,
         fileName: image.fileName,
@@ -367,6 +368,144 @@ test('direct item uploads keep their local preview and unique image IDs in order
     await browser.close();
   }
 });
+test('direct uploads wait for a usable photo input before each of 1, 2, 5, 10 and 20 selections', async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const count of [1, 2, 5, 10, 20]) {
+      const images = Array.from({ length: count }, (_, index) => ({
+        ...originals[0]!,
+        id: String(index + 1),
+        fileName: 'photo-' + (index + 1) + '.png',
+      }));
+      const page = await browser.newPage();
+      const f = await fixture(page, 'direct', images);
+      const loadPhoto = async (id: string) => {
+        if (count === 5 && (id === '2' || id === '4')) {
+          await page.evaluate((position) => {
+            const input = document.querySelector('input')!;
+            const photos = document.getElementById('photos')!;
+            if (position === '2') input.disabled = true;
+            else photos.setAttribute('aria-busy', 'true');
+            photos.addEventListener(
+              'change',
+              (event) => {
+                if (!input.disabled && !photos.hasAttribute('aria-busy')) return;
+                photos.dataset.missed = 'yes';
+                event.stopImmediatePropagation();
+              },
+              { capture: true, once: true },
+            );
+            setTimeout(() => {
+              input.disabled = false;
+              photos.removeAttribute('aria-busy');
+            }, 350);
+          }, id);
+        }
+        return f.loadPhoto(id);
+      };
+      const result = await uploadVintedListingPhotos(
+        page,
+        '789',
+        images,
+        loadPhoto,
+        f.beforeWrite,
+        f.authorize,
+        { uploadTimeoutMs: 1500 },
+      );
+      const ids = images.map((image) => image.id);
+      assert.equal(await page.locator('#photos').getAttribute('data-missed'), null);
+      assert.equal(f.calls.filter((call) => call === 'upload:direct').length, count);
+      assert.equal(f.calls.filter((call) => call === 'begin').length, 1);
+      assert.ok(vintedUploadGridMatches(result, await readVintedUploadGrid(page, result), ids));
+      const saved = images.map((_, index) => [
+        'https://images1.vinted.net/tc/' +
+          'a'.repeat(32) +
+          (index + 1).toString(36) +
+          '/f800/1788288106.webp',
+      ]);
+      assert.ok(directPhotosMatchSaved(result, ids, saved));
+      if (count > 1) assert.equal(directPhotosMatchSaved(result, ids, saved.reverse()), false);
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('missing second tile distinguishes an ignored selection, a hint and a receipt without retrying', async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const [mode, step] of [
+      ['blocked', 'photo_input_not_ready'],
+      ['hint', 'photo_form_error'],
+      ['shortHint', 'photo_form_error'],
+      ['ignored', 'photo_preview_timeout_empty'],
+      ['pending', 'photo_upload_pending'],
+      ['otherForm', 'photo_upload_other_form'],
+      ['receipt', 'photo_receipt_without_tile'],
+    ] as const) {
+      const page = await browser.newPage();
+      const f = await fixture(page, 'direct');
+      if (mode === 'pending') await page.route('**/api/v2/photos', () => undefined);
+      await page.evaluate((scenario) => {
+        const photos = document.getElementById('photos')!;
+        const grid = photos.querySelector('[data-testid="media-upload-grid"]')!;
+        const input = document.querySelector('input')!;
+        let selections = 0;
+        photos.addEventListener(
+          'change',
+          (event) => {
+            photos.dataset.attempts = String(++selections);
+            if (selections === 1) {
+              if (scenario === 'blocked') input.disabled = true;
+              return;
+            }
+            if (scenario === 'receipt') return;
+            event.stopImmediatePropagation();
+            if (scenario === 'pending' || scenario === 'otherForm') {
+              const form = new FormData();
+              form.append('photo[file]', input.files![0]!);
+              void fetch(scenario === 'pending' ? '/api/v2/photos' : '/fixture/other', {
+                method: 'POST',
+                body: form,
+              });
+              return;
+            }
+            const alert = document.createElement('span');
+            alert.role = 'alert';
+            alert.textContent = 'private label';
+            alert.hidden = scenario !== 'hint' && scenario !== 'shortHint';
+            photos.append(alert);
+            if (scenario === 'shortHint') setTimeout(() => alert.remove(), 220);
+          },
+          true,
+        );
+        photos.addEventListener('change', () => {
+          if (scenario === 'receipt' && selections === 2) grid.lastElementChild?.remove();
+        });
+      }, mode);
+      await assert.rejects(
+        uploadVintedListingPhotos(page, '789', originals, f.loadPhoto, f.beforeWrite, f.authorize, {
+          uploadTimeoutMs: 500,
+        }),
+        { step, httpStatus: mode === 'receipt' || mode === 'otherForm' ? 201 : undefined },
+        mode,
+      );
+      assert.equal(
+        await page.locator('#photos').getAttribute('data-attempts'),
+        mode === 'blocked' ? '1' : '2',
+      );
+      assert.equal(
+        f.calls.filter((call) => call === 'upload:direct').length,
+        mode === 'receipt' ? 2 : 1,
+      );
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test('a repeated direct image ID does not confirm the next photo', async () => {
   const browser = await chromium.launch({ headless: true });
   try {

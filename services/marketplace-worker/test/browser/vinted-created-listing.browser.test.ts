@@ -36,6 +36,7 @@ after(async () => {
 async function find(
   answer: (number: number, read: number) => { status?: number; items?: unknown[]; pages?: number },
   delaysMs: readonly number[] = [0, 20, 20],
+  externalId?: string,
 ) {
   const context = await browser.newContext();
   const methods: string[] = [];
@@ -59,6 +60,7 @@ async function find(
       page,
       {
         accountId: '123',
+        externalId,
         photoFolders: folders,
         title: 'Schlaghose',
         priceCents: 1999,
@@ -86,6 +88,10 @@ test('erkennt das neue Inserat mit einem Abruf an seinen Fotos und verlässt die
     items: [listing({ is_hidden: true, item_alert_type: 'delayed_publication' })],
   }));
   assert.deepEqual(processing.result, { externalId: '456', providerState: 'processing' });
+  const delayed = await find(() => ({
+    items: [listing({ is_hidden: true, item_alert: { item_alert_type: 'delayed_publication' } })],
+  }));
+  assert.deepEqual(delayed.result, processing.result);
 });
 
 test('prüft nach einer verzögerten Veröffentlichung auch in Chrome nur den eigenen Kleiderschrank', async () => {
@@ -122,13 +128,13 @@ test('prüft nach einer verzögerten Veröffentlichung auch in Chrome nur den ei
 
 test('fragt bei verzögerter Anzeige nach und sieht dann auch auf späteren Seiten nach', async () => {
   const delayed = await find((_, read) => ({ items: read < 2 ? [older] : [older, listing()] }));
-  assert.equal(delayed.result?.externalId, '456');
+  assert.deepEqual(delayed.result, { externalId: '456', providerState: 'active' });
   assert.equal(delayed.reads, 2);
   const later = await find((number) => ({
     items: number === 2 ? [listing()] : [older],
     pages: 5,
   }));
-  assert.equal(later.result?.externalId, '456');
+  assert.deepEqual(later.result, { externalId: '456', providerState: 'active' });
   assert.equal(later.reads, 3);
 });
 
@@ -148,13 +154,33 @@ test('bestätigt nur ein eindeutiges, eigenes und offenes Inserat mit passendem 
     [listing({ is_hidden: true })],
     [listing(), listing({ id: 457 })],
   ])
-    assert.equal((await find(() => ({ items }))).result, null, JSON.stringify(items));
+    assert.equal(typeof (await find(() => ({ items }))).result, 'string', JSON.stringify(items));
+});
+
+test('unterscheidet vollständige Suche, Teilabruf und widersprüchliche Fotoserie', async () => {
+  assert.equal((await find(() => ({ items: [older] }))).result, 'missing');
+  assert.equal((await find(() => ({ items: [older], pages: 4 }))).result, 'unavailable');
+  assert.equal((await find(() => ({ items: [listing({ title: 'Hemd' })] }))).result, 'mismatch');
+  for (const flags of [
+    { is_hidden: true },
+    { is_visible: false },
+    { is_closed: true },
+    { is_draft: true },
+    { is_reserved: true },
+  ])
+    assert.equal((await find(() => ({ items: [listing(flags)] }))).result, 'mismatch');
+  assert.equal(
+    (await find(() => ({ items: [listing({ is_draft: undefined })] }))).result,
+    'unavailable',
+  );
+  for (const change of [{ user_id: 999 }, { photos: [...folders].reverse().map(photo) }])
+    assert.equal((await find(() => ({ items: [listing(change)] }), [0], '456')).result, 'mismatch');
 });
 
 test('hört nach einer Ablehnung sofort auf, statt weiter abzurufen', async () => {
   for (const status of [403, 429, 500]) {
     const { result, reads } = await find(() => ({ status, items: [listing()] }));
-    assert.equal(result, null);
+    assert.equal(result, 'unavailable');
     assert.equal(reads, 1);
   }
 });

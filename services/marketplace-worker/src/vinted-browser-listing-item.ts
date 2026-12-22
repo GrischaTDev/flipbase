@@ -90,14 +90,16 @@ export async function fetchVintedListingItemRecord(
   if (origin !== 'https://www.vinted.de') return null;
   try {
     return await page.evaluate(async (itemId) => {
-      const response = await fetch('/api/v2/item_upload/items/' + itemId, {
+      const path = '/api/v2/item_upload/items/' + itemId;
+      const response = await fetch(path, {
         method: 'GET',
         credentials: 'include',
+        redirect: 'error',
         headers: { Accept: 'application/json' },
         cache: 'no-store',
         signal: AbortSignal.timeout(8_000),
       });
-      if (!response.ok || new URL(response.url).origin !== 'https://www.vinted.de') return null;
+      if (!response.ok || response.url !== 'https://www.vinted.de' + path) return null;
       const body: unknown = await response.json();
       return body && typeof body === 'object' && 'item' in body ? body.item : null;
     }, externalId);

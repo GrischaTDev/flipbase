@@ -29,6 +29,37 @@ const directUpload =
   /^https:\/\/(?:api\.vinted\.de|www\.vinted\.de\/web\/gateway)\/images\/public\/api\/v2\/images(?:\?|$)/;
 const photoUpload = /^https:\/\/www\.vinted\.de\/api\/v2\/(?:item_upload\/)?photos(?:\?|$)/;
 const imageFolder = /^[A-Za-z0-9_-]{33}$/;
+const photoInputSelector =
+  vintedListingFormSelector + ' input[name="photos"][type="file"][data-testid="add-photos-input"]';
+
+/** Das native Dateifeld selbst darf unsichtbar sein. Nur Zustände, keine Seitentexte auslesen. */
+function collectPhotoInput({ selector, watchError }: { selector: string; watchError?: boolean }) {
+  const inputs = document.querySelectorAll<HTMLInputElement>(selector);
+  const input = inputs[0];
+  const panel =
+    input?.closest('#photos, [data-testid="media-upload"]') ??
+    document.querySelector('[data-testid="media-upload-grid"]');
+  const visible = (query: string) =>
+    Array.from(panel?.querySelectorAll(query) ?? []).some(
+      (element) =>
+        !element.closest('[hidden],[aria-hidden="true"]') &&
+        element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+        (element.getAttribute('role') !== 'alert' || !!element.textContent?.trim()),
+    );
+  const error =
+    input?.getAttribute('aria-invalid') === 'true' ||
+    visible('[role="alert"],[aria-invalid="true"]');
+  if (watchError && !error) return null;
+  return {
+    ready:
+      inputs.length === 1 &&
+      !!input &&
+      !input.matches(':disabled') &&
+      !input.closest('[inert],[aria-disabled="true"],[aria-busy="true"]') &&
+      !visible('[aria-busy="true"],[role="progressbar"],progress'),
+    error,
+  };
+}
 
 /** Nur dieselbe geprüfte lokale Vorschau an derselben Stelle darf den Uploadbeleg weiterverwenden. */
 export async function readVintedUploadGrid(
@@ -273,11 +304,28 @@ export async function uploadVintedListingPhotos(
     assertNewForm(page);
   };
   await check();
-  const input = page.locator(
-    vintedListingFormSelector +
-      ' input[name="photos"][type="file"][data-testid="add-photos-input"]',
-  );
-  if ((await input.count()) !== 1 || !(await input.isEnabled())) throw invalid();
+  const input = page.locator(photoInputSelector);
+  const photoInputState = () => page.evaluate(collectPhotoInput, { selector: photoInputSelector });
+  const waitForInput = async () => {
+    const deadline = Date.now() + Math.min(timeout, 10_000);
+    let state = await photoInputState();
+    // Nach einer Quittung kann das Formular die Auswahl noch sperren. Nur vor der Übergabe warten.
+    while (!state?.ready) {
+      if (Date.now() >= deadline)
+        throw new VintedListingReadError(
+          state?.error ? 'photo_form_error' : 'photo_input_not_ready',
+        );
+      await setTimeout(100);
+      assertNewForm(page);
+      state = await photoInputState();
+      if (state?.ready) {
+        await check();
+        state = await photoInputState();
+      }
+    }
+    return state;
+  };
+  await waitForInput();
   const acceptedMimeTypes =
     (await input.getAttribute('accept'))?.split(',').map((type) => type.trim().toLowerCase()) ?? [];
   if (
@@ -326,6 +374,7 @@ export async function uploadVintedListingPhotos(
     // Das Auswählen der ersten Datei kann bereits zu Vinted hochladen.
     if (accepted.length === 0) await beforeWrite();
     await check();
+    const picker = await waitForInput();
     const before = await readVintedUploadGrid(page, accepted);
     if (!matchesPrefix(before, accepted) || before.items.length !== accepted.length)
       throw new VintedListingReadError('photo_preview_grid');
@@ -384,6 +433,22 @@ export async function uploadVintedListingPhotos(
           if (requests === 1) receipt = result;
         });
     };
+    const hints = new AbortController();
+    let fieldError = false;
+    // Kurz eingeblendete Hinweise direkt im Browser erkennen. Die Bestätigung hat Vorrang.
+    if (!picker.error) {
+      void page
+        .waitForFunction(
+          collectPhotoInput,
+          { selector: photoInputSelector, watchError: true },
+          { polling: 100, timeout: 0, signal: hints.signal },
+        )
+        .then((handle) => {
+          fieldError = true;
+          return handle.dispose();
+        })
+        .catch(() => undefined);
+    }
     page.on('request', observe);
     try {
       await input.setInputFiles(
@@ -430,10 +495,16 @@ export async function uploadVintedListingPhotos(
       }
       if (!uploaded) {
         if (typeof receipt === 'string') throw new VintedListingReadError(receipt, httpStatus);
-        if (lastState?.items[accepted.length]?.localUrl) {
+        const tile = lastState?.items[accepted.length];
+        if (fieldError) throw new VintedListingReadError('photo_form_error', httpStatus);
+        if (!tile && receipt)
+          throw new VintedListingReadError('photo_receipt_without_tile', httpStatus);
+        if (requests && !receipt)
+          throw new VintedListingReadError('photo_upload_pending', httpStatus);
+        if (otherForms && !requests)
+          throw new VintedListingReadError('photo_upload_other_form', httpStatus);
+        if (tile?.localUrl) {
           if (receipt) throw new VintedListingReadError('photo_preview_timeout_render', httpStatus);
-          if (requests) throw new VintedListingReadError('photo_upload_pending', httpStatus);
-          if (otherForms) throw new VintedListingReadError('photo_upload_other_form', httpStatus);
           throw new VintedListingReadError('photo_upload_unseen');
         }
         throw new VintedListingReadError(
@@ -458,6 +529,7 @@ export async function uploadVintedListingPhotos(
         throw new VintedListingReadError('photo_preview_confirm');
       accepted.push(Object.freeze(uploaded));
     } finally {
+      hints.abort();
       page.off('request', observe);
     }
   }

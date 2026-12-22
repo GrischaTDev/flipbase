@@ -341,6 +341,11 @@ test('known photo failures unlock a new draft without retrying or assuming a pub
     new VintedListingReadError('photo_upload_rejected'),
     new VintedListingReadError('photo_upload_unseen'),
     new VintedListingReadError('photo_upload_pending'),
+    new VintedListingReadError('photo_input_not_ready'),
+    new VintedListingReadError('photo_form_error'),
+    new VintedListingReadError('photo_receipt_without_tile'),
+    new VintedListingReadError('save_button_blocked'),
+    new VintedListingReadError('publish_button'),
     new VintedListingReadError('photo_upload_other_form'),
     new MarketplaceBrowserSessionEndedError('interrupted', {
       listingReadStep: 'photo_preview_local',

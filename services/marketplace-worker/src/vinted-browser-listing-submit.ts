@@ -22,13 +22,18 @@ import {
   prepareVintedListingFields,
   selectVintedListingField,
 } from './vinted-browser-listing-fields.ts';
-import { readVintedListingCategoryFields } from './vinted-browser-listing-form.ts';
+import {
+  dismissCoveringVintedDialog,
+  readVintedListingCategoryFields,
+} from './vinted-browser-listing-form.ts';
 import {
   readVintedUploadGrid,
   uploadVintedListingPhotos,
   vintedUploadGridMatches,
 } from './vinted-browser-listing-photos.ts';
 import {
+  canVerifyVintedListingByItem,
+  readVintedPublishedListing,
   readVintedListingActiveState,
   verifyVintedListingSavedContent,
 } from './vinted-browser-listing-result.ts';
@@ -339,6 +344,25 @@ async function submitReservedVintedListing(
     step = 'verify_attributes';
     if (!(await vintedListingFormExtrasMatch(page, snapshot.content.attributes, check)))
       throw new VintedListingReadError(step);
+    step = 'publish_button';
+    const button = page.locator(
+      vintedListingFormSelector + ' [data-testid="upload-form-save-button"]',
+    );
+    // Vor einer möglichen Relist-Löschung auch Überlagerungen und bewegte Bedienelemente prüfen.
+    try {
+      await button.click({ trial: true, timeout: 5000 });
+    } catch (error) {
+      if (!(error instanceof Error) || !error.message.includes('intercepts pointer events'))
+        throw new VintedListingReadError('save_button_blocked');
+      await check();
+      if (!(await dismissCoveringVintedDialog(page)))
+        throw new VintedListingReadError('save_button_blocked');
+      await check();
+      // Nach einem verdeckenden Dialog ausschließlich die Bedienbarkeit erneut prüfen.
+      await button.click({ trial: true, timeout: 2000 }).catch(() => {
+        throw new VintedListingReadError('save_button_blocked');
+      });
+    }
     step = 'verify_controls';
     const mismatch = vintedListingFormMismatch(
       snapshot.content,
@@ -357,12 +381,6 @@ async function submitReservedVintedListing(
       )
     )
       throw new VintedListingReadError(step);
-    step = 'publish_button';
-    const button = page.locator(
-      vintedListingFormSelector + ' [data-testid="upload-form-save-button"]',
-    );
-    if ((await button.count()) !== 1 || !(await button.isVisible()) || !(await button.isEnabled()))
-      throw new VintedListingReadError('publish_button');
     await check();
     if (snapshot.relistExternalId && snapshot.relistStage !== 'publish') {
       step = 'relisting_delete';
@@ -400,7 +418,8 @@ async function submitReservedVintedListing(
     let confirmationStep = 'save_response';
     let createdExternalId: string | null = null;
     let saveClicked = false;
-    let saveRejected = false;
+    let diagnosticStep: string | undefined;
+    let lookup: VintedListingSaveDiagnostic['lookup'];
     // Die Uploadordner sind von Vinted vergebene Kennungen der gerade angenommenen Fotos.
     // Ohne vollständige, eindeutige Folge bleibt ein Auftrag ohne Erstellungsnummer offen.
     const folders = uploaded.map(
@@ -414,19 +433,32 @@ async function submitReservedVintedListing(
         : null;
     let observer: Awaited<ReturnType<typeof observeVintedListingCreation>> | undefined;
     const unconfirmed = async (): Promise<MarketplaceListingResult> => {
+      const response = observer?.response ?? 'none';
+      if (lookup === 'mismatch') {
+        diagnosticStep = 'save_item_mismatch';
+        if (confirmationStep === 'save_navigation' || confirmationStep === 'save_response')
+          confirmationStep = 'saved_item_mismatch';
+      } else if (observer?.rejected) diagnosticStep = 'save_rejected';
+      else if (lookup === 'missing') diagnosticStep = 'save_check_missing';
+      else if (lookup === 'unavailable') diagnosticStep = 'save_check_unavailable';
+      else if (confirmationStep === 'save_response')
+        diagnosticStep = !observer?.requested
+          ? 'save_click_unconfirmed'
+          : response === 'no_item_id'
+            ? 'save_missing_id'
+            : 'save_response_lost';
       const result: MarketplaceListingResult = {
         outcome: 'outcome_unknown',
         errorCode: 'provider_unconfirmed_' + confirmationStep,
         ...(createdExternalId
           ? { externalId: createdExternalId, externalAccountId: accountId }
-          : confirmationStep === 'save_response' && saveClicked && !saveRejected && photoReceipt
+          : confirmationStep === 'save_response' && observer && !observer.rejected && photoReceipt
             ? { uploadedPhotoFolders: photoReceipt, externalAccountId: accountId }
             : {}),
       };
       if (!options.onSaveUnconfirmed) return result;
       // Nur feste Kategorien und Zahlen protokollieren, keine Adresse, Texte oder Kennungen.
-      let step: string = confirmationStep;
-      const response = observer?.response ?? 'none';
+      let step = diagnosticStep ?? confirmationStep;
       const status = observer?.responseStatus ?? null;
       let destination: VintedListingSaveDiagnostic['destination'] = 'other';
       try {
@@ -453,6 +485,8 @@ async function submitReservedVintedListing(
           step,
           relist: !!snapshot.relistExternalId,
           clicked: saveClicked,
+          requested: observer?.requested ?? false,
+          ...(lookup && { lookup }),
           response,
           status,
           destination,
@@ -475,40 +509,90 @@ async function submitReservedVintedListing(
           () => true,
           () => false,
         );
-      // Neuanlagen und Relists nutzen zusätzlich die frische Formularquittung mit Fotobeleg.
-      const canVerifyFormCandidate = photoReceipt !== null;
-      const saveObserver = await observeVintedListingCreation(
-        page,
-        timeout,
-        canVerifyFormCandidate,
-      );
+      const saveObserver = await observeVintedListingCreation(page, timeout, !!photoReceipt);
       observer = saveObserver;
       let externalId: string | null;
+      let contentVerified = false;
+      const confirmed = (id: string, providerState: 'active' | 'processing') =>
+        withConfirmedListingImage(
+          {
+            outcome: 'confirmed',
+            action: 'publish',
+            externalId: id,
+            externalAccountId: accountId,
+            providerState,
+            verifiedAt: new Date().toISOString(),
+          },
+          uploaded,
+          accountId,
+        );
       try {
-        [externalId] = await Promise.all([
-          Promise.race([
-            saveObserver.result.then((id) => {
-              createdExternalId = id === snapshot.relistExternalId ? null : id;
-              return createdExternalId;
-            }),
-            // Nach der Weiterleitung kommt keine Speicherantwort mehr; nicht bis zum Zeitlimit warten.
-            landed.then(async (isLanded) => {
-              if (!isLanded || !photoReceipt) return saveObserver.result;
-              await wait(300);
-              return createdExternalId;
-            }),
-          ]),
-          button.click({ timeout: 5000 }).then(() => {
-            saveClicked = true;
-          }),
-        ]);
-        if (createdExternalId) confirmationStep = 'save_navigation';
-        saveRejected = saveObserver.rejected;
-        if (!saveRejected && photoReceipt) {
+        // Ein Klickfehler kann nach dem Versand eintreten. Ausschließlich lesen, nie erneut klicken.
+        try {
+          await button.click({ timeout: 5000, noWaitAfter: true });
+          saveClicked = true;
+        } catch {
+          diagnosticStep = 'save_click_unconfirmed';
+        }
+        const navigation = landed.then((arrived) => (arrived ? undefined : saveObserver.result));
+        if (!saveObserver.requested)
+          await Promise.race([saveObserver.result, navigation, wait(Math.min(timeout, 1_000))]);
+        if (saveObserver.requested) await Promise.race([saveObserver.result, navigation]);
+        if (saveObserver.rejected) return await unconfirmed();
+
+        // Die Navigation kann das Dokument während des ersten GET austauschen.
+        if (saveObserver.response === 'item_id' || saveObserver.response === 'no_item_id')
+          await Promise.race([landed, wait(100)]);
+        const destination = () => vintedListingSaveDestination(new URL(page.url()), accountId);
+        const receiptId = () => {
+          const landing = destination();
+          const itemId = landing === 'profile' ? null : landing;
+          const formId = photoReceipt && landing ? saveObserver.formItemId : null;
+          createdExternalId = saveObserver.itemId;
+          if (createdExternalId) confirmationStep = 'save_navigation';
+          const ids = new Set([createdExternalId, itemId, formId].filter(Boolean));
+          if (ids.size > 1 || (snapshot.relistExternalId && ids.has(snapshot.relistExternalId))) {
+            if (createdExternalId === snapshot.relistExternalId) createdExternalId = null;
+            return 'mismatch';
+          }
+          return createdExternalId ?? (photoReceipt ? (itemId ?? formId) : null);
+        };
+        const itemMismatch = () => {
+          lookup = 'mismatch';
+          return unconfirmed();
+        };
+        externalId = receiptId();
+        if (externalId === 'mismatch') return await itemMismatch();
+        if (!destination() && page.url() !== 'https://www.vinted.de/items/new') {
+          lookup = 'unavailable';
+          return await unconfirmed();
+        }
+        const canCheckItem = canVerifyVintedListingByItem(snapshot);
+        const checkItem = (id: string) => {
+          if (canCheckItem) lookup = 'item';
+          return readVintedPublishedListing(
+            page,
+            accountId,
+            id,
+            snapshot,
+            uploaded,
+            authorize,
+            saveObserver.createdItem,
+          );
+        };
+        let state = externalId ? await checkItem(externalId) : null;
+        if (state === 'mismatch') return await itemMismatch();
+        if (externalId && (state === 'active' || state === 'processing'))
+          return confirmed(externalId, state);
+
+        // Ohne Nummer helfen nur die frischen Fotos in voller Reihenfolge. Mit Nummer genügt
+        // bei fehlendem Status ein Blick auf die neuesten Artikel vor der Formularprüfung.
+        if (photoReceipt && (!externalId || canCheckItem)) {
           const created = await findVintedCreatedListing(
             page,
             {
               accountId,
+              externalId,
               photoFolders: photoReceipt,
               title: snapshot.content.title,
               priceCents: snapshot.content.priceCents,
@@ -516,87 +600,91 @@ async function submitReservedVintedListing(
               previousExternalId: snapshot.relistExternalId ?? null,
             },
             authorize,
+            externalId ? [0] : undefined,
           );
-          if (created && (!createdExternalId || createdExternalId === created.externalId))
-            return withConfirmedListingImage(
-              {
-                outcome: 'confirmed',
-                action: 'publish',
-                externalId: created.externalId,
-                externalAccountId: accountId,
-                providerState: created.providerState,
-                verifiedAt: new Date().toISOString(),
-              },
-              uploaded,
-              accountId,
-            );
+          if (saveObserver.rejected) return await unconfirmed();
+          const lateId = receiptId();
+          const match = typeof created === 'string' ? null : created;
+          const candidate = externalId ?? lateId ?? match?.externalId;
+          if (
+            lateId === 'mismatch' ||
+            created === 'mismatch' ||
+            (lateId && lateId !== candidate) ||
+            (match && match.externalId !== candidate)
+          )
+            return await itemMismatch();
+          if (!externalId && candidate) {
+            externalId = candidate;
+            state = await checkItem(externalId);
+            if (state === 'mismatch') return await itemMismatch();
+            if (state === 'active' || state === 'processing') return confirmed(externalId, state);
+          }
+          if (match) {
+            lookup = 'wardrobe';
+            if (
+              canCheckItem &&
+              (state === 'content' || !Object.keys(snapshot.content.attributes).length)
+            )
+              return confirmed(match.externalId, match.providerState);
+          } else if (typeof created === 'string') lookup = created;
         }
-        const navigated = (externalId !== null || canVerifyFormCandidate) && (await landed);
-        saveRejected = saveObserver.rejected;
-        if (saveRejected || !navigated) return await unconfirmed();
-        const destination = vintedListingSaveDestination(new URL(page.url()), accountId);
-        if (externalId) {
-          confirmationStep = 'saved_url';
-          if (destination !== 'profile' && destination !== externalId) return await unconfirmed();
-        } else {
-          const formCandidate = saveObserver.formItemId;
-          const destinationItemId = destination && destination !== 'profile' ? destination : null;
-          const candidate =
-            destination === 'profile'
-              ? formCandidate
-              : destinationItemId && (!formCandidate || formCandidate === destinationItemId)
-                ? destinationItemId
-                : null;
-          if (!canVerifyFormCandidate || !candidate || candidate === snapshot.relistExternalId)
-            return await unconfirmed();
-          externalId = candidate;
+        if (!externalId) return await unconfirmed();
+        contentVerified = state === 'content';
+        if (canCheckItem && !destination() && lookup !== 'wardrobe' && !contentVerified) {
+          if (lookup !== 'missing') lookup = 'unavailable';
+          return await unconfirmed();
         }
+        // Ab hier beschreibt der konkrete Formular- oder Aktivitätsbefund den Abbruch.
+        if (lookup === 'missing' || lookup === 'unavailable') lookup = 'item';
       } finally {
-        saveRejected = saveObserver.rejected;
         await saveObserver.close();
       }
       let verificationPage = page;
       let delayedPublication = false;
       try {
-        const contentMatches = await verifyVintedListingSavedContent(
-          page,
-          accountId,
-          externalId,
-          snapshot,
-          uploaded,
-          categoryPath,
-          authorize,
-          (step) => {
-            if (createdExternalId) confirmationStep = 'saved_' + step;
-          },
-          () => {
-            delayedPublication = true;
-          },
-        );
-        if (!contentMatches) return await unconfirmed();
+        const contentMatches =
+          contentVerified ||
+          (await verifyVintedListingSavedContent(
+            page,
+            accountId,
+            externalId,
+            snapshot,
+            uploaded,
+            categoryPath,
+            authorize,
+            (step) => {
+              if (createdExternalId) confirmationStep = 'saved_' + step;
+            },
+            () => {
+              delayedPublication = true;
+            },
+            true,
+          ));
+        if (!contentMatches) {
+          // Ein späterer Kontoimport darf einen Inhaltswiderspruch nicht per Status auflösen.
+          lookup = 'mismatch';
+          return await unconfirmed();
+        }
         createdExternalId = externalId;
       } catch (error) {
         // Ein fehlendes Formular ist kein Inhaltswiderspruch. Die bekannte neue ID
         // direkt im eigenen Aktiv-Filter prüfen, bevor der Gesamtabruf einspringt.
+        if (!canVerifyVintedListingByItem(snapshot)) {
+          if (
+            ['save_response', 'save_navigation', 'saved_navigation', 'saved_form'].includes(
+              confirmationStep,
+            )
+          )
+            confirmationStep = 'saved_controls';
+          lookup = 'unavailable';
+          return await unconfirmed();
+        }
         if (!createdExternalId) return await unconfirmed();
         if (!['saved_navigation', 'saved_form'].includes(confirmationStep)) throw error;
         await authorize();
         verificationPage = await page.context().newPage();
       }
-      if (delayedPublication) {
-        return withConfirmedListingImage(
-          {
-            outcome: 'confirmed',
-            action: 'publish',
-            externalId,
-            externalAccountId: accountId,
-            providerState: 'processing',
-            verifiedAt: new Date().toISOString(),
-          },
-          uploaded,
-          accountId,
-        );
-      }
+      if (delayedPublication) return confirmed(externalId, 'processing');
       try {
         if (
           !(await readVintedListingActiveState(
@@ -614,18 +702,7 @@ async function submitReservedVintedListing(
       } finally {
         if (verificationPage !== page) await verificationPage.close();
       }
-      return withConfirmedListingImage(
-        {
-          outcome: 'confirmed',
-          action: 'publish',
-          externalId,
-          externalAccountId: accountId,
-          providerState: 'active',
-          verifiedAt: new Date().toISOString(),
-        },
-        uploaded,
-        accountId,
-      );
+      return confirmed(externalId, 'active');
     } catch (error) {
       if (error instanceof VintedListingReadError && vintedListingReadSteps.includes(error.step))
         confirmationStep += '_' + error.step;

@@ -1,5 +1,12 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-22 - Juna - Vinted-Fotos der Reihe nach übernehmen und Veröffentlichung direkt prüfen
+
+- Vor jedem Foto prüft der Cloud-Worker, ob das Formular die nächste Datei annehmen kann. Er wartet nur bei einer Sperre und übergibt jedes Foto einmal. Fehlende Kacheln, eine ausstehende Bestätigung und Hinweise im Fotobereich erhalten eigene Meldungen.
+- Vor dem Veröffentlichen und vor einer Relist-Löschung prüft der Worker, ob die Schaltfläche tatsächlich bedienbar ist. Bei einem verdeckenden Dialog nutzt er die vorhandene Schließen-Funktion und prüft die Schaltfläche erneut. Das Protokoll trennt Klick, beobachtete Anfrage, Antwort und Nachprüfung. Ein unklarer Versuch löst keinen zweiten Schreibaufruf aus.
+- Mit Artikelnummer prüft Flipbase den einzelnen Artikel frisch per HTTP. Bei fehlender Nummer oder unvollständiger Bestätigung hilft die eigene Kleiderstange mit den neuen Fotos in genau derselben Reihenfolge. Widersprüche verhindern eine Bestätigung. Ein Teilabruf kann keine fehlende Veröffentlichung belegen.
+- Lokale Chromium-Tests mit künstlichen Bildern prüfen die Reihenfolge bis 20 Fotos, vorübergehende Sperren, verlorene Antworten und widersprüchliche Artikeldaten. Die genaue Ursache früherer Versuche lässt sich aus den damaligen Protokollen nicht ableiten. Es gab keinen echten Upload und keine Veröffentlichung.
+
 ## 2026-12-22 - Juna - Vinted-Monitor für EU-Moderation und eigene Verkäufe
 
 - Der Vinted-Monitor ist in beiden Seitenleisten direkt unter „Automatisierungen“ und vor dem Feed erreichbar. Die Gruppe darf dabei geschlossen bleiben.

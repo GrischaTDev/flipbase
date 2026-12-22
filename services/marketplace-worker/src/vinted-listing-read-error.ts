@@ -22,6 +22,9 @@ export const vintedListingOpenFailures = [
 
 /** Ausschließlich geprüfte Abbrüche der Fotoauswahl vor dem Absenden des Formulars. */
 export const vintedPhotoSelectionFailures = [
+  'photo_input_not_ready',
+  'photo_form_error',
+  'photo_receipt_without_tile',
   'photo_preview_grid',
   'photo_preview_timeout_empty',
   'photo_preview_timeout_url',
@@ -78,6 +81,7 @@ export const vintedListingReadSteps = [
     ] as const
   ).map((field) => `verify_${field}` as const),
   'publish_button',
+  'save_button_blocked',
   'relisting_delete',
   'brand',
   'brand_open',

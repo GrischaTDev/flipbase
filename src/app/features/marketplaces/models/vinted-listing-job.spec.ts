@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canDiscardFailedRelisting,
+  canReconcileListingPublication,
   parseVintedListingJob,
   parseVintedListingPermission,
   vintedListingJobLabel,
@@ -291,6 +292,41 @@ it('lässt nur sicher vor der Löschung gescheiterte Cloud-Relists verwerfen', (
   }
 });
 
+it('meldet die Arbeit ab der Fotoauswahl ohne vorzeitige Speicherbestätigung', () => {
+  for (const action of ['publish', 'vinted_draft']) {
+    const writing = parseVintedListingJob({ ...job, action, state: 'writing' }, job.workspaceId);
+    expect(vintedListingJobLabel(writing)).toBe('Inserat wird verarbeitet');
+  }
+});
+
+it('unterscheidet blockiertes Absenden, fehlende Bestätigung und das Ergebnis des Abgleichs', () => {
+  const base = {
+    ...job,
+    executionMode: 'cloud',
+    state: 'outcome_unknown',
+    errorCode: 'provider_unconfirmed_save_response',
+    confirmationPending: false,
+  };
+  for (const [stage, label] of [
+    ['save_button_blocked', 'Absenden bei Vinted blockiert'],
+    ['save_click_unconfirmed', 'Unklar, ob das Formular abgesendet wurde'],
+    ['save_rejected', 'Vinted hat das Speichern abgelehnt'],
+    ['save_response_lost', 'Übertragung zu Vinted unterbrochen'],
+    ['save_missing_id', 'Vinted-Antwort ohne bestätigte Artikelnummer'],
+    ['save_check_missing', 'Inserat noch nicht in der Kleiderstange gefunden'],
+    ['save_check_unavailable', 'Direktabgleich mit Vinted nicht möglich'],
+    ['save_item_mismatch', 'Vinted-Artikel weicht vom Auftrag ab'],
+  ]) {
+    const parsed = parseVintedListingJob({ ...base, stage }, job.workspaceId);
+    expect(vintedListingJobLabel(parsed)).toBe(label);
+  }
+  const checked = parseVintedListingJob({ ...base, stage: 'save_check_missing' }, job.workspaceId);
+  const pending = { ...checked, confirmationPending: true };
+  expect(vintedListingJobLabel(pending)).toBe('Veröffentlichung wird geprüft …');
+  expect(canReconcileListingPublication(pending)).toBe(false);
+  expect(canReconcileListingPublication(checked)).toBe(true);
+});
+
 it('benennt konkrete Diagnose-Schritte für fehlgeschlagene Vinted-Fotovorschauen verständlich', () => {
   const base = {
     ...parseVintedListingJob(job, job.workspaceId),
@@ -301,7 +337,7 @@ it('benennt konkrete Diagnose-Schritte für fehlgeschlagene Vinted-Fotovorschaue
     'Vinted-Fotobereich hat sich unerwartet verändert',
   );
   expect(vintedRelistingJobLabel({ ...base, stage: 'photo_preview_timeout_empty' }, 0)).toBe(
-    'Vinted hat das hochgeladene Foto nicht übernommen',
+    'Keine neue Fotokachel bei Vinted erkannt',
   );
   expect(vintedRelistingJobLabel({ ...base, stage: 'photo_preview_timeout_url' }, 0)).toBe(
     'Die Bildadresse der Vinted-Vorschau konnte nicht bestätigt werden',
@@ -313,6 +349,9 @@ it('benennt konkrete Diagnose-Schritte für fehlgeschlagene Vinted-Fotovorschaue
     ['identity_login', 'Vinted hat die Anmeldung bei der Kontoprüfung nicht bestätigt'],
     ['identity_denied', 'Vinted hat die Kontoabfrage abgelehnt'],
     ['identity_mismatch', 'Im Vinted-Browser ist ein anderes Konto angemeldet'],
+    ['photo_input_not_ready', 'Vinted-Fotoauswahl noch nicht bereit'],
+    ['photo_form_error', 'Vinted meldet einen Fehler im Fotobereich'],
+    ['photo_receipt_without_tile', 'Fotoupload bestätigt, aber keine neue Fotokachel erkannt'],
     ['photo_upload_unseen', 'Nur eine Vorschau sichtbar. Kein Vinted-Fotoupload erkannt'],
     ['photo_upload_pending', 'Keine rechtzeitige Bestätigung für den Vinted-Fotoupload'],
     [

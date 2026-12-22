@@ -1,5 +1,6 @@
 import {
   listingFieldLabels,
+  listingSubmissionLabel,
   listingVerificationLabel,
 } from '../../../core/config/listing-field-labels';
 import { PLATFORM_ERROR_AREAS } from '../../../core/config/platform-error-areas';
@@ -192,6 +193,11 @@ function detailValue(entry: string | number | boolean): string {
     if (Number.isFinite(parsed)) return TIMESTAMP_FORMAT.format(parsed);
   }
   if (listingVerificationLabel(raw)) return 'Formularprüfung';
+  if (listingSubmissionLabel(raw)) {
+    if (raw.startsWith('photo_')) return 'Fotoupload';
+    if (raw.startsWith('save_check_') || raw === 'save_item_mismatch') return 'Direktabgleich';
+    return 'Inserat speichern';
+  }
   return VALUE_LABELS[raw] ?? raw;
 }
 
@@ -209,8 +215,8 @@ function diagnose(code: string, detail: Record<string, unknown>) {
   const stage = text(detail['stage']);
   if (stage === 'form_verify')
     return 'Abgleich mit dem Vinted-Formular vor dem Absenden fehlgeschlagen';
-  const verification = stage && listingVerificationLabel(stage);
-  if (verification) return verification;
+  const diagnosis = stage && (listingVerificationLabel(stage) ?? listingSubmissionLabel(stage));
+  if (diagnosis) return diagnosis;
   if (code === 'provider_unavailable' && stage) {
     if (stage === 'brand_match') return 'Die Markenauswahl stimmt nicht mit dem Auftrag überein';
     if (stage === 'authorization') return 'Die Freigabe des Auftrags konnte nicht bestätigt werden';

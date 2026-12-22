@@ -103,6 +103,22 @@ describe('Fehlerprotokoll', () => {
     expect(confirmed.resolution).toBe('Inzwischen bestätigt');
   });
 
+  it('zeigt bei Foto- und Speicherproblemen den konkreten Schritt vor dem allgemeinen Fehlercode', () => {
+    const [photo, check] = parsePlatformErrorEvents(
+      ['photo_receipt_without_tile', 'save_check_missing'].map((stage, id) => ({
+        id,
+        occurredAt: '2026-11-07T06:41:02Z',
+        code: id === 0 ? 'provider_unavailable' : 'provider_unconfirmed_save_response',
+        area: 'vinted_actions',
+        detail: { stage },
+      })),
+    );
+    expect(photo.diagnosis).toContain('keine neue Fotokachel erkannt');
+    expect(photo.detail).toEqual([{ label: 'Schritt', value: 'Fotoupload' }]);
+    expect(check.diagnosis).toContain('noch nicht in der Kleiderstange gefunden');
+    expect(check.detail).toEqual([{ label: 'Schritt', value: 'Direktabgleich' }]);
+  });
+
   it('ordnet Adressteile den Bereichen zu', () => {
     expect(platformErrorAreaBySlug('vinted-sync')?.area).toBe('vinted_sync');
     expect(platformErrorAreaBySlug('unbekannt')).toBeNull();
