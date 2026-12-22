@@ -73,13 +73,16 @@ export class VintedListingFavoriteDiscount {
     const value = this.favoriteDiscountOverride();
     return value != null && !validateFavoriteOffer({ type: 'percentage', value });
   });
+  readonly favoriteDiscountVisible = computed(
+    () => !this.session.relisting() || this.favoriteDiscountAccount() !== null,
+  );
   readonly hasVisibleInvalidFavoriteDiscount = computed(
-    () => this.favoriteDiscountAccount() !== null && this.hasInvalidFavoriteDiscount(),
+    () => this.favoriteDiscountVisible() && this.hasInvalidFavoriteDiscount(),
   );
 
   changeFavoriteDiscount(percent: number | null): void {
     if (
-      !this.favoriteDiscountAccount() ||
+      !this.favoriteDiscountVisible() ||
       this.session.saving() ||
       Object.is(this.favoriteDiscountPercent(), percent)
     )

@@ -156,12 +156,22 @@ export class CategoryPickerComponent implements ControlValueAccessor {
       previousSource = source;
       if (!changed) return;
       untracked(() => {
-        this.close(false);
+        const wasOpen = this.isOpen();
+        const currentTrail = this.trail();
         this.requestToken++;
         this.valueToken++;
         this.selected.set(null);
-        this.trail.set([]);
         this.writeValue(this.value());
+        if (!wasOpen) {
+          this.trail.set([]);
+          return;
+        }
+        // Ein geöffnetes Auswahlfeld darf sich durch Hintergrund-Aktualisierungen nicht schließen.
+        if (this.isSearching()) {
+          void this.runSearch(this.searchTerm());
+        } else {
+          void this.refreshOpenTrail(currentTrail);
+        }
       });
     });
     const updateOnViewportChange = (event: Event) => {
@@ -370,6 +380,27 @@ export class CategoryPickerComponent implements ControlValueAccessor {
       () => document.getElementById(this.optionId(next))?.scrollIntoView?.({ block: 'nearest' }),
       { injector: this.injector },
     );
+  }
+
+  private async refreshOpenTrail(currentTrail: readonly ProductCategory[]): Promise<void> {
+    if (!currentTrail.length) {
+      await this.showLevel([]);
+      return;
+    }
+    const token = ++this.requestToken;
+    const validTrail: ProductCategory[] = [];
+    try {
+      for (const node of currentTrail) {
+        const refreshed = await this.source().getById(node.id);
+        if (token !== this.requestToken || !this.isOpen()) return;
+        if (!refreshed) break;
+        validTrail.push(refreshed);
+      }
+    } catch {
+      if (token !== this.requestToken || !this.isOpen()) return;
+    }
+    if (token !== this.requestToken || !this.isOpen()) return;
+    await this.showLevel(validTrail);
   }
 
   private async showLevel(trail: readonly ProductCategory[]): Promise<void> {

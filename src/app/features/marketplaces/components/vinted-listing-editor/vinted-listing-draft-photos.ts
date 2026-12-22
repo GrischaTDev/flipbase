@@ -134,9 +134,27 @@ export class VintedListingDraftPhotos {
     return this.photoSources.read(url, this.photoScope());
   }
 
+  /** Lädt ein gespeichertes Original bei abgelaufener Vorschau-URL frisch aus dem privaten Storage. */
+  async readDraftPhoto(image: ListingImageDraft, scope = this.photoScope()): Promise<Blob> {
+    const local = image.originalFile ?? (image.crop ? null : image.file);
+    if (local) return local;
+    const url = image.originalPreviewUrl ?? image.previewUrl;
+    try {
+      return await this.photoSources.read(url, scope);
+    } catch (error) {
+      if (!image.storagePath || !this.imageApi.downloadOriginal) throw error;
+      return this.imageApi.downloadOriginal(image.storagePath);
+    }
+  }
+
   readonly readTemplatePhoto = async (image: ListingImageDraft): Promise<File> => {
-    const blob = await this.readPhoto(image.originalPreviewUrl ?? image.previewUrl);
-    return new File([blob], image.fileName, { type: blob.type });
+    const blob = await this.readDraftPhoto(image);
+    return new File([blob], image.fileName, { type: blob.type || 'image/jpeg' });
+  };
+
+  readonly readCropPhoto = async (image: ListingImageDraft): Promise<File> => {
+    const blob = await this.readDraftPhoto(image);
+    return new File([blob], image.fileName, { type: blob.type || 'image/jpeg' });
   };
 
   entryPhotos(entry: MarketplaceEntry, providerUrls?: readonly string[]) {

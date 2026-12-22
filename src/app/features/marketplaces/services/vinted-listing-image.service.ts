@@ -77,6 +77,21 @@ export class VintedListingImageService {
   async coverUrls(paths: readonly string[]): Promise<ReadonlyMap<string, string>> {
     return this.signedUrlCache.signPaths(this.bucket, paths, { ignoreErrors: true });
   }
+  /** Lädt die Originaldatei über ihren Storage-Pfad frisch herunter, auch nach Ablauf signierter Vorschau-Links. */
+  async downloadOriginal(storagePath: string): Promise<Blob> {
+    if (!storagePath || storagePath.includes('..'))
+      throw new Error('Das Originalfoto konnte nicht geladen werden. Versuche es erneut.');
+    const { data, error } = await this.client.storage.from(this.bucket).download(storagePath);
+    if (
+      error ||
+      !data ||
+      data.size < 1 ||
+      data.size > 52_428_800 ||
+      !['image/jpeg', 'image/png', 'image/webp'].includes(data.type)
+    )
+      throw new Error('Das Originalfoto konnte nicht geladen werden. Versuche es erneut.');
+    return data;
+  }
   async renamedFile(draft: VintedListingDraft, imageId: string, name: string): Promise<File> {
     const image = draft.images.find((entry) => entry.id === imageId);
     if (!image || !name.trim() || name.length > 255)

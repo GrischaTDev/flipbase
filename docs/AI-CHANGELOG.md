@@ -5,6 +5,13 @@
 - Das Vinted-Archiv und der Versand prüfen sichtbare PDFs ohne Typangabe auf einen großen QR-Code. Unklare Dateien bleiben einzeln als PDF verfügbar. Nur bestätigte Drucklabels gelangen in den Sammeldruck.
 - Der Hinweis zur Aktualisierung beschreibt den letzten Kontoabgleich. Den QR-Fall mit einer vorhandenen GLS-Datei lokal nachvollzogen, für die Tests nur synthetische Dateien verwendet.
 
+## 2026-12-22 - Juna - Kategorie-Dropdown stabilisieren, Standard-Artikeldetails immer anzeigen und Kleiderschrank-Kartenfooter bereinigen
+
+- **Kleiderschrank-Karten (`vinted-listings.component.html`):** Bei vorbereiteten Entwürfen ohne verfügbare Aktionen entfällt der schmale graue Footer-Streifen; stattdessen reserviert ein unsichtbarer Platzhalter exakt dieselbe Höhe, damit Karten gleich hoch bleiben.
+- **Stabiles Kategorie-Dropdown (`vinted-listing-draft-fields.ts`, `category-picker.component.ts`):** `categorySource` hängt nicht mehr direkt am Konto-Objekt `selectedAccount()`, sodass Hintergrund-Syncs (`lastSyncedAt`) keine neue Quellenreferenz erzeugen. Zusätzlich schließt `CategoryPickerComponent` eine geöffnete Auswahl bei einer Quellenaktualisierung nicht mehr, sondern aktualisiert den geöffneten Zustand.
+- **Standard-Artikeldetails & Individueller Rabatt ohne Zielkonto (`vinted-listing-editor.component.html`, `vinted-listing-draft-fields.ts`, `vinted-listing-fields-dialog.component.ts`, `vinted-listing-favorite-discount.ts`, `vinted-listing-category.service.ts`, `vinted-category-field.store.ts`, `flipbase-vinted-listing-form.ts`):** Kategorie, Marke, Zustand, Farben, Paketgröße und Individueller Rabatt erscheinen sofort auch vor Wahl eines Zielkontos oder einer Kategorie; optionale/kategoriespezifische Felder (wie Größe, Materialien, Zielgruppe und Maße) erscheinen erst passend zur gewählten Kategorie aus dem zentralen Katalog.
+- **Abgelaufene Foto-Vorschau-Links (`vinted-listing-image.service.ts`, `vinted-listing-draft-photos.ts`, `vinted-listing-photo-studio.ts`, `vinted-listing-photo-preview.component.ts`):** Schlägt das Laden einer signierten Entwurfs-URL beim Zuschneiden oder im KI-Fotostudio fehl (z. B. nach > 1 Stunde offenem Editor), wird das Original automatisch frisch über seinen Storage-Pfad nachgeladen.
+
 ## 2026-12-22 - Juna - Vinted-Versand für den gesamten Arbeitsbereich
 
 - Drei gemeinsame Optionen steuern automatische Erstellung, Abruf und die Präferenz für ein druckfertiges Label. Bietet Vinted nur ein Format an, akzeptiert der Worker dieses in beiden Richtungen. Die Prüfung von Verkäufer, Sendung und Freigabe bleibt bestehen.

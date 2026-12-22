@@ -72,13 +72,13 @@ export class VintedListingCategoryService {
     if (this.snapshots.size > 12) this.snapshots.delete(this.snapshots.keys().next().value!);
     return fields;
   }
-  async readPublicationSnapshot(connectionId: string): Promise<{
+  async readPublicationSnapshot(connectionId?: string | null): Promise<{
     categories: VintedCategory[];
     publishableCategoryIds: ReadonlySet<number>;
   }> {
-    const binding = JSON.stringify(this.binding(connectionId));
+    const binding = JSON.stringify(this.workspaceBinding(connectionId));
     const { categories } = await this.catalog.readSnapshot();
-    if (JSON.stringify(this.binding(connectionId)) !== binding)
+    if (JSON.stringify(this.workspaceBinding(connectionId)) !== binding)
       throw new Error('Die Kontoverbindung wurde geändert.');
     const tree = buildVintedCategoryTree(categories);
     return {
@@ -111,6 +111,21 @@ export class VintedListingCategoryService {
       getById: async (id) => (await load()).getById(id),
       loadChildren: async (id) => (await load()).loadChildren(id),
       search: async (term) => (await load()).search(term),
+    };
+  }
+  private workspaceBinding(connectionId?: string | null) {
+    const workspace = this.workspace.currentWorkspace(),
+      user = this.auth.currentUser();
+    if (!user || !workspace || workspace.archived_at || !this.store.canManage())
+      throw new Error('Du hast keinen Zugriff auf die Vinted-Auswahl dieses Kontos.');
+    const connection = connectionId
+      ? this.store.connections().find((entry) => entry.connectionId === connectionId)
+      : null;
+    return {
+      userId: user.id,
+      workspaceId: workspace.id,
+      connectionId: connectionId ?? null,
+      externalAccountId: connection?.externalAccountId ?? null,
     };
   }
   private binding(connectionId: string) {

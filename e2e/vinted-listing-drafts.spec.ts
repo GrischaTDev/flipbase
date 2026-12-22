@@ -1575,8 +1575,12 @@ for (const width of [1440, 390])
       await expect.poll(() => state.draft().content.priceCents).toBe(4550);
       expect(state.creates).toHaveLength(1);
       expect(state.creates[0]['p_connection_id']).toBeNull();
+      // Kategorie und Standard-Artikeldetails sind auch schon vor der Wahl eines Zielkontos sichtbar.
+      await expect(editor.getByRole('button', { name: /^Kategorie (?!entfernen)/ })).toBeVisible();
+      await expect(editor.getByRole('combobox', { name: 'Zustand', exact: true })).toBeVisible();
+      await expect(editor.getByRole('combobox', { name: 'Paketgröße', exact: true })).toBeVisible();
       await expect(
-        editor.getByText('Wähle zuerst ein Zielkonto, um eine Kategorie auszuwählen.'),
+        editor.getByRole('spinbutton', { name: 'Individueller Rabatt', exact: true }),
       ).toBeVisible();
       await editor.getByRole('combobox', { name: 'Zielkonto für diesen Entwurf' }).click();
       await page.getByRole('option', { name: 'Testkonto A', exact: true }).click();

@@ -402,6 +402,27 @@ describe('Auswechselbare Kategoriequelle', () => {
     expect(trigger(fixture).textContent).toContain('Notebooks');
     expect(changes).toEqual([]);
   });
+  it('bleibt bei einer aktualisierten Quelle geöffnet und behält die aktuelle Ebene bei', async () => {
+    const { fixture } = create();
+    trigger(fixture).click();
+    await settle(fixture);
+    options(fixture)[0].click();
+    await settle(fixture);
+    expect(element(fixture).querySelector('[aria-label="Elektronik auswählen"]')).not.toBeNull();
+
+    const refreshedSource: CategoryPickerSource = {
+      loadChildren: vi.fn((parentId) => service.loadChildren(parentId)),
+      search: vi.fn(() => service.search()),
+      getById: vi.fn((id) => service.getById(id)),
+    };
+    fixture.componentRef.setInput('source', refreshedSource);
+    await settle(fixture);
+
+    expect(fixture.componentInstance.isOpen()).toBe(true);
+    expect(element(fixture).querySelector('[role="dialog"]')).not.toBeNull();
+    expect(element(fixture).querySelector('[aria-label="Elektronik auswählen"]')).not.toBeNull();
+    expect(refreshedSource.loadChildren).toHaveBeenCalledWith('el');
+  });
   it('verwendet bei Vinted niemals den Dienst für interne Kategorien', async () => {
     const source = {
       getById: vi.fn(async () => laptops),
