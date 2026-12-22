@@ -22,7 +22,10 @@ import {
 } from './vinted-listing-contracts.ts';
 import { readVintedListingCategoryFields } from './vinted-browser-listing-form.ts';
 import type { MarketplaceListingSnapshot } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
-import type { VintedUploadedListingPhoto } from './vinted-browser-listing-photos.ts';
+import {
+  directPhotosMatchSaved,
+  type VintedUploadedListingPhoto,
+} from './vinted-browser-listing-photos.ts';
 import { VintedListingReadError, type VintedListingReadStep } from './vinted-listing-read-error.ts';
 
 type SavedReadStep =
@@ -103,14 +106,19 @@ export async function verifyVintedListingSavedContent(
         return false;
       onStep('photos_match');
       const uploadUrls = uploaded.map((photo) => photo.previewUrl);
-      const matched =
-        uploaded.length === snapshot.images.length &&
-        uploaded.every((photo, index) => photo.sourceImageId === snapshot.images[index]?.id) &&
-        mapVintedListingPhotoIds(
-          uploadUrls,
-          item.photos,
-          snapshot.relistStage === 'publish' ? uploadUrls : undefined,
-        ) !== null;
+      const matched = uploaded.some((photo) => photo.directImageId)
+        ? directPhotosMatchSaved(
+            uploaded,
+            snapshot.images.map((image) => image.id),
+            item.photos.map((photo) => photo.urls),
+          )
+        : uploaded.length === snapshot.images.length &&
+          uploaded.every((photo, index) => photo.sourceImageId === snapshot.images[index]?.id) &&
+          mapVintedListingPhotoIds(
+            uploadUrls,
+            item.photos,
+            snapshot.relistStage === 'publish' ? uploadUrls : undefined,
+          ) !== null;
       if (
         matched &&
         saved.delayedPublication &&
@@ -153,11 +161,19 @@ export async function verifyVintedListingSavedContent(
   let matches = false;
   if (formMatches) {
     onStep('photos_match');
-    matches = vintedListingPhotosMatch(
-      uploaded,
-      photos,
-      snapshot.images.map((image) => image.id),
-    );
+    matches = uploaded.some((photo) => photo.directImageId)
+      ? photos.valid &&
+        photos.items.every((photo, index) => photo.ready && photo.index === index && photo.url) &&
+        directPhotosMatchSaved(
+          uploaded,
+          snapshot.images.map((image) => image.id),
+          photos.items.map((photo) => [photo.url!]),
+        )
+      : vintedListingPhotosMatch(
+          uploaded,
+          photos,
+          snapshot.images.map((image) => image.id),
+        );
   }
   await check(true);
   return matches;

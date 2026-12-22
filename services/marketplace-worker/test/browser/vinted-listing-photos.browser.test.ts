@@ -6,6 +6,8 @@ import { chromium, type Page } from 'playwright';
 import {
   createRandomVintedUploadFileName,
   readVintedUploadGrid,
+  vintedUploadGridMatches,
+  directPhotosMatchSaved,
   uploadVintedListingPhotos,
 } from '../../src/vinted-browser-listing-photos.ts';
 import { vintedListingPhotosMatch } from '../../src/vinted-listing-contracts.ts';
@@ -44,8 +46,20 @@ async function fixture(
     | 'reorder'
     | 'responsive'
     | 'receipt'
-    | 'wrongFile'
-    | 'wrongPreview'
+    | 'direct'
+    | 'directGateway'
+    | 'directForeign'
+    | 'directWrongUser'
+    | 'directInvalidId'
+    | 'directUnsigned'
+    | 'directWrongType'
+    | 'directConverted'
+    | 'directPreviewVariant'
+    | 'directMultipleFiles'
+    | 'directDuplicate'
+    | 'directSameId'
+    | 'converted'
+    | 'previewVariant'
     | 'foreign'
     | 'noRequest'
     | 'otherForm'
@@ -62,6 +76,23 @@ async function fixture(
       return route.fulfill({ json: { user: { id: accountId, login: 'fixture' } } });
     if (url.hostname === 'images1.vinted.net')
       return route.fulfill({ body: imageBytes, contentType: 'image/png' });
+    if (url.pathname.endsWith('/images/public/api/v2/images')) {
+      calls.push('upload:direct');
+      const count = calls.filter((entry) => entry === 'upload:direct').length;
+      return route.fulfill({
+        headers: { 'Access-Control-Allow-Origin': 'https://www.vinted.de' },
+        status: 201,
+        json: {
+          id:
+            mode === 'directInvalidId'
+              ? 'unknown'
+              : 'a'.repeat(32) + (mode === 'directSameId' ? 1 : count),
+          user_id: mode === 'directWrongUser' ? 790 : Number(accountId),
+          created_at: new Date().toISOString(),
+          signature: mode === 'directUnsigned' ? null : 'fixture',
+        },
+      });
+    }
     if (url.pathname === '/api/v2/photos' || url.pathname === '/fixture/other') {
       calls.push('upload:photo');
       if (mode === 'pending') return;
@@ -91,6 +122,19 @@ async function fixture(
         const image = document.createElement('img'); image.alt='Hochgeladenes Foto ' + (index+1); image.src=URL.createObjectURL(file);
         wrapper.append(image); grid.append(wrapper);
         const mode = '${mode}';
+        if (mode.startsWith('direct')) {
+          const base=mode==='directGateway'?'/web/gateway':mode==='directForeign'?'https://unrelated.test':'https://api.vinted.de';
+          const form=new FormData();
+          const changed=new File([file,'x'],'new-name.png',{type:file.type});
+          form.append('photo_type',mode==='directWrongType'?'user_msg':'item');
+          form.append('stream',mode==='directConverted'?changed:file);
+          if (mode==='directMultipleFiles') form.append('stream',changed);
+          const submit=()=>fetch(base+'/images/public/api/v2/images',{method:'POST',body:form});
+          if (mode==='directDuplicate') void submit();
+          await submit();
+          image.src=URL.createObjectURL(mode==='directPreviewVariant'?changed:file);
+          return;
+        }
         if (mode === 'noRequest') return;
         if (mode === 'responsive') {
           image.srcset = 'https://images1.vinted.net/tc/asset'+index+'/f800/1788288106.webp 1x';
@@ -99,8 +143,8 @@ async function fixture(
         if (!['normal','existing','preview','reorder'].includes(mode)) {
           const form = new FormData();
           const changed = new Blob([file, 'x'], {type:file.type});
-          if (mode === 'wrongPreview') image.src=URL.createObjectURL(changed);
-          form.append('photo[file]',mode === 'wrongFile' ? changed : file,file.name);
+          if (mode === 'previewVariant') image.src=URL.createObjectURL(changed);
+          form.append('photo[file]',mode === 'converted' ? changed : file,mode === 'converted' ? 'renamed.png' : file.name);
           const path = mode === 'otherForm' ? '/fixture/other' : '/api/v2/photos';
           const submit = () => fetch((mode === 'foreign' ? 'https://unrelated.test' : '')+path,{method:'POST',body:form}).catch(()=>{});
           if (mode === 'duplicate') void submit();
@@ -173,10 +217,10 @@ test('uses native photo input once per original and preserves the visible order 
   }
 });
 
-test('binds two local previews to their exact Vinted uploads and rechecks the order before submit', async () => {
+test('accepts Vinted conversions and rechecks both confirmed photos in order before submit', async () => {
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const mode of ['receipt', 'responsive'] as const) {
+    for (const mode of ['receipt', 'responsive', 'converted', 'previewVariant'] as const) {
       const page = await browser.newPage(),
         f = await fixture(page, mode);
       const uploaded = await uploadVintedListingPhotos(
@@ -195,7 +239,7 @@ test('binds two local previews to their exact Vinted uploads and rechecks the or
       );
       assert.equal(
         f.calls.filter((call) => call.startsWith('upload:')).length,
-        mode === 'receipt' ? 2 : 0,
+        mode === 'responsive' ? 0 : 2,
       );
       await page.evaluate(() => {
         const images = document.querySelectorAll('img');
@@ -212,12 +256,87 @@ test('binds two local previews to their exact Vinted uploads and rechecks the or
     await browser.close();
   }
 });
+test('direct item uploads keep their local preview and unique image IDs in order', async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const mode of [
+      'direct',
+      'directGateway',
+      'directConverted',
+      'directPreviewVariant',
+    ] as const) {
+      const page = await browser.newPage();
+      const f = await fixture(page, mode);
+      const uploaded = await uploadVintedListingPhotos(
+        page,
+        '789',
+        originals,
+        f.loadPhoto,
+        f.beforeWrite,
+        f.authorize,
+        { uploadTimeoutMs: 1200 },
+      );
+      assert.deepEqual(
+        uploaded.map((photo) => photo.directImageId),
+        ['a'.repeat(32) + '1', 'a'.repeat(32) + '2'],
+      );
+      assert.equal(f.calls.filter((call) => call === 'upload:direct').length, 2);
+      assert.equal(f.calls.filter((call) => call === 'begin').length, 1);
+      const ids = originals.map((image) => image.id);
+      const state = await readVintedUploadGrid(page, uploaded);
+      assert.equal(vintedUploadGridMatches(uploaded, state, ids), true);
+      assert.equal(
+        vintedUploadGridMatches(uploaded, { ...state, items: state.items.slice(1) }, ids),
+        false,
+      );
+      assert.equal(vintedUploadGridMatches(uploaded, state, ids.slice().reverse()), false);
+      const saved = uploaded.map((photo) => [
+        'https://images1.vinted.net/tc/' + photo.directImageId + '/f800/1788288106.webp',
+      ]);
+      assert.equal(directPhotosMatchSaved(uploaded, ids, saved), true);
+      assert.equal(directPhotosMatchSaved(uploaded, ids, saved.slice(0, 1)), false);
+      assert.equal(directPhotosMatchSaved(uploaded, ids, saved.slice().reverse()), false);
+      assert.equal(directPhotosMatchSaved(uploaded, ids, [saved.flat(), saved[1]!]), false);
+      await page.evaluate(() => {
+        const images = document.querySelectorAll('img');
+        images[0]!.src = images[1]!.src;
+      });
+      assert.equal(
+        vintedUploadGridMatches(uploaded, await readVintedUploadGrid(page, uploaded), ids),
+        false,
+      );
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+test('a repeated direct image ID does not confirm the next photo', async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage(),
+      f = await fixture(page, 'directSameId');
+    await assert.rejects(
+      uploadVintedListingPhotos(page, '789', originals, f.loadPhoto, f.beforeWrite, f.authorize, {
+        uploadTimeoutMs: 1200,
+      }),
+      { step: 'photo_preview_confirm' },
+    );
+  } finally {
+    await browser.close();
+  }
+});
 test('rejects mismatched, ambiguous or missing photo receipts without uploading a second photo', async () => {
   const browser = await chromium.launch({ headless: true });
   try {
     for (const [mode, step, httpStatus] of [
-      ['wrongFile', 'photo_upload_unverified', 201],
-      ['wrongPreview', 'photo_upload_unverified', 201],
+      ['directWrongUser', 'photo_upload_unverified', 201],
+      ['directInvalidId', 'photo_upload_unverified', 201],
+      ['directUnsigned', 'photo_upload_unverified', 201],
+      ['directWrongType', 'photo_upload_unverified', 201],
+      ['directMultipleFiles', 'photo_upload_unverified', 201],
+      ['directDuplicate', 'photo_upload_unverified'],
+      ['directForeign', 'photo_upload_unseen'],
       ['duplicate', 'photo_upload_unverified'],
       ['foreign', 'photo_upload_unseen'],
       ['noRequest', 'photo_upload_unseen'],

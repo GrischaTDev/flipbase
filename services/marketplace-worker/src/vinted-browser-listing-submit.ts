@@ -26,6 +26,7 @@ import { readVintedListingCategoryFields } from './vinted-browser-listing-form.t
 import {
   readVintedUploadGrid,
   uploadVintedListingPhotos,
+  vintedUploadGridMatches,
 } from './vinted-browser-listing-photos.ts';
 import {
   readVintedListingActiveState,
@@ -47,7 +48,6 @@ import {
   collectVintedListingFormMetadata,
   parseVintedListingSnapshot,
   vintedListingFormMismatch,
-  vintedListingPhotosMatch,
   vintedListingPhotoAssetKey,
   validateVintedListingSubmission,
   isVintedListingResult,
@@ -350,7 +350,7 @@ async function submitReservedVintedListing(
     if (mismatch) throw listingFieldError(mismatch);
     step = 'verify_photos';
     if (
-      !vintedListingPhotosMatch(
+      !vintedUploadGridMatches(
         uploaded,
         await readVintedUploadGrid(page, uploaded),
         snapshot.images.map((image) => image.id),
@@ -404,7 +404,7 @@ async function submitReservedVintedListing(
     // Die Uploadordner sind von Vinted vergebene Kennungen der gerade angenommenen Fotos.
     // Ohne vollständige, eindeutige Folge bleibt ein Auftrag ohne Erstellungsnummer offen.
     const folders = uploaded.map(
-      (photo) => vintedListingPhotoAssetKey(photo.previewUrl)?.split('/')[0],
+      (photo) => photo.directImageId ?? vintedListingPhotoAssetKey(photo.previewUrl)?.split('/')[0],
     );
     const photoReceipt =
       folders.length > 0 &&
@@ -655,7 +655,7 @@ function withConfirmedListingImage(
   accountId: string,
 ): MarketplaceListingResult {
   const imageUrl = uploaded[0]?.previewUrl;
-  if (!imageUrl) return result;
+  if (!imageUrl || !vintedListingPhotoAssetKey(imageUrl)) return result;
   const withImage = { ...result, imageUrl };
   return isVintedListingResult(withImage, 'publish', accountId) ? withImage : result;
 }
