@@ -44,6 +44,7 @@ export class VintedListingDraftWriter {
       this.session.loadError() ||
       this.session.conflict() ||
       this.session.preparingTemplatePhotos() ||
+      this.session.preparingPhotos() ||
       this.session.imageEditing() ||
       this.discount.hasVisibleInvalidFavoriteDiscount() ||
       !this.session.dirty()
@@ -80,6 +81,7 @@ export class VintedListingDraftWriter {
       this.session.activePlannedJob() ||
       this.session.activeSave ||
       this.session.saving() ||
+      this.session.preparingPhotos() ||
       this.session.imageEditing() ||
       this.discount.hasVisibleInvalidFavoriteDiscount() ||
       !this.fields.canSelectBrand()

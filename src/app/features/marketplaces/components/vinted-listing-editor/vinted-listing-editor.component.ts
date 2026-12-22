@@ -606,7 +606,8 @@ export class VintedListingEditorComponent {
     await this.load(context, true, id);
   }
   async canLeave(): Promise<boolean> {
-    if (this.publicationBusy() || this.publicationIntentLocked()) return false;
+    if (this.session.preparingPhotos() || this.publicationBusy() || this.publicationIntentLocked())
+      return false;
     if (this.session.activeSave) await this.session.activeSave;
     if (this.session.routeRelisting()) return true;
     const confirmed =
@@ -677,6 +678,7 @@ export class VintedListingEditorComponent {
   beforeUnload(event: BeforeUnloadEvent): void {
     if (
       this.checks.hasUnsavedChanges() ||
+      this.session.preparingPhotos() ||
       this.session.saving() ||
       this.session.imageEditing() ||
       this.publicationBusy() ||

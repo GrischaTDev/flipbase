@@ -273,7 +273,11 @@
                     data-media-library-picker-opener
                     size="slim"
                     variant="secondary"
-                    [disabled]="session.saving() || session.preparingTemplatePhotos()"
+                    [disabled]="
+                      session.saving() ||
+                      session.preparingPhotos() ||
+                      session.preparingTemplatePhotos()
+                    "
                     (clicked)="studio.openMediaLibraryPicker()"
                     >Aus Mediathek wählen</app-button
                   >
@@ -294,6 +298,7 @@
                 [previewOverrides]="photos.galleryPreviewOverrides()"
                 [disabled]="session.saving() || session.preparingTemplatePhotos()"
                 [attr.aria-busy]="session.preparingTemplatePhotos() ? 'true' : null"
+                [(preparing)]="session.preparingPhotos"
                 [readCropFile]="photos.readCropPhoto"
                 (imagesChange)="studio.changeImages($event)"
                 (editingChange)="studio.setImageEditing($event)"

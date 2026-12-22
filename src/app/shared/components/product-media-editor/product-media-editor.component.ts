@@ -80,6 +80,8 @@ export class ProductMediaEditorComponent {
   readonly minimumImages = input(0);
   readonly maximumImages = input<number | null>(null);
   readonly validateFile = input<(file: File) => string | null>(imageFileError);
+  readonly prepareFile = input<((file: File) => Promise<File>) | null>(null);
+  readonly preparingChange = output<boolean>();
   readonly fileHelpText = input('JPG, PNG, WebP, GIF oder AVIF · höchstens 50 MB pro Bild');
   readonly acceptedFormats = input(IMAGE_FILE_ACCEPT);
   readonly cropAspectRatio = input(1);
@@ -164,7 +166,7 @@ export class ProductMediaEditorComponent {
     const input = event.target as HTMLInputElement;
     const files = Array.from(input.files ?? []);
     input.value = '';
-    this.addFiles(files);
+    void this.addFiles(files);
   }
 
   onDrop(event: DragEvent): void {
@@ -172,7 +174,7 @@ export class ProductMediaEditorComponent {
     event.stopPropagation();
     this.dragDepth = 0;
     this.dragActive.set(false);
-    this.addFiles(Array.from(event.dataTransfer?.files ?? []));
+    void this.addFiles(Array.from(event.dataTransfer?.files ?? []));
   }
 
   onDragEnter(event: DragEvent): void {
@@ -194,27 +196,48 @@ export class ProductMediaEditorComponent {
     if (this.dragDepth === 0) this.dragActive.set(false);
   }
 
-  addFiles(files: readonly File[]): void {
+  async addFiles(files: readonly File[]): Promise<void> {
     if (this.disabled() || !this.canAdd() || files.length === 0) return;
     const rejected: string[] = [];
     const additions: ProductImageDraft[] = [];
-    for (const file of files) {
-      const maximum = this.maximumImages();
-      const error =
-        maximum !== null && this.drafts().length + additions.length >= maximum
-          ? `Du kannst höchstens ${maximum} Bilder auswählen.`
-          : this.validateFile()(file);
-      if (error) rejected.push(file.name + ': ' + error);
-      else additions.push({ key: crypto.randomUUID(), media: null, file, previewUrl: '' });
+    const prepare = this.prepareFile();
+    if (prepare) this.preparingChange.emit(true);
+    try {
+      for (const input of files) {
+        const maximum = this.maximumImages();
+        const error =
+          maximum !== null && this.drafts().length + additions.length >= maximum
+            ? `Du kannst höchstens ${maximum} Bilder auswählen.`
+            : this.validateFile()(input);
+        if (error) {
+          rejected.push(input.name + ': ' + error);
+          continue;
+        }
+        let file = input;
+        if (prepare) {
+          // Nacheinander verarbeiten, damit immer nur ein Kamerafoto dekodiert wird.
+          try {
+            file = await prepare(input);
+          } catch {
+            if (this.destroyRef.destroyed) return;
+            rejected.push(input.name + ': Das Bild konnte nicht vorbereitet werden.');
+            continue;
+          }
+          if (this.destroyRef.destroyed) return;
+        }
+        additions.push({ key: crypto.randomUUID(), media: null, file, previewUrl: '' });
+      }
+      this.errors.set(rejected);
+      if (!additions.length) return;
+      // Dateien sofort melden: Speichern/Verlassen sieht den Entwurf auch vor der Vorschau.
+      this.change([...this.drafts(), ...additions]);
+      this.announcement.set(
+        additions.length + (additions.length === 1 ? ' Bild hinzugefügt.' : ' Bilder hinzugefügt.'),
+      );
+      for (const image of additions) this.readPreview(image);
+    } finally {
+      if (prepare && !this.destroyRef.destroyed) this.preparingChange.emit(false);
     }
-    this.errors.set(rejected);
-    if (!additions.length) return;
-    // Dateien sofort melden: Speichern/Verlassen sieht den Entwurf auch vor der Vorschau.
-    this.change([...this.drafts(), ...additions]);
-    this.announcement.set(
-      additions.length + (additions.length === 1 ? ' Bild hinzugefügt.' : ' Bilder hinzugefügt.'),
-    );
-    for (const image of additions) this.readPreview(image);
   }
 
   move(key: string, direction: -1 | 1): void {

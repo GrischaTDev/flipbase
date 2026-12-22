@@ -1,12 +1,23 @@
 # Originalfotos für Vinted-Inserate
 
-Stand: 02.11.2026. Umsetzung: Juna.
+Stand: 22.12.2026. Umsetzung: Juna.
 
 ## Speicherung und Anzeige
 
-Flipbase speichert hochgeladene Bilder unverändert im privaten Bucket
-`marketplace-listing-media`. Ein manueller Zuschnitt behält die ursprüngliche
-Datei und speichert Ausschnitt und Drehung getrennt in `photo_options`. Die
+Neue Fotos aus Dateiauswahl und Drag-and-drop im Inseratseditor werden vor
+der Vorschau und dem Upload im Browser verarbeitet. Die längste Seite wird
+auf höchstens 2.560 Pixel begrenzt. Flipbase berücksichtigt die Ausrichtung
+und speichert bevorzugt WebP mit Qualität 0,88. Ohne WebP-Encoder bleiben
+transparente Bilder als PNG erhalten, JPEG wird mit Qualität 0,9 kodiert.
+Bei passender Auflösung bleibt die Eingabedatei erhalten, wenn die neue Datei
+mindestens genauso groß wäre. Die Mediathek behält ihr Limit von 1.600 Pixeln.
+
+Die so vorbereitete Datei ist das Original im privaten Bucket
+`marketplace-listing-media`. Die Kameradatei wird nicht zusätzlich gespeichert.
+Die 9-MB-Grenze für die Veröffentlichung gilt für das gespeicherte Original.
+Bestandsbilder, Vorlagen und Mediathekfotos durchlaufen beim Übernehmen keine
+erneute Komprimierung. Ein manueller Zuschnitt behält das gespeicherte Original
+und speichert Ausschnitt und Drehung getrennt in `photo_options`. Die
 Auflösung ist ebenfalls eine Ausgabeoption. Bearbeitete Vorschauen ersetzen
 keine gespeicherten Originaldateien.
 

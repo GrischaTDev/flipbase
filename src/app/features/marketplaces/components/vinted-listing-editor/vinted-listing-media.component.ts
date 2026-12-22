@@ -1,12 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, model, output } from '@angular/core';
 import type { ProductImageDraft } from '../../../../core/models/product-media.models';
 import { ProductMediaEditorComponent } from '../../../../shared/components/product-media-editor/product-media-editor.component';
 import type { ListingImageDraft } from '../../../../shared/components/listing-image-editor/listing-image-draft';
 import { vintedDraftImageError } from '../../services/vinted-listing-image.service';
+import { prepareVintedListingPhoto } from '../../services/vinted-photo-compression';
 
 /** Verbindet die Artikelgalerie mit den Speicherreferenzen des Inseratentwurfs. */
 @Component({
   selector: 'app-vinted-listing-media',
+  host: { class: 'relative block' },
   imports: [ProductMediaEditorComponent],
   templateUrl: './vinted-listing-media.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -19,6 +21,8 @@ export class VintedListingMediaComponent {
   readonly readCropFile = input<((image: ListingImageDraft) => Promise<File>) | null>(null);
   readonly imagesChange = output<readonly ListingImageDraft[]>();
   readonly editingChange = output<boolean>();
+  readonly preparing = model(false);
+  readonly prepareFile = prepareVintedListingPhoto;
   readonly validateFile = vintedDraftImageError;
   readonly media = computed<readonly ProductImageDraft[]>(() => {
     const overrides = this.previewOverrides();

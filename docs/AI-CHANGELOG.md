@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-22 - Juna - Neue Fotos im Vinted-Inseratseditor vor dem Speichern verkleinern
+
+- Dateiauswahl und Drag-and-drop bereiten neue Bilder einzeln und in Auswahlreihenfolge im Browser vor. Die längste Seite ist auf 2.560 Pixel begrenzt. Vorschau, Größenprüfung und Upload verwenden dieselbe vorbereitete Datei.
+- Die Mediathek bleibt bei 1.600 Pixeln. Bereits gespeicherte Quellen werden bei Zuschnitt, Umbenennung und Relist nicht erneut komprimiert. Die ursprüngliche Kameradatei bleibt auf dem Gerät.
+- Die Verarbeitung wurde offline mit einem Kamerafoto überprüft. Es wurden keine vorhandenen Bilder geändert oder an Vinted gesendet.
+
 ## 2026-12-22 - Juna - Direkten Bild-Upload im Vinted-Verkaufsformular erkennen
 
 - Ein Abbruch beim ersten Foto ließ sich lokal nachstellen. Vinteds Formular kann den Bilderdienst direkt verwenden und nach dessen Antwort eine lokale Vorschau behalten. Die bisherige Beobachtung erfasste nur den älteren Fotodienst.
