@@ -249,7 +249,7 @@ export class HeaderComponent {
       if (
         entry.workspace_id === this.workspace.currentWorkspace()?.id &&
         !this.personalOnly() &&
-        !['listings', 'sales'].includes(entry.category)
+        !['listings', 'sales', 'shipping'].includes(entry.category)
       )
         continue;
       if (
@@ -276,7 +276,8 @@ export class HeaderComponent {
         accountName: account.label,
         teamEventId: entry.id,
         type: entry.category === 'sales' ? 'sale' : 'alert',
-        category: entry.category as NotificationCategory,
+        category:
+          entry.category === 'shipping' ? 'sales' : (entry.category as NotificationCategory),
         title: entry.title,
         message:
           entry.marketplace === 'ebay'
@@ -284,7 +285,10 @@ export class HeaderComponent {
             : entry.marketplace === 'kleinanzeigen'
               ? 'Kleinanzeigen'
               : 'Vinted',
-        link: '/marketplaces/' + entry.marketplace + '/' + page,
+        link:
+          entry.category === 'shipping'
+            ? '/fulfillment?platform=vinted&filter=issue'
+            : '/marketplaces/' + entry.marketplace + '/' + page,
         timestamp: entry.created_at,
         read: entry.read,
       });

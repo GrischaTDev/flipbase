@@ -12980,6 +12980,36 @@ export type Database = {
           },
         ]
       }
+      vinted_workspace_shipping_settings: {
+        Row: {
+          auto_fetch: boolean
+          auto_request: boolean
+          prefer_print: boolean
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          auto_fetch?: boolean
+          auto_request?: boolean
+          prefer_print?: boolean
+          workspace_id: string
+        }
+        Update: {
+          auto_fetch?: boolean
+          auto_request?: boolean
+          prefer_print?: boolean
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vinted_workspace_shipping_settings_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: true
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       web_push_connection_incidents: {
         Row: {
           connection_id: string

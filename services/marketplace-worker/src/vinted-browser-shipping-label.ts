@@ -127,13 +127,11 @@ export async function executeVintedShippingLabel(
       const types = choices.flatMap((choice) =>
         Array.isArray(choice['label_types']) ? (choice['label_types'] as unknown[]) : [],
       );
-      // Gewünscht: wann immer möglich den druckfertigen Schein, sonst den digitalen QR-Code.
+      // Bei nur einem verfügbaren Format gilt die Vorgabe des Versanddienstes.
       const formats =
         plan?.mode === 'digital'
           ? (['digital', 'printable'] as const)
-          : plan?.mode === 'printOnly'
-            ? (['printable'] as const)
-            : (['printable', 'digital'] as const);
+          : (['printable', 'digital'] as const);
       labelType = formats.find((format) => types.includes(format)) ?? null;
       if (!labelType) return result('failed', { errorCode: 'label_choice_required' });
       const sender = record(options['sender']);

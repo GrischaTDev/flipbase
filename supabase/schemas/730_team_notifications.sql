@@ -3,7 +3,7 @@ create table public.team_notifications (
   id bigint generated always as identity primary key,
   member_id uuid not null references public.workspace_members on delete cascade,
   marketplace text not null,
-  category text not null check(category in ('listings','sales','messages','favorites','feedback')),
+  category text not null check(category in ('listings','sales','messages','favorites','feedback','shipping')),
   event_key text not null,
   title text not null,
   created_at timestamptz not null default now(),

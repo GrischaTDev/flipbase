@@ -7,9 +7,6 @@ export const defaultOptions = {
   auto_fetch: true,
   auto_request: false,
   prefer_print: true,
-  allow_qr: true,
-  sync_status: true,
-  notify_issues: true,
 };
 export type ShippingOptions = typeof defaultOptions;
 export interface ShippingAccount {
@@ -20,7 +17,6 @@ export interface ShippingAccount {
   execution_mode: string;
   status: string;
   account_banned: boolean;
-  options: ShippingOptions;
 }
 export interface Shipment {
   id: string;
@@ -47,7 +43,6 @@ export interface Shipment {
   conversation?: string | null;
   lastUpdate?: string;
   providerStatus?: string | null;
-  paused?: boolean;
 }
 
 const months = ['jan', 'feb', 'mär', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dez'];
@@ -177,7 +172,6 @@ export function vintedShipment(
     providerStatus: row.shipment_status,
     conversation: field('externalConversationId'),
     lastUpdate: row.observed_at,
-    paused: !account.options.sync_status,
   };
 }
 export function packOrder(order: ShippingOrder): Shipment {

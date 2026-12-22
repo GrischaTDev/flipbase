@@ -347,25 +347,21 @@ test('Automatische Abholung bestellt nie und prüft die Versand-ID', async () =>
     assert.ok(calls.every((call) => call.method === 'GET'));
   }
 });
-test('Versandoptionen bevorzugen QR oder verlangen Druck ohne Ersatz', async () => {
-  for (const mode of ['digital', 'printOnly'] as const) {
+test('Die Präferenz entscheidet nur, wenn beide Formate verfügbar sind', async () => {
+  for (const [mode, types, expected] of [
+    ['digital', ['printable', 'digital'], 'digital'],
+    ['print', ['digital', 'printable'], 'printable'],
+    ['print', ['digital'], 'digital'],
+    ['digital', ['printable'], 'printable'],
+  ] as const) {
     const { adapter, calls } = vinted({
-      options: {
-        drop_offs: [
-          {
-            options: [{ label_types: mode === 'digital' ? ['printable', 'digital'] : ['digital'] }],
-          },
-        ],
-      },
+      options: { drop_offs: [{ options: [{ label_types: types }] }] },
     });
     const result = await executeVintedShippingLabel(adapter, '1', '500969788562', '24052549356', {
       mode,
       shipmentId: '51458635363',
     });
-    assert.equal(result.labelType, mode === 'digital' ? 'digital' : null);
-    assert.equal(
-      calls.some((c) => c.method === 'PUT'),
-      mode === 'digital',
-    );
+    assert.equal(result.labelType, expected);
+    assert.equal(calls.filter((c) => c.method === 'PUT').length, 1);
   }
 });

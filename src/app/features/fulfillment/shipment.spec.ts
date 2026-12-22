@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { deadlineTime, vintedShipment, defaultOptions } from './shipment';
+import { deadlineTime, vintedShipment } from './shipment';
 import type { VintedShippingLabel } from '../marketplaces/models/vinted-shipping-label';
 const account = {
   id: 'a',
@@ -9,7 +9,6 @@ const account = {
   external_account_id: '4',
   status: 'connected',
   account_banned: false,
-  options: defaultOptions,
 };
 const row = {
   id: 1,

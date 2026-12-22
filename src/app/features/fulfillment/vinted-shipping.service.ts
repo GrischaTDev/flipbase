@@ -21,55 +21,38 @@ export class VintedShippingService {
   private readonly toast = inject(ToastService);
   private readonly notified = new Set<string>();
 
-  async accounts(workspaceId: string): Promise<ShippingAccount[]> {
-    const [accounts, options] = await Promise.all([
-      this.db
-        .from('marketplace_connections')
-        .select(
-          'id,workspace_id,display_name,external_account_id,execution_mode,status,account_banned',
-        )
-        .eq('workspace_id', workspaceId)
-        .eq('marketplace', 'vinted')
-        .order('sort_order'),
-      this.db.from('vinted_shipping_settings').select('*').eq('workspace_id', workspaceId),
-    ]);
-    if (accounts.error || options.error)
-      throw new Error('Vinted-Konten konnten nicht geladen werden.');
-    return accounts.data.map((account) => {
-      const row = options.data.find(
-        (s) => s.connection_id === account.id && s.seller_id === account.external_account_id,
-      );
-      const settings = { ...defaultOptions };
-      if (row)
-        for (const key of Object.keys(settings) as (keyof ShippingOptions)[])
-          settings[key] = row[key];
-      return { ...account, options: settings };
-    });
+  private async accounts(workspaceId: string): Promise<ShippingAccount[]> {
+    const { data, error } = await this.db
+      .from('marketplace_connections')
+      .select(
+        'id,workspace_id,display_name,external_account_id,execution_mode,status,account_banned',
+      )
+      .eq('workspace_id', workspaceId)
+      .eq('marketplace', 'vinted')
+      .order('sort_order');
+    if (error) throw error;
+    return data;
   }
-  async save(account: ShippingAccount, options: ShippingOptions) {
-    if (
-      !account.external_account_id ||
-      account.workspace_id !== this.workspace.currentWorkspace()?.id
-    )
-      throw new Error('Vinted-Konto gewechselt.');
-    const { error } = await this.db.from('vinted_shipping_settings').upsert(
-      {
-        workspace_id: account.workspace_id,
-        connection_id: account.id,
-        seller_id: account.external_account_id,
-        ...options,
-      },
-      { onConflict: 'workspace_id,connection_id,seller_id' },
-    );
+
+  async settings(workspaceId: string): Promise<ShippingOptions> {
+    const { data, error } = await this.db
+      .from('vinted_workspace_shipping_settings')
+      .select('auto_fetch,auto_request,prefer_print')
+      .eq('workspace_id', workspaceId)
+      .maybeSingle();
+    if (error) throw error;
+    return data ?? { ...defaultOptions };
+  }
+
+  async save(workspaceId: string, options: ShippingOptions) {
+    if (workspaceId !== this.workspace.currentWorkspace()?.id)
+      throw new Error('Arbeitsbereich gewechselt.');
+    const { error } = await this.db
+      .from('vinted_workspace_shipping_settings')
+      .upsert({ ...options, workspace_id: workspaceId });
     if (error) throw error;
   }
-  async refresh(account: ShippingAccount) {
-    const { error } = await this.db.rpc('vinted_refresh_shipments', {
-      p_workspace_id: account.workspace_id,
-      p_connection_id: account.id,
-    });
-    if (error) throw error;
-  }
+
   async list(workspaceId: string, openOnly = false) {
     const accounts = await this.accounts(workspaceId);
     const items: Shipment[] = [];
@@ -116,19 +99,13 @@ export class VintedShippingService {
       before = data.length === 150 ? data.at(-1)?.id : undefined;
     } while (before);
     if (this.workspace.currentWorkspace()?.id === workspaceId) {
-      const alerts = items.filter(
-        (o) =>
-          o.issue &&
-          o.source &&
-          byId.get(o.source.connectionId)?.options.notify_issues &&
-          !this.notified.has(o.id + o.issue),
-      );
+      const alerts = items.filter((o) => o.issue && o.source && !this.notified.has(o.id + o.issue));
       if (alerts.length) {
         for (const item of alerts) this.notified.add(item.id + item.issue);
         this.toast.warning(
           'Vinted · Versand prüfen',
           alerts.length === 1
-            ? alerts[0].account + ' · ' + alerts[0].title
+            ? alerts[0].account + ' · ' + alerts[0].title + ' – ' + alerts[0].issue
             : alerts.length + ' Sendungen brauchen Deine Aufmerksamkeit.',
         );
       }
