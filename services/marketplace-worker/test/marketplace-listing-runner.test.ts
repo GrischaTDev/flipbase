@@ -6,7 +6,10 @@ import {
   vintedListingReadSteps,
 } from '../src/vinted-listing-read-error.ts';
 import { MarketplaceOriginalPhotoReadError } from '../src/marketplace-listing-photo.ts';
-import { MarketplaceBrowserSessionBroker } from '../src/marketplace-browser-session-broker.ts';
+import {
+  MarketplaceBrowserSessionBroker,
+  MarketplaceBrowserSessionEndedError,
+} from '../src/marketplace-browser-session-broker.ts';
 import { CloudBrowserStopUncertainError } from '../src/cloud-browser-contracts.ts';
 import {
   MarketplaceListingRunner,
@@ -314,6 +317,29 @@ test('authorization failure prevents provider preparation and write', async () =
   await f.runner.run(claim);
   assert.ok(!f.calls.includes('preflight'));
   assert.ok(!f.calls.includes('begin'));
+});
+test('known photo failures unlock a new draft without retrying or assuming a publication', async () => {
+  for (const providerThrows of [
+    new VintedListingReadError('photo_preview_timeout_url'),
+    new VintedListingReadError('photo_upload_rejected'),
+    new MarketplaceBrowserSessionEndedError('interrupted', {
+      listingReadStep: 'photo_preview_local',
+      isSessionClosed: true,
+    }),
+  ]) {
+    const f = fixture({ providerThrows });
+    await f.runner.run(claim);
+    assert.deepEqual(f.results, [{ outcome: 'failed', errorCode: 'provider_unavailable' }]);
+    assert.equal(f.calls.filter((call) => call === 'begin').length, 1);
+    assert.equal(f.calls.filter((call) => call === 'provider').length, 1);
+  }
+  const relist = fixture({
+    providerThrows: new VintedListingReadError('photo_preview_timeout_url'),
+  });
+  await relist.runner.run({ ...claim, snapshot: { ...claim.snapshot, relistExternalId: '456' } });
+  assert.deepEqual(relist.results, [
+    { outcome: 'outcome_unknown', errorCode: 'provider_unavailable' },
+  ]);
 });
 test('provider exception after begin is unknown and hides provider details', async () => {
   for (const stage of [

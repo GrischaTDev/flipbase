@@ -13,7 +13,10 @@ import {
   MarketplaceOriginalPhotoReadError,
   type MarketplaceListingPhoto,
 } from './marketplace-listing-photo.ts';
-import { VintedListingReadError } from './vinted-listing-read-error.ts';
+import {
+  VintedListingReadError,
+  vintedPhotoSelectionFailures,
+} from './vinted-listing-read-error.ts';
 
 export interface CloudListingClaim {
   readonly kind: 'listing';
@@ -226,8 +229,14 @@ export class MarketplaceListingRunner {
             stage: failedStage,
           }) + '\n',
         );
+        // Begin schützt bereits den Fotoupload. Bei diesen Abbrüchen wurde kein Inserat abgesendet.
+        const stoppedBeforeSubmit =
+          beginConfirmed &&
+          claim.action === 'publish' &&
+          !claim.snapshot.relistExternalId &&
+          vintedPhotoSelectionFailures.some((step) => step === failedStage);
         result = {
-          outcome: beginAttempted ? 'outcome_unknown' : 'failed',
+          outcome: beginAttempted && !stoppedBeforeSubmit ? 'outcome_unknown' : 'failed',
           errorCode:
             beginAttempted && !beginConfirmed
               ? 'begin_unconfirmed'

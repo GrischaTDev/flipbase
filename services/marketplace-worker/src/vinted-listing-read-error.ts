@@ -20,6 +20,19 @@ export const vintedListingOpenFailures = [
   'failed',
 ] as const;
 
+/** Ausschließlich geprüfte Abbrüche der Fotoauswahl vor dem Absenden des Formulars. */
+export const vintedPhotoSelectionFailures = [
+  'photo_preview_grid',
+  'photo_preview_timeout_empty',
+  'photo_preview_timeout_url',
+  'photo_preview_timeout_render',
+  'photo_preview_confirm',
+  'photo_upload_rejected',
+  'photo_upload_network',
+  'photo_upload_unverified',
+  'photo_preview_local',
+] as const;
+
 /** Feste Schritte beim Lesen der Vinted-Bearbeitungsmaske; keine Seiteninhalte oder Kennungen. */
 export const vintedListingReadSteps = [
   'reserve',
@@ -33,11 +46,7 @@ export const vintedListingReadSteps = [
   'photo_prepare',
   'photo_upload',
   'photo_preview',
-  'photo_preview_grid',
-  'photo_preview_timeout_empty',
-  'photo_preview_timeout_url',
-  'photo_preview_timeout_render',
-  'photo_preview_confirm',
+  ...vintedPhotoSelectionFailures,
   'category',
   'category_close',
   'fields',

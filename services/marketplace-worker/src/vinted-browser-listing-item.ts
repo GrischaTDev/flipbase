@@ -34,7 +34,7 @@ const positive = (value: unknown): value is number =>
 const optionalId = (value: unknown): number | null | undefined =>
   value === null || value === undefined || value === 0 ? null : positive(value) ? value : undefined;
 
-function parsePhotos(input: unknown): VintedListingItemPhoto[] | null {
+export function parseVintedItemPhotos(input: unknown): VintedListingItemPhoto[] | null {
   if (!Array.isArray(input) || input.length > 40) return null;
   const photos: VintedListingItemPhoto[] = [];
   for (const entry of input as unknown[]) {
@@ -147,7 +147,7 @@ export function parseVintedListingItemPhotos(
     'id' in item &&
     String(item.id) === externalId &&
     'photos' in item
-    ? parsePhotos(item.photos)
+    ? parseVintedItemPhotos(item.photos)
     : null;
 }
 
@@ -195,7 +195,7 @@ export function parseVintedListingItemRecord(
     optionalId('color1_id' in item ? item.color1_id : null),
     optionalId('color2_id' in item ? item.color2_id : null),
   ];
-  const photos = parsePhotos('photos' in item ? item.photos : null);
+  const photos = parseVintedItemPhotos('photos' in item ? item.photos : null);
   const attributes = 'item_attributes' in item ? item.item_attributes : null;
   if (
     typeof title !== 'string' ||

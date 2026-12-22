@@ -158,7 +158,7 @@ export function parseVintedListingTemplate(
 }
 export class VintedListingStorageError extends Error {
   constructor(
-    readonly code: 'conflict' | 'forbidden' | 'unavailable' | 'request_failed',
+    readonly code: 'conflict' | 'forbidden' | 'unavailable' | 'request_failed' | 'sync_required',
     message?: string,
   ) {
     super(

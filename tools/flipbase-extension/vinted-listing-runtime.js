@@ -1318,9 +1318,13 @@
         );
         const images = node.querySelectorAll('img'),
           image = images[0];
+        const displayed = image?.currentSrc || image?.getAttribute('src') || '';
+        const localUrl = /^blob:https:\/\/www\.vinted\.de\/[0-9a-f-]{36}$/i.test(displayed)
+          ? displayed
+          : null;
         let url = null;
         try {
-          const source = new URL(image?.getAttribute('src') ?? '');
+          const source = new URL(displayed);
           if (
             source.protocol === 'https:' &&
             /^images[1-9][0-9]*\.vinted\.net$/.test(source.hostname) &&
@@ -1337,6 +1341,7 @@
         return {
           index: identifier ? Number(identifier[1]) : -1,
           url,
+          ...(localUrl ? { localUrl } : {}),
           ready:
             images.length === 1 &&
             image instanceof HTMLImageElement &&

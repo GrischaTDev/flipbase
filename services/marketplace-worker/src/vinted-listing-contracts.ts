@@ -93,7 +93,7 @@ export interface VintedListingFormControl {
 }
 export interface VintedListingPhotoState {
   valid: boolean;
-  items: { index: number; url: string | null; ready: boolean }[];
+  items: { index: number; url: string | null; ready: boolean; localUrl?: string }[];
 }
 export interface VintedListingFormValues {
   title: string;

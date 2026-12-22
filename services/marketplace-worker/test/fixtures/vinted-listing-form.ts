@@ -7,6 +7,7 @@ export async function createVintedListingFormFixture(
     disabledSize?: boolean;
     hiddenPackage?: boolean;
     publishing?: boolean;
+    localPreview?: boolean;
     savedPrice?: string;
     savedMain?: boolean;
     active?: boolean;
@@ -84,11 +85,12 @@ export async function createVintedListingFormFixture(
     if (savedBody && path === '/items/456/edit')
       return route.fulfill({ contentType: 'text/html; charset=utf-8', body: savedBody });
     if (route.request().method() !== 'GET') writes++;
-    if (path === '/fixture/photo') {
+    if (path === '/fixture/photo' || path === '/api/v2/photos') {
       uploads++;
       uploadedFileNames.push(new URL(route.request().url()).searchParams.get('name') ?? '');
       return route.fulfill({
         json: {
+          id: uploads,
           url: `https://images1.vinted.net/tc/${options.uploadedPhotoFolders?.[uploads - 1] ?? 'fixtureAsset' + (uploads === 1 ? '' : uploads)}/f800/1788288106.webp`,
         },
       });
@@ -245,6 +247,7 @@ export async function createVintedListingFormFixture(
       }
       document.querySelector('[data-testid="upload-form-save-button"]').onclick=async()=>{
         const clone=document.documentElement.cloneNode(true);
+        clone.querySelectorAll('img[data-upload]').forEach(image=>image.src=image.dataset.upload);
         document.querySelectorAll('input,textarea').forEach((source,index)=>{
           const target=clone.querySelectorAll('input,textarea')[index];
           if(source.tagName==='INPUT') {target.setAttribute('value',source.value);if(source.checked)target.setAttribute('checked','');else target.removeAttribute('checked');}
@@ -266,6 +269,12 @@ export async function createVintedListingFormFixture(
         const wrapper=document.createElement('div');wrapper.dataset.testid='image-wrapper-'+grid.querySelectorAll('[data-testid^="image-wrapper-"]').length;
         const image=document.createElement('img');image.src=URL.createObjectURL(event.target.files[0]);wrapper.append(image);
         grid.append(wrapper);
+        if (${!!options.localPreview}) {
+          const form = new FormData();
+          form.append('photo[file]',event.target.files[0]);
+          image.dataset.upload=(await(await fetch('/api/v2/photos',{method:'POST',body:form})).json()).url;
+          return;
+        }
         image.src=(await(await fetch('/fixture/photo?name='+encodeURIComponent(event.target.files[0].name),{method:'POST',body:event.target.files[0]})).json()).url;
       };
       });

@@ -5,8 +5,10 @@ import { test } from 'node:test';
 import { chromium, type Page } from 'playwright';
 import {
   createRandomVintedUploadFileName,
+  readVintedUploadGrid,
   uploadVintedListingPhotos,
 } from '../../src/vinted-browser-listing-photos.ts';
+import { vintedListingPhotosMatch } from '../../src/vinted-listing-contracts.ts';
 import type { MarketplaceListingSnapshot } from '../../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -33,7 +35,22 @@ const originals: MarketplaceListingSnapshot['images'] = [
     byteSize: imageBytes.length,
   },
 ];
-async function fixture(page: Page, mode: 'normal' | 'existing' | 'preview' | 'reorder' = 'normal') {
+async function fixture(
+  page: Page,
+  mode:
+    | 'normal'
+    | 'existing'
+    | 'preview'
+    | 'reorder'
+    | 'responsive'
+    | 'receipt'
+    | 'wrongFile'
+    | 'wrongPreview'
+    | 'foreign'
+    | 'duplicate'
+    | 'rejected'
+    | 'network' = 'normal',
+) {
   const calls: string[] = [];
   let accountId = '789';
   await page.route('**/*', async (route) => {
@@ -42,6 +59,17 @@ async function fixture(page: Page, mode: 'normal' | 'existing' | 'preview' | 're
       return route.fulfill({ json: { user: { id: accountId, login: 'fixture' } } });
     if (url.hostname === 'images1.vinted.net')
       return route.fulfill({ body: imageBytes, contentType: 'image/png' });
+    if (url.pathname === '/api/v2/photos') {
+      calls.push('upload:photo');
+      if (mode === 'network') return route.abort();
+      const id = calls.filter((entry) => entry === 'upload:photo').length;
+      return route.fulfill({
+        status: mode === 'rejected' ? 422 : 201,
+        json: {
+          photo: { id, url: 'https://images1.vinted.net/tc/asset' + id + '/f800/1788288106.webp' },
+        },
+      });
+    }
     if (url.pathname === '/fixture/photo') {
       calls.push('upload:' + url.searchParams.get('name'));
       return route.fulfill({
@@ -58,6 +86,21 @@ async function fixture(page: Page, mode: 'normal' | 'existing' | 'preview' | 're
         const wrapper = document.createElement('div'); wrapper.dataset.testid = 'image-wrapper-' + index;
         const image = document.createElement('img'); image.alt='Hochgeladenes Foto ' + (index+1); image.src=URL.createObjectURL(file);
         wrapper.append(image); grid.append(wrapper);
+        const mode = '${mode}';
+        if (mode === 'responsive') {
+          image.srcset = 'https://images1.vinted.net/tc/asset'+index+'/f800/1788288106.webp 1x';
+          return;
+        }
+        if (!['normal','existing','preview','reorder'].includes(mode)) {
+          const form = new FormData();
+          const changed = new Blob([file, 'x'], {type:file.type});
+          if (mode === 'wrongPreview') image.src=URL.createObjectURL(changed);
+          form.append('photo[file]',mode === 'wrongFile' ? changed : file,file.name);
+          const submit = () => fetch((mode === 'foreign' ? 'https://unrelated.test' : '')+'/api/v2/photos',{method:'POST',body:form}).catch(()=>{});
+          if (mode === 'duplicate') void submit();
+          await submit();
+          return;
+        }
         const result = await fetch('/fixture/photo?name=' + encodeURIComponent(file.name), {method:'POST',body:file});
         if ('${mode}' !== 'preview') image.src=(await result.json()).url;
         if ('${mode}' === 'reorder' && index > 0) grid.querySelector('img').src='https://images1.vinted.net/fixture/replaced.png';
@@ -124,6 +167,72 @@ test('uses native photo input once per original and preserves the visible order 
   }
 });
 
+test('binds two local previews to their exact Vinted uploads and rechecks the order before submit', async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const mode of ['receipt', 'responsive'] as const) {
+      const page = await browser.newPage(),
+        f = await fixture(page, mode);
+      const uploaded = await uploadVintedListingPhotos(
+        page,
+        '789',
+        originals,
+        f.loadPhoto,
+        f.beforeWrite,
+        f.authorize,
+        { uploadTimeoutMs: 1500 },
+      );
+      const ids = originals.map((item) => item.id);
+      assert.equal(
+        vintedListingPhotosMatch(uploaded, await readVintedUploadGrid(page, uploaded), ids),
+        true,
+      );
+      assert.equal(
+        f.calls.filter((call) => call.startsWith('upload:')).length,
+        mode === 'receipt' ? 2 : 0,
+      );
+      await page.evaluate(() => {
+        const images = document.querySelectorAll('img');
+        images[0]!.srcset = images[1]!.srcset;
+        images[0]!.src = images[1]!.src;
+      });
+      assert.equal(
+        vintedListingPhotosMatch(uploaded, await readVintedUploadGrid(page, uploaded), ids),
+        false,
+      );
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+test('rejects mismatched, ambiguous or missing photo receipts without uploading a second photo', async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [mode, step] of [
+      ['wrongFile', 'photo_upload_unverified'],
+      ['wrongPreview', 'photo_upload_unverified'],
+      ['duplicate', 'photo_upload_unverified'],
+      ['foreign', 'photo_preview_local'],
+      ['rejected', 'photo_upload_rejected'],
+      ['network', 'photo_upload_network'],
+    ] as const) {
+      const page = await browser.newPage(),
+        f = await fixture(page, mode);
+      await assert.rejects(
+        uploadVintedListingPhotos(page, '789', originals, f.loadPhoto, f.beforeWrite, f.authorize, {
+          uploadTimeoutMs: 500,
+        }),
+        { step },
+        mode,
+      );
+      assert.equal(f.calls.filter((call) => call.startsWith('load:')).length, 1);
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
 test('generates fresh cryptic numeric upload filenames matching mime type', () => {
   const used = new Set<string>();
   const jpgName = createRandomVintedUploadFileName('image/jpeg', used);

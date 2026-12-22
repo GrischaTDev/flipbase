@@ -1448,14 +1448,19 @@ test('revoked authority after uploading prevents save and the native AI option i
   }
 });
 
-test('the real isolated transport publishes in its own tab and preserves the existing user form', async () => {
+test('the real isolated transport publishes in its own tab and preserves the existing user form', () =>
+  verifyIsolatedUpload(false));
+test('isolated transport matches a local JPEG preview to the actual saved Vinted image', () =>
+  verifyIsolatedUpload(true));
+
+async function verifyIsolatedUpload(localPreview: boolean) {
   const browser = await chromium.launch({ headless: true });
   try {
     const context = await browser.newContext(),
       original = await context.newPage();
     const f = await createVintedListingFormFixture(
       { route: context.route.bind(context), goto: original.goto.bind(original) },
-      { publishing: true },
+      { publishing: true, localPreview },
     );
     await original.locator('#title').fill('Meine eigene Arbeit');
     const originalPhoto = Buffer.from(
@@ -1478,7 +1483,7 @@ test('the real isolated transport publishes in its own tab and preserves the exi
       {
         ...listingClaimFixture.snapshot,
         images: [{ ...listingClaimFixture.snapshot.images[0]!, byteSize: originalPhoto.length }],
-        photoOptions: { resize: 1200, crops: {} },
+        photoOptions: { resize: localPreview ? null : 1200, crops: {} },
       },
       () => {
         begins++;
@@ -1505,7 +1510,7 @@ test('the real isolated transport publishes in its own tab and preserves the exi
   } finally {
     await browser.close();
   }
-});
+}
 
 test('preflight failures preserve a fixed step through isolated transport without uploads', async () => {
   const browser = await chromium.launch({ headless: true });
