@@ -283,17 +283,17 @@ export async function createVintedListingFormFixture(
         const image=document.createElement('img');image.src=URL.createObjectURL(event.target.files[0]);wrapper.append(image);
         grid.append(wrapper);
         if (${!!options.directUpload}) {
-          const file=event.target.files[0];
           await image.decode();
           const canvas=document.createElement('canvas');
-          const width=image.naturalWidth*1600/image.naturalHeight;
+          // Andere Auflösung und Qualität als in Flipbase, die Reihenfolge bleibt gleich.
+          const width=image.naturalWidth*1280/image.naturalHeight;
           canvas.width=width;
-          canvas.height=1600;
-          canvas.getContext('2d').drawImage(image,0,0,width,1600);
-          const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.95));
+          canvas.height=1280;
+          canvas.getContext('2d').drawImage(image,0,0,width,1280);
+          const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.8));
           const form = new FormData();
           form.append('photo_type','item');
-          form.append('stream',blob,file.name);
+          form.append('stream',blob,'converted.jpg');
           const result=await (await fetch('https://api.vinted.de/images/public/api/v2/images',{method:'POST',body:form})).json();
           image.dataset.upload='https://images1.vinted.net/tc/'+result.id+'/f800/1788288106.webp';
           image.src=URL.createObjectURL(blob);

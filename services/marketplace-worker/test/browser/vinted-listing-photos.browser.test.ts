@@ -53,12 +53,13 @@ async function fixture(
     | 'directInvalidId'
     | 'directUnsigned'
     | 'directWrongType'
-    | 'directWrongFile'
-    | 'directWrongPreview'
+    | 'directConverted'
+    | 'directPreviewVariant'
+    | 'directMultipleFiles'
     | 'directDuplicate'
     | 'directSameId'
-    | 'wrongFile'
-    | 'wrongPreview'
+    | 'converted'
+    | 'previewVariant'
     | 'foreign'
     | 'noRequest'
     | 'otherForm'
@@ -124,13 +125,14 @@ async function fixture(
         if (mode.startsWith('direct')) {
           const base=mode==='directGateway'?'/web/gateway':mode==='directForeign'?'https://unrelated.test':'https://api.vinted.de';
           const form=new FormData();
-          const changed=new File([file,'x'],file.name,{type:file.type});
+          const changed=new File([file,'x'],'new-name.png',{type:file.type});
           form.append('photo_type',mode==='directWrongType'?'user_msg':'item');
-          form.append('stream',mode==='directWrongFile'?changed:file);
+          form.append('stream',mode==='directConverted'?changed:file);
+          if (mode==='directMultipleFiles') form.append('stream',changed);
           const submit=()=>fetch(base+'/images/public/api/v2/images',{method:'POST',body:form});
           if (mode==='directDuplicate') void submit();
           await submit();
-          image.src=URL.createObjectURL(mode==='directWrongPreview'?changed:file);
+          image.src=URL.createObjectURL(mode==='directPreviewVariant'?changed:file);
           return;
         }
         if (mode === 'noRequest') return;
@@ -141,8 +143,8 @@ async function fixture(
         if (!['normal','existing','preview','reorder'].includes(mode)) {
           const form = new FormData();
           const changed = new Blob([file, 'x'], {type:file.type});
-          if (mode === 'wrongPreview') image.src=URL.createObjectURL(changed);
-          form.append('photo[file]',mode === 'wrongFile' ? changed : file,file.name);
+          if (mode === 'previewVariant') image.src=URL.createObjectURL(changed);
+          form.append('photo[file]',mode === 'converted' ? changed : file,mode === 'converted' ? 'renamed.png' : file.name);
           const path = mode === 'otherForm' ? '/fixture/other' : '/api/v2/photos';
           const submit = () => fetch((mode === 'foreign' ? 'https://unrelated.test' : '')+path,{method:'POST',body:form}).catch(()=>{});
           if (mode === 'duplicate') void submit();
@@ -215,10 +217,10 @@ test('uses native photo input once per original and preserves the visible order 
   }
 });
 
-test('binds two local previews to their exact Vinted uploads and rechecks the order before submit', async () => {
+test('accepts Vinted conversions and rechecks both confirmed photos in order before submit', async () => {
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const mode of ['receipt', 'responsive'] as const) {
+    for (const mode of ['receipt', 'responsive', 'converted', 'previewVariant'] as const) {
       const page = await browser.newPage(),
         f = await fixture(page, mode);
       const uploaded = await uploadVintedListingPhotos(
@@ -237,7 +239,7 @@ test('binds two local previews to their exact Vinted uploads and rechecks the or
       );
       assert.equal(
         f.calls.filter((call) => call.startsWith('upload:')).length,
-        mode === 'receipt' ? 2 : 0,
+        mode === 'responsive' ? 0 : 2,
       );
       await page.evaluate(() => {
         const images = document.querySelectorAll('img');
@@ -257,7 +259,12 @@ test('binds two local previews to their exact Vinted uploads and rechecks the or
 test('direct item uploads keep their local preview and unique image IDs in order', async () => {
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const mode of ['direct', 'directGateway'] as const) {
+    for (const mode of [
+      'direct',
+      'directGateway',
+      'directConverted',
+      'directPreviewVariant',
+    ] as const) {
       const page = await browser.newPage();
       const f = await fixture(page, mode);
       const uploaded = await uploadVintedListingPhotos(
@@ -278,11 +285,16 @@ test('direct item uploads keep their local preview and unique image IDs in order
       const ids = originals.map((image) => image.id);
       const state = await readVintedUploadGrid(page, uploaded);
       assert.equal(vintedUploadGridMatches(uploaded, state, ids), true);
+      assert.equal(
+        vintedUploadGridMatches(uploaded, { ...state, items: state.items.slice(1) }, ids),
+        false,
+      );
       assert.equal(vintedUploadGridMatches(uploaded, state, ids.slice().reverse()), false);
       const saved = uploaded.map((photo) => [
         'https://images1.vinted.net/tc/' + photo.directImageId + '/f800/1788288106.webp',
       ]);
       assert.equal(directPhotosMatchSaved(uploaded, ids, saved), true);
+      assert.equal(directPhotosMatchSaved(uploaded, ids, saved.slice(0, 1)), false);
       assert.equal(directPhotosMatchSaved(uploaded, ids, saved.slice().reverse()), false);
       assert.equal(directPhotosMatchSaved(uploaded, ids, [saved.flat(), saved[1]!]), false);
       await page.evaluate(() => {
@@ -318,16 +330,13 @@ test('rejects mismatched, ambiguous or missing photo receipts without uploading 
   const browser = await chromium.launch({ headless: true });
   try {
     for (const [mode, step, httpStatus] of [
-      ['wrongFile', 'photo_upload_unverified', 201],
       ['directWrongUser', 'photo_upload_unverified', 201],
       ['directInvalidId', 'photo_upload_unverified', 201],
       ['directUnsigned', 'photo_upload_unverified', 201],
       ['directWrongType', 'photo_upload_unverified', 201],
-      ['directWrongFile', 'photo_upload_unverified', 201],
-      ['directWrongPreview', 'photo_upload_unverified', 201],
+      ['directMultipleFiles', 'photo_upload_unverified', 201],
       ['directDuplicate', 'photo_upload_unverified'],
       ['directForeign', 'photo_upload_unseen'],
-      ['wrongPreview', 'photo_upload_unverified', 201],
       ['duplicate', 'photo_upload_unverified'],
       ['foreign', 'photo_upload_unseen'],
       ['noRequest', 'photo_upload_unseen'],

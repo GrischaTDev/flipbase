@@ -1,4 +1,4 @@
-import { createHash, randomInt } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import { exportVintedListingPhoto } from './vinted-browser-photo-export.ts';
 import { setTimeout } from 'node:timers/promises';
 import type { Page, Request, Response as PlaywrightResponse } from 'playwright';
@@ -45,56 +45,16 @@ export async function readVintedUploadGrid(
 }
 
 type PhotoReceipt =
-  | { url: string; bytes: Buffer }
-  | { directImageId: string; bytes: Buffer }
+  | { url: string }
+  | { directImageId: string }
   | 'photo_upload_rejected'
   | 'photo_upload_network'
   | 'photo_upload_unverified';
 
-/**
- * Vinteds Formular kodiert große Fotos vor der Übertragung erneut. Nur wenn die Bytes
- * abweichen, die Ausgabe im selben Browser zum Vergleich nachbilden. Nichts erneut senden.
- */
-export async function matchesVintedPhotoEncoding(
-  page: Page,
-  original: Buffer,
-  mimeType: string,
-  sent: Buffer,
-): Promise<boolean> {
-  if (original.equals(sent)) return true;
-  if (original.length < 1024 * 1024) return false;
-  const digest = await page.evaluate(
-    async ({ base64, mimeType }) => {
-      const image = new Image();
-      image.src = 'data:' + mimeType + ';base64,' + base64;
-      await image.decode();
-      const canvas = document.createElement('canvas');
-      const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight));
-      canvas.width = image.naturalWidth * scale;
-      canvas.height = image.naturalHeight * scale;
-      const context = canvas.getContext('2d');
-      if (!context) return null;
-      context.drawImage(image, 0, 0, image.naturalWidth * scale, image.naturalHeight * scale);
-      const blob = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob(resolve, mimeType, 0.95),
-      );
-      if (!blob) return null;
-      return Array.from(
-        new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())),
-      );
-    },
-    { base64: original.toString('base64'), mimeType },
-  );
-  return !!digest && createHash('sha256').update(sent).digest().equals(Buffer.from(digest));
-}
-
+/** Je Auswahl zählt ein bestätigtes Inseratsfoto. Vinted darf die Datei und Vorschau umkodieren. */
 async function photoReceipt(
-  page: Page,
   request: Request,
   response: PlaywrightResponse | null,
-  name: string,
-  bytes: Buffer,
-  mimeType: string,
   accountId: string,
 ): Promise<PhotoReceipt> {
   if (!response || response.status() >= 500) return 'photo_upload_network';
@@ -106,34 +66,19 @@ async function photoReceipt(
   const direct = directUpload.test(request.url());
   const data = request.postDataBuffer();
   const type = request.headers()['content-type'];
-  if (
-    !data ||
-    !type?.startsWith('multipart/form-data;') ||
-    data.length > Math.max(bytes.length, 9 * 1024 * 1024) + 65536
-  )
-    return 'photo_upload_unverified';
+  if (!data || !type?.startsWith('multipart/form-data;')) return 'photo_upload_unverified';
   const form = await new Response(new Uint8Array(data), {
     headers: { 'content-type': type },
   }).formData();
-  const files = [...form.values()].filter((value) => typeof value !== 'string');
-  const file = files[0];
-  if (
-    files.length !== 1 ||
-    !file ||
-    file.name !== name ||
-    file.type !== mimeType ||
-    !file.size ||
-    (direct &&
-      (form.get('stream') !== file ||
-        form.getAll('stream').length !== 1 ||
-        form.getAll('photo_type').length !== 1 ||
-        form.get('photo_type') !== 'item'))
-  )
-    return 'photo_upload_unverified';
-  const sent = Buffer.from(await file.arrayBuffer());
-  if (!(await matchesVintedPhotoEncoding(page, bytes, mimeType, sent)))
-    return 'photo_upload_unverified';
+  const fileFields = [...form.entries()].filter(([, value]) => typeof value !== 'string');
+  if (fileFields.length !== 1) return 'photo_upload_unverified';
   if (direct) {
+    if (
+      fileFields[0]?.[0] !== 'stream' ||
+      form.getAll('photo_type').length !== 1 ||
+      form.get('photo_type') !== 'item'
+    )
+      return 'photo_upload_unverified';
     // Die Signatur bleibt beim Formular. Nur die zum Konto gehörige Bildkennung übernehmen.
     if (
       !body ||
@@ -151,29 +96,13 @@ async function photoReceipt(
       !imageFolder.test(body.id)
     )
       return 'photo_upload_unverified';
-    return { directImageId: body.id, bytes: sent };
+    return { directImageId: body.id };
   }
   const photo = body && typeof body === 'object' && 'photo' in body ? body.photo : body;
   const url = parseVintedItemPhotos([photo])?.[0]?.urls.find((candidate) =>
     vintedListingPhotoAssetKey(candidate),
   );
-  return url ? { url, bytes: sent } : 'photo_upload_unverified';
-}
-
-async function matchesLocalPreview(page: Page, url: string, bytes: Buffer): Promise<boolean> {
-  const digest = await page
-    .evaluate(
-      async ({ url, size }) => {
-        const blob = await (await fetch(url)).blob();
-        if (blob.size !== size) return null;
-        return Array.from(
-          new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())),
-        );
-      },
-      { url, size: bytes.length },
-    )
-    .catch(() => null);
-  return !!digest && createHash('sha256').update(bytes).digest().equals(Buffer.from(digest));
+  return url ? { url } : 'photo_upload_unverified';
 }
 
 function invalid(): Error {
@@ -423,15 +352,7 @@ export async function uploadVintedListingPhotos(
         .response()
         .then((response) => {
           if (requests === 1) httpStatus = response?.status();
-          return photoReceipt(
-            page,
-            request,
-            response,
-            uploadFileName,
-            buffer,
-            upload.mimeType,
-            accountId,
-          );
+          return photoReceipt(request, response, accountId);
         })
         .catch(() => 'photo_upload_unverified' as const)
         .then((result) => {
@@ -471,18 +392,14 @@ export async function uploadVintedListingPhotos(
           break;
         }
         if (last?.ready && last.localUrl && typeof receipt === 'object') {
-          const proof = receipt;
-          if ((await matchesLocalPreview(page, last.localUrl, proof.bytes)) && receipt === proof) {
-            uploaded = {
-              sourceImageId: original.id,
-              ...('url' in proof
-                ? { previewUrl: proof.url }
-                : { previewUrl: last.localUrl, directImageId: proof.directImageId }),
-              localUrl: last.localUrl,
-            };
-            break;
-          }
-          receipt = 'photo_upload_unverified';
+          uploaded = {
+            sourceImageId: original.id,
+            ...('url' in receipt
+              ? { previewUrl: receipt.url }
+              : { previewUrl: last.localUrl, directImageId: receipt.directImageId }),
+            localUrl: last.localUrl,
+          };
+          break;
         }
         await setTimeout(150);
       }

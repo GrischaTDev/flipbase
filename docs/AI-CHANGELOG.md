@@ -3,7 +3,7 @@
 ## 2026-12-22 - Juna - Direkten Bild-Upload im Vinted-Verkaufsformular erkennen
 
 - Ein Abbruch beim ersten Foto ließ sich lokal nachstellen. Vinteds Formular kann den Bilderdienst direkt verwenden und nach dessen Antwort eine lokale Vorschau behalten. Die bisherige Beobachtung erfasste nur den älteren Fotodienst.
-- Der Worker prüft die Antwort des Bilderdienstes, das Konto, die gesendete Datei und die lokale Vorschau. Kodiert das Formular größere Bilder neu, prüft er die erwartete Ausgabe im selben Browser. Vor dem Absenden prüft er die Reihenfolge, danach die gespeicherten Bildkennungen. Er startet keine zusätzlichen Uploads.
+- Der Worker prüft je Foto die Übernahme durch Vinted und kontrolliert Anzahl und Reihenfolge vor und nach dem Absenden. Die Zuordnung erfolgt über die Bildkennungen und die Position im Formular. Vinted darf die Datei umbenennen oder umkodieren. Der Worker vergleicht weder Dateiinhalte noch Prüfsummen und startet keine zusätzlichen Uploads.
 - Die Bildverarbeitung wurde am ursprünglichen Foto offline überprüft. Die Browserfälle verwenden künstliche Bilder und simulierte Vinted-Antworten. Die reale Antwort des fehlgeschlagenen Versuchs ist nicht gespeichert. Kein echtes Inserat geändert.
 
 ## 2026-12-22 - Juna - Ladeoptimierungen mit dem neuen Versandablauf zusammenführen
