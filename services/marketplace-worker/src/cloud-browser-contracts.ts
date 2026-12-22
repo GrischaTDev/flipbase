@@ -1,4 +1,5 @@
 import type { Browser } from 'playwright';
+import type { VintedSessionRefresh } from './vinted-session-renewal.ts';
 import type { VintedPublicationVersion } from './vinted-publication-age.ts';
 import type {
   VintedAccountImport,
@@ -134,6 +135,7 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
     requestedConversation?: VintedConversationReadTarget,
     previousPublications?: VintedPublicationVersion[],
     options?: { cachedSellingTreeAccountId?: string },
+    onSessionRefresh?: (outcome: VintedSessionRefresh) => void,
   ): Promise<VintedAccountImport>;
   login?(
     credentials: VintedLoginCredentials,

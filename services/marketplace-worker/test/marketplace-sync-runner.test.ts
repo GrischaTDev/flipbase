@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { BrowserSessionCommands } from '../src/browser-session-commands.ts';
+import { isolatedBrowserActions } from '../src/isolated-browser-actions.ts';
+import { vintedBrowserActions } from '../src/vinted-browser-actions.ts';
+import { installWorkerLogArchive } from '../src/worker-log-archive.ts';
 import { test } from 'node:test';
 import { MarketplaceSyncRunner } from '../src/marketplace-sync-runner.ts';
-import type { BrowserInfo } from '../src/cloud-browser-contracts.ts';
+import type { BrowserConnection, BrowserInfo } from '../src/cloud-browser-contracts.ts';
 import {
   CloudBrowserStoppedUncleanlyError,
   CloudBrowserStopUncertainError,
@@ -28,6 +36,97 @@ const scope = {
 };
 const operationId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const sessionId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+
+test('Frühe Vinted-Abmeldung gelangt über den Sitzungskanal zum Auftrag im Worker-Archiv', async (t) => {
+  const page = Object.assign(new EventEmitter(), {
+    url: () => 'https://www.vinted.de/',
+    goto: async () => {
+      for (const [path, status] of [
+        ['refresh', 401],
+        ['expire-cookies', 302],
+      ]) {
+        page.emit('response', {
+          url: () => `https://www.vinted.de/web/api/auth/${path}?secret=private`,
+          status: () => status,
+        });
+      }
+    },
+    context: () => ({ cookies: async () => [] }),
+    evaluate: async () => ({
+      flipbaseRequestFailure: 'forbidden',
+      forbiddenProfileResponse: {
+        contentType: 'application/json',
+        body: '{"code":106,"message":"private"}',
+      },
+    }),
+  });
+  const commands = new BrowserSessionCommands(
+    vintedBrowserActions({
+      contexts: () => [{ pages: () => [page] }],
+    } as unknown as BrowserConnection),
+  );
+  const browser = isolatedBrowserActions({
+    request: async (input) => JSON.parse(JSON.stringify(await commands.request(input))),
+  });
+  await browser.initialize!();
+  const directory = mkdtempSync(join(tmpdir(), 'session-refresh-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const restore = installWorkerLogArchive({
+    directory,
+    now: () => new Date('2026-12-22T13:00:00Z'),
+  });
+  let failure: unknown[] = [];
+  let reports = 0;
+  const runner = new MarketplaceSyncRunner(
+    {
+      open: async () => sessionId,
+      run: async (_scope, _id, operation) => operation(browser),
+      close: async () => undefined,
+    },
+    { write: async () => assert.fail('Kein Import bei abgemeldeter Sitzung') },
+    {
+      claim: async () => true,
+      stage: async () => undefined,
+      reportAccountBan: async () => {
+        reports++;
+      },
+      fail: async (...args: unknown[]) => {
+        failure = args.slice(3);
+      },
+    } as unknown as SupabaseMarketplaceOperationStore,
+    { record: () => undefined },
+  );
+  try {
+    await runner.runDispatched({
+      ...scope,
+      syncRead: {
+        operationId,
+        runnerId: operationId,
+        workerEpoch: 2,
+        sessionId,
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        absoluteExpiresAt: new Date(Date.now() + 600_000).toISOString(),
+      },
+    });
+  } finally {
+    restore();
+  }
+  assert.deepEqual(failure, ['identity', 'unauthorized', undefined, false]);
+  assert.equal(reports, 0);
+  assert.deepEqual(page.eventNames(), []);
+  const log = readFileSync(join(directory, 'worker-2026-12-22.log'), 'utf8');
+  const outcome = JSON.parse(log.slice(log.indexOf('{')));
+  assert.deepEqual(outcome, {
+    event: 'vinted_session_refresh_outcome',
+    operationId,
+    refreshStatuses: [401],
+    expiredCookies: true,
+    elapsedMs: outcome.elapsedMs,
+    guestProfileStatus: 403,
+    profileCode: 106,
+  });
+  assert.ok(Number.isInteger(outcome.elapsedMs));
+});
 
 for (const failure of [
   'conversation_cache',
