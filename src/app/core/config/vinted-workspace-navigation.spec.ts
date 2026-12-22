@@ -8,10 +8,11 @@ import {
 
 describe('Vinted-Bereichsgrenzen', () => {
   it('trennt feste Vinted-Ziele von den aufklappbaren Aufgaben', () => {
-    expect(VINTED_WORKSPACE_NAVIGATION.slice(0, 3).map((item) => item.label)).toEqual([
+    expect(VINTED_WORKSPACE_NAVIGATION.slice(0, 4).map((item) => item.label)).toEqual([
       'Inserat erstellen',
       'Übersicht',
       'Postfach',
+      'Vinted-Monitor',
     ]);
     expect(
       VINTED_WORKSPACE_NAVIGATION_GROUPS.map((g) => [g.label, ...g.items.map((i) => i.label)]),
@@ -22,7 +23,7 @@ describe('Vinted-Bereichsgrenzen', () => {
       ['Feed-Bot', 'Feed', 'Favoriten'],
       ['Konto', 'Konten', 'Verlauf', 'Einstellungen'],
     ]);
-    expect(new Set(VINTED_WORKSPACE_NAVIGATION.map((item) => item.path)).size).toBe(16);
+    expect(new Set(VINTED_WORKSPACE_NAVIGATION.map((item) => item.path)).size).toBe(17);
   });
   it('führt Feed und Favoriten als eigenen Bereich mit genau einem aktiven Link', () => {
     const feed = VINTED_WORKSPACE_NAVIGATION_GROUPS.find((group) => group.id === 'feed');

@@ -12297,6 +12297,52 @@ export type Database = {
         }
         Relationships: []
       }
+      vinted_dsa_days: {
+        Row: {
+          archive_id: number
+          automated: number
+          automated_bans: number
+          bans: number
+          day: string
+          id: number
+          partial: number
+          products: number
+          top_category: string
+          top_count: number
+          total: number
+          unautomated: number
+        }
+        ComputedFields: never
+        Insert: {
+          archive_id: number
+          automated: number
+          automated_bans: number
+          bans: number
+          day: string
+          id?: never
+          partial: number
+          products: number
+          top_category: string
+          top_count: number
+          total: number
+          unautomated: number
+        }
+        Update: {
+          archive_id?: number
+          automated?: number
+          automated_bans?: number
+          bans?: number
+          day?: string
+          id?: never
+          partial?: number
+          products?: number
+          top_category?: string
+          top_count?: number
+          total?: number
+          unautomated?: number
+        }
+        Relationships: []
+      }
       vinted_listing_catalog_refreshes: {
         Row: {
           id: number
@@ -12650,6 +12696,28 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      vinted_monitor_votes: {
+        Row: {
+          category: string
+          id: number
+          user_id: string
+          voted_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          category: string
+          id?: never
+          user_id: string
+          voted_at?: string
+        }
+        Update: {
+          category?: string
+          id?: never
+          user_id?: string
+          voted_at?: string
+        }
+        Relationships: []
       }
       vinted_photo_background_masks: {
         Row: {
@@ -20272,6 +20340,28 @@ export type Database = {
       vinted_media_library_usage: {
         Args: { p_workspace_id: string }
         Returns: Json
+      }
+      vinted_monitor_feedback: {
+        Args: { p_category?: string; p_workspace_id: string }
+        Returns: {
+          category: string
+          mine: boolean
+          votes: number
+        }[]
+      }
+      vinted_monitor_market: {
+        Args: { p_days: number; p_workspace_id: string }
+        Returns: {
+          duration: number
+          kind: string
+          label: string
+          mature: number
+          previous: number
+          previous_price: number
+          price: number
+          recent: number
+          sold_fast: number
+        }[]
       }
       vinted_photo_background_mask_usage: {
         Args: { p_workspace_id: string }

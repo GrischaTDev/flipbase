@@ -21,6 +21,7 @@ export const VINTED_CREATE_LINK: VintedNavigationItem = {
 export const VINTED_WORKSPACE_MAIN_LINKS: readonly VintedNavigationItem[] = [
   { path: '/marketplaces/vinted/overview', label: 'Übersicht', icon: 'dashboard' },
   { path: '/marketplaces/vinted/messages', label: 'Postfach', icon: 'shoppingBag' },
+  { path: '/marketplaces/vinted/monitor', label: 'Vinted-Monitor', icon: 'activity' },
 ];
 export const VINTED_WORKSPACE_NAVIGATION_GROUPS: readonly VintedNavigationGroup[] = [
   {

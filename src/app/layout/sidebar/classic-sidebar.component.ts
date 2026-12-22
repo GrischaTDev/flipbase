@@ -218,6 +218,7 @@ export class ClassicSidebarComponent {
         'listings/new',
         'listing-drafts',
         'statistics',
+        'monitor',
         'activity',
       ),
     },

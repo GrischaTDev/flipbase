@@ -117,6 +117,14 @@ export const MARKETPLACES_ROUTES: Routes = [
     ],
   },
   {
+    path: 'vinted/monitor',
+    canActivate: [platformFeatureGuard('vinted'), marketplaceAccessGuard],
+    loadComponent: () =>
+      import('./components/vinted-monitor/vinted-monitor.component').then(
+        (m) => m.VintedMonitorComponent,
+      ),
+  },
+  {
     path: 'vinted',
     pathMatch: 'full',
     redirectTo: vintedWorkspaceEntryRedirect,
