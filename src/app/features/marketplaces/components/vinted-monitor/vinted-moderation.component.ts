@@ -7,6 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import {
+  LucideArrowUp,
   LucideChevronLeft,
   LucideChevronRight,
   LucideChartColumn,
@@ -74,6 +75,7 @@ export class VintedModerationComponent {
   readonly reason = reason;
   readonly levels = levels;
   readonly series = series;
+  readonly peakIcon = LucideArrowUp;
   readonly left = LucideChevronLeft;
   readonly right = LucideChevronRight;
   readonly columns: { field: Field; label: string }[] = [

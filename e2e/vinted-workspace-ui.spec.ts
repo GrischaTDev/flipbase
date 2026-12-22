@@ -1465,6 +1465,9 @@ test('Vinted-Monitor zeigt EU-Zahlen ohne Rückmeldungen und trennt den Arbeitsb
   const table = monitor.getByRole('region', { name: 'Tageswerte', exact: true });
   await expect(table).toBeVisible();
   await expect(table.locator('tbody tr')).toHaveCount(21);
+  const peaks = table.getByRole('cell').filter({ hasText: 'Spitze' });
+  await expect(peaks).toHaveText(['182.357 Spitze', '96.140 Spitze']);
+  await expect(peaks.first().getByText('Spitze')).toHaveClass(/bg-fb-badge-critical/);
   await screenshot(page, 'monitor');
   await page.setViewportSize({ width: 390, height: 900 });
   await screenshot(page, 'monitor-mobil');

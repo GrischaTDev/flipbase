@@ -2,7 +2,7 @@
 
 ## 2026-12-22 - Juna - Vinted-Monitor vereinfachen und Statistik neu ordnen
 
-- Der Menüpunkt unter „Automatisierungen“ hat in beiden Seitenleisten ein farbig hinterlegtes Symbol. Der Monitor zeigt vier kompakte Kennzahlen und den Sperrtrend mit einer vierfarbigen Skala. Die Bewertung bezieht sich auf 21 Tage einschließlich des gewählten Tages. Linien, Balken und die offene Tageswertetabelle teilen dieselbe Auswahl. Rückmeldungen, CSV und Hilfelinks entfallen.
+- Der Menüpunkt unter „Automatisierungen“ hat in beiden Seitenleisten ein farbig hinterlegtes Symbol. Der Monitor zeigt vier kompakte Kennzahlen und den Sperrtrend mit einer vierfarbigen Skala. Die Bewertung bezieht sich auf 21 Tage einschließlich des gewählten Tages. Linien, Balken und die offene Tageswertetabelle teilen dieselbe Auswahl. Die Tabelle markiert die Höchstwerte für Sperren und Löschungen jeweils mit roter Zahl, rotem Balken und einem Pfeil neben „Spitze“. Rückmeldungen, CSV und Hilfelinks entfallen.
 - Die Statistik trennt die Reichweite des gewählten Kontos von der Verkaufsanalyse aller Vinted-Konten im eigenen Arbeitsbereich. Zeitbalken lassen sich nach Wochentag und Ereignis filtern.
 - Tests prüfen den Kontowechsel mit und ohne Messwerte, die Zuordnung der Zeitfenster und den getrennten Abruf der Verkaufsdaten.
 

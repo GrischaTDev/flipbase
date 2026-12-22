@@ -373,18 +373,33 @@
                 >
               </td>
               @for (s of series; track s.key) {
+                @let value = d[s.key];
+                @let maximum = max()[s.key];
+                @let peak = value > 0 && value === maximum;
                 <td class="px-1 sm:px-3 py-2">
-                  <div class="flex items-center gap-2">
-                    <span class="inline-block sm:w-16 text-right">{{ number(d[s.key]) }}</span>
-                    <span class="hidden sm:block h-1 w-16 rounded-full bg-fb-border"
-                      ><span
+                  <div
+                    class="flex flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:gap-2"
+                  >
+                    <span
+                      class="inline-block sm:w-16 text-right"
+                      [class]="peak ? 'font-bold text-fb-chart-4' : ''"
+                      >{{ number(value) }}</span
+                    >
+                    <span class="hidden sm:block h-1 w-16 rounded-full bg-fb-border">
+                      <span
                         class="block h-full rounded-full"
-                        [style.background-color]="s.color"
-                        [style.width.%]="(100 * d[s.key]) / (max()[s.key] || 1)"
-                      ></span
-                    ></span>
-                    @if (d[s.key] && d[s.key] === max()[s.key]) {
-                      <strong class="text-caption" [style.color]="s.color">Spitze</strong>
+                        [style.background-color]="peak ? 'var(--fb-chart-4)' : s.color"
+                        [style.width.%]="(100 * value) / (maximum || 1)"
+                      ></span>
+                    </span>
+                    @if (peak) {
+                      <strong
+                        class="inline-flex items-center gap-1 rounded-md border border-fb-critical-border bg-fb-badge-critical px-1.5 py-0.5 text-caption font-semibold text-fb-badge-on-critical"
+                        title="Höchstwert im gewählten Zeitraum"
+                      >
+                        <svg [lucideIcon]="peakIcon" class="size-3.5" aria-hidden="true"></svg>
+                        Spitze
+                      </strong>
                     }
                   </div>
                 </td>
