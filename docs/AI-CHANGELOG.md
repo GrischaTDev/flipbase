@@ -2,6 +2,7 @@
 
 ## 2026-12-22 - Juna - Vinted-Monitor für EU-Moderation und eigene Verkäufe
 
+- Der Vinted-Monitor ist in beiden Seitenleisten direkt unter „Automatisierungen“ und vor dem Feed erreichbar. Die Gruppe darf dabei geschlossen bleiben.
 - Der Monitor verbindet tägliche EU-Meldungen für Vinted UAB mit einem Störungs-Check für Deutschland. Er trennt Produktlöschungen von anderen Entfernungen und zeigt den Anteil vollautomatischer Entscheidungen für alle Meldungen sowie für Kontobeendigungen.
 - Inhaber und Admins sehen Verkaufszahlen, Abverkauf und Aktivitätszeiten ihrer eigenen Vinted-Konten. Die App wertet keine externen Bewertungen oder privaten Nachrichten aus.
 - 30 EU-Archive wurden importiert und die letzten 21 Tage mit der vorhandenen Auswertung abgeglichen. Der lokale Datenbanktest prüft Zugriffsgrenzen, ersetzbare Rückmeldungen, Stornos und Abverkauf. Der Browsertest deckt beide Reiter auf Desktop und Mobilgeräten ab.

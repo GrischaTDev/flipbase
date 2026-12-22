@@ -263,10 +263,12 @@
           [attr.data-kleinanzeigen-navigation]="current.id === 'kleinanzeigen' ? '' : null"
         >
           @for (item of current.direct; track item.path) {
-            <ng-container
-              [ngTemplateOutlet]="link"
-              [ngTemplateOutletContext]="{ $implicit: item, direct: true }"
-            />
+            @if (!item.afterGroup) {
+              <ng-container
+                [ngTemplateOutlet]="link"
+                [ngTemplateOutletContext]="{ $implicit: item, direct: true }"
+              />
+            }
           }
           @if (current.id !== 'home' && current.groups.length && current.direct.length) {
             <hr />
@@ -280,6 +282,14 @@
                 links: areaGroupLinks,
               }"
             />
+            @for (item of current.direct; track item.path) {
+              @if (item.afterGroup === group.id) {
+                <ng-container
+                  [ngTemplateOutlet]="link"
+                  [ngTemplateOutletContext]="{ $implicit: item, direct: true }"
+                />
+              }
+            }
           }
         </nav>
       }

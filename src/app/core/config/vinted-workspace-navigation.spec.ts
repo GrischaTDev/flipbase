@@ -8,11 +8,10 @@ import {
 
 describe('Vinted-Bereichsgrenzen', () => {
   it('trennt feste Vinted-Ziele von den aufklappbaren Aufgaben', () => {
-    expect(VINTED_WORKSPACE_NAVIGATION.slice(0, 4).map((item) => item.label)).toEqual([
+    expect(VINTED_WORKSPACE_NAVIGATION.slice(0, 3).map((item) => item.label)).toEqual([
       'Inserat erstellen',
       'Übersicht',
       'Postfach',
-      'Vinted-Monitor',
     ]);
     expect(
       VINTED_WORKSPACE_NAVIGATION_GROUPS.map((g) => [g.label, ...g.items.map((i) => i.label)]),
@@ -22,6 +21,13 @@ describe('Vinted-Bereichsgrenzen', () => {
       ['Automatisierungen', 'Verhandlung', 'Favoritennachrichten'],
       ['Feed-Bot', 'Feed', 'Favoriten'],
       ['Konto', 'Konten', 'Verlauf', 'Einstellungen'],
+    ]);
+    const labels = VINTED_WORKSPACE_NAVIGATION.map((item) => item.label);
+    const monitor = labels.indexOf('Vinted-Monitor');
+    expect(labels.slice(monitor - 1, monitor + 2)).toEqual([
+      'Favoritennachrichten',
+      'Vinted-Monitor',
+      'Feed',
     ]);
     expect(new Set(VINTED_WORKSPACE_NAVIGATION.map((item) => item.path)).size).toBe(17);
   });

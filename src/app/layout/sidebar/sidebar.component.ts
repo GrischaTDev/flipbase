@@ -103,6 +103,7 @@ import {
   isVintedWorkspaceRoute,
   isVintedNavigationActive,
   VINTED_CREATE_LINK,
+  VINTED_MONITOR_LINK,
   VINTED_WORKSPACE_MAIN_LINKS,
   VINTED_WORKSPACE_NAVIGATION_GROUPS,
 } from '../../core/config/vinted-workspace-navigation';
@@ -126,6 +127,7 @@ import { ModalShellComponent } from '../../shared/components/modal-shell/modal-s
 import { CustomSearchInputComponent } from '../../shared/components/custom-search-input/custom-search-input.component';
 
 interface MenuItem extends SubNavigationItem {
+  afterGroup?: string;
   icon: WorkspaceNavigationIcon;
   labelKey?: string;
   demo?: boolean;
@@ -381,7 +383,7 @@ export class SidebarComponent {
       if (!id) continue;
       const direct =
         id === 'vinted'
-          ? VINTED_WORKSPACE_MAIN_LINKS
+          ? [...VINTED_WORKSPACE_MAIN_LINKS, VINTED_MONITOR_LINK]
           : id === 'ebay'
             ? EBAY_WORKSPACE_NAVIGATION
             : KLEINANZEIGEN_WORKSPACE_NAVIGATION;
