@@ -110,7 +110,7 @@ export class CloudNetworkUnavailableError extends Error {
 export class VintedLoginRejectedError extends Error {
   constructor() {
     super(
-      'Vinted hat die Zugangsdaten abgelehnt. Prüfe Mitgliedsname oder E-Mail und Passwort und melde Dich erneut an.',
+      'Vinted hat die Zugangsdaten abgelehnt. Das Passwort passt nicht zum Mitgliedsnamen oder zur E-Mail-Adresse. Prüfe beide Felder.',
     );
   }
 }

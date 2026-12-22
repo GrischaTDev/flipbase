@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-22 - Juna - Falsche Vinted-Anmeldedaten beim Hinzufügen eines Kontos erklären
+
+- Bei abgelehnter Anmeldung erklärt Flipbase, dass Passwort und Mitgliedsname oder E-Mail-Adresse nicht zusammenpassen. Nach einer Sicherheitsprüfung kann der Nutzer die Eingaben direkt korrigieren. Das Passwort wird weder gespeichert noch automatisch erneut gesendet.
+- Der Cloud-Browser erkennt weitere eindeutige deutsche und englische Hinweise auf der Anmeldeseite. Eine Gastantwort allein genügt dafür nicht. Bleibt die Anmeldung unbestätigt, fordert Flipbase zum Prüfen der Eingaben auf, ohne eine falsche Eingabe zu behaupten.
+- Der Nutzerhinweis bleibt durch die gemeinsame Auswahl aus dem Systemzustand ausgeschlossen. Die Freigabe für manuelle Browsereingaben bleibt unverändert.
+
 ## 2026-12-22 - Juna - Nutzerhinweise aus dem Systemzustand herausfiltern
 
 - Ein abgelehnter Vinted-Abgleich konnte als Kontofehler, Anmeldepause und zusätzlicher App-Hinweis erscheinen. Die Administration prüft jetzt die Ursache. Der letzte Schritt „Sitzung abschließen“ allein sagt nichts über den Fehler aus. Nutzer sehen weiterhin die Rückmeldung und den Verlauf am Konto.
