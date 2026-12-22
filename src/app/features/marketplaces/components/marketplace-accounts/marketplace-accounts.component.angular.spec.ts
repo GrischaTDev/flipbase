@@ -205,6 +205,7 @@ beforeEach(() => {
           accountLimit: 10,
           remainingSlots,
           selectedConnection,
+          selectionVersion: signal(0),
           selectConnection,
           reloadConnections,
           busy: signal(false),
@@ -275,6 +276,57 @@ it('wählt beim Hinzufügen standardmäßig den Cloudbrowser aus, wenn Cloud ver
   fixture.componentInstance.openDialog();
   fixture.detectChanges();
   expect(fixture.componentInstance.connectionMethod.value).toBe('cloud');
+  const initialModal = fixture.nativeElement.querySelector('app-modal-shell');
+  const rail = fixture.nativeElement.querySelector(
+    'aside[aria-label="Fortschritt der Einrichtung"]',
+  );
+  expect(initialModal).not.toBeNull();
+  expect(rail?.firstElementChild?.textContent?.trim()).toBe('');
+
+  let resolveCloud: (result: {
+    status: 'ready';
+    setup: {
+      workspaceId: string;
+      connectionId: string;
+      setupId: string;
+      sessionId: null;
+      startActionId: string;
+      startState: 'idle';
+      waitReason: null;
+      version: number;
+      state: 'reserved';
+    };
+  }) => void = () => undefined;
+  cloud.begin.mockImplementationOnce(
+    () =>
+      new Promise((done) => {
+        resolveCloud = done;
+      }),
+  );
+  fixture.componentInstance.name.setValue('Durchgehendes Konto');
+  const pending = fixture.componentInstance.save();
+  fixture.detectChanges();
+  expect(fixture.nativeElement.querySelector('app-modal-shell')).toBe(initialModal);
+  expect(fixture.componentInstance.activeWizardStep()).toBe(2);
+
+  resolveCloud({
+    status: 'ready',
+    setup: {
+      workspaceId: account.workspaceId,
+      connectionId: account.connectionId,
+      setupId: '37100000-0000-4000-8000-000000000039',
+      sessionId: null,
+      startActionId: '70000000-0000-4000-8000-000000000009',
+      startState: 'idle',
+      waitReason: null,
+      version: 1,
+      state: 'reserved',
+    },
+  });
+  await pending;
+  fixture.detectChanges();
+  expect(fixture.nativeElement.querySelector('app-modal-shell')).toBe(initialModal);
+  expect(fixture.nativeElement.querySelector('app-marketplace-browser-test')).not.toBeNull();
 });
 it('fällt beim Hinzufügen auf lokal zurück, wenn Cloud nicht verfügbar ist', async () => {
   cloud.available.mockResolvedValueOnce(false);

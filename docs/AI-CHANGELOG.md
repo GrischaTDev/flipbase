@@ -1,5 +1,10 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-22 - Juna - Durchgehendes Vinted-Einrichtungsmodal ohne Flackern, zentrierter Logo-Kopf und Schritt-Animationen
+
+- **Durchgehendes Modal (`marketplace-accounts.component.ts`, `marketplace-accounts.component.html`):** Vorbereitung (`checkingCloud()`) und die eigentlichen Einrichtungsschritte (`create`, `login`, `local_login`) teilen sich jetzt eine einzige `<app-modal-shell>`-Instanz statt beim Schrittwechsel zerstört und neu eingeblendet zu werden.
+- **Zentrierter Logo-Kopf & animierte Schritt-Leiste (`marketplace-accounts.component.html`, `flipbase-motion.css`, `marketplace-browser-test.component.html`):** In der linken Schritt-Leiste stehen Flipbase- und Vinted-Logo jetzt zentriert mit einem Verbindungs-Icon (`LucideLink2`) statt `×` und ohne überflüssigen „Vinted“-Text. Erledigte Schritte blenden ein animiertes SVG-Häkchen ein, füllen die vertikale Verbindungslinie nach unten zum nächsten Schritt auf, heben den aktiven Schritt mit einem sanften Brand-Ring hervor und blenden die jeweiligen Inhaltsflächen weich ein (vollständig respektiert unter `prefers-reduced-motion: reduce`).
+
 ## 2026-12-22 - Juna - Vinted-Sperrhinweise aus Systemzustand entfernen und Feedbot-Fehlerdiagnose präzisieren
 
 - **Vinted-Statushinweise (`vinted-workspace.component.html`, `vinted-account-grid.component.html`, `marketplace-accounts.component.html`, `marketplace-browser-test.component.html`):** Reine Konto- und Verbindungshinweise (dauerhafte/befristete/abgelaufene Vinted-Sperren, Konto-Prüfung, Platzlimit, Profilbindung) verwenden jetzt `role="status"` statt `role="alert"`, sodass der globale `AppErrorReportService` sie nicht länger fälschlich als `visible_error` ins Admin-Fehlerprotokoll schreibt.

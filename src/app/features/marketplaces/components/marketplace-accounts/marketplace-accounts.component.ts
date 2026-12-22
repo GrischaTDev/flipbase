@@ -25,7 +25,7 @@ import { MarketplaceAccountStore } from '../../services/marketplace-account.stor
 import { CLOUD_PURCHASE_PENDING_MESSAGE } from '../../services/marketplace-cloud-setup-api.service';
 import { MarketplaceCloudSetupStore } from '../../services/marketplace-cloud-setup.store';
 import { VintedLocalExtensionBridge } from '../../services/vinted-local-extension-bridge';
-import { LucideCloud, LucideDynamicIcon, LucideLaptop } from '@lucide/angular';
+import { LucideCloud, LucideDynamicIcon, LucideLaptop, LucideLink2 } from '@lucide/angular';
 import { VintedLocalConnectComponent } from '../vinted-local-connect/vinted-local-connect.component';
 import { MarketplaceBrowserTestComponent } from '../marketplace-browser-test/marketplace-browser-test.component';
 
@@ -58,6 +58,7 @@ export class MarketplaceAccountsComponent {
   readonly cloudPrepareStep = signal<1 | 2 | 3 | 4>(1);
   protected readonly cloudIcon = LucideCloud;
   protected readonly localIcon = LucideLaptop;
+  protected readonly linkIcon = LucideLink2;
   readonly cloudPrepareSteps = [
     { n: 1 as const, label: 'Cloud-Platz prüfen' },
     { n: 2 as const, label: 'Sichere Verbindung einrichten' },
@@ -142,6 +143,53 @@ export class MarketplaceAccountsComponent {
     return (
       current !== null &&
       (current.mode === 'create' || current.mode === 'login' || current.mode === 'local_login')
+    );
+  });
+  readonly modalOpen = computed(() => this.checkingCloud() || this.dialog() !== null);
+  readonly modalTitle = computed(() => {
+    if (this.checkingCloud()) return 'Cloud-Anmeldung wird vorbereitet';
+    const currentDialog = this.dialog();
+    if (!currentDialog) return '';
+    if (currentDialog.mode === 'rename') return 'Kontoverbindung umbenennen';
+    if (currentDialog.mode === 'delete') return 'Vinted-Verknüpfung entfernen';
+    if (
+      (currentDialog.mode === 'login' || currentDialog.mode === 'local_login') &&
+      !currentDialog.newAccount
+    )
+      return `Vinted-Anmeldung – ${this.dialogConnection()?.displayName ?? ''}`;
+    if (currentDialog.registration) return 'Neues Vinted-Konto registrieren';
+    return 'Vinted-Konto hinzufügen';
+  });
+  readonly modalSubtitle = computed(() => {
+    if (this.checkingCloud()) return '';
+    const currentDialog = this.dialog();
+    if (
+      currentDialog?.mode === 'login' &&
+      this.dialogConnection()?.status !== 'connected' &&
+      !this.loginPreviewActive() &&
+      this.loginWizardStep() === 2
+    ) {
+      return currentDialog.registration
+        ? 'Registriere Dein neues Vinted-Konto'
+        : 'Melde Dich an, um Dein Vinted-Konto zu verbinden';
+    }
+    return '';
+  });
+  readonly modalSize = computed<'sm' | 'xl' | '2xl'>(() => {
+    if (this.checkingCloud()) return 'xl';
+    const currentDialog = this.dialog();
+    if (!currentDialog) return 'sm';
+    if (currentDialog.mode === 'login') return this.loginPreviewActive() ? '2xl' : 'xl';
+    if (currentDialog.mode === 'create' || currentDialog.mode === 'local_login') return 'xl';
+    return 'sm';
+  });
+  readonly modalHasFooter = computed(() => {
+    if (this.checkingCloud()) return false;
+    const currentDialog = this.dialog();
+    return (
+      currentDialog !== null &&
+      currentDialog.mode !== 'login' &&
+      currentDialog.mode !== 'local_login'
     );
   });
   readonly form = new FormGroup({ name: this.name, connectionMethod: this.connectionMethod });
