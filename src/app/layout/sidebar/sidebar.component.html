@@ -415,13 +415,25 @@
   <a
     [routerLink]="item.path"
     class="destination"
+    [class]="item.afterGroup ? 'monitor-link section bg-(--fb-nav-1)/7' : ''"
     [class.tariff-link]="item.path === '/plans'"
     [class.direct]="direct"
     [attr.aria-label]="item.ariaLabel ?? null"
     [attr.aria-current]="selectedPage && (!item.children || current.id === 'admin') ? 'page' : null"
     (click)="selectPage()"
   >
-    @if (item.path !== '/plans') {
+    @if (item.afterGroup) {
+      <span
+        class="monitor-icon -ml-1.25 grid size-7.25 shrink-0 place-items-center rounded-lg"
+        [class]="
+          selectedPage
+            ? 'bg-fb-primary text-fb-on-accent'
+            : 'bg-(--fb-nav-1)/10 text-(color:--fb-nav-1)'
+        "
+      >
+        <svg [lucideIcon]="iconFor(item)" class="size-4.25" aria-hidden="true"></svg>
+      </span>
+    } @else if (item.path !== '/plans') {
       <svg
         [lucideIcon]="iconFor(item)"
         class="size-4.75 shrink-0 text-fb-text-muted"

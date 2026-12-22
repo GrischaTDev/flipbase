@@ -21,3 +21,20 @@
     4px 3px 0 color-mix(in srgb, var(--fb-plan-yellow-ink) 26%, transparent),
     5px -2px 0 var(--fb-plan-yellow-sparkle);
 }
+
+.monitor-link {
+  &:not([aria-current]):not(:hover) {
+    background: var(--fb-sidebar-hover);
+  }
+  svg {
+    background: var(--fb-sidebar-current);
+    border-radius: 6px;
+    box-sizing: content-box;
+    padding: 4px;
+    color: var(--fb-text-primary);
+  }
+  &[aria-current] svg {
+    background: var(--fb-primary);
+    color: var(--fb-text-on-accent);
+  }
+}

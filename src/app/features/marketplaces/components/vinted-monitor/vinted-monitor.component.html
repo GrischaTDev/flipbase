@@ -1,162 +1,83 @@
-<div class="mx-auto min-w-0 max-w-7xl space-y-4 text-body text-fb-text-primary">
-  <app-page-header title="Vinted-Monitor" subtitle="Plattform & Nachfrage" appearance="overview">
-    <div header-actions class="text-right text-label text-fb-text-secondary">
-      <strong class="block text-body text-fb-text-primary"
-        >EU-Stand {{ date(latest().day) }}</strong
-      >
+<div class="mx-auto min-w-0 max-w-6xl space-y-4 pb-4 text-body text-fb-text-primary">
+  <app-page-header title="Vinted-Monitor" appearance="overview">
+    <div header-actions class="text-label text-fb-text-secondary sm:text-right">
+      <strong class="block text-body text-fb-text-primary">Stand {{ date(latest().day) }}</strong>
       @if (archive.error()) {
-        Archivstand · Abruf fehlgeschlagen
-      } @else if (archive.hasValue() && archive.value().length) {
-        Tägliches EU-Archiv
+        <span role="alert">Abruf fehlgeschlagen · Archivstand</span>
       } @else {
-        Gespeichertes EU-Archiv
+        Tägliches EU-Update für den Vortag
       }
     </div>
   </app-page-header>
-  <div class="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-3">
-    @for (item of indicators(); track item.label) {
-      <app-card class="min-w-0">
-        <div class="flex items-center gap-3">
-          <svg
-            [lucideIcon]="item.icon"
-            aria-hidden="true"
-            class="size-6 shrink-0 text-fb-brand"
-          ></svg>
-          <div class="min-w-0">
-            <p class="truncate text-label text-fb-text-secondary">{{ item.label }}</p>
-            <p class="truncate text-lg font-semibold tabular-nums" [title]="item.value">
-              {{ item.value }}
+
+  <app-vinted-moderation [days]="days()" />
+  <app-card variant="section" [overflowVisible]="true">
+    <div class="grid items-start gap-4 lg:grid-cols-2 lg:gap-8">
+      <div>
+        <h2 class="flex items-center gap-2 text-title font-semibold">
+          <svg [lucideIcon]="users" class="size-5 text-fb-text-secondary" aria-hidden="true"></svg>
+          Rückmeldungen aus Flipbase
+        </h2>
+        <p class="mt-1 text-label text-fb-text-secondary">
+          Letzte 60 Minuten · eine Stimme pro Person
+        </p>
+        <div class="mt-3 h-16 overflow-y-auto sm:h-12" role="status">
+          @if (reports.error()) {
+            Rückmeldungen konnten nicht abgerufen werden.
+          } @else if (reports.isLoading() && !reports.hasValue()) {
+            Rückmeldungen werden geladen …
+          } @else if (summary().total) {
+            <p>
+              <strong>{{ summary().stable }} von {{ summary().total }}</strong>
+              {{ summary().total === 1 ? 'meldet' : 'melden' }} stabilen Betrieb.
+              @if (summary().total >= 10) {
+                <span class="font-semibold">{{ summary().status }}</span>
+              }
             </p>
-            <p class="truncate text-label text-fb-text-secondary">{{ item.note }}</p>
-          </div>
+            <p class="text-label text-fb-text-secondary">
+              @for (issue of issues(); track issue.value) {
+                {{ issue.label }} ({{ issue.count }}){{ $last ? '' : ' · ' }}
+              }
+            </p>
+          } @else {
+            Noch keine Rückmeldungen.
+          }
         </div>
-      </app-card>
-    }
-  </div>
-  <app-segmented-tabs idPrefix="monitor" label="Bereiche" [tabs]="tabs" [(value)]="tab" />
-  <section
-    role="tabpanel"
-    aria-labelledby="monitor-tab-platform"
-    id="monitor-panel-platform"
-    [hidden]="tab() !== 'platform'"
-    class="space-y-4"
-  >
-    <app-card variant="section" [overflowVisible]="true">
-      <div class="grid items-center gap-5 lg:grid-cols-2">
-        <div>
-          <h2 class="text-title font-semibold">Störungs-Check für Deutschland</h2>
-          <p role="status" class="my-1 min-h-10 text-label text-fb-text-secondary">
-            @if (reports.error()) {
-              Rückmeldungen konnten nicht abgerufen werden.
-            } @else if (summary().total) {
-              {{ summary().stable }} von {{ summary().total }} melden stabilen Betrieb in den
-              letzten 60 Minuten.
-            } @else {
-              Noch keine Rückmeldungen in den letzten 60 Minuten.
-            }
-          </p>
-          <div class="flex flex-wrap gap-x-4 gap-y-2 text-label">
-            @for (issue of summary().issues; track issue.value) {
-              <span class="text-fb-text-secondary"
-                >{{ issue.label }}
-                <b class="text-fb-text-primary">{{ reports.error() ? '–' : issue.count }}</b></span
-              >
-            }
-          </div>
-        </div>
-        <div class="min-w-0">
-          <h3 class="font-semibold">Wie läuft Vinted bei dir?</h3>
-          <div class="my-2 grid items-center gap-2 sm:grid-cols-3">
-            <app-custom-select
-              class="min-w-0 sm:col-span-2"
-              widthClass="w-full"
-              ariaLabel="Rückmeldung zu Vinted"
-              placeholder="Status auswählen"
-              [options]="categories"
-              [(value)]="selected"
-              [disabled]="saving() || reports.isLoading()"
-            />
+      </div>
+      <div class="min-w-0">
+        <h3 class="font-medium">Wie läuft Vinted bei Dir?</h3>
+        <div class="mt-2 flex min-w-0 items-center gap-2">
+          <app-custom-select
+            class="min-w-0 flex-1"
+            widthClass="w-full"
+            ariaLabel="Rückmeldung zu Vinted"
+            placeholder="Status wählen"
+            [options]="categories"
+            [(value)]="selected"
+            [disabled]="saving() || reports.isLoading()"
+          />
+          <div class="w-20 shrink-0 sm:w-24">
             <app-button
-              class="w-full"
-              variant="primary"
+              variant="secondary"
               [fullWidth]="true"
               [loading]="saving()"
-              [disabled]="
-                !selected() || selected() === summary().mine || saving() || reports.isLoading()
-              "
+              [disabled]="!canSend()"
               (clicked)="submit()"
               >Melden</app-button
             >
           </div>
-          <p class="text-label text-fb-text-secondary">
-            Pro Person zählt die letzte Meldung. Unter zehn Stimmen bleibt der Status offen.
-          </p>
         </div>
       </div>
-    </app-card>
-    <app-vinted-moderation [days]="days()" />
-    <app-card variant="section">
-      <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
-        <h2 class="text-title font-semibold">Regeln & Hilfe bei Vinted</h2>
-        <a
-          href="https://www.vinted.de/catalog-rules"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="text-fb-info underline"
-          >Katalogregeln</a
-        >
-        <a
-          href="https://www.vinted.de/terms-and-conditions"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="text-fb-info underline"
-          >AGB</a
-        >
-        <a
-          href="https://www.vinted.de/help/5/444-so-funktioniert-die-lieferung"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="text-fb-info underline"
-          >Lieferung</a
-        >
-        <a
-          href="https://www.vinted.de/pricelist"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="text-fb-info underline"
-          >Preisliste</a
-        >
-      </div>
-    </app-card>
-    <footer class="pb-4 text-label text-fb-text-secondary">
-      Quelle ·
-      <a
-        class="underline"
-        target="_blank"
-        rel="noopener noreferrer"
-        href="https://transparency.dsa.ec.europa.eu/explore-data/download?platform_id=40"
-        >DSA-Transparenzdatenbank der EU-Kommission (Vinted UAB)</a
-      >
-    </footer>
-  </section>
-  <section
-    role="tabpanel"
-    id="monitor-panel-market"
-    aria-labelledby="monitor-tab-market"
-    [hidden]="tab() !== 'market'"
-  >
-    @if (canViewMarket()) {
-      <app-vinted-market
-        [(period)]="period"
-        [rows]="market.hasValue() ? market.value() : []"
-        [loading]="market.isLoading()"
-        [failed]="!!market.error()"
-        (retry)="market.reload()"
-      />
-    } @else {
-      <app-card
-        >Verkaufsdaten des Arbeitsbereichs sind nur für Inhaber und Admins verfügbar.</app-card
-      >
-    }
-  </section>
+    </div>
+  </app-card>
+  <footer class="text-label text-fb-text-secondary">
+    Quelle für Sperren und Löschungen ·
+    <a
+      class="underline underline-offset-2"
+      target="_blank"
+      rel="noopener noreferrer"
+      href="https://transparency.dsa.ec.europa.eu/explore-data/download?platform_id=40"
+      >DSA-Transparenzdatenbank der EU-Kommission (Vinted UAB)</a
+    >
+  </footer>
 </div>

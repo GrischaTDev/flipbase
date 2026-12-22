@@ -1,16 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { snapshot } from './vinted-dsa-snapshot';
-import { continuousDays, feedback, level, mean, percent, change, reason } from './vinted-monitor';
+import {
+  continuousDays,
+  feedback,
+  level,
+  banLevel,
+  percent,
+  change,
+  reason,
+} from './vinted-monitor';
 import { isMemberPage } from '../../../../core/config/member-pages';
 
 describe('Vinted-Monitor', () => {
-  it('berechnet den festen Vergleich aus 21 EU-Eingangstagen und trennt Automatisierungsquoten', () => {
+  it('vergleicht sieben volle Vortage und trennt Automatisierungsquoten', () => {
     const days = continuousDays([...snapshot]);
     expect(days).toHaveLength(30);
     const last = days[29];
     expect(reason(last)).toBe('Betrug und Täuschung');
-    expect(change(last.bans, mean(days.slice(-21), 'bans'))).toMatch(/^\+57,6/);
-    expect(change(last.products, mean(days.slice(-21), 'products'))).toMatch(/^\+8,5/);
+    expect(banLevel(days, last)).toBe(2);
+    expect(banLevel(days, days[6])).toBeNull();
+    const series = days.slice(0, 8).map((d, i) => ({ ...d, bans: i === 7 ? 180 : 100 }));
+    expect(banLevel(series, series[7])).toBe(3);
+    expect(change(last.bans, days[28].bans)).toMatch(/^\+145,3/);
     expect(percent(last.automated, last.total)).toMatch(/^26,9/);
     expect(percent(last.automated_bans, last.bans)).toMatch(/^1,1/);
     expect(change(2, 0)).toBe('–');

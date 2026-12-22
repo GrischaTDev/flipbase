@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-22 - Juna - Vinted-Monitor vereinfachen und Statistik neu ordnen
+
+- Der Menüpunkt unter „Automatisierungen“ hat in beiden Seitenleisten ein farbig hinterlegtes Symbol. Der Monitor zeigt Sperr- und Löschmeldungen mit Tagesauswahl. Der Vergleich nutzt die vorangegangenen sieben Tage. Weitere Kennzahlen und die Tabelle lassen sich aufklappen. CSV und Hilfelinks entfallen.
+- Rückmeldungen stammen nur von Flipbase-Nutzern. Die Statistik trennt die Reichweite des gewählten Kontos von der Verkaufsanalyse aller Vinted-Konten im eigenen Arbeitsbereich. Zeitbalken lassen sich nach Wochentag und Ereignis filtern.
+- Tests prüfen den Kontowechsel mit und ohne Messwerte, die Zuordnung der Zeitfenster und den getrennten Abruf der Verkaufsdaten.
+
 ## 2026-12-22 - Juna - Vinted-Fotos der Reihe nach übernehmen und Veröffentlichung direkt prüfen
 
 - Vor jedem Foto prüft der Cloud-Worker, ob das Formular die nächste Datei annehmen kann. Er wartet nur bei einer Sperre und übergibt jedes Foto einmal. Fehlende Kacheln, eine ausstehende Bestätigung und Hinweise im Fotobereich erhalten eigene Meldungen.

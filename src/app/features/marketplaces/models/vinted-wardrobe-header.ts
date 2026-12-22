@@ -10,8 +10,7 @@ export interface VintedWardrobeAccountStatus {
 }
 
 /**
- * Daten, die die Vinted-Seite an den Kleiderschrank weiterreicht: Die Kontowerkzeuge bleiben
- * in der Vinted-Seite verdrahtet und erscheinen nur in der Chipreihe des Kleiderschranks.
+ * Die Vinted-Seite stellt die Kontowerkzeuge für Kleiderschrank und Statistik bereit.
  */
 export interface VintedWardrobeHeaderData {
   readonly accountChips: TemplateRef<unknown> | null;

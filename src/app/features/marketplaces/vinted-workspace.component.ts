@@ -24,6 +24,7 @@ import {
   LucideStar,
   LucideLogIn,
   LucideStore,
+  LucideChartColumn,
   LucideMessagesSquare,
   LucideSettings,
 } from '@lucide/angular';
@@ -226,7 +227,9 @@ export class VintedWorkspaceComponent {
         ? LucideImage
         : this.showingMessages()
           ? LucideMessagesSquare
-          : LucideStore,
+          : this.showingStatistics()
+            ? LucideChartColumn
+            : LucideStore,
   );
   readonly loginIcon = LucideLogIn;
   readonly syncModalOpen = signal(false);

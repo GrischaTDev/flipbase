@@ -70,11 +70,10 @@ export function continuousDays(rows: DsaDay[]) {
   );
   return sorted.slice(0, gap < 0 ? 30 : Math.min(30, gap)).reverse();
 }
-export const mean = (days: DsaDay[], key: 'bans' | 'products') =>
-  days.reduce((sum, d) => sum + d[key], 0) / days.length;
-
-export function activity(rows: MarketRow[], kind: string) {
-  const cells = Array<number>(56).fill(0);
-  for (const row of rows) if (row.kind === kind) cells[Number(row.label)] = row.recent;
-  return { cells, peak: Math.max(...cells), total: cells.reduce((sum, n) => sum + n, 0) };
+/** Sieben vollständige Tage vor dem gewählten Eingangstag. */
+export function banLevel(days: DsaDay[], day: DsaDay) {
+  const end = days.indexOf(day);
+  if (end < 7) return null;
+  const total = days.slice(end - 7, end).reduce((sum, d) => sum + d.bans, 0);
+  return total ? level(day.bans, total / 7) : null;
 }
