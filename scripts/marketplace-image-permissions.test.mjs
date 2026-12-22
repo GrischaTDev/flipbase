@@ -83,16 +83,18 @@ test('nur der getrennte master-Publisher erhält nach freigegebenem Plan Schreib
     'node scripts/run-marketplace-checks.mjs worker-browser',
     'run: node scripts/run-marketplace-checks.mjs images',
     'uses: docker/login-action@',
-    'docker push "ghcr.io/grischatdev/flipbase-marketplace-worker:sha-$GITHUB_SHA"',
-    'docker push "ghcr.io/grischatdev/flipbase-chromium-broker:sha-$GITHUB_SHA"',
-    'docker push "ghcr.io/grischatdev/flipbase-chromium-session:sha-$GITHUB_SHA"',
+    'docker push "$image"',
+    'push_image "ghcr.io/grischatdev/flipbase-marketplace-worker:sha-$GITHUB_SHA"',
+    'push_image "ghcr.io/grischatdev/flipbase-chromium-broker:sha-$GITHUB_SHA"',
+    'push_image "ghcr.io/grischatdev/flipbase-chromium-session:sha-$GITHUB_SHA"',
   ].map((step) => publisher.indexOf(step));
   assert.ok(orderedSteps.every((position) => position >= 0));
   assert.deepEqual(
     orderedSteps,
     [...orderedSteps].sort((left, right) => left - right),
   );
-  assert.equal(publisher.match(/^\s+docker push /gmu)?.length, 3);
+  assert.equal(publisher.match(/^\s+docker push /gmu)?.length, 1);
+  assert.equal(publisher.match(/^\s+push_image /gmu)?.length, 3);
   assert.match(publisher, /"workerImageRequired":true,"sessionImageRequired":true/u);
   assert.match(publisher, /^  cancel-in-progress: false$/m);
   assert.match(workflow, /cancel-in-progress: \$\{\{ github.event_name == 'pull_request' \}\}/);
@@ -1053,6 +1055,51 @@ test('deploy-existing erlaubt bereits veröffentlichte Images, wenn nur der alte
     );
   }
 });
+
+test(
+  'GHCR verzögert neue Uploadversuche bei unknown blob und bricht bei dauerhaften Fehlern ab',
+  { skip: process.platform !== 'linux' ? 'Die echte CI-Shellprüfung benötigt Linux.' : false },
+  () => {
+    const script = deploymentShellStep('Publish verified marketplace images');
+    for (const [error, failures, delays, status] of [
+      ['unknown blob', 3, [10, 30, 90], 0],
+      ['unknown blob', 4, [10, 30, 90], 1],
+      ['denied', 3, [10, 10], 1],
+    ]) {
+      const simulation = `
+        sleep() { echo "wait $1" >&2; }
+        calls=0
+        docker() {
+          [[ "$1" == push && "$2" == *:sha-"$GITHUB_SHA" ]] || return 1
+          echo "The push refers to repository [\${2%:*}]"
+          case "$2" in
+            *-worker:*) digest=${receiptFixture.worker_digest} ;;
+            *-broker:*) digest=${receiptFixture.broker_digest} ;;
+            *-session:*)
+              calls=$((calls + 1))
+              if (( calls <= ${failures} )); then echo "${error}" >&2; return 1; fi
+              digest=${receiptFixture.session_digest} ;;
+            *) return 1 ;;
+          esac
+          echo "sha-$GITHUB_SHA: digest: $digest size: 2617"
+        }
+        ${script}`;
+      const result = spawnSync('bash', ['-eo', 'pipefail', '-c', simulation], {
+        encoding: 'utf8',
+        env: { PATH: process.env.PATH, RUNNER_TEMP: tmpdir(), GITHUB_SHA: releaseSha },
+      });
+      assert.equal(result.status, status, result.stderr);
+      assert.deepEqual(
+        [...result.stderr.matchAll(/^wait (\d+)$/gm)].map((m) => Number(m[1])),
+        delays,
+      );
+      if (status === 0) {
+        const logs = result.stdout.replace(/^/gm, '2026-10-29T12:00:01Z ');
+        assert.deepEqual(publicationReceipt(releaseSha, publicationJob, logs), receiptFixture);
+      } else assert.ok(result.stdout.includes(error));
+    }
+  },
+);
 
 test('historischer Pushbeleg bindet drei Rollen an einen vollständigen erfolgreichen Job und exakten Release', () => {
   assert.deepEqual(
