@@ -27,6 +27,29 @@ export class VintedShippingLabelStore {
   private readonly toast = inject(ToastService);
   private readonly scope = signal<ShippingLabelScope | null>(null);
   private revision = 0;
+  private readonly pdfChecks = new Map<string, Promise<boolean>>();
+
+  hasQrCode(label: VintedShippingLabel): Promise<boolean> {
+    const key = JSON.stringify([label.workspaceId, label.storagePath, label.fetchedAt]);
+    const cached = this.pdfChecks.get(key);
+    if (cached) return cached;
+    const check = this.checkPdf(label).catch(() => {
+      this.pdfChecks.delete(key);
+      return false;
+    });
+    if (this.pdfChecks.size >= 100) this.pdfChecks.clear();
+    this.pdfChecks.set(key, check);
+    return check;
+  }
+
+  private async checkPdf(label: VintedShippingLabel) {
+    const { data, error } = await this.client.storage
+      .from('marketplace-shipping-labels')
+      .download(label.storagePath);
+    if (error) throw error;
+    const { hasShippingQrCode } = await import('../models/vinted-label-pdf');
+    return hasShippingQrCode(await data.arrayBuffer());
+  }
 
   readonly labels = signal<readonly VintedShippingLabel[]>([]);
   readonly loading = signal(false);

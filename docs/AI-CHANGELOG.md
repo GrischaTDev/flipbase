@@ -1,5 +1,10 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-22 - Juna - QR-Versandscheine im PDF erkennen
+
+- Das Vinted-Archiv und der Versand prüfen sichtbare PDFs ohne Typangabe auf einen großen QR-Code. Unklare Dateien bleiben einzeln als PDF verfügbar. Nur bestätigte Drucklabels gelangen in den Sammeldruck.
+- Der Hinweis zur Aktualisierung beschreibt den letzten Kontoabgleich. Den QR-Fall mit einer vorhandenen GLS-Datei lokal nachvollzogen, für die Tests nur synthetische Dateien verwendet.
+
 ## 2026-12-22 - Juna - Kategorie-Dropdown stabilisieren, Standard-Artikeldetails immer anzeigen und Kleiderschrank-Kartenfooter bereinigen
 
 - **Kleiderschrank-Karten (`vinted-listings.component.html`):** Bei vorbereiteten Entwürfen ohne verfügbare Aktionen entfällt der schmale graue Footer-Streifen; stattdessen reserviert ein unsichtbarer Platzhalter exakt dieselbe Höhe, damit Karten gleich hoch bleiben.

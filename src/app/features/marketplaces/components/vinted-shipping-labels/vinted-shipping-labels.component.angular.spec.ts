@@ -41,6 +41,7 @@ const canManage = signal(true);
 const load = vi.fn();
 const open = vi.fn();
 const download = vi.fn();
+const hasQrCode = vi.fn();
 let reset: (() => void) | undefined;
 
 beforeAll(async () => {
@@ -67,7 +68,7 @@ beforeEach(async () => {
   labels.set([]);
   params.next(convertToParamMap({}));
   canManage.set(true);
-  for (const mock of [load, open, download]) mock.mockReset();
+  for (const mock of [load, open, download, hasQrCode]) mock.mockReset();
   await TestBed.configureTestingModule({
     imports: [VintedShippingLabelsComponent],
     providers: [
@@ -99,6 +100,7 @@ beforeEach(async () => {
           load,
           open,
           download,
+          hasQrCode,
         },
       },
     ],
@@ -139,6 +141,20 @@ it('zeigt Scheine aus allen Konten desselben Workspace mit Foto und Kontonamen',
   expect(rows[0]?.textContent).toContain('Druck-PDF öffnen');
   expect(rows[1]?.textContent).toContain('QR-Code öffnen');
   expect(rows[1]?.querySelector('button[aria-label="QR-Code herunterladen"]')).not.toBeNull();
+});
+
+it('zeigt ein PDF ohne Format neutral und übernimmt den erkannten QR-Code', async () => {
+  labels.set([label({ labelType: null })]);
+  hasQrCode.mockResolvedValue(true);
+  const fixture = TestBed.createComponent(VintedShippingLabelsComponent);
+  fixture.detectChanges();
+  const element = fixture.nativeElement as HTMLElement;
+  expect(element.textContent).toContain('PDF öffnen');
+  expect(element.textContent).not.toContain('Druckfertig');
+  await fixture.whenStable();
+  fixture.detectChanges();
+  expect(element.textContent).toContain('QR-Code öffnen');
+  expect(element.querySelector('button[aria-label="QR-Code herunterladen"]')).not.toBeNull();
 });
 
 it('markiert bei einem Direktlink genau den gespeicherten Schein und fokussiert ihn', () => {

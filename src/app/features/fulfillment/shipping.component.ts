@@ -40,6 +40,7 @@ import { WorkspaceService } from '../../core/services/workspace.service';
 import { FulfillmentService } from '../../core/services/fulfillment.service';
 import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
 import { marketplacePlatformLabel } from '../../shared/models/marketplace-platform';
+import { ShippingLabelFormatDirective } from '../marketplaces/components/vinted-shipping-labels/shipping-label-format.directive';
 import { VintedShippingLabelStore } from '../marketplaces/services/vinted-shipping-label.store';
 import {
   vintedShippingLabelTypeLabel,
@@ -55,6 +56,7 @@ import { FulfillmentComponent } from './fulfillment.component';
   styleUrl: './shipping.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ShippingLabelFormatDirective,
     PageHeaderComponent,
     ButtonComponent,
     MerchandiseSummaryComponent,
@@ -294,8 +296,8 @@ export class ShippingComponent {
     this.chosen.set(this.printable().map((o) => o.id));
     this.batch.set(true);
   }
-  action(o: Shipment) {
-    if (o.label) return this.labelType(o.label) === 'QR-Code' ? 'QR-Code' : 'Versandschein';
+  action(o: Shipment, format: string) {
+    if (o.label) return format === 'QR-Code' ? 'QR-Code' : 'Versandschein';
     if (o.pending || this.labels.requesting().has(o.id)) return 'Wird abgerufen';
     if (o.action) return o.action === 'order' ? 'Schein anfordern' : 'Schein abrufen';
     return o.source ? 'Details' : 'Packtisch';
