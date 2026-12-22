@@ -21,6 +21,7 @@ import { createHash } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import {
   isVintedSessionRenewal,
+  recordVintedGuestDenial,
   vintedSessionRenewalWaitMs,
   waitForVintedSessionRenewal,
 } from './vinted-session-renewal.ts';
@@ -1632,6 +1633,7 @@ async function readBrowserProfile(
       // Vinted antwortet bei einer abgemeldeten Gast-Sitzung (`scope: "public"`) mit HTTP 403
       // (`code: 106`) statt 401. Das ist eine abgelaufene Anmeldung, keine Kontosperre.
       if (await hasLoggedOutVintedAccessCookie(page)) {
+        recordVintedGuestDenial(page, error.restrictionProbe?.fields['code']);
         throw new VintedImportRequestError('unauthorized');
       }
     }
@@ -1685,8 +1687,10 @@ async function readBrowserProfile(
           retryError instanceof VintedImportRequestError &&
           retryError.reason === 'forbidden' &&
           (await hasLoggedOutVintedAccessCookie(page))
-        )
+        ) {
+          recordVintedGuestDenial(page, retryError.restrictionProbe?.fields['code']);
           throw new VintedImportRequestError('unauthorized');
+        }
         if (
           !(retryError instanceof VintedImportRequestError) ||
           retryError.reason !== 'unauthorized' ||

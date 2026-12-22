@@ -24,6 +24,7 @@ import type {
   SupabaseMarketplaceOperationStore,
 } from './supabase-marketplace-operation-store.ts';
 import { MarketplaceOperationEvents } from './marketplace-operation-events.ts';
+import { logVintedSessionRefresh } from './vinted-session-renewal.ts';
 import {
   readVintedForbiddenAccountBan,
   VintedRestrictionProbeLog,
@@ -190,7 +191,8 @@ export class MarketplaceSyncRunner {
             previousConversations,
             undefined,
             previousPublications,
-            ...(cachedSellingTreeAccountId ? [{ cachedSellingTreeAccountId }] : []),
+            cachedSellingTreeAccountId ? { cachedSellingTreeAccountId } : undefined,
+            (outcome) => logVintedSessionRefresh(outcome, id),
           );
         } catch (error) {
           if (error instanceof MarketplaceBrowserSessionEndedError) throw error;

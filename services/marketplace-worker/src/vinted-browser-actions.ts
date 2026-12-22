@@ -15,7 +15,11 @@ import type {
 } from './cloud-browser-contracts.ts';
 import { readVintedAccountImport } from './vinted-account-import.ts';
 import { syncVintedListingDetails } from './vinted-listing-detail-sync.ts';
-import { waitForOpenVintedSessionRenewals } from './vinted-session-renewal.ts';
+import {
+  finishVintedSessionRefresh,
+  observeVintedSessionRefresh,
+  waitForOpenVintedSessionRenewals,
+} from './vinted-session-renewal.ts';
 import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
 import { submitVintedLogin } from './vinted-browser-login.ts';
 import { createLoginFailureMonitor, observeLoginPage } from './vinted-login-observation.ts';
@@ -279,7 +283,9 @@ export function vintedBrowserActions(
     },
     initialize: async () => {
       try {
-        await currentPage().goto('https://www.vinted.de/', {
+        const page = currentPage();
+        observeVintedSessionRefresh(page);
+        await page.goto('https://www.vinted.de/', {
           waitUntil: 'domcontentloaded',
           timeout: 20000,
         });
@@ -343,15 +349,18 @@ export function vintedBrowserActions(
       requestedConversation,
       previousPublications,
       options,
+      onSessionRefresh,
     ) => {
+      const page = currentPage();
+      observeVintedSessionRefresh(page);
       const snapshot = await readVintedAccountImport(
-        currentPage(),
+        page,
         authorize,
         onStage,
         previousConversations,
         requestedConversation,
         { previousPublications },
-      );
+      ).finally(() => finishVintedSessionRefresh(page, onSessionRefresh));
       if (!requestedConversation && !snapshot.accountBan?.banned) {
         const context = connection.contexts?.()[0];
         if (context) {

@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 import type { Page } from 'playwright';
 import type { BrowserConnection } from '../src/cloud-browser-contracts.ts';
 import { vintedBrowserActions } from '../src/vinted-browser-actions.ts';
-import { waitForVintedSessionRenewal } from '../src/vinted-session-renewal.ts';
+import {
+  finishVintedSessionRefresh,
+  observeVintedSessionRefresh,
+  reportVintedSessionRefresh,
+  waitForVintedSessionRenewal,
+  type VintedSessionRefresh,
+} from '../src/vinted-session-renewal.ts';
 
 const renewalUrl = 'https://www.vinted.de/session-refresh?ref_url=%2F';
 
@@ -38,8 +45,12 @@ test('Aktionen beginnen erst nach Vinteds Erneuerung der Anmeldung', async () =>
 
 test('eine unfertige Erneuerung wird nach der Wartezeit gemeldet, ohne neu zu laden', async () => {
   const events: string[] = [];
-  const page = renewingPage(Number.POSITIVE_INFINITY, events);
+  const page = Object.assign(new EventEmitter(), renewingPage(Number.POSITIVE_INFINITY, events));
+  observeVintedSessionRefresh(page);
   assert.equal(await waitForVintedSessionRenewal(page, async () => undefined, 600), false);
+  const outcomes: VintedSessionRefresh[] = [];
+  finishVintedSessionRefresh(page, (outcome) => outcomes.push(outcome));
+  assert.equal(outcomes[0]?.failure, 'timeout');
   assert.deepEqual(events, []);
 });
 
@@ -54,43 +65,51 @@ test('ohne Erneuerungsseite wird nicht gewartet', async () => {
   assert.deepEqual(events, []);
 });
 
-test('protokolliert fehlgeschlagene Token-Erneuerung und expire-cookies datenfrei und entfernt Listener', async () => {
-  let polls = 0;
-  const listeners = new Set<(response: { url(): string; status(): number }) => void>();
-  const page = {
-    url: () => (polls++ < 1 ? renewalUrl : 'https://www.vinted.de/'),
-    on: (event: string, listener: (response: { url(): string; status(): number }) => void) => {
-      if (event === 'response') {
-        listeners.add(listener);
-        listener({ url: () => 'https://www.vinted.de/web/api/auth/refresh', status: () => 401 });
-        listener({
-          url: () => 'https://www.vinted.de/web/api/auth/expire-cookies',
-          status: () => 302,
-        });
-      }
-    },
-    off: (event: string, listener: (response: { url(): string; status(): number }) => void) => {
-      if (event === 'response') listeners.delete(listener);
-    },
-    waitForLoadState: async () => undefined,
-  } as unknown as Page;
+test('Trennt abgebrochene Anfragen von HTTP-Fehlern und verwirft fremde Adressen', () => {
+  const events = new EventEmitter();
+  const page = events as unknown as Page;
+  const outcomes: VintedSessionRefresh[] = [];
+  const sink = (outcome: VintedSessionRefresh) => outcomes.push(outcome);
+  observeVintedSessionRefresh(page);
+  events.emit('response', {
+    url: () => 'https://other.invalid/web/api/auth/refresh',
+    status: () => 403,
+  });
+  events.emit('response', {
+    url: () => 'https://www.vinted.de/web/api/auth/refresh',
+    status: () => 200,
+  });
+  finishVintedSessionRefresh(page, sink);
+  assert.equal(outcomes.length, 0);
+  observeVintedSessionRefresh(page);
+  events.emit('requestfailed', {
+    url: () => 'https://www.vinted.de/web/api/auth/refresh?private',
+    failure: () => ({ errorText: 'net::ERR_ABORTED private' }),
+  });
+  finishVintedSessionRefresh(page, sink);
+  assert.deepEqual(events.eventNames(), []);
+  assert.equal(outcomes.length, 1);
+  assert.equal(outcomes[0]?.failure, 'aborted');
+  assert.doesNotMatch(JSON.stringify(outcomes), /private/);
+});
 
-  const lines: string[] = [];
-  const originalWrite = process.stderr.write;
-  process.stderr.write = ((chunk: string | Uint8Array) => {
-    lines.push(String(chunk));
-    return true;
-  }) as typeof process.stderr.write;
-  try {
-    assert.equal(await waitForVintedSessionRenewal(page, async () => undefined, 2_000), true);
-  } finally {
-    process.stderr.write = originalWrite;
-  }
-  assert.equal(listeners.size, 0);
-  assert.equal(lines.length, 1);
-  const logged = JSON.parse(lines[0]!);
-  assert.equal(logged.event, 'vinted_session_refresh_outcome');
-  assert.deepEqual(logged.refreshStatuses, [401]);
-  assert.equal(logged.expiredCookies, true);
-  assert.equal(typeof logged.elapsedMs, 'number');
+test('Übernimmt nur begrenzte HTTP-Statuswerte und feste Diagnosefelder aus der Sitzung', () => {
+  const outcomes: VintedSessionRefresh[] = [];
+  const sink = (outcome: VintedSessionRefresh) => outcomes.push(outcome);
+  const event = { refreshStatuses: [429, 503], expiredCookies: false, elapsedMs: 75 };
+  for (const invalid of [
+    { refreshStatuses: [400, 'secret'] },
+    { refreshStatuses: Array(9).fill(500) },
+    { failure: 'secret' },
+    { profileCode: 106 },
+    { elapsedMs: -1 },
+  ])
+    reportVintedSessionRefresh({ ...event, ...invalid }, sink);
+  reportVintedSessionRefresh({ ...event, token: 'secret' }, sink);
+  assert.deepEqual(JSON.parse(JSON.stringify(outcomes)), [event]);
+  assert.doesNotThrow(() =>
+    reportVintedSessionRefresh(event, () => {
+      throw new Error('Log nicht verfügbar');
+    }),
+  );
 });

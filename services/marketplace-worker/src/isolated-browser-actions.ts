@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { parseVintedTransferSource } from '../../../supabase/functions/_shared/kleinanzeigen-listing-validation.mts';
 import { isVintedWalletBalance } from './vinted-wallet-balance.ts';
 import { parseVintedAccountRestrictionProbe } from './vinted-account-restriction-probe.ts';
+import { reportVintedSessionRefresh, type VintedSessionRefresh } from './vinted-session-renewal.ts';
 import { parseVintedSellingTree } from '../../../supabase/functions/_shared/vinted-selling-tree.mjs';
 import { parseVintedListingDeleteResult } from './vinted-browser-listing-delete.ts';
 import {
@@ -262,6 +263,7 @@ export async function executeBrowserAction(
   },
   beforeWrite?: () => Promise<void>,
   onLoginDiagnostic?: VintedLoginDiagnosticSink,
+  onSessionRefresh?: (outcome: VintedSessionRefresh) => void,
 ): Promise<unknown> {
   if (beforeWrite) Object.assign(authorize, { beforeWrite });
   const action = commandRecord(input);
@@ -909,7 +911,8 @@ export async function executeBrowserAction(
           ? { externalId: identifier(target.externalId), accountId: identifier(target.accountId) }
           : undefined,
         publicationVersions,
-        ...(importOptions ? [importOptions] : []),
+        importOptions,
+        onSessionRefresh,
       );
     }
   }
@@ -1054,7 +1057,10 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
     name: BrowserActionName,
     argumentsList: unknown[],
     authorize: () => Promise<void> = async () => undefined,
-    onStage?: BrowserImportStageCallback,
+    accountImport?: {
+      onStage?: BrowserImportStageCallback;
+      onSessionRefresh?: (outcome: VintedSessionRefresh) => void;
+    },
     confirmPrice?: (original: number, offered: number) => Promise<boolean>,
     listing?: {
       beforeWrite: () => Promise<void>;
@@ -1087,6 +1093,8 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
           }),
         );
         terminalReceived = event.kind === 'result' || event.kind === 'error';
+        if (name === 'importAccount' && event.sessionRefresh !== undefined)
+          reportVintedSessionRefresh(event.sessionRefresh, accountImport?.onSessionRefresh);
         // Auch vor einer entzogenen Freigabe den bereits begonnenen Versuch übernehmen.
         if (
           name === 'login' &&
@@ -1173,7 +1181,7 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
                         : null,
                   }
                 : undefined;
-            await onStage?.(stage, progress);
+            await accountImport?.onStage?.(stage, progress);
           }
           sequence += 1;
           continue;
@@ -1328,6 +1336,7 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
       requested,
       publications = [],
       options,
+      onSessionRefresh,
     ) =>
       (await run(
         'importAccount',
@@ -1340,7 +1349,7 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
             ]
           : [previous, requested ?? null, publications],
         authorize,
-        onStage,
+        { onStage, onSessionRefresh },
       )) as VintedAccountImport,
     login: async (credentials, authorize, diagnosticContext, onDiagnostic) => {
       const context =

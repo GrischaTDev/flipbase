@@ -6,6 +6,12 @@
 - Eindeutige Fotoabbrüche vor dem Absenden einer Neuanlage sperren den Entwurf nicht mehr als möglicherweise veröffentlicht. Bei bestätigter Freigabe alter Aufträge kann Flipbase einmal das zugehörige Konto abgleichen. Der Server prüft danach erneut die Versionen und mögliche Doppelungen.
 - Mit simulierten Vinted-Antworten geprüft. Für die gemeldeten Fälle fehlt die echte Uploadantwort. Keine echten Inserate geändert.
 
+## 2026-12-22 - Juna - Diagnose der Vinted-Sitzungserneuerung ins Worker-Protokoll übertragen
+
+- Bei vier Konten folgte die abgelehnte Profilabfrage auf das Verwerfen der Browseranmeldung. Die Antwort auf die vorangegangene Sitzungserneuerung fehlt. Der genaue Auslöser bleibt offen.
+- Im ausgerollten Stand von #1027 verwirft der Browserdienst die Fehlerausgabe der Sitzungscontainer. Die Messung beginnt jetzt vor dem ersten Seitenaufruf. Der Browser übergibt ausschließlich geprüfte Statuswerte über den Sitzungskanal. Der Worker ordnet sie dem Abruf zu und protokolliert auch den numerischen Profilcode einer abgemeldeten Sitzung.
+- Den Weg bis ins Tagesprotokoll mit nachgestellter Abmeldung geprüft. In Chromium die Ablehnung, einen Netzfehler, eine Wiederholung und eine angemeldete Sitzung lokal simuliert. Keine Änderung der Sperrentscheidung oder der Kontodaten.
+
 ## 2026-12-22 - Juna - Vinted-Meldungen zusammenführen und Favoritenversand absichern
 
 - Die Glocke bevorzugt je Verkaufsschritt eine tatsächlich gemeldete Chatnachricht. Ohne passenden Chat bleiben Verkaufs- und Versandhinweise sichtbar. Vinted-Statusvarianten bei Zustellung, Stornierung und Rückerstattung werden zusammengeführt.
