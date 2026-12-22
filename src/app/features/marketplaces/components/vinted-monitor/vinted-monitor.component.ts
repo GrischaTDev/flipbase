@@ -16,7 +16,7 @@ import {
 } from '@lucide/angular';
 import { AuthService } from '../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
-import { SupabaseService } from '../../../../core/services/supabase.service';
+import { VintedMonitorService } from '../../services/vinted-monitor.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
@@ -54,7 +54,7 @@ import { snapshot } from './vinted-dsa-snapshot';
   ],
 })
 export class VintedMonitorComponent {
-  private readonly client = inject(SupabaseService).client;
+  private readonly monitor = inject(VintedMonitorService);
   private readonly workspace = inject(WorkspaceService);
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
@@ -79,22 +79,12 @@ export class VintedMonitorComponent {
     params: () => (this.canViewMarket() ? { scope: this.scope(), days: this.period() } : undefined),
     loader: async ({ params, abortSignal }) => {
       if (!params.scope) return [];
-      const { data, error } = await this.client
-        .rpc('vinted_monitor_market', { p_workspace_id: params.scope.id, p_days: params.days })
-        .abortSignal(abortSignal);
-      if (error) throw error;
-      return data;
+      return this.monitor.market(params.scope.id, params.days, abortSignal);
     },
   });
   readonly reports = resource({
     params: this.scope,
-    loader: async ({ params, abortSignal }) => {
-      const { data, error } = await this.client
-        .rpc('vinted_monitor_feedback', { p_workspace_id: params.id })
-        .abortSignal(abortSignal);
-      if (error) throw error;
-      return data;
-    },
+    loader: ({ params, abortSignal }) => this.monitor.feedback(params.id, undefined, abortSignal),
   });
   readonly summary = computed(() => feedback(this.reports.hasValue() ? this.reports.value() : []));
   readonly selected = linkedSignal({
@@ -103,16 +93,7 @@ export class VintedMonitorComponent {
   });
   readonly saving = signal(false);
   readonly archive = resource({
-    loader: async ({ abortSignal }) => {
-      const { data, error } = await this.client
-        .from('vinted_dsa_days')
-        .select('*')
-        .order('day', { ascending: false })
-        .limit(30)
-        .abortSignal(abortSignal);
-      if (error) throw error;
-      return data;
-    },
+    loader: ({ abortSignal }) => this.monitor.archive(abortSignal),
   });
   readonly days = computed(() =>
     continuousDays([...snapshot, ...(this.archive.hasValue() ? this.archive.value() : [])]),
@@ -185,11 +166,7 @@ export class VintedMonitorComponent {
       return;
     this.saving.set(true);
     try {
-      const { data, error } = await this.client.rpc('vinted_monitor_feedback', {
-        p_workspace_id: scope.id,
-        p_category: category,
-      });
-      if (error) throw error;
+      const data = await this.monitor.feedback(scope.id, category);
       if (this.destroy.destroyed || this.scope() !== scope) return;
       this.reports.set(data);
       this.toast.success('Deine Rückmeldung wurde gespeichert.');
