@@ -1,5 +1,12 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-22 - Juna - Automatischen Vinted-Submit-Klick stabilisieren, Textcursor ausblenden, Cloudbrowser vorauswählen und Setup-Toast unterdrücken
+
+- **Automatische Vinted-Anmeldung (`vinted-desktop-input.ts`, `vinted-browser-login.ts`, `vinted-login-diagnostics.ts`):** Bei der nativen Mauskalibrierung in Camoucat/Firefox werden verspätete oder gebündelte `mousemove`-Ereignisse der vorigen Zeigerposition ignoriert, fehlgeschlagene Erstkalibrierungen bzw. Zieltreffer vor dem Klick sauber neu eingemessen (inkl. Zeiger-Versatz, falls der Zeiger bereits auf dem Button steht) und kurzzeitig noch einschwingende fokussierte Controls bis zu 300 ms abgewartet. Zusätzlich erhalten `abortKind: 'error'`-Diagnoseereignisse ein festes, datenfreies `detail`-Feld.
+- **Textcursor (`flipbase-base-layer.css`):** Setzt `caret-color: transparent` auf nicht bearbeitbaren Flächen und `caret-color: auto` für echte Eingabefelder, damit bei aktiviertem Caret Browsing kein blinkender Textbalken auf Überschriften, Logos oder Dialogtiteln erscheint.
+- **Cloudbrowser als Standard (`marketplace-accounts.component.ts`):** Der Dialog „Vinted-Konto hinzufügen“ wählt bei verfügbarer Cloud-Einrichtung automatisch „Cloudbrowser“ vorab aus (auch wenn die Verfügbarkeitsprüfung erst kurz nach dem Öffnen abschließt) und fällt ohne Cloud sauber auf „Lokale Erweiterung“ zurück; explizite Aufrufe mit `method: 'local'` bleiben unverändert.
+- **Setup-Toast (`vinted-account-action.store.ts`):** Erfolgreiche `cloud_setup_open`- und `cloud_session_open`-Starts lösen unten rechts keinen überflüssigen „Vinted-Anmeldung vorbereiten erledigt“-Toast mehr aus, da der Fortschritt bereits direkt im geöffneten Einrichtungsdialog sichtbar ist.
+
 ## 2026-12-21 - Juna - Vinted-Versandscheine ohne Browserstart
 
 - Manuelle und automatische Abrufe, Anforderungen und die lesende Nachprüfung unklarer Bestellungen laufen jetzt ausschließlich direkt über das gebundene Konto. Die Warteschlange nutzt dafür einen Direktplatz und behält Konto- und IP-Sperren bei. Der bisherige Browserbefehl entfällt.

@@ -77,6 +77,7 @@ export function createVintedDesktopInput(
     await control.waitFor({ state: 'visible', timeout: remaining(), signal: options.signal });
     // Ein trial-Klick würde intern ebenfalls CDP-Mauseingaben erzeugen. Hier nur lesen und scrollen.
     await control.scrollIntoViewIfNeeded({ timeout: remaining(), signal: options.signal });
+    const reachabilityDeadline = performance.now() + Math.min(300, timeout);
     let previous: { x: number; y: number; width: number; height: number } | undefined;
     while (true) {
       options.signal.throwIfAborted();
@@ -89,6 +90,7 @@ export function createVintedDesktopInput(
             y: box.y,
             width: box.width,
             height: box.height,
+            hasFocus: document.hasFocus(),
             enabled:
               !element.matches(':disabled') &&
               !element.closest('[aria-disabled="true"], [inert]') &&
@@ -106,7 +108,13 @@ export function createVintedDesktopInput(
         undefined,
         { timeout: remaining() },
       );
-      if (!state.reachable) throw new Error('Anmeldefeld ist nicht erreichbar');
+      if (!state.reachable) {
+        if (!state.hasFocus || performance.now() >= reachabilityDeadline)
+          throw new Error('Anmeldefeld ist nicht erreichbar');
+        previous = undefined;
+        await waitForReadiness(Math.min(20, remaining()), undefined, { signal: options.signal });
+        continue;
+      }
       if (
         state.enabled &&
         previous?.x === state.x &&
@@ -147,17 +155,20 @@ export function createVintedDesktopInput(
     const observation = await page.evaluateHandle(() => {
       let armedAt = performance.now();
       let point: { x: number; y: number } | null = null;
+      let ignored: { x: number; y: number } | null = null;
       let waiting: ((value: { x: number; y: number }) => void) | undefined;
       const moved = (event: MouseEvent) => {
         if (!event.isTrusted || event.timeStamp < armedAt) return;
+        if (ignored && event.clientX === ignored.x && event.clientY === ignored.y) return;
         point = { x: event.clientX, y: event.clientY };
         waiting?.(point);
       };
       window.addEventListener('mousemove', moved, true);
       return {
-        arm: () => {
+        arm: (ignorePoint: { x: number; y: number } | null) => {
           armedAt = performance.now();
           point = null;
+          ignored = ignorePoint;
         },
         read: () => point,
         wait: (limit: number): Promise<{ x: number; y: number }> =>
@@ -178,38 +189,84 @@ export function createVintedDesktopInput(
       };
     });
     try {
-      const move = async (point: PointerPosition) => {
+      let lastClient: { x: number; y: number } | null = null;
+      const move = async (
+        point: PointerPosition,
+        previousPointer?: PointerPosition,
+      ): Promise<{ x: number; y: number }> => {
         await authorize();
-        await observation.evaluate((state) => state.arm());
+        // Ein verspätetes oder gebündeltes mousemove der vorigen Position darf den neuen
+        // Messpunkt nicht verfälschen, wenn der Zeiger tatsächlich weiterbewegt wird.
+        const ignoreClient =
+          lastClient &&
+          previousPointer &&
+          (Math.abs(point.x - previousPointer.x) >= 4 || Math.abs(point.y - previousPointer.y) >= 4)
+            ? lastClient
+            : null;
+        await observation.evaluate((state, ignore) => state.arm(ignore), ignoreClient);
         await native((signal) => desktop.movePointer(point.x, point.y, signal));
-        return observation.evaluate((state, limit) => state.wait(limit), timeout);
+        const observed = await observation.evaluate((state, limit) => state.wait(limit), timeout);
+        lastClient = observed;
+        return observed;
       };
-      const current = await native((signal) => desktop.pointerPosition(signal));
-      const anchors = [
-        { x: Math.floor(width * 0.25), y: Math.floor(height * 0.6) },
-        { x: Math.floor(width * 0.75), y: Math.floor(height * 0.8) },
-      ];
-      if (current.x === anchors[0]!.x && current.y === anchors[0]!.y) anchors.reverse();
-      const first = anchors[0]!;
-      const second = anchors[1]!;
-      const firstClient = await move(first);
-      const secondClient = await move(second);
-      // Gemessene Display- und Viewportpunkte ersetzen geratene Leistenhöhe oder Zoomfaktoren.
-      const scaleX = (secondClient.x - firstClient.x) / (second.x - first.x);
-      const scaleY = (secondClient.y - firstClient.y) / (second.y - first.y);
-      if (!Number.isFinite(scaleX) || !Number.isFinite(scaleY) || scaleX <= 0 || scaleY <= 0)
-        throw new Error('Browserposition konnte nicht zugeordnet werden');
-      const aimAtControl = async () => {
+      const calibrate = async () => {
+        const current = await native((signal) => desktop.pointerPosition(signal));
+        const anchors = [
+          { x: Math.floor(width * 0.25), y: Math.floor(height * 0.6) },
+          { x: Math.floor(width * 0.75), y: Math.floor(height * 0.8) },
+        ];
+        if (current.x === anchors[0]!.x && current.y === anchors[0]!.y) anchors.reverse();
+        const first = anchors[0]!;
+        const second = anchors[1]!;
+        const firstClient = await move(first, current);
+        const secondClient = await move(second, first);
+        // Gemessene Display- und Viewportpunkte ersetzen geratene Leistenhöhe oder Zoomfaktoren.
+        const scaleX = (secondClient.x - firstClient.x) / (second.x - first.x);
+        const scaleY = (secondClient.y - firstClient.y) / (second.y - first.y);
+        if (!Number.isFinite(scaleX) || !Number.isFinite(scaleY) || scaleX <= 0 || scaleY <= 0)
+          throw new Error('Browserposition konnte nicht zugeordnet werden');
+        return { first, firstClient, scaleX, scaleY };
+      };
+      let geometry: {
+        first: PointerPosition;
+        firstClient: { x: number; y: number };
+        scaleX: number;
+        scaleY: number;
+      };
+      try {
+        geometry = await calibrate();
+      } catch (error) {
+        if (
+          !(error instanceof Error) ||
+          error.message !== 'Browserposition konnte nicht zugeordnet werden'
+        )
+          throw error;
+        lastClient = null;
+        geometry = await calibrate();
+      }
+      const aimAtControl = async (forceMove = false) => {
         const box = await control.boundingBox({ timeout });
         if (!box || box.width <= 0 || box.height <= 0)
           throw new Error('Anmeldefeld ist nicht erreichbar');
         const nextTarget = {
-          x: Math.round(first.x + (box.x + box.width / 2 - firstClient.x) / scaleX),
-          y: Math.round(first.y + (box.y + box.height / 2 - firstClient.y) / scaleY),
+          x: Math.round(
+            geometry.first.x + (box.x + box.width / 2 - geometry.firstClient.x) / geometry.scaleX,
+          ),
+          y: Math.round(
+            geometry.first.y + (box.y + box.height / 2 - geometry.firstClient.y) / geometry.scaleY,
+          ),
         };
-        const currentPointer = await native((signal) => desktop.pointerPosition(signal));
+        let currentPointer = await native((signal) => desktop.pointerPosition(signal));
+        if (forceMove && nextTarget.x === currentPointer.x && nextTarget.y === currentPointer.y) {
+          const nudge = {
+            x: nextTarget.x + (nextTarget.x + 8 < width ? 8 : -8),
+            y: nextTarget.y,
+          };
+          await move(nudge, currentPointer);
+          currentPointer = nudge;
+        }
         if (nextTarget.x !== currentPointer.x || nextTarget.y !== currentPointer.y)
-          await move(nextTarget);
+          await move(nextTarget, currentPointer);
         return nextTarget;
       };
       const checkHit = async (point: { x: number; y: number } | null) =>
@@ -248,10 +305,12 @@ export function createVintedDesktopInput(
             await desktop.clickPointer(signal);
             return;
           }
-          // Ein kleiner Layout-Versatz nach dem Scrollen wird einmalig neu angefahren.
+          // Ein kleiner Layout-Versatz oder ein verspätetes Mausereignis wird einmalig neu eingemessen.
           if (attempt === 0) {
             await ready(control);
-            target = await aimAtControl();
+            lastClient = null;
+            geometry = await calibrate();
+            target = await aimAtControl(true);
             continue;
           }
           throw new Error('Anmeldefeld wurde nicht mit der Maus erreicht');

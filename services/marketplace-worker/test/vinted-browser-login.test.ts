@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { errors, type Page } from 'playwright';
 import { submitVintedLogin, type VintedLoginDiagnosticEvent } from '../src/vinted-browser-login.ts';
+import { createVintedDesktopInput, type VintedLoginDesktop } from '../src/vinted-desktop-input.ts';
 
 const submitSelector = 'form:has(input[name="username"]) button[type="submit"]';
 const usernameSelector = 'input[name="username"]';
@@ -889,4 +890,147 @@ test('waits briefly while a newly mounted captcha-delivery.com frame settles int
     'submitted',
   );
   assert.ok(postSubmitChecks >= 5);
+});
+
+test('desktop input ignores stale mousemove events from previous pointer positions and nudges on retry', async () => {
+  interface SyntheticMouseEvent {
+    isTrusted: boolean;
+    timeStamp: number;
+    clientX: number;
+    clientY: number;
+  }
+  let pointer = { x: 100, y: 100 };
+  let clicks = 0;
+  let staleDeliveredOnSecond = false;
+  let missFirstTargetRead = true;
+  const listeners = new Set<(event: SyntheticMouseEvent) => void>();
+  const dispatchMove = (x: number, y: number) => {
+    const event = { isTrusted: true, timeStamp: performance.now(), clientX: x, clientY: y };
+    for (const listener of listeners) listener(event);
+  };
+  const globalRecord = globalThis as unknown as Record<string, unknown>;
+  const previousWindow = globalRecord.window;
+  const previousDocument = globalRecord.document;
+  const previousHtmlInput = globalRecord.HTMLInputElement;
+  const submitElement = {
+    isConnected: true,
+    matches: () => false,
+    closest: () => null,
+    contains: (node: unknown) => node === submitElement,
+    getBoundingClientRect: () => ({
+      x: 600,
+      y: 500,
+      left: 600,
+      top: 500,
+      right: 760,
+      bottom: 548,
+      width: 160,
+      height: 48,
+    }),
+  };
+  globalRecord.HTMLInputElement = class {};
+  globalRecord.window = {
+    addEventListener: (_type: string, handler: (event: SyntheticMouseEvent) => void) =>
+      listeners.add(handler),
+    removeEventListener: (_type: string, handler: (event: SyntheticMouseEvent) => void) =>
+      listeners.delete(handler),
+  };
+  globalRecord.document = {
+    visibilityState: 'visible',
+    hasFocus: () => true,
+    pointerLockElement: null,
+    elementFromPoint: (x: number, y: number) =>
+      x >= 600 && x < 760 && y >= 500 && y < 548 ? submitElement : null,
+  };
+  try {
+    const page = {
+      bringToFront: async () => undefined,
+      evaluateHandle: async <T>(fn: () => T) => {
+        const value = fn();
+        return {
+          evaluate: async <R, A>(step: (target: T, arg: A) => R, arg?: A) => step(value, arg as A),
+          dispose: async () => undefined,
+        };
+      },
+    } as unknown as Page;
+    const control = {
+      waitFor: async () => undefined,
+      scrollIntoViewIfNeeded: async () => undefined,
+      boundingBox: async () => ({ x: 600, y: 500, width: 160, height: 48 }),
+      evaluate: async <R, A>(fn: (element: unknown, arg: A) => R, arg?: A) =>
+        fn(submitElement, arg as A),
+    } as unknown as ReturnType<Page['locator']>;
+    const desktop: VintedLoginDesktop = {
+      displaySize: { width: 1280, height: 900 },
+      pointerPosition: async () => ({ ...pointer }),
+      movePointer: async (x, y) => {
+        const previous = { ...pointer };
+        // Simuliert ein verspätetes mousemove der vorigen Position, bevor X11 das neue Ziel meldet.
+        if (!staleDeliveredOnSecond && previous.x === 320 && previous.y === 540) {
+          staleDeliveredOnSecond = true;
+          dispatchMove(previous.x, previous.y);
+        }
+        pointer = { x, y };
+        if (missFirstTargetRead && x === 680 && y === 524) {
+          missFirstTargetRead = false;
+          // Simuliert einen ersten versetzten Messpunkt neben dem Button (z. B. nach Layout-Versatz).
+          dispatchMove(550, 524);
+          return;
+        }
+        dispatchMove(x, y);
+      },
+      clickPointer: async () => {
+        clicks++;
+      },
+      selectAll: async () => undefined,
+      type: async () => undefined,
+      press: async () => undefined,
+    };
+    const input = createVintedDesktopInput(page, desktop, {
+      authorize: async () => undefined,
+      signal: new AbortController().signal,
+      timeoutMs: 1_000,
+    });
+    await input.click(control);
+    assert.equal(clicks, 1);
+    assert.equal(staleDeliveredOnSecond, true);
+    assert.equal(missFirstTargetRead, false);
+  } finally {
+    if (previousWindow === undefined) delete globalRecord.window;
+    else globalRecord.window = previousWindow;
+    if (previousDocument === undefined) delete globalRecord.document;
+    else globalRecord.document = previousDocument;
+    if (previousHtmlInput === undefined) delete globalRecord.HTMLInputElement;
+    else globalRecord.HTMLInputElement = previousHtmlInput;
+  }
+});
+
+test('emits privacy-preserving fixed error detail codes on submit failures without leaking messages', async () => {
+  const { page } = pageFixture();
+  const events: VintedLoginDiagnosticEvent[] = [];
+  const locate = page.locator.bind(page);
+  page.locator = ((selector: string) =>
+    selector === submitSelector
+      ? {
+          count: async () => 1,
+          isVisible: async () => true,
+          waitFor: async () => undefined,
+          click: async () => {
+            throw new Error('Anmeldefeld wurde nicht mit der Maus erreicht');
+          },
+        }
+      : locate(selector)) as unknown as Page['locator'];
+  assert.equal(
+    await submitVintedLogin(
+      page,
+      { username: 'own-test', password: 'secret-password' },
+      undefined,
+      (event) => events.push(event),
+    ),
+    'submission_unconfirmed',
+  );
+  const errorEvent = events.at(-1);
+  assert.equal(errorEvent?.abortKind, 'error');
+  assert.equal(errorEvent?.detail, 'pointer_missed');
+  assert.equal(JSON.stringify(events).includes('secret-password'), false);
 });

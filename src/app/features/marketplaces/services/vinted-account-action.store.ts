@@ -189,6 +189,8 @@ export class VintedAccountActionStore {
             if (
               action.state === 'succeeded' &&
               isVisibleVintedAccountAction(action.kind) &&
+              action.kind !== 'cloud_setup_open' &&
+              action.kind !== 'cloud_session_open' &&
               previous &&
               isVintedAccountActionPending(previous) &&
               claimVintedAccountActionNotification(action.id)

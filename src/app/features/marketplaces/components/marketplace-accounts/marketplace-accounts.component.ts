@@ -123,6 +123,7 @@ export class MarketplaceAccountsComponent {
     ],
   });
   readonly connectionMethod = new FormControl<'local' | 'cloud'>('local', { nonNullable: true });
+  private methodSelectedExplicitly = false;
   readonly selectedMethod = toSignal(this.connectionMethod.valueChanges, {
     initialValue: this.connectionMethod.value,
   });
@@ -170,20 +171,33 @@ export class MarketplaceAccountsComponent {
       )
         this.closeDialog();
     });
+    effect(() => {
+      if (
+        this.dialog()?.mode === 'create' &&
+        !this.methodSelectedExplicitly &&
+        this.cloud.canSetup() &&
+        this.connectionMethod.value !== 'cloud'
+      ) {
+        this.connectionMethod.setValue('cloud');
+      }
+    });
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
       this.dialogRevision++;
     });
   }
-  openDialog(connection?: MarketplaceConnection, method: 'local' | 'cloud' = 'local'): void {
+  openDialog(connection?: MarketplaceConnection, method?: 'local' | 'cloud'): void {
     if (this.controlsDisabled()) return;
     if (connection && !this.hasConnection(connection)) return;
     this.dialogRevision++;
     this.checkingContext.set(null);
     this.cloud.clearError();
     this.name.reset(connection?.displayName ?? '');
-    this.connectionMethod.reset(method);
-    if (!connection && method === 'local') this.extension.checkInstallation();
+    const resolvedMethod: 'local' | 'cloud' =
+      method ?? (!connection && this.cloud.canSetup() ? 'cloud' : 'local');
+    this.methodSelectedExplicitly = method !== undefined;
+    this.connectionMethod.reset(resolvedMethod);
+    if (!connection && resolvedMethod === 'local') this.extension.checkInstallation();
     this.submitted.set(false);
     this.store.clearMutationError();
     this.dialogState.set({
@@ -319,6 +333,7 @@ export class MarketplaceAccountsComponent {
   selectConnectionMethod(method: 'local' | 'cloud'): void {
     if (this.controlsDisabled()) return;
     if (method === 'cloud' && !this.cloud.canSetup()) return;
+    this.methodSelectedExplicitly = true;
     this.connectionMethod.setValue(method);
     if (method === 'local') this.extension.checkInstallation();
   }
