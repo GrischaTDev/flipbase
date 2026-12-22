@@ -3219,9 +3219,7 @@ it('erstellt nach zwei neuen Hintergründen ein Tragebild aus dem bereits gelade
   await settle();
 
   expect(generateTryon).toHaveBeenCalledOnce();
-  expect(generateTryon.mock.calls[0]?.[0].productBlob).toBe(
-    f.component.photos.images()[1]?.originalFile,
-  );
+  expect(generateTryon.mock.calls[0]?.[0].productBlob).toBe(originals[1]);
   expect(f.photoSources.read).toHaveBeenCalledTimes(2);
   root.querySelector<HTMLButtonElement>('[data-tryon-accept] button')!.click();
   await settle();
@@ -3517,6 +3515,11 @@ it('lässt direkt übernommene KI-Bilder zuschneiden und lädt sie beim Speicher
   await f.component.studio.openBackgroundEditor();
   await f.component.studio.acceptBackgroundReplacement(new Blob(['ki-neu'], { type: 'image/png' }));
   expect(f.component.photos.canAdjustSelectedPhoto()).toBe(true);
+
+  // Ein zweiter KI-Lauf in derselben Sitzung vor dem Speichern startet wieder vom Original, nicht vom KI-Ersatz.
+  const secondRun = await f.component.studio.openBackgroundEditor();
+  expect(await secondRun?.source.arrayBuffer()).toEqual(await original.arrayBuffer());
+  f.component.studio.closeBackgroundEditor();
 
   await f.component.studio.openSelectedPhotoCropper();
   expect(f.component.studio.croppingPhotoFile()).not.toBeNull();

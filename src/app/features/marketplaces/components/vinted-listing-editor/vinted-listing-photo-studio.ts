@@ -208,6 +208,8 @@ export class VintedListingPhotoStudio {
     photo: ListingImageDraft,
     scope = this.photos.photoScope(),
   ): Promise<Blob> => {
+    // Solange ein KI-Ersatz in derselben Sitzung noch ungespeichert ist, bleibt das Original für weitere KI-Läufe die Quelle.
+    const source = this.photos.directBackgroundOriginals()[photo.key] ?? photo;
     const originals = this.photoStudioOriginals;
     const generation = this.session.generation;
     const canReuse = () =>
@@ -215,11 +217,11 @@ export class VintedListingPhotoStudio {
       this.session.current(generation) &&
       this.photos.photoScope() === scope &&
       this.photoStudioOriginals === originals;
-    const cached = canReuse() ? originals.get(photo) : undefined;
+    const cached = canReuse() ? originals.get(source) : undefined;
     if (cached) return cached;
 
-    const original = await this.photos.readDraftPhoto(photo, scope);
-    if (canReuse()) originals.set(photo, original);
+    const original = await this.photos.readDraftPhoto(source, scope);
+    if (canReuse()) originals.set(source, original);
     return original;
   };
 
