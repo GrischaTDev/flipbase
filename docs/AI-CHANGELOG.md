@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-22 - Juna - Vinted-Meldungen zusammenführen und Favoritenversand absichern
+
+- Die Glocke bevorzugt je Verkaufsschritt eine tatsächlich gemeldete Chatnachricht. Ohne passenden Chat bleiben Verkaufs- und Versandhinweise sichtbar. Vinted-Statusvarianten bei Zustellung, Stornierung und Rückerstattung werden zusammengeführt.
+- Nach sicheren Verbindungs- und Lesefehlern wartet die Cloud-Automatik zwei Minuten und prüft die betroffene Phase einmal erneut. Unklare Schreibergebnisse, Anmeldeprobleme und manuelle Aufträge werden nicht automatisch wiederholt.
+- Fehlermeldungen, Gast-Sitzungserkennung und Tests für Postfach, Teamglocke, Favoritennachrichten und Angebote ergänzt. Keine historischen Nachrichten oder Angebote erneut versendet.
+
 ## 2026-12-22 - Juna - Falsche Vinted-Kontosperren bei abgemeldeten Gast-Sitzungen (Code 106) beheben
 
 - **Kein falscher Dauerbann bei `code: 106` (`vinted-account-restriction-probe.ts`, `vinted-account-restriction-codes.md`):** Am 22.12.2026 wurde belegt, dass Vinted nach einem fehlgeschlagenen `/session-refresh` (`/web/api/auth/expire-cookies`) Gast-Tokens (`scope: "public"`) setzt und `/api/v2/users/current` dann mit `HTTP 403 { code: 106, message_code: "access_denied" }` ablehnt — selbst bei gesunden Konten und beim ursprünglichen Referenzkonto vom 17.12.2026. `106` wurde deshalb aus `vintedPermanentBanCodes` entfernt und landet nur noch als Rohsignal in der Codeliste.

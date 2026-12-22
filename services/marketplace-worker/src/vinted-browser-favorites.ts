@@ -6,7 +6,12 @@ import type {
   MarketplaceFavoriteOfferResult,
 } from '../../../supabase/functions/_shared/marketplace-message-contracts.d.ts';
 import { readVintedCsrfToken } from './vinted-browser-messages.ts';
-import { VintedImportRequestError, type VintedReadSource } from './vinted-account-import.ts';
+import { isVintedSessionRenewal } from './vinted-session-renewal.ts';
+import {
+  hasLoggedOutVintedAccessCookie,
+  VintedImportRequestError,
+  type VintedReadSource,
+} from './vinted-account-import.ts';
 import { VintedDirectReader } from './vinted-direct-reader.ts';
 import {
   createInboxReader,
@@ -335,6 +340,7 @@ function requestsFor(page: VintedReadSource, accountId: string, authorize: () =>
     await assertAuthorized();
     // Schreibaktionen brauchen immer den Browser.
     if (page instanceof VintedDirectReader) throw new FavoriteRequestError('login_required');
+    if (isVintedSessionRenewal(page)) throw new FavoriteRequestError('provider_unavailable');
     const token = await readVintedCsrfToken(page);
     if (typeof token !== 'string' || !token.trim() || token.length > 512 || /[\r\n]/.test(token))
       throw new FavoriteRequestError('login_required');
@@ -393,6 +399,12 @@ function requestsFor(page: VintedReadSource, accountId: string, authorize: () =>
       throw new FavoriteRequestError('provider_unavailable');
     }
     if (response.status < 200 || response.status >= 300) {
+      if (
+        response.status === 403 &&
+        path === '/api/v2/users/current' &&
+        (await hasLoggedOutVintedAccessCookie(page))
+      )
+        throw new FavoriteRequestError('login_required');
       const forbiddenRejection =
         response.status === 403 &&
         options?.allowForbiddenRejection === true &&
@@ -513,6 +525,17 @@ function requestsFor(page: VintedReadSource, accountId: string, authorize: () =>
   }
   return { csrf, request, requestWithMeta, readOptional, identify, item, hasConversation };
 }
+// Nur sichere Lesefehler dürfen die Automatik erneut einreihen. Keine Texte oder Kontodaten protokollieren.
+function preflightFailure(code: string, step: string): string {
+  if (!['invalid_response', 'provider_unavailable', 'timeout'].includes(code)) return code;
+  process.stderr.write(
+    `${JSON.stringify({ event: 'vinted_favorite_preflight_failed', step, code })}\n`,
+  );
+  return code === 'invalid_response'
+    ? 'favorite_preflight_invalid_response'
+    : 'favorite_preflight_unavailable';
+}
+
 export async function sendVintedFavoriteMessage(
   page: Page,
   accountId: string,
@@ -523,6 +546,7 @@ export async function sendVintedFavoriteMessage(
   if (!validCommand(accountId, command)) return { outcome: 'failed', errorCode: 'invalid_command' };
   const requests = requestsFor(page, accountId, authorize);
   let step = 'identity';
+  let beforeCreate = true;
   try {
     const token = await requests.csrf();
     await requests.identify();
@@ -536,6 +560,7 @@ export async function sendVintedFavoriteMessage(
     step = 'identity';
     await requests.identify();
     step = 'create';
+    beforeCreate = false;
     const created = await requests.requestWithMeta(
       `${messagingUrl}/inquiries`,
       { item_ids: [command.itemId], receiver_id: command.recipientId },
@@ -682,7 +707,12 @@ export async function sendVintedFavoriteMessage(
         (attempted && !(error instanceof FavoriteRequestError && error.rejected))
           ? 'outcome_unknown'
           : 'failed',
-      errorCode: code === 'provider_rejected' ? `favorite_${step}_rejected` : code,
+      errorCode:
+        code === 'provider_rejected'
+          ? `favorite_${step}_rejected`
+          : beforeCreate
+            ? preflightFailure(code, step)
+            : code,
     };
   }
 }
@@ -876,12 +906,13 @@ export async function sendVintedFavoriteOffer(
       ? { outcome: 'sent', externalOfferId: offerId }
       : { outcome: 'outcome_unknown', errorCode: 'offer_unconfirmed' };
   } catch (error) {
+    const code = error instanceof FavoriteRequestError ? error.code : 'provider_unavailable';
     return {
       outcome:
         attempted && !(error instanceof FavoriteRequestError && error.rejected)
           ? 'outcome_unknown'
           : 'failed',
-      errorCode: error instanceof FavoriteRequestError ? error.code : 'provider_unavailable',
+      errorCode: attempted ? code : preflightFailure(code, 'offer'),
     };
   }
 }

@@ -78,7 +78,7 @@ begin
       if tg_op='UPDATE' and old.sale_state=new.sale_state then return new; end if;
       area:='sales';
       label:=case new.sale_state when 'sold' then 'Neuer Verkauf' when 'completed' then 'Verkauf abgeschlossen'
-        when 'shipped' then 'Artikel verschickt' else 'Verkauf storniert' end;
+        when 'shipped' then 'Artikel verschickt' when 'relisted' then 'Artikel wieder eingestellt' else 'Verkauf storniert' end;
       event:=event||':'||new.sale_state;
     when 'ebay_sale_notifications' then market:='ebay';area:='sales';label:='Neuer Verkauf';
     when 'marketplace_message_notifications' then
@@ -122,23 +122,44 @@ $$;
 -- Die Transaktions- und Verkäufer-IDs sind privat. Nur die Übereinstimmung für eine
 -- eigene, weiterhin berechtigte Glockenmeldung darf nach außen gelangen.
 create function public.vinted_shipment_has_chat_alert(p_notification_id bigint)
-returns boolean language sql stable security definer set search_path = '' as $$
-  select exists (
+returns boolean language plpgsql stable security definer set search_path = '' as $$
+begin
+  return exists (
     select from public.team_notifications n
     join public.workspace_members m on m.id=n.member_id and m.user_id=(select auth.uid())
-    join public.vinted_sale_draft_sources d on d.workspace_id=m.workspace_id
-      and d.id=substring(n.event_key from '^vinted_sale_draft_sources:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):shipped$')::uuid
+    join lateral (
+      select d.seller_account_id,d.transaction_id
+      from public.vinted_sale_draft_sources d
+      where n.category='sales' and d.workspace_id=m.workspace_id
+        and d.id=substring(n.event_key from '^vinted_sale_draft_sources:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):[^:]+$')::uuid
+      union all
+      select v.seller_id,entry.external_id
+      from public.vinted_shipments v
+      join public.marketplace_account_entries entry on entry.workspace_id=v.workspace_id
+        and entry.connection_id=v.connection_id and entry.id=v.sale_id
+      where n.category='shipping' and v.workspace_id=m.workspace_id
+        and v.id=substring(n.event_key from '^vinted_shipping:([0-9]+):[^:]+$')::bigint
+    ) source on true
     join public.marketplace_connections c on c.workspace_id=m.workspace_id
-      and c.marketplace='vinted' and c.external_account_id=d.seller_account_id
+      and c.marketplace='vinted' and c.external_account_id=source.seller_account_id
     join public.marketplace_account_entries sale on sale.workspace_id=c.workspace_id
-      and sale.connection_id=c.id and sale.kind='sale' and sale.external_id=d.transaction_id
-      and sale.body->>'sellerId'=d.seller_account_id
+      and sale.connection_id=c.id and sale.kind='sale' and sale.external_id=source.transaction_id
+      and sale.body->>'sellerId'=source.seller_account_id
     join public.marketplace_message_notifications msg on msg.workspace_id=c.workspace_id
       and msg.connection_id=c.id and msg.external_account_id=c.external_account_id
       and msg.external_conversation_id=sale.body->>'externalConversationId'
-    where n.id=p_notification_id and n.marketplace='vinted' and n.category='sales'
+    where n.id=p_notification_id and n.marketplace='vinted'
       and public.team_has_permission(m.workspace_id,'vinted')
-      and msg.notification_kind='shipment_sent' and msg.notified_at is not null and msg.conversation_id is not null
+      and msg.notified_at is not null and msg.conversation_id is not null
+      and case split_part(n.event_key,':',3)
+        when 'sold' then msg.notification_kind='sale_sold'
+        when 'shipped' then msg.notification_kind='shipment_sent'
+        when 'completed' then msg.notification_kind='order_completed'
+        when 'cancelled' then msg.notification_kind in ('order_cancelled','transaction_cancelled')
+        when 'relisted' then msg.notification_kind='item_relisted'
+        when 'Problem gemeldet' then msg.notification_kind='issue_reported'
+        when 'Rücksendung unterwegs' then msg.notification_kind='return_shipped'
+        else false end
       -- Bei erneutem Verkauf im selben Chat zählt keine ältere Versandmeldung.
       and case when public.marketplace_publication_time_valid(sale.body->>'occurredAt',sale.observed_at)
         then msg.occurred_at>=(sale.body->>'occurredAt')::timestamptz else true end
@@ -149,6 +170,7 @@ returns boolean language sql stable security definer set search_path = '' as $$
           and copy.event_key='marketplace_message_notifications:'||msg.id
       ))
   );
+end;
 $$;
 revoke all on function public.vinted_shipment_has_chat_alert(bigint) from public,anon;
 grant execute on function public.vinted_shipment_has_chat_alert(bigint) to authenticated;
@@ -161,7 +183,8 @@ language sql stable security invoker set search_path = '' as $$
       select * from public.team_notifications where member_id=m.id
         -- Frühere Meldungen zu bestätigten und geprüften Inseraten bleiben gespeichert, aber ausgeblendet.
         and not (category='listings' and event_key ~ ':(confirmed|outcome_unknown)$')
-        and not (marketplace='vinted' and category='sales' and event_key like 'vinted_sale_draft_sources:%:shipped'
+        and not (marketplace='vinted' and ((category='sales' and event_key like 'vinted_sale_draft_sources:%')
+          or (category='shipping' and split_part(event_key,':',3) in ('Problem gemeldet','Rücksendung unterwegs')))
           and public.vinted_shipment_has_chat_alert(id))
         order by created_at desc,id desc limit 50
     ) n where m.user_id=(select auth.uid()) order by n.created_at desc,n.id desc;

@@ -233,6 +233,8 @@ test('verified platform events distinguish transaction stages while ordinary cha
     ['shipment', 'held_at_post_office', 'Angekommen!', 'ready_for_pickup'],
     ['delivery', 'delivered', 'Prüfe deine Bestellung', 'delivered'],
     ['', '', 'Geliefert', 'delivered'],
+    ['shipment', 'shipment_completed', 'Geliefert', 'delivered'],
+    ['delivery', '', 'Sendung zugestellt', 'delivered'],
     ['', '', 'Sendung zugestellt', 'delivered'],
     ['completion', 'completed', 'Fertig!', 'order_completed'],
     ['delivery', 'suspended_by_buyer', 'Bestellung unterbrochen', 'order_suspended'],
