@@ -2,7 +2,7 @@ import { renderVintedListingPhoto } from '../../../../supabase/functions/_shared
 import { exportVintedListingPhoto } from '../../src/vinted-browser-photo-export.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium, type Page } from 'playwright';
+import { firefox, type Page } from 'playwright';
 import {
   createRandomVintedUploadFileName,
   readVintedPhotoReceipt,
@@ -19,7 +19,7 @@ import { MarketplaceBrowserHttpApi } from '../../src/marketplace-browser-http-ap
 import { VintedListingPhotoSource } from '../../src/vinted-listing-photo-source.ts';
 
 const imageBytes = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=',
+  'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAADklEQVQIW2NkgAJGGAMAAC0AA7HLAIQAAAAASUVORK5CYII=',
   'base64',
 );
 const originals: MarketplaceListingSnapshot['images'] = [
@@ -186,7 +186,7 @@ async function fixture(
 }
 
 test('uses native photo input once per original and preserves the visible order after Begin', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage(),
       f = await fixture(page);
@@ -220,7 +220,7 @@ test('uses native photo input once per original and preserves the visible order 
 });
 
 test('accepts Vinted conversions and rechecks both confirmed photos in order before submit', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     for (const mode of ['receipt', 'responsive', 'converted', 'previewVariant'] as const) {
       const page = await browser.newPage(),
@@ -258,8 +258,8 @@ test('accepts Vinted conversions and rechecks both confirmed photos in order bef
     await browser.close();
   }
 });
-test('HTTP 200 bestätigt beide Fotos auch ohne abgefangene Multipart-Anfrage in Chromium', async () => {
-  const browser = await chromium.launch();
+test('HTTP 200 bestätigt beide Fotos bei einem nativen Multipart-Upload in Firefox', async () => {
+  const browser = await firefox.launch();
   const files: number[] = [];
   const server = createServer(async (request, response) => {
     if (request.method !== 'POST') {
@@ -281,7 +281,7 @@ test('HTTP 200 bestätigt beide Fotos auch ohne abgefangene Multipart-Anfrage in
   try {
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const page = await browser.newPage();
-    // Kein page.route(): Erst die Interception macht den Dateiinhalt für Playwright sichtbar.
+    // Kein page.route(), damit Firefox selbst den Multipart-Upload sendet.
     await page.goto('http://127.0.0.1:' + (server.address() as AddressInfo).port);
     for (const [index, original] of originals.entries()) {
       await page
@@ -314,7 +314,7 @@ test('HTTP 200 bestätigt beide Fotos auch ohne abgefangene Multipart-Anfrage in
 });
 
 test('direct item uploads keep their local preview and unique image IDs in order', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     for (const mode of [
       'direct',
@@ -369,15 +369,34 @@ test('direct item uploads keep their local preview and unique image IDs in order
   }
 });
 test('direct uploads wait for a usable photo input before each of 1, 2, 5, 10 and 20 selections', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     for (const count of [1, 2, 5, 10, 20]) {
-      const images = Array.from({ length: count }, (_, index) => ({
-        ...originals[0]!,
-        id: String(index + 1),
-        fileName: 'photo-' + (index + 1) + '.png',
-      }));
       const page = await browser.newPage();
+      // Fünf echte JPEGs mit unterscheidbaren Breiten prüfen die Reihenfolge der sichtbaren Fotos.
+      const jpegs =
+        count === 5
+          ? (
+              await page.evaluate(() =>
+                Array.from({ length: 5 }, (_, index) => {
+                  const canvas = document.createElement('canvas');
+                  canvas.width = 100 + index;
+                  canvas.height = 120;
+                  return canvas.toDataURL('image/jpeg').split(',')[1]!;
+                }),
+              )
+            ).map((data) => Buffer.from(data, 'base64'))
+          : [];
+      const images: MarketplaceListingSnapshot['images'] = Array.from(
+        { length: count },
+        (_, index) => ({
+          ...originals[0]!,
+          id: String(index + 1),
+          fileName: 'photo-' + (index + 1) + (jpegs.length ? '.jpg' : '.png'),
+          mimeType: jpegs.length ? 'image/jpeg' : 'image/png',
+          byteSize: (jpegs[index] ?? imageBytes).length,
+        }),
+      );
       const f = await fixture(page, 'direct', images);
       const loadPhoto = async (id: string) => {
         if (count === 5 && (id === '2' || id === '4')) {
@@ -401,7 +420,8 @@ test('direct uploads wait for a usable photo input before each of 1, 2, 5, 10 an
             }, 350);
           }, id);
         }
-        return f.loadPhoto(id);
+        const image = await f.loadPhoto(id);
+        return { ...image, bytes: new Uint8Array(jpegs[Number(id) - 1] ?? image.bytes) };
       };
       const result = await uploadVintedListingPhotos(
         page,
@@ -414,6 +434,14 @@ test('direct uploads wait for a usable photo input before each of 1, 2, 5, 10 an
       );
       const ids = images.map((image) => image.id);
       assert.equal(await page.locator('#photos').getAttribute('data-missed'), null);
+      if (jpegs.length) {
+        assert.deepEqual(
+          await page
+            .locator('#photos img')
+            .evaluateAll((nodes) => nodes.map((node) => (node as HTMLImageElement).naturalWidth)),
+          [100, 101, 102, 103, 104],
+        );
+      }
       assert.equal(f.calls.filter((call) => call === 'upload:direct').length, count);
       assert.equal(f.calls.filter((call) => call === 'begin').length, 1);
       assert.ok(vintedUploadGridMatches(result, await readVintedUploadGrid(page, result), ids));
@@ -433,7 +461,7 @@ test('direct uploads wait for a usable photo input before each of 1, 2, 5, 10 an
 });
 
 test('missing second tile distinguishes an ignored selection, a hint and a receipt without retrying', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     for (const [mode, step] of [
       ['blocked', 'photo_input_not_ready'],
@@ -506,8 +534,47 @@ test('missing second tile distinguishes an ignored selection, a hint and a recei
   }
 });
 
+test('Firefox bestätigt nach der Uploadantwort nur die endgültige zweite Vorschau', async () => {
+  const browser = await firefox.launch();
+  try {
+    const page = await browser.newPage();
+    const f = await fixture(page, 'direct');
+    let replaced = false;
+    const authorize = async () => {
+      await f.authorize();
+      if (replaced || f.calls.filter((call) => call === 'upload:direct').length !== 2) return;
+      replaced = true;
+      await page.evaluate(async () => {
+        const second = document.querySelectorAll('img')[1]!;
+        second.src = URL.createObjectURL(document.querySelector('input')!.files![0]!);
+        await second.decode();
+      });
+    };
+    const photos = await uploadVintedListingPhotos(
+      page,
+      '789',
+      originals,
+      f.loadPhoto,
+      f.beforeWrite,
+      authorize,
+      { uploadTimeoutMs: 1500 },
+    );
+    assert.ok(replaced);
+    assert.equal(f.calls.filter((call) => call === 'upload:direct').length, 2);
+    assert.ok(
+      vintedUploadGridMatches(
+        photos,
+        await readVintedUploadGrid(page, photos),
+        originals.map((image) => image.id),
+      ),
+    );
+  } finally {
+    await browser.close();
+  }
+});
+
 test('a repeated direct image ID does not confirm the next photo', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage(),
       f = await fixture(page, 'directSameId');
@@ -522,7 +589,7 @@ test('a repeated direct image ID does not confirm the next photo', async () => {
   }
 });
 test('rejects mismatched, ambiguous or missing photo receipts without uploading a second photo', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     for (const [mode, step, httpStatus] of [
       ['directWrongUser', 'photo_upload_unverified', 201],
@@ -577,7 +644,7 @@ test('generates fresh cryptic numeric upload filenames matching mime type', () =
   assert.notEqual(jpgName, secondJpgName);
 });
 test('rejects existing photos, foreign accounts and absent Begin acknowledgment before upload', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     for (const scenario of [
       { mode: 'existing', account: '789', lostBegin: false },
@@ -608,7 +675,7 @@ test('rejects existing photos, foreign accounts and absent Begin acknowledgment 
   }
 });
 test('a blob preview never confirms upload, and changed earlier photos never confirm the order', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     for (const mode of ['preview', 'reorder'] as const) {
       const page = await browser.newPage(),
@@ -630,7 +697,7 @@ test('a blob preview never confirms upload, and changed earlier photos never con
   }
 });
 test('permission or account changes after loading the first original block upload', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     for (const revoked of [false, true]) {
       const page = await browser.newPage(),
@@ -663,7 +730,7 @@ test('permission or account changes after loading the first original block uploa
   }
 });
 test('photos appearing while loading the private original are rejected before Begin', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage(),
       f = await fixture(page);
@@ -696,7 +763,7 @@ test('photos appearing while loading the private original are rejected before Be
 });
 
 test('export uses an immutable original, strips metadata and applies edits only to the native upload file', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     const raw = Buffer.from(
@@ -781,7 +848,7 @@ test('export uses an immutable original, strips metadata and applies edits only 
 });
 
 test('uploads the approved replacement in full without applying prior crop or color settings', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     const f = await fixture(page);
@@ -840,7 +907,7 @@ test('uploads the approved replacement in full without applying prior crop or co
 });
 
 test('preview and upload share filters and frame sizes without changing the original or its aspect', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     const base64 = await page.evaluate(() => {
@@ -1097,7 +1164,7 @@ test('preview and upload share filters and frame sizes without changing the orig
 });
 
 test('reads and edits a CDN photo without CORS through the authenticated same-origin endpoint', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   const servers: Server[] = [];
   const listen = async (server: Server) => {
     servers.push(server);

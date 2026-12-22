@@ -43,7 +43,17 @@ import type { VintedListingCatalogRead } from './vinted-listing-catalog.ts';
 import type { MarketplaceListingPhoto } from './marketplace-listing-photo.ts';
 
 export type BrowserConnection = Pick<Browser, 'close' | 'version'> &
-  Partial<Pick<Browser, 'contexts' | 'newBrowserCDPSession'>>;
+  Partial<Pick<Browser, 'contexts'>>;
+
+/** Nur diese Werte darf der Worker dem Broker für eine isolierte Sitzung mitteilen. */
+export interface BrowserLaunchSettings {
+  readonly headless?: false;
+  readonly locale?: 'de-DE';
+  readonly viewport?: { width: number; height: number };
+  readonly proxy?: { server: string; username?: string; password?: string };
+  readonly acceptDownloads?: false;
+  readonly timeout?: 60_000;
+}
 
 export interface BrowserDragPoint {
   x: number;
@@ -281,7 +291,7 @@ export class ChromiumStartError extends Error {
   readonly phase: 'network' | 'launch' | 'initialize';
   readonly detail: string;
   constructor(phase: 'network' | 'launch' | 'initialize', detail: string) {
-    super('Chromium-Start fehlgeschlagen');
+    super('Browserstart fehlgeschlagen');
     this.phase = phase;
     this.detail = detail;
   }

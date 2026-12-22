@@ -19,14 +19,13 @@ const sharedWorkerInputs =
   /^(?:tools\/flipbase-extension\/vinted-(?:(?:negotiation|listing)-runtime|local-inbox-events)\.js|supabase\/functions\/_shared\/(?:marketplace-(?:message|inbox-event|negotiation|listing|profile)-contracts\.d\.ts|marketplace-inbox-notification-kinds\.(?:mjs|d\.mts)|vinted-listing-photo-renderer\.mts|vinted-listing-edit-(?:form|intent)\.(?:mjs|d\.mts)|vinted-selling-tree\.(?:mjs|d\.mts)|kleinanzeigen-listing-(?:validation\.mts|contracts\.ts)))$/u;
 const imageCheckPath = 'scripts/check-marketplace-images.sh';
 const deploymentPaths = /^deploy\/(?:.*chromium.*|docker-compose\.marketplace[^/]*)$/u;
-const sessionPilotInputs =
-  /^tools\/cloud-browser-pilot\/(?:proxy-forwarder|chrome-window-close)\.mjs$/u;
+const sessionBrowserTest = workerRoot + 'test/browser/camoucat-session.browser.test.ts';
 
 function isNativeBrowserTest(path) {
-  // Der Chrome-Prozess-/Containerfall bleibt in der echten Session-Image-Prüfung.
+  // Der Camoucat-Test läuft im Session-Image mit der dort installierten Browser-Version.
   return (
     /^services\/marketplace-worker\/test\/browser\/.*\.browser\.test\.ts$/u.test(path) &&
-    !path.endsWith('/chrome-session-stop.browser.test.ts')
+    path !== sessionBrowserTest
   );
 }
 
@@ -101,8 +100,9 @@ export function selectMarketplaceChecksFromFiles(paths, files) {
     workerImageRequired ||
     selected.some(
       (path) =>
-        sessionPilotInputs.test(path) ||
-        /^services\/marketplace-worker\/(?:\.dockerignore$|Dockerfile\.chromium-session$|runtime\/|test\/browser\/chrome-session-stop\.browser\.test\.ts$)/u.test(
+        path === 'tools/cloud-browser-pilot/proxy-forwarder.mjs' ||
+        path === sessionBrowserTest ||
+        /^services\/marketplace-worker\/(?:\.dockerignore$|Dockerfile\.chromium-session$|runtime\/)/u.test(
           path,
         ),
     );

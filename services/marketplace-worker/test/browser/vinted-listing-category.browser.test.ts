@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium } from 'playwright';
+import { firefox } from 'playwright';
 import { createVintedListingFormFixture as fixture } from '../fixtures/vinted-listing-form.ts';
 import {
   readVintedListingNewCategory,
@@ -12,7 +12,7 @@ import { BrowserSessionCommands } from '../../src/browser-session-commands.ts';
 import { VintedListingReadError } from '../../src/vinted-listing-read-error.ts';
 
 test('waits for the requested category instead of accepting visible choices from the previous level', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     const form = await fixture(page, { categoryLoadingDelayMs: 200 });
@@ -29,7 +29,7 @@ test('waits for the requested category instead of accepting visible choices from
 });
 
 test('selects and confirms the requested category through modern bound controls without writing', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const form = await fixture(page, { modernControls: true, categoryLoadingDelayMs: 200 });
@@ -52,7 +52,7 @@ test('selects and confirms the requested category through modern bound controls 
 });
 
 test('category read preserves the failing field through the isolated transport without saving', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const context = await browser.newContext();
     const f = await fixture(
@@ -83,7 +83,7 @@ test('category read preserves the failing field through the isolated transport w
 });
 
 test('equivalent category suggestions with the same ID remain selectable', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     const f = await fixture(page);
@@ -105,7 +105,7 @@ test('equivalent category suggestions with the same ID remain selectable', async
 });
 
 test('isolated category read accepts the observed native color grid without saving', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const context = await browser.newContext();
     const f = await fixture(
@@ -128,7 +128,7 @@ test('isolated category read accepts the observed native color grid without savi
 });
 
 test('the real isolated transport returns current category choices and preserves user work', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const context = await browser.newContext(),
       original = await context.newPage();
@@ -148,7 +148,8 @@ test('the real isolated transport returns current category choices and preserves
     assert.equal(result.fields.find((field) => field.field === 'size')?.sizeGroupId, 14);
     assert.ok(authorizations > 5);
     assert.equal(await original.locator('#title').inputValue(), 'Meine eigene Arbeit');
-    assert.deepEqual(context.pages(), [original]);
+    assert.equal(context.pages().length, 1);
+    assert.ok(context.pages()[0] === original);
     assert.equal(f.writes(), 0);
   } finally {
     await browser.close();
@@ -156,7 +157,7 @@ test('the real isolated transport returns current category choices and preserves
 });
 
 test('reads category-specific options on its own fresh page without saving or touching user work', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const context = await browser.newContext();
     const f = await fixture(
@@ -195,7 +196,7 @@ test('reads category-specific options on its own fresh page without saving or to
 });
 
 test('rejects an existing page without navigating or closing it', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     const f = await fixture(page);
@@ -213,7 +214,7 @@ test('rejects an existing page without navigating or closing it', async () => {
 });
 
 test('rejects cached private content or another account before choosing a category', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     for (const cached of [true, false]) {
       const context = await browser.newContext();
@@ -235,7 +236,7 @@ test('rejects cached private content or another account before choosing a catego
 });
 
 test('discards category choices when authority is revoked during reading', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const context = await browser.newContext();
     const f = await fixture({

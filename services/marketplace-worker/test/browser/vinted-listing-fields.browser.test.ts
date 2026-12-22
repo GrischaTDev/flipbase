@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium, type Page } from 'playwright';
+import { firefox, type Page } from 'playwright';
 import { createVintedListingFormFixture as fixture } from '../fixtures/vinted-listing-form.ts';
 import {
   prepareVintedListingFields,
@@ -16,7 +16,7 @@ import { listingClaimFixture } from '../fixtures/marketplace-listing-claim.ts';
 const snapshot = listingClaimFixture.snapshot;
 
 test('centers a low modern color control before opening its anchored native grid', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 812 } });
     let requests = 0;
@@ -56,7 +56,7 @@ test('centers a low modern color control before opening its anchored native grid
 });
 
 test('keeps the package button name stable when recommendation and selected information move', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     await page.setContent(`${[2, 3]
@@ -84,7 +84,7 @@ test('keeps the package button name stable when recommendation and selected info
 });
 
 test('retains the value phase after successful guards when a text field cannot be filled', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     const form = await fixture(page);
@@ -121,7 +121,7 @@ test('retains the value phase after successful guards when a text field cannot b
 });
 
 test('distinguishes matching, clicking and closing for every ordinary choice', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     for (const field of ['size', 'condition', 'color', 'material'] as const) {
       for (const phase of ['match', 'choice', 'close'] as const) {
@@ -166,7 +166,7 @@ test('distinguishes matching, clicking and closing for every ordinary choice', a
 });
 
 test('distinguishes package matching and clicking failures', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     for (const phase of ['match', 'choice'] as const) {
@@ -196,7 +196,7 @@ test('distinguishes package matching and clicking failures', async () => {
 });
 
 test('reports native brand matching, clicking and confirmation as fixed phases', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     for (const phase of ['match', 'choice', 'selected'] as const) {
@@ -275,7 +275,7 @@ async function installBrandCloseFixture(page: Page, mode: 'ignored' | 'delayed' 
 
 for (const modernControls of [false, true]) {
   test(`closes an Escape-resistant brand list before selecting size with ${modernControls ? 'modern' : 'native'} controls`, async () => {
-    const browser = await chromium.launch();
+    const browser = await firefox.launch();
     try {
       const page = await browser.newPage();
       const form = await fixture(page, { modernControls, brandSearch: 'matching' });
@@ -309,7 +309,7 @@ for (const modernControls of [false, true]) {
 }
 
 test('waits for the brand list to disappear after Escape without an unnecessary outside click', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     await fixture(page, { brandSearch: 'matching' });
@@ -327,7 +327,7 @@ test('waits for the brand list to disappear after Escape without an unnecessary 
 });
 
 test('reports brand_close when the list cannot be dismissed and preserves the title', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const form = await fixture(page, { brandSearch: 'matching' });
@@ -347,7 +347,7 @@ test('reports brand_close when the list cannot be dismissed and preserves the ti
 });
 
 test('changes asynchronous multiple colors within one open list and still checks the selected IDs', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     let requests = 0;
@@ -391,7 +391,7 @@ test('changes asynchronous multiple colors within one open list and still checks
 });
 
 test('stops an open multiple selection when authority is revoked and closes its popup', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     await page.setContent(`<main id="content"><input id="color" readonly></main>
@@ -429,7 +429,7 @@ test('stops an open multiple selection when authority is revoked and closes its 
 });
 
 test('bricht eine nicht zuordenbare eigene Größe vor jedem Upload und Speichern ab', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     const f = await fixture(page);
@@ -458,7 +458,7 @@ test('bricht eine nicht zuordenbare eigene Größe vor jedem Upload und Speicher
 });
 
 test('prepares and rereads the observed native color and package controls without uploading or saving', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     const f = await fixture(page, {
@@ -487,7 +487,7 @@ test('prepares and rereads the observed native color and package controls withou
 });
 
 test('prepares and verifies modern bound controls while companion values stay provider ids', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const form = await fixture(page, {
@@ -538,7 +538,7 @@ for (const mutation of [
   'duplicate-companion',
 ] as const) {
   test(`preserves an independent ${mutation} field as unknown before preparing a publication`, async () => {
-    const browser = await chromium.launch();
+    const browser = await firefox.launch();
     try {
       const page = await browser.newPage();
       const form = await fixture(page, { modernControls: true });
@@ -591,7 +591,7 @@ for (const mutation of [
   });
 }
 test('finds an exact native brand outside popular choices and waits for asynchronous selection', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage(),
       f = await fixture(page, {
@@ -623,7 +623,7 @@ test('finds an exact native brand outside popular choices and waits for asynchro
   }
 });
 test('does not replace an unknown native brand ID with a similar or free brand label', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     for (const brandSearch of ['wrong_label', 'custom_only'] as const) {
       const page = await browser.newPage(),
@@ -652,7 +652,7 @@ test('does not replace an unknown native brand ID with a similar or free brand l
   }
 });
 test('lost authority during brand search prevents private content from being filled', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage(),
       f = await fixture(page, { brandSearch: 'matching' });
@@ -676,7 +676,7 @@ test('lost authority during brand search prevents private content from being fil
   }
 });
 test('prepares actual category-dependent choices and decimal price without saving or uploading', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage(),
       f = await fixture(page);
@@ -700,7 +700,7 @@ test('prepares actual category-dependent choices and decimal price without savin
   }
 });
 test('refuses label/ID contradictions, unknown fields and disabled choices before filling personal content', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     for (const scenario of [
       { options: {}, content: { ...content, sizeLabel: 'XL' } },
@@ -729,7 +729,7 @@ test('refuses label/ID contradictions, unknown fields and disabled choices befor
   }
 });
 test('preserves cached user work and rejects foreign accounts before choosing a category', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage(),
       f = await fixture(page, { cached: true });
@@ -750,7 +750,7 @@ test('preserves cached user work and rejects foreign accounts before choosing a 
 });
 
 test('uses the visible package label when its native radio control is hidden', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage(),
       f = await fixture(page, { hiddenPackage: true });
@@ -775,7 +775,7 @@ test('uses the visible package label when its native radio control is hidden', a
 });
 
 test('stops filling personal content when the authorization disappears during preparation', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage(),
       f = await fixture(page);
@@ -796,7 +796,7 @@ test('stops filling personal content when the authorization disappears during pr
 });
 
 test('stops filling when the category changes between authorization and the next field', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage(),
       f = await fixture(page);
@@ -820,7 +820,7 @@ test('stops filling when the category changes between authorization and the next
 });
 
 test('rereads saved content and ordered native photos without any provider write', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage(),
       f = await fixture(page);
@@ -974,7 +974,7 @@ test('rereads saved content and ordered native photos without any provider write
 });
 
 test('an explicitly reserved empty new form accepts remembered choices without accepting existing content', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage(),
       f = await fixture(page);

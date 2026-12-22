@@ -2,9 +2,9 @@ import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { posix } from 'node:path';
-import type { chromium } from 'playwright';
 import { browserCommandLimit, commandRecord } from './isolated-browser-actions.ts';
 import {
+  type BrowserLaunchSettings,
   CloudBrowserStopUncertainError,
   CloudBrowserStoppedUncleanlyError,
 } from './cloud-browser-contracts.ts';
@@ -22,7 +22,6 @@ import {
   type ChromiumStartupStep,
 } from './chromium-startup-steps.ts';
 
-type LaunchOptions = NonNullable<Parameters<typeof chromium.launchPersistentContext>[1]>;
 type DockerExecute = (argumentsList: string[], input?: string) => Promise<string>;
 type ChromiumStartStage =
   | 'launch_options'
@@ -51,7 +50,6 @@ export interface ChromiumContainerLauncherOptions {
   ) => void;
   onUncleanStop?: (exitCode: number, oomKilled: boolean) => void;
   stopResults?: ChromiumStopResultStore;
-  defaultEngine?: 'chrome' | 'camoucat';
 }
 
 async function executeDocker(argumentsList: string[], input?: string): Promise<string> {
@@ -148,7 +146,7 @@ export class ChromiumContainerLauncher {
       !/^[a-z][a-z0-9-]{0,63}$/.test(options.hostId) ||
       options.network !== 'flipbase-browser'
     ) {
-      throw new Error('Ungültige vertrauenswürdige Chromium-Containerkonfiguration');
+      throw new Error('Ungültige vertrauenswürdige Browser-Containerkonfiguration');
     }
     for (const directory of [
       options.profileRoot,
@@ -161,7 +159,7 @@ export class ChromiumContainerLauncher {
         directory === '/' ||
         /[,\n\r]/.test(directory)
       )
-        throw new Error('Ungültiger Chromium-Profilpfad');
+        throw new Error('Ungültiger Browser-Profilpfad');
     }
     this.options = options;
     this.execute = options.execute ?? executeDocker;
@@ -176,7 +174,7 @@ export class ChromiumContainerLauncher {
       directory !== posix.join(this.options.profileRoot, profileId) ||
       !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(profileId)
     )
-      throw new Error('Ungültiger Chromium-Profilpfad');
+      throw new Error('Ungültiger Browser-Profilpfad');
     return profileId;
   }
 
@@ -200,7 +198,7 @@ export class ChromiumContainerLauncher {
         Date.now() - attestation.checkedAt > 90_000 ||
         attestation.checkedAt > Date.now()
       ) {
-        throw new Error('Aktuelle Host-Firewallprüfung für Chromium fehlt');
+        throw new Error('Aktuelle Host-Firewallprüfung für den Browser fehlt');
       }
     }
     const network = record(
@@ -220,45 +218,27 @@ export class ChromiumContainerLauncher {
       record(array(ipam.Config)[0]).IPRange !== '172.30.88.128/25' ||
       record(array(ipam.Config)[0]).Gateway !== '172.30.88.1'
     ) {
-      throw new Error('Ungesichertes Chromium-Sitzungsnetz');
+      throw new Error('Ungesichertes Browser-Sitzungsnetz');
     }
   }
 
-  private safeLaunchOptions(options: LaunchOptions): Record<string, unknown> {
+  private safeLaunchOptions(options: BrowserLaunchSettings): Record<string, unknown> {
     const allowed = new Set([
       'headless',
-      'chromiumSandbox',
       'locale',
       'viewport',
       'proxy',
-      'args',
-      'env',
       'acceptDownloads',
       'timeout',
     ]);
-    const allowedEnvironment = new Set([
-      'PATH',
-      'HOME',
-      'LANG',
-      'LC_ALL',
-      'DISPLAY',
-      'TMPDIR',
-      'XDG_RUNTIME_DIR',
-      'TZ',
-      'SYSTEMROOT',
-      'WINDIR',
-      'TEMP',
-      'TMP',
-    ]);
     if (
       Object.keys(options).some((key) => !allowed.has(key)) ||
-      options.chromiumSandbox === false ||
-      options.args?.some((argument) => argument !== '--disable-dev-shm-usage') ||
-      options.acceptDownloads === true ||
-      (options.timeout !== undefined && options.timeout !== 60_000) ||
-      (options.env && Object.keys(options.env).some((key) => !allowedEnvironment.has(key)))
+      (options.headless !== undefined && options.headless !== false) ||
+      (options.locale !== undefined && options.locale !== 'de-DE') ||
+      (options.acceptDownloads !== undefined && options.acceptDownloads !== false) ||
+      (options.timeout !== undefined && options.timeout !== 60_000)
     ) {
-      throw new Error('Nicht erlaubte Chromium-Startoption');
+      throw new Error('Nicht erlaubte Browser-Startoption');
     }
     return {
       headless: options.headless ?? false,
@@ -363,26 +343,24 @@ export class ChromiumContainerLauncher {
     if (!clean) throw new CloudBrowserStoppedUncleanlyError();
   }
 
-  async launch(directory: string, options: LaunchOptions = {}): Promise<void> {
+  async launch(directory: string, options: BrowserLaunchSettings = {}): Promise<void> {
     let stage: ChromiumStartStage = 'launch_options';
     let startupStep: ChromiumStartupStep | 'unknown' | 'unavailable' | undefined;
     try {
       const profileId = this.profileId(directory);
       const launchOptions = this.safeLaunchOptions(options);
-      if (this.options.defaultEngine === 'camoucat') {
-        launchOptions.engine = 'camoucat';
-      }
       stage = 'network_verification';
       await this.verifyNetwork();
       stage = 'image_verification';
       const image = record(
         array(JSON.parse(await this.execute(['image', 'inspect', this.options.image])))[0],
       );
+      const labels = record(record(image.Config).Labels);
       if (
-        record(record(image.Config).Labels)['de.flipbase.chromium.runtime'] !==
-        'isolated-actions-v1'
+        labels['de.flipbase.chromium.runtime'] !== 'isolated-actions-v1' ||
+        labels['de.flipbase.chromium.session'] !== 'camoucat'
       )
-        throw new Error('Das Cloud-Browserimage benötigt den normalen Chrome-Desktop');
+        throw new Error('Das Cloud-Browserimage benötigt die isolierte Camoucat-Sitzung');
       stage = 'profile_processes';
       if ((await this.inspectProfileProcesses(directory)).length)
         throw new CloudBrowserStopUncertainError();
@@ -445,7 +423,7 @@ export class ChromiumContainerLauncher {
           typeof address !== 'string' ||
           !/^172\.30\.88\.(?:12[89]|1[3-9]\d|2[0-4]\d|25[0-4])$/.test(address)
         )
-          throw new Error('Ungültiger privater Chromium-Endpunkt');
+          throw new Error('Ungültiger privater Browser-Endpunkt');
         const dimensions = record(launchOptions.viewport);
         if (typeof dimensions.width !== 'number' || typeof dimensions.height !== 'number')
           throw new Error('Browseranzeige fehlt');
@@ -469,10 +447,10 @@ export class ChromiumContainerLauncher {
             // Fehlermeldungen aus dem Container bleiben privat.
           }
           const state = record((await this.inspect(containerId, profileId)).State);
-          if (isCleanStartupFailure(state)) throw new Error('Chromium-Start wurde beendet');
+          if (isCleanStartupFailure(state)) throw new Error('Browserstart wurde beendet');
           await new Promise((resolve) => setTimeout(resolve, 250));
         }
-        throw new Error('Chromium-Sitzung nicht bereit');
+        throw new Error('Browser-Sitzung nicht bereit');
       } catch {
         // Vor dem Stopp die zuletzt erreichte Startstufe lesen, damit hängende Starts
         // eine Ursache im Protokoll haben. Nur feste Werte, nie Containerausgaben.
@@ -484,7 +462,7 @@ export class ChromiumContainerLauncher {
           throw new CloudBrowserStopUncertainError();
         }
         if (!clean) throw new CloudBrowserStoppedUncleanlyError();
-        throw new Error('Chromium-Containerstart fehlgeschlagen');
+        throw new Error('Browser-Containerstart fehlgeschlagen');
       }
     } catch (error) {
       try {

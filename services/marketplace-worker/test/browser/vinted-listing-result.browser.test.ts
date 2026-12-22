@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium, type Page } from 'playwright';
+import { firefox, type Page } from 'playwright';
 import {
   readVintedListingActiveState,
   readVintedPublishedListing,
@@ -9,7 +9,7 @@ import { hasVintedActiveListingEvidence } from '../../src/vinted-listing-contrac
 import { listingClaimFixture } from '../fixtures/marketplace-listing-claim.ts';
 
 test('Direktabruf bestätigt nur ein frisch gelesenes eigenes Inserat mit gleichem Inhalt und allen Fotos', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const source = listingClaimFixture.snapshot;
@@ -138,7 +138,6 @@ test('Direktabruf bestätigt nur ein frisch gelesenes eigenes Inserat mit gleich
     assert.equal(await read(), 'mismatch');
     assert.equal(reads, previousReads);
     identity = 123;
-    await page.context().setOffline(true);
     redirect = true;
     assert.equal(await read(), null);
     assert.equal(reads, previousReads + 1);
@@ -211,7 +210,7 @@ async function fixture(
 }
 
 test('active state requires a fresh selected owner filter and the exact ID and title without writes', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const writes = await fixture(page);
@@ -231,11 +230,11 @@ test('active state requires a fresh selected owner filter and the exact ID and t
 });
 
 test('an initially empty owner profile is read without waiting for a nonexistent old row', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
-    page.setDefaultTimeout(300);
     await fixture(page, { emptyInitially: true, missing: true });
+    page.setDefaultTimeout(300);
     assert.equal(
       await readVintedListingActiveState(page, '123', '98765', 'Jacke', () => Promise.resolve()),
       false,
@@ -246,7 +245,7 @@ test('an initially empty owner profile is read without waiting for a nonexistent
 });
 
 test('active state reads the exact article title from the observed Vinted metadata caption', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     for (const condition of ['Sehr gut', 'Neu, ohne Etikett', 'Neu, mit Etikett']) {
@@ -269,7 +268,7 @@ test('active state reads the exact article title from the observed Vinted metada
 });
 
 test('the shared status reader requires visible unique controls, owner scope and the exact filtered row', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     await page.route('**/*', (route) =>
@@ -366,7 +365,7 @@ test('the shared status reader requires visible unique controls, owner scope and
 });
 
 test('an old matching row cannot prove success once the selected filter removes it', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const writes = await fixture(page, { missing: true });
@@ -386,7 +385,7 @@ test('an old matching row cannot prove success once the selected filter removes 
 });
 
 test('a different account or revoked authority stops the state read', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     await fixture(page, { foreign: true });

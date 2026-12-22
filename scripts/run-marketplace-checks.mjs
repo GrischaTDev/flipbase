@@ -89,7 +89,7 @@ export function marketplaceCheckCommands(kind, plan, { shard, concurrency } = {}
         !/^services\/marketplace-worker\/test\/browser\/[a-z0-9-]+\.browser\.test\.ts$/u.test(
           path,
         ) ||
-        path.endsWith('/chrome-session-stop.browser.test.ts'),
+        path.endsWith('/camoucat-session.browser.test.ts'),
     )
   )
     throw new Error('Ungültige native Worker-Browserauswahl.');

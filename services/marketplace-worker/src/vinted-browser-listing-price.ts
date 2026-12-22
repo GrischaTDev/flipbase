@@ -1,3 +1,4 @@
+import { closeReservedListingPage } from './browser-step-limit.ts';
 import { beforeVintedWrite } from './vinted-write-authorization.ts';
 import type { Page } from 'playwright';
 import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
@@ -167,6 +168,6 @@ export async function updateVintedListingPrice(
   } catch {
     throw vintedListingUpdateFailure(authorizationFailed ? 'authorize' : step);
   } finally {
-    await page.close();
+    await closeReservedListingPage(page);
   }
 }

@@ -1,3 +1,4 @@
+import { closeReservedListingPage } from './browser-step-limit.ts';
 import type { Page, Locator } from 'playwright';
 import type {
   VintedListingCategoryFields,
@@ -364,6 +365,6 @@ export async function readVintedListingNewCategory(
       throw error;
     throw new VintedListingReadError(step);
   } finally {
-    await page.close();
+    await closeReservedListingPage(page);
   }
 }

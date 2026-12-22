@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium } from 'playwright';
+import { firefox } from 'playwright';
 import {
   readVintedSellingTree,
   readVintedSellingTreeFromCurrentPage,
 } from '../../src/vinted-browser-selling-tree.ts';
 for (const foreign of [false, true])
   test(`reads a native account tree without provider writes (foreign=${foreign})`, async () => {
-    const browser = await chromium.launch({ headless: true });
+    const browser = await firefox.launch({ headless: true });
     try {
       const page = await browser.newPage();
       let writes = 0;
@@ -53,7 +53,7 @@ for (const foreign of [false, true])
 
 for (const foreign of [false, true])
   test(`reads the selling tree directly on the open main page without opening /items/new (foreign=${foreign})`, async () => {
-    const browser = await chromium.launch({ headless: true });
+    const browser = await firefox.launch({ headless: true });
     try {
       const page = await browser.newPage();
       let writes = 0;

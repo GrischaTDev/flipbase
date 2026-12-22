@@ -429,6 +429,9 @@ async function submitVintedLoginOnce(
     await enterCredential(username, credentials.username);
     currentStep = 'fill_password';
     await enterCredential(password, credentials.password);
+    // Bei gesperrtem Absenden kann Tab im letzten Firefox-Eingabefeld bleiben.
+    // Den Feldwechsel abschließen, damit das Formular sein natives change erhält.
+    if (!desktopInput) await password.blur({ timeout: 5_000, signal });
     await authorizeLoginPage();
     const verifyCredentialValues = async () => {
       if (

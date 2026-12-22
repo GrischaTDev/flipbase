@@ -11,7 +11,8 @@ const views = [
   'unknown',
 ] as const;
 const checks = ['none', ...vintedChallengeKinds, 'unknown'] as const;
-const chromeVersion = /^\d{1,3}(?:\.\d{1,6}){3}$/;
+// Firefox liefert z. B. „153.0“, ältere Diagnoseeinträge enthalten vier Komponenten.
+const browserVersion = /^\d{1,3}(?:\.\d{1,6}){1,3}$/;
 
 interface LoginFailures {
   transport: number;
@@ -66,7 +67,7 @@ export function parseLoginObservation(input: unknown): LoginObservation {
     !knownView ||
     !knownCheck ||
     Object.keys(input).length !== (failures === undefined ? 3 : 4) ||
-    (version !== null && (typeof version !== 'string' || !chromeVersion.test(version)))
+    (version !== null && (typeof version !== 'string' || !browserVersion.test(version)))
   )
     throw new Error('Ungültige Anmeldediagnose');
   const observation: LoginObservation = { version, view: knownView, check: knownCheck };
@@ -86,7 +87,7 @@ export function parseLoginObservation(input: unknown): LoginObservation {
 
 export async function observeLoginPage(page: Page, version: string): Promise<LoginObservation> {
   const result: LoginObservation = {
-    version: chromeVersion.test(version) ? version : null,
+    version: browserVersion.test(version) ? version : null,
     view: 'unknown',
     check: 'unknown',
   };

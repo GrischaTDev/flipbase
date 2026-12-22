@@ -1,4 +1,4 @@
-import type { VintedReadPurpose } from './vinted-sync-direct-or-chrome.ts';
+import type { VintedReadPurpose } from './vinted-sync-direct-or-browser.ts';
 import type { CloudBrowserHandle } from './cloud-browser-contracts.ts';
 import {
   chromiumAccountProfileIdPattern,
@@ -17,7 +17,7 @@ interface BrowserProviders {
       profileId: string,
       connectionId: string,
       purpose: VintedReadPurpose,
-      waitForChrome: () => Promise<void>,
+      waitForBrowser: () => Promise<void>,
     ): Promise<CloudBrowserHandle>;
   };
   chromiumRegistry: Pick<ChromiumAccountProfileRegistry, 'resolve'>;
@@ -43,15 +43,15 @@ export class MarketplaceProfileBrowser {
   async openForRead(
     profileId: string,
     purpose: VintedReadPurpose,
-    waitForChrome: () => Promise<void>,
+    waitForBrowser: () => Promise<void>,
   ): Promise<CloudBrowserHandle> {
     const provider = await this.resolveProvider(profileId);
     const { chromium, chromiumRegistry } = this.providers;
     if (provider === chromium && chromium.openDirectFirst) {
       const { connectionId } = await chromiumRegistry.resolve(profileId);
-      return chromium.openDirectFirst(profileId, connectionId, purpose, waitForChrome);
+      return chromium.openDirectFirst(profileId, connectionId, purpose, waitForBrowser);
     }
-    await waitForChrome();
+    await waitForBrowser();
     return provider.open(profileId);
   }
   async stop(profileId: string): Promise<void> {

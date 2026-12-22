@@ -20,10 +20,8 @@ for (let attempt = 0; ; attempt++) {
 }
 const handle = await client.launch(`${root}/${profileId}`, {
   headless: false,
-  chromiumSandbox: true,
   locale: 'de-DE',
   viewport: { width: 1280, height: 900 },
-  args: ['--disable-dev-shm-usage'],
   acceptDownloads: false,
   timeout: 60000,
 });
@@ -35,7 +33,7 @@ await handle.run(async (browser) => {
   await browser.type('broker-fixture');
   await browser.press('Escape');
 });
-// Die feste API gibt weder BrowserContext noch CDP-Endpunkt an den Controller zurück.
+// Die feste API gibt weder BrowserContext noch Debug-Endpunkt an den Controller zurück.
 assert.equal(Object.hasOwn(handle, 'contexts'), false);
 await handle.close();
 assert.deepEqual(await client.inspectProfileProcesses(`${root}/${profileId}`), []);

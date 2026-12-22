@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium } from 'playwright';
+import { firefox } from 'playwright';
 import { updateVintedListing } from '../../src/vinted-browser-listing-edit.ts';
 import { updateVintedListingPrice } from '../../src/vinted-browser-listing-price.ts';
 import { readVintedListingPresence } from '../../src/vinted-browser-listing-delete.ts';
@@ -8,7 +8,7 @@ import { createVintedListingEditFormFixture } from '../fixtures/vinted-listing-e
 import { recordVintedWriteRequests } from '../../src/vinted-write-request-shape.ts';
 
 test('fehlende dauerhafte Schreibfreigabe verhindert den echten Speicherklick', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage(),
       form = await createVintedListingEditFormFixture(page);
@@ -29,7 +29,7 @@ test('fehlende dauerhafte Schreibfreigabe verhindert den echten Speicherklick', 
 });
 
 test('Lösch-Nachprüfung unterscheidet 404 und technische Fehler ohne eine Schreibanfrage', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     await createVintedListingEditFormFixture(page);
@@ -61,7 +61,7 @@ test('Lösch-Nachprüfung unterscheidet 404 und technische Fehler ohne eine Schr
 });
 
 test('ändert nur den Preis ohne Auswahllisten und bestätigt den gespeicherten Stand', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const form = await createVintedListingEditFormFixture(page);
@@ -90,7 +90,7 @@ test('ändert nur den Preis ohne Auswahllisten und bestätigt den gespeicherten 
 });
 
 test('bestätigt den gespeicherten Preis auch ohne Seitenwechsel und klickt nur einmal', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const form = await createVintedListingEditFormFixture(page, {
@@ -116,7 +116,7 @@ test('bestätigt den gespeicherten Preis auch ohne Seitenwechsel und klickt nur 
 });
 
 test('normalisierter Titel macht eine gespeicherte Preisänderung nicht unklar', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const form = await createVintedListingEditFormFixture(page, {
@@ -141,7 +141,7 @@ test('normalisierter Titel macht eine gespeicherte Preisänderung nicht unklar',
 });
 
 test('weist einen inzwischen geänderten Preis ohne Speichern ab', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const form = await createVintedListingEditFormFixture(page);
@@ -162,7 +162,7 @@ test('weist einen inzwischen geänderten Preis ohne Speichern ab', async () => {
 });
 
 test('bestätigt ignoriertes Speichern nicht und klickt nur einmal', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const form = await createVintedListingEditFormFixture(page, { ignoreSave: true });
@@ -185,7 +185,7 @@ test('bestätigt ignoriertes Speichern nicht und klickt nur einmal', async () =>
   }
 });
 test('bestätigt den Preis über Vinteds Speicherantwort, auch wenn das Nachlesen noch den alten Stand zeigt', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const form = await createVintedListingEditFormFixture(page, {
@@ -226,7 +226,7 @@ test('bestätigt den Preis über Vinteds Speicherantwort, auch wenn das Nachlese
 });
 
 test('eine abgelehnte Speicherantwort beendet das Warten sofort und bleibt zur Nachprüfung offen', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const form = await createVintedListingEditFormFixture(page, {
@@ -254,7 +254,7 @@ test('eine abgelehnte Speicherantwort beendet das Warten sofort und bleibt zur N
 });
 
 test('bestätigt einen bereits gespeicherten Zielpreis ohne einen zweiten Speicherklick', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const form = await createVintedListingEditFormFixture(page, { state: { price: '10,00 €' } });
@@ -275,7 +275,7 @@ test('bestätigt einen bereits gespeicherten Zielpreis ohne einen zweiten Speich
 });
 
 test('fremdes Konto, widerrufene Freigabe und bestehende Benutzerseite werden nicht beschrieben', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const form = await createVintedListingEditFormFixture(page, { foreign: true });
@@ -306,7 +306,7 @@ test('fremdes Konto, widerrufene Freigabe und bestehende Benutzerseite werden ni
 });
 
 test('übernimmt den neuen Preis auch wenn Vinted beim Fokussieren den bisherigen Preis neu rendert', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const form = await createVintedListingEditFormFixture(page, { formatPriceOnFocus: true });
@@ -327,7 +327,7 @@ test('übernimmt den neuen Preis auch wenn Vinted beim Fokussieren den bisherige
 });
 
 test('auch der einfache Bearbeitungs-Fallback fokussiert das Preisfeld vor der Eingabe', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const f = await createVintedListingEditFormFixture(page, {
@@ -354,7 +354,7 @@ test('auch der einfache Bearbeitungs-Fallback fokussiert das Preisfeld vor der E
 });
 
 test('Preisänderung erlaubt fehlende KI- und Push-Auswahl bei gepushten Inseraten, blockiert aber aktive oder unbekannte Checkboxen', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const form = await createVintedListingEditFormFixture(page, {
@@ -393,7 +393,7 @@ test('Preisänderung erlaubt fehlende KI- und Push-Auswahl bei gepushten Inserat
 });
 
 test('die Messung hört nur Vinteds schreibende Schnittstellenaufrufe des Hauptframes mit', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     await page.route('https://www.vinted.de/**', (route) =>

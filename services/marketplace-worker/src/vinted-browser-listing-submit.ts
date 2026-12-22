@@ -1,4 +1,5 @@
 import type { Page } from 'playwright';
+import { closeReservedListingPage } from './browser-step-limit.ts';
 import { setTimeout as wait } from 'node:timers/promises';
 import { vintedListingFormExtrasMatch } from './vinted-browser-listing-extras.ts';
 import { deleteVintedListing } from './vinted-browser-listing-delete.ts';
@@ -700,7 +701,7 @@ async function submitReservedVintedListing(
         )
           return await unconfirmed();
       } finally {
-        if (verificationPage !== page) await verificationPage.close();
+        if (verificationPage !== page) await closeReservedListingPage(verificationPage);
       }
       return confirmed(externalId, 'active');
     } catch (error) {
@@ -718,7 +719,7 @@ async function submitReservedVintedListing(
     // Nur feste Schrittnamen verlassen die Browsergrenze, keine Anbieterantworten.
     throw new VintedListingReadError(step);
   } finally {
-    await page.close();
+    await closeReservedListingPage(page);
   }
 }
 

@@ -140,12 +140,12 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-${{ runner.arch }}-playwright-chromium-${{ hashFiles('package-lock.json') }}
 
-      - name: Cache worker Chromium browser for manual publication
+      - name: Cache worker Firefox browser for manual publication
         if: ${{ github.event_name == 'workflow_dispatch' }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/flipbase-worker-browsers
-          key: ${{ runner.os }}-${{ runner.arch }}-worker-chromium-${{ hashFiles('services/marketplace-worker/package-lock.json') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-worker-firefox-${{ hashFiles('services/marketplace-worker/package-lock.json') }}
 
       # Bei übernommenem PR-Nachweis liefen Erweiterung und native Workerbrowser
       # bereits für denselben Dateibaum und dieselbe Auswahl. Manuelle Läufe und
@@ -162,7 +162,7 @@ jobs:
           npm ci --ignore-scripts
           npm ci --prefix services/marketplace-worker --ignore-scripts
           node scripts/install-ci-browsers.mjs chromium
-          (cd services/marketplace-worker && PLAYWRIGHT_BROWSERS_PATH="$FLIPBASE_WORKER_BROWSERS_PATH" node ../../scripts/install-ci-browsers.mjs chromium)
+          (cd services/marketplace-worker && PLAYWRIGHT_BROWSERS_PATH="$FLIPBASE_WORKER_BROWSERS_PATH" node ../../scripts/install-ci-browsers.mjs firefox)
           MARKETPLACE_CHECK_PLAN="$(node --input-type=module -e 'import {selectMarketplaceChecks} from "./scripts/marketplace-check-selection.mjs"; console.log(JSON.stringify(await selectMarketplaceChecks(null)));')"
           export MARKETPLACE_CHECK_PLAN
           node scripts/run-marketplace-checks.mjs extension

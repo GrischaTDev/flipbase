@@ -155,11 +155,8 @@ export function parseVintedWriteRequestShapes(input: unknown): VintedWriteReques
   });
 }
 
-/**
- * Löschdiagnostik hört vorhandene Seitenereignisse mit, ohne einen CDP-Kanal zu öffnen.
- * Das Starten oder Stoppen einer Messung darf eine Löschung nicht aufhalten.
- */
-export function observeVintedDeleteRequests(page: Page) {
+/** Beobachtet Schreibanfragen des Hauptframes, ohne sie abzufangen oder zu verändern. */
+function observeVintedWriteRequests(page: Page) {
   const shapes: VintedWriteRequestShape[] = [];
   const pending = new Map<Request, VintedWriteRequestShape>();
   const onRequest = (request: Request): void => {
@@ -206,62 +203,14 @@ export function observeVintedDeleteRequests(page: Page) {
       page.off('request', onRequest);
       page.off('response', onResponse);
       page.off('requestfailed', onFailed);
-      pending.clear();
+      for (const request of pending.keys()) settle(request, null);
     },
   };
 }
 
-/**
- * Hört auf der reservierten Seite passiv mit (CDP-Network, ohne Abfangen). Nur Anfragen des
- * Hauptframes an Vinteds Schnittstelle mit schreibender Methode werden beschrieben.
- */
+export const observeVintedDeleteRequests = observeVintedWriteRequests;
+
+/** Die Preismessung kann ausfallen, ohne den eigentlichen Speicherklick zu verhindern. */
 export async function recordVintedWriteRequests(page: Page) {
-  const shapes: VintedWriteRequestShape[] = [];
-  const pending = new Map<
-    string,
-    { method: string; url: string; contentType: string | null; body: string | null }
-  >();
-  const session = await page.context().newCDPSession(page);
-  let mainFrame = '';
-  try {
-    mainFrame = (await session.send('Page.getFrameTree')).frameTree.frame.id;
-  } catch {
-    mainFrame = '';
-  }
-  session.on('Network.requestWillBeSent', (event) => {
-    if (event.frameId !== mainFrame || !writeMethods.has(event.request.method.toUpperCase()))
-      return;
-    if (!vintedRequestPathTemplate(event.request.url)) return;
-    const header = Object.entries(event.request.headers).find(
-      ([key]) => key.toLowerCase() === 'content-type',
-    );
-    pending.set(event.requestId, {
-      method: event.request.method,
-      url: event.request.url,
-      contentType: header ? String(header[1]) : null,
-      body: event.request.postData ?? null,
-    });
-  });
-  const settle = (requestId: string, status: number | null) => {
-    const request = pending.get(requestId);
-    if (!request) return;
-    pending.delete(requestId);
-    try {
-      const shape = describeVintedWriteRequest({ ...request, status });
-      if (shape && shapes.length < maxShapes) shapes.push(shape);
-    } catch {
-      // Eine nicht beschreibbare Anfrage wird ausgelassen; die Messung darf nichts stören.
-    }
-  };
-  session.on('Network.responseReceived', (event) => settle(event.requestId, event.response.status));
-  session.on('Network.loadingFailed', (event) => settle(event.requestId, null));
-  await session.send('Network.enable', { maxPostDataSize: 262_144 });
-  return {
-    shapes: () => shapes.slice(),
-    close: async () => {
-      for (const id of [...pending.keys()]) settle(id, null);
-      await session.send('Network.disable').catch(() => undefined);
-      await session.detach().catch(() => undefined);
-    },
-  };
+  return observeVintedWriteRequests(page);
 }

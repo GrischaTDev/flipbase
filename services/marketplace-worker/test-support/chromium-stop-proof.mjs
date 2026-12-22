@@ -57,7 +57,14 @@ try {
       '--tmpfs=/home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000,mode=700',
       '--mount',
       `type=volume,src=${volume},dst=/profile,volume-subpath=account-a`,
+      '--mount',
+      `type=bind,src=${resolve('services/marketplace-worker/test-support')},dst=/app/test-support,readonly`,
+      '--entrypoint',
+      'node',
       image,
+      '--experimental-strip-types',
+      '/app/test-support/camoucat-session-proof.mjs',
+      `recovery-${phase}`,
     ]);
     containers.push(id);
     await docker(['start', id]);
@@ -73,33 +80,21 @@ try {
       ],
       JSON.stringify({ headless: false, locale: 'de-DE', viewport: { width: 1280, height: 900 } }),
     );
-    let ready = false;
-    for (let attempt = 0; attempt < 100; attempt++) {
+    const deadline = Date.now() + 90_000;
+    while (true) {
       try {
-        const response = await docker([
-          'exec',
-          id,
-          'node',
-          '--input-type=module',
-          '-e',
-          `import{access}from'node:fs/promises';await access('/tmp/flipbase-session.sock');const r=await fetch('http://127.0.0.1:9223/json/version');if(!r.ok)process.exit(1);`,
-        ]);
-        void response;
-        ready = true;
+        await docker(['exec', id, 'test', '-S', '/tmp/flipbase-session.sock']);
+        await docker(['exec', id, 'test', '-f', '/tmp/camoucat-proof-ready']);
         break;
       } catch {
-        await wait(100);
+        if (
+          Date.now() >= deadline ||
+          (await docker(['inspect', '--format', '{{.State.Running}}', id])) !== 'true'
+        )
+          throw new Error('Camoucat-Start oder Profilprüfung fehlgeschlagen: ' + phase);
+        await wait(250);
       }
     }
-    assert.equal(ready, true);
-    await docker([
-      'exec',
-      id,
-      'node',
-      '--input-type=module',
-      '-e',
-      `import assert from'node:assert/strict';const{chromium}=await import('playwright');const browser=await chromium.connectOverCDP('http://127.0.0.1:9223',{noDefaults:true});const context=browser.contexts()[0];${phase === 'write' ? `await context.addCookies([{name:'stop_fixture',value:'persisted',domain:'fixture.invalid',path:'/',expires:Date.now()/1000+3600}]);` : `assert.equal((await context.cookies()).find(cookie=>cookie.name==='stop_fixture')?.value,'persisted');`}await browser.close();`,
-    ]);
     if (phase === 'frozen')
       await docker([
         'exec',
@@ -107,7 +102,7 @@ try {
         'node',
         '--input-type=module',
         '-e',
-        String.raw`import assert from'node:assert/strict';import{readdir,readFile}from'node:fs/promises';const found=[];for(const entry of await readdir('/proc')){if(!/^\d+$/.test(entry))continue;try{const args=(await readFile('/proc/'+entry+'/cmdline','utf8')).split('\0');if(args.includes('--user-data-dir=/profile')&&!args.some(value=>value.startsWith('--type=')))found.push(Number(entry));}catch{}}assert.equal(found.length,1);process.kill(found[0],'SIGSTOP');`,
+        String.raw`import assert from'node:assert/strict';import{readdir,readFile}from'node:fs/promises';const found=[];for(const entry of await readdir('/proc')){if(!/^\d+$/.test(entry))continue;try{const args=(await readFile('/proc/'+entry+'/cmdline','utf8')).split('\0');if(args.includes('/profile/camoucat')&&!args.includes('-contentproc'))found.push(Number(entry));}catch{}}assert.equal(found.length,1);process.kill(found[0],'SIGSTOP');`,
       ]);
     const before = performance.now();
     await docker(['stop', '--time', '60', id]);

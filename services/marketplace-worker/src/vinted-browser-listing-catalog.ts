@@ -1,3 +1,4 @@
+import { closeReservedListingPage } from './browser-step-limit.ts';
 import type { Page } from 'playwright';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -150,6 +151,6 @@ export async function readVintedListingCatalog(
       categories,
     };
   } finally {
-    await page.close();
+    await closeReservedListingPage(page);
   }
 }

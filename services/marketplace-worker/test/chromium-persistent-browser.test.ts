@@ -81,7 +81,7 @@ test('blocks browser actions after an unconfirmed close and permits a confirmed 
   }
 });
 
-test('launches isolated persistent profiles with sandbox and no worker secrets', async () => {
+test('launches isolated persistent Firefox profiles with default sandbox and no worker secrets', async () => {
   const root = await mkdtemp(join(tmpdir(), 'flipbase-chromium-'));
   let closed = false;
   const oldSecret = process.env['SUPABASE_SERVICE_ROLE_KEY'];
@@ -92,7 +92,8 @@ test('launches isolated persistent profiles with sandbox and no worker secrets',
       network: { resolve: async () => ({ kind: 'direct' }) },
       launch: async (directory, options) => {
         assert.equal(directory, join(root, 'account-a'));
-        assert.equal(options?.chromiumSandbox, true);
+        assert.equal(options?.args, undefined);
+        assert.equal(options?.env?.['MOZ_DISABLE_CONTENT_SANDBOX'], undefined);
         assert.equal(options?.acceptDownloads, false);
         assert.equal(options?.env?.['SUPABASE_SERVICE_ROLE_KEY'], undefined);
         assert.equal(options?.proxy, undefined);
@@ -176,8 +177,8 @@ test('confirms stop after startup navigation failure before reopening the profil
           },
         }) as unknown as BrowserContext,
     });
-    await assert.rejects(provider.open('account-a'), /Chromium-Browser konnte nicht gestartet/);
-    await assert.rejects(provider.open('account-a'), /Chromium-Browser konnte nicht gestartet/);
+    await assert.rejects(provider.open('account-a'), /Firefox-Browser konnte nicht gestartet/);
+    await assert.rejects(provider.open('account-a'), /Firefox-Browser konnte nicht gestartet/);
     assert.equal(closes, 2);
     assert.throws(
       () =>

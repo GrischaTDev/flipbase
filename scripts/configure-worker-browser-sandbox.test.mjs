@@ -35,16 +35,11 @@ const linuxTest = (name, run) =>
 async function withSandboxFixture(run) {
   const runnerTemp = await mkdtemp(join(tmpdir(), 'flipbase-worker-sandbox-test-'));
   const browserRoot = join(runnerTemp, 'flipbase-worker-browsers');
-  const revisionDirectory = join(browserRoot, 'chromium_headless_shell-1243');
-  const executablePath = join(
-    revisionDirectory,
-    'chrome-headless-shell-linux64',
-    'chrome-headless-shell',
-  );
+  const revisionDirectory = join(browserRoot, 'firefox-1538');
+  const executablePath = join(revisionDirectory, 'firefox', 'firefox');
   await mkdir(dirname(executablePath), { recursive: true });
   await writeFile(executablePath, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-  for (const directory of ['chromium-1243', 'ffmpeg-1011', '.links'])
-    await mkdir(join(browserRoot, directory));
+  for (const directory of ['ffmpeg-1011', '.links']) await mkdir(join(browserRoot, directory));
   const environment = {
     GITHUB_ACTIONS: 'true',
     RUNNER_ENVIRONMENT: 'github-hosted',
@@ -98,7 +93,7 @@ async function withSandboxFixture(run) {
 }
 
 linuxTest(
-  'lädt nur für die installierte Headless-Shell ein root-eigenes Usernamespace-Profil',
+  'lädt nur für den installierten Firefox ein root-eigenes Usernamespace-Profil',
   async () => {
     await withSandboxFixture(
       async ({ executablePath, reads, commands, profiles, logs, options }) => {
@@ -243,7 +238,7 @@ linuxTest(
 );
 
 linuxTest(
-  'fehlende, mehrdeutige und unvollständige Headless-Shell-Installationen bleiben Fehler',
+  'fehlende, mehrdeutige und unvollständige Firefox-Installationen bleiben Fehler',
   async () => {
     for (const kind of [
       'missing-root',
@@ -256,11 +251,10 @@ linuxTest(
         async ({ browserRoot, revisionDirectory, executablePath, commands, options }) => {
           if (kind === 'missing-root') await rm(browserRoot, { recursive: true });
           if (kind === 'missing-revision') await rm(revisionDirectory, { recursive: true });
-          if (kind === 'multiple-revisions')
-            await mkdir(join(browserRoot, 'chromium_headless_shell-9999'));
+          if (kind === 'multiple-revisions') await mkdir(join(browserRoot, 'firefox-9999'));
           if (kind === 'missing-binary') await rm(executablePath);
           if (kind === 'invalid-revision')
-            await rename(revisionDirectory, join(browserRoot, 'chromium_headless_shell-other'));
+            await rename(revisionDirectory, join(browserRoot, 'firefox-other'));
           await assert.rejects(configureWorkerBrowserSandbox(options), kind);
           assert.deepEqual(commands, []);
         },

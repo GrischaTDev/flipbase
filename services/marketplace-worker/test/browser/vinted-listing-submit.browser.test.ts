@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium, type Page } from 'playwright';
+import { firefox, type Page } from 'playwright';
 import { submitVintedListing } from '../../src/vinted-browser-listing-submit.ts';
 import type { VintedListingSaveDiagnostic } from '../../src/vinted-browser-listing-save.ts';
 import { createVintedListingFormFixture } from '../fixtures/vinted-listing-form.ts';
+import { directUploadFixture } from '../fixtures/vinted-direct-upload.ts';
 import { listingClaimFixture } from '../fixtures/marketplace-listing-claim.ts';
 import { vintedBrowserActions } from '../../src/vinted-browser-actions.ts';
 import { isolatedBrowserActions } from '../../src/isolated-browser-actions.ts';
@@ -12,7 +13,7 @@ import { VintedListingReadError } from '../../src/vinted-listing-read-error.ts';
 import { collectVintedListingFormValues } from '../../src/vinted-listing-contracts.ts';
 
 test('Fünf Direktuploads und ein Speicherklick reichen auch ohne Weiterleitung zum Einzelabgleich', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const folders = ['a', 'b', 'c', 'd', 'e'].map((letter) => letter.repeat(33));
     for (const mode of [
@@ -26,7 +27,7 @@ test('Fünf Direktuploads und ein Speicherklick reichen auch ohne Weiterleitung 
       'rejected',
       'foreign',
     ] as const) {
-      const page = await browser.newPage({ offline: true, serviceWorkers: 'block' });
+      const page = await browser.newPage({ serviceWorkers: 'block' });
       const direct = mode === 'active' || mode === 'dialog' || mode === 'reordered';
       const uploadedPhotoFolders = direct ? folders : folders.slice(0, 1);
       const form = await createVintedListingFormFixture(page, {
@@ -82,37 +83,7 @@ test('Fünf Direktuploads und ein Speicherklick reichen auch ohne Weiterleitung 
           }
         });
       }, mode);
-      const images = uploadedPhotoFolders.map((_, index) => ({
-        ...listingClaimFixture.snapshot.images[0]!,
-        id: String(index + 1),
-        byteSize: jpeg.length,
-        storagePath:
-          '20000000-0000-4000-8000-000000000001/12/20000000-0000-4000-8000-' +
-          String(index + 9).padStart(12, '0') +
-          '.jpg',
-      }));
-      const item = {
-        id: 456,
-        user_id: 123,
-        title: 'Jacke',
-        description: 'Gebraucht',
-        price: { amount: '12.00', currency_code: 'EUR' },
-        catalog_id: 1223,
-        package_size_id: 2,
-        item_attributes: [
-          { code: 'size', ids: [208] },
-          { code: 'condition', ids: [2] },
-        ],
-        photos: uploadedPhotoFolders.map((folder, index) => ({
-          id: 12345 + index,
-          url: 'https://images1.vinted.net/tc/' + folder + '/f800/1788288106.webp',
-        })),
-        is_draft: false,
-        is_closed: false,
-        is_reserved: false,
-        is_hidden: false,
-        is_processing: false,
-      };
+      const { images, item } = directUploadFixture(uploadedPhotoFolders, jpeg);
       let itemGets = 0,
         wardrobeGets = 0,
         editGets = 0;
@@ -264,7 +235,7 @@ async function sweaterPhotoLoader(page: Page) {
 }
 
 test('Relist distinguishes rejected, missing and mismatched account checks before any write', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     for (const [status, step] of [
       [401, 'identity_login'],
@@ -306,7 +277,7 @@ test('Relist distinguishes rejected, missing and mismatched account checks befor
 });
 
 test('Relisten veröffentlicht erst nach bestätigter Löschung; fremde und unklare Quellen stoppen', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     for (const mode of [
       'confirmed',
@@ -476,7 +447,7 @@ test('Relisten veröffentlicht erst nach bestätigter Löschung; fremde und unkl
 });
 
 test('Ein stehen gebliebener Versuch endet mit seinem Schritt und schreibt danach nichts mehr', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const form = await createVintedListingFormFixture(page, { publishing: true });
@@ -504,7 +475,7 @@ test('Ein stehen gebliebener Versuch endet mit seinem Schritt und schreibt danac
 });
 
 test('Bestätigt den Nike-Wollpullover mit drei Fotos und den aktuellen Maßfeldern', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const form = await createVintedListingFormFixture(page, {
@@ -537,7 +508,7 @@ test('Bestätigt den Nike-Wollpullover mit drei Fotos und den aktuellen Maßfeld
 });
 
 test('Bestätigt eingetragene Pullovermaße nur bei Übereinstimmung im gespeicherten Inserat', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     for (const changed of [false, true]) {
       const page = await browser.newPage();
@@ -588,7 +559,7 @@ test('Bestätigt eingetragene Pullovermaße nur bei Übereinstimmung im gespeich
 });
 
 test('bestätigt eine ISBN erst bei Übereinstimmung im gespeicherten Formular', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     for (const persisted of ['', '9781234567897']) {
       const page = await browser.newPage();
@@ -643,7 +614,7 @@ test('bestätigt eine ISBN erst bei Übereinstimmung im gespeicherten Formular',
 });
 
 test('confirms the created item when Vinted redirects the successful publication to the owner profile', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     for (const id of [456, '456']) {
       const page = await browser.newPage();
@@ -694,7 +665,7 @@ test('confirms the created item when Vinted redirects the successful publication
 });
 
 test('Ein veröffentlichter Relist mit verlorener Antwort liefert nur die Belege der frischen Uploads', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const uploadedPhotoFolders = Array.from({ length: 12 }, (_, index) =>
@@ -751,7 +722,7 @@ test('Ein veröffentlichter Relist mit verlorener Antwort liefert nur die Belege
 });
 
 test('Auftrag 97 übernimmt nur die frische Formularquittung mit passendem Konto und allen drei Pulloverfotos', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const folders = ['a', 'b', 'c'].map((letter) => letter.repeat(33));
     for (const [mode, url, changeSavedPhoto, status, confirmed] of [
@@ -816,7 +787,7 @@ test('Auftrag 97 übernimmt nur die frische Formularquittung mit passendem Konto
 });
 
 test('Neues Inserat bestätigt direkt über frische Formularquittung oder Artikeladresse ohne Umweg', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const {
       relistExternalId: _relistExternalId,
@@ -880,7 +851,7 @@ test('Neues Inserat bestätigt direkt über frische Formularquittung oder Artike
 });
 
 test('Ohne erkannte Speicherantwort bestätigt der eigene Kleiderschrank Relist und Neuanlage sofort', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const {
       relistExternalId: _relistExternalId,
@@ -956,7 +927,7 @@ test('Ohne erkannte Speicherantwort bestätigt der eigene Kleiderschrank Relist 
 });
 
 test('Neues Inserat merkt sich Fotos nach fehlender, nicht nach abgelehnter Speicherantwort', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const folders = ['a'.repeat(33)];
     for (const status of [200, 422]) {
@@ -998,7 +969,7 @@ test('Neues Inserat merkt sich Fotos nach fehlender, nicht nach abgelehnter Spei
 });
 
 test('Eine ausdrücklich abgelehnte Relist-Veröffentlichung liefert keinen Fotobeleg', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const form = await createVintedListingFormFixture(page, {
@@ -1034,7 +1005,7 @@ test('Eine ausdrücklich abgelehnte Relist-Veröffentlichung liefert keinen Foto
 });
 
 test('a missing or invalid creation response and a foreign landing never confirm or repeat a publication', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     // Die Diagnose nennt nur feste Kategorien: Antwortart, HTTP-Status und Zielseitenart.
     for (const [options, code, response, status, destinations] of [
@@ -1160,7 +1131,7 @@ test('a missing or invalid creation response and a foreign landing never confirm
 });
 
 test('an unconfirmed publication identifies the failed verification without retrying the write', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     for (const [options, code] of [
       [{ noSaveNavigation: true }, 'provider_unconfirmed_save_navigation'],
@@ -1252,7 +1223,7 @@ async function deferPhotoMetadata(page: Page, missing?: 'ai_photo' | 'bump'): Pr
 }
 
 test('optional AI metadata requires explicit opt-in and never permits ambiguous or missing paid options', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     await createVintedListingFormFixture(page, { publishing: true });
@@ -1319,7 +1290,7 @@ test('optional AI metadata requires explicit opt-in and never permits ambiguous 
 });
 
 test('publishing writes once after Begin and confirms only the saved content, photos and active ID', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     for (const options of [
       { modernControls: true, savedMain: true },
@@ -1422,7 +1393,7 @@ test('publishing writes once after Begin and confirms only the saved content, ph
 });
 
 test('rejects ambiguous photo options before Begin and the first upload', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     for (const name of ['ai_photo', 'bump'] as const) {
       const page = await browser.newPage();
@@ -1469,7 +1440,7 @@ test('rejects ambiguous photo options before Begin and the first upload', async 
 });
 
 test('does not save or confirm when photo metadata stays absent after upload', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     for (const missing of ['ai_photo', 'bump'] as const) {
       const page = await browser.newPage();
@@ -1509,7 +1480,7 @@ test('does not save or confirm when photo metadata stays absent after upload', a
 
 for (const photoCount of [10, 13])
   test(`publishes ${photoCount} original photos in order with bounded account lookups between uploads`, async () => {
-    const browser = await chromium.launch({ headless: true });
+    const browser = await firefox.launch({ headless: true });
     try {
       const page = await browser.newPage();
       const form = await createVintedListingFormFixture(page, { publishing: true });
@@ -1580,7 +1551,7 @@ for (const photoCount of [10, 13])
   });
 
 test('query or hash changes during preparation stop before article texts are entered', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     for (const suffix of ['?other-form=1', '#other-form']) {
       const page = await browser.newPage();
@@ -1627,7 +1598,7 @@ test('query or hash changes during preparation stop before article texts are ent
 });
 
 test('native draft, existing user page, missing Begin acknowledgment and foreign account cannot publish', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     for (const mode of ['draft', 'existing', 'begin', 'account'] as const) {
       const page = await browser.newPage(),
@@ -1666,7 +1637,7 @@ test('native draft, existing user page, missing Begin acknowledgment and foreign
 });
 
 test('revoked authority after uploading prevents save and the native AI option is checked again', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     for (const revoke of [false, true]) {
       const page = await browser.newPage(),
@@ -1717,11 +1688,11 @@ test('a different saved image cannot confirm a direct upload or trigger a second
   verifyIsolatedUpload(true, 'changed'));
 
 async function verifyIsolatedUpload(localPreview: boolean, direct?: 'direct' | 'changed') {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const context = await browser.newContext(),
       original = await context.newPage();
-    // Die Test-Route liefert mehr Daten als der echte Chromium-Upload im Cloud-Worker.
+    // Die Test-Route liefert mehr Daten als der echte Firefox-Upload im Cloud-Worker.
     if (localPreview)
       context.on('request', (request) => {
         if (request.method() === 'POST' && /\/(?:images|photos)$/.test(request.url()))
@@ -1794,14 +1765,15 @@ async function verifyIsolatedUpload(localPreview: boolean, direct?: 'direct' | '
     assert.equal(f.saves(), 1);
     assert.deepEqual(originalPhoto, pristinePhoto);
     assert.equal(await original.locator('#title').inputValue(), 'Meine eigene Arbeit');
-    assert.deepEqual(context.pages(), [original]);
+    assert.equal(context.pages().length, 1);
+    assert.ok(context.pages()[0] === original);
   } finally {
     await browser.close();
   }
 }
 
 test('preflight failures preserve a fixed step through isolated transport without uploads', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const context = await browser.newContext();
     const original = await context.newPage();
@@ -1836,14 +1808,15 @@ test('preflight failures preserve a fixed step through isolated transport withou
     assert.equal(begins, 0);
     assert.equal(form.uploads(), 0);
     assert.equal(form.saves(), 0);
-    assert.deepEqual(context.pages(), [original]);
+    assert.equal(context.pages().length, 1);
+    assert.ok(context.pages()[0] === original);
   } finally {
     await browser.close();
   }
 });
 
 test('defers package choices until photos exist and never saves without the complete choice', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     for (const mode of ['native', 'local', 'missing', 'disabled'] as const) {
       const page = await browser.newPage();
@@ -1919,7 +1892,7 @@ test('defers package choices until photos exist and never saves without the comp
 });
 
 test('confirms the captured new item from native saved values when its edit page is unavailable', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     for (const mode of [
       'matching',
@@ -2017,7 +1990,7 @@ test('confirms the captured new item from native saved values when its edit page
 });
 
 test('confirms the captured new listing directly when the saved editor is unavailable', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     for (const mode of ['navigation_unavailable', 'form_unavailable', 'foreign_account'] as const) {
       const context = await browser.newContext();
@@ -2079,7 +2052,7 @@ test('confirms the captured new listing directly when the saved editor is unavai
 });
 
 test('clears a color auto-selected by Vinted after photo upload when draft leaves colors empty', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const context = await browser.newContext();
     const page = await context.newPage();

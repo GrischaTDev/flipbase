@@ -3,7 +3,6 @@ import childProcess from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
 import { Writable } from 'node:stream';
 import { test, type TestContext } from 'node:test';
-import type { Browser, BrowserContext } from 'playwright';
 import { ChromiumContainerLauncher } from '../src/chromium-container-launcher.ts';
 import { CloudBrowserStoppedUncleanlyError } from '../src/cloud-browser-contracts.ts';
 
@@ -22,6 +21,7 @@ function fixture(
     state?: Record<string, unknown>;
     startupFailure?: boolean;
     legacyRuntime?: boolean;
+    missingSessionLabel?: boolean;
     onStartFailure?: (stage: string, startupStep?: string) => void;
     nativeDesktop?: boolean;
     startupStep?: string;
@@ -32,18 +32,12 @@ function fixture(
   let running = !settings.initiallyExited;
   let failNextInspection = false;
   let uncleanStop = false;
-  const browser = {
-    contexts: () => [context],
-    newBrowserCDPSession: async () => ({
-      send: async () => {
-        running = false;
-      },
-    }),
-  } as unknown as Browser;
-  const context = {
-    close: async () => undefined,
-    browser: () => browser,
-  } as unknown as BrowserContext;
+  const runtimeLabels = settings.legacyRuntime
+    ? {}
+    : {
+        'de.flipbase.chromium.runtime': 'isolated-actions-v1',
+        ...(!settings.missingSessionLabel && { 'de.flipbase.chromium.session': 'camoucat' }),
+      };
   const launcher = new ChromiumContainerLauncher({
     stopResults: {
       read: async () => uncleanStop,
@@ -75,9 +69,7 @@ function fixture(
         return JSON.stringify([
           {
             Config: {
-              Labels: !settings.legacyRuntime
-                ? { 'de.flipbase.chromium.runtime': 'isolated-actions-v1' }
-                : {},
+              Labels: runtimeLabels,
             },
           },
         ]);
@@ -118,9 +110,7 @@ function fixture(
             Id: containerId,
             Config: {
               Labels: {
-                ...(!settings.legacyRuntime
-                  ? { 'de.flipbase.chromium.runtime': 'isolated-actions-v1' }
-                  : {}),
+                ...runtimeLabels,
                 'de.flipbase.chromium.role': 'session',
                 'de.flipbase.chromium.host': 'pilot-01',
                 'de.flipbase.chromium.profile': settings.foreignProfile
@@ -176,7 +166,6 @@ function fixture(
   return {
     launcher,
     calls,
-    context,
     failInspection: () => {
       failNextInspection = true;
     },
@@ -275,11 +264,11 @@ test('reports the last reached startup step of a browser that never became ready
   const failures: unknown[][] = [];
   const { launcher } = fixture(78, false, {
     startupFailure: true,
-    startupStep: 'chrome\n',
+    startupStep: 'camoucat\n',
     onStartFailure: (...fields) => failures.push(fields),
   });
   await assert.rejects(launcher.launch('/controller/profiles/account-1'), /Containerstart/);
-  assert.deepEqual(failures, [['browser_readiness', 'chrome']]);
+  assert.deepEqual(failures, [['browser_readiness', 'camoucat']]);
 });
 
 test('reports only known startup steps from the browser container', async () => {
@@ -332,7 +321,6 @@ test('successful browser startup does not report a failure', async () => {
 test('creates only a private constrained session and sends secrets through stdin', async () => {
   const { launcher, calls } = fixture();
   await launcher.launch('/controller/profiles/account-1', {
-    chromiumSandbox: true,
     proxy: {
       server: 'http://example.invalid:8080',
       username: 'private-user',
@@ -374,9 +362,13 @@ test('native desktop input stays in the verified profile container and stops aft
   await assert.rejects(desktop.type('fixture-private-password'));
 });
 
-test('rejects a legacy browser image before connecting its runtime', async () => {
-  const { launcher } = fixture(0, false, { legacyRuntime: true });
-  await assert.rejects(launcher.launch('/controller/profiles/account-1'));
+test('verweigert den Start älterer Sitzungsimages ohne festes Camoucat vor dem Anlegen', async () => {
+  const { launcher, calls } = fixture(0, false, { missingSessionLabel: true });
+  await assert.rejects(launcher.launch('/controller/profiles/account-1'), /Browserimage/);
+  assert.equal(
+    calls.some(({ args }) => args[0] === 'create'),
+    false,
+  );
 });
 
 test('a proven stopped browser with exit 75 releases capacity and reports its unclean profile', async () => {
@@ -398,9 +390,7 @@ test('browser allocation must leave the controller address outside its dynamic p
 
 test('a forced but proven stopped container releases capacity without claiming a clean profile', async () => {
   const { launcher, calls } = fixture(137);
-  await launcher.launch('/controller/profiles/account-1', {
-    chromiumSandbox: true,
-  });
+  await launcher.launch('/controller/profiles/account-1');
   await assert.rejects(() => launcher.recover('account-1'), CloudBrowserStoppedUncleanlyError);
   assert.ok(calls.some((call) => call.args[0] === 'rm'));
   assert.deepEqual(await launcher.inspectProfileProcesses('/controller/profiles/account-1'), []);
@@ -421,10 +411,15 @@ test('out of memory and unexpected exit codes affect only the stopped profile', 
 test('rejects escaping profile paths and unsupported launch flags before Docker mutation', async () => {
   const { launcher, calls } = fixture();
   await assert.rejects(() => launcher.launch('/controller/profiles/../other', {}), /Profil/);
-  await assert.rejects(
-    () => launcher.launch('/controller/profiles/account-1', { args: ['--no-sandbox'] }),
-    /option/,
-  );
+  for (const settings of [
+    { headless: false, args: ['--no-sandbox'] },
+    { headless: false, engine: 'chrome' },
+    { headless: false, env: { HOME: '/private-controller/home' } },
+  ] as const)
+    await assert.rejects(
+      () => launcher.launch('/controller/profiles/account-1', settings),
+      /option/,
+    );
   assert.equal(
     calls.some((call) => call.args[0] === 'create'),
     false,
@@ -475,36 +470,24 @@ test('a failed close can be retried after Docker becomes inspectable', async () 
   assert.deepEqual(await launcher.inspectProfileProcesses('/controller/profiles/account-1'), []);
 });
 
-test('accepts production launch options but keeps the container environment fixed', async () => {
+test('übergibt nur die festen Sitzungswerte ohne Browserwahl oder Umgebung', async () => {
   const { launcher, calls } = fixture();
   await launcher.launch('/controller/profiles/account-1', {
     headless: false,
-    chromiumSandbox: true,
     acceptDownloads: false,
     timeout: 60_000,
-    args: ['--disable-dev-shm-usage'],
     locale: 'de-DE',
     viewport: { width: 1280, height: 900 },
-    env: {
-      PATH: '/private-controller/path',
-      HOME: '/private-controller/home',
-      LANG: 'de_DE.UTF-8',
-      TZ: 'Europe/Berlin',
-      DISPLAY: ':99',
-      SYSTEMROOT: 'C:\\Windows',
-    },
   });
-
-  const creation = calls.find((call) => call.args[0] === 'create');
-  assert.ok(creation);
-  assert.equal(
-    creation.args.some((argument) => argument.includes('/private-controller')),
-    false,
+  const startup = calls.find(({ args }) =>
+    args.some((value) => value.includes('/tmp/startup.json')),
   );
-  assert.equal(
-    calls.some((call) => call.input?.includes('/private-controller')),
-    false,
-  );
+  assert.ok(startup?.input);
+  assert.deepEqual(JSON.parse(startup.input), {
+    headless: false,
+    locale: 'de-DE',
+    viewport: { width: 1280, height: 900 },
+  });
   await launcher.recover('account-1');
 });
 
@@ -600,7 +583,7 @@ test('recognizes a confirmed startup failure before the connection deadline', as
   const { launcher, calls } = fixture(78, false, { startupFailure: true });
   await assert.rejects(
     () => launcher.launch('/controller/profiles/account-1'),
-    /Chromium-Containerstart fehlgeschlagen/,
+    /Browser-Containerstart fehlgeschlagen/,
   );
   assert.equal(
     calls.some((call) => call.args[0] === 'stop'),

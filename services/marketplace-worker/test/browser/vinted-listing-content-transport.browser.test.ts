@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium } from 'playwright';
+import { firefox } from 'playwright';
 import { vintedBrowserActions } from '../../src/vinted-browser-actions.ts';
 import { isolatedBrowserActions } from '../../src/isolated-browser-actions.ts';
 import { BrowserSessionCommands } from '../../src/browser-session-commands.ts';
@@ -12,7 +12,7 @@ import { listingCurrentContentFixture } from '../fixtures/vinted-listing-current
 import { VintedListingReadError } from '../../src/vinted-listing-read-error.ts';
 
 test('the isolated sold listing reader preserves all content and copies a confirmed single-item package size', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const context = await browser.newContext();
     const original = await context.newPage();
@@ -109,7 +109,8 @@ test('the isolated sold listing reader preserves all content and copies a confir
       assert.equal(withoutPackage.attributeHints.package_size_id, undefined);
     }
     assert.equal(transactionReads, 3);
-    assert.deepEqual(context.pages(), [original]);
+    assert.equal(context.pages().length, 1);
+    assert.ok(context.pages()[0] === original);
     assert.equal(writes, 0);
   } finally {
     await browser.close();
@@ -117,7 +118,7 @@ test('the isolated sold listing reader preserves all content and copies a confir
 });
 
 test('the real isolated transport returns the current listing content and preserves user work', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const context = await browser.newContext(),
       original = await context.newPage();
@@ -135,7 +136,8 @@ test('the real isolated transport returns the current listing content and preser
     assert.equal(result.content.priceCents, 2050);
     assert.deepEqual(result.content.colorIds, [1, 2]);
     assert.ok(authorizations > 5);
-    assert.deepEqual(context.pages(), [original]);
+    assert.equal(context.pages().length, 1);
+    assert.ok(context.pages()[0] === original);
     assert.equal(f.writes(), 0);
   } finally {
     await browser.close();
@@ -143,7 +145,7 @@ test('the real isolated transport returns the current listing content and preser
 });
 
 test('the real isolated content reader supports modern bound buttons and dynamic native text ids', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const context = await browser.newContext();
     const original = await context.newPage();
@@ -164,7 +166,8 @@ test('the real isolated content reader supports modern bound buttons and dynamic
     assert.deepEqual(result.schema.unknownFields, []);
     assert.equal(result.content.title, 'Meine Schuhe');
     assert.equal(result.content.priceCents, 2050);
-    assert.deepEqual(context.pages(), [original]);
+    assert.equal(context.pages().length, 1);
+    assert.ok(context.pages()[0] === original);
     assert.equal(fixture.writes(), 0);
     assert.equal(fixture.saves(), 0);
   } finally {
@@ -173,7 +176,7 @@ test('the real isolated content reader supports modern bound buttons and dynamic
 });
 
 test('the real isolated content reader preserves a typed choice failure and closes only its own page', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const context = await browser.newContext();
     const original = await context.newPage();
@@ -192,7 +195,8 @@ test('the real isolated content reader preserves a typed choice failure and clos
       actions.readListingContent!('123', '98765', async () => undefined),
       (error) => error instanceof VintedListingReadError && error.step === 'material_parse',
     );
-    assert.deepEqual(context.pages(), [original]);
+    assert.equal(context.pages().length, 1);
+    assert.ok(context.pages()[0] === original);
     assert.equal(fixture.writes(), 0);
   } finally {
     await browser.close();
@@ -200,7 +204,7 @@ test('the real isolated content reader preserves a typed choice failure and clos
 });
 
 test('beide Speicherwege übernehmen den Preis durch den echten isolierten Transport nach dem Fokuswechsel', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const context = await browser.newContext();
     const original = await context.newPage();
@@ -231,14 +235,15 @@ test('beide Speicherwege übernehmen den Preis durch den echten isolierten Trans
     assert.equal(f.state().price, '15,50 €');
     assert.equal(f.state().title, 'Meine Schuhe');
     assert.equal(f.state().description, 'Sehr gut erhalten.');
-    assert.deepEqual(context.pages(), [original]);
+    assert.equal(context.pages().length, 1);
+    assert.ok(context.pages()[0] === original);
   } finally {
     await browser.close();
   }
 });
 
 test('löscht ein Foto in derselben gelesenen Maske und bestätigt eine Antwort mit geordneten Fotos', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const context = await browser.newContext();
     const original = await context.newPage();
@@ -275,7 +280,8 @@ test('löscht ein Foto in derselben gelesenen Maske und bestätigt eine Antwort 
     assert.equal(fixture.listOpens(), 2 * readsForOneForm);
     assert.equal(fixture.saves(), 1);
     assert.equal(starts, 1);
-    assert.deepEqual(context.pages(), [original]);
+    assert.equal(context.pages().length, 1);
+    assert.ok(context.pages()[0] === original);
   } finally {
     await browser.close();
   }

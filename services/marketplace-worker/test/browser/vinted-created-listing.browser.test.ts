@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { chromium, type Browser } from 'playwright';
+import { firefox, type Browser } from 'playwright';
 import { readVintedListingPublicationState } from '../../src/vinted-browser-listing-state.ts';
 import { findVintedCreatedListing } from '../../src/vinted-browser-created-listing.ts';
 
@@ -26,7 +26,7 @@ const older = listing({ id: 99, photos: [photo('z'.repeat(33)), photo('y'.repeat
 
 let browser: Browser;
 before(async () => {
-  browser = await chromium.launch();
+  browser = await firefox.launch();
 });
 after(async () => {
   await browser.close();
@@ -94,7 +94,7 @@ test('erkennt das neue Inserat mit einem Abruf an seinen Fotos und verlässt die
   assert.deepEqual(delayed.result, processing.result);
 });
 
-test('prüft nach einer verzögerten Veröffentlichung auch in Chrome nur den eigenen Kleiderschrank', async () => {
+test('prüft nach einer verzögerten Veröffentlichung auch in Firefox nur den eigenen Kleiderschrank', async () => {
   const page = await browser.newPage();
   const requests: string[] = [];
   try {

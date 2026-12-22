@@ -1,14 +1,21 @@
 # Marktplatz-Worker: Serverkern
 
-## Eigener Chromium-Cloudpilot
+## Vinted-Cloud mit Camoucat (Firefox)
 
 `MARKETPLACE_BROWSER_PROVIDER=chromium` verwendet dauerhafte Kontoprofile im
 eigenen Serverbetrieb. Der Start verlangt `MARKETPLACE_CHROMIUM_PILOT_ENABLED=1`,
 einen privaten `MARKETPLACE_BROWSER_PROFILE_ROOT`, den zugehörigen
 `MARKETPLACE_CHROMIUM_HOST_PROFILE_ROOT`, eine feste Hostkennung und das geprüfte
-Chromium-Sitzungsimage. Jeder aktive Browser läuft in einem eigenen Container;
-nur der vertrauenswürdige Controller besitzt Docker-Zugriff. Das feste Netz
+Camoucat-Sitzungsimage. Jeder aktive Browser läuft in einem eigenen Container.
+Nur der vertrauenswürdige Controller besitzt Docker-Zugriff. Das feste Netz
 `flipbase-browser` und ein aktueller Host-Firewallnachweis sind erforderlich.
+
+Der Anbietername `chromium`, die Image-Adressen und die Profilkennungen bleiben aus
+Kompatibilitätsgründen erhalten. Alle Sitzungen starten ausschließlich Camoucat.
+Beim ersten regulären Start eines bisherigen Chrome-Profils legt Camoucat nach der
+Sperrprüfung sein eigenes privates Unterverzeichnis an. Die bisherige Anmeldung wird
+nicht übertragen. Das Konto muss über die normale Vinted-Anmeldung erneut verbunden
+werden. Vorhandene Camoucat-Profile werden weiterverwendet.
 
 Neue Konten erhalten `chromium_<uuid>`-Referenzen. Ein fehlendes oder fremdes privates
 Kontomanifest wird nicht automatisch neu erzeugt. Die vorhandenen Konto-
@@ -21,20 +28,20 @@ Sicherheitsabfragen und manuelle Leseabrufe nutzen die vorhandene Browseroberfl�
 
 Neue Inserataufträge benötigen zusätzlich `MARKETPLACE_LISTING_PUBLISH_ENABLED=1`.
 Dieses Flag bleibt bis zum konkret freigegebenen Anbieter-Schreibtest auf `0`.
-Es setzt Chromium und `MARKETPLACE_CHROMIUM_WRITES_ENABLED=1` voraus; auch das
+Es setzt den Cloudbetrieb und `MARKETPLACE_CHROMIUM_WRITES_ENABLED=1` voraus; auch das
 Pilot-Compose muss dafür bewusst überschrieben werden. Bei deaktivierter
 Inseratveröffentlichung übernimmt der Ausführer keine Inserataufträge;
 Leseabrufe, Nachrichten und bisherige Funktionen bleiben unabhängig. Die
 Health-Antwort nennt die Verfügbarkeit; sie ersetzt keine kontogebundene Freigabe.
 
-Jeder Kontoabgleich liest zuerst ohne Chrome, beim Zeitplan und beim Knopf
+Jeder Kontoabgleich liest zuerst ohne Browser, beim Zeitplan und beim Knopf
 „Synchronisieren“. Eine Freigabeliste je Konto gibt es nicht mehr; ein noch gesetztes
-`MARKETPLACE_DIRECT_SYNC_CONNECTIONS` hat keine Wirkung. Konten ohne eigene IP nutzen Chrome.
+`MARKETPLACE_DIRECT_SYNC_CONNECTIONS` hat keine Wirkung. Konten ohne eigene IP nutzen Camoucat.
 Die Anmeldedaten bleiben im Browserdienst, der nur feste Leseadressen über die eigene
 IP des Kontos abruft. Lehnt Vinted ab oder läuft die Anmeldung in weniger als sechs
-Minuten aus, beendet Chrome denselben Auftrag; nur Chrome erneuert die Anmeldung. Nach
+Minuten aus, führt Camoucat denselben Auftrag fort und kann die Anmeldung erneuern. Nach
 vier Blockaden in Folge setzt der direkte Weg jeweils zwei Abgleiche aus. Aktionen wie
-Nachrichten oder Inserate laufen immer mit Chrome.
+Nachrichten oder Inserate laufen immer mit Camoucat.
 
 `MARKETPLACE_CHROMIUM_NETWORK_ID=direct` nutzt den Serverausgang. Optional kann
 `MARKETPLACE_CHROMIUM_NETWORK_FILE` eine private Datei mit Modus 0600 bezeichnen:
@@ -145,7 +152,7 @@ Antworten; der produktive Nachweis folgt nach dem Workerwechsel.
 
 ## Lokaler, lesender Testmodus
 
-Der Worker verwendet standardmäßig einen eigenen Playwright-Chromium-Browser.
+Der Worker verwendet standardmäßig einen eigenen Playwright-Firefox-Browser.
 `MARKETPLACE_BROWSER_PROVIDER=local` ist optional. Der Start verlangt weiterhin
 `MARKETPLACE_BROWSER_TEST_ENABLED=1`, `SUPABASE_URL`, `SUPABASE_ANON_KEY` und
 `SUPABASE_SERVICE_ROLE_KEY`. Zusätzlich muss
@@ -156,7 +163,7 @@ werden nur GET/HEAD-Anfragen an Vinted-Domains zugelassen und WebSockets
 geschlossen. Weiterleitungen der Hauptseite werden verworfen. Die HTTP-API verweigert Klicks,
 Texte und Tasten; die Testseite zeigt nur Bild, Aktualisierung und Stopp.
 
-Chromium wird separat mit `npx playwright install chromium` im Worker-Paket
+Firefox wird separat mit `npx playwright install firefox` im Worker-Paket
 installiert. Der Browserkontext ist flüchtig, ohne Anmeldung und ohne gespeicherte
 Cookies. Der lokale Modus erfordert weiterhin eine serverseitige Profilzuordnung
 für die ausgewählte Flipbase-Verbindung; diese ID dient hier nur als eindeutige
@@ -217,7 +224,7 @@ Code- und Kontoprüfung. `device_check`, `human_check`, `challenge_frame` und
 keinen Beleg für einen Formularversand. Zwischen den Beobachtungen können
 kurze Übergänge fehlen. `unknown` bedeutet, dass die Beobachtung fehlgeschlagen ist.
 
-Bei Chromium prüft der Worker einmal je interaktiver Sitzung über denselben
+Im Cloudbetrieb prüft der Worker einmal je interaktiver Sitzung über denselben
 konfigurierten Proxy den Ausgang bei `ipwho.is` ohne Browser-Cookies. Die
 asynchrone Stichprobe kann nach der letzten Browseraktion eintreffen. Sie zeigt
 den Ausgang zum Prüfdienst, die von Vinted beobachtete Adresse bleibt unbekannt.
@@ -244,9 +251,9 @@ Schließen enthält das Ereignis eine `summary`. Die Phasen bedeuten im Einzelne
   abgewiesene Einrichtungseingaben zusammen betrachten. `register_choice` und
   `login_choice` unterscheiden die beiden Auswahlseiten. `inputDenied` erfasst
   nur Ablehnungen durch die Eingabeprüfung im Browser.
-- Bei isoliertem Chromium enthält `environment` die konfigurierte Image-Version
+- Bei isoliertem Camoucat enthält `environment` die konfigurierte Image-Version
   und den Profilzustand vor dem Start. Ein leeres Verzeichnis ergibt `empty`,
-  eine reguläre Datei `Local State` ergibt `existing`, sonst gilt `unknown`.
+  ein erkanntes Camoucat-Profil ergibt `existing`, sonst gilt `unknown`.
   Das sagt nichts über eine aktive Anmeldung aus. `network` ergänzt den
   Proxyanbieter im Bestand und, falls geliefert, die Netznummer `exitAsn`
   aus derselben Stichprobe. Bei einer späten Antwort das Ereignis `network`
@@ -275,7 +282,7 @@ privaten Broker. `MarketplaceBrowserSessionBroker` prüft die
 Sperre vor jeder internen Aktion. `SupabaseBrowserSessionStore` verwendet die
 anfragende Benutzeranmeldung für Reservierung und Prüfung. Die Profil-ID liest
 der Server aus der bei der Reservierung festgehaltenen Sitzung. Sie kommt nicht
-aus der Browseranfrage. Token, CDP-URL und Anbieteransicht werden nicht an
+aus der Browseranfrage. Token und Anbieteransicht werden nicht an
 Angular ausgegeben.
 
 `SupabaseBrowserRecoveryStore` liest ungeklärte Sitzungen mit dem nur auf dem
@@ -301,7 +308,7 @@ liegen vor. Die API bietet `GET /marketplace-browser/healthz` sowie Start, Bild,
 Einzeleingabe, Kontobestätigung und Stopp unter `/marketplace-browser/sessions`.
 Jede Aktion wird
 mit dem Supabase-Benutzertoken und der Datenbanksperre geprüft. Bilder sind auf
-512 KiB begrenzt; Anbieter-Token, Profil-ID und CDP-Adresse verlassen den Worker
+512 KiB begrenzt; Anbieter-Token und Profil-ID verlassen den Worker
 nicht. Vor dem ersten HTTP-Zugriff werden ungeklärte Profile bereinigt. Der
 laufende Prozess prüft aktive Sitzungen alle 30 Sekunden und stoppt sie beim
 geordneten Herunterfahren.

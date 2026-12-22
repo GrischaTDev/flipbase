@@ -63,7 +63,7 @@ docker start chromium-host-broker
 docker create --name chromium-worker-fixture --network chromium-control --user=1000:1000 --read-only --cap-drop=ALL --security-opt=no-new-privileges:true --tmpfs=/tmp:rw,nosuid,nodev,size=64m,uid=1000,gid=1000,mode=700 --mount="type=bind,src=$metadata,dst=/var/lib/flipbase-marketplace" --mount="type=bind,src=$token_file,dst=/run/secrets/chromium-broker-token,readonly" --mount="type=bind,src=$PWD/services/marketplace-worker/test-support,dst=/app/test-support,readonly" --entrypoint node "$WORKER_IMAGE" test-support/chromium-broker-smoke.mjs
 docker start --attach chromium-worker-fixture
 [[ "$(docker inspect --format '{{.State.ExitCode}}' chromium-worker-fixture)" == 0 ]]
-sudo test -f /opt/flipbase-marketplace/chromium/archive/chromium_41000000-0000-4000-8000-000000000001/Default/Preferences
+sudo test -f /opt/flipbase-marketplace/chromium/archive/chromium_41000000-0000-4000-8000-000000000001/camoucat/prefs.js
 [[ "$(docker ps -aq --filter label=de.flipbase.chromium.role=session)" == '' ]]
 # Der privilegierte Testtreiber simuliert Codeausführung im Sitzungscontainer.
 # Der oben geprüfte Produktionscontroller bleibt ohne Docker-Zugang.
@@ -82,7 +82,7 @@ docker run --rm --network none --user=1000:1000 --read-only --cap-drop=ALL --sec
     ;;
   session-shutdown)
 set -euo pipefail
-docker run --rm --network none --init --user=1000:1000 --read-only --cap-drop=ALL --security-opt=no-new-privileges:true --security-opt="seccomp=$PWD/deploy/chromium-seccomp.json" --memory=2g --memory-swap=2g --pids-limit=512 --shm-size=256m --tmpfs=/tmp:rw,nosuid,nodev,size=512m,uid=1000,gid=1000,mode=700 --tmpfs=/home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000,mode=700 --mount="type=bind,src=$PWD/services/marketplace-worker/test,dst=/app/test,readonly" --env REQUIRE_CHROME_STOP_TESTS=1 --entrypoint node "$SESSION_IMAGE" --experimental-strip-types --test /app/test/browser/chrome-session-stop.browser.test.ts
+docker run --rm --network none --init --user=1000:1000 --read-only --cap-drop=ALL --security-opt=no-new-privileges:true --security-opt="seccomp=$PWD/deploy/chromium-seccomp.json" --memory=2g --memory-swap=2g --pids-limit=512 --shm-size=256m --tmpfs=/tmp:rw,nosuid,nodev,size=512m,uid=1000,gid=1000,mode=700 --tmpfs=/home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000,mode=700 --mount="type=bind,src=$PWD/services/marketplace-worker/test,dst=/app/test,readonly" --tmpfs=/profile:rw,nosuid,nodev,size=256m,uid=1000,gid=1000,mode=700 --env REQUIRE_CAMOUCAT_TESTS=1 --entrypoint node "$SESSION_IMAGE" --experimental-strip-types --test /app/test/browser/camoucat-session.browser.test.ts
     ;;
   session-recovery)
 node services/marketplace-worker/test-support/chromium-stop-proof.mjs
@@ -107,7 +107,7 @@ for phase in write blocked read native-read isolated; do
       await symlink("fixture-nonce", "/profile/SingletonCookie");
     '
   fi
-  container_id=$(docker create --name chromium-fixture --network flipbase-browser --init --user=1000:1000 --read-only --cap-drop=ALL --security-opt=no-new-privileges:true --security-opt="seccomp=$PWD/deploy/chromium-seccomp.json" --memory=2g --memory-swap=2g --pids-limit=512 --shm-size=256m --tmpfs=/tmp:rw,nosuid,nodev,size=512m,uid=1000,gid=1000,mode=700 --tmpfs=/home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000,mode=700 --mount="type=bind,src=$profile_root/$profile,dst=/profile" --mount="type=bind,src=$PWD/services/marketplace-worker/test-support,dst=/app/test-support,readonly" --log-driver=none "$SESSION_IMAGE")
+  container_id=$(docker create --name chromium-fixture --network flipbase-browser --init --user=1000:1000 --read-only --cap-drop=ALL --security-opt=no-new-privileges:true --security-opt="seccomp=$PWD/deploy/chromium-seccomp.json" --memory=2g --memory-swap=2g --pids-limit=512 --shm-size=256m --tmpfs=/tmp:rw,nosuid,nodev,size=512m,uid=1000,gid=1000,mode=700 --tmpfs=/home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000,mode=700 --mount="type=bind,src=$profile_root/$profile,dst=/profile" --mount="type=bind,src=$PWD/services/marketplace-worker/test-support,dst=/app/test-support,readonly" --entrypoint node "$SESSION_IMAGE" --experimental-strip-types /app/test-support/camoucat-session-proof.mjs "$phase")
   docker start "$container_id" >/dev/null
   printf '%s' '{"headless":false,"locale":"de-DE","viewport":{"width":1280,"height":900}}' | docker exec -i "$container_id" node --input-type=module -e "import{writeFile,rename}from'node:fs/promises';let text='';for await(const chunk of process.stdin)text+=chunk;await writeFile('/tmp/startup.pending',text,{mode:0o600,flag:'wx'});await rename('/tmp/startup.pending','/tmp/startup.json');"
   if [[ "$phase" == blocked ]]; then
@@ -126,51 +126,16 @@ for phase in write blocked read native-read isolated; do
     '
     continue
   fi
-  container_ip=$(docker inspect --format '{{(index .NetworkSettings.Networks "flipbase-browser").IPAddress}}' "$container_id")
-  docker exec "$container_id" node --input-type=module -e '
-    import assert from "node:assert/strict";
-    import { chromium } from "playwright";
-    let browser;
-    let lastFailure;
-    for(let attempt=0;attempt<60&&!browser;attempt++) {
-      try { browser=await chromium.connectOverCDP(`http://127.0.0.1:9223`,{timeout:1000,noDefaults:true}); }
-      catch (failure) { lastFailure=failure; await new Promise(resolve=>setTimeout(resolve,500)); }
-    }
-    assert.ok(browser,`Sandboxed Chromium must start: ${lastFailure}`);
-    const context=browser.contexts()[0];
-    const cookies=await context.cookies();
-    const marker=cookies.find(cookie=>cookie.name==="fixture_marker");
-    if(["read","native-read"].includes(process.argv[2])) assert.equal(marker?.value,"persistent");
-    if(process.argv[2]==="isolated") assert.equal(marker,undefined);
-    if(process.argv[2]==="write") await context.addCookies([{name:"fixture_marker",value:"persistent",domain:"fixture.invalid",path:"/",expires:Date.now()/1000+3600}]);
-    const page=context.pages()[0];
-    assert.equal(await page.evaluate(()=>navigator.webdriver),false);
-    await page.setContent("<html><body style=\"margin:0\"><textarea aria-label=\"Fixture\" style=\"width:100vw;height:100vh;box-sizing:border-box\"></textarea></body></html>");
-    process.exit(0);
-  ' "$container_ip" "$phase"
-  docker exec "$container_id" node --experimental-strip-types --input-type=module -e '
-    import { execFile } from "node:child_process";
-    import { ChromiumDesktopControls } from "/app/src/chromium-desktop-controls.ts";
-    const desktop=new ChromiumDesktopControls({width:1280,height:900,authorize:async()=>{},execute:(args,input)=>new Promise((resolve,reject)=>{
-      const child=execFile(args[0],args.slice(1),{encoding:"buffer",timeout:15000,maxBuffer:8*1024*1024},(error,stdout)=>error?reject(error):resolve(stdout));
-      child.stdin.end(input??"");
-    })});
-    await desktop.capture();
-    await desktop.click(0.5,0.75);
-    await desktop.type("native-desktop-fixture-x");
-    await desktop.press("Backspace");
-    await desktop.drag([{x:0.2,y:0.5,elapsedMs:0},{x:0.7,y:0.5,elapsedMs:150}]);
-  '
-  docker exec "$container_id" node --experimental-strip-types --input-type=module -e '
-    import assert from "node:assert/strict";
-    import { chromium } from "playwright";
-    const browser=await chromium.connectOverCDP(`http://127.0.0.1:9223`,{noDefaults:true});
-    assert.equal(await browser.contexts()[0].pages()[0].locator("textarea").inputValue(),"native-desktop-fixture-");
-    if(process.argv[2]==="native-read") await (await import("/app/test-support/vinted-desktop-login-smoke.mjs")).verifyVintedDesktopLogin(browser);
-    if(process.argv[2]==="read") process.exit(0);
-    await (await browser.newBrowserCDPSession()).send("Browser.close").catch(()=>{});
-  ' "$container_ip" "$phase"
-  if [[ "$phase" == read ]]; then docker stop --time 30 "$container_id" >/dev/null; fi
+  for ((attempt = 0; attempt < 360; attempt++)); do
+    if docker exec "$container_id" test -f /tmp/camoucat-proof-ready; then break; fi
+    if [[ "$(docker inspect --format '{{.State.Running}}' "$container_id")" == false ]]; then break; fi
+    sleep 1
+  done
+  if ! docker exec "$container_id" test -f /tmp/camoucat-proof-ready; then
+    docker logs "$container_id" >&2
+    exit 1
+  fi
+  docker stop --time 45 "$container_id" >/dev/null
   for ((attempt = 0; attempt < 60; attempt++)); do
     if [[ "$(docker inspect --format '{{.State.Running}}' "$container_id")" == false ]]; then break; fi
     sleep 1
@@ -185,9 +150,8 @@ sudo bash deploy/bootstrap-marketplace-chromium-pilot.sh verify
 set -euo pipefail
 sudo dmesg | tail -n 60 || true
 docker run --rm --network flipbase-browser --init --user=1000:1000 --read-only --cap-drop=ALL --security-opt=no-new-privileges:true --security-opt="seccomp=$PWD/deploy/chromium-seccomp.json" --memory=2g --pids-limit=512 --shm-size=256m --tmpfs=/tmp:rw,nosuid,nodev,size=512m,uid=1000,gid=1000,mode=700 --tmpfs=/home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000,mode=700 --tmpfs=/profile:rw,nosuid,nodev,size=128m,uid=1000,gid=1000,mode=700 --entrypoint node "$SESSION_IMAGE" --input-type=module -e '
-  import { chromium } from "playwright";
-  const context = await chromium.launchPersistentContext("/profile", { executablePath: "/usr/bin/google-chrome-stable", headless: true, chromiumSandbox: true, acceptDownloads: false, env: {PATH: process.env.PATH, HOME: "/home/node"} });
-  await context.close();
+  import { execFileSync } from "node:child_process";
+  execFileSync("/opt/camoucat/camoucat", ["--version"], {stdio:"inherit"});
 '
     ;;
   *) echo "Unbekannte Marketplace-Imageprüfung: ${1:-<leer>}" >&2; exit 1 ;;

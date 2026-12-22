@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-22 - Juna - Vinted-Cloud auf Camoucat vereinheitlichen
+
+- Die bisherige Browserwahl anhand alter Profilordner entfällt. Alle Vinted-Kontositzungen starten Camoucat. Bestehende Camoucat-Profile und Kontozuordnungen bleiben erhalten. Frühere Chrome-Profile benötigen beim ersten regulären Start eine neue Anmeldung. Ihre alten Daten bleiben unangetastet.
+- Beim Veröffentlichen und Bearbeiten von Inseraten beobachtet Flipbase die Formularanfrage direkt über Playwright. Die vorherige Chrome-Schnittstelle konnte in Firefox bereits vor dem Klick abbrechen. Auch der lesende Direktabruf nutzt ausschließlich die Camoucat-Sitzung.
+- Der Cloud-Container enthält nur Camoucat. Die Browserprüfungen verwenden Firefox. Im Sitzungsimage prüfen künstliche Daten den Fotoupload, die Einzelabfrage, die Anmeldung, getrennte Profile und den Neustart nach einem gestörten Stopp.
+
 ## 2026-12-22 - Juna - Vinted-Monitor vereinfachen und Statistik neu ordnen
 
 - Der Menüpunkt unter „Automatisierungen“ hat in beiden Seitenleisten ein farbig hinterlegtes Symbol. Der Monitor zeigt vier kompakte Kennzahlen und den Sperrtrend mit einer vierfarbigen Skala. Die Bewertung bezieht sich auf 21 Tage einschließlich des gewählten Tages. Linien, Balken und die offene Tageswertetabelle teilen dieselbe Auswahl. Die Tabelle markiert die Höchstwerte für Sperren und Löschungen jeweils mit roter Zahl, rotem Balken und einem Pfeil neben „Spitze“. Rückmeldungen, CSV und Hilfelinks entfallen.

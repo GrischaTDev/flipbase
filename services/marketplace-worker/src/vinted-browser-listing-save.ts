@@ -100,191 +100,164 @@ export function vintedListingSaveDestination(url: URL, accountId: string): strin
     : null;
 }
 
+/** Hört nur auf neue Quittungen des offenen Formulars. Keine vorhandenen Speicherwerte lesen. */
+async function observeFormReceipt(page: Page, capture: (key: string, value: string) => void) {
+  // Das storage-Ereignis geht nur an andere Dokumente desselben Ursprungs.
+  // Das leere Unterfenster erhält die Änderungen, auch wenn die Zielseite die Quittung gleich löscht.
+  const binding = '__flipbaseFormReceipt';
+  await page.exposeBinding(binding, ({ frame }, key: unknown, value: unknown) => {
+    if (frame === page.mainFrame() && typeof key === 'string' && typeof value === 'string')
+      capture(key, value);
+  });
+  return page.evaluateHandle(
+    ({ binding, url }) => {
+      if (location.href !== url) return null;
+      const frame = document.createElement('iframe');
+      frame.hidden = true;
+      document.body.append(frame);
+      const target = frame.contentWindow;
+      if (!target) {
+        frame.remove();
+        return null;
+      }
+      const store = target.localStorage;
+      target.addEventListener('storage', (event) => {
+        if (
+          !event.isTrusted ||
+          event.storageArea !== store ||
+          event.url !== url ||
+          (event.key !== 'uploaded_item_id' && event.key !== 'upload_session_id') ||
+          event.newValue === null ||
+          event.newValue === event.oldValue
+        )
+          return;
+        const send = (
+          window as unknown as Record<string, (key: string, value: string) => Promise<void>>
+        )[binding]!;
+        void send(event.key, event.newValue.slice(0, 40)).catch(() => undefined);
+      });
+      return frame;
+    },
+    { binding, url: origin + '/items/new' },
+  );
+}
+
 /** Beobachtet die native Speicherantwort und die frische Quittung des Formulars. */
 export async function observeVintedListingCreation(
   page: Page,
   timeout: number,
-  observeFormReceipt: boolean,
+  observeReceipt: boolean,
 ) {
-  const session = await page.context().newCDPSession(page);
   let finish: () => void = () => undefined;
   const result = new Promise<void>((resolve) => {
     finish = resolve;
   });
   const receipt = new Map<string, string>();
   let ambiguousReceipt = false;
+  const capture = (key: string, value: string) => {
+    if (key !== 'uploaded_item_id' && key !== 'upload_session_id') return;
+    const valid =
+      key === 'uploaded_item_id'
+        ? /^[1-9][0-9]{0,31}$/.test(value)
+        : /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
+    if (!valid || (receipt.has(key) && receipt.get(key) !== value)) ambiguousReceipt = true;
+    else receipt.set(key, value);
+  };
+  const frame = observeReceipt ? await observeFormReceipt(page, capture).catch(() => null) : null;
   let requested = false;
   let createdItem: unknown;
   let itemId: string | null = null;
-  const onRequest = (request: Request) => {
-    if (request.method() !== 'POST' || request.redirectedFrom() || request.serviceWorker()) return;
-    const url = new URL(request.url());
-    if (
-      url.origin === origin &&
-      url.pathname === createPath &&
-      !url.hash &&
-      request.headers()['x-upload-form'] === 'true' &&
-      request.frame() === page.mainFrame()
-    )
-      requested = true;
-  };
   let rejected = false;
   let saveResponse: VintedListingSaveResponse = 'none';
   let responseStatus: number | null = null;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const { frameTree } = await session.send('Page.getFrameTree');
-    if (observeFormReceipt) {
-      // Nur Änderungen während dieses Speicherversuchs zählen. Das Profil kann die Quittung
-      // bei der Weiterleitung sofort verbrauchen. Vorhandene Speicherwerte werden nie gelesen.
-      const capture = (event: {
-        storageId: { securityOrigin?: string; isLocalStorage: boolean };
-        key: string;
-        newValue: string;
-        oldValue?: string;
-      }) => {
-        if (
-          !event.storageId.isLocalStorage ||
-          event.storageId.securityOrigin !== origin ||
-          event.oldValue === event.newValue ||
-          !['uploaded_item_id', 'upload_session_id'].includes(event.key)
-        )
-          return;
-        const valid =
-          event.key === 'uploaded_item_id'
-            ? /^[1-9][0-9]{0,31}$/.test(event.newValue)
-            : /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(event.newValue);
-        if (!valid || (receipt.has(event.key) && receipt.get(event.key) !== event.newValue))
-          ambiguousReceipt = true;
-        else receipt.set(event.key, event.newValue);
-      };
-      session.on('DOMStorage.domStorageItemAdded', capture);
-      session.on('DOMStorage.domStorageItemUpdated', capture);
-      await session.send('DOMStorage.enable').catch(() => undefined);
+  const readResponse = async (request: Request) => {
+    try {
+      const response = await request.response();
+      if (!response || response.fromServiceWorker() || response.url() !== request.url()) {
+        saveResponse = 'failed';
+        return;
+      }
+      const status = response.status();
+      responseStatus = status >= 100 && status <= 599 ? status : null;
+      rejected = status >= 400 && status < 500;
+      if (!response.ok()) {
+        saveResponse = rejected ? 'rejected' : status >= 500 ? 'server_error' : 'other';
+        return;
+      }
+      saveResponse = 'no_item_id';
+      if (!/^application\/json(?:\s*;|$)/i.test(response.headers()['content-type'] ?? '')) return;
+      const bytes = await response.body();
+      if (bytes.length > 1_048_576) return;
+      const body: unknown = JSON.parse(bytes.toString('utf8'));
+      const item = body && typeof body === 'object' && 'item' in body ? body.item : null;
+      createdItem = item;
+      const value = item && typeof item === 'object' && 'id' in item ? item.id : null;
+      const candidate =
+        typeof value === 'string' ? value : Number.isSafeInteger(value) ? String(value) : '';
+      if (/^[1-9][0-9]{0,31}$/.test(candidate)) {
+        itemId = candidate;
+        saveResponse = 'item_id';
+      }
+    } catch {
+      // Bei einem Dokumentwechsel kann der Antwortkörper fehlen. Dann helfen Quittung und Fotoabgleich.
+      if (saveResponse === 'none') saveResponse = 'failed';
+    } finally {
+      finish();
     }
-    session.on('Fetch.requestPaused', async (event) => {
-      const request = event.request;
-      const url = new URL(request.url);
-      const matches =
-        event.frameId === frameTree.frame.id &&
-        url.origin === origin &&
-        url.pathname === createPath &&
-        !url.hash &&
-        request.method === 'POST' &&
-        Object.entries(request.headers).some(
-          ([key, value]) => key.toLowerCase() === 'x-upload-form' && value === 'true',
-        );
-      if (
-        matches &&
-        event.responseStatusCode &&
-        event.responseStatusCode >= 400 &&
-        event.responseStatusCode < 500
-      )
-        rejected = true;
-      if (matches) {
-        requested = true;
-        const status = event.responseStatusCode;
-        responseStatus = status && status >= 100 && status <= 599 ? status : null;
-        saveResponse = event.responseErrorReason
-          ? 'failed'
-          : !status
-            ? 'other'
-            : status >= 400 && status < 500
-              ? 'rejected'
-              : status >= 500
-                ? 'server_error'
-                : status >= 200 && status < 300
-                  ? 'no_item_id'
-                  : 'other';
-      }
-      try {
-        if (
-          matches &&
-          event.responseStatusCode &&
-          event.responseStatusCode >= 200 &&
-          event.responseStatusCode < 300 &&
-          !event.responseErrorReason &&
-          event.responseHeaders?.some(
-            (header) =>
-              header.name.toLowerCase() === 'content-type' &&
-              /^application\/json(?:\s*;|$)/i.test(header.value),
-          )
-        ) {
-          const response = await session.send('Fetch.getResponseBody', {
-            requestId: event.requestId,
-          });
-          const text = response.base64Encoded
-            ? Buffer.from(response.body, 'base64').toString('utf8')
-            : response.body;
-          if (text.length <= 1_048_576) {
-            const body: unknown = JSON.parse(text);
-            const item = body && typeof body === 'object' && 'item' in body ? body.item : null;
-            createdItem = item;
-            const value = item && typeof item === 'object' && 'id' in item ? item.id : null;
-            const candidate =
-              typeof value === 'string'
-                ? value
-                : typeof value === 'number' && Number.isSafeInteger(value)
-                  ? String(value)
-                  : '';
-            if (/^[1-9][0-9]{0,31}$/.test(candidate)) {
-              itemId = candidate;
-              saveResponse = 'item_id';
-            }
-          }
-        }
-      } catch {
-        // Keine Antwortdaten oder native Fehlermeldungen nach außen übernehmen.
-      } finally {
-        try {
-          // Dieselbe Antwort unverändert weiterreichen; kein eigener Schreibaufruf oder Retry.
-          await session.send('Fetch.continueResponse', { requestId: event.requestId });
-        } catch {
-          // Eine bereits gelesene Erstellungsnummer übersteht den Dokumentwechsel.
-        }
-        if (matches) finish();
-      }
-    });
-    await session.send('Fetch.enable', {
-      patterns: [{ urlPattern: origin + createPath + '*', requestStage: 'Response' }],
-    });
-    page.on('request', onRequest);
-    timer = setTimeout(finish, timeout);
-    return {
-      result,
-      get requested() {
-        return requested;
-      },
-      get createdItem() {
-        return createdItem;
-      },
-      get itemId() {
-        return itemId;
-      },
-      get formItemId() {
-        return !ambiguousReceipt && receipt.has('upload_session_id')
-          ? (receipt.get('uploaded_item_id') ?? null)
-          : null;
-      },
-      get rejected() {
-        return rejected;
-      },
-      get response() {
-        return saveResponse;
-      },
-      get responseStatus() {
-        return responseStatus;
-      },
-      close: async () => {
-        page.off('request', onRequest);
-        clearTimeout(timer);
-        finish();
-        await session.send('Fetch.disable').catch(() => undefined);
-        await session.detach().catch(() => undefined);
-      },
-    };
-  } catch (error) {
-    await session.detach().catch(() => undefined);
-    throw error;
-  }
+  };
+  const onRequest = (request: Request) => {
+    if (
+      requested ||
+      request.method() !== 'POST' ||
+      request.redirectedFrom() ||
+      request.serviceWorker()
+    )
+      return;
+    const url = new URL(request.url());
+    if (
+      url.origin !== origin ||
+      url.pathname !== createPath ||
+      url.hash ||
+      request.headers()['x-upload-form'] !== 'true' ||
+      request.frame() !== page.mainFrame()
+    )
+      return;
+    requested = true;
+    void readResponse(request);
+  };
+  page.on('request', onRequest);
+  const timer = setTimeout(finish, timeout);
+  return {
+    result,
+    get requested() {
+      return requested;
+    },
+    get createdItem() {
+      return createdItem;
+    },
+    get itemId() {
+      return itemId;
+    },
+    get formItemId() {
+      return !ambiguousReceipt && receipt.has('upload_session_id')
+        ? (receipt.get('uploaded_item_id') ?? null)
+        : null;
+    },
+    get rejected() {
+      return rejected;
+    },
+    get response() {
+      return saveResponse;
+    },
+    get responseStatus() {
+      return responseStatus;
+    },
+    close: async () => {
+      page.off('request', onRequest);
+      clearTimeout(timer);
+      finish();
+      await frame?.evaluate((element) => element?.remove()).catch(() => undefined);
+      await frame?.dispose().catch(() => undefined);
+    },
+  };
 }

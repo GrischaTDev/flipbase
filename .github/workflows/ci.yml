@@ -628,18 +628,18 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-npm-${{ steps.project-npm.outputs.version }}-
 
-      - name: Cache worker Chromium browser
+      - name: Cache worker Firefox browser
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/flipbase-worker-browsers
-          key: ${{ runner.os }}-${{ runner.arch }}-worker-chromium-${{ hashFiles('services/marketplace-worker/package-lock.json') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-worker-firefox-${{ hashFiles('services/marketplace-worker/package-lock.json') }}
 
       - run: npm ci --prefix services/marketplace-worker --ignore-scripts
-      - name: Install matching worker Chromium
+      - name: Install matching worker Firefox
         working-directory: services/marketplace-worker
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/flipbase-worker-browsers
-        run: node ../../scripts/install-ci-browsers.mjs chromium
+        run: node ../../scripts/install-ci-browsers.mjs firefox
       - name: Configure the installed worker browser sandbox
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/flipbase-worker-browsers

@@ -4,25 +4,25 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { chromium, type BrowserContext } from 'playwright';
+import { firefox, type BrowserContext } from 'playwright';
 import { ChromiumPersistentBrowser } from '../../src/chromium-persistent-browser.ts';
 import { ChromiumProfileStore } from '../../src/chromium-profile-store.ts';
 
 async function launchFixtureContext(
   testContext: TestContext,
   directory: string,
-  options: Parameters<typeof chromium.launchPersistentContext>[1],
+  options: Parameters<typeof firefox.launchPersistentContext>[1],
 ): Promise<BrowserContext> {
   try {
-    return await chromium.launchPersistentContext(directory, options);
+    return await firefox.launchPersistentContext(directory, options);
   } catch (error) {
     // Nur der direkte lokale Teststart zeigt Playwrights Diagnose, keine Produktionsverbindung.
-    testContext.diagnostic(`Lokaler Chromium-Teststart fehlgeschlagen: ${String(error)}`);
+    testContext.diagnostic(`Lokaler Firefox-Teststart fehlgeschlagen: ${String(error)}`);
     throw error;
   }
 }
 
-test('real persistent Chromium restores cookies and local storage while isolating two accounts', async (testContext) => {
+test('real persistent Firefox restores cookies and local storage while isolating two accounts', async (testContext) => {
   const root = await mkdtemp(join(tmpdir(), 'flipbase-persistent-fixture-'));
   const server = createServer((_request, response) => {
     response.writeHead(200, { 'content-type': 'text/html' });
@@ -103,7 +103,7 @@ test('real persistent Chromium restores cookies and local storage while isolatin
   }
 });
 
-test('real Chromium navigation abort closes before the profile can be opened again', async (testContext) => {
+test('real Firefox navigation abort closes before the profile can be opened again', async (testContext) => {
   const root = await mkdtemp(join(tmpdir(), 'flipbase-abort-fixture-'));
   let lastContext: BrowserContext | undefined;
   const store = new ChromiumProfileStore({ root, inspectProfileProcesses: async () => [] });
@@ -117,7 +117,7 @@ test('real Chromium navigation abort closes before the profile can be opened aga
     },
   });
   try {
-    await assert.rejects(provider.open('account-a'), /Chromium-Browser konnte nicht gestartet/);
+    await assert.rejects(provider.open('account-a'), /Firefox-Browser konnte nicht gestartet/);
     assert.equal(lastContext?.browser()?.isConnected(), false);
     const lease = await store.acquire('account-a');
     await lease.confirmStopped();

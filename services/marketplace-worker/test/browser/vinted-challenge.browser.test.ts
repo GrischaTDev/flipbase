@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium } from 'playwright';
+import { firefox } from 'playwright';
 import { hasVisibleVintedChallenge } from '../../src/vinted-browser-challenge.ts';
 import {
   submitVintedLogin,
@@ -15,7 +15,7 @@ import {
 import { submitVintedVerificationCode } from '../../src/vinted-browser-verification.ts';
 
 test('detects visible human-check frames and text while ignoring hidden widgets and scripts', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     await page.route('**/*', (route) => route.abort());
@@ -46,7 +46,7 @@ test('detects visible human-check frames and text while ignoring hidden widgets 
 });
 
 test('reports a human check before waiting for absent login controls or submitting credentials', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     let posts = 0;
@@ -66,7 +66,7 @@ test('reports a human check before waiting for absent login controls or submitti
 
 for (const step of ['login', 'sms'] as const) {
   test(`detects a delayed human check after one explicit ${step} submission without identity fetch or retry`, async () => {
-    const browser = await chromium.launch({ headless: true });
+    const browser = await firefox.launch({ headless: true });
     try {
       const page = await browser.newPage();
       let submissions = 0;
@@ -117,7 +117,7 @@ for (const step of ['login', 'sms'] as const) {
 }
 
 test('erkennt nur sichtbare Ablehnungen im Anmeldeformular, auch bei einer Gastantwort', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     let status = 401;
@@ -151,7 +151,7 @@ test('erkennt nur sichtbare Ablehnungen im Anmeldeformular, auch bei einer Gasta
 
 for (const scenario of ['authenticated', 'pending', 'rejected', 'invalid', 'forbidden'] as const) {
   test(`checks the account API before a remaining login form: ${scenario}`, async () => {
-    const browser = await chromium.launch({ headless: true });
+    const browser = await firefox.launch({ headless: true });
     try {
       const page = await browser.newPage();
       let identityFetches = 0;
@@ -209,7 +209,7 @@ for (const scenario of ['authenticated', 'pending', 'rejected', 'invalid', 'forb
 }
 
 test('distinguishes blocked sessions before vs after login submission with exact submission counts', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   const loginForm =
     '<input name="username"><input name="password" type="password"><button type="submit">Weiter</button>';
   try {

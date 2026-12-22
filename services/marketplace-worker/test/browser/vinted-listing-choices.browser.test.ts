@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium } from 'playwright';
+import { firefox } from 'playwright';
 import {
   vintedListingFormSelector,
   collectVintedListingChoices,
@@ -22,7 +22,7 @@ import { createVintedListingFormFixture } from '../fixtures/vinted-listing-form.
 import { selectVintedListingField } from '../../src/vinted-browser-listing-fields.ts';
 
 test('wartet bei „Keine Marke“ auf die eigene Option nach den Vorschlägen', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     await createVintedListingFormFixture(page, { modernControls: true, measuredSweater: true });
@@ -42,7 +42,7 @@ test('wartet bei „Keine Marke“ auf die eigene Option nach den Vorschlägen',
 });
 
 test('reads and selects the observed size chips button without treating companion inputs as fields', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const form = await createVintedListingFormFixture(page, { modernControls: true });
@@ -66,7 +66,7 @@ test('reads and selects the observed size chips button without treating companio
 });
 
 test('rejects ambiguous, unbound and unrelated variants of the size chips button', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const control =
@@ -107,7 +107,7 @@ test('rejects ambiguous, unbound and unrelated variants of the size chips button
 });
 
 test('reads and selects a searched brand through the observed native and modern field bindings', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const form = await createVintedListingFormFixture(page);
@@ -159,7 +159,7 @@ test('reads and selects a searched brand through the observed native and modern 
 });
 
 test('bound modern choice buttons expose their labels while companion inputs carry provider ids', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const fields = {
@@ -238,7 +238,7 @@ test('bound modern choice buttons expose their labels while companion inputs car
 });
 
 test('input ids and dropdown test ids may identify the same control but not separate controls', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const fields = {
@@ -269,7 +269,7 @@ test('input ids and dropdown test ids may identify the same control but not sepa
 });
 
 test('a button with only the old input id is not a recognized modern control', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     await page.setContent(
@@ -282,7 +282,7 @@ test('a button with only the old input id is not a recognized modern control', a
 });
 
 test('a required modern control retains the bounded wait for an asynchronously attached field', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     await page.setContent(
@@ -295,7 +295,7 @@ test('a required modern control retains the bounded wait for an asynchronously a
 });
 
 test('a failed popup cleanup preserves the original closed-page opening error', async (t) => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const form = await createVintedListingFormFixture(page);
@@ -325,7 +325,7 @@ test('a failed popup cleanup preserves the original closed-page opening error', 
 });
 
 test('popup cleanup preserves revoked authority and still rejects cleanup after a successful read', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     for (const originalFailure of [true, false]) {
       const page = await browser.newPage();
@@ -358,7 +358,7 @@ test('popup cleanup preserves revoked authority and still rejects cleanup after 
 });
 
 test('waits for collector-visible popup options through an opacity transition', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     for (const field of ['size', 'condition', 'color', 'material', 'category', 'brand'] as const) {
@@ -382,7 +382,7 @@ test('waits for collector-visible popup options through an opacity transition', 
 });
 
 test('still refuses popup options that remain transparent for the existing options budget', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     await page.setContent(
@@ -399,7 +399,7 @@ test('still refuses popup options that remain transparent for the existing optio
 });
 
 test('does not wait for an invalid nonempty popup response to become valid', async (t) => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     await page.setContent(
@@ -424,7 +424,7 @@ test('does not wait for an invalid nonempty popup response to become valid', asy
 });
 
 test('keeps an empty brand search start and waits for the requested result to become collector-visible', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     await page.setContent(`<input id="brand"><input id="brand-search-input" data-testid="brand-search--input">
@@ -443,7 +443,7 @@ test('keeps an empty brand search start and waits for the requested result to be
 });
 
 test('identifies opening, missing options and invalid values for every ordinary choice', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     for (const field of ['size', 'condition', 'color', 'material'] as const) {
@@ -468,7 +468,7 @@ test('identifies opening, missing options and invalid values for every ordinary 
 });
 
 test('classifies failed field opening without leaking page contents or retrying the click', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     for (const [reason, markup] of [
       ['missing', '<div>private@example.invalid</div>'],
@@ -517,7 +517,7 @@ for (const role of [true, false])
       (role ? 'with role' : 'without role') +
       ' by its close button and opens the field once more',
     async () => {
-      const browser = await chromium.launch({ headless: true });
+      const browser = await firefox.launch({ headless: true });
       try {
         const page = await browser.newPage();
         await createVintedListingFormFixture(page, { modernControls: true });
@@ -556,7 +556,7 @@ for (const role of [true, false])
   );
 
 test('keeps a covering dialog without its own close button as a fixed covered error', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     await createVintedListingFormFixture(page, { modernControls: true });
@@ -594,7 +594,7 @@ test('describes a click blocker without page text or attribute values beyond saf
 });
 
 test('distinguishes missing package choices, empty labels and invalid options', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     for (const [phase, markup] of [
@@ -618,7 +618,7 @@ test('distinguishes missing package choices, empty labels and invalid options', 
 });
 
 test('identifies the exact failing brand phase without exposing native errors', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     for (const [phase, duplicateSearch] of [
@@ -652,7 +652,7 @@ test('identifies the exact failing brand phase without exposing native errors', 
 });
 
 test('color grids require agreeing color evidence and ignore unrelated or hidden grids', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     await page.setContent(`
@@ -695,7 +695,7 @@ test('color grids require agreeing color evidence and ignore unrelated or hidden
 });
 
 test('reads actual popup choices and retains the category binding without saving', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     let writes = 0;
@@ -760,7 +760,7 @@ test('reads actual popup choices and retains the category binding without saving
 });
 
 test('collects visible ARIA options and package labels without reading hidden native controls', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     await page.setContent(`<div role="radio" id="brand-53" aria-label="Nike" aria-checked="true" aria-disabled="false"><input id="brand-radio-53" aria-hidden="true" type="radio"></div>
@@ -797,7 +797,7 @@ test('collects visible ARIA options and package labels without reading hidden na
 });
 
 test('reads a native package cell only when its identity agrees with the radio', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     for (const mode of ['matching', 'foreign', 'hidden'] as const) {
@@ -825,7 +825,7 @@ test('reads a native package cell only when its identity agrees with the radio',
 });
 
 test('reads the measured package title with different cell ID and test ID order', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     for (const extras of [true, false]) {
@@ -843,7 +843,7 @@ test('reads the measured package title with different cell ID and test ID order'
 });
 
 test('rejects another package ID in the measured cell or title metadata', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     for (const field of ['cell', 'title']) {
@@ -861,7 +861,7 @@ test('rejects another package ID in the measured cell or title metadata', async 
 });
 
 test('reads the native package name without recommendation, description or information text', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     for (const [cellId, extras] of [
@@ -884,7 +884,7 @@ test('reads the native package name without recommendation, description or infor
 });
 
 test('rejects missing, hidden or ambiguous names inside an identified native package title', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     for (const [cellId, cellTestId, titleTestId] of [
@@ -914,7 +914,7 @@ test('rejects missing, hidden or ambiguous names inside an identified native pac
 });
 
 test('retries opening the brand popup when the first click after a category change is ignored', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     await page.setContent(`<main id="content"><input name="title"><textarea name="description"></textarea>
@@ -954,7 +954,7 @@ test('retries opening the brand popup when the first click after a category chan
 });
 
 test('refuses a different domain or route before interacting with a form', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     await page.route('**/*', (route) => route.fulfill({ body: '<input id="size">' }));

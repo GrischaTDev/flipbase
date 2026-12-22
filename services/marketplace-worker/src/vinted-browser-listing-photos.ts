@@ -513,8 +513,21 @@ export async function uploadVintedListingPhotos(
         );
       }
       await check();
-      const expected = [...accepted, uploaded];
-      const confirmed = await readVintedUploadGrid(page, expected);
+      let confirmed = await readVintedUploadGrid(page, [...accepted, uploaded]);
+      const currentUrl = confirmed.items[accepted.length]?.localUrl;
+      // Firefox kann die Quittung liefern, bevor das Formular die vorläufige Vorschau ersetzt.
+      // Nur die neue letzte Kachel mit genau einem Upload darf sich dabei noch ändern.
+      if (
+        uploaded.directImageId &&
+        requests === 1 &&
+        currentUrl &&
+        currentUrl !== uploaded.localUrl &&
+        matchesPrefix(confirmed, accepted) &&
+        confirmed.items.length === accepted.length + 1
+      ) {
+        uploaded = { ...uploaded, localUrl: currentUrl, previewUrl: currentUrl };
+        confirmed = await readVintedUploadGrid(page, [...accepted, uploaded]);
+      }
       if (
         (uploaded.localUrl && requests !== 1) ||
         (uploaded.directImageId &&
@@ -523,7 +536,7 @@ export async function uploadVintedListingPhotos(
               photo.directImageId === uploaded.directImageId ||
               photo.localUrl === uploaded.localUrl,
           )) ||
-        !matchesPrefix(confirmed, expected) ||
+        !matchesPrefix(confirmed, [...accepted, uploaded]) ||
         confirmed.items.length !== accepted.length + 1
       )
         throw new VintedListingReadError('photo_preview_confirm');

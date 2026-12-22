@@ -1,8 +1,7 @@
 import { IsolatedChromiumBrowser } from '../src/isolated-chromium-browser.ts';
 import { parseVintedDirectResponse } from '../src/vinted-direct-allowed-addresses.ts';
 import assert from 'node:assert/strict';
-import { createCipheriv, pbkdf2Sync } from 'node:crypto';
-import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer, type RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -13,7 +12,6 @@ import { Impit } from 'impit';
 import type { ChromiumContainerLauncher } from '../src/chromium-container-launcher.ts';
 import {
   VintedDirectRequests,
-  detectVintedProfileBrowser,
   readVintedProfileCookies,
   requestThroughProxy,
   vintedAccessExpiresAt,
@@ -35,78 +33,64 @@ const answer = {
   body: '{}',
 };
 
-function encrypted(value: string): Buffer {
-  const cipher = createCipheriv(
-    'aes-128-cbc',
-    pbkdf2Sync('peanuts', 'saltysalt', 1, 16, 'sha1'),
-    Buffer.alloc(16, ' '),
-  );
-  return Buffer.concat([
-    Buffer.from('v10'),
-    cipher.update(Buffer.concat([Buffer.alloc(32, 7), Buffer.from(value)])),
-    cipher.final(),
-  ]);
-}
-
 async function profileRoot(expiresAt: number): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), 'flipbase-direct-'));
-  const directory = join(root, profileId, 'Default');
+  const directory = join(root, profileId, 'camoucat');
   await mkdir(directory, { recursive: true });
-  const database = new DatabaseSync(join(directory, 'Cookies'));
-  database.exec(
-    "create table meta (key text, value text); insert into meta values ('version', '24'); create table cookies (host_key text, name text, encrypted_value blob)",
-  );
-  const insert = database.prepare('insert into cookies values (?, ?, ?)');
-  const token = `h.${Buffer.from(JSON.stringify({ exp: expiresAt / 1000 })).toString('base64url')}.s`;
-  for (const [host, name, value] of [
-    ['.vinted.de', 'access_token_web', token],
-    ['.vinted.de', 'refresh_token_web', 'refresh-secret'],
-    ['.vinted.de', 'cf_clearance', 'clearance-secret'],
-    ['.vinted.de', 'datadome', 'datadome-secret'],
-    ['.www.vinted.de', '__cf_bm', 'bm-secret'],
-    ['www.vinted.de', 'anon_id', 'abc'],
-    ['.example.com', 'foreign', 'foreign-secret'],
-  ] as const)
-    insert.run(host, name, encrypted(value));
-  database.close();
+  const database = new DatabaseSync(join(directory, 'cookies.sqlite'));
+  try {
+    database.exec('create table moz_cookies (host text, name text, value text)');
+    const insert = database.prepare('insert into moz_cookies values (?, ?, ?)');
+    const token = `h.${Buffer.from(JSON.stringify({ exp: expiresAt / 1000, scope: 'user' })).toString('base64url')}.s`;
+    for (const [host, name, value] of [
+      ['.vinted.de', 'access_token_web', token],
+      ['.vinted.de', 'refresh_token_web', 'refresh-secret'],
+      ['.vinted.de', 'cf_clearance', 'clearance-secret'],
+      ['.vinted.de', 'datadome', 'datadome-secret'],
+      ['.www.vinted.de', '__cf_bm', 'bm-secret'],
+      ['www.vinted.de', 'anon_id', 'abc'],
+      ['.example.com', 'foreign', 'foreign-secret'],
+      ['.vinted.de', 'invalid', 'broken\nvalue'],
+    ] as const)
+      insert.run(host, name, value);
+  } finally {
+    database.close();
+  }
   return root;
 }
 
-test('direct sessions never read the refresh token, browser check proofs or foreign cookies', async () => {
-  const root = await profileRoot(1_900_000_000_000);
-  try {
-    assert.equal(detectVintedProfileBrowser(join(root, profileId)), 'chrome');
-    const cookies = readVintedProfileCookies(join(root, profileId));
-    assert.deepEqual(cookies.map((cookie) => cookie.name).sort(), ['access_token_web', 'anon_id']);
-    assert.deepEqual(await readdir(join(root, profileId, 'Default')), ['Cookies']);
-  } finally {
-    await rm(root, { recursive: true, force: true });
+test('ohne Camoucat-Anmeldung bleibt der Direktzugriff gesperrt und das Profil unverändert', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'flipbase-direct-missing-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const directory = join(root, profileId);
+  const direct = new VintedDirectRequests(async () => assert.fail('Kein Abruf ohne Anmeldung'));
+  for (const path of [directory, join(directory, 'camoucat')]) {
+    await mkdir(path, { recursive: true });
+    const { session, accessExpiresAt } = direct.open(profileId, directory, proxy);
+    assert.equal(accessExpiresAt, null);
+    await assert.rejects(direct.read(profileId, session, '/api/v2/users/current'), /anmelden/);
+    assert.deepEqual(await readdir(path), []);
   }
 });
 
-test('direct sessions read Camoucat Firefox cookies and select firefox TLS impersonation', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'flipbase-direct-camoucat-'));
+test('eine beschädigte Camoucat-Datenbank ist ein Lesefehler und sperrt frühere Direktzugriffe', async (t) => {
+  const root = await profileRoot(Date.now() + 3_600_000);
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const directory = join(root, profileId);
+  const direct = new VintedDirectRequests(async () =>
+    assert.fail('Kein Abruf mit alter Anmeldung'),
+  );
+  const { session } = direct.open(profileId, directory, proxy);
+  await writeFile(join(directory, 'camoucat', 'cookies.sqlite'), 'keine Datenbank');
+  assert.throws(() => direct.open(profileId, directory, proxy), { code: 'ERR_SQLITE_ERROR' });
+  await assert.rejects(direct.read(profileId, session, '/api/v2/users/current'), /abgelaufen/);
+});
+
+test('Camoucat-Direktzugriffe verwenden Firefox und ignorieren Browsernachweise und fremde Cookies', async () => {
+  const expiresAt = Date.now() + 3_600_000;
+  const root = await profileRoot(expiresAt);
   const profileDir = join(root, profileId);
-  const firefoxDir = join(profileDir, 'camoucat');
-  await mkdir(firefoxDir, { recursive: true });
-  const database = new DatabaseSync(join(firefoxDir, 'cookies.sqlite'));
-  database.exec('create table moz_cookies (host text, name text, value text)');
-  const insert = database.prepare('insert into moz_cookies values (?, ?, ?)');
-  const expiresAt = 1_900_000_000_000;
-  const token = `h.${Buffer.from(JSON.stringify({ exp: expiresAt / 1000 })).toString('base64url')}.s`;
-  for (const [host, name, value] of [
-    ['.vinted.de', 'access_token_web', token],
-    ['.vinted.de', 'refresh_token_web', 'refresh-secret'],
-    ['.vinted.de', 'datadome', 'datadome-secret'],
-    ['.vinted.de', 'cf_clearance', 'clearance-secret'],
-    ['.www.vinted.de', '__cf_bm', 'bm-secret'],
-    ['www.vinted.de', 'anon_id', 'ff-abc'],
-    ['.example.com', 'foreign', 'foreign-secret'],
-  ] as const)
-    insert.run(host, name, value);
-  database.close();
   try {
-    assert.equal(detectVintedProfileBrowser(profileDir), 'firefox');
     const cookies = readVintedProfileCookies(profileDir);
     assert.deepEqual(cookies.map((cookie) => cookie.name).sort(), ['access_token_web', 'anon_id']);
     const browsers: (string | undefined)[] = [];
@@ -118,13 +102,15 @@ test('direct sessions read Camoucat Firefox cookies and select firefox TLS imper
     assert.equal(opened.accessExpiresAt, expiresAt);
     await direct.read(profileId, opened.session, '/api/v2/users/current');
     assert.deepEqual(browsers, ['firefox']);
+    assert.deepEqual(await readdir(join(profileDir, 'camoucat')), ['cookies.sqlite']);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 });
 
 test('the browser service reads directly without starting a container or returning credentials', async () => {
-  const root = await profileRoot(1_900_000_000_000);
+  const expiresAt = Date.now() + 3_600_000;
+  const root = await profileRoot(expiresAt);
   const requests: { url: string; headers: Record<string, string> }[] = [];
   const launcher = {
     inspectProfileProcesses: async () => [],
@@ -146,7 +132,7 @@ test('the browser service reads directly without starting a container or returni
     >;
   try {
     const opened = await command({ action: 'openDirectRead', proxy });
-    assert.equal(opened['accessExpiresAt'], 1_900_000_000_000);
+    assert.equal(opened['accessExpiresAt'], expiresAt);
     assert.deepEqual(Object.keys(opened).sort(), ['accessExpiresAt', 'session']);
     const session = opened['session'];
     await command({ action: 'directRead', session, path: '/api/v2/users/current' });
@@ -170,7 +156,7 @@ test('the browser service reads directly without starting a container or returni
     assert.doesNotMatch(JSON.stringify(requests), /-secret/);
     for (const path of ['/api/v2/items', 'https://example.com/', '/api/v2/users/current/../x'])
       await assert.rejects(command({ action: 'directRead', session, path }), /Leseadresse/);
-    // Sobald Chrome dieses Profil öffnet, endet die Lesesitzung.
+    // Sobald Camoucat dieses Profil öffnet, endet die Lesesitzung.
     await command({ action: 'launch', settings: {} });
     await assert.rejects(
       command({ action: 'directRead', session, path: '/api/v2/users/current' }),

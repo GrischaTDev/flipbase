@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { chromium } from 'playwright';
+import { firefox } from 'playwright';
 import { submitVintedRegistration } from '../../src/vinted-browser-registration.ts';
 
 for (const [language, submitLabel] of [
@@ -9,7 +9,7 @@ for (const [language, submitLabel] of [
   ['English', 'Continue'],
 ] as const)
   test(`fills the registration once on a ${language} page, keeps the newsletter off and accepts the terms`, async () => {
-    const browser = await chromium.launch({ headless: true });
+    const browser = await firefox.launch({ headless: true });
     const fixture = (
       await readFile(new URL('../fixtures/vinted-registration.html', import.meta.url), 'utf8')
     )

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium } from 'playwright';
+import { firefox } from 'playwright';
 import {
   fillVintedListingExtras,
   readVintedListingMeasurements,
@@ -56,7 +56,7 @@ test('liest Zusatzmerkmale aus dem Inseratinhalt getrennt nach Auswahl und Text'
 });
 
 test('setzt nur geänderte Zusatzmerkmale und prüft die Übernahme', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     await page.setContent(form);
@@ -103,7 +103,7 @@ test('setzt nur geänderte Zusatzmerkmale und prüft die Übernahme', async () =
 });
 
 test('liest ISBN und leert optionale Text- und Mehrfachwerte ausdrücklich', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     await page.setContent(`<main id="content">
@@ -149,7 +149,7 @@ test('liest ISBN und leert optionale Text- und Mehrfachwerte ausdrücklich', asy
 });
 
 test('ordnet alte und neue Maßfelder eindeutig zu und erhält gespeicherte Maße', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     for (const [width, length] of [

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium } from 'playwright';
+import { firefox } from 'playwright';
 import { readVintedAccountImport } from '../../src/vinted-account-import.ts';
 
 test('beendet das Postfach nach 80 Gesprächen trotz fortlaufend wachsender Seitenangabe', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     const inboxPages: number[] = [];

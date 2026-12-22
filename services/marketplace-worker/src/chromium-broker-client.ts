@@ -1,6 +1,5 @@
 import { posix } from 'node:path';
 import { readFile } from 'node:fs/promises';
-import type { chromium } from 'playwright';
 import {
   parseVintedDirectResponse,
   type VintedDirectResponse,
@@ -11,6 +10,7 @@ import {
   CloudBrowserStopUncertainError,
   CloudBrowserStoppedUncleanlyError,
   type BrowserDesktop,
+  type BrowserLaunchSettings,
   type CloudBrowserHandle,
 } from './cloud-browser-contracts.ts';
 
@@ -145,10 +145,7 @@ export class ChromiumBrokerClient {
   async archive(profileId: string): Promise<void> {
     await this.command(profileId, 'archive');
   }
-  async launch(
-    directory: string,
-    settings: NonNullable<Parameters<typeof chromium.launchPersistentContext>[1]>,
-  ): Promise<CloudBrowserHandle> {
+  async launch(directory: string, settings: BrowserLaunchSettings): Promise<CloudBrowserHandle> {
     const profileId = this.profileId(directory);
     try {
       const { session } = await this.command(profileId, 'launch', { settings });
@@ -178,7 +175,7 @@ export class ChromiumBrokerClient {
       };
     } catch {
       await this.recover(profileId);
-      throw new Error('Chromium-Start fehlgeschlagen');
+      throw new Error('Browserstart fehlgeschlagen');
     }
   }
   /** Die Anmeldung bleibt im Hostdienst. Nur ein expliziter Versandauftrag erhält die Bestellfunktion. */

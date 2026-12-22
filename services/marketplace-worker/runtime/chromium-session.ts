@@ -2,22 +2,15 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { lstat, readFile, unlink, writeFile } from 'node:fs/promises';
 import { type Server } from 'node:http';
 import { execFile } from 'node:child_process';
-import { chromium, type Browser } from 'playwright';
-let localConnection: Browser | undefined;
 import { vintedBrowserActions } from '../src/vinted-browser-actions.ts';
 import { ChromiumDesktopControls } from '../src/chromium-desktop-controls.ts';
 import { commandRecord } from '../src/isolated-browser-actions.ts';
 import { startSessionCommands } from './session-command-server.ts';
 import { connect } from 'node:net';
 import { createProxyForwarder } from '../../../tools/cloud-browser-pilot/proxy-forwarder.mjs';
-import { closeChromeSession } from './chrome-session-stop.ts';
-import {
-  parseChromeSessionConfiguration,
-  type SessionBrowserEngine,
-} from './chrome-session-config.ts';
+import { parseSessionConfiguration } from './session-config.ts';
 import {
   camoucatOpenboxConfig,
-  camoucatProfileDirectory,
   launchCamoucatSession,
   waitForWindowManager,
   type CamoucatSessionHandle,
@@ -27,7 +20,6 @@ import {
   type ChromiumStartupStep,
 } from '../src/chromium-startup-steps.ts';
 
-let browser: ChildProcess | undefined;
 let camoucatSession: CamoucatSessionHandle | undefined;
 let display: ChildProcess | undefined;
 let windowManager: ChildProcess | undefined;
@@ -48,27 +40,13 @@ async function finish(exitCode: 0 | 1 | 78): Promise<void> {
     }
     camoucatSession = undefined;
   }
-  if (browser && browser.exitCode === null && browser.signalCode === null) {
-    try {
-      await closeChromeSession(
-        localConnection,
-        () => browser?.exitCode === null && browser.signalCode === null,
-      );
-    } catch {
-      process.exitCode = 75;
-    }
-    // 75 meldet den unsauberen Profilabschluss. Der Host muss das physische
-    // Containerende trotzdem unabhängig bestätigen, bevor er andere Konten startet.
-    if (browser.exitCode === null && browser.signalCode === null) {
-      process.exitCode = 75;
-      browser.kill('SIGKILL');
-    }
-  }
   commandServer?.close();
   proxy?.closeAllConnections();
   proxy?.close();
   windowManager?.kill('SIGTERM');
   display?.kill('SIGTERM');
+  // Bei einem nicht reagierenden Browser beendet der Container auch alle Kindprozesse.
+  if (process.exitCode === 75) process.exit(75);
 }
 process.on('SIGTERM', () => {
   void finish(0);
@@ -76,10 +54,10 @@ process.on('SIGTERM', () => {
 process.on('SIGINT', () => {
   void finish(0);
 });
-async function waitForSocket(address: string | number): Promise<void> {
+async function waitForSocket(address: string): Promise<void> {
   for (let attempt = 0; attempt < 100 && !finishing; attempt++) {
     const ready = await new Promise<boolean>((resolve) => {
-      const socket = typeof address === 'string' ? connect(address) : connect(address, '127.0.0.1');
+      const socket = connect(address);
       socket.setTimeout(250);
       socket.on('connect', () => {
         socket.destroy();
@@ -97,7 +75,7 @@ async function waitForSocket(address: string | number): Promise<void> {
     if (ready) return;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  throw new Error('Chrome-Sitzungsdienst nicht bereit');
+  throw new Error('Camoucat-Sitzungsdienst nicht bereit');
 }
 
 /** Hält nur die feste Startstufe fest; ein Schreibfehler darf den Start nicht beeinflussen. */
@@ -106,7 +84,7 @@ async function markStartupStep(step: ChromiumStartupStep): Promise<void> {
 }
 /**
  * Umlaute, ß und € liegen damit fest auf der Tastatur. Sonst belegt xdotool für jedes solche
- * Zeichen kurz eine freie Taste um, und ein ausgelasteter Chrome verpasst den Anschlag.
+ * Zeichen kurz eine freie Taste um, und ein ausgelasteter Browser verpasst den Anschlag.
  * Ohne die Belegung bleibt die Eingabe möglich; die Anmeldung prüft jedes Feld und tippt neu.
  */
 async function useGermanKeyboardLayout(): Promise<void> {
@@ -114,26 +92,9 @@ async function useGermanKeyboardLayout(): Promise<void> {
     execFile('setxkbmap', ['de', 'nodeadkeys'], { timeout: 5_000 }, () => resolve());
   });
 }
-async function pathExists(path: string): Promise<boolean> {
-  try {
-    await lstat(path);
-    return true;
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return false;
-    throw error;
-  }
-}
-
-/** Bestehende Profile behalten ihre Engine; nur neue Profile übernehmen die Vorgabe. */
-async function resolveSessionEngine(
-  requested: SessionBrowserEngine,
-): Promise<SessionBrowserEngine> {
-  if (await pathExists(camoucatProfileDirectory)) return 'camoucat';
-  if (await pathExists('/profile/Default')) return 'chrome';
-  return requested;
-}
-
-async function startup(): Promise<void> {
+async function startup(): Promise<
+  (CamoucatSessionHandle & { desktop: ChromiumDesktopControls }) | undefined
+> {
   await markStartupStep('configuration');
   let serialized: string | undefined;
   const deadline = Date.now() + 60_000;
@@ -151,15 +112,13 @@ async function startup(): Promise<void> {
     throw new Error('Private Sitzungskonfiguration erforderlich');
   await unlink('/tmp/startup.json');
   const configuration = commandRecord(JSON.parse(serialized));
-  const settings = parseChromeSessionConfiguration(configuration);
-  const engine = await resolveSessionEngine(settings.engine);
-  if (engine === 'chrome') {
-    try {
-      await lstat('/profile/SingletonLock');
-      throw new Error('Chromeprofil ist noch gesperrt');
-    } catch (error) {
-      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
-    }
+  const settings = parseSessionConfiguration(configuration);
+  // Auch bei der ersten Umstellung kein noch durch eine alte Sitzung gesperrtes Profil öffnen.
+  try {
+    await lstat('/profile/SingletonLock');
+    throw new Error('Das bisherige Browserprofil ist noch gesperrt');
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
   }
   process.env.DISPLAY = ':99';
   process.env.HOME = '/home/node';
@@ -201,20 +160,16 @@ async function startup(): Promise<void> {
   await useGermanKeyboardLayout();
   if (finishing) return;
   await markStartupStep('window_manager');
-  const openboxArgs: string[] = [];
-  if (engine === 'camoucat') {
-    const configPath = '/tmp/openbox-camoucat.xml';
-    await writeFile(configPath, camoucatOpenboxConfig, { mode: 0o600 });
-    openboxArgs.push('--config-file', configPath);
-  }
-  windowManager = spawn('openbox', openboxArgs, { stdio: 'ignore' });
+  const configPath = '/tmp/openbox-camoucat.xml';
+  await writeFile(configPath, camoucatOpenboxConfig, { mode: 0o600 });
+  windowManager = spawn('openbox', ['--config-file', configPath], { stdio: 'ignore' });
   windowManager.on('error', () => {
     void finish(isReady ? 1 : 78);
   });
   windowManager.on('exit', () => {
     if (!finishing) void finish(isReady ? 1 : 78);
   });
-  if (engine === 'camoucat') await waitForWindowManager();
+  await waitForWindowManager();
   const desktop = new ChromiumDesktopControls({
     width: settings.width,
     height: settings.height,
@@ -237,49 +192,29 @@ async function startup(): Promise<void> {
         child.stdin?.end(input ?? '');
       }),
   });
-  await markStartupStep('chrome');
-  if (engine === 'camoucat') {
-    await markStartupStep('devtools_socket');
-    camoucatSession = await launchCamoucatSession({
-      width: settings.width,
-      height: settings.height,
-      hasProxy: Boolean(settings.proxy),
-    });
-    if (finishing) return;
-    camoucatSession.context.on('close', () => {
-      if (!finishing) void finish(isReady ? 0 : 78);
-    });
-    await markStartupStep('devtools_connected');
-    await markStartupStep('commands');
-    commandServer = await startSessionCommands(
-      vintedBrowserActions(camoucatSession.connection, desktop),
-    );
-    isReady = true;
+  await markStartupStep('camoucat');
+  camoucatSession = await launchCamoucatSession({
+    width: settings.width,
+    height: settings.height,
+    hasProxy: Boolean(settings.proxy),
+  });
+  if (finishing) {
+    await camoucatSession.close();
     return;
   }
-  browser = spawn('google-chrome-stable', settings.argumentsList, { stdio: 'ignore' });
-  browser.on('error', () => {
-    void finish(isReady ? 1 : 78);
+  camoucatSession.context.on('close', () => {
+    if (!finishing) void finish(isReady ? 0 : 1);
   });
-  browser.on('exit', (code) => {
-    if (!finishing) void finish(isReady ? (code === 0 ? 0 : 1) : 78);
-  });
-  await waitForSocket(9223);
-  if (finishing) return;
-  await markStartupStep('devtools_socket');
-  const connection = await chromium.connectOverCDP('http://127.0.0.1:9223', {
-    timeout: 10000,
-    noDefaults: true,
-  });
-  localConnection = connection;
-  await markStartupStep('devtools_connected');
-  const page = connection.contexts()[0]?.pages()[0];
-  if (!page) throw new Error('Browserseite fehlt');
+  await markStartupStep('browser_ready');
   await markStartupStep('commands');
-  commandServer = await startSessionCommands(vintedBrowserActions(connection, desktop));
+  commandServer = await startSessionCommands(
+    vintedBrowserActions(camoucatSession.connection, desktop),
+  );
   isReady = true;
+  return { ...camoucatSession, desktop };
 }
-// Fehlermeldungen können Browser-URLs oder Zugangsdaten enthalten und werden nicht ausgegeben.
-startup().catch(() => {
+// Keine Browser-URLs oder Zugangsdaten aus Startfehlern ausgeben.
+export const sessionReady = startup();
+sessionReady.catch(() => {
   void finish(isReady ? 1 : 78);
 });

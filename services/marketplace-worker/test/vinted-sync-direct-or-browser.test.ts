@@ -7,9 +7,9 @@ import {
 } from '../src/cloud-browser-contracts.ts';
 import type { VintedAccountImport } from '../src/vinted-account-import.ts';
 import {
-  openVintedSyncDirectOrChrome,
+  openVintedSyncDirectOrBrowser,
   type VintedReadAttempt,
-} from '../src/vinted-sync-direct-or-chrome.ts';
+} from '../src/vinted-sync-direct-or-browser.ts';
 import type { VintedDirectResponse } from '../src/vinted-direct-allowed-addresses.ts';
 import { VintedDirectBlockPause } from '../src/vinted-direct-block-pause.ts';
 
@@ -65,37 +65,40 @@ interface Setup {
   answer?: (path: string) => VintedDirectResponse;
   accessExpiresAt?: number | null;
   policy?: VintedDirectBlockPause;
-  startChrome?: () => Promise<CloudBrowserHandle>;
-  waitForChrome?: () => Promise<void>;
+  startBrowser?: () => Promise<CloudBrowserHandle>;
+  waitForBrowser?: () => Promise<void>;
 }
 function setup({
   answer = vinted,
   accessExpiresAt,
   policy,
-  startChrome,
-  waitForChrome,
+  startBrowser,
+  waitForBrowser,
 }: Setup = {}) {
   const events: string[] = [];
   const paths: string[] = [];
   const attempts: VintedReadAttempt[] = [];
-  const chromeSnapshot = { identity: { id: '123' }, entries: [] } as unknown as VintedAccountImport;
-  const chrome: BrowserInfo = {
-    version: () => 'chrome',
+  const browserSnapshot = {
+    identity: { id: '123' },
+    entries: [],
+  } as unknown as VintedAccountImport;
+  const fallbackBrowser: BrowserInfo = {
+    version: () => 'browser',
     importAccount: async () => {
-      events.push('chrome:import');
-      return chromeSnapshot;
+      events.push('browser:import');
+      return browserSnapshot;
     },
     readListingPublicationState: async () => {
-      events.push('chrome:listing');
+      events.push('browser:listing');
       return 'processing';
     },
     readFavoriteEvents: async () => {
-      events.push('chrome:favorites');
+      events.push('browser:favorites');
       return [];
     },
     readListingCatalog: async () => null as never,
   };
-  const handle = openVintedSyncDirectOrChrome({
+  const handle = openVintedSyncDirectOrBrowser({
     profileId: 'account-a',
     policy: policy ?? new VintedDirectBlockPause(),
     openDirect: async () => {
@@ -111,20 +114,20 @@ function setup({
         },
       };
     },
-    waitForChrome: waitForChrome ?? (async () => undefined),
-    startChrome:
-      startChrome ??
+    waitForBrowser: waitForBrowser ?? (async () => undefined),
+    startBrowser:
+      startBrowser ??
       (async () => {
-        events.push('chrome:start');
+        events.push('browser:start');
         return {
-          run: (operation) => operation(chrome),
+          run: (operation) => operation(fallbackBrowser),
           close: async () => {
-            events.push('chrome:close');
+            events.push('browser:close');
           },
         };
       }),
-    stopChrome: async () => {
-      events.push('chrome:stop');
+    stopBrowser: async () => {
+      events.push('browser:stop');
     },
     release: async () => {
       events.push('release');
@@ -147,10 +150,10 @@ function setup({
     handle.run((browser) =>
       browser.readListingPublicationState!('123', '41', 'Jacke', async () => undefined),
     );
-  return { handle, sync, checkListing, events, paths, attempts, chromeSnapshot };
+  return { handle, sync, checkListing, events, paths, attempts, browserSnapshot };
 }
 
-test('confirms one published item directly without Chrome or a full sync', async () => {
+test('confirms one published item directly without a browser or a full sync', async () => {
   const { handle, checkListing, events, paths } = setup();
   assert.equal(await checkListing(), 'active');
   await handle.close();
@@ -216,7 +219,7 @@ test('stops at the page with the new listing and checks the permission before ea
   assert.equal(paths.length, 3);
 });
 
-test('does not request a wardrobe on account mismatch or start Chrome when throttled', async () => {
+test('does not request a wardrobe on account mismatch or start the browser when throttled', async () => {
   const wrong = setup({ answer: () => response({ user: { id: 124, login: 'other' } }) });
   assert.equal(await wrong.checkListing(), 'unknown');
   await wrong.handle.close();
@@ -234,13 +237,13 @@ test('uses the browser for the same listing check if the session must be renewed
   assert.deepEqual(events, [
     'direct:open',
     'direct:close',
-    'chrome:start',
-    'chrome:listing',
-    'chrome:close',
+    'browser:start',
+    'browser:listing',
+    'browser:close',
   ]);
 });
 
-test('a successful sync needs no Chrome, reads missing publication age directly and keeps stored details', async () => {
+test('a successful sync needs no browser, reads missing publication age directly and keeps stored details', async () => {
   const { handle, sync, events, paths, attempts } = setup();
   const snapshot = await sync();
   const listing = snapshot.entries.find((entry) => entry.kind === 'publication');
@@ -267,7 +270,7 @@ test('a successful sync needs no Chrome, reads missing publication age directly 
   );
 });
 
-test('a 403 or mismatched canonical on the optional direct item page never fails the sync or starts Chrome', async () => {
+test('a 403 or mismatched canonical on the optional direct item page never fails the sync or starts the browser', async () => {
   for (const itemResponse of [
     response({}, { status: 403, isJson: false }),
     {
@@ -298,19 +301,19 @@ for (const [name, changes, result] of [
   ['refusal', { status: 403 }, 'forbidden'],
   ['connection failure', { status: 0, failure: 'network' }, 'network'],
 ] as const)
-  test(`Chrome finishes the same sync after a ${name}`, async () => {
-    const { handle, sync, events, attempts, chromeSnapshot, paths } = setup({
+  test(`The browser finishes the same sync after a ${name}`, async () => {
+    const { handle, sync, events, attempts, browserSnapshot, paths } = setup({
       answer: () => response({}, changes),
     });
-    assert.equal(await sync(), chromeSnapshot);
+    assert.equal(await sync(), browserSnapshot);
     await handle.close();
     assert.equal(paths.length, 1);
     assert.deepEqual(events, [
       'direct:open',
       'direct:close',
-      'chrome:start',
-      'chrome:import',
-      'chrome:close',
+      'browser:start',
+      'browser:import',
+      'browser:close',
     ]);
     assert.deepEqual(
       attempts.map((attempt) => [attempt.method, attempt.result]),
@@ -322,36 +325,36 @@ for (const [name, changes, result] of [
   });
 
 test('a rejection in an optional read never stores a partial direct result', async () => {
-  const { sync, events, chromeSnapshot } = setup({
+  const { sync, events, browserSnapshot } = setup({
     answer: (path) =>
       path.startsWith('/api/v2/wallet/')
         ? response({}, { status: 403, isChallenge: true })
         : vinted(path),
   });
-  assert.equal(await sync(), chromeSnapshot);
-  assert.ok(events.includes('chrome:import'));
+  assert.equal(await sync(), browserSnapshot);
+  assert.ok(events.includes('browser:import'));
 });
 
-test('an expiring login goes to Chrome before any request reaches Vinted', async () => {
+test('an expiring login goes to the browser before any request reaches Vinted', async () => {
   for (const accessExpiresAt of [null, Date.now() + 60_000]) {
-    const { sync, paths, chromeSnapshot } = setup({ accessExpiresAt });
-    assert.equal(await sync(), chromeSnapshot);
+    const { sync, paths, browserSnapshot } = setup({ accessExpiresAt });
+    assert.equal(await sync(), browserSnapshot);
     assert.deepEqual(paths, []);
   }
 });
 
-test('an unexpected answer is checked with Chrome before it can affect the account', async () => {
-  const { sync, chromeSnapshot } = setup({ answer: () => response({ user: null }) });
-  assert.equal(await sync(), chromeSnapshot);
+test('an unexpected answer is checked with the browser before it can affect the account', async () => {
+  const { sync, browserSnapshot } = setup({ answer: () => response({ user: null }) });
+  assert.equal(await sync(), browserSnapshot);
 });
 
-test('a requested pause is respected instead of starting Chrome', async () => {
+test('a requested pause is respected instead of starting the browser', async () => {
   const { handle, sync, events, attempts } = setup({
     answer: () => response({}, { status: 429, retryAfter: '600' }),
   });
   await assert.rejects(sync());
   await handle.close();
-  assert.equal(events.includes('chrome:start'), false);
+  assert.equal(events.includes('browser:start'), false);
   assert.equal(attempts[0]?.result, 'rate_limited');
 });
 
@@ -373,20 +376,20 @@ test('four blocks in a row suspend direct reads for two syncs, a success resets 
   assert.equal(policy.mayReadDirectly('a'), true);
 });
 
-test('an unconfirmed Chrome start is stopped before the profile is released', async () => {
+test('an unconfirmed browser start is stopped before the profile is released', async () => {
   const { handle, sync, events } = setup({
     accessExpiresAt: null,
-    startChrome: async () => {
+    startBrowser: async () => {
       throw new CloudBrowserStopUncertainError();
     },
   });
   await assert.rejects(sync(), CloudBrowserStopUncertainError);
   await handle.close();
-  assert.equal(events.at(-1), 'chrome:stop');
+  assert.equal(events.at(-1), 'browser:stop');
   assert.equal(events.includes('release'), false);
 });
 
-test('a closed session never starts Chrome afterwards', async () => {
+test('a closed session never starts the browser afterwards', async () => {
   let blocked!: () => void;
   const context = setup({ answer: () => response({}, { status: 403, isChallenge: true }) });
   const gate = new Promise<void>((resolve) => {
@@ -402,18 +405,18 @@ test('a closed session never starts Chrome afterwards', async () => {
   await context.handle.close();
   blocked();
   await assert.rejects(running, /Browsersitzung beendet/);
-  assert.equal(context.events.includes('chrome:start'), false);
+  assert.equal(context.events.includes('browser:start'), false);
 });
 
-test('Chrome starts only once its slot is granted, after the direct read has ended', async () => {
+test('The browser starts only once its slot is granted, after the direct read has ended', async () => {
   let grant!: () => void;
   const slot = new Promise<void>((resolve) => {
     grant = resolve;
   });
   let requests = 0;
-  const { handle, sync, events, chromeSnapshot } = setup({
+  const { handle, sync, events, browserSnapshot } = setup({
     answer: () => response({}, { status: 401 }),
-    waitForChrome: () => {
+    waitForBrowser: () => {
       requests += 1;
       return slot;
     },
@@ -422,15 +425,15 @@ test('Chrome starts only once its slot is granted, after the direct read has end
   while (!requests) await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(events, ['direct:open', 'direct:close']);
   grant();
-  assert.equal(await running, chromeSnapshot);
+  assert.equal(await running, browserSnapshot);
   await handle.run((browser) => browser.readFavoriteEvents!('123', async () => undefined));
   assert.equal(requests, 1);
 });
 
-test('without a Chrome slot the profile is released and Chrome never starts', async () => {
+test('without a browser slot the profile is released and the browser never starts', async () => {
   const { handle, sync, events } = setup({
     accessExpiresAt: null,
-    waitForChrome: async () => {
+    waitForBrowser: async () => {
       throw new Error('kein Platz');
     },
   });

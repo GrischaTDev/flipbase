@@ -1114,7 +1114,7 @@ test('emits session telemetry for parallel browser sessions, warm reuse, and clo
   ]);
 });
 
-test('only background reads may start without Chrome, every other action opens the browser', async () => {
+test('only background reads may start without a browser, every other action opens the browser', async () => {
   const opened: string[] = [];
   const handle = { run: async () => undefined as never, close: async () => undefined };
   const broker = createTestBroker({
@@ -1131,7 +1131,7 @@ test('only background reads may start without Chrome, every other action opens t
     profiles: { resolve: async () => 'profile-a' },
     browsers: {
       open: async () => {
-        opened.push('chrome');
+        opened.push('browser');
         return handle;
       },
       openForRead: async (_profileId, purpose) => {
@@ -1158,11 +1158,11 @@ test('only background reads may start without Chrome, every other action opens t
   await broker.open({ ...scopeA, accountAction: { ...action, readPurpose: 'conversation' } });
   await broker.open({ ...scopeA, accountAction: { ...action, readPurpose: 'listing' } });
   await broker.open({ ...scopeA, accountAction: action });
-  assert.deepEqual(opened, ['sync', 'chrome', 'chrome', 'conversation', 'listing', 'chrome']);
+  assert.deepEqual(opened, ['sync', 'browser', 'browser', 'conversation', 'listing', 'browser']);
 });
 
 for (const [name, answers, outcome] of [
-  ['waits until the Chrome slot is granted', ['waiting', 'offline', 'granted'], 'started'],
+  ['waits until the browser slot is granted', ['waiting', 'offline', 'granted'], 'started'],
   ['gives up when its session has ended', ['waiting', 'ended'], 'refused'],
 ] as const)
   test(`a direct read ${name}`, async () => {
@@ -1171,7 +1171,7 @@ for (const [name, answers, outcome] of [
     let heartbeats = 0;
     const broker = new MarketplaceBrowserSessionBroker({
       recovery: { recover: async () => undefined },
-      chromeSlotRetryDelayMs: 1,
+      browserSlotRetryDelayMs: 1,
       leases: {
         acquire: async (scope) => ({
           id: 'lease-a',
@@ -1186,7 +1186,7 @@ for (const [name, answers, outcome] of [
         release: async () => {
           events.push('released');
         },
-        requestChrome: async () => {
+        requestBrowser: async () => {
           const answer = remaining.shift();
           if (answer === 'offline') throw new Error('offline');
           return answer as 'granted' | 'waiting' | 'ended';
@@ -1197,8 +1197,8 @@ for (const [name, answers, outcome] of [
         open: async () => {
           throw new Error('unused');
         },
-        openForRead: async (_profileId, _purpose, waitForChrome) => {
-          await waitForChrome();
+        openForRead: async (_profileId, _purpose, waitForBrowser) => {
+          await waitForBrowser();
           events.push('started');
           return { run: async () => undefined as never, close: async () => undefined };
         },
