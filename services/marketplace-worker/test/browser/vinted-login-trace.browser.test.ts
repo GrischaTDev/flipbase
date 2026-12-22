@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
-import { chromium } from 'playwright';
+import { firefox } from 'playwright';
 import { BrowserSessionCommands } from '../../src/browser-session-commands.ts';
 import { isolatedBrowserActions } from '../../src/isolated-browser-actions.ts';
 import { MarketplaceBrowserHttpApi } from '../../src/marketplace-browser-http-api.ts';
@@ -13,9 +13,9 @@ import type { LoginTraceEvent } from '../../src/vinted-login-trace.ts';
 import type { VintedLoginDiagnosticEvent } from '../../src/vinted-browser-login.ts';
 
 test('Manuelle Cloud-Einrichtung erlaubt Cookie-Dialog und Wechsel von der Registrierung zur E-Mail-Anmeldung', async () => {
-  const chrome = await chromium.launch();
+  const browser = await firefox.launch();
   try {
-    const page = await chrome.newPage({ viewport: { width: 800, height: 600 } });
+    const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
     const home = 'https://www.vinted.de/';
     let status = 403;
     await page.route('**/*', (route) => {
@@ -29,7 +29,7 @@ test('Manuelle Cloud-Einrichtung erlaubt Cookie-Dialog und Wechsel von der Regis
         body: '<header><a data-testid="header--login-button" href="/member/signup/select_type">Anmelden</a></header>',
       });
     });
-    const runtime = new BrowserSessionCommands(vintedBrowserActions(chrome));
+    const runtime = new BrowserSessionCommands(vintedBrowserActions(browser));
     const remote = isolatedBrowserActions({ request: (input) => runtime.request(input) });
     const allow = remote.canEnterSetupInput!;
     await page.goto(home);
@@ -121,14 +121,14 @@ test('Manuelle Cloud-Einrichtung erlaubt Cookie-Dialog und Wechsel von der Regis
     );
     assert.equal(await allow(), false, 'Keine Freigabe auf privaten Seiten');
   } finally {
-    await chrome.close();
+    await browser.close();
   }
 });
 
 test('Cloud-Eingaben teilen die Gastprüfung nur bis zum nächsten möglichen Kontowechsel', async () => {
-  const chrome = await chromium.launch();
+  const browser = await firefox.launch();
   try {
-    const context = await chrome.newContext({ serviceWorkers: 'block' });
+    const context = await browser.newContext({ serviceWorkers: 'block' });
     const page = await context.newPage();
     const origin = 'https://www.vinted.de';
     const login = origin + '/member/login/email';
@@ -147,7 +147,7 @@ test('Cloud-Eingaben teilen die Gastprüfung nur bis zum nächsten möglichen Ko
         body: '<input autofocus><button>Anmelden</button>',
       });
     });
-    const runtime = new BrowserSessionCommands(vintedBrowserActions(chrome));
+    const runtime = new BrowserSessionCommands(vintedBrowserActions(browser));
     const remote = isolatedBrowserActions({ request: (input) => runtime.request(input) });
     const allow = remote.canEnterSetupInput!;
     await page.goto(login);
@@ -196,14 +196,14 @@ test('Cloud-Eingaben teilen die Gastprüfung nur bis zum nächsten möglichen Ko
     assert.equal(await allow(), false);
     assert.equal(checks, previous);
   } finally {
-    await chrome.close();
+    await browser.close();
   }
 });
 
 test('sichtbarer Prüfrahmen, SMS und direkte Sperrmeldung liefern nur feste Zustände', async () => {
-  const chrome = await chromium.launch();
+  const browser = await firefox.launch();
   try {
-    const page = await chrome.newPage();
+    const page = await browser.newPage();
     await page.route('**/*', (route) =>
       route.fulfill({
         contentType: 'text/html; charset=utf-8',
@@ -211,9 +211,9 @@ test('sichtbarer Prüfrahmen, SMS und direkte Sperrmeldung liefern nur feste Zus
       }),
     );
     await page.goto('https://www.vinted.de/member/login/2fa');
-    const read = () => observeLoginPage(page, chrome.version());
+    const read = () => observeLoginPage(page, browser.version());
     assert.deepEqual(await read(), {
-      version: chrome.version(),
+      version: browser.version(),
       view: 'verification',
       check: 'vpn_notice',
     });
@@ -231,19 +231,19 @@ test('sichtbarer Prüfrahmen, SMS und direkte Sperrmeldung liefern nur feste Zus
     await page.goto('https://other.invalid/member/login/2fa');
     assert.equal((await read()).check, 'unknown');
   } finally {
-    await chrome.close();
+    await browser.close();
   }
 });
 
 test('manuelle Geräteprüfung und Sperre sowie automatischer Vorabstopp bleiben über die Prozessgrenze zuordenbar', async () => {
-  const chrome = await chromium.launch();
-  const page = await chrome.newPage();
+  const browser = await firefox.launch();
+  const page = await browser.newPage();
   const events: LoginTraceEvent[] = [];
   const automatic: VintedLoginDiagnosticEvent[] = [];
   const scope = { workspaceId: randomUUID(), connectionId: randomUUID() };
   const session = randomUUID();
   const profile = 'chromium_' + randomUUID();
-  let runtime = new BrowserSessionCommands(vintedBrowserActions(chrome));
+  let runtime = new BrowserSessionCommands(vintedBrowserActions(browser));
   const remote = isolatedBrowserActions({
     request: async (input) =>
       JSON.parse(JSON.stringify(await runtime.request(JSON.parse(JSON.stringify(input))))),
@@ -333,7 +333,7 @@ test('manuelle Geräteprüfung und Sperre sowie automatischer Vorabstopp bleiben
         ['manual', 'blocked'],
       ],
     );
-    assert.equal(events.find((e) => e.observation)?.observation?.version, chrome.version());
+    assert.equal(events.find((e) => e.observation)?.observation?.version, browser.version());
     assert.equal(events.at(-1)?.phase, 'closed');
     assert.equal(events.at(-1)?.summary?.result, 'blocked');
     assert.equal(events.at(-1)?.summary?.deviceCheck, true);
@@ -382,7 +382,7 @@ test('manuelle Geräteprüfung und Sperre sowie automatischer Vorabstopp bleiben
       ],
     );
     assert.equal(probes, 3);
-    runtime = new BrowserSessionCommands(vintedBrowserActions(chrome));
+    runtime = new BrowserSessionCommands(vintedBrowserActions(browser));
     await page.setContent('<button style="width:100vw;height:100vh">Einloggen</button>');
     await page.route('**/api/v2/users/current', (route) =>
       route.fulfill({ json: { user: { id: 123, login: 'secret-user' } } }),
@@ -410,7 +410,7 @@ test('manuelle Geräteprüfung und Sperre sowie automatischer Vorabstopp bleiben
     assert.equal(confirmed.summary?.result, 'confirmed');
     assert.equal(confirmed.summary?.network?.exitAsn, 64500);
     assert.equal(confirmed.summary?.environment?.profile, 'existing');
-    assert.equal(confirmed.summary?.version, chrome.version());
+    assert.equal(confirmed.summary?.version, browser.version());
     assert.deepEqual(confirmed.summary?.failures, {
       transport: 1,
       http4xx: 1,
@@ -435,6 +435,6 @@ test('manuelle Geräteprüfung und Sperre sowie automatischer Vorabstopp bleiben
       assert.ok(!JSON.stringify(events).includes(value));
   } finally {
     server.close();
-    await chrome.close();
+    await browser.close();
   }
 });

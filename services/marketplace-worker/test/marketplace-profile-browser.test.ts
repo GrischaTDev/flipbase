@@ -80,7 +80,7 @@ test('recovery never releases an unknown or foreign-host Chromium profile', asyn
   assert.equal(confirmed, 0);
 });
 
-test('every account sync and opened chat starts without Chrome while all other work opens Chrome', async () => {
+test('every account sync and opened chat starts without a browser while all other work opens the browser', async () => {
   const events: string[] = [];
   const handle = {
     run: async () => {
@@ -90,7 +90,7 @@ test('every account sync and opened chat starts without Chrome while all other w
   };
   const chromium = {
     open: async () => {
-      events.push('chrome');
+      events.push('browser');
       return handle;
     },
     openDirectFirst: async (_profileId: string, connectionId: string, purpose: string) => {
@@ -104,5 +104,5 @@ test('every account sync and opened chat starts without Chrome while all other w
   await browser.openForRead(profileId, 'sync', async () => undefined);
   await browser.openForRead(profileId, 'conversation', async () => undefined);
   await browser.open(profileId);
-  assert.deepEqual(events, ['direct:connection:sync', 'direct:connection:conversation', 'chrome']);
+  assert.deepEqual(events, ['direct:connection:sync', 'direct:connection:conversation', 'browser']);
 });

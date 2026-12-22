@@ -1490,7 +1490,7 @@ test('listing state read payload accepts only the entry binding', () => {
   );
 });
 
-test('chat and listing checks may begin without Chrome, price changes cannot', () => {
+test('chat and listing checks may begin without a browser, price changes cannot', () => {
   const chat = fixture('conversations_read', { conversationId: entryId });
   const price = fixture('price_save', { entryId, expectedPriceCents: 5999, priceCents: 5699 });
   const listing = fixture('listing_state_read', { entryId });

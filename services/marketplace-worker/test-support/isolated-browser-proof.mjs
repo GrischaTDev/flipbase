@@ -10,7 +10,6 @@ const second = 'chromium_42000000-0000-4000-8000-000000000002';
 const client = await ChromiumBrokerClient.create(profileRoot);
 const settings = {
   headless: false,
-  chromiumSandbox: true,
   locale: 'de-DE',
   viewport: { width: 1280, height: 900 },
   acceptDownloads: false,
@@ -73,7 +72,7 @@ async function stop(handle, profileId) {
 }
 const handle = await start(first);
 const id = await container(first);
-// Auch ein vollständig übernommener Sitzungsprozess erhält keinen externen CDP-Zugang.
+// Ein Sitzungscontainer darf über das Netz keinen Debug-Port freigeben.
 const { stdout: inspect } = await execute('docker', ['inspect', id]);
 const address = Object.values(JSON.parse(inspect)[0].NetworkSettings.Networks)[0].IPAddress;
 await assert.rejects(
@@ -83,7 +82,7 @@ await assert.rejects(
         const socket = connect({ host: address, port: 9222 });
         socket.setTimeout(1500, () => {
           socket.destroy();
-          reject(new Error('CDP closed'));
+          reject(new Error('Debug-Port geschlossen'));
         });
         socket.on('connect', () => {
           socket.destroy();
@@ -94,9 +93,29 @@ await assert.rejects(
       .catch(reject);
   }),
 );
+// Nur in den eigens für diese Prüfung erzeugten Profilen. Der Prüfwert der
+// Geräteidentität bleibt im zugehörigen Container und wird nie protokolliert.
+const fixtureProfile = `
+  import assert from 'node:assert/strict';
+  import { access, readFile, readdir, writeFile } from 'node:fs/promises';
+  import { createHash } from 'node:crypto';
+  for (const path of ['/var/run/docker.sock', '/run/secrets/chromium-broker-token',
+      '/var/lib/flipbase-chromium', '/var/lib/flipbase-marketplace'])
+    await assert.rejects(access(path));
+  assert.equal(Object.keys(process.env).some(key => /SUPABASE|SERVICE_ROLE|BROKER_TOKEN/i.test(key)), false);
+  const identity = await readFile('/profile/camoucat-identity.json');
+  assert.equal(JSON.parse(identity.toString('utf8')).version, 1);
+  const digest = createHash('sha256').update(identity).digest('hex');
+  const marker = '/profile/camoucat/flipbase-isolation-fixture';
+  const entries = await readdir('/profile/camoucat', { withFileTypes: true });
+  assert.ok(entries.some(entry => entry.isFile() && entry.name !== 'flipbase-isolation-fixture'));
+`;
 await inside(
   id,
-  `import assert from 'node:assert/strict';import{access,readFile}from'node:fs/promises';for(const path of ['/var/run/docker.sock','/run/secrets/chromium-broker-token','/var/lib/flipbase-chromium','/var/lib/flipbase-marketplace','/profile/../${second}'])await assert.rejects(access(path));assert.equal(Object.keys(process.env).some(key=>/SUPABASE|SERVICE_ROLE|BROKER_TOKEN/i.test(key)),false);const{chromium}=await import('playwright');const browser=await chromium.connectOverCDP('http://127.0.0.1:9223',{noDefaults:true});await browser.contexts()[0].addCookies([{name:'fixture_marker',value:'persistent',domain:'fixture.invalid',path:'/',expires:Date.now()/1000+3600}]);assert.equal(await browser.contexts()[0].pages()[0].evaluate(()=>navigator.webdriver),false);process.exit(0);`,
+  `${fixtureProfile}
+    await assert.rejects(access('/profile/../${second}'));
+    await writeFile(marker, digest, {mode:0o600, flag:'wx'});
+  `,
 );
 for (let index = 0; index < 3; index++) {
   const before = performance.now();
@@ -126,7 +145,10 @@ const otherId = await container(second);
 assert.notEqual(otherId, id);
 await inside(
   otherId,
-  `import assert from'node:assert/strict';const{chromium}=await import('playwright');const browser=await chromium.connectOverCDP('http://127.0.0.1:9223',{noDefaults:true});assert.equal((await browser.contexts()[0].cookies()).some(cookie=>cookie.name==='fixture_marker'),false);process.exit(0);`,
+  `${fixtureProfile}
+    await assert.rejects(access('/profile/../${first}'));
+    await assert.rejects(access(marker), {code:'ENOENT'});
+  `,
 );
 await stop(other, second);
 const resumed = await start(first);
@@ -134,7 +156,9 @@ const resumedId = await container(first);
 assert.notEqual(resumedId, id);
 await inside(
   resumedId,
-  `import assert from'node:assert/strict';const{chromium}=await import('playwright');const browser=await chromium.connectOverCDP('http://127.0.0.1:9223',{noDefaults:true});assert.equal((await browser.contexts()[0].cookies()).find(cookie=>cookie.name==='fixture_marker')?.value,'persistent');process.exit(0);`,
+  `${fixtureProfile}
+    assert.ok((await readFile(marker, 'utf8')) === digest, 'Profil oder Camoucat-Identität gewechselt');
+  `,
 );
 await stop(resumed, first);
 process.stdout.write(

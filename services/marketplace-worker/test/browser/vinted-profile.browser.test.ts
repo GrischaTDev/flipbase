@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium, type Page } from 'playwright';
+import { firefox, type Page } from 'playwright';
 import {
   readVintedProfileDetails,
   readVintedProfileCities,
@@ -61,7 +61,7 @@ async function profileFixture(
 }
 
 test('öffnet Vinteds Namensdialog beim richtigen Konto und lässt die Bestätigung beim Mitglied', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const fixture = await profileFixture(page);
@@ -87,7 +87,7 @@ test('öffnet Vinteds Namensdialog beim richtigen Konto und lässt die Bestätig
 });
 
 test('liest echte Formularrollen und speichert Profilfelder mit bestätigtem Bild genau einmal', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const fixture = await profileFixture(page);
@@ -128,7 +128,7 @@ test('liest echte Formularrollen und speichert Profilfelder mit bestätigtem Bil
 });
 
 test('verhindert Überschreiben nach Fremdänderung sowie Schreiben in ein fremdes Konto', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const fixture = await profileFixture(page);
@@ -160,7 +160,7 @@ test('verhindert Überschreiben nach Fremdänderung sowie Schreiben in ein fremd
 });
 
 test('bestätigt ignoriertes Speichern nicht und klickt kein zweites Mal', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const fixture = await profileFixture(page, { ignoreSave: true });

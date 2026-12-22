@@ -299,7 +299,7 @@ function validCommand(accountId: string, command: MarketplaceFavoriteMessageComm
     })
   );
 }
-/** Lesender Abruf ohne Browser; Ablehnungen meldet die Quelle selbst für den Wechsel zu Chrome. */
+/** Lesender Abruf ohne Browser; Ablehnungen meldet die Quelle selbst für den Wechsel zum Browser. */
 async function directPayload(
   source: VintedDirectReader,
   path: string,

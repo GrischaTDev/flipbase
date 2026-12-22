@@ -226,7 +226,7 @@ async function main(): Promise<void> {
     ? new MarketplaceSyncDispatcher<MarketplaceBrowserWorkClaim>({
         store: dispatchStore,
         isPaused: async () => !((await vintedSwitch?.isEnabled()) ?? true),
-        // Direkte Leseaufträge laufen neben Chrome. Wie viele es sind, entscheidet die Datenbank.
+        // Direkte Leseaufträge laufen parallel zum Browser. Wie viele es sind, entscheidet die Datenbank.
         parallelism: () => (browserCapacity ? browserCapacity + maxDirectReads : 0),
         beforeHeartbeat: reportCapacity,
         work: accountActions

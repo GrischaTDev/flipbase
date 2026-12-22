@@ -75,7 +75,7 @@ export async function createVintedListingFormFixture(
       return route.fulfill({
         contentType: 'image/png',
         body: Buffer.from(
-          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=',
+          'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAADklEQVQIW2NkgAJGGAMAAC0AA7HLAIQAAAAASUVORK5CYII=',
           'base64',
         ),
       });
@@ -138,6 +138,8 @@ export async function createVintedListingFormFixture(
           options.saveResponse === undefined ? { item: { id: 456 }, url } : options.saveResponse,
       });
     }
+    if (route.request().method() === 'GET' && path.startsWith('/api/v2/'))
+      return route.fulfill({ status: 404, json: {} });
     if (path === '/member/123')
       return route.fulfill({
         contentType: 'text/html',

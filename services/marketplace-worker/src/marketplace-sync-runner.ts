@@ -196,7 +196,7 @@ export class MarketplaceSyncRunner {
           );
         } catch (error) {
           if (error instanceof MarketplaceBrowserSessionEndedError) throw error;
-          // Chrome startet bei direkten Abgleichen erst hier und nicht schon beim Öffnen.
+          // Bei einem direkten Abgleich startet der Browser erst hier.
           if (error instanceof ChromiumStartError) failedStage = 'browser';
           if (error instanceof VintedImportReadError) {
             failedStage =

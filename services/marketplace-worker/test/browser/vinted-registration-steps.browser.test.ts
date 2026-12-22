@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium, type Page } from 'playwright';
+import { firefox, type Page } from 'playwright';
 import { submitVintedRegistrationStep } from '../../src/vinted-browser-registration-steps.ts';
 
 // Nachbildungen der am 07.12.2026 aus Vinteds Seitendateien gelesenen Felder.
@@ -40,7 +40,7 @@ async function openFixture(page: Page, body: string, sent: string[]) {
 }
 
 test('sendet den E-Mail-Code über das Formular mit Absendeknopf', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     const sent: string[] = [];
@@ -57,7 +57,7 @@ test('sendet den E-Mail-Code über das Formular mit Absendeknopf', async () => {
 });
 
 test('trägt den SMS-Code in das überlagerte Codefeld ein, das selbst absendet', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     const sent: string[] = [];
@@ -74,7 +74,7 @@ test('trägt den SMS-Code in das überlagerte Codefeld ein, das selbst absendet'
 });
 
 test('trägt die Telefonnummer ein und überlässt die Bestätigung ohne Formularknopf der Person', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     const sent: string[] = [];
@@ -91,7 +91,7 @@ test('trägt die Telefonnummer ein und überlässt die Bestätigung ohne Formula
 });
 
 test('lehnt ungültige Werte, fremde Seiten und fehlende Felder ohne Eingabe ab', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     const sent: string[] = [];

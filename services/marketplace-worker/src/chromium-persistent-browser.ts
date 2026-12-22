@@ -1,4 +1,4 @@
-import { chromium, type BrowserContext } from 'playwright';
+import { firefox, type BrowserContext } from 'playwright';
 import {
   CloudBrowserStopUncertainError,
   type BrowserConnection,
@@ -14,7 +14,7 @@ export type ChromiumProfileNetwork =
 export interface ChromiumPersistentBrowserOptions {
   profileStore: ChromiumProfileStore;
   network?: { resolve(profileId: string): Promise<ChromiumProfileNetwork> };
-  launch?: typeof chromium.launchPersistentContext;
+  launch?: typeof firefox.launchPersistentContext;
   recoverRuntime?: (profileId: string) => Promise<void>;
   headless?: boolean;
   trustedTestStartUrl?: string;
@@ -70,14 +70,14 @@ function validateProxy(
     }
     return { server: network.server, username: network.username, password: network.password };
   } catch {
-    throw new Error('Ungültige Chromium-Proxykonfiguration');
+    throw new Error('Ungültige Firefox-Proxykonfiguration');
   }
 }
 
 export class ChromiumPersistentBrowser {
   private readonly profileStore: ChromiumProfileStore;
   private readonly network: NonNullable<ChromiumPersistentBrowserOptions['network']>;
-  private readonly launch: typeof chromium.launchPersistentContext;
+  private readonly launch: typeof firefox.launchPersistentContext;
   private readonly recoverRuntime?: (profileId: string) => Promise<void>;
   private readonly startUrl: string;
   private readonly headless: boolean;
@@ -90,7 +90,7 @@ export class ChromiumPersistentBrowser {
     this.network = options.network ?? { resolve: async () => ({ kind: 'direct' }) };
     this.launch =
       options.launch ??
-      ((directory, settings) => chromium.launchPersistentContext(directory, settings));
+      ((directory, settings) => firefox.launchPersistentContext(directory, settings));
     this.recoverRuntime = options.recoverRuntime;
     this.headless = options.headless ?? false;
     this.startUrl = 'https://www.vinted.de/';
@@ -102,7 +102,7 @@ export class ChromiumPersistentBrowser {
         address.username ||
         address.password
       ) {
-        throw new Error('Ungültige interne Chromium-Testadresse');
+        throw new Error('Ungültige interne Firefox-Testadresse');
       }
       this.startUrl = address.toString();
     }
@@ -110,7 +110,7 @@ export class ChromiumPersistentBrowser {
 
   async open(profileId: string): Promise<CloudBrowserHandle> {
     this.profileStore.directory(profileId);
-    if (this.active.has(profileId)) throw new Error('Chromium-Profil läuft bereits');
+    if (this.active.has(profileId)) throw new Error('Firefox-Profil läuft bereits');
     const entry: ActiveProfile = { contextClosed: false, closing: false, stopped: false };
     this.active.set(profileId, entry);
     entry.startPromise = this.start(profileId, entry);
@@ -123,9 +123,7 @@ export class ChromiumPersistentBrowser {
       const proxy = validateProxy(await this.network.resolve(profileId));
       entry.context = await this.launch(entry.lease.directory, {
         headless: this.headless,
-        chromiumSandbox: true,
         acceptDownloads: false,
-        args: ['--disable-dev-shm-usage'],
         env: childEnvironment(),
         proxy,
         viewport: { width: 1280, height: 900 },
@@ -133,7 +131,7 @@ export class ChromiumPersistentBrowser {
         timeout: 60_000,
       });
       const browser = entry.context.browser();
-      if (!browser) throw new Error('Chromium-Browserverbindung fehlt');
+      if (!browser) throw new Error('Firefox-Browserverbindung fehlt');
       const context = entry.context;
       const connection: BrowserConnection = {
         close: async () => context.close(),
@@ -146,14 +144,14 @@ export class ChromiumPersistentBrowser {
       return {
         run: async (operation) => {
           if (entry.stopped || entry.contextClosed || entry.closing)
-            throw new Error('Chromium-Browser ist beendet');
+            throw new Error('Firefox-Browser ist beendet');
           return operation(browserInfo);
         },
         close: () => this.closeEntry(profileId, entry),
       };
     } catch {
       await this.closeEntry(profileId, entry);
-      throw new Error('Chromium-Browser konnte nicht gestartet werden');
+      throw new Error('Firefox-Browser konnte nicht gestartet werden');
     }
   }
 

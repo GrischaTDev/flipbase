@@ -11,10 +11,10 @@ import type { ChromiumProfileStore, ChromiumProfileLease } from './chromium-prof
 import type { ChromiumBrokerClient } from './chromium-broker-client.ts';
 import type { ChromiumProfileNetwork } from './chromium-persistent-browser.ts';
 import {
-  openVintedSyncDirectOrChrome,
+  openVintedSyncDirectOrBrowser,
   type VintedReadAttempt,
   type VintedReadPurpose,
-} from './vinted-sync-direct-or-chrome.ts';
+} from './vinted-sync-direct-or-browser.ts';
 import { requestVintedShippingLabel } from './vinted-browser-shipping-label.ts';
 import { VintedDirectBlockPause } from './vinted-direct-block-pause.ts';
 
@@ -42,7 +42,9 @@ async function readLoginEnvironment(
   image?: string,
 ): Promise<NonNullable<CloudBrowserHandle['loginEnvironment']>> {
   const entries = await readdir(directory, { withFileTypes: true }).catch(() => undefined);
-  const existing = entries?.some((entry) => entry.name === 'Local State' && entry.isFile());
+  const existing =
+    entries?.some((entry) => entry.name === 'camoucat' && entry.isDirectory()) &&
+    entries.some((entry) => entry.name === 'camoucat-identity.json' && entry.isFile());
   return {
     profile: entries?.length === 0 ? 'empty' : existing ? 'existing' : 'unknown',
     sessionImage: image?.match(/(?:@|:)(sha256:[a-f0-9]{64}|sha-[a-f0-9]{40})$/)?.[1] ?? null,
@@ -54,7 +56,7 @@ export class IsolatedChromiumBrowser {
   private readonly options: IsolatedChromiumOptions;
   private readonly leases = new Map<string, ChromiumProfileLease>();
   private readonly directReads = new VintedDirectBlockPause();
-  // Ein abgelehnter Schein darf den nächsten regulären Kontoabgleich nicht zu Chrome umleiten.
+  // Ein abgelehnter Schein darf für den nächsten regulären Kontoabgleich keinen Browser erzwingen.
   private readonly shippingBlocks = new VintedDirectBlockPause();
   constructor(options: IsolatedChromiumOptions) {
     this.options = options;
@@ -129,14 +131,14 @@ export class IsolatedChromiumBrowser {
   }
 
   /**
-   * Reserviert das Profil, liest aber zuerst ohne Browser. Chrome startet erst, wenn Vinted
-   * ablehnt oder die Anmeldung erneuert werden muss. Ohne eigene IP bleibt es bei Chrome.
+   * Reserviert das Profil, liest aber zuerst ohne Browser. Camoucat startet erst, wenn Vinted
+   * ablehnt oder die Anmeldung erneuert werden muss. Ohne eigene IP startet der Browser direkt.
    */
   async openDirectFirst(
     profileId: string,
     connectionId: string,
     purpose: VintedReadPurpose,
-    waitForChrome: () => Promise<void>,
+    waitForBrowser: () => Promise<void>,
   ): Promise<CloudBrowserHandle> {
     const { launcher, network, onReadAttempts } = this.options;
     const lease = await this.options.profiles.acquire(profileId);
@@ -148,7 +150,7 @@ export class IsolatedChromiumBrowser {
     };
     if (!launcher.openDirectRead || route?.kind !== 'proxy' || !route.server.startsWith('http:')) {
       try {
-        await waitForChrome();
+        await waitForBrowser();
       } catch (error) {
         await release();
         throw error;
@@ -156,13 +158,13 @@ export class IsolatedChromiumBrowser {
       return this.start(profileId, lease);
     }
     const proxy = { server: route.server, username: route.username, password: route.password };
-    return openVintedSyncDirectOrChrome({
+    return openVintedSyncDirectOrBrowser({
       profileId,
       policy: this.directReads,
       openDirect: () => launcher.openDirectRead!(lease.directory, proxy),
-      waitForChrome,
-      startChrome: () => this.start(profileId, lease),
-      stopChrome: () => this.stop(profileId),
+      waitForBrowser,
+      startBrowser: () => this.start(profileId, lease),
+      stopBrowser: () => this.stop(profileId),
       release,
       onAttempts: (attempts) => onReadAttempts?.(connectionId, attempts, purpose),
     });
@@ -181,12 +183,10 @@ export class IsolatedChromiumBrowser {
       phase = 'launch';
       handle = await this.options.launcher.launch(lease.directory, {
         headless: false,
-        chromiumSandbox: true,
         acceptDownloads: false,
         locale: 'de-DE',
         viewport: { width: 1280, height: 900 },
         timeout: 60000,
-        args: ['--disable-dev-shm-usage'],
         ...(network.kind === 'proxy'
           ? {
               proxy: {

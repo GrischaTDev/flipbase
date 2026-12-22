@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium } from 'playwright';
+import { firefox } from 'playwright';
 import {
   readVintedAccountImport,
   VintedImportReadError,
   VintedImportRequestError,
 } from '../../src/vinted-account-import.ts';
 
-test('an aborted session reload retains its fixed diagnosis in an actual Chromium browser', async () => {
-  const browser = await chromium.launch({ headless: true });
+test('an aborted session reload retains its fixed diagnosis in an actual Firefox browser', async () => {
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     let navigations = 0;
@@ -44,9 +44,36 @@ test('an aborted session reload retains its fixed diagnosis in an actual Chromiu
   }
 });
 
+test('ein Netzwerkabbruch ohne Dokumentwechsel wiederholt den Kontoabruf nicht', async () => {
+  const browser = await firefox.launch();
+  try {
+    const page = await browser.newPage();
+    let profileReads = 0;
+    await page.route('**/*', (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/')
+        return route.fulfill({ contentType: 'text/html', body: '<body>Fixture</body>' });
+      if (path === '/api/v2/users/current') profileReads++;
+      return route.abort('aborted');
+    });
+    await page.goto('https://www.vinted.de/');
+    await assert.rejects(
+      readVintedAccountImport(page, async () => undefined),
+      (error: unknown) =>
+        error instanceof VintedImportReadError &&
+        error.stage === 'profile' &&
+        error.cause instanceof VintedImportRequestError &&
+        error.cause.reason === 'network',
+    );
+    assert.equal(profileReads, 1);
+  } finally {
+    await browser.close();
+  }
+});
+
 for (const interruptedPath of ['/api/v2/users/current', '/messaging/main/inbox']) {
   test(`a document reload during ${interruptedPath} preserves the read in the same browser`, async () => {
-    const browser = await chromium.launch({ headless: true });
+    const browser = await firefox.launch({ headless: true });
     try {
       const page = await browser.newPage();
       let interruptedReads = 0;
@@ -93,7 +120,7 @@ for (const interruptedPath of ['/api/v2/users/current', '/messaging/main/inbox']
 }
 
 test('verzögerte vorhandene Anmeldung wird ohne Zugangsdaten im selben Browser wiederhergestellt', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     let navigations = 0;
@@ -130,7 +157,7 @@ test('verzögerte vorhandene Anmeldung wird ohne Zugangsdaten im selben Browser 
 });
 
 test('bleibende 401 wird nach genau einem Neuladen und begrenzten Prüfungen beendet', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     let navigations = 0;
@@ -166,7 +193,7 @@ test('bleibende 401 wird nach genau einem Neuladen und begrenzten Prüfungen bee
 });
 
 test('eine sichtbare Zweitfaktorprüfung startet kein Neuladen und keinen weiteren Identitätsabruf', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     let sourceReads = 0;

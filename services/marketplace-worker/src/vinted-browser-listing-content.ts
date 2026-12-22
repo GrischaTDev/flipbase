@@ -1,5 +1,6 @@
 import type { VintedListingContent } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
 import type { Page } from 'playwright';
+import { closeReservedListingPage } from './browser-step-limit.ts';
 import type {
   VintedListingChoice,
   VintedListingChoiceField,
@@ -363,7 +364,8 @@ export async function readVintedListingCurrentContent(
       throw error;
     throw new VintedListingReadError(step);
   } finally {
-    await page.close();
+    // Nach dem Abgleich darf nur der eigene Lesetab geschlossen werden.
+    await closeReservedListingPage(page);
   }
 }
 

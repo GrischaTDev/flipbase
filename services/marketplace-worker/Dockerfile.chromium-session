@@ -22,21 +22,15 @@ RUN apt-get update \
     && chmod 0755 /opt/camoucat/camoucat
 
 FROM node:24.24.0-bookworm-slim
-LABEL de.flipbase.chromium.runtime="isolated-actions-v1"
+LABEL de.flipbase.chromium.runtime="isolated-actions-v1" de.flipbase.chromium.session="camoucat"
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm install --global "$(node -p "require('./package.json').packageManager")" --ignore-scripts --no-audit --no-fund \
     && npm ci --omit=dev --ignore-scripts \
     && apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl gnupg \
-    && curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /usr/share/keyrings/google-chrome.gpg \
-    && echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] https://dl.google.com/linux/chrome/deb/ stable main' > /etc/apt/sources.list.d/google-chrome.list \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends google-chrome-stable xvfb x11-xkb-utils openbox wmctrl imagemagick fonts-liberation fonts-dejavu-core locales libx11-6 libxi6 libxtst6 libxinerama1 libxkbcommon0 libgtk-3-0 libdbus-glib-1-2 libxt6 libasound2 libpci3 libegl1 libgl1 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libpango-1.0-0 libcairo2 \
+    && apt-get install -y --no-install-recommends ca-certificates libx11-xcb1 libxcb-shm0 libxrender1 libxext6 libxss1 libdbus-1-3 libfontconfig1 libfreetype6 libxtst6 libxcursor1 libgtk-3-0 libpangocairo-1.0-0 libcairo-gobject2 libgdk-pixbuf-2.0-0 libglib2.0-0 libharfbuzz0b fonts-noto-color-emoji xvfb x11-xkb-utils openbox wmctrl imagemagick fonts-liberation fonts-dejavu-core locales libx11-6 libxi6 libxinerama1 libxkbcommon0 libdbus-glib-1-2 libxt6 libasound2 libpci3 libegl1 libgl1 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libpango-1.0-0 libcairo2 \
     && localedef -i de_DE -f UTF-8 de_DE.UTF-8 \
     && rm -rf /var/lib/apt/lists/* \
-    && mkdir -p /etc/opt/chrome/policies/managed \
-    && printf '%s\n' '{"ForcedLanguages":["de-DE","de","en-US","en"]}' > /etc/opt/chrome/policies/managed/flipbase-languages.json \
     && mkdir -p /opt/camoucat-fpgen \
     && CAMOUCAT_FPGEN_DATA=/opt/camoucat-fpgen node --input-type=module -e "await import('camoucat'); const { ensureModel } = await import('fpgen-js'); await ensureModel();" \
     && chmod -R a+rX /opt/camoucat-fpgen \
@@ -48,7 +42,7 @@ COPY --from=xdotool-build /build/xdotool-3.20211022.1/COPYRIGHT /usr/local/share
 RUN test "$(xdotool --version)" = 'xdotool version 3.20211022.1'
 COPY runtime ./runtime
 COPY src ./src
-COPY --from=pilot proxy-forwarder.mjs chrome-window-close.mjs /tools/cloud-browser-pilot/
+COPY --from=pilot proxy-forwarder.mjs /tools/cloud-browser-pilot/
 COPY --from=extension vinted-negotiation-runtime.js /tools/flipbase-extension/
 COPY --from=extension vinted-local-inbox-events.js /tools/flipbase-extension/
 COPY --from=shared marketplace-inbox-notification-kinds.mjs /supabase/functions/_shared/

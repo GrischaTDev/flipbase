@@ -1,11 +1,11 @@
 import type { VintedDirectReadSession } from './chromium-broker-client.ts';
 import type { VintedDirectResponse } from './vinted-direct-allowed-addresses.ts';
 
-/** Warum ein direkter Abruf an Chrome übergeben wird. */
+/** Warum ein direkter Abruf an den Browser übergeben wird. */
 export type VintedDirectRejection =
   'blocked' | 'forbidden' | 'unauthorized' | 'token_short' | 'network' | 'profile_unavailable';
 
-/** Vinted hat den direkten Weg abgelehnt; Chrome übernimmt denselben Auftrag. */
+/** Vinted hat den direkten Weg abgelehnt. Der Browser übernimmt denselben Auftrag. */
 export class VintedDirectReadRejectedError extends Error {
   readonly rejection: VintedDirectRejection;
 
@@ -53,7 +53,7 @@ export class VintedDirectReader {
     return this.rejected;
   }
 
-  /** Vinted verlangt eine Pause. Dann startet auch Chrome nicht, sondern der Zeitplan wartet. */
+  /** Vinted verlangt eine Pause. Der Zeitplan wartet deshalb auch mit dem Browserstart. */
   get isRateLimited(): boolean {
     return this.limited;
   }

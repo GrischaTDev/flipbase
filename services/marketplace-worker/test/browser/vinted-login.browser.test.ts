@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { chromium } from 'playwright';
+import { firefox } from 'playwright';
 import { submitVintedLogin } from '../../src/vinted-browser-login.ts';
 import { submitVintedVerificationCode } from '../../src/vinted-browser-verification.ts';
 import { readVintedAccountIdentity } from '../../src/vinted-browser-reader.ts';
 
 test('reuses a prefilled form through a readonly transition and a cookie dialog interrupting selection', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     let loginLoads = 0;
@@ -124,7 +124,7 @@ test('reuses a prefilled form through a readonly transition and a cookie dialog 
 
 for (const state of ['verification', 'challenge'] as const) {
   test(`preserves an already open ${state} without reloading or entering credentials`, async () => {
-    const browser = await chromium.launch({ headless: true });
+    const browser = await firefox.launch({ headless: true });
     const fixture = await readFile(
       new URL('../fixtures/vinted-login.html', import.meta.url),
       'utf8',
@@ -161,7 +161,7 @@ for (const state of ['verification', 'challenge'] as const) {
 }
 
 test('does not submit when blur validation changes a credential after keyboard entry', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   const fixture = await readFile(new URL('../fixtures/vinted-login.html', import.meta.url), 'utf8');
   try {
     const page = await browser.newPage();
@@ -205,7 +205,7 @@ test('does not submit when blur validation changes a credential after keyboard e
 });
 
 test('dismisses an initially visible cookie banner exactly once before filling the form', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   const fixture = await readFile(new URL('../fixtures/vinted-login.html', import.meta.url), 'utf8');
   try {
     const page = await browser.newPage();
@@ -234,7 +234,7 @@ test('dismisses an initially visible cookie banner exactly once before filling t
 });
 
 test('stops at verification after dismissing cookies even while the old login form remains visible', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     let submissions = 0;
@@ -277,7 +277,7 @@ test('stops at verification after dismissing cookies even while the old login fo
 });
 
 test('aborts keyboard entry when a late cookie handler reaches verification without leaking errors', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   const fixture = await readFile(new URL('../fixtures/vinted-login.html', import.meta.url), 'utf8');
   const asynchronousErrors: unknown[] = [];
   const recordError = (error: unknown) => asynchronousErrors.push(error);
@@ -353,7 +353,7 @@ test('aborts keyboard entry when a late cookie handler reaches verification with
 });
 
 test('submits the login form once on an English Vinted page', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   const fixture = (
     await readFile(new URL('../fixtures/vinted-login.html', import.meta.url), 'utf8')
   ).replace('>Weiter</button>', '>Continue</button>');
@@ -378,7 +378,7 @@ test('submits the login form once on an English Vinted page', async () => {
 });
 
 test('waits for the form and dismisses a late cookie overlay without a screenshot or manual input', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   const fixture = await readFile(
     new URL('../fixtures/vinted-login-delayed.html', import.meta.url),
     'utf8',
@@ -414,7 +414,7 @@ test('waits for the form and dismisses a late cookie overlay without a screensho
 });
 
 test('dismisses late cookie consent when the login form is hidden from the accessibility tree', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   const fixture = await readFile(
     new URL('../fixtures/vinted-login-cookie-hidden.html', import.meta.url),
     'utf8',
@@ -447,7 +447,7 @@ test('dismisses late cookie consent when the login form is hidden from the acces
 });
 
 test('real browser submits only to our intercepted fixture and keeps account contexts separate', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   const fixture = await readFile(new URL('../fixtures/vinted-login.html', import.meta.url), 'utf8');
   try {
     const contexts = await Promise.all([browser.newContext(), browser.newContext()]);
@@ -494,7 +494,7 @@ test('real browser submits only to our intercepted fixture and keeps account con
 });
 
 test('does not dismiss cookies or send the password after permission expires during form loading', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   const fixture = await readFile(
     new URL('../fixtures/vinted-login-delayed.html', import.meta.url),
     'utf8',
@@ -526,7 +526,7 @@ test('does not dismiss cookies or send the password after permission expires dur
 });
 
 test('reports a visible rejected login after one account check without retrying credentials', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const context = await browser.newContext();
     const requests: { method: string; url: string }[] = [];
@@ -555,7 +555,7 @@ test('reports a visible rejected login after one account check without retrying 
 });
 
 test('reports an anonymous homepage as pending and permits a subsequent login check', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     let authenticated = false;
@@ -578,7 +578,7 @@ test('reports an anonymous homepage as pending and permits a subsequent login ch
 });
 
 test('reports a remaining login form after one unauthorized account check', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const context = await browser.newContext();
     const requests: { method: string; url: string }[] = [];
@@ -610,7 +610,7 @@ test('reports a remaining login form after one unauthorized account check', asyn
 });
 
 test('erkennt und sendet einen SMS-Code nur auf der abgefangenen eigenen Testseite', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   const fixture = await readFile(
     new URL('../fixtures/vinted-verification.html', import.meta.url),
     'utf8',
@@ -646,7 +646,7 @@ test('erkennt und sendet einen SMS-Code nur auf der abgefangenen eigenen Testsei
 });
 
 test('sendet einen vierstelligen Code über das zugehörige Formular ohne Buttonnamen-Annahme', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   const fixture = await readFile(
     new URL('../fixtures/vinted-verification-multiple-forms.html', import.meta.url),
     'utf8',
@@ -679,7 +679,7 @@ test('sendet einen vierstelligen Code über das zugehörige Formular ohne Button
 });
 
 test('nutzt keinen Submit-Button aus einem fremden Formular', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   const fixture = await readFile(
     new URL('../fixtures/vinted-verification-multiple-forms.html', import.meta.url),
     'utf8',

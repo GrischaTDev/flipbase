@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { chromium } from 'playwright';
+import { firefox } from 'playwright';
 import { vintedBrowserActions } from '../../src/vinted-browser-actions.ts';
 
 test('the shared browser adapter drags a local range using only supplied coordinates', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
     await page.route('**/*', (route) => route.abort());

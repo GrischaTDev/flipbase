@@ -318,7 +318,7 @@ export class SupabaseBrowserSessionStore {
     );
   }
 
-  async requestChrome(lease: BrowserLease): Promise<'granted' | 'waiting' | 'ended'> {
+  async requestBrowser(lease: BrowserLease): Promise<'granted' | 'waiting' | 'ended'> {
     if (!this.runtime) return 'granted';
     const answer = await this.read(
       await this.request(
@@ -336,7 +336,7 @@ export class SupabaseBrowserSessionStore {
       ),
     );
     if (answer !== 'granted' && answer !== 'waiting' && answer !== 'ended')
-      throw new Error('Ungültige Antwort zum Chrome-Platz');
+      throw new Error('Ungültige Antwort zum Browserplatz');
     return answer;
   }
 

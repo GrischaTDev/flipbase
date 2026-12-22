@@ -4,7 +4,7 @@ export interface VintedDirectResponse {
   readonly status: number;
   readonly isJson: boolean;
   readonly isHtml?: boolean;
-  /** Vinteds Schutz verlangt eine Browserprüfung; nur Chrome darf dann weitermachen. */
+  /** Vinteds Schutz verlangt eine Browserprüfung; nur der Browser darf dann weitermachen. */
   readonly isChallenge: boolean;
   readonly retryAfter: string | null;
   readonly failure: 'timeout' | 'network' | null;

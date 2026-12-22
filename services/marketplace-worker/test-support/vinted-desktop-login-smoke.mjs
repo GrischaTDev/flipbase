@@ -265,7 +265,7 @@ function loginFixture(options) {
     </script></html>`;
 }
 
-/** Prüft den Produktionsadapter im laufenden Sitzungsimage mit echter Chrome-Fensterleiste. */
+/** Prüft den Produktionsadapter im laufenden Sitzungsimage mit echter Camoucat-Fensterleiste. */
 export async function verifyVintedDesktopLogin(browser) {
   assert.equal(
     process.env.LANG,
@@ -412,7 +412,7 @@ export async function verifyVintedDesktopLogin(browser) {
     await openFixture({ readonlyTransition: true, lateCookie: true });
     assert.ok(
       await page.evaluate(() => window.outerHeight > window.innerHeight),
-      'Die Prüfung benötigt das echte Chrome-Fenster mit Leiste über dem Seiteninhalt',
+      'Die Prüfung benötigt das echte Camoucat-Fenster mit Leiste über dem Seiteninhalt',
     );
     active = createActions();
     await expectLogin('native_unicode_cookie', 'submitted');

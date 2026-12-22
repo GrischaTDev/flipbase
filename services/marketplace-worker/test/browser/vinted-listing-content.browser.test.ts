@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium, type Page } from 'playwright';
+import { firefox, type Page } from 'playwright';
 import { readVintedListingCurrentContent } from '../../src/vinted-browser-listing-content.ts';
 import { VintedListingReadError } from '../../src/vinted-listing-read-error.ts';
 
@@ -56,7 +56,7 @@ async function fixture(
       return route.fulfill({
         contentType: 'image/png',
         body: Buffer.from(
-          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=',
+          'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAADklEQVQIW2NkgAJGGAMAAC0AA7HLAIQAAAAASUVORK5CYII=',
           'base64',
         ),
       });
@@ -96,7 +96,7 @@ async function fixture(
 }
 
 test('reads the complete selected content and ordered photos from an own fresh tab without saving', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage(),
       writes = await fixture(page);
@@ -141,7 +141,7 @@ test('reads the complete selected content and ordered photos from an own fresh t
   }
 });
 test('reads existing listings whose category input also carries the dropdown test id', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const writes = await fixture(page, { categoryTestId: true });
@@ -160,7 +160,7 @@ test('reads existing listings whose category input also carries the dropdown tes
 });
 
 test('reads existing listings in the current main region without optional AI or push controls and still blocks unknown checkboxes', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const writes = await fixture(page, {
@@ -202,7 +202,7 @@ test('reads existing listings in the current main region without optional AI or 
 });
 
 test('keeps unknown fields visible and rejects foreign accounts, changed content and unsafe photo sources', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const writes = await fixture(page, { unknown: true });
@@ -231,7 +231,7 @@ test('keeps unknown fields visible and rejects foreign accounts, changed content
   }
 });
 test('preserves existing user pages and closes its own page after revocation', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     await fixture(page);
@@ -257,7 +257,7 @@ test('preserves existing user pages and closes its own page after revocation', a
 });
 
 test('takes the category from the listing itself and fails at the category step without it', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     for (const item of ['other', 'unavailable'] as const) {
       const page = await browser.newPage();
@@ -274,7 +274,7 @@ test('takes the category from the listing itself and fails at the category step 
 });
 
 test('keeps typed choice failures and the current field while reading complete content', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     for (const [options, step] of [
       [{ invalidMaterialChoice: true }, 'material_parse'],
@@ -295,7 +295,7 @@ test('keeps typed choice failures and the current field while reading complete c
 });
 
 test('an authorization failure takes priority over a typed listing field error', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const writes = await fixture(page);
@@ -315,7 +315,7 @@ test('an authorization failure takes priority over a typed listing field error',
 });
 
 test('rejects empty, excessive, duplicate and non-input category controls before reading choices', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     for (const categoryControl of ['empty', 'long', 'duplicate', 'non-input'] as const) {
       const page = await browser.newPage();
@@ -334,7 +334,7 @@ test('rejects empty, excessive, duplicate and non-input category controls before
 });
 
 test('finds the brand of the listing through the search when the suggestions do not show it', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     const writes = await fixture(page, { brandSearch: true });
@@ -355,7 +355,7 @@ test('finds the brand of the listing through the search when the suggestions do 
 });
 
 test('retains the selected native accessory department when reading relisting source content', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const writes = await fixture(page, { accessory: true, categoryTestId: true });

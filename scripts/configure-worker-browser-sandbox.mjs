@@ -47,28 +47,23 @@ async function resolveWorkerBrowser(environment) {
     throw new Error('Der Workerbrowser-Ordner darf kein abweichender oder verknüpfter Pfad sein.');
 
   const revisions = (await readdir(browserRoot, { withFileTypes: true })).filter((entry) =>
-    entry.name.startsWith('chromium_headless_shell-'),
+    entry.name.startsWith('firefox-'),
   );
   if (
     revisions.length !== 1 ||
     !revisions[0].isDirectory() ||
-    !/^chromium_headless_shell-[1-9][0-9]*$/u.test(revisions[0].name)
+    !/^firefox-[1-9][0-9]*$/u.test(revisions[0].name)
   )
-    throw new Error('Genau eine reguläre Worker-Headless-Shell-Installation ist erforderlich.');
+    throw new Error('Genau eine reguläre Firefox-Installation für den Worker ist erforderlich.');
 
-  const executablePath = join(
-    browserRoot,
-    revisions[0].name,
-    'chrome-headless-shell-linux64',
-    'chrome-headless-shell',
-  );
+  const executablePath = join(browserRoot, revisions[0].name, 'firefox', 'firefox');
   const executable = await lstat(executablePath);
   if (
     !executable.isFile() ||
     (executable.mode & 0o111) === 0 ||
     (await realpath(executablePath)) !== executablePath
   )
-    throw new Error('Die Worker-Headless-Shell muss eine unverknüpfte ausführbare Datei sein.');
+    throw new Error('Firefox muss eine unverknüpfte ausführbare Datei sein.');
   await access(executablePath, constants.X_OK);
   return { runnerTemp, executablePath };
 }

@@ -5,15 +5,6 @@ import { chromiumHostHandler, chromiumHostOperations } from './chromium-host-bro
 
 async function main(): Promise<void> {
   const capacity = Number(process.env['MARKETPLACE_BROWSER_MAX_CONCURRENT'] ?? '2');
-  const rawEngine = process.env['MARKETPLACE_SESSION_ENGINE'];
-  if (
-    rawEngine !== undefined &&
-    rawEngine !== '' &&
-    rawEngine !== 'chrome' &&
-    rawEngine !== 'camoucat'
-  )
-    throw new Error('Ungültige Sitzungsbrowser-Konfiguration');
-  const defaultEngine = rawEngine === 'camoucat' ? 'camoucat' : undefined;
   const profileRoot = '/var/lib/flipbase-chromium/profiles';
   const launcher = new ChromiumContainerLauncher({
     onUncleanStop: (exitCode, oomKilled) => {
@@ -31,7 +22,6 @@ async function main(): Promise<void> {
     network: 'flipbase-browser',
     profileRoot,
     hostProfileRoot: '/opt/flipbase-marketplace/chromium/profiles',
-    ...(defaultEngine ? { defaultEngine } : {}),
   });
   const token = (await readFile('/run/secrets/chromium-broker-token', 'utf8')).trim();
   const handler = chromiumHostHandler(
@@ -47,6 +37,6 @@ async function main(): Promise<void> {
   server.listen(4180, '0.0.0.0');
 }
 void main().catch(() => {
-  process.stderr.write('Privater Chromium-Broker konnte nicht gestartet werden.\n');
+  process.stderr.write('Privater Browser-Broker konnte nicht gestartet werden.\n');
   process.exitCode = 1;
 });

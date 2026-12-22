@@ -23,8 +23,16 @@ test('Diagnose unterscheidet leere und vorhandene Profile vor dem Browserstart o
       sessionImage: 'ghcr.io/grischatdev/flipbase-chromium-session@' + digest,
       inspectLoginNetwork: async () => assert.fail('Keine Messung beim Start'),
       launcher: {
-        launch: async (directory) => {
-          await writeFile(join(directory, 'Local State'), 'secret');
+        launch: async (directory, settings) => {
+          assert.deepEqual(settings, {
+            headless: false,
+            acceptDownloads: false,
+            locale: 'de-DE',
+            viewport: { width: 1280, height: 900 },
+            timeout: 60_000,
+          });
+          await mkdir(join(directory, 'camoucat'), { recursive: true });
+          await writeFile(join(directory, 'camoucat-identity.json'), 'secret');
           return {
             run: async (operation) => operation({ version: () => 'fixture' }),
             close: async () => undefined,
@@ -78,7 +86,7 @@ for (const uncertain of [false, true]) {
     });
     await assert.rejects(
       provider.open('account-a'),
-      uncertain ? CloudBrowserStopUncertainError : /Chromium-Start fehlgeschlagen/,
+      uncertain ? CloudBrowserStopUncertainError : /Browserstart fehlgeschlagen/,
     );
     assert.deepEqual(events, uncertain ? ['recover'] : ['recover', 'confirmed']);
   });

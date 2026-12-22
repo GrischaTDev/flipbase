@@ -19,7 +19,7 @@ Zugangsbefehl selbst bleiben eine gesonderte administrative Einrichtung.
 
 ### Marktplatz-Browser für den Admin-Pilot
 
-Für den bereits eingerichteten Chromium-Worker gilt der dauerhafte Ablauf in
+Für den bereits eingerichteten Marktplatz-Worker gilt der dauerhafte Ablauf in
 [MARKETPLACE-ACCESS.md](MARKETPLACE-ACCESS.md). Der folgende Abschnitt beschreibt
 die ursprüngliche Ersteinrichtung des Pilotdienstes.
 
@@ -58,7 +58,7 @@ Ohne die Servereinrichtung zeigt die Admin-Seite „Browser-Testdienst ist nicht
 verbunden“. Das Zusammenführen dieses Branches allein schaltet den
 Live-Browser nicht frei.
 
-### Webhooks und privater Chromium-Broker
+### Webhooks und privater Browser-Broker
 
 Vor dem Merge der Webhook-Umstellung den geprüften Ordner
 `supabase/functions/webhook-dispatch` nach
@@ -70,7 +70,7 @@ entzieht auch alten Browsern den direkten Zugriff auf gespeicherte Zugangsdaten.
 Die Funktion muss beim Rückfall auf ältere Webversionen erhalten bleiben;
 ein Rückfall darf die Datenbankrechte nicht wieder öffnen.
 
-Die Chromium-Umstellung erfolgt nach erfolgreichen Image-Smokes getrennt vom
+Die Ersteinrichtung des Brokers erfolgt nach erfolgreichen Image-Smokes getrennt vom
 Web-Release. Worker und Kontobrowser zuerst über ihre bisherigen regulären
 Stoppwege bestätigt beenden; bei Exitcode 75, 137 oder unklarem Zustand abbrechen.
 Dann auf dem Pilothost `node deploy/prepare-chromium-broker.mjs` aus dem geprüften
@@ -91,13 +91,16 @@ neue `docker-compose.marketplace-chromium-pilot.yml` installieren. Der Broker
 bekommt weder `marketplace-worker.env` noch Supabase-Schlüssel. Den geprüften
 Firewall-Skriptstand als root installieren und `setup`, danach `verify` ausführen;
 ältere installierte Skripte werden vom Setup bewusst nicht überschrieben.
-Der Broker erhält ausschließlich den zweiten CDP-Zugang `172.30.88.3`; die
-Attestierung muss `v2` melden. Das alte Sitzungsimage erlaubt diesen Zugang nicht.
+Der Broker hat im Sitzungsnetz die Adresse `172.30.88.3`. Die Firewall muss
+die Richtlinie `v3` bestätigen und den Debug-Port geschlossen halten.
+Der Broker startet nur Sitzungsimages mit `de.flipbase.chromium.runtime=isolated-actions-v1`
+und `de.flipbase.chromium.session=camoucat`. Der bestehende Anbietername
+`chromium` bleibt für die Profilzuordnung erhalten. Alle Kontositzungen verwenden Camoucat.
 Erst danach die neue Compose-Konfiguration starten und Start, native Bedienung,
 Stopp, Wiederanlauf und Archivierung mit einem freigegebenen Konto abnehmen.
 Ein bloßer Web-Release schaltet den neuen Broker nicht produktiv frei.
 
-Der Chromium-Worker startet mit `restart: unless-stopped` nach einem unerwarteten
+Der Marktplatz-Worker startet mit `restart: unless-stopped` nach einem unerwarteten
 Prozessende erneut. Ein ausdrücklich gestoppter Dienst bleibt gestoppt. Vor neuen
 Aufträgen muss der Worker seine alleinige Datenbankberechtigung beanspruchen und
 ungeklärte Browserreservierungen bereinigen; eine fehlgeschlagene Recovery gibt

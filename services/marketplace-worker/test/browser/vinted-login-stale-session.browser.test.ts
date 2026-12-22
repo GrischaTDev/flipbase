@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium, type BrowserContext } from 'playwright';
+import { firefox, type BrowserContext } from 'playwright';
 import { submitVintedLogin } from '../../src/vinted-browser-login.ts';
 
 const credentials = { username: 'synthetic', password: 'synthetic' };
@@ -12,11 +12,7 @@ async function fixture(
 ) {
   let submissions = 0,
     loginRequests = 0;
-  // Playwright-Routen fangen HTTP-Weiterleitungen nicht erneut ab. CDP beantwortet
-  // jeden Schritt; das abgeschaltete Netz verhindert echte Anbieteranfragen.
-  await context.setOffline(true);
   const page = await context.newPage();
-  const session = await context.newCDPSession(page);
   await context.addCookies(
     ['access_token_web', 'refresh_token_web', 'anon_id'].map((name) => ({
       name,
@@ -25,17 +21,16 @@ async function fixture(
       path: '/',
     })),
   );
-  session.on('Fetch.requestPaused', async ({ requestId, request }) => {
-    const url = new URL(request.url);
+  await context.route('**/*', async (route) => {
+    const url = new URL(route.request().url());
     const fulfill = (status: number, body: string, headers: Record<string, string> = {}) =>
-      session.send('Fetch.fulfillRequest', {
-        requestId,
-        responseCode: status,
-        responseHeaders: Object.entries({
+      route.fulfill({
+        status,
+        headers: {
           'content-type': 'text/html; charset=utf-8',
           ...headers,
-        }).map(([name, value]) => ({ name, value })),
-        body: Buffer.from(body).toString('base64'),
+        },
+        body,
       });
     if (url.origin !== 'https://www.vinted.de') return fulfill(404, '');
     if (url.pathname === '/session-refresh')
@@ -52,7 +47,8 @@ async function fixture(
       options.alwaysRefresh ||
       cookies.some(({ name }) => name === 'access_token_web' || name === 'refresh_token_web');
     const target = '/session-refresh?ref_url=%2Fmember%2Flogin%2Femail';
-    if (stale && !options.clientRedirect) return fulfill(302, '', { location: target });
+    // Beim HTTP-302-Folgeabruf greift Playwrights Route nicht. Refresh bleibt komplett lokal.
+    if (stale && !options.clientRedirect) return fulfill(200, '', { refresh: '0;url=' + target });
     return fulfill(
       200,
       stale
@@ -60,13 +56,12 @@ async function fixture(
         : `<form onsubmit="event.preventDefault();fetch('/fixture/login',{method:'POST'})"><input name="username"><input name="password" type="password"><button type="submit">Weiter</button></form>`,
     );
   });
-  await session.send('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }] });
   return { page, submissions: () => submissions, loginRequests: () => loginRequests };
 }
 
 for (const clientRedirect of [false, true])
   test(`discards rejected Vinted tokens once and reaches the login form (${clientRedirect ? 'client' : 'server'} redirect)`, async () => {
-    const browser = await chromium.launch();
+    const browser = await firefox.launch();
     try {
       const context = await browser.newContext(),
         f = await fixture(context, { clientRedirect });
@@ -91,7 +86,7 @@ for (const clientRedirect of [false, true])
   });
 
 test('stops after one retry when Vinted keeps redirecting and never submits credentials', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const context = await browser.newContext(),
       f = await fixture(context, { alwaysRefresh: true });
@@ -105,7 +100,7 @@ test('stops after one retry when Vinted keeps redirecting and never submits cred
 });
 
 test('does not discard tokens when authority was revoked', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const context = await browser.newContext(),
       f = await fixture(context);
@@ -127,27 +122,33 @@ test('does not discard tokens when authority was revoked', async () => {
 
 for (const state of ['challenge', 'verification'] as const) {
   test(`preserves the pending ${state} when it appears during session recovery authorization`, async () => {
-    const browser = await chromium.launch();
+    const browser = await firefox.launch();
     try {
       const context = await browser.newContext();
       const f = await fixture(context);
       const page = f.page;
       const initialCookies = await context.cookies();
-      let refreshAuthorizations = 0;
-      const result = await submitVintedLogin(page, credentials, async () => {
-        if (new URL(page.url()).pathname !== '/session-refresh') return;
-        // Die ersten beiden Prüfungen gehören zum Öffnen der Loginseite. Der
-        // nächste Aufruf ist die Freigabe zur Cookiebereinigung und kann dauern.
-        if (++refreshAuthorizations !== 3) return;
-        await page.evaluate((nextState) => {
-          if (nextState === 'challenge') {
-            document.body.innerHTML = '<h1>Are you human?</h1>';
-          } else {
-            history.replaceState(null, '', '/member/login/2fa');
-            document.body.innerHTML = '<input name="code" autocomplete="one-time-code">';
-          }
-        }, state);
-      });
+      let initialFormUnavailable = false;
+      const result = await submitVintedLogin(
+        page,
+        credentials,
+        async () => {
+          // Die Weiterleitung kann vor oder nach der ersten Formularprüfung stattfinden.
+          if (!initialFormUnavailable || new URL(page.url()).pathname !== '/session-refresh')
+            return;
+          await page.evaluate((nextState) => {
+            if (nextState === 'challenge') {
+              document.body.innerHTML = '<h1>Are you human?</h1>';
+            } else {
+              history.replaceState(null, '', '/member/login/2fa');
+              document.body.innerHTML = '<input name="code" autocomplete="one-time-code">';
+            }
+          }, state);
+        },
+        (event) => {
+          if (event.outcome === 'form_unavailable') initialFormUnavailable = true;
+        },
+      );
       assert.equal(
         result,
         state === 'challenge' ? 'interaction_required' : 'verification_required',

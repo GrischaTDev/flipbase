@@ -5,30 +5,22 @@ import {
 
 function record(configuration: unknown): Record<string, unknown> {
   if (!configuration || typeof configuration !== 'object' || Array.isArray(configuration))
-    throw new Error('Ungültige Chrome-Sitzungskonfiguration');
+    throw new Error('Ungültige Camoucat-Sitzungskonfiguration');
   return configuration as Record<string, unknown>;
 }
 
-export type SessionBrowserEngine = 'chrome' | 'camoucat';
-
-export function parseChromeSessionConfiguration(configuration: unknown): {
+export function parseSessionConfiguration(configuration: unknown): {
   width: number;
   height: number;
-  engine: SessionBrowserEngine;
-  argumentsList: string[];
   proxy?: ProxyForwarderOptions;
 } {
   const settings = record(configuration);
   const dimensions = record(settings.viewport);
   const width = dimensions.width;
   const height = dimensions.height;
-  const rawEngine = settings.engine;
-  if (rawEngine !== undefined && rawEngine !== 'chrome' && rawEngine !== 'camoucat')
-    throw new Error('Ungültige Chrome-Sitzungskonfiguration');
-  const engine: SessionBrowserEngine = rawEngine ?? 'chrome';
   if (
     Object.keys(settings).some(
-      (key) => !['headless', 'locale', 'viewport', 'proxy', 'engine'].includes(key),
+      (key) => !['headless', 'locale', 'viewport', 'proxy'].includes(key),
     ) ||
     settings.headless !== false ||
     settings.locale !== 'de-DE' ||
@@ -42,7 +34,7 @@ export function parseChromeSessionConfiguration(configuration: unknown): {
     height < 480 ||
     height > 1600
   )
-    throw new Error('Ungültige Chrome-Sitzungskonfiguration');
+    throw new Error('Ungültige Camoucat-Sitzungskonfiguration');
   let proxy: ProxyForwarderOptions | undefined;
   if (settings.proxy !== undefined) {
     const upstream = record(settings.proxy);
@@ -50,7 +42,7 @@ export function parseChromeSessionConfiguration(configuration: unknown): {
     try {
       address = new URL(String(upstream.server));
     } catch {
-      throw new Error('Ungültige Chrome-Proxykonfiguration');
+      throw new Error('Ungültige Camoucat-Proxykonfiguration');
     }
     if (
       Object.keys(upstream).some((key) => !['server', 'username', 'password'].includes(key)) ||
@@ -65,7 +57,7 @@ export function parseChromeSessionConfiguration(configuration: unknown): {
       (upstream.username !== undefined && typeof upstream.username !== 'string') ||
       (upstream.password !== undefined && typeof upstream.password !== 'string')
     )
-      throw new Error('Ungültige Chrome-Proxykonfiguration');
+      throw new Error('Ungültige Camoucat-Proxykonfiguration');
     proxy = {
       server: address.href,
       username: upstream.username ?? '',
@@ -75,17 +67,6 @@ export function parseChromeSessionConfiguration(configuration: unknown): {
   return {
     width,
     height,
-    engine,
     ...(proxy ? { proxy } : {}),
-    argumentsList: [
-      '--user-data-dir=/profile',
-      '--no-first-run',
-      '--lang=de-DE',
-      `--window-size=${width},${height}`,
-      '--start-maximized',
-      '--remote-debugging-port=9223',
-      ...(proxy ? ['--proxy-server=http://127.0.0.1:3128', '--proxy-bypass-list=<-loopback>'] : []),
-      'about:blank',
-    ],
   };
 }

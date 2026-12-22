@@ -29,7 +29,7 @@ function fixture() {
   const operations: ChromiumHostOperations = {
     launch: async (profile, settings) => {
       calls.push(['launch', profile, settings]);
-      return 'http://172.30.88.128:9222';
+      return 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
     },
     recover: async (profile) => {
       calls.push(['recover', profile]);
@@ -170,6 +170,9 @@ test('Broker verweigert Docker-Argumente, Hostpfade, Containerkennungen und Pars
     { profileId, action: 'exec', argumentsList: ['sh'] },
     { profileId, action: 'launch', settings: { executablePath: '/bin/sh' } },
     { profileId, action: 'launch', settings: { args: ['--no-sandbox'] } },
+    { profileId, action: 'launch', settings: { engine: 'chrome' } },
+    { profileId, action: 'launch', settings: { engine: 'camoucat' } },
+    { profileId, action: 'launch', settings: { env: { DISPLAY: ':1' } } },
     { profileId, action: 'launch', settings: { headless: 'false' } },
     { profileId, action: 'launch', settings: { viewport: { width: 1, height: 900 } } },
     { profileId, action: 'recover', containerId: 'foreign' },
@@ -189,16 +192,14 @@ test('Broker erhält normale Starts, Recovery, Archivierung und native Bedienung
         action: 'launch',
         settings: {
           headless: false,
-          chromiumSandbox: true,
           locale: 'de-DE',
           viewport: { width: 1280, height: 900 },
-          args: ['--disable-dev-shm-usage'],
           timeout: 60_000,
         },
       },
       operations,
     ),
-    { session: 'http://172.30.88.128:9222' },
+    { session: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' },
   );
   await dispatchChromiumHostCommand({ profileId, action: 'click', x: 0.5, y: 0.5 }, operations);
   await dispatchChromiumHostCommand(

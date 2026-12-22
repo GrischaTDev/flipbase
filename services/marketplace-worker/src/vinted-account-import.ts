@@ -258,7 +258,8 @@ function classifyBrowserReadFailure(error: unknown): VintedBrowserReadFailure {
     return 'navigation';
   if (message.includes('Target page, context or browser has been closed')) return 'closed';
   if (message.includes('interrupted by another navigation')) return 'navigation_interrupted';
-  if (message.includes('net::ERR_ABORTED')) return 'navigation_aborted';
+  if (message.includes('net::ERR_ABORTED') || message.includes('NS_ERROR_ABORT'))
+    return 'navigation_aborted';
   if (message.includes('net::ERR_')) return 'network';
   if (/Timeout(?:Error| \d+ms exceeded)/.test(message)) return 'timeout';
   if (message.includes('ReferenceError') || message.includes('TypeError')) return 'script';
@@ -1241,6 +1242,7 @@ async function vintedJson(
   if (page instanceof VintedDirectReader)
     return checkedVintedJson(await readDirectJson(page, path), context);
   let result: unknown;
+  let failure: VintedBrowserReadFailure | undefined;
   try {
     result = await page.evaluate(async (requestPath) => {
       const failure = (
@@ -1362,7 +1364,20 @@ async function vintedJson(
       }
     }, path);
   } catch (error) {
-    const failure = classifyBrowserReadFailure(error);
+    failure = classifyBrowserReadFailure(error);
+  }
+  // Firefox kann beim Dokumentwechsel den GET bereits als Netzwerkfehler melden,
+  // bevor der alte Kontext endet. Nur ein tatsächlicher Wechsel erlaubt den zweiten Abruf.
+  if (!hasRetriedNavigation && record(result)?.['flipbaseRequestFailure'] === 'network') {
+    const navigation = await page
+      .waitForEvent?.('framenavigated', {
+        predicate: (frame) => frame === page.mainFrame(),
+        timeout: 500,
+      })
+      .catch(() => undefined);
+    if (navigation) failure = 'navigation';
+  }
+  if (failure) {
     if (context && context.browserFailures.length < 8) context.browserFailures.push(failure);
     // Nur unterbrochene GETs im selben angemeldeten Dokument einmal wiederholen.
     if (failure === 'navigation' && !hasRetriedNavigation && !page.isClosed()) {
@@ -1731,7 +1746,7 @@ export async function readVintedAccountImport(
   const profile = await atImportStage('profile', async () => {
     await onStage?.('profile');
     await authorize();
-    // Ohne Browser gibt es keine Erneuerung; eine abgelehnte Anmeldung übernimmt Chrome.
+    // Bei abgelehnter Anmeldung übernimmt der Browser die Erneuerung.
     return page instanceof VintedDirectReader
       ? vintedJson(page, '/api/v2/users/current', reads)
       : readBrowserProfile(page, authorize, reads, sessionRenewalWaitMs);

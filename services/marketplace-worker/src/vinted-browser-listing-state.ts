@@ -36,7 +36,7 @@ export function vintedListingStillProcessing(
 }
 
 /**
- * Nutzt auch in Chrome zuerst den Kleiderschrank. Fehlt das Inserat dort,
+ * Nutzt auch im Browser zuerst den Kleiderschrank. Fehlt das Inserat dort,
  * bleiben die Einzelabfrage und der eigene Aktiv-Filter als Ausweichweg.
  * Speichert nichts; fremde oder unklare Antworten ergeben `unknown`.
  */

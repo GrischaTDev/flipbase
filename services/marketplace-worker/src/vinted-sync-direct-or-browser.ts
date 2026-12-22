@@ -18,7 +18,7 @@ import {
   type VintedDirectReadStep,
 } from './vinted-direct-reader.ts';
 
-/** So lange muss die Anmeldung noch gelten; sonst erneuert Chrome sie mit demselben Abgleich. */
+/** Bei kürzerer Restlaufzeit erneuert der Browser die Anmeldung im selben Abgleich. */
 const minimumAccessMs = 6 * 60_000;
 
 export type VintedReadPurpose = 'sync' | 'conversation' | 'listing';
@@ -35,12 +35,12 @@ interface DirectFirstOptions {
   profileId: string;
   policy: VintedDirectBlockPause;
   openDirect(): Promise<VintedDirectReadSession>;
-  /** Wartet, bis dieser Auftrag den gemeinsamen Chrome-Platz nutzen darf. */
-  waitForChrome(): Promise<void>;
-  startChrome(): Promise<CloudBrowserHandle>;
-  /** Beendet Chrome, wenn sein Start ohne bestätigten Stopp abbrach. */
-  stopChrome(): Promise<void>;
-  /** Gibt das Profil frei, wenn Chrome nie gestartet wurde. */
+  /** Wartet, bis dieser Auftrag den gemeinsamen Browserplatz nutzen darf. */
+  waitForBrowser(): Promise<void>;
+  startBrowser(): Promise<CloudBrowserHandle>;
+  /** Beendet den Browser, wenn sein Start ohne bestätigten Stopp abbrach. */
+  stopBrowser(): Promise<void>;
+  /** Gibt das Profil frei, wenn der Browser nie gestartet wurde. */
   release(): Promise<void>;
   onAttempts?(attempts: readonly VintedReadAttempt[]): void;
   now?: () => number;
@@ -48,16 +48,16 @@ interface DirectFirstOptions {
 
 /**
  * Abgleichsitzung, die zuerst ohne Browser liest. Erst wenn Vinted ablehnt oder die Anmeldung
- * abläuft, startet Chrome und führt denselben Auftrag zu Ende.
+ * abläuft, startet der Browser und führt denselben Auftrag zu Ende.
  */
-export function openVintedSyncDirectOrChrome(options: DirectFirstOptions): CloudBrowserHandle {
+export function openVintedSyncDirectOrBrowser(options: DirectFirstOptions): CloudBrowserHandle {
   const now = options.now ?? Date.now;
   const attempts: VintedReadAttempt[] = [];
   let session: VintedDirectReadSession | undefined;
   let source: VintedDirectReader | undefined;
-  let chrome: CloudBrowserHandle | undefined;
-  let chromeSlot: Promise<void> | undefined;
-  let chromeStart: Promise<CloudBrowserHandle> | undefined;
+  let browserHandle: CloudBrowserHandle | undefined;
+  let browserSlot: Promise<void> | undefined;
+  let browserStart: Promise<CloudBrowserHandle> | undefined;
   let closing = false;
   let closed = false;
   let reported = false;
@@ -68,19 +68,19 @@ export function openVintedSyncDirectOrChrome(options: DirectFirstOptions): Cloud
     source = undefined;
     await open?.close().catch(() => undefined);
   };
-  const reserveChrome = async () => {
+  const reserveBrowser = async () => {
     await closeDirect();
     if (closing) throw new Error('Browsersitzung beendet');
-    chromeSlot ??= options.waitForChrome();
-    await chromeSlot;
+    browserSlot ??= options.waitForBrowser();
+    await browserSlot;
   };
-  const withChrome = async <T>(operation: (browser: BrowserInfo) => Promise<T>): Promise<T> => {
-    await reserveChrome();
+  const withBrowser = async <T>(operation: (browser: BrowserInfo) => Promise<T>): Promise<T> => {
+    await reserveBrowser();
     // Während des Beendens darf kein neuer Browser mehr starten.
     if (closing) throw new Error('Browsersitzung beendet');
-    chromeStart ??= options.startChrome();
-    chrome = await chromeStart;
-    return chrome.run(operation);
+    browserStart ??= options.startBrowser();
+    browserHandle = await browserStart;
+    return browserHandle.run(operation);
   };
   const measured = async <T>(read: () => Promise<T>): Promise<T> => {
     const startedAt = now();
@@ -123,12 +123,12 @@ export function openVintedSyncDirectOrChrome(options: DirectFirstOptions): Cloud
       throw source.rejection ?? error;
     }
     if (source.rejection) throw source.rejection as Error;
-    // Inseratdetails liest weiter nur Chrome; hier bleiben die zuletzt gespeicherten erhalten.
+    // Inseratdetails liest weiter nur der Browser; hier bleiben die zuletzt gespeicherten erhalten.
     if (!requestedConversation && !snapshot.accountBan?.banned)
       await syncVintedListingDetails(
         snapshot,
         previousPublications ?? [],
-        () => Promise.reject(new Error('Details liest nur Chrome')),
+        () => Promise.reject(new Error('Details liest nur der Browser')),
         authorize,
         now,
         undefined,
@@ -180,8 +180,8 @@ export function openVintedSyncDirectOrChrome(options: DirectFirstOptions): Cloud
       await authorize();
     }
     // Die Wartezeit auf den Platz gehört nicht zur gemessenen Abrufdauer.
-    await reserveChrome();
-    return measured(() => withChrome(fallback));
+    await reserveBrowser();
+    return measured(() => withBrowser(fallback));
   };
 
   const browser: BrowserInfo = {
@@ -220,16 +220,16 @@ export function openVintedSyncDirectOrChrome(options: DirectFirstOptions): Cloud
         }
         await authorize();
       }
-      return withChrome(async (started) => {
+      return withBrowser(async (started) => {
         if (!started.readFavoriteEvents) throw new Error('Favoritenabruf fehlt');
         return started.readFavoriteEvents(accountId, authorize, readOptions);
       });
     },
-    // Der Katalog braucht eine echte Verkaufsseite; dafür allein startet kein Chrome.
+    // Der Katalog braucht eine echte Verkaufsseite; dafür allein startet kein Browser.
     get readListingCatalog(): BrowserInfo['readListingCatalog'] {
-      if (!chrome) return undefined;
+      if (!browserHandle) return undefined;
       return (accountId, request, authorize) =>
-        withChrome(async (started) => {
+        withBrowser(async (started) => {
           if (!started.readListingCatalog) throw new Error('Katalogabruf fehlt');
           return started.readListingCatalog(accountId, request, authorize);
         });
@@ -249,13 +249,13 @@ export function openVintedSyncDirectOrChrome(options: DirectFirstOptions): Cloud
         reported = true;
         if (attempts.length) options.onAttempts?.(attempts);
       }
-      if (chrome) await chrome.close();
-      else if (!chromeStart) await options.release();
+      if (browserHandle) await browserHandle.close();
+      else if (!browserStart) await options.release();
       else
         try {
-          await chromeStart;
+          await browserStart;
         } catch (error) {
-          if (error instanceof CloudBrowserStopUncertainError) await options.stopChrome();
+          if (error instanceof CloudBrowserStopUncertainError) await options.stopBrowser();
           // Alle übrigen Startfehler bestätigen bereits das Ende und die Freigabe des Profils.
           if (error instanceof CloudBrowserStoppedUncleanlyError) {
             closed = true;

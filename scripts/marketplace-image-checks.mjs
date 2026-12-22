@@ -47,12 +47,12 @@ export const marketplaceImageChecks = [
   },
   {
     kind: 'session',
-    name: 'Check explicit Chrome shutdown with background work and persisted cookies',
+    name: 'Check Camoucat publication, direct confirmation and multi-tab shutdown offline',
     id: 'session-shutdown',
   },
   {
     kind: 'session',
-    name: 'Check bounded runtime shutdown and profile recovery after frozen Chrome',
+    name: 'Check bounded runtime shutdown and profile recovery after frozen Camoucat',
     id: 'session-recovery',
   },
   {

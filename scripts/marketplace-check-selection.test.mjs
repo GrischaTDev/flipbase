@@ -25,6 +25,7 @@ import {
 const select = (paths, files = {}) => selectMarketplaceChecksFromFiles(paths, files);
 const browserTest =
   'services/marketplace-worker/test/browser/vinted-listing-photos.browser.test.ts';
+const sessionTest = 'services/marketplace-worker/test/browser/camoucat-session.browser.test.ts';
 
 test('Dokumentation und unabhängige Oberfläche starten keine Marketplace-Prüfung', () => {
   for (const path of ['docs/testing.md', 'src/app/features/sales/sales.component.html']) {
@@ -42,9 +43,10 @@ test('Session-spezifische Inputs bauen keine Worker-/Brokerimages', () => {
     'services/marketplace-worker/Dockerfile.chromium-session',
     'services/marketplace-worker/runtime/chromium-session.ts',
     'tools/cloud-browser-pilot/proxy-forwarder.mjs',
-    'tools/cloud-browser-pilot/chrome-window-close.mjs',
+    sessionTest,
   ]) {
-    const plan = select([path]);
+    const plan = select([path], { [sessionTest]: '' });
+    assert.deepEqual(plan.workerBrowserTests, [], path);
     assert.equal(plan.workerImageRequired, false, path);
     assert.equal(plan.sessionImageRequired, true, path);
   }
@@ -89,7 +91,7 @@ test('Änderungen am Sandboxstart prüfen alle nativen Browser ohne zusätzliche
   const files = {
     [browserTest]: '',
     [loginTest]: '',
-    'services/marketplace-worker/test/browser/chrome-session-stop.browser.test.ts': '',
+    [sessionTest]: '',
   };
   for (const path of [
     'scripts/configure-worker-browser-sandbox.mjs',
@@ -117,7 +119,7 @@ test('bestehende Veröffentlichungs-, Formular- und Uploadtests werden wirklich 
       plan.workerBrowserTests.includes(`services/marketplace-worker/test/browser/${expected}`),
       source,
     );
-    assert.ok(!plan.workerBrowserTests.some((path) => path.includes('chrome-session-stop')));
+    assert.ok(!plan.workerBrowserTests.includes(sessionTest));
   }
 });
 
@@ -275,9 +277,7 @@ test('ungültige Pläne, Pfadargumente und Broker ohne Session schlagen fehl', (
   assert.throws(() =>
     marketplaceCheckCommands('worker-browser', {
       extensionRequired: false,
-      workerBrowserTests: [
-        'services/marketplace-worker/test/browser/chrome-session-stop.browser.test.ts',
-      ],
+      workerBrowserTests: [sessionTest],
     }),
   );
 });

@@ -8,9 +8,8 @@ export const chromiumStartupSteps = [
   'proxy',
   'display',
   'window_manager',
-  'chrome',
-  'devtools_socket',
-  'devtools_connected',
+  'camoucat',
+  'browser_ready',
   'commands',
 ] as const;
 

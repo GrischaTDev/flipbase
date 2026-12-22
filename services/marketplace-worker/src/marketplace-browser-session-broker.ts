@@ -1,4 +1,4 @@
-import type { VintedReadPurpose } from './vinted-sync-direct-or-chrome.ts';
+import type { VintedReadPurpose } from './vinted-sync-direct-or-browser.ts';
 import { VintedLoginTrace, type LoginTraceEvent } from './vinted-login-trace.ts';
 import {
   ChromiumStartError,
@@ -158,8 +158,8 @@ interface BrowserLeaseStore {
   release(lease: BrowserLease): Promise<void>;
   authorizeScope?(scope: BrowserSessionScope): Promise<void>;
   isClosed?(lease: BrowserLease): Promise<boolean>;
-  /** Bittet für einen direkten Leseauftrag um den Chrome-Platz; mehrfaches Anfragen ist folgenlos. */
-  requestChrome?(lease: BrowserLease): Promise<'granted' | 'waiting' | 'ended'>;
+  /** Fordert einen Browserplatz für einen direkten Leseauftrag an. Wiederholungen sind folgenlos. */
+  requestBrowser?(lease: BrowserLease): Promise<'granted' | 'waiting' | 'ended'>;
   resolveForCleanup?(lease: BrowserLease): Promise<string>;
 }
 
@@ -170,11 +170,11 @@ interface BrowserProfileStore {
 interface CloudBrowserProvider {
   openShipping?(profileId: string, connectionId: string): Promise<CloudBrowserHandle>;
   open(profileId: string): Promise<CloudBrowserHandle>;
-  /** Nur für lesende Abgleiche; darf ohne Browser beginnen und wartet vor Chrome auf dessen Platz. */
+  /** Nur für lesende Abgleiche. Fordert erst beim Wechsel zum Browser einen Platz an. */
   openForRead?(
     profileId: string,
     purpose: VintedReadPurpose,
-    waitForChrome: () => Promise<void>,
+    waitForBrowser: () => Promise<void>,
   ): Promise<CloudBrowserHandle>;
   stop(profileId: string): Promise<void>;
 }
@@ -220,8 +220,8 @@ interface BrowserSessionBrokerOptions {
   now?: () => number;
   /** Pause zwischen Wiederholungen einer fehlgeschlagenen Leaseprüfung (Standard 1 s). */
   leaseRetryDelayMs?: number;
-  /** Abstand zwischen zwei Nachfragen nach dem Chrome-Platz (Standard 2 s). */
-  chromeSlotRetryDelayMs?: number;
+  /** Abstand zwischen zwei Nachfragen nach dem Browserplatz (Standard 2 s). */
+  browserSlotRetryDelayMs?: number;
   onStartFailure?: (stage: BrowserStartStage, detail?: string) => void;
   onSessionEvent?: (event: BrowserSessionTelemetryEvent) => void;
   onLoginTrace?: (event: LoginTraceEvent) => void;
@@ -315,7 +315,7 @@ function sameScope(left: BrowserSessionScope, right: BrowserSessionScope): boole
   );
 }
 
-const chromeSlotWaitMs = 5 * 60_000;
+const browserSlotWaitMs = 5 * 60_000;
 
 export class MarketplaceBrowserSessionBroker {
   private readonly sessions = new Map<string, ActiveBrowserSession>();
@@ -535,7 +535,7 @@ export class MarketplaceBrowserSessionBroker {
           browser =
             readPurpose && this.options.browsers.openForRead
               ? await this.options.browsers.openForRead(profileId, readPurpose, () =>
-                  this.waitForChrome(lease),
+                  this.waitForBrowser(lease),
                 )
               : await this.options.browsers.open(profileId);
         stage = 'lease_confirm';
@@ -727,17 +727,17 @@ export class MarketplaceBrowserSessionBroker {
   }
 
   /**
-   * Hält die Reservierung am Leben, bis der Chrome-Platz zugeteilt ist. Nach fünf Minuten endet
-   * der Auftrag, damit Chrome bis zum spätesten Sitzungsende noch genug Zeit bleibt.
+   * Hält die Reservierung am Leben, bis der Browserplatz zugeteilt ist. Nach fünf Minuten endet
+   * der Auftrag, damit dem Browser bis zum spätesten Sitzungsende noch genug Zeit bleibt.
    */
-  private async waitForChrome(lease: BrowserLease): Promise<void> {
-    const { leases, chromeSlotRetryDelayMs: delay = 2_000 } = this.options;
-    if (!leases.requestChrome) return;
-    const deadline = Date.now() + chromeSlotWaitMs;
+  private async waitForBrowser(lease: BrowserLease): Promise<void> {
+    const { leases, browserSlotRetryDelayMs: delay = 2_000 } = this.options;
+    if (!leases.requestBrowser) return;
+    const deadline = Date.now() + browserSlotWaitMs;
     while (Date.now() < deadline) {
       if (this.sessions.get(lease.id)?.stopPending || !(await this.runtimeAuthorized())) break;
       // Ohne Antwort bleibt offen, ob der Platz vergeben wurde; die nächste Nachfrage klärt es.
-      const answer = await leases.requestChrome(lease).catch(() => 'waiting' as const);
+      const answer = await leases.requestBrowser(lease).catch(() => 'waiting' as const);
       if (answer === 'granted') return;
       if (answer === 'ended' || (await this.leaseActive(lease)) === false) break;
       await new Promise((resolve) => setTimeout(resolve, delay));

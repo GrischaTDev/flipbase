@@ -1,4 +1,4 @@
-import { chromium, type Browser } from 'playwright';
+import { firefox, type Browser } from 'playwright';
 import {
   CloudBrowserStopUncertainError,
   type BrowserInfo,
@@ -19,7 +19,7 @@ export class LocalPlaywrightBrowser {
   async open(profileId: string): Promise<CloudBrowserHandle> {
     if (!profileIdPattern.test(profileId) || this.active.has(profileId))
       throw new Error('Browserprofil nicht verfügbar');
-    const browser = await chromium.launch({ headless: true });
+    const browser = await firefox.launch({ headless: true });
     this.active.set(profileId, browser);
     try {
       const context = await browser.newContext({

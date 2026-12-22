@@ -1,3 +1,5 @@
+import type { Page } from 'playwright';
+
 /** Ein Browserschritt hat nicht rechtzeitig geantwortet; seine Wirkung bleibt offen. */
 export class BrowserStepTimeoutError extends Error {
   constructor() {
@@ -21,4 +23,12 @@ export async function withBrowserStepLimit<T>(operation: Promise<T>, limitMs: nu
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Nur für den vom Worker selbst geöffneten Tab. Ein bestätigter Versand bleibt auch bei einem hängenden Tab erhalten. */
+export async function closeReservedListingPage(page: Page): Promise<void> {
+  // Firefox hängt gelegentlich beim Wechsel zum übrigen Tab, wenn das Formular noch geladen ist.
+  if (page.context().pages().length > 1 && page.url() !== 'about:blank')
+    await page.goto('about:blank', { waitUntil: 'commit', timeout: 1_000 }).catch(() => undefined);
+  await withBrowserStepLimit(page.close(), 5_000).catch(() => undefined);
 }

@@ -3,7 +3,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import type { Page } from 'playwright';
 import { readVintedAccountIdentity } from './vinted-browser-reader.ts';
 import { readVintedCsrfToken } from './vinted-browser-messages.ts';
-import { withBrowserStepLimit } from './browser-step-limit.ts';
+import { withBrowserStepLimit, closeReservedListingPage } from './browser-step-limit.ts';
 import {
   vintedWardrobeMaxPages,
   vintedWardrobePageSize,
@@ -352,8 +352,6 @@ export async function deleteVintedListing(
   } finally {
     opened.recorder?.close();
     // Eine nicht mehr reagierende Seite darf auch das Ergebnis nicht aufhalten.
-    await withBrowserStepLimit(opened.page?.close() ?? Promise.resolve(), 5_000).catch(
-      () => undefined,
-    );
+    if (opened.page) await closeReservedListingPage(opened.page);
   }
 }

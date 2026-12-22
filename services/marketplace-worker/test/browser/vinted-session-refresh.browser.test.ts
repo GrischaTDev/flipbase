@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium, type Page } from 'playwright';
+import { firefox, type Page } from 'playwright';
 import {
   readVintedAccountImport,
   VintedImportReadError,
@@ -17,7 +17,7 @@ import { waitForOpenVintedSessionRenewals } from '../../src/vinted-session-renew
 const renewalUrl = 'https://www.vinted.de/session-refresh?ref_url=%2F';
 
 test('a conversation removed between inbox and detail GET does not fail other messages or sales', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     for (const status of [404, 410, 200]) {
       const page = await browser.newPage();
@@ -65,7 +65,7 @@ test('a conversation removed between inbox and detail GET does not fail other me
 });
 
 test('distinguishes HTTP, content type, JSON and conversation shape failures without storing provider content', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     for (const [issue, status, contentType, body] of [
       ['http_status', 404, 'application/json', '{"private":"provider-content"}'],
@@ -170,7 +170,7 @@ async function fixture(page: Page, options: { refreshAfterMs: number; never?: bo
 }
 
 test('waits for the provider session renewal instead of reloading into it', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     const f = await fixture(page, { refreshAfterMs: 4000 });
@@ -189,7 +189,7 @@ test('waits for the provider session renewal instead of reloading into it', asyn
 });
 
 test('reports a rejected login only after the renewal page stayed unfinished', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage();
     const f = await fixture(page, { refreshAfterMs: 0, never: true });
@@ -213,7 +213,7 @@ test('reports a rejected login only after the renewal page stayed unfinished', a
 });
 
 test('an action on a second page starts only after the renewal on the first page ended', async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     const context = await browser.newContext();
     const page = await context.newPage();

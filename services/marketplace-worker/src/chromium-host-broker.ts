@@ -3,7 +3,11 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { chmod, lstat, mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { browserCommandLimit } from './isolated-browser-actions.ts';
-import type { BrowserDesktop, BrowserDragPoint } from './cloud-browser-contracts.ts';
+import type {
+  BrowserDesktop,
+  BrowserDragPoint,
+  BrowserLaunchSettings,
+} from './cloud-browser-contracts.ts';
 import { ChromiumContainerLauncher } from './chromium-container-launcher.ts';
 import type { ChromiumPoolMetrics } from './chromium-pool-metrics.ts';
 import { ChromiumProfileStore } from './chromium-profile-store.ts';
@@ -15,11 +19,10 @@ import {
   CloudBrowserStopUncertainError,
 } from './cloud-browser-contracts.ts';
 
-type LaunchOptions = Parameters<ChromiumContainerLauncher['launch']>[1];
 export interface ChromiumHostOperations {
   capacity?(): number;
   metrics?(): Promise<ChromiumPoolMetrics>;
-  launch(profileId: string, settings: LaunchOptions): Promise<string>;
+  launch(profileId: string, settings: BrowserLaunchSettings): Promise<string>;
   recover(profileId: string): Promise<void>;
   inspect(profileId: string): Promise<number[]>;
   archive(profileId: string): Promise<void>;
@@ -189,39 +192,17 @@ function proxySettings(input: unknown): DirectReadProxy {
     throw new Error('Ungültige Proxykonfiguration');
   return proxy as unknown as DirectReadProxy;
 }
-function launchSettings(input: unknown): LaunchOptions {
+function launchSettings(input: unknown): BrowserLaunchSettings {
   const settings = record(input);
-  const allowed = [
-    'headless',
-    'chromiumSandbox',
-    'locale',
-    'viewport',
-    'proxy',
-    'args',
-    'env',
-    'acceptDownloads',
-    'timeout',
-  ];
+  const allowed = ['headless', 'locale', 'viewport', 'proxy', 'acceptDownloads', 'timeout'];
   if (
     Object.keys(settings).some((key) => !allowed.includes(key)) ||
     (settings.headless !== undefined && settings.headless !== false) ||
-    (settings.chromiumSandbox !== undefined && settings.chromiumSandbox !== true) ||
     (settings.locale !== undefined && settings.locale !== 'de-DE') ||
     (settings.acceptDownloads !== undefined && settings.acceptDownloads !== false) ||
     (settings.timeout !== undefined && settings.timeout !== 60_000)
   )
     throw new Error('Ungültiger Browserstart');
-  if (
-    settings.args !== undefined &&
-    (!Array.isArray(settings.args) ||
-      settings.args.some((argument) => argument !== '--disable-dev-shm-usage'))
-  )
-    throw new Error('Ungültige Browserargumente');
-  if (
-    settings.env !== undefined &&
-    Object.values(record(settings.env)).some((value) => typeof value !== 'string')
-  )
-    throw new Error('Ungültige Browserumgebung');
   const viewport =
     settings.viewport === undefined ? { width: 1280, height: 900 } : record(settings.viewport);
   if (
@@ -237,7 +218,7 @@ function launchSettings(input: unknown): LaunchOptions {
   )
     throw new Error('Ungültige Browseranzeige');
   if (settings.proxy !== undefined) proxySettings(settings.proxy);
-  return settings as LaunchOptions;
+  return settings as BrowserLaunchSettings;
 }
 
 export async function dispatchChromiumHostCommand(

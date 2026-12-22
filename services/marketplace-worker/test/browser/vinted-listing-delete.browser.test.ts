@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium, type BrowserContext, type Page } from 'playwright';
+import { firefox, type BrowserContext, type Page } from 'playwright';
 import { deleteVintedListing } from '../../src/vinted-browser-listing-delete.ts';
 
 type DirectAnswer = 200 | 403 | 'abort' | 'none';
@@ -88,18 +88,16 @@ async function listingFixture(
 
 async function run(
   direct: DirectAnswer,
-  setup?: (context: BrowserContext) => void,
   options: {
     wardrobe?: WardrobeItem[][];
     stepLimitMs?: number;
     preparePage?: (page: Page) => void;
   } = {},
 ) {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const context = await browser.newContext();
     const calls = await listingFixture(context, direct, options.wardrobe ?? [[ownItem]]);
-    setup?.(context);
     let acknowledgements = 0;
     const authorize = Object.assign(async () => undefined, {
       beforeWrite: async () => {
@@ -170,25 +168,30 @@ test('ohne CSRF-Token bleibt es beim bisherigen Weg über die Knöpfe', async ()
 });
 
 test('ein blockierter Diagnosekanal hält die bestätigte Löschung nicht auf', async () => {
-  let openedRecorder = 0;
-  const { result, calls, acknowledgements } = await run(200, (context) => {
-    const originalCDP = context.newCDPSession.bind(context);
-    context.newCDPSession = async (target) => {
-      openedRecorder++;
-      await new Promise<void>((resolve) => setTimeout(resolve, 2_500));
-      return originalCDP(target);
-    };
+  let blocked = false;
+  const { result, calls, acknowledgements } = await run(200, {
+    preparePage(page) {
+      page.on = new Proxy(page.on, {
+        apply(on, target, args) {
+          if (args[0] === 'request') {
+            blocked = true;
+            throw new Error('Messung nicht verfügbar');
+          }
+          return Reflect.apply(on, target, args);
+        },
+      });
+    },
   });
   assert.equal(result.status, 'confirmed');
   assert.equal(calls.direct, 1);
   assert.equal(acknowledgements, 1);
-  assert.equal(openedRecorder, 0);
-  assert.equal(result.requestShapes?.[0]?.status, 200);
+  assert.equal(blocked, true);
+  assert.equal(result.requestShapes, undefined);
 });
 
 test('nur das eigene, aktive Inserat wird gelöscht, auch auf einer späteren Schrankseite', async () => {
   const other = { ...ownItem, id: 11 };
-  const later = await run(200, undefined, { wardrobe: [[other], [ownItem]] });
+  const later = await run(200, { wardrobe: [[other], [ownItem]] });
   assert.equal(later.result.status, 'confirmed');
   for (const wardrobe of [
     [[other]],
@@ -196,7 +199,7 @@ test('nur das eigene, aktive Inserat wird gelöscht, auch auf einer späteren Sc
     [[{ ...ownItem, is_closed: true }]],
     [[{ ...ownItem, is_draft: true }]],
   ]) {
-    const { result, calls, acknowledgements } = await run(200, undefined, { wardrobe });
+    const { result, calls, acknowledgements } = await run(200, { wardrobe });
     assert.deepEqual(result, { status: 'failed', step: 'source' });
     assert.equal(calls.direct + calls.formDeletes, 0);
     assert.equal(acknowledgements, 0);
@@ -205,8 +208,8 @@ test('nur das eigene, aktive Inserat wird gelöscht, auch auf einer späteren Sc
 
 test('eine nicht mehr reagierende Seite beendet den Versuch mit ihrem Schritt statt ihn aufzuhalten', async () => {
   const started = performance.now();
-  const { result, calls } = await run(200, undefined, {
-    stepLimitMs: 500,
+  const { result, calls } = await run(200, {
+    stepLimitMs: 2_000,
     preparePage: (page) => {
       const evaluate = page.evaluate.bind(page);
       // Wie beobachtet: Der Aufruf kehrt nie zurück, die Seite bleibt offen.

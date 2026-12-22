@@ -53,6 +53,7 @@ function pageFixture(origin = 'https://www.vinted.de', missingForm = false) {
         actions.push(`${selector}:${value}`);
       },
       inputValue: async () => values.get(selector) ?? '',
+      blur: async () => undefined,
       click: async () => {
         if (selector === submitSelector) actions.push('submit');
       },

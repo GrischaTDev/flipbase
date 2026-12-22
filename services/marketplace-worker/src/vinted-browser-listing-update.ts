@@ -1,4 +1,5 @@
 import { beforeVintedWrite } from './vinted-write-authorization.ts';
+import { closeReservedListingPage } from './browser-step-limit.ts';
 import { selectVintedListingNewCategory } from './vinted-browser-listing-category.ts';
 import {
   readVintedListingCategoryFields,
@@ -808,6 +809,7 @@ export async function updateVintedListingContent(
       ? vintedListingUpdateFailure('authorize')
       : vintedListingUpdateFailure(step, step === 'verify' ? detail : undefined);
   } finally {
-    await page.close();
+    // Eine fehlende Antwort auf das Schließen des eigenen Tabs darf das Ergebnis nicht verlieren.
+    await closeReservedListingPage(page);
   }
 }

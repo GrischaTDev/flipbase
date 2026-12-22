@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { lstat, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { lstat, mkdir, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { firefox, type BrowserContext } from 'playwright';
 import { getRandomPreset, launchOptions } from 'camoucat';
@@ -219,6 +219,30 @@ export function resolveCamoucatScreenConfig(
   };
 }
 
+/** Erst im vom Broker freigegebenen Profil anlegen. Ein vorhandener Altbestand bleibt unberührt. */
+export async function prepareCamoucatProfileDirectory(profileDir: string): Promise<void> {
+  const parent = dirname(profileDir);
+  if ((await realpath(parent)) !== parent) throw new Error('Ungültiger Camoucat-Profilpfad');
+  await mkdir(profileDir, { recursive: true, mode: 0o700 });
+  const directory = await lstat(profileDir);
+  if (
+    !directory.isDirectory() ||
+    (process.platform !== 'win32' &&
+      (directory.uid !== process.getuid?.() || (directory.mode & 0o777) !== 0o700))
+  )
+    throw new Error('Ungültiges Camoucat-Profilverzeichnis');
+
+  // Nach bestätigtem Containerstopp darf nur der zurückgebliebene Firefox-Link entfernt werden.
+  const lock = join(profileDir, 'lock');
+  const marker = await lstat(lock).catch((error: unknown) => {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
+    return null;
+  });
+  if (!marker) return;
+  if (!marker.isSymbolicLink()) throw new Error('Unbekannte Camoucat-Profilsperre');
+  await unlink(lock);
+}
+
 export async function launchCamoucatSession(options: {
   width: number;
   height: number;
@@ -230,12 +254,7 @@ export async function launchCamoucatSession(options: {
   const profileDir = options.profileDirectory ?? camoucatProfileDirectory;
   const executablePath = options.executablePath ?? camoucatExecutablePath;
 
-  await mkdir(profileDir, { recursive: true, mode: 0o700 });
-  // Der Host-Broker stellt sicher, dass kein anderer Container dieses Profil nutzt.
-  // Ein zurückgebliebener Firefox-Lock-Symlink aus einem vorigen Containerstopp wird entfernt.
-  await unlink(join(profileDir, 'lock')).catch((error: unknown) => {
-    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
-  });
+  await prepareCamoucatProfileDirectory(profileDir);
   const identity = await loadOrCreateCamoucatIdentity(options.identityFile);
   const screen = resolveCamoucatScreenConfig(identity.preset, options.width, options.height);
 

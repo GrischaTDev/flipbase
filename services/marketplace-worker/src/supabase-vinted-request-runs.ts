@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { VintedReadAttempt, VintedReadPurpose } from './vinted-sync-direct-or-chrome.ts';
+import type { VintedReadAttempt, VintedReadPurpose } from './vinted-sync-direct-or-browser.ts';
 
 interface RequestRunsOptions {
   url: string;

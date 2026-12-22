@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromium, type Page } from 'playwright';
+import { firefox, type Page } from 'playwright';
 import { createVintedListingFormFixture } from '../fixtures/vinted-listing-form.ts';
 import { listingClaimFixture } from '../fixtures/marketplace-listing-claim.ts';
 import { prepareVintedListingFields } from '../../src/vinted-browser-listing-fields.ts';
@@ -89,7 +89,7 @@ const content = {
 };
 
 test('veröffentlicht den gespeicherten Schal in der passenden kontospezifischen Kategorie und liest ihn zurück', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     for (const [department, departmentId, scarfId] of [
       ['Damen', '576', '89'],
@@ -147,7 +147,7 @@ test('veröffentlicht den gespeicherten Schal in der passenden kontospezifischen
 });
 
 test('publishes a legacy scarf when a department menu option cannot be read after the third upload', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const context = await browser.newContext();
     const page = await context.newPage();
@@ -266,7 +266,7 @@ test('publishes a legacy scarf when a department menu option cannot be read afte
 });
 
 test('erhält den gemeinsamen Schalpfad und lehnt im getrennten Baum unklare Zielgruppen vor dem Upload ab', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const fixture = await createVintedListingFormFixture(page, { scarfCategories: 'split' });
@@ -316,7 +316,7 @@ test('erhält den gemeinsamen Schalpfad und lehnt im getrennten Baum unklare Zie
 });
 
 test('prepares a selling-only scarf category with its original department without upload or publication', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const fixture = await accessoryForm(page);
@@ -387,7 +387,7 @@ test('prepares a selling-only scarf category with its original department withou
 });
 
 test('prüft die Farbpflicht im sichtbaren Schalformular vor dem Upload', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     for (const required of [false, true]) {
       const page = await browser.newPage();
@@ -459,7 +459,7 @@ test('prüft die Farbpflicht im sichtbaren Schalformular vor dem Upload', async 
 });
 
 test('rejects missing or conflicting department values before upload or publication', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     for (const attributes of [
       {},
@@ -486,7 +486,7 @@ test('rejects missing or conflicting department values before upload or publicat
 });
 
 test('rejects a category search result with the same label but another identifier', async () => {
-  const browser = await chromium.launch();
+  const browser = await firefox.launch();
   try {
     const page = await browser.newPage();
     const fixture = await accessoryForm(page);

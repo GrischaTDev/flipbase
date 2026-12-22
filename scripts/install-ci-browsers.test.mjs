@@ -89,6 +89,23 @@ test('launch check starts every requested browser from the job folder', () => {
   assert.match(source, /await browser\.close\(\)/u);
 });
 
+test('native worker checks use a separate Firefox installation in CI and manual publication', async () => {
+  for (const workflow of ['ci', 'marketplace-image-publish']) {
+    const source = await readFile('.github/workflows/' + workflow + '.yml', 'utf8');
+    assert.match(source, /-worker-firefox-.*services\/marketplace-worker\/package-lock\.json/u);
+    const installs = [
+      ...source.matchAll(/\.\.\/\.\.\/scripts\/install-ci-browsers\.mjs ([^)\r\n]+)/gu),
+    ];
+    assert.deepEqual(
+      installs.map((match) => parseArguments(match[1].trim().split(/\s+/u))),
+      [{ onlyShell: false, browsers: ['firefox'] }],
+    );
+    const sandbox = source.indexOf('node scripts/configure-worker-browser-sandbox.mjs');
+    assert.ok(installs[0].index < sandbox);
+    assert.ok(sandbox < source.indexOf('node scripts/run-marketplace-checks.mjs worker-browser'));
+  }
+});
+
 test('CI installs browsers only through this helper and starts Supabase without unused services', async () => {
   const source = await readFile('.github/workflows/ci.yml', 'utf8');
   assert.doesNotMatch(source, /playwright install --with-deps/u);
