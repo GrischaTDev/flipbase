@@ -175,7 +175,8 @@ begin
                 'queued', count(*) filter (where operation.state = 'queued'),
                 'running', count(*) filter (where operation.state = 'running'),
                 'succeeded', count(*) filter (where operation.state = 'succeeded'),
-                'failed', count(*) filter (where operation.state = 'failed')
+                'failed', count(*) filter (where operation.state = 'failed'
+                    and not public.platform_is_user_notice('marketplace_operations', operation.error_code, operation.state, null))
             )
             from public.marketplace_operations as operation
             where operation.created_at >= now() - interval '1 hour'

@@ -18834,6 +18834,15 @@ export type Database = {
         Args: { p_feature_key: string }
         Returns: boolean
       }
+      platform_is_user_notice: {
+        Args: {
+          p_code: string
+          p_message: string
+          p_source: string
+          p_state: string
+        }
+        Returns: boolean
+      }
       platform_permissions: { Args: { p_user: string }; Returns: string[] }
       platform_record_error: {
         Args: {

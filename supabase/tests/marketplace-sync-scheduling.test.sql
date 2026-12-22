@@ -361,6 +361,8 @@ update schedule_context set value=pg_temp.login_rejection() where name='loginRej
 select is((select value->>'enabled' from schedule_context where name='loginRejection'),'false','Dritte Ablehnung in Folge beendet die Freigabe');
 select is((select value->>'reason' from schedule_context where name='loginRejection'),'needs_login','Dritte Ablehnung verlangt eine neue Anmeldung');
 select is((select value->>'versionChange' from schedule_context where name='loginRejection'),'1','Dritte Ablehnung entzieht die Freigabe');
+select is((select count(*) from public.platform_error_events where area='vinted_sync' and code in ('identity','needs_login')),
+  0::bigint,'Weder der abgelehnte Abgleich noch die Anmeldepause erzeugt einen Systemalarm');
 
 -- Eine beim Abschluss noch laufende Browsersitzung pausiert nur bis zum nächsten Versuch.
 create function pg_temp.unfinished_session() returns jsonb language plpgsql as $$
