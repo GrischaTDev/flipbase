@@ -22,7 +22,14 @@ describe('Vinted-Bereichsgrenzen', () => {
       ['Feed-Bot', 'Feed', 'Favoriten'],
       ['Konto', 'Konten', 'Verlauf', 'Einstellungen'],
     ]);
-    expect(new Set(VINTED_WORKSPACE_NAVIGATION.map((item) => item.path)).size).toBe(16);
+    const labels = VINTED_WORKSPACE_NAVIGATION.map((item) => item.label);
+    const monitor = labels.indexOf('Vinted-Monitor');
+    expect(labels.slice(monitor - 1, monitor + 2)).toEqual([
+      'Favoritennachrichten',
+      'Vinted-Monitor',
+      'Feed',
+    ]);
+    expect(new Set(VINTED_WORKSPACE_NAVIGATION.map((item) => item.path)).size).toBe(17);
   });
   it('führt Feed und Favoriten als eigenen Bereich mit genau einem aktiven Link', () => {
     const feed = VINTED_WORKSPACE_NAVIGATION_GROUPS.find((group) => group.id === 'feed');

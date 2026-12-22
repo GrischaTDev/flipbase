@@ -83,6 +83,7 @@ import { marketplacePlatformAppearance } from '../../shared/models/marketplace-p
 import {
   isVintedWorkspaceRoute,
   isVintedNavigationActive,
+  VINTED_MONITOR_LINK,
   VINTED_WORKSPACE_NAVIGATION,
   VINTED_WORKSPACE_NAVIGATION_GROUPS,
   type VintedNavigationGroup,
@@ -205,6 +206,7 @@ export class ClassicSidebarComponent {
       ? VINTED_WORKSPACE_MAIN_LINKS.filter((link) => link.path.endsWith('/media'))
       : VINTED_WORKSPACE_MAIN_LINKS,
   );
+  readonly vintedMonitor = VINTED_MONITOR_LINK;
   readonly vintedNavigationGroups: readonly VintedNavigationGroup[] = [
     {
       id: 'account',

@@ -1,0 +1,9 @@
+[Unit]
+Description=Read Vinted UAB daily archives after EU publication
+
+[Timer]
+OnCalendar=*-*-* 08:15:00 Europe/Berlin
+Persistent=true
+
+[Install]
+WantedBy=timers.target

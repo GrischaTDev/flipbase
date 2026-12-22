@@ -1,0 +1,174 @@
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <h2 class="text-lg font-semibold">Dein Arbeitsbereich</h2>
+    <p class="text-label text-fb-text-secondary">
+      Importierte Vinted-Verkäufe deiner Konten im Vergleich zum gleich langen Vorzeitraum.
+    </p>
+  </div>
+  <app-segmented-choice
+    label="Marktzeitraum"
+    [options]="[
+      { value: '7', label: '7 Tage' },
+      { value: '30', label: '30 Tage' },
+    ]"
+    [value]="period().toString()"
+    (valueChange)="period.set($event === '30' ? 30 : 7)"
+  />
+</div>
+<app-data-table
+  ariaLabel="Verkäufe und Abverkauf"
+  [searchValue]="search()"
+  searchAriaLabel="Verkäufe filtern"
+  searchPlaceholder="Suchen …"
+  (searchValueChange)="search.set($event)"
+  [loading]="loading()"
+  [hasRows]="!!filtered().length"
+  [errorMessage]="failed() ? 'Verkäufe konnten nicht geladen werden.' : null"
+  [totalItems]="filtered().length"
+  [(page)]="page"
+  [emptyTitle]="search() ? 'Keine Treffer' : 'Keine zugeordneten Artikel'"
+  emptyText="Für die Auswertung benötigen wir passende Vinted-Verkäufe oder bestätigte Veröffentlichungen."
+>
+  <app-segmented-choice
+    table-view
+    label="Gruppieren nach"
+    [options]="[
+      { value: 'brand', label: 'Marken' },
+      { value: 'category', label: 'Kategorien' },
+    ]"
+    [value]="dimension()"
+    (valueChange)="dimension.set($event ?? 'brand')"
+  />
+  <app-button table-error-action (clicked)="retry.emit()">Erneut versuchen</app-button>
+  <div
+    table-content
+    role="region"
+    aria-label="Marktauswertung"
+    tabindex="0"
+    class="overflow-x-auto"
+  >
+    <table class="w-full min-w-max text-left text-body tabular-nums">
+      <thead class="text-label text-fb-text-secondary">
+        <tr>
+          <th class="p-3">{{ dimension() === 'brand' ? 'Marke' : 'Kategorie' }}</th>
+          <th class="p-3">Verkauft</th>
+          <th class="p-3">Zum Vorzeitraum</th>
+          <th class="p-3">Ø Preis</th>
+          <th class="p-3">Preisänderung</th>
+          <th class="p-3">Ø Dauer</th>
+          <th class="p-3">Abverkauf in 7 Tagen</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of visible(); track row.label) {
+          <tr class="border-t border-fb-border-subtle hover:bg-fb-surface-hover">
+            <th scope="row" class="p-3 font-medium">{{ row.label }}</th>
+            <td class="p-3">{{ number(row.recent) }}</td>
+            <td class="p-3" [class.text-fb-success]="row.recent > row.previous">
+              {{ change(row.recent, row.previous) }}
+            </td>
+            <td class="p-3">{{ row.price === null ? '–' : euros.format(row.price) }}</td>
+            <td class="p-3">
+              {{ row.price === null ? '–' : change(row.price, row.previous_price) }}
+            </td>
+            <td class="p-3">
+              {{ row.duration === null ? '–' : row.duration.toLocaleString('de-DE') + ' Tage' }}
+            </td>
+            <td class="p-3">
+              {{ percent(row.sold_fast, row.mature) }}
+              @if (row.mature) {
+                <span class="text-label text-fb-text-secondary"
+                  >({{ row.sold_fast }}/{{ row.mature }})</span
+                >
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</app-data-table>
+<p class="text-label text-fb-text-secondary">
+  Preise enthalten nur bestätigte Einzelverkäufe in Euro. Für Kategorien, Verkaufsdauer und
+  Abverkauf verwenden wir über Flipbase bestätigte Erstveröffentlichungen. Die Quote berücksichtigt
+  Angebote aus einem um sieben Tage verschobenen Zeitraum mit vollen 168 Stunden Beobachtung.
+  Fehlende Zuordnungen und Stornos bleiben außen vor.
+</p>
+<app-card variant="section">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h3 class="text-title font-semibold">Aktivität nach Uhrzeit</h3>
+    <app-segmented-choice
+      label="Aktivität"
+      [options]="[
+        { value: 'sale', label: 'Käufe' },
+        { value: 'favorite', label: 'Favoriten' },
+      ]"
+      [value]="mode()"
+      (valueChange)="mode.set($event ?? 'sale')"
+    />
+  </div>
+  @if (loading() || failed() || !heat().total) {
+    <p class="my-4 text-fb-text-secondary">
+      {{
+        loading()
+          ? 'Wird geladen …'
+          : failed()
+            ? 'Aktivität nicht verfügbar.'
+            : 'Keine passenden Ereignisse in diesem Zeitraum.'
+      }}
+    </p>
+  } @else {
+    <app-data-table ariaLabel="Aktivität nach Uhrzeit" [toolbarVisible]="false" [embedded]="true"
+      ><div
+        table-content
+        class="mt-4 overflow-x-auto"
+        tabindex="0"
+        role="region"
+        aria-label="Aktivität nach Wochentag und Stunde"
+      >
+        <table
+          class="w-full min-w-max table-fixed border-separate border-spacing-1 text-center text-label tabular-nums"
+        >
+          <caption class="sr-only">
+            Ereignisse pro Wochentag in Drei-Stunden-Fenstern, Ortszeit Berlin
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Beginn</th>
+              @for (hour of hours; track hour) {
+                <th scope="col" class="px-2">{{ hour }} Uhr</th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (day of weekdays; track day; let i = $index) {
+              <tr>
+                <th scope="row">{{ day }}</th>
+                @for (hour of hours; track hour; let j = $index) {
+                  @let value = heat().cells[i * 8 + j];
+                  <td class="relative h-9 overflow-hidden rounded-md bg-fb-surface-alt">
+                    <span
+                      class="absolute inset-0 bg-fb-info-strong motion-safe:transition-opacity"
+                      [style.opacity]="(value / heat().peak) * 0.32"
+                    ></span>
+                    <span class="relative" [class.font-bold]="value === heat().peak">{{
+                      value
+                    }}</span>
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div></app-data-table
+    >
+  }
+  <p class="mt-3 text-label text-fb-text-secondary">
+    Berlin · 3-Stunden-Fenster ·
+    {{
+      mode() === 'sale'
+        ? 'Ein Kauf zählt als eine Transaktion, auch bei Paketen.'
+        : 'Gezählt werden erfasste Favoritenereignisse. Die Abdeckung hängt von der Kontoeinrichtung ab.'
+    }}
+  </p>
+</app-card>

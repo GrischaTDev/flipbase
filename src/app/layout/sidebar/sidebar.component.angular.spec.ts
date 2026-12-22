@@ -613,6 +613,18 @@ describe('SidebarComponent', () => {
     expect(element.querySelector('[data-ebay-navigation]')).toBeNull();
     expect(element.querySelector('a[href="/purchases"]')).not.toBeNull();
   });
+  it('zeigt den Vinted-Monitor direkt nach den geschlossenen Automatisierungen', async () => {
+    const { element } = await renderAt('/marketplaces/vinted/monitor');
+    const monitor = element.querySelector('a[href="/marketplaces/vinted/monitor"]');
+    expect(monitor?.getAttribute('aria-current')).toBe('page');
+    expect(monitor?.previousElementSibling?.getAttribute('data-vinted-navigation-group')).toBe(
+      'automations',
+    );
+    expect(monitor?.nextElementSibling?.getAttribute('data-vinted-navigation-group')).toBe('feed');
+    expect(element.querySelector('#sidebar-group-automations')?.getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+  });
   it('öffnet die aktive Vinted-Gruppe und wechselt mobil erst beim Zielklick', async () => {
     const { element, fixture } = await renderAt('/marketplaces/vinted/favorite-messages');
     fixture.componentRef.setInput('isOpen', true);

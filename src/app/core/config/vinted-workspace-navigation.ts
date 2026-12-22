@@ -22,6 +22,12 @@ export const VINTED_WORKSPACE_MAIN_LINKS: readonly VintedNavigationItem[] = [
   { path: '/marketplaces/vinted/overview', label: 'Übersicht', icon: 'dashboard' },
   { path: '/marketplaces/vinted/messages', label: 'Postfach', icon: 'shoppingBag' },
 ];
+export const VINTED_MONITOR_LINK = {
+  path: '/marketplaces/vinted/monitor',
+  label: 'Vinted-Monitor',
+  icon: 'activity',
+  afterGroup: 'automations',
+} as const;
 export const VINTED_WORKSPACE_NAVIGATION_GROUPS: readonly VintedNavigationGroup[] = [
   {
     id: 'listings',
@@ -89,7 +95,11 @@ export const VINTED_WORKSPACE_NAVIGATION_GROUPS: readonly VintedNavigationGroup[
 export const VINTED_WORKSPACE_NAVIGATION: readonly VintedNavigationItem[] = [
   VINTED_CREATE_LINK,
   ...VINTED_WORKSPACE_MAIN_LINKS,
-  ...VINTED_WORKSPACE_NAVIGATION_GROUPS.flatMap((group) => group.items),
+  ...VINTED_WORKSPACE_NAVIGATION_GROUPS.flatMap((group) =>
+    group.id === VINTED_MONITOR_LINK.afterGroup
+      ? [...group.items, VINTED_MONITOR_LINK]
+      : group.items,
+  ),
 ];
 
 export function isVintedWorkspaceRoute(url: string): boolean {

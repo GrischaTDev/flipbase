@@ -3,6 +3,7 @@ const marketPages: Record<string, readonly string[]> = {
     'overview',
     'profile',
     'messages',
+    'monitor',
     'listings',
     'sales',
     'shipping-labels',

@@ -459,6 +459,7 @@ for (const width of [1440, 390, 320]) {
         'Versandscheine',
         'Verhandlung',
         'Favoritennachrichten',
+        'Vinted-Monitor',
         'Feed',
         'Favoriten',
         'Konten',
@@ -1370,3 +1371,61 @@ for (const [width, theme, hasTouch] of [
     });
   });
 }
+
+test('Vinted-Monitor trennt EU-Zahlen, Rückmeldungen und Arbeitsbereich @marketplace-preview', async ({
+  page,
+}) => {
+  await mockMarketplace(page, false, false, false, false, []);
+  await page.route('**/rest/v1/vinted_dsa_days**', (route) => route.fulfill({ json: [] }));
+  await page.route('**/rest/v1/rpc/vinted_monitor_feedback', (route) => {
+    const category = route.request().postDataJSON().p_category;
+    return route.fulfill({ json: category ? [{ category, votes: 1, mine: true }] : [] });
+  });
+  await page.route('**/rest/v1/rpc/vinted_monitor_market', (route) =>
+    route.fulfill({
+      json: [
+        {
+          kind: 'brand',
+          label: 'Beispielmarke',
+          recent: 3,
+          previous: 1,
+          price: 45,
+          previous_price: 42,
+          duration: 3.2,
+          mature: 4,
+          sold_fast: 3,
+        },
+        { kind: 'sale', label: '17', recent: 3 },
+      ],
+    }),
+  );
+  await page.goto('/marketplaces/vinted/monitor');
+  const monitor = page.locator('app-vinted-monitor');
+  await expect(monitor.getByRole('heading', { name: 'Vinted-Monitor' })).toBeVisible();
+  await expect(monitor).toContainText('70.411');
+  await expect(monitor).toContainText('174.259');
+  await monitor.getByRole('button', { name: '30 T.', exact: true }).click();
+  await expect(monitor).toContainText('Tageswerte · 30 Tage');
+  await monitor.getByRole('button', { name: 'Vorheriger Tag' }).click();
+  await expect(monitor.locator('aside')).toContainText('20.12.2026');
+  await monitor.getByRole('button', { name: 'Spitze', exact: true }).click();
+  await expect(monitor.locator('aside')).toContainText('16.12.2026');
+  await expect(monitor.locator('aside')).toContainText('100');
+  await monitor.getByRole('button', { name: 'Letzter Tag' }).click();
+  await expect(monitor.locator('aside')).toContainText('145,3');
+  const send = monitor.getByRole('button', { name: 'Melden', exact: true });
+  await expect(send).toBeDisabled();
+  await monitor.getByRole('combobox', { name: 'Rückmeldung zu Vinted' }).click();
+  await page.getByRole('option', { name: 'Läuft stabil' }).click();
+  await send.click();
+  await expect(monitor).toContainText('1 von 1');
+  await expect(send).toBeDisabled();
+  await checkSurface(page, 'app-vinted-monitor');
+  await monitor.getByRole('tab', { name: 'Markt & Nachfrage' }).click();
+  await expect(monitor.locator('tbody')).toHaveCount(3);
+  await expect(monitor.locator('app-vinted-market')).toContainText('Beispielmarke');
+  await page.setViewportSize({ width: 320, height: 800 });
+  await checkSurface(page, 'app-vinted-monitor');
+  await monitor.getByRole('tab', { name: 'Plattform & Sicherheit' }).click();
+  await checkSurface(page, 'app-vinted-monitor');
+});

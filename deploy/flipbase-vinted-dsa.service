@@ -1,0 +1,24 @@
+[Unit]
+Description=Import daily EU moderation aggregates for Vinted UAB
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=36000
+StartLimitBurst=4
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+LoadCredential=pg-service:/etc/flipbase/vinted-dsa.pg_service.conf
+Environment=PGSERVICEFILE=%d/pg-service
+ExecStart=/usr/bin/python3 -B /opt/flipbase/import-vinted-dsa.py --write
+Restart=on-failure
+RestartSec=1h
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+MemoryMax=768M

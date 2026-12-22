@@ -713,8 +713,9 @@ test('Relist-Fix bleibt begrenzt und seine echten CI-Teilgruppen verlieren oder 
   // Übernahme ins Konto, der Wechsel zwischen verbundenen Konten und KI-Fotobearbeitung.
   // Aktionsdrawer, KI-Verbrauch und KI-Textvorschlag behalten beide Bedienvarianten.
   // Kachelabstände und der abgeschnittene Fokusring behalten ihre eigenen Darstellungsfälle.
-  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 86);
+  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 87);
   for (const useCase of [
+    'Vinted-Monitor trennt EU-Zahlen, Rückmeldungen und Arbeitsbereich',
     'ergänzt ein neues Vinted-Inserat aus Originalfotos nach KI-Vorschau',
     'KI-Hintergrundvorlagen speichern Stil, Muster und Beschreibung für das nächste Öffnen',
     'übernimmt einen KI-Textvorschlag beim Neu-Einstellen ohne Veröffentlichung (dark)',

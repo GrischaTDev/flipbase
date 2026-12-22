@@ -178,6 +178,12 @@
             }
           </ul>
         </div>
+        @if (group.id === vintedMonitor.afterGroup) {
+          <ng-container
+            [ngTemplateOutlet]="marketplaceNavigationItem"
+            [ngTemplateOutletContext]="{ $implicit: vintedMonitor }"
+          />
+        }
       }
     } @else {
       <div data-sidebar-primary class="shrink-0 space-y-0.5">

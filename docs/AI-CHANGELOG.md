@@ -1,5 +1,13 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-22 - Juna - Vinted-Monitor für EU-Moderation und eigene Verkäufe
+
+- Der Vinted-Monitor ist in beiden Seitenleisten direkt unter „Automatisierungen“ und vor dem Feed erreichbar. Die Gruppe darf dabei geschlossen bleiben.
+- Der Monitor verbindet tägliche EU-Meldungen für Vinted UAB mit einem Störungs-Check für Deutschland. Er trennt Produktlöschungen von anderen Entfernungen und zeigt den Anteil vollautomatischer Entscheidungen für alle Meldungen sowie für Kontobeendigungen.
+- Inhaber und Admins sehen Verkaufszahlen, Abverkauf und Aktivitätszeiten ihrer eigenen Vinted-Konten. Die App wertet keine externen Bewertungen oder privaten Nachrichten aus.
+- 30 EU-Archive wurden importiert und die letzten 21 Tage mit der vorhandenen Auswertung abgeglichen. Der lokale Datenbanktest prüft Zugriffsgrenzen, ersetzbare Rückmeldungen, Stornos und Abverkauf. Der Browsertest deckt beide Reiter auf Desktop und Mobilgeräten ab.
+- Die tägliche Aktualisierung benötigt nach der Migration die einmalige [Einrichtung des Importdienstes](development/vinted-monitor.md).
+
 ## 2026-12-22 - Juna - Vinted-Fotobestätigung ohne Kopie der Upload-Anfrage auswerten
 
 - Chromium kann eine Datei vollständig senden und dem beobachtenden Worker dennoch keinen Anfragekörper bereitstellen. Die bisherigen Browsertests fingen den Upload ab und machten damit den Anfragekörper sichtbar. Mit einem lokalen HTTP-Server ohne Interception ließ sich die Ablehnung einer gültigen Antwort mit Status 200 reproduzieren.
