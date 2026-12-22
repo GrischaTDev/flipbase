@@ -16,6 +16,7 @@ import {
   detectVintedProfileBrowser,
   readVintedProfileCookies,
   requestThroughProxy,
+  vintedAccessExpiresAt,
 } from '../src/vinted-direct-request.ts';
 import {
   chromiumHostOperations,
@@ -553,4 +554,26 @@ test('Der Host bindet die einmalige Bestellung an die freigegebene Transaktion u
     direct.close(profileId);
   }
   assert.equal(orders, 1);
+});
+
+test('vintedAccessExpiresAt lehnt Gast-Tokens mit scope public ab und akzeptiert user-Tokens', () => {
+  const jwt = (payload: Record<string, unknown>) =>
+    `h.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.s`;
+  const expSec = 1_900_000_000;
+  assert.equal(
+    vintedAccessExpiresAt([
+      {
+        host: '.vinted.de',
+        name: 'access_token_web',
+        value: jwt({ scope: 'public', exp: expSec }),
+      },
+    ]),
+    null,
+  );
+  assert.equal(
+    vintedAccessExpiresAt([
+      { host: '.vinted.de', name: 'access_token_web', value: jwt({ scope: 'user', exp: expSec }) },
+    ]),
+    expSec * 1000,
+  );
 });

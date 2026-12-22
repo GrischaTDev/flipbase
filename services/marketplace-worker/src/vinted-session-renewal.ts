@@ -1,5 +1,5 @@
 import { setTimeout as wait } from 'node:timers/promises';
-import type { Page } from 'playwright';
+import type { Page, Response } from 'playwright';
 
 /**
  * Vinted erneuert eine abgelaufene Anmeldung auf einer eigenen Zwischenseite und leitet danach
@@ -25,14 +25,56 @@ export async function waitForVintedSessionRenewal(
   maxWaitMs = vintedSessionRenewalWaitMs,
 ): Promise<boolean> {
   if (!isVintedSessionRenewal(page)) return true;
-  const deadline = Date.now() + maxWaitMs;
-  while (isVintedSessionRenewal(page)) {
-    if (Date.now() >= deadline) return false;
-    await wait(500);
-    await authorize();
+  const startedAt = Date.now();
+  const refreshStatuses: number[] = [];
+  let expiredCookies = false;
+  const canListen = typeof page.on === 'function' && typeof page.off === 'function';
+  const onResponse = (response: Response) => {
+    try {
+      const address = new URL(response.url());
+      if (address.origin !== 'https://www.vinted.de') return;
+      if (address.pathname === '/web/api/auth/refresh' && refreshStatuses.length < 8) {
+        refreshStatuses.push(response.status());
+      } else if (address.pathname === '/web/api/auth/expire-cookies') {
+        expiredCookies = true;
+      }
+    } catch {
+      // Passive Diagnose verändert den Ablauf nicht.
+    }
+  };
+  if (canListen) page.on('response', onResponse);
+  try {
+    const deadline = startedAt + maxWaitMs;
+    while (isVintedSessionRenewal(page)) {
+      if (Date.now() >= deadline) return false;
+      await wait(500);
+      await authorize();
+    }
+    await page.waitForLoadState('load', { timeout: 20_000 });
+    return true;
+  } finally {
+    if (canListen) {
+      try {
+        page.off('response', onResponse);
+      } catch {
+        // Ignorieren, falls die Seite bereits geschlossen wurde.
+      }
+    }
+    if (expiredCookies || refreshStatuses.some((status) => status >= 400)) {
+      try {
+        process.stderr.write(
+          `${JSON.stringify({
+            event: 'vinted_session_refresh_outcome',
+            refreshStatuses,
+            expiredCookies,
+            elapsedMs: Date.now() - startedAt,
+          })}\n`,
+        );
+      } catch {
+        // Eine defekte Logausgabe verändert keinen Abruf.
+      }
+    }
   }
-  await page.waitForLoadState('load', { timeout: 20_000 });
-  return true;
 }
 
 /**

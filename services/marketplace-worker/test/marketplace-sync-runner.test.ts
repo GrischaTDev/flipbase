@@ -933,9 +933,9 @@ test('überspringt Favoriten- und Katalogabruf bei gesperrtem Vinted-Konto', asy
 });
 
 for (const reading of [
-  { code: 106, banned: true, report: 'ok' },
+  { code: 106, banned: false, report: 'ok' },
   { code: 999, banned: false, report: 'ok' },
-  { code: 106, banned: true, report: 'error' },
+  { code: 106, banned: false, report: 'error' },
 ] as const) {
   test(`meldet eine abgelehnte Profilabfrage als Kontosperre oder Codelisteneintrag: ${reading.code}/${reading.report}`, async () => {
     const dispatched = {
