@@ -15,6 +15,13 @@ ihre Bedeutung belegt ist.
 - Quelle `forbidden`: Vinted lehnt die Profilabfrage mit HTTP 403 und JSON-Antwort ab
   (`code`, `message_code`, `message`). HTML-Seiten des Bot-Schutzes zählen nicht.
 - Zusätzlich schreibt der Worker `vinted_account_restriction_probe` ins Protokoll.
+- Bei Problemen mit der Sitzungserneuerung oder einem abgewiesenen Gastprofil steht
+  `vinted_session_refresh_outcome` im Worker-Tagesprotokoll. Bei Synchronisationen verbindet
+  `operationId` das Ereignis mit dem Abruf. `refreshStatuses` enthält bis zu acht HTTP-Antwortcodes
+  der Erneuerung. `expiredCookies` zeigt eine Antwort vom Endpunkt `expire-cookies` an.
+  `failure` kennzeichnet Zeitüberschreitung, Abbruch oder Netzwerkfehler.
+  `guestProfileStatus` und `profileCode` gehören zur späteren Profilabfrage. Ein 403 mit Code 106
+  belegt für sich allein weder den Grund der Abmeldung noch eine Sperre.
 
 ```sql
 select source, signal, count(*) as konten, sum(seen_count) as beobachtungen

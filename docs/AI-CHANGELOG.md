@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-22 - Juna - Diagnose der Vinted-Sitzungserneuerung ins Worker-Protokoll übertragen
+
+- Bei vier Konten folgte die abgelehnte Profilabfrage auf das Verwerfen der Browseranmeldung. Die Antwort auf die vorangegangene Sitzungserneuerung fehlt. Der genaue Auslöser bleibt offen.
+- Im ausgerollten Stand von #1027 verwirft der Browserdienst die Fehlerausgabe der Sitzungscontainer. Die Messung beginnt jetzt vor dem ersten Seitenaufruf. Der Browser übergibt ausschließlich geprüfte Statuswerte über den Sitzungskanal. Der Worker ordnet sie dem Abruf zu und protokolliert auch den numerischen Profilcode einer abgemeldeten Sitzung.
+- Den Weg bis ins Tagesprotokoll mit nachgestellter Abmeldung geprüft. In Chromium die Ablehnung, einen Netzfehler, eine Wiederholung und eine angemeldete Sitzung lokal simuliert. Keine Änderung der Sperrentscheidung oder der Kontodaten.
+
 ## 2026-12-22 - Juna - Falsche Vinted-Kontosperren bei abgemeldeten Gast-Sitzungen (Code 106) beheben
 
 - **Kein falscher Dauerbann bei `code: 106` (`vinted-account-restriction-probe.ts`, `vinted-account-restriction-codes.md`):** Am 22.12.2026 wurde belegt, dass Vinted nach einem fehlgeschlagenen `/session-refresh` (`/web/api/auth/expire-cookies`) Gast-Tokens (`scope: "public"`) setzt und `/api/v2/users/current` dann mit `HTTP 403 { code: 106, message_code: "access_denied" }` ablehnt — selbst bei gesunden Konten und beim ursprünglichen Referenzkonto vom 17.12.2026. `106` wurde deshalb aus `vintedPermanentBanCodes` entfernt und landet nur noch als Rohsignal in der Codeliste.

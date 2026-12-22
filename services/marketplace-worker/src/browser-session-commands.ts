@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { BrowserInfo } from './cloud-browser-contracts.ts';
+import type { VintedSessionRefresh } from './vinted-session-renewal.ts';
 import type { MarketplaceSyncStageProgress } from './supabase-marketplace-operation-store.ts';
 import type { ListingPhotoAsset } from './vinted-listing-photo-transfer.ts';
 import type { VintedListingSaveDiagnostic } from './vinted-browser-listing-save.ts';
@@ -22,6 +23,7 @@ interface PendingAction {
   event?: BrowserActionEvent;
   saveDiagnostic?: VintedListingSaveDiagnostic;
   loginDiagnostics?: VintedLoginDiagnosticEvent[];
+  sessionRefresh?: VintedSessionRefresh;
   acknowledge?: (payload?: unknown) => void;
   reject?: (error: Error) => void;
   changed?: () => void;
@@ -81,6 +83,9 @@ export class BrowserSessionCommands {
           if (diagnostics.length === vintedLoginDiagnosticLimit) diagnostics.shift();
           diagnostics.push(diagnostic);
           pending.changed?.();
+        },
+        (outcome) => {
+          pending.sessionRefresh = outcome;
         },
       )
         .then((value) => {
@@ -155,6 +160,11 @@ export class BrowserSessionCommands {
         };
       });
     const event = pending.event ?? { kind: 'wait' };
+    if (pending.sessionRefresh) {
+      const sessionRefresh = pending.sessionRefresh;
+      pending.sessionRefresh = undefined;
+      return { ...event, sessionRefresh };
+    }
     return pending.loginDiagnostics?.length
       ? { ...event, loginDiagnostics: pending.loginDiagnostics.splice(0) }
       : event;
