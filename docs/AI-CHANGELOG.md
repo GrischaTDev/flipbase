@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-22 - Juna - Vinted-Fotobestätigung ohne Kopie der Upload-Anfrage auswerten
+
+- Chromium kann eine Datei vollständig senden und dem beobachtenden Worker dennoch keinen Anfragekörper bereitstellen. Die bisherigen Browsertests fingen den Upload ab und machten damit den Anfragekörper sichtbar. Mit einem lokalen HTTP-Server ohne Interception ließ sich die Ablehnung einer gültigen Antwort mit Status 200 reproduzieren.
+- Ein fehlender Anfragekörper blockiert die Bestätigung nicht mehr. Der Worker prüft weiterhin den Uploadweg, die Antwort, die Zuordnung zum Formular und die Reihenfolge. Widersprüchliche sichtbare Formulardaten bleiben ein Abbruchgrund. Das Protokoll nennt bei fehlender Zuordnung nur eine feste Fehlerkategorie.
+- Die Tests nutzen künstliche Bilder und einen lokalen Empfänger. Die Antwort des gemeldeten Versuchs wurde nicht gespeichert. Kein echter Upload oder Eingriff in ein Inserat.
+
 ## 2026-12-22 - Juna - Neue Fotos im Vinted-Inseratseditor vor dem Speichern verkleinern
 
 - Dateiauswahl und Drag-and-drop bereiten neue Bilder einzeln und in Auswahlreihenfolge im Browser vor. Die längste Seite ist auf 2.560 Pixel begrenzt. Vorschau, Größenprüfung und Upload verwenden dieselbe vorbereitete Datei.

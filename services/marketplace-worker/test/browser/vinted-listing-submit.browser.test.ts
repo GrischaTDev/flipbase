@@ -1505,6 +1505,12 @@ async function verifyIsolatedUpload(localPreview: boolean, direct?: 'direct' | '
   try {
     const context = await browser.newContext(),
       original = await context.newPage();
+    // Die Test-Route liefert mehr Daten als der echte Chromium-Upload im Cloud-Worker.
+    if (localPreview)
+      context.on('request', (request) => {
+        if (request.method() === 'POST' && /\/(?:images|photos)$/.test(request.url()))
+          request.postDataBuffer = () => null;
+      });
     const f = await createVintedListingFormFixture(
       { route: context.route.bind(context), goto: original.goto.bind(original) },
       {

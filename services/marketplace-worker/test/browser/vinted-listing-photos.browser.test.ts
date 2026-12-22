@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { chromium, type Page } from 'playwright';
 import {
   createRandomVintedUploadFileName,
+  readVintedPhotoReceipt,
   readVintedUploadGrid,
   vintedUploadGridMatches,
   directPhotosMatchSaved,
@@ -256,6 +257,61 @@ test('accepts Vinted conversions and rechecks both confirmed photos in order bef
     await browser.close();
   }
 });
+test('HTTP 200 bestätigt beide Fotos auch ohne abgefangene Multipart-Anfrage in Chromium', async () => {
+  const browser = await chromium.launch();
+  const files: number[] = [];
+  const server = createServer(async (request, response) => {
+    if (request.method !== 'POST') {
+      response.setHeader('content-type', 'text/html');
+      response.end('<input type="file">');
+      return;
+    }
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const form = await new Response(new Uint8Array(Buffer.concat(chunks)), {
+      headers: { 'content-type': request.headers['content-type']! },
+    }).formData();
+    files.push((form.get('stream') as File).size);
+    response.setHeader('content-type', 'application/json');
+    response.end(
+      JSON.stringify({ user_id: 789, signature: 'fixture', id: 'a'.repeat(32) + files.length }),
+    );
+  });
+  try {
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const page = await browser.newPage();
+    // Kein page.route(): Erst die Interception macht den Dateiinhalt für Playwright sichtbar.
+    await page.goto('http://127.0.0.1:' + (server.address() as AddressInfo).port);
+    for (const [index, original] of originals.entries()) {
+      await page
+        .locator('input')
+        .setInputFiles({ name: original.fileName, mimeType: 'image/png', buffer: imageBytes });
+      const requestPromise = page.waitForRequest((request) => request.method() === 'POST');
+      await page.evaluate(async () => {
+        const form = new FormData();
+        form.append('photo_type', 'item');
+        form.append('stream', document.querySelector('input')!.files![0]!);
+        await (await fetch('/images/public/api/v2/images', { method: 'POST', body: form })).json();
+      });
+      const request = await requestPromise;
+      const response = await request.response();
+      assert.equal(response?.status(), 200);
+      assert.equal(files[index], imageBytes.length);
+      assert.deepEqual(await readVintedPhotoReceipt(request, response, '789', true), {
+        directImageId: 'a'.repeat(32) + (index + 1),
+      });
+      assert.equal(
+        await readVintedPhotoReceipt(request, response, '790', true),
+        'photo_upload_unverified',
+      );
+    }
+    assert.equal(files.length, 2);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
 test('direct item uploads keep their local preview and unique image IDs in order', async () => {
   const browser = await chromium.launch({ headless: true });
   try {
