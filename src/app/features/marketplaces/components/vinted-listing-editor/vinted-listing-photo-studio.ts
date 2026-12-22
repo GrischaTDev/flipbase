@@ -218,13 +218,7 @@ export class VintedListingPhotoStudio {
     const cached = canReuse() ? originals.get(photo) : undefined;
     if (cached) return cached;
 
-    const original = await this.photos.photoSources.read(
-      photo.originalFile ??
-        (photo.crop ? null : photo.file) ??
-        photo.originalPreviewUrl ??
-        photo.previewUrl,
-      scope,
-    );
+    const original = await this.photos.readDraftPhoto(photo, scope);
     if (canReuse()) originals.set(photo, original);
     return original;
   };
@@ -526,7 +520,7 @@ export class VintedListingPhotoStudio {
       this.session.current(generation, context) && this.photos.selectedPhoto()?.key === current.key;
     this.loadingCropPhoto.set(true);
     try {
-      const blob = await this.photos.readPhoto(current.originalPreviewUrl ?? current.previewUrl);
+      const blob = await this.photos.readDraftPhoto(current);
       if (!stillSelected()) return;
       showCropper(blob);
     } catch (error) {

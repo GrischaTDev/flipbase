@@ -328,7 +328,7 @@ export class VintedListingPhotoPreviewComponent {
       const key = this.cacheKey(source, scopeKey);
       let pending = this.originalCache.get(key);
       if (!pending) {
-        pending = this.readOriginal(source, photoScope);
+        pending = this.readOriginal(source, photoScope, image.storagePath);
         this.originalCache.set(key, pending);
       }
       const original = await pending;
@@ -396,8 +396,16 @@ export class VintedListingPhotoPreviewComponent {
   private async readOriginal(
     source: File | string,
     photoScope: VintedListingPhotoScope | null,
+    storagePath?: string | null,
   ): Promise<{ base64: string; mimeType: string }> {
-    const blob = await this.photos.read(source, photoScope);
+    let blob: Blob;
+    try {
+      blob = await this.photos.read(source, photoScope);
+    } catch (error) {
+      if (typeof source !== 'string' || !storagePath || !this.listingImages.downloadOriginal)
+        throw error;
+      blob = await this.listingImages.downloadOriginal(storagePath);
+    }
     if (!blob.size || blob.size > 50 * 1024 * 1024) throw new Error('Ungültige Bildgröße.');
     const data = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
