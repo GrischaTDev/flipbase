@@ -186,32 +186,28 @@ jobs:
         run: |
           push_dir="$(mktemp -d "$RUNNER_TEMP/marketplace-push.XXXXXX")"
           trap 'rm -rf "$push_dir"' EXIT
-          (
-            for attempt in 1 2 3; do
-              docker push "ghcr.io/grischatdev/flipbase-marketplace-worker:sha-$GITHUB_SHA" >"$push_dir/worker.log" 2>&1 && exit 0
-              [ "$attempt" -lt 3 ] || exit 1
-              echo "GHCR-Push für flipbase-marketplace-worker fehlgeschlagen (Versuch $attempt/3), erneuter Versuch in 10s..." >&2
-              sleep 10
+          push_image() {
+            local image="$1" log="$2" attempt delay
+            local blob_delays=(10 30 90)
+            for attempt in 1 2 3 4; do
+              docker push "$image" >"$log" 2>&1 && return 0
+              (( attempt < 4 )) || return 1
+              if grep -Fqi 'unknown blob' "$log"; then
+                delay=${blob_delays[attempt-1]}
+                echo "GHCR meldet unknown blob für $image (Versuch $attempt)." >&2
+              else
+                (( attempt < 3 )) || return 1
+                delay=10
+              fi
+              echo "Erneuter Upload von $image in ${delay}s." >&2
+              sleep "$delay"
             done
-          ) &
+          }
+          push_image "ghcr.io/grischatdev/flipbase-marketplace-worker:sha-$GITHUB_SHA" "$push_dir/worker.log" &
           pid_worker=$!
-          (
-            for attempt in 1 2 3; do
-              docker push "ghcr.io/grischatdev/flipbase-chromium-broker:sha-$GITHUB_SHA" >"$push_dir/broker.log" 2>&1 && exit 0
-              [ "$attempt" -lt 3 ] || exit 1
-              echo "GHCR-Push für flipbase-chromium-broker fehlgeschlagen (Versuch $attempt/3), erneuter Versuch in 10s..." >&2
-              sleep 10
-            done
-          ) &
+          push_image "ghcr.io/grischatdev/flipbase-chromium-broker:sha-$GITHUB_SHA" "$push_dir/broker.log" &
           pid_broker=$!
-          (
-            for attempt in 1 2 3; do
-              docker push "ghcr.io/grischatdev/flipbase-chromium-session:sha-$GITHUB_SHA" >"$push_dir/session.log" 2>&1 && exit 0
-              [ "$attempt" -lt 3 ] || exit 1
-              echo "GHCR-Push für flipbase-chromium-session fehlgeschlagen (Versuch $attempt/3), erneuter Versuch in 10s..." >&2
-              sleep 10
-            done
-          ) &
+          push_image "ghcr.io/grischatdev/flipbase-chromium-session:sha-$GITHUB_SHA" "$push_dir/session.log" &
           pid_session=$!
           status=0
           wait "$pid_worker" || status=1
