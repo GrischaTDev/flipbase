@@ -305,6 +305,9 @@ for (const width of [1440, 390, 320]) {
         }),
       );
       const favorites = { workspaceId, enabled: true, version: 1 };
+      await page.route('**/rest/v1/vinted_workspace_shipping_settings?*', (route) =>
+        route.fulfill({ json: [{ auto_fetch: true, auto_request: false, prefer_print: true }] }),
+      );
       const messagePreferences = {
         workspaceId,
         enabled: true,
@@ -474,10 +477,13 @@ for (const width of [1440, 390, 320]) {
       await nav.getByRole('link', { name: 'Vinted-Einstellungen', exact: true }).click();
       const vintedSettings = page.locator('app-vinted-settings');
       const shipping = vintedSettings.locator('app-vinted-shipping-settings');
-      await expect(vintedSettings.getByRole('combobox')).toHaveCount(1);
-      await expect(shipping.getByRole('combobox', { name: 'Vinted-Konto' })).toBeVisible();
+      await expect(vintedSettings.getByRole('combobox')).toHaveCount(0);
+      await expect(shipping.getByRole('switch')).toHaveCount(3);
+      await expect(
+        shipping.getByRole('switch', { name: 'Druckfertiges Label bevorzugen' }),
+      ).toBeChecked();
       const request = shipping.getByRole('switch', {
-        name: 'Neue Versandscheine automatisch anfordern',
+        name: 'Versandscheine automatisch erstellen',
       });
       const save = shipping.getByRole('button', { name: 'Speichern' });
       await expect(request).not.toBeChecked();

@@ -7,6 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import {
   LucideDynamicIcon,
@@ -260,6 +261,15 @@ export class ShippingComponent {
       if (this.legacy.loadError())
         this.toast.error('Aufträge vom Packtisch konnten nicht geladen werden.');
     });
+    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      if (params.get('filter') !== 'issue') return;
+      this.resetFilters();
+      this.tab.set('all');
+      this.channel.set('vinted');
+      this.filter.set('issue');
+      this.active.set('');
+      this.data.reload();
+    });
     const timer = setInterval(() => {
       this.now.set(Date.now());
       if (!document.hidden && !this.pack() && !this.busy() && !this.data.isLoading())
@@ -326,18 +336,10 @@ export class ShippingComponent {
       this.toast.error('Verkaufschat konnte nicht geladen werden.');
     }
   }
-  async refresh(connectionId?: string) {
+  async refresh() {
     if (this.busy()) return;
     this.busy.set(true);
     try {
-      const paused = this.connections().filter(
-        (a) =>
-          !a.options.sync_status &&
-          (connectionId
-            ? a.id === connectionId
-            : this.account() === 'all' || a.id === this.account()),
-      );
-      await Promise.all(paused.map((a) => this.shipping.refresh(a)));
       this.data.reload();
       if (this.workspaceId()) await this.legacy.loadFromSupabase(this.workspaceId()!);
     } catch {

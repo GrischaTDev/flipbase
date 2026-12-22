@@ -291,20 +291,9 @@
         @if (o.lastUpdate) {
           <div class="space-y-2 text-fb-text-muted">
             <p>Stand vom {{ o.lastUpdate | date: 'dd.MM.yyyy, HH:mm' }} Uhr</p>
-            <p>
-              {{
-                o.paused
-                  ? 'Die automatische Statusübernahme ist pausiert.'
-                  : 'Flipbase übernimmt den Versandstatus beim Kontoabgleich mit Vinted.'
-              }}
-            </p>
+            <p>Flipbase übernimmt den Versandstatus beim Kontoabgleich mit Vinted.</p>
             @if (o.conversation) {
               <app-button (clicked)="chat(o)">Verkaufschat öffnen</app-button>
-            }
-            @if (o.paused) {
-              <app-button [disabled]="busy()" (clicked)="refresh(o.source?.connectionId)"
-                >Letzten Kontostand übernehmen</app-button
-              >
             }
           </div>
         }

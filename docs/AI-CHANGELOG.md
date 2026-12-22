@@ -1,5 +1,12 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-22 - Juna - Vinted-Versand für den gesamten Arbeitsbereich
+
+- Drei gemeinsame Optionen steuern automatische Erstellung, Abruf und die Präferenz für ein druckfertiges Label. Bietet Vinted nur ein Format an, akzeptiert der Worker dieses in beiden Richtungen. Die Prüfung von Verkäufer, Sendung und Freigabe bleibt bestehen.
+- Bei der Umstellung bleiben die ehemaligen Kontooptionen geschützt erhalten. Automatisches Erstellen erfordert eine neue Freigabe für den Arbeitsbereich. Bei abweichenden Werten haben ein abgeschalteter Abruf und die Druckpräferenz Vorrang. Bisher pausierte Versandstände werden aus den gespeicherten Verkäufen nachgezogen.
+- Der Status folgt immer dem Kontoabgleich. Probleme erscheinen pro Sendung und Ursache in der persönlichen Glocke der berechtigten Mitglieder, auch bei stummgeschalteten Verkaufsnachrichten. Der Link öffnet die zu prüfenden Vinted-Sendungen. Zwei generierte Migrationen, die Anwendung und der Worker gehören zusammen.
+- Lokal mit 7.633 Datenbanktests, einer Übernahmeprobe mit unterschiedlichen Kontooptionen, 74 Worker-Tests und den betroffenen Angular- und Modelltests geprüft. Es wurde kein echter Versandschein angefordert.
+
 ## 2026-12-22 - Juna - Durchgehendes Vinted-Einrichtungsmodal ohne Flackern, zentrierter Logo-Kopf und Schritt-Animationen
 
 - **Durchgehendes Modal (`marketplace-accounts.component.ts`, `marketplace-accounts.component.html`):** Vorbereitung (`checkingCloud()`) und die eigentlichen Einrichtungsschritte (`create`, `login`, `local_login`) teilen sich jetzt eine einzige `<app-modal-shell>`-Instanz statt beim Schrittwechsel zerstört und neu eingeblendet zu werden.

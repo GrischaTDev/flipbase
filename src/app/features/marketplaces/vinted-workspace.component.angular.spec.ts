@@ -388,7 +388,15 @@ beforeEach(() => {
   };
   TestBed.configureTestingModule({
     providers: [
-      { provide: VintedShippingService, useValue: { accounts: vi.fn().mockResolvedValue([]) } },
+      {
+        provide: VintedShippingService,
+        useValue: {
+          settings: vi
+            .fn()
+            .mockResolvedValue({ auto_request: false, auto_fetch: true, prefer_print: true }),
+          save: vi.fn().mockResolvedValue(undefined),
+        },
+      },
       {
         provide: VintedCategoryFieldStore,
         useValue: {
@@ -563,10 +571,10 @@ describe('Vinted-Bereich in Flipbase', () => {
     expect(element.querySelector('h1')?.textContent).toContain('Vinted-Einstellungen');
     const settings = element.querySelector('app-vinted-settings');
     expect(settings?.querySelector('app-vinted-shipping-settings')?.textContent).toContain(
-      'verbundenes Vinted-Cloud-Konto',
+      'Versand für alle Vinted-Konten',
     );
     expect(settings?.querySelector('[role="combobox"]')).toBeNull();
-    expect(settings?.querySelectorAll('[role="switch"]').length).toBe(8);
+    expect(settings?.querySelectorAll('[role="switch"]').length).toBe(11);
     expect(
       TestBed.inject(MarketplaceFavoriteNotificationApiService).readSettings,
     ).toHaveBeenCalledWith({
@@ -574,6 +582,35 @@ describe('Vinted-Bereich in Flipbase', () => {
     });
     expect(element.querySelector('app-vinted-setup')).toBeNull();
     expect(api.readSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('speichert drei gemeinsame Versandoptionen ohne Kontowahl und ohne abschaltbare Warnungen', async () => {
+    const { element, harness } = await render('/marketplaces/vinted/settings');
+    const card = element.querySelector('app-vinted-shipping-settings')!;
+    const switches = card.querySelectorAll<HTMLButtonElement>('[role="switch"]');
+    expect(switches.length).toBe(3);
+    expect(card.querySelector('[role="combobox"]')).toBeNull();
+    expect(card.textContent).toContain('Druckfertiges Label bevorzugen');
+    const save = Array.from(card.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Speichern'),
+    )!;
+    expect(save.disabled).toBe(true);
+    switches[2].click();
+    harness.detectChanges();
+    expect(save.disabled).toBe(false);
+    switches[2].click();
+    harness.detectChanges();
+    expect(save.disabled).toBe(true);
+    switches[0].click();
+    harness.detectChanges();
+    save.click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(TestBed.inject(VintedShippingService).save).toHaveBeenCalledWith(
+      TestBed.inject(WorkspaceService).currentWorkspace()?.id,
+      { auto_request: true, auto_fetch: true, prefer_print: true },
+    );
+    expect(save.disabled).toBe(true);
   });
 
   it('hält Kontowerkzeuge aus der gemeinsamen Ansicht heraus und behält das konkrete Konto', async () => {

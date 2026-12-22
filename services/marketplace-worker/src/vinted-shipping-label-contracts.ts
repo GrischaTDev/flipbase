@@ -94,7 +94,7 @@ export function parseVintedShippingLabelResult(input: unknown): VintedShippingLa
 
 export interface ShippingPlan {
   shipmentId: string | null;
-  mode: 'read' | 'printOnly' | 'digital' | 'print';
+  mode: 'read' | 'digital' | 'print';
 }
 
 export function parseShippingPlan(value: unknown): ShippingPlan {
@@ -102,7 +102,7 @@ export function parseShippingPlan(value: unknown): ShippingPlan {
   if (
     (shipmentId !== null &&
       (typeof shipmentId !== 'string' || !identifierPattern.test(shipmentId))) ||
-    (mode !== 'read' && mode !== 'printOnly' && mode !== 'digital' && mode !== 'print')
+    (mode !== 'read' && mode !== 'digital' && mode !== 'print')
   )
     throw new Error('Ungültige Versandfreigabe');
   return { shipmentId, mode };

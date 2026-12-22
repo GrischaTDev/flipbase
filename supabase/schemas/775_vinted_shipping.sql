@@ -1,4 +1,23 @@
--- Einstellungen und bestätigte Versandstände gehören zum jeweiligen Vinted-Verkäufer.
+-- Gemeinsame Einstellungen für alle aktuellen und künftigen Vinted-Konten eines Arbeitsbereichs.
+create table public.vinted_workspace_shipping_settings (
+  workspace_id uuid primary key references public.workspaces(id) on delete cascade,
+  auto_fetch boolean not null default true,
+  auto_request boolean not null default false,
+  prefer_print boolean not null default true
+);
+comment on table public.vinted_workspace_shipping_settings is 'Gemeinsame Versandoptionen. Nur eine explizite Freigabe erlaubt die automatische Anforderung von Labels.';
+alter table public.vinted_workspace_shipping_settings enable row level security;
+revoke all on public.vinted_workspace_shipping_settings from public,anon,authenticated;
+grant select,insert,update on public.vinted_workspace_shipping_settings to authenticated;
+grant select on public.vinted_workspace_shipping_settings to service_role;
+create policy "Verwaltung liest Versandoptionen" on public.vinted_workspace_shipping_settings for select to authenticated
+  using (public.marketplace_can_manage(workspace_id));
+create policy "Verwaltung speichert Versandoptionen" on public.vinted_workspace_shipping_settings for insert to authenticated
+  with check (public.marketplace_can_manage(workspace_id));
+create policy "Verwaltung aktualisiert Versandoptionen" on public.vinted_workspace_shipping_settings for update to authenticated
+  using (public.marketplace_can_manage(workspace_id)) with check (public.marketplace_can_manage(workspace_id));
+
+-- Ehemalige Kontooptionen bleiben als gesperrter Altbestand erhalten.
 create table public.vinted_shipping_settings (
   id bigint generated always as identity primary key,
   workspace_id uuid not null,
@@ -13,7 +32,7 @@ create table public.vinted_shipping_settings (
   unique (workspace_id,connection_id,seller_id),
   foreign key (workspace_id,connection_id) references public.marketplace_connections(workspace_id,id) on delete cascade
 );
-comment on table public.vinted_shipping_settings is 'Vinted-Versand je Konto. Eine neue Anforderung ist nur nach ausdrücklicher Freigabe erlaubt.';
+comment on table public.vinted_shipping_settings is 'Frühere Kontooptionen ohne Wirkung auf aktuelle Versandaufträge.';
 create table public.vinted_shipments (
   id bigint generated always as identity primary key,
   workspace_id uuid not null,
@@ -34,8 +53,7 @@ alter table public.vinted_shipping_settings enable row level security;
 alter table public.vinted_shipments enable row level security;
 revoke all on public.vinted_shipments,public.vinted_shipping_settings from public,anon,authenticated;
 revoke all on sequence public.vinted_shipments_id_seq,public.vinted_shipping_settings_id_seq from public,anon,authenticated;
-grant select on public.vinted_shipments,public.vinted_shipping_settings to authenticated;
-grant insert,update on public.vinted_shipping_settings to authenticated;
+grant select on public.vinted_shipments to authenticated;
 grant all on public.vinted_shipments,public.vinted_shipping_settings to service_role;
 grant usage,select on sequence public.vinted_shipments_id_seq,public.vinted_shipping_settings_id_seq to service_role;
 
@@ -43,18 +61,6 @@ create policy "Versand im freigegebenen Verkauf lesen" on public.vinted_shipment
   exists(select from public.marketplace_connections c where c.workspace_id=vinted_shipments.workspace_id and c.id=vinted_shipments.connection_id
     and c.external_account_id=vinted_shipments.seller_id and c.marketplace='vinted')
   and exists(select from public.marketplace_account_entries e where e.id=vinted_shipments.sale_id and e.kind='sale' and e.body->>'sellerId'=vinted_shipments.seller_id));
-create policy "Versandoptionen freigegebener Konten lesen" on public.vinted_shipping_settings for select to authenticated using (
-  exists(select from public.marketplace_connections c where c.workspace_id=vinted_shipping_settings.workspace_id and c.id=vinted_shipping_settings.connection_id
-    and c.external_account_id=vinted_shipping_settings.seller_id and c.marketplace='vinted'));
-create policy "Verwaltung legt Versandoptionen an" on public.vinted_shipping_settings for insert to authenticated with check (
-  public.marketplace_can_manage(workspace_id) and exists(select from public.marketplace_connections c
-    where c.workspace_id=vinted_shipping_settings.workspace_id and c.id=vinted_shipping_settings.connection_id
-    and c.external_account_id=vinted_shipping_settings.seller_id and c.marketplace='vinted' and c.execution_mode='cloud'));
-create policy "Verwaltung ändert Versandoptionen" on public.vinted_shipping_settings for update to authenticated using (
-  public.marketplace_can_manage(workspace_id)) with check (
-  public.marketplace_can_manage(workspace_id) and exists(select from public.marketplace_connections c
-    where c.workspace_id=vinted_shipping_settings.workspace_id and c.id=vinted_shipping_settings.connection_id
-    and c.external_account_id=vinted_shipping_settings.seller_id and c.marketplace='vinted' and c.execution_mode='cloud'));
 
 -- Ausschließlich aus bestätigten Verkäufen. Kein Vinted-Schreibzugriff im Leseauftrag.
 create function public.vinted_schedule_label(p_sale uuid,p_retry boolean default false)
@@ -62,7 +68,7 @@ returns void language plpgsql volatile security invoker set search_path='' as $$
 declare
   e public.marketplace_account_entries;
   c public.marketplace_connections;
-  s public.vinted_shipping_settings;
+  s public.vinted_workspace_shipping_settings;
   v_profile text; v_actor uuid; v_payload jsonb; v_mode text; v_attempts integer;
 begin
   select * into e from public.marketplace_account_entries where id=p_sale and kind='sale';
@@ -72,7 +78,7 @@ begin
   select * into c from public.marketplace_connections where id=e.connection_id and workspace_id=e.workspace_id
     and marketplace='vinted' and execution_mode='cloud' and status='connected' and not account_banned and external_account_id=e.body->>'sellerId';
   if not found then return; end if;
-  select * into s from public.vinted_shipping_settings where workspace_id=c.workspace_id and connection_id=c.id and seller_id=c.external_account_id;
+  select * into s from public.vinted_workspace_shipping_settings where workspace_id=c.workspace_id;
   if p_retry then v_mode:='retry';
   elsif e.body->>'shippingLabelAction'='available' and coalesce(s.auto_fetch,true) then v_mode:='fetch';
   elsif e.body->>'shippingLabelAction'='order' and s.auto_request then v_mode:='order';
@@ -110,14 +116,13 @@ create function public.vinted_shipping_plan(p_action_id uuid)
 returns jsonb language sql stable security invoker set search_path='' as $$
   select jsonb_build_object('shipmentId',e.body->>'shipmentId','mode',case
     when a.payload->>'automation' in ('fetch','retry') or e.body->>'saleState'='shipped' or e.body->>'shippingLabelAction'='available' then 'read'
-    when not coalesce(s.allow_qr,true) then 'printOnly'
     when not coalesce(s.prefer_print,true) then 'digital'
     else 'print' end)
   from public.marketplace_account_actions a
   join public.marketplace_connections c on c.workspace_id=a.workspace_id and c.id=a.connection_id and c.external_account_id=a.external_account_id
   join public.marketplace_account_entries e on e.id=a.entry_id and e.workspace_id=a.workspace_id and e.connection_id=a.connection_id and e.kind='sale'
     and e.external_id=a.external_id and e.body->>'sellerId'=c.external_account_id
-  left join public.vinted_shipping_settings s on s.workspace_id=c.workspace_id and s.connection_id=c.id and s.seller_id=c.external_account_id
+  left join public.vinted_workspace_shipping_settings s on s.workspace_id=c.workspace_id
   where a.public_id=p_action_id and a.kind='shipping_label_request' and a.state='running' and c.status='connected' and not c.account_banned
     and c.marketplace='vinted' and c.execution_mode='cloud' and e.body->>'saleState' in ('sold','shipped')
     and (not (a.payload ? 'automation') or (
@@ -142,8 +147,7 @@ begin
   values(new.workspace_id,new.connection_id,new.id,new.body->>'sellerId',new.body->>'saleState',new.body->>'shipmentStatus',new.observed_at)
   on conflict(sale_id) do update set sale_state=excluded.sale_state,shipment_status=excluded.shipment_status,observed_at=excluded.observed_at,
     seller_id=excluded.seller_id,issue=case when excluded.sale_state='sold' and excluded.seller_id=v.seller_id then v.issue end
-  where excluded.observed_at>=v.observed_at and (excluded.sale_state in ('cancelled','relisted') or v.seller_id<>excluded.seller_id or not exists(
-    select from public.vinted_shipping_settings s where s.workspace_id=v.workspace_id and s.connection_id=v.connection_id and s.seller_id=v.seller_id and not s.sync_status));
+  where excluded.observed_at>=v.observed_at;
   if new.body->>'saleState'='sold' then perform public.vinted_schedule_label(new.id); end if;
   return new;
 end;
@@ -199,19 +203,22 @@ create function public.vinted_shipping_options_changed()
 returns trigger language plpgsql security definer set search_path='' as $$
 declare v_sale uuid;
 begin
-  if tg_op='UPDATE' and (old.workspace_id,old.connection_id,old.seller_id) is distinct from (new.workspace_id,new.connection_id,new.seller_id)
-    then raise exception 'Kontozuordnung ist unveränderlich'; end if;
-  if new.sync_status and (tg_op='INSERT' or not old.sync_status) then perform public.vinted_refresh_shipments(new.workspace_id,new.connection_id); end if;
+  if tg_op='UPDATE' and old.workspace_id<>new.workspace_id then
+    raise exception 'Arbeitsbereich ist unveränderlich';
+  end if;
   if (new.auto_fetch and (tg_op='INSERT' or not old.auto_fetch)) or (new.auto_request and (tg_op='INSERT' or not old.auto_request)) then
-    for v_sale in select id from public.marketplace_account_entries where workspace_id=new.workspace_id and connection_id=new.connection_id
-      and kind='sale' and body->>'sellerId'=new.seller_id and body->>'saleState'='sold' order by sort_at desc
+    for v_sale in select e.id from public.marketplace_account_entries e
+      join public.marketplace_connections c on c.workspace_id=e.workspace_id and c.id=e.connection_id
+      where e.workspace_id=new.workspace_id and c.marketplace='vinted' and c.execution_mode='cloud'
+        and e.kind='sale' and e.body->>'sellerId'=c.external_account_id and e.body->>'saleState'='sold'
+      order by e.sort_at desc for update of e
       loop perform public.vinted_schedule_label(v_sale); end loop;
   end if;
   return new;
 end;
 $$;
 revoke all on function public.vinted_shipping_options_changed() from public,anon,authenticated;
-create trigger vinted_shipping_options_changed after insert or update on public.vinted_shipping_settings
+create trigger vinted_shipping_options_changed after insert or update on public.vinted_workspace_shipping_settings
 for each row execute function public.vinted_shipping_options_changed();
 
 create function public.vinted_label_progress()
@@ -230,3 +237,46 @@ $$;
 revoke all on function public.vinted_label_progress() from public,anon,authenticated;
 create trigger vinted_label_progress after insert or update of state on public.marketplace_account_actions
 for each row when (new.kind='shipping_label_request') execute function public.vinted_label_progress();
+
+-- Versandprobleme sind handlungsrelevant und gehören nicht zu den stummschaltbaren Verkaufsnachrichten.
+create function public.vinted_notify_shipping_issue()
+returns trigger language plpgsql security definer set search_path='' as $$
+declare
+  problem text;
+  label text;
+begin
+  if new.shipment_status in ('Problem gemeldet','Rücksendung unterwegs')
+    and (tg_op='INSERT' or new.shipment_status is distinct from old.shipment_status) then
+    problem:=new.shipment_status;
+    label:=new.shipment_status;
+  elsif new.sale_state='sold' and new.issue is not null
+    and (tg_op='INSERT' or new.issue is distinct from old.issue) then
+    -- Die ersten Wartezeiten nach der Erstellung lösen noch keinen Alarm aus.
+    if new.issue='pending' and (select count(*) from public.marketplace_account_actions a
+        where a.entry_id=new.sale_id and a.kind='shipping_label_request'
+          and a.payload->>'automation'='retry' and a.state='succeeded')<2 then return new; end if;
+    problem:=new.issue;
+    label:=case problem
+      when 'address_missing' then 'Absenderadresse fehlt'
+      when 'address_choice_required' then 'Absenderadresse auswählen'
+      when 'phone_required' then 'Telefonnummer fehlt'
+      when 'label_choice_required' then 'Versandangaben bestätigen'
+      when 'outcome_unknown' then 'Labelanforderung bei Vinted prüfen'
+      when 'pending' then 'Versandschein noch nicht verfügbar'
+      when 'login_required' then 'Vinted-Anmeldung erforderlich'
+      else 'Versandschein konnte nicht erstellt oder abgerufen werden' end;
+  else
+    return new;
+  end if;
+  insert into public.team_notifications(member_id,marketplace,category,event_key,title)
+    select m.id,'vinted','shipping','vinted_shipping:'||new.id||':'||problem,label
+    from public.workspace_members m
+    where m.workspace_id=new.workspace_id and 'vinted'=any(public.team_permissions(m.workspace_id,m.user_id))
+    on conflict(member_id,event_key) do nothing;
+  return new;
+end;
+$$;
+revoke all on function public.vinted_notify_shipping_issue() from public,anon,authenticated;
+create trigger vinted_notify_shipping_issue after insert or update of issue,shipment_status on public.vinted_shipments
+for each row when (new.issue is not null or new.shipment_status in ('Problem gemeldet','Rücksendung unterwegs'))
+execute function public.vinted_notify_shipping_issue();

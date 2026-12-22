@@ -394,6 +394,23 @@ describe('HeaderComponent', () => {
     }
   });
 
+  it('führt bei Versandproblemen über die Glocke zu allen zu prüfenden Vinted-Sendungen', async () => {
+    const fixture = await renderHeader([], 0, [], [], 0, [], 0, true);
+    const header = fixture.componentInstance;
+    const workspace = TestBed.inject(WorkspaceService);
+    const listTeam = vi.mocked(workspace.listTeamNotifications);
+    const [known] = await listTeam.mock.results[0].value;
+    listTeam.mockResolvedValue([
+      { ...known, category: 'shipping', title: 'Absenderadresse fehlt' },
+    ]);
+    header.teamFeed.reload();
+    await fixture.whenStable();
+    const entry = header.notifications().find((row) => row.id === 'team:73')!;
+    expect(entry.link).toBe('/fulfillment?platform=vinted&filter=issue');
+    await header.oeffneBenachrichtigung(entry);
+    expect(workspace.selectAccount).toHaveBeenCalledWith('workspace-2', entry.link);
+  });
+
   it('hält Meldungen und Einladungen sichtbar, während die Zugänge neu bestätigt werden', async () => {
     const fixture = await renderHeader([], 0, [generalNotification], [], 0, [], 0, true);
     const header = fixture.componentInstance;
