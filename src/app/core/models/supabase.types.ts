@@ -20276,6 +20276,10 @@ export type Database = {
       vinted_request_runs_record: { Args: { p_runs: Json }; Returns: number }
       vinted_request_runs_summary: { Args: { p_hours?: number }; Returns: Json }
       vinted_schedule_label: { Args: { p_retry?: boolean; p_sale: string }; Returns: undefined }
+      vinted_shipment_has_chat_alert: {
+        Args: { p_notification_id: number }
+        Returns: boolean
+      }
       vinted_shipping_plan: { Args: { p_action_id: string }; Returns: Json }
       web_push_allowed_categories: {
         Args: { p_user_id: string; p_workspace_id: string }
