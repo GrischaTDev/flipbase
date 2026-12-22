@@ -250,6 +250,9 @@ async function submitVintedLoginOnce(
   const cookieButton = page.locator('#onetrust-reject-all-handler');
   const actionAbort = new AbortController();
   const { signal } = actionAbort;
+  // Camoucat kann das Formular auch nach einem Tabwechsel noch als fokussiert melden.
+  const abortOnNewTab = () =>
+    actionAbort.abort(new Error('Anmeldefeld hat während der Eingabe den Fokus verloren'));
   let cookieHandlerFailure: { error: unknown } | undefined;
   let handlerAdded = false;
   let submissionStarted = false;
@@ -383,7 +386,7 @@ async function submitVintedLoginOnce(
     await authorizeLoginPage();
     // Die Cloud verwendet denselben Desktopkanal wie ihre manuelle Browseransicht.
     // Ein Fehler dieses Kanals führt nicht zu einer zweiten Eingabemethode.
-    if (desktop)
+    if (desktop) {
       desktopInput = createVintedDesktopInput(page, desktop, {
         authorize: authorizeLoginPage,
         prepare: async () => {
@@ -391,6 +394,8 @@ async function submitVintedLoginOnce(
         },
         signal,
       });
+      page.context().on('page', abortOnNewTab);
+    }
     currentStep = 'dismiss_cookies';
     let cookieBannerVisible = await cookieButton.isVisible();
     if (!cookieBannerVisible) {
@@ -578,6 +583,7 @@ async function submitVintedLoginOnce(
     if (challengeDetected) return 'interaction_required';
     return submissionStarted ? 'submission_unconfirmed' : 'form_unavailable';
   } finally {
+    if (desktopInput) page.context().off('page', abortOnNewTab);
     actionAbort.abort();
     if (handlerAdded) await page.removeLocatorHandler(cookieButton).catch(() => undefined);
   }
