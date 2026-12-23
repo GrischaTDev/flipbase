@@ -1,6 +1,6 @@
 # Originalfotos für Vinted-Inserate
 
-Stand: 22.12.2026. Umsetzung: Juna.
+Stand: 23.12.2026. Umsetzung: Juna.
 
 ## Speicherung und Anzeige
 
@@ -16,12 +16,23 @@ Die so vorbereitete Datei ist das Original im privaten Bucket
 `marketplace-listing-media`. Die Kameradatei wird nicht zusätzlich gespeichert.
 Die 9-MB-Grenze für die Veröffentlichung gilt für das gespeicherte Original.
 Bestandsbilder, Vorlagen und Mediathekfotos durchlaufen beim Übernehmen keine
-erneute Komprimierung. Ein manueller Zuschnitt behält das gespeicherte Original
-und speichert Ausschnitt und Drehung getrennt in `photo_options`. Die
-Auflösung ist ebenfalls eine Ausgabeoption. Bearbeitete Vorschauen ersetzen
-keine gespeicherten Originaldateien.
+erneute Komprimierung.
 
-Beim Beauftragen eines Relists wird die Quelle mit den unveränderten Bilddaten
+Beim Speichern wird der manuelle Zuschnitt zum neuen Original des Inserats.
+Der Entwurf ersetzt das Foto nach erfolgreichem Upload und Revisionsprüfung.
+Bei veröffentlichten Inseraten geschieht das erst nach der Bestätigung durch
+Vinted. Ein bereits anderweitig geänderter Entwurf bleibt dabei erhalten.
+Die neue Datei bekommt einen eigenen Speicherpfad, damit der Browser sofort
+den aktuellen Stand lädt. Die Cloud-Wartung entfernt ersetzte Dateien erst,
+wenn kein Entwurf, anderes Inserat oder offener Auftrag sie mehr braucht.
+Es gibt keine Versionsauswahl oder Wiederherstellung des alten Ausschnitts.
+
+Bei früheren Einträgen mit reinen Zuschnittdaten bereitet Flipbase die Ansicht
+im Browser vor, bevor das Bild sichtbar wird. Das Öffnen schreibt keine Fotos.
+Bereits fertig zugeschnittene Dateien erscheinen direkt und werden beim
+erneuten Bearbeiten als Ausgangsbild verwendet.
+
+Beim Beauftragen eines Relists wird die Quelle mit den aktuellen Bilddaten
 gesichert. Nach bestätigter Veröffentlichung wird auch die neue Vinted-Kennung
 mit diesem Bildsatz verbunden. `marketplace_listing_photo_sources` hält diese
 Zuordnung unabhängig von späteren Änderungen am Arbeitsentwurf fest. Die
@@ -36,27 +47,26 @@ nicht wiederherstellen.
 
 Wurden Fotos einer bestehenden Anzeige über Flipbase entfernt oder umsortiert,
 zeigen Kleiderschrank, Detailgalerie und Übersicht die bestätigte Bilderliste
-der Anzeige. Gesicherte Originale bleiben für spätere Relists verfügbar.
+der Anzeige. Spätere Relists verwenden den zuletzt gespeicherten Zuschnitt.
 
 ## Veröffentlichung
 
 Ein Auftrag enthält einen unveränderlichen Bildsatz und getrennte Ausgabeoptionen.
 Der Worker lädt die Originaldatei, prüft sie gegen den Auftrag und erzeugt die
-Vinted-Ausgabe erst unmittelbar vor dem nativen Upload. Zuschnitt, Vierteldrehung
-und optionale Größenänderung werden gemeinsam auf die Originalquelle angewendet.
-Es gibt genau eine abschließende JPEG-Kodierung; ursprüngliche EXIF-Daten werden
+Vinted-Ausgabe erst unmittelbar vor dem nativen Upload. Der Worker wendet
+verbleibende Ausgabeoptionen an. Bei Altaufträgen können diese auch einen
+Zuschnitt enthalten. Neue, fertig zugeschnittene Fotos werden kein zweites
+Mal zugeschnitten. Ursprüngliche EXIF-Daten werden
 nicht übernommen. Die Ausgabedatei bleibt im Arbeitsspeicher und wird weder als
 neues Original hochgeladen noch zurück in den Flipbase-Bildsatz geschrieben.
 
-Beim nächsten Relist beginnt die Verarbeitung wieder mit dem Original. Spätere
-Bildoptionen müssen dieselbe Trennung verwenden. Rahmen- oder KI-Funktionen sind
-mit dieser Änderung nicht ergänzt worden.
+Rahmen, Farbänderungen und Ausgabegröße ändern das gespeicherte Foto nicht.
 
 ## Zugriff und Nachweise
 
-Nur der Auftragsweg darf Originalzuordnungen anlegen. Clients können diese weder
-überschreiben noch löschen oder leeren. Der Lesezugriff prüft Arbeitsbereich und
-Kontobindung; private Dateien werden mit befristeten URLs geladen. Ein Fehler
+Nur der Auftragsweg darf Originalzuordnungen anlegen und bestätigte Ersetzungen
+übernehmen. Der Lesezugriff prüft Arbeitsbereich und Kontobindung.
+Private Dateien werden mit befristeten URLs geladen. Ein Fehler
 beim Laden einer bekannten Originaldatei ersetzt sie nicht stillschweigend durch
 ein bearbeitetes Anbieterbild.
 
@@ -67,7 +77,7 @@ automatisch erzeugte Rechteabgleich berücksichtigt die beim Anlegen einer
 Tabelle wirksamen Supabase-Standardrechte. Die vollständige Migration wurde
 anschließend transaktional auf eine frische Ausgangskopie angewendet.
 
-Regressionen prüfen unveränderte Uploadquellen nach Zuschnitt, getrennte
+Regressionen prüfen den Austausch der Datei nach dem Zuschneiden, getrennte
 Ausgabeparameter, metadatenfreie JPEG-Ausgabe, identische Ergebnisse wiederholter
 Verarbeitung derselben Quelle, Originalgalerien und erneutes Relisten. Native
 Browserfälle verwenden synthetische Anbieterformulare; echte Inserate wurden

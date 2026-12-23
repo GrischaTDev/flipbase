@@ -423,6 +423,9 @@ function setup(
         provide: VintedListingImageService,
         useValue: {
           upload: vi.fn(),
+          renderDraftCrop: vi
+            .fn()
+            .mockResolvedValue(new File(['gerendert'], 'jacke.jpg', { type: 'image/jpeg' })),
           uploadBackgroundReplacement: vi.fn(),
           readBackgroundReplacement: vi.fn(),
           savePhotoOptions: vi.fn().mockImplementation(async (draft, photoOptions) => ({
@@ -2715,6 +2718,128 @@ describe('Vinted-Inserateditor', () => {
     expect(upload).toHaveBeenCalledWith(expect.objectContaining({ images }), file, '1');
     expect(component.session.dirty()).toBe(false);
   });
+  it('nutzt bei einem neuen Ausschnitt den freien Platz, ohne das fremde Vorgängerfoto als dessen Original zu markieren', async () => {
+    const { component, imageApi } = setup();
+    await settle();
+    const previous = {
+      id: '2',
+      storagePath: 'workspace-a/1/2.jpg',
+      fileName: 'schal.jpg',
+      mimeType: 'image/jpeg' as const,
+      byteSize: 10,
+    };
+    component.session.draft.set({ ...draft, images: [previous] });
+    const original = new File(['Kamera'], 'jacke.png', { type: 'image/png' });
+    Object.defineProperty(original, 'size', { value: 12 * 1024 * 1024 });
+    const cropped = new File(['Ausschnitt'], 'jacke.jpg', { type: 'image/jpeg' });
+    const crop = { x: 0.25, y: 0, width: 0.5, height: 1, rotation: 0 as const };
+    component.studio.changeImages([
+      {
+        key: 'neu',
+        storagePath: null,
+        fileName: original.name,
+        crop,
+        file: cropped,
+        originalFile: original,
+        originalPreviewUrl: 'blob:quelle',
+        previewUrl: 'blob:ausschnitt',
+      },
+    ]);
+    expect(component.checks.photoSizeError()).toBeNull();
+    vi.mocked(imageApi.upload).mockImplementationOnce(async (current, file) => ({
+      ...current,
+      revision: current.revision + 1,
+      images: [{ ...previous, id: '3', storagePath: 'workspace-a/1/3.jpg', fileName: file.name }],
+    }));
+    await component.drafts.save();
+    expect(component.session.error()).toBeNull();
+    expect(imageApi.upload).toHaveBeenCalledExactlyOnceWith(expect.anything(), cropped, '2');
+    expect(component.photos.images()[0]).toMatchObject({
+      key: '3',
+      fileName: 'jacke.jpg',
+      crop: null,
+    });
+    expect(imageApi.renderDraftCrop).not.toHaveBeenCalled();
+  });
+  it('behält nach einem Teilfehler die neue ID, Reihenfolge und Regler ohne einen zweiten Zuschnitt', async () => {
+    const { component, imageApi, photoSources } = setup();
+    await settle();
+    const images = ['2', '3'].map((id) => ({
+      id,
+      storagePath: `workspace-a/1/${id}.jpg`,
+      fileName: 'jacke.jpg',
+      mimeType: 'image/jpeg' as const,
+      byteSize: 10,
+    }));
+    const crop = { x: 0.25, y: 0, width: 0.5, height: 1, rotation: 0 as const };
+    const calm = { maskId: '88888888-8888-4888-8888-888888888888', strength: 65 };
+    component.session.draft.set({
+      ...draft,
+      images,
+      photoOptions: { resize: null, crops: { '3': crop }, backgroundCalm: { '3': calm } },
+    });
+    component.studio.changeImages(
+      [...images].reverse().map(({ id, fileName, storagePath }) => ({
+        key: id,
+        storagePath,
+        file: null,
+        fileName,
+        previewUrl: 'blob:' + id,
+        crop: id === '3' ? crop : null,
+      })),
+    );
+    component.photos.photoBackgroundCalm.set({ '3': calm });
+    const adjustment = { ...component.photos.photoAdjustments(), exposure: 25 };
+    component.photos.perPhotoAdjustments.set({ '3': adjustment });
+    vi.mocked(photoSources.read).mockResolvedValueOnce(
+      new Blob(['Quelle'], { type: 'image/jpeg' }),
+    );
+    vi.mocked(imageApi.upload).mockImplementationOnce(async (current) => ({
+      ...current,
+      revision: current.revision + 1,
+      images: [images[0]!, { ...images[1]!, id: '4', storagePath: 'workspace-a/1/4.jpg' }],
+      photoOptions: { resize: null, crops: {} },
+    }));
+    vi.mocked(imageApi.setOrder)
+      .mockRejectedValueOnce(new Error('Reihenfolge konnte nicht gespeichert werden.'))
+      .mockImplementationOnce(async (current, ids) => ({
+        ...current,
+        images: ids.map((id) => current.images.find((image) => image.id === id)!),
+      }));
+    await component.drafts.save();
+    expect(component.session.error()).toContain('Reihenfolge');
+    expect(component.session.dirty()).toBe(true);
+    expect(component.photos.images()[0]).toMatchObject({
+      key: '4',
+      crop: null,
+      file: null,
+      originalFile: null,
+      storagePath: 'workspace-a/1/4.jpg',
+    });
+    expect(component.photos.perPhotoAdjustments()).toEqual({ '4': adjustment });
+    expect(component.photos.photoBackgroundCalm()).toEqual({});
+    await component.drafts.save();
+    expect(component.session.error()).toBeNull();
+    expect(imageApi.renderDraftCrop).toHaveBeenCalledExactlyOnceWith(
+      expect.any(File),
+      crop,
+      'workspace-a',
+      calm,
+    );
+    expect(imageApi.upload).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.any(File),
+      '3',
+      true,
+    );
+    expect(imageApi.setOrder).toHaveBeenLastCalledWith(expect.anything(), ['4', '2']);
+    expect(imageApi.savePhotoOptions).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+      resize: null,
+      crops: {},
+      photoAdjustments: { '4': adjustment },
+    });
+    expect(component.session.dirty()).toBe(false);
+  });
   it.each(['rename', 'crop'] as const)(
     'reserves an existing image for its own %s when a new main image comes first',
     async (operation) => {
@@ -2971,7 +3096,7 @@ it('hält bei gewählter Ausgabegröße die Originaldateien im Editor unverände
   expect(f.component.photos.photoSize()).toBe(1600);
 });
 
-it('speichert beim Zuschneiden und Vergrößern die Originaldatei und nur Ausgabeparameter', async () => {
+it('speichert nur das zugeschnittene JPEG und belässt Größe, Filter und Rahmen für die Ausgabe', async () => {
   const f = setup();
   await settle();
   await publicationInput(f);
@@ -2985,19 +3110,24 @@ it('speichert beim Zuschneiden und Vergrößern die Originaldatei und nur Ausgab
   f.component.photos.photoFilter.set('lighter');
   f.component.photos.photoBorder.set('medium');
   await f.component.openPublication();
-  expect(f.imageApi.upload).toHaveBeenCalledWith(expect.anything(), original, undefined);
-  expect(f.imageApi.upload).not.toHaveBeenCalledWith(expect.anything(), cropped, expect.anything());
+  expect(f.imageApi.upload).toHaveBeenCalledExactlyOnceWith(
+    expect.anything(),
+    expect.any(File),
+    undefined,
+  );
+  expect(await vi.mocked(f.imageApi.upload).mock.calls[0]![1].text()).toBe('cropped-output');
+  expect(f.imageApi.renderDraftCrop).not.toHaveBeenCalled();
   expect(f.imageApi.savePhotoOptions).toHaveBeenCalledWith(expect.anything(), {
     resize: 1600,
     filter: 'lighter',
     border: 'medium',
-    crops: { '2': crop },
+    crops: {},
   });
   expect(await original.text()).toBe('camera-original-Exif');
 });
 
 it.each(['Drehen', 'Zuschneiden'])(
-  'lädt ein neues Galeriefoto nach dem %s im Fotostudio beim ersten Veröffentlichen als Original hoch',
+  'lädt nach dem %s im Fotostudio nur das fertige Bild hoch',
   async (operation) => {
     const f = setup();
     await settle();
@@ -3030,14 +3160,22 @@ it.each(['Drehen', 'Zuschneiden'])(
 
     expect(f.imageApi.upload).toHaveBeenCalledExactlyOnceWith(
       expect.anything(),
-      original,
+      expect.any(File),
       undefined,
     );
-    expect(f.imageApi.setOrder).not.toHaveBeenCalled();
-    expect(f.imageApi.savePhotoOptions).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ crops: { '2': crop } }),
+    expect(await vi.mocked(f.imageApi.upload).mock.calls[0]![1].text()).toBe(
+      operation === 'Drehen' ? 'gerendert' : 'Ausschnitt',
     );
+    expect(f.imageApi.renderDraftCrop).toHaveBeenCalledTimes(operation === 'Drehen' ? 1 : 0);
+    expect(f.imageApi.setOrder).not.toHaveBeenCalled();
+    expect(f.imageApi.savePhotoOptions).not.toHaveBeenCalled();
+    expect(f.component.photos.images()[0]).toMatchObject({
+      key: '2',
+      crop: null,
+      file: null,
+      originalFile: null,
+    });
+    expect(f.component.photos.photoOptions().crops).toEqual({});
     expect(f.component.publication()?.draft.images.map(({ id }) => id)).toEqual(['2']);
   },
 );
@@ -3595,9 +3733,9 @@ it('lässt direkt übernommene KI-Bilder zuschneiden und lädt sie beim Speicher
       ...current.images,
       {
         id: '9',
-        storagePath: 'workspace-a/1/9.png',
+        storagePath: 'workspace-a/1/9.jpg',
         fileName: file.name,
-        mimeType: 'image/png',
+        mimeType: 'image/jpeg',
         byteSize: file.size,
       },
     ],
@@ -3608,12 +3746,9 @@ it('lässt direkt übernommene KI-Bilder zuschneiden und lädt sie beim Speicher
   expect(f.component.session.error()).toBeNull();
   expect(f.imageApi.uploadBackgroundReplacement).not.toHaveBeenCalled();
   expect(uploadSpy).toHaveBeenCalledOnce();
-  expect(await uploadSpy.mock.calls[0]?.[1].text()).toBe('ki-neu');
-  expect(savePhotoOptionsSpy).toHaveBeenCalledWith(
-    expect.anything(),
-    expect.objectContaining({
-      crops: { '9': { x: 0.1, y: 0.1, width: 0.8, height: 0.8, rotation: 0 } },
-    }),
-  );
-  expect(savePhotoOptionsSpy.mock.calls[0]?.[1].backgroundReplacements).toBeUndefined();
+  expect(await uploadSpy.mock.calls[0]?.[1].text()).toBe('cropped');
+  expect(uploadSpy.mock.calls[0]?.[1].type).toBe('image/jpeg');
+  expect(savePhotoOptionsSpy).not.toHaveBeenCalled();
+  expect(f.component.photos.photoOptions()).toEqual({ resize: null, crops: {} });
+  expect(f.component.photos.directBackgroundOriginals()).toEqual({});
 });

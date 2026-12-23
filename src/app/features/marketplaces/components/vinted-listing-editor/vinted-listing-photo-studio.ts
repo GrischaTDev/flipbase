@@ -551,24 +551,30 @@ export class VintedListingPhotoStudio {
         crop.y === 0 &&
         crop.width === 1 &&
         crop.height === 1);
-    this.setPhotoCrop(key, isNeutral ? undefined : crop);
+    this.setPhotoCrop(key, isNeutral ? undefined : crop, isNeutral ? undefined : result);
     this.closeSelectedPhotoCropper();
   }
 
-  private setPhotoCrop(key: string, crop: ListingImageDraft['crop']): void {
+  private setPhotoCrop(
+    key: string,
+    crop: ListingImageDraft['crop'],
+    result?: CroppedImageResult,
+  ): void {
     this.photos.images.update((list) =>
-      list.map((item) =>
-        item.key === key
-          ? {
-              ...item,
-              // Vor dem ersten Zuschnitt enthält file noch die unveränderte Galeriedatei.
-              originalFile: item.originalFile ?? (item.crop ? null : item.file),
-              previewUrl: item.originalPreviewUrl ?? item.previewUrl,
-              file: item.originalFile ?? (item.crop ? null : item.file),
-              crop,
-            }
-          : item,
-      ),
+      list.map((item) => {
+        if (item.key !== key) return item;
+        if (!crop) return resetCrop(item);
+        const source = item.originalFile ?? (item.crop ? null : item.file) ?? result?.sourceFile;
+        const originalPreviewUrl = item.originalPreviewUrl ?? item.previewUrl;
+        return {
+          ...item,
+          originalFile: source,
+          originalPreviewUrl,
+          previewUrl: result?.dataUrl ?? originalPreviewUrl,
+          file: result?.file ?? source ?? null,
+          crop,
+        };
+      }),
     );
     this.fields.markChanged();
   }

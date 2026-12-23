@@ -13,7 +13,7 @@ import {
 } from '../../models/vinted-listing-photo-options';
 import type { MarketplaceEntry } from '../../models/marketplace-read.models';
 import { VintedListingImageService } from '../../services/vinted-listing-image.service';
-import type { VintedListingDraft } from '../../models/vinted-listing-draft';
+import type { VintedListingDraft, VintedListingImage } from '../../models/vinted-listing-draft';
 import { isVintedTryonFileName } from '../../models/vinted-photo-tryon';
 import type { VintedListingEditorSession } from './vinted-listing-editor-session';
 
@@ -230,6 +230,55 @@ export class VintedListingDraftPhotos {
 
   private readonly photoUrls = new Set<string>();
   readonly images = signal<readonly ListingImageDraft[]>([]);
+
+  /** Eine neue Vorschau allein (z. B. aus dem Fotostudio) ist kein zugeschnittenes JPEG. */
+  preparedCrop(image: ListingImageDraft): File | null {
+    return image.crop &&
+      image.file?.type === 'image/jpeg' &&
+      image.file !== image.originalFile &&
+      (image.originalFile || image.originalPreviewUrl) &&
+      image.previewUrl !== image.originalPreviewUrl &&
+      !this.photoBackgroundCalm()[image.key]?.strength &&
+      !this.photoBackgroundReplacements()[image.key]
+      ? image.file
+      : null;
+  }
+
+  /** Nach jedem einzelnen bestätigten Upload kann ein erneuter Speicherversuch hier fortsetzen. */
+  acceptUpload(image: ListingImageDraft, stored: VintedListingImage, croppedFile?: File): void {
+    const previewUrl = croppedFile ? this.createPhoto(croppedFile).previewUrl : image.previewUrl;
+    this.images.update((images) =>
+      images.map((entry) =>
+        entry.key === image.key && entry.file === image.file
+          ? {
+              key: stored.id,
+              storagePath: stored.storagePath,
+              fileName: stored.fileName,
+              originalByteSize: stored.byteSize,
+              previewUrl,
+              crop: null,
+              file: null,
+              originalFile: null,
+            }
+          : entry,
+      ),
+    );
+    this.clearDirectBackgroundOriginal(image.key);
+    this.backgroundSourceDigests.delete(image.key);
+    const move = <T>(
+      map: Readonly<Record<string, T>>,
+      keep = true,
+    ): Readonly<Record<string, T>> => {
+      if (!Object.hasOwn(map, image.key)) return map;
+      const copy = { ...map };
+      delete copy[image.key];
+      if (keep) copy[stored.id] = map[image.key]!;
+      return copy;
+    };
+    this.perPhotoAdjustments.update(move);
+    this.photoBackgroundCalm.update((map) => move(map, !croppedFile));
+    this.photoBackgroundReplacements.update(move);
+  }
 
   readPhoto(url: string): Promise<Blob> {
     return this.photoSources.read(url, this.photoScope());

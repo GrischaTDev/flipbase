@@ -133,15 +133,11 @@ export class VintedListingOriginalPhotoService {
     const source = (await this.sources(scope, [externalId])).get(externalId);
     if (!source || !current) return source?.draft ?? null;
     const { draft, currentImages, currentPhotoOptions } = source;
-    const crops = { ...currentPhotoOptions.crops };
-    const images = (currentImages ?? draft.images).map((image) => {
-      if (!image.originalImageId || !image.originalCrop) return image;
-      const original =
-        draft.images.find((item) => item.id === image.originalImageId) ?? image.originalImage!;
-      crops[original.id] = image.originalCrop;
-      return original;
-    });
-    return { ...draft, images, photoOptions: { resize: null, crops } };
+    return {
+      ...draft,
+      images: currentImages ?? draft.images,
+      photoOptions: { resize: null, crops: currentPhotoOptions.crops },
+    };
   }
   async entries(
     scope: PhotoScope,
@@ -163,18 +159,7 @@ export class VintedListingOriginalPhotoService {
     };
     const paths = [
       ...new Set(
-        entries.flatMap((entry) => {
-          const draft = entry.externalId ? sources.get(entry.externalId)?.draft : null;
-          return (
-            gallery(entry)?.flatMap((image) => {
-              const original =
-                image.originalImageId &&
-                (draft?.images.find((item) => item.id === image.originalImageId) ??
-                  image.originalImage);
-              return original ? [image.storagePath, original.storagePath] : [image.storagePath];
-            }) ?? []
-          );
-        }),
+        entries.flatMap((entry) => gallery(entry)?.map((image) => image.storagePath) ?? []),
       ),
     ];
     const urls = await this.signPaths(paths);
@@ -191,20 +176,8 @@ export class VintedListingOriginalPhotoService {
         if (!url) throw new Error('Ein Originalfoto konnte nicht geladen werden.');
         return url;
       });
-      const imageCrops = images.map((image) =>
-        image.originalCrop ? null : (currentPhotoOptions.crops[image.id] ?? null),
-      );
-      const localImageCrops = { ...currentPhotoOptions.crops };
-      const localImagePaths: Record<string, string> = {};
-      const localOriginalUrls: Record<string, string> = {};
-      for (const image of images) {
-        if (image.originalCrop) localImageCrops[image.id] = image.originalCrop;
-        const original =
-          draft.images.find((item) => item.id === image.originalImageId) ?? image.originalImage;
-        localImagePaths[image.id] = original?.storagePath ?? image.storagePath;
-        const url = original && urls.get(original.storagePath);
-        if (url) localOriginalUrls[image.id] = url;
-      }
+      const localImageCrops = currentPhotoOptions.crops;
+      const imageCrops = images.map((image) => localImageCrops[image.id] ?? null);
       return {
         ...entry,
         providerImageUrls:
@@ -220,8 +193,7 @@ export class VintedListingOriginalPhotoService {
         imageUrl: imageUrls[0] ?? null,
         originalCoverPath: images[0].storagePath,
         localImageIds: images.map((image) => image.id),
-        localImagePaths,
-        localOriginalUrls,
+        localImagePaths: Object.fromEntries(images.map((image) => [image.id, image.storagePath])),
         localImageCrops,
         imageCrops,
         coverCrop: imageCrops[0],

@@ -388,10 +388,11 @@ Statische Dateien: `public/images/` (bevorzugt `.svg`/`.webp`), `public/i18n/`,
 
 ## State & Services
 
-- Originalbilder bleiben in Flipbase unverändert gespeichert. Zuschnitt, Rahmen,
-  Größen- und Farbänderungen erzeugen ausschließlich separate Marktplatzausgaben.
-  Spätere Relists beginnen wieder mit den Originalen; ein Anbieterabgleich darf
-  diese nicht durch bereits bearbeitete Bilder ersetzen.
+- Beim Speichern eines manuellen Zuschnitts im Vinted-Inserat wird das
+  zugeschnittene Foto zum neuen Flipbase-Original für Vorschau, Bearbeitung
+  und Relists. Alte Dateien nur nach erfolgreichem Ersetzen und ohne weitere
+  Verwendung entfernen. Rahmen, Größen- und Farbänderungen bleiben separate
+  Marktplatzausgaben. Ein Anbieterabgleich darf die Originale nicht ersetzen.
 
 - Signals für lokalen State, `computed()` für abgeleiteten State.
 - **Kein** `mutate` auf Signals — `update` oder `set`.

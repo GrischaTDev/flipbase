@@ -4,6 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { readFile } from 'node:fs/promises';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProductThumbnailComponent } from './product-thumbnail.component';
+import { ImageCropPreviewDirective } from './image-crop-preview.directive';
 
 interface InputMetadata {
   inputs: Record<string, unknown>;
@@ -17,11 +18,19 @@ beforeAll(async () => {
 describe('ProductThumbnailComponent', () => {
   let fixture: ComponentFixture<ProductThumbnailComponent>;
   let saved: InputMetadata;
+  const preview = (ImageCropPreviewDirective as unknown as { ɵdir: InputMetadata }).ɵdir;
+  const savedPreview = { inputs: preview.inputs, declaredInputs: preview.declaredInputs };
 
   beforeEach(() => {
     const metadata = (ProductThumbnailComponent as unknown as { ɵcmp: InputMetadata }).ɵcmp;
     saved = { inputs: metadata.inputs, declaredInputs: metadata.declaredInputs };
+    preview.inputs = {
+      appImageSrc: ['appImageSrc', 1, null],
+      appImageCrop: ['appImageCrop', 1, null],
+    };
+    preview.declaredInputs = { appImageSrc: 'appImageSrc', appImageCrop: 'appImageCrop' };
     metadata.inputs = {
+      crop: ['crop', 1, null],
       src: ['src', 1, null],
       alt: ['alt', 1, null],
       size: ['size', 1, null],
@@ -30,6 +39,7 @@ describe('ProductThumbnailComponent', () => {
       priority: ['priority', 1, null],
     };
     metadata.declaredInputs = {
+      crop: 'crop',
       src: 'src',
       alt: 'alt',
       size: 'size',
@@ -46,6 +56,7 @@ describe('ProductThumbnailComponent', () => {
     TestBed.resetTestingModule();
     const metadata = (ProductThumbnailComponent as unknown as { ɵcmp: InputMetadata }).ɵcmp;
     Object.assign(metadata, saved);
+    Object.assign(preview, savedPreview);
   });
 
   function host(): HTMLElement {
@@ -91,6 +102,20 @@ describe('ProductThumbnailComponent', () => {
     expect(host().querySelector('img')?.getAttribute('src')).toBe('/images/product.webp');
     expect(host().querySelector('img')?.alt).toBe('Schuh links');
     expect(host().querySelector('img')?.getAttribute('loading')).toBe('lazy');
+  });
+
+  it('zeigt das alte Foto zu keinem Zeitpunkt und wechselt direkt zur gespeicherten Datei', () => {
+    fixture.componentRef.setInput('src', '/images/alt.jpg');
+    fixture.componentRef.setInput('crop', { x: 0.1, y: 0, width: 0.8, height: 1, rotation: 0 });
+    fixture.detectChanges();
+    const image = host().querySelector('img')!;
+    expect(image.getAttribute('src')).toBeNull();
+    expect(image.style.visibility).toBe('hidden');
+    fixture.componentRef.setInput('src', '/images/neu.jpg');
+    fixture.componentRef.setInput('crop', null);
+    fixture.detectChanges();
+    expect(image.getAttribute('src')).toBe('/images/neu.jpg');
+    expect(image.style.visibility).toBe('');
   });
 
   it('lädt priorisierte Listenbilder ohne zusätzliche Lazy-Loading-Pause', () => {

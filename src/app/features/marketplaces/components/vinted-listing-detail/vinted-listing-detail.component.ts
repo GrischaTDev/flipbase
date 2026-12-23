@@ -699,8 +699,7 @@ export class VintedListingDetailComponent {
       for (const draft of this.photoDrafts()) {
         const crop = failed.crops[draft.key];
         if (!crop) continue;
-        const previewUrl = entry.localOriginalUrls?.[draft.key.slice(3)] ?? draft.previewUrl;
-        crops[draft.key] = { ...draft, previewUrl, crop, previewCrop: crop };
+        crops[draft.key] = { ...draft, crop, previewCrop: crop };
       }
       this.croppedPhotos.set(crops);
     }

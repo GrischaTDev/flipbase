@@ -1,4 +1,4 @@
--- Originalfotos bleiben über wechselnde Vinted-Artikelkennungen lesbar. Keine Ausgabedateien.
+-- Inseratsbilder bleiben über wechselnde Vinted-Artikelkennungen lesbar.
 create table public.marketplace_listing_photo_sources (
   id bigint generated always as identity primary key,
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
@@ -7,6 +7,9 @@ create table public.marketplace_listing_photo_sources (
   external_id text not null check (external_id ~ '^[1-9][0-9]{0,31}$'),
   draft_id bigint not null,
   images jsonb not null check (jsonb_typeof(images)='array' and jsonb_array_length(images) between 1 and 20),
+  -- Nach einem dauerhaften Zuschnitt gelten nur die Optionen der übrigen Bilder.
+  saved_photo_options jsonb,
+  saved_draft_revision bigint,
   current_images jsonb check (jsonb_typeof(current_images)='array' and jsonb_array_length(current_images) between 1 and 20),
   current_provider_urls text[] check (cardinality(current_provider_urls)=jsonb_array_length(coalesce(current_images,images))),
   created_at timestamptz not null default now(),
@@ -14,7 +17,7 @@ create table public.marketplace_listing_photo_sources (
   foreign key(workspace_id,draft_id) references public.marketplace_listing_drafts(workspace_id,id) on delete cascade,
   unique(connection_id,external_account_id,external_id)
 );
-comment on table public.marketplace_listing_photo_sources is 'Unveränderliche Zuordnung gesicherter Originalfotos zu einem Vinted-Inserat; Anbieterbilder überschreiben diese Sicherung nicht.';
+comment on table public.marketplace_listing_photo_sources is 'Gesicherte Fotos je Vinted-Inserat. Dauerhafte Zuschnitte ersetzen das Ausgangsfoto, ein Anbieterabgleich verändert die Sicherung nicht.';
 create index marketplace_listing_photo_sources_workspace on public.marketplace_listing_photo_sources(workspace_id);
 create index marketplace_listing_photo_sources_draft on public.marketplace_listing_photo_sources(draft_id);
 alter table public.marketplace_listing_photo_sources enable row level security;
@@ -46,13 +49,13 @@ grant execute on function public.marketplace_remember_listing_photo_source(publi
 -- Derselbe Entwurf kann inzwischen andere Bilder haben oder zu weiteren Inseraten gehören.
 create or replace function public.marketplace_listing_source_options(p_source public.marketplace_listing_photo_sources)
 returns jsonb language sql stable security invoker set search_path = '' as $$
-  select nullif(j.snapshot->'photoOptions', 'null'::jsonb)
+  select coalesce(p_source.saved_photo_options, (select nullif(j.snapshot->'photoOptions', 'null'::jsonb)
   from public.marketplace_listing_jobs j
   where j.draft_id = p_source.draft_id and j.workspace_id = p_source.workspace_id
     and j.connection_id = p_source.connection_id and j.external_account_id = p_source.external_account_id
     and j.external_id = p_source.external_id and j.action = 'publish' and j.state = 'confirmed'
     and j.snapshot->'images' = p_source.images
-  order by j.created_at, j.id limit 1
+  order by j.created_at, j.id limit 1))
 $$;
 revoke all on function public.marketplace_listing_source_options(public.marketplace_listing_photo_sources)
   from public, anon, authenticated;

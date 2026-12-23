@@ -7,6 +7,8 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { VintedListingImageService } from './vinted-listing-image.service';
+import { VintedPhotoBackgroundMaskService } from './vinted-photo-background-mask.service';
+import * as photoRenderer from '../../../../../supabase/functions/_shared/vinted-listing-photo-renderer.mjs';
 import { emptyVintedListingContent } from '../models/vinted-listing-content';
 import type { VintedListingDraft } from '../models/vinted-listing-draft';
 const draft: VintedListingDraft = {
@@ -47,6 +49,82 @@ describe('Private Vinted-Fotos', () => {
     });
     return { service: TestBed.inject(VintedListingImageService), rpc, from, upload, remove };
   }
+
+  it('ersetzt ein gespeichertes Entwurfsfoto mit genau einem Upload und der bisherigen Bild-ID', async () => {
+    const f = editService();
+    const image = {
+      id: '7',
+      storagePath: 'workspace-a/5/7.jpg',
+      fileName: 'alt.jpg',
+      mimeType: 'image/jpeg' as const,
+      byteSize: 8,
+    };
+    f.rpc.mockResolvedValueOnce({
+      data: {
+        ...draft,
+        revision: 2,
+        images: [
+          {
+            ...image,
+            id: '8',
+            storagePath: 'workspace-a/5/a.jpg',
+            fileName: file.name,
+            byteSize: file.size,
+          },
+        ],
+      },
+      error: null,
+    });
+    const saved = await f.service.upload({ ...draft, images: [image] }, file, '7', true);
+    expect(saved.images.map(({ id }) => id)).toEqual(['8']);
+    expect(f.upload).toHaveBeenCalledExactlyOnceWith('workspace-a/5/a.jpg', file, {
+      contentType: file.type,
+      upsert: false,
+    });
+    expect(f.rpc).toHaveBeenLastCalledWith('marketplace_commit_listing_image', {
+      p_draft_id: '5',
+      p_expected_revision: 1,
+      p_image_id: '8',
+      p_replace_image_id: '7',
+      p_is_crop: true,
+    });
+    expect(f.remove).not.toHaveBeenCalled();
+  });
+
+  it('verarbeitet einen alten Zuschnitt und die dazugehörige Maske gemeinsam aus der Quelle', async () => {
+    const f = editService();
+    const crop = { x: 0.1, y: 0, width: 0.6, height: 0.9, rotation: 90 as const };
+    const mask = vi
+      .spyOn(TestBed.inject(VintedPhotoBackgroundMaskService), 'loadStoredMask')
+      .mockResolvedValue({ base64: 'bWFza2U=', mimeType: 'image/png' });
+    const render = vi
+      .spyOn(photoRenderer, 'renderVintedListingPhoto')
+      .mockResolvedValue(btoa('Ausgabe'));
+    try {
+      const output = await f.service.renderDraftCrop(
+        new File(['Quelle'], 'motiv.png', { type: 'image/png' }),
+        crop,
+        draft.workspaceId,
+        { maskId: 'mask-id', strength: 60 },
+      );
+      expect(mask).toHaveBeenCalledWith(draft.workspaceId, 'mask-id');
+      expect(render).toHaveBeenCalledExactlyOnceWith({
+        base64: btoa('Quelle'),
+        mimeType: 'image/png',
+        resize: null,
+        crop,
+        maskBase64: 'bWFza2U=',
+        maskMimeType: 'image/png',
+        backgroundCalm: 60,
+      });
+      expect(output.name).toBe('motiv.jpg');
+      expect(output.type).toBe('image/jpeg');
+      expect(await output.text()).toBe('Ausgabe');
+      expect(f.upload).not.toHaveBeenCalled();
+    } finally {
+      render.mockRestore();
+    }
+  });
 
   it('reserviert nur den vorbereiteten JPEG-Ausschnitt im Bereich dieses Inserats', async () => {
     const f = editService();
@@ -401,7 +479,7 @@ describe('Gesicherte Inseratoriginale', () => {
     await expect(f.service.entries(scope, page.items)).rejects.toThrow();
     expect(f.createSignedUrls).not.toHaveBeenCalled();
   });
-  it('hält den letzten Zuschnitt zum Nachbearbeiten und Wiederverwenden am Original', async () => {
+  it('verwendet nur die zugeschnittene Datei, selbst wenn noch das alte Original verknüpft ist', async () => {
     const f = originalService();
     const scope = { workspaceId: 'workspace-a', connectionId: 'account-a' };
     const crop = { x: 0.1, y: 0, width: 0.6, height: 0.9, rotation: 90 as const };
@@ -432,11 +510,6 @@ describe('Gesicherte Inseratoriginale', () => {
           signedUrl: 'https://private.example.test/current',
           error: null,
         },
-        {
-          path: f.image.storagePath,
-          signedUrl: 'https://private.example.test/original',
-          error: null,
-        },
       ],
       error: null,
     });
@@ -452,10 +525,11 @@ describe('Gesicherte Inseratoriginale', () => {
     expect(entry.imageUrl).toBe('https://private.example.test/current');
     expect(entry.coverCrop).toBeNull();
     expect(entry.imageCrops).toEqual([null]);
-    expect(entry.localImageCrops).toEqual({ '9': crop });
-    expect(entry.localImagePaths).toEqual({ '9': f.image.storagePath });
+    expect(entry.localImageCrops).toEqual({});
+    expect(entry.localImagePaths).toEqual({ '9': replacement.storagePath });
+    expect(f.createSignedUrls.mock.calls[0][0]).toEqual([replacement.storagePath]);
     const [source] = (await f.service.read(scope, '98765', true))!;
-    expect(source).toMatchObject({ storagePath: f.image.storagePath, crop });
+    expect(source).toMatchObject({ storagePath: replacement.storagePath, crop: null });
     const [original] = (await f.service.read(scope, '98765'))!;
     expect(original.crop?.rotation).toBe(0);
     const first = { ...response, currentImages: null, currentPhotoOptions: null };

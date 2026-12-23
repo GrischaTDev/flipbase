@@ -295,6 +295,81 @@ revoke all on function public.marketplace_account_action_prepare_photos(uuid, uu
 grant execute on function public.marketplace_account_action_prepare_photos(uuid, uuid, uuid, bigint, uuid, jsonb)
   to service_role;
 
+-- Nur nach erfolgreicher Bestätigung im selben gesperrten Vorgang aufrufen.
+-- Die Arbeitskopie darf nur mitwechseln, wenn exakt ihr unveränderter Stand veröffentlicht wurde.
+create or replace function public.marketplace_apply_listing_crops(
+  p_source public.marketplace_listing_photo_sources, p_entry_id uuid, p_replacements jsonb
+) returns void language plpgsql volatile security invoker set search_path = '' as $$
+declare
+  v_images jsonb := p_source.images;
+  v_options jsonb := public.marketplace_listing_source_options(p_source);
+  v_revision bigint := p_source.saved_draft_revision;
+  v_draft public.marketplace_listing_drafts;
+  v_crop record;
+  v_origin text;
+  v_index integer;
+begin
+  if v_revision is null then
+    select j.draft_revision into v_revision from public.marketplace_listing_jobs j
+    where j.draft_id = p_source.draft_id and j.workspace_id = p_source.workspace_id
+      and j.connection_id = p_source.connection_id and j.external_account_id = p_source.external_account_id
+      and j.external_id = p_source.external_id and j.action = 'publish' and j.state = 'confirmed'
+      and j.snapshot->'images' = p_source.images
+    order by j.created_at, j.id limit 1;
+  end if;
+  select d.* into v_draft from public.marketplace_listing_drafts d
+  where d.id = p_source.draft_id and d.workspace_id = p_source.workspace_id
+    and d.connection_id = p_source.connection_id and d.revision = v_revision
+    and not exists (select from public.marketplace_listing_jobs j where j.draft_id = d.id
+      and j.state in ('queued','paused','claimed','writing','outcome_unknown'))
+  for update;
+  for v_crop in
+    select old.value as previous, i.id, jsonb_build_object(
+      'id', i.id::text, 'storagePath', i.storage_path, 'fileName', i.file_name,
+      'mimeType', i.mime_type, 'byteSize', i.byte_size
+    ) as image
+    from jsonb_array_elements(coalesce(p_source.current_images, p_source.images)) old
+    join public.marketplace_listing_images i on i.id = (p_replacements->>(old.value->>'id'))::bigint
+    where i.workspace_id = p_source.workspace_id and i.draft_id = p_source.draft_id
+      and i.edit_entry_id = p_entry_id and i.state = 'ready' and i.edit_crop is not null
+  loop
+    -- Bei zuvor reversiblen Zuschnitten existieren noch eine JPEG-Fassung und
+    -- ihre Basis. Beide werden erst nach der separaten Referenzprüfung freigegeben.
+    v_origin := coalesce(v_crop.previous->>'originalImageId', v_crop.previous->>'id');
+    update public.marketplace_listing_images i set superseded_at = clock_timestamp()
+    where i.workspace_id = p_source.workspace_id and i.draft_id = p_source.draft_id and i.state = 'ready'
+      and (i.edit_entry_id is null or i.edit_entry_id = p_entry_id)
+      and ((i.id = (v_crop.previous->>'id')::bigint and i.storage_path = v_crop.previous->>'storagePath')
+        or (i.id = v_origin::bigint and (i.storage_path = v_crop.previous#>>'{originalImage,storagePath}'
+          or p_source.images @> jsonb_build_array(jsonb_build_object('id', v_origin, 'storagePath', i.storage_path)))));
+    select pos::integer - 1 into v_index from jsonb_array_elements(v_images) with ordinality a(img, pos)
+      where img->>'id' = v_origin;
+    if v_index is not null then
+      v_images := jsonb_set(v_images, array[v_index::text], v_crop.image);
+      v_options := public.marketplace_drop_photo_option_image(v_options, v_origin);
+      if v_origin::bigint = any(v_draft.image_ids) then
+        v_draft.image_ids := array_replace(v_draft.image_ids, v_origin::bigint, v_crop.id);
+        v_draft.photo_options := public.marketplace_drop_photo_option_image(v_draft.photo_options, v_origin);
+      end if;
+    end if;
+    update public.marketplace_listing_images set edit_crop = null,
+      edit_entry_id = case when v_crop.id = any(v_draft.image_ids) then null else edit_entry_id end
+    where id = v_crop.id;
+  end loop;
+  if v_images is distinct from p_source.images then
+    update public.marketplace_listing_drafts
+      set image_ids = v_draft.image_ids, photo_options = v_draft.photo_options, revision = revision + 1, updated_at = clock_timestamp()
+    where id = v_draft.id and image_ids is distinct from v_draft.image_ids
+    returning revision into v_revision;
+    update public.marketplace_listing_photo_sources
+      set images = v_images, saved_photo_options = v_options, saved_draft_revision = v_revision
+    where id = p_source.id;
+  end if;
+end;
+$$;
+revoke all on function public.marketplace_apply_listing_crops(public.marketplace_listing_photo_sources, uuid, jsonb)
+  from public, anon, authenticated, service_role;
+
 -- Der Worker bestätigt erst nach erfolgreichem Abgleich bei Vinted. Cache und Fassung gehören in eine Transaktion.
 create or replace function public.marketplace_confirm_listing_edit_photos(
   p_workspace_id uuid, p_connection_id uuid, p_entry_id uuid,
@@ -322,19 +397,10 @@ begin
       else public.marketplace_listing_photo_key(v_urls[d.position]) is distinct from v_before[array_position(p_base, d.id)]
     end
   ) then return false; end if;
-  -- Reine Zuschnitte behalten ihre Basis auch beim erneuten Zuschneiden. Nach Effekten
-  -- ist die jeweilige Studiofassung selbst die Basis, damit die Effekte erhalten bleiben.
-  select jsonb_agg(a.value || case when replacement.edit_crop is null then '{}'::jsonb
-    else jsonb_build_object(
-      'originalImageId', coalesce(previous.value->>'originalImageId', d.id),
-      'originalImage', coalesce(previous.value->'originalImage', previous.value),
-      'originalCrop', replacement.edit_crop
-    ) end order by d.position) into v_images
+  select jsonb_agg(a.value order by d.position) into v_images
   from unnest(p_desired) with ordinality d(id, position)
-  join jsonb_array_elements(v_edit->'images') previous on previous.value->>'id' = d.id
   join jsonb_array_elements((v_edit->'images') || (v_edit->'replacements')) a
-    on a.value->>'id' = coalesce(p_replacements->>d.id, d.id)
-  left join public.marketplace_listing_images replacement on replacement.id = (p_replacements->>d.id)::bigint;
+    on a.value->>'id' = coalesce(p_replacements->>d.id, d.id);
   if jsonb_array_length(v_images) is distinct from cardinality(p_desired) then return false; end if;
   if not public.marketplace_cache_listing_content(
     p_workspace_id, p_connection_id, p_entry_id, p_external_id, p_content, v_urls
@@ -342,6 +408,12 @@ begin
   update public.marketplace_listing_images set state = 'ready'
   where id in (select value::bigint from jsonb_each_text(p_replacements))
     and workspace_id = p_workspace_id and edit_entry_id = p_entry_id and state = 'pending';
+  if p_replacements <> '{}'::jsonb then
+    perform public.marketplace_apply_listing_crops(s, p_entry_id, p_replacements)
+    from public.marketplace_listing_photo_sources s
+    where s.workspace_id = p_workspace_id and s.connection_id = p_connection_id
+      and s.external_account_id = p_account_id and s.external_id = p_external_id;
+  end if;
   update public.marketplace_listing_photo_sources
   set current_images = v_images, current_provider_urls = v_urls
   where workspace_id = p_workspace_id and connection_id = p_connection_id
@@ -353,3 +425,68 @@ revoke all on function public.marketplace_confirm_listing_edit_photos(uuid, uuid
   from public, anon, authenticated;
 grant execute on function public.marketplace_confirm_listing_edit_photos(uuid, uuid, uuid, text, text, uuid, text[], text[], jsonb, text[], jsonb)
   to service_role;
+
+-- Nur der Dienst darf geprüfte, durch einen Zuschnitt abgelöste Bildpfade abholen.
+-- Vor der externen Löschung sperrt abandoned jede erneute Auswahl. Schlägt Storage
+-- fehl, bleibt der Pfad bis zur tatsächlichen Entfernung erneut abrufbar.
+create or replace function public.marketplace_take_superseded_listing_images(p_limit integer default 20)
+returns text[] language plpgsql volatile security invoker set search_path = '' as $$
+declare
+  v_image public.marketplace_listing_images;
+  v_paths text[] := '{}';
+begin
+  if p_limit is null or p_limit not between 1 and 20 then
+    raise exception 'Ungültige Anzahl Fotos.' using errcode = '22023';
+  end if;
+  -- Bereits aus Storage entfernte Pfade aus dem kleinen Arbeitsindex nehmen.
+  update public.marketplace_listing_images set superseded_at = null where id in (
+    select i.id from public.marketplace_listing_images i
+    where i.superseded_at is not null and i.state = 'abandoned'
+      and not exists (select from storage.objects o where o.bucket_id = 'marketplace-listing-media' and o.name = i.storage_path)
+    order by i.superseded_at, i.id limit p_limit for update skip locked
+  );
+  for v_image in
+    select i.* from public.marketplace_listing_images i
+    join public.marketplace_listing_drafts d on d.workspace_id = i.workspace_id and d.id = i.draft_id
+    join storage.objects o on o.bucket_id = 'marketplace-listing-media' and o.name = i.storage_path
+      and o.metadata->>'size' = i.byte_size::text and o.metadata->>'mimetype' = i.mime_type
+      and (o.owner_id is null or o.owner_id = i.created_by::text)
+    where i.superseded_at is not null and i.state in ('ready','abandoned') and not (i.id = any(d.image_ids))
+      and i.storage_path ~ ('^' || i.workspace_id::text || '/' || i.draft_id::text ||
+        '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|jpeg|png|webp)$')
+    order by i.superseded_at, i.id for update of d, i skip locked
+  loop
+    -- Nach der Sperre nochmals gegen den aktuellen Stand prüfen. Ein älterer
+    -- Auftrag ohne eigene Sicherung kann sein Bild später noch rekonstruieren.
+    if exists (select from public.marketplace_listing_drafts d where d.id = v_image.draft_id and v_image.id = any(d.image_ids))
+      or exists (
+        select from public.marketplace_listing_photo_sources s
+        cross join lateral jsonb_array_elements(s.images || coalesce(s.current_images, '[]'::jsonb)) a(img)
+        where s.draft_id = v_image.draft_id and (
+          v_image.id::text in (img->>'id', img->>'originalImageId', img#>>'{originalImage,id}')
+          or v_image.storage_path in (img->>'storagePath', img#>>'{originalImage,storagePath}'))
+      ) or exists (
+        select from public.marketplace_listing_jobs j
+        where j.draft_id = v_image.draft_id and (j.state in ('queued','paused','claimed','writing','outcome_unknown')
+          or (j.state = 'confirmed' and not exists (
+            select from public.marketplace_listing_photo_sources s
+            where s.workspace_id = j.workspace_id and s.draft_id = j.draft_id and s.connection_id = j.connection_id
+              and s.external_account_id = j.external_account_id and s.external_id = j.external_id
+          )))
+          and (j.snapshot->'images' @> jsonb_build_array(jsonb_build_object('id', v_image.id::text))
+            or j.snapshot->'images' @> jsonb_build_array(jsonb_build_object('storagePath', v_image.storage_path)))
+      ) or exists (
+        select from public.marketplace_account_actions a where a.workspace_id = v_image.workspace_id
+          and a.kind = 'listing_edit_intent' and a.state in ('queued','running','outcome_unknown')
+          and a.payload#>'{intent,photos,base}' ? ('fb:' || v_image.id::text)
+      ) then continue; end if;
+    update public.marketplace_listing_images set state = 'abandoned', superseded_at = clock_timestamp()
+    where id = v_image.id;
+    v_paths := array_append(v_paths, v_image.storage_path);
+    exit when cardinality(v_paths) = p_limit;
+  end loop;
+  return v_paths;
+end;
+$$;
+revoke all on function public.marketplace_take_superseded_listing_images(integer) from public, anon, authenticated;
+grant execute on function public.marketplace_take_superseded_listing_images(integer) to service_role;

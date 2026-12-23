@@ -1925,34 +1925,24 @@ test('Flipbase-Fotos vor dem ersten Abgleich bearbeiten und erst beim Speichern 
       reads.push(url.pathname);
   });
   let confirmed = false;
-  let savedCrop: unknown;
+  let replacementPhoto: Buffer | undefined;
+  const openedPhotos: string[] = [];
   await page.route('**/rest/v1/rpc/marketplace_read_listing_photo_sources', (route) =>
     route.fulfill({
       json: {
         items: [
           {
             externalId: '98765',
-            draft,
+            draft: confirmed ? { ...draft, images: ['1', '5', '3', '4'].map(localImage) } : draft,
             currentPhotoOptions: draft.photoOptions,
-            currentImages: confirmed
-              ? ['1', '5', '3', '4'].map((id) =>
-                  id === '5'
-                    ? {
-                        ...localImage(id),
-                        originalImageId: '2',
-                        originalImage: localImage('2'),
-                        originalCrop: savedCrop,
-                      }
-                    : localImage(id),
-                )
-              : null,
+            currentImages: confirmed ? ['1', '5', '3', '4'].map(localImage) : null,
           },
         ],
       },
     }),
   );
   await page.route('**/rest/v1/rpc/marketplace_reserve_listing_edit_image', (route) => {
-    savedCrop = route.request().postDataJSON().p_crop;
+    const savedCrop = route.request().postDataJSON().p_crop;
     expect(savedCrop).toMatchObject({ width: expect.any(Number), height: expect.any(Number) });
     expect(route.request().postDataJSON()).toMatchObject({
       p_workspace_id: workspaceId,
@@ -1963,11 +1953,16 @@ test('Flipbase-Fotos vor dem ersten Abgleich bearbeiten und erst beim Speichern 
     writes.push('reserve');
     return route.fulfill({ json: { id: '5', storagePath: localImage('5').storagePath } });
   });
-  await page.route('**/storage/v1/**', (route) => {
+  await page.route('**/storage/v1/**', async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
-    if (request.method() === 'GET')
-      return route.fulfill({ contentType: 'image/jpeg', body: photo });
+    if (request.method() === 'GET') {
+      openedPhotos.push(path);
+      return route.fulfill({
+        contentType: 'image/jpeg',
+        body: path.endsWith('/5/5.jpg') ? replacementPhoto! : photo,
+      });
+    }
     if (path.includes('/object/sign/'))
       return route.fulfill({
         json: (request.postDataJSON().paths as string[]).map((path) => ({
@@ -1979,7 +1974,15 @@ test('Flipbase-Fotos vor dem ersten Abgleich bearbeiten und erst beim Speichern 
     expect(path).toBe(
       '/storage/v1/object/marketplace-listing-media/' + localImage('5').storagePath,
     );
-    expect(request.postDataBuffer()?.length).toBeGreaterThan(0);
+    const form = await new Request('http://fixture.test/upload', {
+      method: 'POST',
+      headers: { 'content-type': request.headers()['content-type'] },
+      body: new Uint8Array(request.postDataBuffer()!),
+    }).formData();
+    const file = Array.from(form.values()).find((value) => typeof value !== 'string');
+    if (!file || typeof file === 'string') throw new Error('Zugeschnittenes Foto fehlt.');
+    replacementPhoto = Buffer.from(await file.arrayBuffer());
+    expect(replacementPhoto).not.toEqual(photo);
     writes.push('upload');
     return route.fulfill({
       json: { Key: 'marketplace-listing-media/' + localImage('5').storagePath },
@@ -2002,8 +2005,9 @@ test('Flipbase-Fotos vor dem ersten Abgleich bearbeiten und erst beim Speichern 
   await expect(photos.locator('li img')).toHaveCount(4);
   await expect(photos.locator('li img').nth(1)).toHaveAttribute('src', /\/5\/2\.jpg/);
   const firstPhoto = photos.locator('li img').first();
-  const firstCrop = 'polygon(25% 12.5%, 75% 12.5%, 75% 87.5%, 25% 87.5%)';
-  await expect(firstPhoto).toHaveCSS('clip-path', firstCrop);
+  await expect(firstPhoto).toHaveAttribute('src', /^blob:/);
+  await expect(firstPhoto).toHaveJSProperty('naturalWidth', 150);
+  await expect(firstPhoto).toHaveJSProperty('naturalHeight', 225);
   await expect(save).toBeDisabled();
   await photos.getByRole('button', { name: 'Foto 2 zuschneiden', exact: true }).click();
   await page
@@ -2017,11 +2021,25 @@ test('Flipbase-Fotos vor dem ersten Abgleich bearbeiten und erst beim Speichern 
     'Inserat erfolgreich aktualisiert',
   );
   expect(writes).toEqual(['reserve', 'upload', 'save']);
+  openedPhotos.length = 0;
   await page.goto(detailPath);
   await expect(photos.locator('li img')).toHaveCount(4);
   await expect(photos.locator('li img').nth(1)).toHaveAttribute('src', /\/5\/5\.jpg/);
-  await expect(firstPhoto).toHaveCSS('clip-path', firstCrop);
-  await expect(photos.locator('li img').nth(1)).toHaveCSS('clip-path', 'none');
+  await expect(firstPhoto).toHaveAttribute('src', /^blob:/);
+  const replacement = photos.locator('li img').nth(1);
+  await expect(replacement).toHaveCSS('transform', 'none');
+  await expect
+    .poll(() =>
+      replacement.evaluate((image: HTMLImageElement) =>
+        Math.round((100 * image.naturalWidth) / image.naturalHeight),
+      ),
+    )
+    .toBe(67);
+  await photos.getByRole('button', { name: 'Foto 2 zuschneiden', exact: true }).click();
+  const nextCrop = page.getByRole('dialog', { name: 'Bild für Vinted zuschneiden' });
+  await expect(nextCrop.getByAltText('Produktbild zum Zuschneiden')).toBeVisible();
+  expect(openedPhotos.some((path) => path.endsWith('/5/2.jpg'))).toBe(false);
+  await nextCrop.getByRole('button', { name: 'Abbrechen' }).click();
   await photos.getByRole('button', { name: 'Foto 1 zuschneiden', exact: true }).click();
   const cropper = page.getByRole('dialog', { name: 'Bild für Vinted zuschneiden' });
   const frame = cropper.locator('image-cropper [aria-label^="Bildausschnitt"]');

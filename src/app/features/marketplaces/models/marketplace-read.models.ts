@@ -37,9 +37,8 @@ export interface MarketplaceEntry extends AccountScope {
   readonly coverCrop?: ImageCrop | null;
   /** Nur unbeschnittene Bilddateien haben einen Zuschnitt für die Anzeige. */
   readonly imageCrops?: readonly (ImageCrop | null)[];
-  /** Die gespeicherte Auswahl bezieht sich beim erneuten Bearbeiten immer auf das Original. */
+  /** Nur für ältere Zuschnitte, die noch als Koordinaten vorliegen. */
   readonly localImageCrops?: Readonly<Record<string, ImageCrop>>;
-  readonly localOriginalUrls?: Readonly<Record<string, string>>;
   readonly imageUrls?: readonly string[];
   /** Private Bildkennungen in derselben Reihenfolge wie die angezeigten Vorschauen. */
   readonly localImageIds?: readonly string[];

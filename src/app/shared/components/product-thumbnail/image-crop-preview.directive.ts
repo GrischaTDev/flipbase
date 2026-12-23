@@ -1,74 +1,88 @@
-import { Directive, ElementRef, effect, inject, input } from '@angular/core';
+import { Directive, ElementRef, effect, inject, input, signal } from '@angular/core';
 import type { ImageCrop } from '../../../core/models/image-crop';
 
-/** Der Ausschnitt bezieht sich wie im Marktplatz-Renderer auf das um die Mitte gedrehte Original. */
-export function imageCropPreview(
-  crop: ImageCrop,
-  width: number,
-  height: number,
-  frameWidth: number,
-  frameHeight: number,
-  contain: boolean,
-) {
-  const { x, y, width: w, height: h, rotation } = crop;
-  const scale = (contain ? Math.min : Math.max)(
-    frameWidth / (width * w),
-    frameHeight / (height * h),
-  );
-  const dx = (0.5 - x - w / 2) * width * scale;
-  const dy = (0.5 - y - h / 2) * height * scale;
-  const transform = `translate(${dx}px,${dy}px) rotate(${rotation}deg) scale(${(scale * width) / frameWidth},${(scale * height) / frameHeight})`;
-  // Der Browser beschneidet vor dem Drehen. Die Ecken daher zurück ins Original umrechnen.
-  const cos = Math.round(Math.cos((rotation * Math.PI) / 180));
-  const sin = Math.round(Math.sin((rotation * Math.PI) / 180));
-  const corners = [
-    [x, y],
-    [x + w, y],
-    [x + w, y + h],
-    [x, y + h],
-  ].map(([u, v]) => {
-    const a = (u - 0.5) * width;
-    const b = (v - 0.5) * height;
-    return `${50 + (100 * (a * cos + b * sin)) / width}% ${50 + (100 * (b * cos - a * sin)) / height}%`;
-  });
-  return { transform, clipPath: `polygon(${corners.join(',')})` };
-}
-
-/** Zeigt das gespeicherte Original direkt an. Es gibt keinen zweiten Download oder JPEG-Export. */
-@Directive({ selector: 'img[appImageCrop]', host: { '(load)': 'render()' } })
+/** Nur für ältere Ausschnitte und ungespeicherte Eingaben. Das Original bleibt außerhalb der Ansicht. */
+@Directive({
+  selector: 'img[appImageCrop]',
+  host: {
+    '[attr.src]': 'appImageCrop() ? preview() : appImageSrc()',
+    '[style.visibility]': 'appImageCrop() && !preview() ? "hidden" : null',
+  },
+})
 export class ImageCropPreviewDirective {
+  readonly appImageSrc = input.required<string>();
   readonly appImageCrop = input<ImageCrop | null | undefined>(null);
-  readonly containCrop = input(false);
+  protected readonly preview = signal<string | null>(null);
   private readonly image = inject<ElementRef<HTMLImageElement>>(ElementRef).nativeElement;
   constructor() {
     effect((onCleanup) => {
-      if (!this.appImageCrop()) return;
-      this.render();
+      const crop = this.appImageCrop();
+      if (!crop) return;
+      const src = this.appImageSrc();
+      const source = new Image();
+      source.crossOrigin = 'anonymous';
+      let active = true;
+      let url: string | undefined;
+      const fail = () => {
+        if (active) this.image.dispatchEvent(new Event('error'));
+      };
+      source.onerror = fail;
+      source.onload = () => {
+        if (!active) return;
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d');
+        if (!context) return fail();
+        drawCropPreview(context, source, crop);
+        canvas.toBlob(
+          (blob) => {
+            if (!active) return;
+            if (!blob) return fail();
+            url = URL.createObjectURL(blob);
+            this.preview.set(url);
+          },
+          'image/jpeg',
+          0.95,
+        );
+      };
       const observer =
-        typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => this.render());
-      observer?.observe(this.image);
+        this.image.loading === 'lazy' && typeof IntersectionObserver !== 'undefined'
+          ? new IntersectionObserver(
+              (entries) => {
+                if (!active || !entries.some((entry) => entry.isIntersecting)) return;
+                observer?.disconnect();
+                source.src = src;
+              },
+              { rootMargin: '400px' },
+            )
+          : null;
+      if (observer) observer.observe(this.image);
+      else source.src = src;
       onCleanup(() => {
+        active = false;
         observer?.disconnect();
-        this.image.style.removeProperty('object-fit');
-        this.image.style.removeProperty('transform');
-        this.image.style.removeProperty('clip-path');
+        if (url) URL.revokeObjectURL(url);
+        this.preview.set(null);
       });
     });
   }
-  render(): void {
-    const crop = this.appImageCrop();
-    const { naturalWidth, naturalHeight, clientWidth, clientHeight, style } = this.image;
-    if (!crop || !naturalWidth || !naturalHeight || !clientWidth || !clientHeight) return;
-    const { transform, clipPath } = imageCropPreview(
-      crop,
-      naturalWidth,
-      naturalHeight,
-      clientWidth,
-      clientHeight,
-      this.containCrop(),
-    );
-    style.objectFit = 'fill';
-    style.transform = transform;
-    style.clipPath = clipPath;
-  }
+}
+
+export function drawCropPreview(
+  context: CanvasRenderingContext2D,
+  source: HTMLImageElement,
+  crop: ImageCrop,
+): void {
+  const { naturalWidth: width, naturalHeight: height } = source;
+  const w = width * crop.width;
+  const h = height * crop.height;
+  const scale = Math.min(1, 1200 / Math.max(w, h));
+  const canvas = context.canvas;
+  canvas.width = Math.max(1, Math.round(w * scale));
+  canvas.height = Math.max(1, Math.round(h * scale));
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.scale(canvas.width / w, canvas.height / h);
+  context.translate((0.5 - crop.x) * width, (0.5 - crop.y) * height);
+  context.rotate((crop.rotation * Math.PI) / 180);
+  context.drawImage(source, -width / 2, -height / 2);
 }
