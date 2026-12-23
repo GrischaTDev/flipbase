@@ -20,6 +20,7 @@
         <app-product-thumbnail
           class="block size-full"
           [src]="photo"
+          [crop]="crops()?.[index]"
           [alt]="title() + ' – Foto ' + (index + 1)"
           size="gallery"
           [fit]="images().length === 1 ? 'contain' : 'cover'"
@@ -56,6 +57,7 @@
     <app-product-thumbnail
       class="block h-[min(60dvh,640px)] w-full"
       [src]="image"
+      [crop]="crops()?.[selectedIndex() ?? 0]"
       [alt]="title() + ' – Foto ' + (selectedIndex()! + 1)"
       size="viewer"
       fit="contain"

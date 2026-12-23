@@ -297,6 +297,7 @@ returns jsonb language sql stable security invoker set search_path='' as $$
       (select entry.body->>'imageUrl' from public.marketplace_account_entries entry where entry.workspace_id=p_job.workspace_id and entry.connection_id=p_job.connection_id
         and entry.kind='publication' and entry.external_id=p_job.snapshot->>'relistExternalId')),
     'coverStoragePath',p_job.snapshot->'images'->0->>'storagePath',
+    'coverCrop',p_job.snapshot->'photoOptions'->'crops'->(p_job.snapshot#>>'{images,0,id}'),
     'confirmationPending',case when p_job.state='outcome_unknown' and p_job.action='publish' and p_job.execution_mode='cloud'
       and p_job.provider_result->>'externalAccountId'=p_job.external_account_id
       and (not (p_job.snapshot ? 'relistExternalId') or (p_job.relist_imported_at is null and public.marketplace_relisting_job_is_latest(p_job)))

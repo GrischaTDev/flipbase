@@ -1,5 +1,12 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-23 - Juna - Vinted-Zuschnitte in Flipbase beibehalten und Fotoänderungen direkt prüfen
+
+- Kleiderschrank, Editor und laufende Aktionen zeigen den Ausschnitt des Inserats. Beim erneuten Zuschneiden öffnet sich der gespeicherte Rahmen am vollständigen Flipbase-Foto. Bereits zugeschnittene Ausgaben werden nur einmal zugeschnitten.
+- Der Worker ordnet auch lokale Vorschauen anhand der Vinted-Antwort zu. Vor dem Speichern sichert er die vorgesehenen Bildpositionen. Die Bestätigung verwendet die Speicherantwort oder den direkten Artikelabruf und liest das Formular nur bei Bedarf erneut.
+- Für mehrere Ersetzungen prüft der Worker auch nach einer Unterbrechung jede Position. Nach einem sicheren Abbruch vor dem Speichern bleiben die Ausschnitte im selben Tab für eine bewusste Wiederholung erhalten.
+- Browser- und Datenbankfälle prüfen die Wiederöffnung, mehrere Ersetzungen, fehlende Uploadbelege, vertauschte Fotos und die rein lesende Nachprüfung. Bestehende Inserate wurden bei der Diagnose nicht geändert.
+
 ## 2026-12-23 - Juna - Gespeicherte Flipbase-Fotos im Vinted-Editor verwenden
 
 - Der Editor öffnet die privaten Flipbase-Fotos in ihrer gespeicherten Reihenfolge, auch direkt nach der Veröffentlichung ohne vollständige Vinted-Fotoliste. Zuschnitt und Fotostudio lesen das lokale Bild.

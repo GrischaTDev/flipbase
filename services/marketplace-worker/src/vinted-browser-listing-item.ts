@@ -5,7 +5,8 @@ import {
   hasUniqueVintedListingPhotoFolder,
   matchingVintedListingPhotoAliasFolder,
   vintedListingPhotoFolder,
-} from './vinted-browser-listing-photo-order.ts';
+  directPhotoFolder,
+} from './vinted-listing-photo-variants.ts';
 
 /** Ein Foto des Inserats mit allen Adressen, unter denen Vinted es ausliefert. */
 export interface VintedListingItemPhoto {
@@ -297,6 +298,14 @@ export async function isVintedListingContentUnchanged(
   accountId?: string,
 ): Promise<boolean> {
   const current = await readVintedListingItemWithExtras(page, externalId);
+  return matchesVintedListingContent(current, content, accountId);
+}
+
+export function matchesVintedListingContent(
+  current: VintedListingItemWithExtras | null,
+  content: VintedListingContent,
+  accountId?: string,
+): boolean {
   if (!current) return false;
   if (accountId !== undefined && current.ownerId !== null && current.ownerId !== accountId)
     return false;
@@ -361,6 +370,24 @@ export function mapVintedListingPhotoIds(
   const seen = new Set<string>();
   for (const [index, url] of gridUrls.entries()) {
     const photo = photos[index]!;
+    const direct = directPhotoFolder(url);
+    const folders = new Set(photo.urls.map(vintedListingPhotoFolder).filter(Boolean));
+    if (folders.size > 1) return null;
+    if (direct) {
+      if (
+        !folders.has(direct) ||
+        !photo.urls.some(vintedListingPhotoAssetKey) ||
+        !hasUniqueVintedListingPhotoFolder(direct, gridUrls) ||
+        photos.some(
+          (other) =>
+            other !== photo &&
+            other.urls.some((candidate) => vintedListingPhotoFolder(candidate) === direct),
+        )
+      )
+        return null;
+      ids.set(url, photo.id);
+      continue;
+    }
     const wanted = withoutQuery(url);
     const asset = vintedListingPhotoAssetKey(url);
     const key = asset ?? wanted;

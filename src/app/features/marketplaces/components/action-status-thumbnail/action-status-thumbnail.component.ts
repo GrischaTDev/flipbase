@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, input, linkedSignal } from '@angular/core';
 import { ActionStatusIndicatorComponent } from '../action-status-indicator/action-status-indicator.component';
 import { ProductThumbnailComponent } from '../../../../shared/components/product-thumbnail/product-thumbnail.component';
+import type { ImageCrop } from '../../../../core/models/image-crop';
 
 /**
  * Status einer Aktion vor dem Bild des betroffenen Artikels: Das Bild ist abgedunkelt, damit
@@ -16,5 +17,6 @@ import { ProductThumbnailComponent } from '../../../../shared/components/product
 export class ActionStatusThumbnailComponent {
   readonly state = input.required<'running' | 'success' | 'error' | 'paused'>();
   readonly imageUrl = input<string | null | undefined>(null);
+  readonly crop = input<ImageCrop | null | undefined>(null);
   readonly failed = linkedSignal({ source: this.imageUrl, computation: () => false });
 }

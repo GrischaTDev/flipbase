@@ -3,6 +3,8 @@ import { CatalogProductMedia } from './flipbase.models';
 
 /** Reihenfolge entspricht der Galerie; das erste Bild ist das Hauptbild. */
 export interface ProductImageDraft {
+  /** Nur für Vorschauen, die noch das unbeschnittene Bild zeigen. */
+  readonly previewCrop?: ImageCrop | null;
   readonly originalFile?: File | null;
   readonly originalPreviewUrl?: string;
   readonly crop?: ImageCrop | null;

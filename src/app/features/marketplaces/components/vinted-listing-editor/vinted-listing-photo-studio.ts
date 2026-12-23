@@ -563,6 +563,8 @@ export class VintedListingPhotoStudio {
               ...item,
               // Vor dem ersten Zuschnitt enthält file noch die unveränderte Galeriedatei.
               originalFile: item.originalFile ?? (item.crop ? null : item.file),
+              previewUrl: item.originalPreviewUrl ?? item.previewUrl,
+              file: item.originalFile ?? (item.crop ? null : item.file),
               crop,
             }
           : item,
@@ -597,7 +599,7 @@ export class VintedListingPhotoStudio {
       });
       this.photos.clearBackgroundReplacement(current.key);
       this.photos.images.update((list) =>
-        list.map((item) => (item.key === current.key ? { ...item, crop: undefined } : item)),
+        list.map((item) => (item.key === current.key ? resetCrop(item) : item)),
       );
       this.fields.markChanged();
       return;
@@ -611,9 +613,7 @@ export class VintedListingPhotoStudio {
     this.photos.restoreAllDirectBackgroundOriginals();
     this.photos.backgroundSourceDigests.clear();
     this.photos.photoBackgroundCalm.set({});
-    this.photos.images.update((list) =>
-      list.map((item) => (item.crop ? { ...item, crop: undefined } : item)),
-    );
+    this.photos.images.update((list) => list.map((item) => (item.crop ? resetCrop(item) : item)));
     this.fields.markChanged();
   }
 
@@ -675,4 +675,14 @@ export class VintedListingPhotoStudio {
     this.loadingCropPhoto.set(false);
     this.cropPhotoError.set(null);
   }
+}
+
+function resetCrop(item: ListingImageDraft): ListingImageDraft {
+  return {
+    ...item,
+    crop: undefined,
+    file: item.storagePath ? null : (item.originalFile ?? (item.crop ? null : item.file)),
+    originalFile: item.storagePath ? null : item.originalFile,
+    previewUrl: item.originalPreviewUrl ?? item.previewUrl,
+  };
 }

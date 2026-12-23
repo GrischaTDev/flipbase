@@ -1,4 +1,5 @@
 import type { VintedPublicationAge } from './vinted-listing-age';
+import type { ImageCrop } from '../../../core/models/image-crop';
 import type { MarketplaceId } from '../../../core/services/marketplace-settings.service';
 export interface MarketplaceListingReference {
   readonly platform: MarketplaceId;
@@ -49,6 +50,7 @@ export interface MarketplaceOverviewListing {
   readonly currency: string | null;
   readonly imageUrl: string | null;
   readonly originalCoverPath?: string;
+  readonly coverCrop?: ImageCrop | null;
   readonly publishedAt: string | null;
   readonly createdAt?: string | null;
   readonly publishedOn?: string | null;

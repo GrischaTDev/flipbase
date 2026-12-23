@@ -7,6 +7,8 @@ export interface ListingImageDraft {
   readonly crop?: ImageCrop | null;
   readonly key: string;
   readonly storagePath: string | null;
+  /** Vorlagenfoto, das noch nicht zum neuen Entwurf gehört. null bezeichnet ein Anbieterfoto. */
+  readonly sourceStoragePath?: string | null;
   readonly file: File | null;
   readonly fileName: string;
   readonly previewUrl: string;

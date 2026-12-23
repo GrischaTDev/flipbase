@@ -11,6 +11,7 @@ import { LucideChevronLeft, LucideChevronRight } from '@lucide/angular';
 import { ButtonComponent } from '../button/button.component';
 import { ModalShellComponent } from '../modal-shell/modal-shell.component';
 import { ProductThumbnailComponent } from '../product-thumbnail/product-thumbnail.component';
+import type { ImageCrop } from '../../../core/models/image-crop';
 
 @Component({
   selector: 'app-product-gallery',
@@ -25,6 +26,7 @@ import { ProductThumbnailComponent } from '../product-thumbnail/product-thumbnai
 })
 export class ProductGalleryComponent {
   readonly images = input<readonly string[]>([]);
+  readonly crops = input<readonly (ImageCrop | null)[] | undefined>();
   readonly title = input.required<string>();
   readonly previewImages = computed(() => this.images().slice(0, 5));
   readonly selectedIndex = linkedSignal<readonly string[], number | null>({

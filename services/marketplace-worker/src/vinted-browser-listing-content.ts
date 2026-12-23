@@ -51,8 +51,21 @@ function priceCents(input: string): number {
 }
 
 /** Fotoraster der Maske, sobald alle Bilder geladen sind; ein halb geladenes Raster ist ein Fehler. */
-export async function readLoadedVintedListingPhotos(page: Page): Promise<VintedListingPhotoState> {
-  return loadedPhotos(page);
+function bindUploadPreviews(
+  photos: VintedListingPhotoState,
+  receipts?: ReadonlyMap<string, string>,
+) {
+  for (const item of photos.items) {
+    if (item.localUrl && receipts?.has(item.localUrl)) item.url = item.localUrl;
+  }
+  return photos;
+}
+
+export async function readLoadedVintedListingPhotos(
+  page: Page,
+  receipts?: ReadonlyMap<string, string>,
+): Promise<VintedListingPhotoState> {
+  return bindUploadPreviews(await loadedPhotos(page), receipts);
 }
 
 async function loadedPhotos(page: Page): Promise<VintedListingPhotoState> {
@@ -188,6 +201,8 @@ export async function readOpenVintedListingContent(
   onStep: (step: VintedListingReadStep) => void = () => undefined,
   preparedContent?: Pick<VintedListingContent, 'categoryId' | 'brandId' | 'brandLabel' | 'sizeId'>,
   categoryChanged = preparedContent !== undefined,
+  uploadReceipts?: ReadonlyMap<string, string>,
+  originalUrls?: readonly string[],
 ): Promise<VintedListingCurrentContent> {
   onStep('values');
   const before = await page.evaluate(collectVintedListingFormValues, {
@@ -197,7 +212,7 @@ export async function readOpenVintedListingContent(
   if (!before) throw invalid();
   const textAttributes = await readVintedListingTextAttributes(page);
   onStep('photos');
-  const photosBefore = await loadedPhotos(page);
+  const photosBefore = await readLoadedVintedListingPhotos(page, uploadReceipts);
   if (photosBefore.items.some((item) => item.url === null)) throw invalid();
   await check();
   onStep('category');
@@ -239,7 +254,10 @@ export async function readOpenVintedListingContent(
     allowMissingAiPhoto: true,
     allowMissingBump: true,
   });
-  const photosAfter = await page.evaluate(collectVintedListingPhotoState);
+  const photosAfter = bindUploadPreviews(
+    await page.evaluate(collectVintedListingPhotoState),
+    uploadReceipts,
+  );
   const textAfter = await readVintedListingTextAttributes(page);
   if (
     !sameValues(before, after) ||
@@ -299,6 +317,15 @@ export async function readOpenVintedListingContent(
     schema,
   };
   await check();
+  if (preparedContent && uploadReceipts?.size && originalUrls) {
+    // Nur zur Kontrolle vor dem Klick. Der öffentliche Parser akzeptiert weiterhin ausschließlich CDN-Adressen.
+    const checked = parseVintedListingCurrentContent(
+      { ...result, photoUrls: originalUrls },
+      accountId,
+      externalId,
+    );
+    return { ...checked, photoUrls: result.photoUrls };
+  }
   return parseVintedListingCurrentContent(result, accountId, externalId);
 }
 

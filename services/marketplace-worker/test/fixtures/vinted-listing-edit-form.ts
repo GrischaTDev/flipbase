@@ -79,6 +79,8 @@ export async function createVintedListingEditFormFixture(
     itemApi?: 'full' | 'reference' | 'foreign-photo-urls';
     /** Die Inseratabfrage kann dieselben Fotos in einer anderen CDN-Variante liefern. */
     itemPhotoUrls?: ReadonlyMap<string, string>;
+    /** Lokale Blob-Vorschauen mit separatem Vinted-Upload. null bedeutet HTTP 200 ohne Bildbeleg. */
+    directPhotoFolders?: readonly (string | null)[];
     /** Vinted liefert den gespeicherten Titel normalisiert zurück, zum Beispiel ohne doppelte Leerzeichen. */
     itemApiTitle?: string;
     modernControls?: boolean;
@@ -97,6 +99,7 @@ export async function createVintedListingEditFormFixture(
   } = {},
 ) {
   let saves = 0,
+    uploads = 0,
     writes = 0,
     listOpens = 0,
     itemReads = 0,
@@ -210,6 +213,14 @@ export async function createVintedListingEditFormFixture(
       return route.fulfill({
         json: { user: { id: options.foreign ? '456' : '123', login: 'fixture' } },
       });
+    if (url.pathname === '/images/public/api/v2/images' && route.request().method() === 'POST') {
+      const id = options.directPhotoFolders?.[uploads];
+      uploads++;
+      return route.fulfill({
+        headers: { 'Access-Control-Allow-Origin': 'https://www.vinted.de' },
+        json: id ? { id, user_id: 123, signature: 'fixture' } : {},
+      });
+    }
     // Wie bei Vinted: Die Bearbeitungsmaske erhält das Inserat mit seiner Kategorie hierüber.
     if (url.pathname === '/api/v2/item_upload/items/98765' && route.request().method() === 'PUT') {
       saves++;
@@ -355,9 +366,21 @@ export async function createVintedListingEditFormFixture(
       renderPhotos();
       // Hochgeladene Dateien erscheinen nach kurzer Verarbeitung mit neuer Adresse am Ende.
       window.fixtureUploads=[];
-      document.querySelector('[name=photos]').onchange=event=>{
+      const uploadedPhotos = new Map();
+      document.querySelector('[name=photos]').onchange=async event=>{
         for(const file of event.target.files){
           const number=window.fixtureUploads.push({name:file.name,type:file.type,size:file.size});
+          if (${!!options.directPhotoFolders}) {
+            const preview=URL.createObjectURL(file);
+            photos.push(preview);
+            renderPhotos();
+            const body=new FormData();
+            body.append('photo_type','item');
+            body.append('stream',file,'edited.jpg');
+            const receipt=await (await fetch('https://api.vinted.de/images/public/api/v2/images',{method:'POST',body})).json();
+            if(receipt.id) uploadedPhotos.set(preview,'https://images1.vinted.net/tc/'+receipt.id+'/f800/'+(1788289000+number)+'.webp?s='+'a'.repeat(40));
+            continue;
+          }
           setTimeout(()=>{photos.push('https://images1.vinted.net/tc/upload'+number+'/f800/'+(1788289000+number)+'.webp');renderPhotos();},200);
         }
         event.target.value='';
@@ -436,7 +459,7 @@ export async function createVintedListingEditFormFixture(
           ${state.shoulderWidth === undefined ? '' : "shoulderWidth:document.getElementById('shoulder_width').value,"}
           title:document.querySelector('[name=title]').value,description:document.querySelector('[name=description]').value,price:document.querySelector('[name=price]').value,
           brand:one('brand'),size:one('size'),condition:one('condition'),colors:selected('color').map(identifier),materials:selected('material').map(identifier),
-          packageSize:[2,3].find(id=>document.querySelector('#package_type_selector_'+id).checked)??null,photos})});
+          packageSize:[2,3].find(id=>document.querySelector('#package_type_selector_'+id).checked)??null,photos:photos.map(url=>uploadedPhotos.get(url)??url)})});
         ${options.noSaveNavigation ? '' : "location.href='/items/98765';"}
       };
       </script>`,
@@ -444,6 +467,7 @@ export async function createVintedListingEditFormFixture(
   });
   return {
     saves: () => saves,
+    uploads: () => uploads,
     readsDuringSave: () => readsDuringSave,
     writes: () => writes,
     state: () => state,

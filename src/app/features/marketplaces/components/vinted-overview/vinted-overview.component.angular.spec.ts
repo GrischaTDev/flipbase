@@ -260,9 +260,10 @@ describe('VintedOverviewComponent', () => {
         node.textContent?.trim(),
       );
     expect(values()).toEqual(['–', '–', '–']);
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(values()).toEqual(['81', '27', '12']);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(values()).toEqual(['81', '27', '12']);
+    });
     expect(
       element.querySelector('[data-listing-preview] [data-overview-account]')?.textContent,
     ).toContain('Konto B');

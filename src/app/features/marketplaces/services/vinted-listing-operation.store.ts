@@ -5,7 +5,10 @@ import {
   parseVintedAccountAction,
   type VintedAccountAction,
 } from '../models/vinted-account-action';
-import { claimVintedAccountActionNotification } from './vinted-account-action-transport';
+import {
+  claimVintedAccountActionNotification,
+  VintedPhotoEditRejectedError,
+} from './vinted-account-action-transport';
 import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import { ToastService } from '../../../shared/components/toast/toast.service';
@@ -13,6 +16,12 @@ import type { MarketplaceEntry } from '../models/marketplace-read.models';
 import type { VintedListingJob } from '../models/vinted-listing-job';
 import type { VintedListingDraft } from '../models/vinted-listing-draft';
 import type { VintedRelistingPlanRecord } from '../models/vinted-relisting-plan';
+import {
+  photoEditKey,
+  readPhotoEdit,
+  storePhotoEdit,
+  type VintedPhotoEdit,
+} from '../models/vinted-local-photo-edit';
 
 export interface VintedListingOperation {
   readonly key: string;
@@ -23,6 +32,7 @@ export interface VintedListingOperation {
   readonly entryId: string;
   readonly title: string;
   readonly imageUrl: string | null;
+  readonly coverCrop?: MarketplaceEntry['coverCrop'];
   readonly startedAt: string;
   readonly state: 'running' | 'success' | 'error';
   readonly message: string;
@@ -308,8 +318,29 @@ export class VintedListingOperationStore {
   }
 
   /** Speichert eine Bearbeitung im Hintergrund; die Artikelansicht ist dann schon geschlossen. */
-  async updateListing(entry: MarketplaceEntry, save: () => Promise<void>): Promise<void> {
-    return this.run(entry, 'edit', save);
+  async updateListing(
+    entry: MarketplaceEntry,
+    save: () => Promise<void>,
+    photoEdit?: VintedPhotoEdit,
+  ): Promise<void> {
+    return this.run(entry, 'edit', save, false, undefined, photoEdit);
+  }
+
+  /** Nur die noch nicht bestätigte Änderung desselben Kontos und Fotostands anbieten. */
+  failedPhotoEdit(entry: MarketplaceEntry, base: readonly string[]): VintedPhotoEdit | undefined {
+    const userId = this.auth.currentUser()?.id;
+    if (
+      !userId ||
+      entry.workspaceId !== this.workspace.currentWorkspace()?.id ||
+      this.isRunning(entry)
+    )
+      return;
+    return readPhotoEdit(photoEditKey(userId, entry), base);
+  }
+
+  forgetPhotoEdit(entry: MarketplaceEntry): void {
+    const userId = this.auth.currentUser()?.id;
+    if (userId) storePhotoEdit(photoEditKey(userId, entry));
   }
 
   async prepareRelisting(entry: MarketplaceEntry, prepare: () => Promise<void>): Promise<void> {
@@ -363,6 +394,7 @@ export class VintedListingOperationStore {
     action: () => Promise<void>,
     removeWhenPrepared = false,
     targetPriceCents?: number,
+    photoEdit?: VintedPhotoEdit,
   ): Promise<void> {
     const userId = this.auth.currentUser()?.id;
     if (
@@ -372,6 +404,7 @@ export class VintedListingOperationStore {
     )
       throw new Error('Die Aktion ist für diesen Artikel nicht verfügbar.');
     const key = crypto.randomUUID();
+    if (kind === 'edit') this.forgetPhotoEdit(entry);
     this.actions.update((actions) => [
       {
         key,
@@ -382,6 +415,7 @@ export class VintedListingOperationStore {
         entryId: entry.id,
         title: entry.title,
         imageUrl: entry.imageUrl,
+        coverCrop: entry.coverCrop,
         startedAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         state: 'running',
@@ -413,6 +447,8 @@ export class VintedListingOperationStore {
             : 'Preis erfolgreich geändert',
       );
     } catch (error) {
+      if (photoEdit && error instanceof VintedPhotoEditRejectedError)
+        storePhotoEdit(photoEditKey(userId, entry), photoEdit);
       this.finish(
         key,
         'error',

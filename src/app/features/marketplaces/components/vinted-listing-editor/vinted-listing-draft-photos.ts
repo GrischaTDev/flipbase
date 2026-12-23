@@ -243,8 +243,9 @@ export class VintedListingDraftPhotos {
     try {
       return await this.photoSources.read(url, scope);
     } catch (error) {
-      if (!image.storagePath || !this.imageApi.downloadOriginal) throw error;
-      return this.imageApi.downloadOriginal(image.storagePath);
+      const path = image.storagePath ?? image.sourceStoragePath;
+      if (!path || !this.imageApi.downloadOriginal) throw error;
+      return this.imageApi.downloadOriginal(path);
     }
   }
 
@@ -266,16 +267,23 @@ export class VintedListingDraftPhotos {
   }
 
   setListingSourcePhotos(
-    photos: readonly Pick<ListingImageDraft, 'previewUrl' | 'fileName' | 'originalByteSize'>[],
+    photos: readonly (Pick<
+      ListingImageDraft,
+      'previewUrl' | 'fileName' | 'originalByteSize' | 'crop'
+    > & { storagePath?: string | null })[],
   ): void {
     this.images.set(
-      photos.map(({ previewUrl, fileName, originalByteSize }) => ({
-        ...(originalByteSize === undefined ? {} : { originalByteSize }),
+      photos.map((photo) => ({
+        ...(photo.originalByteSize !== undefined
+          ? { originalByteSize: photo.originalByteSize }
+          : {}),
+        ...(photo.crop ? { crop: photo.crop } : {}),
         key: crypto.randomUUID(),
         storagePath: null,
+        sourceStoragePath: photo.storagePath ?? null,
         file: null,
-        fileName,
-        previewUrl,
+        fileName: photo.fileName,
+        previewUrl: photo.previewUrl,
       })),
     );
   }

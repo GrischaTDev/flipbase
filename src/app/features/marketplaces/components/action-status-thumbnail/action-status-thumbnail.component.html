@@ -3,6 +3,7 @@
     size="md"
     fit="cover"
     [src]="imageUrl() ?? null"
+    [crop]="crop()"
     (imageFailed)="failed.set(true)"
   />
   <span

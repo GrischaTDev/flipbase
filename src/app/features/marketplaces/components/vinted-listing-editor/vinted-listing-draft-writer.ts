@@ -211,8 +211,10 @@ export class VintedListingDraftWriter {
       for (const [index, image] of selection.entries()) {
         let id = image.key;
         const stored = draft.images.find((entry) => entry.id === image.key);
-        const renamed = stored && !image.file && stored.fileName !== image.fileName;
-        let originalFile = image.originalFile ?? (image.crop ? null : image.file);
+        const renamed = stored && (!image.file || image.crop) && stored.fileName !== image.fileName;
+        // Der Cropper gibt die gelesene Quelldatei zurück. Bei gespeicherten Bildern bleibt sie unverändert.
+        let originalFile =
+          stored && image.crop ? null : (image.originalFile ?? (image.crop ? null : image.file));
         if (!originalFile && !stored && this.session.templateEntry()) {
           this.session.progress.set(`Foto ${index + 1} von ${selection.length} wird geladen …`);
           originalFile = await this.photos.readTemplatePhoto(image);
@@ -245,6 +247,7 @@ export class VintedListingDraftWriter {
                     file: null,
                     originalFile: null,
                     storagePath: added.storagePath,
+                    sourceStoragePath: undefined,
                   }
                 : entry,
             ),

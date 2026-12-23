@@ -132,6 +132,7 @@
                           class="block w-full"
                           [class.opacity-60]="status?.busy"
                           [src]="thumbnails().get(draft.id) ?? null"
+                          [crop]="draft.photoOptions?.crops?.[draft.images[0]?.id ?? '']"
                           alt=""
                           size="listing"
                           [priority]="index < 8"
@@ -198,6 +199,7 @@
                     } @else {
                       <app-product-thumbnail
                         [src]="thumbnails().get(draft.id) ?? null"
+                        [crop]="draft.photoOptions?.crops?.[draft.images[0]?.id ?? '']"
                         alt=""
                         size="md"
                         fit="cover"

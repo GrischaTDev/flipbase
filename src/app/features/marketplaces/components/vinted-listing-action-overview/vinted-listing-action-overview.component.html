@@ -4,7 +4,11 @@
     <app-notice-banner announcement="alert">{{ message }}</app-notice-banner>
   }
   <div class="flex min-w-0 items-start gap-3">
-    <app-action-status-thumbnail [state]="item.indicator" [imageUrl]="item.imageUrl" />
+    <app-action-status-thumbnail
+      [state]="item.indicator"
+      [imageUrl]="item.imageUrl"
+      [crop]="item.crop"
+    />
     <div class="min-w-0 flex-1">
       <p class="text-body font-medium leading-5 text-fb-text-primary">
         {{ item.job.relistExternalId ? 'Relisten · ' : '' }}{{ item.label }}

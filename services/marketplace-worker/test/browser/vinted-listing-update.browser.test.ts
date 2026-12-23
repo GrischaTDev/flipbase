@@ -680,6 +680,236 @@ for (const itemApi of ['full', 'reference'] as const) {
   });
 }
 
+const directPhotoFolders = ['a', 'b', 'c', 'd'].map((letter) => letter.repeat(33));
+
+async function localPhotos(page: Page, count: number) {
+  const bytes = Buffer.from(
+    await page.evaluate(
+      () => document.createElement('canvas').toDataURL('image/jpeg').split(',')[1]!,
+    ),
+    'base64',
+  );
+  return Array.from({ length: count }, (_, index) => ({
+    index,
+    bytes,
+    fileName: 'photo' + index + '.jpg',
+    mimeType: 'image/jpeg' as const,
+  }));
+}
+
+test('bestätigt zwei vollständige Fotoersetzungen per direktem Fotoabruf ohne zweite Maske', async () => {
+  const browser = await firefox.launch();
+  try {
+    const page = await newListingPage(browser);
+    const photos = editFormPhotoUrls.slice(0, 2);
+    const folders = directPhotoFolders.slice(0, 2);
+    const fixture = await createVintedListingEditFormFixture(page, {
+      state: { photos },
+      saveApi: 'acknowledged',
+      noSaveNavigation: true,
+      directPhotoFolders: folders,
+    });
+    let reads = 0;
+    const savedUrls = folders.map(
+      (folder, i) =>
+        `https://images2.vinted.net/t/${folder}/f800/1234567${i}.jpeg?s=${'d'.repeat(40)}`,
+    );
+    await page.route('**/api/v2/item_upload/items/98765', async (route) => {
+      if (route.request().method() !== 'GET' || !fixture.saves()) return route.fallback();
+      reads++;
+      return route.fulfill({
+        json: {
+          item: {
+            id: 98765,
+            user_id: 123,
+            photos: savedUrls.map((url, i) => ({ id: 9000 + i, url })),
+          },
+        },
+      });
+    });
+    const prepared: string[][] = [],
+      saved: string[][] = [];
+    assert.equal(
+      await updateVintedListingContent(
+        page,
+        '123',
+        '98765',
+        base,
+        base,
+        allow,
+        1200,
+        { base: photos, desired: photos, replacementIndexes: [0, 1] },
+        undefined,
+        undefined,
+        await localPhotos(page, 2),
+        (urls) => saved.push([...urls]),
+        async (urls) => {
+          assert.equal(fixture.saves(), 0);
+          prepared.push([...urls]);
+        },
+      ),
+      'confirmed',
+    );
+    assert.deepEqual(prepared, [folders.map((folder) => 'id:' + folder)]);
+    assert.deepEqual(saved, [savedUrls]);
+    assert.equal(fixture.uploads(), 2);
+    assert.equal(fixture.saves(), 1);
+    assert.equal(fixture.listOpens(), 0);
+    assert.equal(fixture.formLoads(), 1);
+    assert.equal(reads, 1);
+  } finally {
+    await browser.close();
+  }
+});
+
+for (const mode of ['Antwort', 'frische Maske', 'vertauscht', 'auch Merkmale'] as const) {
+  test(`vier direkte Fotouploads mit lokaler Vorschau und genau einem Speichern – ${mode}`, async () => {
+    const browser = await firefox.launch();
+    try {
+      const page = await newListingPage(browser);
+      const photos = [
+        ...editFormPhotoUrls,
+        'https://images1.vinted.net/tc/fixtureD/f800/1788288109.webp',
+      ];
+      const fixture = await createVintedListingEditFormFixture(page, {
+        state: { photos },
+        directPhotoFolders,
+        noSaveNavigation: true,
+        saveApi:
+          mode === 'frische Maske'
+            ? 'acknowledged'
+            : mode === 'auch Merkmale'
+              ? 'saved'
+              : 'photos-only',
+        staleItemReads: mode === 'frische Maske' || mode === 'Antwort',
+      });
+      if (mode === 'vertauscht') {
+        await page.route('**/api/v2/item_upload/items/98765', async (route) => {
+          if (route.request().method() !== 'PUT') return route.fallback();
+          const item = route.request().postDataJSON();
+          item.photos.reverse();
+          return route.fallback({ postData: JSON.stringify(item) });
+        });
+      }
+      const prepared: string[][] = [],
+        saved: string[][] = [];
+      const content =
+        mode === 'auch Merkmale' ? { ...base, conditionId: 3, conditionLabel: 'Gut' } : base;
+      const result = await updateVintedListingContent(
+        page,
+        '123',
+        '98765',
+        base,
+        content,
+        allow,
+        1200,
+        { base: photos, desired: photos, replacementIndexes: [0, 1, 2, 3] },
+        undefined,
+        undefined,
+        await localPhotos(page, 4),
+        (urls) => saved.push([...urls]),
+        async (urls) => {
+          prepared.push([...urls]);
+        },
+      );
+      assert.equal(result, mode === 'vertauscht' ? 'unconfirmed' : 'confirmed');
+      assert.equal(fixture.uploads(), 4);
+      assert.equal(fixture.saves(), 1);
+      assert.deepEqual(prepared, [directPhotoFolders.map((folder) => 'id:' + folder)]);
+      assert.deepEqual(saved, mode === 'vertauscht' ? [] : [fixture.state().photos]);
+      assert.ok(
+        fixture.state().photos.every((url) => url.startsWith('https://images1.vinted.net/tc/')),
+      );
+      assert.equal(fixture.formLoads(), mode === 'frische Maske' || mode === 'vertauscht' ? 2 : 1);
+      if (mode === 'auch Merkmale') assert.equal(fixture.state().condition, 3);
+      else assert.equal(fixture.listOpens(), 0);
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
+test('eine Blob-Vorschau ohne Uploadbeleg oder mit doppelter ID darf nicht zum Speichern führen', async () => {
+  const browser = await firefox.launch();
+  try {
+    for (const folders of [[null], [directPhotoFolders[0]!, directPhotoFolders[0]!]]) {
+      const page = await newListingPage(browser);
+      const photos = editFormPhotoUrls.slice(0, folders.length);
+      const fixture = await createVintedListingEditFormFixture(page, {
+        state: { photos },
+        directPhotoFolders: folders,
+        saveApi: 'saved',
+      });
+      const files = await localPhotos(page, folders.length);
+      let prepared = 0;
+      await assert.rejects(
+        updateVintedListingContent(
+          page,
+          '123',
+          '98765',
+          base,
+          base,
+          allow,
+          800,
+          { base: photos, desired: photos, replacementIndexes: files.map((file) => file.index) },
+          undefined,
+          undefined,
+          files,
+          undefined,
+          async () => {
+            prepared++;
+          },
+        ),
+        folders[0] === null
+          ? /Speichern abgebrochen bei fotos hochladen photo upload unverified/
+          : /Speichern abgebrochen bei fotos hochladen photo preview confirm/,
+      );
+      assert.equal(fixture.uploads(), folders.length);
+      assert.equal(fixture.saves(), 0);
+      assert.equal(prepared, 0);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('eine entfernte Original-ID zählt auch vor dem Speichern nicht als neuer Upload', async () => {
+  const browser = await firefox.launch();
+  try {
+    const page = await newListingPage(browser);
+    const [folder] = directPhotoFolders;
+    const photos = [
+      `https://images1.vinted.net/tc/${folder}/f800/1788288105.webp`,
+      editFormPhotoUrls[1],
+    ];
+    const fixture = await createVintedListingEditFormFixture(page, {
+      state: { photos },
+      directPhotoFolders: [folder!],
+      saveApi: 'saved',
+    });
+    await assert.rejects(
+      updateVintedListingContent(
+        page,
+        '123',
+        '98765',
+        base,
+        base,
+        allow,
+        800,
+        { base: photos, desired: photos.slice(1), replacementIndexes: [0] },
+        undefined,
+        undefined,
+        await localPhotos(page, 1),
+      ),
+      /Speichern abgebrochen bei gegenlesen fotos/,
+    );
+    assert.equal(fixture.uploads(), 1);
+    assert.equal(fixture.saves(), 0);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('does not save when a cropped photo cannot be downloaded', async () => {
   const [first, second] = editFormPhotoUrls;
   const browser = await firefox.launch();

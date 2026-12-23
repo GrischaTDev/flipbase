@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   runVintedAccountAction,
   VintedAccountActionRejectedError,
+  VintedPhotoEditRejectedError,
   VintedAccountActionSupersededError,
 } from './vinted-account-action-transport';
 import type { VintedAccountAction } from '../models/vinted-account-action';
@@ -24,6 +25,32 @@ const scope = {
 };
 const entryId = '33333333-3333-4333-8333-333333333333';
 const path = '/marketplace-browser/listings/price/save';
+it.each(['failed', 'outcome_unknown'] as const)(
+  'erlaubt die Wiederherstellung nur bei bestätigtem Abbruch vor dem Schreiben (%s)',
+  async (state) => {
+    mockActionFetch((_input, init) => {
+      const body = JSON.parse(String(init?.body));
+      return Response.json(
+        {
+          action: {
+            ...action(body.requestId, state),
+            kind: 'listing_edit_intent',
+            canRetryPhotoEdit: true,
+          },
+        },
+        { status: 202 },
+      );
+    });
+    const pending = runVintedAccountAction(
+      '/marketplace-browser/listings/edit/intent',
+      { ...scope, entryId, intent: {} },
+      token,
+    );
+    if (state === 'failed')
+      await expect(pending).rejects.toBeInstanceOf(VintedPhotoEditRejectedError);
+    else expect((await pending).status).toBe(502);
+  },
+);
 const request = { ...scope, entryId, expectedPriceCents: 1000, priceCents: 1200 };
 const token = `header.${btoa(JSON.stringify({ sub: 'user-a' }))}.signature`;
 function action(

@@ -1,4 +1,5 @@
 import type { VintedProfileDetails } from './vinted-profile-edit.models';
+import type { ImageCrop } from '../../../core/models/image-crop';
 import type { AccountScope, MarketplaceConnection, MarketplaceMetrics } from './marketplace.models';
 import type {
   MarketplaceNegotiationOffer,
@@ -33,6 +34,12 @@ export interface MarketplaceEntry extends AccountScope {
   readonly status: string | null;
   readonly imageUrl: string | null;
   readonly originalCoverPath?: string;
+  readonly coverCrop?: ImageCrop | null;
+  /** Nur unbeschnittene Bilddateien haben einen Zuschnitt für die Anzeige. */
+  readonly imageCrops?: readonly (ImageCrop | null)[];
+  /** Die gespeicherte Auswahl bezieht sich beim erneuten Bearbeiten immer auf das Original. */
+  readonly localImageCrops?: Readonly<Record<string, ImageCrop>>;
+  readonly localOriginalUrls?: Readonly<Record<string, string>>;
   readonly imageUrls?: readonly string[];
   /** Private Bildkennungen in derselben Reihenfolge wie die angezeigten Vorschauen. */
   readonly localImageIds?: readonly string[];

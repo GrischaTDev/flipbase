@@ -43,7 +43,12 @@ export class VintedExistingListingPhotoStudioComponent {
   private readonly saved = new WeakSet<Blob>();
   private aiListingFolderScope: VintedListingPhotoScope | null = null;
   private aiListingFolderId: string | null = null;
-  protected readonly photoOptions = emptyVintedListingPhotoOptions();
+  protected readonly photoOptions = computed(() => ({
+    ...emptyVintedListingPhotoOptions(),
+    crops: Object.fromEntries(
+      this.photos().flatMap(({ key, previewCrop }) => (previewCrop ? [[key, previewCrop]] : [])),
+    ),
+  }));
   protected readonly adjustment = emptyVintedListingPhotoAdjustment();
   protected readonly selectedIndex = signal(0);
   protected readonly images = computed<readonly ListingImageDraft[]>(() =>

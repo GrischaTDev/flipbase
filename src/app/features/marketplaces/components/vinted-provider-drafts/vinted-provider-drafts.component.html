@@ -30,6 +30,7 @@
             <app-product-thumbnail
               [class]="viewMode() === 'grid' ? 'block w-full' : 'block shrink-0'"
               [src]="draft.imageUrl"
+              [crop]="draft.coverCrop"
               alt=""
               [size]="viewMode() === 'grid' ? 'listing' : 'md'"
               [priority]="index < 8"

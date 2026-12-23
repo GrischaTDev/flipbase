@@ -42,6 +42,23 @@ $$;
 revoke all on function public.marketplace_remember_listing_photo_source(public.marketplace_listing_jobs,text) from public,anon,authenticated;
 grant execute on function public.marketplace_remember_listing_photo_source(public.marketplace_listing_jobs,text) to service_role;
 
+-- Nur der unveränderliche Veröffentlichungsauftrag belegt den damaligen Zuschnitt.
+-- Derselbe Entwurf kann inzwischen andere Bilder haben oder zu weiteren Inseraten gehören.
+create or replace function public.marketplace_listing_source_options(p_source public.marketplace_listing_photo_sources)
+returns jsonb language sql stable security invoker set search_path = '' as $$
+  select nullif(j.snapshot->'photoOptions', 'null'::jsonb)
+  from public.marketplace_listing_jobs j
+  where j.draft_id = p_source.draft_id and j.workspace_id = p_source.workspace_id
+    and j.connection_id = p_source.connection_id and j.external_account_id = p_source.external_account_id
+    and j.external_id = p_source.external_id and j.action = 'publish' and j.state = 'confirmed'
+    and j.snapshot->'images' = p_source.images
+  order by j.created_at, j.id limit 1
+$$;
+revoke all on function public.marketplace_listing_source_options(public.marketplace_listing_photo_sources)
+  from public, anon, authenticated;
+grant execute on function public.marketplace_listing_source_options(public.marketplace_listing_photo_sources)
+  to service_role;
+
 -- Kontrollierter Lesezugriff auf privat gesicherte Originale, auch wenn der Arbeitsentwurf archiviert wurde.
 create or replace function public.marketplace_read_listing_photo_sources(p_workspace_id uuid,p_connection_id uuid,p_external_ids text[])
 returns jsonb language plpgsql volatile security definer set search_path='' as $$
@@ -61,9 +78,13 @@ begin
 
   select coalesce(jsonb_agg(jsonb_build_object(
       'externalId',source.external_id,'currentImages',source.current_images,
-      'draft',public.marketplace_listing_draft_document(draft)||jsonb_build_object('images',source.images,'photoOptions',null,'connectionId',source.connection_id)
+      'currentPhotoOptions',case when source.current_images is null then saved.options
+        else public.marketplace_keep_photo_option_images(saved.options,
+          array(select img->>'id' from jsonb_array_elements(source.current_images) img)) end,
+      'draft',public.marketplace_listing_draft_document(draft)||jsonb_build_object('images',source.images,'photoOptions',saved.options,'connectionId',source.connection_id)
     )),'[]'::jsonb) into v_items
     from public.marketplace_listing_photo_sources source join public.marketplace_listing_drafts draft on draft.id=source.draft_id and draft.workspace_id=source.workspace_id
+    cross join lateral public.marketplace_listing_source_options(source) saved(options)
     where source.workspace_id=p_workspace_id and source.connection_id=p_connection_id and source.external_account_id=v_account and source.external_id=any(p_external_ids);
   return jsonb_build_object('items',v_items);
 end;

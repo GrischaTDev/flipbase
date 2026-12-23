@@ -1,4 +1,5 @@
 import {
+  parseVintedImageCrop,
   parseVintedListingPhotoOptions,
   type VintedListingPhotoOptions,
 } from './vinted-listing-photo-options';
@@ -8,8 +9,12 @@ import {
   type VintedListingTemplateFields,
 } from './vinted-listing-content';
 import { validateFavoriteOffer } from './vinted-favorite-messages';
+import type { ImageCrop } from '../../../core/models/image-crop';
 
 export interface VintedListingImage {
+  readonly originalImageId?: string;
+  readonly originalImage?: VintedListingImage;
+  readonly originalCrop?: ImageCrop;
   readonly id: string;
   readonly storagePath: string;
   readonly fileName: string;
@@ -73,6 +78,7 @@ export function parseVintedListingImages(
   images: unknown,
   workspaceId: string,
   draftId: string,
+  includeOriginal = false,
 ): readonly VintedListingImage[] {
   if (!Array.isArray(images) || images.length > 100) return invalid();
   const imageIds = new Set<string>();
@@ -95,8 +101,21 @@ export function parseVintedListingImages(
     )
       return invalid();
     imageIds.add(imageId);
+    const originalCrop = parseVintedImageCrop(image['originalCrop']);
+    if (image['originalCrop'] != null && !originalCrop) return invalid();
+    if (!includeOriginal && (originalCrop || image['originalImage'] != null)) return invalid();
+    const originalImage =
+      image['originalImage'] == null
+        ? null
+        : parseVintedListingImages([image['originalImage']], workspaceId, draftId)[0];
+    if (originalImage && (!originalCrop || originalImage.id !== image['originalImageId']))
+      return invalid();
     return {
       id: imageId,
+      ...(originalImage ? { originalImage } : {}),
+      ...(originalCrop
+        ? { originalCrop, originalImageId: listingIdentifier(image['originalImageId']) }
+        : {}),
       storagePath,
       fileName: text(image['fileName']),
       mimeType: mimeType as VintedListingImage['mimeType'],

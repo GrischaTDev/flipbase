@@ -51,6 +51,7 @@ export function normalizeVintedPublication(
     currency: entry.currency,
     imageUrl: entry.imageUrl,
     originalCoverPath: entry.originalCoverPath,
+    coverCrop: entry.coverCrop,
     publishedAt: vintedPublicationIsOnline(entry.publicationState)
       ? (entry.publishedAt ?? null)
       : null,

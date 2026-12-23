@@ -7,6 +7,8 @@ import {
   output,
 } from '@angular/core';
 import { LucideImage, LucideShirt } from '@lucide/angular';
+import type { ImageCrop } from '../../../core/models/image-crop';
+import { ImageCropPreviewDirective } from './image-crop-preview.directive';
 
 const placeholderColors = [
   'var(--fb-product-placeholder-ice)',
@@ -18,13 +20,14 @@ const placeholderColors = [
 
 @Component({
   selector: 'app-product-thumbnail',
-  imports: [LucideImage, LucideShirt],
+  imports: [LucideImage, LucideShirt, ImageCropPreviewDirective],
   templateUrl: './product-thumbnail.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'inline-flex shrink-0 align-middle', '[class.w-full]': "size() === 'reference'" },
 })
 export class ProductThumbnailComponent {
   readonly src = input<string | null>(null);
+  readonly crop = input<ImageCrop | null | undefined>(null);
   readonly alt = input('');
   readonly garmentPlaceholder = computed(() =>
     ['sm', 'md', 'listing', 'listing-detail', 'gallery'].includes(this.size()),

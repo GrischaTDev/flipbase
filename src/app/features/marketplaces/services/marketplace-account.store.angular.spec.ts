@@ -1096,7 +1096,15 @@ describe('Inseratbeschreibungen und Kennzahlen', () => {
       item.id,
     );
     expect(store.snapshot()?.publications.items[0]?.imageUrls).toEqual(listing.photoUrls);
-    const updated = { ...item, imageUrls: listing.photoUrls.slice(1), text: 'Neuer Text' };
+    const updated = {
+      ...item,
+      imageUrl: 'https://private.example.test/edited',
+      imageUrls: ['https://private.example.test/edited'],
+      localImageIds: ['42'],
+      localImageCrops: { '42': { x: 0.1, y: 0, width: 0.6, height: 0.9, rotation: 0 as const } },
+      imageCrops: [null],
+      text: 'Neuer Text',
+    };
     read.resolve(updated);
     await Promise.all([saving, refresh]);
     store.replaceStoredPublication({ ...item, connectionId: accountB.connectionId });
@@ -1110,6 +1118,29 @@ describe('Inseratbeschreibungen und Kennzahlen', () => {
     );
     expect(api.readSnapshot).toHaveBeenCalledOnce();
     expect(browserApi.syncConnection).not.toHaveBeenCalled();
+  });
+
+  it('erhält das bestätigte Foto auch bei später eintreffender Kontoseite und beim erneuten Öffnen', async () => {
+    const before = publication('Vorher', 'loaded');
+    const item = before.publications.items[0]!;
+    api.readSnapshot.mockResolvedValue(before);
+    await settle();
+    const slow = deferred<MarketplaceSnapshot>();
+    api.readSnapshot.mockReturnValueOnce(slow.promise);
+    const loading = store.selectConnection(accountA.connectionId);
+    const updated = {
+      ...item,
+      imageUrl: 'https://private.example.test/new',
+      localImageIds: ['42'],
+      coverCrop: { x: 0.25, y: 0, width: 0.5, height: 1, rotation: 0 as const },
+    };
+    api.readPublication.mockResolvedValue(updated);
+    await store.refreshStoredPublication(accountA, item.id);
+    slow.resolve(before);
+    await loading;
+    await settle();
+    expect(store.snapshot()?.publications.items[0]).toEqual(updated);
+    expect(await store.readPublication(accountA.connectionId, item.id)).toEqual(updated);
   });
 
   it.each(['Konto', 'Workspace'])(

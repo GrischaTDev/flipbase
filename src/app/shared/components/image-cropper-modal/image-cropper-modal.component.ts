@@ -15,7 +15,13 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { ImageCropperComponent, ImageCroppedEvent, LoadedImage } from 'ngx-image-cropper';
+import {
+  ImageCropperComponent,
+  ImageCroppedEvent,
+  LoadedImage,
+  type CropperPosition,
+  type Dimensions,
+} from 'ngx-image-cropper';
 import imageCompression from 'browser-image-compression';
 import { ButtonComponent } from '../button/button.component';
 import { ModalShellComponent } from '../modal-shell/modal-shell.component';
@@ -53,6 +59,10 @@ const REMOTE_IMAGE_TIMEOUT_MS = 30_000;
 })
 export class ImageCropperModalComponent {
   readonly initialImageFile = input<File | null>(null);
+  readonly initialCrop = input<ImageCrop | null | undefined>(null);
+  readonly position = signal<CropperPosition | undefined>(undefined);
+  private readonly originalCrop = signal<ImageCrop | null>(null);
+  readonly transform = computed(() => ({ rotate: this.originalCrop()?.rotation ?? 0 }));
   readonly initialImageDataUrl = input<string | null>(null);
   readonly initialImageUrl = input<string | null>(null);
   readonly title = input('Bild zuschneiden');
@@ -98,7 +108,8 @@ export class ImageCropperModalComponent {
       const file = this.initialImageFile();
       const dataUrl = this.initialImageDataUrl();
       const url = this.initialImageUrl();
-      untracked(() => this.setSource(file, dataUrl, url));
+      const crop = this.initialCrop();
+      untracked(() => this.setSource(file, dataUrl, url, crop));
     });
     this.destroyRef.onDestroy(() => {
       this.cancelled = true;
@@ -126,20 +137,43 @@ export class ImageCropperModalComponent {
     event.stopPropagation();
   }
 
+  restoreCrop({ width, height }: Dimensions): void {
+    const crop = this.originalCrop();
+    if (!crop || this.position()) return;
+    this.position.set({
+      x1: crop.x * width,
+      y1: crop.y * height,
+      x2: (crop.x + crop.width) * width,
+      y2: (crop.y + crop.height) * height,
+    });
+  }
+
   imageCropped(event: ImageCroppedEvent): void {
     // Die Bibliothek erzeugt pro Bewegung eine URL; verwendet wird nur ihr Blob.
     if (event.objectUrl) URL.revokeObjectURL(event.objectUrl);
     if (!this.cancelled) {
       this.croppedBlob.set(event.blob ?? null);
       const size = this.sourceSize();
-      if (size)
-        this.crop.set({
+      if (size) {
+        const crop = {
           x: event.imagePosition.x1 / size.width,
           y: event.imagePosition.y1 / size.height,
           width: (event.imagePosition.x2 - event.imagePosition.x1) / size.width,
           height: (event.imagePosition.y2 - event.imagePosition.y1) / size.height,
-          rotation: 0,
-        });
+          rotation: this.originalCrop()?.rotation ?? 0,
+        };
+        // Die Bibliothek rundet die Bildkoordinaten auf Pixel. Diese Rundung ist keine neue Bearbeitung.
+        const original = this.originalCrop();
+        this.crop.set(
+          original &&
+            Math.abs(original.x - crop.x) * size.width < 1 &&
+            Math.abs(original.y - crop.y) * size.height < 1 &&
+            Math.abs(original.width - crop.width) * size.width < 1 &&
+            Math.abs(original.height - crop.height) * size.height < 1
+            ? original
+            : crop,
+        );
+      }
     }
   }
 
@@ -209,12 +243,15 @@ export class ImageCropperModalComponent {
     file: File | null,
     dataUrl: string | null = null,
     url: string | null = null,
+    crop: ImageCrop | null = null,
   ): void {
     this.abortSourceLoad();
     this.releaseLoadedImages();
     this.sourceVersion.update((version) => version + 1);
     const version = this.sourceVersion();
     this.crop.set(null);
+    this.originalCrop.set(crop);
+    this.position.set(undefined);
     this.sourceSize.set(null);
     this.croppedBlob.set(null);
     this.loadedUrlFile.set(null);

@@ -4771,6 +4771,7 @@ export type Database = {
           lease_expires_at: string | null
           not_before: string | null
           payload: Json | null
+          prepared_photo_urls: string[] | null
           provider_profile_id: string | null
           public_id: string
           queue_order: number
@@ -4823,6 +4824,7 @@ export type Database = {
           lease_expires_at?: string | null
           not_before?: string | null
           payload?: Json | null
+          prepared_photo_urls?: string[] | null
           provider_profile_id?: string | null
           public_id?: string
           queue_order?: number
@@ -4864,6 +4866,7 @@ export type Database = {
           lease_expires_at?: string | null
           not_before?: string | null
           payload?: Json | null
+          prepared_photo_urls?: string[] | null
           provider_profile_id?: string | null
           public_id?: string
           queue_order?: number
@@ -6167,6 +6170,7 @@ export type Database = {
           created_at: string
           created_by: string
           draft_id: number
+          edit_crop: Json | null
           edit_entry_id: string | null
           file_name: string
           id: number
@@ -6181,6 +6185,7 @@ export type Database = {
           created_at?: string
           created_by: string
           draft_id: number
+          edit_crop?: Json | null
           edit_entry_id?: string | null
           file_name: string
           id?: never
@@ -6194,6 +6199,7 @@ export type Database = {
           created_at?: string
           created_by?: string
           draft_id?: number
+          edit_crop?: Json | null
           edit_entry_id?: string | null
           file_name?: string
           id?: never
@@ -6586,8 +6592,9 @@ export type Database = {
           id: number
           images: NonNullable<Json>
           workspace_id: string
+          marketplace_listing_source_options: Json | null
         }
-        ComputedFields: never
+        ComputedFields: "marketplace_listing_source_options"
         Insert: {
           connection_id: string
           created_at?: string
@@ -16401,6 +16408,17 @@ export type Database = {
         }
         Returns: boolean
       }
+      marketplace_account_action_prepare_photos: {
+        Args: {
+          p_action_id: string
+          p_claim_token: string
+          p_photo_urls: Json
+          p_runner_id: string
+          p_worker_epoch: number
+          p_worker_id: string
+        }
+        Returns: boolean
+      }
       marketplace_account_action_public: {
         Args: {
           p_action: Omit<
@@ -17562,6 +17580,15 @@ export type Database = {
         Args: { p_urls: string[] }
         Returns: string[]
       }
+      marketplace_listing_source_options: {
+        Args: {
+          p_source: Omit<
+            Database["public"]["Tables"]["marketplace_listing_photo_sources"]["Row"],
+            Database["public"]["Tables"]["marketplace_listing_photo_sources"]["ComputedFields"]
+          >
+        }
+        Returns: Json
+      }
       marketplace_listing_statistics_previous_end: {
         Args: { p_at: string; p_length: string; p_zone: string }
         Returns: string
@@ -18507,6 +18534,7 @@ export type Database = {
         Args: {
           p_byte_size: number
           p_connection_id: string
+          p_crop?: Json
           p_entry_id: string
           p_file_name: string
           p_mime_type: string

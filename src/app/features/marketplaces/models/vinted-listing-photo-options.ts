@@ -210,6 +210,30 @@ function parsePhotoAdjustment(raw: unknown, fail: () => never): VintedListingPho
   };
 }
 
+export function parseVintedImageCrop(raw: unknown): ImageCrop | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const crop = raw as Record<string, unknown>;
+  if (
+    Object.keys(crop).length !== 5 ||
+    !['x', 'y', 'width', 'height'].every(
+      (key) => typeof crop[key] === 'number' && Number.isFinite(crop[key]),
+    ) ||
+    ![0, 90, 180, 270].includes(crop['rotation'] as number)
+  )
+    return null;
+  const { x, y, width, height, rotation } = raw as ImageCrop;
+  if (
+    x < 0 ||
+    y < 0 ||
+    width <= 0 ||
+    height <= 0 ||
+    x + width > 1.000000001 ||
+    y + height > 1.000000001
+  )
+    return null;
+  return { x, y, width, height, rotation };
+}
+
 export function parseVintedListingPhotoOptions(
   value: unknown,
   imageIds: readonly string[],
@@ -247,28 +271,9 @@ export function parseVintedListingPhotoOptions(
     return fail();
   const crops: Record<string, ImageCrop> = {};
   for (const [id, raw] of Object.entries(options['crops'])) {
-    if (!imageIds.includes(id) || !raw || typeof raw !== 'object' || Array.isArray(raw))
-      return fail();
-    const crop = raw as Record<string, unknown>;
-    if (
-      Object.keys(crop).length !== 5 ||
-      !['x', 'y', 'width', 'height'].every(
-        (key) => typeof crop[key] === 'number' && Number.isFinite(crop[key]),
-      ) ||
-      ![0, 90, 180, 270].includes(crop['rotation'] as number)
-    )
-      return fail();
-    const { x, y, width, height } = crop as unknown as ImageCrop;
-    if (
-      x < 0 ||
-      y < 0 ||
-      width <= 0 ||
-      height <= 0 ||
-      x + width > 1.000000001 ||
-      y + height > 1.000000001
-    )
-      return fail();
-    crops[id] = { x, y, width, height, rotation: crop['rotation'] as ImageCrop['rotation'] };
+    const crop = parseVintedImageCrop(raw);
+    if (!imageIds.includes(id) || !crop) return fail();
+    crops[id] = crop;
   }
   const adjustments = Object.hasOwn(options, 'adjustments')
     ? parsePhotoAdjustment(options['adjustments'], fail)

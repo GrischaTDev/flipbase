@@ -158,17 +158,19 @@ export class VintedActionOverviewMenuComponent {
       this.store.context();
       untracked(() => this.close(false));
     });
-    // Entwurfsfotos werden erst beim Öffnen und nur für Aufträge ohne Vinted-Bild signiert.
+    // Private Ausgaben erst beim Öffnen signieren. Ein Anbieterfoto kann noch veraltet sein.
     effect(() => {
       if (!this.opened()) return;
       const known = untracked(this.coverUrls);
-      const paths = this.store
-        .listings()
-        .flatMap(({ job }) =>
-          !job.imageUrl && job.coverStoragePath && !known.has(job.coverStoragePath)
-            ? [job.coverStoragePath]
-            : [],
-        );
+      const covers = [
+        ...this.store.listings().map(({ job }) => job),
+        ...this.accountActions.entries().map(({ action }) => action),
+      ];
+      const paths = [
+        ...new Set(
+          covers.flatMap(({ coverStoragePath: path }) => (path && !known.has(path) ? [path] : [])),
+        ),
+      ];
       if (!paths.length) return;
       void this.images.coverUrls(paths).then((urls) => {
         if (urls.size) this.coverUrls.update((current) => new Map([...current, ...urls]));

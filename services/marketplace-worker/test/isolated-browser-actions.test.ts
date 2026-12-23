@@ -862,6 +862,15 @@ test('content update action passes only complete listing content and a fixed res
   assert.equal(await run(['123', '98765', base, desired]), 'confirmed');
   assert.deepEqual(calls, [['123', '98765', base, desired]]);
   assert.equal(validateBrowserResult('updateListingContent', 'conflict'), 'conflict');
+  const { photoUrls } = listingCurrentContentFixture();
+  for (const invalid of [
+    [],
+    ['id:' + 'a'.repeat(33)],
+    ['blob:https://www.vinted.de/local'],
+    ['https://other.invalid/image.jpg'],
+    [photoUrls[0], photoUrls[0]],
+  ])
+    assert.throws(() => validateBrowserResult('readListingPhotoUrls', invalid));
   assert.throws(() => validateBrowserResult('updateListingContent', 'saved'));
 });
 

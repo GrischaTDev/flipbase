@@ -36,6 +36,24 @@ insert into public.marketplace_listing_photo_sources(workspace_id, connection_id
 select workspace_id, connection_id, '781', n::text, id, public.marketplace_listing_draft_document(d)->'images'
 from public.marketplace_listing_drafts d cross join generate_series(31, 32) n where d.id = 781000;
 
+-- Ein Entwurf, zwei Inserate. Der unveränderliche Zuschnitt gehört nur zur bestätigten Veröffentlichung.
+-- Test ausschließlich mit synthetischen Auftragsdaten, ohne die vom Import abhängigen Kategorieprüfungen.
+delete from public.vinted_listing_categories;
+insert into public.marketplace_listing_jobs(workspace_id, connection_id, draft_id, requested_by, request_id, request_hash,
+  draft_revision, authorization_version, external_account_id, execution_mode, action, snapshot, state, external_id, provider_state, verified_at)
+select workspace_id, connection_id, draft_id, '78100000-0000-4000-8000-000000000001', gen_random_uuid(), repeat('a',64),
+  1, 1, '781', 'cloud', 'publish', jsonb_build_object('images', images, 'photoOptions',
+    '{"resize":null,"crops":{"78101":{"x":0.1,"y":0,"width":0.8,"height":1,"rotation":90},
+      "78102":{"x":0,"y":0,"width":1,"height":0.9,"rotation":0}}}'::jsonb), 'confirmed', '31', 'active', now()
+from public.marketplace_listing_photo_sources where draft_id = 781000 and external_id = '31';
+select is(public.marketplace_listing_job_document(j)->'coverCrop', j.snapshot#>'{photoOptions,crops,78101}',
+  'Titelbild der Veröffentlichung nutzt den gesicherten Zuschnitt') from public.marketplace_listing_jobs j where draft_id=781000;
+select is(public.marketplace_listing_source_options(s),null::jsonb,'Keine Übernahme beim anderen Inserat desselben Entwurfs')
+  from public.marketplace_listing_photo_sources s where draft_id = 781000 and external_id = '32';
+select is(public.marketplace_listing_photo_key('https://images1.vinted.net/t/' || repeat('x',33) || '/f800/123.jpeg'),
+  public.marketplace_listing_photo_key('https://images2.vinted.net/tc/' || repeat('x',33) || '/f800/999.webp?s=' || repeat('a',40)),
+  'Gleicher Vinted-Bildschlüssel trotz unterschiedlicher CDN-Größen, Dateinamen und Formate');
+
 create temporary table edits(k text primary key, v jsonb);
 grant all on edits to authenticated, service_role;
 insert into edits select 'draft', to_jsonb(d) from public.marketplace_listing_drafts d where d.id = 781000;
@@ -73,7 +91,9 @@ create function pg_temp.confirm(
     pg_temp.replacements(), urls, coalesce(content, (select v from edits where k = 'content')))
 $$;
 
-select ok(not has_function_privilege('anon', 'public.marketplace_reserve_listing_edit_image(uuid,uuid,uuid,text,text,bigint)', 'execute'), 'Keine anonymen Reservierungen');
+select ok(not has_function_privilege('anon', 'public.marketplace_reserve_listing_edit_image(uuid,uuid,uuid,text,text,bigint,jsonb)', 'execute'), 'Keine anonymen Reservierungen');
+select ok(not has_function_privilege('authenticated', 'public.marketplace_account_action_prepare_photos(uuid,uuid,uuid,bigint,uuid,jsonb)', 'execute'), 'Nur Worker hinterlegen Fotobelege');
+select ok(not has_function_privilege('anon', 'public.marketplace_account_action_prepare_photos(uuid,uuid,uuid,bigint,uuid,jsonb)', 'execute'), 'Kein anonymer Zugriff auf Fotobelege');
 select ok(not has_function_privilege('authenticated', 'public.marketplace_listing_edit_photos(uuid,uuid,uuid,text,text,uuid,text[],text[],jsonb,text[])', 'execute'), 'Nur Worker lesen die gebundene Bildauswahl');
 select ok(not has_function_privilege('authenticated', 'public.marketplace_confirm_listing_edit_photos(uuid,uuid,uuid,text,text,uuid,text[],text[],jsonb,text[],jsonb)', 'execute'), 'Nur Worker bestätigen Bilder');
 set local role authenticated;
@@ -84,7 +104,16 @@ select throws_ok($$select pg_temp.reserve('33')$$, '42501', null, 'Keine Bearbei
 select throws_ok($$select pg_temp.reserve(mime => 'image/png')$$, '22023', null, 'Nur JPEG erlaubt');
 select throws_ok($$select pg_temp.reserve(bytes => 15728641)$$, '22023', null, 'Maximal 15 MiB');
 select is(pg_temp.sources()->'currentImages', 'null'::jsonb, 'Unbearbeitete Veröffentlichung hat keine neue Fassung');
-insert into edits values ('new', pg_temp.reserve()), ('other', pg_temp.reserve('32')), ('cancelled', pg_temp.reserve());
+select is(pg_temp.sources()#>>'{currentPhotoOptions,crops,78101,rotation}', '90', 'Titelbild zeigt den Zuschnitt ab Veröffentlichung');
+select is(pg_temp.sources()#>'{draft,photoOptions}', pg_temp.sources()->'currentPhotoOptions', 'Ursprüngliche Fassung behält die Ausgabeoptionen');
+create function pg_temp.crop(p_crop jsonb) returns jsonb language sql as $$
+  select public.marketplace_reserve_listing_edit_image('78100000-0000-4000-8000-000000000011',
+    '78100000-0000-4000-8000-000000000021', '78100000-0000-4000-8000-000000000031', 'neu.jpg', 'image/jpeg', 120, p_crop)
+$$;
+select throws_ok($$select pg_temp.crop('{"x":0.5,"y":0,"width":0.8,"height":1,"rotation":0}')$$, '22023', null, 'Kein Ausschnitt außerhalb der Bildgrenzen');
+select throws_ok($$select pg_temp.crop('{"x":0,"y":0,"width":1,"height":1,"rotation":17}')$$, '22023', null, 'Keine ungültige Drehung');
+insert into edits values ('new', pg_temp.crop('{"x":0,"y":0.1,"width":1,"height":0.8,"rotation":180}')),
+  ('other', pg_temp.reserve('32')), ('cancelled', pg_temp.reserve());
 select is(public.marketplace_discard_listing_image(v->>'id'), v->>'storagePath', 'Abbruch gibt den reservierten Pfad zurück')
   from edits where k = 'cancelled';
 select matches(v->>'storagePath', '^78100000-0000-4000-8000-000000000011/781000/[a-f0-9-]+\.jpg$', 'Privater Uploadpfad im ursprünglichen Entwurf')
@@ -127,6 +156,140 @@ select is((select current_images from public.marketplace_listing_photo_sources w
   null::jsonb, 'Die vorbereitete Zuordnung allein ist noch keine Bearbeitung');
 select throws_ok($$select pg_temp.prepare(live_urls => '{https://images1.vinted.net/a.jpg,https://images1.vinted.net/d.jpg}')$$,
   '40001', null, 'Eine abweichende Live-Liste ersetzt die gesicherte Basis nicht');
+
+-- Bearbeiter und Inhaber sind verschiedene Personen. Nur der Dienst sieht den
+-- vollständigen Beleg, und nur solange die Wirkung des Speicherns ungeklärt ist.
+reset role;
+insert into public.marketplace_browser_profiles(workspace_id, connection_id, provider_profile_id) values
+  ('78100000-0000-4000-8000-000000000011', '78100000-0000-4000-8000-000000000021', 'photo-confirmation');
+create function pg_temp.claim() returns jsonb language sql as $$
+  select public.marketplace_browser_work_claim('78100000-0000-4000-8000-000000000041', 1, gen_random_uuid(), true)->'claim'
+$$;
+create function pg_temp.receipt(urls jsonb, token uuid default null) returns boolean language sql as $$
+  select public.marketplace_account_action_prepare_photos((v->>'actionId')::uuid, coalesce(token, (v->>'claimToken')::uuid),
+    (v->>'workerId')::uuid, (v->>'workerEpoch')::bigint, (v->>'runnerId')::uuid, urls) from edits where k='claim'
+$$;
+create function pg_temp.begin_write() returns boolean language sql as $$
+  select public.marketplace_account_action_begin_write((v->>'actionId')::uuid, (v->>'claimToken')::uuid,
+    (v->>'workerId')::uuid, (v->>'workerEpoch')::bigint, (v->>'runnerId')::uuid) from edits where k='claim'
+$$;
+set local role service_role;
+select public.marketplace_worker_claim('78100000-0000-4000-8000-000000000041');
+select public.marketplace_browser_capacity_report('78100000-0000-4000-8000-000000000041',1,2);
+set local role authenticated;
+select set_config('request.jwt.claim.sub','78100000-0000-4000-8000-000000000002',true);
+insert into edits values ('admin', pg_temp.reserve());
+insert into storage.objects(bucket_id, name, metadata, owner_id)
+select 'marketplace-listing-media', v->>'storagePath', '{"mimetype":"image/jpeg","size":120}', '78100000-0000-4000-8000-000000000002'
+from edits where k = 'admin';
+insert into edits select 'action', public.marketplace_account_action_enqueue('78100000-0000-4000-8000-000000000011',
+  '78100000-0000-4000-8000-000000000021',gen_random_uuid(),'listing_edit_intent',
+  jsonb_build_object('entryId','78100000-0000-4000-8000-000000000031','intent',jsonb_build_object('photos',jsonb_build_object(
+    'base', array['fb:78101','fb:78102'], 'desired', array['fb:78101','fb:78102'],
+    'replacements',jsonb_build_object('fb:78101','fb:'||(v->>'id'))))))->'action' from edits where k='admin';
+select is(v->>'coverStoragePath', (select v->>'storagePath' from edits where k='admin'), 'Laufende Aktion zeigt das ersetzte Titelbild') from edits where k='action';
+select is(v->'coverCrop', 'null'::jsonb, 'Laufende Aktion schneidet die JPEG-Datei nicht doppelt zu') from edits where k='action';
+set local role service_role;
+insert into edits values ('claim',pg_temp.claim());
+select is(public.marketplace_account_action_public(jsonb_populate_record(a,
+  '{"payload":{"intent":{"photos":{"desired":["fb:78102"]}}},"state":"failed"}'))->>'canRetryPhotoEdit',
+  'true', 'Eigene Umordnung vor dem Klick lässt sich wieder öffnen') from public.marketplace_account_actions a where kind='listing_edit_intent';
+select is(public.marketplace_account_action_public(jsonb_populate_record(a,
+  '{"payload":{"intent":{"photos":{"desired":["fb:78102"]}}}}'))#>>'{coverCrop,height}',
+  '0.9', 'Umordnung zeigt den Zuschnitt des zukünftigen Titelbilds') from public.marketplace_account_actions a where kind='listing_edit_intent';
+select set_config('request.jwt.claim.sub','78100000-0000-4000-8000-000000000001',true);
+select is(public.marketplace_account_action_public(jsonb_populate_record(a,'{"state":"failed"}'))->>'canRetryPhotoEdit',
+  'false', 'Andere Benutzer dürfen den lokalen Arbeitsstand nicht fortsetzen') from public.marketplace_account_actions a where kind='listing_edit_intent';
+insert into edits values ('proof', jsonb_build_array('id:' || repeat('x',33),'https://images1.vinted.net/b.jpg'));
+select ok(not pg_temp.receipt(v, gen_random_uuid()),'Fremder Claim darf keinen Beleg hinterlegen') from edits where k='proof';
+select ok(not pg_temp.receipt('["https://images1.vinted.net/c.jpg"]'),'Keine unvollständige Galerie');
+select ok(not pg_temp.receipt('["https://images1.vinted.net/c.jpg?token=secret","https://images1.vinted.net/b.jpg"]'),'Keine fremden Parameter im privaten Beleg');
+select ok(not pg_temp.receipt('["id:short","https://images1.vinted.net/b.jpg"]'),'Keine unvollständige Upload-ID');
+select ok(not pg_temp.receipt('["https://images1.vinted.net/a.jpg","https://images1.vinted.net/b.jpg"]'),'Das unveränderte Original belegt keinen Ersatz');
+select ok(not pg_temp.receipt('["https://images1.vinted.net/c.jpg","https://images1.vinted.net/d.jpg"]'),'Unberührte Position muss zur Basis passen');
+select ok(pg_temp.receipt(jsonb_build_array('https://images1.vinted.net/c.jpg?s=' || repeat('a',40),
+  'https://images1.vinted.net/b.jpg')),'Vollständige Galerie vor dem Klick sichern');
+select is(prepared_photo_urls[1], 'https://images1.vinted.net/c.jpg','Signatur wird auch im privaten Beleg entfernt')
+  from public.marketplace_account_actions where kind='listing_edit_intent';
+reset role;
+update public.marketplace_browser_sessions set state='closed',provider_stopped_at=clock_timestamp() where state='active';
+set local role service_role;
+select ok(public.marketplace_account_action_retry((v->>'actionId')::uuid, (v->>'claimToken')::uuid,
+  (v->>'workerId')::uuid, (v->>'workerEpoch')::bigint, (v->>'runnerId')::uuid, 'network'), 'Vor dem Klick ist ein neuer Versuch erlaubt') from edits where k='claim';
+select is(prepared_photo_urls,null::text[],'Ein Folgeversuch übernimmt nie Belege aus einem früheren Browser')
+  from public.marketplace_account_actions where kind='listing_edit_intent';
+update edits set v=pg_temp.claim() where k='claim';
+select ok(pg_temp.receipt(v),'Upload-ID und bestehende Bildadresse bilden einen privaten Beleg') from edits where k='proof';
+select ok(pg_temp.begin_write(),'Speicherbeginn bestätigt');
+select ok(not pg_temp.begin_write(),'Kein zweiter Speicherklick für dieselbe Bearbeitung');
+select ok(not pg_temp.receipt('["https://images1.vinted.net/d.jpg","https://images1.vinted.net/b.jpg"]'),'Nach dem Klick bleibt der Beleg unverändert');
+reset role;
+update public.marketplace_browser_sessions set state='closed',provider_stopped_at=clock_timestamp() where state='active';
+set local role service_role;
+select ok(public.marketplace_account_action_finish((v->>'actionId')::uuid, (v->>'claimToken')::uuid,
+  (v->>'workerId')::uuid, (v->>'workerEpoch')::bigint, (v->>'runnerId')::uuid, 'outcome_unknown', '{"status":"unconfirmed"}'),
+  'Fehlende Antwort nach dem Klick bleibt lesend nachprüfbar') from edits where k='claim';
+set local role authenticated;
+select is(position(repeat('x',33) in public.marketplace_account_action_read('78100000-0000-4000-8000-000000000011',
+  '78100000-0000-4000-8000-000000000021',(v->>'id')::uuid)::text),0,'Öffentlicher Status enthält keinen privaten Beleg') from edits where k='action';
+reset role;
+create function pg_temp.photo_delay() returns interval language sql as $$
+  select date_trunc('second', not_before-created_at+interval '0.5 seconds')
+  from public.marketplace_account_actions where kind='outcome_reconcile' and state='queued'
+    and reconciliation_action_id=(select (v->>'id')::uuid from edits where k='action')
+$$;
+create function pg_temp.unresolved_check() returns boolean language plpgsql as $$
+declare v_claim jsonb;
+begin
+  update public.marketplace_account_actions set not_before=clock_timestamp()-interval '1 second'
+    where kind='outcome_reconcile' and state='queued';
+  v_claim:=pg_temp.claim();
+  update public.marketplace_browser_sessions set state='closed',provider_stopped_at=clock_timestamp() where state='active';
+  return public.marketplace_account_action_finish((v_claim->>'actionId')::uuid, (v_claim->>'claimToken')::uuid,
+    (v_claim->>'workerId')::uuid, (v_claim->>'workerEpoch')::bigint, (v_claim->>'runnerId')::uuid, 'succeeded',
+    jsonb_build_object('reconciledActionId',v_claim#>>'{reconciliationContext,actionId}','verifiedAt',clock_timestamp(),'resolution',null));
+end;
+$$;
+select is(pg_temp.photo_delay(), interval '5 seconds','Erster Abgleich mit Beleg nach fünf Sekunden');
+select is(pg_temp.claim(),null::jsonb,'Keine verfrühte Nachprüfung');
+select ok(pg_temp.unresolved_check(),'Erster Abgleich noch offen');
+select is(pg_temp.photo_delay(), interval '15 seconds','Zweiter Abgleich mit Beleg nach weiteren 15 Sekunden');
+select ok(pg_temp.unresolved_check(),'Zweiter Abgleich noch offen');
+select is(pg_temp.photo_delay(), interval '45 seconds','Letzter Abgleich mit Beleg nach weiteren 45 Sekunden');
+update public.marketplace_account_actions set not_before=clock_timestamp()-interval '1 second' where kind='outcome_reconcile';
+set local role service_role;
+insert into edits values ('check',pg_temp.claim());
+select is(v#>>'{reconciliationContext,userId}','78100000-0000-4000-8000-000000000002','Der Leseauftrag kennt den ursprünglichen Bearbeiter') from edits where k='check';
+select is(v#>'{reconciliationContext,photoUrls}',(select v from edits where k='proof'),'Die Lesekontrolle kennt die vollständige Zielreihenfolge') from edits where k='check';
+select is(v->>'userId','78100000-0000-4000-8000-000000000001','Die automatische Nachprüfung selbst bleibt an den Inhaber gebunden') from edits where k='check';
+reset role;
+update public.marketplace_browser_sessions set state='closed',provider_stopped_at=clock_timestamp() where state='active';
+set local role service_role;
+select ok(public.marketplace_account_action_finish((v->>'actionId')::uuid, (v->>'claimToken')::uuid,
+  (v->>'workerId')::uuid, (v->>'workerEpoch')::bigint, (v->>'runnerId')::uuid, 'succeeded',
+  jsonb_build_object('reconciledActionId',v#>>'{reconciliationContext,actionId}','verifiedAt',clock_timestamp(),
+    'resolution','failed','providerResult',jsonb_build_object('status','unchanged'))),
+  'Die Nachprüfung erkennt eine unveränderte Galerie') from edits where k='check';
+select is(prepared_photo_urls,null::text[],'Nach Auflösung wird der private Beleg gelöscht')
+  from public.marketplace_account_actions where kind='listing_edit_intent';
+select is((select current_images from public.marketplace_listing_photo_sources where draft_id=781000 and external_id='31'),
+  null::jsonb, 'Fehlgeschlagene Bearbeitung überschreibt keine bestätigte Fassung');
+reset role;
+-- Altauftrag ohne Beleg und neu gemeldete Sperre vor der Aktualisierung der Kontopause.
+insert into public.marketplace_account_actions(workspace_id, connection_id, requested_by, request_id, request_hash,
+  kind, payload, external_account_id, provider_profile_id, is_write, state, prepared_photo_urls, error_code)
+select a.workspace_id, a.connection_id, a.requested_by, gen_random_uuid(), a.request_hash,
+  a.kind, a.payload, a.external_account_id, a.provider_profile_id, true, 'outcome_unknown',
+  case when reason is not null then array['id:' || repeat('x',33)] end, reason
+from public.marketplace_account_actions a cross join unnest(array[null,'rate_limited','challenge_required']) reason
+where a.public_id=(select (v->>'id')::uuid from edits where k='action');
+select public.marketplace_account_action_auto_reconcile(a) from public.marketplace_account_actions a
+where kind='listing_edit_intent' and state='outcome_unknown';
+select is(count(*)::int,3,'Ohne Beleg und bei Sperren bleibt die erste Wartezeit von einer Minute erhalten')
+from public.marketplace_account_actions where kind='outcome_reconcile' and state='queued'
+  and date_trunc('second', not_before-created_at+interval '0.5 seconds')=interval '1 minute';
+set local role service_role;
+
 select ok(not pg_temp.confirm(content => '{}'), 'Fehlende Inhaltsbestätigung lässt beide Stände unverändert');
 select ok(not pg_temp.confirm('{https://images1.vinted.net/b.jpg,https://images1.vinted.net/c.jpg#token}'), 'Keine Fragmente in der Bestätigung');
 select ok(not pg_temp.confirm('{https://images1.vinted.net/b.jpg,https://wrong.test/c.jpg}'), 'Keine fremden Hosts');
@@ -149,6 +312,11 @@ select is(pg_temp.sources()#>>'{draft,images,1,id}', '78102', 'Zweites Original 
 select is(pg_temp.sources()#>>'{currentImages,0,id}', '78102', 'Die Bearbeitung zeigt das richtige Titelbild');
 select is(pg_temp.sources()#>>'{currentImages,1,id}', (select v->>'id' from edits where k='new'), 'Neue Fassung steht an der Zielposition');
 select is(pg_temp.sources()#>>'{currentImages,1,storagePath}', (select v->>'storagePath' from edits where k='new'), 'Privater Pfad der bestätigten Fassung bleibt lesbar');
+select is(pg_temp.sources()#>>'{currentImages,1,originalImageId}', '78101', 'Reiner Zuschnitt bleibt mit dem unveränderten Original verknüpft');
+select is(pg_temp.sources()#>>'{currentImages,1,originalCrop,rotation}', '180', 'Der neue Ausschnitt bleibt erneut bearbeitbar');
+select is(pg_temp.sources()#>'{currentPhotoOptions,crops,78101}', null::jsonb, 'Kein doppelter Zuschnitt der JPEG-Fassung');
+select is(pg_temp.sources()#>>'{currentPhotoOptions,crops,78102,height}', '0.9', 'Unveränderte Fotos behalten nach Umsortierung ihren Zuschnitt');
+select is(pg_temp.sources()#>>'{draft,photoOptions,crops,78101,rotation}', '90', 'Ursprünglicher Zuschnitt bleibt unabhängig von der Bearbeitung');
 select throws_ok($$select public.marketplace_discard_listing_image((select v->>'id' from edits where k='new'))$$, '22023', null, 'Bestätigtes Foto kann nicht mehr verworfen werden');
 reset role;
 
@@ -163,6 +331,29 @@ reset role;
 set local role authenticated;
 select is(jsonb_array_length(pg_temp.sources()->'currentImages'), 1, 'Nur die gewünschte Fassung bleibt im Editor');
 select is(jsonb_array_length(pg_temp.sources()#>'{draft,images}'), 2, 'Beide ursprünglichen Bilder sind weiterhin gesichert');
+insert into edits values ('again',pg_temp.crop('{"x":0,"y":0,"width":0.5,"height":1,"rotation":0}')),
+  ('studio',pg_temp.reserve()), ('last',pg_temp.crop('{"x":0,"y":0,"width":1,"height":0.5,"rotation":0}'));
+insert into storage.objects(bucket_id, name, metadata, owner_id)
+select 'marketplace-listing-media', v->>'storagePath', '{"mimetype":"image/jpeg","size":120}', '78100000-0000-4000-8000-000000000001'
+from edits where k in ('again','studio','last');
+reset role;
+create function pg_temp.replace_cover(previous_key text, next_key text) returns boolean language sql as $$
+  select public.marketplace_confirm_listing_edit_photos('78100000-0000-4000-8000-000000000011',
+    '78100000-0000-4000-8000-000000000021', '78100000-0000-4000-8000-000000000031',
+    '31', '781', '78100000-0000-4000-8000-000000000001', array[a.v->>'id'], array[a.v->>'id'],
+    jsonb_build_object(a.v->>'id', b.v->>'id'), array['https://images1.vinted.net/' || next_key || '.jpg'],
+    (select v from edits where k='content')) from edits a, edits b where a.k=previous_key and b.k=next_key
+$$;
+set local role service_role;
+select ok(pg_temp.replace_cover('new','again'),'Erneutes Zuschneiden ist möglich');
+select is(current_images#>>'{0,originalImageId}','78101','Auch der zweite Zuschnitt behält das Original') from public.marketplace_listing_photo_sources where draft_id=781000 and external_id='31';
+select is(current_images#>'{0,originalImage}',images->0,'Keine Kette aus Zwischenfassungen') from public.marketplace_listing_photo_sources where draft_id=781000 and external_id='31';
+select ok(pg_temp.replace_cover('again','studio'),'Studioeffekte ohne reinen Zuschnitt übernehmen');
+select is(current_images#>'{0,originalImageId}',null::jsonb,'Studioeffekte erhalten keine Rückverknüpfung zum unbearbeiteten Original') from public.marketplace_listing_photo_sources where draft_id=781000 and external_id='31';
+select ok(pg_temp.replace_cover('studio','last'),'Die Studiofassung ist selbst wieder zuschneidbar');
+set local role authenticated;
+select is(pg_temp.sources()#>>'{currentImages,0,originalImage,storagePath}', (select v->>'storagePath' from edits where k='studio'),
+  'Erneutes Öffnen behält die Studioeffekte als Basis des Zuschnitts');
 reset role;
 select * from finish();
 rollback;
