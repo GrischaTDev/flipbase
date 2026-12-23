@@ -75,7 +75,7 @@
             >
               @if (image.previewUrl) {
                 <img
-                  [src]="image.previewUrl"
+                  [appImageSrc]="image.previewUrl"
                   [appImageCrop]="image.previewCrop"
                   alt=""
                   class="size-full object-cover"
@@ -108,7 +108,7 @@
             >
               @if (image.previewUrl) {
                 <img
-                  [src]="image.previewUrl"
+                  [appImageSrc]="image.previewUrl"
                   [appImageCrop]="image.previewCrop"
                   alt=""
                   draggable="false"
@@ -136,7 +136,7 @@
             >
               @if (image.previewUrl) {
                 <img
-                  [src]="image.previewUrl"
+                  [appImageSrc]="image.previewUrl"
                   [appImageCrop]="image.previewCrop"
                   [alt]="
                     (index === 0 ? 'Hauptbild: ' : 'Bild ' + (index + 1) + ': ') +
@@ -258,9 +258,8 @@
       <div class="flex justify-center rounded-lg bg-fb-subtle p-3">
         @if (image.previewUrl) {
           <img
-            [src]="image.previewUrl"
+            [appImageSrc]="image.previewUrl"
             [appImageCrop]="image.previewCrop"
-            [containCrop]="true"
             alt="Vorschau des ausgewählten Bildes"
             class="max-h-64 max-w-full rounded-lg object-contain"
           />

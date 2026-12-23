@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-23 - Juna - Gespeicherte Vinted-Zuschnitte ersetzen das Inseratsfoto
+
+- Ein gespeicherter Ausschnitt ist das neue lokale Original für Kleiderschrank, Editor, Vorlagen und Relists. Bei einem veröffentlichten Inserat wechselt die Datei nach Bestätigung durch Vinted.
+- Alte Bilddateien werden nur entfernt, wenn sie ausdrücklich ersetzt wurden und kein anderer Entwurf, kein weiteres Inserat und kein laufender Auftrag sie benötigt. Ein abgebrochener Upload lässt das bisherige Foto bestehen.
+- Bei älteren Zuschnitten mit getrennten Koordinaten zeigt Flipbase erst den fertig berechneten Ausschnitt. Die bisherige nachträgliche Vergrößerung und Maskierung per CSS entfällt. Es gibt keine automatische Änderung an Bestandsinseraten.
+
 ## 2026-12-23 - Juna - Vinted-Zuschnitte in Flipbase beibehalten und Fotoänderungen direkt prüfen
 
 - Kleiderschrank, Editor und laufende Aktionen zeigen den Ausschnitt des Inserats. Beim erneuten Zuschneiden öffnet sich der gespeicherte Rahmen am vollständigen Flipbase-Foto. Bereits zugeschnittene Ausgaben werden nur einmal zugeschnitten.

@@ -1,6 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import axe from 'axe-core';
-import { accountIds, mockMarketplace, workspaceId } from './support/marketplace-account-fixture';
+import {
+  accountIds,
+  emptyPage,
+  mockMarketplace,
+  workspaceId,
+} from './support/marketplace-account-fixture';
 import { emptyVintedListingContent } from '../src/app/features/marketplaces/models/vinted-listing-content';
 import { listingCategoryFixture } from './support/vinted-listing-category-fixture';
 
@@ -630,6 +635,114 @@ async function mockPublication(
   );
   return { ...state, approvals, enqueues, revocations };
 }
+
+test('Kleiderschrank zeigt den gespeicherten Zuschnitt auch nach Neuladen ohne schwarzen Rand @marketplace-preview', async ({
+  page,
+}) => {
+  const state = await mockPublication(page);
+  const photo = Buffer.from(
+    await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 2268;
+      canvas.height = 4032;
+      const context = canvas.getContext('2d')!;
+      context.fillStyle = '#122348';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      // Helles Motiv mit acht Pixeln Reserve um den Ausschnitt (32, 546, 1936, 2904).
+      context.fillStyle = '#c4e6ff';
+      context.fillRect(24, 538, 1952, 2920);
+      return canvas.toDataURL('image/png').split(',')[1];
+    }),
+    'base64',
+  );
+  const crop = {
+    x: 0.014109347442680775,
+    y: 0.13541666666666666,
+    width: 0.8536155202821869,
+    height: 0.7202380952380952,
+    rotation: 0,
+  };
+  const draft = { ...state.draft(), photoOptions: { resize: null, crops: { '1': crop } } };
+  const scope = { workspaceId, connectionId: accountIds[0] };
+  const entry = {
+    ...scope,
+    id: 'publication-1',
+    externalId: '123',
+    title: draft.content.title,
+    publicationState: 'active',
+  };
+  await page.route('**/rest/v1/rpc/marketplace_read_snapshot', (route) =>
+    route.fulfill({
+      json: {
+        ...scope,
+        profile: null,
+        publications: { items: [entry], total: 1, nextCursor: null },
+        conversations: emptyPage(),
+        activity: emptyPage(),
+        sales: emptyPage(),
+      },
+    }),
+  );
+  await page.route('**/rest/v1/rpc/marketplace_read_listing_photo_sources', (route) =>
+    route.fulfill({ json: { items: [{ externalId: entry.externalId, draft }] } }),
+  );
+  await page.route('**/storage/v1/object/sign/marketplace-listing-media/**', (route) =>
+    route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      contentType: 'image/png',
+      body: photo,
+    }),
+  );
+
+  const selector = '[data-wardrobe-grid] app-product-thumbnail img';
+  // Auch eine kurz eingeblendete Originaldatei vor der fertigen Vorschau erkennen.
+  await page.addInitScript((selector) => {
+    document.addEventListener(
+      'load',
+      (event) => {
+        const image = event.target;
+        if (
+          image instanceof HTMLImageElement &&
+          image.matches(selector) &&
+          image.naturalWidth === 2268
+        )
+          document.documentElement.dataset['originalLoaded'] = 'true';
+      },
+      true,
+    );
+  }, selector);
+  const thumbnail = page.locator(selector);
+  await page.goto('/marketplaces/vinted/listings');
+  for (const reload of [false, true]) {
+    if (reload) await page.reload();
+    await expect(thumbnail).toHaveAttribute('src', /^blob:/);
+    await expect(thumbnail).toBeVisible();
+    const preview = await thumbnail.evaluate(async (image: HTMLImageElement) => {
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+      const expected = [196, 230, 255, 255];
+      return {
+        width: canvas.width,
+        height: canvas.height,
+        transform: getComputedStyle(image).transform,
+        originalLoaded: !!document.documentElement.dataset['originalLoaded'],
+        lightBlue: data.every((value, i) => Math.abs(value - expected[i % 4]) < 8),
+      };
+    });
+    expect(preview).toEqual({
+      width: 800,
+      height: 1200,
+      transform: 'none',
+      originalLoaded: false,
+      lightBlue: true,
+    });
+  }
+});
 
 for (const [width, theme] of [
   [390, 'light'],

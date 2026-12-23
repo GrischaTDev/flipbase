@@ -31,6 +31,7 @@ import { CustomSelectComponent } from '../../shared/components/custom-select/cus
 import { PurchaseReceiptPreviewComponent } from './components/purchase-receipt-preview/purchase-receipt-preview.component';
 import { DataTableComponent } from '../../shared/components/data-table/data-table.component';
 import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
+import { ImageCropPreviewDirective } from '../../shared/components/product-thumbnail/image-crop-preview.directive';
 import { readTestComponentResource } from '../../../test-support/test-component-resources';
 
 interface AngularInputMetadata {
@@ -39,15 +40,17 @@ interface AngularInputMetadata {
   outputs: Record<string, string>;
 }
 
-const inputMetadataSnapshots = new Map<unknown, AngularInputMetadata>();
+const inputMetadataSnapshots = new Map<AngularInputMetadata, AngularInputMetadata>();
 
 function registerSignalInputs(
   component: unknown,
   inputNames: readonly string[],
   outputNames: readonly string[] = [],
 ): void {
-  const metadata = (component as { ɵcmp: AngularInputMetadata }).ɵcmp;
-  inputMetadataSnapshots.set(component, {
+  const type = component as { ɵcmp?: AngularInputMetadata; ɵdir?: AngularInputMetadata };
+  const metadata = type.ɵcmp ?? type.ɵdir;
+  if (!metadata) throw new Error('Angular-Metadaten fehlen.');
+  inputMetadataSnapshots.set(metadata, {
     inputs: metadata.inputs,
     declaredInputs: metadata.declaredInputs,
     outputs: metadata.outputs,
@@ -68,8 +71,7 @@ function registerSignalInputs(
 
 afterAll(() => {
   TestBed.resetTestingModule();
-  for (const [component, snapshot] of inputMetadataSnapshots) {
-    const metadata = (component as { ɵcmp: AngularInputMetadata }).ɵcmp;
+  for (const [metadata, snapshot] of inputMetadataSnapshots) {
     metadata.inputs = snapshot.inputs;
     metadata.declaredInputs = snapshot.declaredInputs;
     metadata.outputs = snapshot.outputs;
@@ -143,6 +145,7 @@ beforeAll(async () => {
   ]);
   registerSignalInputs(PurchaseReceiptPreviewComponent, ['purchaseId', 'receipt']);
   registerSignalInputs(ProductThumbnailComponent, ['src', 'alt', 'size']);
+  registerSignalInputs(ImageCropPreviewDirective, ['appImageSrc', 'appImageCrop']);
 });
 
 const workspaceId = 'workspace-1';

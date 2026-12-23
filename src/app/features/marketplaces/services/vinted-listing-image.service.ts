@@ -1,4 +1,7 @@
-import type { VintedListingPhotoOptions } from '../models/vinted-listing-photo-options';
+import type {
+  VintedListingPhotoBackgroundCalm,
+  VintedListingPhotoOptions,
+} from '../models/vinted-listing-photo-options';
 import type { ImageCrop } from '../../../core/models/image-crop';
 import { renderVintedListingPhoto } from '../../../../../supabase/functions/_shared/vinted-listing-photo-renderer.mjs';
 import { Injectable, inject } from '@angular/core';
@@ -11,6 +14,7 @@ import {
   type VintedListingDraft,
 } from '../models/vinted-listing-draft';
 import { MarketplaceSignedUrlCacheService } from './marketplace-signed-url-cache.service';
+import { VintedPhotoBackgroundMaskService } from './vinted-photo-background-mask.service';
 
 const MAX_REPLACEMENT_BYTES = 15 * 1024 * 1024;
 
@@ -25,6 +29,7 @@ export function vintedDraftImageError(file: File): string | null {
 export class VintedListingImageService {
   private readonly client = inject(SupabaseService).client;
   private readonly signedUrlCache = inject(MarketplaceSignedUrlCacheService);
+  private readonly masks = inject(VintedPhotoBackgroundMaskService);
   private readonly bucket = 'marketplace-listing-media';
   private readonly backgroundBucket = 'marketplace-listing-backgrounds';
 
@@ -130,6 +135,40 @@ export class VintedListingImageService {
   /** Erst beim erneuten Speichern einen nur als Koordinaten gemerkten Ausschnitt erzeugen. */
   async renderSavedCrop(storagePath: string, crop: ImageCrop): Promise<File> {
     const blob = await this.downloadOriginal(storagePath);
+    return this.renderCrop(blob, 'ausschnitt.jpg', crop, 1200);
+  }
+
+  /** Eine alte Vordergrundmaske passt nur zum unbeschnittenen Bild. Beide gemeinsam ausgeben. */
+  async renderDraftCrop(
+    source: File,
+    crop: ImageCrop,
+    workspaceId: string,
+    calm?: VintedListingPhotoBackgroundCalm,
+  ): Promise<File> {
+    const mask =
+      calm && calm.strength > 0
+        ? await this.masks.loadStoredMask(workspaceId, calm.maskId)
+        : undefined;
+    return this.renderCrop(
+      source,
+      source.name,
+      crop,
+      null,
+      mask && {
+        maskBase64: mask.base64,
+        maskMimeType: mask.mimeType,
+        backgroundCalm: calm!.strength,
+      },
+    );
+  }
+
+  private async renderCrop(
+    blob: Blob,
+    name: string,
+    crop: ImageCrop,
+    resize: number | null,
+    mask?: { maskBase64: string; maskMimeType: string; backgroundCalm: number },
+  ): Promise<File> {
     const base64 = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result).split(',')[1]!);
@@ -140,11 +179,12 @@ export class VintedListingImageService {
       base64,
       mimeType: blob.type,
       crop,
-      resize: 1200,
+      resize,
+      ...mask,
     });
     return new File(
       [Uint8Array.from(atob(result), (char) => char.charCodeAt(0))],
-      'ausschnitt.jpg',
+      name.replace(/\.[^/.]+$/, '') + '.jpg',
       { type: 'image/jpeg' },
     );
   }
@@ -233,6 +273,7 @@ export class VintedListingImageService {
     draft: VintedListingDraft,
     file: File,
     replaceImageId?: string,
+    isCrop = false,
   ): Promise<VintedListingDraft> {
     await this.validateImage(file);
     const reservation = listingResponse(
@@ -268,6 +309,7 @@ export class VintedListingImageService {
             p_expected_revision: draft.revision,
             p_image_id: id,
             ...(replaceImageId ? { p_replace_image_id: listingIdentifier(replaceImageId) } : {}),
+            ...(isCrop ? { p_is_crop: true } : {}),
           }),
         ),
         draft.workspaceId,

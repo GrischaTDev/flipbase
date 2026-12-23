@@ -18,9 +18,8 @@
 >
   @if (imageSource(); as source) {
     <img
-      [src]="source"
+      [appImageSrc]="source"
       [appImageCrop]="crop()"
-      [containCrop]="!cover()"
       [alt]="alt()"
       [class.size-full]="!adaptive()"
       [class.object-contain]="!adaptive() && !cover()"

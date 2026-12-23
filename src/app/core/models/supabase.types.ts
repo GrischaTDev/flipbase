@@ -6177,6 +6177,7 @@ export type Database = {
           mime_type: string
           state: string
           storage_path: string
+          superseded_at: string | null
           workspace_id: string
         }
         ComputedFields: never
@@ -6192,6 +6193,7 @@ export type Database = {
           mime_type: string
           state?: string
           storage_path: string
+          superseded_at?: string | null
           workspace_id: string
         }
         Update: {
@@ -6206,6 +6208,7 @@ export type Database = {
           mime_type?: string
           state?: string
           storage_path?: string
+          superseded_at?: string | null
           workspace_id?: string
         }
         Relationships: [
@@ -6591,6 +6594,8 @@ export type Database = {
           external_id: string
           id: number
           images: NonNullable<Json>
+          saved_draft_revision: number | null
+          saved_photo_options: Json | null
           workspace_id: string
           marketplace_listing_source_options: Json | null
         }
@@ -6605,6 +6610,8 @@ export type Database = {
           external_id: string
           id?: never
           images: NonNullable<Json>
+          saved_draft_revision?: number | null
+          saved_photo_options?: Json | null
           workspace_id: string
         }
         Update: {
@@ -6617,6 +6624,8 @@ export type Database = {
           external_id?: string
           id?: never
           images?: NonNullable<Json>
+          saved_draft_revision?: number | null
+          saved_photo_options?: Json | null
           workspace_id?: string
         }
         Relationships: [
@@ -16493,6 +16502,17 @@ export type Database = {
         Args: { p_workspace_id: string }
         Returns: string
       }
+      marketplace_apply_listing_crops: {
+        Args: {
+          p_entry_id: string
+          p_replacements: Json
+          p_source: Omit<
+            Database["public"]["Tables"]["marketplace_listing_photo_sources"]["Row"],
+            Database["public"]["Tables"]["marketplace_listing_photo_sources"]["ComputedFields"]
+          >
+        }
+        Returns: undefined
+      }
       marketplace_apply_listing_state_read: {
         Args: {
           p_action: Omit<
@@ -17128,6 +17148,7 @@ export type Database = {
           p_draft_id: string
           p_expected_revision: number
           p_image_id: string
+          p_is_crop?: boolean
           p_replace_image_id?: string
         }
         Returns: Json
@@ -17961,6 +17982,8 @@ export type Database = {
           external_id: string
           id: number
           images: NonNullable<Json>
+          saved_draft_revision: number | null
+          saved_photo_options: Json | null
           workspace_id: string
         }
         SetofOptions: {
@@ -18884,6 +18907,10 @@ export type Database = {
           p_worker_epoch: number
         }
         Returns: Json
+      }
+      marketplace_take_superseded_listing_images: {
+        Args: { p_limit?: number }
+        Returns: string[]
       }
       marketplace_test_session_action: {
         Args: {

@@ -62,6 +62,7 @@ import { MarketplaceFavoriteMessageRunner } from './marketplace-favorite-message
 import { SupabaseMarketplaceFavoriteMessageStore } from './supabase-marketplace-favorite-message-store.ts';
 import { MarketplaceListingRunner } from './marketplace-listing-runner.ts';
 import { SupabaseMarketplaceListingStore } from './supabase-marketplace-listing-store.ts';
+import { removeSupersededListingImages } from './superseded-listing-images.ts';
 
 /** Höchstwert von max_direct_reads in der Datenbank; dort steht auch die geltende Grenze. */
 const maxDirectReads = 8;
@@ -594,6 +595,7 @@ async function main(): Promise<void> {
     reconcileRenewal: renewal ? () => renewal.reconcile() : undefined,
     report: (event) => process.stderr.write(`${JSON.stringify(event)}\n`),
   });
+  let stopping = false;
   let reconciling = false;
   const interval = setInterval(() => {
     if (reconciling) return;
@@ -615,11 +617,18 @@ async function main(): Promise<void> {
       .then(() => cloudSetups?.recover())
       .catch(() => process.stderr.write('Browserbereinigung bleibt ausstehend!\n'))
       .then(() => cloudIpMaintenance.reconcile())
+      .then(async () => {
+        if (!isCloud || stopping) return;
+        try {
+          await removeSupersededListingImages(config.supabaseUrl, config.serviceRoleKey);
+        } catch {
+          process.stderr.write('Bereinigung ersetzter Inseratfotos bleibt ausstehend.\n');
+        }
+      })
       .finally(() => {
         reconciling = false;
       });
   }, 30_000);
-  let stopping = false;
   const stop = async () => {
     if (stopping) return;
     stopping = true;
