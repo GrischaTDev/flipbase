@@ -950,6 +950,22 @@ it.each([
     expect(f.plans.canEdit(f.plans.plans()[0]!.job)).toBe(false);
   },
 );
+it('nennt im Kleiderschrank die belegte Abweichung statt eines allgemeinen Speicherfehlers', async () => {
+  const record = acceptedPlan();
+  const f = loadedPlanStore({
+    ...record,
+    job: {
+      ...record.job,
+      state: 'outcome_unknown',
+      confirmationPending: false,
+      errorCode: 'provider_unconfirmed_saved_item_mismatch',
+      stage: 'save_mismatch_photo_count',
+    },
+  });
+  await settlePlans();
+  expect(f.plans.plans()[0]?.label).toBe('Die Anzahl der Fotos weicht bei Vinted ab');
+  expect(f.plans.canEdit(f.plans.plans()[0]!.job)).toBe(false);
+});
 it('zeigt eine Sofortveröffentlichung vor vorhandenen Inseraten und entfernt die vorläufige Karte wieder', () => {
   const { component } = setup('');
   const page = parseMarketplacePage(

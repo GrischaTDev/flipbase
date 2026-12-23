@@ -40,6 +40,24 @@ const legacyScarfCategories = [
   { id: 87, path: [5, 82], departmentId: '575', department: 'Herren' },
 ] as const;
 
+/** Im alten Verkaufsbaum ist die Zielgruppe bereits durch die Kategorie eindeutig. */
+export function matchesLegacyVintedScarfCategory(
+  expected: VintedListingContent,
+  categoryId: number,
+  departmentId: number | null,
+): boolean {
+  return (
+    expected.categoryId === sharedScarfCategory.id &&
+    departmentId === null &&
+    legacyScarfCategories.some(
+      (category) =>
+        category.id === categoryId &&
+        expected.attributes.accessory_department === category.departmentId &&
+        expected.attributes.accessory_department_label === category.department,
+    )
+  );
+}
+
 /** Vinted verwendet je Konto einen gemeinsamen oder nach Zielgruppe getrennten Verkaufsbaum. */
 export async function resolveVintedScarfCategory(
   page: Page,

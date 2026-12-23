@@ -61,6 +61,7 @@ export class ImageCropperModalComponent {
   readonly initialImageFile = input<File | null>(null);
   readonly initialCrop = input<ImageCrop | null | undefined>(null);
   readonly position = signal<CropperPosition | undefined>(undefined);
+  private activeFrame?: CropperPosition;
   private readonly originalCrop = signal<ImageCrop | null>(null);
   readonly transform = computed(() => ({ rotate: this.originalCrop()?.rotation ?? 0 }));
   readonly initialImageDataUrl = input<string | null>(null);
@@ -140,17 +141,34 @@ export class ImageCropperModalComponent {
   restoreCrop({ width, height }: Dimensions): void {
     const crop = this.originalCrop();
     if (!crop || this.position()) return;
-    this.position.set({
+    const frame = {
       x1: crop.x * width,
       y1: crop.y * height,
       x2: (crop.x + crop.width) * width,
       y2: (crop.y + crop.height) * height,
-    });
+    };
+    this.position.set(frame);
+    this.frameChanged(frame);
   }
 
-  imageCropped(event: ImageCroppedEvent): void {
+  frameChanged(frame: CropperPosition): void {
+    this.activeFrame = frame;
+    this.croppedBlob.set(null);
+  }
+
+  imageCropped(event: ImageCroppedEvent, version = this.sourceVersion()): void {
     // Die Bibliothek erzeugt pro Bewegung eine URL; verwendet wird nur ihr Blob.
     if (event.objectUrl) URL.revokeObjectURL(event.objectUrl);
+    if (version !== this.sourceVersion()) return;
+    // Der Standardrahmen kann nach dem wiederhergestellten Ausschnitt fertig werden.
+    const frame = this.activeFrame;
+    if (
+      frame &&
+      (['x1', 'x2', 'y1', 'y2'] as const).some(
+        (key) => frame[key].toFixed(3) !== event.cropperPosition[key].toFixed(3),
+      )
+    )
+      return;
     if (!this.cancelled) {
       this.croppedBlob.set(event.blob ?? null);
       const size = this.sourceSize();
@@ -201,6 +219,7 @@ export class ImageCropperModalComponent {
   async applyCropAndCompress(): Promise<void> {
     const blob = this.croppedBlob();
     if (!blob || this.isProcessing() || this.cancelled) return;
+    const crop = this.crop() ?? undefined;
     const version = this.sourceVersion();
     this.isProcessing.set(true);
     this.errorMessage.set(null);
@@ -219,7 +238,7 @@ export class ImageCropperModalComponent {
       const file = new File([compressed], name, { type: 'image/jpeg' });
       this.imageReady.emit({
         file,
-        crop: this.crop() ?? undefined,
+        crop,
         sourceFile: this.imageFile(),
         sourceUrl: this.imageUrl() ?? this.imageBase64() ?? undefined,
         dataUrl,
@@ -252,6 +271,7 @@ export class ImageCropperModalComponent {
     this.crop.set(null);
     this.originalCrop.set(crop);
     this.position.set(undefined);
+    this.activeFrame = undefined;
     this.sourceSize.set(null);
     this.croppedBlob.set(null);
     this.loadedUrlFile.set(null);

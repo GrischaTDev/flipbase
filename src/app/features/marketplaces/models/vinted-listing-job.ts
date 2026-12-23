@@ -1,4 +1,5 @@
 import {
+  listingCheckUnclearLabel,
   listingSubmissionLabel,
   listingVerificationLabel,
 } from '../../../core/config/listing-field-labels';
@@ -331,10 +332,15 @@ const listingFailureLabels: Record<string, string> = {
 };
 
 export function vintedListingFailureLabel(job: VintedListingJob): string | undefined {
-  if ((job.state !== 'failed' && job.state !== 'outcome_unknown') || !job.stage) return undefined;
-  const stage = job.stage;
+  if (job.state !== 'failed' && job.state !== 'outcome_unknown') return undefined;
+  const stage = job.stage ?? '';
   const diagnosis = listingVerificationLabel(stage) ?? listingSubmissionLabel(stage);
   if (diagnosis) return diagnosis;
+  if (
+    job.errorCode === 'provider_unconfirmed_saved_item_mismatch' ||
+    job.errorCode === 'provider_unconfirmed_saved_item_check'
+  )
+    return listingCheckUnclearLabel;
   if (Object.hasOwn(listingFailureLabels, stage)) return listingFailureLabels[stage];
   if (/^category(?:_|$)/.test(stage)) return 'Vinted-Kategorieprüfung fehlgeschlagen';
   if (/^brand(?:_|$)/.test(stage)) return 'Vinted-Markenprüfung fehlgeschlagen';

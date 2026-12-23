@@ -2525,6 +2525,21 @@ test('zeigt eine laufende Veröffentlichung in der Entwurfsübersicht bis zur Be
     updatedAt: state.draft().updatedAt,
     replacesJobId: null,
   } as unknown as (typeof state.jobs)[number]);
+  // Ein zweiter, ungeklärter Auftrag muss auch im schmalen Raster lesbar bleiben.
+  const unresolved = { ...state.draft(), id: '9007199254741000', images: [] };
+  state.jobs.push(
+    Object.assign(
+      { ...state.jobs[0], id: '9', draftId: unresolved.id },
+      {
+        state: 'outcome_unknown',
+        errorCode: 'provider_unconfirmed_saved_item_mismatch',
+        stage: 'save_mismatch_photo_order',
+        confirmationPending: false,
+      },
+    ),
+  );
+  state.setOverviewDrafts([state.draft(), unresolved]);
+  await page.setViewportSize({ width: 390, height: 900 });
   await page.goto('/marketplaces/vinted/listing-drafts');
   const overview = page.locator('app-vinted-listing-drafts');
   const card = overview.locator(`[data-draft-id="${state.draft().id}"]`);
@@ -2534,10 +2549,30 @@ test('zeigt eine laufende Veröffentlichung in der Entwurfsübersicht bis zur Be
   await expect(card.locator('app-product-thumbnail')).toHaveCSS('opacity', '0.6');
   await expect(status.locator('app-loading-indicator')).toBeVisible();
   await expect(card.getByRole('button', { name: /löschen$/ })).toBeDisabled();
+  const mismatch = overview.locator('[data-draft-publication="outcome_unknown"]');
+  const message = 'Die Reihenfolge der Fotos weicht bei Vinted ab';
+  await expect(mismatch).toHaveText(message);
+  expect(
+    await mismatch.evaluate((badge) => {
+      const box = badge.getBoundingClientRect();
+      const image = badge.parentElement!.getBoundingClientRect();
+      return (
+        box.left >= image.left &&
+        box.right <= image.right &&
+        box.bottom <= image.bottom &&
+        box.top >= image.top &&
+        badge.scrollWidth <= badge.clientWidth &&
+        badge.scrollHeight <= badge.clientHeight
+      );
+    }),
+  ).toBe(true);
   await checkListingSurface(page, 'app-vinted-listing-drafts');
   // Der Server blendet den Entwurf nach der Bestätigung aus; die Übersicht folgt ohne Neuladen.
-  state.setOverviewDrafts([]);
+  state.setOverviewDrafts([unresolved]);
   await expect(card).toHaveCount(0, { timeout: 15_000 });
+  await overview.getByRole('button', { name: 'Listenansicht', exact: true }).click();
+  await expect(mismatch.locator('[title]')).toHaveAttribute('title', message);
+  await checkListingSurface(page, 'app-vinted-listing-drafts');
 });
 
 test('ergänzt ein neues Vinted-Inserat aus Originalfotos nach KI-Vorschau @marketplace-preview', async ({

@@ -22,10 +22,12 @@ import {
 import {
   collectVintedListingFormValues,
   collectVintedListingPhotoState,
-  vintedListingFormMatches,
+  vintedListingFormMismatch,
+  vintedListingPhotoAssetKey,
   vintedListingPhotosMatch,
 } from './vinted-listing-contracts.ts';
 import { readVintedListingCategoryFields } from './vinted-browser-listing-form.ts';
+import { matchesLegacyVintedScarfCategory } from './vinted-browser-listing-category.ts';
 import type { MarketplaceListingSnapshot } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
 import {
   directPhotosMatchSaved,
@@ -36,37 +38,84 @@ import { VintedListingReadError, type VintedListingReadStep } from './vinted-lis
 type SavedReadStep =
   VintedListingReadStep | 'measurements' | 'navigation' | 'form_match' | 'photos_match';
 
-function matchesSavedItem(
+const mismatchFields = [
+  'account',
+  'item',
+  'title',
+  'description',
+  'price',
+  'currency',
+  'category',
+  'brand',
+  'size',
+  'condition',
+  'accessory_department',
+  'package',
+  'color',
+  'material',
+  'attributes',
+  'measurements',
+  'bump',
+  'ai_photo',
+  'status',
+  'photo_count',
+  'photo_order',
+  'photos',
+  'controls',
+] as const;
+export type VintedListingMismatch = (typeof mismatchFields)[number];
+
+function savedFieldMismatch(
   saved: NonNullable<ReturnType<typeof parseVintedListingItemRecord>>,
-  snapshot: MarketplaceListingSnapshot,
-  uploaded: readonly VintedUploadedListingPhoto[],
-  onStep: (step: SavedReadStep) => void,
-): boolean {
+  content: MarketplaceListingSnapshot['content'],
+): VintedListingMismatch | null {
   const item = saved.item;
-  const content = snapshot.content;
   const sameIds = (actual: readonly number[], expected: readonly number[]) =>
     actual.length === expected.length && expected.every((id) => actual.includes(id));
-  onStep('form_match');
+  const legacyScarf = matchesLegacyVintedScarfCategory(
+    content,
+    item.categoryId,
+    item.accessoryDepartmentId,
+  );
+  if (item.title !== content.title) return 'title';
+  if (item.description !== content.description) return 'description';
+  if (item.priceCents !== content.priceCents) return 'price';
+  if (item.categoryId !== content.categoryId && !legacyScarf) return 'category';
+  if (item.brandId !== content.brandId) return 'brand';
+  if (item.sizeId !== content.sizeId) return 'size';
+  if (item.conditionId !== content.conditionId) return 'condition';
   if (
-    item.title !== content.title ||
-    item.description !== content.description ||
-    item.priceCents !== content.priceCents ||
-    item.categoryId !== content.categoryId ||
-    item.brandId !== content.brandId ||
-    item.sizeId !== content.sizeId ||
-    item.conditionId !== content.conditionId ||
+    !legacyScarf &&
     item.accessoryDepartmentId !==
       (content.attributes.accessory_department
         ? Number(content.attributes.accessory_department)
-        : null) ||
-    item.packageSizeId !== content.packageSizeId ||
-    !sameIds(item.colorIds, content.colorIds) ||
-    !sameIds(item.materialIds, content.materialIds) ||
-    !vintedListingExtrasMatch(content.attributes, saved.extraAttributes)
+        : null)
   )
-    return false;
-  onStep('photos_match');
-  return matchesSavedPhotos(item.photos, snapshot, uploaded);
+    return 'accessory_department';
+  if (item.packageSizeId !== content.packageSizeId) return 'package';
+  if (!sameIds(item.colorIds, content.colorIds)) return 'color';
+  if (!sameIds(item.materialIds, content.materialIds)) return 'material';
+  return vintedListingExtrasMatch(content.attributes, saved.extraAttributes) ? null : 'attributes';
+}
+
+/** Nur für die Diagnose nach gescheitertem Vergleich. Nie aus der Reihenfolge allein bestätigen. */
+function photoMismatch(
+  uploaded: readonly VintedUploadedListingPhoto[],
+  photos: readonly (readonly string[])[],
+): VintedListingMismatch {
+  if (uploaded.length !== photos.length) return 'photo_count';
+  const folder = (url: string) => vintedListingPhotoAssetKey(url)?.split('/')[0];
+  const wanted = uploaded.map((photo) => photo.directImageId ?? folder(photo.previewUrl));
+  const actual = photos.map((urls) => {
+    const keys = new Set(urls.map(folder).filter(Boolean));
+    return keys.size === 1 ? [...keys][0] : undefined;
+  });
+  return new Set(actual).size === actual.length &&
+    new Set(wanted).size === wanted.length &&
+    wanted.every((key) => key && actual.includes(key)) &&
+    wanted.some((key, index) => key !== actual[index])
+    ? 'photo_order'
+    : 'photos';
 }
 
 function matchesSavedPhotos(
@@ -100,7 +149,14 @@ export function canVerifyVintedListingByItem(snapshot: MarketplaceListingSnapsho
   );
 }
 
-type PublicationEvidence = 'active' | 'processing' | 'content' | 'mismatch' | null;
+type PublicationEvidence = 'active' | 'processing' | 'content' | 'mismatch' | 'unverified' | null;
+type ItemEvidence = Exclude<PublicationEvidence, 'mismatch'> | { field: VintedListingMismatch };
+type ReportMismatch = (field: VintedListingMismatch) => void;
+
+function mismatch(field: VintedListingMismatch, report?: ReportMismatch): 'mismatch' {
+  report?.(field);
+  return 'mismatch';
+}
 
 function publicationEvidence(
   value: unknown,
@@ -108,14 +164,17 @@ function publicationEvidence(
   externalId: string,
   snapshot: MarketplaceListingSnapshot,
   uploaded: readonly VintedUploadedListingPhoto[],
-  onStep: (step: SavedReadStep) => void = () => undefined,
-): PublicationEvidence {
+  onStep?: (step: SavedReadStep) => void,
+  receipt = false,
+): ItemEvidence {
   if (!value || typeof value !== 'object') return null;
   const item = value as Record<string, unknown>;
   const disagrees = (actual: unknown, expected: string) =>
     actual != null &&
     actual !== expected &&
     !(Number.isSafeInteger(actual) && String(actual) === expected);
+  if (disagrees(item['id'], externalId)) return { field: 'item' };
+  if (disagrees(item['user_id'], accountId)) return { field: 'account' };
   const price = item['price'];
   const currency =
     price && typeof price === 'object' && 'currency_code' in price
@@ -131,41 +190,93 @@ function publicationEvidence(
       alert.item_alert_type === 'delayed_publication');
   const description = item['description'];
   const openFlags = ['is_draft', 'is_closed', 'is_reserved'];
+  if (item['title'] != null && item['title'] !== snapshot.content.title) return { field: 'title' };
   if (
-    disagrees(item['id'], externalId) ||
-    disagrees(item['user_id'], accountId) ||
-    (item['title'] != null && item['title'] !== snapshot.content.title) ||
-    (typeof description === 'string' &&
-      description.replace(/\r\n?/g, '\n') !== snapshot.content.description) ||
-    (!processing && (item['is_hidden'] === true || item['is_visible'] === false)) ||
-    openFlags.some((key) => item[key] != null && item[key] !== false) ||
-    (item['bump'] != null && item['bump'] !== snapshot.bump) ||
-    (item['ai_photo'] != null && item['ai_photo'] !== snapshot.aiPhoto) ||
-    (currency !== undefined && currency !== snapshot.content.currency)
+    typeof description === 'string' &&
+    description.replace(/\r\n?/g, '\n') !== snapshot.content.description
   )
-    return 'mismatch';
+    return { field: 'description' };
+  if (
+    (!processing && (item['is_hidden'] === true || item['is_visible'] === false)) ||
+    openFlags.some((key) => item[key] === true)
+  )
+    return { field: 'status' };
+  if (item['bump'] != null && item['bump'] !== snapshot.bump) return { field: 'bump' };
+  if (item['ai_photo'] != null && item['ai_photo'] !== snapshot.aiPhoto)
+    return { field: 'ai_photo' };
+  if (currency !== undefined && currency !== snapshot.content.currency)
+    return { field: 'currency' };
+  if (openFlags.some((key) => item[key] != null && typeof item[key] !== 'boolean'))
+    return 'unverified';
 
   const saved = parseVintedListingItemRecord(item, externalId);
-  if (!saved || !canVerifyVintedListingByItem(snapshot)) {
+  const complete = saved && canVerifyVintedListingByItem(snapshot);
+  if (complete) {
+    onStep?.('form_match');
+    const field = savedFieldMismatch(saved, snapshot.content);
+    if (field) return { field };
+    onStep?.('photos_match');
+  } else {
     // Auch ein unvollständiger Datensatz kann einem späteren schwächeren Treffer widersprechen.
     const cents = parseVintedListingItemPriceCents(item, externalId);
-    const photos = parseVintedListingItemPhotos(item, externalId);
-    if (
-      (cents !== null && cents !== snapshot.content.priceCents) ||
-      (item['photos'] != null && (!photos || !matchesSavedPhotos(photos, snapshot, uploaded)))
-    )
-      return 'mismatch';
-    return null;
+    if (cents !== null && cents !== snapshot.content.priceCents) return { field: 'price' };
   }
-  if (!matchesSavedItem(saved, snapshot, uploaded, onStep)) return 'mismatch';
+  const photos = saved?.item.photos ?? parseVintedListingItemPhotos(item, externalId);
+  if (item['photos'] != null) {
+    if (!photos) {
+      // Doppelte numerische IDs belegen einen Konflikt, eine unlesbare Liste nicht.
+      const ids = Array.isArray(item['photos']) ? item['photos'].map((photo) => photo?.id) : [];
+      return ids.every(Number.isSafeInteger) && new Set(ids).size < ids.length
+        ? { field: 'photos' }
+        : 'unverified';
+    }
+    // Eine leere Fotoreihe im Erstellungsbeleg kann der fertigen Verarbeitung vorausgehen.
+    if (receipt && !photos.length) return 'unverified';
+    if (!matchesSavedPhotos(photos, snapshot, uploaded)) {
+      if (photos.some((photo) => !photo.urls.some(vintedListingPhotoAssetKey))) return 'unverified';
+      return {
+        field: photoMismatch(
+          uploaded,
+          photos.map((photo) => photo.urls),
+        ),
+      };
+    }
+  }
+  if (!complete) return receipt && processing ? 'unverified' : null;
   if (!saved.ownerId || !currency || !openFlags.every((key) => item[key] === false))
-    return 'content';
+    return receipt && processing ? 'unverified' : 'content';
   if (processing) return 'processing';
   return item['is_hidden'] === false &&
     item['is_processing'] === false &&
     (item['is_visible'] === undefined || item['is_visible'] === true)
     ? 'active'
     : 'content';
+}
+
+/** Eine abweichende Zwischenantwort ist kein endgültiger Befund. Nur dieselbe ID
+ * erneut lesen. Nach einem Konflikt dürfen weder Status allein noch Teilantworten genügen. */
+async function checkFreshItem(
+  read: () => Promise<ItemEvidence>,
+  onMismatch?: ReportMismatch,
+  requireFullEvidence = false,
+): Promise<PublicationEvidence> {
+  const first = await read();
+  if (first === 'active' || first === 'processing') return first;
+  if (!requireFullEvidence && (first === null || first === 'content')) return first;
+  const field = first && typeof first === 'object' ? first.field : null;
+  if (field === 'account' || field === 'item') return mismatch(field, onMismatch);
+  await wait(300);
+  // Abbruch beim Nachlesen (z. B. Sitzungswechsel) beendet die Prüfung ohne
+  // weitere Ersatzabfrage. Ein abweichender Erstbefund bleibt so gesperrt.
+  const second = await read().catch(() => null);
+  if (second === 'active' || second === 'processing') return second;
+  if (
+    second &&
+    typeof second === 'object' &&
+    (second.field === 'account' || second.field === 'item' || field === second.field)
+  )
+    return mismatch(second.field, onMismatch);
+  return 'unverified';
 }
 
 function unavailableOnTimeout(error: unknown): null {
@@ -188,36 +299,49 @@ export async function readVintedPublishedListing(
   uploaded: readonly VintedUploadedListingPhoto[],
   authorize: () => Promise<void>,
   createdItem?: unknown,
+  onMismatch?: ReportMismatch,
 ): Promise<PublicationEvidence> {
-  if (
-    !/^[1-9][0-9]{0,31}$/.test(accountId) ||
-    !/^[1-9][0-9]{0,31}$/.test(externalId) ||
-    snapshot.relistExternalId === externalId ||
-    !snapshot.images.length
-  )
-    return 'mismatch';
-  if (publicationEvidence(createdItem, accountId, externalId, snapshot, uploaded) === 'mismatch')
-    return 'mismatch';
-  if (!canVerifyVintedListingByItem(snapshot)) return null;
+  if (!/^[1-9][0-9]{0,31}$/.test(accountId)) return mismatch('account', onMismatch);
+  if (!/^[1-9][0-9]{0,31}$/.test(externalId) || snapshot.relistExternalId === externalId)
+    return mismatch('item', onMismatch);
+  if (!snapshot.images.length) return mismatch('photo_count', onMismatch);
+  const receipt = publicationEvidence(
+    createdItem,
+    accountId,
+    externalId,
+    snapshot,
+    uploaded,
+    undefined,
+    true,
+  );
+  if (receipt && typeof receipt === 'object') return mismatch(receipt.field, onMismatch);
+  if (!canVerifyVintedListingByItem(snapshot)) return receipt === 'unverified' ? receipt : null;
   let navigated = false;
   const onNavigation = (frame: Frame) => {
     if (frame === page.mainFrame()) navigated = true;
   };
   page.on('framenavigated', onNavigation);
   try {
-    await authorize();
-    const identity = await withBrowserStepLimit(readVintedAccountIdentity(page), 2_000).catch(
-      unavailableOnTimeout,
+    return await checkFreshItem(
+      async () => {
+        if (navigated || page.isClosed()) return null;
+        await authorize();
+        const identity = await withBrowserStepLimit(readVintedAccountIdentity(page), 2_000).catch(
+          unavailableOnTimeout,
+        );
+        if (navigated || !identity) return null;
+        if (identity.id !== accountId) return { field: 'account' };
+        await authorize();
+        if (navigated) return null;
+        const record = await readSavedItem(page, externalId);
+        await authorize();
+        if (navigated || page.isClosed() || new URL(page.url()).origin !== 'https://www.vinted.de')
+          return null;
+        return publicationEvidence(record, accountId, externalId, snapshot, uploaded);
+      },
+      onMismatch,
+      receipt === 'unverified',
     );
-    if (navigated || !identity) return null;
-    if (identity.id !== accountId) return 'mismatch';
-    await authorize();
-    if (navigated) return null;
-    const record = await readSavedItem(page, externalId);
-    await authorize();
-    if (navigated || page.isClosed() || new URL(page.url()).origin !== 'https://www.vinted.de')
-      return null;
-    return publicationEvidence(record, accountId, externalId, snapshot, uploaded);
   } finally {
     page.off('framenavigated', onNavigation);
   }
@@ -235,7 +359,8 @@ export async function verifyVintedListingSavedContent(
   onStep: (step: SavedReadStep) => void = () => undefined,
   onDelayedPublication?: () => void,
   previousItemRead = false,
-): Promise<boolean> {
+  onMismatch?: ReportMismatch,
+): Promise<boolean | 'unverified'> {
   if (
     typeof accountId !== 'string' ||
     typeof externalId !== 'string' ||
@@ -258,22 +383,19 @@ export async function verifyVintedListingSavedContent(
   await check(false);
   // Die bekannte Neuanlage ist bereits gespeichert, bevor ihre Bearbeitungsmaske verfügbar ist.
   // Die Nummer aus der Formularquittung bleibt bis zur vollständigen Inhalts- und Fotoprüfung vorläufig.
-  const hasTextExtras =
-    Object.keys(vintedListingExtraAttributes(snapshot.content.attributes).texts).length > 0;
+  const extras = vintedListingExtraAttributes(snapshot.content.attributes);
+  const hasTextExtras = Object.keys(extras.texts).length > 0;
   if (canVerifyVintedListingByItem(snapshot)) {
     for (let attempt = previousItemRead ? 1 : 0; attempt < 3; attempt++) {
       if (attempt > 0) await wait(300);
-      const record = await readSavedItem(page, externalId);
-      await check(false);
-      const evidence = publicationEvidence(
-        record,
-        accountId,
-        externalId,
-        snapshot,
-        uploaded,
-        onStep,
-      );
+      const evidence = await checkFreshItem(async () => {
+        await authorize();
+        const record = await readSavedItem(page, externalId);
+        await check(false);
+        return publicationEvidence(record, accountId, externalId, snapshot, uploaded, onStep);
+      }, onMismatch);
       if (evidence === null) continue;
+      if (evidence === 'unverified') return evidence;
       if (evidence === 'processing') onDelayedPublication?.();
       return evidence !== 'mismatch';
     }
@@ -286,8 +408,12 @@ export async function verifyVintedListingSavedContent(
     .waitFor({ state: 'visible', timeout: 15_000 });
   await check(true);
   onStep('measurements');
-  if (!(await vintedListingFormExtrasMatch(page, snapshot.content.attributes, () => check(true))))
+  if (!(await vintedListingFormExtrasMatch(page, snapshot.content.attributes, () => check(true)))) {
+    onMismatch?.(
+      hasTextExtras && !Object.keys(extras.choices).length ? 'measurements' : 'attributes',
+    );
     return false;
+  }
   const schema = await readVintedListingCategoryFields(
     page,
     accountId,
@@ -301,31 +427,37 @@ export async function verifyVintedListingSavedContent(
   onStep('photos');
   const photos = await page.evaluate(collectVintedListingPhotoState);
   onStep('form_match');
-  const formMatches = vintedListingFormMatches(
+  const field = vintedListingFormMismatch(
     snapshot.content,
     snapshot.images,
     schema,
     values,
     snapshot.aiPhoto,
   );
-  let matches = false;
-  if (formMatches) {
-    onStep('photos_match');
-    matches = uploaded.some((photo) => photo.directImageId)
-      ? photos.valid &&
-        photos.items.every((photo, index) => photo.ready && photo.index === index && photo.url) &&
-        directPhotosMatchSaved(
-          uploaded,
-          snapshot.images.map((image) => image.id),
-          photos.items.map((photo) => [photo.url!]),
-        )
-      : vintedListingPhotosMatch(
-          uploaded,
-          photos,
-          snapshot.images.map((image) => image.id),
-        );
-  }
   await check(true);
+  if (!values) return 'unverified';
+  if (field) {
+    onMismatch?.(mismatchFields.find((name) => name === field) ?? 'controls');
+    return false;
+  }
+  onStep('photos_match');
+  if (
+    !photos.valid ||
+    photos.items.some(
+      (photo, index) =>
+        !photo.ready ||
+        photo.index !== index ||
+        !photo.url ||
+        !vintedListingPhotoAssetKey(photo.url),
+    )
+  )
+    return 'unverified';
+  const urls = photos.items.map((photo) => [photo.url!]);
+  const originalIds = snapshot.images.map((image) => image.id);
+  const matches = uploaded.some((photo) => photo.directImageId)
+    ? directPhotosMatchSaved(uploaded, originalIds, urls)
+    : vintedListingPhotosMatch(uploaded, photos, originalIds);
+  if (!matches) onMismatch?.(photoMismatch(uploaded, urls));
   return matches;
 }
 

@@ -41,6 +41,7 @@ async function find(
   const context = await browser.newContext();
   const methods: string[] = [];
   let reads = 0;
+  let reason: string | undefined;
   await context.route('**/*', (route) => {
     const url = new URL(route.request().url());
     if (url.pathname !== '/api/v2/wardrobe/123/items')
@@ -69,9 +70,12 @@ async function find(
       },
       async () => undefined,
       delaysMs,
+      (field) => {
+        reason = field;
+      },
     );
     assert.ok(methods.every((method) => method === 'GET'));
-    return { result, reads, address: page.url() };
+    return { result, reads, address: page.url(), ...(reason ? { reason } : {}) };
   } finally {
     await context.close();
   }
@@ -138,6 +142,44 @@ test('fragt bei verzögerter Anzeige nach und sieht dann auch auf späteren Seit
   assert.equal(later.reads, 3);
 });
 
+test('liest nach einem Widerspruch ohne Klickantwort nur denselben Artikel erneut', async () => {
+  for (const [second, result] of [
+    [listing(), { externalId: '456', providerState: 'active' }],
+    [
+      listing({ is_hidden: true, is_processing: true }),
+      { externalId: '456', providerState: 'processing' },
+    ],
+    [listing({ id: 457 }), 'mismatch'],
+    [listing({ title: 'Anderer Titel' }), 'unverified'],
+    [null, 'unverified'],
+  ] as const) {
+    const found = await find((_, read) => ({
+      items: read === 1 ? [listing({ is_hidden: true })] : second ? [second] : [],
+    }));
+    assert.deepEqual(found.result, result);
+    assert.equal(found.reads, 2);
+    assert.equal(found.reason, result === 'mismatch' ? 'item' : undefined);
+  }
+});
+
+test('meldet nur belegte Feldkonflikte und sperrt fremde Konten unmittelbar', async () => {
+  for (const [change, field] of [
+    [{ title: 'Anderer Titel' }, 'title'],
+    [{ price: { amount: '18.99', currency_code: 'EUR' } }, 'price'],
+    [{ price: { amount: '19.99', currency_code: 'PLN' } }, 'currency'],
+    [{ is_hidden: true }, 'status'],
+    [{ photos: [photo(folders[0]!)] }, 'photo_count'],
+    [{ photos: [...folders].reverse().map(photo) }, 'photo_order'],
+    [{ photos: older.photos }, 'photos'],
+    [{ user_id: 999 }, 'account'],
+  ] as const) {
+    const found = await find(() => ({ items: [listing(change)] }), [0], '456');
+    assert.equal(found.result, 'mismatch');
+    assert.equal(found.reason, field);
+    assert.equal(found.reads, field === 'account' ? 1 : 2);
+  }
+});
+
 test('bestätigt nur ein eindeutiges, eigenes und offenes Inserat mit passendem Inhalt', async () => {
   for (const items of [
     [],
@@ -173,8 +215,6 @@ test('unterscheidet vollständige Suche, Teilabruf und widersprüchliche Fotoser
     (await find(() => ({ items: [listing({ is_draft: undefined })] }))).result,
     'unavailable',
   );
-  for (const change of [{ user_id: 999 }, { photos: [...folders].reverse().map(photo) }])
-    assert.equal((await find(() => ({ items: [listing(change)] }), [0], '456')).result, 'mismatch');
 });
 
 test('hört nach einer Ablehnung sofort auf, statt weiter abzurufen', async () => {

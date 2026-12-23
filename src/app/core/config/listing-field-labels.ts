@@ -34,6 +34,8 @@ export const listingFieldLabels: Readonly<Record<string, string>> = {
   form: 'Vinted-Formular',
 };
 
+export const listingCheckUnclearLabel = 'Abgleich unklar. Prüfe das Inserat bei Vinted.';
+
 const listingSubmissionLabels: Readonly<Record<string, string>> = {
   photo_input_not_ready: 'Vinted-Fotoauswahl noch nicht bereit',
   photo_form_error: 'Vinted meldet einen Fehler im Fotobereich',
@@ -60,12 +62,38 @@ const listingSubmissionLabels: Readonly<Record<string, string>> = {
   save_response_lost: 'Übertragung zu Vinted unterbrochen',
   save_missing_id: 'Vinted-Antwort ohne bestätigte Artikelnummer',
   save_check_missing: 'Inserat noch nicht in der Kleiderstange gefunden',
-  save_check_unavailable: 'Direktabgleich mit Vinted nicht möglich',
-  save_item_mismatch: 'Vinted-Artikel weicht vom Auftrag ab',
+  save_check_unavailable: 'Direktabgleich mit Vinted ohne eindeutiges Ergebnis',
+  save_item_mismatch: listingCheckUnclearLabel,
+  save_mismatch_account: 'Das Vinted-Konto weicht vom Auftrag ab',
+  save_mismatch_item: 'Vinted zeigt eine andere Artikelnummer',
+  save_mismatch_title: 'Der Titel weicht bei Vinted ab',
+  save_mismatch_description: 'Die Beschreibung weicht bei Vinted ab',
+  save_mismatch_price: 'Der Verkaufspreis weicht bei Vinted ab',
+  save_mismatch_currency: 'Die Währung weicht bei Vinted ab',
+  save_mismatch_category: 'Die Kategorie weicht bei Vinted ab',
+  save_mismatch_brand: 'Die Marke weicht bei Vinted ab',
+  save_mismatch_size: 'Die Größe weicht bei Vinted ab',
+  save_mismatch_condition: 'Der Zustand weicht bei Vinted ab',
+  save_mismatch_accessory_department: 'Die Zielgruppe weicht bei Vinted ab',
+  save_mismatch_package: 'Die Paketgröße weicht bei Vinted ab',
+  save_mismatch_color: 'Die Farbangaben weichen bei Vinted ab',
+  save_mismatch_material: 'Die Materialangaben weichen bei Vinted ab',
+  save_mismatch_attributes: 'Weitere Artikelangaben weichen bei Vinted ab',
+  save_mismatch_measurements: 'Die Maße weichen bei Vinted ab',
+  save_mismatch_bump: 'Die Push-Option weicht bei Vinted ab',
+  save_mismatch_ai_photo: 'Die Kennzeichnung für KI-Fotos weicht bei Vinted ab',
+  save_mismatch_status: 'Der Inseratsstatus weicht bei Vinted ab',
+  save_mismatch_photo_count: 'Die Anzahl der Fotos weicht bei Vinted ab',
+  save_mismatch_photo_order: 'Die Reihenfolge der Fotos weicht bei Vinted ab',
+  save_mismatch_photos: 'Die Fotos weichen bei Vinted ab',
+  save_mismatch_controls: 'Die Vinted-Formularangaben ließen sich nicht bestätigen',
+  save_mismatch_multiple: 'Mehrere Inserate kommen infrage. Prüfe sie bei Vinted.',
+  save_mismatch_previous: 'Vinted zeigt die Artikelnummer des alten Inserats',
 };
 
 export function listingSubmissionLabel(stage: string): string | undefined {
-  return Object.hasOwn(listingSubmissionLabels, stage) ? listingSubmissionLabels[stage] : undefined;
+  if (Object.hasOwn(listingSubmissionLabels, stage)) return listingSubmissionLabels[stage];
+  return stage.startsWith('save_mismatch_') ? listingCheckUnclearLabel : undefined;
 }
 
 export function listingVerificationLabel(stage: string): string | undefined {

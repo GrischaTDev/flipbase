@@ -181,6 +181,22 @@ describe('Appweite laufende Vinted-Aktionen', () => {
     ]);
     entry.set({ job: { ...deleted, state: 'outcome_unknown' }, accountName: 'Konto' });
     expect(component.row().resumable).toBe(false);
+    entry.set({
+      job: {
+        ...deleted,
+        state: 'outcome_unknown',
+        stage: 'save_mismatch_photo_order',
+        errorCode: 'provider_unconfirmed_saved_item_mismatch',
+        confirmationPending: false,
+      },
+      accountName: 'Konto',
+    });
+    expect(component.row()).toMatchObject({
+      label: 'Die Reihenfolge der Fotos weicht bei Vinted ab',
+      indicator: 'error',
+      resumable: false,
+      reconcilable: false,
+    });
     entry.set({ job: deleted, accountName: 'Konto' });
     await component.cancel(deleted);
     expect(release).not.toHaveBeenCalled();
