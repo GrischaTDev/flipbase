@@ -185,6 +185,27 @@ async function fixture(
   };
 }
 
+test('stoppt vor dem ersten Upload, wenn Firefox beim JPEG-Export Platzhalter liefert', async () => {
+  const browser = await firefox.launch({
+    headless: true,
+    firefoxUserPrefs: {
+      'privacy.baselineFingerprintingProtection.overrides':
+        '+CanvasImageExtractionPrompt,+CanvasExtractionBeforeUserInputIsBlocked,+CanvasExtractionFromThirdPartiesIsBlocked',
+    },
+  });
+  try {
+    const page = await browser.newPage();
+    const f = await fixture(page);
+    await assert.rejects(
+      uploadVintedListingPhotos(page, '789', originals, f.loadPhoto, f.beforeWrite, f.authorize),
+      { step: 'photo_prepare' },
+    );
+    assert.ok(!f.calls.some((call) => call === 'begin' || call.startsWith('upload:')));
+  } finally {
+    await browser.close();
+  }
+});
+
 test('uses native photo input once per original and preserves the visible order after Begin', async () => {
   const browser = await firefox.launch({ headless: true });
   try {

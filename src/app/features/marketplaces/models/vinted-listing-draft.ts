@@ -69,6 +69,42 @@ function nullableText(value: unknown): string | null {
   return value === null ? null : text(value);
 }
 
+export function parseVintedListingImages(
+  images: unknown,
+  workspaceId: string,
+  draftId: string,
+): readonly VintedListingImage[] {
+  if (!Array.isArray(images) || images.length > 100) return invalid();
+  const imageIds = new Set<string>();
+  return images.map((value): VintedListingImage => {
+    const image = record(value);
+    const imageId = listingIdentifier(image['id']);
+    const storagePath = text(image['storagePath']);
+    const mimeType = image['mimeType'];
+    const byteSize = image['byteSize'];
+    if (
+      imageIds.has(imageId) ||
+      !storagePath.startsWith(`${workspaceId}/${draftId}/`) ||
+      storagePath.split('/').length !== 3 ||
+      storagePath.includes('..') ||
+      !['image/jpeg', 'image/png', 'image/webp'].includes(String(mimeType)) ||
+      typeof byteSize !== 'number' ||
+      !Number.isSafeInteger(byteSize) ||
+      byteSize < 1 ||
+      byteSize > 52428800
+    )
+      return invalid();
+    imageIds.add(imageId);
+    return {
+      id: imageId,
+      storagePath,
+      fileName: text(image['fileName']),
+      mimeType: mimeType as VintedListingImage['mimeType'],
+      byteSize,
+    };
+  });
+}
+
 export function parseVintedListingDraft(
   value: unknown,
   workspaceId: string,
@@ -90,35 +126,7 @@ export function parseVintedListingDraft(
       !validateFavoriteOffer({ type: 'percentage', value: favoriteDiscountPercent }))
   )
     return invalid();
-  if (!Array.isArray(data['images']) || data['images'].length > 100) return invalid();
-  const imageIds = new Set<string>();
-  const images = data['images'].map((value): VintedListingImage => {
-    const image = record(value);
-    const imageId = listingIdentifier(image['id']);
-    const storagePath = text(image['storagePath']);
-    const mimeType = image['mimeType'];
-    const byteSize = image['byteSize'];
-    if (
-      imageIds.has(imageId) ||
-      !storagePath.startsWith(`${workspaceId}/${id}/`) ||
-      storagePath.split('/').length !== 3 ||
-      storagePath.includes('..') ||
-      !['image/jpeg', 'image/png', 'image/webp'].includes(String(mimeType)) ||
-      typeof byteSize !== 'number' ||
-      !Number.isSafeInteger(byteSize) ||
-      byteSize < 1 ||
-      byteSize > 52428800
-    )
-      return invalid();
-    imageIds.add(imageId);
-    return {
-      id: imageId,
-      storagePath,
-      fileName: text(image['fileName']),
-      mimeType: mimeType as VintedListingImage['mimeType'],
-      byteSize,
-    };
-  });
+  const images = parseVintedListingImages(data['images'], workspaceId, id);
   return {
     id,
     workspaceId,

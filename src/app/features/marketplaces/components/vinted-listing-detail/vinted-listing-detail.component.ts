@@ -50,6 +50,7 @@ import {
 } from '../../models/vinted-listing-edit-form';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedListingPhotoSourceService } from '../../services/vinted-listing-photo-source.service';
+import { VintedListingImageService } from '../../services/vinted-listing-image.service';
 import type { ImageCrop } from '../../../../core/models/image-crop';
 import { VintedAccountViewService } from '../../services/vinted-account-view.service';
 import { VintedListingMetricsComponent } from '../vinted-listings/vinted-listing-metrics.component';
@@ -112,6 +113,7 @@ export class VintedListingDetailComponent {
   private readonly favoriteMessages = inject(VintedFavoriteMessageApiService);
   private readonly workspace = inject(WorkspaceService);
   private readonly photoSource = inject(VintedListingPhotoSourceService);
+  private readonly listingImages = inject(VintedListingImageService);
   readonly workspaceId = computed(() => this.workspace.currentWorkspace()?.id ?? null);
 
   private readonly params = toSignal(this.route.paramMap, {
@@ -177,7 +179,7 @@ export class VintedListingDetailComponent {
   private readonly arrangedPhotos = signal<readonly string[] | null>(null);
   readonly photos = computed(() => {
     const entry = this.entry();
-    // Änderungen verwenden die gespeicherten Anbieteradressen, nicht private Originaladressen.
+    // Beim Bearbeiten bleiben die Schlüssel auch nach einer erneuten Signatur gleich.
     const current = this.editing() ? this.fields.current() : null;
     if (current) return this.arrangedPhotos() ?? current.photoUrls;
     return entry?.imageUrls?.length ? entry.imageUrls : entry?.imageUrl ? [entry.imageUrl] : [];
@@ -186,15 +188,17 @@ export class VintedListingDetailComponent {
   readonly canArrangePhotos = computed(
     () => this.editing() && this.fields.current() !== null && !this.busy(),
   );
-  /** Zugeschnittene Fotos je Vinted-Adresse; bei Vinted ersetzt beim Speichern eine Kopie das Foto. */
+  /** Zugeschnittene Fotos je Bildschlüssel. Nur die fertigen Kopien werden hochgeladen. */
   private readonly croppedPhotos = signal<Readonly<Record<string, ProductImageDraft>>>({});
-  /** Vorhandene Fotos für den gemeinsamen Bildeditor; der Schlüssel ist die Vinted-Adresse. */
+  /** Lokale Bildkennungen und Adressen importierter Vinted-Fotos bleiben voneinander getrennt. */
   readonly photoDrafts = computed<readonly ProductImageDraft[]>(() =>
     this.photos().map((url, index) => {
       const cropped = this.editing() ? this.croppedPhotos()[url] : undefined;
       if (cropped) return { ...cropped, fileName: 'Foto ' + (index + 1) };
       const entry = this.entry();
-      const originalIndex = entry?.providerImageUrls?.indexOf(url) ?? -1;
+      const originalIndex = url.startsWith('fb:')
+        ? (entry?.localImageIds?.indexOf(url.slice(3)) ?? -1)
+        : (entry?.providerImageUrls?.indexOf(url) ?? -1);
       return {
         key: url,
         media: null,
@@ -204,18 +208,15 @@ export class VintedListingDetailComponent {
       };
     }),
   );
-  /**
-   * Zugeschnitten wird die bei Vinted gespeicherte Fassung, denn nur auf sie passt der Ausschnitt
-   * beim Ersetzen. Das Original in Flipbase bleibt unverändert.
-   */
+  /** Lokale Originale bleiben auch nach Ablauf der signierten Vorschau verfügbar. */
   readonly readPhotoForCrop = async (image: ProductImageDraft): Promise<File> => {
-    const workspaceId = this.workspaceId();
-    if (!workspaceId) throw new Error('Das Foto kann diesem Konto nicht zugeordnet werden.');
-    const blob = await this.photoSource.read(image.key, {
-      workspaceId,
-      connectionId: this.connectionId(),
-      entryId: this.entryId(),
-    });
+    const scope = this.photoStudioScope();
+    if (!scope) throw new Error('Das Foto kann diesem Konto nicht zugeordnet werden.');
+    const local = image.key.startsWith('fb:');
+    const path = local && this.entry()?.localImagePaths?.[image.key.slice(3)];
+    const blob = path
+      ? await this.listingImages.downloadOriginal(path)
+      : await this.photoSource.read(local ? image.previewUrl : image.key, scope);
     const extension =
       blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
     return new File([blob], 'vinted-foto.' + extension, { type: blob.type });
@@ -503,6 +504,22 @@ export class VintedListingDetailComponent {
           return;
         const item = snapshot.publications.items.find((entry) => entry.id === id);
         if (!item || !this.loadedEntry()) return;
+        // Frische Signaturen übernehmen, ohne die Zuordnung laufender Änderungen zu verschieben.
+        const current = this.fields.current();
+        if (current && this.editing()) {
+          if (item.externalId !== this.loadedEntry()?.externalId) return;
+          if (current.photoUrls[0]?.startsWith('fb:')) {
+            if (!current.photoUrls.every((key) => item.localImageIds?.includes(key.slice(3))))
+              return;
+          } else if (item.localImageIds) {
+            if (this.arrangedPhotos() || Object.keys(this.croppedPhotos()).length) return;
+            const photoUrls = item.localImageIds.map((key) => 'fb:' + key);
+            if (photoUrls.length && photoUrls.length === item.imageUrls?.length) {
+              this.fields.current.set({ ...current, photoUrls });
+              this.fields.categoryEdit.update((category) => category && { ...category, photoUrls });
+            }
+          }
+        }
         this.loadedEntry.set(item);
         const description = this.store.cachedListingDescription(this.connectionId(), item);
         if (description) this.description.set(description);
@@ -551,12 +568,17 @@ export class VintedListingDetailComponent {
     this.resetFavoriteDiscount();
   }
 
-  /** Übernimmt Reihenfolge und Auswahl aus dem Bildeditor; nur bekannte Vinted-Fotos zählen. */
+  /** Übernimmt Reihenfolge und Auswahl ausschließlich für die Bilder dieses Inserats. */
   onPhotoDraftsChanged(drafts: readonly ProductImageDraft[]): void {
     const current = this.fields.current();
     if (!current || !this.canArrangePhotos()) return;
-    const next = drafts.map((draft) => draft.key).filter((url) => current.photoUrls.includes(url));
-    if (next.length < 1 || new Set(next).size !== next.length) return;
+    const next = drafts.map((draft) => draft.key);
+    if (
+      next.length < 1 ||
+      new Set(next).size !== next.length ||
+      next.some((key) => !current.photoUrls.includes(key))
+    )
+      return;
     const unchanged =
       next.length === current.photoUrls.length &&
       next.every((url, index) => url === current.photoUrls[index]);
@@ -564,9 +586,7 @@ export class VintedListingDetailComponent {
     // Entfernte Fotos verlieren ihren Ausschnitt; ein voller Ausschnitt ohne Drehung zählt nicht.
     this.croppedPhotos.set(
       Object.fromEntries(
-        drafts
-          .filter((draft) => next.includes(draft.key) && isRealCrop(draft.crop))
-          .map((draft) => [draft.key, draft]),
+        drafts.filter((draft) => isRealCrop(draft.crop)).map((draft) => [draft.key, draft]),
       ),
     );
   }
@@ -728,37 +748,58 @@ export class VintedListingDetailComponent {
     const rawFields = this.fields.form.getRawValue();
     const fields = { ...rawFields, price: rawFields.price.trim() };
     const initial = this.fields.initialFields;
-    const categoryEdit = this.fields.categoryEdit();
+    const category = this.fields.categoryEdit();
+    const categoryEdit =
+      category && current ? { ...category, photoUrls: current.photoUrls } : category;
     const extras = this.fields.extraValues();
     const arranged = this.arrangedPhotos();
     const desired = arranged ?? current?.photoUrls ?? [];
+    const local = current?.photoUrls[0]?.startsWith('fb:');
+    const edits = Object.entries(this.croppedPhotos()).filter(([key]) => desired.includes(key));
     const crops = Object.fromEntries(
-      Object.entries(this.croppedPhotos()).flatMap(([url, draft]) =>
-        desired.includes(url) && draft.crop
-          ? [
-              [
-                url,
-                (({ x, y, width, height, rotation }) => ({ x, y, width, height, rotation }))(
-                  draft.crop,
-                ),
-              ],
-            ]
-          : [],
-      ),
+      edits.flatMap(([url, draft]) => {
+        if (local || !draft.crop) return [];
+        const { x, y, width, height, rotation } = draft.crop;
+        return [[url, { x, y, width, height, rotation }]];
+      }),
     );
-    const cropped = Object.keys(crops).length > 0;
+    const workspaceId = this.workspaceId();
+    const listingImages = this.listingImages;
     const intent = {
       base: current,
       fields,
       initialFields: initial,
       categoryEdit,
       extras,
-      photos:
-        (arranged || cropped) && current
-          ? { base: current.photoUrls, desired, ...(cropped ? { crops } : {}) }
-          : null,
     };
-    return () => store.saveListingIntent(connectionId, entryId, intent);
+    return async () => {
+      const changed = current && (arranged || edits.length);
+      let replacements: Readonly<Record<string, string>> | undefined;
+      if (local && edits.length) {
+        if (!workspaceId) throw new Error('Das Foto kann diesem Konto nicht zugeordnet werden.');
+        const files = Object.fromEntries(
+          edits.map(([key, draft]) => {
+            if (!draft.file) throw new Error('Der fertige Bildausschnitt fehlt.');
+            return [key, draft.file];
+          }),
+        );
+        replacements = await listingImages.stageEditImages(
+          { workspaceId, connectionId, entryId },
+          files,
+        );
+      }
+      await store.saveListingIntent(connectionId, entryId, {
+        ...intent,
+        photos: changed
+          ? {
+              base: current.photoUrls,
+              desired,
+              ...(replacements ? { replacements } : {}),
+              ...(!local && edits.length ? { crops } : {}),
+            }
+          : null,
+      });
+    };
   }
 }
 /** Ein Ausschnitt, der das Foto tatsächlich verändert. */

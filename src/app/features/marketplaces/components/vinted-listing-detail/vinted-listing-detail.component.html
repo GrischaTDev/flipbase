@@ -20,6 +20,7 @@
   <app-vinted-existing-listing-photo-studio
     [scope]="scope"
     [photos]="photoDrafts()"
+    [readOriginal]="readPhotoForCrop"
     [listingTitle]="fields.form.controls.title.value"
     (closed)="closePhotoStudio()"
   />
@@ -62,7 +63,7 @@
               [minimumImages]="1"
               (imagesChange)="onPhotoDraftsChanged($event)"
             />
-            @if (!canArrangePhotos()) {
+            @if (!fields.current()) {
               <p class="mt-3 text-xs text-fb-text-muted">
                 Die Fotos bleiben bei Vinted unverändert.
               </p>

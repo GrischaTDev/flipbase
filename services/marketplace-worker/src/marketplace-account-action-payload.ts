@@ -3,7 +3,10 @@ import {
   parseVintedListingCategoryFields,
   parseVintedListingEditContent,
 } from './vinted-listing-contracts.ts';
-import { parseVintedListingPhotoArrangement } from './vinted-browser-listing-photo-order.ts';
+import {
+  parseVintedListingPhotoArrangement,
+  sameVintedListingPhotos,
+} from './vinted-browser-listing-photo-order.ts';
 import {
   parseVintedProfileChanges,
   parseVintedProfileDetails,
@@ -35,6 +38,41 @@ export function editFields(input: unknown) {
   return { title, description, price: value };
 }
 
+function localPhotoKey(key: unknown): key is string {
+  return typeof key === 'string' && /^fb:[1-9][0-9]{0,18}$/.test(key);
+}
+
+export function isLocalPhotoList(input: unknown): input is readonly string[] {
+  return (
+    Array.isArray(input) &&
+    input.length >= 1 &&
+    input.length <= 20 &&
+    input.every(localPhotoKey) &&
+    new Set(input).size === input.length
+  );
+}
+
+function validateLocalPhotoEdit(input: unknown, snapshot: readonly string[]): void {
+  const edit = actionRecord(input);
+  const { base, desired } = edit;
+  const changes =
+    edit.replacements === undefined ? [] : Object.entries(actionRecord(edit.replacements));
+  if (
+    Object.keys(edit).some((key) => !['base', 'desired', 'replacements'].includes(key)) ||
+    !isLocalPhotoList(base) ||
+    !sameVintedListingPhotos(base, snapshot) ||
+    !isLocalPhotoList(desired) ||
+    desired.some((key) => !base.includes(key)) ||
+    (changes.length === 0 &&
+      (edit.replacements !== undefined || sameVintedListingPhotos(base, desired))) ||
+    changes.some(
+      ([key, next]) => !desired.includes(key) || !localPhotoKey(next) || base.includes(next),
+    ) ||
+    new Set(changes.map(([, next]) => next)).size !== changes.length
+  )
+    throw new Error('Ungültige lokale Fotoänderung');
+}
+
 function normalizeListingEditSnapshot(input: unknown): Record<string, unknown> | null {
   if (input === null) return null;
   const snapshot = actionRecord(input);
@@ -52,7 +90,8 @@ function normalizeListingEditSnapshot(input: unknown): Record<string, unknown> |
     { ...schema, aiPhoto: legacySchemaAiPhoto ?? null },
     providerContent.categoryId!,
   );
-  parseVintedListingPhotoArrangement({ base: snapshot.photoUrls, desired: snapshot.photoUrls });
+  if (!isLocalPhotoList(snapshot.photoUrls))
+    parseVintedListingPhotoArrangement({ base: snapshot.photoUrls, desired: snapshot.photoUrls });
   return { content: providerContent, schema, photoUrls: snapshot.photoUrls };
 }
 
@@ -152,7 +191,10 @@ export function validateAccountActionPayload(
     editFields({ title: fields.title, description: fields.description, price: fields.price });
     const base = normalizeListingEditSnapshot(intent.base);
     const categoryEdit = normalizeListingEditSnapshot(intent.categoryEdit);
-    if (intent.photos !== null) parseVintedListingPhotoArrangement(intent.photos);
+    if (intent.photos !== null) {
+      if (isLocalPhotoList(base?.photoUrls)) validateLocalPhotoEdit(intent.photos, base.photoUrls);
+      else parseVintedListingPhotoArrangement(intent.photos);
+    }
     if (intent.extras !== null) {
       const extras = actionRecord(intent.extras);
       if (

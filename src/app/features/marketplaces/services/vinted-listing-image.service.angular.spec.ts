@@ -31,6 +31,74 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe('Private Vinted-Fotos', () => {
+  const scope = { workspaceId: draft.workspaceId, connectionId: 'account-a', entryId: 'listing-1' };
+  const file = new File(['image'], 'crop.jpg', { type: 'image/jpeg' });
+
+  function editService() {
+    const rpc = vi.fn().mockResolvedValueOnce({
+      data: { id: '8', storagePath: 'workspace-a/5/a.jpg' },
+      error: null,
+    });
+    const upload = vi.fn().mockResolvedValue({ error: null });
+    const remove = vi.fn().mockResolvedValue({ error: null });
+    const from = vi.fn(() => ({ upload, remove }));
+    TestBed.configureTestingModule({
+      providers: [{ provide: SupabaseService, useValue: { client: { rpc, storage: { from } } } }],
+    });
+    return { service: TestBed.inject(VintedListingImageService), rpc, from, upload, remove };
+  }
+
+  it('reserviert nur den vorbereiteten JPEG-Ausschnitt im Bereich dieses Inserats', async () => {
+    const f = editService();
+    const result = await f.service.stageEditImages(scope, { 'fb:7': file });
+    expect(result).toEqual({ 'fb:7': 'fb:8' });
+    expect(f.rpc).toHaveBeenCalledTimes(1);
+    expect(f.rpc).toHaveBeenCalledWith('marketplace_reserve_listing_edit_image', {
+      p_workspace_id: scope.workspaceId,
+      p_connection_id: scope.connectionId,
+      p_entry_id: scope.entryId,
+      p_file_name: file.name,
+      p_mime_type: file.type,
+      p_byte_size: file.size,
+    });
+    expect(f.from).toHaveBeenCalledWith('marketplace-listing-media');
+    expect(f.upload).toHaveBeenCalledWith('workspace-a/5/a.jpg', file, {
+      contentType: file.type,
+      upsert: false,
+    });
+    expect(f.remove).not.toHaveBeenCalled();
+  });
+
+  it('gibt bei Fehlern vor dem Absenden alle Reservierungen frei und löscht nur freigegebene Dateien', async () => {
+    const f = editService();
+    f.rpc
+      .mockResolvedValueOnce({ data: { id: '9', storagePath: 'workspace-a/5/b.jpg' }, error: null })
+      .mockResolvedValueOnce({ data: 'workspace-a/5/a.jpg', error: null })
+      .mockResolvedValueOnce({ data: null, error: { code: '22023' } });
+    f.upload
+      .mockResolvedValueOnce({ error: null })
+      .mockResolvedValueOnce({ error: { message: 'failed' } });
+    await expect(
+      f.service.stageEditImages(scope, { 'fb:6': file, 'fb:7': file }),
+    ).rejects.toThrow();
+    for (const id of ['8', '9']) {
+      expect(f.rpc).toHaveBeenCalledWith('marketplace_discard_listing_image', { p_image_id: id });
+    }
+    expect(f.remove).toHaveBeenCalledTimes(1);
+    expect(f.remove).toHaveBeenCalledWith(['workspace-a/5/a.jpg']);
+  });
+
+  it('lehnt andere Formate und Ausschnitte über 15 MiB vor dem Reservieren ab', async () => {
+    const f = editService();
+    const largeFile = new File(['image'], 'large.jpg', { type: 'image/jpeg' });
+    Object.defineProperty(largeFile, 'size', { value: 15 * 1024 * 1024 + 1 });
+    for (const invalid of [largeFile, new File(['image'], 'a.png', { type: 'image/png' })]) {
+      await expect(f.service.stageEditImages(scope, { 'fb:7': invalid })).rejects.toThrow();
+    }
+    expect(f.rpc).not.toHaveBeenCalled();
+    expect(f.upload).not.toHaveBeenCalled();
+  });
+
   it('loads only each draft main image in one request and keeps partial failures as placeholders', async () => {
     const firstImage = {
       id: '7',
@@ -295,8 +363,82 @@ describe('Gesicherte Inseratoriginale', () => {
     const entries = await f.service.entries(scope, page.items);
     expect(entries[0].imageUrl).toBe('https://private.example.test/original');
     expect(entries[0].imageUrls).toEqual(['https://private.example.test/original']);
+    expect(entries[0].localImageIds).toEqual(['7']);
+    expect(entries[0].localImagePaths).toEqual({ '7': f.image.storagePath });
     expect(entries[0].providerImageUrls).toEqual(['https://vinted.example/bordered.jpg']);
     expect(page.items[0].imageUrl).toBe('https://vinted.example/bordered.jpg');
+    const [refreshed] = await f.service.entries(scope, [
+      { ...entries[0], providerImageUrls: undefined },
+    ]);
+    expect(refreshed.providerImageUrls).toEqual([]);
+    expect(refreshed.localImageIds).toEqual(['7']);
+  });
+  it('lehnt aktuelle Fotos mit einem fremden Speicherpfad bereits vor der Signierung ab', async () => {
+    const f = originalService();
+    const scope = { workspaceId: 'workspace-a', connectionId: 'account-a' };
+    f.rpc.mockResolvedValueOnce({
+      data: {
+        items: [
+          {
+            externalId: '98765',
+            draft: { ...draft, connectionId: 'account-a', images: [f.image] },
+            currentImages: [{ ...f.image, storagePath: 'workspace-b/5/other.jpg' }],
+          },
+        ],
+      },
+      error: null,
+    });
+    const page = parseMarketplacePage(
+      {
+        items: [{ ...scope, id: 'listing-1', externalId: '98765', listingPhotosEdited: true }],
+        total: 1,
+        nextCursor: null,
+      },
+      scope,
+    );
+    await expect(f.service.entries(scope, page.items)).rejects.toThrow();
+    expect(f.createSignedUrls).not.toHaveBeenCalled();
+  });
+  it('zeigt die aktuelle lokale Reihe und erhält die ursprünglichen Dateien zum Relisten', async () => {
+    const f = originalService();
+    const scope = { workspaceId: 'workspace-a', connectionId: 'account-a' };
+    const replacement = { ...f.image, id: '9', storagePath: 'workspace-a/5/replacement.jpg' };
+    f.rpc.mockResolvedValueOnce({
+      data: {
+        items: [
+          {
+            externalId: '98765',
+            draft: { ...draft, connectionId: 'account-a', images: [f.image] },
+            currentImages: [replacement],
+          },
+        ],
+      },
+      error: null,
+    });
+    f.createSignedUrls.mockResolvedValueOnce({
+      data: [
+        {
+          path: replacement.storagePath,
+          signedUrl: 'https://private.example.test/current',
+          error: null,
+        },
+      ],
+      error: null,
+    });
+    const page = parseMarketplacePage(
+      {
+        items: [{ ...scope, id: 'listing-1', externalId: '98765', listingPhotosEdited: true }],
+        total: 1,
+        nextCursor: null,
+      },
+      scope,
+    );
+    const [entry] = await f.service.entries(scope, page.items);
+    expect(entry.localImageIds).toEqual(['9']);
+    expect(entry.imageUrls).toEqual(['https://private.example.test/current']);
+    expect(entry.imageUrl).toBe('https://private.example.test/current');
+    expect(entry.providerImageUrls).toEqual([]);
+    expect((await f.service.read(scope, '98765'))?.[0].storagePath).toBe(f.image.storagePath);
   });
   it('zeigt eine bestätigte Fotoänderung an und verwendet für Relists weiterhin die Originale', async () => {
     const f = originalService();

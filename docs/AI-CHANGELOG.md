@@ -1,5 +1,12 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-23 - Juna - Gespeicherte Flipbase-Fotos im Vinted-Editor verwenden
+
+- Der Editor öffnet die privaten Flipbase-Fotos in ihrer gespeicherten Reihenfolge, auch direkt nach der Veröffentlichung ohne vollständige Vinted-Fotoliste. Zuschnitt und Fotostudio lesen das lokale Bild.
+- Erst beim Speichern überträgt der Worker geänderte Bilddateien. Nach bestätigter Übernahme speichert Flipbase die neue Auswahl und Reihenfolge getrennt von den Originalen. Bei unklarer Zuordnung bleibt die bisherige Galerie erhalten.
+- Camoucat konnte beim JPEG-Export statt des Fotos eine Farbfläche erzeugen. Neue und bestehende Profile erlauben wieder den Bildexport der Hauptseite. Vor der ersten Datei prüft der Worker den Export mit einem lokalen Schwarz-Weiß-Muster. Der Sitzungstest prüft zusätzlich die vier tatsächlich an die Testseite übertragenen JPEGs.
+- Browser-, Worker- und Datenbanktests decken die Bearbeitung vor dem ersten Abgleich, die Wiederöffnung sowie vertauschte, fehlende und fremde Bilder ab.
+
 ## 2026-12-23 - Juna - Menü und Tageswerte im Vinted-Monitor korrigieren
 
 - In beiden Seitenleisten verwendet der Vinted-Monitor die normalen Hintergrundfarben für inaktive, aktive und mit der Maus berührte Einträge.

@@ -28,6 +28,8 @@ export interface VintedListingPhotoArrangement {
   readonly base: readonly string[];
   readonly desired: readonly string[];
   readonly crops?: Readonly<Record<string, VintedListingPhotoCrop>>;
+  /** Nur intern: bereits fertig bearbeitete Dateien, nullbasiert in `desired`. */
+  readonly replacementIndexes?: readonly number[];
 }
 
 const rotations = [0, 90, 180, 270];
@@ -101,8 +103,24 @@ export function parseVintedListingPhotoArrangement(input: unknown): VintedListin
 export function croppedVintedListingPhotoIndexes(
   photos: VintedListingPhotoArrangement | undefined,
 ): readonly number[] {
-  if (!photos?.crops) return [];
-  return photos.desired.flatMap((url, index) => (photos.crops![url] ? [index] : []));
+  if (!photos) return [];
+  const { replacementIndexes: indexes = [] } = photos;
+  if (!Array.isArray(indexes)) throw invalid();
+  const prepared = new Set(indexes);
+  if (
+    prepared.size !== indexes.length ||
+    indexes.some(
+      (index) =>
+        !Number.isSafeInteger(index) ||
+        index < 0 ||
+        index >= photos.desired.length ||
+        !!photos.crops?.[photos.desired[index]!],
+    )
+  )
+    throw invalid();
+  return photos.desired.flatMap((url, index) =>
+    photos.crops?.[url] || prepared.has(index) ? [index] : [],
+  );
 }
 
 /** Ob eine Fotoadresse weder eines der bisherigen Fotos noch ein anderes neues Foto zeigt. */
@@ -300,13 +318,49 @@ async function movePhotoForward(
   throw invalid();
 }
 
-/** Eine zugeschnittene Kopie, die das Foto an Stelle `index` ersetzt. */
+/** Eine bearbeitete Kopie, die das Foto an Stelle `index` ersetzt. */
 export interface VintedListingPhotoReplacement {
   readonly index: number;
   readonly mimeType: 'image/jpeg';
   readonly bytes: Uint8Array;
   /** Zufälliger, eindeutiger Dateiname ohne Bezug zum Original. */
   readonly fileName: string;
+}
+
+/** Die interne Positionsliste muss genau den tatsächlich übergebenen JPEGs entsprechen. */
+export function withVintedListingPhotoReplacements(
+  photos: VintedListingPhotoArrangement | undefined,
+  files: readonly VintedListingPhotoReplacement[],
+): VintedListingPhotoArrangement | undefined {
+  if (!Array.isArray(files)) throw invalid();
+  if (!files.length && photos?.replacementIndexes === undefined) return photos;
+  if (!photos || !files.length || files.length > photos.desired.length) throw invalid();
+  const { replacementIndexes = files.map((file) => file.index), ...arrangement } = photos;
+  const bound = { ...parseVintedListingPhotoArrangement(arrangement), replacementIndexes };
+  croppedVintedListingPhotoIndexes(bound);
+  if (
+    files.length !== replacementIndexes.length ||
+    new Set(files.map((file) => file.index)).size !== files.length ||
+    new Set(files.map((file) => file.fileName)).size !== files.length ||
+    files.some(
+      ({ index, bytes, mimeType, fileName }) =>
+        !replacementIndexes.includes(index) ||
+        mimeType !== 'image/jpeg' ||
+        typeof fileName !== 'string' ||
+        !/^[^/\\\p{Cc}]+\.jpe?g$/iu.test(fileName) ||
+        fileName.length > 255 ||
+        !(bytes instanceof Uint8Array) ||
+        bytes.length < 5 ||
+        bytes.length > 15 * 1024 * 1024 ||
+        bytes[0] !== 255 ||
+        bytes[1] !== 216 ||
+        bytes[2] !== 255 ||
+        bytes.at(-2) !== 255 ||
+        bytes.at(-1) !== 217,
+    )
+  )
+    throw invalid();
+  return bound;
 }
 
 /**
@@ -375,7 +429,11 @@ export async function replaceVintedListingPhotos(
       )
         throw invalid();
       const last = state.items[remaining.length];
-      if (last?.ready && last.url && isNewVintedListingPhoto([last.url], current)) {
+      if (
+        last?.ready &&
+        last.url &&
+        isNewVintedListingPhoto([last.url], [...current, ...remaining])
+      ) {
         uploaded = last.url;
         break;
       }

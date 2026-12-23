@@ -32,7 +32,11 @@ const workerId = ids[0]!,
   userId = ids[4]!,
   sessionId = ids[5]!,
   entryId = ids[6]!;
-function fixture(kind = 'profile_edit_read', payload: Record<string, unknown> = {}) {
+function fixture(
+  kind = 'profile_edit_read',
+  payload: Record<string, unknown> = {},
+  localPlan?: Record<string, unknown>,
+) {
   const target = {
     accountId: '123',
     externalId: '456',
@@ -72,6 +76,7 @@ function fixture(kind = 'profile_edit_read', payload: Record<string, unknown> = 
       const name = new URL(String(input)).pathname.split('/').at(-1)!;
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       calls.push({ name, body });
+      if (name === 'marketplace_listing_edit_photos' && localPlan) return Response.json(localPlan);
       const result =
         name === 'marketplace_account_action_check'
           ? { active: true, sessionId, expiresAt, absoluteExpiresAt, target: claim.target }
@@ -1617,3 +1622,207 @@ test('Ein unklarer Versandauftrag wird ausschließlich direkt und lesend nachgep
   assert.ok(checked);
   assert.ok(!calls.some((c) => c.name === 'marketplace_account_action_begin_write'));
 });
+
+function localEditPayload(photos: unknown) {
+  const { content, schema } = listingCurrentContentFixture();
+  const fields = {
+    title: content.title,
+    description: content.description,
+    price: '20,50',
+    brand: '254956',
+    size: '607',
+    condition: '2',
+    package: '2',
+    color: 'Blau · Gelb',
+    material: 'Acryl',
+  };
+  return {
+    entryId,
+    intent: {
+      base: { content, schema, photoUrls: ['fb:1', 'fb:2'] },
+      fields,
+      initialFields: fields,
+      categoryEdit: null,
+      extras: null,
+      photos,
+    },
+  };
+}
+
+test('local edits reject mixed URLs, changed bases, unknown keys and reused files', () => {
+  const base = ['fb:1', 'fb:2'];
+  const desired = ['fb:2', 'fb:1'];
+  for (const edit of [
+    { base: desired, desired: base },
+    { base, desired: [base[0], base[0]] },
+    { base, desired: [listingCurrentContentFixture().photoUrls[0]] },
+    { base, desired: ['fb:3'] },
+    { base, desired, crops: {} },
+    { base, desired, replacementIndexes: [1] },
+    { base, desired, replacements: { 'fb:1': 'fb:2' } },
+    { base, desired, replacements: { 'fb:2': 'fb:3', 'fb:1': 'fb:3' } },
+    { base, desired: ['fb:1'], replacements: { 'fb:2': 'fb:3' } },
+  ])
+    assert.throws(() =>
+      validateAccountActionPayload('listing_edit_intent', localEditPayload(edit)),
+    );
+});
+
+for (const scenario of [
+  'replace',
+  'reorder',
+  'conflict',
+  'unconfirmed',
+  'wrong slot',
+  'reconcile',
+  'ambiguous',
+  'text only',
+]) {
+  test('Flipbase gallery save: ' + scenario, async () => {
+    const current = { ...listingCurrentContentFixture(), externalId: '456' };
+    const [first, second] = current.photoUrls as [string, string];
+    const replace = scenario !== 'reorder' && scenario !== 'text only';
+    const fresh = 'https://images2.vinted.net/tc/fixtureC/f800/1788288108.webp';
+    const ambiguous = scenario === 'ambiguous';
+    const final = [
+      ambiguous ? fresh.replace('fixtureC', 'fixtureD') : second,
+      replace ? fresh : first,
+    ];
+    const payload = localEditPayload(
+      scenario === 'text only'
+        ? null
+        : {
+            base: ['fb:1', 'fb:2'],
+            desired: ['fb:2', 'fb:1'],
+            ...(replace
+              ? { replacements: { 'fb:1': 'fb:3', ...(ambiguous ? { 'fb:2': 'fb:4' } : {}) } }
+              : {}),
+          },
+    );
+    if (scenario === 'text only')
+      payload.intent.fields = { ...payload.intent.fields, title: 'Neuer Titel' };
+    const reconciling = scenario === 'reconcile' || ambiguous;
+    const imagePath = workspaceId + '/14/' + sessionId + '.jpg';
+    const bytes = new Uint8Array([255, 216, 255, 1, 255, 217]);
+    const { claim, store, calls } = fixture(
+      reconciling ? 'outcome_reconcile' : 'listing_edit_intent',
+      reconciling ? { actionId: entryId } : payload,
+      {
+        images: [{ id: '1' }, { id: '2' }],
+        providerUrls: scenario === 'conflict' ? [second, first] : current.photoUrls,
+        replacements: ambiguous
+          ? [{ id: '3' }, { id: '4' }]
+          : replace
+            ? [
+                {
+                  id: '3',
+                  byteSize: bytes.length,
+                  fileName: 'edit.jpg',
+                  storagePath: imagePath,
+                  mimeType: 'image/jpeg',
+                },
+              ]
+            : [],
+      },
+    );
+    if (reconciling) {
+      claim.reconciliationContext = {
+        target: claim.target,
+        actionId: entryId,
+        kind: 'listing_edit_intent',
+        payload,
+      };
+      claim.target = { ...claim.target, externalId: null, entryId: null, entryKind: null };
+    }
+    const downloads: string[] = [];
+    let updates = 0;
+    const runner = new MarketplaceAccountActionRunner({
+      url: 'https://db.example',
+      serviceRoleKey: 'server',
+      publishableKey: 'public',
+      store,
+      fetch: async (url, init) => {
+        if (init?.method === 'POST' && scenario === 'text only') {
+          assert.equal(JSON.parse(String(init.body)).p_photo_urls, undefined);
+          return Response.json(true);
+        }
+        downloads.push(String(url));
+        return new Response(bytes, { headers: { 'Content-Type': 'image/jpeg' } });
+      },
+      broker: {
+        open: async () => sessionId,
+        run: async (_scope, _id, operation) =>
+          operation({
+            version: () => '',
+            readListingContent: async () =>
+              reconciling || updates
+                ? { ...current, photoUrls: scenario === 'wrong slot' ? [fresh, second] : final }
+                : current,
+            updateListingContent: async (
+              _account,
+              _item,
+              _base,
+              content,
+              authorize,
+              photos,
+              files,
+            ) => {
+              if (scenario === 'text only') {
+                assert.equal(content.title, 'Neuer Titel');
+                assert.equal(photos, undefined);
+                assert.equal(files, undefined);
+              } else {
+                assert.deepEqual(photos?.base, current.photoUrls);
+                assert.deepEqual(photos?.desired, [second, first]);
+                assert.deepEqual(
+                  files?.map(({ index, bytes }) => ({ index, bytes })),
+                  replace ? [{ index: 1, bytes }] : [],
+                );
+                if (replace) assert.deepEqual(photos?.replacementIndexes, [1]);
+              }
+              await beforeVintedWrite(authorize);
+              updates++;
+              return scenario === 'unconfirmed' ? 'unconfirmed' : 'confirmed';
+            },
+          }),
+        close: async () => undefined,
+        discardUnstartedAction: async () => undefined,
+      },
+    });
+    await runner.run(claim);
+    const plan = calls.find(({ name }) => name === 'marketplace_listing_edit_photos')?.body;
+    if (scenario === 'text only') assert.equal(plan, undefined);
+    else {
+      assert.deepEqual(plan?.p_live_urls, reconciling ? null : current.photoUrls);
+      assert.deepEqual(plan?.p_base, ['1', '2']);
+      assert.deepEqual(plan?.p_desired, ['2', '1']);
+      assert.equal(plan?.p_user_id, userId);
+      assert.deepEqual(
+        plan?.p_replacements,
+        ambiguous ? { '1': '3', '2': '4' } : replace ? { '1': '3' } : {},
+      );
+    }
+    const shouldWrite = !reconciling && scenario !== 'conflict';
+    assert.equal(updates, Number(shouldWrite));
+    assert.deepEqual(
+      downloads,
+      shouldWrite && replace
+        ? ['https://db.example/storage/v1/object/marketplace-listing-media/' + imagePath]
+        : [],
+    );
+    const commits = calls.filter(({ name }) => name === 'marketplace_confirm_listing_edit_photos');
+    const confirmed = ['replace', 'reorder', 'reconcile'].includes(scenario);
+    assert.equal(commits.length, Number(confirmed));
+    if (confirmed) assert.deepEqual(commits[0]?.body.p_photo_urls, final);
+    if (ambiguous)
+      assert.equal((calls.at(-1)?.body.p_result as Record<string, unknown>).resolution, null);
+    assert.equal(
+      calls.at(-1)?.body.p_state,
+      scenario === 'conflict'
+        ? 'failed'
+        : confirmed || reconciling || scenario === 'text only'
+          ? 'succeeded'
+          : 'outcome_unknown',
+    );
+  });
+}

@@ -186,7 +186,7 @@ export function vintedBrowserActions(
       return deleteVintedListing(() => contexts[0]!.newPage(), externalId, accountId, authorize);
     }),
     updateListingContent: afterSessionRenewal(
-      async (accountId, externalId, base, desired, authorize, photos) => {
+      async (accountId, externalId, base, desired, authorize, photos, replacements) => {
         await authorize();
         const contexts = connection.contexts?.();
         if (!contexts || contexts.length !== 1) throw new Error('Exklusiver Inseratbrowser fehlt');
@@ -200,6 +200,9 @@ export function vintedBrowserActions(
           authorize,
           undefined,
           photos,
+          undefined,
+          undefined,
+          replacements,
         );
       },
     ),

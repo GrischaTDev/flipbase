@@ -3,7 +3,9 @@ import { SupabaseService } from '../../../core/services/supabase.service';
 import {
   listingResponse,
   parseVintedListingDraft,
+  parseVintedListingImages,
   type VintedListingDraft,
+  type VintedListingImage,
 } from '../models/vinted-listing-draft';
 import type { MarketplaceEntry } from '../models/marketplace-read.models';
 import { MarketplaceSignedUrlCacheService } from './marketplace-signed-url-cache.service';
@@ -13,6 +15,10 @@ import type { ListingImageDraft } from '../../../shared/components/listing-image
 interface PhotoScope {
   readonly workspaceId: string;
   readonly connectionId: string;
+}
+interface PhotoSource {
+  readonly draft: VintedListingDraft;
+  readonly currentImages: readonly VintedListingImage[] | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -31,7 +37,7 @@ export class VintedListingOriginalPhotoService {
   private sources(
     scope: PhotoScope,
     externalIds: readonly string[],
-  ): Promise<ReadonlyMap<string, VintedListingDraft>> {
+  ): Promise<ReadonlyMap<string, PhotoSource>> {
     const unique = [...new Set(externalIds)];
     if (unique.length > 50) {
       const groups = [];
@@ -48,7 +54,7 @@ export class VintedListingOriginalPhotoService {
   private async loadSources(
     scope: PhotoScope,
     externalIds: readonly string[],
-  ): Promise<ReadonlyMap<string, VintedListingDraft>> {
+  ): Promise<ReadonlyMap<string, PhotoSource>> {
     const result = listingResponse(
       await this.client.rpc('marketplace_read_listing_photo_sources', {
         p_workspace_id: scope.workspaceId,
@@ -64,7 +70,7 @@ export class VintedListingOriginalPhotoService {
       !Array.isArray(result.items)
     )
       throw new Error('Die Originalfotos konnten nicht geladen werden.');
-    const sources = new Map<string, VintedListingDraft>();
+    const sources = new Map<string, PhotoSource>();
     for (const row of result.items) {
       if (
         !row ||
@@ -82,7 +88,13 @@ export class VintedListingOriginalPhotoService {
         draft.images.length > 20
       )
         throw new Error('Die Originalfotos gehören nicht zum gewählten Konto.');
-      sources.set(row.externalId, draft);
+      const currentImages =
+        row.currentImages == null
+          ? null
+          : parseVintedListingImages(row.currentImages, scope.workspaceId, draft.id);
+      if (currentImages && (!currentImages.length || currentImages.length > 20))
+        throw new Error('Die aktuelle Fotoreihe ist ungültig.');
+      sources.set(row.externalId, { draft, currentImages });
     }
     return sources;
   }
@@ -91,7 +103,7 @@ export class VintedListingOriginalPhotoService {
     return source ? this.images.previews(source) : null;
   }
   async readSource(scope: PhotoScope, externalId: string): Promise<VintedListingDraft | null> {
-    return (await this.sources(scope, [externalId])).get(externalId) ?? null;
+    return (await this.sources(scope, [externalId])).get(externalId)?.draft ?? null;
   }
   async entries(
     scope: PhotoScope,
@@ -102,23 +114,25 @@ export class VintedListingOriginalPhotoService {
     );
     if (!ids.length) return entries;
     const sources = await this.sources(scope, ids);
+    // Frühere Änderungen direkt bei Vinted haben keine zuordenbare lokale Bildreihe.
+    const gallery = (entry: MarketplaceEntry) => {
+      const source = entry.externalId ? sources.get(entry.externalId) : null;
+      return source?.currentImages ?? (entry.listingPhotosEdited ? null : source?.draft.images);
+    };
     const paths = [
       ...new Set(
-        entries.flatMap((entry) =>
-          entry.externalId && !entry.listingPhotosEdited
-            ? (sources.get(entry.externalId)?.images.map((image) => image.storagePath) ?? [])
-            : [],
-        ),
+        entries.flatMap((entry) => gallery(entry)?.map((image) => image.storagePath) ?? []),
       ),
     ];
     const urls = await this.signPaths(paths);
     return entries.map((entry) => {
-      const draft = entry.externalId ? sources.get(entry.externalId) : null;
+      const draft = entry.externalId ? sources.get(entry.externalId)?.draft : null;
       if (!draft) return entry;
-      if (entry.listingPhotosEdited) {
+      const images = gallery(entry);
+      if (!images) {
         return { ...entry, listingContent: entry.listingContent ?? draft.content };
       }
-      const imageUrls = draft.images.map((image) => {
+      const imageUrls = images.map((image) => {
         const url = urls.get(image.storagePath);
         if (!url) throw new Error('Ein Originalfoto konnte nicht geladen werden.');
         return url;
@@ -127,10 +141,18 @@ export class VintedListingOriginalPhotoService {
         ...entry,
         providerImageUrls:
           entry.providerImageUrls ??
-          (entry.imageUrls?.length ? entry.imageUrls : entry.imageUrl ? [entry.imageUrl] : []),
+          (entry.localImageIds || entry.originalCoverPath
+            ? []
+            : entry.imageUrls?.length
+              ? entry.imageUrls
+              : entry.imageUrl
+                ? [entry.imageUrl]
+                : []),
         listingContent: entry.listingContent ?? draft.content,
         imageUrl: imageUrls[0] ?? null,
-        originalCoverPath: draft.images[0].storagePath,
+        originalCoverPath: images[0].storagePath,
+        localImageIds: images.map((image) => image.id),
+        localImagePaths: Object.fromEntries(images.map(({ id, storagePath }) => [id, storagePath])),
         imageUrls,
       };
     });

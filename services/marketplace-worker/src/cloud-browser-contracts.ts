@@ -210,7 +210,7 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
   ): Promise<import('./vinted-browser-listing-delete.ts').VintedListingDeleteResult>;
   /**
    * Ändert ein eigenes Inserat ohne Kategorie; bestätigt nur nach erneutem Abruf. Mit `photos`
-   * werden vorhandene Fotos entfernt oder umsortiert, neue Fotos sind nicht möglich.
+   * werden vorhandene Fotos entfernt, umsortiert oder durch bearbeitete Kopien ersetzt.
    */
   updateListingContent?(
     accountId: string,
@@ -219,6 +219,7 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
     desired: import('../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts').VintedListingContent,
     authorize: () => Promise<void>,
     photos?: import('./vinted-browser-listing-photo-order.ts').VintedListingPhotoArrangement,
+    replacements?: readonly import('./vinted-browser-listing-photo-order.ts').VintedListingPhotoReplacement[],
   ): Promise<VintedEditResult>;
   updateListingPhotos?(
     accountId: string,

@@ -59,6 +59,7 @@ export function storedVintedListingEdit(
   return {
     content,
     photoUrls:
+      entry.localImageIds?.map((id) => 'fb:' + id) ??
       entry.providerImageUrls ??
       (entry.imageUrls?.length ? entry.imageUrls : entry.imageUrl ? [entry.imageUrl] : []),
     schema: {

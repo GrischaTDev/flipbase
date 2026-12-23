@@ -152,6 +152,12 @@ export class SupabaseMarketplaceAccountActionStore {
     if (!response.ok) {
       const failure: unknown = await response.json().catch(() => null);
       if (failure && typeof failure === 'object') {
+        if (
+          name === 'marketplace_listing_edit_photos' &&
+          'code' in failure &&
+          failure.code === '40001'
+        )
+          return null;
         if ('details' in failure && failure.details === 'account_action_queue_full')
           throw new AccountActionRequestError(
             429,
