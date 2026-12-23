@@ -30,10 +30,12 @@ import {
 } from './vinted-profile-contracts.ts';
 import {
   editFields,
+  isLocalPhotoList,
   price,
   text,
   validateAccountActionPayload,
 } from './marketplace-account-action-payload.ts';
+import { prepareLocalListingPhotos } from './vinted-local-listing-photos.ts';
 import { SupabaseVintedListingCache } from './supabase-vinted-listing-cache.ts';
 import { SupabaseVintedProfileCache } from './supabase-vinted-profile-cache.ts';
 import { SupabaseVintedImportWriter } from './supabase-vinted-import-writer.ts';
@@ -623,6 +625,7 @@ export class MarketplaceAccountActionRunner {
         const photos = intent.photos;
         if (
           photos &&
+          !isLocalPhotoList(photos.base) &&
           browser.updateListingPhotos &&
           isPhotoOnlyListingEdit(intent, account, external)
         ) {
@@ -646,14 +649,41 @@ export class MarketplaceAccountActionRunner {
         }
         const live = await required(browser.readListingContent)(account, external, authorize);
         const resolved = resolveVintedListingEditIntent(intent, live);
+        const local =
+          photos && isLocalPhotoList(photos.base)
+            ? await prepareLocalListingPhotos(
+                this.options,
+                scope,
+                actionUuid(p.entryId),
+                account,
+                external,
+                photos,
+                authorize,
+                live.photoUrls,
+              )
+            : undefined;
+        if (local === null) return { status: 'conflict' };
         const status = await required(browser.updateListingContent)(
           account,
           external,
           resolved.base,
           resolved.content,
           authorize,
-          resolved.photos ?? undefined,
+          local?.photos ?? resolved.photos ?? undefined,
+          local?.files,
         );
+        if (local) {
+          if (status !== 'confirmed') return { status };
+          const saved = local.files.length
+            ? (await required(browser.readListingContent)(account, external, authorize)).photoUrls
+            : local.photos.desired;
+          if (
+            !savedPhotosMatch(saved, local.photos) ||
+            !(await local.confirm(resolved.content, saved))
+          )
+            return { status: 'unconfirmed' };
+          return { status };
+        }
         return updateCache({ status }, async () =>
           this.listings.saveContent(
             scope,
@@ -879,6 +909,7 @@ export class MarketplaceAccountActionRunner {
     ) {
       const current = await required(browser.readListingContent)(account, external, authorize);
       let confirmedPhotoUrls: readonly string[] | undefined;
+      let localPhotosCommitted = false;
       if (parent.kind === 'price_save' && current.content.priceCents === payload.priceCents)
         resolution = 'succeeded';
       // Das frische Bearbeitungsformular zeigt noch den Ausgangspreis: Der Klick wurde nicht
@@ -924,12 +955,32 @@ export class MarketplaceAccountActionRunner {
             aiPhoto: false,
             bump: false,
           });
+          const local =
+            desired.photos && isLocalPhotoList(desired.photos.base)
+              ? await prepareLocalListingPhotos(
+                  this.options,
+                  claim.scope,
+                  actionUuid(payload.entryId),
+                  account,
+                  external,
+                  desired.photos,
+                  authorize,
+                )
+              : undefined;
+          const photos = local?.photos ?? desired.photos;
+          // Ohne das Upload-Raster sind mehrere neue Bilder nach einem Abbruch nicht eindeutig zuordenbar.
+          const verifiable = local !== null && (local?.photos.replacementIndexes?.length ?? 0) <= 1;
           if (
+            verifiable &&
             sameJson(current.content, desired.content) &&
-            (!desired.photos || savedPhotosMatch(current.photoUrls, desired.photos))
+            (!photos || savedPhotosMatch(current.photoUrls, photos))
           ) {
+            if (local) {
+              localPhotosCommitted = await local.confirm(current.content, current.photoUrls);
+              if (!localPhotosCommitted) throw new Error('Fotoänderung unbestätigt');
+            }
             resolution = 'succeeded';
-            if (desired.photos) confirmedPhotoUrls = current.photoUrls;
+            if (photos && !local) confirmedPhotoUrls = current.photoUrls;
           }
         } else {
           const fields = editFields(intent.fields);
@@ -953,14 +1004,15 @@ export class MarketplaceAccountActionRunner {
                 },
               }
             : { status: 'confirmed' };
-        cacheCommit = () =>
-          this.listings.saveContent(
-            claim.scope,
-            actionUuid(payload.entryId),
-            external,
-            current.content,
-            confirmedPhotoUrls,
-          );
+        if (!localPhotosCommitted)
+          cacheCommit = () =>
+            this.listings.saveContent(
+              claim.scope,
+              actionUuid(payload.entryId),
+              external,
+              current.content,
+              confirmedPhotoUrls,
+            );
       }
     }
     let cachePending = false;

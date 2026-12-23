@@ -1,3 +1,4 @@
+import { assertVintedPhotoExport } from './vinted-browser-photo-export.ts';
 import { beforeVintedWrite } from './vinted-write-authorization.ts';
 import { closeReservedListingPage } from './browser-step-limit.ts';
 import { selectVintedListingNewCategory } from './vinted-browser-listing-category.ts';
@@ -53,6 +54,7 @@ import {
   resolveVintedListingPhotoOrder,
   sameVintedListingPhotoAssets,
   sameVintedListingPhotos,
+  withVintedListingPhotoReplacements,
   type VintedListingPhotoArrangement,
   type VintedListingPhotoReplacement,
 } from './vinted-browser-listing-photo-order.ts';
@@ -234,6 +236,7 @@ export async function updateVintedListingContent(
   onPhotoContentRead?: (content: VintedListingContent) => void,
   /** Lädt gespeicherte Vinted-Fotos für einen Zuschnitt. */
   downloadPhoto?: VintedListingPhotoDownload,
+  preparedReplacements: readonly VintedListingPhotoReplacement[] = [],
 ): Promise<VintedEditResult> {
   if (
     typeof accountId !== 'string' ||
@@ -244,6 +247,12 @@ export async function updateVintedListingContent(
     throw invalid();
   // Eine Seite mit Benutzerarbeit wird weder verwendet noch geschlossen.
   if (page.url() !== 'about:blank') throw new Error('Die Inseratseite ist nicht neu reserviert.');
+  try {
+    photos = withVintedListingPhotoReplacements(photos, preparedReplacements);
+  } catch {
+    await closeReservedListingPage(page);
+    throw invalid();
+  }
   let base = expected;
   let desired = targetContent;
   const photoOnly = onPhotoContentRead !== undefined;
@@ -284,7 +293,12 @@ export async function updateVintedListingContent(
     if (!photos || croppedIndexes.length === 0) return [];
     step = 'photoCrop';
     await check();
-    return renderVintedListingPhotoCrops(page, photos, downloadPhoto);
+    await assertVintedPhotoExport(page);
+    if (!photos.crops) return preparedReplacements;
+    return [
+      ...preparedReplacements,
+      ...(await renderVintedListingPhotoCrops(page, photos, downloadPhoto)),
+    ];
   };
   const fillTexts = async (changed: ReadonlySet<string>) => {
     for (const [name, selector, value] of [
@@ -337,6 +351,8 @@ export async function updateVintedListingContent(
             saved.content.attributes,
             base.attributes,
           )) &&
+        (!preparedReplacements.length ||
+          sameVintedListingPhotoAssets(saved.photoUrls, desiredPhotos)) &&
         (sameVintedListingPhotos(saved.photoUrls, desiredPhotos) ||
           // Mit Zuschnitten belegt nur ein neues Foto an der Stelle das Speichern.
           (croppedIndexes.length > 0
@@ -540,6 +556,8 @@ export async function updateVintedListingContent(
       const croppedPhotosMatch = (saved: readonly VintedListingItemPhoto[]) => {
         if (
           saved.length !== desiredPhotos.length ||
+          (preparedReplacements.length > 0 &&
+            mapVintedListingPhotoIds(desiredPhotos, saved, desiredPhotos) === null) ||
           new Set(saved.map((photo) => photo.id)).size !== saved.length
         )
           return false;

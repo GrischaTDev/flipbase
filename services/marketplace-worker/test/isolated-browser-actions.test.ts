@@ -681,6 +681,157 @@ test('content read action rejects malformed IDs before invoking the browser', as
   );
 });
 
+test('überträgt beim Bearbeiten nur die geänderte Datei stückweise an ihren Zielplatz', async () => {
+  const { content, photoUrls } = listingCurrentContentFixture();
+  const photos = { base: photoUrls, desired: [...photoUrls].reverse(), replacementIndexes: [1] };
+  const bytes = new Uint8Array(1024 * 1024 + 5);
+  bytes.set([255, 216, 255]);
+  bytes.set([255, 217], bytes.length - 2);
+  const file = { index: 1, bytes, fileName: 'edit.jpg', mimeType: 'image/jpeg' as const };
+  let updates = 0;
+  const runtime = new BrowserSessionCommands({
+    version: () => 'fixture',
+    updateListingContent: async (
+      _account,
+      _external,
+      _base,
+      _desired,
+      _authorize,
+      arrangement,
+      files,
+    ) => {
+      assert.deepEqual(arrangement, photos);
+      assert.deepEqual(files, [file]);
+      updates++;
+      return 'confirmed';
+    },
+  });
+  const chunks: unknown[] = [];
+  const browser = isolatedBrowserActions({
+    request: async (input) => {
+      const request = JSON.parse(JSON.stringify(input));
+      if (request.action === 'start') {
+        assert.ok(JSON.stringify(request).length < 4096);
+        assert.deepEqual(request.operation.arguments.slice(4), [
+          { base: photoUrls, desired: photos.desired },
+          [
+            {
+              id: '2',
+              fileName: file.fileName,
+              mimeType: file.mimeType,
+              byteSize: bytes.byteLength,
+            },
+          ],
+        ]);
+      }
+      const event = await runtime.request(request);
+      if (event && typeof event === 'object' && 'kind' in event && event.kind === 'listing_photo')
+        chunks.push(event);
+      return event;
+    },
+  });
+  assert.equal(
+    await browser.updateListingContent!(
+      '123',
+      '98765',
+      content,
+      content,
+      async () => undefined,
+      photos,
+      [file],
+    ),
+    'confirmed',
+  );
+  assert.deepEqual(chunks, [
+    { kind: 'listing_photo', sequence: 2, imageId: '2', offset: 0 },
+    { kind: 'listing_photo', sequence: 3, imageId: '2', offset: 1024 * 1024 },
+  ]);
+  assert.equal(updates, 1);
+});
+
+test('weist ungültige Zuordnungen vor der Dateiübergabe und vor dem Browserstart ab', async () => {
+  const { content, photoUrls } = listingCurrentContentFixture();
+  const photos = { base: photoUrls, desired: photoUrls, replacementIndexes: [1] };
+  const file = {
+    index: 1,
+    bytes: Uint8Array.of(255, 216, 255, 255, 217),
+    fileName: 'edit.jpg',
+    mimeType: 'image/jpeg' as const,
+  };
+  let requests = 0;
+  const browser = isolatedBrowserActions({
+    request: async () => {
+      requests++;
+      throw new Error('unerwarteter Browserstart');
+    },
+  });
+  const allow = async () => undefined;
+  for (const files of [
+    [],
+    [file, file],
+    [{ ...file, index: 0 }],
+    [{ ...file, index: 2 }],
+    [{ ...file, fileName: '../edit.jpg' }],
+    [{ ...file, bytes: Uint8Array.of(1, 2, 3, 4, 5) }],
+  ]) {
+    await assert.rejects(
+      browser.updateListingContent!('123', '98765', content, content, allow, photos, files),
+    );
+  }
+  await assert.rejects(
+    browser.updateListingContent!('123', '98765', content, content, allow, undefined, [file]),
+  );
+  await assert.rejects(
+    browser.updateListingContent!(
+      '123',
+      '98765',
+      content,
+      content,
+      allow,
+      {
+        ...photos,
+        crops: { [photoUrls[1]!]: { x: 0, y: 0, width: 0.5, height: 1, rotation: 0 } },
+      },
+      [file],
+    ),
+  );
+  assert.equal(requests, 0);
+
+  const meta = { id: '2', fileName: 'edit.jpg', mimeType: 'image/jpeg', byteSize: 5 };
+  const arrangement = { base: photoUrls, desired: photoUrls };
+  for (const wire of [
+    [photos],
+    [arrangement, []],
+    [arrangement, [meta, meta]],
+    [arrangement, [{ ...meta, id: '3' }]],
+    [arrangement, [{ ...meta, bytes: file.bytes }]],
+  ]) {
+    await assert.rejects(
+      executeBrowserAction(
+        {
+          version: () => 'fixture',
+          updateListingContent: async () => {
+            requests++;
+            return 'confirmed';
+          },
+        },
+        { name: 'updateListingContent', arguments: ['123', '98765', content, content, ...wire] },
+        allow,
+        allow,
+        undefined,
+        {
+          beforeWrite: allow,
+          readPhotoChunk: async () => {
+            requests++;
+            throw new Error('unerwartete Fotoanforderung');
+          },
+        },
+      ),
+    );
+  }
+  assert.equal(requests, 0);
+});
+
 test('content update action passes only complete listing content and a fixed result', async () => {
   const base = listingCurrentContentFixture().content,
     desired = { ...base, priceCents: 1800 };

@@ -7,6 +7,8 @@ create table public.marketplace_listing_photo_sources (
   external_id text not null check (external_id ~ '^[1-9][0-9]{0,31}$'),
   draft_id bigint not null,
   images jsonb not null check (jsonb_typeof(images)='array' and jsonb_array_length(images) between 1 and 20),
+  current_images jsonb check (jsonb_typeof(current_images)='array' and jsonb_array_length(current_images) between 1 and 20),
+  current_provider_urls text[] check (cardinality(current_provider_urls)=jsonb_array_length(coalesce(current_images,images))),
   created_at timestamptz not null default now(),
   foreign key(workspace_id,connection_id) references public.marketplace_connections(workspace_id,id) on delete cascade,
   foreign key(workspace_id,draft_id) references public.marketplace_listing_drafts(workspace_id,id) on delete cascade,
@@ -57,7 +59,10 @@ begin
       and case when jsonb_typeof(snapshot->'images')='array' then jsonb_array_length(snapshot->'images') between 1 and 20 else false end
     order by external_id,created_at,id on conflict(connection_id,external_account_id,external_id) do nothing;
 
-  select coalesce(jsonb_agg(jsonb_build_object('externalId',source.external_id,'draft',public.marketplace_listing_draft_document(draft)||jsonb_build_object('images',source.images,'photoOptions',null,'connectionId',source.connection_id))),'[]'::jsonb) into v_items
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'externalId',source.external_id,'currentImages',source.current_images,
+      'draft',public.marketplace_listing_draft_document(draft)||jsonb_build_object('images',source.images,'photoOptions',null,'connectionId',source.connection_id)
+    )),'[]'::jsonb) into v_items
     from public.marketplace_listing_photo_sources source join public.marketplace_listing_drafts draft on draft.id=source.draft_id and draft.workspace_id=source.workspace_id
     where source.workspace_id=p_workspace_id and source.connection_id=p_connection_id and source.external_account_id=v_account and source.external_id=any(p_external_ids);
   return jsonb_build_object('items',v_items);

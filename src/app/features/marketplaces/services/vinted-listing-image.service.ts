@@ -10,7 +10,7 @@ import {
 } from '../models/vinted-listing-draft';
 import { MarketplaceSignedUrlCacheService } from './marketplace-signed-url-cache.service';
 
-const MAX_BACKGROUND_REPLACEMENT_BYTES = 15 * 1024 * 1024;
+const MAX_REPLACEMENT_BYTES = 15 * 1024 * 1024;
 
 export function vintedDraftImageError(file: File): string | null {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
@@ -27,11 +27,7 @@ export class VintedListingImageService {
   private readonly backgroundBucket = 'marketplace-listing-backgrounds';
 
   async uploadBackgroundReplacement(workspaceId: string, photo: Blob): Promise<string> {
-    if (
-      photo.type !== 'image/png' ||
-      photo.size < 1 ||
-      photo.size > MAX_BACKGROUND_REPLACEMENT_BYTES
-    )
+    if (photo.type !== 'image/png' || photo.size < 1 || photo.size > MAX_REPLACEMENT_BYTES)
       throw new Error('Das bearbeitete Foto konnte nicht gespeichert werden.');
     const id = crypto.randomUUID();
     const { error } = await this.client.storage
@@ -49,7 +45,7 @@ export class VintedListingImageService {
       error ||
       !data ||
       !data.size ||
-      data.size > MAX_BACKGROUND_REPLACEMENT_BYTES ||
+      data.size > MAX_REPLACEMENT_BYTES ||
       data.type !== 'image/png'
     )
       throw new Error('Das bearbeitete Foto konnte nicht geladen werden.');
@@ -129,11 +125,7 @@ export class VintedListingImageService {
       previewUrl: urls.get(image.storagePath)!,
     }));
   }
-  async upload(
-    draft: VintedListingDraft,
-    file: File,
-    replaceImageId?: string,
-  ): Promise<VintedListingDraft> {
+  private async validateImage(file: File): Promise<void> {
     const error = vintedDraftImageError(file);
     if (error) throw new Error(error);
     try {
@@ -144,6 +136,79 @@ export class VintedListingImageService {
     } catch {
       throw new Error('Das Foto kann nicht gelesen werden. Wähle eine gültige Bilddatei.');
     }
+  }
+
+  private async discardImage(id: string, path: string): Promise<void> {
+    // Nur den Pfad löschen, den die Datenbank für diese unbenutzte Reservierung freigibt.
+    try {
+      const discarded = listingResponse(
+        await this.client.rpc('marketplace_discard_listing_image', { p_image_id: id }),
+      );
+      if (discarded === path) await this.client.storage.from(this.bucket).remove([path]);
+    } catch {
+      /* Ein bestätigtes Foto oder eine unklare Antwort darf keinen Löschversuch auslösen. */
+    }
+  }
+
+  /** Reserviert fertige Ausschnitte erst beim Speichern. Nach der Übergabe entscheidet der Server. */
+  async stageEditImages(
+    scope: { workspaceId: string; connectionId: string; entryId: string },
+    files: Readonly<Record<string, File>>,
+  ): Promise<Readonly<Record<string, string>>> {
+    const staged = new Map<string, string>();
+    const replacements: Record<string, string> = {};
+    try {
+      for (const [key, file] of Object.entries(files)) {
+        if (
+          !key.startsWith('fb:') ||
+          file.type !== 'image/jpeg' ||
+          file.size > MAX_REPLACEMENT_BYTES
+        )
+          throw new Error('Der Ausschnitt muss als JPEG mit höchstens 15 MB vorliegen.');
+        listingIdentifier(key.slice(3));
+        await this.validateImage(file);
+        const reservation = listingResponse(
+          await this.client.rpc('marketplace_reserve_listing_edit_image', {
+            p_workspace_id: scope.workspaceId,
+            p_connection_id: scope.connectionId,
+            p_entry_id: scope.entryId,
+            p_file_name: file.name,
+            p_mime_type: file.type,
+            p_byte_size: file.size,
+          }),
+        );
+        if (!reservation || typeof reservation !== 'object' || Array.isArray(reservation))
+          throw new Error('Die Fotoreservierung ist ungültig.');
+        const row = reservation as Record<string, unknown>;
+        const id = listingIdentifier(row['id']);
+        const path = row['storagePath'];
+        if (
+          typeof path !== 'string' ||
+          !path.startsWith(scope.workspaceId + '/') ||
+          !/^[1-9]\d{0,18}\/[a-zA-Z0-9_-]+\.jpg$/.test(path.slice(scope.workspaceId.length + 1)) ||
+          staged.has(id)
+        )
+          throw new Error('Der Upload konnte nicht sicher zugeordnet werden.');
+        staged.set(id, path);
+        const { error } = await this.client.storage
+          .from(this.bucket)
+          .upload(path, file, { contentType: file.type, upsert: false });
+        if (error) throw new Error('Der Bildausschnitt konnte nicht hochgeladen werden.');
+        replacements[key] = 'fb:' + id;
+      }
+      return replacements;
+    } catch (error) {
+      await Promise.all([...staged].map(([id, path]) => this.discardImage(id, path)));
+      throw error;
+    }
+  }
+
+  async upload(
+    draft: VintedListingDraft,
+    file: File,
+    replaceImageId?: string,
+  ): Promise<VintedListingDraft> {
+    await this.validateImage(file);
     const reservation = listingResponse(
       await this.client.rpc('marketplace_reserve_listing_image', {
         p_draft_id: draft.id,
@@ -183,15 +248,7 @@ export class VintedListingImageService {
         draft.id,
       );
     } catch (error) {
-      // Der Server sperrt die Bereinigung bestätigter Fotos, auch nach einer verlorenen Antwort.
-      try {
-        const discarded = listingResponse(
-          await this.client.rpc('marketplace_discard_listing_image', { p_image_id: id }),
-        );
-        if (discarded === path) await this.client.storage.from(this.bucket).remove([path]);
-      } catch {
-        /* Bestätigtes Foto oder vorübergehend keine Verbindung: Original behalten. */
-      }
+      await this.discardImage(id, path);
       throw error;
     }
   }

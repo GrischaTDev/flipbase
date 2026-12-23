@@ -1,8 +1,15 @@
 import type { MarketplaceListingSnapshot } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
 import type { MarketplaceListingPhoto } from './marketplace-listing-photo.ts';
+import type {
+  VintedListingPhotoArrangement,
+  VintedListingPhotoReplacement,
+} from './vinted-browser-listing-photo-order.ts';
 
 export const listingPhotoChunkBytes = 1024 * 1024;
-type Original = MarketplaceListingSnapshot['images'][number];
+type Original = Pick<
+  MarketplaceListingSnapshot['images'][number],
+  'id' | 'fileName' | 'mimeType' | 'byteSize'
+>;
 type PhotoOptions = MarketplaceListingSnapshot['photoOptions'];
 export type ListingPhotoAsset = 'replacement' | 'mask';
 type ReadChunk = (id: string, offset: number, asset?: ListingPhotoAsset) => Promise<unknown>;
@@ -80,6 +87,7 @@ export function createVintedListingPhotoSender(
     if (closed) throw invalid();
   };
   return {
+    complete: () => completed.size === originals.length,
     close: () => {
       closed = true;
       current = undefined;
@@ -167,6 +175,71 @@ export async function receiveVintedListingPhoto(
     ...(assetBytes && asset === 'replacement' ? { backgroundReplacementBytes: assetBytes } : {}),
     ...(assetBytes && asset === 'mask' ? { maskBytes: assetBytes, maskMimeType: 'image/png' } : {}),
   };
+}
+
+/** Bei Bearbeitungen ist die positive Übergabe-ID die Position im Zielraster plus eins. */
+export function createVintedListingEditPhotoSender(
+  files: readonly VintedListingPhotoReplacement[],
+  authorize: () => Promise<void>,
+) {
+  const originals = files.map(({ index, fileName, mimeType, bytes }) => ({
+    id: String(index + 1),
+    fileName,
+    mimeType,
+    byteSize: bytes.byteLength,
+  }));
+  const sender = createVintedListingPhotoSender(
+    originals,
+    async (id) => {
+      const file = files.find((entry) => String(entry.index + 1) === id);
+      if (!file) throw invalid();
+      return { id, fileName: file.fileName, mimeType: file.mimeType, bytes: file.bytes };
+    },
+    authorize,
+  );
+  return { ...sender, originals };
+}
+
+/** Alle Positionen und Metadaten vor der ersten Teilanforderung prüfen. */
+export async function receiveVintedListingEditPhotos(
+  input: unknown,
+  photos: VintedListingPhotoArrangement,
+  readChunk: ReadChunk,
+): Promise<readonly VintedListingPhotoReplacement[]> {
+  if (!Array.isArray(input) || !input.length || input.length > photos.desired.length)
+    throw invalid();
+  const originals = input.map((entry: unknown) => {
+    if (
+      !entry ||
+      typeof entry !== 'object' ||
+      Array.isArray(entry) ||
+      Object.keys(entry).length !== 4
+    )
+      throw invalid();
+    const original = entry as Original;
+    if (
+      !validOriginal(original) ||
+      original.mimeType !== 'image/jpeg' ||
+      !/\.jpe?g$/i.test(original.fileName) ||
+      original.byteSize < 5 ||
+      original.byteSize > MAX_ASSET_BYTES ||
+      Number(original.id) > photos.desired.length ||
+      photos.crops?.[photos.desired[Number(original.id) - 1]!]
+    )
+      throw invalid();
+    return original;
+  });
+  if (
+    new Set(originals.map((file) => file.id)).size !== input.length ||
+    new Set(originals.map((file) => file.fileName)).size !== input.length
+  )
+    throw invalid();
+  const replacements: VintedListingPhotoReplacement[] = [];
+  for (const original of originals) {
+    const { id, bytes, fileName } = await receiveVintedListingPhoto(original, readChunk);
+    replacements.push({ index: Number(id) - 1, bytes, fileName, mimeType: 'image/jpeg' });
+  }
+  return replacements;
 }
 
 async function receivePhotoBytes(

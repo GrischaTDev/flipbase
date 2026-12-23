@@ -16,6 +16,9 @@ import { VintedFavoriteDiscountFieldComponent } from '../vinted-favorite-discoun
 import { VintedFavoriteMessageApiService } from '../../services/vinted-favorite-message-api.service';
 import { VintedBackgroundTemplateService } from '../../services/vinted-background-template.service';
 import { VintedListingPhotoSourceService } from '../../services/vinted-listing-photo-source.service';
+import { VintedListingImageService } from '../../services/vinted-listing-image.service';
+import { VintedMediaLibraryService } from '../../services/vinted-media-library.service';
+import { VintedExistingListingPhotoStudioComponent } from '../vinted-photo-studio/vinted-existing-listing-photo-studio.component';
 import type { ListingFavoriteDiscount } from '../../models/vinted-favorite-messages';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
@@ -85,6 +88,10 @@ async function settle() {
   TestBed.tick();
 }
 function setup(items: MarketplaceEntry[] = [], queryParams: Record<string, string> = {}) {
+  const listingImages = {
+    stageEditImages: vi.fn().mockResolvedValue({ 'fb:2': 'fb:22' }),
+    downloadOriginal: vi.fn().mockResolvedValue(new Blob(['image'], { type: 'image/jpeg' })),
+  };
   const params = new BehaviorSubject(
     convertToParamMap({ connectionId: account.connectionId, entryId: 'a' }),
   );
@@ -224,16 +231,22 @@ function setup(items: MarketplaceEntry[] = [], queryParams: Record<string, strin
       { provide: MarketplaceAccountStore, useValue: store },
       { provide: VintedFavoriteMessageApiService, useValue: favoriteMessages },
       { provide: VintedListingPhotoSourceService, useValue: photoSource },
+      { provide: VintedListingImageService, useValue: listingImages },
+      { provide: VintedMediaLibraryService, useValue: {} },
       { provide: VintedBackgroundTemplateService, useValue: { listTemplates: async () => [] } },
     ],
   });
   const component = TestBed.runInInjectionContext(() => new VintedListingDetailComponent());
-  return { component, store, params, favoriteMessages };
+  return { component, store, params, favoriteMessages, listingImages };
 }
 let restoreRendering: (() => void) | undefined;
 beforeAll(async () => {
   const shared = 'src/app/shared/components/';
   restoreRendering = await prepareMarketplaceRendering([
+    {
+      type: VintedExistingListingPhotoStudioComponent,
+      path: 'src/app/features/marketplaces/components/vinted-photo-studio/vinted-existing-listing-photo-studio.component.ts',
+    },
     {
       type: CategoryPickerComponent,
       path: shared + 'category-picker/category-picker.component.ts',
@@ -473,6 +486,181 @@ describe('Reaktive Inseratdetails', () => {
       expect(component.favoriteDiscountPercent()).toBe(20);
     },
   );
+
+  it.each([0, 1])(
+    'bearbeitet alle vier lokalen Fotos schon mit %i Vinted-Bildadressen',
+    async (count) => {
+      const listing = listingCurrentContentFixture();
+      const originals = [1, 2, 3, 4].map((id) => 'https://private.example.test/' + id);
+      const provider = [1, 2, 3, 4].map((id) => 'https://images.example.test/' + id + '.webp');
+      const item = {
+        ...entry('a', listing.content.description),
+        listingContent: listing.content,
+        localImageIds: ['1', '2', '3', '4'],
+        localImagePaths: { '2': 'workspace-a/5/file2.jpg' },
+        providerImageUrls: provider.slice(0, count),
+        title: listing.content.title,
+        price: 20.5,
+        imageUrl: originals[0],
+        imageUrls: originals,
+      };
+      const { store, listingImages } = setup([item]);
+      store.saveListingIntent.mockResolvedValue(undefined);
+      const fixture = TestBed.createComponent(VintedListingDetailComponent);
+      const component = fixture.componentInstance;
+      fixture.detectChanges();
+      await settle();
+      fixture.detectChanges();
+      const previews = () =>
+        Array.from(
+          (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLImageElement>(
+            'app-product-media-editor ol li img',
+          ),
+          (photo) => photo.src,
+        );
+      expect(component.editing()).toBe(true);
+      expect(previews()).toEqual(originals);
+      expect(component.canArrangePhotos()).toBe(true);
+      const base = ['fb:1', 'fb:2', 'fb:3', 'fb:4'];
+      expect(component.photoDrafts().map((photo) => photo.key)).toEqual(base);
+      component.openPhotoStudio();
+      expect(component.photoStudioOpen()).toBe(true);
+      component.closePhotoStudio();
+      expect(component.canSave()).toBe(false);
+      const scope = {
+        workspaceId: account.workspaceId,
+        connectionId: account.connectionId,
+        entryId: 'a',
+      };
+      const drafts = component.photoDrafts();
+      photoSource.read.mockClear();
+      await component.readPhotoForCrop(drafts[1]!);
+      expect(photoSource.read).not.toHaveBeenCalled();
+      expect(listingImages.downloadOriginal).toHaveBeenCalledWith('workspace-a/5/file2.jpg');
+      const file = new File(['jpeg'], 'crop.jpg', { type: 'image/jpeg' });
+      const previewUrl = 'data:image/jpeg;base64,AA==';
+      const crop = { x: 0.1, y: 0, width: 0.6, height: 0.9, rotation: 90 as const };
+      component.onPhotoDraftsChanged([
+        drafts[3]!,
+        { ...drafts[1]!, file, previewUrl, crop },
+        drafts[0]!,
+      ]);
+      component.fields.form.controls.title.setValue('Mein neuer Titel');
+      const refreshed = originals.map((url) => url + '?renewed');
+      store.snapshot.update((snapshot) => ({
+        ...snapshot,
+        publications: {
+          ...snapshot.publications,
+          items: [{ ...item, imageUrls: refreshed, providerImageUrls: provider }],
+        },
+      }));
+      await settle();
+      fixture.detectChanges();
+      expect(previews()).toEqual([refreshed[3], previewUrl, refreshed[0]]);
+      const desired = ['fb:4', 'fb:2', 'fb:1'];
+      expect(component.photoDrafts().map((photo) => photo.key)).toEqual(desired);
+      expect(component.fields.form.controls.title.value).toBe('Mein neuer Titel');
+      expect(store.readListingContent).not.toHaveBeenCalled();
+      expect(store.readListingEdit).not.toHaveBeenCalled();
+      expect(listingImages.stageEditImages).not.toHaveBeenCalled();
+      await component.save();
+      await component.savingTask;
+      expect(listingImages.stageEditImages).toHaveBeenCalledWith(scope, { 'fb:2': file });
+      const intent = store.saveListingIntent.mock.calls[0]![2];
+      expect(intent.base?.photoUrls).toEqual(base);
+      expect(intent.photos).toEqual({ base, desired, replacements: { 'fb:2': 'fb:22' } });
+      expect(JSON.stringify(intent)).not.toContain('private.example.test');
+    },
+  );
+
+  function localListing() {
+    const listing = listingCurrentContentFixture();
+    const context = setup([
+      {
+        ...entry('a', listing.content.description),
+        listingContent: listing.content,
+        title: listing.content.title,
+        price: 20.5,
+        localImageIds: ['1', '2'],
+        providerImageUrls: [],
+        localImagePaths: { '1': 'workspace-a/5/a.jpg', '2': 'workspace-a/5/b.jpg' },
+        imageUrls: ['https://private.example.test/1', 'https://private.example.test/2'],
+      },
+    ]);
+    context.store.saveListingIntent.mockResolvedValue(undefined);
+    return context;
+  }
+
+  it('liest im Studio lokale Originale und verwendet bei einer Serie den fertigen Ausschnitt', async () => {
+    const { component, listingImages } = localListing();
+    await settle();
+    component.edit();
+    const drafts = component.photoDrafts();
+    const crop = { x: 0.1, y: 0, width: 0.6, height: 0.9, rotation: 90 as const };
+    const file = new File(['edited'], 'edited.jpg', { type: 'image/jpeg' });
+    component.onPhotoDraftsChanged([
+      drafts[0]!,
+      { ...drafts[1]!, crop, file, previewUrl: 'blob:edited' },
+    ]);
+    const fixture = TestBed.createComponent(VintedExistingListingPhotoStudioComponent);
+    fixture.componentRef.setInput('scope', component.photoStudioScope());
+    fixture.componentRef.setInput('photos', component.photoDrafts());
+    fixture.componentRef.setInput('readOriginal', component.readPhotoForCrop);
+    const studio = fixture.componentInstance;
+    expect(studio['images']()[0]?.originalPreviewUrl).toBe('https://private.example.test/1');
+    const series = await studio['prepareBackground'](null);
+    expect(series?.seriesPhotos.map(({ key }) => key)).toEqual(['fb:1', 'fb:2']);
+    expect(await series?.seriesPhotos[1]?.loadOriginal()).toBe(file);
+    expect(listingImages.downloadOriginal).toHaveBeenCalledExactlyOnceWith('workspace-a/5/a.jpg');
+    expect(listingImages.stageEditImages).not.toHaveBeenCalled();
+  });
+
+  it('übergibt beim Umsortieren auch im Kategoriewechsel nur lokale Bildkennungen', async () => {
+    const { component, store, listingImages } = localListing();
+    await settle();
+    component.edit();
+    component.fields.categoryEdit.set({
+      ...component.fields.current()!,
+      photoUrls: ['https://private.example.test/alt'],
+    });
+    component.onPhotoDraftsChanged([...component.photoDrafts()].reverse());
+    await component.save();
+    await component.savingTask;
+    const intent = store.saveListingIntent.mock.calls[0]![2];
+    expect(intent.categoryEdit?.photoUrls).toEqual(['fb:1', 'fb:2']);
+    expect(intent.photos).toEqual({ base: ['fb:1', 'fb:2'], desired: ['fb:2', 'fb:1'] });
+    expect(JSON.stringify(intent)).not.toContain('private.example.test');
+    expect(listingImages.stageEditImages).not.toHaveBeenCalled();
+  });
+
+  it('übergibt bei fehlgeschlagenem Foto-Upload keinen teilweisen Auftrag', async () => {
+    const { component, store, listingImages } = localListing();
+    listingImages.stageEditImages.mockRejectedValueOnce(new Error('Upload fehlgeschlagen'));
+    await settle();
+    component.edit();
+    const drafts = component.photoDrafts();
+    const crop = { x: 0.1, y: 0, width: 0.6, height: 0.9, rotation: 90 as const };
+    const file = new File(['edited'], 'edited.jpg', { type: 'image/jpeg' });
+    component.onPhotoDraftsChanged([drafts[0]!, { ...drafts[1]!, crop, file }]);
+    await component.save();
+    await component.savingTask;
+    expect(listingImages.stageEditImages).toHaveBeenCalledOnce();
+    expect(store.saveListingIntent).not.toHaveBeenCalled();
+  });
+
+  it('übergibt bei reinen Textänderungen keine Fotoänderung oder private URL', async () => {
+    const { component, store, listingImages } = localListing();
+    await settle();
+    component.edit();
+    component.fields.form.controls.title.setValue('Anderer Titel');
+    await component.save();
+    await component.savingTask;
+    const intent = store.saveListingIntent.mock.calls[0]![2];
+    expect(intent.base?.photoUrls).toEqual(['fb:1', 'fb:2']);
+    expect(intent.photos).toBeNull();
+    expect(JSON.stringify(intent)).not.toContain('private.example.test');
+    expect(listingImages.stageEditImages).not.toHaveBeenCalled();
+  });
 
   it('zeigt private Originale und behält Anbieteradressen nur als Fotoschlüssel', async () => {
     const listing = listingCurrentContentFixture();

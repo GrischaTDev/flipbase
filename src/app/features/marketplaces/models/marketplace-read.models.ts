@@ -34,6 +34,10 @@ export interface MarketplaceEntry extends AccountScope {
   readonly imageUrl: string | null;
   readonly originalCoverPath?: string;
   readonly imageUrls?: readonly string[];
+  /** Private Bildkennungen in derselben Reihenfolge wie die angezeigten Vorschauen. */
+  readonly localImageIds?: readonly string[];
+  /** Speicherpfade je Bildkennung zum Nachladen nach Ablauf der Vorschau. */
+  readonly localImagePaths?: Readonly<Record<string, string>>;
   /** Gespeicherte Anbieterfotos vor dem Ersetzen der Vorschau durch private Originale. */
   readonly providerImageUrls?: readonly string[];
   readonly listingPhotosEdited?: boolean;

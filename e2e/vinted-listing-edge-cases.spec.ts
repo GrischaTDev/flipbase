@@ -1864,6 +1864,144 @@ for (const width of [390, 1440])
     });
   }
 
+async function squarePhoto(page: Page) {
+  return Buffer.from(
+    await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 300;
+      canvas.height = 300;
+      const context = canvas.getContext('2d')!;
+      context.fillStyle = '#2563eb';
+      context.fillRect(0, 0, 300, 300);
+      return canvas.toDataURL('image/jpeg').split(',')[1]!;
+    }),
+    'base64',
+  );
+}
+
+test('Flipbase-Fotos vor dem ersten Abgleich bearbeiten und erst beim Speichern übertragen @marketplace-preview', async ({
+  page,
+}) => {
+  const { content } = listingCurrentContentFixture();
+  const errors = await prepareListing(page, {
+    title: content.title,
+    text: content.description,
+    textState: 'loaded',
+    price: 20.5,
+    listingContent: content,
+    imageUrls: [],
+  });
+  const photo = await squarePhoto(page);
+  const localImage = (id: string) => ({
+    id,
+    storagePath: workspaceId + '/5/' + id + '.jpg',
+    fileName: 'Foto.jpg',
+    mimeType: 'image/jpeg' as const,
+    byteSize: photo.length,
+  });
+  const draft: VintedListingDraft = {
+    id: '5',
+    workspaceId,
+    connectionId: accountIds[0],
+    revision: 1,
+    content,
+    images: ['1', '2', '3', '4'].map(localImage),
+    inventoryItemId: null,
+    createdAt: '2026-11-04T00:00:00Z',
+    updatedAt: '2026-11-04T00:00:00Z',
+  };
+  const writes: string[] = [];
+  const reads: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (
+      url.hostname.endsWith('.vinted.net') ||
+      /\/marketplace-browser\/listings\/.*read$/.test(url.pathname)
+    )
+      reads.push(url.pathname);
+  });
+  let confirmed = false;
+  await page.route('**/rest/v1/rpc/marketplace_read_listing_photo_sources', (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            externalId: '98765',
+            draft,
+            currentImages: confirmed ? ['1', '5', '3', '4'].map(localImage) : null,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route('**/rest/v1/rpc/marketplace_reserve_listing_edit_image', (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({
+      p_workspace_id: workspaceId,
+      p_connection_id: accountIds[0],
+      p_entry_id: entryId,
+      p_mime_type: 'image/jpeg',
+    });
+    writes.push('reserve');
+    return route.fulfill({ json: { id: '5', storagePath: localImage('5').storagePath } });
+  });
+  await page.route('**/storage/v1/**', (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (request.method() === 'GET')
+      return route.fulfill({ contentType: 'image/jpeg', body: photo });
+    if (path.includes('/object/sign/'))
+      return route.fulfill({
+        json: (request.postDataJSON().paths as string[]).map((path) => ({
+          path,
+          signedURL: '/object/sign/marketplace-listing-media/' + path + '?token=fixture',
+          error: null,
+        })),
+      });
+    expect(path).toBe(
+      '/storage/v1/object/marketplace-listing-media/' + localImage('5').storagePath,
+    );
+    expect(request.postDataBuffer()?.length).toBeGreaterThan(0);
+    writes.push('upload');
+    return route.fulfill({
+      json: { Key: 'marketplace-listing-media/' + localImage('5').storagePath },
+    });
+  });
+  await page.route('**/marketplace-browser/listings/edit/intent', (route) => {
+    const { entryId, intent } = route.request().postDataJSON();
+    validateAccountActionPayload('listing_edit_intent', { entryId, intent });
+    expect(JSON.stringify(intent)).not.toContain('token=');
+    const base = ['fb:1', 'fb:2', 'fb:3', 'fb:4'];
+    expect(intent.photos).toEqual({ base, desired: base, replacements: { 'fb:2': 'fb:5' } });
+    writes.push('save');
+    confirmed = true;
+    return route.fulfill({ json: { status: 'confirmed' } });
+  });
+  await page.goto(detailPath);
+  const detail = page.locator('app-vinted-listing-detail');
+  const photos = detail.locator('app-product-media-editor');
+  const save = detail.getByRole('button', { name: 'Speichern', exact: true });
+  await expect(photos.locator('li img')).toHaveCount(4);
+  await expect(photos.locator('li img').nth(1)).toHaveAttribute('src', /\/5\/2\.jpg/);
+  await expect(save).toBeDisabled();
+  await photos.getByRole('button', { name: 'Foto 2 zuschneiden', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Bild für Vinted zuschneiden' })
+    .getByRole('button', { name: 'Bild zuschneiden' })
+    .click();
+  await expect(save).toBeEnabled();
+  expect(writes).toEqual([]);
+  await save.click();
+  await expect(page.locator('app-toast-container')).toContainText(
+    'Inserat erfolgreich aktualisiert',
+  );
+  expect(writes).toEqual(['reserve', 'upload', 'save']);
+  await page.goto(detailPath);
+  await expect(photos.locator('li img')).toHaveCount(4);
+  await expect(photos.locator('li img').nth(1)).toHaveAttribute('src', /\/5\/5\.jpg/);
+  expect(reads).toEqual([]);
+  await checkPage(page, errors);
+});
+
 for (const width of [1440, 390]) {
   test.describe('Inseratbearbeitung', () => {
     test.use({ hasTouch: width === 390 });
@@ -2214,18 +2352,7 @@ for (const width of [1440, 390]) {
         /1788288107/,
       );
       // Zugeschnitten wird die bei Vinted gespeicherte Fassung des neuen Titelbilds.
-      const storedPhoto = Buffer.from(
-        await page.evaluate(() => {
-          const canvas = document.createElement('canvas');
-          canvas.width = 300;
-          canvas.height = 300;
-          const context = canvas.getContext('2d')!;
-          context.fillStyle = '#2563eb';
-          context.fillRect(0, 0, 300, 300);
-          return canvas.toDataURL('image/jpeg').split(',')[1]!;
-        }),
-        'base64',
-      );
+      const storedPhoto = await squarePhoto(page);
       const cropReads: unknown[] = [];
       await page.route('**/marketplace-browser/listings/photo/read', (route) => {
         cropReads.push(route.request().postDataJSON());

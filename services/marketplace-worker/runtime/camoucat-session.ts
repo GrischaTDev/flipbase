@@ -265,6 +265,13 @@ export async function launchCamoucatSession(options: {
     geoip: false,
     i_know_what_im_doing: true,
     fingerprint_preset: identity.preset,
+    // Camoucat ersetzt sonst exportierte Produktfotos durch Zufallsfarben. Auch in
+    // bestehenden Profilen die alten Canvas-Sperren für die Hauptseite zurücknehmen.
+    canvas_noise: false,
+    firefox_user_prefs: {
+      'privacy.baselineFingerprintingProtection.overrides':
+        '+CanvasExtractionFromThirdPartiesIsBlocked',
+    },
     window: [options.width, options.height],
     ...(options.hasProxy ? { proxy: { server: 'http://127.0.0.1:3128' } } : {}),
     config: {

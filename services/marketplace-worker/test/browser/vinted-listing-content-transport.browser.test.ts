@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { firefox } from 'playwright';
 import { vintedBrowserActions } from '../../src/vinted-browser-actions.ts';
+import { updateVintedListingContent } from '../../src/vinted-browser-listing-update.ts';
 import { isolatedBrowserActions } from '../../src/isolated-browser-actions.ts';
 import { BrowserSessionCommands } from '../../src/browser-session-commands.ts';
 import {
@@ -241,6 +242,101 @@ test('beide Speicherwege übernehmen den Preis durch den echten isolierten Trans
     await browser.close();
   }
 });
+
+for (const swapped of [false, true]) {
+  test(
+    swapped
+      ? 'bestätigt zwei lokale JPEGs bei vertauschter Speicherreihenfolge nicht'
+      : 'ersetzt zwei lokale JPEGs über den isolierten Transport ohne erneuten Fotoabruf',
+    async (t) => {
+      const browser = await firefox.launch();
+      try {
+        const context = await browser.newContext();
+        const original = await context.newPage();
+        const fixture = await createVintedListingEditFormFixture(context, {
+          state: { photos: [...editFormPhotoUrls] },
+          saveApi: 'saved',
+          noSaveNavigation: true,
+        });
+        if (swapped) {
+          await context.route('**/api/v2/item_upload/items/98765', async (route) => {
+            if (route.request().method() !== 'PUT') return route.fallback();
+            const saved = route.request().postDataJSON();
+            saved.photos.reverse();
+            return route.fallback({ postData: JSON.stringify(saved) });
+          });
+        }
+        await original.goto('https://www.vinted.de/items/98765');
+        const bytes = Buffer.from(
+          await original.evaluate(
+            () => document.createElement('canvas').toDataURL('image/jpeg').split(',')[1]!,
+          ),
+          'base64',
+        );
+        const download = t.mock.method(globalThis, 'fetch', async () =>
+          assert.fail('unerwarteter Abruf eines Originalfotos'),
+        );
+        const handlers = vintedBrowserActions(browser);
+        // Im Negativfall auch die erneute Formularprüfung ausführen, mit kurzer Wartefrist.
+        if (swapped) {
+          handlers.updateListingContent = async (
+            account,
+            external,
+            base,
+            desired,
+            authorize,
+            photos,
+            files,
+          ) =>
+            updateVintedListingContent(
+              await context.newPage(),
+              account,
+              external,
+              base,
+              desired,
+              authorize,
+              700,
+              photos,
+              undefined,
+              undefined,
+              files,
+            );
+        }
+        const commands = new BrowserSessionCommands(handlers);
+        const actions = isolatedBrowserActions({ request: (input) => commands.request(input) });
+        const allow = async () => undefined;
+        const base = await actions.readListingContent!('123', '98765', allow);
+        const desired = [editFormPhotoUrls[2], editFormPhotoUrls[0], editFormPhotoUrls[1]];
+        assert.equal(
+          await actions.updateListingContent!(
+            '123',
+            '98765',
+            base.content,
+            base.content,
+            allow,
+            { base: base.photoUrls, desired, replacementIndexes: [0, 2] },
+            [
+              { index: 2, bytes, fileName: 'last.jpg', mimeType: 'image/jpeg' },
+              { index: 0, bytes, fileName: 'first.jpg', mimeType: 'image/jpeg' },
+            ],
+          ),
+          swapped ? 'unconfirmed' : 'confirmed',
+        );
+        assert.equal(download.mock.callCount(), 0);
+        assert.equal(fixture.saves(), 1);
+        const expected = [
+          'https://images1.vinted.net/tc/upload1/f800/1788289001.webp',
+          editFormPhotoUrls[0],
+          'https://images1.vinted.net/tc/upload2/f800/1788289002.webp',
+        ];
+        assert.deepEqual(fixture.state().photos, swapped ? expected.reverse() : expected);
+        assert.deepEqual(context.pages(), [original]);
+      } finally {
+        await browser.close();
+      }
+    },
+  );
+}
 
 test('löscht ein Foto in derselben gelesenen Maske und bestätigt eine Antwort mit geordneten Fotos', async () => {
   const browser = await firefox.launch();

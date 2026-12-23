@@ -6167,6 +6167,7 @@ export type Database = {
           created_at: string
           created_by: string
           draft_id: number
+          edit_entry_id: string | null
           file_name: string
           id: number
           mime_type: string
@@ -6180,6 +6181,7 @@ export type Database = {
           created_at?: string
           created_by: string
           draft_id: number
+          edit_entry_id?: string | null
           file_name: string
           id?: never
           mime_type: string
@@ -6192,6 +6194,7 @@ export type Database = {
           created_at?: string
           created_by?: string
           draft_id?: number
+          edit_entry_id?: string | null
           file_name?: string
           id?: never
           mime_type?: string
@@ -6575,6 +6578,8 @@ export type Database = {
         Row: {
           connection_id: string
           created_at: string
+          current_images: Json | null
+          current_provider_urls: string[] | null
           draft_id: number
           external_account_id: string
           external_id: string
@@ -6586,6 +6591,8 @@ export type Database = {
         Insert: {
           connection_id: string
           created_at?: string
+          current_images?: Json | null
+          current_provider_urls?: string[] | null
           draft_id: number
           external_account_id: string
           external_id: string
@@ -6596,6 +6603,8 @@ export type Database = {
         Update: {
           connection_id?: string
           created_at?: string
+          current_images?: Json | null
+          current_provider_urls?: string[] | null
           draft_id?: number
           external_account_id?: string
           external_id?: string
@@ -17113,6 +17122,22 @@ export type Database = {
         }
         Returns: number
       }
+      marketplace_confirm_listing_edit_photos: {
+        Args: {
+          p_account_id: string
+          p_base: string[]
+          p_connection_id: string
+          p_content: Json
+          p_desired: string[]
+          p_entry_id: string
+          p_external_id: string
+          p_photo_urls: string[]
+          p_replacements: Json
+          p_user_id: string
+          p_workspace_id: string
+        }
+        Returns: boolean
+      }
       marketplace_confirmed_publication_time: {
         Args: {
           p_connection_id: string
@@ -17441,6 +17466,21 @@ export type Database = {
         }
         Returns: Json
       }
+      marketplace_listing_edit_photos: {
+        Args: {
+          p_account_id: string
+          p_base: string[]
+          p_connection_id: string
+          p_desired: string[]
+          p_entry_id: string
+          p_external_id: string
+          p_live_urls?: string[]
+          p_replacements: Json
+          p_user_id: string
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
       marketplace_listing_favorite_rules: {
         Args: {
           p_connection_id: string
@@ -17506,6 +17546,10 @@ export type Database = {
         Args: { p_permission_id: number; p_user_id: string; p_version?: number }
         Returns: boolean
       }
+      marketplace_listing_photo_key: {
+        Args: { p_url: string }
+        Returns: string
+      }
       marketplace_listing_photo_masks_accessible: {
         Args: { p_options: Json; p_workspace_id: string }
         Returns: boolean
@@ -17513,6 +17557,10 @@ export type Database = {
       marketplace_listing_photo_options_valid: {
         Args: { p_image_ids: number[]; p_options: Json }
         Returns: boolean
+      }
+      marketplace_listing_photo_urls: {
+        Args: { p_urls: string[] }
+        Returns: string[]
       }
       marketplace_listing_statistics_previous_end: {
         Args: { p_at: string; p_length: string; p_zone: string }
@@ -17865,6 +17913,32 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "marketplace_listing_drafts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      marketplace_lock_listing_edit_source: {
+        Args: {
+          p_connection_id: string
+          p_entry_id: string
+          p_user_id: string
+          p_workspace_id: string
+        }
+        Returns: {
+          connection_id: string
+          created_at: string
+          current_images: Json | null
+          current_provider_urls: string[] | null
+          draft_id: number
+          external_account_id: string
+          external_id: string
+          id: number
+          images: NonNullable<Json>
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "marketplace_listing_photo_sources"
           isOneToOne: true
           isSetofReturn: false
         }
@@ -18426,6 +18500,17 @@ export type Database = {
           p_request_id: string
           p_scheduled_at: string
           p_time_zone: string
+        }
+        Returns: Json
+      }
+      marketplace_reserve_listing_edit_image: {
+        Args: {
+          p_byte_size: number
+          p_connection_id: string
+          p_entry_id: string
+          p_file_name: string
+          p_mime_type: string
+          p_workspace_id: string
         }
         Returns: Json
       }

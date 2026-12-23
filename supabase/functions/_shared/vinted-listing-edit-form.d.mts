@@ -31,6 +31,8 @@ export interface VintedListingPhotoArrangement {
   readonly desired: readonly string[];
   /** Zuschnitt je gewünschter Fotoadresse; das Foto wird durch eine zugeschnittene Kopie ersetzt. */
   readonly crops?: Readonly<Record<string, VintedListingPhotoCrop>>;
+  /** Bereits in Flipbase zugeschnittene Dateien, jeweils vom bisherigen zum neuen Fotoschlüssel. */
+  readonly replacements?: Readonly<Record<string, string>>;
 }
 export declare function vintedListingEditOptions(
   schema: VintedListingCategoryFields,

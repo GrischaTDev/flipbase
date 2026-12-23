@@ -54,6 +54,8 @@ import {
 } from './vinted-listing-contracts.ts';
 import {
   createVintedListingPhotoSender,
+  createVintedListingEditPhotoSender,
+  receiveVintedListingEditPhotos,
   receiveVintedListingPhoto,
   type ListingPhotoAsset,
 } from './vinted-listing-photo-transfer.ts';
@@ -83,7 +85,10 @@ import {
   VintedLoginRejectedError,
   VintedVerificationRequiredError,
 } from './vinted-browser-reader.ts';
-import { parseVintedListingPhotoArrangement } from './vinted-browser-listing-photo-order.ts';
+import {
+  parseVintedListingPhotoArrangement,
+  withVintedListingPhotoReplacements,
+} from './vinted-browser-listing-photo-order.ts';
 import {
   isVintedRegistrationStep,
   isVintedRegistrationStepValue,
@@ -298,7 +303,7 @@ export async function executeBrowserAction(
     readListingContent: [2],
     readSoldListingSource: [2, 3],
     deleteListing: [2],
-    updateListingContent: [4, 5],
+    updateListingContent: [4, 5, 6],
     updateListingPhotos: [4],
     updateListing: [3],
     updateListingPrice: [4],
@@ -397,17 +402,34 @@ export async function executeBrowserAction(
           authorize,
         ),
       );
-    case 'updateListingContent':
-      return required(browser.updateListingContent)(
-        identifier(argumentsList[0]),
-        identifier(argumentsList[1]),
-        parseVintedListingEditContent(argumentsList[2]),
-        parseVintedListingEditContent(argumentsList[3]),
-        authorize,
-        argumentsList.length === 5
+    case 'updateListingContent': {
+      const update = required(browser.updateListingContent);
+      const account = identifier(argumentsList[0]);
+      const external = identifier(argumentsList[1]);
+      const base = parseVintedListingEditContent(argumentsList[2]);
+      const desired = parseVintedListingEditContent(argumentsList[3]);
+      const photos =
+        argumentsList.length >= 5
           ? parseVintedListingPhotoArrangement(argumentsList[4])
-          : undefined,
+          : undefined;
+      if (argumentsList.length !== 6)
+        return update(account, external, base, desired, authorize, photos);
+      if (!listing || !photos) throw new Error('Fotoübergabe fehlt');
+      const files = await receiveVintedListingEditPhotos(
+        argumentsList[5],
+        photos,
+        listing.readPhotoChunk,
       );
+      return update(
+        account,
+        external,
+        base,
+        desired,
+        authorize,
+        withVintedListingPhotoReplacements(photos, files),
+        files,
+      );
+    }
     case 'updateListingPhotos':
       return required(browser.updateListingPhotos)(
         identifier(argumentsList[0]),
@@ -1069,7 +1091,7 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
     },
     confirmPrice?: (original: number, offered: number) => Promise<boolean>,
     listing?: {
-      beforeWrite: () => Promise<void>;
+      beforeWrite?: () => Promise<void>;
       photoChunk: (imageId: string, offset: number, asset?: ListingPhotoAsset) => Promise<unknown>;
       onSaveUnconfirmed?: (diagnostic: VintedListingSaveDiagnostic) => void;
     },
@@ -1132,14 +1154,19 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
           await authorize();
           if (event.kind === 'before_write') await beforeVintedWrite(authorize);
           if (event.kind === 'listing_begin') {
-            if (name !== 'submitListing' || !listing || Object.keys(event).length !== 2)
+            if (
+              name !== 'submitListing' ||
+              !listing?.beforeWrite ||
+              Object.keys(event).length !== 2
+            )
               throw new Error('Inseratbeginn ungültig');
             await listing.beforeWrite();
           }
           if (event.kind === 'listing_photo') {
             const asset = event.asset;
             if (
-              name !== 'submitListing' ||
+              (name !== 'submitListing' &&
+                (name !== 'updateListingContent' || asset !== undefined)) ||
               !listing ||
               Object.keys(event).length !== (asset === undefined ? 4 : 5) ||
               (asset !== undefined && asset !== 'mask' && asset !== 'replacement') ||
@@ -1427,14 +1454,41 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
       parseVintedListingDeleteResult(
         await run('deleteListing', [accountId, externalId], authorize),
       ),
-    updateListingContent: async (accountId, externalId, base, desired, authorize, photos) =>
-      (await run(
-        'updateListingContent',
-        photos
-          ? [accountId, externalId, base, desired, photos]
-          : [accountId, externalId, base, desired],
-        authorize,
-      )) as Awaited<ReturnType<NonNullable<BrowserInfo['updateListingContent']>>>,
+    updateListingContent: async (
+      accountId,
+      externalId,
+      base,
+      desired,
+      authorize,
+      photos,
+      replacements = [],
+    ) => {
+      const bound = withVintedListingPhotoReplacements(photos, replacements);
+      const args: unknown[] = [accountId, externalId, base, desired];
+      if (bound) {
+        const { replacementIndexes: _, ...arrangement } = bound;
+        args.push(arrangement);
+      }
+      const sender = replacements.length
+        ? createVintedListingEditPhotoSender(replacements, authorize)
+        : undefined;
+      try {
+        if (sender) args.push(sender.originals);
+        const result = await run(
+          'updateListingContent',
+          args,
+          authorize,
+          undefined,
+          undefined,
+          sender ? { photoChunk: sender.chunk } : undefined,
+        );
+        if (sender && result === 'confirmed' && !sender.complete())
+          throw new Error('Fotoübergabe unvollständig');
+        return result as Awaited<ReturnType<NonNullable<BrowserInfo['updateListingContent']>>>;
+      } finally {
+        sender?.close();
+      }
+    },
     updateListingPhotos: async (accountId, externalId, base, photos, authorize) =>
       (await run(
         'updateListingPhotos',

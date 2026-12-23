@@ -3,6 +3,8 @@ create table public.marketplace_listing_images (
   id bigint generated always as identity primary key,
   workspace_id uuid not null,
   draft_id bigint not null,
+  -- Bindet eine Bearbeitung an genau eine Veröffentlichung. Ein erneuter Import darf die Sicherung nicht löschen.
+  edit_entry_id uuid,
   storage_path text not null unique,
   file_name text not null check (length(file_name) between 1 and 255),
   mime_type text not null check (mime_type in ('image/jpeg','image/png','image/webp')),
@@ -91,7 +93,7 @@ returns jsonb language plpgsql volatile security definer set search_path = '' as
 declare v_draft public.marketplace_listing_drafts; v_image public.marketplace_listing_images;
 begin
   v_draft:=public.marketplace_lock_listing_draft(p_draft_id);
-  select * into v_image from public.marketplace_listing_images where id=p_image_id::bigint and draft_id=p_draft_id::bigint for update;
+  select * into v_image from public.marketplace_listing_images where id=p_image_id::bigint and draft_id=p_draft_id::bigint and edit_entry_id is null for update;
   if not found or v_image.created_by<>(select auth.uid()) then raise exception 'Kein Zugriff auf diesen Upload.' using errcode='42501'; end if;
   -- Bereits bestätigte Antwort darf erneut gelesen werden, ohne ein Bild doppelt anzuhängen.
   if v_image.state='ready' and p_image_id::bigint=any(v_draft.image_ids) then return public.marketplace_listing_draft_document(v_draft); end if;
@@ -115,7 +117,7 @@ begin
   v_draft:=public.marketplace_lock_listing_draft(p_draft_id);
   if p_expected_revision is null or v_draft.revision<>p_expected_revision then raise exception 'Der Entwurf wurde inzwischen geändert.' using errcode='40001'; end if;
   if p_image_ids is null or cardinality(p_image_ids)>100 or exists(select 1 from unnest(p_image_ids) id where id is null or id !~ '^[1-9][0-9]{0,18}$') or (select count(distinct id) from unnest(p_image_ids) id)<>cardinality(p_image_ids) then raise exception 'Ungültige Bildauswahl.' using errcode='22023'; end if;
-  if exists(select 1 from unnest(p_image_ids) selected(id) where not exists(select 1 from public.marketplace_listing_images i where i.id=selected.id::bigint and i.draft_id=p_draft_id::bigint and i.state='ready')) then raise exception 'Diese Fotos gehören nicht zum Entwurf.' using errcode='42501'; end if;
+  if exists(select 1 from unnest(p_image_ids) selected(id) where not exists(select 1 from public.marketplace_listing_images i where i.id=selected.id::bigint and i.draft_id=p_draft_id::bigint and i.state='ready' and i.edit_entry_id is null)) then raise exception 'Diese Fotos gehören nicht zum Entwurf.' using errcode='42501'; end if;
   update public.marketplace_listing_drafts set image_ids=p_image_ids::bigint[],
     photo_options=public.marketplace_keep_photo_option_images(photo_options,p_image_ids),
     revision=revision+1,updated_at=now() where id=p_draft_id::bigint returning * into v_draft;

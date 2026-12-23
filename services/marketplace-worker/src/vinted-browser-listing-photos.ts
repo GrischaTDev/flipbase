@@ -1,5 +1,8 @@
 import { randomInt } from 'node:crypto';
-import { exportVintedListingPhoto } from './vinted-browser-photo-export.ts';
+import {
+  assertVintedPhotoExport,
+  exportVintedListingPhoto,
+} from './vinted-browser-photo-export.ts';
 import { setTimeout } from 'node:timers/promises';
 import type { Page, Request, Response as PlaywrightResponse } from 'playwright';
 import { parseVintedItemPhotos } from './vinted-browser-listing-item.ts';
@@ -326,6 +329,7 @@ export async function uploadVintedListingPhotos(
     return state;
   };
   await waitForInput();
+  await assertVintedPhotoExport(page);
   const acceptedMimeTypes =
     (await input.getAttribute('accept'))?.split(',').map((type) => type.trim().toLowerCase()) ?? [];
   if (

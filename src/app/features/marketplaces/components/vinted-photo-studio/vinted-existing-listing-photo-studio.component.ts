@@ -15,10 +15,7 @@ import {
   emptyVintedListingPhotoAdjustment,
   emptyVintedListingPhotoOptions,
 } from '../../models/vinted-listing-photo-options';
-import {
-  VintedListingPhotoSourceService,
-  type VintedListingPhotoScope,
-} from '../../services/vinted-listing-photo-source.service';
+import type { VintedListingPhotoScope } from '../../services/vinted-listing-photo-source.service';
 import { formatAiListingFolderName } from '../../models/vinted-media-library';
 import { VintedMediaLibraryService } from '../../services/vinted-media-library.service';
 import {
@@ -37,10 +34,10 @@ import { VintedPhotoStudioComponent } from './vinted-photo-studio.component';
 export class VintedExistingListingPhotoStudioComponent {
   readonly scope = input.required<VintedListingPhotoScope>();
   readonly photos = input.required<readonly ProductImageDraft[]>();
+  readonly readOriginal = input.required<(image: ProductImageDraft) => Promise<Blob>>();
   readonly listingTitle = input('');
   readonly closed = output<void>();
 
-  private readonly sources = inject(VintedListingPhotoSourceService);
   private readonly mediaLibrary = inject(VintedMediaLibraryService);
   private readonly destroy = inject(DestroyRef);
   private readonly saved = new WeakSet<Blob>();
@@ -50,13 +47,13 @@ export class VintedExistingListingPhotoStudioComponent {
   protected readonly adjustment = emptyVintedListingPhotoAdjustment();
   protected readonly selectedIndex = signal(0);
   protected readonly images = computed<readonly ListingImageDraft[]>(() =>
-    this.photos().map(({ key, previewUrl, fileName }, index) => ({
+    this.photos().map(({ key, previewUrl, fileName, file }, index) => ({
       key,
       previewUrl,
-      originalPreviewUrl: key,
+      originalPreviewUrl: key.startsWith('fb:') ? previewUrl : key,
       fileName: fileName ?? `Foto ${index + 1}`,
       storagePath: null,
-      file: null,
+      file: key.startsWith('fb:') ? file : null,
     })),
   );
   protected readonly selectedPhoto = computed<ListingImageDraft | null>(
@@ -71,12 +68,17 @@ export class VintedExistingListingPhotoStudioComponent {
     targetKeys: readonly string[] | null,
   ): Promise<RelistBackgroundSource | null> => {
     const scope = this.scope();
-    const images = this.images();
+    const images = this.photos();
     const targets = targetKeys ? images.filter(({ key }) => targetKeys.includes(key)) : images;
-    const selected = this.selectedPhoto();
+    const selected = images[this.selectedIndex()];
     const photo = selected && targets.includes(selected) ? selected : targets[0];
     if (!photo) return null;
-    const source = await this.sources.read(photo.key, scope);
+    const read = async (image: ProductImageDraft) => {
+      if (this.destroy.destroyed || this.scope() !== scope)
+        throw new Error('Das Foto kann diesem Konto nicht zugeordnet werden.');
+      return image.key.startsWith('fb:') && image.file ? image.file : this.readOriginal()(image);
+    };
+    const source = await read(photo);
     if (this.destroy.destroyed || this.scope() !== scope) return null;
     return {
       source,
@@ -86,8 +88,7 @@ export class VintedExistingListingPhotoStudioComponent {
         return {
           key: target.key,
           label: index === 0 ? 'Titelbild' : `Foto ${index + 1}`,
-          loadOriginal: () =>
-            target === photo ? Promise.resolve(source) : this.sources.read(target.key, scope),
+          loadOriginal: () => (target === photo ? Promise.resolve(source) : read(target)),
         };
       }),
     } satisfies RelistBackgroundSource;
