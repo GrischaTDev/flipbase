@@ -88,34 +88,6 @@ aside {
 .menu-group:not(:first-child) {
   margin-top: var(--gap);
 }
-[data-navigation-group='settings-account'],
-[data-navigation-group='merchandise'],
-[data-navigation-group='listings'],
-[data-navigation-group='system'] {
-  --tone: var(--fb-nav-0);
-}
-[data-navigation-group='settings-sales'],
-[data-navigation-group='shipping'],
-[data-navigation-group='customers'],
-[data-navigation-group='finances'] {
-  --tone: var(--fb-nav-1);
-}
-[data-navigation-group='settings-app'],
-[data-navigation-group='automations'],
-[data-navigation-group='team'] {
-  --tone: var(--fb-nav-2);
-}
-[data-navigation-group='application'],
-[data-navigation-group='feed'] {
-  --tone: var(--fb-nav-3);
-}
-[data-navigation-group='settings-data'],
-[data-navigation-group='account'] {
-  --tone: var(--fb-nav-4);
-}
-[data-navigation-group='tools'] {
-  --tone: var(--fb-text-muted);
-}
 .glyph {
   color: var(--tone);
 }

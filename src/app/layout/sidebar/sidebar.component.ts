@@ -145,23 +145,23 @@ interface Area {
   direct: readonly MenuItem[];
   groups: readonly MenuGroup[];
 }
-const GROUP_ICONS: Record<string, LucideIconInput> = {
-  merchandise: Package,
-  tools: LucideWrench,
-  finances: LucideWallet,
-  listings: Tag,
-  shipping: Truck,
-  automations: LucideZap,
-  feed: Bot,
-  account: LucideUserRound,
-  system: LucideServer,
-  customers: Users,
-  team: ShieldCheck,
-  application: LucideBlocks,
-  'settings-account': LucideUserRound,
-  'settings-sales': Store,
-  'settings-app': Settings,
-  'settings-data': Database,
+const GROUP_STYLES: Record<string, { icon: LucideIconInput; tone: string }> = {
+  merchandise: { icon: Package, tone: 'var(--fb-nav-0)' },
+  tools: { icon: LucideWrench, tone: 'var(--fb-text-muted)' },
+  finances: { icon: LucideWallet, tone: 'var(--fb-nav-1)' },
+  listings: { icon: Tag, tone: 'var(--fb-nav-0)' },
+  shipping: { icon: Truck, tone: 'var(--fb-nav-1)' },
+  automations: { icon: LucideZap, tone: 'var(--fb-nav-2)' },
+  feed: { icon: Bot, tone: 'var(--fb-nav-3)' },
+  account: { icon: LucideUserRound, tone: 'var(--fb-nav-4)' },
+  system: { icon: LucideServer, tone: 'var(--fb-nav-0)' },
+  customers: { icon: Users, tone: 'var(--fb-nav-1)' },
+  team: { icon: ShieldCheck, tone: 'var(--fb-nav-2)' },
+  application: { icon: LucideBlocks, tone: 'var(--fb-nav-3)' },
+  'settings-account': { icon: LucideUserRound, tone: 'var(--fb-nav-0)' },
+  'settings-sales': { icon: Store, tone: 'var(--fb-nav-1)' },
+  'settings-app': { icon: Settings, tone: 'var(--fb-nav-2)' },
+  'settings-data': { icon: Database, tone: 'var(--fb-nav-4)' },
 };
 const NAVIGATION_ICONS: Record<WorkspaceNavigationIcon, LucideIconInput> = {
   dashboard: LucideLayoutDashboard,
@@ -550,8 +550,8 @@ export class SidebarComponent {
     if (item.path.endsWith('/messages')) return LucideMail;
     return NAVIGATION_ICONS[item.icon];
   }
-  groupIcon(id: string) {
-    return GROUP_ICONS[id] ?? Settings;
+  groupStyle(id: string) {
+    return GROUP_STYLES[id] ?? { icon: Settings, tone: 'var(--fb-text-muted)' };
   }
 
   selectPage() {

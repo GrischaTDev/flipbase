@@ -297,9 +297,11 @@
 </ng-template>
 
 <ng-template #menuGroup let-group let-active="active" let-links="links">
+  @let style = groupStyle(group.id);
   <div
     role="group"
     class="menu-group"
+    [style.--tone]="style.tone"
     [attr.aria-labelledby]="'sidebar-group-' + group.id"
     [attr.data-navigation-group]="group.id"
     [attr.data-vinted-navigation-group]="current.id === 'vinted' ? group.id : null"
@@ -312,7 +314,7 @@
         class="glyph grid size-6.5 flex-none place-items-center rounded-lg"
         [class.active]="active"
       >
-        <svg [lucideIcon]="groupIcon(group.id)" class="size-4.5" aria-hidden="true"></svg>
+        <svg [lucideIcon]="style.icon" class="size-4.5" aria-hidden="true"></svg>
       </span>
       {{ label(group) }}
       <span class="ml-1 flex-1 border-t border-fb-line" aria-hidden="true"></span>
