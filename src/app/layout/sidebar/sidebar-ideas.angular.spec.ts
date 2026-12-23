@@ -172,7 +172,7 @@ describe('Arbeitsnavigation und Ideen in der Sidebar', () => {
     const { element, fixture, router } = await renderAt('/expenses', true);
     expect(element.querySelector('[data-area=finances]')).toBeNull();
     expect(element.querySelector('[data-area=home]')?.getAttribute('aria-current')).toBe('true');
-    expect(element.querySelector('#sidebar-group-finances .glyph.bg-fb-primary')).not.toBeNull();
+    expect(element.querySelector('#sidebar-group-finances .glyph.active')).not.toBeNull();
     expect(element.querySelector('#sidebar-merchandise a[href="/sales"]')).not.toBeNull();
     await router.navigateByUrl('/accounting');
     fixture.detectChanges();
@@ -211,7 +211,7 @@ describe('Arbeitsnavigation und Ideen in der Sidebar', () => {
     const research = element.querySelector('a[href="/research"]');
 
     expect(list.hidden).toBe(false);
-    expect(heading.querySelector('.glyph.bg-fb-primary')).not.toBeNull();
+    expect(heading.querySelector('.glyph.active')).not.toBeNull();
     expect(research?.getAttribute('aria-current')).toBe('page');
     expect(element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
   });
@@ -230,13 +230,13 @@ describe('Arbeitsnavigation und Ideen in der Sidebar', () => {
 
   it('wechselt die Hervorhebung von Tools zum Versand ohne Ziele auszublenden', async () => {
     const { element, fixture, router, heading, list } = await renderAt('/research');
-    expect(heading.querySelector('.glyph.bg-fb-primary')).not.toBeNull();
+    expect(heading.querySelector('.glyph.active')).not.toBeNull();
     await router.navigateByUrl('/fulfillment');
     await fixture.whenStable();
     fixture.detectChanges();
     const shipping = element.querySelector('#sidebar-merchandise a[href="/fulfillment"]');
-    expect(heading.querySelector('.glyph.bg-fb-primary')).toBeNull();
-    expect(element.querySelector('#sidebar-group-merchandise .glyph.bg-fb-primary')).not.toBeNull();
+    expect(heading.querySelector('.glyph.active')).toBeNull();
+    expect(element.querySelector('#sidebar-group-merchandise .glyph.active')).not.toBeNull();
     expect(list.hidden).toBe(false);
     expect(shipping?.textContent?.trim()).toBe('Versand');
     expect(shipping?.getAttribute('aria-current')).toBe('page');

@@ -633,8 +633,8 @@ describe('SidebarComponent', () => {
       'Feed-Bot',
       'Konto',
     ]);
-    expect(groups[2].querySelector('.glyph.bg-fb-primary')).not.toBeNull();
-    expect(element.querySelectorAll('.menu-group .glyph.bg-fb-primary')).toHaveLength(1);
+    expect(groups[2].querySelector('.glyph.active')).not.toBeNull();
+    expect(element.querySelectorAll('.menu-group .glyph.active')).toHaveLength(1);
     expect(element.querySelectorAll('.menu-group a')).toHaveLength(13);
     expect(
       element.querySelector('.menu-group a svg, .menu-group button, .menu-group [hidden]'),

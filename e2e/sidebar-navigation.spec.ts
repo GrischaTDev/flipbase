@@ -66,7 +66,7 @@ test('findet Einstellungen und Community vom Dashboard aus ohne doppelte Ziele',
   await search.fill('Unternehmen');
   await expect(dialog.locator('a[href="/settings/company"]')).toHaveCount(1);
 });
-test('hält die Sidebar kompakt und hebt den aktiven Bereich neutral hervor @pr-smoke', async ({
+test('zeigt die Bereichsfarbe an Symbol und Markierung der aktiven Seite @pr-smoke', async ({
   page,
 }) => {
   await openDashboard(page);
@@ -81,7 +81,11 @@ test('hält die Sidebar kompakt und hebt den aktiven Bereich neutral hervor @pr-
   await expect(group).toBeVisible();
   await expect(sidebar.locator('.menu-group button, .menu-group a svg')).toHaveCount(0);
   await expect(sidebar.locator('.menu-group .glyph')).toHaveCount(3);
-  await expect(sidebar.locator('.menu-group .glyph.bg-fb-primary')).toHaveCount(1);
+  await expect(sidebar.locator('.menu-group .glyph.active')).toHaveCount(1);
+  await expect(sidebar.locator('#sidebar-group-finances .glyph')).toHaveCSS(
+    'color',
+    'rgb(0, 124, 114)',
+  );
   await expect(sidebar.locator('#sidebar-tools a[href="/research"]')).toBeVisible();
   for (const platform of ['vinted', 'ebay', 'kleinanzeigen']) {
     const mark = sidebar.locator(`[data-area="${platform}"] .platform-mark`);
@@ -91,10 +95,10 @@ test('hält die Sidebar kompakt und hebt den aktiven Bereich neutral hervor @pr-
   await expect(activeLink).toHaveText(/Verkäufe/);
   await expect(activeLink).toHaveCSS('background-color', 'rgb(236, 239, 243)');
   await expect(activeLink).toHaveCSS('color', 'rgb(25, 28, 37)');
-  await expect(groupIcon).toHaveCSS('color', 'rgb(26, 26, 26)');
-  await expect(groupIcon).toHaveCSS('background-color', 'rgb(252, 198, 1)');
+  await expect(groupIcon).toHaveCSS('color', 'rgb(52, 101, 218)');
+
   expect(await activeLink.evaluate((el) => getComputedStyle(el, '::before').backgroundColor)).toBe(
-    'rgb(252, 198, 1)',
+    'rgb(52, 101, 218)',
   );
 
   const demoBadge = sidebar.locator('span', { hasText: 'Demo' });
@@ -175,10 +179,10 @@ test('verwendet im dunklen Design eine neutrale aktive Auswahlfläche', async ({
   const groupIcon = page.locator('#sidebar-group-merchandise .glyph');
   await expect(activeLink).toHaveCSS('background-color', 'rgb(56, 62, 74)');
   await expect(activeLink).toHaveCSS('color', 'rgb(246, 247, 251)');
-  await expect(groupIcon).toHaveCSS('color', 'rgb(26, 26, 26)');
-  await expect(groupIcon).toHaveCSS('background-color', 'rgb(252, 198, 1)');
+  await expect(groupIcon).toHaveCSS('color', 'rgb(137, 172, 255)');
+
   expect(await activeLink.evaluate((el) => getComputedStyle(el, '::before').backgroundColor)).toBe(
-    'rgb(252, 198, 1)',
+    'rgb(137, 172, 255)',
   );
 
   const demoBadge = page.locator('app-sidebar span', { hasText: 'Demo' });

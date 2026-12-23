@@ -310,7 +310,7 @@
     >
       <span
         class="glyph grid size-6.5 flex-none place-items-center rounded-lg"
-        [class]="active ? 'bg-fb-primary text-fb-on-accent' : ''"
+        [class.active]="active"
       >
         <svg [lucideIcon]="groupIcon(group.id)" class="size-4.5" aria-hidden="true"></svg>
       </span>

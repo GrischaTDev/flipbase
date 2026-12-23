@@ -976,5 +976,5 @@ test('ordnet Unternehmen beim Konto ein und gruppiert Rechtliches am Ende', asyn
     'aria-current',
     'page',
   );
-  await expect(legalGroup.locator('.glyph')).toHaveCSS('background-color', 'rgb(252, 198, 1)');
+  await expect(legalGroup.locator('.glyph.active')).toHaveCSS('color', 'rgb(86, 98, 122)');
 });

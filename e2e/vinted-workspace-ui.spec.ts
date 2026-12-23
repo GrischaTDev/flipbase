@@ -435,10 +435,10 @@ for (const width of [1440, 390, 320]) {
         'aria-current',
         'page',
       );
-      await expect(nav.locator('.menu-group .glyph.bg-fb-primary')).toHaveCount(0);
+      await expect(nav.locator('.menu-group .glyph.active')).toHaveCount(0);
       await expect(nav.getByText('Automatisierungen', { exact: true })).toBeVisible();
       await nav.getByRole('link', { name: 'Vinted-Einstellungen', exact: true }).click();
-      await expect(page.locator('#sidebar-group-account .glyph')).toHaveClass(/bg-fb-primary/);
+      await expect(page.locator('#sidebar-group-account .glyph')).toHaveClass(/\bactive\b/);
       const vintedSettings = page.locator('app-vinted-settings');
       const shipping = vintedSettings.locator('app-vinted-shipping-settings');
       await expect(vintedSettings.getByRole('combobox')).toHaveCount(0);
