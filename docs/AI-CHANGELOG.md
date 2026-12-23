@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-23 - Juna - Kategorien im neuen Seitenmenü dauerhaft anzeigen
+
+- Die neue Seitenleiste zeigt die freigegebenen Ziele in festen Gruppen mit Symbol, Trennlinie und eingerückten Links. Beim Öffnen und Seitenwechsel bleibt das aktive Ziel im sichtbaren Bereich. Die ganze Leiste bleibt einklappbar.
+- Die Marktplatzzeichen links sind einfarbig. Gruppensymbole, Führungslinien und die aktive Markierung übernehmen die bisherigen Bereichsfarben im hellen und dunklen Design. Der Vinted-Monitor steht direkt unter dem Postfach. Das klassische Menü bleibt unverändert.
+- Komponenten- und Browserfälle prüfen die Gruppierung, aktive Ziele, Tastaturbedienung und den Wechsel auf schmalen Bildschirmen.
+
 ## 2026-12-23 - Juna - Gespeicherte Vinted-Zuschnitte ersetzen das Inseratsfoto
 
 - Ein gespeicherter Ausschnitt ist das neue lokale Original für Kleiderschrank, Editor, Vorlagen und Relists. Bei einem veröffentlichten Inserat wechselt die Datei nach Bestätigung durch Vinted.

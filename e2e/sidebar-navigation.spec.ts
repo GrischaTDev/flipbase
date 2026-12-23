@@ -66,7 +66,7 @@ test('findet Einstellungen und Community vom Dashboard aus ohne doppelte Ziele',
   await search.fill('Unternehmen');
   await expect(dialog.locator('a[href="/settings/company"]')).toHaveCount(1);
 });
-test('hält die Sidebar kompakt und hebt den aktiven Bereich neutral hervor @pr-smoke', async ({
+test('zeigt die Bereichsfarbe an Symbol und Markierung der aktiven Seite @pr-smoke', async ({
   page,
 }) => {
   await openDashboard(page);
@@ -74,18 +74,32 @@ test('hält die Sidebar kompakt und hebt den aktiven Bereich neutral hervor @pr-
 
   const sidebar = page.locator('app-sidebar > aside[aria-label="Hauptnavigation"]');
   const activeLink = sidebar.locator('a[aria-current="page"]');
-  const group = sidebar.getByRole('button', { name: 'Warenwirtschaft', exact: true });
+  const group = sidebar.getByRole('heading', { name: 'Warenwirtschaft', exact: true });
   const groupIcon = group.locator('.glyph');
-  const groupChevron = group.locator('> svg');
 
   await expect(sidebar).toBeVisible();
-  await expect(group).toHaveAttribute('aria-expanded', 'true');
-  await expect(groupChevron).toHaveCSS('transform', 'matrix(0, 1, -1, 0, 0, 0)');
+  await expect(group).toBeVisible();
+  await expect(sidebar.locator('.menu-group button, .menu-group a svg')).toHaveCount(0);
+  await expect(sidebar.locator('.menu-group .glyph')).toHaveCount(3);
+  await expect(sidebar.locator('.menu-group .glyph.active')).toHaveCount(1);
+  await expect(sidebar.locator('#sidebar-group-finances .glyph')).toHaveCSS(
+    'color',
+    'rgb(0, 124, 114)',
+  );
+  await expect(sidebar.locator('#sidebar-tools a[href="/research"]')).toBeVisible();
+  for (const platform of ['vinted', 'ebay', 'kleinanzeigen']) {
+    const mark = sidebar.locator(`[data-area="${platform}"] .platform-mark`);
+    await expect(mark).toHaveCSS('mask-image', new RegExp(platform));
+    await expect(mark).toHaveCSS('background-color', 'rgb(205, 210, 222)');
+  }
   await expect(activeLink).toHaveText(/Verkäufe/);
   await expect(activeLink).toHaveCSS('background-color', 'rgb(236, 239, 243)');
   await expect(activeLink).toHaveCSS('color', 'rgb(25, 28, 37)');
-  await expect(activeLink.locator(':scope > svg').first()).toHaveCSS('color', 'rgb(25, 28, 37)');
   await expect(groupIcon).toHaveCSS('color', 'rgb(52, 101, 218)');
+
+  expect(await activeLink.evaluate((el) => getComputedStyle(el, '::before').backgroundColor)).toBe(
+    'rgb(52, 101, 218)',
+  );
 
   const demoBadge = sidebar.locator('span', { hasText: 'Demo' });
   await expect(demoBadge).toHaveCount(1);
@@ -165,8 +179,11 @@ test('verwendet im dunklen Design eine neutrale aktive Auswahlfläche', async ({
   const groupIcon = page.locator('#sidebar-group-merchandise .glyph');
   await expect(activeLink).toHaveCSS('background-color', 'rgb(56, 62, 74)');
   await expect(activeLink).toHaveCSS('color', 'rgb(246, 247, 251)');
-  await expect(activeLink.locator(':scope > svg').first()).toHaveCSS('color', 'rgb(252, 198, 1)');
   await expect(groupIcon).toHaveCSS('color', 'rgb(137, 172, 255)');
+
+  expect(await activeLink.evaluate((el) => getComputedStyle(el, '::before').backgroundColor)).toBe(
+    'rgb(137, 172, 255)',
+  );
 
   const demoBadge = page.locator('app-sidebar span', { hasText: 'Demo' });
   await expect(demoBadge).toHaveCount(1);
@@ -277,11 +294,17 @@ test.describe('Mobile Navigation mit Touch', () => {
     await expect(menu).toBeVisible();
     await expect(menu.locator('aside')).toHaveCSS('width', '390px');
     await expect(menu.locator('aside')).toHaveCSS('height', '844px');
+    await expect(menu.locator('#sidebar-listings [aria-current=page]')).toBeInViewport();
+    await expect(menu.getByRole('link', { name: 'Versandscheine', exact: true })).toBeVisible();
     await expect(page.locator('[data-shell-content]')).toHaveAttribute('inert', '');
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
     await expect(menuButton).toBeFocused();
     await menuButton.tap();
+    await menu.getByRole('link', { name: 'Vinted-Einstellungen', exact: true }).tap();
+    await expect(page).toHaveURL(/\/marketplaces\/vinted\/settings$/);
+    await menuButton.tap();
+    await expect(menu.locator('#sidebar-account [aria-current=page]')).toBeInViewport({ ratio: 1 });
     await menu.locator('[data-area=home]').tap();
     await expect(page).toHaveURL(/\/dashboard$/);
     await menu.getByRole('link', { name: 'Ausgaben', exact: true }).tap();
