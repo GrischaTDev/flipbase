@@ -73,7 +73,7 @@ export class VintedListingPublicationChecks {
     return new Set(
       this.photos.images().flatMap((image) => {
         const size =
-          (image.originalFile ?? (image.crop ? null : image.file))?.size ??
+          (this.photos.preparedCrop(image) ?? image.originalFile ?? image.file)?.size ??
           stored.find((entry) => entry.id === image.key)?.byteSize ??
           image.originalByteSize;
         return vintedListingPhotoExceedsLimit(size) ? [image.key] : [];
@@ -88,7 +88,7 @@ export class VintedListingPublicationChecks {
     const images = this.photos.images();
     const photos = images.flatMap((image) => {
       const saved = stored.find((entry) => entry.id === image.key);
-      const file = image.originalFile ?? (image.crop ? null : image.file);
+      const file = this.photos.preparedCrop(image) ?? image.originalFile ?? image.file;
       // Bei Vorlagen und Relists werden die Quelldateien erst beim Speichern gelesen.
       if (!file && !saved && image.previewUrl && this.photos.photoScope()) return [];
       return [

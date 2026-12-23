@@ -26,7 +26,7 @@ insert into public.marketplace_listing_drafts(id, workspace_id, connection_id, c
     '78100000-0000-4000-8000-000000000021', '78100000-0000-4000-8000-000000000001', '{78101,78102}');
 insert into public.marketplace_listing_images(id, workspace_id, draft_id, storage_path, file_name, mime_type, byte_size, state, created_by)
   overriding system value
-select n, '78100000-0000-4000-8000-000000000011', 781000, '78100000-0000-4000-8000-000000000011/781000/' || n || '.jpg',
+select n, '78100000-0000-4000-8000-000000000011', 781000, '78100000-0000-4000-8000-000000000011/781000/' || gen_random_uuid() || '.jpg',
   n || '.jpg', 'image/jpeg', 120, 'ready', '78100000-0000-4000-8000-000000000001'
 from generate_series(78101, 78102) n;
 insert into storage.objects(bucket_id, name, metadata)
@@ -297,26 +297,32 @@ select ok(not pg_temp.confirm('{https://images1.vinted.net/b.jpg,https://images1
 select ok(not pg_temp.confirm('{https://images1.vinted.net/c.jpg,https://images1.vinted.net/b.jpg}'), 'Keine vertauschte Position bestätigen');
 select ok(not pg_temp.confirm('{https://images1.vinted.net/b.jpg,https://images1.vinted.net/a.jpg}'), 'Das alte Foto ist kein bestätigter Ersatz');
 select is((select state from public.marketplace_listing_images where id=(select (v->>'id')::bigint from edits where k='new')), 'pending', 'Upload wartet weiterhin auf die Bestätigung');
+select is(public.marketplace_take_superseded_listing_images(),'{}'::text[],'Ohne Bestätigung ist kein Foto zur Löschung freigegeben');
+select is((select to_jsonb(d) from public.marketplace_listing_drafts d where id=781000), (select v from edits where k='draft'), 'Ohne Bestätigung bleibt die Arbeitskopie unverändert');
 select ok(pg_temp.confirm(), 'Bestätigte Fassung, Reihenfolge und Cache atomar übernehmen');
 select is((select body->'imageUrls' from public.marketplace_account_entries where external_id='31' and connection_id='78100000-0000-4000-8000-000000000021'),
   '["https://images1.vinted.net/b.jpg","https://images1.vinted.net/c.jpg"]'::jsonb, 'Inhaltscache folgt der bestätigten Fassung');
-select is((select to_jsonb(d) from public.marketplace_listing_drafts d where id=781000), (select v from edits where k='draft'), 'Entwurf inklusive Revision bleibt unverändert');
+select is((select image_ids[1]::text from public.marketplace_listing_drafts where id=781000), (select v->>'id' from edits where k='new'), 'Unveränderte Arbeitskopie nutzt dasselbe JPEG');
+select is((select images#>>'{0,id}' from public.marketplace_listing_photo_sources where draft_id=781000 and external_id='32'),
+  '78101','Das zweite Inserat desselben Entwurfs bleibt unverändert');
+select is(public.marketplace_take_superseded_listing_images(),'{}'::text[],'Ein anderes Inserat schützt das gemeinsam genutzte Foto');
 select throws_ok($$select pg_temp.confirm()$$, '40001', null, 'Veraltete Bestätigung überschreibt keine neuere Fassung');
 select is(pg_temp.prepare('{}', array['78102',(select v->>'id' from edits where k='new')], array['78102'])->'providerUrls',
   '["https://images1.vinted.net/b.jpg","https://images1.vinted.net/c.jpg"]'::jsonb, 'Folgebearbeitung erhält die letzte bestätigte Reihenfolge');
 reset role;
 
 set local role authenticated;
-select is(pg_temp.sources()#>>'{draft,images,0,id}', '78101', 'Erstes Original bleibt für Relists erhalten');
+select is(pg_temp.sources()#>>'{draft,images,0,id}', (select v->>'id' from edits where k='new'), 'Auch ein Relist verwendet das fertige JPEG');
 select is(pg_temp.sources()#>>'{draft,images,1,id}', '78102', 'Zweites Original bleibt für Relists erhalten');
 select is(pg_temp.sources()#>>'{currentImages,0,id}', '78102', 'Die Bearbeitung zeigt das richtige Titelbild');
 select is(pg_temp.sources()#>>'{currentImages,1,id}', (select v->>'id' from edits where k='new'), 'Neue Fassung steht an der Zielposition');
 select is(pg_temp.sources()#>>'{currentImages,1,storagePath}', (select v->>'storagePath' from edits where k='new'), 'Privater Pfad der bestätigten Fassung bleibt lesbar');
-select is(pg_temp.sources()#>>'{currentImages,1,originalImageId}', '78101', 'Reiner Zuschnitt bleibt mit dem unveränderten Original verknüpft');
-select is(pg_temp.sources()#>>'{currentImages,1,originalCrop,rotation}', '180', 'Der neue Ausschnitt bleibt erneut bearbeitbar');
+select ok(not (pg_temp.sources()#>'{currentImages,1}' ?| array['originalImageId','originalImage','originalCrop']),
+  'Ein bestätigtes JPEG trägt weder eine zweite Bildreferenz noch einen erneuten Zuschnitt');
 select is(pg_temp.sources()#>'{currentPhotoOptions,crops,78101}', null::jsonb, 'Kein doppelter Zuschnitt der JPEG-Fassung');
 select is(pg_temp.sources()#>>'{currentPhotoOptions,crops,78102,height}', '0.9', 'Unveränderte Fotos behalten nach Umsortierung ihren Zuschnitt');
-select is(pg_temp.sources()#>>'{draft,photoOptions,crops,78101,rotation}', '90', 'Ursprünglicher Zuschnitt bleibt unabhängig von der Bearbeitung');
+select is(pg_temp.sources()#>'{draft,photoOptions,crops,78101}',null::jsonb,'Der alte Zuschnitt wird auch beim Wiederverwenden entfernt');
+select is(pg_temp.sources()#>>'{draft,photoOptions,crops,78102,height}', '0.9', 'Die übrigen Zuschnitte der Veröffentlichung bleiben erhalten');
 select throws_ok($$select public.marketplace_discard_listing_image((select v->>'id' from edits where k='new'))$$, '22023', null, 'Bestätigtes Foto kann nicht mehr verworfen werden');
 reset role;
 
@@ -330,7 +336,7 @@ select ok(public.marketplace_confirm_listing_edit_photos('78100000-0000-4000-800
 reset role;
 set local role authenticated;
 select is(jsonb_array_length(pg_temp.sources()->'currentImages'), 1, 'Nur die gewünschte Fassung bleibt im Editor');
-select is(jsonb_array_length(pg_temp.sources()#>'{draft,images}'), 2, 'Beide ursprünglichen Bilder sind weiterhin gesichert');
+select is(jsonb_array_length(pg_temp.sources()#>'{draft,images}'), 2, 'Entfernen aus der Galerie verändert die gesicherte Auswahl nicht');
 insert into edits values ('again',pg_temp.crop('{"x":0,"y":0,"width":0.5,"height":1,"rotation":0}')),
   ('studio',pg_temp.reserve()), ('last',pg_temp.crop('{"x":0,"y":0,"width":1,"height":0.5,"rotation":0}'));
 insert into storage.objects(bucket_id, name, metadata, owner_id)
@@ -346,14 +352,61 @@ create function pg_temp.replace_cover(previous_key text, next_key text) returns 
 $$;
 set local role service_role;
 select ok(pg_temp.replace_cover('new','again'),'Erneutes Zuschneiden ist möglich');
-select is(current_images#>>'{0,originalImageId}','78101','Auch der zweite Zuschnitt behält das Original') from public.marketplace_listing_photo_sources where draft_id=781000 and external_id='31';
-select is(current_images#>'{0,originalImage}',images->0,'Keine Kette aus Zwischenfassungen') from public.marketplace_listing_photo_sources where draft_id=781000 and external_id='31';
+select is(current_images->0,images->0,'Auch der zweite Zuschnitt verwendet genau dieselbe Datei in beiden Ansichten')
+  from public.marketplace_listing_photo_sources where draft_id=781000 and external_id='31';
+select is(public.marketplace_take_superseded_listing_images(),array[v->>'storagePath'],'Die erste JPEG-Fassung ist jetzt entbehrlich') from edits where k='new';
+select is(public.marketplace_listing_job_document(j)->>'coverStoragePath',(select v->>'storagePath' from edits where k='again'),
+  'Historischer Auftrag zeigt den gespeicherten Zuschnitt') from public.marketplace_listing_jobs j where draft_id=781000;
 select ok(pg_temp.replace_cover('again','studio'),'Studioeffekte ohne reinen Zuschnitt übernehmen');
 select is(current_images#>'{0,originalImageId}',null::jsonb,'Studioeffekte erhalten keine Rückverknüpfung zum unbearbeiteten Original') from public.marketplace_listing_photo_sources where draft_id=781000 and external_id='31';
+select is(images#>>'{0,id}',(select v->>'id' from edits where k='again'),'Reine Studioeffekte ersetzen die gesicherte Ausgangsfassung nicht')
+  from public.marketplace_listing_photo_sources where draft_id=781000 and external_id='31';
 select ok(pg_temp.replace_cover('studio','last'),'Die Studiofassung ist selbst wieder zuschneidbar');
 set local role authenticated;
-select is(pg_temp.sources()#>>'{currentImages,0,originalImage,storagePath}', (select v->>'storagePath' from edits where k='studio'),
-  'Erneutes Öffnen behält die Studioeffekte als Basis des Zuschnitts');
+select is(pg_temp.sources()#>>'{currentImages,0,storagePath}', (select v->>'storagePath' from edits where k='last'),
+  'Erneutes Öffnen zeigt das fertige JPEG mit eingebrannten Studioeffekten');
+insert into edits values ('final',pg_temp.crop('{"x":0.1,"y":0,"width":0.9,"height":1,"rotation":90}'));
+insert into storage.objects(bucket_id, name, metadata, owner_id)
+select 'marketplace-listing-media', v->>'storagePath', '{"mimetype":"image/jpeg","size":120}', '78100000-0000-4000-8000-000000000001'
+from edits where k='final';
+reset role;
+
+-- Eine frühere App-Version verknüpfte das aktuelle JPEG mit dessen Ausgangsdatei.
+-- Ein neuer Zuschnitt darf eine inzwischen geänderte Arbeitskopie nicht mitschreiben.
+update public.marketplace_listing_photo_sources
+  set current_images=jsonb_build_array((current_images->0) || jsonb_build_object(
+    'originalImageId',images#>>'{0,id}','originalImage',images->0,
+    'originalCrop','{"x":0,"y":0,"width":1,"height":0.5,"rotation":0}'::jsonb))
+where draft_id=781000 and external_id='31';
+update public.marketplace_listing_drafts set revision=revision+1 where id=781000;
+insert into edits select 'changed',to_jsonb(d) from public.marketplace_listing_drafts d where d.id=781000;
+set local role service_role;
+select ok(pg_temp.replace_cover('last','final'),'Erneutes Speichern ersetzt auch einen älteren reversiblen Zuschnitt');
+select is((select to_jsonb(d) from public.marketplace_listing_drafts d where d.id=781000),(select v from edits where k='changed'),
+  'Geänderter Entwurf bleibt samt Revision und Fotoauswahl unverändert');
+select is(images#>>'{0,id}',(select v->>'id' from edits where k='final'),'Die gesicherte Fassung löst das früher verknüpfte Original ab')
+  from public.marketplace_listing_photo_sources where draft_id=781000 and external_id='31';
+select is(current_images#>'{0,originalImageId}',null::jsonb,'Neuer Zuschnitt übernimmt keine alte Rückverknüpfung')
+  from public.marketplace_listing_photo_sources where draft_id=781000 and external_id='31';
+select is((select count(*) from public.marketplace_listing_images i join edits e on i.id::text=e.v->>'id'
+  where e.k in ('last','again') and i.superseded_at is not null),2::bigint,'Beide früheren Fassungen sind für die spätere Prüfung vorgemerkt');
+select ok(v->>'storagePath'=any(public.marketplace_take_superseded_listing_images()),'Das ersetzte Alt-JPEG ohne Nutzer ist entbehrlich')
+  from edits where k='last';
+select ok(not(v->>'storagePath'=any(public.marketplace_take_superseded_listing_images())),'Der geänderte Entwurf schützt die verknüpfte Ausgangsdatei')
+  from edits where k='again';
+reset role;
+-- Auch ein noch wartender Auftrag schützt das Bild unabhängig von der Entwurfsauswahl.
+update public.marketplace_listing_drafts set image_ids=array[78102::bigint],revision=revision+1 where id=781000;
+insert into public.marketplace_listing_jobs(workspace_id, connection_id, draft_id, requested_by, request_id, request_hash,
+  draft_revision, authorization_version, external_account_id, execution_mode, action, snapshot)
+select d.workspace_id,d.connection_id,d.id,d.created_by,gen_random_uuid(),repeat('b',64),d.revision,1,'781','cloud','publish',
+  jsonb_build_object('images',jsonb_build_array(e.v))
+from public.marketplace_listing_drafts d, edits e where d.id=781000 and e.k='again';
+select ok(not(v->>'storagePath'=any(public.marketplace_take_superseded_listing_images())),'Aktiver Auftrag behält seine Quelle')
+  from edits where k='again';
+update public.marketplace_listing_jobs set state='cancelled' where draft_id=781000 and state='queued';
+select ok(v->>'storagePath'=any(public.marketplace_take_superseded_listing_images()),'Nach Wegfall aller Verweise darf das Altbild entfernt werden')
+  from edits where k='again';
 reset role;
 select * from finish();
 rollback;

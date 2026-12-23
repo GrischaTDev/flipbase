@@ -11,8 +11,8 @@ import {
 } from '../../features/community/community-api.service';
 import { WorkspaceShopService } from '../../core/services/workspace-shop.service';
 import {
-  afterNextRender,
-  Injector,
+  afterRenderEffect,
+  ElementRef,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -22,7 +22,7 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { NgOptimizedImage, NgTemplateOutlet } from '@angular/common';
+import { NgTemplateOutlet } from '@angular/common';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { filter, fromEvent, map } from 'rxjs';
@@ -50,7 +50,6 @@ import {
   LucidePlus,
   LucideMail,
   LucideServer,
-  LucideShirt,
   LucideMessagesSquare,
   LucideHeadset,
   LucideZap,
@@ -66,7 +65,6 @@ import {
   LucideBot as Bot,
   LucideWallet,
   LucideWrench,
-  LucideChevronRight as ChevronRight,
   LucideUserPlus as UserPlus,
   LucideHardDrive as HardDrive,
   LucidePlug as Plug,
@@ -98,7 +96,6 @@ import { PwaService } from '../../core/services/pwa.service';
 import { ModalDialogDirective } from '../../shared/directives/modal-dialog.directive';
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
 import { VintedInboxUnreadCountStore } from '../../features/marketplaces/services/vinted-inbox-unread-count.store';
-import { marketplacePlatformAppearance } from '../../shared/models/marketplace-platform';
 import {
   isVintedWorkspaceRoute,
   isVintedNavigationActive,
@@ -127,7 +124,6 @@ import { ModalShellComponent } from '../../shared/components/modal-shell/modal-s
 import { CustomSearchInputComponent } from '../../shared/components/custom-search-input/custom-search-input.component';
 
 interface MenuItem extends SubNavigationItem {
-  afterGroup?: string;
   icon: WorkspaceNavigationIcon;
   labelKey?: string;
   demo?: boolean;
@@ -145,28 +141,27 @@ interface Area {
   id: string;
   label: string;
   path: string;
-  logo?: string;
   icon: LucideIconInput;
   direct: readonly MenuItem[];
   groups: readonly MenuGroup[];
 }
-const GROUP_ICONS: Record<string, LucideIconInput> = {
-  merchandise: Package,
-  tools: LucideWrench,
-  finances: LucideWallet,
-  listings: LucideShirt,
-  shipping: Package,
-  automations: LucideZap,
-  feed: Bot,
-  account: LucideUserRound,
-  system: LucideServer,
-  customers: Users,
-  team: ShieldCheck,
-  application: LucideBlocks,
-  'settings-account': LucideUserRound,
-  'settings-sales': Store,
-  'settings-app': Settings,
-  'settings-data': Database,
+const GROUP_STYLES: Record<string, { icon: LucideIconInput; tone: string }> = {
+  merchandise: { icon: Package, tone: 'var(--fb-nav-0)' },
+  tools: { icon: LucideWrench, tone: 'var(--fb-text-muted)' },
+  finances: { icon: LucideWallet, tone: 'var(--fb-nav-1)' },
+  listings: { icon: Tag, tone: 'var(--fb-nav-0)' },
+  shipping: { icon: Truck, tone: 'var(--fb-nav-1)' },
+  automations: { icon: LucideZap, tone: 'var(--fb-nav-2)' },
+  feed: { icon: Bot, tone: 'var(--fb-nav-3)' },
+  account: { icon: LucideUserRound, tone: 'var(--fb-nav-4)' },
+  system: { icon: LucideServer, tone: 'var(--fb-nav-0)' },
+  customers: { icon: Users, tone: 'var(--fb-nav-1)' },
+  team: { icon: ShieldCheck, tone: 'var(--fb-nav-2)' },
+  application: { icon: LucideBlocks, tone: 'var(--fb-nav-3)' },
+  'settings-account': { icon: LucideUserRound, tone: 'var(--fb-nav-0)' },
+  'settings-sales': { icon: Store, tone: 'var(--fb-nav-1)' },
+  'settings-app': { icon: Settings, tone: 'var(--fb-nav-2)' },
+  'settings-data': { icon: Database, tone: 'var(--fb-nav-4)' },
 };
 const NAVIGATION_ICONS: Record<WorkspaceNavigationIcon, LucideIconInput> = {
   dashboard: LucideLayoutDashboard,
@@ -206,7 +201,6 @@ const NAVIGATION_ICONS: Record<WorkspaceNavigationIcon, LucideIconInput> = {
     CustomSearchInputComponent,
     ModalShellComponent,
     LucideDynamicIcon,
-    NgOptimizedImage,
     NgTemplateOutlet,
     BadgeComponent,
   ],
@@ -217,7 +211,7 @@ const NAVIGATION_ICONS: Record<WorkspaceNavigationIcon, LucideIconInput> = {
 })
 export class SidebarComponent {
   private readonly router = inject(Router);
-  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly currentUrl = toSignal(
     this.router.events.pipe(
       filter((event): event is NavigationEnd => event instanceof NavigationEnd),
@@ -305,7 +299,6 @@ export class SidebarComponent {
   )
     ? '⌘ + K'
     : 'Strg + K';
-  readonly chevronIcon = ChevronRight;
   readonly addIcon = LucidePlus;
   readonly settingsIcon = Settings;
   readonly createLink = VINTED_CREATE_LINK;
@@ -313,15 +306,6 @@ export class SidebarComponent {
   readonly searchOpen = signal(false);
   readonly query = signal('');
   readonly selected = signal(0);
-  readonly expandedGroups = signal<Record<string, boolean>>({
-    merchandise: true,
-    finances: true,
-    listings: true,
-    shipping: true,
-    system: true,
-    customers: true,
-    'settings-account': true,
-  });
   private readonly member = computed(() => this.workspace.currentRole() === 'member');
   private readonly accountant = computed(() => this.workspace.currentRole() === 'accountant');
   readonly unrestricted = computed(() => !this.member() && !this.accountant());
@@ -392,7 +376,6 @@ export class SidebarComponent {
         label: market.label,
         path: market.path,
         icon: Store,
-        logo: marketplacePlatformAppearance(id).logo ?? '',
         direct: direct.filter((item) => this.permitted(item.path)),
         groups:
           id === 'vinted'
@@ -538,10 +521,14 @@ export class SidebarComponent {
       const area = this.area();
       const page = (group?.items ?? area.direct).find((item) => this.active(item));
       if (page) this.lastPage.update((state) => ({ ...state, [area.id]: page.path }));
-      const activeGroup = this.activeSectionGroup() ?? group;
-      if (activeGroup) {
-        this.expandedGroups.update((state) => ({ ...state, [activeGroup.id]: true }));
-        if (activeGroup.id === 'tools') this.revealTools();
+    });
+    afterRenderEffect(() => {
+      this.currentUrl();
+      this.sectionMenu()?.activeId();
+      if (this.isOpen() || !this.collapsed()) {
+        this.host.nativeElement
+          .querySelector('.menu [aria-current="page"]')
+          ?.scrollIntoView?.({ block: 'nearest' });
       }
     });
   }
@@ -560,27 +547,11 @@ export class SidebarComponent {
     return isNavigationChildActive(item, this.currentUrl());
   }
   iconFor(item: MenuItem) {
-    if (item.path === '/marketplaces/vinted/listings') return LucideShirt;
     if (item.path.endsWith('/messages')) return LucideMail;
     return NAVIGATION_ICONS[item.icon];
   }
-  groupIcon(id: string) {
-    return GROUP_ICONS[id] ?? Settings;
-  }
-  toggleGroup(id: string) {
-    this.expandedGroups.update((state) => ({ ...state, [id]: !state[id] }));
-    if (id === 'tools' && this.expandedGroups()[id]) this.revealTools();
-  }
-
-  private revealTools() {
-    afterNextRender(
-      () => {
-        document
-          .querySelector('[data-navigation-group=tools]')
-          ?.scrollIntoView?.({ block: 'nearest' });
-      },
-      { injector: this.injector },
-    );
+  groupStyle(id: string) {
+    return GROUP_STYLES[id] ?? { icon: Settings, tone: 'var(--fb-text-muted)' };
   }
 
   selectPage() {

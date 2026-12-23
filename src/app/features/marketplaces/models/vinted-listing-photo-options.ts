@@ -112,6 +112,25 @@ export function isNeutralVintedListingPhotoOptions(
   );
 }
 
+/** Zuschnitt und die Maske der alten Bildgröße sind bereits im hochgeladenen JPEG enthalten. */
+export function savedVintedListingPhotoOptions(
+  options: VintedListingPhotoOptions,
+  sourceKeys: readonly string[],
+  targetIds: readonly string[],
+): VintedListingPhotoOptions {
+  if (!Object.keys(options.crops).length)
+    return remapVintedListingPhotoOptions(options, sourceKeys, targetIds);
+  const backgroundCalm = { ...options.backgroundCalm };
+  for (const key of Object.keys(options.crops)) {
+    if (!options.backgroundReplacements?.[key]) delete backgroundCalm[key];
+  }
+  return remapVintedListingPhotoOptions(
+    { ...options, crops: {}, backgroundCalm },
+    sourceKeys,
+    targetIds,
+  );
+}
+
 export function remapVintedListingPhotoOptions(
   options: VintedListingPhotoOptions,
   sourceKeys: readonly string[],

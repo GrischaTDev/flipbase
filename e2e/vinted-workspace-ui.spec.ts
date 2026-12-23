@@ -412,6 +412,7 @@ for (const width of [1440, 390, 320]) {
         'Inserat erstellen',
         'Übersicht',
         'Postfach',
+        'Vinted-Monitor',
         'Kleiderschrank',
         'Entwürfe',
         'Mediathek',
@@ -420,7 +421,6 @@ for (const width of [1440, 390, 320]) {
         'Versandscheine',
         'Verhandlung',
         'Favoritennachrichten',
-        'Vinted-Monitor',
         'Feed',
         'Favoriten',
         'Konten',
@@ -430,13 +430,15 @@ for (const width of [1440, 390, 320]) {
       await expect(nav.getByRole('link', { name: 'Alle Marktplätze', exact: true })).toHaveCount(0);
       await expect(nav.getByRole('link', { name: 'Tarife entdecken' })).toBeVisible();
       await expect(page.locator('app-sidebar [data-area=settings]')).toBeVisible();
-      await expect(nav.getByRole('button', { name: 'Feed-Bot' })).toBeVisible();
-      await expect(nav.getByRole('button', { name: 'Konto', exact: true })).toHaveAttribute(
-        'aria-expanded',
-        'true',
+      await expect(nav.getByRole('heading', { name: 'Feed-Bot' })).toBeVisible();
+      await expect(nav.getByRole('link', { name: 'Postfach', exact: true })).toHaveAttribute(
+        'aria-current',
+        'page',
       );
+      await expect(nav.locator('.menu-group .glyph.active')).toHaveCount(0);
       await expect(nav.getByText('Automatisierungen', { exact: true })).toBeVisible();
       await nav.getByRole('link', { name: 'Vinted-Einstellungen', exact: true }).click();
+      await expect(page.locator('#sidebar-group-account .glyph')).toHaveClass(/\bactive\b/);
       const vintedSettings = page.locator('app-vinted-settings');
       const shipping = vintedSettings.locator('app-vinted-shipping-settings');
       await expect(vintedSettings.getByRole('combobox')).toHaveCount(0);
@@ -1052,7 +1054,7 @@ test.describe('Gemeinsame Vinted-Kontoansicht auf Mobilgeräten', () => {
     const generalSettings = nav.locator('[data-area=settings]');
     await generalSettings.scrollIntoViewIfNeeded();
     await expect(generalSettings).toBeInViewport();
-    await nav.getByRole('button', { name: 'Konto', exact: true }).click();
+    await expect(nav.getByRole('heading', { name: 'Konto', exact: true })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Vinted-Einstellungen', exact: true })).toHaveCount(
       1,
     );

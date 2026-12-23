@@ -284,8 +284,19 @@ $$;
 revoke all on function public.marketplace_listing_job_blocker(public.marketplace_listing_jobs) from public,anon,authenticated;
 
 create or replace function public.marketplace_listing_job_document(p_job public.marketplace_listing_jobs)
-returns jsonb language sql stable security invoker set search_path='' as $$
-  select jsonb_build_object('id',p_job.id::text,'workspaceId',p_job.workspace_id,'connectionId',p_job.connection_id,'draftId',p_job.draft_id::text,
+returns jsonb language plpgsql stable security invoker set search_path='' as $$
+declare v_cover jsonb;
+begin
+  -- Der Auftrag bleibt als Nachweis unverändert. Sein damaliges Titelbild kann
+  -- aber durch einen inzwischen bestätigten Zuschnitt bereits ersetzt sein.
+  if p_job.state='confirmed' and p_job.action='publish' then
+    select coalesce(s.current_images,s.images)->0 into v_cover
+    from public.marketplace_listing_photo_sources s where s.workspace_id=p_job.workspace_id
+      and s.draft_id=p_job.draft_id and s.connection_id=p_job.connection_id
+      and s.external_account_id=p_job.external_account_id and s.external_id=p_job.external_id;
+  end if;
+  v_cover:=coalesce(v_cover,p_job.snapshot#>'{images,0}');
+  return jsonb_build_object('id',p_job.id::text,'workspaceId',p_job.workspace_id,'connectionId',p_job.connection_id,'draftId',p_job.draft_id::text,
     'draftRevision',p_job.draft_revision,'executionMode',p_job.execution_mode,'externalAccountId',p_job.external_account_id,'action',p_job.action,
     'state',p_job.state,'version',p_job.version,'scheduledAt',coalesce(p_job.relist_publish_at,p_job.scheduled_at),'timeZone',case when coalesce(p_job.relist_publish_at,p_job.scheduled_at) is not null then coalesce(p_job.time_zone,'Europe/Berlin') else null end,'latePolicy',p_job.late_policy,
     'errorCode',p_job.error_code,'stage',p_job.stage,'externalId',p_job.external_id,'providerState',p_job.provider_state,'verifiedAt',p_job.verified_at,'createdAt',p_job.created_at,'updatedAt',p_job.updated_at,'replacesJobId',p_job.replaces_job_id::text,
@@ -296,8 +307,8 @@ returns jsonb language sql stable security invoker set search_path='' as $$
         and entry.kind='publication' and entry.external_id=p_job.external_id),
       (select entry.body->>'imageUrl' from public.marketplace_account_entries entry where entry.workspace_id=p_job.workspace_id and entry.connection_id=p_job.connection_id
         and entry.kind='publication' and entry.external_id=p_job.snapshot->>'relistExternalId')),
-    'coverStoragePath',p_job.snapshot->'images'->0->>'storagePath',
-    'coverCrop',p_job.snapshot->'photoOptions'->'crops'->(p_job.snapshot#>>'{images,0,id}'),
+    'coverStoragePath',v_cover->>'storagePath',
+    'coverCrop',p_job.snapshot->'photoOptions'->'crops'->(v_cover->>'id'),
     'confirmationPending',case when p_job.state='outcome_unknown' and p_job.action='publish' and p_job.execution_mode='cloud'
       and p_job.provider_result->>'externalAccountId'=p_job.external_account_id
       and (not (p_job.snapshot ? 'relistExternalId') or (p_job.relist_imported_at is null and public.marketplace_relisting_job_is_latest(p_job)))
@@ -329,6 +340,7 @@ returns jsonb language sql stable security invoker set search_path='' as $$
       else false end)
     || (select jsonb_build_object('waitReason',case when blocker.id is not null then 'dependency_unresolved' end,'blockedByActionId',blocker.id)
       from (select public.marketplace_listing_job_blocker(p_job) as id) blocker);
+end;
 $$;
 revoke all on function public.marketplace_listing_job_document(public.marketplace_listing_jobs) from public,anon,authenticated;
 

@@ -23,7 +23,7 @@ import {
 } from '../models/flipbase-vinted-listing-form';
 import {
   parseVintedListingPhotoOptions,
-  remapVintedListingPhotoOptions,
+  savedVintedListingPhotoOptions,
   type VintedListingPhotoOptions,
 } from '../models/vinted-listing-photo-options';
 import {
@@ -301,6 +301,23 @@ export class VintedRelistingSubmissionService {
         files.push(extra);
       }
     }
+    const photoKeys = submission.photoKeys ?? [];
+    if (
+      photoKeys.length &&
+      (photoKeys.length !== files.length || new Set(photoKeys).size !== files.length)
+    )
+      throw new Error('Die Originalfotos haben sich geändert. Öffne das Relisting erneut.');
+    for (const [index, key] of photoKeys.entries()) {
+      const crop = options.crops[key];
+      if (!crop || options.backgroundReplacements?.[key]) continue;
+      files[index] = await this.images.renderDraftCrop(
+        files[index]!,
+        crop,
+        entry.workspaceId,
+        options.backgroundCalm?.[key],
+      );
+      current();
+    }
     const schema =
       content.categoryId === null
         ? null
@@ -364,19 +381,14 @@ export class VintedRelistingSubmissionService {
       draft = await this.images.upload(draft, file, replaceIds[index]);
       current();
       const uploaded = draft.images.find((image) => !previousIds.has(image.id));
-      if (!uploaded)
-        throw new Error('Das hochgeladene Originalfoto konnte nicht zugeordnet werden.');
+      if (!uploaded) throw new Error('Das hochgeladene Foto konnte nicht zugeordnet werden.');
       imageIds.push(uploaded.id);
     }
     if (JSON.stringify(draft.images.map((image) => image.id)) !== JSON.stringify(imageIds)) {
       draft = await this.images.setOrder(draft, imageIds);
       current();
     }
-    const resolvedOptions = remapVintedListingPhotoOptions(
-      options,
-      submission.photoKeys ?? [],
-      imageIds,
-    );
+    const resolvedOptions = savedVintedListingPhotoOptions(options, photoKeys, imageIds);
     if (
       JSON.stringify(draft.photoOptions ?? { resize: null, crops: {} }) !==
       JSON.stringify(resolvedOptions)

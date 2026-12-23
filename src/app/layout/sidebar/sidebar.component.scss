@@ -2,7 +2,7 @@
   max-height: 50dvh;
 }
 aside {
-  --row: 36px;
+  --row: clamp(28px, (100dvh - 552px) / 13, 36px);
   --gap: 12px;
   box-shadow: 1px 0 var(--fb-line);
   letter-spacing: -0.012em;
@@ -13,6 +13,17 @@ aside {
 .rail-link[aria-current] {
   background: #ffffff1a;
   color: white;
+}
+.rail-link[aria-current]::before,
+.menu .destination[aria-current]::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 20%;
+  height: 60%;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--tone, var(--fb-primary));
 }
 .rail-link[data-area='shop'] {
   padding-block: 6px;
@@ -45,9 +56,18 @@ aside {
 .brand-mark {
   mask: url('/images/logo-mark-192.png') center/contain no-repeat;
 }
+.rail-link[data-area='vinted'] .platform-mark {
+  mask: url('/images/platforms/vinted-mark.svg') center/contain no-repeat;
+}
+.rail-link[data-area='kleinanzeigen'] .platform-mark {
+  mask: url('/images/platforms/kleinanzeigen-mark.svg') center/contain no-repeat;
+}
+.rail-link[data-area='ebay'] .platform-mark {
+  width: 42px;
+  mask: url('/images/platforms/ebay.svg') center/cover no-repeat;
+}
 .search,
-.destination,
-.section {
+.destination {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -65,50 +85,54 @@ aside {
   scrollbar-width: thin;
   scrollbar-color: var(--fb-line) transparent;
 }
-.menu.flex {
-  padding-bottom: 0;
+.menu-group:not(:first-child) {
+  margin-top: var(--gap);
 }
-.menu hr {
-  margin: var(--gap) 8px;
-  border-color: var(--fb-line);
+.glyph {
+  color: var(--tone);
 }
-.destination {
-  position: relative;
-  color: var(--fb-text-muted);
-  font-weight: 500;
-  padding: 4px 8px 4px 16px;
-  overflow-wrap: anywhere;
-}
-.direct {
-  font-size: 14px;
-  color: var(--fb-text-primary);
-  font-weight: 560;
-  gap: 14px;
-  min-height: 40px;
-  padding-left: 12px;
+.glyph.active {
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
 }
 .section {
   font-size: 14px;
-  font-weight: 640;
-  gap: 11px;
-  min-height: 46px;
+  font-weight: 680;
+  min-height: 30px;
+  margin-bottom: 2px;
 }
-.glyph {
-  background: color-mix(in srgb, var(--tone) 11%, transparent);
+.children::before {
+  content: '';
+  position: absolute;
+  inset: 2px auto 2px 0;
+  border-left: 1px solid color-mix(in srgb, var(--tone) 35%, transparent);
+}
+.menu .children > li > .destination[aria-current]::before {
+  left: -11px;
+  top: 13%;
+  height: 74%;
+}
+.destination {
+  position: relative;
+  color: var(--fb-text-secondary);
+  font-weight: 470;
+  padding: 3px 8px 3px 23px;
+  overflow-wrap: anywhere;
+}
+.direct {
+  color: var(--fb-text-primary);
+  font-weight: 550;
+  gap: 11px;
+  min-height: max(36px, var(--row) + 4px);
+  padding-left: 10px;
 }
 .destination[aria-current] > svg {
   color: var(--fb-text-primary);
   stroke-width: 2;
 }
-:host-context(html.dark) .destination[aria-current] > svg {
-  color: var(--fb-primary);
-}
-.destination:hover,
-.section:hover {
+.destination:hover {
   background: var(--fb-sidebar-hover);
 }
 .destination[aria-current],
-.section.font-semibold[aria-expanded='false'],
 .search:hover {
   background: var(--fb-sidebar-current);
   color: var(--fb-text-primary);
@@ -141,16 +165,18 @@ button:focus-visible {
     display: block;
   }
 }
-@media (max-height: 820px) and (pointer: fine) {
+@media (max-height: 999px) and (pointer: fine) {
   aside {
-    --row: 32px;
     --gap: 9px;
   }
-  .section {
-    min-height: 40px;
+  .heading {
+    height: 52px;
   }
-  .direct {
-    min-height: 36px;
+  .section {
+    min-height: 28px;
+  }
+  .menu {
+    padding-bottom: 8px;
   }
 }
 @media (max-width: 47.999rem) {
@@ -168,8 +194,8 @@ button:focus-visible {
     font-size: 13px;
     gap: 8px;
   }
-  .destination {
-    padding-left: 10px;
+  .children .destination {
+    padding-left: 18px;
   }
   .search {
     margin-inline: 12px;
@@ -183,7 +209,6 @@ button:focus-visible {
     --row: 44px;
   }
   .direct,
-  .section,
   .reopen {
     min-height: 44px;
   }
@@ -195,45 +220,6 @@ button:focus-visible {
   .heading {
     height: 48px;
   }
-}
-
-[data-navigation-group='settings-account'],
-[data-navigation-group='merchandise'],
-[data-navigation-group='listings'],
-[data-navigation-group='system'] {
-  --tone: var(--fb-nav-0);
-}
-[data-navigation-group='settings-sales'],
-[data-navigation-group='shipping'],
-[data-navigation-group='customers'],
-[data-navigation-group='finances'] {
-  --tone: var(--fb-nav-1);
-}
-[data-navigation-group='settings-app'],
-[data-navigation-group='automations'],
-[data-navigation-group='team'] {
-  --tone: var(--fb-nav-2);
-}
-[data-navigation-group='application'],
-[data-navigation-group='feed'] {
-  --tone: var(--fb-nav-3);
-}
-[data-navigation-group='settings-data'],
-[data-navigation-group='account'] {
-  --tone: var(--fb-nav-4);
-}
-[data-navigation-group='tools'] {
-  --tone: var(--fb-text-muted);
-  .section {
-    font-weight: 550;
-    color: var(--tone);
-  }
-  .glyph {
-    background: transparent;
-  }
-}
-.section[aria-expanded='true'] > svg {
-  transform: rotate(90deg);
 }
 
 .destination.tariff-link,

@@ -1,29 +1,38 @@
-import { describe, expect, it } from 'vitest';
-import { imageCropPreview } from './image-crop-preview.directive';
+import { describe, expect, it, vi } from 'vitest';
+import { drawCropPreview } from './image-crop-preview.directive';
 
-describe('Vorschau unveränderter Originaldateien', () => {
-  it('stellt den ausgewählten linken Bildteil mittig ohne neue Datei dar', () => {
-    const result = imageCropPreview(
-      { x: 0, y: 0, width: 0.5, height: 1, rotation: 0 },
-      1200,
-      600,
-      100,
-      100,
-      false,
-    );
-    expect(result.transform).toBe('translate(50px,0px) rotate(0deg) scale(2,1)');
-    expect(result.clipPath).toBe('polygon(0% 0%,50% 0%,50% 100%,0% 100%)');
+function previewContext() {
+  return {
+    canvas: { width: 0, height: 0 },
+    fillRect: vi.fn(),
+    scale: vi.fn(),
+    translate: vi.fn(),
+    rotate: vi.fn(),
+    drawImage: vi.fn(),
+  } as unknown as CanvasRenderingContext2D;
+}
+
+describe('Vorschau älterer Zuschnitte', () => {
+  it('zeichnet den gespeicherten Hochformatausschnitt in eine passende Fläche', () => {
+    const context = previewContext();
+    const source = { naturalWidth: 2268, naturalHeight: 4032 } as HTMLImageElement;
+    drawCropPreview(context, source, {
+      x: 0.014109347442680775,
+      y: 0.13541666666666666,
+      width: 0.8536155202821869,
+      height: 0.7202380952380952,
+      rotation: 0,
+    });
+    expect(context.canvas).toEqual({ width: 800, height: 1200 });
+    expect(context.drawImage).toHaveBeenCalledWith(source, -1134, -2016);
   });
-  it('dreht den Ausschnitt um die Bildmitte und zeigt ihn in der Großansicht vollständig', () => {
-    const result = imageCropPreview(
-      { x: 0.25, y: 0, width: 0.5, height: 1, rotation: 90 },
-      1200,
-      600,
-      200,
-      100,
-      true,
-    );
-    expect(result.transform).toBe('translate(0px,0px) rotate(90deg) scale(1,1)');
-    expect(result.clipPath).toBe('polygon(25% 100%,25% 0%,75% 0%,75% 100%)');
+  it('dreht den Ausschnitt um die Mitte ohne kleine Bilder hochzuskalieren', () => {
+    const context = previewContext();
+    const source = { naturalWidth: 1200, naturalHeight: 600 } as HTMLImageElement;
+    drawCropPreview(context, source, { x: 0.25, y: 0, width: 0.5, height: 1, rotation: 90 });
+    expect(context.canvas).toEqual({ width: 600, height: 600 });
+    expect(context.translate).toHaveBeenCalledWith(300, 300);
+    expect(context.rotate).toHaveBeenCalledWith(Math.PI / 2);
+    expect(context.drawImage).toHaveBeenCalledWith(source, -600, -300);
   });
 });

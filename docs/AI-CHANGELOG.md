@@ -12,6 +12,17 @@
 - Beide öffentlichen Adressen des Anmeldediensts nennen `offline_access` und `refresh_token`. Die MCP-Ressource nennt nur `email`. Bei der früheren Produktionsprüfung am 15. November wurde dieselbe Sitzung mehrfach erneuert. Welche Berechtigungen ChatGPT diesmal angefordert hat und ob ein Erneuerungsversuch den Server erreichte, bleibt offen.
 - Die Einstellungen lesen Freigabe, Sitzung und letzten Zugriff. Auch ein erfolgreicher Werkzeugabruf aktualisiert den Zeitpunkt. Die Anzeige prüft die Anmeldedaten der KI-App nicht live. Eine erneute Anmeldung beginnt in der KI-App.
 - 17 Tests für MCP und Tokenverarbeitung bestanden. Keine Freigabe geändert oder getrennt.
+## 2026-12-23 - Juna - Kategorien im neuen Seitenmenü dauerhaft anzeigen
+
+- Die neue Seitenleiste zeigt die freigegebenen Ziele in festen Gruppen mit Symbol, Trennlinie und eingerückten Links. Beim Öffnen und Seitenwechsel bleibt das aktive Ziel im sichtbaren Bereich. Die ganze Leiste bleibt einklappbar.
+- Die Marktplatzzeichen links sind einfarbig. Gruppensymbole, Führungslinien und die aktive Markierung übernehmen die bisherigen Bereichsfarben im hellen und dunklen Design. Der Vinted-Monitor steht direkt unter dem Postfach. Das klassische Menü bleibt unverändert.
+- Komponenten- und Browserfälle prüfen die Gruppierung, aktive Ziele, Tastaturbedienung und den Wechsel auf schmalen Bildschirmen.
+
+## 2026-12-23 - Juna - Gespeicherte Vinted-Zuschnitte ersetzen das Inseratsfoto
+
+- Ein gespeicherter Ausschnitt ist das neue lokale Original für Kleiderschrank, Editor, Vorlagen und Relists. Bei einem veröffentlichten Inserat wechselt die Datei nach Bestätigung durch Vinted.
+- Alte Bilddateien werden nur entfernt, wenn sie ausdrücklich ersetzt wurden und kein anderer Entwurf, kein weiteres Inserat und kein laufender Auftrag sie benötigt. Ein abgebrochener Upload lässt das bisherige Foto bestehen.
+- Bei älteren Zuschnitten mit getrennten Koordinaten zeigt Flipbase erst den fertig berechneten Ausschnitt. Die bisherige nachträgliche Vergrößerung und Maskierung per CSS entfällt. Es gibt keine automatische Änderung an Bestandsinseraten.
 
 ## 2026-12-23 - Juna - Vinted-Zuschnitte in Flipbase beibehalten und Fotoänderungen direkt prüfen
 

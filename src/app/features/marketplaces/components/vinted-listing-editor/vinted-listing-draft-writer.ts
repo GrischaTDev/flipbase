@@ -3,13 +3,13 @@ import { Router } from '@angular/router';
 import type { ListingImageDraft } from '../../../../shared/components/listing-image-editor/listing-image-draft';
 import {
   emptyVintedListingPhotoOptions,
-  isNeutralVintedListingPhotoAdjustment,
-  type VintedListingPhotoAdjustment,
-  type VintedListingPhotoBackgroundCalm,
-  type VintedListingPhotoOptions,
+  savedVintedListingPhotoOptions,
 } from '../../models/vinted-listing-photo-options';
 import { VintedListingDraftService } from '../../services/vinted-listing-draft.service';
-import { VintedListingStorageError } from '../../models/vinted-listing-draft';
+import {
+  VintedListingStorageError,
+  type VintedListingImage,
+} from '../../models/vinted-listing-draft';
 import type { VintedListingEditorSession } from './vinted-listing-editor-session';
 import { sameListingValue, type VintedListingDraftFields } from './vinted-listing-draft-fields';
 import type { VintedListingDraftPhotos } from './vinted-listing-draft-photos';
@@ -66,7 +66,7 @@ export class VintedListingDraftWriter {
 
   /**
    * Legt aus einem bereits veröffentlichten Entwurf einen neuen Entwurf mit den aktuellen Eingaben
-   * und Originalfotos an. Der bisherige Entwurf und sein Auftrag bleiben unverändert.
+   * und ausgewählten Fotos an. Der bisherige Entwurf und sein Auftrag bleiben unverändert.
    */
   async copyAsNewDraft(): Promise<void> {
     if (
@@ -99,7 +99,6 @@ export class VintedListingDraftWriter {
         this.session.progress.set(
           `Foto ${index + 1} von ${this.photos.images().length} wird kopiert …`,
         );
-        // Gespeichert ist immer das unveränderte Original; Zuschnitt bleibt ein Parameter.
         const file =
           image.originalFile ??
           (image.crop ? null : image.file) ??
@@ -166,6 +165,7 @@ export class VintedListingDraftWriter {
       const connectionId = this.fields.form.controls.connectionId.value;
       const favoriteDiscountPercent = this.discount.favoriteDiscountForSave();
       const selection = [...this.photos.images()];
+      const photoOptions = this.photos.photoOptions();
       let draft = this.session.draft();
       draft = draft
         ? await this.api.save(draft, content, connectionId, favoriteDiscountPercent)
@@ -200,35 +200,54 @@ export class VintedListingDraftWriter {
         this.session.draft.set(draft);
       }
       const ids: string[] = [];
-      const crops: Record<string, NonNullable<ListingImageDraft['crop']>> = {};
-      const photoAdjustments: Record<string, VintedListingPhotoAdjustment> = {};
-      const backgroundCalm: Record<string, VintedListingPhotoBackgroundCalm> = {};
-      const backgroundReplacements: Record<string, string> = {};
       let replaceIds = draft.images
         // Beibehaltene Bilder bleiben für ihre eigene Ersetzung reserviert.
         .filter((stored) => !selection.some((image) => image.key === stored.id))
         .map((image) => image.id);
       for (const [index, image] of selection.entries()) {
         let id = image.key;
-        const stored = draft.images.find((entry) => entry.id === image.key);
-        const renamed = stored && (!image.file || image.crop) && stored.fileName !== image.fileName;
-        // Der Cropper gibt die gelesene Quelldatei zurück. Bei gespeicherten Bildern bleibt sie unverändert.
-        let originalFile =
-          stored && image.crop ? null : (image.originalFile ?? (image.crop ? null : image.file));
-        if (!originalFile && !stored && this.session.templateEntry()) {
+        const stored: VintedListingImage | undefined = draft.images.find(
+          (entry) => entry.id === image.key,
+        );
+        const crop = !photoOptions.backgroundReplacements?.[image.key] && image.crop;
+        const renamed = stored && stored.fileName !== image.fileName;
+        let file: File | null = stored && image.crop ? null : (image.originalFile ?? image.file);
+        if (crop) {
+          this.session.progress.set(
+            `Foto ${index + 1} von ${selection.length} wird zugeschnitten …`,
+          );
+          // Galerie und Studio liefern den fertigen Ausschnitt. Bei reiner Drehung,
+          // alten Entwürfen und Masken muss er noch aus der Quelle erzeugt werden.
+          const perCalm = photoOptions.backgroundCalm?.[image.key];
+          const prepared = this.photos.preparedCrop(image);
+          if (prepared) {
+            const name = image.fileName.replace(/\.[^/.]+$/, '') + '.jpg';
+            file =
+              prepared.name === name
+                ? prepared
+                : new File([prepared], name, { type: 'image/jpeg' });
+          } else {
+            const source = await this.photos.readCropPhoto(image);
+            if (!this.session.current(generation, context)) return;
+            file = await this.photos.imageApi.renderDraftCrop(source, crop, workspaceId, perCalm);
+          }
+          if (!this.session.current(generation, context)) return;
+        } else if (!file && !stored && this.session.templateEntry()) {
           this.session.progress.set(`Foto ${index + 1} von ${selection.length} wird geladen …`);
-          originalFile = await this.photos.readTemplatePhoto(image);
+          file = await this.photos.readTemplatePhoto(image);
           if (!this.session.current(generation, context)) return;
         }
-        if (originalFile || renamed) {
+        if (file || renamed) {
           this.session.progress.set(`Foto ${index + 1} von ${selection.length} wird hochgeladen …`);
           const oldIds = new Set(draft.images.map((entry) => entry.id));
-          const replaceId = stored?.id ?? replaceIds[0];
-          const file =
-            originalFile ??
-            (await this.photos.imageApi.renamedFile(draft, image.key, image.fileName));
+          const replaceId: string | undefined = stored?.id ?? replaceIds[0];
+          file ??= await this.photos.imageApi.renamedFile(draft, image.key, image.fileName);
           if (!this.session.current(generation, context)) return;
-          draft = await this.photos.imageApi.upload(draft, file, replaceId);
+          // Ein freier Platz aus einem entfernten Foto ist keine neue Fassung desselben Bildes.
+          draft =
+            crop && stored && image.storagePath === stored.storagePath
+              ? await this.photos.imageApi.upload(draft, file, replaceId, true)
+              : await this.photos.imageApi.upload(draft, file, replaceId);
           if (!this.session.current(generation, context)) return;
           replaceIds = replaceIds.filter((id) => id !== replaceId);
           const added = draft.images.find((entry) => !oldIds.has(entry.id));
@@ -238,49 +257,7 @@ export class VintedListingDraftWriter {
             );
           id = added.id;
           this.session.draft.set(draft);
-          this.photos.images.update((images) =>
-            images.map((entry) =>
-              entry.key === image.key && entry.file === image.file
-                ? {
-                    ...entry,
-                    key: added.id,
-                    file: null,
-                    originalFile: null,
-                    storagePath: added.storagePath,
-                    sourceStoragePath: undefined,
-                  }
-                : entry,
-            ),
-          );
-          this.photos.clearDirectBackgroundOriginal(image.key);
-        }
-        if (image.crop) crops[id] = image.crop;
-        const perAdj = this.photos.perPhotoAdjustments()[image.key];
-        if (perAdj && !isNeutralVintedListingPhotoAdjustment(perAdj)) {
-          photoAdjustments[id] = perAdj;
-        }
-        const perCalm = this.photos.photoBackgroundCalm()[image.key];
-        if (perCalm && perCalm.strength > 0) {
-          backgroundCalm[id] = perCalm;
-          if (id !== image.key) {
-            this.photos.photoBackgroundCalm.update((map) => {
-              const copy = { ...map };
-              delete copy[image.key];
-              copy[id] = perCalm;
-              return copy;
-            });
-          }
-        }
-        const replacement = this.photos.photoBackgroundReplacements()[image.key];
-        if (replacement) {
-          backgroundReplacements[id] = replacement;
-          if (id !== image.key) {
-            this.photos.clearBackgroundReplacement(image.key);
-            this.photos.photoBackgroundReplacements.update((map) => ({
-              ...map,
-              [id]: replacement,
-            }));
-          }
+          this.photos.acceptUpload(image, added, crop ? file : undefined);
         }
         ids.push(id);
       }
@@ -294,17 +271,11 @@ export class VintedListingDraftWriter {
         if (!this.session.current(generation, context)) return;
         this.session.draft.set(draft);
       }
-      const globalAdj = this.photos.photoAdjustments();
-      const options: VintedListingPhotoOptions = {
-        resize: this.photos.photoSize(),
-        ...(this.photos.photoFilter() !== 'none' ? { filter: this.photos.photoFilter() } : {}),
-        ...(this.photos.photoBorder() !== 'none' ? { border: this.photos.photoBorder() } : {}),
-        crops,
-        ...(!isNeutralVintedListingPhotoAdjustment(globalAdj) ? { adjustments: globalAdj } : {}),
-        ...(Object.keys(photoAdjustments).length ? { photoAdjustments } : {}),
-        ...(Object.keys(backgroundCalm).length ? { backgroundCalm } : {}),
-        ...(Object.keys(backgroundReplacements).length ? { backgroundReplacements } : {}),
-      };
+      const options = savedVintedListingPhotoOptions(
+        photoOptions,
+        selection.map((image) => image.key),
+        ids,
+      );
       if (!sameListingValue(options, draft.photoOptions ?? emptyVintedListingPhotoOptions())) {
         draft = await this.photos.imageApi.savePhotoOptions(draft, options);
         if (!this.session.current(generation, context)) return;

@@ -306,8 +306,7 @@ for (const width of [1440, 390]) {
     if (width < 768)
       await page.locator('app-header').getByRole('button', { name: 'Menü', exact: true }).click();
     const sidebar = page.locator('app-sidebar');
-    const accountGroup = sidebar.getByRole('button', { name: 'Konto', exact: true });
-    if ((await accountGroup.getAttribute('aria-expanded')) === 'false') await accountGroup.click();
+    await expect(sidebar.getByRole('heading', { name: 'Konto', exact: true })).toBeVisible();
     await sidebar.getByRole('link', { name: 'Konten', exact: true }).click();
     await expect(grid).toBeVisible();
     await page.reload();

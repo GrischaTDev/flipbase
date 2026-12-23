@@ -206,7 +206,7 @@ describe('SidebarComponent', () => {
     const groups = element.querySelectorAll('[data-admin-navigation] [role="group"]');
     expect(
       Array.from(groups, (group) => [
-        group.querySelector('button')?.textContent?.trim(),
+        group.querySelector('h2')?.textContent?.trim(),
         ...Array.from(group.querySelectorAll('a'), (link) => link.getAttribute('href')),
       ]),
     ).toEqual([
@@ -454,19 +454,13 @@ describe('SidebarComponent', () => {
 
   it('rendert eigene Plattform-Logos für die Marktplätze in der Sidebar', async () => {
     const { element } = await renderAt('/dashboard');
-    const vintedImg = element.querySelector('a[href="/marketplaces/vinted/overview"] img');
-    const ebayImg = element.querySelector('a[href="/marketplaces/ebay"] img');
-    const kleinanzeigenImg = element.querySelector('a[href="/marketplaces/kleinanzeigen"] img');
-
-    expect(vintedImg?.getAttribute('src')).toContain('vinted.svg');
-    expect(ebayImg?.getAttribute('src')).toContain('ebay.svg');
-    expect(kleinanzeigenImg?.getAttribute('src')).toContain('kleinanzeigen.svg');
+    expect(element.querySelectorAll('.rail .platform-mark')).toHaveLength(3);
     for (const platform of ['vinted', 'ebay', 'kleinanzeigen']) {
       TestBed.resetTestingModule();
       const context = await renderAt(`/marketplaces/${platform}`);
       const heading = context.element.querySelector('.rail [aria-current]');
-      expect(heading?.querySelector('img')?.getAttribute('src')).toContain(`${platform}.svg`);
-      expect(heading?.querySelectorAll('img')).toHaveLength(1);
+      expect(heading?.getAttribute('data-area')).toBe(platform);
+      expect(heading?.querySelectorAll('.platform-mark[aria-hidden=true]')).toHaveLength(1);
     }
   });
 
@@ -613,24 +607,25 @@ describe('SidebarComponent', () => {
     expect(element.querySelector('[data-ebay-navigation]')).toBeNull();
     expect(element.querySelector('a[href="/purchases"]')).not.toBeNull();
   });
-  it('zeigt den Vinted-Monitor direkt nach den geschlossenen Automatisierungen', async () => {
+  it('zeigt den Vinted-Monitor direkt nach dem Postfach', async () => {
     const { element } = await renderAt('/marketplaces/vinted/monitor');
     const monitor = element.querySelector('a[href="/marketplaces/vinted/monitor"]');
     expect(monitor?.getAttribute('aria-current')).toBe('page');
-    expect(monitor?.previousElementSibling?.getAttribute('data-vinted-navigation-group')).toBe(
-      'automations',
+    expect(monitor?.previousElementSibling?.getAttribute('href')).toBe(
+      '/marketplaces/vinted/messages',
     );
-    expect(monitor?.nextElementSibling?.getAttribute('data-vinted-navigation-group')).toBe('feed');
-    expect(element.querySelector('#sidebar-group-automations')?.getAttribute('aria-expanded')).toBe(
-      'false',
+    expect(monitor?.nextElementSibling?.getAttribute('data-vinted-navigation-group')).toBe(
+      'listings',
     );
+    expect(monitor?.querySelector('svg')).not.toBeNull();
   });
-  it('öffnet die aktive Vinted-Gruppe und wechselt mobil erst beim Zielklick', async () => {
+  it('zeigt alle Vinted-Gruppen und wechselt mobil erst beim Zielklick', async () => {
     const { element, fixture } = await renderAt('/marketplaces/vinted/favorite-messages');
     fixture.componentRef.setInput('isOpen', true);
     const closed = vi.fn();
     fixture.componentInstance.closed.subscribe(closed);
-    const groups = Array.from(element.querySelectorAll('[data-vinted-navigation-group] button'));
+    fixture.detectChanges();
+    const groups = Array.from(element.querySelectorAll('[data-vinted-navigation-group] h2'));
     expect(groups.map((g) => g.textContent?.trim())).toEqual([
       'Inserate',
       'Verkauf & Versand',
@@ -638,9 +633,12 @@ describe('SidebarComponent', () => {
       'Feed-Bot',
       'Konto',
     ]);
-    expect(groups[2].getAttribute('aria-expanded')).toBe('true');
-    element.querySelector<HTMLButtonElement>('#sidebar-group-account')!.click();
-    fixture.detectChanges();
+    expect(groups[2].querySelector('.glyph.active')).not.toBeNull();
+    expect(element.querySelectorAll('.menu-group .glyph.active')).toHaveLength(1);
+    expect(element.querySelectorAll('.menu-group a')).toHaveLength(13);
+    expect(
+      element.querySelector('.menu-group a svg, .menu-group button, .menu-group [hidden]'),
+    ).toBeNull();
     expect(closed).not.toHaveBeenCalled();
     element.querySelector<HTMLAnchorElement>('a[href="/marketplaces/vinted/settings"]')!.click();
     expect(closed).toHaveBeenCalledOnce();

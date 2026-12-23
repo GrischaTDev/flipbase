@@ -112,6 +112,9 @@ function setup() {
         { previewUrl: 'https://storage.example.test/original.jpg', fileName: 'original.jpg' },
       ]),
   };
+  const renderDraftCrop = vi
+    .fn()
+    .mockResolvedValue(new File(['beschnitten'], 'original.jpg', { type: 'image/jpeg' }));
   const upload = vi
     .fn()
     .mockImplementation(async (current: VintedListingDraft, file: File, replaceId?: string) => ({
@@ -214,7 +217,7 @@ function setup() {
       },
       {
         provide: VintedListingImageService,
-        useValue: { upload, savePhotoOptions: saveOptions, setOrder },
+        useValue: { upload, renderDraftCrop, savePhotoOptions: saveOptions, setOrder },
       },
       { provide: VintedListingOriginalPhotoService, useValue: originals },
       { provide: VintedListingPhotoSourceService, useValue: photos },
@@ -246,6 +249,7 @@ function setup() {
     originals,
     photo,
     upload,
+    renderDraftCrop,
     saveOptions,
     jobs,
     runtime,
@@ -592,7 +596,23 @@ describe('Appweiter Relist-Auftrag', () => {
       expect(f.operations.entries()[0].state).toBe('error');
     },
   );
-  it('ordnet fotoindividuelle Zuschnitte und Regler aus dem Relist-Modal den neu hochgeladenen Originalfoto-IDs zu', async () => {
+  it('stoppt bei verändertem Fotobestand vor einem Zuschnitt am falschen Relist-Foto', async () => {
+    const f = setup();
+    await expect(
+      f.service.start({
+        ...f.input,
+        photoKeys: ['titel', 'detail'],
+        photoOptions: {
+          resize: null,
+          crops: { detail: { x: 0.1, y: 0, width: 0.5, height: 1, rotation: 0 } },
+        },
+      }),
+    ).rejects.toThrow('Originalfotos haben sich geändert');
+    expect(f.renderDraftCrop).not.toHaveBeenCalled();
+    expect(f.upload).not.toHaveBeenCalled();
+    expect(f.jobs.enqueue).not.toHaveBeenCalled();
+  });
+  it('speichert beim Relisten den Zuschnitt mit Maske im JPEG und ordnet die übrigen Regler der neuen Bild-ID zu', async () => {
     const f = setup();
     await f.service.start({
       ...f.input,
@@ -633,12 +653,22 @@ describe('Appweiter Relist-Auftrag', () => {
         },
       },
     });
+    expect(f.renderDraftCrop).toHaveBeenCalledExactlyOnceWith(
+      expect.any(File),
+      { x: 0.1, y: 0.1, width: 0.8, height: 0.8, rotation: 90 },
+      f.input.entry.workspaceId,
+      { maskId: '88888888-8888-4888-8888-888888888888', strength: 75 },
+    );
+    expect(f.upload).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.any(File),
+      undefined,
+    );
+    expect(await f.upload.mock.calls[0]![1].text()).toBe('beschnitten');
     expect(f.saveOptions).toHaveBeenCalledWith(expect.anything(), {
       resize: 1600,
       filter: 'natural',
-      crops: {
-        '2': { x: 0.1, y: 0.1, width: 0.8, height: 0.8, rotation: 90 },
-      },
+      crops: {},
       adjustments: {
         exposure: 10,
         contrast: 5,
@@ -659,12 +689,6 @@ describe('Appweiter Relist-Auftrag', () => {
           denoise: 10,
           straighten: -1.5,
           flipX: true,
-        },
-      },
-      backgroundCalm: {
-        '2': {
-          maskId: '88888888-8888-4888-8888-888888888888',
-          strength: 75,
         },
       },
     });

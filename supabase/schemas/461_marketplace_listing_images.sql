@@ -5,8 +5,10 @@ create table public.marketplace_listing_images (
   draft_id bigint not null,
   -- Bindet eine Bearbeitung an genau eine Veröffentlichung. Ein erneuter Import darf die Sicherung nicht löschen.
   edit_entry_id uuid,
-  -- Nur reine Zuschnitte sind auf dem unveränderten Ausgangsbild wieder editierbar.
+  -- Kennzeichen für einen reinen Zuschnitt bis zur Bestätigung des JPEGs.
   edit_crop jsonb,
+  -- Erst nach erfolgreichem Ersetzen und zusätzlicher Referenzprüfung freigeben.
+  superseded_at timestamptz,
   storage_path text not null unique,
   file_name text not null check (length(file_name) between 1 and 255),
   mime_type text not null check (mime_type in ('image/jpeg','image/png','image/webp')),
@@ -20,6 +22,7 @@ comment on table public.marketplace_listing_images is 'Privat reservierte Origin
 create index marketplace_listing_images_workspace on public.marketplace_listing_images(workspace_id);
 create index marketplace_listing_images_draft on public.marketplace_listing_images(draft_id);
 create index marketplace_listing_images_creator on public.marketplace_listing_images(created_by);
+create index marketplace_listing_images_superseded on public.marketplace_listing_images(superseded_at,id) where superseded_at is not null;
 alter table public.marketplace_listing_images enable row level security;
 create policy "Eigene Inseratbilder lesen" on public.marketplace_listing_images for select to authenticated using (public.marketplace_can_manage(workspace_id));
 create policy "Bilder nur per RPC anlegen" on public.marketplace_listing_images for insert to authenticated with check (false);
@@ -90,7 +93,7 @@ begin
   return jsonb_build_object('id',v_image.id::text,'storagePath',v_path);
 end;
 $$;
-create or replace function public.marketplace_commit_listing_image(p_draft_id text,p_expected_revision bigint,p_image_id text,p_replace_image_id text default null)
+create or replace function public.marketplace_commit_listing_image(p_draft_id text,p_expected_revision bigint,p_image_id text,p_replace_image_id text default null,p_is_crop boolean default false)
 returns jsonb language plpgsql volatile security definer set search_path = '' as $$
 declare v_draft public.marketplace_listing_drafts; v_image public.marketplace_listing_images;
 begin
@@ -104,11 +107,16 @@ begin
   if p_replace_image_id is not null then
     if not (p_replace_image_id::bigint=any(v_draft.image_ids)) then raise exception 'Das zu ersetzende Foto gehört nicht zur aktuellen Auswahl.' using errcode='42501'; end if;
   elsif cardinality(v_draft.image_ids)>=100 then raise exception 'Dieser Entwurf enthält bereits 100 Fotos.' using errcode='22023'; end if;
+  -- Nur ein vollständig hochgeladenes JPEG kann einen bisherigen Zuschnitt ablösen.
+  if p_is_crop and v_image.mime_type <> 'image/jpeg' then raise exception 'Zuschnitte benötigen eine JPEG-Datei.' using errcode='22023'; end if;
   update public.marketplace_listing_images set state='ready' where id=p_image_id::bigint;
-  -- Erst das vollständig hochgeladene Original bestätigen, dann seine Auswahlposition atomar ersetzen.
   update public.marketplace_listing_drafts set image_ids=case when p_replace_image_id is null then array_append(image_ids,p_image_id::bigint) else array_replace(image_ids,p_replace_image_id::bigint,p_image_id::bigint) end,
     photo_options=public.marketplace_drop_photo_option_image(photo_options,p_replace_image_id),
     revision=revision+1,updated_at=now() where id=p_draft_id::bigint returning * into v_draft;
+  if p_is_crop and p_replace_image_id is not null then
+    update public.marketplace_listing_images set superseded_at=clock_timestamp()
+    where id=p_replace_image_id::bigint and draft_id=v_draft.id and workspace_id=v_draft.workspace_id and state='ready';
+  end if;
   return public.marketplace_listing_draft_document(v_draft);
 end;
 $$;
@@ -141,8 +149,8 @@ begin
   return v_image.storage_path;
 end;
 $$;
-revoke all on function public.marketplace_reserve_listing_image(text,text,text,bigint),public.marketplace_commit_listing_image(text,bigint,text,text),public.marketplace_set_listing_image_order(text,bigint,text[]),public.marketplace_discard_listing_image(text) from public,anon;
-grant execute on function public.marketplace_reserve_listing_image(text,text,text,bigint),public.marketplace_commit_listing_image(text,bigint,text,text),public.marketplace_set_listing_image_order(text,bigint,text[]),public.marketplace_discard_listing_image(text) to authenticated;
+revoke all on function public.marketplace_reserve_listing_image(text,text,text,bigint),public.marketplace_commit_listing_image(text,bigint,text,text,boolean),public.marketplace_set_listing_image_order(text,bigint,text[]),public.marketplace_discard_listing_image(text) from public,anon;
+grant execute on function public.marketplace_reserve_listing_image(text,text,text,bigint),public.marketplace_commit_listing_image(text,bigint,text,text,boolean),public.marketplace_set_listing_image_order(text,bigint,text[]),public.marketplace_discard_listing_image(text) to authenticated;
 
 create or replace function public.marketplace_set_listing_photo_options(p_draft_id text,p_expected_revision bigint,p_options jsonb)
 returns jsonb language plpgsql volatile security definer set search_path='' as $$

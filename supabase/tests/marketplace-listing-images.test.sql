@@ -9,6 +9,7 @@ insert into public.workspaces(id,name) values ('46100000-0000-4000-8000-00000000
 insert into public.workspace_members(workspace_id,user_id,role) values ('46100000-0000-4000-8000-000000000011','46100000-0000-4000-8000-000000000001','owner');
 create temporary table image_test_context(kind text,body jsonb);
 grant all on image_test_context to authenticated;
+grant select on image_test_context to service_role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','46100000-0000-4000-8000-000000000001',true);
 insert into image_test_context values('draft',public.marketplace_create_listing_draft('46100000-0000-4000-8000-000000000011',null,'{}'));
@@ -101,5 +102,43 @@ select ok(not public.marketplace_listing_photo_options_valid('{"resize":null,"cr
 select ok(not public.marketplace_listing_photo_options_valid('{"resize":null,"crops":{},"filter":"unknown"}','{}'::bigint[]),'Unbekannte Filter werden abgelehnt');
 select ok(not public.marketplace_listing_photo_options_valid('{"resize":null,"crops":{},"border":null}','{}'::bigint[]),'Ungültige Rahmen werden abgelehnt');
 select ok(not public.marketplace_listing_photo_options_valid('{"resize":null,"crops":{},"other":true}','{}'::bigint[]),'Unbekannte Bildparameter werden abgelehnt');
+-- Ein neuer Zuschnitt ersetzt das alte Bild erst nach vollständiger Übertragung.
+select ok(not has_function_privilege('authenticated','public.marketplace_take_superseded_listing_images(integer)','execute'),
+  'Nutzer können keine Pfade zur Bereinigung anfordern');
+select ok(not has_function_privilege('anon','public.marketplace_take_superseded_listing_images(integer)','execute'),
+  'Kein anonymer Zugriff auf abgelöste Bildpfade');
+insert into image_test_context select 'saved',public.marketplace_reserve_listing_image(body->>'id','saved.jpg','image/jpeg',120)
+  from image_test_context where kind='crop-draft';
+update image_test_context set body=public.marketplace_set_listing_photo_options(body->>'id',6,
+  jsonb_build_object('resize',null,'crops',jsonb_build_object(body#>>'{images,0,id}','{"x":0,"y":0,"width":0.8,"height":1,"rotation":0}'::jsonb)))
+  where kind='crop-draft';
+select throws_ok($$select public.marketplace_commit_listing_image(d.body->>'id',7,n.body->>'id',d.body#>>'{images,0,id}',true)
+  from image_test_context d,image_test_context n where d.kind='crop-draft' and n.kind='saved'$$,'22023',null,
+  'Ohne vollständiges JPEG bleibt der bisherige Zuschnitt erhalten');
+insert into storage.objects(bucket_id,name,metadata) select 'marketplace-listing-media',body->>'storagePath','{"mimetype":"image/jpeg","size":120}'
+  from image_test_context where kind='saved';
+select throws_ok($$select public.marketplace_commit_listing_image(d.body->>'id',6,n.body->>'id',d.body#>>'{images,0,id}',true)
+  from image_test_context d,image_test_context n where d.kind='crop-draft' and n.kind='saved'$$,'40001',null,
+  'Eine veraltete Revision darf das bisherige Bild nicht ersetzen');
+reset role;
+set local role service_role;
+select is(public.marketplace_take_superseded_listing_images(),'{}'::text[],'Weder fehlgeschlagene noch gewöhnliche Ersetzungen geben Speicher frei');
+select throws_ok($$select public.marketplace_take_superseded_listing_images(21)$$,'22023',null,'Bereinigung bleibt auf 20 Dateien begrenzt');
+set local role authenticated;
+update image_test_context d set body=public.marketplace_commit_listing_image(d.body->>'id',7,n.body->>'id',d.body#>>'{images,0,id}',true)
+  from image_test_context n where d.kind='crop-draft' and n.kind='saved';
+select is(body#>>'{images,0,id}',(select body->>'id' from image_test_context where kind='saved'),'Das fertige JPEG ersetzt die alte ID')
+  from image_test_context where kind='crop-draft';
+select is(body#>'{photoOptions,crops}','{}'::jsonb,'Der alte Zuschnitt wird nicht nochmals angewandt') from image_test_context where kind='crop-draft';
+set local role service_role;
+select is(public.marketplace_take_superseded_listing_images(),array[body->>'storagePath'],'Nur der exakt ersetzte Pfad wird freigegeben')
+  from image_test_context where kind='crop-c';
+select is(public.marketplace_take_superseded_listing_images(1),array[body->>'storagePath'],'Nach fehlgeschlagener Storage-Löschung bleibt der Pfad abrufbar')
+  from image_test_context where kind='crop-c';
+set local role authenticated;
+select throws_ok($$select public.marketplace_set_listing_image_order(d.body->>'id',8,array[n.body->>'id'])
+  from image_test_context d,image_test_context n where d.kind='crop-draft' and n.kind='crop-c'$$,'42501',null,
+  'Ein bereits zur Entfernung freigegebener Pfad kann nicht erneut ausgewählt werden');
+reset role;
 select * from finish();
 rollback;
