@@ -1665,6 +1665,17 @@ test('Push-Compose erbt Supabasezugang und trennt Router/JWT ohne neue Hostports
     await writeFile(
       base,
       `services:
+  auth:
+    image: supabase/gotrue:v2.199.0
+    container_name: supabase-auth
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: '9999'
+      GOTRUE_SESSIONS_TIMEBOX: 720h
+      GOTRUE_SESSIONS_INACTIVITY_TIMEOUT: 168h
+      GOTRUE_JWT_EXP: '900'
+      GOTRUE_JWT_ISSUER: https://api.example.test/auth/v1
+      GOTRUE_JWT_KEYS: fixture-signing-keys
   functions:
     image: supabase/edge-runtime:v1.73.5
     command: [start, --main-service, /home/deno/functions/main]
@@ -1719,6 +1730,29 @@ test('Push-Compose erbt Supabasezugang und trennt Router/JWT ohne neue Hostports
       true,
     );
     assert.equal(functions.ports, undefined);
+    const auth = compose.services.auth;
+    const oauth = compose.services['ai-auth'];
+    assert.equal(auth.environment.GOTRUE_SESSIONS_TIMEBOX, '720h');
+    assert.equal(auth.environment.GOTRUE_SESSIONS_INACTIVITY_TIMEOUT, '168h');
+    assert.equal(oauth.image, auth.image);
+    assert.equal(oauth.network_mode, 'service:push-functions');
+    assert.equal(oauth.ports, undefined);
+    assert.equal(oauth.environment.GOTRUE_API_HOST, '127.0.0.1');
+    assert.equal(
+      functions.environment.AI_CONNECTION_NATIVE_TOKEN_URL,
+      'http://127.0.0.1:9999/oauth/token',
+    );
+    for (const key of ['GOTRUE_SESSIONS_TIMEBOX', 'GOTRUE_SESSIONS_INACTIVITY_TIMEOUT'])
+      assert.equal(oauth.environment[key] ?? null, null);
+    for (const key of ['GOTRUE_JWT_EXP', 'GOTRUE_JWT_ISSUER', 'GOTRUE_JWT_KEYS'])
+      assert.equal(oauth.environment[key], auth.environment[key]);
+    assert.equal(oauth.environment.GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN_ENABLED, 'true');
+    assert.equal(
+      oauth.environment.GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN_URI,
+      'pg-functions://postgres/public/ai_connection_access_token_hook',
+    );
+    assert.equal(oauth.environment.GOTRUE_OAUTH_SERVER_ENABLED, 'true');
+    assert.equal(oauth.environment.GOTRUE_DISABLE_SIGNUP, 'true');
     const gateway = compose.services['push-gateway'];
     assert.equal(gateway.ports, undefined);
     assert.equal(gateway.environment.SUPABASE_SERVICE_ROLE_KEY, undefined);
@@ -1737,7 +1771,7 @@ test('Geschuetzte Pushkonfiguration gilt fuer Functions und Worker mit Standard-
   try {
     await writeFile(
       base,
-      'services:\n  functions:\n    image: supabase/edge-runtime:v1.73.5\n    environment:\n      SUPABASE_URL: ${SUPABASE_URL}\n      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}\n',
+      'services:\n  auth:\n    image: supabase/gotrue:v2.199.0\n  functions:\n    image: supabase/edge-runtime:v1.73.5\n    environment:\n      SUPABASE_URL: ${SUPABASE_URL}\n      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}\n',
     );
     await writeFile(
       supabaseEnvironmentFile,
@@ -1954,6 +1988,7 @@ case "$1" in
     fi
   fi
   case "$*" in
+   *"config --services"*) printf 'push-functions\npush-gateway\nai-auth\n' ;;
    *"config --images web"*) echo "$EXPECTED_APP_IMAGE" ;;
    *"config --images push-worker"*) echo "\${CONFIGURED_PUSH_IMAGE:-$EXPECTED_PUSH_IMAGE}" ;;
   esac ;;
@@ -2015,14 +2050,12 @@ esac
         /caddy reload/u,
         'Push routing must activate without a landing directory',
       );
-      assert.ok(
-        calls.indexOf('apply migrations') <
-          calls.indexOf('up -d --no-deps --pull never push-functions push-gateway'),
+      const startFunctions = calls.indexOf(
+        'up -d --no-deps --pull never --wait --wait-timeout 60 push-functions push-gateway ai-auth',
       );
-      assert.ok(
-        calls.indexOf('up -d --no-deps --pull never push-functions push-gateway') <
-          calls.indexOf('up -d --pull never push-worker'),
-      );
+      assert.ok(calls.indexOf('apply migrations') >= 0);
+      assert.ok(calls.indexOf('apply migrations') < startFunctions);
+      assert.ok(startFunctions < calls.indexOf('up -d --pull never push-worker'));
       assert.ok(
         calls.indexOf('up -d --pull never push-worker') < calls.indexOf('up -d --pull never web'),
       );

@@ -656,6 +656,25 @@ ein Rauswurf mitten im Formular Eingaben kostet.
 Die Prüfung greift bei der nächsten Token-Erneuerung, nicht sekundengenau –
 die tatsächliche Dauer kann eine Token-Laufzeit länger sein.
 
+### KI-Apps mit dauerhafter Freigabe
+
+Für KI-Apps läuft derselbe GoTrue-Stand ein zweites Mal. Nur der OAuth-Tokenpfad
+des KI-Gateways verwendet `127.0.0.1:9999` im Netzwerk von `push-functions`.
+Dieser Prozess übernimmt die Datenbank, die Signaturschlüssel, den Aussteller
+und die 15 Minuten Tokenlaufzeit vom Hauptdienst. Die beiden Sitzungsgrenzen
+entfallen dort. Der OAuth-Client muss weiterhin zur Sitzung passen. Die
+Freigabeprüfung über `ai_connection_access_token_hook` und die Rechteprüfung
+bei jedem Zugriff bleiben aktiv. Eine getrennte Verbindung bleibt gesperrt.
+
+Vor dem ersten Release das geprüfte `deploy.sh` nach Freigabe auf dem Server
+installieren. Es startet `ai-auth` zusammen mit den Functions und wartet auf
+deren Betriebsbereitschaft. Der Hauptdienst bleibt unverändert. Die automatische
+GoTrue-Datenbankbereinigung muss wie im aktuellen Betrieb auch beim Hauptdienst
+ausgeschaltet bleiben. Sie würde anhand seiner Zeitgrenzen auch OAuth-Sitzungen
+aus der gemeinsamen Tabelle löschen. Bei Auth-Updates die effektive Compose-
+Konfiguration und eine Erneuerung nach 31 Tagen sowie 8 Tagen Inaktivität prüfen.
+Hat eine KI-App ihre Anmeldedaten bereits verworfen, dort einmal neu anmelden.
+
 ### Warum "Von allen Geräten abmelden" nicht sofort wirkt
 
 Das ist keine Schwäche dieser Installation, sondern die Bauweise von JWT:
