@@ -873,88 +873,49 @@ test('rereads saved content and ordered native photos without any provider write
       ),
       true,
     );
-    for (const bad of [
-      { ...expected, content: { ...content, title: 'Andere Jacke' } },
-      { ...expected, content: { ...content, description: 'Andere Beschreibung' } },
-      { ...expected, content: { ...content, priceCents: 1201 } },
-      { ...expected, content: { ...content, sizeId: 209, sizeLabel: 'L' } },
-      { ...expected, aiPhoto: true },
-    ])
-      assert.equal(
-        await verifyVintedListingSavedContent(page, '123', '456', bad, uploaded, [5], f.authorize),
+    const mismatches: string[] = [];
+    const verify = (claim: typeof snapshot = expected, photos = uploaded) =>
+      verifyVintedListingSavedContent(
+        page,
+        '123',
+        '456',
+        claim,
+        photos,
+        [5],
+        f.authorize,
+        undefined,
+        undefined,
         false,
+        (field) => mismatches.push(field),
       );
-    assert.equal(
-      await verifyVintedListingSavedContent(
-        page,
-        '123',
-        '456',
-        expected,
-        [{ ...uploaded[0]!, previewUrl: photoUrl.replace('1788288106', '1788288107') }],
-        [5],
-        f.authorize,
-      ),
-      false,
-    );
+    for (const [field, bad] of [
+      ['title', { ...expected, content: { ...content, title: 'Andere Jacke' } }],
+      ['description', { ...expected, content: { ...content, description: 'Andere Beschreibung' } }],
+      ['price', { ...expected, content: { ...content, priceCents: 1201 } }],
+      ['size', { ...expected, content: { ...content, sizeId: 209, sizeLabel: 'L' } }],
+      ['ai_photo', { ...expected, aiPhoto: true }],
+    ] as const) {
+      assert.equal(await verify(bad), false);
+      assert.deepEqual(mismatches.splice(0), [field]);
+    }
+    const changed = { ...uploaded[0]!, previewUrl: photoUrl.replace('1788288106', '1788288107') };
+    assert.equal(await verify(expected, [changed]), false);
+    assert.deepEqual(mismatches.splice(0), ['photos']);
     f.setSavedBody(body.replace('id="bump"', 'id="bump" checked'));
-    assert.equal(
-      await verifyVintedListingSavedContent(
-        page,
-        '123',
-        '456',
-        expected,
-        uploaded,
-        [5],
-        f.authorize,
-      ),
-      false,
-    );
-    f.setSavedBody(
+    assert.equal(await verify(), false);
+    assert.deepEqual(mismatches.splice(0), ['bump']);
+    for (const unreadable of [
       body.replace('data-testid="image-wrapper-0"', 'hidden data-testid="image-wrapper-0"'),
-    );
-    assert.equal(
-      await verifyVintedListingSavedContent(
-        page,
-        '123',
-        '456',
-        expected,
-        uploaded,
-        [5],
-        f.authorize,
-      ),
-      false,
-    );
-    f.setSavedBody(body.replace('id="price"', 'id="price" style="opacity:0"'));
-    assert.equal(
-      await verifyVintedListingSavedContent(
-        page,
-        '123',
-        '456',
-        expected,
-        uploaded,
-        [5],
-        f.authorize,
-      ),
-      false,
-    );
-    f.setSavedBody(
+      body.replace('id="price"', 'id="price" style="opacity:0"'),
       body.replace(
         '<div data-testid="media-upload-grid">',
         '<input type="checkbox" id="bump" checked><div data-testid="media-upload-grid">',
       ),
-    );
-    assert.equal(
-      await verifyVintedListingSavedContent(
-        page,
-        '123',
-        '456',
-        expected,
-        uploaded,
-        [5],
-        f.authorize,
-      ),
-      false,
-    );
+    ]) {
+      f.setSavedBody(unreadable);
+      assert.equal(await verify(), 'unverified');
+      assert.deepEqual(mismatches, []);
+    }
     f.setSavedBody(body);
     await assert.rejects(
       verifyVintedListingSavedContent(page, '123', '456', expected, uploaded, [5], () =>

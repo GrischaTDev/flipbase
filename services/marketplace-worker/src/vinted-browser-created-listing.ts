@@ -2,6 +2,9 @@ import type { Page } from 'playwright';
 import { setTimeout as wait } from 'node:timers/promises';
 import { withBrowserStepLimit } from './browser-step-limit.ts';
 import { vintedWardrobePageSize } from './vinted-publication-import-limits.ts';
+import type { VintedListingMismatch } from './vinted-browser-listing-result.ts';
+
+type WardrobeMismatch = VintedListingMismatch | 'multiple' | 'previous';
 
 export interface VintedCreatedListing {
   readonly externalId: string;
@@ -32,7 +35,8 @@ export async function findVintedCreatedListing(
   },
   authorize: () => Promise<void>,
   delaysMs: readonly number[] = retryDelaysMs,
-): Promise<VintedCreatedListing | 'missing' | 'unavailable' | 'mismatch'> {
+  onMismatch?: (field: WardrobeMismatch) => void,
+): Promise<VintedCreatedListing | 'missing' | 'unavailable' | 'mismatch' | 'unverified'> {
   if (
     !/^[1-9][0-9]{0,31}$/.test(expected.accountId) ||
     expected.photoFolders.length === 0 ||
@@ -40,7 +44,13 @@ export async function findVintedCreatedListing(
   )
     return 'unavailable';
   let outcome: 'missing' | 'unavailable' = 'unavailable';
-  for (const [attempt, delayMs] of delaysMs.entries()) {
+  const mismatch = (field: WardrobeMismatch) => {
+    onMismatch?.(field);
+    return 'mismatch' as const;
+  };
+  let conflict: { id: string; field: WardrobeMismatch | 'incomplete' } | undefined;
+  for (let attempt = 0; attempt < delaysMs.length || conflict; attempt++) {
+    const delayMs = conflict ? 300 : delaysMs[attempt];
     if (delayMs) await wait(delayMs);
     await authorize();
     let answer: Awaited<ReturnType<typeof readWardrobe>>;
@@ -51,35 +61,55 @@ export async function findVintedCreatedListing(
           expected.accountId,
           expected.photoFolders,
           attempt ? maximumPages : 1,
-          expected.externalId,
+          conflict?.id ?? expected.externalId,
         ),
         3_000,
       );
     } catch {
       // Die Weiterleitung nach dem Speichern kann das Dokument gerade wechseln.
+      if (conflict) return 'unverified';
       outcome = 'unavailable';
       continue;
     }
     await authorize();
-    if (typeof answer === 'string') return answer;
+    if (answer === 'unavailable') return conflict ? 'unverified' : answer;
+    if (answer === 'account') return mismatch('account');
+    if (typeof answer === 'string') {
+      if (conflict)
+        return answer === conflict.field && answer !== 'incomplete'
+          ? mismatch(answer)
+          : 'unverified';
+      if (!expected.externalId) return 'unavailable';
+      conflict = { id: expected.externalId, field: answer };
+      continue;
+    }
     if (answer.matches.length === 0) {
+      if (conflict) return 'unverified';
       outcome = answer.complete ? 'missing' : 'unavailable';
       continue;
     }
     const [listing] = answer.matches;
+    if (answer.matches.length > 1) return mismatch('multiple');
+    if (!listing || !/^[1-9][0-9]{0,31}$/.test(listing.id)) return 'unverified';
+    if (listing.id === expected.previousExternalId) return mismatch('previous');
+    const knownId = conflict?.id ?? expected.externalId;
+    if (knownId && listing.id !== knownId) return mismatch('item');
+    let field: WardrobeMismatch | 'incomplete';
     if (
-      answer.matches.length > 1 ||
-      !listing ||
-      !/^[1-9][0-9]{0,31}$/.test(listing.id) ||
-      listing.id === expected.previousExternalId ||
-      listing.title !== expected.title ||
-      Math.round(listing.amount * 100) !== expected.priceCents ||
-      listing.currency !== expected.currency
+      typeof listing.title !== 'string' ||
+      !Number.isFinite(listing.amount) ||
+      typeof listing.currency !== 'string'
     )
-      return 'mismatch';
-    if (listing.state === 'mismatch') return 'mismatch';
-    if (listing.state) return { externalId: listing.id, providerState: listing.state };
-    return 'unavailable';
+      field = 'incomplete';
+    else if (listing.title !== expected.title) field = 'title';
+    else if (Math.round(listing.amount * 100) !== expected.priceCents) field = 'price';
+    else if (listing.currency !== expected.currency) field = 'currency';
+    else if (listing.state === 'mismatch') field = 'status';
+    else if (listing.state) return { externalId: listing.id, providerState: listing.state };
+    else return conflict ? 'unverified' : 'unavailable';
+    if (conflict)
+      return field === conflict.field && field !== 'incomplete' ? mismatch(field) : 'unverified';
+    conflict = { id: listing.id, field };
   }
   return outcome;
 }
@@ -125,26 +155,30 @@ function readWardrobe(
           return 'unavailable';
         for (const item of body.items) {
           const photos: unknown[] = Array.isArray(item?.photos) ? item.photos : [];
-          if (
-            String(item?.user_id) !== accountId ||
-            photos.length !== photoFolders.length ||
-            !photos.every((photo, index) => {
-              const address = (photo as { url?: unknown } | null)?.url;
-              return (
-                typeof address === 'string' &&
-                /^https:\/\/images[0-9]*\.vinted\.net\/tc?\/([A-Za-z0-9_-]{33})\//.exec(
+          const knownItem = !!externalId && String(item?.id) === externalId;
+          if (String(item?.user_id) !== accountId) {
+            if (knownItem && item?.user_id != null) return 'account';
+            continue;
+          }
+          if (photos.length !== photoFolders.length) {
+            if (knownItem) return photos.length ? 'photo_count' : 'incomplete';
+            continue;
+          }
+          const folders = photos.map((photo) => {
+            const address = (photo as { url?: unknown } | null)?.url;
+            return typeof address === 'string'
+              ? /^https:\/\/images[0-9]*\.vinted\.net\/tc?\/([A-Za-z0-9_-]{33})\//.exec(
                   address,
-                )?.[1] === photoFolders[index]
-              );
-            })
-          ) {
-            if (
-              externalId &&
-              String(item?.id) === externalId &&
-              ((item?.user_id != null && String(item.user_id) !== accountId) ||
-                (String(item?.user_id) === accountId && Array.isArray(item?.photos)))
-            )
-              return 'mismatch';
+                )?.[1]
+              : undefined;
+          });
+          if (!folders.every((folder, index) => folder === photoFolders[index])) {
+            if (knownItem) {
+              if (folders.includes(undefined)) return 'incomplete';
+              return photoFolders.every((folder) => folders.includes(folder))
+                ? 'photo_order'
+                : 'photos';
+            }
             continue;
           }
           const flags = [item.is_draft, item.is_closed, item.is_reserved];
@@ -158,7 +192,7 @@ function readWardrobe(
           matches.push({
             id: String(item.id),
             title: item.title,
-            amount: Number(item.price?.amount),
+            amount: item.price?.amount == null ? NaN : Number(item.price.amount),
             currency: item.price?.currency_code,
             state: contradicted
               ? 'mismatch'

@@ -20,6 +20,9 @@ test('Fünf Direktuploads und ein Speicherklick reichen auch ohne Weiterleitung 
       'active',
       'dialog',
       'reordered',
+      'processing',
+      'price',
+      'incomplete',
       'blocked',
       'lost',
       'missing',
@@ -28,13 +31,20 @@ test('Fünf Direktuploads und ein Speicherklick reichen auch ohne Weiterleitung 
       'foreign',
     ] as const) {
       const page = await browser.newPage({ serviceWorkers: 'block' });
+      const profile = mode === 'processing' || mode === 'price' || mode === 'incomplete';
       const direct = mode === 'active' || mode === 'dialog' || mode === 'reordered';
-      const uploadedPhotoFolders = direct ? folders : folders.slice(0, 1);
+      const uploadedPhotoFolders = profile
+        ? folders.slice(0, 4)
+        : direct
+          ? folders
+          : folders.slice(0, 1);
       const form = await createVintedListingFormFixture(page, {
         publishing: true,
         localPreview: true,
         directUpload: true,
-        noSaveNavigation: true,
+        noSaveNavigation: !profile,
+        omitSaveHeader: profile,
+        saveRedirect: profile ? 'profile' : undefined,
         uploadedPhotoFolders,
         lostSaveResponse: mode === 'lost',
         saveResponse: mode === 'foreign' ? { item: { user_id: 999 } } : undefined,
@@ -94,6 +104,24 @@ test('Fünf Direktuploads und ein Speicherklick reichen auch ohne Weiterleitung 
       });
       await page.route('**/api/v2/item_upload/items/456', (route) => {
         itemGets++;
+        assert.equal(route.request().method(), 'GET');
+        if (mode === 'incomplete' && itemGets === 2)
+          return route.fulfill({ status: 404, json: {} });
+        if (mode === 'processing' && itemGets === 1)
+          return route.fulfill({
+            json: {
+              item: {
+                ...item,
+                is_processing: true,
+                is_hidden: true,
+                photos: item.photos.slice(0, 1),
+              },
+            },
+          });
+        if (mode === 'price' || mode === 'incomplete')
+          return route.fulfill({
+            json: { item: { ...item, price: { ...item.price, amount: '13.50' } } },
+          });
         return route.fulfill({
           json: {
             item: mode === 'reordered' ? { ...item, photos: [...item.photos].reverse() } : item,
@@ -114,7 +142,11 @@ test('Fünf Direktuploads und ein Speicherklick reichen auch ohne Weiterleitung 
         page,
         '123',
         'publish',
-        { ...listingClaimFixture.snapshot, images },
+        {
+          ...listingClaimFixture.snapshot,
+          images,
+          ...(profile ? { relistExternalId: '321', relistStage: 'publish' as const } : {}),
+        },
         async () => undefined,
         async () => undefined,
         async (id) => ({ id, fileName: 'jacke.jpg', mimeType: 'image/jpeg', bytes: jpeg }),
@@ -124,22 +156,41 @@ test('Fünf Direktuploads und ein Speicherklick reichen auch ohne Weiterleitung 
       if (mode === 'blocked') await assert.rejects(submit, { step: 'save_button_blocked' });
       else {
         const result = await submit;
-        if (mode === 'active' || mode === 'dialog' || mode === 'lost') {
+        if (mode === 'active' || mode === 'dialog' || mode === 'lost' || mode === 'processing') {
           assert.equal(result.outcome, 'confirmed', JSON.stringify({ mode, result, diagnostics }));
           assert.equal(result.externalId, '456');
+          assert.equal(result.providerState, 'active');
           assert.deepEqual(diagnostics, []);
+        } else if (mode === 'price' || mode === 'incomplete') {
+          assert.equal(result.outcome, 'outcome_unknown');
+          assert.equal(
+            result.errorCode,
+            mode === 'price'
+              ? 'provider_unconfirmed_saved_item_mismatch'
+              : 'provider_unconfirmed_saved_item_check',
+          );
+          assert.equal(
+            diagnostics[0]?.step,
+            mode === 'price' ? 'save_mismatch_price' : 'save_check_unavailable',
+          );
+          assert.equal(diagnostics[0]?.requested, false);
+          assert.equal(diagnostics[0]?.destination, 'profile');
+          assert.equal(diagnostics[0]?.relist, true);
+          assert.equal('uploadedPhotoFolders' in result, false);
         } else {
           assert.equal(result.outcome, 'outcome_unknown', mode);
           const diagnostic = diagnostics[0]!;
           assert.equal(
             diagnostic.step,
-            mode === 'reordered' || mode === 'foreign'
-              ? 'save_item_mismatch'
-              : mode === 'rejected'
-                ? 'save_rejected'
-                : mode === 'partial'
-                  ? 'save_check_unavailable'
-                  : 'save_check_missing',
+            mode === 'reordered'
+              ? 'save_mismatch_photo_order'
+              : mode === 'foreign'
+                ? 'save_mismatch_account'
+                : mode === 'rejected'
+                  ? 'save_rejected'
+                  : mode === 'partial'
+                    ? 'save_check_unavailable'
+                    : 'save_check_missing',
             mode,
           );
           assert.equal(
@@ -156,14 +207,18 @@ test('Fünf Direktuploads und ein Speicherklick reichen auch ohne Weiterleitung 
       assert.equal(form.uploads(), uploadedPhotoFolders.length, mode);
       assert.equal(
         form.saves(),
-        direct || mode === 'lost' || mode === 'rejected' || mode === 'foreign' ? 1 : 0,
+        direct || profile || mode === 'lost' || mode === 'rejected' || mode === 'foreign' ? 1 : 0,
         mode,
       );
-      assert.equal(itemGets, direct || mode === 'lost' ? 1 : 0, mode);
+      assert.equal(
+        itemGets,
+        profile || mode === 'reordered' ? 2 : direct || mode === 'lost' ? 1 : 0,
+        mode,
+      );
       assert.equal(editGets, 0, mode);
       assert.equal(
         wardrobeGets,
-        mode === 'lost' || mode === 'foreign'
+        profile || mode === 'lost' || mode === 'foreign'
           ? 1
           : mode === 'missing'
             ? 2
@@ -1097,7 +1152,7 @@ test('a missing or invalid creation response and a foreign landing never confirm
                 : response === 'no_item_id'
                   ? 'save_missing_id'
                   : code === 'saved_url'
-                    ? 'save_item_mismatch'
+                    ? 'save_mismatch_item'
                     : 'save_check_unavailable',
           relist: false,
           clicked: true,

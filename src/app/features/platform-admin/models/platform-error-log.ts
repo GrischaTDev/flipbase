@@ -1,4 +1,5 @@
 import {
+  listingCheckUnclearLabel,
   listingFieldLabels,
   listingSubmissionLabel,
   listingVerificationLabel,
@@ -68,7 +69,9 @@ const CODE_LABELS: Readonly<Record<string, string>> = {
   vinted_account_login_failed: 'Vinted-Kontoanmeldung fehlgeschlagen',
   provider_unconfirmed_active_evidence:
     'Aktive Veröffentlichung auf Vinted noch nicht nachgewiesen',
-  provider_unconfirmed_saved_form_match: 'Gespeichertes Vinted-Inserat weicht vom Auftrag ab',
+  provider_unconfirmed_saved_form_match: listingCheckUnclearLabel,
+  provider_unconfirmed_saved_item_mismatch: listingCheckUnclearLabel,
+  provider_unconfirmed_saved_item_check: listingCheckUnclearLabel,
   provider_unavailable: 'Die Verbindung zum Anbieter oder die Verarbeitung ist fehlgeschlagen',
   provider_unconfirmed_save_response: 'Vinted hat das Speichern nicht sofort bestätigt',
   source_partial: 'Kleiderschrank oder Postfach konnte nicht vollständig geprüft werden',
@@ -195,7 +198,12 @@ function detailValue(entry: string | number | boolean): string {
   if (listingVerificationLabel(raw)) return 'Formularprüfung';
   if (listingSubmissionLabel(raw)) {
     if (raw.startsWith('photo_')) return 'Fotoupload';
-    if (raw.startsWith('save_check_') || raw === 'save_item_mismatch') return 'Direktabgleich';
+    if (
+      raw.startsWith('save_check_') ||
+      raw.startsWith('save_mismatch_') ||
+      raw === 'save_item_mismatch'
+    )
+      return 'Direktabgleich';
     return 'Inserat speichern';
   }
   return VALUE_LABELS[raw] ?? raw;

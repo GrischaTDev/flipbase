@@ -1,5 +1,12 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-23 - Juna - Vinted-Inserate nach dem Speichern erneut prüfen
+
+- Bei widersprüchlichen Angaben im ersten Direktabruf liest Flipbase denselben Artikel nach 300 Millisekunden noch einmal. Das Formular wird nur einmal abgesendet. Ein eindeutiger erster Treffer bleibt schnell, ein fremdes Konto oder eine andere Artikelnummer sperrt die Bestätigung sofort.
+- Für Schals erkennt der Abgleich die passende ältere Damen- oder Herrenkategorie an der eindeutigen Zielgruppe. Bei unvollständigen oder wechselnden Ergebnissen bleibt der Auftrag offen.
+- Bei bestätigten Abweichungen nennen Kleiderschrank, Entwürfe, Aktionen und Fehlerprotokoll das betroffene Feld. Die Diagnose unterscheidet auch Anzahl, Reihenfolge und Zuordnung der Fotos, ohne private Inhalte zu protokollieren.
+- Browserfälle prüfen verzögerte Antworten mit und ohne Erstellungsbeleg, echte Abweichungen, unlesbare Daten und die Darstellung der Meldungen.
+
 ## 2026-12-23 - Juna - Kategorien im neuen Seitenmenü dauerhaft anzeigen
 
 - Die neue Seitenleiste zeigt die freigegebenen Ziele in festen Gruppen mit Symbol, Trennlinie und eingerückten Links. Beim Öffnen und Seitenwechsel bleibt das aktive Ziel im sichtbaren Bereich. Die ganze Leiste bleibt einklappbar.

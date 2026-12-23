@@ -20,6 +20,7 @@ export async function createVintedListingFormFixture(
     saveStatus?: number;
     saveContentType?: string;
     lostSaveResponse?: boolean;
+    omitSaveHeader?: boolean;
     uploadedPhotoFolders?: readonly string[];
     brandSearch?: 'matching' | 'wrong_label' | 'custom_only';
     brandSearchStartsEmpty?: boolean;
@@ -268,7 +269,7 @@ export async function createVintedListingFormFixture(
           if(source.tagName==='INPUT') {target.setAttribute('value',source.value);if(source.checked)target.setAttribute('checked','');else target.removeAttribute('checked');}
           else target.textContent=source.value;
         });
-        const response=await fetch('/api/v2/item_upload/items',{method:'POST',headers:{'X-Upload-Form':'true'},body:clone.outerHTML});
+        const response=await fetch('/api/v2/item_upload/items',{method:'POST',headers:${options.omitSaveHeader ? '{}' : "{'X-Upload-Form':'true'}"},body:clone.outerHTML});
         if(${options.publishing === true && !options.noSaveNavigation}){
           const body=await response.json();
           if(receiptMode && receiptMode!=='stale'){
