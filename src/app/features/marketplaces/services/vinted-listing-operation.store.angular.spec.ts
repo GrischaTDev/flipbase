@@ -2,7 +2,11 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ToastService } from '../../../shared/components/toast/toast.service';
-import { claimVintedAccountActionNotification } from './vinted-account-action-transport';
+import {
+  claimVintedAccountActionNotification,
+  VintedPhotoEditRejectedError,
+} from './vinted-account-action-transport';
+import { photoEditKey } from '../models/vinted-local-photo-edit';
 import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import type { MarketplaceEntry } from '../models/marketplace-read.models';
@@ -26,6 +30,32 @@ beforeEach(() => {
     ],
   });
   store = TestBed.inject(VintedListingOperationStore);
+});
+
+it('merkt nach nachweislichem Abbruch nur die Bildkennungen und Koordinaten dieses Nutzers und Kontos', async () => {
+  const item = { ...entry('retry', 'Eigener Artikel'), imageUrl: 'https://private.example.test/1' };
+  const crop = { x: 0.1, y: 0, width: 0.5, height: 0.9, rotation: 90 as const };
+  const edit = { base: ['fb:1', 'fb:2'], arranged: ['fb:2', 'fb:1'], crops: { 'fb:2': crop } };
+  const toast = vi.spyOn(TestBed.inject(ToastService), 'success');
+  await expect(
+    store.updateListing(
+      item,
+      async () => {
+        throw new VintedPhotoEditRejectedError('Fehlgeschlagen');
+      },
+      edit,
+    ),
+  ).rejects.toThrow();
+  const key = photoEditKey('user-a', item);
+  expect(JSON.parse(sessionStorage.getItem(key)!)).toEqual(edit);
+  expect(store.entries()[0]).toMatchObject({ state: 'error', message: 'Fehlgeschlagen' });
+  const reopened = TestBed.runInInjectionContext(() => new VintedListingOperationStore());
+  expect(reopened.failedPhotoEdit(item, edit.base)).toEqual(edit);
+  expect(reopened.failedPhotoEdit({ ...item, connectionId: 'other' }, edit.base)).toBeUndefined();
+  expect(sessionStorage.getItem(photoEditKey('user-b', item))).toBeNull();
+  expect(reopened.failedPhotoEdit(item, ['fb:1', 'fb:3'])).toBeUndefined();
+  expect(sessionStorage.getItem(key)).toBeNull();
+  expect(toast).not.toHaveBeenCalled();
 });
 
 it('zeigt die neueste Aktion zuerst und eine laufende Aktualisierung mit eigenem Text', async () => {

@@ -220,7 +220,15 @@ export interface BrowserInfo extends Pick<Browser, 'version'> {
     authorize: () => Promise<void>,
     photos?: import('./vinted-browser-listing-photo-order.ts').VintedListingPhotoArrangement,
     replacements?: readonly import('./vinted-browser-listing-photo-order.ts').VintedListingPhotoReplacement[],
+    onSavedPhotos?: (urls: readonly string[]) => void,
+    onPreparedPhotos?: (urls: readonly string[]) => Promise<void>,
   ): Promise<VintedEditResult>;
+  readListingPhotoUrls?(
+    accountId: string,
+    externalId: string,
+    authorize: () => Promise<void>,
+    expected: import('../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts').VintedListingContent,
+  ): Promise<readonly string[] | null>;
   updateListingPhotos?(
     accountId: string,
     externalId: string,

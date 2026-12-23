@@ -50,13 +50,15 @@ describe('Private Vinted-Fotos', () => {
 
   it('reserviert nur den vorbereiteten JPEG-Ausschnitt im Bereich dieses Inserats', async () => {
     const f = editService();
-    const result = await f.service.stageEditImages(scope, { 'fb:7': file });
+    const crop = { x: 0.1, y: 0, width: 0.6, height: 0.9, rotation: 0 as const };
+    const result = await f.service.stageEditImages(scope, { 'fb:7': file }, { 'fb:7': crop });
     expect(result).toEqual({ 'fb:7': 'fb:8' });
     expect(f.rpc).toHaveBeenCalledTimes(1);
     expect(f.rpc).toHaveBeenCalledWith('marketplace_reserve_listing_edit_image', {
       p_workspace_id: scope.workspaceId,
       p_connection_id: scope.connectionId,
       p_entry_id: scope.entryId,
+      p_crop: crop,
       p_file_name: file.name,
       p_mime_type: file.type,
       p_byte_size: file.size,
@@ -399,6 +401,72 @@ describe('Gesicherte Inseratoriginale', () => {
     await expect(f.service.entries(scope, page.items)).rejects.toThrow();
     expect(f.createSignedUrls).not.toHaveBeenCalled();
   });
+  it('hält den letzten Zuschnitt zum Nachbearbeiten und Wiederverwenden am Original', async () => {
+    const f = originalService();
+    const scope = { workspaceId: 'workspace-a', connectionId: 'account-a' };
+    const crop = { x: 0.1, y: 0, width: 0.6, height: 0.9, rotation: 90 as const };
+    const replacement = {
+      ...f.image,
+      id: '9',
+      storagePath: 'workspace-a/5/replacement.jpg',
+      originalImageId: '7',
+      originalCrop: crop,
+    };
+    const saved = {
+      ...draft,
+      connectionId: 'account-a',
+      images: [f.image],
+      photoOptions: { resize: null, crops: { '7': { ...crop, rotation: 0 } } },
+    };
+    const response = {
+      externalId: '98765',
+      draft: saved,
+      currentImages: [replacement],
+      currentPhotoOptions: { resize: null, crops: {} },
+    };
+    f.rpc.mockResolvedValue({ data: { items: [response] }, error: null });
+    f.createSignedUrls.mockResolvedValueOnce({
+      data: [
+        {
+          path: replacement.storagePath,
+          signedUrl: 'https://private.example.test/current',
+          error: null,
+        },
+        {
+          path: f.image.storagePath,
+          signedUrl: 'https://private.example.test/original',
+          error: null,
+        },
+      ],
+      error: null,
+    });
+    const page = parseMarketplacePage(
+      {
+        items: [{ ...scope, id: 'listing-1', externalId: '98765', listingPhotosEdited: true }],
+        total: 1,
+        nextCursor: null,
+      },
+      scope,
+    );
+    const [entry] = await f.service.entries(scope, page.items);
+    expect(entry.imageUrl).toBe('https://private.example.test/current');
+    expect(entry.coverCrop).toBeNull();
+    expect(entry.imageCrops).toEqual([null]);
+    expect(entry.localImageCrops).toEqual({ '9': crop });
+    expect(entry.localImagePaths).toEqual({ '9': f.image.storagePath });
+    const [source] = (await f.service.read(scope, '98765', true))!;
+    expect(source).toMatchObject({ storagePath: f.image.storagePath, crop });
+    const [original] = (await f.service.read(scope, '98765'))!;
+    expect(original.crop?.rotation).toBe(0);
+    const first = { ...response, currentImages: null, currentPhotoOptions: null };
+    f.rpc.mockResolvedValue({ data: { items: [first] }, error: null });
+    const [newEntry] = await f.service.entries(scope, [
+      { ...page.items[0], listingPhotosEdited: false },
+    ]);
+    expect(newEntry.coverCrop).toEqual({ ...crop, rotation: 0 });
+    expect(newEntry.imageCrops).toEqual([{ ...crop, rotation: 0 }]);
+  });
+
   it('zeigt die aktuelle lokale Reihe und erhält die ursprünglichen Dateien zum Relisten', async () => {
     const f = originalService();
     const scope = { workspaceId: 'workspace-a', connectionId: 'account-a' };

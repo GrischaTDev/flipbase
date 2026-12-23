@@ -1,6 +1,6 @@
 import { DestroyRef, Injectable, inject } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
-import type { MarketplaceEntry } from '../models/marketplace-read.models';
+import type { MarketplaceEntry, MarketplaceSnapshot } from '../models/marketplace-read.models';
 import type { MarketplaceConnection } from '../models/marketplace.models';
 import {
   vintedAccountEntryKey,
@@ -55,6 +55,35 @@ export class VintedListFirstPages {
     { readonly key: string; readonly promise: Promise<VintedAccountListPage> }
   >();
   private generation = 0;
+  private readonly pendingReads = new Set<Map<string, MarketplaceEntry>>();
+
+  /** Bereits gestartete Abfragen dürfen eine später bestätigte Bildänderung nicht verdrängen. */
+  async readWithPublicationUpdates<T extends MarketplaceSnapshot | VintedAccountListPage>(
+    read: () => Promise<T>,
+  ): Promise<T> {
+    const updates = new Map<string, MarketplaceEntry>();
+    this.pendingReads.add(updates);
+    try {
+      const result = await read();
+      if (!updates.size) return result;
+      const current = (entry: MarketplaceEntry) =>
+        updates.get(vintedAccountEntryKey(entry)) ?? entry;
+      if ('publications' in result) {
+        const page = result.publications;
+        return { ...result, publications: { ...page, items: page.items.map(current) } };
+      }
+      if ('items' in result) return { ...result, items: result.items.map(current) };
+      return result;
+    } finally {
+      this.pendingReads.delete(updates);
+    }
+  }
+
+  updatePublication(entry: MarketplaceEntry): void {
+    const key = vintedAccountEntryKey(entry);
+    for (const updates of this.pendingReads) updates.set(key, entry);
+    for (const pageKey of [...this.pages.keys()]) this.updateEntry(pageKey, entry);
+  }
 
   get({ key }: Pick<VintedAccountListVersion, 'key'>): VintedAccountListPage | null {
     const cached = this.pages.get(key);
@@ -84,7 +113,7 @@ export class VintedListFirstPages {
     const running = this.inFlight.get(requestKey);
     if (running) return running.promise;
     const generation = this.generation;
-    const promise = read();
+    const promise = this.readWithPublicationUpdates(read);
     const entry = { key: version.key, promise };
     this.inFlight.set(requestKey, entry);
     promise.then(
@@ -128,6 +157,7 @@ export class VintedListFirstPages {
 
   clear(): void {
     this.generation++;
+    this.pendingReads.clear();
     this.pages.clear();
     this.inFlight.clear();
   }

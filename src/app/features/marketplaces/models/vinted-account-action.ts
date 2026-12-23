@@ -1,4 +1,6 @@
-import { actionPreviewImageUrl } from './action-preview-image';
+import { actionPreviewImageUrl, actionPreviewStoragePath } from './action-preview-image';
+import { parseVintedImageCrop } from './vinted-listing-photo-options';
+import type { ImageCrop } from '../../../core/models/image-crop';
 import type { AccountScope } from './marketplace.models';
 import { vintedShippingLabelErrorMessage } from './vinted-shipping-label';
 
@@ -49,6 +51,9 @@ export interface VintedAccountAction extends AccountScope {
   readonly title: string | null;
   /** Bild des betroffenen Inserats oder Gesprächs, falls gespeichert. */
   readonly imageUrl?: string | null;
+  readonly coverStoragePath?: string | null;
+  readonly coverCrop?: ImageCrop | null;
+  readonly canRetryPhotoEdit?: boolean;
   readonly kind: VintedAccountActionKind;
   readonly state: VintedAccountActionState;
   readonly version: number;
@@ -140,6 +145,10 @@ export function parseVintedAccountAction(value: unknown, scope: AccountScope): V
     entryId,
     title,
     imageUrl: actionPreviewImageUrl(row['imageUrl']),
+    coverStoragePath: actionPreviewStoragePath(row['coverStoragePath']),
+    coverCrop: parseVintedImageCrop(row['coverCrop']),
+    canRetryPhotoEdit:
+      kind === 'listing_edit_intent' && state === 'failed' && row['canRetryPhotoEdit'] === true,
     kind: kind as VintedAccountActionKind,
     state: state as VintedAccountActionState,
     version,
@@ -223,6 +232,8 @@ export function vintedAccountActionStatus(
     return 'Wartet';
   }
   if (action.state === 'failed') {
+    if (action.canRetryPhotoEdit)
+      return 'Aktualisierung fehlgeschlagen. Die Änderungen wurden nicht an Vinted gesendet.';
     if (
       action.result &&
       typeof action.result === 'object' &&

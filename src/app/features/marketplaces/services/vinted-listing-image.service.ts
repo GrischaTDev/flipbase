@@ -1,4 +1,6 @@
 import type { VintedListingPhotoOptions } from '../models/vinted-listing-photo-options';
+import type { ImageCrop } from '../../../core/models/image-crop';
+import { renderVintedListingPhoto } from '../../../../../supabase/functions/_shared/vinted-listing-photo-renderer.mjs';
 import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import type { ListingImageDraft } from '../../../shared/components/listing-image-editor/listing-image-draft';
@@ -125,6 +127,28 @@ export class VintedListingImageService {
       previewUrl: urls.get(image.storagePath)!,
     }));
   }
+  /** Erst beim erneuten Speichern einen nur als Koordinaten gemerkten Ausschnitt erzeugen. */
+  async renderSavedCrop(storagePath: string, crop: ImageCrop): Promise<File> {
+    const blob = await this.downloadOriginal(storagePath);
+    const base64 = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(',')[1]!);
+      reader.onerror = () => reject(new Error('Das Original konnte nicht gelesen werden.'));
+      reader.readAsDataURL(blob);
+    });
+    const result = await renderVintedListingPhoto({
+      base64,
+      mimeType: blob.type,
+      crop,
+      resize: 1200,
+    });
+    return new File(
+      [Uint8Array.from(atob(result), (char) => char.charCodeAt(0))],
+      'ausschnitt.jpg',
+      { type: 'image/jpeg' },
+    );
+  }
+
   private async validateImage(file: File): Promise<void> {
     const error = vintedDraftImageError(file);
     if (error) throw new Error(error);
@@ -154,6 +178,7 @@ export class VintedListingImageService {
   async stageEditImages(
     scope: { workspaceId: string; connectionId: string; entryId: string },
     files: Readonly<Record<string, File>>,
+    crops: Readonly<Record<string, ImageCrop>> = {},
   ): Promise<Readonly<Record<string, string>>> {
     const staged = new Map<string, string>();
     const replacements: Record<string, string> = {};
@@ -172,6 +197,7 @@ export class VintedListingImageService {
             p_workspace_id: scope.workspaceId,
             p_connection_id: scope.connectionId,
             p_entry_id: scope.entryId,
+            ...(crops[key] ? { p_crop: { ...crops[key] } } : {}),
             p_file_name: file.name,
             p_mime_type: file.type,
             p_byte_size: file.size,

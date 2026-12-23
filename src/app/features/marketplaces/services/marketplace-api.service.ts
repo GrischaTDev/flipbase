@@ -423,7 +423,8 @@ export class MarketplaceApiService {
       },
       scope,
     ).items[0];
-    return (await this.originals.entries(scope, [entry]))[0] ?? null;
+    // Ein Einzelabruf nach einer Bestätigung muss auch die Fotoreihe neu aus der Datenbank lesen.
+    return (await this.originals.entries(scope, [entry], true))[0] ?? null;
   }
 
   async readConversationItemTarget(

@@ -1,5 +1,7 @@
 import { setTimeout as wait } from 'node:timers/promises';
 import type { Page } from 'playwright';
+import { observeVintedPhotoUpload } from './vinted-browser-listing-photos.ts';
+import { VintedListingReadError } from './vinted-listing-read-error.ts';
 import type { VintedListingPhotoCrop } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
 import {
   vintedListingFormSelector,
@@ -10,6 +12,8 @@ import {
   hasUniqueVintedListingPhotoFolder,
   isVintedListingPhotoUrl,
   matchingVintedListingPhotoAliasFolder,
+  vintedListingPhotoFolder,
+  directPhotoFolder,
 } from './vinted-listing-photo-variants.ts';
 
 export {
@@ -129,11 +133,17 @@ export function isNewVintedListingPhoto(
   known: readonly string[],
 ): boolean {
   const knownIdentities = new Set(known.map(photoIdentity));
+  const knownFolders = new Set(known.map(vintedListingPhotoFolder));
   return (
     urls.length > 0 &&
     urls.every((url) => {
       const identity = photoIdentity(url);
-      return identity !== null && !knownIdentities.has(identity);
+      const folder = vintedListingPhotoFolder(url);
+      return (
+        identity !== null &&
+        !knownIdentities.has(identity) &&
+        (!folder || !knownFolders.has(folder))
+      );
     })
   );
 }
@@ -174,6 +184,7 @@ export function sameVintedListingPhotos(
 }
 
 function photoIdentity(address: string): string | null {
+  if (directPhotoFolder(address)) return address;
   return isVintedListingPhotoUrl(address) ? (vintedListingPhotoAssetKey(address) ?? address) : null;
 }
 
@@ -198,7 +209,11 @@ export function sameVintedListingPhotoAssets(
     )
       return false;
     if (leftIdentity !== rightIdentity) {
-      const folder = matchingVintedListingPhotoAliasFolder(url, other);
+      const direct = directPhotoFolder(other);
+      const folder =
+        direct && vintedListingPhotoAssetKey(url) && vintedListingPhotoFolder(url) === direct
+          ? direct
+          : matchingVintedListingPhotoAliasFolder(url, other);
       if (
         !folder ||
         !hasUniqueVintedListingPhotoFolder(folder, left) ||
@@ -230,8 +245,10 @@ export function resolveVintedListingPhotoOrder(
 
 async function gridUrls(page: Page): Promise<readonly string[] | null> {
   const state = await page.evaluate(collectVintedListingPhotoState);
-  if (!state.valid || state.items.some((item) => !item.ready || item.url === null)) return null;
-  return state.items.map((item) => item.url as string);
+  if (!state.valid || state.items.some((item) => !item.ready || !(item.url ?? item.localUrl)))
+    return null;
+  // Lokale Adressen zählen nur bei exakter Übereinstimmung mit der zuvor bestätigten Kachel.
+  return state.items.map((item) => (item.url ?? item.localUrl)!);
 }
 
 async function gridShows(
@@ -376,6 +393,8 @@ export async function replaceVintedListingPhotos(
   check: () => Promise<void>,
   onStep: (step: 'remove' | 'upload' | 'move') => void = () => undefined,
   uploadTimeoutMs = 20_000,
+  uploadReceipts = new Map<string, string>(),
+  accountId = '',
 ): Promise<readonly string[]> {
   const indexes = replacements.map((replacement) => replacement.index);
   if (
@@ -389,7 +408,9 @@ export async function replaceVintedListingPhotos(
   await waitForGrid(page, expected);
   const input = page.locator(`${vintedListingFormSelector} input[name="photos"][type="file"]`);
   for (const replacement of [...replacements].sort((a, b) => a.index - b.index)) {
-    const { index } = replacement;
+    // Beim vollständigen Austausch wandern alle neuen Bilder in Auswahlreihenfolge ans Ende.
+    const replaceAll = replacements.length === current.length;
+    const index = replaceAll ? 0 : replacement.index;
     onStep('remove');
     await check();
     const remove = page.locator(
@@ -401,51 +422,96 @@ export async function replaceVintedListingPhotos(
     await waitForGrid(page, remaining);
     onStep('upload');
     await check();
-    if ((await input.count()) !== 1 || !(await input.isEnabled())) throw invalid();
+    if ((await input.count()) !== 1 || !(await input.isEnabled()))
+      throw new VintedListingReadError('photo_input_not_ready');
     const accepted = (await input.getAttribute('accept'))
       ?.split(',')
       .map((type) => type.trim().toLowerCase());
-    if (accepted && !accepted.includes(replacement.mimeType)) throw invalid();
-    await input.setInputFiles(
-      {
-        name: replacement.fileName,
-        mimeType: replacement.mimeType,
-        buffer: Buffer.from(
-          replacement.bytes.buffer,
-          replacement.bytes.byteOffset,
-          replacement.bytes.byteLength,
-        ),
-      },
-      { timeout: 10_000 },
-    );
-    // Die Kopie erscheint am Ende; davor muss das Raster unverändert bleiben.
+    if (accepted && !accepted.includes(replacement.mimeType))
+      throw new VintedListingReadError('photo_input_not_ready');
+    const watch = observeVintedPhotoUpload(page, accountId);
     let uploaded: string | null = null;
-    for (const deadline = Date.now() + uploadTimeoutMs; Date.now() < deadline;) {
-      const state = await page.evaluate(collectVintedListingPhotoState);
-      if (
-        !state.valid ||
-        state.items.length > remaining.length + 1 ||
-        remaining.some((url, position) => state.items[position]?.url !== url)
-      )
-        throw invalid();
-      const last = state.items[remaining.length];
-      if (
-        last?.ready &&
-        last.url &&
-        isNewVintedListingPhoto([last.url], [...current, ...remaining])
-      ) {
-        uploaded = last.url;
-        break;
+    try {
+      await input.setInputFiles(
+        {
+          name: replacement.fileName,
+          mimeType: replacement.mimeType,
+          buffer: Buffer.from(
+            replacement.bytes.buffer,
+            replacement.bytes.byteOffset,
+            replacement.bytes.byteLength,
+          ),
+        },
+        { timeout: 10_000 },
+      );
+      // Die Kopie erscheint am Ende; davor muss das Raster unverändert bleiben.
+      for (const deadline = Date.now() + uploadTimeoutMs; Date.now() < deadline;) {
+        const state = await page.evaluate(collectVintedListingPhotoState);
+        if (
+          !state.valid ||
+          state.items.length > remaining.length + 1 ||
+          remaining.some(
+            (url, position) =>
+              (state.items[position]?.url ?? state.items[position]?.localUrl) !== url,
+          )
+        )
+          throw new VintedListingReadError('photo_preview_grid');
+        const last = state.items[remaining.length];
+        const receipt = watch.receipt;
+        if (typeof receipt === 'string') throw new VintedListingReadError(receipt);
+        if (watch.requests > 1) throw new VintedListingReadError('photo_upload_unverified');
+        const proof = receipt && ('url' in receipt ? receipt.url : 'id:' + receipt.directImageId);
+        const known = [...current, ...remaining.map((url) => uploadReceipts.get(url) ?? url)];
+        if (last?.ready && last.url && (!watch.requests || proof)) {
+          if (
+            (proof && !sameVintedListingPhotoAssets([last.url], [proof])) ||
+            !isNewVintedListingPhoto([last.url], known)
+          )
+            throw new VintedListingReadError('photo_preview_confirm');
+          uploaded = last.url;
+          break;
+        }
+        if (last?.ready && last.localUrl && proof && watch.requests === 1) {
+          if (uploadReceipts.has(last.localUrl) || !isNewVintedListingPhoto([proof], known))
+            throw new VintedListingReadError('photo_preview_confirm');
+          // Firefox kann die lokale Vorschau nach der Quittung einmal austauschen.
+          await check();
+          const confirmed = await gridUrls(page);
+          if (
+            !confirmed ||
+            confirmed.length !== remaining.length + 1 ||
+            !sameVintedListingPhotos(confirmed.slice(0, -1), remaining)
+          ) {
+            await wait(150);
+            continue;
+          }
+          uploaded = confirmed[remaining.length]!;
+          if (watch.requests !== 1 || uploadReceipts.has(uploaded))
+            throw new VintedListingReadError('photo_preview_confirm');
+          if (uploaded.startsWith('blob:')) uploadReceipts.set(uploaded, proof);
+          else if (!sameVintedListingPhotoAssets([uploaded], [proof]))
+            throw new VintedListingReadError('photo_preview_confirm');
+          break;
+        }
+        await wait(150);
       }
-      await wait(150);
+      if (!uploaded)
+        throw new VintedListingReadError(
+          watch.receipt
+            ? 'photo_receipt_without_tile'
+            : watch.requests
+              ? 'photo_upload_pending'
+              : 'photo_upload_unseen',
+        );
+    } finally {
+      watch.close();
     }
-    if (!uploaded) throw invalid();
     const withUpload = [...remaining, uploaded];
     await waitForGrid(page, withUpload);
     onStep('move');
     await check();
     expected =
-      index === remaining.length
+      replaceAll || index === remaining.length
         ? withUpload
         : await movePhotoForward(page, withUpload, remaining.length, index);
   }

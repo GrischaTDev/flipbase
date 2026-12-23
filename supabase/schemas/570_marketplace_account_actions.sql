@@ -89,6 +89,8 @@ create table public.marketplace_account_actions (
   absolute_expires_at timestamptz,
   attempts integer not null default 0 check(attempts between 0 and 3),
   write_started_at timestamptz,
+  -- Privater Vorabbeleg für die rein lesende Nachprüfung einer Galerieänderung.
+  prepared_photo_urls text[],
   result jsonb check(result is null or octet_length(result::text)<=4194304),
   error_code text check(error_code is null or error_code ~ '^[a-z_]{1,80}$'),
   created_at timestamptz not null default clock_timestamp(),
@@ -325,7 +327,9 @@ $$;
 
 create or replace function public.marketplace_account_action_public(p_action public.marketplace_account_actions)
 returns jsonb language plpgsql stable security invoker set search_path='' as $$
-declare v_wait text; v_blocker uuid;
+declare v_wait text; v_blocker uuid; v_cover_path text; v_cover_crop jsonb;
+  v_photos jsonb := p_action.payload#>'{intent,photos}';
+  v_first text := v_photos#>>'{desired,0}';
 begin
   if p_action.state='queued' then
     if p_action.is_write and p_action.resource_key is not null then
@@ -342,7 +346,33 @@ begin
       else public.marketplace_browser_slot_status(p_action.workspace_id,p_action.connection_id,
         public.marketplace_browser_job_reads_directly('account_action',p_action.public_id::text,p_action.workspace_id,p_action.connection_id)) end;
   end if;
+  if p_action.entry_kind = 'publication' and p_action.history_purged_at is null then
+    -- Die Aktion zeigt das gewählte Titelbild. Ein Ersatz muss genau diesem
+    -- Bearbeiter, Inserat und Entwurf gehören. JPEG-Ausgaben sind bereits zugeschnitten.
+    select coalesce(r.storage_path, img->>'storagePath'),
+      case when r.id is null then public.marketplace_listing_source_options(s)->'crops'->(img->>'id') end
+    into v_cover_path, v_cover_crop
+    from public.marketplace_listing_photo_sources s
+    join public.marketplace_account_entries e on e.workspace_id = s.workspace_id and e.connection_id = s.connection_id
+      and e.external_id = s.external_id and e.id = p_action.entry_id and e.kind = 'publication'
+    cross join lateral jsonb_array_elements(coalesce(s.current_images, s.images)) with ordinality i(img, pos)
+    left join public.marketplace_listing_images r on p_action.kind = 'listing_edit_intent'
+      and r.workspace_id = s.workspace_id and r.draft_id = s.draft_id and r.edit_entry_id = e.id
+      and r.created_by = p_action.requested_by and r.state in ('pending','ready')
+      and 'fb:' || r.id::text = v_photos->'replacements'->>v_first
+    where s.workspace_id = p_action.workspace_id and s.connection_id = p_action.connection_id
+      and s.external_account_id = p_action.external_account_id and s.external_id = p_action.external_id
+      and case when p_action.kind = 'listing_edit_intent' and v_first ~ '^fb:[1-9][0-9]{0,18}$'
+        then 'fb:' || (img->>'id') in (v_first, v_photos->'replacements'->>v_first)
+        else pos = 1 end
+    limit 1;
+  end if;
   return jsonb_build_object('id',p_action.public_id,'workspaceId',p_action.workspace_id,'connectionId',p_action.connection_id,'requestId',p_action.request_id,
+    'coverStoragePath',v_cover_path,'coverCrop',v_cover_crop,
+    'canRetryPhotoEdit',coalesce(p_action.kind = 'listing_edit_intent' and p_action.state = 'failed'
+      and p_action.write_started_at is null and p_action.history_purged_at is null
+      and p_action.requested_by = (select auth.uid())
+      and v_first ~ '^fb:[1-9][0-9]{0,18}$',false),
     'kind',p_action.kind,'state',p_action.state,'version',p_action.version,'waitReason',v_wait,'errorCode',p_action.error_code,'result',p_action.result,'entryId',p_action.entry_id,'title',p_action.title,
     'imageUrl',(select coalesce(entry.body->>'imageUrl',entry.body->>'itemImageUrl') from public.marketplace_account_entries entry
       where entry.id=p_action.entry_id and entry.workspace_id=p_action.workspace_id and entry.connection_id=p_action.connection_id),
@@ -555,14 +585,12 @@ create or replace function public.marketplace_account_action_begin_write(p_actio
 returns boolean language plpgsql volatile security invoker set search_path='' as $$
 begin
   if public.marketplace_account_action_check(p_action_id,p_claim_token,p_worker_id,p_worker_epoch,p_runner_id,false)->>'active'<>'true' then return false; end if;
-  update public.marketplace_account_actions set write_started_at=coalesce(write_started_at,clock_timestamp()) where public_id=p_action_id and is_write;
+  update public.marketplace_account_actions set write_started_at=coalesce(write_started_at,clock_timestamp())
+    where public_id=p_action_id and is_write and (kind <> 'listing_edit_intent' or write_started_at is null);
   return found;
 end;
 $$;
 
--- Ungeklärte, rein lesend nachprüfbare Änderungen erhalten sofort eine automatische Nachprüfung.
--- Sonst sperrt das unklare Ergebnis alle späteren Schreibaufträge auf dasselbe Inserat, bis jemand
--- von Hand nachprüft. Höchstens zwei Prüfungen je Ergebnis; danach bleibt der manuelle Weg.
 -- Lesend nachprüfbare Schreibaktionen: Sie vergleichen vor dem Schreiben den aktuellen Anbieterstand
 -- oder setzen nur Zielwerte und lassen sich daher gefahrlos nachprüfen und wiederholen.
 create or replace function public.marketplace_account_action_self_guarded(p_kind text)
@@ -581,13 +609,14 @@ returns boolean language sql stable security invoker set search_path='' as $$
       and exists(select 1 from public.marketplace_account_actions previous where previous.public_id=p_previous_job_id::uuid and public.marketplace_account_action_self_guarded(previous.kind))));
 $$;
 
--- Plant die nächste lesende Nachprüfung mit wachsendem Abstand (1, 5, 15 Minuten), damit ein
--- träge speicherndes Vinted nicht sofort als "nicht gespeichert" gilt. Nach drei Versuchen
--- bleibt die manuelle Nachprüfung.
+-- Drei rein lesende Prüfungen. Mit einem gesicherten Fotobeleg ist ein früher
+-- Abgleich möglich. Bei Kontosperren und ohne Beleg gelten die bisherigen Abstände.
 create or replace function public.marketplace_account_action_auto_reconcile(p_action public.marketplace_account_actions)
 returns void language plpgsql volatile security invoker set search_path='' as $$
 declare v_payload jsonb:=jsonb_build_object('actionId',p_action.public_id); v_attempts integer;
   v_owner uuid:=public.marketplace_account_owner(p_action.workspace_id);
+  v_pauses text[] := array['login_required','identity_changed','challenge_required','rate_limited'];
+  v_delay interval;
 begin
   if v_owner is null then return; end if;
   if p_action.state<>'outcome_unknown' or p_action.history_purged_at is not null
@@ -595,11 +624,25 @@ begin
     or exists(select 1 from public.marketplace_account_actions where reconciliation_action_id=p_action.public_id and state in ('queued','running')) then return; end if;
   select count(*) into v_attempts from public.marketplace_account_actions where reconciliation_action_id=p_action.public_id;
   if v_attempts>=3 then return; end if;
+  -- finish plant vor dem Aktualisieren der Kontopause. Deshalb dort gemeldete
+  -- Sperren auch am Auftrag und an den bisherigen Folgeprüfungen berücksichtigen.
+  if p_action.kind = 'listing_edit_intent' and cardinality(p_action.prepared_photo_urls) > 0
+    and not (coalesce(p_action.error_code, '') = any(v_pauses))
+    and public.marketplace_cloud_write_available(p_action.workspace_id, p_action.connection_id)
+    and exists (select from public.marketplace_connections c where c.workspace_id = p_action.workspace_id
+      and c.id = p_action.connection_id and c.status = 'connected' and not c.account_banned
+      and c.external_account_id = p_action.external_account_id)
+    and not exists (select from public.marketplace_account_actions a where a.reconciliation_action_id = p_action.public_id
+      and a.error_code = any(v_pauses)) then
+    v_delay := case v_attempts when 0 then interval '5 seconds' when 1 then interval '15 seconds' else interval '45 seconds' end;
+  else
+    v_delay := case v_attempts when 0 then interval '1 minute' when 1 then interval '5 minutes' else interval '15 minutes' end;
+  end if;
   insert into public.marketplace_account_actions(workspace_id,connection_id,requested_by,request_id,request_hash,kind,payload,external_account_id,provider_profile_id,title,is_write,reconciliation_action_id,not_before)
     values(p_action.workspace_id,p_action.connection_id,v_owner,gen_random_uuid(),
       encode(pg_catalog.sha256(convert_to(jsonb_build_array('outcome_reconcile',v_payload)::text,'utf8')),'hex'),
       'outcome_reconcile',v_payload,p_action.external_account_id,p_action.provider_profile_id,p_action.title,false,p_action.public_id,
-      clock_timestamp()+case v_attempts when 0 then interval '1 minute' when 1 then interval '5 minutes' else interval '15 minutes' end);
+      clock_timestamp()+v_delay);
 end;
 $$;
 revoke all on function public.marketplace_account_action_auto_reconcile(public.marketplace_account_actions) from public,anon,authenticated;
@@ -913,7 +956,9 @@ begin
   return jsonb_build_object('actionId',v_action.public_id,'claimToken',v_action.claim_token,'workspaceId',v_action.workspace_id,'connectionId',v_action.connection_id,'userId',v_action.requested_by,
     'externalAccountId',v_action.external_account_id,'providerProfileId',v_action.provider_profile_id,'workerId',p_worker_id,'workerEpoch',p_worker_epoch,'runnerId',p_runner_id,
     'sessionId',v_session.public_id,'expiresAt',v_session.expires_at,'absoluteExpiresAt',v_session.absolute_expires_at,'actionKind',v_action.kind,'payload',v_action.payload,'target',public.marketplace_account_action_target(v_action),
-    'reconciliationContext',case when v_parent.id is not null then jsonb_build_object('actionId',v_parent.public_id,'kind',v_parent.kind,'payload',v_parent.payload,'target',public.marketplace_account_action_target(v_parent),'result',v_parent.result,'startedAt',v_parent.started_at) end);
+    'reconciliationContext',case when v_parent.id is not null then jsonb_build_object('actionId',v_parent.public_id,'kind',v_parent.kind,
+      'userId',v_parent.requested_by,'photoUrls',v_parent.prepared_photo_urls,
+      'payload',v_parent.payload,'target',public.marketplace_account_action_target(v_parent),'result',v_parent.result,'startedAt',v_parent.started_at) end);
 end;
 $$;
 
@@ -1011,6 +1056,10 @@ begin
   end if;
   if old.history_purged_at is not null and row(new.payload,new.result,new.state,new.history_purged_at) is distinct from row(old.payload,old.result,old.state,old.history_purged_at) then
     raise exception 'Anfragequittung ist unveränderlich' using errcode='22023';
+  end if;
+  -- Ein neuer Versuch übernimmt nie Belege aus einem früheren Browser.
+  if new.state not in ('running','outcome_unknown') or (new.state = 'running' and new.claim_token is distinct from old.claim_token) then
+    new.prepared_photo_urls := null;
   end if;
   if row(new.state,new.error_code,new.result,new.started_at,new.finished_at,new.history_purged_at)
     is distinct from row(old.state,old.error_code,old.result,old.started_at,old.finished_at,old.history_purged_at) then

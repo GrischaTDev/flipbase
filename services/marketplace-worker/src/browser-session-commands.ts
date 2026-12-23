@@ -21,6 +21,8 @@ interface PendingAction {
   id: string;
   sequence: number;
   event?: BrowserActionEvent;
+  preparedPhotos?: readonly string[];
+  savedPhotos?: readonly string[];
   saveDiagnostic?: VintedListingSaveDiagnostic;
   loginDiagnostics?: VintedLoginDiagnosticEvent[];
   sessionRefresh?: VintedSessionRefresh;
@@ -69,6 +71,12 @@ export class BrowserSessionCommands {
         },
         {
           beforeWrite: () => this.pause(pending, 'listing_begin'),
+          onPreparedPhotos: async (urls) => {
+            pending.preparedPhotos = urls;
+          },
+          onSavedPhotos: (urls) => {
+            pending.savedPhotos = urls;
+          },
           readPhotoChunk: (imageId, offset, asset) =>
             this.pausePhoto(pending, imageId, offset, asset),
           onSaveUnconfirmed: (diagnostic) => {
@@ -95,6 +103,7 @@ export class BrowserSessionCommands {
           this.publish(pending, {
             kind: 'result',
             value,
+            ...(pending.savedPhotos ? { savedPhotos: pending.savedPhotos } : {}),
             ...(pending.saveDiagnostic ? { saveDiagnostic: pending.saveDiagnostic } : {}),
           });
         })
@@ -213,6 +222,9 @@ export class BrowserSessionCommands {
                       ? 'before_write'
                       : 'authorize',
                 sequence: pending.sequence,
+                ...(kind === 'before_write' && pending.preparedPhotos
+                  ? { preparedPhotos: pending.preparedPhotos }
+                  : {}),
               },
       );
     });

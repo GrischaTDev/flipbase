@@ -24,6 +24,26 @@ const entryA = parseMarketplacePage(
 afterEach(() => TestBed.resetTestingModule());
 
 describe('VintedListFirstPages', () => {
+  it('bevorzugt einen bestätigten Zuschnitt auch gegenüber einer älteren laufenden Liste', async () => {
+    const cache = new VintedListFirstPages();
+    const version = vintedAccountListVersion('user-1', [accountA], {
+      workspaceId: accountA.workspaceId,
+      kind: 'publication',
+    });
+    const page = { items: [entryA], total: 1, nextCursor: null, filterCounts: {} };
+    cache.remember(version, page);
+    const pending = cache.loadFirstPage(version, async () => page);
+    const saved = {
+      ...entryA,
+      imageUrl: 'https://private.example.test/latest',
+      localImageIds: ['9'],
+      coverCrop: { x: 0.25, y: 0, width: 0.5, height: 1, rotation: 0 as const },
+    };
+    cache.updatePublication(saved);
+    expect(cache.get(version)?.items[0]).toEqual(saved);
+    expect((await pending).items[0]).toEqual(saved);
+    expect(cache.get(version)?.items[0]).toEqual(saved);
+  });
   it('behält die Einstiegseite auch bei neuer Synchronisierung und bündelt parallele Erstseitenabrufe', async () => {
     const cache = new VintedListFirstPages();
     const initialVersion = vintedAccountListVersion('user-1', [accountA], {

@@ -5,6 +5,8 @@ create table public.marketplace_listing_images (
   draft_id bigint not null,
   -- Bindet eine Bearbeitung an genau eine Veröffentlichung. Ein erneuter Import darf die Sicherung nicht löschen.
   edit_entry_id uuid,
+  -- Nur reine Zuschnitte sind auf dem unveränderten Ausgangsbild wieder editierbar.
+  edit_crop jsonb,
   storage_path text not null unique,
   file_name text not null check (length(file_name) between 1 and 255),
   mime_type text not null check (mime_type in ('image/jpeg','image/png','image/webp')),

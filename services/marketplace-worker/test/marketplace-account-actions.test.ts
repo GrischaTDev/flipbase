@@ -1676,6 +1676,10 @@ for (const scenario of [
   'wrong slot',
   'reconcile',
   'ambiguous',
+  'verified pair',
+  'pair swapped',
+  'pair after timeout',
+  'pair swapped after timeout',
   'text only',
 ]) {
   test('Flipbase gallery save: ' + scenario, async () => {
@@ -1683,25 +1687,29 @@ for (const scenario of [
     const [first, second] = current.photoUrls as [string, string];
     const replace = scenario !== 'reorder' && scenario !== 'text only';
     const fresh = 'https://images2.vinted.net/tc/fixtureC/f800/1788288108.webp';
+    const pair = scenario.includes('pair');
     const ambiguous = scenario === 'ambiguous';
-    const final = [
-      ambiguous ? fresh.replace('fixtureC', 'fixtureD') : second,
-      replace ? fresh : first,
-    ];
+    const multi = pair || ambiguous;
+    const folders = ['a'.repeat(33), 'b'.repeat(33)];
+    const receipt = folders.map((id) => 'id:' + id);
+    const final = multi
+      ? folders.map((folder) => 'https://images2.vinted.net/t/' + folder + '/f800/00000001.jpeg')
+      : [second, replace ? fresh : first];
+    if (scenario.includes('swapped')) final.reverse();
     const payload = localEditPayload(
       scenario === 'text only'
         ? null
         : {
             base: ['fb:1', 'fb:2'],
-            desired: ['fb:2', 'fb:1'],
+            desired: pair ? ['fb:1', 'fb:2'] : ['fb:2', 'fb:1'],
             ...(replace
-              ? { replacements: { 'fb:1': 'fb:3', ...(ambiguous ? { 'fb:2': 'fb:4' } : {}) } }
+              ? { replacements: { 'fb:1': 'fb:3', ...(multi ? { 'fb:2': 'fb:4' } : {}) } }
               : {}),
           },
     );
     if (scenario === 'text only')
       payload.intent.fields = { ...payload.intent.fields, title: 'Neuer Titel' };
-    const reconciling = scenario === 'reconcile' || ambiguous;
+    const reconciling = scenario === 'reconcile' || ambiguous || scenario.includes('after timeout');
     const imagePath = workspaceId + '/14/' + sessionId + '.jpg';
     const bytes = new Uint8Array([255, 216, 255, 1, 255, 217]);
     const { claim, store, calls } = fixture(
@@ -1710,19 +1718,15 @@ for (const scenario of [
       {
         images: [{ id: '1' }, { id: '2' }],
         providerUrls: scenario === 'conflict' ? [second, first] : current.photoUrls,
-        replacements: ambiguous
-          ? [{ id: '3' }, { id: '4' }]
-          : replace
-            ? [
-                {
-                  id: '3',
-                  byteSize: bytes.length,
-                  fileName: 'edit.jpg',
-                  storagePath: imagePath,
-                  mimeType: 'image/jpeg',
-                },
-              ]
-            : [],
+        replacements: replace
+          ? (multi ? ['3', '4'] : ['3']).map((id) => ({
+              id,
+              byteSize: bytes.length,
+              fileName: 'edit.jpg',
+              storagePath: imagePath,
+              mimeType: 'image/jpeg',
+            }))
+          : [],
       },
     );
     if (reconciling) {
@@ -1730,12 +1734,14 @@ for (const scenario of [
         target: claim.target,
         actionId: entryId,
         kind: 'listing_edit_intent',
+        ...(pair ? { photoUrls: receipt, userId: runnerId } : {}),
         payload,
       };
       claim.target = { ...claim.target, externalId: null, entryId: null, entryKind: null };
     }
     const downloads: string[] = [];
     let updates = 0;
+    let directReads = 0;
     const runner = new MarketplaceAccountActionRunner({
       url: 'https://db.example',
       serviceRoleKey: 'server',
@@ -1754,6 +1760,10 @@ for (const scenario of [
         run: async (_scope, _id, operation) =>
           operation({
             version: () => '',
+            readListingPhotoUrls: async () => {
+              directReads++;
+              return pair ? (reconciling ? final : current.photoUrls) : null;
+            },
             readListingContent: async () =>
               reconciling || updates
                 ? { ...current, photoUrls: scenario === 'wrong slot' ? [fresh, second] : final }
@@ -1766,8 +1776,16 @@ for (const scenario of [
               authorize,
               photos,
               files,
+              onSaved,
+              onPrepared,
             ) => {
-              if (scenario === 'text only') {
+              if (pair) {
+                assert.deepEqual(
+                  files?.map((file) => file.index),
+                  [0, 1],
+                );
+                await onPrepared!(receipt);
+              } else if (scenario === 'text only') {
                 assert.equal(content.title, 'Neuer Titel');
                 assert.equal(photos, undefined);
                 assert.equal(files, undefined);
@@ -1782,6 +1800,7 @@ for (const scenario of [
               }
               await beforeVintedWrite(authorize);
               updates++;
+              if (pair) onSaved!(final);
               return scenario === 'unconfirmed' ? 'unconfirmed' : 'confirmed';
             },
           }),
@@ -1795,26 +1814,46 @@ for (const scenario of [
     else {
       assert.deepEqual(plan?.p_live_urls, reconciling ? null : current.photoUrls);
       assert.deepEqual(plan?.p_base, ['1', '2']);
-      assert.deepEqual(plan?.p_desired, ['2', '1']);
-      assert.equal(plan?.p_user_id, userId);
+      assert.deepEqual(plan?.p_desired, pair ? ['1', '2'] : ['2', '1']);
+      assert.equal(plan?.p_user_id, pair && reconciling ? runnerId : userId);
       assert.deepEqual(
         plan?.p_replacements,
-        ambiguous ? { '1': '3', '2': '4' } : replace ? { '1': '3' } : {},
+        multi ? { '1': '3', '2': '4' } : replace ? { '1': '3' } : {},
       );
     }
     const shouldWrite = !reconciling && scenario !== 'conflict';
+    if (pair) {
+      assert.equal(directReads, 1);
+      if (shouldWrite) {
+        const index = calls.findIndex(
+          (call) => call.name === 'marketplace_account_action_prepare_photos',
+        );
+        assert.deepEqual(calls[index]?.body.p_photo_urls, receipt);
+        assert.ok(
+          index < calls.findIndex((call) => call.name === 'marketplace_account_action_begin_write'),
+        );
+      }
+    }
     assert.equal(updates, Number(shouldWrite));
     assert.deepEqual(
       downloads,
       shouldWrite && replace
-        ? ['https://db.example/storage/v1/object/marketplace-listing-media/' + imagePath]
+        ? Array(multi ? 2 : 1).fill(
+            'https://db.example/storage/v1/object/marketplace-listing-media/' + imagePath,
+          )
         : [],
     );
     const commits = calls.filter(({ name }) => name === 'marketplace_confirm_listing_edit_photos');
-    const confirmed = ['replace', 'reorder', 'reconcile'].includes(scenario);
+    const confirmed = [
+      'replace',
+      'reorder',
+      'reconcile',
+      'verified pair',
+      'pair after timeout',
+    ].includes(scenario);
     assert.equal(commits.length, Number(confirmed));
     if (confirmed) assert.deepEqual(commits[0]?.body.p_photo_urls, final);
-    if (ambiguous)
+    if (ambiguous || scenario === 'pair swapped after timeout')
       assert.equal((calls.at(-1)?.body.p_result as Record<string, unknown>).resolution, null);
     assert.equal(
       calls.at(-1)?.body.p_state,

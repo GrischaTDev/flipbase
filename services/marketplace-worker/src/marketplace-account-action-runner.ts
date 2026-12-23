@@ -254,7 +254,7 @@ function isPhotoOnlyListingEdit(
     !base ||
     !photos ||
     photos.crops ||
-    sameVintedListingPhotos(photos.base, photos.desired) ||
+    (sameVintedListingPhotos(photos.base, photos.desired) && !photos.replacements) ||
     categoryEdit ||
     extras ||
     !sameJson(fields, initialFields)
@@ -273,6 +273,41 @@ function isPhotoOnlyListingEdit(
     return false;
   }
 }
+/** Für reine lokale Fotoänderungen reicht das geordnete Raster. Vor dem Klick
+ * prüft die Bearbeitungsmaske die Ausgangsdaten erneut. */
+async function readEditSource(
+  browser: BrowserInfo,
+  account: string,
+  external: string,
+  authorize: () => Promise<void>,
+  intent?: VintedListingEditIntent,
+) {
+  if (
+    intent?.base &&
+    intent.photos &&
+    isLocalPhotoList(intent.photos.base) &&
+    browser.readListingPhotoUrls &&
+    isPhotoOnlyListingEdit(intent, account, external)
+  ) {
+    const photoUrls = await browser.readListingPhotoUrls(
+      account,
+      external,
+      authorize,
+      intent.base.content,
+    );
+    if (photoUrls)
+      return {
+        ...intent.base,
+        externalAccountId: account,
+        externalId: external,
+        aiPhoto: false,
+        bump: false,
+        photoUrls,
+      };
+  }
+  return required(browser.readListingContent)(account, external, authorize);
+}
+
 interface RunnerOptions extends AccountActionStoreOptions {
   publishableKey: string;
   broker: Pick<
@@ -647,7 +682,7 @@ export class MarketplaceAccountActionRunner {
             ),
           );
         }
-        const live = await required(browser.readListingContent)(account, external, authorize);
+        const live = await readEditSource(browser, account, external, authorize, intent);
         const resolved = resolveVintedListingEditIntent(intent, live);
         const local =
           photos && isLocalPhotoList(photos.base)
@@ -663,6 +698,8 @@ export class MarketplaceAccountActionRunner {
               )
             : undefined;
         if (local === null) return { status: 'conflict' };
+        let prepared: readonly string[] | undefined;
+        let confirmed: readonly string[] | undefined;
         const status = await required(browser.updateListingContent)(
           account,
           external,
@@ -671,13 +708,34 @@ export class MarketplaceAccountActionRunner {
           authorize,
           local?.photos ?? resolved.photos ?? undefined,
           local?.files,
+          (urls) => {
+            confirmed = urls;
+          },
+          local?.files.length
+            ? async (urls) => {
+                if (prepared || !savedPhotosMatch(urls, local.photos))
+                  throw new Error('Ungültiger Fotobeleg');
+                await authorize();
+                if (
+                  (await this.options.store.rpc('marketplace_account_action_prepare_photos', {
+                    ...actionBinding(scope),
+                    p_photo_urls: urls,
+                  })) !== true
+                )
+                  throw new Error('Fotobeleg konnte nicht gesichert werden');
+                prepared = urls;
+              }
+            : undefined,
         );
         if (local) {
           if (status !== 'confirmed') return { status };
-          const saved = local.files.length
-            ? (await required(browser.readListingContent)(account, external, authorize)).photoUrls
-            : local.photos.desired;
+          const saved =
+            confirmed ??
+            (local.files.length
+              ? (await readEditSource(browser, account, external, authorize, intent)).photoUrls
+              : local.photos.desired);
           if (
+            (prepared ? !sameVintedListingPhotoAssets(saved, prepared) : local.files.length > 1) ||
             !savedPhotosMatch(saved, local.photos) ||
             !(await local.confirm(resolved.content, saved))
           )
@@ -907,7 +965,12 @@ export class MarketplaceAccountActionRunner {
         String(parent.kind),
       )
     ) {
-      const current = await required(browser.readListingContent)(account, external, authorize);
+      const intent =
+        parent.kind === 'listing_edit_intent'
+          ? (validateAccountActionPayload('listing_edit_intent', payload)
+              .intent as VintedListingEditIntent)
+          : undefined;
+      const current = await readEditSource(browser, account, external, authorize, intent);
       let confirmedPhotoUrls: readonly string[] | undefined;
       let localPhotosCommitted = false;
       if (parent.kind === 'price_save' && current.content.priceCents === payload.priceCents)
@@ -943,10 +1006,7 @@ export class MarketplaceAccountActionRunner {
           if (photos) confirmedPhotoUrls = current.photoUrls;
         }
       }
-      if (parent.kind === 'listing_edit_intent') {
-        const { intent } = validateAccountActionPayload('listing_edit_intent', payload) as {
-          intent: VintedListingEditIntent;
-        };
+      if (intent) {
         if (intent.base) {
           const desired = resolveVintedListingEditIntent(intent, {
             ...intent.base,
@@ -959,7 +1019,9 @@ export class MarketplaceAccountActionRunner {
             desired.photos && isLocalPhotoList(desired.photos.base)
               ? await prepareLocalListingPhotos(
                   this.options,
-                  claim.scope,
+                  parent.userId == null
+                    ? claim.scope
+                    : { ...claim.scope, userId: actionUuid(parent.userId) },
                   actionUuid(payload.entryId),
                   account,
                   external,
@@ -968,8 +1030,15 @@ export class MarketplaceAccountActionRunner {
                 )
               : undefined;
           const photos = local?.photos ?? desired.photos;
-          // Ohne das Upload-Raster sind mehrere neue Bilder nach einem Abbruch nicht eindeutig zuordenbar.
-          const verifiable = local !== null && (local?.photos.replacementIndexes?.length ?? 0) <= 1;
+          // Bei älteren Aufträgen ohne Beleg ist höchstens eine Ersetzung eindeutig.
+          const verifiable =
+            local !== null &&
+            (parent.photoUrls == null
+              ? (local?.photos.replacementIndexes?.length ?? 0) <= 1
+              : !!local &&
+                Array.isArray(parent.photoUrls) &&
+                parent.photoUrls.every((url) => typeof url === 'string') &&
+                sameVintedListingPhotoAssets(current.photoUrls, parent.photoUrls));
           if (
             verifiable &&
             sameJson(current.content, desired.content) &&

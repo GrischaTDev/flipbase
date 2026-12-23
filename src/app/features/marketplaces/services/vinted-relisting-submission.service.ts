@@ -223,6 +223,7 @@ export class VintedRelistingSubmissionService {
     const savedOriginals = await this.originals.read(
       { workspaceId: entry.workspaceId, connectionId: entry.connectionId },
       entry.externalId!,
+      true,
     );
     current();
     const sources =

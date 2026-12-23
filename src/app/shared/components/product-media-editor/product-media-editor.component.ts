@@ -14,6 +14,7 @@ import {
   signal,
 } from '@angular/core';
 import { ProductImageDraft } from '../../../core/models/product-media.models';
+import { ImageCropPreviewDirective } from '../product-thumbnail/image-crop-preview.directive';
 import {
   CdkDrag,
   CdkDragDrop,
@@ -42,6 +43,7 @@ import { IMAGE_FILE_ACCEPT, imageFileError } from '../image-cropper-modal/image-
 @Component({
   selector: 'app-product-media-editor',
   imports: [
+    ImageCropPreviewDirective,
     ButtonComponent,
     CustomSelectComponent,
     CdkDrag,
@@ -423,6 +425,7 @@ export class ProductMediaEditorComponent {
           media: null,
           file: result.file,
           previewUrl: result.dataUrl,
+          ...(image.previewCrop ? { previewCrop: null } : {}),
           ...(this.preserveOriginal()
             ? { originalFile, originalPreviewUrl, crop: result.crop }
             : {}),

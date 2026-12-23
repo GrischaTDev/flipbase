@@ -34,7 +34,7 @@ revoke all on function public.marketplace_lock_listing_edit_source(uuid, uuid, u
 -- Kein Zugriff auf Entwurfsänderungen nötig. Die bestehende Storage-Regel erlaubt exakt diesen Upload.
 create or replace function public.marketplace_reserve_listing_edit_image(
   p_workspace_id uuid, p_connection_id uuid, p_entry_id uuid,
-  p_file_name text, p_mime_type text, p_byte_size bigint
+  p_file_name text, p_mime_type text, p_byte_size bigint, p_crop jsonb default null
 ) returns jsonb language plpgsql volatile security definer set search_path = '' as $$
 declare
   v_actor uuid := (select auth.uid());
@@ -48,19 +48,25 @@ begin
     or p_byte_size is null or p_byte_size not between 1 and 15728640 then
     raise exception 'Bitte ein JPEG-Foto bis 15 MB auswählen.' using errcode = '22023';
   end if;
+  -- Dieselben Grenzen und Rotationen wie beim ersten Zuschneiden im Inseratseditor.
+  if p_crop is not null and not public.marketplace_listing_photo_options_valid(
+    jsonb_build_object('resize', null, 'crops', jsonb_build_object('1', p_crop)), array[1::bigint]
+  ) then
+    raise exception 'Ungültiger Fotoausschnitt.' using errcode = '22023';
+  end if;
   insert into public.marketplace_listing_images(
-    workspace_id, draft_id, edit_entry_id, storage_path, file_name, mime_type, byte_size, created_by
+    workspace_id, draft_id, edit_entry_id, storage_path, file_name, mime_type, byte_size, created_by, edit_crop
   ) values (
     p_workspace_id, v_source.draft_id, p_entry_id,
     p_workspace_id::text || '/' || v_source.draft_id::text || '/' || gen_random_uuid()::text || '.jpg',
-    p_file_name, p_mime_type, p_byte_size, v_actor
+    p_file_name, p_mime_type, p_byte_size, v_actor, p_crop
   ) returning * into v_image;
   return jsonb_build_object('id', v_image.id::text, 'storagePath', v_image.storage_path);
 end;
 $$;
-revoke all on function public.marketplace_reserve_listing_edit_image(uuid, uuid, uuid, text, text, bigint)
+revoke all on function public.marketplace_reserve_listing_edit_image(uuid, uuid, uuid, text, text, bigint, jsonb)
   from public, anon;
-grant execute on function public.marketplace_reserve_listing_edit_image(uuid, uuid, uuid, text, text, bigint)
+grant execute on function public.marketplace_reserve_listing_edit_image(uuid, uuid, uuid, text, text, bigint, jsonb)
   to authenticated;
 
 -- Die Galerie und der Editor können dasselbe Foto in verschiedenen Größen und Formaten liefern.
@@ -212,6 +218,83 @@ revoke all on function public.marketplace_listing_edit_photos(uuid, uuid, uuid, 
 grant execute on function public.marketplace_listing_edit_photos(uuid, uuid, uuid, text, text, uuid, text[], text[], jsonb, text[])
   to service_role;
 
+-- Vor dem Speicherklick die erwartete Reihenfolge privat sichern. Nur der aktive
+-- Worker darf dies tun. Für die spätere Nachprüfung reichen auch Upload-IDs.
+create or replace function public.marketplace_account_action_prepare_photos(
+  p_action_id uuid, p_claim_token uuid, p_worker_id uuid, p_worker_epoch bigint,
+  p_runner_id uuid, p_photo_urls jsonb
+) returns boolean language plpgsql volatile security definer set search_path = '' as $$
+declare
+  v_action public.marketplace_account_actions;
+  v_photos jsonb;
+  v_replacements jsonb;
+  v_edit jsonb;
+  v_base text[];
+  v_desired text[];
+  v_before text[];
+  v_keys text[] := '{}';
+  v_urls text[] := '{}';
+  v_url text;
+  v_key text;
+  v_index integer := 0;
+begin
+  if public.marketplace_account_action_check(
+    p_action_id, p_claim_token, p_worker_id, p_worker_epoch, p_runner_id, false
+  )->>'active' is distinct from 'true' then return false; end if;
+  select * into v_action from public.marketplace_account_actions
+  where public_id = p_action_id and kind = 'listing_edit_intent' and is_write and write_started_at is null;
+  if not found then return false; end if;
+  v_photos := v_action.payload#>'{intent,photos}';
+  if jsonb_typeof(v_photos->'base') is distinct from 'array'
+    or jsonb_typeof(v_photos->'desired') is distinct from 'array'
+    or jsonb_typeof(v_photos->'replacements') is distinct from 'object'
+    or v_photos->'replacements' = '{}'::jsonb or jsonb_typeof(p_photo_urls) is distinct from 'array'
+  then return false; end if;
+  if jsonb_array_length(p_photo_urls) not between 1 and 20
+    or jsonb_array_length(p_photo_urls) <> jsonb_array_length(v_photos->'desired')
+    or jsonb_array_length(v_photos->'base') not between 1 and 20
+    or exists (select from jsonb_array_elements_text((v_photos->'base') || (v_photos->'desired')) k
+      where k is null or k !~ '^fb:[1-9][0-9]{0,18}$')
+    or exists (select from jsonb_each_text(v_photos->'replacements')
+      where key !~ '^fb:[1-9][0-9]{0,18}$' or value is null or value !~ '^fb:[1-9][0-9]{0,18}$')
+  then return false; end if;
+  v_base := array(select substr(value, 4) from jsonb_array_elements_text(v_photos->'base'));
+  v_desired := array(select substr(value, 4) from jsonb_array_elements_text(v_photos->'desired'));
+  select jsonb_object_agg(substr(key, 4), substr(value, 4)) into v_replacements
+    from jsonb_each_text(v_photos->'replacements');
+  -- Dieselben Berechtigungen, Originale, reservierten Dateien und dieselbe
+  -- Zuordnung wie beim späteren Bestätigen, auch nach einem Benutzerwechsel.
+  v_edit := public.marketplace_listing_edit_photos(
+    v_action.workspace_id, v_action.connection_id, v_action.entry_id, v_action.external_id,
+    v_action.external_account_id, v_action.requested_by, v_base, v_desired, v_replacements
+  );
+  v_before := array(select public.marketplace_listing_photo_key(value)
+    from jsonb_array_elements_text(v_edit->'providerUrls'));
+  if cardinality(v_before) <> cardinality(v_base) then return false; end if;
+  for v_url in select value from jsonb_array_elements_text(p_photo_urls) loop
+    v_index := v_index + 1;
+    if v_url ~ '^id:[a-zA-Z0-9_-]{33}$' then
+      v_key := substr(v_url, 4);
+    else
+      v_url := (public.marketplace_listing_photo_urls(array[v_url]))[1];
+      v_key := public.marketplace_listing_photo_key(v_url);
+    end if;
+    if v_key is null or v_key = any(v_keys) or (case when v_replacements ? v_desired[v_index]
+      then v_key = any(v_before)
+      else v_key is distinct from v_before[array_position(v_base, v_desired[v_index])]
+    end) then return false; end if;
+    v_keys := array_append(v_keys, v_key);
+    v_urls := array_append(v_urls, v_url);
+  end loop;
+  update public.marketplace_account_actions set prepared_photo_urls = v_urls where id = v_action.id;
+  return found;
+end;
+$$;
+revoke all on function public.marketplace_account_action_prepare_photos(uuid, uuid, uuid, bigint, uuid, jsonb)
+  from public, anon, authenticated;
+grant execute on function public.marketplace_account_action_prepare_photos(uuid, uuid, uuid, bigint, uuid, jsonb)
+  to service_role;
+
 -- Der Worker bestätigt erst nach erfolgreichem Abgleich bei Vinted. Cache und Fassung gehören in eine Transaktion.
 create or replace function public.marketplace_confirm_listing_edit_photos(
   p_workspace_id uuid, p_connection_id uuid, p_entry_id uuid,
@@ -239,10 +322,19 @@ begin
       else public.marketplace_listing_photo_key(v_urls[d.position]) is distinct from v_before[array_position(p_base, d.id)]
     end
   ) then return false; end if;
-  select jsonb_agg(a.value order by d.position) into v_images
+  -- Reine Zuschnitte behalten ihre Basis auch beim erneuten Zuschneiden. Nach Effekten
+  -- ist die jeweilige Studiofassung selbst die Basis, damit die Effekte erhalten bleiben.
+  select jsonb_agg(a.value || case when replacement.edit_crop is null then '{}'::jsonb
+    else jsonb_build_object(
+      'originalImageId', coalesce(previous.value->>'originalImageId', d.id),
+      'originalImage', coalesce(previous.value->'originalImage', previous.value),
+      'originalCrop', replacement.edit_crop
+    ) end order by d.position) into v_images
   from unnest(p_desired) with ordinality d(id, position)
+  join jsonb_array_elements(v_edit->'images') previous on previous.value->>'id' = d.id
   join jsonb_array_elements((v_edit->'images') || (v_edit->'replacements')) a
-    on a.value->>'id' = coalesce(p_replacements->>d.id, d.id);
+    on a.value->>'id' = coalesce(p_replacements->>d.id, d.id)
+  left join public.marketplace_listing_images replacement on replacement.id = (p_replacements->>d.id)::bigint;
   if jsonb_array_length(v_images) is distinct from cardinality(p_desired) then return false; end if;
   if not public.marketplace_cache_listing_content(
     p_workspace_id, p_connection_id, p_entry_id, p_external_id, p_content, v_urls

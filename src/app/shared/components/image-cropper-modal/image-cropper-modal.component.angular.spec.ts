@@ -65,6 +65,25 @@ describe('ImageCropperModalComponent', () => {
     TestBed.tick();
   });
 
+  it('setzt die letzte Auswahl in der tatsächlichen Größe des Cropper-Rahmens und behält sie bei Rundung', () => {
+    const crop = { x: 0.25, y: 0.1, width: 0.5, height: 0.8, rotation: 90 as const };
+    Object.assign(component, { initialCrop: signal(crop) });
+    initialFile.set(file);
+    TestBed.tick();
+    component.imageLoaded({
+      original: {},
+      transformed: { size: { width: 101, height: 100 } },
+    } as LoadedImage);
+    component.restoreCrop({ width: 200, height: 100 });
+    expect(component.position()).toEqual({ x1: 50, x2: 150, y1: 10, y2: 90 });
+    component.imageCropped({
+      ...cropEvent(file),
+      imagePosition: { x1: 25, y1: 10, x2: 76, y2: 90 },
+    });
+    expect(component['crop']()).toEqual(crop);
+    expect(component.transform().rotate).toBe(90);
+  });
+
   afterEach(() => {
     TestBed.resetTestingModule();
     vi.unstubAllGlobals();

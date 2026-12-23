@@ -565,7 +565,11 @@ describe('Reaktive Inseratdetails', () => {
       expect(listingImages.stageEditImages).not.toHaveBeenCalled();
       await component.save();
       await component.savingTask;
-      expect(listingImages.stageEditImages).toHaveBeenCalledWith(scope, { 'fb:2': file });
+      expect(listingImages.stageEditImages).toHaveBeenCalledWith(
+        scope,
+        { 'fb:2': file },
+        { 'fb:2': crop },
+      );
       const intent = store.saveListingIntent.mock.calls[0]![2];
       expect(intent.base?.photoUrls).toEqual(base);
       expect(intent.photos).toEqual({ base, desired, replacements: { 'fb:2': 'fb:22' } });
@@ -573,7 +577,7 @@ describe('Reaktive Inseratdetails', () => {
     },
   );
 
-  function localListing() {
+  function localListing(extra: Partial<MarketplaceEntry> = {}) {
     const listing = listingCurrentContentFixture();
     const context = setup([
       {
@@ -585,6 +589,7 @@ describe('Reaktive Inseratdetails', () => {
         providerImageUrls: [],
         localImagePaths: { '1': 'workspace-a/5/a.jpg', '2': 'workspace-a/5/b.jpg' },
         imageUrls: ['https://private.example.test/1', 'https://private.example.test/2'],
+        ...extra,
       },
     ]);
     context.store.saveListingIntent.mockResolvedValue(undefined);
@@ -646,6 +651,62 @@ describe('Reaktive Inseratdetails', () => {
     await component.savingTask;
     expect(listingImages.stageEditImages).toHaveBeenCalledOnce();
     expect(store.saveListingIntent).not.toHaveBeenCalled();
+    component.edit();
+    expect(component.photoDrafts()[1]).toMatchObject({
+      key: 'fb:2',
+      file: null,
+      crop,
+      previewCrop: crop,
+    });
+    expect(component.canSave()).toBe(true);
+    expect(listingImages.stageEditImages).toHaveBeenCalledOnce();
+    expect(component.entry()?.imageCrops).toBeUndefined();
+    component.cancelEdit();
+    component.edit();
+    expect(component.canSave()).toBe(false);
+    expect(component.photoDrafts()[1]?.crop).toBeUndefined();
+  });
+
+  it('stellt bei unklarem Speicherausgang keine Änderung zum erneuten Senden bereit', async () => {
+    const { component, store, listingImages } = localListing();
+    store.saveListingIntent.mockRejectedValueOnce(new Error('Unbestätigt'));
+    await settle();
+    component.edit();
+    const drafts = component.photoDrafts();
+    const crop = { x: 0.1, y: 0, width: 0.6, height: 0.9, rotation: 0 as const };
+    const file = new File(['edited'], 'edited.jpg', { type: 'image/jpeg' });
+    component.onPhotoDraftsChanged([drafts[0]!, { ...drafts[1]!, crop, file }]);
+    await component.save();
+    await component.savingTask;
+    component.edit();
+    expect(component.photoDrafts()[1]?.crop).toBeUndefined();
+    expect(component.canSave()).toBe(false);
+    expect(listingImages.stageEditImages).toHaveBeenCalledOnce();
+    expect(store.saveListingIntent).toHaveBeenCalledOnce();
+  });
+
+  it('wendet gespeicherte Bildausschnitte nur auf Originale an und lädt bei gleichem Ausschnitt nichts hoch', async () => {
+    const crop = { x: 0.1, y: 0, width: 0.6, height: 0.9, rotation: 0 as const };
+    const { component, listingImages, store } = localListing({
+      imageCrops: [crop, null],
+      localImageCrops: { '1': crop, '2': crop },
+    });
+    await settle();
+    component.edit();
+    const drafts = component.photoDrafts();
+    expect(drafts[0]).toMatchObject({ crop, previewCrop: crop });
+    expect(drafts[1]).toMatchObject({ crop, previewCrop: null });
+    const file = new File(['edited'], 'edited.jpg', { type: 'image/jpeg' });
+    component.onPhotoDraftsChanged([drafts[0]!, { ...drafts[1]!, file }]);
+    expect(component.canSave()).toBe(false);
+    component.onPhotoDraftsChanged([...drafts].reverse());
+    await component.save();
+    await component.savingTask;
+    expect(listingImages.stageEditImages).not.toHaveBeenCalled();
+    expect(store.saveListingIntent.mock.calls[0]?.[2].photos).toEqual({
+      base: ['fb:1', 'fb:2'],
+      desired: ['fb:2', 'fb:1'],
+    });
   });
 
   it('übergibt bei reinen Textänderungen keine Fotoänderung oder private URL', async () => {

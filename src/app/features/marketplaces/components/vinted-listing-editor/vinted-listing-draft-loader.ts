@@ -288,10 +288,11 @@ export class VintedListingDraftLoader {
     this.fields.referenceContent.set(content);
     this.fields.patch(content, entry.connectionId);
     const originals =
-      entry.listingPhotosEdited && entry.externalId
+      (entry.localImageIds?.length || entry.listingPhotosEdited) && entry.externalId
         ? await this.originals.read(
             { workspaceId, connectionId: entry.connectionId },
             entry.externalId,
+            true,
           )
         : null;
     if (!this.session.current(generation, context)) return;
@@ -362,6 +363,7 @@ export class VintedListingDraftLoader {
       const source = await this.originals.readSource(
         { workspaceId: entry.workspaceId, connectionId: entry.connectionId },
         entry.externalId,
+        true,
       );
       if (!this.session.current(generation, context)) return;
       if (!source) {

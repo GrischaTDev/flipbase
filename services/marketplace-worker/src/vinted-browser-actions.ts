@@ -3,7 +3,13 @@ import {
   readVintedSellingTreeFromCurrentPage,
 } from './vinted-browser-selling-tree.ts';
 import { readVintedListingCatalog } from './vinted-browser-listing-catalog.ts';
-import { isVintedListingContentUnchanged } from './vinted-browser-listing-item.ts';
+import {
+  readVintedListingItemWithExtras,
+  isVintedListingContentUnchanged,
+  matchesVintedListingContent,
+  mapVintedListingPhotoIds,
+} from './vinted-browser-listing-item.ts';
+import { vintedListingPhotoAssetKey } from './vinted-listing-contracts.ts';
 import { readVintedSoldListingSource } from './vinted-sold-listing-source.ts';
 import type { Page } from 'playwright';
 import { setTimeout } from 'node:timers/promises';
@@ -148,6 +154,24 @@ export function vintedBrowserActions(
         );
       },
     ),
+    readListingPhotoUrls: afterSessionRenewal(
+      async (accountId, externalId, authorize, expected) => {
+        await authorize();
+        const page = currentPage();
+        if ((await readVintedAccountIdentity(page))?.id !== accountId)
+          throw new VintedListingReadError('identity');
+        const record = await readVintedListingItemWithExtras(page, externalId);
+        if (!record || !matchesVintedListingContent(record, expected, accountId)) return null;
+        const photos = record.item.photos;
+        if (!photos.length || photos.length > 20) return null;
+        const urls = photos.map(({ urls }) => {
+          const variants = urls.filter(vintedListingPhotoAssetKey);
+          return variants.find((url) => url.includes('/f800/')) ?? variants[0] ?? '';
+        });
+        await authorize();
+        return mapVintedListingPhotoIds(urls, photos) ? urls : null;
+      },
+    ),
     readListingContent: afterSessionRenewal(async (accountId, externalId, authorize) => {
       try {
         await authorize();
@@ -186,7 +210,17 @@ export function vintedBrowserActions(
       return deleteVintedListing(() => contexts[0]!.newPage(), externalId, accountId, authorize);
     }),
     updateListingContent: afterSessionRenewal(
-      async (accountId, externalId, base, desired, authorize, photos, replacements) => {
+      async (
+        accountId,
+        externalId,
+        base,
+        desired,
+        authorize,
+        photos,
+        replacements,
+        onSavedPhotos,
+        onPreparedPhotos,
+      ) => {
         await authorize();
         const contexts = connection.contexts?.();
         if (!contexts || contexts.length !== 1) throw new Error('Exklusiver Inseratbrowser fehlt');
@@ -203,6 +237,8 @@ export function vintedBrowserActions(
           undefined,
           undefined,
           replacements,
+          onSavedPhotos,
+          onPreparedPhotos,
         );
       },
     ),

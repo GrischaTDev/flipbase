@@ -92,7 +92,11 @@ export class MarketplaceAccountListings {
   }
 
   /** Liest nach der Bestätigung nur die gespeicherte Inseratzeile des gewählten Kontos. */
-  async refreshStoredPublication(scope: AccountScope, entryId: string): Promise<void> {
+  async refreshStoredPublication(
+    scope: AccountScope,
+    entryId: string,
+    afterSave = false,
+  ): Promise<void> {
     const key = this.selection.contextKey();
     const connection = this.selection.selectedConnection();
     const selection = this.selection.revision;
@@ -105,11 +109,12 @@ export class MarketplaceAccountListings {
       return;
     const requestKey = JSON.stringify([key, selection, entryId]);
     const running = this.publicationRefreshes.get(requestKey);
-    if (running) return running;
+    if (running && !afterSave) return running;
     const request = this.api
       .readPublication(this.selection.scope(connection), entryId)
       .then((entry) => {
         if (
+          this.publicationRefreshes.get(requestKey) !== request ||
           !entry ||
           entry.id !== entryId ||
           entry.workspaceId !== scope.workspaceId ||
@@ -128,7 +133,8 @@ export class MarketplaceAccountListings {
     try {
       await request;
     } finally {
-      this.publicationRefreshes.delete(requestKey);
+      if (this.publicationRefreshes.get(requestKey) === request)
+        this.publicationRefreshes.delete(requestKey);
     }
   }
 
@@ -143,6 +149,7 @@ export class MarketplaceAccountListings {
       return;
     this.rememberStoredDescription(entry);
     this.observeListingMetrics([entry]);
+    this.vintedListFirstPages.updatePublication(entry);
     this.selection.accountSnapshot.update((snapshot) => {
       if (!snapshot?.publications.items.some((item) => item.id === entry.id)) return snapshot;
       const updated = {
@@ -373,7 +380,7 @@ export class MarketplaceAccountListings {
       token,
     );
     if (this.selection.isCurrent(key) && selection === this.selection.revision)
-      await this.refreshStoredPublication(this.selection.scope(connection), entryId);
+      await this.refreshStoredPublication(this.selection.scope(connection), entryId, true);
   }
 
   /** Speichert geänderte Angaben bei Vinted; die Lesekopie folgt erst nach der Bestätigung. */

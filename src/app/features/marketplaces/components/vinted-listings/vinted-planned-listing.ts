@@ -55,6 +55,11 @@ export function plannedListingEntry(
         ? null
         : content.priceCents / 100,
     imageUrl: imported?.imageUrl ?? plan.imageUrl ?? previous?.imageUrl ?? null,
+    coverCrop: imported?.imageUrl
+      ? imported.coverCrop
+      : plan.imageUrl
+        ? (plan.job.coverCrop ?? plan.draft.photoOptions?.crops[plan.draft.images[0]?.id ?? ''])
+        : previous?.coverCrop,
     originalCoverPath: imported?.imageUrl
       ? imported.originalCoverPath
       : plan.imageUrl

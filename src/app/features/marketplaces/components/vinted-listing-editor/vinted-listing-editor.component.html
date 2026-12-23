@@ -68,6 +68,7 @@
         presentation="inline"
         title="Foto zuschneiden"
         [initialImageFile]="cropFile"
+        [initialCrop]="photos.selectedPhoto()?.crop"
         [maintainAspectRatio]="false"
         (imageReady)="studio.applySelectedPhotoCrop($event)"
         (closed)="studio.closeSelectedPhotoCropper()"

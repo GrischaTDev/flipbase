@@ -150,7 +150,8 @@
       >
         <app-action-status-thumbnail
           [state]="accountActionIndicator(entry.action, entry.reconciliation)"
-          [imageUrl]="entry.action.imageUrl"
+          [imageUrl]="coverUrl(entry.action.coverStoragePath) ?? entry.action.imageUrl"
+          [crop]="coverUrl(entry.action.coverStoragePath) ? entry.action.coverCrop : null"
         />
         <div class="min-w-0 flex-1">
           <p class="text-body font-medium leading-5 text-fb-text-primary">
@@ -235,7 +236,11 @@
     @case ('operation') {
       @let action = item.operation;
       <div class="flex min-w-0 items-start gap-3">
-        <app-action-status-thumbnail [state]="action.state" [imageUrl]="action.imageUrl" />
+        <app-action-status-thumbnail
+          [state]="action.state"
+          [imageUrl]="action.imageUrl"
+          [crop]="action.coverCrop"
+        />
         <div class="min-w-0 flex-1">
           <p class="text-body font-medium leading-5 text-fb-text-primary">
             {{ listingOperations.label(action.kind) }}

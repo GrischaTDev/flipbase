@@ -243,6 +243,33 @@ test('beide Speicherwege übernehmen den Preis durch den echten isolierten Trans
   }
 });
 
+test('liest geordnete Foto-URLs über HTTP nur bei übereinstimmendem Inserat ohne Formularwechsel', async () => {
+  const browser = await firefox.launch();
+  try {
+    const context = await browser.newContext();
+    const original = await context.newPage();
+    const photos = [editFormPhotoUrls[2], editFormPhotoUrls[0], editFormPhotoUrls[1]];
+    const fixture = await createVintedListingEditFormFixture(context, { state: { photos } });
+    await original.goto('https://www.vinted.de/items/98765');
+    const commands = new BrowserSessionCommands(vintedBrowserActions(browser));
+    const actions = isolatedBrowserActions({ request: (input) => commands.request(input) });
+    const allow = async () => undefined;
+    const expected = listingCurrentContentFixture().content;
+    assert.deepEqual(await actions.readListingPhotoUrls!('123', '98765', allow, expected), photos);
+    assert.equal(
+      await actions.readListingPhotoUrls!('123', '98765', allow, { ...expected, priceCents: 1900 }),
+      null,
+    );
+    assert.equal(fixture.itemReads(), 2);
+    assert.equal(fixture.formLoads(), 0);
+    assert.equal(fixture.writes(), 0);
+    assert.deepEqual(context.pages(), [original]);
+    assert.equal(original.url(), 'https://www.vinted.de/items/98765');
+  } finally {
+    await browser.close();
+  }
+});
+
 for (const swapped of [false, true]) {
   test(
     swapped
@@ -253,8 +280,10 @@ for (const swapped of [false, true]) {
       try {
         const context = await browser.newContext();
         const original = await context.newPage();
+        const folders = ['c'.repeat(33), 'd'.repeat(33)];
         const fixture = await createVintedListingEditFormFixture(context, {
           state: { photos: [...editFormPhotoUrls] },
+          directPhotoFolders: swapped ? undefined : folders,
           saveApi: 'saved',
           noSaveNavigation: true,
         });
@@ -287,6 +316,8 @@ for (const swapped of [false, true]) {
             authorize,
             photos,
             files,
+            onSavedPhotos,
+            onPreparedPhotos,
           ) =>
             updateVintedListingContent(
               await context.newPage(),
@@ -300,6 +331,8 @@ for (const swapped of [false, true]) {
               undefined,
               undefined,
               files,
+              onSavedPhotos,
+              onPreparedPhotos,
             );
         }
         const commands = new BrowserSessionCommands(handlers);
@@ -307,6 +340,8 @@ for (const swapped of [false, true]) {
         const allow = async () => undefined;
         const base = await actions.readListingContent!('123', '98765', allow);
         const desired = [editFormPhotoUrls[2], editFormPhotoUrls[0], editFormPhotoUrls[1]];
+        const prepared: string[][] = [],
+          saved: string[][] = [];
         assert.equal(
           await actions.updateListingContent!(
             '123',
@@ -319,16 +354,31 @@ for (const swapped of [false, true]) {
               { index: 2, bytes, fileName: 'last.jpg', mimeType: 'image/jpeg' },
               { index: 0, bytes, fileName: 'first.jpg', mimeType: 'image/jpeg' },
             ],
+            (urls) => saved.push([...urls]),
+            async (urls) => {
+              assert.equal(fixture.saves(), 0);
+              prepared.push([...urls]);
+            },
           ),
           swapped ? 'unconfirmed' : 'confirmed',
         );
         assert.equal(download.mock.callCount(), 0);
         assert.equal(fixture.saves(), 1);
-        const expected = [
-          'https://images1.vinted.net/tc/upload1/f800/1788289001.webp',
-          editFormPhotoUrls[0],
-          'https://images1.vinted.net/tc/upload2/f800/1788289002.webp',
-        ];
+        const expected = swapped
+          ? [
+              'https://images1.vinted.net/tc/upload1/f800/1788289001.webp',
+              editFormPhotoUrls[0],
+              'https://images1.vinted.net/tc/upload2/f800/1788289002.webp',
+            ]
+          : [
+              `https://images1.vinted.net/tc/${folders[0]}/f800/1788289001.webp?s=${'a'.repeat(40)}`,
+              editFormPhotoUrls[0],
+              `https://images1.vinted.net/tc/${folders[1]}/f800/1788289002.webp?s=${'a'.repeat(40)}`,
+            ];
+        assert.deepEqual(prepared, [
+          swapped ? expected : ['id:' + folders[0], editFormPhotoUrls[0], 'id:' + folders[1]],
+        ]);
+        assert.deepEqual(saved, swapped ? [] : [expected]);
         assert.deepEqual(fixture.state().photos, swapped ? expected.reverse() : expected);
         assert.deepEqual(context.pages(), [original]);
       } finally {

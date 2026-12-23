@@ -96,7 +96,8 @@ export class VintedListingActionOverviewComponent {
         (!job.relistExternalId || !!job.relistDeletedAt) &&
         ['queued', 'paused'].includes(job.state),
       cancellable: ['queued', 'paused'].includes(job.state),
-      imageUrl: job.imageUrl ?? this.coverUrl(),
+      imageUrl: this.coverUrl() ?? job.imageUrl,
+      crop: this.coverUrl() ? job.coverCrop : null,
     };
   });
   async resume(job: VintedListingJob): Promise<void> {

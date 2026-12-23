@@ -74,7 +74,12 @@
               class="relative size-24 overflow-hidden rounded-2xl border-2 border-fb-primary bg-fb-surface shadow-2xl ring-4 ring-fb-primary/20 sm:size-28"
             >
               @if (image.previewUrl) {
-                <img [src]="image.previewUrl" alt="" class="size-full object-cover" />
+                <img
+                  [src]="image.previewUrl"
+                  [appImageCrop]="image.previewCrop"
+                  alt=""
+                  class="size-full object-cover"
+                />
               } @else {
                 <span
                   class="flex size-full items-center justify-center p-2 text-center text-xs text-fb-text-muted"
@@ -104,6 +109,7 @@
               @if (image.previewUrl) {
                 <img
                   [src]="image.previewUrl"
+                  [appImageCrop]="image.previewCrop"
                   alt=""
                   draggable="false"
                   class="size-full object-cover"
@@ -131,6 +137,7 @@
               @if (image.previewUrl) {
                 <img
                   [src]="image.previewUrl"
+                  [appImageCrop]="image.previewCrop"
                   [alt]="
                     (index === 0 ? 'Hauptbild: ' : 'Bild ' + (index + 1) + ': ') +
                     imageName(image, index)
@@ -252,6 +259,8 @@
         @if (image.previewUrl) {
           <img
             [src]="image.previewUrl"
+            [appImageCrop]="image.previewCrop"
+            [containCrop]="true"
             alt="Vorschau des ausgewählten Bildes"
             class="max-h-64 max-w-full rounded-lg object-contain"
           />
@@ -309,6 +318,7 @@
     <app-image-cropper-modal
       [title]="cropTitle()"
       [aspectRatio]="cropAspectRatio()"
+      [initialCrop]="preserveOriginal() ? image.crop : null"
       [initialImageFile]="
         cropFile() ??
         (preserveOriginal() && image.originalPreviewUrl ? (image.originalFile ?? null) : image.file)

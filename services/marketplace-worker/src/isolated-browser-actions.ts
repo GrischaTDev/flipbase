@@ -51,7 +51,9 @@ import {
   parseVintedListingCategoryFields,
   parseVintedListingCurrentContent,
   parseVintedListingEditContent,
+  vintedListingPhotoAssetKey,
 } from './vinted-listing-contracts.ts';
+import { directPhotoFolder } from './vinted-listing-photo-variants.ts';
 import {
   createVintedListingPhotoSender,
   createVintedListingEditPhotoSender,
@@ -117,7 +119,7 @@ export interface BrowserAction {
 export type BrowserActionEvent =
   | { kind: 'wait' }
   | { kind: 'authorize'; sequence: number }
-  | { kind: 'before_write'; sequence: number }
+  | { kind: 'before_write'; sequence: number; preparedPhotos?: readonly string[] }
   | { kind: 'offer_price'; sequence: number; original: number; offered: number }
   | { kind: 'listing_begin'; sequence: number }
   | {
@@ -133,7 +135,12 @@ export type BrowserActionEvent =
       stage: BrowserImportStage;
       progress?: MarketplaceSyncStageProgress;
     }
-  | { kind: 'result'; value: unknown; saveDiagnostic?: VintedListingSaveDiagnostic }
+  | {
+      kind: 'result';
+      value: unknown;
+      saveDiagnostic?: VintedListingSaveDiagnostic;
+      savedPhotos?: readonly string[];
+    }
   | {
       kind: 'error';
       code: string;
@@ -143,6 +150,23 @@ export type BrowserActionEvent =
       retryAfter?: string;
       browserReadFailure?: string;
     };
+
+function photoReceipt(input: unknown, prepared = false): readonly string[] {
+  if (
+    !Array.isArray(input) ||
+    !input.length ||
+    input.length > 20 ||
+    input.some(
+      (url) =>
+        typeof url !== 'string' ||
+        url.length > 2000 ||
+        !(vintedListingPhotoAssetKey(url) || (prepared && directPhotoFolder(url))),
+    ) ||
+    new Set(input).size !== input.length
+  )
+    throw new Error('Ungültiger Fotobeleg');
+  return input;
+}
 
 export function commandRecord(input: unknown): Record<string, unknown> {
   if (!input || typeof input !== 'object' || Array.isArray(input))
@@ -260,6 +284,8 @@ export async function executeBrowserAction(
   confirmPrice: (original: number, offered: number) => Promise<boolean> = async () => false,
   listing?: {
     beforeWrite: () => Promise<void>;
+    onSavedPhotos?: (urls: readonly string[]) => void;
+    onPreparedPhotos?: (urls: readonly string[]) => Promise<void>;
     readPhotoChunk: (
       imageId: string,
       offset: number,
@@ -301,6 +327,7 @@ export async function executeBrowserAction(
     readListingPublicationState: [3],
     readListingCategory: [3, 4],
     readListingContent: [2],
+    readListingPhotoUrls: [3],
     readSoldListingSource: [2, 3],
     deleteListing: [2],
     updateListingContent: [4, 5, 6],
@@ -384,6 +411,13 @@ export async function executeBrowserAction(
       if (!source) throw new VintedListingReadError('result');
       return source;
     }
+    case 'readListingPhotoUrls':
+      return required(browser.readListingPhotoUrls)(
+        identifier(argumentsList[0]),
+        identifier(argumentsList[1]),
+        authorize,
+        parseVintedListingEditContent(argumentsList[2]),
+      );
     case 'readListingContent': {
       const accountId = identifier(argumentsList[0]),
         externalId = identifier(argumentsList[1]);
@@ -428,6 +462,8 @@ export async function executeBrowserAction(
         authorize,
         withVintedListingPhotoReplacements(photos, files),
         files,
+        listing.onSavedPhotos,
+        listing.onPreparedPhotos,
       );
     }
     case 'updateListingPhotos':
@@ -1092,6 +1128,8 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
     confirmPrice?: (original: number, offered: number) => Promise<boolean>,
     listing?: {
       beforeWrite?: () => Promise<void>;
+      onSavedPhotos?: (urls: readonly string[]) => void;
+      onPreparedPhotos?: (urls: readonly string[]) => Promise<void>;
       photoChunk: (imageId: string, offset: number, asset?: ListingPhotoAsset) => Promise<unknown>;
       onSaveUnconfirmed?: (diagnostic: VintedListingSaveDiagnostic) => void;
     },
@@ -1152,7 +1190,11 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
           if (event.sequence !== sequence + 1 || sequence >= 10000)
             throw new Error('Ungültige Browserfreigabe');
           await authorize();
-          if (event.kind === 'before_write') await beforeVintedWrite(authorize);
+          if (event.kind === 'before_write') {
+            if (name === 'updateListingContent' && listing?.onPreparedPhotos)
+              await listing.onPreparedPhotos(photoReceipt(event.preparedPhotos, true));
+            await beforeVintedWrite(authorize);
+          }
           if (event.kind === 'listing_begin') {
             if (
               name !== 'submitListing' ||
@@ -1249,6 +1291,12 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
         await authorize();
         if (event.kind === 'error') throwBrowserError(event);
         if (event.kind !== 'result') throw new Error('Ungültige Browserantwort');
+        if (
+          name === 'updateListingContent' &&
+          event.value === 'confirmed' &&
+          event.savedPhotos !== undefined
+        )
+          listing?.onSavedPhotos?.(photoReceipt(event.savedPhotos));
         return validateBrowserResult(name, event.value);
       }
       throw new Error('Browseraktion abgelaufen');
@@ -1436,6 +1484,9 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
       if (!source) throw new VintedListingReadError('result');
       return source;
     },
+    readListingPhotoUrls: async (accountId, externalId, authorize, expected) =>
+      (await run('readListingPhotoUrls', [accountId, externalId, expected], authorize)) as
+        readonly string[] | null,
     readListingContent: async (accountId, externalId, authorize) => {
       const listing = await run('readListingContent', [accountId, externalId], authorize);
       try {
@@ -1462,6 +1513,8 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
       authorize,
       photos,
       replacements = [],
+      onSavedPhotos,
+      onPreparedPhotos,
     ) => {
       const bound = withVintedListingPhotoReplacements(photos, replacements);
       const args: unknown[] = [accountId, externalId, base, desired];
@@ -1480,7 +1533,7 @@ export function isolatedBrowserActions(transport: BrowserCommandTransport): Brow
           authorize,
           undefined,
           undefined,
-          sender ? { photoChunk: sender.chunk } : undefined,
+          sender ? { photoChunk: sender.chunk, onSavedPhotos, onPreparedPhotos } : undefined,
         );
         if (sender && result === 'confirmed' && !sender.complete())
           throw new Error('Fotoübergabe unvollständig');
@@ -1731,6 +1784,7 @@ export function validateBrowserResult(name: BrowserActionName, input: unknown): 
     if (!source) throw new VintedListingReadError('result');
     return source;
   }
+  if (name === 'readListingPhotoUrls') return input === null ? null : photoReceipt(input);
   if (name === 'readListingContent') {
     const value = commandRecord(input);
     return parseVintedListingCurrentContent(

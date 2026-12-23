@@ -33,6 +33,11 @@ export class VintedListingMediaComponent {
       originalFile: image.originalFile,
       originalPreviewUrl: image.originalPreviewUrl,
       crop: image.crop,
+      previewCrop:
+        !overrides[image.key] &&
+        (!image.originalPreviewUrl || image.originalPreviewUrl === image.previewUrl)
+          ? image.crop
+          : null,
       previewUrl: overrides[image.key] || image.previewUrl,
       fileName: image.fileName,
     }));
@@ -65,6 +70,7 @@ export class VintedListingMediaComponent {
           image.file === previous.file;
         return {
           key: image.key,
+          sourceStoragePath: previous?.sourceStoragePath,
           originalFile: image.originalFile,
           ...(!file && previous?.originalByteSize !== undefined
             ? { originalByteSize: previous.originalByteSize }
@@ -74,7 +80,7 @@ export class VintedListingMediaComponent {
           file,
           fileName,
           previewUrl: keepOriginalPreview ? previous.previewUrl : image.previewUrl,
-          storagePath: file ? null : (previous?.storagePath ?? null),
+          storagePath: file && !image.crop ? null : (previous?.storagePath ?? null),
         };
       }),
     );

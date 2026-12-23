@@ -1291,6 +1291,7 @@ describe('Relisten aus der lokalen Lesekopie', () => {
       expect(TestBed.inject(VintedListingOriginalPhotoService).read).toHaveBeenCalledWith(
         { workspaceId: 'workspace-a', connectionId: 'account-a' },
         '98765',
+        true,
       );
       expect(f.component.photos.images().map(({ previewUrl }) => previewUrl)).toEqual(
         hasOriginals ? originalPhotos : [providerPhoto],

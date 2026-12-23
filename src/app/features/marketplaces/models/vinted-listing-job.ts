@@ -3,6 +3,8 @@ import {
   listingVerificationLabel,
 } from '../../../core/config/listing-field-labels';
 import { actionPreviewImageUrl, actionPreviewStoragePath } from './action-preview-image';
+import { parseVintedImageCrop } from './vinted-listing-photo-options';
+import type { ImageCrop } from '../../../core/models/image-crop';
 import { listingIdentifier } from './vinted-listing-draft';
 import type { VintedListingLatePolicy } from './vinted-listing-schedule';
 
@@ -32,6 +34,7 @@ export interface VintedListingJob {
   readonly itemTitle?: string;
   readonly imageUrl?: string | null;
   readonly coverStoragePath?: string | null;
+  readonly coverCrop?: ImageCrop | null;
   readonly id: string;
   readonly workspaceId: string;
   readonly connectionId: string | null;
@@ -203,6 +206,7 @@ export function parseVintedListingJob(
     itemTitle: typeof itemTitle === 'string' ? itemTitle : undefined,
     imageUrl: actionPreviewImageUrl(data['imageUrl']),
     coverStoragePath: actionPreviewStoragePath(data['coverStoragePath']),
+    coverCrop: parseVintedImageCrop(data['coverCrop']),
     connectionId,
     draftId,
     draftRevision: integer(data['draftRevision']),

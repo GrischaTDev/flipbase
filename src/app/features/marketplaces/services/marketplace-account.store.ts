@@ -318,7 +318,9 @@ export class MarketplaceAccountStore {
     const scope = this.selection.scope(connection);
     const refreshSnapshot = async () => {
       try {
-        const result = await this.api.readSnapshot(scope);
+        const result = await this.vintedListFirstPages.readWithPublicationUpdates(() =>
+          this.api.readSnapshot(scope),
+        );
         if (this.selection.isCurrent(key) && revision === this.selection.revision)
           this.listings.acceptSnapshot(result);
       } catch (error) {
@@ -458,7 +460,9 @@ export class MarketplaceAccountStore {
     this.backgroundFetching.set(true);
     try {
       const previous = this.snapshot();
-      let result = await this.api.readSnapshot(this.selection.scope(connection));
+      let result = await this.vintedListFirstPages.readWithPublicationUpdates(() =>
+        this.api.readSnapshot(this.selection.scope(connection)),
+      );
       // Bereits geladene Listenlänge behalten; die sichtbaren Karten bleiben stehen.
       for (const kind of ['publication', 'conversation', 'sale', 'activity'] as const) {
         const pageKey = snapshotPages[kind];

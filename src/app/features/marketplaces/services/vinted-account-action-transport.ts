@@ -27,6 +27,8 @@ export function vintedAccountActionKind(path: string): VintedAccountActionKind |
   return routes.get(path.replace(/^\/marketplace-browser\//, ''));
 }
 export class VintedAccountActionRejectedError extends Error {}
+/** Nur bei nachweislichem Abbruch vor dem ersten Schreibversuch. */
+export class VintedPhotoEditRejectedError extends VintedAccountActionRejectedError {}
 /** Ein neuerer Abruf hat diesen ersetzt; das ist kein Fehler des Kontos. */
 export class VintedAccountActionSupersededError extends VintedAccountActionRejectedError {}
 const completedNotifications = new Set<string>();
@@ -266,6 +268,10 @@ const reconcileWaitMs = 150_000;
 const statusPollAttempts = 5;
 
 function actionResponse(action: VintedAccountAction): Response {
+  if (action.canRetryPhotoEdit)
+    throw new VintedPhotoEditRejectedError(
+      'Aktualisierung fehlgeschlagen. Die Fotos wurden nicht bei Vinted gespeichert.',
+    );
   if (action.resultExpired)
     throw new VintedAccountActionRejectedError(
       'Das Ergebnis ist nicht mehr verfügbar. Die gespeicherte Aktion wird nicht erneut ausgeführt.',

@@ -334,7 +334,12 @@ export class VintedListingEditorComponent {
           Object.keys(currentOptions.backgroundReplacements ?? {}).length > 0;
         const additionalPhotos = this.photos
           .images()
-          .filter((image) => image.file !== null && !directOriginals[image.key])
+          .filter(
+            (image) =>
+              image.file !== null &&
+              image.sourceStoragePath === undefined &&
+              !directOriginals[image.key],
+          )
           .map((image) => image.originalFile ?? image.file!);
         const pending = this.relistingSubmission.start({
           entry: source.entry,

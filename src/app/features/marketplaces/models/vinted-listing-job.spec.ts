@@ -31,6 +31,17 @@ const job = {
   updatedAt: '2026-10-09T12:00:00+00:00',
 };
 
+it('übernimmt den Titelbildausschnitt eines Auftrags und ignoriert unbrauchbare Koordinaten', () => {
+  const coverCrop = { x: 0.25, y: 0, width: 0.5, height: 1, rotation: 90 };
+  expect(parseVintedListingJob({ ...job, coverCrop }, job.workspaceId).coverCrop).toEqual(
+    coverCrop,
+  );
+  expect(
+    parseVintedListingJob({ ...job, coverCrop: { ...coverCrop, width: 1 } }, job.workspaceId)
+      .coverCrop,
+  ).toBeNull();
+});
+
 it('übernimmt die servergebundene Relist-Entry-ID und liest ältere Aufträge ohne Bindung weiter', () => {
   const relistEntryId = '46300000-0000-4000-8000-000000000099';
   expect(parseVintedListingJob({ ...job, relistEntryId }, job.workspaceId).relistEntryId).toBe(
