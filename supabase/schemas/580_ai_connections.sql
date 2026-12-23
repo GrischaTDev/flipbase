@@ -123,8 +123,7 @@ begin
   insert into public.ai_connection_accounts(ai_connection_id,connection_id) select v_id,id from unnest(p_connection_ids) selected(id) group by id;
   return v_id;
 end $$;
-revoke all on function public.ai_connection_grant(text,uuid,text,uuid[]) from public,anon;
-grant execute on function public.ai_connection_grant(text,uuid,text,uuid[]) to authenticated;
+revoke all on function public.ai_connection_grant(text,uuid,text,uuid[]) from public,anon,authenticated,service_role;
 
 create function public.ai_connection_revoke(p_id uuid)
 returns void language plpgsql security definer set search_path='' as $$
@@ -174,7 +173,6 @@ begin
     select g.id,id from unnest(p_connection_ids) selected(id) group by id on conflict(ai_connection_id,connection_id) do nothing;
 end $$;
 revoke all on function public.ai_connection_update(uuid,uuid,text,uuid[],text,uuid[]) from public,anon,authenticated,service_role;
-grant execute on function public.ai_connection_update(uuid,uuid,text,uuid[],text,uuid[]) to authenticated;
 
 create function public.ai_connection_access_token_hook(event jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
@@ -204,6 +202,18 @@ end $$;
 revoke all on function public.ai_connection_access_token_hook(jsonb) from public,anon,authenticated,service_role;
 grant execute on function public.ai_connection_access_token_hook(jsonb) to supabase_auth_admin;
 
+-- Globale Regeln gelten auch für später hinzugefügte Konten. Alte Freigaben
+-- bleiben bis zur bewussten Umstellung auf ihre bisherige Auswahl begrenzt.
+create function public.ai_connection_scope(g public.ai_connections)
+returns table(ai_connection_id uuid, connection_id uuid)
+language sql stable set search_path='' as $$
+  select g.id,c.id from public.marketplace_connections c
+  where c.workspace_id=g.workspace_id and c.marketplace='vinted'
+    and case when g.permissions ? 'vinted' then g.permissions->'vinted'<>'{}'::jsonb
+      else exists(select from public.ai_connection_accounts a where a.ai_connection_id=g.id and a.connection_id=c.id) end;
+$$;
+revoke all on function public.ai_connection_scope(public.ai_connections) from public,anon,authenticated,service_role;
+
 create function public.ai_connection_context()
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare g public.ai_connections; v_role text;
@@ -219,11 +229,11 @@ begin
   if v_role is null then raise insufficient_privilege; end if;
   return jsonb_build_object('id',g.id,'user_id',g.user_id,'session_id',auth.jwt()->>'session_id','workspace_id',g.workspace_id,
     'workspace_name',(select name from public.workspaces where id=g.workspace_id),'role',v_role,
-    'permissions',case when v_role in ('owner','admin') then g.permissions else g.permissions-'accounts' end,
+    'permissions',case when v_role in ('owner','admin') then g.permissions else g.permissions-'accounts'-'vinted' end,
     'access_mode',case when v_role in ('owner','admin','member') then g.access_mode else 'read' end,
-    'connection_ids',case when v_role in ('owner','admin') then coalesce((select jsonb_agg(connection_id) from public.ai_connection_accounts where ai_connection_id=g.id),'[]'::jsonb) else '[]'::jsonb end,
+    'connection_ids',case when v_role in ('owner','admin') then coalesce((select jsonb_agg(connection_id) from public.ai_connection_scope(g) where ai_connection_id=g.id),'[]'::jsonb) else '[]'::jsonb end,
     'accounts',case when v_role in ('owner','admin') then coalesce((select jsonb_agg(jsonb_build_object('id',c.id,'display_name',c.display_name,'status',c.status,'execution_mode',c.execution_mode))
-      from public.ai_connection_accounts a join public.marketplace_connections c on c.id=a.connection_id where a.ai_connection_id=g.id and c.workspace_id=g.workspace_id and c.marketplace='vinted'),'[]'::jsonb) else '[]'::jsonb end);
+      from public.ai_connection_scope(g) a join public.marketplace_connections c on c.id=a.connection_id where a.ai_connection_id=g.id and c.workspace_id=g.workspace_id and c.marketplace='vinted'),'[]'::jsonb) else '[]'::jsonb end);
 end $$;
 revoke all on function public.ai_connection_context() from public,authenticated,service_role;
 grant execute on function public.ai_connection_context() to anon;
@@ -266,13 +276,6 @@ begin
   if auth.role()<>'authenticated' or auth.jwt() ? 'client_id' or not public.can_access_workspace(p_workspace_id) then raise insufficient_privilege; end if;
   return coalesce((select jsonb_agg(jsonb_build_object('id',g.id,'client_id',g.client_id,'client_name',coalesce(c.client_name,'KI-Client'),
     'permissions',g.permissions,'last_used_at',coalesce(g.last_used_at,g.connected_at),'was_connected',g.connected_at is not null,
-    'approvals',coalesce((select jsonb_agg(jsonb_build_object('id',r.id,'action',r.action,'input',r.input,'created_at',r.created_at,
-      'account',c.display_name,'title',d.content->>'title','price',d.content->>'priceCents','relist',d.relist_external_id is not null) order by r.created_at)
-      from public.ai_connection_requests r
-      left join public.marketplace_listing_drafts d on d.workspace_id=g.workspace_id and r.action='enqueue_vinted_listing' and d.id::text=r.input->>'draft_id'
-      left join public.marketplace_connections c on c.workspace_id=g.workspace_id and c.id::text=coalesce(d.connection_id::text,r.input->>'connection_id')
-      where r.ai_connection_id=g.id and r.decision='pending' and r.created_at>now()-interval '30 minutes'
-        and g.revoked_at is null and g.access_mode='edit'),'[]'::jsonb),
     'access_mode',g.access_mode,'created_at',g.created_at,'revoked_at',g.revoked_at,'connected',g.connected_at is not null and exists(select 1 from auth.sessions s where s.user_id=g.user_id and s.oauth_client_id=g.client_id and s.created_at>=g.created_at and (s.not_after is null or s.not_after>now())),
     'accounts',coalesce((select jsonb_agg(jsonb_build_object('id',a.connection_id,'display_name',account.display_name))
       from public.ai_connection_accounts a join public.marketplace_connections account on account.id=a.connection_id where a.ai_connection_id=g.id),'[]'::jsonb)))
@@ -325,16 +328,14 @@ returns uuid language plpgsql security definer set search_path='' as $$
 declare v_id uuid; current_policy jsonb; section record; permission record;
 begin
   if auth.role() is distinct from 'authenticated' or auth.jwt() ? 'client_id' or auth.uid() is null
-    or (p_authorization_id is null)=(p_id is null) or p_connection_ids is null or array_position(p_connection_ids,null) is not null
-    or jsonb_typeof(p_permissions) is distinct from 'object' or p_permissions-array['workspace','accounts']<>'{}'::jsonb
-    or jsonb_typeof(p_permissions->'workspace') is distinct from 'object' or jsonb_typeof(p_permissions->'accounts') is distinct from 'object'
+    or (p_authorization_id is null)=(p_id is null) or p_connection_ids is distinct from '{}'::uuid[]
+    or jsonb_typeof(p_permissions) is distinct from 'object' or p_permissions-array['workspace','vinted']<>'{}'::jsonb
+    or jsonb_typeof(p_permissions->'workspace') is distinct from 'object' or jsonb_typeof(p_permissions->'vinted') is distinct from 'object'
     or octet_length(p_permissions::text)>65536 then raise insufficient_privilege; end if;
-  for section in select * from jsonb_each(p_permissions->'accounts') union all select 'workspace',p_permissions->'workspace' loop
-    if section.key<>'workspace' and not exists(select from unnest(p_connection_ids) a where a::text=section.key) then raise insufficient_privilege; end if;
+  if p_permissions->'vinted'<>'{}'::jsonb and not public.marketplace_can_manage(p_workspace_id) then raise insufficient_privilege; end if;
+  for section in select * from jsonb_each(p_permissions) loop
     for permission in select * from jsonb_each_text(section.value) loop
-      if permission.value is null or permission.value not in ('allow','confirm') or
-        (permission.value='confirm' and permission.key not in ('finalize_purchase','receive_purchase_lines','record_sale','create_invoice','create_expense',
-        'assign_bank_transaction','book_bank_transaction','set_vinted_price','vinted_draft','publish','relist')) then raise invalid_parameter_value; end if;
+      if permission.value is distinct from 'allow' then raise invalid_parameter_value; end if;
       if section.key='workspace' then
         if permission.key not in ('purchases','inventory','sales','expenses','invoices','bank','documents','export_audit_snapshot','unassigned',
           'purchase_drafts','finalize_purchase','receive_purchase_lines','update_inventory_item','save_sale_draft','record_sale','create_invoice',
@@ -345,7 +346,6 @@ begin
         'export_audit_snapshot','unassigned','listings','messages','vinted_sales','sync','drafts') then raise insufficient_privilege; end if;
     end loop;
   end loop;
-  if (p_permissions->'accounts') ? 'workspace' then raise invalid_parameter_value; end if;
   if p_id is null then
     v_id:=public.ai_connection_grant(p_authorization_id,p_workspace_id,p_access_mode,p_connection_ids);
     select permissions into current_policy from public.ai_connections where id=v_id for update;
@@ -365,20 +365,6 @@ end $$;
 revoke all on function public.ai_connection_configure(uuid,text,uuid[],jsonb,text,uuid,text,uuid[],jsonb) from public,anon,service_role;
 grant execute on function public.ai_connection_configure(uuid,text,uuid[],jsonb,text,uuid,text,uuid[],jsonb) to authenticated;
 
-create function public.ai_connection_decide(p_id uuid,p_workspace_id uuid,p_request_id uuid,p_approve boolean)
-returns void language plpgsql security definer set search_path='' as $$
-begin
-  if auth.role() is distinct from 'authenticated' or auth.jwt() ? 'client_id' or not public.can_access_workspace(p_workspace_id)
-    or not exists(select from public.ai_connections where id=p_id and user_id=auth.uid() and workspace_id=p_workspace_id
-      and access_mode='edit' and not pending and revoked_at is null) then raise insufficient_privilege; end if;
-  update public.ai_connection_requests set decision=case when p_approve then 'approved' else 'rejected' end
-    where id=p_request_id and ai_connection_id=p_id and decision='pending' and created_at>now()-interval '30 minutes';
-  if not found then raise exception 'Diese Anfrage ist abgelaufen oder wurde schon bearbeitet.' using errcode='40001'; end if;
-end $$;
-revoke all on function public.ai_connection_decide(uuid,uuid,uuid,boolean) from public,anon,service_role;
-grant execute on function public.ai_connection_decide(uuid,uuid,uuid,boolean) to authenticated;
-
--- Das Konto für gespeicherte Entwürfe und Dateien stammt stets aus der Datenbank.
 create function public.ai_connection_permission(g public.ai_connections,p_action text,p_input jsonb)
 returns text language plpgsql stable security definer set search_path='' as $$
 declare account_id uuid; permission text; draft public.marketplace_listing_drafts; rule text;
@@ -409,7 +395,7 @@ begin
       select connection_id into account_id from public.marketplace_listing_jobs where workspace_id=g.workspace_id and id=(p_input->>'job_id')::bigint;
     else account_id:=(p_input->>'connection_id')::uuid; end if;
     if account_id is null and p_action='read_vinted_draft' then return g.permissions#>>'{workspace,unassigned}'; end if;
-    if not exists(select from public.ai_connection_accounts where ai_connection_id=g.id and connection_id=account_id) then raise insufficient_privilege; end if;
+    if not exists(select from public.ai_connection_scope(g) where ai_connection_id=g.id and connection_id=account_id) then raise insufficient_privilege; end if;
     permission:=case
       when p_action='read_vinted_entries' then case p_input->>'kind' when 'message' then 'messages' when 'conversation' then 'messages'
         when 'sale' then 'vinted_sales' when 'activity' then 'messages' else 'listings' end
@@ -420,7 +406,7 @@ begin
       when p_action='enqueue_vinted_listing' then case when draft.relist_external_id is not null then 'relist'
           when p_input->>'action'='publish' then 'publish' when p_input->>'action'='vinted_draft' then 'vinted_draft' end
       when p_action='set_vinted_price' then p_action end;
-    rule:=g.permissions->'accounts'->account_id::text->>permission;
+    rule:=coalesce(g.permissions->'vinted',g.permissions->'accounts'->account_id::text)->>permission;
     return rule;
   else permission:=p_action; end if;
   return g.permissions->'workspace'->>permission;
@@ -460,38 +446,21 @@ begin
       if prior.decision is null then
         return public.ai_connection_call('read_action_result',jsonb_build_object('action_id',p_request_id),null);
       end if;
-      if prior.decision='rejected' or prior.created_at<=now()-interval '30 minutes' then
-        raise exception 'Anfrage abgelehnt oder abgelaufen.' using errcode='42501';
-      end if;
+      -- Alte Bestätigungsanfragen dürfen nie nachträglich ausgeführt werden.
+      raise insufficient_privilege;
     end if;
   end if;
   rule:=public.ai_connection_permission(g,p_action,p_input);
-  if coalesce(rule,'deny') not in ('allow','confirm') then
+  if rule is distinct from 'allow' then
     raise exception 'Diese Aktion ist für die KI-Verbindung nicht freigegeben.' using errcode='42501';
   end if;
-  if rule='confirm' and write_action then
-    if p_action='enqueue_vinted_listing' and p_input->>'action' not in ('publish','vinted_draft') then raise invalid_parameter_value; end if;
-    if prior.decision is null then
-      insert into public.ai_connection_requests(id,ai_connection_id,action,input,result,decision)
-        values(p_request_id,g.id,p_action,p_input,'{}','pending');
-    end if;
-    if prior.decision is distinct from 'approved' then
-      return jsonb_build_object('status','pending_approval','request_id',p_request_id,
-        'message','In Flipbase unter KI-Verbindung bestätigen und dieselbe Anfrage danach unverändert wiederholen.');
-    end if;
-    -- Bei Fehlern stellt der Transaktionsabbruch die einmalige Bestätigung wieder her.
-    delete from public.ai_connection_requests where id=p_request_id and decision='approved';
-  elsif prior.decision is not null then raise insufficient_privilege; end if;
   -- Nur innerhalb dieser geprüften Transaktion erhält die bestehende Fachlogik den echten Akteur.
   perform set_config('request.jwt.claims',(auth.jwt()||jsonb_build_object('sub',actor,'role','authenticated'))::text,true);
   if not public.can_access_workspace(ws) then raise insufficient_privilege; end if;
   if p_action='read_action_result' then
     select * into prior from public.ai_connection_requests r where r.id=(p_input->>'action_id')::uuid and r.ai_connection_id=(ctx->>'id')::uuid;
     if not found then raise no_data_found; end if;
-    if prior.decision is not null then
-      perform set_config('request.jwt.claims',original_claims,true);
-      return jsonb_build_object('status',case when prior.created_at<=now()-interval '30 minutes' then 'expired' else prior.decision end);
-    end if;
+    if prior.decision is not null then raise insufficient_privilege; end if;
     if g.permissions_changed_at>prior.created_at or (g.permissions is not null and g.access_mode<>'edit') or (prior.action in ('assign_bank_transaction','book_bank_transaction') and ctx->>'role' not in ('owner','admin')) then raise insufficient_privilege; end if;
     if prior.action like '%vinted%' and not public.marketplace_can_manage(ws) then raise insufficient_privilege; end if;
     if prior.action like '%vinted%' and exists(select 1 from public.ai_connections
@@ -500,7 +469,7 @@ begin
     end if;
     if prior.action='set_vinted_price' then
       select jsonb_build_object('action',public.marketplace_account_action_public(a)) into result from public.marketplace_account_actions a
-        join public.ai_connection_accounts c on c.connection_id=a.connection_id and c.ai_connection_id=a.ai_connection_id
+        join public.ai_connection_scope(g) c on c.connection_id=a.connection_id and c.ai_connection_id=a.ai_connection_id
         where a.ai_connection_id=(ctx->>'id')::uuid and a.workspace_id=ws and a.public_id=(prior.result#>>'{action,id}')::uuid;
       if result is null then raise no_data_found; end if;
     else result:=prior.result; end if;
@@ -530,8 +499,8 @@ begin
         from public.marketplace_listing_images i join public.marketplace_listing_drafts d on d.id=i.draft_id
         where i.workspace_id=ws and i.id=(p_input->>'id')::bigint and i.state='ready'
         and (g.permissions is null or (d.connection_id is null and g.permissions#>>'{workspace,unassigned}'='allow')
-          or g.permissions->'accounts'->d.connection_id::text->>'drafts'='allow')
-        and (d.connection_id is null or exists(select 1 from public.ai_connection_accounts where ai_connection_id=(ctx->>'id')::uuid and connection_id=d.connection_id));
+          or coalesce(g.permissions->'vinted',g.permissions->'accounts'->d.connection_id::text)->>'drafts'='allow')
+        and (d.connection_id is null or exists(select 1 from public.ai_connection_scope(g) where ai_connection_id=(ctx->>'id')::uuid and connection_id=d.connection_id));
     end if;
     if result is null or not exists(select 1 from storage.objects where bucket_id=result->>'bucket' and name=result->>'path') then raise no_data_found; end if;
   elsif p_action in ('finalize_purchase','receive_purchase_lines') then
@@ -669,7 +638,7 @@ begin
       if not found then raise no_data_found; end if;
       account_id:=draft.connection_id;
     end if;
-    if account_id is not null and not exists(select 1 from public.ai_connection_accounts a join public.marketplace_connections c on c.id=a.connection_id
+    if account_id is not null and not exists(select 1 from public.ai_connection_scope(g) a join public.marketplace_connections c on c.id=a.connection_id
       where a.ai_connection_id=(ctx->>'id')::uuid and a.connection_id=account_id and c.workspace_id=ws and c.marketplace='vinted') then raise insufficient_privilege; end if;
     if p_action='set_vinted_price' then
       if account_id is null or not public.marketplace_can_manage_cloud(ws)
@@ -753,7 +722,9 @@ begin
       result:=public.marketplace_reserve_listing_image(draft.id::text,p_input->>'file_name',p_input->>'mime_type',(p_input->>'byte_size')::bigint);
     elsif p_action='list_vinted_drafts' then
       select coalesce(jsonb_agg(to_jsonb(d)),'[]'::jsonb) into result from (select d.* from public.marketplace_listing_drafts d where d.workspace_id=ws
-        and (d.connection_id is null or exists(select 1 from public.ai_connection_accounts where ai_connection_id=(ctx->>'id')::uuid and connection_id=d.connection_id)) order by d.updated_at desc,d.id limit 50) d;
+        and ((d.connection_id is null and (g.permissions is null or g.permissions#>>'{workspace,unassigned}'='allow'))
+          or (exists(select from public.ai_connection_scope(g) a where a.connection_id=d.connection_id)
+          and (g.permissions is null or coalesce(g.permissions->'vinted',g.permissions->'accounts'->d.connection_id::text)->>'drafts'='allow'))) order by d.updated_at desc,d.id limit 50) d;
     elsif p_action='read_vinted_draft' then result:=public.marketplace_read_listing_draft(draft.id::text);
     elsif p_action='create_vinted_draft' then result:=public.marketplace_create_listing_draft(ws,account_id,p_input->'content',nullif(p_input->>'inventory_item_id','')::uuid,p_request_id);
     elsif p_action='create_vinted_relist' then
@@ -770,7 +741,7 @@ begin
       update public.marketplace_listing_jobs set ai_connection_id=(ctx->>'id')::uuid where id=(result->>'id')::bigint and requested_by=actor;
     elsif p_action='read_vinted_job' then
       select to_jsonb(j)-array['snapshot','claim_token','claim_local_token_hash','provider_result'] into result from public.marketplace_listing_jobs j
-        join public.ai_connection_accounts a on a.connection_id=j.connection_id where j.workspace_id=ws and j.id=(p_input->>'job_id')::bigint and a.ai_connection_id=(ctx->>'id')::uuid;
+        join public.ai_connection_scope(g) a on a.connection_id=j.connection_id where j.workspace_id=ws and j.id=(p_input->>'job_id')::bigint and a.ai_connection_id=(ctx->>'id')::uuid;
       if result is null then raise no_data_found; end if;
     else raise exception 'Unbekanntes Werkzeug.' using errcode='22023'; end if;
   else raise exception 'Unbekanntes Werkzeug.' using errcode='22023'; end if;
@@ -799,9 +770,9 @@ begin
   if not public.marketplace_can_manage(g.workspace_id) then raise insufficient_privilege; end if;
   select * into img from public.marketplace_listing_images where id=p_image_id::bigint and workspace_id=g.workspace_id and created_by=g.user_id;
   select * into draft from public.marketplace_listing_drafts where id=img.draft_id and deleted_at is null;
-  if g.permissions is not null and (g.permissions->'accounts'->draft.connection_id::text->>'photos') is distinct from 'allow' then raise insufficient_privilege; end if;
+  if g.permissions is not null and (coalesce(g.permissions->'vinted',g.permissions->'accounts'->draft.connection_id::text)->>'photos') is distinct from 'allow' then raise insufficient_privilege; end if;
   if img.id is null or draft.id is null or not exists(select 1 from public.ai_connection_requests r where r.ai_connection_id=g.id and r.action='prepare_vinted_image_upload' and r.result->>'id'=p_image_id)
-    or (draft.connection_id is not null and not exists(select 1 from public.ai_connection_accounts where ai_connection_id=g.id and connection_id=draft.connection_id)) then raise insufficient_privilege; end if;
+    or (draft.connection_id is not null and not exists(select 1 from public.ai_connection_scope(g) where ai_connection_id=g.id and connection_id=draft.connection_id)) then raise insufficient_privilege; end if;
   if p_operation='describe' then
     result:=jsonb_build_object('bucket','marketplace-listing-media','path',img.storage_path,'mimeType',img.mime_type,'byteSize',img.byte_size);
     if p_request_id is not null then
@@ -846,8 +817,8 @@ begin
   if not public.marketplace_can_manage(g.workspace_id) then raise insufficient_privilege; end if;
   select * into r from public.ai_connection_requests where id=p_request_id and ai_connection_id=g.id and action='import_vinted_original_photos';
   select * into draft from public.marketplace_listing_drafts where id=(r.input->>'draft_id')::bigint and workspace_id=g.workspace_id and deleted_at is null;
-  if g.permissions is not null and (g.permissions->'accounts'->draft.connection_id::text->>'photos') is distinct from 'allow' then raise insufficient_privilege; end if;
-  if draft.id is null or draft.relist_external_id is null or not exists(select 1 from public.ai_connection_accounts where ai_connection_id=g.id and connection_id=draft.connection_id) then raise insufficient_privilege; end if;
+  if g.permissions is not null and (coalesce(g.permissions->'vinted',g.permissions->'accounts'->draft.connection_id::text)->>'photos') is distinct from 'allow' then raise insufficient_privilege; end if;
+  if draft.id is null or draft.relist_external_id is null or not exists(select 1 from public.ai_connection_scope(g) where ai_connection_id=g.id and connection_id=draft.connection_id) then raise insufficient_privilege; end if;
   if p_operation='describe' then
     sources:=public.marketplace_read_listing_photo_sources(g.workspace_id,draft.connection_id,array[draft.relist_external_id]);
     if jsonb_array_length(sources->'items')<>1 or jsonb_array_length(sources->'items'->0->'draft'->'images') not between 1 and 20 then
@@ -870,10 +841,10 @@ grant execute on function public.ai_connection_original_photos(uuid,uuid,uuid,te
 create function public.ai_connection_execution_valid(p_grant_id uuid,p_requested_by uuid,p_workspace_id uuid,p_connection_id uuid)
 returns boolean language sql stable security definer set search_path='' as $$
   select p_grant_id is null or exists(
-    select 1 from public.ai_connections g join public.ai_connection_accounts a on a.ai_connection_id=g.id
+    select 1 from public.ai_connections g join public.ai_connection_scope(g) a on a.ai_connection_id=g.id
     join auth.users u on u.id=g.user_id join public.workspace_members m on m.workspace_id=g.workspace_id and m.user_id=g.user_id
     where g.id=p_grant_id and g.user_id=p_requested_by and g.workspace_id=p_workspace_id and m.role in ('owner','admin')
-      and g.access_mode='edit' and g.revoked_at is null and a.connection_id=p_connection_id
+      and g.access_mode='edit' and g.revoked_at is null and not g.pending and a.connection_id=p_connection_id
       and u.deleted_at is null and not coalesce(u.is_anonymous,false) and (u.banned_until is null or u.banned_until<now())
       and exists(select 1 from auth.sessions s where s.user_id=g.user_id and s.oauth_client_id=g.client_id and s.created_at>=g.created_at and (s.not_after is null or s.not_after>now()))
   );
@@ -885,8 +856,8 @@ create function public.ai_connection_listing_job_valid(p_job public.marketplace_
 returns boolean language sql stable security definer set search_path='' as $$
   select public.ai_connection_execution_valid(p_job.ai_connection_id,p_job.requested_by,p_job.workspace_id,p_job.connection_id)
     and (p_job.ai_connection_id is null or exists(select from public.ai_connections g where g.id=p_job.ai_connection_id and
-      (g.permissions is null or (g.permissions->'accounts'->p_job.connection_id::text->>
-        (case when p_job.relist_entry_id is not null or p_job.snapshot->>'relistExternalId' is not null then 'relist' else p_job.action end) in ('allow','confirm')
+      (g.permissions is null or (coalesce(g.permissions->'vinted',g.permissions->'accounts'->p_job.connection_id::text)->>
+        (case when p_job.relist_entry_id is not null or p_job.snapshot->>'relistExternalId' is not null then 'relist' else p_job.action end)='allow'
         and g.permissions_changed_at<=p_job.created_at))));
 $$;
 revoke all on function public.ai_connection_listing_job_valid(public.marketplace_listing_jobs) from public,anon,authenticated;
@@ -916,7 +887,7 @@ create function public.ai_connection_price_valid(p_action public.marketplace_acc
 returns boolean language sql stable security definer set search_path='' as $$
   select p_action.ai_connection_id is null or exists(select from public.ai_connections g where g.id=p_action.ai_connection_id
     and (g.permissions is null or (g.permissions_changed_at<=p_action.created_at and
-      g.permissions->'accounts'->p_action.connection_id::text->>'set_vinted_price' in ('allow','confirm'))));
+      coalesce(g.permissions->'vinted',g.permissions->'accounts'->p_action.connection_id::text)->>'set_vinted_price'='allow')));
 $$;
 revoke all on function public.ai_connection_price_valid(public.marketplace_account_actions) from public,anon,authenticated;
 grant execute on function public.ai_connection_price_valid(public.marketplace_account_actions) to service_role;

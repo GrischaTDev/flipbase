@@ -1,207 +1,390 @@
-<section class="space-y-4" aria-label="KI-Verbindungen">
-  <app-card variant="section" title="KI-Verbindung">
-    <div class="space-y-4">
-      <div class="grid gap-4 md:grid-cols-3 md:items-center">
-        <app-custom-select
-          label="KI-App"
-          ariaLabel="KI-App"
-          [options]="clients"
-          [value]="client()"
-          (valueChange)="client.set($event ?? 'other')"
-        />
-        <div
-          class="min-h-16 rounded-lg bg-fb-subtle md:col-span-2 px-3 py-2 text-sm text-fb-text-primary"
-        >
-          @switch (client()) {
-            @case ('claude') {
-              <p>
-                Öffne in Claude die Konnektoren und füge einen eigenen Konnektor hinzu. Wähle OAuth
-                und automatische Registrierung (DCR).
-              </p>
-            }
-            @case ('chatgpt') {
-              <p>
-                Füge in ChatGPT ein eigenes MCP-Plugin mit OAuth und dynamischer Registrierung
-                hinzu. Lass OIDC ausgeschaltet.
-              </p>
-            }
-            @default {
-              <p>
-                Füge einen entfernten MCP-Server über HTTP hinzu. Wähle OAuth mit dynamischer
-                Registrierung.
-              </p>
-            }
-          }
-        </div>
-      </div>
-      <p class="text-sm font-medium text-fb-text-primary">Serveradresse</p>
-      <p class="break-all select-all text-sm text-fb-text-primary">{{ connections.endpoint }}</p>
-      <div class="flex flex-wrap items-center gap-2">
-        <app-button variant="secondary" (clicked)="copy()">Serveradresse kopieren</app-button>
-        <app-button variant="secondary" [disabled]="busy()" (clicked)="load()"
-          >Aktualisieren</app-button
-        >
-      </div>
-      <p class="text-sm text-fb-text-secondary">
-        Füge die Adresse in der KI-App ein, starte dort die Verbindung und bestätige in Flipbase
-        Deine Auswahl für {{ workspace.currentWorkspace()?.name }}.
+<ng-template #logo let-app>
+  <span
+    class="grid size-11 shrink-0 place-items-center rounded-xl border border-fb-border bg-media-light shadow-sm"
+  >
+    @if (app.image) {
+      <img
+        [ngSrc]="'/images/ai-apps/' + app.image"
+        width="32"
+        height="32"
+        [class]="app.image === 'chatgpt.svg' ? 'size-8' : 'size-7'"
+        alt=""
+      />
+    } @else {
+      <svg [lucideIcon]="icons.other" class="size-6 text-media-ink" aria-hidden="true"></svg>
+    }
+  </span>
+</ng-template>
+<ng-template #bridge let-broken>
+  <span class="relative grid w-14 place-items-center" aria-hidden="true">
+    <span class="absolute inset-x-0 border-t-2 border-dotted border-fb-border"></span>
+    <span
+      class="relative grid size-6 place-items-center rounded-full border border-fb-border bg-fb-surface text-fb-text-secondary"
+    >
+      <svg [lucideIcon]="broken ? icons.broken : icons.link" class="size-3.5"></svg>
+    </span>
+  </span>
+  <span class="grid size-11 place-items-center rounded-xl bg-fb-brand-strong shadow-sm">
+    <img
+      ngSrc="/images/logo-mark-192.png"
+      width="26"
+      height="26"
+      class="brightness-0"
+      alt="Flipbase"
+    />
+  </span>
+</ng-template>
+<ng-template #address>
+  <div
+    class="mt-2 flex items-center gap-2 rounded-xl border border-fb-border bg-fb-subtle py-1 pr-1 pl-3"
+  >
+    <span class="min-w-0 flex-1 text-sm break-all select-all">{{ connections.endpoint }}</span>
+    <app-button
+      variant="ghost"
+      [iconOnly]="true"
+      [icon]="copied() ? icons.check : icons.copy"
+      ariaLabel="MCP-Serveradresse kopieren"
+      (clicked)="copy()"
+    />
+    <span role="status" class="sr-only">{{ copied() ? 'MCP-Serveradresse kopiert' : '' }}</span>
+  </div>
+</ng-template>
+<section aria-label="KI-Apps" class="@container space-y-5 text-fb-text-primary">
+  <div class="grid justify-between items-center gap-x-2 gap-y-1">
+    <div class="contents @xl:block @xl:space-y-1">
+      <h1 class="text-xl font-bold tracking-tight @3xs:text-2xl" tabindex="-1">KI-Apps</h1>
+      <p class="col-span-2 row-start-2 text-sm text-fb-text-secondary">
+        Du legst die Rechte pro KI-App fest. Sie gelten für alle Deine Konten in Flipbase.
       </p>
     </div>
-  </app-card>
-  <div class="h-10 overflow-y-auto">
-    @if (error()) {
-      <p role="alert" class="text-sm text-fb-critical">{{ error() }}</p>
-    } @else if (busy()) {
-      <p role="status" class="text-sm text-fb-text-secondary">Verbindungen werden geladen …</p>
-    } @else if (copied()) {
-      <p role="status" class="text-sm text-fb-success">Serveradresse kopiert</p>
-    }
+    <div class="col-start-2 row-start-1 ml-auto flex items-center gap-1 @3xs:gap-2">
+      <app-button
+        variant="ghost"
+        [iconOnly]="true"
+        [icon]="icons.refresh"
+        [loading]="busy()"
+        ariaLabel="Aktualisieren"
+        (clicked)="load()"
+      />
+      <app-button variant="primary" [icon]="icons.plus" (clicked)="open('picker')"
+        >App verbinden</app-button
+      >
+    </div>
   </div>
-  @for (connection of items(); track connection.id) {
-    <app-card variant="section" [title]="connection.client_name">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="text-sm text-fb-text-secondary">
-          <p>
-            {{ !canEdit() || connection.access_mode === 'read' ? 'Nur lesen' : 'Individuell' }}
+  <div class="grid gap-5 @3xl:grid-cols-2" [attr.aria-busy]="busy()">
+    @for (item of items(); track item.id) {
+      @let status = connectionStatus(item);
+      @let login = status === 'Anmeldung nötig';
+      <article
+        class="relative flex min-w-0 flex-col gap-4 overflow-hidden rounded-2xl border border-fb-border bg-fb-surface p-4 shadow-sm @lg:p-5"
+      >
+        <div
+          class="pointer-events-none absolute inset-x-0 top-0 h-20 connection-dots mask-b-from-0% text-fb-text-muted/25"
+        ></div>
+        <div class="relative flex items-center">
+          <ng-container
+            [ngTemplateOutlet]="logo"
+            [ngTemplateOutletContext]="{ $implicit: providerFor(item.client_name) }"
+          />
+          <ng-container
+            [ngTemplateOutlet]="bridge"
+            [ngTemplateOutletContext]="{ $implicit: login || item.revoked_at }"
+          />
+          <app-button
+            class="ml-auto self-start"
+            variant="ghost"
+            [iconOnly]="true"
+            [icon]="icons.more"
+            [ariaLabel]="'Weitere Optionen für ' + item.client_name"
+            (clicked)="open('more', item)"
+          />
+        </div>
+        <div class="flex-1">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="min-w-0 text-xl font-semibold tracking-tight wrap-anywhere">
+              {{ item.client_name }}
+            </h2>
+            <span
+              class="rounded-full px-2.5 py-1 text-xs font-medium"
+              [class]="
+                login
+                  ? 'bg-fb-brand-surface text-fb-text-primary'
+                  : status === 'Verbunden'
+                    ? 'bg-fb-success-surface text-fb-success'
+                    : 'bg-fb-subtle text-fb-text-secondary'
+              "
+              >{{ status }}</span
+            >
+          </div>
+          <p class="mt-1 text-sm text-fb-text-secondary">
+            @if (item.last_used_at) {
+              Letzter Zugriff · {{ item.last_used_at | date: 'dd.MM.yyyy, HH:mm' }} Uhr
+            } @else {
+              Noch kein Zugriff
+            }
           </p>
-          <p>
-            {{ connectionStatus(connection) }}
-          </p>
-          @if (connection.last_used_at) {
-            <p>Letzter Zugriff {{ connection.last_used_at | date: 'dd.MM.yyyy, HH:mm' }}</p>
+        </div>
+        <div
+          class="flex flex-wrap items-center gap-2 border-t border-fb-border pt-4 text-sm text-fb-text-secondary"
+        >
+          <svg [lucideIcon]="icons.shield" class="size-4" aria-hidden="true"></svg>Berechtigungen
+          <span class="ml-auto font-medium text-fb-text-primary">{{
+            item.revoked_at ? 'Keine' : profile(item)
+          }}</span>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          @if (login || item.revoked_at || !item.connected) {
+            <app-button
+              class="grow"
+              [fullWidth]="true"
+              [variant]="login ? 'primary' : 'secondary'"
+              (clicked)="open(login ? 'login' : 'setup', item)"
+              >{{
+                login ? 'Erneut anmelden' : item.revoked_at ? 'Neu verbinden' : 'Einrichtung öffnen'
+              }}</app-button
+            >
           }
-          @for (account of connection.accounts; track account.id) {
-            <p>{{ account.display_name }}</p>
+          @if (!item.revoked_at && canEdit()) {
+            <app-button
+              class="grow"
+              [fullWidth]="true"
+              [icon]="icons.rights"
+              [disabled]="busy()"
+              (clicked)="edit(item)"
+              >Rechte ändern</app-button
+            >
           }
         </div>
-        @if (!connection.revoked_at) {
-          <div class="flex flex-wrap gap-2">
-            @if (canEdit()) {
-              <app-button variant="secondary" [disabled]="busy()" (clicked)="edit(connection)"
-                >Bearbeiten</app-button
-              >
-            }
-            <app-button variant="secondary" [disabled]="busy()" (clicked)="revoke(connection)"
-              >Verbindung trennen</app-button
-            >
+      </article>
+    } @empty {
+      <div
+        class="col-span-full grid min-h-52 place-items-center rounded-2xl border border-fb-border bg-fb-surface p-5 text-center"
+        role="status"
+      >
+        @if (error()) {
+          <span class="text-fb-critical">{{ error() }}</span>
+        } @else if (busy()) {
+          Verbindungen werden geladen …
+        } @else {
+          <div class="space-y-4">
+            <div class="flex justify-center -space-x-1">
+              @for (app of providers.slice(0, 3); track app.name) {
+                <ng-container
+                  [ngTemplateOutlet]="logo"
+                  [ngTemplateOutletContext]="{ $implicit: app }"
+                />
+              }
+            </div>
+            <h2 class="text-lg font-semibold">Noch keine KI-App verbunden</h2>
           </div>
         }
       </div>
-      @for (request of connection.approvals; track request.id) {
-        <div
-          class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-fb-subtle p-3"
-        >
-          <div>
-            <p class="text-sm font-medium text-fb-text-primary">{{ approvalTitle(request) }}</p>
-            <p class="text-sm text-fb-text-secondary">
-              {{ request.account ?? connection.client_name }} ·
-              {{ request.created_at | date: 'dd.MM., HH:mm' }}
-            </p>
-          </div>
-          <app-button
-            variant="secondary"
-            [disabled]="busy()"
-            (clicked)="review(connection, request)"
-            >Prüfen</app-button
-          >
-        </div>
-      }
-    </app-card>
-  } @empty {
-    @if (!busy() && !error()) {
-      <p class="text-sm text-fb-text-secondary">Keine KI-Verbindung in diesem Konto.</p>
     }
-  }
+  </div>
+  <div class="flex flex-wrap items-center gap-2">
+    <app-button variant="ghost" [icon]="icons.copy" (clicked)="copy()"
+      >MCP-Serveradresse kopieren</app-button
+    >
+    <app-button variant="ghost" [icon]="icons.help" (clicked)="open('help')"
+      >So funktioniert’s</app-button
+    >
+  </div>
 </section>
 @if (editing(); as connection) {
   <app-modal-shell
-    [title]="connection.client_name + ' bearbeiten'"
+    [title]="'Rechte für ' + connection.client_name"
     size="md"
     (closed)="closeEditor()"
   >
-    <form id="ai-connection-form" [formGroup]="form" (ngSubmit)="save()" class="space-y-4">
-      <div class="h-6 overflow-y-auto">
+    <div class="space-y-3">
+      <div class="h-10 overflow-y-auto text-sm">
         @if (editError()) {
-          <p role="alert" class="text-sm text-fb-critical">{{ editError() }}</p>
-        } @else if (loadingAccounts()) {
-          <p role="status" class="text-sm text-fb-text-secondary">Vinted-Konten werden geladen …</p>
+          <p role="alert" class="text-fb-critical">{{ editError() }}</p>
         } @else {
-          <p class="text-sm font-medium text-fb-text-primary">
-            {{ workspace.currentWorkspace()?.name }}
-          </p>
+          <p class="text-fb-text-secondary">{{ workspace.currentWorkspace()?.name }}</p>
         }
       </div>
-      <app-ai-access-editor
-        class="block"
-        [selection]="access"
-        [role]="role()"
-        [accounts]="accounts()"
-        [disabled]="loadingAccounts() || saving()"
-      />
-    </form>
+      <app-ai-access-editor [role]="role()" [selection]="access" [disabled]="saving()" />
+    </div>
     <div modal-footer class="flex flex-wrap justify-end gap-2">
       <app-button [disabled]="saving()" (clicked)="closeEditor()">Abbrechen</app-button>
       <app-button
         variant="primary"
-        type="submit"
-        formId="ai-connection-form"
-        [icon]="saveIcon"
+        [icon]="icons.check"
         [loading]="saving()"
         [disabled]="!canSave"
+        (clicked)="save()"
         >Speichern</app-button
       >
     </div>
   </app-modal-shell>
 }
-
-@if (reviewing(); as review) {
-  @let request = review.request;
-  <app-modal-shell
-    [title]="approvalTitle(request)"
-    size="md"
-    (closed)="!deciding() && reviewing.set(null)"
-  >
-    <div class="space-y-3">
-      <p class="font-medium">
-        {{ review.connection.client_name }} · {{ workspace.currentWorkspace()?.name }}
-      </p>
-      @if (request.account) {
-        <p>{{ request.account }}</p>
-      }
-      @if (request.title) {
-        <p>
-          {{ request.title }}
-          @if (request.price) {
-            · {{ price(request.price) | number: '1.2-2' }} €
+@if (panel(); as view) {
+  <app-modal-shell [title]="title()" size="md" (closed)="close()">
+    @let connection = selected();
+    <div class="text-fb-text-primary">
+      @if (view === 'picker') {
+        <p class="mb-4 text-sm text-fb-text-secondary">
+          Mit welcher App möchtest Du Flipbase nutzen?
+        </p>
+        <div class="grid gap-2">
+          @for (app of providers; track app.name) {
+            <app-button
+              class="rounded-xl border border-fb-border"
+              variant="list-row"
+              [fullWidth]="true"
+              [icon]="icons.chevron"
+              iconPosition="end"
+              contentAlign="start"
+              (clicked)="open('setup', null, app)"
+            >
+              <span class="flex items-center gap-3 px-2 text-left">
+                <ng-container
+                  [ngTemplateOutlet]="logo"
+                  [ngTemplateOutletContext]="{ $implicit: app }"
+                />
+                <span class="min-w-0 font-semibold"
+                  >{{ app.name
+                  }}<span class="mt-0.5 block text-xs font-normal text-fb-text-secondary">{{
+                    app.hint
+                  }}</span></span
+                >
+              </span>
+            </app-button>
           }
-        </p>
+        </div>
+      } @else if (view === 'help' || view === 'setup' || view === 'login') {
+        <div
+          class="mb-5 flex items-center justify-center rounded-xl bg-fb-subtle connection-dots py-4 text-fb-text-muted/20"
+          aria-hidden="true"
+        >
+          <div class="flex -space-x-2">
+            @for (app of view === 'help' ? providers.slice(0, 3) : [provider()]; track app.name) {
+              <ng-container
+                [ngTemplateOutlet]="logo"
+                [ngTemplateOutletContext]="{ $implicit: app }"
+              />
+            }
+          </div>
+          <ng-container [ngTemplateOutlet]="bridge" />
+        </div>
+        @if (view === 'setup' && provider().notice) {
+          <div
+            class="mb-5 flex gap-2 rounded-xl bg-fb-subtle p-3 text-xs leading-5 text-fb-text-secondary"
+          >
+            <svg [lucideIcon]="icons.info" class="size-4 shrink-0" aria-hidden="true"></svg
+            >{{ provider().notice }}
+          </div>
+        }
+        <ol class="space-y-5">
+          @for (step of steps(); track step.title; let index = $index) {
+            <li class="relative flex gap-4">
+              @if (!$last) {
+                <span
+                  class="absolute top-11 -bottom-3 left-4.5 border-l border-dashed border-fb-border"
+                ></span>
+              }
+              <span
+                class="relative grid size-9 shrink-0 place-items-center rounded-xl bg-fb-subtle"
+                aria-hidden="true"
+              >
+                <svg [lucideIcon]="step.icon" class="size-5"></svg>
+                <span
+                  class="absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full bg-fb-brand-strong text-micro font-bold text-media-ink ring-2 ring-fb-surface"
+                  >{{ index + 1 }}</span
+                >
+              </span>
+              <div class="min-w-0 flex-1">
+                <h3 class="text-sm font-semibold">{{ step.title }}</h3>
+                <p class="mt-1 text-sm text-fb-text-secondary">{{ step.text }}</p>
+                @if (view === 'setup' && $first) {
+                  <ng-container [ngTemplateOutlet]="address" />
+                }
+                @if (view === 'help' && $last) {
+                  <p class="mt-2 rounded-xl rounded-tl-sm bg-fb-subtle p-3 text-sm">
+                    „Welche Artikel habe ich diese Woche verkauft?“
+                  </p>
+                }
+              </div>
+            </li>
+          }
+        </ol>
+        @if (view === 'help') {
+          <p class="mt-5 flex gap-2 rounded-xl bg-fb-subtle p-3 text-sm text-fb-text-secondary">
+            <svg [lucideIcon]="icons.info" class="size-4 shrink-0" aria-hidden="true"></svg>Unter
+            „Rechte ändern“ kannst Du den Zugriff jederzeit anpassen. Über das Menü mit den drei
+            Punkten trennst Du die Verbindung.
+          </p>
+        }
+      } @else if (connection) {
+        @if (view === 'more') {
+          <div class="grid gap-2">
+            <app-button
+              [fullWidth]="true"
+              contentAlign="start"
+              variant="list-row"
+              density="compact"
+              [icon]="icons.info"
+              (clicked)="open('details', connection)"
+              >Verbindungsdetails</app-button
+            >
+            @if (!connection.revoked_at) {
+              <app-button
+                [fullWidth]="true"
+                contentAlign="start"
+                variant="list-row"
+                density="compact"
+                tone="critical"
+                [icon]="icons.broken"
+                (clicked)="open('revoke', connection)"
+                >Verbindung trennen</app-button
+              >
+            }
+          </div>
+        } @else if (view === 'details') {
+          <p class="mb-4">
+            {{ workspace.currentWorkspace()?.name }} ·
+            {{ connection.revoked_at ? 'Getrennt' : profile(connection) }}
+          </p>
+          <h3 class="font-medium">MCP-Serveradresse</h3>
+          <ng-container [ngTemplateOutlet]="address" />
+        } @else {
+          <p>
+            {{ connection.client_name }} verliert den Zugriff auf
+            {{ workspace.currentWorkspace()?.name }} und alle zugehörigen Konten. Du kannst die App
+            später erneut verbinden.
+          </p>
+        }
       }
-      @if (request.action === 'set_vinted_price') {
-        <p>
-          {{ price(request.input['expected_price_cents']) | number: '1.2-2' }} € →
-          {{ price(request.input['price_cents']) | number: '1.2-2' }} €
-        </p>
-      }
-      @for (fact of approvalFacts(request); track $index) {
-        <p class="break-words text-sm">{{ fact }}</p>
-      }
-      <details class="rounded-lg border border-fb-border p-3">
-        <summary class="cursor-pointer text-sm font-medium">Alle Auftragsdaten</summary>
-        <pre
-          class="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-fb-subtle p-3 text-xs"
-          >{{ request.input | json }}</pre>
-      </details>
-      <p class="text-sm text-fb-text-secondary">
-        Die Anfrage gilt 30 Minuten. Nach Deiner Bestätigung kann die KI-App nur diesen
-        unveränderten Vorgang erneut anfordern.
-      </p>
-      <div class="h-10 overflow-y-auto" role="alert">{{ decisionError() }}</div>
     </div>
-    <div modal-footer class="flex justify-end gap-2">
-      <app-button [disabled]="deciding()" (clicked)="decide(false)">Ablehnen</app-button>
-      <app-button variant="primary" [disabled]="deciding()" (clicked)="decide(true)"
-        >Einmal erlauben</app-button
-      >
+    <div modal-footer class="flex w-full flex-wrap items-center justify-end gap-2">
+      @if (view === 'revoke' && connection) {
+        <app-button [disabled]="busy()" (clicked)="close()">Abbrechen</app-button>
+        <app-button variant="destructive" [loading]="busy()" (clicked)="revoke(connection)"
+          >Verbindung trennen</app-button
+        >
+      } @else if (view === 'help') {
+        <app-button variant="ghost" (clicked)="close()">Schließen</app-button>
+        <app-button variant="primary" [icon]="icons.plus" (clicked)="open('picker')"
+          >App verbinden</app-button
+        >
+      } @else {
+        @if (view === 'picker') {
+          <app-button class="mr-auto" variant="ghost" [icon]="icons.help" (clicked)="open('help')"
+            >So funktioniert’s</app-button
+          >
+        }
+        @if (view === 'setup' && !connection) {
+          <app-button class="mr-auto" variant="ghost" [icon]="icons.back" (clicked)="open('picker')"
+            >Zurück</app-button
+          >
+        }
+        @if (view === 'setup' || view === 'login') {
+          <app-button variant="primary" (clicked)="close(); load()">Fertig</app-button>
+        } @else {
+          <app-button (clicked)="close()">Schließen</app-button>
+        }
+      }
     </div>
   </app-modal-shell>
 }

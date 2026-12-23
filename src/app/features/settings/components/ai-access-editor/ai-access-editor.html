@@ -7,52 +7,37 @@
     formControlName="mode"
     [disabled]="disabled() || !role() || role() === 'accountant'"
   />
-  @if (accounts().length) {
-    <fieldset class="space-y-2">
-      <legend class="mb-1 text-sm font-medium text-fb-text-primary">Vinted-Konten</legend>
-      @for (account of accounts(); track account.id) {
-        <app-custom-checkbox
-          [label]="account.display_name"
-          [checked]="access.selectedAccounts().includes(account.id)"
-          [disabled]="disabled()"
-          (checkedChange)="access.selectAccount(account.id, $event)"
-        />
-      }
-    </fieldset>
+  <p class="text-sm text-fb-text-secondary">
+    Diese Rechte gelten für alle Deine Konten, auch für neue. Erlaubte Aktionen laufen ohne weitere
+    Rückfrage in Flipbase.
+  </p>
+  @if (access.legacy) {
+    <p class="text-sm text-fb-text-secondary">
+      Beim Speichern ersetzt Du die bisherige Kontenauswahl. Prüfe die Vinted-Rechte, bevor Du sie
+      für alle Konten aktivierst.
+    </p>
   }
   <div class="space-y-2">
     <p class="text-sm font-medium text-fb-text-primary" aria-live="polite">
       {{ access.count() }} Berechtigungen ausgewählt
     </p>
-    @for (group of groups(); track group.id + group.name) {
+    @for (group of groups(); track group.name) {
       <details class="rounded-lg border border-fb-border">
         <summary
           class="cursor-pointer rounded-lg px-3 py-2 text-sm font-medium text-fb-text-primary hover:bg-fb-subtle focus-visible:outline-fb-primary"
         >
           <span class="float-right ml-2 text-fb-text-secondary"
-            >{{ enabled(group.id, group.rules) }} / {{ group.rules.length }}</span
+            >{{ enabled(group.rules) }} / {{ group.rules.length }}</span
           >{{ group.name }}
         </summary>
         <div class="grid gap-3 border-t border-fb-border p-3">
           @for (rule of group.rules; track rule.key) {
-            @let value = access.rules(group.id)[rule.key];
-            @if (rule.kind === 'confirm') {
-              <app-custom-select
-                [label]="rule.label"
-                [ariaLabel]="group.name + ' · ' + rule.label"
-                [options]="levels"
-                [value]="value ?? 'deny'"
-                [disabled]="disabled()"
-                (valueChange)="access.set(group.id, rule.key, $event)"
-              />
-            } @else {
-              <app-custom-checkbox
-                [label]="rule.label"
-                [checked]="!!value"
-                [disabled]="disabled()"
-                (checkedChange)="access.set(group.id, rule.key, $event ? 'allow' : null)"
-              />
-            }
+            <app-custom-checkbox
+              [label]="rule.label"
+              [checked]="access.enabled(rule.key)"
+              [disabled]="disabled()"
+              (checkedChange)="access.set(rule.key, $event)"
+            />
           }
         </div>
       </details>

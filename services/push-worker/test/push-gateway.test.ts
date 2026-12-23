@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
+import { createServer, request as httpRequest } from 'node:http';
 import test from 'node:test';
 import { createPushGateway } from '../src/push-gateway.ts';
 
 test('MCP discovery and native token forms use the isolated runtime with authentication headers', async () => {
+  const shortHosts: (string | string[] | undefined)[] = [];
   const observed: {
     path: string;
     contentType: string | undefined;
@@ -13,6 +14,7 @@ test('MCP discovery and native token forms use the isolated runtime with authent
   const backend = createServer(async (request, response) => {
     let body = '';
     for await (const chunk of request) body += chunk;
+    shortHosts.push(request.headers['x-flipbase-mcp']);
     observed.push({
       path: request.url ?? '',
       contentType: request.headers['content-type'],
@@ -38,7 +40,9 @@ test('MCP discovery and native token forms use the isolated runtime with authent
   assert.ok(address && typeof address !== 'string');
   const root = `http://127.0.0.1:${address.port}/functions/v1/ai-connection`;
   try {
-    const discovery = await fetch(root + '/.well-known/oauth-protected-resource');
+    const discovery = await fetch(root + '/.well-known/oauth-protected-resource', {
+      headers: { 'x-flipbase-mcp': '1' },
+    });
     assert.equal(discovery.status, 401);
     assert.match(discovery.headers.get('www-authenticate') ?? '', /resource_metadata=/);
     const token = await fetch(root + '/oauth/token', {
@@ -53,6 +57,15 @@ test('MCP discovery and native token forms use the isolated runtime with authent
       authorization: 'Basic test',
       body: 'grant_type=authorization_code&code=test',
     });
+    await new Promise<void>((resolve, reject) => {
+      httpRequest(root, { headers: { Host: 'mcp.flipbase.de' } }, (res) => {
+        res.resume();
+        res.on('end', resolve);
+      })
+        .on('error', reject)
+        .end();
+    });
+    assert.deepEqual(shortHosts, [undefined, undefined, '1']);
     assert.equal((await fetch(root + '/unrestricted')).status, 404);
   } finally {
     gateway.closeAllConnections();

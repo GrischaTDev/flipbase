@@ -98,7 +98,15 @@ begin
   b:=public.ai_connection_call('create_expense',jsonb_build_object('expense',jsonb_build_object('category_id',category_id,'title','Testausgabe','gross_amount',19,'vat_rate',19,'expense_date','2026-11-14')),request);
   if a<>b or (select count(*) from public.expenses where workspace_id=ws)<>1 then raise exception 'Ausgabe doppelt'; end if;
   perform set_config('request.jwt.claims',jsonb_build_object('sub',actor,'role','authenticated')::text,true);
-  perform public.ai_connection_configure(ws,'edit','{}','{"workspace":{"create_expense":"confirm","inventory":"allow"},"accounts":{}}',
+  if has_function_privilege('authenticated','public.ai_connection_update(uuid,uuid,text,uuid[],text,uuid[])','execute')
+     or has_function_privilege('authenticated','public.ai_connection_grant(text,uuid,text,uuid[])','execute')
+     or has_function_privilege('authenticated','public.ai_connection_scope(public.ai_connections)','execute')
+     then raise exception 'Direkter Zugriff auf interne KI-Rechte'; end if;
+  begin
+    perform public.ai_connection_configure(ws,'edit','{}','{"workspace":{"create_expense":"confirm"},"vinted":{}}',null,grant_id,'edit','{}',null);
+    raise exception 'Bestätigungsregel angenommen';
+  exception when invalid_parameter_value then null; end;
+  perform public.ai_connection_configure(ws,'edit','{}','{"workspace":{"create_expense":"allow","inventory":"allow"},"vinted":{}}',
     null,grant_id,'edit','{}',null);
   perform set_config('request.jwt.claims',claims::text,true);
   perform public.ai_connection_call('read_records','{"entity":"inventory_items"}');
@@ -113,21 +121,18 @@ begin
   request:=gen_random_uuid();
   snapshot:=jsonb_build_object('expense',jsonb_build_object('category_id',category_id,'title','Freigabetest','gross_amount',20,'vat_rate',19,'expense_date','2026-11-14'));
   a:=public.ai_connection_call('create_expense',snapshot,request);
-  if a->>'status' is distinct from 'pending_approval' or (select count(*) from public.expenses where workspace_id=ws)<>1 then raise exception 'Vorzeitig gebucht'; end if;
-  begin
-    perform public.ai_connection_decide(grant_id,ws,request,true);
-    raise exception 'KI genehmigt eigene Anfrage';
-  exception when insufficient_privilege then null; end;
+  -- Im selben DO-Block bleibt statement_timestamp() vor der Rechteänderung. Einen Folgeaufruf nachstellen.
+  update public.ai_connection_requests set created_at=clock_timestamp() where id=request;
+  if (select count(*) from public.expenses where workspace_id=ws)<>2 then raise exception 'Erlaubte Ausgabe nicht direkt gebucht'; end if;
   perform set_config('request.jwt.claims',jsonb_build_object('sub',actor,'role','authenticated')::text,true);
-  if public.ai_connection_settings(ws)#>>'{0,approvals,0,id}' is distinct from request::text then raise exception 'Anfrage fehlt'; end if;
-  perform public.ai_connection_decide(grant_id,ws,request,true);
+  if (public.ai_connection_settings(ws)->0) ? 'approvals' then raise exception 'Freigabeliste noch vorhanden'; end if;
   perform set_config('request.jwt.claims',claims::text,true);
   begin
     perform public.ai_connection_call('create_expense',jsonb_set(snapshot,'{expense,gross_amount}','30'),request);
     raise exception 'Geänderter Betrag akzeptiert';
   exception when invalid_parameter_value then null; end;
   perform public.ai_connection_call('create_expense',snapshot,request);
-  if (select count(*) from public.expenses where workspace_id=ws)<>2 then raise exception 'Bestätigte Ausgabe fehlt'; end if;
+  if (select count(*) from public.expenses where workspace_id=ws)<>2 then raise exception 'Ausgabe doppelt gebucht'; end if;
   update public.workspace_members set role='accountant' where workspace_id=ws and user_id=actor;
   begin
     perform public.ai_connection_call('record_sale','{}',gen_random_uuid());
@@ -366,11 +371,14 @@ begin
   begin
     perform public.ai_connection_update(grant_id,ws,'read','{}','edit','{}'); raise exception 'Veraltete Kontenauswahl überschrieben';
   exception when serialization_failure then null; end;
-  perform public.ai_connection_configure(ws,'edit',array[account],
-    jsonb_build_object('workspace','{}'::jsonb,'accounts',jsonb_build_object(account::text,jsonb_build_object('listings','allow'))),
+  begin
+    perform public.ai_connection_configure(ws,'edit',array[account],'{"workspace":{},"vinted":{"listings":"allow"}}',null,grant_id,'edit',array[account],null);
+    raise exception 'Kontenauswahl weiter möglich';
+  exception when insufficient_privilege then null; end;
+  perform public.ai_connection_configure(ws,'edit','{}','{"workspace":{},"vinted":{"listings":"allow"}}',
     null,grant_id,'edit',array[account],null);
   begin
-    perform public.ai_connection_configure(ws,'edit',array[account],'{"workspace":{},"accounts":{}}',null,grant_id,'edit',array[account],null);
+    perform public.ai_connection_configure(ws,'edit','{}','{"workspace":{},"vinted":{}}',null,grant_id,'edit','{}',null);
     raise exception 'Parallele Freigabe überschrieben';
   exception when serialization_failure then null; end;
   perform set_config('request.jwt.claims',mcp_claims::text,true);
@@ -384,7 +392,14 @@ begin
     raise exception 'Fremder Katalog sichtbar';
   exception when insufficient_privilege then null; end;
   perform set_config('request.jwt.claims',app_claims::text,true);
-  perform public.ai_connection_update(grant_id,ws,'edit','{}','edit',array[account]);
+  insert into public.marketplace_connections(workspace_id,marketplace,display_name,execution_mode,status)
+    values(ws,'vinted','Später hinzugefügt','local','connected') returning id into account;
+  perform set_config('request.jwt.claims',mcp_claims::text,true);
+  ctx:=public.ai_connection_context();
+  if not (ctx->'connection_ids' @> jsonb_build_array(account)) then raise exception 'Neues Konto fehlt'; end if;
+  perform public.ai_connection_call('read_vinted_entries',jsonb_build_object('connection_id',account,'kind','publication'));
+  perform set_config('request.jwt.claims',app_claims::text,true);
+  perform public.ai_connection_configure(ws,'edit','{}','{"workspace":{},"vinted":{}}',null,grant_id,'edit','{}','{"workspace":{},"vinted":{"listings":"allow"}}');
   perform set_config('request.jwt.claims',mcp_claims::text,true);
   begin
     perform public.ai_connection_call('read_action_result',jsonb_build_object('action_id',old_request)); raise exception 'Ergebnis eines entfernten Kontos gelesen';

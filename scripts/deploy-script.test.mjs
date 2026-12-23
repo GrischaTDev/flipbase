@@ -2146,7 +2146,12 @@ test('jede öffentliche TLS-Domain erhält HSTS ohne pauschale Subdomainbindung'
   const sites = configuration
     .split(/^(?=\S.*\{$)/mu)
     .filter((section) => /^\S.*\{$/mu.test(section));
-  assert.equal(sites.length, 4);
+  assert.equal(sites.length, 5);
+  const mcp = sites.find((site) => site.startsWith('mcp.flipbase.de {'));
+  assert.ok(mcp);
+  assert.match(mcp, /@public_mcp path \/ \/\.well-known\/oauth-protected-resource\n/u);
+  assert.match(mcp, /reverse_proxy flipbase-push-gateway:4177/u);
+  assert.match(mcp, /handle \{\s*respond 404/u);
   for (const site of sites) {
     assert.match(site, />Strict-Transport-Security "max-age=300"/u);
     assert.doesNotMatch(site, /Strict-Transport-Security "[^"]*(?:includeSubDomains|preload)/u);

@@ -295,8 +295,12 @@ export type Database = {
           session_id: string | null
           user_id: string
           workspace_id: string
+          ai_connection_scope: {
+            ai_connection_id: string
+            connection_id: string
+          } | null
         }
-        ComputedFields: never
+        ComputedFields: "ai_connection_scope"
         Insert: {
           access_mode: string
           accounts_changed_at?: string | null
@@ -14356,15 +14360,6 @@ export type Database = {
         Returns: undefined
       }
       ai_connection_context: { Args: Record<PropertyKey, never>; Returns: Json }
-      ai_connection_decide: {
-        Args: {
-          p_approve: boolean
-          p_id: string
-          p_request_id: string
-          p_workspace_id: string
-        }
-        Returns: undefined
-      }
       ai_connection_execution_valid: {
         Args: {
           p_connection_id: string
@@ -14433,6 +14428,18 @@ export type Database = {
         Returns: boolean
       }
       ai_connection_revoke: { Args: { p_id: string }; Returns: undefined }
+      ai_connection_scope: {
+        Args: {
+          g: Omit<
+            Database["public"]["Tables"]["ai_connections"]["Row"],
+            Database["public"]["Tables"]["ai_connections"]["ComputedFields"]
+          >
+        }
+        Returns: {
+          ai_connection_id: string
+          connection_id: string
+        }[]
+      }
       ai_connection_settings: {
         Args: { p_workspace_id: string }
         Returns: Json

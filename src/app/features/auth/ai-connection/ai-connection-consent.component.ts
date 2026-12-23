@@ -15,10 +15,7 @@ import {
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { CardComponent } from '../../../shared/components/card/card.component';
-import {
-  AiConnectionService,
-  type AiConnectionAccount,
-} from '../../settings/services/ai-connection.service';
+import { AiConnectionService } from '../../settings/services/ai-connection.service';
 
 @Component({
   selector: 'app-ai-connection-consent',
@@ -33,26 +30,21 @@ export class AiConnectionConsentComponent {
     inject(ActivatedRoute).snapshot.queryParamMap.get('authorization_id') ?? '';
   readonly clientName = signal('');
   readonly busy = signal(true);
-  readonly loadingAccounts = signal(false);
   readonly error = signal('');
-  readonly accounts = signal<readonly AiConnectionAccount[]>([]);
   readonly role = computed(() => this.workspace.currentRole());
   readonly access = new AiAccessSelection();
-  readonly selectedAccounts = this.access.selectedAccounts;
   readonly form = this.access.form;
   readonly workspaceId = computed(() => this.workspace.currentWorkspace()?.id);
   readonly canEdit = computed(() => {
     const role = this.workspace.currentRole();
     return role !== null && role !== 'accountant';
   });
-  private accountVersion = 0;
 
   constructor() {
     effect(() => {
-      const id = this.workspaceId();
+      this.workspaceId();
       const role = this.workspace.currentRole();
-      this.access.reset();
-      void this.loadAccounts(role === 'owner' || role === 'admin' ? id : undefined);
+      this.access.reset(null, role);
     });
     void this.load();
   }
@@ -81,33 +73,9 @@ export class AiConnectionConsentComponent {
     }
   }
 
-  private async loadAccounts(workspaceId: string | undefined): Promise<void> {
-    const version = ++this.accountVersion;
-    this.accounts.set([]);
-    this.selectedAccounts.set([]);
-    if (!workspaceId) {
-      this.loadingAccounts.set(false);
-      return;
-    }
-    this.loadingAccounts.set(true);
-    try {
-      const accounts = await this.connections.accounts(workspaceId);
-      if (version === this.accountVersion) this.accounts.set(accounts);
-    } catch {
-      if (version === this.accountVersion)
-        this.error.set('Vinted-Konten konnten nicht geladen werden.');
-    } finally {
-      if (version === this.accountVersion) this.loadingAccounts.set(false);
-    }
-  }
-
-  selectAccount(id: string, selected: boolean) {
-    this.access.selectAccount(id, selected);
-  }
-
   async decide(approve: boolean): Promise<void> {
     const workspaceId = this.workspaceId();
-    if (this.busy() || (approve && (!workspaceId || this.loadingAccounts()))) return;
+    if (this.busy() || (approve && (!workspaceId || !this.role()))) return;
     this.busy.set(true);
     this.error.set('');
     try {
@@ -116,7 +84,6 @@ export class AiConnectionConsentComponent {
           this.authorizationId,
           workspaceId,
           this.canEdit() ? this.access.accessMode : 'read',
-          this.selectedAccounts(),
           this.access.policy(),
         );
       else await this.connections.deny(this.authorizationId);

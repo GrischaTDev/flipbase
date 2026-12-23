@@ -9,19 +9,19 @@ import {
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { CustomCheckboxComponent } from '../../../../shared/components/custom-checkbox/custom-checkbox.component';
 import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
-import type { AiConnection, AiConnectionAccount } from '../../services/ai-connection.service';
+import type { AiConnection } from '../../services/ai-connection.service';
 
-type Level = 'allow' | 'confirm';
+type Level = 'allow';
 type Rules = Record<string, Level>;
 export interface AiPermissions {
   workspace: Rules;
-  accounts: Record<string, Rules>;
+  vinted: Rules;
 }
 type Profile = 'read' | 'drafts' | 'edit';
 interface Permission {
   key: string;
   label: string;
-  kind: 'read' | 'draft' | 'write' | 'confirm';
+  kind: 'read' | 'draft' | 'write';
   privileged?: boolean;
 }
 
@@ -33,8 +33,8 @@ const sections: { name: string; rules: Permission[] }[] = [
       { key: 'inventory', label: 'Artikel und Katalog lesen', kind: 'read' },
       { key: 'purchase_drafts', label: 'Einkaufsentwürfe anlegen und bearbeiten', kind: 'draft' },
       { key: 'update_inventory_item', label: 'Artikeldaten ändern', kind: 'write' },
-      { key: 'finalize_purchase', label: 'Einkäufe abschließen', kind: 'confirm' },
-      { key: 'receive_purchase_lines', label: 'Wareneingänge buchen', kind: 'confirm' },
+      { key: 'finalize_purchase', label: 'Einkäufe abschließen', kind: 'write' },
+      { key: 'receive_purchase_lines', label: 'Wareneingänge buchen', kind: 'write' },
     ],
   },
   {
@@ -42,7 +42,7 @@ const sections: { name: string; rules: Permission[] }[] = [
     rules: [
       { key: 'sales', label: 'Verkäufe, Entwürfe und Shopaufträge lesen', kind: 'read' },
       { key: 'save_sale_draft', label: 'Verkaufsentwürfe speichern', kind: 'draft' },
-      { key: 'record_sale', label: 'Verkäufe buchen und Bestand ändern', kind: 'confirm' },
+      { key: 'record_sale', label: 'Verkäufe buchen und Bestand ändern', kind: 'write' },
     ],
   },
   {
@@ -58,18 +58,18 @@ const sections: { name: string; rules: Permission[] }[] = [
         kind: 'read',
         privileged: true,
       },
-      { key: 'create_invoice', label: 'Rechnungen erstellen', kind: 'confirm' },
-      { key: 'create_expense', label: 'Ausgaben erfassen', kind: 'confirm' },
+      { key: 'create_invoice', label: 'Rechnungen erstellen', kind: 'write' },
+      { key: 'create_expense', label: 'Ausgaben erfassen', kind: 'write' },
       {
         key: 'assign_bank_transaction',
         label: 'Bankbewegungen zuordnen',
-        kind: 'confirm',
+        kind: 'write',
         privileged: true,
       },
       {
         key: 'book_bank_transaction',
         label: 'Bankbewegungen buchen',
-        kind: 'confirm',
+        kind: 'write',
         privileged: true,
       },
     ],
@@ -94,116 +94,119 @@ const accountRules: Permission[] = [
   { key: 'drafts', label: 'Lokale Entwürfe lesen', kind: 'read' },
   { key: 'edit_drafts', label: 'Entwürfe und Relists vorbereiten', kind: 'draft' },
   { key: 'photos', label: 'Fotos abrufen, hochladen und importieren', kind: 'write' },
-  { key: 'vinted_draft', label: 'Als Entwurf bei Vinted speichern', kind: 'confirm' },
-  { key: 'publish', label: 'Inserate veröffentlichen', kind: 'confirm' },
-  { key: 'relist', label: 'Relisten und bisheriges Inserat entfernen', kind: 'confirm' },
-  { key: 'set_vinted_price', label: 'Preise ändern', kind: 'confirm' },
+  { key: 'vinted_draft', label: 'Als Entwurf bei Vinted speichern', kind: 'write' },
+  { key: 'publish', label: 'Inserate veröffentlichen', kind: 'write' },
+  { key: 'relist', label: 'Relisten und bisheriges Inserat entfernen', kind: 'write' },
+  { key: 'set_vinted_price', label: 'Preise ändern', kind: 'write' },
 ];
-export const actionLabels = Object.fromEntries(
-  [...sections.flatMap((s) => s.rules), ...accountRules].map((r) => [r.key, r.label]),
-);
-const defaults: Rules = { inventory: 'allow', purchases: 'allow', sales: 'allow' };
-const accountDefaults: Rules = { listings: 'allow', drafts: 'allow', sync: 'allow' };
-function preset(items: Permission[], base: Rules, profile: Profile, legacy: boolean): Rules {
-  return Object.fromEntries(
-    items
-      .filter((r) =>
-        legacy
-          ? profile === 'edit' || r.kind === 'read'
-          : base[r.key] || (profile === 'drafts' && r.kind === 'draft'),
-      )
-      .map((r) => [r.key, 'allow']),
+
+const vintedKeys = new Set(accountRules.map((rule) => rule.key));
+const rules = [...sections.flatMap((section) => section.rules), ...accountRules];
+const defaults = new Set(['inventory', 'purchases', 'sales', 'listings', 'drafts', 'sync']);
+const canManage = (role: string | null) => role === 'owner' || role === 'admin';
+function visible(rule: Permission, role: string | null, profile: Profile) {
+  if (
+    !canManage(role) &&
+    (vintedKeys.has(rule.key) ||
+      (rule.privileged && !(role === 'accountant' && rule.key === 'export_audit_snapshot')))
+  )
+    return false;
+  return (
+    rule.kind === 'read' ||
+    (canManage(role) && (profile === 'edit' || (profile === 'drafts' && rule.kind === 'draft')))
   );
 }
-
+export function savedProfile(connection: AiConnection): Profile {
+  if (connection.access_mode === 'read') return 'read';
+  const policy = connection.permissions;
+  if (!policy || !('vinted' in policy)) return 'edit';
+  return rules.some(
+    (r) => r.kind === 'draft' && (policy.workspace[r.key] || policy.vinted[r.key]),
+  ) && !rules.some((r) => r.kind === 'write' && (policy.workspace[r.key] || policy.vinted[r.key]))
+    ? 'drafts'
+    : 'edit';
+}
+export const profiles = [
+  { value: 'read', label: 'Nur lesen' },
+  { value: 'drafts', label: 'Entwürfe vorbereiten' },
+  { value: 'edit', label: 'Individuell' },
+] as const;
 export class AiAccessSelection {
   readonly form = new FormGroup({ mode: new FormControl<Profile>('read', { nonNullable: true }) });
-  readonly selectedAccounts = signal<readonly string[]>([]);
-  private readonly overrides = signal<Record<string, Rules>>({});
+  readonly mode = signal<Profile>('read');
+  private readonly role = signal<string | null>(null);
+  private readonly selected = signal<ReadonlySet<string>>(new Set());
   private initial: AiConnection | null = null;
   private baseline = '';
-  private canonical(policy: AiPermissions) {
-    const rules = (values: Rules) => Object.entries(values).sort(([a], [b]) => a.localeCompare(b));
-    return JSON.stringify([
-      rules(policy.workspace),
-      Object.keys(policy.accounts)
-        .sort()
-        .map((id) => [id, rules(policy.accounts[id])]),
-    ]);
+  get legacy() {
+    const p = this.initial?.permissions;
+    return !!this.initial && (!p || 'accounts' in p);
   }
-  readonly mode = signal<Profile>('read');
   constructor() {
     this.form.controls.mode.valueChanges.subscribe((value) => {
       this.mode.set(value);
-      this.overrides.set({});
+      this.selected.set(
+        new Set(rules.filter((rule) => this.initiallyEnabled(rule, value)).map((rule) => rule.key)),
+      );
     });
   }
-  reset(connection: AiConnection | null = null) {
-    this.initial = connection;
-    this.form.controls.mode.setValue(connection?.access_mode ?? 'read');
-    this.selectedAccounts.set(connection?.accounts.map((a) => a.id) ?? []);
-    this.baseline = untracked(() => this.canonical(this.policy()));
-  }
-  selectAccount(id: string, selected: boolean) {
-    this.selectedAccounts.update((ids) =>
-      selected ? [...new Set([...ids, id])] : ids.filter((i) => i !== id),
-    );
-  }
-  rules(id = 'workspace'): Rules {
-    const custom = this.overrides()[id];
-    if (custom) return custom;
-    const isWorkspace = id === 'workspace';
-    const existing = this.initial;
-    if (
-      existing?.access_mode === this.mode() &&
-      (isWorkspace || existing.accounts.some((a) => a.id === id))
-    ) {
-      if (existing.permissions)
-        return isWorkspace
-          ? existing.permissions.workspace
-          : (existing.permissions.accounts[id] ?? {});
-      return preset(
-        isWorkspace ? sections.flatMap((s) => s.rules) : accountRules,
-        {},
-        this.mode(),
-        true,
-      );
+  private initiallyEnabled(rule: Permission, profile: Profile) {
+    if (!visible(rule, this.role(), profile)) return false;
+    const c = this.initial;
+    if (c) {
+      const policy = c.permissions;
+      // Eine alte Einzelbestätigung oder Kontenauswahl ist keine globale Erlaubnis.
+      if (vintedKeys.has(rule.key)) {
+        if (!policy || !('vinted' in policy)) return false;
+        if (rule.kind !== 'draft' || profile !== 'drafts' || savedProfile(c) === profile)
+          return policy.vinted[rule.key] === 'allow';
+      } else if (rule.kind !== 'draft' || profile !== 'drafts' || savedProfile(c) === profile) {
+        return policy
+          ? policy.workspace[rule.key] === 'allow'
+          : rule.kind === 'read' || c.access_mode === 'edit';
+      }
     }
-    return preset(
-      isWorkspace ? sections.flatMap((s) => s.rules) : accountRules,
-      isWorkspace ? defaults : accountDefaults,
-      this.mode(),
-      false,
-    );
+    return defaults.has(rule.key) || (profile === 'drafts' && rule.kind === 'draft');
   }
-  set(id: string, key: string, value: string | null) {
-    const rules = { ...this.rules(id) };
-    if (value === 'allow' || value === 'confirm') rules[key] = value;
-    else delete rules[key];
-    this.overrides.update((all) => ({ ...all, [id]: rules }));
+  reset(connection: AiConnection | null, role: string | null) {
+    this.initial = connection;
+    this.role.set(role);
+    untracked(() => {
+      this.form.controls.mode.setValue(connection ? savedProfile(connection) : 'read');
+      this.baseline = JSON.stringify(this.policy());
+    });
   }
-  readonly policy = computed<AiPermissions>(() => ({
-    workspace: this.rules(),
-    accounts: Object.fromEntries(this.selectedAccounts().map((id) => [id, this.rules(id)])),
-  }));
-  readonly count = computed(() =>
-    Object.values(this.policy().accounts).reduce(
-      (n, r) => n + Object.keys(r).length,
-      Object.keys(this.policy().workspace).length,
-    ),
+  enabled(key: string) {
+    return this.selected().has(key);
+  }
+  set(key: string, on: boolean) {
+    const next = new Set(this.selected());
+    if (on) next.add(key);
+    else next.delete(key);
+    this.selected.set(next);
+  }
+  readonly policy = computed<AiPermissions>(() => {
+    const result: AiPermissions = { workspace: {}, vinted: {} };
+    for (const rule of rules) {
+      if (this.enabled(rule.key) && visible(rule, this.role(), this.mode()))
+        result[vintedKeys.has(rule.key) ? 'vinted' : 'workspace'][rule.key] = 'allow';
+    }
+    return result;
+  });
+  readonly count = computed(
+    () => Object.keys(this.policy().workspace).length + Object.keys(this.policy().vinted).length,
   );
   get accessMode() {
     return this.mode() === 'read' ? 'read' : 'edit';
   }
   get changed() {
-    const initial = this.initial;
-    if (!initial) return true;
     return (
-      this.accessMode !== initial.access_mode || this.canonical(this.policy()) !== this.baseline
+      !!this.initial &&
+      (this.initial.access_mode !== this.accessMode ||
+        JSON.stringify(this.policy()) !== this.baseline)
     );
   }
 }
-
 @Component({
   selector: 'app-ai-access-editor',
   imports: [ReactiveFormsModule, CustomSelectComponent, CustomCheckboxComponent],
@@ -212,36 +215,20 @@ export class AiAccessSelection {
 })
 export class AiAccessEditorComponent {
   readonly selection = input.required<AiAccessSelection>();
-  readonly accounts = input.required<readonly AiConnectionAccount[]>();
   readonly role = input.required<string | null>();
   readonly disabled = input(false);
-  readonly profiles = [
-    { value: 'read', label: 'Nur lesen' },
-    { value: 'drafts', label: 'Entwürfe vorbereiten' },
-    { value: 'edit', label: 'Individuell' },
-  ] as const;
-  readonly levels = [
-    { value: 'deny', label: 'Nicht erlaubt' },
-    { value: 'confirm', label: 'Nach Bestätigung' },
-    { value: 'allow', label: 'Automatisch erlaubt' },
-  ] as const;
-  readonly groups = computed(() => {
-    const role = this.role(),
-      admin = role === 'owner' || role === 'admin';
-    const profile = this.selection().mode();
-    const visible = (r: Permission) =>
-      (!r.privileged || admin || (role === 'accountant' && r.key === 'export_audit_snapshot')) &&
-      (r.kind === 'read' || (profile === 'drafts' && r.kind === 'draft') || profile === 'edit');
-    return [
-      ...sections
-        .map((s) => ({ id: 'workspace', name: s.name, rules: s.rules.filter(visible) }))
-        .filter((s) => s.rules.length),
-      ...this.accounts()
-        .filter((a) => this.selection().selectedAccounts().includes(a.id))
-        .map((a) => ({ id: a.id, name: a.display_name, rules: accountRules.filter(visible) })),
-    ];
-  });
-  enabled(id: string, rules: Permission[]) {
-    return rules.filter((r) => this.selection().rules(id)[r.key]).length;
+  readonly profiles = profiles;
+  readonly groups = computed(() =>
+    sections
+      .map((group) => ({
+        name: group.name,
+        rules: (group.name === 'Vinted' ? [...group.rules, ...accountRules] : group.rules).filter(
+          (rule) => visible(rule, this.role(), this.selection().mode()),
+        ),
+      }))
+      .filter((group) => group.rules.length),
+  );
+  enabled(items: Permission[]) {
+    return items.filter((rule) => this.selection().enabled(rule.key)).length;
   }
 }
