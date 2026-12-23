@@ -266,3 +266,27 @@ test('Mitglieder bekommen keine Bankbuchung oder Prüfarchive, auch bei veraltet
   }
   assert.equal(calls.length, 0);
 });
+
+test('Kurzadresse und bisheriger Zugriff liefern jeweils die passende OAuth-Ressource', async () => {
+  const { handler } = fixture();
+  for (const short of [true, false]) {
+    const headers = new Headers();
+    if (short) headers.set('x-flipbase-mcp', '1');
+    const root = short ? 'https://mcp.flipbase.de' : config.endpoint;
+    const path = short ? '' : new URL(root).pathname;
+    const metadata = new URL('/.well-known/oauth-protected-resource' + path, root);
+    const challenge = await handler(new Request(config.endpoint, { headers }));
+    assert.equal(challenge.status, 401);
+    assert.equal(
+      challenge.headers.get('www-authenticate'),
+      'Bearer resource_metadata="' + metadata.href + '", scope="email"',
+    );
+    const info = await (
+      await handler(
+        new Request(config.endpoint + '/.well-known/oauth-protected-resource', { headers }),
+      )
+    ).json();
+    assert.equal(info.resource, root);
+    assert.deepEqual(info.authorization_servers, [config.authorizationServer]);
+  }
+});

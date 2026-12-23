@@ -4,10 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceService } from '../../../core/services/workspace.service';
-import {
-  AiConnectionService,
-  type AiConnectionAccount,
-} from '../../settings/services/ai-connection.service';
+import { AiConnectionService } from '../../settings/services/ai-connection.service';
 import { AiConnectionConsentComponent } from './ai-connection-consent.component';
 
 describe('AI consent boundaries', () => {
@@ -18,9 +15,6 @@ describe('AI consent boundaries', () => {
       authorizationDetails: vi
         .fn()
         .mockResolvedValue({ data: { client: { name: 'Eigene KI' } }, error: null }),
-      accounts: vi
-        .fn<(_id: string) => Promise<readonly AiConnectionAccount[]>>()
-        .mockResolvedValue([]),
       approve: vi.fn().mockResolvedValue(undefined),
       deny: vi.fn().mockResolvedValue(undefined),
     };
@@ -47,15 +41,16 @@ describe('AI consent boundaries', () => {
     await vi.waitFor(() => expect(component.busy()).toBe(false));
     currentWorkspace.set({ id: 'workspace-one' });
     TestBed.tick();
-    await vi.waitFor(() => expect(component.loadingAccounts()).toBe(false));
     expect(component.form.controls.mode.value).toBe('read');
     await component.decide(true);
     expect(service.approve).toHaveBeenCalledExactlyOnceWith(
       'own-request',
       'workspace-one',
       'read',
-      [],
-      { workspace: { inventory: 'allow', sales: 'allow', purchases: 'allow' }, accounts: {} },
+      {
+        workspace: { inventory: 'allow', sales: 'allow', purchases: 'allow' },
+        vinted: { listings: 'allow', sync: 'allow', drafts: 'allow' },
+      },
     );
   });
   it('beschränkt die Freigabe für Steuerberater auf Lesen ohne Marktplatzkonten', async () => {
@@ -64,45 +59,27 @@ describe('AI consent boundaries', () => {
     TestBed.tick();
     await vi.waitFor(() => expect(component.busy()).toBe(false));
     expect(component.canEdit()).toBe(false);
-    expect(service.accounts).not.toHaveBeenCalled();
+
     await component.decide(true);
-    expect(service.approve).toHaveBeenCalledExactlyOnceWith(
-      'own-request',
-      'team-account',
-      'read',
-      [],
-      { workspace: { inventory: 'allow', sales: 'allow', purchases: 'allow' }, accounts: {} },
-    );
+    expect(service.approve).toHaveBeenCalledExactlyOnceWith('own-request', 'team-account', 'read', {
+      workspace: { inventory: 'allow', sales: 'allow', purchases: 'allow' },
+      vinted: {},
+    });
   });
-  it('session switches drop selected accounts and ignore older account responses', async () => {
+  it('entfernt ausgewählte Schreibrechte beim Wechsel des Unternehmens', async () => {
     const { component, service, currentWorkspace } = setup();
     await vi.waitFor(() => expect(component.busy()).toBe(false));
-    let finishOld!: (accounts: readonly AiConnectionAccount[]) => void;
-    service.accounts.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finishOld = resolve;
-        }),
-    );
-    currentWorkspace.set({ id: 'old-workspace' });
+    currentWorkspace.set({ id: 'old' });
     TestBed.tick();
-    component.selectAccount('old-account', true);
-    currentWorkspace.set({ id: 'new-workspace' });
-    TestBed.tick();
-    await vi.waitFor(() => expect(component.loadingAccounts()).toBe(false));
-    finishOld([{ id: 'old-account', display_name: 'Altes Konto' }]);
-    await Promise.resolve();
-    expect(component.accounts()).toEqual([]);
-    expect(component.selectedAccounts()).toEqual([]);
     component.form.controls.mode.setValue('edit');
+    component.access.set('publish', true);
+    currentWorkspace.set({ id: 'new' });
+    TestBed.tick();
     await component.decide(true);
-    expect(service.approve).toHaveBeenCalledExactlyOnceWith(
-      'own-request',
-      'new-workspace',
-      'edit',
-      [],
-      { workspace: { inventory: 'allow', sales: 'allow', purchases: 'allow' }, accounts: {} },
-    );
+    expect(service.approve).toHaveBeenCalledExactlyOnceWith('own-request', 'new', 'read', {
+      workspace: { inventory: 'allow', purchases: 'allow', sales: 'allow' },
+      vinted: { listings: 'allow', sync: 'allow', drafts: 'allow' },
+    });
   });
   it('denying consent never creates or replaces an existing grant', async () => {
     const { component, service } = setup();

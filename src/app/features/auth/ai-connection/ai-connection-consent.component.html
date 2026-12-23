@@ -3,7 +3,7 @@
     <div class="space-y-5">
       <header class="space-y-1">
         <h1 class="break-words text-xl font-semibold text-fb-text-primary">
-          {{ clientName() ? clientName() + ' mit Flipbase verbinden' : 'KI-Verbindung' }}
+          {{ clientName() ? clientName() + ' mit Flipbase verbinden' : 'KI-App verbinden' }}
         </h1>
         <div class="h-10 overflow-y-auto">
           @if (error()) {
@@ -21,8 +21,7 @@
             class="block"
             [selection]="access"
             [role]="role()"
-            [accounts]="accounts()"
-            [disabled]="loadingAccounts() || busy()"
+            [disabled]="busy()"
           />
           <div class="flex flex-wrap justify-end gap-2 border-t border-fb-border pt-4">
             <app-button
@@ -37,7 +36,7 @@
               variant="primary"
               type="submit"
               size="touch"
-              [disabled]="busy() || loadingAccounts() || !workspaceId()"
+              [disabled]="busy() || !workspaceId() || !role()"
               >Verbinden</app-button
             >
           </div>

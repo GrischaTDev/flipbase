@@ -337,8 +337,8 @@ test('direkt geänderte unmarkierte Browserdatei läuft vollständig', async () 
 test('direkt geänderte Galerie behält alle Fotoanzahlen und unterschiedliche Bedienfälle', async () => {
   const { selected } = await listPlan(['e2e/vinted-listing-edge-cases.spec.ts']);
   const complete = await listTests('playwright.config.ts', ['vinted-listing-edge-cases.spec.ts']);
-  assert.equal(complete.selected.length, 57);
-  assert.equal(selected.length, 38);
+  assert.equal(complete.selected.length, 58);
+  assert.equal(selected.length, 39);
   for (const width of [390, 1440]) {
     const categoryChange = `Kategoriewechsel übernimmt passende Angaben und nennt die fehlende Größe bei ${width}px`;
     const filterRing = `zeigt die aktive Kontoumrandung auf allen Seiten bei ${width}px`;
@@ -355,6 +355,7 @@ test('direkt geänderte Galerie behält alle Fotoanzahlen und unterschiedliche B
   );
   assert.ok(selected.some(([, title]) => title.includes('Bildfehlerrahmen')));
   for (const title of [
+    'Flipbase-Fotos vor dem ersten Abgleich bearbeiten',
     'übernimmt einen KI-Textvorschlag beim Neu-Einstellen ohne Veröffentlichung (dark)',
     'übernimmt einen KI-Textvorschlag beim Neu-Einstellen ohne Veröffentlichung (light)',
     'schließt nur den KI-Verbrauch und erhält die Eingabe (dark)',
@@ -713,8 +714,10 @@ test('Relist-Fix bleibt begrenzt und seine echten CI-Teilgruppen verlieren oder 
   // Übernahme ins Konto, der Wechsel zwischen verbundenen Konten und KI-Fotobearbeitung.
   // Aktionsdrawer, KI-Verbrauch und KI-Textvorschlag behalten beide Bedienvarianten.
   // Kachelabstände und der abgeschnittene Fokusring behalten ihre eigenen Darstellungsfälle.
-  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 87);
+  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 89);
   for (const useCase of [
+    'Flipbase-Fotos vor dem ersten Abgleich bearbeiten',
+    'Kleiderschrank zeigt den gespeicherten Zuschnitt',
     'Vinted-Monitor zeigt EU-Zahlen ohne Rückmeldungen und trennt den Arbeitsbereich',
     'ergänzt ein neues Vinted-Inserat aus Originalfotos nach KI-Vorschau',
     'KI-Hintergrundvorlagen speichern Stil, Muster und Beschreibung für das nächste Öffnen',

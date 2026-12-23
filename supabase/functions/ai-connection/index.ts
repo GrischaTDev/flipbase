@@ -153,7 +153,7 @@ const handler = createAiConnectionHandler(
     authorizationServer,
     allowedOrigins: (
       Deno.env.get('AI_CONNECTION_ALLOWED_ORIGINS') ??
-      'https://app.flipbase.de,https://chatgpt.com,https://claude.ai'
+      'https://app.flipbase.de,https://chatgpt.com,https://claude.ai,https://gemini.google.com'
     )
       .split(',')
       .map((origin) => origin.trim())

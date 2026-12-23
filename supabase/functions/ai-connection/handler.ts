@@ -64,10 +64,14 @@ function validArguments(schema: Record<string, unknown>, args: Record<string, un
 }
 
 export function createAiConnectionHandler(config: AiConnectionConfig, store: AiConnectionStore) {
-  const endpoint = new URL(config.endpoint);
-  const metadataUrl = new URL('/.well-known/oauth-protected-resource' + endpoint.pathname, endpoint)
-    .href;
   return async (req: Request): Promise<Response> => {
+    const shortUrl = req.headers.get('x-flipbase-mcp') === '1';
+    const resource = shortUrl ? 'https://mcp.flipbase.de' : config.endpoint;
+    const endpoint = new URL(resource);
+    const metadataUrl = new URL(
+      '/.well-known/oauth-protected-resource' + (shortUrl ? '' : endpoint.pathname),
+      endpoint,
+    ).href;
     const origin = req.headers.get('origin');
     const headers: Record<string, string> = {
       'content-type': 'application/json',
@@ -91,7 +95,7 @@ export function createAiConnectionHandler(config: AiConnectionConfig, store: AiC
       new URL(req.url).pathname.endsWith('/.well-known/oauth-protected-resource')
     ) {
       return json({
-        resource: config.endpoint,
+        resource,
         authorization_servers: [config.authorizationServer],
         scopes_supported: ['email'],
         bearer_methods_supported: ['header'],

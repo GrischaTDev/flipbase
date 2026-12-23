@@ -1,5 +1,24 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-23 - Juna - KI-Apps und globale Berechtigungen
+
+- Unter KI-Apps führen vier Anleitungen zur Verbindung. Der Dialog für Rechte und die OAuth-Zustimmung verwenden dieselben Regeln für alle aktuellen und künftigen Konten. Frühere Kontenauswahlen werden beim Umstellen nicht auf neue Konten ausgedehnt. Einzelbestätigungen entfallen.
+- Netcup veröffentlicht mcp.flipbase.de als Alias der API. Der eigene Proxy-Pfad bleibt von der Verwaltungsoberfläche getrennt. Bestehende Verbindungen über die bisherige Adresse bleiben erreichbar.
+- Migration und Rechte mit einer frisch eingerichteten, isolierten Datenbank geprüft. Zusätzlich die Bedienung auf Desktop und Mobilgeräten mit den vorhandenen Browser-Fixtures getestet.
+
+## 2026-12-23 - Juna - KI-Freigaben unabhängig von der App-Anmeldung erneuern
+
+- Die ChatGPT-Sitzung wurde über 29 Tage wiederholt erneuert und erreichte anschließend die 30-Tage-Grenze der App. Die Anmeldedaten selbst wurden bei der Diagnose nicht gelesen.
+- Der KI-Gateway verwendet für den Tokenaustausch denselben GoTrue-Stand im lokalen Netzwerk der Functions. Die Freigabe, der Client, die Signatur und die Rechte bleiben geprüft. Die 30-Tage-Grenze und die sieben Tage Inaktivität bleiben für die App erhalten.
+- Mit isolierter Datenbank und künstlichem Konto beide Grenzen einzeln nachgestellt. Die App und der bisherige OAuth-Pfad wiesen die Erneuerung jeweils ab. Der neue Pfad erneuerte dieselbe KI-Sitzung und verweigerte einen wiederverwendeten Code, eine App-Sitzung und die widerrufene Freigabe. Der Zugang blieb nach einem Wechsel des Functionpakets erreichbar. Vor dem Release ist das aktualisierte Deploy-Skript auf dem Server erforderlich.
+
+## 2026-12-23 - Juna - Anzeige der KI-Verbindung mit dem ChatGPT-Zugriff verglichen
+
+- ChatGPT verlangt beim Abruf von `get_context` eine erneute Anmeldung. Die öffentliche OAuth-Konfiguration von Flipbase bietet die Erneuerung an. Der genaue Grund der Anmeldeaufforderung ist aus der Antwort nicht ersichtlich.
+- Beide öffentlichen Adressen des Anmeldediensts nennen `offline_access` und `refresh_token`. Die MCP-Ressource nennt nur `email`. Bei der früheren Produktionsprüfung am 15. November wurde dieselbe Sitzung mehrfach erneuert. Welche Berechtigungen ChatGPT diesmal angefordert hat und ob ein Erneuerungsversuch den Server erreichte, bleibt offen.
+- Die Einstellungen lesen Freigabe, Sitzung und letzten Zugriff. Auch ein erfolgreicher Werkzeugabruf aktualisiert den Zeitpunkt. Die Anzeige prüft die Anmeldedaten der KI-App nicht live. Eine erneute Anmeldung beginnt in der KI-App.
+- 17 Tests für MCP und Tokenverarbeitung bestanden. Keine Freigabe geändert oder getrennt.
+
 ## 2026-12-23 - Juna - Vinted-Inserate nach dem Speichern erneut prüfen
 
 - Bei widersprüchlichen Angaben im ersten Direktabruf liest Flipbase denselben Artikel nach 300 Millisekunden noch einmal. Das Formular wird nur einmal abgesendet. Ein eindeutiger erster Treffer bleibt schnell, ein fremdes Konto oder eine andere Artikelnummer sperrt die Bestätigung sofort.

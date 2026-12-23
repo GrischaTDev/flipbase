@@ -308,16 +308,10 @@ for (const width of [1280, 390]) {
       id: '25000000-0000-4000-8000-000000000081',
       client_id: '25000000-0000-4000-8000-000000000082',
       client_name: 'ChatGPT',
-      approvals: [
-        {
-          id: 'approval-fixture',
-          action: 'create_expense',
-          created_at: '2026-12-15T12:15:00Z',
-          input: { expense: { title: 'Versandkarton', gross_amount: 12.5 } },
-        },
-      ],
+      permissions: { workspace: { sales: 'allow' }, vinted: { listings: 'allow' } },
       access_mode: 'read',
       connected: true,
+      last_used_at: '2026-12-15T09:54:00Z',
       revoked_at: null,
       accounts: [account],
     };
@@ -327,15 +321,6 @@ for (const width of [1280, 390]) {
     await page.route('**/rest/v1/rpc/ai_connection_settings', (route) =>
       route.fulfill({ json: [grant] }),
     );
-    await page.route('**/rest/v1/marketplace_connections**', (route) =>
-      route.fulfill({ json: [account] }),
-    );
-    const decisions: unknown[] = [];
-    await page.route('**/rest/v1/rpc/ai_connection_decide', (route) => {
-      decisions.push(route.request().postDataJSON());
-      grant.approvals = [];
-      return route.fulfill({ json: null });
-    });
     await page.route('**/rest/v1/rpc/ai_connection_configure', (route) => {
       const input = route.request().postDataJSON();
       changes.push(input);
@@ -345,42 +330,36 @@ for (const width of [1280, 390]) {
       expect(input.p_expected_connection_ids).toEqual(grant.accounts.map((item) => item.id));
       expect(input.p_permissions.workspace.bank).toBeUndefined();
       expect(input.p_permissions.workspace.sales).toBe('allow');
+      expect(input.p_connection_ids).toEqual([]);
+      expect(input.p_permissions.accounts).toBeUndefined();
+      grant.permissions = input.p_permissions;
       grant.access_mode = input.p_access_mode;
       grant.accounts = input.p_connection_ids.length ? [account] : [];
       return route.fulfill({ json: null });
     });
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/settings/ai-connections');
-    const region = page.getByRole('region', { name: 'KI-Verbindungen', exact: true });
+    const region = page.getByRole('region', { name: 'KI-Apps', exact: true });
     await expect(region.getByRole('heading', { name: 'ChatGPT', exact: true })).toBeVisible();
     for (const theme of ['light', 'dark'] as const) {
       await page.evaluate((value) => {
         document.documentElement.classList.toggle('dark', value === 'dark');
         document.documentElement.setAttribute('data-theme', value);
       }, theme);
-      await region.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
-      const dialog = page.getByRole('dialog', { name: 'ChatGPT bearbeiten', exact: true });
+      await region.getByRole('button', { name: 'Rechte ändern', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'Rechte für ChatGPT', exact: true });
       await expect(dialog).toBeVisible();
       const mode = dialog.getByRole('combobox', { name: 'Zugriff auf die Anwendung', exact: true });
       await mode.click();
       const target = theme === 'light' ? 'Individuell' : 'Nur lesen';
       await page.getByRole('option', { name: target, exact: true }).click();
+      await expect(dialog.getByText(account.display_name)).toHaveCount(0);
       if (theme === 'light') {
-        await dialog.locator('summary').filter({ hasText: account.display_name }).click();
-        const publish = dialog.getByRole('combobox', {
-          name: account.display_name + ' · Inserate veröffentlichen',
-        });
+        await dialog.locator('summary').filter({ hasText: 'Vinted' }).click();
+        const publish = dialog.getByRole('checkbox', { name: 'Inserate veröffentlichen' });
         await publish.click();
-        await page.getByRole('option', { name: 'Nach Bestätigung', exact: true }).click();
-        await expect(publish).toContainText('Nach Bestätigung');
+        await expect(publish).toBeChecked();
       }
-      const accountChoice = dialog.getByRole('checkbox', {
-        name: account.display_name,
-        exact: true,
-      });
-      await accountChoice.click();
-      if (theme === 'dark') await expect(accountChoice).toBeChecked();
-      else await expect(accountChoice).not.toBeChecked();
       await page.evaluate(axe.source);
       const violations = await page.evaluate(
         async () =>
@@ -406,19 +385,29 @@ for (const width of [1280, 390]) {
       await expect(region.getByText('Verbunden', { exact: true })).toBeVisible();
     }
     expect(changes).toHaveLength(2);
-    await region.getByRole('button', { name: 'Prüfen', exact: true }).click();
-    const approval = page.getByRole('dialog', { name: 'Ausgaben erfassen' });
-    await expect(approval).toContainText('Versandkarton · 12,50');
-    await approval.getByRole('button', { name: 'Einmal erlauben' }).click();
-    await expect(approval).toHaveCount(0);
-    expect(decisions).toEqual([
-      {
-        p_id: grant.id,
-        p_workspace_id: workspaceId,
-        p_request_id: 'approval-fixture',
-        p_approve: true,
-      },
-    ]);
+    expect(changes[0]['p_permissions']).toMatchObject({ vinted: { publish: 'allow' } });
+    await expect(region.getByText('Wartet auf Deine Freigabe')).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('ai-apps.png'), animations: 'disabled' });
+    const sheet = page.getByRole('dialog');
+    await region.getByRole('button', { name: 'App verbinden' }).click();
+    await page.screenshot({
+      path: testInfo.outputPath('ai-app-picker.png'),
+      animations: 'disabled',
+    });
+    for (const app of ['ChatGPT', 'Claude', 'Gemini', 'Andere KI-App']) {
+      await sheet.getByRole('button', { name: new RegExp(app) }).click();
+      await expect(sheet.getByRole('listitem')).toHaveCount(4);
+      if (app === 'Gemini')
+        await page.screenshot({
+          path: testInfo.outputPath('ai-gemini.png'),
+          animations: 'disabled',
+        });
+      await expect(sheet.getByRole('button', { name: 'MCP-Serveradresse kopieren' })).toBeVisible();
+      await sheet.getByRole('button', { name: 'Zurück' }).click();
+    }
+    await sheet.getByRole('button', { name: 'So funktioniert’s' }).click();
+    await expect(sheet.getByRole('listitem')).toHaveCount(3);
+    await sheet.getByRole('button', { name: 'Schließen', exact: true }).click();
     expect(pageErrors).toEqual([]);
   });
 }
@@ -844,7 +833,7 @@ test('Rechtliches öffnet Dokumente und Vertragsaktionen in der App @pwa-layout'
   ).toHaveCount(0);
   await menu.getByRole('link', { name: 'Rechtliches' }).click();
   await expect(menu).toBeHidden();
-  await expect(page.getByRole('heading', { name: 'Rechtliches' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Rechtliches', exact: true })).toBeVisible();
   const documents = page.getByRole('region', { name: 'Dokumente' });
   await expect(documents.getByRole('button')).toHaveCount(4);
   await page.screenshot({

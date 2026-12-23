@@ -1,6 +1,4 @@
-import { ReactiveFormsModule } from '@angular/forms';
-import { DatePipe, JsonPipe, DecimalPipe } from '@angular/common';
-import { LucideSave } from '@lucide/angular';
+import { DatePipe, NgOptimizedImage, NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -10,303 +8,342 @@ import {
   signal,
 } from '@angular/core';
 import {
+  LucideArrowLeft,
+  LucideBlocks,
+  LucideCheck,
+  LucideChevronRight,
+  LucideCircleQuestionMark,
+  LucideCopy,
+  LucideDynamicIcon,
+  LucideEllipsis,
+  LucideInfo,
+  LucideLink,
+  LucideLinkBroken,
+  LucideLogIn,
+  LucideMessageSquareText,
+  LucidePanelTop,
+  LucidePlug,
+  LucidePlus,
+  LucideRefreshCw,
+  LucideShieldCheck,
+  LucideSlidersHorizontal,
+} from '@lucide/angular';
+import {
   AiAccessEditorComponent,
   AiAccessSelection,
-  actionLabels,
+  profiles,
+  savedProfile,
 } from '../../components/ai-access-editor/ai-access-editor';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
-import { CardComponent } from '../../../../shared/components/card/card.component';
-import { CustomSelectComponent } from '../../../../shared/components/custom-select/custom-select.component';
 import { ModalShellComponent } from '../../../../shared/components/modal-shell/modal-shell.component';
-import {
-  AiConnectionService,
-  type AiConnection,
-  type AiApproval,
-  type AiConnectionAccount,
-} from '../../services/ai-connection.service';
+import { ToastService } from '../../../../shared/components/toast/toast.service';
+import { AiConnectionService, type AiConnection } from '../../services/ai-connection.service';
+
+const providers = [
+  {
+    name: 'ChatGPT',
+    image: 'chatgpt.svg',
+    hint: 'Über die Plugins in ChatGPT',
+    path: 'Öffne in ChatGPT „Plugins“. Klicke auf + und wähle „Benutzerdefinierten MCP-Server hinzufügen“.',
+    entry:
+      'Füge die Adresse ein und wähle OAuth mit automatischer Registrierung. Lass OIDC ausgeschaltet.',
+  },
+  {
+    name: 'Claude',
+    image: 'claude.png',
+    hint: 'Über die Konnektoren in Claude',
+    path: 'Öffne in Claude „Konnektoren“. Wähle unter „+ Hinzufügen“ einen eigenen Konnektor.',
+    entry:
+      'Füge die Adresse ein und klicke auf „Weiter“. Wähle OAuth und „Automatische Registrierung (DCR)“.',
+  },
+  {
+    name: 'Gemini',
+    image: 'gemini.png',
+    hint: 'Eigene Apps · derzeit nur in den USA',
+    path: 'Öffne Gemini im Browser. Gehe zu „Settings → Connected Apps“ und dort zu „Custom apps“.',
+    entry: 'Füge die Adresse unter „Custom apps“ ein und wähle „Next“.',
+    notice:
+      'Google unterstützt eigene Apps derzeit nur in den USA, auf Englisch und ab 18 Jahren. Du brauchst ein privates Google-Konto mit aktiviertem Verlauf.',
+  },
+  {
+    name: 'Andere KI-App',
+    image: '',
+    hint: 'Für Apps mit MCP-Unterstützung',
+    path: 'Öffne in Deiner KI-App die Einstellungen für Verbindungen. Wähle einen neuen Remote-MCP-Server.',
+    entry:
+      'Füge die Adresse ein. Deine App muss OAuth und die automatische Registrierung unterstützen.',
+  },
+];
+type Provider = (typeof providers)[number];
+type Panel = 'picker' | 'setup' | 'help' | 'more' | 'details' | 'revoke' | 'login';
 
 @Component({
   selector: 'app-ai-connections',
   imports: [
-    ReactiveFormsModule,
     ButtonComponent,
-    CardComponent,
-
-    CustomSelectComponent,
     DatePipe,
-    JsonPipe,
-    DecimalPipe,
+    NgOptimizedImage,
+    NgTemplateOutlet,
+    LucideDynamicIcon,
     AiAccessEditorComponent,
     ModalShellComponent,
   ],
   templateUrl: './ai-connections.component.html',
+  styles: `
+    .connection-dots {
+      background-image: radial-gradient(currentColor 1px, transparent 1px);
+      background-size: 0.75rem 0.75rem;
+    }
+  `,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
 })
 export class AiConnectionsComponent {
-  readonly clients = [
-    { value: 'claude', label: 'Claude' },
-    { value: 'chatgpt', label: 'ChatGPT' },
-    { value: 'other', label: 'Andere KI-App' },
-  ] as const;
-  readonly client = signal('claude');
-  readonly reviewing = signal<{
-    connection: AiConnection;
-    request: AiApproval;
-    workspaceId: string;
-  } | null>(null);
-  readonly deciding = signal(false);
-  readonly decisionError = signal('');
-  price(value: unknown) {
-    return typeof value === 'number' || typeof value === 'string' ? Number(value) / 100 : null;
-  }
-  connectionStatus(connection: AiConnection) {
-    if (connection.revoked_at) return 'Getrennt';
-    if (!connection.connected)
-      return connection.was_connected
-        ? 'Erneut in der KI-App anmelden'
-        : 'Warte auf den ersten Zugriff';
-    return connection.last_used_at &&
-      Date.now() - Date.parse(connection.last_used_at) > 15 * 60 * 1000
-      ? 'Zuletzt verbunden'
-      : 'Verbunden';
-  }
-  approvalTitle(request: AiApproval) {
-    const key =
-      request.action === 'enqueue_vinted_listing'
-        ? request.relist
-          ? 'relist'
-          : String(request.input['action'])
-        : request.action;
-    return actionLabels[key] ?? request.action;
-  }
-  approvalFacts(request: AiApproval): string[] {
-    const data = request.input;
-    const facts: string[] = [];
-    const money = (value: unknown) =>
-      new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(Number(value));
-    const expense = data['expense'];
-    if (expense && typeof expense === 'object' && 'title' in expense && 'gross_amount' in expense)
-      facts.push(String(expense.title) + ' · ' + money(expense.gross_amount));
-    if (Array.isArray(data['lines']))
-      for (const line of data['lines']) {
-        if (!line || typeof line !== 'object') continue;
-        if ('unit_sale_price' in line)
-          facts.push(
-            String(line.quantity) +
-              ' × ' +
-              String(line.title_snapshot ?? 'Artikel') +
-              ' · ' +
-              money(line.unit_sale_price),
-          );
-        else if ('received_quantity' in line)
-          facts.push('Wareneingang · ' + String(line.received_quantity) + ' Stück');
-      }
-    if (data['expected_amount'] !== undefined)
-      facts.push('Bankbetrag · ' + money(data['expected_amount']));
-    if (data['scheduled_at']) facts.push('Geplant · ' + String(data['scheduled_at']));
-    if (data['purchase_id']) facts.push('Einkauf · ' + String(data['purchase_id']));
-    if (data['sale_id']) facts.push('Verkauf · ' + String(data['sale_id']));
-    if (data['store_order_id']) facts.push('Shopauftrag · ' + String(data['store_order_id']));
-    if (request.action === 'set_vinted_price') facts.push('Inserat · ' + String(data['entry_id']));
-    if (request.relist) facts.push('Das bisherige Inserat kann dabei entfernt werden.');
-    return facts;
-  }
-  review(connection: AiConnection, request: AiApproval) {
-    const workspaceId = this.workspace.currentWorkspace()?.id;
-    if (!workspaceId || this.deciding()) return;
-    this.decisionError.set('');
-    this.reviewing.set({ connection, request, workspaceId });
-  }
-  async decide(approve: boolean) {
-    const review = this.reviewing();
-    if (!review || this.deciding() || this.workspace.currentWorkspace()?.id !== review.workspaceId)
-      return;
-    this.deciding.set(true);
-    try {
-      await this.connections.decide(
-        review.connection.id,
-        review.workspaceId,
-        review.request.id,
-        approve,
-      );
-      if (this.reviewing() === review) {
-        this.reviewing.set(null);
-        await this.load(review.workspaceId);
-      }
-    } catch {
-      this.decisionError.set('Anfrage nicht mehr verfügbar. Aktualisiere die Verbindungen.');
-    } finally {
-      this.deciding.set(false);
-    }
-  }
-  readonly saveIcon = LucideSave;
+  readonly icons = {
+    plus: LucidePlus,
+    refresh: LucideRefreshCw,
+    copy: LucideCopy,
+    help: LucideCircleQuestionMark,
+    link: LucideLink,
+    broken: LucideLinkBroken,
+    more: LucideEllipsis,
+    rights: LucideSlidersHorizontal,
+    shield: LucideShieldCheck,
+    other: LucideBlocks,
+    chevron: LucideChevronRight,
+    info: LucideInfo,
+    back: LucideArrowLeft,
+    check: LucideCheck,
+  };
+  readonly providers = providers;
   readonly connections = inject(AiConnectionService);
+  private readonly toast = inject(ToastService);
+  private feedback?: number;
   readonly workspace = inject(WorkspaceService);
-  readonly canEdit = computed(() => {
-    const role = this.workspace.currentRole();
-    return role !== null && role !== 'accountant';
-  });
+  readonly role = computed(() => this.workspace.currentRole());
+  readonly canEdit = computed(() => this.role() === 'owner' || this.role() === 'admin');
   readonly items = signal<readonly AiConnection[]>([]);
   readonly busy = signal(false);
   readonly error = signal('');
-  readonly copied = signal(false);
   readonly editing = signal<AiConnection | null>(null);
-  readonly accounts = signal<readonly AiConnectionAccount[]>([]);
-  readonly role = computed(() => this.workspace.currentRole());
   readonly access = new AiAccessSelection();
-  readonly selectedAccounts = this.access.selectedAccounts;
-  readonly form = this.access.form;
-  readonly loadingAccounts = signal(false);
   readonly saving = signal(false);
   readonly editError = signal('');
+  readonly panel = signal<Panel | null>(null);
+  readonly selected = signal<AiConnection | null>(null);
+  readonly provider = signal<Provider>(providers[3]);
+  readonly copied = signal(false);
   private lastWorkspace?: string;
   private loadVersion = 0;
-  private editVersion = 0;
   private editingWorkspaceId = '';
-
+  readonly title = computed(() => {
+    const name = this.selected()?.client_name ?? this.provider().name;
+    switch (this.panel()) {
+      case 'picker':
+        return 'App verbinden';
+      case 'setup':
+        return this.provider().name + ' verbinden';
+      case 'login':
+        return 'Erneut bei ' + name + ' anmelden';
+      case 'details':
+        return name + ' · Verbindungsdetails';
+      case 'revoke':
+        return 'Verbindung trennen?';
+      case 'help':
+        return 'So funktioniert’s';
+      default:
+        return name;
+    }
+  });
+  readonly steps = computed(() => {
+    const provider = this.provider();
+    const app = provider.image ? provider.name : 'Deine KI-App';
+    if (this.panel() === 'help')
+      return [
+        {
+          icon: LucidePlug,
+          title: 'KI-App verbinden',
+          text: 'Wähle „App verbinden“. Kopiere die Adresse und füge sie in Deiner KI-App ein. Die Anleitung zeigt Dir, wo.',
+        },
+        {
+          icon: LucideSlidersHorizontal,
+          title: 'Rechte festlegen',
+          text: 'Du bestimmst, was die App auf allen Deinen Konten lesen oder ändern darf. Erlaubte Aktionen laufen ohne weitere Rückfrage in Flipbase.',
+        },
+        {
+          icon: LucideMessageSquareText,
+          title: 'Im Chat loslegen',
+          text: 'Stelle Deiner KI-App eine Frage zu Deinen Daten.',
+        },
+      ];
+    if (this.panel() === 'login')
+      return [
+        {
+          icon: LucidePanelTop,
+          title: 'Bestehende Verbindung öffnen',
+          text: 'Öffne in Deiner KI-App die Verbindung zu Flipbase.',
+        },
+        {
+          icon: LucideLogIn,
+          title: 'Erneut anmelden',
+          text: 'Starte die Anmeldung in der KI-App. Melde Dich bei Flipbase an und prüfe die angezeigten Rechte.',
+        },
+        {
+          icon: LucideMessageSquareText,
+          title: 'Zurück zum Chat',
+          text: 'Frage zum Beispiel nach Deinem Bestand.',
+        },
+      ];
+    return [
+      {
+        icon: LucideCopy,
+        title: 'MCP-Serveradresse kopieren',
+        text: 'Über diese Adresse findet ' + app + ' Flipbase.',
+      },
+      {
+        icon: LucidePanelTop,
+        title: provider.image ? app + ' öffnen' : 'Verbindung einrichten',
+        text: provider.path,
+      },
+      { icon: LucideLink, title: 'Adresse einfügen', text: provider.entry },
+      {
+        icon: LucideShieldCheck,
+        title: 'Zugriff festlegen',
+        text: 'Melde Dich bei Flipbase an. Wähle die Rechte für alle Deine Konten und bestätige die Verbindung.',
+      },
+    ];
+  });
   constructor() {
     effect(() => {
       const id = this.workspace.currentWorkspace()?.id;
-      ++this.editVersion;
+      const role = this.role();
       this.editing.set(null);
-      this.reviewing.set(null);
-      this.access.reset();
-      this.accounts.set([]);
+      this.panel.set(null);
+      this.selected.set(null);
+      this.access.reset(null, role);
       void this.load(id);
     });
   }
-
-  async load(workspaceId = this.workspace.currentWorkspace()?.id): Promise<void> {
+  profile(connection: AiConnection) {
+    return profiles.find((p) => p.value === savedProfile(connection))?.label;
+  }
+  providerFor(name: string) {
+    return providers.find((p) => name.toLowerCase().includes(p.name.toLowerCase())) ?? providers[3];
+  }
+  connectionStatus(c: AiConnection) {
+    if (c.revoked_at) return 'Getrennt';
+    if (!c.connected) return c.was_connected ? 'Anmeldung nötig' : 'Noch kein Zugriff';
+    return 'Verbunden';
+  }
+  private clearFeedback() {
+    if (this.feedback !== undefined) this.toast.dismiss(this.feedback);
+    this.feedback = undefined;
+  }
+  open(panel: Panel, c: AiConnection | null = null, provider?: Provider) {
+    this.clearFeedback();
+    this.selected.set(c);
+    this.provider.set(provider ?? this.providerFor(c?.client_name ?? ''));
+    this.panel.set(panel);
+    this.copied.set(false);
+  }
+  close() {
+    if (!this.busy() || this.panel() !== 'revoke') this.panel.set(null);
+  }
+  async load(workspaceId = this.workspace.currentWorkspace()?.id) {
     const version = ++this.loadVersion;
     if (this.lastWorkspace !== workspaceId) this.items.set([]);
     this.lastWorkspace = workspaceId;
-    this.copied.set(false);
     this.error.set('');
-    if (!workspaceId) {
-      this.busy.set(false);
-      return;
-    }
-    this.busy.set(true);
+    this.busy.set(!!workspaceId);
+    if (!workspaceId) return;
     try {
       const items = await this.connections.list(workspaceId);
       if (version === this.loadVersion) this.items.set(items);
     } catch {
-      if (version === this.loadVersion)
-        this.error.set('Deine KI-Verbindungen konnten nicht geladen werden.');
+      if (version === this.loadVersion) {
+        this.error.set('Deine KI-Apps konnten nicht geladen werden. Bitte aktualisiere die Liste.');
+        if (this.items().length) this.toast.error(this.error());
+      }
     } finally {
       if (version === this.loadVersion) this.busy.set(false);
     }
   }
-
-  async copy(): Promise<void> {
-    this.copied.set(false);
-    this.error.set('');
+  async copy() {
     try {
       await navigator.clipboard.writeText(this.connections.endpoint);
       this.copied.set(true);
+      this.clearFeedback();
+      if (!this.panel()) this.feedback = this.toast.success('MCP-Serveradresse kopiert');
     } catch {
-      this.error.set('Die Serveradresse konnte nicht kopiert werden.');
+      this.toast.error('Kopieren fehlgeschlagen. Markiere die Adresse und kopiere sie manuell.');
+      if (!this.panel()) this.open('setup');
     }
   }
-
-  async edit(connection: AiConnection): Promise<void> {
-    const workspaceId = this.workspace.currentWorkspace()?.id;
-    if (!this.canEdit() || !workspaceId || connection.revoked_at || this.busy() || this.saving())
-      return;
-    const version = ++this.editVersion;
-    this.editingWorkspaceId = workspaceId;
+  edit(connection: AiConnection) {
+    const id = this.workspace.currentWorkspace()?.id;
+    if (!id || !this.canEdit() || this.busy() || this.saving() || connection.revoked_at) return;
+    this.clearFeedback();
+    this.editingWorkspaceId = id;
     this.editing.set(connection);
-    this.access.reset(connection);
-    this.accounts.set([]);
     this.editError.set('');
-    this.loadingAccounts.set(true);
-    try {
-      const accounts =
-        this.role() === 'owner' || this.role() === 'admin'
-          ? await this.connections.accounts(workspaceId)
-          : [];
-      if (version === this.editVersion) this.accounts.set(accounts);
-    } catch {
-      if (version === this.editVersion)
-        this.editError.set(
-          'Vinted-Konten konnten nicht geladen werden. Öffne die Bearbeitung erneut.',
-        );
-    } finally {
-      if (version === this.editVersion) this.loadingAccounts.set(false);
-    }
+    this.access.reset(connection, this.role());
   }
-
-  closeEditor(): void {
-    if (this.saving()) return;
-    ++this.editVersion;
-    this.editing.set(null);
+  closeEditor() {
+    if (!this.saving()) this.editing.set(null);
   }
-
-  selectAccount(id: string, selected: boolean) {
-    this.access.selectAccount(id, selected);
+  get canSave() {
+    return (
+      !!this.editing() &&
+      this.canEdit() &&
+      !this.saving() &&
+      !this.editError() &&
+      this.workspace.currentWorkspace()?.id === this.editingWorkspaceId &&
+      this.access.changed
+    );
   }
-
-  get canSave(): boolean {
-    const connection = this.editing();
-    if (
-      !connection ||
-      !this.canEdit() ||
-      this.saving() ||
-      this.loadingAccounts() ||
-      this.editError() ||
-      this.workspace.currentWorkspace()?.id !== this.editingWorkspaceId
-    )
-      return false;
-    return this.access.changed;
-  }
-
-  async save(): Promise<void> {
+  async save() {
     const connection = this.editing();
     if (!connection || !this.canSave) return;
-    const workspaceId = this.editingWorkspaceId;
-    const version = this.editVersion;
     this.saving.set(true);
+    const id = this.editingWorkspaceId;
     try {
-      await this.connections.update(
-        connection,
-        workspaceId,
-        this.access.accessMode,
-        this.selectedAccounts(),
-        this.access.policy(),
-      );
-      if (version === this.editVersion) {
+      await this.connections.update(connection, id, this.access.accessMode, this.access.policy());
+      if (this.editing() === connection) {
         this.editing.set(null);
-        await this.load(workspaceId);
+        this.feedback = this.toast.success('Rechte gespeichert');
+        await this.load(id);
       }
     } catch (cause) {
-      if (version === this.editVersion) {
-        const message =
-          typeof cause === 'object' && cause !== null && 'message' in cause ? cause.message : null;
+      if (this.editing() === connection)
         this.editError.set(
-          typeof message === 'string'
-            ? message
-            : 'Die KI-Freigabe konnte nicht gespeichert werden.',
+          typeof cause === 'object' &&
+            cause &&
+            'message' in cause &&
+            typeof cause.message === 'string'
+            ? cause.message
+            : 'Die Rechte konnten nicht gespeichert werden. Öffne den Dialog erneut.',
         );
-      }
     } finally {
       this.saving.set(false);
     }
   }
-
-  async revoke(connection: AiConnection): Promise<void> {
-    const workspaceId = this.workspace.currentWorkspace()?.id;
+  async revoke(connection: AiConnection) {
+    if (this.busy() || connection.revoked_at) return;
+    const id = this.workspace.currentWorkspace()?.id;
+    if (!id) return;
     this.busy.set(true);
-    this.error.set('');
     try {
       await this.connections.revoke(connection);
-      if (this.workspace.currentWorkspace()?.id === workspaceId) await this.load(workspaceId);
     } catch {
-      this.error.set(
-        'Die Verbindung konnte nicht vollständig getrennt werden. Bitte erneut versuchen.',
+      this.toast.error(
+        'Die Verbindung konnte nicht vollständig getrennt werden. Bitte prüfe die Verbindung in Deiner KI-App.',
       );
-      this.busy.set(false);
+    } finally {
+      if (this.workspace.currentWorkspace()?.id === id) {
+        this.panel.set(null);
+        await this.load(id);
+      }
     }
   }
 }

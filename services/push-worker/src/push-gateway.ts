@@ -205,6 +205,8 @@ export function createPushGateway(options: {
             ? request.headers['content-type']
             : 'application/json',
       };
+      if (aiConnection && request.headers.host === 'mcp.flipbase.de')
+        headers['x-flipbase-mcp'] = '1';
       for (const header of [
         ...(billing && !contractRequest ? ['stripe-signature'] : []),
         'authorization',

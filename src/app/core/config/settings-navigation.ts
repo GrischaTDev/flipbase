@@ -2,7 +2,7 @@ import { computed, type Signal } from '@angular/core';
 import {
   LucideBell,
   LucideCreditCard,
-  LucideLink,
+  LucideBlocks,
   LucideMonitor,
   LucideHash,
   LucideBuilding2,
@@ -106,9 +106,9 @@ export const SETTINGS_GROUPS: readonly SettingsNavigationGroup[] = [
       },
       {
         path: 'ai-connections',
-        label: 'KI-Verbindung',
-        description: 'Persönliche KI-Zugänge',
-        icon: LucideLink,
+        label: 'KI-Apps',
+        description: 'KI-Apps verbinden und Rechte ändern',
+        icon: LucideBlocks,
       },
     ],
   },

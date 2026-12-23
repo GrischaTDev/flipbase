@@ -1,10 +1,12 @@
 <div class="@container/settings mx-auto flex min-h-0 w-full flex-1 flex-col gap-4 animate-fade-in">
-  <header class="shrink-0 space-y-1 print:hidden">
-    <h1 class="text-xl font-bold tracking-tight text-fb-text-primary" tabindex="-1">
-      {{ currentItem().label }}
-    </h1>
-    <p class="text-sm text-fb-text-muted">{{ currentItem().description }}</p>
-  </header>
+  @if (currentPath() !== 'ai-connections') {
+    <header class="shrink-0 space-y-1 print:hidden">
+      <h1 class="text-xl font-bold tracking-tight text-fb-text-primary" tabindex="-1">
+        {{ currentItem().label }}
+      </h1>
+      <p class="text-sm text-fb-text-muted">{{ currentItem().description }}</p>
+    </header>
+  }
 
   @if (!newDesign() || currentPath() !== 'store') {
     <div

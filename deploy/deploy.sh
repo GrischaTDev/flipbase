@@ -296,8 +296,15 @@ PUSH_DEFAULTS
 activate_push_runtime() {
   prepare_push_runtime "$1"
   # Eigenes Functionpaket: vorhandene main-/hello-Verzeichnisse und JWT-Regeln werden nicht ersetzt.
-  (cd "$SUPABASE_DIRECTORY" && docker compose --env-file .env --env-file "$PUSH_DEFAULTS_ENV_FILE" --env-file "$PUSH_ENV_FILE" -f docker-compose.yml -f "$PUSH_FUNCTIONS_COMPOSE_FILE" config --quiet)
-  (cd "$SUPABASE_DIRECTORY" && docker compose --env-file .env --env-file "$PUSH_DEFAULTS_ENV_FILE" --env-file "$PUSH_ENV_FILE" -f docker-compose.yml -f "$PUSH_FUNCTIONS_COMPOSE_FILE" up -d --no-deps --pull never push-functions push-gateway)
+  (
+    cd "$SUPABASE_DIRECTORY"
+    local compose=(docker compose --env-file .env --env-file "$PUSH_DEFAULTS_ENV_FILE" --env-file "$PUSH_ENV_FILE" -f docker-compose.yml -f "$PUSH_FUNCTIONS_COMPOSE_FILE")
+    local available services=(push-functions push-gateway)
+    available="$("${compose[@]}" config --services)"
+    # Auch ein Rückwechsel auf ein älteres Functionpaket ohne KI-Auth muss möglich sein.
+    if grep -qx ai-auth <<< "$available"; then services+=(ai-auth); fi
+    "${compose[@]}" up -d --no-deps --pull never --wait --wait-timeout 60 "${services[@]}"
+  )
   FLIPBASE_PUSH_IMAGE="$push_image" docker compose --env-file "$PUSH_ENV_FILE" -f "$PUSH_COMPOSE_FILE" up -d --pull never push-worker
   # Wartet auf Router und echte Functioninitialisierung; keine Testgeneration erzeugen.
   local runtime_check

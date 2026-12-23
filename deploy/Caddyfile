@@ -113,6 +113,25 @@
 	header -server
 }
 
+# Nur der öffentliche Flipbase-MCP mit eigener OAuth-Ressource.
+mcp.flipbase.de {
+	header >Strict-Transport-Security "max-age=300"
+	@public_mcp path / /.well-known/oauth-protected-resource
+	handle @public_mcp {
+		request_body {
+			max_size 300KB
+		}
+		rewrite / /functions/v1/ai-connection
+		rewrite /.well-known/oauth-protected-resource /functions/v1/ai-connection/.well-known/oauth-protected-resource
+		reverse_proxy flipbase-push-gateway:4177 {
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
+	handle {
+		respond 404
+	}
+}
+
 # ---------------------------------------------------------------------------
 # app.flipbase.de - Flipbase
 # Die Sicherheits-Header setzt nginx im Container selbst (Phase 7),
