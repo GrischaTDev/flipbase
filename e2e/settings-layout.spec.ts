@@ -833,7 +833,7 @@ test('Rechtliches öffnet Dokumente und Vertragsaktionen in der App @pwa-layout'
   ).toHaveCount(0);
   await menu.getByRole('link', { name: 'Rechtliches' }).click();
   await expect(menu).toBeHidden();
-  await expect(page.getByRole('heading', { name: 'Rechtliches' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Rechtliches', exact: true })).toBeVisible();
   const documents = page.getByRole('region', { name: 'Dokumente' });
   await expect(documents.getByRole('button')).toHaveCount(4);
   await page.screenshot({
