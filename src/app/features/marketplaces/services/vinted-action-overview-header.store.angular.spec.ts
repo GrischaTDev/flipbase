@@ -60,7 +60,7 @@ beforeEach(() => {
   workspace = signal({ id: accounts[0].workspaceId, archived_at: null });
   list = vi.fn().mockResolvedValue({ canManage: true, connections: accounts.slice(0, 2) });
   readListingJobs = vi.fn().mockResolvedValue([]);
-  listen = vi.fn(() => () => undefined);
+  listen = vi.fn(() => vi.fn());
   read = vi.fn().mockResolvedValue({
     actions: [
       action,
@@ -423,17 +423,30 @@ describe('Appweite laufende Vinted-Aktionen', () => {
     expect(store.hasRunning()).toBe(false);
     readListingJobs.mockResolvedValue([{ ...pending, state: 'claimed' }]);
     await store.refresh();
+    await settle();
     expect(store.hasRunning()).toBe(true);
-    readListingJobs.mockResolvedValue([
-      { ...pending, state: 'confirmed', providerState: 'active' },
-    ]);
-    await store.refresh();
-    expect(store.hasRunning()).toBe(false);
+    const unsubscribe = listen.mock.results.at(-1)?.value;
+    const subscriptions = listen.mock.calls.length;
+    const changed = listen.mock.calls.at(-1)?.[2] as () => void;
+    const previousNotices = toast.toasts().length;
     readListingJobs.mockResolvedValue([
       { ...pending, state: 'confirmed', providerState: 'processing' },
     ]);
-    await store.refresh();
+    changed();
+    await settle();
     expect(store.listings().map(({ job }) => job.providerState)).toEqual(['processing']);
+    expect(store.hasRunning()).toBe(false);
+    expect(toast.toasts()).toHaveLength(previousNotices);
+    expect(listen).toHaveBeenCalledTimes(subscriptions);
+    expect(unsubscribe).not.toHaveBeenCalled();
+    readListingJobs.mockResolvedValue([
+      { ...pending, state: 'confirmed', providerState: 'active' },
+    ]);
+    changed();
+    await settle();
+    expect(store.listings().map(({ job }) => job.providerState)).toEqual(['active']);
+    expect(unsubscribe).toHaveBeenCalledOnce();
+    expect(toast.toasts()).toHaveLength(previousNotices);
     expect(store.hasRunning()).toBe(false);
     enabled.set(false);
     expect(store.listings()).toEqual([]);

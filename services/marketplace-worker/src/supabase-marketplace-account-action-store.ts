@@ -244,6 +244,33 @@ export class SupabaseMarketplaceAccountActionStore {
     if ((await this.rpc('marketplace_account_action_begin_write', actionBinding(scope))) !== true)
       throw new Error('Schreibbeginn nicht bestätigt');
   }
+  /** Die Datenbank entscheidet, ob und wann ein weiterer Statusabruf ansteht. */
+  async nextListingStateReadAt(
+    scope: BrowserSessionScope,
+    entryId: string,
+  ): Promise<number | null> {
+    const url = new URL('/rest/v1/marketplace_account_actions', this.options.url);
+    url.search = new URLSearchParams({
+      select: 'not_before',
+      workspace_id: 'eq.' + actionUuid(scope.workspaceId),
+      connection_id: 'eq.' + actionUuid(scope.connectionId),
+      entry_id: 'eq.' + actionUuid(entryId),
+      kind: 'eq.listing_state_read',
+      state: 'eq.queued',
+      limit: '1',
+    }).toString();
+    const key = this.options.serviceRoleKey;
+    const response = await this.request(url, {
+      headers: { apikey: key, Authorization: 'Bearer ' + key },
+      redirect: 'error',
+      signal: AbortSignal.timeout(1_000),
+    });
+    if (!response.ok) return null;
+    const rows: unknown = await response.json();
+    const due = Array.isArray(rows) ? rows[0]?.not_before : null;
+    const time = typeof due === 'string' ? Date.parse(due) : NaN;
+    return Number.isFinite(time) ? time : null;
+  }
   async finish(
     scope: BrowserSessionScope,
     state: 'succeeded' | 'failed' | 'outcome_unknown',
