@@ -1366,6 +1366,8 @@ test('Inserataufträge erscheinen ausschließlich im zentralen Aktionsmenü @mar
 }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   const state = await mockDrafts(page, true);
+  const second = { ...state.jobs[0], id: '4', draftId: '9007199254741000', state: 'writing' };
+  state.jobs.push(second);
   await enableActionOverview(page);
   await page.goto('/marketplaces/vinted/listing-drafts/9007199254740999');
   const editor = page.locator('app-vinted-listing-editor');
@@ -1383,6 +1385,7 @@ test('Inserataufträge erscheinen ausschließlich im zentralen Aktionsmenü @mar
   const listings = overview.locator('app-vinted-listing-action-overview');
   await expect(overview.getByRole('alert')).toHaveCount(0);
   await expect(listings.getByText('Veröffentlichung geplant', { exact: true })).toBeVisible();
+  await expect(listings.locator('[data-listing-state="writing"]')).toBeVisible();
   await expect(listings.locator('[data-listing-state="outcome_unknown"]')).toHaveCount(0);
   Object.assign(state.jobs[0], { state: 'claimed', version: 2 });
   await expect(listings.locator('[data-listing-state="claimed"]')).toBeVisible({
@@ -1405,10 +1408,18 @@ test('Inserataufträge erscheinen ausschließlich im zentralen Aktionsmenü @mar
     providerState: 'active',
     verifiedAt: '2026-10-10T00:00:00Z',
   });
+  Object.assign(second, {
+    state: 'confirmed',
+    version: 2,
+    externalId: '46610',
+    providerState: 'processing',
+    verifiedAt: '2026-10-10T00:00:01Z',
+  });
   const toasts = page.locator('app-toast-container');
   await expect(toasts).toContainText('Veröffentlicht', {
     timeout: 15_000,
   });
+  await expect(toasts).not.toContainText('Vinted prüft');
   await expect(listings.locator('[data-listing-state="confirmed"]')).toHaveCount(0);
   await expect(
     overview.getByRole('button', { name: 'Aktionsübersicht aktualisieren' }),

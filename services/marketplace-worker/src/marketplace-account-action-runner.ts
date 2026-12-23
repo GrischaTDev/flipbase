@@ -315,6 +315,7 @@ interface RunnerOptions extends AccountActionStoreOptions {
     'open' | 'run' | 'close' | 'discardUnstartedAction'
   >;
   store: SupabaseMarketplaceAccountActionStore;
+  wake?: () => void;
   runSetup?: (claim: AccountActionClaim) => Promise<void>;
   runSession?: (claim: AccountActionClaim) => Promise<void>;
 }
@@ -485,6 +486,22 @@ export class MarketplaceAccountActionRunner {
         return;
     }
     await store.finish(scope, state, result, errorCode);
+    const wake = this.options.wake;
+    if (
+      wake &&
+      state === 'succeeded' &&
+      claim.actionKind === 'listing_state_read' &&
+      result?.publicationState === 'processing' &&
+      claim.target.entryId
+    ) {
+      // Nach dem Abschluss nur die reguläre Warteschlange wecken. Bei Ausfall greift der 15-Sekunden-Takt.
+      const due = await store.nextListingStateReadAt(scope, claim.target.entryId).catch(() => null);
+      if (due !== null) {
+        const delay = Math.max(0, due - Date.now());
+        // PostgreSQL plant auf Mikrosekunden genau. Erst knapp nach der Fälligkeit anfragen.
+        if (delay <= 15_000) setTimeout(wake, delay + 25).unref();
+      }
+    }
   }
   private async execute(
     claim: AccountActionClaim,

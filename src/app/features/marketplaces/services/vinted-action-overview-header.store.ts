@@ -198,7 +198,7 @@ export class VintedActionOverviewHeaderStore {
     return [
       ...new Set(
         this.listings()
-          .filter(({ job }) => job.state !== 'confirmed')
+          .filter(({ job }) => job.state !== 'confirmed' || job.providerState === 'processing')
           .map(({ job }) => job.draftId),
       ),
     ].sort();
@@ -352,13 +352,15 @@ export class VintedActionOverviewHeaderStore {
             return true;
           }
           // Bereits bestätigte Aufträge bleiben im Verlauf, ohne beim Abrufen erneut zu melden.
-          if (!listingResult.failed && hasUnreportedCompletion(job)) {
+          if (
+            !listingResult.failed &&
+            job.providerState !== 'processing' &&
+            hasUnreportedCompletion(job)
+          ) {
             const description = [availableAccounts.get(job.connectionId ?? ''), job.itemTitle]
               .filter(Boolean)
               .join(' · ');
-            if (job.providerState === 'processing')
-              this.toast.info(vintedListingJobLabel(job), description);
-            else this.toast.success(vintedListingJobLabel(job), description);
+            this.toast.success(vintedListingJobLabel(job), description);
           }
           return true;
         })

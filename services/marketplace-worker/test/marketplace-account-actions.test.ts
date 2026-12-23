@@ -1436,9 +1436,56 @@ test('der Löschweg passiert die Browsergrenze nur als fester Wert und landet nu
   );
 });
 
-for (const state of ['active', 'processing', 'unknown', 'rate_limited', 'already_active'] as const)
-  test(`listing state read stays a read and reports only the bound listing: ${state}`, async () => {
+test('liest nur die Fälligkeit der geplanten Statusprüfung für das betroffene Inserat', async () => {
+  const { claim } = fixture('listing_state_read', { entryId });
+  const due = '2026-12-23T12:00:05.321012+00:00';
+  let response = Response.json([{ not_before: due }]);
+  const store = new SupabaseMarketplaceAccountActionStore({
+    url: 'https://db.example',
+    serviceRoleKey: 'server',
+    fetch: async (input, init) => {
+      const url = new URL(String(input));
+      assert.equal(url.pathname, '/rest/v1/marketplace_account_actions');
+      assert.equal(init?.method ?? 'GET', 'GET');
+      assert.deepEqual(Object.fromEntries(url.searchParams), {
+        select: 'not_before',
+        workspace_id: 'eq.' + workspaceId,
+        connection_id: 'eq.' + connectionId,
+        entry_id: 'eq.' + entryId,
+        kind: 'eq.listing_state_read',
+        state: 'eq.queued',
+        limit: '1',
+      });
+      return response;
+    },
+  });
+  assert.equal(await store.nextListingStateReadAt(claim.scope, entryId), Date.parse(due));
+  for (response of [
+    Response.json([]),
+    Response.json([{ not_before: 'ungültig' }]),
+    new Response(null, { status: 503 }),
+  ])
+    assert.equal(await store.nextListingStateReadAt(claim.scope, entryId), null);
+});
+
+for (const [state, delay] of [
+  ['active', null],
+  ['processing', 5_000],
+  ['processing', 15_000],
+  ['processing', null],
+  ['processing', 'offline'],
+  ['unknown', null],
+  ['rate_limited', null],
+  ['already_active', null],
+] as const)
+  test(`listing state read stays a read and reports only the bound listing: ${state}, next: ${delay}`, async (context) => {
     const { claim, store, calls } = fixture('listing_state_read', { entryId });
+    context.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+    const wake = context.mock.fn();
+    const due = context.mock.method(store, 'nextListingStateReadAt', async () => {
+      if (delay === 'offline') throw new Error('offline');
+      return delay === null ? null : Date.now() + delay;
+    });
     claim.target = {
       ...claim.target,
       body: {
@@ -1448,6 +1495,7 @@ for (const state of ['active', 'processing', 'unknown', 'rate_limited', 'already
     };
     const reads: unknown[][] = [];
     const runner = new MarketplaceAccountActionRunner({
+      wake,
       url: 'https://db.example',
       serviceRoleKey: 'server',
       publishableKey: 'public',
@@ -1470,6 +1518,17 @@ for (const state of ['active', 'processing', 'unknown', 'rate_limited', 'already
     });
     await runner.run(claim);
     assert.deepEqual(reads, state === 'already_active' ? [] : [['123', '456', 'Strickjacke']]);
+    assert.equal(due.mock.callCount(), state === 'processing' ? 1 : 0);
+    if (state === 'processing')
+      assert.deepEqual(due.mock.calls[0]?.arguments, [claim.scope, entryId]);
+    if (typeof delay === 'number') {
+      context.mock.timers.tick(delay - 1);
+      assert.equal(wake.mock.callCount(), 0);
+      context.mock.timers.tick(101);
+      assert.equal(wake.mock.callCount(), 1);
+    }
+    context.mock.timers.tick(30_000);
+    assert.equal(wake.mock.callCount(), typeof delay === 'number' ? 1 : 0);
     if (state === 'rate_limited') {
       assert.equal(calls.at(-1)?.name, 'marketplace_account_action_finish');
       assert.equal(calls.at(-1)?.body.p_error_code, 'rate_limited');

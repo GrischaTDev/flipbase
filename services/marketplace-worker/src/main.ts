@@ -454,6 +454,9 @@ async function main(): Promise<void> {
       serviceRoleKey: config.serviceRoleKey,
       broker,
       store: accountActions,
+      wake: () => {
+        void dispatcher?.wake();
+      },
       runSetup: (claim) => {
         if (!cloudSetups) return Promise.reject(new Error('Einrichtung nicht verfügbar'));
         return cloudSetups.runQueuedSetup(claim);

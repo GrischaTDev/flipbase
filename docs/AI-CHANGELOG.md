@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-23 - Juna - Vinted-Veröffentlichungen ohne Zwischenmeldung nachverfolgen
+
+- Die Aktionsübersicht empfängt Änderungen bis zum Ende der Verarbeitung bei Vinted. Die Zwischenmeldung entfällt. Direkt bestätigte Veröffentlichungen melden den Erfolg weiterhin einmal.
+- Nach einem direkten Abruf mit dem Ergebnis „in Verarbeitung“ weckt der Worker die Warteschlange zum bereits vorgesehenen nächsten Prüftermin. Die Datenbank bestimmt weiterhin Anzahl, Abstände und Freigabe der Abfragen. Ohne abrufbaren Termin bleibt der reguläre Takt erhalten.
+- Tests prüfen den Zeitpunkt, fehlende Termine und die Anzeige bei gleichzeitigen Veröffentlichungen.
+
 ## 2026-12-23 - Juna - KI-Apps und globale Berechtigungen
 
 - Unter KI-Apps führen vier Anleitungen zur Verbindung. Der Dialog für Rechte und die OAuth-Zustimmung verwenden dieselben Regeln für alle aktuellen und künftigen Konten. Frühere Kontenauswahlen werden beim Umstellen nicht auf neue Konten ausgedehnt. Einzelbestätigungen entfallen.
