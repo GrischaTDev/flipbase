@@ -325,8 +325,8 @@ it('unterscheidet blockiertes Absenden, fehlende Bestätigung und das Ergebnis d
     ['save_response_lost', 'Übertragung zu Vinted unterbrochen'],
     ['save_missing_id', 'Vinted-Antwort ohne bestätigte Artikelnummer'],
     ['save_check_missing', 'Inserat noch nicht in der Kleiderstange gefunden'],
-    ['save_check_unavailable', 'Direktabgleich mit Vinted nicht möglich'],
-    ['save_item_mismatch', 'Vinted-Artikel weicht vom Auftrag ab'],
+    ['save_check_unavailable', 'Direktabgleich mit Vinted ohne eindeutiges Ergebnis'],
+    ['save_item_mismatch', 'Abgleich unklar. Prüfe das Inserat bei Vinted.'],
   ]) {
     const parsed = parseVintedListingJob({ ...base, stage }, job.workspaceId);
     expect(vintedListingJobLabel(parsed)).toBe(label);
@@ -336,6 +336,84 @@ it('unterscheidet blockiertes Absenden, fehlende Bestätigung und das Ergebnis d
   expect(vintedListingJobLabel(pending)).toBe('Veröffentlichung wird geprüft …');
   expect(canReconcileListingPublication(pending)).toBe(false);
   expect(canReconcileListingPublication(checked)).toBe(true);
+});
+
+it.each([
+  ['account', 'Vinted-Konto'],
+  ['item', 'andere Artikelnummer'],
+  ['title', 'Titel'],
+  ['description', 'Beschreibung'],
+  ['price', 'Verkaufspreis'],
+  ['currency', 'Währung'],
+  ['category', 'Kategorie'],
+  ['brand', 'Marke'],
+  ['size', 'Größe'],
+  ['condition', 'Zustand'],
+  ['accessory_department', 'Zielgruppe'],
+  ['package', 'Paketgröße'],
+  ['color', 'Farbangaben'],
+  ['material', 'Materialangaben'],
+  ['attributes', 'Weitere Artikelangaben'],
+  ['measurements', 'Maße'],
+  ['bump', 'Push-Option'],
+  ['ai_photo', 'Kennzeichnung für KI-Fotos'],
+  ['status', 'Inseratsstatus'],
+  ['photo_count', 'Anzahl der Fotos'],
+  ['photo_order', 'Reihenfolge der Fotos'],
+  ['photos', 'Fotos weichen bei Vinted ab'],
+  ['controls', 'Formularangaben ließen sich nicht bestätigen'],
+  ['multiple', 'Mehrere Inserate kommen infrage'],
+  ['previous', 'Artikelnummer des alten Inserats'],
+])('benennt beim direkten Abgleich nur das festgestellte Merkmal %s', (field, label) => {
+  const parsed = parseVintedListingJob(
+    {
+      ...job,
+      executionMode: 'cloud',
+      state: 'outcome_unknown',
+      errorCode: 'provider_unconfirmed_saved_item_mismatch',
+      stage: 'save_mismatch_' + field,
+      confirmationPending: false,
+    },
+    job.workspaceId,
+  );
+  expect(vintedListingJobLabel(parsed)).toContain(label);
+  expect(vintedRelistingJobLabel({ ...parsed, relistExternalId: '123' }, 0)).toBe(
+    vintedListingJobLabel(parsed),
+  );
+  expect(canReconcileListingPublication(parsed)).toBe(false);
+});
+
+it('behauptet ohne gesichertes Merkmal keine Abweichung und lässt eine laufende Prüfung sichtbar', () => {
+  const base = {
+    ...job,
+    executionMode: 'cloud',
+    state: 'outcome_unknown',
+    errorCode: 'provider_unconfirmed_saved_item_mismatch',
+  };
+  for (const stage of [
+    undefined,
+    'save_item_mismatch',
+    'save_mismatch_unknown',
+    'save_mismatch_freier Text',
+  ]) {
+    const parsed = parseVintedListingJob({ ...base, stage }, job.workspaceId);
+    expect(vintedListingJobLabel(parsed)).toBe('Abgleich unklar. Prüfe das Inserat bei Vinted.');
+  }
+  const check = parseVintedListingJob(
+    {
+      ...base,
+      stage: 'save_check_unavailable',
+      errorCode: 'provider_unconfirmed_saved_item_check',
+    },
+    job.workspaceId,
+  );
+  expect(vintedListingJobLabel(check)).toBe('Direktabgleich mit Vinted ohne eindeutiges Ergebnis');
+  expect(vintedListingJobLabel({ ...check, stage: null })).toBe(
+    'Abgleich unklar. Prüfe das Inserat bei Vinted.',
+  );
+  expect(vintedListingJobLabel({ ...check, confirmationPending: true })).toBe(
+    'Veröffentlichung wird geprüft …',
+  );
 });
 
 it('benennt konkrete Diagnose-Schritte für fehlgeschlagene Vinted-Fotovorschauen verständlich', () => {

@@ -76,12 +76,22 @@ describe('ImageCropperModalComponent', () => {
     } as LoadedImage);
     component.restoreCrop({ width: 200, height: 100 });
     expect(component.position()).toEqual({ x1: 50, x2: 150, y1: 10, y2: 90 });
+    const stale = cropEvent(new Blob(['default']));
+    component.imageCropped(stale);
+    expect(component.croppedBlob()).toBeNull();
     component.imageCropped({
       ...cropEvent(file),
+      cropperPosition: component.position()!,
       imagePosition: { x1: 25, y1: 10, x2: 76, y2: 90 },
     });
+    component.imageCropped(stale);
+    expect(component.croppedBlob()).toBe(file);
     expect(component['crop']()).toEqual(crop);
     expect(component.transform().rotate).toBe(90);
+    component.frameChanged(stale.cropperPosition);
+    expect(component.croppedBlob()).toBeNull();
+    component.imageCropped(stale);
+    expect(component.croppedBlob()).toBe(stale.blob);
   });
 
   afterEach(() => {

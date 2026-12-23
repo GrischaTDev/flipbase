@@ -119,6 +119,50 @@ describe('Fehlerprotokoll', () => {
     expect(check.detail).toEqual([{ label: 'Schritt', value: 'Direktabgleich' }]);
   });
 
+  it('trennt beim Direktabgleich belegte Fotounterschiede von alten und unklaren Ergebnissen', () => {
+    const [order, count, previous, unknown, missing] = parsePlatformErrorEvents(
+      [
+        'save_mismatch_photo_order',
+        'save_mismatch_photo_count',
+        'save_item_mismatch',
+        'save_mismatch_unbekannt',
+        null,
+      ].map((stage, id) => ({
+        id,
+        occurredAt: '2026-11-07T06:41:02Z',
+        code:
+          id === 0
+            ? 'provider_unconfirmed_saved_form_match'
+            : 'provider_unconfirmed_saved_item_mismatch',
+        area: 'vinted_actions',
+        detail: stage ? { stage } : {},
+      })),
+    );
+    expect(order.diagnosis).toContain('Reihenfolge der Fotos');
+    expect(count.diagnosis).toContain('Anzahl der Fotos');
+    for (const result of [order, count, previous, unknown]) {
+      expect(result.detail).toEqual([{ label: 'Schritt', value: 'Direktabgleich' }]);
+    }
+    for (const result of [previous, unknown, missing]) {
+      expect(result.diagnosis).toBe('Abgleich unklar. Prüfe das Inserat bei Vinted.');
+    }
+  });
+
+  it('meldet ein nicht wiederholbar belegtes Ergebnis ohne behauptete Abweichung', () => {
+    const [check, missing] = parsePlatformErrorEvents(
+      [{ stage: 'save_check_unavailable' }, {}].map((detail, id) => ({
+        id,
+        occurredAt: '2026-11-07T06:41:02Z',
+        code: 'provider_unconfirmed_saved_item_check',
+        area: 'vinted_actions',
+        detail,
+      })),
+    );
+    expect(check.diagnosis).toBe('Direktabgleich mit Vinted ohne eindeutiges Ergebnis');
+    expect(check.detail).toEqual([{ label: 'Schritt', value: 'Direktabgleich' }]);
+    expect(missing.diagnosis).toBe('Abgleich unklar. Prüfe das Inserat bei Vinted.');
+  });
+
   it('ordnet Adressteile den Bereichen zu', () => {
     expect(platformErrorAreaBySlug('vinted-sync')?.area).toBe('vinted_sync');
     expect(platformErrorAreaBySlug('unbekannt')).toBeNull();

@@ -37,6 +37,7 @@ import {
   readVintedPublishedListing,
   readVintedListingActiveState,
   verifyVintedListingSavedContent,
+  type VintedListingMismatch,
 } from './vinted-browser-listing-result.ts';
 import {
   VintedInteractionRequiredError,
@@ -421,6 +422,9 @@ async function submitReservedVintedListing(
     let saveClicked = false;
     let diagnosticStep: string | undefined;
     let lookup: VintedListingSaveDiagnostic['lookup'];
+    const reportMismatch = (field: VintedListingMismatch | 'multiple' | 'previous') => {
+      diagnosticStep = 'save_mismatch_' + field;
+    };
     // Die Uploadordner sind von Vinted vergebene Kennungen der gerade angenommenen Fotos.
     // Ohne vollständige, eindeutige Folge bleibt ein Auftrag ohne Erstellungsnummer offen.
     const folders = uploaded.map(
@@ -436,7 +440,7 @@ async function submitReservedVintedListing(
     const unconfirmed = async (): Promise<MarketplaceListingResult> => {
       const response = observer?.response ?? 'none';
       if (lookup === 'mismatch') {
-        diagnosticStep = 'save_item_mismatch';
+        if (!diagnosticStep?.startsWith('save_mismatch_')) diagnosticStep = 'save_item_mismatch';
         if (confirmationStep === 'save_navigation' || confirmationStep === 'save_response')
           confirmationStep = 'saved_item_mismatch';
       } else if (observer?.rejected) diagnosticStep = 'save_rejected';
@@ -498,6 +502,12 @@ async function submitReservedVintedListing(
       }
       return result;
     };
+    // Nach einem Widerspruch darf ein schwächerer Statusbeleg den Auftrag nicht bestätigen.
+    const unverified = () => {
+      confirmationStep = 'saved_item_check';
+      lookup = 'unavailable';
+      return unconfirmed();
+    };
     try {
       // Die echte Formularantwort beobachten, keinen eigenen API-Schreibaufruf auslösen.
       // Vinted leitet eine Neuanlage auch zum eigenen Profil statt zur Artikeladresse weiter.
@@ -552,7 +562,9 @@ async function submitReservedVintedListing(
           createdExternalId = saveObserver.itemId;
           if (createdExternalId) confirmationStep = 'save_navigation';
           const ids = new Set([createdExternalId, itemId, formId].filter(Boolean));
-          if (ids.size > 1 || (snapshot.relistExternalId && ids.has(snapshot.relistExternalId))) {
+          const previous = snapshot.relistExternalId && ids.has(snapshot.relistExternalId);
+          if (ids.size > 1 || previous) {
+            reportMismatch(previous ? 'previous' : 'item');
             if (createdExternalId === snapshot.relistExternalId) createdExternalId = null;
             return 'mismatch';
           }
@@ -579,10 +591,12 @@ async function submitReservedVintedListing(
             uploaded,
             authorize,
             saveObserver.createdItem,
+            reportMismatch,
           );
         };
         let state = externalId ? await checkItem(externalId) : null;
         if (state === 'mismatch') return await itemMismatch();
+        if (state === 'unverified') return await unverified();
         if (externalId && (state === 'active' || state === 'processing'))
           return confirmed(externalId, state);
 
@@ -602,22 +616,23 @@ async function submitReservedVintedListing(
             },
             authorize,
             externalId ? [0] : undefined,
+            reportMismatch,
           );
           if (saveObserver.rejected) return await unconfirmed();
           const lateId = receiptId();
           const match = typeof created === 'string' ? null : created;
           const candidate = externalId ?? lateId ?? match?.externalId;
-          if (
-            lateId === 'mismatch' ||
-            created === 'mismatch' ||
-            (lateId && lateId !== candidate) ||
-            (match && match.externalId !== candidate)
-          )
+          if (lateId === 'mismatch' || created === 'mismatch') return await itemMismatch();
+          if (created === 'unverified') return await unverified();
+          if ((lateId && lateId !== candidate) || (match && match.externalId !== candidate)) {
+            reportMismatch('item');
             return await itemMismatch();
+          }
           if (!externalId && candidate) {
             externalId = candidate;
             state = await checkItem(externalId);
             if (state === 'mismatch') return await itemMismatch();
+            if (state === 'unverified') return await unverified();
             if (state === 'active' || state === 'processing') return confirmed(externalId, state);
           }
           if (match) {
@@ -660,7 +675,9 @@ async function submitReservedVintedListing(
               delayedPublication = true;
             },
             true,
+            reportMismatch,
           ));
+        if (contentMatches === 'unverified') return await unverified();
         if (!contentMatches) {
           // Ein späterer Kontoimport darf einen Inhaltswiderspruch nicht per Status auflösen.
           lookup = 'mismatch';

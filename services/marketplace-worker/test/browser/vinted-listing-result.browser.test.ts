@@ -4,6 +4,8 @@ import { firefox, type Page } from 'playwright';
 import {
   readVintedListingActiveState,
   readVintedPublishedListing,
+  verifyVintedListingSavedContent,
+  type VintedListingMismatch,
 } from '../../src/vinted-browser-listing-result.ts';
 import { hasVintedActiveListingEvidence } from '../../src/vinted-listing-contracts.ts';
 import { listingClaimFixture } from '../fixtures/marketplace-listing-claim.ts';
@@ -42,6 +44,9 @@ test('Direktabruf bestätigt nur ein frisch gelesenes eigenes Inserat mit gleich
       is_processing: false,
     };
     let response: unknown = full;
+    const pending: unknown[] = [];
+    const mismatches: VintedListingMismatch[] = [];
+    const report = (field: VintedListingMismatch) => mismatches.push(field);
     let identity = 123;
     let reads = 0;
     let redirect = false;
@@ -57,13 +62,13 @@ test('Direktabruf bestätigt nur ein frisch gelesenes eigenes Inserat mit gleich
       if (path === '/api/v2/item_upload/items/98765') {
         reads++;
         if (redirect) return route.fulfill({ status: 302, headers: { location: '/items/new' } });
-        return route.fulfill({ json: { item: response } });
+        return route.fulfill({ json: { item: pending.length ? pending.shift() : response } });
       }
       unexpected.push(path);
       return route.abort();
     });
     await page.goto('https://www.vinted.de/items/new');
-    const read = (createdItem: unknown = { id: 98765 }, input = snapshot) =>
+    const read = (createdItem: unknown = { id: 98765 }, input: typeof source = snapshot) =>
       readVintedPublishedListing(
         page,
         '123',
@@ -72,6 +77,7 @@ test('Direktabruf bestätigt nur ein frisch gelesenes eigenes Inserat mit gleich
         uploaded,
         async () => undefined,
         createdItem,
+        report,
       );
     assert.equal(await read(), 'active');
     assert.equal(reads, 1);
@@ -84,8 +90,96 @@ test('Direktabruf bestätigt nur ein frisch gelesenes eigenes Inserat mit gleich
     assert.equal(await read(), 'processing');
     response = { ...full, user_id: undefined, is_processing: true };
     assert.equal(await read(), 'content');
+    response = full;
+    for (const receipt of [
+      { ...full, photos: [] },
+      { id: full.id, is_processing: true },
+    ]) {
+      assert.equal(await read(receipt), 'active');
+      pending.push({ id: full.id }, { ...full, user_id: undefined });
+      assert.equal(await read(receipt), 'unverified');
+    }
+    for (const transient of [
+      { is_hidden: true },
+      { title: 'Noch nicht aktuell' },
+      { photos: [full.photos[0]] },
+      { photos: [...full.photos].reverse() },
+    ]) {
+      const before: number = reads;
+      pending.push({ ...full, ...transient });
+      assert.equal(await read(), 'active');
+      assert.equal(reads - before, 2);
+    }
+    // Nach einer Abweichung gibt es keinen schwächeren Erfolg ohne vollständigen zweiten Beleg.
+    for (const incomplete of [
+      { id: full.id },
+      { ...full, user_id: undefined },
+      { ...full, photos: [{ id: 10 }] },
+    ]) {
+      const before: number = reads;
+      pending.push({ ...full, photos: [] }, incomplete);
+      assert.equal(await read(), 'unverified');
+      assert.equal(reads - before, 2);
+    }
+    const verify = () =>
+      verifyVintedListingSavedContent(
+        page,
+        '123',
+        '98765',
+        snapshot,
+        uploaded,
+        [5],
+        async () => undefined,
+        undefined,
+        undefined,
+        true,
+        report,
+      );
+    pending.push({ ...full, is_hidden: true }, { ...full, is_processing: true });
+    assert.equal(await verify(), true);
+    pending.push({ ...full, is_hidden: true }, null);
+    assert.equal(await verify(), 'unverified');
+    assert.deepEqual(mismatches, []);
+    response = { ...full, catalog_id: 89 };
+    const scarf = {
+      ...snapshot.content,
+      categoryId: 5555,
+      categoryLabel: 'Tücher & Schals',
+      attributes: { accessory_department: '576', accessory_department_label: 'Damen' },
+    };
+    assert.equal(await read(undefined, { ...snapshot, content: scarf }), 'active');
+    const mens = { accessory_department: '575', accessory_department_label: 'Herren' };
+    for (const attributes of [
+      snapshot.content.attributes,
+      mens,
+      { ...mens, accessory_department: '576' },
+    ]) {
+      assert.equal(
+        await read(undefined, { ...snapshot, content: { ...scarf, attributes } }),
+        'mismatch',
+      );
+      assert.deepEqual(mismatches.splice(0), ['category']);
+    }
+    response = {
+      ...full,
+      catalog_id: 89,
+      item_attributes: [...full.item_attributes, { code: 'accessory_department', ids: [575] }],
+    };
+    assert.equal(await read(undefined, { ...snapshot, content: scarf }), 'mismatch');
+    assert.deepEqual(mismatches.splice(0), ['category']);
+    response = { ...full, catalog_id: 87 };
+    assert.equal(
+      await read(undefined, { ...snapshot, content: { ...scarf, attributes: mens } }),
+      'active',
+    );
+    assert.equal(await read(undefined, { ...snapshot, content: scarf }), 'mismatch');
+    assert.deepEqual(mismatches.splice(0), ['category']);
+    response = { ...full, photos: [full.photos[0]] };
+    assert.equal(await verify(), false);
+    assert.deepEqual(mismatches.splice(0), ['photo_count']);
     response = { id: full.id, photos: [...full.photos].reverse() };
     assert.equal(await read(), 'mismatch');
+    assert.deepEqual(mismatches.splice(0), ['photo_order']);
     for (const change of [
       { title: 'Fremder Artikel' },
       { description: 'Andere Beschreibung' },
@@ -98,25 +192,54 @@ test('Direktabruf bestätigt nur ein frisch gelesenes eigenes Inserat mit gleich
       assert.equal(await read(), 'mismatch');
       assert.equal(await read(response, { ...snapshot, aiPhoto: true }), 'mismatch');
     }
-    for (const change of [
-      { id: 98764 },
-      { user_id: 456 },
-      { title: 'Fremder Artikel' },
-      { is_reserved: true },
-      { is_draft: true },
-      { is_closed: true },
-      { is_hidden: true },
-      { is_visible: false },
-      { bump: true },
-      { ai_photo: true },
-      { user_id: undefined, price: { ...full.price, currency_code: 'USD' } },
-      { user_id: undefined, price: { ...full.price, amount: '11.00' } },
-      { user_id: undefined, photos: [...full.photos].reverse() },
-      { photos: [full.photos[0]] },
-      { photos: [...full.photos].reverse() },
-    ]) {
+    mismatches.length = 0;
+    for (const [field, change] of [
+      ['item', { id: 98764 }],
+      ['account', { user_id: 456 }],
+      ['title', { title: 'Fremder Artikel' }],
+      ['description', { description: 'Andere Beschreibung' }],
+      ['status', { is_reserved: true }],
+      ['status', { is_draft: true }],
+      ['status', { is_closed: true }],
+      ['status', { is_hidden: true }],
+      ['status', { is_visible: false }],
+      ['bump', { bump: true }],
+      ['ai_photo', { ai_photo: true }],
+      ['currency', { user_id: undefined, price: { ...full.price, currency_code: 'USD' } }],
+      ['price', { user_id: undefined, price: { ...full.price, amount: '11.00' } }],
+      ['brand', { brand_id: 34 }],
+      ['package', { package_size_id: 3 }],
+      ['color', { color1_id: 17 }],
+      ['size', { item_attributes: [full.item_attributes[0], { code: 'size', ids: [99] }] }],
+      [
+        'condition',
+        { item_attributes: [full.item_attributes[1], { code: 'condition', ids: [99] }] },
+      ],
+      [
+        'accessory_department',
+        {
+          item_attributes: [...full.item_attributes, { code: 'accessory_department', ids: [575] }],
+        },
+      ],
+      ['material', { item_attributes: [...full.item_attributes, { code: 'material', ids: [23] }] }],
+      ['photo_order', { user_id: undefined, photos: [...full.photos].reverse() }],
+      ['photo_count', { photos: [full.photos[0]] }],
+      ['photo_order', { photos: [...full.photos].reverse() }],
+      [
+        'photos',
+        {
+          photos: [
+            full.photos[0],
+            { ...full.photos[1], url: full.photos[1]!.url.replace('a'.repeat(32), 'b'.repeat(32)) },
+          ],
+        },
+      ],
+    ] as const) {
+      const before: number = reads;
       response = { ...full, ...change };
       assert.equal(await read(), 'mismatch', JSON.stringify(change));
+      assert.equal(reads - before, field === 'item' || field === 'account' ? 1 : 2);
+      assert.deepEqual(mismatches.splice(0), [field]);
     }
     response = { ...full, is_processing: undefined };
     assert.equal(await read(), 'content');
@@ -126,6 +249,15 @@ test('Direktabruf bestätigt nur ein frisch gelesenes eigenes Inserat mit gleich
     const previousReads = reads;
     assert.equal(await read({ id: 98765, user_id: 456 }), 'mismatch');
     assert.equal(await read({ ...full, photos: [...full.photos].reverse() }), 'mismatch');
+    assert.equal(
+      await read({ ...full, is_processing: true, photos: [...full.photos].reverse() }),
+      'mismatch',
+    );
+    assert.equal(
+      await read({ ...full, is_processing: true, photos: [], title: 'Fremder Artikel' }),
+      'mismatch',
+    );
+    assert.deepEqual(mismatches.splice(0), ['account', 'photo_order', 'photo_order', 'title']);
     assert.equal(await read(full, { ...snapshot, aiPhoto: true }), null);
     assert.equal(
       await read(full, {
