@@ -6,6 +6,7 @@
 - Für Schals erkennt der Abgleich die passende ältere Damen- oder Herrenkategorie an der eindeutigen Zielgruppe. Bei unvollständigen oder wechselnden Ergebnissen bleibt der Auftrag offen.
 - Bei bestätigten Abweichungen nennen Kleiderschrank, Entwürfe, Aktionen und Fehlerprotokoll das betroffene Feld. Die Diagnose unterscheidet auch Anzahl, Reihenfolge und Zuordnung der Fotos, ohne private Inhalte zu protokollieren.
 - Browserfälle prüfen verzögerte Antworten mit und ohne Erstellungsbeleg, echte Abweichungen, unlesbare Daten und die Darstellung der Meldungen.
+- Beim erneuten Öffnen eines Zuschnitts verwirft der Editor verspätete Ergebnisse für einen anderen Bildrahmen. Ein unverändert übernommener Ausschnitt löst dadurch keinen neuen Speicherbedarf aus.
 
 ## 2026-12-23 - Juna - Kategorien im neuen Seitenmenü dauerhaft anzeigen
 
