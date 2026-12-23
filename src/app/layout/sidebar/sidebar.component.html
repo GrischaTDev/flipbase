@@ -69,21 +69,10 @@
           >
             @if (entry.id === 'home') {
               <span class="brand-mark size-8.5 bg-fb-primary" aria-hidden="true"></span>
-            } @else if (entry.logo) {
-              <img
-                class="size-7 rounded-lg"
-                [class]="entry.id === 'ebay' ? 'bg-white p-0.5' : ''"
-                [ngSrc]="entry.logo"
-                width="28"
-                height="28"
-                alt=""
-              />
-            } @else if (entry.id === 'shop') {
-              <svg
-                [lucideIcon]="entry.icon"
-                class="size-7 rounded-lg bg-(--fb-shop-icon) p-1 text-white"
-                aria-hidden="true"
-              ></svg>
+            } @else if (entry.id !== 'shop') {
+              <span class="platform-mark size-6 flex-none bg-current" aria-hidden="true"></span>
+            } @else {
+              <svg [lucideIcon]="entry.icon" class="size-5.5" aria-hidden="true"></svg>
             }
             {{ entry.label }}
             @if (entry.id === 'shop') {
@@ -256,22 +245,16 @@
       } @else {
         <nav
           class="menu min-h-0 flex-1 overflow-y-auto overscroll-contain"
-          [class]="current.id === 'home' ? 'flex flex-col *:shrink-0' : ''"
           [attr.aria-label]="current.label"
           [attr.data-admin-navigation]="current.id === 'admin' ? '' : null"
           [attr.data-ebay-navigation]="current.id === 'ebay' ? '' : null"
           [attr.data-kleinanzeigen-navigation]="current.id === 'kleinanzeigen' ? '' : null"
         >
           @for (item of current.direct; track item.path) {
-            @if (!item.afterGroup) {
-              <ng-container
-                [ngTemplateOutlet]="link"
-                [ngTemplateOutletContext]="{ $implicit: item, direct: true }"
-              />
-            }
-          }
-          @if (current.id !== 'home' && current.groups.length && current.direct.length) {
-            <hr />
+            <ng-container
+              [ngTemplateOutlet]="link"
+              [ngTemplateOutletContext]="{ $implicit: item, direct: true }"
+            />
           }
           @for (group of current.groups; track group.id) {
             <ng-container
@@ -282,14 +265,6 @@
                 links: areaGroupLinks,
               }"
             />
-            @for (item of current.direct; track item.path) {
-              @if (item.afterGroup === group.id) {
-                <ng-container
-                  [ngTemplateOutlet]="link"
-                  [ngTemplateOutletContext]="{ $implicit: item, direct: true }"
-                />
-              }
-            }
           }
         </nav>
       }
@@ -322,40 +297,27 @@
 </ng-template>
 
 <ng-template #menuGroup let-group let-active="active" let-links="links">
-  @let expanded = expandedGroups()[group.id] ?? false;
   <div
     role="group"
-    [class]="group.id === 'tools' ? 'mt-auto pt-1' : ''"
+    class="menu-group"
     [attr.aria-labelledby]="'sidebar-group-' + group.id"
     [attr.data-navigation-group]="group.id"
     [attr.data-vinted-navigation-group]="current.id === 'vinted' ? group.id : null"
   >
-    @if (group.id === 'tools') {
-      <div class="mx-1 mb-1 border-t border-fb-line"></div>
-    }
-    <button
-      type="button"
-      data-shared-ui-exception="navigation"
-      class="section w-full pr-2.5 pl-1.75 tracking-tight"
+    <h2
+      class="section flex items-center gap-2 pl-1.5 pr-1.5 font-semibold tracking-tight"
       [id]="'sidebar-group-' + group.id"
-      [attr.aria-expanded]="expanded"
-      [attr.aria-controls]="'sidebar-' + group.id"
-      [class.font-semibold]="active"
-      (click)="toggleGroup(group.id)"
     >
       <span
-        class="glyph grid size-7.25 flex-none place-items-center rounded-lg text-(color:--tone)"
+        class="glyph grid size-6.5 flex-none place-items-center rounded-lg"
+        [class]="active ? 'bg-fb-primary text-fb-on-accent' : ''"
       >
-        <svg [lucideIcon]="groupIcon(group.id)" class="size-4.25" aria-hidden="true"></svg>
+        <svg [lucideIcon]="groupIcon(group.id)" class="size-4.5" aria-hidden="true"></svg>
       </span>
       {{ label(group) }}
-      <svg
-        [lucideIcon]="chevronIcon"
-        class="ml-auto size-4 shrink-0 text-fb-text-muted"
-        aria-hidden="true"
-      ></svg>
-    </button>
-    <ul class="children ml-2 mb-1" [id]="'sidebar-' + group.id" [hidden]="!expanded">
+      <span class="ml-1 flex-1 border-t border-fb-line" aria-hidden="true"></span>
+    </h2>
+    <ul class="children relative ml-4.5 pl-2.5" [id]="'sidebar-' + group.id">
       <ng-container
         [ngTemplateOutlet]="links"
         [ngTemplateOutletContext]="{ $implicit: group.items }"
@@ -397,10 +359,10 @@
     [attr.aria-label]="item.description ? item.label + ' ' + item.description : null"
     (click)="selectPage()"
   >
-    @if (item.icon) {
+    @if (direct && item.icon) {
       <svg
         [lucideIcon]="item.icon"
-        class="size-4.75 shrink-0 text-fb-text-muted"
+        class="size-4.5 shrink-0 text-fb-text-muted"
         aria-hidden="true"
       ></svg>
     }
@@ -415,24 +377,16 @@
   <a
     [routerLink]="item.path"
     class="destination"
-    [class]="item.afterGroup ? 'section tracking-tight' : ''"
     [class.tariff-link]="item.path === '/plans'"
     [class.direct]="direct"
     [attr.aria-label]="item.ariaLabel ?? null"
     [attr.aria-current]="selectedPage && (!item.children || current.id === 'admin') ? 'page' : null"
     (click)="selectPage()"
   >
-    @if (item.afterGroup) {
-      <span
-        class="glyph -ml-0.75 md:-ml-1.25 grid size-7.25 flex-none place-items-center rounded-lg text-(color:--tone)"
-        style="--tone: var(--fb-nav-0)"
-      >
-        <svg [lucideIcon]="iconFor(item)" class="size-4.25" aria-hidden="true"></svg>
-      </span>
-    } @else if (item.path !== '/plans') {
+    @if (direct && item.path !== '/plans') {
       <svg
         [lucideIcon]="iconFor(item)"
-        class="size-4.75 shrink-0 text-fb-text-muted"
+        class="size-4.5 shrink-0 text-fb-text-muted"
         aria-hidden="true"
       ></svg>
     }
@@ -450,8 +404,8 @@
     @if (item.path === '/marketplaces/vinted/messages' && unread()) {
       <app-badge
         data-vinted-inbox-unread
-        class="ml-auto shrink-0 [--fb-badge-brand:var(--fb-primary)] [--fb-badge-on-brand:var(--fb-text-on-accent)] [&>span]:min-w-5 [&>span]:px-1"
-        tone="brand"
+        class="ml-auto shrink-0 [&>span]:min-w-5 [&>span]:px-1"
+        tone="neutral"
         shape="pill"
         >{{ unread() }}<span class="sr-only"> ungelesen</span></app-badge
       >
@@ -473,11 +427,6 @@
             [routerLink]="child.path"
             [attr.aria-current]="childActive(child) ? 'page' : null"
             (click)="selectPage()"
-            ><svg
-              [lucideIcon]="iconFor(item)"
-              class="size-4 shrink-0 text-fb-text-muted"
-              aria-hidden="true"
-            ></svg
             >{{ child.label }}</a
           >
         </li>

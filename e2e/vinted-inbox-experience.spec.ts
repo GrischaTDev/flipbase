@@ -604,8 +604,8 @@ for (const cloud of [true, false]) {
     const secondRow = page.locator(`[data-conversation-row="${secondConversationId}"]`);
     await expect(inboxUnread).toHaveText('1 ungelesen');
     const counter = inboxUnread.locator('> span');
-    await expect(counter).toHaveCSS('background-color', 'rgb(252, 198, 1)');
-    await expect(counter).toHaveCSS('color', 'rgb(26, 26, 26)');
+    await expect(counter).toHaveCSS('background-color', 'rgb(232, 235, 239)');
+    await expect(counter).toHaveCSS('color', 'rgb(71, 81, 93)');
     expect(await counter.evaluate((element) => element.clientWidth - element.clientHeight)).toBe(0);
     await expect(firstRow.getByText('Neu', { exact: true })).toBeVisible();
     await firstRow.getByRole('button').click();

@@ -68,7 +68,7 @@ test('Einstellungsmenü und Inhalt scrollen unabhängig bei geringer Fensterhöh
   await expect(page.locator('app-sidebar [data-area=master-data]')).toHaveCount(0);
   await expect(content.getByRole('heading', { name: 'Profil', exact: true })).toBeVisible();
   for (const name of ['Verkauf & Versand', 'App & Verbindungen', 'Daten & Rechtliches']) {
-    await navigation.getByRole('button', { name, exact: true }).click();
+    await expect(navigation.getByRole('heading', { name, exact: true })).toBeVisible();
   }
   await navigation.evaluate((element) => {
     element.scrollTop = 0;
@@ -106,7 +106,7 @@ test('Einstellungsmenü und Inhalt scrollen unabhängig bei geringer Fensterhöh
 
   const sidebar = page.locator('app-sidebar');
   await sidebar.locator('[data-area="vinted"]').click();
-  await sidebar.locator('#sidebar-group-feed').click();
+  await expect(sidebar.locator('#sidebar-group-feed')).toBeVisible();
   await sidebar.getByRole('link', { name: 'Feed', exact: true }).click();
   await expect(page).toHaveURL(/\/marketplaces\/vinted\/feed$/);
   await expect(page.getByRole('heading', { name: 'Vinted Feed', exact: true })).toBeVisible();
@@ -637,11 +637,9 @@ for (const { hasTouch, theme } of [
       const finances = sidebar.locator('#sidebar-group-finances');
       if (hasTouch) await page.locator('app-sidebar .reopen').tap();
       const tools = sidebar.locator('#sidebar-group-tools');
-      await expect(finances).toHaveAttribute('aria-expanded', 'true');
+      await expect(finances).toHaveRole('heading');
       await expect(sidebar.locator('#sidebar-finances a[href="/expenses"]')).toBeVisible();
-      await expect(tools).toHaveAttribute('aria-expanded', 'false');
-      if (hasTouch) await tools.tap();
-      else await tools.press('Space');
+      await expect(tools).toHaveRole('heading');
       await expect(sidebar.getByRole('link', { name: 'Deal-Rechner', exact: true })).toBeVisible();
       await expect(sidebar.locator('#sidebar-group-ideas')).toHaveCount(0);
       await expect(sidebar.locator('#sidebar-tools a[href="/research"]')).toBeVisible();
@@ -947,7 +945,7 @@ test('ordnet Unternehmen beim Konto ein und gruppiert Rechtliches am Ende', asyn
   await page.goto('/settings/company');
   const menu = page.getByRole('navigation', { name: 'Einstellungsbereiche', exact: true });
   const groups = menu.getByRole('group');
-  await expect(groups.locator('button.section')).toHaveText([
+  await expect(groups.getByRole('heading')).toHaveText([
     'Konto & Unternehmen',
     'Verkauf & Versand',
     'App & Verbindungen',
@@ -957,10 +955,8 @@ test('ordnet Unternehmen beim Konto ein und gruppiert Rechtliches am Ende', asyn
     'aria-current',
     'page',
   );
-  const legalGroup = menu.getByRole('button', { name: 'Daten & Rechtliches', exact: true });
-  await expect(legalGroup).toHaveAttribute('aria-expanded', 'false');
-  await legalGroup.click();
-  await expect(legalGroup).toHaveAttribute('aria-expanded', 'true');
+  const legalGroup = menu.getByRole('group', { name: 'Daten & Rechtliches', exact: true });
+  await expect(legalGroup.getByRole('link', { name: /^Rechtliches/ })).toBeVisible();
   const masterData = menu.getByRole('link', { name: /^Stammdaten/ });
   await masterData.click();
   await expect(page).toHaveURL(/\/master-data\/brands$/);
@@ -980,6 +976,5 @@ test('ordnet Unternehmen beim Konto ein und gruppiert Rechtliches am Ende', asyn
     'aria-current',
     'page',
   );
-  await legalGroup.click();
-  await expect(legalGroup).toHaveAttribute('aria-expanded', 'false');
+  await expect(legalGroup.locator('.glyph')).toHaveCSS('background-color', 'rgb(252, 198, 1)');
 });
