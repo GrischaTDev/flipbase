@@ -184,7 +184,6 @@ describe('Wiederaufnahme der gemeinsamen Vinted-Gesprächsliste', () => {
   });
 
   it.each([
-    { status: 0 },
     { status: 408 },
     { status: 429 },
     { status: 502 },
@@ -213,6 +212,10 @@ describe('Wiederaufnahme der gemeinsamen Vinted-Gesprächsliste', () => {
     ],
     ['Kontenlimit', new MarketplaceApiError('account_limit', { status: 503 })],
     ['ungültige Antwort', new MarketplaceResponseError()],
+    [
+      'bereits wiederholten Verbindungsabbruch',
+      new MarketplaceApiError('request_failed', { status: 0 }),
+    ],
     ['unbekannte Anfrageursache', new MarketplaceApiError('request_failed')],
     [
       'SQL-Abbruch mit HTTP 500',

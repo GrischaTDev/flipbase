@@ -18269,6 +18269,10 @@ export type Database = {
         Args: { p_workspace_id: string }
         Returns: Json
       }
+      marketplace_read_favorite_push_target: {
+        Args: { p_event_id: string; p_workspace_id: string }
+        Returns: string
+      }
       marketplace_read_feedback_notifications: {
         Args: { p_workspace_id: string }
         Returns: Json

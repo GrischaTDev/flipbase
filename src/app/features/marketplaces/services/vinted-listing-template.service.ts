@@ -3,6 +3,7 @@ import { SupabaseService } from '../../../core/services/supabase.service';
 import type { Json } from '../../../core/models/supabase.types';
 import type { VintedListingTemplateFields } from '../models/vinted-listing-content';
 import {
+  listingReadResponse,
   listingResponse,
   parseVintedListingTemplate,
   type VintedListingTemplate,
@@ -12,8 +13,9 @@ import {
 export class VintedListingTemplateService {
   private readonly client = inject(SupabaseService).client;
   async list(workspaceId: string): Promise<readonly VintedListingTemplate[]> {
-    const result = listingResponse(
+    const result = listingReadResponse(
       await this.client.rpc('marketplace_list_listing_templates', { p_workspace_id: workspaceId }),
+      'Die Vorlagen konnten nicht geladen werden. Bitte versuche es erneut.',
     );
     if (!Array.isArray(result)) throw new Error('Die Vorlagen konnten nicht gelesen werden.');
     return result.map((value) => parseVintedListingTemplate(value, workspaceId));

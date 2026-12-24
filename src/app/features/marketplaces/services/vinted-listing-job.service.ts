@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import {
   listingIdentifier,
+  listingReadResponse,
   listingResponse,
   type VintedListingDraft,
 } from '../models/vinted-listing-draft';
@@ -130,11 +131,12 @@ export class VintedListingJobService {
     connectionId: string,
   ): Promise<VintedListingPermission> {
     return parseVintedListingPermission(
-      listingResponse(
+      listingReadResponse(
         await this.client.rpc('marketplace_read_listing_permission', {
           p_workspace_id: workspaceId,
           p_connection_id: connectionId,
         }),
+        'Die Freigabe konnte nicht geladen werden. Bitte versuche es erneut.',
       ),
     );
   }
@@ -169,11 +171,12 @@ export class VintedListingJobService {
     );
   }
   async list(workspaceId: string, draftId?: string): Promise<readonly VintedListingJob[]> {
-    const result = listingResponse(
+    const result = listingReadResponse(
       await this.client.rpc('marketplace_read_listing_jobs', {
         p_workspace_id: workspaceId,
         ...(draftId ? { p_draft_id: listingIdentifier(draftId) } : {}),
       }),
+      'Der Stand der Veröffentlichung konnte nicht geladen werden. Bitte versuche es erneut.',
     );
     if (!result || typeof result !== 'object' || Array.isArray(result)) return invalid();
     const items = (result as Record<string, unknown>)['items'];
@@ -245,21 +248,23 @@ export class VintedListingJobService {
     workspaceId: string,
     connectionId: string,
   ): Promise<readonly VintedRelistingPlanRecord[]> {
-    const result = listingResponse(
+    const result = listingReadResponse(
       await this.client.rpc('marketplace_read_relisting_plans', {
         p_workspace_id: workspaceId,
         p_connection_id: connectionId,
       }),
+      'Die geplanten Inserate konnten nicht geladen werden. Bitte versuche es erneut.',
     );
     return this.wardrobePlans(result, workspaceId, connectionId);
   }
   async listWorkspaceRelistingPlans(
     workspaceId: string,
   ): Promise<readonly VintedRelistingPlanRecord[]> {
-    const result = listingResponse(
+    const result = listingReadResponse(
       await this.client.rpc('marketplace_read_vinted_relisting_plans', {
         p_workspace_id: workspaceId,
       }),
+      'Die geplanten Inserate konnten nicht geladen werden. Bitte versuche es erneut.',
     );
     return this.wardrobePlans(result, workspaceId);
   }

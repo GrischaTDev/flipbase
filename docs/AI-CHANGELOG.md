@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-24 - Juna - Benachrichtigungen direkt öffnen und Aufweck-Fehler am Handy beheben
+
+Eine angetippte Benachrichtigung führt ohne Zwischenfenster zum Ziel. Bisher erschienen während der Prüfung zwei Hinweise gleichzeitig. Ein Hinweis erscheint nur noch, wenn eine offene Erfassung oder ein Fehler das Öffnen verhindert. Favoritenmeldungen öffnen genau den gemeldeten Favoriten statt des neuesten im Konto; dafür gibt es die lesende Datenbankfunktion `marketplace_read_favorite_push_target`.
+
+Vier Einträge im Systemzustand vom 24.12. stammen von abgebrochenen Verbindungen der Handy-App (`http=0`), nicht vom Server. Leseabfragen werden nach einem Verbindungsabbruch jetzt bis zu zweimal wiederholt, schreibende Anfragen nie. Ein fehlgeschlagenes Laden von geplanten Inseraten, Entwürfen und Vorlagen meldet nicht mehr, dass Änderungen nicht gespeichert wurden.
+
 ## 2026-12-24 - Juna - App-Start verkürzt
 
 - Die Zugangsprüfung läuft je Seitenwechsel einmal statt zweimal. Das Konto wird gleichzeitig gelesen, die Rolle kommt aus der Zugangsprüfung, und der Seitencode lädt schon während der Prüfung. Konto und Seite öffnen weiterhin erst nach bestätigtem Zugang.

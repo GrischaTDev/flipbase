@@ -71,7 +71,7 @@ describe('root-globaler Toast-Container', () => {
             installDialogOpen: signal(false),
           },
         },
-        { provide: PushNavigationService, useValue: { pending: signal(null) } },
+        { provide: PushNavigationService, useValue: { needsAttention: signal(false) } },
         { provide: OfflinePurchaseContextService, useValue: {} },
         { provide: AppStartupService, useValue: { markRouteRendered: () => undefined } },
       ],

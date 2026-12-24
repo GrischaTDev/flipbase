@@ -245,3 +245,17 @@ export function listingResponse(result: {
     );
   return result.data;
 }
+
+/** Wie listingResponse, aber ein Lesefehler behauptet kein fehlgeschlagenes Speichern. */
+export function listingReadResponse(
+  result: Parameters<typeof listingResponse>[0],
+  failureMessage: string,
+): unknown {
+  try {
+    return listingResponse(result);
+  } catch (error) {
+    if (error instanceof VintedListingStorageError && error.code === 'request_failed')
+      throw new VintedListingStorageError('request_failed', failureMessage);
+    throw error;
+  }
+}

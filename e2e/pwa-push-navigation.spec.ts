@@ -41,6 +41,44 @@ test('a valid closed-app entry opens its authorized settings target', async ({ p
     page.getByRole('heading', { name: 'Webhooks & Benachrichtigungen', exact: true }),
   ).toBeVisible();
 });
+test('a favorite notification leads straight to its chat without any intermediate card', async ({
+  page,
+}) => {
+  await backend(page);
+  const favoriteId = '85000000-0000-4000-8000-000000000001';
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let asked = false;
+  await page.route('**/rest/v1/marketplace_connections?*', (route) =>
+    route.fulfill({ json: [{ id: accountIds[0], marketplace: 'vinted' }] }),
+  );
+  await page.route('**/rpc/marketplace_read_favorite_push_target', async (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      p_workspace_id: workspaceId,
+      p_event_id: payload.eventId,
+    });
+    asked = true;
+    await held;
+    await route.fulfill({ json: favoriteId });
+  });
+  const favorite = {
+    ...payload,
+    category: 'favorite',
+    target: { kind: 'vinted_favorites', connectionId: accountIds[0] },
+  };
+  await page.goto(`/push/open?context=${encodeURIComponent(JSON.stringify(favorite))}`);
+  await expect.poll(() => asked).toBe(true);
+  // Während der Prüfung: nur die Ladeanzeige, keine Karte und kein Hinweis zum Bestätigen.
+  await expect(page.locator('app-push-entry')).toBeVisible();
+  await expect(page.getByRole('button')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Benachrichtigungsziel' })).toHaveCount(0);
+  release();
+  await expect(page).toHaveURL(
+    new RegExp(`/marketplaces/vinted/messages\\?.*favoriteId=${favoriteId}`),
+  );
+  await expect(page.locator('app-push-entry')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Benachrichtigungsziel' })).toHaveCount(0);
+});
 test('a push target without current workspace access stays closed', async ({ page }) => {
   await backend(page);
   await page.goto(
@@ -49,6 +87,7 @@ test('a push target without current workspace access stays closed', async ({ pag
   await expect(page.locator('app-push-entry [role="status"]')).toContainText(
     'keinen aktuellen Zugang',
   );
+  await expect(page.getByRole('region', { name: 'Benachrichtigungsziel' })).toHaveCount(0);
   await expect(page).toHaveURL(/\/push\/open/);
 });
 test('an arbitrary URL is rejected instead of becoming a notification destination', async ({

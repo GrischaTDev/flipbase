@@ -24,7 +24,7 @@ const payload = {
 function setup(
   connection: { id: string; marketplace: string } | null = null,
   currentWorkspaceId = workspaceId,
-  latestFavorite: { id: string } | null = null,
+  pushedFavoriteId: string | null = null,
 ) {
   const currentUser = signal<{ id: string } | null>({ id: userId });
   const selectAccount = vi.fn(async () => undefined);
@@ -44,15 +44,13 @@ function setup(
     return q;
   };
   const query = makeQuery(connection);
-  const favoriteQuery = makeQuery(latestFavorite);
-  const from = vi.fn((table: string) =>
-    table === 'marketplace_native_favorite_notifications' ? favoriteQuery : query,
-  );
+  const from = vi.fn(() => query);
+  const rpc = vi.fn(async () => ({ data: pushedFavoriteId, error: null }));
   TestBed.configureTestingModule({
     providers: [
       PushNavigationService,
       { provide: AuthService, useValue: { currentUser, sessionReady: Promise.resolve() } },
-      { provide: SupabaseService, useValue: { client: { from } } },
+      { provide: SupabaseService, useValue: { client: { from, rpc } } },
       {
         provide: WorkspaceService,
         useValue: { selectAccount, currentWorkspace, ensureLoaded: vi.fn(async () => undefined) },
@@ -60,7 +58,7 @@ function setup(
       { provide: WorkspaceAccessService, useValue: { refresh } },
       { provide: UnsavedEntryLockService, useValue: { locked } },
       { provide: ChildrenOutletContexts, useValue: null },
-      { provide: Router, useValue: { navigateByUrl, navigate } },
+      { provide: Router, useValue: { navigateByUrl, navigate, url: '/dashboard' } },
     ],
   });
   return {
@@ -72,19 +70,20 @@ function setup(
     navigate,
     refresh,
     from,
+    rpc,
     query,
   };
 }
 beforeEach(() => sessionStorage.clear());
 afterEach(() => TestBed.resetTestingModule());
 describe('Authorized push navigation', () => {
-  it('opens favorite chat draft after rechecking the Vinted connection in the authorized workspace', async () => {
+  it('opens exactly the favorite of the tapped notification after rechecking the Vinted connection in the authorized workspace', async () => {
     const connectionId = '55555555-5555-4555-8555-555555555555';
     const favoriteId = '77777777-7777-4777-8777-777777777777';
-    const { service, query, navigateByUrl } = setup(
+    const { service, query, rpc, navigateByUrl } = setup(
       { id: connectionId, marketplace: 'vinted' },
       workspaceId,
-      { id: favoriteId },
+      favoriteId,
     );
     service.enqueue({
       ...payload,
@@ -94,11 +93,16 @@ describe('Authorized push navigation', () => {
     expect(await service.openPending()).toBe(true);
     expect(query.eq).toHaveBeenCalledWith('workspace_id', workspaceId);
     expect(query.eq).toHaveBeenCalledWith('id', connectionId);
+    expect(rpc).toHaveBeenCalledWith('marketplace_read_favorite_push_target', {
+      p_workspace_id: workspaceId,
+      p_event_id: payload.eventId,
+    });
     expect(navigateByUrl).toHaveBeenCalledWith(
       `/marketplaces/vinted/messages?connectionId=${connectionId}&favoriteId=${favoriteId}`,
+      { replaceUrl: false },
     );
   });
-  it('falls back to the Vinted inbox instead of listings when no native favorite exists', async () => {
+  it('falls back to the Vinted inbox when the reported favorite is gone', async () => {
     const connectionId = '55555555-5555-4555-8555-555555555555';
     const { service, navigateByUrl } = setup({ id: connectionId, marketplace: 'vinted' });
     service.enqueue({
@@ -109,6 +113,7 @@ describe('Authorized push navigation', () => {
     expect(await service.openPending()).toBe(true);
     expect(navigateByUrl).toHaveBeenCalledWith(
       `/marketplaces/vinted/messages?connectionId=${connectionId}`,
+      { replaceUrl: false },
     );
   });
   it('keeps favorites pending after connection access is revoked', async () => {
@@ -122,7 +127,7 @@ describe('Authorized push navigation', () => {
     expect(navigateByUrl).not.toHaveBeenCalled();
     expect(service.pending()).not.toBeNull();
   });
-  it('retains a newer notification arriving while the router completes the first target', async () => {
+  it('opens a newer notification right after the one still being opened', async () => {
     const { service, navigateByUrl } = setup();
     let finish: (result: boolean) => void = () => undefined;
     navigateByUrl.mockImplementationOnce(
@@ -134,13 +139,47 @@ describe('Authorized push navigation', () => {
     service.enqueue(payload);
     const opened = service.openPending();
     await vi.waitFor(() => expect(navigateByUrl).toHaveBeenCalledOnce());
-    const next = { ...payload, eventId: '66666666-6666-4666-8666-666666666666' };
-    service.enqueue(next);
+    service.enqueue({ ...payload, eventId: '66666666-6666-4666-8666-666666666666' });
+    expect(await service.openPending()).toBe(false);
     finish(true);
     expect(await opened).toBe(true);
-    expect(service.pending()?.eventId).toBe(next.eventId);
-    expect(service.restore()).toBe(true);
-    expect(service.pending()?.eventId).toBe(next.eventId);
+    expect(navigateByUrl).toHaveBeenCalledTimes(2);
+    expect(service.pending()).toBeNull();
+    expect(service.restore()).toBe(false);
+  });
+  it('asks nothing while a target opens and reports only a real obstacle', async () => {
+    const { service, refresh, locked } = setup();
+    let finish: () => void = () => undefined;
+    refresh.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (finish = resolve));
+      return [{ workspace_id: workspaceId, access_status: 'active' }];
+    });
+    service.enqueue(payload);
+    expect(service.needsAttention()).toBe(false);
+    const opened = service.openPending();
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    expect(service.needsAttention()).toBe(false);
+    finish();
+    expect(await opened).toBe(true);
+    expect(service.needsAttention()).toBe(false);
+
+    locked.set(true);
+    service.enqueue(payload);
+    expect(await service.openPending()).toBe(false);
+    expect(service.needsAttention()).toBe(true);
+    // Die Einstiegsseite zeigt denselben Grund bereits selbst.
+    service.entryPageOpen.set(true);
+    expect(service.needsAttention()).toBe(false);
+  });
+  it('finishes when the target page is already open and explains a refused navigation', async () => {
+    const { service, navigateByUrl } = setup();
+    navigateByUrl.mockResolvedValue(false);
+    service.enqueue(payload);
+    expect(await service.openPending()).toBe(false);
+    expect(service.message()).toContain('konnte nicht geöffnet werden');
+    Object.assign(TestBed.inject(Router), { url: '/settings/notifications' });
+    expect(await service.openPending()).toBe(true);
+    expect(service.pending()).toBeNull();
   });
   it('retains the target without querying or switching an open entry', async () => {
     const { service, locked, refresh, navigateByUrl } = setup();
@@ -175,7 +214,9 @@ describe('Authorized push navigation', () => {
     const { service, navigateByUrl } = setup();
     service.enqueue(payload);
     expect(await service.openPending()).toBe(true);
-    expect(navigateByUrl).toHaveBeenCalledWith('/settings/notifications');
+    expect(navigateByUrl).toHaveBeenCalledWith('/settings/notifications', {
+      replaceUrl: false,
+    });
     expect(service.pending()).toBeNull();
   });
   it('öffnet das Ziel erst im bestätigten anderen Konto', async () => {
