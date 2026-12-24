@@ -1,5 +1,11 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-24 - Juna - Rechnungen und E-Mail-Bestätigungen nicht mehr im Browser ablegen
+
+- Flipbase legte Rechnungen und vorbereitete E-Mail-Bestätigungen ohne Zuordnung zu Nutzer und Konto im Browser ab. Nach dem Abmelden blieben sie dort lesbar. Beide werden aus der Datenbank geladen, die lokale Kopie entfällt deshalb ganz.
+- Beim nächsten Start löscht die App die beiden alten Einträge, auch unter dem früheren Präfix `reflip_`. Seit dem 26. August 2026 überschrieb bereits jede Anmeldung diese Kopie. Nur in einem seitdem nicht mehr angemeldeten Browser können noch Einträge aus der Zeit davor liegen, die nie in der Datenbank ankamen.
+- Tests prüfen Abmeldung, Nutzerwechsel mit und ohne vorherige Abmeldung, das Laden aus der Datenbank und die Bereinigung. Mit dem bisherigen Code schlagen die Prüfungen des Browser-Speichers fehl.
+
 ## 2026-12-23 - Juna - Vinted-Veröffentlichungen ohne Zwischenmeldung nachverfolgen
 
 - Die Aktionsübersicht empfängt Änderungen bis zum Ende der Verarbeitung bei Vinted. Die Zwischenmeldung entfällt. Direkt bestätigte Veröffentlichungen melden den Erfolg weiterhin einmal.
