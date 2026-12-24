@@ -19,6 +19,7 @@ const activeAccess: WorkspaceAccess = {
 function setupService() {
   const rpc = vi.fn().mockResolvedValue({ data: [activeAccess], error: null });
   const navigate = vi.fn().mockResolvedValue(true);
+  const currentNavigation = signal<{ id: number } | null>(null);
   const account = {
     id: activeAccess.workspace_id,
     name: 'Firma',
@@ -49,7 +50,7 @@ function setupService() {
   TestBed.configureTestingModule({
     providers: [
       { provide: AuthService, useValue: { currentUser, userEmail: () => null } },
-      { provide: Router, useValue: { navigate } },
+      { provide: Router, useValue: { navigate, currentNavigation } },
       { provide: SyncStatusService, useValue: new SyncStatusService() },
       {
         provide: SupabaseService,
@@ -61,7 +62,16 @@ function setupService() {
   });
   const service = TestBed.inject(WorkspaceAccessService);
   TestBed.tick();
-  return { service, rpc, navigate, currentUser, query, channel, removeChannel };
+  return {
+    service,
+    rpc,
+    navigate,
+    currentNavigation,
+    currentUser,
+    query,
+    channel,
+    removeChannel,
+  };
 }
 
 describe('WorkspaceAccessService', () => {
@@ -239,6 +249,41 @@ describe('WorkspaceAccessService', () => {
     expect(rpc).toHaveBeenCalledOnce();
     await service.refresh('navigation');
     expect(rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it('prüft einen Seitenwechsel einmal und den nächsten erneut', async () => {
+    const { service, rpc, currentNavigation } = setupService();
+    await service.refresh();
+    rpc.mockClear();
+    currentNavigation.set({ id: 1 });
+    await service.refresh('navigation');
+    await service.refresh('navigation');
+    expect(rpc).toHaveBeenCalledTimes(1);
+    currentNavigation.set({ id: 2 });
+    await service.refresh('navigation');
+    expect(rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it('übernimmt im laufenden Seitenwechsel einen zwischenzeitlichen Entzug', async () => {
+    const { service, rpc, currentNavigation } = setupService();
+    currentNavigation.set({ id: 1 });
+    await service.refresh('navigation');
+    rpc.mockResolvedValue({ data: [{ ...activeAccess, access_status: 'revoked' }], error: null });
+    // So meldet auch der Broadcast eine Rechteänderung.
+    await service.refresh();
+    const rows = await service.refresh('navigation');
+    expect(rows.map((row) => row.access_status)).toEqual(['revoked']);
+  });
+
+  it('wiederholt eine fehlgeschlagene Prüfung im selben Seitenwechsel', async () => {
+    const { service, rpc, currentNavigation } = setupService();
+    await service.refresh();
+    currentNavigation.set({ id: 1 });
+    rpc.mockRejectedValueOnce(new Error('offline'));
+    await expect(service.refresh('navigation')).rejects.toThrow();
+    rpc.mockClear();
+    expect(await service.refresh('navigation')).toHaveLength(1);
+    expect(rpc).toHaveBeenCalledOnce();
   });
 
   it('verwirft einen verspäteten Prüfungsfehler nach dem Abmelden', async () => {

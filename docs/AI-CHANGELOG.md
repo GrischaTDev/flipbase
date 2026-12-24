@@ -1,5 +1,17 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-24 - Juna - App-Start verkürzt
+
+- Die Zugangsprüfung läuft je Seitenwechsel einmal statt zweimal. Das Konto wird gleichzeitig gelesen, die Rolle kommt aus der Zugangsprüfung, und der Seitencode lädt schon während der Prüfung. Konto und Seite öffnen weiterhin erst nach bestätigtem Zugang.
+- Der Erstbesuch wartet nicht mehr drei Sekunden auf die Installation des Service Workers. Installierte Stände prüfen beim Start weiterhin auf Updates.
+- Mit nachgebildeter API gemessen: Der erste richtige Umsatz erscheint am Desktop nach 285 bis 462 ms statt 429 bis 3157 ms, mobil nach 1187 bis 4116 ms statt 1770 bis 4715 ms. Messablauf und Grenzen stehen in `docs/testing/app-start-measurement.md`.
+
+## 2026-12-24 - Juna - SSR-Plan mit Code und Angular-Dokumentation abgeglichen
+
+- Reine Analyse ohne Änderung an Anwendung oder Betrieb. Der überarbeitete Plan steht in `docs/implementation/app-start-and-public-pages-plan.md`.
+- Empfehlung: zuerst die Startkette der App kürzen, die Übersicht in der Datenbank berechnen und den letzten Stand lokal zeigen. Sichtbarkeit in Suche und KI-Antworten über flipbase.de ausbauen. SSR der Übersicht erst nach einer Vergleichsmessung entscheiden.
+- Die Zeilengrenze von 1000 je Abfrage gilt auch in Produktion. Lesend geprüft: Kein Konto erreicht sie bisher.
+
 ## 2026-12-24 - Juna - Rechnungen und E-Mail-Bestätigungen nicht mehr im Browser ablegen
 
 - Flipbase legte Rechnungen und vorbereitete E-Mail-Bestätigungen ohne Zuordnung zu Nutzer und Konto im Browser ab. Nach dem Abmelden blieben sie dort lesbar. Beide werden aus der Datenbank geladen, die lokale Kopie entfällt deshalb ganz.

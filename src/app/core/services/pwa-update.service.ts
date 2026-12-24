@@ -224,6 +224,9 @@ export class PwaUpdateService {
     this.destroyRef.onDestroy(() => registration.removeEventListener('updatefound', found));
     found();
     inspect();
+    // Ohne aktiven Worker kam diese Seite gerade frisch vom Server. Es gibt noch keinen
+    // älteren Stand abzulösen, deshalb installiert der Worker im Hintergrund weiter.
+    if (!registration.active && !navigator.serviceWorker?.controller) this.finishStartup();
     void this.checkForUpdate({ force: true });
   }
 

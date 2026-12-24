@@ -18,6 +18,8 @@ const dirty = vi.fn(() => false);
 const waiting = { postMessage: vi.fn() };
 let service: PwaUpdateService;
 const registration = Object.assign(new EventTarget(), {
+  // Der bereits installierte Vorgänger, dessen Ablösung diese Fälle prüfen.
+  active: { postMessage: vi.fn() } as unknown,
   waiting,
   installing: null,
   update: vi.fn().mockResolvedValue(undefined),
@@ -120,6 +122,27 @@ it('waits for the initial network check before automatically choosing the newest
     expect.objectContaining({ type: 'ACTIVATE_UPDATE', buildId: 'c'.repeat(64) }),
   );
   expect(sessionStorage.getItem('flipbase_update_target')).toBe('c'.repeat(64));
+});
+
+it('opens the first visit without waiting for the initial installation', async () => {
+  const { active } = registration;
+  Object.defineProperty(registration, 'waiting', { configurable: true, value: null });
+  registration.active = null;
+  registration.update.mockImplementation(() => new Promise(() => undefined));
+  try {
+    startWithPendingStartup();
+    expect(service.startupPending()).toBe(false);
+    expect(service.isApplying()).toBe(false);
+  } finally {
+    registration.active = active;
+  }
+});
+
+it('keeps checking an installed app that opens without a controller', async () => {
+  Object.defineProperty(registration, 'waiting', { configurable: true, value: null });
+  registration.update.mockImplementation(() => new Promise(() => undefined));
+  startWithPendingStartup();
+  expect(service.startupPending()).toBe(true);
 });
 
 it('does not release the old page when its controller responds before the initial network check', async () => {
