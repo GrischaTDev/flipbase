@@ -1,7 +1,7 @@
 import { Injectable, inject, effect, computed, signal } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import {
-  listingResponse,
+  listingReadResponse,
   parseVintedListingDraft,
   parseVintedListingImages,
   type VintedListingDraft,
@@ -60,12 +60,13 @@ export class VintedListingOriginalPhotoService {
     scope: PhotoScope,
     externalIds: readonly string[],
   ): Promise<ReadonlyMap<string, PhotoSource>> {
-    const result = listingResponse(
+    const result = listingReadResponse(
       await this.client.rpc('marketplace_read_listing_photo_sources', {
         p_workspace_id: scope.workspaceId,
         p_connection_id: scope.connectionId,
         p_external_ids: [...externalIds],
       }),
+      'Die Originalfotos konnten nicht geladen werden. Bitte versuche es erneut.',
     );
     if (
       !result ||

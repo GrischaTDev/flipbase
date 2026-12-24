@@ -28,8 +28,9 @@ function canRetryListRead(error: unknown): boolean {
   const { code, status } = error.response ?? {};
   // Ein SQL-Abbruch kann eine dauerhaft zu teure Abfrage sein, auch hinter einem Gateway-Timeout.
   if (code === '57014') return false;
+  // Verbindungsabbrüche (Status 0) hat createWakeUpFetch bereits wiederholt.
   return (
-    (status !== undefined && [0, 408, 429, 502, 503, 504].includes(status)) ||
+    (status !== undefined && [408, 429, 502, 503, 504].includes(status)) ||
     (code !== undefined && ['PGRST000', 'PGRST001', 'PGRST002', 'PGRST003'].includes(code))
   );
 }

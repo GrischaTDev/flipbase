@@ -51,14 +51,31 @@ select public.marketplace_mark_favorite_notifications('33100000-0000-4000-8000-0
 select pg_temp.import_native(jsonb_build_array(pg_temp.favorite('33100000-0000-4000-8000-000000000061','73')));
 select pg_temp.import_native(jsonb_build_array(pg_temp.favorite('33100000-0000-4000-8000-000000000062','74')));
 
+-- Eine angetippte Pushmeldung führt zu genau ihrem Favoriten, nicht zum neuesten des Kontos.
+create temporary table pushed_favorites on commit drop as
+  select f.actor_id,f.id as favorite_id,e.id as event_id from public.marketplace_native_favorite_notifications f
+  join public.web_push_events e on e.source_key='vinted-native-favorite:'||f.id::text where f.actor_id in ('73','74');
+grant select on pushed_favorites to authenticated,anon;
+create function pg_temp.push_target(p_actor text,p_workspace_id uuid default '33100000-0000-4000-8000-000000000011') returns uuid language sql as $$
+  select public.marketplace_read_favorite_push_target(p_workspace_id,(select event_id from pushed_favorites where actor_id=p_actor));
+$$;
+
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"33100000-0000-4000-8000-000000000001","role":"authenticated"}',true);
+select is(pg_temp.push_target('73'),(select favorite_id from pushed_favorites where actor_id='73'),'Ältere Pushmeldung öffnet ihren eigenen Favoriten');
+select is(pg_temp.push_target('74'),(select favorite_id from pushed_favorites where actor_id='74'),'Neuere Pushmeldung öffnet ihren eigenen Favoriten');
+select is(pg_temp.push_target('73','33100000-0000-4000-8000-000000000012'),null,'Ein fremder Workspace erhält kein Pushziel');
+select set_config('request.jwt.claims','{"sub":"33100000-0000-4000-8000-000000000099","role":"authenticated"}',true);
+select is(pg_temp.push_target('73'),null,'Ohne Verwaltungsrecht bleibt das Pushziel verborgen');
+select set_config('request.jwt.claims','{"sub":"33100000-0000-4000-8000-000000000001","role":"authenticated"}',true);
+select ok(not has_function_privilege('anon','public.marketplace_read_favorite_push_target(uuid,uuid)','execute'),'Gäste dürfen Pushziele nicht abfragen');
 select is(pg_temp.feed()->>'unreadCount','2','Zwei native Meldungen ohne zählerbasierte Dublette in der Glocke');
 select is(pg_temp.actor_event('73')#>>'{nativeFavorite,conversationId}','33100000-0000-4000-8000-000000000041','Chat wird anhand Konto, Artikel und Person bestimmt');
 select is(pg_temp.actor_event('74')#>'{nativeFavorite,conversationId}','null'::jsonb,'Ein Gespräch des anderen Kontos wird nicht übernommen');
 select throws_ok($$ select public.marketplace_read_favorite_notifications('33100000-0000-4000-8000-000000000012') $$,'42501',null,'Fremder Workspace bleibt gesperrt');
 select throws_ok($$ select pg_temp.import_native('[]'::jsonb) $$,'42501',null,'Browserclients dürfen keine Favoriten erfinden');
 select is(public.marketplace_mark_favorite_notifications('33100000-0000-4000-8000-000000000011', pg_temp.actor_event('73')->>'id', true)->>'ok','true','Einzelfavorit kann entfernt werden');
+select is(pg_temp.push_target('73'),null,'Ein entfernter Favorit ist kein Pushziel mehr');
 reset role;
 
 select pg_temp.import_native(jsonb_build_array(pg_temp.favorite('33100000-0000-4000-8000-000000000061','73'),pg_temp.favorite('33100000-0000-4000-8000-000000000062','98')));

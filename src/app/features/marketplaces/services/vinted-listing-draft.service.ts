@@ -4,6 +4,7 @@ import { VintedWorkspaceCacheService } from './vinted-workspace-cache.service';
 import type { Json } from '../../../core/models/supabase.types';
 import type { VintedListingContent } from '../models/vinted-listing-content';
 import {
+  listingReadResponse,
   listingResponse,
   parseVintedListingDraft,
   listingIdentifier,
@@ -53,7 +54,7 @@ export class VintedListingDraftService {
     connectionId?: string,
   ): Promise<VintedListingDraftPage> {
     const cursorValue = cursor ? (JSON.parse(JSON.stringify(cursor)) as Json) : null;
-    const result = listingResponse(
+    const result = listingReadResponse(
       connectionId
         ? await this.client.rpc('marketplace_list_listing_drafts_scoped', {
             p_workspace_id: workspaceId,
@@ -67,6 +68,7 @@ export class VintedListingDraftService {
             p_query: query,
             ...(cursor ? { p_cursor: cursorValue } : {}),
           }),
+      'Die Entwürfe konnten nicht geladen werden. Bitte versuche es erneut.',
     );
     if (!result || typeof result !== 'object' || Array.isArray(result))
       throw new Error('Die Entwurfsübersicht konnte nicht gelesen werden.');
@@ -103,7 +105,10 @@ export class VintedListingDraftService {
   }
   async load(workspaceId: string, id: string): Promise<VintedListingDraft> {
     return parseVintedListingDraft(
-      listingResponse(await this.client.rpc('marketplace_read_listing_draft', { p_id: id })),
+      listingReadResponse(
+        await this.client.rpc('marketplace_read_listing_draft', { p_id: id }),
+        'Der Entwurf konnte nicht geladen werden. Bitte versuche es erneut.',
+      ),
       workspaceId,
       id,
     );

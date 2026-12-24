@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  listingReadResponse,
   listingResponse,
   parseVintedListingDraft,
   parseVintedListingTemplate,
@@ -37,6 +38,14 @@ describe('Gespeicherte Vinted-Entwürfe', () => {
       });
     expect(transportError).toThrow(VintedListingStorageError);
     expect(transportError).not.toThrow(VintedListingCatalogError);
+  });
+  it('meldet einen Lesefehler nicht als fehlgeschlagenes Speichern', () => {
+    const message = 'Die geplanten Inserate konnten nicht geladen werden.';
+    const read = (code: string) => () =>
+      listingReadResponse({ data: null, error: { code } }, message);
+    expect(read('')).toThrow(message);
+    expect(read('42501')).toThrow('Du hast keinen Zugriff auf dieses Konto.');
+    expect(listingReadResponse({ data: [1], error: null }, message)).toEqual([1]);
   });
   it('keeps large database IDs as strings without rounding', () => {
     expect(parseVintedListingDraft(draft, 'workspace-a').id).toBe('9007199254740999');

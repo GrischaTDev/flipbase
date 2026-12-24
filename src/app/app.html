@@ -6,6 +6,6 @@
 @defer (when pwa?.updateAvailable() || pwa?.checkingForUpdate() || pwa?.updateCheckError()) {
   <app-pwa-update-notice />
 }
-@defer (when pushNavigation?.pending()) {
+@defer (when pushNavigation?.needsAttention()) {
   <app-push-navigation-notice />
 }
