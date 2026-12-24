@@ -35,10 +35,16 @@ function selectedWorkspace(userId: string, ids: string[]): string | null {
   }
 }
 
-function resolveAccount(
-  rows: (Omit<Workspace, 'tax_mode'> & { tax_mode?: string })[],
-  { ids, selected }: AccountAccess,
-): Workspace | null {
+type AccountRow = Omit<Workspace, 'tax_mode'> & { tax_mode?: string };
+
+/** Älter darf eine vorab gelesene Kontoliste beim Öffnen des Kontos nicht sein. */
+const EARLY_READ_MAX_AGE = 10_000;
+
+function isWorkspaceRole(role: string | null | undefined): role is WorkspaceRole {
+  return role === 'owner' || role === 'admin' || role === 'member' || role === 'accountant';
+}
+
+function resolveAccount(rows: AccountRow[], { ids, selected }: AccountAccess): Workspace | null {
   const available = rows.filter((row) => ids.includes(row.id));
   const active = available.filter((row) => !row.archived_at);
   // Ein ausschließlich archiviertes Konto bleibt bei gültigem Zugang lesbar.
@@ -131,10 +137,19 @@ export class WorkspaceService {
     () => this.currentRole() === 'owner' || this.currentRole() === 'admin',
   );
   private pending: { scope: AccountAccess; request: Promise<void> } | null = null;
+  private earlyRead: {
+    userId: string;
+    startedAt: number;
+    rows: Promise<AccountRow[] | null>;
+  } | null = null;
 
   constructor() {
     // Reine Diensttests ohne Angular-Scheduler rufen ensureLoaded direkt auf.
     try {
+      effect(() => {
+        const userId = this.auth.currentUser()?.id;
+        untracked(() => this.readAccountsEarly(userId));
+      });
       effect(() => {
         const scope = this.scope();
         untracked(() => void this.loadAccount(scope));
@@ -169,22 +184,68 @@ export class WorkspaceService {
     return request;
   }
 
+  private accountRows() {
+    return this.supabase.client
+      .from('workspaces')
+      .select(
+        'id,name,currency,tax_mode,min_roi_percent,min_profit_amount,created_at,updated_at,archived_at,shop_enabled,shop_entitled,shop_version',
+      );
+  }
+
+  /**
+   * Liest die eigenen Konten gleichzeitig mit der Zugangsprüfung statt danach.
+   * Die Datenbank liefert nur eigene Mitgliedschaften. Geöffnet wird ein Konto
+   * trotzdem erst, wenn die Zugangsprüfung es bestätigt hat.
+   */
+  private readAccountsEarly(userId: string | undefined): void {
+    if (this.earlyRead?.userId === userId) return;
+    this.earlyRead = null;
+    if (!userId || this.current()) return;
+    const read = async () => {
+      try {
+        const { data, error } = await this.accountRows()
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true });
+        return error ? null : data;
+      } catch {
+        // Die reguläre Abfrage nach der Zugangsprüfung meldet einen echten Fehler.
+        return null;
+      }
+    };
+    this.earlyRead = { userId, startedAt: Date.now(), rows: read() };
+  }
+
+  /** Gilt einmal, nur für dieselbe Person und nur mit allen bestätigten Konten. */
+  private async takeEarlyRows(scope: AccountAccess): Promise<AccountRow[] | null> {
+    const early = this.earlyRead;
+    this.earlyRead = null;
+    if (early?.userId !== scope.userId || Date.now() - early.startedAt > EARLY_READ_MAX_AGE)
+      return null;
+    const rows = await early.rows;
+    return rows && scope.ids.every((id) => rows.some((row) => row.id === id)) ? rows : null;
+  }
+
+  private async fetchAccountRows(scope: AccountAccess): Promise<AccountRow[]> {
+    const { data, error } = await this.accountRows()
+      .in('id', scope.ids)
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true });
+    if (error) throw error;
+    return data ?? [];
+  }
+
   private async fetchAccount(scope: AccountAccess): Promise<void> {
     try {
-      const { data, error } = await this.supabase.client
-        .from('workspaces')
-        .select(
-          'id,name,currency,tax_mode,min_roi_percent,min_profit_amount,created_at,updated_at,archived_at,shop_enabled,shop_entitled,shop_version',
-        )
-        .in('id', scope.ids)
-        .order('created_at', { ascending: true })
-        .order('id', { ascending: true });
+      const rows = (await this.takeEarlyRows(scope)) ?? (await this.fetchAccountRows(scope));
       if (this.scope() !== scope) return;
-      if (error) throw error;
-      const workspace = resolveAccount(data ?? [], scope);
+      const workspace = resolveAccount(rows, scope);
       // Bei der Registrierung kann die Zuordnung noch fehlen. Nächsten Aufruf erneut laden.
       if (!workspace) return;
-      const role = await this.fetchMemberRole(scope.userId, workspace.id);
+      // Die Zugangsprüfung hat die Rolle bereits mitgeliefert, außer bei archivierten Konten.
+      const role =
+        workspace.id === scope.selected && isWorkspaceRole(scope.role)
+          ? scope.role
+          : await this.fetchMemberRole(scope.userId, workspace.id);
       if (this.scope() !== scope) return;
       this.account.set({ scope, workspace, role });
       this.access.trackAccount(workspace.id);
@@ -274,8 +335,7 @@ export class WorkspaceService {
     if (error) throw error;
     // Die Mitgliedschaft kann seit der Zugangsprüfung geendet haben.
     const role = data?.find((row) => row.workspace_id === id)?.role;
-    if (role === 'owner' || role === 'admin' || role === 'member' || role === 'accountant')
-      return role;
+    if (isWorkspaceRole(role)) return role;
     throw new Error('Die Teamrolle konnte nicht bestätigt werden.');
   }
 

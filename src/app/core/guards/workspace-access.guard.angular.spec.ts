@@ -22,6 +22,18 @@ describe('Kontozugang', () => {
       { id: 'valid', name: 'Nutzbar' },
     ];
     const trackAccount = vi.fn();
+    const storedSession = vi.fn(() => authenticated);
+    const loadShell = vi.fn(async () => class Shell {});
+    const loadPage = vi.fn(() => Promise.reject(new Error('Datei fehlt')));
+    const root = {
+      routeConfig: null,
+      children: [
+        {
+          routeConfig: { loadComponent: loadShell },
+          children: [{ routeConfig: { loadComponent: loadPage }, children: [] }],
+        },
+      ],
+    };
     const failStartup = vi.fn();
     const connectionError = vi.fn();
     const refresh = vi.fn(() =>
@@ -52,6 +64,7 @@ describe('Kontozugang', () => {
         {
           provide: SupabaseService,
           useValue: {
+            hasStoredSession: () => storedSession(),
             client: {
               from: (table: string) => ({
                 select: () =>
@@ -91,9 +104,15 @@ describe('Kontozugang', () => {
       failStartup,
       connectionError,
       refresh,
+      storedSession,
+      loadShell,
+      loadPage,
       run: (url = '/') =>
         runInInjectionContext(injector, () =>
-          workspaceAccessGuard({} as ActivatedRouteSnapshot, { url } as RouterStateSnapshot),
+          workspaceAccessGuard(
+            {} as ActivatedRouteSnapshot,
+            { url, root } as unknown as RouterStateSnapshot,
+          ),
         ),
     };
   }
@@ -148,6 +167,29 @@ describe('Kontozugang', () => {
     expect(test.failStartup).toHaveBeenCalledWith('navigation');
     expect(test.connectionError).toHaveBeenCalledOnce();
     expect(test.trackAccount).not.toHaveBeenCalled();
+  });
+  it('lädt den Seitencode während der Prüfung und gibt die Seite trotzdem erst danach frei', async () => {
+    const test = setup([{ workspace_id: 'valid', access_status: 'active' }]);
+    let confirm!: () => void;
+    test.refresh.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (confirm = resolve));
+      return [{ workspace_id: 'valid', access_status: 'active' }];
+    });
+    const opened = vi.fn();
+    const pending = Promise.resolve(test.run('/dashboard')).then(opened);
+    await vi.waitFor(() => expect(confirm).toBeTypeOf('function'));
+    expect(test.loadShell).toHaveBeenCalledOnce();
+    expect(test.loadPage).toHaveBeenCalledOnce();
+    expect(opened).not.toHaveBeenCalled();
+    confirm();
+    await pending;
+    // Den Ladefehler der Seite behandelt der Router, nicht die Zugangsprüfung.
+    expect(opened).toHaveBeenCalledWith(true);
+  });
+  it('lädt ohne gespeicherte Anmeldung keinen Seitencode', async () => {
+    const test = setup([], true, false);
+    await test.run('/dashboard');
+    expect(test.loadShell).not.toHaveBeenCalled();
   });
   it('prüft ohne gültige Anmeldung keinen Kontozugang und zeigt keinen Verbindungsfehler', async () => {
     const test = setup([], true, false);

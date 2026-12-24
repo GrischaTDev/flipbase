@@ -16,9 +16,6 @@ import {
 } from '../models/company-document.models';
 import { CompanyRequiredField } from '../models/company-profile.models';
 
-const STORAGE_KEY_INVOICES = 'flipbase_generated_invoices';
-const STORAGE_KEY_EMAILS = 'flipbase_sent_emails';
-
 type InvoiceQueryRow = Tables<'invoices'> & { items: Tables<'invoice_items'>[] };
 
 export interface EmailConfirmationResult {
@@ -47,8 +44,8 @@ export class InvoiceService {
   private readonly workspaceService = inject(WorkspaceService, { optional: true });
   private readonly company = inject(CompanyProfileService, { optional: true });
 
-  readonly invoices = signal<Invoice[]>(this.loadInvoices());
-  readonly sentEmails = signal<EmailConfirmation[]>(this.loadEmails());
+  readonly invoices = signal<Invoice[]>([]);
+  readonly sentEmails = signal<EmailConfirmation[]>([]);
 
   readonly selectedInvoiceForView = signal<Invoice | null>(null);
   readonly isInvoiceModalOpen = signal<boolean>(false);
@@ -69,42 +66,6 @@ export class InvoiceService {
     } catch {
       // nur Testumgebung ohne Scheduler
     }
-  }
-
-  private loadInvoices(): Invoice[] {
-    try {
-      if (typeof window !== 'undefined') {
-        const stored = localStorage.getItem(STORAGE_KEY_INVOICES);
-        if (stored) return JSON.parse(stored);
-      }
-    } catch {}
-    return [];
-  }
-
-  private loadEmails(): EmailConfirmation[] {
-    try {
-      if (typeof window !== 'undefined') {
-        const stored = localStorage.getItem(STORAGE_KEY_EMAILS);
-        if (stored) return JSON.parse(stored);
-      }
-    } catch {}
-    return [];
-  }
-
-  private persistInvoices(): void {
-    try {
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(STORAGE_KEY_INVOICES, JSON.stringify(this.invoices()));
-      }
-    } catch {}
-  }
-
-  private persistEmails(): void {
-    try {
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(STORAGE_KEY_EMAILS, JSON.stringify(this.sentEmails()));
-      }
-    } catch {}
   }
 
   async loadFromSupabase(workspaceId: string): Promise<void> {
@@ -178,7 +139,6 @@ export class InvoiceService {
         sourceId: inv.sale_id || inv.store_order_id || undefined,
       }));
       this.invoices.set(mapped);
-      this.persistInvoices();
 
       const mappedEmails: EmailConfirmation[] = (
         (emailRes.data ?? []) as Tables<'email_confirmations'>[]
@@ -193,7 +153,6 @@ export class InvoiceService {
         orderNumber: e.order_number || '',
       }));
       this.sentEmails.set(mappedEmails);
-      this.persistEmails();
     } catch (err) {
       if (this.isCurrentRequest(requestedWorkspaceId, loadVersion)) {
         this.logger.error('Verbindungsfehler beim Laden der Rechnungen:', err);
@@ -568,7 +527,6 @@ export class InvoiceService {
           gespeichert.invoice,
           ...list.filter((invoice) => invoice.id !== gespeichert.invoice.id),
         ]);
-        this.persistInvoices();
         return this.rechnungserfolg(gespeichert.invoice, gespeichert.created);
       } catch (ursache: unknown) {
         return this.rechnungsfehler(ursache);
@@ -576,7 +534,6 @@ export class InvoiceService {
     }
 
     this.invoices.update((list) => [entwurf, ...list]);
-    this.persistInvoices();
     return this.rechnungserfolg(entwurf, true);
   }
 
@@ -772,7 +729,6 @@ export class InvoiceService {
     }
 
     this.sentEmails.update((list) => [emailRecord, ...list]);
-    this.persistEmails();
 
     return {
       success: true,

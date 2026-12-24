@@ -33,6 +33,18 @@ export class SupabaseService {
     });
   }
 
+  /**
+   * Sofortige Auskunft ohne Netz, ob dieses Gerät eine Anmeldung gespeichert hat.
+   * Sie entscheidet nur über das Vorladen von Programmdateien, nie über Zugriff.
+   */
+  hasStoredSession(): boolean {
+    try {
+      return Object.keys(localStorage).some((key) => /^sb-.+-auth-token$/.test(key));
+    } catch {
+      return false;
+    }
+  }
+
   private async freshAccessToken(): Promise<string | null> {
     const { data } = await this.client.auth.getSession();
     const session = data.session;

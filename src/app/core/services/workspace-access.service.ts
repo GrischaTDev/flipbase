@@ -92,6 +92,7 @@ export class WorkspaceAccessService {
   }
 
   private checking = false;
+  private checkedNavigation: number | null = null;
 
   async refresh(reason?: 'navigation'): Promise<readonly WorkspaceAccess[]> {
     const userId = this.auth.currentUser()?.id ?? null;
@@ -101,8 +102,17 @@ export class WorkspaceAccessService {
       this.clear();
     }
     if (!userId) return [];
-    // Ein Broadcast oder eine Rechteänderung muss eine ältere Prüfung überholen können.
-    if (reason === 'navigation' && this.checking && this.latestRefresh) return this.latestRefresh;
+    // Eltern- und Kindroute prüfen denselben Seitenwechsel nacheinander. Erst der nächste
+    // Seitenwechsel fragt erneut. Broadcasts und Rechteänderungen überholen ältere Prüfungen.
+    const navigation = this.router.currentNavigation?.()?.id ?? null;
+    if (
+      reason === 'navigation' &&
+      this.latestRefresh &&
+      (this.checking ||
+        (navigation !== null && navigation === this.checkedNavigation && !this.error()))
+    )
+      return this.latestRefresh;
+    this.checkedNavigation = navigation;
     const request = this.checkAccess(userId, ++this.generation);
     this.latestRefresh = request;
     this.checking = true;

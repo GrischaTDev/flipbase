@@ -6,6 +6,24 @@ Eine angetippte Benachrichtigung führt ohne Zwischenfenster zum Ziel. Bisher er
 
 Vier Einträge im Systemzustand vom 24.12. stammen von abgebrochenen Verbindungen der Handy-App (`http=0`), nicht vom Server. Leseabfragen werden nach einem Verbindungsabbruch jetzt bis zu zweimal wiederholt, schreibende Anfragen nie. Ein fehlgeschlagenes Laden von geplanten Inseraten, Entwürfen und Vorlagen meldet nicht mehr, dass Änderungen nicht gespeichert wurden.
 
+## 2026-12-24 - Juna - App-Start verkürzt
+
+- Die Zugangsprüfung läuft je Seitenwechsel einmal statt zweimal. Das Konto wird gleichzeitig gelesen, die Rolle kommt aus der Zugangsprüfung, und der Seitencode lädt schon während der Prüfung. Konto und Seite öffnen weiterhin erst nach bestätigtem Zugang.
+- Der Erstbesuch wartet nicht mehr drei Sekunden auf die Installation des Service Workers. Installierte Stände prüfen beim Start weiterhin auf Updates.
+- Mit nachgebildeter API gemessen: Der erste richtige Umsatz erscheint am Desktop nach 285 bis 462 ms statt 429 bis 3157 ms, mobil nach 1187 bis 4116 ms statt 1770 bis 4715 ms. Messablauf und Grenzen stehen in `docs/testing/app-start-measurement.md`.
+
+## 2026-12-24 - Juna - SSR-Plan mit Code und Angular-Dokumentation abgeglichen
+
+- Reine Analyse ohne Änderung an Anwendung oder Betrieb. Der überarbeitete Plan steht in `docs/implementation/app-start-and-public-pages-plan.md`.
+- Empfehlung: zuerst die Startkette der App kürzen, die Übersicht in der Datenbank berechnen und den letzten Stand lokal zeigen. Sichtbarkeit in Suche und KI-Antworten über flipbase.de ausbauen. SSR der Übersicht erst nach einer Vergleichsmessung entscheiden.
+- Die Zeilengrenze von 1000 je Abfrage gilt auch in Produktion. Lesend geprüft: Kein Konto erreicht sie bisher.
+
+## 2026-12-24 - Juna - Rechnungen und E-Mail-Bestätigungen nicht mehr im Browser ablegen
+
+- Flipbase legte Rechnungen und vorbereitete E-Mail-Bestätigungen ohne Zuordnung zu Nutzer und Konto im Browser ab. Nach dem Abmelden blieben sie dort lesbar. Beide werden aus der Datenbank geladen, die lokale Kopie entfällt deshalb ganz.
+- Beim nächsten Start löscht die App die beiden alten Einträge, auch unter dem früheren Präfix `reflip_`. Seit dem 26. August 2026 überschrieb bereits jede Anmeldung diese Kopie. Nur in einem seitdem nicht mehr angemeldeten Browser können noch Einträge aus der Zeit davor liegen, die nie in der Datenbank ankamen.
+- Tests prüfen Abmeldung, Nutzerwechsel mit und ohne vorherige Abmeldung, das Laden aus der Datenbank und die Bereinigung. Mit dem bisherigen Code schlagen die Prüfungen des Browser-Speichers fehl.
+
 ## 2026-12-23 - Juna - Vinted-Veröffentlichungen ohne Zwischenmeldung nachverfolgen
 
 - Die Aktionsübersicht empfängt Änderungen bis zum Ende der Verarbeitung bei Vinted. Die Zwischenmeldung entfällt. Direkt bestätigte Veröffentlichungen melden den Erfolg weiterhin einmal.

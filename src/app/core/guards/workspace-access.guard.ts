@@ -3,8 +3,10 @@ import { CanActivateFn, Router } from '@angular/router';
 import { WorkspaceAccessService } from '../services/workspace-access.service';
 import { WorkspaceService } from '../services/workspace.service';
 import { AuthService } from '../services/auth.service';
+import { SupabaseService } from '../services/supabase.service';
 import { AppStartupService } from '../services/app-startup.service';
 import { ToastService } from '../../shared/components/toast/toast.service';
+import { loadRouteCode } from '../utils/load-route-code';
 
 export const workspaceAccessGuard: CanActivateFn = async (_route, state) => {
   const access = inject(WorkspaceAccessService);
@@ -13,6 +15,8 @@ export const workspaceAccessGuard: CanActivateFn = async (_route, state) => {
   const auth = inject(AuthService);
   const startup = inject(AppStartupService, { optional: true });
   const toast = inject(ToastService, { optional: true });
+  // Programmdateien sind öffentlich. Angezeigt wird die Seite erst nach der Prüfung.
+  if (inject(SupabaseService).hasStoredSession()) loadRouteCode(state.root);
   try {
     // Angular startet Guards derselben Route parallel. Die Sitzung muss auch hier bereit sein.
     await auth.sessionReady;

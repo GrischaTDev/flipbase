@@ -1,0 +1,155 @@
+# Schneller App-Start, öffentliche Seiten und SSR: überarbeiteter Plan
+
+Stand: 24. Dezember 2026. Grundlage: `origin/master` auf `118ae03ec` (PR #1050), Angular 22.3.4, offizielle Angular-Dokumentation und Quelltext, Abrufe der öffentlichen Seiten. Status: Vorschlag, noch nichts umgesetzt und keine Laufzeitmessung mit Testkonto.
+
+Der Plan ersetzt den vorherigen SSR-Entwurf (Stand PR #1034). Was daraus übernommen wird, steht am Ende.
+
+## Ergebnis in Kürze
+
+1. **Für Suchmaschinen und KI-Antworten zählt flipbase.de, nicht die App.** `app.flipbase.de` sendet für alles `noindex, nofollow`, und Crawler haben kein Konto. SSR hinter der Anmeldung bringt dort nichts.
+2. **Der App-Start ist vor allem durch seine Ladekette langsam.** Mindestens fünf API-Runden laufen nacheinander, der Code der Übersicht lädt erst danach. SSR würde diese Kette teilweise auf den Server verlegen, aber nicht auflösen.
+3. **Wiederkehrende Nutzer würden von SSR zunächst nichts merken.** Ihr Service Worker beantwortet fast jede Navigation mit der lokal gespeicherten Hülle.
+4. **Empfohlene Reihenfolge:** Startkette kürzen, Übersicht auf dem Server berechnen, letzten Stand lokal anzeigen. Unabhängig davon die öffentlichen Seiten ausbauen. Über SSR der Übersicht danach anhand einer Messung entscheiden.
+
+Angular selbst ordnet Dashboards und Verwaltungsbereiche dem Rendern im Browser zu und Marketingseiten dem Vorrendern ([Rendering-Strategien](https://angular.dev/guide/routing/rendering-strategies)).
+
+## Welche Technik wofür
+
+| Bereich                                         | Technik                                                  | Grund                                                                |
+| ----------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------- |
+| Startseite, Preise, Funktionen, Ratgeber        | Statisches HTML auf flipbase.de                          | Vollständiger Inhalt ohne JavaScript, bereits in Betrieb             |
+| Öffentliche Rechner, später viele Inhaltsseiten | Eigenes Angular-Projekt, vorgerendert mit Hydration      | Vorhandene Bausteine nutzbar, kein Node-Server, kein neues Framework |
+| `/kuendigen`, `/widerrufen`                     | Vorgerendert wie heute                                   | Läuft seit PR #1034                                                  |
+| Übersicht und übrige App                        | Browser, mit kurzer Startkette und lokalem letzten Stand | Wirkt auch mit Service Worker und bei schlechtem Netz                |
+| Übersicht beim Erstbesuch oder auf neuem Gerät  | SSR nur nach bestandener Messung (Etappe 5)              | Einziger Fall, in dem SSR deutlich mehr leisten könnte               |
+
+## Was heute beim Öffnen der Übersicht passiert
+
+| Runde | Abfrage                                                                      | Beleg                                                                   |
+| ----- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| 1     | Sitzung beim Server prüfen, Profil laden, Zugänge laden (parallel)           | `auth.service.ts` `initAuth`, `workspace-access.service.ts`             |
+| 2     | Konto laden                                                                  | `workspace.service.ts` `fetchAccount`                                   |
+| 3     | Rolle laden, obwohl die Zugangsabfrage sie bereits liefert                   | `fetchMemberRole`; `list_my_workspace_access` gibt `member_role` zurück |
+| 4     | Zugänge erneut laden, weil Eltern- und Kindroute nacheinander geprüft werden | `app.routes.ts:212-213`; Angular-Router `runCanActivateChecks`          |
+| –     | Erst jetzt Code für Rahmen und Übersicht laden                               | `loadComponent` nach den Guards                                         |
+| 5     | Alle Verkäufe mit Artikeln, Einkäufen und Medien, ohne Zeitraumgrenze        | `sales.service.ts` `fetchSales`                                         |
+| 6     | Verkaufsstand des Inventars, bei aktivem Shop nötig für Gewinn und Marge     | `inventory.service.ts`                                                  |
+
+Zusätzlich gefunden:
+
+- **Vorabanfragen des Browsers.** Die App spricht mit `api.flipbase.de`, einer anderen Herkunft. Der Browser fragt deshalb vor jeder neuen Adresse zuerst per `OPTIONS` nach. Der Server erlaubt das Merken für eine Stunde, je Adresse. Beim ersten Start am Tag kann sich jede Runde dadurch etwa verdoppeln. Die tatsächliche Wirkung wird in Etappe 0 gemessen.
+- **Mögliche fehlende Daten.** Lokal liefert die Datenbank höchstens 1000 Zeilen je Abfrage (`supabase/config.toml:18`). Verkäufe, Einkäufe, Inventar und Lagerbewegungen laden ohne Seitenaufteilung. Die Grenze gilt auch in Produktion (am 24. Dezember 2026 gelesen). Kein Konto erreicht sie bisher, das größte liegt je Tabelle unter 200 Zeilen. Ab 1000 Zeilen wären Kennzahlen ohne Fehlermeldung unvollständig. Etappe 2 beseitigt das für die Übersicht.
+- **Lesen löst Schreiben aus.** Beim Start oder beim Öffnen der Übersicht können laufen: fällige Serienausgaben buchen, Beta-Zugang aktivieren, Marktplatzauswahl anlegen, Offline-Einkäufe übertragen, Push-Registrierung reparieren, eBay-Zugang erneuern, Fehler melden.
+
+## Etappen
+
+### 0 · Messen und die 1000-Zeilen-Frage klären
+
+- Produktionsbau gegen eine isolierte lokale Datenbank messen, mit einem kleinen Konto und einem Konto über 1000 Verkäufen.
+- Drei Einstiege trennen: Erstbesuch, Rückkehr mit aktivem Service Worker, installierte App. Jeweils Desktop und gedrosseltes Mobilnetz mit realistischer Verzögerung zur API, mindestens 30 Aufrufe je Variante.
+- Erfassen: Rahmen sichtbar, erste richtige Zahl, erste mögliche Bedienung, Anzahl der Anfragen einschließlich Vorabanfragen, übertragene Datenmenge.
+- Den Produktionswert der Zeilengrenze lesend prüfen. Erledigt: Die Grenze gilt, betroffen ist noch kein Konto. Die Korrektur muss deshalb nicht vorgezogen werden.
+- Der Messablauf wird ein wiederholbares Skript. Etappe 5 verwendet genau dieselbe Messung.
+
+### 1 · Startkette kürzen
+
+**Stand 24. Dezember 2026:** umgesetzt und gemessen, siehe [Startzeit der App messen](../testing/app-start-measurement.md).
+
+- Das Konto wird gleichzeitig mit der Zugangsprüfung gelesen, die Rolle kommt aus der Zugangsprüfung. Runden 2 und 3 entfallen ohne neue Datenbankfunktion und ohne Migration. Geöffnet wird das Konto erst nach bestätigtem Zugang.
+- Das Ergebnis der Zugangsprüfung gilt genau für die laufende Navigation. Runde 4 entfällt. Jeder neue Seitenwechsel prüft weiterhin neu, damit ein Rechteentzug sofort wirkt.
+- Ist eine lokale Sitzung vorhanden, laden Rahmen und Zielseite parallel zur Prüfung. Das sind öffentliche Programmdateien ohne Kundendaten. Angezeigt wird die Seite erst nach der Prüfung.
+- Das Profil lädt bereits gleichzeitig mit der Zugangsprüfung und bremst in der Messung nicht. Es bleibt unverändert.
+- Verbindung zur API früh aufbauen. Zeigt Etappe 0 einen spürbaren Anteil der Vorabanfragen, die API zusätzlich unter der App-Adresse erreichbar machen. Dabei den Sitzungsschlüssel im Browser fest vergeben: Er leitet sich heute aus der API-Adresse ab, sonst würden alle Nutzer abgemeldet.
+- Die Updatefreigabe hielt den Erstbesuch nachweislich drei Sekunden auf, obwohl es dort keinen älteren Stand abzulösen gibt. Sie entfällt nur in diesem Fall. Für installierte Stände gilt sie unverändert.
+
+**Ziel:** höchstens zwei API-Runden bis zur ersten richtigen Zahl statt fünf bis sechs. Interne Seitenwechsel verlieren keine Prüfung.
+
+### 2 · Übersicht auf dem Server berechnen
+
+- Eine rein lesende Datenbankfunktion liefert Kennzahlen, Vergleich, Verlauf und die ersten Verkaufszeilen für Konto, Zeitraum, Plattform und Zeitzone. Sie läuft mit den Rechten des Nutzers.
+- Die Regeln aus `createReportForRecords` müssen exakt gelten, auch bei Erstattungen, stornierten Verkäufen und offenen Einkaufskosten. Alte und neue Berechnung laufen in Tests gegen dieselben Datensätze und müssen auf den Cent übereinstimmen.
+- Die Übersicht lädt keine vollständigen Tabellen mehr. Andere Seiten behalten ihre Datenwege zunächst.
+- Fällige Serienausgaben werden getrennt vom Lesen gebucht, weiterhin genau einmal. Danach aktualisieren sich nur die betroffenen Werte.
+- Für ladende Bereiche feste Flächen vorsehen, damit nichts springt. Texte und Anordnung bleiben.
+
+### 3 · Letzten Stand sofort zeigen
+
+- Nach erfolgreichem Laden speichert die App ausschließlich die Werte, die auf der Übersicht zu sehen waren. Beim nächsten Öffnen erscheinen sie sofort und werden im Hintergrund ersetzt.
+- Speicherung in der IndexedDB, getrennt nach Nutzer, Konto, Rechten, Zeitraum und Plattform. Vorlage ist der vorhandene Speicher für Offline-Einkäufe.
+- Löschen bei Abmeldung, Kontowechsel des Nutzers, Rechteänderung, Datenformatwechsel und nach sieben Tagen.
+- Ein älterer Stand trägt seinen Zeitpunkt. Aktionen, die Daten ändern, werden erst nach der Zugangsprüfung aktiv.
+- **Vorschlag zur Freigabe:** Der Stand darf erscheinen, sobald eine passende lokale Sitzung vorhanden ist, also kurz vor der Serverprüfung. Ein gerade entferntes Teammitglied könnte so für einen Moment Zahlen sehen, die es auf diesem Gerät schon gesehen hatte. Ohne Verbindung bleibt der Stand nur für bereits heute offline erlaubte Bereiche sichtbar.
+- Bewährt sich das, folgen Kleiderschrank, Entwürfe und Verkäufe mit der jeweils ersten sichtbaren Seite.
+
+### 4 · flipbase.de für Suche und KI-Antworten ausbauen
+
+Unabhängig von den Etappen 0 bis 3, in eigenem Zweig.
+
+**Ausgangslage:** Die Seite ist zur Indexierung freigegeben, der Text steht vollständig im HTML. Es gibt aber nur eine einzige indexierbare Seite. Deutsch und Englisch liegen gemeinsam auf derselben Adresse. Vorschaubild und strukturierte Daten fehlen.
+
+1. **Startseite ordnen:** Hauptüberschrift oder Unterzeile nennt Reselling und Software. Vorschaubild ergänzen. Überschriften der Produktdemo zurückstufen.
+2. **Eine Sprache je Adresse:** Englisch nach `/en/` mit gegenseitigen Sprachverweisen verschieben oder entfernen. Google empfiehlt [eigene Adressen je Sprache](https://developers.google.com/search/docs/specialty/international/managing-multi-regional-sites).
+3. **Strukturierte Daten:** Betreiber, Website und Software mit wahren Angaben, keine erfundenen Bewertungen. Vorher `scripts/verify-landing-deployment.mjs` und `landing-template.spec.ts` anpassen: Beide erlauben genau vier Skripte und würden die Auslieferung stoppen.
+4. **Erste eigene Seiten:** Preise, Funktionen für Vinted-Reseller, Differenzbesteuerung und Belege (steuerlich gegenlesen lassen). Mit sichtbarem Stand, eigenen Beispielen, internen Links und Eintrag in der Sitemap.
+5. **eBay-Gebührenrechner öffentlich:** erstes Ziel für das eigene Angular-Projekt. Die Berechnung liegt bereits getrennt in `ebay-fees.ts` und braucht keine Anmeldung. Erklärung und Gebührentabelle stehen im HTML, der Rechner wird per Hydration bedienbar. Kein Supabase, kein Service Worker, getrennt vom App-Bau.
+6. **Auslieferung:** gelöschte Seiten müssen beim Deploy verschwinden, unbekannte Adressen brauchen eine Fehlerseite.
+
+**Zu KI-Antworten:** Wichtige Inhalte müssen im ersten HTML stehen. In der verfügbaren Messung führten GPTBot, OAI-SearchBot, ClaudeBot und PerplexityBot kein JavaScript aus ([Vercel, 2024](https://vercel.com/blog/the-rise-of-the-ai-crawler)). Google verlangt [keine besonderen KI-Dateien](https://developers.google.com/search/docs/appearance/ai-features). `llms.txt`, FAQ-Markup und Textvarianten für KI sind deshalb nicht eingeplant.
+
+Shop, Community und Nutzerdaten bleiben nicht öffentlich. Der Shop enthält noch vorgetäuschte Zahlungen und Platzhalter in den Rechtstexten.
+
+### 5 · Entscheidung über SSR der Übersicht
+
+Ein Prototyp in der isolierten Umgebung tritt gegen die beschleunigte App aus den Etappen 1 bis 3 an.
+
+**Weiterverfolgen, wenn alle Punkte erfüllt sind** (Schwellen sind Vorschläge):
+
+- Die erste richtige Zahl erscheint beim Erstbesuch am 75. Perzentil mindestens 20 % früher.
+- Die Bedienung wird höchstens 5 % später möglich.
+- Wiederkehrende Nutzer starten nicht langsamer.
+- Der Server verträgt den zusätzlichen Prozess auch bei zwei aktiven Cloud-Browsern.
+
+Bei den zwei vorgerenderten Formularen wurde die Überschrift früher sichtbar (138 auf 85 ms), die Bedienung aber nicht schneller (138 auf 142 ms), siehe [Messung](../testing/hybrid-rendering.md).
+
+**Technische Bedingungen für den Fall einer Zusage:**
+
+- **Sitzung:** Heute nur im Browser gespeichert. Browser und Server dürfen nicht dasselbe Erneuerungstoken verwenden, sonst drohen Abmeldungen. Zu prüfen ist eine getrennte Serversitzung mit eigenem Widerruf. Eine bloße Kopie des Zugriffstokens reicht nicht: Es gilt laut Betriebsdoku 15 Minuten, der erste Start am Tag fiele fast immer auf die Hülle zurück.
+- **Konto:** Die Auswahl gilt pro Tab und ist dem Server unbekannt. Er rendert nur bei genau einem Konto oder mit geprüfter Konto-ID in der Adresse.
+- **Schreibschutz:** Der Renderer liest ausschließlich, mit Nutzerrechten und nie mit Administratorschlüssel. Alle oben genannten Startdienste brauchen eine Serverfassung ohne Wirkung.
+- **Service Worker:** Server-HTML nur bei identischer Baukennung übernehmen, sonst die lokale Hülle. Neues HTML mit alten Skripten hat schon einmal den Start abgebrochen (KI-Zustimmungsseite). Personalisiertes HTML wird nie gespeichert. `/push/open` bleibt bei der Hülle.
+- **Betrieb:** Node hinter Nginx mit Speicher- und CPU-Grenze, Zeitlimit und automatischem Rückfall auf die Hülle. Neue Dienste müssen auf dem Server zunächst von Hand eingerichtet werden. Angular-SSR braucht zeitnahe Sicherheitsupdates.
+
+## Korrekturen am vorherigen Entwurf
+
+| Aussage im Entwurf                                 | Befund                                                                                                                                                                                  |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| „Heute im Fokus“ steht im gelieferten HTML         | Den Bereich gibt es nur im neuen Design. Ohne Auswahl ist es aus, und die Wahl liegt nur im Browser. Der Server kennt sie nicht.                                                        |
+| Inkrementelle Hydration erproben                   | Seit Angular 22 Standard. Flipbase schaltet sie wegen der Sicherheitsrichtlinie bewusst ab.                                                                                             |
+| Eindeutige Nonce je Antwort löst das Skriptproblem | Unvollständig. Eines der beiden Angular-Skripte wird schon beim Bau eingesetzt und erhält die Nonce der Antwort nicht. Ohne Ereigniswiedergabe ist keine nötig.                         |
+| Daten einmalig über TransferState übergeben        | Möglich. Neu überträgt auch `resource` mit `id` Daten. Die Konto-ID muss Teil der `id` sein, sonst drohen falsche Daten bei zwei Tabs. Angular rät bei persönlichen Daten zur Vorsicht. |
+| Alle Routen nacheinander auf SSR umstellen         | 134 Seiteneinträge, davon fünf ohne Anmeldung. Kein belegter Nutzen für die übrigen. Entfällt als Ziel.                                                                                 |
+| SEO und GEO als spätere Phase der App              | Gehört zu flipbase.de und kann sofort beginnen.                                                                                                                                         |
+
+**Übernommen:** Vergleichsmessung vor dem Umbau, getrennte Prüfung mit zwei Nutzern und zwei Tabs, keine Buchung durch Lesen, neutrale Hülle als Rückfall, Prüfung mit altem und neuem Service Worker, schrittweise Freigabe.
+
+## Auslieferung
+
+| Paket | Inhalt                                        | Abhängigkeit    |
+| ----- | --------------------------------------------- | --------------- |
+| A     | Etappen 0 und 1: Messung und kurze Startkette | keine           |
+| B     | Etappe 2: Übersicht auf dem Server berechnen  | nach A          |
+| C     | Etappe 3: letzter Stand                       | nach B          |
+| D     | Etappe 4: Startseite, danach neue Seiten      | unabhängig      |
+| E     | Etappe 5: SSR-Prototyp und Entscheidung       | nach A, B und C |
+
+Jedes Paket ist ein eigener, für sich nutzbarer PR; D kann mehrere umfassen. Geprüft werden jeweils Rechteentzug, Kontowechsel, Abmeldung, Offline-Start und Aktualisierung mit altem Service Worker, soweit das Paket sie berührt.
+
+## Offene Entscheidungen
+
+1. Darf der letzte Stand kurz vor der Serverprüfung erscheinen? Empfehlung: ja, wie in Etappe 3 beschrieben.
+2. Bleibt die Landingpage zweisprachig? Empfehlung: ja, mit eigener Adresse `/en/`.
+3. Dürfen KI-Anbieter öffentliche Seiten auch zum Training verwenden? Heute ist alles erlaubt. Such- und Trainingsabrufe lassen sich getrennt steuern.
+
+## Nicht geprüft
+
+Laufzeiten mit angemeldetem Testkonto gegen die echte Datenbank, freie Serverleistung, Indexstatus in der Search Console sowie das Verhalten eines echten Angular-Servers in Flipbase.

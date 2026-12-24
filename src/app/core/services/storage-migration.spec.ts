@@ -98,6 +98,8 @@ describe('Umzug des Browser-Speichers auf das neue Praefix', () => {
   it('entfernt globale Geschäftsdaten direkt nach der Präfix-Migration', () => {
     inhalt['reflip_saved_returns'] = '[{"id":"return-a"}]';
     inhalt['reflip_price_radar_items'] = '[{"id":"track-a"}]';
+    inhalt['reflip_generated_invoices'] = '[{"id":"invoice-a"}]';
+    inhalt['reflip_sent_emails'] = '[{"id":"email-a"}]';
     inhalt['flipbase_shipping_orders'] = '[{"id":"shipping-a"}]';
     inhalt['flipbase_carrier_config'] = '{"dhlEkp":"foreign-account"}';
     inhalt['reflip_theme'] = 'dark';
@@ -110,6 +112,10 @@ describe('Umzug des Browser-Speichers auf das neue Praefix', () => {
     expect(inhalt['flipbase_price_radar_items']).toBeUndefined();
     expect(inhalt['flipbase_shipping_orders']).toBeUndefined();
     expect(inhalt['flipbase_carrier_config']).toBeUndefined();
+    for (const schluessel of ['generated_invoices', 'sent_emails']) {
+      expect(inhalt['reflip_' + schluessel]).toBeUndefined();
+      expect(inhalt['flipbase_' + schluessel]).toBeUndefined();
+    }
     expect(inhalt['flipbase_theme']).toBe('dark');
   });
 });
