@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { PriceTrackerService } from '../../features/research/services/price-tracker.service';
 import { ReturnService } from '../../features/sales/services/return.service';
 import { FulfillmentService } from './fulfillment.service';
+import { InvoiceService } from './invoice.service';
 import { prepareBrowserStorage } from '../utils/browser-storage-initialization';
 
 describe('Geschäftsdaten im Browser-Cache', () => {
@@ -59,5 +60,23 @@ describe('Geschäftsdaten im Browser-Cache', () => {
     expect(service.carrierConfig()).toMatchObject({ dhlEnabled: false, dhlEkp: '' });
     expect(localStorage.getItem('flipbase_shipping_orders')).toBeNull();
     expect(localStorage.getItem('flipbase_carrier_config')).toBeNull();
+  });
+
+  it('entfernt frühere Rechnungen und E-Mail-Bestätigungen und liest sie nicht mehr ein', () => {
+    const invoices = JSON.stringify([{ id: 'invoice-a', invoiceNumber: 'RE-A' }]);
+    const emails = JSON.stringify([{ id: 'email-a', to: 'a@example.test' }]);
+    localStorage.setItem('flipbase_generated_invoices', invoices);
+    localStorage.setItem('flipbase_sent_emails', emails);
+
+    const createService = () =>
+      runInInjectionContext(Injector.create({ providers: [] }), () => new InvoiceService());
+    const beforeCleanup = createService();
+    expect(beforeCleanup.invoices()).toEqual([]);
+    expect(beforeCleanup.sentEmails()).toEqual([]);
+
+    prepareBrowserStorage(localStorage);
+
+    expect(localStorage.getItem('flipbase_generated_invoices')).toBeNull();
+    expect(localStorage.getItem('flipbase_sent_emails')).toBeNull();
   });
 });
