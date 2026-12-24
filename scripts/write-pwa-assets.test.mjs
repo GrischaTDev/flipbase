@@ -93,6 +93,18 @@ test('only the neutral client shell goes into the offline cache, all HTML shares
   }
 });
 
+test('the client shell opens the API connection before the app starts', async () => {
+  const root = await fixture();
+  try {
+    await writeFile(join(root, 'index.html'), '<html><head></head><app-root></app-root></html>');
+    build(root);
+    const html = await readFile(join(root, 'index.html'), 'utf8');
+    assert.match(html, /<link rel="preconnect" href="https?:\/\/[^/"]+" crossorigin \/><\/head>/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('same input produces same identity; changed chunks, sounds or version produce a new build', async () => {
   const roots = await Promise.all([fixture(), fixture(), fixture(), fixture(), fixture()]);
   try {

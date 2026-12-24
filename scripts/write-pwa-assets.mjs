@@ -79,7 +79,16 @@ const documents = prerendered
 for (const name of documents) {
   const path = join(output, name);
   const html = await readFile(path, 'utf8');
-  await writeFile(path, html.replace('<html', `<html data-flipbase-build="${buildId}"`));
+  await writeFile(
+    path,
+    html
+      .replace('<html', `<html data-flipbase-build="${buildId}"`)
+      // Die Verbindung zur API steht damit schon, wenn die App ihre erste Abfrage stellt.
+      .replace(
+        '</head>',
+        `<link rel="preconnect" href="${new URL(apiOrigin).origin}" crossorigin /></head>`,
+      ),
+  );
 }
 const indexAsset = assets.find((asset) => asset.url === '/index.html');
 indexAsset.sha256 = sha256(await readFile(indexPath));
