@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 begin;
 set local search_path = public, extensions;
-select plan(15);
+select plan(11);
 
 insert into auth.users(id, aud, role, email, raw_app_meta_data, raw_user_meta_data)
 values ('5a000000-0000-4000-8000-000000000001', 'authenticated', 'authenticated',
