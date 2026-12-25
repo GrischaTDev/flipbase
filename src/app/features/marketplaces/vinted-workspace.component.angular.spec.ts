@@ -1,6 +1,7 @@
 import { VintedShippingService } from '../fulfillment/vinted-shipping.service';
 import { VintedShippingSettingsComponent } from './components/vinted-settings/vinted-shipping-settings.component';
 import { VintedCategoryFieldStore } from './services/vinted-category-field.store';
+import { VintedInboxUnreadCountStore } from './services/vinted-inbox-unread-count.store';
 import { vintedProfileEditorRendering } from '../../../../e2e/support/vinted-profile-editor-rendering';
 import { SummaryMetricComponent } from '../../shared/components/summary-metric/summary-metric.component';
 import { ActionStatusIndicatorComponent } from './components/action-status-indicator/action-status-indicator.component';
@@ -564,6 +565,17 @@ async function render(url: string) {
   return { harness, element: harness.routeNativeElement as HTMLElement };
 }
 describe('Vinted-Bereich in Flipbase', () => {
+  it('gibt die Zahl ungelesener Gespräche an die Seitenleiste weiter', async () => {
+    Object.assign(api, {
+      readVintedList: vi.fn().mockResolvedValue({ ...emptyPage(), filterCounts: { unread: 3 } }),
+    });
+    await render('/marketplaces/vinted/settings');
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(TestBed.inject(VintedInboxUnreadCountStore).count()).toBe(3);
+    });
+  });
+
   it('öffnet die Einstellungen auch ohne Vinted-Verbindung', async () => {
     api.listConnections.mockResolvedValue({ canManage: true, connections: [] });
     const { element } = await render('/marketplaces/vinted/settings');

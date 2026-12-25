@@ -18,6 +18,7 @@ import { VintedListingJobService } from './vinted-listing-job.service';
 import type { VintedListingJob } from '../models/vinted-listing-job';
 import { VintedListingDraftService } from './vinted-listing-draft.service';
 import { VintedListingActionOverviewComponent } from '../components/vinted-listing-action-overview/vinted-listing-action-overview.component';
+import { MarketplaceAccountStore } from './marketplace-account.store';
 import { VintedListingOperationStore } from './vinted-listing-operation.store';
 import { VintedUncertainPublicationService } from './vinted-uncertain-publication.service';
 import { ConfirmDialogService } from '../../../shared/components/confirm-dialog/confirm-dialog.service';
@@ -837,7 +838,9 @@ it('setzt einen unklaren Relist erst nach eigener Prüfung mit demselben Entwurf
   };
   const draft = { id: '63', workspaceId: job.workspaceId };
   const release = vi.fn().mockResolvedValue(true);
-  TestBed.overrideProvider(VintedUncertainPublicationService, { useValue: { release } });
+  TestBed.configureTestingModule({
+    providers: [{ provide: VintedUncertainPublicationService, useValue: { release } }],
+  });
   const overview = TestBed.inject(VintedActionOverviewHeaderStore);
   vi.spyOn(overview, 'context').mockReturnValue('scope');
   const refresh = vi.spyOn(overview, 'refresh').mockResolvedValue(undefined);
@@ -861,4 +864,16 @@ it('setzt einen unklaren Relist erst nach eigener Prüfung mit demselben Entwurf
     '/marketplaces/vinted/listings/relist-plan',
     '98',
   ]);
+});
+
+it('stellt die Freigabe außerhalb der Vinted-Arbeitsfläche mit eigenem Kontenstand bereit', () => {
+  TestBed.overrideComponent(VintedListingActionOverviewComponent, {
+    set: { template: '', templateUrl: undefined, imports: [] },
+  });
+  const { injector } = TestBed.createComponent(VintedListingActionOverviewComponent).componentRef;
+
+  expect(TestBed.inject(MarketplaceAccountStore, null, { optional: true })).toBeNull();
+  expect(injector.get(VintedUncertainPublicationService)).toBeInstanceOf(
+    VintedUncertainPublicationService,
+  );
 });

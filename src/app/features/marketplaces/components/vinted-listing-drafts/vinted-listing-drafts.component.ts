@@ -80,6 +80,7 @@ import { VintedWorkspaceCacheService } from '../../services/vinted-workspace-cac
     NoticeBannerComponent,
     LoadingIndicatorComponent,
   ],
+  providers: [VintedUncertainPublicationService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0' },
 })

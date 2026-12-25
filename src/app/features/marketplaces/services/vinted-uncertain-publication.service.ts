@@ -5,7 +5,7 @@ import { MarketplaceAccountStore } from './marketplace-account.store';
 import { VintedListingDraftService } from './vinted-listing-draft.service';
 
 /** Beendet eine ungeklärte Veröffentlichung erst nach einem vollständigen Abgleich des Kleiderschranks. */
-@Injectable({ providedIn: 'root' })
+@Injectable()
 export class VintedUncertainPublicationService {
   private readonly drafts = inject(VintedListingDraftService);
   private readonly accounts = inject(MarketplaceAccountStore);

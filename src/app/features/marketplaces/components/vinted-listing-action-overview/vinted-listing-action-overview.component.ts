@@ -33,6 +33,7 @@ import {
   vintedListingDismissKey,
   type VintedListingActionEntry,
 } from '../../services/vinted-action-overview-header.store';
+import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { VintedListingOperationStore } from '../../services/vinted-listing-operation.store';
 import { VintedListingDraftService } from '../../services/vinted-listing-draft.service';
 import { VintedListingJobService } from '../../services/vinted-listing-job.service';
@@ -52,6 +53,8 @@ import {
     VintedListingScheduleDialogComponent,
     ActionStatusThumbnailComponent,
   ],
+  // Die Übersicht steht auch außerhalb der Vinted-Arbeitsfläche und braucht dort einen eigenen Kontenstand.
+  providers: [MarketplaceAccountStore, VintedUncertainPublicationService],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class VintedListingActionOverviewComponent {
@@ -124,7 +127,7 @@ export class VintedListingActionOverviewComponent {
     if (!this.row().releasable || !this.current(job) || this.busy()) return;
     const context = this.overview.context();
     const stillCurrent = () => context === this.overview.context() && this.current(job);
-    // Die Übersicht steht auf jeder Seite; den Kontenstand erst bei Bedarf laden.
+    // Erst hier entsteht der Kontenstand; vorher lädt die Übersicht keine Konten.
     const uncertainPublications = this.injector.get(VintedUncertainPublicationService);
     this.busy.set(job.id);
     this.error.set(null);

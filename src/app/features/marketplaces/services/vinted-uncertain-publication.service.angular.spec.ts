@@ -14,6 +14,7 @@ function setup() {
   const syncConnection = vi.fn().mockResolvedValue(true);
   TestBed.configureTestingModule({
     providers: [
+      VintedUncertainPublicationService,
       { provide: VintedListingDraftService, useValue: { releaseUncertain } },
       {
         provide: MarketplaceAccountStore,

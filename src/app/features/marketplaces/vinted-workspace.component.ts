@@ -101,6 +101,8 @@ export class VintedWorkspaceComponent {
   readonly store = inject(MarketplaceAccountStore);
   readonly local = inject(VintedLocalExtensionStore);
   readonly runtime = inject(VintedLocalRuntimeStore);
+  // Hält die Postfach-Zahl der Seitenleiste aktuell, solange die Arbeitsfläche offen ist.
+  readonly inboxUnreadCount = inject(VintedInboxUnreadCountLoader);
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
   readonly teamSeller = computed(() => this.workspace.currentRole?.() === 'member');

@@ -7,6 +7,7 @@
 - Der alte Neueinstellweg, das Inserieren über die Erweiterung, die Simulationsseite für Vinted-Sitzungen und weitere nicht mehr erreichbare Funktionen sind in App, Worker, Erweiterung, Edge Functions und Datenbank entfernt.
 - Vinted beantwortet die alte Gesprächsadresse seit dem 18. Dezember mit 404. Chats, Antworten und Kontoabgleich verwenden nur noch die Nachrichtenschnittstelle auf `api.vinted.de` und suchen ein Gespräch nur, wenn seine gespeicherte Kennung fehlt.
 - Adminseite, Prüffunktion und Abgleich der Web-Skripte lesen eine gemeinsame Liste der Vinted-Schnittstellen. Ein Test vergleicht sie mit den im Code verwendeten Adressen. Vor der ersten Prüfung steht dort „Ungeprüft“; schreibende Aufrufe auf der Webseite löst die Prüfung nicht aus.
+- Die Gesamtprüfung fand zwei Fehler aus dem Umbau, beide sind behoben: Die Entwurfsübersicht lud wegen eines nicht bereitgestellten Dienstes nicht, und der Zähler ungelesener Gespräche in der Seitenleiste blieb leer. Neue Tests decken beides sowie „Relist fortsetzen“ aus der Aktionsübersicht ab.
 - Offen: Der neue Ablauf wurde noch nicht mit einem echten Inserat bei Vinted geprüft.
 
 ## 2026-12-25 - Juna - Zugriffsregeln der großen Listen einmal je Abfrage prüfen
