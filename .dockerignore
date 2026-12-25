@@ -33,6 +33,7 @@ supabase/functions/*
 !supabase/functions/_shared/
 supabase/functions/_shared/*
 !supabase/functions/_shared/marketplace-contracts.ts
+!supabase/functions/_shared/vinted-interfaces.ts
 !supabase/functions/_shared/kleinanzeigen-form-contracts.ts
 !supabase/functions/_shared/kleinanzeigen-job-contracts.ts
 !supabase/functions/_shared/kleinanzeigen-contracts.ts

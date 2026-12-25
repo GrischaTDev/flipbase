@@ -1,16 +1,13 @@
-export type ProbeStatus = 'ok' | 'warn' | 'error';
-export type InterfaceLifecycle = 'active' | 'deprecated_field' | 'migration_expected' | 'retired';
+import {
+  canProbeVintedInterface,
+  vintedInterfaces,
+  type VintedInterface,
+} from '../_shared/vinted-interfaces.ts';
 
-export interface ProviderInterfaceTarget {
-  readonly id: string;
-  readonly method: 'GET' | 'POST';
-  readonly probeUrl: string;
-  readonly probeMode: 'cors_preflight' | 'route_probe';
-  readonly lifecycle: InterfaceLifecycle;
-  readonly requestHeaders: readonly string[];
-  readonly expectedCorsOrigin?: string;
-  readonly expectedCorsHeaders?: readonly string[];
-}
+const vintedWebOrigin = 'https://www.vinted.de';
+const vintedApiOrigin = 'https://api.vinted.de';
+
+export type ProbeStatus = 'ok' | 'warn' | 'error';
 
 export interface InterfaceProbeResult {
   readonly id: string;
@@ -31,207 +28,62 @@ export interface BundleScanResult {
   readonly note: string;
 }
 
-export const PROVIDER_INTERFACE_TARGETS: readonly ProviderInterfaceTarget[] = [
-  {
-    id: 'vinted-favorite-inquiries',
-    method: 'POST',
-    probeUrl: 'https://api.vinted.de/messaging/main/inquiries',
-    probeMode: 'cors_preflight',
-    lifecycle: 'active',
-    requestHeaders: ['content-type', 'x-csrf-token'],
-    expectedCorsOrigin: 'https://www.vinted.de',
-    expectedCorsHeaders: ['content-type', 'x-csrf-token', 'read-after-write-token'],
-  },
-  {
-    id: 'vinted-favorite-replies',
-    method: 'POST',
-    probeUrl:
-      'https://api.vinted.de/messaging/main/conversations/00000000-0000-4000-8000-000000000000/replies',
-    probeMode: 'cors_preflight',
-    lifecycle: 'active',
-    requestHeaders: ['content-type', 'x-csrf-token'],
-    expectedCorsOrigin: 'https://www.vinted.de',
-    expectedCorsHeaders: ['content-type', 'x-csrf-token', 'read-after-write-token'],
-  },
-  {
-    id: 'vinted-legacy-conversations-create',
-    method: 'POST',
-    probeUrl: 'https://www.vinted.de/api/v2/conversations',
-    probeMode: 'route_probe',
-    lifecycle: 'retired',
-    requestHeaders: ['content-type'],
-  },
-  {
-    id: 'vinted-messaging-inbox',
-    method: 'GET',
-    probeUrl: 'https://api.vinted.de/messaging/main/inbox',
-    probeMode: 'cors_preflight',
-    lifecycle: 'active',
-    requestHeaders: ['content-type'],
-    expectedCorsOrigin: 'https://www.vinted.de',
-    expectedCorsHeaders: ['content-type', 'read-after-write-token'],
-  },
-  {
-    id: 'vinted-messaging-conversation-detail',
-    method: 'GET',
-    probeUrl:
-      'https://api.vinted.de/messaging/main/conversations/00000000-0000-4000-8000-000000000000',
-    probeMode: 'cors_preflight',
-    lifecycle: 'deprecated_field',
-    requestHeaders: ['read-after-write-token'],
-    expectedCorsOrigin: 'https://www.vinted.de',
-    expectedCorsHeaders: ['read-after-write-token'],
-  },
-  {
-    id: 'vinted-v2-conversation-detail',
-    method: 'GET',
-    probeUrl: 'https://www.vinted.de/api/v2/conversations/1',
-    probeMode: 'route_probe',
-    lifecycle: 'migration_expected',
-    requestHeaders: [],
-  },
-  {
-    id: 'vinted-v2-conversation-replies',
-    method: 'POST',
-    probeUrl: 'https://www.vinted.de/api/v2/conversations/1/replies',
-    probeMode: 'route_probe',
-    lifecycle: 'migration_expected',
-    requestHeaders: ['content-type'],
-  },
-  {
-    id: 'vinted-favorite-notifications',
-    method: 'GET',
-    probeUrl:
-      'https://www.vinted.de/web/api/notifications/notifications?page=1&per_page=1&mark_as_read=false',
-    probeMode: 'route_probe',
-    lifecycle: 'active',
-    requestHeaders: [],
-  },
-  {
-    id: 'vinted-transaction-offers',
-    method: 'POST',
-    probeUrl: 'https://www.vinted.de/api/v2/transactions/1/offers',
-    probeMode: 'route_probe',
-    lifecycle: 'active',
-    requestHeaders: ['content-type'],
-  },
-  {
-    id: 'vinted-transaction-detail',
-    method: 'GET',
-    probeUrl: 'https://www.vinted.de/api/v2/transactions/1',
-    probeMode: 'route_probe',
-    lifecycle: 'active',
-    requestHeaders: [],
-  },
-  {
-    id: 'vinted-wardrobe-items',
-    method: 'GET',
-    probeUrl: 'https://www.vinted.de/api/v2/wardrobe/1/items?page=1&per_page=1',
-    probeMode: 'route_probe',
-    lifecycle: 'active',
-    requestHeaders: [],
-  },
-  {
-    id: 'vinted-shipping-package-suggestion',
-    method: 'POST',
-    probeUrl: 'https://api.vinted.de/shipping-estimation/external/package_sizes/suggestion',
-    probeMode: 'cors_preflight',
-    lifecycle: 'active',
-    requestHeaders: ['content-type', 'x-csrf-token', 'locale'],
-    expectedCorsOrigin: 'https://www.vinted.de',
-    expectedCorsHeaders: ['content-type', 'x-csrf-token', 'locale'],
-  },
-  {
-    id: 'vinted-users-current',
-    method: 'GET',
-    probeUrl: 'https://www.vinted.de/api/v2/users/current',
-    probeMode: 'route_probe',
-    lifecycle: 'active',
-    requestHeaders: [],
-  },
-  {
-    id: 'vinted-wallet-balance',
-    method: 'GET',
-    probeUrl: 'https://www.vinted.de/api/v2/wallet/invoices/current',
-    probeMode: 'route_probe',
-    lifecycle: 'active',
-    requestHeaders: [],
-  },
-];
+const probeableInterfaces = new Map(
+  vintedInterfaces.filter(canProbeVintedInterface).map((entry) => [entry.id, entry]),
+);
+export const PROBEABLE_INTERFACE_COUNT = probeableInterfaces.size;
 
-const targetMap = new Map(PROVIDER_INTERFACE_TARGETS.map((target) => [target.id, target]));
-
-export function findProviderInterfaceTarget(id: string): ProviderInterfaceTarget | null {
-  return targetMap.get(id) ?? null;
+export function findProbeableInterface(id: string): VintedInterface | null {
+  return probeableInterfaces.get(id) ?? null;
 }
 
-function lifecycleResult(
-  target: ProviderInterfaceTarget,
+/** Setzt Platzhalterkennungen ein, die keinem echten Datensatz gehören müssen. */
+function probeUrl({ url }: VintedInterface): string {
+  return url.replaceAll('{uuid}', '00000000-0000-4000-8000-000000000000').replaceAll('{id}', '1');
+}
+
+/** Die Nachrichten- und Versanddienste bestätigen ihre Adressen schon ohne Anmeldung per CORS. */
+function usesPreflight({ url }: VintedInterface): boolean {
+  return url.startsWith(vintedApiOrigin);
+}
+
+/** `Accept` ist immer erlaubt und wird in einer CORS-Anfrage nicht aufgeführt. */
+function preflightHeaders({ headers }: VintedInterface): string[] {
+  return headers.filter((header) => header !== 'accept');
+}
+
+function reachable(
+  target: VintedInterface,
   httpStatus: number,
   latencyMs: number,
   checkedAt: string,
-  baseNote: string,
+  summary: string,
   steps: string[],
 ): InterfaceProbeResult {
-  if (target.lifecycle === 'retired') {
-    return {
-      id: target.id,
-      status: 'error',
-      httpStatus,
-      latencyMs,
-      checkedAt,
-      summary: 'Abgelöster Alt-Pfad (durch Nachfolger ersetzt)',
-      steps: [
-        ...steps,
-        'Hinweis: Endpunkt für Favoritengespräche ersetzt durch messaging/main/inquiries.',
-      ],
-    };
-  }
-  if (target.lifecycle === 'deprecated_field') {
-    return {
-      id: target.id,
-      status: 'warn',
-      httpStatus,
-      latencyMs,
-      checkedAt,
-      summary: 'Erreichbar · nutzt abgekündigtes Feld core_id_deprecated',
-      steps: [
-        ...steps,
-        'Warnung: Zuordnung hängt weiterhin am abgekündigten Feld core_id_deprecated.',
-      ],
-    };
-  }
-  if (target.lifecycle === 'migration_expected') {
-    return {
-      id: target.id,
-      status: 'warn',
-      httpStatus,
-      latencyMs,
-      checkedAt,
-      summary: `${baseNote} · Alt-API unter Beobachtung`,
-      steps: [...steps, 'Warnung: Vinted baut /api/v2/conversations schrittweise ab.'],
-    };
-  }
-  return {
-    id: target.id,
-    status: 'ok',
-    httpStatus,
-    latencyMs,
-    checkedAt,
-    summary: baseNote,
-    steps,
-  };
+  const { id, deprecatedField } = target;
+  return deprecatedField
+    ? {
+        id,
+        status: 'warn',
+        httpStatus,
+        latencyMs,
+        checkedAt,
+        summary: `Erreichbar · nutzt das veraltete Feld ${deprecatedField}`,
+        steps,
+      }
+    : { id, status: 'ok', httpStatus, latencyMs, checkedAt, summary, steps };
 }
 
 export function classifyProbeResponse(
-  target: ProviderInterfaceTarget,
+  target: VintedInterface,
   response: Response,
   latencyMs: number,
   checkedAt: string,
 ): InterfaceProbeResult {
   const status = response.status;
+  const preflight = usesPreflight(target);
   const steps = [
-    `${target.probeMode === 'cors_preflight' ? 'OPTIONS' : target.method} ${target.probeUrl}`,
+    `${preflight ? 'OPTIONS' : target.method} ${probeUrl(target)}`,
     `HTTP ${status} (${latencyMs} ms)`,
   ];
 
@@ -269,7 +121,7 @@ export function classifyProbeResponse(
     };
   }
 
-  if (target.probeMode === 'cors_preflight') {
+  if (preflight) {
     if (status !== 200 && status !== 204) {
       return {
         id: target.id,
@@ -292,18 +144,17 @@ export function classifyProbeResponse(
       .map((entry) => entry.trim().toUpperCase())
       .filter(Boolean);
 
-    const missingHeaders = (target.expectedCorsHeaders ?? []).filter(
-      (header) => !allowHeaders.includes(header.toLowerCase()),
+    const missingHeaders = preflightHeaders(target).filter(
+      (header) => !allowHeaders.includes(header),
     );
     if (
-      (target.expectedCorsOrigin && allowOrigin !== target.expectedCorsOrigin) ||
+      allowOrigin !== vintedWebOrigin ||
       allowCreds !== 'true' ||
       !allowMethods.includes(target.method) ||
       missingHeaders.length > 0
     ) {
       const reasons: string[] = [];
-      if (target.expectedCorsOrigin && allowOrigin !== target.expectedCorsOrigin)
-        reasons.push(`Origin ${allowOrigin ?? 'fehlt'}`);
+      if (allowOrigin !== vintedWebOrigin) reasons.push(`Origin ${allowOrigin ?? 'fehlt'}`);
       if (allowCreds !== 'true') reasons.push('Credentials nicht erlaubt');
       if (!allowMethods.includes(target.method)) reasons.push(`Methode ${target.method} fehlt`);
       if (missingHeaders.length > 0) reasons.push(`Header fehlen: ${missingHeaders.join(', ')}`);
@@ -317,7 +168,7 @@ export function classifyProbeResponse(
         steps: [...steps, `Abweichung: ${reasons.join('; ')}`],
       };
     }
-    return lifecycleResult(
+    return reachable(
       target,
       status,
       latencyMs,
@@ -325,7 +176,7 @@ export function classifyProbeResponse(
       `OPTIONS ${status} · CORS & Header bestätigt`,
       [
         ...steps,
-        `Origin ${allowOrigin} & Header (${(target.expectedCorsHeaders ?? []).join(', ')}) bestätigt.`,
+        `Origin, Methode ${target.method} und Header (${preflightHeaders(target).join(', ') || 'keine besonderen'}) bestätigt.`,
       ],
     );
   }
@@ -334,7 +185,7 @@ export function classifyProbeResponse(
   if (status === 403 && !contentType.includes('application/json')) {
     return {
       id: target.id,
-      status: target.lifecycle === 'retired' ? 'error' : 'warn',
+      status: 'warn',
       httpStatus: status,
       latencyMs,
       checkedAt,
@@ -343,12 +194,18 @@ export function classifyProbeResponse(
     };
   }
   if (status === 200 || status === 204 || status === 401 || status === 403) {
-    const label =
-      status === 401 ? 'HTTP 401 (Route aktiv, Auth-Pflicht)' : `HTTP ${status} (Route aktiv)`;
-    return lifecycleResult(target, status, latencyMs, checkedAt, label, [
-      ...steps,
-      'Route antwortet ohne 404/410 — Pfad beim Anbieter vorhanden.',
-    ]);
+    // Vinted fragt nach der Anmeldung, bevor es die Adresse prüft: Ein 401 belegt nur, dass der
+    // Dienst antwortet. Eine Abschaltung zeigt sich dort erst im angemeldeten Betrieb.
+    return reachable(
+      target,
+      status,
+      latencyMs,
+      checkedAt,
+      status === 401 || status === 403
+        ? `HTTP ${status} · Dienst antwortet, Funktion nur angemeldet prüfbar`
+        : `HTTP ${status} · Adresse antwortet`,
+      steps,
+    );
   }
   return {
     id: target.id,
@@ -362,32 +219,26 @@ export function classifyProbeResponse(
 }
 
 export async function probeInterfaceTarget(
-  target: ProviderInterfaceTarget,
+  target: VintedInterface,
   fetchImpl: typeof fetch,
   now: () => number,
 ): Promise<InterfaceProbeResult> {
   const started = now();
   const checkedAt = new Date(started).toISOString();
   try {
-    const headers: Record<string, string> =
-      target.probeMode === 'cors_preflight'
+    const preflight = usesPreflight(target);
+    const requestedHeaders = preflightHeaders(target);
+    const response = await fetchImpl(probeUrl(target), {
+      method: preflight ? 'OPTIONS' : 'GET',
+      headers: preflight
         ? {
-            Origin: target.expectedCorsOrigin ?? 'https://www.vinted.de',
+            Origin: vintedWebOrigin,
             'Access-Control-Request-Method': target.method,
-            ...(target.requestHeaders.length
-              ? { 'Access-Control-Request-Headers': target.requestHeaders.join(',') }
+            ...(requestedHeaders.length
+              ? { 'Access-Control-Request-Headers': requestedHeaders.join(',') }
               : {}),
           }
-        : {
-            Accept: 'application/json',
-            Origin: 'https://www.vinted.de',
-            ...(target.method === 'POST' ? { 'Content-Type': 'application/json' } : {}),
-          };
-
-    const response = await fetchImpl(target.probeUrl, {
-      method: target.probeMode === 'cors_preflight' ? 'OPTIONS' : target.method,
-      headers,
-      ...(target.probeMode === 'route_probe' && target.method === 'POST' ? { body: '{}' } : {}),
+        : { Accept: 'application/json' },
       redirect: 'manual',
       signal: AbortSignal.timeout(8_000),
     });
@@ -402,27 +253,16 @@ export async function probeInterfaceTarget(
       latencyMs,
       checkedAt,
       summary: 'Zeitüberschreitung oder Verbindungsfehler',
-      steps: [`${target.method} ${target.probeUrl}`, `Abgebrochen nach ${latencyMs} ms`],
+      steps: [`${target.method} ${probeUrl(target)}`, `Abgebrochen nach ${latencyMs} ms`],
     };
   }
 }
 
-const KNOWN_PATH_PREFIXES = [
-  '/messaging/main/inquiries',
-  '/messaging/main/inbox',
-  '/messaging/main/conversations',
-  '/shipping-estimation/external/',
-  '/api/v2/users/current',
-  '/api/v2/wardrobe/',
-  '/api/v2/conversations',
-  '/api/v2/transactions/',
-  '/api/v2/wallet/invoices/current',
-  '/api/v2/item_upload/',
-  '/api/v2/photos',
-  '/api/v2/feedbacks',
-  '/api/v2/shipments/',
-  '/web/api/notifications/notifications',
-];
+/** Fester Teil jeder bekannten Adresse bis zur ersten Kennung. */
+const knownPathPrefixes = vintedInterfaces.map(({ url }) => {
+  const path = url.slice(new URL(url).origin.length);
+  return path.split('{')[0]!;
+});
 
 const ALLOWED_BUNDLE_HOSTS = new Set(['www.vinted.de', 'static.vinted.com', 'assets.vinted.com']);
 
@@ -512,7 +352,7 @@ export async function scanVintedWebBundles(
     const knownPathsFound: string[] = [];
     const unknownPaths: string[] = [];
     for (const path of [...collected].sort()) {
-      if (KNOWN_PATH_PREFIXES.some((prefix) => path.startsWith(prefix))) {
+      if (knownPathPrefixes.some((prefix) => path.startsWith(prefix))) {
         knownPathsFound.push(path);
       } else if (unknownPaths.length < 25) {
         unknownPaths.push(path);

@@ -29,14 +29,11 @@ describe('ProviderInterfacesComponent', () => {
       checkedAt: '2026-12-15T22:10:00.000Z',
       results: ids.map((id) => ({
         id,
-        status: id === 'vinted-legacy-conversations-create' ? ('error' as const) : ('ok' as const),
-        httpStatus: id === 'vinted-legacy-conversations-create' ? 401 : 200,
+        status: 'ok' as const,
+        httpStatus: 200,
         latencyMs: 112,
         checkedAt: '2026-12-15T22:10:00.000Z',
-        summary:
-          id === 'vinted-legacy-conversations-create'
-            ? 'Abgelöster Alt-Pfad (durch Nachfolger ersetzt)'
-            : 'OPTIONS 200 · CORS & Header bestätigt',
+        summary: 'OPTIONS 200 · CORS & Header bestätigt',
         steps: ['OPTIONS https://api.vinted.de/messaging/main/inquiries', 'HTTP 200 (112 ms)'],
       })),
     }));
@@ -71,13 +68,13 @@ describe('ProviderInterfacesComponent', () => {
     const { fixture, component } = await render();
     const element = fixture.nativeElement as HTMLElement;
     expect(element.textContent).toContain('Favoriten-Gespräch anlegen');
-    expect(element.textContent).toContain('Gespräch anlegen (Alt-Pfad)');
+    expect(element.textContent).toContain('Ungeprüft');
 
-    component.openDrawer('vinted-favorite-inquiries');
+    component.openDrawer('favorite-inquiry');
     fixture.detectChanges();
     expect(
       element.querySelector('aside[aria-label="Schnittstellendetails"]')?.textContent,
-    ).toContain('Schreib-Test nur im Testkonto');
+    ).toContain('Schreibender Aufruf');
 
     const a11y = await axe.run(element, { rules: { 'color-contrast': { enabled: false } } });
     expect(a11y.violations).toEqual([]);
@@ -85,16 +82,18 @@ describe('ProviderInterfacesComponent', () => {
 
   it('führt Einzelprüfung, Sammelprüfung und Web-Skript-Abgleich über den Service aus', async () => {
     const { fixture, component, probeEndpoints, scanWebBundles } = await render();
-    await component.probeOne('vinted-favorite-inquiries');
+    await component.probeOne('favorite-inquiry');
     fixture.detectChanges();
-    expect(probeEndpoints).toHaveBeenCalledWith(['vinted-favorite-inquiries']);
-    const updated = component.entries().find((entry) => entry.id === 'vinted-favorite-inquiries');
+    expect(probeEndpoints).toHaveBeenCalledWith(['favorite-inquiry']);
+    const updated = component.entries().find((entry) => entry.id === 'favorite-inquiry');
     expect(updated?.latencyMs).toBe(112);
     expect(updated?.liveSteps).toHaveLength(2);
 
     await component.probeAll();
     expect(probeEndpoints).toHaveBeenCalledTimes(2);
-    expect(probeEndpoints.mock.calls[1]?.[0]).toHaveLength(14);
+    const checkedIds = probeEndpoints.mock.calls[1]?.[0];
+    expect(checkedIds).toContain('current-user');
+    expect(checkedIds).not.toContain('listing-delete');
 
     await component.scanBundles();
     fixture.detectChanges();

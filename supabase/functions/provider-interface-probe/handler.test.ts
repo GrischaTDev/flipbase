@@ -1,4 +1,5 @@
 import { assertEquals, assertExists } from 'jsr:@std/assert@1.0.14';
+import { canProbeVintedInterface, vintedInterfaces } from '../_shared/vinted-interfaces.ts';
 import {
   createProviderInterfaceProbeHandler,
   PROBE_LIMIT_PER_MINUTE,
@@ -40,9 +41,6 @@ function setup(overrides: Partial<ProviderInterfaceProbeDependencies> = {}) {
           },
         });
       }
-      if (url === 'https://www.vinted.de/api/v2/conversations') {
-        return Response.json({ code: 100 }, { status: 401 });
-      }
       if (url === 'https://www.vinted.de/') {
         return new Response(
           '<html><script src="https://www.vinted.de/_next/static/chunks/app-123.js"></script></html>',
@@ -70,17 +68,13 @@ function setup(overrides: Partial<ProviderInterfaceProbeDependencies> = {}) {
 
 Deno.test('weist fehlende Authentifizierung mit 401 ab', async () => {
   const { handler } = setup();
-  const response = await handler(
-    request({ action: 'probe', endpointIds: ['vinted-users-current'] }, ''),
-  );
+  const response = await handler(request({ action: 'probe', endpointIds: ['current-user'] }, ''));
   assertEquals(response.status, 401);
 });
 
 Deno.test('weist Nicht-Betreiber mit 403 ab', async () => {
   const { handler } = setup({ isOperator: async () => false });
-  const response = await handler(
-    request({ action: 'probe', endpointIds: ['vinted-users-current'] }),
-  );
+  const response = await handler(request({ action: 'probe', endpointIds: ['current-user'] }));
   assertEquals(response.status, 403);
 });
 
@@ -91,60 +85,79 @@ Deno.test('weist unbekannte Endpunkt-IDs mit 400 ab', async () => {
   assertEquals(calls.length, 0);
 });
 
-Deno.test(
-  'prüft neue Messaging-Endpunkte, abgekündigte Felder, 404 und CORS-Abweichungen',
-  async () => {
-    const { handler } = setup();
-    const response = await handler(
-      request({
-        action: 'probe',
-        endpointIds: [
-          'vinted-favorite-inquiries',
-          'vinted-messaging-conversation-detail',
-          'vinted-legacy-conversations-create',
-        ],
+Deno.test('prüft Nachrichtendienste, veraltete Felder, 404 und CORS-Abweichungen', async () => {
+  const { handler } = setup();
+  const response = await handler(
+    request({
+      action: 'probe',
+      endpointIds: ['favorite-inquiry', 'messaging-conversation', 'current-user'],
+    }),
+  );
+  assertEquals(response.status, 200);
+  const payload = await response.json();
+  assertExists(payload.checkedAt);
+  assertEquals(
+    payload.results.map((r: { id: string; status: string }) => [r.id, r.status]),
+    [
+      ['favorite-inquiry', 'ok'],
+      ['messaging-conversation', 'warn'],
+      ['current-user', 'ok'],
+    ],
+  );
+
+  const missingHeader = setup({
+    fetchImpl: async () =>
+      new Response(null, {
+        status: 200,
+        headers: {
+          'access-control-allow-origin': 'https://www.vinted.de',
+          'access-control-allow-credentials': 'true',
+          'access-control-allow-methods': 'POST,OPTIONS',
+          'access-control-allow-headers': 'content-type',
+        },
       }),
-    );
-    assertEquals(response.status, 200);
-    const payload = await response.json();
-    assertExists(payload.checkedAt);
-    assertEquals(
-      payload.results.map((r: { id: string; status: string }) => [r.id, r.status]),
-      [
-        ['vinted-favorite-inquiries', 'ok'],
-        ['vinted-messaging-conversation-detail', 'warn'],
-        ['vinted-legacy-conversations-create', 'error'],
-      ],
-    );
+  });
+  const badCors = await missingHeader.handler(
+    request({ action: 'probe', endpointIds: ['favorite-inquiry'] }),
+  );
+  const badPayload = await badCors.json();
+  assertEquals(badPayload.results[0].status, 'error');
 
-    const missingHeader = setup({
-      fetchImpl: async () =>
-        new Response(null, {
-          status: 200,
-          headers: {
-            'access-control-allow-origin': 'https://www.vinted.de',
-            'access-control-allow-credentials': 'true',
-            'access-control-allow-methods': 'POST,OPTIONS',
-            'access-control-allow-headers': 'content-type',
-          },
-        }),
-    });
-    const badCors = await missingHeader.handler(
-      request({ action: 'probe', endpointIds: ['vinted-favorite-inquiries'] }),
-    );
-    const badPayload = await badCors.json();
-    assertEquals(badPayload.results[0].status, 'error');
+  const notFound = setup({
+    fetchImpl: async () => new Response(null, { status: 404 }),
+  });
+  const missingRoute = await notFound.handler(
+    request({ action: 'probe', endpointIds: ['transaction'] }),
+  );
+  const missingPayload = await missingRoute.json();
+  assertEquals(missingPayload.results[0].status, 'error');
+});
 
-    const notFound = setup({
-      fetchImpl: async () => new Response(null, { status: 404 }),
-    });
-    const missingRoute = await notFound.handler(
-      request({ action: 'probe', endpointIds: ['vinted-v2-conversation-detail'] }),
-    );
-    const missingPayload = await missingRoute.json();
-    assertEquals(missingPayload.results[0].status, 'error');
-  },
-);
+Deno.test('löst schreibende Aufrufe auf der Webseite niemals aus', async () => {
+  const { handler, calls } = setup();
+  for (const id of [
+    'listing-delete',
+    'transaction-offer',
+    'shipping-label-order',
+    'photo-upload',
+  ]) {
+    const response = await handler(request({ action: 'probe', endpointIds: [id] }));
+    assertEquals(response.status, 400);
+  }
+  assertEquals(calls, []);
+});
+
+Deno.test('prüft alle freigegebenen Schnittstellen in einem Aufruf', async () => {
+  const { handler, calls } = setup();
+  const endpointIds = vintedInterfaces.filter(canProbeVintedInterface).map(({ id }) => id);
+  const response = await handler(request({ action: 'probe', endpointIds }));
+  assertEquals(response.status, 200);
+  assertEquals((await response.json()).results.length, endpointIds.length);
+  assertEquals(
+    calls.filter(({ method }) => method !== 'GET' && method !== 'OPTIONS'),
+    [],
+  );
+});
 
 Deno.test('scannt Vinted-Web-Skripte nach bekannten und neuen Pfaden', async () => {
   const { handler } = setup();
@@ -160,11 +173,9 @@ Deno.test('scannt Vinted-Web-Skripte nach bekannten und neuen Pfaden', async () 
 Deno.test('begrenzt die Abrufrate je Betreiber', async () => {
   const { handler } = setup();
   for (let i = 0; i < PROBE_LIMIT_PER_MINUTE; i++) {
-    const res = await handler(request({ action: 'probe', endpointIds: ['vinted-users-current'] }));
+    const res = await handler(request({ action: 'probe', endpointIds: ['current-user'] }));
     assertEquals(res.status, 200);
   }
-  const blocked = await handler(
-    request({ action: 'probe', endpointIds: ['vinted-users-current'] }),
-  );
+  const blocked = await handler(request({ action: 'probe', endpointIds: ['current-user'] }));
   assertEquals(blocked.status, 429);
 });
