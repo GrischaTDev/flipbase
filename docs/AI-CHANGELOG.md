@@ -1,5 +1,12 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-25 - Juna - Zugriffsregeln der großen Listen einmal je Abfrage prüfen
+
+- Die Leseregeln riefen Rechtefunktionen für jede einzelne Zeile auf. Bei 1000 Verkäufen brach die Verkaufsabfrage deshalb nach 8 Sekunden ab. `readable_workspace_ids` und `team_readable_workspace_ids` bestimmen die lesbaren Konten jetzt einmal je Abfrage mit denselben Rechtefunktionen wie bisher. Umgestellt sind 31 Tabellen, die mit dem Geschäft wachsen. Schreibregeln und Rechte bleiben unverändert.
+- Mit lokaler Datenbank gemessen, je Liste 1000 geladene Zeilen: Verkäufe 0,22 bis 0,27 s statt Abbruch nach 8 s, Artikel 0,05 bis 0,08 s statt 5,5 s, Einkäufe 0,03 bis 0,05 s statt 2,8 s. Bei 160 Verkäufen lädt die Verkaufsliste in 0,07 bis 0,08 s statt 2,7 s.
+- Unverändert bleibt die Grenze von 1000 Zeilen je Abfrage. Listen ohne Seitenaufteilung zeigen darüber nur die neuesten 1000 Einträge.
+- Die Sichtbarkeit vor und nach der Umstellung stimmt in 2394 Vergleichen überein: 38 Personen mit allen Rollen und Freigaben, 12 Kontozustände, 63 Tabellen. Ein neuer Datenbanktest hält Rechtegleichheit und Abfrageform fest.
+
 ## 2026-12-24 - Juna - Benachrichtigungen direkt öffnen und Aufweck-Fehler am Handy beheben
 
 Eine angetippte Benachrichtigung führt ohne Zwischenfenster zum Ziel. Bisher erschienen während der Prüfung zwei Hinweise gleichzeitig. Ein Hinweis erscheint nur noch, wenn eine offene Erfassung oder ein Fehler das Öffnen verhindert. Favoritenmeldungen öffnen genau den gemeldeten Favoriten statt des neuesten im Konto; dafür gibt es die lesende Datenbankfunktion `marketplace_read_favorite_push_target`.
