@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="/legal.css" />
     <script defer src="/landing.js"></script>
   </head>
-  <body>
+  <body class="legal-has-hero">
     <header>
       <div class="header-inner">
         <a href="/" class="marke">
@@ -62,7 +62,37 @@
         </label>
       </div>
     </header>
-    <main>
+    <section class="legal-hero">
+      <div class="legal-hero-inner">
+        <nav class="legal-breadcrumb" aria-label="Pfad">
+          <a href="/">Startseite</a>
+          <span aria-hidden="true">/</span>
+          <span>Widerrufsbelehrung</span>
+        </nav>
+        <div class="legal-hero-title" aria-hidden="true">Widerrufsbelehrung</div>
+        <p class="legal-hero-lead">
+          Informationen zu deinem 14-tägigen Widerrufsrecht und das Muster-Widerrufsformular.
+        </p>
+        <div class="legal-hero-actions">
+          <a class="legal-hero-btn" href="https://app.flipbase.de/widerrufen">Vertrag widerrufen</a>
+          <span class="legal-hero-meta" aria-hidden="true">Stand 12. Dezember 2026</span>
+        </div>
+      </div>
+    </section>
+    <div class="legal-shell">
+      <aside class="legal-sidebar" aria-label="Auf dieser Seite">
+        <p class="legal-sidebar-title">Auf dieser Seite</p>
+        <nav aria-label="Abschnitte der Widerrufsbelehrung">
+          <ul class="legal-toc">
+            <li><a href="#withdrawal-right">Dein Widerrufsrecht</a></li>
+            <li><a href="#folgen">Folgen des Widerrufs</a></li>
+            <li><a href="#beginn">Vorzeitiger Beginn</a></li>
+            <li><a href="#withdrawal-form">Muster-Widerrufsformular</a></li>
+          </ul>
+        </nav>
+      </aside>
+      <!-- prettier-ignore -->
+      <main>
       <h1>Widerrufsbelehrung und Musterformular</h1>
       <p>Stand 12. Dezember 2026</p>
       <section class="card" aria-labelledby="withdrawal-right">
@@ -100,7 +130,7 @@
         <p>
           <a class="primary-link" href="https://app.flipbase.de/widerrufen">Vertrag widerrufen</a>
         </p>
-        <h2>Folgen des Widerrufs</h2>
+        <h2 id="folgen">Folgen des Widerrufs</h2>
         <p>
           Wir zahlen dir alle Zahlungen für den widerrufenen Vertrag unverzüglich zurück, spätestens
           innerhalb von 14 Tagen ab dem Tag, an dem dein Widerruf bei uns eingegangen ist. Wir
@@ -108,7 +138,7 @@
           ausdrücklich etwas anderes vereinbart haben. Für die Erstattung entstehen dir keine
           Kosten.
         </p>
-        <h2>Beginn der Dienstleistung während der Widerrufsfrist</h2>
+        <h2 id="beginn">Beginn der Dienstleistung während der Widerrufsfrist</h2>
         <p>
           Hast du ausdrücklich verlangt, dass wir während der Widerrufsfrist mit der entgeltlichen
           Dienstleistung beginnen, und haben wir dich ordnungsgemäß über Widerrufsrecht und
@@ -149,6 +179,7 @@
         <p><a href="./musterformular.txt" download>Musterformular herunterladen (TXT)</a></p>
       </section>
     </main>
+    </div>
     <footer>
       <div class="footer-content">
         <div class="footer-brand">

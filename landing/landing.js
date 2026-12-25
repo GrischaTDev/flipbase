@@ -137,7 +137,91 @@
     });
   });
 
-  // Rechtsseiten benötigen nur den Theme-Schalter.
+  // Cookie-Einstellungen-Schalter (funktioniert lokal in der Vorschau und auf flipbase.de)
+  document.querySelectorAll('[data-open-cookie-settings]').forEach(function (trigger) {
+    trigger.addEventListener('click', function (event) {
+      var banner = document.getElementById('analytics-consent');
+      if (!banner) return;
+      event.preventDefault();
+      var stored = null;
+      try {
+        var parsed = JSON.parse(window.localStorage.getItem('flipbase_analytics_consent'));
+        if (parsed && parsed.expires > Date.now()) stored = parsed.value;
+      } catch {
+        stored = null;
+      }
+      var acc = document.getElementById('analytics-current-accepted');
+      var rej = document.getElementById('analytics-current-rejected');
+      if (acc) acc.hidden = stored !== 'accepted';
+      if (rej) rej.hidden = stored !== 'rejected';
+      banner.hidden = false;
+      banner.scrollTop = 0;
+      banner.focus({ preventScroll: true });
+    });
+  });
+
+  // Fallback für lokale Vorschau (analytics-consent.js ist nur auf flipbase.de aktiv)
+  if (location.hostname !== 'flipbase.de' && location.hostname !== 'www.flipbase.de') {
+    var localConsent = document.getElementById('analytics-consent');
+    if (localConsent) {
+      ['analytics-close', 'analytics-reject', 'analytics-accept'].forEach(function (id) {
+        var btn = document.getElementById(id);
+        if (!btn) return;
+        btn.addEventListener('click', function () {
+          if (id === 'analytics-accept')
+            savePref(
+              'flipbase_analytics_consent',
+              JSON.stringify({ value: 'accepted', expires: Date.now() + 86400000 }),
+            );
+          else if (id === 'analytics-reject')
+            savePref(
+              'flipbase_analytics_consent',
+              JSON.stringify({ value: 'rejected', expires: Date.now() + 86400000 }),
+            );
+          localConsent.hidden = true;
+        });
+      });
+    }
+  }
+
+  // Sticky-Inhaltsverzeichnis (Scroll-Spy) auf Rechtsseiten
+  var tocLinks = Array.prototype.slice.call(document.querySelectorAll('.legal-toc a[href^="#"]'));
+  if (tocLinks.length && 'IntersectionObserver' in window) {
+    var headingMap = {};
+    tocLinks.forEach(function (link) {
+      var id = link.getAttribute('href').slice(1);
+      var target = document.getElementById(id);
+      if (target) headingMap[id] = link;
+    });
+    function setActiveToc(id) {
+      tocLinks.forEach(function (link) {
+        var active = link.getAttribute('href') === '#' + id;
+        link.classList.toggle('is-active', active);
+        if (active) link.setAttribute('aria-current', 'location');
+        else link.removeAttribute('aria-current');
+      });
+    }
+    var firstId = Object.keys(headingMap)[0];
+    if (firstId) setActiveToc(firstId);
+    var tocObserver = new IntersectionObserver(
+      function (entries) {
+        var visible = entries
+          .filter(function (entry) {
+            return entry.isIntersecting;
+          })
+          .sort(function (a, b) {
+            return a.boundingClientRect.top - b.boundingClientRect.top;
+          });
+        if (visible.length) setActiveToc(visible[0].target.id);
+      },
+      { rootMargin: '-12% 0px -70% 0px', threshold: 0 },
+    );
+    Object.keys(headingMap).forEach(function (id) {
+      tocObserver.observe(document.getElementById(id));
+    });
+  }
+
+  // Rechtsseiten benötigen ab hier keine Landing-Logik.
   var siteHeader = document.querySelector('.site-header');
   if (!siteHeader) return;
 
@@ -523,7 +607,52 @@
     baFrame.addEventListener('pointercancel', stopDrag);
   }
 
-  // Automatisierung & Relisting Reiter + Sequenz
+  // Interaktiver Flipbase Vinted-Chat (Annehmen / Gegenangebot)
+  var chatActionBtns = Array.prototype.slice.call(document.querySelectorAll('[data-chat-action]'));
+  var chatStatus = document.getElementById('vchat-status');
+  var chatBotTitle = document.getElementById('vchat-bot-title');
+  var chatBotText = document.getElementById('vchat-bot-text');
+  chatActionBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var action = btn.dataset.chatAction;
+      chatActionBtns.forEach(function (candidate) {
+        candidate.setAttribute('aria-pressed', String(candidate === btn));
+      });
+      if (action === 'accept') {
+        if (chatBotTitle)
+          chatBotTitle.textContent = isEn
+            ? 'Offer accepted · €36.00'
+            : 'Angebot angenommen · 36,00 €';
+        if (chatBotText)
+          chatBotText.textContent = isEn
+            ? 'Confirmed automatically with your rule. Sale prepared in Flipbase.'
+            : 'Automatisch nach deiner Regel bestätigt. Verkauf in Flipbase vorbereitet.';
+        if (chatStatus) {
+          chatStatus.hidden = false;
+          chatStatus.textContent = isEn
+            ? '✓ Offer accepted · €36.00'
+            : '✓ Angebot angenommen · 36,00 €';
+        }
+      } else {
+        if (chatBotTitle)
+          chatBotTitle.textContent = isEn
+            ? 'Counter-offer · €34.00 (−15%)'
+            : 'Gegenangebot · 34,00 € (−15 %)';
+        if (chatBotText)
+          chatBotText.textContent = isEn
+            ? 'Floor price €32.00 respected. Sent automatically as step 2.'
+            : 'Untergrenze 32,00 € eingehalten. Automatisch als Stufe 2 gesendet.';
+        if (chatStatus) {
+          chatStatus.hidden = false;
+          chatStatus.textContent = isEn
+            ? 'Counter-offer sent · €34.00'
+            : 'Gegenangebot gesendet · 34,00 €';
+        }
+      }
+    });
+  });
+
+  // Automatisierung & Relisting Reiter
   var autoTabs = Array.prototype.slice.call(document.querySelectorAll('[data-auto-tab]'));
   var autoPanels = Array.prototype.slice.call(document.querySelectorAll('[data-auto-panel]'));
   autoTabs.forEach(function (tab, index) {

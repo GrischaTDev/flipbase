@@ -467,10 +467,11 @@ html[data-theme='light'] .hero-glow {
 .app-showcase {
   position: relative;
   z-index: 1;
-  margin-top: clamp(2.75rem, 5vw, 4rem);
+  max-width: 960px;
+  margin: clamp(2.5rem, 5vw, 3.75rem) auto 0;
   border-radius: 18px;
   border: 1px solid var(--line-strong);
-  background: var(--bg-elev);
+  background: var(--fb-app-bg);
   box-shadow: var(--shadow-window);
   overflow: hidden;
 }
@@ -481,8 +482,8 @@ html[data-theme='light'] .hero-glow {
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.65rem 1rem;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--fb-app-line);
+  background: var(--fb-app-surface);
 }
 
 .app-dots {
@@ -507,187 +508,10 @@ html[data-theme='light'] .hero-glow {
   text-overflow: ellipsis;
 }
 
-.app-showcase-body {
-  display: grid;
-  grid-template-columns: 68px 206px minmax(0, 1fr);
-}
-
-.app-rail {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.7rem 0.35rem;
-  background: var(--fb-rail-bg);
-  color: var(--fb-rail-text);
-  border-right: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-.app-rail-btn {
-  position: relative;
-  width: 54px;
-  min-height: 50px;
-  padding: 0.35rem 0.2rem;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--fb-rail-text);
-  font-size: 0.62rem;
-  font-weight: 600;
-  line-height: 1.1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.25rem;
-  cursor: pointer;
-  transition:
-    background-color 0.14s ease,
-    color 0.14s ease;
-}
-
-.app-rail-btn:hover {
-  background: rgba(255, 255, 255, 0.07);
-  color: #ffffff;
-}
-
-.app-rail-btn[aria-current='true'] {
-  background: rgba(255, 255, 255, 0.11);
-  color: #ffffff;
-}
-
-.app-rail-btn[aria-current='true']::before {
-  content: '';
-  position: absolute;
-  left: -3px;
-  top: 20%;
-  height: 60%;
-  width: 3px;
-  border-radius: 3px;
-  background: var(--brand);
-}
-
-.app-rail-btn img {
-  width: 20px;
-  height: 20px;
-  object-fit: contain;
-}
-
-.app-rail-divider {
-  width: 38px;
-  height: 1px;
-  margin: 0.25rem 0;
-  background: rgba(255, 255, 255, 0.14);
-}
-
-.app-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 0.75rem 0.7rem;
-  border-right: 1px solid var(--fb-app-line);
-  background: var(--fb-app-surface);
-  color: var(--fb-app-text);
-}
-
-.app-nav-title {
-  margin: 0 0 0.5rem;
-  padding: 0.15rem 0.45rem;
-  font-size: 0.96rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--fb-app-text);
-}
-
-.app-nav-search {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.4rem;
-  padding: 0.4rem 0.6rem;
-  margin-bottom: 0.65rem;
-  border-radius: 8px;
-  border: 1px solid var(--fb-app-line);
-  background: var(--fb-app-bg);
-  color: var(--fb-app-text-muted);
-  font-size: 0.74rem;
-}
-
-.app-nav-search kbd {
-  padding: 1px 5px;
-  border-radius: 5px;
-  border: 1px solid var(--fb-app-line);
-  background: var(--fb-app-surface);
-  font-family: inherit;
-  font-size: 0.66rem;
-  font-weight: 600;
-}
-
-.app-nav-group {
-  margin: 0.65rem 0 0.2rem;
-  padding-inline: 0.55rem;
-  font-size: 0.66rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--fb-app-text-muted);
-}
-
-.app-tab {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  width: 100%;
-  min-height: 34px;
-  padding: 0.35rem 0.6rem;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--fb-app-text-sec);
-  font-size: 0.81rem;
-  font-weight: 500;
-  text-align: left;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color 0.14s ease,
-    color 0.14s ease;
-}
-
-.app-tab:hover {
-  background: var(--fb-app-subtle);
-  color: var(--fb-app-text);
-}
-
-.app-tab[aria-selected='true'] {
-  background: var(--fb-app-current);
-  color: var(--fb-app-text);
-  font-weight: 650;
-}
-
-.app-tab[aria-selected='true']::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 22%;
-  height: 56%;
-  width: 3px;
-  border-radius: 3px;
-  background: var(--brand);
-}
-
-.app-tab img {
-  width: 15px;
-  height: 15px;
-  flex-shrink: 0;
-}
-
 .app-screen {
   background: var(--fb-app-bg);
   padding: clamp(1rem, 2.2vw, 1.85rem);
   display: block;
-  min-height: 360px;
 }
 
 .app-screen img {
@@ -698,70 +522,9 @@ html[data-theme='light'] .hero-glow {
   border-radius: 0;
 }
 
-@media (max-width: 940px) {
-  .app-showcase-body {
-    grid-template-columns: 64px 186px minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 780px) {
-  .app-showcase-body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .app-rail {
-    flex-direction: row;
-    justify-content: flex-start;
-    overflow-x: auto;
-    padding: 0.45rem 0.6rem;
-    gap: 0.35rem;
-    border-right: 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  }
-  .app-rail-btn {
-    width: auto;
-    min-height: 36px;
-    padding: 0.3rem 0.65rem;
-    flex-direction: row;
-    font-size: 0.72rem;
-    white-space: nowrap;
-  }
-  .app-rail-btn img {
-    width: 15px;
-    height: 15px;
-  }
-  .app-rail-btn[aria-current='true']::before {
-    display: none;
-  }
-  .app-rail-divider {
-    width: 1px;
-    height: 20px;
-    margin: 0 0.15rem;
-    flex-shrink: 0;
-  }
-  .app-nav {
-    flex-direction: row;
-    overflow-x: auto;
-    border-right: 0;
-    border-bottom: 1px solid var(--fb-app-line);
-    gap: 0.3rem;
-    padding: 0.5rem 0.65rem;
-  }
-  .app-nav-title,
-  .app-nav-search,
-  .app-nav-group {
-    display: none;
-  }
-  .app-tab {
-    width: auto;
-    min-height: 38px;
-    padding-inline: 0.75rem;
-  }
-  .app-tab[aria-selected='true']::before {
-    display: none;
-  }
+@media (max-width: 640px) {
   .app-screen {
-    padding: 0.9rem;
-    min-height: 220px;
+    padding: 0.85rem;
   }
 }
 
@@ -1248,55 +1011,260 @@ html[data-theme='light'] .hero-glow {
   text-align: center;
 }
 
-/* Automatisierung & Relisting Bühne */
+/* Automatisierung & Vinted-Chat (1:1 an vinted-messages.component.html angelehnt) */
 .auto-tabs {
-  margin-bottom: 1.25rem;
+  margin-bottom: 1.1rem;
 }
 
 .auto-panel {
   display: grid;
   gap: 0.7rem;
-  min-height: 240px;
-  align-content: center;
+  min-height: 270px;
+  align-content: start;
 }
 
-.auto-card {
-  padding: 0.9rem 1.05rem;
+.vchat {
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.vchat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-subtle);
+}
+
+.vchat-item {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.vchat-thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+}
+
+.vchat-item-meta {
+  min-width: 0;
+}
+
+.vchat-item-meta strong {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vchat-item-meta span {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+}
+
+.vchat-pill {
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg-elev);
+  color: var(--ink-muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.vchat-thread {
+  padding: 0.95rem 0.9rem;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.vchat-system {
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.28rem 0.75rem;
+  border-radius: 999px;
+  background: var(--bg-well);
+  color: var(--ink-muted);
+  font-size: 0.74rem;
+  font-weight: 550;
+  text-align: center;
+}
+
+.vchat-system--ok {
+  background: var(--profit-bg);
+  border: 1px solid var(--profit-border);
+  color: var(--profit);
+  font-weight: 650;
+}
+
+.vchat-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  max-width: 92%;
+}
+
+.vchat-row--out {
+  margin-left: auto;
+  justify-content: flex-end;
+}
+
+.vchat-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: var(--bg-well);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+}
+
+.vchat-avatar--bot {
+  background: var(--bg-elev);
+  color: var(--brand-text);
+  border-color: var(--brand-border);
+}
+
+.vchat-avatar--bot svg {
+  width: 16px;
+  height: 16px;
+}
+
+.vchat-bubble {
+  padding: 0.65rem 0.85rem;
+  border-radius: 16px;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.vchat-bubble--in {
+  border-bottom-left-radius: 4px;
+  background: var(--bg-well);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+
+.vchat-bubble--out {
+  border-bottom-right-radius: 4px;
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+.vchat-offer-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem;
+  font-weight: 700;
+  font-size: 0.86rem;
+}
+
+.vchat-offer-line del {
+  font-weight: 500;
+  opacity: 0.65;
+}
+
+.vchat-time {
+  font-size: 0.68rem;
+  opacity: 0.72;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.vchat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  padding: 0.75rem 0.9rem;
+  border-top: 1px solid var(--line);
+  background: var(--bg-subtle);
+}
+
+.vchat-act-btn {
+  min-height: 36px;
+  padding: 0.38rem 0.8rem;
+  border-radius: 9px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-elev);
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.vchat-act-btn:hover {
+  background: var(--surface-hover);
+}
+
+.vchat-act-btn--primary,
+.vchat-act-btn[aria-pressed='true'] {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--on-brand);
+}
+
+.vchat-act-btn--primary:hover {
+  background: var(--brand-hover);
+}
+
+.relist-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 0.85rem;
   border-radius: 12px;
   border: 1px solid var(--line);
   background: var(--bg);
-  font-size: 0.88rem;
-  transition:
-    opacity 0.35s var(--ease),
-    transform 0.35s var(--ease);
+  font-size: 0.86rem;
 }
 
-.auto-card strong {
+.relist-card img {
+  width: 44px;
+  height: 54px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.relist-card-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.relist-card-meta strong {
+  display: block;
   color: var(--ink);
 }
 
-.auto-card p {
-  margin: 0.2rem 0 0;
+.relist-card-meta p {
+  margin: 0.15rem 0 0;
+  font-size: 0.78rem;
   color: var(--ink-muted);
-  font-size: 0.82rem;
-}
-
-.auto-card--split {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.auto-card--done {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  background: var(--profit-bg);
-  border-color: var(--profit-border);
-  color: var(--profit);
-  font-weight: 650;
 }
 
 .price-badge {
@@ -2750,6 +2718,24 @@ html[data-theme='light'] .beta-banner {
 }
 
 .footer-col a:hover {
+  color: var(--ink);
+}
+
+.footer-col-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 0.88rem;
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  transition: color 0.14s ease;
+}
+
+.footer-col-btn:hover {
   color: var(--ink);
 }
 

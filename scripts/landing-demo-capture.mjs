@@ -251,6 +251,19 @@ function prepareResponse(route, options) {
   if (name === 'ebay-account') {
     const request = route.request().postDataJSON();
     const scope = { workspaceId, connectionId: request.connectionId };
+    if (request.action === 'inbox')
+      return {
+        ...options,
+        status: 200,
+        json: {
+          ...scope,
+          conversations: [],
+          total: 1,
+          offset: 0,
+          hasMore: false,
+          nextOffset: null,
+        },
+      };
     if (request.action === 'listing_settings')
       return {
         ...options,
@@ -300,7 +313,9 @@ function prepareResponse(route, options) {
   if (name === 'purchases')
     json = url.searchParams.has('id')
       ? purchases.find((p) => 'eq.' + p.id === url.searchParams.get('id'))
-      : purchases;
+      : purchases.map((p, idx) =>
+          idx < 2 ? { ...p, entry_status: 'draft', receiving_status: 'pending' } : p,
+        );
   if (name === 'sales') json = sales;
   if (name === 'expenses') json = expenses;
   if (name === 'expense_categories')
@@ -669,6 +684,28 @@ try {
           body: '<svg xmlns="http://www.w3.org/2000/svg" width="360" height="240"><rect width="360" height="240" fill="#e5e5e0"/><rect x="50" y="45" width="260" height="150" rx="4" fill="#f8f8f0" stroke="#555"/><text x="180" y="109" text-anchor="middle" fill="#333" font-family="serif" font-size="23">BEISPIELMARKE</text><text x="180" y="147" text-anchor="middle" fill="#555" font-family="sans-serif" font-size="17">M \u00b7 COTTON</text></svg>',
         }),
       );
+      await page.route('**/rest/v1/rpc/marketplace_read_vinted_list', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          json: {
+            items: [],
+            total: 6,
+            nextCursor: null,
+            filterCounts: { all: 12, unread: 4, negotiating: 2 },
+          },
+        }),
+      );
+      await page.route('**/rest/v1/rpc/marketplace_list_listing_drafts*', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          json: { items: [], nextCursor: null },
+        }),
+      );
+      await page.route('**/rest/v1/vinted_shipments*', (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', json: [] }),
+      );
       await page.route('**/rest/v1/rpc/sniper_feed_access_status', (route) =>
         route.fulfill({ status: 200, contentType: 'application/json', body: '"allowed"' }),
       );
@@ -759,6 +796,17 @@ try {
                 height: maxCaptureHeight,
               }
             : undefined;
+        if (key === 'overview') {
+          await page.waitForTimeout(700);
+          await page.evaluate(() => {
+            for (const card of document.querySelectorAll('app-card, section')) {
+              const heading = card.querySelector('h2');
+              if (heading && heading.textContent.trim() === 'Letzte Verkäufe') {
+                card.style.setProperty('display', 'none', 'important');
+              }
+            }
+          });
+        }
         const style =
           'app-header, app-header *, app-sidebar, app-sidebar *, app-bottom-nav, app-bottom-nav *, [aria-label="Updateprüfung"], [aria-label="Benachrichtigungen"], [data-design-toggle] { visibility: hidden !important; }';
         const png = clip

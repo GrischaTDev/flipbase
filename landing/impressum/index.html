@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="/legal.css" />
     <script defer src="/landing.js"></script>
   </head>
-  <body>
+  <body class="legal-has-hero">
     <header>
       <div class="header-inner">
         <a href="/" class="marke">
@@ -62,28 +62,64 @@
         </label>
       </div>
     </header>
-    <main>
-      <h1>Impressum</h1>
-      <p>Stand 12. Dezember 2026</p>
-      <div class="card">
-        <h2>Anbieter gemäß § 5 DDG</h2>
-        <address>
-          Flipbase · Grischa Tänzer<br />
+    <section class="legal-hero">
+      <div class="legal-hero-inner">
+        <nav class="legal-breadcrumb" aria-label="Pfad">
+          <a href="/">Startseite</a>
+          <span aria-hidden="true">/</span>
+          <span>Impressum</span>
+        </nav>
+        <div class="legal-hero-title" aria-hidden="true">Impressum</div>
+        <p class="legal-hero-lead">
+          Angaben gemäß § 5 DDG und verantwortliche Stelle für Flipbase.
+        </p>
+        <div class="legal-hero-actions">
+          <span class="legal-hero-meta" aria-hidden="true">Stand 12. Dezember 2026</span>
+        </div>
+      </div>
+    </section>
+    <div class="legal-shell">
+      <aside class="legal-sidebar" aria-label="Anbieter und Seitennavigation">
+        <p class="legal-sidebar-title">Anbieter und Kontakt</p>
+        <div class="legal-sidebar-contact">
+          <strong>Flipbase · Grischa Tänzer</strong><br />
           Auf dem Hafk 5<br />
           32289 Rödinghausen<br />
-          Deutschland<br />
-          Telefon <a href="tel:+491777894029">0177 7894029</a><br />
-          E-Mail <a href="mailto:kontakt@flipbase.de">kontakt@flipbase.de</a>
-        </address>
-        <h2>Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV</h2>
-        <p>Grischa Tänzer, Auf dem Hafk 5, 32289 Rödinghausen, Deutschland</p>
-        <h2>Verbraucherstreitbeilegung</h2>
-        <p>
-          Wir sind weder verpflichtet noch bereit, an einem Streitbeilegungsverfahren vor einer
-          Verbraucherschlichtungsstelle teilzunehmen.
-        </p>
-      </div>
-    </main>
+          Deutschland<br /><br />
+          <a href="tel:+491777894029">0177 7894029</a><br />
+          <a href="mailto:kontakt@flipbase.de">kontakt@flipbase.de</a>
+        </div>
+        <nav aria-label="Auf dieser Seite">
+          <ul class="legal-toc">
+            <li><a href="#anbieter">Anbieter gemäß § 5 DDG</a></li>
+            <li><a href="#verantwortlich">Verantwortlich nach MStV</a></li>
+            <li><a href="#streitbeilegung">Verbraucherstreitbeilegung</a></li>
+          </ul>
+        </nav>
+      </aside>
+      <main>
+        <h1>Impressum</h1>
+        <p>Stand 12. Dezember 2026</p>
+        <div class="card">
+          <h2 id="anbieter">Anbieter gemäß § 5 DDG</h2>
+          <address>
+            Flipbase · Grischa Tänzer<br />
+            Auf dem Hafk 5<br />
+            32289 Rödinghausen<br />
+            Deutschland<br />
+            Telefon <a href="tel:+491777894029">0177 7894029</a><br />
+            E-Mail <a href="mailto:kontakt@flipbase.de">kontakt@flipbase.de</a>
+          </address>
+          <h2 id="verantwortlich">Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV</h2>
+          <p>Grischa Tänzer, Auf dem Hafk 5, 32289 Rödinghausen, Deutschland</p>
+          <h2 id="streitbeilegung">Verbraucherstreitbeilegung</h2>
+          <p>
+            Wir sind weder verpflichtet noch bereit, an einem Streitbeilegungsverfahren vor einer
+            Verbraucherschlichtungsstelle teilzunehmen.
+          </p>
+        </div>
+      </main>
+    </div>
     <footer>
       <div class="footer-content">
         <div class="footer-brand">
