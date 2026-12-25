@@ -35,6 +35,8 @@ test('meldet sich mit einem echten Konto an', async ({ page }) => {
   expect(workspace?.id).toBe(membership.workspace_id);
 
   await page.goto('/auth/login');
+  // Rechtslinks stehen im Fuß der Startseite, nicht auf der Anmeldeseite.
+  await expect(page.getByRole('link')).toHaveText(['Zurück zur Startseite']);
   await page.locator('#email').fill(email);
   await page.locator('#password').fill(password);
   await page.locator('button[type="submit"]').click();

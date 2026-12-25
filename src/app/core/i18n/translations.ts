@@ -140,7 +140,6 @@ export const TRANSLATIONS_DE = {
     LEGAL: 'Rechtliches',
     CANCEL_CONTRACT: 'Verträge hier kündigen',
     WITHDRAW_CONTRACT: 'Vertrag widerrufen',
-    IMPRINT: 'Impressum',
     COOKIES: 'Cookie-Einstellungen',
     WITHDRAWAL_POLICY: 'Widerrufsbelehrung',
     ACCEPT_TERMS: 'Ich akzeptiere die',

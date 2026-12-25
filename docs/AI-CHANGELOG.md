@@ -1,5 +1,12 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-25 - Juna - Anmeldeseite an das neue Design angeglichen
+
+- Anmeldung und „Passwort zurücksetzen“ verwenden denselben Aufbau wie die Seite nach dem Beta-Ende: Logo, Design- und Sprachumschalter im Kopf, eine ruhige Karte, „Zurück zur Startseite“ im Fuß.
+- Kündigen, Widerrufen, AGB, Widerrufsbelehrung, Datenschutz, Impressum und Cookie-Einstellungen sind von der Anmeldeseite entfernt. Sie waren am 10. Dezember teilweise schon entfallen und kamen am 12. Dezember zurück. Die Entscheidung steht jetzt in der Gestaltungsrichtlinie. Im Fuß der Startseite bleiben die Links ohne Anmeldung erreichbar.
+- Fehlermeldungen stehen unter dem Knopf und verschieben die Felder nicht mehr.
+- Der neue Relist-Ablauf ist mit einem echten Inserat bestätigt: gelöscht und neu veröffentlicht im ersten Versuch, 61 Sekunden vom Einreihen bis zur Bestätigung.
+
 ## 2026-12-25 - Juna - Inserieren, Neu einstellen und Vinted-Schnittstellen überarbeitet
 
 - Der Kleiderschrank bietet wieder zwei Aktionen. „Neu einstellen“ löscht das bisherige Inserat und veröffentlicht es im selben Konto neu. „Entwurf aus Inserat erstellen“ legt eine unabhängige Kopie an und lässt das Inserat online. Die Checkbox „Bisheriges Inserat löschen“ entfällt.
