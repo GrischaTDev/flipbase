@@ -380,9 +380,12 @@ main a:hover {
   border-radius: 4px;
 }
 
+.legal-callout-title {
+  margin: 0 0 0.4rem;
+}
+
 .legal-callout strong {
   display: block;
-  margin-bottom: 0.4rem;
   color: var(--ink);
 }
 
