@@ -37,7 +37,6 @@ import type { VintedListingDraft } from '../../models/vinted-listing-draft';
 import type { ListingFavoriteDiscount } from '../../models/vinted-favorite-messages';
 import { VintedListingCopyNavigation } from '../../models/vinted-listing-source';
 import { parseMarketplacePage } from '../../models/marketplace-response';
-import { VintedListingOperationStore } from '../../services/vinted-listing-operation.store';
 import { listingCurrentContentFixture } from '../../../../../../services/marketplace-worker/test/fixtures/vinted-listing-current-content';
 import { VintedListingPhotoSourceService } from '../../services/vinted-listing-photo-source.service';
 import { VintedMediaLibraryService } from '../../services/vinted-media-library.service';

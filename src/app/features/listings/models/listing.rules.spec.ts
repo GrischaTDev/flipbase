@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InventoryItem } from '../../../core/models/flipbase.models';
-import { LISTING_LIMITS, canPrepareListing, listingStatusLabel } from './listing.rules';
+import { canPrepareListing, listingStatusLabel } from './listing.rules';
 
 const item = (
   status: InventoryItem['status'],

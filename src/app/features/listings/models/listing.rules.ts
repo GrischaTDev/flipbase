@@ -2,13 +2,6 @@ import type { InventoryItem } from '../../../core/models/flipbase.models';
 import type { BadgeTone } from '../../../shared/components/badge/badge.component';
 import type { ListingStatus, ListingTargetKind } from './listing.models';
 
-export const LISTING_LIMITS = {
-  title: 65,
-  description: 4_000,
-  price: 99_999_999,
-  postalCode: 5,
-} as const;
-
 const PREPARABLE_STATUSES = new Set<InventoryItem['status']>([
   'received',
   'needs_review',

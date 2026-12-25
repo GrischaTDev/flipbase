@@ -343,6 +343,10 @@ export class VintedListingOperationStore {
     if (userId) storePhotoEdit(photoEditKey(userId, entry));
   }
 
+  label(kind: VintedListingOperation['kind']): string {
+    return kind === 'delete' ? 'Löschung' : kind === 'edit' ? 'Aktualisierung' : 'Preisänderung';
+  }
+
   runningLabel(entry: MarketplaceEntry): string {
     const server = this.pendingAccountAction(entry);
     if (server) {
