@@ -1,10 +1,12 @@
 import { type Page } from '@playwright/test';
 import axe from 'axe-core';
+import { mockDashboardFunctions } from './support/dashboard-functions-fixture';
 import { expect, openDashboard, test } from './support/fixtures';
 
 async function startDashboard(page: Page) {
   await page.clock.setFixedTime(new Date('2026-08-30T12:00:00+02:00'));
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mockDashboardFunctions(page);
   await openDashboard(page);
   await page.getByRole('combobox', { name: 'Zeitraum wählen' }).click();
   await page.getByRole('option', { name: 'Dieser Monat', exact: true }).click();
