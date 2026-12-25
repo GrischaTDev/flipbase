@@ -122,6 +122,7 @@ begin
       'marketplace_delete_listing_template','marketplace_discard_listing_image','marketplace_read_listing_photo_sources',
       'marketplace_create_relisting_draft','marketplace_read_relisting_plans','marketplace_read_vinted_relisting_plans',
       'marketplace_read_listing_permission','marketplace_read_listing_jobs','marketplace_enqueue_listing_internal',
+      'marketplace_release_uncertain_listing_draft','marketplace_discard_uncertain_listing_draft','marketplace_reconcile_existing_publication',
       'marketplace_edit_relisting_plan','marketplace_reschedule_listing','marketplace_cancel_listing_job',
       'marketplace_listing_job_valid','marketplace_read_listing_favorite_discount','marketplace_save_listing_favorite_discount',
       'marketplace_read_message_permission','marketplace_read_messages','marketplace_read_local_messages',

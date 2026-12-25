@@ -61,6 +61,7 @@ function setup() {
           canManage: signal(true),
           connections: signal([]),
           selectedConnection: account,
+          reloadConnections: vi.fn().mockResolvedValue(undefined),
           syncConnection,
           mutationError: signal(null),
         },

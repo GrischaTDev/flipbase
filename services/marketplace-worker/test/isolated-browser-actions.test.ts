@@ -820,7 +820,8 @@ test('weist ungültige Zuordnungen vor der Dateiübergabe und vor dem Browsersta
         allow,
         undefined,
         {
-          beforeWrite: allow,
+          beginWrite: allow,
+          recordSourceDeletion: allow,
           readPhotoChunk: async () => {
             requests++;
             throw new Error('unerwartete Fotoanforderung');

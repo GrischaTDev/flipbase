@@ -22,8 +22,9 @@ async function listingFixture(
   context: BrowserContext,
   direct: DirectAnswer,
   wardrobe: WardrobeItem[][],
+  isMissing = false,
 ) {
-  let removed = false;
+  let removed = isMissing;
   const calls = { direct: 0, formDeletes: 0, itemPages: 0, directHeaders: [] as string[] };
   await context.route('https://www.vinted.de/**', async (route) => {
     const request = route.request();
@@ -91,13 +92,20 @@ async function run(
   options: {
     wardrobe?: WardrobeItem[][];
     stepLimitMs?: number;
+    isMissing?: boolean;
+    acceptsMissing?: boolean;
     preparePage?: (page: Page) => void;
   } = {},
 ) {
   const browser = await firefox.launch();
   try {
     const context = await browser.newContext();
-    const calls = await listingFixture(context, direct, options.wardrobe ?? [[ownItem]]);
+    const calls = await listingFixture(
+      context,
+      direct,
+      options.wardrobe ?? [[ownItem]],
+      options.isMissing,
+    );
     let acknowledgements = 0;
     const authorize = Object.assign(async () => undefined, {
       beforeWrite: async () => {
@@ -113,7 +121,11 @@ async function run(
       '98765',
       '123',
       authorize,
-      { verifyTimeoutMs: 3_000, stepLimitMs: options.stepLimitMs },
+      {
+        verifyTimeoutMs: 3_000,
+        stepLimitMs: options.stepLimitMs,
+        acceptsMissing: options.acceptsMissing,
+      },
     );
     return { result, calls, acknowledgements };
   } finally {
@@ -201,6 +213,25 @@ test('nur das eigene, aktive Inserat wird gelöscht, auch auf einer späteren Sc
   ]) {
     const { result, calls, acknowledgements } = await run(200, { wardrobe });
     assert.deepEqual(result, { status: 'failed', step: 'source' });
+    assert.equal(calls.direct + calls.formDeletes, 0);
+    assert.equal(acknowledgements, 0);
+  }
+});
+
+test('ein bereits fehlendes Inserat gilt nur beim Relisten und ohne Verkauf als gelöscht', async () => {
+  const other = { ...ownItem, id: 11 };
+  for (const [wardrobe, acceptsMissing, status] of [
+    [[[other], []], true, 'confirmed'],
+    [[[other], []], false, 'failed'],
+    [[[{ ...ownItem, is_closed: true }]], true, 'failed'],
+    [[[ownItem]], true, 'failed'],
+  ] as const) {
+    const { result, calls, acknowledgements } = await run(200, {
+      wardrobe: wardrobe.map((page) => [...page]),
+      isMissing: true,
+      acceptsMissing,
+    });
+    assert.equal(result.status, status);
     assert.equal(calls.direct + calls.formDeletes, 0);
     assert.equal(acknowledgements, 0);
   }

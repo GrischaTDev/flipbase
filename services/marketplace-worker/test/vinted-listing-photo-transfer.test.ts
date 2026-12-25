@@ -10,19 +10,11 @@ import { listingClaimFixture } from './fixtures/marketplace-listing-claim.ts';
 test('private photos cross the browser boundary in ordered bounded chunks without storage paths', async () => {
   const bytes = new Uint8Array(listingPhotoChunkBytes * 2 + 13).fill(37);
   const original = { ...listingClaimFixture.snapshot.images[0]!, byteSize: bytes.length };
-  let loads = 0,
-    checks = 0;
-  const sender = createVintedListingPhotoSender(
-    [original],
-    () => {
-      loads++;
-      return Promise.resolve({ ...original, bytes });
-    },
-    () => {
-      checks++;
-      return Promise.resolve();
-    },
-  );
+  let loads = 0;
+  const sender = createVintedListingPhotoSender([original], () => {
+    loads++;
+    return Promise.resolve({ ...original, bytes });
+  });
   const packets: unknown[] = [];
   const photo = await receiveVintedListingPhoto(original, async (id, offset) => {
     const packet = await sender.chunk(id, offset);
@@ -32,7 +24,6 @@ test('private photos cross the browser boundary in ordered bounded chunks withou
   assert.deepEqual(photo.bytes, bytes);
   assert.equal(loads, 1);
   assert.equal(packets.length, 3);
-  assert.ok(checks >= 6);
   for (const packet of packets) {
     assert.ok(JSON.stringify(packet).length < 2 * 1024 * 1024);
     assert.equal(JSON.stringify(packet).includes('storagePath'), false);
@@ -42,22 +33,18 @@ test('private photos cross the browser boundary in ordered bounded chunks withou
   await assert.rejects(sender.chunk(original.id, 0));
 });
 
-test('foreign IDs, offset drift, parallel requests and revoked authority do not return bytes', async () => {
+test('foreign IDs, offset drift, parallel requests and closed senders do not return bytes', async () => {
   const original = listingClaimFixture.snapshot.images[0]!;
   let release!: () => void,
     loads = 0;
   const pending = new Promise<void>((resolve) => {
     release = resolve;
   });
-  const sender = createVintedListingPhotoSender(
-    [original],
-    async () => {
-      loads++;
-      await pending;
-      return { ...original, bytes: new Uint8Array(original.byteSize) };
-    },
-    () => Promise.resolve(),
-  );
+  const sender = createVintedListingPhotoSender([original], async () => {
+    loads++;
+    await pending;
+    return { ...original, bytes: new Uint8Array(original.byteSize) };
+  });
   await assert.rejects(sender.chunk('999', 0));
   await assert.rejects(sender.chunk(original.id, 1));
   const first = sender.chunk(original.id, 0);
@@ -66,13 +53,6 @@ test('foreign IDs, offset drift, parallel requests and revoked authority do not 
   release();
   await assert.rejects(first);
   assert.equal(loads, 1);
-  let checks = 0;
-  const revoked = createVintedListingPhotoSender(
-    [original],
-    () => Promise.resolve({ ...original, bytes: new Uint8Array(original.byteSize) }),
-    () => (++checks === 2 ? Promise.reject(new Error('revoked')) : Promise.resolve()),
-  );
-  await assert.rejects(revoked.chunk(original.id, 0), /revoked/);
 });
 
 test('the receiving browser rejects wrong metadata, oversized, incomplete and noncanonical chunks', async () => {
@@ -102,29 +82,4 @@ test('the receiving browser rejects wrong metadata, oversized, incomplete and no
     await assert.rejects(
       receiveVintedListingPhoto(original, () => Promise.resolve({ ...packet, ...change })),
     );
-});
-
-test('revocation between photo chunks prevents returning a partial original', async () => {
-  const original = {
-    ...listingClaimFixture.snapshot.images[0]!,
-    byteSize: listingPhotoChunkBytes + 17,
-  };
-  let active = true,
-    packets = 0;
-  const sender = createVintedListingPhotoSender(
-    [original],
-    () => Promise.resolve({ ...original, bytes: new Uint8Array(original.byteSize) }),
-    () => (active ? Promise.resolve() : Promise.reject(new Error('revoked'))),
-  );
-  await assert.rejects(
-    receiveVintedListingPhoto(original, async (id, offset) => {
-      const packet = await sender.chunk(id, offset);
-      packets++;
-      active = false;
-      return packet;
-    }),
-    /revoked/,
-  );
-  assert.equal(packets, 1);
-  sender.close();
 });

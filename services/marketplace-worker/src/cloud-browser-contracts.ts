@@ -41,6 +41,7 @@ import type { ConfirmedNegotiationOffer } from './vinted-negotiation-contracts.t
 import type { VintedFavoriteEvent } from './vinted-browser-favorites.ts';
 import type { VintedListingCatalogRead } from './vinted-listing-catalog.ts';
 import type { MarketplaceListingPhoto } from './marketplace-listing-photo.ts';
+import type { VintedListingSaveDiagnostic } from './vinted-browser-listing-save.ts';
 
 export type BrowserConnection = Pick<Browser, 'close' | 'version'> &
   Partial<Pick<Browser, 'contexts'>>;
@@ -61,18 +62,28 @@ export interface BrowserDragPoint {
   elapsedMs: number;
 }
 
+/** Beleg für ein bei Vinted nachweislich nicht mehr vorhandenes altes Inserat. */
+export interface VintedListingDeletionReceipt {
+  readonly externalId: string;
+  readonly verifiedAt: string;
+}
+
+export interface VintedListingSubmitReports {
+  /** Speichert die bestätigte Löschung; `true` erlaubt die Veröffentlichung im selben Versuch. */
+  recordSourceDeletion(receipt: VintedListingDeletionReceipt): Promise<boolean>;
+  onSaveUnconfirmed?(diagnostic: VintedListingSaveDiagnostic): void;
+}
+
 export interface BrowserInfo extends Pick<Browser, 'version'> {
   submitListing?(
     accountId: string,
     action: 'publish' | 'vinted_draft',
     snapshot: import('../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts').MarketplaceListingSnapshot,
-    beforeWrite: () => Promise<void>,
+    beginWrite: () => Promise<void>,
     authorize: () => Promise<void>,
     loadPhoto: (imageId: string) => Promise<MarketplaceListingPhoto>,
     categoryPath: readonly number[],
-    onSaveUnconfirmed?: (
-      diagnostic: import('./vinted-browser-listing-save.ts').VintedListingSaveDiagnostic,
-    ) => void,
+    reports: VintedListingSubmitReports,
   ): Promise<
     import('../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts').MarketplaceListingResult
   >;

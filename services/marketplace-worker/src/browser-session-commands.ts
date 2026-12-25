@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import type { BrowserInfo } from './cloud-browser-contracts.ts';
 import type { VintedSessionRefresh } from './vinted-session-renewal.ts';
 import type { MarketplaceSyncStageProgress } from './supabase-marketplace-operation-store.ts';
-import type { ListingPhotoAsset } from './vinted-listing-photo-transfer.ts';
 import type { VintedListingSaveDiagnostic } from './vinted-browser-listing-save.ts';
 import type { VintedLoginDiagnosticEvent } from './vinted-browser-login.ts';
 import {
@@ -32,6 +31,11 @@ interface PendingAction {
   cancelled: boolean;
   finished: Promise<void>;
 }
+
+type WithoutSequence<Event> = Event extends { sequence: number } ? Omit<Event, 'sequence'> : never;
+type PayloadEvent = WithoutSequence<
+  Extract<BrowserActionEvent, { kind: 'listing_photo' | 'listing_source_deleted' }>
+>;
 
 /** Eine Sitzung bearbeitet feste Aktionen nacheinander; Freigaben kommen vom Controller. */
 export class BrowserSessionCommands {
@@ -70,15 +74,26 @@ export class BrowserSessionCommands {
           return true;
         },
         {
-          beforeWrite: () => this.pause(pending, 'listing_begin'),
+          beginWrite: () => this.pause(pending, 'listing_begin'),
+          recordSourceDeletion: ({ externalId, verifiedAt }) =>
+            this.pauseForPayload(
+              pending,
+              { kind: 'listing_source_deleted', externalId, verifiedAt },
+              40_000,
+            ),
           onPreparedPhotos: async (urls) => {
             pending.preparedPhotos = urls;
           },
           onSavedPhotos: (urls) => {
             pending.savedPhotos = urls;
           },
+          // Beim ersten Teil können Original und Zusatzdatei je bis zu 20 Sekunden laden.
           readPhotoChunk: (imageId, offset, asset) =>
-            this.pausePhoto(pending, imageId, offset, asset),
+            this.pauseForPayload(
+              pending,
+              { kind: 'listing_photo', imageId, offset, ...(asset ? { asset } : {}) },
+              50_000,
+            ),
           onSaveUnconfirmed: (diagnostic) => {
             pending.saveDiagnostic = diagnostic;
           },
@@ -142,12 +157,12 @@ export class BrowserSessionCommands {
     }
     if (request.action !== 'poll' || !Number.isSafeInteger(request.sequence))
       throw new Error('Ungültige Browserfreigabe');
-    const photoAcknowledgment =
-      pending.acknowledge &&
+    const isPayloadExpected =
+      !!pending.acknowledge &&
       request.sequence === pending.sequence &&
-      pending.event?.kind === 'listing_photo';
-    if (Object.hasOwn(request, 'payload') !== Boolean(photoAcknowledgment))
-      throw new Error('Ungültige Originalfotoantwort');
+      (pending.event?.kind === 'listing_photo' || pending.event?.kind === 'listing_source_deleted');
+    if (Object.hasOwn(request, 'payload') !== isPayloadExpected)
+      throw new Error('Ungültige Browserantwortdaten');
     if (pending.acknowledge && request.sequence === pending.sequence) {
       const acknowledge = pending.acknowledge;
       pending.acknowledge = undefined;
@@ -229,20 +244,18 @@ export class BrowserSessionCommands {
       );
     });
   }
-  private pausePhoto(
+  private pauseForPayload(
     pending: PendingAction,
-    imageId: string,
-    offset: number,
-    asset?: ListingPhotoAsset,
+    event: PayloadEvent,
+    timeoutMs: number,
   ): Promise<unknown> {
     if (pending.cancelled || this.pending !== pending || pending.acknowledge)
       return Promise.reject(new Error('Browseraktion abgebrochen'));
     return new Promise((resolve, reject) => {
-      // Beim ersten Teil können Original und Zusatzdatei je bis zu 20 Sekunden laden.
       const timeout = setTimeout(() => {
         pending.cancelled = true;
-        reject(new Error('Originalfotoübergabe abgelaufen'));
-      }, 50_000);
+        reject(new Error('Browserantwort abgelaufen'));
+      }, timeoutMs);
       pending.acknowledge = (payload) => {
         clearTimeout(timeout);
         resolve(payload);
@@ -252,13 +265,7 @@ export class BrowserSessionCommands {
         reject(error);
       };
       pending.sequence++;
-      this.publish(pending, {
-        kind: 'listing_photo',
-        sequence: pending.sequence,
-        imageId,
-        offset,
-        ...(asset ? { asset } : {}),
-      });
+      this.publish(pending, { ...event, sequence: pending.sequence });
     });
   }
 }

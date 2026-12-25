@@ -1,4 +1,5 @@
 import type { CloudListingClaim } from './marketplace-listing-runner.ts';
+import type { VintedListingDeletionReceipt } from './cloud-browser-contracts.ts';
 import type { MarketplaceListingResult } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
 import { isVintedListingResult, parseVintedListingSnapshot } from './vinted-listing-contracts.ts';
 import { loadMarketplaceListingCategoryPath } from './marketplace-listing-category.ts';
@@ -178,30 +179,6 @@ export class SupabaseMarketplaceListingStore {
       throw new Error('Der Vinted-Kategoriepfad konnte nicht geladen werden.');
     }
   }
-  /** Verify every immutable original/asset without opening a browser or retaining the bytes. */
-  async preflightPhotos(
-    claim: CloudListingClaim,
-    onFailure: (ordinal: number, error: unknown) => void,
-    refreshSession: () => Promise<void>,
-  ): Promise<void> {
-    this.binding(claim);
-    const parsedSnapshot = snapshot(
-      claim.snapshot,
-      claim.scope.workspaceId,
-      claim.scope.connectionId,
-    );
-    for (const [index, original] of parsedSnapshot.images.entries()) {
-      try {
-        // The broker's in-memory lease must be refreshed during a long photo batch, too.
-        await refreshSession();
-        // loadPhoto authenticates before and after each bounded storage read, including optional assets.
-        await this.loadPhoto(claim, original.id);
-      } catch (error) {
-        onFailure(index + 1, error);
-        throw error;
-      }
-    }
-  }
   async loadPhoto(claim: CloudListingClaim, imageId: string): Promise<MarketplaceListingPhoto> {
     try {
       this.binding(claim);
@@ -256,25 +233,71 @@ export class SupabaseMarketplaceListingStore {
       throw photoUnavailable();
     }
   }
-  /** `stage` nennt den Schritt, an dem ein Versuch vor dem Schreiben gescheitert ist. */
+  /**
+   * Speichert die bestätigte Löschung des alten Inserats. Der Auftrag bleibt für die sofortige
+   * Veröffentlichung reserviert oder wartet bis zum gewählten Zeitpunkt wieder in der Schlange.
+   * Derselbe Beleg darf wiederholt werden: Ohne ihn ginge ein bereits gelöschtes Inserat verloren.
+   */
+  async recordSourceDeletion(
+    claim: CloudListingClaim,
+    receipt: VintedListingDeletionReceipt,
+  ): Promise<boolean> {
+    if (
+      claim.snapshot.relistStage !== 'delete' ||
+      receipt.externalId !== claim.snapshot.relistExternalId
+    )
+      throw invalid();
+    const result: MarketplaceListingResult = {
+      outcome: 'relisting_deleted',
+      externalId: receipt.externalId,
+      externalAccountId: claim.accountId,
+      verifiedAt: receipt.verifiedAt,
+    };
+    if (!isVintedListingResult(result, claim.action, claim.accountId)) throw invalid();
+    const save = () =>
+      this.rpc('marketplace_cloud_listing_finish', {
+        ...this.binding(claim),
+        p_result: result,
+        p_can_continue: true,
+      });
+    const document = this.jobDocument(claim, await save().catch(save));
+    if (document['state'] !== 'claimed' && document['state'] !== 'queued') throw invalid();
+    return document['state'] === 'claimed';
+  }
+  /** `stage` nennt den Schritt, an dem ein Versuch gescheitert ist. */
   async finish(
     claim: CloudListingClaim,
     result: MarketplaceListingResult,
-    stage?: string,
+    { stage, isRetryable }: { stage?: string; isRetryable: boolean },
   ): Promise<void> {
     if (
-      result.outcome === 'relisting_deleted' &&
-      (claim.snapshot.relistStage !== 'delete' ||
-        result.externalId !== claim.snapshot.relistExternalId)
+      result.outcome === 'relisting_deleted' ||
+      !isVintedListingResult(result, claim.action, claim.accountId) ||
+      (stage !== undefined && !/^[a-z_]{1,40}$/.test(stage))
     )
       throw invalid();
-    if (!isVintedListingResult(result, claim.action, claim.accountId)) throw invalid();
-    if (stage !== undefined && !/^[a-z_]{1,40}$/.test(stage)) throw invalid();
-    const input = await this.rpc('marketplace_cloud_listing_finish', {
-      ...this.binding(claim),
-      p_result: result,
-      ...(stage && result.outcome !== 'confirmed' ? { p_stage: stage } : {}),
-    });
+    const document = this.jobDocument(
+      claim,
+      await this.rpc('marketplace_cloud_listing_finish', {
+        ...this.binding(claim),
+        p_result: result,
+        ...(stage && result.outcome !== 'confirmed' ? { p_stage: stage } : {}),
+        ...(isRetryable ? { p_is_retryable: true } : {}),
+      }),
+    );
+    if (
+      (document['state'] !== result.outcome &&
+        !(document['state'] === 'queued' && isRetryable) &&
+        !(document['state'] === 'cancelled' && result.outcome === 'failed')) ||
+      (result.outcome === 'confirmed' &&
+        (document['externalId'] !== result.externalId ||
+          document['providerState'] !== result.providerState ||
+          typeof document['verifiedAt'] !== 'string' ||
+          Date.parse(document['verifiedAt']) !== Date.parse(result.verifiedAt)))
+    )
+      throw invalid();
+  }
+  private jobDocument(claim: CloudListingClaim, input: unknown): Record<string, unknown> {
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw invalid();
     const document = input as Record<string, unknown>;
     if (
@@ -284,17 +307,10 @@ export class SupabaseMarketplaceListingStore {
       (document['connectionId'] !== null &&
         document['connectionId'] !== claim.scope.connectionId) ||
       document['externalAccountId'] !== claim.accountId ||
-      document['action'] !== claim.action ||
-      (document['state'] !== result.outcome &&
-        !(document['state'] === 'queued' && result.outcome === 'relisting_deleted') &&
-        !(document['state'] === 'cancelled' && result.outcome === 'failed')) ||
-      (result.outcome === 'confirmed' &&
-        (document['externalId'] !== result.externalId ||
-          document['providerState'] !== result.providerState ||
-          typeof document['verifiedAt'] !== 'string' ||
-          Date.parse(document['verifiedAt']) !== Date.parse(result.verifiedAt)))
+      document['action'] !== claim.action
     )
       throw invalid();
+    return document;
   }
   private binding(claim: CloudListingClaim): Record<string, string | number> {
     const scope = claim.scope,

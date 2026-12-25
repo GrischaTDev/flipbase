@@ -6230,12 +6230,12 @@ export type Database = {
           absolute_expires_at: string | null
           action: string
           ai_connection_id: string | null
+          attempt_count: number
           authorization_version: number
           claim_local_grant_generation: number | null
           claim_local_token_hash: string | null
           claim_token: string | null
           cloud_browser_session_id: string | null
-          cloud_runner_id: string | null
           cloud_worker_epoch: number | null
           cloud_worker_id: string | null
           connection_id: string | null
@@ -6300,12 +6300,12 @@ export type Database = {
           absolute_expires_at?: string | null
           action: string
           ai_connection_id?: string | null
+          attempt_count?: number
           authorization_version: number
           claim_local_grant_generation?: number | null
           claim_local_token_hash?: string | null
           claim_token?: string | null
           cloud_browser_session_id?: string | null
-          cloud_runner_id?: string | null
           cloud_worker_epoch?: number | null
           cloud_worker_id?: string | null
           connection_id?: string | null
@@ -6349,12 +6349,12 @@ export type Database = {
           absolute_expires_at?: string | null
           action?: string
           ai_connection_id?: string | null
+          attempt_count?: number
           authorization_version?: number
           claim_local_grant_generation?: number | null
           claim_local_token_hash?: string | null
           claim_token?: string | null
           cloud_browser_session_id?: string | null
-          cloud_runner_id?: string | null
           cloud_worker_epoch?: number | null
           cloud_worker_id?: string | null
           connection_id?: string | null
@@ -16953,8 +16953,10 @@ export type Database = {
       }
       marketplace_cloud_listing_finish: {
         Args: {
+          p_can_continue?: boolean
           p_claim_token: string
           p_connection_id: string
+          p_is_retryable?: boolean
           p_job_id: string
           p_result: Json
           p_stage?: string
@@ -17587,6 +17589,16 @@ export type Database = {
           >
         }
         Returns: boolean
+      }
+      marketplace_listing_next_step_timing: {
+        Args: {
+          p_job: Omit<
+            Database["public"]["Tables"]["marketplace_listing_jobs"]["Row"],
+            Database["public"]["Tables"]["marketplace_listing_jobs"]["ComputedFields"]
+          >
+          p_now: string
+        }
+        Returns: string
       }
       marketplace_listing_permission_valid: {
         Args: { p_permission_id: number; p_user_id: string; p_version?: number }

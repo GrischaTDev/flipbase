@@ -535,7 +535,10 @@ begin
   if v_job.version<>p_expected_version or v_job.execution_mode<>'cloud' or v_job.action<>'publish'
     or v_job.state<>'outcome_unknown' or v_job.error_code is distinct from 'provider_unconfirmed_save_response'
     or v_job.external_id is not null or v_job.started_at is null or v_job.finished_at is null
-    or v_job.snapshot ? 'relistExternalId' or coalesce(v_job.provider_result ? 'uploadedPhotoFolders',false) then
+    or coalesce(v_job.provider_result ? 'uploadedPhotoFolders',false)
+    -- Ohne belegte Löschung kann ein gleiches Inserat noch das Original sein.
+    or (v_job.snapshot ? 'relistExternalId' and not exists(select 1 from public.marketplace_listing_drafts draft
+      where draft.id=v_job.draft_id and draft.relist_deleted_at is not null)) then
     return jsonb_build_object('status','unavailable');
   end if;
   v_content:=v_job.snapshot->'content';
@@ -573,9 +576,14 @@ begin
   end if;
   if p_external_id is distinct from v_entry.external_id then return jsonb_build_object('status','unavailable'); end if;
   v_observed:=v_entry.observed_at;
-  return jsonb_build_object('status','confirmed','job', public.marketplace_listing_finish_job(v_job,jsonb_build_object(
+  perform public.marketplace_listing_finish_job(v_job,jsonb_build_object(
     'outcome','confirmed','action','publish','externalId',v_entry.external_id,'externalAccountId',v_job.external_account_id,
-    'providerState',v_entry.body->>'publicationState','verifiedAt',to_char(v_observed at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))));
+    'providerState',v_entry.body->>'publicationState','verifiedAt',to_char(v_observed at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')));
+  if v_job.snapshot ? 'relistExternalId' then
+    update public.marketplace_listing_jobs set relist_imported_at=v_observed where id=v_job.id;
+  end if;
+  select * into v_job from public.marketplace_listing_jobs where id=v_job.id;
+  return jsonb_build_object('status','confirmed','job',public.marketplace_listing_job_document(v_job));
 end;
 $$;
 revoke all on function public.marketplace_reconcile_existing_publication(uuid,text,bigint,text) from public,anon,authenticated;
@@ -640,7 +648,7 @@ begin
     raise exception 'Ungültige Auftragszuordnung.' using errcode='22023';
   end if;
   v_draft:=public.marketplace_lock_listing_draft(p_id);
-  if v_draft.workspace_id<>p_workspace_id or v_draft.relist_external_id is not null then
+  if v_draft.workspace_id<>p_workspace_id then
     raise exception 'Kein Zugriff auf diesen Entwurf.' using errcode='42501';
   end if;
   select * into v_job from public.marketplace_listing_jobs
@@ -648,7 +656,9 @@ begin
     for update;
   if not found or v_draft.revision<>p_expected_revision or v_job.version<>p_expected_job_version
     or v_job.state<>'outcome_unknown' or v_job.action<>'publish' or v_job.execution_mode<>'cloud'
-    or v_job.snapshot ? 'relistExternalId' or v_job.external_id is not null
+    or v_job.external_id is not null
+    -- Ein Relist bleibt nach bestätigter Löschung als wiederaufnehmbarer Arbeitsstand bestehen.
+    or (v_job.snapshot ? 'relistExternalId' and v_draft.relist_deleted_at is null)
     or v_job.finished_at is null or coalesce(v_job.lease_expires_at>clock_timestamp(),false)
     or coalesce((public.marketplace_listing_job_document(v_job)->>'confirmationPending')::boolean,false)
     or exists(select 1 from public.marketplace_listing_jobs other
@@ -672,13 +682,15 @@ begin
   if coalesce(v_title,'')='' or exists(
     select 1 from public.marketplace_account_entries entry
     where entry.workspace_id=p_workspace_id and entry.connection_id=v_job.connection_id and entry.kind='publication'
+      and entry.external_id is distinct from v_job.snapshot->>'relistExternalId'
       and lower(btrim(regexp_replace(entry.body->>'title','[[:space:]]+',' ','g')))=v_title
   ) then
     raise exception 'Im Vinted-Kleiderschrank könnte bereits ein passendes Inserat stehen. Prüfe den Auftrag erneut.' using errcode='55000';
   end if;
   update public.marketplace_listing_jobs
-    set state='cancelled', error_code='publish_released_after_review', lease_expires_at=null,
-      claim_token=null, cloud_worker_id=null, cloud_worker_epoch=null
+    -- Ein Relist gilt als gescheitert, damit er über „Relist fortsetzen“ mit demselben Arbeitsstand weiterläuft.
+    set state=case when v_job.snapshot ? 'relistExternalId' then 'failed' else 'cancelled' end,
+      error_code='publish_released_after_review', lease_expires_at=null, claim_token=null, cloud_worker_id=null, cloud_worker_epoch=null
     where id=v_job.id;
 end;
 $$;

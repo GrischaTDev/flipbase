@@ -230,6 +230,16 @@ begin
   return 'due';
 end;
 $$;
+-- Die Löschung des alten Inserats darf vor dem Termin beginnen. Danach gilt die Verspätungsregel nur
+-- für einen gewählten Termin: Ohne Termin würde eine Pause ein bereits gelöschtes Inserat verschwinden lassen.
+create or replace function public.marketplace_listing_next_step_timing(p_job public.marketplace_listing_jobs,p_now timestamptz)
+returns text language sql immutable security invoker set search_path='' as $$
+  select case when timing='not_due' and p_job.snapshot ? 'relistExternalId' and p_job.relist_publish_at is null then 'due' else timing end
+  from (select public.marketplace_listing_job_timing(coalesce(p_job.relist_publish_at,p_job.scheduled_at),
+    case when p_job.scheduled_at is null then 'publish_when_available' else p_job.late_policy end,p_now) as timing) schedule;
+$$;
+revoke all on function public.marketplace_listing_next_step_timing(public.marketplace_listing_jobs,timestamptz) from public,anon,authenticated;
+grant execute on function public.marketplace_listing_next_step_timing(public.marketplace_listing_jobs,timestamptz) to service_role;
 revoke all on function public.marketplace_listing_job_timing(timestamptz,text,timestamptz) from public,anon;
 grant execute on function public.marketplace_listing_job_timing(timestamptz,text,timestamptz) to authenticated,service_role;
 
@@ -524,7 +534,7 @@ begin
       and not public.marketplace_listing_permission_valid(job.permission_id,job.requested_by,job.authorization_version);
   update public.marketplace_listing_jobs job set state='paused',error_code='schedule_late'
     where job.workspace_id=p_workspace_id and job.state='queued'
-      and public.marketplace_listing_job_timing(coalesce(job.relist_publish_at,job.scheduled_at),job.late_policy,clock_timestamp())='paused';
+      and public.marketplace_listing_next_step_timing(job,clock_timestamp())='paused';
   select coalesce(jsonb_agg(public.marketplace_listing_job_document(job) order by job.created_at desc,job.id desc),'[]'::jsonb)
     into v_items from (select * from public.marketplace_listing_jobs where workspace_id=p_workspace_id
       and (p_draft_id is null or draft_id=p_draft_id::bigint) order by created_at desc,id desc limit 50) job;

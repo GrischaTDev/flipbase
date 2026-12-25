@@ -256,11 +256,11 @@ export function vintedBrowserActions(
         accountId,
         action,
         snapshot,
-        beforeWrite,
+        beginWrite,
         authorize,
         loadPhoto,
         categoryPath,
-        onSaveUnconfirmed,
+        reports,
       ) => {
         if (action !== 'publish') return { outcome: 'failed', errorCode: 'unsupported' };
         await authorize();
@@ -272,11 +272,11 @@ export function vintedBrowserActions(
           accountId,
           action,
           snapshot,
-          beforeWrite,
+          beginWrite,
           authorize,
           loadPhoto,
           categoryPath,
-          { onSaveUnconfirmed },
+          reports,
         );
       },
     ),
