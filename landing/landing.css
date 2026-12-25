@@ -3046,60 +3046,85 @@ body.beta-dialog-open {
 }
 
 /* ---------- Conversion- & SEO-Bausteine ---------- */
-.trust-strip-wrap {
-  padding: clamp(1.1rem, 2.2vw, 1.5rem) var(--rand) 0;
+.pillars-band {
+  padding-block: clamp(2.5rem, 5vw, 4rem);
 }
 
-.trust-strip {
-  max-width: 1120px;
-  margin-inline: auto;
-  padding: 0.9rem 1.25rem;
+.pillars-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.75rem 1.25rem;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--bg-elev);
+  gap: clamp(0.85rem, 1.8vw, 1.15rem);
 }
 
-.trust-item {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.55rem;
-  font-size: 0.84rem;
-  font-weight: 560;
-  color: var(--ink-soft);
-  text-align: center;
-}
-
-.trust-item svg {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-  color: var(--brand);
-}
-
-html[data-theme='light'] .trust-item svg {
-  color: #a67c00;
-}
-
-@media (max-width: 900px) {
-  .trust-strip {
+@media (max-width: 960px) {
+  .pillars-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    justify-items: start;
-  }
-  .trust-item {
-    justify-content: flex-start;
-    text-align: left;
   }
 }
 
-@media (max-width: 520px) {
-  .trust-strip {
+@media (max-width: 560px) {
+  .pillars-grid {
     grid-template-columns: minmax(0, 1fr);
-    gap: 0.65rem;
   }
+}
+
+.pillar-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding: 1.35rem 1.25rem;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  border-top: 2px solid color-mix(in srgb, var(--brand) 55%, var(--line));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--brand) 6%, var(--bg-elev)) 0%,
+    var(--bg-elev) 48%
+  );
+  transition: border-color 0.16s ease;
+}
+
+.pillar-card:hover {
+  border-color: color-mix(in srgb, var(--brand) 50%, var(--line));
+  border-top-color: var(--brand);
+}
+
+.pillar-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--brand) 14%, var(--bg-well));
+  border: 1px solid color-mix(in srgb, var(--brand) 35%, var(--line));
+  color: var(--brand);
+  flex-shrink: 0;
+}
+
+.pillar-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+html[data-theme='light'] .pillar-icon {
+  background: color-mix(in srgb, var(--brand) 18%, #ffffff);
+  color: #8c6600;
+}
+
+.pillar-card h3 {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 720;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.pillar-card p {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: var(--ink-muted);
 }
 
 /* Ohne Flipbase vs. Mit Flipbase */

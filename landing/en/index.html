@@ -404,61 +404,54 @@
         </div>
       </section>
 
-      <!-- Factual trust strip -->
-      <div class="trust-strip-wrap">
-        <div class="trust-strip" role="list" aria-label="Flipbase at a glance">
-          <div class="trust-item" role="listitem">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="9" />
-              <path d="M8 12h8M12 8v8" />
-            </svg>
-            <span>Vinted, eBay &amp; Kleinanzeigen</span>
-          </div>
-          <div class="trust-item" role="listitem">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              aria-hidden="true"
-            >
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-            </svg>
-            <span>Hosted in Germany</span>
-          </div>
-          <div class="trust-item" role="listitem">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              aria-hidden="true"
-            >
-              <path d="M20 6 9 17l-5-5" />
-            </svg>
-            <span>Free local beta</span>
-          </div>
-          <div class="trust-item" role="listitem">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              aria-hidden="true"
-            >
-              <rect x="3" y="4" width="18" height="16" rx="2" />
-              <path d="M3 10h18" />
-            </svg>
-            <span>Cancel monthly</span>
+      <!-- Four prominent pillar cards below the dashboard (factual, no fabricated reviews) -->
+      <section class="pillars-band" aria-label="Flipbase at a glance">
+        <div class="container">
+          <div class="pillars-grid trust-strip" role="list">
+            <article class="pillar-card" role="listitem">
+              <span class="pillar-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                  <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                  <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                  <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                </svg>
+              </span>
+              <h3>Vinted, eBay &amp; Kleinanzeigen</h3>
+              <p>All three marketplaces in one calm workspace instead of tab chaos.</p>
+            </article>
+            <article class="pillar-card" role="listitem">
+              <span class="pillar-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  <path d="m9 12 2 2 4-4" />
+                </svg>
+              </span>
+              <h3>Hosted in Germany</h3>
+              <p>GDPR-compliant hosting at Hetzner — your data stays in Germany.</p>
+            </article>
+            <article class="pillar-card" role="listitem">
+              <span class="pillar-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                </svg>
+              </span>
+              <h3>Free local beta</h3>
+              <p>Start without a credit card and test Flipbase in your daily workflow.</p>
+            </article>
+            <article class="pillar-card" role="listitem">
+              <span class="pillar-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="4" width="18" height="16" rx="2" />
+                  <path d="M3 10h18M8 2v4M16 2v4" />
+                </svg>
+              </span>
+              <h3>Cancel monthly</h3>
+              <p>No annual lock-in — adjust or cancel cloud plans any month.</p>
+            </article>
           </div>
         </div>
-      </div>
+      </section>
 
       <!-- EVERYDAY COMPARISON: Without vs With Flipbase -->
       <section id="comparison" class="feature-band" aria-labelledby="compare-title">
