@@ -3,9 +3,6 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
-  LucideDynamicIcon,
-  LucideLogIn as LogIn,
-  LucideSparkles as Sparkles,
   LucideMail as Mail,
   LucideLock as Lock,
   LucideArrowLeft as ArrowLeft,
@@ -30,7 +27,6 @@ import {
     SegmentedChoiceComponent,
     ReactiveFormsModule,
     TranslatePipe,
-    LucideDynamicIcon,
     NgOptimizedImage,
     ButtonComponent,
     TextFieldComponent,
@@ -47,8 +43,6 @@ export class LoginComponent {
   readonly themeService = inject(ThemeService);
   private readonly translate = inject(TranslateService);
 
-  readonly loginIcon = LogIn;
-  readonly logoIcon = Sparkles;
   readonly mailIcon = Mail;
   readonly lockIcon = Lock;
   readonly arrowLeftIcon = ArrowLeft;

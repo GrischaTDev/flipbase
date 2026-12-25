@@ -140,6 +140,8 @@ Beschriftungen erscheinen genau einmal und sind mit der tatsächlichen Eingabe v
 
 Eine Listbox enthält Auswahloptionen. Ergänzende Aktionen wie „Verkäufer erstellen“ stehen semantisch außerhalb der Liste, innerhalb desselben Popovers. Dessen Positionierung, Tastatursteuerung und Rückfokus bleiben erhalten. Fensterregeln dürfen die gemeinsame Labelrolle nicht überschreiben.
 
+**Anmeldeseite:** Kündigung, Widerruf, AGB, Datenschutz, Impressum und Cookie-Einstellungen gehören nicht auf die Anmeldeseite. Sie stehen im Fuß der Startseite, die von dort verlinkt ist und ohne Anmeldung erreichbar bleibt. Diese Nutzerentscheidung vom 25.12.2026 ist verbindlich.
+
 ## Farben und Zustände
 
 Das Logo-Gelb **#fcc601** bleibt der primäre Markenakzent. Keine ungefragte Ersetzung durch Orange/Goldbraun. Warnungen verwenden Markengelb mit neutralem gut lesbarem Text; kein Braun/Orange als alter Warnakzent. Normale Kennzahlen wie offene Ausgaben und Haltedauer sind neutral. Auswahlflächen sind neutral grau hervorgehoben; Menüs haben feine Kontur und ruhigen Schatten. Aktive Eingabe- und Auswahlfelder erhalten nur einen gelben Fokusring, ohne zusätzliche dunkle Kante (Nutzerentscheidung vom 10.12.2026). Markierter Text verwendet ebenfalls das Markengelb. Andere Bedienelemente verwenden ihren bisherigen Fokus. Normale Inhaltsbuttons sind keine Kapseln. Fehler besitzen zusätzlich eine sichtbare Meldung. Eigene Buttons unterscheiden Normal, Hover, Gedrückt, Fokus, deaktiviert und Laden. Gedrückt darf keinen Layoutsprung verursachen.
