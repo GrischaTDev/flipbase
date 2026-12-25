@@ -1,11 +1,20 @@
 # 🤖 KI-Änderungsprotokoll
 
-## 2026-12-24 - Juna - Neu einstellen und Entwurf aus Inserat wieder getrennt
+## 2026-12-25 - Juna - Inserieren, Neu einstellen und Vinted-Schnittstellen überarbeitet
 
-- Der Kleiderschrank bietet wieder zwei Aktionen. „Neu einstellen“ löscht das bisherige Inserat und veröffentlicht es im selben Konto neu. „Entwurf aus Inserat erstellen“ legt eine unabhängige Kopie an und lässt das Inserat online.
-- Die Checkbox „Bisheriges Inserat löschen“ entfällt. Sie war seit dem 7. Dezember nur bei aktiven Inseraten eines verbundenen Kontos und gleichem Zielkonto sichtbar. In allen anderen Fällen entstand ohne Hinweis ein zweites Inserat.
-- „Neu einstellen“ erscheint nur bei aktiven Inseraten. Bei reservierten, versteckten und beendeten Inseraten bleibt der Entwurf.
-- Zusätzlich den gesamten Ablauf für Inserieren, Neueinstellen, Fotos und Löschen anhand von Code und 220 Produktionsaufträgen lesend ausgewertet. Der Umbau dieses Ablaufs ist nicht Teil der Änderung.
+- Der Kleiderschrank bietet wieder zwei Aktionen. „Neu einstellen“ löscht das bisherige Inserat und veröffentlicht es im selben Konto neu. „Entwurf aus Inserat erstellen“ legt eine unabhängige Kopie an und lässt das Inserat online. Die Checkbox „Bisheriges Inserat löschen“ entfällt.
+- Neu einstellen läuft in einem Durchgang. Die Vorbereitung wird höchstens einmal wiederholt, als unklar gilt ein Auftrag nur noch nach begonnener Veröffentlichung, und eine eindeutige Ablehnung durch Vinted beendet ihn als Fehler. Ein Foto zählt erst, wenn seine Kachel stabil angezeigt wird. Der Favoritenrabatt des bisherigen Inserats wird übernommen.
+- Der alte Neueinstellweg, das Inserieren über die Erweiterung, die Simulationsseite für Vinted-Sitzungen und weitere nicht mehr erreichbare Funktionen sind in App, Worker, Erweiterung, Edge Functions und Datenbank entfernt.
+- Vinted beantwortet die alte Gesprächsadresse seit dem 18. Dezember mit 404. Chats, Antworten und Kontoabgleich verwenden nur noch die Nachrichtenschnittstelle auf `api.vinted.de` und suchen ein Gespräch nur, wenn seine gespeicherte Kennung fehlt.
+- Adminseite, Prüffunktion und Abgleich der Web-Skripte lesen eine gemeinsame Liste der Vinted-Schnittstellen. Ein Test vergleicht sie mit den im Code verwendeten Adressen. Vor der ersten Prüfung steht dort „Ungeprüft“; schreibende Aufrufe auf der Webseite löst die Prüfung nicht aus.
+- Offen: Der neue Ablauf wurde noch nicht mit einem echten Inserat bei Vinted geprüft.
+
+## 2026-12-25 - Juna - Zugriffsregeln der großen Listen einmal je Abfrage prüfen
+
+- Die Leseregeln riefen Rechtefunktionen für jede einzelne Zeile auf. Bei 1000 Verkäufen brach die Verkaufsabfrage deshalb nach 8 Sekunden ab. `readable_workspace_ids` und `team_readable_workspace_ids` bestimmen die lesbaren Konten jetzt einmal je Abfrage mit denselben Rechtefunktionen wie bisher. Umgestellt sind 31 Tabellen, die mit dem Geschäft wachsen. Schreibregeln und Rechte bleiben unverändert.
+- Mit lokaler Datenbank gemessen, je Liste 1000 geladene Zeilen: Verkäufe 0,22 bis 0,27 s statt Abbruch nach 8 s, Artikel 0,05 bis 0,08 s statt 5,5 s, Einkäufe 0,03 bis 0,05 s statt 2,8 s. Bei 160 Verkäufen lädt die Verkaufsliste in 0,07 bis 0,08 s statt 2,7 s.
+- Unverändert bleibt die Grenze von 1000 Zeilen je Abfrage. Listen ohne Seitenaufteilung zeigen darüber nur die neuesten 1000 Einträge.
+- Die Sichtbarkeit vor und nach der Umstellung stimmt in 2394 Vergleichen überein: 38 Personen mit allen Rollen und Freigaben, 12 Kontozustände, 63 Tabellen. Ein neuer Datenbanktest hält Rechtegleichheit und Abfrageform fest.
 
 ## 2026-12-24 - Juna - Benachrichtigungen direkt öffnen und Aufweck-Fehler am Handy beheben
 
