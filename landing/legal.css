@@ -80,10 +80,10 @@ button:focus-visible,
   border-radius: 6px;
 }
 
-/* Oberes Editorial-Banner mit 2px-Markenlinie */
+/* Oberes Editorial-Banner mit 2px-Markenlinie (1:1 Flipbase Rail-Farbe) */
 .legal-hero {
-  background: #14171d;
-  color: #f5f5f7;
+  background: #171a22;
+  color: #f6f7fb;
   border-bottom: 2px solid var(--brand);
 }
 

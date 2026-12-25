@@ -316,7 +316,7 @@ test('defaults to dark theme and supports dark, light, and system selection via 
     const root = doc.documentElement;
     assert.equal(root.dataset.theme, 'dark');
     assert.equal(root.dataset.themePreference, 'dark');
-    assert.equal(doc.querySelector('meta[name="theme-color"]').content, '#111214');
+    assert.equal(doc.querySelector('meta[name="theme-color"]').content, '#14161b');
 
     // Theme popover open/close and selection
     const themeTrigger = doc.querySelector('[aria-controls="theme-menu"]');
@@ -330,7 +330,7 @@ test('defaults to dark theme and supports dark, light, and system selection via 
     assert.equal(root.dataset.theme, 'light');
     assert.equal(themeMenu.hidden, true);
     assert.equal(dom.window.localStorage.getItem('flipbase_landing_theme'), 'light');
-    assert.equal(doc.querySelector('meta[name="theme-color"]').content, '#f5f5f7');
+    assert.equal(doc.querySelector('meta[name="theme-color"]').content, '#f6f7fa');
 
     themeTrigger.click();
     doc.querySelector('[data-theme-choice="system"]').click();
@@ -571,11 +571,11 @@ test('keeps dark and light contrast tokens well above WCAG AA', () => {
     const [l1, l2] = [lum(hex(a)), lum(hex(b))].sort((x, y) => y - x);
     return (l1 + 0.05) / (l2 + 0.05);
   };
-  assert.ok(ratio('#f5f5f7', '#111214') > 12);
-  assert.ok(ratio('#a6acb8', '#18191c') >= 4.5);
-  assert.ok(ratio('#1d1d1f', '#f5f5f7') > 12);
-  assert.ok(ratio('#545863', '#ffffff') >= 4.5);
-  assert.ok(ratio('#18181b', '#fcc601') >= 10);
+  assert.ok(ratio('#f6f7fb', '#14161b') > 12);
+  assert.ok(ratio('#b4bdce', '#1e2129') >= 4.5);
+  assert.ok(ratio('#191c25', '#f6f7fa') > 12);
+  assert.ok(ratio('#586170', '#ffffff') >= 4.5);
+  assert.ok(ratio('#1a1a1a', '#fcc601') >= 10);
   assert.doesNotMatch(landingCss, /@keyframes\s+wordmarkSweep/u);
   assert.match(landingCss, /prefers-reduced-motion:\s*reduce/u);
   assert.match(siteCss, /html\[data-theme='light'\]/u);

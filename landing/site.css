@@ -1,30 +1,39 @@
 :root {
   color-scheme: dark;
 
-  --bg: #111214;
-  --bg-elev: #18191c;
-  --bg-well: #222429;
-  --bg-nav: rgba(24, 25, 28, 0.82);
-  --bg-subtle: #151619;
+  /* 1:1 aus src/styles/flipbase-shell.css (.new-design) */
+  --bg: #14161b;
+  --bg-elev: #1e2129;
+  --bg-well: #282c36;
+  --bg-nav: rgba(30, 33, 41, 0.92);
+  --bg-subtle: #171a22;
 
   /* Gemeinsame Rollen für Rechtsseiten und bestehende Komponenten */
   --canvas: var(--bg);
-  --canvas-deep: #0c0d0f;
+  --canvas-deep: #101217;
   --surface: var(--bg-elev);
-  --surface-alt: #1e2024;
-  --surface-hover: #282b31;
-  --line: rgba(255, 255, 255, 0.09);
-  --line-strong: rgba(255, 255, 255, 0.16);
-  --ink: #f5f5f7;
-  --ink-soft: #d7dae2;
-  --ink-muted: #a6acb8;
-  --ink-dim: #9ba2b0;
+  --surface-alt: #242832;
+  --surface-hover: #343842;
+  --control-active: #383e4a;
+  --line: #343842;
+  --line-strong: #424959;
+  --ink: #f6f7fb;
+  --ink-soft: #d0d6e2;
+  --ink-muted: #b4bdce;
+  --ink-dim: #98a3b8;
+
+  /* Bereichsfarben 1:1 aus dem neuen Flipbase-Design */
+  --fb-nav-0: #89acff;
+  --fb-nav-1: #61d6c3;
+  --fb-nav-2: #be9aff;
+  --fb-nav-3: #f08db6;
+  --fb-nav-4: #b2bcd1;
 
   --brand: #fcc601;
-  --brand-hover: #ebb600;
+  --brand-hover: #e5b201;
   --brand-text: #fcc601;
-  --on-brand: #18181b;
-  --brand-glow: rgba(252, 198, 1, 0.22);
+  --on-brand: #1a1a1a;
+  --brand-glow: rgba(252, 198, 1, 0.18);
   --brand-border: rgba(252, 198, 1, 0.42);
   --brand-bg: rgba(252, 198, 1, 0.14);
 
@@ -36,12 +45,12 @@
   --loss-bg: rgba(248, 113, 113, 0.13);
   --loss-border: rgba(248, 113, 113, 0.3);
 
-  /* KI-Akzent: leises Violett ausschließlich für KI-Fotostudio & MCP */
-  --ai: #c9b9e8;
-  --ai-soft: color-mix(in srgb, #b29bd4 14%, transparent);
-  --ai-border: color-mix(in srgb, #b29bd4 32%, var(--line));
-  --ai-band-start: color-mix(in srgb, #b29bd4 10%, var(--bg-elev));
-  --ai-band-end: color-mix(in srgb, #b29bd4 24%, var(--bg-elev));
+  /* KI-Akzent: leises Violett aus dem neuen Flipbase-Design */
+  --ai: var(--fb-nav-2);
+  --ai-soft: color-mix(in srgb, #be9aff 14%, transparent);
+  --ai-border: color-mix(in srgb, #be9aff 30%, var(--line));
+  --ai-band-start: color-mix(in srgb, #be9aff 10%, var(--bg-elev));
+  --ai-band-end: color-mix(in srgb, #be9aff 22%, var(--bg-elev));
 
   /* Ruhige Marktplatz-Chips für Tarifkarten (wie in flipbase-plan-colors.css) */
   --fb-plan-yellow: #fcc601;
@@ -101,29 +110,38 @@ html[data-theme='light'],
 body:has(#theme-toggle:checked) {
   color-scheme: light;
 
-  --bg: #f5f5f7;
+  /* 1:1 aus src/styles/flipbase-shell.css (.new-design) */
+  --bg: #f6f7fa;
   --bg-elev: #ffffff;
-  --bg-well: #efeff3;
-  --bg-nav: rgba(255, 255, 255, 0.84);
-  --bg-subtle: #f8f8fa;
+  --bg-well: #eceff3;
+  --bg-nav: rgba(255, 255, 255, 0.92);
+  --bg-subtle: #f3f5f8;
 
   --canvas: var(--bg);
-  --canvas-deep: #ececef;
+  --canvas-deep: #eceff3;
   --surface: var(--bg-elev);
-  --surface-alt: #f7f7fa;
-  --surface-hover: #e9e9ee;
-  --line: rgba(0, 0, 0, 0.08);
-  --line-strong: rgba(0, 0, 0, 0.15);
-  --ink: #1d1d1f;
-  --ink-soft: #3a3d45;
-  --ink-muted: #545863;
-  --ink-dim: #5d616c;
+  --surface-alt: #f3f5f8;
+  --surface-hover: #e1e5eb;
+  --control-active: #eceff3;
+  --line: #e6e8ed;
+  --line-strong: #dce0e7;
+  --ink: #191c25;
+  --ink-soft: #454e5e;
+  --ink-muted: #586170;
+  --ink-dim: #636d7d;
+
+  /* Bereichsfarben 1:1 aus dem neuen Flipbase-Design (Hell) */
+  --fb-nav-0: #3465da;
+  --fb-nav-1: #007c72;
+  --fb-nav-2: #7651c7;
+  --fb-nav-3: #bd4279;
+  --fb-nav-4: #56627a;
 
   --brand: #fcc601;
-  --brand-hover: #ebb600;
+  --brand-hover: #e5b201;
   --brand-text: #303030;
-  --on-brand: #18181b;
-  --brand-glow: rgba(252, 198, 1, 0.22);
+  --on-brand: #1a1a1a;
+  --brand-glow: rgba(252, 198, 1, 0.18);
   --brand-border: rgba(212, 165, 0, 0.72);
   --brand-bg: rgba(252, 198, 1, 0.2);
 
@@ -135,11 +153,11 @@ body:has(#theme-toggle:checked) {
   --loss-bg: rgba(180, 35, 50, 0.1);
   --loss-border: rgba(180, 35, 50, 0.26);
 
-  --ai: #57418c;
-  --ai-soft: color-mix(in srgb, #8d77b7 13%, transparent);
-  --ai-border: color-mix(in srgb, #8d77b7 28%, var(--line));
-  --ai-band-start: color-mix(in srgb, #c9b9e8 28%, var(--bg-elev));
-  --ai-band-end: color-mix(in srgb, #8d77b7 20%, var(--bg-elev));
+  --ai: var(--fb-nav-2);
+  --ai-soft: color-mix(in srgb, #7651c7 12%, transparent);
+  --ai-border: color-mix(in srgb, #7651c7 26%, var(--line));
+  --ai-band-start: color-mix(in srgb, #c9b9e8 24%, var(--bg-elev));
+  --ai-band-end: color-mix(in srgb, #7651c7 14%, var(--bg-elev));
 
   --fb-app-bg: #f6f7fa;
   --fb-app-surface: #ffffff;
@@ -150,10 +168,10 @@ body:has(#theme-toggle:checked) {
   --fb-app-text-sec: #454e5e;
   --fb-app-text-muted: #586170;
 
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 14px 36px -20px rgba(16, 20, 32, 0.14);
-  --shadow-window: 0 28px 70px -24px rgba(16, 20, 32, 0.2), 0 0 0 1px rgba(0, 0, 0, 0.07);
-  --shadow-nav: 0 8px 30px -12px rgba(16, 20, 32, 0.14);
-  --shadow-popover: 0 18px 44px -14px rgba(16, 20, 32, 0.2);
+  --shadow-card: 0 1px 2px rgba(15, 23, 54, 0.04), 0 10px 28px -18px rgba(15, 23, 54, 0.12);
+  --shadow-window: 0 24px 64px -22px rgba(15, 23, 54, 0.16), 0 0 0 1px #dce0e7;
+  --shadow-nav: 0 4px 18px -12px rgba(15, 23, 54, 0.1);
+  --shadow-popover: 0 18px 44px -14px rgba(15, 23, 54, 0.18);
 }
 
 .sr-only {

@@ -116,30 +116,26 @@ input {
   font-size: 0.8125rem;
 }
 
-/* ---------- Header mit Theme- & Sprach-Popovers ---------- */
+/* ---------- Vollflächiger Header passend zur neuen Flipbase-App ---------- */
 .site-header {
   position: sticky;
-  top: 0.75rem;
+  top: 0;
   z-index: 100;
-  padding-inline: 0.75rem;
-  margin-top: 0.75rem;
+  background: var(--bg-nav);
+  border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
 }
 
 .site-header-inner {
   max-width: 1200px;
   margin-inline: auto;
-  min-height: 56px;
-  padding: 0.35rem 0.75rem;
+  min-height: 64px;
+  padding: 0.5rem var(--rand);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  border-radius: 16px;
-  border: 1px solid var(--line);
-  background: var(--bg-nav);
-  box-shadow: var(--shadow-nav);
-  backdrop-filter: blur(20px) saturate(150%);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
 }
 
 .kopf-nav {
@@ -383,18 +379,26 @@ main {
 
 .hero-glow {
   position: absolute;
-  top: -120px;
+  top: -110px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(1000px, 100%);
-  height: 420px;
-  background: radial-gradient(ellipse at 50% 45%, rgba(252, 198, 1, 0.12) 0%, transparent 65%);
+  width: min(1040px, 100%);
+  height: 440px;
+  background: radial-gradient(
+    ellipse at 50% 38%,
+    color-mix(in srgb, var(--fb-nav-0) 14%, transparent) 0%,
+    transparent 65%
+  );
   pointer-events: none;
   z-index: 0;
 }
 
 html[data-theme='light'] .hero-glow {
-  background: radial-gradient(ellipse at 50% 45%, rgba(252, 198, 1, 0.22) 0%, transparent 65%);
+  background: radial-gradient(
+    ellipse at 50% 38%,
+    color-mix(in srgb, var(--fb-nav-0) 10%, transparent) 0%,
+    transparent 65%
+  );
 }
 
 .hero-copy {
@@ -470,7 +474,7 @@ html[data-theme='light'] .hero-glow {
   max-width: 960px;
   margin: clamp(2.5rem, 5vw, 3.75rem) auto 0;
   border-radius: 18px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line);
   background: var(--fb-app-bg);
   box-shadow: var(--shadow-window);
   overflow: hidden;
@@ -574,6 +578,18 @@ html[data-theme='light'] .hero-glow {
   color: var(--brand-text);
 }
 
+.section-kicker.is-blue {
+  color: var(--fb-nav-0);
+}
+
+.section-kicker.is-teal {
+  color: var(--fb-nav-1);
+}
+
+.section-kicker.is-rose {
+  color: var(--fb-nav-3);
+}
+
 .section-kicker.is-ai {
   color: var(--ai);
 }
@@ -621,6 +637,18 @@ html[data-theme='light'] .hero-glow {
   background: var(--brand);
   flex-shrink: 0;
   transform: translateY(-2px);
+}
+
+.feature-points.is-blue li::before {
+  background: var(--fb-nav-0);
+}
+
+.feature-points.is-teal li::before {
+  background: var(--fb-nav-1);
+}
+
+.feature-points.is-rose li::before {
+  background: var(--fb-nav-3);
 }
 
 .feature-points.is-ai li::before {
@@ -710,29 +738,38 @@ html[data-theme='light'] .hero-glow {
 .seg-group {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 3px;
   padding: 4px;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  background: var(--bg);
+  border-radius: 12px;
+  border: 0;
+  background: var(--control-active);
 }
 
 .seg-btn {
-  min-height: 32px;
-  padding: 0.3rem 0.75rem;
+  min-height: 34px;
+  padding: 0.35rem 0.85rem;
   border: 0;
-  border-radius: 7px;
+  border-radius: 8px;
   background: transparent;
-  color: var(--ink-muted);
-  font-size: 0.78rem;
-  font-weight: 600;
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+  font-weight: 500;
   cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.seg-btn:hover {
+  color: var(--ink);
 }
 
 .seg-btn[aria-pressed='true'],
 .seg-btn[aria-selected='true'] {
-  background: var(--bg-well);
+  background: var(--bg-elev);
   color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(15, 23, 54, 0.14);
 }
 
 .feed-header {
@@ -2453,32 +2490,26 @@ html[data-theme='light'] .premium-effect {
   margin: 0;
 }
 
-/* ---------- Abschluss-CTA / Beta-Anmeldung ---------- */
+/* ---------- Abschluss-CTA / Beta-Anmeldung (1:1 Flipbase .new-design) ---------- */
 .beta-banner {
   position: relative;
   overflow: hidden;
   padding: clamp(2rem, 4.5vw, 3.5rem);
-  border-radius: 26px;
-  border: 1px solid color-mix(in srgb, var(--brand) 38%, var(--line-strong));
+  border-radius: 24px;
+  border: 1px solid var(--line-strong);
   background:
     radial-gradient(
-      620px 360px at 0% 0%,
-      color-mix(in srgb, var(--brand) 20%, transparent),
-      transparent 62%
+      560px 320px at 0% 0%,
+      color-mix(in srgb, var(--fb-nav-0) 12%, transparent),
+      transparent 65%
     ),
     radial-gradient(
-      460px 280px at 100% 100%,
-      color-mix(in srgb, #a18ad8 14%, transparent),
+      480px 300px at 100% 100%,
+      color-mix(in srgb, var(--fb-nav-2) 12%, transparent),
       transparent 65%
     ),
     var(--bg-elev);
-  box-shadow:
-    0 28px 70px -28px rgba(0, 0, 0, 0.6),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
-}
-
-html[data-theme='light'] .beta-banner {
-  box-shadow: 0 24px 60px -28px rgba(16, 20, 32, 0.16);
+  box-shadow: var(--shadow-card);
 }
 
 .beta-pill {
@@ -3069,46 +3100,55 @@ body.beta-dialog-open {
 }
 
 .pillar-card {
+  --tone: var(--fb-nav-0);
   display: flex;
   flex-direction: column;
-  gap: 0.7rem;
+  gap: 0.75rem;
   padding: 1.35rem 1.25rem;
   border-radius: 16px;
   border: 1px solid var(--line);
-  border-top: 2px solid color-mix(in srgb, var(--brand) 55%, var(--line));
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--brand) 6%, var(--bg-elev)) 0%,
-    var(--bg-elev) 48%
-  );
-  transition: border-color 0.16s ease;
+  background: var(--bg-elev);
+  box-shadow: var(--shadow-card);
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.pillar-card[data-tone='blue'] {
+  --tone: var(--fb-nav-0);
+}
+
+.pillar-card[data-tone='teal'] {
+  --tone: var(--fb-nav-1);
+}
+
+.pillar-card[data-tone='purple'] {
+  --tone: var(--fb-nav-2);
+}
+
+.pillar-card[data-tone='rose'] {
+  --tone: var(--fb-nav-3);
 }
 
 .pillar-card:hover {
-  border-color: color-mix(in srgb, var(--brand) 50%, var(--line));
-  border-top-color: var(--brand);
+  border-color: color-mix(in srgb, var(--tone) 45%, var(--line-strong));
 }
 
 .pillar-icon {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 11px;
-  background: color-mix(in srgb, var(--brand) 14%, var(--bg-well));
-  border: 1px solid color-mix(in srgb, var(--brand) 35%, var(--line));
-  color: var(--brand);
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tone) 24%, transparent);
+  color: var(--tone);
   flex-shrink: 0;
 }
 
 .pillar-icon svg {
   width: 20px;
   height: 20px;
-}
-
-html[data-theme='light'] .pillar-icon {
-  background: color-mix(in srgb, var(--brand) 18%, #ffffff);
-  color: #8c6600;
 }
 
 .pillar-card h3 {
@@ -3154,12 +3194,11 @@ html[data-theme='light'] .pillar-icon {
 }
 
 .compare-col--after {
-  border-color: color-mix(in srgb, var(--brand) 42%, var(--line));
-  border-top: 2px solid var(--brand);
+  border-color: color-mix(in srgb, var(--fb-nav-0) 42%, var(--line));
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--brand) 7%, var(--bg-elev)) 0%,
-    var(--bg-elev) 42%
+    color-mix(in srgb, var(--fb-nav-0) 8%, var(--bg-elev)) 0%,
+    var(--bg-elev) 45%
   );
 }
 
@@ -3180,9 +3219,9 @@ html[data-theme='light'] .pillar-icon {
 }
 
 .compare-col--after .compare-badge {
-  background: var(--brand);
-  border-color: var(--brand);
-  color: var(--on-brand);
+  background: color-mix(in srgb, var(--fb-nav-0) 16%, transparent);
+  border-color: color-mix(in srgb, var(--fb-nav-0) 32%, transparent);
+  color: var(--fb-nav-0);
 }
 
 .compare-col h3 {
@@ -3306,14 +3345,27 @@ html[data-theme='light'] .pillar-icon {
 .step-num {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: 999px;
-  background: var(--brand);
-  color: var(--on-brand);
-  font-size: 0.8rem;
-  font-weight: 800;
+  background: color-mix(in srgb, var(--fb-nav-0) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--fb-nav-0) 32%, transparent);
+  color: var(--fb-nav-0);
+  font-size: 0.82rem;
+  font-weight: 750;
   flex-shrink: 0;
+}
+
+.step-card:nth-child(2) .step-num {
+  background: color-mix(in srgb, var(--fb-nav-1) 16%, transparent);
+  border-color: color-mix(in srgb, var(--fb-nav-1) 32%, transparent);
+  color: var(--fb-nav-1);
+}
+
+.step-card:nth-child(3) .step-num {
+  background: color-mix(in srgb, var(--fb-nav-2) 16%, transparent);
+  border-color: color-mix(in srgb, var(--fb-nav-2) 32%, transparent);
+  color: var(--fb-nav-2);
 }
 
 .step-card strong {
@@ -3482,13 +3534,15 @@ html[data-theme='light'] .pillar-icon {
 .topic-cta-box {
   padding: clamp(1.75rem, 4vw, 2.75rem);
   border-radius: 20px;
-  border: 1px solid color-mix(in srgb, var(--brand) 36%, var(--line));
-  border-top: 2px solid var(--brand);
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--brand) 8%, var(--bg-elev)) 0%,
-    var(--bg-elev) 65%
-  );
+  border: 1px solid var(--line-strong);
+  background:
+    radial-gradient(
+      520px 260px at 50% 0%,
+      color-mix(in srgb, var(--fb-nav-0) 12%, transparent),
+      transparent 70%
+    ),
+    var(--bg-elev);
+  box-shadow: var(--shadow-card);
   text-align: center;
 }
 

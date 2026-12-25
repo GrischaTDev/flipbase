@@ -45,7 +45,7 @@
     root.dataset.themePreference = themePreference;
     root.dataset.theme = resolved;
     var metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) metaTheme.content = resolved === 'light' ? '#f5f5f7' : '#111214';
+    if (metaTheme) metaTheme.content = resolved === 'light' ? '#f6f7fa' : '#14161b';
     themeOptions.forEach(function (button) {
       button.setAttribute('aria-pressed', String(button.dataset.themeChoice === themePreference));
     });
