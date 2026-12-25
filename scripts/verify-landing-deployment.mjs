@@ -125,6 +125,7 @@ async function verify() {
   const sitemap = await (
     await requireOkResponse(new URL('sitemap.xml', baseUrl), 'Sitemap')
   ).text();
+  const llms = await (await requireOkResponse(new URL('llms.txt', baseUrl), 'llms.txt')).text();
   if (!robots.includes('Sitemap: https://flipbase.de/sitemap.xml')) {
     throw new Error('robots.txt verweist nicht auf die Sitemap.');
   }
@@ -133,6 +134,14 @@ async function verify() {
   }
   if (!sitemap.includes('<loc>https://flipbase.de/en/</loc>')) {
     throw new Error('Die Sitemap enthält die englische Startseite nicht.');
+  }
+  for (const slug of ['vinted-feed', 'ki-fotostudio', 'reselling-software']) {
+    if (!sitemap.includes(`<loc>https://flipbase.de/${slug}/</loc>`)) {
+      throw new Error(`Die Sitemap enthält die Themenseite /${slug}/ nicht.`);
+    }
+  }
+  if (!llms.includes('# Flipbase')) {
+    throw new Error('llms.txt enthält nicht den erwarteten Flipbase-Titel.');
   }
 }
 

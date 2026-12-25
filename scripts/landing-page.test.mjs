@@ -17,6 +17,7 @@ const productDemoJs = await readFile(path.join(landingDirectory, 'product-demo.j
 const betaJs = await readFile(path.join(landingDirectory, 'beta-application.js'), 'utf8');
 const analyticsJs = await readFile(path.join(landingDirectory, 'analytics-consent.js'), 'utf8');
 const sitemapXml = await readFile(path.join(landingDirectory, 'sitemap.xml'), 'utf8');
+const llmsTxt = await readFile(path.join(landingDirectory, 'llms.txt'), 'utf8');
 const packageJson = JSON.parse(await readFile(path.join(repositoryRoot, 'package.json'), 'utf8'));
 const combinedScripts = `${landingJs}\n${productDemoJs}\n${betaJs}`;
 
@@ -98,10 +99,65 @@ test('serves separate canonical German and English URLs with hreflang and valid 
     assert.equal(doc.querySelectorAll('.faq-item').length, 7);
   }
 
+  assert.match(sitemapXml, /xmlns:xhtml="http:\/\/www\.w3\.org\/1999\/xhtml"/u);
   assert.match(sitemapXml, /<loc>https:\/\/flipbase\.de\/<\/loc>/u);
   assert.match(sitemapXml, /<loc>https:\/\/flipbase\.de\/en\/<\/loc>/u);
+  assert.match(
+    sitemapXml,
+    /<xhtml:link rel="alternate" hreflang="de" href="https:\/\/flipbase\.de\/" \/>/u,
+  );
+  assert.match(
+    sitemapXml,
+    /<xhtml:link rel="alternate" hreflang="en" href="https:\/\/flipbase\.de\/en\/" \/>/u,
+  );
+  assert.match(
+    sitemapXml,
+    /<xhtml:link rel="alternate" hreflang="x-default" href="https:\/\/flipbase\.de\/" \/>/u,
+  );
+  assert.equal((sitemapXml.match(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/gu) ?? []).length, 5);
   for (const slug of ['vinted-feed', 'ki-fotostudio', 'reselling-software']) {
     assert.match(sitemapXml, new RegExp(`<loc>https://flipbase\\.de/${slug}/</loc>`, 'u'));
+  }
+  for (const legalSlug of ['impressum', 'datenschutz', 'agb', 'widerrufsbelehrung']) {
+    assert.doesNotMatch(sitemapXml, new RegExp(`/${legalSlug}/`, 'u'));
+  }
+});
+
+test('keeps llms.txt accurate and in sync with subscription-plans.ts and public URLs', async () => {
+  const plansSource = await readFile(
+    path.join(repositoryRoot, 'src/app/features/subscriptions/models/subscription-plans.ts'),
+    'utf8',
+  );
+  assert.match(llmsTxt, /^# Flipbase\b/u);
+  assert.match(llmsTxt, /kein Auto-Buy-Bot/iu);
+  for (const url of [
+    'https://flipbase.de/',
+    'https://flipbase.de/en/',
+    'https://flipbase.de/vinted-feed/',
+    'https://flipbase.de/ki-fotostudio/',
+    'https://flipbase.de/reselling-software/',
+  ]) {
+    assert.ok(llmsTxt.includes(url), `llms.txt must include ${url}`);
+  }
+  for (const id of ['beta', 'standard', 'pro', 'ultra']) {
+    const match = plansSource.match(
+      new RegExp(
+        `id:\\s*'${id}'[\\s\\S]*?name:\\s*'([^']+)'[\\s\\S]*?price:\\s*(\\d+)[\\s\\S]*?seats:\\s*(\\d+)[\\s\\S]*?teamMembers:\\s*(\\d+)[\\s\\S]*?credits:\\s*(\\d+)`,
+        'u',
+      ),
+    );
+    assert.ok(match, `Plan ${id} must exist in subscription-plans.ts`);
+    const [, name, priceCents, seats, teamMembers, credits] = match;
+    const dePrice = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(
+      Number(priceCents) / 100,
+    );
+    const deCredits = new Intl.NumberFormat('de-DE').format(Number(credits));
+    const line = llmsTxt.split(/\r?\n/u).find((entry) => entry.includes(`**${name}:**`));
+    assert.ok(line, `llms.txt must list plan ${name}`);
+    assert.ok(line.replace(/\s+/gu, ' ').includes(dePrice.replace(/\s+/gu, ' ')), `${name} price`);
+    assert.match(line, new RegExp(`\\b${seats} Vinted-Kont(?:o|en)\\b`, 'u'), `${name} seats`);
+    assert.ok(line.includes(`${teamMembers} Teammitglied`), `${name} teamMembers`);
+    assert.ok(line.includes(`${deCredits} KI-Credits`), `${name} credits`);
   }
 });
 
@@ -124,6 +180,16 @@ test('serves dedicated SEO topic pages with metadata, structured data, and local
     const faq = ld['@graph'].find((item) => item['@type'] === 'FAQPage');
     assert.ok(faq && faq.mainEntity.length >= 5, `${slug}: FAQPage with >=5 items`);
     assert.equal(doc.querySelector('.footer-lang-links'), null, `${slug}: no footer lang switch`);
+    assert.ok(doc.getElementById('faq'), `${slug}: #faq anchor present`);
+    assert.ok(doc.getElementById('analytics-consent'), `${slug}: consent dialog present`);
+    assert.ok(
+      doc.querySelector('script[src="/analytics-consent.js"][defer]'),
+      `${slug}: deferred analytics consent script present`,
+    );
+    assert.ok(
+      doc.querySelector('[data-open-cookie-settings]'),
+      `${slug}: footer cookie settings button present`,
+    );
 
     for (const el of doc.querySelectorAll('*')) {
       for (const attr of el.attributes) {
@@ -590,17 +656,60 @@ test('keeps dark and light contrast tokens well above WCAG AA', () => {
   assert.match(siteCss, /html\[data-theme='light'\]/u);
 });
 
-test('loads analytics only after explicit consent on flipbase.de', () => {
+test('loads analytics only after explicit consent on flipbase.de and tracks CTA, app, and topic clicks', () => {
   const dom = createDom(deHtml, 'https://flipbase.de/');
   try {
     dom.window.eval(analyticsJs);
-    assert.equal(dom.window.document.getElementById('google-analytics-script'), null);
-    assert.equal(dom.window.document.getElementById('analytics-consent').hidden, false);
-    dom.window.document.getElementById('analytics-reject').click();
-    assert.equal(dom.window.document.getElementById('analytics-consent').hidden, true);
-    assert.equal(dom.window.document.getElementById('google-analytics-script'), null);
-    dom.window.document.getElementById('analytics-accept').click();
-    assert.ok(dom.window.document.getElementById('google-analytics-script'));
+    const doc = dom.window.document;
+    const events = () =>
+      (dom.window.dataLayer ?? []).filter((entry) => entry[0] === 'event').map((entry) => entry);
+
+    assert.equal(doc.getElementById('google-analytics-script'), null);
+    assert.equal(doc.getElementById('analytics-consent').hidden, false);
+
+    // Vor Einwilligung dürfen keine Klickereignisse erfasst werden.
+    const heroBeta = doc.querySelector('.hero-beta-cta');
+    const appLink = doc.querySelector('a[href="https://app.flipbase.de"]');
+    const plansLink = doc.querySelector('a[href="https://app.flipbase.de/plans"]');
+    const topicLink = doc.querySelector('a[href="/vinted-feed/"]');
+    heroBeta.addEventListener('click', (e) => e.preventDefault());
+    appLink.addEventListener('click', (e) => e.preventDefault());
+    plansLink?.addEventListener('click', (e) => e.preventDefault());
+    topicLink.addEventListener('click', (e) => e.preventDefault());
+    heroBeta.click();
+    appLink.click();
+    assert.equal(events().length, 0);
+
+    doc.getElementById('analytics-reject').click();
+    assert.equal(doc.getElementById('analytics-consent').hidden, true);
+    assert.equal(doc.getElementById('google-analytics-script'), null);
+    assert.equal(events().length, 0);
+
+    doc.getElementById('analytics-accept').click();
+    assert.ok(doc.getElementById('google-analytics-script'));
+
+    heroBeta.click();
+    appLink.click();
+    plansLink?.click();
+    topicLink.click();
+
+    const captured = events();
+    const betaEvent = captured.find(([, name]) => name === 'beta_cta_click');
+    const appEvent = captured.find(
+      ([, name, params]) => name === 'app_link_click' && params.link_target === 'app',
+    );
+    const plansEvent = captured.find(
+      ([, name, params]) => name === 'app_link_click' && params.link_target === 'plans',
+    );
+    const topicEvent = captured.find(([, name]) => name === 'topic_page_click');
+
+    assert.ok(betaEvent && betaEvent[2].cta_location === 'hero', 'beta_cta_click from hero');
+    assert.ok(appEvent, 'app_link_click with link_target=app');
+    if (plansLink) assert.ok(plansEvent, 'app_link_click with link_target=plans');
+    assert.ok(
+      topicEvent && topicEvent[2].topic_slug === 'vinted-feed',
+      'topic_page_click with topic_slug=vinted-feed',
+    );
   } finally {
     dom.window.close();
   }

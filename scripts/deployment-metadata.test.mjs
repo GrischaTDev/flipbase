@@ -278,7 +278,14 @@ test('bestätigt die echte Landingpage, lokale Demo-/Formularlogik und passende 
       }
       if (request.url === '/sitemap.xml') {
         response.writeHead(200, { 'content-type': 'application/xml' });
-        response.end('<loc>https://flipbase.de/</loc><loc>https://flipbase.de/en/</loc>');
+        response.end(
+          '<loc>https://flipbase.de/</loc><loc>https://flipbase.de/en/</loc><loc>https://flipbase.de/vinted-feed/</loc><loc>https://flipbase.de/ki-fotostudio/</loc><loc>https://flipbase.de/reselling-software/</loc>',
+        );
+        return;
+      }
+      if (request.url === '/llms.txt') {
+        response.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
+        response.end('# Flipbase\n');
         return;
       }
       response.writeHead(404).end();

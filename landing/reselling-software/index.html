@@ -377,7 +377,7 @@
       </section>
 
       <!-- FAQ -->
-      <section class="feature-band">
+      <section id="faq" class="feature-band">
         <div class="container">
           <div class="section-head section-head--center">
             <p class="section-kicker">FAQ</p>
@@ -547,7 +547,11 @@
               <li><a href="/datenschutz/">Datenschutz</a></li>
               <li><a href="/agb/">AGB</a></li>
               <li><a href="/widerrufsbelehrung/">Widerrufsbelehrung</a></li>
-              <li><a href="/datenschutz/#analyse-einstellungen">Cookie-Einstellungen</a></li>
+              <li>
+                <button type="button" class="footer-col-btn" data-open-cookie-settings>
+                  Cookie-Einstellungen
+                </button>
+              </li>
             </ul>
           </nav>
           <nav class="footer-col" aria-label="Verträge">
@@ -568,7 +572,62 @@
       </div>
     </footer>
 
+    <section
+      id="analytics-consent"
+      class="analytics-consent"
+      aria-labelledby="analytics-consent-title"
+      aria-describedby="analytics-description"
+      tabindex="-1"
+      hidden
+    >
+      <h2 id="analytics-consent-title">Cookies und Analyse</h2>
+      <button id="analytics-close" type="button" aria-label="Cookie-Auswahl schließen">
+        <span aria-hidden="true">×</span>
+      </button>
+      <p id="analytics-description">
+        Mit deiner Zustimmung messen wir Besuche und Klicks mit Google Analytics. Dabei können Daten
+        in die USA gelangen. Du kannst deine Einwilligung jederzeit über die Datenschutzerklärung
+        widerrufen.
+      </p>
+      <p class="analytics-current" id="analytics-current-accepted" hidden>
+        Aktuell sind alle Cookies erlaubt.
+      </p>
+      <p class="analytics-current" id="analytics-current-rejected" hidden>
+        Aktuell sind nur notwendige Cookies erlaubt.
+      </p>
+      <div class="analytics-categories">
+        <div class="analytics-cat">
+          <strong>Notwendig</strong>
+          <span>Immer aktiv</span>
+        </div>
+        <div class="analytics-cat">
+          <strong>Google Analytics 4</strong>
+          <span>Optional</span>
+        </div>
+      </div>
+      <div class="analytics-consent-actions">
+        <button id="analytics-reject" type="button">Nur notwendige</button>
+        <button id="analytics-accept" type="button">Alle erlauben</button>
+      </div>
+      <div class="analytics-consent-info">
+        <details id="analytics-details">
+          <summary>Details</summary>
+          <p>
+            <strong>Notwendig</strong> – Dein Browser speichert deine Auswahl lokal für 180 Tage.
+            Dafür sind keine Analyse-Cookies nötig.
+          </p>
+          <p>
+            <strong>Optional</strong> – Google Analytics 4 von Google Ireland Limited setzt die
+            Cookies <code>_ga</code> und <code>_ga_…</code> für bis zu 390 Tage.
+          </p>
+        </details>
+        <a href="/impressum/">Impressum</a>
+        <a href="/datenschutz/">Datenschutzerklärung</a>
+      </div>
+    </section>
+
     <script src="/landing.js" defer></script>
     <script src="/product-demo.js" defer></script>
+    <script src="/analytics-consent.js" defer></script>
   </body>
 </html>

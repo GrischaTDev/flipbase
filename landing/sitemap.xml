@@ -1,18 +1,32 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset
+  xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+  xmlns:xhtml="http://www.w3.org/1999/xhtml"
+>
   <url>
     <loc>https://flipbase.de/</loc>
+    <lastmod>2026-12-26</lastmod>
+    <xhtml:link rel="alternate" hreflang="de" href="https://flipbase.de/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://flipbase.de/en/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://flipbase.de/" />
   </url>
   <url>
     <loc>https://flipbase.de/en/</loc>
+    <lastmod>2026-12-26</lastmod>
+    <xhtml:link rel="alternate" hreflang="de" href="https://flipbase.de/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://flipbase.de/en/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://flipbase.de/" />
   </url>
   <url>
     <loc>https://flipbase.de/vinted-feed/</loc>
+    <lastmod>2026-12-26</lastmod>
   </url>
   <url>
     <loc>https://flipbase.de/ki-fotostudio/</loc>
+    <lastmod>2026-12-26</lastmod>
   </url>
   <url>
     <loc>https://flipbase.de/reselling-software/</loc>
+    <lastmod>2026-12-26</lastmod>
   </url>
 </urlset>
