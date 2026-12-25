@@ -345,12 +345,17 @@
               </button>
             </div>
             <nav class="app-nav" aria-label="Views in Flipbase">
-              <p class="app-nav-title">Flipbase</p>
+              <p id="app-nav-title" class="app-nav-title">Flipbase</p>
               <div class="app-nav-search" aria-hidden="true">
                 <span>Search menu</span>
                 <kbd>⌘K</kbd>
               </div>
-              <div role="tablist" aria-label="Flipbase pages" style="display: contents">
+              <div
+                data-showcase-menu="home"
+                role="tablist"
+                aria-label="Flipbase menu"
+                style="display: contents"
+              >
                 <button
                   type="button"
                   class="app-tab"
@@ -382,7 +387,36 @@
                 >
                   Sales
                 </button>
-                <span class="app-nav-group">Marketplaces</span>
+                <span class="app-nav-group">Finances</span>
+                <button
+                  type="button"
+                  class="app-tab"
+                  role="tab"
+                  aria-selected="false"
+                  data-showcase-page="expenses"
+                  tabindex="-1"
+                >
+                  Expenses
+                </button>
+                <button
+                  type="button"
+                  class="app-tab"
+                  role="tab"
+                  aria-selected="false"
+                  data-showcase-page="reports"
+                  tabindex="-1"
+                >
+                  Analytics
+                </button>
+              </div>
+              <div
+                data-showcase-menu="vinted"
+                role="tablist"
+                aria-label="Vinted menu"
+                style="display: contents"
+                hidden
+              >
+                <span class="app-nav-group">Listings</span>
                 <button
                   type="button"
                   class="app-tab"
@@ -391,9 +425,9 @@
                   data-showcase-page="vinted"
                   tabindex="-1"
                 >
-                  <img src="/images/product-demo/vinted.svg" alt="" width="15" height="15" />
-                  Vinted
+                  Wardrobe
                 </button>
+                <span class="app-nav-group">Feed Bot</span>
                 <button
                   type="button"
                   class="app-tab"
@@ -402,8 +436,16 @@
                   data-showcase-page="feed"
                   tabindex="-1"
                 >
-                  Vinted Feed
+                  Feed
                 </button>
+              </div>
+              <div
+                data-showcase-menu="ebay"
+                role="tablist"
+                aria-label="eBay menu"
+                style="display: contents"
+                hidden
+              >
                 <button
                   type="button"
                   class="app-tab"
@@ -412,9 +454,16 @@
                   data-showcase-page="ebay"
                   tabindex="-1"
                 >
-                  <img src="/images/product-demo/ebay.svg" alt="" width="15" height="15" />
-                  eBay
+                  Listings
                 </button>
+              </div>
+              <div
+                data-showcase-menu="kleinanzeigen"
+                role="tablist"
+                aria-label="Kleinanzeigen menu"
+                style="display: contents"
+                hidden
+              >
                 <button
                   type="button"
                   class="app-tab"
@@ -423,8 +472,7 @@
                   data-showcase-page="kleinanzeigen"
                   tabindex="-1"
                 >
-                  <img src="/images/product-demo/kleinanzeigen.svg" alt="" width="15" height="15" />
-                  Kleinanzeigen
+                  Listings
                 </button>
               </div>
             </nav>
@@ -837,7 +885,7 @@
         <div class="container feature-split">
           <div class="feature-copy">
             <p class="section-kicker is-ai">Connect ChatGPT &amp; Claude</p>
-            <h2>Just ask your business in chat.</h2>
+            <h2>Your numbers right inside ChatGPT &amp; Claude.</h2>
             <p>
               Connect a compatible AI app to your Flipbase account via MCP. Check stock or margins —
               or record a sale directly once you explicitly grant write access.
@@ -1789,24 +1837,54 @@
       </section>
     </main>
 
-    <footer>
-      <div class="footer-content">
-        <div class="footer-brand">
-          <img src="/images/logo-mark.png" alt="" class="marke-logo" width="24" height="24" />
-          <span>© 2026 Flipbase</span>
+    <footer class="landing-footer">
+      <div class="footer-inner">
+        <div class="footer-grid">
+          <div class="footer-col-brand">
+            <a class="marke" href="#top">
+              <img src="/images/logo-mark.png" alt="" class="marke-logo" width="28" height="28" />
+              <span>Flipbase</span>
+            </a>
+            <p>Reselling software for Vinted, eBay, and Kleinanzeigen.</p>
+            <a class="btn-ghost btn-sm" href="https://app.flipbase.de">Open app →</a>
+          </div>
+          <nav class="footer-col" aria-label="Product">
+            <h2>Product</h2>
+            <ul>
+              <li><a href="#feed-bot">Vinted Feed Bot</a></li>
+              <li><a href="#ki-studio">AI Photo Studio</a></li>
+              <li><a href="#automatisierung">Automation</a></li>
+              <li><a href="#marktplaetze">Marketplaces</a></li>
+              <li><a href="#pricing">Plans &amp; Pricing</a></li>
+              <li><a href="#faq">FAQ</a></li>
+            </ul>
+          </nav>
+          <nav class="footer-col" aria-label="Legal">
+            <h2>Legal</h2>
+            <ul>
+              <li><a href="/impressum/">Legal notice</a></li>
+              <li><a href="/datenschutz/">Privacy</a></li>
+              <li><a href="/agb/">Terms</a></li>
+              <li><a href="/widerrufsbelehrung/">Cancellation policy</a></li>
+            </ul>
+          </nav>
+          <nav class="footer-col" aria-label="Contracts">
+            <h2>Contracts</h2>
+            <ul>
+              <li><a href="https://app.flipbase.de/kuendigen">Cancel contracts</a></li>
+              <li><a href="https://app.flipbase.de/widerrufen">Withdraw contract</a></li>
+              <li><a href="#beta-anmeldung">Beta application</a></li>
+            </ul>
+          </nav>
         </div>
-        <nav class="footer-links" aria-label="Flipbase">
-          <div class="footer-documents">
-            <a href="/impressum/">Legal notice</a>
-            <a href="/datenschutz/">Privacy</a>
-            <a href="/agb/">Terms</a>
-            <a href="/widerrufsbelehrung/">Cancellation policy</a>
+        <div class="footer-meta">
+          <span>© 2026 Flipbase</span>
+          <div class="footer-lang-links" aria-label="Language">
+            <a href="/" hreflang="de" lang="de" data-lang-switch>Deutsch</a>
+            <span aria-hidden="true">·</span>
+            <a href="/en/" hreflang="en" aria-current="page">English</a>
           </div>
-          <div class="footer-contracts">
-            <a href="https://app.flipbase.de/kuendigen">Cancel contracts</a>
-            <a href="https://app.flipbase.de/widerrufen">Withdraw contract</a>
-          </div>
-        </nav>
+        </div>
       </div>
       <div id="footer-wordmark" class="footer-wordmark-wrap" aria-hidden="true">
         <span class="footer-wordmark-text">Flipbase</span>

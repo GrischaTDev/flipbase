@@ -453,12 +453,12 @@
             "height": 1100
           },
           "audit": {
-            "text": "Ausgaben\n\nBetriebsausgaben, laufende Kosten und Belege im Blick behalten.\n\nKategorien verwalten\nAusgabe hinzufügen\nAusgaben\nWiederkehrend\n\nGesamt\n\n74,00 €\n\nBezahlt\n\n56,00 €\n\nOffen\n\n18,00 €\n\nTabelle und Summen beziehen sich auf das Rechnungs- bzw. Ausgabedatum.\n\nNovember 2026\nAlle Status\nAlle Kategorien\nDatum\n\t\nBezeichnung\n\tAnbieter\tKategorie\tMenge\t\nGesamtbetrag\n\t\nStatus\n\tBeleg\tAktionen\n06.11.2026\tFahrtkosten\tFahrkarte\tBetriebsausgaben\t1\t18,00 €\t\nOffen\n\t\n\t\n\n06.11.2026\tSoftware\tSoftware-Abonnement\tBetriebsausgaben\t1\t25,00 €\t\nBezahlt\n\t\n\t\n\n06.11.2026\tVersandmaterial\tPapier & Paket\tBetriebsausgaben\t1\t31,00 €\t\nBezahlt\n\t\n\t",
+            "text": "Ausgaben\n\nBetriebsausgaben, laufende Kosten und Belege im Blick behalten.\n\nKategorien verwalten\nAusgabe hinzufügen\nAusgaben\nWiederkehrend\nGesamt\n\n78,99 €\n\nBezahlt\n\n35,99 €\n\nOffen\n\n43,00 €\n\nDavon überfällig\n\n43,00 €\n\nTabelle und Summen beziehen sich auf das Rechnungs- bzw. Ausgabedatum.\n\nAlle Status\nDezember 2026\nAlle Kategorien\nDatum\n\t\nBezeichnung\n\tAnbieter\tKategorie\tMenge\t\nGesamtbetrag\n\t\nStatus\n\tBeleg\tAktionen\n14.12.2026\tSoftware\tSoftware-Abonnement\tBetriebsausgaben\t1\t35,99 €\t\nBezahlt\n\t\n\t\n\n14.12.2026\tVersandmaterial\tPapier & Paket\tBetriebsausgaben\t1\t43,00 €\t\nÜberfällig\n\t\n\t",
             "notices": []
           },
-          "width": 1024,
-          "height": 510,
-          "sha256": "1154a48cd7e9acaf621ab9b7e6add3ff51031899ae58872f6667fe5f3a2dce94"
+          "width": 880,
+          "height": 516,
+          "sha256": "896e472d410ec27492efdc86c3d020cafd08f35898fcc994a12991a9de8241b7"
         },
         "desktop-dark": {
           "file": "expenses-desktop-dark.webp",
@@ -467,12 +467,12 @@
             "height": 1100
           },
           "audit": {
-            "text": "Ausgaben\n\nBetriebsausgaben, laufende Kosten und Belege im Blick behalten.\n\nKategorien verwalten\nAusgabe hinzufügen\nAusgaben\nWiederkehrend\n\nGesamt\n\n74,00 €\n\nBezahlt\n\n56,00 €\n\nOffen\n\n18,00 €\n\nTabelle und Summen beziehen sich auf das Rechnungs- bzw. Ausgabedatum.\n\nNovember 2026\nAlle Status\nAlle Kategorien\nDatum\n\t\nBezeichnung\n\tAnbieter\tKategorie\tMenge\t\nGesamtbetrag\n\t\nStatus\n\tBeleg\tAktionen\n06.11.2026\tFahrtkosten\tFahrkarte\tBetriebsausgaben\t1\t18,00 €\t\nOffen\n\t\n\t\n\n06.11.2026\tSoftware\tSoftware-Abonnement\tBetriebsausgaben\t1\t25,00 €\t\nBezahlt\n\t\n\t\n\n06.11.2026\tVersandmaterial\tPapier & Paket\tBetriebsausgaben\t1\t31,00 €\t\nBezahlt\n\t\n\t",
+            "text": "Ausgaben\n\nBetriebsausgaben, laufende Kosten und Belege im Blick behalten.\n\nKategorien verwalten\nAusgabe hinzufügen\nAusgaben\nWiederkehrend\nGesamt\n\n78,99 €\n\nBezahlt\n\n35,99 €\n\nOffen\n\n43,00 €\n\nDavon überfällig\n\n43,00 €\n\nTabelle und Summen beziehen sich auf das Rechnungs- bzw. Ausgabedatum.\n\nAlle Status\nDezember 2026\nAlle Kategorien\nDatum\n\t\nBezeichnung\n\tAnbieter\tKategorie\tMenge\t\nGesamtbetrag\n\t\nStatus\n\tBeleg\tAktionen\n14.12.2026\tSoftware\tSoftware-Abonnement\tBetriebsausgaben\t1\t35,99 €\t\nBezahlt\n\t\n\t\n\n14.12.2026\tVersandmaterial\tPapier & Paket\tBetriebsausgaben\t1\t43,00 €\t\nÜberfällig\n\t\n\t",
             "notices": []
           },
-          "width": 1024,
-          "height": 510,
-          "sha256": "8d7321230cd361ebc72a76a0a3af7d382b021fe8475ba3ba8f53ab7a8470fd0a"
+          "width": 880,
+          "height": 516,
+          "sha256": "e0e59419b7189fff655dc4b7cd5d982ec0d30a623203a71cb1e3f4f150928d64"
         },
         "mobile-light": {
           "file": "expenses-mobile-light.webp",
@@ -481,12 +481,12 @@
             "height": 1100
           },
           "audit": {
-            "text": "Ausgaben\n\nBetriebsausgaben, laufende Kosten und Belege im Blick behalten.\n\nKategorien verwalten\nAusgabe hinzufügen\nAusgaben\nWiederkehrend\n\nGesamt\n\n74,00 €\n\nBezahlt\n\n56,00 €\n\nOffen\n\n18,00 €\n\nTabelle und Summen beziehen sich auf das Rechnungs- bzw. Ausgabedatum.\n\nNovember 2026\nAlle Status\nAlle Kategorien\nDatum\n\t\nBezeichnung\n\tAnbieter\tKategorie\tMenge\t\nGesamtbetrag\n\t\nStatus\n\tBeleg\tAktionen\n06.11.2026\tFahrtkosten\tFahrkarte\tBetriebsausgaben\t1\t18,00 €\t\nOffen\n\t\n\t\n\n06.11.2026\tSoftware\tSoftware-Abonnement\tBetriebsausgaben\t1\t25,00 €\t\nBezahlt\n\t\n\t\n\n06.11.2026\tVersandmaterial\tPapier & Paket\tBetriebsausgaben\t1\t31,00 €\t\nBezahlt\n\t\n\t",
+            "text": "Ausgaben\n\nBetriebsausgaben, laufende Kosten und Belege im Blick behalten.\n\nKategorien verwalten\nAusgabe hinzufügen\nAusgaben\nWiederkehrend\nGesamt\n\n78,99 €\n\nBezahlt\n\n35,99 €\n\nOffen\n\n43,00 €\n\nDavon überfällig\n\n43,00 €\n\nTabelle und Summen beziehen sich auf das Rechnungs- bzw. Ausgabedatum.\n\nAlle Status\nDezember 2026\nAlle Kategorien\nDatum\n\t\nBezeichnung\n\tAnbieter\tKategorie\tMenge\t\nGesamtbetrag\n\t\nStatus\n\tBeleg\tAktionen\n14.12.2026\nSoftware\nSoftware-Abonnement\nBetriebsausgaben\n1\n35,99 €\nBezahlt\n14.12.2026\nVersandmaterial\nPapier & Paket\nBetriebsausgaben\n1\n43,00 €\nÜberfällig",
             "notices": []
           },
           "width": 358,
-          "height": 1075,
-          "sha256": "e6960591fcd05caa8cbeffe1fb7f16a036b3b5f30b88408da6cb1a04e14ff17f"
+          "height": 820,
+          "sha256": "554b878cc293cd22c96244a9900b405a615959e15fd9e80ea349d4d019034f93"
         },
         "mobile-dark": {
           "file": "expenses-mobile-dark.webp",
@@ -495,12 +495,12 @@
             "height": 1100
           },
           "audit": {
-            "text": "Ausgaben\n\nBetriebsausgaben, laufende Kosten und Belege im Blick behalten.\n\nKategorien verwalten\nAusgabe hinzufügen\nAusgaben\nWiederkehrend\n\nGesamt\n\n74,00 €\n\nBezahlt\n\n56,00 €\n\nOffen\n\n18,00 €\n\nTabelle und Summen beziehen sich auf das Rechnungs- bzw. Ausgabedatum.\n\nNovember 2026\nAlle Status\nAlle Kategorien\nDatum\n\t\nBezeichnung\n\tAnbieter\tKategorie\tMenge\t\nGesamtbetrag\n\t\nStatus\n\tBeleg\tAktionen\n06.11.2026\tFahrtkosten\tFahrkarte\tBetriebsausgaben\t1\t18,00 €\t\nOffen\n\t\n\t\n\n06.11.2026\tSoftware\tSoftware-Abonnement\tBetriebsausgaben\t1\t25,00 €\t\nBezahlt\n\t\n\t\n\n06.11.2026\tVersandmaterial\tPapier & Paket\tBetriebsausgaben\t1\t31,00 €\t\nBezahlt\n\t\n\t",
+            "text": "Ausgaben\n\nBetriebsausgaben, laufende Kosten und Belege im Blick behalten.\n\nKategorien verwalten\nAusgabe hinzufügen\nAusgaben\nWiederkehrend\nGesamt\n\n78,99 €\n\nBezahlt\n\n35,99 €\n\nOffen\n\n43,00 €\n\nDavon überfällig\n\n43,00 €\n\nTabelle und Summen beziehen sich auf das Rechnungs- bzw. Ausgabedatum.\n\nAlle Status\nDezember 2026\nAlle Kategorien\nDatum\n\t\nBezeichnung\n\tAnbieter\tKategorie\tMenge\t\nGesamtbetrag\n\t\nStatus\n\tBeleg\tAktionen\n14.12.2026\nSoftware\nSoftware-Abonnement\nBetriebsausgaben\n1\n35,99 €\nBezahlt\n14.12.2026\nVersandmaterial\nPapier & Paket\nBetriebsausgaben\n1\n43,00 €\nÜberfällig",
             "notices": []
           },
           "width": 358,
-          "height": 1075,
-          "sha256": "1088fdf216960942f69b118446b11d97e329d5cc54bd3977844d7c9b4e7a594d"
+          "height": 820,
+          "sha256": "3eafa253a54367673ffc6effada849e133323869a389f881b6d051aa689c486e"
         }
       }
     },
@@ -577,12 +577,12 @@
             "height": 1100
           },
           "audit": {
-            "text": "Auswertung\n\nUmsatz, Gewinn und Bestandsentwicklung im Blick behalten.\n\n7 Tage\n30 Tage\n1 Jahr\nGesamt\nBruttoumsatz\n187,00 €\n5 Verkäufe im Zeitraum\nReingewinn (Netto)\n115,50 €\nNach Abzug aller Gebühren & EK\nDurchschnittl. ROI\n192.5%\nKapitalrendite pro verkaufter Artikel\nØ Haltedauer\n0 Tage\nVon Einkauf bis zum Verkauf\n\nAuswertungen\n\nÜbersicht\nPlattformen\nBestand & Kapital\nEinkaufsgruppen\nWochentage\nKategorien\nTop-Gewinnbringer im Zeitraum\nVintage Sweatshirt\nvinted\n•\nVK: 39,00 €\n•\n0 Tage Haltedauer\n25,00 €\nROI: 208.33%\nCrewneck Sweatshirt\nebay\n•\nVK: 35,00 €\n•\n0 Tage Haltedauer\n19,50 €\nROI: 162.5%\nWool Sweatshirt\nvinted\n•\nVK: 49,00 €\n•\n0 Tage Haltedauer\n35,00 €\nROI: 291.67%\nBasic Sweatshirt\nkleinanzeigen\n•\nVK: 28,00 €\n•\n0 Tage Haltedauer\n14,00 €\nROI: 116.67%\nVintage Crewneck\nvinted\n•\nVK: 36,00 €\n•\n0 Tage Haltedauer\n22,00 €\nROI: 183.33%\nPlattform-Umsatzverteilung\nVinted\n82,00 €\n3 Verkäufe (66% Umsatz)\nGebührenquote: 0%\neBay\n19,50 €\n1 Verkäufe (19% Umsatz)\nGebührenquote: 4.3%\nKleinanzeigen\n14,00 €\n1 Verkäufe (15% Umsatz)\nGebührenquote: 0%",
+            "text": "Auswertungen\n\n35 Verkäufe im Zeitraum · Gewinn vor allgemeinen Betriebsausgaben und Steuern\n\n7 Tage\n30 Tage\n1 Jahr\nGesamt\nBruttoumsatz\n\n1.683,00 €\n\nVerkaufsgewinn\n\n1.053,90 €\n\nØ Rendite\n\n201 %\n\nØ Haltedauer\n\nZu prüfen\n\nAuswertungen\n\nÜbersicht\nPlattformen\nBestand & Kapital\nEinkaufsgruppen\nWochentage\nKategorien\nTop 5 nach Verkaufsgewinn\nCarhartt Work Jacket\nvinted\n•\nVK: 83,00 €\n•\n– Haltedauer\n52,50 €\nROI: 187.5%\nCarhartt Work Jacket\nvinted\n•\nVK: 80,00 €\n•\n– Haltedauer\n49,50 €\nROI: 176.79%\nCarhartt Work Jacket\nvinted\n•\nVK: 78,00 €\n•\n– Haltedauer\n47,50 €\nROI: 169.64%\nPatagonia Synchilla Fleece\nvinted\n•\nVK: 69,00 €\n•\n– Haltedauer\n42,50 €\nROI: 177.08%\nPatagonia Synchilla Fleece\nvinted\n•\nVK: 67,00 €\n•\n– Haltedauer\n40,50 €\nROI: 168.75%\nUmsatz nach Marktplatz\nVinted\n1.086,00 €\n21 Verkäufe (65% Umsatz)\nGewinn 675,50 € · Gebühren 0%\nKleinanzeigen\n327,00 €\n8 Verkäufe (19% Umsatz)\nGewinn 226,00 € · Gebühren 0%\neBay\n270,00 €\n6 Verkäufe (16% Umsatz)\nGewinn 152,40 € · Gebühren 8%",
             "notices": []
           },
-          "width": 1024,
-          "height": 617,
-          "sha256": "dce81a773449072fc794d5886b3a277e8b5ab994cb8148e23b26f6fe073f0071"
+          "width": 880,
+          "height": 661,
+          "sha256": "995b52761703577891f842e00665cb42a7ec56010b360cf483afed98baf7e3af"
         },
         "desktop-dark": {
           "file": "reports-desktop-dark.webp",
@@ -591,12 +591,12 @@
             "height": 1100
           },
           "audit": {
-            "text": "Auswertung\n\nUmsatz, Gewinn und Bestandsentwicklung im Blick behalten.\n\n7 Tage\n30 Tage\n1 Jahr\nGesamt\nBruttoumsatz\n187,00 €\n5 Verkäufe im Zeitraum\nReingewinn (Netto)\n115,50 €\nNach Abzug aller Gebühren & EK\nDurchschnittl. ROI\n192.5%\nKapitalrendite pro verkaufter Artikel\nØ Haltedauer\n0 Tage\nVon Einkauf bis zum Verkauf\n\nAuswertungen\n\nÜbersicht\nPlattformen\nBestand & Kapital\nEinkaufsgruppen\nWochentage\nKategorien\nTop-Gewinnbringer im Zeitraum\nVintage Sweatshirt\nvinted\n•\nVK: 39,00 €\n•\n0 Tage Haltedauer\n25,00 €\nROI: 208.33%\nCrewneck Sweatshirt\nebay\n•\nVK: 35,00 €\n•\n0 Tage Haltedauer\n19,50 €\nROI: 162.5%\nWool Sweatshirt\nvinted\n•\nVK: 49,00 €\n•\n0 Tage Haltedauer\n35,00 €\nROI: 291.67%\nBasic Sweatshirt\nkleinanzeigen\n•\nVK: 28,00 €\n•\n0 Tage Haltedauer\n14,00 €\nROI: 116.67%\nVintage Crewneck\nvinted\n•\nVK: 36,00 €\n•\n0 Tage Haltedauer\n22,00 €\nROI: 183.33%\nPlattform-Umsatzverteilung\nVinted\n82,00 €\n3 Verkäufe (66% Umsatz)\nGebührenquote: 0%\neBay\n19,50 €\n1 Verkäufe (19% Umsatz)\nGebührenquote: 4.3%\nKleinanzeigen\n14,00 €\n1 Verkäufe (15% Umsatz)\nGebührenquote: 0%",
+            "text": "Auswertungen\n\n35 Verkäufe im Zeitraum · Gewinn vor allgemeinen Betriebsausgaben und Steuern\n\n7 Tage\n30 Tage\n1 Jahr\nGesamt\nBruttoumsatz\n\n1.683,00 €\n\nVerkaufsgewinn\n\n1.053,90 €\n\nØ Rendite\n\n201 %\n\nØ Haltedauer\n\nZu prüfen\n\nAuswertungen\n\nÜbersicht\nPlattformen\nBestand & Kapital\nEinkaufsgruppen\nWochentage\nKategorien\nTop 5 nach Verkaufsgewinn\nCarhartt Work Jacket\nvinted\n•\nVK: 83,00 €\n•\n– Haltedauer\n52,50 €\nROI: 187.5%\nCarhartt Work Jacket\nvinted\n•\nVK: 80,00 €\n•\n– Haltedauer\n49,50 €\nROI: 176.79%\nCarhartt Work Jacket\nvinted\n•\nVK: 78,00 €\n•\n– Haltedauer\n47,50 €\nROI: 169.64%\nPatagonia Synchilla Fleece\nvinted\n•\nVK: 69,00 €\n•\n– Haltedauer\n42,50 €\nROI: 177.08%\nPatagonia Synchilla Fleece\nvinted\n•\nVK: 67,00 €\n•\n– Haltedauer\n40,50 €\nROI: 168.75%\nUmsatz nach Marktplatz\nVinted\n1.086,00 €\n21 Verkäufe (65% Umsatz)\nGewinn 675,50 € · Gebühren 0%\nKleinanzeigen\n327,00 €\n8 Verkäufe (19% Umsatz)\nGewinn 226,00 € · Gebühren 0%\neBay\n270,00 €\n6 Verkäufe (16% Umsatz)\nGewinn 152,40 € · Gebühren 8%",
             "notices": []
           },
-          "width": 1024,
-          "height": 617,
-          "sha256": "ca0936f4f38abbcec160e8fbeb537b54e81291a64c4a47fce5dc00c3976db84e"
+          "width": 880,
+          "height": 661,
+          "sha256": "c28eac470bd422d1aa8b4cb233eb9bc02ee4cf5bf24314b03866f6da9009a0dc"
         },
         "mobile-light": {
           "file": "reports-mobile-light.webp",
@@ -605,12 +605,12 @@
             "height": 1100
           },
           "audit": {
-            "text": "Auswertung\n\nUmsatz, Gewinn und Bestandsentwicklung im Blick behalten.\n\n7 Tage\n30 Tage\n1 Jahr\nGesamt\nBruttoumsatz\n187,00 €\n5 Verkäufe im Zeitraum\nReingewinn (Netto)\n115,50 €\nNach Abzug aller Gebühren & EK\nDurchschnittl. ROI\n192.5%\nKapitalrendite pro verkaufter Artikel\nØ Haltedauer\n0 Tage\nVon Einkauf bis zum Verkauf\nÜbersicht\nTop-Gewinnbringer im Zeitraum\nVintage Sweatshirt\nvinted\n•\nVK: 39,00 €\n•\n0 Tage Haltedauer\n25,00 €\nROI: 208.33%\nCrewneck Sweatshirt\nebay\n•\nVK: 35,00 €\n•\n0 Tage Haltedauer\n19,50 €\nROI: 162.5%\nWool Sweatshirt\nvinted\n•\nVK: 49,00 €\n•\n0 Tage Haltedauer\n35,00 €\nROI: 291.67%\nBasic Sweatshirt\nkleinanzeigen\n•\nVK: 28,00 €\n•\n0 Tage Haltedauer\n14,00 €\nROI: 116.67%\nVintage Crewneck\nvinted\n•\nVK: 36,00 €\n•\n0 Tage Haltedauer\n22,00 €\nROI: 183.33%\nPlattform-Umsatzverteilung\nVinted\n82,00 €\n3 Verkäufe (66% Umsatz)\nGebührenquote: 0%\neBay\n19,50 €\n1 Verkäufe (19% Umsatz)\nGebührenquote: 4.3%\nKleinanzeigen\n14,00 €\n1 Verkäufe (15% Umsatz)\nGebührenquote: 0%",
+            "text": "Auswertungen\n\n35 Verkäufe im Zeitraum · Gewinn vor allgemeinen Betriebsausgaben und Steuern\n\n7 Tage\n30 Tage\n1 Jahr\nGesamt\nBruttoumsatz\n\n1.683,00 €\n\nVerkaufsgewinn\n\n1.053,90 €\n\nØ Rendite\n\n201 %\n\nØ Haltedauer\n\nZu prüfen\n\nÜbersicht\nTop 5 nach Verkaufsgewinn\nCarhartt Work Jacket\nvinted\n•\nVK: 83,00 €\n•\n– Haltedauer\n52,50 €\nROI: 187.5%\nCarhartt Work Jacket\nvinted\n•\nVK: 80,00 €\n•\n– Haltedauer\n49,50 €\nROI: 176.79%\nCarhartt Work Jacket\nvinted\n•\nVK: 78,00 €\n•\n– Haltedauer\n47,50 €\nROI: 169.64%\nPatagonia Synchilla Fleece\nvinted\n•\nVK: 69,00 €\n•\n– Haltedauer\n42,50 €\nROI: 177.08%\nPatagonia Synchilla Fleece\nvinted\n•\nVK: 67,00 €\n•\n– Haltedauer\n40,50 €\nROI: 168.75%\nUmsatz nach Marktplatz\nVinted\n1.086,00 €\n21 Verkäufe (65% Umsatz)\nGewinn 675,50 € · Gebühren 0%\nKleinanzeigen\n327,00 €\n8 Verkäufe (19% Umsatz)\nGewinn 226,00 € · Gebühren 0%\neBay\n270,00 €\n6 Verkäufe (16% Umsatz)\nGewinn 152,40 € · Gebühren 8%",
             "notices": []
           },
           "width": 358,
-          "height": 1472,
-          "sha256": "f5e4702e0ffe1965a23596f4287505153a444c0fdfbc8f7a3f00c9b042fe11db"
+          "height": 1233,
+          "sha256": "7266ae453654baa1b72c13836d2dc8162dcac92ccec12600efcb9ec5435d05d9"
         },
         "mobile-dark": {
           "file": "reports-mobile-dark.webp",
@@ -619,12 +619,12 @@
             "height": 1100
           },
           "audit": {
-            "text": "Auswertung\n\nUmsatz, Gewinn und Bestandsentwicklung im Blick behalten.\n\n7 Tage\n30 Tage\n1 Jahr\nGesamt\nBruttoumsatz\n187,00 €\n5 Verkäufe im Zeitraum\nReingewinn (Netto)\n115,50 €\nNach Abzug aller Gebühren & EK\nDurchschnittl. ROI\n192.5%\nKapitalrendite pro verkaufter Artikel\nØ Haltedauer\n0 Tage\nVon Einkauf bis zum Verkauf\nÜbersicht\nTop-Gewinnbringer im Zeitraum\nVintage Sweatshirt\nvinted\n•\nVK: 39,00 €\n•\n0 Tage Haltedauer\n25,00 €\nROI: 208.33%\nCrewneck Sweatshirt\nebay\n•\nVK: 35,00 €\n•\n0 Tage Haltedauer\n19,50 €\nROI: 162.5%\nWool Sweatshirt\nvinted\n•\nVK: 49,00 €\n•\n0 Tage Haltedauer\n35,00 €\nROI: 291.67%\nBasic Sweatshirt\nkleinanzeigen\n•\nVK: 28,00 €\n•\n0 Tage Haltedauer\n14,00 €\nROI: 116.67%\nVintage Crewneck\nvinted\n•\nVK: 36,00 €\n•\n0 Tage Haltedauer\n22,00 €\nROI: 183.33%\nPlattform-Umsatzverteilung\nVinted\n82,00 €\n3 Verkäufe (66% Umsatz)\nGebührenquote: 0%\neBay\n19,50 €\n1 Verkäufe (19% Umsatz)\nGebührenquote: 4.3%\nKleinanzeigen\n14,00 €\n1 Verkäufe (15% Umsatz)\nGebührenquote: 0%",
+            "text": "Auswertungen\n\n35 Verkäufe im Zeitraum · Gewinn vor allgemeinen Betriebsausgaben und Steuern\n\n7 Tage\n30 Tage\n1 Jahr\nGesamt\nBruttoumsatz\n\n1.683,00 €\n\nVerkaufsgewinn\n\n1.053,90 €\n\nØ Rendite\n\n201 %\n\nØ Haltedauer\n\nZu prüfen\n\nÜbersicht\nTop 5 nach Verkaufsgewinn\nCarhartt Work Jacket\nvinted\n•\nVK: 83,00 €\n•\n– Haltedauer\n52,50 €\nROI: 187.5%\nCarhartt Work Jacket\nvinted\n•\nVK: 80,00 €\n•\n– Haltedauer\n49,50 €\nROI: 176.79%\nCarhartt Work Jacket\nvinted\n•\nVK: 78,00 €\n•\n– Haltedauer\n47,50 €\nROI: 169.64%\nPatagonia Synchilla Fleece\nvinted\n•\nVK: 69,00 €\n•\n– Haltedauer\n42,50 €\nROI: 177.08%\nPatagonia Synchilla Fleece\nvinted\n•\nVK: 67,00 €\n•\n– Haltedauer\n40,50 €\nROI: 168.75%\nUmsatz nach Marktplatz\nVinted\n1.086,00 €\n21 Verkäufe (65% Umsatz)\nGewinn 675,50 € · Gebühren 0%\nKleinanzeigen\n327,00 €\n8 Verkäufe (19% Umsatz)\nGewinn 226,00 € · Gebühren 0%\neBay\n270,00 €\n6 Verkäufe (16% Umsatz)\nGewinn 152,40 € · Gebühren 8%",
             "notices": []
           },
           "width": 358,
-          "height": 1472,
-          "sha256": "159b14c014354aa8f01752182e24c39453c01e50bfe837a5e74e810129aeade8"
+          "height": 1233,
+          "sha256": "57ec28a8d4accc7134665bab020de722bd43f37a8828c78ab44881ccb9da5f83"
         }
       }
     },

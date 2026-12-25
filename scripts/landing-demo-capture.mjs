@@ -741,12 +741,12 @@ try {
         await page.mouse.move(0, 0);
         const maxCaptureHeight =
           mode === 'desktop'
-            ? key === 'sales' || key === 'purchases'
+            ? key === 'sales' || key === 'purchases' || key === 'expenses'
               ? 880
               : key === 'vinted'
                 ? 960
                 : 1600
-            : key === 'sales' || key === 'purchases'
+            : key === 'sales' || key === 'purchases' || key === 'expenses'
               ? 820
               : 1600;
         const box = await panel.boundingBox();

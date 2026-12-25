@@ -175,12 +175,22 @@ test('loads only the four local deferred scripts and has no inline event handler
     );
     assert.ok(
       doc.querySelector('#footer-wordmark .footer-wordmark-text'),
-      `${label}: text-only animated footer wordmark`,
+      `${label}: architectural footer wordmark`,
+    );
+    assert.ok(
+      doc.querySelector('.landing-footer .footer-grid'),
+      `${label}: structured multi-column footer`,
     );
     assert.equal(
       doc.querySelector('.footer-wordmark-glow'),
       null,
       `${label}: no cursor glow layer`,
+    );
+    assert.ok(doc.getElementById('app-nav-title'), `${label}: dynamic showcase area title`);
+    assert.equal(
+      doc.querySelectorAll('[data-showcase-menu]').length,
+      4,
+      `${label}: 4 separated workspace menus`,
     );
     assert.ok(doc.getElementById('theme-menu'), `${label}: theme popover menu`);
     assert.ok(doc.getElementById('lang-menu'), `${label}: language popover menu`);
@@ -349,6 +359,17 @@ test('switches real screenshot showcase pages and theme variants without backend
   const img = doc.getElementById('app-showcase-img');
 
   assert.match(img.src, /overview-desktop-dark\.webp/u);
+  assert.equal(doc.getElementById('app-nav-title').textContent, 'Flipbase');
+  assert.equal(doc.querySelector('[data-showcase-menu="home"]').hidden, false);
+  assert.equal(doc.querySelector('[data-showcase-menu="vinted"]').hidden, true);
+
+  // Switch via icon rail to Vinted: menu swaps completely to Vinted-only items
+  doc.querySelector('[data-showcase-rail="vinted"]').click();
+  assert.equal(doc.getElementById('app-nav-title').textContent, 'Vinted');
+  assert.equal(doc.querySelector('[data-showcase-menu="home"]').hidden, true);
+  assert.equal(doc.querySelector('[data-showcase-menu="vinted"]').hidden, false);
+  assert.match(img.src, /vinted-desktop-dark\.webp/u);
+
   doc.querySelector('[data-showcase-page="feed"]').click();
   assert.match(img.src, /feed-desktop-dark\.webp/u);
 
@@ -356,16 +377,27 @@ test('switches real screenshot showcase pages and theme variants without backend
   await new Promise((r) => setImmediate(r));
   assert.match(img.src, /feed-desktop-light\.webp/u);
 
-  // Switch via icon rail and sidebar tab
+  // Switch to eBay and Kleinanzeigen via icon rail
   doc.querySelector('[data-showcase-rail="ebay"]').click();
+  assert.equal(doc.getElementById('app-nav-title').textContent, 'eBay');
+  assert.equal(doc.querySelector('[data-showcase-menu="ebay"]').hidden, false);
   assert.match(img.src, /ebay-desktop-light\.webp/u);
   assert.equal(
     doc.querySelector('[data-showcase-rail="ebay"]').getAttribute('aria-current'),
     'true',
   );
 
-  doc.querySelector('[data-showcase-page="kleinanzeigen"]').click();
+  doc.querySelector('[data-showcase-rail="kleinanzeigen"]').click();
+  assert.equal(doc.getElementById('app-nav-title').textContent, 'Kleinanzeigen');
   assert.match(img.src, /kleinanzeigen-desktop-light\.webp/u);
+
+  // Switch back to Flipbase main menu
+  doc.querySelector('[data-showcase-rail="home"]').click();
+  assert.equal(doc.getElementById('app-nav-title').textContent, 'Flipbase');
+  assert.equal(doc.querySelector('[data-showcase-menu="home"]').hidden, false);
+  assert.match(img.src, /overview-desktop-light\.webp/u);
+  doc.querySelector('[data-showcase-page="reports"]').click();
+  assert.match(img.src, /reports-desktop-light\.webp/u);
   assert.equal(fetched, false);
   dom.window.close();
 });
@@ -420,6 +452,7 @@ test('keeps dark and light contrast tokens well above WCAG AA', () => {
   assert.ok(ratio('#1d1d1f', '#f5f5f7') > 12);
   assert.ok(ratio('#545863', '#ffffff') >= 4.5);
   assert.ok(ratio('#18181b', '#fcc601') >= 10);
+  assert.doesNotMatch(landingCss, /@keyframes\s+wordmarkSweep/u);
   assert.match(landingCss, /prefers-reduced-motion:\s*reduce/u);
   assert.match(siteCss, /html\[data-theme='light'\]/u);
 });
