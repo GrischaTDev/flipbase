@@ -89,7 +89,7 @@ test('serves separate canonical German and English URLs with hreflang and valid 
   assert.match(sitemapXml, /<loc>https:\/\/flipbase\.de\/en\/<\/loc>/u);
 });
 
-test('keeps pricing, seats, team limits, and AI credits in sync with subscription-plans.ts', async () => {
+test('keeps pricing, seats, team limits, feature rows, and AI credits in sync with subscription-plans.ts', async () => {
   const plansSource = await readFile(
     path.join(repositoryRoot, 'src/app/features/subscriptions/models/subscription-plans.ts'),
     'utf8',
@@ -123,6 +123,12 @@ test('keeps pricing, seats, team limits, and AI credits in sync with subscriptio
     assert.ok(enCard.textContent.includes(enCredits));
     assert.ok(deCard.textContent.includes(seats));
     assert.ok(deCard.textContent.includes(teamMembers));
+    assert.ok(deCard.querySelector('.offer-header .module-art'));
+    assert.ok(enCard.querySelector('.offer-header .module-art'));
+    assert.equal(deCard.querySelectorAll('.plan-features li').length, 11);
+    assert.equal(enCard.querySelectorAll('.plan-features li').length, 11);
+    assert.ok(deCard.querySelector('[data-plan-info="cloud"]'));
+    assert.ok(enCard.querySelector('[data-plan-info="cloud"]'));
   }
 });
 
@@ -152,6 +158,10 @@ test('loads only the four local deferred scripts and has no inline event handler
     assert.equal(forms[0].id, 'zweit-bewerbung-form');
     assert.equal(forms[0].hasAttribute('action'), false);
     assert.equal(forms[0].hasAttribute('method'), false);
+    assert.equal(doc.querySelector('[data-motion-toggle]'), null, `${label}: no pause button`);
+    assert.ok(doc.getElementById('footer-wordmark'), `${label}: interactive footer wordmark`);
+    assert.ok(doc.getElementById('theme-menu'), `${label}: theme popover menu`);
+    assert.ok(doc.getElementById('lang-menu'), `${label}: language popover menu`);
   }
 });
 
@@ -177,7 +187,7 @@ test('references only existing local images and stylesheets', async () => {
   }
 });
 
-test('defaults to dark theme and supports dark, light, and system selection with persistence', () => {
+test('defaults to dark theme and supports dark, light, and system selection via popover with persistence', () => {
   const dom = createDom(deHtml, 'https://flipbase.de/', { systemLight: true });
   let listener;
   const media = {
@@ -190,22 +200,41 @@ test('defaults to dark theme and supports dark, light, and system selection with
     q.includes('prefers-color-scheme') ? media : { matches: false, addEventListener() {} };
   dom.window.eval(landingJs);
 
-  const root = dom.window.document.documentElement;
+  const doc = dom.window.document;
+  const root = doc.documentElement;
   assert.equal(root.dataset.theme, 'dark');
   assert.equal(root.dataset.themePreference, 'dark');
-  assert.equal(dom.window.document.querySelector('meta[name="theme-color"]').content, '#121316');
+  assert.equal(doc.querySelector('meta[name="theme-color"]').content, '#111214');
 
-  dom.window.document.querySelector('[data-theme-choice="light"]').click();
+  // Theme popover open/close and selection
+  const themeTrigger = doc.querySelector('[aria-controls="theme-menu"]');
+  const themeMenu = doc.getElementById('theme-menu');
+  assert.equal(themeMenu.hidden, true);
+  themeTrigger.click();
+  assert.equal(themeMenu.hidden, false);
+  assert.equal(themeTrigger.getAttribute('aria-expanded'), 'true');
+
+  doc.querySelector('[data-theme-choice="light"]').click();
   assert.equal(root.dataset.theme, 'light');
+  assert.equal(themeMenu.hidden, true);
   assert.equal(dom.window.localStorage.getItem('flipbase_landing_theme'), 'light');
-  assert.equal(dom.window.document.querySelector('meta[name="theme-color"]').content, '#f5f5f7');
+  assert.equal(doc.querySelector('meta[name="theme-color"]').content, '#f5f5f7');
 
-  dom.window.document.querySelector('[data-theme-choice="system"]').click();
+  themeTrigger.click();
+  doc.querySelector('[data-theme-choice="system"]').click();
   assert.equal(root.dataset.themePreference, 'system');
   assert.equal(root.dataset.theme, 'light');
   media.matches = false;
   listener();
   assert.equal(root.dataset.theme, 'dark');
+
+  // Language popover open and Escape close
+  const langTrigger = doc.querySelector('[aria-controls="lang-menu"]');
+  const langMenu = doc.getElementById('lang-menu');
+  langTrigger.click();
+  assert.equal(langMenu.hidden, false);
+  doc.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(langMenu.hidden, true);
   dom.window.close();
 });
 
@@ -223,7 +252,7 @@ test('keeps legal pages compatible with the shared dark/light theme storage key'
   dom.window.close();
 });
 
-test('toggles mobile navigation, motion pause, beta stepper, MCP simulator, and feature modal', () => {
+test('supports mobile navigation, feed filters, automation tabs, beta stepper, MCP simulator, and feature modal', () => {
   const dom = createDom(deHtml);
   dom.window.eval(combinedScripts);
   const doc = dom.window.document;
@@ -235,11 +264,18 @@ test('toggles mobile navigation, motion pause, beta stepper, MCP simulator, and 
   doc.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   assert.equal(menuBtn.getAttribute('aria-expanded'), 'false');
 
-  // Motion pause
-  const motionBtn = doc.querySelector('[data-motion-toggle]');
-  motionBtn.click();
-  assert.ok(doc.documentElement.classList.contains('motion-paused'));
-  assert.equal(motionBtn.getAttribute('aria-pressed'), 'true');
+  // Feed filters
+  doc.querySelector('[data-feed-filter="sweatshirts"]').click();
+  const hiddenJackets = [...doc.querySelectorAll('#feed-list li[data-cat="jackets"]')].every(
+    (li) => li.hidden,
+  );
+  assert.equal(hiddenJackets, true);
+  doc.querySelector('[data-feed-filter="all"]').click();
+
+  // Automation tabs
+  doc.querySelector('[data-auto-tab="relist"]').click();
+  assert.equal(doc.querySelector('[data-auto-panel="relist"]').hidden, false);
+  assert.equal(doc.querySelector('[data-auto-panel="favorites"]').hidden, true);
 
   // Beta seat stepper
   doc.getElementById('beta-plus').click();
@@ -252,15 +288,18 @@ test('toggles mobile navigation, motion pause, beta stepper, MCP simulator, and 
   doc.querySelector('[data-mcp-prompt="sale"]').click();
   assert.match(doc.getElementById('mcp-chat').textContent, /record_sale/u);
 
-  // Feature modal
-  doc.querySelector('[data-plan-info="mcp"]').click();
-  assert.equal(doc.getElementById('feature-modal').hidden, false);
-  doc.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-  assert.equal(doc.getElementById('feature-modal').hidden, true);
+  // Feature modal for plan features and cloud label
+  for (const key of ['cloud', 'listings', 'relist', 'offers', 'inventory', 'photos', 'mcp']) {
+    doc.querySelector(`[data-plan-info="${key}"]`).click();
+    assert.equal(doc.getElementById('feature-modal').hidden, false);
+    assert.ok(doc.getElementById('feature-modal-title').textContent.length > 0);
+    doc.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.equal(doc.getElementById('feature-modal').hidden, true);
+  }
   dom.window.close();
 });
 
-test('switches hero OS tabs, notifications, and real screenshot viewer without backend calls', () => {
+test('switches real screenshot showcase pages and theme variants without backend calls', async () => {
   const dom = createDom(deHtml);
   let fetched = false;
   dom.window.fetch = () => {
@@ -269,19 +308,18 @@ test('switches hero OS tabs, notifications, and real screenshot viewer without b
   };
   dom.window.eval(productDemoJs);
   const doc = dom.window.document;
+  const img = doc.getElementById('app-showcase-img');
 
-  doc.getElementById('os-tab-studio').click();
-  assert.equal(doc.getElementById('os-panel-studio').hidden, false);
-  assert.equal(doc.getElementById('os-panel-overview').hidden, true);
+  assert.match(img.src, /overview-desktop-dark\.webp/u);
+  doc.querySelector('[data-showcase-page="feed"]').click();
+  assert.match(img.src, /feed-desktop-dark\.webp/u);
 
-  doc.getElementById('os-bell-btn').click();
-  assert.equal(doc.getElementById('os-bell-menu').hidden, false);
-  doc.getElementById('os-bell-read').click();
-  assert.equal(doc.getElementById('os-bell-badge').hidden, true);
+  doc.documentElement.dataset.theme = 'light';
+  await new Promise((r) => setImmediate(r));
+  assert.match(img.src, /feed-desktop-light\.webp/u);
 
-  doc.querySelector('[data-open-demo-viewer="accounting"]').click();
-  assert.equal(doc.getElementById('demo-viewer-modal').hidden, false);
-  assert.match(doc.getElementById('demo-viewer-img').src, /accounting-desktop-dark\.webp/u);
+  doc.querySelector('[data-showcase-page="kleinanzeigen"]').click();
+  assert.match(img.src, /kleinanzeigen-desktop-light\.webp/u);
   assert.equal(fetched, false);
   dom.window.close();
 });
@@ -331,10 +369,10 @@ test('keeps dark and light contrast tokens well above WCAG AA', () => {
     const [l1, l2] = [lum(hex(a)), lum(hex(b))].sort((x, y) => y - x);
     return (l1 + 0.05) / (l2 + 0.05);
   };
-  assert.ok(ratio('#f5f5f7', '#121316') > 12);
-  assert.ok(ratio('#a8aeb9', '#1b1c20') >= 4.5);
+  assert.ok(ratio('#f5f5f7', '#111214') > 12);
+  assert.ok(ratio('#a6acb8', '#18191c') >= 4.5);
   assert.ok(ratio('#1d1d1f', '#f5f5f7') > 12);
-  assert.ok(ratio('#525661', '#ffffff') >= 4.5);
+  assert.ok(ratio('#545863', '#ffffff') >= 4.5);
   assert.ok(ratio('#18181b', '#fcc601') >= 10);
   assert.match(landingCss, /prefers-reduced-motion:\s*reduce/u);
   assert.match(siteCss, /html\[data-theme='light'\]/u);

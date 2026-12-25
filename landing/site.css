@@ -1,24 +1,24 @@
 :root {
   color-scheme: dark;
 
-  --bg: #121316;
-  --bg-elev: #1b1c20;
-  --bg-well: #24262c;
-  --bg-nav: rgba(24, 25, 29, 0.8);
-  --bg-subtle: #18191d;
+  --bg: #111214;
+  --bg-elev: #18191c;
+  --bg-well: #222429;
+  --bg-nav: rgba(24, 25, 28, 0.82);
+  --bg-subtle: #151619;
 
   /* Gemeinsame Rollen für Rechtsseiten und bestehende Komponenten */
   --canvas: var(--bg);
-  --canvas-deep: #0d0e11;
+  --canvas-deep: #0c0d0f;
   --surface: var(--bg-elev);
-  --surface-alt: #202227;
-  --surface-hover: #2a2d34;
-  --line: rgba(255, 255, 255, 0.1);
-  --line-strong: rgba(255, 255, 255, 0.18);
+  --surface-alt: #1e2024;
+  --surface-hover: #282b31;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.16);
   --ink: #f5f5f7;
   --ink-soft: #d7dae2;
-  --ink-muted: #a8aeb9;
-  --ink-dim: #9ea5b3;
+  --ink-muted: #a6acb8;
+  --ink-dim: #9ba2b0;
 
   --brand: #fcc601;
   --brand-hover: #ebb600;
@@ -29,71 +29,59 @@
   --brand-bg: rgba(252, 198, 1, 0.14);
 
   --profit: #4ade80;
-  --profit-bg: rgba(74, 222, 128, 0.14);
-  --profit-border: rgba(74, 222, 128, 0.34);
+  --profit-bg: rgba(74, 222, 128, 0.13);
+  --profit-border: rgba(74, 222, 128, 0.3);
 
   --loss: #f87171;
-  --loss-bg: rgba(248, 113, 113, 0.14);
-  --loss-border: rgba(248, 113, 113, 0.34);
+  --loss-bg: rgba(248, 113, 113, 0.13);
+  --loss-border: rgba(248, 113, 113, 0.3);
 
+  /* KI-Akzent: leises Violett ausschließlich für KI-Fotostudio & MCP */
   --ai: #c9b9e8;
-  --ai-soft: rgba(201, 185, 232, 0.16);
-  --ai-border: rgba(201, 185, 232, 0.32);
-  --ai-stage-a: #241f31;
+  --ai-soft: color-mix(in srgb, #b29bd4 14%, transparent);
+  --ai-border: color-mix(in srgb, #b29bd4 32%, var(--line));
+  --ai-band-start: color-mix(in srgb, #b29bd4 10%, var(--bg-elev));
+  --ai-band-end: color-mix(in srgb, #b29bd4 24%, var(--bg-elev));
 
-  --vinted: #5ee1e3;
-  --vinted-dot: #0db9bc;
-  --vinted-bg: rgba(13, 185, 188, 0.16);
-  --ebay: #84b0ff;
-  --ebay-dot: #2f78ff;
-  --ebay-bg: rgba(47, 120, 255, 0.18);
-  --ka: #99e26e;
-  --ka-dot: #65c52d;
-  --ka-bg: rgba(101, 197, 45, 0.16);
+  /* Ruhige Marktplatz-Chips für Tarifkarten (wie in flipbase-plan-colors.css) */
+  --fb-plan-yellow: #fcc601;
+  --fb-plan-yellow-ink: #202431;
+  --fb-plan-yellow-edge: #efc910;
+  --fb-plan-yellow-badge: #ffe77e;
+  --fb-plan-yellow-badge-ink: #262830;
+  --fb-plan-yellow-dark-wash: #252731;
+  --fb-plan-blue: #77a9e8;
+  --fb-plan-blue-ink: #24416b;
+  --fb-plan-blue-badge: #d7e8ff;
+  --fb-plan-blue-badge-ink: #244773;
+  --fb-plan-green: #4cad95;
+  --fb-plan-green-ink: #174b41;
+  --fb-plan-green-badge: #c5eddd;
+  --fb-plan-green-badge-ink: #175945;
+  --fb-plan-purple: #a18ad8;
+  --fb-plan-purple-ink: #493b73;
+  --fb-plan-purple-badge: #e4d8ff;
+  --fb-plan-purple-badge-ink: #533b85;
+  --fb-plan-shadow-ink: #101321;
 
-  --chart-revenue: #fcc601;
-  --chart-expenses: #8c93a0;
-  --chart-profit: #288b78;
+  --fb-market-vinted-surface: #e2f5ee;
+  --fb-market-vinted-ink: #165c50;
+  --fb-market-ebay-surface: #e8f1ff;
+  --fb-market-ebay-ink: #24578e;
+  --fb-market-kleinanzeigen-surface: #e5f4dd;
+  --fb-market-kleinanzeigen-ink: #325d27;
 
-  /* Tarif-Farbrollen synchron zu src/styles/flipbase-plan-colors.css */
-  --plan-yellow: #fcc601;
-  --plan-yellow-soft: rgba(252, 198, 1, 0.14);
-  --plan-yellow-ink: #ffe77e;
-  --plan-blue: #77a9e8;
-  --plan-blue-soft: rgba(119, 169, 232, 0.16);
-  --plan-blue-ink: #c2dbfb;
-  --plan-green: #4cad95;
-  --plan-green-soft: rgba(76, 173, 149, 0.18);
-  --plan-green-ink: #9be5d2;
-  --plan-green-cta: #1a6d5a;
-  --plan-green-cta-ink: #ffffff;
-  --plan-purple: #a18ad8;
-  --plan-purple-soft: rgba(161, 138, 216, 0.18);
-  --plan-purple-ink: #dfd3ff;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 18px 44px -22px rgba(0, 0, 0, 0.72);
+  --shadow-window: 0 32px 84px -24px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --shadow-nav: 0 12px 34px -14px rgba(0, 0, 0, 0.6);
+  --shadow-popover: 0 20px 50px -16px rgba(0, 0, 0, 0.65);
 
-  --stage-blue:
-    radial-gradient(ellipse at 18% 12%, rgba(76, 130, 210, 0.22) 0%, transparent 56%),
-    radial-gradient(ellipse at 88% 88%, rgba(13, 185, 188, 0.15) 0%, transparent 54%), #191c22;
-  --stage-warm:
-    radial-gradient(ellipse at 86% 18%, rgba(252, 198, 1, 0.16) 0%, transparent 52%),
-    radial-gradient(ellipse at 14% 86%, rgba(120, 125, 140, 0.14) 0%, transparent 58%), #1e1e21;
-  --stage-mint:
-    radial-gradient(ellipse at 22% 84%, rgba(76, 173, 149, 0.2) 0%, transparent 56%),
-    radial-gradient(ellipse at 82% 16%, rgba(13, 185, 188, 0.14) 0%, transparent 54%), #182120;
-  --stage-ai:
-    radial-gradient(ellipse at 20% 15%, rgba(161, 138, 216, 0.24) 0%, transparent 58%),
-    radial-gradient(ellipse at 84% 88%, rgba(252, 198, 1, 0.09) 0%, transparent 54%), #201c2a;
-
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 14px 36px -18px rgba(0, 0, 0, 0.6);
-  --shadow-window: 0 32px 80px -20px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.08);
-  --shadow-nav: 0 12px 34px -14px rgba(0, 0, 0, 0.55);
-
-  --grain: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.045'/%3E%3C/svg%3E");
+  --grain: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 
   --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --mono: var(--sans);
-  --rand: clamp(1rem, 4vw, 2rem);
+  --rand: clamp(1.1rem, 4vw, 2rem);
 }
 
 html[data-theme='light'],
@@ -103,7 +91,7 @@ body:has(#theme-toggle:checked) {
   --bg: #f5f5f7;
   --bg-elev: #ffffff;
   --bg-well: #efeff3;
-  --bg-nav: rgba(255, 255, 255, 0.82);
+  --bg-nav: rgba(255, 255, 255, 0.84);
   --bg-subtle: #f8f8fa;
 
   --canvas: var(--bg);
@@ -111,12 +99,12 @@ body:has(#theme-toggle:checked) {
   --surface: var(--bg-elev);
   --surface-alt: #f7f7fa;
   --surface-hover: #e9e9ee;
-  --line: rgba(0, 0, 0, 0.09);
-  --line-strong: rgba(0, 0, 0, 0.16);
+  --line: rgba(0, 0, 0, 0.08);
+  --line-strong: rgba(0, 0, 0, 0.15);
   --ink: #1d1d1f;
   --ink-soft: #3a3d45;
-  --ink-muted: #525661;
-  --ink-dim: #5c606b;
+  --ink-muted: #545863;
+  --ink-dim: #5d616c;
 
   --brand: #fcc601;
   --brand-hover: #ebb600;
@@ -127,55 +115,23 @@ body:has(#theme-toggle:checked) {
   --brand-bg: rgba(252, 198, 1, 0.2);
 
   --profit: #146c36;
-  --profit-bg: rgba(21, 128, 61, 0.11);
-  --profit-border: rgba(21, 128, 61, 0.28);
+  --profit-bg: rgba(21, 128, 61, 0.1);
+  --profit-border: rgba(21, 128, 61, 0.26);
 
   --loss: #b42332;
   --loss-bg: rgba(180, 35, 50, 0.1);
-  --loss-border: rgba(180, 35, 50, 0.28);
+  --loss-border: rgba(180, 35, 50, 0.26);
 
-  --ai: #5d4592;
-  --ai-soft: rgba(141, 119, 183, 0.14);
-  --ai-border: rgba(141, 119, 183, 0.34);
-  --ai-stage-a: #efeaf8;
+  --ai: #57418c;
+  --ai-soft: color-mix(in srgb, #8d77b7 13%, transparent);
+  --ai-border: color-mix(in srgb, #8d77b7 28%, var(--line));
+  --ai-band-start: color-mix(in srgb, #c9b9e8 28%, var(--bg-elev));
+  --ai-band-end: color-mix(in srgb, #8d77b7 20%, var(--bg-elev));
 
-  --vinted: #076c6f;
-  --vinted-bg: rgba(13, 185, 188, 0.13);
-  --ebay: #1d4fb0;
-  --ebay-bg: rgba(47, 120, 255, 0.11);
-  --ka: #2e6610;
-  --ka-bg: rgba(101, 197, 45, 0.14);
-
-  --chart-expenses: #9ca3af;
-  --chart-profit: #006b73;
-
-  --plan-yellow-soft: rgba(252, 198, 1, 0.18);
-  --plan-yellow-ink: #202431;
-  --plan-blue-soft: rgba(119, 169, 232, 0.18);
-  --plan-blue-ink: #1e3a63;
-  --plan-green-soft: rgba(76, 173, 149, 0.18);
-  --plan-green-ink: #144b40;
-  --plan-green-cta: #1a6d5a;
-  --plan-green-cta-ink: #ffffff;
-  --plan-purple-soft: rgba(161, 138, 216, 0.2);
-  --plan-purple-ink: #453572;
-
-  --stage-blue:
-    radial-gradient(ellipse at 18% 12%, #d8e8fa 0%, transparent 56%),
-    radial-gradient(ellipse at 88% 88%, #e4f3ef 0%, transparent 54%), #edf1f7;
-  --stage-warm:
-    radial-gradient(ellipse at 86% 18%, rgba(252, 198, 1, 0.26) 0%, transparent 52%),
-    radial-gradient(ellipse at 14% 86%, #e7eceb 0%, transparent 58%), #f3f1ec;
-  --stage-mint:
-    radial-gradient(ellipse at 22% 84%, rgba(76, 173, 149, 0.24) 0%, transparent 56%),
-    radial-gradient(ellipse at 82% 16%, #d9eef5 0%, transparent 54%), #edf4f3;
-  --stage-ai:
-    radial-gradient(ellipse at 20% 15%, rgba(161, 138, 216, 0.28) 0%, transparent 58%),
-    radial-gradient(ellipse at 84% 88%, rgba(252, 198, 1, 0.14) 0%, transparent 54%), #f0ecf7;
-
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 10px 30px -16px rgba(16, 20, 32, 0.12);
-  --shadow-window: 0 28px 70px -24px rgba(16, 20, 32, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.07);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 14px 36px -20px rgba(16, 20, 32, 0.14);
+  --shadow-window: 0 28px 70px -24px rgba(16, 20, 32, 0.2), 0 0 0 1px rgba(0, 0, 0, 0.07);
   --shadow-nav: 0 8px 30px -12px rgba(16, 20, 32, 0.14);
+  --shadow-popover: 0 18px 44px -14px rgba(16, 20, 32, 0.2);
 }
 
 .sr-only {
@@ -269,7 +225,7 @@ footer {
 }
 
 .footer-content {
-  max-width: 1240px;
+  max-width: 1200px;
   margin-inline: auto;
   padding: 2rem var(--rand) 1.25rem;
   display: flex;

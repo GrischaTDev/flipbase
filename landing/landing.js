@@ -1,13 +1,12 @@
 (function () {
   var THEME_KEY = 'flipbase_landing_theme';
-  var MOTION_KEY = 'flipbase_landing_motion';
   var root = document.documentElement;
   var lang = root.lang === 'en' ? 'en' : 'de';
   var isEn = lang === 'en';
   var systemLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)');
   var prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
   var themeToggle = document.getElementById('theme-toggle');
-  var themeButtons = Array.prototype.slice.call(document.querySelectorAll('[data-theme-choice]'));
+  var themeOptions = Array.prototype.slice.call(document.querySelectorAll('[data-theme-choice]'));
 
   function readPref(key) {
     try {
@@ -21,7 +20,7 @@
     try {
       window.localStorage.setItem(key, value);
     } catch {
-      // Die Auswahl bleibt für die laufende Sitzung wirksam.
+      // Auswahl gilt weiter für die laufende Sitzung.
     }
   }
 
@@ -46,22 +45,21 @@
     root.dataset.themePreference = themePreference;
     root.dataset.theme = resolved;
     var metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) metaTheme.content = resolved === 'light' ? '#f5f5f7' : '#121316';
-    themeButtons.forEach(function (button) {
+    if (metaTheme) metaTheme.content = resolved === 'light' ? '#f5f5f7' : '#111214';
+    themeOptions.forEach(function (button) {
       button.setAttribute('aria-pressed', String(button.dataset.themeChoice === themePreference));
     });
-    if (themeToggle) {
-      themeToggle.checked = resolved === 'light';
-    }
+    if (themeToggle) themeToggle.checked = resolved === 'light';
   }
 
   applyTheme(themePreference);
 
-  themeButtons.forEach(function (button) {
+  themeOptions.forEach(function (button) {
     button.addEventListener('click', function () {
       var choice = button.dataset.themeChoice;
       savePref(THEME_KEY, choice);
       applyTheme(choice);
+      closeAllPopovers(true);
     });
   });
 
@@ -89,6 +87,46 @@
     }
   });
 
+  // Popover-Steuerung im Header (Theme & Sprache)
+  var popoverWraps = Array.prototype.slice.call(document.querySelectorAll('[data-popover]'));
+
+  function closeAllPopovers(returnFocus) {
+    popoverWraps.forEach(function (wrap) {
+      var trigger = wrap.querySelector('[data-popover-trigger]');
+      var menu = wrap.querySelector('[data-popover-menu]');
+      if (!menu || menu.hidden) return;
+      menu.hidden = true;
+      if (trigger) {
+        trigger.setAttribute('aria-expanded', 'false');
+        if (returnFocus && wrap.contains(document.activeElement)) trigger.focus();
+      }
+    });
+  }
+
+  popoverWraps.forEach(function (wrap) {
+    var trigger = wrap.querySelector('[data-popover-trigger]');
+    var menu = wrap.querySelector('[data-popover-menu]');
+    if (!trigger || !menu) return;
+    trigger.addEventListener('click', function (event) {
+      event.stopPropagation();
+      var willOpen = menu.hidden;
+      closeAllPopovers(false);
+      menu.hidden = !willOpen;
+      trigger.setAttribute('aria-expanded', String(willOpen));
+    });
+  });
+
+  document.addEventListener('click', function (event) {
+    var inside = popoverWraps.some(function (wrap) {
+      return wrap.contains(event.target);
+    });
+    if (!inside) closeAllPopovers(false);
+  });
+
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape') closeAllPopovers(true);
+  });
+
   // Sprach-Links behalten einen vorhandenen Abschnittsanker.
   document.querySelectorAll('[data-lang-switch]').forEach(function (link) {
     link.addEventListener('click', function () {
@@ -99,48 +137,9 @@
     });
   });
 
-  // Rechtsseiten enden hier — sie nutzen nur den Theme-Schalter.
+  // Rechtsseiten benötigen nur den Theme-Schalter.
   var siteHeader = document.querySelector('.site-header');
   if (!siteHeader) return;
-
-  // Globaler Pause-Schalter für Animationen
-  var savedMotion = readPref(MOTION_KEY);
-  var motionPaused = savedMotion === 'paused' || Boolean(prefersReduced && prefersReduced.matches);
-  var motionButtons = Array.prototype.slice.call(document.querySelectorAll('[data-motion-toggle]'));
-
-  function applyMotion() {
-    root.classList.toggle('motion-paused', motionPaused);
-    motionButtons.forEach(function (button) {
-      button.setAttribute('aria-pressed', String(motionPaused));
-      var pauseIcon = button.querySelector('[data-motion-icon="pause"]');
-      var playIcon = button.querySelector('[data-motion-icon="play"]');
-      var label = button.querySelector('[data-motion-label]');
-      if (pauseIcon) pauseIcon.hidden = motionPaused;
-      if (playIcon) playIcon.hidden = !motionPaused;
-      if (label) label.textContent = motionPaused ? (isEn ? 'Play' : 'Start') : 'Pause';
-    });
-  }
-
-  applyMotion();
-  motionButtons.forEach(function (button) {
-    button.addEventListener('click', function () {
-      motionPaused = !motionPaused;
-      savePref(MOTION_KEY, motionPaused ? 'paused' : 'running');
-      applyMotion();
-      if (!motionPaused && !wfManual) scheduleWf();
-      else clearTimeout(wfTimer);
-    });
-  });
-
-  if (prefersReduced && prefersReduced.addEventListener) {
-    prefersReduced.addEventListener('change', function (event) {
-      if (event.matches) {
-        motionPaused = true;
-        applyMotion();
-        clearTimeout(wfTimer);
-      }
-    });
-  }
 
   // Mobil-Menü
   var navMenuButton = document.getElementById('nav-menu-button');
@@ -154,6 +153,7 @@
 
   if (navMenuButton && landingNavigation) {
     navMenuButton.addEventListener('click', function () {
+      closeAllPopovers(false);
       setNavigationOpen(navMenuButton.getAttribute('aria-expanded') !== 'true', false);
     });
     landingNavigation.querySelectorAll('a').forEach(function (link) {
@@ -177,16 +177,7 @@
     });
   }
 
-  // Maus-Spotlight auf Bento-Karten
-  document.querySelectorAll('.spotlight-card').forEach(function (card) {
-    card.addEventListener('pointermove', function (event) {
-      var rect = card.getBoundingClientRect();
-      card.style.setProperty('--mx', event.clientX - rect.left + 'px');
-      card.style.setProperty('--my', event.clientY - rect.top + 'px');
-    });
-  });
-
-  // Sichtbarkeit von animierten Szenen verfolgen
+  // Sichtbarkeit für ruhige Schleifen
   var visibleMap = {};
   if ('IntersectionObserver' in window) {
     var observer = new IntersectionObserver(
@@ -197,119 +188,45 @@
       },
       { threshold: 0.2 },
     );
-    ['workflow-scene', 'automation-scene', 'feed-scene'].forEach(function (id) {
+    ['feed-bot', 'automatisierung'].forEach(function (id) {
       var node = document.getElementById(id);
       if (node) observer.observe(node);
     });
   }
 
   function isSceneActive(id) {
-    if (motionPaused || document.hidden) return false;
+    if (Boolean(prefersReduced && prefersReduced.matches) || document.hidden) return false;
     if (id in visibleMap) return visibleMap[id];
     return true;
   }
 
-  // 5-Schritte-Kreislauf
-  var wfButtons = Array.prototype.slice.call(document.querySelectorAll('[data-wf-step]'));
-  var wfPanels = Array.prototype.slice.call(document.querySelectorAll('[data-wf-panel]'));
-  var wfIndex = 0;
-  var wfManual = false;
-  var wfTimer = null;
-
-  function scheduleWf() {
-    clearTimeout(wfTimer);
-    if (wfManual || motionPaused || wfButtons.length < 2) return;
-    wfTimer = setTimeout(function () {
-      if (isSceneActive('workflow-scene')) setWf((wfIndex + 1) % wfButtons.length, false);
-      else scheduleWf();
-    }, 6500);
-  }
-
-  function setWf(index, manual) {
-    wfIndex = index;
-    if (manual) wfManual = true;
-    wfButtons.forEach(function (button, buttonIndex) {
-      var active = buttonIndex === index;
-      button.setAttribute('aria-selected', String(active));
-      button.tabIndex = active ? 0 : -1;
-      var fill = button.querySelector('.wf-progress-fill');
-      if (fill) {
-        fill.classList.remove('is-running');
-        void fill.offsetWidth;
-        if (active && !wfManual && !motionPaused) fill.classList.add('is-running');
-      }
-      if (wfPanels[buttonIndex]) wfPanels[buttonIndex].hidden = !active;
-    });
-    if (!manual) scheduleWf();
-    else clearTimeout(wfTimer);
-  }
-
-  if (wfButtons.length) {
-    wfButtons.forEach(function (button, index) {
-      button.addEventListener('click', function () {
-        setWf(index, true);
-      });
-      button.addEventListener('keydown', function (event) {
-        var next = index;
-        if (event.key === 'ArrowDown' || event.key === 'ArrowRight')
-          next = (index + 1) % wfButtons.length;
-        else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft')
-          next = (index + wfButtons.length - 1) % wfButtons.length;
-        else if (event.key === 'Home') next = 0;
-        else if (event.key === 'End') next = wfButtons.length - 1;
-        else return;
-        event.preventDefault();
-        setWf(next, true);
-        wfButtons[next].focus();
-      });
-    });
-    setWf(0, false);
-  }
-
-  // Vinted-Automatisierungs-Sequenz & Konten-Umschalter
-  var autoCards = Array.prototype.slice.call(document.querySelectorAll('[data-auto-step]'));
-  var autoPips = Array.prototype.slice.call(document.querySelectorAll('[data-auto-pip]'));
-  var autoPhase = 3;
-
-  function renderAutoPhase() {
-    autoCards.forEach(function (card, index) {
-      var visible = index <= autoPhase;
-      card.style.opacity = visible ? '1' : '0.32';
-      card.style.transform = visible ? 'translateY(0)' : 'translateY(6px)';
-    });
-    autoPips.forEach(function (pip, index) {
-      pip.classList.toggle('is-active', index === autoPhase);
-    });
-  }
-
-  if (autoCards.length) {
-    renderAutoPhase();
-    setInterval(function () {
-      if (!isSceneActive('automation-scene')) return;
-      autoPhase = (autoPhase + 1) % autoCards.length;
-      renderAutoPhase();
-    }, 2200);
-  }
-
-  var accButtons = Array.prototype.slice.call(document.querySelectorAll('[data-acc-switch]'));
-  var accLabel = document.getElementById('auto-acc-label');
-  accButtons.forEach(function (button) {
+  // Vinted-Feed-Bot Filter & dezentes Aufleuchten neuer Treffer
+  var feedRows = Array.prototype.slice.call(document.querySelectorAll('#feed-list li'));
+  var feedButtons = Array.prototype.slice.call(document.querySelectorAll('[data-feed-filter]'));
+  feedButtons.forEach(function (button) {
     button.addEventListener('click', function () {
-      var isVintage = button.dataset.accSwitch === 'vintage';
-      if (accLabel) {
-        accLabel.textContent = isVintage
-          ? isEn
-            ? '@vintage.fund · Vintage Sweatshirt (€40.00)'
-            : '@vintage.fund · Vintage Sweatshirt (40,00 €)'
-          : isEn
-            ? '@streetwear.drop · Heavy Hoodie (€50.00)'
-            : '@streetwear.drop · Heavy Hoodie (50,00 €)';
-      }
-      accButtons.forEach(function (candidate) {
+      var filter = button.dataset.feedFilter;
+      feedButtons.forEach(function (candidate) {
         candidate.setAttribute('aria-pressed', String(candidate === button));
+      });
+      feedRows.forEach(function (row) {
+        row.hidden = filter !== 'all' && row.dataset.cat !== filter;
       });
     });
   });
+
+  if (feedRows.length) {
+    setInterval(function () {
+      if (!isSceneActive('feed-bot')) return;
+      var first = feedRows.find(function (row) {
+        return !row.hidden;
+      });
+      if (!first) return;
+      first.classList.remove('fb-fresh-row');
+      void first.offsetWidth;
+      first.classList.add('fb-fresh-row');
+    }, 4200);
+  }
 
   // KI-Fotostudio Vorher/Nachher-Regler & Format
   var baSlider = document.getElementById('ba-slider');
@@ -333,13 +250,57 @@
     });
   });
 
+  // Automatisierung & Relisting Reiter + Sequenz
+  var autoTabs = Array.prototype.slice.call(document.querySelectorAll('[data-auto-tab]'));
+  var autoPanels = Array.prototype.slice.call(document.querySelectorAll('[data-auto-panel]'));
+  autoTabs.forEach(function (tab, index) {
+    tab.addEventListener('click', function () {
+      var target = tab.dataset.autoTab;
+      autoTabs.forEach(function (candidate) {
+        var active = candidate === tab;
+        candidate.setAttribute('aria-selected', String(active));
+        candidate.tabIndex = active ? 0 : -1;
+      });
+      autoPanels.forEach(function (panel) {
+        panel.hidden = panel.dataset.autoPanel !== target;
+      });
+    });
+    tab.addEventListener('keydown', function (event) {
+      var next = index;
+      if (event.key === 'ArrowRight') next = (index + 1) % autoTabs.length;
+      else if (event.key === 'ArrowLeft') next = (index + autoTabs.length - 1) % autoTabs.length;
+      else return;
+      event.preventDefault();
+      autoTabs[next].click();
+      autoTabs[next].focus();
+    });
+  });
+
+  var autoCards = Array.prototype.slice.call(document.querySelectorAll('[data-auto-step]'));
+  var autoPhase = autoCards.length - 1;
+  function renderAutoPhase() {
+    autoCards.forEach(function (card, idx) {
+      var show = idx <= autoPhase;
+      card.style.opacity = show ? '1' : '0.32';
+      card.style.transform = show ? 'translateY(0)' : 'translateY(5px)';
+    });
+  }
+  if (autoCards.length) {
+    renderAutoPhase();
+    setInterval(function () {
+      if (!isSceneActive('automatisierung')) return;
+      autoPhase = (autoPhase + 1) % autoCards.length;
+      renderAutoPhase();
+    }, 2200);
+  }
+
   // ChatGPT & Claude MCP-Simulator
   var mcpData = isEn
     ? {
         margin: {
-          q: 'What was my margin in November across all marketplaces?',
+          q: 'What was my margin this month across all marketplaces?',
           tool: 'flipbase.read_records(sales, 2026-11)',
-          a: 'Your November margin is 61.0% (€2,940 profit across 118 sales). Vinted led with 64.2%.',
+          a: 'Your margin this month is 61.0% (€2,940 profit across 118 sales). Vinted led with 64.2%.',
         },
         stale: {
           q: 'Which items have been in stock for over 30 days?',
@@ -354,14 +315,14 @@
       }
     : {
         margin: {
-          q: 'Wie hoch war meine Marge im November über alle Plattformen?',
+          q: 'Wie hoch war meine Marge diesen Monat über alle Marktplätze?',
           tool: 'flipbase.read_records(sales, 2026-11)',
-          a: 'Im November liegt deine Marge bei 61,0 % (2.940 € Gewinn aus 118 Verkäufen). Stärkster Kanal war Vinted mit 64,2 %.',
+          a: 'Diesen Monat liegt deine Marge bei 61,0 % (2.940 € Gewinn aus 118 Verkäufen). Stärkster Kanal war Vinted mit 64,2 %.',
         },
         stale: {
           q: 'Welche Artikel liegen schon über 30 Tage im Bestand?',
           tool: 'flipbase.read_records(inventory, age > 30d)',
-          a: 'Ich habe 4 Artikel gefunden — u. a. Windbreaker (37 Tage) und Straight Jeans (32 Tage). Soll ich für beide ein Vinted-Relisting planen?',
+          a: 'Ich habe 4 Artikel gefunden — u. a. Windbreaker (37 Tage) und Straight Jeans (32 Tage). Soll ich dafür ein Vinted-Relisting planen?',
         },
         sale: {
           q: 'Erfasse einen Vinted-Verkauf: Vintage Sweatshirt für 39 €.',
@@ -392,33 +353,6 @@
       mcpChat.append(q, tool, reply);
     });
   });
-
-  // Live-Feed-Filter & Fresh-Row-Aufleuchten
-  var feedRows = Array.prototype.slice.call(document.querySelectorAll('#feed-list li'));
-  var feedButtons = Array.prototype.slice.call(document.querySelectorAll('[data-feed-filter]'));
-  feedButtons.forEach(function (button) {
-    button.addEventListener('click', function () {
-      var filter = button.dataset.feedFilter;
-      feedButtons.forEach(function (candidate) {
-        candidate.setAttribute('aria-pressed', String(candidate === button));
-      });
-      feedRows.forEach(function (row) {
-        row.hidden = filter !== 'all' && row.dataset.cat !== filter;
-      });
-    });
-  });
-  if (feedRows.length) {
-    setInterval(function () {
-      if (!isSceneActive('feed-scene')) return;
-      var first = feedRows.find(function (row) {
-        return !row.hidden;
-      });
-      if (!first) return;
-      first.classList.remove('fb-fresh-row');
-      void first.offsetWidth;
-      first.classList.add('fb-fresh-row');
-    }, 4200);
-  }
 
   // Beta-Cloud-Konten-Stepper
   var betaSeats = 1;
@@ -454,9 +388,15 @@
     });
   }
 
-  // Feature-Detail-Modal in den Preiskarten
+  // Feature-Detail-Modal in den Preiskarten (exakte Texte aus subscription-features.ts)
   var featureDetails = isEn
     ? {
+        cloud: {
+          kicker: 'Vinted cloud accounts',
+          title: 'Connect Vinted accounts',
+          body: 'Choose how many Vinted accounts you want to run in the cloud.',
+          benefit: 'You do not need a cloud account for eBay or Kleinanzeigen.',
+        },
         vinted: {
           kicker: 'Marketplace',
           title: 'Your Vinted account in Flipbase',
@@ -475,20 +415,51 @@
           body: 'Copy text and original photos from your own Vinted listing into a Kleinanzeigen draft. Requires the connected browser extension and a supported private target account.',
           benefit: 'Your photos and descriptions are ready when listing on a second channel.',
         },
-        feed: {
-          kicker: 'Sourcing',
-          title: 'Find new Vinted offers in the live feed',
-          body: 'Define your search filters and follow newly incoming listings in one feed. Open promising finds directly on Vinted.',
-          benefit: 'Included in Beta, Pro, and Ultra (not in Standard).',
+        listings: {
+          kicker: 'Listings',
+          title: 'Create listings for your stock',
+          body: 'Create a listing with title, price, description, and photos. Marketplace publishing rules apply.',
+          benefit: 'Whether you create 20 or 200 listings a month, your plan price stays the same.',
+        },
+        relist: {
+          kicker: 'Automation',
+          title: 'Schedule Vinted relistings',
+          body: 'Choose an existing listing and the target date for relisting. Photos, description, and price carry over and can be adjusted before publishing.',
+          benefit: 'Prepare a full week of relistings in one go.',
         },
         automation: {
           kicker: 'Automation',
-          title: 'Favorite messages and automatic offers',
-          body: 'When someone favorites your Vinted item, Flipbase sends one of your message templates and optionally follows up with an offer in euro or percent.',
+          title: 'Message buyers after they favorite an item',
+          body: 'When someone favorites your Vinted item, Flipbase sends one of your message templates on your schedule.',
           benefit: 'Earlier favorites and existing chats are skipped.',
         },
-        credits: {
+        offers: {
+          kicker: 'Automation',
+          title: 'Send a discount offer after a favorite',
+          body: 'Enable offers alongside your favorite messages. Flipbase sends a Vinted offer with your euro or percent discount.',
+          benefit: 'For a €40 item, a 10% discount sends a €36 offer.',
+        },
+        inventory: {
+          kicker: 'Operations',
+          title: 'Manage purchases, inventory, and sales',
+          body: 'Record purchase prices, locate items by SKU, and match every sale to its exact unit.',
+          benefit: 'Always know what is in stock and what you earned per item.',
+        },
+        finance: {
+          kicker: 'Accounting',
+          title: 'Prepare figures for your tax advisor',
+          body: 'Review sales for the selected month and export postings as a DATEV batch. Margin-taxed items (§ 25a UStG) have a dedicated journal.',
+          benefit:
+            'The preliminary income-surplus overview gives you a monthly check before handoff.',
+        },
+        photos: {
           kicker: 'AI photo studio',
+          title: 'Turn product photos into model shots',
+          body: 'Take a quick hanger photo and let Flipbase generate a studio model shot or swap the background.',
+          benefit: 'You pick the photo for your listing. Your original stays intact.',
+        },
+        credits: {
+          kicker: 'AI credits',
           title: 'Your monthly AI credit balance',
           body: 'A model photo costs 10 credits, a background change up to 20 credits. Unused subscription credits expire at the end of the billing period.',
           benefit: 'Separately purchased credits do not expire.',
@@ -505,15 +476,20 @@
           body: 'Connect a compatible AI app via MCP to query inventory and sales, or record a sale once you grant write access.',
           benefit: 'You decide which data and accounts each AI app can access.',
         },
-        finance: {
-          kicker: 'Accounting',
-          title: 'Prepare figures for your tax advisor',
-          body: 'Review sales for the selected month and export postings as a DATEV batch. Margin-taxed items (§ 25a UStG) have a dedicated journal.',
-          benefit:
-            'The preliminary income-surplus overview gives you a monthly check before handoff.',
+        feed: {
+          kicker: 'Sourcing',
+          title: 'Find new Vinted offers faster',
+          body: 'Define your search filters and track newly published Vinted listings in your personal live feed.',
+          benefit: 'Included in Beta, Pro, and Ultra (not in Standard).',
         },
       }
     : {
+        cloud: {
+          kicker: 'Vinted-Cloud-Konten',
+          title: 'Vinted-Konten verbinden',
+          body: 'Wähle, wie viele Vinted-Konten du in der Cloud nutzen möchtest.',
+          benefit: 'Für eBay und Kleinanzeigen brauchst du kein Cloud-Konto.',
+        },
         vinted: {
           kicker: 'Marktplatz',
           title: 'Dein Vinted-Konto in Flipbase',
@@ -534,23 +510,57 @@
           benefit:
             'Deine Fotos und Beschreibung sind schon da, wenn du den Artikel auf einem zweiten Marktplatz anbietest.',
         },
-        feed: {
-          kicker: 'Einkauf',
-          title: 'Neue Vinted-Angebote für deinen Einkauf finden',
-          body: 'Lege deinen Suchbereich fest und verfolge neu eingehende Angebote im Feed. Öffne interessante Treffer, um den Artikel genauer zu prüfen.',
-          benefit: 'Während der Beta ab dem ersten Konto dabei. Regulär ab Pro enthalten.',
+        listings: {
+          kicker: 'Inserate',
+          title: 'Inserate für deinen Warenbestand erstellen',
+          body: 'Lege ein Listing mit Titel, Preis, Beschreibung und Fotos an. Für die Veröffentlichung gelten die Vorgaben des jeweiligen Marktplatzes.',
+          benefit:
+            'Ob du im Monat 20 oder 200 Listings in Flipbase erstellst, dein Tarifpreis bleibt gleich.',
+        },
+        relist: {
+          kicker: 'Automatisierung',
+          title: 'Vinted-Listings zum Wunschtermin veröffentlichen',
+          body: 'Wähle ein bestehendes Inserat und den Termin für das Relisting. Fotos, Beschreibung und Preis werden übernommen. Vor der Veröffentlichung kannst du sie anpassen.',
+          benefit: 'Du kannst die Listings für die Woche in einem Durchgang vorbereiten.',
         },
         automation: {
           kicker: 'Automatisierung',
-          title: 'Favoritennachrichten & automatische Preisangebote',
-          body: 'Speichert jemand deinen Vinted-Artikel als Favoriten, verschickt Flipbase eine deiner Textvorlagen und optional ein Preisangebot mit deinem Nachlass in Euro oder Prozent.',
+          title: 'Interessenten nach einer Favorisierung anschreiben',
+          body: 'Speichert jemand deinen Vinted-Artikel als Favoriten, verschickt Flipbase eine deiner Textvorlagen. Du legst fest, wann die Nachricht ankommt.',
           benefit: 'Frühere Favorisierungen und bestehende Gespräche werden ausgelassen.',
         },
-        credits: {
+        offers: {
+          kicker: 'Automatisierung',
+          title: 'Nach einer Favorisierung einen Rabatt anbieten',
+          body: 'Schalte das Preisangebot bei deinen Favoritennachrichten ein. Nach der Nachricht sendet Flipbase ein Vinted-Angebot mit deinem Nachlass in Euro oder Prozent.',
+          benefit: 'Bei einem Artikel für 40 € ergibt ein Nachlass von 10 % ein Angebot über 36 €.',
+        },
+        inventory: {
+          kicker: 'Warenwirtschaft',
+          title: 'Einkauf, Lagerbestand und Verkauf verwalten',
+          body: 'Erfasse den Einkaufspreis deiner Ware, finde Artikel über ihre SKU und ordne den Verkauf dem passenden Einzelstück zu.',
+          benefit:
+            'So siehst du, was noch auf Lager liegt und welchen Erlös du für einen Artikel erzielt hast.',
+        },
+        finance: {
+          kicker: 'Buchhaltung',
+          title: 'Zahlen für deine Steuerkanzlei vorbereiten',
+          body: 'Prüfe deine Verkäufe im gewählten Monat und exportiere die Buchungen als DATEV-Buchungsstapel. Für differenzbesteuerte Ware kannst du ein separates Journal exportieren.',
+          benefit:
+            'Die vorläufige Einnahmenüberschussrechnung (EÜR) gibt dir eine Monatsübersicht zur weiteren Prüfung.',
+        },
+        photos: {
           kicker: 'KI-Fotostudio',
+          title: 'Aus deinem Artikelfoto ein Modelbild erstellen',
+          body: 'Fotografiere zum Beispiel eine Jacke auf dem Bügel. Die Bild-KI zeigt sie an einem Model. Du kannst auch den Hintergrund eines vorhandenen Fotos austauschen.',
+          benefit: 'Du wählst das Bild für dein Inserat aus. Das Original bleibt erhalten.',
+        },
+        credits: {
+          kicker: 'KI-Guthaben',
           title: 'Das monatliche KI-Guthaben deines Abos',
-          body: 'Die monatlichen Credits gehören zu deinem Abo und verfallen am Ende des Abrechnungszeitraums. Ein Tragebild kostet 10 Credits, ein Hintergrundwechsel bis zu 20 Credits.',
-          benefit: 'Separat gekaufte Credits bleiben erhalten.',
+          body: 'Die monatlichen Credits gehören zu deinem Abo und verfallen am Ende des Abrechnungszeitraums. Separat gekaufte Credits bleiben erhalten. Ein Tragebild kostet 10 Credits, ein Hintergrundwechsel bis zu 20 Credits.',
+          benefit:
+            'Du kannst dein Guthaben dort einsetzen, wo es für deine Artikel am meisten bringt.',
         },
         team: {
           kicker: 'Team',
@@ -562,15 +572,14 @@
         mcp: {
           kicker: 'KI-App-Anbindung',
           title: 'Bestand und Verkäufe aus deiner KI-App verwalten',
-          body: 'Verbinde eine kompatible KI-App über MCP mit Flipbase. Frage Bestandsdaten ab oder erfasse bei erteilter Schreibfreigabe einen Verkauf.',
+          body: 'Verbinde eine kompatible KI-App über MCP mit Flipbase. Frage etwa Bestandsdaten ab oder erfasse bei erteilter Schreibfreigabe einen Verkauf.',
           benefit: 'Du bestimmst, auf welche Daten und Konten deine KI-App zugreifen darf.',
         },
-        finance: {
-          kicker: 'Buchhaltung',
-          title: 'Zahlen für deine Steuerkanzlei vorbereiten',
-          body: 'Prüfe deine Verkäufe im gewählten Monat und exportiere die Buchungen als DATEV-Buchungsstapel. Für differenzbesteuerte Ware kannst du ein separates Journal exportieren.',
-          benefit:
-            'Die vorläufige Einnahmenüberschussrechnung (EÜR) gibt dir eine Monatsübersicht zur weiteren Prüfung.',
+        feed: {
+          kicker: 'Vinted-Live-Feed',
+          title: 'Neue Vinted-Angebote für deinen Einkauf finden',
+          body: 'Lege deinen Suchbereich fest und verfolge neu eingehende Angebote sofort im persönlichen Feed. So kannst du schneller reagieren als andere.',
+          benefit: 'Während der Beta ab dem ersten Konto dabei. Regulär ab Pro enthalten.',
         },
       };
 
@@ -618,4 +627,18 @@
       closeFeatureModal();
     }
   });
+
+  // Interaktiver Cursor-Licht-Effekt auf der großen Footer-Wortmarke
+  var wordmark = document.getElementById('footer-wordmark');
+  if (wordmark) {
+    wordmark.addEventListener('pointermove', function (event) {
+      var rect = wordmark.getBoundingClientRect();
+      wordmark.style.setProperty('--fx', event.clientX - rect.left + 'px');
+      wordmark.style.setProperty('--fy', event.clientY - rect.top + 'px');
+      wordmark.classList.add('is-lit');
+    });
+    wordmark.addEventListener('pointerleave', function () {
+      wordmark.classList.remove('is-lit');
+    });
+  }
 })();

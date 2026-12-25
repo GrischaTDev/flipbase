@@ -6,7 +6,7 @@
     <title>Flipbase: Reselling-Software für Vinted, eBay &amp; Kleinanzeigen</title>
     <meta
       name="description"
-      content="Einkäufe, KI-Fotostudio, Multi-Kanal-Inserate, Vinted-Automatisierung, Versand und DATEV in einem System — optional direkt per ChatGPT &amp; Claude steuerbar."
+      content="Reselling automatisieren und schneller verkaufen: Vinted-Feed-Bot, KI-Fotostudio, automatische Nachrichten und Preisangebote, Einkäufe, Verkäufe und Gewinne auf Vinted, eBay und Kleinanzeigen."
     />
     <link rel="canonical" href="https://flipbase.de/" />
     <link rel="alternate" hreflang="de" href="https://flipbase.de/" />
@@ -22,12 +22,12 @@
     />
     <meta
       property="og:description"
-      content="Dein Reselling in einem System: Einkauf, KI-Fotostudio, Automatisierung, Versand, Gewinn und DATEV — für Vinted, eBay und Kleinanzeigen."
+      content="Finde gute Artikel als Erster, erstelle Studiofotos mit KI, automatisiere deinen Vinted-Alltag und behalte Einkäufe, Verkäufe und Gewinne im Blick."
     />
     <meta property="og:image" content="https://flipbase.de/images/og-flipbase.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="https://flipbase.de/images/og-flipbase.jpg" />
-    <meta name="theme-color" content="#121316" />
+    <meta name="theme-color" content="#111214" />
     <link rel="icon" href="/favicon.ico" />
     <link rel="stylesheet" href="/fonts/fonts.css" />
     <link rel="stylesheet" href="/site.css" />
@@ -52,7 +52,7 @@
             "inLanguage": "de",
             "url": "https://flipbase.de/",
             "publisher": { "@id": "https://flipbase.de/#organization" },
-            "description": "Reselling-Software für Vinted, eBay und Kleinanzeigen: Einkauf, Bestand, KI-Fotostudio, Automatisierung, Versand, ChatGPT/Claude MCP und DATEV-Export.",
+            "description": "Reselling-Software für Vinted, eBay und Kleinanzeigen mit Vinted-Feed-Bot, KI-Fotostudio, Automatisierungen, Einkauf, Verkauf und ChatGPT/Claude MCP.",
             "offers": {
               "@type": "AggregateOffer",
               "priceCurrency": "EUR",
@@ -80,122 +80,27 @@
         </a>
 
         <nav id="landing-navigation" class="kopf-nav" aria-label="Seitennavigation">
-          <a href="#workflow">Ablauf</a>
-          <a href="#features">Funktionen</a>
-          <a href="#ki">KI &amp; MCP</a>
+          <a href="#feed-bot">Feed-Bot</a>
+          <a href="#ki-studio">KI-Studio</a>
+          <a href="#automatisierung">Automatisierung</a>
           <a href="#pricing">Pakete</a>
           <a href="#faq">FAQ</a>
-
-          <div class="mobile-controls">
-            <div class="theme-switcher" role="group" aria-label="Darstellung wählen">
-              <button
-                type="button"
-                class="theme-option"
-                data-theme-choice="dark"
-                aria-pressed="true"
-                aria-label="Dunkles Design"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-                </svg>
-              </button>
-              <button
-                type="button"
-                class="theme-option"
-                data-theme-choice="light"
-                aria-pressed="false"
-                aria-label="Helles Design"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <circle cx="12" cy="12" r="4" />
-                  <path
-                    d="M12 2v2M12 20v2m-7.07-15.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2m-15.66 5.66-1.41 1.41m14.14-14.14-1.41 1.41"
-                  />
-                </svg>
-              </button>
-              <button
-                type="button"
-                class="theme-option"
-                data-theme-choice="system"
-                aria-pressed="false"
-                aria-label="Systemeinstellung nutzen"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <rect x="2" y="3" width="20" height="14" rx="2" />
-                  <path d="M8 21h8m-4-4v4" />
-                </svg>
-              </button>
-            </div>
-            <button
-              type="button"
-              class="ctrl-btn"
-              data-motion-toggle
-              aria-pressed="false"
-              aria-label="Animationen pausieren oder starten"
-            >
-              <svg
-                data-motion-icon="pause"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.2"
-                aria-hidden="true"
-              >
-                <rect x="6" y="4" width="4" height="16" rx="1" />
-                <rect x="14" y="4" width="4" height="16" rx="1" />
-              </svg>
-              <svg
-                data-motion-icon="play"
-                hidden
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.2"
-                aria-hidden="true"
-              >
-                <polygon points="6 4 20 12 6 20 6 4" />
-              </svg>
-              <span data-motion-label>Pause</span>
-            </button>
-            <a class="lang-link" href="/en/" hreflang="en" lang="en" data-lang-switch>EN</a>
-          </div>
         </nav>
 
         <div class="kopf-aktionen">
-          <div class="theme-switcher desktop-only" role="group" aria-label="Darstellung wählen">
+          <!-- Kompaktes Theme-Popover: Dunkel / Hell / System -->
+          <div class="header-popover" data-popover>
             <button
               type="button"
-              class="theme-option"
-              data-theme-choice="dark"
-              aria-pressed="true"
-              aria-label="Dunkles Design"
-              title="Dunkel"
+              class="popover-trigger"
+              data-popover-trigger
+              aria-expanded="false"
+              aria-controls="theme-menu"
+              aria-label="Darstellung wählen"
+              title="Darstellung"
             >
               <svg
+                data-theme-icon="dark"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -206,16 +111,8 @@
               >
                 <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
               </svg>
-            </button>
-            <button
-              type="button"
-              class="theme-option"
-              data-theme-choice="light"
-              aria-pressed="false"
-              aria-label="Helles Design"
-              title="Hell"
-            >
               <svg
+                data-theme-icon="light"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -229,16 +126,8 @@
                   d="M12 2v2M12 20v2m-7.07-15.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2m-15.66 5.66-1.41 1.41m14.14-14.14-1.41 1.41"
                 />
               </svg>
-            </button>
-            <button
-              type="button"
-              class="theme-option"
-              data-theme-choice="system"
-              aria-pressed="false"
-              aria-label="Systemeinstellung nutzen"
-              title="System"
-            >
               <svg
+                data-theme-icon="system"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -251,50 +140,106 @@
                 <path d="M8 21h8m-4-4v4" />
               </svg>
             </button>
+            <div
+              id="theme-menu"
+              class="popover-menu"
+              data-popover-menu
+              role="group"
+              aria-label="Darstellung"
+              hidden
+            >
+              <button
+                type="button"
+                class="popover-item"
+                data-theme-choice="dark"
+                aria-pressed="true"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+                </svg>
+                <span>Dunkel</span>
+                <span class="popover-check" aria-hidden="true">✓</span>
+              </button>
+              <button
+                type="button"
+                class="popover-item"
+                data-theme-choice="light"
+                aria-pressed="false"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2M12 20v2M2 12h2m16 0h2" />
+                </svg>
+                <span>Hell</span>
+                <span class="popover-check" aria-hidden="true">✓</span>
+              </button>
+              <button
+                type="button"
+                class="popover-item"
+                data-theme-choice="system"
+                aria-pressed="false"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <rect x="2" y="3" width="20" height="14" rx="2" />
+                  <path d="M8 21h8m-4-4v4" />
+                </svg>
+                <span>System</span>
+                <span class="popover-check" aria-hidden="true">✓</span>
+              </button>
+            </div>
           </div>
 
-          <button
-            type="button"
-            class="ctrl-btn desktop-only"
-            data-motion-toggle
-            aria-pressed="false"
-            aria-label="Animationen pausieren oder starten"
-            title="Animationen pausieren"
-          >
-            <svg
-              data-motion-icon="pause"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.2"
-              aria-hidden="true"
+          <!-- Kompaktes Sprach-Popover -->
+          <div class="header-popover" data-popover>
+            <button
+              type="button"
+              class="popover-trigger"
+              data-popover-trigger
+              aria-expanded="false"
+              aria-controls="lang-menu"
+              aria-label="DE – Sprache wählen"
             >
-              <rect x="6" y="4" width="4" height="16" rx="1" />
-              <rect x="14" y="4" width="4" height="16" rx="1" />
-            </svg>
-            <svg
-              data-motion-icon="play"
-              hidden
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.2"
-              aria-hidden="true"
-            >
-              <polygon points="6 4 20 12 6 20 6 4" />
-            </svg>
-            <span data-motion-label>Pause</span>
-          </button>
-
-          <a
-            class="lang-link desktop-only"
-            href="/en/"
-            hreflang="en"
-            lang="en"
-            aria-label="Switch to English"
-            data-lang-switch
-            >EN</a
-          >
+              <span>DE</span>
+              <svg
+                class="chev"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                aria-hidden="true"
+              >
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+            <div id="lang-menu" class="popover-menu" data-popover-menu hidden>
+              <a class="popover-item" href="/" hreflang="de" aria-current="page">
+                <span>Deutsch</span>
+                <span class="popover-check" aria-hidden="true">✓</span>
+              </a>
+              <a class="popover-item" href="/en/" hreflang="en" lang="en" data-lang-switch>
+                <span>English</span>
+                <span class="popover-check" aria-hidden="true">✓</span>
+              </a>
+            </div>
+          </div>
 
           <a class="kopf-cta" href="https://app.flipbase.de">Anmelden</a>
 
@@ -336,2006 +281,1336 @@
     <main>
       <!-- 1. HERO -->
       <section class="hero container">
+        <div class="hero-glow" aria-hidden="true"></div>
         <div class="hero-copy">
           <div class="hero-badge reveal">
-            <span class="live-dot" aria-hidden="true"></span>
-            <span>Beta · Multi-Account, KI-Fotostudio &amp; ChatGPT/Claude MCP</span>
+            <i aria-hidden="true"></i>
+            <span>Beta · Für Vinted, eBay und Kleinanzeigen</span>
           </div>
 
           <h1 class="reveal d1" tabindex="-1">
-            Dein Reselling. Ein System<br />
-            <span class="marker-wrap">von Fund bis DATEV.</span>
+            Reselling automatisieren.<br />
+            <span>Schneller verkaufen.</span>
           </h1>
 
           <p class="hero-lead reveal d2">
-            Einkäufe, KI-Produktfotos, Multi-Kanal-Inserate, Vinted-Automatisierung, Versand und
-            vorbereitende Buchhaltung in einer einzigen Oberfläche — optional direkt per ChatGPT
-            &amp; Claude steuerbar.
+            Finde gute Artikel als Erster, erstelle Studiofotos mit KI, automatisiere deinen
+            Vinted-Alltag und behalte Einkäufe, Verkäufe und Gewinne auf allen Marktplätzen im
+            Blick.
           </p>
 
           <div class="hero-actions reveal d3">
             <a class="btn-brand hero-beta-cta" href="#beta-anmeldung">
               Kostenlos für die Beta bewerben →
             </a>
-            <a class="btn-ghost" href="#workflow">Ablauf entdecken</a>
+            <a class="btn-ghost" href="#feed-bot">Funktionen ansehen</a>
           </div>
 
-          <p class="hero-note reveal d4">
-            Kostenlose lokale Basis-Beta · Optionale Cloud-Tarife ab 9,99 € / Monat · Monatlich
-            kündbar
-          </p>
+          <p class="hero-note reveal d4">Kostenlose Beta · Zugang nach Freischaltung</p>
         </div>
 
-        <!-- Interaktives Flipbase-OS-Fenster -->
-        <div class="os-window reveal d4" role="region" aria-label="Interaktive Flipbase-Vorschau">
-          <div class="os-topbar">
-            <div class="os-dots">
-              <i style="background: #ff5f57"></i>
-              <i style="background: #febc2e"></i>
-              <i style="background: #28c840"></i>
-              <span class="os-url">app.flipbase.de — Live-Vorschau (Beispieldaten)</span>
+        <!-- Echte Flipbase-Produktansichten als ruhige App-Vorschau -->
+        <div class="app-showcase reveal d4" role="region" aria-label="Echte Flipbase-Ansichten">
+          <div class="app-showcase-bar">
+            <span class="app-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="app-showcase-url">app.flipbase.de</span>
+            <span style="width: 42px" aria-hidden="true"></span>
+          </div>
+          <div class="app-showcase-body">
+            <nav class="app-nav" aria-label="Ansichten in Flipbase">
+              <div role="tablist" aria-label="Flipbase Seiten" style="display: contents">
+                <span class="app-nav-group">Warenwirtschaft</span>
+                <button
+                  type="button"
+                  class="app-tab"
+                  role="tab"
+                  aria-selected="true"
+                  data-showcase-page="overview"
+                  tabindex="0"
+                >
+                  Übersicht
+                </button>
+                <button
+                  type="button"
+                  class="app-tab"
+                  role="tab"
+                  aria-selected="false"
+                  data-showcase-page="purchases"
+                  tabindex="-1"
+                >
+                  Einkäufe
+                </button>
+                <button
+                  type="button"
+                  class="app-tab"
+                  role="tab"
+                  aria-selected="false"
+                  data-showcase-page="sales"
+                  tabindex="-1"
+                >
+                  Verkäufe
+                </button>
+                <span class="app-nav-group">Marktplätze</span>
+                <button
+                  type="button"
+                  class="app-tab"
+                  role="tab"
+                  aria-selected="false"
+                  data-showcase-page="vinted"
+                  tabindex="-1"
+                >
+                  <img src="/images/product-demo/vinted.svg" alt="" width="15" height="15" />
+                  Vinted
+                </button>
+                <button
+                  type="button"
+                  class="app-tab"
+                  role="tab"
+                  aria-selected="false"
+                  data-showcase-page="feed"
+                  tabindex="-1"
+                >
+                  Vinted-Feed
+                </button>
+                <button
+                  type="button"
+                  class="app-tab"
+                  role="tab"
+                  aria-selected="false"
+                  data-showcase-page="ebay"
+                  tabindex="-1"
+                >
+                  <img src="/images/product-demo/ebay.svg" alt="" width="15" height="15" />
+                  eBay
+                </button>
+                <button
+                  type="button"
+                  class="app-tab"
+                  role="tab"
+                  aria-selected="false"
+                  data-showcase-page="kleinanzeigen"
+                  tabindex="-1"
+                >
+                  <img src="/images/product-demo/kleinanzeigen.svg" alt="" width="15" height="15" />
+                  Kleinanzeigen
+                </button>
+                <span class="app-nav-group">Tools</span>
+                <button
+                  type="button"
+                  class="app-tab"
+                  role="tab"
+                  aria-selected="false"
+                  data-showcase-page="photos"
+                  tabindex="-1"
+                >
+                  Bildoptimierer
+                </button>
+              </div>
+            </nav>
+            <div class="app-screen">
+              <img
+                id="app-showcase-img"
+                src="/images/product-demo/overview-desktop-dark.webp"
+                width="1024"
+                height="1097"
+                alt="Flipbase Übersicht mit Umsatz, Gewinn, Marge und letzten Verkäufen."
+              />
             </div>
-            <div class="os-topbar-actions">
-              <span class="os-sync-pill">3 Vinted-Konten synchron</span>
-              <button
-                id="os-bell-btn"
-                class="os-bell-btn"
-                type="button"
-                aria-expanded="false"
-                aria-controls="os-bell-menu"
-                aria-label="Beispiel-Benachrichtigungen"
-              >
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. BLOCK: VINTED-FEED-BOT (eigenständig) -->
+      <section id="feed-bot" class="feature-band">
+        <div class="container feature-split">
+          <div class="feature-copy">
+            <p class="section-kicker is-brand">Vinted-Feed-Bot</p>
+            <h2>Schneller am Deal als alle anderen.</h2>
+            <p>
+              Lege persönliche Suchfilter für Marken, Kategorien, Größen und Preisgrenzen an. Neu
+              veröffentlichte Vinted-Artikel landen sofort in deinem eigenen Feed — damit du
+              reagieren kannst, bevor sie weg sind.
+            </p>
+            <ul class="feature-points">
+              <li>Eigene Filter für genau deine Marken und Preisbereiche</li>
+              <li>Neue Angebote sofort gebündelt an einem Ort sehen</li>
+              <li>Spannende Treffer direkt merken und auf Vinted öffnen</li>
+            </ul>
+          </div>
+
+          <div class="feature-visual">
+            <div class="stage">
+              <div class="feed-header">
+                <span class="live-pill">
+                  <span class="live-dot" aria-hidden="true"></span>
+                  Persönlicher Feed
+                </span>
+                <div class="seg-group" role="group" aria-label="Suchfilter umschalten">
+                  <button type="button" class="seg-btn" data-feed-filter="all" aria-pressed="true">
+                    Alle Filter
+                  </button>
+                  <button
+                    type="button"
+                    class="seg-btn"
+                    data-feed-filter="sweatshirts"
+                    aria-pressed="false"
+                  >
+                    Sweatshirts ≤ 20 €
+                  </button>
+                  <button
+                    type="button"
+                    class="seg-btn"
+                    data-feed-filter="jackets"
+                    aria-pressed="false"
+                  >
+                    Jacken ≤ 35 €
+                  </button>
+                </div>
+              </div>
+              <ul id="feed-list" class="feed-list">
+                <li class="feed-row" data-cat="sweatshirts">
+                  <span>
+                    <strong>Vintage Crewneck Sweatshirt · M</strong>
+                    <small>Sehr gut · gerade eben</small>
+                  </span>
+                  <span class="feed-price tnum">14 €</span>
+                </li>
+                <li class="feed-row" data-cat="jackets">
+                  <span>
+                    <strong>Windbreaker Half-Zip · L</strong>
+                    <small>Gut · vor 12 Sek.</small>
+                  </span>
+                  <span class="feed-price tnum">28 €</span>
+                </li>
+                <li class="feed-row" data-cat="sweatshirts">
+                  <span>
+                    <strong>Heavy Boxy Sweatshirt · L</strong>
+                    <small>Sehr gut · vor 29 Sek.</small>
+                  </span>
+                  <span class="feed-price tnum">19 €</span>
+                </li>
+                <li class="feed-row" data-cat="jackets">
+                  <span>
+                    <strong>Fleece Jacket · M</strong>
+                    <small>Sehr gut · vor 51 Sek.</small>
+                  </span>
+                  <span class="feed-price tnum">32 €</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. BLOCK: KI-FOTOSTUDIO (groß inszeniert, ohne Credits/EXIF) -->
+      <section id="ki-studio" class="feature-band">
+        <div class="container feature-split feature-split--reverse">
+          <div class="feature-copy">
+            <p class="section-kicker is-ai">KI-Fotostudio</p>
+            <h2>Vom Bügel ins Studio — in Sekunden.</h2>
+            <p>
+              Fotografiere deine Ware einfach auf dem Bügel. Die Bild-KI erstellt daraus ein
+              professionelles Modelbild oder tauscht den Hintergrund aus. Zuschneiden im passenden
+              Format inklusive — dein Originalfoto bleibt immer erhalten.
+            </p>
+            <ul class="feature-points is-ai">
+              <li>Realistische Tragebilder ohne eigenes Shooting</li>
+              <li>Hintergrund wechseln und Fotos direkt zuschneiden</li>
+              <li>Dein Originalbild wird niemals überschrieben</li>
+            </ul>
+          </div>
+
+          <div class="feature-visual">
+            <div class="stage stage--ai studio-stage">
+              <div id="ba-frame" class="ba-frame">
+                <img
+                  src="/images/studio-after.webp"
+                  width="800"
+                  height="1000"
+                  loading="lazy"
+                  alt="Nachher: Dunkelgrünes Vintage-Sweatshirt als Studio-Modelbild"
+                />
+                <img
+                  id="ba-before"
+                  class="ba-before"
+                  src="/images/studio-before.webp"
+                  width="800"
+                  height="1000"
+                  loading="lazy"
+                  alt="Vorher: Dunkelgrünes Vintage-Sweatshirt auf einem Holzbügel"
+                />
+                <span class="ba-tag ba-tag--left">Vorher</span>
+                <span class="ba-tag ba-tag--right">KI-Studio</span>
+                <div id="ba-divider" class="ba-divider" aria-hidden="true">
+                  <span class="ba-handle">↔</span>
+                </div>
+              </div>
+              <div class="ba-controls">
+                <label for="ba-slider" class="sr-only">Vorher-Nachher-Vergleich anpassen</label>
+                <input id="ba-slider" type="range" min="5" max="95" value="50" class="ba-range" />
+                <div class="ba-bottom">
+                  <div class="seg-group" role="group" aria-label="Format wählen">
+                    <button
+                      type="button"
+                      class="seg-btn"
+                      data-crop-ratio="4 / 5"
+                      aria-pressed="true"
+                    >
+                      4 : 5
+                    </button>
+                    <button
+                      type="button"
+                      class="seg-btn"
+                      data-crop-ratio="1 / 1"
+                      aria-pressed="false"
+                    >
+                      1 : 1
+                    </button>
+                  </div>
+                  <span>Zieh den Regler zum Vergleichen</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. BLOCK: VINTED-AUTOMATISIERUNG & RELISTING (#features für Analytics) -->
+      <section id="automatisierung" class="feature-band">
+        <div id="features" class="container feature-split">
+          <div class="feature-copy">
+            <p class="section-kicker is-brand">Automatisierung &amp; Relisting</p>
+            <h2>Weniger Routine.<br />Mehr Abschlüsse.</h2>
+            <p>
+              Lass wiederkehrende Vinted-Aufgaben nach deinen Regeln laufen: automatische
+              Favoritennachrichten, Preisangebote, stufenweise Verhandlungen und geplante Relistings
+              — auch über mehrere Konten in einem Postfach.
+            </p>
+            <ul class="feature-points">
+              <li>Favoritennachrichten und Rabattangebote in Euro oder Prozent</li>
+              <li>Preisverhandlungen mit fester Untergrenze</li>
+              <li>Relistings für die ganze Woche in einem Durchgang planen</li>
+            </ul>
+          </div>
+
+          <div class="feature-visual">
+            <div class="stage">
+              <div class="seg-group auto-tabs" role="tablist" aria-label="Automatisierung ansehen">
+                <button
+                  type="button"
+                  class="seg-btn"
+                  role="tab"
+                  aria-selected="true"
+                  data-auto-tab="favorites"
+                  tabindex="0"
+                >
+                  Favoriten &amp; Angebote
+                </button>
+                <button
+                  type="button"
+                  class="seg-btn"
+                  role="tab"
+                  aria-selected="false"
+                  data-auto-tab="negotiation"
+                  tabindex="-1"
+                >
+                  Verhandlung
+                </button>
+                <button
+                  type="button"
+                  class="seg-btn"
+                  role="tab"
+                  aria-selected="false"
+                  data-auto-tab="relist"
+                  tabindex="-1"
+                >
+                  Relisting
+                </button>
+              </div>
+
+              <div class="auto-panel" data-auto-panel="favorites" role="tabpanel">
+                <div class="auto-card" data-auto-step="0">
+                  <strong>Neue Favorisierung</strong>
+                  <p>Vintage Sweatshirt · 40,00 €</p>
+                </div>
+                <div class="auto-card" data-auto-step="1">
+                  <strong>Favoritennachricht gesendet</strong>
+                  <p>„Hey! Danke fürs Speichern — schreib mir gern bei Fragen zu Maßen.“</p>
+                </div>
+                <div class="auto-card auto-card--split" data-auto-step="2">
+                  <div>
+                    <strong>Preisangebot (−10 %)</strong>
+                    <p>Automatisch nach deiner Vorlage</p>
+                  </div>
+                  <span class="price-badge tnum">36,00 €</span>
+                </div>
+                <div class="auto-card auto-card--done" data-auto-step="3">
+                  <span>Angebot angenommen</span>
+                  <span class="tnum">36,00 €</span>
+                </div>
+              </div>
+
+              <div class="auto-panel" data-auto-panel="negotiation" role="tabpanel" hidden>
+                <div class="auto-card auto-card--split">
+                  <div>
+                    <strong>Anfrage vom Käufer</strong>
+                    <p>Geht auch 28,00 €?</p>
+                  </div>
+                  <span class="tnum">28,00 €</span>
+                </div>
+                <div class="auto-card auto-card--split">
+                  <div>
+                    <strong>Stufe 1 · 10 % Nachlass</strong>
+                    <p>Untergrenze 32,00 € wird eingehalten</p>
+                  </div>
+                  <span class="price-badge tnum">36,00 €</span>
+                </div>
+                <div class="auto-card auto-card--split">
+                  <div>
+                    <strong>Stufe 2 · 15 % Nachlass</strong>
+                    <p>Nur wenn der Käufer nachverhandelt</p>
+                  </div>
+                  <strong class="tnum">34,00 €</strong>
+                </div>
+              </div>
+
+              <div class="auto-panel" data-auto-panel="relist" role="tabpanel" hidden>
+                <div class="auto-card auto-card--split">
+                  <div>
+                    <strong>Donnerstag, 19:00</strong>
+                    <p>4 Inserate · Fotos und Beschreibung übernommen</p>
+                  </div>
+                  <strong>Bereit</strong>
+                </div>
+                <div class="auto-card auto-card--split">
+                  <div>
+                    <strong>Freitag, 18:30</strong>
+                    <p>6 Inserate · Preis vorab geprüft</p>
+                  </div>
+                  <span>Geplant</span>
+                </div>
+                <div class="auto-card auto-card--split">
+                  <div>
+                    <strong>Sonntag, 17:00</strong>
+                    <p>8 Inserate · Originalfotos bleiben erhalten</p>
+                  </div>
+                  <span>Geplant</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. BLOCK: EINKÄUFE, VERKÄUFE & MARKTPLÄTZE -->
+      <section id="marktplaetze" class="feature-band">
+        <div class="container feature-split feature-split--reverse">
+          <div class="feature-copy">
+            <p class="section-kicker">Einkauf, Verkauf &amp; Marktplätze</p>
+            <h2>Vinted, eBay und Kleinanzeigen an einem Ort.</h2>
+            <p>
+              Erfasse Einkäufe, verknüpfe Verkäufe und sieh sofort, was am Ende wirklich übrig
+              bleibt. Übernimm eigene Vinted-Inserate als Entwurf für Kleinanzeigen und gleiche
+              eBay-Bestellungen direkt mit deinem Bestand ab.
+            </p>
+            <ul class="feature-points">
+              <li>Mehrere Vinted-Konten sauber getrennt verwalten</li>
+              <li>eBay-Bestellungen ohne doppelte Erfassung zuordnen</li>
+              <li>Versandscheine am Packtisch gesammelt drucken</li>
+            </ul>
+          </div>
+
+          <div class="feature-visual">
+            <div class="stage">
+              <div class="market-logos">
+                <span class="market-pill">
+                  <img src="/images/product-demo/vinted.svg" alt="" width="18" height="18" />
+                  Vinted
+                </span>
+                <span class="market-pill">
+                  <img src="/images/product-demo/ebay.svg" alt="" width="18" height="18" />
+                  eBay
+                </span>
+                <span class="market-pill">
+                  <img src="/images/product-demo/kleinanzeigen.svg" alt="" width="18" height="18" />
+                  Kleinanzeigen
+                </span>
+              </div>
+              <div class="calc-sheet">
+                <div class="calc-row">
+                  <span>Verkaufspreis</span>
+                  <strong class="tnum">39,00 €</strong>
+                </div>
+                <div class="calc-row">
+                  <span>Einkaufspreis</span>
+                  <span class="tnum">−12,00 €</span>
+                </div>
+                <div class="calc-row">
+                  <span>Gebühren &amp; Versandkosten</span>
+                  <span class="tnum">−2,00 €</span>
+                </div>
+                <div class="calc-total">
+                  <div>
+                    <span style="display: block; font-size: 0.78rem; color: var(--ink-muted)"
+                      >Gewinn</span
+                    >
+                    <strong class="tnum">+25,00 €</strong>
+                  </div>
+                  <span class="calc-margin tnum">64,1 % Marge</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. BLOCK: CHATGPT & CLAUDE VERBINDEN (MCP) -->
+      <section id="ki" class="feature-band">
+        <div class="container feature-split">
+          <div class="feature-copy">
+            <p class="section-kicker is-ai">ChatGPT &amp; Claude verbinden</p>
+            <h2>Frag dein Geschäft einfach direkt im Chat.</h2>
+            <p>
+              Verbinde eine kompatible KI-App über MCP mit deinem Flipbase-Konto. Frage
+              Bestandsdaten oder Margen ab — oder erfasse bei ausdrücklich erteilter Schreibfreigabe
+              direkt einen Verkauf.
+            </p>
+            <ul class="feature-points is-ai">
+              <li>Du bestimmst genau, auf welche Daten zugegriffen wird</li>
+              <li>Schreibzugriff nur nach deiner bewussten Freigabe</li>
+              <li>Jederzeit in den Einstellungen widerrufbar</li>
+            </ul>
+          </div>
+
+          <div class="feature-visual">
+            <div class="stage stage--ai">
+              <div class="mcp-prompts" role="group" aria-label="Beispiel-Anfragen">
+                <button type="button" class="mcp-btn" data-mcp-prompt="margin" aria-pressed="true">
+                  Marge diesen Monat?
+                </button>
+                <button type="button" class="mcp-btn" data-mcp-prompt="stale" aria-pressed="false">
+                  Lange im Bestand?
+                </button>
+                <button type="button" class="mcp-btn" data-mcp-prompt="sale" aria-pressed="false">
+                  Verkauf erfassen
+                </button>
+              </div>
+              <div id="mcp-chat" class="mcp-chat" aria-live="polite">
+                <div class="mcp-user">
+                  Wie hoch war meine Marge diesen Monat über alle Marktplätze?
+                </div>
+                <div class="mcp-tool">flipbase.read_records(sales, 2026-11)</div>
+                <div class="mcp-reply">
+                  Diesen Monat liegt deine Marge bei 61,0 % (2.940 € Gewinn aus 118 Verkäufen).
+                  Stärkster Kanal war Vinted mit 64,2 %.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. KOMPAKTER ZUSATZ-BLOCK (Steuern, Versand/Tools, Shop geplant) -->
+      <section id="roadmap" class="feature-band" style="padding-block: clamp(3rem, 5vw, 4.25rem)">
+        <div class="container">
+          <div class="more-grid" style="border-top: 0; padding-top: 0">
+            <div class="more-item">
+              <h3>Finanzen &amp; Steuern</h3>
+              <p>
+                Vorbereitende Buchhaltung mit EÜR-Monatsübersicht, Einstellungen für § 19 und § 25a
+                UStG, Bankabgleich, Export-Optionen und kostenlosem Lesezugriff für deine
+                Steuerberatung.
+              </p>
+            </div>
+            <div class="more-item">
+              <h3>Versand &amp; Werkzeuge</h3>
+              <p>
+                Packtisch mit Stapeldruck, Marken-Labels vergleichen, Größentabellen, Deal-Rechner,
+                eBay-Gebührenrechner und täglicher Vinted-Monitor.
+              </p>
+            </div>
+            <div class="more-item">
+              <h3>Online-Shop <span class="tag-planned">Geplant</span></h3>
+              <p>Einzelbestand und Bestandsabgleich für deinen eigenen Online-Shop.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. PAKETE & PREISE (1:1 wie in Flipbase) -->
+      <section id="pricing" class="feature-band" aria-labelledby="pricing-title">
+        <div class="container">
+          <div class="section-head section-head--center">
+            <p class="section-kicker">Pakete &amp; Preise</p>
+            <h2 id="pricing-title" class="section-title">Dein Reselling. Dein Paket.</h2>
+            <p class="section-lead">
+              Starte kostenlos lokal — oder wähle das passende Monatsabo für Vinted-Cloud-Konten,
+              Feed-Bot, KI-Fotos und Team.
+            </p>
+          </div>
+
+          <div class="pricing-beta-note">
+            <span>
+              <strong>Lokale Beta: kostenlos.</strong>
+              Für eBay und Kleinanzeigen brauchst du kein Cloud-Konto.
+            </span>
+            <a class="btn-ghost btn-sm" href="https://app.flipbase.de/plans"
+              >Tarife in der App ansehen →</a
+            >
+          </div>
+
+          <div class="plans">
+            <!-- Beta -->
+            <article class="plan-card" data-tier="beta">
+              <div class="offer-header">
+                <h3>Beta</h3>
+                <span class="module-art" aria-hidden="true">
+                  <span class="tileback rear"></span>
+                  <span class="tileback middle"></span>
+                  <span class="tilefront">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                    </svg>
+                  </span>
+                </span>
+              </div>
+              <div class="plan-inside">
+                <p class="plan-status">Beta-Programm</p>
+                <div class="plan-price">
+                  <span id="beta-price">9,99 €</span> <small>/ Monat</small>
+                </div>
+                <p class="plan-audience">Teste den Live-Feed schon ab einem Cloud-Konto.</p>
+                <div class="plan-quota">
+                  <button type="button" class="cloud-label" data-plan-info="cloud">
+                    Vinted-Cloud-Konten
+                  </button>
+                  <div class="seat-stepper">
+                    <button
+                      type="button"
+                      id="beta-minus"
+                      aria-label="Ein Cloud-Konto weniger"
+                      disabled
+                    >
+                      −
+                    </button>
+                    <strong id="beta-seats" class="tnum" aria-live="polite">1</strong>
+                    <button type="button" id="beta-plus" aria-label="Ein Cloud-Konto mehr">
+                      +
+                    </button>
+                  </div>
+                </div>
+                <p class="plan-quota-note">1 Konto inklusive · je weiteres 9,99 € pro Monat</p>
+                <p class="plan-market-label">Marktplätze</p>
+                <div class="plan-markets">
+                  <button type="button" class="vinted" data-plan-info="vinted">Vinted</button>
+                  <button type="button" class="ebay" data-plan-info="ebay">eBay</button>
+                  <button type="button" class="kleinanzeigen" data-plan-info="kleinanzeigen">
+                    Kleinanzeigen
+                  </button>
+                </div>
+                <ul class="plan-features">
+                  <li>
+                    <button type="button" data-plan-info="listings">
+                      <span class="label">Unbegrenzte Listings</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="relist">
+                      <span class="label">Vinted-Relistings planen</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="automation">
+                      <span class="label">Automatische Favoritennachrichten</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="offers">
+                      <span class="label">Automatische Preisangebote</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="inventory">
+                      <span class="label">Warenwirtschaftssystem</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="finance">
+                      <span class="label">Vorbereitende Buchhaltung</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="photos">
+                      <span class="label">KI-Fotostudio</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="credits">
+                      <span class="label">KI-Credits im Monat</span>
+                      <strong class="credit tnum">250</strong>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="team">
+                      <span class="label">Team</span>
+                      <strong class="credit tnum">1</strong>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="mcp">
+                      <span class="label">ChatGPT oder Claude verbinden</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="feed">
+                      <span class="label">Vinted-Live-Feed</span>
+                      <svg
+                        class="check-icon"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.4"
+                        aria-hidden="true"
+                      >
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    </button>
+                  </li>
+                </ul>
+                <div class="plan-action">
+                  <a href="https://app.flipbase.de/plans">Beta auswählen →</a>
+                </div>
+              </div>
+            </article>
+
+            <!-- Standard -->
+            <article class="plan-card" data-tier="standard">
+              <div class="offer-header">
+                <h3>Standard</h3>
+                <span class="module-art" aria-hidden="true">
+                  <span class="tileback rear"></span>
+                  <span class="tileback middle"></span>
+                  <span class="tilefront">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path
+                        d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"
+                      />
+                      <path d="m3.3 7 8.7 5 8.7-5M12 22V12" />
+                    </svg>
+                  </span>
+                </span>
+              </div>
+              <div class="plan-inside">
+                <p class="plan-status">Monatsabo</p>
+                <div class="plan-price">19,99 € <small>/ Monat</small></div>
+                <p class="plan-audience">Für deinen Verkauf mit einem Vinted-Konto.</p>
+                <div class="plan-quota">
+                  <button type="button" class="cloud-label" data-plan-info="cloud">
+                    Vinted-Cloud-Konten
+                  </button>
+                  <strong class="tnum">1</strong>
+                </div>
+                <p class="plan-quota-note">1 Konto inklusive</p>
+                <p class="plan-market-label">Marktplätze</p>
+                <div class="plan-markets">
+                  <button type="button" class="vinted" data-plan-info="vinted">Vinted</button>
+                  <button type="button" class="ebay" data-plan-info="ebay">eBay</button>
+                  <button type="button" class="kleinanzeigen" data-plan-info="kleinanzeigen">
+                    Kleinanzeigen
+                  </button>
+                </div>
+                <ul class="plan-features">
+                  <li>
+                    <button type="button" data-plan-info="listings">
+                      <span class="label">Unbegrenzte Listings</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="relist">
+                      <span class="label">Vinted-Relistings planen</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="automation">
+                      <span class="label">Automatische Favoritennachrichten</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="offers">
+                      <span class="label">Automatische Preisangebote</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="inventory">
+                      <span class="label">Warenwirtschaftssystem</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="finance">
+                      <span class="label">Vorbereitende Buchhaltung</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="photos">
+                      <span class="label">KI-Fotostudio</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="credits">
+                      <span class="label">KI-Credits im Monat</span>
+                      <strong class="credit tnum">500</strong>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="team">
+                      <span class="label">Team</span>
+                      <strong class="credit tnum">1</strong>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="mcp">
+                      <span class="label">ChatGPT oder Claude verbinden</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      class="missing"
+                      data-plan-info="feed"
+                      aria-label="Vinted-Live-Feed – in Standard nicht enthalten"
+                    >
+                      <span class="label">Vinted-Live-Feed</span>
+                      <span class="dash" aria-hidden="true">–</span>
+                    </button>
+                  </li>
+                </ul>
+                <div class="plan-action">
+                  <a href="https://app.flipbase.de/plans">Standard auswählen →</a>
+                </div>
+              </div>
+            </article>
+
+            <!-- Pro -->
+            <article class="plan-card" data-tier="pro">
+              <div class="offer-header">
+                <h3>Pro</h3>
+                <span class="module-art" aria-hidden="true">
+                  <span class="tileback rear"></span>
+                  <span class="tileback middle"></span>
+                  <span class="tilefront">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <polygon points="12 2 2 7 12 12 22 7 12 2" />
+                      <polyline points="2 17 12 22 22 17" />
+                      <polyline points="2 12 12 17 22 12" />
+                    </svg>
+                  </span>
+                </span>
+              </div>
+              <div class="plan-inside">
+                <p class="plan-status">Monatsabo</p>
+                <div class="plan-price">35,99 € <small>/ Monat</small></div>
+                <p class="plan-audience">Behalte neue Angebote für deinen Einkauf im Blick.</p>
+                <div class="plan-quota">
+                  <button type="button" class="cloud-label" data-plan-info="cloud">
+                    Vinted-Cloud-Konten
+                  </button>
+                  <strong class="tnum">3</strong>
+                </div>
+                <p class="plan-quota-note">3 Konten inklusive</p>
+                <p class="plan-market-label">Marktplätze</p>
+                <div class="plan-markets">
+                  <button type="button" class="vinted" data-plan-info="vinted">Vinted</button>
+                  <button type="button" class="ebay" data-plan-info="ebay">eBay</button>
+                  <button type="button" class="kleinanzeigen" data-plan-info="kleinanzeigen">
+                    Kleinanzeigen
+                  </button>
+                </div>
+                <ul class="plan-features">
+                  <li>
+                    <button type="button" data-plan-info="listings">
+                      <span class="label">Unbegrenzte Listings</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="relist">
+                      <span class="label">Vinted-Relistings planen</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="automation">
+                      <span class="label">Automatische Favoritennachrichten</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="offers">
+                      <span class="label">Automatische Preisangebote</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="inventory">
+                      <span class="label">Warenwirtschaftssystem</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="finance">
+                      <span class="label">Vorbereitende Buchhaltung</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="photos">
+                      <span class="label">KI-Fotostudio</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="credits">
+                      <span class="label">KI-Credits im Monat</span>
+                      <strong class="credit tnum">1.500</strong>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="team">
+                      <span class="label">Team</span>
+                      <strong class="credit tnum">3</strong>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="mcp">
+                      <span class="label">ChatGPT oder Claude verbinden</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="feed">
+                      <span class="label">Vinted-Live-Feed</span>
+                      <svg
+                        class="check-icon"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.4"
+                        aria-hidden="true"
+                      >
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    </button>
+                  </li>
+                </ul>
+                <div class="plan-action">
+                  <a href="https://app.flipbase.de/plans">Pro auswählen →</a>
+                </div>
+              </div>
+            </article>
+
+            <!-- Ultra -->
+            <article class="plan-card" data-tier="ultra">
+              <div class="offer-header">
+                <h3>Ultra</h3>
+                <span class="module-art" aria-hidden="true">
+                  <span class="tileback rear"></span>
+                  <span class="tileback middle"></span>
+                  <span class="tilefront">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <polygon
+                        points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"
+                      />
+                    </svg>
+                  </span>
+                </span>
+              </div>
+              <div class="plan-inside">
+                <p class="plan-status">Monatsabo</p>
+                <div class="plan-price">59,99 € <small>/ Monat</small></div>
+                <p class="plan-audience">Für größere Bestände und mehr KI-Fotos.</p>
+                <div class="plan-quota">
+                  <button type="button" class="cloud-label" data-plan-info="cloud">
+                    Vinted-Cloud-Konten
+                  </button>
+                  <strong class="tnum">6</strong>
+                </div>
+                <p class="plan-quota-note">6 Konten inklusive</p>
+                <p class="plan-market-label">Marktplätze</p>
+                <div class="plan-markets">
+                  <button type="button" class="vinted" data-plan-info="vinted">Vinted</button>
+                  <button type="button" class="ebay" data-plan-info="ebay">eBay</button>
+                  <button type="button" class="kleinanzeigen" data-plan-info="kleinanzeigen">
+                    Kleinanzeigen
+                  </button>
+                </div>
+                <ul class="plan-features">
+                  <li>
+                    <button type="button" data-plan-info="listings">
+                      <span class="label">Unbegrenzte Listings</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="relist">
+                      <span class="label">Vinted-Relistings planen</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="automation">
+                      <span class="label">Automatische Favoritennachrichten</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="offers">
+                      <span class="label">Automatische Preisangebote</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="inventory">
+                      <span class="label">Warenwirtschaftssystem</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="finance">
+                      <span class="label">Vorbereitende Buchhaltung</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="photos">
+                      <span class="label">KI-Fotostudio</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="credits">
+                      <span class="label">KI-Credits im Monat</span>
+                      <strong class="credit tnum">3.000</strong>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="team">
+                      <span class="label">Team</span>
+                      <strong class="credit tnum">5</strong>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="mcp">
+                      <span class="label">ChatGPT oder Claude verbinden</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" data-plan-info="feed">
+                      <span class="label">Vinted-Live-Feed</span>
+                      <svg
+                        class="check-icon"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.4"
+                        aria-hidden="true"
+                      >
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    </button>
+                  </li>
+                </ul>
+                <div class="plan-action">
+                  <a href="https://app.flipbase.de/plans">Ultra auswählen →</a>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <p class="pricing-footnote">
+            Klicke in einer Karte auf eine Leistung oder Plattform für Details. Monatliche Endpreise
+            inkl. ggf. anfallender Umsatzsteuer, monatlich kündbar. Nicht verbrauchte Abo-Credits
+            verfallen am Ende des Abrechnungszeitraums; separat gekaufte Credits bleiben erhalten.
+            Nachträglich gebuchte Cloud-Plätze kosten 9,99 € pro Platz und Monat mit eigenem
+            Abrechnungszeitraum und enden mit deinem Hauptabo.
+            <br />
+            Flipbase ist unabhängig von Vinted.
+            <a href="https://www.vinted.de/terms-and-conditions"
+              >Vinted beschränkt externe Software</a
+            >. Cloud-Zugriffe, Proxys oder automatisierte Aktionen können zu Prüfungen,
+            Einschränkungen oder einer dauerhaften Kontosperre führen.
+            <br />
+            <a href="/agb/">AGB</a> · <a href="/widerrufsbelehrung/">Widerrufsbelehrung</a> ·
+            <a href="/datenschutz/">Datenschutz</a>
+          </p>
+        </div>
+      </section>
+
+      <!-- 9. FAQ -->
+      <section id="faq" class="feature-band">
+        <div class="container">
+          <div class="section-head section-head--center">
+            <p class="section-kicker">FAQ</p>
+            <h2 class="section-title">Häufig gestellte Fragen</h2>
+          </div>
+
+          <div class="faq-accordion">
+            <details class="faq-item" open>
+              <summary class="faq-summary">
+                <span>Für wen ist Flipbase gedacht?</span>
                 <svg
-                  width="15"
-                  height="15"
+                  class="faq-chevron"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
                   stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
                   aria-hidden="true"
                 >
-                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9m4.3 13a1.9 1.9 0 0 0 3.4 0" />
+                  <polyline points="6 9 12 15 18 9" />
                 </svg>
-                <span id="os-bell-badge" class="os-bell-badge">3</span>
-              </button>
-              <div id="os-bell-menu" class="os-bell-menu" hidden>
-                <div class="os-bell-head">
-                  <strong>Benachrichtigungen</strong>
-                  <div>
-                    <button id="os-bell-read" type="button">Gelesen</button>
-                    <button id="os-bell-clear" type="button">Leeren</button>
-                  </div>
-                </div>
-                <ul id="os-bell-list" class="os-bell-list">
-                  <li data-bell-item data-unread="true">
-                    <button type="button" class="os-bell-entry" data-bell-target="overview">
-                      <span class="os-bell-dot" style="background: var(--vinted-dot)"></span>
-                      <span>
-                        <strong>Verkauf auf Vinted · 39,00 €</strong>
-                        Vintage Sweatshirt · +25,00 € Gewinn
-                      </span>
-                    </button>
-                  </li>
-                  <li data-bell-item data-unread="true">
-                    <button type="button" class="os-bell-entry" data-bell-target="studio">
-                      <span class="os-bell-dot" style="background: var(--ai)"></span>
-                      <span>
-                        <strong>KI-Tragebild fertig</strong>
-                        Crewneck Sweatshirt · 10 Credits
-                      </span>
-                    </button>
-                  </li>
-                  <li data-bell-item data-unread="true">
-                    <button type="button" class="os-bell-entry" data-bell-target="finance">
-                      <span class="os-bell-dot" style="background: var(--profit)"></span>
-                      <span>
-                        <strong>Bankabgleich abgeschlossen</strong>
-                        14 von 14 Buchungen zugeordnet
-                      </span>
-                    </button>
-                  </li>
-                </ul>
-                <p id="os-bell-empty" class="os-bell-empty" hidden>Keine Benachrichtigungen.</p>
+              </summary>
+              <div class="faq-body">
+                <p>
+                  Flipbase richtet sich an gewerbliche Reseller und Gebrauchtwarenhändler — vom
+                  Nebengewerbe bis zum Hauptberuf. Ob Vintage Reselling oder andere Kategorien: Du
+                  verwaltest Vinted, eBay und Kleinanzeigen an einem Ort.
+                </p>
               </div>
-            </div>
-          </div>
-
-          <div class="os-body">
-            <aside class="os-sidebar" aria-label="Bereiche der Produktvorschau">
-              <div class="os-sidebar-title">Workspace</div>
-              <div role="tablist" aria-label="Ansichten" style="display: contents">
-                <button
-                  type="button"
-                  class="os-tab"
-                  role="tab"
-                  id="os-tab-overview"
-                  aria-selected="true"
-                  aria-controls="os-panel-overview"
-                  data-os-tab="overview"
-                  tabindex="0"
+            </details>
+            <details class="faq-item">
+              <summary class="faq-summary">
+                <span>Wie hilft mir der Vinted-Feed-Bot beim Einkauf?</span>
+                <svg
+                  class="faq-chevron"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
                 >
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M3 10a2 2 0 0 1 .7-1.5l7-6a2 2 0 0 1 2.6 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
-                    />
-                  </svg>
-                  <span>Übersicht</span>
-                </button>
-                <button
-                  type="button"
-                  class="os-tab"
-                  role="tab"
-                  id="os-tab-vinted"
-                  aria-selected="false"
-                  aria-controls="os-panel-vinted"
-                  data-os-tab="vinted"
-                  tabindex="-1"
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </summary>
+              <div class="faq-body">
+                <p>
+                  Du legst Suchfilter für bestimmte Marken, Kategorien, Größen und Preise an. Neu
+                  eingestellte Vinted-Artikel landen sofort in deinem persönlichen Feed, sodass du
+                  deutlich schneller reagieren kannst als bei manueller Suche.
+                </p>
+              </div>
+            </details>
+            <details class="faq-item">
+              <summary class="faq-summary">
+                <span>Was kostet der Einstieg in die Beta?</span>
+                <svg
+                  class="faq-chevron"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
                 >
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M12 20V10m6 10V4M6 20v-6" />
-                  </svg>
-                  <span>Vinted-Suite</span>
-                </button>
-                <button
-                  type="button"
-                  class="os-tab"
-                  role="tab"
-                  id="os-tab-studio"
-                  aria-selected="false"
-                  aria-controls="os-panel-studio"
-                  data-os-tab="studio"
-                  tabindex="-1"
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </summary>
+              <div class="faq-body">
+                <p>
+                  Die lokale Beta ist kostenlos. Für eBay und Kleinanzeigen brauchst du kein
+                  Vinted-Cloud-Konto. Optionale Cloud-Tarife kannst du monatlich kündbar ab 9,99 €
+                  dazubuchen.
+                </p>
+              </div>
+            </details>
+            <details class="faq-item">
+              <summary class="faq-summary">
+                <span>Wie funktionieren automatische Favoritennachrichten und Preisangebote?</span>
+                <svg
+                  class="faq-chevron"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
                 >
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"
-                    />
-                  </svg>
-                  <span>KI-Fotostudio</span>
-                </button>
-                <button
-                  type="button"
-                  class="os-tab"
-                  role="tab"
-                  id="os-tab-finance"
-                  aria-selected="false"
-                  aria-controls="os-panel-finance"
-                  data-os-tab="finance"
-                  tabindex="-1"
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </summary>
+              <div class="faq-body">
+                <p>
+                  Speichert jemand deinen Vinted-Artikel als Favoriten, sendet Flipbase eine deiner
+                  Textvorlagen und optional ein Rabattangebot in Euro oder Prozent. Bestehende
+                  Gespräche und frühere Favorisierungen werden ausgelassen.
+                </p>
+              </div>
+            </details>
+            <details class="faq-item">
+              <summary class="faq-summary">
+                <span>Wie funktioniert die Verbindung mit ChatGPT oder Claude (MCP)?</span>
+                <svg
+                  class="faq-chevron"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
                 >
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"
-                    />
-                    <path d="M8 8h8M8 12h8M8 16h5" />
-                  </svg>
-                  <span>Steuern &amp; DATEV</span>
-                </button>
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </summary>
+              <div class="faq-body">
+                <p>
+                  Du verbindest eine kompatible KI-App über MCP mit deinem Flipbase-Konto und legst
+                  fest, auf welche Daten und Konten sie zugreifen darf. Verkäufe oder Änderungen
+                  erfolgen nur bei ausdrücklich erteilter Schreibfreigabe.
+                </p>
               </div>
-              <div class="os-sidebar-footer">
-                <div class="os-credit-box">
-                  <div class="os-credit-row">
-                    <span>KI-Credits</span>
-                    <strong class="tnum">1.140 / 1.500</strong>
-                  </div>
-                  <div class="os-meter" aria-hidden="true"><span></span></div>
-                </div>
-                <button type="button" class="btn-ghost btn-sm" data-open-demo-viewer="overview">
-                  Echte App-Ansichten
-                </button>
+            </details>
+            <details class="faq-item">
+              <summary class="faq-summary">
+                <span>Wie arbeitet Flipbase mit eBay und Kleinanzeigen zusammen?</span>
+                <svg
+                  class="faq-chevron"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </summary>
+              <div class="faq-body">
+                <p>
+                  Bei eBay gleichst du Bestellungen und aktive Angebote mit deinem Bestand ab (inkl.
+                  Gebührenrechner). Für Kleinanzeigen übernimmst du Text und Originalfotos eigener
+                  Vinted-Inserate über eine verbundene Erweiterung in einen Entwurf für ein
+                  unterstütztes privates Zielkonto.
+                </p>
               </div>
-            </aside>
-
-            <div class="os-content">
-              <div
-                id="os-panel-overview"
-                class="panel-in"
-                role="tabpanel"
-                aria-labelledby="os-tab-overview"
-                data-os-panel="overview"
-              >
-                <div class="os-panel-head">
-                  <div>
-                    <h2>Übersicht</h2>
-                    <p>November 2026 · Alle Plattformen</p>
-                  </div>
-                  <div class="chip-row">
-                    <span class="chip chip-vinted">Vinted</span>
-                    <span class="chip chip-ebay">eBay</span>
-                    <span class="chip chip-ka">Kleinanzeigen</span>
-                  </div>
-                </div>
-                <div class="kpi-grid">
-                  <div class="kpi-card">
-                    <div class="kpi-label">Umsatz</div>
-                    <div class="kpi-val tnum">4.820 €</div>
-                    <div class="kpi-sub is-profit">+18,4 % vs. Vormonat</div>
-                  </div>
-                  <div class="kpi-card">
-                    <div class="kpi-label">Gewinn</div>
-                    <div class="kpi-val is-profit tnum">2.940 €</div>
-                    <div class="kpi-sub">nach Wareneinsatz</div>
-                  </div>
-                  <div class="kpi-card">
-                    <div class="kpi-label">Marge</div>
-                    <div class="kpi-val tnum">61,0 %</div>
-                    <div class="kpi-sub">+2,3 Prozentpunkte</div>
-                  </div>
-                  <div class="kpi-card">
-                    <div class="kpi-label">Verkäufe</div>
-                    <div class="kpi-val tnum">118</div>
-                    <div class="kpi-sub">14 offen für Versand</div>
-                  </div>
-                </div>
-                <div class="os-split">
-                  <div class="os-box">
-                    <div class="os-box-head">
-                      <span>Umsatz, Ausgaben &amp; Gewinn</span>
-                      <div class="chart-legend">
-                        <span><i style="background: var(--chart-revenue)"></i>Umsatz</span>
-                        <span><i style="background: var(--chart-expenses)"></i>Ausgaben</span>
-                        <span><i style="background: var(--chart-profit)"></i>Gewinn</span>
-                      </div>
-                    </div>
-                    <svg
-                      viewBox="0 0 360 120"
-                      width="100%"
-                      height="132"
-                      role="img"
-                      aria-label="Beispiel-Balkendiagramm für Umsatz, Ausgaben und Gewinn von Juni bis November"
-                    >
-                      <g stroke="currentColor" opacity="0.12" stroke-dasharray="3 3">
-                        <line x1="0" y1="20" x2="360" y2="20" />
-                        <line x1="0" y1="52" x2="360" y2="52" />
-                        <line x1="0" y1="84" x2="360" y2="84" />
-                      </g>
-                      <g transform="translate(18,0)">
-                        <rect x="0" y="54" width="11" height="46" rx="3" fill="#fcc601" />
-                        <rect x="13" y="72" width="11" height="28" rx="3" fill="#8c93a0" />
-                        <rect x="26" y="68" width="11" height="32" rx="3" fill="#288b78" />
-                        <text x="18" y="115" text-anchor="middle" font-size="11" fill="#a8aeb9">
-                          Jun
-                        </text>
-                      </g>
-                      <g transform="translate(76,0)">
-                        <rect x="0" y="42" width="11" height="58" rx="3" fill="#fcc601" />
-                        <rect x="13" y="66" width="11" height="34" rx="3" fill="#8c93a0" />
-                        <rect x="26" y="58" width="11" height="42" rx="3" fill="#288b78" />
-                        <text x="18" y="115" text-anchor="middle" font-size="11" fill="#a8aeb9">
-                          Jul
-                        </text>
-                      </g>
-                      <g transform="translate(134,0)">
-                        <rect x="0" y="34" width="11" height="66" rx="3" fill="#fcc601" />
-                        <rect x="13" y="62" width="11" height="38" rx="3" fill="#8c93a0" />
-                        <rect x="26" y="52" width="11" height="48" rx="3" fill="#288b78" />
-                        <text x="18" y="115" text-anchor="middle" font-size="11" fill="#a8aeb9">
-                          Aug
-                        </text>
-                      </g>
-                      <g transform="translate(192,0)">
-                        <rect x="0" y="44" width="11" height="56" rx="3" fill="#fcc601" />
-                        <rect x="13" y="68" width="11" height="32" rx="3" fill="#8c93a0" />
-                        <rect x="26" y="59" width="11" height="41" rx="3" fill="#288b78" />
-                        <text x="18" y="115" text-anchor="middle" font-size="11" fill="#a8aeb9">
-                          Sep
-                        </text>
-                      </g>
-                      <g transform="translate(250,0)">
-                        <rect x="0" y="26" width="11" height="74" rx="3" fill="#fcc601" />
-                        <rect x="13" y="60" width="11" height="40" rx="3" fill="#8c93a0" />
-                        <rect x="26" y="44" width="11" height="56" rx="3" fill="#288b78" />
-                        <text x="18" y="115" text-anchor="middle" font-size="11" fill="#a8aeb9">
-                          Okt
-                        </text>
-                      </g>
-                      <g transform="translate(308,0)">
-                        <rect x="0" y="12" width="11" height="88" rx="3" fill="#fcc601" />
-                        <rect x="13" y="54" width="11" height="46" rx="3" fill="#8c93a0" />
-                        <rect x="26" y="34" width="11" height="66" rx="3" fill="#288b78" />
-                        <text
-                          x="18"
-                          y="115"
-                          text-anchor="middle"
-                          font-size="11"
-                          font-weight="700"
-                          fill="#a8aeb9"
-                        >
-                          Nov
-                        </text>
-                      </g>
-                    </svg>
-                  </div>
-                  <div class="os-box">
-                    <div class="os-box-head">
-                      <span>Letzte Verkäufe</span>
-                      <span>Gewinn</span>
-                    </div>
-                    <ul class="sale-list">
-                      <li>
-                        <span>
-                          <strong>Vintage Sweatshirt</strong>
-                          <small>Vinted · 39,00 €</small>
-                        </span>
-                        <span class="sale-profit tnum">+25,00 €</span>
-                      </li>
-                      <li>
-                        <span>
-                          <strong>Windbreaker M</strong>
-                          <small>eBay · 58,00 €</small>
-                        </span>
-                        <span class="sale-profit tnum">+33,40 €</span>
-                      </li>
-                      <li>
-                        <span>
-                          <strong>Straight Jeans W32</strong>
-                          <small>Kleinanzeigen · 45,00 €</small>
-                        </span>
-                        <span class="sale-profit tnum">+29,00 €</span>
-                      </li>
-                      <li>
-                        <span>
-                          <strong>Heavy Hoodie L</strong>
-                          <small>Vinted · 64,00 €</small>
-                        </span>
-                        <span class="sale-profit tnum">+41,20 €</span>
-                      </li>
-                    </ul>
-                  </div>
-                </div>
+            </details>
+            <details class="faq-item">
+              <summary class="faq-summary">
+                <span>Unterstützt Flipbase auch Steuern und Export für die Buchhaltung?</span>
+                <svg
+                  class="faq-chevron"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </summary>
+              <div class="faq-body">
+                <p>
+                  Ja. Es gibt Einstellungen für Kleinunternehmer (§ 19 UStG), Differenzbesteuerung
+                  (§ 25a UStG) und Regelbesteuerung, eine vorläufige EÜR, Bankabgleich sowie
+                  strukturierte Exporte. Deine Steuerberatung lädst du kostenlos mit Lesezugriff
+                  ein.
+                </p>
               </div>
-
-              <div
-                id="os-panel-vinted"
-                class="panel-in"
-                role="tabpanel"
-                aria-labelledby="os-tab-vinted"
-                data-os-panel="vinted"
-                hidden
-              >
-                <div class="os-panel-head">
-                  <div>
-                    <h2>Vinted-Suite</h2>
-                    <p>3 Cloud-Konten · Ein Postfach · Automatisierungen aktiv</p>
-                  </div>
-                  <span class="chip chip-vinted">Live-Feed aktiv</span>
-                </div>
-                <div class="os-cards-3">
-                  <div class="os-mini-card">
-                    <strong>@vintage.fund</strong>
-                    <p>142 Inserate · Favoritennachricht an</p>
-                  </div>
-                  <div class="os-mini-card">
-                    <strong>@streetwear.drop</strong>
-                    <p>89 Inserate · Angebote −10 %</p>
-                  </div>
-                  <div class="os-mini-card">
-                    <strong>@archive.pieces</strong>
-                    <p>47 Inserate · 6 Relistings geplant</p>
-                  </div>
-                </div>
-                <div class="os-box">
-                  <div class="os-box-head"><span>Nächste Aktionen</span></div>
-                  <ul class="sale-list">
-                    <li>
-                      <strong>Relisting · Vintage Half-Zip</strong>
-                      <span class="tnum">Heute, 19:00</span>
-                    </li>
-                    <li>
-                      <strong>Preisangebot · −10 % nach Favorit (36,00 €)</strong>
-                      <span class="sale-profit">Gesendet</span>
-                    </li>
-                    <li>
-                      <strong>Verhandlung · Stufe 2 von 3</strong>
-                      <span>Wartet</span>
-                    </li>
-                  </ul>
-                </div>
-              </div>
-
-              <div
-                id="os-panel-studio"
-                class="panel-in"
-                role="tabpanel"
-                aria-labelledby="os-tab-studio"
-                data-os-panel="studio"
-                hidden
-              >
-                <div class="os-panel-head">
-                  <div>
-                    <h2>KI-Fotostudio</h2>
-                    <p>Tragebild 10 Credits · Hintergrundwechsel bis 20 Credits</p>
-                  </div>
-                  <span class="chip chip-ai">Original bleibt erhalten</span>
-                </div>
-                <div class="os-studio-grid">
-                  <div class="os-studio-card">
-                    <p class="os-studio-label">Vorher · Foto auf Holzbügel</p>
-                    <img
-                      src="/images/studio-before.webp"
-                      width="800"
-                      height="1000"
-                      loading="lazy"
-                      alt="Dunkelgrünes Vintage-Crewneck-Sweatshirt auf einem Holzbügel an einer Zimmerwand"
-                    />
-                  </div>
-                  <div class="os-studio-card os-studio-card--ai">
-                    <p class="os-studio-label">Nachher · KI-Modelbild (4:5)</p>
-                    <img
-                      src="/images/studio-after.webp"
-                      width="800"
-                      height="1000"
-                      loading="lazy"
-                      alt="Dasselbe dunkelgrüne Vintage-Crewneck-Sweatshirt getragen im Studio-Look"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div
-                id="os-panel-finance"
-                class="panel-in"
-                role="tabpanel"
-                aria-labelledby="os-tab-finance"
-                data-os-panel="finance"
-                hidden
-              >
-                <div class="os-panel-head">
-                  <div>
-                    <h2>Steuern &amp; DATEV</h2>
-                    <p>Vorbereitende Buchhaltung · § 19, § 25a &amp; Regelbesteuerung</p>
-                  </div>
-                  <span class="chip chip-profit">Steuerkanzlei: Lesezugriff aktiv</span>
-                </div>
-                <div class="os-cards-3">
-                  <div class="os-mini-card">
-                    <div class="kpi-label">EÜR · November</div>
-                    <strong class="kpi-val is-profit tnum">+2.518 €</strong>
-                    <p>vorläufige Monatsübersicht</p>
-                  </div>
-                  <div class="os-mini-card">
-                    <div class="kpi-label">Bankabgleich</div>
-                    <strong class="kpi-val tnum">14 / 14</strong>
-                    <p>CSV · CAMT · MT940</p>
-                  </div>
-                  <div class="os-mini-card">
-                    <div class="kpi-label">Export-Format</div>
-                    <strong class="kpi-val">DATEV</strong>
-                    <p>inkl. § 25a-Journal</p>
-                  </div>
-                </div>
-                <div class="os-box">
-                  <div class="os-box-head">
-                    <span>Buchungsstapel November 2026 bereit</span>
-                    <button
-                      type="button"
-                      class="btn-ghost btn-sm"
-                      data-open-demo-viewer="accounting"
-                    >
-                      Ansicht öffnen
-                    </button>
-                  </div>
-                  <p style="margin: 0; font-size: 0.78rem; color: var(--ink-muted)">
-                    Alle Belege, Margenzeilen und Bankbuchungen können zur Prüfung an deine
-                    Steuerkanzlei übergeben werden.
-                  </p>
-                </div>
-              </div>
-            </div>
+            </details>
           </div>
         </div>
       </section>
 
-      <!-- 2. TRUST MARQUEE -->
-      <div class="marquee-band" aria-label="Unterstützte Bereiche und Plattformen">
-        <div class="marquee-track">
-          <span class="marquee-item"
-            ><i style="background: var(--vinted-dot)"></i>Vinted Cloud &amp; Multi-Account</span
-          >
-          <span class="marquee-item"
-            ><i style="background: var(--ebay-dot)"></i>eBay Bestellabgleich</span
-          >
-          <span class="marquee-item"
-            ><i style="background: var(--ka-dot)"></i>Kleinanzeigen-Entwürfe</span
-          >
-          <span class="marquee-item"
-            ><i style="background: var(--ai)"></i>ChatGPT &amp; Claude (MCP)</span
-          >
-          <span class="marquee-item"><i style="background: var(--brand)"></i>KI-Fotostudio</span>
-          <span class="marquee-item"
-            ><i style="background: var(--profit)"></i>DATEV &amp; § 25a UStG</span
-          >
-          <span class="marquee-item"
-            ><i style="background: var(--chart-profit)"></i>Versand &amp; Packtisch</span
-          >
-          <span class="marquee-item" aria-hidden="true"
-            ><i style="background: var(--vinted-dot)"></i>Vinted Cloud &amp; Multi-Account</span
-          >
-          <span class="marquee-item" aria-hidden="true"
-            ><i style="background: var(--ebay-dot)"></i>eBay Bestellabgleich</span
-          >
-          <span class="marquee-item" aria-hidden="true"
-            ><i style="background: var(--ka-dot)"></i>Kleinanzeigen-Entwürfe</span
-          >
-          <span class="marquee-item" aria-hidden="true"
-            ><i style="background: var(--ai)"></i>ChatGPT &amp; Claude (MCP)</span
-          >
-          <span class="marquee-item" aria-hidden="true"
-            ><i style="background: var(--brand)"></i>KI-Fotostudio</span
-          >
-          <span class="marquee-item" aria-hidden="true"
-            ><i style="background: var(--profit)"></i>DATEV &amp; § 25a UStG</span
-          >
-          <span class="marquee-item" aria-hidden="true"
-            ><i style="background: var(--chart-profit)"></i>Versand &amp; Packtisch</span
-          >
-        </div>
-      </div>
-
-      <!-- 3. 5-SCHRITTE-KREISLAUF -->
-      <section id="workflow" class="section-block container">
-        <div class="section-head">
-          <p class="section-kicker">Der Flipbase-Kreislauf</p>
-          <h2 class="section-title">Ein Artikel. Fünf Schritte.<br />Vom Fund bis zur DATEV.</h2>
-          <p class="section-lead">
-            Verfolge anhand eines Beispiel-Artikels („Vintage Sweatshirt“, Einkauf 12 € → Verkauf 39
-            €), wie alle Bereiche in Flipbase ineinandergreifen.
-          </p>
-        </div>
-
-        <div id="workflow-scene" class="wf-grid">
-          <div class="wf-list" role="tablist" aria-label="Fünf Schritte im Reselling-Alltag">
-            <button
-              type="button"
-              class="wf-btn"
-              role="tab"
-              id="wf-tab-0"
-              aria-selected="true"
-              aria-controls="wf-panel-0"
-              data-wf-step="0"
-              tabindex="0"
-            >
-              <span class="wf-num">01</span>
-              <span style="flex: 1">
-                <strong>Fund &amp; Einkauf erfassen</strong>
-                <small>Einkaufspreis, SKU und Kaufbeleg-PDF als saubere Margen-Grundlage.</small>
-                <span class="wf-progress" aria-hidden="true"
-                  ><span class="wf-progress-fill"></span
-                ></span>
-              </span>
-            </button>
-            <button
-              type="button"
-              class="wf-btn"
-              role="tab"
-              id="wf-tab-1"
-              aria-selected="false"
-              aria-controls="wf-panel-1"
-              data-wf-step="1"
-              tabindex="-1"
-            >
-              <span class="wf-num">02</span>
-              <span style="flex: 1">
-                <strong>KI-Fotostudio &amp; Bildoptimierer</strong>
-                <small>Bügelfoto ins Modelbild verwandeln, zuschneiden &amp; EXIF entfernen.</small>
-                <span class="wf-progress" aria-hidden="true"
-                  ><span class="wf-progress-fill"></span
-                ></span>
-              </span>
-            </button>
-            <button
-              type="button"
-              class="wf-btn"
-              role="tab"
-              id="wf-tab-2"
-              aria-selected="false"
-              aria-controls="wf-panel-2"
-              data-wf-step="2"
-              tabindex="-1"
-            >
-              <span class="wf-num">03</span>
-              <span style="flex: 1">
-                <strong>Inserieren &amp; Relisting planen</strong>
-                <small
-                  >Für Vinted, eBay &amp; Kleinanzeigen vorbereiten und Relistings
-                  terminieren.</small
-                >
-                <span class="wf-progress" aria-hidden="true"
-                  ><span class="wf-progress-fill"></span
-                ></span>
-              </span>
-            </button>
-            <button
-              type="button"
-              class="wf-btn"
-              role="tab"
-              id="wf-tab-3"
-              aria-selected="false"
-              aria-controls="wf-panel-3"
-              data-wf-step="3"
-              tabindex="-1"
-            >
-              <span class="wf-num">04</span>
-              <span style="flex: 1">
-                <strong>Automatisieren &amp; verkaufen</strong>
-                <small
-                  >Favoritennachricht, Preisangebot &amp; Verhandlungsstufen laufen nach
-                  Regel.</small
-                >
-                <span class="wf-progress" aria-hidden="true"
-                  ><span class="wf-progress-fill"></span
-                ></span>
-              </span>
-            </button>
-            <button
-              type="button"
-              class="wf-btn"
-              role="tab"
-              id="wf-tab-4"
-              aria-selected="false"
-              aria-controls="wf-panel-4"
-              data-wf-step="4"
-              tabindex="-1"
-            >
-              <span class="wf-num">05</span>
-              <span style="flex: 1">
-                <strong>Versenden, Gewinn &amp; DATEV</strong>
-                <small
-                  >Versandschein drucken, Gewinn prüfen und per DATEV-Stapel exportieren.</small
-                >
-                <span class="wf-progress" aria-hidden="true"
-                  ><span class="wf-progress-fill"></span
-                ></span>
-              </span>
-            </button>
-          </div>
-
-          <div class="bento-outer">
-            <div class="bento-stage stage-warm wf-stage-wrap">
-              <div
-                id="wf-panel-0"
-                class="wf-card panel-in"
-                role="tabpanel"
-                aria-labelledby="wf-tab-0"
-                data-wf-panel="0"
-              >
-                <div class="wf-card-head">
-                  <strong>Einkauf &amp; Beleg</strong>
-                  <span>Schritt 1 / 5 · SKU SW-0104</span>
-                </div>
-                <div class="wf-item-row">
-                  <img
-                    src="/images/studio-before.webp"
-                    width="58"
-                    height="72"
-                    loading="lazy"
-                    alt="Vintage Sweatshirt auf Holzbügel"
-                  />
-                  <div>
-                    <strong>Vintage Sweatshirt</strong>
-                    <div style="font-size: 0.78rem; color: var(--ink-muted)">
-                      Größe M · Flohmarkt
-                    </div>
-                  </div>
-                  <strong class="tnum" style="margin-left: auto; font-size: 1.1rem">12,00 €</strong>
-                </div>
-                <div class="wf-box">
-                  <span>Kaufbeleg.pdf zugeordnet</span>
-                  <strong style="color: var(--profit)">Gespeichert</strong>
-                </div>
+      <!-- 10. BETA-BEWERBUNG -->
+      <section id="beta-anmeldung" class="feature-band">
+        <div class="container">
+          <div class="beta-banner">
+            <div class="beta-layout">
+              <div class="beta-banner-copy">
+                <h2>Bereit für deinen schnelleren Reselling-Alltag?</h2>
+                <p>
+                  Schick uns deine Bewerbung für die Beta. Sobald dein Zugang freigeschaltet ist,
+                  bekommst du eine Einladung per E-Mail.
+                </p>
               </div>
 
-              <div
-                id="wf-panel-1"
-                class="wf-card panel-in"
-                role="tabpanel"
-                aria-labelledby="wf-tab-1"
-                data-wf-panel="1"
-                hidden
-              >
-                <div class="wf-card-head">
-                  <strong>KI-Fotostudio</strong>
-                  <span style="color: var(--ai); font-weight: 600">Schritt 2 / 5 · 10 Credits</span>
-                </div>
-                <div class="os-studio-grid">
-                  <div class="os-studio-card">
-                    <p class="os-studio-label">Original (erhalten)</p>
-                    <img
-                      src="/images/studio-before.webp"
-                      width="180"
-                      height="225"
-                      loading="lazy"
-                      alt="Originalfoto vor Bearbeitung"
+              <form class="hero-beta-form" id="zweit-bewerbung-form" novalidate>
+                <div class="beta-name-grid">
+                  <div class="hero-beta-feld">
+                    <label for="zweit-bewerbung-vorname">Vorname</label>
+                    <input
+                      id="zweit-bewerbung-vorname"
+                      type="text"
+                      name="firstName"
+                      class="hero-beta-input"
+                      maxlength="100"
+                      required
+                      autocomplete="given-name"
                     />
                   </div>
-                  <div class="os-studio-card os-studio-card--ai">
-                    <p class="os-studio-label">Modelbild 4:5</p>
-                    <img
-                      src="/images/studio-after.webp"
-                      width="180"
-                      height="225"
-                      loading="lazy"
-                      alt="KI-generiertes Studio-Modelbild"
+                  <div class="hero-beta-feld">
+                    <label for="zweit-bewerbung-nachname">Nachname</label>
+                    <input
+                      id="zweit-bewerbung-nachname"
+                      type="text"
+                      name="lastName"
+                      class="hero-beta-input"
+                      maxlength="100"
+                      required
+                      autocomplete="family-name"
                     />
                   </div>
                 </div>
-                <div class="wf-box">
-                  <span>EXIF-Metadaten entfernt</span>
-                  <strong style="color: var(--ai)">ZIP bereit</strong>
-                </div>
-              </div>
 
-              <div
-                id="wf-panel-2"
-                class="wf-card panel-in"
-                role="tabpanel"
-                aria-labelledby="wf-tab-2"
-                data-wf-panel="2"
-                hidden
-              >
-                <div class="wf-card-head">
-                  <strong>Multi-Kanal-Inserat</strong>
-                  <span>Schritt 3 / 5</span>
-                </div>
-                <div class="wf-box">
-                  <strong>Vintage Sweatshirt · M</strong>
-                  <strong class="tnum">39,00 €</strong>
-                </div>
-                <div class="wf-box">
-                  <span class="chip chip-vinted">Vinted</span>
-                  <span>Aktiv · Relisting Do 19:00</span>
-                </div>
-                <div class="wf-box">
-                  <span class="chip chip-ebay">eBay</span>
-                  <span>Bestand verknüpft</span>
-                </div>
-                <div class="wf-box">
-                  <span class="chip chip-ka">Kleinanzeigen</span>
-                  <span>Entwurf übernommen</span>
-                </div>
-              </div>
-
-              <div
-                id="wf-panel-3"
-                class="wf-card panel-in"
-                role="tabpanel"
-                aria-labelledby="wf-tab-3"
-                data-wf-panel="3"
-                hidden
-              >
-                <div class="wf-card-head">
-                  <strong>Automatisierung &amp; Verkauf</strong>
-                  <span>Schritt 4 / 5</span>
-                </div>
-                <div class="wf-box">
-                  <span>Neue Favorisierung</span>
-                  <span style="color: var(--ink-muted)">vor 2 Min.</span>
-                </div>
-                <div class="wf-box">
-                  <span>Favoritennachricht + Angebot (−10 %)</span>
-                  <strong class="tnum" style="color: var(--vinted)">Gesendet</strong>
-                </div>
-                <div
-                  class="wf-box"
-                  style="
-                    background: var(--profit-bg);
-                    border-color: var(--profit-border);
-                    color: var(--profit);
-                  "
-                >
-                  <strong>Verkauft über Vinted</strong>
-                  <strong class="tnum">39,00 €</strong>
-                </div>
-              </div>
-
-              <div
-                id="wf-panel-4"
-                class="wf-card panel-in"
-                role="tabpanel"
-                aria-labelledby="wf-tab-4"
-                data-wf-panel="4"
-                hidden
-              >
-                <div class="wf-card-head">
-                  <strong>Versand, Gewinn &amp; DATEV</strong>
-                  <span>Schritt 5 / 5</span>
-                </div>
-                <div class="wf-box">
-                  <span>Verkaufspreis − Einkauf &amp; Kosten</span>
-                  <strong class="tnum">39 € − 14 €</strong>
-                </div>
-                <div
-                  class="wf-box"
-                  style="
-                    background: var(--profit-bg);
-                    border-color: var(--profit-border);
-                    color: var(--profit);
-                  "
-                >
-                  <strong style="font-size: 1.25rem" class="tnum">+25,00 € Gewinn</strong>
-                  <span class="tnum" style="font-weight: 700">64,1 % Marge</span>
-                </div>
-                <div class="wf-box">
-                  <span>Versandschein am Packtisch bereit</span>
-                  <strong>DATEV ✓</strong>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- 4. BENTO KERNFEATURES -->
-      <section id="features" class="section-block container">
-        <div class="section-head">
-          <p class="section-kicker">Kernfunktionen</p>
-          <h2 class="section-title">Gebaut für den echten<br />Reselling-Alltag.</h2>
-          <p class="section-lead">
-            Keine losen Einzellösungen, keine Excel-Tabellen — jedes Modul greift direkt in deine
-            Daten.
-          </p>
-        </div>
-
-        <div class="bento-stack">
-          <!-- Zeile 1: 7 / 5 -->
-          <div class="bento-row-7-5">
-            <article id="automation-scene" class="bento-outer spotlight-card">
-              <div class="bento-head">
-                <div>
-                  <p class="bento-kicker is-vinted">Vinted-Suite · Automatisierung</p>
-                  <h3>Von der Favorisierung bis zum Abschluss</h3>
-                  <p>
-                    Automatische Favoritennachrichten, Preisangebote (€/%) und stufenweise
-                    Verhandlungen — sauber getrennt für jedes Cloud-Konto.
-                  </p>
-                </div>
-                <div class="seg-group" role="group" aria-label="Beispielkonto wählen">
-                  <button
-                    type="button"
-                    class="seg-btn"
-                    data-acc-switch="vintage"
-                    aria-pressed="true"
-                  >
-                    @vintage
-                  </button>
-                  <button
-                    type="button"
-                    class="seg-btn"
-                    data-acc-switch="street"
-                    aria-pressed="false"
-                  >
-                    @street
-                  </button>
-                </div>
-              </div>
-              <div class="bento-stage stage-mint">
-                <div class="auto-stack">
-                  <div class="auto-card" data-auto-step="0">
-                    <strong style="color: var(--ink)">Neue Favorisierung</strong>
-                    <div
-                      id="auto-acc-label"
-                      style="font-size: 0.76rem; color: var(--ink-muted); margin-top: 2px"
-                    >
-                      @vintage.fund · Vintage Sweatshirt (40,00 €)
-                    </div>
-                  </div>
-                  <div class="auto-card auto-card--2" data-auto-step="1">
-                    <strong style="color: var(--vinted); font-size: 0.76rem">
-                      Favoritennachricht gesendet · Vorlage #2
-                    </strong>
-                    <div style="margin-top: 3px; color: var(--ink-soft)">
-                      „Hey! Danke fürs Speichern — bei Fragen zu Maßen oder Versand schreib mir
-                      gern.“
-                    </div>
-                  </div>
-                  <div class="auto-card auto-card--3" data-auto-step="2">
-                    <div>
-                      <strong style="color: var(--ink)">Automatisches Preisangebot (−10 %)</strong>
-                      <div style="font-size: 0.74rem; color: var(--ink-muted)">
-                        Stufen 10 % → 15 % · Untergrenze 32 €
-                      </div>
-                    </div>
-                    <strong
-                      class="chip tnum"
-                      style="background: var(--brand); color: var(--on-brand)"
-                      >36,00 €</strong
-                    >
-                  </div>
-                  <div class="auto-card auto-card--done" data-auto-step="3">
-                    <span>Angebot angenommen · Verkauf erfasst</span>
-                    <span class="tnum">+22,00 € Marge</span>
-                  </div>
-                </div>
-                <div class="auto-pips" aria-hidden="true">
-                  <span class="auto-pip" data-auto-pip></span>
-                  <span class="auto-pip" data-auto-pip></span>
-                  <span class="auto-pip" data-auto-pip></span>
-                  <span class="auto-pip is-active" data-auto-pip></span>
-                </div>
-              </div>
-            </article>
-
-            <article id="ki" class="bento-outer spotlight-card spotlight-ai">
-              <div class="bento-head">
-                <div>
-                  <p class="bento-kicker is-ai">KI-Fotostudio &amp; Bildoptimierer</p>
-                  <h3>Vom Bügel ins Studio</h3>
-                  <p>
-                    Zieh den Regler: Modelbild (10 Credits) oder Hintergrundwechsel (bis 20
-                    Credits). Dein Original bleibt erhalten.
-                  </p>
-                </div>
-              </div>
-              <div class="bento-stage stage-ai studio-stage">
-                <div class="rings-bg" style="color: var(--ai)" aria-hidden="true"></div>
-                <div id="ba-frame" class="ba-frame">
-                  <img
-                    src="/images/studio-after.webp"
-                    width="800"
-                    height="1000"
-                    loading="lazy"
-                    alt="Nachher: Dunkelgrünes Sweatshirt im Studio-Look"
-                  />
-                  <img
-                    id="ba-before"
-                    class="ba-before"
-                    src="/images/studio-before.webp"
-                    width="800"
-                    height="1000"
-                    loading="lazy"
-                    alt="Vorher: Dunkelgrünes Sweatshirt auf Holzbügel"
-                  />
-                  <span class="ba-tag ba-tag--left">Vorher</span>
-                  <span class="ba-tag ba-tag--right">KI-Studio</span>
-                  <div id="ba-divider" class="ba-divider" aria-hidden="true">
-                    <span class="ba-handle">↔</span>
-                  </div>
-                </div>
-                <div class="ba-controls">
-                  <label for="ba-slider" class="sr-only">Vorher-Nachher-Vergleich anpassen</label>
-                  <input id="ba-slider" type="range" min="5" max="95" value="50" class="ba-range" />
-                  <div class="ba-meta">
-                    <div class="seg-group" role="group" aria-label="Bildformat wählen">
-                      <button
-                        type="button"
-                        class="seg-btn"
-                        data-crop-ratio="4 / 5"
-                        aria-pressed="true"
-                      >
-                        4 : 5
-                      </button>
-                      <button
-                        type="button"
-                        class="seg-btn"
-                        data-crop-ratio="1 / 1"
-                        aria-pressed="false"
-                      >
-                        1 : 1
-                      </button>
-                    </div>
-                    <span>10 Credits · EXIF raus</span>
-                  </div>
-                </div>
-              </div>
-            </article>
-          </div>
-
-          <!-- Zeile 2: 5 / 7 -->
-          <div class="bento-row-5-7">
-            <article class="bento-outer spotlight-card spotlight-ai">
-              <div class="bento-head">
-                <div>
-                  <p class="bento-kicker is-ai">ChatGPT &amp; Claude · MCP</p>
-                  <h3>Frag dein Geschäft einfach</h3>
-                  <p>
-                    Verbinde kompatible KI-Apps mit feingranularen Rechten je Konto. Lies Kennzahlen
-                    oder erfasse Verkäufe bei Schreibfreigabe.
-                  </p>
-                </div>
-              </div>
-              <div class="bento-stage stage-ai">
-                <div class="mcp-prompts" role="group" aria-label="Beispiel-Prompts ausprobieren">
-                  <button
-                    type="button"
-                    class="mcp-btn"
-                    data-mcp-prompt="margin"
-                    aria-pressed="true"
-                  >
-                    Marge November?
-                  </button>
-                  <button
-                    type="button"
-                    class="mcp-btn"
-                    data-mcp-prompt="stale"
-                    aria-pressed="false"
-                  >
-                    Ladenhüter &gt; 30 T?
-                  </button>
-                  <button type="button" class="mcp-btn" data-mcp-prompt="sale" aria-pressed="false">
-                    Verkauf erfassen
-                  </button>
-                </div>
-                <div id="mcp-chat" class="mcp-chat" aria-live="polite">
-                  <div class="mcp-user">
-                    Wie hoch war meine Marge im November über alle Plattformen?
-                  </div>
-                  <div class="mcp-tool">flipbase.read_records(sales, 2026-11)</div>
-                  <div class="mcp-reply">
-                    Im November liegt deine Marge bei 61,0 % (2.940 € Gewinn aus 118 Verkäufen).
-                    Stärkster Kanal war Vinted mit 64,2 %.
-                  </div>
-                </div>
-                <div class="mcp-foot">
-                  <span>Lese-/Schreibrechte je Konto wählbar</span>
-                  <strong style="color: var(--ai)">MCP-Standard</strong>
-                </div>
-              </div>
-            </article>
-
-            <article id="feed-scene" class="bento-outer spotlight-card">
-              <div class="bento-head">
-                <div>
-                  <p class="bento-kicker is-vinted">Einkauf &amp; Reichweite</p>
-                  <h3>Vinted-Live-Feed &amp; Relisting-Planer</h3>
-                  <p>
-                    Neue Angebote nach deinen Suchfiltern in einem Feed — und eigene Inserate zum
-                    Wunschtermin erneut veröffentlichen.
-                  </p>
-                </div>
-                <div class="seg-group" role="group" aria-label="Feed filtern">
-                  <button type="button" class="seg-btn" data-feed-filter="all" aria-pressed="true">
-                    Alle
-                  </button>
-                  <button
-                    type="button"
-                    class="seg-btn"
-                    data-feed-filter="workwear"
-                    aria-pressed="false"
-                  >
-                    Workwear ≤ 25 €
-                  </button>
-                </div>
-              </div>
-              <div class="bento-stage stage-blue">
-                <div class="feed-grid">
-                  <div class="feed-box">
-                    <div class="os-box-head" style="margin-bottom: 0.25rem">
-                      <span style="display: inline-flex; align-items: center; gap: 0.45rem">
-                        <span
-                          class="live-dot"
-                          style="background: var(--vinted-dot); color: var(--vinted-dot)"
-                          aria-hidden="true"
-                        ></span>
-                        Live-Feed
-                      </span>
-                      <span style="font-size: 0.72rem; font-weight: 500; color: var(--ink-muted)">
-                        Suchfilter &amp; Favoriten
-                      </span>
-                    </div>
-                    <ul id="feed-list" class="feed-list">
-                      <li data-cat="workwear">
-                        <span>
-                          <strong>Workwear Pocket Tee · M</strong>
-                          <small>Sehr gut · vor 18 Sek.</small>
-                        </span>
-                        <span class="price-pill tnum">19 €</span>
-                      </li>
-                      <li data-cat="fleece">
-                        <span>
-                          <strong>Retro Fleece Jacket · L</strong>
-                          <small>Gut · vor 42 Sek.</small>
-                        </span>
-                        <span class="price-pill tnum">38 €</span>
-                      </li>
-                      <li data-cat="workwear">
-                        <span>
-                          <strong>Heavy Canvas Beanie</strong>
-                          <small>Neu · vor 1 Min.</small>
-                        </span>
-                        <span class="price-pill tnum">14 €</span>
-                      </li>
-                      <li data-cat="fleece">
-                        <span>
-                          <strong>Knit Half-Zip Sweater · M</strong>
-                          <small>Sehr gut · vor 2 Min.</small>
-                        </span>
-                        <span class="price-pill tnum">24 €</span>
-                      </li>
-                    </ul>
-                  </div>
-                  <div class="feed-box">
-                    <div class="os-box-head"><span>Relisting-Wochenplan</span></div>
-                    <div class="relist-item">
-                      <span><strong>Do, 19:00</strong><small>4 Inserate</small></span>
-                      <span style="color: var(--vinted); font-weight: 600">Bereit</span>
-                    </div>
-                    <div class="relist-item">
-                      <span><strong>Fr, 18:30</strong><small>6 Inserate</small></span>
-                      <span style="color: var(--ink-muted)">Geplant</span>
-                    </div>
-                    <div class="relist-item">
-                      <span><strong>So, 17:00</strong><small>8 Inserate</small></span>
-                      <span style="color: var(--ink-muted)">Geplant</span>
-                    </div>
-                    <p
-                      style="
-                        margin: auto 0 0;
-                        padding-top: 0.75rem;
-                        font-size: 0.74rem;
-                        color: var(--ink-muted);
-                      "
-                    >
-                      Originalfotos bleiben vollständig erhalten.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </article>
-          </div>
-
-          <!-- Zeile 3: 4 / 4 / 4 -->
-          <div class="bento-row-3">
-            <article class="bento-outer spotlight-card">
-              <div class="bento-head">
-                <div>
-                  <p class="bento-kicker is-profit">Finanzen &amp; Steuer</p>
-                  <h3>EÜR, Bank &amp; DATEV</h3>
-                  <p>
-                    Vorbereitende Buchhaltung für § 19, § 25a &amp; Regelbesteuerung — inkl.
-                    Steuerkanzlei-Lesezugriff.
-                  </p>
-                </div>
-              </div>
-              <div class="bento-stage stage-warm">
-                <div class="mini-stack">
-                  <div class="mini-row">
-                    <span>Vorläufige EÜR</span>
-                    <strong class="tnum" style="color: var(--profit); font-size: 1rem"
-                      >+2.518 €</strong
-                    >
-                  </div>
-                  <div class="chip-row">
-                    <span class="chip chip-neutral">§ 19 UStG</span>
-                    <span class="chip chip-neutral">§ 25a Marge</span>
-                    <span class="chip chip-neutral">DATEV CSV</span>
-                  </div>
-                  <div class="mini-row">
-                    <span>Bankabgleich</span>
-                    <strong style="color: var(--profit)">14 / 14 zugeordnet</strong>
-                  </div>
-                </div>
-              </div>
-            </article>
-
-            <article class="bento-outer spotlight-card">
-              <div class="bento-head">
-                <div>
-                  <p class="bento-kicker">Warenwirtschaft</p>
-                  <h3>Versand &amp; Packtisch</h3>
-                  <p>
-                    Offene Sendungen über alle Kanäle verwalten und Versandscheine im Stapel
-                    drucken.
-                  </p>
-                </div>
-              </div>
-              <div class="bento-stage stage-blue">
-                <div class="mini-stack">
-                  <div class="mini-row">
-                    <span
-                      ><strong>#1084 · Vinted</strong><small>DHL Paket · Schein bereit</small></span
-                    >
-                    <span class="chip" style="background: var(--brand-bg); color: var(--brand-text)"
-                      >Drucken</span
-                    >
-                  </div>
-                  <div class="mini-row">
-                    <span><strong>#1085 · eBay</strong><small>Bestandsabgleich ok</small></span>
-                    <span class="chip chip-ebay">Verpackt</span>
-                  </div>
-                  <div class="mini-row">
-                    <span><strong>#1086 · Kleinanzeigen</strong><small>Selbstabholung</small></span>
-                    <span class="chip chip-profit">Bereit</span>
-                  </div>
-                </div>
-              </div>
-            </article>
-
-            <article class="bento-outer spotlight-card">
-              <div class="bento-head">
-                <div>
-                  <p class="bento-kicker">Multi-Kanal &amp; Tools</p>
-                  <h3>eBay, KA &amp; Monitor</h3>
-                  <p>
-                    eBay-Abgleich &amp; Gebührenrechner, Kleinanzeigen-Entwürfe, Marken-Labels &amp;
-                    täglicher EU-DSA-Monitor.
-                  </p>
-                </div>
-              </div>
-              <div class="bento-stage stage-mint">
-                <div class="mini-stack">
-                  <div class="mini-row" style="display: block">
-                    <div class="os-box-head" style="margin-bottom: 0.35rem">
-                      <span>Vinted-Monitor (EU-DSA)</span>
-                      <span style="font-weight: 500; color: var(--ink-muted)">Täglich</span>
-                    </div>
-                    <svg
-                      viewBox="0 0 220 42"
-                      width="100%"
-                      height="42"
-                      role="img"
-                      aria-label="Trendlinie täglicher EU-DSA-Meldungen"
-                    >
-                      <polyline
-                        fill="none"
-                        stroke="#0db9bc"
-                        stroke-width="2.4"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        points="4,32 36,26 68,29 100,16 132,21 164,12 194,18 216,8"
-                      />
-                      <circle cx="216" cy="8" r="3.5" fill="#fcc601" />
-                    </svg>
-                  </div>
-                  <div class="chip-row">
-                    <span class="chip chip-neutral">Marken-Labels</span>
-                    <span class="chip chip-neutral">Größenhilfe</span>
-                    <span class="chip chip-neutral">Deal-Rechner</span>
-                  </div>
-                </div>
-              </div>
-            </article>
-          </div>
-        </div>
-
-        <aside class="shop-outlook" aria-label="Ausblick Online-Shop">
-          <div>
-            <strong>Online-Shop-Anbindung</strong>
-            <p>Einzelbestand und Bestandsabgleich für deinen eigenen Online-Shop.</p>
-          </div>
-          <span class="chip chip-neutral">Geplant</span>
-        </aside>
-      </section>
-
-      <!-- 5. ÜBERBLICK (Anker #roadmap für Analytics/Vertrag) -->
-      <section id="roadmap" class="section-block container" style="padding-block: 2rem 3.5rem">
-        <div class="section-head section-head--center" style="margin-bottom: 1.5rem">
-          <p class="section-kicker">Alles verbunden</p>
-          <h2 class="section-title">Ein Überblick statt zehn offener Tabs.</h2>
-          <p class="section-lead">
-            Von der ersten Produktidee bis zum Export für deine Steuerkanzlei bleiben alle Zahlen,
-            Belege und Marktplatzkonten an einem Ort.
-          </p>
-        </div>
-        <div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem">
-          <button type="button" class="btn-ghost btn-sm" data-open-demo-viewer="overview">
-            Übersicht ansehen
-          </button>
-          <button type="button" class="btn-ghost btn-sm" data-open-demo-viewer="purchases">
-            Einkäufe
-          </button>
-          <button type="button" class="btn-ghost btn-sm" data-open-demo-viewer="sales">
-            Verkäufe
-          </button>
-          <button type="button" class="btn-ghost btn-sm" data-open-demo-viewer="feed">
-            Vinted-Feed
-          </button>
-          <button type="button" class="btn-ghost btn-sm" data-open-demo-viewer="photos">
-            Bildoptimierer
-          </button>
-          <button type="button" class="btn-ghost btn-sm" data-open-demo-viewer="accounting">
-            Steuer &amp; DATEV
-          </button>
-        </div>
-      </section>
-
-      <!-- 6. PAKETE & PREISE -->
-      <section id="pricing" class="section-block container" aria-labelledby="pricing-title">
-        <div class="section-head section-head--center">
-          <p class="section-kicker">Pakete &amp; Preise</p>
-          <h2 id="pricing-title" class="section-title">Dein Reselling. Dein Paket.</h2>
-          <p class="section-lead">
-            Starte kostenlos lokal — oder buche Vinted-Cloud-Konten, Live-Feed, KI-Credits und
-            Team-Plätze monatlich flexibel dazu.
-          </p>
-        </div>
-
-        <div class="pricing-beta-note">
-          <p>
-            <strong>Basis-Beta mit lokaler Verbindung: 0,00 €.</strong>
-            Teste Einkäufe, Bestand, Verkäufe und lokale Verbindungen kostenlos — monatlich kündbare
-            Cloud-Tarife starten ab 9,99 €.
-          </p>
-          <a class="btn-ghost btn-sm" href="https://app.flipbase.de/plans"
-            >Schon dabei? Tarife in der App →</a
-          >
-        </div>
-
-        <div class="pricing-grid">
-          <article class="plan-card" data-tier="beta">
-            <div
-              class="plan-head"
-              style="background: var(--plan-yellow-soft); color: var(--plan-yellow-ink)"
-            >
-              <h3>Beta</h3>
-              <span class="plan-badge" style="background: var(--plan-yellow); color: #18181b"
-                >Einstieg</span
-              >
-            </div>
-            <div class="plan-body">
-              <span class="plan-sub">Beta-Programm</span>
-              <p class="plan-price-row">
-                <strong id="beta-price" class="tnum">9,99 €</strong>
-                <span>/ Monat</span>
-              </p>
-              <p class="plan-desc">Teste den Live-Feed schon ab einem Cloud-Konto.</p>
-              <div class="plan-quota">
-                <span>Cloud-Konten</span>
-                <div class="seat-stepper">
-                  <button
-                    type="button"
-                    id="beta-minus"
-                    aria-label="Ein Cloud-Konto weniger"
-                    disabled
-                  >
-                    −
-                  </button>
-                  <strong id="beta-seats" class="tnum" aria-live="polite">1</strong>
-                  <button type="button" id="beta-plus" aria-label="Ein Cloud-Konto mehr">+</button>
-                </div>
-              </div>
-              <p class="plan-quota-note">1 Konto inklusive · je weiteres 9,99 € / Monat</p>
-              <div class="plan-markets">
-                <button
-                  type="button"
-                  data-plan-info="vinted"
-                  style="background: var(--vinted-bg); color: var(--vinted)"
-                >
-                  Vinted
-                </button>
-                <button
-                  type="button"
-                  data-plan-info="ebay"
-                  style="background: var(--ebay-bg); color: var(--ebay)"
-                >
-                  eBay
-                </button>
-                <button
-                  type="button"
-                  data-plan-info="kleinanzeigen"
-                  style="background: var(--ka-bg); color: var(--ka)"
-                >
-                  Kleinanzeigen
-                </button>
-              </div>
-              <ul class="plan-features">
-                <li>
-                  <button type="button" data-plan-info="feed">
-                    <span>Vinted-Live-Feed</span><span style="color: var(--profit)">✓</span>
-                  </button>
-                </li>
-                <li>
-                  <button type="button" data-plan-info="automation">
-                    <span>Favoritennachrichten &amp; Angebote</span
-                    ><span style="color: var(--profit)">✓</span>
-                  </button>
-                </li>
-                <li>
-                  <button type="button" data-plan-info="credits">
-                    <span>KI-Credits / Monat</span
-                    ><strong
-                      class="plan-credit-pill tnum"
-                      style="background: var(--plan-yellow-soft); color: var(--plan-yellow-ink)"
-                      >250</strong
-                    >
-                  </button>
-                </li>
-                <li>
-                  <button type="button" data-plan-info="team">
-                    <span>Team-Personen</span><strong class="tnum">1</strong>
-                  </button>
-                </li>
-                <li>
-                  <button type="button" data-plan-info="mcp">
-                    <span>ChatGPT / Claude (MCP)</span><span style="color: var(--profit)">✓</span>
-                  </button>
-                </li>
-                <li>
-                  <button type="button" data-plan-info="finance">
-                    <span>EÜR &amp; DATEV-Export</span><span style="color: var(--profit)">✓</span>
-                  </button>
-                </li>
-              </ul>
-              <a class="btn-brand" href="https://app.flipbase.de/plans">Beta auswählen →</a>
-            </div>
-          </article>
-
-          <article class="plan-card" data-tier="standard">
-            <div
-              class="plan-head"
-              style="background: var(--plan-blue-soft); color: var(--plan-blue-ink)"
-            >
-              <h3>Standard</h3>
-            </div>
-            <div class="plan-body">
-              <span class="plan-sub">Monatsabo</span>
-              <p class="plan-price-row">
-                <strong class="tnum">19,99 €</strong>
-                <span>/ Monat</span>
-              </p>
-              <p class="plan-desc">Für deinen Verkauf mit einem Vinted-Konto.</p>
-              <div class="plan-quota">
-                <span>Cloud-Konten</span>
-                <strong class="tnum">1</strong>
-              </div>
-              <p class="plan-quota-note">1 Konto inklusive</p>
-              <div class="plan-markets">
-                <button
-                  type="button"
-                  data-plan-info="vinted"
-                  style="background: var(--vinted-bg); color: var(--vinted)"
-                >
-                  Vinted
-                </button>
-                <button
-                  type="button"
-                  data-plan-info="ebay"
-                  style="background: var(--ebay-bg); color: var(--ebay)"
-                >
-                  eBay
-                </button>
-                <button
-                  type="button"
-                  data-plan-info="kleinanzeigen"
-                  style="background: var(--ka-bg); color: var(--ka)"
-                >
-                  Kleinanzeigen
-                </button>
-              </div>
-              <ul class="plan-features">
-                <li>
-                  <button type="button" data-plan-info="feed" class="is-missing">
-                    <span>Vinted-Live-Feed</span><span>–</span>
-                  </button>
-                </li>
-                <li>
-                  <button type="button" data-plan-info="automation">
-                    <span>Favoritennachrichten &amp; Angebote</span
-                    ><span style="color: var(--profit)">✓</span>
-                  </button>
-                </li>
-                <li>
-                  <button type="button" data-plan-info="credits">
-                    <span>KI-Credits / Monat</span
-                    ><strong
-                      class="plan-credit-pill tnum"
-                      style="background: var(--plan-blue-soft); color: var(--plan-blue-ink)"
-                      >500</strong
-                    >
-                  </button>
-                </li>
-                <li>
-                  <button type="button" data-plan-info="team">
-                    <span>Team-Personen</span><strong class="tnum">1</strong>
-                  </button>
-                </li>
-                <li>
-                  <button type="button" data-plan-info="mcp">
-                    <span>ChatGPT / Claude (MCP)</span><span style="color: var(--profit)">✓</span>
-                  </button>
-                </li>
-                <li>
-                  <button type="button" data-plan-info="finance">
-                    <span>EÜR &amp; DATEV-Export</span><span style="color: var(--profit)">✓</span>
-                  </button>
-                </li>
-              </ul>
-              <a class="btn-ghost" href="https://app.flipbase.de/plans">Standard ansehen →</a>
-            </div>
-          </article>
-
-          <article class="plan-card" data-tier="pro">
-            <div
-              class="plan-head"
-              style="background: var(--plan-green-soft); color: var(--plan-green-ink)"
-            >
-              <h3>Pro</h3>
-              <span class="plan-badge" style="background: var(--plan-green-cta); color: #ffffff"
-                >Empfohlen</span
-              >
-            </div>
-            <div class="plan-body">
-              <span class="plan-sub">Monatsabo</span>
-              <p class="plan-price-row">
-                <strong class="tnum">35,99 €</strong>
-                <span>/ Monat</span>
-              </p>
-              <p class="plan-desc">Behalte neue Angebote für deinen Einkauf im Blick.</p>
-              <div class="plan-quota">
-                <span>Cloud-Konten</span>
-                <strong class="tnum">3</strong>
-              </div>
-              <p class="plan-quota-note">3 Konten inklusive</p>
-              <div class="plan-markets">
-                <button
-                  type="button"
-                  data-plan-info="vinted"
-                  style="background: var(--vinted-bg); color: var(--vinted)"
-                >
-                  Vinted
-                </button>
-                <button
-                  type="button"
-                  data-plan-info="ebay"
-                  style="background: var(--ebay-bg); color: var(--ebay)"
-                >
-                  eBay
-                </button>
-                <button
-                  type="button"
-                  data-plan-info="kleinanzeigen"
-                  style="background: var(--ka-bg); color: var(--ka)"
-                >
-                  Kleinanzeigen
-                </button>
-              </div>
-              <ul class="plan-features">
-                <li>
-                  <button type="button" data-plan-info="feed">
-                    <span>Vinted-Live-Feed</span><span style="color: var(--profit)">✓</span>
-                  </button>
-                </li>
-                <li>
-                  <button type="button" data-plan-info="automation">
-                    <span>Favoritennachrichten &amp; Angebote</span
-                    ><span style="color: var(--profit)">✓</span>
-                  </button>
-                </li>
-                <li>
-                  <button type="button" data-plan-info="credits">
-                    <span>KI-Credits / Monat</span
-                    ><strong
-                      class="plan-credit-pill tnum"
-                      style="background: var(--plan-green-soft); color: var(--plan-green-ink)"
-                      >1.500</strong
-                    >
-                  </button>
-                </li>
-                <li>
-                  <button type="button" data-plan-info="team">
-                    <span>Team-Personen</span><strong class="tnum">3</strong>
-                  </button>
-                </li>
-                <li>
-                  <button type="button" data-plan-info="mcp">
-                    <span>ChatGPT / Claude (MCP)</span><span style="color: var(--profit)">✓</span>
-                  </button>
-                </li>
-                <li>
-                  <button type="button" data-plan-info="finance">
-                    <span>EÜR &amp; DATEV-Export</span><span style="color: var(--profit)">✓</span>
-                  </button>
-                </li>
-              </ul>
-              <a class="btn-brand plan-cta-pro" href="https://app.flipbase.de/plans"
-                >Pro ansehen →</a
-              >
-            </div>
-          </article>
-
-          <article class="plan-card" data-tier="ultra">
-            <div
-              class="plan-head"
-              style="background: var(--plan-purple-soft); color: var(--plan-purple-ink)"
-            >
-              <h3>Ultra</h3>
-            </div>
-            <div class="plan-body">
-              <span class="plan-sub">Monatsabo</span>
-              <p class="plan-price-row">
-                <strong class="tnum">59,99 €</strong>
-                <span>/ Monat</span>
-              </p>
-              <p class="plan-desc">Für größere Bestände und mehr KI-Fotos.</p>
-              <div class="plan-quota">
-                <span>Cloud-Konten</span>
-                <strong class="tnum">6</strong>
-              </div>
-              <p class="plan-quota-note">6 Konten inklusive</p>
-              <div class="plan-markets">
-                <button
-                  type="button"
-                  data-plan-info="vinted"
-                  style="background: var(--vinted-bg); color: var(--vinted)"
-                >
-                  Vinted
-                </button>
-                <button
-                  type="button"
-                  data-plan-info="ebay"
-                  style="background: var(--ebay-bg); color: var(--ebay)"
-                >
-                  eBay
-                </button>
-                <button
-                  type="button"
-                  data-plan-info="kleinanzeigen"
-                  style="background: var(--ka-bg); color: var(--ka)"
-                >
-                  Kleinanzeigen
-                </button>
-              </div>
-              <ul class="plan-features">
-                <li>
-                  <button type="button" data-plan-info="feed">
-                    <span>Vinted-Live-Feed</span><span style="color: var(--profit)">✓</span>
-                  </button>
-                </li>
-                <li>
-                  <button type="button" data-plan-info="automation">
-                    <span>Favoritennachrichten &amp; Angebote</span
-                    ><span style="color: var(--profit)">✓</span>
-                  </button>
-                </li>
-                <li>
-                  <button type="button" data-plan-info="credits">
-                    <span>KI-Credits / Monat</span
-                    ><strong
-                      class="plan-credit-pill tnum"
-                      style="background: var(--plan-purple-soft); color: var(--plan-purple-ink)"
-                      >3.000</strong
-                    >
-                  </button>
-                </li>
-                <li>
-                  <button type="button" data-plan-info="team">
-                    <span>Team-Personen</span><strong class="tnum">5</strong>
-                  </button>
-                </li>
-                <li>
-                  <button type="button" data-plan-info="mcp">
-                    <span>ChatGPT / Claude (MCP)</span><span style="color: var(--profit)">✓</span>
-                  </button>
-                </li>
-                <li>
-                  <button type="button" data-plan-info="finance">
-                    <span>EÜR &amp; DATEV-Export</span><span style="color: var(--profit)">✓</span>
-                  </button>
-                </li>
-              </ul>
-              <a class="btn-ghost" href="https://app.flipbase.de/plans">Ultra ansehen →</a>
-            </div>
-          </article>
-        </div>
-
-        <p class="pricing-footnote">
-          Klicke in einer Preiskarte auf eine Leistung oder Plattform für Details. Monatliche
-          Endpreise einschließlich ggf. anfallender Umsatzsteuer, jederzeit zum Ende des laufenden
-          Abrechnungsmonats kündbar. Nicht verbrauchte Abo-Credits verfallen am Ende des
-          Abrechnungszeitraums. Separat gekaufte Credits bleiben erhalten. Nachträglich gebuchte
-          Cloud-Plätze kosten 9,99 € pro Platz und Monat mit eigenem Abrechnungszeitraum und enden
-          mit deinem Hauptabo.
-          <br />
-          Flipbase ist unabhängig von Vinted.
-          <a href="https://www.vinted.de/terms-and-conditions">Vinted beschränkt externe Software</a
-          >. Cloud-Zugriffe, Proxys oder automatisierte Aktionen können zu Prüfungen,
-          Einschränkungen oder einer dauerhaften Kontosperre führen.
-          <br />
-          <a href="/agb/">AGB</a> · <a href="/widerrufsbelehrung/">Widerrufsbelehrung</a> ·
-          <a href="/datenschutz/">Datenschutz</a>
-        </p>
-      </section>
-
-      <!-- 7. FAQ -->
-      <section id="faq" class="section-block container">
-        <div class="section-head section-head--center">
-          <p class="section-kicker">FAQ</p>
-          <h2 class="section-title">Häufig gestellte Fragen</h2>
-          <p class="section-lead">
-            Alles Wichtige zu Flipbase, zur Beta-Phase, zu Kosten und zu deinen Rechten auf einen
-            Blick.
-          </p>
-        </div>
-
-        <div class="faq-accordion">
-          <details class="faq-item" open>
-            <summary class="faq-summary">
-              <span>Für wen ist Flipbase gedacht?</span>
-              <svg
-                class="faq-chevron"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                aria-hidden="true"
-              >
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
-            </summary>
-            <div class="faq-body">
-              <p>
-                Flipbase richtet sich an gewerbliche Reseller und Gebrauchtwarenhändler — vom
-                Nebengewerbe bis zum Hauptberuf. Ob Vintage Reselling oder andere Kategorien: Du
-                verwaltest Vinted, eBay und Kleinanzeigen an einem Ort.
-              </p>
-            </div>
-          </details>
-          <details class="faq-item">
-            <summary class="faq-summary">
-              <span>Was kostet der Einstieg und brauche ich sofort ein Cloud-Konto?</span>
-              <svg
-                class="faq-chevron"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                aria-hidden="true"
-              >
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
-            </summary>
-            <div class="faq-body">
-              <p>
-                Die Basis-Beta mit lokaler Verbindung ist kostenlos. Für eBay und Kleinanzeigen
-                brauchst du kein Vinted-Cloud-Konto. Erst für Cloud-Verbindungen, Live-Feed oder
-                mehr KI-Credits wählst du ein monatlich kündbares Abo ab 9,99 €.
-              </p>
-            </div>
-          </details>
-          <details class="faq-item">
-            <summary class="faq-summary">
-              <span>Wie funktioniert die Verbindung mit ChatGPT oder Claude (MCP)?</span>
-              <svg
-                class="faq-chevron"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                aria-hidden="true"
-              >
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
-            </summary>
-            <div class="faq-body">
-              <p>
-                Du verbindest eine kompatible KI-App über MCP mit deinem Flipbase-Konto und legst
-                fest, auf welche Daten und Konten sie zugreifen darf. Verkäufe oder Änderungen
-                erfolgen nur bei ausdrücklich erteilter Schreibfreigabe.
-              </p>
-            </div>
-          </details>
-          <details class="faq-item">
-            <summary class="faq-summary">
-              <span>Wie funktionieren automatische Favoritennachrichten &amp; Preisangebote?</span>
-              <svg
-                class="faq-chevron"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                aria-hidden="true"
-              >
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
-            </summary>
-            <div class="faq-body">
-              <p>
-                Speichert jemand deinen Vinted-Artikel als Favoriten, sendet Flipbase eine deiner
-                Textvorlagen und optional ein Rabattangebot in Euro oder Prozent. Bestehende
-                Gespräche und frühere Favorisierungen werden ausgelassen.
-              </p>
-            </div>
-          </details>
-          <details class="faq-item">
-            <summary class="faq-summary">
-              <span>Wie viele KI-Credits kostet ein Tragebild oder Hintergrundwechsel?</span>
-              <svg
-                class="faq-chevron"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                aria-hidden="true"
-              >
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
-            </summary>
-            <div class="faq-body">
-              <p>
-                Ein Tragebild am Model kostet 10 Credits, ein Hintergrundwechsel bis zu 20 Credits.
-                Dein Originalfoto bleibt immer erhalten. Nicht verbrauchte Abo-Credits verfallen am
-                Monatsende, separat gekaufte Credits bleiben erhalten.
-              </p>
-            </div>
-          </details>
-          <details class="faq-item">
-            <summary class="faq-summary">
-              <span>Unterstützt Flipbase § 19, § 25a UStG und DATEV-Export?</span>
-              <svg
-                class="faq-chevron"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                aria-hidden="true"
-              >
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
-            </summary>
-            <div class="faq-body">
-              <p>
-                Flipbase bietet Einstellungen für die Kleinunternehmerregelung (§ 19 UStG),
-                Differenzbesteuerung (§ 25a UStG) und Regelbesteuerung sowie Bankabgleich, eine
-                vorläufige EÜR und DATEV-Buchungsstapel. Ob eine Regel im Einzelfall anwendbar ist,
-                muss fachlich geprüft werden. Deine Steuerkanzlei lädst du kostenlos mit Lesezugriff
-                ein.
-              </p>
-            </div>
-          </details>
-          <details class="faq-item">
-            <summary class="faq-summary">
-              <span>Wie arbeitet Flipbase mit eBay und Kleinanzeigen zusammen?</span>
-              <svg
-                class="faq-chevron"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                aria-hidden="true"
-              >
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
-            </summary>
-            <div class="faq-body">
-              <p>
-                Bei eBay gleichst du Bestellungen und aktive Angebote mit deinem Bestand ab (inkl.
-                Gebührenrechner). Für Kleinanzeigen übernimmst du Text und Originalfotos eigener
-                Vinted-Inserate über eine verbundene Erweiterung in einen Entwurf für ein
-                unterstütztes privates Zielkonto.
-              </p>
-            </div>
-          </details>
-          <details class="faq-item">
-            <summary class="faq-summary">
-              <span>Funktioniert Flipbase auch mobil auf dem Smartphone?</span>
-              <svg
-                class="faq-chevron"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                aria-hidden="true"
-              >
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
-            </summary>
-            <div class="faq-body">
-              <p>
-                Ja. Du kannst Flipbase im Browser auf dem Smartphone öffnen und unterwegs Einkäufe,
-                Belege, Benachrichtigungen und Kennzahlen prüfen.
-              </p>
-            </div>
-          </details>
-        </div>
-      </section>
-
-      <!-- 8. BETA-BEWERBUNG -->
-      <section id="beta-anmeldung" class="section-block container" style="padding-top: 1.5rem">
-        <div class="beta-banner">
-          <div class="cta-glow" aria-hidden="true"></div>
-          <div class="rings-bg" style="color: #ffffff" aria-hidden="true"></div>
-          <div class="beta-layout">
-            <div class="beta-banner-copy">
-              <span class="beta-badge">Beta-Zugang anfragen</span>
-              <h2>Weniger Tab-Chaos.<br />Mehr Kontrolle über deinen Gewinn.</h2>
-              <p>
-                Schick uns deine Bewerbung. Wir sehen uns jede Anfrage an — sobald dein Zugang
-                freigeschaltet ist, bekommst du eine Einladung per E-Mail.
-              </p>
-            </div>
-
-            <form class="hero-beta-form" id="zweit-bewerbung-form" novalidate>
-              <div class="beta-name-grid">
                 <div class="hero-beta-feld">
-                  <label for="zweit-bewerbung-vorname">Vorname</label>
+                  <label for="zweit-bewerbung-email">E-Mail-Adresse für die Beta-Bewerbung</label>
                   <input
-                    id="zweit-bewerbung-vorname"
-                    type="text"
-                    name="firstName"
+                    id="zweit-bewerbung-email"
+                    type="email"
+                    name="email"
                     class="hero-beta-input"
-                    maxlength="100"
+                    placeholder="name@example.com"
                     required
-                    autocomplete="given-name"
+                    autocomplete="email"
                   />
                 </div>
-                <div class="hero-beta-feld">
-                  <label for="zweit-bewerbung-nachname">Nachname</label>
+
+                <div class="hero-beta-einwilligung">
                   <input
-                    id="zweit-bewerbung-nachname"
-                    type="text"
-                    name="lastName"
-                    class="hero-beta-input"
-                    maxlength="100"
+                    id="zweit-bewerbung-einwilligung"
+                    type="checkbox"
+                    name="consent"
                     required
-                    autocomplete="family-name"
                   />
+                  <label for="zweit-bewerbung-einwilligung">
+                    Ich bin einverstanden, dass meine Angaben gemäß der
+                    <a href="/datenschutz/">Datenschutzerklärung</a> zur Bearbeitung der Bewerbung
+                    gespeichert werden.
+                  </label>
                 </div>
-              </div>
 
-              <div class="hero-beta-feld">
-                <label for="zweit-bewerbung-email">E-Mail-Adresse für die Beta-Bewerbung</label>
-                <input
-                  id="zweit-bewerbung-email"
-                  type="email"
-                  name="email"
-                  class="hero-beta-input"
-                  placeholder="name@example.com"
-                  required
-                  autocomplete="email"
-                />
-              </div>
-
-              <div class="hero-beta-einwilligung">
-                <input id="zweit-bewerbung-einwilligung" type="checkbox" name="consent" required />
-                <label for="zweit-bewerbung-einwilligung">
-                  Ich bin einverstanden, dass meine Angaben gemäß der
-                  <a href="/datenschutz/">Datenschutzerklärung</a> zur Bearbeitung der Bewerbung
-                  gespeichert werden.
-                </label>
-              </div>
-
-              <button type="submit" class="btn-brand hero-beta-btn">
-                <span data-beta-submit-idle>Für die Beta bewerben →</span>
-                <span
-                  data-beta-submit-loading
-                  class="hero-beta-submit-loading"
+                <button type="submit" class="btn-brand hero-beta-btn">
+                  <span data-beta-submit-idle>Für die Beta bewerben →</span>
+                  <span
+                    data-beta-submit-loading
+                    class="hero-beta-submit-loading"
+                    role="status"
+                    hidden
+                  >
+                    <span>Bewerbung wird gesendet …</span>
+                    <span class="hero-beta-progress" aria-hidden="true"></span>
+                  </span>
+                </button>
+                <p
+                  class="hero-beta-meldung"
+                  id="zweit-bewerbung-meldung"
                   role="status"
-                  hidden
-                >
-                  <span>Bewerbung wird gesendet …</span>
-                  <span class="hero-beta-progress" aria-hidden="true"></span>
-                </span>
-              </button>
-              <p
-                class="hero-beta-meldung"
-                id="zweit-bewerbung-meldung"
-                role="status"
-                aria-live="polite"
-              ></p>
-            </form>
+                  aria-live="polite"
+                ></p>
+              </form>
+            </div>
           </div>
         </div>
       </section>
@@ -2360,7 +1635,11 @@
           </div>
         </nav>
       </div>
-      <div class="footer-wordmark" aria-hidden="true">Flipbase</div>
+      <div id="footer-wordmark" class="footer-wordmark-wrap" aria-hidden="true">
+        <div class="footer-wordmark-glow"></div>
+        <span class="footer-wordmark-base">Flipbase</span>
+        <span class="footer-wordmark-lit">Flipbase</span>
+      </div>
     </footer>
 
     <!-- Bestätigungsdialog Beta-Bewerbung -->
@@ -2424,79 +1703,6 @@
         <div class="fb-modal-foot">
           <button id="feature-modal-ok" type="button" class="btn-brand btn-sm">Verstanden</button>
         </div>
-      </div>
-    </div>
-
-    <!-- Optionaler Viewer für echte App-Ansichten -->
-    <div
-      id="demo-viewer-modal"
-      class="fb-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="demo-viewer-title"
-      hidden
-    >
-      <div class="fb-modal-card fb-modal-card--wide">
-        <div class="fb-modal-head">
-          <div>
-            <p class="fb-modal-kicker">Echte App-Aufnahmen (Beispieldaten)</p>
-            <h3 id="demo-viewer-title">Flipbase im Überblick</h3>
-          </div>
-          <button
-            id="demo-viewer-close"
-            class="fb-modal-close"
-            type="button"
-            aria-label="Ansicht schließen"
-          >
-            ×
-          </button>
-        </div>
-        <div class="demo-viewer-tabs" role="tablist" aria-label="App-Ansichten wählen">
-          <button type="button" role="tab" aria-selected="true" data-viewer-page="overview">
-            Übersicht
-          </button>
-          <button type="button" role="tab" aria-selected="false" data-viewer-page="purchases">
-            Einkäufe
-          </button>
-          <button type="button" role="tab" aria-selected="false" data-viewer-page="sales">
-            Verkäufe
-          </button>
-          <button type="button" role="tab" aria-selected="false" data-viewer-page="marketplaces">
-            Marktplätze
-          </button>
-          <button type="button" role="tab" aria-selected="false" data-viewer-page="vinted">
-            Vinted
-          </button>
-          <button type="button" role="tab" aria-selected="false" data-viewer-page="ebay">
-            eBay
-          </button>
-          <button type="button" role="tab" aria-selected="false" data-viewer-page="kleinanzeigen">
-            Kleinanzeigen
-          </button>
-          <button type="button" role="tab" aria-selected="false" data-viewer-page="expenses">
-            Ausgaben
-          </button>
-          <button type="button" role="tab" aria-selected="false" data-viewer-page="accounting">
-            Steuer &amp; DATEV
-          </button>
-          <button type="button" role="tab" aria-selected="false" data-viewer-page="reports">
-            Auswertungen
-          </button>
-          <button type="button" role="tab" aria-selected="false" data-viewer-page="feed">
-            Vinted-Feed
-          </button>
-          <button type="button" role="tab" aria-selected="false" data-viewer-page="brands">
-            Marken &amp; Größen
-          </button>
-          <button type="button" role="tab" aria-selected="false" data-viewer-page="photos">
-            Bildoptimierer
-          </button>
-        </div>
-        <img id="demo-viewer-img" class="demo-viewer-img" alt="" width="1024" height="720" />
-        <p
-          id="demo-viewer-caption"
-          style="margin: 0.7rem 0 0; font-size: 0.82rem; color: var(--ink-muted)"
-        ></p>
       </div>
     </div>
 
