@@ -16198,6 +16198,10 @@ export type Database = {
           workspace_id: string
         }[]
       }
+      list_used_sale_platforms: {
+        Args: { p_workspace_id: string }
+        Returns: string[]
+      }
       listing_ai_month_usage: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -19071,6 +19075,27 @@ export type Database = {
         }
         Returns: undefined
       }
+      read_sales_control_totals: {
+        Args: { p_workspace_id: string }
+        Returns: Json
+      }
+      read_sales_page: {
+        Args: {
+          p_ascending?: boolean
+          p_from?: string
+          p_page?: number
+          p_page_size?: number
+          p_platform?: string
+          p_platform_group?: string[]
+          p_returned_only?: boolean
+          p_sale_id?: string
+          p_search?: string
+          p_sort?: string
+          p_to?: string
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
       readable_workspace_ids: {
         Args: Record<PropertyKey, never>
         Returns: string[]
@@ -19421,6 +19446,17 @@ export type Database = {
         Returns: undefined
       }
       run_privacy_cleanup: { Args: Record<PropertyKey, never>; Returns: Json }
+      sale_list_figures: {
+        Args: { p_from?: string; p_to?: string; p_workspace_id: string }
+        Returns: {
+          cost_of_goods_sold: number
+          margin_percent: number
+          result: number
+          revenue: number
+          sale_id: string
+          selling_costs: number
+        }[]
+      }
       sale_platform_list_valid: {
         Args: { p_platforms: Json }
         Returns: boolean

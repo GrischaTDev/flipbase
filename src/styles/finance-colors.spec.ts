@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import postcss from 'postcss';
 import { describe, expect, it } from 'vitest';
-import { createRevenueChartConfiguration } from '../app/shared/components/revenue-chart/revenue-chart.config';
 import { chartPaletteForTest, themeColors } from '../test-support/theme-colors.fixture';
 
 const utilityColors = postcss.parse(
@@ -26,7 +25,7 @@ function contrast(foreground: string, background: string): number {
 
 describe('Gemeinsame Theme-Farben', () => {
   it.each(['light', 'dark'] as const)(
-    'hält Badge, Diagramme und Platzhalter im %s-Theme lesbar',
+    'hält Badge, Diagrammfarbe und Platzhalter im %s-Theme lesbar',
     (theme) => {
       const { getPropertyValue: color } = themeColors(theme, 'admin');
       const badgeText = color('--fb-badge-on-brand');
@@ -53,20 +52,11 @@ describe('Gemeinsame Theme-Farben', () => {
 });
 
 describe('Finanzfarben im Admin', () => {
-  it.each([
-    { theme: 'light', background: '#ffffff' },
-    { theme: 'dark', background: '#2b2b2b' },
-  ] as const)(
-    'erhält im $theme-Theme das lesbare Admin-Rot unabhängig von der ruhigen Chartpalette',
-    (mode) => {
-      const chartRed = createRevenueChartConfiguration([], chartPaletteForTest(mode.theme), true)
-        .colors[1];
-      const badgeRed = themeColors(mode.theme).getPropertyValue('--fb-color-admin-surface');
-      expect(badgeRed).toBe('#dc2626');
-      expect(chartRed).toBe(mode.theme === 'light' ? '#9ca3af' : '#a8b0bb');
-      expect(contrast(badgeRed, '#ffffff')).toBeGreaterThanOrEqual(4.5);
-    },
-  );
+  it.each(['light', 'dark'] as const)('erhält im %s-Theme das lesbare Admin-Rot', (theme) => {
+    const badgeRed = themeColors(theme).getPropertyValue('--fb-color-admin-surface');
+    expect(badgeRed).toBe('#dc2626');
+    expect(contrast(badgeRed, '#ffffff')).toBeGreaterThanOrEqual(4.5);
+  });
 
   it.each([
     { theme: 'light', background: '#ffffff' },

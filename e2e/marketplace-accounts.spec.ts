@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import axe from 'axe-core';
+import { waitForThemeTransition } from './support/theme-transition';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { accountIds, mockMarketplace, workspaceId } from './support/marketplace-account-fixture';
@@ -123,7 +124,7 @@ async function chooseCloudConnection(page: Page): Promise<void> {
 async function openVintedSection(page: Page, label: string, width: number): Promise<void> {
   const target = label === 'Inserate' ? 'Kleiderschrank' : label;
   if (width < 768)
-    await page.locator('app-bottom-nav').getByRole('button', { name: 'Menü', exact: true }).click();
+    await page.locator('app-header').getByRole('button', { name: 'Menü', exact: true }).click();
   await page.locator('app-sidebar').getByRole('link', { name: target, exact: true }).click();
 }
 
@@ -1484,7 +1485,8 @@ for (const width of [1440, 390]) {
     await expect(
       page.getByRole('heading', { name: 'Profil Testkonto A', exact: true }),
     ).toBeVisible();
-    await expect(page.locator('app-sidebar a[href="/dashboard"]')).toContainText(
+    await expect(page.locator('app-sidebar a[href="/dashboard"]')).toHaveAttribute(
+      'aria-label',
       'Zurück zu Flipbase',
     );
     const select = page.getByRole('combobox', { name: 'Vinted-Konto auswählen', exact: true });
@@ -1592,6 +1594,7 @@ for (const width of [1440, 390]) {
         )
         .every((call) => call.body['p_workspace_id'] === workspaceId),
     ).toBe(true);
+    await waitForThemeTransition(page);
     const violations = await page.evaluate(
       async () =>
         (

@@ -15,13 +15,13 @@ import {
 import { LoggerService } from '../../../../core/services/logger.service';
 import { ThemeService } from '../../../../core/services/theme.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
-import { readChartPalette } from '../../../../shared/components/revenue-chart/chart-palette';
+import { readChartPalette } from '../../models/chart-palette';
 import {
-  RevenueChartRenderer,
-  loadRevenueChart,
-  type RevenueChartLoader,
-  type RevenueChartStatus,
-} from '../../../../shared/components/revenue-chart/revenue-chart.renderer';
+  BarChartRenderer,
+  loadBarChart,
+  type BarChartLoader,
+  type BarChartStatus,
+} from '../../services/bar-chart-renderer';
 import {
   createVintedReachChartConfiguration,
   type VintedReachChartPoint,
@@ -29,9 +29,9 @@ import {
 import { formatCount } from '../../models/vinted-statistics-overview';
 
 /** Lädt ApexCharts erst beim ersten Diagramm; Tests ersetzen den Lader. */
-export const VINTED_REACH_CHART_LOADER = new InjectionToken<RevenueChartLoader>(
+export const VINTED_REACH_CHART_LOADER = new InjectionToken<BarChartLoader>(
   'VINTED_REACH_CHART_LOADER',
-  { providedIn: 'root', factory: () => loadRevenueChart },
+  { providedIn: 'root', factory: () => loadBarChart },
 );
 
 /** Säulendiagramm für Aufrufe oder Favoriten mit vollständiger Tabelle als Alternative. */
@@ -46,7 +46,7 @@ export class VintedReachChartComponent {
   readonly points = input.required<readonly VintedReachChartPoint[]>();
   readonly seriesName = input.required<string>();
   readonly chartElement = viewChild<ElementRef<HTMLDivElement>>('chart');
-  readonly chartStatus = signal<RevenueChartStatus>('loading');
+  readonly chartStatus = signal<BarChartStatus>('loading');
   readonly tableVisible = signal(false);
   private readonly activeIndex = signal<number | null>(null);
   private readonly prefersReducedMotion = signal(false);
@@ -55,7 +55,7 @@ export class VintedReachChartComponent {
   private readonly logger = inject(LoggerService);
   private readonly load = inject(VINTED_REACH_CHART_LOADER);
   private readonly destroyRef = inject(DestroyRef);
-  private renderer?: RevenueChartRenderer;
+  private renderer?: BarChartRenderer;
 
   readonly configuration = computed(() =>
     createVintedReachChartConfiguration(
@@ -95,7 +95,7 @@ export class VintedReachChartComponent {
         );
       const element = this.chartElement()?.nativeElement;
       if (!element) return;
-      this.renderer = new RevenueChartRenderer(element, this.load, (status, error) => {
+      this.renderer = new BarChartRenderer(element, this.load, (status, error) => {
         this.chartStatus.set(status);
         if (error) this.logger.error('Diagramm konnte nicht geladen werden!', error);
       });

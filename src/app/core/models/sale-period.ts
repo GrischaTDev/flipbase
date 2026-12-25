@@ -11,18 +11,6 @@ export const dashboardRanges: readonly { value: DashboardRange; label: string }[
   { value: 'year', label: 'Dieses Jahr' },
 ];
 
-export function salesForRange(
-  sales: readonly Sale[],
-  range: DashboardRange,
-  now = new Date(),
-): Sale[] {
-  const window = windowFor(range, now);
-  return sales.flatMap((stored) => {
-    const row = saleInWindow(stored, window);
-    return row ? [row.sale] : [];
-  });
-}
-
 export function saleInWindow(stored: Sale, window: DateWindow) {
   const date = calendarDate(stored.sale_date);
   if (!date || !isInWindow(date, window)) return null;

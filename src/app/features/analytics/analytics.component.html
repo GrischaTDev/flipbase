@@ -1,12 +1,14 @@
 <div class="min-w-0 space-y-5 animate-fade-in">
   <app-page-header
-    [appearance]="newDesign() ? 'overview' : 'content'"
+    appearance="overview"
     title="Auswertungen"
     [icon]="barIcon"
     [subtitle]="
-      currentSales().length +
-      (currentSales().length === 1 ? ' Verkauf' : ' Verkäufe') +
-      ' im Zeitraum · Gewinn vor allgemeinen Betriebsausgaben und Steuern'
+      (salesReady()
+        ? currentSales().length +
+          (currentSales().length === 1 ? ' Verkauf' : ' Verkäufe') +
+          ' im Zeitraum · '
+        : '') + 'Gewinn vor allgemeinen Betriebsausgaben und Steuern'
     "
   >
     <div
@@ -27,618 +29,548 @@
     </div>
   </app-page-header>
 
-  @if (newDesign()) {
-    <app-merchandise-summary [metrics]="metrics()" />
+  @if (salesService.loadError()) {
+    <div role="alert" class="flex flex-wrap items-center gap-2 text-sm text-fb-critical">
+      <span>Verkäufe konnten nicht geladen werden.</span>
+      <app-button (clicked)="reloadSales()">Erneut laden</app-button>
+    </div>
+  } @else if (!salesReady()) {
+    <p role="status" class="text-sm text-fb-text-muted">Auswertung wird geladen …</p>
   } @else {
-    <app-card variant="section" padding="none"
-      ><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-fb-border-subtle">
-        <div data-finance-metric class="min-w-0 bg-fb-surface p-5">
-          <div class="space-y-1 min-w-0">
-            <div class="flex items-center justify-between text-fb-text-muted text-xs font-sans">
-              <span class="font-semibold text-xs">Bruttoumsatz</span>
-              <svg [lucideIcon]="trendingIcon" class="w-4 h-4 text-fb-text-secondary"></svg>
-            </div>
-            <div class="text-2xl font-semibold text-fb-text-primary">
-              {{ totalRevenue() | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-            </div>
-            <span class="text-xs text-fb-text-muted block font-sans">
-              {{ currentSales().length }} Verkäufe im Zeitraum
-            </span>
-          </div>
+    <app-merchandise-summary [metrics]="metrics()" />
+    <div class="min-w-0 space-y-5">
+      <aside class="hidden min-w-0 xl:block">
+        <p class="sr-only">Auswertungen</p>
+        <div
+          role="group"
+          aria-label="Auswertungsbereich wählen"
+          class="fb-page-tabs flex flex-wrap gap-1 rounded-xl bg-fb-surface p-1.5 shadow-sm"
+        >
+          @for (section of sections; track section.value) {
+            <app-button
+              variant="segment"
+              density="compact"
+              [wrapLabel]="true"
+              contentAlign="start"
+              [ariaPressed]="activeSection() === section.value"
+              [icon]="section.icon"
+              (clicked)="setSection(section.value)"
+              >{{ section.label }}</app-button
+            >
+          }
+        </div>
+      </aside>
+      <section class="min-w-0 space-y-5" aria-label="Aktuelle Auswertung">
+        <div class="xl:hidden">
+          <app-custom-select
+            ariaLabel="Auswertungsbereich"
+            variant="toolbar"
+            widthClass="w-full"
+            [options]="sectionOptions"
+            [value]="activeSection()"
+            (valueChange)="setSection($event ?? 'overview')"
+          />
         </div>
 
-        <div data-finance-metric class="min-w-0 bg-fb-surface p-5">
-          <div class="space-y-1 min-w-0">
-            <div class="flex items-center justify-between text-fb-text-muted text-xs font-sans">
-              <span class="font-semibold text-xs">Reingewinn (Netto)</span>
-              <svg [lucideIcon]="coinsIcon" class="w-4 h-4 text-fb-success"></svg>
-            </div>
-            <div class="text-2xl font-semibold text-fb-success">
-              {{
-                totalNetProfit() === null
-                  ? 'Offen'
-                  : (totalNetProfit() | currency: 'EUR' : 'symbol' : '1.2-2' : 'de')
-              }}
-            </div>
-            <span class="text-xs text-fb-text-muted block font-sans">
-              Nach Abzug aller Gebühren & EK
-            </span>
-          </div>
-        </div>
+        <!-- Tab 1: Overview -->
+        @if (activeSection() === 'overview') {
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 animate-fade-in">
+            <!-- Left: Recent Top Profits (7 cols) -->
+            <app-card variant="section" padding="lg" class="lg:col-span-7 min-w-0"
+              ><div class="space-y-4 min-w-0">
+                <div class="flex items-center gap-2 border-b border-fb-border pb-3">
+                  <svg [lucideIcon]="trophyIcon" class="w-4 h-4 text-fb-text-primary"></svg>
+                  <h2 class="text-title leading-5 font-semibold text-fb-text-primary">
+                    Top 5 nach Verkaufsgewinn
+                  </h2>
+                </div>
 
-        <div data-finance-metric class="min-w-0 bg-fb-surface p-5">
-          <div class="space-y-1 min-w-0">
-            <div class="flex items-center justify-between text-fb-text-muted text-xs font-sans">
-              <span class="font-semibold text-xs">Durchschnittl. ROI</span>
-              <svg [lucideIcon]="percentIcon" class="w-4 h-4 text-fb-text-secondary"></svg>
-            </div>
-            <div class="text-2xl font-semibold text-fb-text-secondary">
-              {{ avgRoi() === null ? 'Offen' : avgRoi() + '%' }}
-            </div>
-            <span class="text-xs text-fb-text-muted block font-sans">
-              Kapitalrendite pro verkaufter Artikel
-            </span>
-          </div>
-        </div>
-
-        <div data-finance-metric class="min-w-0 bg-fb-surface p-5">
-          <div class="space-y-1 min-w-0">
-            <div class="flex items-center justify-between text-fb-text-muted text-xs font-sans">
-              <span class="font-semibold text-xs">Ø Haltedauer</span>
-              <svg [lucideIcon]="clockIcon" class="w-4 h-4 text-fb-text-primary"></svg>
-            </div>
-            <div class="text-2xl font-semibold text-fb-text-primary">
-              {{ formatDays(avgHoldingDays()) }}
-            </div>
-            <span class="text-xs text-fb-text-muted block font-sans">
-              Von Einkauf bis zum Verkauf
-            </span>
-          </div>
-        </div>
-      </div></app-card
-    >
-  }
-  <div
-    [class]="
-      newDesign()
-        ? 'space-y-5 min-w-0'
-        : 'grid min-w-0 items-start gap-6 xl:grid-cols-[200px_minmax(0,1fr)]'
-    "
-  >
-    <aside class="hidden min-w-0 xl:block">
-      <p [class.sr-only]="newDesign()" class="mb-2 px-3 text-xs font-medium text-fb-text-muted">
-        Auswertungen
-      </p>
-      <div
-        role="group"
-        aria-label="Auswertungsbereich wählen"
-        [class]="
-          newDesign()
-            ? 'fb-page-tabs flex flex-wrap gap-1 rounded-xl bg-fb-surface p-1.5 shadow-sm'
-            : 'space-y-1'
-        "
-      >
-        @for (section of sections; track section.value) {
-          <app-button
-            [variant]="newDesign() ? 'segment' : 'list-row'"
-            density="compact"
-            [fullWidth]="!newDesign()"
-            [wrapLabel]="true"
-            contentAlign="start"
-            [ariaPressed]="activeSection() === section.value"
-            [icon]="section.icon"
-            (clicked)="setSection(section.value)"
-            >{{ section.label }}</app-button
-          >
-        }
-      </div>
-    </aside>
-    <section class="min-w-0 space-y-5" aria-label="Aktuelle Auswertung">
-      <div class="xl:hidden">
-        <app-custom-select
-          ariaLabel="Auswertungsbereich"
-          variant="toolbar"
-          widthClass="w-full"
-          [options]="sectionOptions"
-          [value]="activeSection()"
-          (valueChange)="setSection($event ?? 'overview')"
-        />
-      </div>
-
-      <!-- Tab 1: Overview -->
-      @if (activeSection() === 'overview') {
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 animate-fade-in">
-          <!-- Left: Recent Top Profits (7 cols) -->
-          <app-card variant="section" padding="lg" class="lg:col-span-7 min-w-0"
-            ><div class="space-y-4 min-w-0">
-              <div class="flex items-center gap-2 border-b border-fb-border pb-3">
-                <svg [lucideIcon]="trophyIcon" class="w-4 h-4 text-fb-text-primary"></svg>
-                <h2 class="text-title leading-5 font-semibold text-fb-text-primary">
-                  Top 5 nach Verkaufsgewinn
-                </h2>
-              </div>
-
-              <div class="divide-y divide-fb-border">
-                @for (sale of topSales(); track sale.id) {
-                  <div class="py-3 flex min-w-0 items-center justify-between gap-3 text-xs">
-                    <div class="min-w-0 flex-1 space-y-0.5">
-                      <strong class="text-fb-text-primary block break-words">{{
-                        sale.lines?.[0]?.title_snapshot ||
-                          sale.inventory_item?.title ||
-                          'Verkaufter Artikel'
-                      }}</strong>
-                      <div
-                        class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fb-text-muted"
-                      >
-                        <span class="tabular-nums font-semibold text-fb-text-secondary">{{
-                          sale.platform
-                        }}</span>
-                        <span>•</span>
-                        <span
-                          >VK:
-                          {{ sale.sale_price | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}</span
+                <div class="divide-y divide-fb-border">
+                  @for (sale of topSales(); track sale.id) {
+                    <div class="py-3 flex min-w-0 items-center justify-between gap-3 text-xs">
+                      <div class="min-w-0 flex-1 space-y-0.5">
+                        <strong class="text-fb-text-primary block break-words">{{
+                          sale.lines?.[0]?.title_snapshot ||
+                            sale.inventory_item?.title ||
+                            'Verkaufter Artikel'
+                        }}</strong>
+                        <div
+                          class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fb-text-muted"
                         >
-                        <span>•</span>
-                        <span>{{ formatDays(sale.holding_duration_days) }} Haltedauer</span>
+                          <span class="tabular-nums font-semibold text-fb-text-secondary">{{
+                            sale.platform
+                          }}</span>
+                          <span>•</span>
+                          <span
+                            >VK:
+                            {{
+                              sale.sale_price | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
+                            }}</span
+                          >
+                          <span>•</span>
+                          <span>{{ formatDays(sale.holding_duration_days) }} Haltedauer</span>
+                        </div>
+                      </div>
+
+                      <div class="shrink-0 text-right tabular-nums">
+                        <span
+                          class="font-semibold text-sm block"
+                          [class.text-fb-success]="(saleProfit(sale) ?? 0) > 0"
+                          [class.text-fb-critical]="(saleProfit(sale) ?? 0) < 0"
+                        >
+                          {{
+                            saleProfit(sale) === null
+                              ? 'Offen'
+                              : (saleProfit(sale) | currency: 'EUR' : 'symbol' : '1.2-2' : 'de')
+                          }}
+                        </span>
+                        <span class="text-xs text-fb-text-muted"
+                          >ROI: {{ saleRoi(sale) === null ? 'Offen' : saleRoi(sale) + '%' }}</span
+                        >
                       </div>
                     </div>
-
-                    <div class="shrink-0 text-right tabular-nums">
-                      <span
-                        class="font-semibold text-sm block"
-                        [class.text-fb-success]="(saleProfit(sale) ?? 0) > 0"
-                        [class.text-fb-critical]="(saleProfit(sale) ?? 0) < 0"
-                      >
-                        {{
-                          saleProfit(sale) === null
-                            ? 'Offen'
-                            : (saleProfit(sale) | currency: 'EUR' : 'symbol' : '1.2-2' : 'de')
-                        }}
-                      </span>
-                      <span class="text-xs text-fb-text-muted"
-                        >ROI: {{ saleRoi(sale) === null ? 'Offen' : saleRoi(sale) + '%' }}</span
-                      >
+                  } @empty {
+                    <div class="p-8 text-center text-xs text-fb-text-muted">
+                      Keine Verkäufe im gewählten Zeitraum.
                     </div>
-                  </div>
-                } @empty {
-                  <div class="p-8 text-center text-xs text-fb-text-muted">
-                    Keine Verkäufe im gewählten Zeitraum.
-                  </div>
-                }
-              </div>
-            </div></app-card
-          >
+                  }
+                </div>
+              </div></app-card
+            >
 
-          <!-- Right: Quick Platform Breakdown (5 cols) -->
-          <app-card variant="section" padding="lg" class="lg:col-span-5 min-w-0"
-            ><div class="space-y-4 min-w-0">
-              <div class="flex items-center gap-2 border-b border-fb-border pb-3">
-                <svg [lucideIcon]="storeIcon" class="w-4 h-4 text-fb-text-secondary"></svg>
-                <h2 class="text-title leading-5 font-semibold text-fb-text-primary">
-                  Umsatz nach Marktplatz
-                </h2>
-              </div>
+            <!-- Right: Quick Platform Breakdown (5 cols) -->
+            <app-card variant="section" padding="lg" class="lg:col-span-5 min-w-0"
+              ><div class="space-y-4 min-w-0">
+                <div class="flex items-center gap-2 border-b border-fb-border pb-3">
+                  <svg [lucideIcon]="storeIcon" class="w-4 h-4 text-fb-text-secondary"></svg>
+                  <h2 class="text-title leading-5 font-semibold text-fb-text-primary">
+                    Umsatz nach Marktplatz
+                  </h2>
+                </div>
 
-              <div class="space-y-3">
-                @for (p of platformPerformance(); track p.platform) {
-                  <div class="space-y-2 py-2">
-                    <div class="flex items-center justify-between text-xs">
-                      @if (newDesign()) {
+                <div class="space-y-3">
+                  @for (p of platformPerformance(); track p.platform) {
+                    <div class="space-y-2 py-2">
+                      <div class="flex items-center justify-between text-xs">
                         <app-marketplace-platform-identity
                           [platform]="p.platform"
                           [displayName]="p.platformLabel"
                         />
-                      } @else {
-                        <strong class="text-fb-text-primary">{{ p.platformLabel }}</strong>
-                      }
-                      <span class="tabular-nums font-semibold text-fb-text-primary">{{
-                        p.grossRevenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
-                      }}</span>
-                    </div>
-                    <div
-                      class="w-full h-2 rounded-full bg-fb-subtle overflow-hidden flex border border-fb-border"
-                    >
+                        <span class="tabular-nums font-semibold text-fb-text-primary">{{
+                          p.grossRevenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
+                        }}</span>
+                      </div>
                       <div
-                        class="h-full rounded-full bg-fb-primary"
-                        [style.background-color]="
-                          newDesign() ? platformAppearance(p.platform).color : null
-                        "
-                        [style.width.%]="(p.grossRevenue / (totalRevenue() || 1)) * 100"
-                      ></div>
+                        class="w-full h-2 rounded-full bg-fb-subtle overflow-hidden flex border border-fb-border"
+                      >
+                        <div
+                          class="h-full rounded-full bg-fb-primary"
+                          [style.background-color]="platformAppearance(p.platform).color"
+                          [style.width.%]="(p.grossRevenue / (totalRevenue() || 1)) * 100"
+                        ></div>
+                      </div>
+                      <div class="flex flex-wrap gap-1 justify-between text-xs text-fb-text-muted">
+                        <span
+                          >{{ p.salesCount }} Verkäufe ({{
+                            ((p.grossRevenue / (totalRevenue() || 1)) * 100).toFixed(0)
+                          }}% Umsatz)</span
+                        >
+                        <span
+                          >Gewinn
+                          {{
+                            p.netProfit === null
+                              ? 'Offen'
+                              : (p.netProfit | currency: 'EUR' : 'symbol' : '1.2-2' : 'de')
+                          }}
+                          · Gebühren {{ p.effectiveFeePercent }}%</span
+                        >
+                      </div>
                     </div>
-                    <div class="flex flex-wrap gap-1 justify-between text-xs text-fb-text-muted">
+                  }
+                </div>
+              </div></app-card
+            >
+          </div>
+        }
+
+        <!-- Tab 2: Platforms & Fees Matrix -->
+        @if (activeSection() === 'platforms') {
+          <app-card variant="section" padding="lg" class="animate-fade-in min-w-0"
+            ><div class="space-y-4 min-w-0">
+              <div class="flex items-center justify-between border-b border-fb-border pb-3">
+                <div>
+                  <h2 class="text-title leading-5 font-semibold text-fb-text-primary">
+                    Plattform-Rentabilitäts-Matrix & Gebührenvergleich
+                  </h2>
+                  <p class="text-xs text-fb-text-muted mt-0.5">
+                    Vergleiche die tatsächliche Rentabilität unter Berücksichtigung von
+                    Verkaufsgebühren.
+                  </p>
+                </div>
+              </div>
+
+              <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Auswertungsdaten">
+                <table
+                  data-shared-ui-exception="static-table"
+                  class="linear-table w-full text-left font-sans min-w-[640px] text-body"
+                >
+                  <thead
+                    class="bg-fb-subtle text-fb-text-muted text-xs font-semibold border-b border-fb-border"
+                  >
+                    <tr>
+                      <th scope="col" class="p-3">Plattform</th>
+                      <th scope="col" class="p-3 text-right">Verkäufe</th>
+                      <th scope="col" class="p-3 text-right">Bruttoumsatz</th>
+                      <th scope="col" class="p-3 text-right">Gezahlte Gebühren</th>
+                      <th scope="col" class="p-3 text-right">Effektive Gebühr (%)</th>
+                      <th scope="col" class="p-3 text-right">Verkaufsgewinn</th>
+                      <th scope="col" class="p-3 text-right">Nettomarge</th>
+                      <th scope="col" class="p-3 text-right">Ø Haltedauer</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-fb-border tabular-nums">
+                    @for (p of platformPerformance(); track p.platform) {
+                      <tr class="hover:bg-fb-surface-hover transition">
+                        <td class="p-3 font-sans font-semibold text-fb-text-primary">
+                          {{ p.platformLabel }}
+                        </td>
+                        <td class="p-3 text-right text-fb-text-secondary">{{ p.salesCount }}x</td>
+                        <td class="p-3 text-right font-semibold text-fb-text-primary">
+                          {{ p.grossRevenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
+                        </td>
+                        <td class="p-3 text-right text-fb-text-secondary">
+                          -{{ p.platformFees | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
+                        </td>
+                        <td
+                          class="p-3 text-right font-semibold"
+                          [class.text-fb-success]="p.effectiveFeePercent === 0"
+                          [class.text-fb-text-primary]="p.effectiveFeePercent > 0"
+                        >
+                          {{ p.effectiveFeePercent }}%
+                        </td>
+                        <td
+                          class="p-3 text-right font-semibold"
+                          [class.text-fb-success]="p.netProfit !== null && p.netProfit > 0"
+                          [class.text-fb-finance-negative]="p.netProfit !== null && p.netProfit < 0"
+                          [class.text-fb-text-primary]="p.netProfit === null || p.netProfit === 0"
+                        >
+                          {{
+                            p.netProfit === null
+                              ? 'Offen'
+                              : (p.netProfit | currency: 'EUR' : 'symbol' : '1.2-2' : 'de')
+                          }}
+                        </td>
+                        <td class="p-3 text-right text-fb-text-primary font-semibold">
+                          {{ p.profitMargin === null ? 'Offen' : p.profitMargin + '%' }}
+                        </td>
+                        <td class="p-3 text-right text-fb-text-muted">
+                          {{ formatDays(p.avgHoldingDays) }}
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div></app-card
+          >
+        }
+
+        <!-- Tab 3: Velocity & Holding Duration -->
+        @if (activeSection() === 'velocity') {
+          @let vel = holdingDurationAnalysis();
+          <div class="space-y-5 animate-fade-in">
+            <!-- Velocity KPI Row -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 tabular-nums">
+              <app-card variant="section" padding="lg" class="min-w-0"
+                ><div class="space-y-1 min-w-0">
+                  <span class="text-xs font-sans font-semibold text-fb-text-muted block"
+                    >Kapitalumschlag / Jahr</span
+                  >
+                  <span class="text-2xl font-semibold text-fb-text-secondary">{{
+                    vel.capitalTurnoverRate === null
+                      ? '–'
+                      : vel.capitalTurnoverRate.toLocaleString('de-DE') + '×'
+                  }}</span>
+                  <span class="text-xs text-fb-text-muted font-sans block"
+                    >Schätzung aus der Haltedauer</span
+                  >
+                </div></app-card
+              >
+
+              <app-card variant="section" padding="lg" class="min-w-0"
+                ><div class="space-y-1 min-w-0">
+                  <span class="text-xs font-sans font-semibold text-fb-text-muted block"
+                    >Durchschnitt</span
+                  >
+                  <span class="text-2xl font-semibold text-fb-text-primary">{{
+                    formatDays(vel.avgOverallDays)
+                  }}</span>
+                  <span class="text-xs text-fb-text-muted font-sans block"
+                    >Bis zum erfolgreichen Verkauf</span
+                  >
+                </div></app-card
+              >
+
+              <app-card variant="section" padding="lg" class="min-w-0"
+                ><div class="space-y-1 min-w-0">
+                  <span class="text-xs font-sans font-semibold text-fb-text-muted block"
+                    >Schnellster Verkauf</span
+                  >
+                  <span class="text-2xl font-semibold text-fb-success">{{
+                    formatDays(vel.fastestSaleDays)
+                  }}</span>
+                  <span class="text-xs text-fb-text-muted font-sans block"
+                    >Blitzschneller Flip</span
+                  >
+                </div></app-card
+              >
+
+              <app-card variant="section" padding="lg" class="min-w-0"
+                ><div class="space-y-1 min-w-0">
+                  <span class="text-xs font-sans font-semibold text-fb-text-muted block"
+                    >Längste Haltedauer</span
+                  >
+                  <span class="text-2xl font-semibold text-fb-finance-negative">{{
+                    formatDays(vel.slowestSaleDays)
+                  }}</span>
+                  <span class="text-xs text-fb-text-muted font-sans block"
+                    >Langsamster Artikel</span
+                  >
+                </div></app-card
+              >
+            </div>
+
+            <!-- Speed Buckets Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              @for (b of vel.buckets; track b.label) {
+                <app-card variant="section" padding="lg" class="min-w-0"
+                  ><div class="space-y-2 font-sans min-w-0">
+                    <div class="flex items-center justify-between">
+                      <strong class="text-xs text-fb-text-primary">{{ b.label }}</strong>
                       <span
-                        >{{ p.salesCount }} Verkäufe ({{
-                          ((p.grossRevenue / (totalRevenue() || 1)) * 100).toFixed(0)
-                        }}% Umsatz)</span
+                        class="px-2 py-0.5 rounded text-xs tabular-nums font-semibold bg-fb-subtle text-fb-text-secondary border border-fb-border"
                       >
+                        {{ b.percent }}%
+                      </span>
+                    </div>
+
+                    <div class="text-xl font-semibold tabular-nums text-fb-text-primary">
+                      {{ b.count }} Verkäufe
+                    </div>
+
+                    <div
+                      class="flex justify-between text-xs tabular-nums pt-2 border-t border-fb-border text-fb-text-muted"
+                    >
                       <span
-                        >Gewinn
-                        {{
-                          p.netProfit === null
+                        >Gewinn:
+                        <strong class="text-fb-success">{{
+                          b.totalProfit === null
                             ? 'Offen'
-                            : (p.netProfit | currency: 'EUR' : 'symbol' : '1.2-2' : 'de')
-                        }}
-                        · Gebühren {{ p.effectiveFeePercent }}%</span
+                            : (b.totalProfit | currency: 'EUR' : 'symbol' : '1.2-2' : 'de')
+                        }}</strong></span
                       >
+                      <span
+                        >ROI:
+                        <strong>{{ b.avgRoi === null ? 'Offen' : b.avgRoi + '%' }}</strong></span
+                      >
+                    </div>
+                  </div></app-card
+                >
+              }
+            </div>
+          </div>
+        }
+
+        <!-- Tab 4: Cohort Analysis -->
+        @if (activeSection() === 'cohorts') {
+          <app-card variant="section" padding="lg" class="animate-fade-in min-w-0"
+            ><div class="space-y-4 min-w-0">
+              <div class="border-b border-fb-border pb-3">
+                <h2 class="text-title leading-5 font-semibold text-fb-text-primary">
+                  Einkäufe nach Monat · gesamter Verlauf
+                </h2>
+                <p class="text-xs text-fb-text-muted mt-0.5">
+                  Verfolge, wie schnell jede Einkaufscharge ihr investiertes Kapital wieder
+                  einspielt (Break-Even Recovery Rate).
+                </p>
+              </div>
+
+              <div class="space-y-4">
+                @for (c of monthlyCohorts(); track c.monthKey) {
+                  <div class="p-4 rounded-xl bg-fb-subtle border border-fb-border space-y-3">
+                    <div
+                      class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                    >
+                      <div class="flex items-center gap-2">
+                        <strong class="text-sm font-semibold text-fb-text-primary">{{
+                          c.monthLabel
+                        }}</strong>
+                        <app-badge
+                          [tone]="
+                            c.isProfitable === null
+                              ? 'neutral'
+                              : c.isProfitable
+                                ? 'success'
+                                : 'neutral'
+                          "
+                        >
+                          {{
+                            c.isProfitable === null
+                              ? 'Ergebnis offen'
+                              : c.isProfitable
+                                ? 'Break-Even erreicht'
+                                : 'In Refinanzierung'
+                          }}
+                        </app-badge>
+                      </div>
+
+                      <div class="flex items-center gap-4 tabular-nums">
+                        <span
+                          >Investiert:
+                          <strong>{{
+                            c.invested | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
+                          }}</strong></span
+                        >
+                        <span
+                          >Erlöst:
+                          <strong class="text-fb-success">{{
+                            c.realizedRevenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
+                          }}</strong></span
+                        >
+                      </div>
+                    </div>
+
+                    <!-- Recovery Progress Bar -->
+                    <div class="space-y-1">
+                      <div
+                        class="w-full h-3 rounded-full bg-fb-surface overflow-hidden flex border border-fb-border"
+                      >
+                        <div
+                          class="h-full transition-all duration-500"
+                          [class.bg-fb-success]="c.isProfitable"
+                          [class.bg-fb-primary]="!c.isProfitable"
+                          [style.width.%]="c.recoveryPercent > 100 ? 100 : c.recoveryPercent"
+                        ></div>
+                      </div>
+                      <div class="flex justify-between text-xs text-fb-text-muted tabular-nums">
+                        <span
+                          >Refinanzierungs-Quote:
+                          <strong class="text-fb-text-primary"
+                            >{{ c.recoveryPercent }}%</strong
+                          ></span
+                        >
+                        <span>{{ c.soldCount }} von {{ c.itemsCount }} Artikel verkauft</span>
+                      </div>
                     </div>
                   </div>
                 }
               </div>
             </div></app-card
           >
-        </div>
-      }
+        }
 
-      <!-- Tab 2: Platforms & Fees Matrix -->
-      @if (activeSection() === 'platforms') {
-        <app-card variant="section" padding="lg" class="animate-fade-in min-w-0"
-          ><div class="space-y-4 min-w-0">
-            <div class="flex items-center justify-between border-b border-fb-border pb-3">
-              <div>
+        <!-- Tab 5: Sales Heatmap -->
+        @if (activeSection() === 'heatmap') {
+          <app-card variant="section" padding="lg" class="animate-fade-in min-w-0"
+            ><div class="space-y-4 min-w-0">
+              <div class="border-b border-fb-border pb-3">
                 <h2 class="text-title leading-5 font-semibold text-fb-text-primary">
-                  Plattform-Rentabilitäts-Matrix & Gebührenvergleich
+                  Verkäufe nach Wochentag
                 </h2>
                 <p class="text-xs text-fb-text-muted mt-0.5">
-                  Vergleiche die tatsächliche Rentabilität unter Berücksichtigung von
-                  Verkaufsgebühren.
+                  An welchen Tagen deine Artikel weggehen – hilfreich, um Inserate zu platzieren.
                 </p>
               </div>
-            </div>
 
-            <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Auswertungsdaten">
-              <table
-                data-shared-ui-exception="static-table"
-                class="linear-table w-full text-left font-sans min-w-[640px] text-body"
-              >
-                <thead
-                  class="bg-fb-subtle text-fb-text-muted text-xs font-semibold border-b border-fb-border"
-                >
-                  <tr>
-                    <th scope="col" class="p-3">Plattform</th>
-                    <th scope="col" class="p-3 text-right">Verkäufe</th>
-                    <th scope="col" class="p-3 text-right">Bruttoumsatz</th>
-                    <th scope="col" class="p-3 text-right">Gezahlte Gebühren</th>
-                    <th scope="col" class="p-3 text-right">Effektive Gebühr (%)</th>
-                    <th scope="col" class="p-3 text-right">Verkaufsgewinn</th>
-                    <th scope="col" class="p-3 text-right">Nettomarge</th>
-                    <th scope="col" class="p-3 text-right">Ø Haltedauer</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-fb-border tabular-nums">
-                  @for (p of platformPerformance(); track p.platform) {
-                    <tr class="hover:bg-fb-surface-hover transition">
-                      <td class="p-3 font-sans font-semibold text-fb-text-primary">
-                        {{ p.platformLabel }}
-                      </td>
-                      <td class="p-3 text-right text-fb-text-secondary">{{ p.salesCount }}x</td>
-                      <td class="p-3 text-right font-semibold text-fb-text-primary">
-                        {{ p.grossRevenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-                      </td>
-                      <td class="p-3 text-right text-fb-text-secondary">
-                        -{{ p.platformFees | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-                      </td>
-                      <td
-                        class="p-3 text-right font-semibold"
-                        [class.text-fb-success]="p.effectiveFeePercent === 0"
-                        [class.text-fb-text-primary]="p.effectiveFeePercent > 0"
-                      >
-                        {{ p.effectiveFeePercent }}%
-                      </td>
-                      <td
-                        class="p-3 text-right font-semibold"
-                        [class.text-fb-success]="p.netProfit !== null && p.netProfit > 0"
-                        [class.text-fb-finance-negative]="p.netProfit !== null && p.netProfit < 0"
-                        [class.text-fb-text-primary]="p.netProfit === null || p.netProfit === 0"
-                      >
-                        {{
-                          p.netProfit === null
-                            ? 'Offen'
-                            : (p.netProfit | currency: 'EUR' : 'symbol' : '1.2-2' : 'de')
-                        }}
-                      </td>
-                      <td class="p-3 text-right text-fb-text-primary font-semibold">
-                        {{ p.profitMargin === null ? 'Offen' : p.profitMargin + '%' }}
-                      </td>
-                      <td class="p-3 text-right text-fb-text-muted">
-                        {{ formatDays(p.avgHoldingDays) }}
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          </div></app-card
-        >
-      }
-
-      <!-- Tab 3: Velocity & Holding Duration -->
-      @if (activeSection() === 'velocity') {
-        @let vel = holdingDurationAnalysis();
-        <div class="space-y-5 animate-fade-in">
-          <!-- Velocity KPI Row -->
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 tabular-nums">
-            <app-card variant="section" padding="lg" class="min-w-0"
-              ><div class="space-y-1 min-w-0">
-                <span class="text-xs font-sans font-semibold text-fb-text-muted block"
-                  >Kapitalumschlag / Jahr</span
-                >
-                <span class="text-2xl font-semibold text-fb-text-secondary">{{
-                  vel.capitalTurnoverRate === null
-                    ? '–'
-                    : vel.capitalTurnoverRate.toLocaleString('de-DE') + '×'
-                }}</span>
-                <span class="text-xs text-fb-text-muted font-sans block"
-                  >Schätzung aus der Haltedauer</span
-                >
-              </div></app-card
-            >
-
-            <app-card variant="section" padding="lg" class="min-w-0"
-              ><div class="space-y-1 min-w-0">
-                <span class="text-xs font-sans font-semibold text-fb-text-muted block"
-                  >Durchschnitt</span
-                >
-                <span class="text-2xl font-semibold text-fb-text-primary">{{
-                  formatDays(vel.avgOverallDays)
-                }}</span>
-                <span class="text-xs text-fb-text-muted font-sans block"
-                  >Bis zum erfolgreichen Verkauf</span
-                >
-              </div></app-card
-            >
-
-            <app-card variant="section" padding="lg" class="min-w-0"
-              ><div class="space-y-1 min-w-0">
-                <span class="text-xs font-sans font-semibold text-fb-text-muted block"
-                  >Schnellster Verkauf</span
-                >
-                <span class="text-2xl font-semibold text-fb-success">{{
-                  formatDays(vel.fastestSaleDays)
-                }}</span>
-                <span class="text-xs text-fb-text-muted font-sans block">Blitzschneller Flip</span>
-              </div></app-card
-            >
-
-            <app-card variant="section" padding="lg" class="min-w-0"
-              ><div class="space-y-1 min-w-0">
-                <span class="text-xs font-sans font-semibold text-fb-text-muted block"
-                  >Längste Haltedauer</span
-                >
-                <span class="text-2xl font-semibold text-fb-finance-negative">{{
-                  formatDays(vel.slowestSaleDays)
-                }}</span>
-                <span class="text-xs text-fb-text-muted font-sans block">Langsamster Artikel</span>
-              </div></app-card
-            >
-          </div>
-
-          <!-- Speed Buckets Cards -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            @for (b of vel.buckets; track b.label) {
-              <app-card variant="section" padding="lg" class="min-w-0"
-                ><div class="space-y-2 font-sans min-w-0">
-                  <div class="flex items-center justify-between">
-                    <strong class="text-xs text-fb-text-primary">{{ b.label }}</strong>
-                    <span
-                      class="px-2 py-0.5 rounded text-xs tabular-nums font-semibold bg-fb-subtle text-fb-text-secondary border border-fb-border"
-                    >
-                      {{ b.percent }}%
-                    </span>
-                  </div>
-
-                  <div class="text-xl font-semibold tabular-nums text-fb-text-primary">
-                    {{ b.count }} Verkäufe
-                  </div>
-
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">
+                @for (day of salesHeatmap(); track day.dayName) {
                   <div
-                    class="flex justify-between text-xs tabular-nums pt-2 border-t border-fb-border text-fb-text-muted"
+                    class="p-3.5 rounded-xl bg-fb-subtle border border-fb-border space-y-2 text-center font-sans"
                   >
-                    <span
-                      >Gewinn:
-                      <strong class="text-fb-success">{{
-                        b.totalProfit === null
-                          ? 'Offen'
-                          : (b.totalProfit | currency: 'EUR' : 'symbol' : '1.2-2' : 'de')
-                      }}</strong></span
+                    <strong
+                      class="text-xs text-fb-text-primary block border-b border-fb-border pb-1"
                     >
-                    <span
-                      >ROI:
-                      <strong>{{ b.avgRoi === null ? 'Offen' : b.avgRoi + '%' }}</strong></span
-                    >
+                      {{ day.dayName }}
+                    </strong>
+
+                    <div class="text-lg font-semibold tabular-nums text-fb-text-secondary">
+                      {{ day.totalSales }}
+                    </div>
+                    <div class="text-xs text-fb-text-muted tabular-nums">
+                      {{ day.totalRevenue | currency: 'EUR' : 'symbol' : '1.0-0' : 'de' }}
+                    </div>
                   </div>
-                </div></app-card
-              >
-            }
-          </div>
-        </div>
-      }
+                }
+              </div>
+            </div></app-card
+          >
+        }
 
-      <!-- Tab 4: Cohort Analysis -->
-      @if (activeSection() === 'cohorts') {
-        <app-card variant="section" padding="lg" class="animate-fade-in min-w-0"
-          ><div class="space-y-4 min-w-0">
-            <div class="border-b border-fb-border pb-3">
-              <h2 class="text-title leading-5 font-semibold text-fb-text-primary">
-                Einkäufe nach Monat · gesamter Verlauf
-              </h2>
-              <p class="text-xs text-fb-text-muted mt-0.5">
-                Verfolge, wie schnell jede Einkaufscharge ihr investiertes Kapital wieder einspielt
-                (Break-Even Recovery Rate).
-              </p>
-            </div>
+        <!-- Tab 6: Categories -->
+        @if (activeSection() === 'categories') {
+          <app-card variant="section" padding="lg" class="animate-fade-in min-w-0"
+            ><div class="space-y-4 min-w-0">
+              <div class="border-b border-fb-border pb-3">
+                <h2 class="text-title leading-5 font-semibold text-fb-text-primary">
+                  Kategorie-Rentabilität & Sell-Through Ränge
+                </h2>
+                <p class="text-xs text-fb-text-muted mt-0.5">
+                  Welche Warenkategorien erzielen den höchsten Gewinn und ROI?
+                </p>
+              </div>
 
-            <div class="space-y-4">
-              @for (c of monthlyCohorts(); track c.monthKey) {
-                <div class="p-4 rounded-xl bg-fb-subtle border border-fb-border space-y-3">
-                  <div
-                    class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+              <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Auswertungsdaten">
+                <table
+                  data-shared-ui-exception="static-table"
+                  class="linear-table w-full text-left min-w-[640px] text-body"
+                >
+                  <thead
+                    class="bg-fb-subtle text-fb-text-muted text-xs font-semibold border-b border-fb-border"
                   >
-                    <div class="flex items-center gap-2">
-                      <strong class="text-sm font-semibold text-fb-text-primary">{{
-                        c.monthLabel
-                      }}</strong>
-                      <app-badge
-                        [tone]="
-                          c.isProfitable === null
-                            ? 'neutral'
-                            : c.isProfitable
-                              ? 'success'
-                              : 'neutral'
-                        "
-                      >
-                        {{
-                          c.isProfitable === null
-                            ? 'Ergebnis offen'
-                            : c.isProfitable
-                              ? 'Break-Even erreicht'
-                              : 'In Refinanzierung'
-                        }}
-                      </app-badge>
-                    </div>
-
-                    <div class="flex items-center gap-4 tabular-nums">
-                      <span
-                        >Investiert:
-                        <strong>{{
-                          c.invested | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
-                        }}</strong></span
-                      >
-                      <span
-                        >Erlöst:
-                        <strong class="text-fb-success">{{
-                          c.realizedRevenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de'
-                        }}</strong></span
-                      >
-                    </div>
-                  </div>
-
-                  <!-- Recovery Progress Bar -->
-                  <div class="space-y-1">
-                    <div
-                      class="w-full h-3 rounded-full bg-fb-surface overflow-hidden flex border border-fb-border"
-                    >
-                      <div
-                        class="h-full transition-all duration-500"
-                        [class.bg-fb-success]="c.isProfitable"
-                        [class.bg-fb-primary]="!c.isProfitable"
-                        [style.width.%]="c.recoveryPercent > 100 ? 100 : c.recoveryPercent"
-                      ></div>
-                    </div>
-                    <div class="flex justify-between text-xs text-fb-text-muted tabular-nums">
-                      <span
-                        >Refinanzierungs-Quote:
-                        <strong class="text-fb-text-primary">{{ c.recoveryPercent }}%</strong></span
-                      >
-                      <span>{{ c.soldCount }} von {{ c.itemsCount }} Artikel verkauft</span>
-                    </div>
-                  </div>
-                </div>
-              }
-            </div>
-          </div></app-card
-        >
-      }
-
-      <!-- Tab 5: Sales Heatmap -->
-      @if (activeSection() === 'heatmap') {
-        <app-card variant="section" padding="lg" class="animate-fade-in min-w-0"
-          ><div class="space-y-4 min-w-0">
-            <div class="border-b border-fb-border pb-3">
-              <h2 class="text-title leading-5 font-semibold text-fb-text-primary">
-                Verkäufe nach Wochentag
-              </h2>
-              <p class="text-xs text-fb-text-muted mt-0.5">
-                An welchen Tagen deine Artikel weggehen – hilfreich, um Inserate zu platzieren.
-              </p>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">
-              @for (day of salesHeatmap(); track day.dayName) {
-                <div
-                  class="p-3.5 rounded-xl bg-fb-subtle border border-fb-border space-y-2 text-center font-sans"
-                >
-                  <strong class="text-xs text-fb-text-primary block border-b border-fb-border pb-1">
-                    {{ day.dayName }}
-                  </strong>
-
-                  <div class="text-lg font-semibold tabular-nums text-fb-text-secondary">
-                    {{ day.totalSales }}
-                  </div>
-                  <div class="text-xs text-fb-text-muted tabular-nums">
-                    {{ day.totalRevenue | currency: 'EUR' : 'symbol' : '1.0-0' : 'de' }}
-                  </div>
-                </div>
-              }
-            </div>
-          </div></app-card
-        >
-      }
-
-      <!-- Tab 6: Categories -->
-      @if (activeSection() === 'categories') {
-        <app-card variant="section" padding="lg" class="animate-fade-in min-w-0"
-          ><div class="space-y-4 min-w-0">
-            <div class="border-b border-fb-border pb-3">
-              <h2 class="text-title leading-5 font-semibold text-fb-text-primary">
-                Kategorie-Rentabilität & Sell-Through Ränge
-              </h2>
-              <p class="text-xs text-fb-text-muted mt-0.5">
-                Welche Warenkategorien erzielen den höchsten Gewinn und ROI?
-              </p>
-            </div>
-
-            <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Auswertungsdaten">
-              <table
-                data-shared-ui-exception="static-table"
-                class="linear-table w-full text-left min-w-[640px] text-body"
-              >
-                <thead
-                  class="bg-fb-subtle text-fb-text-muted text-xs font-semibold border-b border-fb-border"
-                >
-                  <tr>
-                    <th scope="col" class="p-3">Kategorie</th>
-                    <th scope="col" class="p-3 text-right">Bestand</th>
-                    <th scope="col" class="p-3 text-right">Verkauft</th>
-                    <th scope="col" class="p-3 text-right">Umsatz</th>
-                    <th scope="col" class="p-3 text-right">Verkaufsgewinn</th>
-                    <th scope="col" class="p-3 text-right">Ø ROI</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-fb-border tabular-nums">
-                  @for (cat of categoryRankings(); track cat.category) {
-                    <tr class="hover:bg-fb-surface-hover transition">
-                      <td class="p-3 font-sans font-semibold text-fb-text-primary">
-                        {{ cat.category }}
-                      </td>
-                      <td class="p-3 text-right text-fb-text-secondary">{{ cat.itemsCount }}</td>
-                      <td class="p-3 text-right text-fb-text-secondary">{{ cat.soldCount }}</td>
-                      <td class="p-3 text-right font-semibold text-fb-text-primary">
-                        {{ cat.revenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-                      </td>
-                      <td
-                        class="p-3 text-right font-semibold"
-                        [class.text-fb-success]="cat.profit !== null && cat.profit > 0"
-                        [class.text-fb-finance-negative]="cat.profit !== null && cat.profit < 0"
-                        [class.text-fb-text-primary]="cat.profit === null || cat.profit === 0"
-                      >
-                        {{
-                          cat.profit === null
-                            ? 'Offen'
-                            : (cat.profit | currency: 'EUR' : 'symbol' : '1.2-2' : 'de')
-                        }}
-                      </td>
-                      <td class="p-3 text-right font-semibold text-fb-text-primary">
-                        {{ cat.avgRoi === null ? 'Offen' : cat.avgRoi + '%' }}
-                      </td>
+                    <tr>
+                      <th scope="col" class="p-3">Kategorie</th>
+                      <th scope="col" class="p-3 text-right">Bestand</th>
+                      <th scope="col" class="p-3 text-right">Verkauft</th>
+                      <th scope="col" class="p-3 text-right">Umsatz</th>
+                      <th scope="col" class="p-3 text-right">Verkaufsgewinn</th>
+                      <th scope="col" class="p-3 text-right">Ø ROI</th>
                     </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          </div></app-card
-        >
-      }
-    </section>
-  </div>
+                  </thead>
+                  <tbody class="divide-y divide-fb-border tabular-nums">
+                    @for (cat of categoryRankings(); track cat.category) {
+                      <tr class="hover:bg-fb-surface-hover transition">
+                        <td class="p-3 font-sans font-semibold text-fb-text-primary">
+                          {{ cat.category }}
+                        </td>
+                        <td class="p-3 text-right text-fb-text-secondary">{{ cat.itemsCount }}</td>
+                        <td class="p-3 text-right text-fb-text-secondary">{{ cat.soldCount }}</td>
+                        <td class="p-3 text-right font-semibold text-fb-text-primary">
+                          {{ cat.revenue | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
+                        </td>
+                        <td
+                          class="p-3 text-right font-semibold"
+                          [class.text-fb-success]="cat.profit !== null && cat.profit > 0"
+                          [class.text-fb-finance-negative]="cat.profit !== null && cat.profit < 0"
+                          [class.text-fb-text-primary]="cat.profit === null || cat.profit === 0"
+                        >
+                          {{
+                            cat.profit === null
+                              ? 'Offen'
+                              : (cat.profit | currency: 'EUR' : 'symbol' : '1.2-2' : 'de')
+                          }}
+                        </td>
+                        <td class="p-3 text-right font-semibold text-fb-text-primary">
+                          {{ cat.avgRoi === null ? 'Offen' : cat.avgRoi + '%' }}
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div></app-card
+          >
+        }
+      </section>
+    </div>
+  }
 </div>

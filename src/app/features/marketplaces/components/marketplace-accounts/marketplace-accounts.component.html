@@ -224,11 +224,7 @@
             </ol>
           </div>
         } @else if (dialog(); as currentDialog) {
-          @if (currentDialog.mode === 'local_login') {
-            <div class="fb-wizard-panel-enter flex min-w-0 flex-1 flex-col">
-              <app-vinted-local-connect [connectionId]="currentDialog.connectionId" />
-            </div>
-          } @else if (currentDialog.mode === 'login') {
+          @if (currentDialog.mode === 'login') {
             <div class="fb-wizard-panel-enter flex min-w-0 flex-1 flex-col">
               <app-vinted-cloud-browser
                 [compact]="true"

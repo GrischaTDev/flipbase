@@ -133,6 +133,7 @@ describe('HeaderComponent', () => {
     unreadDirectCount.set(0);
     const restoreOthers = restoreBindings;
     const restoreSelect = await prepareMarketplaceRendering([
+      { type: HeaderComponent, path: 'src/app/layout/header/header.component.ts' },
       {
         type: CustomSelectComponent,
         path: 'src/app/shared/components/custom-select/custom-select.component.ts',
@@ -912,7 +913,7 @@ describe('HeaderComponent', () => {
     expect(header?.classList).toContain('flex-wrap');
     expect(notificationButton?.classList).toContain('h-9');
     expect(notificationButton?.classList).toContain('w-9');
-    expect(userButton?.classList).toContain('h-9');
+    expect(userButton?.classList).toContain('size-11');
   });
   it('zeigt neue Bewertungen und zählt alle drei Meldungsströme in der Glocke', async () => {
     const review: AppNotification = {
@@ -979,7 +980,7 @@ describe('HeaderComponent', () => {
     expect(unreadLink?.querySelector('[title="Ungelesen"]')).not.toBeNull();
   });
 
-  it('zeigt den Benutzer-Avatar mit Flipbase-Gelb und Dropdown-Chevron', async () => {
+  it('zeigt den Benutzer-Avatar mit Flipbase-Gelb', async () => {
     const fixture = await renderHeader();
     const element = fixture.nativeElement as HTMLElement;
     const userBtn = element.querySelector<HTMLButtonElement>(
@@ -987,7 +988,6 @@ describe('HeaderComponent', () => {
     );
     expect(userBtn).not.toBeNull();
     expect(userBtn?.textContent).toContain('D');
-    expect(userBtn?.textContent).toContain('▾');
 
     const avatar = userBtn?.querySelector('.bg-fb-brand-strong');
     expect(avatar).not.toBeNull();
@@ -1026,10 +1026,10 @@ describe('HeaderComponent', () => {
     expect(languageButtons?.[1]?.textContent?.trim()).toBe('EN');
   });
 
-  it('zeigt für alle den Community-Link und zählt nur ungelesene Privatnachrichten', async () => {
+  it('zeigt den Community-Link nur ohne Hauptmenü und zählt ungelesene Privatnachrichten', async () => {
     const plain = await renderHeader();
     const root = plain.nativeElement as HTMLElement;
-    expect(root.querySelector('[data-community-link] a')?.getAttribute('href')).toBe('/community');
+    expect(root.querySelector('[data-community-link]')).toBeNull();
     expect(root.querySelector('[data-unread-direct]')).toBeNull();
     TestBed.resetTestingModule();
 
@@ -1037,10 +1037,12 @@ describe('HeaderComponent', () => {
       useValue: { operator: signal(true), isOperator: vi.fn(async () => true) },
     });
     const fixture = await renderHeader();
+    fixture.componentRef.setInput('accountOnly', true);
+    fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
     expect(element.querySelector('a[href="/admin"]')).toBeNull();
     const link = element.querySelector('[data-community-link] a');
-    expect(link?.getAttribute('href')).toBe('/community');
+    expect(link?.getAttribute('href')).toBe('/support/home');
     unreadDirectCount.set(52);
     fixture.detectChanges();
     expect(element.querySelector('[data-unread-direct]')?.textContent?.trim()).toBe('52');

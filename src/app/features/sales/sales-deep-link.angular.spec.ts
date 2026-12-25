@@ -29,6 +29,7 @@ import { calculateStoredSaleMetrics } from '../../core/utils/sale-metrics';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import { ToastService } from '../../shared/components/toast/toast.service';
 import { SalesComponent } from './sales.component';
+import { salesListRow, salesPage } from '../../../test-support/sales-page.fixture';
 import { prepareMarketplaceRendering } from '../../../../e2e/support/marketplace-rendering';
 
 let restore: () => void;
@@ -52,8 +53,10 @@ function saleMetricCell(host: HTMLElement, rowSelector: string, label: string): 
 }
 
 const workspace = { id: 'workspace-1' };
+const SALE_ID = '11111111-1111-4111-8111-111111111111';
+const OTHER_SALE_ID = '22222222-2222-4222-8222-222222222222';
 const linkedSale: Sale = {
-  id: 'sale-1',
+  id: SALE_ID,
   record_number: 'VK-TEST-001',
   workspace_id: workspace.id,
   platform: 'ebay',
@@ -70,7 +73,7 @@ const linkedSale: Sale = {
   lines: [
     {
       id: 'sale-line-1',
-      sale_id: 'sale-1',
+      sale_id: SALE_ID,
       inventory_item_id: 'item-1',
       title_snapshot: 'Tasse',
       quantity: 1,
@@ -83,8 +86,6 @@ const linkedSale: Sale = {
 };
 
 let sales = signal<Sale[]>([]);
-let loadedWorkspaceId = signal<string | null>(null);
-let loadError = signal<Error | null>(null);
 let metricsForSale = vi.fn((value: Sale) => calculateStoredSaleMetrics(value));
 let unexpectedRequest = vi.fn(() => {
   throw new Error('Dieser Routentest darf keine Serverabfrage starten.');
@@ -102,8 +103,6 @@ afterEach(() => {
 
 beforeEach(() => {
   sales = signal<Sale[]>([]);
-  loadedWorkspaceId = signal<string | null>(null);
-  loadError = signal<Error | null>(null);
   metricsForSale = vi.fn((value: Sale) => calculateStoredSaleMetrics(value));
   unexpectedRequest = vi.fn(() => {
     throw new Error('Dieser Routentest darf keine Serverabfrage starten.');
@@ -180,7 +179,16 @@ beforeEach(() => {
         useValue: {
           client: {
             from: unexpectedRequest,
-            rpc: unexpectedRequest,
+            rpc: (name: string, parameters: { p_search?: string }) => {
+              if (name !== 'read_sales_page') return unexpectedRequest();
+              const own = sales().filter((sale) => sale.workspace_id === workspace.id);
+              return {
+                abortSignal: async () => ({
+                  data: salesPage(own, parameters.p_search),
+                  error: null,
+                }),
+              };
+            },
             auth: { getUser: unexpectedRequest, updateUser: unexpectedRequest },
           },
         },
@@ -188,10 +196,8 @@ beforeEach(() => {
       {
         provide: SalesService,
         useValue: {
-          sales,
-          loadedWorkspaceId,
-          loadError,
-          isLoading: signal(false),
+          changeCount: signal(0),
+          loadSale: vi.fn(async (id: string) => sales().find((sale) => sale.id === id)),
           metricsForSale,
         },
       },
@@ -205,7 +211,7 @@ beforeEach(() => {
       },
       {
         provide: ReturnService,
-        useValue: { returns: signal([]), processReturn: vi.fn() },
+        useValue: { processReturn: vi.fn(), loadReturn: vi.fn() },
       },
       {
         provide: InvoiceService,
@@ -226,10 +232,16 @@ beforeEach(() => {
   });
 });
 
+async function openSales(url = '/sales'): Promise<RouterTestingHarness> {
+  const harness = await RouterTestingHarness.create(url);
+  await harness.fixture.whenStable();
+  return harness;
+}
+
 describe('SalesComponent – verlinkter Verkauf', () => {
-  it('zeigt Entwürfe im neuen Design auch ohne offene Verkäufe', () => {
+  it('zeigt Entwürfe auch ohne offene Verkäufe', () => {
     TestBed.overrideProvider(PageLayoutService, {
-      useValue: { widescreen: signal(false), newDesign: signal(true) },
+      useValue: { widescreen: signal(false) },
     });
     TestBed.inject(SaleDraftService).loadedWorkspaceId.set(workspace.id);
     const fixture = TestBed.createComponent(SalesComponent);
@@ -240,25 +252,25 @@ describe('SalesComponent – verlinkter Verkauf', () => {
     expect(host.querySelector('app-sale-draft-list details[open]')).toBeNull();
   });
 
-  it('wechselt Kennzahlen und Positionen mit der ausgewählten Tabellenzeile', () => {
+  it('wechselt Kennzahlen und Positionen mit der ausgewählten Tabellenzeile', async () => {
     const list = vi
       .fn<RecordTimelineService['list']>()
       .mockResolvedValue({ entries: [], nextCursor: null });
     TestBed.overrideProvider(RecordTimelineService, { useValue: { list } });
     TestBed.overrideProvider(PageLayoutService, {
-      useValue: { widescreen: signal(true), newDesign: signal(true) },
+      useValue: { widescreen: signal(true) },
     });
     sales.set([
       linkedSale,
       {
         ...linkedSale,
-        id: 'sale-2',
+        id: OTHER_SALE_ID,
         sale_price: 66,
         holding_duration_days: 7,
         lines: linkedSale.lines?.map((line) => ({
           ...line,
           id: 'line-2',
-          sale_id: 'sale-2',
+          sale_id: OTHER_SALE_ID,
           title_snapshot: 'Teller',
           quantity: 2,
           line_total: 66,
@@ -268,31 +280,29 @@ describe('SalesComponent – verlinkter Verkauf', () => {
     const fixture = TestBed.createComponent(SalesComponent);
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
-    const select = (id: string) => {
-      host.querySelector<HTMLElement>('#sale-desktop-' + id)!.click();
-      fixture.detectChanges();
-      return host.querySelector('app-sale-detail-summary')!.textContent?.replace(/\s+/g, ' ');
-    };
-    const first = select('sale-1');
-    expect(first).toContain('Tasse');
-    expect(first).toContain('33,00');
-    expect(first).toContain('1 Stk. · 4 Tage');
-    const second = select('sale-2');
-    expect(second).toContain('Teller');
-    expect(second).toContain('66,00');
-    expect(second).toContain('2 Stk. · 7 Tage');
     const count = () =>
       host.querySelector('app-merchandise-summary .metric-value')?.textContent?.trim();
     expect(count()).toBe('–');
-    loadedWorkspaceId.set(workspace.id);
-    fixture.detectChanges();
+    await fixture.whenStable();
     expect(count()).toBe('2');
+    const select = async (id: string) => {
+      host.querySelector<HTMLElement>('#sale-desktop-' + id)!.click();
+      await fixture.whenStable();
+      return host.querySelector('app-sale-detail-summary')!.textContent?.replace(/\s+/g, ' ');
+    };
+    const first = await select(SALE_ID);
+    expect(first).toContain('Tasse');
+    expect(first).toContain('33,00');
+    expect(first).toContain('1 Stk. · 4 Tage');
+    const second = await select(OTHER_SALE_ID);
+    expect(second).toContain('Teller');
+    expect(second).toContain('66,00');
+    expect(second).toContain('2 Stk. · 7 Tage');
     fixture.componentInstance.searchQuery.set('Teller');
-    fixture.detectChanges();
-    expect(count()).toBe('1');
+    await vi.waitFor(() => expect(count()).toBe('1'));
     expect(list.mock.calls.map(([, kind, id]) => [kind, id])).toEqual([
-      ['sale', 'sale-1'],
-      ['sale', 'sale-2'],
+      ['sale', SALE_ID],
+      ['sale', OTHER_SALE_ID],
     ]);
   });
 
@@ -300,7 +310,8 @@ describe('SalesComponent – verlinkter Verkauf', () => {
     const fixture = TestBed.createComponent(SalesComponent);
     const component = fixture.componentInstance;
     const submit = vi.spyOn(component, 'onSubmitReturn').mockResolvedValue();
-    component.openReturnModal({ ...linkedSale, refund_amount: 8 });
+    sales.set([{ ...linkedSale, refund_amount: 8 }]);
+    await component.openReturnModal(SALE_ID);
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
     const modes = host.querySelectorAll<HTMLButtonElement>(
@@ -332,7 +343,7 @@ describe('SalesComponent – verlinkter Verkauf', () => {
     fixture.detectChanges();
     expect(host.querySelector('app-sale-return-modal')).toBeNull();
   });
-  it('zeigt das gespeicherte Artikelbild in Desktop-Tabelle und Mobilansicht', () => {
+  it('zeigt das gespeicherte Artikelbild in Desktop-Tabelle und Mobilansicht', async () => {
     const lines = linkedSale.lines ?? [];
     sales.set([
       {
@@ -351,9 +362,10 @@ describe('SalesComponent – verlinkter Verkauf', () => {
     const fixture = TestBed.createComponent(SalesComponent);
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
+    await fixture.whenStable();
     const thumbnail = 'img[src="https://example.test/tasse.webp"]';
-    expect(host.querySelector('#sale-desktop-sale-1 ' + thumbnail)).toBeTruthy();
-    expect(host.querySelector('#sale-mobile-sale-1 ' + thumbnail)).toBeTruthy();
+    expect(host.querySelector('#sale-desktop-' + SALE_ID + ' ' + thumbnail)).toBeTruthy();
+    expect(host.querySelector('#sale-mobile-' + SALE_ID + ' ' + thumbnail)).toBeTruthy();
   });
   it('zeigt fehlende Rechnungsangaben mit einem direkten Weg zu den Einstellungen', async () => {
     const invoiceService = TestBed.inject(InvoiceService);
@@ -364,13 +376,16 @@ describe('SalesComponent – verlinkter Verkauf', () => {
       reportedBySyncStatus: false,
     });
     const fixture = TestBed.createComponent(SalesComponent);
-    await fixture.componentInstance.openInvoiceForSale(linkedSale);
+    sales.set([linkedSale]);
+    await fixture.componentInstance.openInvoiceForSale(SALE_ID);
     fixture.detectChanges();
     const alert = (fixture.nativeElement as HTMLElement).querySelector('[role="alert"]');
     expect(alert?.textContent).toContain('Ort');
     expect(alert?.textContent).toContain('Steuernummer oder Umsatzsteuer-ID');
     expect(alert?.querySelector('a')?.getAttribute('href')).toBe('/settings/company');
-    expect(fixture.componentInstance.invoiceActionLabel(linkedSale)).toBe('Rechnung erstellen');
+    expect(fixture.componentInstance.invoiceActionLabel(salesListRow(linkedSale))).toBe(
+      'Rechnung erstellen',
+    );
   });
   it('zeigt den Verkaufsfilter kompakt ohne Zähler', () => {
     const fixture = TestBed.createComponent(SalesComponent);
@@ -382,7 +397,7 @@ describe('SalesComponent – verlinkter Verkauf', () => {
         label,
       })),
     ).toEqual([
-      { value: 'all', label: 'Alle' },
+      { value: 'all', label: 'Alle Plattformen' },
       { value: 'returned', label: 'Retouren' },
       ...SALE_PLATFORM_OPTIONS.map(({ value, label }) => ({ value, label })),
     ]);
@@ -390,9 +405,8 @@ describe('SalesComponent – verlinkter Verkauf', () => {
 
   it('verwendet im Verkaufsjournal klare Kennzahlen und keine ROI-Dominanz', async () => {
     sales.set([linkedSale]);
-    loadedWorkspaceId.set(workspace.id);
 
-    const harness = await RouterTestingHarness.create('/sales');
+    const harness = await openSales();
     const host = harness.routeNativeElement as HTMLElement;
     const headers = [...host.querySelectorAll('thead th')].map((header) =>
       header.textContent?.replace(/\s+/g, ' ').trim(),
@@ -412,7 +426,7 @@ describe('SalesComponent – verlinkter Verkauf', () => {
     expect(host.querySelector('thead abbr')?.getAttribute('title')).toBe(
       'Verkaufsbetrag abzüglich Einkaufskosten und sämtlicher Verkaufskosten. Betriebsausgaben und Steuern sind nicht abgezogen.',
     );
-    const row = host.querySelector('#sale-desktop-sale-1');
+    const row = host.querySelector('#sale-desktop-' + SALE_ID);
     expect(row?.querySelectorAll('td')[1]?.textContent).toContain('25.08.2026');
     expect(row?.querySelectorAll('td')[2]?.textContent).toContain('Tasse');
     expect(row?.querySelectorAll('td')[0]?.textContent).toContain('VK-TEST-001');
@@ -422,14 +436,12 @@ describe('SalesComponent – verlinkter Verkauf', () => {
     ).not.toContain('Haltedauer');
     expect(host.textContent).not.toContain('ROI');
     expect(host.textContent).not.toContain('Nettogewinn');
-    expect(metricsForSale).toHaveBeenCalledWith(linkedSale);
   });
 
   it('verlinkt jede Verkaufszeile in Desktop- und Mobilansicht direkt zum Einzelbeleg', async () => {
     sales.set([linkedSale]);
-    loadedWorkspaceId.set(workspace.id);
 
-    const harness = await RouterTestingHarness.create('/sales');
+    const harness = await openSales();
     const triggers =
       harness.routeNativeElement?.querySelectorAll<HTMLButtonElement>(
         'app-table-action-menu > app-button > button',
@@ -442,7 +454,7 @@ describe('SalesComponent – verlinkter Verkauf', () => {
         .closest('app-table-action-menu')
         ?.querySelector<HTMLAnchorElement>('[data-sale-audit-print-link] a');
       expect(link?.getAttribute('href')).toBe(
-        '/settings/data/print?entityType=sale&entityId=sale-1',
+        '/settings/data/print?entityType=sale&entityId=' + SALE_ID,
       );
       expect(link?.getAttribute('aria-label')).toContain('Tasse');
       trigger.click();
@@ -486,14 +498,13 @@ describe('SalesComponent – verlinkter Verkauf', () => {
           })),
         },
       ]);
-      loadedWorkspaceId.set(workspace.id);
 
-      const harness = await RouterTestingHarness.create('/sales');
+      const harness = await openSales();
       const host = harness.routeNativeElement as HTMLElement;
-      const desktopProfit = saleMetricCell(host, '#sale-desktop-sale-1', 'Gewinn');
-      const mobileResultLabel = [...host.querySelectorAll('#sale-mobile-sale-1 span')].find(
-        (label) => label.textContent?.trim() === 'Gewinn',
-      );
+      const desktopProfit = saleMetricCell(host, '#sale-desktop-' + SALE_ID, 'Gewinn');
+      const mobileResultLabel = [
+        ...host.querySelectorAll('#sale-mobile-' + SALE_ID + ' span'),
+      ].find((label) => label.textContent?.trim() === 'Gewinn');
       const mobileProfit = mobileResultLabel?.nextElementSibling;
 
       expect(desktopProfit?.textContent).toContain(amount);
@@ -516,24 +527,22 @@ describe('SalesComponent – verlinkter Verkauf', () => {
         inventory_item: undefined,
       },
     ]);
-    loadedWorkspaceId.set(workspace.id);
 
-    const harness = await RouterTestingHarness.create('/sales');
+    const harness = await openSales();
     expect(harness.routeNativeElement?.textContent).toContain('Kosten noch offen');
     expect(
       harness.routeNativeElement?.querySelector('[data-testid="sales-result-kpi"]')?.textContent,
-    ).toContain('Kosten noch offen');
+    ).toContain('Zu prüfen');
     expect(
       saleMetricCell(harness.routeNativeElement as HTMLElement, 'tbody tr', 'Gewinn')?.className,
     ).not.toMatch(/text-fb-finance-(positive|negative)/);
   });
 
-  it.each(['/sales?saleId=https://evil.example', '/sales?saleId=sale-foreign'])(
+  it.each(['/sales?saleId=https://evil.example', '/sales?saleId=' + OTHER_SALE_ID])(
     'ignoriert einen ungültigen oder workspacefremden Zielverkauf: %s',
     async (url) => {
-      sales.set([{ ...linkedSale, id: 'sale-foreign', workspace_id: 'workspace-foreign' }]);
-      loadedWorkspaceId.set(workspace.id);
-      const harness = await RouterTestingHarness.create(url);
+      sales.set([{ ...linkedSale, id: OTHER_SALE_ID, workspace_id: 'workspace-foreign' }]);
+      const harness = await openSales(url);
 
       expect(
         harness.routeNativeElement?.querySelector('[data-sale-highlighted="true"]'),
@@ -542,8 +551,8 @@ describe('SalesComponent – verlinkter Verkauf', () => {
   );
 
   it.each([
-    { matches: true, expectedTarget: 'sale-desktop-sale-1' },
-    { matches: false, expectedTarget: 'sale-mobile-sale-1' },
+    { matches: true, expectedTarget: 'sale-desktop-' + SALE_ID },
+    { matches: false, expectedTarget: 'sale-mobile-' + SALE_ID },
   ])(
     'fokussiert beim direkten Reload für matchMedia=$matches genau das sichtbare Ziel',
     async ({ matches, expectedTarget }) => {
@@ -553,9 +562,8 @@ describe('SalesComponent – verlinkter Verkauf', () => {
       HTMLElement.prototype.scrollIntoView = scrollIntoView;
       globalThis.matchMedia = vi.fn().mockReturnValue({ matches }) as typeof matchMedia;
       sales.set([linkedSale]);
-      loadedWorkspaceId.set(workspace.id);
 
-      const harness = await RouterTestingHarness.create('/sales?saleId=sale-1');
+      const harness = await openSales('/sales?saleId=' + SALE_ID);
 
       await vi.waitFor(() => {
         expect(focus).toHaveBeenCalledOnce();
@@ -572,23 +580,22 @@ describe('SalesComponent – verlinkter Verkauf', () => {
     HTMLElement.prototype.scrollIntoView = vi.fn();
     globalThis.matchMedia = vi.fn().mockReturnValue({ matches: true }) as typeof matchMedia;
     sales.set([linkedSale]);
-    loadedWorkspaceId.set(workspace.id);
-    const harness = await RouterTestingHarness.create('/sales?saleId=sale-1');
+    const harness = await openSales('/sales?saleId=' + SALE_ID);
     await vi.waitFor(() => expect(focus).toHaveBeenCalledTimes(1));
 
     await harness.navigateByUrl('/');
-    await harness.navigateByUrl('/sales?saleId=sale-1', SalesComponent);
+    await harness.navigateByUrl('/sales?saleId=' + SALE_ID, SalesComponent);
 
     await vi.waitFor(() => expect(focus).toHaveBeenCalledTimes(2));
-    expect((focus.mock.instances[1] as HTMLElement).id).toBe('sale-desktop-sale-1');
+    expect((focus.mock.instances[1] as HTMLElement).id).toBe('sale-desktop-' + SALE_ID);
   });
 
   it('passt sichtbare Spalten dynamisch an wenn eine Spalte ausgeblendet wird', async () => {
     sales.set([linkedSale]);
-    loadedWorkspaceId.set(workspace.id);
 
     const harness = await RouterTestingHarness.create();
     const comp = await harness.navigateByUrl('/sales', SalesComponent);
+    await harness.fixture.whenStable();
 
     expect(comp.isColumnVisible('quantity')).toBe(true);
     comp.toggleColumnVisibility('quantity');
@@ -605,9 +612,8 @@ describe('SalesComponent – verlinkter Verkauf', () => {
 
   it('bündelt Plattform- und Retourenfilter in einem Dropdown statt einzelner Plattformbuttons', async () => {
     sales.set([linkedSale]);
-    loadedWorkspaceId.set(workspace.id);
 
-    const harness = await RouterTestingHarness.create('/sales');
+    const harness = await openSales();
     const host = harness.routeNativeElement as HTMLElement;
     const filter = host.querySelector('[data-sales-platform-filter]');
 
@@ -621,9 +627,8 @@ describe('SalesComponent – verlinkter Verkauf', () => {
 
   it('zeigt die Dashboard-Plattformidentität in Desktop- und Mobilansicht', async () => {
     sales.set([linkedSale]);
-    loadedWorkspaceId.set(workspace.id);
 
-    const harness = await RouterTestingHarness.create('/sales');
+    const harness = await openSales();
     const host = harness.routeNativeElement as HTMLElement;
     const identities = [...host.querySelectorAll('[data-sales-platform-identity]')];
 
@@ -636,9 +641,9 @@ describe('SalesComponent – verlinkter Verkauf', () => {
   });
   it('zeigt eigene Plattformen ohne Logo als Text und verschiebt ausgeblendete Spalten nicht zum Artikeltitel', async () => {
     sales.set([{ ...linkedSale, platform: 'Flohmarkt' }]);
-    loadedWorkspaceId.set(workspace.id);
     const harness = await RouterTestingHarness.create();
     const component = await harness.navigateByUrl('/sales', SalesComponent);
+    await harness.fixture.whenStable();
     const host = harness.routeNativeElement as HTMLElement;
     for (const identity of host.querySelectorAll('[data-sales-platform-identity]')) {
       expect(identity.textContent).toContain('Flohmarkt');
@@ -648,7 +653,7 @@ describe('SalesComponent – verlinkter Verkauf', () => {
     component.toggleColumnVisibility('record_number');
     component.toggleColumnVisibility('platform');
     harness.detectChanges();
-    const title = host.querySelector('#sale-desktop-sale-1 td:nth-child(2)');
+    const title = host.querySelector('#sale-desktop-' + SALE_ID + ' td:nth-child(2)');
     expect(title?.textContent).toContain('Tasse');
     expect(title?.textContent).not.toContain('VK-TEST-001');
     expect(title?.textContent).not.toContain('Flohmarkt');

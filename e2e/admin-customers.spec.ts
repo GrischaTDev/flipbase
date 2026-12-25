@@ -199,7 +199,7 @@ async function checkAccessibility(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 }
 
-test('Proxy-IPs bleiben in beiden Designs kundengefiltert und buchen nur nach Bestätigung', async ({
+test('Proxy-IPs bleiben kundengefiltert und buchen nur nach Bestätigung', async ({
   page,
 }, testInfo) => {
   const online = await mockAdministration(page);
@@ -248,14 +248,10 @@ test('Proxy-IPs bleiben in beiden Designs kundengefiltert und buchen nur nach Be
   await page.goto('/admin/users/profile/u3');
   await page.getByRole('link', { name: 'IPs verwalten' }).click();
   await expect(page.getByText('2 von 3 IPs')).toBeVisible();
-  await checkAccessibility(page);
-  await page.screenshot({ path: testInfo.outputPath('classic.png'), fullPage: true });
-  await page.locator('[data-header-action="design"] button').click();
-  await expect(page.getByText('2 von 3 IPs')).toBeVisible();
   await page.getByRole('button', { name: /IP #3/ }).click();
   await expect(page.getByRole('button', { name: 'Store B verschieben' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'IP austauschen' })).toBeDisabled();
-  await page.screenshot({ path: testInfo.outputPath('new.png'), fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath('desktop.png'), fullPage: true });
   await checkAccessibility(page);
   await page.getByRole('button', { name: 'Store A verschieben' }).click();
   const dialog = page.getByRole('dialog');

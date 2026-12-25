@@ -1,10 +1,8 @@
-import { useNewDesign } from './support/new-design';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import axe from 'axe-core';
 import { mockMarketplace } from './support/marketplace-account-fixture';
 
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
-test.beforeEach(useNewDesign);
 
 const user = { id: '25000000-0000-4000-8000-000000000001', name: 'Mara', handle: 'mara' };
 const peer = {
@@ -104,9 +102,7 @@ async function mockCommunity(page: Page, permissions: readonly string[]) {
   });
 }
 
-test('hält Ticketfilter nach dem Designwechsel auch bei leerer Suche bedienbar', async ({
-  page,
-}) => {
+test('hält Ticketfilter auch bei leerer Suche bedienbar', async ({ page }) => {
   await mockCommunity(page, []);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route('**/rest/v1/rpc/community_request', async (route) => {
@@ -125,16 +121,11 @@ test('hält Ticketfilter nach dem Designwechsel auch bei leerer Suche bedienbar'
     return route.fulfill({ json: { items, more: false } });
   });
   await page.goto('/community/tickets');
-  await page.getByRole('button', { name: 'Altes Design' }).click();
   const status = page.getByRole('combobox', { name: 'Tickets filtern' });
   const search = page.getByRole('searchbox', { name: 'Tickets suchen' });
   await status.click();
   await page.getByRole('option', { name: 'Gelöst' }).click();
   await search.fill('ohne Treffer');
-  await expect(page.getByText('Keine passenden Tickets')).toBeVisible();
-  await page.getByRole('button', { name: 'Neues Design' }).click();
-  await expect(status).toContainText('Gelöst');
-  await expect(search).toHaveValue('ohne Treffer');
   await expect(page.getByText('Keine passenden Tickets')).toBeVisible();
   await search.clear();
   await expect(

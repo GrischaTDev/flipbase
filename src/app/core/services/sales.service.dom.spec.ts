@@ -34,6 +34,9 @@ function createService(response: { data: unknown; error: unknown }): {
   const service = Object.create(SalesService.prototype) as SalesService;
   Object.assign(service, {
     sales: signal<Sale[]>([]),
+    changeCount: signal(0),
+    isLoading: signal(false),
+    loadedWorkspaceId: signal<string | null>('workspace-1'),
     syncStatus: new SyncStatusService(),
     workspaceService: { currentWorkspace: () => ({ id: 'workspace-1' }) },
     profitEngine: {
@@ -77,7 +80,7 @@ describe('SalesService', () => {
     expect(booking.data?.sale.net_profit).toBeNull();
     const refund = await service.recordReturn({
       bookingKey: 'refund-key',
-      saleId: sale.id,
+      sale,
       refundAmount: 5,
       restock: false,
       reason: 'other',
@@ -91,20 +94,26 @@ describe('SalesService', () => {
       }),
     );
   });
-  it('aktualisiert externe Verkäufe ohne zweite Buchung nur im aktiven Workspace', async () => {
+  it('aktualisiert nach externen Buchungen alle Verkäufe nur bei Bedarf und nur im aktiven Konto', async () => {
     const service = Object.create(SalesService.prototype) as SalesService;
     const loadSales = vi.fn(async () => undefined);
     const loadPositions = vi.fn(async () => undefined);
     const loadInventory = vi.fn(async () => undefined);
     const error = signal<Error | null>(null);
-    const loadedWorkspaceId = signal('workspace-1');
+    const loadedWorkspaceId = signal<string | null>('workspace-1');
+    const allSalesNeeded = signal(true);
     Object.assign(service, {
       workspaceService: { currentWorkspace: () => ({ id: 'workspace-1' }) },
       loadSales,
       loadError: error,
       loadedWorkspaceId,
-      stockService: { loadPositions, loadError: error, loadedWorkspaceId },
-      inventoryService: { loadInventory, loadError: error, loadedWorkspaceId },
+      allSalesNeeded,
+      changeCount: signal(0),
+      loadRequestId: 0,
+      isLoading: signal(false),
+      sales: signal([sale]),
+      stockService: { loadPositions, loadError: error, loadedWorkspaceId: () => 'workspace-1' },
+      inventoryService: { loadInventory, loadError: error, loadedWorkspaceId: () => 'workspace-1' },
     });
     await expect(service.refreshAfterExternalSale('foreign')).rejects.toThrow();
     expect(loadSales).not.toHaveBeenCalled();
@@ -113,45 +122,15 @@ describe('SalesService', () => {
       expect(load).toHaveBeenCalledWith('workspace-1', true);
     error.set(new Error('offline'));
     await expect(service.refreshAfterExternalSale('workspace-1')).rejects.toThrow('offline');
-  });
-  it('disambiguiert beim Laden alle Verkaufsbeziehungen mit mehreren Fremdschlüsseln', async () => {
-    const selects: string[] = [];
-    const result = { data: [], error: null };
-    let orderCount = 0;
-    const query = {
-      select: (columns: string) => {
-        selects.push(columns);
-        return query;
-      },
-      eq: () => query,
-      order: () => (++orderCount === 2 ? Promise.resolve(result) : query),
-    };
-    const service = Object.create(SalesService.prototype) as SalesService;
-    Object.assign(service, {
-      sales: signal<Sale[]>([]),
-      isLoading: signal(false),
-      loadError: signal<Error | null>(null),
-      loadedWorkspaceId: signal<string | null>(null),
-      loadRequestId: 0,
-      workspaceService: { currentWorkspace: () => ({ id: 'workspace-1' }) },
-      supabase: { client: { from: () => query } },
-      syncStatus: { melde: vi.fn() },
-      retryPendingFollowUps: vi.fn(async () => undefined),
-    });
 
-    await service.loadSales('workspace-1');
-
-    expect(selects).toHaveLength(1);
-    expect(selects[0]).toContain('sale_lines:sale_lines!sale_lines_sale_id_fkey(');
-    expect(selects[0]).toContain(
-      'refunds:returns!returns_sale_id_fkey(id, return_date, refund_amount, is_full_refund)',
-    );
-    expect(selects[0]).toContain(
-      'lot_allocations:sale_line_lot_allocations!sale_line_lot_allocations_sale_line_id_fkey(*, stock_lot:stock_lots!sale_line_lot_allocations_stock_lot_id_fkey(*, purchase:purchases!stock_lots_purchase_id_fkey(*)))',
-    );
-    expect(selects[0]).toContain(
-      'stock_movements:stock_movements!stock_movements_sale_line_id_fkey(*)',
-    );
+    error.set(null);
+    allSalesNeeded.set(false);
+    loadSales.mockClear();
+    await service.refreshAfterExternalSale('workspace-1');
+    expect(loadSales).not.toHaveBeenCalled();
+    expect(service.sales()).toEqual([]);
+    expect(service.loadedWorkspaceId()).toBeNull();
+    expect(service.changeCount()).toBe(3);
   });
 
   it('lehnt Preisänderungen an persistierten Verkaufspositionen ohne atomaren Positionsadapter ab', async () => {
@@ -550,7 +529,7 @@ describe('SalesService', () => {
 
     const returnResult = (
       await service.recordReturn({
-        saleId: sale.id,
+        sale,
         reason: 'buyer_remorse',
         refundAmount: 19.98,
         restock: true,

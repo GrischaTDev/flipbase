@@ -1,18 +1,16 @@
 import { type Page } from '@playwright/test';
 import axe from 'axe-core';
+import { mockDashboardFunctions } from './support/dashboard-functions-fixture';
 import { expect, openDashboard, test } from './support/fixtures';
 
 async function startDashboard(page: Page) {
   await page.clock.setFixedTime(new Date('2026-08-30T12:00:00+02:00'));
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mockDashboardFunctions(page);
   await openDashboard(page);
   await page.getByRole('combobox', { name: 'Zeitraum wählen' }).click();
   await page.getByRole('option', { name: 'Dieser Monat', exact: true }).click();
-  await expect(page.locator('app-revenue-chart .apexcharts-svg')).toBeVisible();
-  await expect(page.locator('app-revenue-chart [role="img"]')).toHaveAttribute(
-    'aria-busy',
-    'false',
-  );
+  await expect(page.getByRole('slider', { name: 'Umsatz im Verlauf' })).toBeVisible();
 }
 
 async function checkAxe(page: Page) {
@@ -29,7 +27,7 @@ async function checkAxe(page: Page) {
 }
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`zeigt Dashboard und Journal im ${theme}-Theme mit lesbarer Typografie und AXE`, async ({
+  test(`zeigt Kennzahlen und Verlauf im ${theme}-Theme mit lesbarer Typografie und AXE`, async ({
     page,
   }, testInfo) => {
     const errors: string[] = [];
@@ -57,38 +55,20 @@ for (const theme of ['light', 'dark'] as const) {
       .getByRole('combobox', { name: 'Plattform filtern' })
       .evaluate((element) => element.getBoundingClientRect().height);
     expect(Math.abs(periodHeight - platformHeight)).toBeLessThanOrEqual(1);
-    const visibleSeries = page.locator(
-      'app-revenue-chart .apexcharts-series:has(.apexcharts-bar-area[d]:not([d=""]))',
-    );
-    await expect(visibleSeries).toHaveCount(3);
-    for (const heading of await page.locator('app-dashboard h2, app-dashboard thead th').all()) {
+    for (const heading of await page.locator('app-dashboard h2').all()) {
       await expect(heading).toHaveCSS('text-transform', 'none');
       const typography = await heading.evaluate((element) => ({
         font: parseFloat(getComputedStyle(element).fontSize),
         spacing: getComputedStyle(element).letterSpacing,
-        compactTableHeading: element.matches(
-          '#revenue-chart-summary thead th, .sales-table thead th',
-        ),
       }));
-      // Bestehende kompakte Tabellenrollen erhalten; Abschnittsüberschriften separat prüfen.
-      if (typography.compactTableHeading) {
-        expect(typography.font).toBe(12);
-      } else {
-        expect(typography.font).toBeGreaterThanOrEqual(13);
-      }
+      expect(typography.font).toBeGreaterThanOrEqual(13);
       expect(['normal', '0px']).toContain(typography.spacing);
     }
-    const legend = page.getByRole('button', { name: 'Ausgaben gesamt', exact: true });
-    await legend.click();
-    await expect(legend).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.locator('app-revenue-chart [role="img"]')).toHaveAttribute(
-      'aria-busy',
-      'false',
-    );
-    expect(errors).toEqual([]);
-    await expect(visibleSeries).toHaveCount(2);
-    await legend.click();
-    await expect(visibleSeries).toHaveCount(3);
+    const profit = page.locator('[data-kpi="gross-profit"]');
+    await profit.click();
+    await expect(profit).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[data-kpi="revenue"]')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByRole('slider', { name: 'Gewinn im Verlauf' })).toBeVisible();
     await checkAxe(page);
     await page.screenshot({
       path: testInfo.outputPath(`dashboard-${theme}-desktop.png`),
@@ -97,33 +77,3 @@ for (const theme of ['light', 'dark'] as const) {
     expect(errors).toEqual([]);
   });
 }
-
-test('zeigt nach einem Importfehler die Daten und ermöglicht einen erfolgreichen erneuten Ladevorgang', async ({
-  page,
-}) => {
-  let blocked = true;
-  let blockedImports = 0;
-  // Ohne Angular-Paketcache trägt auch der Apex-Import einen generierten Chunknamen.
-  await page.route(/(?:chunk-[^/]+|apexcharts_core)\.js(?:\?|$)/, async (route) => {
-    if (!blocked) {
-      await route.continue();
-      return;
-    }
-    const response = await route.fetch();
-    const source = await response.text();
-    if (source.includes('apexcharts-canvas')) {
-      blockedImports += 1;
-      await route.abort();
-      return;
-    }
-    await route.fulfill({ response });
-  });
-  await page.clock.setFixedTime(new Date('2026-08-30T12:00:00+02:00'));
-  await openDashboard(page);
-  await expect(page.getByRole('alert')).toContainText('Diagramm konnte nicht geladen');
-  expect(blockedImports).toBe(1);
-  await expect(page.locator('#revenue-chart-summary')).toBeVisible();
-  blocked = false;
-  await page.getByRole('button', { name: 'Erneut laden' }).click();
-  await expect(page.locator('app-revenue-chart .apexcharts-svg')).toBeVisible();
-});

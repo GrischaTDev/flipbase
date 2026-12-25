@@ -4,8 +4,7 @@
   font: inherit;
   color: inherit;
 }
-/* Produktvorschauen folgen den Rollen der aktuellen Flipbase-Übersicht.
-   Diagrammfarben entsprechen revenue-chart.config.ts. */
+/* Produktvorschauen folgen den Rollen der Flipbase-Übersicht. */
 main {
   overflow-x: clip;
 }

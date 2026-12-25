@@ -1,13 +1,4 @@
-import { PageLayoutService } from '../../../core/services/page-layout.service';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  effect,
-  inject,
-  input,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, input, signal } from '@angular/core';
 import {
   LucideBug,
   LucideChevronLeft,
@@ -16,7 +7,6 @@ import {
   LucideDynamicIcon,
   LucideLightbulb,
 } from '@lucide/angular';
-import { SegmentedChoiceComponent } from '../../../shared/components/segmented-choice/segmented-choice.component';
 import { BadgeComponent } from '../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../shared/components/button/button.component';
 import { CustomSearchInputComponent } from '../../../shared/components/custom-search-input/custom-search-input.component';
@@ -43,7 +33,6 @@ type FeedbackTab = 'all' | 'idea' | 'bug' | 'mine';
   },
   imports: [
     BadgeComponent,
-    SegmentedChoiceComponent,
     ButtonComponent,
     CustomSearchInputComponent,
     CustomSelectComponent,
@@ -59,7 +48,6 @@ type FeedbackTab = 'all' | 'idea' | 'bug' | 'mine';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CommunityFeedbackComponent {
-  protected readonly newDesign = inject(PageLayoutService).newDesign;
   readonly create = input(0);
   readonly target = input('');
   /** Teamkonten können einen geöffneten Beitrag direkt im Support-Arbeitsplatz bearbeiten. */

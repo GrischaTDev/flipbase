@@ -82,7 +82,7 @@ function erstelleService(rpcAntwort: RpcAntwort) {
   const syncStatus = new SyncStatusService();
   const sales = signal([{ id: 'alter-verkauf' }]);
   const positions = signal([{ catalog_product_id: ledLampId, available_quantity: 5 }]);
-  const loadSales = vi.fn(async () => sales.set([{ id: 'shop-verkauf' }]));
+  const refreshSales = vi.fn(async () => sales.set([{ id: 'shop-verkauf' }]));
   const loadPositions = vi.fn(async () =>
     positions.set([{ catalog_product_id: ledLampId, available_quantity: 3 }]),
   );
@@ -104,7 +104,7 @@ function erstelleService(rpcAntwort: RpcAntwort) {
         provide: WorkspaceService,
         useValue: { readContext, currentWorkspace: () => ({ id: dbBestellung.workspace_id }) },
       },
-      { provide: SalesService, useValue: { sales, loadSales } },
+      { provide: SalesService, useValue: { sales, refreshSales } },
       { provide: StockService, useValue: { positions, loadPositions } },
     ],
   });
@@ -112,7 +112,7 @@ function erstelleService(rpcAntwort: RpcAntwort) {
   service.loadedWorkspaceId.set(dbBestellung.workspace_id);
   service.cart.set([cartLine]);
 
-  return { readContext, loadPositions, loadSales, positions, rpc, sales, service, syncStatus };
+  return { readContext, loadPositions, refreshSales, positions, rpc, sales, service, syncStatus };
 }
 
 describe('StoreService – bestätigte Bestellpersistenz', () => {
@@ -165,7 +165,7 @@ describe('StoreService – bestätigte Bestellpersistenz', () => {
   });
 
   it('bucht Mengenartikel atomar als custom_store-Verkaufsposition und leert erst nach Bestätigung', async () => {
-    const { loadPositions, loadSales, positions, rpc, sales, service } = erstelleService({
+    const { loadPositions, refreshSales, positions, rpc, sales, service } = erstelleService({
       data: dbBestellung,
       error: null,
     });
@@ -189,7 +189,7 @@ describe('StoreService – bestätigte Bestellpersistenz', () => {
     );
     expect(service.orders()).toHaveLength(1);
     expect(service.cart()).toEqual([]);
-    expect(loadSales).toHaveBeenCalledWith(dbBestellung.workspace_id, true);
+    expect(refreshSales).toHaveBeenCalledWith(dbBestellung.workspace_id);
     expect(loadPositions).toHaveBeenCalledWith(dbBestellung.workspace_id, true);
     expect(sales()).toEqual([{ id: 'shop-verkauf' }]);
     expect(positions()).toEqual([{ catalog_product_id: ledLampId, available_quantity: 3 }]);

@@ -17,12 +17,12 @@ import { LucideExternalLink, LucideInfo, LucideRefreshCw } from '@lucide/angular
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { CardComponent } from '../../../../shared/components/card/card.component';
 import { ThemeService } from '../../../../core/services/theme.service';
-import { readChartPalette } from '../../../../shared/components/revenue-chart/chart-palette';
+import { readChartPalette } from '../../models/chart-palette';
 import {
-  RevenueChartRenderer,
-  loadRevenueChart,
-  type RevenueChartStatus,
-} from '../../../../shared/components/revenue-chart/revenue-chart.renderer';
+  BarChartRenderer,
+  loadBarChart,
+  type BarChartStatus,
+} from '../../services/bar-chart-renderer';
 import type { ApexOptions } from 'apexcharts';
 import type {
   EbayConnection,
@@ -103,7 +103,7 @@ export class EbayTrafficOverviewComponent {
       this.chartMetrics().find((metric) => metric.key === this.selectedMetric())?.label ??
       'Aufrufe',
   );
-  readonly chartStatus = signal<RevenueChartStatus>('loading');
+  readonly chartStatus = signal<BarChartStatus>('loading');
   readonly showDailyValues = signal(false);
   readonly showInfo = signal(false);
   readonly infoIcon = LucideInfo;
@@ -117,7 +117,7 @@ export class EbayTrafficOverviewComponent {
   protected readonly impressionChartColors = computed(
     () => [this.palette().brand, this.palette().advertising] as const,
   );
-  private renderer?: RevenueChartRenderer;
+  private renderer?: BarChartRenderer;
   private revision = 0;
 
   constructor() {
@@ -137,7 +137,7 @@ export class EbayTrafficOverviewComponent {
         this.renderer = undefined;
         return;
       }
-      this.renderer ??= new RevenueChartRenderer(element, loadRevenueChart, (status) =>
+      this.renderer ??= new BarChartRenderer(element, loadBarChart, (status) =>
         this.chartStatus.set(status),
       );
       void this.renderer.update(options);

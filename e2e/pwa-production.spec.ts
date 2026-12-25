@@ -112,9 +112,15 @@ test('a real second build keeps AI consent pinned during archive repair @worker'
  * Der direkte PWA-Start wird separat geprüft; hier zählen bereits geöffnete
  * Formulare und deren ungespeicherter Zustand bei Versionswechseln.
  */
-async function openPurchaseEntryInReadyWindow(page: Page): Promise<void> {
+async function openPurchaseEntryInReadyWindow(
+  page: Page,
+  build: 'current' | 'legacy' = 'current',
+): Promise<void> {
   await page.goto('/dashboard');
   await expect(page.getByRole('heading', { name: 'Übersicht', exact: true })).toBeVisible();
+  // Der produktive Vorgängerbau zeigt die Schnellaktionen noch direkt auf der Übersicht.
+  if (build === 'current')
+    await page.getByRole('button', { name: 'Erstellen', exact: true }).click();
   await page.getByRole('link', { name: 'Einkauf erfassen', exact: true }).click();
   await expect(page).toHaveURL(/\/purchases\/new$/);
   await expect(page.getByRole('button', { name: 'Eigenbeleg', exact: true })).toBeVisible();
@@ -228,7 +234,7 @@ test('a real second build replaces the previous production protocol and supports
     const initialBuild = await page.locator('html').getAttribute('data-flipbase-build');
     const other = await context.newPage();
     await configure(other);
-    await openPurchaseEntryInReadyWindow(other);
+    await openPurchaseEntryInReadyWindow(other, 'legacy');
     await other.getByRole('button', { name: 'Eigenbeleg', exact: true }).click();
     await other.getByLabel('Verkäuferangabe, falls bekannt').fill('Alter Entwurf bleibt erhalten');
     let previousBuild = initialBuild;

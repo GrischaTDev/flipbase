@@ -44,7 +44,6 @@ export const TRANSLATIONS_DE = {
   direct: 'Direktverkauf',
 
   NAV: {
-    MARKETPLACE_OVERVIEW: 'Übersicht',
     GROUP_MERCHANDISE: 'Warenwirtschaft',
     GROUP_PURCHASING: 'Einkauf',
     GROUP_ARTICLES: 'Artikel',
@@ -81,7 +80,6 @@ export const TRANSLATIONS_DE = {
     SELLERS: 'Verkäufer',
     ANALYTICS: 'Analytics',
     SETTINGS: 'Einstellungen',
-    CLOSE_MENU: 'Menü schließen',
     PLATFORM_ADMIN: 'Administration',
     OPERATIONS: 'Betrieb',
   },

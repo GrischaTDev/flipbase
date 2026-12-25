@@ -1132,8 +1132,8 @@ test('die Browsermatrix enthält jeden gewählten Bereich und jede Teilgruppe ge
 
 test('direkte und indirekte Browserdateien teilen sich ohne leere oder doppelte Jobs auf', () => {
   for (const [field, project, database, limit] of [
-    ['uiBrowserFiles', 'ui', false, 6],
-    ['changedUiBrowserFiles', 'changed-ui', false, 6],
+    ['uiBrowserFiles', 'ui', false, 5],
+    ['changedUiBrowserFiles', 'changed-ui', false, 5],
     ['browserFiles', 'chromium', true, 16],
     ['changedBrowserFiles', 'changed-tests', true, 16],
   ]) {

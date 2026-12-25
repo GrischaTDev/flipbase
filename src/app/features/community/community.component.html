@@ -2,7 +2,7 @@
   [title]="
     accountOnly && admin
       ? 'Support-Center'
-      : admin || accountOnly || !newDesign()
+      : admin || accountOnly
         ? 'Community & Support'
         : supportPage()
           ? 'Support'
@@ -12,7 +12,7 @@
   [backLink]="accountOnly ? '/dashboard' : null"
   backLabel="Zurück zu Flipbase"
 >
-  @if (!admin && (area() === 'feedback' || (area() === 'tickets' && (!newDesign() || target())))) {
+  @if (!admin && (area() === 'feedback' || (area() === 'tickets' && target()))) {
     <app-button
       header-inline-actions
       variant="primary"
@@ -33,7 +33,7 @@
     [activeId]="area()"
     [compact]="compact()"
     appearance="underline"
-    [label]="admin || accountOnly || !newDesign() ? 'Community und Support' : 'Community'"
+    [label]="admin || accountOnly ? 'Community und Support' : 'Community'"
   />
 }
 @let current = state();

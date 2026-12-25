@@ -1,12 +1,10 @@
-import { dashboardRanges, salesForRange } from '../../core/models/sale-period';
+import { dashboardRanges } from '../../core/models/sale-period';
 import {
   MerchandiseSummaryComponent,
   type MerchandiseMetric,
 } from '../../shared/components/merchandise-summary/merchandise-summary.component';
 import { EbaySaleDraftsComponent } from './components/ebay-sale-drafts/ebay-sale-drafts.component';
 import { SaleDraftListComponent } from './components/sale-draft-list/sale-draft-list.component';
-import { CardComponent } from '../../shared/components/card/card.component';
-import { SummaryMetricComponent } from '../../shared/components/summary-metric/summary-metric.component';
 import { SalePlatformsService } from '../../core/services/sale-platforms.service';
 import { SALES_LABELS, SALES_HELP } from '../../core/config/sales-table.config';
 import {
@@ -19,6 +17,7 @@ import {
   ElementRef,
   inject,
   linkedSignal,
+  resource,
   signal,
   type Type,
   untracked,
@@ -55,12 +54,13 @@ import { MediaService } from '../../core/services/media.service';
 import { ProductThumbnailComponent } from '../../shared/components/product-thumbnail/product-thumbnail.component';
 import { InvoiceService } from '../../core/services/invoice.service';
 import { ReturnService } from './services/return.service';
+import { SALES_PAGE_SIZE, SalesListStore } from './services/sales-list.store';
+import type { SalesListCriteria, SalesListRow } from './models/sales-page.models';
 import { InvoiceModalComponent } from './components/invoice-modal/invoice-modal.component';
-import { saleImagePath, firstSaleImagePath } from '../../core/utils/sale-image';
+import { latestResourceValue } from '../../core/utils/latest-resource-value';
 import { Sale } from '../../core/models/flipbase.models';
 import { Invoice } from '../../core/models/invoice.models';
 import { CompanyDocumentError } from '../../core/models/company-document.models';
-import { ReturnRecord } from '../../core/models/return.models';
 import { ToastService } from '../../shared/components/toast/toast.service';
 import { SyncStatusService } from '../../core/services/sync-status.service';
 import { SaleTargetRouteState } from '../../core/models/sale-target.models';
@@ -94,7 +94,7 @@ import {
   remainingRefundAmount,
 } from './components/sale-return-modal/sale-return-form';
 
-const SALE_TARGET_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
+const SALE_TARGET_ID_PATTERN = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 function validatedSaleTargetId(value: string | null): string | null {
   if (!value || !SALE_TARGET_ID_PATTERN.test(value)) return null;
@@ -110,8 +110,6 @@ function validatedSaleTargetId(value: string | null): string | null {
     SaleDraftListComponent,
     ProductThumbnailComponent,
     EbaySaleDraftsComponent,
-    CardComponent,
-    SummaryMetricComponent,
     RouterLink,
     CurrencyPipe,
     DecimalPipe,
@@ -132,20 +130,19 @@ function validatedSaleTargetId(value: string | null): string | null {
     MarketplacePlatformIdentityComponent,
   ],
   templateUrl: './sales.component.html',
+  providers: [SalesListStore],
   host: { class: 'block' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SalesComponent {
-  readonly newDesign = inject(PageLayoutService).newDesign;
   readonly metrics = computed<MerchandiseMetric[]>(() => {
-    const rows = this.filteredSales();
-    const returns = new Set(this.returnService.returns().map((r) => r.sale_id));
+    const page = this.list.page();
     return [
-      { label: 'Verkäufe', value: rows.length, icon: this.salesIcon },
-      { label: 'Umsatz', value: this.totalRevenue(), icon: this.trendingIcon, currency: true },
+      { label: 'Verkäufe', value: page?.total ?? null, icon: this.salesIcon },
+      { label: 'Umsatz', value: page?.revenue ?? null, icon: this.trendingIcon, currency: true },
       {
         label: 'Verkaufsgewinn',
-        value: this.totalRealizedProfit(),
+        value: page?.result ?? null,
         icon: this.profitIcon,
         currency: true,
         testId: 'sales-result-kpi',
@@ -153,7 +150,7 @@ export class SalesComponent {
       },
       {
         label: 'Mit Retoure',
-        value: rows.filter((r) => r.returned_at || returns.has(r.id)).length,
+        value: page?.returnCount ?? null,
         icon: this.returnIcon,
         help: 'Verkäufe mit Retoure oder Teilerstattung',
       },
@@ -179,7 +176,9 @@ export class SalesComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly workspaceService = inject(WorkspaceService);
-  readonly salesService = inject(SalesService);
+  private readonly salesService = inject(SalesService);
+  readonly list = inject(SalesListStore);
+  readonly pageSize = SALES_PAGE_SIZE;
   readonly invoiceService = inject(InvoiceService);
   readonly returnService = inject(ReturnService);
 
@@ -213,12 +212,8 @@ export class SalesComponent {
   readonly companySettingsRequired = signal(false);
   readonly companySettingsMessage = signal<string | null>(null);
 
-  invoiceActionLabel(sale: Sale): string {
-    return this.invoiceService
-      .invoices()
-      .some((invoice) => invoice.sourceType === 'sale' && invoice.sourceId === sale.id)
-      ? 'Rechnung anzeigen'
-      : 'Rechnung erstellen';
+  invoiceActionLabel(sale: SalesListRow): string {
+    return sale.hasInvoice ? 'Rechnung anzeigen' : 'Rechnung erstellen';
   }
 
   readonly workspaceId = computed(() => this.workspaceService.currentWorkspace()?.id ?? 'default');
@@ -292,149 +287,60 @@ export class SalesComponent {
   readonly requestedSaleId = computed(() =>
     validatedSaleTargetId(this.queryParams().get('saleId')),
   );
+  readonly rows = computed(() => this.list.page()?.rows ?? []);
   readonly highlightedSaleId = computed(() => {
     const saleId = this.requestedSaleId();
-    const workspaceId = this.workspaceService.currentWorkspace()?.id ?? null;
-    if (
-      !saleId ||
-      !workspaceId ||
-      this.salesService.loadError() ||
-      this.salesService.loadedWorkspaceId() !== workspaceId
-    ) {
-      return null;
-    }
-    return this.salesService
-      .sales()
-      .some((sale) => sale.id === saleId && sale.workspace_id === workspaceId)
-      ? saleId
-      : null;
+    return this.rows().some((row) => row.id === saleId) ? saleId : null;
   });
 
   // Return modal state
   readonly isReturnModalOpen = signal<boolean>(false);
   readonly selectedSaleForReturn = signal<Sale | null>(null);
-  readonly selectedSaleForHistory = signal<Sale | null>(null);
+  readonly selectedSaleForHistory = signal<Pick<SalesListRow, 'id' | 'title'> | null>(null);
   readonly isProcessingReturn = signal<boolean>(false);
 
   readonly returnForm = createSaleReturnForm();
 
-  readonly filteredSales = computed(() => {
-    const range = this.range();
-    const list = range
-      ? salesForRange(this.salesService.sales(), range.value)
-      : this.salesService.sales();
-    const plat = this.selectedPlatform();
-    let result: Sale[];
-
-    if (plat === 'all') {
-      result = [...list];
-    } else if (plat === 'dashboard-group') {
-      result = list.filter((s) => this.channels().includes(s.platform.toLowerCase()));
-    } else if (plat === 'returned') {
-      const returnSaleIds = new Set(this.returnService.returns().map((r) => r.sale_id));
-      result = list.filter(
-        (sale) =>
-          (sale.returned_at !== null && sale.returned_at !== undefined) ||
-          returnSaleIds.has(sale.id),
-      );
-    } else {
-      result = list.filter((s) => s.platform === plat);
-    }
-
-    const query = this.searchQuery().trim().toLowerCase();
-    if (query) {
-      result = result.filter((s) => {
-        const title = this.saleTitle(s).toLowerCase();
-        const platform = s.platform.toLowerCase();
-        const recordNumber = s.record_number?.toLowerCase() ?? '';
-        const externalOrderId = s.external_order_id?.toLowerCase() ?? '';
-        return (
-          title.includes(query) ||
-          platform.includes(query) ||
-          recordNumber.includes(query) ||
-          externalOrderId.includes(query)
-        );
-      });
-    }
-
-    const sort = this.tablePrefs().sort;
-    return result.sort((a, b) => {
-      let cmp = 0;
-      switch (sort.field) {
-        case 'sale_date':
-          cmp = new Date(a.sale_date).getTime() - new Date(b.sale_date).getTime();
-          break;
-        case 'revenue':
-          cmp = this.saleMetrics(a).revenue - this.saleMetrics(b).revenue;
-          break;
-        case 'profit':
-          cmp =
-            (this.saleMetrics(a).resultAfterDirectCosts ?? 0) -
-            (this.saleMetrics(b).resultAfterDirectCosts ?? 0);
-          break;
-        case 'margin':
-          cmp = (this.saleMetrics(a).marginPercent ?? 0) - (this.saleMetrics(b).marginPercent ?? 0);
-          break;
-        case 'title':
-          cmp = this.saleTitle(a).localeCompare(this.saleTitle(b), 'de');
-          break;
-        case 'holding_days':
-          cmp = (a.holding_duration_days || 0) - (b.holding_duration_days || 0);
-          break;
-      }
-      return sort.direction === 'asc' ? cmp : -cmp;
-    });
-  });
-
-  // KPI Calculations
-  readonly totalRealizedProfit = computed(() => {
-    let total = 0;
-    for (const sale of this.filteredSales()) {
-      const result = this.saleMetrics(sale).resultAfterDirectCosts;
-      if (result === null) return null;
-      total += result;
-    }
-    return total;
-  });
-
-  readonly totalRevenue = computed(() => {
-    return this.filteredSales().reduce((sum, sale) => sum + this.saleMetrics(sale).revenue, 0);
-  });
-
-  readonly averageMargin = computed(() => {
-    const margins = this.filteredSales()
-      .map((sale) => this.saleMetrics(sale).marginPercent)
-      .filter((margin): margin is number => margin !== null);
-    if (margins.length === 0) return null;
-    return Number((margins.reduce((sum, margin) => sum + margin, 0) / margins.length).toFixed(1));
-  });
-
-  readonly averageHoldingDays = computed(() => {
-    const list = this.filteredSales();
-    if (list.length === 0) return 0;
-    const totalDays = list.reduce((sum, s) => sum + (s.holding_duration_days || 0), 0);
-    return Math.round(totalDays / list.length);
+  private readonly listCriteria = computed<SalesListCriteria>(() => {
+    const platform = this.selectedPlatform();
+    return {
+      search: this.searchQuery(),
+      platform: ['all', 'returned', 'dashboard-group'].includes(platform) ? null : platform,
+      platformGroup: platform === 'dashboard-group' ? this.channels() : null,
+      returnedOnly: platform === 'returned',
+      range: this.range()?.value ?? null,
+      sort: this.tablePrefs().sort,
+      saleId: this.requestedSaleId(),
+    };
   });
 
   readonly salePlatforms = inject(SalePlatformsService);
   readonly platformFilterOptions = computed<SelectOption<string>[]>(() => [
-    { value: 'all', label: this.newDesign() ? 'Alle Plattformen' : 'Alle' },
+    { value: 'all', label: 'Alle Plattformen' },
     { value: 'returned', label: 'Retouren' },
     ...(this.channels().length ? [{ value: 'dashboard-group', label: 'Weitere Verkäufe' }] : []),
     ...this.salePlatforms.options(),
   ]);
 
-  readonly activeDetailSale = computed<Sale | null>(() => {
-    const sales = this.filteredSales();
+  readonly activeRow = computed<SalesListRow | null>(() => {
     const selectedId = this.selectedSaleId() ?? this.highlightedSaleId();
-    if (selectedId) {
-      const found = sales.find((sale) => sale.id === selectedId);
-      if (found) return found;
-    }
-    return sales[0] ?? null;
+    return this.rows().find((row) => row.id === selectedId) ?? this.rows()[0] ?? null;
   });
+  private readonly activeSaleId = computed(() =>
+    this.widescreen() ? (this.activeRow()?.id ?? null) : null,
+  );
+  /** Alle Einzelheiten des ausgewählten Verkaufs; die Liste enthält nur ihre Spalten. */
+  readonly detail = resource({
+    params: () => {
+      const id = this.activeSaleId();
+      return id ? { id, changeCount: this.salesService.changeCount() } : undefined;
+    },
+    loader: ({ params }) => this.salesService.loadSale(params.id),
+  });
+  readonly detailSale = latestResourceValue(this.detail, () => this.activeSaleId());
 
   constructor() {
+    this.list.connect(this.listCriteria);
     // Auf dem Handy liegt die Umsatzzeile unterhalb des ersten Bildschirms.
     if (this.range() && !this.requestedSaleId()) {
       afterNextRender(() => {
@@ -462,12 +368,9 @@ export class SalesComponent {
 
     afterRenderEffect({
       write: () => {
+        if (!this.requestedSaleId()) this.lastFocusedSaleId = null;
         const saleId = this.highlightedSaleId();
-        if (!saleId) {
-          this.lastFocusedSaleId = null;
-          return;
-        }
-        if (this.lastFocusedSaleId === saleId) return;
+        if (!saleId || this.lastFocusedSaleId === saleId) return;
 
         const desktop = globalThis.matchMedia?.('(min-width: 768px)').matches ?? true;
         const prefix = desktop ? 'sale-desktop-' : 'sale-mobile-';
@@ -511,10 +414,20 @@ export class SalesComponent {
     this.sidePanelMode.set('detail');
   }
 
-  async openInvoiceForSale(sale: Sale): Promise<void> {
+  /** Liest den vollständigen Verkauf; Ladefehler sind dann bereits gemeldet. */
+  private async readSale(saleId: string): Promise<Sale | null> {
+    const shown = this.detailSale();
+    // Nach einer Buchung lädt der geöffnete Verkauf neu; sein alter Stand gilt dann nicht mehr.
+    if (shown?.id === saleId && !this.detail.isLoading()) return shown;
+    return this.salesService.loadSale(saleId).catch(() => null);
+  }
+
+  async openInvoiceForSale(saleId: string): Promise<void> {
     if (this.isCreatingInvoice()) return;
     this.isCreatingInvoice.set(true);
     try {
+      const sale = await this.readSale(saleId);
+      if (!sale) return;
       const result = await this.invoiceService.generateInvoiceForSale(sale, sale.inventory_item);
       if (result.error || !result.data) {
         const error = result.error ?? new Error('Die Rechnung konnte nicht erstellt werden.');
@@ -530,7 +443,10 @@ export class SalesComponent {
       this.activeInvoice.set(result.data);
       this.companySettingsRequired.set(false);
       this.companySettingsMessage.set(null);
-      if (result.created) this.toast.success('Rechnung wurde erstellt.');
+      if (result.created) {
+        this.toast.success('Rechnung wurde erstellt.');
+        this.list.reload();
+      }
     } catch (ursache: unknown) {
       const error = ursache instanceof Error ? ursache : new Error('Unbekannter Fehler');
       if (!this.syncStatus.istZentralGemeldet(error)) {
@@ -541,31 +457,21 @@ export class SalesComponent {
     }
   }
 
-  creditNotesForSale(saleId: string): ReturnRecord[] {
-    return this.returnService.returns().filter((entry) => entry.sale_id === saleId);
-  }
-
-  openCreditNoteForSale(sale: Sale, returnId?: string): void {
-    const ret = this.creditNotesForSale(sale.id).find(
-      (entry) => !returnId || entry.id === returnId,
-    );
-    if (ret && ret.creditNoteInvoice) {
-      this.activeInvoice.set(ret.creditNoteInvoice);
-    } else if (ret) {
-      const generated = this.returnService.generateCreditNoteInvoice(ret, sale, null);
-      if (!generated) {
-        this.toast.error(
-          'Gutschrift nicht verfügbar.',
-          'Für diese Retoure sind keine Unternehmensdaten gespeichert. Die Erstattung bleibt gebucht.',
-        );
-        return;
-      }
-      this.activeInvoice.set(generated);
+  async openCreditNoteForSale(saleId: string, returnId: string): Promise<void> {
+    const [sale, creditNote] = await Promise.all([
+      this.readSale(saleId),
+      this.returnService.loadReturn(returnId),
+    ]);
+    if (!sale || !creditNote) return;
+    const invoice = this.returnService.generateCreditNoteInvoice(creditNote, sale);
+    if (!invoice) {
+      this.toast.error(
+        'Gutschrift nicht verfügbar.',
+        'Für diese Retoure sind keine Unternehmensdaten gespeichert. Die Erstattung bleibt gebucht.',
+      );
+      return;
     }
-  }
-
-  getReturnForSale(saleId: string): ReturnRecord | undefined {
-    return this.returnService.returns().find((r) => r.sale_id === saleId);
+    this.activeInvoice.set(invoice);
   }
 
   saleQuantity(sale: Sale): number {
@@ -576,8 +482,6 @@ export class SalesComponent {
     return this.salesService.metricsForSale(sale);
   }
 
-  readonly saleImagePath = saleImagePath;
-  readonly firstSaleImagePath = firstSaleImagePath;
   saleThumbnail(path: string): string | null {
     return this.media.getProductThumbnailUrl(path) || null;
   }
@@ -594,16 +498,9 @@ export class SalesComponent {
     );
   }
 
-  canCorrectFreeSale(sale: Sale): boolean {
-    return (
-      !sale.voided_at &&
-      !sale.refund_amount &&
-      !!sale.lines?.length &&
-      sale.lines.every((line) => line.position_kind === 'free')
-    );
-  }
-  correctFreeSale(sale: Sale): void {
-    if (!this.canCorrectFreeSale(sale)) return;
+  async correctFreeSale(saleId: string): Promise<void> {
+    const sale = await this.readSale(saleId);
+    if (!sale) return;
     if (this.widescreen()) {
       this.inlineCorrectionSale.set(sale);
       this.sidePanelMode.set('create');
@@ -612,11 +509,13 @@ export class SalesComponent {
     void this.router.navigate(['/sales/new'], { state: { correctionSale: sale } });
   }
   private refundBookingKey = crypto.randomUUID();
-  openCorrectionDocument(sale: Sale): void {
-    const document = sale.correction?.document;
+  async openCorrectionDocument(saleId: string): Promise<void> {
+    const document = (await this.readSale(saleId))?.correction?.document;
     if (document && typeof document === 'object') this.activeInvoice.set(document as Invoice);
   }
-  openReturnModal(sale: Sale): void {
+  async openReturnModal(saleId: string): Promise<void> {
+    const sale = await this.readSale(saleId);
+    if (!sale) return;
     this.refundBookingKey = crypto.randomUUID();
     this.selectedSaleForReturn.set(sale);
     this.returnForm.patchValue({
@@ -634,7 +533,7 @@ export class SalesComponent {
     this.selectedSaleForReturn.set(null);
   }
 
-  openRecordHistory(sale: Sale): void {
+  openRecordHistory(sale: SalesListRow): void {
     this.selectedSaleForHistory.set(sale);
   }
 
@@ -671,7 +570,6 @@ export class SalesComponent {
             ? ursache
             : new Error('Die Retoure konnte nicht erfasst werden.'),
         status: 'error',
-        problems: [],
       };
     } finally {
       this.isProcessingReturn.set(false);

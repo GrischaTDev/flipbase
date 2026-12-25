@@ -1,22 +1,5 @@
-import { readFileSync } from 'node:fs';
-import postcss, { Root } from 'postcss';
 import { describe, expect, it } from 'vitest';
-
-const stylesUrl = new URL('../../../../styles/', import.meta.url);
-const theme = postcss.parse(readFileSync(new URL('flipbase-theme.css', stylesUrl), 'utf8'));
-const shell = postcss.parse(readFileSync(new URL('flipbase-shell.css', stylesUrl), 'utf8'));
-
-function declaration(sheet: Root, selector: string, property: string): string {
-  let value: string | undefined;
-  sheet.walkRules(selector, (rule) => {
-    if (rule.parent?.type !== 'root') return;
-    rule.walkDecls(property, (entry) => {
-      value = entry.value;
-    });
-  });
-  if (!value || !/^#[0-9a-f]{6}$/u.test(value)) throw new Error(`${property} fehlt in ${selector}`);
-  return value;
-}
+import { themeColors } from '../../../../test-support/theme-colors.fixture';
 
 function contrast(foreground: string, background: string): number {
   const luminance = (color: string) => {
@@ -33,18 +16,21 @@ function contrast(foreground: string, background: string): number {
 }
 
 describe('Platzhalter der gemeinsamen Auswahl', () => {
-  it.each([
-    { scheme: 'hell', themeSelector: ':root', shellSelector: 'html:not(.dark) app-shell.fb-admin' },
-    { scheme: 'dunkel', themeSelector: 'html.dark', shellSelector: 'html.dark app-shell.fb-admin' },
-  ])('bleibt im Schema $scheme ruhend und beim Überfahren lesbar', (mode) => {
-    const muted = declaration(shell, mode.shellSelector, '--fb-text-muted');
-    const secondary = declaration(shell, mode.shellSelector, '--fb-text-secondary');
-    const control = declaration(theme, mode.themeSelector, '--fb-control-bg');
-    const hover = declaration(theme, mode.themeSelector, '--fb-control-hover');
+  it.each(['light', 'dark'] as const)(
+    'bleibt im %s-Theme ruhend und beim Überfahren lesbar',
+    (theme) => {
+      const { getPropertyValue: color } = themeColors(theme, 'admin');
+      const muted = color('--fb-text-muted');
+      const secondary = color('--fb-text-secondary');
+      const control = color('--fb-control-bg');
+      const hover = color('--fb-control-hover');
+      for (const value of [muted, secondary, control, hover])
+        expect(value).toMatch(/^#[0-9a-f]{6}$/u);
 
-    // Ruhend gedämpft, beim Überfahren in der zweiten Textfarbe (siehe Template):
-    // Das gedämpfte Grau erreicht dunkel auf der Hover-Fläche nur 3,94:1.
-    expect(contrast(muted, control)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(secondary, hover)).toBeGreaterThanOrEqual(4.5);
-  });
+      // Ruhend gedämpft, beim Überfahren in der zweiten Textfarbe (siehe Template):
+      // Das gedämpfte Grau erreicht dunkel auf der Hover-Fläche nur 3,94:1.
+      expect(contrast(muted, control)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(secondary, hover)).toBeGreaterThanOrEqual(4.5);
+    },
+  );
 });

@@ -32,7 +32,7 @@ test('verwendet die Systemschrift im Verwaltungsbereich und Inter als lokalen Fa
     'font-family',
     /^"?-apple-system"?,/,
   );
-  await expect(page.locator('[data-kpi] .metric-value').first()).toHaveCSS(
+  await expect(page.locator('[data-kpi] strong').first()).toHaveCSS(
     'font-family',
     /^"?-apple-system"?,/,
   );
@@ -51,12 +51,6 @@ test('verwendet die Systemschrift im Verwaltungsbereich und Inter als lokalen Fa
         // Der direkte Bestandsweg ist kein eigener Eintrag in der Navigation.
         await page.goto(route);
       } else {
-        if (route === '/accounting') {
-          const finances = page
-            .locator('app-sidebar nav')
-            .getByRole('button', { name: 'Finanzen', exact: true });
-          if ((await finances.getAttribute('aria-expanded')) === 'false') await finances.click();
-        }
         await page.locator(`app-sidebar a[href="${route}"]`).first().click();
         await expect(page).toHaveURL(route);
       }

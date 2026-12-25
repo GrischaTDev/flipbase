@@ -48,9 +48,6 @@
 
   /* SVG-Diagramme verwenden zusätzlich Markenfarbe, Text und Trennlinien des Themes. */
   --fb-chart-advertising: var(--fb-c-blue-600);
-  --fb-chart-expenses: #9ca3af;
-  --fb-chart-profit: #006b73;
-  --fb-chart-stripe: #ffffff;
   --fb-chart-direct-request: #257de0;
   --fb-chart-browser-request: #878d96;
   --fb-chart-failed-request: #dc3c3d;
@@ -180,8 +177,6 @@ html.dark {
 
   /* Mindestens 3:1 gegenüber der dunklen Karte und der benachbarten gelben Säule. */
   --fb-chart-advertising: #256aeb;
-  --fb-chart-expenses: #a8b0bb;
-  --fb-chart-profit: #288b78;
   --fb-chart-direct-request: #338ced;
   --fb-chart-browser-request: #8d95a0;
   --fb-chart-failed-request: #eb6263;

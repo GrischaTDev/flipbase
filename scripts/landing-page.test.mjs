@@ -2031,20 +2031,15 @@ test('hero preview uses captured original views with thirteen accessible navigat
   dom.window.close();
 });
 
-test('captured dashboard metrics and chart agree using the real application calculations', () => {
-  const { metrics, chart } = demoManifest.pages.overview.figures;
+test('captured dashboard metrics agree using the real application calculations', () => {
+  const { metrics, recentSales } = demoManifest.pages.overview.figures;
   const revenue = readEuro(metrics[0]);
   const profit = readEuro(metrics[1]);
-  const sum = (column) =>
-    Math.round(chart.reduce((total, row) => total + readEuro(row[column]), 0) * 100);
-  assert.equal(sum(0), Math.round(revenue * 100));
-  assert.equal(sum(2), Math.round(profit * 100));
-  assert.ok(sum(1) > 0);
   assert.equal(
     Number.parseFloat(metrics[2].replace(',', '.')),
     Math.round((profit / revenue) * 10000) / 100,
   );
-  assert.equal(Number(metrics[3]), demoManifest.pages.overview.figures.recentSales);
+  assert.equal(Number(metrics[3]), recentSales);
 });
 
 test('uses plain section headings and names every example image in both languages', () => {

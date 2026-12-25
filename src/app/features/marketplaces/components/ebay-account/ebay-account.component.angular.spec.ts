@@ -317,12 +317,8 @@ describe('Persönliche eBay-Oberfläche', () => {
     });
   });
   afterEach(() => TestBed.resetTestingModule());
-  async function render(
-    showData = true,
-    page: 'listings' | 'orders' | 'statistics' | 'connection' = 'listings',
-  ) {
+  async function render(page: 'listings' | 'orders' | 'statistics' | 'connection' = 'listings') {
     const fixture = TestBed.createComponent(EbayAccountComponent);
-    fixture.componentRef.setInput('showData', showData);
     fixture.componentRef.setInput('page', page);
     fixture.detectChanges();
     await fixture.whenStable();
@@ -346,7 +342,7 @@ describe('Persönliche eBay-Oberfläche', () => {
         requestRefresh: (...args: Parameters<EbayAccountApiService['requestRefresh']>) =>
           realApi.requestRefresh(...args),
       });
-      const fixture = await render(true, section);
+      const fixture = await render(section);
       expect(invoke).not.toHaveBeenCalled();
       const element = fixture.nativeElement as HTMLElement;
       const button = Array.from(element.querySelectorAll('button')).find(
@@ -370,7 +366,7 @@ describe('Persönliche eBay-Oberfläche', () => {
     'erhält sichtbare %s-Zeilen und letzten Abgleich neben einem Aktualisierungsfehler',
     async (section) => {
       const read = section === 'listings' ? api.loadListings : api.loadOrders;
-      const fixture = await render(true, section);
+      const fixture = await render(section);
       read.mockResolvedValueOnce({
         ...connection,
         items:
@@ -420,7 +416,7 @@ describe('Persönliche eBay-Oberfläche', () => {
       total: 1,
       nextPage: null,
     });
-    const fixture = await render(true, 'orders');
+    const fixture = await render('orders');
     expect(
       (fixture.nativeElement as HTMLElement)
         .querySelector('img[alt="Artikel mit Bild"]')
@@ -443,7 +439,7 @@ describe('Persönliche eBay-Oberfläche', () => {
     );
   });
   it('zeigt das einzelne eBay-Konto kompakt und öffnet die Verwaltung am Zahnrad', async () => {
-    const fixture = await render(true, 'connection');
+    const fixture = await render('connection');
     const element = fixture.nativeElement as HTMLElement;
     expect(element.textContent).toContain('eBay-Konten');
     expect(element.textContent).toContain('seller-a');
@@ -473,7 +469,7 @@ describe('Persönliche eBay-Oberfläche', () => {
   it('startet die erste Kontoverbindung im Dialog und hält Fehler im Verbindungsablauf sichtbar', async () => {
     api.loadStatus.mockResolvedValue({ configured: true, connection: null });
     api.connect.mockRejectedValueOnce(new Error('Du brauchst Verwaltungszugriff.'));
-    const fixture = await render(true, 'connection');
+    const fixture = await render('connection');
     const element = fixture.nativeElement as HTMLElement;
     const add = Array.from(element.querySelectorAll('button')).find(
       (button) => button.textContent?.trim() === 'Konto hinzufügen',
@@ -494,26 +490,24 @@ describe('Persönliche eBay-Oberfläche', () => {
       'Du brauchst Verwaltungszugriff.',
     );
   });
-  it('bettet die Kontoverwaltung ohne eigenen Dialog in die Übersicht ein', async () => {
-    const fixture = await render(false, 'connection');
+  it('trennt das Konto in der Kontoverwaltung', async () => {
+    const fixture = await render('connection');
     const element = fixture.nativeElement as HTMLElement;
-    expect(element.querySelector('[role="dialog"]')).toBeNull();
-    expect(element.querySelector('app-page-header')).toBeNull();
-    expect(element.textContent).toContain('Erneut mit eBay verbinden');
-    const disconnect = Array.from(element.querySelectorAll('button')).find(
+    element.querySelector<HTMLButtonElement>('[aria-label="seller-a einstellen"]')?.click();
+    fixture.detectChanges();
+    const disconnect = Array.from(element.querySelectorAll('[role="dialog"] button')).find(
       (button) => button.textContent?.trim() === 'Verbindung trennen',
-    );
+    ) as HTMLButtonElement | undefined;
     disconnect?.click();
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(element.textContent).toContain('Getrennt');
-    expect(element.querySelector('[role="dialog"]')).toBeNull();
   });
   it('erlaubt nach einem fehlgeschlagenen Statusabruf die erneute Prüfung vor dem Hinzufügen', async () => {
     api.loadStatus.mockRejectedValueOnce(new Error('eBay ist gerade nicht erreichbar.'));
     api.loadStatus.mockResolvedValue({ configured: true, connection: null });
-    const fixture = await render(true, 'connection');
+    const fixture = await render('connection');
     const element = fixture.nativeElement as HTMLElement;
     expect(element.querySelector('[role="alert"]')?.textContent).toContain('nicht erreichbar');
     const retry = Array.from(element.querySelectorAll('button')).find(
@@ -531,7 +525,7 @@ describe('Persönliche eBay-Oberfläche', () => {
     expect(add?.disabled).toBe(false);
   });
   it('schließt den Kontodialog beim Workspacewechsel und entfernt den vorherigen Kontostand', async () => {
-    const fixture = await render(true, 'connection');
+    const fixture = await render('connection');
     const element = fixture.nativeElement as HTMLElement;
     element.querySelector<HTMLButtonElement>('[aria-label="seller-a einstellen"]')?.click();
     fixture.detectChanges();
@@ -543,42 +537,6 @@ describe('Persönliche eBay-Oberfläche', () => {
     fixture.detectChanges();
     expect(element.querySelector('[role="dialog"]')).toBeNull();
     expect(element.textContent).not.toContain('seller-a');
-  });
-  it('kehrt nach offizieller Freigabe nur im passenden Benutzer- und Workspacekontext zur Übersicht zurück', async () => {
-    sessionStorage.setItem(
-      'flipbase:ebay:overview-return',
-      JSON.stringify({ userId: 'user-a', workspaceId: 'workspace-a' }),
-    );
-    TestBed.overrideProvider(ActivatedRoute, {
-      useValue: {
-        snapshot: {
-          queryParamMap: convertToParamMap({ ebay_result: 'connected', workspace: 'workspace-a' }),
-        },
-      },
-    });
-    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    await render(false, 'connection');
-    expect(navigate).toHaveBeenCalledWith(['/marketplaces/overview'], {
-      queryParams: { ebay_result: 'connected', workspace: 'workspace-a' },
-      replaceUrl: true,
-    });
-    expect(sessionStorage.getItem('flipbase:ebay:overview-return')).toBeNull();
-  });
-  it('leitet eine Freigaberückkehr nach Benutzerwechsel nicht in den vorherigen Kontodialog um', async () => {
-    sessionStorage.setItem(
-      'flipbase:ebay:overview-return',
-      JSON.stringify({ userId: 'anderer-benutzer', workspaceId: 'workspace-a' }),
-    );
-    TestBed.overrideProvider(ActivatedRoute, {
-      useValue: {
-        snapshot: {
-          queryParamMap: convertToParamMap({ ebay_result: 'connected', workspace: 'workspace-a' }),
-        },
-      },
-    });
-    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    await render(false, 'connection');
-    expect(navigate).not.toHaveBeenCalled();
   });
   it('zeigt normalen Nutzern Konto, aktive Inserate und getrennte Bestellzustände', async () => {
     const fixture = await render();
@@ -697,7 +655,7 @@ describe('Persönliche eBay-Oberfläche', () => {
       listingManagementAvailable: true,
       connection,
     });
-    const fixture = await render(true, 'statistics');
+    const fixture = await render('statistics');
     const element = fixture.nativeElement as HTMLElement;
     expect(element.textContent).toContain('Konversionsrate (Käufe)');
     const sevenDays = Array.from(element.querySelectorAll('button')).find(
@@ -725,7 +683,7 @@ describe('Persönliche eBay-Oberfläche', () => {
       listingManagementAvailable: true,
       connection,
     });
-    const fixture = await render(true, 'statistics');
+    const fixture = await render('statistics');
     await vi.waitFor(() => {
       fixture.detectChanges();
       expect(api.loadListingPerformance).toHaveBeenCalled();
@@ -900,7 +858,7 @@ describe('Persönliche eBay-Oberfläche', () => {
   });
   it('bietet während fehlender Serverkonfiguration keinen scheinbaren Login an', async () => {
     api.loadStatus.mockResolvedValueOnce({ configured: false, connection: null });
-    const fixture = await render(false);
+    const fixture = await render('connection');
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('wird noch eingerichtet');
     expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Mit eBay verbinden');
     expect(api.loadListings).not.toHaveBeenCalled();

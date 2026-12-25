@@ -1,15 +1,12 @@
 import type ApexCharts from 'apexcharts';
 import type { ApexOptions } from 'apexcharts';
 
-export type RevenueChartHandle = Pick<ApexCharts, 'render' | 'updateOptions' | 'destroy'>;
-export type RevenueChartFactory = (
-  element: HTMLElement,
-  options: ApexOptions,
-) => RevenueChartHandle;
-export type RevenueChartLoader = () => Promise<RevenueChartFactory>;
-export type RevenueChartStatus = 'loading' | 'ready' | 'error';
+export type BarChartHandle = Pick<ApexCharts, 'render' | 'updateOptions' | 'destroy'>;
+export type BarChartFactory = (element: HTMLElement, options: ApexOptions) => BarChartHandle;
+export type BarChartLoader = () => Promise<BarChartFactory>;
+export type BarChartStatus = 'loading' | 'ready' | 'error';
 
-export const loadRevenueChart: RevenueChartLoader = async () => {
+export const loadBarChart: BarChartLoader = async () => {
   const [{ default: ApexCharts }] = await Promise.all([
     import('apexcharts/core'),
     import('apexcharts/bar'),
@@ -19,9 +16,9 @@ export const loadRevenueChart: RevenueChartLoader = async () => {
 };
 
 /** Serialisiert Apex-Aufrufe; verspätete Imports erzeugen nach dem Verlassen keine Instanz. */
-export class RevenueChartRenderer {
+export class BarChartRenderer {
   reloadRequired = false;
-  private chart?: RevenueChartHandle;
+  private chart?: BarChartHandle;
   private requested?: ApexOptions;
   private running?: Promise<void>;
   private disposed = false;
@@ -29,8 +26,8 @@ export class RevenueChartRenderer {
 
   constructor(
     private readonly element: HTMLElement,
-    private readonly load: RevenueChartLoader,
-    private readonly status: (status: RevenueChartStatus, error?: unknown) => void,
+    private readonly load: BarChartLoader,
+    private readonly status: (status: BarChartStatus, error?: unknown) => void,
   ) {}
 
   update(options: ApexOptions): Promise<void> {

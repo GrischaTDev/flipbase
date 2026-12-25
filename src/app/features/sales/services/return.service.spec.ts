@@ -1,6 +1,6 @@
 import '@angular/compiler';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { Injector, runInInjectionContext, signal } from '@angular/core';
+import { Injector, runInInjectionContext } from '@angular/core';
 import { ReturnService } from './return.service';
 import { InventoryItem, Sale } from '../../../core/models/flipbase.models';
 import { ReturnRecord } from '../../../core/models/return.models';
@@ -76,85 +76,43 @@ describe('ReturnService & Credit Note Engine (Chapter 25)', () => {
     credit_note_snapshot: creditNoteSnapshotFixture(),
   };
 
-  it('startet ohne gespeicherte Retouren leer', () => {
-    expect(service.returns()).toEqual([]);
-  });
+  function connectReturn(response: { data: unknown; error: Error | null }) {
+    const eq = vi.fn(() => query);
+    const query = { select: () => query, eq, maybeSingle: async () => response };
+    const melde = vi.fn();
+    let workspaceId = 'ws-1';
+    Object.assign(service, {
+      supabase: { client: { from: () => query } },
+      workspaceService: { currentWorkspace: () => ({ id: workspaceId }) },
+      syncStatus: { melde },
+    });
+    return { eq, melde, switchWorkspace: () => (workspaceId = 'ws-2') };
+  }
 
-  it('entfernt veraltete lokale Retouren, wenn der Workspace keine Datensätze enthält', async () => {
-    service.returns.set([
-      {
-        id: 'old-return',
-        workspace_id: 'old-workspace',
-        sale_id: 'old-sale',
-        inventory_item_id: null,
-        credit_note_number: 'GS-2025-0001',
-        return_date: '2025-01-01',
-        reason: 'other',
-        refund_amount: 10,
-        is_full_refund: true,
-        restock_action: 'keep_with_buyer',
-        created_at: '2025-01-01T00:00:00.000Z',
-      },
+  it('liest genau die gewünschte Retoure mit ihren Gutschriftdaten', async () => {
+    const { eq } = connectReturn({ data: { ...sampleReturn, notes: null }, error: null });
+
+    const loaded = await service.loadReturn('return-1');
+
+    expect(eq.mock.calls).toEqual([
+      ['workspace_id', 'ws-1'],
+      ['id', 'return-1'],
     ]);
-    const query = {
-      select: () => query,
-      eq: () => query,
-      order: async () => ({ data: [], error: null }),
-    };
-    Object.assign(service, {
-      supabase: { client: { from: () => query } },
-      syncStatus: { melde: vi.fn() },
-    });
-
-    await service.loadReturns('workspace-1');
-
-    expect(service.returns()).toEqual([]);
+    expect(loaded).toMatchObject({ credit_note_number: 'GS-2026-0001', refund_amount: 10 });
+    expect(loaded?.notes).toBeUndefined();
+    expect(service.generateCreditNoteInvoice(loaded!, sampleSale)?.total).toBe(-10);
   });
 
-  it('verwirft eine verspätete Antwort des vorherigen Workspaces', async () => {
-    const pending = new Map<string, (result: { data: unknown[]; error: null }) => void>();
-    let currentWorkspaceId = 'workspace-a';
-    const query = {
-      select: () => query,
-      eq: (_column: string, workspaceId: string) => ({
-        order: () =>
-          new Promise<{ data: unknown[]; error: null }>((resolve) => {
-            pending.set(workspaceId, resolve);
-          }),
-      }),
-    };
-    Object.assign(service, {
-      supabase: { client: { from: () => query } },
-      workspaceService: { currentWorkspace: () => ({ id: currentWorkspaceId }) },
-      syncStatus: { melde: vi.fn() },
-    });
+  it('meldet eine nicht lesbare Retoure und verwirft Antworten nach einem Kontowechsel', async () => {
+    const failed = connectReturn({ data: null, error: new Error('offline') });
+    expect(await service.loadReturn('return-1')).toBeNull();
+    expect(failed.melde).toHaveBeenCalledOnce();
 
-    const firstLoad = service.loadReturns('workspace-a');
-    currentWorkspaceId = 'workspace-b';
-    const secondLoad = service.loadReturns('workspace-b');
-    pending.get('workspace-b')!({
-      data: [{ ...sampleReturn, id: 'return-b', workspace_id: 'workspace-b' }],
-      error: null,
-    });
-    await secondLoad;
-    pending.get('workspace-a')!({
-      data: [{ ...sampleReturn, id: 'return-a', workspace_id: 'workspace-a' }],
-      error: null,
-    });
-    await firstLoad;
-
-    expect(service.returns().map((entry) => entry.id)).toEqual(['return-b']);
-  });
-
-  it('leert Retouren bei Abmeldung ohne Datenbankabfrage', async () => {
-    const from = vi.fn();
-    service.returns.set([{ ...sampleReturn, id: 'old-return' }]);
-    Object.assign(service, { supabase: { client: { from } } });
-
-    await service.loadReturns('');
-
-    expect(service.returns()).toEqual([]);
-    expect(from).not.toHaveBeenCalled();
+    const switched = connectReturn({ data: sampleReturn, error: null });
+    const pending = service.loadReturn('return-1');
+    switched.switchWorkspace();
+    expect(await pending).toBeNull();
+    expect(switched.melde).not.toHaveBeenCalled();
   });
 
   it('übernimmt eine verspätete Retourenbuchung nicht in den neuen Workspace', async () => {
@@ -185,7 +143,6 @@ describe('ReturnService & Credit Note Engine (Chapter 25)', () => {
       restockAction: 'keep_with_buyer',
     });
     currentWorkspaceId = 'ws-2';
-    service.returns.set([{ ...sampleReturn, id: 'return-ws-2', workspace_id: 'ws-2' }]);
     resolveBooking({
       data: {
         sale: { ...sampleSale, returned_at: '2026-09-19T10:00:00.000Z' },
@@ -199,12 +156,10 @@ describe('ReturnService & Credit Note Engine (Chapter 25)', () => {
 
     expect(result.status).toBe('error');
     expect(result.error?.message).toContain('Konto');
-    expect(service.returns().map((entry) => entry.id)).toEqual(['return-ws-2']);
+    expect(result.data).toBeNull();
   });
 
   it('should process full return, restock ready item and generate credit note invoice', async () => {
-    const initialCount = service.returns().length;
-
     const result = await service.processReturn({
       sale: sampleSale,
       item: sampleItem,
@@ -222,7 +177,6 @@ describe('ReturnService & Credit Note Engine (Chapter 25)', () => {
     expect(returnRec?.credit_note_number).toContain('GS-2026');
     expect(returnRec?.refund_amount).toBe(150.0);
     expect(returnRec?.is_full_refund).toBe(true);
-    expect(service.returns().length).toBe(initialCount + 1);
 
     // Verify credit note invoice
     expect(returnRec?.creditNoteInvoice).toBeDefined();
@@ -248,68 +202,5 @@ describe('ReturnService & Credit Note Engine (Chapter 25)', () => {
     expect(result.data?.is_full_refund).toBe(false);
     expect(result.data?.restock_action).toBe('keep_with_buyer');
     expect(result.data?.creditNoteInvoice?.total).toBe(-20.0);
-  });
-
-  it('materializes a confirmed atomic return once with its credit note', () => {
-    const initialCount = service.returns().length;
-
-    const first = service.materializeConfirmedReturn({
-      sale: sampleSale,
-      reason: 'buyer_remorse',
-      refundAmount: 150,
-      isFullRefund: true,
-      restockAction: 'restock_ready',
-    });
-    const duplicate = service.materializeConfirmedReturn({
-      sale: sampleSale,
-      reason: 'buyer_remorse',
-      refundAmount: 150,
-      isFullRefund: true,
-      restockAction: 'restock_ready',
-    });
-
-    expect(first.creditNoteInvoice).toBeUndefined();
-    expect(duplicate.id).toBe(first.id);
-    expect(service.returns()).toHaveLength(initialCount + 1);
-  });
-
-  it('lädt atomar persistierte Retouren mit Gutschriftmetadaten nach einem Reload', async () => {
-    const reloaded = Object.create(ReturnService.prototype) as ReturnService;
-    const data = [
-      {
-        id: 'return-reload',
-        workspace_id: 'ws-1',
-        sale_id: 'sale-99',
-        inventory_item_id: null,
-        credit_note_number: 'GS-2026-RELOAD',
-        return_date: '2026-08-27',
-        reason: 'buyer_remorse',
-        refund_amount: 150,
-        is_full_refund: true,
-        restock_action: 'restock_ready',
-        buyer_name: 'Lisa',
-        notes: 'OVP',
-        created_at: '2026-08-27T10:00:00.000Z',
-      },
-    ];
-    const query = {
-      select: () => query,
-      eq: () => query,
-      order: async () => ({ data, error: null }),
-    };
-    Object.assign(reloaded, {
-      supabase: { client: { from: () => query } },
-      syncStatus: { melde: vi.fn() },
-      returns: signal([]),
-      isLoading: signal(false),
-    });
-
-    await reloaded.loadReturns('ws-1');
-
-    expect(reloaded.returns()[0]).toMatchObject({
-      credit_note_number: 'GS-2026-RELOAD',
-      notes: 'OVP',
-      inventory_item_id: null,
-    });
   });
 });

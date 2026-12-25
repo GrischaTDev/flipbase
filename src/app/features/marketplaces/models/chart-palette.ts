@@ -15,9 +15,6 @@ export function readChartPalette(
     mode,
     brand: color('--fb-color-brand'),
     advertising: color('--fb-chart-advertising'),
-    expenses: color('--fb-chart-expenses'),
-    profit: color('--fb-chart-profit'),
-    stripe: color('--fb-chart-stripe'),
     ticks: color('--fb-text-muted'),
     grid: color('--fb-line'),
   };

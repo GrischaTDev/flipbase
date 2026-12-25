@@ -10,6 +10,7 @@ import { SyncStatusService } from './sync-status.service';
 interface QueryResult<T> {
   readonly data: T[] | null;
   readonly error: Error | null;
+  readonly count?: number;
 }
 
 function deferredQueries<T>() {
@@ -23,6 +24,7 @@ function deferredQueries<T>() {
         return query;
       },
       order: () => query,
+      limit: () => query,
       then: (resolve: (result: QueryResult<T>) => unknown, reject: (reason: unknown) => unknown) =>
         new Promise<QueryResult<T>>((requestResolve) => {
           resolvers.set(workspaceId, requestResolve);
@@ -216,9 +218,17 @@ describe('workspacegebundene Listenladevorgänge', () => {
       expect(salesQueries.resolvers.has('workspace-a')).toBe(true);
       expect(salesQueries.resolvers.has('workspace-b')).toBe(true);
     });
-    salesQueries.resolvers.get('workspace-b')?.({ data: [sale('workspace-b')], error: null });
+    salesQueries.resolvers.get('workspace-b')?.({
+      data: [sale('workspace-b')],
+      count: 1,
+      error: null,
+    });
     await loadB;
-    salesQueries.resolvers.get('workspace-a')?.({ data: [sale('workspace-a')], error: null });
+    salesQueries.resolvers.get('workspace-a')?.({
+      data: [sale('workspace-a')],
+      count: 1,
+      error: null,
+    });
     await loadA;
 
     expect(service.sales().map((entry) => entry.workspace_id)).toEqual(['workspace-b']);

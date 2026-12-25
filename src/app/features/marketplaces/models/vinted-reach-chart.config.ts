@@ -1,5 +1,5 @@
 import type { ApexOptions } from 'apexcharts';
-import type { ChartPalette } from '../../../shared/components/revenue-chart/chart-palette';
+import type { ChartPalette } from './chart-palette';
 
 export interface VintedReachChartPoint {
   readonly key: string;

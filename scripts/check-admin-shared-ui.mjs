@@ -88,11 +88,6 @@ const approvedTableExceptions = new Map([
     'src/app/features/marketplaces/components/vinted-statistics/vinted-reach-chart.component.html',
     new Set(['static-table']),
   ],
-  // Textalternative des Umsatzdiagramms.
-  [
-    'src/app/shared/components/revenue-chart/revenue-chart.component.html',
-    new Set(['static-table']),
-  ],
   // Positionstabelle des Rechnungsbelegs (DIN-A4-Papieransicht).
   [
     'src/app/features/sales/components/invoice-modal/invoice-modal.component.html',
