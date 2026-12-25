@@ -24,7 +24,9 @@ export function themeColors(mode: AppTheme, scope: 'root' | 'admin' = 'root') {
   if (scope === 'admin') {
     const selector = mode === 'dark' ? 'html.dark' : 'html:not(.dark)';
     shell.walkRules((rule) => {
-      if (!rule.selector.startsWith(selector) || !rule.selector.includes('app-shell.fb-admin'))
+      if (!rule.selector.includes('app-shell.fb-admin')) return;
+      // Die Grundregel gilt hell und dunkel; sie leitet die Bedienfarben um.
+      if (!rule.selectors.includes('app-shell.fb-admin') && !rule.selector.startsWith(selector))
         return;
       rule.walkDecls(/^--fb-/, (entry) => {
         values.set(entry.prop, entry.value);
