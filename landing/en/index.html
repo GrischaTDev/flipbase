@@ -404,34 +404,88 @@
         </div>
       </section>
 
-      <!-- Open editorial hairline grid without icon cards -->
+      <!-- Asymmetric Flipbase product bento (real UI instead of generic icon cards) -->
       <section class="pillars-band" aria-label="Flipbase at a glance">
         <div class="container">
-          <div class="pillars-grid trust-strip" role="list">
-            <div class="pillar-cell" role="listitem">
-              <span class="pillar-label">Marketplaces</span>
-              <h3>Vinted, eBay &amp; Kleinanzeigen</h3>
-              <p>All three channels in one calm workspace instead of tab chaos.</p>
-              <div class="pillar-logos" aria-hidden="true">
-                <img src="/images/product-demo/vinted.svg" alt="" width="20" height="20" />
-                <img src="/images/product-demo/ebay.svg" alt="" width="20" height="20" />
-                <img src="/images/product-demo/kleinanzeigen.svg" alt="" width="20" height="20" />
+          <div class="bento-grid trust-strip" role="list">
+            <article class="bento-card bento-card--markets" role="listitem">
+              <div>
+                <span class="bento-eyebrow">Marketplaces</span>
+                <h3>Vinted, eBay &amp; Kleinanzeigen</h3>
+                <p>All three channels in one calm workspace instead of ten open tabs.</p>
+                <div class="mp-bar" aria-hidden="true"><span></span><span></span><span></span></div>
               </div>
-            </div>
-            <div class="pillar-cell" role="listitem">
-              <span class="pillar-label">Privacy</span>
-              <h3>Hosted in Germany</h3>
-              <p>GDPR-compliant hosting on German Hetzner servers.</p>
-            </div>
-            <div class="pillar-cell" role="listitem">
-              <span class="pillar-label">Getting started</span>
-              <h3>Start for free</h3>
-              <p>Test the local beta in your daily workflow without a credit card.</p>
-            </div>
-            <div class="pillar-cell" role="listitem">
-              <span class="pillar-label">Billing</span>
-              <h3>Cancel monthly</h3>
-              <p>No annual lock-in — adjust cloud plans any month.</p>
+              <div class="mp-rows">
+                <div class="mp-row">
+                  <span class="mp-row-left">
+                    <img src="/images/product-demo/vinted.svg" alt="" width="20" height="20" />
+                    Vinted
+                  </span>
+                  <span class="mp-row-right">Feed, chat &amp; relisting</span>
+                </div>
+                <div class="mp-row">
+                  <span class="mp-row-left">
+                    <img src="/images/product-demo/ebay.svg" alt="" width="20" height="20" />
+                    eBay
+                  </span>
+                  <span class="mp-row-right">Orders &amp; inventory</span>
+                </div>
+                <div class="mp-row">
+                  <span class="mp-row-left">
+                    <img
+                      src="/images/product-demo/kleinanzeigen.svg"
+                      alt=""
+                      width="20"
+                      height="20"
+                    />
+                    Kleinanzeigen
+                  </span>
+                  <span class="mp-row-right">Copy listings</span>
+                </div>
+              </div>
+            </article>
+
+            <div class="bento-right">
+              <article class="bento-card bento-card--ai" role="listitem">
+                <div>
+                  <span class="bento-eyebrow">AI features</span>
+                  <h3>AI Photo Studio &amp; AI connection</h3>
+                  <p>
+                    Turn hanger shots into clean studio photos and query your numbers right inside
+                    ChatGPT or Claude.
+                  </p>
+                </div>
+                <div class="bento-tags">
+                  <span class="bento-tag">AI Photo Studio</span>
+                  <span class="bento-tag">ChatGPT &amp; Claude (MCP)</span>
+                </div>
+              </article>
+
+              <div class="bento-right-bottom">
+                <article class="bento-card" role="listitem">
+                  <div>
+                    <span class="bento-eyebrow">Privacy</span>
+                    <h3>Hosted in Germany</h3>
+                    <p>GDPR-compliant hosting on German Hetzner servers.</p>
+                  </div>
+                  <div class="bento-tags">
+                    <span class="bento-tag">
+                      <span class="bento-dot" aria-hidden="true"></span>
+                      Hetzner · DE
+                    </span>
+                  </div>
+                </article>
+                <article class="bento-card" role="listitem">
+                  <div>
+                    <span class="bento-eyebrow">Billing</span>
+                    <h3>Cancel monthly</h3>
+                    <p>No annual lock-in — adjust cloud plans any month.</p>
+                  </div>
+                  <div class="bento-tags">
+                    <span class="bento-tag">No lock-in</span>
+                  </div>
+                </article>
+              </div>
             </div>
           </div>
         </div>

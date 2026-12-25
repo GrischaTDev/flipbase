@@ -405,34 +405,88 @@
         </div>
       </section>
 
-      <!-- Offenes Editorial-Raster ohne KI-Icon-Karten -->
+      <!-- Asymmetrisches Flipbase Produkt-Bento (echte UI statt generischer KI-Icon-Karten) -->
       <section class="pillars-band" aria-label="Flipbase auf einen Blick">
         <div class="container">
-          <div class="pillars-grid trust-strip" role="list">
-            <div class="pillar-cell" role="listitem">
-              <span class="pillar-label">Marktplätze</span>
-              <h3>Vinted, eBay &amp; Kleinanzeigen</h3>
-              <p>Alle drei Kanäle in einem Workspace statt Tab-Chaos.</p>
-              <div class="pillar-logos" aria-hidden="true">
-                <img src="/images/product-demo/vinted.svg" alt="" width="20" height="20" />
-                <img src="/images/product-demo/ebay.svg" alt="" width="20" height="20" />
-                <img src="/images/product-demo/kleinanzeigen.svg" alt="" width="20" height="20" />
+          <div class="bento-grid trust-strip" role="list">
+            <article class="bento-card bento-card--markets" role="listitem">
+              <div>
+                <span class="bento-eyebrow">Marktplätze</span>
+                <h3>Vinted, eBay &amp; Kleinanzeigen</h3>
+                <p>Alle drei Kanäle in einem ruhigen Workspace statt zehn offener Tabs.</p>
+                <div class="mp-bar" aria-hidden="true"><span></span><span></span><span></span></div>
               </div>
-            </div>
-            <div class="pillar-cell" role="listitem">
-              <span class="pillar-label">Datenschutz</span>
-              <h3>Hosting in Deutschland</h3>
-              <p>DSGVO-konform auf deutschen Servern bei Hetzner.</p>
-            </div>
-            <div class="pillar-cell" role="listitem">
-              <span class="pillar-label">Einstieg</span>
-              <h3>Kostenlos starten</h3>
-              <p>Lokale Beta ohne Kreditkarte direkt im Alltag testen.</p>
-            </div>
-            <div class="pillar-cell" role="listitem">
-              <span class="pillar-label">Laufzeit</span>
-              <h3>Monatlich kündbar</h3>
-              <p>Keine Jahresbindung – Cloud-Pakete flexibel anpassen.</p>
+              <div class="mp-rows">
+                <div class="mp-row">
+                  <span class="mp-row-left">
+                    <img src="/images/product-demo/vinted.svg" alt="" width="20" height="20" />
+                    Vinted
+                  </span>
+                  <span class="mp-row-right">Feed, Chat &amp; Relisting</span>
+                </div>
+                <div class="mp-row">
+                  <span class="mp-row-left">
+                    <img src="/images/product-demo/ebay.svg" alt="" width="20" height="20" />
+                    eBay
+                  </span>
+                  <span class="mp-row-right">Bestellungen &amp; Bestand</span>
+                </div>
+                <div class="mp-row">
+                  <span class="mp-row-left">
+                    <img
+                      src="/images/product-demo/kleinanzeigen.svg"
+                      alt=""
+                      width="20"
+                      height="20"
+                    />
+                    Kleinanzeigen
+                  </span>
+                  <span class="mp-row-right">Inserate übernehmen</span>
+                </div>
+              </div>
+            </article>
+
+            <div class="bento-right">
+              <article class="bento-card bento-card--ai" role="listitem">
+                <div>
+                  <span class="bento-eyebrow">KI-Features</span>
+                  <h3>KI-Fotostudio &amp; KI-Anbindung</h3>
+                  <p>
+                    Verwandle Bügelfotos in einheitliche Studiofotos und frag deine Zahlen direkt in
+                    ChatGPT oder Claude ab.
+                  </p>
+                </div>
+                <div class="bento-tags">
+                  <span class="bento-tag">KI-Fotostudio</span>
+                  <span class="bento-tag">ChatGPT &amp; Claude (MCP)</span>
+                </div>
+              </article>
+
+              <div class="bento-right-bottom">
+                <article class="bento-card" role="listitem">
+                  <div>
+                    <span class="bento-eyebrow">Datenschutz</span>
+                    <h3>Hosting in Deutschland</h3>
+                    <p>DSGVO-konform auf deutschen Hetzner-Servern.</p>
+                  </div>
+                  <div class="bento-tags">
+                    <span class="bento-tag">
+                      <span class="bento-dot" aria-hidden="true"></span>
+                      Hetzner · DE
+                    </span>
+                  </div>
+                </article>
+                <article class="bento-card" role="listitem">
+                  <div>
+                    <span class="bento-eyebrow">Laufzeit</span>
+                    <h3>Monatlich kündbar</h3>
+                    <p>Keine Jahresbindung – Cloud-Pakete flexibel anpassen.</p>
+                  </div>
+                  <div class="bento-tags">
+                    <span class="bento-tag">Ohne Bindung</span>
+                  </div>
+                </article>
+              </div>
             </div>
           </div>
         </div>
