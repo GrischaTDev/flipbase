@@ -5,7 +5,7 @@ import type { MarketplaceEntry, MarketplacePage } from '../models/marketplace-re
 import { vintedAccountEntryKey } from '../models/vinted-account-list';
 import { MarketplaceResponseError } from '../models/marketplace-response';
 import { MarketplaceApiService } from './marketplace-api.service';
-import { MarketplaceBrowserTestApiService } from './marketplace-browser-test-api.service';
+import { VintedCloudBrowserApiService } from './vinted-cloud-browser-api.service';
 import { MarketplaceAccountSelection } from './marketplace-account-selection';
 import { VintedWorkspaceCacheService } from './vinted-workspace-cache.service';
 import { VintedAccountActionSupersededError } from './vinted-account-action-transport';
@@ -17,7 +17,7 @@ const conversationFreshMs = 15_000;
 
 export class MarketplaceAccountInbox {
   private readonly api = inject(MarketplaceApiService);
-  private readonly browserApi = inject(MarketplaceBrowserTestApiService);
+  private readonly browserApi = inject(VintedCloudBrowserApiService);
   private readonly auth = inject(AuthService);
   private readonly workspaceCache = inject(VintedWorkspaceCacheService);
   private readonly readConversations = signal(0);

@@ -14,10 +14,10 @@ import type { AccountScope } from '../models/marketplace.models';
 import type { MarketplaceSnapshot } from '../models/marketplace-read.models';
 import { parseMarketplaceSnapshot } from '../models/marketplace-response';
 import {
-  MarketplaceBrowserTestApiService,
+  VintedCloudBrowserApiService,
   MarketplaceConnectionRemovalError,
   VintedListingPriceChangedError,
-} from './marketplace-browser-test-api.service';
+} from './vinted-cloud-browser-api.service';
 
 const fixtures = createMarketplaceFixtures();
 const [accountA, accountB] = fixtures.connections;
@@ -151,7 +151,7 @@ beforeEach(() => {
     providers: [
       MarketplaceAccountStore,
       { provide: MarketplaceApiService, useValue: api },
-      { provide: MarketplaceBrowserTestApiService, useValue: browserApi },
+      { provide: VintedCloudBrowserApiService, useValue: browserApi },
       { provide: WorkspaceService, useValue: { currentWorkspace } },
       { provide: AuthService, useValue: { currentUser, session: accessSession } },
     ],

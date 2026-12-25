@@ -70,18 +70,18 @@ export class VintedListingRelistSchedule {
         baseline.timing !== this.plannedRelistingTimingState())
     );
   });
-  readonly repostDelayMinutes = signal(0);
-  readonly repostDelayOptions = [0, 1, 2, 3, 5, 10].map((value) => ({
+  readonly relistDelayMinutes = signal(0);
+  readonly relistDelayOptions = [0, 1, 2, 3, 5, 10].map((value) => ({
     value,
     label: value === 0 ? 'Sofort' : `${value} Min.`,
   }));
   readonly relistDelaySeconds = computed(() =>
-    this.session.relisting()
+    this.session.editingRelistPlan()
       ? this.relistTiming() === 'delay'
         ? this.relistMinutes() * 60
         : 0
-      : this.session.replacingListing()
-        ? this.repostDelayMinutes() * 60
+      : this.session.relistingListing()
+        ? this.relistDelayMinutes() * 60
         : 0,
   );
   readonly relistSummaryItems = computed(() => {

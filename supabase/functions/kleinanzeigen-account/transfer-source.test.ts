@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from 'jsr:@std/assert@1.0.14';
-import { readVintedTransferSource, downloadVintedTransferPhoto } from './transfer-source.ts';
+import { downloadVintedTransferPhoto } from './transfer-source.ts';
 const source = {
   externalAccountId: '99',
   externalId: '123',
@@ -10,28 +10,6 @@ const source = {
   photoReferences: ['https://images1.vinted.net/a.jpg'],
   attributeHints: {},
 };
-Deno.test('Quellenabruf verwendet nur autorisierten vollständigen Bestand', async () => {
-  let checks = 0;
-  assertEquals(
-    (
-      await readVintedTransferSource({
-        authorize: async () => {
-          checks++;
-          return { externalAccountId: '99', externalId: '123' };
-        },
-        load: async () => source,
-      })
-    ).description,
-    'Vollständig',
-  );
-  assertEquals(checks, 2);
-  await assertRejects(() =>
-    readVintedTransferSource({
-      authorize: async () => ({ externalAccountId: '98', externalId: '123' }),
-      load: async () => source,
-    }),
-  );
-});
 Deno.test(
   'Bildübernahme verweigert Fremdhosts, Weiterleitungen, falsche MIME-Daten und Übergröße',
   async () => {
@@ -60,15 +38,3 @@ Deno.test(
       );
   },
 );
-Deno.test('Verlorene Berechtigung nach Quellabruf gibt keine Quelle zurück', async () => {
-  let calls = 0;
-  await assertRejects(() =>
-    readVintedTransferSource({
-      authorize: async () => {
-        if (calls++) throw new Error('revoked');
-        return { externalAccountId: '99', externalId: '123' };
-      },
-      load: async () => source,
-    }),
-  );
-});

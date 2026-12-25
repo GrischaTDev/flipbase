@@ -13,9 +13,7 @@ import {
   type VintedListingPhotoOptions,
 } from '../models/vinted-listing-photo-options';
 import { MarketplaceSignedUrlCacheService } from './marketplace-signed-url-cache.service';
-import { VintedListingImageService } from './vinted-listing-image.service';
 import { VintedWorkspaceCacheService } from './vinted-workspace-cache.service';
-import type { ListingImageDraft } from '../../../shared/components/listing-image-editor/listing-image-draft';
 interface PhotoScope {
   readonly workspaceId: string;
   readonly connectionId: string;
@@ -30,7 +28,6 @@ interface PhotoSource {
 export class VintedListingOriginalPhotoService {
   private readonly workspaceCache = inject(VintedWorkspaceCacheService);
   private readonly client = inject(SupabaseService).client;
-  private readonly images = inject(VintedListingImageService);
   private readonly signedUrlCache = inject(MarketplaceSignedUrlCacheService);
 
   /** Signiert Originalfotos stabil, damit Folgeabrufe keinen Browser-Neulauf auslösen. */
@@ -117,14 +114,6 @@ export class VintedListingOriginalPhotoService {
       sources.set(row.externalId, { draft, currentImages, currentPhotoOptions });
     }
     return sources;
-  }
-  async read(
-    scope: PhotoScope,
-    externalId: string,
-    current = false,
-  ): Promise<readonly ListingImageDraft[] | null> {
-    const source = await this.readSource(scope, externalId, current);
-    return source ? this.images.previews(source) : null;
   }
   async readSource(
     scope: PhotoScope,

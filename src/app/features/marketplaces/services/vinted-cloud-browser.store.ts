@@ -9,22 +9,22 @@ import {
   VintedVerificationRequiredError,
   VintedInteractionRequiredError,
   CloudSetupPresenceRequiredError,
-  MarketplaceBrowserTestApiService,
-  type BrowserTestInput,
+  VintedCloudBrowserApiService,
+  type CloudBrowserInput,
   type VintedLoginCredentials,
   type VintedRegistrationDetails,
   type VintedRegistrationStep,
-} from './marketplace-browser-test-api.service';
-import { MarketplaceBrowserSession, type BrowserTestSession } from './marketplace-browser-session';
+} from './vinted-cloud-browser-api.service';
+import { MarketplaceBrowserSession, type CloudBrowserSession } from './marketplace-browser-session';
 export { frameReloadDelaysAfterInputMs } from './marketplace-browser-session';
 
 @Injectable()
-export class MarketplaceBrowserTestStore {
+export class VintedCloudBrowserStore {
   private readonly accounts = inject(MarketplaceAccountStore);
   private readonly auth = inject(AuthService);
   private readonly errorReports = inject(AppErrorReportService);
   private readonly workspace = inject(WorkspaceService);
-  private readonly api = inject(MarketplaceBrowserTestApiService);
+  private readonly api = inject(VintedCloudBrowserApiService);
   private readonly browser: MarketplaceBrowserSession = new MarketplaceBrowserSession(
     () => {
       this.loginNeedsClose.set(null);
@@ -68,7 +68,7 @@ export class MarketplaceBrowserTestStore {
   readonly startAccountPage = this.browser.startAccountPage.bind(this.browser);
   readonly refresh = this.browser.refresh.bind(this.browser);
 
-  async input(input: BrowserTestInput): Promise<void> {
+  async input(input: CloudBrowserInput): Promise<void> {
     this.interactionPollPausedKey.set(null);
     await this.browser.input(input);
   }
@@ -668,7 +668,7 @@ export class MarketplaceBrowserTestStore {
   }
 
   private async completeConfirmedAccount(
-    active: BrowserTestSession,
+    active: CloudBrowserSession,
     revision: number,
     token: string,
   ): Promise<void> {
@@ -714,7 +714,7 @@ export class MarketplaceBrowserTestStore {
     }
   }
 
-  private markVerificationRequired(active: BrowserTestSession): void {
+  private markVerificationRequired(active: CloudBrowserSession): void {
     const previous = this.smsSessionDeadline;
     const expiresAt =
       previous?.key === active.key && previous.sessionId === active.id
@@ -727,7 +727,7 @@ export class MarketplaceBrowserTestStore {
 
   private handleMissingCloudPresence(
     error: unknown,
-    active: BrowserTestSession,
+    active: CloudBrowserSession,
     revision: number,
   ): boolean {
     if (
@@ -741,7 +741,7 @@ export class MarketplaceBrowserTestStore {
   }
 
   private async finishCloudSetup(
-    active: BrowserTestSession,
+    active: CloudBrowserSession,
     revision: number,
     token: string,
   ): Promise<void> {
@@ -757,7 +757,7 @@ export class MarketplaceBrowserTestStore {
     this.syncContext.set(null);
   }
 
-  private async synchronizeConfirmedAccount(active: BrowserTestSession): Promise<void> {
+  private async synchronizeConfirmedAccount(active: CloudBrowserSession): Promise<void> {
     const account = this.accounts.selectedConnection();
     const key = this.browser.contextKey();
     if (
@@ -778,7 +778,7 @@ export class MarketplaceBrowserTestStore {
     await this.accounts.syncSelectedConnection();
   }
 
-  private async pauseForInteraction(active: BrowserTestSession, revision: number): Promise<void> {
+  private async pauseForInteraction(active: CloudBrowserSession, revision: number): Promise<void> {
     this.loginKey.set(null);
     this.loginPagePendingKey.set(null);
     this.verificationKey.set(null);

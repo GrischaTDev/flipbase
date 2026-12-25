@@ -116,10 +116,6 @@ type BrowserImportStageCallback = (
 ) => Promise<void>;
 export const browserCommandLimit = 8 * 1024 * 1024;
 export type BrowserActionName = Exclude<keyof BrowserInfo, 'version'>;
-export interface BrowserAction {
-  name: BrowserActionName;
-  arguments: unknown[];
-}
 export type BrowserActionEvent =
   | { kind: 'wait' }
   | { kind: 'authorize'; sequence: number }

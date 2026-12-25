@@ -10,12 +10,6 @@ import { readVintedListingActiveState } from './vinted-browser-listing-result.ts
  */
 export type VintedListingPublicationCheck = 'active' | 'processing' | 'unknown';
 
-export const vintedListingPublicationChecks: readonly VintedListingPublicationCheck[] = [
-  'active',
-  'processing',
-  'unknown',
-];
-
 /** Prüft, ob ein gelesener Artikeldatensatz noch Vinteds Hinweis auf eine verzögerte Veröffentlichung trägt. */
 export function vintedListingStillProcessing(
   item: unknown,

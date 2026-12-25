@@ -71,12 +71,6 @@ export interface InterfaceSummary {
   readonly primaryErrorPath: string | null;
 }
 
-export const PROVIDER_PLATFORM_LABELS: Readonly<Record<ProviderPlatform, string>> = {
-  vinted: 'Vinted',
-  kleinanzeigen: 'Kleinanzeigen',
-  ebay: 'eBay',
-};
-
 export const VINTED_INTERFACE_AREAS = [
   'Favoriten',
   'Postfach & Chat',

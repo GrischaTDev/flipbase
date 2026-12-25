@@ -109,5 +109,3 @@ export function storedVintedListingEdit(
     },
   };
 }
-
-export { applyStoredVintedListingEdit } from '../../../../../supabase/functions/_shared/vinted-listing-edit-intent.mjs';

@@ -35,7 +35,6 @@ select lives_ok($$select public.marketplace_approve_local_extension('35610000-00
 select throws_ok($$select public.marketplace_cloud_setup_begin('35610000-0000-4000-8000-000000000011',null,'35610000-0000-4000-8000-000000000031','Cloud verboten')$$,'42501',null,'Direkte Cloud-Anlage ist gesperrt');
 select throws_ok($$select public.marketplace_cloud_setup_begin('35610000-0000-4000-8000-000000000011','35610000-0000-4000-8000-000000000021','35610000-0000-4000-8000-000000000032',null)$$,'42501',null,'Lokales Konto kann nicht zur Cloud wechseln');
 select throws_ok($$select public.marketplace_browser_session_reserve('35610000-0000-4000-8000-000000000011','35610000-0000-4000-8000-000000000022')$$,'42501',null,'Direkte Cloud-Browsersitzung ist gesperrt');
-select throws_ok($$select public.marketplace_test_session_start('35610000-0000-4000-8000-000000000011','35610000-0000-4000-8000-000000000022')$$,'42501',null,'Auch alte Cloud-Testeinstiege bleiben gesperrt');
 select throws_ok($$select public.marketplace_sync_enqueue('35610000-0000-4000-8000-000000000011','35610000-0000-4000-8000-000000000022')$$,'42501',null,'Kein kostenpflichtiger Cloud-Abruf');
 reset role;
 

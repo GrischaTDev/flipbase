@@ -18,17 +18,17 @@ import { VintedListingClockService } from './vinted-listing-clock.service';
 import { VintedListFirstPageCacheService } from './vinted-list-first-pages';
 import { MarketplaceApiService } from './marketplace-api.service';
 import {
-  MarketplaceBrowserTestApiService,
+  VintedCloudBrowserApiService,
   VintedListingPriceChangedError,
   type VintedListingEditFields,
-} from './marketplace-browser-test-api.service';
+} from './vinted-cloud-browser-api.service';
 import type { VintedListingEditIntent } from '../../../../../supabase/functions/_shared/vinted-listing-edit-intent.mjs';
 import { MarketplaceAccountSelection } from './marketplace-account-selection';
 import { VintedWorkspaceCacheService } from './vinted-workspace-cache.service';
 
 export class MarketplaceAccountListings {
   private readonly api = inject(MarketplaceApiService);
-  private readonly browserApi = inject(MarketplaceBrowserTestApiService);
+  private readonly browserApi = inject(VintedCloudBrowserApiService);
   private readonly listingClock = inject(VintedListingClockService);
   private readonly workspace = inject(WorkspaceService);
   private readonly auth = inject(AuthService);

@@ -438,7 +438,7 @@
           >Neu einstellen</app-button
         >
       }
-      @if (templateActionVisible(entry)) {
+      @if (draftCopyActionVisible(entry)) {
         <app-button
           [variant]="sheet ? 'list-row' : 'table-action'"
           tone="neutral"
@@ -451,7 +451,7 @@
           [disabled]="actionsBlocked(entry)"
           [title]="sheet ? '' : 'Entwurf aus Inserat erstellen'"
           [ariaLabel]="sheet ? '' : 'Entwurf aus ' + entry.title + ' erstellen'"
-          (clicked)="closeMobileActions(); openTemplate(entry)"
+          (clicked)="closeMobileActions(); createDraftFromListing(entry)"
           >Entwurf aus Inserat erstellen</app-button
         >
       }

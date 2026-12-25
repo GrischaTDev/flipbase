@@ -41,7 +41,7 @@ export class VintedListingDraftWriter {
       this.session.loading() ||
       this.session.loadError() ||
       this.session.conflict() ||
-      this.session.preparingTemplatePhotos() ||
+      this.session.preparingSourcePhotos() ||
       this.session.preparingPhotos() ||
       this.session.imageEditing() ||
       this.discount.hasVisibleInvalidFavoriteDiscount() ||
@@ -75,8 +75,8 @@ export class VintedListingDraftWriter {
     const original = this.session.draft();
     if (
       !original ||
-      this.session.activeSource() ||
-      this.session.activePlannedJob() ||
+      this.session.relistingListing() ||
+      this.session.plannedJob() ||
       this.session.activeSave ||
       this.session.saving() ||
       this.session.preparingPhotos() ||
@@ -167,13 +167,13 @@ export class VintedListingDraftWriter {
       let draft = this.session.draft();
       draft = draft
         ? await this.api.save(draft, content, connectionId, favoriteDiscountPercent)
-        : this.session.activeSource()?.mode === 'relist' || this.session.replacingListing()
+        : this.session.relistingListing()
           ? await this.api.createRelisting(
               workspaceId,
               content,
               connectionId!,
               this.session.requestId,
-              (this.session.activeSource()?.entry ?? this.session.templateEntry())!.externalId!,
+              this.session.sourceListing()!.externalId!,
               favoriteDiscountPercent,
             )
           : await this.api.create(
@@ -225,14 +225,14 @@ export class VintedListingDraftWriter {
                 ? prepared
                 : new File([prepared], name, { type: 'image/jpeg' });
           } else {
-            const source = await this.photos.readCropPhoto(image);
+            const source = await this.photos.readEditablePhoto(image);
             if (!this.session.current(generation, context)) return;
             file = await this.photos.imageApi.renderDraftCrop(source, crop, workspaceId, perCalm);
           }
           if (!this.session.current(generation, context)) return;
-        } else if (!file && !stored && this.session.templateEntry()) {
+        } else if (!file && !stored && this.session.sourceListing()) {
           this.session.progress.set(`Foto ${index + 1} von ${selection.length} wird geladen …`);
-          file = await this.photos.readTemplatePhoto(image);
+          file = await this.photos.readEditablePhoto(image);
           if (!this.session.current(generation, context)) return;
         }
         if (file || renamed) {

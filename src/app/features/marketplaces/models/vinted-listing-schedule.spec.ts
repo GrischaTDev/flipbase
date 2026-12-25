@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   resolveVintedListingSchedule,
   selectVintedListingSchedule,
-  vintedListingScheduleTiming,
 } from './vinted-listing-schedule';
 
 describe('Veröffentlichungstermin für Vinted-Inserate', () => {
@@ -135,51 +134,5 @@ describe('Veröffentlichungstermin für Vinted-Inserate', () => {
     expect(resolveVintedListingSchedule({ date, time, timeZone })).toMatchObject({
       kind: 'invalid',
     });
-  });
-
-  it('hält einen zukünftigen Termin auch nach einem Neustart zurück', () => {
-    expect(
-      vintedListingScheduleTiming(
-        '2026-10-09T18:30:00.000Z',
-        'pause_after_30_minutes',
-        Date.parse('2026-10-09T18:29:59Z'),
-      ),
-    ).toBe('not_due');
-  });
-
-  it.each([
-    ['2026-10-09T18:30:00Z', 'due'],
-    ['2026-10-09T19:00:00Z', 'due'],
-    ['2026-10-09T19:00:00.001Z', 'paused'],
-  ])('beachtet die Grenze von 30 Minuten exakt: %s', (now, expected) => {
-    expect(
-      vintedListingScheduleTiming(
-        '2026-10-09T18:30:00.000Z',
-        'pause_after_30_minutes',
-        Date.parse(now),
-      ),
-    ).toBe(expected);
-  });
-
-  it('lässt das bewusste Nachholen auch am nächsten Tag zu', () => {
-    expect(
-      vintedListingScheduleTiming(
-        '2026-10-09T18:30:00.000Z',
-        'publish_when_available',
-        Date.parse('2026-10-10T08:00:00Z'),
-      ),
-    ).toBe('due');
-  });
-
-  it('weist unklare gespeicherte Uhrzeiten und ungültige Uhren zurück', () => {
-    expect(() =>
-      vintedListingScheduleTiming('2026-10-09T18:30:00', 'pause_after_30_minutes', 0),
-    ).toThrow();
-    expect(() =>
-      vintedListingScheduleTiming('2026-02-30T18:30:00.000Z', 'pause_after_30_minutes', 0),
-    ).toThrow();
-    expect(() =>
-      vintedListingScheduleTiming('2026-10-09T18:30:00.000Z', 'pause_after_30_minutes', Number.NaN),
-    ).toThrow();
   });
 });

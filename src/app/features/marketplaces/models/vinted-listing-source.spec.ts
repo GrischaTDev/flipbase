@@ -1,6 +1,6 @@
 import { parseVintedListingPhotoOptions } from './vinted-listing-photo-options';
-import { describe, expect, it } from 'vitest';
-import { vintedListingPhotoDimensions, vintedSaleItemIds } from './vinted-listing-source';
+import { expect, it } from 'vitest';
+import { vintedSaleItemIds } from './vinted-listing-source';
 import { parseMarketplacePage } from './marketplace-response';
 
 it('trennt Artikel eines Verkaufs von seiner Transaktionskennung und verwirft ungültige Kennungen', () => {
@@ -20,18 +20,6 @@ it('trennt Artikel eines Verkaufs von seiner Transaktionskennung und verwirft un
   ]);
   expect(vintedSaleItemIds(entry({ itemId: '123' }))).toEqual(['123']);
   expect(vintedSaleItemIds(entry({}))).toEqual([]);
-});
-
-describe('Bildauflösungen beim Relisten', () => {
-  it('erhält den vollständigen Hoch- und Querformatausschnitt beim Verkleinern und Vergrößern', () => {
-    expect(vintedListingPhotoDimensions(900, 1200, 1600)).toEqual({ width: 1200, height: 1600 });
-    expect(vintedListingPhotoDimensions(2400, 1600, 1200)).toEqual({ width: 1200, height: 800 });
-    expect(vintedListingPhotoDimensions(900, 675, null)).toEqual({ width: 900, height: 675 });
-  });
-  it('weist leere Bilder und nicht angebotene Auflösungen ab', () => {
-    expect(() => vintedListingPhotoDimensions(0, 100, 1600)).toThrow();
-    expect(() => vintedListingPhotoDimensions(900, 675, 99999)).toThrow();
-  });
 });
 
 it('bindet den Ausgabeausschnitt an ein vorhandenes Original und bewahrt normalisierte Koordinaten', () => {

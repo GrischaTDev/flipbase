@@ -5182,54 +5182,6 @@ export type Database = {
           },
         ]
       }
-      marketplace_browser_test_sessions: {
-        Row: {
-          connection_id: string
-          created_at: string
-          ended_at: string | null
-          expires_at: string
-          id: string
-          interaction_count: number
-          last_seen_at: string | null
-          started_by: string
-          state: string
-          workspace_id: string
-        }
-        ComputedFields: never
-        Insert: {
-          connection_id: string
-          created_at?: string
-          ended_at?: string | null
-          expires_at: string
-          id?: string
-          interaction_count?: number
-          last_seen_at?: string | null
-          started_by: string
-          state?: string
-          workspace_id: string
-        }
-        Update: {
-          connection_id?: string
-          created_at?: string
-          ended_at?: string | null
-          expires_at?: string
-          id?: string
-          interaction_count?: number
-          last_seen_at?: string | null
-          started_by?: string
-          state?: string
-          workspace_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "marketplace_browser_test_sessio_workspace_id_connection_id_fkey"
-            columns: ["workspace_id", "connection_id"]
-            isOneToOne: false
-            referencedRelation: "marketplace_connections"
-            referencedColumns: ["workspace_id", "id"]
-          },
-        ]
-      }
       marketplace_cloud_ip_allowances: {
         Row: {
           id: number
@@ -6232,8 +6184,6 @@ export type Database = {
           ai_connection_id: string | null
           attempt_count: number
           authorization_version: number
-          claim_local_grant_generation: number | null
-          claim_local_token_hash: string | null
           claim_token: string | null
           cloud_browser_session_id: string | null
           cloud_worker_epoch: number | null
@@ -6302,8 +6252,6 @@ export type Database = {
           ai_connection_id?: string | null
           attempt_count?: number
           authorization_version: number
-          claim_local_grant_generation?: number | null
-          claim_local_token_hash?: string | null
           claim_token?: string | null
           cloud_browser_session_id?: string | null
           cloud_worker_epoch?: number | null
@@ -6351,8 +6299,6 @@ export type Database = {
           ai_connection_id?: string | null
           attempt_count?: number
           authorization_version?: number
-          claim_local_grant_generation?: number | null
-          claim_local_token_hash?: string | null
           claim_token?: string | null
           cloud_browser_session_id?: string | null
           cloud_worker_epoch?: number | null
@@ -6533,7 +6479,6 @@ export type Database = {
           execution_mode: string
           external_account_id: string
           id: number
-          local_grant_generation: number | null
           provider_profile_id: string | null
           revoked_at: string | null
           updated_at: string
@@ -6549,7 +6494,6 @@ export type Database = {
           execution_mode: string
           external_account_id: string
           id?: never
-          local_grant_generation?: number | null
           provider_profile_id?: string | null
           revoked_at?: string | null
           updated_at?: string
@@ -6564,7 +6508,6 @@ export type Database = {
           execution_mode?: string
           external_account_id?: string
           id?: never
-          local_grant_generation?: number | null
           provider_profile_id?: string | null
           revoked_at?: string | null
           updated_at?: string
@@ -13032,54 +12975,6 @@ export type Database = {
           },
         ]
       }
-      vinted_shipping_settings: {
-        Row: {
-          allow_qr: boolean
-          auto_fetch: boolean
-          auto_request: boolean
-          connection_id: string
-          id: number
-          notify_issues: boolean
-          prefer_print: boolean
-          seller_id: string
-          sync_status: boolean
-          workspace_id: string
-        }
-        ComputedFields: never
-        Insert: {
-          allow_qr?: boolean
-          auto_fetch?: boolean
-          auto_request?: boolean
-          connection_id: string
-          id?: never
-          notify_issues?: boolean
-          prefer_print?: boolean
-          seller_id: string
-          sync_status?: boolean
-          workspace_id: string
-        }
-        Update: {
-          allow_qr?: boolean
-          auto_fetch?: boolean
-          auto_request?: boolean
-          connection_id?: string
-          id?: never
-          notify_issues?: boolean
-          prefer_print?: boolean
-          seller_id?: string
-          sync_status?: boolean
-          workspace_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "vinted_shipping_settings_workspace_id_connection_id_fkey"
-            columns: ["workspace_id", "connection_id"]
-            isOneToOne: false
-            referencedRelation: "marketplace_connections"
-            referencedColumns: ["workspace_id", "id"]
-          },
-        ]
-      }
       vinted_workspace_shipping_settings: {
         Row: {
           auto_fetch: boolean
@@ -16735,14 +16630,6 @@ export type Database = {
         Args: { p_connection_id: string; p_workspace_id: string }
         Returns: Json
       }
-      marketplace_browser_session_revoke: {
-        Args: {
-          p_connection_id: string
-          p_session_id: string
-          p_workspace_id: string
-        }
-        Returns: Json
-      }
       marketplace_browser_slot_status: {
         Args: {
           p_connection_id: string
@@ -17393,10 +17280,6 @@ export type Database = {
         Args: { p_workspace_id?: string }
         Returns: undefined
       }
-      marketplace_expire_local_listing_attempts: {
-        Args: { p_connection_id?: string; p_workspace_id?: string }
-        Returns: undefined
-      }
       marketplace_favorite_account_selection_valid: {
         Args: { p_config: Json }
         Returns: boolean
@@ -17772,73 +17655,6 @@ export type Database = {
       marketplace_local_inbox_state: {
         Args: {
           p_connection_id: string
-          p_token_hash: string
-          p_workspace_id: string
-        }
-        Returns: Json
-      }
-      marketplace_local_listing_authorized: {
-        Args: {
-          p_connection_id: string
-          p_token_hash: string
-          p_workspace_id: string
-        }
-        Returns: {
-          approved_by: string
-          connection_id: string
-          expires_at: string
-          external_account_id: string
-          grant_generation: number
-          id: number
-          inbox_next_page: number
-          last_seen_at: string | null
-          messages_read: boolean
-          messages_send: boolean
-          revoked_at: string | null
-          token_hash: string
-          workspace_id: string
-        }
-        SetofOptions: {
-          from: "*"
-          to: "marketplace_local_extension_grants"
-          isOneToOne: true
-          isSetofReturn: false
-        }
-      }
-      marketplace_local_listing_begin: {
-        Args: {
-          p_claim_token: string
-          p_connection_id: string
-          p_job_id: string
-          p_token_hash: string
-          p_workspace_id: string
-        }
-        Returns: Json
-      }
-      marketplace_local_listing_check: {
-        Args: {
-          p_claim_token: string
-          p_connection_id: string
-          p_job_id: string
-          p_token_hash: string
-          p_workspace_id: string
-        }
-        Returns: Json
-      }
-      marketplace_local_listing_claim: {
-        Args: {
-          p_connection_id: string
-          p_token_hash: string
-          p_workspace_id: string
-        }
-        Returns: Json
-      }
-      marketplace_local_listing_finish: {
-        Args: {
-          p_claim_token: string
-          p_connection_id: string
-          p_job_id: string
-          p_result: Json
           p_token_hash: string
           p_workspace_id: string
         }
@@ -18478,10 +18294,6 @@ export type Database = {
         }
         Returns: undefined
       }
-      marketplace_refresh_connected_favorite_automations: {
-        Args: Record<PropertyKey, never>
-        Returns: undefined
-      }
       marketplace_release_uncertain_listing_draft: {
         Args: {
           p_expected_job_version: number
@@ -18934,27 +18746,6 @@ export type Database = {
       marketplace_take_superseded_listing_images: {
         Args: { p_limit?: number }
         Returns: string[]
-      }
-      marketplace_test_session_action: {
-        Args: {
-          p_action: string
-          p_connection_id: string
-          p_session_id: string
-          p_workspace_id: string
-        }
-        Returns: Json
-      }
-      marketplace_test_session_start: {
-        Args: { p_connection_id: string; p_workspace_id: string }
-        Returns: Json
-      }
-      marketplace_test_session_status: {
-        Args: {
-          p_connection_id: string
-          p_session_id: string
-          p_workspace_id: string
-        }
-        Returns: Json
       }
       marketplace_validate_favorite_offer_price: {
         Args: {
@@ -20525,10 +20316,6 @@ export type Database = {
           recent: number
           sold_fast: number
         }[]
-      }
-      vinted_photo_background_mask_usage: {
-        Args: { p_workspace_id: string }
-        Returns: Json
       }
       vinted_refresh_shipments: {
         Args: { p_connection_id: string; p_workspace_id: string }

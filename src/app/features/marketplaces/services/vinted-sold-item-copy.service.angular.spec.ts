@@ -1,4 +1,4 @@
-import { MarketplaceBrowserTestApiService } from './marketplace-browser-test-api.service';
+import { VintedCloudBrowserApiService } from './vinted-cloud-browser-api.service';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, expect, it, vi } from 'vitest';
 import { SupabaseService } from '../../../core/services/supabase.service';
@@ -96,7 +96,7 @@ function setup(
     : vi.fn().mockResolvedValue(file);
   TestBed.configureTestingModule({
     providers: [
-      { provide: MarketplaceBrowserTestApiService, useValue: { readSoldListingSource: vi.fn() } },
+      { provide: VintedCloudBrowserApiService, useValue: { readSoldListingSource: vi.fn() } },
       { provide: SupabaseService, useValue: { client: { from } } },
       { provide: VintedListingOriginalPhotoService, useValue: { readSource } },
       { provide: VintedListingImageService, useValue: { renamedFile } },
@@ -282,7 +282,7 @@ it('übernimmt nach dem vollständigen Abruf alle neun Fotos, Beschreibung und K
       package_size_id: '2',
     },
   };
-  const browser = TestBed.inject(MarketplaceBrowserTestApiService);
+  const browser = TestBed.inject(VintedCloudBrowserApiService);
   vi.mocked(browser.readSoldListingSource).mockResolvedValue({ source, actionId: 'receipt-a' });
   const result = await f.service.refresh(scope, 'sale-a', '123', '789', 'token', saved);
   expect(result.content.description).toBe(source.description);

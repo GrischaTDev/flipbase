@@ -104,7 +104,7 @@ export class VintedListingDraftFields {
   );
   readonly accountOptions = computed(() => {
     // Löschen und neu veröffentlichen geht nur im Konto des bisherigen Inserats.
-    const source = this.session.replacingListing() ? this.session.templateEntry() : null;
+    const source = this.session.relistingListing() ? this.session.sourceListing() : null;
     if (source)
       return this.relistAccountOptions().filter((option) => option.value === source.connectionId);
     return [{ value: null, label: 'Noch kein Konto auswählen' }, ...this.relistAccountOptions()];
@@ -122,13 +122,6 @@ export class VintedListingDraftFields {
       this.selectedAccount()?.connectionId !== this.onlyAccount()?.connectionId ||
       (this.session.publicationAttempted() && !!this.accountIssue()),
   );
-  readonly relistingOnDifferentAccount = computed(() => {
-    const source = this.session.activeSource();
-    const selected = this.selectedAccount();
-    return (
-      source?.mode === 'relist' && !!selected && selected.connectionId !== source.entry.connectionId
-    );
-  });
   readonly selectedAccount = computed(() => {
     this.session.changed();
     return this.store
@@ -255,7 +248,7 @@ export class VintedListingDraftFields {
   readonly inlineFieldSelection = computed(() => {
     const selection = this.fieldSelection();
     if (selection) return selection;
-    if (!this.canSelectBrand() || this.session.relisting()) return null;
+    if (!this.canSelectBrand() || this.session.editingRelistPlan()) return null;
     return {
       scopeKey: this.fieldSelectionScope(),
       connectionId: this.form.controls.connectionId.value ?? '',
@@ -537,14 +530,14 @@ export class VintedListingDraftFields {
       this.session.dirty.set(true);
     }
     if (
-      !this.session.relisting() &&
+      !this.session.editingRelistPlan() &&
       this.form.controls.connectionId.value !== this.categoryConnectionId
     )
       void this.reloadCategories();
   }
 
   async reloadCategories(): Promise<void> {
-    if (!this.canSelectBrand() || this.session.relisting()) return;
+    if (!this.canSelectBrand() || this.session.editingRelistPlan()) return;
     const connectionId = this.form.controls.connectionId.value;
     const scope = this.categoryAccount();
     this.requestedCategoryAccount = scope;
@@ -773,7 +766,7 @@ export class VintedListingDraftFields {
     effect(() => {
       const photoDisabled = this.session.saving() || this.session.imageEditing();
       const accountDisabled =
-        !!this.session.activePlannedJob() ||
+        !!this.session.plannedJob() ||
         this.session.saving() ||
         this.session.imageEditing() ||
         this.session.preparingPhotos();
@@ -796,7 +789,7 @@ export class VintedListingDraftFields {
       const scope = this.categoryAccount();
       if (
         scope !== this.requestedCategoryAccount &&
-        !this.session.relisting() &&
+        !this.session.editingRelistPlan() &&
         this.canSelectBrand()
       )
         untracked(() => void this.reloadCategories());

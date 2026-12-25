@@ -167,10 +167,6 @@ export function platformErrorSourceLabel(source: string): string {
   return SOURCE_LABELS[source] ?? source;
 }
 
-export function platformErrorCodeLabel(code: string): string {
-  return CODE_LABELS[code] ?? code;
-}
-
 export function platformErrorSeverity(event: PlatformErrorEvent): {
   label: string;
   tone: BadgeTone;

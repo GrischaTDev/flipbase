@@ -5,7 +5,7 @@ import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import { VintedCategoryService } from '../../../core/services/vinted-category.service';
 import { MarketplaceAccountStore } from './marketplace-account.store';
-import { MarketplaceBrowserTestApiService } from './marketplace-browser-test-api.service';
+import { VintedCloudBrowserApiService } from './vinted-cloud-browser-api.service';
 import { VintedListingCategoryService } from './vinted-listing-category.service';
 import { VintedCategoryFieldStore } from './vinted-category-field.store';
 
@@ -50,7 +50,7 @@ function setup() {
       },
       { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
       { provide: MarketplaceAccountStore, useValue: { connections, canManage } },
-      { provide: MarketplaceBrowserTestApiService, useValue: { readListingCategory: read } },
+      { provide: VintedCloudBrowserApiService, useValue: { readListingCategory: read } },
       { provide: VintedCategoryFieldStore, useValue: stored },
     ],
   });
@@ -177,7 +177,7 @@ function setupCategoryCatalog() {
         },
       },
       {
-        provide: MarketplaceBrowserTestApiService,
+        provide: VintedCloudBrowserApiService,
         useValue: { readListingCategory: provider, syncConnection: sync },
       },
     ],

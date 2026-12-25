@@ -31,15 +31,13 @@ select is(
       and procedure.proname in (
         'marketplace_local_message_claim',
         'marketplace_local_favorite_claim',
-        'marketplace_local_negotiation_claim',
-        'marketplace_local_listing_claim'
+        'marketplace_local_negotiation_claim'
       )
       and procedure.prolang = (select oid from pg_language where lanname = 'plpgsql')
       and procedure.prosrc like '%platform_feature_enabled(''vinted'')%'
   ),
   array[
     'marketplace_local_favorite_claim',
-    'marketplace_local_listing_claim',
     'marketplace_local_message_claim',
     'marketplace_local_negotiation_claim'
   ]::text[],

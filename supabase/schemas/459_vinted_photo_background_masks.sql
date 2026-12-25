@@ -95,23 +95,3 @@ end;
 $$;
 revoke all on function public.reserve_vinted_photo_background_mask(uuid, uuid, text, text, text) from public, anon, authenticated;
 grant execute on function public.reserve_vinted_photo_background_mask(uuid, uuid, text, text, text) to service_role;
-
-create or replace function public.vinted_photo_background_mask_usage(p_workspace_id uuid)
-returns jsonb language sql stable security invoker set search_path = '' as $$
-  select case
-    when not public.marketplace_can_manage(p_workspace_id) then '[]'::jsonb
-    else coalesce((
-      select jsonb_agg(to_jsonb(summary)) from (
-        select provider, count(*) as requests,
-          count(*) filter (where status = 'completed') as completed_requests,
-          count(*) filter (where estimated_cost_usd is null and status <> 'failed') as unknown_cost_requests,
-          sum(estimated_cost_usd) as estimated_cost_usd
-        from public.vinted_photo_background_masks
-        where workspace_id = p_workspace_id and created_at > now() - interval '30 days'
-        group by provider order by provider
-      ) as summary
-    ), '[]'::jsonb)
-  end;
-$$;
-revoke all on function public.vinted_photo_background_mask_usage(uuid) from public, anon;
-grant execute on function public.vinted_photo_background_mask_usage(uuid) to authenticated;

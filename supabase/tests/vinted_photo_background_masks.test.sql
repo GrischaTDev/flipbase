@@ -53,7 +53,6 @@ select throws_ok($$select public.reserve_vinted_photo_background_mask('45900000-
 set local role authenticated;
 select set_config('request.jwt.claim.sub','45900000-0000-4000-8000-000000000001',true);
 select is((select count(*) from storage.objects where bucket_id='marketplace-listing-masks'),1::bigint,'Berechtigter Workspace darf fertige Maske im Storage lesen');
-select is((public.vinted_photo_background_mask_usage('45900000-0000-4000-8000-000000000011')->0->>'completed_requests')::integer,1,'Nutzungsuebersicht zaehlt abgeschlossene Masken');
 select throws_ok($$insert into storage.objects(bucket_id,name,metadata) values('marketplace-listing-masks','45900000-0000-4000-8000-000000000011/fake.png','{"mimetype":"image/png","size":10}')$$,
  '42501',null,'Client darf nicht direkt in den Masken-Bucket schreiben');
 

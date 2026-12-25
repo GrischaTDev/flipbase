@@ -127,18 +127,6 @@ describe('Lokale Vinted-Freigabe', () => {
     expect(store.binding()).toEqual(binding);
     expect(store.imported()).toBeNull();
   });
-  it('erteilt Versandrecht ausschließlich der gleichen Installation ohne Verlängerung', async () => {
-    api.read.mockResolvedValue({ ...binding, messagesRead: true });
-    await loadConnection({ ...localConnection, connectionId: 'next-account' });
-    api.read.mockResolvedValue({ ...binding, messagesRead: true, messagesSend: true });
-    expect(await store.approveSend()).toBe(true);
-    expect(api.approveMessaging).toHaveBeenCalledWith(
-      { ...scope, connectionId: 'next-account' },
-      prepared.tokenHash,
-      '123',
-    );
-    expect(store.binding()?.expiresAt).toBe(binding.expiresAt);
-  });
   it('liest explizit ein Gespräch ohne den Kontowechsel zu überholen', async () => {
     api.read.mockResolvedValue({ ...binding, messagesRead: true });
     await loadConnection({ ...localConnection, connectionId: 'next-account' });
@@ -267,14 +255,6 @@ describe('Lokale Vinted-Freigabe', () => {
     expect(await store.openInboxConversation('00000000-0000-4000-8000-000000000001')).toMatchObject(
       { status: 'failed' },
     );
-    expect(bridge.request).not.toHaveBeenCalled();
-  });
-  it('erteilt einer fremden Profilbindung kein Versandrecht', async () => {
-    api.read.mockResolvedValue({ ...binding, messagesRead: true });
-    await loadConnection({ ...localConnection, connectionId: 'next-account' });
-    bridge.localAccount.set({ boundConnectionId: 'other-account', state: 'linked' });
-    expect(await store.approveSend()).toBe(false);
-    expect(api.approveMessaging).not.toHaveBeenCalled();
     expect(bridge.request).not.toHaveBeenCalled();
   });
   it('verwirft einen wartenden Detailabruf nach Kontowechsel', async () => {

@@ -1,10 +1,7 @@
 import type {
   VintedTransferSource,
-  KleinanzeigenSourceReference,
   KleinanzeigenDraftContent,
   KleinanzeigenTransferRequest,
-  KleinanzeigenTransferSourceRead,
-  KleinanzeigenTransferDraft,
 } from './kleinanzeigen-listing-contracts.ts';
 
 const record = (v: unknown): v is Record<string, unknown> =>

@@ -8,20 +8,20 @@ import { WorkspaceService } from '../../../core/services/workspace.service';
 import { createMarketplaceFixtures } from '../testing/marketplace-fixtures';
 import { MarketplaceAccountStore } from './marketplace-account.store';
 import {
-  BrowserTestInputDeniedError,
-  BrowserTestSessionEndedError,
+  CloudBrowserInputDeniedError,
+  CloudBrowserSessionEndedError,
   BrowserPresenceUnavailableError,
   CloudSetupPresenceRequiredError,
-  MarketplaceBrowserTestApiService,
+  VintedCloudBrowserApiService,
   VintedLoginPendingError,
   VintedLoginRejectedError,
   VintedInteractionRequiredError,
   VintedVerificationRequiredError,
-} from './marketplace-browser-test-api.service';
+} from './vinted-cloud-browser-api.service';
 import {
-  MarketplaceBrowserTestStore,
+  VintedCloudBrowserStore,
   frameReloadDelaysAfterInputMs,
-} from './marketplace-browser-test.store';
+} from './vinted-cloud-browser.store';
 
 const [accountA, accountB] = createMarketplaceFixtures().connections;
 const id = '25600000-0000-4000-8000-000000000031';
@@ -48,7 +48,7 @@ let api: {
 };
 let reloadConnections: ReturnType<typeof vi.fn>;
 let mutationError: ReturnType<typeof signal<string | null>>;
-let store: MarketplaceBrowserTestStore;
+let store: VintedCloudBrowserStore;
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -130,7 +130,7 @@ beforeEach(async () => {
   TestBed.configureTestingModule({
     providers: [
       { provide: SupabaseService, useValue: {} },
-      MarketplaceBrowserTestStore,
+      VintedCloudBrowserStore,
       {
         provide: MarketplaceAccountStore,
         useValue: {
@@ -151,10 +151,10 @@ beforeEach(async () => {
         provide: AuthService,
         useValue: { currentUser: signal({ id: 'operator-a' }), session },
       },
-      { provide: MarketplaceBrowserTestApiService, useValue: api },
+      { provide: VintedCloudBrowserApiService, useValue: api },
     ],
   });
-  store = TestBed.inject(MarketplaceBrowserTestStore);
+  store = TestBed.inject(VintedCloudBrowserStore);
   TestBed.tick();
   await store.checkAvailability();
 });
@@ -459,10 +459,7 @@ describe('Kontogebundener Browser-Testbereich', () => {
       );
     vi.stubGlobal('fetch', request);
     api.open.mockImplementationOnce((scope, token) =>
-      TestBed.runInInjectionContext(() => new MarketplaceBrowserTestApiService()).open(
-        scope,
-        token,
-      ),
+      TestBed.runInInjectionContext(() => new VintedCloudBrowserApiService()).open(scope, token),
     );
 
     await store.startManualLogin();
@@ -1248,7 +1245,7 @@ describe('Kontogebundener Browser-Testbereich', () => {
 
   it('erklärt gesperrte Browser-Eingaben klar und lädt das Browserbild nach', async () => {
     await store.start();
-    api.input.mockRejectedValueOnce(new BrowserTestInputDeniedError());
+    api.input.mockRejectedValueOnce(new CloudBrowserInputDeniedError());
     await store.input({ kind: 'click', x: 0.5, y: 0.5 });
     expect(api.input).toHaveBeenCalledTimes(1);
     expect(api.frame).toHaveBeenCalledTimes(2);
@@ -1290,7 +1287,7 @@ describe('Kontogebundener Browser-Testbereich', () => {
     disconnect();
     await Promise.resolve();
     expect(store.error()).toContain('Verbindung zur Cloud-Einrichtung wurde unterbrochen');
-    api.frame.mockRejectedValueOnce(new BrowserTestSessionEndedError());
+    api.frame.mockRejectedValueOnce(new CloudBrowserSessionEndedError());
     await store.refresh();
     expect(store.session()).toBeNull();
     expect(store.error()).toContain('Verbindung zur Cloud-Einrichtung wurde unterbrochen');
@@ -1299,7 +1296,7 @@ describe('Kontogebundener Browser-Testbereich', () => {
 
   it('gibt einen bestätigten Ablauf für einen neuen Start frei', async () => {
     await store.start();
-    api.frame.mockRejectedValueOnce(new BrowserTestSessionEndedError());
+    api.frame.mockRejectedValueOnce(new CloudBrowserSessionEndedError());
     await store.refresh();
     expect(store.session()).toBeNull();
     expect(store.canStart()).toBe(true);
@@ -1307,7 +1304,7 @@ describe('Kontogebundener Browser-Testbereich', () => {
   });
 
   it('lässt nach einem bestätigten Abbruch beim ersten Bild erneut starten', async () => {
-    api.frame.mockRejectedValueOnce(new BrowserTestSessionEndedError());
+    api.frame.mockRejectedValueOnce(new CloudBrowserSessionEndedError());
     await store.start();
     expect(store.session()).toBeNull();
     expect(store.canStart()).toBe(true);
@@ -1508,7 +1505,7 @@ it('verwirft eine verspätete Anmeldebestätigung nach Workspacewechsel', async 
 });
 
 it('beendet die automatische Anmeldung nach Ablauf und behält unklare Stopps sichtbar', async () => {
-  api.login.mockRejectedValueOnce(new BrowserTestSessionEndedError());
+  api.login.mockRejectedValueOnce(new CloudBrowserSessionEndedError());
   await store.login({ username: 'synthetic', password: 'synthetic' });
   expect(store.session()).toBeNull();
   expect(store.awaitingLogin()).toBe(false);
@@ -1614,7 +1611,7 @@ it('trennt Dialogabbruch vor Eingabe, Benutzerabbruch und reguläres Sitzungsend
   const secondSetupId = '00000000-0000-4000-8000-000000000099';
   store.configureCloudSetup(secondSetupId, true);
   await store.startManualLogin();
-  api.frame.mockRejectedValueOnce(new BrowserTestSessionEndedError());
+  api.frame.mockRejectedValueOnce(new CloudBrowserSessionEndedError());
   await store.refresh();
   expect(store.session()).toBeNull();
   expect(store.cloudCancelled()).toBe(false);

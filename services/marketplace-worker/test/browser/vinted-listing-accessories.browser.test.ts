@@ -9,7 +9,6 @@ import { submitVintedListing } from '../../src/vinted-browser-listing-submit.ts'
 import { VintedListingReadError } from '../../src/vinted-listing-read-error.ts';
 import {
   validateVintedListingSubmission,
-  vintedListingFormMatches,
   vintedListingFormMismatch,
 } from '../../src/vinted-listing-contracts.ts';
 
@@ -348,17 +347,17 @@ test('prepares a selling-only scarf category with its original department withou
       bump: false,
     };
     assert.equal(
-      vintedListingFormMatches(
+      vintedListingFormMismatch(
         content,
         listingClaimFixture.snapshot.images,
         savedSchema,
         values,
         false,
       ),
-      true,
+      null,
     );
     assert.equal(
-      vintedListingFormMatches(
+      vintedListingFormMismatch(
         content,
         listingClaimFixture.snapshot.images,
         {
@@ -378,7 +377,7 @@ test('prepares a selling-only scarf category with its original department withou
         values,
         false,
       ),
-      false,
+      'accessory_department',
     );
     assert.equal(fixture.writes(), 0);
   } finally {

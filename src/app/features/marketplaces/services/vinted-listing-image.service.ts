@@ -33,17 +33,6 @@ export class VintedListingImageService {
   private readonly bucket = 'marketplace-listing-media';
   private readonly backgroundBucket = 'marketplace-listing-backgrounds';
 
-  async uploadBackgroundReplacement(workspaceId: string, photo: Blob): Promise<string> {
-    if (photo.type !== 'image/png' || photo.size < 1 || photo.size > MAX_REPLACEMENT_BYTES)
-      throw new Error('Das bearbeitete Foto konnte nicht gespeichert werden.');
-    const id = crypto.randomUUID();
-    const { error } = await this.client.storage
-      .from(this.backgroundBucket)
-      .upload(`${workspaceId}/${id}.png`, photo, { contentType: photo.type, upsert: false });
-    if (error) throw new Error('Das bearbeitete Foto konnte nicht gespeichert werden.');
-    return id;
-  }
-
   async readBackgroundReplacement(workspaceId: string, id: string): Promise<Blob> {
     const { data, error } = await this.client.storage
       .from(this.backgroundBucket)

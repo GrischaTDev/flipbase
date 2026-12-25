@@ -50,17 +50,11 @@ describe('MarketplaceSettingsService – gespeicherte Auswahl', () => {
   });
   it('stellt die gespeicherte persönliche Auswahl nach erneutem Laden wieder her', async () => {
     await service.setMarketplaceEnabled('vinted', false);
-    expect(service.isVintedEnabled()).toBe(false);
+    expect(service.isMarketplaceEnabled('vinted')).toBe(false);
     expect(service.activeCount()).toBe(2);
     const reopened = createService();
     await reopened.load('test-user', 'test-workspace');
-    expect(reopened.isVintedEnabled()).toBe(false);
-    expect(reopened.isEbayEnabled()).toBe(true);
-  });
-  it('toggelt Marktplätze per toggleMarketplace', async () => {
-    await service.toggleMarketplace('ebay');
-    expect(service.isEbayEnabled()).toBe(false);
-    await service.toggleMarketplace('ebay');
-    expect(service.isEbayEnabled()).toBe(true);
+    expect(reopened.isMarketplaceEnabled('vinted')).toBe(false);
+    expect(reopened.isMarketplaceEnabled('ebay')).toBe(true);
   });
 });
