@@ -854,7 +854,7 @@ test('Kleiderschrank hat gleichmäßige Kachelabstände in Normal und Volle Brei
   };
 
   const normal = await checkGrid();
-  expect(normal.columns).toBe(5);
+  expect(normal.columns).toBe(4);
 
   listingCount = 1;
   await page.reload();
@@ -2697,10 +2697,6 @@ for (const width of [390, 1440])
         await expect(
           editor.getByRole('heading', { name: 'Inserat neu einstellen', exact: true }),
         ).toBeVisible();
-        // Im selben Konto ersetzt das neue Inserat standardmäßig das bisherige.
-        await expect(
-          editor.getByRole('checkbox', { name: 'Bisheriges Inserat löschen', exact: true }),
-        ).toHaveAttribute('aria-checked', 'true');
         await expect(
           editor.getByRole('combobox', { name: 'Wartezeit nach dem Löschen', exact: true }),
         ).toBeVisible();
@@ -2735,6 +2731,24 @@ for (const width of [390, 1440])
           ).violations,
         ).toEqual([]);
         await screenshot(page, `vinted-template-${width}-${theme}`, editor);
+        await editor.getByRole('button', { name: 'Zum Kleiderschrank', exact: true }).click();
+        await page.getByRole('button', { name: 'Entwurf verwerfen', exact: true }).click();
+        await expect(page).toHaveURL(/\/marketplaces\/vinted\/listings$/);
+        // „Entwurf aus Inserat erstellen“ öffnet dieselbe Maske, ohne das bisherige zu ersetzen.
+        await runListingAction(page, 'Meine Schuhe', {
+          name: 'Entwurf aus Meine Schuhe erstellen',
+          label: 'Entwurf aus Inserat erstellen',
+        });
+        await expect(
+          editor.getByRole('heading', { name: 'Entwurf aus Inserat erstellen', exact: true }),
+        ).toBeVisible();
+        await expect(editor.getByRole('textbox', { name: 'Titel', exact: true })).toHaveValue(
+          'Meine Schuhe',
+        );
+        await expect(
+          editor.getByRole('combobox', { name: 'Wartezeit nach dem Löschen', exact: true }),
+        ).toHaveCount(0);
+        await screenshot(page, `vinted-draft-from-listing-${width}-${theme}`, editor);
         await editor.getByRole('button', { name: 'Zum Kleiderschrank', exact: true }).click();
         await page.getByRole('button', { name: 'Entwurf verwerfen', exact: true }).click();
         await expect(page).toHaveURL(/\/marketplaces\/vinted\/listings$/);
@@ -4829,9 +4843,6 @@ test('Relist-Auftrag schließt das Modal und übernimmt Originale bis zur verzö
   );
   expect(providerCalls).toEqual([]);
   expect(creations).toEqual([]);
-  await expect(
-    editor.getByRole('checkbox', { name: 'Bisheriges Inserat löschen', exact: true }),
-  ).toHaveAttribute('aria-checked', 'true');
   await editor.getByRole('textbox', { name: 'Titel', exact: true }).fill('Neu geprüfte Schuhe');
   await editor
     .getByRole('textbox', { name: 'Beschreibung', exact: true })

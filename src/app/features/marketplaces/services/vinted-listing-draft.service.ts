@@ -193,7 +193,10 @@ export class VintedListingDraftService {
       }),
     );
   }
-  async releaseUncertain(draft: VintedListingDraftOverview, job: VintedListingJob): Promise<void> {
+  async releaseUncertain(
+    draft: Pick<VintedListingDraft, 'id' | 'workspaceId' | 'connectionId' | 'revision'>,
+    job: VintedListingJob,
+  ): Promise<void> {
     if (
       draft.id !== job.draftId ||
       draft.workspaceId !== job.workspaceId ||

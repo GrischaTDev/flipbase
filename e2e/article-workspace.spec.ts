@@ -231,6 +231,7 @@ test.describe('Artikelgestaltung auf vorhandenen Seiten', () => {
           'Einkäufe',
           'Verkäufe',
           'Bestand',
+          'Inserate',
           'Versand',
         ]);
         if (width < 768) {
@@ -533,11 +534,11 @@ test.describe('Artikelgestaltung auf vorhandenen Seiten', () => {
 
   test('Artikelbearbeitung bei 200 Prozent Browservergrößerung', async ({ page }) => {
     await mockArticleArea(page);
-    await page.setViewportSize({ width: 1440, height: 1000 });
+    // Bei 200 Prozent bleibt von 1440 × 1000 Punkten die halbe Fläche für die Seite.
+    await page.setViewportSize({ width: 720, height: 500 });
     await page.addInitScript(() => localStorage.setItem('flipbase_theme', 'dark'));
     await page.goto('/catalog/' + productId);
     await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toBeEnabled();
-    await page.evaluate(() => (document.documentElement.style.zoom = '2'));
     await auditArticle(page, 'app-product-detail');
     const field = page.getByRole('textbox', { name: 'Name', exact: true });
     await field.fill('Vergrößert bearbeitet');
@@ -547,7 +548,7 @@ test.describe('Artikelgestaltung auf vorhandenen Seiten', () => {
     const modal = page.getByRole('dialog', { name: 'Variante hinzufügen', exact: true });
     await expect(modal).toBeVisible();
     const box = await modal.boundingBox();
-    expect(box && box.x >= 0 && box.x + box.width <= 1440).toBe(true);
+    expect(box && box.x >= 0 && box.x + box.width <= 720).toBe(true);
     await page.keyboard.press('Escape');
   });
 

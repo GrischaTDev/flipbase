@@ -735,7 +735,6 @@ try {
       );
       await page.addInitScript((design) => {
         localStorage.setItem('flipbase_theme', design);
-        localStorage.setItem('flipbase_new_design', 'true');
       }, theme);
       for (const [key, path, component] of pages) {
         if (selected.length && !selected.includes(key)) continue;
@@ -743,10 +742,7 @@ try {
         await page.setViewportSize(viewport);
         await page.goto(origin + path);
         await expect(page.locator('[data-page-content] h1').first()).toBeVisible();
-        if (key === 'overview')
-          await expect(
-            page.locator('[role="slider"], app-revenue-chart .apexcharts-svg').first(),
-          ).toBeVisible();
+        if (key === 'overview') await expect(page.locator('app-dashboard-trend')).toBeVisible();
         if (key === 'accounting')
           await page.getByRole('button', { name: 'Bankabgleich', exact: true }).click();
         if (key === 'photos') {
@@ -828,17 +824,10 @@ try {
         manifest.pages[key] ??= { route: path, component, captures: {} };
         if (key === 'overview')
           manifest.pages[key].figures = await panel.evaluate((element) => ({
-            metrics: Array.from(
-              element.querySelectorAll(
-                '[data-kpi] .metric-value, [role="region"][aria-label="Kennzahlen"] button strong',
-              ),
-            ).map((e) => e.textContent.trim()),
-            chart: Array.from(element.querySelectorAll('#revenue-chart-summary tbody tr')).map(
-              (row) => Array.from(row.querySelectorAll('td')).map((e) => e.textContent.trim()),
+            metrics: Array.from(element.querySelectorAll('[data-kpi] strong')).map((e) =>
+              e.textContent.trim(),
             ),
-            recentSales: element.querySelectorAll(
-              '.sales-table tbody tr, [role="region"][aria-label="Letzte Verkäufe"] a[href*="saleId"]',
-            ).length,
+            recentSales: element.querySelectorAll('app-dashboard-sales a').length,
           }));
         if (key === 'overview') manifest.themeColors ??= {};
         if (key === 'overview')

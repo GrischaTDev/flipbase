@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
-import { MarketplaceBrowserTestApiService } from './marketplace-browser-test-api.service';
+import { VintedCloudBrowserApiService } from './vinted-cloud-browser-api.service';
 import { VintedLocalExtensionBridge } from './vinted-local-extension-bridge';
 import { ListingTransferService } from './listing-transfer.service';
 const source = {
@@ -72,7 +72,7 @@ describe('Gemeinsamer Vinted-Transferdienst', () => {
         { provide: SupabaseService, useValue: { client: { functions: { invoke } } } },
         { provide: AuthService, useValue: auth },
         { provide: WorkspaceService, useValue: workspace },
-        { provide: MarketplaceBrowserTestApiService, useValue: browser },
+        { provide: VintedCloudBrowserApiService, useValue: browser },
         { provide: VintedLocalExtensionBridge, useValue: extension },
       ],
     });

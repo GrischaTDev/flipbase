@@ -22,7 +22,7 @@ import { NoticeBannerComponent } from '../../../../shared/components/notice-bann
 import { LucideLink2 } from '@lucide/angular';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { MarketplaceCloudSetupStore } from '../../services/marketplace-cloud-setup.store';
-import { MarketplaceBrowserTestComponent } from '../marketplace-browser-test/marketplace-browser-test.component';
+import { VintedCloudBrowserComponent } from '../vinted-cloud-browser/vinted-cloud-browser.component';
 import { VintedAccountGridComponent } from '../vinted-account-grid/vinted-account-grid.component';
 
 @Component({
@@ -31,7 +31,7 @@ import { VintedAccountGridComponent } from '../vinted-account-grid/vinted-accoun
     ButtonComponent,
     ModalShellComponent,
     NoticeBannerComponent,
-    MarketplaceBrowserTestComponent,
+    VintedCloudBrowserComponent,
     VintedAccountGridComponent,
   ],
   templateUrl: './marketplace-connect.component.html',

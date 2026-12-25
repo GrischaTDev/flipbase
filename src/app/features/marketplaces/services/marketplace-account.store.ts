@@ -6,12 +6,12 @@ import type { MarketplaceEntryKind } from '../models/marketplace-read.models';
 import { MarketplaceResponseError } from '../models/marketplace-response';
 import { MarketplaceApiError, MarketplaceApiService } from './marketplace-api.service';
 import {
-  MarketplaceBrowserTestApiService,
+  VintedCloudBrowserApiService,
   MarketplaceConnectionRemovalError,
   MarketplaceWorkerOutdatedError,
   MarketplaceImportError,
   type MarketplaceSyncProgress,
-} from './marketplace-browser-test-api.service';
+} from './vinted-cloud-browser-api.service';
 import { MarketplaceAccountSelection } from './marketplace-account-selection';
 import { MarketplaceAccountProfile } from './marketplace-account-profile';
 import { MarketplaceAccountInbox } from './marketplace-account-inbox';
@@ -40,7 +40,7 @@ function errorMessage(error: unknown): string {
 @Injectable()
 export class MarketplaceAccountStore {
   private readonly api = inject(MarketplaceApiService);
-  private readonly browserApi = inject(MarketplaceBrowserTestApiService);
+  private readonly browserApi = inject(VintedCloudBrowserApiService);
   private readonly workspace = inject(WorkspaceService);
   private readonly auth = inject(AuthService);
   private readonly workspaceCache = inject(VintedWorkspaceCacheService);

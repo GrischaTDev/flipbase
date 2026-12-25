@@ -1,0 +1,163 @@
+import '@angular/compiler';
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SalesService } from '../../../core/services/sales.service';
+import { SupabaseService } from '../../../core/services/supabase.service';
+import { SyncStatusService } from '../../../core/services/sync-status.service';
+import { WorkspaceService } from '../../../core/services/workspace.service';
+import type { SalesListCriteria, SalesPage } from '../models/sales-page.models';
+import { SalesListStore } from './sales-list.store';
+
+interface PageResponse {
+  data: SalesPage | null;
+  error: Error | null;
+}
+
+const page = (number: number, total = 3000): SalesPage => ({
+  page: number,
+  pageSize: 50,
+  total,
+  revenue: 0,
+  result: 0,
+  returnCount: 0,
+  rows: [],
+});
+
+const criteria: SalesListCriteria = {
+  search: '',
+  platform: null,
+  platformGroup: null,
+  returnedOnly: false,
+  range: null,
+  sort: { field: 'sale_date', direction: 'desc' },
+  saleId: null,
+};
+
+describe('SalesListStore', () => {
+  const workspace = signal<{ id: string } | null>(null);
+  const changeCount = signal(0);
+  const requested = signal(criteria);
+  const rpc = vi.fn<(name: string, parameters: Record<string, unknown>) => unknown>();
+  let respond: (parameters: Record<string, unknown>) => PageResponse | Promise<PageResponse>;
+
+  beforeEach(() => {
+    workspace.set({ id: 'ws-a' });
+    changeCount.set(0);
+    requested.set(criteria);
+    respond = (parameters) => ({ data: page(Number(parameters['p_page'])), error: null });
+    rpc.mockReset().mockImplementation((_name, parameters) => ({
+      abortSignal: async () => respond(parameters),
+    }));
+    TestBed.configureTestingModule({
+      providers: [
+        SalesListStore,
+        SyncStatusService,
+        { provide: SupabaseService, useValue: { client: { rpc } } },
+        { provide: WorkspaceService, useValue: { currentWorkspace: workspace } },
+        { provide: SalesService, useValue: { changeCount } },
+      ],
+    });
+  });
+  afterEach(() => TestBed.resetTestingModule());
+
+  function open(): SalesListStore {
+    const store = TestBed.inject(SalesListStore);
+    store.connect(requested);
+    TestBed.tick();
+    return store;
+  }
+  const lastRequest = () => rpc.mock.lastCall?.[1];
+
+  it('lädt zuerst genau eine Seite mit 50 Einträgen und blättert gezielt weiter', async () => {
+    const store = open();
+    await vi.waitFor(() => expect(store.page()?.total).toBe(3000));
+    expect(rpc).toHaveBeenCalledOnce();
+    expect(lastRequest()).toMatchObject({ p_workspace_id: 'ws-a', p_page: 1, p_page_size: 50 });
+
+    store.goToPage(60);
+    TestBed.tick();
+    expect(store.pageNumber()).toBe(60);
+    expect(store.page()?.page).toBe(1);
+    await vi.waitFor(() => expect(store.page()?.page).toBe(60));
+    expect(rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it('sucht nach einer Tipppause einmal in der Datenbank und beginnt wieder auf Seite 1', async () => {
+    const store = open();
+    await vi.waitFor(() => expect(store.page()).not.toBeNull());
+    store.goToPage(5);
+    TestBed.tick();
+    await vi.waitFor(() => expect(store.page()?.page).toBe(5));
+    rpc.mockClear();
+
+    for (const search of ['V', 'VK', ' VK-1 ']) {
+      requested.set({ ...criteria, search });
+      TestBed.tick();
+    }
+    await vi.waitFor(() => expect(store.page()?.page).toBe(1));
+
+    expect(rpc).toHaveBeenCalledOnce();
+    expect(lastRequest()).toMatchObject({ p_search: 'VK-1', p_page: 1 });
+  });
+
+  it('springt zum verlinkten Verkauf und lässt danach freies Blättern zu', async () => {
+    requested.set({ ...criteria, saleId: 'sale-9' });
+    respond = (parameters) => ({
+      data: page(parameters['p_sale_id'] ? 42 : Number(parameters['p_page'])),
+      error: null,
+    });
+    const store = open();
+    await vi.waitFor(() => expect(store.pageNumber()).toBe(42));
+    expect(lastRequest()).toMatchObject({ p_sale_id: 'sale-9' });
+
+    store.goToPage(43);
+    TestBed.tick();
+    await vi.waitFor(() => expect(store.page()?.page).toBe(43));
+    expect(lastRequest()?.['p_sale_id']).toBeUndefined();
+  });
+
+  it('liest nach einer Buchung dieselbe Seite neu', async () => {
+    const store = open();
+    store.goToPage(3);
+    TestBed.tick();
+    await vi.waitFor(() => expect(store.page()?.page).toBe(3));
+    respond = () => ({ data: page(3, 3001), error: null });
+
+    changeCount.set(1);
+    TestBed.tick();
+
+    await vi.waitFor(() => expect(store.page()?.total).toBe(3001));
+    expect(lastRequest()).toMatchObject({ p_page: 3 });
+  });
+
+  it('zeigt nach einem Kontowechsel während des Ladens nie die Seite des alten Kontos', async () => {
+    const answers = new Map<unknown, (response: PageResponse) => void>();
+    respond = (parameters) =>
+      new Promise((resolve) => answers.set(parameters['p_workspace_id'], resolve));
+    const store = open();
+    await vi.waitFor(() => expect(answers.has('ws-a')).toBe(true));
+    workspace.set({ id: 'ws-b' });
+    TestBed.tick();
+    await vi.waitFor(() => expect(answers.has('ws-b')).toBe(true));
+
+    answers.get('ws-a')!({ data: page(1, 111), error: null });
+    await Promise.resolve();
+    expect(store.page()).toBeNull();
+    answers.get('ws-b')!({ data: page(1, 222), error: null });
+    await vi.waitFor(() => expect(store.page()?.total).toBe(222));
+  });
+
+  it('meldet einen Ladefehler und lädt auf Wunsch neu', async () => {
+    respond = () => ({ data: null, error: new Error('offline') });
+    const store = open();
+    await vi.waitFor(() => expect(store.loadError()).not.toBeNull());
+    expect(store.page()).toBeNull();
+
+    respond = () => ({ data: page(1), error: null });
+    store.reload();
+    TestBed.tick();
+    await vi.waitFor(() => expect(store.page()?.total).toBe(3000));
+    expect(store.loadError()).toBeNull();
+  });
+});

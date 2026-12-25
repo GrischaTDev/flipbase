@@ -418,27 +418,16 @@ function browser(
               number > total
                 ? []
                 : otherEntries(number, (id) => ({ id, opposite_user: { id: id + 100_000 } }));
+            if (options.sentMessage)
+              conversations[0] = { id: uuid as never, opposite_user: { id: 456 } };
             if (options.existing || options.existingOnPage === number)
               conversations[0] = { id: 10, opposite_user: { id: 456 } };
             payload = {
-              conversations: total === 1 && !options.existing ? [] : conversations,
+              conversations:
+                total === 1 && !options.existing && !options.sentMessage ? [] : conversations,
               pagination: { total_pages: number + 1 },
             };
-          } else if (path === '/api/v2/conversations/777')
-            payload = {
-              conversation: {
-                id: 777,
-                opposite_user: { id: options.wrongRecipient ? 999 : 456 },
-                item_id: options.wrongItem ? 999 : 789,
-                transaction: { id: 888, item_id: 789 },
-                messages: Object.hasOwn(options, 'conversationMessages')
-                  ? options.conversationMessages
-                  : replied
-                    ? [{ id: 11, entity: { id: 11, user_id: 123, body: command.text } }]
-                    : [],
-              },
-            };
-          else if (path.endsWith('/offers')) {
+          } else if (path.endsWith('/offers')) {
             if (options.offerThrows) throw new Error('private provider response');
             payload = { code: 0, ...(options.offerId ? { offer: { id: options.offerId } } : {}) };
           } else throw new Error('Unexpected test path');
@@ -820,7 +809,11 @@ for (const senderId of [456, 123]) {
       [confirmedFavoriteMessage, { id: 12, entity: { user_id: senderId, body: 'Manual contact' } }],
       [{ id: 12, entity: { user_id: senderId, body: 'Manual contact' } }, confirmedFavoriteMessage],
     ]) {
-      const { page, requests } = browser({ conversationMessages, offerId: 222 });
+      const { page, requests } = browser({
+        sentMessage: true,
+        conversationMessages,
+        offerId: 222,
+      });
       let priceConfirmed = false;
       assert.deepEqual(
         await sendVintedFavoriteOffer(
@@ -844,7 +837,11 @@ for (const senderId of [456, 123]) {
   });
 }
 test('rechecks the favorite conversation after server price confirmation', async () => {
-  const options = { conversationMessages: [confirmedFavoriteMessage], offerId: 222 };
+  const options = {
+    sentMessage: true,
+    conversationMessages: [confirmedFavoriteMessage],
+    offerId: 222,
+  };
   const { page, requests } = browser(options);
   let priceConfirmed = false;
   const result = await sendVintedFavoriteOffer(
@@ -1022,12 +1019,10 @@ test('normalizes line endings when verifying the favorite message before sending
     { outcome: 'sent', externalOfferId: '333' },
   );
 });
-test('falls back to messaging/main conversation read when legacy v2 conversation GET returns 404', async () => {
+test('reads the offer conversation from the messaging inbox and its plain replies', async () => {
   const { page, requests } = browser({
     offerId: 444,
     sentMessage: true,
-    rejectedPath: '/api/v2/conversations/777',
-    rejectedStatus: 404,
     messaging: (url) => {
       if (url.pathname.endsWith('/inbox')) {
         return {

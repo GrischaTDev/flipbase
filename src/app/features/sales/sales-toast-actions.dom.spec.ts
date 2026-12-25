@@ -11,6 +11,7 @@ import { ProcessReturnResult } from './services/return.service';
 import { SyncStatusService } from '../../core/services/sync-status.service';
 import { ToastService } from '../../shared/components/toast/toast.service';
 import { SalesComponent } from './sales.component';
+import { salesListRow } from '../../../test-support/sales-page.fixture';
 
 const artikel: InventoryItem = {
   id: 'item-1',
@@ -55,17 +56,16 @@ function erstelleKomponente() {
   const toast = new ToastService();
   const syncStatus = new SyncStatusService();
   const salesService = {
-    sales: signal([verkauf]),
+    loadSale: vi.fn(async () => verkauf),
   };
   const returnService = {
-    returns: signal<ReturnRecord[]>([]),
     processReturn: vi.fn<() => Promise<ProcessReturnResult>>(async () => ({
       status: 'success' as const,
       data: retoure,
       error: null,
-      problems: [],
     })),
   };
+  const detailLoading = signal(false);
   const komponente = Object.create(SalesComponent.prototype) as SalesComponent;
   const invoiceService = {
     generateInvoiceForSale: vi.fn(async () => ({
@@ -78,6 +78,9 @@ function erstelleKomponente() {
   Object.assign(komponente, {
     dialog: { frage: vi.fn(async () => true) },
     salesService,
+    detailSale: signal<Sale | null>(null),
+    detail: { isLoading: detailLoading },
+    list: { reload: vi.fn() },
     returnService,
     toast,
     syncStatus,
@@ -104,15 +107,24 @@ function erstelleKomponente() {
       notes: new FormControl(''),
     }),
   });
-  return { komponente, invoiceService, returnService, salesService, syncStatus, toast };
+  return {
+    komponente,
+    detailLoading,
+    invoiceService,
+    returnService,
+    salesService,
+    syncStatus,
+    toast,
+  };
 }
 
 describe('SalesComponent – Aktionsmeldungen', () => {
   it('öffnet und schließt den Verlauf für genau den ausgewählten Verkauf', () => {
     const { komponente } = erstelleKomponente();
 
-    komponente.openRecordHistory(verkauf);
-    expect(komponente.selectedSaleForHistory()).toEqual(verkauf);
+    const row = salesListRow(verkauf);
+    komponente.openRecordHistory(row);
+    expect(komponente.selectedSaleForHistory()).toEqual(row);
 
     komponente.closeRecordHistory();
     expect(komponente.selectedSaleForHistory()).toBeNull();
@@ -133,10 +145,10 @@ describe('SalesComponent – Aktionsmeldungen', () => {
         }),
     );
 
-    const first = komponente.openInvoiceForSale(verkauf);
-    const second = komponente.openInvoiceForSale(verkauf);
+    const first = komponente.openInvoiceForSale(verkauf.id);
+    const second = komponente.openInvoiceForSale(verkauf.id);
 
-    expect(invoiceService.generateInvoiceForSale).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(invoiceService.generateInvoiceForSale).toHaveBeenCalledOnce());
     resolve({
       data: { id: 'invoice-1' },
       error: null,
@@ -149,7 +161,7 @@ describe('SalesComponent – Aktionsmeldungen', () => {
   it('öffnet eine Rechnung erst nach bestätigter Erstellung und bestätigt nur die Neuerstellung', async () => {
     const { komponente, invoiceService, toast } = erstelleKomponente();
 
-    await komponente.openInvoiceForSale(verkauf);
+    await komponente.openInvoiceForSale(verkauf.id);
 
     expect(komponente.activeInvoice()).toMatchObject({ id: 'invoice-1' });
     expect(toast.toasts()[0]).toMatchObject({ type: 'success', title: 'Rechnung wurde erstellt.' });
@@ -161,7 +173,7 @@ describe('SalesComponent – Aktionsmeldungen', () => {
       reportedBySyncStatus: false,
     } as never);
     toast.toasts().forEach((meldung) => toast.dismiss(meldung.id));
-    await komponente.openInvoiceForSale(verkauf);
+    await komponente.openInvoiceForSale(verkauf.id);
     expect(toast.toasts()).toEqual([]);
   });
 
@@ -175,7 +187,7 @@ describe('SalesComponent – Aktionsmeldungen', () => {
       reportedBySyncStatus: true,
     } as never);
 
-    await komponente.openInvoiceForSale(verkauf);
+    await komponente.openInvoiceForSale(verkauf.id);
 
     expect(komponente.activeInvoice()).toBeNull();
     expect(toast.toasts()).toEqual([]);
@@ -190,7 +202,7 @@ describe('SalesComponent – Aktionsmeldungen', () => {
       reportedBySyncStatus: false,
     } as never);
 
-    await komponente.openInvoiceForSale(verkauf);
+    await komponente.openInvoiceForSale(verkauf.id);
 
     expect(komponente.activeInvoice()).toBeNull();
     expect(komponente.companySettingsRequired()).toBe(true);
@@ -200,10 +212,39 @@ describe('SalesComponent – Aktionsmeldungen', () => {
       description: error.message,
     });
 
-    await komponente.openInvoiceForSale(verkauf);
+    await komponente.openInvoiceForSale(verkauf.id);
     expect(komponente.companySettingsRequired()).toBe(false);
     expect(komponente.companySettingsMessage()).toBeNull();
     expect(komponente.activeInvoice()).toMatchObject({ id: 'invoice-1' });
+  });
+
+  it('liest den geöffneten Verkauf neu, solange seine Einzelheiten noch nachladen', async () => {
+    const { komponente, detailLoading, salesService } = erstelleKomponente();
+    Object.assign(komponente, { detailSale: signal<Sale | null>(verkauf) });
+    salesService.loadSale.mockResolvedValue({ ...verkauf, refund_amount: 20 });
+
+    await komponente.openReturnModal(verkauf.id);
+    expect(salesService.loadSale).not.toHaveBeenCalled();
+    expect(komponente.returnForm.controls.refundAmount.value).toBe(50);
+
+    detailLoading.set(true);
+    await komponente.openReturnModal(verkauf.id);
+    expect(salesService.loadSale).toHaveBeenCalledOnce();
+    expect(komponente.returnForm.controls.refundAmount.value).toBe(30);
+  });
+
+  it('öffnet weder Retoure noch Rechnung, wenn der Verkauf nicht geladen werden kann', async () => {
+    const { komponente, invoiceService, salesService, toast } = erstelleKomponente();
+    komponente.isReturnModalOpen.set(false);
+    salesService.loadSale.mockRejectedValue(new Error('offline'));
+
+    await komponente.openReturnModal(verkauf.id);
+    await komponente.openInvoiceForSale(verkauf.id);
+
+    expect(komponente.isReturnModalOpen()).toBe(false);
+    expect(invoiceService.generateInvoiceForSale).not.toHaveBeenCalled();
+    expect(komponente.isCreatingInvoice()).toBe(false);
+    expect(toast.toasts()).toEqual([]);
   });
 
   it('bestätigt eine erfolgreich erfasste Retoure und schließt den Dialog erst dann', async () => {
@@ -221,7 +262,6 @@ describe('SalesComponent – Aktionsmeldungen', () => {
       status: 'error',
       data: null,
       error: new Error('Retoure konnte nicht gespeichert werden'),
-      problems: [],
     });
 
     await komponente.onSubmitReturn();
@@ -243,7 +283,7 @@ describe('SalesComponent – Aktionsmeldungen', () => {
     expect('onDeleteSale' in SalesComponent.prototype).toBe(false);
     expect(
       [...root.querySelectorAll('app-button')].find(
-        (button) => button.getAttribute('(clicked)') === 'openReturnModal(sale)',
+        (button) => button.getAttribute('(clicked)') === 'openReturnModal(sale.id)',
       ) ?? null,
     ).not.toBeNull();
     expect(root.querySelector('app-table-action-button[label="Verkauf bearbeiten"]')).toBeNull();
@@ -267,7 +307,6 @@ describe('SalesComponent – Aktionsmeldungen', () => {
       status: 'success',
       data: retoure,
       error: null,
-      problems: [],
     });
     await Promise.all([first, second]);
 

@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  parseVintedActionOverview,
-  groupVintedActions,
-  describeVintedAction,
-} from './vinted-action-overview';
+import { parseVintedActionOverview, describeVintedAction } from './vinted-action-overview';
 
 const scope = { workspaceId: 'workspace-a', connectionId: 'account-a' };
 const sourceId = '25000000-0000-4000-8000-000000000051';
@@ -114,11 +110,6 @@ describe('Vinted-Aktionsübersicht', () => {
       ]),
       scope,
     ).actions;
-    const groups = groupVintedActions(actions);
-    expect(groups.running.map((entry) => entry.state)).toEqual(['running']);
-    expect(groups.queued.map((entry) => entry.state)).toEqual(['queued']);
-    expect(groups.attention.map((entry) => entry.state)).toEqual(['outcome_unknown']);
-    expect(groups.recent.map((entry) => entry.state)).toEqual(['succeeded']);
     expect(describeVintedAction(actions[0])).toBe('Angebot annehmen');
     expect(describeVintedAction(actions[1])).toBe('Nachricht wird gesendet');
     expect(describeVintedAction(actions[2])).not.toContain('angenommen');
@@ -131,7 +122,9 @@ describe('Vinted-Aktionsübersicht', () => {
       id: `negotiation:25000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
     }));
     expect(
-      groupVintedActions(parseVintedActionOverview(response(actions), scope).actions).queued,
+      parseVintedActionOverview(response(actions), scope).actions.filter(
+        ({ state }) => state === 'queued',
+      ),
     ).toHaveLength(60);
   });
 });

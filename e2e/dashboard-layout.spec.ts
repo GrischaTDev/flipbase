@@ -8,10 +8,7 @@ for (const theme of ['light', 'dark'] as const) {
     await openDashboard(page);
     const dashboard = page.locator('app-dashboard');
     await expect(dashboard.locator('[data-kpi]')).toHaveCount(4);
-    await expect(dashboard.locator('[data-kpi] svg')).toHaveCount(4);
-    await expect(dashboard.getByText('61–90 Tage', { exact: true })).toBeVisible();
-    await expect(dashboard.getByText('Zu erledigen', { exact: true })).toHaveCount(0);
-    await expect(dashboard.getByText('Bilder optimieren', { exact: true })).toHaveCount(0);
+    await expect(dashboard.getByRole('heading', { name: 'Heute im Fokus' })).toBeVisible();
     for (const width of [1664, 1440, 1200, 900, 768, 390, 320]) {
       await page.setViewportSize({ width, height: 1100 });
       await expect
@@ -26,15 +23,15 @@ for (const theme of ['light', 'dark'] as const) {
         }),
       ).toBe(true);
     }
+    const create = dashboard.getByRole('button', { name: 'Erstellen', exact: true });
+    await create.click();
+    const actions = page.getByRole('dialog', { name: 'Schnellaktionen' });
     for (const [name, href] of [
       ['Einkauf erfassen', '/purchases/new'],
       ['Verkauf erfassen', '/sales/new'],
     ])
-      await expect(dashboard.getByRole('link', { name, exact: true })).toHaveAttribute(
-        'href',
-        href,
-      );
-    await dashboard.getByRole('button', { name: 'Inserat erstellen', exact: true }).click();
+      await expect(actions.getByRole('link', { name, exact: true })).toHaveAttribute('href', href);
+    await actions.getByRole('button', { name: 'Inserat erstellen', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Inserat erstellen' });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('link', { name: 'Vinted' })).toHaveAttribute(
@@ -48,8 +45,6 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(dialog.getByText('Geplant', { exact: true })).toHaveCount(1);
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
-    await expect(
-      dashboard.getByRole('button', { name: 'Inserat erstellen', exact: true }),
-    ).toBeFocused();
+    await expect(create).toBeFocused();
   });
 }

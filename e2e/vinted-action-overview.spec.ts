@@ -3,6 +3,7 @@ import axe from 'axe-core';
 import { actionOverviewMessagesUrl, mockActionOverview } from './support/action-overview-fixture';
 import type { VintedAccountAction } from '../src/app/features/marketplaces/models/vinted-account-action';
 import { accountIds, workspaceId } from './support/marketplace-account-fixture';
+import { emptyVintedListingContent } from '../src/app/features/marketplaces/models/vinted-listing-content';
 
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
 
@@ -824,6 +825,63 @@ test('zeigt bestätigte Vinted-Veröffentlichungen im Verlauf und bricht wartend
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(publications).toContainText('Neues Tuch');
   await expect(publications.getByText('Wollschal', { exact: true })).toHaveCount(0);
+});
+
+test('setzt einen unklaren Relist außerhalb von Vinted nach dem Kontoabgleich fort @marketplace-preview', async ({
+  page,
+}) => {
+  const fixture = await mockActionOverview(page);
+  const now = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const job = {
+    ...listingJob(),
+    state: 'outcome_unknown',
+    errorCode: 'provider_unconfirmed_save_response',
+    itemTitle: 'Wollschal',
+    relistExternalId: '456',
+    relistDeletedAt: now,
+    createdAt: now,
+    updatedAt: now,
+  };
+  fixture.setListingJobs([job]);
+  await page.route('**/rest/v1/rpc/marketplace_read_listing_draft', (route) =>
+    route.fulfill({
+      json: {
+        id: job.draftId,
+        workspaceId,
+        connectionId: job.connectionId,
+        relistExternalId: '456',
+        revision: 1,
+        content: emptyVintedListingContent(),
+        images: [],
+        photoOptions: { resize: null, crops: {} },
+        inventoryItemId: null,
+        createdAt: now,
+        updatedAt: now,
+      },
+    }),
+  );
+  let releases = 0;
+  await page.route('**/rest/v1/rpc/marketplace_release_uncertain_listing_draft', (route) =>
+    ++releases === 1
+      ? route.fulfill({
+          status: 400,
+          json: {
+            code: '55000',
+            message:
+              'Gleiche deinen Vinted-Kleiderschrank vollständig ab und versuche es danach erneut.',
+          },
+        })
+      : route.fulfill({ json: { ok: true } }),
+  );
+  await page.goto('/settings/app');
+  await page.getByRole('button', { name: /Laufende Aktionen \(/ }).click();
+  await page.getByRole('tab', { name: /^Vergangen/ }).click();
+  const synced = page.waitForRequest('**/marketplace-browser/connections/sync/start');
+  await page.getByRole('button', { name: 'Relist fortsetzen', exact: true }).click();
+  await page.getByRole('button', { name: 'Geprüft und fortsetzen', exact: true }).click();
+  expect((await synced).postDataJSON()).toMatchObject({ connectionId: accountIds[0] });
+  await expect(page).toHaveURL(/\/marketplaces\/vinted\/listings\/relist-plan\/99$/);
+  expect(releases).toBe(2);
 });
 
 test('standardmäßig aus und erst nach Speichern appweit aktiv, auch nach Neuladen @marketplace-preview', async ({

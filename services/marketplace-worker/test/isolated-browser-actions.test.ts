@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { messagingIdFor } from './messaging-conversation-fixture.ts';
 import { BrowserSessionCommands } from '../src/browser-session-commands.ts';
 import { SupabaseVintedImportWriter } from '../src/supabase-vinted-import-writer.ts';
 import {
@@ -820,7 +821,8 @@ test('weist ungültige Zuordnungen vor der Dateiübergabe und vor dem Browsersta
         allow,
         undefined,
         {
-          beforeWrite: allow,
+          beginWrite: allow,
+          recordSourceDeletion: allow,
           readPhotoChunk: async () => {
             requests++;
             throw new Error('unerwartete Fotoanforderung');
@@ -1752,23 +1754,29 @@ test('ten bounded conversation details and two thousand events pass the actual i
       if (path.includes('/users/current')) return { user: { id: 123, login: 'fixture' } };
       if (path.startsWith('https://api.vinted.de/messaging/main/inbox'))
         return {
-          conversations: ids.map((id) => ({ id, unread: false, opposite_user: { id: 91 } })),
+          conversations: ids.map((_, index) => ({
+            id: messagingIdFor(index + 1),
+            unread: false,
+            opposite_user: { id: 91 },
+          })),
           pagination: { total_pages: 1 },
         };
-      if (path.startsWith('/api/v2/conversations/'))
+      const position = ids.findIndex((_, index) => path.endsWith(messagingIdFor(index + 1)));
+      if (position >= 0)
         return {
-          conversation: {
-            id: path.split('/').at(-1),
-            opposite_user: { id: 91 },
-            messages: Array.from({ length: 200 }, (_, index) => ({
+          id: messagingIdFor(position + 1),
+          core_id_deprecated: ids[position],
+          is_unread_by_current_user: false,
+          opposite_users: [{ data: { id: 91 } }],
+          messages: Array.from({ length: 200 }, (_, index) => ({
+            conversation_id: messagingIdFor(position + 1),
+            data: {
               entity_type: 'offer_request_message',
-              id:
-                '8'.repeat(28) +
-                String(ids.indexOf(path.split('/').at(-1) ?? '') * 200 + index).padStart(4, '0'),
+              id: '8'.repeat(28) + String(position * 200 + index).padStart(4, '0'),
               entity: { user_id: 91, body: 'Hallo' },
               created_at_ts: '2026-10-08T08:01:00.000Z',
-            })),
-          },
+            },
+          })),
         };
       return { items: [], user_feedbacks: [], pagination: { total_pages: 1 } };
     },

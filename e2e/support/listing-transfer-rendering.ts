@@ -8,7 +8,6 @@ import { CategoryPickerComponent } from '../../src/app/shared/components/categor
 import { KleinanzeigenPublicationPanelComponent } from '../../src/app/features/marketplaces/components/kleinanzeigen-publication-panel/kleinanzeigen-publication-panel.component';
 import { ListingTransferActionComponent } from '../../src/app/features/marketplaces/components/listing-transfer-action/listing-transfer-action.component';
 import { ListingTransferDialogComponent } from '../../src/app/features/marketplaces/components/listing-transfer-dialog/listing-transfer-dialog.component';
-import { KleinanzeigenListingFieldsComponent } from '../../src/app/features/marketplaces/components/kleinanzeigen-listing-fields/kleinanzeigen-listing-fields.component';
 import { ModalShellComponent } from '../../src/app/shared/components/modal-shell/modal-shell.component';
 import { ButtonComponent } from '../../src/app/shared/components/button/button.component';
 import { NoticeBannerComponent } from '../../src/app/shared/components/notice-banner/notice-banner.component';
@@ -52,10 +51,6 @@ export const listingTransferRendering = [
   {
     type: ListingTransferDialogComponent,
     path: 'src/app/features/marketplaces/components/listing-transfer-dialog/listing-transfer-dialog.component.ts',
-  },
-  {
-    type: KleinanzeigenListingFieldsComponent,
-    path: 'src/app/features/marketplaces/components/kleinanzeigen-listing-fields/kleinanzeigen-listing-fields.component.ts',
   },
   {
     type: ModalShellComponent,

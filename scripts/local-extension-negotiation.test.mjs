@@ -341,7 +341,7 @@ test('local inbox imports real offers and payments with provider time, never scr
     async (path) =>
       path.endsWith('/current')
         ? { user: { id: 9, login: 'seller' } }
-        : path.startsWith('/api/v2/inbox')
+        : path.startsWith('inbox:')
           ? {
               conversations: [
                 { ...conversation, updated_at: '2026-10-09T10:12:00Z', unread: false },

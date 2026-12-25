@@ -25,30 +25,20 @@ const claim = {
 function fixture(
   options: {
     response?: (url: URL) => Response;
-    simulatedNow?: () => number;
-    revokeAfterRead?: boolean;
     revoked?: boolean;
     storageThrows?: boolean;
   } = {},
 ) {
   const calls: { url: URL; init: RequestInit | undefined }[] = [];
-  let checks = 0;
   const store = new SupabaseMarketplaceListingStore({
     url: 'https://supabase.example.test',
     serviceRoleKey: 'private-test-secret',
-    now: options.simulatedNow ?? (() => Date.parse('2026-10-09T12:00:00Z')),
+    now: () => Date.parse('2026-10-09T12:00:00Z'),
     fetch: async (input, init) => {
       const url = new URL(String(input));
       calls.push({ url, init });
       if (url.pathname.endsWith('_check')) {
-        checks++;
-        const absolute = Date.parse(claim.scope.listingWrite!.absoluteExpiresAt);
-        const now = options.simulatedNow?.();
-        if (
-          options.revoked ||
-          (options.revokeAfterRead && checks > 1) ||
-          (now !== undefined && now >= absolute)
-        )
+        if (options.revoked)
           return Response.json({
             active: false,
             sessionId: null,
@@ -58,10 +48,7 @@ function fixture(
         return Response.json({
           active: true,
           sessionId: claim.scope.listingWrite!.sessionId,
-          expiresAt:
-            now === undefined
-              ? claim.scope.listingWrite!.expiresAt
-              : new Date(Math.min(now + 90_000, absolute)).toISOString(),
+          expiresAt: claim.scope.listingWrite!.expiresAt,
           absoluteExpiresAt: claim.scope.listingWrite!.absoluteExpiresAt,
         });
       }
@@ -79,12 +66,12 @@ function fixture(
   });
   return { store, calls };
 }
-test('downloads only a claimed original through the private bucket and rechecks permission', async () => {
+test('downloads only a claimed original through the private bucket after one permission check', async () => {
   const f = fixture();
   const photo = await f.store.loadPhoto(claim, image.id);
   assert.deepEqual(photo, { id: image.id, fileName: 'jacke.png', mimeType: 'image/png', bytes });
   assert.deepEqual(Object.keys(photo).sort(), ['bytes', 'fileName', 'id', 'mimeType']);
-  assert.equal(f.calls.length, 3);
+  assert.equal(f.calls.length, 2);
   const download = f.calls[1]!;
   assert.equal(download.url.origin, 'https://supabase.example.test');
   assert.equal(
@@ -98,13 +85,10 @@ test('downloads only a claimed original through the private bucket and rechecks 
     'Bearer private-test-secret',
   );
 });
-test('revoked permission prevents download and revocation during reading prevents handing over bytes', async () => {
+test('revoked permission prevents the download', async () => {
   const f = fixture({ revoked: true });
   await assert.rejects(f.store.loadPhoto(claim, image.id), /Foto/);
   assert.equal(f.calls.length, 1);
-  const late = fixture({ revokeAfterRead: true });
-  await assert.rejects(late.store.loadPhoto(claim, image.id), /Foto/);
-  assert.equal(late.calls.length, 3);
 });
 test('foreign, absent or unsafe photo references never produce an HTTP request', async () => {
   for (const storagePath of [
@@ -170,7 +154,7 @@ test('oversized metadata and mixed browser rights cannot open the private downlo
     assert.equal(f.calls.length, 0);
   }
 });
-test('stream overflow is cancelled before reading the rest or rechecking authorization', async () => {
+test('stream overflow is cancelled before reading the rest', async () => {
   let cancelled = false;
   const f = fixture({
     response: () =>
@@ -311,7 +295,7 @@ test('HTTP 200 with a truncated original has a safe diagnostic and an unchanged 
   });
 });
 
-test('cloud preflight rejects a short second original before any adapter mutation; relist continuation is publish-only', async () => {
+test('every original is loaded once; a short one stops before publishing', async () => {
   const output: Record<string, unknown>[] = [];
   const stderr = mock.method(process.stderr, 'write', (chunk: string | Uint8Array) => {
     output.push(JSON.parse(String(chunk)));
@@ -322,42 +306,21 @@ test('cloud preflight rejects a short second original before any adapter mutatio
     id: String(BigInt(image.id) + 1n),
     storagePath: image.storagePath.replace(/[^/]+$/, '20000000-0000-4000-8000-000000000099.png'),
   };
+  const current = { ...claim, snapshot: { ...claim.snapshot, images: [image, image2] } };
   try {
-    for (const mode of ['fresh_short', 'relist_short', 'relist_ok', 'late_short'] as const) {
-      const current = {
-        ...claim,
-        snapshot: {
-          ...claim.snapshot,
-          images: [image, image2],
-          ...(mode.startsWith('relist')
-            ? { relistExternalId: '98765', relistStage: 'publish' as const }
-            : {}),
-        },
-      };
-      let secondReads = 0;
+    for (const isShort of [false, true]) {
       const f = fixture({
-        response: (url) => {
-          const second = url.pathname.endsWith(image2.storagePath);
-          if (second) secondReads++;
-          const short =
-            second &&
-            ((mode.endsWith('_short') && mode !== 'late_short') ||
-              (mode === 'late_short' && secondReads === 2));
-          return new Response(short ? bytes.slice(0, -1) : bytes, {
-            status: 200,
-            headers: { 'Content-Type': 'image/png', 'Content-Length': String(bytes.length) },
-          });
-        },
+        response: (url) =>
+          new Response(
+            isShort && url.pathname.endsWith(image2.storagePath) ? bytes.slice(0, -1) : bytes,
+            { headers: { 'Content-Type': 'image/png', 'Content-Length': String(bytes.length) } },
+          ),
       });
       const calls: string[] = [];
       const browser: Pick<BrowserInfo, 'submitListing'> = {
-        submitListing: async (_account, _action, s, begin, _authorize, load) => {
-          calls.push('adapter');
-          if (mode.startsWith('relist')) assert.equal(s.relistStage, 'publish');
-          await load(image.id);
-          await begin();
-          calls.push('picker');
-          await load(image2.id);
+        submitListing: async (_account, _action, snapshot, beginWrite, _authorize, loadPhoto) => {
+          for (const original of snapshot.images) await loadPhoto(original.id);
+          await beginWrite();
           calls.push('publish');
           return {
             outcome: 'confirmed',
@@ -373,161 +336,40 @@ test('cloud preflight rejects a short second original before any adapter mutatio
         {
           open: async () => current.scope.listingWrite!.sessionId,
           run: async (_scope, _id, operation) => operation(browser as BrowserInfo),
-          close: async () => {
-            calls.push('close');
-          },
+          close: async () => undefined,
         },
         {
-          preflightPhotos: f.store.preflightPhotos.bind(f.store),
           loadPhoto: f.store.loadPhoto.bind(f.store),
           check: f.store.check.bind(f.store),
           loadCategoryPath: async () => [5],
           begin: async () => {
             calls.push('begin');
           },
-          finish: async (_claim, result, stage) => {
-            calls.push(result.outcome + ':' + (stage ?? ''));
+          recordSourceDeletion: async () => assert.fail('Kein Relist'),
+          finish: async (_claim, result, { stage, isRetryable }) => {
+            calls.push([result.outcome, stage, isRetryable].join(':'));
           },
         },
+        () => Date.parse('2026-10-09T12:00:00Z'),
       );
       await runner.run(current);
-      const shortPreflight = mode === 'fresh_short' || mode === 'relist_short';
-      const expected = shortPreflight
-        ? ['failed:photo_download', 'close']
-        : mode === 'late_short'
-          ? ['adapter', 'begin', 'picker', 'outcome_unknown:photo_download', 'close']
-          : ['adapter', 'begin', 'picker', 'publish', 'confirmed:', 'close'];
-      assert.deepEqual(calls, expected, mode);
-      assert.equal(
-        f.calls.filter(({ url }) => url.pathname.includes('/storage/')).length,
-        shortPreflight ? 2 : 4,
-        mode,
+      assert.deepEqual(
+        calls,
+        isShort ? ['failed:photo_download:true'] : ['begin', 'publish', 'confirmed::false'],
       );
+      assert.equal(f.calls.filter(({ url }) => url.pathname.includes('/storage/')).length, 2);
     }
     assert.deepEqual(
       output.filter((entry) => entry.event === 'marketplace_listing_original_photo_failed'),
-      Array.from({ length: 3 }, () => ({
-        event: 'marketplace_listing_original_photo_failed',
-        reason: 'response_body_short',
-        ordinal: 2,
-      })),
+      [
+        {
+          event: 'marketplace_listing_original_photo_failed',
+          reason: 'response_body_short',
+          ordinal: 2,
+        },
+      ],
     );
   } finally {
     stderr.mock.restore();
-  }
-});
-
-test('preflight handles the full twenty-photo count with one sequential storage read and two lease checks each', async () => {
-  const images = Array.from({ length: 20 }, (_, index) => ({
-    ...image,
-    id: String(BigInt(image.id) + BigInt(index)),
-    storagePath: image.storagePath.replace(
-      /[^/]+$/,
-      `20000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}.png`,
-    ),
-  }));
-  const f = fixture();
-  let refreshes = 0;
-  await f.store.preflightPhotos(
-    { ...claim, snapshot: { ...claim.snapshot, images } },
-    () => assert.fail('Unexpected photo failure'),
-    async () => {
-      assert.equal(f.calls.length, refreshes++ * 3);
-    },
-  );
-  assert.equal(refreshes, 20);
-  assert.equal(f.calls.length, 60);
-  for (const [index, original] of images.entries()) {
-    assert.ok(f.calls[index * 3]!.url.pathname.endsWith('_check'));
-    assert.ok(f.calls[index * 3 + 1]!.url.pathname.endsWith(original.storagePath));
-    assert.ok(f.calls[index * 3 + 2]!.url.pathname.endsWith('_check'));
-  }
-});
-
-test('photo preflight renews the broker idle lease but respects the 10-minute hard cap', async () => {
-  for (const [imageCount, secondsPerPhoto, expectedReads, expectedOutcome] of [
-    [20, 25, 20, 'confirmed'],
-    [20, 40, 15, 'failed'],
-  ] as const) {
-    const start = Date.parse('2026-10-09T12:00:00Z');
-    const absolute = Date.parse(claim.scope.listingWrite!.absoluteExpiresAt);
-    let now = start;
-    let brokerExpiry = start + 90_000;
-    let reads = 0;
-    let began = false;
-    let adapterCalls = 0;
-    let closes = 0;
-    let outcome = '';
-    let failedAt: string | undefined;
-    const images = Array.from({ length: imageCount }, (_, index) => ({
-      ...image,
-      id: String(BigInt(image.id) + BigInt(index)),
-      storagePath: image.storagePath.replace(
-        /[^/]+$/,
-        `20000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}.png`,
-      ),
-    }));
-    const current = { ...claim, snapshot: { ...claim.snapshot, images } };
-    const f = fixture({
-      simulatedNow: () => now,
-      response: () => {
-        reads++;
-        now += 1_000 * secondsPerPhoto;
-        return new Response(bytes, { headers: { 'Content-Type': 'image/png' } });
-      },
-    });
-    const adapter: Pick<BrowserInfo, 'submitListing'> = {
-      submitListing: async (_account, _action, _snapshot, beforeWrite) => {
-        adapterCalls++;
-        assert.equal(reads, imageCount, 'every photo must pass before the native adapter runs');
-        assert.ok(now > start + 90_000 && now < absolute);
-        await beforeWrite();
-        return {
-          outcome: 'confirmed',
-          action: 'publish',
-          externalId: '999',
-          externalAccountId: claim.accountId,
-          providerState: 'active',
-          verifiedAt: new Date(now).toISOString(),
-        };
-      },
-    };
-    const runner = new MarketplaceListingRunner(
-      {
-        open: async () => current.scope.listingWrite!.sessionId,
-        run: async (_scope, _id, operation) => {
-          assert.ok(
-            now < brokerExpiry && now < absolute,
-            'the broker may not renew an expired lease',
-          );
-          brokerExpiry = Math.min(now + 90_000, absolute);
-          return operation(adapter as BrowserInfo);
-        },
-        close: async () => {
-          closes++;
-        },
-      },
-      {
-        preflightPhotos: f.store.preflightPhotos.bind(f.store),
-        loadPhoto: f.store.loadPhoto.bind(f.store),
-        check: f.store.check.bind(f.store),
-        loadCategoryPath: async () => [5],
-        begin: async () => {
-          began = true;
-        },
-        finish: async (_claim, result, stage) => {
-          outcome = result.outcome;
-          failedAt = stage;
-        },
-      },
-    );
-    await runner.run(current);
-    assert.equal(outcome, expectedOutcome);
-    assert.equal(reads, expectedReads);
-    assert.equal(began, expectedOutcome === 'confirmed');
-    assert.equal(adapterCalls, expectedOutcome === 'confirmed' ? 1 : 0);
-    assert.equal(failedAt, expectedOutcome === 'failed' ? 'photo_download' : undefined);
-    assert.equal(closes, 1);
-    assert.ok(brokerExpiry <= absolute && now <= absolute);
   }
 });

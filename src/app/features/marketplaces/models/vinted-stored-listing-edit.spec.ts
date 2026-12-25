@@ -3,13 +3,13 @@ import { listingCurrentContentFixture } from '../../../../../services/marketplac
 import { parseVintedListingCategoryFields } from '../../../../../services/marketplace-worker/src/vinted-listing-contracts';
 import { createMarketplaceFixtures } from '../testing/marketplace-fixtures';
 import { parseMarketplacePage } from './marketplace-response';
-import {
-  applyStoredVintedListingEdit,
-  storedVintedListingEdit,
-} from './vinted-stored-listing-edit';
+import { storedVintedListingEdit } from './vinted-stored-listing-edit';
 import { vintedListingEditSelection, withVintedListingBrand } from './vinted-listing-edit-form';
 import type { VintedListingCategoryFields } from './vinted-listing-category-fields';
-import { resolveVintedListingEditIntent } from '../../../../../supabase/functions/_shared/vinted-listing-edit-intent.mjs';
+import {
+  applyStoredVintedListingEdit,
+  resolveVintedListingEditIntent,
+} from '../../../../../supabase/functions/_shared/vinted-listing-edit-intent.mjs';
 
 function fixture() {
   const current = listingCurrentContentFixture();

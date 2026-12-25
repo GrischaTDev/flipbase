@@ -286,7 +286,10 @@
   // Mit readTransaction ergänzt der Abruf Chats mit offenem Käuferangebot um die Transaktion.
   async function readMessagingConversation(read, id, readTransaction) {
     if (!messagingId(id)) return null;
-    const body = await read('https://api.vinted.de/messaging/main/conversations/' + id);
+    const body = await read(conversationUrl + id);
+    return normalizeMessagingConversation(body, id, readTransaction);
+  }
+  async function normalizeMessagingConversation(body, id, readTransaction) {
     const externalId = identifier(body?.core_id_deprecated);
     if (
       !externalId ||
@@ -323,18 +326,42 @@
       return { conversation };
     }
   }
-  // Verhandlungsaufträge kennen nur die bisherige Gesprächsnummer. Die Messaging-UUID wird
-  // über das Postfach gesucht und jeweils am Gespräch gegen `core_id_deprecated` bestätigt.
-  const negotiationMessagingIds = new Map();
-  async function resolveMessagingConversation(read, accountId, coreId) {
+  // Aufträge kennen die bisherige Gesprächsnummer. Die Messaging-UUID kommt aus dem gespeicherten
+  // Gespräch oder aus dem Postfach und wird immer am Gespräch gegen `core_id_deprecated` bestätigt.
+  const conversationUrl = 'https://api.vinted.de/messaging/main/conversations/';
+  const knownMessagingIds = new Map();
+  function rememberMessagingId(key, uuid) {
+    if (knownMessagingIds.size >= 500 && !knownMessagingIds.has(key))
+      knownMessagingIds.delete(knownMessagingIds.keys().next().value);
+    knownMessagingIds.set(key, uuid);
+  }
+  const isConversationGone = (error) => [404, 410].includes(error?.httpStatus ?? error?.status);
+  async function readKnownConversation(read, uuid) {
+    try {
+      const body = await read(conversationUrl + uuid);
+      return body?.id === uuid ? body : null;
+    } catch (error) {
+      if (isConversationGone(error)) return null;
+      throw error;
+    }
+  }
+  async function findMessagingConversation(read, accountId, coreId, storedMessagingId) {
     if (!identifier(accountId) || !identifier(coreId)) return null;
     const key = accountId + ':' + coreId;
-    const cached = negotiationMessagingIds.get(key);
-    if (cached) {
-      const detail = await readMessagingConversation(read, cached).catch(() => null);
-      if (detail?.conversation.id === coreId) return detail;
-      negotiationMessagingIds.delete(key);
+    for (const uuid of new Set([knownMessagingIds.get(key), storedMessagingId])) {
+      if (!messagingId(uuid)) continue;
+      const body = await readKnownConversation(read, uuid);
+      if (identifier(body?.core_id_deprecated) === coreId) {
+        rememberMessagingId(key, uuid);
+        return body;
+      }
     }
+    knownMessagingIds.delete(key);
+    const otherConversations = new Set(
+      [...knownMessagingIds].flatMap(([known, uuid]) =>
+        known.startsWith(accountId + ':') ? [uuid] : [],
+      ),
+    );
     const readInbox = createInboxReader(read);
     let detailReads = 0;
     for (let page = 1; page <= 5; page++) {
@@ -344,18 +371,28 @@
       if (!Array.isArray(rows) || !Number.isSafeInteger(totalPages)) return null;
       for (const row of rows) {
         const uuid = record(row)?.id;
-        if (!messagingId(uuid) || detailReads >= 50) continue;
+        if (!messagingId(uuid) || otherConversations.has(uuid)) continue;
+        if (detailReads >= 50) return null;
         detailReads++;
-        const detail = await readMessagingConversation(read, uuid);
-        if (!detail) continue;
-        if (negotiationMessagingIds.size >= 500 && !negotiationMessagingIds.has(key))
-          negotiationMessagingIds.delete(negotiationMessagingIds.keys().next().value);
-        negotiationMessagingIds.set(accountId + ':' + detail.conversation.id, uuid);
-        if (detail.conversation.id === coreId) return detail;
+        const body = await readKnownConversation(read, uuid);
+        const foundId = identifier(body?.core_id_deprecated);
+        if (!foundId) continue;
+        rememberMessagingId(accountId + ':' + foundId, uuid);
+        if (foundId === coreId) return body;
       }
-      if (detailReads >= 50 || page >= totalPages) break;
+      if (page >= totalPages) break;
     }
     return null;
+  }
+  async function resolveMessagingConversation(
+    read,
+    accountId,
+    coreId,
+    storedMessagingId,
+    readTransaction,
+  ) {
+    const body = await findMessagingConversation(read, accountId, coreId, storedMessagingId);
+    return body ? normalizeMessagingConversation(body, body.id, readTransaction) : null;
   }
 
   // Cursor sind an einen einzigen Kontoabruf gebunden. Keine Fortsetzung aus einem anderen Konto.
@@ -416,6 +453,7 @@
     notificationKind,
     createInboxReader,
     readMessagingConversation,
+    findMessagingConversation,
     resolveMessagingConversation,
     withNegotiationTransaction,
     messagingId,

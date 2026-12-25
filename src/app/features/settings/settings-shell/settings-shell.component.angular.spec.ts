@@ -96,7 +96,6 @@ describe('SettingsShellComponent', () => {
         },
       ],
     }).compileComponents();
-    TestBed.inject(PageLayoutService).setNewDesign(true);
   });
 
   it('zeigt den Bereich Marktplätze in der Navigation an', () => {
@@ -179,10 +178,6 @@ describe('SettingsShellComponent', () => {
     expect(fixture.nativeElement.querySelector('h1')?.textContent).toContain('Daten & Protokolle');
     await fixture.componentInstance.onMobileSectionChange('/master-data');
     expect(router.url).toBe('/master-data');
-    TestBed.inject(PageLayoutService).setNewDesign(false);
-    expect(
-      fixture.componentInstance.navigation().some((item) => item.path === '/master-data'),
-    ).toBe(false);
   });
 
   it('begrenzt Einstellungen auf den Viewport und gibt ihn beim Verlassen wieder frei', () => {

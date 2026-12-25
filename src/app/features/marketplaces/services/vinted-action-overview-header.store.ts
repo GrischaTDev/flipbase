@@ -7,8 +7,8 @@ import { ToastService } from '../../../shared/components/toast/toast.service';
 import { describeVintedAction, type VintedAction } from '../models/vinted-action-overview';
 import {
   canDiscardFailedRelisting,
-  canResumeRelisting,
   canReconcileListingPublication,
+  isRelistingAwaitingDecision,
   isVintedListingConfirmationPending,
   vintedListingJobLabel,
   type VintedListingJob,
@@ -103,7 +103,7 @@ export class VintedActionOverviewHeaderStore {
       ? (this.snapshot()?.listings ?? []).filter(
           ({ job }) =>
             job.state === 'confirmed' ||
-            canResumeRelisting(job) ||
+            isRelistingAwaitingDecision(job) ||
             !dismissed.has(vintedListingDismissKey(job)),
         )
       : [];
@@ -342,7 +342,7 @@ export class VintedActionOverviewHeaderStore {
             return (
               isVintedListingConfirmationPending(job) ||
               canDiscardFailedRelisting(job) ||
-              canResumeRelisting(job) ||
+              isRelistingAwaitingDecision(job) ||
               canReconcileListingPublication(job) ||
               recentFailure(job.updatedAt)
             );

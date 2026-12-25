@@ -132,13 +132,13 @@ describe('Persönliche Marktplatzauswahl', () => {
     );
     const service = TestBed.inject(MarketplaceSettingsService);
     await service.load('user-a', 'workspace-a');
-    expect(service.isEbayEnabled()).toBe(false);
+    expect(service.isMarketplaceEnabled('ebay')).toBe(false);
     await service.load('user-b', 'workspace-a');
     expect(service.settings()).toEqual(enabled);
     await service.load('user-a', 'workspace-b');
     expect(service.settings()).toEqual(enabled);
     await service.load('user-a', 'workspace-a');
-    expect(service.isEbayEnabled()).toBe(false);
+    expect(service.isMarketplaceEnabled('ebay')).toBe(false);
   });
 
   it('verwirft verspätete Antworten nach einem Kontextwechsel', async () => {
@@ -157,7 +157,7 @@ describe('Persönliche Marktplatzauswahl', () => {
     await service.load('user-a', 'workspace-a');
     db.failSave();
     await service.setMarketplaceEnabled('vinted', false);
-    expect(service.isVintedEnabled()).toBe(true);
+    expect(service.isMarketplaceEnabled('vinted')).toBe(true);
     expect(service.error()).toBeTruthy();
     expect(service.saving()).toBe(false);
   });

@@ -1,10 +1,10 @@
 import type { AccountScope } from './marketplace.models';
 import type { MarketplaceSyncSourceResults } from './marketplace-sync-results';
 
-export interface BrowserTestScope extends AccountScope {
+export interface CloudBrowserScope extends AccountScope {
   cloudSetupId?: string;
 }
-export type BrowserTestInput =
+export type CloudBrowserInput =
   | { kind: 'click'; x: number; y: number }
   | { kind: 'drag'; points: BrowserDragPoint[] }
   | { kind: 'type'; value: string }
@@ -16,7 +16,7 @@ export interface BrowserDragPoint {
   elapsedMs: number;
 }
 
-export interface BrowserTestAvailability {
+export interface CloudBrowserAvailability {
   available: boolean;
   readOnly: boolean;
   outdated?: boolean;

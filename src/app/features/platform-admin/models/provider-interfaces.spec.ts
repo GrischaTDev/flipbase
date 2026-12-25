@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   applyProbeResults,
   filterInterfaces,
+  interfaceChannels,
+  interfaceFiles,
   methodBadgeTone,
   parseBundleScanResult,
   parseProbeResponse,
   PROVIDER_INTERFACES,
+  statusBadgePresentation,
   summarizeInterfaces,
 } from './provider-interfaces';
 
@@ -14,24 +17,18 @@ describe('Schnittstellen-Modell', () => {
     expect(methodBadgeTone('GET')).toBe('neutral');
     expect(methodBadgeTone('POST')).toBe('brand');
     expect(methodBadgeTone('PUT')).toBe('brand');
-    expect(methodBadgeTone('DELETE')).toBe('critical');
   });
 
   it('fasst Statuswerte zusammen und filtert nach Plattform, Status, Bereich und Suche', () => {
     const summary = summarizeInterfaces(PROVIDER_INTERFACES);
-    expect(summary.total).toBe(14);
-    expect(summary.ok).toBe(10);
-    expect(summary.warn).toBe(3);
-    expect(summary.error).toBe(1);
-    expect(summary.primaryErrorPath).toContain('/api/v2/conversations');
-
-    const warnings = filterInterfaces(PROVIDER_INTERFACES, {
-      platform: 'vinted',
-      status: 'warn',
-      area: 'all',
-      query: 'core_id',
+    expect(summary).toMatchObject({
+      total: PROVIDER_INTERFACES.length,
+      ok: 0,
+      warn: 1,
+      error: 0,
+      firstWarning: 'Gesprächsverlauf',
+      firstError: null,
     });
-    expect(warnings.map((entry) => entry.id)).toEqual([]);
 
     const uuidDetail = filterInterfaces(PROVIDER_INTERFACES, {
       platform: 'vinted',
@@ -39,7 +36,14 @@ describe('Schnittstellen-Modell', () => {
       area: 'Postfach & Chat',
       query: 'uuid',
     });
-    expect(uuidDetail.map((entry) => entry.id)).toEqual(['vinted-messaging-conversation-detail']);
+    expect(uuidDetail.map((entry) => entry.id)).toEqual(['messaging-conversation']);
+  });
+
+  it('zeigt vor der ersten Prüfung keine Erreichbarkeit an', () => {
+    const entry = PROVIDER_INTERFACES.find((item) => item.id === 'current-user')!;
+    expect(statusBadgePresentation(entry)).toEqual({ tone: 'neutral', label: 'Ungeprüft' });
+    expect(interfaceChannels(entry)).toEqual(['Cloud-Worker']);
+    expect(interfaceFiles(entry)).toContain('vinted-account-import.ts');
   });
 
   it('übernimmt Live-Proben inkl. Latenzverlauf und lehnt ungültige Antworten ab', () => {
@@ -47,7 +51,7 @@ describe('Schnittstellen-Modell', () => {
       checkedAt: '2026-12-15T22:00:00.000Z',
       results: [
         {
-          id: 'vinted-favorite-inquiries',
+          id: 'favorite-inquiry',
           status: 'ok',
           httpStatus: 200,
           latencyMs: 118,
@@ -58,7 +62,7 @@ describe('Schnittstellen-Modell', () => {
       ],
     });
     const updated = applyProbeResults(PROVIDER_INTERFACES, parsed.results);
-    const entry = updated.find((item) => item.id === 'vinted-favorite-inquiries')!;
+    const entry = updated.find((item) => item.id === 'favorite-inquiry')!;
     expect(entry.latencyMs).toBe(118);
     expect(entry.latencyHistory).toEqual([118]);
     expect(entry.history).toHaveLength(1);

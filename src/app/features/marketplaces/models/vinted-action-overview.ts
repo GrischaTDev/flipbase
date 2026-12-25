@@ -136,22 +136,6 @@ function parseWaitReason(value: unknown): VintedAction['waitReason'] {
     return value;
   throw new MarketplaceResponseError();
 }
-export function groupVintedActions(actions: readonly VintedAction[]) {
-  const oldestFirst = (first: VintedAction, second: VintedAction) =>
-    Date.parse(first.createdAt) - Date.parse(second.createdAt) || first.id.localeCompare(second.id);
-  const newestFirst = (first: VintedAction, second: VintedAction) =>
-    Date.parse(second.updatedAt) - Date.parse(first.updatedAt) || first.id.localeCompare(second.id);
-  return {
-    running: actions.filter((action) => action.state === 'running').sort(oldestFirst),
-    queued: actions.filter((action) => action.state === 'queued').sort(oldestFirst),
-    attention: actions
-      .filter((action) => action.state === 'failed' || action.state === 'outcome_unknown')
-      .sort(newestFirst),
-    recent: actions
-      .filter((action) => ['succeeded', 'cancelled', 'skipped'].includes(action.state))
-      .sort(newestFirst),
-  };
-}
 export function describeVintedAction(action: VintedAction): string {
   // Reihenfolge: offen, läuft, erledigt, fehlgeschlagen, nicht bestätigt.
   const labels: Record<VintedActionKind, readonly [string, string, string, string, string]> = {

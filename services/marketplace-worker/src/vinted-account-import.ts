@@ -1252,8 +1252,7 @@ async function vintedJson(
       ) => {
         const area = requestPath.startsWith('https://api.vinted.de/messaging/main/inbox')
           ? 'inbox'
-          : requestPath.startsWith('/api/v2/conversations/') ||
-              requestPath.startsWith('https://api.vinted.de/messaging/main/conversations/')
+          : requestPath.startsWith('https://api.vinted.de/messaging/main/conversations/')
             ? 'messages'
             : requestPath.startsWith('/api/v2/transactions/')
               ? 'sales'
@@ -1498,7 +1497,7 @@ async function pages(
   authorize: () => Promise<void>,
   stage: VintedImportStage,
   context?: SourceReadContext,
-  untilConversationId?: string,
+  untilMessagingId?: string,
   options?: {
     maxPages?: number;
     treatLimitAsPartial?: boolean;
@@ -1534,9 +1533,7 @@ async function pages(
       // Unbekannte Zeilen bleiben ein Teilstand, selbst wenn die Pagination vollständig ist.
       if (
         items.some(
-          (item) =>
-            !identifier(record(item)?.['id']) &&
-            !(key === 'conversations' && isMessagingId(record(item)?.['id'])),
+          (item) => !(key === 'conversations' ? isMessagingId : identifier)(record(item)?.['id']),
         )
       )
         return { values, result: { status: 'partial', failure: 'invalid_response' } };
@@ -1545,14 +1542,7 @@ async function pages(
       if (key === 'conversations' && items.length === 0)
         return { values, result: { status: 'complete' } };
       if (number >= totalPages) return { values, result: { status: 'complete' } };
-      if (
-        untilConversationId &&
-        items.some(
-          (item) =>
-            record(item)?.['id'] === untilConversationId ||
-            identifier(record(item)?.['id']) === untilConversationId,
-        )
-      )
+      if (untilMessagingId && items.some((item) => record(item)?.['id'] === untilMessagingId))
         return { values, result: { status: 'partial' } };
     } catch (error) {
       return { values, result: sourceFailure(stage, error, number > 1) };
@@ -1996,8 +1986,7 @@ export async function readVintedAccountImport(
       if (Array.isArray(rows))
         for (const row of rows) {
           const key = record(row)?.['id'];
-          const id = isMessagingId(key) ? key : identifier(key);
-          if (id) inboxPages.set(id, number);
+          if (isMessagingId(key)) inboxPages.set(key, number);
         }
       return response;
     },
@@ -2006,8 +1995,7 @@ export async function readVintedAccountImport(
     'conversations',
     reads,
     requestedConversation
-      ? (previousById.get(requestedConversation.externalId)?.messagingId ??
-          requestedConversation.externalId)
+      ? previousById.get(requestedConversation.externalId)?.messagingId
       : undefined,
     {
       // Beim Erst-Abgleich großer Postfächer (~2.000 Chats) zuerst die aktuellsten 5 Seiten
@@ -2029,10 +2017,7 @@ export async function readVintedAccountImport(
   for (const raw of conversations.values) {
     const row = record(raw);
     const key = row?.['id'];
-    if (!isMessagingId(key)) {
-      resolved.push(raw);
-      continue;
-    }
+    if (!isMessagingId(key)) continue;
     let id = mappedIds.get(key);
     if (
       !id &&
@@ -2187,16 +2172,13 @@ export async function readVintedAccountImport(
     detailAttempts.set(id, new Date(Date.now()).toISOString());
     let conversation: unknown;
     try {
-      const messagingId = messagingIds.get(id);
       conversation =
         preparedDetails.get(id) ??
-        (messagingId
-          ? await readMessagingConversation(
-              (url) => vintedJson(page, url, reads),
-              messagingId,
-              (path) => vintedJson(page, path, reads),
-            )
-          : await vintedJson(page, `/api/v2/conversations/${id}`, reads));
+        (await readMessagingConversation(
+          (url) => vintedJson(page, url, reads),
+          messagingIds.get(id) ?? '',
+          (path) => vintedJson(page, path, reads),
+        ));
       const relation = record(record(conversation)?.['conversation']);
       if (identifier(relation?.['id']) !== id || !Array.isArray(relation?.['messages'])) {
         const sourceReadFailure = { area: 'messages', issue: 'conversation_shape' } as const;
@@ -2233,11 +2215,7 @@ export async function readVintedAccountImport(
       }
       const rows = check?.['conversations'];
       const same = Array.isArray(rows)
-        ? rows.find((candidate) =>
-            messagingIds.has(id)
-              ? record(candidate)?.['id'] === messagingIds.get(id)
-              : identifier(record(candidate)?.['id']) === id,
-          )
+        ? rows.find((candidate) => record(candidate)?.['id'] === messagingIds.get(id))
         : null;
       const inboxStillUnread = record(same)?.['unread'] === true;
       const partnerMatches = identifier(record(relation?.['opposite_user'])?.['id']) === partnerId;
@@ -2248,11 +2226,6 @@ export async function readVintedAccountImport(
         !inboxStillUnread ||
         (!allowPortalUnreadDetail && (!detailPreservedUnread || !partnerMatches))
       ) {
-        if (!isAccountBanned && !messagingIds.has(id))
-          throw new VintedImportReadError(
-            'messages',
-            new VintedImportRequestError('invalid_response'),
-          );
         // Liste und Detail können zeitlich auseinanderliegen. Den bisherigen Chat unverändert lassen.
         if (reads.sourceFailures.length < 8)
           reads.sourceFailures.push({
@@ -2282,7 +2255,7 @@ export async function readVintedAccountImport(
         ? { transactionId: previous.saleTransactionId, sellerId: previous.saleSellerId }
         : undefined;
     const saleRead = vintedConversationSaleRead(relation, identity.id, observedAt, previousSale);
-    const escrowOrderId = messagingIds.has(id) ? identifier(relation?.['escrowOrderId']) : null;
+    const escrowOrderId = identifier(relation?.['escrowOrderId']);
     const orderSale =
       !!escrowOrderId &&
       (previousSale
@@ -2315,10 +2288,13 @@ export async function readVintedAccountImport(
               reads.sourceFailures.push({ area: 'sales', issue: 'transaction_shape' });
             throw new VintedImportRequestError('invalid_response');
           }
-          if (orderSale && relation && current) {
+          // Der Chat nennt höchstens die Transaktionsnummer; Sendung und Aktionen stehen im Verkauf.
+          if (relation && current) {
+            const known = record(relation['transaction']);
             relation['transaction'] = {
+              ...known,
               id: transactionId,
-              seller_id: current['seller_id'],
+              seller_id: current['seller_id'] ?? known?.['seller_id'],
               shipment_id: record(current['shipment'])?.['id'],
               available_actions: current['available_actions'],
             };
@@ -2378,7 +2354,7 @@ export async function readVintedAccountImport(
     const currentIds = new Set(
       current.values.map((value) => {
         const key = record(value)?.['id'];
-        return isMessagingId(key) ? (mappedIds.get(key) ?? null) : identifier(key);
+        return isMessagingId(key) ? (mappedIds.get(key) ?? null) : null;
       }),
     );
     const removedIds = new Set<string>();

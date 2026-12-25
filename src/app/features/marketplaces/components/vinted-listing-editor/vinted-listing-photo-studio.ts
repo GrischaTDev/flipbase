@@ -3,7 +3,6 @@ import { ElementRef, inject, signal } from '@angular/core';
 import type { CroppedImageResult } from '../../../../shared/components/image-cropper-modal/image-cropper-modal.component';
 import type { ListingImageDraft } from '../../../../shared/components/listing-image-editor/listing-image-draft';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
-import { vintedListingPhotoDigest } from '../../models/vinted-listing-source';
 import {
   emptyVintedListingPhotoAdjustment,
   isNeutralVintedListingPhotoAdjustment,
@@ -135,7 +134,7 @@ export class VintedListingPhotoStudio {
       !this.photos.images().length ||
       this.session.saving() ||
       this.session.preparingPhotos() ||
-      this.session.preparingTemplatePhotos() ||
+      this.session.preparingSourcePhotos() ||
       this.publicationOpen()
     )
       return;
@@ -162,7 +161,7 @@ export class VintedListingPhotoStudio {
       !this.session.workspaceId() ||
       !this.store.canManage() ||
       this.session.saving() ||
-      this.session.preparingTemplatePhotos() ||
+      this.session.preparingSourcePhotos() ||
       this.photos.images().length >= 20
     )
       return;
@@ -289,16 +288,6 @@ export class VintedListingPhotoStudio {
     return null;
   }
 
-  async acceptBackgroundReplacement(photo: Blob): Promise<void> {
-    const editor = this.backgroundEditor();
-    if (!editor) return;
-    await this.acceptStudioBackground({
-      key: editor.photo.key,
-      source: editor.source,
-      file: photo,
-    });
-  }
-
   async acceptStudioBackground(photo: RelistBackgroundReplacement): Promise<void> {
     const index = this.photos.images().findIndex(({ key }) => key === photo.key);
     if (index < 0) return;
@@ -334,7 +323,6 @@ export class VintedListingPhotoStudio {
     const context = this.session.loadedContext;
     const active = () =>
       this.session.current(generation, context) && this.backgroundEditor() === editor;
-    const needsDigest = this.session.activeSource()?.mode === 'relist';
     this.savingBackgroundPhoto.set(true);
     this.backgroundPhotoError.set(null);
     try {
@@ -342,8 +330,8 @@ export class VintedListingPhotoStudio {
         photos.length > 1 || editor.seriesPhotos.length > 1 || this.aiListingFolderId() !== null;
       const folderId = shouldGroup ? await this.ensureAiListingFolder(editor.workspaceId) : null;
       if (!active()) return;
-      const replacements: { key: string; file: Blob; digest?: string }[] = [];
-      for (const { key, file, source } of photos) {
+      const replacements: { key: string; file: Blob }[] = [];
+      for (const { key, file } of photos) {
         if (
           !['image/png', 'image/jpeg', 'image/webp'].includes(file.type) ||
           file.size < 1 ||
@@ -351,18 +339,13 @@ export class VintedListingPhotoStudio {
         ) {
           throw new Error('Das bearbeitete Foto konnte nicht gespeichert werden.');
         }
-        const existingDigest = this.photos.backgroundSourceDigests.get(key);
-        const digest = needsDigest
-          ? (existingDigest ?? (await vintedListingPhotoDigest(source)))
-          : undefined;
-        if (!active()) return;
         const title = this.fields.form.controls.title.value.trim();
         void this.mediaLibrary.saveBestEffort(editor.workspaceId, file, {
           source: 'ai_background',
           label: title ? `KI-Hintergrund · ${title}` : 'KI-Hintergrund',
           ...(folderId ? { folderId } : {}),
         });
-        replacements.push({ key, file, ...(digest ? { digest } : {}) });
+        replacements.push({ key, file });
       }
       this.photos.replaceWithAiBackgrounds(replacements);
       this.backgroundEditor.set(null);
@@ -442,15 +425,6 @@ export class VintedListingPhotoStudio {
   resetSinglePhotoSlider(key: Exclude<keyof VintedListingPhotoAdjustment, 'flipX'>): void {
     if (this.session.saving() || this.session.preparingPhotos()) return;
     this.updatePhotoAdjustment({ [key]: 0 });
-  }
-
-  formatPhotoSliderValue(
-    key: Exclude<keyof VintedListingPhotoAdjustment, 'flipX'>,
-    unit: string,
-  ): string {
-    const value = this.photos.activePhotoAdjustment()[key];
-    const prefix = value > 0 && key !== 'sharpness' && key !== 'denoise' ? '+' : '';
-    return `${prefix}${value}${unit}`;
   }
 
   togglePhotoFlipX(): void {
@@ -617,7 +591,6 @@ export class VintedListingPhotoStudio {
     this.photos.perPhotoAdjustments.set({});
     this.photos.photoBackgroundReplacements.set({});
     this.photos.restoreAllDirectBackgroundOriginals();
-    this.photos.backgroundSourceDigests.clear();
     this.photos.photoBackgroundCalm.set({});
     this.photos.images.update((list) => list.map((item) => (item.crop ? resetCrop(item) : item)));
     this.fields.markChanged();

@@ -138,19 +138,14 @@ export const SETTINGS_GROUPS: readonly SettingsNavigationGroup[] = [
   },
 ];
 
-export function settingsGroups(
-  role: WorkspaceRole | null,
-  shopActive: boolean,
-  newDesign: boolean,
-) {
+export function settingsGroups(role: WorkspaceRole | null, shopActive: boolean) {
   return SETTINGS_GROUPS.map((group) => ({
     ...group,
     items: group.items.filter((item) => {
       if (role === 'member') return item.path === 'notifications';
       if (role === 'accountant') return ACCOUNTANT_SETTINGS_SECTIONS.includes(item.path);
-      if (item.path === MASTER_DATA_NAVIGATION.path) return newDesign;
       if (role === 'admin' && item.path === 'subscription') return false;
-      return !newDesign || item.path !== 'store' || !shopActive;
+      return item.path !== 'store' || !shopActive;
     }),
   })).filter((group) => group.items.length > 0);
 }

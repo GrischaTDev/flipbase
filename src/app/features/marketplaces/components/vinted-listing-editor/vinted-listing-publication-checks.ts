@@ -42,16 +42,17 @@ export class VintedListingPublicationChecks {
         ? this.session.progress() || 'Entwurf wird gespeichert …'
         : this.session.conflict()
           ? 'Versionskonflikt'
-          : this.hasUnsavedChanges()
-            ? 'Änderungen noch nicht gespeichert'
-            : this.session.draft()
-              ? 'Entwurf gespeichert'
-              : 'Noch kein Entwurf angelegt',
+          : this.session.relistingListing()
+            ? // „Neu einstellen“ legt keinen eigenen Entwurf in der Entwurfsliste ab.
+              ''
+            : this.hasUnsavedChanges()
+              ? 'Änderungen noch nicht gespeichert'
+              : this.session.draft()
+                ? 'Entwurf gespeichert'
+                : 'Noch kein Entwurf angelegt',
   );
   readonly hasUnsavedChanges = computed(() =>
-    this.session.activePlannedJob()
-      ? this.relist.hasPlannedRelistingChanges()
-      : this.session.dirty(),
+    this.session.plannedJob() ? this.relist.hasPlannedRelistingChanges() : this.session.dirty(),
   );
   readonly canSave = computed(
     () =>
@@ -63,7 +64,7 @@ export class VintedListingPublicationChecks {
       !this.session.imageEditing() &&
       !this.session.preparingPhotos() &&
       !this.session.preparingSource() &&
-      !this.session.preparingTemplatePhotos() &&
+      !this.session.preparingSourcePhotos() &&
       !this.session.conflict() &&
       !this.discount.hasVisibleInvalidFavoriteDiscount() &&
       this.session.dirty(),
@@ -110,7 +111,7 @@ export class VintedListingPublicationChecks {
     const sizeError = this.photoSizeError();
     if (sizeError) errors['photos'] = sizeError;
     const categoryId = this.fields.currentCategoryId();
-    if (this.session.relisting() || categoryId === null) return errors;
+    if (this.session.editingRelistPlan() || categoryId === null) return errors;
     const category = this.fields.categories().find((value) => value.id === categoryId);
     if (
       this.fields.categoryLoading() ||
@@ -139,7 +140,7 @@ export class VintedListingPublicationChecks {
       accountIssue: this.fields.accountIssue(),
       schema: this.fields.categorySchema(),
       brandAvailable: this.fields.brandAvailable(),
-      relisting: this.session.relisting(),
+      relisting: this.session.editingRelistPlan(),
     }),
   );
   readonly additionalFieldErrors = computed(() =>
@@ -203,15 +204,6 @@ export class VintedListingPublicationChecks {
     ),
     ...(this.photoSizeError() ? { photos: this.photoSizeError()! } : {}),
   }));
-  readonly publicationHint = computed(
-    () =>
-      this.fields.accountIssue() ??
-      (this.fields.currentCategoryId() === null
-        ? 'Wähle eine Kategorie, um die passenden Artikelangaben auszufüllen.'
-        : this.fields.categorySchema() === null
-          ? 'Ergänze die Artikelangaben. Server- und Kontofreigabe werden vor der Veröffentlichung geprüft.'
-          : 'Ergänze die markierten Angaben. Server- und Kontofreigabe werden beim Veröffentlichen geprüft.'),
-  );
   readonly canPreparePublication = computed(() => {
     const draft = this.session.draft();
     const account = this.store
@@ -235,11 +227,11 @@ export class VintedListingPublicationChecks {
       !this.fields.selectedAccount()?.accountBanned &&
       !this.fields.categoryLoading() &&
       !this.fields.catalogLoading() &&
-      !this.session.preparingTemplatePhotos() &&
+      !this.session.preparingSourcePhotos() &&
       !this.publicationOpen() &&
       !this.studio.backgroundEditor() &&
       !this.studio.loadingBackgroundPhoto() &&
-      (!this.session.activePlannedJob() || this.relist.hasPlannedRelistingChanges()) &&
+      (!this.session.plannedJob() || this.relist.hasPlannedRelistingChanges()) &&
       !this.discount.hasVisibleInvalidFavoriteDiscount(),
   );
   readonly publicationScope = computed(() =>

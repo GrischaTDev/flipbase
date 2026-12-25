@@ -9,11 +9,7 @@ import {
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
-import {
-  LucideArrowLeft as ArrowLeft,
-  LucideMail as Mail,
-  LucideSend as Send,
-} from '@lucide/angular';
+import { LucideArrowLeft as ArrowLeft, LucideMail as Mail } from '@lucide/angular';
 import { AuthService } from '../../../../core/services/auth.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
@@ -32,7 +28,6 @@ export class PasswordResetRequestComponent implements OnInit {
   readonly back = output<void>();
 
   readonly mailIcon = Mail;
-  readonly sendIcon = Send;
   readonly backIcon = ArrowLeft;
 
   readonly isSending = signal(false);

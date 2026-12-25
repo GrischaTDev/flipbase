@@ -39,6 +39,7 @@ import {
   type VintedListingDraftCursor,
   type VintedListingDraftOverview,
 } from '../../services/vinted-listing-draft.service';
+import { VintedUncertainPublicationService } from '../../services/vinted-uncertain-publication.service';
 import {
   VintedListingStorageError,
   type VintedListingDraft,
@@ -79,6 +80,7 @@ import { VintedWorkspaceCacheService } from '../../services/vinted-workspace-cac
     NoticeBannerComponent,
     LoadingIndicatorComponent,
   ],
+  providers: [VintedUncertainPublicationService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0' },
 })
@@ -90,6 +92,7 @@ export class VintedListingDraftsComponent {
   private readonly accountView = inject(VintedAccountViewService);
   private readonly workspace = inject(WorkspaceService);
   private readonly api = inject(VintedListingDraftService);
+  private readonly uncertainPublications = inject(VintedUncertainPublicationService);
   private readonly images = inject(VintedListingImageService);
   private readonly jobs = inject(VintedListingJobService);
   private readonly workspaceCache = inject(VintedWorkspaceCacheService);
@@ -347,24 +350,10 @@ export class VintedListingDraftsComponent {
         this.currentPublication(draft, job) &&
         this.canRelease(draft);
       if (!accepted || !stillCurrent()) return;
-      try {
-        await this.api.releaseUncertain(draft, job);
-      } catch (error) {
-        if (!(error instanceof VintedListingStorageError) || error.code !== 'sync_required')
-          throw error;
-        if (!stillCurrent()) return;
-        this.announcement.set('Vinted-Kleiderschrank wird abgeglichen.');
-        const synced = await this.store.syncConnection(job.connectionId);
-        if (!stillCurrent()) return;
-        if (!synced)
-          throw new Error(
-            this.store.mutationError() ??
-              'Der Vinted-Abgleich ist nicht abgeschlossen. Der Entwurf bleibt gesperrt.',
-            { cause: error },
-          );
-        await this.api.releaseUncertain(draft, job);
-      }
-      if (!stillCurrent()) return;
+      const released = await this.uncertainPublications.release(draft, job, stillCurrent, () =>
+        this.announcement.set('Vinted-Kleiderschrank wird abgeglichen.'),
+      );
+      if (!released) return;
       this.rows.update((rows) =>
         rows.map((row) =>
           row.id === draft.id && row.publication?.id === job.id
@@ -383,13 +372,7 @@ export class VintedListingDraftsComponent {
     } catch (error) {
       if (this.current(generation, context)) {
         this.announcement.set('');
-        this.toast.error(
-          error instanceof VintedListingStorageError && error.code === 'sync_required'
-            ? 'Vinted hat den Kleiderschrank nur teilweise oder nicht rechtzeitig abgeglichen. Der Entwurf bleibt gesperrt.'
-            : error instanceof Error
-              ? error.message
-              : 'Der Entwurf konnte nicht freigegeben werden.',
-        );
+        this.toast.error(this.uncertainPublications.errorMessage(error));
       }
     } finally {
       this.releasingId.set(null);

@@ -1,12 +1,12 @@
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
-import { TaxPeriodSummaryComponent } from './components/tax-period-summary/tax-period-summary.component';
 import '@angular/compiler';
 import { registerLocaleData } from '@angular/common';
 import localeDe from '@angular/common/locales/de';
-import { signal, ɵresolveComponentResources } from '@angular/core';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { prepareMarketplaceRendering } from '../../../../e2e/support/marketplace-rendering';
 import { AccountingComponent } from './accounting.component';
 import { TaxCalculationResult } from '../../core/models/flipbase.models';
 import { TaxEngineService } from './services/tax-engine.service';
@@ -18,114 +18,17 @@ import { BankReconciliationService } from './services/bank-reconciliation.servic
 import { TablePreferencesService } from '../../core/services/table-preferences.service';
 import { ACCOUNTING_TABLE_CONFIG } from '../../core/config/table-defaults.config';
 import type { BankTransaction } from '../../core/models/bank-reconciliation.models';
-import { CustomSelectComponent } from '../../shared/components/custom-select/custom-select.component';
-import { CustomSearchInputComponent } from '../../shared/components/custom-search-input/custom-search-input.component';
-import { TableColumnMenuComponent } from '../../shared/components/table-column-menu/table-column-menu.component';
-import { TableSortHeaderComponent } from '../../shared/components/table-sort-header/table-sort-header.component';
-import { BadgeComponent } from '../../shared/components/badge/badge.component';
-import { CardComponent } from '../../shared/components/card/card.component';
-import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
-import { DataTableComponent } from '../../shared/components/data-table/data-table.component';
-import { ButtonComponent } from '../../shared/components/button/button.component';
-import { TableActionButtonComponent } from '../../shared/components/table-action-button/table-action-button.component';
-import { readTestComponentResource } from '../../../test-support/test-component-resources';
 
-interface InputMetadata {
-  inputs: Record<string, unknown>;
-  declaredInputs: Record<string, string>;
-}
-const snapshots = new Map<unknown, InputMetadata>();
-function registerInputs(component: unknown, names: string[]) {
-  const metadata = (component as { ɵcmp: InputMetadata }).ɵcmp;
-  snapshots.set(component, { inputs: metadata.inputs, declaredInputs: metadata.declaredInputs });
-  metadata.inputs = {
-    ...metadata.inputs,
-    ...Object.fromEntries(names.map((name) => [name, [name, 1, null]])),
-  };
-  metadata.declaredInputs = {
-    ...metadata.declaredInputs,
-    ...Object.fromEntries(names.map((name) => [name, name])),
-  };
-}
-
+let restoreBindings: (() => void) | undefined;
 beforeAll(async () => {
   registerLocaleData(localeDe);
-  await ɵresolveComponentResources(readTestComponentResource);
-  registerInputs(TaxPeriodSummaryComponent, ['summary', 'salesCount', 'reviewCount']);
-  registerInputs(PageHeaderComponent, ['appearance', 'title', 'subtitle', 'icon']);
-  registerInputs(CardComponent, ['padding', 'rounded', 'variant']);
-  registerInputs(DataTableComponent, [
-    'ariaLabel',
-    'searchValue',
-    'searchPlaceholder',
-    'searchAriaLabel',
-    'searchEnabled',
-    'toolbarVisible',
-    'columns',
-    'sortOptions',
-    'currentSort',
-    'viewModified',
-    'loading',
-    'errorMessage',
-    'hasRows',
-    'loadingText',
-    'emptyTitle',
-    'emptyText',
+  restoreBindings = await prepareMarketplaceRendering([
+    { type: AccountingComponent, path: 'src/app/features/accounting/accounting.component.ts' },
   ]);
-  registerInputs(ButtonComponent, [
-    'link',
-    'queryParams',
-    'variant',
-    'tone',
-    'size',
-    'icon',
-    'iconOnly',
-    'disabled',
-    'ariaLabel',
-    'ariaPressed',
-    'title',
-  ]);
-  registerInputs(TableActionButtonComponent, [
-    'icon',
-    'label',
-    'tone',
-    'disabled',
-    'loading',
-    'link',
-    'href',
-    'queryParams',
-  ]);
-  registerInputs(CustomSelectComponent, [
-    'options',
-    'value',
-    'variant',
-    'widthClass',
-    'ariaLabel',
-    'size',
-  ]);
-  registerInputs(CustomSearchInputComponent, [
-    'value',
-    'placeholder',
-    'ariaLabel',
-    'variant',
-    'size',
-  ]);
-  registerInputs(TableColumnMenuComponent, [
-    'columns',
-    'sortOptions',
-    'currentSort',
-    'viewModified',
-  ]);
-  registerInputs(TableSortHeaderComponent, ['label', 'sortField', 'currentSort', 'description']);
-  registerInputs(BadgeComponent, ['tone', 'marker', 'mono']);
 });
 afterAll(() => {
   TestBed.resetTestingModule();
-  for (const [component, snapshot] of snapshots) {
-    const metadata = (component as { ɵcmp: InputMetadata }).ɵcmp;
-    metadata.inputs = snapshot.inputs;
-    metadata.declaredInputs = snapshot.declaredInputs;
-  }
+  restoreBindings?.();
 });
 
 const complete: TaxCalculationResult = {
@@ -199,6 +102,7 @@ describe('Steuerjournal – ungeklärte Kosten', () => {
         {
           provide: SalesService,
           useValue: {
+            keepAllLoaded: vi.fn(),
             sales: signal([]),
             loadedWorkspaceId: signal('w'),
             isLoading: signal(false),
@@ -305,12 +209,11 @@ describe('Steuerjournal – ungeklärte Kosten', () => {
     );
     expect(actions.map((button) => button.textContent?.trim())).toEqual(['§ 25a Journal']);
     expect(actions.every((button) => button.disabled)).toBe(true);
-    expect(element.querySelectorAll('[data-finance-value]')).toHaveLength(4);
     expect(
-      Array.from(element.querySelectorAll('[data-finance-value]'))
-        .slice(1)
-        .every((value) => value.textContent?.trim() === 'Prüfen'),
-    ).toBe(true);
+      Array.from(element.querySelectorAll('app-summary-metric'), (metric) =>
+        metric.textContent?.includes('Zu prüfen'),
+      ),
+    ).toEqual([false, true, true, true]);
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
     fixture.componentInstance.printInvoice();
     expect(print).not.toHaveBeenCalled();
@@ -350,7 +253,7 @@ describe('Steuerjournal – ungeklärte Kosten', () => {
       true,
     );
     expect(rows[1].querySelectorAll('td')[5].classList.contains('text-fb-success')).toBe(false);
-    expect(element.querySelector('[role="status"]')?.textContent).toContain(
+    expect(element.querySelector('[role="status"]')?.textContent?.replace(/\s+/g, ' ')).toContain(
       'Ohne Vorsteuer und nachträgliche Korrekturen',
     );
     expect(

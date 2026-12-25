@@ -295,22 +295,6 @@ export class SupabaseMarketplaceOperationStore {
     );
   }
 
-  async recoverUnfinished(): Promise<void> {
-    const url = new URL('/rest/v1/marketplace_operations', this.baseUrl);
-    url.searchParams.set('state', 'in.(queued,running)');
-    const response = await this.request(url, {
-      method: 'PATCH',
-      headers: { ...this.serverHeaders(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        state: 'failed',
-        error_code: 'interrupted',
-        finished_at: new Date().toISOString(),
-      }),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!response.ok) throw new Error('Auftragswiederherstellung fehlgeschlagen');
-  }
-
   private operationUrl(scope: BrowserSessionScope, id: string): URL {
     const url = new URL('/rest/v1/marketplace_operations', this.baseUrl);
     url.searchParams.set('id', `eq.${id}`);

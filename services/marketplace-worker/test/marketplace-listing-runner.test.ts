@@ -16,6 +16,7 @@ import {
   type CloudListingClaim,
 } from '../src/marketplace-listing-runner.ts';
 import type { BrowserInfo } from '../src/cloud-browser-contracts.ts';
+import type { VintedListingSaveDiagnostic } from '../src/vinted-browser-listing-save.ts';
 import type { MarketplaceListingResult } from '../../../supabase/functions/_shared/marketplace-listing-contracts.d.ts';
 
 import { listingClaimFixture as claim } from './fixtures/marketplace-listing-claim.ts';
@@ -28,6 +29,7 @@ const confirmed: MarketplaceListingResult = {
   providerState: 'processing',
   verifiedAt: '2026-10-09T12:00:00.000Z',
 };
+const fixtureNow = () => Date.parse('2026-10-09T12:00:00Z');
 function fixture(
   options: {
     beginLost?: boolean;
@@ -38,21 +40,24 @@ function fixture(
     unsupported?: boolean;
     readPhoto?: boolean;
     photoThrows?: boolean | Error;
-    photoAfterBegin?: boolean;
     revokeAfterPhoto?: boolean;
     concurrentBegin?: boolean;
     categoryThrows?: boolean;
     requireCategory?: boolean;
     preflightError?: Error;
+    photoFailure?: Error;
     result?: MarketplaceListingResult;
-    saveDiagnostic?: Parameters<
-      NonNullable<Parameters<NonNullable<BrowserInfo['submitListing']>>[7]>
-    >[0];
+    saveDiagnostic?: VintedListingSaveDiagnostic;
+    /** Ablauf eines Relists; `missing` heißt, das alte Inserat war schon weg. */
+    deletion?: 'deleted' | 'missing' | 'unconfirmed';
+    isPublishDue?: boolean;
+    now?: () => number;
   } = {},
 ) {
   const calls: string[] = [],
     results: MarketplaceListingResult[] = [],
-    stages: (string | undefined)[] = [];
+    stages: (string | undefined)[] = [],
+    retries: boolean[] = [];
   let revoked = false;
   let latePhoto: (() => Promise<unknown>) | undefined;
   const browser: BrowserInfo = {
@@ -64,27 +69,42 @@ function fixture(
             _account,
             _action,
             _snapshot,
-            beforeWrite,
+            beginWrite,
             authorize,
             loadPhoto,
             categoryPath,
-            onSaveUnconfirmed,
+            { recordSourceDeletion, onSaveUnconfirmed },
           ) => {
             if (options.requireCategory) assert.deepEqual(categoryPath, [5, 6]);
             calls.push('preflight');
             await authorize();
             if (options.preflightError) throw options.preflightError;
             latePhoto = () => loadPhoto(claim.snapshot.images[0]!.id);
-            if (options.readPhoto && !options.photoAfterBegin) {
+            if (options.readPhoto) {
               await latePhoto();
               calls.push('photo-received');
+              if (options.photoFailure) throw options.photoFailure;
+            }
+            if (options.deletion) {
+              if (options.deletion !== 'missing') {
+                await beginWrite();
+                calls.push('delete');
+              }
+              if (options.deletion === 'unconfirmed')
+                return { outcome: 'failed', errorCode: 'relisting_delete_verify_unconfirmed' };
+              const receipt = { externalId: '23', verifiedAt: '2026-10-09T12:00:00.000Z' };
+              if (!(await recordSourceDeletion(receipt)))
+                return {
+                  outcome: 'relisting_deleted',
+                  externalAccountId: claim.accountId,
+                  ...receipt,
+                };
             }
             if (options.concurrentBegin) {
-              const starts = await Promise.allSettled([beforeWrite(), beforeWrite()]);
+              const starts = await Promise.allSettled([beginWrite(), beginWrite()]);
               assert.equal(starts.filter((start) => start.status === 'fulfilled').length, 1);
               assert.equal(starts.filter((start) => start.status === 'rejected').length, 1);
-            } else await beforeWrite();
-            if (options.readPhoto && options.photoAfterBegin) await latePhoto();
+            } else await beginWrite();
             calls.push('provider');
             if (options.providerThrows)
               throw options.providerThrows instanceof Error
@@ -96,7 +116,6 @@ function fixture(
         } satisfies Pick<BrowserInfo, 'submitListing'>)),
   };
   const store = {
-    preflightPhotos: async () => undefined,
     loadCategoryPath: async (_claim: CloudListingClaim) => {
       assert.equal(_claim.jobId, claim.jobId);
       calls.push('category');
@@ -111,10 +130,19 @@ function fixture(
       calls.push('begin');
       if (options.beginLost) throw new Error('lost');
     },
-    finish: async (_job: CloudListingClaim, result: MarketplaceListingResult, stage?: string) => {
+    recordSourceDeletion: async () => {
+      calls.push('record');
+      return options.isPublishDue !== false;
+    },
+    finish: async (
+      _job: CloudListingClaim,
+      result: MarketplaceListingResult,
+      details: { stage?: string; isRetryable: boolean },
+    ) => {
       calls.push('finish');
       results.push(result);
-      stages.push(stage);
+      stages.push(details.stage);
+      retries.push(details.isRetryable);
       if (options.finishLost) throw new Error('lost');
     },
     loadPhoto: async (_job: CloudListingClaim, imageId: string) => {
@@ -152,7 +180,8 @@ function fixture(
     calls,
     results,
     stages,
-    runner: new MarketplaceListingRunner(broker, store),
+    retries,
+    runner: new MarketplaceListingRunner(broker, store, options.now ?? fixtureNow),
     latePhoto: () => latePhoto!(),
   };
 }
@@ -178,7 +207,7 @@ test('the real session broker preserves a safe failure and confirms cleanup once
           : mode === 'upload'
             ? {
                 readPhoto: true,
-                providerThrows: new VintedListingReadError('photo_upload_other_form', 201),
+                photoFailure: new VintedListingReadError('photo_upload_other_form', 201),
               }
             : {
                 preflightError:
@@ -215,7 +244,7 @@ test('the real session broker preserves a safe failure and confirms cleanup once
           stop: async () => undefined,
         },
       });
-      const runner = new MarketplaceListingRunner(broker, listing.store);
+      const runner = new MarketplaceListingRunner(broker, listing.store, fixtureNow);
       if (mode === 'uncertain_stop') {
         await assert.rejects(runner.run(claim), /Wiederherstellung/);
         assert.equal(released, false);
@@ -232,7 +261,7 @@ test('the real session broker preserves a safe failure and confirms cleanup once
           [
             {
               event:
-                mode === 'after_begin' || mode === 'upload'
+                mode === 'after_begin'
                   ? 'marketplace_listing_write_failed'
                   : 'marketplace_listing_preflight_failed',
               jobId: claim.jobId,
@@ -270,12 +299,6 @@ test('photo failure before Begin cannot create an uncertain write or trigger the
   assert.ok(!f.calls.includes('begin'));
   assert.ok(!f.calls.includes('provider'));
   assert.equal(f.results[0]?.outcome, 'failed');
-});
-test('photo failure after an upload may have begun stays unknown', async () => {
-  const f = fixture({ readPhoto: true, photoThrows: true, photoAfterBegin: true });
-  await f.runner.run(claim);
-  assert.ok(f.calls.includes('begin'));
-  assert.equal(f.results[0]?.outcome, 'outcome_unknown');
 });
 test('revocation between photo download and transfer blocks the adapter and Begin', async () => {
   const f = fixture({ readPhoto: true, revokeAfterPhoto: true });
@@ -317,11 +340,29 @@ test('an unreadable category cache reports its cause before provider preparation
   assert.ok(!f.calls.includes('begin'));
   assert.equal(f.results[0]?.outcome, 'failed');
 });
-test('a missing Begin acknowledgment prevents every provider write', async () => {
+test('a missing Begin acknowledgment prevents every provider write and may be tried again', async () => {
   const f = fixture({ beginLost: true });
   await f.runner.run(claim);
   assert.ok(!f.calls.includes('provider'));
-  assert.deepEqual(f.results, [{ outcome: 'outcome_unknown', errorCode: 'begin_unconfirmed' }]);
+  assert.deepEqual(f.results, [{ outcome: 'failed', errorCode: 'provider_unavailable' }]);
+  assert.deepEqual(f.stages, ['begin']);
+  assert.deepEqual(f.retries, [true]);
+});
+test('too little session time stops before Begin instead of risking an unclear publication', async () => {
+  const absoluteExpiresAt = Date.parse(claim.scope.listingWrite!.absoluteExpiresAt);
+  for (const [remainingMs, isStarted] of [
+    [59_999, false],
+    [60_000, true],
+  ] as const) {
+    const f = fixture({ now: () => absoluteExpiresAt - remainingMs });
+    await f.runner.run(claim);
+    assert.equal(f.calls.includes('begin'), isStarted);
+    assert.equal(f.calls.includes('provider'), isStarted);
+    if (!isStarted) {
+      assert.deepEqual(f.stages, ['session_timeout']);
+      assert.deepEqual(f.retries, [true]);
+    }
+  }
 });
 test('unavailable adapter fails without recording a write start', async () => {
   const f = fixture({ unsupported: true });
@@ -335,68 +376,59 @@ test('authorization failure prevents provider preparation and write', async () =
   assert.ok(!f.calls.includes('preflight'));
   assert.ok(!f.calls.includes('begin'));
 });
-test('known photo failures unlock a new draft without retrying or assuming a publication', async () => {
-  for (const providerThrows of [
-    new VintedListingReadError('photo_preview_timeout_url'),
-    new VintedListingReadError('photo_upload_rejected'),
-    new VintedListingReadError('photo_upload_unseen'),
-    new VintedListingReadError('photo_upload_pending'),
-    new VintedListingReadError('photo_input_not_ready'),
-    new VintedListingReadError('photo_form_error'),
-    new VintedListingReadError('photo_receipt_without_tile'),
-    new VintedListingReadError('save_button_blocked'),
-    new VintedListingReadError('publish_button'),
-    new VintedListingReadError('photo_upload_other_form'),
-    new MarketplaceBrowserSessionEndedError('interrupted', {
-      listingReadStep: 'photo_preview_local',
-      isSessionClosed: true,
-    }),
-  ]) {
-    const f = fixture({ providerThrows });
+test('technical failures before publishing may be retried, rejections and wrong details may not', async () => {
+  for (const [step, isRetryable] of [
+    ['photo_preview_timeout_url', true],
+    ['photo_upload_network', true],
+    ['photo_input_not_ready', true],
+    ['save_button_blocked', true],
+    ['brand_open_covered', true],
+    ['photo_upload_rejected', false],
+    ['photo_form_error', false],
+    ['identity_login', false],
+    ['brand_match', false],
+  ] as const) {
+    const f = fixture({ preflightError: new VintedListingReadError(step) });
     await f.runner.run(claim);
     assert.deepEqual(f.results, [{ outcome: 'failed', errorCode: 'provider_unavailable' }]);
-    assert.equal(f.calls.filter((call) => call === 'begin').length, 1);
-    assert.equal(f.calls.filter((call) => call === 'provider').length, 1);
+    assert.deepEqual(f.retries, [isRetryable], step);
+    assert.ok(!f.calls.includes('begin'));
   }
-  const relist = fixture({
-    providerThrows: new VintedListingReadError('photo_preview_timeout_url'),
+  const ended = fixture({
+    preflightError: new MarketplaceBrowserSessionEndedError('interrupted', {
+      listingReadStep: 'photo_preview_confirm',
+      isSessionClosed: true,
+    }),
   });
-  await relist.runner.run({ ...claim, snapshot: { ...claim.snapshot, relistExternalId: '456' } });
-  assert.deepEqual(relist.results, [
-    { outcome: 'outcome_unknown', errorCode: 'provider_unavailable' },
-  ]);
+  await ended.runner.run(claim);
+  assert.deepEqual(ended.stages, ['photo_preview_confirm']);
+  assert.ok(!ended.calls.includes('close'));
 });
-test('provider exception after begin is unknown and hides provider details', async () => {
-  for (const stage of [
-    'photo_prepare',
-    'photo_upload',
-    'photo_preview',
-    'package',
-    'form_verify',
+test('provider exception after Begin is unknown, never retried and hides provider details', async () => {
+  for (const [error, stage] of [
+    [new VintedListingReadError('identity'), 'identity'],
+    [new VintedListingReadError('photo_upload_network'), 'photo_upload_network'],
+    [new Error('secret-provider-detail'), 'provider'],
   ] as const) {
-    const f = fixture({ providerThrows: new VintedListingReadError(stage) });
+    const f = fixture({ providerThrows: error });
     await f.runner.run(claim);
     assert.deepEqual(f.results, [
       { outcome: 'outcome_unknown', errorCode: 'provider_unavailable' },
     ]);
     assert.deepEqual(f.stages, [stage]);
+    assert.deepEqual(f.retries, [false]);
   }
 });
 
 test('an ended session is named as a timeout, a withdrawn permission stays an authorization failure', async () => {
-  for (const [absoluteExpiresAt, stage] of [
-    [new Date(Date.now() - 1_000).toISOString(), 'session_timeout'],
-    [new Date(Date.now() + 600_000).toISOString(), 'authorization'],
+  const absoluteExpiresAt = Date.parse(claim.scope.listingWrite!.absoluteExpiresAt);
+  for (const [now, stage] of [
+    [absoluteExpiresAt, 'session_timeout'],
+    [absoluteExpiresAt - 600_000, 'authorization'],
   ] as const) {
-    const f = fixture({ readPhoto: true, photoAfterBegin: true, revokeAfterPhoto: true });
-    await f.runner.run({
-      ...claim,
-      scope: {
-        ...claim.scope,
-        listingWrite: { ...claim.scope.listingWrite!, absoluteExpiresAt },
-      },
-    });
-    assert.equal(f.results[0]?.outcome, 'outcome_unknown');
+    const f = fixture({ readPhoto: true, revokeAfterPhoto: true, now: () => now });
+    await f.runner.run(claim);
+    assert.equal(f.results[0]?.outcome, 'failed');
     assert.deepEqual(f.stages, [stage]);
   }
 });
@@ -516,7 +548,7 @@ test('a released browser start failure fails only the listing attempt', async ()
           stop: async () => undefined,
         },
       });
-      const runner = new MarketplaceListingRunner(broker, listing.store);
+      const runner = new MarketplaceListingRunner(broker, listing.store, fixtureNow);
       if (mode === 'released') {
         await runner.run(claim);
         assert.equal(released, true);
@@ -609,27 +641,73 @@ test('an unconfirmed save logs only the job and the fixed save diagnostic', asyn
   );
 });
 
-test('a relist records the failed deletion step and preserves the uncertain result', async () => {
-  const result = {
-    outcome: 'outcome_unknown',
-    errorCode: 'relisting_delete_verify_outcome_unknown',
-  } as const;
-  const f = fixture({ result });
-  await f.runner.run({
-    ...claim,
-    snapshot: { ...claim.snapshot, relistExternalId: '23', relistStage: 'delete' },
+const relistClaim: CloudListingClaim = {
+  ...claim,
+  snapshot: { ...claim.snapshot, relistExternalId: '23', relistStage: 'delete' },
+};
+
+test('a due relist deletes, records the proof and publishes within one attempt', async () => {
+  for (const deletion of ['deleted', 'missing'] as const) {
+    const f = fixture({ deletion });
+    await f.runner.run(relistClaim);
+    assert.deepEqual(
+      f.calls.filter((call) => !['check', 'category', 'preflight'].includes(call)),
+      [
+        'open',
+        'begin',
+        ...(deletion === 'deleted' ? ['delete'] : []),
+        'record',
+        'begin',
+        'provider',
+        'finish',
+        'close',
+      ],
+    );
+    assert.deepEqual(f.results, [confirmed]);
+  }
+});
+
+test('a postponed relist ends after the stored proof without another result', async () => {
+  const f = fixture({ deletion: 'deleted', isPublishDue: false });
+  await f.runner.run(relistClaim);
+  assert.ok(f.calls.includes('record'));
+  assert.ok(!f.calls.includes('provider'));
+  assert.ok(!f.calls.includes('finish'));
+  assert.equal(f.calls.at(-1), 'close');
+});
+
+test('an unconfirmed deletion is retried because a missing source proves it, only publishing can stay unknown', async () => {
+  const unconfirmed = fixture({ deletion: 'unconfirmed' });
+  await unconfirmed.runner.run(relistClaim);
+  assert.deepEqual(unconfirmed.results, [
+    { outcome: 'failed', errorCode: 'relisting_delete_verify_unconfirmed' },
+  ]);
+  assert.deepEqual(unconfirmed.stages, ['relisting_delete_verify']);
+  assert.deepEqual(unconfirmed.retries, [true]);
+  const publishing = fixture({ deletion: 'deleted', providerThrows: true });
+  await publishing.runner.run(relistClaim);
+  assert.equal(publishing.results[0]?.outcome, 'outcome_unknown');
+  assert.deepEqual(publishing.retries, [false]);
+});
+
+test('an explicit rejection by Vinted releases the draft without an automatic retry', async () => {
+  const result = { outcome: 'failed', errorCode: 'provider_rejected' } as const;
+  const f = fixture({
+    result,
+    saveDiagnostic: {
+      step: 'save_rejected',
+      relist: false,
+      clicked: true,
+      response: 'rejected',
+      status: 422,
+      destination: 'other',
+      invalidFields: 0,
+    },
   });
+  await f.runner.run(claim);
   assert.deepEqual(f.results, [result]);
-  assert.deepEqual(f.stages, ['relisting_delete_verify']);
-  // So benennt der Inseratschritt eine Löschung, deren Beleg fehlt.
-  const unconfirmed = fixture({
-    result: { outcome: 'outcome_unknown', errorCode: 'relisting_delete_open_unconfirmed' },
-  });
-  await unconfirmed.runner.run({
-    ...claim,
-    snapshot: { ...claim.snapshot, relistExternalId: '23', relistStage: 'delete' },
-  });
-  assert.deepEqual(unconfirmed.stages, ['relisting_delete_open']);
+  assert.deepEqual(f.stages, ['save_rejected']);
+  assert.deepEqual(f.retries, [false]);
 });
 
 test('original photo diagnostics contain only the ordinal and fixed reason without changing lock states', async () => {
@@ -639,30 +717,21 @@ test('original photo diagnostics contain only the ordinal and fixed reason witho
     return true;
   });
   try {
-    for (const photoAfterBegin of [false, true]) {
-      const error = new MarketplaceOriginalPhotoReadError('response_body_short');
-      error.message = 'fixture private photo path';
-      const f = fixture({ readPhoto: true, photoAfterBegin, photoThrows: error });
-      await f.runner.run(claim);
-      assert.equal(f.calls.includes('begin'), photoAfterBegin);
-      assert.deepEqual(f.results, [
-        {
-          outcome: photoAfterBegin ? 'outcome_unknown' : 'failed',
-          errorCode: 'provider_unavailable',
-        },
-      ]);
-    }
+    const error = new MarketplaceOriginalPhotoReadError('response_body_short');
+    error.message = 'fixture private photo path';
+    const f = fixture({ readPhoto: true, photoThrows: error });
+    await f.runner.run(claim);
+    assert.deepEqual(f.results, [{ outcome: 'failed', errorCode: 'provider_unavailable' }]);
     const photoEvents = output.filter(
       (event) => event.event === 'marketplace_listing_original_photo_failed',
     );
-    assert.deepEqual(
-      photoEvents,
-      Array.from({ length: 2 }, () => ({
+    assert.deepEqual(photoEvents, [
+      {
         event: 'marketplace_listing_original_photo_failed',
         reason: 'response_body_short',
         ordinal: 1,
-      })),
-    );
+      },
+    ]);
     assert.ok(!JSON.stringify(output).includes('fixture private photo path'));
   } finally {
     stderr.mock.restore();

@@ -2,7 +2,6 @@ import '@angular/compiler';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { describe, expect, it } from 'vitest';
 import { PriceTrackerService } from '../../features/research/services/price-tracker.service';
-import { ReturnService } from '../../features/sales/services/return.service';
 import { FulfillmentService } from './fulfillment.service';
 import { InvoiceService } from './invoice.service';
 import { prepareBrowserStorage } from '../utils/browser-storage-initialization';
@@ -15,12 +14,6 @@ describe('Geschäftsdaten im Browser-Cache', () => {
     );
     prepareBrowserStorage(localStorage);
 
-    const service = runInInjectionContext(
-      Injector.create({ providers: [] }),
-      () => new ReturnService(),
-    );
-
-    expect(service.returns()).toEqual([]);
     expect(localStorage.getItem('flipbase_saved_returns')).toBeNull();
   });
 

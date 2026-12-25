@@ -132,8 +132,3 @@ export interface ListingPayloadResult {
   readonly payload: KleinanzeigenListingPayload;
   readonly missingImages: readonly string[];
 }
-
-export interface ListingValidationError {
-  readonly field: keyof ListingContent;
-  readonly message: string;
-}

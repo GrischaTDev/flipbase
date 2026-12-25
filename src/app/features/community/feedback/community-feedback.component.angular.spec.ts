@@ -1,4 +1,3 @@
-import { PageLayoutService } from '../../../core/services/page-layout.service';
 import '@angular/compiler';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -66,7 +65,6 @@ describe('Bugs und Ideen', () => {
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
       ],
     }).compileComponents();
-    TestBed.inject(PageLayoutService).setNewDesign(true);
     const fixture = TestBed.createComponent(CommunityFeedbackComponent);
     const settle = async () => {
       fixture.detectChanges();

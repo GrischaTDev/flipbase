@@ -27,12 +27,12 @@ import type {
   VintedProfilePhoto,
   VintedProfileOption,
 } from '../../models/vinted-profile-edit.models';
-import { MarketplaceBrowserTestComponent } from '../marketplace-browser-test/marketplace-browser-test.component';
+import { VintedCloudBrowserComponent } from '../vinted-cloud-browser/vinted-cloud-browser.component';
 import { prepareVintedProfilePhoto } from '../../services/vinted-profile-photo';
 import {
   VintedEditUnconfirmedError,
   VintedProfileConflictError,
-} from '../../services/marketplace-browser-test-api.service';
+} from '../../services/vinted-cloud-browser-api.service';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
 import { parseVintedAccountAction } from '../../models/vinted-account-action';
 
@@ -46,7 +46,7 @@ import { parseVintedAccountAction } from '../../models/vinted-account-action';
     CustomSelectComponent,
     CustomCheckboxComponent,
     ModalShellComponent,
-    MarketplaceBrowserTestComponent,
+    VintedCloudBrowserComponent,
     ProductThumbnailComponent,
   ],
   templateUrl: './vinted-profile-editor.component.html',
@@ -73,7 +73,7 @@ export class VintedProfileEditorComponent {
   readonly preview = signal<string | null>(null);
   readonly requiresReload = signal(false);
   readonly usernameDialogOpen = signal(false);
-  private readonly usernameBrowser = viewChild<MarketplaceBrowserTestComponent>('usernameBrowser');
+  private readonly usernameBrowser = viewChild<VintedCloudBrowserComponent>('usernameBrowser');
   readonly returnToUsername = signal(false);
   private readonly toast = inject(ToastService);
   readonly photoFocus = signal(false);

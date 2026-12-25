@@ -433,6 +433,7 @@ export class PurchaseDetailComponent {
   }
 
   constructor() {
+    this.salesService.keepAllLoaded();
     effect(() => {
       const form = this.entryForm();
       if (!form || !this.requestedCostEditor()) return;

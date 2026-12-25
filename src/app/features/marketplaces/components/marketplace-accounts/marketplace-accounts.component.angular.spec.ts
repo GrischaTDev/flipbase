@@ -1,7 +1,7 @@
 import { MarketplaceAccountHeaderComponent } from '../marketplace-account-header/marketplace-account-header.component';
 import { prepareMarketplaceRendering } from '../../../../../../e2e/support/marketplace-rendering';
 import { ModalDialogDirective } from '../../../../shared/directives/modal-dialog.directive';
-import { MarketplaceBrowserTestComponent } from '../marketplace-browser-test/marketplace-browser-test.component';
+import { VintedCloudBrowserComponent } from '../vinted-cloud-browser/vinted-cloud-browser.component';
 import { MarketplaceSyncProgressComponent } from '../marketplace-sync-progress/marketplace-sync-progress.component';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
@@ -31,7 +31,6 @@ import {
   MarketplaceCloudSetupApiService,
 } from '../../services/marketplace-cloud-setup-api.service';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
-import { VintedLocalConnectComponent } from '../vinted-local-connect/vinted-local-connect.component';
 import { MarketplaceAccountsComponent } from './marketplace-accounts.component';
 import {
   VintedLocalExtensionBridge,
@@ -326,7 +325,7 @@ it('wählt beim Hinzufügen standardmäßig den Cloudbrowser aus, wenn Cloud ver
   await pending;
   fixture.detectChanges();
   expect(fixture.nativeElement.querySelector('app-modal-shell')).toBe(initialModal);
-  expect(fixture.nativeElement.querySelector('app-marketplace-browser-test')).not.toBeNull();
+  expect(fixture.nativeElement.querySelector('app-vinted-cloud-browser')).not.toBeNull();
 });
 it('fällt beim Hinzufügen auf lokal zurück, wenn Cloud nicht verfügbar ist', async () => {
   cloud.available.mockResolvedValueOnce(false);
@@ -402,7 +401,7 @@ it('übernimmt die gewählte Cloudmethode und zeigt bei der Reservierung einen W
   fixture.detectChanges();
   expect(fixture.nativeElement.textContent).toContain('Cloud-Anmeldung wird vorbereitet');
   expect(fixture.nativeElement.querySelector('app-loading-indicator')).not.toBeNull();
-  expect(fixture.nativeElement.querySelector('app-marketplace-browser-test')).toBeNull();
+  expect(fixture.nativeElement.querySelector('app-vinted-cloud-browser')).toBeNull();
   fixture.componentInstance.closeDialog();
   resolve({ status: 'no_capacity' });
   await pending;
@@ -688,7 +687,7 @@ it('zeigt bei fehlender IP den Hinweis und lässt lokale Einrichtung ohne Browse
   expect(fixture.nativeElement.textContent).toContain(
     'Aktuell ist keine weitere Cloud-Verbindung verfügbar.',
   );
-  expect(fixture.nativeElement.querySelector('app-marketplace-browser-test')).toBeNull();
+  expect(fixture.nativeElement.querySelector('app-vinted-cloud-browser')).toBeNull();
   expect(createConnection).not.toHaveBeenCalled();
   expect(fixture.componentInstance.connectionMethod.enabled).toBe(true);
 });
@@ -739,16 +738,12 @@ beforeAll(async () => {
       path: 'src/app/features/marketplaces/components/marketplace-account-header/marketplace-account-header.component.ts',
     },
     {
-      type: VintedLocalConnectComponent,
-      path: 'src/app/features/marketplaces/components/vinted-local-connect/vinted-local-connect.component.ts',
-    },
-    {
       type: MarketplaceAccountsComponent,
       path: 'src/app/features/marketplaces/components/marketplace-accounts/marketplace-accounts.component.ts',
     },
     {
-      type: MarketplaceBrowserTestComponent,
-      path: 'src/app/features/marketplaces/components/marketplace-browser-test/marketplace-browser-test.component.ts',
+      type: VintedCloudBrowserComponent,
+      path: 'src/app/features/marketplaces/components/vinted-cloud-browser/vinted-cloud-browser.component.ts',
     },
     {
       type: MarketplaceSyncProgressComponent,

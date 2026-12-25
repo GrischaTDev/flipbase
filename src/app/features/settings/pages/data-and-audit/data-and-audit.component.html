@@ -259,7 +259,13 @@
             <app-button variant="secondary" size="slim" (clicked)="downloadInventoryCsv()">
               Inventar als CSV
             </app-button>
-            <app-button variant="secondary" size="slim" (clicked)="downloadSalesCsv()">
+            <app-button
+              variant="secondary"
+              size="slim"
+              [loading]="isLoadingSalesCsv()"
+              [disabled]="isLoadingSalesCsv()"
+              (clicked)="downloadSalesCsv()"
+            >
               Verkäufe als CSV
             </app-button>
           </div>

@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseVintedShippingLabelResult } from '../src/vinted-shipping-label-contracts.ts';
 import {
   executeVintedShippingLabel,
   isVintedShippingLabelUrl,
@@ -300,7 +299,7 @@ test('fordert nichts an, wenn Auswahl, Adresse oder Telefonnummer unklar sind', 
     const { adapter, calls, authorized } = vinted(overrides);
     const result = await executeVintedShippingLabel(adapter, '1', '500969788562', '24052549356');
     assert.equal(result.outcome, 'failed');
-    assert.equal(parseVintedShippingLabelResult(result).errorCode, errorCode);
+    assert.equal(result.errorCode, errorCode);
     assert.equal(result.requested, false);
     assert.equal(authorized(), 0);
     assert.equal(

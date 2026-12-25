@@ -5,6 +5,7 @@ import { AuthService } from '../../../../core/services/auth.service';
 import { WorkspaceService } from '../../../../core/services/workspace.service';
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.service';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
+import { VintedUncertainPublicationService } from '../../services/vinted-uncertain-publication.service';
 import { VintedListingDraftService } from '../../services/vinted-listing-draft.service';
 import { VintedListingJobService } from '../../services/vinted-listing-job.service';
 import { VintedListingImageService } from '../../services/vinted-listing-image.service';
@@ -61,6 +62,7 @@ function setup() {
           canManage: signal(true),
           connections: signal([]),
           selectedConnection: account,
+          reloadConnections: vi.fn().mockResolvedValue(undefined),
           syncConnection,
           mutationError: signal(null),
         },
@@ -79,6 +81,7 @@ function setup() {
         useValue: { thumbnailUrls, cachedThumbnails: () => new Map() },
       },
       { provide: ConfirmDialogService, useValue: { frage } },
+      VintedUncertainPublicationService,
     ],
   });
   const component = TestBed.runInInjectionContext(() => new VintedListingDraftsComponent());

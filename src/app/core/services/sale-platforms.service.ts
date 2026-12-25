@@ -7,7 +7,6 @@ import {
 } from '../models/sale-platforms';
 import { SupabaseService } from './supabase.service';
 import { WorkspaceService } from './workspace.service';
-import { SalesService } from './sales.service';
 import { UnsavedEntryLockService } from './unsaved-entry-lock.service';
 import { marketplacePlatformLabel } from '../../shared/models/marketplace-platform';
 
@@ -15,9 +14,9 @@ import { marketplacePlatformLabel } from '../../shared/models/marketplace-platfo
 export class SalePlatformsService {
   private readonly supabase = inject(SupabaseService);
   private readonly workspace = inject(WorkspaceService);
-  private readonly sales = inject(SalesService);
   private readonly context = inject(UnsavedEntryLockService);
   private readonly savedPlatforms = signal<readonly SalePlatform[]>([]);
+  private readonly usedPlatforms = signal<readonly string[]>([]);
   private version = 0;
   private loadRequest = 0;
   readonly loadedWorkspaceId = workspaceValue<string | null>(this.workspace, null);
@@ -25,15 +24,9 @@ export class SalePlatformsService {
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
   readonly options = computed(() =>
-    mergeSalePlatforms(
-      this.loadedWorkspaceId() === this.workspace.currentWorkspace()?.id
-        ? this.savedPlatforms()
-        : [],
-      this.sales
-        .sales()
-        .filter((sale) => sale.workspace_id === this.workspace.currentWorkspace()?.id)
-        .map((sale) => sale.platform),
-    ),
+    this.loadedWorkspaceId() === this.workspace.currentWorkspace()?.id
+      ? mergeSalePlatforms(this.savedPlatforms(), this.usedPlatforms())
+      : mergeSalePlatforms([], []),
   );
 
   constructor() {
@@ -64,6 +57,7 @@ export class SalePlatformsService {
     const request = ++this.loadRequest;
     if (this.loadedWorkspaceId() !== workspaceId) {
       this.savedPlatforms.set([]);
+      this.usedPlatforms.set([]);
       this.loadedWorkspaceId.set(null);
       this.version = 0;
     }
@@ -71,19 +65,23 @@ export class SalePlatformsService {
     this.loading.set(!!workspaceId);
     if (!workspaceId) return;
     try {
-      const { data, error } = await this.supabase.client
-        .from('sale_platform_settings')
-        .select('platforms, version')
-        .eq('workspace_id', workspaceId)
-        .maybeSingle();
+      const [{ data, error }, used] = await Promise.all([
+        this.supabase.client
+          .from('sale_platform_settings')
+          .select('platforms, version')
+          .eq('workspace_id', workspaceId)
+          .maybeSingle(),
+        this.supabase.client.rpc('list_used_sale_platforms', { p_workspace_id: workspaceId }),
+      ]);
       if (
         context !== readContext(this.workspace) ||
         request !== this.loadRequest ||
         this.workspace.currentWorkspace()?.id !== workspaceId
       )
         return;
-      if (error) throw error;
+      if (error || used.error) throw error ?? used.error;
       this.savedPlatforms.set(parseSalePlatforms(data?.platforms));
+      this.usedPlatforms.set(used.data ?? []);
       this.version = data?.version ?? 0;
       this.loadedWorkspaceId.set(workspaceId);
     } catch {

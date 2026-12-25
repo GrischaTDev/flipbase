@@ -1,4 +1,4 @@
-import { MarketplaceBrowserTestApiService } from './marketplace-browser-test-api.service';
+import { VintedCloudBrowserApiService } from './vinted-cloud-browser-api.service';
 import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import type { AccountScope } from '../models/marketplace.models';
@@ -27,7 +27,7 @@ interface VintedSoldItemCopy {
 
 @Injectable({ providedIn: 'root' })
 export class VintedSoldItemCopyService {
-  private readonly browser = inject(MarketplaceBrowserTestApiService);
+  private readonly browser = inject(VintedCloudBrowserApiService);
   private readonly client = inject(SupabaseService).client;
   private readonly originals = inject(VintedListingOriginalPhotoService);
   private readonly images = inject(VintedListingImageService);

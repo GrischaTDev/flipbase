@@ -182,7 +182,7 @@ insert into public.marketplace_browser_profiles(workspace_id,connection_id,provi
 set local role authenticated;
 select public.marketplace_approve_listings('46500000-0000-4000-8000-000000000011','46500000-0000-4000-8000-000000000021','46501');
 delete from cloud_listing_context;
-insert into cloud_listing_context(draft) select public.marketplace_create_listing_draft('46500000-0000-4000-8000-000000000011','46500000-0000-4000-8000-000000000021','{"title":"Cloud-Test","description":"Gebraucht","priceCents":1200,"currency":"EUR","categoryId":1223,"conditionId":2,"packageSizeId":2}');
+insert into cloud_listing_context(draft) select public.marketplace_create_listing_draft('46500000-0000-4000-8000-000000000011','46500000-0000-4000-8000-000000000021','{"title":"Cloud-Test","description":"Gebraucht","priceCents":1200,"currency":"EUR","categoryId":1223,"conditionId":2,"packageSizeId":2,"favoriteDiscountPercent":12.5}');
 reset role;
 insert into public.marketplace_listing_images(workspace_id,draft_id,storage_path,file_name,mime_type,byte_size,state,created_by)
 select '46500000-0000-4000-8000-000000000011',(draft->>'id')::bigint,'46500000-0000-4000-8000-000000000011/'||(draft->>'id')||'/46500000-0000-4000-8000-000000000041.jpg','test.jpg','image/jpeg',123,'ready','46500000-0000-4000-8000-000000000001' from cloud_listing_context;
@@ -228,8 +228,14 @@ update public.marketplace_listing_jobs set relist_publish_at=clock_timestamp()-i
 set local role service_role;
 update cloud_listing_context set claim=public.marketplace_cloud_listing_claim('46500000-0000-4000-8000-000000000051',1,'46500000-0000-4000-8000-000000000061');
 select public.marketplace_cloud_listing_begin('46500000-0000-4000-8000-000000000011','46500000-0000-4000-8000-000000000021',(select job->>'id' from cloud_listing_context),(select (claim->>'claimToken')::uuid from cloud_listing_context),'46500000-0000-4000-8000-000000000051',1);
+reset role;
+select is((select discount_percent from public.marketplace_listing_favorite_discounts where item_id='76543'),null::numeric,'Vor der Bestätigung existiert kein Favoritenrabatt');
+set local role service_role;
 update cloud_listing_context set result=jsonb_build_object('outcome','confirmed','action','publish','externalId','76543','externalAccountId','46501','providerState','active','verifiedAt',to_char(clock_timestamp() at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
 update cloud_listing_context set job=public.marketplace_cloud_listing_finish('46500000-0000-4000-8000-000000000011','46500000-0000-4000-8000-000000000021',job->>'id',(claim->>'claimToken')::uuid,'46500000-0000-4000-8000-000000000051',1,result);
+reset role;
+select is((select discount_percent from public.marketplace_listing_favorite_discounts where item_id='76543'),12.5::numeric,'Bestätigte Veröffentlichung übernimmt den Favoritenrabatt des Entwurfs');
+set local role service_role;
 select is((select id::text from public.marketplace_account_entries where connection_id='46500000-0000-4000-8000-000000000021' and external_id='76543'),(select job->>'relistEntryId' from cloud_listing_context),'Auch ohne vorgezogenen Neuimport bleibt die ursprüngliche Flipbase-UUID erhalten');
 select is((select body->'metrics' from public.marketplace_account_entries where connection_id='46500000-0000-4000-8000-000000000021' and external_id='76543'),'{"views":0,"favorites":0,"observedAt":null}'::jsonb,'Neues Inserat startet ohne alte Zähler und ohne vorgetäuschte Messung');
 set local role authenticated;
@@ -275,7 +281,6 @@ set local role authenticated;
 select is(jsonb_array_length(public.marketplace_read_listing_photo_sources('46500000-0000-4000-8000-000000000011','46500000-0000-4000-8000-000000000021',array['76543'])->'items'),0,'Neu gekoppeltes Konto übernimmt keine Originale des vorigen Vinted-Kontos');
 -- Der Schritt eines vor dem Schreiben gescheiterten Versuchs erscheint im Fehlerprotokoll.
 reset role;
-select is((select pronargs::integer from pg_proc where proname='marketplace_cloud_listing_finish'),8,'Der Cloud-Abschluss nimmt den Schritt eines gescheiterten Versuchs an');
 set local role service_role;
 select throws_ok($$select public.marketplace_cloud_listing_finish('46500000-0000-4000-8000-000000000011','46500000-0000-4000-8000-000000000021','1','46500000-0000-4000-8000-000000000099','46500000-0000-4000-8000-000000000051',1,'{"outcome":"failed","errorCode":"provider_unavailable"}','Werte!')$$,'22023',null,'Ungültige Schrittnamen werden abgelehnt');
 reset role;

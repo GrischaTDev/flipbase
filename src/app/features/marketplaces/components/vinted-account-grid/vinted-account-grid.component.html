@@ -1,384 +1,379 @@
-@if (!managementOnly()) {
-  <nav
-    aria-label="Brotkrumennavigation"
-    class="mb-1 flex items-center @xl:mb-3 gap-2 text-sm text-fb-text-secondary"
-  >
-    <a routerLink="/marketplaces/overview" class="hover:underline">Marktplätze</a
-    ><span aria-hidden="true">›</span> <span>Vinted</span><span aria-hidden="true">›</span
-    ><span aria-current="page">Konten</span>
-  </nav>
-  <header class="mb-3 flex flex-wrap items-center justify-between gap-1 @xl:mb-5 @xl:gap-3">
-    <h1 class="text-lg font-bold tracking-tight text-fb-text-primary @xs:text-xl @xl:text-4xl">
-      Vinted-Konten
-    </h1>
-    <div class="flex items-center gap-1 @xl:gap-2">
-      @if (cloud.canSetup()) {
-        <app-locked-feature-badge [admin]="operator()" />
-        <app-button
-          [disabled]="
-            !operator() ||
-            !accounts.canManage() ||
-            accounts.loading() ||
-            accounts.busy() ||
-            accounts.remainingSlots() === 0
-          "
-          ariaLabel="Neues Konto registrieren"
-          (clicked)="management()?.openRegistration()"
-          ><span class="hidden @xl:inline">Neues Konto registrieren</span
-          ><span class="@xl:hidden">Registrieren</span></app-button
-        >
-      }
+<nav
+  aria-label="Brotkrumennavigation"
+  class="mb-1 flex items-center @xl:mb-3 gap-2 text-sm text-fb-text-secondary"
+>
+  <a routerLink="/marketplaces/overview" class="hover:underline">Marktplätze</a
+  ><span aria-hidden="true">›</span> <span>Vinted</span><span aria-hidden="true">›</span
+  ><span aria-current="page">Konten</span>
+</nav>
+<header class="mb-3 flex flex-wrap items-center justify-between gap-1 @xl:mb-5 @xl:gap-3">
+  <h1 class="text-lg font-bold tracking-tight text-fb-text-primary @xs:text-xl @xl:text-4xl">
+    Vinted-Konten
+  </h1>
+  <div class="flex items-center gap-1 @xl:gap-2">
+    @if (cloud.canSetup()) {
+      <app-locked-feature-badge [admin]="operator()" />
       <app-button
-        variant="primary"
-        ariaLabel="Konto hinzufügen"
-        title="Konto hinzufügen"
-        [icon]="addIcon"
         [disabled]="
+          !operator() ||
           !accounts.canManage() ||
           accounts.loading() ||
           accounts.busy() ||
           accounts.remainingSlots() === 0
         "
-        (clicked)="management()?.openDialog()"
-        ><span class="hidden @xl:inline">Konto hinzufügen</span></app-button
+        ariaLabel="Neues Konto registrieren"
+        (clicked)="management()?.openRegistration()"
+        ><span class="hidden @xl:inline">Neues Konto registrieren</span
+        ><span class="@xl:hidden">Registrieren</span></app-button
       >
-    </div>
-  </header>
-
-  @let knownAccounts = !accounts.loading() && !accounts.error() && accounts.canManage();
-  @let capacity = visibleCloudCapacity();
-  <app-card variant="section" padding="none" class="mb-3 @xl:mb-5">
-    <section aria-label="Verfügbare Plätze" class="grid grid-cols-2 divide-x divide-fb-line">
-      <div
-        class="capacity-cell flex min-w-0 items-start px-3 py-2.5 @[35rem]:gap-4 @[35rem]:px-6 @[35rem]:py-5"
-      >
-        <svg
-          lucideUsersRound
-          class="hidden size-11 shrink-0 border-r border-fb-line pr-3 @[35rem]:block"
-          aria-hidden="true"
-        ></svg>
-        <div class="min-w-0 flex-1">
-          <h2 class="text-sm font-semibold">Kontoplätze</h2>
-          <strong
-            class="capacity-value block text-xl leading-tight font-bold tracking-tight tabular-nums @[35rem]:text-4xl @[45rem]:mt-1"
-            >{{ knownAccounts ? accounts.remainingSlots() + ' frei' : '–' }}</strong
-          >
-          <div class="text-xs text-fb-text-secondary @[35rem]:text-sm @[45rem]:mt-1">
-            {{
-              knownAccounts
-                ? accounts.connections().length + ' von ' + accounts.accountLimit + ' belegt'
-                : 'Belegung unbekannt'
-            }}
-          </div>
-          <div
-            class="mt-1.5 flex h-1 max-w-64 gap-0.5 @[45rem]:mt-3 @[45rem]:h-2 @[45rem]:gap-1"
-            aria-hidden="true"
-          >
-            @for (slot of slotSegments; track slot) {
-              <span
-                class="min-w-0 flex-1 rounded-xs"
-                [class]="
-                  knownAccounts && slot < accounts.connections().length
-                    ? 'bg-fb-text-secondary'
-                    : 'bg-fb-line'
-                "
-              ></span>
-            }
-          </div>
-        </div>
-      </div>
-      <div
-        class="capacity-cell flex min-w-0 items-start px-3 py-2.5 @[35rem]:gap-4 @[35rem]:px-6 @[35rem]:py-5 cloud-capacity"
-        title="Sofort nutzbare Cloud-Plätze in diesem Arbeitsplatz"
-      >
-        <svg
-          lucideCloud
-          class="hidden size-11 shrink-0 border-r border-fb-line pr-3 @[35rem]:block"
-          aria-hidden="true"
-        ></svg>
-        <div class="min-w-0 flex-1">
-          <h2 class="text-sm font-semibold">Cloud-Plätze</h2>
-          <strong
-            class="capacity-value block text-xl leading-tight font-bold tracking-tight tabular-nums @[35rem]:text-4xl @[45rem]:mt-1"
-            >{{ capacity ? capacity.free + ' frei' : '–' }}</strong
-          >
-          <div class="text-xs text-fb-text-secondary @[35rem]:text-sm @[45rem]:mt-1">
-            @if (capacity && !capacity.used && !capacity.free && !cloud.canSetup()) {
-              <app-button variant="plain" size="slim" link="/plans">Tarife ansehen</app-button>
-            } @else if (capacity) {
-              {{ capacity.used }} von {{ capacity.used + capacity.free }} belegt
-            } @else if (cloudCapacity.isLoading()) {
-              Wird geladen …
-            } @else {
-              Belegung unbekannt
-            }
-          </div>
-          <div
-            class="mt-1.5 flex h-1 max-w-64 gap-0.5 @[45rem]:mt-3 @[45rem]:h-2 @[45rem]:gap-1"
-            aria-hidden="true"
-          >
-            @for (slot of cloudSegments(); track slot) {
-              <span
-                class="min-w-0 flex-1 rounded-xs"
-                [class]="capacity && slot < capacity.used ? 'bg-fb-vinted-strong' : 'bg-fb-line'"
-              ></span>
-            }
-          </div>
-        </div>
-      </div>
-    </section>
-  </app-card>
-
-  <div class="fixed bottom-20 right-4 z-50 max-w-[min(26rem,90vw)] space-y-1">
-    @if (accounts.mutationError(); as error) {
-      <app-notice-banner announcement="alert">{{ error }}</app-notice-banner>
     }
-    @if (runtime.error(); as error) {
-      <app-notice-banner announcement="alert">{{ error }}</app-notice-banner>
-    }
-    <p role="status" class="rounded-md bg-fb-surface text-sm shadow-md empty:hidden">
-      {{ orderNotice() }}
-    </p>
+    <app-button
+      variant="primary"
+      ariaLabel="Konto hinzufügen"
+      title="Konto hinzufügen"
+      [icon]="addIcon"
+      [disabled]="
+        !accounts.canManage() ||
+        accounts.loading() ||
+        accounts.busy() ||
+        accounts.remainingSlots() === 0
+      "
+      (clicked)="management()?.openDialog()"
+      ><span class="hidden @xl:inline">Konto hinzufügen</span></app-button
+    >
   </div>
-  @if (accounts.connections().length) {
-    <app-card variant="section" padding="none">
-      <div class="flex items-center gap-2 px-3 py-2.5 @lg:px-5 @lg:py-4">
-        <h2 class="text-lg font-bold @xl:text-xl">Deine Konten</h2>
-        <app-badge>{{ accounts.connections().length }}</app-badge>
-      </div>
-      <div
-        class="account-columns column-titles border-t border-fb-line bg-fb-subtle py-2 text-xs font-semibold text-fb-text-secondary"
+</header>
+
+@let knownAccounts = !accounts.loading() && !accounts.error() && accounts.canManage();
+@let capacity = visibleCloudCapacity();
+<app-card variant="section" padding="none" class="mb-3 @xl:mb-5">
+  <section aria-label="Verfügbare Plätze" class="grid grid-cols-2 divide-x divide-fb-line">
+    <div
+      class="capacity-cell flex min-w-0 items-start px-3 py-2.5 @[35rem]:gap-4 @[35rem]:px-6 @[35rem]:py-5"
+    >
+      <svg
+        lucideUsersRound
+        class="hidden size-11 shrink-0 border-r border-fb-line pr-3 @[35rem]:block"
         aria-hidden="true"
-      >
-        <span>Konto</span><span>Verbindung</span><span>Status</span><span>Letzter Abruf</span
-        ><span></span>
+      ></svg>
+      <div class="min-w-0 flex-1">
+        <h2 class="text-sm font-semibold">Kontoplätze</h2>
+        <strong
+          class="capacity-value block text-xl leading-tight font-bold tracking-tight tabular-nums @[35rem]:text-4xl @[45rem]:mt-1"
+          >{{ knownAccounts ? accounts.remainingSlots() + ' frei' : '–' }}</strong
+        >
+        <div class="text-xs text-fb-text-secondary @[35rem]:text-sm @[45rem]:mt-1">
+          {{
+            knownAccounts
+              ? accounts.connections().length + ' von ' + accounts.accountLimit + ' belegt'
+              : 'Belegung unbekannt'
+          }}
+        </div>
+        <div
+          class="mt-1.5 flex h-1 max-w-64 gap-0.5 @[45rem]:mt-3 @[45rem]:h-2 @[45rem]:gap-1"
+          aria-hidden="true"
+        >
+          @for (slot of slotSegments; track slot) {
+            <span
+              class="min-w-0 flex-1 rounded-xs"
+              [class]="
+                knownAccounts && slot < accounts.connections().length
+                  ? 'bg-fb-text-secondary'
+                  : 'bg-fb-line'
+              "
+            ></span>
+          }
+        </div>
       </div>
-      <p class="sr-only" id="vinted-account-order">
-        Zum Sortieren Konto fokussieren und Alt mit Pfeil nach oben oder unten drücken.
-      </p>
-      <div
-        role="list"
-        class="grid auto-rows-fr"
-        aria-label="Vinted-Konten"
-        aria-describedby="vinted-account-order"
-        cdkDropList
-        [cdkDropListData]="connectionIds()"
-        [cdkDropListDisabled]="!accounts.canManage() || accounts.busy()"
-        (cdkDropListDropped)="drop($event)"
-      >
-        @for (tile of previews.tiles(); track tile.connection.connectionId; let index = $index) {
-          @let account = tile.connection;
-          @let profile = tile.preview?.profile;
-          @let status = accountStatus(account);
-          @let isCloud = account.executionMode === 'cloud';
-          @let manageable = !accounts.busy() && accounts.canManage();
-          @let active = account.status !== 'paused' && account.status !== 'blocked';
-          @let canSync =
-            active &&
-            (isCloud
-              ? account.status === 'connected'
-              : !!account.externalAccountId &&
-                status.tone === 'success' &&
-                !local.busy() &&
-                !runtime.checking());
-          @let bannedCloud = isCloud && account.accountBanned && account.status !== 'disconnected';
-          <div
-            role="listitem"
-            class="account-columns account-row"
-            cdkDrag
-            cdkDragPreviewContainer="parent"
-            [cdkDragStartDelay]="dragStartDelay"
-            [cdkDragData]="account.connectionId"
-            [cdkDragDisabled]="!manageable || accounts.connections().length < 2"
-            (cdkDragStarted)="startDrag()"
-            (keydown)="reorderWithKeyboard($event, account)"
+    </div>
+    <div
+      class="capacity-cell flex min-w-0 items-start px-3 py-2.5 @[35rem]:gap-4 @[35rem]:px-6 @[35rem]:py-5 cloud-capacity"
+      title="Sofort nutzbare Cloud-Plätze in diesem Arbeitsplatz"
+    >
+      <svg
+        lucideCloud
+        class="hidden size-11 shrink-0 border-r border-fb-line pr-3 @[35rem]:block"
+        aria-hidden="true"
+      ></svg>
+      <div class="min-w-0 flex-1">
+        <h2 class="text-sm font-semibold">Cloud-Plätze</h2>
+        <strong
+          class="capacity-value block text-xl leading-tight font-bold tracking-tight tabular-nums @[35rem]:text-4xl @[45rem]:mt-1"
+          >{{ capacity ? capacity.free + ' frei' : '–' }}</strong
+        >
+        <div class="text-xs text-fb-text-secondary @[35rem]:text-sm @[45rem]:mt-1">
+          @if (capacity && !capacity.used && !capacity.free && !cloud.canSetup()) {
+            <app-button variant="plain" size="slim" link="/plans">Tarife ansehen</app-button>
+          } @else if (capacity) {
+            {{ capacity.used }} von {{ capacity.used + capacity.free }} belegt
+          } @else if (cloudCapacity.isLoading()) {
+            Wird geladen …
+          } @else {
+            Belegung unbekannt
+          }
+        </div>
+        <div
+          class="mt-1.5 flex h-1 max-w-64 gap-0.5 @[45rem]:mt-3 @[45rem]:h-2 @[45rem]:gap-1"
+          aria-hidden="true"
+        >
+          @for (slot of cloudSegments(); track slot) {
+            <span
+              class="min-w-0 flex-1 rounded-xs"
+              [class]="capacity && slot < capacity.used ? 'bg-fb-vinted-strong' : 'bg-fb-line'"
+            ></span>
+          }
+        </div>
+      </div>
+    </div>
+  </section>
+</app-card>
+
+<div class="fixed bottom-20 right-4 z-50 max-w-[min(26rem,90vw)] space-y-1">
+  @if (accounts.mutationError(); as error) {
+    <app-notice-banner announcement="alert">{{ error }}</app-notice-banner>
+  }
+  @if (runtime.error(); as error) {
+    <app-notice-banner announcement="alert">{{ error }}</app-notice-banner>
+  }
+  <p role="status" class="rounded-md bg-fb-surface text-sm shadow-md empty:hidden">
+    {{ orderNotice() }}
+  </p>
+</div>
+@if (accounts.connections().length) {
+  <app-card variant="section" padding="none">
+    <div class="flex items-center gap-2 px-3 py-2.5 @lg:px-5 @lg:py-4">
+      <h2 class="text-lg font-bold @xl:text-xl">Deine Konten</h2>
+      <app-badge>{{ accounts.connections().length }}</app-badge>
+    </div>
+    <div
+      class="account-columns column-titles border-t border-fb-line bg-fb-subtle py-2 text-xs font-semibold text-fb-text-secondary"
+      aria-hidden="true"
+    >
+      <span>Konto</span><span>Verbindung</span><span>Status</span><span>Letzter Abruf</span
+      ><span></span>
+    </div>
+    <p class="sr-only" id="vinted-account-order">
+      Zum Sortieren Konto fokussieren und Alt mit Pfeil nach oben oder unten drücken.
+    </p>
+    <div
+      role="list"
+      class="grid auto-rows-fr"
+      aria-label="Vinted-Konten"
+      aria-describedby="vinted-account-order"
+      cdkDropList
+      [cdkDropListData]="connectionIds()"
+      [cdkDropListDisabled]="!accounts.canManage() || accounts.busy()"
+      (cdkDropListDropped)="drop($event)"
+    >
+      @for (tile of previews.tiles(); track tile.connection.connectionId; let index = $index) {
+        @let account = tile.connection;
+        @let profile = tile.preview?.profile;
+        @let status = accountStatus(account);
+        @let isCloud = account.executionMode === 'cloud';
+        @let manageable = !accounts.busy() && accounts.canManage();
+        @let active = account.status !== 'paused' && account.status !== 'blocked';
+        @let canSync =
+          active &&
+          (isCloud
+            ? account.status === 'connected'
+            : !!account.externalAccountId &&
+              status.tone === 'success' &&
+              !local.busy() &&
+              !runtime.checking());
+        @let bannedCloud = isCloud && account.accountBanned && account.status !== 'disconnected';
+        <div
+          role="listitem"
+          class="account-columns account-row"
+          cdkDrag
+          cdkDragPreviewContainer="parent"
+          [cdkDragStartDelay]="dragStartDelay"
+          [cdkDragData]="account.connectionId"
+          [cdkDragDisabled]="!manageable || accounts.connections().length < 2"
+          (cdkDragStarted)="startDrag()"
+          (keydown)="reorderWithKeyboard($event, account)"
+        >
+          <ng-template cdkDragPlaceholder
+            ><div
+              class="grid min-h-20 place-items-center rounded-lg border border-dashed border-fb-primary"
+            >
+              Hier ablegen
+            </div></ng-template
           >
-            <ng-template cdkDragPlaceholder
-              ><div
-                class="grid min-h-20 place-items-center rounded-lg border border-dashed border-fb-primary"
-              >
-                Hier ablegen
-              </div></ng-template
-            >
-            <div class="account-identity flex min-w-0 items-center gap-2">
-              <svg
-                lucideGripVertical
+          <div class="account-identity flex min-w-0 items-center gap-2">
+            <svg
+              lucideGripVertical
+              aria-hidden="true"
+              class="account-grip size-4 shrink-0 cursor-grab text-fb-text-muted"
+            ></svg>
+            @if (profile?.imageUrl; as avatar) {
+              <app-product-thumbnail [src]="avatar" alt="" size="avatar" [priority]="true" />
+            } @else {
+              <span
                 aria-hidden="true"
-                class="account-grip size-4 shrink-0 cursor-grab text-fb-text-muted"
-              ></svg>
-              @if (profile?.imageUrl; as avatar) {
-                <app-product-thumbnail [src]="avatar" alt="" size="avatar" [priority]="true" />
-              } @else {
-                <span
-                  aria-hidden="true"
-                  class="grid size-9 shrink-0 place-items-center rounded-full bg-account-blue text-sm font-bold text-account-blue-ink @[35rem]:size-10 data-[color=1]:bg-account-teal data-[color=1]:text-account-teal-ink data-[color=2]:bg-account-indigo data-[color=2]:text-account-indigo-ink data-[color=3]:bg-account-violet data-[color=3]:text-account-violet-ink"
-                  [attr.data-color]="index % 4"
-                  >{{ initials(account.displayName) }}</span
+                class="grid size-9 shrink-0 place-items-center rounded-full bg-account-blue text-sm font-bold text-account-blue-ink @[35rem]:size-10 data-[color=1]:bg-account-teal data-[color=1]:text-account-teal-ink data-[color=2]:bg-account-indigo data-[color=2]:text-account-indigo-ink data-[color=3]:bg-account-violet data-[color=3]:text-account-violet-ink"
+                [attr.data-color]="index % 4"
+                >{{ initials(account.displayName) }}</span
+              >
+            }
+            <div class="min-w-0">
+              <h3 class="truncate text-sm font-semibold @3xl:text-base">
+                <a
+                  class="account-link focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-text-primary"
+                  routerLink="/marketplaces/vinted/overview"
+                  [queryParams]="{ connectionId: account.connectionId }"
+                  [attr.aria-label]="account.displayName + ' öffnen'"
+                  >{{ account.displayName }}</a
                 >
+              </h3>
+              @if (profile?.username || profile?.displayName; as name) {
+                <div class="truncate text-xs text-fb-text-secondary">
+                  {{ profile?.username ? '@' : '' }}{{ name }}
+                </div>
               }
-              <div class="min-w-0">
-                <h3 class="truncate text-sm font-semibold @3xl:text-base">
-                  <a
-                    class="account-link focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fb-text-primary"
-                    routerLink="/marketplaces/vinted/overview"
-                    [queryParams]="{ connectionId: account.connectionId }"
-                    [attr.aria-label]="account.displayName + ' öffnen'"
-                    >{{ account.displayName }}</a
-                  >
-                </h3>
-                @if (profile?.username || profile?.displayName; as name) {
-                  <div class="truncate text-xs text-fb-text-secondary">
-                    {{ profile?.username ? '@' : '' }}{{ name }}
-                  </div>
-                }
-                @if (tile.error) {
-                  <span class="text-xs text-fb-text-secondary"
-                    >Vorschau gerade nicht verfügbar</span
-                  >
-                }
-              </div>
-            </div>
-            <div
-              class="account-mode flex items-center gap-1.5 text-sm"
-              [title]="isCloud ? 'Cloud' : 'Lokal'"
-            >
-              @if (isCloud) {
-                <svg lucideCloud class="size-4" aria-hidden="true"></svg
-                ><span class="sr-only @[45rem]:not-sr-only">Cloud</span>
-              } @else {
-                <svg lucideLaptop class="size-4" aria-hidden="true"></svg
-                ><span class="sr-only @[45rem]:not-sr-only">Lokal</span>
+              @if (tile.error) {
+                <span class="text-xs text-fb-text-secondary">Vorschau gerade nicht verfügbar</span>
               }
             </div>
-            <div
-              class="account-status min-w-0 text-sm"
-              (mousedown)="stopActionDrag($event)"
-              (touchstart)="stopActionDrag($event)"
-            >
-              <div class="flex items-baseline gap-2">
-                <span
-                  class="size-2 shrink-0 rounded-full bg-fb-text-muted @[45rem]:relative @[45rem]:top-px @[45rem]:size-2.5 data-[tone=success]:bg-fb-success-strong data-[tone=critical]:bg-fb-critical-strong data-[tone=caution]:bg-fb-info dark:data-[tone=caution]:bg-fb-status-neutral"
-                  [attr.data-tone]="status.tone"
-                  aria-hidden="true"
-                ></span>
-                <span class="status-label" [class]="bannedCloud ? '@max-[45rem]:sr-only' : ''">{{
-                  status.label
-                }}</span>
-                @if (bannedCloud) {
-                  <span class="short-status" aria-hidden="true">Gesperrt</span>
-                }
-              </div>
+          </div>
+          <div
+            class="account-mode flex items-center gap-1.5 text-sm"
+            [title]="isCloud ? 'Cloud' : 'Lokal'"
+          >
+            @if (isCloud) {
+              <svg lucideCloud class="size-4" aria-hidden="true"></svg
+              ><span class="sr-only @[45rem]:not-sr-only">Cloud</span>
+            } @else {
+              <svg lucideLaptop class="size-4" aria-hidden="true"></svg
+              ><span class="sr-only @[45rem]:not-sr-only">Lokal</span>
+            }
+          </div>
+          <div
+            class="account-status min-w-0 text-sm"
+            (mousedown)="stopActionDrag($event)"
+            (touchstart)="stopActionDrag($event)"
+          >
+            <div class="flex items-baseline gap-2">
+              <span
+                class="size-2 shrink-0 rounded-full bg-fb-text-muted @[45rem]:relative @[45rem]:top-px @[45rem]:size-2.5 data-[tone=success]:bg-fb-success-strong data-[tone=critical]:bg-fb-critical-strong data-[tone=caution]:bg-fb-info dark:data-[tone=caution]:bg-fb-status-neutral"
+                [attr.data-tone]="status.tone"
+                aria-hidden="true"
+              ></span>
+              <span class="status-label" [class]="bannedCloud ? '@max-[45rem]:sr-only' : ''">{{
+                status.label
+              }}</span>
               @if (bannedCloud) {
-                <app-button
-                  class="row-control relative z-10 @[45rem]:ml-4 cloud-hint"
-                  ariaLabel="Cloud-Platz belegt"
-                  variant="plain"
-                  density="compact"
-                  size="slim"
-                  [icon]="infoIcon"
-                  iconPosition="end"
-                  (clicked)="showCloudHintFor.set(account.connectionId)"
-                  ><span class="full-hint">Cloud-Platz belegt</span
-                  ><span class="short-hint"
-                    ><span class="hint-prefix">Cloud-</span>Platz belegt</span
-                  ></app-button
-                >
-              } @else if (
-                !active ||
-                (!isCloud && (status.action === 'settings' || status.action === 'profile'))
-              ) {
-                <app-button
-                  class="row-control relative z-10 @[45rem]:ml-4"
-                  variant="plain"
-                  size="slim"
-                  [disabled]="!manageable"
-                  (clicked)="openSettings(account)"
-                  >{{
-                    status.action === 'profile' ? 'Browserprofil prüfen' : 'Einstellungen öffnen'
-                  }}</app-button
-                >
-              } @else if (isCloud && !canSync) {
-                <app-button
-                  class="row-control relative z-10 @[45rem]:ml-4"
-                  variant="plain"
-                  size="slim"
-                  [disabled]="!manageable"
-                  (clicked)="openCloudLogin(account)"
-                  >Cloud verbinden</app-button
-                >
-              } @else if (!isCloud && (!account.externalAccountId || status.action === 'renew')) {
-                <app-button
-                  class="row-control relative z-10 @[45rem]:ml-4"
-                  variant="plain"
-                  size="slim"
-                  [disabled]="!manageable"
-                  [link]="'/marketplaces/vinted/local-connect/' + account.connectionId"
-                  >{{
-                    account.externalAccountId ? 'Freigabe erneuern' : 'Lokal verbinden'
-                  }}</app-button
-                >
-              } @else if (!isCloud && status.action === 'login') {
-                <app-button
-                  class="row-control relative z-10 @[45rem]:ml-4"
-                  variant="plain"
-                  size="slim"
-                  href="https://www.vinted.de/"
-                  target="_blank"
-                  >Vinted öffnen</app-button
-                >
-              } @else if (!isCloud && status.tone !== 'success') {
-                <app-button
-                  class="row-control relative z-10 @[45rem]:ml-4"
-                  variant="plain"
-                  size="slim"
-                  [disabled]="!manageable"
-                  (clicked)="checkLocalConnection()"
-                  >Verbindung prüfen</app-button
-                >
+                <span class="short-status" aria-hidden="true">Gesperrt</span>
               }
             </div>
-            <time
-              class="account-time text-sm text-fb-text-secondary"
-              [attr.datetime]="account.lastSyncedAt"
-              [title]="account.lastSyncedAt || ''"
-              ><svg lucideClock3 aria-hidden="true" class="mobile-time-icon size-3.5"></svg
-              ><span class="sr-only">Letzter Abruf · </span
-              >{{ formatSyncTime(account.lastSyncedAt) }}</time
-            >
-            <div
-              class="row-actions relative z-10 flex items-center justify-self-end"
-              (mousedown)="stopActionDrag($event)"
-              (touchstart)="stopActionDrag($event)"
-            >
+            @if (bannedCloud) {
               <app-button
-                variant="table-action"
+                class="row-control relative z-10 @[45rem]:ml-4 cloud-hint"
+                ariaLabel="Cloud-Platz belegt"
+                variant="plain"
+                density="compact"
                 size="slim"
-                [iconOnly]="true"
-                [icon]="refreshIcon"
-                ariaLabel="Synchronisieren"
-                [title]="account.displayName + ' synchronisieren'"
-                [disabled]="!manageable || !canSync"
-                (clicked)="isCloud ? syncCloudAccount(account) : syncLocalAccount(account)"
-              />
+                [icon]="infoIcon"
+                iconPosition="end"
+                (clicked)="showCloudHintFor.set(account.connectionId)"
+                ><span class="full-hint">Cloud-Platz belegt</span
+                ><span class="short-hint"
+                  ><span class="hint-prefix">Cloud-</span>Platz belegt</span
+                ></app-button
+              >
+            } @else if (
+              !active || (!isCloud && (status.action === 'settings' || status.action === 'profile'))
+            ) {
               <app-button
-                variant="table-action"
+                class="row-control relative z-10 @[45rem]:ml-4"
+                variant="plain"
                 size="slim"
-                [iconOnly]="true"
-                [icon]="settingsIcon"
-                [ariaLabel]="account.displayName + ' einstellen'"
-                title="Kontoeinstellungen"
-                ariaHaspopup="dialog"
                 [disabled]="!manageable"
                 (clicked)="openSettings(account)"
-              />
-            </div>
+                >{{
+                  status.action === 'profile' ? 'Browserprofil prüfen' : 'Einstellungen öffnen'
+                }}</app-button
+              >
+            } @else if (isCloud && !canSync) {
+              <app-button
+                class="row-control relative z-10 @[45rem]:ml-4"
+                variant="plain"
+                size="slim"
+                [disabled]="!manageable"
+                (clicked)="openCloudLogin(account)"
+                >Cloud verbinden</app-button
+              >
+            } @else if (!isCloud && (!account.externalAccountId || status.action === 'renew')) {
+              <app-button
+                class="row-control relative z-10 @[45rem]:ml-4"
+                variant="plain"
+                size="slim"
+                [disabled]="!manageable"
+                [link]="'/marketplaces/vinted/local-connect/' + account.connectionId"
+                >{{
+                  account.externalAccountId ? 'Freigabe erneuern' : 'Lokal verbinden'
+                }}</app-button
+              >
+            } @else if (!isCloud && status.action === 'login') {
+              <app-button
+                class="row-control relative z-10 @[45rem]:ml-4"
+                variant="plain"
+                size="slim"
+                href="https://www.vinted.de/"
+                target="_blank"
+                >Vinted öffnen</app-button
+              >
+            } @else if (!isCloud && status.tone !== 'success') {
+              <app-button
+                class="row-control relative z-10 @[45rem]:ml-4"
+                variant="plain"
+                size="slim"
+                [disabled]="!manageable"
+                (clicked)="checkLocalConnection()"
+                >Verbindung prüfen</app-button
+              >
+            }
           </div>
-        }
-      </div>
-    </app-card>
-  } @else if (!accounts.loading() && !accounts.error()) {
-    <app-vinted-setup />
-  }
+          <time
+            class="account-time text-sm text-fb-text-secondary"
+            [attr.datetime]="account.lastSyncedAt"
+            [title]="account.lastSyncedAt || ''"
+            ><svg lucideClock3 aria-hidden="true" class="mobile-time-icon size-3.5"></svg
+            ><span class="sr-only">Letzter Abruf · </span
+            >{{ formatSyncTime(account.lastSyncedAt) }}</time
+          >
+          <div
+            class="row-actions relative z-10 flex items-center justify-self-end"
+            (mousedown)="stopActionDrag($event)"
+            (touchstart)="stopActionDrag($event)"
+          >
+            <app-button
+              variant="table-action"
+              size="slim"
+              [iconOnly]="true"
+              [icon]="refreshIcon"
+              ariaLabel="Synchronisieren"
+              [title]="account.displayName + ' synchronisieren'"
+              [disabled]="!manageable || !canSync"
+              (clicked)="isCloud ? syncCloudAccount(account) : syncLocalAccount(account)"
+            />
+            <app-button
+              variant="table-action"
+              size="slim"
+              [iconOnly]="true"
+              [icon]="settingsIcon"
+              [ariaLabel]="account.displayName + ' einstellen'"
+              title="Kontoeinstellungen"
+              ariaHaspopup="dialog"
+              [disabled]="!manageable"
+              (clicked)="openSettings(account)"
+            />
+          </div>
+        </div>
+      }
+    </div>
+  </app-card>
+} @else if (!accounts.loading() && !accounts.error()) {
+  <app-vinted-setup />
 }
 @if (cloudHintAccount(); as account) {
   <app-modal-shell title="Cloud-Platz belegt" size="sm" (closed)="showCloudHintFor.set(null)">
@@ -390,25 +385,7 @@
     </div>
   </app-modal-shell>
 }
-@if (managementOnly()) {
-  @if (accounts.loading()) {
-    <p role="status" class="text-sm text-fb-text-secondary">Konto wird geladen …</p>
-  }
-  @if (accounts.error(); as error) {
-    <app-notice-banner announcement="alert">{{ error }}</app-notice-banner>
-  }
-  @if (!accounts.loading() && !accounts.canManage() && !accounts.error()) {
-    <app-notice-banner>Du brauchst Verwaltungszugriff auf dieses Konto.</app-notice-banner>
-  }
-  @if (addAccount() && !accounts.loading()) {
-    <app-button
-      [disabled]="!accounts.canManage() || accounts.busy()"
-      (clicked)="management()?.openDialog()"
-      >Konto hinzufügen</app-button
-    >
-  }
-}
-<app-marketplace-accounts [embedded]="managementOnly()" />
+<app-marketplace-accounts />
 @if (disconnectAccount(); as account) {
   <app-modal-shell
     title="Lokale Freigabe trennen"
@@ -543,12 +520,7 @@
                 @if (!account.externalAccountId || status.action === 'renew') {
                   <app-button
                     size="slim"
-                    [link]="
-                      managementOnly()
-                        ? null
-                        : '/marketplaces/vinted/local-connect/' + account.connectionId
-                    "
-                    (clicked)="managementOnly() && management()?.openLocalLogin(account)"
+                    [link]="'/marketplaces/vinted/local-connect/' + account.connectionId"
                     [disabled]="accounts.busy() || !accounts.canManage()"
                     >Freigabe erneuern</app-button
                   >
@@ -728,19 +700,15 @@
       </section>
     </div>
   </ng-template>
-  @if (managementOnly()) {
+  <app-modal-shell
+    [title]="account.displayName + ' – Einstellungen'"
+    presentation="center"
+    size="md"
+    [hasFooter]="false"
+    (closed)="closeSettings()"
+  >
     <ng-container [ngTemplateOutlet]="accountSettings" />
-  } @else {
-    <app-modal-shell
-      [title]="account.displayName + ' – Einstellungen'"
-      presentation="center"
-      size="md"
-      [hasFooter]="false"
-      (closed)="closeSettings()"
-    >
-      <ng-container [ngTemplateOutlet]="accountSettings" />
-    </app-modal-shell>
-  }
+  </app-modal-shell>
 }
 @if (syncModalOpen()) {
   <app-marketplace-sync-progress

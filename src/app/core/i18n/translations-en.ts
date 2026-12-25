@@ -43,7 +43,6 @@ export const TRANSLATIONS_EN = {
   direct: 'Direct Sale',
 
   NAV: {
-    MARKETPLACE_OVERVIEW: 'Overview',
     GROUP_MERCHANDISE: 'Merchandise Management',
     GROUP_PURCHASING: 'Purchasing',
     GROUP_ARTICLES: 'Products',
@@ -80,7 +79,6 @@ export const TRANSLATIONS_EN = {
     SELLERS: 'Sellers',
     ANALYTICS: 'Analytics',
     SETTINGS: 'Settings',
-    CLOSE_MENU: 'Close menu',
     PLATFORM_ADMIN: 'Administration',
     OPERATIONS: 'Operations',
   },
@@ -137,7 +135,6 @@ export const TRANSLATIONS_EN = {
     LEGAL: 'Legal information',
     CANCEL_CONTRACT: 'Cancel contracts',
     WITHDRAW_CONTRACT: 'Withdraw from contract',
-    IMPRINT: 'Legal notice',
     COOKIES: 'Cookie settings',
     WITHDRAWAL_POLICY: 'Withdrawal policy',
     ACCEPT_TERMS: 'I accept the',

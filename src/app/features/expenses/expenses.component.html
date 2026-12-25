@@ -1,6 +1,6 @@
 <div class="min-w-0 space-y-5 animate-fade-in">
   <app-page-header
-    [appearance]="newDesign() ? 'overview' : 'content'"
+    appearance="overview"
     title="Ausgaben"
     subtitle="Betriebsausgaben, laufende Kosten und Belege im Blick behalten."
     [icon]="pageIcon"
@@ -23,7 +23,7 @@
     <app-button
       size="slim"
       variant="segment"
-      [icon]="newDesign() ? receiptIcon : null"
+      [icon]="receiptIcon"
       [ariaPressed]="activeTab() === 'expenses'"
       (clicked)="setTab('expenses')"
     >
@@ -32,7 +32,7 @@
     <app-button
       size="slim"
       variant="segment"
-      [icon]="newDesign() ? repeatIcon : null"
+      [icon]="repeatIcon"
       [ariaPressed]="activeTab() === 'recurring'"
       (clicked)="setTab('recurring')"
     >
@@ -42,35 +42,10 @@
 
   @if (activeTab() === 'expenses') {
     <section aria-label="Ausgabensummen">
-      @if (newDesign()) {
-        <app-merchandise-summary
-          [metrics]="metrics()"
-          [pending]="expenseService.loadedWorkspaceId() !== workspaceId()"
-        />
-      } @else {
-        <app-card variant="section" padding="none"
-          ><div class="grid grid-cols-1 gap-px bg-fb-border-subtle sm:grid-cols-3">
-            <div data-finance-metric class="min-w-0 bg-fb-surface p-5">
-              <p class="text-xs font-medium text-fb-text-muted">Gesamt</p>
-              <p class="mt-1 tabular-nums text-2xl font-semibold text-fb-text-primary">
-                {{ summary().total | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-              </p>
-            </div>
-            <div data-finance-metric class="min-w-0 bg-fb-surface p-5">
-              <p class="text-xs font-medium text-fb-text-muted">Bezahlt</p>
-              <p class="mt-1 tabular-nums text-2xl font-semibold text-fb-success">
-                {{ summary().paid | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-              </p>
-            </div>
-            <div data-finance-metric class="min-w-0 bg-fb-surface p-5">
-              <p class="text-xs font-medium text-fb-text-muted">Offen</p>
-              <p class="mt-1 tabular-nums text-2xl font-semibold text-fb-text-primary">
-                {{ summary().open | currency: 'EUR' : 'symbol' : '1.2-2' : 'de' }}
-              </p>
-            </div>
-          </div></app-card
-        >
-      }
+      <app-merchandise-summary
+        [metrics]="metrics()"
+        [pending]="expenseService.loadedWorkspaceId() !== workspaceId()"
+      />
     </section>
 
     <p class="text-xs text-fb-text-muted">
@@ -78,7 +53,7 @@
     </p>
 
     <app-data-table
-      [class.merchandise-table]="newDesign()"
+      class="merchandise-table"
       ariaLabel="Ausgaben"
       [searchValue]="search()"
       searchPlaceholder="Ausgabe, Anbieter …"
@@ -382,7 +357,7 @@
       </div>
 
       <app-data-table
-        [class.merchandise-table]="newDesign()"
+        class="merchandise-table"
         ariaLabel="Wiederkehrende Ausgaben"
         [toolbarVisible]="false"
         [searchEnabled]="false"

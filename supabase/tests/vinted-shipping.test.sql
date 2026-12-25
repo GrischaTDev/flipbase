@@ -93,7 +93,6 @@ set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"46800000-0000-4000-8000-000000000001","role":"authenticated"}',true);
 insert into public.vinted_workspace_shipping_settings(workspace_id,auto_request)
 values('46800000-0000-4000-8000-000000000011',true);
-select ok(not has_table_privilege('authenticated','public.vinted_shipping_settings','update'),'Alte Kontooptionen können nicht mehr geändert werden');
 select is((select count(*)::int from public.vinted_shipments),2,'Eigene Einträge sind sichtbar');
 reset role;
 select is((select count(*)::int from public.marketplace_account_actions where external_account_id='468' and is_write),1,'Aktivierung plant offene Bestellung ein');

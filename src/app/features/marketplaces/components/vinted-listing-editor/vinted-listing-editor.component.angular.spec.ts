@@ -35,20 +35,15 @@ import { buildVintedListingFieldSelection } from '../../models/vinted-listing-fi
 import type { VintedListingJob } from '../../models/vinted-listing-job';
 import type { VintedListingDraft } from '../../models/vinted-listing-draft';
 import type { ListingFavoriteDiscount } from '../../models/vinted-favorite-messages';
-import {
-  VintedListingTemplateNavigation,
-  type VintedListingEditorSource,
-} from '../../models/vinted-listing-source';
+import { VintedListingCopyNavigation } from '../../models/vinted-listing-source';
 import { parseMarketplacePage } from '../../models/marketplace-response';
-import { VintedListingOperationStore } from '../../services/vinted-listing-operation.store';
 import { listingCurrentContentFixture } from '../../../../../../services/marketplace-worker/test/fixtures/vinted-listing-current-content';
-import { VintedRelistingSubmissionService } from '../../services/vinted-relisting-submission.service';
 import { VintedListingPhotoSourceService } from '../../services/vinted-listing-photo-source.service';
 import { VintedMediaLibraryService } from '../../services/vinted-media-library.service';
 import { VintedPhotoTryonService } from '../../services/vinted-photo-tryon.service';
 import { VintedPhotoBackgroundMaskService } from '../../services/vinted-photo-background-mask.service';
 import { VintedBrandSearchService } from '../../../../core/services/vinted-brand-search.service';
-import { MarketplaceBrowserTestApiService } from '../../services/marketplace-browser-test-api.service';
+import { VintedCloudBrowserApiService } from '../../services/vinted-cloud-browser-api.service';
 import { VintedActionOverviewHeaderStore } from '../../services/vinted-action-overview-header.store';
 import type { MarketplaceEntry, MarketplaceSnapshot } from '../../models/marketplace-read.models';
 
@@ -172,17 +167,13 @@ async function publicationInput(f: ReturnType<typeof setup>) {
 }
 function setup(
   query: Record<string, string> = {},
-  source?: VintedListingEditorSource,
-  realRelisting = false,
   options: {
     render?: boolean;
     favoriteDiscount?: ListingFavoriteDiscount;
-    originalPhotos?: Awaited<ReturnType<VintedListingOriginalPhotoService['read']>>;
-    template?: VintedListingTemplateNavigation;
+    template?: VintedListingCopyNavigation;
     storedListing?: MarketplaceEntry;
   } = {},
 ) {
-  const startRelisting = vi.fn().mockResolvedValue(undefined);
   const snapshot = signal<MarketplaceSnapshot | null>(null);
   const workspace = signal({ id: 'workspace-a', archived_at: null });
   const connections = signal([account]);
@@ -265,9 +256,6 @@ function setup(
             .mockImplementation(async () => ({ connections: connections(), canManage: true })),
         },
       },
-      ...(realRelisting
-        ? []
-        : [{ provide: VintedRelistingSubmissionService, useValue: { start: startRelisting } }]),
       {
         provide: VintedListingPhotoSourceService,
         useValue: {
@@ -289,7 +277,7 @@ function setup(
         useValue: { search: vi.fn().mockResolvedValue([{ id: 254956, name: 'Jako' }]) },
       },
       {
-        provide: MarketplaceBrowserTestApiService,
+        provide: VintedCloudBrowserApiService,
         useValue: {
           readListingContent: readRelistingContent,
           available: vi.fn().mockResolvedValue({
@@ -306,7 +294,6 @@ function setup(
       {
         provide: VintedListingOriginalPhotoService,
         useValue: {
-          read: vi.fn().mockResolvedValue(options.originalPhotos ?? null),
           readSource: vi.fn().mockResolvedValue(null),
         },
       },
@@ -329,6 +316,7 @@ function setup(
         provide: VintedListingJobService,
         useValue: {
           editPlan: vi.fn(),
+          listWorkspaceRelistingPlans: vi.fn().mockResolvedValue([]),
           readPermission: vi.fn().mockResolvedValue({ allowed: true, executionMode: 'cloud' }),
           list: vi.fn().mockResolvedValue([]),
           enqueue: vi
@@ -426,7 +414,6 @@ function setup(
           renderDraftCrop: vi
             .fn()
             .mockResolvedValue(new File(['gerendert'], 'jacke.jpg', { type: 'image/jpeg' })),
-          uploadBackgroundReplacement: vi.fn(),
           readBackgroundReplacement: vi.fn(),
           savePhotoOptions: vi.fn().mockImplementation(async (draft, photoOptions) => ({
             ...draft,
@@ -439,8 +426,7 @@ function setup(
       },
     ],
   });
-  const fixture =
-    source || options.render ? TestBed.createComponent(VintedListingEditorComponent) : null;
+  const fixture = options.render ? TestBed.createComponent(VintedListingEditorComponent) : null;
   if (fixture && options.render) {
     const editorCategoryApi = fixture.debugElement.injector.get(VintedListingCategoryService);
     const categoryApi = TestBed.inject(VintedListingCategoryService);
@@ -448,17 +434,12 @@ function setup(
       categoryApi.readPublicationSnapshot(connectionId),
     );
   }
-  if (fixture && source) {
-    fixture.componentRef.setInput('source', source);
-    fixture.detectChanges();
-  }
   const component =
     fixture?.componentInstance ??
     TestBed.runInInjectionContext(() => new VintedListingEditorComponent());
   return {
     component,
     fixture,
-    startRelisting,
     snapshot,
     photoSources: TestBed.inject(VintedListingPhotoSourceService),
     maskService: TestBed.inject(VintedPhotoBackgroundMaskService),
@@ -483,9 +464,12 @@ afterEach(() => {
 });
 
 it('wartet beim Ablegen einer Kameradatei auf die Komprimierung und speichert nur die vorbereitete Datei', async () => {
-  const f = setup({ workspaceId: 'workspace-a', connectionId: 'account-a' }, undefined, false, {
-    render: true,
-  });
+  const f = setup(
+    { workspaceId: 'workspace-a', connectionId: 'account-a' },
+    {
+      render: true,
+    },
+  );
   await settle();
   await publicationInput(f);
   f.component.photos.images.set([]);
@@ -530,9 +514,12 @@ it('wartet beim Ablegen einer Kameradatei auf die Komprimierung und speichert nu
 });
 
 it('markiert ein zu großes Foto sofort, sperrt Publizieren und lässt Entwürfe speicherbar', async () => {
-  const f = setup({ workspaceId: 'workspace-a', connectionId: 'account-a' }, undefined, false, {
-    render: true,
-  });
+  const f = setup(
+    { workspaceId: 'workspace-a', connectionId: 'account-a' },
+    {
+      render: true,
+    },
+  );
   await settle();
   await publicationInput(f);
   const normal = f.component.photos.images()[0]!;
@@ -565,9 +552,8 @@ it('markiert ein zu großes Foto sofort, sperrt Publizieren und lässt Entwürfe
   );
 });
 
-it('sperrt ein Relisting bereits bei bekannter Größe des übernommenen Originalfotos', async () => {
-  const f = setup({}, localRelisting(), false, { render: true });
-  await settle();
+it('sperrt einen Relist-Entwurf bereits bei bekannter Größe des übernommenen Originalfotos', async () => {
+  const f = await openRelistDraft();
   f.component.photos.images.update((images) =>
     images.map((image) => ({ ...image, originalByteSize: 9_000_001 })),
   );
@@ -577,14 +563,17 @@ it('sperrt ein Relisting bereits bei bekannter Größe des übernommenen Origina
   expect(
     host.querySelector('app-vinted-listing-photo-preview .outline-fb-critical'),
   ).not.toBeNull();
-  await f.component.submitRelisting();
-  expect(f.startRelisting).not.toHaveBeenCalled();
+  await f.component.openPublication();
+  expect(f.component.publication()).toBeNull();
 });
 
 it('berechnet die Rabattvorschau mit dem aktuellen Verkaufspreis und übernimmt den Einzelrabatt in die Veröffentlichung', async () => {
-  const f = setup({ workspaceId: 'workspace-a', connectionId: 'account-a' }, undefined, false, {
-    render: true,
-  });
+  const f = setup(
+    { workspaceId: 'workspace-a', connectionId: 'account-a' },
+    {
+      render: true,
+    },
+  );
   f.readListingDiscount.mockResolvedValue({
     enabled: true,
     defaultOffer: { type: 'percentage', value: 10 },
@@ -611,7 +600,7 @@ it('berechnet die Rabattvorschau mit dem aktuellen Verkaufspreis und übernimmt 
 });
 
 it('erkennt beim geplanten Relist nur Änderungen gegenüber den geladenen Fotos, Angaben und dem Termin', async () => {
-  const f = setup({}, undefined, false, { render: true });
+  const f = setup({}, { render: true });
   const job = {
     ...queuedJob(1),
     relistExternalId: '98765',
@@ -640,10 +629,8 @@ it('erkennt beim geplanten Relist nur Änderungen gegenüber den geladenen Fotos
       previewUrl: 'https://images.example.test/jacke.jpg',
     },
   ]);
-  vi.mocked(f.imageApi.uploadBackgroundReplacement).mockResolvedValue(
-    '11111111-1111-4111-8111-111111111111',
-  );
-  f.fixture!.componentRef.setInput('plannedJob', job);
+  vi.mocked(jobs.listWorkspaceRelistingPlans).mockResolvedValue([{ job, draft: saved }]);
+  f.routeParams.next(convertToParamMap({ jobId: job.id }));
   await settle();
 
   const editor = f.component;
@@ -653,7 +640,7 @@ it('erkennt beim geplanten Relist nur Änderungen gegenüber den geladenen Fotos
   expect(editor.relist.hasPlannedRelistingChanges()).toBe(false);
   expect(editor.checks.canStartPublication()).toBe(false);
   await editor.studio.openBackgroundEditor();
-  await editor.studio.acceptBackgroundReplacement(new Blob(['background'], { type: 'image/png' }));
+  await acceptBackground(f, new Blob(['background'], { type: 'image/png' }));
   expect(editor.relist.hasPlannedRelistingChanges()).toBe(true);
   expect(aiPhoto.value).toBe(false);
   aiPhoto.setValue(true);
@@ -663,7 +650,7 @@ it('erkennt beim geplanten Relist nur Änderungen gegenüber den geladenen Fotos
   aiPhoto.setValue(false);
   expect(editor.checks.hasUnsavedChanges()).toBe(false);
   expect(await editor.canLeave()).toBe(true);
-  await editor.submitRelisting();
+  await editor.saveRelistPlan();
   expect(f.save).not.toHaveBeenCalled();
   expect(jobs.enqueue).not.toHaveBeenCalled();
 
@@ -762,7 +749,7 @@ it('öffnet einen Verkauf als vollständig bearbeitbares neues Inserat und speic
   });
   await settle();
   expect(f.component.session.loadError()).toBeNull();
-  expect(f.component.session.relisting()).toBe(false);
+  expect(f.component.session.editingRelistPlan()).toBe(false);
   expect(f.component.fields.form.controls.title.value).toBe('Verkaufte Jacke');
   expect(f.component.fields.form.controls.description.value).toBe('Gesicherte Beschreibung');
   expect(f.component.fields.content().packageSizeId).toBe(2);
@@ -790,7 +777,6 @@ it('öffnet einen Verkauf als vollständig bearbeitbares neues Inserat und speic
   expect(TestBed.inject(VintedListingDraftService).createRelisting).not.toHaveBeenCalled();
   expect(f.imageApi.upload).toHaveBeenCalledWith(expect.anything(), expect.any(File), undefined);
   expect(f.readListingContent).not.toHaveBeenCalled();
-  expect(f.startRelisting).not.toHaveBeenCalled();
 });
 
 it('zeigt Angaben und Fotoauswahl auch bei fehlenden Verkaufsfotos und speichert einen unabhängigen Entwurf', async () => {
@@ -855,9 +841,7 @@ it('blockiert das Kopieren eines Verkaufs aus einem anderen Arbeitsbereich', asy
   expect(f.component.checks.canSave()).toBe(false);
 });
 
-function localRelisting(
-  description: string | null = 'Lokal gespeicherter Text',
-): VintedListingEditorSource {
+function storedListing(description: string | null = 'Lokal gespeicherter Text'): MarketplaceEntry {
   const entry = parseMarketplacePage(
     {
       items: [
@@ -880,7 +864,7 @@ function localRelisting(
     },
     { workspaceId: 'workspace-a', connectionId: 'account-a' },
   ).items[0];
-  return { entry, mode: 'relist' };
+  return entry;
 }
 
 function templateQuery(entry: MarketplaceEntry) {
@@ -891,13 +875,54 @@ function templateQuery(entry: MarketplaceEntry) {
   };
 }
 
+/** Öffnet den Editor wie „Entwurf aus Inserat erstellen“ mit den gespeicherten Inseratfotos. */
+async function openStoredListing(entry: MarketplaceEntry, render = false) {
+  const f = setup(templateQuery(entry), { storedListing: entry, render });
+  await settle();
+  f.fixture?.detectChanges();
+  return f;
+}
+
+/** Öffnet die kompakte Maske eines gespeicherten Relist-Entwurfs. */
+async function openRelistDraft(fileNames = ['original.jpg']) {
+  const f = setup({}, { render: true });
+  vi.mocked(TestBed.inject(VintedListingDraftService).load).mockResolvedValue({
+    ...draft,
+    connectionId: 'account-a',
+    relistExternalId: '98765',
+  });
+  vi.mocked(f.imageApi.previews).mockResolvedValue(
+    fileNames.map((fileName, index) => ({
+      key: String(index + 1),
+      storagePath: `workspace-a/1/${fileName}`,
+      file: null,
+      fileName,
+      previewUrl: `https://images.example.test/${fileName}`,
+    })),
+  );
+  f.routeParams.next(convertToParamMap({ draftId: draft.id }));
+  await settle();
+  f.fixture!.detectChanges();
+  return f;
+}
+
+/** Übernimmt für das gerade geöffnete Foto einen neuen Hintergrund. */
+function acceptBackground(f: ReturnType<typeof setup>, file: Blob) {
+  const { photo, source } = f.component.studio.backgroundEditor()!;
+  return f.component.studio.acceptStudioBackground({ key: photo.key, source, file });
+}
+
+function relistQuery(entry: MarketplaceEntry) {
+  return { ...templateQuery(entry), mode: 'relist' };
+}
+
 it('befüllt die Erstellseite aus der Lesekopie und übernimmt das Foto erst beim Speichern', async () => {
   const entry = {
-    ...localRelisting().entry,
+    ...storedListing(),
     listingContent: { ...listingCurrentContentFixture().content, aiPhoto: true },
   };
-  const f = setup(templateQuery(entry), undefined, false, {
-    template: new VintedListingTemplateNavigation(entry, 'user-a'),
+  const f = setup(templateQuery(entry), {
+    template: new VintedListingCopyNavigation(entry, 'user-a'),
   });
   await settle();
   expect(f.component.session.loading()).toBe(false);
@@ -942,7 +967,7 @@ it('befüllt die Erstellseite aus der Lesekopie und übernimmt das Foto erst bei
 
 function activeTemplate() {
   return {
-    ...localRelisting().entry,
+    ...storedListing(),
     publicationState: 'active' as const,
     listingContent: listingCurrentContentFixture().content,
   };
@@ -952,17 +977,17 @@ function acceptUploads(f: ReturnType<typeof setup>) {
   vi.mocked(f.imageApi.upload).mockImplementation(async (draft) => draft);
 }
 
-it('stellt im selben Konto neu ein und löscht das bisherige Inserat standardmäßig', async () => {
+it('stellt im Konto des bisherigen Inserats neu ein und löscht dieses immer', async () => {
   const entry = activeTemplate();
-  const f = setup(templateQuery(entry), undefined, false, {
-    template: new VintedListingTemplateNavigation(entry, 'user-a'),
+  const f = setup(relistQuery(entry), {
+    template: new VintedListingCopyNavigation(entry, 'user-a'),
   });
+  f.connections.set([account, { ...account, connectionId: 'account-b' }]);
   await settle();
   acceptUploads(f);
   expect(f.component.session.pageTitle()).toBe('Inserat neu einstellen');
-  expect(f.component.relist.canReplaceOriginal()).toBe(true);
-  expect(f.component.relist.replacesOriginal()).toBe(true);
-  f.component.relist.repostDelayMinutes.set(2);
+  expect(f.component.fields.accountOptions().map((option) => option.value)).toEqual(['account-a']);
+  f.component.relist.relistDelayMinutes.set(2);
   expect(f.component.relist.relistDelaySeconds()).toBe(120);
   await f.component.drafts.save();
   const createRelisting = TestBed.inject(VintedListingDraftService).createRelisting;
@@ -975,37 +1000,45 @@ it('stellt im selben Konto neu ein und löscht das bisherige Inserat standardmä
     undefined,
   );
   expect(f.create).not.toHaveBeenCalled();
-  f.component.relist.deleteOriginal.set(false);
-  expect(f.component.relist.replacesOriginal()).toBe(true);
 });
 
-it('legt ohne Löschen des bisherigen Inserats einen unabhängigen Entwurf an', async () => {
+it('öffnet ein nicht mehr aktives Inserat nicht zum Neu-Einstellen, statt es unbemerkt zu verdoppeln', async () => {
+  const entry = { ...activeTemplate(), publicationState: 'reserved' as const };
+  const f = setup(relistQuery(entry), {
+    template: new VintedListingCopyNavigation(entry, 'user-a'),
+  });
+  await settle();
+  expect(f.component.session.loadError()).toContain('lässt sich nicht neu einstellen');
+  await f.component.drafts.save();
+  expect(f.create).not.toHaveBeenCalled();
+  expect(TestBed.inject(VintedListingDraftService).createRelisting).not.toHaveBeenCalled();
+});
+
+it('legt aus einem Inserat einen unabhängigen Entwurf an, ohne das bisherige zu löschen', async () => {
   const entry = activeTemplate();
-  const f = setup(templateQuery(entry), undefined, false, {
-    template: new VintedListingTemplateNavigation(entry, 'user-a'),
+  const f = setup(templateQuery(entry), {
+    template: new VintedListingCopyNavigation(entry, 'user-a'),
   });
   await settle();
   acceptUploads(f);
-  f.component.relist.deleteOriginal.set(false);
-  expect(f.component.relist.replacesOriginal()).toBe(false);
+  expect(f.component.session.pageTitle()).toBe('Entwurf aus Inserat erstellen');
+  f.component.relist.relistDelayMinutes.set(2);
   expect(f.component.relist.relistDelaySeconds()).toBe(0);
   await f.component.drafts.save();
   expect(f.create).toHaveBeenCalled();
   expect(TestBed.inject(VintedListingDraftService).createRelisting).not.toHaveBeenCalled();
 });
 
-it('bietet in einem anderen Konto kein Löschen an und legt einen neuen Entwurf an', async () => {
+it('legt den Entwurf aus einem Inserat auch für ein anderes Konto an', async () => {
   const entry = activeTemplate();
-  const f = setup(templateQuery(entry), undefined, false, {
-    template: new VintedListingTemplateNavigation(entry, 'user-a'),
+  const f = setup(templateQuery(entry), {
+    template: new VintedListingCopyNavigation(entry, 'user-a'),
   });
   f.connections.set([account, { ...account, connectionId: 'account-b' }]);
   await settle();
   acceptUploads(f);
   f.component.fields.form.controls.connectionId.setValue('account-b');
   await settle();
-  expect(f.component.relist.canReplaceOriginal()).toBe(false);
-  expect(f.component.relist.replacesOriginal()).toBe(false);
   await f.component.drafts.save();
   expect(f.create).toHaveBeenCalledWith(
     'workspace-a',
@@ -1020,8 +1053,8 @@ it('bietet in einem anderen Konto kein Löschen an und legt einen neuen Entwurf 
 
 it('blendet das Inserat eines gesperrten Kontos nach dem Neu-Einstellen in einem anderen Konto aus', async () => {
   const entry = activeTemplate();
-  const f = setup(templateQuery(entry), undefined, false, {
-    template: new VintedListingTemplateNavigation(entry, 'user-a'),
+  const f = setup(templateQuery(entry), {
+    template: new VintedListingCopyNavigation(entry, 'user-a'),
   });
   const bannedAccount = { ...account, accountBanned: true };
   f.connections.set([bannedAccount, { ...account, connectionId: 'account-b' }]);
@@ -1029,7 +1062,6 @@ it('blendet das Inserat eines gesperrten Kontos nach dem Neu-Einstellen in einem
   await publicationInput(f);
   f.component.fields.form.controls.connectionId.setValue('account-b');
   await settle();
-  expect(f.component.relist.canReplaceOriginal()).toBe(false);
   await f.component.openPublication();
   expect(f.component.publication()?.draft.connectionId).toBe('account-b');
   f.component.publicationAccepted({
@@ -1042,8 +1074,8 @@ it('blendet das Inserat eines gesperrten Kontos nach dem Neu-Einstellen in einem
 });
 
 it('liefert beim Neuladen die Vorlage aus dem gespeicherten Inserat ohne Anbieterabruf', async () => {
-  const entry = localRelisting().entry;
-  const f = setup(templateQuery(entry), undefined, false, { storedListing: entry });
+  const entry = storedListing();
+  const f = setup(templateQuery(entry), { storedListing: entry });
   await settle();
   expect(f.readPublication).toHaveBeenCalledExactlyOnceWith(
     { workspaceId: entry.workspaceId, connectionId: entry.connectionId },
@@ -1056,13 +1088,13 @@ it('liefert beim Neuladen die Vorlage aus dem gespeicherten Inserat ohne Anbiete
 
 it('übernimmt bei bestätigter Bilderliste ohne eigenen Originalsatz beide Anbieterfotos', async () => {
   const entry = {
-    ...localRelisting().entry,
+    ...storedListing(),
     listingPhotosEdited: true,
     imageUrls: ['https://images1.vinted.net/first.jpg', 'https://images2.vinted.net/second.jpg'],
     listingContent: listingCurrentContentFixture().content,
   };
-  const f = setup(templateQuery(entry), undefined, false, {
-    template: new VintedListingTemplateNavigation(entry, 'user-a'),
+  const f = setup(templateQuery(entry), {
+    template: new VintedListingCopyNavigation(entry, 'user-a'),
   });
   await settle();
   expect(f.component.photos.images().map((image) => image.previewUrl)).toEqual(entry.imageUrls);
@@ -1073,7 +1105,7 @@ it('übernimmt bei bestätigter Bilderliste ohne eigenen Originalsatz beide Anbi
     severity: 'done',
     detail: '2 Fotos hinzugefügt.',
   });
-  await f.component.photos.readTemplatePhoto(f.component.photos.images()[1]);
+  await f.component.photos.readEditablePhoto(f.component.photos.images()[1]);
   expect(f.photoSources.read).toHaveBeenCalledWith(entry.imageUrls[1], {
     workspaceId: entry.workspaceId,
     connectionId: entry.connectionId,
@@ -1082,20 +1114,20 @@ it('übernimmt bei bestätigter Bilderliste ohne eigenen Originalsatz beide Anbi
 });
 
 it('behält bei einem Lesefehler für bekannte Originale die Anbieterbilder aus der Vorlage heraus', async () => {
-  const entry = { ...localRelisting().entry, listingPhotosEdited: true };
-  const f = setup(templateQuery(entry), undefined, false, { storedListing: entry });
+  const entry = { ...storedListing(), listingPhotosEdited: true };
+  const f = setup(templateQuery(entry), { storedListing: entry });
   vi.mocked(TestBed.inject(VintedListingOriginalPhotoService).readSource).mockRejectedValueOnce(
     new Error('Speicher nicht erreichbar'),
   );
   await settle();
   expect(f.component.photos.images()).toEqual([]);
-  expect(f.component.session.preparingTemplatePhotos()).toBe(false);
+  expect(f.component.session.preparingSourcePhotos()).toBe(false);
 });
 
 it('zeigt den Text sofort und übernimmt nachgeladene Originale bei bearbeiteten Bildern', async () => {
-  const entry = { ...localRelisting().entry, listingPhotosEdited: true };
-  const f = setup(templateQuery(entry), undefined, false, {
-    template: new VintedListingTemplateNavigation(entry, 'user-a'),
+  const entry = { ...storedListing(), listingPhotosEdited: true };
+  const f = setup(templateQuery(entry), {
+    template: new VintedListingCopyNavigation(entry, 'user-a'),
   });
   let resolveSource!: (value: VintedListingDraft) => void;
   const source = new Promise<VintedListingDraft>((resolve) => {
@@ -1115,7 +1147,7 @@ it('zeigt den Text sofort und übernimmt nachgeladene Originale bei bearbeiteten
   ]);
   await settle();
   expect(f.component.session.loading()).toBe(false);
-  expect(f.component.session.preparingTemplatePhotos()).toBe(true);
+  expect(f.component.session.preparingSourcePhotos()).toBe(true);
   expect(f.component.fields.form.controls.title.value).toBe(entry.title);
   f.component.fields.form.controls.title.setValue('Mein neuer Titel');
   expect(f.component.photos.images()).toEqual([]);
@@ -1131,12 +1163,12 @@ it('zeigt den Text sofort und übernimmt nachgeladene Originale bei bearbeiteten
 
 it('erneuert signierte Originalfotos aus dem Kleiderschrank beim Öffnen der Vorlage', async () => {
   const entry = {
-    ...localRelisting().entry,
+    ...storedListing(),
     providerImageUrls: ['https://images1.vinted.net/source.jpg'],
     imageUrls: ['https://storage.example.test/expired.jpg'],
   };
-  const f = setup(templateQuery(entry), undefined, false, {
-    template: new VintedListingTemplateNavigation(entry, 'user-a'),
+  const f = setup(templateQuery(entry), {
+    template: new VintedListingCopyNavigation(entry, 'user-a'),
   });
   vi.mocked(TestBed.inject(VintedListingOriginalPhotoService).readSource).mockResolvedValueOnce(
     draft,
@@ -1157,9 +1189,9 @@ it('erneuert signierte Originalfotos aus dem Kleiderschrank beim Öffnen der Vor
 });
 
 it('ergänzt aus einem gespeicherten Originalentwurf fehlende Details der ersten Lesekopie', async () => {
-  const entry = localRelisting().entry;
-  const f = setup(templateQuery(entry), undefined, false, {
-    template: new VintedListingTemplateNavigation(entry, 'user-a'),
+  const entry = storedListing();
+  const f = setup(templateQuery(entry), {
+    template: new VintedListingCopyNavigation(entry, 'user-a'),
   });
   const content = listingCurrentContentFixture().content;
   vi.mocked(TestBed.inject(VintedListingOriginalPhotoService).readSource).mockResolvedValueOnce({
@@ -1185,143 +1217,13 @@ it('ergänzt aus einem gespeicherten Originalentwurf fehlende Details der ersten
   expect(f.photoSources.read).not.toHaveBeenCalled();
 });
 
-describe('Relisten aus der lokalen Lesekopie', () => {
-  it.each(['unberührt', 'geleert', 'bearbeitet'])(
-    'übernimmt nachträglich gespeicherten Text ausschließlich in eine unberührte unbekannte Beschreibung: %s',
-    async (state) => {
-      const source = localRelisting(null);
-      const f = setup({}, source);
-      await settle();
-      f.component.fields.form.controls.title.setValue('Mein Titel bleibt');
-      if (state === 'geleert') f.component.fields.form.controls.description.markAsDirty();
-      if (state === 'bearbeitet')
-        f.component.fields.form.controls.description.setValue('Mein Text bleibt');
-      const emptyPage = { items: [], total: 0, nextCursor: null };
-      f.snapshot.set({
-        workspaceId: source.entry.workspaceId,
-        connectionId: source.entry.connectionId,
-        profile: null,
-        publications: {
-          items: [
-            { ...source.entry, text: 'Text aus dem Hintergrundabgleich', textState: 'loaded' },
-          ],
-          total: 1,
-          nextCursor: null,
-        },
-        conversations: emptyPage,
-        sales: emptyPage,
-        activity: emptyPage,
-      });
-      await settle();
-      expect(f.component.fields.form.controls.description.value).toBe(
-        state === 'unberührt'
-          ? 'Text aus dem Hintergrundabgleich'
-          : state === 'geleert'
-            ? ''
-            : 'Mein Text bleibt',
-      );
-      expect(f.component.fields.form.controls.title.value).toBe('Mein Titel bleibt');
-      expect(f.readListingContent).not.toHaveBeenCalled();
-      if (state === 'unberührt') {
-        await f.component.submitRelisting();
-        expect(f.startRelisting).toHaveBeenCalledWith(
-          expect.objectContaining({
-            descriptionKnown: true,
-            description: 'Text aus dem Hintergrundabgleich',
-          }),
-        );
-      }
-    },
-  );
-  it('öffnet auch bei nicht erreichbarem Anbieter sofort mit lokalen Texten und Fotos, ohne Abruf oder Prüfung', async () => {
-    const request = vi.fn();
-    vi.stubGlobal('fetch', request);
-    const f = setup({}, localRelisting());
-    await settle();
-    f.fixture!.detectChanges();
-    expect(f.component.session.loading()).toBe(false);
-    expect(f.component.session.loadError()).toBeNull();
-    expect(f.component.fields.form.controls.title.value).toBe('Lokal gespeicherter Titel');
-    expect(f.component.fields.form.controls.description.value).toBe('Lokal gespeicherter Text');
-    expect(f.component.photos.images()[0]).toMatchObject({
-      file: null,
-      previewUrl: 'https://images.example.test/original.jpg',
-    });
-    expect(f.readListingContent).not.toHaveBeenCalled();
-    expect(TestBed.inject(VintedListingOriginalPhotoService).read).not.toHaveBeenCalled();
-    expect(
-      TestBed.inject(VintedListingCategoryService).readPublicationSnapshot,
-    ).not.toHaveBeenCalled();
-    expect(request).not.toHaveBeenCalled();
-    expect(f.create).not.toHaveBeenCalled();
-    expect(f.save).not.toHaveBeenCalled();
-  });
-
-  it.each([true, false])(
-    'verwendet nach einer Galerieänderung die Originalreihenfolge, falls Originale gespeichert sind: %s',
-    async (hasOriginals) => {
-      const base = localRelisting();
-      const providerPhoto = 'https://images1.vinted.net/remaining.jpg';
-      const originalPhotos = [
-        'https://storage.example.test/original-a.jpg',
-        'https://storage.example.test/original-b.webp',
-      ];
-      const f = setup(
-        {},
-        {
-          ...base,
-          entry: {
-            ...base.entry,
-            listingPhotosEdited: true,
-            imageUrl: providerPhoto,
-            imageUrls: [providerPhoto],
-          },
-        },
-        false,
-        {
-          originalPhotos: hasOriginals
-            ? originalPhotos.map((previewUrl, index) => ({
-                key: String(index + 1),
-                storagePath: `originals/${index + 1}.jpg`,
-                fileName: index === 1 ? 'original-2.webp' : 'original-1.jpg',
-                previewUrl,
-                file: null,
-              }))
-            : null,
-        },
-      );
-      await settle();
-      expect(TestBed.inject(VintedListingOriginalPhotoService).read).toHaveBeenCalledWith(
-        { workspaceId: 'workspace-a', connectionId: 'account-a' },
-        '98765',
-        true,
-      );
-      expect(f.component.photos.images().map(({ previewUrl }) => previewUrl)).toEqual(
-        hasOriginals ? originalPhotos : [providerPhoto],
-      );
-      const source = new Blob(['original'], { type: hasOriginals ? 'image/webp' : 'image/jpeg' });
-      vi.mocked(f.photoSources.read).mockResolvedValueOnce(source);
-      if (hasOriginals) f.component.studio.selectRelistPhoto(1);
-      await f.component.studio.openBackgroundEditor();
-      expect(f.photoSources.read).toHaveBeenCalledWith(
-        hasOriginals ? originalPhotos[1] : providerPhoto,
-        { workspaceId: 'workspace-a', connectionId: 'account-a', entryId: base.entry.id },
-      );
-      expect(f.component.studio.backgroundEditor()?.photoLabel).toBe(
-        hasOriginals ? 'Foto 2' : 'Titelbild',
-      );
-      expect(f.component.studio.backgroundEditor()?.source).toBe(source);
-      expect(f.readListingContent).not.toHaveBeenCalled();
-    },
-  );
-
+describe('Fotostudio mit übernommenen Inseratfotos', () => {
   it('behält das gewählte Titelbild und ersetzt die Serienfotos direkt im Entwurf', async () => {
-    const source = localRelisting();
+    const source = storedListing();
     const imageUrls = ['titel', 'ruecken', 'etikett'].map(
       (name) => `https://images.example.test/${name}.jpg`,
     );
-    const f = setup({}, { ...source, entry: { ...source.entry, imageUrls } });
-    await settle();
+    const f = await openStoredListing({ ...source, imageUrls });
     const originals = f.component.photos.images();
     const [titleKey, backKey, labelKey] = originals.map((image) => image.key);
     const titleId = '11111111-1111-4111-8111-111111111111';
@@ -1335,7 +1237,7 @@ describe('Relisten aus der lokalen Lesekopie', () => {
     const dialog = f.component.studio.backgroundEditor()!;
     expect(await dialog.loadTitleReplacement!()).toBe(title);
     expect(f.imageApi.readBackgroundReplacement).toHaveBeenCalledExactlyOnceWith(
-      source.entry.workspaceId,
+      source.workspaceId,
       titleId,
     );
     const details = await Promise.all(
@@ -1350,7 +1252,6 @@ describe('Relisten aus der lokalen Lesekopie', () => {
     );
 
     await f.component.studio.acceptBackgroundSeries(details);
-    expect(f.imageApi.uploadBackgroundReplacement).not.toHaveBeenCalled();
     expect(f.component.photos.photoBackgroundReplacements()).toEqual({
       [titleKey!]: titleId,
     });
@@ -1365,12 +1266,11 @@ describe('Relisten aus der lokalen Lesekopie', () => {
   });
 
   it('schließt KI-Tragebilder aus Hintergrundserien aus', async () => {
-    const source = localRelisting();
+    const source = storedListing();
     const imageUrls = ['vorderseite', 'etikett'].map(
       (name) => `https://images.example.test/${name}.jpg`,
     );
-    const f = setup({}, { ...source, entry: { ...source.entry, imageUrls } });
-    await settle();
+    const f = await openStoredListing({ ...source, imageUrls });
     const originals = f.component.photos.images();
     const tryon = new File(['KI-Tragebild'], 'tragebild-1796724000000.png', { type: 'image/png' });
     f.component.studio.addStudioPhoto(tryon);
@@ -1397,12 +1297,11 @@ describe('Relisten aus der lokalen Lesekopie', () => {
   });
 
   it('übernimmt die Fotostudio-Reihenfolge und behält das ausgewählte Original und seine Änderungen', async () => {
-    const source = localRelisting();
+    const source = storedListing();
     const imageUrls = ['vorderseite', 'etikett'].map(
       (name) => `https://images.example.test/${name}.jpg`,
     );
-    const f = setup({}, { ...source, entry: { ...source.entry, imageUrls } });
-    await settle();
+    const f = await openStoredListing({ ...source, imageUrls });
     const [first, second] = f.component.photos.images();
     f.component.session.dirty.set(false);
     f.component.photos.photoBackgroundReplacements.set({ [first!.key]: 'hintergrund-vorne' });
@@ -1420,23 +1319,18 @@ describe('Relisten aus der lokalen Lesekopie', () => {
   });
 
   it('unterstützt globale und fotoindividuelle Bildbearbeitungen, 90°-Drehung, Spiegeln und gezieltes Zurücksetzen', async () => {
-    const baseSource = localRelisting();
-    const f = setup(
-      {},
+    const source = storedListing();
+    const f = await openStoredListing(
       {
-        ...baseSource,
-        entry: {
-          ...baseSource.entry,
-          imageUrls: [
-            'https://images.example.test/photo-1.jpg',
-            'https://images.example.test/photo-2.jpg',
-          ],
-        },
+        ...source,
+        imageUrls: [
+          'https://images.example.test/photo-1.jpg',
+          'https://images.example.test/photo-2.jpg',
+        ],
       },
+      true,
     );
-    await settle();
     expect(f.component.photos.images()).toHaveLength(2);
-    const key1 = f.component.photos.images()[0]!.key;
     const key2 = f.component.photos.images()[1]!.key;
 
     f.component.studio.onPhotoSlider('exposure', '15');
@@ -1482,36 +1376,24 @@ describe('Relisten aus der lokalen Lesekopie', () => {
     expect(f.component.photos.photoOptions().adjustments?.exposure).toBe(15);
 
     f.component.studio.onPhotoSlider('sharpness', '40');
-    await f.component.submitRelisting();
-    expect(f.startRelisting).toHaveBeenCalledWith(
-      expect.objectContaining({
-        photoKeys: [key1, key2],
-        photoOptions: expect.objectContaining({
-          adjustments: expect.objectContaining({ exposure: 15, warmth: -10 }),
-          photoAdjustments: {
-            [key2]: expect.objectContaining({ exposure: 15, warmth: -10, sharpness: 40 }),
-          },
-        }),
-      }),
-    );
+    expect(f.component.photos.photoOptions()).toMatchObject({
+      adjustments: { exposure: 15, warmth: -10 },
+      photoAdjustments: { [key2]: { exposure: 15, warmth: -10, sharpness: 40 } },
+    });
   });
 
   it('wendet bisherige Fotoeffekte nur auf Fotos ohne KI-Ersatz an', async () => {
-    const source = localRelisting();
-    const f = setup(
-      {},
+    const source = storedListing();
+    const f = await openStoredListing(
       {
         ...source,
-        entry: {
-          ...source.entry,
-          imageUrls: [
-            'https://images.example.test/photo-1.jpg',
-            'https://images.example.test/photo-2.jpg',
-          ],
-        },
+        imageUrls: [
+          'https://images.example.test/photo-1.jpg',
+          'https://images.example.test/photo-2.jpg',
+        ],
       },
+      true,
     );
-    await settle();
     const [first] = f.component.photos.images();
     f.component.studio.setPhotoEditTarget('current');
     f.component.studio.rotateSelectedPhoto90();
@@ -1532,8 +1414,7 @@ describe('Relisten aus der lokalen Lesekopie', () => {
   });
 
   it('steuert Bildregler per Mausrad, unterstützt Shift-Grobschritt und setzt einzelne Regler zurück', async () => {
-    const f = setup({}, localRelisting());
-    await settle();
+    const f = await openRelistDraft();
 
     const makeWheel = (init: WheelEventInit = {}) => {
       const event = new WheelEvent('wheel', { cancelable: true, ...init });
@@ -1592,8 +1473,7 @@ describe('Relisten aus der lokalen Lesekopie', () => {
         }),
     );
 
-    const f = setup({}, localRelisting());
-    await settle();
+    const f = await openRelistDraft();
     const previewDebug = f.fixture!.debugElement.query(
       By.directive(VintedListingPhotoPreviewComponent),
     );
@@ -1651,26 +1531,13 @@ describe('Relisten aus der lokalen Lesekopie', () => {
     expect(preview.preview()).toBe('https://images.example.test/original.jpg');
   });
 
-  it('zeigt gespeicherte Glättungen weiterhin aus Storage an und erhält sie beim Relist', async () => {
-    const source = localRelisting();
-    const f = setup(
-      {},
-      {
-        ...source,
-        entry: {
-          ...source.entry,
-          imageUrls: [
-            'https://images.example.test/photo-1.jpg',
-            'https://images.example.test/photo-2.jpg',
-          ],
-        },
-      },
-    );
-    await settle();
-    const [key1, key2] = f.component.photos.images().map(({ key }) => key);
+  it('zeigt gespeicherte Glättungen weiterhin aus Storage an und erhält sie', async () => {
+    const f = await openRelistDraft(['photo-1.jpg', 'photo-2.jpg']);
+    const [key1] = f.component.photos.images().map(({ key }) => key);
     const maskId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
     const backgroundCalm = { [key1!]: { maskId, strength: 70 } };
     f.component.photos.photoBackgroundCalm.set(backgroundCalm);
+    f.fixture!.detectChanges();
     await settle();
 
     expect(f.component.photos.photoOptions().backgroundCalm).toEqual(backgroundCalm);
@@ -1683,149 +1550,7 @@ describe('Relisten aus der lokalen Lesekopie', () => {
         }),
       ),
     );
-    expect(f.maskService.loadStoredMask).toHaveBeenCalledWith(source.entry.workspaceId, maskId);
-    await f.component.submitRelisting();
-    expect(f.startRelisting).toHaveBeenCalledWith(
-      expect.objectContaining({
-        photoKeys: [key1, key2],
-        photoOptions: expect.objectContaining({ backgroundCalm }),
-      }),
-    );
-  });
-
-  it('schließt nach dem bestätigten Klick sofort und übergibt unveränderliche Formularwerte', async () => {
-    const f = setup({}, localRelisting());
-    await settle();
-    let finish!: () => void;
-    f.startRelisting.mockReturnValueOnce(
-      new Promise<void>((resolve) => {
-        finish = resolve;
-      }),
-    );
-    const closed = vi.fn();
-    f.component.closed.subscribe(closed);
-    f.component.fields.form.controls.title.setValue('Mein neuer Titel');
-    const task = f.component.submitRelisting();
-    expect(closed).toHaveBeenCalledOnce();
-    expect(f.startRelisting).toHaveBeenCalledWith(
-      expect.objectContaining({
-        title: 'Mein neuer Titel',
-        description: 'Lokal gespeicherter Text',
-        descriptionKnown: true,
-      }),
-    );
-    f.fixture!.destroy();
-    finish();
-    await task;
-    expect(f.readListingContent).not.toHaveBeenCalled();
-  });
-  it.each([false, true])(
-    'führt den echten Hintergrundauftrag nach Destroy mit der gewählten KI-Kennzeichnung fort: %s',
-    async (aiPhoto) => {
-      const source = localRelisting();
-      const current = listingCurrentContentFixture();
-      const f = setup(
-        {},
-        {
-          ...source,
-          entry: { ...source.entry, listingContent: { ...current.content, aiPhoto: true } },
-        },
-        true,
-      );
-      f.readRelistingContent.mockResolvedValue({
-        ...current,
-        photoUrls: current.photoUrls.slice(0, 1),
-      });
-      await settle();
-      f.fixture!.detectChanges();
-      const checkbox = f.fixture!.debugElement.query(
-        By.css('[role="checkbox"][aria-label="Meine Fotos wurden mit KI erstellt oder verändert"]'),
-      ).nativeElement as HTMLButtonElement;
-      expect(checkbox.getAttribute('aria-checked')).toBe('false');
-      if (aiPhoto) checkbox.click();
-      expect(f.component.fields.form.controls.aiPhoto.value).toBe(aiPhoto);
-      let finish!: (value: Blob) => void;
-      vi.mocked(f.photoSources.read).mockReturnValueOnce(
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-      );
-      vi.mocked(f.imageApi.upload).mockImplementation(async (current) => ({
-        ...current,
-        images: [
-          {
-            id: '2',
-            storagePath: 'workspace-a/1/2.jpg',
-            fileName: 'original.jpg',
-            mimeType: 'image/jpeg',
-            byteSize: 8,
-          },
-        ],
-      }));
-      const closed = vi.fn(() => f.fixture!.destroy());
-      f.component.closed.subscribe(closed);
-      const task = f.component.submitRelisting();
-      expect(closed).toHaveBeenCalledOnce();
-      await vi.waitFor(() => expect(f.photoSources.read).toHaveBeenCalledOnce());
-      finish(new Blob(['original'], { type: 'image/jpeg' }));
-      await task;
-      expect(f.readListingContent).not.toHaveBeenCalled();
-      expect(f.readRelistingContent).toHaveBeenCalledOnce();
-      expect(TestBed.inject(VintedListingDraftService).createRelisting).toHaveBeenCalledOnce();
-      expect(TestBed.inject(VintedListingJobService).enqueue).toHaveBeenCalledWith(
-        expect.objectContaining({ content: expect.objectContaining({ aiPhoto }) }),
-        expect.objectContaining({ aiPhoto }),
-      );
-      const operations = TestBed.inject(VintedListingOperationStore);
-      expect(operations.entries()).toEqual([]);
-      const accepted = operations.acceptedRelistings();
-      expect(accepted).toHaveLength(1);
-      expect(accepted[0].userId).toBe('user-a');
-      expect(accepted[0].record.job).toMatchObject({
-        workspaceId: source.entry.workspaceId,
-        connectionId: source.entry.connectionId,
-        relistExternalId: source.entry.externalId,
-        draftId: accepted[0].record.draft.id,
-        draftRevision: accepted[0].record.draft.revision,
-        state: 'queued',
-      });
-      expect(accepted[0].record.draft.images).toHaveLength(1);
-    },
-  );
-  it.each([false, true])(
-    'unterscheidet unbekannte und bewusst geleerte Beschreibung (bearbeitet: %s)',
-    async (edited) => {
-      const f = setup({}, localRelisting(null));
-      await settle();
-      if (edited) f.component.fields.form.controls.description.markAsDirty();
-      await f.component.submitRelisting();
-      if (edited) expect(f.startRelisting).not.toHaveBeenCalled();
-      else
-        expect(f.startRelisting).toHaveBeenCalledWith(
-          expect.objectContaining({ description: '', descriptionKnown: false }),
-        );
-    },
-  );
-  it('behält Fehler des echten Auftrags nach Destroy in den laufenden Aktionen', async () => {
-    const source = localRelisting();
-    const f = setup(
-      {},
-      {
-        ...source,
-        entry: { ...source.entry, listingContent: listingCurrentContentFixture().content },
-      },
-      true,
-    );
-    await settle();
-    vi.mocked(f.photoSources.read).mockRejectedValueOnce(new Error('Foto nicht erreichbar'));
-    f.component.closed.subscribe(() => f.fixture!.destroy());
-    await f.component.submitRelisting();
-    expect(f.component.session.error()).toBeNull();
-    expect(TestBed.inject(VintedListingOperationStore).entries()[0]).toMatchObject({
-      kind: 'relist',
-      state: 'error',
-      message: 'Foto nicht erreichbar',
-    });
+    expect(f.maskService.loadStoredMask).toHaveBeenCalledWith('workspace-a', maskId);
   });
 });
 describe('Vinted-Inserateditor', () => {
@@ -2026,7 +1751,7 @@ describe('Vinted-Inserateditor', () => {
     expect(component.publication()).toBeNull();
   });
   it('wiederholt eine am Feld sichtbare Angabe beim Veröffentlichen nicht als zweite Meldung', async () => {
-    const { component } = setup({}, undefined, false, { render: true });
+    const { component } = setup({}, { render: true });
     await settle();
     component.fields.form.patchValue({ categoryId: '1223', connectionId: 'account-a' });
     await settle();
@@ -2056,7 +1781,7 @@ describe('Vinted-Inserateditor', () => {
     expect(component.fields.form.controls.connectionId.value).toBe('account-b');
   });
   it('wählt bei mehreren Konten keines vor, auch nicht das zuletzt geöffnete', async () => {
-    const { component, connections } = setup({}, undefined, false, { render: true });
+    const { component, connections } = setup({}, { render: true });
     connections.set([account, { ...account, connectionId: 'account-b' }]);
     const opened = vi.spyOn(TestBed.inject(MarketplaceAccountStore), 'selectedConnection');
     opened.mockReturnValue(account as never);
@@ -2068,7 +1793,7 @@ describe('Vinted-Inserateditor', () => {
     expect(component.fields.accountIssue()).toContain('Wähle ein Vinted-Zielkonto');
   });
   it('setzt ein einziges Konto als Ziel und blendet die Auswahl aus', async () => {
-    const { component } = setup({}, undefined, false, { render: true });
+    const { component } = setup({}, { render: true });
     await settle();
     expect(component.fields.form.controls.connectionId.value).toBe('account-a');
     expect(component.fields.accountChoiceVisible()).toBe(false);
@@ -3067,7 +2792,7 @@ it('übergibt verzögertes Relisten ohne vorab berechneten Veröffentlichungster
   const open = vi.spyOn(f.component, 'openPublication').mockResolvedValue();
   f.component.relist.relistTiming.set('delay');
   f.component.relist.relistMinutes.set(3);
-  await f.component.submitRelisting();
+  await f.component.saveRelistPlan();
   expect(open).toHaveBeenCalledOnce();
   expect(f.component.publicationSchedule()).toBeNull();
 });
@@ -3077,7 +2802,7 @@ it('hält eine vergangene feste Uhrzeit vor der Speicherung zurück', async () =
   const open = vi.spyOn(f.component, 'openPublication').mockResolvedValue();
   f.component.relist.relistTiming.set('scheduled');
   f.component.relist.relistScheduleForm.setValue({ date: '2000-01-01', time: '18:00' });
-  await f.component.submitRelisting();
+  await f.component.saveRelistPlan();
   expect(open).not.toHaveBeenCalled();
   expect(f.component.session.error()).toContain('Zukunft');
 });
@@ -3090,7 +2815,7 @@ it('hält bei gewählter Ausgabegröße die Originaldateien im Editor unverände
   const files = originals.map((image) => image.file);
   vi.spyOn(f.component, 'openPublication').mockResolvedValue();
   f.component.photos.photoSize.set(1600);
-  await f.component.submitRelisting();
+  await f.component.saveRelistPlan();
   expect(f.component.photos.images()).toBe(originals);
   expect(f.component.photos.images().map((image) => image.file)).toEqual(files);
   expect(f.component.photos.photoSize()).toBe(1600);
@@ -3180,9 +2905,10 @@ it.each(['Drehen', 'Zuschneiden'])(
   },
 );
 
-it('zeigt beim Relisten den Einzelrabatt des Originals und kann ihn ausdrücklich zurücksetzen', async () => {
-  const source = localRelisting();
-  const f = setup({}, source, false, {
+it('zeigt beim Neu-Einstellen den Einzelrabatt des Originals und kann ihn ausdrücklich zurücksetzen', async () => {
+  const entry = activeTemplate();
+  const f = setup(relistQuery(entry), {
+    storedListing: entry,
     favoriteDiscount: {
       enabled: true,
       defaultOffer: { type: 'percentage', value: 5 },
@@ -3192,14 +2918,15 @@ it('zeigt beim Relisten den Einzelrabatt des Originals und kann ihn ausdrücklic
   await settle();
   expect(f.readListingDiscount).toHaveBeenCalledWith(
     { workspaceId: 'workspace-a', connectionId: 'account-a' },
-    source.entry.externalId,
+    entry.externalId,
   );
   expect(f.component.discount.favoriteDiscountPercent()).toBe(20);
   f.component.discount.changeFavoriteDiscount(null);
-  await f.component.submitRelisting();
-  expect(f.startRelisting).toHaveBeenCalledWith(
-    expect.objectContaining({ favoriteDiscountPercent: null }),
-  );
+  acceptUploads(f);
+  await f.component.drafts.save();
+  expect(
+    vi.mocked(TestBed.inject(VintedListingDraftService).createRelisting).mock.calls[0]?.[5],
+  ).toBeNull();
 });
 
 it('sperrt Formularelemente ohne Wertverlust oder zusätzliche Inhaltsänderung', async () => {
@@ -3226,7 +2953,7 @@ it('sperrt Formularelemente ohne Wertverlust oder zusätzliche Inhaltsänderung'
 });
 
 it('kennzeichnet gesperrte Konten in der Zielkonto-Auswahl und erlaubt beim Relisten den Wechsel auf ein aktives Konto', async () => {
-  const f = setup({}, undefined, false, { render: true });
+  const f = setup({}, { render: true });
   const connections = f.connections();
   const banned = { ...connections[0], accountBanned: true };
   const active = {
@@ -3262,7 +2989,7 @@ it('kennzeichnet gesperrte Konten in der Zielkonto-Auswahl und erlaubt beim Reli
 });
 
 it('zeigt den Inserats-Check mit KI-Steuerung über Preis und Versand und aktualisiert den Stand live', async () => {
-  const f = setup({}, undefined, false, { render: true });
+  const f = setup({}, { render: true });
   await settle();
 
   const root = f.fixture!.nativeElement as HTMLElement;
@@ -3316,7 +3043,7 @@ it('zeigt den Inserats-Check mit KI-Steuerung über Preis und Versand und aktual
 });
 
 it('öffnet das KI-Fotostudio auch bei neuen Inseraten verlustfrei und erlaubt KI-Hintergrundbearbeitung', async () => {
-  const f = setup({}, undefined, false, { render: true });
+  const f = setup({}, { render: true });
   await settle();
 
   const file = new File([new Uint8Array([1, 2, 3])], 'schal.jpg', { type: 'image/jpeg' });
@@ -3368,20 +3095,14 @@ it('erstellt nach zwei neuen Hintergründen ein Tragebild aus dem bereits gelade
   TestBed.overrideProvider(VintedPhotoTryonService, {
     useValue: { listTemplates: vi.fn().mockResolvedValue([]), generateTryon },
   });
-  const source = localRelisting();
+  const source = storedListing();
   const imageUrls = ['title', 'detail'].map((name) => `https://images1.vinted.net/${name}.jpg`);
-  const f = setup({}, { ...source, entry: { ...source.entry, imageUrls } }, false, {
-    render: true,
-  });
-  await settle();
+  const f = await openStoredListing({ ...source, imageUrls }, true);
   const originals = imageUrls.map((url) => new Blob([url], { type: 'image/jpeg' }));
   vi.mocked(f.photoSources.read)
     .mockResolvedValueOnce(originals[0]!)
     .mockResolvedValueOnce(originals[1]!)
     .mockRejectedValue(new Error('Das Originalfoto konnte nicht geladen werden.'));
-  vi.mocked(f.imageApi.uploadBackgroundReplacement)
-    .mockResolvedValueOnce('new-title-background')
-    .mockResolvedValueOnce('new-detail-background');
 
   const root = f.fixture!.nativeElement as HTMLElement;
   root.querySelector<HTMLButtonElement>('[data-photo-studio-opener] button')!.click();
@@ -3464,7 +3185,7 @@ it('behält mehrere Farben und Materialien beim Kategoriewechsel und lässt Ausw
 });
 
 it('zeigt übernommene KI-Hintergründe sofort in der Galerie-Vorschau und übernimmt Fotos aus der Mediathek', async () => {
-  const f = setup({}, undefined, false, { render: true });
+  const f = setup({}, { render: true });
   await settle();
 
   const original = new File([new Uint8Array([1, 2, 3])], 'hoodie.jpg', { type: 'image/jpeg' });
@@ -3481,14 +3202,13 @@ it('zeigt übernommene KI-Hintergründe sofort in der Galerie-Vorschau und über
   await settle();
 
   await f.component.studio.openBackgroundEditor();
-  await f.component.studio.acceptBackgroundReplacement(new Blob(['ai-bg'], { type: 'image/png' }));
+  await acceptBackground(f, new Blob(['ai-bg'], { type: 'image/png' }));
   await settle();
 
   expect(f.component.photos.images()[0]?.previewUrl).toMatch(/^blob:/);
   expect(await f.component.photos.images()[0]?.file?.text()).toBe('ai-bg');
   expect(f.component.photos.canAdjustSelectedPhoto()).toBe(true);
   expect(f.component.photos.photoOptions().backgroundReplacements).toBeUndefined();
-  expect(f.imageApi.uploadBackgroundReplacement).not.toHaveBeenCalled();
 
   const fromLibrary = new File([new Uint8Array([4, 5, 6])], 'ki-bild.webp', {
     type: 'image/webp',
@@ -3514,7 +3234,7 @@ it('gruppiert mehrere mit KI ersetzte Inseratsbilder automatisch in einem KI-Ord
     useValue: { createFolderBestEffort, saveBestEffort },
   });
 
-  const f = setup({}, undefined, false, { render: true });
+  const f = setup({}, { render: true });
   await settle();
   f.component.fields.form.controls.title.setValue('Carhartt Detroit Jacket M');
   const photo1 = new File([new Uint8Array([1, 2, 3])], 'front.jpg', { type: 'image/jpeg' });
@@ -3537,9 +3257,6 @@ it('gruppiert mehrere mit KI ersetzte Inseratsbilder automatisch in einem KI-Ord
       previewUrl: 'blob:back',
     },
   ]);
-  vi.mocked(f.imageApi.uploadBackgroundReplacement)
-    .mockResolvedValueOnce('bg-1')
-    .mockResolvedValueOnce('bg-2');
   await settle();
 
   const series = await f.component.studio.openBackgroundEditor();
@@ -3674,7 +3391,7 @@ it('lädt abgelaufene signierte Entwurfsfotos beim Zuschneiden und im Fotostudio
     previewUrl: 'https://storage.example/expired-token',
   };
 
-  const cropFile = await f.component.photos.readCropPhoto(storedPhoto);
+  const cropFile = await f.component.photos.readEditablePhoto(storedPhoto);
   expect(cropFile.name).toBe('photo.jpg');
   expect(cropFile.size).toBe(3);
 
@@ -3699,7 +3416,7 @@ it('lässt direkt übernommene KI-Bilder zuschneiden und lädt sie beim Speicher
   ]);
 
   await f.component.studio.openBackgroundEditor();
-  await f.component.studio.acceptBackgroundReplacement(new Blob(['ki-neu'], { type: 'image/png' }));
+  await acceptBackground(f, new Blob(['ki-neu'], { type: 'image/png' }));
   expect(f.component.photos.canAdjustSelectedPhoto()).toBe(true);
 
   // Ein zweiter KI-Lauf in derselben Sitzung vor dem Speichern startet wieder vom Original, nicht vom KI-Ersatz.
@@ -3744,7 +3461,6 @@ it('lässt direkt übernommene KI-Bilder zuschneiden und lädt sie beim Speicher
 
   await f.component.drafts.save();
   expect(f.component.session.error()).toBeNull();
-  expect(f.imageApi.uploadBackgroundReplacement).not.toHaveBeenCalled();
   expect(uploadSpy).toHaveBeenCalledOnce();
   expect(await uploadSpy.mock.calls[0]?.[1].text()).toBe('cropped');
   expect(uploadSpy.mock.calls[0]?.[1].type).toBe('image/jpeg');

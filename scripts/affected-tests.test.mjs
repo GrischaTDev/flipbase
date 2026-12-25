@@ -260,23 +260,23 @@ test('ausgelagerte Kontofunktionen wählen ihre Fachfälle bis zur Grenze des Ko
 });
 
 test('Registrierungsformular und Browsersitzung erreichen Kontoanmeldung und Kontokacheln', () => {
-  const component = marketplaceRoot + 'components/marketplace-browser-test/';
+  const component = marketplaceRoot + 'components/vinted-cloud-browser/';
   const session = marketplaceRoot + 'services/marketplace-browser-session.ts';
   const form = component + 'marketplace-registration-form.component';
-  const browser = component + 'marketplace-browser-test.component';
+  const browser = component + 'vinted-cloud-browser.component';
   const sources = {
     ...coreFixtures,
     [session]: 'export class Session {}',
-    [marketplaceRoot + 'services/marketplace-browser-test.store.ts']:
+    [marketplaceRoot + 'services/vinted-cloud-browser.store.ts']:
       "import './marketplace-browser-session';",
     [form + '.html']: '<form></form>',
     [form + '.ts']:
       "@Component({templateUrl: './marketplace-registration-form.component.html'}) export class Form {}",
     [browser + '.ts']:
-      "import './marketplace-registration-form.component'; import '../../services/marketplace-browser-test.store';",
-    [browser + '.angular.spec.ts']: "import './marketplace-browser-test.component';",
+      "import './marketplace-registration-form.component'; import '../../services/vinted-cloud-browser.store';",
+    [browser + '.angular.spec.ts']: "import './vinted-cloud-browser.component';",
     [marketplaceRoot + 'components/marketplace-accounts/marketplace-accounts.component.ts']:
-      "import '../marketplace-browser-test/marketplace-browser-test.component';",
+      "import '../vinted-cloud-browser/vinted-cloud-browser.component';",
     [marketplaceRoot + 'components/vinted-account-grid/vinted-account-grid.component.ts']:
       "import '../marketplace-accounts/marketplace-accounts.component';",
     'e2e/marketplace-accounts.spec.ts': '',
@@ -1132,8 +1132,8 @@ test('die Browsermatrix enthält jeden gewählten Bereich und jede Teilgruppe ge
 
 test('direkte und indirekte Browserdateien teilen sich ohne leere oder doppelte Jobs auf', () => {
   for (const [field, project, database, limit] of [
-    ['uiBrowserFiles', 'ui', false, 6],
-    ['changedUiBrowserFiles', 'changed-ui', false, 6],
+    ['uiBrowserFiles', 'ui', false, 5],
+    ['changedUiBrowserFiles', 'changed-ui', false, 5],
     ['browserFiles', 'chromium', true, 16],
     ['changedBrowserFiles', 'changed-tests', true, 16],
   ]) {

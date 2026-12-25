@@ -35,7 +35,7 @@
     </app-notice-banner>
   }
   @if (activeCloudSetup(); as setup) {
-    <app-marketplace-browser-test
+    <app-vinted-cloud-browser
       [compact]="true"
       [cloudSetupId]="setup.setupId"
       [completeCloudAutomatically]="cloud.resuming()"
@@ -118,7 +118,7 @@
         requestedConnection()?.status === 'blocked'
       "
     >
-      <app-marketplace-browser-test
+      <app-vinted-cloud-browser
         [compact]="true"
         [reconnectOnOpen]="reconnectRequested()"
         [accountPage]="payoutRequested() ? 'wallet_payout' : null"

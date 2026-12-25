@@ -281,6 +281,11 @@ export function canResumeRelisting(job: VintedListingJob): boolean {
   );
 }
 
+/** Ohne Zutun des Nutzers bliebe das bereits gelöschte Inserat verschwunden; die Meldung bleibt deshalb stehen. */
+export function isRelistingAwaitingDecision(job: VintedListingJob): boolean {
+  return canResumeRelisting(job) || canReleaseUnclearRelisting(job);
+}
+
 export function canReconcileListingPublication(job: VintedListingJob): boolean {
   return (
     job.state === 'outcome_unknown' &&
@@ -288,7 +293,20 @@ export function canReconcileListingPublication(job: VintedListingJob): boolean {
     job.executionMode === 'cloud' &&
     job.errorCode === 'provider_unconfirmed_save_response' &&
     !job.externalId &&
-    !job.relistExternalId &&
+    (!job.relistExternalId || !!job.relistDeletedAt) &&
+    !isVintedListingConfirmationPending(job)
+  );
+}
+
+/** Das alte Inserat ist gelöscht, die Veröffentlichung aber ungeklärt: Nach eigener Prüfung geht es weiter. */
+export function canReleaseUnclearRelisting(job: VintedListingJob): boolean {
+  return (
+    job.state === 'outcome_unknown' &&
+    job.action === 'publish' &&
+    job.executionMode === 'cloud' &&
+    !!job.relistExternalId &&
+    !!job.relistDeletedAt &&
+    job.externalId === null &&
     !isVintedListingConfirmationPending(job)
   );
 }
@@ -308,7 +326,7 @@ const listingFailureLabels: Record<string, string> = {
   category_open_covered: 'Das Kategoriefeld im Vinted-Formular war verdeckt',
   brand_match: 'Die Markenauswahl bei Vinted stimmt nicht mit dem Auftrag überein',
   browser: 'Vinted-Browser konnte nicht gestartet werden',
-  begin: 'Start des Vinted-Auftrags unbestätigt',
+  begin: 'Der Vinted-Auftrag konnte nicht gestartet werden',
   session_timeout: 'Zeitlimit für den Vinted-Auftrag erreicht',
   navigate: 'Vinted-Verkaufsformular konnte nicht geöffnet werden',
   form: 'Vinted-Verkaufsformular nicht verfügbar',
@@ -326,6 +344,7 @@ const listingFailureLabels: Record<string, string> = {
   relisting_delete_confirm: 'Löschung des alten Inserats konnte nicht ausgelöst werden',
   relisting_delete: 'Löschung des alten Inserats nicht bestätigt',
   relisting_delete_verify: 'Löschung des alten Inserats nicht bestätigt',
+  relisting_delete_record: 'Löschung des alten Inserats konnte nicht gespeichert werden',
   save_response: 'Vinted-Antwort auf das Absenden unbestätigt',
   save_confirmation: 'Vinted-Veröffentlichung konnte nicht bestätigt werden',
   result: 'Vinted-Auftragsergebnis konnte nicht geprüft werden',
@@ -333,6 +352,7 @@ const listingFailureLabels: Record<string, string> = {
 
 export function vintedListingFailureLabel(job: VintedListingJob): string | undefined {
   if (job.state !== 'failed' && job.state !== 'outcome_unknown') return undefined;
+  if (job.errorCode === 'publish_released_after_review') return 'Veröffentlichung nicht erfolgt';
   const stage = job.stage ?? '';
   const diagnosis = listingVerificationLabel(stage) ?? listingSubmissionLabel(stage);
   if (diagnosis) return diagnosis;
@@ -379,6 +399,7 @@ export function vintedListingJobLabel(job: VintedListingJob, now = Date.now()): 
     case 'failed':
       if (job.errorCode === 'category_unavailable')
         return 'Vinted-Kategorie konnte nicht geladen werden';
+      if (job.errorCode === 'provider_rejected') return 'Vinted hat das Inserat abgelehnt';
       if (job.errorCode === 'provider_unavailable') return 'Vorbereitung bei Vinted fehlgeschlagen';
       return 'Fehlgeschlagen';
     case 'outcome_unknown':

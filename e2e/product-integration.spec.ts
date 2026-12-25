@@ -1,5 +1,6 @@
 import { type Page } from '@playwright/test';
 import axe from 'axe-core';
+import { mockDashboardFunctions } from './support/dashboard-functions-fixture';
 import { expect, openDashboard, test } from './support/fixtures';
 
 test.beforeEach(async ({ page }) => {
@@ -68,7 +69,7 @@ for (const theme of ['light', 'dark'] as const)
       const background = await page
         .locator('.fb-admin')
         .evaluate((element) => getComputedStyle(element).getPropertyValue('--fb-bg-app').trim());
-      expect(background).toBe(theme === 'dark' ? '#1c1c1e' : '#f5f5f7');
+      expect(background).toBe(theme === 'dark' ? '#14161b' : '#f6f7fa');
       const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(error.message));
       const title = 'SehrLangerProduktnameOhneTrennzeichenFürDieMobileEinkaufserfassung';
@@ -151,6 +152,7 @@ test('Produktbild bleibt nach erneutem Laden sichtbar und unbekannter Scan erlau
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(message.text());
   });
+  await mockDashboardFunctions(page);
   await openDashboard(page);
   await page.goto('/purchases/new');
   await createProduct(page, 'Produkt mit Bild', true);

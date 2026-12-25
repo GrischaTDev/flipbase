@@ -1,11 +1,11 @@
 import { inject } from '@angular/core';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
+import type { VintedListingJob } from '../../models/vinted-listing-job';
 import { VintedListingJobService } from '../../services/vinted-listing-job.service';
 import {
   vintedListingSourceContent,
-  VintedListingRelistNavigation,
   VintedListingRelistPlanNavigation,
-  VintedListingTemplateNavigation,
+  VintedListingCopyNavigation,
 } from '../../models/vinted-listing-source';
 import { VintedListingOriginalPhotoService } from '../../services/vinted-listing-original-photo.service';
 import { VintedSoldItemCopyService } from '../../services/vinted-sold-item-copy.service';
@@ -42,10 +42,10 @@ export class VintedListingDraftLoader {
   async load(context: string, generation: number, idOverride: string | null): Promise<void> {
     const workspaceId = this.session.workspaceId()!;
     try {
-      let plan = this.session.plannedJob();
+      let plan: VintedListingJob | null = null;
       const routeJobId = this.session.params().get('jobId');
-      if (!plan && routeJobId) {
-        const navigation = this.session.templateNavigation;
+      if (routeJobId) {
+        const navigation = this.session.navigationInfo;
         if (
           navigation instanceof VintedListingRelistPlanNavigation &&
           navigation.userId === this.session.auth.currentUser()?.id &&
@@ -65,7 +65,7 @@ export class VintedListingDraftLoader {
             );
           plan = found.job;
         }
-        this.session.routePlannedJob.set(plan);
+        this.session.plannedJob.set(plan);
       }
       const id = idOverride ?? plan?.draftId ?? this.session.params().get('draftId');
       if (plan) {
@@ -80,47 +80,10 @@ export class VintedListingDraftLoader {
         }
         this.relist.restoreTiming(paused);
       }
-      let source = this.session.source();
-      const routeConnectionId = this.session.params().get('connectionId');
-      const routeEntryId = this.session.params().get('entryId');
-      if (!source && !id && routeConnectionId && routeEntryId) {
-        const account = this.store
-          .connections()
-          .find(
-            (candidate) =>
-              candidate.workspaceId === workspaceId &&
-              candidate.connectionId === routeConnectionId &&
-              candidate.marketplace === 'vinted',
-          );
-        if (!account) throw new Error('Das Vinted-Konto dieses Inserats ist nicht mehr verfügbar.');
-        const matches = (entry: MarketplaceEntry) =>
-          entry.id === routeEntryId &&
-          entry.workspaceId === workspaceId &&
-          entry.connectionId === account.connectionId;
-        const navigation = this.session.templateNavigation;
-        const fromNavigation =
-          navigation instanceof VintedListingRelistNavigation &&
-          navigation.userId === this.session.auth.currentUser()?.id &&
-          matches(navigation.entry);
-        const entry = fromNavigation
-          ? navigation.entry
-          : await this.marketplaceApi.readPublication(
-              { workspaceId, connectionId: account.connectionId },
-              routeEntryId,
-            );
-        if (!this.session.current(generation, context)) return;
-        if (!entry || !matches(entry) || !entry.externalId || entry.publicationState === 'draft')
-          throw new Error('Das Inserat konnte nicht zum Relisten geladen werden.');
-        source = { entry, mode: 'relist' };
-        this.session.routeRelistSource.set(source);
-      }
       if (!id && this.session.copyingSale()) {
         await this.loadSaleCopy(workspaceId, generation, context);
-      } else if (!id && this.session.copyingListing()) {
-        await this.loadTemplate(workspaceId, generation, context);
-      } else if (source) {
-        await this.loadRelistSource(source.entry, workspaceId, generation, context);
-        return;
+      } else if (!id && this.session.startedFromListing()) {
+        await this.loadSourceListing(workspaceId, generation, context);
       } else if (id) {
         await this.loadDraft(id, !!plan, workspaceId, generation, context);
       } else {
@@ -220,7 +183,7 @@ export class VintedListingDraftLoader {
     this.session.changed.update((value) => value + 1);
   }
 
-  private async loadTemplate(
+  private async loadSourceListing(
     workspaceId: string,
     generation: number,
     context: string,
@@ -241,9 +204,9 @@ export class VintedListingDraftLoader {
       entry.id === entryId &&
       entry.workspaceId === workspaceId &&
       entry.connectionId === account.connectionId;
-    const navigation = this.session.templateNavigation;
+    const navigation = this.session.navigationInfo;
     const fromNavigation =
-      navigation instanceof VintedListingTemplateNavigation &&
+      navigation instanceof VintedListingCopyNavigation &&
       navigation.userId === this.session.auth.currentUser()?.id &&
       matches(navigation.entry);
     const entry = fromNavigation
@@ -255,7 +218,17 @@ export class VintedListingDraftLoader {
     if (!this.session.current(generation, context)) return;
     if (!entry || !matches(entry) || entry.publicationState === 'draft')
       throw new Error('Das gespeicherte Inserat konnte nicht als Vorlage geladen werden.');
-    this.session.templateEntry.set(entry);
+    if (
+      this.session.relistingListing() &&
+      (!entry.externalId ||
+        entry.publicationState !== 'active' ||
+        account.status !== 'connected' ||
+        account.accountBanned)
+    )
+      throw new Error(
+        'Dieses Inserat lässt sich nicht neu einstellen, weil es bei Vinted nicht mehr aktiv oder das Konto nicht verbunden ist.',
+      );
+    this.session.sourceListing.set(entry);
     const description =
       this.store.cachedListingDescription(account.connectionId, entry)?.description ?? null;
     const content = { ...vintedListingSourceContent(entry, description), aiPhoto: false };
@@ -265,40 +238,8 @@ export class VintedListingDraftLoader {
     this.session.changed.update((value) => value + 1);
     // Navigationsdaten können unvollständig sein oder abgelaufene signierte URLs enthalten.
     if (entry.externalId && (fromNavigation || entry.listingPhotosEdited))
-      void this.loadTemplateSource(entry, description, generation, context);
+      void this.loadSourceListingPhotos(entry, description, generation, context);
     else this.photos.setListingSourcePhotos(this.photos.entryPhotos(entry));
-  }
-
-  private async loadRelistSource(
-    entry: MarketplaceEntry,
-    workspaceId: string,
-    generation: number,
-    context: string,
-  ): Promise<void> {
-    if (entry.workspaceId !== workspaceId) throw new Error('Das Konto hat sich geändert.');
-    const description =
-      this.store.cachedListingDescription(entry.connectionId, entry)?.description ?? null;
-    const content = {
-      ...vintedListingSourceContent(entry, description),
-      aiPhoto: false,
-    };
-    this.session.sourceDescriptionKnown =
-      description !== null || entry.text !== null || !!entry.listingContent;
-    this.session.sourceDescription = content.description;
-    this.fields.referenceContent.set(content);
-    this.fields.patch(content, entry.connectionId);
-    const originals =
-      (entry.localImageIds?.length || entry.listingPhotosEdited) && entry.externalId
-        ? await this.originals.read(
-            { workspaceId, connectionId: entry.connectionId },
-            entry.externalId,
-            true,
-          )
-        : null;
-    if (!this.session.current(generation, context)) return;
-    this.photos.setListingSourcePhotos(originals ?? this.photos.entryPhotos(entry));
-    this.session.dirty.set(true);
-    this.session.loading.set(false);
   }
 
   private async loadDraft(
@@ -350,7 +291,7 @@ export class VintedListingDraftLoader {
       );
   }
 
-  private async loadTemplateSource(
+  private async loadSourceListingPhotos(
     entry: MarketplaceEntry,
     description: string | null,
     generation: number,
@@ -358,7 +299,7 @@ export class VintedListingDraftLoader {
   ): Promise<void> {
     if (!entry.externalId) return;
     const revision = this.session.changed();
-    this.session.preparingTemplatePhotos.set(true);
+    this.session.preparingSourcePhotos.set(true);
     try {
       const source = await this.originals.readSource(
         { workspaceId: entry.workspaceId, connectionId: entry.connectionId },
@@ -394,8 +335,7 @@ export class VintedListingDraftLoader {
             : 'Die Originalfotos konnten nicht geladen werden.',
         );
     } finally {
-      if (this.session.current(generation, context))
-        this.session.preparingTemplatePhotos.set(false);
+      if (this.session.current(generation, context)) this.session.preparingSourcePhotos.set(false);
     }
   }
 }

@@ -65,9 +65,8 @@
         }
       },
       "figures": {
-        "metrics": [],
-        "chart": [],
-        "recentSales": 0
+        "metrics": ["14.179,00\u00a0€", "8.788,48\u00a0€", "61,98 %", "285"],
+        "recentSales": 4
       }
     },
     "purchases": {

@@ -258,8 +258,8 @@ test('Aktionsübersicht bleibt datenbankfrei und erhält Tabletwechsel und Speic
   assert.deepEqual(buildBrowserMatrix(plan), [
     { project: 'changed-ui', shard: '1/1', database: false },
   ]);
-  assert.equal(complete.selected.length, 20);
-  assert.equal(selected.length, 14);
+  assert.equal(complete.selected.length, 21);
+  assert.equal(selected.length, 15);
   for (const title of [
     'Aktions-Drawer gleitet ohne Sprung bei 1440px mit vorhandenen Aktionen',
     'Aktions-Drawer gleitet ohne Sprung bei 390px mit nachgeladenen Aktionen',
@@ -714,7 +714,8 @@ test('Relist-Fix bleibt begrenzt und seine echten CI-Teilgruppen verlieren oder 
   // Übernahme ins Konto, der Wechsel zwischen verbundenen Konten und KI-Fotobearbeitung.
   // Aktionsdrawer, KI-Verbrauch und KI-Textvorschlag behalten beide Bedienvarianten.
   // Kachelabstände und der abgeschnittene Fokusring behalten ihre eigenen Darstellungsfälle.
-  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 89);
+  // Das Fortsetzen eines unklaren Relists außerhalb des Vinted-Bereichs ist ein eigener Fall.
+  assert.equal(complete.selected.filter(([file]) => !coreFiles.has(file)).length, 90);
   for (const useCase of [
     'Flipbase-Fotos vor dem ersten Abgleich bearbeiten',
     'Kleiderschrank zeigt den gespeicherten Zuschnitt',

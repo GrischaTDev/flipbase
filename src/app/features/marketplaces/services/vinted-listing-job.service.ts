@@ -155,21 +155,6 @@ export class VintedListingJobService {
       ),
     );
   }
-  async revoke(
-    workspaceId: string,
-    connectionId: string,
-    authorizationVersion: number,
-  ): Promise<VintedListingPermission> {
-    return parseVintedListingPermission(
-      listingResponse(
-        await this.client.rpc('marketplace_revoke_listings', {
-          p_workspace_id: workspaceId,
-          p_connection_id: connectionId,
-          p_authorization_version: authorizationVersion,
-        }),
-      ),
-    );
-  }
   async list(workspaceId: string, draftId?: string): Promise<readonly VintedListingJob[]> {
     const result = listingReadResponse(
       await this.client.rpc('marketplace_read_listing_jobs', {
@@ -347,33 +332,6 @@ export class VintedListingJobService {
       }),
     );
     return accepted(result, draft, intent, null);
-  }
-  async replace(
-    job: VintedListingJob,
-    draft: VintedListingDraft,
-    intent: VintedListingJobIntent,
-  ): Promise<VintedListingJob> {
-    if (
-      !draft.connectionId ||
-      !intent.schedule ||
-      job.scheduledAt === null ||
-      job.workspaceId !== draft.workspaceId ||
-      job.draftId !== draft.id ||
-      job.connectionId !== draft.connectionId ||
-      !['queued', 'paused'].includes(job.state)
-    )
-      return invalid();
-    const result = listingResponse(
-      await this.client.rpc('marketplace_replace_planned_listing', {
-        p_job_id: listingIdentifier(job.id),
-        p_expected_version: job.version,
-        p_expected_revision: draft.revision,
-        ...intentArguments(intent),
-        p_scheduled_at: intent.schedule.scheduledAt,
-        p_time_zone: intent.schedule.timeZone,
-      }),
-    );
-    return accepted(result, draft, intent, job.id);
   }
   async cancel(job: VintedListingJob): Promise<VintedListingJob> {
     const result = parseVintedListingJob(

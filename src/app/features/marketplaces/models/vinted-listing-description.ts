@@ -1,4 +1,4 @@
-import type { VintedListingEditFields } from '../services/marketplace-browser-test-api.service';
+import type { VintedListingEditFields } from '../services/vinted-cloud-browser-api.service';
 
 /** Eine Browser-Leseantwort bestätigt keine dauerhafte Speicherung. */
 export interface VintedListingReadResult {

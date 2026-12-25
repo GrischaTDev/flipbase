@@ -43,7 +43,7 @@ import {
   ],
   templateUrl: './public-contract-request.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block fb-admin new-design min-h-dvh bg-fb-app' },
+  host: { class: 'block fb-admin min-h-dvh bg-fb-app' },
 })
 export class PublicContractRequestComponent {
   private readonly requests = inject(PublicContractRequestService);

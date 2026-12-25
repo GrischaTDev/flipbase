@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { mockFinanceArea } from './finance-design-fixture';
 import { workspaceId } from './marketplace-account-fixture';
+import { salesTableResponse } from './sales-fixture';
 
 export async function mockBankAssignment(page: Page) {
   await mockFinanceArea(page);
@@ -30,7 +31,7 @@ export async function mockBankAssignment(page: Page) {
           json: { message: 'Laden nicht erreichbar' },
         })
       : state.emptySales
-        ? route.fulfill({ json: [] })
+        ? route.fulfill(salesTableResponse([]))
         : route.fallback(),
   );
   await page.route('**/rest/v1/bank_transactions?**', async (route) => {

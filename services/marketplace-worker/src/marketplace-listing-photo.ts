@@ -22,7 +22,7 @@ function invalid(): Error {
 }
 type OriginalPhotoFailureReason =
   | 'reference'
-  | 'authorization_before'
+  | 'authorization'
   | 'request_failed'
   | 'request_timeout'
   | 'response_status'
@@ -33,8 +33,7 @@ type OriginalPhotoFailureReason =
   | 'response_body_long'
   | 'response_body_failed'
   | 'response_body_timeout'
-  | 'signature'
-  | 'authorization_after';
+  | 'signature';
 
 export class MarketplaceOriginalPhotoReadError extends Error {
   readonly reason: OriginalPhotoFailureReason;
@@ -161,7 +160,7 @@ export async function loadMarketplaceListingPhoto(
     );
     if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password)
       throw invalid();
-    stage = 'authorization_before';
+    stage = 'authorization';
     if (!(await authorize())) throw invalid();
     stage = 'request_failed';
     const response = await options.request(url, {
@@ -195,8 +194,6 @@ export async function loadMarketplaceListingPhoto(
     const bytes = await readExactStream(body, image.byteSize);
     stage = 'signature';
     if (!matchesImageType(bytes, image.mimeType)) throw invalid();
-    stage = 'authorization_after';
-    if (!(await authorize())) throw invalid();
     return Object.freeze({
       id: image.id,
       fileName: image.fileName,
@@ -253,7 +250,7 @@ export async function loadMarketplaceListingPhotoPng(
       throw invalid();
     }
     const bytes = await readBoundedStream(response.body, MAX_PNG_BYTES);
-    if (!matchesImageType(bytes, 'image/png') || !(await authorize())) throw invalid();
+    if (!matchesImageType(bytes, 'image/png')) throw invalid();
     return bytes;
   } catch {
     throw invalid();

@@ -55,7 +55,7 @@ export class VintedListingDraftPhotos {
   });
   readonly photoSize = signal<number | null>(null);
   readonly photoScope = computed(() => {
-    const entry = this.session.activeSource()?.entry ?? this.session.templateEntry();
+    const entry = this.session.sourceListing();
     return entry
       ? { workspaceId: entry.workspaceId, connectionId: entry.connectionId, entryId: entry.id }
       : null;
@@ -72,7 +72,6 @@ export class VintedListingDraftPhotos {
   readonly photoBackgroundReplacements = signal<Readonly<Record<string, string>>>({});
   /** In der laufenden Sitzung direkt ersetzte Fotos für ein sofortiges Rückgängig vor dem Speichern. */
   readonly directBackgroundOriginals = signal<Readonly<Record<string, ListingImageDraft>>>({});
-  readonly backgroundSourceDigests = new Map<string, string>();
   readonly activePhotoBackgroundReplacement = computed(() => {
     const photo = this.selectedPhoto();
     if (!photo) return undefined;
@@ -151,7 +150,6 @@ export class VintedListingDraftPhotos {
     replacements: readonly {
       readonly key: string;
       readonly file: Blob;
-      readonly digest?: string;
     }[],
   ): void {
     const byKey = new Map(replacements.map((entry) => [entry.key, entry]));
@@ -167,7 +165,6 @@ export class VintedListingDraftPhotos {
       const file = new File([replacement.file], `${baseName}.${extension}`, { type });
       const previewUrl = URL.createObjectURL(file);
       this.photoUrls.add(previewUrl);
-      if (replacement.digest) this.backgroundSourceDigests.set(photo.key, replacement.digest);
       return {
         key: photo.key,
         storagePath: null,
@@ -206,7 +203,6 @@ export class VintedListingDraftPhotos {
   }
 
   clearBackgroundReplacement(photoKey: string): void {
-    this.backgroundSourceDigests.delete(photoKey);
     const previous = this.directBackgroundOriginals()[photoKey];
     if (previous) {
       this.images.update((list) =>
@@ -264,7 +260,6 @@ export class VintedListingDraftPhotos {
       ),
     );
     this.clearDirectBackgroundOriginal(image.key);
-    this.backgroundSourceDigests.delete(image.key);
     const move = <T>(
       map: Readonly<Record<string, T>>,
       keep = true,
@@ -278,10 +273,6 @@ export class VintedListingDraftPhotos {
     this.perPhotoAdjustments.update(move);
     this.photoBackgroundCalm.update((map) => move(map, !croppedFile));
     this.photoBackgroundReplacements.update(move);
-  }
-
-  readPhoto(url: string): Promise<Blob> {
-    return this.photoSources.read(url, this.photoScope());
   }
 
   /** Lädt ein gespeichertes Original bei abgelaufener Vorschau-URL frisch aus dem privaten Storage. */
@@ -298,12 +289,7 @@ export class VintedListingDraftPhotos {
     }
   }
 
-  readonly readTemplatePhoto = async (image: ListingImageDraft): Promise<File> => {
-    const blob = await this.readDraftPhoto(image);
-    return new File([blob], image.fileName, { type: blob.type || 'image/jpeg' });
-  };
-
-  readonly readCropPhoto = async (image: ListingImageDraft): Promise<File> => {
+  readonly readEditablePhoto = async (image: ListingImageDraft): Promise<File> => {
     const blob = await this.readDraftPhoto(image);
     return new File([blob], image.fileName, { type: blob.type || 'image/jpeg' });
   };
@@ -415,7 +401,6 @@ export class VintedListingDraftPhotos {
     this.photoBackgroundCalm.set({});
     this.photoBackgroundReplacements.set({});
     this.directBackgroundOriginals.set({});
-    this.backgroundSourceDigests.clear();
     this.selectedPhotoIndex.set(0);
     this.photoEditTarget.set('all');
     this.images.set([]);

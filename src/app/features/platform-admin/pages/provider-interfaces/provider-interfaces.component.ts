@@ -9,6 +9,10 @@ import {
   LucideX as X,
 } from '@lucide/angular';
 import { LucideDynamicIcon } from '@lucide/angular';
+import {
+  canProbeVintedInterface,
+  vintedInterfaceAreas,
+} from '../../../../../../supabase/functions/_shared/vinted-interfaces';
 import { BadgeComponent } from '../../../../shared/components/badge/badge.component';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
 import {
@@ -24,11 +28,12 @@ import {
 import {
   applyProbeResults,
   filterInterfaces,
+  interfaceChannels,
+  interfaceFiles,
   methodBadgeTone,
   PROVIDER_INTERFACES,
   statusBadgePresentation,
   summarizeInterfaces,
-  VINTED_INTERFACE_AREAS,
   type BundleScanResult,
   type InterfaceHealthStatus,
   type ProviderInterfaceEntry,
@@ -96,7 +101,7 @@ export class ProviderInterfacesComponent {
       const s = this.summary();
       return [
         { value: 'all', label: 'Alle' },
-        { value: 'ok', label: 'Stabil', count: s.ok },
+        { value: 'ok', label: 'Erreichbar', count: s.ok },
         { value: 'warn', label: 'Frühwarnung', count: s.warn },
         { value: 'error', label: 'Gestört', count: s.error, countTone: 'critical' },
       ];
@@ -105,7 +110,7 @@ export class ProviderInterfacesComponent {
 
   protected readonly areaOptions: readonly SelectOption<string>[] = [
     { value: 'all', label: 'Alle Bereiche' },
-    ...VINTED_INTERFACE_AREAS.map((area) => ({ value: area, label: area })),
+    ...vintedInterfaceAreas.map((area) => ({ value: area, label: area })),
   ];
 
   protected readonly platformEntries = computed(() =>
@@ -142,7 +147,7 @@ export class ProviderInterfacesComponent {
   protected readonly emptyText = computed(() =>
     this.platform() === 'vinted'
       ? 'Passe Filter oder Suchbegriff an, um registrierte Vinted-Endpunkte anzuzeigen.'
-      : 'Das Schnittstellen-Inventar startet mit allen 14 Vinted-Endpunkten; Kleinanzeigen und eBay folgen als nächster Schritt.',
+      : 'Für diese Plattform sind keine Schnittstellen hinterlegt.',
   );
 
   isProbing(id: string): boolean {
@@ -154,8 +159,12 @@ export class ProviderInterfacesComponent {
   }
 
   statusBadge(entry: ProviderInterfaceEntry) {
-    return statusBadgePresentation(entry.status, entry.lifecycle);
+    return statusBadgePresentation(entry);
   }
+
+  protected readonly canProbe = canProbeVintedInterface;
+  protected readonly channels = interfaceChannels;
+  protected readonly files = interfaceFiles;
 
   latencyBars(entry: ProviderInterfaceEntry): readonly number[] {
     const values =
@@ -191,13 +200,6 @@ export class ProviderInterfacesComponent {
     this.page.set(1);
   }
 
-  showWarnings(): void {
-    this.platform.set('vinted');
-    this.statusFilter.set('warn');
-    this.areaFilter.set('all');
-    this.page.set(1);
-  }
-
   openDrawer(id: string): void {
     this.selectedId.set(id);
   }
@@ -225,7 +227,9 @@ export class ProviderInterfacesComponent {
   }
 
   async probeAll(): Promise<void> {
-    const ids = this.platformEntries().map((entry) => entry.id);
+    const ids = this.platformEntries()
+      .filter(canProbeVintedInterface)
+      .map((entry) => entry.id);
     if (ids.length === 0 || this.probingAll()) return;
     this.error.set(null);
     this.probingAll.set(true);

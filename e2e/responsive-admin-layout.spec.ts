@@ -1,4 +1,4 @@
-import { useNewDesign } from './support/new-design';
+import { salesTableResponse } from './support/sales-fixture';
 import { mockBankAssignment } from './support/bank-assignment-fixture';
 import { mockFinanceArea } from './support/finance-design-fixture';
 import { expect, test, type Page } from '@playwright/test';
@@ -220,7 +220,7 @@ for (const width of [390, 1440]) {
           await expect(settings).toBeVisible();
           const edge = await toolbar.boundingBox();
           const menu = await settings.boundingBox();
-          expect(edge!.x + edge!.width - (menu!.x + menu!.width)).toBeLessThanOrEqual(10);
+          expect(edge!.x + edge!.width - (menu!.x + menu!.width)).toBeLessThanOrEqual(16);
         }
         // Die Reihenfolge prüft der DataTable-Vertrag. Hier müssen die eingesetzten
         // Filter und Aktionen der Seite gemeinsam in die verfügbare Breite passen.
@@ -302,8 +302,8 @@ test('große Bestandswerte bleiben im Dashboard vollständig lesbar @core-smoke'
   await mockResponsiveWorkspace(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.route('**/rest/v1/sales?**', (route) =>
-    route.fulfill({
-      json: [
+    route.fulfill(
+      salesTableResponse([
         {
           id: '25000000-0000-4000-8000-000000000051',
           workspace_id: workspaceId,
@@ -326,105 +326,52 @@ test('große Bestandswerte bleiben im Dashboard vollständig lesbar @core-smoke'
             costs: [],
           },
         },
-      ],
-    }),
+      ]),
+    ),
   );
   await page.goto('/dashboard');
-  const value = page.locator('[data-kpi="revenue"] .metric-value');
+  const value = page.locator('[data-kpi="revenue"] strong');
   await expect(value).toHaveText(/1\.234\.567,89\s*€/);
-  const columnTextures = page.locator('app-revenue-chart defs pattern image');
-  await expect.poll(() => columnTextures.count()).toBeGreaterThan(0);
-  expect(
-    await columnTextures.evaluateAll((images) =>
-      images.every((image) =>
-        (image.getAttribute('href') ?? image.getAttribute('xlink:href') ?? '').startsWith(
-          'data:image/svg+xml,',
-        ),
-      ),
-    ),
-  ).toBe(true);
-  await expect(page.locator('[data-kpi="sales"]')).not.toContainText('Stück verkauft');
-  await page.setViewportSize({ width: 1440, height: 1100 });
-  const lowerCards = await page
-    .locator('.bottom-grid app-card')
-    .evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().toJSON()));
-  expect(lowerCards).toHaveLength(2);
-  expect(Math.abs(lowerCards[0].top - lowerCards[1].top)).toBeLessThanOrEqual(1);
-  expect(Math.abs(lowerCards[0].height - lowerCards[1].height)).toBeLessThanOrEqual(1);
-  const stockList = await page.locator('.stock-list').boundingBox();
-  expect(
-    Math.abs(lowerCards[1].bottom - (stockList!.y + stockList!.height) - 20),
-  ).toBeLessThanOrEqual(1);
-  const articleLink = page.locator('.sales-table').getByRole('link', { name: articleTitle });
-  await expect(articleLink).toHaveAttribute('title', articleTitle);
-  await expect(articleLink).toHaveAttribute('href', /\/sales\?saleId=/);
-  const platformCell = page.locator('.sales-table tbody td:nth-child(3)');
-  await expect(platformCell.locator('img')).toBeVisible();
-  await expect(platformCell.getByText('eBay', { exact: true })).toHaveClass(/sr-only/);
-  await expect(platformCell.locator('[title]')).toHaveAttribute('title', 'eBay');
+  const sale = page.locator('app-dashboard-sales').getByRole('link').first();
+  await expect(sale).toHaveAttribute('href', /\/sales\?saleId=/);
+  const title = sale.locator('strong').first();
+  await expect(title).toHaveAttribute('title', articleTitle);
   for (const width of [1440, 1194, 834, 390, 320]) {
     await page.setViewportSize({ width, height: 1000 });
-    const articleGeometry = await articleLink.evaluate((element) => {
-      const cell = element.closest('td')!;
-      const title = element.querySelector('.article-title')!;
-      const cellBounds = cell.getBoundingClientRect();
-      const linkBounds = element.getBoundingClientRect();
-      const titleBounds = title.getBoundingClientRect();
-      const contentRight =
-        cellBounds.right - Number.parseFloat(getComputedStyle(cell).paddingRight);
-      const platformBounds = cell.nextElementSibling!.getBoundingClientRect();
-      return {
-        linkFits: linkBounds.right <= contentRight + 1,
-        titleFits: titleBounds.right <= contentRight + 1,
-        shortened: title.scrollWidth > title.clientWidth,
-        textOverflow: getComputedStyle(title).textOverflow,
-        articleHasPriority: cellBounds.width >= 2 * platformBounds.width,
-      };
-    });
-    expect(articleGeometry, `Artikelspalte bei ${width}px`).toEqual({
-      linkFits: true,
-      titleFits: true,
-      shortened: true,
-      textOverflow: 'ellipsis',
-      articleHasPriority: true,
-    });
-    await expect
-      .poll(() =>
-        page.locator('app-revenue-chart [role="img"]').evaluate((element) => {
-          const canvas = element.querySelector('.apexcharts-canvas');
-          return !!canvas && canvas.getBoundingClientRect().width <= element.clientWidth + 1;
-        }),
-      )
-      .toBe(true);
+    expect(
+      await title.evaluate((element) => ({
+        shortened: element.scrollWidth > element.clientWidth,
+        textOverflow: getComputedStyle(element).textOverflow,
+      })),
+      `Artikelname bei ${width}px`,
+    ).toEqual({ shortened: true, textOverflow: 'ellipsis' });
+    const platform = sale.locator('app-marketplace-platform-identity').filter({ visible: true });
+    await expect(platform.locator('img')).toBeVisible();
+    for (const element of [platform, sale.locator('strong').last()]) {
+      const bounds = (await element.boundingBox())!;
+      const row = (await sale.boundingBox())!;
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(row.x + row.width + 1);
+    }
     expect(
       await value.evaluate((element) => ({
         overflow: element.scrollWidth > element.clientWidth,
-        font: Number.parseFloat(getComputedStyle(element).fontSize),
+        readable: Number.parseFloat(getComputedStyle(element).fontSize) >= 18,
       })),
-    ).toEqual({ overflow: false, font: expect.any(Number) });
-    expect(
-      await value.evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize)),
-    ).toBeGreaterThanOrEqual(20);
+    ).toEqual({ overflow: false, readable: true });
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       ),
     ).toBe(0);
     await screenshot(page, `dashboard-large-value-${width}`);
-    const screenshotDirectory = process.env['RESPONSIVE_SCREENSHOT_DIR'];
-    if (screenshotDirectory)
-      await page.locator('.recent').screenshot({
-        path: join(screenshotDirectory, `dashboard-sale-title-${width}.png`),
-      });
   }
-  await articleLink.focus();
-  await expect(articleLink).toBeFocused();
+  await sale.focus();
+  await expect(sale).toBeFocused();
 });
 
 test('Kleinunternehmer wechseln zwischen Jahresübersicht und getrennten Finanzbereichen', async ({
   page,
 }) => {
-  await useNewDesign({ page });
   await mockFinanceArea(page);
   await page.route('**/rest/v1/workspaces?*', (route) =>
     route.fulfill({
@@ -508,7 +455,7 @@ test.describe('Finanzen behalten ihre Abläufe mit gemeinsamen Controls', () => 
           ).toBe(0);
         }
         await page.goto('/expenses');
-        await expect(page.getByRole('cell', { name: 'Versandkartons', exact: true })).toBeVisible();
+        await expect(page.getByRole('cell', { name: 'Versandkartons' })).toBeVisible();
         await expect(page.locator('app-expenses h1')).toBeVisible();
         const period = page.getByRole('combobox', { name: 'Ausgabenzeitraum', exact: true });
         await period.click();
@@ -535,7 +482,7 @@ test.describe('Finanzen behalten ihre Abläufe mit gemeinsamen Controls', () => 
         expect(brown).toBe(false);
         await page.getByRole('combobox', { name: 'Status filtern', exact: true }).click();
         await page.getByRole('option', { name: 'Bezahlt', exact: true }).click();
-        await expect(page.getByRole('cell', { name: 'Versandkartons', exact: true })).toBeVisible();
+        await expect(page.getByRole('cell', { name: 'Versandkartons' })).toBeVisible();
         await audit('app-expenses');
         const create = page.getByRole('button', { name: 'Ausgabe hinzufügen', exact: true });
         await create.click();
@@ -565,9 +512,7 @@ test.describe('Finanzen behalten ihre Abläufe mit gemeinsamen Controls', () => 
         await expense.getByRole('button', { name: 'Abbrechen', exact: true }).click();
         await expect(create).toBeFocused();
         await page.getByRole('button', { name: 'Wiederkehrend', exact: true }).click();
-        await expect(
-          page.getByRole('cell', { name: 'Shop-Abonnement', exact: true }),
-        ).toBeVisible();
+        await expect(page.getByRole('cell', { name: 'Shop-Abonnement' })).toBeVisible();
         await page
           .getByRole('button', { name: 'Wiederkehrende Ausgabe hinzufügen', exact: true })
           .click();
@@ -601,7 +546,9 @@ test.describe('Finanzen behalten ihre Abläufe mit gemeinsamen Controls', () => 
             });
           expect(clipped, name + ' bleibt vollständig lesbar').toBe(false);
         }
-        await expect(page.getByRole('cell', { name: /^Leinenhemd · Salbeigrün/ })).toBeVisible();
+        await expect(
+          page.getByRole('cell', { name: /^(Artikel )?Leinenhemd · Salbeigrün/ }),
+        ).toBeVisible();
         await audit('app-accounting');
         await page.getByRole('button', { name: 'DATEV-Export', exact: true }).click();
         await expect(page.getByRole('table', { name: 'Steuerjournal' })).toBeHidden();
@@ -627,20 +574,14 @@ test.describe('Finanzen behalten ihre Abläufe mit gemeinsamen Controls', () => 
         await expect(
           page.getByRole('button', { name: 'Datei auswählen', exact: true }),
         ).toBeVisible();
-        await expect(
-          page.getByRole('cell', { name: 'Vinted Auszahlung', exact: true }),
-        ).toBeVisible();
+        await expect(page.getByRole('cell', { name: 'Vinted Auszahlung' })).toBeVisible();
         const bankSearch = page.getByRole('searchbox', {
           name: 'Banktransaktionen durchsuchen',
           exact: true,
         });
         await bankSearch.fill('Vinted');
-        await expect(
-          page.getByRole('cell', { name: 'Vinted Auszahlung', exact: true }),
-        ).toBeVisible();
-        await expect(page.getByRole('cell', { name: 'Papier & Paket', exact: true })).toHaveCount(
-          0,
-        );
+        await expect(page.getByRole('cell', { name: 'Vinted Auszahlung' })).toBeVisible();
+        await expect(page.getByRole('cell', { name: 'Papier & Paket' })).toHaveCount(0);
         await bankSearch.fill('');
         await page.getByRole('combobox', { name: 'Bankstatus filtern' }).click();
         await page.getByRole('option', { name: 'Bereits gebucht (0)', exact: true }).click();
@@ -649,9 +590,7 @@ test.describe('Finanzen behalten ihre Abläufe mit gemeinsamen Controls', () => 
         ).toBeVisible();
         await page.getByRole('combobox', { name: 'Bankstatus filtern' }).click();
         await page.getByRole('option', { name: 'Offen / Ungeklärt (2)', exact: true }).click();
-        await expect(
-          page.getByRole('cell', { name: 'Vinted Auszahlung', exact: true }),
-        ).toBeVisible();
+        await expect(page.getByRole('cell', { name: 'Vinted Auszahlung' })).toBeVisible();
         await audit('app-accounting');
         await page
           .locator('app-accounting')

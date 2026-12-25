@@ -8,7 +8,7 @@ import { AuthService } from '../../../core/services/auth.service';
 import { WorkspaceService } from '../../../core/services/workspace.service';
 import type { VintedListingCategoryFields } from '../models/vinted-listing-category-fields';
 import { MarketplaceAccountStore } from './marketplace-account.store';
-import { MarketplaceBrowserTestApiService } from './marketplace-browser-test-api.service';
+import { VintedCloudBrowserApiService } from './vinted-cloud-browser-api.service';
 import { VintedCategoryFieldStore } from './vinted-category-field.store';
 
 /** Verwendet den Kontozustand des geöffneten Editors statt einer globalen Kontoauswahl. */
@@ -18,7 +18,7 @@ export class VintedListingCategoryService {
   private readonly auth = inject(AuthService);
   private readonly workspace = inject(WorkspaceService);
   private readonly store = inject(MarketplaceAccountStore);
-  private readonly api = inject(MarketplaceBrowserTestApiService);
+  private readonly api = inject(VintedCloudBrowserApiService);
   private readonly stored = inject(VintedCategoryFieldStore);
   private readonly requests = new Map<string, Promise<VintedListingCategoryFields>>();
   private readonly snapshots = new Map<

@@ -22,7 +22,7 @@ import type { MarketplaceConnection } from '../../models/marketplace.models';
 import type { VintedLocalReadiness } from '../../models/vinted-local-readiness';
 import { MarketplaceApiService } from '../../services/marketplace-api.service';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
-import type { MarketplaceSyncProgress } from '../../services/marketplace-browser-test-api.service';
+import type { MarketplaceSyncProgress } from '../../services/vinted-cloud-browser-api.service';
 import { MarketplaceCloudSetupStore } from '../../services/marketplace-cloud-setup.store';
 import { VintedAccountPreviewsStore } from '../../services/vinted-account-previews.store';
 import { VintedAccountSyncStatusStore } from '../../services/vinted-account-sync-status.store';
@@ -44,7 +44,6 @@ class AccountManagementStub {
 }
 Component({
   selector: 'app-marketplace-accounts',
-  inputs: ['embedded'],
   template: '',
   providers: [
     { provide: MarketplaceAccountsComponent, useExisting: forwardRef(() => AccountManagementStub) },

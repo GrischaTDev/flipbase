@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
 import { isIPv4 } from 'node:net';
-import type { ChromiumProfileNetwork } from './chromium-persistent-browser.ts';
 import { probeGermanExit } from './register-marketplace-cloud-ip.ts';
+
+export type ChromiumProfileNetwork =
+  { kind: 'direct' } | { kind: 'proxy'; server: string; username?: string; password?: string };
 
 export interface LoginNetwork {
   cloudIpId: number | null;

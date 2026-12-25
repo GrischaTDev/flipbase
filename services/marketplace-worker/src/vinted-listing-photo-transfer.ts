@@ -59,7 +59,6 @@ function validPng(bytes: Uint8Array): boolean {
 export function createVintedListingPhotoSender(
   originals: readonly Original[],
   loadPhoto: (id: string) => Promise<MarketplaceListingPhoto>,
-  authorize: () => Promise<void>,
   options?: PhotoOptions,
 ) {
   if (
@@ -81,11 +80,6 @@ export function createVintedListingPhotoSender(
         }
       | undefined;
   const completed = new Set<string>();
-  const check = async () => {
-    if (closed) throw invalid();
-    await authorize();
-    if (closed) throw invalid();
-  };
   return {
     complete: () => completed.size === originals.length,
     close: () => {
@@ -110,11 +104,10 @@ export function createVintedListingPhotoSender(
         throw invalid();
       busy = true;
       try {
-        await check();
         if (!current) {
           const photo = await loadPhoto(id);
-          await check();
           if (
+            closed ||
             photo.id !== id ||
             photo.fileName !== original.fileName ||
             photo.mimeType !== original.mimeType ||
@@ -128,7 +121,6 @@ export function createVintedListingPhotoSender(
           if (selected && (!assetBytes || !validPng(assetBytes))) throw invalid();
           current = { photo, offset: 0, asset: selected, assetBytes, sendingAsset: false };
         }
-        await check();
         const source = current.sendingAsset ? current.assetBytes! : current.photo.bytes;
         const bytes = source.subarray(offset, offset + listingPhotoChunkBytes),
           next = offset + bytes.byteLength;
@@ -180,7 +172,6 @@ export async function receiveVintedListingPhoto(
 /** Bei Bearbeitungen ist die positive Übergabe-ID die Position im Zielraster plus eins. */
 export function createVintedListingEditPhotoSender(
   files: readonly VintedListingPhotoReplacement[],
-  authorize: () => Promise<void>,
 ) {
   const originals = files.map(({ index, fileName, mimeType, bytes }) => ({
     id: String(index + 1),
@@ -188,15 +179,11 @@ export function createVintedListingEditPhotoSender(
     mimeType,
     byteSize: bytes.byteLength,
   }));
-  const sender = createVintedListingPhotoSender(
-    originals,
-    async (id) => {
-      const file = files.find((entry) => String(entry.index + 1) === id);
-      if (!file) throw invalid();
-      return { id, fileName: file.fileName, mimeType: file.mimeType, bytes: file.bytes };
-    },
-    authorize,
-  );
+  const sender = createVintedListingPhotoSender(originals, async (id) => {
+    const file = files.find((entry) => String(entry.index + 1) === id);
+    if (!file) throw invalid();
+    return { id, fileName: file.fileName, mimeType: file.mimeType, bytes: file.bytes };
+  });
   return { ...sender, originals };
 }
 

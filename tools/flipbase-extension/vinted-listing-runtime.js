@@ -1410,10 +1410,6 @@
     }
     return values;
   }
-  function formMatches(content, photos, schema, values, aiPhoto) {
-    return formMismatch(content, photos, schema, values, aiPhoto) === null;
-  }
-
   // Nur feste Feldnamen verlassen die Maske. Auch bei abweichenden Freitexten bleibt der Inhalt privat.
   function formMismatch(content, photos, schema, values, aiPhoto) {
     if (!values) return 'controls';
@@ -1786,7 +1782,6 @@
     photosMatch,
     collectPhotoState,
     collectFormValues,
-    formMatches,
     formMismatch,
     parseSnapshot,
     hasActiveListingEvidence,

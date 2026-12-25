@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   canDiscardFailedRelisting,
+  canReleaseUnclearRelisting,
+  isRelistingAwaitingDecision,
   canReconcileListingPublication,
   parseVintedListingJob,
   parseVintedListingPermission,
@@ -301,6 +303,29 @@ it('lässt nur sicher vor der Löschung gescheiterte Cloud-Relists verwerfen', (
   ]) {
     expect(canDiscardFailedRelisting({ ...failed, ...change })).toBe(false);
   }
+});
+
+it('bietet nach bestätigter Löschung für jeden offenen Relist einen Weg zurück', () => {
+  const unclear = {
+    ...parseVintedListingJob(job, job.workspaceId),
+    state: 'outcome_unknown' as const,
+    action: 'publish' as const,
+    executionMode: 'cloud' as const,
+    relistExternalId: '46303',
+    relistDeletedAt: '2026-11-10T20:00:00Z',
+    errorCode: 'provider_unconfirmed_save_response',
+    confirmationPending: false,
+  };
+  expect(canReleaseUnclearRelisting(unclear)).toBe(true);
+  expect(canReconcileListingPublication(unclear)).toBe(true);
+  expect(isRelistingAwaitingDecision(unclear)).toBe(true);
+  expect(isRelistingAwaitingDecision({ ...unclear, state: 'failed' })).toBe(true);
+  // Läuft die Prüfung noch oder steht das alte Inserat noch, gibt es nichts zu entscheiden.
+  for (const change of [{ confirmationPending: true }, { relistDeletedAt: null }]) {
+    expect(canReleaseUnclearRelisting({ ...unclear, ...change })).toBe(false);
+    expect(canReconcileListingPublication({ ...unclear, ...change })).toBe(false);
+  }
+  expect(canReleaseUnclearRelisting({ ...unclear, externalId: '46304' })).toBe(false);
 });
 
 it('meldet die Arbeit ab der Fotoauswahl ohne vorzeitige Speicherbestätigung', () => {

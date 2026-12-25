@@ -66,7 +66,7 @@ export const MARKETPLACES_ROUTES: Routes = [
       },
       ...['listings', 'orders', 'statistics', 'connection'].map((page) => ({
         path: page,
-        data: { showData: true, page },
+        data: { page },
         loadComponent: () =>
           import('./components/ebay-account/ebay-account.component').then(
             (module) => module.EbayAccountComponent,
@@ -138,14 +138,6 @@ export const MARKETPLACES_ROUTES: Routes = [
     children: [
       {
         path: 'listings/new',
-        canDeactivate: [vintedListingEditorGuard],
-        loadComponent: () =>
-          import('./components/vinted-listing-editor/vinted-listing-editor.component').then(
-            (module) => module.VintedListingEditorComponent,
-          ),
-      },
-      {
-        path: 'listings/relist/:connectionId/:entryId',
         canDeactivate: [vintedListingEditorGuard],
         loadComponent: () =>
           import('./components/vinted-listing-editor/vinted-listing-editor.component').then(
@@ -231,13 +223,6 @@ export const MARKETPLACES_ROUTES: Routes = [
         loadComponent: () =>
           import('./components/marketplace-connect/marketplace-connect.component').then(
             (m) => m.MarketplaceConnectComponent,
-          ),
-      },
-      {
-        path: 'session-test',
-        loadComponent: () =>
-          import('./components/marketplace-session-test/marketplace-session-test.component').then(
-            (m) => m.MarketplaceSessionTestComponent,
           ),
       },
       {
