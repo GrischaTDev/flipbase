@@ -177,7 +177,7 @@ flipbase.de {
 	# Besucher fordern "/" an, nicht "/index.html" - die Aufloesung auf die
 	# Datei passiert erst im file_server, nach den Matchern. Ein Matcher auf
 	# den exakten Pfad "/index.html" traf deshalb nie zu.
-	@seite path / /index.html
+	@seite path / /index.html /en /en/ /en/index.html
 	file_server
 	encode zstd gzip
 

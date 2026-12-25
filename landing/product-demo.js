@@ -1,236 +1,213 @@
-// Die Navigation wechselt zwischen lokalen Originalaufnahmen.
-// Es gibt keine Anwendungs- oder Anbieteraufrufe.
+// Hero-OS-Vorschau, Benachrichtigungen & optionaler Viewer für echte App-Ansichten.
+// Keine Anwendungs-, Backend- oder Anbieteraufrufe.
 (function () {
-  function initializeProductDemo(preview) {
-    function find(id) {
-      return preview.querySelector('[id="' + id + '"], [id$="-' + id + '"]');
-    }
-    var navigation = preview.querySelector('[role="tablist"]');
-    var tabs = Array.prototype.slice.call(preview.querySelectorAll('[data-demo-page]'));
-    var panels = Array.prototype.slice.call(preview.querySelectorAll('.demo-panel'));
-    var pageViewport = preview.querySelector('.demo-pages');
-    var languageToggle = document.getElementById('lang-toggle');
-    var orientation = window.matchMedia && window.matchMedia('(max-width: 760px)');
-    var locale = function () {
-      return languageToggle && languageToggle.checked ? 'en-GB' : 'de-DE';
-    };
-    function isEnglish() {
-      return locale() === 'en-GB';
-    }
-    var notifications = preview.querySelector('[data-demo-notifications]');
-    var notificationToggle = preview.querySelector('[data-demo-notification-toggle]');
-    var notificationMenu = preview.querySelector('[data-demo-notification-menu]');
-    function setNotificationsOpen(open, returnFocus) {
-      if (!notificationMenu) return;
-      notificationMenu.hidden = !open;
-      notificationToggle.setAttribute('aria-expanded', String(open));
-      if (!open && returnFocus) notificationToggle.focus({ preventScroll: true });
-    }
-    function updateNotifications() {
-      if (!notifications) return;
-      var items = Array.prototype.slice.call(
-        notifications.querySelectorAll('[data-demo-notification-item]'),
-      );
-      var unread = items.filter(function (item) {
-        return item.dataset.unread === 'true';
-      }).length;
-      notifications.querySelectorAll('[data-demo-notification-count]').forEach(function (count) {
-        count.textContent = String(unread);
-      });
-      notifications.querySelectorAll('[data-demo-notification-badge]').forEach(function (badge) {
-        badge.hidden = unread === 0;
-      });
-      notifications.querySelector('[data-demo-notification-list]').hidden = items.length === 0;
-      notifications.querySelector('[data-demo-notification-empty]').hidden = items.length > 0;
-    }
-    function notificationEntries() {
-      return Array.prototype.slice.call(
-        notifications.querySelectorAll('[data-demo-notification-target]'),
-      );
-    }
-    if (notifications) {
-      notificationToggle.disabled = false;
-      notificationToggle.addEventListener('click', function () {
-        setNotificationsOpen(notificationMenu.hidden, false);
-      });
-      notificationToggle.addEventListener('keydown', function (event) {
-        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-        event.preventDefault();
-        setNotificationsOpen(true, false);
-        var entries = notificationEntries();
-        var entry = event.key === 'ArrowUp' ? entries[entries.length - 1] : entries[0];
-        if (entry) entry.focus();
-        else notificationMenu.focus();
-      });
-      notificationEntries().forEach(function (entry) {
-        entry.addEventListener('click', function () {
-          entry.closest('[data-demo-notification-item]').dataset.unread = 'false';
-          updateNotifications();
-          activatePage(entry.dataset.demoNotificationTarget, true);
-          find('demo-panel-' + entry.dataset.demoNotificationTarget).focus({ preventScroll: true });
-        });
-        entry.addEventListener('keydown', function (event) {
-          var entries = notificationEntries();
-          var index = entries.indexOf(entry);
-          var target;
-          if (event.key === 'ArrowDown') target = (index + 1) % entries.length;
-          else if (event.key === 'ArrowUp') target = (index + entries.length - 1) % entries.length;
-          else if (event.key === 'Home') target = 0;
-          else if (event.key === 'End') target = entries.length - 1;
-          else return;
-          event.preventDefault();
-          entries[target].focus();
-        });
-      });
-      notifications
-        .querySelector('[data-demo-notification-read]')
-        .addEventListener('click', function () {
-          notifications.querySelectorAll('[data-demo-notification-item]').forEach(function (item) {
-            item.dataset.unread = 'false';
-          });
-          updateNotifications();
-          find('demo-page-announcement').textContent = isEnglish()
-            ? 'All notifications marked as read.'
-            : 'Alle Benachrichtigungen als gelesen markiert.';
-        });
-      notifications
-        .querySelector('[data-demo-notification-clear]')
-        .addEventListener('click', function () {
-          notifications.querySelectorAll('[data-demo-notification-item]').forEach(function (item) {
-            item.remove();
-          });
-          updateNotifications();
-          find('demo-page-announcement').textContent = isEnglish()
-            ? 'Notifications cleared.'
-            : 'Benachrichtigungsverlauf geleert.';
-        });
-      document.addEventListener('click', function (event) {
-        if (!notificationMenu.hidden && !notifications.contains(event.target))
-          setNotificationsOpen(false, false);
-      });
-      document.addEventListener('keydown', function (event) {
-        if (event.key === 'Escape' && !notificationMenu.hidden) {
-          event.preventDefault();
-          setNotificationsOpen(false, true);
-        }
-      });
-      notifications.addEventListener('focusout', function (event) {
-        if (!notificationMenu.hidden && !notifications.contains(event.relatedTarget))
-          setNotificationsOpen(false, false);
-      });
-      updateNotifications();
-    }
+  var isEn = document.documentElement.lang === 'en';
+  var osTabs = Array.prototype.slice.call(document.querySelectorAll('[data-os-tab]'));
+  var osPanels = Array.prototype.slice.call(document.querySelectorAll('[data-os-panel]'));
+  var osTabList = osTabs.length ? osTabs[0].closest('[role="tablist"]') : null;
 
-    function pageName(tab) {
-      return Array.prototype.slice
-        .call(tab.querySelectorAll(isEnglish() ? '.lang-en' : '.lang-de'))
-        .map(function (label) {
-          return label.textContent.trim();
-        })
-        .join(' ');
-    }
-    function activatePage(key, announce) {
-      var selected = tabs.find(function (tab) {
-        return tab.dataset.demoPage === key;
-      });
-      if (!selected) return;
-      setNotificationsOpen(false, false);
-      tabs.forEach(function (tab) {
-        var current = tab === selected;
-        tab.setAttribute('aria-selected', String(current));
-        tab.tabIndex = current ? 0 : -1;
-        tab.classList.toggle('replica-nav-active', current);
-        if (current) tab.setAttribute('data-nav-active', '');
-        else tab.removeAttribute('data-nav-active');
-      });
-      panels.forEach(function (panel) {
-        panel.hidden = panel !== find('demo-panel-' + key);
-      });
-      pageViewport.scrollTop = 0;
-      if (announce) find('demo-page-announcement').textContent = pageName(selected) + ' · Demo';
-    }
-    function syncOrientation() {
-      navigation.setAttribute(
-        'aria-orientation',
-        orientation && orientation.matches ? 'horizontal' : 'vertical',
-      );
-    }
-    tabs.forEach(function (tab, index) {
-      tab.disabled = false;
-      tab.addEventListener('click', function () {
-        activatePage(tab.dataset.demoPage, true);
-      });
-      tab.addEventListener('keydown', function (event) {
-        var horizontal = orientation && orientation.matches;
-        var next = horizontal ? 'ArrowRight' : 'ArrowDown';
-        var previous = horizontal ? 'ArrowLeft' : 'ArrowUp';
-        var target = index;
-        if (event.key === next) target = (index + 1) % tabs.length;
-        else if (event.key === previous) target = (index + tabs.length - 1) % tabs.length;
-        else if (event.key === 'Home') target = 0;
-        else if (event.key === 'End') target = tabs.length - 1;
-        else return;
-        event.preventDefault();
-        tabs[target].focus();
-        activatePage(tabs[target].dataset.demoPage, true);
-        if (typeof tabs[target].scrollIntoView === 'function')
-          tabs[target].scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      });
+  function activateOsTab(target) {
+    osTabs.forEach(function (tab) {
+      var active = tab.dataset.osTab === target;
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
     });
-    if (orientation && orientation.addEventListener)
-      orientation.addEventListener('change', syncOrientation);
-
-    function syncLanguage() {
-      if (notificationToggle)
-        notificationToggle.title = isEnglish() ? 'Notifications' : 'Benachrichtigungen';
-      preview.querySelectorAll('[data-demo-image]').forEach(function (image) {
-        image.alt = isEnglish() ? image.dataset.altEn : image.dataset.altDe;
-      });
-    }
-    if (languageToggle) languageToggle.addEventListener('change', syncLanguage);
-    syncLanguage();
-    syncOrientation();
-    activatePage('overview', false);
-  }
-  var compact = document.getElementById('dashboard-replica');
-  var expandedSection = document.getElementById('demo');
-  var expandedHost = document.querySelector('[data-demo-expanded-host]');
-  if (compact && expandedHost && expandedSection) {
-    compact.setAttribute('data-product-demo', 'compact');
-    var expanded = compact.cloneNode(true);
-    expanded.id = 'expanded-product-demo';
-    expanded.classList.add('demo-expanded');
-    expanded.setAttribute('data-product-demo', 'expanded');
-    expanded.setAttribute('aria-labelledby', 'expanded-demo-label');
-    var ids = {};
-    expanded.querySelectorAll('[id]').forEach(function (element) {
-      ids[element.id] = 'large-' + element.id;
-      element.id = ids[element.id];
-    });
-    expanded
-      .querySelectorAll('[aria-controls], [aria-labelledby], [aria-describedby], [for]')
-      .forEach(function (element) {
-        ['aria-controls', 'aria-labelledby', 'aria-describedby', 'for'].forEach(
-          function (attribute) {
-            var value = element.getAttribute(attribute);
-            if (value)
-              element.setAttribute(
-                attribute,
-                value
-                  .split(/\s+/)
-                  .map(function (id) {
-                    return ids[id] || id;
-                  })
-                  .join(' '),
-              );
-          },
-        );
-      });
-    expandedHost.appendChild(expanded);
-    expandedSection.hidden = false;
-    document.querySelectorAll('[data-demo-link]').forEach(function (link) {
-      link.hidden = false;
+    osPanels.forEach(function (panel) {
+      panel.hidden = panel.dataset.osPanel !== target;
     });
   }
-  document.querySelectorAll('[data-product-demo]').forEach(initializeProductDemo);
+
+  osTabs.forEach(function (tab, index) {
+    tab.addEventListener('click', function () {
+      activateOsTab(tab.dataset.osTab);
+    });
+    tab.addEventListener('keydown', function (event) {
+      var horizontal =
+        osTabList && window.matchMedia && window.matchMedia('(max-width: 900px)').matches;
+      var nextKey = horizontal ? 'ArrowRight' : 'ArrowDown';
+      var prevKey = horizontal ? 'ArrowLeft' : 'ArrowUp';
+      var next = index;
+      if (event.key === nextKey) next = (index + 1) % osTabs.length;
+      else if (event.key === prevKey) next = (index + osTabs.length - 1) % osTabs.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = osTabs.length - 1;
+      else return;
+      event.preventDefault();
+      activateOsTab(osTabs[next].dataset.osTab);
+      osTabs[next].focus();
+    });
+  });
+
+  // Benachrichtigungsglocke in der Hero-Vorschau
+  var bellBtn = document.getElementById('os-bell-btn');
+  var bellMenu = document.getElementById('os-bell-menu');
+  var bellBadge = document.getElementById('os-bell-badge');
+  var bellEmpty = document.getElementById('os-bell-empty');
+  var bellList = document.getElementById('os-bell-list');
+
+  function setBellOpen(open, returnFocus) {
+    if (!bellBtn || !bellMenu) return;
+    bellMenu.hidden = !open;
+    bellBtn.setAttribute('aria-expanded', String(open));
+    if (!open && returnFocus) bellBtn.focus();
+  }
+
+  function updateBellCount() {
+    if (!bellList || !bellBadge) return;
+    var items = Array.prototype.slice.call(bellList.querySelectorAll('[data-bell-item]'));
+    var unread = items.filter(function (item) {
+      return item.dataset.unread === 'true';
+    }).length;
+    bellBadge.textContent = String(unread);
+    bellBadge.hidden = unread === 0;
+    bellList.hidden = items.length === 0;
+    if (bellEmpty) bellEmpty.hidden = items.length > 0;
+  }
+
+  if (bellBtn && bellMenu) {
+    bellBtn.addEventListener('click', function (event) {
+      event.stopPropagation();
+      setBellOpen(bellMenu.hidden, false);
+    });
+    document.querySelectorAll('[data-bell-target]').forEach(function (entry) {
+      entry.addEventListener('click', function () {
+        var row = entry.closest('[data-bell-item]');
+        if (row) row.dataset.unread = 'false';
+        updateBellCount();
+        activateOsTab(entry.dataset.bellTarget);
+        setBellOpen(false, false);
+      });
+    });
+    var readBtn = document.getElementById('os-bell-read');
+    if (readBtn) {
+      readBtn.addEventListener('click', function () {
+        bellList.querySelectorAll('[data-bell-item]').forEach(function (item) {
+          item.dataset.unread = 'false';
+        });
+        updateBellCount();
+      });
+    }
+    var clearBtn = document.getElementById('os-bell-clear');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function () {
+        bellList.querySelectorAll('[data-bell-item]').forEach(function (item) {
+          item.remove();
+        });
+        updateBellCount();
+      });
+    }
+    document.addEventListener('click', function (event) {
+      if (!bellMenu.hidden && !bellMenu.contains(event.target) && event.target !== bellBtn) {
+        setBellOpen(false, false);
+      }
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && !bellMenu.hidden) {
+        event.preventDefault();
+        setBellOpen(false, true);
+      }
+    });
+  }
+
+  // Optionales Modal mit echten Produktaufnahmen (/images/product-demo/*.webp)
+  var viewer = document.getElementById('demo-viewer-modal');
+  var viewerImg = document.getElementById('demo-viewer-img');
+  var viewerCaption = document.getElementById('demo-viewer-caption');
+  var viewerClose = document.getElementById('demo-viewer-close');
+  var viewerTabs = Array.prototype.slice.call(document.querySelectorAll('[data-viewer-page]'));
+  var viewerReturnFocus = null;
+  var currentViewerPage = 'overview';
+
+  var viewerLabels = isEn
+    ? {
+        overview: 'Overview dashboard with live KPIs, chart, and recent sales.',
+        purchases: 'Purchases with assigned receipts and seller filter.',
+        sales: 'Sales across marketplaces with calculated profit.',
+        marketplaces: 'Marketplace overview for Vinted, eBay, and Kleinanzeigen.',
+        vinted: 'Vinted workspace with connected accounts and actions.',
+        ebay: 'eBay orders and active listings linked to inventory.',
+        kleinanzeigen: 'Kleinanzeigen draft import from Vinted listings.',
+        expenses: 'Operating expenses with uploaded receipts.',
+        accounting: 'Tax journal, bank reconciliation, and DATEV export.',
+        reports: 'Monthly reports and category breakdowns.',
+        feed: 'Vinted live feed with saved search filters.',
+        brands: 'Brand label comparison and size reference library.',
+        photos: 'Built-in photo optimizer with crop and ZIP export.',
+      }
+    : {
+        overview: 'Übersicht mit Kennzahlen, Diagramm und letzten Verkäufen.',
+        purchases: 'Einkäufe mit zugeordneten Belegen und Verkäuferfilter.',
+        sales: 'Verkäufe über alle Marktplätze mit berechnetem Gewinn.',
+        marketplaces: 'Marktplatzübersicht für Vinted, eBay und Kleinanzeigen.',
+        vinted: 'Vinted-Bereich mit verbundenen Konten und Aktionen.',
+        ebay: 'eBay-Bestellungen und aktive Angebote im Bestandsabgleich.',
+        kleinanzeigen: 'Kleinanzeigen-Entwurfsübernahme aus Vinted-Inseraten.',
+        expenses: 'Betriebsausgaben mit hinterlegten Belegen.',
+        accounting: 'Steuerjournal, Bankabgleich und DATEV-Export.',
+        reports: 'Auswertungen und Monatsvergleiche.',
+        feed: 'Vinted-Live-Feed mit gespeicherten Suchfiltern.',
+        brands: 'Marken-Labels vergleichen und Größen nachschlagen.',
+        photos: 'Integrierter Bildoptimierer mit Zuschnitt und ZIP-Export.',
+      };
+
+  function updateViewerImage() {
+    if (!viewerImg) return;
+    var theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+    var device =
+      window.matchMedia && window.matchMedia('(max-width: 640px)').matches ? 'mobile' : 'desktop';
+    viewerImg.src =
+      '/images/product-demo/' + currentViewerPage + '-' + device + '-' + theme + '.webp';
+    viewerImg.alt = viewerLabels[currentViewerPage] || '';
+    if (viewerCaption) viewerCaption.textContent = viewerLabels[currentViewerPage] || '';
+  }
+
+  function selectViewerPage(page) {
+    currentViewerPage = page;
+    viewerTabs.forEach(function (tab) {
+      tab.setAttribute('aria-selected', String(tab.dataset.viewerPage === page));
+    });
+    updateViewerImage();
+  }
+
+  function closeViewer() {
+    if (!viewer || viewer.hidden) return;
+    viewer.hidden = true;
+    document.body.classList.remove('beta-dialog-open');
+    if (viewerReturnFocus) viewerReturnFocus.focus();
+  }
+
+  document.querySelectorAll('[data-open-demo-viewer]').forEach(function (trigger) {
+    trigger.addEventListener('click', function () {
+      if (!viewer) return;
+      viewerReturnFocus = trigger;
+      selectViewerPage(trigger.dataset.openDemoViewer || 'overview');
+      viewer.hidden = false;
+      document.body.classList.add('beta-dialog-open');
+      if (viewerClose) viewerClose.focus();
+    });
+  });
+
+  viewerTabs.forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      selectViewerPage(tab.dataset.viewerPage);
+    });
+  });
+
+  if (viewerClose) viewerClose.addEventListener('click', closeViewer);
+  if (viewer) {
+    viewer.addEventListener('click', function (event) {
+      if (event.target === viewer) closeViewer();
+    });
+  }
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && viewer && !viewer.hidden) {
+      event.preventDefault();
+      closeViewer();
+    }
+  });
+  if ('MutationObserver' in window && viewer) {
+    new MutationObserver(function () {
+      if (!viewer.hidden) updateViewerImage();
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  }
 })();

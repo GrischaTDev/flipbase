@@ -1,5 +1,12 @@
 # 🤖 KI-Änderungsprotokoll
 
+## 2026-12-25 - Juna - Landingpage modern neu gestalten und zweisprachig ausliefern
+
+- Die Startseite wurde vollständig neu aufgebaut: Apple-orientierte neutrale Flächen mit Standard **Dunkel** sowie umschaltbarem **Dunkel / Hell / System**-Modus, schwebende Glassmorphism-Navigation, globaler Pause-Schalter für Animationen und vollständige `prefers-reduced-motion`-Unterstützung.
+- Alle aktuellen Flipbase-Bereiche sind abgebildet: interaktive Hero-OS-Vorschau (Übersicht, Vinted-Suite, KI-Fotostudio, Steuern & DATEV) mit optionalen echten App-Aufnahmen auf Klick, 5-Schritte-Kreislauf (Fund → DATEV), Vinted-Automatisierung, KI-Fotostudio mit Vorher/Nachher-Regler (`studio-before.webp` / `studio-after.webp`), ChatGPT/Claude MCP-Simulator, Vinted-Live-Feed & Relisting-Planer, Versand & Packtisch, EÜR/§ 19/§ 25a/DATEV und EU-DSA-Vinted-Monitor. Online-Shop bleibt als geplant markiert.
+- Für besseres SEO sind Deutsch (`/`) und Englisch (`/en/`) als getrennte kanonische URLs mit `hreflang`, statischem JSON-LD, neuem querformatigem OG-Bild (`og-flipbase.jpg`) und erweiterter `sitemap.xml` ausgeliefert. `deploy/Caddyfile` setzt `no-cache` auch für `/en/`.
+- Die vier Cloud-Tarife (Beta mit Live-Cloud-Konten-Stepper, Standard, Pro, Ultra) und die kostenlose lokale Basis-Beta sind über `scripts/landing-page.test.mjs` automatisch gegen `subscription-plans.ts` abgeglichen.
+
 ## 2026-12-25 - Juna - Zugriffsregeln der großen Listen einmal je Abfrage prüfen
 
 - Die Leseregeln riefen Rechtefunktionen für jede einzelne Zeile auf. Bei 1000 Verkäufen brach die Verkaufsabfrage deshalb nach 8 Sekunden ab. `readable_workspace_ids` und `team_readable_workspace_ids` bestimmen die lesbaren Konten jetzt einmal je Abfrage mit denselben Rechtefunktionen wie bisher. Umgestellt sind 31 Tabellen, die mit dem Geschäft wachsen. Schreibregeln und Rechte bleiben unverändert.
