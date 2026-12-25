@@ -43,7 +43,7 @@ import {
   ],
   templateUrl: './public-contract-request.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block fb-admin' },
+  host: { class: 'block fb-admin new-design min-h-dvh bg-fb-app' },
 })
 export class PublicContractRequestComponent {
   private readonly requests = inject(PublicContractRequestService);
@@ -64,11 +64,11 @@ export class PublicContractRequestComponent {
       ?.previousNavigation?.finalUrl?.toString()
       .split(/[?#]/u, 1)[0] === '/settings/legal';
   private readonly auth = isPlatformBrowser(inject(PLATFORM_ID)) ? inject(AuthService) : null;
+  readonly theme = inject(ThemeService);
   readonly inApp = computed(() => this.fromSettings && this.auth?.canAccessApp());
   constructor() {
     const auth = this.auth;
     if (!auth) return;
-    inject(ThemeService);
     effect(() => {
       const { email, fullName } = this.form.controls;
       if (this.pending() || this.receipt()) return;

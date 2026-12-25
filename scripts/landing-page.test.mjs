@@ -91,6 +91,7 @@ test('serves separate canonical German and English URLs with hreflang and valid 
     assert.equal(software.offers.lowPrice, '9.99');
     assert.equal(software.offers.highPrice, '59.99');
     assert.equal(software.offers.offers.length, 4);
+    assert.equal(doc.querySelector('.footer-lang-links'), null, 'no footer language switch');
     const faqPage = ld['@graph'].find((item) => item['@type'] === 'FAQPage');
     assert.ok(faqPage, 'FAQPage JSON-LD present');
     assert.equal(faqPage.mainEntity.length, 7);
@@ -121,7 +122,8 @@ test('serves dedicated SEO topic pages with metadata, structured data, and local
       `${slug}: BreadcrumbList`,
     );
     const faq = ld['@graph'].find((item) => item['@type'] === 'FAQPage');
-    assert.ok(faq && faq.mainEntity.length >= 3, `${slug}: FAQPage with >=3 items`);
+    assert.ok(faq && faq.mainEntity.length >= 5, `${slug}: FAQPage with >=5 items`);
+    assert.equal(doc.querySelector('.footer-lang-links'), null, `${slug}: no footer lang switch`);
 
     for (const el of doc.querySelectorAll('*')) {
       for (const attr of el.attributes) {
@@ -357,6 +359,13 @@ test('gives all four legal pages the editorial hero, sticky sidebar, valid ancho
     const html = await readFile(path.join(landingDirectory, slug, 'index.html'), 'utf8');
     const doc = new JSDOM(html, { url: `https://flipbase.de/${slug}/` }).window.document;
     assert.ok(doc.body.classList.contains('legal-has-hero'), `${slug}: legal-has-hero body class`);
+    assert.equal(
+      doc.querySelector('meta[name="robots"]').content,
+      'noindex, nofollow',
+      `${slug}: robots noindex, nofollow`,
+    );
+    assert.ok(doc.querySelector('footer.landing-footer'), `${slug}: unified landing footer`);
+    assert.equal(doc.querySelector('.footer-lang-links'), null, `${slug}: no footer lang switch`);
     assert.ok(doc.querySelector('.legal-hero'), `${slug}: editorial top hero`);
     assert.ok(doc.querySelector('.legal-shell .legal-sidebar'), `${slug}: sticky sidebar`);
     assert.equal(doc.querySelectorAll('main h1').length, 1, `${slug}: single h1 inside main`);

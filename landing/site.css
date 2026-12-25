@@ -256,143 +256,193 @@ body:has(#theme-toggle:checked) .icon-moon {
   display: none;
 }
 
-/* Footer (geteilt zwischen Startseiten und Rechtsseiten) */
-footer {
-  border-top: 1px solid var(--line);
-  background: var(--bg-elev);
+/* Gemeinsamer kompakter 4-Spalten-Footer für Startseiten, Themenseiten und Rechtsseiten */
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 36px;
+  padding: 0.4rem 0.85rem;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--bg-well);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.btn-ghost:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-hover);
+}
+
+.landing-footer {
+  position: relative;
+  isolation: isolate;
   margin-top: auto;
+  border-top: 1px solid var(--line);
+  background: var(--bg-subtle);
+  padding-top: clamp(1.85rem, 3vw, 2.5rem);
   overflow: hidden;
 }
 
-.footer-content {
+.footer-inner {
+  position: relative;
+  z-index: 1;
   max-width: 1200px;
   margin-inline: auto;
-  padding: 2rem var(--rand) 1.25rem;
+  padding-inline: var(--rand);
+}
+
+.footer-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
+  gap: clamp(1.25rem, 2.6vw, 2.5rem);
+  padding-bottom: clamp(1.2rem, 2.2vw, 1.65rem);
+}
+
+@media (max-width: 860px) {
+  .footer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .footer-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.75rem;
+  }
+}
+
+.footer-col-brand {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1.25rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.85rem;
+}
+
+.footer-col-brand .marke {
+  text-decoration: none;
+}
+
+.footer-col-brand p {
+  margin: 0;
+  max-width: 30ch;
+  font-size: 0.88rem;
+  line-height: 1.6;
   color: var(--ink-muted);
-  font-size: 0.8125rem;
-  line-height: 1.4;
 }
 
-.footer-brand,
-.footer-links,
-.footer-documents,
-.footer-contracts {
-  display: flex;
-  align-items: center;
-}
-
-.footer-brand {
-  gap: 0.55rem;
-  color: var(--ink);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.footer-brand .marke-logo {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-}
-
-.footer-documents,
-.footer-contracts {
-  gap: clamp(0.85rem, 1.7vw, 1.5rem);
-}
-
-.footer-contracts {
-  position: relative;
-  margin-left: clamp(0.9rem, 2vw, 1.75rem);
-  padding-left: clamp(0.9rem, 2vw, 1.75rem);
-  font-weight: 600;
+.footer-col h2 {
+  margin: 0 0 0.65rem;
+  padding: 0;
+  border: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   color: var(--ink);
 }
 
-.footer-contracts::before {
-  content: '';
-  position: absolute;
-  inset: 0.7rem auto 0.7rem 0;
-  width: 1px;
-  background: var(--line-strong);
+.footer-col ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
 }
 
-.footer-links a {
+.footer-col a {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  color: inherit;
+  min-height: 24px;
+  font-size: 0.86rem;
+  color: var(--ink-muted);
   text-decoration: none;
-  white-space: nowrap;
+  transition: color 0.14s ease;
 }
 
-.footer-links a:hover,
-.footer-links a:focus-visible {
+.footer-col a:hover {
   color: var(--ink);
-  text-decoration: underline;
-  text-decoration-color: var(--brand);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 0.3em;
 }
 
-@media (max-width: 70rem) {
-  .footer-content {
-    padding-block: 1rem;
-    gap: 0.5rem;
-  }
-
-  .footer-links {
-    flex-direction: column;
-    align-items: flex-end;
-  }
-
-  .footer-contracts {
-    margin: 0;
-    padding: 0;
-  }
-
-  .footer-contracts::before {
-    display: none;
-  }
+.footer-col-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 0.86rem;
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  transition: color 0.14s ease;
 }
 
-@media (max-width: 46rem) {
-  .footer-content {
-    flex-direction: column-reverse;
-    padding-inline: 1rem;
-  }
+.footer-col-btn:hover {
+  color: var(--ink);
+}
 
-  .footer-links {
-    width: 100%;
-    max-width: 28rem;
-    align-items: stretch;
-  }
+.footer-meta {
+  border-top: 1px solid var(--line);
+  padding-block: 0.85rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+}
 
-  .footer-contracts,
-  .footer-documents {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 0 0.5rem;
-  }
+/* Ruhige architektonische Wortmarke dezent hinter dem Footer-Menü */
+.footer-wordmark-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: clamp(1rem, 3vw, 2.5rem);
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+}
 
-  .footer-contracts {
-    border-top: 1px solid var(--line);
-    padding-block: 0.35rem;
-    margin-top: 0.35rem;
-  }
+.footer-wordmark-text {
+  display: inline-block;
+  font-size: clamp(4.2rem, 16vw, 13.5rem);
+  font-weight: 850;
+  letter-spacing: -0.045em;
+  line-height: 0.9;
+  padding-inline: 0.1em;
+  text-align: center;
+  white-space: nowrap;
+  background-image: linear-gradient(
+    180deg,
+    rgba(245, 245, 247, 0.06) 0%,
+    rgba(245, 245, 247, 0.02) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
 
-  .footer-links a {
-    text-align: center;
-    justify-content: center;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  .footer-brand {
-    padding-block: 0.3rem;
-  }
+html[data-theme='light'] .footer-wordmark-text {
+  background-image: linear-gradient(
+    180deg,
+    rgba(29, 29, 31, 0.055) 0%,
+    rgba(29, 29, 31, 0.018) 100%
+  );
 }
 
 /* Cookie-Einwilligung (ruhiger Editorial-Stil mit 2px-Markenlinie) */

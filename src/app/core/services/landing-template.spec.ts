@@ -15,14 +15,15 @@ describe('Auslieferung der Landingpage', () => {
     expect(header!.match(/class="kopf-cta"/gu)).toHaveLength(1);
     expect(header).toContain('href="https://app.flipbase.de"');
     expect(header).toContain('Anmelden');
-    expect(header).toContain('Sign in');
   });
 
   it('die Seite bindet nur die vier lokalen Skripte statt eingebettetem Code ein', () => {
-    const scriptTags = [...seite.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/giu)];
+    const scriptTags = [...seite.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/giu)].filter(
+      ([, attributes]) => !attributes.includes('application/ld+json'),
+    );
     expect(
       scriptTags.map(([, attributes]) => attributes.match(/\bsrc=["']([^"']+)["']/iu)?.[1]),
-    ).toEqual(['landing.js', 'product-demo.js', 'beta-application.js', 'analytics-consent.js']);
+    ).toEqual(['/landing.js', '/product-demo.js', '/beta-application.js', '/analytics-consent.js']);
     for (const [, attributes, content] of scriptTags) {
       expect(attributes).toMatch(/\bdefer\b/iu);
       expect(content.trim()).toBe('');
@@ -93,13 +94,16 @@ describe('Auslieferung der Landingpage', () => {
     expect(seite).toMatch(/<img[^>]+src="(\/)?images\/logo-mark\.png"/);
   });
 
-  it('die Seite bietet JavaScript-freie Umschalter fuer Design und Sprache', () => {
-    expect(seite).toContain('id="theme-toggle"');
-    expect(seite).toContain('id="lang-toggle"');
+  it('die Seite bietet Umschalter fuer Design und Sprache', () => {
+    expect(seite).toContain('id="theme-menu"');
+    expect(seite).toContain('data-theme-choice="dark"');
+    expect(seite).toContain('data-theme-choice="light"');
+    expect(seite).toContain('id="lang-menu"');
+    expect(seite).toContain('href="/en/"');
   });
 
-  it('die Seite stellt Vinted Bot und § 25a Differenzbesteuerung vor', () => {
-    expect(seite).toContain('Vinted Bot');
+  it('die Seite stellt Vinted Sniper und § 25a Differenzbesteuerung vor', () => {
+    expect(seite).toContain('Vinted Sniper');
     expect(seite).toContain('§ 25a');
   });
 });
