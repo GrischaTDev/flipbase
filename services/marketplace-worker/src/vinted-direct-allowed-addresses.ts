@@ -23,7 +23,6 @@ const allowedPaths = [
   `/api/v2/wardrobe/${id}/items${query}`,
   `/api/v2/item_upload/items/${id}`,
   `/items/${id}${itemSlug}`,
-  `/api/v2/conversations/${id}`,
   `/api/v2/transactions/${id}`,
   `/api/v2/shipments/${id}/label_options`,
   `/api/v2/feedbacks${query}`,

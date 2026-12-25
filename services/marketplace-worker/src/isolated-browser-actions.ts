@@ -205,7 +205,10 @@ function fields(input: unknown) {
 
 function messageCommand(input: unknown): MarketplaceMessageCommand {
   const command = commandRecord(input);
-  if (Object.keys(command).length !== 3 || !Object.hasOwn(command, 'attachment'))
+  if (
+    Object.keys(command).length !== (command.messagingId === undefined ? 3 : 4) ||
+    !Object.hasOwn(command, 'attachment')
+  )
     throw new Error('Ungültiger Nachrichtenauftrag');
   let attachment: MarketplaceMessageCommand['attachment'] = null;
   if (command.attachment !== null) {
@@ -223,6 +226,7 @@ function messageCommand(input: unknown): MarketplaceMessageCommand {
   }
   const parsed = {
     externalConversationId: identifier(command.externalConversationId),
+    ...(command.messagingId === undefined ? {} : { messagingId: text(command.messagingId, 36) }),
     text: text(command.text, 5000),
     attachment,
   };

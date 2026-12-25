@@ -1,6 +1,10 @@
 # Flipbase Listing-Assistent
 
-## Aktuelle Version 1.14.21
+## Aktuelle Version 1.14.22
+
+Chats, Antworten und Preisvorschläge laufen nur noch über Vinteds aktuelle Nachrichtenschnittstelle.
+
+## Version 1.14.21
 
 Die gemeinsame Fotoprüfung liest bei mehreren Bildquellen die vom Browser angezeigte Vorschau.
 

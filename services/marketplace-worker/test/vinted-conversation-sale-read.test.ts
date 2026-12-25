@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Page } from 'playwright';
+import { messagingIdFor, messagingResponses } from './messaging-conversation-fixture.ts';
 import { vintedConversationSaleRead } from '../src/vinted-conversation-sale-read.ts';
 import {
   readVintedAccountImport,
@@ -106,6 +107,7 @@ function importFixture(
   const sourceUpdatedAt = '2026-11-02T09:00:00.000Z';
   const previous = {
     externalId: '51',
+    messagingId: messagingIdFor(51),
     sourceUpdatedAt,
     detailCheckedAt: '2026-11-01T08:00:00.000Z',
     text: 'Letzter bestätigter Gesprächsstand',
@@ -114,40 +116,40 @@ function importFixture(
     saleTransactionId: '71',
     saleSellerId: '123',
   };
+  const respond = messagingResponses('123', (path) => {
+    paths.push(path);
+    if (path.includes('/users/current')) return { user: { id: 123, login: 'fixture' } };
+    if (path.includes('/inbox'))
+      return {
+        conversations: [{ id: 51, unread: false, updated_at: sourceUpdatedAt }],
+        pagination: { total_pages: 1 },
+      };
+    if (path === 'conversation:51') {
+      afterConversationRead?.();
+      return { conversation: { id: 51, messages: [], transaction, ...conversationChanges } };
+    }
+    if (path === '/api/v2/transactions/71')
+      return transactionFails
+        ? { flipbaseRequestFailure: 'network' }
+        : {
+            transaction: {
+              id: 71,
+              seller_id: 123,
+              status_title: 'Versendet',
+              status_updated_at: observedAt,
+              order: { id: 81 },
+              ...transactionChanges,
+            },
+          };
+    if (path === '/api/v2/shipments/987/label_options')
+      return { label_options: { carrier: { name: 'DHL' } } };
+    if (path.includes('/wardrobe/')) return { items: [], pagination: { total_pages: 1 } };
+    if (path.includes('/feedbacks')) return { user_feedbacks: [], pagination: { total_pages: 1 } };
+    return undefined;
+  });
   const page = {
     url: () => 'https://www.vinted.de/',
-    evaluate: async (_script: unknown, path: string) => {
-      paths.push(path);
-      if (path.includes('/users/current')) return { user: { id: 123, login: 'fixture' } };
-      if (path.includes('/inbox'))
-        return {
-          conversations: [{ id: 51, unread: false, updated_at: sourceUpdatedAt }],
-          pagination: { total_pages: 1 },
-        };
-      if (path === '/api/v2/conversations/51') {
-        afterConversationRead?.();
-        return { conversation: { id: 51, messages: [], transaction, ...conversationChanges } };
-      }
-      if (path === '/api/v2/transactions/71')
-        return transactionFails
-          ? { flipbaseRequestFailure: 'network' }
-          : {
-              transaction: {
-                id: 71,
-                seller_id: 123,
-                status_title: 'Versendet',
-                status_updated_at: observedAt,
-                order: { id: 81 },
-                ...transactionChanges,
-              },
-            };
-      if (path === '/api/v2/shipments/987/label_options')
-        return { label_options: { carrier: { name: 'DHL' } } };
-      if (path.includes('/wardrobe/')) return { items: [], pagination: { total_pages: 1 } };
-      if (path.includes('/feedbacks'))
-        return { user_feedbacks: [], pagination: { total_pages: 1 } };
-      assert.fail('unexpected fixture request');
-    },
+    evaluate: async (_script: unknown, requestPath: string) => respond(requestPath),
   } as unknown as Page;
   return { page, paths, previous };
 }
@@ -171,8 +173,8 @@ test('a scheduled import refreshes a bound sale from shortened conversation data
 
 test('a scoped chat read obtains the carrier for an already shipped sale', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date(observedAt) });
-  const item = importFixture({ id: 71, shipment_id: 987 }, false, {
-    shipment: { status_title: 'Sendung verschickt und auf dem Weg!' },
+  const item = importFixture({ id: 71 }, false, {
+    shipment: { id: 987, status_title: 'Sendung verschickt und auf dem Weg!' },
   });
   const snapshot = await readVintedAccountImport(
     item.page,
@@ -193,8 +195,10 @@ test('a scoped chat read obtains the carrier for an already shipped sale', async
 
 test('a sale read remembers the carrier from the open order form for a later manual label', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date(observedAt) });
-  const relation = { id: 71, shipment_id: 987, available_actions: ['order_shipping_label'] };
-  const before = importFixture(relation);
+  const before = importFixture({ id: 71 }, false, {
+    shipment: { id: 987 },
+    available_actions: ['order_shipping_label'],
+  });
   const snapshot = await readVintedAccountImport(before.page, async () => undefined, undefined, [
     before.previous,
   ]);
@@ -207,8 +211,8 @@ test('a sale read remembers the carrier from the open order form for a later man
   );
 
   for (const shipmentId of [987, 988]) {
-    const after = importFixture({ id: 71, shipment_id: shipmentId }, false, {
-      shipment: { status_title: 'Sendung verschickt und auf dem Weg!' },
+    const after = importFixture({ id: 71 }, false, {
+      shipment: { id: shipmentId, status_title: 'Sendung verschickt und auf dem Weg!' },
     });
     const imported = await readVintedAccountImport(
       after.page,
@@ -234,8 +238,9 @@ test('a sale read remembers the carrier from the open order form for a later man
 });
 
 test('an explicit shipment carrier is kept without calling the label form', async () => {
-  const item = importFixture({ id: 71, shipment_id: 987 }, false, {
+  const item = importFixture({ id: 71 }, false, {
     shipment: {
+      id: 987,
       status_title: 'Sendung verschickt und auf dem Weg!',
       carrier: { name: 'DPD Classic' },
     },
@@ -380,7 +385,7 @@ test('opening a newly sold chat replaces the older no-sale confirmation without 
       externalId: conversation.externalId,
     } as unknown as VintedConversationVersion,
   ]);
-  assert.equal(item.paths.includes('/api/v2/conversations/51'), false);
+  assert.equal(item.paths.includes('conversation:51'), false);
   assert.equal(item.paths.includes('/api/v2/transactions/71'), false);
   assert.equal(
     snapshot.entries.find((entry) => entry.kind === 'conversation')?.body['saleTransactionId'],

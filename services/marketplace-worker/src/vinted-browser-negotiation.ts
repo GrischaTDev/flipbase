@@ -15,9 +15,11 @@ export {
 import { readVintedCsrfToken, sendVintedMessage } from './vinted-browser-messages.ts';
 class NegotiationError extends Error {
   readonly code: string;
-  constructor(code: string) {
+  readonly status?: number;
+  constructor(code: string, status?: number) {
     super(code);
     this.code = code;
+    this.status = status;
   }
 }
 export async function sendVintedNegotiation(
@@ -72,6 +74,7 @@ export async function sendVintedNegotiation(
             : response.status === 429
               ? 'rate_limited'
               : 'provider_unavailable',
+        response.status,
       );
     return response.payload as unknown;
   }
@@ -89,7 +92,8 @@ export async function sendVintedNegotiation(
             text: message.text,
             attachment: null,
           },
-          check,
+          authorize,
+          { authorizeWrite: check },
         );
         return {
           outcome: result.outcome,

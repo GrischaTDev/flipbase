@@ -6,6 +6,8 @@ export interface MarketplaceMessageAttachment {
 
 export interface MarketplaceMessageCommand {
   readonly externalConversationId: string;
+  /** Gespeicherte Messaging-Kennung; erspart die Suche im Postfach und wird am Gespräch bestätigt. */
+  readonly messagingId?: string;
   readonly text: string;
   readonly attachment: MarketplaceMessageAttachment | null;
 }

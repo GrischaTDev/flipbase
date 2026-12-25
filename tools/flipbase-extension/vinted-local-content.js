@@ -372,13 +372,19 @@
             )
           )
             return readJson(path, true, options);
-          const detail = /^\/api\/v2\/conversations\/([1-9][0-9]{0,31})$/.exec(path);
-          if (detail && request.type === 'VINTED_LOCAL_INBOX') {
+          const detail = /^conversation:([1-9][0-9]{0,31})$/.exec(path);
+          if (detail) {
             if (details.has(detail[1])) return details.get(detail[1]);
             const key = [...inboxIds].find(([, id]) => id === detail[1])?.[0];
-            if (key) return runtime.readMessagingConversation(readMessaging, key, readTransaction);
+            return runtime.resolveMessagingConversation(
+              readMessaging,
+              inboxAccount,
+              detail[1],
+              key,
+              readTransaction,
+            );
           }
-          const match = /^\/api\/v2\/inbox\?page=([1-9]|1[0-9]|2[0-5])&per_page=20$/.exec(path);
+          const match = /^inbox:([1-9]|1[0-9]|2[0-5])$/.exec(path);
           if (!match) return readJson(path);
           const recheck = !!inboxReader;
           inboxReader ??= runtime.createInboxReader(readMessaging);
@@ -569,10 +575,7 @@
         path,
       );
     const post =
-      messagingPost ||
-      /^\/api\/v2\/(?:photos|conversations|conversations\/[1-9][0-9]{0,31}\/replies|transactions\/[1-9][0-9]{0,31}\/offers)$/.test(
-        path,
-      );
+      messagingPost || /^\/api\/v2\/(?:photos|transactions\/[1-9][0-9]{0,31}\/offers)$/.test(path);
     if (!(
       (method === 'POST' && post) ||
       (method === 'PUT' && offerDecision && request.body === undefined)

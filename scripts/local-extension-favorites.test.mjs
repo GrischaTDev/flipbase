@@ -108,7 +108,7 @@ function setup({
       if (path.endsWith('/current')) return { user: { id: 9 } };
       if (path.includes('wardrobe/'))
         return { items: [{ id: 42, is_closed: false }], pagination: { total_pages: 1 } };
-      if (path.includes('inbox?'))
+      if (path.startsWith('inbox:'))
         return {
           conversations: existing ? [{ opposite_user: { id: 73 } }] : [],
           pagination: { total_pages: 1 },
@@ -141,13 +141,18 @@ function setup({
           })),
         };
       }
-      return {
-        conversation: {
-          id: 15,
-          opposite_user: { id: 73 },
-          messages: history ? [{ id: 1 }] : [],
-        },
-      };
+      if (path === `${localMessaging}/inbox`)
+        return {
+          conversations: [
+            {
+              id: localThreadUuid,
+              is_unread_by_current_user: false,
+              opposite_users: [{ data: { id: 73 } }],
+            },
+          ],
+          pagination: { has_next: false },
+        };
+      throw new Error('Unexpected read path: ' + path);
     },
     write: async (path, request) => {
       writes.push({ path, request });
@@ -168,7 +173,7 @@ function setup({
           data: { content: 'Danke für Dein Interesse!' },
         };
       }
-      return { conversation: { id: 15, opposite_user: { id: 73 } } };
+      throw new Error('Unexpected write path: ' + path);
     },
   };
   return { adapter, messages, writes, reads };
@@ -181,10 +186,8 @@ function offerFixture() {
     const result = await originalRead(path);
     if (path.includes('/wardrobe/'))
       result.items[0].price = { amount: '40.00', currency_code: 'EUR' };
-    if (result.conversation) {
-      result.conversation.transaction = { id: 22, item_id: 42 };
-      result.conversation.messages = [{ id: 123, entity: { user_id: 9, body: command.text } }];
-    }
+    if (path === localThreadUrl)
+      result.messages = [{ data: { id: 123, entity: { user_id: 9, body: command.text } } }];
     return result;
   };
   fixture.adapter.write = async (path, request) => {
@@ -208,10 +211,12 @@ for (const senderId of [73, 9]) {
       const originalRead = fixture.adapter.read;
       fixture.adapter.read = async (path) => {
         const result = await originalRead(path);
-        if (result.conversation) {
-          const message = { id: 124, entity: { user_id: senderId, body: 'Manual contact' } };
-          if (newestFirst) result.conversation.messages.unshift(message);
-          else result.conversation.messages.push(message);
+        if (path === localThreadUrl) {
+          const message = {
+            data: { id: 124, entity: { user_id: senderId, body: 'Manual contact' } },
+          };
+          if (newestFirst) result.messages.unshift(message);
+          else result.messages.push(message);
         }
         return result;
       };
@@ -241,7 +246,7 @@ test('favorite offer requires the confirmed own message in a readable history', 
     const originalRead = fixture.adapter.read;
     fixture.adapter.read = async (path) => {
       const result = await originalRead(path);
-      if (result.conversation) result.conversation.messages = history;
+      if (path === localThreadUrl) result.messages = history?.map((data) => ({ data })) ?? history;
       return result;
     };
     assert.deepEqual(
@@ -263,10 +268,9 @@ test('favorite offer rechecks activity after its final identity check', async ()
   fixture.adapter.read = async (path) => {
     if (path.endsWith('/current')) identityReads++;
     const result = await originalRead(path);
-    if (result.conversation && identityReads >= 2)
-      result.conversation.messages.push({
-        id: 124,
-        entity: { user_id: 73, body: 'Reply before posting' },
+    if (path === localThreadUrl && identityReads >= 2)
+      result.messages.push({
+        data: { id: 124, entity: { user_id: 73, body: 'Reply before posting' } },
       });
     return result;
   };
@@ -287,8 +291,8 @@ test('favorite offer rechecks activity between preparation and sending', async (
   const originalRead = fixture.adapter.read;
   fixture.adapter.read = async (path) => {
     const result = await originalRead(path);
-    if (result.conversation)
-      result.conversation.messages.push({ id: 124, entity: { user_id: 9, body: 'Manual reply' } });
+    if (path === localThreadUrl)
+      result.messages.push({ data: { id: 124, entity: { user_id: 9, body: 'Manual reply' } } });
     return result;
   };
   assert.deepEqual(
@@ -314,7 +318,7 @@ test('changed live price and missing transaction stop before an offer write', as
       if (result.items) result.items[0].price.amount = '42.00';
     },
     (result) => {
-      if (result.conversation) result.conversation.transaction = null;
+      if (result.core_id_deprecated) result.data.transaction_id = null;
     },
     (result) => {
       if (result.items) result.items[0].price.currency_code = 'USD';
@@ -458,15 +462,16 @@ test('favorite message finds existing contact on later inbox pages', async () =>
   const originalRead = fixture.adapter.read;
   const pagesRead = [];
   fixture.adapter.read = async (path) => {
-    if (!path.includes('/inbox?')) return originalRead(path);
+    if (!path.startsWith('inbox:')) return originalRead(path);
     pagesRead.push(path);
     return {
-      conversations: path.includes('page=2&')
-        ? [{ id: 28, opposite_user: { id: 73 } }]
-        : Array.from({ length: 20 }, (_, index) => ({
-            id: index + 100,
-            opposite_user: { id: index + 200 },
-          })),
+      conversations:
+        path === 'inbox:2'
+          ? [{ id: 28, opposite_user: { id: 73 } }]
+          : Array.from({ length: 20 }, (_, index) => ({
+              id: index + 100,
+              opposite_user: { id: index + 200 },
+            })),
       pagination: { total_pages: 2 },
     };
   };
@@ -490,7 +495,7 @@ test('favorite message refuses incomplete or invalid inbox pagination', async ()
     const fixture = setup();
     const originalRead = fixture.adapter.read;
     fixture.adapter.read = (path) =>
-      path.includes('/inbox?') ? Promise.resolve(response) : originalRead(path);
+      path.startsWith('inbox:') ? Promise.resolve(response) : originalRead(path);
     fixture.messages.send = async () => {
       assert.fail('Unconfirmed inbox must not authorize a favorite message');
     };
@@ -616,6 +621,17 @@ async function checkInstalledFavoriteReply(inboxPages, { forbiddenCreate = false
         items: [{ id: 42, is_closed: false, price: { amount: '40.00', currency_code: 'EUR' } }],
         pagination: { total_pages: 1 },
       };
+    else if (sent && path === `${localMessaging}/inbox`)
+      payload = {
+        conversations: [
+          {
+            id: localThreadUuid,
+            is_unread_by_current_user: false,
+            opposite_users: [{ data: { id: 73 } }],
+          },
+        ],
+        pagination: { has_next: false },
+      };
     else if (path.startsWith('https://api.vinted.de/messaging/main/inbox')) {
       inboxReads.push(path);
       const page = inboxReads.length;
@@ -655,15 +671,7 @@ async function checkInstalledFavoriteReply(inboxPages, { forbiddenCreate = false
             ]
           : [],
       };
-    } else
-      payload = {
-        conversation: {
-          id: 15,
-          opposite_user: { id: 73 },
-          transaction: { id: 22, item_id: 42 },
-          messages: sent ? [{ id: 123, entity: { user_id: 9, body: command.text } }] : [],
-        },
-      };
+    } else throw new Error('Unexpected GET path: ' + path);
     return {
       status,
       ok: status >= 200 && status < 300,
@@ -825,13 +833,10 @@ test('local favorite send confirms directly from POST replies data.id without fo
   assert.equal(fixture.reads.filter((entry) => entry.path === localThreadUrl).length, 1);
 });
 
-test('local favorite offer falls back to messaging/main when legacy v2 conversation GET returns 404', async () => {
+test('local favorite offer reads the conversation from the messaging inbox', async () => {
   const fixture = offerFixture();
   const originalRead = fixture.adapter.read;
   fixture.adapter.read = async (path) => {
-    if (path === '/api/v2/conversations/15') {
-      throw Object.assign(new Error('Not found'), { httpStatus: 404 });
-    }
     if (path.startsWith('https://api.vinted.de/messaging/main/inbox')) {
       return {
         conversations: [
@@ -871,14 +876,11 @@ test('local favorite offer falls back to messaging/main when legacy v2 conversat
   assert.deepEqual(sent, { outcome: 'sent', externalOfferId: '99' });
 });
 
-test('local favorite offer fallback follows the messaging/main inbox cursor to later pages', async () => {
+test('local favorite offer follows the messaging/main inbox cursor to later pages', async () => {
   const fixture = offerFixture();
   const originalRead = fixture.adapter.read;
   const inboxReads = [];
   fixture.adapter.read = async (path) => {
-    if (path === '/api/v2/conversations/15') {
-      throw Object.assign(new Error('Not found'), { httpStatus: 404 });
-    }
     if (path.startsWith('https://api.vinted.de/messaging/main/inbox')) {
       inboxReads.push(new URL(path).searchParams.get('next_cursor'));
       const firstPage = inboxReads.length === 1;
