@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test';
 import { mockArticleArea, itemId } from './article-design-fixture';
+import type { Sale } from '../../src/app/core/models/flipbase.models';
 import { workspaceId } from './marketplace-account-fixture';
+import { mockSales } from './sales-fixture';
 
 export async function mockFinanceArea(page: Page) {
   const article = await mockArticleArea(page);
@@ -109,7 +111,6 @@ export async function mockFinanceArea(page: Page) {
     expenses,
     expense_categories: categories,
     expense_recurring_rules: rules,
-    sales,
     bank_transactions: bankTransactions,
   })) {
     await page.route('**/rest/v1/' + table + '?**', async (route) => {
@@ -118,5 +119,6 @@ export async function mockFinanceArea(page: Page) {
       await route.fulfill({ json: rows });
     });
   }
+  await mockSales(page, sales as unknown as Sale[]);
   return { expenses, rules, sales };
 }

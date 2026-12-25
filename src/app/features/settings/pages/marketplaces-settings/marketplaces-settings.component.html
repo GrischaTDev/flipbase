@@ -1,14 +1,10 @@
 <section class="space-y-4" aria-labelledby="marketplaces-heading">
   <div class="space-y-1">
     <h2 id="marketplaces-heading" class="text-base font-semibold text-fb-text-primary">
-      {{ newDesign() ? 'Sichtbare Marktplätze' : 'Im Menü anzeigen' }}
+      {{ 'Sichtbare Marktplätze' }}
     </h2>
     <p class="text-sm text-fb-text-secondary">
-      {{
-        newDesign()
-          ? 'Wähle, welche Marktplätze du im Menü und im Dashboard sehen möchtest.'
-          : 'Wähle die Marktplätze, die Du verwenden möchtest.'
-      }}
+      {{ 'Wähle, welche Marktplätze du im Menü und im Dashboard sehen möchtest.' }}
     </p>
   </div>
   @if (settingsError(); as error) {

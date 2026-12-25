@@ -97,9 +97,6 @@ export class ListingTransferDialogComponent {
   readonly publishIcon = LucideSend;
   readonly kleinanzeigenAccount = viewChild(KleinanzeigenAccountsComponent);
   readonly source = input.required<MarketplaceListingReference>();
-  readonly targetConnectionId = input<string | null>(null);
-  readonly initialPlatform = input<MarketplaceId | null>(null);
-  readonly autoSelectTarget = input(false);
   readonly closed = output<void>();
   readonly saved = output<KleinanzeigenTransferDraft>();
   readonly published = output<KleinanzeigenListingJob>();
@@ -309,7 +306,6 @@ export class ListingTransferDialogComponent {
       const workspace = this.workspace.currentWorkspace();
       const ready = this.settings.ready();
       const enabled = this.settings.isKleinanzeigenEnabled();
-      const preferred = this.targetConnectionId();
       untracked(() => {
         this.cancel();
         this.clearPreparation();
@@ -327,7 +323,7 @@ export class ListingTransferDialogComponent {
           ready &&
           enabled
         )
-          void this.loadAccounts(source.workspaceId, preferred);
+          void this.loadAccounts(source.workspaceId);
       });
     });
   }
@@ -367,7 +363,7 @@ export class ListingTransferDialogComponent {
   async accountChanged(): Promise<void> {
     const generation = this.generation;
     const path = this.categoryPath();
-    await this.loadAccounts(this.source().workspaceId, null);
+    await this.loadAccounts(this.source().workspaceId);
     if (!this.current(generation)) return;
     this.accountManagementOpen.set(false);
     if (!this.target.value) return;
@@ -422,7 +418,7 @@ export class ListingTransferDialogComponent {
       !this.workspace.currentWorkspace()?.archived_at
     );
   }
-  private async loadAccounts(workspaceId: string, preferred: string | null): Promise<void> {
+  private async loadAccounts(workspaceId: string): Promise<void> {
     const generation = this.generation;
     this.busy.set(true);
     try {
@@ -435,19 +431,6 @@ export class ListingTransferDialogComponent {
             )
           : [],
       );
-      if (preferred && this.accounts().some((account) => account.connectionId === preferred)) {
-        this.platform.setValue('kleinanzeigen', { emitEvent: false });
-        this.selectedPlatform.set('kleinanzeigen');
-        if (this.autoSelectTarget()) {
-          this.target.setValue(preferred);
-        }
-      } else if (this.initialPlatform() === 'kleinanzeigen') {
-        this.platform.setValue('kleinanzeigen', { emitEvent: false });
-        this.selectedPlatform.set('kleinanzeigen');
-        if (this.autoSelectTarget() && this.accounts().length === 1) {
-          this.target.setValue(this.accounts()[0].connectionId);
-        }
-      }
     } catch {
       if (this.current(generation))
         this.error.set('Die Kleinanzeigen-Zielkonten konnten nicht geladen werden.');

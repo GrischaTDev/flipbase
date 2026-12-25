@@ -98,10 +98,9 @@ test('Shop und Versand verwenden Unternehmensdaten und bewahren individuelle Abs
     await shopPage.close();
   }
 
-  await page
-    .getByRole('navigation', { name: 'Einstellungsbereiche', exact: true })
-    .locator('a[href="/settings/shipping"]')
-    .click();
+  const sidebar = page.locator('app-sidebar');
+  await sidebar.getByRole('link', { name: 'Einstellungen', exact: true }).first().click();
+  await sidebar.locator('a[href="/settings/shipping"]').click();
   await expect(page).toHaveURL(/\/settings\/shipping$/);
   const useCompany = page.getByRole('checkbox', {
     name: 'Unternehmensanschrift verwenden',

@@ -72,7 +72,7 @@ app-premium-effect[data-tone='ai'] {
   --glint-rim: var(--fb-ai-rim);
   --sparkle-opacity: 0.6;
 }
-/* Auf Logo-Gelb: dunkle Linien und helle Funken, in beiden Designs gleich. */
+/* Auf Logo-Gelb: dunkle Linien und helle Funken, hell und dunkel gleich. */
 app-premium-effect[data-tone='on-accent'] {
   --stroke: #202431;
   --ring-opacity: 0.2;

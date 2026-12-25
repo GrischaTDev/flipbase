@@ -1,156 +1,22 @@
-<section class="space-y-4" [attr.aria-label]="showData() ? pageTitle() : null">
-  @if (showData()) {
-    <app-page-header
-      [title]="pageTitle()"
-      [subtitle]="
-        page() === 'connection'
-          ? 'Verbinde und verwalte Dein eBay-Konto.'
-          : store.connection()?.username
-            ? 'Konto: ' + store.connection()?.username
-            : ''
-      "
-    >
-      <app-marketplace-platform-identity
-        header-icon
-        platform="ebay"
-        [iconOnly]="true"
-        aria-hidden="true"
-      />
-      @if (page() === 'connection' && !store.connection()) {
-        <div header-actions>
-          <app-button
-            variant="primary"
-            [icon]="addIcon"
-            [ariaHaspopup]="'dialog'"
-            [disabled]="accountBusy() || !store.isConfigured()"
-            (clicked)="settingsOpen.set(true)"
-            >Konto hinzufügen</app-button
-          >
-        </div>
-      }
-      @if (
-        page() !== 'connection' &&
-        !showingStatistics() &&
-        store.connection()?.status === 'connected'
-      ) {
-        <div header-actions class="flex flex-wrap gap-2">
-          @if (page() === 'listings') {
-            <app-button variant="primary" [icon]="addIcon" link="/marketplaces/ebay/listings/new"
-              >Inserat erstellen</app-button
-            >
-          }
-          <app-button
-            [icon]="refreshIcon"
-            [loading]="store.isReading() || store.trafficLoading()"
-            [disabled]="store.isLoading() || !!store.refreshStatus()"
-            (clicked)="store.requestRefresh()"
-            >Aktualisieren</app-button
-          >
-        </div>
-      }
-    </app-page-header>
-  }
-  @if (callbackMessage(); as message) {
-    <p role="status" class="text-sm text-fb-text-secondary">{{ message }}</p>
-  }
-  @if (
-    !showData() ||
-    page() === 'connection' ||
-    store.connection()?.status !== 'connected' ||
-    !store.isConfigured()
-  ) {
-    @if (!showData()) {
-      <ng-container [ngTemplateOutlet]="accountManagement" />
-    } @else {
-      @if (store.error(); as error) {
-        @if (!settingsOpen()) {
-          <p role="alert" class="text-sm text-fb-critical">{{ error }}</p>
-        }
-      }
-      @if (store.isLoading()) {
-        <p role="status" class="text-sm text-fb-text-secondary">Verbindungsstatus wird geprüft …</p>
-      } @else if (!workspace.currentWorkspace() || workspace.currentWorkspace()?.archived_at) {
-        <p class="text-sm text-fb-text-secondary">
-          Für die eBay-Verbindung brauchst Du ein aktives Flipbase-Konto.
-        </p>
-      } @else if (!store.isConfigured() && !store.error()) {
-        <p role="status" class="text-sm text-fb-text-secondary">
-          Die eBay-Anbindung wird noch eingerichtet. Sobald sie verfügbar ist, kannst Du Dein Konto
-          hier verbinden.
-        </p>
-      }
-      @if (!store.isConfigured() && !settingsOpen()) {
-        <app-button
-          size="slim"
-          [icon]="refreshIcon"
-          [disabled]="accountBusy()"
-          (clicked)="refresh()"
-          >Status aktualisieren</app-button
-        >
-      }
-      @if (store.connection(); as connection) {
-        <div
-          class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-4"
-          aria-label="eBay-Konten"
-        >
-          <app-card padding="none">
-            <div class="space-y-3 p-4 sm:p-5">
-              <div class="flex items-start justify-between gap-3">
-                <div class="flex min-w-0 items-start gap-3">
-                  <app-product-thumbnail [src]="null" alt="" size="avatar" />
-                  <div class="min-w-0 pt-0.5">
-                    <h2 class="truncate text-sm font-semibold leading-snug text-fb-text-primary">
-                      {{ connection.username || 'eBay-Konto' }}
-                    </h2>
-                    <p class="mt-0.5 text-xs text-fb-text-secondary">eBay</p>
-                  </div>
-                </div>
-                <app-button
-                  class="-mr-1 -mt-0.5 shrink-0"
-                  variant="ghost"
-                  size="slim"
-                  [iconOnly]="true"
-                  [icon]="settingsIcon"
-                  [ariaLabel]="(connection.username || 'eBay-Konto') + ' einstellen'"
-                  [ariaHaspopup]="'dialog'"
-                  [disabled]="accountBusy()"
-                  (clicked)="settingsOpen.set(true)"
-                />
-              </div>
-              <ng-container [ngTemplateOutlet]="connectionStatus" />
-              @if (connection.lastReadAt) {
-                <p class="text-xs text-fb-text-secondary">
-                  Letzter Abruf: {{ connection.lastReadAt | date: 'dd.MM.yyyy HH:mm' }}
-                </p>
-              }
-            </div>
-            <div class="border-t border-fb-line bg-fb-subtle/50 px-3.5 py-2.5 sm:px-4 sm:py-3">
-              @if (connection.status === 'connected' && store.isConfigured()) {
-                <app-button size="slim" [fullWidth]="true" link="/marketplaces/ebay/listings"
-                  >Inserate ansehen</app-button
-                >
-              } @else {
-                <app-button
-                  size="slim"
-                  [fullWidth]="true"
-                  [ariaHaspopup]="'dialog'"
-                  [disabled]="accountBusy()"
-                  (clicked)="settingsOpen.set(true)"
-                  >Verbindung prüfen</app-button
-                >
-              }
-            </div>
-          </app-card>
-        </div>
-      } @else if (!store.isLoading()) {
-        <app-card>
-          <h2 class="text-sm font-semibold text-fb-text-primary">Noch kein eBay-Konto verbunden</h2>
-          <p class="mt-1 text-body text-fb-text-secondary">
-            Füge Dein Konto hinzu, um Deine Inserate und Bestellungen in Flipbase zu sehen.
-          </p>
-        </app-card>
-      }
-      @if (page() !== 'connection' && !store.connection()) {
+<section class="space-y-4" [attr.aria-label]="pageTitle()">
+  <app-page-header
+    [title]="pageTitle()"
+    [subtitle]="
+      page() === 'connection'
+        ? 'Verbinde und verwalte Dein eBay-Konto.'
+        : store.connection()?.username
+          ? 'Konto: ' + store.connection()?.username
+          : ''
+    "
+  >
+    <app-marketplace-platform-identity
+      header-icon
+      platform="ebay"
+      [iconOnly]="true"
+      aria-hidden="true"
+    />
+    @if (page() === 'connection' && !store.connection()) {
+      <div header-actions>
         <app-button
           variant="primary"
           [icon]="addIcon"
@@ -159,14 +25,130 @@
           (clicked)="settingsOpen.set(true)"
           >Konto hinzufügen</app-button
         >
+      </div>
+    }
+    @if (
+      page() !== 'connection' && !showingStatistics() && store.connection()?.status === 'connected'
+    ) {
+      <div header-actions class="flex flex-wrap gap-2">
+        @if (page() === 'listings') {
+          <app-button variant="primary" [icon]="addIcon" link="/marketplaces/ebay/listings/new"
+            >Inserat erstellen</app-button
+          >
+        }
+        <app-button
+          [icon]="refreshIcon"
+          [loading]="store.isReading() || store.trafficLoading()"
+          [disabled]="store.isLoading() || !!store.refreshStatus()"
+          (clicked)="store.requestRefresh()"
+          >Aktualisieren</app-button
+        >
+      </div>
+    }
+  </app-page-header>
+  @if (callbackMessage(); as message) {
+    <p role="status" class="text-sm text-fb-text-secondary">{{ message }}</p>
+  }
+  @if (
+    page() === 'connection' || store.connection()?.status !== 'connected' || !store.isConfigured()
+  ) {
+    @if (store.error(); as error) {
+      @if (!settingsOpen()) {
+        <p role="alert" class="text-sm text-fb-critical">{{ error }}</p>
       }
+    }
+    @if (store.isLoading()) {
+      <p role="status" class="text-sm text-fb-text-secondary">Verbindungsstatus wird geprüft …</p>
+    } @else if (!workspace.currentWorkspace() || workspace.currentWorkspace()?.archived_at) {
+      <p class="text-sm text-fb-text-secondary">
+        Für die eBay-Verbindung brauchst Du ein aktives Flipbase-Konto.
+      </p>
+    } @else if (!store.isConfigured() && !store.error()) {
+      <p role="status" class="text-sm text-fb-text-secondary">
+        Die eBay-Anbindung wird noch eingerichtet. Sobald sie verfügbar ist, kannst Du Dein Konto
+        hier verbinden.
+      </p>
+    }
+    @if (!store.isConfigured() && !settingsOpen()) {
+      <app-button size="slim" [icon]="refreshIcon" [disabled]="accountBusy()" (clicked)="refresh()"
+        >Status aktualisieren</app-button
+      >
+    }
+    @if (store.connection(); as connection) {
+      <div
+        class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-4"
+        aria-label="eBay-Konten"
+      >
+        <app-card padding="none">
+          <div class="space-y-3 p-4 sm:p-5">
+            <div class="flex items-start justify-between gap-3">
+              <div class="flex min-w-0 items-start gap-3">
+                <app-product-thumbnail [src]="null" alt="" size="avatar" />
+                <div class="min-w-0 pt-0.5">
+                  <h2 class="truncate text-sm font-semibold leading-snug text-fb-text-primary">
+                    {{ connection.username || 'eBay-Konto' }}
+                  </h2>
+                  <p class="mt-0.5 text-xs text-fb-text-secondary">eBay</p>
+                </div>
+              </div>
+              <app-button
+                class="-mr-1 -mt-0.5 shrink-0"
+                variant="ghost"
+                size="slim"
+                [iconOnly]="true"
+                [icon]="settingsIcon"
+                [ariaLabel]="(connection.username || 'eBay-Konto') + ' einstellen'"
+                [ariaHaspopup]="'dialog'"
+                [disabled]="accountBusy()"
+                (clicked)="settingsOpen.set(true)"
+              />
+            </div>
+            <ng-container [ngTemplateOutlet]="connectionStatus" />
+            @if (connection.lastReadAt) {
+              <p class="text-xs text-fb-text-secondary">
+                Letzter Abruf: {{ connection.lastReadAt | date: 'dd.MM.yyyy HH:mm' }}
+              </p>
+            }
+          </div>
+          <div class="border-t border-fb-line bg-fb-subtle/50 px-3.5 py-2.5 sm:px-4 sm:py-3">
+            @if (connection.status === 'connected' && store.isConfigured()) {
+              <app-button size="slim" [fullWidth]="true" link="/marketplaces/ebay/listings"
+                >Inserate ansehen</app-button
+              >
+            } @else {
+              <app-button
+                size="slim"
+                [fullWidth]="true"
+                [ariaHaspopup]="'dialog'"
+                [disabled]="accountBusy()"
+                (clicked)="settingsOpen.set(true)"
+                >Verbindung prüfen</app-button
+              >
+            }
+          </div>
+        </app-card>
+      </div>
+    } @else if (!store.isLoading()) {
+      <app-card>
+        <h2 class="text-sm font-semibold text-fb-text-primary">Noch kein eBay-Konto verbunden</h2>
+        <p class="mt-1 text-body text-fb-text-secondary">
+          Füge Dein Konto hinzu, um Deine Inserate und Bestellungen in Flipbase zu sehen.
+        </p>
+      </app-card>
+    }
+    @if (page() !== 'connection' && !store.connection()) {
+      <app-button
+        variant="primary"
+        [icon]="addIcon"
+        [ariaHaspopup]="'dialog'"
+        [disabled]="accountBusy() || !store.isConfigured()"
+        (clicked)="settingsOpen.set(true)"
+        >Konto hinzufügen</app-button
+      >
     }
   }
   @if (
-    showData() &&
-    page() !== 'connection' &&
-    store.connection()?.status === 'connected' &&
-    store.isConfigured()
+    page() !== 'connection' && store.connection()?.status === 'connected' && store.isConfigured()
   ) {
     @if (store.error(); as error) {
       <p role="alert" class="text-sm text-fb-critical">{{ error }}</p>
@@ -600,14 +582,9 @@
         >
       </div>
     }
-    @if (!actionsInFooter() && !settingsOpen()) {
-      <div class="flex flex-wrap justify-end gap-2">
-        <ng-container [ngTemplateOutlet]="dialogActionsTemplate" />
-      </div>
-    }
   </section>
 </ng-template>
-@if (showData() && settingsOpen()) {
+@if (settingsOpen()) {
   <app-modal-shell
     [title]="store.connection() ? 'eBay-Konto – Einstellungen' : 'eBay-Konto hinzufügen'"
     presentation="center"

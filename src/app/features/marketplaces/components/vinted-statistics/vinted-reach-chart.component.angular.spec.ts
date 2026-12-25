@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { prepareMarketplaceRendering } from '../../../../../../e2e/support/marketplace-rendering';
 import { ThemeService } from '../../../../core/services/theme.service';
 import { ButtonComponent } from '../../../../shared/components/button/button.component';
-import type { RevenueChartLoader } from '../../../../shared/components/revenue-chart/revenue-chart.renderer';
+import type { BarChartLoader } from '../../services/bar-chart-renderer';
 import {
   VINTED_REACH_CHART_LOADER,
   VintedReachChartComponent,
@@ -20,7 +20,7 @@ describe('VintedReachChartComponent', () => {
   let resetBindings: (() => void) | undefined;
   const render = vi.fn().mockResolvedValue(undefined);
   const updateOptions = vi.fn().mockResolvedValue(undefined);
-  const loader: RevenueChartLoader = async () => () => ({
+  const loader: BarChartLoader = async () => () => ({
     render,
     updateOptions,
     destroy: vi.fn(),

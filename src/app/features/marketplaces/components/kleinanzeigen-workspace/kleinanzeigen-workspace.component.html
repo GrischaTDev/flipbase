@@ -64,10 +64,8 @@
               }
               @for (account of group.accounts; track accountKey(account)) {
                 @if (page === 'listings' && store.section(account); as section) {
-                  <app-marketplace-listing-section
+                  <app-kleinanzeigen-account-listings
                     [section]="section"
-                    [collapsible]="false"
-                    [showAccountManagement]="true"
                     (accountManagementRequested)="managing.set(account)"
                     (retried)="store.retry(account)"
                     (queryChanged)="store.setQuery(accountKey(account), $event)"

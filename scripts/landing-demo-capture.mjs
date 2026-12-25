@@ -551,8 +551,7 @@ try {
         await page.setViewportSize(viewport);
         await page.goto(origin + path);
         await expect(page.locator('[data-page-content] h1').first()).toBeVisible();
-        if (key === 'overview')
-          await expect(page.locator('app-revenue-chart .apexcharts-svg')).toBeVisible();
+        if (key === 'overview') await expect(page.locator('app-dashboard-trend')).toBeVisible();
         if (key === 'accounting')
           await page.getByRole('button', { name: 'Bankabgleich', exact: true }).click();
         if (key === 'photos') {
@@ -602,13 +601,10 @@ try {
         manifest.pages[key] ??= { route: path, component, captures: {} };
         if (key === 'overview')
           manifest.pages[key].figures = await panel.evaluate((element) => ({
-            metrics: Array.from(element.querySelectorAll('[data-kpi] .metric-value')).map((e) =>
+            metrics: Array.from(element.querySelectorAll('[data-kpi] strong')).map((e) =>
               e.textContent.trim(),
             ),
-            chart: Array.from(element.querySelectorAll('#revenue-chart-summary tbody tr')).map(
-              (row) => Array.from(row.querySelectorAll('td')).map((e) => e.textContent.trim()),
-            ),
-            recentSales: element.querySelectorAll('.sales-table tbody tr').length,
+            recentSales: element.querySelectorAll('app-dashboard-sales a').length,
           }));
         if (key === 'overview') manifest.themeColors ??= {};
         if (key === 'overview')

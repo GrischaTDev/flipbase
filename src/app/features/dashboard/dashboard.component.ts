@@ -3,10 +3,8 @@ import { DashboardTrendComponent } from './components/dashboard-trend/dashboard-
 import { DashboardFocusComponent } from './components/dashboard-focus/dashboard-focus.component';
 import { DashboardViewState } from './services/dashboard-view-state';
 import { MarketplaceSettingsService } from '../../core/services/marketplace-settings.service';
-import { PageLayoutService } from '../../core/services/page-layout.service';
 import { readContext } from '../../core/services/pending-read';
-import { SummaryMetricComponent } from '../../shared/components/summary-metric/summary-metric.component';
-import { CurrencyPipe, DatePipe } from '@angular/common';
+import { CurrencyPipe } from '@angular/common';
 import { isWorkspaceShopActive } from '../../core/models/workspace-shop.models';
 import {
   ChangeDetectionStrategy,
@@ -24,7 +22,6 @@ import {
   LucideCoins,
   LucideDynamicIcon,
   LucideHouse,
-  LucidePackage,
   LucidePercent,
   LucideShoppingBag,
   LucideShoppingCart,
@@ -48,11 +45,9 @@ import { CustomSelectComponent } from '../../shared/components/custom-select/cus
 import { MarketplacePlatformIdentityComponent } from '../../shared/components/marketplace-platform-identity/marketplace-platform-identity.component';
 import { ModalShellComponent } from '../../shared/components/modal-shell/modal-shell.component';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
-import { RevenueChartComponent } from '../../shared/components/revenue-chart/revenue-chart.component';
 import { TablePagerComponent } from '../../shared/components/table-pager/table-pager.component';
 import { tablePageRows } from '../../shared/components/table-pager/table-page';
 import { BetaDiscordBannerComponent } from '../beta-discord/components/beta-discord-banner/beta-discord-banner.component';
-import { stockOverview } from './models/dashboard-overview';
 import { kpiChange } from './models/kpi-change';
 import { DashboardMarketplacesComponent } from './components/dashboard-marketplaces/dashboard-marketplaces.component';
 import { DashboardPreferencesService } from './services/dashboard-preferences.service';
@@ -76,9 +71,7 @@ export interface OverviewMetric {
     DashboardTrendComponent,
     DashboardSalesComponent,
     DashboardFocusComponent,
-    SummaryMetricComponent,
     CurrencyPipe,
-    DatePipe,
     LucideDynamicIcon,
     BadgeComponent,
     ButtonComponent,
@@ -87,7 +80,6 @@ export interface OverviewMetric {
     MarketplacePlatformIdentityComponent,
     ModalShellComponent,
     PageHeaderComponent,
-    RevenueChartComponent,
     TablePagerComponent,
     BetaDiscordBannerComponent,
     DashboardMarketplacesComponent,
@@ -98,7 +90,6 @@ export interface OverviewMetric {
 export class DashboardComponent {
   private readonly view = inject(DashboardViewState);
   protected readonly today = signal(new Date());
-  protected readonly newDesign = inject(PageLayoutService).newDesign;
   private readonly reports = inject(DashboardReportService);
   private readonly preferences = inject(DashboardPreferencesService);
   private readonly workspace = inject(WorkspaceService);
@@ -120,16 +111,14 @@ export class DashboardComponent {
   });
   readonly platform = computed(() => {
     const selected = this.preferences.preferences().platform;
-    return this.newDesign() && this.salesReady() && !this.soldPlatforms().has(selected)
-      ? 'all'
-      : selected;
+    return this.salesReady() && !this.soldPlatforms().has(selected) ? 'all' : selected;
   });
   readonly saveError = this.preferences.saveError;
   readonly rangeOptions = dashboardRanges;
   readonly platformSelectOptions = computed(() => {
     const options = this.salePlatforms
       .options()
-      .filter((option) => !this.newDesign() || this.soldPlatforms().has(option.value));
+      .filter((option) => this.soldPlatforms().has(option.value));
     const selected = this.platform();
     if (selected !== 'all' && !options.some((option) => option.value === selected))
       options.push({ value: selected, label: this.salePlatforms.label(selected) });
@@ -137,9 +126,7 @@ export class DashboardComponent {
   });
   readonly report = computed(() => {
     this.today();
-    return this.newDesign()
-      ? this.reports.createReport(this.range(), this.platform(), undefined, true)
-      : this.reports.createReport(this.range(), this.platform());
+    return this.reports.createReport(this.range(), this.platform());
   });
   private readonly markets = inject(MarketplaceSettingsService);
   protected readonly hasMarkets = computed(
@@ -179,51 +166,20 @@ export class DashboardComponent {
       ? previous
       : { ...previous, grossProfit: null, averageMarginPercent: null };
   });
-  readonly ready = computed(
-    () =>
-      this.costsReady() &&
-      (this.newDesign() ||
-        this.platform() !== 'all' ||
-        this.expenses.loadedWorkspaceId() === this.workspaceId()),
-  );
   readonly stockError = computed(() => this.inventory.loadError() || this.stockService.loadError());
   readonly loadError = computed(
     () =>
       this.salesService.loadError() ||
       (this.shopActive() && this.stockError()) ||
-      this.purchases.loadError() ||
-      (!this.newDesign() && this.platform() === 'all' && this.expenses.loadError()),
+      this.purchases.loadError(),
   );
-  readonly stock = computed(() => {
-    const id = this.workspace.currentWorkspace()?.id;
-    return stockOverview(
-      this.inventory.items().filter((item) => item.workspace_id === id),
-      this.stockService.lots().filter((lot) => lot.workspace_id === id),
-      this.today(),
-    );
-  });
-  readonly stockAges = computed(() =>
-    [
-      { label: 'Bis 30 Tage', units: this.stock().young },
-      { label: '31–60 Tage', units: this.stock().middle },
-      { label: '61–90 Tage', units: this.stock().slow },
-      { label: 'Über 90 Tage', units: this.stock().old },
-    ].map((entry) => ({
-      ...entry,
-      share: this.stock().units ? (entry.units / this.stock().units) * 100 : 0,
-    })),
-  );
-  readonly recentSalesPageSize = computed(() =>
-    this.newDesign() ? 4 : this.shopActive() ? 3 : 10,
-  );
+  protected readonly recentSalesPageSize = 4;
   readonly recentSalesPage = this.view.recentSalesPage;
   readonly recentSalesPagerVisible = computed(
-    () =>
-      (this.newDesign() || !this.shopActive()) &&
-      this.report().rows.length > this.recentSalesPageSize(),
+    () => this.report().rows.length > this.recentSalesPageSize,
   );
   readonly recentSales = computed(() =>
-    tablePageRows(this.report().rows, this.recentSalesPage(), this.recentSalesPageSize()),
+    tablePageRows(this.report().rows, this.recentSalesPage(), this.recentSalesPageSize),
   );
   readonly comparisonLabel = computed(
     () =>
@@ -285,7 +241,7 @@ export class DashboardComponent {
       ),
       metric(
         'gross-profit',
-        this.newDesign() ? 'Verkaufsgewinn' : 'Gewinn',
+        'Verkaufsgewinn',
         LucideChartNoAxesCombined,
         report.grossProfit === null ? 'Offen' : euro.format(report.grossProfit),
         'Umsatz abzüglich Wareneinsatz und direkter Verkaufskosten, vor Betriebsausgaben und Steuern.',
@@ -322,15 +278,11 @@ export class DashboardComponent {
   readonly listingDialogOpen = signal(false);
   readonly listingPlatforms = ['vinted', 'ebay', 'kleinanzeigen'] as const;
   readonly overviewIcon = LucideHouse;
-  readonly packageIcon = LucidePackage;
   readonly listingIcon = LucideTag;
   readonly viewAllIcon = LucideArrowRight;
 
   constructor() {
-    effect(() => {
-      this.newDesign();
-      this.createOpen.set(false);
-    });
+    this.salesService.keepAllLoaded();
     effect((cleanup) => {
       const now = this.today();
       const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);

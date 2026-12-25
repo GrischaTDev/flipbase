@@ -79,7 +79,6 @@ import { PurchaseReceiptPreviewStateService } from './services/purchase-receipt-
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PurchasesComponent {
-  readonly newDesign = inject(PageLayoutService).newDesign;
   readonly metrics = computed<MerchandiseMetric[]>(() => {
     const rows = this.purchaseRows();
     let cost = 0,

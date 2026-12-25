@@ -12,7 +12,6 @@ import {
   computed,
   effect,
   inject,
-  input,
   linkedSignal,
   signal,
   resource,
@@ -98,12 +97,8 @@ import { LockedFeatureBadgeComponent } from '../../../../shared/components/locke
 })
 export class VintedAccountGridComponent {
   readonly operator = inject(PlatformOperatorService).operator;
-  readonly managementOnly = input(false);
-  readonly managedConnectionId = input<string | null>(null);
   readonly banNotice = vintedAccountBanNotice;
   readonly cloudPlaceNotice = vintedBannedCloudPlaceNotice;
-  readonly addAccount = input(false);
-  private appliedManagementContext: string | null = null;
   readonly accounts = inject(MarketplaceAccountStore);
   readonly runtime = inject(VintedLocalRuntimeStore);
   readonly extension = inject(VintedLocalExtensionBridge);
@@ -198,10 +193,7 @@ export class VintedAccountGridComponent {
   private readonly cloudCapacityRequest = computed(
     () => {
       const workspaceId = this.workspace.currentWorkspace()?.id;
-      return workspaceId &&
-        this.auth.currentUser() &&
-        this.accounts.canManage() &&
-        !this.managementOnly()
+      return workspaceId && this.auth.currentUser() && this.accounts.canManage()
         ? {
             workspaceId,
             accountKey: this.accounts
@@ -302,26 +294,6 @@ export class VintedAccountGridComponent {
       if (userId && workspaceId && capacity) {
         this.workspaceCache.setCloudCapacity(userId, workspaceId, capacity);
       }
-    });
-    effect(() => {
-      const key = JSON.stringify([this.context(), this.managedConnectionId(), this.addAccount()]);
-      const management = this.management();
-      if (
-        !this.managementOnly() ||
-        !management ||
-        this.accounts.loading() ||
-        !this.accounts.canManage() ||
-        key === this.appliedManagementContext
-      )
-        return;
-      const account = this.accounts
-        .connections()
-        .find((item) => item.connectionId === this.managedConnectionId());
-      this.appliedManagementContext = key;
-      untracked(() => {
-        if (account) this.openSettings(account);
-        else if (this.addAccount()) management.openDialog();
-      });
     });
     // Jeder Abruf aktualisiert die Kontenliste; der Abrufzustand wird dann mit erneuert.
     effect(() => {
@@ -454,8 +426,7 @@ export class VintedAccountGridComponent {
     const account = this.localSwitchAccount();
     if (!account) return;
     this.localSwitchSelection.set(null);
-    if (this.managementOnly()) this.management()?.openLocalLogin(account);
-    else await this.router.navigate(['/marketplaces/vinted/local-connect', account.connectionId]);
+    await this.router.navigate(['/marketplaces/vinted/local-connect', account.connectionId]);
   }
   async syncCloudAccount(account: MarketplaceConnection): Promise<void> {
     if (

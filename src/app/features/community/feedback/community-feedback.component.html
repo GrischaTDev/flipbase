@@ -1,76 +1,38 @@
-@if (newDesign()) {
-  <div class="@container border-b border-fb-border-subtle p-3 sm:px-5">
-    <div class="grid min-w-0 grid-cols-2 items-center gap-2 @[32rem]:grid-cols-3 @[48rem]:flex">
-      <app-custom-search-input
-        class="col-span-2 min-w-0 @[32rem]:col-span-3 @[48rem]:flex-1"
-        size="sm"
-        variant="toolbar"
-        placeholder="Beiträge suchen"
-        ariaLabel="Beiträge suchen"
-        [maxLength]="100"
-        [(value)]="query"
-      />
-      <app-custom-select
-        variant="toolbar"
-        ariaLabel="Art des Beitrags"
-        [options]="tabs"
-        [value]="kind()"
-        (valueChange)="kind.set($event ?? 'all')"
-      />
-      <app-custom-select
-        variant="toolbar"
-        ariaLabel="Status"
-        [options]="statusOptions"
-        [value]="status()"
-        (valueChange)="status.set($event ?? 'all')"
-      />
-      <app-custom-select
-        class="col-span-2 @[32rem]:col-span-1"
-        variant="toolbar"
-        ariaLabel="Sortierung"
-        [options]="sorts"
-        [value]="sort()"
-        (valueChange)="sort.set($event || 'votes')"
-      />
-    </div>
-  </div>
-} @else {
-  <div class="grid gap-2.5 border-b border-fb-border-subtle p-3 sm:px-5">
-    <div class="flex flex-wrap items-center gap-2">
-      <app-segmented-choice
-        appearance="filter"
-        label="Art des Beitrags"
-        [options]="tabs"
-        [value]="kind()"
-        (valueChange)="kind.set($event ?? 'all')"
-      />
-      <app-custom-search-input
-        size="sm"
-        class="min-w-40 flex-1"
-        variant="toolbar"
-        placeholder="Beiträge suchen"
-        ariaLabel="Beiträge suchen"
-        [maxLength]="100"
-        [(value)]="query"
-      />
-      <app-custom-select
-        class="max-sm:w-full"
-        variant="toolbar"
-        ariaLabel="Sortierung"
-        [options]="sorts"
-        [value]="sort()"
-        (valueChange)="sort.set($event || 'votes')"
-      />
-    </div>
-    <app-segmented-choice
-      appearance="filter"
-      label="Status"
+<div class="@container border-b border-fb-border-subtle p-3 sm:px-5">
+  <div class="grid min-w-0 grid-cols-2 items-center gap-2 @[32rem]:grid-cols-3 @[48rem]:flex">
+    <app-custom-search-input
+      class="col-span-2 min-w-0 @[32rem]:col-span-3 @[48rem]:flex-1"
+      size="sm"
+      variant="toolbar"
+      placeholder="Beiträge suchen"
+      ariaLabel="Beiträge suchen"
+      [maxLength]="100"
+      [(value)]="query"
+    />
+    <app-custom-select
+      variant="toolbar"
+      ariaLabel="Art des Beitrags"
+      [options]="tabs"
+      [value]="kind()"
+      (valueChange)="kind.set($event ?? 'all')"
+    />
+    <app-custom-select
+      variant="toolbar"
+      ariaLabel="Status"
       [options]="statusOptions"
       [value]="status()"
       (valueChange)="status.set($event ?? 'all')"
     />
+    <app-custom-select
+      class="col-span-2 @[32rem]:col-span-1"
+      variant="toolbar"
+      ariaLabel="Sortierung"
+      [options]="sorts"
+      [value]="sort()"
+      (valueChange)="sort.set($event || 'votes')"
+    />
   </div>
-}
+</div>
 <div
   class="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-fb-bg p-3 sm:p-5"
   [attr.aria-busy]="list.pending()"

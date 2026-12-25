@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import postcss from 'postcss';
 import type { AppTheme } from '../app/core/services/theme.service';
-import { readChartPalette } from '../app/shared/components/revenue-chart/chart-palette';
+import { readChartPalette } from '../app/features/marketplaces/models/chart-palette';
 
 const styles = postcss.parse(
   readFileSync(new URL('../styles/flipbase-theme.css', import.meta.url), 'utf8') +
@@ -23,7 +23,11 @@ export function themeColors(mode: AppTheme, scope: 'root' | 'admin' = 'root') {
   });
   if (scope === 'admin') {
     const selector = mode === 'dark' ? 'html.dark' : 'html:not(.dark)';
-    shell.walkRules(selector + ' app-shell.fb-admin', (rule) => {
+    shell.walkRules((rule) => {
+      if (!rule.selector.includes('app-shell.fb-admin')) return;
+      // Die Grundregel gilt hell und dunkel; sie leitet die Bedienfarben um.
+      if (!rule.selectors.includes('app-shell.fb-admin') && !rule.selector.startsWith(selector))
+        return;
       rule.walkDecls(/^--fb-/, (entry) => {
         values.set(entry.prop, entry.value);
       });

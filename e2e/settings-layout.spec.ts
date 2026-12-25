@@ -1,4 +1,3 @@
-import { useNewDesign } from './support/new-design';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import axe from 'axe-core';
 import { waitForThemeTransition } from './support/theme-transition';
@@ -6,7 +5,6 @@ import { accountIds, workspaceId } from './support/marketplace-account-fixture';
 import { settingsBackend } from './support/settings-backend-fixture';
 
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
-test.beforeEach(useNewDesign);
 
 async function wheelInside(page: Page, region: Locator, delta: number): Promise<void> {
   const box = await region.boundingBox();

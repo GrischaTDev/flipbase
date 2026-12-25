@@ -74,20 +74,12 @@
             : null
         "
         [disabled]="disabled() || disabledPlatforms().includes(platform)"
-        [attr.aria-pressed]="
-          selectionMode() === 'toggle' ? selectedPlatforms().includes(platform) : null
-        "
+        [attr.aria-pressed]="selectedPlatforms().includes(platform)"
         (click)="select(platform)"
       >
         <img [ngSrc]="appearance(platform).logo!" width="32" height="32" alt="" />
         <span>{{ label(platform) }}</span>
-        @if (presentation() === 'list' && selectionMode() === 'navigate') {
-          <svg
-            [lucideIcon]="nextIcon"
-            class="ml-auto size-4 shrink-0 text-fb-text-secondary"
-            aria-hidden="true"
-          ></svg>
-        } @else if (presentation() === 'list') {
+        @if (presentation() === 'list') {
           <span class="ml-auto flex shrink-0 items-center gap-2 text-xs text-fb-text-secondary">
             <span>{{ selectedPlatforms().includes(platform) ? 'Sichtbar' : 'Ausgeblendet' }}</span>
             @if (selectedPlatforms().includes(platform)) {

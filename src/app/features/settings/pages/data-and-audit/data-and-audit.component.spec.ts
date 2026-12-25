@@ -1,11 +1,13 @@
 import '@angular/compiler';
 import { convertToParamMap } from '@angular/router';
 import { readFile } from 'node:fs/promises';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { WorkspaceRole } from '../../../../core/models/flipbase.models';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { signal } from '@angular/core';
+import { Sale, WorkspaceRole } from '../../../../core/models/flipbase.models';
 import {
   auditFiltersFromQueryParams,
   canExportAuditData,
+  DataAndAuditComponent,
   resolveAuditAccessState,
   toBusinessEventFilter,
 } from './data-and-audit.component';
@@ -103,6 +105,57 @@ describe('Daten & Protokolle', () => {
   ])('erteilt der Rolle %s den erwarteten globalen Exportzugriff', (role, expected) => {
     expect(canExportAuditData(role)).toBe(expected);
   });
+  function salesCsvExport(requireAllSales: (workspaceId: string) => Promise<readonly Sale[]>) {
+    const component = Object.create(DataAndAuditComponent.prototype) as DataAndAuditComponent;
+    const workspace = signal<{ id: string } | null>({ id: 'workspace-1' });
+    const downloadFile = vi.fn();
+    const showError = vi.fn();
+    Object.assign(component, {
+      workspaceService: { currentWorkspace: workspace },
+      salesService: { requireAllSales },
+      csvExportService: {
+        generateSalesCsv: (sales: readonly Sale[]) => `${sales.length} Verkäufe`,
+        downloadFile,
+      },
+      isLoadingSalesCsv: signal(false),
+      toast: { error: showError },
+    });
+    return { component, downloadFile, showError, workspace };
+  }
+
+  it('exportiert alle Verkäufe und startet bei einem Doppelklick nur einen Export', async () => {
+    const sales = Array.from({ length: 3000 }, () => ({}) as Sale);
+    const requireAllSales = vi.fn(async () => sales);
+    const { component, downloadFile } = salesCsvExport(requireAllSales);
+
+    await Promise.all([component.downloadSalesCsv(), component.downloadSalesCsv()]);
+
+    expect(requireAllSales).toHaveBeenCalledExactlyOnceWith('workspace-1');
+    expect(downloadFile).toHaveBeenCalledExactlyOnceWith(
+      '3000 Verkäufe',
+      'flipbase-verkaeufe.csv',
+      'text/csv;charset=utf-8;',
+    );
+    expect(component.isLoadingSalesCsv()).toBe(false);
+  });
+
+  it('erstellt bei einem Ladefehler oder Kontowechsel keine Verkaufsdatei', async () => {
+    const failed = salesCsvExport(async () => {
+      throw new Error('offline');
+    });
+    await failed.component.downloadSalesCsv();
+    expect(failed.downloadFile).not.toHaveBeenCalled();
+    expect(failed.showError).toHaveBeenCalledOnce();
+
+    const switched = salesCsvExport(async () => {
+      switched.workspace.set({ id: 'workspace-2' });
+      return [];
+    });
+    await switched.component.downloadSalesCsv();
+    expect(switched.downloadFile).not.toHaveBeenCalled();
+    expect(switched.showError).not.toHaveBeenCalled();
+  });
+
   it('hält Workspace-Aufbewahrung aus Daten & Protokolle heraus und bündelt Zusatzexporte', async () => {
     const template = await readFile(
       new URL('./data-and-audit.component.html', import.meta.url),

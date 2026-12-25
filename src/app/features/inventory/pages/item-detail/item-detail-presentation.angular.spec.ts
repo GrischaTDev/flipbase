@@ -185,6 +185,7 @@ beforeEach(async () => {
       {
         provide: SalesService,
         useValue: {
+          keepAllLoaded: vi.fn(),
           sales: signal([
             sale('sale-active', 'active'),
             sale('sale-returned', 'returned'),

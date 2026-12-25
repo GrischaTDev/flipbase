@@ -3,7 +3,6 @@
   /* Gemeinsame Datentabellen, nach macOS Table/Outline View.
  * 20px-Kitzeilen werden im Web bewusst nicht übernommen:
  * Textzeilen ab 40px, Bild-/Aktionszeilen wachsen mit ihrem Inhalt.
- * Das separat abgestimmte Dashboard bleibt ausgenommen.
  */
   :root {
     --fb-table-alternate: rgb(0 0 0 / 3%);
@@ -14,8 +13,8 @@
     --fb-table-divider: rgb(255 255 255 / 10%);
   }
   /* Gilt für jede Bildschirmtabelle im Adminbereich, auch ohne app-data-table.
-     Ausgenommen sind das separat abgestimmte Dashboard (.sales-table) und Belege. */
-  .fb-admin table:not(.sales-table):not(:where(.din-a4-sheet table, app-purchase-print table)) {
+     Ausgenommen sind Belege. */
+  .fb-admin table:not(:where(.din-a4-sheet table, app-purchase-print table)) {
     width: 100%;
     font-size: 0.8125rem;
     text-align: left;
@@ -178,9 +177,9 @@
   }
 }
 
-/* Gemeinsame Listen der Warenwirtschaft im neuen Design. */
+/* Gemeinsame Listen der Warenwirtschaft. */
 @media screen {
-  .fb-admin.new-design app-data-table.merchandise-table {
+  .fb-admin app-data-table.merchandise-table {
     --fb-table-alternate: transparent;
     & [data-data-table] {
       border-radius: 1.125rem;
@@ -220,14 +219,12 @@
   }
 }
 @media screen and (max-width: 47.99rem) {
-  .fb-admin.new-design app-data-table.merchandise-table [data-data-table-search] {
+  .fb-admin app-data-table.merchandise-table [data-data-table-search] {
     flex: 1 1 5rem;
   }
-  .fb-admin.new-design
-    app-data-table.merchandise-table
-    table:where([data-purchase-table], [data-sale-drafts]),
-  .fb-admin.new-design app-data-table.merchandise-table table.linear-table[data-finance-table],
-  .fb-admin.new-design table.linear-table[data-finance-table] {
+  .fb-admin app-data-table.merchandise-table table:where([data-purchase-table], [data-sale-drafts]),
+  .fb-admin app-data-table.merchandise-table table.linear-table[data-finance-table],
+  .fb-admin table.linear-table[data-finance-table] {
     display: block;
     min-width: 0;
     & thead {
