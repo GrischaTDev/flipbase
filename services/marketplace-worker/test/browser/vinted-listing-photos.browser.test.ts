@@ -71,7 +71,7 @@ async function fixture(
   images = originals,
 ) {
   const calls: string[] = [];
-  let accountId = '789';
+  const accountId = '789';
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === '/api/v2/users/current')
@@ -163,9 +163,6 @@ async function fixture(
   await page.goto('https://www.vinted.de/items/new');
   return {
     calls,
-    changeAccount: () => {
-      accountId = '790';
-    },
     loadPhoto: async (id: string) => {
       calls.push('load:' + id);
       const image = images.find((image) => image.id === id)!;
@@ -178,9 +175,6 @@ async function fixture(
     },
     authorize: async () => {
       calls.push('authorize');
-    },
-    beforeWrite: async () => {
-      calls.push('begin');
     },
   };
 }
@@ -197,10 +191,10 @@ test('stoppt vor dem ersten Upload, wenn Firefox beim JPEG-Export Platzhalter li
     const page = await browser.newPage();
     const f = await fixture(page);
     await assert.rejects(
-      uploadVintedListingPhotos(page, '789', originals, f.loadPhoto, f.beforeWrite, f.authorize),
+      uploadVintedListingPhotos(page, '789', originals, f.loadPhoto, f.authorize),
       { step: 'photo_prepare' },
     );
-    assert.ok(!f.calls.some((call) => call === 'begin' || call.startsWith('upload:')));
+    assert.ok(!f.calls.some((call) => call.startsWith('upload:')));
   } finally {
     await browser.close();
   }
@@ -216,7 +210,6 @@ test('uses native photo input once per original and preserves the visible order 
       '789',
       originals,
       f.loadPhoto,
-      f.beforeWrite,
       f.authorize,
     );
     assert.deepEqual(
@@ -231,9 +224,6 @@ test('uses native photo input once per original and preserves the visible order 
       assert.notEqual(call, 'upload:first.png');
       assert.notEqual(call, 'upload:second.png');
     }
-    assert.equal(f.calls.filter((call) => call === 'begin').length, 1);
-    assert.ok(f.calls.indexOf('begin') < f.calls.indexOf(uploaded[0]!));
-    assert.ok(f.calls.indexOf('load:' + originals[0]!.id) < f.calls.indexOf('begin'));
     assert.ok(result.every((photo) => photo.previewUrl.startsWith('https://images1.vinted.net/')));
   } finally {
     await browser.close();
@@ -251,7 +241,6 @@ test('accepts Vinted conversions and rechecks both confirmed photos in order bef
         '789',
         originals,
         f.loadPhoto,
-        f.beforeWrite,
         f.authorize,
         { uploadTimeoutMs: 1500 },
       );
@@ -350,7 +339,6 @@ test('direct item uploads keep their local preview and unique image IDs in order
         '789',
         originals,
         f.loadPhoto,
-        f.beforeWrite,
         f.authorize,
         { uploadTimeoutMs: 1200 },
       );
@@ -359,7 +347,6 @@ test('direct item uploads keep their local preview and unique image IDs in order
         ['a'.repeat(32) + '1', 'a'.repeat(32) + '2'],
       );
       assert.equal(f.calls.filter((call) => call === 'upload:direct').length, 2);
-      assert.equal(f.calls.filter((call) => call === 'begin').length, 1);
       const ids = originals.map((image) => image.id);
       const state = await readVintedUploadGrid(page, uploaded);
       assert.equal(vintedUploadGridMatches(uploaded, state, ids), true);
@@ -444,15 +431,9 @@ test('direct uploads wait for a usable photo input before each of 1, 2, 5, 10 an
         const image = await f.loadPhoto(id);
         return { ...image, bytes: new Uint8Array(jpegs[Number(id) - 1] ?? image.bytes) };
       };
-      const result = await uploadVintedListingPhotos(
-        page,
-        '789',
-        images,
-        loadPhoto,
-        f.beforeWrite,
-        f.authorize,
-        { uploadTimeoutMs: 1500 },
-      );
+      const result = await uploadVintedListingPhotos(page, '789', images, loadPhoto, f.authorize, {
+        uploadTimeoutMs: 1500,
+      });
       const ids = images.map((image) => image.id);
       assert.equal(await page.locator('#photos').getAttribute('data-missed'), null);
       if (jpegs.length) {
@@ -464,7 +445,6 @@ test('direct uploads wait for a usable photo input before each of 1, 2, 5, 10 an
         );
       }
       assert.equal(f.calls.filter((call) => call === 'upload:direct').length, count);
-      assert.equal(f.calls.filter((call) => call === 'begin').length, 1);
       assert.ok(vintedUploadGridMatches(result, await readVintedUploadGrid(page, result), ids));
       const saved = images.map((_, index) => [
         'https://images1.vinted.net/tc/' +
@@ -534,7 +514,7 @@ test('missing second tile distinguishes an ignored selection, a hint and a recei
         });
       }, mode);
       await assert.rejects(
-        uploadVintedListingPhotos(page, '789', originals, f.loadPhoto, f.beforeWrite, f.authorize, {
+        uploadVintedListingPhotos(page, '789', originals, f.loadPhoto, f.authorize, {
           uploadTimeoutMs: 500,
         }),
         { step, httpStatus: mode === 'receipt' || mode === 'otherForm' ? 201 : undefined },
@@ -560,24 +540,33 @@ test('Firefox bestätigt nach der Uploadantwort nur die endgültige zweite Vorsc
   try {
     const page = await browser.newPage();
     const f = await fixture(page, 'direct');
+    // Die Vorschau genau zwischen Quittung und Bestätigung ersetzen, wie es Firefox zeitweise tut.
     let replaced = false;
-    const authorize = async () => {
-      await f.authorize();
-      if (replaced || f.calls.filter((call) => call === 'upload:direct').length !== 2) return;
-      replaced = true;
-      await page.evaluate(async () => {
-        const second = document.querySelectorAll('img')[1]!;
-        second.src = URL.createObjectURL(document.querySelector('input')!.files![0]!);
-        await second.decode();
-      });
-    };
+    let hasSecondReceipt = false;
+    page.on('response', (response) => {
+      if (f.calls.filter((call) => call === 'upload:direct').length === 2)
+        hasSecondReceipt ||= response.url().endsWith('/images/public/api/v2/images');
+    });
+    const evaluate = page.evaluate.bind(page) as (...input: unknown[]) => Promise<unknown>;
+    page.evaluate = (async (...input: unknown[]) => {
+      const state = await evaluate(...input);
+      const items = (state as { items?: { ready: boolean; localUrl?: string }[] } | null)?.items;
+      if (!replaced && hasSecondReceipt && items?.[1]?.ready && items[1].localUrl) {
+        replaced = true;
+        await evaluate(async () => {
+          const second = document.querySelectorAll('img')[1]!;
+          second.src = URL.createObjectURL(document.querySelector('input')!.files![0]!);
+          await second.decode();
+        });
+      }
+      return state;
+    }) as typeof page.evaluate;
     const photos = await uploadVintedListingPhotos(
       page,
       '789',
       originals,
       f.loadPhoto,
-      f.beforeWrite,
-      authorize,
+      f.authorize,
       { uploadTimeoutMs: 1500 },
     );
     assert.ok(replaced);
@@ -600,7 +589,7 @@ test('a repeated direct image ID does not confirm the next photo', async () => {
     const page = await browser.newPage(),
       f = await fixture(page, 'directSameId');
     await assert.rejects(
-      uploadVintedListingPhotos(page, '789', originals, f.loadPhoto, f.beforeWrite, f.authorize, {
+      uploadVintedListingPhotos(page, '789', originals, f.loadPhoto, f.authorize, {
         uploadTimeoutMs: 1200,
       }),
       { step: 'photo_preview_confirm' },
@@ -631,7 +620,7 @@ test('rejects mismatched, ambiguous or missing photo receipts without uploading 
       const page = await browser.newPage(),
         f = await fixture(page, mode);
       await assert.rejects(
-        uploadVintedListingPhotos(page, '789', originals, f.loadPhoto, f.beforeWrite, f.authorize, {
+        uploadVintedListingPhotos(page, '789', originals, f.loadPhoto, f.authorize, {
           uploadTimeoutMs: 500,
         }),
         { step, httpStatus },
@@ -664,29 +653,17 @@ test('generates fresh cryptic numeric upload filenames matching mime type', () =
   assert.match(secondJpgName, /^\d{16}\.jpg$/);
   assert.notEqual(jpgName, secondJpgName);
 });
-test('rejects existing photos, foreign accounts and absent Begin acknowledgment before upload', async () => {
+test('rejects existing photos and foreign accounts before upload', async () => {
   const browser = await firefox.launch({ headless: true });
   try {
     for (const scenario of [
-      { mode: 'existing', account: '789', lostBegin: false },
-      { mode: 'normal', account: '790', lostBegin: false },
-      { mode: 'normal', account: '789', lostBegin: true },
+      { mode: 'existing', account: '789' },
+      { mode: 'normal', account: '790' },
     ] as const) {
       const page = await browser.newPage(),
         f = await fixture(page, scenario.mode);
       await assert.rejects(
-        uploadVintedListingPhotos(
-          page,
-          scenario.account,
-          originals,
-          f.loadPhoto,
-          scenario.lostBegin
-            ? async () => {
-                throw new Error('Begin missing');
-              }
-            : f.beforeWrite,
-          f.authorize,
-        ),
+        uploadVintedListingPhotos(page, scenario.account, originals, f.loadPhoto, f.authorize),
       );
       assert.equal(f.calls.filter((call) => call.startsWith('upload:')).length, 0);
       await page.close();
@@ -702,11 +679,10 @@ test('a blob preview never confirms upload, and changed earlier photos never con
       const page = await browser.newPage(),
         f = await fixture(page, mode);
       await assert.rejects(
-        uploadVintedListingPhotos(page, '789', originals, f.loadPhoto, f.beforeWrite, f.authorize, {
+        uploadVintedListingPhotos(page, '789', originals, f.loadPhoto, f.authorize, {
           uploadTimeoutMs: 500,
         }),
       );
-      assert.equal(f.calls.filter((call) => call === 'begin').length, 1);
       assert.equal(
         f.calls.filter((call) => call.startsWith('upload:')).length,
         mode === 'preview' ? 1 : 2,
@@ -717,40 +693,34 @@ test('a blob preview never confirms upload, and changed earlier photos never con
     await browser.close();
   }
 });
-test('permission or account changes after loading the first original block upload', async () => {
+test('a permission revoked after loading the first original blocks the upload', async () => {
   const browser = await firefox.launch({ headless: true });
   try {
-    for (const revoked of [false, true]) {
-      const page = await browser.newPage(),
-        f = await fixture(page);
-      let blocked = false;
-      await assert.rejects(
-        uploadVintedListingPhotos(
-          page,
-          '789',
-          originals,
-          async (id) => {
-            const photo = await f.loadPhoto(id);
-            if (revoked) blocked = true;
-            else f.changeAccount();
-            return photo;
-          },
-          f.beforeWrite,
-          async () => {
-            if (blocked) throw new Error('revoked');
-            await f.authorize();
-          },
-        ),
-      );
-      assert.ok(!f.calls.includes('begin'));
-      assert.ok(!f.calls.some((call) => call.startsWith('upload:')));
-      await page.close();
-    }
+    const page = await browser.newPage(),
+      f = await fixture(page);
+    let blocked = false;
+    await assert.rejects(
+      uploadVintedListingPhotos(
+        page,
+        '789',
+        originals,
+        async (id) => {
+          const photo = await f.loadPhoto(id);
+          blocked = true;
+          return photo;
+        },
+        async () => {
+          if (blocked) throw new Error('revoked');
+          await f.authorize();
+        },
+      ),
+    );
+    assert.ok(!f.calls.some((call) => call.startsWith('upload:')));
   } finally {
     await browser.close();
   }
 });
-test('photos appearing while loading the private original are rejected before Begin', async () => {
+test('photos appearing while loading the private original are rejected before the first upload', async () => {
   const browser = await firefox.launch({ headless: true });
   try {
     const page = await browser.newPage(),
@@ -772,11 +742,9 @@ test('photos appearing while loading the private original are rejected before Be
           });
           return photo;
         },
-        f.beforeWrite,
         f.authorize,
       ),
     );
-    assert.ok(!f.calls.includes('begin'));
     assert.ok(!f.calls.some((call) => call.startsWith('upload:')));
   } finally {
     await browser.close();
@@ -839,7 +807,6 @@ test('export uses an immutable original, strips metadata and applies edits only 
         },
       ],
       async () => photo,
-      f.beforeWrite,
       f.authorize,
       { photoOptions: options },
     );
@@ -892,11 +859,10 @@ test('uploads the approved replacement in full without applying prior crop or co
       backgroundReplacements: { [original.id]: '66666666-6666-4666-8666-666666666666' },
     };
     const upload = (loadPhoto: typeof f.loadPhoto) =>
-      uploadVintedListingPhotos(page, '789', [original], loadPhoto, f.beforeWrite, f.authorize, {
+      uploadVintedListingPhotos(page, '789', [original], loadPhoto, f.authorize, {
         photoOptions,
       });
     await assert.rejects(upload(f.loadPhoto));
-    assert.equal(f.calls.includes('begin'), false);
     await upload(async (id) => ({
       ...(await f.loadPhoto(id)),
       backgroundReplacementBytes: Buffer.from(replacement, 'base64'),

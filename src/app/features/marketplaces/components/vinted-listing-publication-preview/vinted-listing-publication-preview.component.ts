@@ -33,7 +33,7 @@ import {
 import { reviewVintedListingPublication } from '../../models/vinted-listing-publication-review';
 import { VintedCategoryFieldStore } from '../../services/vinted-category-field.store';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
-import { MarketplaceBrowserTestApiService } from '../../services/marketplace-browser-test-api.service';
+import { VintedCloudBrowserApiService } from '../../services/vinted-cloud-browser-api.service';
 import {
   flipbaseVintedListingFields,
   flipbaseVintedListingReviewContent,
@@ -103,7 +103,7 @@ export class VintedListingPublicationPreviewComponent {
   private readonly workspace = inject(WorkspaceService);
   private readonly store = inject(MarketplaceAccountStore);
   private readonly brandApi = inject(VintedBrandSearchService);
-  private readonly browserApi = inject(MarketplaceBrowserTestApiService);
+  private readonly browserApi = inject(VintedCloudBrowserApiService);
   private readonly api = inject(VintedListingJobService);
   private readonly categoryFields = inject(VintedCategoryFieldStore);
   private readonly destroyRef = inject(DestroyRef);

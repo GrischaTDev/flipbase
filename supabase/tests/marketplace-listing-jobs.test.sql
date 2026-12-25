@@ -12,9 +12,11 @@ insert into public.workspace_members(workspace_id,user_id,role) values
  ('46300000-0000-4000-8000-000000000011','46300000-0000-4000-8000-000000000001','owner'),
  ('46300000-0000-4000-8000-000000000012','46300000-0000-4000-8000-000000000002','owner');
 insert into public.marketplace_connections(id,workspace_id,display_name,execution_mode,status,external_account_id) values
- ('46300000-0000-4000-8000-000000000021','46300000-0000-4000-8000-000000000011','Konto A','local','connected','46301');
+ ('46300000-0000-4000-8000-000000000021','46300000-0000-4000-8000-000000000011','Konto A','cloud','connected','46301'),
+ ('46300000-0000-4000-8000-000000000022','46300000-0000-4000-8000-000000000011','Lokales Konto','local','connected','46303');
+insert into public.marketplace_browser_profiles(workspace_id,connection_id,provider_profile_id) values('46300000-0000-4000-8000-000000000011','46300000-0000-4000-8000-000000000021','listing-jobs-profile');
 insert into public.marketplace_local_extension_grants(workspace_id,connection_id,approved_by,token_hash,external_account_id,expires_at) values
- ('46300000-0000-4000-8000-000000000011','46300000-0000-4000-8000-000000000021','46300000-0000-4000-8000-000000000001',repeat('a',64),'46301',clock_timestamp()+interval '1 day');
+ ('46300000-0000-4000-8000-000000000011','46300000-0000-4000-8000-000000000022','46300000-0000-4000-8000-000000000001',repeat('a',64),'46303',clock_timestamp()+interval '1 day');
 select has_table('public','marketplace_listing_jobs','Aufträge werden dauerhaft gespeichert');
 select has_table('public','marketplace_listing_permissions','Inserataktionen haben eine eigene Freigabe');
 create temporary table listing_job_context(draft jsonb,job jsonb,permission jsonb,previous_job jsonb,reschedule_at timestamptz);
@@ -27,6 +29,7 @@ insert into listing_job_context(draft) select public.marketplace_create_listing_
  '{"aiPhoto":true,"title":"Testjacke","description":"Gebraucht","priceCents":1200,"currency":"EUR","categoryId":1223,"brandId":53,"brandLabel":"Nike","sizeId":208,"conditionId":2,"colorIds":[1],"materialIds":[44],"packageSizeId":2}');
 select throws_ok($$select public.marketplace_enqueue_listing((select draft->>'id' from listing_job_context),1,'publish','46300000-0000-4000-8000-000000000031',true)$$,'42501',null,'Lesefreigaben erlauben keine Inserataktionen');
 update listing_job_context set permission=public.marketplace_approve_listings('46300000-0000-4000-8000-000000000011','46300000-0000-4000-8000-000000000021','46301');
+select throws_ok($$select public.marketplace_approve_listings('46300000-0000-4000-8000-000000000011','46300000-0000-4000-8000-000000000022','46303')$$,'42501','Inserieren ist nur mit einer Cloud-Verbindung möglich.','Ein lokales Konto erhält keine Inseratfreigabe');
 select is((select permission->>'allowed' from listing_job_context),'true','Eigene Kontoidentität wird ausdrücklich freigegeben');
 select throws_ok($$select public.marketplace_approve_listings('46300000-0000-4000-8000-000000000011','46300000-0000-4000-8000-000000000021','46302')$$,'42501',null,'Falsche Kontoidentität wird abgelehnt');
 select throws_ok($$select public.marketplace_enqueue_listing((select draft->>'id' from listing_job_context),1,'publish','46300000-0000-4000-8000-000000000031',true)$$,'22023',null,'Veröffentlichung benötigt bestätigte Originalfotos');
@@ -39,7 +42,7 @@ set local role authenticated;
 update listing_job_context set job=public.marketplace_enqueue_listing((draft->>'id'),1,'publish','46300000-0000-4000-8000-000000000031',true);
 select is((select job->>'state' from listing_job_context),'queued','Annahme ist kein Anbietererfolg');
 select is((select jsonb_typeof(job->'id') from listing_job_context),'string','Auftragskennungen bleiben verlustfreie Zeichenketten');
-select is((select job->>'executionMode' from listing_job_context),'local','Ausführer ist im Auftrag festgelegt');
+select is((select job->>'executionMode' from listing_job_context),'cloud','Ausführer ist im Auftrag festgelegt');
 select is((select snapshot->>'aiPhoto' from public.marketplace_listing_jobs),'true','Auftrag übernimmt die gewählte KI-Kennzeichnung');
 select ok((select not (snapshot->'content' ? 'aiPhoto') from public.marketplace_listing_jobs),'Provider-Inhalt enthält keine Entwurfsmetadaten');
 select is((public.marketplace_enqueue_listing((select draft->>'id' from listing_job_context),1,'publish','46300000-0000-4000-8000-000000000031',true)->>'id'),(select job->>'id' from listing_job_context),'Ein Doppelklick erzeugt nur einen Auftrag');
@@ -64,7 +67,7 @@ select is(public.marketplace_listing_job_timing('2026-10-09T12:00:00Z','publish_
 select is(public.marketplace_listing_job_timing('2026-10-09T12:00:00Z','pause_after_30_minutes','2026-10-09T11:59:59Z'),'not_due','Vor dem Termin wird nicht veröffentlicht');
 reset role;
 select throws_ok($$update public.marketplace_listing_jobs set snapshot=jsonb_set(snapshot,'{content,title}','"Fremder Inhalt"')$$,'22023',null,'Auch ein Ausführer darf den angenommenen Inhalt nicht verändern');
-select throws_ok($$update public.marketplace_listing_jobs set execution_mode='cloud'$$,'22023',null,'Auch ein Ausführer darf den Ausführungsort nicht wechseln');
+select throws_ok($$update public.marketplace_listing_jobs set execution_mode='local'$$,'22023',null,'Auch ein Ausführer darf den Ausführungsort nicht wechseln');
 set local role authenticated;
 update listing_job_context set draft=public.marketplace_save_listing_draft(draft->>'id',2,(select snapshot->'content' from public.marketplace_listing_jobs),'46300000-0000-4000-8000-000000000021');
 update listing_job_context set job=public.marketplace_enqueue_listing(draft->>'id',3,'publish','46300000-0000-4000-8000-000000000035',false,clock_timestamp()+interval '1 hour','Europe/Berlin','pause_after_30_minutes');
@@ -93,10 +96,10 @@ select throws_ok($$select public.marketplace_reschedule_listing((select job->>'i
 select set_config('request.jwt.claim.sub','46300000-0000-4000-8000-000000000001',true);
 reset role;
 select ok(not has_function_privilege('anon','public.marketplace_reschedule_listing(text,bigint,bigint,uuid,timestamp with time zone,text,text)','execute'),'Anonyme dürfen keine Termine ändern');
-update public.marketplace_local_extension_grants set grant_generation=grant_generation+1 where connection_id='46300000-0000-4000-8000-000000000021';
+update public.marketplace_browser_profiles set provider_profile_id='listing-jobs-profile-neu' where connection_id='46300000-0000-4000-8000-000000000021';
 set local role authenticated;
 select public.marketplace_read_listing_jobs('46300000-0000-4000-8000-000000000011');
-select is((select state from public.marketplace_listing_jobs where id=(select (job->>'id')::bigint from listing_job_context)),'cancelled','Eine neu gekoppelte Installation übernimmt keine alten Aufträge');
+select is((select state from public.marketplace_listing_jobs where id=(select (job->>'id')::bigint from listing_job_context)),'cancelled','Ein neu angelegtes Browserprofil übernimmt keine alten Aufträge');
 select is((select version from public.marketplace_listing_jobs where id=(select (job->>'id')::bigint from listing_job_context)),2::bigint,'Ein automatischer Abbruch erhöht die Auftragsversion');
 update listing_job_context set permission=public.marketplace_approve_listings('46300000-0000-4000-8000-000000000011','46300000-0000-4000-8000-000000000021','46301');
 update listing_job_context set job=public.marketplace_enqueue_listing(draft->>'id',5,'publish','46300000-0000-4000-8000-000000000036',false,clock_timestamp()+interval '1 hour','Europe/Berlin','pause_after_30_minutes');

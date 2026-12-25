@@ -2,7 +2,7 @@ import { DestroyRef, inject, signal, type WritableSignal } from '@angular/core';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
 import type { MarketplaceEntry } from '../models/marketplace-read.models';
 import type { MarketplaceAccountStore } from './marketplace-account.store';
-import { VintedListingPriceChangedError } from './marketplace-browser-test-api.service';
+import { VintedListingPriceChangedError } from './vinted-cloud-browser-api.service';
 import { VintedListingOperationStore } from './vinted-listing-operation.store';
 
 /** Gemeinsamer Preisablauf für Detailansicht und Kleiderschrank. */

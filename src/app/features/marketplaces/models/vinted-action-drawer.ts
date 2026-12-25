@@ -10,8 +10,8 @@ import {
 } from './vinted-account-action';
 import {
   canDiscardFailedRelisting,
-  canResumeRelisting,
   canReconcileListingPublication,
+  isRelistingAwaitingDecision,
   isVintedListingConfirmationPending,
   type VintedListingJob,
 } from './vinted-listing-job';
@@ -192,7 +192,7 @@ export function requiresActionReview(item: ActionDrawerItem): boolean {
     case 'listing':
       return (
         canDiscardFailedRelisting(item.entry.job) ||
-        canResumeRelisting(item.entry.job) ||
+        isRelistingAwaitingDecision(item.entry.job) ||
         canReconcileListingPublication(item.entry.job)
       );
     case 'kleinanzeigen':

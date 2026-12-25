@@ -2,9 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BrowserSessionCommands } from '../src/browser-session-commands.ts';
 import { isolatedBrowserActions } from '../src/isolated-browser-actions.ts';
-import type { BrowserInfo } from '../src/cloud-browser-contracts.ts';
+import type { BrowserInfo, VintedListingSubmitReports } from '../src/cloud-browser-contracts.ts';
+import { listingPhotoChunkBytes } from '../src/vinted-listing-photo-transfer.ts';
 import { listingClaimFixture } from './fixtures/marketplace-listing-claim.ts';
 
+const reports: VintedListingSubmitReports = {
+  recordSourceDeletion: () => Promise.reject(new Error('not used')),
+};
 const proof = {
   outcome: 'confirmed' as const,
   action: 'publish' as const,
@@ -25,7 +29,7 @@ test('isolated listing transport transfers originals beyond the message limit an
     packets = 0;
   const native: BrowserInfo = {
     version: () => 'fixture',
-    submitListing: async (account, action, received, beforeWrite, authorize, loadPhoto, path) => {
+    submitListing: async (account, action, received, beginWrite, authorize, loadPhoto, path) => {
       assert.equal(account, '123');
       assert.equal(action, 'publish');
       assert.deepEqual(received, snapshot);
@@ -34,7 +38,7 @@ test('isolated listing transport transfers originals beyond the message limit an
       const photo = await loadPhoto(received.images[0]!.id);
       assert.deepEqual(photo.bytes, bytes);
       calls.push('photo');
-      await beforeWrite();
+      await beginWrite();
       calls.push('write');
       revoked = true;
       return proof;
@@ -67,10 +71,47 @@ test('isolated listing transport transfers originals beyond the message limit an
       return Promise.resolve({ id, fileName: 'jacke.jpg', mimeType: 'image/jpeg', bytes });
     },
     [5],
+    reports,
   );
   assert.deepEqual(result, proof);
   assert.deepEqual(calls, ['load', 'photo', 'begin', 'write']);
   assert.equal(packets, 10);
+});
+
+test('a revocation between photo chunks never hands a partial original to the browser', async () => {
+  const bytes = new Uint8Array(listingPhotoChunkBytes + 17);
+  const snapshot = {
+    ...listingClaimFixture.snapshot,
+    images: [{ ...listingClaimFixture.snapshot.images[0]!, byteSize: bytes.length }],
+  };
+  let isLoaded = false;
+  let isReceived = false;
+  const commands = new BrowserSessionCommands({
+    version: () => 'fixture',
+    submitListing: async (_account, _action, received, _beginWrite, _authorize, loadPhoto) => {
+      await loadPhoto(received.images[0]!.id);
+      isReceived = true;
+      return proof;
+    },
+  });
+  const browser = isolatedBrowserActions({ request: (input) => commands.request(input) });
+  await assert.rejects(
+    browser.submitListing!(
+      '123',
+      'publish',
+      snapshot,
+      () => Promise.resolve(),
+      () => (isLoaded ? Promise.reject(new Error('revoked')) : Promise.resolve()),
+      (id) => {
+        isLoaded = true;
+        return Promise.resolve({ id, fileName: 'jacke.jpg', mimeType: 'image/jpeg', bytes });
+      },
+      [5],
+      reports,
+    ),
+    /revoked/,
+  );
+  assert.equal(isReceived, false);
 });
 
 test('isolated listing transport delivers the selected PNG asset alongside the unchanged original', async () => {
@@ -94,7 +135,7 @@ test('isolated listing transport delivers the selected PNG asset alongside the u
     let begins = 0;
     const commands = new BrowserSessionCommands({
       version: () => 'fixture',
-      submitListing: async (_account, _action, received, beforeWrite, _authorize, loadPhoto) => {
+      submitListing: async (_account, _action, received, beginWrite, _authorize, loadPhoto) => {
         assert.deepEqual(received.photoOptions, snapshot.photoOptions);
         const photo = await loadPhoto(image.id);
         assert.deepEqual(photo.bytes, original);
@@ -102,7 +143,7 @@ test('isolated listing transport delivers the selected PNG asset alongside the u
           mode === 'replacement' ? photo.backgroundReplacementBytes : photo.maskBytes,
           asset,
         );
-        await beforeWrite();
+        await beginWrite();
         return proof;
       },
     });
@@ -127,42 +168,79 @@ test('isolated listing transport delivers the selected PNG asset alongside the u
           : { maskBytes: asset, maskMimeType: 'image/png' as const }),
       }),
       [5],
+      reports,
     );
     assert.deepEqual(result, proof);
     assert.equal(begins, 1);
   }
 });
 
-test('lost or repeated Begin acknowledgment never grants another isolated listing write', async () => {
-  for (const duplicate of [false, true]) {
-    let begins = 0,
-      writes = 0;
+test('a refused write start stops the isolated adapter before its write', async () => {
+  let writes = 0;
+  const commands = new BrowserSessionCommands({
+    version: () => 'fixture',
+    submitListing: async (_account, _action, _snapshot, beginWrite) => {
+      await beginWrite();
+      writes++;
+      return proof;
+    },
+  });
+  const browser = isolatedBrowserActions({ request: (input) => commands.request(input) });
+  await assert.rejects(
+    browser.submitListing!(
+      '123',
+      'publish',
+      listingClaimFixture.snapshot,
+      () => Promise.reject(new Error('ACK fehlt')),
+      () => Promise.resolve(),
+      () => Promise.reject(new Error('not used')),
+      [5],
+      reports,
+    ),
+    /ACK fehlt/,
+  );
+  assert.equal(writes, 0);
+});
+
+test('the deletion receipt is stored even after a revocation and decides about publishing', async () => {
+  const receipt = { externalId: '98765', verifiedAt: '2026-10-09T12:00:00.000Z' };
+  for (const isPublishDue of [true, false]) {
+    const received: unknown[] = [];
+    let isRevoked = false;
+    let answer: boolean | undefined;
+    const postponed = {
+      outcome: 'relisting_deleted' as const,
+      externalAccountId: '123',
+      ...receipt,
+    };
     const commands = new BrowserSessionCommands({
       version: () => 'fixture',
-      submitListing: async (_account, _action, _snapshot, beforeWrite) => {
-        await beforeWrite();
-        if (duplicate) await beforeWrite();
-        writes++;
-        return proof;
+      submitListing: async (_a, _b, _c, beginWrite, _d, _e, _f, { recordSourceDeletion }) => {
+        await beginWrite();
+        isRevoked = true;
+        answer = await recordSourceDeletion(receipt);
+        return answer ? proof : postponed;
       },
     });
     const browser = isolatedBrowserActions({ request: (input) => commands.request(input) });
-    await assert.rejects(
-      browser.submitListing!(
-        '123',
-        'publish',
-        listingClaimFixture.snapshot,
-        () => {
-          begins++;
-          return duplicate ? Promise.resolve() : Promise.reject(new Error('ACK fehlt'));
+    const result = await browser.submitListing!(
+      '123',
+      'publish',
+      listingClaimFixture.snapshot,
+      () => Promise.resolve(),
+      () => (isRevoked ? Promise.reject(new Error('revoked')) : Promise.resolve()),
+      () => Promise.reject(new Error('not used')),
+      [5],
+      {
+        recordSourceDeletion: async (value) => {
+          received.push(value);
+          return isPublishDue;
         },
-        () => Promise.resolve(),
-        () => Promise.reject(new Error('not used')),
-        [5],
-      ),
+      },
     );
-    assert.equal(begins, 1);
-    assert.equal(writes, 0);
+    assert.deepEqual(received, [receipt]);
+    assert.equal(answer, isPublishDue);
+    assert.deepEqual(result, isPublishDue ? proof : postponed);
   }
 });
 
@@ -171,7 +249,7 @@ test('isolated result and original-photo events remain bound to the claimed acti
     let loads = 0;
     const commands = new BrowserSessionCommands({
       version: () => 'fixture',
-      submitListing: async (_account, _action, _snapshot, _beforeWrite, _authorize, loadPhoto) => {
+      submitListing: async (_account, _action, _snapshot, _beginWrite, _authorize, loadPhoto) => {
         if (!wrongAccount) await loadPhoto('999');
         return { ...proof, externalAccountId: '999' };
       },
@@ -189,13 +267,14 @@ test('isolated result and original-photo events remain bound to the claimed acti
           return Promise.reject(new Error('not used'));
         },
         [5],
+        reports,
       ),
     );
     assert.equal(loads, 0);
   }
 });
 
-test('photo payloads cannot acknowledge ordinary authority pauses and proof without Begin is rejected', async () => {
+test('payloads cannot acknowledge ordinary authority pauses', async () => {
   const commands = new BrowserSessionCommands({
     version: () => 'fixture',
     submitListing: () => Promise.resolve(proof),
@@ -217,26 +296,9 @@ test('photo payloads cannot acknowledge ordinary authority pauses and proof with
       sequence: event.sequence,
       payload: { data: 'AA==' },
     }),
-    /Originalfotoantwort/,
+    /Browserantwortdaten/,
   );
   await commands.request({ action: 'cancel', id: start.id });
-  const separate = new BrowserSessionCommands({
-    version: () => 'fixture',
-    submitListing: () => Promise.resolve(proof),
-  });
-  const browser = isolatedBrowserActions({ request: (input) => separate.request(input) });
-  await assert.rejects(
-    browser.submitListing!(
-      '123',
-      'publish',
-      listingClaimFixture.snapshot,
-      () => Promise.resolve(),
-      () => Promise.resolve(),
-      () => Promise.reject(),
-      [5],
-    ),
-    /nicht gebunden/,
-  );
 });
 
 test('isolated transport retains an unconfirmed creation receipt after Begin and rejects a foreign account', async () => {
@@ -249,8 +311,8 @@ test('isolated transport retains an unconfirmed creation receipt after Begin and
     };
     const commands = new BrowserSessionCommands({
       version: () => 'fixture',
-      submitListing: async (_account, _action, _snapshot, beforeWrite) => {
-        await beforeWrite();
+      submitListing: async (_account, _action, _snapshot, beginWrite) => {
+        await beginWrite();
         return receipt;
       },
     });
@@ -265,6 +327,7 @@ test('isolated transport retains an unconfirmed creation receipt after Begin and
       () => Promise.resolve(),
       () => Promise.reject(new Error('not used')),
       [5],
+      reports,
     );
     if (account === '123') assert.deepEqual(await result, receipt);
     else await assert.rejects(result);
@@ -300,9 +363,9 @@ test('isolated transport forwards only the fixed save diagnostic next to an unch
   ] as const) {
     const commands = new BrowserSessionCommands({
       version: () => 'fixture',
-      submitListing: async (_a, _b, _c, beforeWrite, _d, _e, _f, onSaveUnconfirmed) => {
-        await beforeWrite();
-        if (sent) onSaveUnconfirmed?.(sent as typeof valid);
+      submitListing: async (_a, _b, _c, beginWrite, _d, _e, _f, reports) => {
+        await beginWrite();
+        if (sent) reports.onSaveUnconfirmed?.(sent as typeof valid);
         return receipt;
       },
     });
@@ -316,7 +379,7 @@ test('isolated transport forwards only the fixed save diagnostic next to an unch
       () => Promise.resolve(),
       () => Promise.reject(new Error('not used')),
       [5],
-      (diagnostic) => received.push(diagnostic),
+      { ...reports, onSaveUnconfirmed: (diagnostic) => received.push(diagnostic) },
     );
     assert.deepEqual(result, receipt);
     assert.deepEqual(received, expected, JSON.stringify(sent));
@@ -330,9 +393,9 @@ test('a caller without a diagnostic callback still receives the unchanged result
   };
   const commands = new BrowserSessionCommands({
     version: () => 'fixture',
-    submitListing: async (_a, _b, _c, beforeWrite, _d, _e, _f, onSaveUnconfirmed) => {
-      await beforeWrite();
-      onSaveUnconfirmed?.({
+    submitListing: async (_a, _b, _c, beginWrite, _d, _e, _f, reports) => {
+      await beginWrite();
+      reports.onSaveUnconfirmed?.({
         step: 'save_response',
         relist: true,
         clicked: false,
@@ -354,6 +417,7 @@ test('a caller without a diagnostic callback still receives the unchanged result
       () => Promise.resolve(),
       () => Promise.reject(new Error('not used')),
       [5],
+      reports,
     ),
     receipt,
   );

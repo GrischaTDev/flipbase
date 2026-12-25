@@ -20,6 +20,8 @@ import { TableActionButtonComponent } from '../../shared/components/table-action
 import { CardComponent } from '../../shared/components/card/card.component';
 import { CustomSelectComponent } from '../../shared/components/custom-select/custom-select.component';
 import { DataTableComponent } from '../../shared/components/data-table/data-table.component';
+import { MerchandiseSummaryComponent } from '../../shared/components/merchandise-summary/merchandise-summary.component';
+import { SummaryMetricComponent } from '../../shared/components/summary-metric/summary-metric.component';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { TableSortHeaderComponent } from '../../shared/components/table-sort-header/table-sort-header.component';
 import { ExpensesComponent } from './expenses.component';
@@ -56,6 +58,15 @@ beforeAll(async () => {
   registerLocaleData(localeDe);
   await ɵresolveComponentResources(readTestComponentResource);
 
+  registerInputs(MerchandiseSummaryComponent, ['metrics', 'pending']);
+  registerInputs(SummaryMetricComponent, [
+    'accent',
+    'compact',
+    'label',
+    'value',
+    'icon',
+    'negative',
+  ]);
   registerInputs(PageHeaderComponent, ['title', 'subtitle', 'icon']);
   registerInputs(ButtonComponent, [
     'variant',
@@ -348,7 +359,9 @@ describe('ExpensesComponent', () => {
   });
 
   it('zeigt Summen, Filter und die Ausgabentabelle verständlich', async () => {
-    const { fixture } = await render();
+    const { fixture, expenseService } = await render();
+    expenseService.loadedWorkspaceId.set('ws-1');
+    fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
     const headings = [...host.querySelectorAll('thead th')].map((entry) =>
       entry.textContent?.replace(/\s+/g, ' ').trim(),

@@ -15,6 +15,12 @@ const inboxRuntime = (
         id: string,
         readTransaction?: (path: string) => Promise<unknown>,
       ) => Promise<{ conversation: Record<string, unknown> } | null>;
+      findMessagingConversation: (
+        read: (url: string) => Promise<unknown>,
+        accountId: string,
+        coreId: string,
+        storedMessagingId?: string,
+      ) => Promise<Record<string, unknown> | null>;
       createInboxReader: (
         read: (url: string) => Promise<unknown>,
       ) => (page: number) => Promise<Record<string, unknown> | null>;
@@ -30,6 +36,7 @@ export const vintedNotificationKind = inboxRuntime.notificationKind;
 export const createInboxReader = inboxRuntime.createInboxReader;
 export const isMessagingId = inboxRuntime.messagingId;
 export const readMessagingConversation = inboxRuntime.readMessagingConversation;
+export const findMessagingConversation = inboxRuntime.findMessagingConversation;
 
 const systemMessageTypes = ['status_message', 'action_message', 'payment_message'];
 function systemIdentity(

@@ -810,16 +810,7 @@ export async function sendVintedFavoriteOffer(
     const offeredPriceCents = favoriteOfferPriceCents(originalPriceCents, command.offer);
     if (offeredPriceCents === null) return { outcome: 'skipped', errorCode: 'invalid_price' };
     const readOfferConversation = async (): Promise<unknown> => {
-      try {
-        return (await requests.request(`/api/v2/conversations/${command.conversationId}`))[
-          'conversation'
-        ];
-      } catch (error) {
-        if (!(error instanceof FavoriteRequestError) || error.code !== 'provider_rejected')
-          throw error;
-      }
-      // Altpfad /api/v2/conversations/{id} lehnt neue messaging/main-Gespräche ab:
-      // über das Cursor-Postfach die UUID zum Empfänger suchen und dort das Gespräch lesen.
+      // Das Gespräch zum Empfänger steht als eines der neuesten im Postfach.
       const readInbox = createInboxReader(requests.request);
       let messagingId: string | null = null;
       for (let number = 1; number <= scanPageLimit; number++) {

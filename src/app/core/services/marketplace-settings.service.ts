@@ -38,8 +38,6 @@ export class MarketplaceSettingsService {
   readonly loading = signal(false);
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
-  readonly isVintedEnabled = computed(() => this.settings().vinted);
-  readonly isEbayEnabled = computed(() => this.settings().ebay);
   readonly isKleinanzeigenEnabled = computed(() => this.settings().kleinanzeigen);
   readonly activeCount = computed(() => Object.values(this.settings()).filter(Boolean).length);
 
@@ -131,10 +129,6 @@ export class MarketplaceSettingsService {
     } finally {
       if (generation === this.generation) this.saving.set(false);
     }
-  }
-
-  async toggleMarketplace(id: MarketplaceId): Promise<void> {
-    await this.setMarketplaceEnabled(id, !this.settings()[id]);
   }
 
   private async persist(

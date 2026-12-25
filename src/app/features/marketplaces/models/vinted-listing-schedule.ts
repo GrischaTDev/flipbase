@@ -143,23 +143,3 @@ function formattedWallTime(formatter: Intl.DateTimeFormat, instant: number): num
     part('second'),
   );
 }
-
-/** Prüft nur Fälligkeit. Rechte, Kontosperre und Ergebnisbelege bleiben Aufgabe des Servers. */
-export function vintedListingScheduleTiming(
-  scheduledAt: string,
-  latePolicy: VintedListingLatePolicy,
-  now: number,
-): 'not_due' | 'due' | 'paused' {
-  const timestamp = Date.parse(scheduledAt);
-  if (
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(scheduledAt) ||
-    !Number.isFinite(timestamp) ||
-    new Date(timestamp).toISOString() !== scheduledAt ||
-    !Number.isFinite(now) ||
-    (latePolicy !== 'pause_after_30_minutes' && latePolicy !== 'publish_when_available')
-  )
-    throw new Error('Ungültiger Veröffentlichungstermin oder ungültige Zeitprüfung.');
-  if (now < timestamp) return 'not_due';
-  if (latePolicy === 'pause_after_30_minutes' && now - timestamp > 30 * minuteMs) return 'paused';
-  return 'due';
-}

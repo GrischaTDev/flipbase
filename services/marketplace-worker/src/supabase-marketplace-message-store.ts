@@ -4,6 +4,7 @@ import type {
   MarketplaceMessageResult,
 } from '../../../supabase/functions/_shared/marketplace-message-contracts.d.ts';
 import { isValidVintedMessageCommand } from './vinted-browser-messages.ts';
+import { isMessagingId } from './vinted-inbox-events.ts';
 import type { BrowserSessionScope } from './marketplace-browser-session-broker.ts';
 
 interface MessageStoreOptions {
@@ -196,6 +197,30 @@ export class SupabaseMarketplaceMessageStore {
         }),
       }),
     });
+  }
+  async readMessagingId(claim: CloudMessageClaim): Promise<string | undefined> {
+    const url = new URL('/rest/v1/marketplace_account_entries', this.options.url);
+    url.searchParams.set('select', 'messagingId:body->>messagingId');
+    for (const [column, value] of [
+      ['workspace_id', claim.scope.workspaceId],
+      ['connection_id', claim.scope.connectionId],
+      ['kind', 'conversation'],
+      ['external_id', claim.command.externalConversationId],
+    ] as const)
+      url.searchParams.set(column, `eq.${value}`);
+    const response = await this.request(url, {
+      headers: {
+        apikey: this.options.serviceRoleKey,
+        Authorization: `Bearer ${this.options.serviceRoleKey}`,
+      },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) return undefined;
+    const rows: unknown = await response.json();
+    const row: unknown = Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
+    const messagingId =
+      row && typeof row === 'object' && 'messagingId' in row ? row.messagingId : null;
+    return isMessagingId(messagingId) ? messagingId : undefined;
   }
   async check(claim: CloudMessageClaim): Promise<boolean> {
     const response = await this.rpc('marketplace_cloud_message_check', this.binding(claim));

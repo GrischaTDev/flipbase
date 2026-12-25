@@ -209,21 +209,6 @@ describe('Vinted-Inseratauftragservice', () => {
     ]);
     expect(rpc.mock.calls[1]).toEqual(rpc.mock.calls[0]);
   });
-  it('verwendet für Planungsersatz eine einzige revisions- und versionsgebundene Funktion', async () => {
-    const rpc = vi.fn().mockResolvedValue({
-      data: { ...body, id: '9007199254741000', replacesJobId: body.id },
-      error: null,
-    });
-    await api(rpc).replace(parseVintedListingJob(body, draft.workspaceId), draft, intent);
-    expect(rpc).toHaveBeenCalledTimes(1);
-    expect(rpc.mock.calls[0][0]).toBe('marketplace_replace_planned_listing');
-    expect(rpc.mock.calls[0][1]).toMatchObject({
-      p_job_id: body.id,
-      p_expected_version: 1,
-      p_expected_revision: 3,
-      p_request_id: intent.requestId,
-    });
-  });
   it('verwirft falsche Kontexte, Aktionen und Revisionen einer Auftragsantwort', async () => {
     for (const change of [
       { workspaceId: 'workspace-b' },

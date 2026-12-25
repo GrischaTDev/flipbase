@@ -2,18 +2,18 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import {
-  BrowserTestSessionBusyError,
-  BrowserTestSessionEndedError,
+  CloudBrowserSessionBusyError,
+  CloudBrowserSessionEndedError,
   CloudNetworkUnavailableError,
   CloudSetupPresenceRequiredError,
-  MarketplaceBrowserTestApiService,
+  VintedCloudBrowserApiService,
   MarketplaceCloudAccountBusyError,
   VintedAccountBusyError,
   VintedInteractionRequiredError,
   VintedListingChangedError,
   VintedListingNotSavedError,
   VintedEditUnconfirmedError,
-} from './marketplace-browser-test-api.service';
+} from './vinted-cloud-browser-api.service';
 import { listingCurrentContentFixture } from '../../../../../services/marketplace-worker/test/fixtures/vinted-listing-current-content';
 import { vintedAccountActionKind } from './vinted-account-action-transport';
 import type { VintedAccountAction } from '../models/vinted-account-action';
@@ -106,10 +106,10 @@ const scope = {
   connectionId: '25600000-0000-4000-8000-000000000021',
 };
 const id = '25600000-0000-4000-8000-000000000031';
-let api: MarketplaceBrowserTestApiService;
+let api: VintedCloudBrowserApiService;
 beforeEach(() => {
   TestBed.configureTestingModule({ providers: [{ provide: SupabaseService, useValue: {} }] });
-  api = TestBed.inject(MarketplaceBrowserTestApiService);
+  api = TestBed.inject(VintedCloudBrowserApiService);
 });
 it('verbindet die Setup-Präsenz vor dem Start und liest geteilte SSE-Nachrichten kontogebunden', async () => {
   const setup = {
@@ -766,7 +766,7 @@ describe('Browser-Test-API', () => {
   });
 
   it.each([
-    ['browser_session_busy', BrowserTestSessionBusyError],
+    ['browser_session_busy', CloudBrowserSessionBusyError],
     ['cloud_network_unavailable', CloudNetworkUnavailableError],
   ])('erkennt %s ohne interne Serverdetails zu übernehmen', async (code, errorType) => {
     const request = vi
@@ -803,7 +803,7 @@ describe('Browser-Test-API', () => {
   it('erkennt eine serverseitig bestätigte beendete Sitzung', async () => {
     mockWorkerFetch(vi.fn().mockResolvedValue(new Response(null, { status: 410 })));
     await expect(api.frame(scope, id, 'user-test-token')).rejects.toBeInstanceOf(
-      BrowserTestSessionEndedError,
+      CloudBrowserSessionEndedError,
     );
   });
 
@@ -857,7 +857,7 @@ it('sendet Zugangsdaten nur im begrenzten Loginauftrag und behandelt Ablauf getr
   request.mockResolvedValueOnce(new Response(null, { status: 410 }));
   await expect(
     api.login(scope, id, { username: 'synthetic', password: 'synthetic' }, 'token'),
-  ).rejects.toBeInstanceOf(BrowserTestSessionEndedError);
+  ).rejects.toBeInstanceOf(CloudBrowserSessionEndedError);
   request.mockResolvedValueOnce(Response.json({ status: 'unknown' }));
   await expect(
     api.login(scope, id, { username: 'synthetic', password: 'synthetic' }, 'token'),

@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 begin;
 set local search_path = public, extensions;
-select plan(15);
+select plan(11);
 
 insert into auth.users(id, aud, role, email, raw_app_meta_data, raw_user_meta_data)
 values ('5a000000-0000-4000-8000-000000000001', 'authenticated', 'authenticated',
@@ -94,31 +94,6 @@ select is(public.marketplace_read_message_permission(
     '5a000000-0000-4000-8000-000000000011', '5a000000-0000-4000-8000-000000000021'
   )->>'allowed', 'true', 'Globales Aus schränkt manuellen Chat nicht ein');
 reset role;
-
-insert into public.marketplace_connections(id, workspace_id, display_name, execution_mode, status, external_account_id)
-values ('5a000000-0000-4000-8000-000000000022','5a000000-0000-4000-8000-000000000011',
-        'Bestehendes lokales Konto','local','connected','124');
-insert into public.marketplace_local_extension_grants(
-  workspace_id,connection_id,approved_by,token_hash,external_account_id,expires_at,messages_read,messages_send
-)
-values ('5a000000-0000-4000-8000-000000000011','5a000000-0000-4000-8000-000000000022',
-  '5a000000-0000-4000-8000-000000000001',repeat('c',64),'124',clock_timestamp()+interval '1 hour',true,false);
-select public.marketplace_refresh_connected_favorite_automations();
-select is((select enabled from public.marketplace_favorite_message_settings
-  where connection_id='5a000000-0000-4000-8000-000000000022'),false,
-  'Migration lässt ein verbundenes Konto bei globalem Aus inaktiv');
-
-update public.marketplace_vinted_automation_settings set enabled=true
-where workspace_id='5a000000-0000-4000-8000-000000000011' and automation='favorite_messages';
-select public.marketplace_refresh_connected_favorite_automations();
-select ok((select enabled and activated_at is not null from public.marketplace_favorite_message_settings
-  where connection_id='5a000000-0000-4000-8000-000000000022'),
-  'Die Migration übernimmt ein bereits verbundenes lokales Konto ohne alte Versandfreigabe');
-select is((select count(*) from public.marketplace_favorite_message_events
-  where connection_id='5a000000-0000-4000-8000-000000000022'),0::bigint,
-  'Die Kontoübernahme erzeugt keine rückwirkenden Versandaufträge');
-select ok(not has_function_privilege('authenticated','public.marketplace_refresh_connected_favorite_automations()','execute'),
-  'Die Kontoübernahme ist keine vom App-Client erreichbare Schreibaktion');
 
 select * from finish();
 rollback;

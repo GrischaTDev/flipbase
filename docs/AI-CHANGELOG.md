@@ -25,6 +25,16 @@
 - Die Datenbankwerte stimmen in 71.945 Vergleichen mit der bisherigen Berechnung überein. Gesamtumsatz der Auswertung und CSV-Zeilenzahl sind bei 1000, 1001 und 3000 Verkäufen vollständig. Geprüft sind außerdem die Suche nach dem ältesten Verkauf, eine Buchung und eine Löschung zwischen zwei Blöcken, ein Fehler im zweiten Block und ein Kontowechsel während des Ladens.
 - Große Konten laden in Auswertung, Buchhaltung und Übersicht mehr Daten als vorher, weil nichts mehr fehlt. Artikel und Einkäufe laden noch wie bisher.
 
+## 2026-12-25 - Juna - Inserieren, Neu einstellen und Vinted-Schnittstellen überarbeitet
+
+- Der Kleiderschrank bietet wieder zwei Aktionen. „Neu einstellen“ löscht das bisherige Inserat und veröffentlicht es im selben Konto neu. „Entwurf aus Inserat erstellen“ legt eine unabhängige Kopie an und lässt das Inserat online. Die Checkbox „Bisheriges Inserat löschen“ entfällt.
+- Neu einstellen läuft in einem Durchgang. Die Vorbereitung wird höchstens einmal wiederholt, als unklar gilt ein Auftrag nur noch nach begonnener Veröffentlichung, und eine eindeutige Ablehnung durch Vinted beendet ihn als Fehler. Ein Foto zählt erst, wenn seine Kachel stabil angezeigt wird. Der Favoritenrabatt des bisherigen Inserats wird übernommen.
+- Der alte Neueinstellweg, das Inserieren über die Erweiterung, die Simulationsseite für Vinted-Sitzungen und weitere nicht mehr erreichbare Funktionen sind in App, Worker, Erweiterung, Edge Functions und Datenbank entfernt.
+- Vinted beantwortet die alte Gesprächsadresse seit dem 18. Dezember mit 404. Chats, Antworten und Kontoabgleich verwenden nur noch die Nachrichtenschnittstelle auf `api.vinted.de` und suchen ein Gespräch nur, wenn seine gespeicherte Kennung fehlt.
+- Adminseite, Prüffunktion und Abgleich der Web-Skripte lesen eine gemeinsame Liste der Vinted-Schnittstellen. Ein Test vergleicht sie mit den im Code verwendeten Adressen. Vor der ersten Prüfung steht dort „Ungeprüft“; schreibende Aufrufe auf der Webseite löst die Prüfung nicht aus.
+- Die Gesamtprüfung fand zwei Fehler aus dem Umbau, beide sind behoben: Die Entwurfsübersicht lud wegen eines nicht bereitgestellten Dienstes nicht, und der Zähler ungelesener Gespräche in der Seitenleiste blieb leer. Neue Tests decken beides sowie „Relist fortsetzen“ aus der Aktionsübersicht ab.
+- Offen: Der neue Ablauf wurde noch nicht mit einem echten Inserat bei Vinted geprüft.
+
 ## 2026-12-25 - Juna - Zugriffsregeln der großen Listen einmal je Abfrage prüfen
 
 - Die Leseregeln riefen Rechtefunktionen für jede einzelne Zeile auf. Bei 1000 Verkäufen brach die Verkaufsabfrage deshalb nach 8 Sekunden ab. `readable_workspace_ids` und `team_readable_workspace_ids` bestimmen die lesbaren Konten jetzt einmal je Abfrage mit denselben Rechtefunktionen wie bisher. Umgestellt sind 31 Tabellen, die mit dem Geschäft wachsen. Schreibregeln und Rechte bleiben unverändert.

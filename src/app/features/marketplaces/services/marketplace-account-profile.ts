@@ -4,12 +4,12 @@ import type {
   VintedProfileDetails,
 } from '../models/vinted-profile-edit.models';
 import { AuthService } from '../../../core/services/auth.service';
-import { MarketplaceBrowserTestApiService } from './marketplace-browser-test-api.service';
+import { VintedCloudBrowserApiService } from './vinted-cloud-browser-api.service';
 import { MarketplaceAccountSelection } from './marketplace-account-selection';
 import { VintedWorkspaceCacheService } from './vinted-workspace-cache.service';
 
 export class MarketplaceAccountProfile {
-  private readonly browserApi = inject(MarketplaceBrowserTestApiService);
+  private readonly browserApi = inject(VintedCloudBrowserApiService);
   private readonly auth = inject(AuthService);
   private readonly workspaceCache = inject(VintedWorkspaceCacheService);
   private pendingProfileRead?: {

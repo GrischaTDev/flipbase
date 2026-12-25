@@ -145,14 +145,6 @@ export const MARKETPLACES_ROUTES: Routes = [
           ),
       },
       {
-        path: 'listings/relist/:connectionId/:entryId',
-        canDeactivate: [vintedListingEditorGuard],
-        loadComponent: () =>
-          import('./components/vinted-listing-editor/vinted-listing-editor.component').then(
-            (module) => module.VintedListingEditorComponent,
-          ),
-      },
-      {
         path: 'listings/relist-plan/:jobId',
         canDeactivate: [vintedListingEditorGuard],
         loadComponent: () =>
@@ -231,13 +223,6 @@ export const MARKETPLACES_ROUTES: Routes = [
         loadComponent: () =>
           import('./components/marketplace-connect/marketplace-connect.component').then(
             (m) => m.MarketplaceConnectComponent,
-          ),
-      },
-      {
-        path: 'session-test',
-        loadComponent: () =>
-          import('./components/marketplace-session-test/marketplace-session-test.component').then(
-            (m) => m.MarketplaceSessionTestComponent,
           ),
       },
       {

@@ -6,7 +6,7 @@ import { AuthService } from '../../../core/services/auth.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { ToastService } from '../../../shared/components/toast/toast.service';
 import type { MarketplaceEntry } from '../models/marketplace-read.models';
-import { MarketplaceBrowserTestApiService } from './marketplace-browser-test-api.service';
+import { VintedCloudBrowserApiService } from './vinted-cloud-browser-api.service';
 import { VintedShippingLabelStore } from './vinted-shipping-label.store';
 
 const scope = {
@@ -83,7 +83,7 @@ describe('Vinted-Versandscheine', () => {
           useValue: { currentWorkspace: signal({ id: scope.workspaceId }), readContext: access },
         },
         { provide: AuthService, useValue: { session: signal({ access_token: 'token' }) } },
-        { provide: MarketplaceBrowserTestApiService, useValue: { requestShippingLabel } },
+        { provide: VintedCloudBrowserApiService, useValue: { requestShippingLabel } },
       ],
     });
     store = TestBed.inject(VintedShippingLabelStore);

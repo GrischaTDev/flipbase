@@ -338,8 +338,9 @@ export class VintedListingPhotoPreviewComponent {
       if (calm && calm.strength > 0) {
         mask =
           this.backgroundMasks()[calm.maskId] ?? this.maskService.cachedMask(calm.maskId) ?? null;
-        if (!mask && photoScope?.workspaceId) {
-          mask = await this.maskService.loadStoredMask(photoScope.workspaceId, calm.maskId);
+        const workspaceId = photoScope?.workspaceId ?? this.workspaceId();
+        if (!mask && workspaceId) {
+          mask = await this.maskService.loadStoredMask(workspaceId, calm.maskId);
         }
       }
       if (generation !== this.generation) return;

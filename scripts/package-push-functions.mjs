@@ -65,6 +65,7 @@ for (const name of [
   'ebay-order-import-contracts',
   'ebay-sale-draft-contracts',
   'marketplace-contracts',
+  'vinted-interfaces',
 ])
   sources[`_shared/${name}.ts`] = `supabase/functions/_shared/${name}.ts`;
 await mkdir(destination, { recursive: true });

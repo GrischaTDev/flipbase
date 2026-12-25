@@ -20,7 +20,7 @@ import type { VintedListingContent } from '../../../../../supabase/functions/_sh
 import type { AccountScope } from '../models/marketplace.models';
 import type { VintedListingReadResult } from '../models/vinted-listing-description';
 import type {
-  BrowserTestScope,
+  CloudBrowserScope,
   VintedListingEditFields,
 } from '../models/marketplace-browser-contracts';
 import {
@@ -108,7 +108,7 @@ export class MarketplaceBrowserEditsApi {
   }
 
   async readListingEdit(
-    scope: BrowserTestScope,
+    scope: CloudBrowserScope,
     entryId: string,
     accessToken: string,
   ): Promise<VintedListingEditFields> {
@@ -275,7 +275,7 @@ export class MarketplaceBrowserEditsApi {
   }
 
   async readListingData(
-    scope: BrowserTestScope,
+    scope: CloudBrowserScope,
     entryId: string,
     accessToken: string,
   ): Promise<VintedListingReadResult> {
@@ -358,7 +358,7 @@ export class MarketplaceBrowserEditsApi {
   }
 
   async saveListingEdit(
-    scope: BrowserTestScope,
+    scope: CloudBrowserScope,
     entryId: string,
     fields: VintedListingEditFields,
     accessToken: string,
@@ -452,7 +452,7 @@ export class MarketplaceBrowserEditsApi {
     if (status !== 'confirmed') throw new VintedEditUnconfirmedError();
   }
 
-  async readProfileAbout(scope: BrowserTestScope, accessToken: string): Promise<string> {
+  async readProfileAbout(scope: CloudBrowserScope, accessToken: string): Promise<string> {
     const response = await this.post('/marketplace-browser/profile/edit/read', scope, accessToken);
     if (response.status === 404) throw new MarketplaceWorkerOutdatedError();
     if (!response.ok) throw new Error('Das Vinted-Profilformular konnte nicht geladen werden.');
@@ -468,7 +468,7 @@ export class MarketplaceBrowserEditsApi {
   }
 
   async readProfileDetails(
-    scope: BrowserTestScope,
+    scope: CloudBrowserScope,
     accessToken: string,
   ): Promise<VintedProfileDetails> {
     const response = await this.post(
@@ -486,7 +486,7 @@ export class MarketplaceBrowserEditsApi {
   }
 
   async searchProfileCities(
-    scope: BrowserTestScope,
+    scope: CloudBrowserScope,
     query: string,
     accessToken: string,
   ): Promise<VintedProfileOption[]> {
@@ -503,7 +503,7 @@ export class MarketplaceBrowserEditsApi {
   }
 
   async saveProfileDetails(
-    scope: BrowserTestScope,
+    scope: CloudBrowserScope,
     changes: VintedProfileChanges,
     expected: VintedProfileDetails,
     accessToken: string,
@@ -550,7 +550,7 @@ export class MarketplaceBrowserEditsApi {
   }
 
   async saveProfileAbout(
-    scope: BrowserTestScope,
+    scope: CloudBrowserScope,
     about: string,
     accessToken: string,
     expectedAbout?: string,

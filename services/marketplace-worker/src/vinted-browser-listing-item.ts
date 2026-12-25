@@ -154,16 +154,12 @@ export function parseVintedListingItemPhotos(
     : null;
 }
 
-export async function readVintedListingItemPhotos(
-  page: Page,
-  externalId: string,
-): Promise<VintedListingItemPhoto[] | null> {
-  return parseVintedListingItemPhotos(
-    await fetchVintedListingItemRecord(page, externalId),
-    externalId,
-  );
-}
-
+/**
+ * Liest den gespeicherten Stand eines eigenen Inserats aus der Schnittstelle, die auch Vinteds
+ * Bearbeitungsmaske bedient (am 12.10.2026 nur ihr Aufbau gemessen). Die Anfrage läuft in der
+ * angemeldeten Seite; es wird nichts geschrieben. Alles Unerwartete – fremdes Inserat, anderer
+ * Aufbau, andere Währung – ergibt `null`, damit der Aufrufer auf das Lesen der Maske ausweicht.
+ */
 export async function readVintedListingItemWithExtras(
   page: Page,
   externalId: string,
@@ -272,19 +268,6 @@ export function parseVintedListingItemRecord(
       photos,
     },
   };
-}
-
-/**
- * Liest den gespeicherten Stand eines eigenen Inserats aus der Schnittstelle, die auch Vinteds
- * Bearbeitungsmaske bedient (am 12.10.2026 nur ihr Aufbau gemessen). Die Anfrage läuft in der
- * angemeldeten Seite; es wird nichts geschrieben. Alles Unerwartete – fremdes Inserat, anderer
- * Aufbau, andere Währung – ergibt `null`, damit der Aufrufer auf das Lesen der Maske ausweicht.
- */
-export async function readVintedListingItem(
-  page: Page,
-  externalId: string,
-): Promise<VintedListingItem | null> {
-  return (await readVintedListingItemWithExtras(page, externalId))?.item ?? null;
 }
 
 /**

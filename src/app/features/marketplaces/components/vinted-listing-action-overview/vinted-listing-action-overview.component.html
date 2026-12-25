@@ -28,7 +28,9 @@
         [attr.datetime]="item.job.updatedAt"
         >{{ item.job.updatedAt | date: 'dd.MM.yyyy, HH:mm' }}</time
       >
-      @if (item.planned || item.cancellable || item.reconcilable || item.resumable) {
+      @if (
+        item.planned || item.cancellable || item.reconcilable || item.releasable || item.resumable
+      ) {
         <div class="mt-1.5 flex flex-wrap items-center gap-2">
           @if (item.resumable) {
             <app-button
@@ -57,6 +59,16 @@
               [loading]="busy() === item.job.id"
               (clicked)="reconcile(item.job)"
               >Inserat zuordnen</app-button
+            >
+          }
+          @if (item.releasable) {
+            <app-button
+              variant="secondary"
+              size="slim"
+              [disabled]="!!busy()"
+              [loading]="busy() === item.job.id"
+              (clicked)="release(item.job)"
+              >Relist fortsetzen</app-button
             >
           }
           @if (item.cancellable) {

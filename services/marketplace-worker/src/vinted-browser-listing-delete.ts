@@ -96,14 +96,14 @@ export function parseVintedListingDeleteResult(input: unknown): VintedListingDel
   return result;
 }
 
-/** Nur das eigene, veröffentlichte und weder verkaufte noch reservierte Inserat darf weg. */
-async function isOwnDeletableListing(
+/** Nur das eigene, veröffentlichte und weder verkaufte noch reservierte Inserat ist löschbar. */
+async function readWardrobeListingState(
   page: Page,
   accountId: string,
   itemId: string,
   authorize: () => Promise<void>,
   stepLimitMs: number,
-): Promise<boolean> {
+): Promise<'deletable' | 'locked' | 'absent' | 'unknown'> {
   for (let number = 1; number <= vintedWardrobeMaxPages; number++) {
     await authorize();
     const answer = await withBrowserStepLimit(
@@ -140,9 +140,9 @@ async function isOwnDeletableListing(
       ),
       stepLimitMs,
     );
-    if (answer !== 'next') return answer === 'deletable';
+    if (answer !== 'next') return answer;
   }
-  return false;
+  return 'unknown';
 }
 
 /**
@@ -159,6 +159,8 @@ export async function deleteVintedListing(
   options: {
     /** Bereits geladene Vinted-Seite desselben Kontos; sie wird weder verlassen noch geschlossen. */
     sessionPage?: Page;
+    /** Ein nachweislich schon fehlendes Inserat gilt als gelöscht, etwa nach einem Abbruch. */
+    acceptsMissing?: boolean;
     verifyTimeoutMs?: number;
     stepLimitMs?: number;
   } = {},
@@ -222,27 +224,35 @@ export async function deleteVintedListing(
     const sessionPage = page;
     await check(sessionPage);
     step = 'source';
-    const isPublished = await limited(
+    const source = await limited(
       sessionPage.evaluate(async (itemId) => {
-        const response = await fetch('/api/v2/item_upload/items/' + itemId, {
+        const path = '/api/v2/item_upload/items/' + itemId;
+        const response = await fetch(path, {
           credentials: 'include',
           cache: 'no-store',
           headers: { Accept: 'application/json' },
           signal: AbortSignal.timeout(8_000),
         });
-        if (!response.ok || new URL(response.url).origin !== location.origin) return false;
-        const body = await response.json();
-        const item = body?.item;
-        return String(item?.id) === itemId && item?.is_draft === false;
+        if (response.url !== location.origin + path) return 'unknown';
+        if (response.status === 404) return 'missing';
+        if (!response.ok) return 'unknown';
+        const item = (await response.json())?.item;
+        return String(item?.id) === itemId && item?.is_draft === false ? 'published' : 'unknown';
       }, itemId),
     );
-    // Die Bearbeitungsantwort enthält keine Besitz-/Reservierungsfelder; der Kleiderschrank schon.
-    if (
-      !isPublished ||
-      !(await isOwnDeletableListing(sessionPage, accountId, itemId, authorize, stepLimitMs))
-    )
+    if (source === 'unknown' || (source === 'missing' && !options.acceptsMissing))
       return { status: 'failed', step };
-    await check(sessionPage);
+    // Die Bearbeitungsantwort enthält keine Besitz-/Reservierungsfelder; der Kleiderschrank schon.
+    // Er schließt bei einem fehlenden Inserat auch einen Verkauf aus.
+    const state = await readWardrobeListingState(
+      sessionPage,
+      accountId,
+      itemId,
+      authorize,
+      stepLimitMs,
+    );
+    if (source === 'missing' && state === 'absent') return { status: 'confirmed', step: 'verify' };
+    if (source === 'missing' || state !== 'deletable') return { status: 'failed', step };
     step = 'open';
     const token = await limited(readVintedCsrfToken(sessionPage)).catch(() => null);
     let direct: 'deleted' | 'rejected' | 'unclear' | null = null;
@@ -323,7 +333,6 @@ export async function deleteVintedListing(
     const deadline = Date.now() + verifyTimeoutMs;
     do {
       try {
-        await check(verificationPage);
         const removed = await limited(
           verificationPage.evaluate(async (id) => {
             const response = await fetch('/api/v2/item_upload/items/' + id, {
@@ -340,7 +349,11 @@ export async function deleteVintedListing(
             );
           }, itemId),
         );
-        if (removed) return measured({ status: 'confirmed', step });
+        // Der Beleg zählt nur aus der weiterhin angemeldeten Sitzung dieses Kontos.
+        if (removed) {
+          await check(verificationPage);
+          return measured({ status: 'confirmed', step });
+        }
       } catch {
         // Vinted wechselt nach der Löschung ins eigene Profil. Währenddessen ist noch kein Beleg lesbar.
       }

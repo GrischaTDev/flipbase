@@ -51,6 +51,7 @@ function fixture(
   const calls: string[] = [];
   const results: MarketplaceMessageResult[] = [];
   const store = {
+    readMessagingId: async () => undefined,
     check: async (job: CloudMessageClaim) => {
       assert.equal(job, claim);
       calls.push('check');

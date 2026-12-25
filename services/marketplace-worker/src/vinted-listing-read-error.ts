@@ -20,8 +20,7 @@ export const vintedListingOpenFailures = [
   'failed',
 ] as const;
 
-/** Ausschließlich geprüfte Abbrüche der Fotoauswahl vor dem Absenden des Formulars. */
-export const vintedPhotoSelectionFailures = [
+const photoSelectionFailures = [
   'photo_input_not_ready',
   'photo_form_error',
   'photo_receipt_without_tile',
@@ -36,7 +35,6 @@ export const vintedPhotoSelectionFailures = [
   'photo_upload_unseen',
   'photo_upload_pending',
   'photo_upload_other_form',
-  'photo_preview_local',
 ] as const;
 
 /** Feste Schritte beim Lesen der Vinted-Bearbeitungsmaske; keine Seiteninhalte oder Kennungen. */
@@ -55,7 +53,7 @@ export const vintedListingReadSteps = [
   'photo_prepare',
   'photo_upload',
   'photo_preview',
-  ...vintedPhotoSelectionFailures,
+  ...photoSelectionFailures,
   'category',
   'category_close',
   'fields',
@@ -115,6 +113,50 @@ export const vintedListingReadSteps = [
   'result',
 ] as const;
 export type VintedListingReadStep = (typeof vintedListingReadSteps)[number];
+
+/**
+ * Technische Aussetzer vor dem Veröffentlichen, die ein zweiter Versuch beheben kann.
+ * Ablehnungen, Kontofehler und unpassende Artikelangaben gehören ausdrücklich nicht dazu.
+ */
+const retryableListingSteps: ReadonlySet<string> = new Set([
+  'browser',
+  'session_timeout',
+  'begin',
+  'category_path',
+  'navigate',
+  'form',
+  'metadata',
+  'package',
+  'package_options',
+  'photo_download',
+  'photo_upload',
+  'photo_preview',
+  'photo_input_not_ready',
+  'photo_receipt_without_tile',
+  'photo_preview_grid',
+  'photo_preview_timeout_empty',
+  'photo_preview_timeout_url',
+  'photo_preview_timeout_render',
+  'photo_preview_confirm',
+  'photo_upload_network',
+  'photo_upload_unverified',
+  'photo_upload_unseen',
+  'photo_upload_pending',
+  'photo_upload_other_form',
+  'publish_button',
+  'save_button_blocked',
+  'relisting_delete_open',
+  'relisting_delete_confirm',
+  'relisting_delete_verify',
+  'relisting_delete_record',
+  ...(['category', 'brand', ...ordinaryChoiceFields] as const).flatMap((field) =>
+    vintedListingOpenFailures.map((reason) => `${field}_open_${reason}`),
+  ),
+]);
+
+export function isRetryableVintedListingStep(step: string | undefined): boolean {
+  return step !== undefined && retryableListingSteps.has(step);
+}
 
 /**
  * Kurze Einordnung eines unerwarteten Fehlers für das Protokoll: Fehlerart und, nur wenn sie

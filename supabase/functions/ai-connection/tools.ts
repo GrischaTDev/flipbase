@@ -396,5 +396,3 @@ Entwurf, Buchung, Rechnung, Versand und externe Veröffentlichung sind getrennte
 Jede Änderung braucht eine neue request_id (UUID). Bei verlorenem Ergebnis dieselbe Kennung und dieselben Daten erneut verwenden. Konflikte nicht durch neue Kennungen oder alte Versionen umgehen.
 Nutze vorhandene Entwürfe und deren Änderungsstand. Nur gebuchte Verkäufe ändern Bestand. Eine gespeicherte Rechnung ist keine verschickte E-Mail. Ein angenommener Vinted-Auftrag ist noch kein abgeschlossenes Inserat.
 Originalbilder bleiben unverändert. Erzeuge keine kostenpflichtigen Recherchen oder Bilder durch reine Leseaufträge. Kleinanzeigen, eBay und weitere Anbieter besitzen hier noch keinen eigenen Adapter.`;
-
-export type AiToolName = (typeof tools)[number]['name'];

@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InventoryItem } from '../../../core/models/flipbase.models';
-import {
-  LISTING_LIMITS,
-  canPrepareListing,
-  listingStatusLabel,
-  validateListingContent,
-} from './listing.rules';
+import { canPrepareListing, listingStatusLabel } from './listing.rules';
 
 const item = (
   status: InventoryItem['status'],
@@ -66,40 +61,6 @@ describe('listing rules', () => {
       allowed: false,
       reason: 'Kein verfügbarer Bestand für dieses Produkt vorhanden.',
     });
-  });
-
-  it('accepts exact Kleinanzeigen boundaries', () => {
-    expect(
-      validateListingContent({
-        title: 'x'.repeat(LISTING_LIMITS.title),
-        description: 'x'.repeat(LISTING_LIMITS.description),
-        price: LISTING_LIMITS.price,
-        priceType: 'FIXED',
-        shippingType: 'shipping',
-        shippingPrice: 0,
-        postalCode: '12345',
-      }),
-    ).toEqual([]);
-  });
-
-  it('rejects values one unit beyond every boundary', () => {
-    const errors = validateListingContent({
-      title: 'x'.repeat(LISTING_LIMITS.title + 1),
-      description: 'x'.repeat(LISTING_LIMITS.description + 1),
-      price: LISTING_LIMITS.price + 0.01,
-      priceType: 'FIXED',
-      shippingType: 'shipping',
-      shippingPrice: -0.01,
-      postalCode: '123456',
-    });
-
-    expect(errors.map((error) => error.field)).toEqual([
-      'title',
-      'description',
-      'price',
-      'shippingPrice',
-      'postalCode',
-    ]);
   });
 
   it('uses the agreed German status labels', () => {

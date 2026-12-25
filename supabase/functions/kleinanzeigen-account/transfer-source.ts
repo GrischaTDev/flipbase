@@ -4,26 +4,6 @@ import {
   parseVintedTransferSource,
 } from '../_shared/kleinanzeigen-listing-validation.mts';
 import type { VintedTransferSource } from '../_shared/kleinanzeigen-listing-contracts.ts';
-export async function readVintedTransferSource(adapter: {
-  authorize(): Promise<{ externalAccountId: string; externalId: string }>;
-  load(): Promise<unknown>;
-}): Promise<VintedTransferSource> {
-  const before = await adapter.authorize();
-  const source = parseVintedTransferSource(
-    await adapter.load(),
-    before.externalAccountId,
-    before.externalId,
-  );
-  if (!source)
-    throw new Error('Die vollständige eigene Vinted-Quelle konnte nicht bestätigt werden.');
-  const after = await adapter.authorize();
-  if (
-    after.externalAccountId !== before.externalAccountId ||
-    after.externalId !== before.externalId
-  )
-    throw new Error('Die Quellzuordnung hat sich geändert.');
-  return source;
-}
 const limit = 12 * 1024 * 1024;
 export async function downloadVintedTransferPhoto(
   url: string,

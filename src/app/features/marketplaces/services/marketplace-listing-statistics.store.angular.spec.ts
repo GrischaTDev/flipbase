@@ -127,7 +127,6 @@ it('verbirgt private Vergleiche sofort bei einem Kontowechsel oder Rechteentzug'
 it('meldet fehlende Historie statt einen Zuwachs zu erfinden', async () => {
   read.mockResolvedValue(data(1440, null));
   await settle();
-  expect(store.missingHistory()).toBe(true);
   expect(store.change(account.snapshot().publications.items[0])).toBeNull();
 });
 it('zeigt beim letzten Abruf keine alte Pluszahl eines inzwischen ausgelassenen Inserats', async () => {

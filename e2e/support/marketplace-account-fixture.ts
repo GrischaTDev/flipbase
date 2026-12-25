@@ -545,17 +545,6 @@ export async function mockMarketplace(
       return route.fulfill({ status: 404 });
     });
   }
-  const testSessions = new Map<
-    string,
-    {
-      workspaceId: string;
-      connectionId: string;
-      id: string;
-      state: 'active' | 'expired' | 'revoked' | 'interrupted';
-      expiresAt: string;
-      interactionCount: number;
-    }
-  >();
   await page.route(`${backend.origin}/**`, async (route) => {
     const url = new URL(route.request().url());
     const name = url.pathname.split('/').at(-1) ?? '';
@@ -913,35 +902,6 @@ export async function mockMarketplace(
         total: 1,
         nextCursor: null,
       };
-    }
-    if (name === 'marketplace_test_session_start') {
-      const connectionId = String(body['p_connection_id']);
-      const session = {
-        workspaceId,
-        connectionId,
-        id:
-          connectionId === accountIds[0]
-            ? '25000000-0000-4000-8000-000000000031'
-            : '25000000-0000-4000-8000-000000000032',
-        state: 'active' as const,
-        expiresAt: '2099-09-27T10:00:00Z',
-        interactionCount: 0,
-      };
-      testSessions.set(connectionId, session);
-      json = session;
-    }
-    if (name === 'marketplace_test_session_status') {
-      json = testSessions.get(String(body['p_connection_id'])) ?? null;
-    }
-    if (name === 'marketplace_test_session_action') {
-      const session = testSessions.get(String(body['p_connection_id']));
-      if (session) {
-        const action = body['p_action'];
-        if (session.state === 'active' && action === 'ping') session.interactionCount++;
-        if (session.state === 'active' && action === 'interrupt') session.state = 'interrupted';
-        if (session.state === 'active' && action === 'revoke') session.state = 'revoked';
-        json = { ...session, accepted: true };
-      }
     }
     await route.fulfill({ json });
   });

@@ -315,10 +315,8 @@ geordneten Herunterfahren.
 
 Der Dienst bindet standardmäßig
 an `127.0.0.1:4179`. Die Angular-Entwicklungsumgebung leitet ausschließlich
-`/marketplace-browser/**` dorthin weiter. Die vorhandene Seite
-`/marketplaces/vinted/session-test` zeigt einen getrennten Browser-Testbereich;
-ohne erreichbaren Dienst bleibt sein Start gesperrt. Die bisherige Simulation
-bleibt bestehen.
+`/marketplace-browser/**` dorthin weiter. Ohne erreichbaren Dienst bleibt der
+Start des Cloud-Browsers in der Kontoverbindung gesperrt.
 
 Der lesende Modus wurde außerdem mit einer getrennten lokalen Supabase-Instanz,
 einem künstlichen Flipbase-Nutzer und zwei künstlichen Kontoverbindungen auf der

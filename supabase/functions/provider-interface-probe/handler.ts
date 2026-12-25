@@ -1,5 +1,6 @@
 import {
-  findProviderInterfaceTarget,
+  PROBEABLE_INTERFACE_COUNT,
+  findProbeableInterface,
   probeInterfaceTarget,
   scanVintedWebBundles,
   type BundleScanResult,
@@ -137,12 +138,16 @@ export function createProviderInterfaceProbeHandler(
     }
 
     const rawIds = (body as { endpointIds?: unknown }).endpointIds;
-    if (!Array.isArray(rawIds) || rawIds.length === 0 || rawIds.length > 20) {
+    if (
+      !Array.isArray(rawIds) ||
+      rawIds.length === 0 ||
+      rawIds.length > PROBEABLE_INTERFACE_COUNT
+    ) {
       return respond({ error: 'invalid_endpoint_ids' }, 400, origin);
     }
     const targets = rawIds
       .filter((entry): entry is string => typeof entry === 'string')
-      .map((id) => findProviderInterfaceTarget(id));
+      .map((id) => findProbeableInterface(id));
     if (targets.length !== rawIds.length || targets.some((target) => target === null)) {
       return respond({ error: 'unknown_endpoint' }, 400, origin);
     }

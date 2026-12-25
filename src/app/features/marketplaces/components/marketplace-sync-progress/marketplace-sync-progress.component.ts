@@ -9,7 +9,7 @@ import {
   marketplaceSyncWarningSources,
   type MarketplaceSyncSource,
 } from '../../models/marketplace-sync-results';
-import type { MarketplaceSyncProgress } from '../../services/marketplace-browser-test-api.service';
+import type { MarketplaceSyncProgress } from '../../services/vinted-cloud-browser-api.service';
 
 const steps = [
   { id: 'browser', label: 'Verbindung vorbereiten' },

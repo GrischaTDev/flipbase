@@ -20,6 +20,8 @@ import { AuthService } from '../../core/services/auth.service';
 import { SupabaseService } from '../../core/services/supabase.service';
 import type { User } from '@supabase/supabase-js';
 import { PurchasesComponent } from './purchases.component';
+import { MerchandiseSummaryComponent } from '../../shared/components/merchandise-summary/merchandise-summary.component';
+import { SummaryMetricComponent } from '../../shared/components/summary-metric/summary-metric.component';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { TableColumnMenuComponent } from '../../shared/components/table-column-menu/table-column-menu.component';
 import { TableSortHeaderComponent } from '../../shared/components/table-sort-header/table-sort-header.component';
@@ -81,6 +83,15 @@ afterAll(() => {
 beforeAll(async () => {
   registerLocaleData(localeDe);
   await ɵresolveComponentResources(readTestComponentResource);
+  registerSignalInputs(MerchandiseSummaryComponent, ['metrics', 'pending']);
+  registerSignalInputs(SummaryMetricComponent, [
+    'accent',
+    'compact',
+    'label',
+    'value',
+    'icon',
+    'negative',
+  ]);
   registerSignalInputs(PageHeaderComponent, ['icon']);
   registerSignalInputs(DataTableComponent, [
     'ariaLabel',

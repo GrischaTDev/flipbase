@@ -8,7 +8,7 @@ import { NoticeBannerComponent } from '../../../../shared/components/notice-bann
 import { TextFieldComponent } from '../../../../shared/components/text-field/text-field.component';
 import { vintedProfileEditorRendering } from '../../../../../../e2e/support/vinted-profile-editor-rendering';
 import { MarketplaceAccountStore } from '../../services/marketplace-account.store';
-import { VintedEditUnconfirmedError } from '../../services/marketplace-browser-test-api.service';
+import { VintedEditUnconfirmedError } from '../../services/vinted-cloud-browser-api.service';
 import { VintedProfileEditorComponent } from './vinted-profile-editor.component';
 
 const original = {

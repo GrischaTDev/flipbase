@@ -32,7 +32,7 @@ describe('WorkspaceService', () => {
       'overview',
       'profile',
       'listings/new',
-      'listings/relist/1/2',
+      'listings/relist-plan/1',
       'shipping-labels',
       'messages',
       'activity',

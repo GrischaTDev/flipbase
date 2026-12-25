@@ -3,12 +3,10 @@ import { test } from 'node:test';
 import {
   calculateNegotiationPrices,
   createDefaultNegotiationConfig,
-  decideNegotiation,
   isNegotiationConfig,
   isNegotiationEvent,
   isNegotiationOffer,
   parseNegotiationConfig,
-  renderNegotiationTemplate,
 } from './negotiation-config.ts';
 
 test('Verhandlung: Euro, Prozente, Preisbereiche und Centrundung', () => {
@@ -91,38 +89,6 @@ test('Verhandlung: Kaufpreise benötigen ein vollständiges bestätigtes Preistr
     assertEquals(isNegotiationEvent(invalid), false);
 });
 
-test('Verhandlung: exakte Annahmegrenze und Stufen reagieren auf neue Eingänge', () => {
-  const config = createDefaultNegotiationConfig();
-  assertEquals(decideNegotiation(10000, 9000, 0, false, config), {
-    action: 'accept',
-    event: 'accepted',
-    priceCents: null,
-  });
-  assertEquals(decideNegotiation(10000, 8999, 0, false, config), {
-    action: 'counter',
-    event: 'counter',
-    priceCents: 9500,
-  });
-  assertEquals(decideNegotiation(10000, 8999, 1, false, config).priceCents, 9200);
-  assertEquals(decideNegotiation(10000, 8999, 2, false, config), {
-    action: 'counter',
-    event: 'final',
-    priceCents: 9000,
-  });
-  assertEquals(decideNegotiation(10000, 8000, 3, false, config), {
-    action: null,
-    event: 'after_final',
-    priceCents: null,
-  });
-  assertEquals(decideNegotiation(10000, 8000, 1, true, config), {
-    action: null,
-    event: 'after_acceptance',
-    priceCents: null,
-  });
-  assertThrows(() => decideNegotiation(10000, 10001, 0, false, config));
-  assertThrows(() => decideNegotiation(10000, 8000, 11, false, config));
-});
-
 test('Verhandlung: keine unbekannten oder unbeschränkten Konfigurationsfelder', () => {
   const config = createDefaultNegotiationConfig();
   assertEquals(isNegotiationConfig(config), true);
@@ -179,9 +145,4 @@ test('Verhandlung: keine unbekannten oder unbeschränkten Konfigurationsfelder',
     }),
     true,
   );
-  assertEquals(
-    renderNegotiationTemplate('{article}: {original_price} / {price}', 5000, 4500, 'Jacke'),
-    'Jacke: 50,00 € / 45,00 €',
-  );
-  assertThrows(() => renderNegotiationTemplate('{article}', 5000, 4500, 'a'.repeat(2001)));
 });

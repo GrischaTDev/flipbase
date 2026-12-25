@@ -158,8 +158,8 @@ function browserSpecs(file) {
     if (file.endsWith('/services/marketplace-account-profile.ts')) return ['vinted-profile'];
     if (file.includes('/components/vinted-account-grid/')) return ['vinted-account-grid'];
     if (
-      /\/components\/marketplace-(?:accounts|browser-test|connect|session-test)\//u.test(file) ||
-      /\/services\/marketplace-browser-(?:session|test\.store)\.ts$/u.test(file)
+      /\/components\/(?:marketplace-(?:accounts|connect)|vinted-cloud-browser)\//u.test(file) ||
+      /\/services\/(?:marketplace-browser-session|vinted-cloud-browser\.store)\.ts$/u.test(file)
     )
       return ['marketplace-accounts'];
     if (/vinted-action-overview/u.test(file)) return ['vinted-action-overview'];

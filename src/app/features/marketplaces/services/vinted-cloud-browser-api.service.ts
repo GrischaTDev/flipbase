@@ -11,9 +11,9 @@ import type { AccountScope } from '../models/marketplace.models';
 import { parseCloudSetupView, type CloudSetupView } from '../models/marketplace-cloud-setup';
 import { parseMarketplaceSyncSourceResults } from '../models/marketplace-sync-results';
 import type {
-  BrowserTestScope,
-  BrowserTestInput,
-  BrowserTestAvailability,
+  CloudBrowserScope,
+  CloudBrowserInput,
+  CloudBrowserAvailability,
   ConfirmedVintedAccount,
   VintedLoginCredentials,
   VintedRegistrationDetails,
@@ -27,11 +27,11 @@ import type {
 } from '../models/marketplace-browser-contracts';
 import {
   MarketplaceCloudAccountBusyError,
-  BrowserTestSessionEndedError,
-  BrowserTestInputDeniedError,
+  CloudBrowserSessionEndedError,
+  CloudBrowserInputDeniedError,
   BrowserPresenceUnavailableError,
   CloudSetupPresenceRequiredError,
-  BrowserTestSessionBusyError,
+  CloudBrowserSessionBusyError,
   CloudNetworkUnavailableError,
   VintedLoginRejectedError,
   VintedLoginPendingError,
@@ -56,7 +56,7 @@ async function loginFailureCode(response: Response): Promise<unknown> {
 }
 
 @Injectable({ providedIn: 'root' })
-export class MarketplaceBrowserTestApiService {
+export class VintedCloudBrowserApiService {
   private readonly supabase = inject(SupabaseService);
   private readonly edits = new MarketplaceBrowserEditsApi(this.post.bind(this));
   readonly saveListingIntent = this.edits.saveListingIntent.bind(this.edits);
@@ -76,7 +76,7 @@ export class MarketplaceBrowserTestApiService {
   readonly saveProfileAbout = this.edits.saveProfileAbout.bind(this.edits);
 
   async openCloud(
-    scope: BrowserTestScope,
+    scope: CloudBrowserScope,
     dialogId: string,
     accessToken: string,
   ): Promise<CloudSetupView> {
@@ -93,7 +93,7 @@ export class MarketplaceBrowserTestApiService {
   }
 
   async listenCloudSetup(
-    scope: BrowserTestScope,
+    scope: CloudBrowserScope,
     dialogId: string,
     accessToken: string,
     changed: (setup: CloudSetupView) => void,
@@ -205,7 +205,7 @@ export class MarketplaceBrowserTestApiService {
     }
   }
 
-  async available(): Promise<BrowserTestAvailability> {
+  async available(): Promise<CloudBrowserAvailability> {
     try {
       const response = await fetch('/marketplace-browser/healthz', {
         cache: 'no-store',
@@ -245,7 +245,7 @@ export class MarketplaceBrowserTestApiService {
   }
 
   async open(
-    scope: BrowserTestScope,
+    scope: CloudBrowserScope,
     accessToken: string,
     dialogId?: string,
     changed?: (action: VintedAccountAction) => void,
@@ -267,7 +267,7 @@ export class MarketplaceBrowserTestApiService {
           'code' in body &&
           body.code === 'browser_session_busy'
         )
-          throw new BrowserTestSessionBusyError();
+          throw new CloudBrowserSessionBusyError();
         if (
           typeof body === 'object' &&
           body !== null &&
@@ -291,7 +291,7 @@ export class MarketplaceBrowserTestApiService {
   }
 
   async identify(
-    scope: BrowserTestScope,
+    scope: CloudBrowserScope,
     sessionId: string,
     accessToken: string,
     allowPending = false,
@@ -301,7 +301,7 @@ export class MarketplaceBrowserTestApiService {
       scope,
       accessToken,
     );
-    if (response.status === 410) throw new BrowserTestSessionEndedError();
+    if (response.status === 410) throw new CloudBrowserSessionEndedError();
     await this.assertCloudPresence(scope, response);
     if (response.status === 422) {
       const code = await loginFailureCode(response);
@@ -333,7 +333,7 @@ export class MarketplaceBrowserTestApiService {
   }
 
   async login(
-    scope: BrowserTestScope,
+    scope: CloudBrowserScope,
     sessionId: string,
     credentials: VintedLoginCredentials,
     accessToken: string,
@@ -343,7 +343,7 @@ export class MarketplaceBrowserTestApiService {
       { ...scope, credentials },
       accessToken,
     );
-    if (response.status === 410) throw new BrowserTestSessionEndedError();
+    if (response.status === 410) throw new CloudBrowserSessionEndedError();
     if (response.status === 422 && (await loginFailureCode(response)) === 'vinted_login_rejected')
       throw new VintedLoginRejectedError();
     if (!response.ok) throw new Error('Anmeldung konnte nicht bestätigt werden');
@@ -364,7 +364,7 @@ export class MarketplaceBrowserTestApiService {
   }
 
   async register(
-    scope: BrowserTestScope,
+    scope: CloudBrowserScope,
     sessionId: string,
     registration: VintedRegistrationDetails,
     accessToken: string,
@@ -374,7 +374,7 @@ export class MarketplaceBrowserTestApiService {
       { ...scope, registration },
       accessToken,
     );
-    if (response.status === 410) throw new BrowserTestSessionEndedError();
+    if (response.status === 410) throw new CloudBrowserSessionEndedError();
     if (!response.ok) throw new Error('Registrierung konnte nicht bestätigt werden');
     const body: unknown = await response.json();
     if (
@@ -391,13 +391,13 @@ export class MarketplaceBrowserTestApiService {
     return body.status;
   }
 
-  async frame(scope: BrowserTestScope, sessionId: string, accessToken: string): Promise<Blob> {
+  async frame(scope: CloudBrowserScope, sessionId: string, accessToken: string): Promise<Blob> {
     const response = await this.post(
       this.sessionPath(scope, sessionId, 'frame'),
       scope,
       accessToken,
     );
-    if (response.status === 410) throw new BrowserTestSessionEndedError();
+    if (response.status === 410) throw new CloudBrowserSessionEndedError();
     if (!response.ok || response.headers.get('content-type') !== 'image/jpeg')
       throw new Error('Browserbild nicht verfügbar');
     const blob = await response.blob();
@@ -414,7 +414,7 @@ export class MarketplaceBrowserTestApiService {
   }
 
   async verify(
-    scope: BrowserTestScope,
+    scope: CloudBrowserScope,
     sessionId: string,
     code: string,
     accessToken: string,
@@ -424,7 +424,7 @@ export class MarketplaceBrowserTestApiService {
       { ...scope, code },
       accessToken,
     );
-    if (response.status === 410) throw new BrowserTestSessionEndedError();
+    if (response.status === 410) throw new CloudBrowserSessionEndedError();
     await this.assertCloudPresence(scope, response);
     if (!response.ok) throw new Error('Bestätigungscode konnte nicht gesendet werden');
     const body: unknown = await response.json();
@@ -442,7 +442,7 @@ export class MarketplaceBrowserTestApiService {
   }
 
   async registrationStep(
-    scope: BrowserTestScope,
+    scope: CloudBrowserScope,
     sessionId: string,
     step: VintedRegistrationStep,
     value: string,
@@ -453,7 +453,7 @@ export class MarketplaceBrowserTestApiService {
       { ...scope, step, value },
       accessToken,
     );
-    if (response.status === 410) throw new BrowserTestSessionEndedError();
+    if (response.status === 410) throw new CloudBrowserSessionEndedError();
     if (!response.ok) throw new Error('Registrierungsschritt konnte nicht gesendet werden');
     const body: unknown = await response.json();
     if (
@@ -471,9 +471,9 @@ export class MarketplaceBrowserTestApiService {
   }
 
   async input(
-    scope: BrowserTestScope,
+    scope: CloudBrowserScope,
     sessionId: string,
-    input: BrowserTestInput,
+    input: CloudBrowserInput,
     accessToken: string,
   ): Promise<void> {
     const response = await this.post(
@@ -481,12 +481,12 @@ export class MarketplaceBrowserTestApiService {
       { ...scope, input },
       accessToken,
     );
-    if (response.status === 410) throw new BrowserTestSessionEndedError();
-    if (response.status === 403) throw new BrowserTestInputDeniedError();
+    if (response.status === 410) throw new CloudBrowserSessionEndedError();
+    if (response.status === 403) throw new CloudBrowserInputDeniedError();
     if (!response.ok) throw new Error('Eingabe konnte nicht bestätigt werden');
   }
 
-  async close(scope: BrowserTestScope, sessionId: string, accessToken: string): Promise<void> {
+  async close(scope: CloudBrowserScope, sessionId: string, accessToken: string): Promise<void> {
     const response = await this.post(
       this.sessionPath(scope, sessionId, 'close'),
       scope,
@@ -499,7 +499,7 @@ export class MarketplaceBrowserTestApiService {
     if (response.status !== 204) throw new Error('Browser-Stopp konnte nicht bestätigt werden');
   }
 
-  async completeCloud(scope: BrowserTestScope, accessToken: string): Promise<CloudSetupView> {
+  async completeCloud(scope: CloudBrowserScope, accessToken: string): Promise<CloudSetupView> {
     if (!scope.cloudSetupId) throw new Error('Cloud-Einrichtung fehlt');
     try {
       const response = await this.post(this.sessionPath(scope, '', 'complete'), scope, accessToken);
@@ -527,7 +527,7 @@ export class MarketplaceBrowserTestApiService {
     }
   }
 
-  private sessionPath(scope: BrowserTestScope, sessionId: string, action: string): string {
+  private sessionPath(scope: CloudBrowserScope, sessionId: string, action: string): string {
     if (scope.cloudSetupId) {
       if (!uuidPattern.test(scope.cloudSetupId)) throw new Error('Ungültige Cloud-Einrichtung');
       return `/marketplace-browser/cloud-setups/${scope.cloudSetupId}/${action === 'close' ? 'cancel' : action}`;
@@ -535,14 +535,14 @@ export class MarketplaceBrowserTestApiService {
     return `${basePath}/${sessionId}/${action}`;
   }
 
-  async deleteConnection(scope: BrowserTestScope, accessToken: string): Promise<void> {
+  async deleteConnection(scope: CloudBrowserScope, accessToken: string): Promise<void> {
     if ((await this.available()).outdated) throw new MarketplaceWorkerOutdatedError();
     const response = await this.post('/marketplace-browser/connections/delete', scope, accessToken);
     if (response.status !== 204) throw new MarketplaceConnectionRemovalError();
   }
 
   async syncConnection(
-    scope: BrowserTestScope,
+    scope: CloudBrowserScope,
     accessToken: string,
     onProgress?: (progress: MarketplaceSyncProgress) => void,
   ): Promise<void> {
@@ -743,7 +743,7 @@ export class MarketplaceBrowserTestApiService {
     throw new Error('Der Versandschein konnte nicht abgerufen werden. Versuche es erneut.');
   }
 
-  private async assertCloudPresence(scope: BrowserTestScope, response: Response): Promise<void> {
+  private async assertCloudPresence(scope: CloudBrowserScope, response: Response): Promise<void> {
     if (response.status !== 409 || !scope.cloudSetupId) return;
     const failure: unknown = await response
       .clone()
